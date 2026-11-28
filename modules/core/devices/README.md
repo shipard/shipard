@@ -120,6 +120,11 @@ i periferie.
 | [Actions/RevokeDeviceAction.php](src/Actions/RevokeDeviceAction.php) | Akce záznamu Zneplatnit (jen administrátor) |
 | [Command/](src/Command/) | Příkazy `device-list`, `device-revoke`, `device-challenges-prune` |
 
+Že si server rozumí s klienty v klíči i podpisu, hlídají fixtures
+interoperability v [tests/Fixtures/Devices/](../../../tests/Fixtures/Devices/README.md)
+— z WebCrypto (simulace mostu) a z CryptoKitu (aplikace); ověřuje je
+`DeviceKeyTest`.
+
 Frontend: panel **Toto zařízení** (`frontend/src/components/devices/`) —
 viz [docs/frontend.md](../../../docs/frontend.md) → Nativní most.
 

@@ -1,6 +1,6 @@
 # Nativní aplikace — kontrakt mostu a zařízení
 
-**Status:** verze 1 — webová strana a simulace pro vývoj hotové (task 2), na serveru zařízení, registrace a podepsaná volání (task 3), skládání ESC/POS (task 4a) a tiskové úlohy s tiskem z UI (task 4b); aplikace rozpracovaná v repu `shipard-app` (task 5a), PIN neimplementován (#177); stav v [§10](#10-stav-implementace)
+**Status:** verze 1 — webová strana a simulace pro vývoj hotové (task 2), na serveru zařízení, registrace a podepsaná volání (task 3), skládání ESC/POS (task 4a) a tiskové úlohy s tiskem z UI (task 4b); aplikace rozpracovaná v repu `shipard-app` — task 5a implementovaný, zbývá ruční ověření na zařízeních; PIN neimplementován (#177); stav v [§10](#10-stav-implementace)
 **Verze:** 1 (2026-11-27) — viz [Historie změn](#11-historie-změn)
 **Implementace:** web `frontend/src/native/` (task 2); server `core.devices`
 (task 3 — `modules/core/devices/README.md`, endpointy
@@ -197,7 +197,7 @@ při startu a po `device.sync`.
 | `osVersion` | verze operačního systému |
 | `dataSource` | adresa API zdroje dat aktuální stránky (§1, Zařízení a zdroje dat); `null` mimo zdroj dat |
 | `deviceId` | UUID zařízení pro tento zdroj dat; vzniká při první práci se zdrojem dat, po zneplatnění aplikace vytvoří nové; `null` mimo zdroj dat |
-| `keyStorage` | kde je klíč zařízení: `secureEnclave` \| `keychain` (Mac bez Secure Enclave, §7.1); simulace pro vývoj hlásí `mock` (§9a) |
+| `keyStorage` | kde je klíč zařízení: `secureEnclave` \| `keychain` (simulátor, §7.1); simulace pro vývoj hlásí `mock` (§9a) |
 | `mode` | v tomto zdroji dat: `unregistered` \| `personal` \| `shared` (§1) |
 | `profile` | aktivní profil (§8); `null` mimo režim `shared` |
 | `profile.id` | UUID profilu na tomto zařízení |
@@ -565,7 +565,11 @@ běžnou obálku `{success, data}` / `{success, error}`
 | Veřejný klíč | SPKI DER v base64 |
 | Podpis | DER v base64 |
 | Podepisovaný řetězec | `shipard-device-v1\|<účel>\|<deviceId>\|<výzva>` (UTF-8) |
-| Uložení klíče | Secure Enclave; kde není (starší Mac s Intelem), Keychain — říká to `info.keyStorage` |
+| Uložení klíče | Secure Enclave; kde není (simulátor), Keychain — říká to `info.keyStorage` |
+
+Interoperabilitu podpisu hlídají fixtures z WebCrypto (simulace) a z
+CryptoKitu (aplikace) v `tests/Fixtures/Devices/` — klíč a podpisy obou
+klientů ověřuje `DeviceKeyTest`.
 
 **Výzva** je 32 náhodných bajtů v base64url. Je jednorázová, platí 60 s
 a je vázaná na účel a zařízení; zařízení smí mít nejvýš 5 nevyužitých
@@ -884,7 +888,7 @@ Neznámý příkaz dá značku `unknown` s hex bajty a dekódování pokračuje.
 | `core.devices`, registrace, podepsaná volání, hlášení periferií | 3 — `tasks/native-devices-registration.md` | hotovo — `challenge`, `register`, `self`, `self/peripherals`; `self` vrací `users: []` (task 6) |
 | Skládání ESC/POS, katalog profilů tiskáren, účtenka prodejky | 4a — `tasks/native-escpos-render.md` | hotovo — `GET /_devices/printer-profiles`, `EscPosRenderer`, tisk `docs.cashRegister.receiptPos`, náhled s `FS .` a `ESC !` ([prints.md](prints.md) §13) |
 | Tiskové úlohy, směrování podle role, tisk z UI | 4b — `tasks/native-print-jobs.md` | hotovo — `POST /_print-jobs`, `GET /_print-jobs/{jobId}`, `POST …/result`, akce Tisk na účtenkovou tiskárnu, Zkušební tisk a Otevřít šuplík, přehled Tiskové úlohy ([prints.md](prints.md) kap. 14) |
-| Aplikace pro macOS, iPadOS a iOS (`shipard_app:apple/`) | 5 | rozpracováno — 5a `shipard_app:tasks/apple-phase1.md` (kostra, most, identita), 5b síťové tiskárny, 5c Bluetooth a čtečky |
+| Aplikace pro macOS, iPadOS a iOS (`shipard_app:apple/`) | 5 | rozpracováno — 5a `shipard_app:tasks/apple-phase1.md` implementovaný (okno s WebView, most s `info`, identita v Secure Enclave, `device.register`, `device.sync`), zbývá ruční ověření na zařízeních; 5b síťové tiskárny, 5c Bluetooth a čtečky |
 | Profily, zařazení, PIN, zamčení | 6 | neimplementováno |
 | `auth.external` — přihlášení přes systémový prohlížeč | 7 | neimplementováno |
 | Vydávání (App Store, notarizace, aktualizace) | 8 | neimplementováno |

@@ -1,6 +1,6 @@
 # Nativní aplikace — fixture podpisu z CryptoKitu na serveru a stav tasku 5a (#177)
 
-**Stav:** naplánováno — #177 D34, U48 (2026-11-28)
+**Stav:** hotovo — 2026-11-28 ve dvou commitech (#177 D34, U48); nad zadání `info.keyStorage` v §3.1 kontraktu ve shodě s §7.1 a komentář generátoru fixture z WebCrypto
 
 > Task pro Claude Code (2 commity). Design: issue #177. Navazuje na task 5a
 > v repu aplikace (`shipard_app:tasks/apple-phase1.md` — kód hotový, ruční
@@ -82,9 +82,9 @@
 
 ## Hotovo když
 
-- [ ] `sha256sum tests/Fixtures/Devices/cryptokit-es256.json` sedí s hashem
+- [x] `sha256sum tests/Fixtures/Devices/cryptokit-es256.json` sedí s hashem
       v bodě 1
-- [ ] `vendor/bin/phpunit --filter DeviceKeyTest` projde s oběma
+- [x] `vendor/bin/phpunit --filter DeviceKeyTest` projde s oběma
       fixtures
-- [ ] dokumentace podle bodu 3, hlavička **Stav** a index tasků
+- [x] dokumentace podle bodu 3, hlavička **Stav** a index tasků
       aktualizované

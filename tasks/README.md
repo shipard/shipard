@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 507 tasků: **naplánováno** 5 · **částečně** 29 · **zrušeno** 1 · **hotovo** 472.
+Celkem 507 tasků: **naplánováno** 4 · **částečně** 29 · **zrušeno** 1 · **hotovo** 473.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -29,7 +29,6 @@ nevypisují — níže je jen to, co není dokončené.
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
-| `native-app-fixture.md` | naplánováno | #177 D34, U48 (2026-11-28) |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
 | `accbal-prefix-precedence.md` | částečně | generátor, testy a docs hotové 2026-09-22 (2 commity, bez změny schématu); lookup přednost neuplatňuje (skupinu nese `balance` v klíči, `docs/accbal.md` §5.1); zbývá `btpg-p`: přesun 325201/325202 do Přijatých záloh (nastavení, David) + `accbal-regenerate --all` + kontrola 13 / ≈86 a výsledek do #69 |
@@ -321,6 +320,7 @@ Tady zůstávají tasky kontraktu a serverové strany.
 | `native-escpos-render.md` | 4a | Skládání ESC/POS na serveru: ovladač a kódová stránka CP852, šablonový jazyk a sazba účtenky, katalog profilů tiskáren a `GET /_devices/printer-profiles`, výstup `escpos` v `PrintRunner` a CLI, účtenka prodejky `docs.cashRegister.receiptPos`, zkušební účtenka, náhled s `FS .` a malým písmem, společné vzory (#177 D26, U5, U13, U27–U35) |
 | `native-print-jobs.md` | 4b | Tiskové úlohy: tabulka `core_prints_jobs` s binárními daty (nový typ sloupce `mediumblob`), směrování podle role (`PrintJobRouter`), REST `/_print-jobs` s výsledkem a Zkusit znovu, úklid `print-jobs-prune`, akce Tisk na účtenkovou tiskárnu v detailu, Zkušební tisk a Otevřít šuplík v panelu Toto zařízení, dialog chyby tisku, přehled Tiskové úlohy, simulace s druhou tiskárnou, chybou tiskárny a katalogem profilů ze serveru (#177 D4, D11, D25, D33, U8, U19, U36–U43) |
 | `native-app-prep.md` | — | Příprava na aplikaci: platforma `ios` (iPhone) v kontraktu, na serveru a ve webu, minimum systémů macOS 26, iPadOS 26 a iOS 26, repo `shipard-app` v mapě projektů, standardu komponent a `docs/ai-workflow.md` (#177 D34, D36, D41) |
+| `native-app-fixture.md` | — | Fixture podpisu z CryptoKitu na serveru: kopie `cryptokit-es256.json` z repa aplikace, `DeviceKeyTest` ověřuje fixtures obou klientů, pravidla kopií v `tests/Fixtures/Devices/README.md`; stav tasku 5a v kontraktu mostu (#177 D34, U48) |
 
 ## Výměnný formát a import ze starého Shipardu
 
