@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace Shipard\Tests\Unit\Module\Core\Devices;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Shipard\Module\Core\Devices\DeviceKey;
 
 /**
  * Klíč a podpis zařízení (#177 U4, kontrakt §7.1): podpis platí jen pro
  * svůj účel, zařízení a výzvu; klíč jiné křivky ani jiného typu server
- * nepřijme; podpis z WebCrypto (simulace mostu) PHP ověří.
+ * nepřijme; podpis klienta — z WebCrypto (simulace mostu) i z CryptoKitu
+ * (aplikace) — PHP ověří (#177 U48, `tests/Fixtures/Devices/README.md`).
  */
 class DeviceKeyTest extends TestCase
 {
@@ -85,17 +87,32 @@ class DeviceKeyTest extends TestCase
         $this->assertFalse(openssl_error_string());
     }
 
-    public function testWebCryptoSignaturesFromTheBridgeMockAreAccepted(): void
+    /**
+     * Fixtures podpisu obou klientů: z WebCrypto ji vyrábí tohle repo, z
+     * CryptoKitu repo aplikace (tady je kopie beze změny).
+     *
+     * @return array<string, array{string}>
+     */
+    public static function clientSignatureFixtures(): array
+    {
+        return [
+            'WebCrypto (simulace mostu)' => ['webcrypto-es256.json'],
+            'CryptoKit (aplikace)' => ['cryptokit-es256.json'],
+        ];
+    }
+
+    #[DataProvider('clientSignatureFixtures')]
+    public function testClientSignatureFixturesAreAccepted(string $file): void
     {
         $fixture = json_decode(
-            (string) file_get_contents(__DIR__ . '/../../../../Fixtures/Devices/webcrypto-es256.json'),
+            (string) file_get_contents(__DIR__ . '/../../../../Fixtures/Devices/' . $file),
             true,
             flags: JSON_THROW_ON_ERROR,
         );
 
         $this->assertSame(DeviceKey::ALGORITHM, $fixture['algorithm']);
         $key = DeviceKey::fromSpkiBase64($fixture['publicKey']);
-        $this->assertNotNull($key, 'veřejný klíč z WebCrypto (SPKI DER v base64)');
+        $this->assertNotNull($key, 'veřejný klíč klienta (SPKI DER v base64): ' . $fixture['source']);
 
         $lengths = [];
         $this->assertNotEmpty($fixture['signatures']);
@@ -114,6 +131,6 @@ class DeviceKeyTest extends TestCase
             $lengths[strlen((string) base64_decode($sample['signature'], true))] = true;
         }
         // Fixture má pokrýt různé délky DER (úvodní nula u r nebo s).
-        $this->assertGreaterThan(1, count($lengths), 'fixture nese jen jednu délku podpisu — vygeneruj ji znovu');
+        $this->assertGreaterThan(1, count($lengths), $file . ' nese jen jednu délku podpisu — vyrob ji znovu ve zdrojovém repu');
     }
 }

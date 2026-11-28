@@ -9,7 +9,9 @@
  *
  *   node tests/Fixtures/Devices/generate-webcrypto-fixture.mjs > tests/Fixtures/Devices/webcrypto-es256.json
  *
- * Až bude aplikace, přibude vedle fixture z CryptoKitu (task 5).
+ * Vedle leží `cryptokit-es256.json` z repa aplikace a kopie téhle fixture
+ * je v `shipard_app:testing/fixtures/devices/` — po novém běhu se musí
+ * zkopírovat znovu (#177 U48, viz `README.md` v tomto adresáři).
  */
 import { webcrypto } from 'node:crypto';
 import { createDeviceKey, signingString } from '../../../frontend/src/native/mock/deviceKey.js';

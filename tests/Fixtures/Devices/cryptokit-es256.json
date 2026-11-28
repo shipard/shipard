@@ -1,0 +1,104 @@
+{
+  "source": "CryptoKit (P256.Signing) via apple/ShipardKit make-device-fixture",
+  "algorithm": "ES256",
+  "deviceId": "26c96e33-75bf-4b5b-90f3-f54dd55d0184",
+  "publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEr7Lwgwv+TpTNC2m/xUyzYUvQAozuB2fN5HYMXL85riwTLZCnV7EZe8zZdDMq1CjdIBgaOLtB/t1far9f0ljZQg==",
+  "signatures": [
+    {
+      "purpose": "register",
+      "challenge": "7o_RIn2ZfIt4AWizhM9p27ZDFfe2lRGwmT9NDerI1fg",
+      "signingString": "shipard-device-v1|register|26c96e33-75bf-4b5b-90f3-f54dd55d0184|7o_RIn2ZfIt4AWizhM9p27ZDFfe2lRGwmT9NDerI1fg",
+      "signature": "MEUCIBV4354f/s5/Sz4uQ52qjf5A1ZWnrMZwQ8jGP0Haf2OtAiEAgsU8+UgseLnyQAM2aga2jHkg84mCNRL/6PhRwtUz6H0="
+    },
+    {
+      "purpose": "self",
+      "challenge": "2YtWK0hLDmqcPk1-nsTBsKnGHBTSHUX8_3vETFDrRMs",
+      "signingString": "shipard-device-v1|self|26c96e33-75bf-4b5b-90f3-f54dd55d0184|2YtWK0hLDmqcPk1-nsTBsKnGHBTSHUX8_3vETFDrRMs",
+      "signature": "MEQCIC07pvlcPsoo54txbzz1dsP6jENuRq4qSiW0/uNsJCX3AiBjMU6CrTgI9EcDMwzGyJ7olWbg5sMmjqGLJsrPIddaCw=="
+    },
+    {
+      "purpose": "peripherals",
+      "challenge": "Ep8dHs1iTIJpJPM7iO5U1H8WE3ObVzS5mU7ayKgMJrI",
+      "signingString": "shipard-device-v1|peripherals|26c96e33-75bf-4b5b-90f3-f54dd55d0184|Ep8dHs1iTIJpJPM7iO5U1H8WE3ObVzS5mU7ayKgMJrI",
+      "signature": "MEYCIQCkV9WIB1/S/HnbGr4PcPbd19kcX14b7hL8tG/ea2MSPQIhAOomJuk9nv5409m3UNUkhMRbivnRe3ziKLMlBlBszsZX"
+    },
+    {
+      "purpose": "printer-profiles",
+      "challenge": "Q65pomEbMf05RK7AUdzVUHAd2kfgtUTq90EhRzzu5Dg",
+      "signingString": "shipard-device-v1|printer-profiles|26c96e33-75bf-4b5b-90f3-f54dd55d0184|Q65pomEbMf05RK7AUdzVUHAd2kfgtUTq90EhRzzu5Dg",
+      "signature": "MEYCIQDBQ8r90yBl2khMTACjdtlB6rITy/x0er/ReJVHe2V3wgIhAKHJaqqc5CxzStQAzqN8soRVtQ5NMzVz9Dx0ZWO08tYN"
+    },
+    {
+      "purpose": "register",
+      "challenge": "fJA-HH5z5I8ijd_3Gzbmqdj8pOPRdMY7GSiCrt4Jpt0",
+      "signingString": "shipard-device-v1|register|26c96e33-75bf-4b5b-90f3-f54dd55d0184|fJA-HH5z5I8ijd_3Gzbmqdj8pOPRdMY7GSiCrt4Jpt0",
+      "signature": "MEUCIExCsUQNSUZkRQexilQ53XM306+Gu3kdvhqo6ZPWHxexAiEAyRckl6VofuVwxR2/lqSG8rT/5jMwPyJeuZzmHgithmU="
+    },
+    {
+      "purpose": "self",
+      "challenge": "dglIxz8m2GAmWQpd8b4aYuBAyuv77kVp0GmJr5Dpfj4",
+      "signingString": "shipard-device-v1|self|26c96e33-75bf-4b5b-90f3-f54dd55d0184|dglIxz8m2GAmWQpd8b4aYuBAyuv77kVp0GmJr5Dpfj4",
+      "signature": "MEYCIQCBvlAo6Mi5zxbI4I/dLfDMbpvskx5I+L1wV4ppUgWiBQIhALFMeAEYUbCLxR9NE0/+tyCqGxI+6s71DZMBU2b98cxE"
+    },
+    {
+      "purpose": "peripherals",
+      "challenge": "BioiAea4dbiV4X3MQMmVg0roETtGXJcLKyRWNXG8pAk",
+      "signingString": "shipard-device-v1|peripherals|26c96e33-75bf-4b5b-90f3-f54dd55d0184|BioiAea4dbiV4X3MQMmVg0roETtGXJcLKyRWNXG8pAk",
+      "signature": "MEUCIQCnL3te/4q8FA5fryGNMIqYGCN0tvAdMs20lxWPNi5CxwIgVm0LZ4NvqPqyrKO1xQvUpEC4BgrpxW18mazPVC7+KVI="
+    },
+    {
+      "purpose": "printer-profiles",
+      "challenge": "ffeOQyvUwMxJgg7k_gxiJ9pL2JV_QN5fDWwXYuJ6SJM",
+      "signingString": "shipard-device-v1|printer-profiles|26c96e33-75bf-4b5b-90f3-f54dd55d0184|ffeOQyvUwMxJgg7k_gxiJ9pL2JV_QN5fDWwXYuJ6SJM",
+      "signature": "MEUCIQDvIiTJ7fEd5SinjrVEb26z38El6vpwb/5VK5x9dwejTQIgElv9Ii4dF1cY9BgEQdnT2xJUA81KFfFHDe0ja3lhlaw="
+    },
+    {
+      "purpose": "register",
+      "challenge": "F38cnDny6sjwP-EB2b1suMBK6uIYURtLwMW1g1JZ39k",
+      "signingString": "shipard-device-v1|register|26c96e33-75bf-4b5b-90f3-f54dd55d0184|F38cnDny6sjwP-EB2b1suMBK6uIYURtLwMW1g1JZ39k",
+      "signature": "MEYCIQC+VzdRgk98mDTxxN/xV89bVKpLOu9ykxhTeTvicLqlqwIhANEsnX2OfE75h7RErLiGhgTGk5c8Z3KrPBx/pCUk8xMt"
+    },
+    {
+      "purpose": "self",
+      "challenge": "tFHs3jg6kJ2lHBvghi8XFrDktQsrLQLviLEGMNL8Vps",
+      "signingString": "shipard-device-v1|self|26c96e33-75bf-4b5b-90f3-f54dd55d0184|tFHs3jg6kJ2lHBvghi8XFrDktQsrLQLviLEGMNL8Vps",
+      "signature": "MEQCIEqiPHFZLuPCJE48PHFt3x6KN7SBBDKJ9XMuHjsQ0F/5AiAn6ovqgAkKU3OBUNaru0rRrZhXz3Q/LWVBQUgYWTrEUA=="
+    },
+    {
+      "purpose": "peripherals",
+      "challenge": "RuA2WHQRGH77FpRj8HGtJD6xTa7iNXUZaEiXHMdZ3kY",
+      "signingString": "shipard-device-v1|peripherals|26c96e33-75bf-4b5b-90f3-f54dd55d0184|RuA2WHQRGH77FpRj8HGtJD6xTa7iNXUZaEiXHMdZ3kY",
+      "signature": "MEYCIQCCDmv/lzZwfDCTY5rgH/JDvupQ/Efe850YWUnlFTFYBwIhAK4oFX/GRrzycmaV+g7vqkG31FBclynmuuN6hHXDlvaU"
+    },
+    {
+      "purpose": "printer-profiles",
+      "challenge": "SG9F7hxOp3wayJYK88nX4AGngUDkFqOHF0NUmXxubp4",
+      "signingString": "shipard-device-v1|printer-profiles|26c96e33-75bf-4b5b-90f3-f54dd55d0184|SG9F7hxOp3wayJYK88nX4AGngUDkFqOHF0NUmXxubp4",
+      "signature": "MEUCIDtM/8wxhuhIoKZ6MTbJW3Yaay2YqwzXtipPrz0AY+YTAiEA0M01LTAzETphgi0esk6MyNUayLquDInHUfnU+FIwcgU="
+    },
+    {
+      "purpose": "register",
+      "challenge": "O0ETldQSKInhi6IjPeXID5ch9hJVPJGlm-Y8Nj4PNqc",
+      "signingString": "shipard-device-v1|register|26c96e33-75bf-4b5b-90f3-f54dd55d0184|O0ETldQSKInhi6IjPeXID5ch9hJVPJGlm-Y8Nj4PNqc",
+      "signature": "MEQCIATxOQ+oFYV4FgDH7Y0jYrbhx8V2OAM8mHtsyprOs95MAiB8y73f2QNr5fr8v1hxyXe15nIwDF/SQASPifK8CjrPeA=="
+    },
+    {
+      "purpose": "self",
+      "challenge": "F4XBFs8Sx4auwrsVKoEoYO5GWwDhtMaE-YYU1RsWj-Q",
+      "signingString": "shipard-device-v1|self|26c96e33-75bf-4b5b-90f3-f54dd55d0184|F4XBFs8Sx4auwrsVKoEoYO5GWwDhtMaE-YYU1RsWj-Q",
+      "signature": "MEUCIQDYEja8YbW/dRj/49aAM/UIVjqYu/oSw4AcX5/3Ere8/QIgdoBmune9owiLGcDX2DdBYvpgCjqLpu+DTTI/nQQRBSw="
+    },
+    {
+      "purpose": "peripherals",
+      "challenge": "IfVpgkZl7dnjHAYZrndJ5tFxHPiRFEgC_gjiomYW7hM",
+      "signingString": "shipard-device-v1|peripherals|26c96e33-75bf-4b5b-90f3-f54dd55d0184|IfVpgkZl7dnjHAYZrndJ5tFxHPiRFEgC_gjiomYW7hM",
+      "signature": "MEUCIAGhocTYpYmQ05UFlCD2gYQJ3Lp0dEjncsHRPru8a2SAAiEAuDblCSC89E2vBlCxBiO1PZesSf8ww26gSWUQB9o0S6I="
+    },
+    {
+      "purpose": "printer-profiles",
+      "challenge": "dIcyKBPUy8w42w6R_Ju6NZozkC6X4AYD0Qq22z4SKbw",
+      "signingString": "shipard-device-v1|printer-profiles|26c96e33-75bf-4b5b-90f3-f54dd55d0184|dIcyKBPUy8w42w6R_Ju6NZozkC6X4AYD0Qq22z4SKbw",
+      "signature": "MEQCIDrC2GKs9LJMciB+i8XDu0cLY+T8fSpVggENTQQkk9Q2AiB0FhI/xcc9903N284iS561EGcms3mQGcFR3Xp5VkLrHw=="
+    }
+  ]
+}
