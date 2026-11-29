@@ -61,7 +61,7 @@ class RawLoadCommand extends RawCommand
             $manifest = $validator->manifest($dir);
             $preflight->checkDataClass($manifest);
 
-            $output->writeln("Checking the package of source <comment>{$manifest->source}</comment> (snapshot {$manifest->snapshotAt->format('Y-m-d H:i')})…");
+            $output->writeln("Checking the package of source <comment>{$manifest->source}</comment> (snapshot taken {$manifest->snapshotAt->format('Y-m-d H:i P')})…");
             $package = $validator->validate($dir);
             $state = $preflight->inspectSource($manifest->source);
         } catch (PackageException $e) {
