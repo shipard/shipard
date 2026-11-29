@@ -350,7 +350,7 @@ function dispatch(
 		'password' => dispatchPassword($route, $request, $auth, $db, $resolved),
 		'crud'       => dispatchCrud($route, $request, $auth, $tables, $db, $configRuntime, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry()),
 		'attachment'  => dispatchAttachment($route, $request, $auth, $tables, $db, $resolved, $modulePathResolver),
-		'chat'    => dispatchChat($route, $request, $auth, $db, $tables, $configRuntime, $resolved, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), resolveLanguage($request, $resolved->config), $alertCheckRegistry),
+		'chat'    => dispatchChat($route, $request, $auth, $db, $tables, $configRuntime, $resolved, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), resolveLanguage($request, $resolved->config), $alertCheckRegistry, $modulePathResolver),
 		'meta'    => dispatchMeta($route->action, $route->table, $tables, resolveLanguage($request, $resolved->config)),
 		'ui'      => dispatchUi($route->action, $resolved->config, $modulePathResolver, resolveLanguage($request, $resolved->config), $configRuntime, $db, $auth, $tables, $resolved->isReadOnly()),
 		'dashboard' => dispatchDashboard($route, $db, $configRuntime, resolveLanguage($request, $resolved->config), $resolved->config, $alertCheckRegistry, $tables, $auth, $request, $resolved->isReadOnly()),
@@ -387,7 +387,7 @@ function dispatch(
 		'hostingServer' => dispatchHostingServer($route, $request, $db, $tables, $resolved),
 		'hostingMail' => dispatchHostingMail($route, $request, $db, $tables, $resolved),
 		'hostingAiGateway' => dispatchHostingAiGateway($route, $request, $db, $tables, $resolved),
-		'mcp'     => dispatchMcp($request, $auth, $resolved->connection, $tables, $configRuntime, $resolved, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), resolveLanguage($request, $resolved->config), $alertCheckRegistry),
+		'mcp'     => dispatchMcp($request, $auth, $resolved->connection, $tables, $configRuntime, $resolved, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), resolveLanguage($request, $resolved->config), $alertCheckRegistry, $modulePathResolver),
 		'openapi' => (new OpenApiController())->spec($auth, $openApiPublic, $tables, $baseUrl),
 		default   => Response::error('INTERNAL_ERROR', "Unknown controller: {$route->controller}", 500),
 	};
@@ -403,8 +403,9 @@ function dispatchMcp(
 	\Shipard\Core\Document\DocumentRegistry $documentRegistry,
 	?string $language = null,
 	?\Shipard\Core\Alerts\AlertCheckRegistry $alertCheckRegistry = null,
+	?ModulePathResolver $modulePathResolver = null,
 ): Response {
-	$registry = buildMcpRegistry($db, $tables, $configRuntime, $resolved, $documentRegistry, $language, $alertCheckRegistry);
+	$registry = buildMcpRegistry($db, $tables, $configRuntime, $resolved, $documentRegistry, $language, $alertCheckRegistry, $modulePathResolver);
 	$ctrl = new \Shipard\Api\Controller\McpController($registry, $resolved->isReadOnly());
 	return $ctrl->rpc($request, $auth, $db, $tables, $configRuntime);
 }
@@ -424,6 +425,7 @@ function buildMcpRegistry(
 	\Shipard\Core\Document\DocumentRegistry $documentRegistry,
 	?string $language = null,
 	?\Shipard\Core\Alerts\AlertCheckRegistry $alertCheckRegistry = null,
+	?ModulePathResolver $modulePathResolver = null,
 ): \Shipard\Api\Mcp\McpToolRegistry {
 	$registry = new \Shipard\Api\Mcp\McpToolRegistry();
 	$registry->register(new \Shipard\Module\Base\Persons\Mcp\PersonsSearchTool());
@@ -435,10 +437,18 @@ function buildMcpRegistry(
 	$registry->register(new \Shipard\Module\Docs\Core\Mcp\DocumentsSearchTool());
 	$registry->register(new \Shipard\Module\Docs\Core\Mcp\DocumentsAggregateTool());
 	$registry->register(new \Shipard\Module\Core\Mail\Mcp\MailListPendingTool());
-	// Uživatelská dokumentace z help/ — čte soubory aplikace, ne DB, takže
-	// bez závislostí a nezávisle na modulech DS.
-	$registry->register(new \Shipard\Module\Core\Help\Mcp\HelpSearchTool());
-	$registry->register(new \Shipard\Module\Core\Help\Mcp\HelpGetPageTool());
+	// Uživatelská dokumentace z help/ — čte soubory aplikace, ne DB. Stránky
+	// se podle modulů DS neskrývají; stránku modulu, který tu aktivní není,
+	// nástroje jen označí poznámkou (#178 D13). Moduly, které nejde určit,
+	// dají null (varování je v logu) a nástroje neoznačují nic (U11).
+	$helpModules = $modulePathResolver !== null
+		? \Shipard\Module\Core\Help\HelpModuleScope::forDataSource(
+			new \Shipard\Core\Server\DataSourceModules($modulePathResolver),
+			$resolved->config->getDataSourceDir(),
+		)
+		: null;
+	$registry->register(new \Shipard\Module\Core\Help\Mcp\HelpSearchTool(null, $helpModules));
+	$registry->register(new \Shipard\Module\Core\Help\Mcp\HelpGetPageTool(null, $helpModules));
 	// Spisovna — jen s aktivním modulem base.registry.
 	if (isset($tables['base_registry_documents'])) {
 		$registry->register(new \Shipard\Module\Base\Registry\Mcp\RegistrySearchTool());
@@ -1632,9 +1642,10 @@ function dispatchChat(
 	?\Shipard\Core\Document\DocumentRegistry $documentRegistry = null,
 	?string $language = null,
 	?\Shipard\Core\Alerts\AlertCheckRegistry $alertCheckRegistry = null,
+	?ModulePathResolver $modulePathResolver = null,
 ): Response {
 	$registry = $resolved !== null
-		? buildMcpRegistry($db, $tables, $configRuntime, $resolved, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), $language, $alertCheckRegistry)
+		? buildMcpRegistry($db, $tables, $configRuntime, $resolved, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), $language, $alertCheckRegistry, $modulePathResolver)
 		: null;
 	$ctrl = new ChatController($db, $configRuntime, $resolved?->config, new AnthropicLlmClient(\Shipard\Core\Ai\ModelCatalog::fromConfig($configRuntime)), $tables, $registry);
 	return match ($route->action) {

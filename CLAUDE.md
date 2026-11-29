@@ -138,6 +138,11 @@ udělané“**. Do `help/` nepatří názvy tříd, tabulek, endpointů ani hodn
 - Uživatelská stránka se aktualizuje **ve stejném commitu** jako změna
   funkce, kterou popisuje. Poté `python3 scripts/help-index.py`
   (pre-commit hook ověřuje rozcestník i metadata stránek).
+- Stránka, která popisuje jen funkci doplňku (nebo jiného modulu mimo
+  `install.base`), nese hlavičku `modules: [<id modulu>]`. Asistent ji
+  najde ve všech zdrojích dat a bez aktivního modulu ji označí poznámkou
+  (`HelpModuleScope`, #178 D13) — neskrývá se, návod na zapnutí doplňku
+  proto patří přímo na ni.
 
 Formát hlavičky stránky a šablona: `docs/help-authoring.md`.
 

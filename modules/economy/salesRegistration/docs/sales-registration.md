@@ -351,9 +351,11 @@ Co fáze 1 obešla a co patří do obecné změny jádra s vlastní issue
   pojistky evidence tržeb ukazuje jen detail registrace (#171 D13).
 - **Viewer ani `detailExtensions` nedostávají `ServerConfig`** — pojistku si
   doplněk načítá sám (`SalesRegistrationServerConfig::forServer()`).
-- **Stránky `help/` nejsou vázané na aktivní moduly** — hlavička
-  `modules:` na stránce doplňku zatím nic nedělá (#170 D7), stránka se
-  nabízí i zdroji dat bez doplňku.
+- ~~**Stránky `help/` nejsou vázané na aktivní moduly**~~ — vyřešeno
+  (#178 D13, `tasks/help-inactive-modules.md`): hlavičku `modules:` čte
+  `HelpPage` a kontroluje `help-index.py`; asistent stránku doplňku najde
+  i ve zdroji dat bez něj, ale s poznámkou, že doplněk zapnutý není a kdo
+  ho zapne (`docs/help-authoring.md` §7).
 - **Podproces se vstupem na stdin** — `CapturedProcess` stdin neumí, záložní
   čtení `.p12` má vlastní `proc_open`.
 - **Doplněk se nezapíná z aplikace** — jen `shpd-ds ds-module enable`

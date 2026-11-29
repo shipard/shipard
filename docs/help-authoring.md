@@ -192,6 +192,26 @@ souborů), a hledá bez ohledu na diakritiku a velikost písmen. Skóre:
 Systémový prompt v cfgItem `core.chat.settings` model k `help_search`
 pobízí u dotazů typu „jak se dělá X“.
 
+**Stránky modulů, které ve zdroji dat nejsou** (#178 D13 — nahrazuje
+#170 D7 v části „asistent ji nabídne jen tam, kde je modul aktivní“):
+stránku s hlavičkou `modules:` asistent najde ve **všech** zdrojích dat.
+Když některý z uvedených modulů ve zdroji dat aktivní není, nese položka
+výsledku `help_search` i `help_get_page` seznam `inactiveModules`
+(`id`, `name`, `kind`) a její `text` začíná poznámkou — u doplňku „Doplněk
+**X** v tomto zdroji dat zapnutý není — zapíná ho administrátor v Nastavení
+aplikace → Aplikace → Doplňky.“, u modulu jiného druhu jen „Modul **X**
+v tomto zdroji dat není.“. Popis obou nástrojů modelu říká, ať takovou
+funkci nepopisuje jako dostupnou a na dotaz, jak ji získat, řekne, kdo
+a kde doplněk zapne. Skóre ani pořadí výsledků se nemění.
+
+Stránka se neskrývá, protože nese i návod, jak doplněk zapnout — skrytá
+by chyběla právě tam, kde se na zapnutí někdo ptá. Aktivní moduly a jejich
+názvy dává nástrojům `HelpModuleScope` (staví ho `buildMcpRegistry()` přes
+`DataSourceModules`, název modulu v `cs` z `ModuleDefinition::localizedName()`).
+Když moduly zdroje dat určit nejde (chyba resolveru, nečitelný `main.json`),
+nástroje poznámky nepřidají a v logu je varování — nápověda zůstane
+použitelná.
+
 Formát podle §3 a §4 je na to navržený: `keywords` pro vyhledání, celá
 stránka jako výsledek nástroje bez chunkování, `related` pro dohledání
 navazující úlohy. Prakticky z toho plyne jediné pravidlo pro autora:

@@ -1,6 +1,6 @@
 # Nápověda a moduly zdroje dat — stránky nezapnutých doplňků (#178 bod 3, D13)
 
-**Stav:** naplánováno — rozhodnutí #178 D13 a upřesnění U10–U13 schválená; dělá se před `tasks/addons-settings-page.md`
+**Stav:** částečně — kód, testy a dokumentace hotové 2026-11-29 (2 commity); zbývá ověřit v chatu ve zdroji dat bez doplňku, že model poznámku respektuje (jinak doplnit `systemPrompt`)
 
 > Task pro Claude Code (2 commity). Design: issue #178, komentář „Bod 3 —
 > nápověda podle aktivních modulů“. Nahrazuje #170 D7 v části o asistentovi
@@ -127,18 +127,56 @@ Commit 2 (`feat(help): asistent označí stránky nezapnutých doplňků (#178 D
 
 ## Hotovo když
 
-- [ ] `HelpPage` nese `modules`; `help-index.py --check` odmítne neexistující
+- [x] `HelpPage` nese `modules`; `help-index.py --check` odmítne neexistující
       id; stránky Budov mají hlavičku
-- [ ] `ModuleDefinition` vrací název a popis v jazyce s fallbackem;
+- [x] `ModuleDefinition` vrací název a popis v jazyce s fallbackem;
       `ModulesIndex` na tom staví, rozcestník `modules/README.md` beze změny
-- [ ] `help_search` i `help_get_page` ve zdroji dat bez doplňku označí jeho
+- [x] `help_search` i `help_get_page` ve zdroji dat bez doplňku označí jeho
       stránky poznámkou a `inactiveModules`; se zapnutým doplňkem,
       u stránky bez `modules:` a při neurčitelných modulech beze změny;
       pořadí výsledků beze změny — testy
-- [ ] dokumentace podle kroku 2, `help-index.py --check`
+- [x] dokumentace podle kroku 2, `help-index.py --check`
       a `tasks-index.py --check` projdou
-- [ ] cílené testy zelené, celá sada PHPUnit lokálně zelená
+- [x] cílené testy zelené, celá sada PHPUnit lokálně zelená
 
 ## Implementační poznámky
 
-(doplní implementace)
+Hotovo 2026-11-29 ve dvou commitech podle zadání.
+
+- **`HelpPage::$modules`** — seznam id z hlavičky `modules:`, prázdný
+  u stránky bez hlavičky. Na tom staví odkazy na nápovědu ze stránky Doplňky.
+- **Název modulu:** `ModuleDefinition::localizedName($jazyk)` /
+  `localizedDescription($jazyk)` (varianty v `$names` / `$descriptions`,
+  fallback jazyk → `en` → holé pole; prázdná varianta se přeskočí).
+  `ModulesIndex` na ně přešel — `modules/README.md` beze změny.
+- **Navíc proti zadání:** lokalizovaný název četl ze surového
+  `module.jsonc` i `InstallModuleRegistry` (zadání uvádělo jen
+  `ModulesIndex`); přešel na stejné metody, surový soubor čte dál jen kvůli
+  `selfService`.
+- **Objekt s moduly zdroje dat** je `HelpModuleScope`
+  (`modules/core/help/src/`): `fromModules()` pro testy,
+  `forDataSource(DataSourceModules, adresář zdroje)` pro aplikaci,
+  `inactiveModules()`, `annotate()` (položka + poznámka) a `note()`.
+- **Odchylka od zadání:** aktivní moduly nejdou z `$resolved->config`, ale
+  přes `Core\Server\DataSourceModules` nad adresářem zdroje dat — vrací
+  `null` a loguje varování `active modules unknown` přesně v případech U11
+  (chyba resolveru, nečitelný `main.json`), takže pravidlo „neurčitelné
+  moduly“ zůstalo na jednom místě. Cena: `main.json` se pro MCP a chat čte
+  ještě jednou. `buildMcpRegistry()`, `dispatchMcp()` a `dispatchChat()`
+  proto dostávají `ModulePathResolver`.
+- **Modul, který server nezná** (id z `modules:` mimo dostupné moduly —
+  `help-index.py` hlídá jen hlavní strom), se počítá jako neaktivní:
+  název = id, `kind` `null`, věta „Modul **id** v tomto zdroji dat není.“
+- **Kontrola `help-index.py`:** skript testy nemá; ověřeno ručně —
+  s `modules: [facility.buildingz, …]` končí `--check` chybou
+  „`modules` uvádí neexistující modul“ a kódem 1, po vrácení projde.
+- **Ověření nad zdroji dat** (v procesu, stejné sestavení jako
+  `buildMcpRegistry()`): zdroj bez doplňků označí stránky Evidence tržeb
+  i Budov, zdroj se zapnutou Evidencí tržeb jen stránky Budov.
+- **`systemPrompt` chatu se neměnil** — pokyn je v popisu obou nástrojů.
+  Reakci modelu v chatu se nepodařilo ověřit (chat i `/_mcp` chtějí
+  přihlášení): zbývá dotaz „jak zaeviduju tržbu“ ve zdroji dat bez
+  doplňku; prompt doplnit jen tehdy, když model poznámku ignoruje.
+- **Do `addons-settings-page`:** poznámka už dnes posílá administrátora
+  do Nastavení aplikace → Aplikace → Doplňky, stránka ale vznikne až tam —
+  mezi oběma tasky se doplněk zapíná jen `shpd-ds ds-module enable`.
