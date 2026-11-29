@@ -1,0 +1,62 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Module\Imports\Core\Maps;
+
+/**
+ * Pravidla návrhů položek map (#185 D5, D34, task U5, U6) — jediné místo,
+ * které říká, **co je rozhodnutí člověka** a jaký návrh dostane položka bez
+ * něj. Čisté funkce: existenci kandidáta v cíli zjišťuje volající.
+ */
+final class ProposalRules
+{
+    /**
+     * Nese položka rozhodnutí, které obnova map nesmí přepsat? Schválená
+     * položka a ruční zásah člověka ano; návrh AI obnova také nechává být
+     * (heuristika by ho při každé obnově zahodila).
+     *
+     * @param array<string, mixed> $entry
+     */
+    public static function isDecided(array $entry): bool
+    {
+        if ((string) ($entry['state'] ?? '') === EntryState::Approved->value) {
+            return true;
+        }
+        $proposer = EntryProposer::tryFrom((string) ($entry['proposed_by'] ?? ''));
+        return $proposer !== null && !$proposer->isHeuristic();
+    }
+
+    /**
+     * Návrh pro položku bez rozhodnutí, v pořadí U6: nepoužito v období →
+     * stejný kód v cíli → založit v cíli → nezmapováno. U nepřeváděné mapy
+     * se nenavrhuje nic — statistika zůstává podkladem pro rozhodnutí.
+     *
+     * @param bool $proposeCreate mapa navrhuje „založit“ u hodnot bez shody
+     * @param string|null $candidate hodnota přirozeného klíče cíle se stejným kódem
+     * @param bool $candidateExists kandidát v cílové tabulce existuje
+     * @param bool $hasCreateValues konektor dodal hodnoty pro založení
+     */
+    public static function propose(
+        MapPolicy $policy,
+        bool $proposeCreate,
+        bool $usedInPeriod,
+        ?string $candidate,
+        bool $candidateExists,
+        bool $hasCreateValues,
+    ): Proposal {
+        if (!$policy->proposes()) {
+            return Proposal::unmapped();
+        }
+        if (!$usedInPeriod) {
+            return new Proposal(EntryState::Proposed, EntryAction::Skip, null, EntryProposer::Unused);
+        }
+        if ($candidate !== null && $candidate !== '' && $candidateExists) {
+            return new Proposal(EntryState::Proposed, EntryAction::Map, '@' . $candidate, EntryProposer::SameCode);
+        }
+        if ($proposeCreate && $hasCreateValues) {
+            return new Proposal(EntryState::Proposed, EntryAction::Create, null, EntryProposer::Create);
+        }
+        return Proposal::unmapped();
+    }
+}

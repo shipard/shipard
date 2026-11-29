@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Tests\Unit\Module\Imports\Core\Maps;
+
+use PHPUnit\Framework\TestCase;
+use Shipard\Module\Imports\Core\Maps\EntryAction;
+use Shipard\Module\Imports\Core\Maps\EntryProposer;
+use Shipard\Module\Imports\Core\Maps\EntryState;
+use Shipard\Module\Imports\Core\Maps\MapPolicy;
+use Shipard\Module\Imports\Core\Maps\Proposal;
+use Shipard\Module\Imports\Core\Maps\ProposalRules;
+
+/**
+ * Pravidla návrhů položek map (#185 task U5, U6): pořadí návrhů a co je
+ * rozhodnutí, které obnova nepřepíše.
+ */
+class ProposalRulesTest extends TestCase
+{
+    private function propose(
+        MapPolicy $policy = MapPolicy::Block,
+        bool $proposeCreate = false,
+        bool $used = true,
+        ?string $candidate = null,
+        bool $exists = false,
+        bool $createValues = false,
+    ): Proposal {
+        return ProposalRules::propose($policy, $proposeCreate, $used, $candidate, $exists, $createValues);
+    }
+
+    public function testUnusedValueIsProposedToBeSkippedBeforeAnythingElse(): void
+    {
+        // Nepoužitá hodnota dostane „nepřevádět“, i když má v cíli stejný kód
+        // a mapa navrhuje zakládání (D34).
+        $proposal = $this->propose(proposeCreate: true, used: false, candidate: '100', exists: true, createValues: true);
+
+        $this->assertSame(EntryState::Proposed, $proposal->state);
+        $this->assertSame(EntryAction::Skip, $proposal->action);
+        $this->assertNull($proposal->targetRef);
+        $this->assertSame(EntryProposer::Unused, $proposal->proposedBy);
+    }
+
+    public function testSameCodeInTheTargetIsProposedAsAReference(): void
+    {
+        $proposal = $this->propose(proposeCreate: true, candidate: '518100', exists: true, createValues: true);
+
+        $this->assertSame(EntryAction::Map, $proposal->action);
+        $this->assertSame('@518100', $proposal->targetRef);
+        $this->assertSame(EntryProposer::SameCode, $proposal->proposedBy);
+        $this->assertSame(EntryState::Proposed, $proposal->state);
+    }
+
+    public function testMissingTargetIsProposedToBeCreatedOnlyWhenTheMapAsksForIt(): void
+    {
+        $create = $this->propose(proposeCreate: true, candidate: '200', exists: false, createValues: true);
+        $this->assertSame(EntryAction::Create, $create->action);
+        $this->assertSame(EntryProposer::Create, $create->proposedBy);
+        $this->assertNull($create->targetRef);
+
+        // Mapa to nenavrhuje, nebo konektor nedodal hodnoty → nezmapováno.
+        foreach ([
+            $this->propose(proposeCreate: false, candidate: '200', createValues: true),
+            $this->propose(proposeCreate: true, candidate: '200', createValues: false),
+            $this->propose(proposeCreate: false),
+        ] as $proposal) {
+            $this->assertEquals(Proposal::unmapped(), $proposal);
+        }
+    }
+
+    public function testSkippedMapGetsNoProposals(): void
+    {
+        foreach ([[false, '100', true], [true, '100', true], [true, null, false]] as [$used, $candidate, $exists]) {
+            $proposal = $this->propose(MapPolicy::Skip, true, $used, $candidate, $exists, true);
+            $this->assertEquals(Proposal::unmapped(), $proposal);
+        }
+    }
+
+    public function testProposalColumnsClearTracesOfAnEarlierDecision(): void
+    {
+        $this->assertSame([
+            'state' => 'unmapped',
+            'action' => null,
+            'target_ref' => null,
+            'proposed_by' => null,
+            'reason' => null,
+            'approved_by' => null,
+            'approved_at' => null,
+        ], Proposal::unmapped()->columns());
+
+        $columns = (new Proposal(EntryState::Proposed, EntryAction::Map, '@100', EntryProposer::SameCode))->columns();
+        $this->assertSame(['proposed', 'map', '@100', 'sameCode'], [$columns['state'], $columns['action'], $columns['target_ref'], $columns['proposed_by']]);
+    }
+
+    public function testHumanDecisionAndAiProposalAreNotRecomputed(): void
+    {
+        $this->assertTrue(ProposalRules::isDecided(['state' => 'approved', 'proposed_by' => 'sameCode']));
+        $this->assertTrue(ProposalRules::isDecided(['state' => 'approved', 'proposed_by' => 'user']));
+        $this->assertTrue(ProposalRules::isDecided(['state' => 'proposed', 'proposed_by' => 'user']));
+        $this->assertTrue(ProposalRules::isDecided(['state' => 'proposed', 'proposed_by' => 'ai']));
+
+        $this->assertFalse(ProposalRules::isDecided(['state' => 'unmapped', 'proposed_by' => null]));
+        foreach (['sameCode', 'unused', 'create'] as $heuristic) {
+            $this->assertFalse(ProposalRules::isDecided(['state' => 'proposed', 'proposed_by' => $heuristic]));
+        }
+    }
+}

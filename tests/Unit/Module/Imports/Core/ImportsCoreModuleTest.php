@@ -134,7 +134,7 @@ class ImportsCoreModuleTest extends TestCase
             $names[] = (new $class())->getName();
         }
         sort($names);
-        $this->assertSame(['raw-att-check', 'raw-drop', 'raw-list', 'raw-load', 'raw-lock'], $names);
+        $this->assertSame(['import-maps-refresh', 'raw-att-check', 'raw-drop', 'raw-list', 'raw-load', 'raw-lock'], $names);
 
         $this->assertSame([ActiveSnapshotDisableCheck::class], array_column($module->disableChecks, 'class'));
         $this->assertInstanceOf(ModuleDisableCheck::class, new ActiveSnapshotDisableCheck());

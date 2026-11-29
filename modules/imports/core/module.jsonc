@@ -47,7 +47,9 @@
         "Shipard\\Module\\Imports\\Core\\Command\\RawListCommand",
         "Shipard\\Module\\Imports\\Core\\Command\\RawAttCheckCommand",
         "Shipard\\Module\\Imports\\Core\\Command\\RawLockCommand",
-        "Shipard\\Module\\Imports\\Core\\Command\\RawDropCommand"
+        "Shipard\\Module\\Imports\\Core\\Command\\RawDropCommand",
+        // Obnova map zdroje převodu (#185 U5).
+        "Shipard\\Module\\Imports\\Core\\Command\\ImportMapsRefreshCommand"
     ],
 
     // Vypnutí je zablokované, dokud existuje aktivní snímek — bez doplňku by

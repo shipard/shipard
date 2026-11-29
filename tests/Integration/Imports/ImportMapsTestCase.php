@@ -1,0 +1,156 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Tests\Integration\Imports;
+
+use Shipard\Core\Module\ModuleClassLoader;
+use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Maps\MapRefresher;
+use Shipard\Module\Imports\Core\Maps\MapStore;
+use Shipard\Module\Imports\Core\Maps\TargetTables;
+use Shipard\Module\Imports\Core\Raw\SourceCode;
+use Shipard\Module\Test\ImportConnector\TestSystemConnector;
+use Shipard\Tests\Fixtures\Module\Imports\Core\RawPackageBuilder;
+
+/**
+ * Základ integračních testů převodníku (#185 task U11): snímek syntetické
+ * databáze `tests/Fixtures/raw/converter*.sql` načtený `raw-load`, konektor
+ * `testSystem` z fixture modulu a cílové záznamy s náhodným prefixem kódu,
+ * které test po sobě uklidí.
+ */
+abstract class ImportMapsTestCase extends RawLayerTestCase
+{
+    protected const COST_CENTERS = 'economy_codebooks_cost_centers';
+    protected const BANK_ACCOUNTS = 'economy_codebooks_bank_accounts';
+
+    /** Náhodný prefix kódů středisek a účtů tohoto testu. */
+    protected string $prefix;
+    protected SourceCode $code;
+    protected MapStore $store;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        foreach ([MapStore::MAPS, self::COST_CENTERS, self::BANK_ACCOUNTS] as $table) {
+            if (!isset($this->tables[$table])) {
+                $this->markTestSkipped("Zdroj dat nemá tabulku {$table} — spusť ds-upgrade.");
+            }
+        }
+        $root = dirname(__DIR__, 3);
+        ModuleClassLoader::register(new ModulePathResolver([$root . '/modules', $root . '/tests/Fixtures/modules']));
+
+        $this->prefix = 'T' . strtoupper(bin2hex(random_bytes(3)));
+        $this->code = $this->newSource();
+        $this->store = new MapStore($this->db);
+    }
+
+    protected function onTearDown(): void
+    {
+        if (isset($this->prefix)) {
+            foreach ([self::COST_CENTERS, self::BANK_ACCOUNTS] as $table) {
+                $this->db->deleteWhere($table, '[code] LIKE %s', $this->prefix . '_');
+            }
+        }
+        ModuleClassLoader::register(new ModulePathResolver([dirname(__DIR__, 3) . '/modules']));
+        parent::onTearDown();
+    }
+
+    // ── Zdroj a cíl ────────────────────────────────────────────────────────
+
+    /** Načte snímek ze souboru fixtury (`converter.sql`, `converter-next.sql`). */
+    protected function loadSnapshot(string $file = 'converter.sql'): void
+    {
+        $sql = str_replace('{p}', $this->prefix, (string) file_get_contents(dirname(__DIR__, 2) . '/Fixtures/raw/' . $file));
+        $builder = new RawPackageBuilder(
+            $sql . RawPackageBuilder::DUMP_END,
+            ['fiscal_years', 'cost_centers', 'bank_accounts', 'docs'],
+            $this->code->kind,
+            $this->code->id,
+        );
+        [$exit, $display] = $this->runLoad($this->writePackage($builder));
+        $this->assertSame(0, $exit, $display);
+    }
+
+    /** Středisko v cíli — kandidát návrhu „stejný kód“. */
+    protected function targetCostCenter(string $letter, string $name = 'Target cost center'): void
+    {
+        $this->db->insertRow(self::COST_CENTERS, [
+            'code' => $this->prefix . $letter,
+            'name' => $name,
+            'docState' => 40,
+            'docStateMain' => 3,
+        ]);
+    }
+
+    protected function targetBankAccount(string $letter): void
+    {
+        $this->db->insertRow(self::BANK_ACCOUNTS, [
+            'code' => $this->prefix . $letter,
+            'name' => 'Target bank account',
+            'currency' => 'czk',
+            'docState' => 40,
+            'docStateMain' => 3,
+        ]);
+    }
+
+    protected function connectors(): ImportConnectors
+    {
+        return new ImportConnectors([TestSystemConnector::KIND => new TestSystemConnector()]);
+    }
+
+    protected function targets(): TargetTables
+    {
+        return new TargetTables($this->db, $this->tables);
+    }
+
+    protected function refresher(?ImportConnectors $connectors = null): MapRefresher
+    {
+        return new MapRefresher($this->db, $this->dsConfig, $connectors ?? $this->connectors(), $this->targets());
+    }
+
+    // ── Čtení výsledku ─────────────────────────────────────────────────────
+
+    /** @return array<string, mixed> řádek mapy zdroje */
+    protected function map(string $mapId): array
+    {
+        $source = $this->sourceRow($this->code);
+        $map = $this->store->findMap((int) $source['id'], $mapId);
+        $this->assertNotNull($map, "mapa {$mapId}");
+        return $map;
+    }
+
+    /**
+     * Položky mapy podle písmene za prefixem (`A` = `<prefix>A`).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    protected function entries(string $mapId): array
+    {
+        $entries = [];
+        foreach ($this->store->entriesOf((int) $this->map($mapId)['id']) as $key => $entry) {
+            $entries[substr($key, strlen($this->prefix))] = $entry;
+        }
+        ksort($entries);
+        return $entries;
+    }
+
+    /**
+     * Rozhodnutí položek zkráceně: písmeno → `stav/akce/cíl/navrhl`.
+     *
+     * @return array<string, string>
+     */
+    protected function decisions(string $mapId): array
+    {
+        return array_map(
+            fn (array $entry): string => implode('/', [
+                (string) $entry['state'],
+                (string) ($entry['action'] ?? '-'),
+                $entry['target_ref'] === null ? '-' : '@' . substr((string) $entry['target_ref'], 1 + strlen($this->prefix)),
+                (string) ($entry['proposed_by'] ?? '-'),
+            ]),
+            $this->entries($mapId),
+        );
+    }
+}

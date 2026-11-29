@@ -1,0 +1,256 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Module\Imports\Core\Maps;
+
+use Shipard\Core\Config\ConfigRuntime;
+use Shipard\Core\Config\DataSourceConfig;
+use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Core\Database\NestedTransaction;
+use Shipard\Core\Database\TableDefinition;
+use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
+use Shipard\Module\Imports\Core\Connector\ImportConnector;
+use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Connector\ImportPeriod;
+use Shipard\Module\Imports\Core\Connector\MapDefinition;
+use Shipard\Module\Imports\Core\Connector\MapDefinitionRules;
+use Shipard\Module\Imports\Core\Connector\SourceValue;
+use Shipard\Module\Imports\Core\Raw\RawRegistry;
+use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
+use Shipard\Module\Imports\Core\Raw\RawSnapshotUnavailable;
+use Shipard\Module\Imports\Core\Raw\SourceCode;
+
+/**
+ * Obnova map zdroje převodu (#185 D23, D34, task U5, U6): z aktivního
+ * snímku a konektoru založí mapy a jejich položky, aktualizuje popisky
+ * a statistiku v převáděném období a položkám bez rozhodnutí přepočítá
+ * návrh.
+ *
+ * - Politika mapy se nastaví jen při založení; pak je to rozhodnutí člověka.
+ * - **Rozhodnutí člověka se nepřepisuje** ({@see ProposalRules::isDecided()}).
+ * - Položka, která ve snímku chybí, zůstává s `present = 0` — nemaže se.
+ * - Mapa s politikou `skip` se obnovuje také, jen bez návrhů.
+ *
+ * Každá mapa se zapisuje ve vlastní transakci; chyba jedné mapy obnovu
+ * ukončí a její rozpracovaný zápis vrátí, dříve obnovené mapy zůstávají.
+ */
+final class MapRefresher
+{
+    private readonly RawRegistry $registry;
+    private readonly MapStore $store;
+
+    public function __construct(
+        private readonly DataSourceConnection $db,
+        private readonly DataSourceConfig $dsConfig,
+        private readonly ImportConnectors $connectors,
+        private readonly TargetTables $targets,
+    ) {
+        $this->registry = new RawRegistry($db);
+        $this->store = new MapStore($db);
+    }
+
+    /**
+     * Produkční zapojení: konektory z konfigurace zdroje dat, definice
+     * tabulek od volajícího, jinak z modulů.
+     *
+     * @param array<string, TableDefinition>|null $tables
+     */
+    public static function forDataSource(
+        DataSourceConnection $db,
+        DataSourceConfig $dsConfig,
+        ?ConfigRuntime $config,
+        ?array $tables = null,
+    ): self {
+        return new self($db, $dsConfig, ImportConnectors::fromConfig($config), TargetTables::forDataSource($db, $dsConfig, $tables));
+    }
+
+    /**
+     * @param string|null $onlyMap jen tato mapa konektoru
+     * @throws RawSnapshotUnavailable zdroj neexistuje nebo nemá aktivní snímek
+     * @throws ConnectorMissing druh zdroje nemá ve zdroji dat konektor
+     * @throws \InvalidArgumentException neznámá mapa nebo neplatný kód zdroje
+     * @throws \LogicException konektor porušuje pravidla definic map
+     */
+    public function refresh(SourceCode|string $code, ?string $onlyMap = null): RefreshResult
+    {
+        $started = microtime(true);
+        $code = is_string($code) ? SourceCode::parse($code) : $code;
+
+        $reader = RawSnapshotReader::forSource($this->db, $this->dsConfig, $code);
+        try {
+            $source = $this->registry->findSource($code);
+            if ($source === null) {
+                throw new RawSnapshotUnavailable("Raw layer has no source {$code}.");
+            }
+            $kind = (string) $source['source_kind'];
+            $connector = $this->connectors->get($kind) ?? throw ConnectorMissing::forKind($kind);
+
+            $violations = MapDefinitionRules::violations($kind, $connector, $this->targets->tables());
+            if ($violations !== []) {
+                throw new \LogicException(implode('; ', $violations));
+            }
+
+            $definitions = $connector->maps();
+            usort($definitions, static fn (MapDefinition $a, MapDefinition $b): int => [$a->order, $a->id] <=> [$b->order, $b->id]);
+            if ($onlyMap !== null) {
+                $definitions = array_values(array_filter($definitions, static fn (MapDefinition $map): bool => $map->id === $onlyMap));
+                if ($definitions === []) {
+                    throw new \InvalidArgumentException("Connector '{$kind}' has no map '{$onlyMap}'.");
+                }
+            }
+
+            $convertFrom = $source['convert_from'] ?? null;
+            $convertFrom = $convertFrom instanceof \DateTimeInterface ? $convertFrom->format('Y-m-d') : $convertFrom;
+            $period = ImportPeriod::until(is_string($convertFrom) ? $convertFrom : null, $reader->snapshotAt());
+
+            $maps = [];
+            foreach ($definitions as $definition) {
+                $maps[] = NestedTransaction::run(
+                    $this->db->getDibiConnection(),
+                    fn (): MapRefreshResult => $this->refreshMap((int) $source['id'], $definition, $connector, $reader, $period),
+                );
+            }
+
+            return new RefreshResult(
+                source: $code->code(),
+                snapshotId: $reader->snapshotId(),
+                periodFrom: $period->from,
+                periodTo: $period->to,
+                maps: $maps,
+                seconds: microtime(true) - $started,
+            );
+        } finally {
+            $reader->disconnect();
+        }
+    }
+
+    private function refreshMap(
+        int $sourceId,
+        MapDefinition $definition,
+        ImportConnector $connector,
+        RawSnapshotReader $reader,
+        ImportPeriod $period,
+    ): MapRefreshResult {
+        $map = $this->store->ensureMap($sourceId, $definition);
+        $mapId = (int) $map['id'];
+        $policy = MapPolicy::tryFrom((string) $map['policy']) ?? MapPolicy::Block;
+        $existing = $this->store->entriesOf($mapId);
+
+        $created = 0;
+        $updated = 0;
+        $seen = [];
+        $byState = [];
+        $byAction = [];
+
+        foreach ($connector->sourceValues($definition->id, $reader, $period) as $value) {
+            if (!$value instanceof SourceValue) {
+                throw new \LogicException("Map '{$definition->id}': sourceValues() must yield SourceValue objects");
+            }
+            if (isset($seen[$value->key])) {
+                throw new \LogicException("Map '{$definition->id}': source key '{$value->key}' is not unique");
+            }
+            $seen[$value->key] = true;
+
+            $entry = $existing[$value->key] ?? null;
+            $values = [
+                'source_label' => mb_substr($value->label, 0, 250),
+                'stats' => $value->stats->toArray(),
+                'used_in_period' => $value->stats->usedInPeriod() ? 1 : 0,
+                'present' => 1,
+                'same_code_candidate' => $value->sameCodeCandidate,
+                'create_values' => $definition->canCreate && $value->createValues !== null && $value->createValues !== []
+                    ? $value->createValues
+                    : null,
+            ];
+            if ($entry === null || !ProposalRules::isDecided($entry)) {
+                $values += $this->proposal($definition, $policy, $value, $values['create_values'] !== null)->columns();
+            }
+
+            if ($entry === null) {
+                $this->store->insertEntry($mapId, $value->key, $values);
+                $created++;
+            } else {
+                $this->store->updateEntry((int) $entry['id'], self::changed($entry, $values));
+                $updated++;
+            }
+            $final = $values + ($entry ?? []);
+            self::count($byState, (string) ($final['state'] ?? EntryState::Unmapped->value));
+            self::count($byAction, (string) ($final['action'] ?? '') ?: 'none');
+        }
+
+        $absent = [];
+        foreach ($existing as $key => $entry) {
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $absent[] = (int) $entry['id'];
+            self::count($byState, (string) $entry['state']);
+            self::count($byAction, (string) ($entry['action'] ?? '') ?: 'none');
+        }
+        $this->store->markAbsent($absent);
+        $this->store->markRefreshed($mapId, $period->from);
+
+        return new MapRefreshResult(
+            mapId: $definition->id,
+            targetTable: $definition->targetTable,
+            policy: $policy->value,
+            created: $created,
+            updated: $updated,
+            vanished: count($absent),
+            byState: $byState,
+            byAction: $byAction,
+        );
+    }
+
+    private function proposal(MapDefinition $definition, MapPolicy $policy, SourceValue $value, bool $hasCreateValues): Proposal
+    {
+        $used = $value->stats->usedInPeriod();
+        $candidate = $value->sameCodeCandidate;
+        // Do cíle se dotazuje jen tehdy, když na odpovědi návrh závisí.
+        $exists = $policy->proposes() && $used && $candidate !== null
+            && $this->targets->exists($definition->targetTable, $candidate);
+
+        return ProposalRules::propose($policy, $definition->proposeCreate, $used, $candidate, $exists, $hasCreateValues);
+    }
+
+    /**
+     * Sloupce, které se proti uložené položce opravdu mění — druhá obnova
+     * nad stejným snímkem nic nezapisuje.
+     *
+     * @param array<string, mixed> $entry
+     * @param array<string, mixed> $values
+     * @return array<string, mixed>
+     */
+    private static function changed(array $entry, array $values): array
+    {
+        $changed = [];
+        foreach ($values as $column => $value) {
+            $current = $entry[$column] ?? null;
+            $same = is_array($value) || is_array($current)
+                ? $value == $current
+                : self::scalar($value) === self::scalar($current);
+            if (!$same) {
+                $changed[$column] = $value;
+            }
+        }
+        return $changed;
+    }
+
+    private static function scalar(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        if (is_bool($value)) {
+            return $value ? '1' : '0';
+        }
+        return $value instanceof \DateTimeInterface ? $value->format('Y-m-d H:i:s') : (string) $value;
+    }
+
+    /** @param array<string, int> $counts */
+    private static function count(array &$counts, string $key): void
+    {
+        $counts[$key] = ($counts[$key] ?? 0) + 1;
+    }
+}

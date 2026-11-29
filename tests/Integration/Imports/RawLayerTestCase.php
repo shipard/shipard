@@ -170,6 +170,14 @@ abstract class RawLayerTestCase extends IntegrationTestCase
                 $this->admin->dropDatabaseWithGrants($this->rawDatabase($id));
                 $this->admin->dropUser($this->loaderUser($id));
             }
+            // Mapy převodu zdroje a jejich položky (testy převodníku).
+            if (isset($this->tables['imports_core_maps'])) {
+                $this->db->execute(
+                    'DELETE FROM [imports_core_map_entries] WHERE [map] IN (SELECT [id] FROM [imports_core_maps] WHERE [source] = %i)',
+                    (int) $source['id'],
+                );
+                $this->db->deleteWhere('imports_core_maps', '[source] = %i', (int) $source['id']);
+            }
             $this->db->deleteWhere(RawRegistry::SNAPSHOTS, '[source] = %i', (int) $source['id']);
             $this->db->deleteWhere(RawRegistry::SOURCES, '[id] = %i', (int) $source['id']);
         }
