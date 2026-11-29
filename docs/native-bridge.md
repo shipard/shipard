@@ -1,6 +1,6 @@
 # Nativní aplikace — kontrakt mostu a zařízení
 
-**Status:** verze 1 — webová strana a simulace pro vývoj hotové (task 2), na serveru zařízení, registrace a podepsaná volání (task 3), skládání ESC/POS (task 4a) a tiskové úlohy s tiskem z UI (task 4b); aplikace rozpracovaná v repu `shipard-app` — task 5a implementovaný, zbývá ruční ověření na zařízeních; PIN neimplementován (#177); stav v [§10](#10-stav-implementace)
+**Status:** verze 1 — webová strana a simulace pro vývoj hotové (task 2), na serveru zařízení, registrace a podepsaná volání (task 3), skládání ESC/POS (task 4a) a tiskové úlohy s tiskem z UI (task 4b); aplikace v repu `shipard-app` — task 5a hotový (okno, most s `info`, registrace a synchronizace zařízení; ověřeno na Macu, iPadu a iPhonu), tisk z aplikace (5b) a PIN neimplementovány (#177); stav v [§10](#10-stav-implementace)
 **Verze:** 1 (2026-11-27) — viz [Historie změn](#11-historie-změn)
 **Implementace:** web `frontend/src/native/` (task 2); server `core.devices`
 (task 3 — `modules/core/devices/README.md`, endpointy
@@ -888,7 +888,7 @@ Neznámý příkaz dá značku `unknown` s hex bajty a dekódování pokračuje.
 | `core.devices`, registrace, podepsaná volání, hlášení periferií | 3 — `tasks/native-devices-registration.md` | hotovo — `challenge`, `register`, `self`, `self/peripherals`; `self` vrací `users: []` (task 6) |
 | Skládání ESC/POS, katalog profilů tiskáren, účtenka prodejky | 4a — `tasks/native-escpos-render.md` | hotovo — `GET /_devices/printer-profiles`, `EscPosRenderer`, tisk `docs.cashRegister.receiptPos`, náhled s `FS .` a `ESC !` ([prints.md](prints.md) §13) |
 | Tiskové úlohy, směrování podle role, tisk z UI | 4b — `tasks/native-print-jobs.md` | hotovo — `POST /_print-jobs`, `GET /_print-jobs/{jobId}`, `POST …/result`, akce Tisk na účtenkovou tiskárnu, Zkušební tisk a Otevřít šuplík, přehled Tiskové úlohy ([prints.md](prints.md) kap. 14) |
-| Aplikace pro macOS, iPadOS a iOS (`shipard_app:apple/`) | 5 | rozpracováno — 5a `shipard_app:tasks/apple-phase1.md` implementovaný (okno s WebView, most s `info`, identita v Secure Enclave, `device.register`, `device.sync`), zbývá ruční ověření na zařízeních; 5b síťové tiskárny, 5c Bluetooth a čtečky |
+| Aplikace pro macOS, iPadOS a iOS (`shipard_app:apple/`) | 5 | rozpracováno — 5a `shipard_app:tasks/apple-phase1.md` hotovo (okno s WebView, most s `info`, identita v Secure Enclave, `device.register`, `device.sync`; ověřeno na Macu, iPadu a iPhonu 2026-11-29); 5b síťové tiskárny a 5c Bluetooth a čtečky neimplementováno |
 | Profily, zařazení, PIN, zamčení | 6 | neimplementováno |
 | `auth.external` — přihlášení přes systémový prohlížeč | 7 | neimplementováno |
 | Vydávání (App Store, notarizace, aktualizace) | 8 | neimplementováno |
