@@ -3,7 +3,7 @@
     // imports.core.texts — texty doplňku mimo viewer a formulář. Plochý
     // katalog `{<klíč>: {name}}`, čte ho `Core\I18n\CatalogText`. Holé `name`
     // je anglická varianta a musí se znak po znaku shodovat s fallbackem
-    // v PHP (hlídá ImportsCoreModuleTest).
+    // v PHP (hlídá ImportsCoreModuleTest). Čte se přes `Texts::t()`.
     // =========================================================================
 
     // --- Kontrola před vypnutím doplňku (`Addon\ActiveSnapshotDisableCheck`) ---
@@ -11,5 +11,163 @@
         "name": "Active raw snapshots: {count}. Their databases and attachments would stay without the commands that can remove them — drop them first with shpd-ds raw-drop <code>.",
         "name:cs": "Aktivních snímků surové vrstvy: {count}. Jejich databáze a přílohy by zůstaly bez příkazů, které je umí smazat — nejdřív je smaž příkazem shpd-ds raw-drop <kód>.",
         "name:en": "Active raw snapshots: {count}. Their databases and attachments would stay without the commands that can remove them — drop them first with shpd-ds raw-drop <code>."
+    },
+
+    // --- Akce na položce mapy (`Actions\*EntryAction`, `Maps\EntryDecisions`) ---
+    "approve.label": {
+        "name": "Approve",
+        "name:cs": "Schválit",
+        "name:en": "Approve"
+    },
+    "approve.confirmCreate": {
+        "name": "A new record will be created in the data source for \"{label}\". Continue?",
+        "name:cs": "Pro „{label}“ vznikne ve zdroji dat nový záznam. Pokračovat?",
+        "name:en": "A new record will be created in the data source for \"{label}\". Continue?"
+    },
+    "approve.done": {
+        "name": "The entry has been approved.",
+        "name:cs": "Položka je schválená.",
+        "name:en": "The entry has been approved."
+    },
+    "approve.created": {
+        "name": "The record {target} has been created and the entry points to it.",
+        "name:cs": "Záznam {target} byl založen a položka na něj ukazuje.",
+        "name:en": "The record {target} has been created and the entry points to it."
+    },
+    "approve.existed": {
+        "name": "The record {target} already exists, nothing was created — the entry points to it.",
+        "name:cs": "Záznam {target} už existuje, nic se nezakládalo — položka na něj ukazuje.",
+        "name:en": "The record {target} already exists, nothing was created — the entry points to it."
+    },
+    "approve.notProposed": {
+        "name": "The entry has no proposal to approve.",
+        "name:cs": "Položka nemá návrh ke schválení.",
+        "name:en": "The entry has no proposal to approve."
+    },
+    "approve.targetMissing": {
+        "name": "The target {target} does not exist in the data source.",
+        "name:cs": "Cíl {target} ve zdroji dat neexistuje.",
+        "name:en": "The target {target} does not exist in the data source."
+    },
+    "entry.gone": {
+        "name": "The map entry no longer exists.",
+        "name:cs": "Položka mapy už neexistuje.",
+        "name:en": "The map entry no longer exists."
+    },
+    "skip.label": {
+        "name": "Do not convert",
+        "name:cs": "Nepřevádět",
+        "name:en": "Do not convert"
+    },
+    "skip.done": {
+        "name": "The value will not be converted.",
+        "name:cs": "Hodnota se nepřevede.",
+        "name:en": "The value will not be converted."
+    },
+    "reset.label": {
+        "name": "Undo the decision",
+        "name:cs": "Zrušit rozhodnutí",
+        "name:en": "Undo the decision"
+    },
+    "reset.confirm": {
+        "name": "The decision will be dropped and the entry gets the proposal a maps refresh would give it. Continue?",
+        "name:cs": "Rozhodnutí se zruší a položka dostane návrh, jaký by jí dala obnova map. Pokračovat?",
+        "name:en": "The decision will be dropped and the entry gets the proposal a maps refresh would give it. Continue?"
+    },
+    "reset.proposed": {
+        "name": "The decision has been dropped, the entry has a proposal again.",
+        "name:cs": "Rozhodnutí je zrušené, položka má zase návrh.",
+        "name:en": "The decision has been dropped, the entry has a proposal again."
+    },
+    "reset.unmapped": {
+        "name": "The decision has been dropped, the entry is unmapped.",
+        "name:cs": "Rozhodnutí je zrušené, položka je nezmapovaná.",
+        "name:en": "The decision has been dropped, the entry is unmapped."
+    },
+
+    // --- „Založit v cíli“ (`Maps\TargetCreator`) ---
+    "create.noValues": {
+        "name": "The connector gave no values to create the record from.",
+        "name:cs": "Konektor nedodal hodnoty, ze kterých by šel záznam založit.",
+        "name:en": "The connector gave no values to create the record from."
+    },
+    "create.ambiguous": {
+        "name": "The target already has more than one record with the key {key}.",
+        "name:cs": "V cíli už je víc záznamů s klíčem {key}.",
+        "name:en": "The target already has more than one record with the key {key}."
+    },
+    "create.keyTaken": {
+        "name": "The key {key} is taken by a record in the trash.",
+        "name:cs": "Klíč {key} drží záznam v koši.",
+        "name:en": "The key {key} is taken by a record in the trash."
+    },
+    "create.invalid": {
+        "name": "The record {key} cannot be created: {problems}",
+        "name:cs": "Záznam {key} nejde založit: {problems}",
+        "name:en": "The record {key} cannot be created: {problems}"
+    },
+
+    // --- Hromadná schválení na mapě (`Actions\ApproveProposalsAction`) ---
+    "bulkSameCode.label": {
+        "name": "Approve same code proposals",
+        "name:cs": "Schválit návrhy „stejný kód“",
+        "name:en": "Approve same code proposals"
+    },
+    "bulkSameCode.confirm": {
+        "name": "Entries with the same code in the target: {count}. They will be approved as proposed. Continue?",
+        "name:cs": "Položek se stejným kódem v cíli: {count}. Schválí se podle návrhu. Pokračovat?",
+        "name:en": "Entries with the same code in the target: {count}. They will be approved as proposed. Continue?"
+    },
+    "bulkUnused.label": {
+        "name": "Approve unused proposals",
+        "name:cs": "Schválit návrhy „nepoužito“",
+        "name:en": "Approve unused proposals"
+    },
+    "bulkUnused.confirm": {
+        "name": "Entries unused in the converted period: {count}. They will be approved as not converted. Continue?",
+        "name:cs": "Položek nepoužitých v převáděném období: {count}. Schválí se jako „nepřevádět“. Pokračovat?",
+        "name:en": "Entries unused in the converted period: {count}. They will be approved as not converted. Continue?"
+    },
+    "bulkCreate.label": {
+        "name": "Approve create proposals",
+        "name:cs": "Schválit návrhy „založit“",
+        "name:en": "Approve create proposals"
+    },
+    "bulkCreate.confirm": {
+        "name": "Entries missing in the target: {count}. A record will be created in the data source for each of them. Continue?",
+        "name:cs": "Položek, které v cíli chybí: {count}. Pro každou vznikne ve zdroji dat záznam. Pokračovat?",
+        "name:en": "Entries missing in the target: {count}. A record will be created in the data source for each of them. Continue?"
+    },
+    "bulk.done": {
+        "name": "Approved entries: {count}.",
+        "name:cs": "Schváleno položek: {count}.",
+        "name:en": "Approved entries: {count}."
+    },
+    "bulk.partial": {
+        "name": "Approved entries: {count}, failed: {failed}. {errors}",
+        "name:cs": "Schváleno položek: {count}, selhalo: {failed}. {errors}",
+        "name:en": "Approved entries: {count}, failed: {failed}. {errors}"
+    },
+
+    // --- Obnova map na zdroji převodu (`Actions\RefreshMapsAction`) ---
+    "refresh.label": {
+        "name": "Refresh maps",
+        "name:cs": "Obnovit mapy",
+        "name:en": "Refresh maps"
+    },
+    "refresh.noSnapshot": {
+        "name": "The source has no active snapshot.",
+        "name:cs": "Zdroj nemá aktivní snímek.",
+        "name:en": "The source has no active snapshot."
+    },
+    "refresh.noConnector": {
+        "name": "The source kind {kind} has no connector in this data source.",
+        "name:cs": "Druh zdroje {kind} nemá v tomto zdroji dat konektor.",
+        "name:en": "The source kind {kind} has no connector in this data source."
+    },
+    "refresh.done": {
+        "name": "Maps refreshed: {maps}. Entries new {created}, updated {updated}, missing in the snapshot {vanished}.",
+        "name:cs": "Obnoveno map: {maps}. Položek nových {created}, aktualizovaných {updated}, chybějících ve snímku {vanished}.",
+        "name:en": "Maps refreshed: {maps}. Entries new {created}, updated {updated}, missing in the snapshot {vanished}."
     }
 }

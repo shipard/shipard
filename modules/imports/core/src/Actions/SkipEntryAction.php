@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Module\Imports\Core\Actions;
+
+use Shipard\Core\RecordAction\RecordActionContext;
+use Shipard\Core\RecordAction\RecordActionDescriptor;
+use Shipard\Core\RecordAction\RecordActionInput;
+use Shipard\Core\RecordAction\RecordActionResult;
+use Shipard\Core\RecordAction\RecordActionValidationException;
+use Shipard\Module\Imports\Core\Maps\EntryAction;
+use Shipard\Module\Imports\Core\Maps\EntryState;
+
+/**
+ * Akce **Nepřevádět** na položce mapy (#185 task U7): rozhodnutí člověka, že
+ * se hodnota zdroje nepřevede — bez ohledu na návrh.
+ */
+class SkipEntryAction extends ImportActionBase
+{
+    public function available(string $table, array $record, RecordActionContext $context): bool
+    {
+        // Schválené „nepřevádět“ už platí.
+        return !((string) ($record['state'] ?? '') === EntryState::Approved->value
+            && (string) ($record['action'] ?? '') === EntryAction::Skip->value);
+    }
+
+    public function describe(string $table, array $record, RecordActionContext $context): RecordActionDescriptor
+    {
+        return new RecordActionDescriptor(self::text($context, 'skip.label', 'Do not convert'));
+    }
+
+    public function execute(
+        string $table,
+        array $record,
+        RecordActionInput $input,
+        RecordActionContext $context,
+    ): RecordActionResult {
+        $entry = $this->store($context)->entry((int) ($record['id'] ?? 0));
+        if ($entry === null) {
+            throw RecordActionValidationException::form(self::text($context, 'entry.gone', 'The map entry no longer exists.'));
+        }
+        $this->decisions($context)->skip($entry, $context->userId);
+        return RecordActionResult::success(self::text($context, 'skip.done', 'The value will not be converted.'));
+    }
+}

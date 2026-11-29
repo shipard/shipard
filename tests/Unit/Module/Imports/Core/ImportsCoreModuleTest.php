@@ -22,6 +22,7 @@ use Shipard\Module\Imports\Core\Maps\MapPolicy;
 use Shipard\Module\Imports\Core\Raw\AttState;
 use Shipard\Module\Imports\Core\Raw\SnapshotState;
 use Shipard\Module\Imports\Core\Raw\SourceState;
+use Shipard\Module\Imports\Core\Texts;
 
 /**
  * Deklarace doplňku imports.core nad skutečnými soubory (#185 D18, D26,
@@ -148,7 +149,13 @@ class ImportsCoreModuleTest extends TestCase
             self::module()['config'],
         );
 
-        $source = (string) file_get_contents(self::MODULE . '/src/Addon/ActiveSnapshotDisableCheck.php');
+        $this->assertSame(ActiveSnapshotDisableCheck::TEXTS_CFG_ITEM, Texts::CFG_ITEM);
+
+        // Fallbacky jsou literály kdekoli ve zdrojích doplňku.
+        $source = '';
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(self::MODULE . '/src', \FilesystemIterator::SKIP_DOTS)) as $file) {
+            $source .= (string) file_get_contents($file->getPathname());
+        }
         foreach ($catalog as $key => $text) {
             $this->assertSame($text['name'], $text['name:en'], $key);
             $this->assertNotSame('', $text['name:cs'], $key);

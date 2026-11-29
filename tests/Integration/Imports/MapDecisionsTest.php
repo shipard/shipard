@@ -1,0 +1,381 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Tests\Integration\Imports;
+
+use Shipard\Api\DocumentLoader;
+use Shipard\Core\Auth\CurrentUser;
+use Shipard\Core\Config\ConfigRuntime;
+use Shipard\Core\Document\DocumentRegistry;
+use Shipard\Core\Document\TableGateway;
+use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Core\RecordAction\RecordAction;
+use Shipard\Core\RecordAction\RecordActionContext;
+use Shipard\Core\RecordAction\RecordActionInput;
+use Shipard\Core\RecordAction\RecordActionResult;
+use Shipard\Core\RecordAction\RecordActionValidationException;
+use Shipard\Module\Imports\Core\Actions\ApproveCreateAction;
+use Shipard\Module\Imports\Core\Actions\ApproveEntryAction;
+use Shipard\Module\Imports\Core\Actions\ApproveSameCodeAction;
+use Shipard\Module\Imports\Core\Actions\ApproveUnusedAction;
+use Shipard\Module\Imports\Core\Actions\RefreshMapsAction;
+use Shipard\Module\Imports\Core\Actions\ResetEntryAction;
+use Shipard\Module\Imports\Core\Actions\SkipEntryAction;
+use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Maps\MapStore;
+use Shipard\Module\Imports\Core\Raw\RawRegistry;
+
+/**
+ * Rozhodnutí o položkách map proti skutečné databázi (#185 task U7, U8,
+ * U11): akce záznamu na položce, mapě a zdroji, „založit v cíli“ cestou
+ * dokumentu cílové tabulky a ruční cíl uložený z formuláře.
+ */
+class MapDecisionsTest extends ImportMapsTestCase
+{
+    private const CC = 'costCenters';
+    private const BA = 'bankAccounts';
+    private const USER = 7;
+
+    private ConfigRuntime $config;
+    private DocumentRegistry $documents;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->config = ConfigRuntime::load($this->realDsPath, 'cs');
+        $this->documents = DocumentLoader::load($this->dsConfig, new ModulePathResolver([dirname(__DIR__, 3) . '/modules']));
+        CurrentUser::set(self::USER);
+    }
+
+    protected function onTearDown(): void
+    {
+        CurrentUser::reset();
+        parent::onTearDown();
+    }
+
+    // ── Pomocníci ──────────────────────────────────────────────────────────
+
+    /**
+     * Akce s konektorem `testSystem` — zkompilovaná konfigurace zdroje dat
+     * ho nezná, fixture modul v něm zapnutý není.
+     *
+     * @param class-string<RecordAction> $class
+     */
+    private function action(string $class, ?ImportConnectors $connectors = null): RecordAction
+    {
+        $connectors ??= $this->connectors();
+        return match ($class) {
+            ResetEntryAction::class => new class ($connectors) extends ResetEntryAction {
+                public function __construct(private readonly ImportConnectors $registry)
+                {
+                }
+
+                protected function connectors(RecordActionContext $context): ImportConnectors
+                {
+                    return $this->registry;
+                }
+            },
+            RefreshMapsAction::class => new class ($connectors) extends RefreshMapsAction {
+                public function __construct(private readonly ImportConnectors $registry)
+                {
+                }
+
+                protected function connectors(RecordActionContext $context): ImportConnectors
+                {
+                    return $this->registry;
+                }
+            },
+            default => new $class(),
+        };
+    }
+
+    /** Kontext při vykreslení detailu — bez definic tabulek a dokumentů. */
+    private function detailContext(string $table): RecordActionContext
+    {
+        return new RecordActionContext($table, $this->db, $this->config, $this->dsConfig, 'cs', userId: self::USER, isAdmin: true);
+    }
+
+    private function executeContext(string $table): RecordActionContext
+    {
+        return new RecordActionContext(
+            $table,
+            $this->db,
+            $this->config,
+            $this->dsConfig,
+            'cs',
+            userId: self::USER,
+            isAdmin: true,
+            documents: $this->documents,
+            tables: $this->tables,
+        );
+    }
+
+    /** @return array<string, mixed> holý řádek tabulky, jak ho akce dostává */
+    private function row(string $table, int $id): array
+    {
+        $row = $this->db->fetchRow('SELECT * FROM %n WHERE [id] = %i', $table, $id);
+        $this->assertNotNull($row);
+        return $row;
+    }
+
+    /** @param class-string<RecordAction> $class */
+    private function runAction(string $class, string $table, int $id): RecordActionResult
+    {
+        $action = $this->action($class);
+        $record = $this->row($table, $id);
+        $this->assertTrue($action->available($table, $record, $this->detailContext($table)), $class . ' není dostupná');
+        $action->describe($table, $record, $this->detailContext($table));
+        return $action->execute($table, $record, new RecordActionInput([]), $this->executeContext($table));
+    }
+
+    /** @param class-string<RecordAction> $class */
+    private function isAvailable(string $class, string $table, int $id): bool
+    {
+        return $this->action($class)->available($table, $this->row($table, $id), $this->detailContext($table));
+    }
+
+    private function entryId(string $mapId, string $letter): int
+    {
+        return (int) $this->entries($mapId)[$letter]['id'];
+    }
+
+    private function countTargets(string $table, string $letter): int
+    {
+        return (int) $this->db->fetchSingle('SELECT COUNT(*) FROM %n WHERE [code] = %s', $table, $this->prefix . $letter);
+    }
+
+    private function gateway(string $table): TableGateway
+    {
+        return new TableGateway(
+            $table,
+            $this->db->getDibiConnection(),
+            $this->documents,
+            null,
+            $this->config,
+            $this->dsConfig,
+            tableDef: $this->tables[$table],
+        );
+    }
+
+    private function prepare(): void
+    {
+        $this->targetCostCenter('A');
+        $this->loadSnapshot();
+        $this->refresher()->refresh($this->code);
+    }
+
+    // ── Položka ────────────────────────────────────────────────────────────
+
+    public function testApproveSkipAndResetOnAnEntry(): void
+    {
+        $this->prepare();
+
+        // Schválení návrhu „stejný kód“.
+        $result = $this->runAction(ApproveEntryAction::class, MapStore::ENTRIES, $this->entryId(self::CC, 'A'));
+        $this->assertSame(RecordActionResult::SUCCESS, $result->level);
+        $entry = $this->entries(self::CC)['A'];
+        $this->assertSame('approved/map/@A/sameCode', $this->decisions(self::CC)['A']);
+        $this->assertSame(self::USER, (int) $entry['approved_by']);
+        $this->assertNotNull($entry['approved_at']);
+        $this->assertFalse($this->isAvailable(ApproveEntryAction::class, MapStore::ENTRIES, (int) $entry['id']));
+
+        // Nepřevádět — rozhodnutí člověka bez ohledu na návrh.
+        $this->runAction(SkipEntryAction::class, MapStore::ENTRIES, $this->entryId(self::CC, 'C'));
+        $this->assertSame('approved/skip/-/user', $this->decisions(self::CC)['C']);
+        $this->assertFalse($this->isAvailable(SkipEntryAction::class, MapStore::ENTRIES, $this->entryId(self::CC, 'C')));
+
+        // Obnova map rozhodnutí nemění.
+        $this->refresher()->refresh($this->code);
+        $this->assertSame('approved/map/@A/sameCode', $this->decisions(self::CC)['A']);
+        $this->assertSame('approved/skip/-/user', $this->decisions(self::CC)['C']);
+
+        // Zrušení vrátí návrh, jaký by dala obnova.
+        $this->assertFalse($this->isAvailable(ResetEntryAction::class, MapStore::ENTRIES, $this->entryId(self::CC, 'B')));
+        $this->runAction(ResetEntryAction::class, MapStore::ENTRIES, $this->entryId(self::CC, 'C'));
+        $this->assertSame('proposed/create/-/create', $this->decisions(self::CC)['C']);
+        $this->runAction(ResetEntryAction::class, MapStore::ENTRIES, $this->entryId(self::CC, 'A'));
+        $entry = $this->entries(self::CC)['A'];
+        $this->assertSame('proposed/map/@A/sameCode', $this->decisions(self::CC)['A']);
+        $this->assertSame([null, null], [$entry['approved_by'], $entry['approved_at']]);
+    }
+
+    public function testApprovingACreateProposalCreatesTheTargetRecord(): void
+    {
+        $this->prepare();
+        $this->assertSame(0, $this->countTargets(self::COST_CENTERS, 'B'));
+
+        $result = $this->runAction(ApproveEntryAction::class, MapStore::ENTRIES, $this->entryId(self::CC, 'B'));
+
+        $this->assertSame(RecordActionResult::SUCCESS, $result->level);
+        $this->assertStringContainsString('@' . $this->prefix . 'B', $result->message);
+        // Záznam vznikl cestou dokumentu cílové tabulky, rovnou V pořádku.
+        $created = $this->db->fetchRow('SELECT * FROM %n WHERE [code] = %s', self::COST_CENTERS, $this->prefix . 'B');
+        $this->assertNotNull($created);
+        $this->assertSame(['Obchod', 40], [$created['name'], (int) $created['docState']]);
+        // Položka ukazuje na nový záznam přirozeným klíčem.
+        $this->assertSame('approved/map/@B/create', $this->decisions(self::CC)['B']);
+
+        // Další obnova na rozhodnutí nesáhne.
+        $this->refresher()->refresh($this->code);
+        $this->assertSame('approved/map/@B/create', $this->decisions(self::CC)['B']);
+    }
+
+    public function testCreateWithAnExistingKeyOnlyMaps(): void
+    {
+        $this->prepare();
+        // Středisko vzniklo mezi obnovou a schválením.
+        $this->targetCostCenter('B', 'Created meanwhile');
+
+        $result = $this->runAction(ApproveEntryAction::class, MapStore::ENTRIES, $this->entryId(self::CC, 'B'));
+
+        $this->assertSame(RecordActionResult::INFO, $result->level);
+        $this->assertSame(1, $this->countTargets(self::COST_CENTERS, 'B'));
+        $this->assertSame('Created meanwhile', $this->db->fetchSingle('SELECT [name] FROM %n WHERE [code] = %s', self::COST_CENTERS, $this->prefix . 'B'));
+        $this->assertSame('approved/map/@B/create', $this->decisions(self::CC)['B']);
+    }
+
+    public function testValidationFailureOfTheTargetLeavesTheEntryUntouched(): void
+    {
+        $this->prepare();
+        // Bankovní účet ze zdroje nenese měnu — dokument cíle ji vyžaduje.
+        $id = $this->entryId(self::BA, 'Y');
+        $saved = $this->gateway(MapStore::ENTRIES)->saveDocument(['id' => $id, 'action' => 'create']);
+        $this->assertTrue($saved->isSuccess(), (string) $saved->getErrorMessage());
+        $this->assertSame('proposed/create/-/user', $this->decisions(self::BA)['Y']);
+        $before = $this->entries(self::BA)['Y'];
+
+        try {
+            $this->runAction(ApproveEntryAction::class, MapStore::ENTRIES, $id);
+            $this->fail('založení bez měny');
+        } catch (RecordActionValidationException $e) {
+            $message = implode(' ', $e->fieldErrors());
+            $this->assertStringContainsString($this->prefix . 'Y', $message);
+            $this->assertStringContainsString('currency', $message);
+        }
+        $this->assertSame(0, $this->countTargets(self::BANK_ACCOUNTS, 'Y'));
+        $this->assertEquals($before, $this->entries(self::BA)['Y']);
+    }
+
+    // ── Mapa ───────────────────────────────────────────────────────────────
+
+    public function testBulkApprovalsOnAMap(): void
+    {
+        $this->prepare();
+        $mapId = (int) $this->map(self::CC)['id'];
+        $context = $this->detailContext(MapStore::MAPS);
+        $record = $this->row(MapStore::MAPS, $mapId);
+
+        // Potvrzení ukazuje počet položek.
+        $this->assertStringContainsString(': 1.', (string) (new ApproveSameCodeAction())->describe(MapStore::MAPS, $record, $context)->confirm);
+        $this->assertStringContainsString(': 1.', (string) (new ApproveUnusedAction())->describe(MapStore::MAPS, $record, $context)->confirm);
+        $this->assertStringContainsString(': 2.', (string) (new ApproveCreateAction())->describe(MapStore::MAPS, $record, $context)->confirm);
+
+        // Jedné položce chybí název — chyba ostatní nezastaví.
+        $this->store->updateEntry($this->entryId(self::CC, 'C'), ['create_values' => ['code' => $this->prefix . 'C']]);
+        $result = $this->runAction(ApproveCreateAction::class, MapStore::MAPS, $mapId);
+        $this->assertSame(RecordActionResult::WARNING, $result->level);
+        $this->assertStringContainsString($this->prefix . 'C', $result->message);
+        $this->assertStringContainsString('name', $result->message);
+        $this->assertSame(1, $this->countTargets(self::COST_CENTERS, 'B'));
+        $this->assertSame(0, $this->countTargets(self::COST_CENTERS, 'C'));
+
+        $this->assertSame(RecordActionResult::SUCCESS, $this->runAction(ApproveUnusedAction::class, MapStore::MAPS, $mapId)->level);
+        $this->assertSame(RecordActionResult::SUCCESS, $this->runAction(ApproveSameCodeAction::class, MapStore::MAPS, $mapId)->level);
+
+        $this->assertSame([
+            'A' => 'approved/map/@A/sameCode',
+            'B' => 'approved/map/@B/create',
+            'C' => 'proposed/create/-/create',
+            'D' => 'approved/skip/-/unused',
+        ], $this->decisions(self::CC));
+        // Co není k schválení, se nenabízí.
+        $this->assertFalse($this->isAvailable(ApproveSameCodeAction::class, MapStore::MAPS, $mapId));
+        $this->assertFalse($this->isAvailable(ApproveUnusedAction::class, MapStore::MAPS, $mapId));
+        $this->assertTrue($this->isAvailable(ApproveCreateAction::class, MapStore::MAPS, $mapId));
+    }
+
+    // ── Formulář ───────────────────────────────────────────────────────────
+
+    public function testManualTargetSavedFromTheFormIsAnApprovedDecision(): void
+    {
+        $this->prepare();
+        $gateway = $this->gateway(MapStore::ENTRIES);
+        $id = $this->entryId(self::CC, 'D');
+
+        // Uložení beze změny rozhodnutí nemění.
+        $this->assertTrue($gateway->saveDocument(['id' => $id, 'action' => 'skip', 'target_ref' => null])->isSuccess());
+        $this->assertSame('proposed/skip/-/unused', $this->decisions(self::CC)['D']);
+
+        // Neexistující cíl a id místo klíče se odmítnou u pole.
+        foreach (['@' . $this->prefix . 'Q' => 'reference_not_found', '42' => 'reference_invalid'] as $target => $code) {
+            $result = $gateway->saveDocument(['id' => $id, 'action' => 'map', 'target_ref' => (string) $target]);
+            $this->assertFalse($result->isSuccess());
+            $errors = $result->getValidation()?->getErrors() ?? [];
+            $this->assertSame(['target_ref', $code], [$errors[0]->column, $errors[0]->code]);
+        }
+        $this->assertFalse($gateway->saveDocument(['id' => $id, 'action' => 'map', 'target_ref' => ''])->isSuccess());
+        $this->assertSame('proposed/skip/-/unused', $this->decisions(self::CC)['D']);
+
+        // Platný cíl položku rovnou schválí jako rozhodnutí člověka.
+        $this->assertTrue($gateway->saveDocument(['id' => $id, 'action' => 'map', 'target_ref' => '@' . $this->prefix . 'A'])->isSuccess());
+        $entry = $this->entries(self::CC)['D'];
+        $this->assertSame('approved/map/@A/user', $this->decisions(self::CC)['D']);
+        $this->assertSame(self::USER, (int) $entry['approved_by']);
+        $this->refresher()->refresh($this->code);
+        $this->assertSame('approved/map/@A/user', $this->decisions(self::CC)['D']);
+
+        // Položky zakládá jen obnova map.
+        $insert = $gateway->saveDocument(['map' => (int) $entry['map'], 'source_key' => 'manual', 'action' => 'skip']);
+        $this->assertFalse($insert->isSuccess());
+        $this->assertSame('system_managed', ($insert->getValidation()?->getErrors() ?? [])[0]->code);
+    }
+
+    public function testMapPolicyAndDefaultTargetAreSavedFromTheForm(): void
+    {
+        $this->prepare();
+        $gateway = $this->gateway(MapStore::MAPS);
+        $id = (int) $this->map(self::CC)['id'];
+
+        $missing = $gateway->saveDocument(['id' => $id, 'policy' => 'default', 'default_target' => '']);
+        $this->assertFalse($missing->isSuccess());
+        $this->assertSame(['default_target', 'required'], [$missing->getValidation()->getErrors()[0]->column, $missing->getValidation()->getErrors()[0]->code]);
+        $this->assertFalse($gateway->saveDocument(['id' => $id, 'policy' => 'default', 'default_target' => '@' . $this->prefix . 'Q'])->isSuccess());
+
+        $this->assertTrue($gateway->saveDocument(['id' => $id, 'policy' => 'default', 'default_target' => '@' . $this->prefix . 'A'])->isSuccess());
+        $this->assertSame(['default', '@' . $this->prefix . 'A'], [$this->map(self::CC)['policy'], $this->map(self::CC)['default_target']]);
+
+        // Obnova politiku ani výchozí cíl nepřepíše.
+        $this->refresher()->refresh($this->code);
+        $this->assertSame(['default', '@' . $this->prefix . 'A'], [$this->map(self::CC)['policy'], $this->map(self::CC)['default_target']]);
+
+        $this->assertTrue($gateway->saveDocument(['id' => $id, 'policy' => 'skip', 'default_target' => ''])->isSuccess());
+        $this->assertSame(['skip', null], [$this->map(self::CC)['policy'], $this->map(self::CC)['default_target']]);
+    }
+
+    // ── Zdroj ──────────────────────────────────────────────────────────────
+
+    public function testRefreshActionOnTheSource(): void
+    {
+        $sourceId = fn (): int => (int) $this->sourceRow($this->code)['id'];
+        $context = $this->detailContext(RawRegistry::SOURCES);
+
+        $this->targetCostCenter('A');
+        $this->loadSnapshot();
+        $record = $this->row(RawRegistry::SOURCES, $sourceId());
+
+        // Bez konektoru se akce nenabízí.
+        $this->assertFalse($this->action(RefreshMapsAction::class, new ImportConnectors())->available(RawRegistry::SOURCES, $record, $context));
+
+        $result = $this->runAction(RefreshMapsAction::class, RawRegistry::SOURCES, $sourceId());
+        $this->assertSame(RecordActionResult::SUCCESS, $result->level);
+        $this->assertStringContainsString('2', $result->message);
+        $this->assertCount(4, $this->entries(self::CC));
+        $this->assertCount(3, $this->entries(self::BA));
+
+        // Bez aktivního snímku také ne.
+        $this->db->updateWhere(RawRegistry::SNAPSHOTS, ['state' => 'dropped'], '[source] = %i', $sourceId());
+        $this->assertFalse($this->action(RefreshMapsAction::class)->available(RawRegistry::SOURCES, $record, $context));
+        $this->db->updateWhere(RawRegistry::SNAPSHOTS, ['state' => 'active'], '[source] = %i', $sourceId());
+    }
+}

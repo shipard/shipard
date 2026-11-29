@@ -52,6 +52,26 @@
         "Shipard\\Module\\Imports\\Core\\Command\\ImportMapsRefreshCommand"
     ],
 
+    // Uložení z formuláře = rozhodnutí člověka (#185 U7): politika mapy
+    // a ruční cíl položky. Řádky zakládá jen obnova map.
+    "documentClasses": [
+        { "table": "imports_core_maps",        "class": "Shipard\\Module\\Imports\\Core\\Maps\\MapDocument" },
+        { "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Maps\\MapEntryDocument" }
+    ],
+
+    // Akce záznamu převodníku (#185 U5, U7) — jen pro správce zdroje dat:
+    // obnova map na zdroji, hromadná schválení návrhů na mapě a rozhodnutí
+    // o jedné položce.
+    "recordActions": [
+        { "id": "refreshMaps", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\RefreshMapsAction", "admin": true, "order": 100 },
+        { "id": "approveSameCode", "table": "imports_core_maps", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveSameCodeAction", "admin": true, "order": 100 },
+        { "id": "approveUnused", "table": "imports_core_maps", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveUnusedAction", "admin": true, "order": 110 },
+        { "id": "approveCreate", "table": "imports_core_maps", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveCreateAction", "admin": true, "order": 120 },
+        { "id": "approve", "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveEntryAction", "admin": true, "order": 100 },
+        { "id": "skip", "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Actions\\SkipEntryAction", "admin": true, "order": 110 },
+        { "id": "reset", "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ResetEntryAction", "admin": true, "order": 120 }
+    ],
+
     // Vypnutí je zablokované, dokud existuje aktivní snímek — bez doplňku by
     // surové databáze a `raw/` zůstaly bez příkazů, které je umí smazat.
     "disableChecks": [
