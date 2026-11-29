@@ -184,7 +184,10 @@ po zabitém procesu, uklidí další `raw-load` téhož zdroje.
 ## 6. Evidence a životní cyklus
 
 Dvě tabulky doplňku, obě `systemManaged` a v `keepOnReset`. Zapisuje jen
-`Raw\RawRegistry`. UI zatím není, evidenci ukazuje `raw-list`.
+`Raw\RawRegistry`. Evidenci ukazuje `raw-list` a v aplikaci viewer **Zdroje
+převodu** v sekci Import dat (snímky jsou tab jeho detailu) — viz
+[import-converter.md](import-converter.md). Jediné, co na zdroji mění
+člověk, je první převáděný rok.
 
 | Tabulka | Obsah |
 |---------|-------|

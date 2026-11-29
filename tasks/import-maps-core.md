@@ -1,6 +1,6 @@
 # Task: Převodník — konektor, mapy a jejich položky (`imports.core`)
 
-**Stav:** naplánováno — #185 etapa 2, část 1 (D5, D23, D29–D35, D38)
+**Stav:** hotovo — #185 etapa 2, část 1 (D5, D23, D29–D35, D38), 2026-11-29
 
 **Issue:** #185
 
@@ -199,19 +199,67 @@ Všechno ve standardních viewerech, formulářích a akcích záznamu v nové s
 
 ## Hotovo když
 
-- [ ] konektor se registruje přes `importConnectors`, i z extra rootu; dvojí registrace je chyba
-- [ ] obnova map založí mapy a položky s návrhy `unused` / `sameCode` / `create` a nepřepíše rozhodnutí člověka
-- [ ] položky, které ve snímku chybí, zůstanou s `present = false`
-- [ ] statistika a `used_in_period` respektují první převáděný rok
-- [ ] akce Schválit / Nepřevádět / Zrušit rozhodnutí / ruční cíl a hromadná schválení fungují
-- [ ] „založit v cíli“ vytvoří záznam cestou formuláře, při chybě validace položku nezmění, existující klíč jen namapuje
-- [ ] mapy a položky přežijí `ds-reset`
-- [ ] sekce „Import dat“ se objeví jen se zapnutým doplňkem a jen správci
-- [ ] fiskální rok má přirozený klíč
-- [ ] dokumentace podle U12, cílené PHPUnit testy prochází, hlavička tasku aktualizovaná
+- [x] konektor se registruje přes `importConnectors`, i z extra rootu; dvojí registrace je chyba
+- [x] obnova map založí mapy a položky s návrhy `unused` / `sameCode` / `create` a nepřepíše rozhodnutí člověka
+- [x] položky, které ve snímku chybí, zůstanou s `present = false`
+- [x] statistika a `used_in_period` respektují první převáděný rok
+- [x] akce Schválit / Nepřevádět / Zrušit rozhodnutí / ruční cíl a hromadná schválení fungují
+- [x] „založit v cíli“ vytvoří záznam cestou formuláře, při chybě validace položku nezmění, existující klíč jen namapuje
+- [x] mapy a položky přežijí `ds-reset`
+- [x] sekce „Import dat“ se objeví jen se zapnutým doplňkem a jen správci
+- [x] fiskální rok má přirozený klíč
+- [x] dokumentace podle U12, cílené PHPUnit testy prochází, hlavička tasku aktualizovaná
+
+## Odchylky od zadání
+
+- **cfgItem konektorů je `core.imports.connectors`**, ne
+  `imports.core.connectors` (U1). `ImportsCoreModuleTest::testCoreDoesNotNameTheAddon`
+  zakazuje řetězec `imports.core` v `src/`; neutrální id nechává pravidlo
+  „jádro o doplňku neví“ bez výjimky.
+- **Přirozený klíč fiskálního roku je `name`** (U10). `date_begin` klíčem
+  být nemůže — definice tabulky typ `date` u `exchangeKey` odmítne. `name`
+  je povinný a unikátní, takže vlastní sloupec `code` s generátorem
+  a doplněním v `ds-upgrade` nebyl potřeba.
+- **Cíl položky a výchozí cíl mapy je `select` s `allowCustom`**, ne lookup
+  (U7, U9). Lookup jádra ukládá jen číselné id a pole mimo sloupce formulář
+  zahazuje; cíl je text `@klíč`. Nabídka nese všechny záznamy cílové tabulky
+  (strop 5 000), hledá se psaním. Lookup s přirozeným klíčem je změna jádra
+  s vlastní issue.
+- **Výběr prvního roku je skutečný select** (U4, otevřená otázka):
+  formulář v PHP umí nabídku naplněnou za běhu.
+- **Sloupce navíc proti U3:** `create_values` a `same_code_candidate` na
+  položce (podklady návrhů z poslední obnovy — schválení „založit“ a návrat
+  k návrhu fungují i bez snímku) a `period_from` na mapě (pro jaké období je
+  statistika spočítaná; detail tak pozná, že se rok změnil a obnova
+  neproběhla).
+- **`stats.lastUseTotal`** (U2). Důvod návrhu „nepoužito“ chce datum
+  posledního použití, ale `lastUse` je jen v období, kde položka použitá
+  není.
+- **Důvod návrhu heuristiky se neukládá** (U6). Viewer ho skládá
+  z `proposed_by` a statistiky v jazyce uživatele; `reason` zůstává pro
+  volný text AI.
+- **Návrh AI obnova nepřepisuje** (U5). Zadání jmenuje jen `approved`
+  a `proposed_by = user`; heuristika by jinak AI návrh při každé obnově
+  zahodila.
+- **Ruční akce „založit“ ve formuláři položky** položku neschválí — čeká na
+  akci Schválit, která záznam v cíli teprve založí.
+- **`ds-reset` je ověřený unit testem**, ne integračně (U11): deklarace
+  `keepOnReset` v `ImportsCoreModuleTest` + `DsResetCommandTest`. Skutečný
+  reset by smazal sdílený zdroj dat integračních testů — stejně jako
+  u surové vrstvy.
+- **Testovací SQL je v nových souborech** `tests/Fixtures/raw/converter.sql`
+  a `converter-next.sql`, ne v `source.sql` (U11) — na jeho počtech řádků
+  stojí testy baliče a `raw-load`.
+- **Uživatelská dokumentace navíc:** agendy sekce Import dat v
+  `help/co-shipard-umi.md` (vyžaduje kontrola katalogu) a oddíl v
+  `help/co-dnes-nejde.md`.
 
 ## Otevřené otázky
 
-- **Výběr prvního roku ve formuláři zdroje** (U4): umějí formuláře nabídku
-  naplněnou za běhu (z konektoru)? Pokud ne, stačí textové pole s validací
-  a pořádný výběr udělá task obrazovek přehledu.
+- ~~Výběr prvního roku ve formuláři zdroje (U4)~~ — vyřešeno: select
+  naplněný za běhu, viz Odchylky.
+- **Sekce Import dat není ověřená v prohlížeči.** Viewery, detail, formuláře
+  a uložení prošly v procesu přes controllery s kontextem správce
+  (integrační testy); proklik v aplikaci zbývá na člověku.
+- **Select cíle u účtové osnovy** ponese tisíc a víc položek. Když to bude
+  v praxi pomalé, je řešením lookup s přirozeným klíčem v jádru.

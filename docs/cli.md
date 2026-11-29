@@ -2240,6 +2240,33 @@ admin přístup k databázi.
 | `--yes`, `-y` | Bez dotazu |
 | `--force` | Smazat i zamčený zdroj |
 
+#### `import-maps-refresh <kód> [--map=<id>] [--json]`
+
+Modul: `imports.core` (doplněk)
+
+```bash
+shpd-ds import-maps-refresh oldShipard-11111111111111
+shpd-ds import-maps-refresh oldShipard-11111111111111 --map=accounts
+shpd-ds import-maps-refresh oldShipard-11111111111111 --json
+```
+
+Obnova map zdroje převodu (#185 U5, [import-converter.md](import-converter.md)
+§ 5): z aktivního snímku a konektoru zdroje založí mapy a jejich položky,
+přepočítá statistiku použití v převáděném období a položkám bez rozhodnutí
+návrh (nepoužito v období → stejný kód v cíli → založit v cíli).
+**Rozhodnutí člověka nemění**; hodnota, která ve snímku chybí, zůstává
+v evidenci jako nepřítomná. Běží synchronně, totéž dělá akce **Obnovit
+mapy** na zdroji převodu.
+
+| Opce | Význam |
+|------|--------|
+| `--map=<id>` | Jen jedna mapa konektoru |
+| `--json` | Výsledek jako JSON: období, čas běhu a po mapách počty nových, aktualizovaných a zmizelých položek a rozpad podle stavu a akce |
+
+Exit 1 se zprávou: zdroj nemá aktivní snímek, druh zdroje nemá ve zdroji dat
+konektor (modul s konektorem není zapnutý), konektor nemá mapu z `--map`
+nebo porušuje pravidla definic map.
+
 #### Příkazy modulů bez vlastní kapitoly
 
 Příkazy, které tato reference nepopisuje samostatně — popis dává

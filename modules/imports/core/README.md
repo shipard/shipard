@@ -1,9 +1,15 @@
-# Modul: Importy — surová vrstva (imports.core)
+# Modul: Importy — surová vrstva a převodník (imports.core)
 
-**Doplněk** (`"kind": "addon"`, #170) — surová vrstva importu z cizích
-systémů (#185 D2): kompletní snímek databáze zdroje nahraný do samostatné
-databáze jen ke čtení, evidence snímků a kontrola úplnosti příloh. Zapíná ho
-správce serveru z konzole:
+**Doplněk** (`"kind": "addon"`, #170) — import dat z cizích systémů (#185):
+
+- **surová vrstva** (D2) — kompletní snímek databáze zdroje nahraný do
+  samostatné databáze jen ke čtení, evidence snímků a kontrola úplnosti
+  příloh,
+- **převodník** (D23, D29–D35, D38) — konektory cizích systémů, mapy hodnot
+  zdroje na záznamy zdroje dat, návrhy a jejich schvalování v sekci
+  **Import dat**.
+
+Zapíná ho správce serveru z konzole:
 
 ```bash
 shpd-ds ds-module enable imports.core
@@ -15,17 +21,22 @@ Vypnutí hlídá kontrola `Addon\ActiveSnapshotDisableCheck` (`disableChecks`,
 databáze a `raw/` zůstaly bez příkazů, které je umí smazat — nejdřív
 `shpd-ds raw-drop <kód>`.
 
-Design: issue #185 (D17–D24, D26–D28). Zadání: `tasks/raw-layer-core.md`.
-Specifikace: [docs/raw-layer.md](../../../docs/raw-layer.md). Postup jednoho
+Design: issue #185. Zadání: `tasks/raw-layer-core.md` (surová vrstva),
+`tasks/import-maps-core.md` (převodník). Specifikace:
+[docs/raw-layer.md](../../../docs/raw-layer.md) a
+[docs/import-converter.md](../../../docs/import-converter.md). Postup jednoho
 snímku pro člověka: [scripts/raw-pack/README.md](../../../scripts/raw-pack/README.md).
 
-Převody (číselníky, osoby, doklady) sem nepatří — čtou surovou vrstvu a jsou
-další etapy #185. Specifika konkrétního zdroje (profil baliče, popis
-struktury, převody starého Shipardu) žijí v privátním modulu (D26).
+Převod dat samotný (osoby, doklady, počáteční stavy) sem zatím nepatří —
+bude mapy číst a je další etapou #185. Specifika konkrétního zdroje (profil
+baliče, popis struktury, **konektor** starého Shipardu) žijí v privátním
+modulu (D26) a napojují se bodem rozšíření `importConnectors`.
 
 ## Závislosti
 
 - `core.system`
+- `core.exchange` — `ReferenceResolver`: cíl položky mapy je reference
+  přirozeným klíčem
 
 Jádro o doplňku neví (`ModuleKindRules`). Surové databáze zná jen podle
 vzoru názvu `<db zdroje dat>__raw_<n>` (`Core\Database\RawDatabaseNames`) —
@@ -37,10 +48,20 @@ tak je najde `ds-delete` i `ds-list`, i když evidence už neexistuje.
 |---------|-------|
 | `imports_core_sources` | Zdroj převodu — kód `<kind>-<id>`, stav `open` / `locked` |
 | `imports_core_snapshots` | Snímek — surová databáze, stav, změřené počty řádků, stav příloh |
+| `imports_core_maps` | Mapa zdroje — cílová tabulka, politika, výchozí cíl, období statistiky |
+| `imports_core_map_entries` | Položka mapy — hodnota zdroje, statistika, akce, cíl `@klíč`, stav, kdo navrhl |
 
-Obě tabulky jsou `systemManaged` a v `keepOnReset`: evidence přežívá
-`ds-reset` stejně jako surové databáze a adresář `raw/`, které popisuje.
-Zapisuje jen `Raw\RawRegistry`.
+Všechny jsou `adminOnly`, `systemManaged` a v `keepOnReset`: evidence
+přežívá `ds-reset` stejně jako surové databáze a adresář `raw/`, mapy
+a položky nesou rozhodnutí člověka (D23, D29). Zdroje a snímky zapisuje jen
+`Raw\RawRegistry`, mapy a položky `Maps\MapStore`; z formuláře se mění jen
+první převáděný rok zdroje, politika a výchozí cíl mapy a akce s cílem
+položky (dokumenty `Maps\SourceDocument`, `MapDocument`, `MapEntryDocument`).
+
+**Tabulky nastavení při přestavbě.** Záznam založený schválením návrhu
+„založit v cíli“ (středisko, bankovní účet…) je nastavení nového zdroje dat.
+Které tabulky nastavení `ds-reset` při přestavbě zachová (`--keep`), řeší
+task přestavby — do té doby je to na tom, kdo reset pouští.
 
 ## Příkazy
 
@@ -54,6 +75,7 @@ Všechny v `shpd-ds`, jen se zapnutým doplňkem. Popis v
 | `raw-att-check <kód> [--json] [--show=<N>]` | Úplnost příloh aktivního snímku proti seznamu (exit 0 / 1 / 2) |
 | `raw-lock <kód>` | Zamkne zdroj — další snímek nepřijme |
 | `raw-drop <kód> [--yes] [--force]` | Smaže surové databáze zdroje i `raw/<kód>/`; evidence zůstává |
+| `import-maps-refresh <kód> [--map=<id>] [--json]` | Obnoví mapy zdroje z aktivního snímku a konektoru — položky, statistika, návrhy |
 
 `raw-load` a `raw-drop` potřebují admin přístup k databázi (`server.json`)
 — jsou to první příkazy `shpd-ds` s admin spojením. Admin SQL nepíše
@@ -76,9 +98,59 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Raw\RawDropper` | Smazání surové vrstvy zdroje |
 | `Raw\RawSnapshotReader` | **Čtení pro převody**: spojení jen pro `SELECT`, cesty příloh, stav příloh |
 | `Addon\ActiveSnapshotDisableCheck` | Kontrola před vypnutím doplňku |
+| `Connector\ImportConnector` | **Rozhraní konektoru**: fiskální roky, definice map, hodnoty map se statistikou |
+| `Connector\ImportConnectors` | Registr konektorů z cfgItem `core.imports.connectors` (druh zdroje → konektor) |
+| `Connector\MapDefinition`, `SourceValue`, `SourceStats`, `SourceFiscalYear`, `ImportPeriod` | Datové třídy rozhraní |
+| `Connector\MapDefinitionRules` | Pravidla definic map — cílová tabulka s `exchangeKey`, unikátní id |
+| `Maps\MapStore` | Jediný zápis map a položek mimo formulář |
+| `Maps\MapRefresher` | Obnova map: položky, statistika v období, návrhy; rozhodnutí nepřepisuje |
+| `Maps\ProposalRules` | Co je rozhodnutí a jaký návrh dostane položka bez něj |
+| `Maps\TargetTables` | Cílové tabulky nad `ReferenceResolver`: existence kandidáta, kontrola cíle, popisky a nabídka |
+| `Maps\EntryDecisions` | Schválit / nepřevádět / zrušit rozhodnutí |
+| `Maps\TargetCreator` | „Založit v cíli“ cestou dokumentu cílové tabulky |
+| `Maps\SourceYears` | Roky zdroje z konektoru a snímku pro výběr prvního převáděného roku |
+| `Actions\*` | Akce záznamu na položce, mapě a zdroji (`recordActions`, jen správce) |
+| `Ui\*Viewer`, `Ui\*Form` | Viewery a formuláře sekce Import dat |
+| `Texts` | Texty mimo viewer a formulář z katalogu `imports.core.texts` |
 
 Převody z jiných modulů čtou surovou vrstvu jen přes `RawSnapshotReader`
 (modul převodu na `imports.core` závisí).
+
+## Konektor
+
+Konektor cizího systému je třída s rozhraním `Connector\ImportConnector`
+registrovaná polem `importConnectors` v `module.jsonc` svého modulu
+(`{id, class}`, `id` = druh zdroje z manifestu balíku):
+
+```jsonc
+"dependencies": ["imports.core"],
+"importConnectors": [
+    {"id": "oldShipard", "class": "Shipard\\Module\\Custacme\\Legacy\\LegacyConnector"}
+]
+```
+
+Modul s konektorem musí být ve zdroji dat zapnutý — `ConfigCompiler` skládá
+cfgItem `core.imports.connectors` jen z aktivních modulů. Kontrakt metod
+a datových tříd: [docs/import-converter.md](../../../docs/import-converter.md) § 2.
+Vzor konektoru je testovací `TestSystemConnector`
+(`tests/Fixtures/modules/test/importConnector`).
+
+## Sekce Import dat
+
+Vlastní sekce postranního panelu (`navSections`), jen pro správce zdroje dat:
+
+| Viewer | Akce záznamu |
+|--------|--------------|
+| Zdroje převodu | Obnovit mapy |
+| Mapy | Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“ |
+| Položky map | Schválit, Nepřevádět, Zrušit rozhodnutí |
+
+**Čas obnovy map.** Obnova běží synchronně (příkaz, akce i uložení prvního
+převáděného roku); úloha na pozadí přijde s přestavbou (D37). Změřeno
+2026-11-29 na vývojovém serveru nad syntetickým zdrojem s konektorem
+`testSystem`: mapa s 5 000 hodnotami a 200 000 doklady — první obnova 1,5 s,
+druhá 1,0 s, po změně prvního roku 1,2 s. Na skutečném zdroji rozhoduje
+hlavně dotaz konektoru v `sourceValues()`.
 
 ## Adresáře ve zdroji dat
 
@@ -98,21 +170,36 @@ hardlink) a hlídá ho `doctor` i `fix-permissions` (`PermissionSpec`).
 | `imports.core.sourceStates` | Stav zdroje převodu (`Raw\SourceState`) |
 | `imports.core.snapshotStates` | Stav snímku a jeho přechody (`Raw\SnapshotState`) |
 | `imports.core.attStates` | Stav příloh snímku (`Raw\AttState`) |
-| `imports.core.texts` | Texty mimo viewer a formulář (kontrola před vypnutím) |
+| `imports.core.mapPolicies` | Politika mapy (`Maps\MapPolicy`) |
+| `imports.core.entryActions` | Akce položky mapy (`Maps\EntryAction`) |
+| `imports.core.entryStates` | Stav položky mapy a jeho barva (`Maps\EntryState`) |
+| `imports.core.entryProposers` | Kdo položce navrhl akci (`Maps\EntryProposer`) |
+| `imports.core.viewerLabels` | Popisky viewerů sekce Import dat |
+| `imports.core.formTexts` | Texty prvků formulářů |
+| `imports.core.texts` | Texty mimo viewer a formulář (akce záznamu, kontrola před vypnutím) |
+
+Konektory čte doplněk z cfgItem `core.imports.connectors`, který skládá
+jádro z pole `importConnectors` aktivních modulů.
 
 ## Testy
 
 - `tests/Unit/Module/Imports/Core/` — deklarace doplňku, kód zdroje,
   manifest, seznam příloh, validace balíku, přechody stavů, cesty a kontrola
   příloh.
+- `tests/Unit/Module/Imports/Core/Connector/`, `Maps/` — registr konektorů
+  z dalšího kořene modulů, pravidla definic map, pravidla návrhů.
 - `tests/Integration/Imports/` — balič proti skutečné databázi, `raw-load`
-  a ostatní příkazy. Potřebují zdroj dat třídy `free` se zapnutým doplňkem
-  a admin přístup k databázi (`tests/Integration/README.md`).
+  a ostatní příkazy; převodník nad syntetickým snímkem a konektorem
+  `testSystem` (`MapRefreshTest`, `MapDecisionsTest`, `ImportUiTest`).
+  Potřebují zdroj dat třídy `free` se zapnutým doplňkem a admin přístup
+  k databázi (`tests/Integration/README.md`).
 - `scripts/raw-pack/tests/` — čisté funkce baliče (`python3 -m unittest
   discover -s tests`).
 
 ## Co přijde
 
-Převody (fiskální roky, číselníky, osoby, doklady) a převodní tabulky,
-převzetí příloh hardlinkem do `att/`, UI evidence, automatický transport
-balíku a synchronizace příloh, odemčení zamčeného zdroje — další etapy #185.
+Převod dat (osoby, doklady, počáteční stavy), přestavba zdroje dat a náhled
+s převodním můstkem jako úlohy na pozadí, AI návrhy do map, pravidla
+a výjimky map, vlastní obrazovky přehledu, převzetí příloh hardlinkem do
+`att/`, automatický transport balíku a synchronizace příloh, odemčení
+zamčeného zdroje — další etapy #185.
