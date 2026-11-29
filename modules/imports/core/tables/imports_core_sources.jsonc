@@ -1,0 +1,137 @@
+{
+    "tableId": 484,
+    "name": "Import sources",
+    "name:cs": "Zdroje převodu",
+    "name:en": "Import sources",
+
+    // Zdroj převodu = jeden cizí systém, ze kterého se do zdroje dat
+    // nahrávají snímky (#185 D17, D20, task U6). Klíčem je kód
+    // `<kind>-<id>` (`Raw\SourceCode`), který je zároveň názvem adresáře
+    // `raw/<kód>/`.
+    //
+    // Bez Document třídy — jediný zápis je `Raw\RawRegistry`. UI v této
+    // etapě není, evidenci ukazuje `shpd-ds raw-list`.
+    //
+    // V `keepOnReset`: evidence přežívá `ds-reset` stejně jako surové
+    // databáze a `raw/`, které popisuje.
+
+    "hideFromNavigation": true,
+    "adminOnly": true,
+    "systemManaged": true,
+
+    "columns": [
+        {
+            "id": "id",
+            "name": "ID",
+            "type": "int",
+            "autoIncrement": true,
+            "primaryKey": true
+        },
+        {
+            // `<kind>-<id>`; binární porovnání — kód je i název adresáře.
+            "id": "code",
+            "name": "Code",
+            "name:cs": "Kód",
+            "name:en": "Code",
+            "type": "varchar",
+            "length": 80,
+            "collation": "utf8mb4_bin",
+            "nullable": false,
+            "system": true
+        },
+        {
+            // Druh zdroje z manifestu balíku (`source.kind`).
+            "id": "source_kind",
+            "name": "Source kind",
+            "name:cs": "Druh zdroje",
+            "name:en": "Source kind",
+            "type": "varchar",
+            "length": 31,
+            "collation": "utf8mb4_bin",
+            "nullable": false,
+            "system": true
+        },
+        {
+            // ID zdroje v cizím systému (`source.id`).
+            "id": "source_ext_id",
+            "name": "Source ID",
+            "name:cs": "ID zdroje",
+            "name:en": "Source ID",
+            "type": "varchar",
+            "length": 40,
+            "collation": "utf8mb4_bin",
+            "nullable": false,
+            "system": true
+        },
+        {
+            // Název z manifestu posledního načteného snímku (nepovinný).
+            "id": "name",
+            "name": "Name",
+            "name:cs": "Název",
+            "name:en": "Name",
+            "type": "varchar",
+            "length": 200,
+            "nullable": true,
+            "system": true
+        },
+        {
+            "id": "state",
+            "name": "State",
+            "name:cs": "Stav",
+            "name:en": "State",
+            "type": "enumString",
+            "length": 6,
+            "cfgItem": "imports.core.sourceStates",
+            "default": "open",
+            "nullable": false,
+            "system": true
+        },
+        {
+            "id": "locked_at",
+            "name": "Locked at",
+            "name:cs": "Zamčeno",
+            "name:en": "Locked at",
+            "type": "datetime",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Uživatel systému, který zdroj zamkl (`SUDO_USER`, jinak
+            // vlastník procesu) — zamyká se jen z konzole.
+            "id": "locked_by",
+            "name": "Locked by",
+            "name:cs": "Zamkl",
+            "name:en": "Locked by",
+            "type": "varchar",
+            "length": 64,
+            "nullable": true,
+            "system": true
+        },
+        {
+            "id": "created",
+            "name": "Created",
+            "name:cs": "Založeno",
+            "name:en": "Created",
+            "type": "datetime",
+            "nullable": false,
+            "system": true
+        },
+        {
+            "id": "updated",
+            "name": "Updated",
+            "name:cs": "Změněno",
+            "name:en": "Updated",
+            "type": "datetime",
+            "nullable": false,
+            "system": true
+        }
+    ],
+
+    "indexes": [
+        {
+            "id": "unq_code",
+            "type": "unique",
+            "columns": [{"column": "code"}]
+        }
+    ]
+}

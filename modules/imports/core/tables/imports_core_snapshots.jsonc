@@ -1,0 +1,216 @@
+{
+    "tableId": 485,
+    "name": "Import snapshots",
+    "name:cs": "Snímky zdrojů převodu",
+    "name:en": "Import snapshots",
+
+    // Snímek = jedno načtení balíku zdroje převodu do samostatné databáze
+    // `<db zdroje dat>__raw_<id snímku>` (#185 D18, D20, task U6). Řádek
+    // vzniká ve stavu `loading` ještě před založením databáze; záznamy
+    // zůstávají jako historie i po smazání surové vrstvy.
+    //
+    // Bez Document třídy — jediný zápis je `Raw\RawRegistry`.
+    // V `keepOnReset` spolu s tabulkou zdrojů.
+
+    "hideFromNavigation": true,
+    "adminOnly": true,
+    "systemManaged": true,
+
+    "columns": [
+        {
+            "id": "id",
+            "name": "ID",
+            "type": "int",
+            "autoIncrement": true,
+            "primaryKey": true
+        },
+        {
+            "id": "source",
+            "name": "Source",
+            "name:cs": "Zdroj",
+            "name:en": "Source",
+            "type": "int",
+            "nullable": false,
+            "reference": "imports_core_sources",
+            "system": true
+        },
+        {
+            // Název surové databáze; nese id snímku, proto se doplňuje až
+            // po vložení řádku.
+            "id": "db_name",
+            "name": "Database",
+            "name:cs": "Databáze",
+            "name:en": "Database",
+            "type": "varchar",
+            "length": 64,
+            "nullable": true,
+            "system": true
+        },
+        {
+            "id": "state",
+            "name": "State",
+            "name:cs": "Stav",
+            "name:en": "State",
+            "type": "enumString",
+            "length": 8,
+            "cfgItem": "imports.core.snapshotStates",
+            "default": "loading",
+            "nullable": false,
+            "system": true
+        },
+        {
+            // Čas snímku z manifestu (`snapshotAt`), v čase serveru.
+            "id": "snapshot_at",
+            "name": "Snapshot time",
+            "name:cs": "Čas snímku",
+            "name:en": "Snapshot time",
+            "type": "datetime",
+            "nullable": false,
+            "system": true
+        },
+        {
+            // Kdy snímek přešel do stavu `active`.
+            "id": "loaded_at",
+            "name": "Loaded at",
+            "name:cs": "Načteno",
+            "name:en": "Loaded at",
+            "type": "datetime",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Celý `manifest.json` balíku.
+            "id": "manifest",
+            "name": "Manifest",
+            "name:cs": "Manifest",
+            "name:en": "Manifest",
+            "type": "json",
+            "nullable": true,
+            "system": true
+        },
+        {
+            "id": "tables_count",
+            "name": "Tables",
+            "name:cs": "Tabulek",
+            "name:en": "Tables",
+            "type": "int",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Součet `COUNT(*)` všech tabulek, změřený po načtení.
+            "id": "rows_total",
+            "name": "Rows",
+            "name:cs": "Řádků",
+            "name:en": "Rows",
+            "type": "bigint",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Tabulka → počet řádků.
+            "id": "table_rows",
+            "name": "Rows per table",
+            "name:cs": "Řádky po tabulkách",
+            "name:en": "Rows per table",
+            "type": "json",
+            "nullable": true,
+            "system": true
+        },
+        {
+            "id": "db_bytes",
+            "name": "Database size",
+            "name:cs": "Velikost databáze",
+            "name:en": "Database size",
+            "type": "bigint",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Počet a velikost příloh podle seznamu balíku.
+            "id": "att_files",
+            "name": "Attachments",
+            "name:cs": "Příloh",
+            "name:en": "Attachments",
+            "type": "int",
+            "nullable": true,
+            "system": true
+        },
+        {
+            "id": "att_bytes",
+            "name": "Attachments size",
+            "name:cs": "Velikost příloh",
+            "name:en": "Attachments size",
+            "type": "bigint",
+            "nullable": true,
+            "system": true
+        },
+        {
+            "id": "att_state",
+            "name": "Attachments state",
+            "name:cs": "Stav příloh",
+            "name:en": "Attachments state",
+            "type": "enumString",
+            "length": 10,
+            "cfgItem": "imports.core.attStates",
+            "default": "none",
+            "nullable": false,
+            "system": true
+        },
+        {
+            "id": "att_checked_at",
+            "name": "Attachments checked at",
+            "name:cs": "Přílohy zkontrolovány",
+            "name:en": "Attachments checked at",
+            "type": "datetime",
+            "nullable": true,
+            "system": true
+        },
+        {
+            "id": "att_missing",
+            "name": "Missing attachments",
+            "name:cs": "Chybějících příloh",
+            "name:en": "Missing attachments",
+            "type": "int",
+            "nullable": true,
+            "system": true
+        },
+        {
+            "id": "att_size_mismatch",
+            "name": "Attachments with a different size",
+            "name:cs": "Příloh s jinou velikostí",
+            "name:en": "Attachments with a different size",
+            "type": "int",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Důvod stavu `failed`, případně chyba úklidu nahrazeného snímku.
+            "id": "error_text",
+            "name": "Error",
+            "name:cs": "Chyba",
+            "name:en": "Error",
+            "type": "text",
+            "nullable": true,
+            "system": true
+        },
+        {
+            "id": "created",
+            "name": "Created",
+            "name:cs": "Založeno",
+            "name:en": "Created",
+            "type": "datetime",
+            "nullable": false,
+            "system": true
+        }
+    ],
+
+    "indexes": [
+        {
+            // Aktivní snímek zdroje a jeho historie.
+            "id": "idx_source_state",
+            "type": "index",
+            "columns": [{"column": "source"}, {"column": "state"}]
+        }
+    ]
+}

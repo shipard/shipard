@@ -1,0 +1,53 @@
+{
+    // Surová vrstva importu z cizích systémů (#185 D2, D17–D24, D26–D28):
+    // kompletní snímek databáze zdroje nahraný do samostatné databáze jen ke
+    // čtení, evidence snímků a kontrola úplnosti příloh. Převody (číselníky,
+    // osoby, doklady) sem nepatří — čtou surovou vrstvu přes
+    // `Raw\RawSnapshotReader`. Specifika konkrétního zdroje (profil, popis
+    // struktury, převody) žijí v privátním modulu (D26).
+    "id": "imports.core",
+    "name": "Imports — raw layer",
+    "name:cs": "Importy — surová vrstva",
+    "name:en": "Imports — raw layer",
+    "description": "Raw layer of imports from other systems: database snapshots loaded read-only next to the data source, their register and the completeness check of attachments",
+    "description:cs": "Surová vrstva importu z cizích systémů: snímky databáze zdroje nahrané jen ke čtení vedle zdroje dat, jejich evidence a kontrola úplnosti příloh",
+    "description:en": "Raw layer of imports from other systems: database snapshots loaded read-only next to the data source, their register and the completeness check of attachments",
+
+    // Doplněk (#170): mimo install.base, zapíná se ve zdroji dat
+    // (`shpd-ds ds-module enable imports.core`).
+    "kind": "addon",
+
+    "dependencies": [
+        "core.system"
+    ],
+
+    "tables": [
+        "imports_core_sources",
+        "imports_core_snapshots"
+    ],
+
+    // Evidence musí přežít `ds-reset` stejně jako surové databáze a `raw/`,
+    // které popisuje (#185 D18) — opakovaný převod začíná resetem.
+    "keepOnReset": [
+        "imports_core_sources",
+        "imports_core_snapshots"
+    ],
+
+    "config": [
+        {
+            // Stav zdroje převodu (sloupec `state`): open | locked.
+            "id": "imports.core.sourceStates",
+            "file": "config/sourceStates.jsonc"
+        },
+        {
+            // Stav snímku: loading | active | failed | dropped.
+            "id": "imports.core.snapshotStates",
+            "file": "config/snapshotStates.jsonc"
+        },
+        {
+            // Stav příloh snímku: none | unchecked | complete | incomplete.
+            "id": "imports.core.attStates",
+            "file": "config/attStates.jsonc"
+        }
+    ]
+}

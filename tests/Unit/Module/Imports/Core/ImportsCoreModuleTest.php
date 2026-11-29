@@ -1,0 +1,145 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Tests\Unit\Module\Imports\Core;
+
+use PHPUnit\Framework\TestCase;
+use Shipard\Core\Database\TableDefinition;
+use Shipard\Core\Module\ModuleDefinition;
+use Shipard\Core\Module\ModuleKind;
+use Shipard\Core\Module\ModuleKindRules;
+use Shipard\Core\Module\ModuleLoader;
+use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Core\Module\ModuleResolver;
+use Shipard\Core\Utils\JsoncParser;
+use Shipard\Module\Imports\Core\Raw\AttState;
+use Shipard\Module\Imports\Core\Raw\SnapshotState;
+use Shipard\Module\Imports\Core\Raw\SourceState;
+
+/**
+ * Deklarace doplňku imports.core nad skutečnými soubory (#185 D18, D26,
+ * task U1, U6): doplněk mimo install.base, tabulky evidence v `keepOnReset`,
+ * číselníky stavů shodné s enumy a pravidlo „jádro o doplňku neví“.
+ */
+class ImportsCoreModuleTest extends TestCase
+{
+    private const ROOT = __DIR__ . '/../../../../..';
+    private const MODULES = self::ROOT . '/modules';
+    private const MODULE = self::MODULES . '/imports/core';
+
+    /** @return array<string, mixed> */
+    private static function module(): array
+    {
+        return JsoncParser::parseFile(self::MODULE . '/module.jsonc');
+    }
+
+    /** @return array<string, mixed> */
+    private static function table(string $name): array
+    {
+        return JsoncParser::parseFile(self::MODULE . '/tables/' . $name . '.jsonc');
+    }
+
+    public function testModuleIsAnAddonWithItsTablesKeptOnReset(): void
+    {
+        $module = ModuleDefinition::fromArray(self::module());
+
+        $this->assertSame('imports.core', $module->id);
+        $this->assertSame(ModuleKind::Addon, $module->kind);
+        $this->assertSame(['core.system'], $module->dependencies);
+
+        $ids = [];
+        foreach ($module->tables as $table) {
+            $ids[$table] = TableDefinition::fromArray(self::table($table))->tableId;
+        }
+        $this->assertSame(['imports_core_sources' => 484, 'imports_core_snapshots' => 485], $ids);
+
+        // Evidence přežívá `ds-reset` stejně jako surové databáze (D18).
+        $this->assertSame(['imports_core_sources', 'imports_core_snapshots'], $module->keepOnReset);
+    }
+
+    public function testTablesAreWrittenOnlyByTheApplication(): void
+    {
+        foreach (['imports_core_sources', 'imports_core_snapshots'] as $name) {
+            $table = self::table($name);
+            $this->assertTrue($table['systemManaged'], $name);
+            $this->assertTrue($table['adminOnly'], $name);
+            $this->assertTrue($table['hideFromNavigation'], $name);
+        }
+
+        $sources = self::table('imports_core_sources');
+        $columns = array_column($sources['columns'], null, 'id');
+        $this->assertSame('unique', $sources['indexes'][0]['type']);
+        $this->assertSame([['column' => 'code']], $sources['indexes'][0]['columns']);
+        // Kód je i název adresáře — porovnává se binárně.
+        $this->assertSame('utf8mb4_bin', $columns['code']['collation']);
+    }
+
+    public function testStateCodebooksMatchTheEnums(): void
+    {
+        $values = static fn (array $cases): array => array_map(static fn (\BackedEnum $case): string => $case->value, $cases);
+        $codebook = static fn (string $file): array => array_keys(JsoncParser::parseFile(self::MODULE . '/config/' . $file));
+
+        $this->assertSame($values(SourceState::cases()), $codebook('sourceStates.jsonc'));
+        $this->assertSame($values(SnapshotState::cases()), $codebook('snapshotStates.jsonc'));
+        $this->assertSame($values(AttState::cases()), $codebook('attStates.jsonc'));
+
+        // Délka sloupce pojme nejdelší hodnotu číselníku.
+        $snapshots = array_column(self::table('imports_core_snapshots')['columns'], null, 'id');
+        $sources = array_column(self::table('imports_core_sources')['columns'], null, 'id');
+        foreach ([[$sources['state'], SourceState::cases()], [$snapshots['state'], SnapshotState::cases()], [$snapshots['att_state'], AttState::cases()]] as [$column, $cases]) {
+            $this->assertGreaterThanOrEqual(max(array_map('strlen', $values($cases))), $column['length'], $column['id']);
+            $this->assertContains($column['default'], $values($cases), $column['id']);
+        }
+    }
+
+    public function testBaseInstallationDoesNotPullTheAddon(): void
+    {
+        $all = ModuleLoader::loadAllModules(new ModulePathResolver([self::MODULES]));
+        $this->assertSame([], ModuleKindRules::violations($all));
+
+        $errors = [];
+        $resolved = ModuleResolver::resolve($all, ['install.base'], $errors);
+        $ids = array_map(static fn (ModuleDefinition $m): string => $m->id, $resolved);
+
+        $this->assertSame([], $errors);
+        $this->assertNotEmpty($ids);
+        $this->assertNotContains('imports.core', $ids);
+
+        $withAddon = array_map(
+            static fn (ModuleDefinition $m): string => $m->id,
+            ModuleResolver::resolve($all, ['install.base', 'imports.core'], $errors),
+        );
+        $this->assertSame([], $errors);
+        $this->assertSame(['imports.core'], array_values(array_diff($withAddon, $ids)));
+    }
+
+    public function testCoreDoesNotNameTheAddon(): void
+    {
+        // Jádro, frontend ani jiné moduly doplněk ani jeho tabulky nejmenují.
+        // Surové databáze zná jádro jen podle vzoru názvu (`RawDatabaseNames`).
+        $roots = [self::ROOT . '/src', self::ROOT . '/frontend/src', self::ROOT . '/bin', self::ROOT . '/public/index.php'];
+        foreach (glob(self::MODULES . '/*/*', GLOB_ONLYDIR) as $moduleDir) {
+            if (realpath($moduleDir) !== realpath(self::MODULE)) {
+                $roots[] = $moduleDir;
+            }
+        }
+
+        $offenders = [];
+        foreach ($roots as $root) {
+            $files = is_file($root)
+                ? [new \SplFileInfo($root)]
+                : new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
+            foreach ($files as $file) {
+                if (!$file->isFile() || !in_array($file->getExtension(), ['php', 'js', 'svelte', 'jsonc', 'json', 'twig', ''], true)) {
+                    continue;
+                }
+                $content = (string) file_get_contents($file->getPathname());
+                if (preg_match('/imports[._]core|Imports\\\\+Core/', $content) === 1) {
+                    $offenders[] = substr((string) realpath($file->getPathname()), strlen((string) realpath(self::ROOT)) + 1);
+                }
+            }
+        }
+        $this->assertSame([], $offenders);
+    }
+}

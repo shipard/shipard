@@ -1,0 +1,10 @@
+{
+    // imports.core.attStates — stav příloh snímku (#185 D28), sloupec
+    // `att_state` tabulky imports_core_snapshots. Konstanty `Raw\AttState`.
+    // `none` = balík seznam příloh nenesl; ostatní stavy nastavuje načtení
+    // snímku (`unchecked`) a `raw-att-check`.
+    "none":       { "name": "No list",    "name:cs": "Bez seznamu",     "name:en": "No list",    "stateStyle": "archive" },
+    "unchecked":  { "name": "Unchecked",  "name:cs": "Nezkontrolované", "name:en": "Unchecked",  "stateStyle": "edit" },
+    "complete":   { "name": "Complete",   "name:cs": "Kompletní",       "name:en": "Complete",   "stateStyle": "done" },
+    "incomplete": { "name": "Incomplete", "name:cs": "Neúplné",         "name:en": "Incomplete", "stateStyle": "cancelled" }
+}

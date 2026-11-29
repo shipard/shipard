@@ -1,0 +1,13 @@
+{
+    // imports.core.snapshotStates — stav snímku (#185 D20), sloupec `state`
+    // tabulky imports_core_snapshots. Konstanty a přechody `Raw\SnapshotState`.
+    //
+    //   loading ──▶ active ──▶ dropped   (nahrazen novým snímkem / raw-drop)
+    //      └──────▶ failed               (chyba načtení; databáze smazaná)
+    //
+    // Zdroj má nejvýš jeden snímek `active` — převody čtou jen ten.
+    "loading": { "name": "Loading", "name:cs": "Načítá se", "name:en": "Loading", "stateStyle": "edit" },
+    "active":  { "name": "Active",  "name:cs": "Aktivní",   "name:en": "Active",  "stateStyle": "done" },
+    "failed":  { "name": "Failed",  "name:cs": "Selhal",    "name:en": "Failed",  "stateStyle": "cancelled" },
+    "dropped": { "name": "Dropped", "name:cs": "Smazaný",   "name:en": "Dropped", "stateStyle": "archive" }
+}

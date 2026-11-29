@@ -1,0 +1,7 @@
+{
+    // imports.core.sourceStates — stav zdroje převodu (#185 D20), sloupec
+    // `state` tabulky imports_core_sources. Konstanty `Raw\SourceState`.
+    // Zamčený zdroj další snímek nepřijme; odemčení v této etapě není.
+    "open":   { "name": "Open",   "name:cs": "Otevřený", "name:en": "Open",   "stateStyle": "edit" },
+    "locked": { "name": "Locked", "name:cs": "Zamčený",  "name:en": "Locked", "stateStyle": "done" }
+}
