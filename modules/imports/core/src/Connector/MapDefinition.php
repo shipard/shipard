@@ -1,0 +1,55 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Module\Imports\Core\Connector;
+
+use Shipard\Module\Imports\Core\Maps\MapPolicy;
+
+/**
+ * Definice mapy, kterou zdroj má (#185 task U2): co se mapuje, do které
+ * tabulky nového Shipardu a jak se mapa po založení chová. Jestli cílová
+ * tabulka existuje a má přirozený klíč, hlídá {@see MapDefinitionRules}.
+ */
+final readonly class MapDefinition
+{
+    public const ID_PATTERN = '/^[a-z][a-zA-Z0-9]*$/';
+    public const ID_MAX_LENGTH = 40;
+
+    /**
+     * @param string $name název anglicky (záložní)
+     * @param array<string, string> $names název podle jazyka (`cs`, `en`)
+     * @param string $targetTable tabulka s `exchangeKey`
+     * @param bool $canCreate smí schválení položky založit záznam v cíli (D35)
+     * @param bool $proposeCreate navrhovat „založit“ u hodnot bez shody
+     */
+    public function __construct(
+        public string $id,
+        public string $name,
+        public string $targetTable,
+        public array $names = [],
+        public int $order = 0,
+        public MapPolicy $defaultPolicy = MapPolicy::Block,
+        public bool $canCreate = false,
+        public bool $proposeCreate = false,
+    ) {
+        if (preg_match(self::ID_PATTERN, $id) !== 1 || strlen($id) > self::ID_MAX_LENGTH) {
+            throw new \InvalidArgumentException("Map id '{$id}' must be an identifier of at most " . self::ID_MAX_LENGTH . ' characters');
+        }
+        if ($name === '') {
+            throw new \InvalidArgumentException("Map '{$id}': name must not be empty");
+        }
+        if ($targetTable === '') {
+            throw new \InvalidArgumentException("Map '{$id}': targetTable must not be empty");
+        }
+        if ($proposeCreate && !$canCreate) {
+            throw new \InvalidArgumentException("Map '{$id}': proposeCreate requires canCreate");
+        }
+    }
+
+    /** Název v jazyce uživatele: požadovaný → `en` → záložní. */
+    public function nameIn(string $language): string
+    {
+        return $this->names[$language] ?? $this->names['en'] ?? $this->name;
+    }
+}

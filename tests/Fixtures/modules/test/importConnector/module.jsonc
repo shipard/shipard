@@ -1,0 +1,14 @@
+// Fixture pro testy převodníku (#185 task U11): modul s konektorem
+// syntetického druhu zdroje `testSystem`. Čte databázi z
+// tests/Fixtures/raw/converter.sql načtenou jako snímek surové vrstvy.
+{
+    "id": "test.importConnector",
+    "name": "Test import connector",
+    "description": "Fixture module: a connector of the synthetic source kind testSystem.",
+
+    "dependencies": [],
+
+    "importConnectors": [
+        {"id": "testSystem", "class": "Shipard\\Module\\Test\\ImportConnector\\TestSystemConnector"}
+    ]
+}

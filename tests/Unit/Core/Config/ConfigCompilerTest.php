@@ -542,6 +542,80 @@ class ConfigCompilerTest extends TestCase
         );
     }
 
+    // ── importConnectors (#185 U1) ──────────────────────────────────────────
+
+    public function testImportConnectorsOfAllModulesCompileIntoOneCfgItem(): void
+    {
+        $this->stubModuleDir('custacme.legacy');
+        $this->stubModuleDir('custacme.other');
+        $this->stubModuleDir('core.system');
+        ConfigCompiler::compile(
+            [
+                ModuleDefinition::fromArray(['id' => 'core.system', 'name' => 'System']),
+                ModuleDefinition::fromArray(['id' => 'custacme.legacy', 'name' => 'Legacy', 'importConnectors' => [
+                    ['id' => 'oldShipard', 'class' => 'Foo\\Legacy'],
+                ]]),
+                ModuleDefinition::fromArray(['id' => 'custacme.other', 'name' => 'Other', 'importConnectors' => [
+                    ['id' => 'otherSystem', 'class' => 'Foo\\Other'],
+                ]]),
+            ],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['cs', 'en'],
+            $this->tmpDir . '/output',
+        );
+
+        $expected = ['oldShipard' => ['class' => 'Foo\\Legacy'], 'otherSystem' => ['class' => 'Foo\\Other']];
+        $this->assertSame($expected, $this->compiledItems('cs')[ConfigCompiler::IMPORT_CONNECTORS_ITEM]);
+        $this->assertSame($expected, $this->compiledItems('en')[ConfigCompiler::IMPORT_CONNECTORS_ITEM]);
+    }
+
+    public function testNoImportConnectorsCompileToEmptyItem(): void
+    {
+        $this->stubModuleDir('core.system');
+        ConfigCompiler::compile(
+            [ModuleDefinition::fromArray(['id' => 'core.system', 'name' => 'System'])],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['en'],
+            $this->tmpDir . '/output',
+        );
+        $this->assertSame([], $this->compiledItems('en')[ConfigCompiler::IMPORT_CONNECTORS_ITEM]);
+    }
+
+    public function testDuplicateImportConnectorAcrossModulesIsAnError(): void
+    {
+        $this->stubModuleDir('custacme.legacy');
+        $this->stubModuleDir('custacme.other');
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage("Import connector 'oldShipard' is declared by more than one module (again in 'custacme.other')");
+        ConfigCompiler::compile(
+            [
+                ModuleDefinition::fromArray(['id' => 'custacme.legacy', 'name' => 'Legacy', 'importConnectors' => [['id' => 'oldShipard', 'class' => 'A']]]),
+                ModuleDefinition::fromArray(['id' => 'custacme.other', 'name' => 'Other', 'importConnectors' => [['id' => 'oldShipard', 'class' => 'B']]]),
+            ],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['en'],
+            $this->tmpDir . '/output',
+        );
+    }
+
+    public function testImportConnectorsCfgItemIsReserved(): void
+    {
+        $modulePath = $this->tmpDir . '/modules/custacme/legacy';
+        $this->writeConfigFile($modulePath, 'config/connectors.jsonc', ['x' => ['class' => 'X']]);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage("cfgItem 'core.imports.connectors' is reserved for importConnectors");
+
+        ConfigCompiler::compile(
+            [$this->makeModule('custacme.legacy', [
+                ['id' => ConfigCompiler::IMPORT_CONNECTORS_ITEM, 'file' => 'config/connectors.jsonc'],
+            ])],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['en'],
+            $this->tmpDir . '/output',
+        );
+    }
+
     // ── overviewBlocks (#120 D2) ────────────────────────────────────────────
 
     public function testOverviewBlocksOfAllModulesCompileIntoOneSortedCfgItem(): void

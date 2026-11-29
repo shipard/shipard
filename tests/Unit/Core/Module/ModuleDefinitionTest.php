@@ -885,6 +885,42 @@ class ModuleDefinitionTest extends TestCase
         }
     }
 
+    // ── importConnectors (#185 U1) ──────────────────────────────────────────
+
+    public function testImportConnectorsParsed(): void
+    {
+        $def = ModuleDefinition::fromArray([
+            'id'   => 'custacme.legacy',
+            'name' => 'Legacy connector',
+            'importConnectors' => [
+                ['id' => 'oldShipard', 'class' => 'Foo\\LegacyConnector', 'extra' => 'ignored'],
+            ],
+        ]);
+
+        $this->assertSame([['id' => 'oldShipard', 'class' => 'Foo\\LegacyConnector']], $def->importConnectors);
+        $this->assertSame([], ModuleDefinition::fromArray(['id' => 'base.persons', 'name' => 'Persons'])->importConnectors);
+    }
+
+    public function testImportConnectorsValidation(): void
+    {
+        foreach ([
+            ['not a list', 'must be a JSON array'],
+            [['x'], 'must be an object'],
+            [[['class' => 'Foo\\Bar']], '.id must be an identifier'],
+            // Id je druh zdroje z manifestu balíku — bez teček, pomlček a mezer.
+            [[['id' => 'old-shipard', 'class' => 'Foo\\Bar']], '.id must be an identifier'],
+            [[['id' => 'ok']], "requires 'class'"],
+            [[['id' => 'ok', 'class' => 'Foo\\Bar'], ['id' => 'ok', 'class' => 'Foo\\Baz']], "duplicate id 'ok'"],
+        ] as [$connectors, $message]) {
+            try {
+                ModuleDefinition::fromArray(['id' => 'custacme.legacy', 'name' => 'Legacy', 'importConnectors' => $connectors]);
+                $this->fail($message);
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString($message, $e->getMessage());
+            }
+        }
+    }
+
     // ── overviewBlocks (#120 D2) ────────────────────────────────────────────
 
     public function testOverviewBlocksParsed(): void

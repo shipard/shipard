@@ -1,0 +1,190 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Tests\Unit\Module\Imports\Core\Connector;
+
+use PHPUnit\Framework\TestCase;
+use Shipard\Core\Config\ConfigCompiler;
+use Shipard\Core\Config\ConfigRuntime;
+use Shipard\Core\Database\TableDefinition;
+use Shipard\Core\Module\ModuleClassLoader;
+use Shipard\Core\Module\ModuleDefinition;
+use Shipard\Core\Module\ModuleLoader;
+use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Core\Utils\JsoncParser;
+use Shipard\Module\Imports\Core\Connector\ImportConnector;
+use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Connector\ImportPeriod;
+use Shipard\Module\Imports\Core\Connector\MapDefinition;
+use Shipard\Module\Imports\Core\Connector\MapDefinitionRules;
+use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
+use Shipard\Module\Test\ImportConnector\NotAConnector;
+use Shipard\Module\Test\ImportConnector\TestSystemConnector;
+
+/**
+ * Registr konektorů (#185 task U1): registrace z dalšího kořene modulů přes
+ * `importConnectors` → cfgItem → instance, chyby deklarace a pravidla
+ * definic map.
+ */
+class ImportConnectorsTest extends TestCase
+{
+    private string $tmpDir;
+
+    private static function root(): string
+    {
+        return dirname(__DIR__, 6);
+    }
+
+    private static function fixtureRoot(): string
+    {
+        return self::root() . '/tests/Fixtures/modules';
+    }
+
+    protected function setUp(): void
+    {
+        $this->tmpDir = sys_get_temp_dir() . '/shpd_test_' . uniqid();
+        mkdir($this->tmpDir . '/config/configuration', 0755, true);
+        ModuleClassLoader::register(new ModulePathResolver([self::root() . '/modules', self::fixtureRoot()]));
+    }
+
+    protected function tearDown(): void
+    {
+        ModuleClassLoader::register(new ModulePathResolver([self::root() . '/modules']));
+        exec('rm -rf ' . escapeshellarg($this->tmpDir));
+    }
+
+    /** @param list<ModuleDefinition> $modules */
+    private function compiled(array $modules, ModulePathResolver $resolver): ConfigRuntime
+    {
+        ConfigCompiler::compile($modules, $resolver, ['en'], $this->tmpDir . '/config/configuration');
+        return ConfigRuntime::load($this->tmpDir, 'en');
+    }
+
+    private function stubModule(string $id, string $class): ModuleDefinition
+    {
+        $path = $this->tmpDir . '/modules/' . str_replace('.', '/', $id);
+        mkdir($path, 0755, true);
+        file_put_contents($path . '/module.jsonc', '');
+        return ModuleDefinition::fromArray([
+            'id' => $id,
+            'name' => $id,
+            'importConnectors' => [['id' => 'testSystem', 'class' => $class]],
+        ]);
+    }
+
+    public function testConnectorFromAnExtraRootIsRegistered(): void
+    {
+        $resolver = new ModulePathResolver([self::fixtureRoot()]);
+        $module = ModuleLoader::loadModule($resolver->getPath('test.importConnector'));
+
+        $connectors = ImportConnectors::fromConfig($this->compiled([$module], $resolver));
+
+        $this->assertSame(['testSystem'], $connectors->kinds());
+        $this->assertInstanceOf(TestSystemConnector::class, $connectors->get('testSystem'));
+        $this->assertTrue($connectors->has('testSystem'));
+        $this->assertNull($connectors->get('oldShipard'));
+        $this->assertSame('Střediska', $connectors->map('testSystem', 'costCenters')?->nameIn('cs'));
+        $this->assertSame('Cost centers', $connectors->map('testSystem', 'costCenters')?->nameIn('de'));
+        $this->assertNull($connectors->map('testSystem', 'unknown'));
+        $this->assertNull($connectors->map('oldShipard', 'costCenters'));
+    }
+
+    public function testDataSourceWithoutConnectorsHasAnEmptyRegistry(): void
+    {
+        $this->assertSame([], ImportConnectors::fromConfig(null)->kinds());
+
+        $resolver = new ModulePathResolver([self::fixtureRoot()]);
+        $this->assertSame([], ImportConnectors::fromConfig($this->compiled([], $resolver))->kinds());
+    }
+
+    public function testDeclaredClassMustExistAndImplementTheInterface(): void
+    {
+        foreach ([
+            ['Shipard\\Module\\Test\\ImportConnector\\Missing', 'not found'],
+            [NotAConnector::class, 'does not implement ImportConnector'],
+        ] as $index => [$class, $message]) {
+            // Resolver čte strom při vzniku — až po založení modulu.
+            $module = $this->stubModule('test.broken' . $index, $class);
+            $config = $this->compiled([$module], new ModulePathResolver([$this->tmpDir . '/modules']));
+            try {
+                ImportConnectors::fromConfig($config);
+                $this->fail($message);
+            } catch (\LogicException $e) {
+                $this->assertStringContainsString($message, $e->getMessage());
+            }
+        }
+    }
+
+    public function testRegistryIsTheCompilerItem(): void
+    {
+        $this->assertSame(ConfigCompiler::IMPORT_CONNECTORS_ITEM, ImportConnectors::CFG_ITEM);
+    }
+
+    public function testFixtureConnectorMapsFollowTheRules(): void
+    {
+        $this->assertSame([], MapDefinitionRules::violations('testSystem', new TestSystemConnector(), [
+            'economy_codebooks_cost_centers' => $this->table('economy/codebooks', 'economy_codebooks_cost_centers'),
+            'economy_codebooks_bank_accounts' => $this->table('economy/codebooks', 'economy_codebooks_bank_accounts'),
+        ]));
+    }
+
+    public function testMapRulesReportUnknownTableMissingKeyAndDuplicateId(): void
+    {
+        $connector = new class implements ImportConnector {
+            public function fiscalYears(RawSnapshotReader $raw): array
+            {
+                return [];
+            }
+
+            public function maps(): array
+            {
+                return [
+                    new MapDefinition('accounts', 'Accounts', 'economy_accounting_accounts'),
+                    new MapDefinition('accounts', 'Accounts again', 'economy_codebooks_cost_centers'),
+                    new MapDefinition('months', 'Months', 'economy_codebooks_fiscal_months'),
+                ];
+            }
+
+            public function sourceValues(string $mapId, RawSnapshotReader $raw, ImportPeriod $period): iterable
+            {
+                return [];
+            }
+        };
+
+        $violations = MapDefinitionRules::violations('testSystem', $connector, [
+            'economy_codebooks_cost_centers' => $this->table('economy/codebooks', 'economy_codebooks_cost_centers'),
+            'economy_codebooks_fiscal_months' => $this->table('economy/codebooks', 'economy_codebooks_fiscal_months'),
+        ]);
+
+        $this->assertCount(3, $violations);
+        $this->assertStringContainsString("map 'accounts' targets unknown table 'economy_accounting_accounts'", $violations[0]);
+        $this->assertStringContainsString("map 'accounts' is defined twice", $violations[1]);
+        $this->assertStringContainsString("target table 'economy_codebooks_fiscal_months' of map 'months' has no exchangeKey", $violations[2]);
+    }
+
+    public function testMapDefinitionValidatesItsShape(): void
+    {
+        foreach ([
+            [['id' => 'cost-centers'], 'must be an identifier'],
+            [['name' => ''], 'name must not be empty'],
+            [['targetTable' => ''], 'targetTable must not be empty'],
+            [['proposeCreate' => true], 'proposeCreate requires canCreate'],
+        ] as [$override, $message]) {
+            $args = $override + ['id' => 'costCenters', 'name' => 'Cost centers', 'targetTable' => 'economy_codebooks_cost_centers'];
+            try {
+                new MapDefinition(...$args);
+                $this->fail($message);
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString($message, $e->getMessage());
+            }
+        }
+    }
+
+    private function table(string $module, string $table): TableDefinition
+    {
+        return TableDefinition::fromArray(
+            JsoncParser::parseFile(self::root() . "/modules/{$module}/tables/{$table}.jsonc"),
+        );
+    }
+}

@@ -64,6 +64,7 @@ class ModuleDefinition
         public readonly array $recordSenderProviders = [],
         public readonly array $periodicInvoicingContributors = [],
         public readonly array $periodicInvoicingSources = [],
+        public readonly array $importConnectors = [],
         public readonly array $aiFunctions = [],
         public readonly array $overviewBlocks = [],
         /** Druh modulu (#170 D4): instalační podle skupiny, doplněk podle pole `kind`, jinak jádro. */
@@ -655,6 +656,44 @@ class ModuleDefinition
             $periodicInvoicingSources = array_values($periodicInvoicingSources);
         }
 
+        // importConnectors — konektory cizích systémů pro převod dat (#185
+        // U1): {id, class}; `id` je druh zdroje (`source.kind` balíku surové
+        // vrstvy). ConfigCompiler je složí do cfgItem core.imports.connectors;
+        // rozhraní třídy a registr instancí patří doplňku importu.
+        $importConnectors = [];
+        if (array_key_exists('importConnectors', $data)) {
+            if (!is_array($data['importConnectors']) || !array_is_list($data['importConnectors'])) {
+                throw new \InvalidArgumentException(
+                    "Module '{$data['id']}': importConnectors must be a JSON array",
+                );
+            }
+            foreach ($data['importConnectors'] as $idx => $connector) {
+                if (!is_array($connector)) {
+                    throw new \InvalidArgumentException(
+                        "Module '{$data['id']}': importConnectors[{$idx}] must be an object",
+                    );
+                }
+                $connectorId = $connector['id'] ?? null;
+                if (!is_string($connectorId) || !preg_match('/^[a-z][a-zA-Z0-9]*$/', $connectorId)) {
+                    throw new \InvalidArgumentException(
+                        "Module '{$data['id']}': importConnectors[{$idx}].id must be an identifier",
+                    );
+                }
+                if (!isset($connector['class']) || !is_string($connector['class']) || $connector['class'] === '') {
+                    throw new \InvalidArgumentException(
+                        "Module '{$data['id']}': importConnectors[{$idx}] requires 'class'",
+                    );
+                }
+                if (isset($importConnectors[$connectorId])) {
+                    throw new \InvalidArgumentException(
+                        "Module '{$data['id']}': importConnectors has duplicate id '{$connectorId}'",
+                    );
+                }
+                $importConnectors[$connectorId] = ['id' => $connectorId, 'class' => $connector['class']];
+            }
+            $importConnectors = array_values($importConnectors);
+        }
+
         // overviewBlocks — bloky Přehledu firmy (#120 D2): {id, section, order,
         // class}. ConfigCompiler je složí do cfgItem core.overview.blocks
         // (sekce z core.overview.sections), instance staví
@@ -979,6 +1018,7 @@ class ModuleDefinition
             recordSenderProviders: $recordSenderProviders,
             periodicInvoicingContributors: $periodicInvoicingContributors,
             periodicInvoicingSources: $periodicInvoicingSources,
+            importConnectors: $importConnectors,
             aiFunctions: $aiFunctions,
             overviewBlocks: $overviewBlocks,
             kind: $kind,

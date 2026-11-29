@@ -37,6 +37,13 @@ class ConfigCompiler
     public const INVOICING_SOURCES_ITEM = 'economy.periodicInvoicing.sources';
 
     /**
+     * cfgItem složený z `importConnectors` aktivních modulů — konektory
+     * cizích systémů pro převod dat (#185 U1): klíč = druh zdroje, hodnota
+     * třída. Čte ho doplněk importu; jádro třídy nezná.
+     */
+    public const IMPORT_CONNECTORS_ITEM = 'core.imports.connectors';
+
+    /**
      * cfgItem složený z deklarací tisků (`prints`) aktivních modulů — klíč
      * = id tisku, hodnota název, tabulka, filtr a sloty textů (#90 D47).
      */
@@ -235,6 +242,29 @@ class ConfigCompiler
             );
         }
         $rawItems[self::INVOICING_SOURCES_ITEM] = $invoicingSources;
+
+        // Konektory importu (`importConnectors` v module.jsonc) aktivních
+        // modulů → jeden cfgItem (#185 U1). Druh zdroje smí mít jen jeden
+        // konektor — dvě registrace jsou chyba kompilace.
+        $importConnectors = [];
+        foreach ($modules as $module) {
+            foreach ($module->importConnectors as $connector) {
+                $connectorId = (string) $connector['id'];
+                if (isset($importConnectors[$connectorId])) {
+                    throw new \RuntimeException(
+                        "Import connector '{$connectorId}' is declared by more than one module"
+                        . " (again in '{$module->id}')",
+                    );
+                }
+                $importConnectors[$connectorId] = ['class' => $connector['class']];
+            }
+        }
+        if (isset($rawItems[self::IMPORT_CONNECTORS_ITEM])) {
+            throw new \RuntimeException(
+                "cfgItem '" . self::IMPORT_CONNECTORS_ITEM . "' is reserved for importConnectors",
+            );
+        }
+        $rawItems[self::IMPORT_CONNECTORS_ITEM] = $importConnectors;
 
         // Přispěvatelé obsahu faktury (`periodicInvoicingContributors`
         // v module.jsonc) aktivních modulů → jeden cfgItem: nabídka řádku
