@@ -95,10 +95,13 @@ abstract class RawLayerTestCase extends IntegrationTestCase
         return false;
     }
 
-    /** Nový zdroj převodu jen pro tento test — po testu se uklidí. */
-    protected function newSource(): SourceCode
+    /**
+     * Nový zdroj převodu jen pro tento test — po testu se uklidí. Druh
+     * zdroje volí testy konektoru z dalšího kořene modulů.
+     */
+    protected function newSource(string $kind = 'testSystem'): SourceCode
     {
-        $code = SourceCode::fromParts('testSystem', 'it' . bin2hex(random_bytes(5)));
+        $code = SourceCode::fromParts($kind, 'it' . bin2hex(random_bytes(5)));
         $this->sourceCodes[] = $code;
         return $code;
     }
