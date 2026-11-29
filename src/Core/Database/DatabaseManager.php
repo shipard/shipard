@@ -245,6 +245,66 @@ class DatabaseManager
         return (int) $this->connection->query('SELECT COUNT(*) FROM %n.%n', $dbName, $table)->fetchSingle();
     }
 
+    /**
+     * Sloupce všech tabulek databáze v pořadí definice. `type` je
+     * `DATA_TYPE` z `information_schema` (malými písmeny), `length`
+     * `CHARACTER_MAXIMUM_LENGTH` (jen u textových a binárních typů).
+     *
+     * @return array<string, list<array{name: string, type: string, nullable: bool, length: ?int}>>
+     */
+    public function listColumns(string $dbName): array
+    {
+        $rows = $this->connection->query(
+            'SELECT TABLE_NAME AS t, COLUMN_NAME AS c, DATA_TYPE AS dt, IS_NULLABLE AS n, CHARACTER_MAXIMUM_LENGTH AS len'
+            . ' FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = %s ORDER BY TABLE_NAME, ORDINAL_POSITION',
+            $dbName
+        )->fetchAll();
+        $columns = [];
+        foreach ($rows as $row) {
+            $columns[(string) $row['t']][] = [
+                'name'     => (string) $row['c'],
+                'type'     => strtolower((string) $row['dt']),
+                'nullable' => strtoupper((string) $row['n']) === 'YES',
+                'length'   => $row['len'] === null ? null : (int) $row['len'],
+            ];
+        }
+        return $columns;
+    }
+
+    /**
+     * Vyprázdní textový nebo binární sloupec ve všech řádcích, které v něm
+     * něco nesou, a vrátí jejich počet. Hodnota je `NULL`, když ho sloupec
+     * připouští, jinak `$empty`. Řádky, které už prázdné jsou, se nemění.
+     *
+     * `$empty` je prázdná hodnota sloupce v bajtech: prázdný řetězec,
+     * u `binary(n)` n nulových bajtů (kratší hodnotu server doplní nulami,
+     * takže prázdný řetězec tam uložit nejde). Porovnává se po bajtech.
+     */
+    public function clearColumn(string $dbName, string $table, string $column, bool $nullable, string $empty = ''): int
+    {
+        if ($nullable) {
+            $this->connection->query(
+                'UPDATE %n.%n SET %n = NULL WHERE %n IS NOT NULL AND %n <> %bin',
+                $dbName, $table, $column, $column, $column, $empty
+            );
+        } else {
+            $this->connection->query(
+                'UPDATE %n.%n SET %n = %bin WHERE %n <> %bin',
+                $dbName, $table, $column, $empty, $column, $empty
+            );
+        }
+        return $this->connection->getAffectedRows();
+    }
+
+    /** Počet řádků, kde sloupec není `NULL` ani prázdný (viz {@see clearColumn()}). */
+    public function countFilled(string $dbName, string $table, string $column, string $empty = ''): int
+    {
+        return (int) $this->connection->query(
+            'SELECT COUNT(*) FROM %n.%n WHERE %n IS NOT NULL AND %n <> %bin',
+            $dbName, $table, $column, $column, $empty
+        )->fetchSingle();
+    }
+
     /** Velikost dat a indexů databáze v bajtech podle `information_schema`. */
     public function databaseBytes(string $dbName): int
     {

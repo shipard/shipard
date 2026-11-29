@@ -127,6 +127,29 @@
             "system": true
         },
         {
+            // Vymazané sloupce s tajemstvím (D39): tabulka → sloupec → počet
+            // vymazaných řádků. Prázdný objekt = nebylo co mazat; NULL =
+            // snímek načtený dřív, než vymazání existovalo.
+            "id": "redacted",
+            "name": "Redacted secret columns",
+            "name:cs": "Vymazané sloupce s tajemstvím",
+            "name:en": "Redacted secret columns",
+            "type": "json",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Sloupce načtené databáze, které podle názvu vypadají jako
+            // tajemství a vymazané nejsou: tabulka → sloupce.
+            "id": "secret_like_columns",
+            "name": "Columns that look like secrets",
+            "name:cs": "Sloupce, které vypadají jako tajemství",
+            "name:en": "Columns that look like secrets",
+            "type": "json",
+            "nullable": true,
+            "system": true
+        },
+        {
             // Počet a velikost příloh podle seznamu balíku.
             "id": "att_files",
             "name": "Attachments",

@@ -9,6 +9,11 @@ use Shipard\Module\Imports\Core\Raw\SourceCode;
 /**
  * `manifest.json` balíku surové vrstvy (#185 D17, D28, task U3), formát
  * `shpd.raw.package.v1`. Manifest nenese počty řádků — ty změří až načtení.
+ *
+ * Sloupce s tajemstvím (D39): `database.redactColumns` vynuluje načtení
+ * dřív, než komukoli přidělí čtení; `database.secretLikeColumns` je jen
+ * předběžná informace baliče. Balík ze staršího baliče pole nemá — znamená
+ * to prázdné mapy.
  */
 final readonly class PackageManifest
 {
@@ -18,6 +23,8 @@ final readonly class PackageManifest
      * @param list<string> $tables BASE TABLE v dumpu
      * @param list<string> $excludedTables vynechané profilem
      * @param list<string> $nonTransactionalTables mimo InnoDB
+     * @param array<string, list<string>> $redactColumns tabulka → sloupce s tajemstvím
+     * @param array<string, list<string>> $secretLikeColumns tabulka → podezřelé sloupce mimo `redactColumns`
      * @param array<string, mixed> $raw manifest, jak přišel (ukládá se do evidence)
      */
     private function __construct(
@@ -33,6 +40,8 @@ final readonly class PackageManifest
         public array $tables,
         public array $excludedTables,
         public array $nonTransactionalTables,
+        public array $redactColumns,
+        public array $secretLikeColumns,
         public ?string $attachmentsList,
         public int $attachmentsFiles,
         public int $attachmentsBytes,
@@ -92,7 +101,7 @@ final readonly class PackageManifest
         $database = $data['database'] ?? null;
         $file = $sha256 = '';
         $bytes = 0;
-        $tables = $excluded = $nonTransactional = [];
+        $tables = $excluded = $nonTransactional = $redact = $secretLike = [];
         if (!is_array($database)) {
             $problems[] = 'database: missing';
         } else {
@@ -112,6 +121,13 @@ final readonly class PackageManifest
             foreach (array_diff($nonTransactional, $tables) as $name) {
                 $problems[] = "database.nonTransactionalTables: '{$name}' is not in database.tables";
             }
+            $redact = self::columnMap($database['redactColumns'] ?? [], 'database.redactColumns', $problems);
+            foreach (array_keys($redact) as $name) {
+                if (!in_array((string) $name, $tables, true)) {
+                    $problems[] = "database.redactColumns: '{$name}' is not in database.tables";
+                }
+            }
+            $secretLike = self::columnMap($database['secretLikeColumns'] ?? [], 'database.secretLikeColumns', $problems);
         }
 
         $list = null;
@@ -133,7 +149,7 @@ final readonly class PackageManifest
 
         return new self(
             $source, $sourceName, $sourceVersion, $snapshotAt, $synthetic, (string) $profile,
-            $file, $bytes, $sha256, $tables, $excluded, $nonTransactional,
+            $file, $bytes, $sha256, $tables, $excluded, $nonTransactional, $redact, $secretLike,
             $list, $attFiles, $attBytes, $data,
         );
     }
@@ -213,5 +229,44 @@ final readonly class PackageManifest
             return [];
         }
         return $value;
+    }
+
+    /**
+     * Mapa „tabulka → neprázdný seznam sloupců“. Prázdný objekt přijde
+     * z JSON jako prázdné pole.
+     *
+     * @param list<string> $problems
+     * @return array<string, list<string>>
+     */
+    private static function columnMap(mixed $value, string $path, array &$problems): array
+    {
+        if (!is_array($value) || ($value !== [] && array_is_list($value))) {
+            $problems[] = "{$path}: must be an object (table name → list of column names)";
+            return [];
+        }
+        $map = [];
+        foreach ($value as $table => $columns) {
+            $table = (string) $table;
+            if ($table === '' || str_contains($table, "\0")) {
+                $problems[] = "{$path}: contains an empty table name";
+                continue;
+            }
+            if (!is_array($columns) || $columns === [] || !array_is_list($columns)) {
+                $problems[] = "{$path}.{$table}: must be a non-empty list of column names";
+                continue;
+            }
+            foreach ($columns as $column) {
+                if (!is_string($column) || $column === '' || str_contains($column, "\0")) {
+                    $problems[] = "{$path}.{$table}: must contain only non-empty column names";
+                    continue 2;
+                }
+            }
+            if (count(array_unique($columns)) !== count($columns)) {
+                $problems[] = "{$path}.{$table}: contains a column twice";
+                continue;
+            }
+            $map[$table] = $columns;
+        }
+        return $map;
     }
 }

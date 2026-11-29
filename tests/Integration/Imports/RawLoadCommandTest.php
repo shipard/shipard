@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace Shipard\Tests\Integration\Imports;
 
-use Shipard\Core\Process\CapturedProcess;
 use Shipard\Module\Imports\Core\Raw\Package\PackageManifest;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\SnapshotState;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
 use Shipard\Tests\Fixtures\Module\Imports\Core\RawPackageBuilder;
-use Shipard\Tests\Fixtures\Module\Imports\Core\RawTestSourceDatabase;
 
 /**
  * `shpd-ds raw-load` proti skutečné databázi (#185 task U5): načtení
@@ -19,39 +17,6 @@ use Shipard\Tests\Fixtures\Module\Imports\Core\RawTestSourceDatabase;
  */
 class RawLoadCommandTest extends RawLayerTestCase
 {
-    private ?RawTestSourceDatabase $sourceDatabase = null;
-
-    protected function onTearDown(): void
-    {
-        $this->sourceDatabase?->drop();
-        $this->sourceDatabase = null;
-        parent::onTearDown();
-    }
-
-    private function sourceDatabase(): RawTestSourceDatabase
-    {
-        return $this->sourceDatabase ??= RawTestSourceDatabase::create($this->serverConfig, $this->dsPath);
-    }
-
-    /** Balík vyrobený skutečným baličem ze syntetické zdrojové databáze. */
-    private function packReal(SourceCode $code): string
-    {
-        if (!self::hasTool(['python3']) || !self::hasTool(['mariadb-dump', 'mysqldump'])) {
-            $this->markTestSkipped('Chybí python3 nebo nástroj na dump.');
-        }
-        $out = $this->dsPath . '/real-pkg';
-        $result = CapturedProcess::run([
-            'python3', __DIR__ . '/../../../scripts/raw-pack/raw-pack-mysql.py',
-            '--defaults-file', $this->sourceDatabase()->optionFile(),
-            '--database', $this->sourceDatabase()->name,
-            '--source-kind', $code->kind, '--source-id', $code->id,
-            '--profile', RawTestSourceDatabase::PROFILE_FILE,
-            '--out', $out, '--synthetic',
-        ], null, 60.0);
-        $this->assertSame(0, $result['exitCode'], $result['stderr']);
-        return $out;
-    }
-
     private function assertNoSnapshotOf(SourceCode $code): void
     {
         $source = $this->registry->findSource($code);

@@ -27,6 +27,8 @@ class PackageManifestTest extends TestCase
                 'tables' => ['items', 'persons'],
                 'excludedTables' => ['log'],
                 'nonTransactionalTables' => ['persons'],
+                'redactColumns' => ['persons' => ['api_token', 'cert_password']],
+                'secretLikeColumns' => ['items' => ['web_secret']],
             ],
             'attachments' => ['list' => 'attachments.tsv', 'files' => 3, 'bytes' => 900],
         ];
@@ -47,6 +49,8 @@ class PackageManifestTest extends TestCase
         $this->assertSame(['items', 'persons'], $manifest->tables);
         $this->assertSame(['log'], $manifest->excludedTables);
         $this->assertSame(['persons'], $manifest->nonTransactionalTables);
+        $this->assertSame(['persons' => ['api_token', 'cert_password']], $manifest->redactColumns);
+        $this->assertSame(['items' => ['web_secret']], $manifest->secretLikeColumns);
         $this->assertTrue($manifest->hasAttachments());
         $this->assertSame(3, $manifest->attachmentsFiles);
         $this->assertSame(900, $manifest->attachmentsBytes);
@@ -57,7 +61,8 @@ class PackageManifestTest extends TestCase
     {
         $data = self::valid();
         unset($data['attachments'], $data['synthetic'], $data['source']['name'], $data['source']['version'],
-            $data['database']['excludedTables'], $data['database']['nonTransactionalTables']);
+            $data['database']['excludedTables'], $data['database']['nonTransactionalTables'],
+            $data['database']['redactColumns'], $data['database']['secretLikeColumns']);
 
         $manifest = PackageManifest::fromArray($data);
 
@@ -67,6 +72,31 @@ class PackageManifestTest extends TestCase
         $this->assertNull($manifest->sourceVersion);
         $this->assertSame([], $manifest->excludedTables);
         $this->assertSame([], $manifest->nonTransactionalTables);
+        // Balík ze staršího baliče pole o tajemstvích nemá.
+        $this->assertSame([], $manifest->redactColumns);
+        $this->assertSame([], $manifest->secretLikeColumns);
+    }
+
+    public function testEmptySecretMapsAreValid(): void
+    {
+        // Prázdný objekt `{}` přijde z JSON jako prázdné pole.
+        $data = json_decode((string) json_encode(self::valid()), true);
+        $data['database']['redactColumns'] = [];
+        $data['database']['secretLikeColumns'] = [];
+
+        $manifest = PackageManifest::fromArray($data);
+
+        $this->assertSame([], $manifest->redactColumns);
+        $this->assertSame([], $manifest->secretLikeColumns);
+    }
+
+    public function testSecretLikeColumnsNeedNotBeDumpedTables(): void
+    {
+        // Jen informace baliče — proti `tables` se nekontroluje.
+        $data = self::valid();
+        $data['database']['secretLikeColumns'] = ['elsewhere' => ['token']];
+
+        $this->assertSame(['elsewhere' => ['token']], PackageManifest::fromArray($data)->secretLikeColumns);
     }
 
     /** @return array<string, array{callable(array<string, mixed>): array<string, mixed>, string}> */
@@ -114,6 +144,17 @@ class PackageManifestTest extends TestCase
             'tabulka dvakrát' => [$set('database.tables', ['items', 'items']), 'database.tables'],
             'tabulky jako mapa' => [$set('database.tables', ['a' => 'items']), 'database.tables'],
             'netransakční mimo dump' => [$set('database.nonTransactionalTables', ['other']), 'database.nonTransactionalTables'],
+            'tajemství jako seznam' => [$set('database.redactColumns', ['persons']), 'database.redactColumns'],
+            'tajemství textem' => [$set('database.redactColumns', 'persons.api_token'), 'database.redactColumns'],
+            'tajemství bez sloupců' => [$set('database.redactColumns', ['persons' => []]), 'database.redactColumns.persons'],
+            'sloupce tajemství textem' => [$set('database.redactColumns', ['persons' => 'api_token']), 'database.redactColumns.persons'],
+            'sloupce tajemství jako mapa' => [$set('database.redactColumns', ['persons' => ['a' => 'api_token']]), 'database.redactColumns.persons'],
+            'prázdný sloupec tajemství' => [$set('database.redactColumns', ['persons' => ['']]), 'database.redactColumns.persons'],
+            'sloupec tajemství číslem' => [$set('database.redactColumns', ['persons' => [1]]), 'database.redactColumns.persons'],
+            'sloupec tajemství dvakrát' => [$set('database.redactColumns', ['persons' => ['a', 'a']]), 'database.redactColumns.persons'],
+            'tajemství mimo dump' => [$set('database.redactColumns', ['other' => ['api_token']]), 'database.redactColumns'],
+            'podezřelé sloupce jako seznam' => [$set('database.secretLikeColumns', ['items']), 'database.secretLikeColumns'],
+            'podezřelé sloupce bez sloupců' => [$set('database.secretLikeColumns', ['items' => []]), 'database.secretLikeColumns.items'],
             'přílohy nejsou objekt' => [$set('attachments', 'attachments.tsv'), 'attachments'],
             'seznam příloh s cestou' => [$set('attachments.list', 'sub/attachments.tsv'), 'attachments.list'],
             'počet příloh textem' => [$set('attachments.files', '3'), 'attachments.files'],

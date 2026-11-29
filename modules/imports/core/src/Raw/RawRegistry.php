@@ -112,6 +112,22 @@ final class RawRegistry
     }
 
     /**
+     * Vymazání tajemství (D39). Zapisuje se vždy, i když nebylo co mazat —
+     * `NULL` ve sloupci `redacted` tak znamená snímek načtený dřív, než
+     * vymazání existovalo.
+     *
+     * @param array<string, array<string, int>> $redacted tabulka → sloupec → počet vymazaných řádků
+     * @param array<string, list<string>> $secretLike tabulka → podezřelé sloupce, které vymazané nejsou
+     */
+    public function setRedaction(int $snapshotId, array $redacted, array $secretLike): void
+    {
+        $this->db->updateWhere(self::SNAPSHOTS, [
+            'redacted' => json_encode($redacted, JSON_FORCE_OBJECT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+            'secret_like_columns' => json_encode((object) $secretLike, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+        ], '[id] = %i', $snapshotId);
+    }
+
+    /**
      * Přepnutí (D20): nový snímek `active`, dosavadní aktivní snímek zdroje
      * `dropped` — v jedné transakci, zdroj tak nikdy nemá dva aktivní snímky.
      *

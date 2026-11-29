@@ -16,14 +16,17 @@ use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\RawSourceLock;
 use Shipard\Module\Imports\Core\Raw\SnapshotState;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
+use Shipard\Module\Imports\Core\Raw\TableColumns;
 
 /**
  * Načtení snímku do surové vrstvy (#185 D18, D20, D22, task U5).
  *
  * Pořadí: třída dat → zdroj převodu a jeho zámek → databáze
  * `<db zdroje dat>__raw_<id snímku>` + dočasný účet → nahrání dumpu →
- * kontrola proti manifestu a změření řádků → práva jen `SELECT` → seznam
- * příloh → přepnutí. Chyba po založení databáze všechno nové smaže, snímek
+ * vymazání sloupců s tajemstvím (D39) → kontrola proti manifestu a změření
+ * řádků → práva jen `SELECT` → seznam příloh → přepnutí. Tajemství se mažou
+ * dřív, než kdokoli dostane čtení: dočasný účet v tu chvíli už neexistuje
+ * a práva se udělují až potom. Chyba po založení databáze všechno nové smaže, snímek
  * skončí `failed` a předchozí aktivní snímek zůstane beze změny.
  *
  * Do `raw/<kód>/att/` loader nikdy nezapisuje ani z něj nemaže — přílohy
@@ -32,6 +35,7 @@ use Shipard\Module\Imports\Core\Raw\SourceCode;
 final class RawLoader
 {
     private readonly LoadPreflight $preflight;
+    private readonly ColumnRedactor $redactor;
 
     public function __construct(
         private readonly DataSourceConfig $dsConfig,
@@ -42,6 +46,7 @@ final class RawLoader
         private readonly ?FileOwnership $ownership = null,
     ) {
         $this->preflight = new LoadPreflight($dsConfig, $registry);
+        $this->redactor = new ColumnRedactor($admin);
     }
 
     /**
@@ -99,6 +104,15 @@ final class RawLoader
 
             $this->importDump($package, $dbName, $loader, $progress);
 
+            // Před kontrolou, měřením a právy — do této chvíle databázi
+            // čte jen admin spojení (D39).
+            $secretColumns = TableColumns::count($manifest->redactColumns);
+            $progress($secretColumns > 0
+                ? "Redacting {$secretColumns} secret columns"
+                : 'No secret columns to redact');
+            $redaction = $this->redactor->redact($dbName, $manifest->redactColumns);
+            $this->registry->setRedaction($snapshotId, $redaction->redacted, $redaction->secretLike);
+
             $progress('Checking the loaded tables against the manifest');
             $tableRows = $this->measure($dbName, $manifest);
             $dbBytes = $this->admin->databaseBytes($dbName);
@@ -131,6 +145,7 @@ final class RawLoader
             $manifest->attachmentsBytes,
             $previous === null ? null : (int) $previous['id'],
             $warnings,
+            $redaction,
         );
     }
 

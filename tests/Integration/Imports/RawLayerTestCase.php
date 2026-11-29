@@ -8,11 +8,13 @@ use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Database\DatabaseManager;
 use Shipard\Core\Database\RawDatabaseNames;
 use Shipard\Core\Logging\ErrorLogger;
+use Shipard\Core\Process\CapturedProcess;
 use Shipard\Module\Imports\Core\Command\RawLoadCommand;
 use Shipard\Module\Imports\Core\Raw\RawPaths;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
 use Shipard\Tests\Fixtures\Module\Imports\Core\RawPackageBuilder;
+use Shipard\Tests\Fixtures\Module\Imports\Core\RawTestSourceDatabase;
 use Shipard\Tests\Integration\IntegrationTestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -34,6 +36,7 @@ abstract class RawLayerTestCase extends IntegrationTestCase
     /** @var list<SourceCode> */
     private array $sourceCodes = [];
     private int $packageCounter = 0;
+    private ?RawTestSourceDatabase $sourceDatabase = null;
     private string|false $previousErrorLog = false;
 
     protected function setUp(): void
@@ -67,6 +70,8 @@ abstract class RawLayerTestCase extends IntegrationTestCase
 
     protected function onTearDown(): void
     {
+        $this->sourceDatabase?->drop();
+        $this->sourceDatabase = null;
         foreach ($this->sourceCodes as $code) {
             $this->cleanSource($code);
         }
@@ -96,6 +101,31 @@ abstract class RawLayerTestCase extends IntegrationTestCase
         $code = SourceCode::fromParts('testSystem', 'it' . bin2hex(random_bytes(5)));
         $this->sourceCodes[] = $code;
         return $code;
+    }
+
+    /** Syntetická zdrojová databáze (`tests/Fixtures/raw/source.sql`) — po testu se smaže. */
+    protected function sourceDatabase(): RawTestSourceDatabase
+    {
+        return $this->sourceDatabase ??= RawTestSourceDatabase::create($this->serverConfig, $this->dsPath);
+    }
+
+    /** Balík vyrobený skutečným baličem ze syntetické zdrojové databáze. */
+    protected function packReal(SourceCode $code, string $profile = RawTestSourceDatabase::PROFILE_FILE): string
+    {
+        if (!self::hasTool(['python3']) || !self::hasTool(['mariadb-dump', 'mysqldump'])) {
+            $this->markTestSkipped('Chybí python3 nebo nástroj na dump.');
+        }
+        $out = $this->dsPath . '/real-pkg-' . (++$this->packageCounter);
+        $result = CapturedProcess::run([
+            'python3', __DIR__ . '/../../../scripts/raw-pack/raw-pack-mysql.py',
+            '--defaults-file', $this->sourceDatabase()->optionFile(),
+            '--database', $this->sourceDatabase()->name,
+            '--source-kind', $code->kind, '--source-id', $code->id,
+            '--profile', $profile,
+            '--out', $out, '--synthetic',
+        ], null, 60.0);
+        $this->assertSame(0, $result['exitCode'], $result['stderr']);
+        return $out;
     }
 
     protected function writePackage(RawPackageBuilder $builder): string
