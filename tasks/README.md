@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 510 tasků: **naplánováno** 4 · **částečně** 31 · **zrušeno** 1 · **hotovo** 474.
+Celkem 511 tasků: **naplánováno** 5 · **částečně** 31 · **zrušeno** 1 · **hotovo** 474.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -28,6 +28,7 @@ nevypisují — níže je jen to, co není dokončené.
 | `ai-profile-sync-in-ds-upgrade.md` | naplánováno | sync není v `DsUpgradeCommand` |
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
+| `import-maps-core.md` | naplánováno | #185 etapa 2, část 1 (D5, D23, D29–D35, D38) |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
@@ -387,6 +388,7 @@ v deníku. Reference [`docs/raw-layer.md`](../docs/raw-layer.md).
 | Task | Co řeší |
 |------|---------|
 | `raw-layer-core.md` | Surová vrstva, doplněk `imports.core`: balík (manifest + dump + seznam příloh) a obecný balič pro zdroje na MariaDB/MySQL, `raw-load` do samostatné databáze jen pro `SELECT` s atomickou výměnou snímku, přílohy mimo balík synchronizované do `raw/` (rsync) a `raw-att-check`, evidence snímků, `raw-list` / `raw-lock` / `raw-drop`, vazby na `ds-delete` / `ds-reset` (#185 D17–D24, D26–D28) |
+| `import-maps-core.md` | Převodník, část 1: bod rozšíření `importConnectors` a rozhraní konektoru, mapy a položky map v `keepOnReset` (cíl přirozeným klíčem), úvodní nastavení zdroje (první převáděný rok), obnova map s návrhy „stejný kód“ / „nepoužito“ / „založit“, schvalování a „založit v cíli“, sekce „Import dat“ se standardními viewery (#185 D29–D35, D38) |
 
 ## Účetnictví
 
