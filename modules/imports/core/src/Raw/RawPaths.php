@@ -140,6 +140,37 @@ final class RawPaths
         }
     }
 
+    /**
+     * Absolutní cesta přílohy uvnitř `raw/<kód>/att/` (#185 task U12).
+     * Odmítne cestu, která z adresáře vyleze: `..`, absolutní cestu
+     * i symlink mířící ven. Soubor existovat nemusí.
+     *
+     * @throws \InvalidArgumentException
+     */
+    public function attachment(SourceCode $code, string $relativePath): string
+    {
+        if (!Package\AttachmentList::isSafeRelativePath($relativePath)) {
+            throw new \InvalidArgumentException("Attachment path '{$relativePath}' is not a plain relative path");
+        }
+        $root = $this->attDir($code);
+        $path = $root . '/' . $relativePath;
+
+        // Symlink ven: skutečná cesta nejhlubší existující části musí zůstat
+        // pod skutečnou cestou adresáře příloh.
+        $realRoot = realpath($root);
+        if ($realRoot !== false) {
+            $existing = $path;
+            while (!file_exists($existing) && !is_link($existing) && $existing !== $root) {
+                $existing = dirname($existing);
+            }
+            $real = realpath($existing);
+            if ($real === false || ($real !== $realRoot && !str_starts_with($real, $realRoot . '/'))) {
+                throw new \InvalidArgumentException("Attachment path '{$relativePath}' leads outside the attachments directory");
+            }
+        }
+        return $path;
+    }
+
     private function own(string $path): void
     {
         ($this->ownership ?? new FileOwnership())->matchTo($path, FileOwnership::dataSourceReference($this->dsDir));

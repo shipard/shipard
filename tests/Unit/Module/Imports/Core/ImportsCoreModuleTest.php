@@ -7,12 +7,14 @@ namespace Shipard\Tests\Unit\Module\Imports\Core;
 use PHPUnit\Framework\TestCase;
 use Shipard\Core\Database\TableDefinition;
 use Shipard\Core\Module\ModuleDefinition;
+use Shipard\Core\Module\ModuleDisableCheck;
 use Shipard\Core\Module\ModuleKind;
 use Shipard\Core\Module\ModuleKindRules;
 use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Module\ModuleResolver;
 use Shipard\Core\Utils\JsoncParser;
+use Shipard\Module\Imports\Core\Addon\ActiveSnapshotDisableCheck;
 use Shipard\Module\Imports\Core\Raw\AttState;
 use Shipard\Module\Imports\Core\Raw\SnapshotState;
 use Shipard\Module\Imports\Core\Raw\SourceState;
@@ -90,6 +92,39 @@ class ImportsCoreModuleTest extends TestCase
         foreach ([[$sources['state'], SourceState::cases()], [$snapshots['state'], SnapshotState::cases()], [$snapshots['att_state'], AttState::cases()]] as [$column, $cases]) {
             $this->assertGreaterThanOrEqual(max(array_map('strlen', $values($cases))), $column['length'], $column['id']);
             $this->assertContains($column['default'], $values($cases), $column['id']);
+        }
+    }
+
+    public function testCommandsAndDisableCheckAreDeclared(): void
+    {
+        $module = ModuleDefinition::fromArray(self::module());
+
+        $names = [];
+        foreach ($module->commands as $class) {
+            $this->assertStringStartsWith('Shipard\\Module\\Imports\\Core\\Command\\', $class);
+            $names[] = (new $class())->getName();
+        }
+        sort($names);
+        $this->assertSame(['raw-att-check', 'raw-drop', 'raw-list', 'raw-load', 'raw-lock'], $names);
+
+        $this->assertSame([ActiveSnapshotDisableCheck::class], array_column($module->disableChecks, 'class'));
+        $this->assertInstanceOf(ModuleDisableCheck::class, new ActiveSnapshotDisableCheck());
+    }
+
+    public function testEnglishFallbacksInPhpMatchTheCatalog(): void
+    {
+        $catalog = JsoncParser::parseFile(self::MODULE . '/config/texts.jsonc');
+        $this->assertContains(
+            ['id' => ActiveSnapshotDisableCheck::TEXTS_CFG_ITEM, 'file' => 'config/texts.jsonc'],
+            self::module()['config'],
+        );
+
+        $source = (string) file_get_contents(self::MODULE . '/src/Addon/ActiveSnapshotDisableCheck.php');
+        foreach ($catalog as $key => $text) {
+            $this->assertSame($text['name'], $text['name:en'], $key);
+            $this->assertNotSame('', $text['name:cs'], $key);
+            $this->assertStringContainsString("'" . $key . "'", $source, $key);
+            $this->assertStringContainsString("'" . $text['name'] . "'", $source, "fallback klíče {$key} se liší od katalogu");
         }
     }
 

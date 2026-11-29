@@ -1,0 +1,15 @@
+{
+    // =========================================================================
+    // imports.core.texts — texty doplňku mimo viewer a formulář. Plochý
+    // katalog `{<klíč>: {name}}`, čte ho `Core\I18n\CatalogText`. Holé `name`
+    // je anglická varianta a musí se znak po znaku shodovat s fallbackem
+    // v PHP (hlídá ImportsCoreModuleTest).
+    // =========================================================================
+
+    // --- Kontrola před vypnutím doplňku (`Addon\ActiveSnapshotDisableCheck`) ---
+    "disableCheck.activeSnapshots": {
+        "name": "Active raw snapshots: {count}. Their databases and attachments would stay without the commands that can remove them — drop them first with shpd-ds raw-drop <code>.",
+        "name:cs": "Aktivních snímků surové vrstvy: {count}. Jejich databáze a přílohy by zůstaly bez příkazů, které je umí smazat — nejdřív je smaž příkazem shpd-ds raw-drop <kód>.",
+        "name:en": "Active raw snapshots: {count}. Their databases and attachments would stay without the commands that can remove them — drop them first with shpd-ds raw-drop <code>."
+    }
+}

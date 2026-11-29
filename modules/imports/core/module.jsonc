@@ -35,7 +35,17 @@
 
     // Příkazy `shpd-ds raw-*` (#185 task U5, U7–U10).
     "commands": [
-        "Shipard\\Module\\Imports\\Core\\Command\\RawLoadCommand"
+        "Shipard\\Module\\Imports\\Core\\Command\\RawLoadCommand",
+        "Shipard\\Module\\Imports\\Core\\Command\\RawListCommand",
+        "Shipard\\Module\\Imports\\Core\\Command\\RawAttCheckCommand",
+        "Shipard\\Module\\Imports\\Core\\Command\\RawLockCommand",
+        "Shipard\\Module\\Imports\\Core\\Command\\RawDropCommand"
+    ],
+
+    // Vypnutí je zablokované, dokud existuje aktivní snímek — bez doplňku by
+    // surové databáze a `raw/` zůstaly bez příkazů, které je umí smazat.
+    "disableChecks": [
+        { "class": "Shipard\\Module\\Imports\\Core\\Addon\\ActiveSnapshotDisableCheck" }
     ],
 
     "config": [
@@ -53,6 +63,11 @@
             // Stav příloh snímku: none | unchecked | complete | incomplete.
             "id": "imports.core.attStates",
             "file": "config/attStates.jsonc"
+        },
+        {
+            // Texty mimo viewer a formulář (kontrola před vypnutím doplňku).
+            "id": "imports.core.texts",
+            "file": "config/texts.jsonc"
         }
     ]
 }
