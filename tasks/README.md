@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 507 tasků: **naplánováno** 4 · **částečně** 29 · **zrušeno** 1 · **hotovo** 473.
+Celkem 509 tasků: **naplánováno** 6 · **částečně** 29 · **zrušeno** 1 · **hotovo** 473.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -25,9 +25,11 @@ nevypisují — níže je jen to, co není dokončené.
 
 | Task | Stav | Poznámka |
 |------|------|----------|
+| `addons-settings-page.md` | naplánováno | rozhodnutí #178 D1–D12 a upřesnění U1–U9 schválená; před ním `tasks/help-inactive-modules.md` |
 | `ai-profile-sync-in-ds-upgrade.md` | naplánováno | sync není v `DsUpgradeCommand` |
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
+| `help-inactive-modules.md` | naplánováno | rozhodnutí #178 D13 a upřesnění U10–U13 schválená; dělá se před `tasks/addons-settings-page.md` |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
@@ -119,6 +121,8 @@ alokace `tableId` napříč rooty.
 | `addon-modules.md` | — | Doplňkové moduly (#170): druh modulu `kind: addon` a pravidla druhů, neplatné jméno v kořeni modulů je chyba, `shpd-ds ds-module`, generovaný rozcestník `modules/README.md`, vlastní sekce sidebaru a Nastavení z `module.jsonc` |
 | `buildings-phase1.md` | 1 | Doplněk Budovy (`facility.buildings`, #174): typy a druhy smluv, smlouva s místy (`multilookup`), číslování, stavy, varování překryvu míst, filtr `types` v `PlacesLookup`, ověření `ds-module` naostro (#174 D1–D27) |
 | `buildings-phase2.md` | 2 | Doplněk Budovy — fakturace smluv: nastavení fakturace na druhu a smlouvě, řádky předpisu a šablona řádků na druhu, zdroj `buildingContracts`, záložka Fakturace; společný základ řádku předpisu v enginu (#174 D29–D38) |
+| `help-inactive-modules.md` | — | Nápověda a moduly zdroje dat: hlavička `modules:` na stránkách nápovědy s kontrolou, lokalizované názvy modulů v `ModuleDefinition`, asistent označí stránky nezapnutých doplňků poznámkou místo skrytí (#178 D13, nahrazuje #170 D7 v části o asistentovi) |
+| `addons-settings-page.md` | — | Stránka Doplňky v Nastavení: zapnutí a vypnutí doplňku administrátorem na pozadí přes `ds-module`, pravidla ve službě, zámek upgradu zdroje dat, evidence změn, kontroly před vypnutím `disableChecks`, `ds-module finish` (#178 D1–D12) |
 
 ## Frontend — shell, navigace, viewery
 
