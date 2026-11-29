@@ -26,8 +26,9 @@ use Shipard\Module\Imports\Core\Raw\TableColumns;
  * vymazání sloupců s tajemstvím (D39) → kontrola proti manifestu a změření
  * řádků → práva jen `SELECT` → seznam příloh → přepnutí. Tajemství se mažou
  * dřív, než kdokoli dostane čtení: dočasný účet v tu chvíli už neexistuje
- * a práva se udělují až potom. Chyba po založení databáze všechno nové smaže, snímek
- * skončí `failed` a předchozí aktivní snímek zůstane beze změny.
+ * a práva se udělují až potom. Chyba po založení databáze všechno nové
+ * smaže, snímek skončí `failed` a předchozí aktivní snímek zůstane beze
+ * změny.
  *
  * Do `raw/<kód>/att/` loader nikdy nezapisuje ani z něj nemaže — přílohy
  * plní jen jejich synchronizace (D28).

@@ -6,6 +6,7 @@ namespace Shipard\Module\Imports\Core\Command;
 
 use Shipard\Module\Imports\Core\Raw\SnapshotState;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
+use Shipard\Module\Imports\Core\Raw\TableColumns;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -15,7 +16,9 @@ use Symfony\Component\Console\Output\OutputInterface;
  * `shpd-ds raw-list [--json]` — zdroje převodu a jejich snímky (#185
  * task U7): stav zdroje, aktivní snímek s časy a změřenými počty, přílohy
  * podle seznamu se stavem poslední kontroly a neúspěšné pokusy s důvodem.
- * Evidence nemá UI — tento příkaz je její pohled.
+ * U aktivního snímku ukazuje i stav vymazání tajemství (D39): kolik sloupců
+ * načtení vymazalo, které sloupce vypadají jako tajemství a vymazané
+ * nejsou, a že u snímku z doby před vymazáním neproběhlo vůbec.
  */
 class RawListCommand extends RawCommand
 {
@@ -69,6 +72,7 @@ class RawListCommand extends RawCommand
                         'missing' => self::intOrNull($active['att_missing']),
                         'sizeMismatch' => self::intOrNull($active['att_size_mismatch']),
                     ],
+                    'secrets' => self::secrets($active),
                     'warning' => $active['error_text'],
                 ],
                 'snapshots' => count($registry->snapshotsOf($sourceId)),
@@ -121,6 +125,19 @@ class RawListCommand extends RawCommand
                     $output->writeln($line);
                     $output->writeln("    Directory:     {$source['attDir']}");
                 }
+                $secrets = $active['secrets'];
+                if ($secrets['redacted'] === null) {
+                    $output->writeln('    <comment>Secrets:       not redacted — the snapshot was loaded before the redaction existed; load a new one</comment>');
+                } else {
+                    $output->writeln('    Secrets:       ' . ($secrets['redactedColumns'] === 0
+                        ? 'no columns to redact'
+                        : "redacted {$secrets['redactedColumns']} columns in {$secrets['redactedTables']} tables"));
+                }
+                $suspicious = TableColumns::qualified((array) $secrets['secretLikeColumns']);
+                if ($suspicious !== []) {
+                    $output->writeln('    <comment>Warning: ' . count($suspicious) . ' columns look like secrets and are not redacted: '
+                        . implode(', ', $suspicious) . '</comment>');
+                }
                 if ($active['warning'] !== null) {
                     $output->writeln("    <comment>Warning: {$active['warning']}</comment>");
                 }
@@ -134,6 +151,34 @@ class RawListCommand extends RawCommand
             }
         }
         return Command::SUCCESS;
+    }
+
+    /**
+     * Stav vymazání tajemství aktivního snímku. `redacted` je `null`
+     * u snímku načteného dřív, než vymazání existovalo (task U6).
+     *
+     * @param array<string, mixed> $snapshot
+     * @return array{redacted: ?object, redactedColumns: ?int, redactedTables: ?int, secretLikeColumns: object}
+     */
+    private static function secrets(array $snapshot): array
+    {
+        $redacted = self::jsonMap($snapshot['redacted'] ?? null);
+        return [
+            'redacted' => $redacted === null ? null : (object) $redacted,
+            'redactedColumns' => $redacted === null ? null : TableColumns::count($redacted),
+            'redactedTables' => $redacted === null ? null : count($redacted),
+            'secretLikeColumns' => (object) (self::jsonMap($snapshot['secret_like_columns'] ?? null) ?? []),
+        ];
+    }
+
+    /** @return array<string, array<mixed>>|null */
+    private static function jsonMap(mixed $value): ?array
+    {
+        if (!is_string($value) || $value === '') {
+            return null;
+        }
+        $data = json_decode($value, true);
+        return is_array($data) ? $data : null;
     }
 
     private static function intOrNull(mixed $value): ?int

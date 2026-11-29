@@ -47,7 +47,7 @@ tak je najde `ds-delete` i `ds-list`, i když evidence už neexistuje.
 | Tabulka | Popis |
 |---------|-------|
 | `imports_core_sources` | Zdroj převodu — kód `<kind>-<id>`, stav `open` / `locked` |
-| `imports_core_snapshots` | Snímek — surová databáze, stav, změřené počty řádků, stav příloh |
+| `imports_core_snapshots` | Snímek — surová databáze, stav, změřené počty řádků, vymazaná tajemství a podezřelé sloupce, stav příloh |
 | `imports_core_maps` | Mapa zdroje — cílová tabulka, politika, výchozí cíl, období statistiky |
 | `imports_core_map_entries` | Položka mapy — hodnota zdroje, statistika, akce, cíl `@klíč`, stav, kdo navrhl |
 
@@ -70,8 +70,8 @@ Všechny v `shpd-ds`, jen se zapnutým doplňkem. Popis v
 
 | Příkaz | Popis |
 |--------|-------|
-| `raw-load <balík> [--dry-run]` | Načte snímek do samostatné databáze jen ke čtení a přepne ho jako aktivní |
-| `raw-list [--json]` | Zdroje převodu, aktivní snímky, stav příloh, neúspěšné pokusy |
+| `raw-load <balík> [--dry-run]` | Načte snímek do samostatné databáze jen ke čtení, vymaže sloupce s tajemstvím a přepne ho jako aktivní |
+| `raw-list [--json]` | Zdroje převodu, aktivní snímky, stav vymazání tajemství, stav příloh, neúspěšné pokusy |
 | `raw-att-check <kód> [--json] [--show=<N>]` | Úplnost příloh aktivního snímku proti seznamu (exit 0 / 1 / 2) |
 | `raw-lock <kód>` | Zamkne zdroj — další snímek nepřijme |
 | `raw-drop <kód> [--yes] [--force]` | Smaže surové databáze zdroje i `raw/<kód>/`; evidence zůstává |
@@ -92,7 +92,9 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Raw\RawPaths` | Adresáře `raw/<kód>/{att,lists}`, vlastník zdroje dat, bezpečná cesta přílohy |
 | `Raw\RawSourceLock` | Neblokující `flock` zdroje převodu |
 | `Raw\Load\LoadPreflight` | Třída dat a stav zdroje — sdílí `raw-load` i `--dry-run` |
-| `Raw\Load\RawLoader` | Kroky načtení: databáze, dočasný účet, kontrola, práva, přepnutí, úklid po chybě |
+| `Raw\Load\RawLoader` | Kroky načtení: databáze, dočasný účet, vymazání tajemství, kontrola, práva, přepnutí, úklid po chybě |
+| `Raw\Load\ColumnRedactor` | Vymazání sloupců s tajemstvím z manifestu před přidělením čtení, s kontrolou (#185 D39) |
+| `Raw\SecretLikeColumns` | Jediné místo pravidla „sloupec podle názvu vypadá jako tajemství“ v PHP; stejné pravidlo má balič |
 | `Raw\Load\DumpImporter` | Dump proudem do klienta `mariadb` / `mysql` (option file 0600, `--binary-mode`) |
 | `Raw\AttachmentCheck` | Seznam snímku × soubory v `raw/<kód>/att/` |
 | `Raw\RawDropper` | Smazání surové vrstvy zdroje |
@@ -185,11 +187,13 @@ jádro z pole `importConnectors` aktivních modulů.
 
 - `tests/Unit/Module/Imports/Core/` — deklarace doplňku, kód zdroje,
   manifest, seznam příloh, validace balíku, přechody stavů, cesty a kontrola
-  příloh.
+  příloh, pravidlo podezřelých sloupců (nad sadou názvů sdílenou s testem
+  baliče) a rozhodování kroku vymazání tajemství.
 - `tests/Unit/Module/Imports/Core/Connector/`, `Maps/` — registr konektorů
   z dalšího kořene modulů, pravidla definic map, pravidla návrhů.
 - `tests/Integration/Imports/` — balič proti skutečné databázi, `raw-load`
-  a ostatní příkazy; převodník nad syntetickým snímkem a konektorem
+  a ostatní příkazy, vymazání tajemství včetně pořadí proti přidělení čtení
+  (`RawRedactColumnsTest`); převodník nad syntetickým snímkem a konektorem
   `testSystem` (`MapRefreshTest`, `MapDecisionsTest`, `ImportUiTest`).
   Potřebují zdroj dat třídy `free` se zapnutým doplňkem a admin přístup
   k databázi (`tests/Integration/README.md`).

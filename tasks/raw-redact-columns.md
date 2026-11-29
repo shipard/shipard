@@ -1,6 +1,6 @@
 # Task: Surová vrstva — vymazání sloupců s tajemstvím při načtení snímku
 
-**Stav:** naplánováno — #185 D39
+**Stav:** hotovo — #185 D39, 2026-11-29
 
 **Issue:** #185 (D17, D18, D21, D39)
 
@@ -105,9 +105,32 @@ vypadají jako tajemství a v profilu chybí.
 
 ## Hotovo když
 
-- [ ] profil přijímá `redactColumns` a balič je přenese do manifestu, jen existující sloupce
-- [ ] `raw-load` vymaže sloupce před přidělením práv a ověří, že jsou prázdné
-- [ ] chyba vymazání nechá předchozí snímek beze změny
-- [ ] podezřelé sloupce hlásí balič i loader a jsou v evidenci
-- [ ] `raw-list` ukazuje stav vymazání i u starších snímků
-- [ ] dokumentace podle U7, cílené testy prochází, hlavička tasku aktualizovaná
+- [x] profil přijímá `redactColumns` a balič je přenese do manifestu, jen existující sloupce
+- [x] `raw-load` vymaže sloupce před přidělením práv a ověří, že jsou prázdné
+- [x] chyba vymazání nechá předchozí snímek beze změny
+- [x] podezřelé sloupce hlásí balič i loader a jsou v evidenci
+- [x] `raw-list` ukazuje stav vymazání i u starších snímků
+- [x] dokumentace podle U7, cílené testy prochází, hlavička tasku aktualizovaná
+
+## Odchylky od zadání
+
+- **`--json` u `raw-load` (U3).** Příkaz `raw-load` žádné `--json` nemá
+  a nepřidává se. Vymazané sloupce a podezřelé sloupce jdou do jeho
+  textového výstupu a do `raw-list --json` (blok `secrets` aktivního
+  snímku).
+- **Mění se jen řádky s hodnotou (U3).** `UPDATE` má podmínku „sloupec není
+  `NULL` ani prázdný“. Počet v evidenci tak říká, kolik řádků tajemství
+  opravdu neslo, a prázdný řetězec se nemění na `NULL`.
+- **`binary(n)` (U3).** Prázdný řetězec se do sloupce pevné délky uloží
+  jako n nulových bajtů. Prázdnou hodnotou sloupce `binary` jsou proto
+  nulové bajty — při mazání i při kontrole.
+- **Texty příkazů anglicky (U5).** Řádek o tajemství je v `raw-load`
+  i `raw-list` anglicky (`Secrets: redacted N columns in M tables`) jako
+  zbytek jejich výstupu.
+- **Přesné názvy.** Názvy tabulek a sloupců se v profilu, manifestu i při
+  načtení berou přesně, včetně velikosti písmen.
+- **Co vymazat nejde.** Sloupec `NOT NULL` s unikátním indexem nebo
+  s kontrolou `CHECK` (v MariaDB i typ `JSON`) vyprázdnit nejde. Načtení
+  skončí chybou se jménem sloupce; tabulku je potřeba z dumpu vynechat.
+- **Viewer Zdroje převodu** stav vymazání neukazuje — U5 mluví jen
+  o `raw-list`.

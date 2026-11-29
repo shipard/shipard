@@ -73,7 +73,9 @@ Balík je adresář se třemi soubory (D17, D28):
         "file": "database.sql.gz", "bytes": 0, "sha256": "…",
         "tables": ["…"],                          // BASE TABLE v dumpu
         "excludedTables": ["…"],                  // vynechané profilem
-        "nonTransactionalTables": ["…"]           // mimo InnoDB
+        "nonTransactionalTables": ["…"],          // mimo InnoDB
+        "redactColumns": { "tabulka": ["sloupec"] },     // tajemství — vymaže je načtení (kap. 5a)
+        "secretLikeColumns": { "tabulka": ["sloupec"] }  // vypadají jako tajemství, vymazané nebudou
     },
     "attachments": { "list": "attachments.tsv",
                      "files": 0, "bytes": 0 }     // celý blok nepovinný
@@ -82,7 +84,8 @@ Balík je adresář se třemi soubory (D17, D28):
 
 Manifest **nenese počty řádků**. Čísla spočítaná baličem by nebyla ze
 stejného okamžiku jako dump, takže je změří až načtení (`COUNT(*)`).
-Chybějící `synthetic` znamená reálná data.
+Chybějící `synthetic` znamená reálná data. Chybějící `redactColumns`
+a `secretLikeColumns` (balík ze staršího baliče) znamenají prázdné objekty.
 
 ### 3.2 Seznam příloh
 
@@ -97,7 +100,8 @@ Manifest, dump i seznam příloh kontroluje jediná třída
 `Raw\Package\PackageValidator` — používá ji `raw-load` i `raw-load
 --dry-run`:
 
-- manifest podle 3.1 (všechny nálezy najednou),
+- manifest podle 3.1 (všechny nálezy najednou); každá tabulka
+  z `redactColumns` musí být v `tables`,
 - dump existuje, velikost a sha256 sedí, a **končí řádkem
   `-- Dump completed`** — přerušený dump jinak vypadá jako platný,
 - seznam příloh: tvar řádků, bezpečné cesty, žádná duplicita, počet
@@ -118,17 +122,25 @@ knihovna, pro zdroje na MariaDB / MySQL. Běží na zdrojovém serveru.
 - Dump, který neskončí `-- Dump completed`, je chyba a balík se smaže.
 - Seznam příloh dělá až po dumpu, jedním průchodem adresáře. Soubory
   nekopíruje ani nehešuje. Symlinky do seznamu nejdou.
+- Sloupce s tajemstvím z profilu zapíše do manifestu a upozorní na
+  podezřelé sloupce, které v profilu chybí (kap. 5a). Z dumpu je nemaže.
 
 **Profil** říká, co do balíku nepatří (D21) — výchozí vynechá balast (logy,
-cache), zbytek vezme celý:
+cache), zbytek vezme celý — a které sloupce nesou tajemství (D39):
 
 ```json
-{ "name": "default", "excludeTables": ["sessions"], "excludeTablePatterns": ["%\\_log"] }
+{
+    "name": "default",
+    "excludeTables": ["sessions"],
+    "excludeTablePatterns": ["%\\_log"],
+    "redactColumns": { "bank_accounts": ["api_token"] }
+}
 ```
 
-`excludeTables` jsou přesné názvy, `excludeTablePatterns` vzory SQL `LIKE`.
-Ukázka je v `scripts/raw-pack/profile.example.json`; profil konkrétního
-systému patří k jeho konektoru.
+`excludeTables` jsou přesné názvy, `excludeTablePatterns` vzory SQL `LIKE`,
+`redactColumns` přesný název tabulky → neprázdný seznam přesných názvů
+sloupců. Ukázka je v `scripts/raw-pack/profile.example.json`; profil
+konkrétního systému patří k jeho konektoru.
 
 ## 5. Načtení snímku (`raw-load`)
 
@@ -150,18 +162,21 @@ Kroky `raw-load` (`Raw\Load\RawLoader`):
 5. **Databáze.** Snímek se zaeviduje ve stavu `loading`, založí se surová
    databáze a **dočasný účet** s `ALL` jen na ni. Dump se nahraje klientem
    `mariadb` / `mysql` pod tím účtem, rozbalený proudem.
-6. **Kontrola.** Tabulky v databázi musí být přesně `database.tables`
+6. **Tajemství** (D39, kap. 5a). Sloupce z `redactColumns` manifestu se
+   vymažou a kontrola ověří, že v nich nic nezůstalo. Dočasný účet už
+   neexistuje a čtení ještě nikdo nemá.
+7. **Kontrola.** Tabulky v databázi musí být přesně `database.tables`
    z manifestu. Počty řádků (`COUNT(*)` per tabulka) a velikost databáze
    jdou do evidence.
-7. **Práva.** Uživatel zdroje dat a účty s právy na databázi zdroje dat
+8. **Práva.** Uživatel zdroje dat a účty s právy na databázi zdroje dat
    (typicky čtecí účet vývojáře) dostanou jen `SELECT`.
-8. **Seznam příloh** se uloží do `raw/<kód>/lists/<id snímku>.tsv`, stav
+9. **Seznam příloh** se uloží do `raw/<kód>/lists/<id snímku>.tsv`, stav
    příloh je `unchecked`.
-9. **Přepnutí** (D20). Nový snímek přejde do stavu `active`, předchozí
-   aktivní do `dropped` — v jedné transakci. Teprve potom se předchozí
-   databáze a její seznam smažou.
+10. **Přepnutí** (D20). Nový snímek přejde do stavu `active`, předchozí
+    aktivní do `dropped` — v jedné transakci. Teprve potom se předchozí
+    databáze a její seznam smažou.
 
-Chyba v krocích 5–8 novou databázi i seznam smaže, snímek skončí `failed`
+Chyba v krocích 5–9 novou databázi i seznam smaže, snímek skončí `failed`
 s důvodem a **předchozí aktivní snímek zůstane beze změny**. `--dry-run`
 udělá jen kroky 1–3 a nic nezapíše. Snímek, který zůstal ve stavu `loading`
 po zabitém procesu, uklidí další `raw-load` téhož zdroje.
@@ -181,6 +196,84 @@ po zabitém procesu, uklidí další `raw-load` téhož zdroje.
 - Práva na surovou databázi se udělují s escapovaným názvem (`a\_b`) —
   bez escapu je `_` v `GRANT` zástupný znak.
 
+## 5a. Tajemství
+
+Surová vrstva je úplná kopie cizího systému, takže nese i jeho tajemství —
+API tokeny, hesla certifikátů, klíče. Surovou databázi přitom čte uživatel
+zdroje dat i čtecí účty vývojářů. Platí proto dvě pravidla (D21, D39):
+
+- **Tabulku, která je celá tajemství** (hesla, sessions), profil vynechá
+  přes `excludeTables`.
+- **Sloupec s tajemstvím v tabulce, která se převádí**, profil jmenuje
+  v `redactColumns`. Balič ho zapíše do manifestu a `raw-load` ho vymaže
+  **dřív, než komukoli přidělí čtení**.
+
+Při balení se nemaže — `mysqldump` sloupec vynechat neumí. **Balík tedy
+tajemství nese**: je čitelný jen pro vlastníka a po načtení se má smazat.
+
+### Profil a manifest
+
+Profil se používá napříč zdroji s různou sadou modulů. Tabulka, která ve
+zdroji není nebo ji profil z dumpu vynechává, a sloupec, který v tabulce
+není, se proto při balení jen přeskočí s varováním. Do
+`database.redactColumns` manifestu jdou jen sloupce, které v dumpu opravdu
+jsou. Názvy tabulek i sloupců se berou přesně, včetně velikosti písmen.
+
+### Vymazání při načtení
+
+Krok 6 načtení (`Raw\Load\ColumnRedactor`) běží přes admin spojení:
+
+- Nejdřív zkontroluje všechny sloupce z manifestu. Sloupec, který v načtené
+  databázi není, nebo není textového či binárního typu (`char`, `varchar`,
+  `text` a příbuzné, `binary`, `varbinary`, `blob` a příbuzné), je **chyba
+  načtení** a nic se nemaže.
+- Každý sloupec vymaže jedním `UPDATE`. Hodnota je `NULL`, když ho sloupec
+  připouští, jinak prázdný řetězec. U `binary(n)` jsou prázdnou hodnotou
+  nulové bajty — kratší hodnotu server doplní nulami.
+- Mění jen řádky, které něco nesou. Prázdný řetězec zůstává prázdným
+  řetězcem a počet změněných řádků říká, kolik řádků tajemství opravdu mělo.
+- **Kontrola:** po vymazání musí být počet řádků, kde sloupec není `NULL`
+  ani prázdný, nula. Jinak je to chyba načtení.
+
+Chyba jde stejnou cestou jako ostatní chyby po založení databáze: databáze
+se smaže, snímek je `failed` a předchozí aktivní zůstává. Sloupec `NOT
+NULL` s unikátním indexem nebo s kontrolou `CHECK` (v MariaDB i sloupec
+typu `JSON`) vyprázdnit nejde — načtení skončí chybou se jménem sloupce
+a tabulku je potřeba z dumpu vynechat.
+
+Evidence snímku nese `redacted` (tabulka → sloupec → počet vymazaných
+řádků). Zapisuje se vždy, i když nebylo co mazat.
+
+### Podezřelé sloupce
+
+Balič i načtení upozorní na sloupce, které **podle názvu vypadají jako
+tajemství** a mezi vymazanými nejsou. Název obsahuje, bez ohledu na
+velikost písmen: `passw`, `pwd`, `token`, `secret`, `apikey`, `api_key`,
+`privatekey`, `private_key`, `salt` nebo `loginhash`.
+
+- Balič pravidlo uplatní na dumpované tabulky a výsledek dá do
+  `database.secretLikeColumns` manifestu. Je to jen předběžná informace.
+- Načtení ho uplatní znovu na načtenou databázi a výsledek uloží do
+  evidence (`secret_like_columns`). **Rozhoduje načtení.**
+- Je to **varování, ne chyba** — pravidlo je záměrně hrubé. Sloupec, který
+  tajemství opravdu nese, se doplní do profilu a načte se nový snímek.
+
+Pravidlo je v každém jazyce na jednom místě: `SECRET_LIKE_PARTS` v baliči
+a `Raw\SecretLikeColumns` v doplňku. Testy obou stran běží nad stejnou
+sadou názvů `tests/Fixtures/raw/secret-like-columns.json`.
+
+### Starší snímky
+
+Snímek načtený dřív, než vymazání existovalo, má `redacted` prázdné
+(`NULL`) a `raw-list` u něj hlásí, že vymazání neproběhlo. Zpětně se
+nemaže — nahradí ho nový balík a nový snímek ten starý smaže (D20).
+
+### Čtení surové vrstvy
+
+Konektory i diagnostické dotazy čtou surovou vrstvu **výčtem sloupců,
+nikdy `SELECT *`**, a sloupce s tajemstvím nečtou. Vymazání je pojistka,
+ne důvod tajemství číst.
+
 ## 6. Evidence a životní cyklus
 
 Dvě tabulky doplňku, obě `systemManaged` a v `keepOnReset`. Zapisuje jen
@@ -192,7 +285,7 @@ převodu** v sekci Import dat (snímky jsou tab jeho detailu) — viz
 | Tabulka | Obsah |
 |---------|-------|
 | `imports_core_sources` | kód, druh a ID zdroje, název, stav `open` / `locked`, kdo a kdy zamkl |
-| `imports_core_snapshots` | zdroj, databáze, stav, čas snímku a načtení, manifest, počty tabulek a řádků, velikost, přílohy |
+| `imports_core_snapshots` | zdroj, databáze, stav, čas snímku a načtení, manifest, počty tabulek a řádků, velikost, vymazaná tajemství a podezřelé sloupce (kap. 5a), přílohy |
 
 **Stav snímku** (`Raw\SnapshotState`):
 
@@ -265,7 +358,7 @@ Všechny v `shpd-ds`, jen se zapnutým doplňkem. Podrobně v
 | Příkaz | Co dělá |
 |--------|---------|
 | `raw-load <balík> [--dry-run]` | načte snímek (kap. 5) |
-| `raw-list [--json]` | zdroje, aktivní snímky, stav příloh, neúspěšné pokusy |
+| `raw-list [--json]` | zdroje, aktivní snímky, stav vymazání tajemství, stav příloh, neúspěšné pokusy |
 | `raw-att-check <kód> [--json] [--show=<N>]` | úplnost příloh; exit 0 kompletní, 1 nálezy, 2 není co kontrolovat |
 | `raw-lock <kód>` | zamkne zdroj — další snímek nepřijme |
 | `raw-drop <kód> [--yes] [--force]` | smaže surové databáze zdroje i `raw/<kód>/`; zamčený zdroj jen s `--force` |
@@ -279,7 +372,7 @@ Převody čtou surovou vrstvu přes `Raw\RawSnapshotReader`:
 
 ```php
 $reader = RawSnapshotReader::forSource($db, $dsConfig, 'oldShipard-11111111111111');
-$rows = $reader->connection()->query('SELECT … FROM `persons`')->fetchAll();
+$rows = $reader->connection()->query('SELECT `id`, `name` FROM `persons`')->fetchAll();
 $file = $reader->attachmentPath('2024/05/faktura.pdf');
 if ($reader->attachmentState() !== AttState::Complete) { /* doklady počkají */ }
 ```
@@ -294,7 +387,8 @@ if ($reader->attachmentState() !== AttState::Complete) { /* doklady počkají */
 - `attachmentState()` — stav příloh aktivního snímku, čte se z evidence
   při každém volání.
 
-Zápis služba nenabízí. Čtenář drží snímek, který byl aktivní při
+Čte se výčtem sloupců, nikdy `SELECT *` (kap. 5a). Zápis služba nenabízí.
+Čtenář drží snímek, který byl aktivní při
 `forSource()` — po načtení dalšího snímku je potřeba nový.
 
 ## 10. Vazby na zbytek systému

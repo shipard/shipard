@@ -12,10 +12,12 @@ use Shipard\Module\Imports\Core\Command\RawDropCommand;
 use Shipard\Module\Imports\Core\Command\RawListCommand;
 use Shipard\Module\Imports\Core\Command\RawLockCommand;
 use Shipard\Module\Imports\Core\Raw\AttState;
+use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
 use Shipard\Module\Imports\Core\Raw\RawSnapshotUnavailable;
 use Shipard\Module\Imports\Core\Raw\SnapshotState;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
+use Shipard\Tests\Fixtures\Module\Imports\Core\RawPackageBuilder;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -180,6 +182,56 @@ class RawCommandsTest extends RawLayerTestCase
         $this->assertStringContainsString("Active snapshot: {$snapshotId}", $display);
         $this->assertStringContainsString('1 files', $display);
         $this->assertStringContainsString('Failed load', $display);
+    }
+
+    public function testListShowsTheStateOfSecrets(): void
+    {
+        // Snímek s vymazaným sloupcem a s podezřelým sloupcem mimo manifest.
+        $withSecrets = $this->newSource();
+        $sql = "CREATE TABLE `accounts` (`id` int NOT NULL, `api_token` varchar(40) NULL, `web_secret` varchar(40) NULL, PRIMARY KEY (`id`));\n"
+            . "INSERT INTO `accounts` VALUES (1,'tok-FAKE-1','web-FAKE-1'),(2,'tok-FAKE-2',NULL),(3,NULL,NULL);\n"
+            . RawPackageBuilder::DUMP_END;
+        [$exit, $display] = $this->runLoad($this->writePackage(
+            (new RawPackageBuilder($sql, ['accounts'], $withSecrets->kind, $withSecrets->id))
+                ->manifest(['database' => ['redactColumns' => ['accounts' => ['api_token']]]]),
+        ));
+        $this->assertSame(0, $exit, $display);
+
+        // Snímek, kde nebylo co mazat, a snímek z doby před vymazáním.
+        $plain = $this->newSource();
+        $this->loadSnapshot($plain);
+        $older = $this->newSource();
+        $olderId = $this->loadSnapshot($older);
+        $this->db->updateWhere(RawRegistry::SNAPSHOTS, ['redacted' => null, 'secret_like_columns' => null], '[id] = %i', $olderId);
+
+        [$exit, $display] = $this->run_(RawListCommand::class, ['--json' => true]);
+        $this->assertSame(0, $exit, $display);
+        $sources = array_column(json_decode($display, true)['sources'], null, 'code');
+
+        $this->assertSame([
+            'redacted' => ['accounts' => ['api_token' => 2]],
+            'redactedColumns' => 1,
+            'redactedTables' => 1,
+            'secretLikeColumns' => ['accounts' => ['web_secret']],
+        ], $sources[$withSecrets->code()]['active']['secrets']);
+        $this->assertSame(
+            ['redacted' => [], 'redactedColumns' => 0, 'redactedTables' => 0, 'secretLikeColumns' => []],
+            $sources[$plain->code()]['active']['secrets'],
+        );
+        $this->assertSame(
+            ['redacted' => null, 'redactedColumns' => null, 'redactedTables' => null, 'secretLikeColumns' => []],
+            $sources[$older->code()]['active']['secrets'],
+        );
+        // Prázdné mapy jsou v JSON objekty, ne seznamy.
+        $this->assertMatchesRegularExpression('/"redacted": \{\s*\}/', $display);
+        $this->assertDoesNotMatchRegularExpression('/"secretLikeColumns": \[/', $display);
+
+        [$exit, $display] = $this->run_(RawListCommand::class, []);
+        $this->assertSame(0, $exit);
+        $this->assertStringContainsString('Secrets:       redacted 1 columns in 1 tables', $display);
+        $this->assertStringContainsString('1 columns look like secrets and are not redacted: accounts.web_secret', $display);
+        $this->assertStringContainsString('Secrets:       no columns to redact', $display);
+        $this->assertStringContainsString('Secrets:       not redacted — the snapshot was loaded before the redaction existed', $display);
     }
 
     public function testLockStopsFurtherSnapshots(): void

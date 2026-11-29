@@ -2141,10 +2141,18 @@ shpd-ds raw-load /var/tmp/raw-package
 Načte snímek cizího systému do **surové vrstvy** ([raw-layer.md](raw-layer.md)
 kap. 5, #185 D17–D22): ověří balík (manifest, sha256 a dokončení dumpu,
 seznam příloh), nahraje dump do samostatné databáze `<db zdroje dat>__raw_<id
-snímku>` pod dočasným účtem, zkontroluje tabulky proti manifestu, změří
-řádky (`COUNT(*)`), dá uživateli zdroje dat jen `SELECT`, uloží seznam
-příloh a **atomicky přepne** aktivní snímek zdroje. Předchozí snímek pak
-smaže. Balík vyrábí [`scripts/raw-pack`](#scriptsraw-packraw-pack-mysqlpy).
+snímku>` pod dočasným účtem, **vymaže sloupce s tajemstvím** z manifestu
+(`redactColumns`, D39) a ověří, že v nich nic nezůstalo, zkontroluje tabulky
+proti manifestu, změří řádky (`COUNT(*)`), dá uživateli zdroje dat jen
+`SELECT`, uloží seznam příloh a **atomicky přepne** aktivní snímek zdroje.
+Předchozí snímek pak smaže. Balík vyrábí
+[`scripts/raw-pack`](#scriptsraw-packraw-pack-mysqlpy).
+
+Tajemství se mažou dřív, než kdokoli dostane čtení ([raw-layer.md](raw-layer.md)
+kap. 5a). Příkaz vypíše, kolik sloupců vymazal, a jako varování sloupce,
+které podle názvu vypadají jako tajemství a vymazané nejsou. Sloupec
+z manifestu, který v databázi není nebo není textový, je chyba načtení.
+Balík po načtení smaž — dump tajemství dál nese.
 
 Odmítne (nic se nezmění): nereálná třída dat — zdroj dat `free` přijme jen
 balík se `synthetic: true` (D22); vadný balík; zamčený zdroj; souběžné
@@ -2168,11 +2176,17 @@ Zdroje převodu a jejich snímky (#185 task U7) — evidence surové vrstvy nem�
 UI, tohle je její pohled: kód a stav zdroje (`open` / `locked`), aktivní
 snímek (čas snímku a načtení, tabulky, řádky, velikost databáze), přílohy
 podle seznamu se stavem a časem poslední kontroly, cesta `raw/<kód>/att/`
-a neúspěšné pokusy s důvodem. `--json` vrací `{sources: [{code, kind, id,
-name, state, lockedAt, lockedBy, attDir, active: {snapshot, database,
-snapshotAt, loadedAt, tables, rows, databaseBytes, attachments: {state,
-files, bytes, checkedAt, missing, sizeMismatch}, warning} | null, snapshots,
-failed: [{snapshot, created, reason}]}]}`.
+a neúspěšné pokusy s důvodem. U aktivního snímku ukazuje i **stav vymazání
+tajemství** (D39): počet vymazaných sloupců a tabulek, varování se sloupci,
+které vypadají jako tajemství a vymazané nejsou, a u snímku načteného před
+zavedením vymazání hlášku, že neproběhlo. `--json` vrací `{sources: [{code,
+kind, id, name, state, lockedAt, lockedBy, attDir, active: {snapshot,
+database, snapshotAt, loadedAt, tables, rows, databaseBytes, attachments:
+{state, files, bytes, checkedAt, missing, sizeMismatch}, secrets: {redacted:
+{tabulka: {sloupec: řádků}} | null, redactedColumns, redactedTables,
+secretLikeColumns: {tabulka: [sloupec]}}, warning} | null, snapshots,
+failed: [{snapshot, created, reason}]}]}` — `secrets.redacted` je `null`
+u snímku z doby před vymazáním.
 
 ```bash
 shpd-ds raw-list
@@ -3429,7 +3443,11 @@ Vyrobí balík `shpd.raw.package.v1` (`manifest.json`, `database.sql.gz`,
 `attachments.tsv`) pro `shpd-ds raw-load`: jen `BASE TABLE` minus profil,
 bez `USE` a `CREATE DATABASE`, s kontrolou řádku `-- Dump completed`
 (přerušený dump = chyba a balík se smaže). Přílohy nekopíruje — zapíše jen
-jejich seznam, a to až po dumpu. Postup celého snímku včetně pravidel pro
+jejich seznam, a to až po dumpu. Sloupce s tajemstvím z profilu
+(`redactColumns`, D39) zapíše do manifestu — jen ty, které v dumpu jsou,
+ostatní přeskočí s varováním — a upozorní na sloupce, které podle názvu
+vypadají jako tajemství a v profilu chybí. Z dumpu je nemaže, vymaže je až
+`raw-load`. Postup celého snímku včetně pravidel pro
 `rsync` příloh je v [`scripts/raw-pack/README.md`](../scripts/raw-pack/README.md).
 
 | Opce | Význam |
@@ -3438,7 +3456,7 @@ jejich seznam, a to až po dumpu. Postup celého snímku včetně pravidel pro
 | `--database <název>` | Dumpovaná databáze |
 | `--source-kind`, `--source-id` | Druh a ID zdroje; dohromady kód `<kind>-<id>` |
 | `--source-name`, `--source-version` | Nepovinný název a verze zdroje |
-| `--profile <soubor.json>` | Které tabulky vynechat (`excludeTables`, `excludeTablePatterns` jako SQL `LIKE`); ukázka `profile.example.json` |
+| `--profile <soubor.json>` | Které tabulky vynechat (`excludeTables`, `excludeTablePatterns` jako SQL `LIKE`) a které sloupce nesou tajemství (`redactColumns`: tabulka → sloupce); ukázka `profile.example.json` |
 | `--attachments-dir <adresář>` | Kořen příloh — do balíku jde jen seznam (cesta, velikost) |
 | `--out <adresář>` | Adresář balíku, nesmí existovat |
 | `--synthetic` | Vygenerovaná testovací data (balík pak smí i do zdroje dat `free`) |
