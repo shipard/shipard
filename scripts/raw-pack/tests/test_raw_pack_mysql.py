@@ -13,6 +13,8 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent.parent / "raw-pack-mysql.py"
+# Sdílená sada názvů — nad stejnou běží i test pravidla v PHP.
+SECRET_LIKE_FIXTURE = SCRIPT.parents[2] / "tests" / "Fixtures" / "raw" / "secret-like-columns.json"
 spec = importlib.util.spec_from_file_location("raw_pack_mysql", SCRIPT)
 pack = importlib.util.module_from_spec(spec)
 sys.modules["raw_pack_mysql"] = pack
@@ -71,7 +73,10 @@ class ProfileTest(unittest.TestCase):
         return pack.load_profile(f.name)
 
     def test_lists_are_optional(self):
-        self.assertEqual(self.load({"name": "x"}), {"name": "x", "excludeTables": [], "excludeTablePatterns": []})
+        self.assertEqual(
+            self.load({"name": "x"}),
+            {"name": "x", "excludeTables": [], "excludeTablePatterns": [], "redactColumns": {}},
+        )
 
     def test_example_profile_is_valid(self):
         profile = pack.load_profile(str(SCRIPT.parent / "profile.example.json"))
@@ -79,6 +84,21 @@ class ProfileTest(unittest.TestCase):
         included, excluded = pack.select_tables(["orders", "audit_log", "cache_pages", "catalog"], profile)
         self.assertEqual(included, ["orders", "catalog"])
         self.assertEqual(excluded, ["audit_log", "cache_pages"])
+        self.assertEqual(profile["redactColumns"]["registrations"], ["cert_password"])
+
+    def test_redact_columns_are_read(self):
+        profile = self.load({"name": "x", "redactColumns": {"accounts": ["api_token", "pin"], "users": ["note"]}})
+        self.assertEqual(profile["redactColumns"], {"accounts": ["api_token", "pin"], "users": ["note"]})
+        self.assertEqual(self.load({"name": "x", "redactColumns": {}})["redactColumns"], {})
+
+    def test_invalid_redact_columns(self):
+        for value in (
+            ["accounts"], "accounts", None, 1,
+            {"accounts": "api_token"}, {"accounts": []}, {"accounts": [""]}, {"accounts": [1]},
+            {"accounts": ["a", "a"]}, {"": ["a"]}, {"accounts": {"api_token": True}},
+        ):
+            with self.assertRaises(pack.PackError, msg=repr(value)):
+                self.load({"name": "x", "redactColumns": value})
 
     def test_invalid_profiles(self):
         for data in ("{broken", [1], {}, {"name": ""}, {"name": "x", "excludeTables": "a"}, {"name": "x", "excludeTablePatterns": [1]}):
@@ -88,6 +108,67 @@ class ProfileTest(unittest.TestCase):
     def test_missing_file(self):
         with self.assertRaises(pack.PackError):
             pack.load_profile("/nonexistent/profile.json")
+
+
+class RedactColumnsTest(unittest.TestCase):
+    COLUMNS = {
+        "accounts": ["id", "name", "api_token", "cert_password", "web_secret"],
+        "users": ["id", "login", "pwd_hash", "Salt"],
+        "items": ["id", "name"],
+        "sessions": ["id", "token"],
+    }
+
+    def test_only_existing_columns_of_dumped_tables_are_kept(self):
+        redact = {
+            "accounts": ["api_token", "gone", "cert_password"],
+            "sessions": ["token"],
+            "ghost": ["password"],
+            "users": ["missing"],
+        }
+        resolved, warnings = pack.resolve_redact_columns(redact, ["accounts", "items", "users"], ["sessions"], self.COLUMNS)
+
+        self.assertEqual(resolved, {"accounts": ["api_token", "cert_password"]})
+        self.assertEqual(len(warnings), 4)
+        text = "\n".join(warnings)
+        self.assertIn("'accounts.gone' does not exist", text)
+        self.assertIn("'sessions' is left out of the dump by the profile", text)
+        self.assertIn("'ghost' is not a table of the database", text)
+        self.assertIn("'users.missing' does not exist", text)
+
+    def test_names_are_exact(self):
+        resolved, warnings = pack.resolve_redact_columns(
+            {"Accounts": ["api_token"], "users": ["salt"]}, ["accounts", "users"], [], self.COLUMNS,
+        )
+        self.assertEqual(resolved, {})
+        self.assertEqual(len(warnings), 2)
+
+    def test_nothing_to_redact(self):
+        self.assertEqual(pack.resolve_redact_columns({}, ["items"], [], self.COLUMNS), ({}, []))
+
+
+class SecretLikeTest(unittest.TestCase):
+    def test_rule_matches_the_shared_fixture(self):
+        names = json.loads(SECRET_LIKE_FIXTURE.read_text(encoding="utf-8"))
+        self.assertGreater(len(names), 20)
+        for name, expected in names.items():
+            self.assertIs(pack.is_secret_like(name), expected, name)
+
+    def test_every_part_of_the_rule_is_in_the_fixture(self):
+        names = json.loads(SECRET_LIKE_FIXTURE.read_text(encoding="utf-8"))
+        for part in pack.SECRET_LIKE_PARTS:
+            self.assertTrue(any(expected and part in name.lower() for name, expected in names.items()), part)
+
+    def test_redacted_and_left_out_columns_are_not_reported(self):
+        columns = RedactColumnsTest.COLUMNS
+        found = pack.secret_like_columns(["accounts", "items", "users"], columns, {"accounts": ["api_token", "cert_password"]})
+        # `sessions` v dumpu není; `items` nic podezřelého nemá.
+        self.assertEqual(found, {"accounts": ["web_secret"], "users": ["pwd_hash", "Salt"]})
+        self.assertEqual(pack.count_columns(found), 3)
+        self.assertEqual(pack.qualified(found), ["accounts.web_secret", "users.pwd_hash", "users.Salt"])
+
+    def test_fully_covered_database_reports_nothing(self):
+        columns = {"accounts": ["id", "api_token"]}
+        self.assertEqual(pack.secret_like_columns(["accounts"], columns, {"accounts": ["api_token"]}), {})
 
 
 class BatchOutputTest(unittest.TestCase):

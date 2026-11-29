@@ -15,6 +15,8 @@ use Shipard\Tests\Integration\IntegrationTestCase;
  * (#185 task U4): balík ze syntetické zdrojové databáze projde validací
  * Nového Shipardu, profil vynechá tabulky, pohled do dumpu nejde, tabulka
  * mimo InnoDB je označená a seznam příloh vzniká bez kopírování souborů.
+ * Sloupce s tajemstvím z profilu jdou do manifestu, jen ty existující
+ * (D39).
  *
  * Testovací databázi zakládá přes admin spojení ze `server.json` a po sobě
  * ji maže; zdroje dat se nedotýká.
@@ -100,7 +102,7 @@ class RawPackScriptTest extends IntegrationTestCase
         $this->assertTrue($manifest->synthetic);
         $this->assertSame('test', $manifest->profile);
         // Jen BASE TABLE minus profil — pohled v_items do dumpu nepatří.
-        $this->assertSame(['items', 'legacy_notes'], $manifest->tables);
+        $this->assertSame(['bank_accounts', 'items', 'legacy_notes'], $manifest->tables);
         $this->assertSame(['cache_data', 'events_log'], $manifest->excludedTables);
         $this->assertSame(['legacy_notes'], $manifest->nonTransactionalTables);
         $this->assertFalse($manifest->hasAttachments());
@@ -120,6 +122,55 @@ class RawPackScriptTest extends IntegrationTestCase
         // Balík nese reálná data — není čitelný pro ostatní.
         $this->assertSame(0, fileperms($out) & 0077);
         $this->assertSame(0, fileperms($package->dumpPath) & 0077);
+    }
+
+    public function testProfileWithoutRedactColumnsReportsSecretLikeColumns(): void
+    {
+        $out = $this->dsPath . '/pkg';
+        $result = $this->pack($out);
+        $this->assertSame(0, $result['exitCode'], $result['stderr']);
+
+        $database = (new PackageValidator())->validate($out)->manifest->raw['database'];
+        $this->assertSame([], $database['redactColumns']);
+        $this->assertSame(['bank_accounts' => ['api_token', 'cert_password', 'web_secret']], $database['secretLikeColumns']);
+        // Prázdný objekt, ne seznam — tvar je stejný jako v profilu.
+        $this->assertStringContainsString('"redactColumns": {}', (string) file_get_contents($out . '/manifest.json'));
+
+        $this->assertStringContainsString(
+            '3 columns look like secrets',
+            $result['stderr'],
+        );
+        $this->assertStringContainsString('bank_accounts.api_token, bank_accounts.cert_password, bank_accounts.web_secret', $result['stderr']);
+    }
+
+    public function testRedactColumnsGoToTheManifestOnlyWhenTheyExist(): void
+    {
+        $out = $this->dsPath . '/pkg';
+        $result = $this->pack($out, ['--profile', RawTestSourceDatabase::REDACT_PROFILE_FILE]);
+        $this->assertSame(0, $result['exitCode'], $result['stderr']);
+
+        $package = (new PackageValidator())->validate($out);
+        $database = $package->manifest->raw['database'];
+        $this->assertSame('test-redact', $package->manifest->profile);
+        // Chybějící sloupec, tabulka vynechaná z dumpu a tabulka, která ve
+        // zdroji není, v manifestu nejsou.
+        $this->assertSame(
+            ['bank_accounts' => ['api_token', 'cert_password', 'key_blob', 'pin_code']],
+            $database['redactColumns'],
+        );
+        // Podezřelý sloupec, který profil nejmenuje.
+        $this->assertSame(['bank_accounts' => ['web_secret']], $database['secretLikeColumns']);
+
+        $this->assertStringContainsString("column 'bank_accounts.no_such_column' does not exist", $result['stderr']);
+        $this->assertStringContainsString("table 'cache_data' is left out of the dump by the profile", $result['stderr']);
+        $this->assertStringContainsString("table 'no_such_table' is not a table of the database", $result['stderr']);
+        $this->assertStringContainsString('1 columns look like secrets', $result['stderr']);
+        $this->assertStringContainsString('bank_accounts.web_secret', $result['stderr']);
+        $this->assertStringContainsString('4 columns in 1 tables to be redacted by raw-load', $result['stdout']);
+
+        // Balič sloupce nemaže — dump je nese, vynuluje je až načtení.
+        $sql = (string) gzdecode((string) file_get_contents($package->dumpPath));
+        $this->assertStringContainsString('tok-FAKE-1111', $sql);
     }
 
     public function testAttachmentsAreListedNotCopied(): void

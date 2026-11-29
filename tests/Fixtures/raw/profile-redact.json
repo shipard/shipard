@@ -1,0 +1,10 @@
+{
+    "name": "test-redact",
+    "excludeTables": ["cache_data"],
+    "excludeTablePatterns": ["%\\_log"],
+    "redactColumns": {
+        "bank_accounts": ["api_token", "cert_password", "key_blob", "pin_code", "no_such_column"],
+        "cache_data": ["payload"],
+        "no_such_table": ["password"]
+    }
+}

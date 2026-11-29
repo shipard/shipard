@@ -41,23 +41,55 @@ dalšího není potřeba).
 
 ## 2. Profil
 
-Profil říká, které tabulky do balíku **nepatří** (logy, cache). Všechno
-ostatní se bere celé (D21).
+Profil říká, které tabulky do balíku **nepatří** (logy, cache) a které
+sloupce nesou **tajemství**. Všechno ostatní se bere celé (D21).
 
 ```json
 {
     "name": "default",
     "excludeTables": ["sessions"],
-    "excludeTablePatterns": ["%\\_log", "cache\\_%"]
+    "excludeTablePatterns": ["%\\_log", "cache\\_%"],
+    "redactColumns": {
+        "bank_accounts": ["api_token", "api_token_uploads"],
+        "registrations": ["cert_password"]
+    }
 }
 ```
 
 - `excludeTables` — přesné názvy,
 - `excludeTablePatterns` — vzory SQL `LIKE` (`%` cokoli, `_` jeden znak,
-  `\` před znakem ruší jeho význam), bez ohledu na velikost písmen.
+  `\` před znakem ruší jeho význam), bez ohledu na velikost písmen,
+- `redactColumns` — sloupce s tajemstvím (D39): přesný název tabulky →
+  neprázdný seznam přesných názvů sloupců. Nepovinné.
 
 Ukázka s obecnými vzory: [`profile.example.json`](profile.example.json).
 Profil konkrétního systému patří k jeho konektoru, ne sem.
+
+### Sloupce s tajemstvím
+
+Surová vrstva je úplná kopie zdroje, takže nese i jeho tajemství — API
+tokeny, hesla certifikátů, klíče. Dvě pravidla:
+
+- **Tabulku, která je celá tajemství** (hesla, sessions), vynech přes
+  `excludeTables`.
+- **Sloupec s tajemstvím v tabulce, která se převádí**, zapiš do
+  `redactColumns`.
+
+Balič sloupce z dumpu **nemaže** — `mysqldump` sloupec vynechat neumí.
+Zapíše je do manifestu a vynuluje je až `shpd-ds raw-load`, dřív než
+komukoli přidělí čtení surové databáze. **Balík tedy tajemství nese**: je
+čitelný jen pro vlastníka a po načtení ho smaž na obou serverech.
+
+Profil se používá napříč zdroji s různou sadou modulů. Tabulka, která ve
+zdroji není nebo ji profil z dumpu vynechává, a sloupec, který v tabulce
+není, se proto jen přeskočí s varováním. Do manifestu jdou jen sloupce,
+které v dumpu opravdu jsou.
+
+Balič navíc vypíše sloupce, které **podle názvu vypadají jako tajemství**
+a v `redactColumns` chybí: název obsahuje `passw`, `pwd`, `token`,
+`secret`, `apikey`, `api_key`, `privatekey`, `private_key`, `salt` nebo
+`loginhash` (bez ohledu na velikost písmen). Je to varování, ne chyba —
+projdi je a doplň profil, nebo je nech být, když tajemstvím nejsou.
 
 ## 3. Spuštění
 
@@ -77,7 +109,7 @@ Profil konkrétního systému patří k jeho konektoru, ne sem.
 | `--database` | databáze, která se dumpuje |
 | `--source-kind`, `--source-id` | druh a ID zdroje; dohromady kód `<kind>-<id>` zdroje převodu |
 | `--source-name`, `--source-version` | nepovinný název a verze zdroje |
-| `--profile` | profil — které tabulky vynechat |
+| `--profile` | profil — které tabulky vynechat a které sloupce nesou tajemství |
 | `--attachments-dir` | kořen příloh; do balíku jde jen jejich **seznam** |
 | `--out` | adresář balíku — nesmí existovat |
 | `--synthetic` | data jsou vygenerovaná testovací, ne reálná |
@@ -94,13 +126,17 @@ Co balič dělá:
 - tabulky mimo InnoDB vypíše jako varování a zapíše do manifestu
   (`nonTransactionalTables`). Jejich snímek nemusí být konzistentní se
   zbytkem; u živého zdroje je to informace, ne chyba,
+- sloupce s tajemstvím z profilu, které v dumpu jsou, zapíše do manifestu
+  (`redactColumns`) a podezřelé sloupce mimo profil vypíše jako varování
+  (`secretLikeColumns`),
 - **po dumpu** projde adresář příloh a zapíše seznam `attachments.tsv`
   (`<relativní cesta>\t<bajty>`). Soubory nekopíruje ani nehešuje. Symlinky
   do seznamu nejdou — balič je jen spočítá a vypíše jako varování.
 
 Exit `0` = balík hotový, `1` = chyba, `2` = špatné argumenty.
 
-Balík má práva jen pro vlastníka — nese reálná data.
+Balík má práva jen pro vlastníka — nese reálná data **včetně tajemství**
+(viz Sloupce s tajemstvím).
 
 ## 4. Přenos balíku
 
@@ -120,7 +156,9 @@ shpd-ds raw-load /var/tmp/raw-package --dry-run   # jen kontrola balíku
 shpd-ds raw-load /var/tmp/raw-package
 ```
 
-Příkaz na konci vypíše cílový adresář příloh `raw/<kód>/att/`.
+Příkaz na konci vypíše cílový adresář příloh `raw/<kód>/att/`. Po
+úspěšném načtení balík smaž — dump nese tajemství, která surová databáze už
+nemá.
 
 ## 6. Synchronizace příloh
 

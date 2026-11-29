@@ -19,6 +19,8 @@ final class RawTestSourceDatabase
 {
     public const SQL_FILE = __DIR__ . '/../../../raw/source.sql';
     public const PROFILE_FILE = __DIR__ . '/../../../raw/profile.json';
+    /** Profil se sloupci s tajemstvím (`redactColumns`, #185 D39). */
+    public const REDACT_PROFILE_FILE = __DIR__ . '/../../../raw/profile-redact.json';
 
     private ?Connection $connection = null;
 

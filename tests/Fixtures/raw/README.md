@@ -3,8 +3,9 @@
 Všechno je syntetické — žádná data z reálného zdroje.
 
 - `source.sql` — malá zdrojová databáze: tabulka InnoDB s diakritikou
-  a binárními daty, tabulka MyISAM s nulovými daty (`0000-00-00`), dvě
-  tabulky vynechané profilem a pohled. Zakládá ji
+  a binárními daty, tabulka MyISAM s nulovými daty (`0000-00-00`), tabulka
+  `bank_accounts` s vymyšlenými „tajemstvími“ (D39), dvě tabulky vynechané
+  profilem a pohled. Zakládá ji
   `Shipard\Tests\Fixtures\Module\Imports\Core\RawTestSourceDatabase`.
 - `converter.sql`, `converter-next.sql` — dva po sobě jdoucí snímky zdroje
   pro testy převodníku: fiskální roky, střediska, bankovní účty a doklady,
@@ -13,6 +14,12 @@ Všechno je syntetické — žádná data z reálného zdroje.
   (`tests/Fixtures/modules/test/importConnector`).
 - `profile.json` — profil baliče k té databázi (vynechání přesným názvem
   a vzorem `LIKE`).
+- `profile-redact.json` — týž profil se sloupci s tajemstvím
+  (`redactColumns`), včetně tabulky, která ve zdroji není, tabulky
+  vynechané z dumpu a sloupce, který neexistuje — to vše balič jen ohlásí.
+- `secret-like-columns.json` — název sloupce → vypadá jako tajemství. Nad
+  stejnou sadou běží test baliče (Python) i `Raw\SecretLikeColumns` (PHP),
+  takže pravidlo zůstává na obou stranách stejné.
 
 Balíky pro testy validace a načtení staví
 `Shipard\Tests\Fixtures\Module\Imports\Core\RawPackageBuilder` — vždy se

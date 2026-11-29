@@ -66,8 +66,9 @@ class RawLoadCommandTest extends RawLayerTestCase
         [$exit, $display] = $this->runLoad($this->packReal($code));
         $this->assertSame(0, $exit, $display);
         $this->assertStringContainsString("of {$code} is active", $display);
-        $this->assertStringContainsString('[1/2] items', $display);
-        $this->assertStringContainsString('[2/2] legacy_notes', $display);
+        $this->assertStringContainsString('[1/3] bank_accounts', $display);
+        $this->assertStringContainsString('[2/3] items', $display);
+        $this->assertStringContainsString('[3/3] legacy_notes', $display);
         $this->assertStringContainsString('The package carries no attachment list', $display);
 
         $source = $this->sourceRow($code);
@@ -78,9 +79,12 @@ class RawLoadCommandTest extends RawLayerTestCase
         $snapshot = $this->activeSnapshot($code);
         $rawDb = $this->rawDatabase((int) $snapshot['id']);
         $this->assertSame($rawDb, $snapshot['db_name']);
-        $this->assertSame(2, (int) $snapshot['tables_count']);
-        $this->assertSame(5, (int) $snapshot['rows_total']);
-        $this->assertSame(['items' => 3, 'legacy_notes' => 2], json_decode((string) $snapshot['table_rows'], true));
+        $this->assertSame(3, (int) $snapshot['tables_count']);
+        $this->assertSame(8, (int) $snapshot['rows_total']);
+        $this->assertSame(
+            ['bank_accounts' => 3, 'items' => 3, 'legacy_notes' => 2],
+            json_decode((string) $snapshot['table_rows'], true),
+        );
         $this->assertGreaterThan(0, (int) $snapshot['db_bytes']);
         $this->assertSame('none', $snapshot['att_state']);
         $this->assertNotNull($snapshot['loaded_at']);
@@ -98,7 +102,7 @@ class RawLoadCommandTest extends RawLayerTestCase
             $this->db->fetchSingle("SELECT CONCAT(CAST([created] AS CHAR), '|', CAST([changed] AS CHAR)) FROM %n.%n WHERE [id] = 1", $rawDb, 'legacy_notes'),
         );
         // Jen BASE TABLE minus profil — pohled ani vynechané tabulky v surové databázi nejsou.
-        $this->assertSame(['items', 'legacy_notes'], $this->admin->listTables($rawDb));
+        $this->assertSame(['bank_accounts', 'items', 'legacy_notes'], $this->admin->listTables($rawDb));
 
         // …ale nezapisuje: needitovatelnost vynucují práva (D18).
         foreach ([
