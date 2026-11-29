@@ -7,9 +7,12 @@ namespace Shipard\Tests\Unit\Command\DataSource;
 use PHPUnit\Framework\TestCase;
 use Shipard\Command\DataSource\DsModuleCommand;
 use Shipard\Core\Config\DataSourceConfig;
+use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Module\ModuleChange;
 use Shipard\Core\Module\ModuleChangeLog;
+use Shipard\Core\Module\ModuleClassLoader;
+use Shipard\Core\Module\ModuleDisableCheckContext;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Server\DataSourceUpgradeLock;
 use Symfony\Component\Console\Command\Command;
@@ -54,6 +57,20 @@ class TestableDsModuleCommand extends DsModuleCommand
     protected function createChangeLog(DataSourceConfig $config): ?ModuleChangeLog
     {
         return $this->changesDb === null ? null : new ModuleChangeLog($this->changesDb);
+    }
+
+    /** Kontext kontrol před vypnutím bez databáze; `null` = kontext nejde sestavit. */
+    public ?DataSourceConnection $checksDb = null;
+    public ?string $checkContextLanguage = null;
+
+    protected function createDisableCheckContext(DataSourceConfig $config, string $dsDir): ModuleDisableCheckContext
+    {
+        if ($this->checksDb === null) {
+            throw new \RuntimeException('database is not reachable');
+        }
+        $context = new ModuleDisableCheckContext($this->checksDb, $config, null, 'en');
+        $this->checkContextLanguage = $context->language;
+        return $context;
     }
 
     /** Test nesahá na log aplikace. */
@@ -132,6 +149,7 @@ class DsModuleCommandTest extends TestCase
     {
         ErrorLogger::resetForTesting();
         ModuleChangeLog::holdActive(null);
+        ModuleClassLoader::register(new ModulePathResolver([dirname(__DIR__, 4) . '/modules']));
         $this->rrmdir($this->tmpDir);
     }
 
@@ -148,15 +166,37 @@ class DsModuleCommandTest extends TestCase
         rmdir($dir);
     }
 
-    /** @param list<string> $dependencies */
-    private function makeModule(string $root, string $id, array $dependencies = [], bool $addon = false, ?string $name = null): void
+    /**
+     * @param list<string> $dependencies
+     * @param list<string> $checks kontroly před vypnutím — fixturové třídy
+     *     z `tests/Fixtures/modules/test/disableChecks`
+     */
+    private function makeModule(string $root, string $id, array $dependencies = [], bool $addon = false, ?string $name = null, array $checks = []): void
     {
         [$group, $module] = explode('.', $id);
         $dir = $root . '/' . $group . '/' . $module;
         mkdir($dir, 0755, true);
         file_put_contents($dir . '/module.jsonc', json_encode(
-            ['id' => $id, 'name' => $name ?? $id, 'dependencies' => $dependencies] + ($addon ? ['kind' => 'addon'] : []),
+            ['id' => $id, 'name' => $name ?? $id, 'dependencies' => $dependencies]
+            + ($addon ? ['kind' => 'addon'] : [])
+            + ($checks === [] ? [] : ['disableChecks' => array_map(
+                static fn (string $class): array => ['class' => 'Shipard\\Module\\Test\\DisableChecks\\' . $class],
+                $checks,
+            )]),
         ));
+    }
+
+    /** Doplňky s kontrolami před vypnutím (fixturové třídy) do hlavního kořene. */
+    private function makeCheckedModules(): void
+    {
+        ModuleClassLoader::register(new ModulePathResolver([
+            dirname(__DIR__, 4) . '/modules',
+            dirname(__DIR__, 3) . '/Fixtures/modules',
+        ]));
+        $this->makeModule($this->mainRoot, 'facility.warned', ['core.system'], addon: true, checks: ['FixtureWarningCheck']);
+        $this->makeModule($this->mainRoot, 'facility.guarded', ['core.system'], addon: true, checks: ['FixtureWarningCheck', 'FixtureBlockingCheck']);
+        $this->makeModule($this->mainRoot, 'facility.suite', ['facility.warned'], addon: true);
+        $this->makeModule($this->mainRoot, 'facility.fragile', ['core.system'], addon: true, checks: ['ThrowingCheck']);
     }
 
     /** @param list<mixed> $modules */
@@ -190,6 +230,7 @@ class DsModuleCommandTest extends TestCase
     {
         $this->command = new TestableDsModuleCommand($this->dsDir, [$this->mainRoot, $this->extraRoot]);
         $this->command->changesDb = $this->changesDb;
+        $this->command->checksDb = $this->createMock(DataSourceConnection::class);
         return new CommandTester($this->command);
     }
 
@@ -820,6 +861,167 @@ class DsModuleCommandTest extends TestCase
         $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'finish', 'id' => 'facility.rooms']));
         $this->assertStringContainsString('run: shpd-ds ds-upgrade', $tester->getDisplay());
         $this->assertSame(['install.base', 'facility.rooms'], $this->mainJson()['modules']);
+    }
+
+    // ── kontroly před vypnutím (#178 D10, U4) ───────────────────────────────
+
+    public function testDisableWithAWarningPrintsItAndProceeds(): void
+    {
+        $this->makeCheckedModules();
+        $this->writeMainJson(['install.base', 'facility.warned']);
+
+        $tester = $this->makeTester();
+        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'disable', 'id' => 'facility.warned']));
+
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('Checks before disabling:', $display);
+        $this->assertStringContainsString('[WARN]  Fixture warning (en) (facility.warned)', $display);
+        $this->assertStringNotContainsString('[BLOCK]', $display);
+        $this->assertSame('en', $this->command->checkContextLanguage, 'texty nálezů v CLI anglicky');
+        $this->assertSame(['install.base'], $this->mainJson()['modules']);
+        $this->assertSame(1, $this->command->upgradeCalls);
+
+        $change = $this->lastChange();
+        $this->assertSame(ModuleChange::STATE_DONE, $change['state']);
+        $this->assertSame(0, $change['forced']);
+        $this->assertSame(
+            [['severity' => 'warning', 'message' => 'Fixture warning (en)', 'count' => 2, 'module' => 'facility.warned']],
+            json_decode((string) $change['findings'], true),
+        );
+    }
+
+    public function testDisableWithABlockingFindingFailsAndChangesNothing(): void
+    {
+        $this->makeCheckedModules();
+        $before = $this->writeMainJson(['install.base', 'facility.guarded']);
+
+        $tester = $this->makeTester();
+        $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'disable', 'id' => 'facility.guarded']));
+
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('[BLOCK] Fixture block (facility.guarded)', $display);
+        $this->assertStringContainsString('[WARN]  Fixture warning (en) (facility.guarded)', $display);
+        $this->assertStringContainsString("Cannot disable 'facility.guarded' — the checks above block it", $display);
+        $this->assertStringContainsString('--force', $display);
+        $this->assertSame($before, $this->rawMainJson());
+        $this->assertSame(0, $this->command->upgradeCalls);
+        $this->assertSame([], $this->changesDb->rows(), 'odmítnuté vypnutí z konzole se nezapisuje');
+    }
+
+    public function testForceOverridesTheBlockAndRecordsIt(): void
+    {
+        $this->makeCheckedModules();
+        $this->writeMainJson(['install.base', 'facility.guarded']);
+
+        $tester = $this->makeTester();
+        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'disable', 'id' => 'facility.guarded', '--force' => true]));
+
+        $this->assertStringContainsString('[BLOCK] Fixture block', $tester->getDisplay());
+        $this->assertStringContainsString('overridden by --force', $tester->getDisplay());
+        $this->assertSame(['install.base'], $this->mainJson()['modules']);
+
+        $change = $this->lastChange();
+        $this->assertSame(1, $change['forced']);
+        $this->assertSame(ModuleChange::STATE_DONE, $change['state']);
+        $this->assertSame(
+            ['warning', 'block'],
+            array_column(json_decode((string) $change['findings'], true), 'severity'),
+        );
+    }
+
+    public function testForceWithoutABlockIsNotRecordedAsForced(): void
+    {
+        $this->makeCheckedModules();
+        $this->writeMainJson(['install.base', 'facility.warned']);
+
+        $this->assertSame(Command::SUCCESS, $this->makeTester()->execute(['action' => 'disable', 'id' => 'facility.warned', '--force' => true]));
+        $this->assertSame(0, $this->lastChange()['forced']);
+    }
+
+    public function testChecksRunForEveryModuleThatStopsBeingActive(): void
+    {
+        // Vypínaný doplněk kontrolu nemá, ale závislost, která s ním zhasne, ano.
+        $this->makeCheckedModules();
+        $this->writeMainJson(['install.base', 'facility.suite']);
+
+        $tester = $this->makeTester();
+        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'disable', 'id' => 'facility.suite']));
+        $this->assertStringContainsString('[WARN]  Fixture warning (en) (facility.warned)', $tester->getDisplay());
+
+        // Závislost, kterou drží jiný přímý modul, nezhasne — kontrola neběží.
+        $this->writeMainJson(['install.base', 'facility.suite', 'facility.warned']);
+        $tester = $this->makeTester();
+        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'disable', 'id' => 'facility.suite']));
+        $this->assertStringNotContainsString('Checks before disabling', $tester->getDisplay());
+    }
+
+    public function testFailingCheckBlocksTheDisable(): void
+    {
+        $this->makeCheckedModules();
+        $before = $this->writeMainJson(['install.base', 'facility.fragile']);
+
+        $tester = $this->makeTester();
+        $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'disable', 'id' => 'facility.fragile']));
+        $this->assertStringContainsString('[BLOCK] The check of add-on facility.fragile could not be run.', $tester->getDisplay());
+        $this->assertSame($before, $this->rawMainJson());
+    }
+
+    public function testUnavailableCheckContextBlocksTheDisable(): void
+    {
+        $this->makeCheckedModules();
+        $before = $this->writeMainJson(['install.base', 'facility.warned']);
+
+        $tester = $this->makeTester();
+        $this->command->checksDb = null;
+        $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'disable', 'id' => 'facility.warned']));
+        $this->assertStringContainsString('[BLOCK] The check of add-on facility.warned could not be run: database is not reachable', $tester->getDisplay());
+        $this->assertSame($before, $this->rawMainJson());
+
+        // Modul bez kontrol kontext nepotřebuje.
+        $this->writeMainJson(['install.base', 'facility.rooms']);
+        $tester = $this->makeTester();
+        $this->command->checksDb = null;
+        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'disable', 'id' => 'facility.rooms']));
+    }
+
+    public function testTakenOverDisableBlockedUnderTheLockIsClosedAsFailed(): void
+    {
+        // Blok vznikl mezi requestem stránky a procesem: změna z aplikace
+        // končí neúspěchem, `--force` z aplikace nepřichází.
+        $this->makeCheckedModules();
+        $before = $this->writeMainJson(['install.base', 'facility.guarded']);
+        $log = new ModuleChangeLog($this->changesDb);
+        $confirmed = [['severity' => 'warning', 'message' => 'Potvrzené varování', 'count' => 2, 'module' => 'facility.guarded']];
+        $created = $log->start('facility.guarded', ModuleChange::ACTION_DISABLE, ModuleChange::SOURCE_APP, user: 7, findings: $confirmed);
+
+        $this->assertSame(Command::FAILURE, $this->makeTester()->execute([
+            'action' => 'disable', 'id' => 'facility.guarded', '--change' => (string) $created->id,
+        ]));
+
+        $change = $this->lastChange();
+        $this->assertSame(ModuleChange::STATE_FAILED, $change['state']);
+        $this->assertStringContainsString('the checks above block it', $change['message']);
+        $this->assertStringContainsString('[BLOCK] Fixture block', $change['output_tail']);
+        $this->assertSame($confirmed, json_decode((string) $change['findings'], true), 'nálezy potvrzené uživatelem zůstávají');
+        $this->assertSame($before, $this->rawMainJson());
+    }
+
+    public function testTakenOverDisableWithWarningsKeepsTheConfirmedFindings(): void
+    {
+        $this->makeCheckedModules();
+        $this->writeMainJson(['install.base', 'facility.warned']);
+        $log = new ModuleChangeLog($this->changesDb);
+        $confirmed = [['severity' => 'warning', 'message' => 'Potvrzené varování', 'count' => 2, 'module' => 'facility.warned']];
+        $created = $log->start('facility.warned', ModuleChange::ACTION_DISABLE, ModuleChange::SOURCE_APP, user: 7, findings: $confirmed);
+
+        $this->assertSame(Command::SUCCESS, $this->makeTester()->execute([
+            'action' => 'disable', 'id' => 'facility.warned', '--change' => (string) $created->id,
+        ]));
+
+        $change = $this->lastChange();
+        $this->assertSame(ModuleChange::STATE_DONE, $change['state']);
+        $this->assertSame($confirmed, json_decode((string) $change['findings'], true));
+        $this->assertSame(['install.base'], $this->mainJson()['modules']);
     }
 
     // ── finish (#178 U3) ────────────────────────────────────────────────────

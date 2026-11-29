@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Command\DataSource;
 
 use Shipard\Cli\TailOutput;
+use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Database\DataSourceConnection;
@@ -14,6 +15,9 @@ use Shipard\Core\Module\AddonRuleException;
 use Shipard\Core\Module\DataSourceAddons;
 use Shipard\Core\Module\ModuleChange;
 use Shipard\Core\Module\ModuleChangeLog;
+use Shipard\Core\Module\ModuleDisableCheckContext;
+use Shipard\Core\Module\ModuleDisableChecks;
+use Shipard\Core\Module\ModuleDisableFinding;
 use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Server\DataSourceUpgradeLock;
@@ -33,7 +37,7 @@ use Symfony\Component\Console\Output\OutputInterface;
  *   ds-module [list] [--json]            přímé moduly, aktivní moduly s druhem,
  *                                        dostupné doplňky a moduly z dalších kořenů
  *   ds-module enable <id> [--no-upgrade]
- *   ds-module disable <id> [--no-upgrade]
+ *   ds-module disable <id> [--no-upgrade] [--force]
  *   ds-module finish <id>                dokončí nedokončenou změnu (ds-upgrade)
  *
  * `enable` přijme jen doplněk (`kind: addon`) nebo modul z dalšího kořene
@@ -53,6 +57,12 @@ use Symfony\Component\Console\Output\OutputInterface;
  * skládá anglické věty ke kódům pravidel. `enable` a `disable` drží
  * {@see DataSourceUpgradeLock} od kontroly pravidel po konec upgradu (D5).
  *
+ * **Kontroly před vypnutím** (#178 D10): `disable` pustí kontroly, které
+ * deklarují moduly, jež vypnutím přestanou být aktivní
+ * ({@see ModuleDisableChecks}). Blokující nález = exit 1 a nic se nemění;
+ * `--force` ho přebije a zapíše do evidence. Varování se jen vypíše —
+ * příkaz je neinteraktivní. Texty nálezů jsou anglicky.
+ *
  * **Evidence změn** (#178 D6, D11): každá změna se zapíše do
  * `core_system_module_changes` ({@see ModuleChangeLog}) — kdo, co, výsledek.
  * Změnu ze stránky Doplňky založí request a příkaz ji převezme volbou
@@ -68,11 +78,12 @@ class DsModuleCommand extends Command
     protected function configure(): void
     {
         $this->setName('ds-module')
-             ->setDescription('List modules of the data source and enable or disable add-ons: list [--json] | enable <id> | disable <id> [--no-upgrade] | finish <id>')
+             ->setDescription('List modules of the data source and enable or disable add-ons: list [--json] | enable <id> | disable <id> [--no-upgrade] [--force] | finish <id>')
              ->addArgument('action', InputArgument::OPTIONAL, 'list | enable | disable | finish', 'list')
              ->addArgument('id', InputArgument::OPTIONAL, 'Module id for enable / disable / finish (<group>.<module>)')
              ->addOption('json', null, InputOption::VALUE_NONE, 'list: machine-readable output')
              ->addOption('no-upgrade', null, InputOption::VALUE_NONE, 'enable / disable: only write config/main.json, do not run ds-upgrade')
+             ->addOption('force', null, InputOption::VALUE_NONE, 'disable: override blocking findings of the checks before disabling')
              ->addOption('change', null, InputOption::VALUE_REQUIRED, 'enable / disable / finish: take over the change record created by the application (id of a running change)');
     }
 
@@ -121,6 +132,20 @@ class DsModuleCommand extends Command
         } catch (\Throwable) {
             return null;
         }
+    }
+
+    /**
+     * Kontext kontrol před vypnutím: spojení zdroje dat a konfigurace
+     * v angličtině (texty CLI). Šev pro testy.
+     */
+    protected function createDisableCheckContext(DataSourceConfig $config, string $dsDir): ModuleDisableCheckContext
+    {
+        try {
+            $runtime = ConfigRuntime::load($dsDir, 'en');
+        } catch (\Throwable) {
+            $runtime = null;
+        }
+        return new ModuleDisableCheckContext(new DataSourceConnection($config), $config, $runtime, 'en');
     }
 
     /**
@@ -191,6 +216,7 @@ class DsModuleCommand extends Command
                 : "Usage: ds-module {$action} <id> [--no-upgrade]");
         }
         $noUpgrade = (bool) $input->getOption('no-upgrade');
+        $force = (bool) $input->getOption('force');
 
         $takeOver = $input->getOption('change');
         if ($takeOver !== null && (!is_string($takeOver) || !ctype_digit($takeOver) || (int) $takeOver < 1)) {
@@ -257,7 +283,7 @@ class DsModuleCommand extends Command
 
             return match ($action) {
                 'enable' => $this->runEnable($id, $addons, $dsDir, $noUpgrade, $output),
-                'disable' => $this->runDisable($id, $addons, $dsDir, $noUpgrade, $output),
+                'disable' => $this->runDisable($id, $addons, $config, $dsDir, $noUpgrade, $force, $output),
                 default => $this->runFinish($id, $output),
             };
         } catch (\Throwable $e) {
@@ -279,9 +305,18 @@ class DsModuleCommand extends Command
     /**
      * Začátek zapisované změny: z konzole založí řádek, u změny převzaté
      * z aplikace (`--change`) řádek už je.
+     *
+     * @param list<ModuleDisableFinding> $findings nálezy kontrol před vypnutím
+     *     — zapisují se jen změně z konzole; změna z aplikace nese ty, které
+     *     uživatel potvrdil v dialogu
      */
-    private function beginChange(string $module, string $action, bool $configWritten = false): void
-    {
+    private function beginChange(
+        string $module,
+        string $action,
+        bool $configWritten = false,
+        array $findings = [],
+        bool $forced = false,
+    ): void {
         if ($this->changeLog === null || $this->change !== null) {
             return;
         }
@@ -290,6 +325,8 @@ class DsModuleCommand extends Command
             $action,
             ModuleChange::SOURCE_CLI,
             osUser: OsUser::current(),
+            findings: ModuleDisableChecks::toArrays($findings),
+            forced: $forced,
             configWritten: $configWritten,
         );
         ModuleChangeLog::holdActive($this->change->id);
@@ -469,17 +506,40 @@ class DsModuleCommand extends Command
     private function runDisable(
         string $id,
         DataSourceAddons $addons,
+        DataSourceConfig $config,
         string $dsDir,
         bool $noUpgrade,
+        bool $force,
         OutputInterface $output,
     ): int {
         try {
-            $addons->planDisable($id);
+            $plan = $addons->planDisable($id);
         } catch (AddonRuleException $e) {
             return $this->refuse($output, self::ruleMessage(AddonPlan::DISABLE, $e));
         }
 
-        $this->beginChange($id, ModuleChange::ACTION_DISABLE);
+        // Kontroly modulů, které vypnutím přestanou být aktivní (#178 D10).
+        $findings = $this->disableFindings($plan, $config, $dsDir);
+        $blocked = ModuleDisableChecks::hasBlock($findings);
+        if ($findings !== []) {
+            $output->writeln('Checks before disabling:');
+            foreach ($findings as $finding) {
+                $output->writeln(sprintf(
+                    '  %s %s (%s)',
+                    $finding->isBlock() ? '<error>[BLOCK]</error>' : '<comment>[WARN] </comment>',
+                    $finding->message,
+                    (string) $finding->module,
+                ));
+            }
+        }
+        if ($blocked && !$force) {
+            return $this->refuse($output, "Cannot disable '{$id}' — the checks above block it; config/main.json is unchanged. Resolve the findings, or override them with --force.");
+        }
+        if ($blocked) {
+            $output->writeln('<comment>Blocking findings are overridden by --force.</comment>');
+        }
+
+        $this->beginChange($id, ModuleChange::ACTION_DISABLE, findings: $findings, forced: $blocked);
         try {
             MainConfigFile::patch($dsDir, static function (array $raw) use ($id): array {
                 $modules = array_values(array_filter(self::rawModules($raw), static fn (mixed $m): bool => $m !== $id));
@@ -493,6 +553,36 @@ class DsModuleCommand extends Command
         $output->writeln("Module <info>{$id}</info> disabled (config/main.json).");
         $output->writeln('Its database tables are kept — disabling a module never drops data (docs/modules.md §9).');
         return $this->upgrade($id, $noUpgrade, $output);
+    }
+
+    /**
+     * Nálezy kontrol před vypnutím. Nejde-li kontext sestavit (konfigurace
+     * spojení) a některý modul kontrolu má, je to blokující nález —
+     * fail-closed jako výjimka z kontroly samotné.
+     *
+     * @return list<ModuleDisableFinding>
+     */
+    private function disableFindings(AddonPlan $plan, DataSourceConfig $config, string $dsDir): array
+    {
+        $withChecks = array_values(array_filter(
+            $plan->deactivated,
+            static fn ($module): bool => $module->disableChecks !== [],
+        ));
+        if ($withChecks === []) {
+            return [];
+        }
+
+        try {
+            $context = $this->createDisableCheckContext($config, $dsDir);
+        } catch (\Throwable $e) {
+            return array_map(
+                static fn ($module): ModuleDisableFinding => ModuleDisableFinding::block(
+                    "The check of add-on {$module->name} could not be run: " . $e->getMessage(),
+                )->forModule($module->id),
+                $withChecks,
+            );
+        }
+        return ModuleDisableChecks::run($withChecks, $context);
     }
 
     /** Anglická věta CLI ke kódu pravidla ({@see AddonRuleException}). */

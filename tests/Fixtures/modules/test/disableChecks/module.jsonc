@@ -1,0 +1,15 @@
+// Fixture pro testy kontrol před vypnutím modulu (#178 D10): modul se dvěma
+// kontrolami, `order` určuje pořadí v modulu.
+{
+    "id": "test.disableChecks",
+    "name": "Test disable checks",
+    "name:cs": "Testovací kontroly vypnutí",
+    "description": "Fixture module: disableChecks declared in module.jsonc.",
+
+    "dependencies": [],
+
+    "disableChecks": [
+        {"class": "Shipard\\Module\\Test\\DisableChecks\\FixtureWarningCheck"},
+        {"class": "Shipard\\Module\\Test\\DisableChecks\\FixtureBlockingCheck", "order": 10}
+    ]
+}

@@ -155,6 +155,12 @@
         { "class": "Shipard\\Module\\Facility\\Buildings\\ContractKindsProvisioner" }
     ],
 
+    // Kontrola před vypnutím doplňku (#178 D10): smlouvy s nastavenou
+    // fakturací = varování.
+    "disableChecks": [
+        { "class": "Shipard\\Module\\Facility\\Buildings\\ContractsDisableCheck" }
+    ],
+
     "config": [
         { "id": "facility.buildings.contractTypes", "file": "config/contractTypes.jsonc" },
         { "id": "facility.buildings.docStates",     "file": "config/docStates.jsonc" },

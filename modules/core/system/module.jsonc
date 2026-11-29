@@ -226,6 +226,11 @@
             "file": "config/formDefaults.jsonc"
         },
         {
+            // Texty jádra pro zapínání a vypínání doplňků (#178 D10).
+            "id": "core.system.addonTexts",
+            "file": "config/addonTexts.jsonc"
+        },
+        {
             "id": "core.system.viewerDetailLabels",
             "file": "config/viewerDetailLabels.jsonc"
         },

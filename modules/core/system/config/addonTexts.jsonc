@@ -1,0 +1,18 @@
+{
+    // core.system.addonTexts
+    //
+    // Texty jádra pro zapínání a vypínání doplňků (#178 D10) — to, co
+    // neříká doplněk sám. Čte `Core\Module\ModuleDisableChecks` ze sekce
+    // `texts` přes `CatalogText`. Holé `name` je anglická varianta a shoduje
+    // se s fallbackem v PHP znak po znaku. Parametry `{param}` se nahrazují
+    // prostě, bez skloňování.
+    "texts": {
+        // Kontrola před vypnutím spadla nebo vrátila něco mimo kontrakt —
+        // blokující nález (fail-closed, U4).
+        "disableCheck.failed": {
+            "name": "The check of add-on {name} could not be run.",
+            "name:cs": "Kontrolu doplňku {name} nešlo provést.",
+            "name:en": "The check of add-on {name} could not be run."
+        }
+    }
+}

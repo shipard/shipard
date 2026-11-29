@@ -23,6 +23,14 @@ use Shipard\Module\Economy\PeriodicInvoicing\Source\AbstractPeriodicInvoicingSou
  */
 class ContractInvoicingSource extends AbstractPeriodicInvoicingSource
 {
+    /**
+     * Která smlouva se fakturuje: V pořádku a s nastavenou fakturací.
+     * Parametr `%i` = {@see ContractDocument::STATE_CONFIRMED}. Jedno místo
+     * podmínky — čte ji i kontrola před vypnutím doplňku
+     * ({@see ContractsDisableCheck}).
+     */
+    public const string INVOICED_WHERE = '[docState] = %i AND [inv_from] IS NOT NULL AND [inv_periodicity] IS NOT NULL';
+
     public const ID = 'buildingContracts';
     /** Stabilní tableId `facility_buildings_contracts` (hlídá test proti definici tabulky). */
     public const TABLE_ID = 474;
@@ -70,8 +78,7 @@ class ContractInvoicingSource extends AbstractPeriodicInvoicingSource
 
     public function candidates(?int $recordId): array
     {
-        $sql = 'SELECT * FROM [' . ContractDocument::TABLE . ']'
-            . ' WHERE [docState] = %i AND [inv_from] IS NOT NULL AND [inv_periodicity] IS NOT NULL';
+        $sql = 'SELECT * FROM [' . ContractDocument::TABLE . '] WHERE ' . self::INVOICED_WHERE;
         $args = [ContractDocument::STATE_CONFIRMED];
         if ($recordId !== null) {
             $sql .= ' AND [id] = %i';

@@ -15,5 +15,12 @@
 
     // --- zdroj periodické fakturace (ContractInvoicingSource, #174 D34) ---
     "source.recordNoun": { "name": "Contract", "name:cs": "Smlouva", "name:en": "Contract" },
-    "source.openAction": { "name": "Open contract", "name:cs": "Otevřít smlouvu", "name:en": "Open contract" }
+    "source.openAction": { "name": "Open contract", "name:cs": "Otevřít smlouvu", "name:en": "Open contract" },
+
+    // --- Kontrola před vypnutím doplňku (`ContractsDisableCheck`, #178 D10) ---
+    "disableCheck.invoicedContracts": {
+        "name": "Contracts with periodic invoicing set up: {count}. Their invoices will no longer be issued.",
+        "name:cs": "Smluv s nastavenou periodickou fakturací: {count}. Jejich faktury se přestanou vystavovat.",
+        "name:en": "Contracts with periodic invoicing set up: {count}. Their invoices will no longer be issued."
+    }
 }

@@ -21,6 +21,9 @@ class ModuleDefinition
     /** Výchozí pořadí rozšíření UI (`detailExtensions` / `formTabs` / `rowDecorators` → `order`, #172 D19). */
     public const int UI_EXTENSION_DEFAULT_ORDER = 500;
 
+    /** Výchozí pořadí kontroly před vypnutím (`disableChecks[].order`, #178 D10). */
+    public const int DISABLE_CHECK_DEFAULT_ORDER = 500;
+
     /** Výchozí pořadí provisioneru modulu (`provisioners[].order`, #174 D28). */
     public const int PROVISIONER_DEFAULT_ORDER = 500;
 
@@ -87,6 +90,8 @@ class ModuleDefinition
         public readonly array $recordActions = [],
         /** @var list<array{class: class-string, order: int}> provisionery výchozích dat modulu (#174 D28) */
         public readonly array $provisioners = [],
+        /** @var list<array{class: class-string, order: int}> kontroly před vypnutím modulu (#178 D10) */
+        public readonly array $disableChecks = [],
         /** @var array<string, string> jazyk → název z `name:<jazyk>` (#178 U13); čte {@see self::localizedName()} */
         public readonly array $names = [],
         /** @var array<string, string> jazyk → popis z `description:<jazyk>`; čte {@see self::localizedDescription()} */
@@ -935,7 +940,11 @@ class ModuleDefinition
         // provisioners — výchozí data modulu zakládaná v `ds-upgrade`
         // (#174 D28). Tady jen tvar; třídu, rozhraní a namespace hlídá
         // ModuleProvisionerRules nad celým stromem.
-        $provisioners = self::parseProvisioners($data);
+        $provisioners = self::parseClassList($data, 'provisioners', self::PROVISIONER_DEFAULT_ORDER);
+
+        // disableChecks — kontroly před vypnutím modulu (#178 D10, U4). Stejný
+        // tvar položky; třídu hlídá ModuleDisableCheckRules nad stromem.
+        $disableChecks = self::parseClassList($data, 'disableChecks', self::DISABLE_CHECK_DEFAULT_ORDER);
 
         return new self(
             id: $data['id'],
@@ -984,6 +993,7 @@ class ModuleDefinition
             rowDecorators: $rowDecorators,
             recordActions: $recordActions,
             provisioners: $provisioners,
+            disableChecks: $disableChecks,
             names: self::parseLanguageVariants($data, 'name'),
             descriptions: self::parseLanguageVariants($data, 'description'),
         );
@@ -1091,29 +1101,29 @@ class ModuleDefinition
 
 
     /**
-     * Provisionery modulu (`provisioners`, #174 D28): seznam `{class, order?}`
-     * — `class` třída s rozhraním `ModuleProvisioner`, `order` celé číslo
-     * (výchozí {@see self::PROVISIONER_DEFAULT_ORDER}) pro pořadí v rámci
-     * modulu. Neznámý klíč položky je chyba, třída smí být v seznamu jednou.
-     * Třída se tu nenačítá.
+     * Seznam tříd modulu tvaru `{class, order?}` — `provisioners` (#174 D28,
+     * třída s rozhraním `ModuleProvisioner`) a `disableChecks` (#178 D10,
+     * `ModuleDisableCheck`). `order` je celé číslo pro pořadí v rámci modulu.
+     * Neznámý klíč položky je chyba, třída smí být v seznamu jednou. Třída
+     * se tu nenačítá — rozhraní a namespace hlídají pravidla nad stromem.
      *
      * @param array<string, mixed> $data
      * @return list<array{class: class-string, order: int}>
      * @throws \InvalidArgumentException
      */
-    private static function parseProvisioners(array $data): array
+    private static function parseClassList(array $data, string $key, int $defaultOrder): array
     {
-        if (!array_key_exists('provisioners', $data)) {
+        if (!array_key_exists($key, $data)) {
             return [];
         }
-        if (!is_array($data['provisioners']) || !array_is_list($data['provisioners'])) {
-            throw new \InvalidArgumentException("Module '{$data['id']}': provisioners must be a JSON array");
+        if (!is_array($data[$key]) || !array_is_list($data[$key])) {
+            throw new \InvalidArgumentException("Module '{$data['id']}': {$key} must be a JSON array");
         }
 
-        $provisioners = [];
+        $entries = [];
         $seen = [];
-        foreach ($data['provisioners'] as $idx => $raw) {
-            $where = "Module '{$data['id']}': provisioners[{$idx}]";
+        foreach ($data[$key] as $idx => $raw) {
+            $where = "Module '{$data['id']}': {$key}[{$idx}]";
             if (!is_array($raw) || ($raw !== [] && array_is_list($raw))) {
                 throw new \InvalidArgumentException("{$where} must be an object");
             }
@@ -1128,18 +1138,18 @@ class ModuleDefinition
             }
             $class = ltrim($class, '\\');
             if (isset($seen[$class])) {
-                throw new \InvalidArgumentException("Module '{$data['id']}': provisioners lists '{$class}' twice");
+                throw new \InvalidArgumentException("Module '{$data['id']}': {$key} lists '{$class}' twice");
             }
             $seen[$class] = true;
 
-            $order = $raw['order'] ?? self::PROVISIONER_DEFAULT_ORDER;
+            $order = $raw['order'] ?? $defaultOrder;
             if (!is_int($order)) {
                 throw new \InvalidArgumentException("{$where}.order must be an integer");
             }
 
-            $provisioners[] = ['class' => $class, 'order' => $order];
+            $entries[] = ['class' => $class, 'order' => $order];
         }
-        return $provisioners;
+        return $entries;
     }
 
     /**

@@ -253,6 +253,12 @@
         }
         ],
 
+    // Kontrola před vypnutím doplňku (#178 D10): neuzavřené tržby = blok,
+    // platná registrace = varování.
+    "disableChecks": [
+        { "class": "Shipard\\Module\\Economy\\SalesRegistration\\Addon\\SalesDisableCheck" }
+    ],
+
     // Upozornění na pokladní certifikát (#171 D13) — jen u registrací
     // V pořádku v době jejich platnosti. Id malými písmeny (pravidlo
     // AlertCheckDefinition), jako economy.exchangerates.*.
