@@ -294,10 +294,16 @@ v tomto pořadí:
    surový i s escapovanými podtržítky (`a\_b`, tak ho ukládá phpMyAdmin),
    odebírá se `REVOKE ALL PRIVILEGES` (+ `GRANT OPTION`). Selhání je jen
    varování `[WARN]` — osiřelý řádek opraví člověk;
-2. **databázi** (`DROP DATABASE IF EXISTS`);
-3. **DB uživatele** zdroje dat (`DROP USER IF EXISTS`);
-4. **adresář** zdroje dat rekurzivně (`config/`, `secrets/`, přílohy, …;
-   symlink se odstraní jako soubor, nikdy se nenásleduje).
+2. **surové databáze** zdroje dat (`<db>__raw_<n>`, [raw-layer.md](raw-layer.md),
+   #185 D18) i s granty na ně. Hledají se **podle vzoru názvu**
+   (`information_schema`), ne podle evidence snímků — ta už nemusí
+   existovat a doplněk, který je založil, nemusí být zapnutý;
+3. **databázi** (`DROP DATABASE IF EXISTS`);
+4. **DB uživatele** zdroje dat (`DROP USER IF EXISTS`) a dočasné účty
+   nahrávání snímků (`<db uživatel>_r<n>`), které zůstaly po zabitém
+   `raw-load`;
+5. **adresář** zdroje dat rekurzivně (`config/`, `secrets/`, přílohy,
+   `raw/`, …; symlink se odstraní jako soubor, nikdy se nenásleduje).
 
 **Preflight** (nic se nemění, exit 1 se zprávou) odmítne:
 
@@ -314,7 +320,8 @@ v tomto pořadí:
   /_dev/api/data-sources/{id}/delete`; ručně se nepoužívá).
 
 Před mazáním příkaz vypíše plán — databázi a uživatele s poznámkou „already
-gone“, pokud už neexistují, a granty ostatních účtů; na to potřebuje admin
+gone“, pokud už neexistují, surové databáze (`Raw databases`) a granty
+ostatních účtů; na to potřebuje admin
 spojení k databázi i v `--dry-run`. **Potvrzení** = opsání ID zdroje dat
 v interaktivním terminálu (přesměrovaný stdin nebo `-n` → exit 1 s radou
 `--yes`); jiný text = `Aborted`, exit 1, nic smazáno. `--yes` potvrzení
@@ -815,9 +822,10 @@ Přehled zdrojů dat na stroji (#126 D10) — **jediný zdroj přehledu i pro
 Clauda** (ruční tabulka v `CLAUDE.local.md` odpadla, [ai-workflow.md](ai-workflow.md)
 §7). Čte jen `config/main.json` a `config/state.json` přes sdílený čtenář
 `DataSourceInventory` (allowlist polí — bez hesla k databázi, `auth`
-a `mail`, nezávisle na tasku B z #126), do databáze se nepřipojuje, funguje
-i pro zdroj v údržbě a sudo nepotřebuje — stačí uživatel, který `main.json`
-přečte (vlastník zdrojů dat). Řazení podle ID (jako `ds-cron`).
+a `mail`, nezávisle na tasku B z #126), funguje i pro zdroj v údržbě a sudo
+nepotřebuje — stačí uživatel, který `main.json` přečte (vlastník zdrojů
+dat). Tabulka se do databáze nepřipojuje; `--json` udělá jeden dotaz přes
+admin spojení kvůli `rawDatabases` (níže). Řazení podle ID (jako `ds-cron`).
 
 **Tabulka:** `Class` = `free` | `realCopy` | `realCopy*` (třída v `main.json`
 chybí — platí realCopy) | `realCopy!` (neplatná hodnota — platí realCopy);
@@ -841,11 +849,18 @@ sudo. Souhrn: `N data source(s): X free, Y realCopy (Z without explicit class)`.
       "purpose": "…", "origin": "dataset-seed cz-vat-payer", "dataClassChanged": "2026-10-16T12:00:00Z",
       "dataset": { "name": "cz-vat-payer", "hash": "427e83…", "seededAt": "2026-10-16T12:00:00Z" },
       "country": "cz", "defaultLanguage": "cs", "modules": ["install.base"], "databaseName": "…",
-      "state": "active", "cron": true, "serverAi": true, "readable": true
+      "state": "active", "cron": true, "serverAi": true, "readable": true,
+      "rawDatabases": 0
     }
   ]
 }
 ```
+
+`rawDatabases` = počet surových databází zdroje dat (`<db>__raw_<n>`,
+[raw-layer.md](raw-layer.md), #185 D18), spočítaný **podle vzoru názvu**
+jedním dotazem do `information_schema` pro celý server. `null` = server se
+nejde zeptat (bez čitelného `server.json`, databáze neběží) nebo je
+`main.json` zdroje nečitelný; příkaz i tak končí 0.
 
 `dataset` = která sada ve zdroji dat je (#103 F6b D59): zapisuje
 `dataset-seed` po úspěšném seedu (`hash` = hash obsahu sady jako v souboru
@@ -2113,6 +2128,118 @@ stavu `active` (v režimu jen pro čtení úlohy nevznikají). `--days` mění
 stáří; hodnota mimo kladné celé číslo je chyba a nic se nesmaže. Když není
 co mazat, nic nevypíše (`-v` vypíše i nulu).
 
+#### `raw-load <balík> [--dry-run]`
+
+Modul: `imports.core` (doplněk)
+
+```bash
+cd /opt/shipard/data-sources/<id>
+shpd-ds raw-load /var/tmp/raw-package --dry-run   # jen kontrola balíku, třídy dat a zdroje
+shpd-ds raw-load /var/tmp/raw-package
+```
+
+Načte snímek cizího systému do **surové vrstvy** ([raw-layer.md](raw-layer.md)
+kap. 5, #185 D17–D22): ověří balík (manifest, sha256 a dokončení dumpu,
+seznam příloh), nahraje dump do samostatné databáze `<db zdroje dat>__raw_<id
+snímku>` pod dočasným účtem, zkontroluje tabulky proti manifestu, změří
+řádky (`COUNT(*)`), dá uživateli zdroje dat jen `SELECT`, uloží seznam
+příloh a **atomicky přepne** aktivní snímek zdroje. Předchozí snímek pak
+smaže. Balík vyrábí [`scripts/raw-pack`](#scriptsraw-packraw-pack-mysqlpy).
+
+Odmítne (nic se nezmění): nereálná třída dat — zdroj dat `free` přijme jen
+balík se `synthetic: true` (D22); vadný balík; zamčený zdroj; souběžné
+načtení téhož zdroje. Chyba při nahrávání novou databázi smaže, snímek
+skončí `failed` a **předchozí aktivní snímek zůstane**. Průběh vypisuje po
+tabulkách; na konci vypíše cílový adresář příloh `raw/<kód>/att/`
+a připomene `raw-att-check`. Načtení i chyba jdou do logu zdroje dat.
+
+Exit 0; 1 při odmítnutí nebo chybě. Potřebuje admin přístup k databázi
+(`server.json`) a klienta `mariadb` / `mysql`.
+
+| Opce | Význam |
+|------|--------|
+| `--dry-run` | Jen kontrola balíku, třídy dat a stavu zdroje; nic se nezapíše |
+
+#### `raw-list [--json]`
+
+Modul: `imports.core` (doplněk)
+
+Zdroje převodu a jejich snímky (#185 task U7) — evidence surové vrstvy nemá
+UI, tohle je její pohled: kód a stav zdroje (`open` / `locked`), aktivní
+snímek (čas snímku a načtení, tabulky, řádky, velikost databáze), přílohy
+podle seznamu se stavem a časem poslední kontroly, cesta `raw/<kód>/att/`
+a neúspěšné pokusy s důvodem. `--json` vrací `{sources: [{code, kind, id,
+name, state, lockedAt, lockedBy, attDir, active: {snapshot, database,
+snapshotAt, loadedAt, tables, rows, databaseBytes, attachments: {state,
+files, bytes, checkedAt, missing, sizeMismatch}, warning} | null, snapshots,
+failed: [{snapshot, created, reason}]}]}`.
+
+```bash
+shpd-ds raw-list
+shpd-ds raw-list --json
+```
+
+#### `raw-att-check <kód> [--json] [--show=<N>]`
+
+Modul: `imports.core` (doplněk)
+
+```bash
+shpd-ds raw-att-check oldShipard-11111111111111
+shpd-ds raw-att-check oldShipard-11111111111111 --show=100
+```
+
+Úplnost příloh aktivního snímku proti jeho seznamu ([raw-layer.md](raw-layer.md)
+kap. 7, #185 D28): chybějící soubor a soubor s jinou velikostí jsou nálezy,
+soubor navíc jen počet. Výsledek (počty, stav `complete` / `incomplete`,
+čas) uloží do evidence snímku. Kontrolní součty neověřuje. Jen čte soubory
+a smí běžet souběžně se synchronizací příloh — výsledek pak platí k okamžiku
+kontroly.
+
+Exit **0** = kompletní, **1** = nálezy, **2** = zdroj nemá aktivní snímek
+nebo snímek nemá seznam.
+
+| Opce | Význam |
+|------|--------|
+| `--json` | Počty a první cesty každé kategorie jako JSON |
+| `--show=<N>` | Kolik cest z každé kategorie vypsat (výchozí 20) |
+
+#### `raw-lock <kód>`
+
+Modul: `imports.core` (doplněk)
+
+Zamkne zdroj převodu po rozhodném dni (#185 D20): další `raw-load` ho
+odmítne. **Odemčení není.** Po zamčení zastav naplánovanou synchronizaci
+příloh. Už zamčený zdroj je beze změny a exit 0; neznámý kód exit 1.
+
+```bash
+shpd-ds raw-lock oldShipard-11111111111111
+```
+
+#### `raw-drop <kód> [--yes] [--force]`
+
+Modul: `imports.core` (doplněk)
+
+```bash
+shpd-ds raw-drop oldShipard-11111111111111           # vypíše plán a zeptá se
+shpd-ds raw-drop oldShipard-11111111111111 --yes     # ze skriptu
+```
+
+Smaže surovou vrstvu zdroje převodu (#185 D11, task U10): všechny jeho
+surové databáze i s granty a adresář `raw/<kód>/` se synchronizovanými
+přílohami. Snímky přejdou do stavu `dropped`, **záznamy evidence zůstávají**
+jako historie. Přílohy převzaté hardlinkem do `att/` zdroje dat smazání
+přežijí. Před mazáním zastav naplánovanou synchronizaci příloh — jinak
+adresář založí znovu.
+
+Bez `--yes` se ptá; v neinteraktivním běhu bez `--yes` nic nesmaže (exit 1).
+Zamčený zdroj jen s `--force`. Opakovatelné po částečném selhání. Potřebuje
+admin přístup k databázi.
+
+| Opce | Význam |
+|------|--------|
+| `--yes`, `-y` | Bez dotazu |
+| `--force` | Smazat i zamčený zdroj |
+
 #### Příkazy modulů bez vlastní kapitoly
 
 Příkazy, které tato reference nepopisuje samostatně — popis dává
@@ -3258,6 +3385,39 @@ volitelné části (`--with-render`, `--with-testing`, `--with-ssh`) →
 | `--ssh-pubkey-file <cesta>` | Veřejný klíč, který se připojí do `~/.ssh/authorized_keys` (bez duplicit). Povinný s `--with-ssh`, pokud je `authorized_keys` prázdný. |
 | `--branch <větev>` | Větev pro nový checkout. Default `stable`. |
 | `--dir <cesta>` | Adresář checkoutu. Default `~/sw/shpd`; při spuštění z checkoutu ten checkout. |
+
+### `scripts/raw-pack/raw-pack-mysql.py`
+
+```bash
+./raw-pack-mysql.py --defaults-file ~/.raw-pack.cnf --database shop \
+    --source-kind oldShipard --source-id 11111111111111 \
+    --profile profile.json --attachments-dir /var/www/shop/att --out /var/tmp/raw-package
+```
+
+Balič surové vrstvy pro zdroje na MariaDB / MySQL (#185 D17, D21, D28,
+[raw-layer.md](raw-layer.md) kap. 4). Běží na **zdrojovém serveru**, kde
+Nový Shipard není — jen Python 3 se standardní knihovnou, klient databáze
+a `mariadb-dump` / `mysqldump`; stačí zkopírovat adresář `scripts/raw-pack/`.
+Vyrobí balík `shpd.raw.package.v1` (`manifest.json`, `database.sql.gz`,
+`attachments.tsv`) pro `shpd-ds raw-load`: jen `BASE TABLE` minus profil,
+bez `USE` a `CREATE DATABASE`, s kontrolou řádku `-- Dump completed`
+(přerušený dump = chyba a balík se smaže). Přílohy nekopíruje — zapíše jen
+jejich seznam, a to až po dumpu. Postup celého snímku včetně pravidel pro
+`rsync` příloh je v [`scripts/raw-pack/README.md`](../scripts/raw-pack/README.md).
+
+| Opce | Význam |
+|------|--------|
+| `--defaults-file <soubor>` | Option file s přístupem k databázi, práva 0600 — heslo nikdy v argumentu ani v prostředí |
+| `--database <název>` | Dumpovaná databáze |
+| `--source-kind`, `--source-id` | Druh a ID zdroje; dohromady kód `<kind>-<id>` |
+| `--source-name`, `--source-version` | Nepovinný název a verze zdroje |
+| `--profile <soubor.json>` | Které tabulky vynechat (`excludeTables`, `excludeTablePatterns` jako SQL `LIKE`); ukázka `profile.example.json` |
+| `--attachments-dir <adresář>` | Kořen příloh — do balíku jde jen seznam (cesta, velikost) |
+| `--out <adresář>` | Adresář balíku, nesmí existovat |
+| `--synthetic` | Vygenerovaná testovací data (balík pak smí i do zdroje dat `free`) |
+
+Exit `0` balík hotový, `1` chyba, `2` špatné argumenty. Testy:
+`cd scripts/raw-pack && python3 -m unittest discover -s tests`.
 
 ### `scripts/multipass/test-round.sh`
 

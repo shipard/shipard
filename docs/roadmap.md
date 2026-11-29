@@ -120,6 +120,7 @@ všech ostrých datech.
 |---|---|
 | Kompletní import ověřený na všech datových zdrojích testovacího serveru | — |
 | Kontrolní součty proti starému systému (doklady, saldo, deník) | — |
+| Surová vrstva — kompletní snímek zdroje vedle zdroje dat, ze kterého čtou převody (#185 etapa 1) | `raw-layer-core.md` |
 
 **Hotovo když:** import lze zopakovat z čistého stavu (`ds-reset`) a výsledné
 součty souhlasí se starým systémem.

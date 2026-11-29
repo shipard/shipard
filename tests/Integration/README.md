@@ -103,6 +103,21 @@ SHIPARD_INTEGRATION_DS_PATH=/opt/shipard/data-sources/abcd-efgh-ijkl-mnop \
   a přijatá, pokladní a účetní doklad. Selhání = výchozí hodnota žije mimo
   `Defaults\DocHeadDefaults` / `DocRowDefaults`.
 
+- `Imports/RawPackScriptTest.php`, `Imports/RawLoadCommandTest.php`,
+  `Imports/RawCommandsTest.php` — surová vrstva importu (#185,
+  `docs/raw-layer.md`): balič `scripts/raw-pack/raw-pack-mysql.py` proti
+  skutečné databázi, `raw-load` (práva jen `SELECT`, přepnutí snímku,
+  odmítnutí a chybové cesty včetně dumpu, který sahá mimo svou databázi)
+  a příkazy `raw-att-check` / `raw-list` / `raw-lock` / `raw-drop`,
+  `RawSnapshotReader` a kontrola před vypnutím doplňku. **Potřebují** zdroj
+  dat třídy `free` se zapnutým doplňkem (`shpd-ds ds-module enable
+  imports.core`), admin přístup k databázi ze `server.json`, klienta
+  `mariadb` / `mysql`, `mariadb-dump` / `mysqldump` a `python3` — jinak se
+  přeskočí. Zakládají a mažou databáze `shpd_it_rawsrc_*` a surové
+  databáze zdroje dat; každý test pracuje s vlastním zdrojem převodu
+  `testSystem-it…` a uklízí po sobě evidenci i `raw/<kód>/`. Všechna data
+  jsou syntetická (`tests/Fixtures/raw/`).
+
 - `Mail/MailEndpointTest.php` — procedurální pokrytí `MailController::receiveIncoming`
   s reálnou DB + file storage:
   - happy path (raw_source + 2 přílohy)

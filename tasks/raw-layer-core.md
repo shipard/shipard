@@ -1,6 +1,6 @@
 # Task: Surová vrstva — balík, načtení snímku, evidence a práva (`imports.core`)
 
-**Stav:** naplánováno — #185 etapa 1 (D17–D24, D26–D28)
+**Stav:** hotovo — #185 etapa 1 (D17–D24, D26–D28), 2026-11-29
 
 **Issue:** #185
 
@@ -350,26 +350,48 @@ vrstvy a jejich úplnost se zkontroluje proti seznamu. Převody samotné
 
 ## Hotovo když
 
-- [ ] `shpd-ds ds-module enable imports.core` doplněk zapne, příkazy `raw-*`
+- [x] `shpd-ds ds-module enable imports.core` doplněk zapne, příkazy `raw-*`
       existují jen se zapnutým doplňkem
-- [ ] balič vyrobí balík z databáze MariaDB podle profilu, s kontrolou
+- [x] balič vyrobí balík z databáze MariaDB podle profilu, s kontrolou
       dokončení dumpu a se seznamem příloh bez kopírování souborů
-- [ ] `raw-load` načte balík do samostatné databáze, změří řádky, nastaví
+- [x] `raw-load` načte balík do samostatné databáze, změří řádky, nastaví
       práva jen `SELECT`, uloží seznam příloh a atomicky přepne snímek
-- [ ] `raw-att-check` ověří úplnost příloh proti seznamu a výsledek uloží
-- [ ] všechna odmítnutí a chybové cesty z Testů projdou
-- [ ] `raw-list`, `raw-lock`, `raw-drop` fungují podle U7, U9, U10
-- [ ] `ds-delete` smaže surové databáze i jejich granty, `ds-reset` je
+- [x] `raw-att-check` ověří úplnost příloh proti seznamu a výsledek uloží
+- [x] všechna odmítnutí a chybové cesty z Testů projdou
+- [x] `raw-list`, `raw-lock`, `raw-drop` fungují podle U7, U9, U10
+- [x] `ds-delete` smaže surové databáze i jejich granty, `ds-reset` je
       zachová, `ds-list --json` je ukáže, vypnutí doplňku s aktivním
       snímkem je zablokované
-- [ ] `RawSnapshotReader` čte aktivní snímek, přílohy a jejich stav jen
+- [x] `RawSnapshotReader` čte aktivní snímek, přílohy a jejich stav jen
       pro čtení
-- [ ] README baliče popisuje postup snímku a pravidla `rsync`,
+- [x] README baliče popisuje postup snímku a pravidla `rsync`,
       dokumentace podle U13
-- [ ] cílené PHPUnit testy prochází, hlavička tasku aktualizovaná
+- [x] cílené PHPUnit testy prochází, hlavička tasku aktualizovaná
 
 Načtení reálného balíku ze starého Shipardu do zdroje dat `realCopy`
 a první synchronizaci příloh pouští po dokončení člověk ručně (D27, D28).
+
+## Odchylky od zadání
+
+- **`ds-reset` je ověřený unit testem**, ne integračně
+  (`DsResetCommandTest::testRawLayerDirectorySurvivesTheReset` + deklarace
+  `keepOnReset` v `ImportsCoreModuleTest`). Skutečný `ds-reset` by smazal
+  data sdíleného zdroje dat pro integrační testy.
+- **`ds-list --json` poprvé sahá do databáze** — jeden dotaz přes admin
+  spojení pro celý server. `rawDatabases` je `null`, když server neodpoví.
+- **`ds-delete` maže i zapomenuté dočasné účty** nahrávání
+  (`<db uživatel>_r<n>`). Účet s `ALL` na smazanou databázi by jinak po
+  zabitém `raw-load` zůstal.
+- **`RawSnapshotReader` je vázaný na zdroj**: `forSource()` vrací čtenáře
+  a spojení dává `connection()`. Bez vazby by `attachmentPath()` neměla kód
+  zdroje.
+- **Klient běží s `--binary-mode` a čte jen dočasný option file**
+  (`--defaults-file`). Zadání to neříká; bez toho by dump mohl spouštět
+  příkazy klienta (`system`) a cizí `~/.my.cnf` podstrčit jiný účet.
+- **Grant na surovou databázi má escapovaný název** (`a\_b`). Bez escapu
+  je `_` v `GRANT` zástupný znak.
+- **Zbytek po zabitém načtení** (snímek `loading`) uklidí další `raw-load`
+  téhož zdroje pod zámkem.
 
 ## Otevřené otázky
 

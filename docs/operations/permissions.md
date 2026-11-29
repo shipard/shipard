@@ -46,6 +46,7 @@ V dalším textu **shipard-user** = ten správný uživatel pro aktuální mód.
 | `/opt/shipard/data-sources/<id>/secrets/db.password`, `mail-relay.password`, `oidc-<id>.client-secret` | shipard-user | shipard-user | `0600` | tajemství konfigurace zdroje dat ([secrets.md](secrets.md) §5, #126 B1); hlídá rekurzivní kontrola `secrets/` |
 | `/opt/shipard/data-sources/<id>/tmp/` | shipard-user | shipard-user | `0700` | (volitelné — zakládá první zapisovatel) privátní dočasné soubory: krátce žijící tajemství, která knihovna umí číst jen ze souboru (dešifrovaný pokladní klíč doplňku Evidence tržeb, #171 U1). Obsah nejvýš `0600`, nic v něm nemá přežít požadavek — nikdy systémový `/tmp` |
 | `/opt/shipard/data-sources/<id>/att/` | shipard-user | shipard-user | `0750` | uploady |
+| `/opt/shipard/data-sources/<id>/raw/` | shipard-user | shipard-user | `0750` | surová vrstva importu — přílohy zdroje převodu a seznamy snímků ([`../raw-layer.md`](../raw-layer.md)) |
 | `/opt/shipard/data-sources/<id>/branding/` | shipard-user | shipard-user | `0750` | loga, avatary |
 | `/opt/shipard/data-sources/<id>/cache/` | shipard-user | shipard-user | `0750` | |
 | `/opt/shipard/data-sources/<id>/cache/thumbnails/` | shipard-user | shipard-user | `0750` | |
@@ -172,7 +173,7 @@ hlásí jako varování s radou spustit `sudo shpd-server doctor`.
 
 ### Recursive ownership
 
-Adresáře `log/`, `config/configuration/`, `att/`, `branding/`, `cache/` a `secrets/` mají
+Adresáře `log/`, `config/configuration/`, `att/`, `raw/`, `branding/`, `cache/` a `secrets/` mají
 **rekurzivní kontrolu vlastnictví** — `doctor` projde jejich obsah a hlásí
 ownership mismatches u všech souborů (i v nested adresářích). `fix-permissions`
 je rekurzivně chownuje.

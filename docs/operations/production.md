@@ -319,6 +319,11 @@ Předpoklady, aby to fungovalo:
   šifrovaných dat** (API klíče, tokeny) daného DS. Tarball adresáře DS
   klíč zahrnuje; po obnově ověř permissions a spusť `shpd-ds
   ds-secrets-health`. Detaily v [`secrets.md`](secrets.md).
+- **Surová vrstva importu** (surové databáze `<db>__raw_<n>` a adresář
+  `raw/` zdroje dat): dokud zdrojový systém běží, do běžných záloh
+  **nemusí** — dá se vyrobit znovu. **Po vypnutí zdroje je jedinou kopií
+  a zálohovat se musí, včetně hardlinků** (#185 D24,
+  [`../raw-layer.md`](../raw-layer.md) kap. 11).
 - **Logy:** `/opt/shipard/log/shipard.log` (viz [`../logging.md`](../logging.md)).
 - **Firewall:** ven vystav jen 80/443 (a SSH). PHP-FPM socket je lokální.
 - **Cron:** všechny periodické úlohy (outbox worker, alerts runner,
