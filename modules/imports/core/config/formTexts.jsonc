@@ -1,0 +1,74 @@
+{
+    // imports.core.formTexts
+    //
+    // Texty prvků formulářů sekce „Import dat“ (#150 D87, #185 U9) — čte
+    // `TableForm::formText()` ze sekce `texts`. Holé `name` je anglická
+    // varianta a shoduje se s fallbackem v PHP znak po znaku. Názvy
+    // formulářů a tabů sem zatím nepatří (#154).
+    "texts": {
+
+        // --- zdroj převodu (SourceForm) ---
+        "source.yearOption": {
+            "name": "{name} ({from} – {to}), documents: {count}",
+            "name:cs": "{name} ({from} – {to}), dokladů: {count}",
+            "name:en": "{name} ({from} – {to}), documents: {count}"
+        },
+        "source.wholeHistory": {
+            "name": "Not chosen — the whole history",
+            "name:cs": "Nezvoleno — celá historie",
+            "name:en": "Not chosen — the whole history"
+        },
+        "source.yearHint": {
+            "name": "The converted period starts with this year. Values of the maps unused since then get the proposal not to convert. Saving refreshes the maps.",
+            "name:cs": "Tímto rokem začíná převáděné období. Hodnoty map, které se od té doby nepoužily, dostanou návrh „nepřevádět“. Uložení obnoví mapy.",
+            "name:en": "The converted period starts with this year. Values of the maps unused since then get the proposal not to convert. Saving refreshes the maps."
+        },
+        "source.noConnectorHint": {
+            "name": "The source kind has no connector in this data source, so its fiscal years are not known. Enable the module that declares the connector.",
+            "name:cs": "Druh zdroje nemá v tomto zdroji dat konektor, takže jeho fiskální roky nejsou známé. Zapni modul, který konektor deklaruje.",
+            "name:en": "The source kind has no connector in this data source, so its fiscal years are not known. Enable the module that declares the connector."
+        },
+        "source.noSnapshotHint": {
+            "name": "The source has no active snapshot, so its fiscal years are not known. Load a snapshot first.",
+            "name:cs": "Zdroj nemá aktivní snímek, takže jeho fiskální roky nejsou známé. Nejdřív načti snímek.",
+            "name:en": "The source has no active snapshot, so its fiscal years are not known. Load a snapshot first."
+        },
+
+        // --- mapa a položka mapy (MapForm, MapEntryForm) ---
+        "label.map": {
+            "name": "Map",
+            "name:cs": "Mapa",
+            "name:en": "Map"
+        },
+        "label.source": {
+            "name": "Import source",
+            "name:cs": "Zdroj převodu",
+            "name:en": "Import source"
+        },
+        "label.targetTable": {
+            "name": "Target table",
+            "name:cs": "Cílová tabulka",
+            "name:en": "Target table"
+        },
+        "label.sourceKey": {
+            "name": "Source key",
+            "name:cs": "Klíč ve zdroji",
+            "name:en": "Source key"
+        },
+        "label.sourceLabel": {
+            "name": "Source label",
+            "name:cs": "Popis ve zdroji",
+            "name:en": "Source label"
+        },
+        "map.defaultTargetHint": {
+            "name": "Used only with the policy Use the default target. Pick a record of the target table or type its key with the at sign.",
+            "name:cs": "Použije se jen u politiky Použít výchozí cíl. Vyber záznam cílové tabulky, nebo napiš jeho klíč se zavináčem.",
+            "name:en": "Used only with the policy Use the default target. Pick a record of the target table or type its key with the at sign."
+        },
+        "entry.targetHint": {
+            "name": "Fill in with the action Map to the target: pick a record of the target table or type its key with the at sign. Saving a change approves the entry.",
+            "name:cs": "Vyplň u akce Převést na cíl: vyber záznam cílové tabulky, nebo napiš jeho klíč se zavináčem. Uložení změny položku schválí.",
+            "name:en": "Fill in with the action Map to the target: pick a record of the target table or type its key with the at sign. Saving a change approves the entry."
+        }
+    }
+}

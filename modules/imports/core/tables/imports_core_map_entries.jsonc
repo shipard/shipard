@@ -17,8 +17,6 @@
     // V `keepOnReset` spolu s tabulkou map.
 
     "displayPattern": "{source_key}",
-    // Do navigace až s viewerem sekce „Import dat“.
-    "hideFromNavigation": true,
     "adminOnly": true,
     "systemManaged": true,
 

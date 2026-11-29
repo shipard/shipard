@@ -1,0 +1,337 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Module\Imports\Core\Ui;
+
+use Shipard\Core\Database\SearchCondition;
+use Shipard\Core\Viewer\Detail\DetailHeader;
+use Shipard\Module\Imports\Core\Connector\SourceStats;
+use Shipard\Module\Imports\Core\Maps\EntryProposer;
+use Shipard\Module\Imports\Core\Maps\MapStore;
+use Shipard\Module\Imports\Core\Raw\RawRegistry;
+
+/**
+ * Položky map převodu (sekce Import dat, #185 D34, task U9): hodnota zdroje
+ * (klíč, popis), její použití v převáděném období, navržená nebo schválená
+ * akce s cílem, stav a kdo a proč to navrhl. Výchozí layout je tabulka.
+ *
+ * Důvod návrhu heuristiky se neukládá — skládá se tady z `proposed_by`
+ * a statistiky v jazyce uživatele; uložený `reason` je volný text (AI).
+ */
+class MapEntriesViewer extends ImportsViewerBase
+{
+    private const string STATES = 'imports.core.entryStates';
+    private const string ACTIONS = 'imports.core.entryActions';
+    private const string PROPOSERS = 'imports.core.entryProposers';
+
+    private const string SELECT = 'SELECT e.*, m.`map_id`, m.`target_table`, m.`source` AS `source_id`,'
+        . ' s.`code` AS `source_code`, s.`source_kind`, u.`full_name` AS `approver_name`, u.`login` AS `approver_login`'
+        . ' FROM `' . MapStore::ENTRIES . '` e'
+        . ' JOIN `' . MapStore::MAPS . '` m ON m.`id` = e.`map`'
+        . ' JOIN `' . RawRegistry::SOURCES . '` s ON s.`id` = m.`source`'
+        . ' LEFT JOIN `core_system_users` u ON u.`id` = e.`approved_by`';
+
+    public function selectRows(?string $search, array $filters, int $pageNumber): array
+    {
+        $conditions = [];
+        $params = [];
+        foreach (self::filterValues($filters) as $id => $value) {
+            if ($id === 'map') {
+                $conditions[] = 'e.`map` = %i';
+                $params[] = (int) $value;
+            } elseif ($id === 'state') {
+                $conditions[] = 'e.`state` = %s';
+                $params[] = $value;
+            } elseif ($id === 'action') {
+                $conditions[] = 'e.`action` = %s';
+                $params[] = $value;
+            } elseif ($id === 'used_in_period' || $id === 'present') {
+                $conditions[] = 'e.`' . $id . '` = %i';
+                $params[] = $value === '1' ? 1 : 0;
+            }
+        }
+        if ($search !== null && $search !== '') {
+            [$searchSql, $searchParams] = SearchCondition::anyContains(
+                ['e.`source_key`', 'e.`source_label`', 'e.`target_ref`'],
+                $search,
+            );
+            if ($searchSql !== '') {
+                $conditions[] = $searchSql;
+                $params = array_merge($params, $searchParams);
+            }
+        }
+
+        $sql = self::SELECT . ($conditions !== [] ? ' WHERE ' . implode(' AND ', $conditions) : '')
+            . ' ORDER BY s.`code`, m.`id`, e.`source_key`';
+        [$offset, $limit] = $this->buildPaginationLimit($pageNumber);
+        $sql .= ' LIMIT ' . $offset . ', ' . $limit;
+
+        return $this->withTargetLabels($this->db->fetchAll($sql, ...$params));
+    }
+
+    public function renderRow(array $rowData): array
+    {
+        $stats = self::stats($rowData);
+        $stateStyle = $this->enumStyle(self::STATES, (string) $rowData['state']);
+
+        $t2 = [['text' => (string) $rowData['source_key'], 'class' => 'muted'], $this->stateSpan($rowData)];
+        $decision = $this->decisionText($rowData);
+        if ($decision !== '') {
+            $t2[] = ['text' => $decision];
+        }
+        if ((int) ($rowData['present'] ?? 1) === 0) {
+            $t2[] = ['text' => $this->text('entry.absent', 'not in the snapshot'), 'class' => 'muted'];
+        }
+
+        $t3 = [$this->mapName((string) $rowData['source_kind'], (string) $rowData['map_id'])];
+        $t3[] = $this->text('entry.usedTimes', 'Used: {count}', ['count' => $stats->count]);
+        $reason = $this->reason($rowData, $stats);
+        if ($reason !== '') {
+            $t3[] = $reason;
+        }
+
+        return [
+            'id'         => (int) $rowData['id'],
+            't1'         => $this->title($rowData),
+            'i1'         => $this->formatDate($stats->lastUse ?? $stats->lastUseTotal),
+            't2'         => $t2,
+            't3'         => implode(' • ', $t3),
+            'stateStyle' => $stateStyle,
+        ];
+    }
+
+    public function getGridColumns(): ?array
+    {
+        return [
+            ['id' => 'key', 'label' => $this->columnLabel('source_key', 'Source key'), 'width' => 120],
+            ['id' => 'label', 'label' => $this->columnLabel('source_label', 'Source label'), 'grow' => true],
+            ['id' => 'count', 'label' => $this->text('column.count', 'Uses'), 'width' => 70, 'align' => 'right'],
+            ['id' => 'amount', 'label' => $this->text('column.amount', 'Turnover'), 'width' => 120, 'align' => 'right'],
+            ['id' => 'last_use', 'label' => $this->text('column.lastUse', 'Last use'), 'width' => 100],
+            ['id' => 'action', 'label' => $this->columnLabel('action', 'Action'), 'width' => 130],
+            ['id' => 'target', 'label' => $this->columnLabel('target_ref', 'Target'), 'grow' => true],
+            ['id' => 'state', 'label' => $this->columnLabel('state', 'State'), 'width' => 110],
+            ['id' => 'proposer', 'label' => $this->columnLabel('proposed_by', 'Proposed by'), 'width' => 130],
+            ['id' => 'reason', 'label' => $this->columnLabel('reason', 'Reason'), 'grow' => true],
+        ];
+    }
+
+    public function getDefaultLayout(): string
+    {
+        return 'grid';
+    }
+
+    public function renderGridRow(array $rowData): array
+    {
+        $stats = self::stats($rowData);
+        $label = [['text' => $this->title($rowData)]];
+        if ((int) ($rowData['present'] ?? 1) === 0) {
+            $label[] = ['text' => $this->text('entry.absent', 'not in the snapshot'), 'class' => 'muted'];
+        }
+
+        return [
+            'id'         => (int) $rowData['id'],
+            'stateStyle' => $this->enumStyle(self::STATES, (string) $rowData['state']),
+            'cells'      => [
+                'key'      => ['text' => (string) $rowData['source_key'], 'class' => 'primary'],
+                'label'    => $label,
+                'count'    => $this->count($stats->count),
+                'amount'   => $stats->amount === null ? null : ['text' => $this->money($stats->amount), 'class' => 'amount'],
+                'last_use' => $this->formatDate($stats->lastUse ?? $stats->lastUseTotal),
+                'action'   => $this->enumLabel(self::ACTIONS, $rowData['action'] ?? null),
+                'target'   => $this->targetSpans($rowData),
+                'state'    => $this->stateSpan($rowData),
+                'proposer' => $this->enumLabel(self::PROPOSERS, $rowData['proposed_by'] ?? null),
+                'reason'   => $this->reason($rowData, $stats),
+            ],
+        ];
+    }
+
+    public function getFilters(): array
+    {
+        $maps = [];
+        foreach ($this->db->fetchAll(
+            'SELECT m.`id`, m.`map_id`, s.`code`, s.`source_kind` FROM `' . MapStore::MAPS . '` m'
+            . ' JOIN `' . RawRegistry::SOURCES . '` s ON s.`id` = m.`source` ORDER BY s.`code`, m.`id`',
+        ) as $row) {
+            $maps[] = [
+                'value' => (int) $row['id'],
+                'label' => $this->mapName((string) $row['source_kind'], (string) $row['map_id']) . ' · ' . $row['code'],
+            ];
+        }
+        return [
+            ['id' => 'map', 'label' => $this->columnLabel('map', 'Map'), 'type' => 'select', 'options' => $maps],
+            ['id' => 'state', 'label' => $this->columnLabel('state', 'State'), 'type' => 'select', 'options' => $this->enumOptions(self::STATES)],
+            ['id' => 'action', 'label' => $this->columnLabel('action', 'Action'), 'type' => 'select', 'options' => $this->enumOptions(self::ACTIONS)],
+            ['id' => 'used_in_period', 'label' => $this->columnLabel('used_in_period', 'Used in the period'), 'type' => 'select', 'options' => $this->yesNoOptions()],
+            ['id' => 'present', 'label' => $this->columnLabel('present', 'In the snapshot'), 'type' => 'select', 'options' => $this->yesNoOptions()],
+        ];
+    }
+
+    protected function loadDetailRecord(int $recordId): ?array
+    {
+        $row = $this->db->fetchRow(self::SELECT . ' WHERE e.`id` = %i', $recordId);
+        return $row === null ? null : $this->withTargetLabels([$row])[0];
+    }
+
+    protected function detailHeader(array $record): DetailHeader
+    {
+        $title = $this->title($record);
+        $key = (string) $record['source_key'];
+        return new DetailHeader($title, $title !== $key ? $key : null);
+    }
+
+    protected function detailBadges(array $record): array
+    {
+        $state = (string) $record['state'];
+        return [['label' => $this->enumLabel(self::STATES, $state), 'style' => $this->enumStyle(self::STATES, $state)]];
+    }
+
+    protected function detailTabs(array $record): array
+    {
+        $stats = self::stats($record);
+
+        $decision = [];
+        $this->addItem($decision, $this->columnLabel('action', 'Action'), $this->enumLabel(self::ACTIONS, $record['action'] ?? null));
+        $target = trim((string) ($record['target_ref'] ?? ''));
+        if ($target !== '') {
+            $this->addItem(
+                $decision,
+                $this->columnLabel('target_ref', 'Target'),
+                $record['target_label'] ?? $this->text('target.missing', '{target} — not in the data source', ['target' => $target]),
+            );
+        }
+        $this->addItem($decision, $this->columnLabel('proposed_by', 'Proposed by'), $this->enumLabel(self::PROPOSERS, $record['proposed_by'] ?? null));
+        $this->addItem($decision, $this->columnLabel('reason', 'Reason'), $this->reason($record, $stats));
+        $approver = trim((string) ($record['approver_name'] ?? '')) ?: trim((string) ($record['approver_login'] ?? ''));
+        $this->addItem($decision, $this->columnLabel('approved_by', 'Approved by'), $approver);
+        $this->addItem($decision, $this->columnLabel('approved_at', 'Approved at'), $this->formatDateTime($record['approved_at'] ?? null));
+
+        $period = [];
+        $this->addItem($period, $this->text('column.count', 'Uses'), $this->count($stats->count));
+        $this->addItem($period, $this->text('column.amount', 'Turnover'), $stats->amount === null ? null : $this->money($stats->amount));
+        $this->addItem($period, $this->text('stats.firstUse', 'First use'), $this->formatDate($stats->firstUse));
+        $this->addItem($period, $this->text('column.lastUse', 'Last use'), $this->formatDate($stats->lastUse));
+
+        $history = [];
+        $this->addItem($history, $this->text('column.count', 'Uses'), $this->count($stats->countTotal));
+        $this->addItem($history, $this->text('column.lastUse', 'Last use'), $this->formatDate($stats->lastUseTotal));
+        $this->addItem($history, $this->columnLabel('present', 'In the snapshot'), $this->yesNoText((int) ($record['present'] ?? 1) === 1));
+
+        $map = [];
+        $this->addItem($map, $this->columnLabel('map', 'Map'), $this->mapName((string) $record['source_kind'], (string) $record['map_id']));
+        $this->addItem($map, $this->columnLabel('source', 'Import source', MapStore::MAPS), (string) $record['source_code']);
+        $this->addItem($map, $this->columnLabel('target_table', 'Target table', MapStore::MAPS), $this->tableName((string) $record['target_table']));
+
+        return [$this->propertiesTab([
+            ['title' => $this->text('group.decision', 'Decision'), 'items' => $decision],
+            ['title' => $this->text('group.period', 'Use in the converted period'), 'items' => $period],
+            ['title' => $this->text('group.history', 'Whole history'), 'items' => $history],
+            ['title' => $this->text('group.map', 'Map'), 'items' => $map],
+        ])];
+    }
+
+    // ── Pomocníci ──────────────────────────────────────────────────────────
+
+    /**
+     * Doplní řádkům popisek cílového záznamu (`target_label`) — jeden dotaz
+     * na cílovou tabulku za stránku.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    private function withTargetLabels(array $rows): array
+    {
+        $refs = [];
+        foreach ($rows as $row) {
+            $ref = trim((string) ($row['target_ref'] ?? ''));
+            if ($ref !== '') {
+                $refs[(string) $row['target_table']][] = $ref;
+            }
+        }
+        $labels = [];
+        foreach ($refs as $table => $tableRefs) {
+            $labels[$table] = $this->targets()->labels($table, array_values(array_unique($tableRefs)), $this->language ?? 'en');
+        }
+        foreach ($rows as &$row) {
+            $row['target_label'] = $labels[(string) $row['target_table']][trim((string) ($row['target_ref'] ?? ''))] ?? null;
+        }
+        unset($row);
+        return $rows;
+    }
+
+    /** @param array<string, mixed> $row */
+    private function title(array $row): string
+    {
+        $label = trim((string) ($row['source_label'] ?? ''));
+        return $label !== '' ? $label : (string) $row['source_key'];
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array{text: string, class: string}
+     */
+    private function stateSpan(array $row): array
+    {
+        $state = (string) $row['state'];
+        return ['text' => $this->enumLabel(self::STATES, $state), 'class' => $this->rowStateClass($this->enumStyle(self::STATES, $state))];
+    }
+
+    /**
+     * Cíl položky: popisek cílového záznamu; reference, kterou cílová
+     * tabulka nezná, je vidět červeně.
+     *
+     * @param array<string, mixed> $row
+     * @return list<array{text: string, class?: string}>|null
+     */
+    private function targetSpans(array $row): ?array
+    {
+        $target = trim((string) ($row['target_ref'] ?? ''));
+        if ($target === '') {
+            return null;
+        }
+        return isset($row['target_label'])
+            ? [['text' => (string) $row['target_label']]]
+            : [['text' => $target, 'class' => 'danger']];
+    }
+
+    /** Akce s cílem jedním textem — pro řádek seznamu. */
+    private function decisionText(array $row): string
+    {
+        $action = $this->enumLabel(self::ACTIONS, $row['action'] ?? null);
+        $target = trim((string) ($row['target_label'] ?? $row['target_ref'] ?? ''));
+        return $target !== '' ? $action . ': ' . $target : $action;
+    }
+
+    /**
+     * Důvod návrhu: u heuristik složený z druhu návrhu a statistiky, jinak
+     * uložený text.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function reason(array $row, SourceStats $stats): string
+    {
+        return match (EntryProposer::tryFrom((string) ($row['proposed_by'] ?? ''))) {
+            EntryProposer::Unused => $stats->lastUseTotal !== null
+                ? $this->text('reason.unusedSince', 'Unused in the converted period (last used {date})', ['date' => (string) $this->formatDate($stats->lastUseTotal)])
+                : $this->text('reason.neverUsed', 'Never used in the source'),
+            EntryProposer::SameCode => $this->text('reason.sameCode', 'Same code in the target'),
+            EntryProposer::Create => $this->text('reason.create', 'Missing in the target — to be created from the source'),
+            default => trim((string) ($row['reason'] ?? '')),
+        };
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function stats(array $row): SourceStats
+    {
+        $raw = $row['stats'] ?? null;
+        $decoded = is_string($raw) && $raw !== '' ? json_decode($raw, true) : $raw;
+        return SourceStats::fromArray(is_array($decoded) ? $decoded : []);
+    }
+
+    private function money(float $amount): string
+    {
+        return number_format($amount, 2, ',', ' ');
+    }
+}

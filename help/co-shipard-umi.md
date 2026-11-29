@@ -102,6 +102,18 @@ Sekce je vidět, jen když je zapnutý doplněk **Budovy** — zapíná ho admin
 
 ---
 
+## Import dat
+
+Sekce je vidět, jen když je zapnutý doplněk **Importy — surová vrstva a převodník**, a jen administrátorovi — zapíná se v **Nastavení aplikace → Aplikace → Doplňky** (viz [Doplňky](doplnky.md)). Připravuje převod dat z jiného systému: **data sama zatím nepřevádí** (viz [Co Shipard dnes neumí](co-dnes-nejde.md)).
+
+| Agenda | Co s ní uděláš | Návod |
+|---|---|---|
+| **Zdroje převodu** | Systémy, ze kterých se do Shipardu převádí. Zdroj vznikne načtením snímku jeho databáze (dělá správce serveru). V detailu vidíš snímky a mapy; ve formuláři zvolíš **První převáděný rok** — nabídka ukazuje roky zdroje s počtem dokladů — a akcí **Obnovit mapy** přepočítáš mapy podle aktuálního snímku. Detail upozorní, když zdroji chybí konektor nebo když rok není zvolený | — |
+| **Mapy** | Oblasti hodnot zdroje (střediska, bankovní účty, účty…), každá s cílovým číselníkem v Shipardu a s počty položek **Nezmapováno**, **Navrženo** a **Schváleno**. Ve formuláři zvolíš, co se stane s hodnotami bez cíle: **Nepřevést a ohlásit**, **Mapu nepoužívat**, **Použít výchozí cíl**, nebo **Stejný kód, pokud existuje**. Návrhy schválíš hromadně: **Schválit návrhy „stejný kód“**, **„nepoužito“** a **„založit“** — potvrzení ukáže, kolika položek se to týká | — |
+| **Položky map** | Jednotlivé hodnoty zdroje: klíč a popis, kolikrát a kdy se v převáděném období použily, navržená akce (**Převést na cíl**, **Založit v cíli**, **Nepřevádět**), cíl, stav a důvod návrhu. Návrh **Schválíš**, hodnotu vyřadíš akcí **Nepřevádět**, rozhodnutí vrátíš akcí **Zrušit rozhodnutí**; cíl změníš ve formuláři položky. Schválení návrhu **Založit v cíli** rovnou založí záznam v číselníku. Co rozhodneš, další obnova map nepřepíše. Seznam má filtry **Mapa**, **Stav**, **Akce**, **Použito v období** a **Ve snímku** | — |
+
+---
+
 ## Doplňky
 
 Agendy, které většina firem nepoužije. Nejsou zapnuté samy — zapíná

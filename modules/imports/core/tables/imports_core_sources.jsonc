@@ -17,8 +17,6 @@
     // databáze a `raw/`, které popisuje.
 
     "displayPattern": "{code}",
-    // Do navigace až s viewerem sekce „Import dat“.
-    "hideFromNavigation": true,
     "adminOnly": true,
     "systemManaged": true,
 

@@ -145,6 +145,6 @@ Odkaz u ID vede na `README.md` modulu; modul bez něj odkazuje na svůj
 |-------|-------|-------|
 | [`economy.salesRegistration`](economy/salesRegistration/README.md) | Evidence tržeb | Evidence tržeb u správce daně (česká EET 2.0): registrace, evidenční jednotky, pokladní certifikát, pojistka serveru a odesílání zpráv |
 | [`facility.buildings`](facility/buildings/README.md) | Budovy | Správa budovy: nájemní smlouvy s místy, druhy smluv a jejich číslování, periodická fakturace smluv |
-| [`imports.core`](imports/core/README.md) | Importy — surová vrstva | Surová vrstva importu z cizích systémů: snímky databáze zdroje nahrané jen ke čtení vedle zdroje dat, jejich evidence a kontrola úplnosti příloh |
+| [`imports.core`](imports/core/README.md) | Importy — surová vrstva a převodník | Import dat z cizích systémů: snímky databáze zdroje nahrané jen ke čtení vedle zdroje dat (surová vrstva) a převodník — konektory, mapy hodnot zdroje na záznamy zdroje dat, návrhy a jejich schvalování |
 
 <!-- MODULY:END -->

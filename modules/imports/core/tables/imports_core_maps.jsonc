@@ -16,8 +16,6 @@
     // V `keepOnReset`: převodník je recept a přestavbu musí přežít.
 
     "displayPattern": "{map_id}",
-    // Do navigace až s viewerem sekce „Import dat“.
-    "hideFromNavigation": true,
     "adminOnly": true,
     "systemManaged": true,
 

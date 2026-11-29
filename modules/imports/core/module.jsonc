@@ -1,4 +1,8 @@
 {
+    // Převodník nad surovou vrstvou (#185 D23, D29–D35, D38): konektory přes
+    // bod rozšíření `importConnectors`, mapy a jejich položky s návrhy
+    // a schvalováním, sekce „Import dat“ — viz docs/import-converter.md.
+    //
     // Surová vrstva importu z cizích systémů (#185 D2, D17–D24, D26–D28):
     // kompletní snímek databáze zdroje nahraný do samostatné databáze jen ke
     // čtení, evidence snímků a kontrola úplnosti příloh. Převody (číselníky,
@@ -6,12 +10,12 @@
     // `Raw\RawSnapshotReader`. Specifika konkrétního zdroje (profil, popis
     // struktury, převody) žijí v privátním modulu (D26).
     "id": "imports.core",
-    "name": "Imports — raw layer",
-    "name:cs": "Importy — surová vrstva",
-    "name:en": "Imports — raw layer",
-    "description": "Raw layer of imports from other systems: database snapshots loaded read-only next to the data source, their register and the completeness check of attachments",
-    "description:cs": "Surová vrstva importu z cizích systémů: snímky databáze zdroje nahrané jen ke čtení vedle zdroje dat, jejich evidence a kontrola úplnosti příloh",
-    "description:en": "Raw layer of imports from other systems: database snapshots loaded read-only next to the data source, their register and the completeness check of attachments",
+    "name": "Imports — raw layer and converter",
+    "name:cs": "Importy — surová vrstva a převodník",
+    "name:en": "Imports — raw layer and converter",
+    "description": "Import of data from other systems: database snapshots loaded read-only next to the data source (raw layer) and the converter — connectors, maps of source values to records of the data source, proposals and their approval",
+    "description:cs": "Import dat z cizích systémů: snímky databáze zdroje nahrané jen ke čtení vedle zdroje dat (surová vrstva) a převodník — konektory, mapy hodnot zdroje na záznamy zdroje dat, návrhy a jejich schvalování",
+    "description:en": "Import of data from other systems: database snapshots loaded read-only next to the data source (raw layer) and the converter — connectors, maps of source values to records of the data source, proposals and their approval",
 
     // Doplněk (#170): mimo install.base, zapíná se ve zdroji dat
     // (`shpd-ds ds-module enable imports.core`).
@@ -52,9 +56,63 @@
         "Shipard\\Module\\Imports\\Core\\Command\\ImportMapsRefreshCommand"
     ],
 
-    // Uložení z formuláře = rozhodnutí člověka (#185 U7): politika mapy
-    // a ruční cíl položky. Řádky zakládá jen obnova map.
+    // Sekce „Import dat“ v postranním panelu (#185 D32, U9) — jen se
+    // zapnutým doplňkem a jen pro správce zdroje dat (tabulky jsou
+    // `adminOnly`, viewery také).
+    "navSections": [
+        { "id": "imports", "name": "Data import", "name:cs": "Import dat", "name:en": "Data import", "icon": "cloud-download", "order": 45 }
+    ],
+
+    "viewers": [
+        {
+            "id": "imports.core.sources",
+            "name": "Import sources",
+            "name:cs": "Zdroje převodu",
+            "name:en": "Import sources",
+            "icon": "database",
+            "table": "imports_core_sources",
+            "class": "Shipard\\Module\\Imports\\Core\\Ui\\SourcesViewer",
+            "navSection": "imports",
+            "navOrder": 10,
+            "adminOnly": true
+        },
+        {
+            "id": "imports.core.maps",
+            "name": "Maps",
+            "name:cs": "Mapy",
+            "name:en": "Maps",
+            "icon": "shuffle",
+            "table": "imports_core_maps",
+            "class": "Shipard\\Module\\Imports\\Core\\Ui\\MapsViewer",
+            "navSection": "imports",
+            "navOrder": 20,
+            "adminOnly": true
+        },
+        {
+            "id": "imports.core.mapEntries",
+            "name": "Map entries",
+            "name:cs": "Položky map",
+            "name:en": "Map entries",
+            "icon": "list",
+            "table": "imports_core_map_entries",
+            "class": "Shipard\\Module\\Imports\\Core\\Ui\\MapEntriesViewer",
+            "navSection": "imports",
+            "navOrder": 30,
+            "adminOnly": true
+        }
+    ],
+
+    "forms": [
+        { "table": "imports_core_sources",     "class": "Shipard\\Module\\Imports\\Core\\Ui\\SourceForm" },
+        { "table": "imports_core_maps",        "class": "Shipard\\Module\\Imports\\Core\\Ui\\MapForm" },
+        { "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Ui\\MapEntryForm" }
+    ],
+
+    // Uložení z formuláře = rozhodnutí člověka (#185 U4, U7): první
+    // převáděný rok zdroje, politika mapy a ruční cíl položky. Řádky
+    // zakládá jen načtení snímku a obnova map.
     "documentClasses": [
+        { "table": "imports_core_sources",     "class": "Shipard\\Module\\Imports\\Core\\Maps\\SourceDocument" },
         { "table": "imports_core_maps",        "class": "Shipard\\Module\\Imports\\Core\\Maps\\MapDocument" },
         { "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Maps\\MapEntryDocument" }
     ],
@@ -115,7 +173,17 @@
             "file": "config/entryProposers.jsonc"
         },
         {
-            // Texty mimo viewer a formulář (kontrola před vypnutím doplňku).
+            // Popisky viewerů sekce „Import dat“.
+            "id": "imports.core.viewerLabels",
+            "file": "config/viewerLabels.jsonc"
+        },
+        {
+            // Texty prvků formulářů sekce „Import dat“.
+            "id": "imports.core.formTexts",
+            "file": "config/formTexts.jsonc"
+        },
+        {
+            // Texty mimo viewer a formulář (akce záznamu, kontrola před vypnutím).
             "id": "imports.core.texts",
             "file": "config/texts.jsonc"
         }

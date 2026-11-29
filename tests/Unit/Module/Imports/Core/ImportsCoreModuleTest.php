@@ -73,12 +73,13 @@ class ImportsCoreModuleTest extends TestCase
 
     public function testTablesAreWrittenOnlyByTheApplication(): void
     {
-        foreach (['imports_core_sources', 'imports_core_snapshots'] as $name) {
+        foreach (ModuleDefinition::fromArray(self::module())->tables as $name) {
             $table = self::table($name);
             $this->assertTrue($table['systemManaged'], $name);
             $this->assertTrue($table['adminOnly'], $name);
-            $this->assertTrue($table['hideFromNavigation'], $name);
         }
+        // Snímky nemají vlastní viewer — ukazuje je detail zdroje převodu.
+        $this->assertTrue(self::table('imports_core_snapshots')['hideFromNavigation']);
 
         $sources = self::table('imports_core_sources');
         $columns = array_column($sources['columns'], null, 'id');

@@ -1,0 +1,55 @@
+{
+    // imports.core.viewerLabels — popisky viewerů sekce „Import dat“ (#185
+    // U9): zdroje převodu, mapy a položky map. Plochý katalog
+    // `{<klíč>: {name}}`, viewery ho čtou přes ImportsViewerBase::text(klíč,
+    // anglický fallback); popisky shodné se sloupcem tabulky jdou z definice
+    // tabulky (`columnLabel()`), Ano / Ne ze sdíleného katalogu jádra.
+    // Holé `name` = anglický fallback v PHP, znak po znaku.
+
+    // --- seznam a detail zdrojů převodu (SourcesViewer) ---
+    "source.noConnector": { "name": "connector missing", "name:cs": "chybí konektor", "name:en": "connector missing" },
+    "source.snapshotOf": { "name": "Snapshot of {date}", "name:cs": "Snímek z {date}", "name:en": "Snapshot of {date}" },
+    "source.noSnapshot": { "name": "No active snapshot", "name:cs": "Bez aktivního snímku", "name:en": "No active snapshot" },
+    "source.mapsCount": { "name": "Maps: {count}", "name:cs": "Map: {count}", "name:en": "Maps: {count}" },
+    "group.source": { "name": "Source", "name:cs": "Zdroj", "name:en": "Source" },
+    "group.conversion": { "name": "Conversion", "name:cs": "Převod", "name:en": "Conversion" },
+    "tab.snapshots": { "name": "Snapshots", "name:cs": "Snímky", "name:en": "Snapshots" },
+    "tab.maps": { "name": "Maps", "name:cs": "Mapy", "name:en": "Maps" },
+    "empty.snapshots": { "name": "The source has no snapshot yet.", "name:cs": "Zdroj zatím nemá žádný snímek.", "name:en": "The source has no snapshot yet." },
+    "empty.maps": { "name": "No maps yet — refresh the maps of the source.", "name:cs": "Zatím žádné mapy — obnov mapy zdroje.", "name:en": "No maps yet — refresh the maps of the source." },
+    "notice.noConnector": { "name": "The source kind {kind} has no connector in this data source — maps cannot be refreshed. Enable the module that declares the connector.", "name:cs": "Druh zdroje {kind} nemá v tomto zdroji dat konektor — mapy nejdou obnovit. Zapni modul, který konektor deklaruje.", "name:en": "The source kind {kind} has no connector in this data source — maps cannot be refreshed. Enable the module that declares the connector." },
+    "notice.noFirstYear": { "name": "The first converted year is not chosen — the usage statistics of the maps cover the whole history.", "name:cs": "První převáděný rok není zvolený — statistika použití map se počítá za celou historii.", "name:en": "The first converted year is not chosen — the usage statistics of the maps cover the whole history." },
+    "notice.stalePeriod": { "name": "The maps hold statistics of a different period than the first converted year gives — refresh the maps.", "name:cs": "Mapy mají statistiku za jiné období, než dává první převáděný rok — obnov mapy.", "name:en": "The maps hold statistics of a different period than the first converted year gives — refresh the maps." },
+
+    // --- seznam a detail map (MapsViewer) ---
+    "map.unmapped": { "name": "Unmapped: {count}", "name:cs": "Nezmapováno: {count}", "name:en": "Unmapped: {count}" },
+    "map.proposed": { "name": "Proposed: {count}", "name:cs": "Navrženo: {count}", "name:en": "Proposed: {count}" },
+    "map.approved": { "name": "Approved: {count}", "name:cs": "Schváleno: {count}", "name:en": "Approved: {count}" },
+    "count.total": { "name": "Entries", "name:cs": "Položek", "name:en": "Entries" },
+    "count.unmapped": { "name": "Unmapped", "name:cs": "Nezmapováno", "name:en": "Unmapped" },
+    "count.proposed": { "name": "Proposed", "name:cs": "Navrženo", "name:en": "Proposed" },
+    "count.approved": { "name": "Approved", "name:cs": "Schváleno", "name:en": "Approved" },
+    "count.absent": { "name": "Missing in the snapshot", "name:cs": "Chybí ve snímku", "name:en": "Missing in the snapshot" },
+    "group.map": { "name": "Map", "name:cs": "Mapa", "name:en": "Map" },
+    "group.entries": { "name": "Entries", "name:cs": "Položky", "name:en": "Entries" },
+    "group.refresh": { "name": "Refresh", "name:cs": "Obnova", "name:en": "Refresh" },
+    "period.wholeHistory": { "name": "the whole history", "name:cs": "celá historie", "name:en": "the whole history" },
+    "notice.mapWithoutConnector": { "name": "The connector of the source does not define this map any more — it cannot be refreshed.", "name:cs": "Konektor zdroje tuhle mapu už nedefinuje — obnovit ji nejde.", "name:en": "The connector of the source does not define this map any more — it cannot be refreshed." },
+    "action.openEntries": { "name": "Open entries", "name:cs": "Otevřít položky", "name:en": "Open entries" },
+
+    // --- seznam a detail položek map (MapEntriesViewer) ---
+    "entry.absent": { "name": "not in the snapshot", "name:cs": "není ve snímku", "name:en": "not in the snapshot" },
+    "entry.usedTimes": { "name": "Used: {count}", "name:cs": "Použito: {count}", "name:en": "Used: {count}" },
+    "column.count": { "name": "Uses", "name:cs": "Použití", "name:en": "Uses" },
+    "column.amount": { "name": "Turnover", "name:cs": "Obrat", "name:en": "Turnover" },
+    "column.lastUse": { "name": "Last use", "name:cs": "Poslední použití", "name:en": "Last use" },
+    "stats.firstUse": { "name": "First use", "name:cs": "První použití", "name:en": "First use" },
+    "group.decision": { "name": "Decision", "name:cs": "Rozhodnutí", "name:en": "Decision" },
+    "group.period": { "name": "Use in the converted period", "name:cs": "Použití v převáděném období", "name:en": "Use in the converted period" },
+    "group.history": { "name": "Whole history", "name:cs": "Celá historie", "name:en": "Whole history" },
+    "target.missing": { "name": "{target} — not in the data source", "name:cs": "{target} — ve zdroji dat není", "name:en": "{target} — not in the data source" },
+    "reason.unusedSince": { "name": "Unused in the converted period (last used {date})", "name:cs": "Nepoužito v převáděném období (naposledy {date})", "name:en": "Unused in the converted period (last used {date})" },
+    "reason.neverUsed": { "name": "Never used in the source", "name:cs": "Ve zdroji nikdy nepoužito", "name:en": "Never used in the source" },
+    "reason.sameCode": { "name": "Same code in the target", "name:cs": "Stejný kód v cíli", "name:en": "Same code in the target" },
+    "reason.create": { "name": "Missing in the target — to be created from the source", "name:cs": "V cíli neexistuje — založit podle zdroje", "name:en": "Missing in the target — to be created from the source" }
+}

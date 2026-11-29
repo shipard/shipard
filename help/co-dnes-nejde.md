@@ -326,6 +326,32 @@ v **Nastavení aplikace** pro to přepínač není.
 
 ---
 
+## Import dat (doplněk)
+
+Doplněk **Importy — surová vrstva a převodník** zatím jen **připravuje**
+převod z jiného systému: v sekci **Import dat** rozhodneš, kam která hodnota
+zdroje patří (**Zdroje převodu**, **Mapy**, **Položky map**).
+
+**Data se zatím nepřevádějí.** Osoby, doklady ani počáteční stavy z map
+nevzniknou — převod sám, jeho náhled a přestavba zdroje dat přijdou později.
+Schválení návrhu **Založit v cíli** ale záznam v číselníku (středisko,
+bankovní účet) založí hned.
+
+**Bez konektoru mapy nevzniknou.** Co zdroj má a jaké jsou jeho hodnoty,
+říká konektor daného systému; ten není součástí Shipardu a doplňuje ho
+správce serveru. Zdroj bez konektoru to ukáže v seznamu i v detailu.
+
+**Snímek zdroje nenahraješ z aplikace.** Načítá ho správce serveru
+z příkazové řádky; v aplikaci je vidět až výsledek.
+
+**Návrhy jsou jen tři:** stejný kód v cíli, nepoužito v převáděném období
+a založit v cíli. AI cíl nenavrhuje a pravidla ani výjimky map zatím nejsou.
+
+**Obnova map běží hned, ne na pozadí.** U velkého zdroje si na výsledek
+akce **Obnovit mapy** a na uložení prvního převáděného roku chvíli počkáš.
+
+---
+
 ## Kde ještě nemusí souhlasit čísla
 
 Správnost čísel je pro nás priorita číslo jedna. Známý případ, kdy

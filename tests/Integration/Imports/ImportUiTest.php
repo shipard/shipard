@@ -1,0 +1,220 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Tests\Integration\Imports;
+
+use Shipard\Api\AuthContext;
+use Shipard\Api\Controller\ViewerController;
+use Shipard\Api\DocumentLoader;
+use Shipard\Api\Request;
+use Shipard\Api\ViewerLoader;
+use Shipard\Core\Config\ConfigRuntime;
+use Shipard\Core\Document\DocumentRegistry;
+use Shipard\Core\Document\TableGateway;
+use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Core\Viewer\ViewerRegistry;
+use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Raw\RawRegistry;
+use Shipard\Module\Imports\Core\Ui\SourceForm;
+
+/**
+ * Sekce „Import dat“ proti skutečné databázi (#185 task U4, U9, U11): výběr
+ * prvního převáděného roku ve formuláři zdroje a jeho uložení, které
+ * přepočítá statistiku map, a viewery zdrojů, map a položek pro správce.
+ */
+class ImportUiTest extends ImportMapsTestCase
+{
+    private const CC = 'costCenters';
+    private const BA = 'bankAccounts';
+
+    private ConfigRuntime $config;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->config = ConfigRuntime::load($this->realDsPath, 'cs');
+    }
+
+    private function prepare(): void
+    {
+        $this->targetCostCenter('A');
+        $this->loadSnapshot();
+        $this->refresher()->refresh($this->code);
+    }
+
+    // ── První převáděný rok ────────────────────────────────────────────────
+
+    /** @return array<string, mixed> prvek výběru roku z definice formuláře */
+    private function yearField(ImportConnectors $connectors): array
+    {
+        $form = new class ('imports_core_sources', $connectors) extends SourceForm {
+            public function __construct(string $table, private readonly ImportConnectors $registry)
+            {
+                parent::__construct($table);
+            }
+
+            protected function connectors(): ImportConnectors
+            {
+                return $this->registry;
+            }
+        };
+        $form->setDb($this->db);
+        $form->setConfig($this->config);
+        $form->setDsConfig($this->dsConfig);
+        $form->setLanguage('cs');
+        $form->setTableDef($this->tables[RawRegistry::SOURCES]);
+
+        $definition = json_decode((string) json_encode($form->buildFormDefinition($this->sourceRow($this->code), false)->toArray()), true);
+        $found = null;
+        $walk = static function (array $node) use (&$walk, &$found): void {
+            if (($node['column'] ?? null) === 'first_fiscal_year') {
+                $found = $node;
+                return;
+            }
+            foreach ($node as $child) {
+                if (is_array($child)) {
+                    $walk($child);
+                }
+            }
+        };
+        $walk($definition);
+        $this->assertNotNull($found, 'pole prvního převáděného roku');
+        return $found;
+    }
+
+    public function testSourceFormOffersTheFiscalYearsOfTheConnector(): void
+    {
+        $this->prepare();
+
+        $field = $this->yearField($this->connectors());
+        $this->assertSame('select', $field['type']);
+        $this->assertEmpty($field['read_only'] ?? false);
+        $this->assertSame(['2022', '2023', '2024'], array_column($field['options'], 'value'));
+        // Každý rok s obdobím a počtem dokladů (D33).
+        $this->assertSame('Rok 2022 (01.01.2022 – 31.12.2022), dokladů: 3', $field['options'][0]['label']);
+        $this->assertStringEndsWith('dokladů: 2', $field['options'][2]['label']);
+
+        // Bez konektoru roky nejsou a pole je jen ke čtení.
+        $field = $this->yearField(new ImportConnectors());
+        $this->assertTrue($field['read_only']);
+        $this->assertSame([], $field['options']);
+    }
+
+    public function testSavingTheFirstYearSetsThePeriodAndRefreshesTheMaps(): void
+    {
+        $this->prepare();
+        $sourceId = (int) $this->sourceRow($this->code)['id'];
+        $gateway = new TableGateway(
+            RawRegistry::SOURCES,
+            $this->db->getDibiConnection(),
+            new DocumentRegistry([[
+                'table' => RawRegistry::SOURCES,
+                'class' => \Shipard\Module\Test\ImportConnector\TestSourceDocument::class,
+            ]]),
+            null,
+            $this->config,
+            $this->dsConfig,
+            tableDef: $this->tables[RawRegistry::SOURCES],
+        );
+        $this->assertSame('proposed/create/-/create', $this->decisions(self::CC)['C']);
+
+        // Rok, který zdroj nemá, neprojde.
+        $unknown = $gateway->saveDocument(['id' => $sourceId, 'first_fiscal_year' => '1999']);
+        $this->assertFalse($unknown->isSuccess());
+        $this->assertSame(['first_fiscal_year', 'year_unknown'], [$unknown->getValidation()->getErrors()[0]->column, $unknown->getValidation()->getErrors()[0]->code]);
+
+        $saved = $gateway->saveDocument(['id' => $sourceId, 'first_fiscal_year' => '2023']);
+        $this->assertTrue($saved->isSuccess(), (string) $saved->getErrorMessage());
+        $source = $this->sourceRow($this->code);
+        $this->assertSame(['2023', '2023-01-01'], [$source['first_fiscal_year'], substr((string) $source['convert_from'], 0, 10)]);
+        // Uložení obnovilo mapy: statistika je za nové období.
+        $this->assertSame('2023-01-01', substr((string) $this->map(self::CC)['period_from'], 0, 10));
+        $this->assertSame('proposed/skip/-/unused', $this->decisions(self::CC)['C']);
+        $this->assertSame('proposed/skip/-/unused', $this->decisions(self::BA)['Z']);
+
+        // Zrušení roku vrací celou historii.
+        $this->assertTrue($gateway->saveDocument(['id' => $sourceId, 'first_fiscal_year' => ''])->isSuccess());
+        $source = $this->sourceRow($this->code);
+        $this->assertSame([null, null], [$source['first_fiscal_year'], $source['convert_from']]);
+        $this->assertNull($this->map(self::CC)['period_from']);
+        $this->assertSame('proposed/create/-/create', $this->decisions(self::CC)['C']);
+
+        // Zdroje zakládá jen načtení snímku.
+        $insert = $gateway->saveDocument(['code' => 'testSystem-manual', 'first_fiscal_year' => '2023']);
+        $this->assertSame('system_managed', $insert->getValidation()->getErrors()[0]->code);
+    }
+
+    // ── Viewery ────────────────────────────────────────────────────────────
+
+    public function testViewersShowSourcesMapsAndEntriesToAnAdministratorOnly(): void
+    {
+        $this->prepare();
+        $resolver = new ModulePathResolver([dirname(__DIR__, 3) . '/modules']);
+        $registry = ViewerLoader::load($this->dsConfig, $resolver, 'cs');
+        $registry->setTables($this->tables);
+        $controller = new ViewerController();
+        $admin = new AuthContext(true, 1, 'session', 'shpd_st_test', isAdmin: true);
+        $rows = function (string $viewer, array $query, AuthContext $auth) use ($controller, $registry): array {
+            $request = Request::fromArray('GET', "/_ui/viewer/{$viewer}/rows", $query, '', []);
+            return $controller->rows($viewer, $request, $auth, $registry, $this->tables, $this->db, $this->config, 'cs')->getPayload();
+        };
+        $sourceId = (int) $this->sourceRow($this->code)['id'];
+        $mapId = (int) $this->map(self::CC)['id'];
+
+        // Tabulky jsou jen pro správce.
+        $denied = $rows('imports.core.mapEntries', [], new AuthContext(true, 2, 'session', 'shpd_st_test', isAdmin: false));
+        $this->assertSame('FORBIDDEN_ADMIN_ONLY', $denied['error']['code']);
+
+        // Zdroj bez konektoru ve zdroji dat to řekne už v seznamu.
+        $source = $this->rowById($rows('imports.core.sources', ['search' => $this->code->code()], $admin), $sourceId);
+        $this->assertContains('chybí konektor', array_column($source['t2'], 'text'));
+
+        // Mapa s návrhy ke schválení.
+        $map = $this->rowById($rows('imports.core.maps', ['filter' => ['source' => (string) $sourceId]], $admin), $mapId);
+        $this->assertContains('Navrženo: 4', array_column($map['t2'], 'text'));
+        $this->assertSame('edit', $map['stateStyle']);
+
+        // Položky v tabulce: statistika, cíl popiskem záznamu a důvod návrhu.
+        $grid = $rows('imports.core.mapEntries', ['layout' => 'grid', 'filter' => ['map' => (string) $mapId]], $admin)['data']['rows'];
+        $cells = [];
+        foreach ($grid as $row) {
+            $cells[substr((string) $row['cells']['key']['text'], strlen($this->prefix))] = $row['cells'];
+        }
+        $this->assertSame(['A', 'B', 'C', 'D'], array_keys($cells));
+        $this->assertSame(['3', '6 500,00', '15.01.2024'], [$cells['A']['count'], $cells['A']['amount']['text'], $cells['A']['last_use']]);
+        $this->assertSame([['text' => $this->prefix . 'A — Target cost center']], $cells['A']['target']);
+        $this->assertSame(['Převést na cíl', 'Stejný kód', 'Stejný kód v cíli'], [$cells['A']['action'], $cells['A']['proposer'], $cells['A']['reason']]);
+        $this->assertSame('V cíli neexistuje — založit podle zdroje', $cells['B']['reason']);
+        $this->assertSame('Ve zdroji nikdy nepoužito', $cells['D']['reason']);
+        $this->assertSame('Navrženo', $cells['D']['state']['text']);
+
+        // Filtr stavu a rozhodnutí bez cíle v datech.
+        $this->store->updateEntry((int) $this->entries(self::CC)['B']['id'], ['state' => 'approved', 'action' => 'map', 'target_ref' => '@' . $this->prefix . 'Q']);
+        $approved = $rows('imports.core.mapEntries', ['layout' => 'grid', 'filter' => ['map' => (string) $mapId, 'state' => 'approved']], $admin)['data']['rows'];
+        $this->assertCount(1, $approved);
+        // Cíl, který cílová tabulka nezná, je vidět červeně.
+        $this->assertSame([['text' => '@' . $this->prefix . 'Q', 'class' => 'danger']], $approved[0]['cells']['target']);
+
+        // Detail zdroje upozorní na chybějící konektor a nezvolený rok.
+        $detail = $controller->detail('imports.core.sources', $sourceId, $admin, $registry, $this->tables, $this->db, $this->config, 'cs',
+            DocumentLoader::load($this->dsConfig, $resolver), $this->dsConfig)->getPayload()['data'];
+        $overview = json_encode($detail, JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('nemá v tomto zdroji dat konektor', (string) $overview);
+        $this->assertStringContainsString('První převáděný rok není zvolený', (string) $overview);
+    }
+
+    /**
+     * @param array<string, mixed> $payload odpověď `rows`
+     * @return array<string, mixed>
+     */
+    private function rowById(array $payload, int $id): array
+    {
+        foreach ($payload['data']['rows'] ?? [] as $row) {
+            if ((int) $row['id'] === $id) {
+                return $row;
+            }
+        }
+        $this->fail("řádek {$id} není ve výpisu: " . json_encode($payload));
+    }
+}
