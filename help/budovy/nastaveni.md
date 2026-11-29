@@ -2,7 +2,7 @@
 title: Druhy smluv a číslování
 summary: Kde upravíš druhy smluv doplňku Budovy, jak napsat vzorec čísla smlouvy, co znamená roční restart, jak druhu nastavit výchozí hodnoty fakturace a šablonu řádků pro nové smlouvy a co se u druhu po potvrzení už nedá změnit.
 keywords: [druhy smluv, druh smlouvy, nový druh smlouvy, typ smlouvy, typ druhu, nastavení budov, nastavení smluv, číslování smluv, číslo smlouvy, vzorec čísla smlouvy, vzorec čísla, kód druhu, restart počítadla, ročně, průběžně, pořadové číslo smlouvy, "%C", "%y", "%Y", "%4", placeholder, ukázka čísla, nejde změnit typ druhu, nejde smazat druh smlouvy, druh používají smlouvy, ukončit platnost druhu, výchozí druhy smluv, kód už má jiný druh, výchozí hodnoty fakturace, typ dokladu druhu, řada dokladů druhu, splatnost, režim DPH, způsob platby, šablona řádků, řádky nové smlouvy, předvyplněné řádky smlouvy, kód DPH nájmu, DPH u bytu, nájem bytu osvobozený, nájem bez DPH, šablonu nejde upravit]
-related: [budovy/smlouvy.md, zakazky/periodicka-fakturace.md, mista/mista-a-druhy-mist.md, co-shipard-umi.md]
+related: [budovy/smlouvy.md, zakazky/periodicka-fakturace.md, mista/mista-a-druhy-mist.md, co-shipard-umi.md, doplnky.md]
 modules: [facility.buildings]
 ---
 
@@ -11,7 +11,9 @@ modules: [facility.buildings]
 Druh smlouvy říká, o jaký pronájem jde, jak se smlouvy číslují a s jakým
 nastavením a řádky se fakturují. Druhy najdeš v **Nastavení aplikace →
 Budovy → Druhy smluv**. Sekce je vidět,
-jen když je zapnutý doplněk Budovy.
+jen když je zapnutý doplněk Budovy — zapíná ho administrátor
+v **Nastavení aplikace → Aplikace → Doplňky** (viz
+[Doplňky — zapnutí a vypnutí](../doplnky.md)).
 
 ## Kdy to potřebuješ
 

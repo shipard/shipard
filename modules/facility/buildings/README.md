@@ -9,14 +9,19 @@ předpisu a šablonou řádků na druhu. Napojení na Místa přijde v další f
 (viz [Co přijde](#co-přijde)).
 
 Modul je **doplněk** (`"kind": "addon"`, `docs/modules.md` §9): není součástí
-`install.base`, jádro o něm neví a ve zdroji dat se zapíná
+`install.base`, jádro o něm neví. Ve zdroji dat ho zapíná administrátor
+v **Nastavení → Aplikace → Doplňky** (#178), nebo správce serveru z konzole:
 
 ```bash
 shpd-ds ds-module enable facility.buildings
 ```
 
-Vypnutí (`ds-module disable`) skryje sekce a viewery; tabulky i data
-zůstávají a po novém zapnutí jsou zpět. Uživatelská nápověda:
+Vypnutí (stránka Doplňky, `ds-module disable`) skryje sekce a viewery;
+tabulky i data zůstávají a po novém zapnutí jsou zpět. Před vypnutím běží
+kontrola `ContractsDisableCheck` (`disableChecks`, `docs/modules.md`
+kap. 5): smlouvy V pořádku s nastavenou fakturací jsou **varování** —
+jejich faktury přestanou vznikat (podmínka sdílená se zdrojem fakturace,
+`ContractInvoicingSource::INVOICED_WHERE`). Uživatelská nápověda:
 [`help/budovy/`](../../../help/budovy/smlouvy.md).
 
 ## Závislosti

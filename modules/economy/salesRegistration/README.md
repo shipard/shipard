@@ -1,12 +1,18 @@
 # Modul: Evidence tržeb (economy.salesRegistration)
 
 **Doplněk** (`"kind": "addon"`, #170) — evidence tržeb u správce daně, zatím
-česká EET 2.0 (zákon účinný od 1. 1. 2027, datové rozhraní v4.1). Zapíná se
-ve zdroji dat:
+česká EET 2.0 (zákon účinný od 1. 1. 2027, datové rozhraní v4.1). Zapíná ho
+administrátor zdroje dat v **Nastavení → Aplikace → Doplňky** (#178), nebo
+správce serveru z konzole:
 
 ```bash
 shpd-ds ds-module enable economy.salesRegistration
 ```
+
+Vypnutí hlídá kontrola `Addon\SalesDisableCheck` (`disableChecks`,
+`docs/modules.md` kap. 5): neuzavřené tržby — čekají na odeslání, odesílají
+se, selhaly — vypnutí **blokují** (v konzoli přebije `--force`), registrace
+V pořádku platná k dnešku je varování.
 
 Design: issue #171. Specifikace: [docs/sales-registration.md](docs/sales-registration.md).
 Fáze 1 (`tasks/sales-registration-phase1.md`) je základ — typ evidence,

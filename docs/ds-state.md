@@ -229,6 +229,9 @@ princip a odchylky:
   znovu načíst hotovou úlohu nic nemění; `create` a `result` zakládají
   úlohu a zapisují výsledek → 403. Úlohy v `read_only` nevznikají, proto
   jejich úklid (`print-jobs-prune`) běží jen ve stavu `active`.
+- `addons` (stránka Doplňky, #178 D9): `list` a `disableCheck` ALLOW —
+  přehled a kontrola před vypnutím jen čtou; `enable`, `disable` a `finish`
+  v tabulce **záměrně nejsou** → 403: mění `main.json` a schéma zdroje dat.
 - `recordAction` (akce záznamu z modulů, `POST /_ui/record-action/…`,
   #172 D15) v tabulce **záměrně není** → 403: akce je mutace a jádro neví,
   co která udělá. Nepovolovat ani pro akce, které „jen čtou“ (Ověřit
@@ -338,7 +341,13 @@ vrací `SUCCESS` i při selhání — beze změny).
 heartbeatu slotu, logu `cron slot finished` i souhrnu na stdout. Přepínač
 se vyhodnocuje **před** stavem, DS se počítá jen jednou.
 
-**Pořadí kontrol: přepínač → stav → moduly** (#115 D15). Po stavu
+**Pořadí kontrol: přepínač → stav → zámek upgradu → moduly** (#115 D15,
+#178 U2). Zdroj dat, kterému právě běží `ds-upgrade` nebo změna modulů
+(drží `DataSourceUpgradeLock` — `ds-module`, stránka Doplňky, nasazení),
+dispatcher v tiku přeskočí celý: mezi zápisem `main.json` a koncem
+upgradu tvrdí `main.json` aktivní modul, který ještě nemá tabulky.
+Počítá se do `upgradingDataSources` v heartbeatu, do logu jde `info`;
+platí i pro `--ds`. Po stavu a zámku
 dispatcher vyřadí úlohy, jejichž modul (ten, který úlohu deklaruje
 v `cronJobs`, #172 D6) DS nemá aktivní — aktivní moduly čte `Core\Server\DataSourceModules`
 z `config/main.json` rozvinuté o závislosti, definice modulů jednou za běh,

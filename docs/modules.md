@@ -467,6 +467,7 @@ ID modulu přímo odpovídá cestě v souborovém systému:
 | `rowDecorators` | object[] | Ne | Ne | Štítky řádku seznamu cizí tabulky (#172 D18, viz níže): `{table, class, order?}`, třída implementuje `Shipard\Core\Viewer\RowDecorator` |
 | `recordActions` | object[] | Ne | Ne | Akce záznamu s obsluhou v modulu (#172 D12–D15, viz níže): `{id, table, class, admin?, order?}`, třída implementuje `Shipard\Core\RecordAction\RecordAction` |
 | `provisioners` | object[] | Ne | Ne | Výchozí data modulu zakládaná v `ds-upgrade` (#174 D28, viz níže): `{class, order?}`, třída implementuje `Shipard\Core\Module\ModuleProvisioner` |
+| `disableChecks` | object[] | Ne | Ne | Kontroly před vypnutím modulu (#178 D10, viz níže): `{class, order?}`, třída implementuje `Shipard\Core\Module\ModuleDisableCheck` |
 
 ### Pole `commands`, `serverCommands` a `cronJobs`
 
@@ -1199,6 +1200,65 @@ Pravidla:
 Provisionery jádra z doby před tímto polem (druhy míst, AI funkce, pravidla
 předzpracování pošty…) zůstávají volané napevno z `DsUpgradeCommand`.
 
+### Pole `disableChecks`
+
+Volitelné pole objektů `{class, order?}` (#178 D10, U4): **kontroly před
+vypnutím modulu**. Modul sám řekne, co by vypnutím zůstalo viset —
+rozpracovaná data, která jeho periodické úlohy už nedokončí, nebo agenda,
+která přestane běžet. Jádro žádný modul nejmenuje; stejný bod používá
+doplněk i modul z dalšího kořene.
+
+```jsonc
+// modules/economy/salesRegistration/module.jsonc
+"disableChecks": [
+    { "class": "Shipard\\Module\\Economy\\SalesRegistration\\Addon\\SalesDisableCheck" }
+]
+```
+
+Třída implementuje `Shipard\Core\Module\ModuleDisableCheck`:
+
+```php
+/** @return list<ModuleDisableFinding> prázdné = nic nebrání */
+public function check(ModuleDisableCheckContext $context): array;
+
+// ModuleDisableFinding::block('…text…', 3)    — vypnout nejde
+// ModuleDisableFinding::warning('…text…', 1)  — uživatel potvrdí
+```
+
+`ModuleDisableCheckContext` nese spojení zdroje dat (`db`), jeho
+konfiguraci (`dsConfig`), zkompilovanou konfiguraci **v jazyce textů**
+(`config`, `null` bez kompilátu) a ten jazyk (`language`). Text nálezu jde
+z katalogu modulu a počet je jeho součástí (bez skloňování —
+„Smluv …: {count}“); `count` nálezu je navíc pro otisk a evidenci.
+
+Pravidla:
+
+- Kontroly běží pro **každý modul, který vypnutím přestane být aktivní**
+  — i pro závislost, která zhasne s vypínaným doplňkem
+  (`AddonPlan::$deactivated`). Pořadí: resolvované moduly (závislost před
+  závislým), v modulu `order` (výchozí 500). Běh je na jednom místě
+  (`ModuleDisableChecks::run()`), volá ho stránka Doplňky
+  i `ds-module disable`.
+- **Blok** vypnutí nepustí: v aplikaci nikdy, v konzoli ho přebije
+  `ds-module disable --force` (zapíše se do evidence změn). **Varování**
+  uživatel v aplikaci potvrdí; konzole ho jen vypíše.
+- **Fail-closed:** výjimka z kontroly i výsledek mimo kontrakt je
+  blokující nález „Kontrolu doplňku X nešlo provést“ (text jádra
+  `core.system.addonTexts`) a záznam v logu. Neznámý stav není důvod modul
+  vypnout — kontrola proto výjimku z databáze nechytá.
+- Kontrola **jen čte**, nic neopravuje. Texty v CLI jsou anglicky
+  (kontext s konfigurací `en`).
+- Třída leží v namespace svého modulu a jde vytvořit bez argumentů
+  konstruktoru; neznámý klíč položky nebo třída uvedená dvakrát je chyba
+  načtení modulu. Hlídá `ModuleDisableCheckRules` nad stromem (společný
+  základ s provisionery: `ModuleClassRules`).
+
+První kontroly: **Evidence tržeb** — neuzavřené tržby (čekají, odesílají
+se, selhaly) = blok, registrace V pořádku platná k dnešku = varování;
+**Budovy** — smlouvy V pořádku s nastavenou fakturací = varování (stejná
+podmínka jako zdroj periodické fakturace,
+`ContractInvoicingSource::INVOICED_WHERE`).
+
 ### Pole `settingsItems`
 
 Položky, které modul přidává do navigačního stromu režimu **Nastavení**.
@@ -1607,7 +1667,16 @@ shpd-ds ds-module enable <id>          # jen doplněk nebo modul z dalšího ko�
 shpd-ds ds-module disable <id>         # jen přímo zapnutý modul mimo install.*
 ```
 
-Příkaz zapíše `modules` v `config/main.json` a ve stejném procesu spustí `ds-upgrade` — jinak by `main.json` tvrdil aktivní modul bez tabulek a dispatcher periodických úloh, který aktivní moduly čte z `main.json`, by pouštěl jeho úlohy. Vypnutí nechává tabulky modulu v databázi (viz Deaktivace modulu). Stránka Doplňky v Nastavení, kde doplněk zapne admin zdroje dat, je cílový stav — zatím jen CLI.
+Příkaz zapíše `modules` v `config/main.json` a ve stejném procesu spustí `ds-upgrade` — jinak by `main.json` tvrdil aktivní modul bez tabulek a dispatcher periodických úloh, který aktivní moduly čte z `main.json`, by pouštěl jeho úlohy. Vypnutí nechává tabulky modulu v databázi (viz Deaktivace modulu).
+
+**Stránka Doplňky** (#178): administrátor zdroje dat zapíná a vypíná doplňky v **Nastavení → Aplikace → Doplňky** (panel `addons` modulu `core.system`, `adminOnly`). Stránka nic nepočítá sama a změnu neprovádí — jde stejnou cestou jako konzole:
+
+- **Pravidla na jednom místě** — `Core\Module\DataSourceAddons` (`snapshot()`, `planEnable()`, `planDisable()` → `AddonPlan`, nebo `AddonRuleException` s kódem pravidla). Volá ji `ds-module` i `AddonsController`; o tom, co jde zapnout a vypnout, nerozhoduje nikdo jiný (D3, D12 — budoucí politika serveru patří sem).
+- **Změna na pozadí** — request změnu ověří, založí řádek evidence a spustí odpojený `shpd-ds ds-module <akce> <id> --change=<id>` (`AddonChangeSpawner`); `ds-upgrade` uvnitř requestu neběží. Ve zdroji dat běží nejvýš jedna změna, druhý požadavek dostane 409 (D4). API: [rest-api.md](rest-api.md) → Doplňky.
+- **Zámek zdroje dat** — `Core\Server\DataSourceUpgradeLock`, soubor `/opt/shipard/run/ds-upgrade-<id>.lock` (`flock`, znovu vstupitelný v procesu, otevíraný close-on-exec). Drží ho `ds-upgrade` po celý běh (čeká na něj nejvýš 10 minut) a `ds-module enable|disable|finish` od kontroly pravidel po konec upgradu; request stránky jen na založení změny a spawn. Dispatcher cronu zdroj dat s drženým zámkem v tiku přeskočí (D5, U2).
+- **Evidence změn** — tabulka `core_system_module_changes` (kapitola 12), jediný zápis `Core\Module\ModuleChangeLog`. Zapisuje každá změna, ze stránky (`source: app`, uživatel) i z konzole (`cli`, uživatel systému). Stavy `running` → `done` / `failed` / `incomplete`; **Přerušeno** se neukládá, odvozuje se při čtení (řádek `running`, zámek nikdo nedrží a od založení uběhlo víc než 30 s — po zápisu `main.json` je změna Nedokončená, před ním neúspěšná).
+- **Nedokončeno** — selže-li upgrade, `main.json` zůstává změněný a změna je `incomplete` s koncem výpisu (D6). Stránka nabídne **Dokončit** = `ds-module finish <id>` (upgrade pod zámkem, změna `upgrade`). Úspěšný `ds-upgrade` — jakkoli spuštěný, i při nasazení — nedokončené změny uzavře (`completed_later`, U3).
+- **Kontroly před vypnutím** — pole `disableChecks` (kapitola 5): blok vypnutí v aplikaci nepustí, varování uživatel potvrdí (D10).
 
 **Jádro o doplňku neví.** Doplněk se napojuje jen přes body rozšíření — `extensions`, `documentEventHandlers`, `overviewBlocks`, `periodicInvoicingSources`, `periodicInvoicingContributors`, položky do existujících sekcí přes `navSection`, vlastní sekce přes `navSections` / `settingsSections`, vlastní příkazy CLI přes `commands` / `serverCommands`, vlastní úlohy cronu přes `cronJobs`, vlastní sekci `server.json` přes `serverConfig`, taby a štítky detailu cizí tabulky přes `detailExtensions`, záložku jejího formuláře přes `formTabs`, štítky řádku jejího seznamu přes `rowDecorators`, akce jejího záznamu přes `recordActions` (#172), výchozí data přes `provisioners` (#174 D28) a další pole z kapitoly 5. Příkaz i úlohu doplňku tak vidí jen zdroj dat, který ho má zapnutý — factory CLI ani dispatcher cronu se kvůli doplňku nemění. Stejně tak `ServerConfig`: nastavení doplňku na úrovni serveru čte třída doplňku ze své sekce, jádro pro ni getter nemá. Chybějící bod rozšíření je **změna jádra s vlastní issue**, řešená obecně, ne na míru jednomu doplňku. Formulář jádra proto sloupce doplňku nejmenuje; do formuláře a detailu cizí tabulky se doplněk napojuje celou vlastní záložkou — `formTabs` a `detailExtensions` (kapitola 5 → Pole `detailExtensions`, `formTabs` a `rowDecorators`, #172 D16–D19). Viewer ani formulář jádra se kvůli doplňku nemění a poskytovatel doplňku, který spadne, cizí detail, formulář ani seznam nerozbije.
 
@@ -1801,6 +1870,18 @@ shpd-ds ds-upgrade
      - Chybějící index → `CREATE INDEX`
 7. **Výstup** — zobrazit souhrn provedených změn
 
+Celý běh drží **zámek zdroje dat** (`DataSourceUpgradeLock`, #178 D5, U2 —
+kapitola 9): dva upgrady, ani upgrade a změna modulů z aplikace, se
+v jednom zdroji dat nepotkají a dispatcher cronu zdroj dat po dobu upgradu
+přeskočí. Na držený zámek příkaz čeká nejvýš 10 minut, pak končí chybou
+a nic nemění; stejně tak, když soubor zámku nejde otevřít (`shpd-server
+fix-permissions`). Zámek je v procesu znovu vstupitelný — `ds-module`,
+`ds-reset` i `dataset-seed` volají `ds-upgrade` ve stejném procesu.
+
+Úspěšný běh na konci **uzavře nedokončené změny modulů**
+(`ModuleChangeLog::closeIncomplete()`, #178 U3) — stránka Doplňky pak
+neukazuje starou chybu. Zdroj dat bez tabulky evidence se přeskočí.
+
 ### Příklad výstupu
 
 ```
@@ -1881,6 +1962,27 @@ Systémová nastavení zdroje dat (key-value).
 | `key` | Klíč nastavení |
 | `value` | Hodnota (JSON) |
 | `modified` | Datum poslední změny |
+
+#### `core_system_module_changes`
+
+Evidence zapnutí a vypnutí modulů zdroje dat (#178 D11, U1) — historie
+i stav běžící změny. `adminOnly`, `systemManaged`, mimo navigaci; jediný
+zápis je `Core\Module\ModuleChangeLog`. V `keepOnReset`: historie
+konfigurace přežívá `ds-reset` stejně jako `main.json`.
+
+| Sloupec | Účel |
+|---------|------|
+| `module` | ID modulu |
+| `action` | `enable` / `disable` / `upgrade` (dokončení nedokončené změny) |
+| `source` | `app` (stránka Doplňky) / `cli` (`ds-module`) |
+| `user` / `os_user` | Kdo: uživatel aplikace (`app`), uživatel systému (`cli` — `SUDO_USER`, jinak vlastník procesu) |
+| `state` | `running` / `done` / `failed` / `incomplete` |
+| `config_written` | `main.json` už je zapsaný — přerušená změna s příznakem je Nedokončená |
+| `forced` | `ds-module disable --force` přebil blokující nález |
+| `findings` | Nálezy kontrol před vypnutím (JSON), které uživatel potvrdil nebo konzole přebila |
+| `message`, `output_tail` | Zpráva a posledních ~4 kB výpisu (důvod selhání) |
+| `created`, `finished` | Založení a uzavření |
+| `completed_later` | Kdy nedokončenou změnu uzavřel pozdější úspěšný `ds-upgrade` |
 
 ---
 

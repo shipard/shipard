@@ -1,6 +1,6 @@
 # Stránka Doplňky v Nastavení (#178 bod 5, D1–D12)
 
-**Stav:** naplánováno — rozhodnutí #178 D1–D12 a upřesnění U1–U9 schválená; před ním `tasks/help-inactive-modules.md`
+**Stav:** částečně — kód, testy a dokumentace hotové 2026-11-29 (6 commitů); zbývá proklik stránky s přihlášením (ne-admin, read-only, blok s neodeslanou tržbou, Nedokončeno naostro) a `ds-upgrade` zdrojů dat
 
 > Task pro Claude Code (6 commitů). Design: issue #178, komentář „Bod 5 —
 > zapnutí doplňku z aplikace“. Navazuje na #170 (D5: cílový stav je
@@ -389,29 +389,131 @@ Commit 6 (`docs: stránka Doplňky, kontroly vypnutí, zámek upgradu (#178 D1�
 
 ## Hotovo když
 
-- [ ] pravidla zapnutí a vypnutí jsou jen ve službě; `ds-module` nad ní
+- [x] pravidla zapnutí a vypnutí jsou jen ve službě; `ds-module` nad ní
       beze změny chování i výstupu (dnešní testy beze změny očekávání)
-- [ ] `ds-upgrade` a `ds-module` drží zámek zdroje dat; `ds-upgrade` na
+- [x] `ds-upgrade` a `ds-module` drží zámek zdroje dat; `ds-upgrade` na
       něj čeká, po timeoutu skončí chybou; cron zdroj dat se zámkem
       přeskočí — testy
-- [ ] tabulka změn: záznam ze stránky i z CLI, převzetí `--change`,
+- [x] tabulka změn: záznam ze stránky i z CLI, převzetí `--change`,
       `finish`, odvozené *Přerušeno* a *Nedokončeno*, úspěšný upgrade
       uzavře nedokončené — testy
-- [ ] `disableChecks` s pravidly nad stromem; kontroly všech modulů, které
+- [x] `disableChecks` s pravidly nad stromem; kontroly všech modulů, které
       vypnutím přestanou být aktivní; výjimka = blok; CLI blok, `--force`,
       varování; kontroly Evidence tržeb a Budov — testy
-- [ ] API: oprávnění, read-only, 404 / 409 / 422 / 500 podle kroku 4,
+- [x] API: oprávnění, read-only, 404 / 409 / 422 / 500 podle kroku 4,
       souběh, dvojí POST — testy
 - [ ] stránka: zapnutí, vypnutí s blokem i varováním, *Probíhá…*,
       *Nedokončeno* a Dokončit, historie, obnovení navigace bez obnovení
       stránky, ne-admin bez položky; testy čistých funkcí; ověřeno
-      v prohlížeči podle kroku 5
-- [ ] nápověda (`help/doplnky.md`, katalog, stránky doplňků,
+      v prohlížeči podle kroku 5 — **hotovo kromě prokliku s přihlášením**
+      (viz Implementační poznámky → Co zbývá)
+- [x] nápověda (`help/doplnky.md`, katalog, stránky doplňků,
       `co-dnes-nejde.md`) a dokumentace podle kroku 6; `help-index.py
       --check` a `tasks-index.py --check` projdou
-- [ ] celá sada PHPUnit a `npm test` lokálně zelené, `npm run build`
+- [x] celá sada PHPUnit a `npm test` lokálně zelené, `npm run build`
       projde
 
 ## Implementační poznámky
 
-(doplní implementace)
+Hotovo 2026-11-29 v šesti commitech podle zadání. Plán s odchylkami byl
+schválený před implementací.
+
+### Odchylky a upřesnění proti zadání
+
+- **Potvrzení varování otiskem.** Samotné `acknowledgeWarnings: true`
+  změnu nálezů nepozná. `disable-check` vrací k nálezům `fingerprint`
+  (`ModuleDisableChecks::fingerprint()` — modul, závažnost, počet a text
+  každého nálezu) a `POST …/disable` ho posílá zpět; nesedí-li s aktuálními
+  nálezy, je to 409 `ADDON_DISABLE_UNCONFIRMED` s novými nálezy i otiskem
+  v `error.details` a dialog se překreslí.
+- **Log odpojeného procesu není v `tmp/` zdroje dat.** Ten je podle
+  `PermissionSpec` pro krátce žijící tajemství (0700 / 0600). Výpis jde do
+  `ds-module.log` vedle logu aplikace (`AddonChangeSpawner::defaultLogFile()`,
+  vzor `AnalysisSpawner`). Konec výpisu do evidence (`output_tail`) si
+  zapisuje proces sám přes `Cli\TailOutput`; soubor je jen záchranná síť
+  pro pád PHP.
+- **`ds-module` na zámek čeká stejně jako `ds-upgrade`** (nejvýš 10 minut)
+  a `main.json` čte znovu až pod zámkem. Proces z aplikace čekat musí —
+  mezi uvolněním zámku v requestu a jeho startem si zámek může vzít
+  nasazení.
+- **`--no-upgrade` = nedokončená změna** (`incomplete`, zpráva
+  `ds-upgrade was skipped`): `main.json` je změněný, upgrade neproběhl.
+  Stránka nabídne Dokončit, další úspěšný `ds-upgrade` ji uzavře.
+- **Soubor zámku, který nejde otevřít, je chyba** — `ds-upgrade`
+  i `ds-module` bez zámku neběží (rada `shpd-server fix-permissions`).
+  Cron a čtení stránky se jen ptají `isHeld()`: soubor nezakládají
+  a neexistující znamená „nikdo nedrží“.
+- **Platná registrace evidence tržeb** = registrace V pořádku s dneškem
+  v `valid_from`–`valid_to` (jako `CertificateCheck`), ne `LIVE_STATES`.
+- **`actions` v odpovědi API** (D12 doslova): co s doplňkem jde, počítá
+  služba pravidel (`planEnable` / `planDisable`) a evidence změn; frontend
+  kreslí tlačítka z `addon.actions`, ne ze stavu. Navíc `busy` (běží změna
+  nebo zámek drží upgrade z nasazení — akce jsou pak prázdné) a `available`
+  (zdroj dat má tabulku evidence).
+- **Kód navíc:** `409 ADDON_HISTORY_UNAVAILABLE` pro zdroj dat, který
+  tabulku evidence ještě nemá — změnu z aplikace bez řádku založit nejde.
+- **Stavové sloupce tabulky jsou `varchar`** hlídaný `ModuleChangeLog`
+  (`enumString` vyžaduje cfgItem).
+- **Texty kontroly Budov** jsou v plochém `facility.buildings.viewerLabels`
+  (`disableCheck.*`) — modul katalog `texts` nemá. Text jádra pro spadlou
+  kontrolu je nový katalog `core.system.addonTexts`.
+- **`ModuleClassRules`** — společný základ pravidel `provisioners`
+  a `disableChecks`; `parseProvisioners()` v `ModuleDefinition` je zobecněný
+  na `parseClassList()`.
+- **Změna z konzole nejde do logu aplikace** (`ErrorLogger` v CLI píše i na
+  stderr — interaktivnímu `ds-module` by do výpisu přibyl řádek JSON).
+  Loguje se změna z aplikace: `module change started` v requestu
+  a `module change finished` v procesu. Evidence nese obě.
+- **Frontend:** dialog Vypnout je `Modal` (`ConfirmDialog` bere jen text),
+  oznámení jde globálním `noticeStore` (tvrzení v `CLAUDE.md`, že toast
+  infrastruktura chybí, už neplatilo — opraveno), texty chybových kódů jsou
+  klíče `error.ADDON_*` v `cs.js` / `en.js`, ne v `errors.js`.
+- **Obnovení navigace:** strom aplikace se už dřív načítal při každém
+  vstupu do módu `app`; navíc se zahazuje otevřená položka, která **byla**
+  ve stromu a po změně v něm není (jinak by po vypnutí zůstal otevřený
+  viewer vypnutého doplňku). `Sidebar` při obnovení téhož módu drží starý
+  strom, paleta má číslo generace proti zápisu starého výsledku.
+- **`help-index.py`**: řádek katalogu „Doplňky“ je v `CATALOG_EXTRA_AGENDAS`
+  (panel Nastavení, ne agenda levého menu). V katalogu opravena i zastaralá
+  věta u Budov „Fakturace smluv zatím není“.
+
+### Co se ověřilo a jak
+
+- **Testy:** PHPUnit celá sada zelená (14 449), `npm test` 539,
+  `npm run build`, `check:i18n`, kontroly CSS. Nové testy: služba pravidel,
+  zámek (i dědění souboru potomkem a jiný proces), evidence změn
+  (in-memory + integrační nad MariaDB), `ds-module` (evidence, `--change`,
+  `finish`, kontroly, `--force`, zámek), `ds-upgrade` (zámek, uzavření
+  nedokončených), cron, pravidla a běh `disableChecks`, obě kontroly
+  doplňků, controller, router, read-only politika, spawner, odkazy na
+  nápovědu, navigace Nastavení, čisté funkce stránky.
+- **Naostro na ukázkovém zdroji dat `4l3j`:** `ds-upgrade` pod zámkem
+  (založil tabulku 483), `ds-module enable` / `disable` / `finish` Budov
+  z konzole se záznamy v evidenci, a **API se skutečným spawnem** —
+  controller sestavený jako v `public/index.php` se session administrátora
+  podvrženou ve skriptu: 202 → odpojený proces → `done` za ~1 s, dvojí
+  POST 409, `finish` bez nedokončené změny 409, historie se jménem
+  uživatele. Přes HTTP bez přihlášení 401 / 405 / 404 (routa a dispatch).
+- **Kontrola Evidence tržeb nad skutečnými daty** (jen čtení, dva zdroje
+  dat se zapnutým doplňkem): dotazy projdou, platná registrace = varování.
+- **Stránka v headless Chromiu** (desktop 1280 px a telefon 390 px,
+  38 kontrol každý, bez chyby v prohlížeči): odpovědi `/_ui/addons…`
+  podvržené stavovým mockem, navigace Nastavení skutečná s doplněnou
+  položkou. Ověřeno: stavy a štítky, závislost bez tlačítka, Nedokončeno
+  s koncem výpisu, odkazy na nápovědu, historie, Zapnout → *Probíhá…* →
+  polling → Zapnuto, oznámení, **nová položka navigace bez obnovení
+  stránky**, zastavení pollingu, Vypnout s blokem (tlačítko neaktivní),
+  s varováním, překreslení po 409 a nový otisk, Dokončit.
+
+### Co zbývá (člověk)
+
+- **Proklik s přihlášením** podle kroku 5 — z Claude Code neprojde
+  (přihlášení zamítá klasifikátor oprávnění): ne-admin položku nevidí
+  a dostane 403 (hlídají testy controlleru a navigace), read-only 403,
+  vypnutí Evidence tržeb s neodeslanou tržbou naostro, *Nedokončeno*
+  s podvrženou chybou upgradu a **Dokončit**, sekce Budov se objeví
+  a zmizí v levém menu.
+- **`ds-upgrade` zdrojů dat** (tabulka evidence, katalogy textů kontrol,
+  položka Doplňky) — do té doby stránka hlásí, že zdroj dat není
+  aktualizovaný, a kontroly mluví anglicky. Upgradovaný je jen `4l3j`.
+- Komentář do #178.

@@ -65,11 +65,11 @@ Položky, které jsou v menu samostatně, nad ostatními sekcemi.
 
 ## Budovy
 
-Sekce je vidět, jen když je zapnutý doplněk **Budovy** — zapíná ho správce systému.
+Sekce je vidět, jen když je zapnutý doplněk **Budovy** — zapíná ho administrátor v **Nastavení aplikace → Aplikace → Doplňky** (viz [Doplňky](doplnky.md)).
 
 | Agenda | Co s ní uděláš | Návod |
 |---|---|---|
-| **Smlouvy** | Evidence pronájmů v doplňku **Budovy** — kanceláře, byty, obchodní prostory, sklady, parkování a virtuální kanceláře. Smlouva má druh (ten dává typ), nájemce, zahájení a ukončení a jedno nebo víc **míst** z číselníku míst; typ smlouvy říká, jaké typy míst smí mít. Při **V pořádku** dostane číslo podle vzorce druhu a roku zahájení (*KA-2027-0001*). Stejné místo ve dvou platných smlouvách s překrývající se dobou Shipard ohlásí varováním, uložení nezastaví. Doběhlou smlouvu **Ukončíš**, nerealizovanou **Zrušíš** (obě v archivu); seznam má filtry **Druh** a **Typ smlouvy** a hledá i podle názvu místa, detail ukazuje místa s umístěním a proklikem. Druhy smluv s číslováním jsou v **Nastavení aplikace → Budovy**. **Fakturace smluv zatím není** | [Smlouvy](budovy/smlouvy.md) · [Druhy smluv a číslování](budovy/nastaveni.md) |
+| **Smlouvy** | Evidence pronájmů v doplňku **Budovy** — kanceláře, byty, obchodní prostory, sklady, parkování a virtuální kanceláře. Smlouva má druh (ten dává typ), nájemce, zahájení a ukončení a jedno nebo víc **míst** z číselníku míst; typ smlouvy říká, jaké typy míst smí mít. Při **V pořádku** dostane číslo podle vzorce druhu a roku zahájení (*KA-2027-0001*). Stejné místo ve dvou platných smlouvách s překrývající se dobou Shipard ohlásí varováním, uložení nezastaví. Doběhlou smlouvu **Ukončíš**, nerealizovanou **Zrušíš** (obě v archivu); seznam má filtry **Druh** a **Typ smlouvy** a hledá i podle názvu místa, detail ukazuje místa s umístěním a proklikem. Druhy smluv s číslováním jsou v **Nastavení aplikace → Budovy**. Smlouva s periodicitou vystavuje za každé období koncept faktury ze svých řádků (záložka **Fakturace**) | [Smlouvy](budovy/smlouvy.md) · [Druhy smluv a číslování](budovy/nastaveni.md) |
 
 ---
 
@@ -104,11 +104,13 @@ Sekce je vidět, jen když je zapnutý doplněk **Budovy** — zapíná ho sprá
 
 ## Doplňky
 
-Agendy, které většina firem nepoužije. Nejsou zapnuté samy — ve zdroji dat
-je zapíná správce.
+Agendy, které většina firem nepoužije. Nejsou zapnuté samy — zapíná
+a vypíná je administrátor v **Nastavení aplikace → Aplikace → Doplňky**.
+Doplňkem jsou i [Budovy](#budovy) výše.
 
 | Agenda | Co s ní uděláš | Návod |
 |---|---|---|
+| **Doplňky** | Stránka v **Nastavení aplikace → Aplikace**, jen pro administrátora: seznam doplňků se stavem (**Vypnuto**, **Zapnuto**, **Zapnuto jako závislost**, **Probíhá…**, **Nedokončeno**), odkazy na jejich nápovědu a **Historie změn**. **Zapnout** přidá sekce a akce doplňku, **Vypnout** je skryje — data zůstávají; před vypnutím Shipard zkontroluje, co by zůstalo viset, a buď vypnutí nepustí, nebo na to upozorní. Změna běží na pozadí a menu se po ní obnoví samo. Nepovedenou změnu jde **Dokončit** | [Doplňky — zapnutí a vypnutí](doplnky.md) |
 | **Evidence tržeb** | Evidence tržeb (EET 2.0, povinná od 1. 1. 2027): prodejka, pokladní doklad a faktura placená hotově nebo kartou se po potvrzení samy odešlou správci daně jako tržba, storno a oprava pošlou rozdíl; nepotvrzené tržby se posílají znovu a upozorní na ně Dashboard. Fakturu vystavenou převodem, kterou zákazník zaplatil na místě (QR kód, karta), zaeviduješ akcí **Kontaktní platba**; tržbu a její stav vidíš přímo na dokladu (záložka **Evidence tržeb**, štítek **EET** v seznamu). Po zapnutí doplňku je v sekci **Prodej → Evidence tržeb**, registrace, evidenční jednotky a pokladní certifikát v **Nastavení aplikace → Evidence tržeb** | [Evidence tržeb — tržby z dokladů](evidence-trzeb/trzby-z-dokladu.md), [Evidence tržeb — kontaktní platba](evidence-trzeb/kontaktni-platba.md), [Evidence tržeb — registrace a certifikát](evidence-trzeb/registrace-a-certifikat.md) |
 
 ---

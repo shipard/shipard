@@ -198,6 +198,11 @@ http://{ip-adresa}/{ds-id}/api/v1/{tabulka}
 | `POST` | `/api/v1/_accounting/reaccount` | Přeúčtování dokladu ve stavu 40 (auth) |
 | `POST` | `/api/v1/_docs/corrective` | Vystavit opravný doklad k potvrzené faktuře vydané — založí koncept (auth) |
 | `POST` | `/api/v1/_ui/record-action/{table}/{id}/{akce}` | Provést akci záznamu z modulu (`recordActions`, #172) — JSON nebo multipart (auth) |
+| `GET` | `/api/v1/_ui/addons` | Doplňky zdroje dat se stavem, běžící změna a historie (#178) — jen admin |
+| `GET` | `/api/v1/_ui/addons/{id}/disable-check` | Nálezy kontrol před vypnutím doplňku a jejich otisk — jen admin |
+| `POST` | `/api/v1/_ui/addons/{id}/enable` | Zapnout doplněk na pozadí (202) — jen admin |
+| `POST` | `/api/v1/_ui/addons/{id}/disable` | Vypnout doplněk na pozadí (202) — jen admin |
+| `POST` | `/api/v1/_ui/addons/{id}/finish` | Dokončit nedokončenou změnu doplňku (202) — jen admin |
 
 **`GET /_ui/section-badges`** — badge stavů sekcí navigace (UI shells
 Fáze 3). Bearer auth (stejný režim jako `/_ui/dashboard`). Agreguje
@@ -228,6 +233,54 @@ CORRECTIVE_SOURCE_INVALID` (jiný typ dokladu nebo stav jiný než V pořádku),
 = chybové hlášky applieru; read-only režim zdroje dat `403 DS_READ_ONLY`.
 Tlačítko **Vystavit opravný doklad** v detailu faktury (`DocsHeadsViewer`)
 volá tento endpoint a koncept otevře ve formuláři.
+
+**`/_ui/addons…`** — doplňky zdroje dat, stránka Doplňky v Nastavení
+(#178 D1–D12; `AddonsController`, [modules.md](modules.md) §9 → Stránka
+Doplňky). Jen **přihlášený administrátor**: bez přihlášení `401
+UNAUTHORIZED`, ostatní (i API klíč) `403 FORBIDDEN`. `{id}` je ID modulu
+(`facility.buildings`).
+
+- **`GET /_ui/addons`** → `{addons[], change, history[], busy, available}`:
+  - `addons[]`: `id`, `name`, `description` (jazyk požadavku), `state`
+    (`disabled` / `enabled` / `dependency` / `running` / `incomplete`),
+    `requiredBy[] {id, name}`, `help[] {title, url}` (stránky nápovědy
+    s doplňkem v hlavičce `modules:`, GitHub větev `stable`), **`actions[]`**
+    (`enable` / `disable` / `finish` — co s doplňkem teď jde; počítá služba
+    pravidel, klient dostupnost ze stavu neodvozuje, D12), `lastChange`;
+    u `incomplete` navíc `message` a `outputTail`;
+  - `change`: běžící změna, nebo `null`; `history[]`: posledních 10 změn
+    všech modulů. Změna: `id`, `module`, `moduleName`, `action` (`enable` /
+    `disable` / `upgrade`), `source` (`app` / `cli`), `userName`, `osUser`,
+    `state` (odvozený — přerušená změna je `failed` nebo `incomplete`),
+    `interrupted`, `completedLater`, `forced`, `message`, `created`,
+    `finished`;
+  - `busy`: běží změna, nebo zámek zdroje dat drží upgrade z nasazení —
+    `actions` jsou pak prázdné; `available: false` = zdroj dat ještě nemá
+    tabulku evidence změn (čeká na `ds-upgrade`).
+- **`GET /_ui/addons/{id}/disable-check`** → `{findings[], modules[],
+  blocked, fingerprint}` — nálezy kontrol (`severity` `block` / `warning`,
+  `message` v jazyce požadavku, `count`, `module`), moduly, které vypnutím
+  přestanou být aktivní, a otisk nálezů.
+- **`POST …/enable`**, **`POST …/disable`**, **`POST …/finish`** → `202
+  {change}`. Request změnu ověří, založí řádek evidence a spustí odpojený
+  `shpd-ds ds-module <akce> <id> --change=<id>`; průběh se sleduje
+  opakovaným `GET /_ui/addons`. Tělo `disable`: `{"acknowledgeWarnings":
+  true, "fingerprint": "<otisk z disable-check>"}` — varování se potvrzují
+  přesně ta, která platí v okamžiku požadavku.
+
+| Status | Kód | Kdy |
+|---|---|---|
+| 404 | `ADDON_NOT_FOUND` | modul neexistuje nebo není doplněk |
+| 409 | `ADDON_CHANGE_RUNNING` | běží jiná změna (i čerstvě založená druhým požadavkem), nebo zámek drží upgrade |
+| 422 | `ADDON_RULES` | pravidlo služby: `details[0] {code, module, messages[], requiredBy[]}`, `code` = `alreadyActive` / `wouldNotResolve` / `notEnabled` / `notDirect` / `requiredBy` / … |
+| 409 | `ADDON_DISABLE_BLOCKED` | blokující nález kontroly — `details {findings[], fingerprint}`; v aplikaci přebít nejde |
+| 409 | `ADDON_DISABLE_UNCONFIRMED` | varování nepotvrzená, nebo se od dialogu změnila — `details {findings[], fingerprint}` |
+| 409 | `ADDON_NOT_INCOMPLETE` | `finish` u doplňku bez nedokončené změny |
+| 409 | `ADDON_HISTORY_UNAVAILABLE` | zdroj dat nemá tabulku evidence změn |
+| 500 | `ADDON_SPAWN_FAILED` | proces změny nešel spustit (řádek evidence je uzavřený jako `failed`) |
+
+Ve stavu `read_only` projde jen čtení; změnové akce nejsou
+v `ReadOnlyPolicy` → `403 DS_READ_ONLY`.
 
 **`POST /_ui/record-action/{table}/{recordId}/{globalActionId}`** — akce
 záznamu s obsluhou v modulu (`recordActions` v `module.jsonc`, #172

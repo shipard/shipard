@@ -358,8 +358,14 @@ Co fáze 1 obešla a co patří do obecné změny jádra s vlastní issue
   ho zapne (`docs/help-authoring.md` §7).
 - **Podproces se vstupem na stdin** — `CapturedProcess` stdin neumí, záložní
   čtení `.p12` má vlastní `proc_open`.
-- **Doplněk se nezapíná z aplikace** — jen `shpd-ds ds-module enable`
-  (stránka Doplňky v Nastavení je cílový stav #170).
+- ~~**Doplněk se nezapíná z aplikace**~~ — vyřešeno (#178,
+  `tasks/addons-settings-page.md`): administrátor ho zapíná a vypíná na
+  stránce **Doplňky** v Nastavení → Aplikace (`docs/modules.md` §9).
+  Doplněk k tomu deklaruje kontrolu před vypnutím
+  (`disableChecks` → `Addon\SalesDisableCheck`): neuzavřené tržby
+  (`SaleState::OPEN`) vypnutí blokují — frontu posílá úloha cronu doplňku
+  a po vypnutí by zůstaly neodeslané; registrace V pořádku platná
+  k dnešku je varování.
 
 Fáze 2 k tomu přidala:
 

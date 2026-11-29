@@ -1102,8 +1102,9 @@ message-centrických `/_mail/messages/{ndx}/*` endpointů),
   karty (`stateStyle=done`, globálně záměrně bez pruhu) mají dashboardový
   override `.shpd-feed-card.docState_done → --shpd-row-bar: success` v scoped
   CSS FeedCard — globální `.docState_done` se nemění.
-- **Toast**: app nemá toast infrastrukturu → minimální lokální toast v
-  `Dashboard.svelte` (fixed dole, „Otevřít“ u registry, auto-dismiss ~8 s).
+- **Toast**: toast s tlačítky akcí („Otevřít“, „Vrátit“) je lokální v
+  `Dashboard.svelte` — globální `noticeStore` (`GlobalToast`) umí jen
+  zprávu bez akce (fixed dole, „Otevřít“ u registry, auto-dismiss ~8 s).
   Bottom offset `calc(var(--shpd-space-lg) + 72px)` — vyskakuje nad
   ChatLauncherem, nepřekrývají se.
 - **Boční AI chat panel**: `ChatPanel.svelte` (components/chat/) mountovaný

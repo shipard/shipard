@@ -455,7 +455,15 @@ není běh, selhání ani skip stavem, v heartbeatu čítač nemá. Nelze-li
 moduly určit (nečitelný `main.json`, chyba resolveru), běží všechny úlohy
 jako dřív a do logu jde `warn` — chyba se ukáže jako selhaná úloha, tiché
 vynechání by ji schovalo. Server-level jobů se moduly netýkají. Pořadí
-kontrol: přepínač → stav → moduly.
+kontrol: přepínač → stav → zámek upgradu → moduly.
+
+**Zámek upgradu** (#178 U2): zdroj dat, kterému právě běží `ds-upgrade`
+nebo změna modulů (`ds-module`, stránka Doplňky), se v tiku přeskočí
+celý — mezi zápisem `main.json` a koncem upgradu by jinak běžely úlohy
+modulu, který ještě nemá tabulky. Dispatcher se jen ptá, zda zámek někdo
+drží (`DataSourceUpgradeLock::isHeld()`), nic nebere; počítá se do
+`upgradingDataSources`, do logu jde `info`. Platí i pro `--ds`
+(`skipped (upgrade in progress)`, exit 0).
 
 Před stavem se vyhodnocuje **přepínač periodických úloh** (`"cron": false`
 v `state.json`, [ds-state.md](ds-state.md) §8, #115 D1): vypnutý = DS se
@@ -492,6 +500,8 @@ Chování:
   `/opt/shipard/run/cron-<slot>.heartbeat` (JSON: timestamp, verze, počty
   DS/jobů/selhání, `skippedDataSources` = DS přeskočené kvůli stavu,
   `cronDisabledDataSources` = DS s vypnutým přepínačem periodických úloh,
+  `upgradingDataSources` = DS přeskočené, protože jim běží upgrade nebo
+  změna modulů (#178),
   `corruptedStateFiles` = DS s nečitelným `state.json`, které jsou
   fail-closed zavřené) — čte ho `doctor`. Běh s `--ds` heartbeat nepíše.
 - Loguje do centrálního `shipard.log`; stdout je minimální (cron redirect
@@ -1055,7 +1065,17 @@ sudo shpd-ds ds-upgrade
 ```
 
 Synchronizuje DS s aktuálním stavem modulů. Sedm kroků (všechny idempotentní —
-opakované spuštění bez efektu, pokud se nic nezměnilo):
+opakované spuštění bez efektu, pokud se nic nezměnilo).
+
+Celý běh drží **zámek zdroje dat** (#178 D5, U2) — soubor
+`/opt/shipard/run/ds-upgrade-<id>.lock`, sdílený s `ds-module` a stránkou
+Doplňky. Drží-li ho jiný upgrade nebo změna modulů, příkaz vypíše `Waiting
+for another upgrade or module change of this data source to finish...`
+a čeká **nejvýš 10 minut**; potom končí exit 1 (`Another upgrade or module
+change … is still running`, nic se neupgraduje). Exit 1 je i soubor zámku,
+který nejde otevřít — bez zámku se neběží (`shpd-server fix-permissions`).
+Úspěšný běh na konci uzavře nedokončené změny modulů (`[INFO] Closed N
+unfinished module change(s)`, #178 U3).
 
 0. **Secrets migration** — tajemství z `config/main.json`
    (`database_password`, `mail.relay.password`,
@@ -1348,14 +1368,23 @@ shpd-ds ds-module                              # list (výchozí akce)
 shpd-ds ds-module list --json
 sudo shpd-ds ds-module enable facility.buildings    # zapíše main.json a spustí ds-upgrade
 sudo shpd-ds ds-module disable facility.buildings   # tabulky modulu zůstávají
+sudo shpd-ds ds-module disable economy.salesRegistration --force   # přebije blok kontroly
 sudo shpd-ds ds-module enable facility.buildings --no-upgrade
+sudo shpd-ds ds-module finish facility.buildings    # dokončí nedokončenou změnu
 ```
 
 Moduly zdroje dat a zapínání **doplňků** (#170 D5,
-[`tasks/addon-modules.md`](../tasks/addon-modules.md)). Doplněk je modul
-s `"kind": "addon"` v `module.jsonc` — není součástí `install.base` a zapíná
-se per zdroj dat ([modules.md](modules.md) §9 → Doplňky). Příkaz mění pole
-`modules` v `config/main.json`; bez interaktivního potvrzení.
+[`tasks/addon-modules.md`](../tasks/addon-modules.md); #178,
+[`tasks/addons-settings-page.md`](../tasks/addons-settings-page.md)).
+Doplněk je modul s `"kind": "addon"` v `module.jsonc` — není součástí
+`install.base` a zapíná se per zdroj dat ([modules.md](modules.md) §9 →
+Doplňky). Příkaz mění pole `modules` v `config/main.json`; bez
+interaktivního potvrzení. Totéž dělá administrátor na stránce **Doplňky**
+v Nastavení — ta spouští tento příkaz na pozadí.
+
+**Pravidla** (co jde zapnout a vypnout) nejsou v příkazu, ale ve službě
+`Core\Module\DataSourceAddons`, kterou volá i stránka Doplňky (#178 D3);
+příkaz ke kódům pravidel jen skládá anglické věty.
 
 - **`list`** — přímé moduly z `main.json`, aktivní moduly celkem (rozvinuté
   o závislosti) s druhem (`core` / `addon` / `install`) a značkou `direct`
@@ -1374,24 +1403,66 @@ se per zdroj dat ([modules.md](modules.md) §9 → Doplňky). Příkaz mění po
   modulu **přibyly** — co resolver hlásí už nad současným seznamem (přímo
   uvedený modul, který v žádném kořeni není), vypíše příkaz jako `[WARN]`
   a pokračuje. Nový modul jde na konec seznamu, pořadí ostatních zůstává.
-- **`disable <id>`** — jen modul uvedený **přímo** v `modules` a mimo
-  `install.*`. Modul aktivní jen jako závislost, modul, který by po
+- **`disable <id> [--force]`** — jen modul uvedený **přímo** v `modules`
+  a mimo `install.*`. Modul aktivní jen jako závislost, modul, který by po
   odebrání zůstal aktivní (příkaz vypíše, které moduly ho potřebují),
   instalační modul i modul, který zapnutý není, končí chybou. **Tabulky
   modulu v databázi zůstávají** ([modules.md](modules.md) §9).
+  Před zápisem běží **kontroly před vypnutím** (#178 D10, pole
+  `disableChecks`, [modules.md](modules.md) kap. 5) všech modulů, které
+  vypnutím přestanou být aktivní — výpis `Checks before disabling:`
+  s řádky `[BLOCK]` / `[WARN]`, texty anglicky. **Blok** = exit 1, nic se
+  nemění; `--force` ho přebije (`Blocking findings are overridden by
+  --force.`) a zapíše do evidence. **Varování** se jen vypíše a příkaz
+  pokračuje. Kontrola, která spadne nebo jejíž kontext nejde sestavit, je
+  blok (fail-closed).
+- **`finish <id>`** (#178 U3) — dokončí **nedokončenou** změnu modulu:
+  pustí `ds-upgrade` pod zámkem a zapíše ho jako změnu `upgrade`. Jen když
+  poslední změna modulu je nedokončená a žádný pozdější upgrade ji
+  neuzavřel; jinak exit 1 (`has no unfinished change`). `main.json` nemění.
 - Po zápisu běží **`ds-upgrade` ve stejném procesu** se stejnou úrovní
   výpisu: bez něj by `main.json` tvrdil aktivní modul bez tabulek
   a dispatcher periodických úloh by pouštěl jeho úlohy. `--no-upgrade`
   upgrade vynechá (dávkové použití) a vypíše, co spustit. Selže-li
   upgrade, příkaz končí chybou a **`main.json` zůstává změněný** — oprav
-  chybu a pusť `shpd-ds ds-upgrade`.
+  chybu a pusť `shpd-ds ds-module finish <id>` (nebo `shpd-ds ds-upgrade`).
 - Zápis přes `MainConfigFile::patch` (atomicky, 0600, vlastník podle
   `config/` i pod rootem).
 
+**Zámek zdroje dat** (#178 D5): `enable`, `disable` a `finish` drží
+`DataSourceUpgradeLock` (viz `ds-upgrade`) od kontroly pravidel po konec
+upgradu; pravidla se vyhodnocují nad `main.json` přečteným až pod zámkem.
+Na držený zámek příkaz čeká nejvýš 10 minut, pak exit 1 (`nothing was
+changed`). `list` zámek nebere.
+
+**Evidence změn** (#178 D6, D11): každá změna se zapíše do tabulky
+`core_system_module_changes` (`Core\Module\ModuleChangeLog`) — modul,
+akce, kdo (z konzole uživatel systému: `SUDO_USER`, jinak vlastník
+procesu), výsledek. Odmítnutá změna (pravidlo, blok kontroly) se z konzole
+nezapisuje. Výsledky:
+
+| Stav | Kdy |
+|---|---|
+| `done` | změna i upgrade doběhly |
+| `incomplete` | `main.json` je změněný a upgrade selhal, nebo neběžel (`--no-upgrade`); v záznamu je konec výpisu. Uzavře ji `finish` nebo jakýkoli úspěšný `ds-upgrade` |
+| `failed` | změna skončila dřív, než cokoli zapsala |
+
+- **`--change=<id>`** — místo založení nového řádku převezme změnu, kterou
+  založila aplikace (stránka Doplňky): jen řádek ve stavu `running` se
+  stejným modulem a akcí (`finish` → akce `upgrade`), jinak exit 1 a nic
+  se nemění. Takto příkaz spouští `AddonsController`; změna z aplikace jde
+  po doběhnutí i do logu aplikace (`module change finished`).
+- Zdroj dat, který tabulku ještě nemá (první upgrade na verzi s evidencí),
+  dostane `[WARN] The change history is unavailable …` a `enable` /
+  `disable` proběhnou bez záznamu; `finish` a `--change` bez evidence
+  nejdou.
+
 Exit 1: není adresář zdroje dat nebo nečitelný `main.json`, definice
 modulů nejdou načíst (i adresář modulu s neplatným jménem), neznámá akce
-nebo chybějící ID, odmítnutý modul, seznam neprojde resolverem, chyba
-zápisu, selhání `ds-upgrade`.
+nebo chybějící ID, odmítnutý modul, seznam neprojde resolverem, blokující
+nález kontroly bez `--force`, nedočkaný nebo nepoužitelný zámek, neplatné
+`--change`, `finish` bez nedokončené změny, chyba zápisu, selhání
+`ds-upgrade`.
 
 #### `doc-reaccount <docId> [--force]`
 

@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 509 tasků: **naplánováno** 5 · **částečně** 30 · **zrušeno** 1 · **hotovo** 473.
+Celkem 509 tasků: **naplánováno** 4 · **částečně** 31 · **zrušeno** 1 · **hotovo** 473.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -25,7 +25,6 @@ nevypisují — níže je jen to, co není dokončené.
 
 | Task | Stav | Poznámka |
 |------|------|----------|
-| `addons-settings-page.md` | naplánováno | rozhodnutí #178 D1–D12 a upřesnění U1–U9 schválená; před ním `tasks/help-inactive-modules.md` |
 | `ai-profile-sync-in-ds-upgrade.md` | naplánováno | sync není v `DsUpgradeCommand` |
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
@@ -35,6 +34,7 @@ nevypisují — níže je jen to, co není dokončené.
 | `accbal-prefix-precedence.md` | částečně | generátor, testy a docs hotové 2026-09-22 (2 commity, bez změny schématu); lookup přednost neuplatňuje (skupinu nese `balance` v klíči, `docs/accbal.md` §5.1); zbývá `btpg-p`: přesun 325201/325202 do Přijatých záloh (nastavení, David) + `accbal-regenerate --all` + kontrola 13 / ≈86 a výsledek do #69 |
 | `accbal-proforma-closure.md` | částečně | kód hotový 2026-09-23 (5 commitů, #79 D3b/D3c): |
 | `accbal-proformas-out.md` | částečně | kód hotový 2026-09-23 (4 commity, #79 D2/D3a); |
+| `addons-settings-page.md` | částečně | kód, testy a dokumentace hotové 2026-11-29 (6 commitů); zbývá proklik stránky s přihlášením (ne-admin, read-only, blok s neodeslanou tržbou, Nedokončeno naostro) a `ds-upgrade` zdrojů dat |
 | `ai-bedrock-eu.md` | částečně | kroky 1–5 hotové 2026-10-11 (5 commitů, celá sada 9 027 testů; `ds-upgrade` jen `4l3j`); ověření 1–7 s reálným klíčem odloženo: přihlášení klíčem i tvar chyb ověřeny, ale testovací účet AWS nemá přístup k žádnému modelu Anthropicu (403 „not available for this account“ i přímo v konzoli AWS) — řeší se na straně AWS; po zpřístupnění stačí `shpd-ds ai-test` a body 2–5, 7, výsledek do #85 |
 | `dev-https.md` | částečně | kód, testy a dokumentace hotové 2026-11-27 (6 commitů, celá sada 13 686 testů); na dev serveru ověřeno 2026-11-27: `sudo shpd-server dev-https`, https na IP i na jméno v prohlížeči, `doctor`, testovací kolo přes https na IP (20/20 karet); IPv6 jen na vyžádání v `tasks/dev-https-ipv6.md` (#183 D8); zbývá vypnutí všech https vstupů na serveru (odstranění site) a bootstrap na čisté VM a ve WSL |
 | `doc-number-release-on-data-save.md` | částečně | kód + testy hotové 2026-08-13; zbývá D2 (reset test DS), ruční proklik a read-only verifikace na alfě |

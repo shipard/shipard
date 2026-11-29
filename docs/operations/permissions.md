@@ -146,6 +146,17 @@ zůstává, [hosting.md](../hosting.md) §5.2). Soubory zakládané `SecretsFile
 jeho `alignOwnership()` podle kořene zdroje dat — pod rootem chownuje,
 jinak jen varuje.
 
+**Zámek upgradu zdroje dat** (#178 D5) žije mimo adresář zdroje dat:
+`/opt/shipard/run/ds-upgrade-<id>.lock` (`Core\Server\DataSourceUpgradeLock`).
+Zakládá ho první `ds-upgrade` nebo `ds-module`, i pod rootem (`sudo shpd-ds
+ds-upgrade`, nasazení); otevřít ho pak musí PHP-FPM (stránka Doplňky)
+i cron. Nově založený soubor proto pod rootem dostane vlastníka adresáře
+běhu (`FileOwnership::matchTo()`); když to nejde, soubor se nezaloží
+a příkaz končí chybou — bez zámku se upgrade nepustí. Adresář běhu je
+v `PermissionSpec::getGlobalEntries()` rekurzivně (`user:user`), takže
+soubor zámku se špatným vlastníkem hlásí `doctor` a srovná
+`fix-permissions` jako ostatní soubory v `/opt/shipard/run/`.
+
 ### Certifikáty https vstupů vývojového serveru
 
 `/etc/shipard/tls/` zakládá `sudo shpd-server dev-https` (#183 U4). Klíč

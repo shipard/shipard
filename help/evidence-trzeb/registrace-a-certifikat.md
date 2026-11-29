@@ -2,7 +2,7 @@
 title: Evidence tržeb — registrace a certifikát
 summary: Jak zapnout doplněk Evidence tržeb (EET 2.0), založit registraci s evidenčními jednotkami, nahrát pokladní certifikát, zvolit režim a ověřit spojení se správcem daně.
 keywords: [evidence tržeb, evidenci tržeb, EET, EET 2.0, eet2, e-tržby, etržby, elektronická evidence tržeb, registrace k evidenci tržeb, registraci, pokladní certifikát, certifikát pokladny, nahrát certifikát, certifikátu, p12, pfx, heslo k certifikátu, EIČ, evidenční identifikační číslo, evidenční jednotka, evidenční jednotky, id jednotky, DIS+, CA EET, ověřit spojení, ověření spojení, ověřovací režim, ostrý režim, playground, pojistka serveru, zprávy se neodesílají, certifikát vyprší, certifikát vypršel, obnova certifikátu, kontaktní platba, POK, potvrzovací kód]
-related: [evidence-trzeb/trzby-z-dokladu.md, co-dnes-nejde.md, co-shipard-umi.md, pokladna/prodejka.md, pokladna/platba-kartou-branou-dobirkou.md]
+related: [evidence-trzeb/trzby-z-dokladu.md, co-dnes-nejde.md, co-shipard-umi.md, doplnky.md, pokladna/prodejka.md, pokladna/platba-kartou-branou-dobirkou.md]
 modules: [economy.salesRegistration]
 ---
 
@@ -27,9 +27,9 @@ ověřit, že s ním Shipard dokáže se správcem daně komunikovat.
 
 **Zapnutí doplňku**
 
-Doplněk zapíná správce serveru z konzole, v adresáři zdroje dat:
-
-    shpd-ds ds-module enable economy.salesRegistration
+Doplněk zapíná administrátor: v **Nastavení aplikace → Aplikace →
+Doplňky** dej u **Evidence tržeb** **Zapnout** a potvrď (podrobně
+[Doplňky — zapnutí a vypnutí](../doplnky.md)). Zapnutí chvíli trvá.
 
 Potom se v **Nastavení aplikace** objeví sekce **Evidence tržeb**.
 

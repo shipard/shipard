@@ -285,10 +285,8 @@ evidence nevstoupí, ani když ho později stornuješ.
 **Certifikát se neobnovuje sám.** Nový si každý rok vystavíš v portálu
 CA EET a nahraješ ho; Shipard na blížící se konec platnosti upozorní.
 
-**Doplněk nezapneš z aplikace.** Zapíná ho správce serveru z konzole,
-stránka Doplňky v Nastavení zatím není. Kam zprávy na daném serveru jdou
-(ostrý provoz, zkušební prostředí, nikam), nastavuje taky jen správce
-serveru.
+**Kam zprávy na daném serveru jdou, v aplikaci nenastavíš.** Ostrý provoz,
+zkušební prostředí, nebo nikam — to nastavuje jen správce serveru.
 
 **Jen česká evidence.** Jiné státy zatím ne.
 

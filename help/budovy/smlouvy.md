@@ -2,7 +2,7 @@
 title: Smlouvy
 summary: Jak v doplňku Budovy založit nájemní smlouvu, přidat jí místa, potvrdit ji a dostat číslo, jak jí nastavit fakturaci (periodicita, řádky, přepisy hodnot druhu) a pracovat se záložkou Fakturace, co znamená varování o překryvu míst a jak smlouvu ukončit nebo zrušit.
 keywords: [smlouvy, smlouva, nájemní smlouva, nájemní smlouvy, pronájem, pronájmy, nájem, nájemce, nájemci, budovy, správa budovy, kancelář, byt, obchodní prostor, sklad, parkování, parkovací stání, virtuální kancelář, sídlo firmy, místa smlouvy, přidat místo ke smlouvě, víc míst na smlouvě, povolené typy míst, místo nejde přidat, číslo smlouvy, kdy dostane smlouva číslo, zahájení smlouvy, ukončení smlouvy, doba neurčitá, ukončit smlouvu, zrušit smlouvu, smazat smlouvu, opravit smlouvu, překryv míst, místo je i ve smlouvě, dvě smlouvy na jedno místo, sekce budovy není vidět, doplněk budovy, fakturace smlouvy, fakturace nájmu, fakturovat nájem, nájemné, faktura za nájem, periodicita smlouvy, fakturovat od, text dokladu, řádky smlouvy, řádek předpisu, platnost řádku, cena nájmu, změna ceny nájmu, zvýšení nájmu, šablona řádků, pevný variabilní symbol, středisko smlouvy, měna smlouvy, přepisy výchozích hodnot druhu, z druhu, záložka fakturace, vystavit dlužná období, přegenerovat, obnovit, smlouva se nefakturuje, smlouva nejde potvrdit, řádky nejdou upravit]
-related: [budovy/nastaveni.md, zakazky/periodicka-fakturace.md, mista/mista-a-druhy-mist.md, co-dnes-nejde.md, co-shipard-umi.md]
+related: [budovy/nastaveni.md, zakazky/periodicka-fakturace.md, mista/mista-a-druhy-mist.md, co-dnes-nejde.md, co-shipard-umi.md, doplnky.md]
 modules: [facility.buildings]
 ---
 
@@ -14,8 +14,9 @@ platnosti a místa z číselníku míst. Smlouvě můžeš nastavit i fakturaci:
 Shipard pak za každé období sám vystaví koncept faktury. Smlouvy najdeš
 v sekci **Budovy → Smlouvy**.
 
-Budovy jsou **doplněk**: sekci vidíš, jen když ho ve tvém Shipardu správce
-systému zapnul.
+Budovy jsou **doplněk**: sekci vidíš, jen když je zapnutý. Zapíná ho
+administrátor v **Nastavení aplikace → Aplikace → Doplňky** (viz
+[Doplňky — zapnutí a vypnutí](../doplnky.md)).
 
 ## Kdy to potřebuješ
 
@@ -227,8 +228,8 @@ potvrzená v prosinci 2027 dostane číslo z řady 2028.
 
 **Smazat jde jen koncept.** Potvrzenou smlouvu **Ukonči** nebo **Zruš**.
 
-**Sekce Budovy v menu není.** Doplněk není zapnutý — požádej správce
-systému.
+**Sekce Budovy v menu není.** Doplněk není zapnutý — administrátor ho
+zapne v **Nastavení aplikace → Aplikace → Doplňky**.
 
 ## Souvisí
 

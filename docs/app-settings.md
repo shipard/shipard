@@ -353,6 +353,10 @@ vykreslení řeší frontend.
 - Registrace v `module.jsonc`: `panels: [{id, name, name:cs, icon}]` +
   položka `{ "panel": "<id>", "section": "...", "order": N }` v
   `accountItems[]` (nebo `settingsItems[]`).
+- **`adminOnly: true`** na panelu skryje jeho položku v navigaci Nastavení
+  i účtu ne-adminovi — stejně jako u stránek (`collectItems()`, #178 U8).
+  Je to úklid navigace, ne bariéra: tu musí držet endpointy panelu
+  (401 / 403 `FORBIDDEN`).
 - Panel může vstoupit i do **hlavní navigace**: deklaruje-li `navSection`
   (+ volitelně `navOrder`, `adminOnly`), emituje ho `NavigationController`
   jako root leaf / položku sekce — vzor `hostingPortal` v `hosting.core`
@@ -373,6 +377,14 @@ položka Nastavení. Sekce existuje jen v profilu `install.base`; hosting
 profil ji záměrně nemá a `settingsItem` z `core.system` se tam v navigaci
 tiše zahodí (položka bez existující sekce), žádný gate není potřeba.
 Viz `tasks/ds-about-panel.md` (D1, D6).
+
+Panel `addons` (**Doplňky**, `components/settings/AddonsPanel.svelte`,
+`/_ui/addons…`, #178) je v sekci `app` s `order: 40`, `adminOnly`, ikona
+`puzzle`: seznam doplňků zdroje dat se stavem, zapnutí / vypnutí /
+dokončení změny na pozadí a historie změn. Server je popsaný
+v [modules.md](modules.md) §9 → Stránka Doplňky a
+[rest-api.md](rest-api.md), frontend v [frontend.md](frontend.md) →
+Stránka Doplňky.
 
 
 ### Uživatelský avatar (per-user fotka)

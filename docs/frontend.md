@@ -592,6 +592,24 @@ Navigační strom per mode:
 - `'settings'` → `GET /_ui/settings/navigation` — lokální fetch v Sidebaru
 - `'account'` → `GET /_ui/account/navigation` — lokální fetch v Sidebaru
 
+**Obnovení navigace po změně modulů** (#178 D7, U9): když se zdroji dat
+změní aktivní moduly (stránka Doplňky), volá se
+`navigationStore.refreshAfterModulesChange()` a `paletteStore.resetSources()`
+— sekce doplňku se objeví nebo zmizí bez obnovení stránky:
+
+- strom Nastavení a účtu — store zvýší `settingsNavVersion`, které čte
+  efekt v `Sidebar.svelte`; při obnovení téhož módu se **starý strom drží**,
+  dokud nepřijde nový (bez probliknutí „Načítám…“), přepnutí módu ho
+  vyprázdní jako dřív;
+- strom aplikace — načte se hned (`loadAppNavTree()`; v módu Nastavení jen
+  do stavu), další načtení přijde s návratem do aplikace;
+- otevřená položka aplikace, která **byla** ve stromu a po změně v něm
+  není (viewer vypnutého doplňku), se zahodí — po návratu se otevře
+  výchozí. Položka, která ve stromu nikdy nebyla (záznam otevřený
+  z dashboardu), zůstává;
+- paleta příkazů zahodí uložené stromy všech módů; číslo generace hlídá,
+  aby načítání rozběhlé před resetem nezapsalo starý výsledek.
+
 V režimu `!== 'app'` je v hlavičce sidebaru navíc tlačítko „Zpět do
 aplikace" (pod logem); v dropdownu patky se zobrazují jen ta nastavení, ve
 kterých uživatel právě není — v settings módu se skrývá „Nastavení
@@ -737,6 +755,35 @@ Signalizace „v této sekci na tebe něco čeká" (UI shells Fáze 3, issue #45
   Classic shell (Fáze 4) kreslí badge na položkách horního menu
   a `_top` badge na domečku (`TopMenuBar` čte store přímo).
 
+### Stránka Doplňky
+
+Panel `addons` v Nastavení → Aplikace (`components/settings/AddonsPanel.svelte`,
+`api/addons.js`, #178; server [rest-api.md](rest-api.md) → `/_ui/addons…`,
+[modules.md](modules.md) §9). Jen pro administrátora.
+
+- **Co jde, říká server** — tlačítka Zapnout / Vypnout / Dokončit se kreslí
+  z `addon.actions`, ne ze stavu (D12). Stav → štítek (`Badge`), tlačítka,
+  obsah dialogu, texty výsledků a oznámení počítají čisté funkce
+  `utils/addons.js` (testy `tests/Unit/addons.test.mjs`).
+- **Změna běží na serveru** (POST → 202). Stránka sleduje `id` změny —
+  založené tady, nebo zahlédnuté jako běžící — a po dobu `busy` se obnovuje
+  po 2 s: tik přeskočí skrytou stránku (`document.hidden`), návrat na ni
+  (`visibilitychange`) obnoví hned, chyba dotazu nechává poslední stav
+  (server může být uprostřed upgradu). Efekt závisí jen na odvozeném
+  `polling`, takže odpovědi interval nezakládají znovu.
+- **Po doběhnutí** oznámení přes globální `noticeStore` a obnovení navigace
+  (viz Mode systém → Obnovení navigace po změně modulů) — i po neúspěchu,
+  nedokončená změna už `main.json` změnila.
+- **Vypnout** = `GET …/disable-check` → `Modal` (ne `ConfirmDialog` — ten
+  bere jen text): blokující nálezy `Notice` danger a neaktivní Vypnout,
+  varování `Notice` warning, potvrzení posílá otisk nálezů. Odpověď 409
+  s nálezy dialog překreslí s poznámkou, že se stav změnil. Zapnout
+  a Dokončit potvrzuje `ConfirmDialog`.
+- **Nedokončeno** — `Notice` danger s rozbalitelným koncem výpisu
+  (`<details>`), akce Dokončit. Pod seznamem tabulka Historie změn.
+- Texty `addons.*`, chybové kódy `error.ADDON_*`; pravidlo služby (422
+  `ADDON_RULES`) se překládá podle `details[0].code` (`addons.rule.*`).
+
 ### Command palette
 
 Spotlight/Cmd-K overlay pro rychlou navigaci — **shell-nezávislá**: renderuje
@@ -753,7 +800,7 @@ koncept §9). Realizováno Fází 2 UI shells (issue #45).
   navigační stromy (app / settings / account) + skupina recents na prázdný
   vstup. Přidání zdroje (nápověda, fulltext záznamů — v2) = nový provider,
   ne přepis. Stromy se stahují lazy při prvním otevření a cachují po dobu
-  session; app strom přednostně z `navigationStore.appNavTree`. Selhání
+  session (`resetSources()` je zahodí po změně modulů zdroje dat, #178 U9); app strom přednostně z `navigationStore.appNavTree`. Selhání
   jednoho zdroje = chybový řádek ve výsledcích, paleta zůstává použitelná.
 - **Matching** (`utils/paletteMatch.js`, čisté funkce): folding diakritiky
   („uctarna" → „Účtárna") per znak s mapou indexů — zvýraznění shod
