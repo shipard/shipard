@@ -7,8 +7,11 @@ namespace Shipard\Command\Server;
 use Shipard\Core\Ai\ServerAiConnection;
 use Shipard\Core\Config\DataClass;
 use Shipard\Core\Config\ServerConfig;
+use Shipard\Core\Database\DatabaseManager;
+use Shipard\Core\Database\RawDatabaseNames;
 use Shipard\Core\Server\DataSourceInfo;
 use Shipard\Core\Server\DataSourceInventory;
+use Shipard\Core\Utils\IdGenerator;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\Table;
 use Symfony\Component\Console\Input\InputInterface;
@@ -22,10 +25,15 @@ use Symfony\Component\Console\Output\OutputInterface;
  * je stabilní kontrakt, {@see DataSourceInfo::toArray}).
  *
  * Čte jen `config/main.json` a `config/state.json` přes
- * {@see DataSourceInventory} — bez tajemství, bez databáze, funguje i pro
- * zdroj v údržbě; sudo nepotřebuje, stačí uživatel, který `main.json`
- * přečte (vlastník zdrojů dat). Nečitelné řádky dostanou `?` a radu pod
- * tabulkou. Exit 0 i bez zdrojů dat.
+ * {@see DataSourceInventory} — bez tajemství, funguje i pro zdroj v údržbě;
+ * sudo nepotřebuje, stačí uživatel, který `main.json` přečte (vlastník
+ * zdrojů dat). Nečitelné řádky dostanou `?` a radu pod tabulkou. Exit 0
+ * i bez zdrojů dat.
+ *
+ * Jediný dotaz do databáze dělá `--json`: `rawDatabases` = počet surových
+ * databází zdroje dat (`<db>__raw_<n>`, #185 D18) podle vzoru názvu, jedním
+ * dotazem přes admin spojení pro celý server. Když server neodpoví nebo
+ * `server.json` nejde přečíst, je hodnota `null` a příkaz dál končí 0.
  */
 class DsListCommand extends Command
 {
@@ -61,6 +69,23 @@ class DsListCommand extends Command
         return ServerAiConnection::detect() !== null;
     }
 
+    /**
+     * Názvy všech surových databází serveru, nebo null, když se na ně nejde
+     * zeptat (bez `server.json`, databáze neběží). Šev pro testy.
+     *
+     * @return list<string>|null
+     */
+    protected function rawDatabaseNames(): ?array
+    {
+        try {
+            $cfg = new ServerConfig();
+            $cfg->load();
+            return (new DatabaseManager($cfg))->listDatabasesContaining(RawDatabaseNames::INFIX);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $infos = (new DataSourceInventory($this->getDataSourcesDir()))->scan();
@@ -69,9 +94,17 @@ class DsListCommand extends Command
         $serverAi = $development && $this->serverOffersAi();
 
         if ($input->getOption('json')) {
+            $rawNames = $this->rawDatabaseNames();
+            // Nečitelný `main.json` = neznámý název databáze, počet se nehádá.
+            $rawCount = static fn (DataSourceInfo $i): ?int => $rawNames === null || !$i->readable
+                ? null
+                : count(RawDatabaseNames::filter($rawNames, $i->databaseName ?? IdGenerator::toDatabaseName($i->id)));
             $output->writeln((string) json_encode([
                 'server' => ['mode' => $mode, 'serverAi' => $serverAi],
-                'dataSources' => array_map(static fn(DataSourceInfo $i): array => $i->toArray($serverAi), $infos),
+                'dataSources' => array_map(
+                    static fn (DataSourceInfo $i): array => $i->toArray($serverAi) + ['rawDatabases' => $rawCount($i)],
+                    $infos,
+                ),
             ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
             return Command::SUCCESS;
         }

@@ -128,4 +128,21 @@ class PermissionSpecTest extends TestCase
         $this->assertTrue($entry['optional'] ?? false, 'adresář zakládá až první zapisovatel');
         $this->assertSame($byPath[$dsDir . '/secrets']['mode'], $entry['mode'], 'stejně striktní jako secrets/');
     }
+
+    public function testDataSourceEntriesCoverTheRawLayerLikeAttachments(): void
+    {
+        // Surová vrstva importu (#185 D19): `raw/` leží vedle `att/` a plní
+        // ji synchronizace příloh (rsync) — doctor i fix-permissions ji
+        // hlídají stejně jako `att/`, rekurzivně.
+        $dsDir = '/opt/shipard/data-sources/aaaa-bbbb-cccc-dddd';
+        $byPath = array_column((new PermissionSpec('shipard'))->getDataSourceEntries($dsDir), null, 'path');
+
+        $raw = $byPath[$dsDir . '/raw'] ?? null;
+        $this->assertNotNull($raw);
+        $att = $byPath[$dsDir . '/att'];
+        unset($raw['path'], $att['path']);
+        $this->assertSame($att, $raw);
+        $this->assertTrue($raw['recurse']);
+        $this->assertTrue($raw['optional'], 'zdroj dat bez surové vrstvy adresář nemá');
+    }
 }

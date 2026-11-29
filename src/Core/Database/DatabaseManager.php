@@ -146,6 +146,21 @@ class DatabaseManager
     }
 
     /**
+     * Databáze, jejichž název obsahuje `$infix` (doslova) — jedním dotazem
+     * pro všechny zdroje dat serveru.
+     *
+     * @return list<string>
+     */
+    public function listDatabasesContaining(string $infix): array
+    {
+        $rows = $this->connection->query(
+            'SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME LIKE %~like~ ORDER BY SCHEMA_NAME',
+            $infix
+        )->fetchAll();
+        return array_map(static fn ($row): string => (string) $row['SCHEMA_NAME'], $rows);
+    }
+
+    /**
      * Účty `<user>@localhost`, jejichž jméno začíná `$prefix` (doslova).
      *
      * @return list<string>

@@ -89,6 +89,10 @@ final class PermissionSpec
             // Zakládá ho až první zapisovatel; nic v něm nemá přežít požadavek.
             ['path' => $dsDir . '/tmp',                       'type' => 'dir',  'owner' => 'user', 'group' => 'user', 'mode' => 0700, 'optional' => true, 'recurse' => true, 'contentsMaxMode' => 0600],
             ['path' => $dsDir . '/att',                       'type' => 'dir',  'owner' => 'user', 'group' => 'user', 'mode' => $dirMode, 'optional' => true, 'recurse' => true],
+            // Surová vrstva importu (#185 D19): přílohy zdroje převodu a seznamy
+            // snímků, vedle `att/` na stejném filesystému. Plní ji synchronizace
+            // příloh (rsync) — vlastníka má mít zdroj dat stejně jako u `att/`.
+            ['path' => $dsDir . '/raw',                       'type' => 'dir',  'owner' => 'user', 'group' => 'user', 'mode' => $dirMode, 'optional' => true, 'recurse' => true],
             ['path' => $dsDir . '/branding',                  'type' => 'dir',  'owner' => 'user', 'group' => 'user', 'mode' => $dirMode, 'optional' => true, 'recurse' => true],
             ['path' => $dsDir . '/cache',                     'type' => 'dir',  'owner' => 'user', 'group' => 'user', 'mode' => $dirMode, 'optional' => true, 'recurse' => true],
             ['path' => $dsDir . '/cache/thumbnails',          'type' => 'dir',  'owner' => 'user', 'group' => 'user', 'mode' => $dirMode, 'optional' => true],

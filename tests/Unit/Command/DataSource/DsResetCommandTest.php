@@ -360,6 +360,31 @@ class DsResetCommandTest extends TestCase
         $this->assertDirectoryExists($this->dsDir . '/cache/thumbnails');
     }
 
+    public function testRawLayerDirectorySurvivesTheReset(): void
+    {
+        // Surová vrstva importu (#185 D18): `ds-reset` čistí jen `att/`
+        // a náhledy — `raw/` s přílohami zdroje a seznamy snímků nechává,
+        // stejně jako surové databáze (maže jen tabulky vlastní databáze).
+        mkdir($this->dsDir . '/att', 0755, true);
+        mkdir($this->dsDir . '/raw/testSystem-11111111111111/att/2026', 0755, true);
+        mkdir($this->dsDir . '/raw/testSystem-11111111111111/lists', 0755, true);
+        file_put_contents($this->dsDir . '/att/x.bin', 'data');
+        file_put_contents($this->dsDir . '/raw/testSystem-11111111111111/att/2026/a.pdf', 'attachment');
+        file_put_contents($this->dsDir . '/raw/testSystem-11111111111111/lists/7.tsv', "2026/a.pdf\t10\n");
+
+        $executed = [];
+        $tester = $this->createCommandTester(['keep_me', 'core_attachments_files', 'drop_me'], $executed);
+        $exitCode = $tester->execute(['--yes' => true]);
+
+        $this->assertSame(Command::SUCCESS, $exitCode);
+        $this->assertFileDoesNotExist($this->dsDir . '/att/x.bin');
+        $this->assertSame('attachment', file_get_contents($this->dsDir . '/raw/testSystem-11111111111111/att/2026/a.pdf'));
+        $this->assertSame("2026/a.pdf\t10\n", file_get_contents($this->dsDir . '/raw/testSystem-11111111111111/lists/7.tsv'));
+        // Maže se jen z tabulek vlastní databáze zdroje dat — žádný DROP DATABASE.
+        $this->assertStringNotContainsStringIgnoringCase('DROP DATABASE', implode("\n", $executed));
+        $this->assertStringNotContainsString('__raw_', implode("\n", $executed));
+    }
+
     public function testNoFolderCleanWithoutAttachmentsTable(): void
     {
         mkdir($this->dsDir . '/att', 0755, true);

@@ -7,6 +7,7 @@ namespace Shipard\Command\Server;
 use Shipard\Core\Config\DataClass;
 use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Database\DatabaseManager;
+use Shipard\Core\Database\RawDatabaseNames;
 use Shipard\Core\DevJobs\JobStore;
 use Shipard\Core\Server\DataSourceInventory;
 use Shipard\Core\Utils\IdGenerator;
@@ -20,8 +21,14 @@ use Symfony\Component\Console\Question\Question;
 /**
  * `shpd-server ds-delete <id> [--dry-run] [--yes]` — tvrdé smazání volného
  * zdroje dat mimo produkci (tasks/ds-delete.md, #103 D68–D69): granty
- * ostatních účtů na databázi (`DROP DATABASE` je neodebere), databáze,
- * DB uživatel a adresář zdroje dat, v tomto pořadí. Bez koše a bez zálohy.
+ * ostatních účtů na databázi (`DROP DATABASE` je neodebere), surové
+ * databáze zdroje dat i s granty, databáze, DB uživatelé a adresář zdroje
+ * dat, v tomto pořadí. Bez koše a bez zálohy.
+ *
+ * Surové databáze (`<db zdroje dat>__raw_<n>`, #185 D18) se hledají **podle
+ * vzoru názvu** ({@see RawDatabaseNames}), ne podle evidence snímků — ta už
+ * nemusí existovat. Stejně se dohledají dočasné účty nahrávání, které
+ * zůstaly po zabitém procesu.
  *
  * Preflight nic nemění a odmítne: režim `production` (i s `--yes`), zdroj
  * dat bez čitelného `main.json`, třídu dat jinou než `free` (reálná kopie
@@ -50,7 +57,7 @@ class DsDeleteCommand extends Command
     protected function configure(): void
     {
         $this->setName('ds-delete')
-             ->setDescription('Delete a free data source outside production: grants, database, DB user and directory (no backup, no trash)')
+             ->setDescription('Delete a free data source outside production: grants, raw databases, database, DB user and directory (no backup, no trash)')
              ->addArgument('id', InputArgument::REQUIRED, 'Data source ID (xxxx-xxxx-xxxx-xxxx)')
              ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Only list what would be deleted; nothing changes')
              ->addOption('yes', null, InputOption::VALUE_NONE, 'Skip the interactive confirmation (the preflight checks still apply)')
@@ -173,6 +180,14 @@ class DsDeleteCommand extends Command
             ));
             $dbExists = $db->databaseExists($dbName);
             $userExists = $db->userExists($dbUser);
+            $rawDatabases = [];
+            foreach (RawDatabaseNames::filter($db->listDatabasesLike(RawDatabaseNames::prefixOf($dbName)), $dbName) as $rawName) {
+                $rawDatabases[$rawName] = $db->listDatabaseGrants($rawName);
+            }
+            $loaderUsers = array_values(array_filter(
+                $db->listUsersLike(RawDatabaseNames::loaderUserPrefix($dbUser)),
+                static fn (string $user): bool => RawDatabaseNames::isLoaderUser($user, $dbUser),
+            ));
         } catch (\Throwable $e) {
             return $this->fail($output, 'Cannot inspect the database server: ' . $e->getMessage());
         }
@@ -184,7 +199,11 @@ class DsDeleteCommand extends Command
         $output->writeln("  Data source:   <comment>{$id}</comment> ({$info->name})");
         $output->writeln("  Directory:     <comment>{$dsDir}</comment>");
         $output->writeln("  Database:      <comment>{$dbName}</comment>" . ($dbExists ? '' : ' (already gone)'));
+        $output->writeln('  Raw databases: ' . ($rawDatabases === [] ? 'none' : '<comment>' . implode(', ', array_keys($rawDatabases)) . '</comment>'));
         $output->writeln("  DB user:       <comment>{$dbUser}@localhost</comment>" . ($userExists ? '' : ' (already gone)'));
+        if ($loaderUsers !== []) {
+            $output->writeln('  Loader users:  <comment>' . implode(', ', array_map(static fn (string $user): string => $user . '@localhost', $loaderUsers)) . '</comment> (left by an interrupted snapshot load)');
+        }
         if ($grants === []) {
             $output->writeln('  Other grants:  none');
         } else {
@@ -228,7 +247,30 @@ class DsDeleteCommand extends Command
             }
         }
 
-        // 2. Databáze — selhání končí příkaz, adresář zůstává (opakovatelnost).
+        // 2. Surové databáze (#185 D18) — stejným postupem jako hlavní
+        //    databáze: granty jen s varováním, selhání DROP končí příkaz.
+        foreach ($rawDatabases as $rawName => $rawGrants) {
+            foreach ($rawGrants as $grant) {
+                $who = self::grantee($grant);
+                try {
+                    $db->revokeDatabasePrivileges($grant['db'], $grant['user'], $grant['host'], $grant['grantOption']);
+                } catch (\Throwable $e) {
+                    $output->writeln("<comment>  [WARN] Cannot revoke privileges of {$who} on {$grant['db']}: {$e->getMessage()} — revoke them by hand</comment>");
+                }
+            }
+            try {
+                $db->dropDatabase($rawName);
+                $output->writeln("  [OK]   Dropped raw database {$rawName}");
+            } catch (\Throwable $e) {
+                return $this->fail(
+                    $output,
+                    "Failed to drop raw database {$rawName}: " . $e->getMessage(),
+                    'The data source directory is kept — fix the cause and run ds-delete again.',
+                );
+            }
+        }
+
+        // 3. Databáze — selhání končí příkaz, adresář zůstává (opakovatelnost).
         try {
             $db->dropDatabase($dbName);
             $output->writeln($dbExists ? "  [OK]   Dropped database {$dbName}" : "  [OK]   Database {$dbName} was already gone");
@@ -240,8 +282,12 @@ class DsDeleteCommand extends Command
             );
         }
 
-        // 3. DB uživatel.
+        // 4. DB uživatelé: dočasné účty nahrávání snímků a uživatel zdroje dat.
         try {
+            foreach ($loaderUsers as $loaderUser) {
+                $db->dropUser($loaderUser);
+                $output->writeln("  [OK]   Dropped loader user {$loaderUser}@localhost");
+            }
             $db->dropUser($dbUser);
             $output->writeln($userExists ? "  [OK]   Dropped DB user {$dbUser}@localhost" : "  [OK]   DB user {$dbUser}@localhost was already gone");
         } catch (\Throwable $e) {
@@ -252,7 +298,7 @@ class DsDeleteCommand extends Command
             );
         }
 
-        // 4. Adresář — až nakonec; první selhání je chyba, žádný tichý úspěch.
+        // 5. Adresář — až nakonec; první selhání je chyba, žádný tichý úspěch.
         try {
             $this->removeTree($dsDir);
             $output->writeln("  [OK]   Removed directory {$dsDir}");

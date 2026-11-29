@@ -33,6 +33,14 @@ class TestableDsListCommand extends DsListCommand
     {
         return $this->serverAi;
     }
+
+    /** @var list<string>|null */
+    public ?array $rawNames = null;
+
+    protected function rawDatabaseNames(): ?array
+    {
+        return $this->rawNames;
+    }
 }
 
 /** `shpd-server ds-list [--json]` (#126 D10): tabulka, legenda, souhrn, stabilní JSON bez tajemství. */
@@ -148,6 +156,36 @@ class DsListCommandTest extends TestCase
         return $tester;
     }
 
+    public function testJsonCountsRawDatabasesByNamePattern(): void
+    {
+        $this->createFixtures();
+        $cmd = new TestableDsListCommand($this->dsDir);
+        // Surové databáze se hledají podle vzoru názvu `<db>__raw_<n>` (#185 D18).
+        $cmd->rawNames = [
+            'aaaa_aaaa_aaaa_aaaa__raw_3', 'aaaa_aaaa_aaaa_aaaa__raw_12', 'aaaa_aaaa_aaaa_aaaa__raw_x',
+            'zzzz_zzzz_zzzz_zzzz__raw_1',
+        ];
+        $tester = new CommandTester($cmd);
+
+        $this->assertSame(0, $tester->execute(['--json' => true]));
+        $sources = array_column(json_decode($tester->getDisplay(), true)['dataSources'], null, 'id');
+
+        $this->assertSame(2, $sources['aaaa-aaaa-aaaa-aaaa']['rawDatabases']);
+        $this->assertSame(0, $sources['bbbb-bbbb-bbbb-bbbb']['rawDatabases']);
+        $this->assertNull($sources['dddd-dddd-dddd-dddd']['rawDatabases'], 'nečitelný zdroj nemá název databáze');
+    }
+
+    public function testJsonRawDatabasesAreNullWhenTheServerCannotBeAsked(): void
+    {
+        $this->createFixtures();
+        $tester = $this->makeTester();
+
+        $this->assertSame(0, $tester->execute(['--json' => true]));
+        foreach (json_decode($tester->getDisplay(), true)['dataSources'] as $source) {
+            $this->assertNull($source['rawDatabases'], $source['id']);
+        }
+    }
+
     public function testJsonIsAStableContractWithoutSecrets(): void
     {
         $this->createFixtures();
@@ -163,7 +201,8 @@ class DsListCommandTest extends TestCase
         $alpha = $data['dataSources'][0];
         $this->assertSame(
             ['id', 'name', 'created', 'dataClass', 'dataClassExplicit', 'dataClassInvalid', 'purpose', 'origin',
-             'dataClassChanged', 'dataset', 'country', 'defaultLanguage', 'modules', 'databaseName', 'state', 'cron', 'serverAi', 'readable'],
+             'dataClassChanged', 'dataset', 'country', 'defaultLanguage', 'modules', 'databaseName', 'state', 'cron', 'serverAi', 'readable',
+             'rawDatabases'],
             array_keys($alpha),
         );
         $this->assertSame('aaaa-aaaa-aaaa-aaaa', $alpha['id']);

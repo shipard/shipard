@@ -436,6 +436,109 @@ final class DsDeleteCommandTest extends TestCase
         $this->assertDirectoryExists($this->dataSourcesDir);
     }
 
+    // ── Surové databáze (#185 D18) ──────────────────────────────────────────
+
+    /** Server se surovými databázemi tohoto i cizího zdroje dat a zapomenutým dočasným účtem. */
+    private function withRawLayer(): void
+    {
+        $this->db->method('listDatabasesLike')->willReturnCallback(function (string $prefix): array {
+            $this->assertSame(self::DB . '__raw_', $prefix);
+            // `__raw_backup` vzoru neodpovídá — není to surová databáze snímku.
+            return [self::DB . '__raw_12', self::DB . '__raw_3', self::DB . '__raw_backup'];
+        });
+        $this->db->method('listUsersLike')->willReturnCallback(function (string $prefix): array {
+            $this->assertSame(self::USER . '_r', $prefix);
+            return [self::USER . '_r12', self::USER . '_ro'];
+        });
+        $this->db->method('listDatabaseGrants')->willReturnCallback(static fn (string $db): array => match ($db) {
+            self::DB => [
+                ['user' => self::USER, 'host' => 'localhost', 'db' => self::DB, 'grantOption' => false],
+                ['user' => 'claude_ro', 'host' => 'localhost', 'db' => self::DB, 'grantOption' => false],
+            ],
+            self::DB . '__raw_12' => [
+                ['user' => self::USER, 'host' => 'localhost', 'db' => 'abcd\\_efgh\\_ijkl\\_mnop\\_\\_raw\\_12', 'grantOption' => false],
+                ['user' => 'claude_ro', 'host' => 'localhost', 'db' => 'abcd\\_efgh\\_ijkl\\_mnop\\_\\_raw\\_12', 'grantOption' => false],
+            ],
+            default => [],
+        });
+        $this->db->method('databaseExists')->willReturn(true);
+        $this->db->method('userExists')->willReturn(true);
+    }
+
+    public function testDryRunListsRawDatabasesFoundByNamePattern(): void
+    {
+        $this->createDs();
+        $this->withRawLayer();
+        $this->expectNoMutation();
+        $tester = $this->tester();
+
+        $this->assertSame(0, $tester->execute(['id' => self::ID, '--dry-run' => true]));
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('Raw databases: ' . self::DB . '__raw_12, ' . self::DB . '__raw_3', $display);
+        $this->assertStringNotContainsString('__raw_backup', $display);
+        $this->assertStringContainsString('Loader users:  ' . self::USER . '_r12@localhost', $display);
+        $this->assertStringNotContainsString(self::USER . '_ro@localhost', $display, 'jiný účet se stejným začátkem jména se nemaže');
+        $this->assertDirectoryExists($this->dsDir);
+    }
+
+    public function testDryRunWithoutRawDatabasesSaysNone(): void
+    {
+        $this->createDs();
+        $this->expectNoMutation();
+        $tester = $this->tester();
+
+        $this->assertSame(0, $tester->execute(['id' => self::ID, '--dry-run' => true]));
+        $this->assertStringContainsString('Raw databases: none', $tester->getDisplay());
+        $this->assertStringNotContainsString('Loader users', $tester->getDisplay());
+    }
+
+    public function testRawDatabasesAreDroppedWithTheirGrantsBeforeTheDirectory(): void
+    {
+        $this->createDs();
+        mkdir($this->dsDir . '/raw/testSystem-11111111111111/att', 0700, true);
+        file_put_contents($this->dsDir . '/raw/testSystem-11111111111111/att/a.pdf', 'pdf');
+        $this->withRawLayer();
+        $this->recordMutations();
+        $tester = $this->tester();
+
+        $this->assertSame(0, $tester->execute(['id' => self::ID, '--yes' => true]));
+        $rawStored = 'abcd\\_efgh\\_ijkl\\_mnop\\_\\_raw\\_12';
+        $this->assertSame([
+            'revoke:claude_ro@localhost:' . self::DB,
+            'revoke:' . self::USER . '@localhost:' . $rawStored,
+            'revoke:claude_ro@localhost:' . $rawStored,
+            'dropDatabase:' . self::DB . '__raw_12',
+            'dropDatabase:' . self::DB . '__raw_3',
+            'dropDatabase:' . self::DB,
+            'dropUser:' . self::USER . '_r12',
+            'dropUser:' . self::USER,
+        ], $this->calls);
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('Dropped raw database ' . self::DB . '__raw_12', $display);
+        $this->assertStringContainsString('Dropped loader user ' . self::USER . '_r12@localhost', $display);
+        $this->assertDirectoryDoesNotExist($this->dsDir);
+    }
+
+    public function testRawDatabaseDropFailureKeepsTheRestAndIsRepeatable(): void
+    {
+        $this->createDs();
+        $this->withRawLayer();
+        $this->db->method('dropDatabase')->willReturnCallback(function (string $db): void {
+            $this->calls[] = "dropDatabase:{$db}";
+            if ($db === self::DB . '__raw_12') {
+                throw new \RuntimeException('Lock wait timeout');
+            }
+        });
+        $this->db->expects($this->never())->method('dropUser');
+        $tester = $this->tester();
+
+        $this->assertSame(1, $tester->execute(['id' => self::ID, '--yes' => true]));
+        $this->assertSame(['dropDatabase:' . self::DB . '__raw_12'], $this->calls);
+        $this->assertStringContainsString('Failed to drop raw database ' . self::DB . '__raw_12: Lock wait timeout', $tester->getDisplay());
+        $this->assertStringContainsString('run ds-delete again', $tester->getDisplay());
+        $this->assertDirectoryExists($this->dsDir);
+    }
+
     public function testRevokeFailureIsOnlyAWarning(): void
     {
         $this->createDs();
