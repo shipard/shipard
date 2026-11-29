@@ -1,0 +1,5 @@
+{
+    "name": "test",
+    "excludeTables": ["cache_data"],
+    "excludeTablePatterns": ["%\\_log"]
+}
