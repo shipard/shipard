@@ -6,11 +6,12 @@ namespace Shipard\Command\DataSource;
 
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Config\ServerConfig;
-use Shipard\Core\Module\ModuleDefinition;
-use Shipard\Core\Module\ModuleKind;
+use Shipard\Core\Module\AddonPlan;
+use Shipard\Core\Module\AddonRuleException;
+use Shipard\Core\Module\DataSourceAddons;
 use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModulePathResolver;
-use Shipard\Core\Module\ModuleResolver;
+use Shipard\Core\Server\DataSourceUpgradeLock;
 use Shipard\Core\Server\MainConfigFile;
 use Shipard\Core\Server\MainConfigPatcher;
 use Symfony\Component\Console\Command\Command;
@@ -39,6 +40,11 @@ use Symfony\Component\Console\Output\OutputInterface;
  * který aktivní moduly čte z `main.json`, by pouštěl jeho úlohy.
  * `--no-upgrade` je pro dávkové použití. Selže-li upgrade, `main.json`
  * zůstává změněný — opravit chybu a pustit `shpd-ds ds-upgrade`.
+ *
+ * Pravidla (co jde zapnout a vypnout) nejsou tady, ale ve službě
+ * {@see DataSourceAddons} — volá ji i stránka Doplňky (#178 D3); příkaz jen
+ * skládá anglické věty ke kódům pravidel. `enable` a `disable` drží
+ * {@see DataSourceUpgradeLock} od kontroly pravidel po konec upgradu (D5).
  *
  * Bez interaktivního potvrzení; zápis přes {@see MainConfigFile::patch}.
  */
@@ -70,6 +76,17 @@ class DsModuleCommand extends Command
             return new ModulePathResolver([$mainModulesPath]);
         }
         return ModulePathResolver::fromServerConfig($cfg, $mainModulesPath);
+    }
+
+    /** Zámek zdroje dat — šev pro testy (adresář běhu mimo `/opt/shipard/run`). */
+    protected function createUpgradeLock(string $dsDir): DataSourceUpgradeLock
+    {
+        return DataSourceUpgradeLock::forDataSource($dsDir);
+    }
+
+    protected function lockTimeoutSeconds(): int
+    {
+        return DataSourceUpgradeLock::DEFAULT_TIMEOUT;
     }
 
     /** Run ds-upgrade in the same process. Separate method so tests can override. */
@@ -107,16 +124,9 @@ class DsModuleCommand extends Command
             return $this->fail($output, 'Module definitions cannot be loaded: ' . $e->getMessage());
         }
 
-        $direct = [];
-        foreach ($config->getModules() as $moduleId) {
-            if (is_string($moduleId) && !in_array($moduleId, $direct, true)) {
-                $direct[] = $moduleId;
-            }
-        }
-
         $action = (string) $input->getArgument('action');
         if ($action === 'list') {
-            return $this->runList($direct, $definitions, $resolver, $input, $output);
+            return $this->runList(new DataSourceAddons($definitions, $config->getModules(), $resolver), $input, $output);
         }
         if ($action !== 'enable' && $action !== 'disable') {
             return $this->fail($output, "Unknown action '{$action}'. Use: list [--json] | enable <id> | disable <id> [--no-upgrade]");
@@ -128,54 +138,48 @@ class DsModuleCommand extends Command
         }
         $noUpgrade = (bool) $input->getOption('no-upgrade');
 
-        return $action === 'enable'
-            ? $this->runEnable($id, $direct, $definitions, $resolver, $dsDir, $noUpgrade, $output)
-            : $this->runDisable($id, $direct, $definitions, $dsDir, $noUpgrade, $output);
+        // Zámek od kontroly pravidel po konec upgradu (#178 D5): pravidla se
+        // vyhodnocují nad `main.json` přečteným až pod zámkem — mezi prvním
+        // čtením a zámkem mohla doběhnout jiná změna.
+        try {
+            $lock = $this->createUpgradeLock($dsDir);
+            $acquired = $lock->acquire($this->lockTimeoutSeconds(), static function () use ($output): void {
+                $output->writeln('Waiting for another upgrade or module change of this data source to finish...');
+            });
+        } catch (\RuntimeException $e) {
+            return $this->fail($output, 'Cannot take the data source upgrade lock: ' . $e->getMessage() . ' — check the run directory (shpd-server fix-permissions).');
+        }
+        if (!$acquired) {
+            return $this->fail($output, sprintf(
+                'Another upgrade or module change of this data source is still running (lock %s) — nothing was changed. Try again when it finishes.',
+                $lock->path(),
+            ));
+        }
+
+        try {
+            try {
+                $config = new DataSourceConfig($dsDir);
+            } catch (\RuntimeException $e) {
+                return $this->fail($output, 'config/main.json is unusable: ' . $e->getMessage());
+            }
+            $addons = new DataSourceAddons($definitions, $config->getModules(), $resolver);
+
+            return $action === 'enable'
+                ? $this->runEnable($id, $addons, $dsDir, $noUpgrade, $output)
+                : $this->runDisable($id, $addons, $dsDir, $noUpgrade, $output);
+        } finally {
+            $lock->release();
+        }
     }
 
-    /**
-     * @param list<string> $direct
-     * @param array<string, ModuleDefinition> $definitions
-     */
-    private function runList(
-        array $direct,
-        array $definitions,
-        ModulePathResolver $resolver,
-        InputInterface $input,
-        OutputInterface $output,
-    ): int {
-        $errors = [];
-        $active = $this->resolve($definitions, $direct, $errors);
-
-        $activeRows = [];
-        foreach ($active as $module) {
-            $activeRows[] = [
-                'id' => $module->id,
-                'name' => $module->name,
-                'kind' => $module->kind->value,
-                'direct' => in_array($module->id, $direct, true),
-                'extraRoot' => !$resolver->isInMainRoot($module->id),
-            ];
-        }
-        usort($activeRows, static fn (array $a, array $b): int => strcmp($a['id'], $b['id']));
-
-        // Dostupné = neaktivní a zapnutelné: doplňky, a moduly z dalších
-        // kořenů (doplněk z dalšího kořene je jen mezi doplňky; instalační
-        // modul zapnout nejde).
-        $addons = [];
-        $extra = [];
-        ksort($definitions, SORT_STRING);
-        foreach ($definitions as $id => $module) {
-            if (isset($active[$id]) || $module->kind === ModuleKind::Install) {
-                continue;
-            }
-            $row = ['id' => $id, 'name' => $module->name, 'description' => $module->description];
-            if ($module->kind === ModuleKind::Addon) {
-                $addons[] = $row + ['extraRoot' => !$resolver->isInMainRoot($id)];
-            } elseif (!$resolver->isInMainRoot($id)) {
-                $extra[] = $row;
-            }
-        }
+    private function runList(DataSourceAddons $service, InputInterface $input, OutputInterface $output): int
+    {
+        $snapshot = $service->snapshot();
+        $direct = $snapshot['direct'];
+        $activeRows = $snapshot['active'];
+        $addons = $snapshot['availableAddons'];
+        $extra = $snapshot['availableExtraModules'];
+        $errors = $snapshot['errors'];
 
         if ($input->getOption('json')) {
             $output->writeln((string) json_encode([
@@ -235,57 +239,36 @@ class DsModuleCommand extends Command
         }
     }
 
-    /**
-     * @param list<string> $direct
-     * @param array<string, ModuleDefinition> $definitions
-     */
     private function runEnable(
         string $id,
-        array $direct,
-        array $definitions,
-        ModulePathResolver $resolver,
+        DataSourceAddons $addons,
         string $dsDir,
         bool $noUpgrade,
         OutputInterface $output,
     ): int {
-        $module = $definitions[$id] ?? null;
-        if ($module === null) {
-            return $this->fail($output, "Module '{$id}' not found in any module root.");
-        }
-        if ($module->kind === ModuleKind::Install) {
-            return $this->fail($output, "'{$id}' is an install module — it defines the data source and cannot be enabled as an add-on.");
-        }
-        if ($module->kind === ModuleKind::Core && $resolver->isInMainRoot($id)) {
-            return $this->fail($output, "'{$id}' is a core module — core modules come with the install module and are not enabled separately. Only add-ons (kind: addon) and modules from extra roots can be enabled.");
-        }
-
-        $currentErrors = [];
-        $active = $this->resolve($definitions, $direct, $currentErrors);
-        if (isset($active[$id])) {
-            $output->writeln(sprintf(
-                '<comment>unchanged</comment> — module %s is already %s.',
-                $id,
-                in_array($id, $direct, true) ? 'enabled' : 'active as a dependency of another module',
-            ));
-            return Command::SUCCESS;
-        }
-
-        // Nový seznam musí projít resolverem — chybějící závislost nebo
-        // cyklus = chyba a nic se nezapíše. Chybou jsou jen hlášky, které
-        // přidáním modulu přibyly: co resolver hlásí už nad současným
-        // seznamem (přímo uvedený modul, který v žádném kořeni není), zapnutí
-        // doplňku nebrání a vypíše se jako varování.
-        $errors = [];
-        $this->resolve($definitions, [...$direct, $id], $errors);
-        $added = self::addedErrors($errors, $currentErrors);
-        if ($added !== []) {
-            $output->writeln("<error>Cannot enable '{$id}' — the module list would not resolve; config/main.json is unchanged:</error>");
-            foreach ($added as $error) {
-                $output->writeln("<error>  {$error}</error>");
+        try {
+            $plan = $addons->planEnable($id);
+        } catch (AddonRuleException $e) {
+            if ($e->rule === AddonRuleException::ALREADY_ACTIVE) {
+                $output->writeln(sprintf(
+                    '<comment>unchanged</comment> — module %s is already %s.',
+                    $id,
+                    $e->direct ? 'enabled' : 'active as a dependency of another module',
+                ));
+                return Command::SUCCESS;
             }
-            return Command::FAILURE;
+            if ($e->rule === AddonRuleException::WOULD_NOT_RESOLVE) {
+                $output->writeln("<error>Cannot enable '{$id}' — the module list would not resolve; config/main.json is unchanged:</error>");
+                foreach ($e->messages as $error) {
+                    $output->writeln("<error>  {$error}</error>");
+                }
+                return Command::FAILURE;
+            }
+            return $this->fail($output, self::ruleMessage(AddonPlan::ENABLE, $e));
         }
-        foreach ($currentErrors as $error) {
+
+        // Co resolver hlásí už nad současným seznamem, zapnutí nebrání.
+        foreach ($plan->warnings as $error) {
             $output->writeln("<comment>  [WARN] {$error}</comment>");
         }
 
@@ -305,44 +288,17 @@ class DsModuleCommand extends Command
         return $this->upgrade($id, $noUpgrade, $output);
     }
 
-    /**
-     * @param list<string> $direct
-     * @param array<string, ModuleDefinition> $definitions
-     */
     private function runDisable(
         string $id,
-        array $direct,
-        array $definitions,
+        DataSourceAddons $addons,
         string $dsDir,
         bool $noUpgrade,
         OutputInterface $output,
     ): int {
-        if (str_starts_with($id, 'install.')) {
-            return $this->fail($output, "'{$id}' is an install module — it defines the data source and cannot be disabled.");
-        }
-
-        if (!in_array($id, $direct, true)) {
-            $errors = [];
-            $active = $this->resolve($definitions, $direct, $errors);
-            if (isset($active[$id])) {
-                return $this->fail($output, sprintf(
-                    "Module '%s' is not enabled directly — it is active as a dependency of %s and cannot be disabled.",
-                    $id,
-                    implode(', ', $this->dependentsOf($id, $active)),
-                ));
-            }
-            return $this->fail($output, "Module '{$id}' is not enabled in this data source (not listed in config/main.json modules).");
-        }
-
-        $remaining = array_values(array_filter($direct, static fn (string $m): bool => $m !== $id));
-        $errors = [];
-        $stillActive = $this->resolve($definitions, $remaining, $errors);
-        if (isset($stillActive[$id])) {
-            return $this->fail($output, sprintf(
-                "Module '%s' cannot be disabled — it would stay active, it is required by: %s.",
-                $id,
-                implode(', ', $this->dependentsOf($id, $stillActive)),
-            ));
+        try {
+            $addons->planDisable($id);
+        } catch (AddonRuleException $e) {
+            return $this->fail($output, self::ruleMessage(AddonPlan::DISABLE, $e));
         }
 
         try {
@@ -359,6 +315,31 @@ class DsModuleCommand extends Command
         return $this->upgrade($id, $noUpgrade, $output);
     }
 
+    /** Anglická věta CLI ke kódu pravidla ({@see AddonRuleException}). */
+    private static function ruleMessage(string $action, AddonRuleException $e): string
+    {
+        $id = $e->moduleId;
+        return match ($e->rule) {
+            AddonRuleException::NOT_FOUND => "Module '{$id}' not found in any module root.",
+            AddonRuleException::INSTALL_MODULE => $action === AddonPlan::ENABLE
+                ? "'{$id}' is an install module — it defines the data source and cannot be enabled as an add-on."
+                : "'{$id}' is an install module — it defines the data source and cannot be disabled.",
+            AddonRuleException::CORE_MODULE => "'{$id}' is a core module — core modules come with the install module and are not enabled separately. Only add-ons (kind: addon) and modules from extra roots can be enabled.",
+            AddonRuleException::NOT_DIRECT => sprintf(
+                "Module '%s' is not enabled directly — it is active as a dependency of %s and cannot be disabled.",
+                $id,
+                implode(', ', $e->requiredBy),
+            ),
+            AddonRuleException::NOT_ENABLED => "Module '{$id}' is not enabled in this data source (not listed in config/main.json modules).",
+            AddonRuleException::REQUIRED_BY => sprintf(
+                "Module '%s' cannot be disabled — it would stay active, it is required by: %s.",
+                $id,
+                implode(', ', $e->requiredBy),
+            ),
+            default => $e->getMessage(),
+        };
+    }
+
     private function upgrade(string $id, bool $noUpgrade, OutputInterface $output): int
     {
         if ($noUpgrade) {
@@ -371,26 +352,6 @@ class DsModuleCommand extends Command
             return Command::FAILURE;
         }
         return Command::SUCCESS;
-    }
-
-    /**
-     * Hlášky resolveru, které v novém seznamu přibyly proti současnému.
-     * Počítá výskyty: stejná hláška podruhé (nový modul závisí na modulu,
-     * který chybí už dnes) je nová chyba.
-     *
-     * @param list<string> $errors hlášky nad novým seznamem
-     * @param list<string> $known  hlášky nad současným seznamem
-     * @return list<string>
-     */
-    private static function addedErrors(array $errors, array $known): array
-    {
-        foreach ($known as $error) {
-            $index = array_search($error, $errors, true);
-            if ($index !== false) {
-                unset($errors[$index]);
-            }
-        }
-        return array_values($errors);
     }
 
     /**
@@ -409,41 +370,6 @@ class DsModuleCommand extends Command
             }
         }
         return $modules;
-    }
-
-    /**
-     * Aktivní moduly pro daný seznam přímých modulů, klíč = ID.
-     *
-     * @param array<string, ModuleDefinition> $definitions
-     * @param list<string> $direct
-     * @param list<string> $errors chyby resolveru (neznámý modul, cyklus)
-     * @return array<string, ModuleDefinition>
-     */
-    private function resolve(array $definitions, array $direct, array &$errors): array
-    {
-        $active = [];
-        foreach (ModuleResolver::resolve(array_values($definitions), $direct, $errors) as $module) {
-            $active[$module->id] = $module;
-        }
-        return $active;
-    }
-
-    /**
-     * Aktivní moduly, které modul přímo potřebují.
-     *
-     * @param array<string, ModuleDefinition> $active
-     * @return list<string>
-     */
-    private function dependentsOf(string $id, array $active): array
-    {
-        $dependents = [];
-        foreach ($active as $module) {
-            if (in_array($id, $module->dependencies, true)) {
-                $dependents[] = $module->id;
-            }
-        }
-        sort($dependents, SORT_STRING);
-        return $dependents;
     }
 
     private function fail(OutputInterface $output, string $message): int

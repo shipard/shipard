@@ -14,6 +14,7 @@ use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Module\ModuleClassLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Security\DsSecretCipher;
+use Shipard\Core\Server\DataSourceUpgradeLock;
 use Shipard\Core\Utils\JsoncParser;
 use Shipard\Module\Test\Provisioners\FixtureKindsProvisioner;
 use Shipard\Module\Test\Provisioners\FixtureLateProvisioner;
@@ -52,6 +53,20 @@ class TestableDsUpgradeCommand extends DsUpgradeCommand
     protected function getServerMode(): string
     {
         return $this->serverMode;
+    }
+
+    /** Jak dlouho test čeká na zámek zdroje dat (sekundy). */
+    public int $lockTimeout = 0;
+
+    /** Zámek zdroje dat v dočasném adresáři, ne v adresáři běhu serveru. */
+    protected function createUpgradeLock(string $dsDir): DataSourceUpgradeLock
+    {
+        return DataSourceUpgradeLock::forDataSource($dsDir, dirname($this->dsDir) . '/run');
+    }
+
+    protected function lockTimeoutSeconds(): int
+    {
+        return $this->lockTimeout;
     }
 
     public bool $emptyAiFunctions = false;
@@ -285,6 +300,95 @@ class DsUpgradeCommandTest extends TestCase
         $app->add($command);
 
         return new CommandTester($command);
+    }
+
+    // ── Zámek zdroje dat (#178 D5, U2) ──────────────────────────────────────
+
+    private function upgradeLock(): DataSourceUpgradeLock
+    {
+        return DataSourceUpgradeLock::forDataSource($this->dsDir, $this->tempDir . '/run');
+    }
+
+    public function testUpgradeHoldsTheDataSourceLockAndReleasesIt(): void
+    {
+        $lock = $this->upgradeLock();
+        $heldDuringUpgrade = null;
+        $this->dsConnection->method('getTableColumns')->willReturnCallback(
+            static function () use ($lock, &$heldDuringUpgrade): array {
+                $heldDuringUpgrade = $lock->isHeld();
+                return [];
+            },
+        );
+        $this->dsConnection->method('getTableIndexes')->willReturn([]);
+        $this->dsConnection->method('executeSQL');
+
+        $tester = $this->createCommandTester();
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+
+        $this->assertTrue($heldDuringUpgrade, 'upgrade musí běžet pod zámkem zdroje dat');
+        $this->assertFalse($lock->isHeld(), 'po upgradu je zámek volný');
+        $this->assertStringNotContainsString('Waiting for another upgrade', $tester->getDisplay());
+    }
+
+    public function testUpgradeFailsWhenTheLockIsNotReleasedInTime(): void
+    {
+        // Cizí držitel (jiné otevření souboru = jiný proces): upgrade počká
+        // a po vypršení lhůty skončí chybou — databáze se nedotkne.
+        mkdir($this->tempDir . '/run', 0755, true);
+        $holder = fopen($this->upgradeLock()->path(), 'c');
+        $this->assertNotFalse($holder);
+        $this->assertTrue(flock($holder, LOCK_EX | LOCK_NB));
+
+        $this->dsConnection->expects($this->never())->method('getTableColumns');
+        $this->dsConnection->expects($this->never())->method('executeSQL');
+
+        $command = new TestableDsUpgradeCommand($this->dsConfig, $this->dsConnection, $this->modulesPath, $this->dsDir);
+        $command->lockTimeout = 1;
+        $tester = new CommandTester($command);
+        $startedAt = microtime(true);
+
+        $this->assertSame(Command::FAILURE, $tester->execute([]));
+
+        $this->assertGreaterThanOrEqual(0.9, microtime(true) - $startedAt, 'upgrade na zámek čeká');
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('Waiting for another upgrade or module change of this data source to finish', $display);
+        $this->assertStringContainsString('is still running', $display);
+        $this->assertStringContainsString('Nothing was upgraded', $display);
+
+        fclose($holder);
+    }
+
+    public function testUpgradeRunsInsideALockAlreadyHeldByTheProcess(): void
+    {
+        // `ds-module` drží zámek a volá ds-upgrade ve stejném procesu.
+        $outer = $this->upgradeLock();
+        $this->assertTrue($outer->tryAcquire());
+
+        $this->dsConnection->method('getTableColumns')->willReturn([]);
+        $this->dsConnection->method('getTableIndexes')->willReturn([]);
+        $this->dsConnection->method('executeSQL');
+
+        try {
+            $this->assertSame(Command::SUCCESS, $this->createCommandTester()->execute([]));
+            $this->assertTrue($outer->heldByThisProcess(), 'vnitřní upgrade nesmí zámek vnějšímu držiteli pustit');
+        } finally {
+            $outer->release();
+        }
+        $this->assertFalse($outer->isHeld());
+    }
+
+    public function testUpgradeWithoutAUsableLockFileFails(): void
+    {
+        // Adresář běhu nejde založit — bez zámku se neběží.
+        file_put_contents($this->tempDir . '/run', '');
+        $this->dsConnection->expects($this->never())->method('executeSQL');
+
+        $tester = $this->createCommandTester();
+        $this->assertSame(Command::FAILURE, $tester->execute([]));
+
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('Cannot take the data source upgrade lock', $display);
+        $this->assertStringContainsString('shpd-server fix-permissions', $display);
     }
 
     private const string LEGACY_AI_WARNING = '[WARN] main.json ai.useServerConnection is no longer used';

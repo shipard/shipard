@@ -11,6 +11,7 @@ use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Server\CronJob;
 use Shipard\Core\Server\CronProvisioner;
 use Shipard\Core\Server\DataSourceModules;
+use Shipard\Core\Server\DataSourceUpgradeLock;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /** Reálná rezoluce nad dočasným stromem modulů, jen s čítači volání švů. */
@@ -455,6 +456,7 @@ class CronCommandTest extends TestCase
         $this->assertSame([], $hb['failures']);
         $this->assertSame(0, $hb['skippedDataSources']);
         $this->assertSame(0, $hb['cronDisabledDataSources']);
+        $this->assertSame(0, $hb['upgradingDataSources']);
         $this->assertSame(0, $hb['corruptedStateFiles']);
     }
 
@@ -625,6 +627,87 @@ class CronCommandTest extends TestCase
             $this->assertStringContainsString('1 cron off', $tester->getDisplay(), $slot);
         }
         $this->assertStringContainsString('"cronDisabledDataSources":1', (string) file_get_contents($this->logPath));
+    }
+
+    // ── Zámek upgradu zdroje dat (#178 U2) ──────────────────────────────────
+
+    /** @return resource cizí držitel zámku zdroje dat (jiné otevření souboru) */
+    private function holdUpgradeLock(string $dsId)
+    {
+        $handle = fopen(DataSourceUpgradeLock::forDataSource($this->dsDir . '/' . $dsId, $this->runDir)->path(), 'c');
+        $this->assertNotFalse($handle);
+        $this->assertTrue(flock($handle, LOCK_EX | LOCK_NB));
+        return $handle;
+    }
+
+    public function testDataSourceWithHeldUpgradeLockIsSkippedForTheTick(): void
+    {
+        $this->createDs('aaaa-aaaa-aaaa-aaaa');
+        $this->createDs('bbbb-bbbb-bbbb-bbbb');
+        $holder = $this->holdUpgradeLock('aaaa-aaaa-aaaa-aaaa');
+
+        [$cmd, $tester] = $this->makeTester();
+        $this->assertSame(0, $tester->execute(['--slot' => 'minute']));
+
+        $this->assertSame(
+            ['bbbb-bbbb-bbbb-bbbb'],
+            array_values(array_unique(array_column($cmd->callLog, 'ds'))),
+        );
+        $hb = $this->readHeartbeat('minute');
+        $this->assertSame(2, $hb['dsCount']);
+        $this->assertSame(1, $hb['upgradingDataSources']);
+        $this->assertSame(0, $hb['skippedDataSources']);
+        $this->assertSame(0, $hb['cronDisabledDataSources']);
+        $this->assertStringContainsString('1 upgrading', $tester->getDisplay());
+        $log = (string) file_get_contents($this->logPath);
+        $this->assertStringContainsString('cron: data source skipped — upgrade in progress', $log);
+        $this->assertStringContainsString('"upgradingDataSources":1', $log);
+
+        // Po uvolnění zámku běží zdroj dat v dalším tiku jako dřív.
+        flock($holder, LOCK_UN);
+        fclose($holder);
+
+        [$cmd, $tester] = $this->makeTester();
+        $this->assertSame(0, $tester->execute(['--slot' => 'minute']));
+        $this->assertContains('aaaa-aaaa-aaaa-aaaa', array_column($cmd->callLog, 'ds'));
+        $this->assertSame(0, $this->readHeartbeat('minute')['upgradingDataSources']);
+        $this->assertStringContainsString('0 upgrading', $tester->getDisplay());
+    }
+
+    public function testCronOffAndStateSkipComeBeforeTheUpgradeLock(): void
+    {
+        // Pořadí kontrol: přepínač → stav → zámek. Zdroj dat se počítá jen
+        // do jednoho čítače.
+        $this->createDs('aaaa-aaaa-aaaa-aaaa', '{"version":1,"state":"active","cron":false}');
+        $this->createDs('bbbb-bbbb-bbbb-bbbb', '{"version":1,"state":"suspended"}');
+        $holders = [$this->holdUpgradeLock('aaaa-aaaa-aaaa-aaaa'), $this->holdUpgradeLock('bbbb-bbbb-bbbb-bbbb')];
+
+        [$cmd, $tester] = $this->makeTester();
+        $this->assertSame(0, $tester->execute(['--slot' => 'minute']));
+
+        $this->assertSame([], $cmd->callLog);
+        $hb = $this->readHeartbeat('minute');
+        $this->assertSame(1, $hb['cronDisabledDataSources']);
+        $this->assertSame(1, $hb['skippedDataSources']);
+        $this->assertSame(0, $hb['upgradingDataSources']);
+
+        foreach ($holders as $holder) {
+            fclose($holder);
+        }
+    }
+
+    public function testSingleDataSourceRunRespectsTheUpgradeLock(): void
+    {
+        $this->createDs('aaaa-aaaa-aaaa-aaaa');
+        $holder = $this->holdUpgradeLock('aaaa-aaaa-aaaa-aaaa');
+
+        [$cmd, $tester] = $this->makeTester();
+        $this->assertSame(0, $tester->execute(['--slot' => 'minute', '--ds' => 'aaaa-aaaa-aaaa-aaaa']));
+
+        $this->assertSame([], $cmd->callLog);
+        $this->assertStringContainsString('skipped (upgrade in progress)', $tester->getDisplay());
+
+        fclose($holder);
     }
 
     public function testCronOffWithMaintenanceCountsOnlyAsCronOff(): void

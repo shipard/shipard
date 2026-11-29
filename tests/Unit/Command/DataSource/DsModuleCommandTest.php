@@ -7,6 +7,7 @@ namespace Shipard\Tests\Unit\Command\DataSource;
 use PHPUnit\Framework\TestCase;
 use Shipard\Command\DataSource\DsModuleCommand;
 use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Core\Server\DataSourceUpgradeLock;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -36,8 +37,25 @@ class TestableDsModuleCommand extends DsModuleCommand
         return new ModulePathResolver($this->roots);
     }
 
+    /** Zámek zdroje dat v dočasném adresáři, ne v adresáři běhu serveru. */
+    protected function createUpgradeLock(string $dsDir): DataSourceUpgradeLock
+    {
+        return DataSourceUpgradeLock::forDataSource($dsDir, dirname($this->dsDir) . '/run');
+    }
+
+    public int $lockTimeout = 0;
+
+    protected function lockTimeoutSeconds(): int
+    {
+        return $this->lockTimeout;
+    }
+
+    /** Držel příkaz zámek zdroje dat ve chvíli, kdy upgrade běžel? */
+    public ?bool $lockHeldAtUpgrade = null;
+
     protected function runUpgrade(OutputInterface $output): int
     {
+        $this->lockHeldAtUpgrade = $this->createUpgradeLock($this->dsDir)->heldByThisProcess();
         $this->upgradeCalls++;
         $this->upgradeVerbosity = $output->getVerbosity();
         $raw = json_decode((string) file_get_contents($this->dsDir . '/config/main.json'), true);
@@ -487,6 +505,91 @@ class DsModuleCommandTest extends TestCase
     }
 
     // ── vstup ───────────────────────────────────────────────────────────────
+
+    // ── zámek zdroje dat (#178 D5) ──────────────────────────────────────────
+
+    public function testEnableAndDisableHoldTheDataSourceLockThroughTheUpgrade(): void
+    {
+        $this->writeMainJson();
+        $lock = DataSourceUpgradeLock::forDataSource($this->dsDir, $this->tmpDir . '/run');
+
+        $tester = $this->makeTester();
+        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'enable', 'id' => 'facility.rooms']));
+        $this->assertTrue($this->command->lockHeldAtUpgrade);
+        $this->assertFalse($lock->isHeld(), 'po změně je zámek volný');
+
+        $tester = $this->makeTester();
+        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'disable', 'id' => 'facility.rooms']));
+        $this->assertTrue($this->command->lockHeldAtUpgrade);
+        $this->assertFalse($lock->isHeld());
+    }
+
+    public function testLockIsReleasedAfterARefusedChange(): void
+    {
+        $this->writeMainJson();
+        $lock = DataSourceUpgradeLock::forDataSource($this->dsDir, $this->tmpDir . '/run');
+
+        $this->assertSame(Command::FAILURE, $this->makeTester()->execute(['action' => 'enable', 'id' => 'core.mail']));
+        $this->assertFalse($lock->isHeld());
+    }
+
+    public function testChangeFailsWhileAnotherUpgradeHoldsTheLock(): void
+    {
+        $before = $this->writeMainJson();
+        mkdir($this->tmpDir . '/run', 0755, true);
+        $holder = fopen(DataSourceUpgradeLock::forDataSource($this->dsDir, $this->tmpDir . '/run')->path(), 'c');
+        $this->assertNotFalse($holder);
+        $this->assertTrue(flock($holder, LOCK_EX | LOCK_NB));
+
+        foreach (['enable', 'disable'] as $action) {
+            $tester = $this->makeTester();
+            $this->assertSame(Command::FAILURE, $tester->execute(['action' => $action, 'id' => 'facility.rooms']), $action);
+            $this->assertStringContainsString('is still running', $tester->getDisplay(), $action);
+            $this->assertStringContainsString('nothing was changed', $tester->getDisplay(), $action);
+            $this->assertSame(0, $this->command->upgradeCalls, $action);
+        }
+        $this->assertSame($before, $this->rawMainJson());
+
+        // `list` zámek nepotřebuje.
+        $this->assertSame(Command::SUCCESS, $this->makeTester()->execute([]));
+
+        fclose($holder);
+    }
+
+    public function testRulesAreEvaluatedOverMainJsonReadUnderTheLock(): void
+    {
+        // Jiná změna doběhne, zatímco příkaz čeká na zámek: pravidla musí
+        // vidět `main.json` po ní, ne ten z doby před čekáním.
+        $this->writeMainJson();
+        mkdir($this->tmpDir . '/run', 0755, true);
+        $lockPath = DataSourceUpgradeLock::forDataSource($this->dsDir, $this->tmpDir . '/run')->path();
+
+        // Držitel v jiném procesu: po chvíli zapne doplněk a zámek pustí.
+        $mainJson = $this->dsDir . '/config/main.json';
+        $script = '$h = fopen($argv[1], "c"); flock($h, LOCK_EX); echo "locked\n"; usleep(400000);'
+            . ' $raw = json_decode(file_get_contents($argv[2]), true); $raw["modules"][] = "facility.rooms";'
+            . ' file_put_contents($argv[2], json_encode($raw));';
+        $process = proc_open(
+            [PHP_BINARY, '-r', $script, $lockPath, $mainJson],
+            [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']],
+            $pipes,
+        );
+        $this->assertIsResource($process);
+        $this->assertSame("locked\n", fgets($pipes[1]));
+
+        $this->command = new TestableDsModuleCommand($this->dsDir, [$this->mainRoot, $this->extraRoot]);
+        $this->command->lockTimeout = 10;
+        $tester = new CommandTester($this->command);
+        $exit = $tester->execute(['action' => 'enable', 'id' => 'facility.rooms']);
+        fclose($pipes[1]);
+        proc_close($process);
+
+        $this->assertSame(Command::SUCCESS, $exit);
+        $this->assertStringContainsString('Waiting for another upgrade or module change', $tester->getDisplay());
+        $this->assertStringContainsString('unchanged', $tester->getDisplay());
+        $this->assertSame(0, $this->command->upgradeCalls);
+        $this->assertSame(['install.base', 'facility.rooms'], $this->mainJson()['modules']);
+    }
 
     public function testEnableWithoutIdAndUnknownActionFail(): void
     {

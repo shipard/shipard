@@ -11,6 +11,7 @@ use Shipard\Core\Server\CronJob;
 use Shipard\Core\Server\CronJobRegistry;
 use Shipard\Core\Server\CronProvisioner;
 use Shipard\Core\Server\DataSourceModules;
+use Shipard\Core\Server\DataSourceUpgradeLock;
 use Shipard\Core\Utils\IdGenerator;
 use Shipard\Core\Version;
 use Symfony\Component\Console\Command\Command;
@@ -51,6 +52,12 @@ use Symfony\Component\Console\Output\OutputInterface;
  * čítač v heartbeatu). Nelze-li moduly určit, běží všechny úlohy jako
  * dřív — chyba se ukáže jako selhaná úloha, tiché vynechání by ji schovalo.
  * `--ds` vyřazené úlohy vypíše (`skipped (module <id> not active)`).
+ *
+ * Zámek upgradu (#178 U2): zdroj dat, kterému právě běží `ds-upgrade` nebo
+ * změna modulů (`DataSourceUpgradeLock`), se v tiku přeskočí celý — mezi
+ * zápisem `main.json` a koncem upgradu by jinak běžely úlohy modulu, který
+ * ještě nemá tabulky. Kontrola je za stavem a před moduly, čítač
+ * `upgradingDataSources` jde do heartbeatu a výpisu; platí i pro `--ds`.
  */
 class CronCommand extends Command
 {
@@ -196,6 +203,7 @@ class CronCommand extends Command
         $failures = [];
         $skippedDataSources = 0;
         $cronDisabledDataSources = 0;
+        $upgradingDataSources = 0;
         $corruptedStateFiles = 0;
         // Server-level joby (shpd-server) — jednou za běh slotu, ne per DS.
         foreach ($serverJobs as $job) {
@@ -243,6 +251,14 @@ class CronCommand extends Command
                 $skippedDataSources++;
                 continue;
             }
+            // Zámek upgradu (#178 U2): zdroj dat uprostřed `ds-upgrade` nebo
+            // změny modulů se v tomto tiku přeskočí celý — `main.json` už
+            // může tvrdit aktivní modul, který ještě nemá tabulky.
+            if (DataSourceUpgradeLock::forDataSource($d, $runDir)->isHeld()) {
+                $upgradingDataSources++;
+                ErrorLogger::info('cron: data source skipped — upgrade in progress', ['slot' => $slot, 'ds' => $id]);
+                continue;
+            }
             // Moduly až po stavu (D15). Úloha bez aktivního modulu se
             // nespouští a nepočítá — DS bez zbylé úlohy není skip stavem.
             $dsJobs = self::jobsForModules($dsJobs, $modules->activeIds($d));
@@ -277,6 +293,7 @@ class CronCommand extends Command
             'dsCount' => count($candidates),
             'skippedDataSources' => $skippedDataSources,
             'cronDisabledDataSources' => $cronDisabledDataSources,
+            'upgradingDataSources' => $upgradingDataSources,
             'corruptedStateFiles' => $corruptedStateFiles,
             'jobsRun' => $jobsRun,
             'failedCount' => count($failures),
@@ -294,14 +311,16 @@ class CronCommand extends Command
             'dsCount' => count($candidates),
             'skippedDataSources' => $skippedDataSources,
             'cronDisabledDataSources' => $cronDisabledDataSources,
+            'upgradingDataSources' => $upgradingDataSources,
             'jobsRun' => $jobsRun,
             'failedCount' => count($failures),
             'durationMs' => $durationMs,
         ]);
         $output->writeln(sprintf(
-            'Slot %s: %d data source(s), %d skipped by state, %d cron off, %d job(s) run, %d failed, %d ms',
+            'Slot %s: %d data source(s), %d upgrading, %d skipped by state, %d cron off, %d job(s) run, %d failed, %d ms',
             $slot,
             count($candidates),
+            $upgradingDataSources,
             $skippedDataSources,
             $cronDisabledDataSources,
             $jobsRun,
@@ -361,6 +380,13 @@ class CronCommand extends Command
         $dsJobs = self::jobsForState($jobs, $state->getEffectiveState());
         if ($dsJobs === []) {
             $output->writeln('  No jobs of this slot run in the current data source state.');
+            return Command::SUCCESS;
+        }
+
+        // Zámek upgradu (#178 U2) platí i pro ruční tik — úlohy by běžely
+        // proti schématu uprostřed změny.
+        if (DataSourceUpgradeLock::forDataSource($dsDir, $this->getRunDir())->isHeld()) {
+            $output->writeln('  skipped (upgrade in progress) — ds-upgrade or a module change holds the data source lock.');
             return Command::SUCCESS;
         }
 

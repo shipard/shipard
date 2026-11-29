@@ -24,6 +24,7 @@ use Shipard\Core\Module\ModuleProvisioner;
 use Shipard\Core\Module\ModuleResolver;
 use Shipard\Core\Security\DsSecretCipher;
 use Shipard\Core\Server\DataSourceSecretsMigrator;
+use Shipard\Core\Server\DataSourceUpgradeLock;
 use Shipard\Core\Server\PermissionSpec;
 use Shipard\Core\Settings\LayerCParameters;
 use Shipard\Core\Settings\SettingsStore;
@@ -110,9 +111,57 @@ class DsUpgradeCommand extends Command
         return new DataSourceSecretsMigrator();
     }
 
+    /** Zámek zdroje dat — šev pro testy (adresář běhu mimo `/opt/shipard/run`). */
+    protected function createUpgradeLock(string $dsDir): DataSourceUpgradeLock
+    {
+        return DataSourceUpgradeLock::forDataSource($dsDir);
+    }
+
+    protected function lockTimeoutSeconds(): int
+    {
+        return DataSourceUpgradeLock::DEFAULT_TIMEOUT;
+    }
+
+    /**
+     * Celý upgrade běží pod zámkem zdroje dat (#178 D5, U2): dva upgrady,
+     * ani upgrade a změna modulů z aplikace, se v jednom zdroji dat
+     * nepotkají a dispatcher cronu zdroj dat po dobu upgradu přeskočí. Zámek
+     * je v procesu znovu vstupitelný — `ds-module` ho drží a volá `ds-upgrade`
+     * ve stejném procesu. Bez zámku se neběží: nejde-li soubor otevřít nebo
+     * se na zámek nedočká, příkaz končí chybou a nic nemění.
+     */
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $dsDir = $this->getDataSourceDir();
+
+        try {
+            $lock = $this->createUpgradeLock($dsDir);
+            $acquired = $lock->acquire($this->lockTimeoutSeconds(), static function () use ($output): void {
+                $output->writeln('Waiting for another upgrade or module change of this data source to finish...');
+            });
+        } catch (\RuntimeException $e) {
+            $output->writeln('<error>  [ERROR] Cannot take the data source upgrade lock: ' . $e->getMessage() . '</error>');
+            $output->writeln('<error>          Check the run directory: shpd-server fix-permissions</error>');
+            return Command::FAILURE;
+        }
+        if (!$acquired) {
+            $output->writeln(sprintf(
+                '<error>  [ERROR] Another upgrade or module change of this data source is still running (lock %s).</error>',
+                $lock->path(),
+            ));
+            $output->writeln('<error>          Nothing was upgraded. Wait for it to finish and run: shpd-ds ds-upgrade</error>');
+            return Command::FAILURE;
+        }
+
+        try {
+            return $this->runUpgradeSteps($dsDir, $output);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function runUpgradeSteps(string $dsDir, OutputInterface $output): int
+    {
         $modulePathResolver = $this->getModulePathResolver();
 
         // Step 0: tajemství z config/main.json do secrets/ (#126 D4) — jen
