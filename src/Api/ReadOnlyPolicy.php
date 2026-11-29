@@ -172,6 +172,14 @@ final class ReadOnlyPolicy
 			'postingPreview'         => ReadOnlyVerdict::Allow,
 		],
 
+		// Doplňky (#178 D9): přehled a kontrola před vypnutím jen čtou.
+		'addons' => [
+			'list'         => ReadOnlyVerdict::Allow,
+			'disableCheck' => ReadOnlyVerdict::Allow,
+			// enable, disable, finish → 403 **záměrně**: mění `main.json`
+			// a schéma zdroje dat — nepřidávat.
+		],
+
 		// Akce záznamu z modulů (`recordAction` / `run`, #172 D15) tu záměrně
 		// **není**: akce je mutace a fail-closed ji ve stavu read_only
 		// odmítne 403 — nepřidávat ani pro akce, které „jen čtou“.

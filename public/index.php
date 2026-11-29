@@ -371,6 +371,7 @@ function dispatch(
 		'sentMessages' => dispatchSentMessages($route, $auth, $tables, $db, $resolved, $configRuntime, $serverConfig),
 		'setup' => dispatchSetup($route, $request, $auth, $db, $alertCheckRegistry, $configRuntime, $modulePathResolver, resolveLanguage($request, $resolved->config), $tables, $resolved->config, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), $documentEventDispatcher),
 		'dsAbout' => dispatchDsAbout($route, $auth, $db, $configRuntime, $resolved->config, resolveLanguage($request, $resolved->config), $tables),
+		'addons' => dispatchAddons($route, $request, $auth, $db, $configRuntime, $resolved->config, $modulePathResolver, resolveLanguage($request, $resolved->config)),
 		'overview' => dispatchOverview($route, $auth, $db, $configRuntime, $resolved->config, $modulePathResolver, resolveLanguage($request, $resolved->config), $tables),
 		'accbal'  => dispatchAccbal($route, $request, $db, $configRuntime, $journalEventDispatcher, $openItemLookup, $journalContributors),
 		'accounting' => dispatchAccounting($route, $request, $db, $configRuntime, $journalEventDispatcher, $documentRegistry, $resolved->config, $journalContributors),
@@ -1144,6 +1145,59 @@ function dispatchDsAbout(
 	return match ($route->action) {
 		'about' => $ctrl->about($auth),
 		default => Response::error('INTERNAL_ERROR', "Unknown dsAbout action: {$route->action}", 500),
+	};
+}
+
+/**
+ * Doplňky zdroje dat — /_ui/addons… (tasks/addons-settings-page.md, #178).
+ * Moduly a stránky nápovědy se čtou až po kontrole práv v controlleru
+ * (closures) — anonym ani ne-admin sken stromu modulů neplatí.
+ */
+function dispatchAddons(
+	Route $route,
+	Request $request,
+	AuthContext $auth,
+	\Shipard\Core\Database\DataSourceConnection $db,
+	?\Shipard\Core\Config\ConfigRuntime $configRuntime,
+	\Shipard\Core\Config\DataSourceConfig $dsConfig,
+	ModulePathResolver $modulePathResolver,
+	string $language,
+): Response {
+	$dsDir = $dsConfig->getDataSourceDir();
+
+	$helpLinks = null;
+	$ctrl = new \Shipard\Api\Controller\AddonsController(
+		addonsFactory: static fn (): \Shipard\Core\Module\DataSourceAddons
+			=> \Shipard\Core\Module\DataSourceAddons::forDataSource($dsDir, $modulePathResolver),
+		changeLog: new \Shipard\Core\Module\ModuleChangeLog($db),
+		lock: \Shipard\Core\Server\DataSourceUpgradeLock::forDataSource($dsDir),
+		checkContextFactory: static fn (): \Shipard\Core\Module\ModuleDisableCheckContext
+			=> new \Shipard\Core\Module\ModuleDisableCheckContext($db, $dsConfig, $configRuntime, $language),
+		spawner: static fn (string $action, string $moduleId, int $changeId): bool
+			=> (new \Shipard\Core\Module\AddonChangeSpawner($dsDir))->spawn($action, $moduleId, $changeId),
+		helpLinks: static function (string $moduleId) use (&$helpLinks): array {
+			$helpLinks ??= new \Shipard\Module\Core\Help\HelpLinks(\Shipard\Module\Core\Help\HelpLibrary::default());
+			return $helpLinks->forModule($moduleId);
+		},
+		userNames: static function (array $ids) use ($db): array {
+			$names = [];
+			foreach ($db->fetchAll('SELECT id, full_name, login FROM core_system_users WHERE id IN %in', $ids) as $row) {
+				$fullName = trim((string) ($row['full_name'] ?? ''));
+				$names[(int) $row['id']] = $fullName !== '' ? $fullName : (string) $row['login'];
+			}
+			return $names;
+		},
+		language: $language,
+	);
+
+	$id = (string) $route->key;
+	return match ($route->action) {
+		'list'         => $ctrl->list($auth),
+		'disableCheck' => $ctrl->disableCheck($auth, $id),
+		'enable'       => $ctrl->enable($auth, $id),
+		'disable'      => $ctrl->disable($auth, $id, $request->getBody()),
+		'finish'       => $ctrl->finish($auth, $id),
+		default        => Response::error('INTERNAL_ERROR', "Unknown addons action: {$route->action}", 500),
 	};
 }
 

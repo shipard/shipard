@@ -107,6 +107,9 @@ class ReadOnlyPolicyTest extends TestCase
 			['docs', 'corrective', $d403],
 			// akce záznamu z modulů (#172 D15) — mutace, záměrně mimo tabulku
 			['recordAction', 'run', $d403],
+			// doplňky (#178 D9) — přehled a kontrola čtou, změna modulů ne
+			['addons', 'list', $allow], ['addons', 'disableCheck', $allow],
+			['addons', 'enable', $d403], ['addons', 'disable', $d403], ['addons', 'finish', $d403],
 			// majetek — odpisy za období
 			['assets', 'depreciationRunOptions', $allow], ['assets', 'depreciationRunPreview', $allow], ['assets', 'depreciationRun', $d403],
 			['assets', 'postingPreview', $allow], ['assets', 'posting', $d403], ['assets', 'postingCancel', $d403],

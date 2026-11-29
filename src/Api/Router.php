@@ -177,6 +177,11 @@ class Router
 			return $this->resolveLookupRoute($subpath, $method);
 		}
 
+		// /_ui/addons… — stránka Doplňky v Nastavení (#178 D1).
+		if ($subpath === '/_ui/addons' || str_starts_with($subpath, '/_ui/addons/')) {
+			return $this->resolveAddonsRoute($subpath, $method);
+		}
+
 		// POST /_ui/record-action/{table}/{recordId}/{globalActionId} — akce
 		// záznamu s obsluhou v modulu (#172 D12).
 		if (str_starts_with($subpath, '/_ui/record-action/')) {
@@ -1494,6 +1499,48 @@ class Router
 		}
 
 		return new Route('recordAction', 'run', $table, (int) $rawId, key: $actionId);
+	}
+
+	/**
+	 * Doplňky zdroje dat (#178 D1, D4):
+	 *
+	 *   GET  /_ui/addons                     → list
+	 *   GET  /_ui/addons/{id}/disable-check  → disableCheck
+	 *   POST /_ui/addons/{id}/enable|disable|finish
+	 *
+	 * `id` je ID modulu (`<skupina>.<modul>`) a jde do `Route::$key`. Nová
+	 * akce = řádek v `ReadOnlyPolicy` jen pro čtení — změnové akce tam
+	 * záměrně nejsou (výchozí je 403, D9).
+	 */
+	private function resolveAddonsRoute(string $subpath, string $method): Route|Response
+	{
+		if ($subpath === '/_ui/addons') {
+			return $method === 'GET'
+				? new Route('addons', 'list')
+				: Response::error('METHOD_NOT_ALLOWED', 'Method not allowed', 405);
+		}
+
+		$parts = explode('/', substr($subpath, strlen('/_ui/addons/')));
+		if (count($parts) !== 2 || preg_match('/^[a-z][a-z0-9]*\.[a-z][a-zA-Z0-9]*$/', $parts[0]) !== 1) {
+			return Response::error('NOT_FOUND', 'Not found', 404);
+		}
+		[$id, $segment] = $parts;
+
+		$actions = [
+			'disable-check' => ['GET', 'disableCheck'],
+			'enable'        => ['POST', 'enable'],
+			'disable'       => ['POST', 'disable'],
+			'finish'        => ['POST', 'finish'],
+		];
+		if (!isset($actions[$segment])) {
+			return Response::error('NOT_FOUND', 'Not found', 404);
+		}
+		[$expected, $action] = $actions[$segment];
+		if ($method !== $expected) {
+			return Response::error('METHOD_NOT_ALLOWED', 'Method not allowed', 405);
+		}
+
+		return new Route('addons', $action, key: $id);
 	}
 
 	private function resolveViewerRoute(string $subpath): Route|Response

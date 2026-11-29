@@ -854,6 +854,62 @@ class RouterTest extends TestCase
 		}
 	}
 
+	// Doplňky zdroje dat (#178 D1, D4)
+
+	public function testAddonsRoutes(): void
+	{
+		$list = $this->router->resolve('/api/v1/_ui/addons', 'GET');
+		$this->assertInstanceOf(Route::class, $list);
+		$this->assertRoute($list, 'addons', 'list');
+		$this->assertNull($list->key);
+
+		foreach ([
+			['disable-check', 'GET', 'disableCheck'],
+			['enable', 'POST', 'enable'],
+			['disable', 'POST', 'disable'],
+			['finish', 'POST', 'finish'],
+		] as [$segment, $method, $action]) {
+			$route = $this->router->resolve("/api/v1/_ui/addons/facility.buildings/{$segment}", $method);
+			$this->assertInstanceOf(Route::class, $route, $segment);
+			$this->assertRoute($route, 'addons', $action);
+			$this->assertSame('facility.buildings', $route->key, $segment);
+		}
+
+		// ID modulu s velkými písmeny v části modulu.
+		$camel = $this->router->resolve('/api/v1/_ui/addons/economy.salesRegistration/enable', 'POST');
+		$this->assertInstanceOf(Route::class, $camel);
+		$this->assertSame('economy.salesRegistration', $camel->key);
+	}
+
+	public function testAddonsRoutesRejectOtherMethodsAndPaths(): void
+	{
+		foreach ([
+			['/api/v1/_ui/addons', 'POST'],
+			['/api/v1/_ui/addons/facility.buildings/disable-check', 'POST'],
+			['/api/v1/_ui/addons/facility.buildings/enable', 'GET'],
+			['/api/v1/_ui/addons/facility.buildings/disable', 'GET'],
+			['/api/v1/_ui/addons/facility.buildings/finish', 'DELETE'],
+		] as [$path, $method]) {
+			$result = $this->router->resolve($path, $method);
+			$this->assertInstanceOf(Response::class, $result, "{$method} {$path}");
+			$this->assertSame(405, $result->getStatus(), "{$method} {$path}");
+		}
+
+		foreach ([
+			'/api/v1/_ui/addons/',
+			'/api/v1/_ui/addons/facility.buildings',
+			'/api/v1/_ui/addons/facility.buildings/upgrade',
+			'/api/v1/_ui/addons/facility.buildings/enable/now',
+			'/api/v1/_ui/addons/buildings/enable',
+			'/api/v1/_ui/addons/Facility.buildings/enable',
+			'/api/v1/_ui/addons/facility.buildings.extra/enable',
+		] as $path) {
+			$result = $this->router->resolve($path, 'POST');
+			$this->assertInstanceOf(Response::class, $result, $path);
+			$this->assertSame(404, $result->getStatus(), $path);
+		}
+	}
+
 	// Tiskové úlohy (#177 task 4b)
 
 	public function testPrintJobsRoutes(): void

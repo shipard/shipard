@@ -21,6 +21,8 @@ final class Upstream
     public const string BRANCH = 'stable';
     public const string COMPARE_URL = 'https://github.com/shipard/shipard/compare/';
     public const string COMMIT_URL = 'https://github.com/shipard/shipard/commit/';
+    /** Soubor v repozitáři na GitHubu: `BLOB_URL . <větev> . '/' . <cesta>` (odkazy na nápovědu, #178 U6). */
+    public const string BLOB_URL = 'https://github.com/shipard/shipard/blob/';
 
     public const string REF_ORIGIN = 'refs/remotes/origin/' . self::BRANCH;
     public const string REF_FORK = 'refs/shipard/upstream/' . self::BRANCH;
