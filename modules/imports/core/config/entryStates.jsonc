@@ -1,0 +1,9 @@
+{
+    // imports.core.entryStates — stav položky mapy (#185 U3), sloupec
+    // `state` tabulky imports_core_map_entries. Konstanty `Maps\EntryState`.
+    //   unmapped ──▶ proposed ──▶ approved
+    // Schválená položka je rozhodnutí člověka — obnova map ji nemění.
+    "unmapped": { "name": "Unmapped", "name:cs": "Nezmapováno", "name:en": "Unmapped", "stateStyle": "cancelled" },
+    "proposed": { "name": "Proposed", "name:cs": "Navrženo",    "name:en": "Proposed", "stateStyle": "edit" },
+    "approved": { "name": "Approved", "name:cs": "Schváleno",   "name:en": "Approved", "stateStyle": "done" }
+}

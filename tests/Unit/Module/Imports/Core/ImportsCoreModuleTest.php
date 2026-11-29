@@ -15,6 +15,10 @@ use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Module\ModuleResolver;
 use Shipard\Core\Utils\JsoncParser;
 use Shipard\Module\Imports\Core\Addon\ActiveSnapshotDisableCheck;
+use Shipard\Module\Imports\Core\Maps\EntryAction;
+use Shipard\Module\Imports\Core\Maps\EntryProposer;
+use Shipard\Module\Imports\Core\Maps\EntryState;
+use Shipard\Module\Imports\Core\Maps\MapPolicy;
 use Shipard\Module\Imports\Core\Raw\AttState;
 use Shipard\Module\Imports\Core\Raw\SnapshotState;
 use Shipard\Module\Imports\Core\Raw\SourceState;
@@ -48,16 +52,22 @@ class ImportsCoreModuleTest extends TestCase
 
         $this->assertSame('imports.core', $module->id);
         $this->assertSame(ModuleKind::Addon, $module->kind);
-        $this->assertSame(['core.system'], $module->dependencies);
+        $this->assertSame(['core.system', 'core.exchange'], $module->dependencies);
 
         $ids = [];
         foreach ($module->tables as $table) {
             $ids[$table] = TableDefinition::fromArray(self::table($table))->tableId;
         }
-        $this->assertSame(['imports_core_sources' => 484, 'imports_core_snapshots' => 485], $ids);
+        $this->assertSame([
+            'imports_core_sources' => 484,
+            'imports_core_snapshots' => 485,
+            'imports_core_maps' => 486,
+            'imports_core_map_entries' => 487,
+        ], $ids);
 
-        // Evidence přežívá `ds-reset` stejně jako surové databáze (D18).
-        $this->assertSame(['imports_core_sources', 'imports_core_snapshots'], $module->keepOnReset);
+        // Evidence přežívá `ds-reset` stejně jako surové databáze (D18);
+        // mapy a položky nesou rozhodnutí člověka (D23, D29).
+        $this->assertSame($module->tables, $module->keepOnReset);
     }
 
     public function testTablesAreWrittenOnlyByTheApplication(): void
@@ -85,13 +95,32 @@ class ImportsCoreModuleTest extends TestCase
         $this->assertSame($values(SourceState::cases()), $codebook('sourceStates.jsonc'));
         $this->assertSame($values(SnapshotState::cases()), $codebook('snapshotStates.jsonc'));
         $this->assertSame($values(AttState::cases()), $codebook('attStates.jsonc'));
+        $this->assertSame($values(MapPolicy::cases()), $codebook('mapPolicies.jsonc'));
+        $this->assertSame($values(EntryAction::cases()), $codebook('entryActions.jsonc'));
+        $this->assertSame($values(EntryState::cases()), $codebook('entryStates.jsonc'));
+        $this->assertSame($values(EntryProposer::cases()), $codebook('entryProposers.jsonc'));
 
         // Délka sloupce pojme nejdelší hodnotu číselníku.
         $snapshots = array_column(self::table('imports_core_snapshots')['columns'], null, 'id');
         $sources = array_column(self::table('imports_core_sources')['columns'], null, 'id');
-        foreach ([[$sources['state'], SourceState::cases()], [$snapshots['state'], SnapshotState::cases()], [$snapshots['att_state'], AttState::cases()]] as [$column, $cases]) {
+        $maps = array_column(self::table('imports_core_maps')['columns'], null, 'id');
+        $entries = array_column(self::table('imports_core_map_entries')['columns'], null, 'id');
+        foreach ([
+            [$sources['state'], SourceState::cases()],
+            [$snapshots['state'], SnapshotState::cases()],
+            [$snapshots['att_state'], AttState::cases()],
+            [$maps['policy'], MapPolicy::cases()],
+            [$entries['action'], EntryAction::cases()],
+            [$entries['state'], EntryState::cases()],
+            [$entries['proposed_by'], EntryProposer::cases()],
+        ] as [$column, $cases]) {
             $this->assertGreaterThanOrEqual(max(array_map('strlen', $values($cases))), $column['length'], $column['id']);
-            $this->assertContains($column['default'], $values($cases), $column['id']);
+            // Sloupec bez výchozí hodnoty je nepovinný (akce a navrhovatel nezmapované položky).
+            if (array_key_exists('default', $column)) {
+                $this->assertContains($column['default'], $values($cases), $column['id']);
+            } else {
+                $this->assertTrue($column['nullable'], $column['id']);
+            }
         }
     }
 

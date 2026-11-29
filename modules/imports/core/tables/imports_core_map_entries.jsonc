@@ -1,0 +1,231 @@
+{
+    "tableId": 487,
+    "name": "Import map entries",
+    "name:cs": "Položky map převodu",
+    "name:en": "Import map entries",
+
+    // Položka mapy = jedna hodnota zdroje převodu a rozhodnutí, co se s ní
+    // při převodu stane (#185 D23, D34, D35, task U3). Řádky zakládá
+    // a statistiku aktualizuje obnova map (`Maps\MapStore`); **rozhodnutí
+    // člověka** (stav `approved` nebo `proposed_by = user`) obnova nikdy
+    // nepřepíše. Položka, která v aktivním snímku chybí, zůstává
+    // s `present = 0` — nemaže se.
+    //
+    // Cíl (`target_ref`) je reference přirozeným klíčem `@klíč`, nikdy id:
+    // id se po přestavbě zdroje dat mění (D29).
+    //
+    // V `keepOnReset` spolu s tabulkou map.
+
+    "displayPattern": "{source_key}",
+    // Do navigace až s viewerem sekce „Import dat“.
+    "hideFromNavigation": true,
+    "adminOnly": true,
+    "systemManaged": true,
+
+    "columns": [
+        {
+            "id": "id",
+            "name": "ID",
+            "type": "int",
+            "autoIncrement": true,
+            "primaryKey": true
+        },
+        {
+            "id": "map",
+            "name": "Map",
+            "name:cs": "Mapa",
+            "name:en": "Map",
+            "type": "int",
+            "nullable": false,
+            "reference": "imports_core_maps",
+            "system": true
+        },
+        {
+            // Klíč hodnoty ve zdroji; binární porovnání — `A1` a `a1` jsou
+            // dvě hodnoty.
+            "id": "source_key",
+            "name": "Source key",
+            "name:cs": "Klíč ve zdroji",
+            "name:en": "Source key",
+            "type": "varchar",
+            "length": 100,
+            "collation": "utf8mb4_bin",
+            "nullable": false,
+            "system": true
+        },
+        {
+            "id": "source_label",
+            "name": "Source label",
+            "name:cs": "Popis ve zdroji",
+            "name:en": "Source label",
+            "type": "varchar",
+            "length": 250,
+            "nullable": true,
+            "system": true
+        },
+        {
+            // `Connector\SourceStats::toArray()`: count, amount, firstUse,
+            // lastUse v období; countTotal, lastUseTotal za celou historii.
+            "id": "stats",
+            "name": "Statistics",
+            "name:cs": "Statistika",
+            "name:en": "Statistics",
+            "type": "json",
+            "nullable": true,
+            "system": true
+        },
+        {
+            "id": "used_in_period",
+            "name": "Used in the period",
+            "name:cs": "Použito v období",
+            "name:en": "Used in the period",
+            "type": "boolean",
+            "default": 0,
+            "nullable": false,
+            "system": true
+        },
+        {
+            // Hodnota je v aktivním snímku.
+            "id": "present",
+            "name": "In the snapshot",
+            "name:cs": "Ve snímku",
+            "name:en": "In the snapshot",
+            "type": "boolean",
+            "default": 1,
+            "nullable": false,
+            "system": true
+        },
+        {
+            // map | create | skip; NULL u nezmapované položky.
+            "id": "action",
+            "name": "Action",
+            "name:cs": "Akce",
+            "name:en": "Action",
+            "type": "enumString",
+            "length": 6,
+            "cfgItem": "imports.core.entryActions",
+            "nullable": true
+        },
+        {
+            // Cíl akce `map` — reference `@klíč` do cílové tabulky mapy.
+            "id": "target_ref",
+            "name": "Target",
+            "name:cs": "Cíl",
+            "name:en": "Target",
+            "type": "varchar",
+            "length": 120,
+            "nullable": true
+        },
+        {
+            "id": "state",
+            "name": "State",
+            "name:cs": "Stav",
+            "name:en": "State",
+            "type": "enumString",
+            "length": 8,
+            "cfgItem": "imports.core.entryStates",
+            "default": "unmapped",
+            "nullable": false,
+            "system": true
+        },
+        {
+            // sameCode | unused | create | ai | user; NULL bez návrhu.
+            "id": "proposed_by",
+            "name": "Proposed by",
+            "name:cs": "Navrhl",
+            "name:en": "Proposed by",
+            "type": "enumString",
+            "length": 8,
+            "cfgItem": "imports.core.entryProposers",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Volný text důvodu (AI). Návrhy heuristik ho nechávají prázdný —
+            // jejich důvod skládá viewer z `proposed_by` a statistiky.
+            "id": "reason",
+            "name": "Reason",
+            "name:cs": "Důvod",
+            "name:en": "Reason",
+            "type": "varchar",
+            "length": 250,
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Hodnota přirozeného klíče cíle, kterou by měl stejný kód
+            // (`SourceValue::$sameCodeCandidate` z poslední obnovy) —
+            // podklad návrhu „stejný kód“ i pro návrat k návrhu bez snímku.
+            "id": "same_code_candidate",
+            "name": "Same code candidate",
+            "name:cs": "Kandidát stejného kódu",
+            "name:en": "Same code candidate",
+            "type": "varchar",
+            "length": 120,
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Hodnoty sloupců cílové tabulky pro „založit v cíli“ (D35) —
+            // `SourceValue::$createValues` z poslední obnovy.
+            "id": "create_values",
+            "name": "Values for the new record",
+            "name:cs": "Hodnoty pro založení",
+            "name:en": "Values for the new record",
+            "type": "json",
+            "nullable": true,
+            "system": true
+        },
+        {
+            "id": "approved_by",
+            "name": "Approved by",
+            "name:cs": "Schválil",
+            "name:en": "Approved by",
+            "type": "int",
+            "nullable": true,
+            "reference": "core_system_users",
+            "system": true
+        },
+        {
+            "id": "approved_at",
+            "name": "Approved at",
+            "name:cs": "Schváleno",
+            "name:en": "Approved at",
+            "type": "datetime",
+            "nullable": true,
+            "system": true
+        },
+        {
+            "id": "created",
+            "name": "Created",
+            "name:cs": "Založeno",
+            "name:en": "Created",
+            "type": "datetime",
+            "nullable": false,
+            "system": true
+        },
+        {
+            "id": "updated",
+            "name": "Updated",
+            "name:cs": "Změněno",
+            "name:en": "Updated",
+            "type": "datetime",
+            "nullable": false,
+            "system": true
+        }
+    ],
+
+    "indexes": [
+        {
+            "id": "unq_map_key",
+            "type": "unique",
+            "columns": [{"column": "map"}, {"column": "source_key"}]
+        },
+        {
+            // Seznam položek mapy podle stavu a hromadná schválení.
+            "id": "idx_map_state",
+            "type": "index",
+            "columns": [{"column": "map"}, {"column": "state"}]
+        }
+    ]
+}

@@ -9,12 +9,15 @@
     // `<kind>-<id>` (`Raw\SourceCode`), který je zároveň názvem adresáře
     // `raw/<kód>/`.
     //
-    // Bez Document třídy — jediný zápis je `Raw\RawRegistry`. UI v této
-    // etapě není, evidenci ukazuje `shpd-ds raw-list`.
+    // Řádky zakládá a stav mění jen `Raw\RawRegistry`. Člověk tu nastavuje
+    // jediné: **první převáděný rok** (#185 D33, task U4) — formulář zdroje,
+    // `Maps\SourceDocument` dopočte `convert_from`.
     //
     // V `keepOnReset`: evidence přežívá `ds-reset` stejně jako surové
     // databáze a `raw/`, které popisuje.
 
+    "displayPattern": "{code}",
+    // Do navigace až s viewerem sekce „Import dat“.
     "hideFromNavigation": true,
     "adminOnly": true,
     "systemManaged": true,
@@ -104,6 +107,29 @@
             "name:en": "Locked by",
             "type": "varchar",
             "length": 64,
+            "nullable": true,
+            "system": true
+        },
+        {
+            // První převáděný rok — klíč roku ve zdroji
+            // (`SourceFiscalYear::$key` konektoru). NULL = nezvoleno,
+            // statistika map se počítá za celou historii.
+            "id": "first_fiscal_year",
+            "name": "First converted year",
+            "name:cs": "První převáděný rok",
+            "name:en": "First converted year",
+            "type": "varchar",
+            "length": 40,
+            "nullable": true
+        },
+        {
+            // Začátek prvního převáděného roku — dopočítává se z konektoru
+            // při uložení; od něj běží převáděné období.
+            "id": "convert_from",
+            "name": "Converted from",
+            "name:cs": "Převádí se od",
+            "name:en": "Converted from",
+            "type": "date",
             "nullable": true,
             "system": true
         },

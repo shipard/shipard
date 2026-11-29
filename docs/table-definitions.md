@@ -266,6 +266,9 @@ přirozený klíč** (#166 D8):
   `ds-upgrade` — sloupec a index vzniknou dřív, než se kód stávajícím
   řádkům doplní (`RecordCodeBackfill`), a unikátní index víc `NULL` snese;
   povinnost hlídá Document třída.
+  Fiskální rok vlastní kód nepotřeboval: jeho `name` je povinný
+  a unikátní, takže je klíčem přímo (#185 U10; datum začátku klíčem být
+  nemůže — viz typ níže).
 - `exchangeLookupColumns` — sloupce, přes které smí hledat jmenovaná
   reference. `exchangeKey` je povolený vždy a do seznamu se neuvádí. Seznam
   jde deklarovat i bez `exchangeKey`.

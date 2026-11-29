@@ -1,0 +1,9 @@
+{
+    // imports.core.mapPolicies — politika mapy pro hodnoty bez schváleného
+    // cíle (#185 D33), sloupec `policy` tabulky imports_core_maps. Konstanty
+    // `Maps\MapPolicy`. Politiku volí člověk; obnova map ji nemění.
+    "block":   { "name": "Do not convert, report",   "name:cs": "Nepřevést a ohlásit",   "name:en": "Do not convert, report" },
+    "skip":    { "name": "Do not use the map",       "name:cs": "Mapu nepoužívat",       "name:en": "Do not use the map" },
+    "default": { "name": "Use the default target",   "name:cs": "Použít výchozí cíl",    "name:en": "Use the default target" },
+    "same":    { "name": "Same code if it exists",   "name:cs": "Stejný kód, pokud existuje", "name:en": "Same code if it exists" }
+}

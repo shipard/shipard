@@ -17,20 +17,28 @@
     // (`shpd-ds ds-module enable imports.core`).
     "kind": "addon",
 
+    // `core.exchange` kvůli `ReferenceResolver` — cíl položky mapy je
+    // reference přirozeným klíčem.
     "dependencies": [
-        "core.system"
+        "core.system",
+        "core.exchange"
     ],
 
     "tables": [
         "imports_core_sources",
-        "imports_core_snapshots"
+        "imports_core_snapshots",
+        "imports_core_maps",
+        "imports_core_map_entries"
     ],
 
     // Evidence musí přežít `ds-reset` stejně jako surové databáze a `raw/`,
-    // které popisuje (#185 D18) — opakovaný převod začíná resetem.
+    // které popisuje (#185 D18) — opakovaný převod začíná resetem. Totéž
+    // mapy a jejich položky: nesou rozhodnutí člověka (D23, D29).
     "keepOnReset": [
         "imports_core_sources",
-        "imports_core_snapshots"
+        "imports_core_snapshots",
+        "imports_core_maps",
+        "imports_core_map_entries"
     ],
 
     // Příkazy `shpd-ds raw-*` (#185 task U5, U7–U10).
@@ -63,6 +71,26 @@
             // Stav příloh snímku: none | unchecked | complete | incomplete.
             "id": "imports.core.attStates",
             "file": "config/attStates.jsonc"
+        },
+        {
+            // Politika mapy pro hodnoty bez cíle: block | skip | default | same.
+            "id": "imports.core.mapPolicies",
+            "file": "config/mapPolicies.jsonc"
+        },
+        {
+            // Akce položky mapy: map | create | skip.
+            "id": "imports.core.entryActions",
+            "file": "config/entryActions.jsonc"
+        },
+        {
+            // Stav položky mapy: unmapped | proposed | approved.
+            "id": "imports.core.entryStates",
+            "file": "config/entryStates.jsonc"
+        },
+        {
+            // Kdo položce navrhl akci: sameCode | unused | create | ai | user.
+            "id": "imports.core.entryProposers",
+            "file": "config/entryProposers.jsonc"
         },
         {
             // Texty mimo viewer a formulář (kontrola před vypnutím doplňku).

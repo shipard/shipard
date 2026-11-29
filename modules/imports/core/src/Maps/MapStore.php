@@ -1,0 +1,256 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Module\Imports\Core\Maps;
+
+use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Module\Imports\Core\Connector\MapDefinition;
+
+/**
+ * Úložiště map převodu a jejich položek (#185 D23, task U3) — jediný zápis
+ * tabulek `imports_core_maps` a `imports_core_map_entries` mimo formulář.
+ * Pravidla (kdy se návrh smí přepsat, co je rozhodnutí člověka) tu nejsou:
+ * drží je {@see MapRefresher}, {@see ProposalRules} a {@see EntryDecisions}.
+ */
+final class MapStore
+{
+    public const MAPS = 'imports_core_maps';
+    public const ENTRIES = 'imports_core_map_entries';
+
+    public function __construct(private readonly DataSourceConnection $db)
+    {
+    }
+
+    // ── Mapy ───────────────────────────────────────────────────────────────
+
+    /** @return array<string, mixed>|null */
+    public function map(int $mapId): ?array
+    {
+        return $this->db->fetchRow('SELECT * FROM [' . self::MAPS . '] WHERE [id] = %i', $mapId);
+    }
+
+    /** @return array<string, mixed>|null */
+    public function findMap(int $sourceId, string $mapKey): ?array
+    {
+        return $this->db->fetchRow(
+            'SELECT * FROM [' . self::MAPS . '] WHERE [source] = %i AND [map_id] = %s',
+            $sourceId,
+            $mapKey,
+        );
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function mapsOf(int $sourceId): array
+    {
+        return $this->db->fetchAll('SELECT * FROM [' . self::MAPS . '] WHERE [source] = %i ORDER BY [id]', $sourceId);
+    }
+
+    /**
+     * Založí řádek mapy s výchozí politikou konektoru, nebo existujícímu
+     * srovná cílovou tabulku. Politiku a výchozí cíl existující mapy
+     * nemění — to je rozhodnutí člověka.
+     *
+     * @return array<string, mixed>
+     */
+    public function ensureMap(int $sourceId, MapDefinition $definition): array
+    {
+        $now = new \DateTimeImmutable();
+        $map = $this->findMap($sourceId, $definition->id);
+        if ($map === null) {
+            $this->db->insertRow(self::MAPS, [
+                'source' => $sourceId,
+                'map_id' => $definition->id,
+                'target_table' => $definition->targetTable,
+                'policy' => $definition->defaultPolicy->value,
+                'created' => $now,
+                'updated' => $now,
+            ]);
+        } elseif ((string) $map['target_table'] !== $definition->targetTable) {
+            $this->db->updateWhere(
+                self::MAPS,
+                ['target_table' => $definition->targetTable, 'updated' => $now],
+                '[id] = %i',
+                (int) $map['id'],
+            );
+        } else {
+            return $map;
+        }
+
+        $map = $this->findMap($sourceId, $definition->id);
+        if ($map === null) {
+            throw new \RuntimeException("Map '{$definition->id}' could not be registered");
+        }
+        return $map;
+    }
+
+    /** Zapíše čas obnovy a období, za které je statistika spočítaná. */
+    public function markRefreshed(int $mapId, ?string $periodFrom): void
+    {
+        $now = new \DateTimeImmutable();
+        $this->db->updateWhere(
+            self::MAPS,
+            ['period_from' => $periodFrom, 'refreshed_at' => $now, 'updated' => $now],
+            '[id] = %i',
+            $mapId,
+        );
+    }
+
+    // ── Položky ────────────────────────────────────────────────────────────
+
+    /** @return array<string, mixed>|null položka s dekódovanými sloupci JSON */
+    public function entry(int $entryId): ?array
+    {
+        $row = $this->db->fetchRow('SELECT * FROM [' . self::ENTRIES . '] WHERE [id] = %i', $entryId);
+        return $row === null ? null : self::decode($row);
+    }
+
+    /**
+     * Všechny položky mapy podle klíče ve zdroji — podklad obnovy.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function entriesOf(int $mapId): array
+    {
+        $entries = [];
+        foreach ($this->db->fetchAll('SELECT * FROM [' . self::ENTRIES . '] WHERE [map] = %i ORDER BY [id]', $mapId) as $row) {
+            $entries[(string) $row['source_key']] = self::decode($row);
+        }
+        return $entries;
+    }
+
+    /**
+     * Položky mapy s návrhem daného druhu, které čekají na schválení.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function proposedBy(int $mapId, EntryProposer $proposer): array
+    {
+        $rows = $this->db->fetchAll(
+            'SELECT * FROM [' . self::ENTRIES . '] WHERE [map] = %i AND [state] = %s AND [proposed_by] = %s ORDER BY [source_key]',
+            $mapId,
+            EntryState::Proposed->value,
+            $proposer->value,
+        );
+        return array_map(self::decode(...), $rows);
+    }
+
+    /**
+     * Počty položek čekajících na schválení podle druhu návrhu — jeden dotaz
+     * pro všechna hromadná schválení mapy.
+     *
+     * @return array<string, int> druh návrhu → počet
+     */
+    public function proposedCounts(int $mapId): array
+    {
+        $counts = [];
+        foreach ($this->db->fetchAll(
+            'SELECT [proposed_by], COUNT(*) AS [cnt] FROM [' . self::ENTRIES . ']'
+            . ' WHERE [map] = %i AND [state] = %s AND [proposed_by] IS NOT NULL GROUP BY [proposed_by]',
+            $mapId,
+            EntryState::Proposed->value,
+        ) as $row) {
+            $counts[(string) $row['proposed_by']] = (int) $row['cnt'];
+        }
+        return $counts;
+    }
+
+    /**
+     * Počty položek map podle stavu — pro seznam a detail.
+     *
+     * @param list<int> $mapIds
+     * @return array<int, array<string, int>> id mapy → stav → počet
+     */
+    public function stateCounts(array $mapIds): array
+    {
+        if ($mapIds === []) {
+            return [];
+        }
+        $counts = [];
+        foreach ($this->db->fetchAll(
+            'SELECT [map], [state], COUNT(*) AS [cnt] FROM [' . self::ENTRIES . '] WHERE [map] IN %in GROUP BY [map], [state]',
+            $mapIds,
+        ) as $row) {
+            $counts[(int) $row['map']][(string) $row['state']] = (int) $row['cnt'];
+        }
+        return $counts;
+    }
+
+    /** @param array<string, mixed> $values sloupce položky (pole se uloží jako JSON) */
+    public function insertEntry(int $mapId, string $sourceKey, array $values): int
+    {
+        $now = new \DateTimeImmutable();
+        return $this->db->insertRow(self::ENTRIES, self::encode($values) + [
+            'map' => $mapId,
+            'source_key' => $sourceKey,
+            'created' => $now,
+            'updated' => $now,
+        ]);
+    }
+
+    /** @param array<string, mixed> $values sloupce položky (pole se uloží jako JSON) */
+    public function updateEntry(int $entryId, array $values): void
+    {
+        if ($values === []) {
+            return;
+        }
+        $this->db->updateWhere(
+            self::ENTRIES,
+            self::encode($values) + ['updated' => new \DateTimeImmutable()],
+            '[id] = %i',
+            $entryId,
+        );
+    }
+
+    /**
+     * Položky, které v aktivním snímku chybí — zůstávají v evidenci (D23).
+     *
+     * @param list<int> $entryIds
+     */
+    public function markAbsent(array $entryIds): void
+    {
+        if ($entryIds === []) {
+            return;
+        }
+        $this->db->updateWhere(
+            self::ENTRIES,
+            ['present' => 0, 'updated' => new \DateTimeImmutable()],
+            '[id] IN %in AND [present] = 1',
+            $entryIds,
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private static function decode(array $row): array
+    {
+        foreach (['stats', 'create_values'] as $column) {
+            $value = $row[$column] ?? null;
+            if (is_string($value)) {
+                $decoded = json_decode($value, true);
+                $value = is_array($decoded) ? $decoded : null;
+            }
+            $row[$column] = is_array($value) ? $value : null;
+        }
+        return $row;
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     * @return array<string, mixed>
+     */
+    private static function encode(array $values): array
+    {
+        foreach (['stats', 'create_values'] as $column) {
+            if (is_array($values[$column] ?? null)) {
+                $values[$column] = json_encode(
+                    $values[$column],
+                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
+                );
+            }
+        }
+        return $values;
+    }
+}

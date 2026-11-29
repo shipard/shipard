@@ -1,0 +1,139 @@
+{
+    "tableId": 486,
+    "name": "Import maps",
+    "name:cs": "Mapy převodu",
+    "name:en": "Import maps",
+
+    // Mapa = jedna oblast hodnot zdroje převodu (účty, střediska, bankovní
+    // účty…), kterou konektor zdroje definuje (#185 D23, D33, task U3).
+    // Řádek vzniká při obnově map (`Maps\MapRefresher`); po založení se
+    // obnovou mění jen cílová tabulka, období a čas obnovy — **politika
+    // a výchozí cíl jsou rozhodnutí člověka** a obnova je nepřepisuje.
+    //
+    // Cíl se ukládá přirozeným klíčem (`@klíč`), nikdy id: id se po
+    // přestavbě zdroje dat mění (D29).
+    //
+    // V `keepOnReset`: převodník je recept a přestavbu musí přežít.
+
+    "displayPattern": "{map_id}",
+    // Do navigace až s viewerem sekce „Import dat“.
+    "hideFromNavigation": true,
+    "adminOnly": true,
+    "systemManaged": true,
+
+    "columns": [
+        {
+            "id": "id",
+            "name": "ID",
+            "type": "int",
+            "autoIncrement": true,
+            "primaryKey": true
+        },
+        {
+            "id": "source",
+            "name": "Import source",
+            "name:cs": "Zdroj převodu",
+            "name:en": "Import source",
+            "type": "int",
+            "nullable": false,
+            "reference": "imports_core_sources",
+            "system": true
+        },
+        {
+            // Id mapy v konektoru (`MapDefinition::$id`), např. `accounts`.
+            "id": "map_id",
+            "name": "Map",
+            "name:cs": "Mapa",
+            "name:en": "Map",
+            "type": "varchar",
+            "length": 40,
+            "collation": "utf8mb4_bin",
+            "nullable": false,
+            "system": true
+        },
+        {
+            // Cílová tabulka nového Shipardu — má `exchangeKey`.
+            "id": "target_table",
+            "name": "Target table",
+            "name:cs": "Cílová tabulka",
+            "name:en": "Target table",
+            "type": "varchar",
+            "length": 64,
+            "collation": "utf8mb4_bin",
+            "nullable": false,
+            "system": true
+        },
+        {
+            // Co s hodnotou bez schváleného cíle: block | skip | default | same.
+            "id": "policy",
+            "name": "Policy",
+            "name:cs": "Politika",
+            "name:en": "Policy",
+            "formLabel": "Unmapped values",
+            "formLabel:cs": "Nezmapované hodnoty",
+            "formLabel:en": "Unmapped values",
+            "type": "enumString",
+            "length": 7,
+            "cfgItem": "imports.core.mapPolicies",
+            "default": "block",
+            "nullable": false
+        },
+        {
+            // Výchozí cíl politiky `default` — reference `@klíč`.
+            "id": "default_target",
+            "name": "Default target",
+            "name:cs": "Výchozí cíl",
+            "name:en": "Default target",
+            "type": "varchar",
+            "length": 120,
+            "nullable": true
+        },
+        {
+            // Začátek období, za které je spočítaná statistika položek;
+            // NULL = celá historie. Liší-li se od `convert_from` zdroje,
+            // statistika neodpovídá zvolenému roku a mapy chtějí obnovit.
+            "id": "period_from",
+            "name": "Statistics from",
+            "name:cs": "Statistika od",
+            "name:en": "Statistics from",
+            "type": "date",
+            "nullable": true,
+            "system": true
+        },
+        {
+            "id": "refreshed_at",
+            "name": "Refreshed at",
+            "name:cs": "Obnoveno",
+            "name:en": "Refreshed at",
+            "type": "datetime",
+            "nullable": true,
+            "system": true
+        },
+        {
+            "id": "created",
+            "name": "Created",
+            "name:cs": "Založeno",
+            "name:en": "Created",
+            "type": "datetime",
+            "nullable": false,
+            "system": true
+        },
+        {
+            "id": "updated",
+            "name": "Updated",
+            "name:cs": "Změněno",
+            "name:en": "Updated",
+            "type": "datetime",
+            "nullable": false,
+            "system": true
+        }
+    ],
+
+    "indexes": [
+        {
+            "id": "unq_source_map",
+            "type": "unique",
+            "columns": [{"column": "source"}, {"column": "map_id"}]
+        }
+    ]
+}

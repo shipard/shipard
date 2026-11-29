@@ -10,7 +10,7 @@ Záznamy vznikají buď automaticky z `FiscalYearsProvisioner` při
 
 | Sloupec | Typ | Popis |
 |---|---|---|
-| `name` | varchar(20), UNIQUE | Lidský název roku — `"2026"` při `yearStartMonth=1`, `"2026-2027"` jinak |
+| `name` | varchar(20), UNIQUE | Lidský název roku — `"2026"` při `yearStartMonth=1`, `"2026-2027"` jinak. **Přirozený klíč záznamu** (`exchangeKey`, #185 U10): na rok se odjinud odkazuje `"@2026"` |
 | `doc_number_prefix` | varchar(10) | Prefix pro číselné řady dokladů (např. `"26"` či `"27"`); použije ho dokladový systém |
 
 ### Skupina `period`

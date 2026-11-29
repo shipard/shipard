@@ -5,6 +5,9 @@
     "name:en": "Fiscal years",
 
     "displayPattern": "{name}",
+    // Přirozený klíč záznamu (#185 U10): název roku je povinný a unikátní
+    // (`unq_name`). `date_begin` klíčem být nemůže — klíč je text nebo číslo.
+    "exchangeKey": "name",
 
     "docStates": {
         "stateColumn": "docState",

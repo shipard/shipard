@@ -1,0 +1,8 @@
+{
+    // imports.core.entryActions — co se s hodnotou zdroje stane (#185 U3),
+    // sloupec `action` tabulky imports_core_map_entries. Konstanty
+    // `Maps\EntryAction`. Nezmapovaná položka akci nemá.
+    "map":    { "name": "Map to the target",    "name:cs": "Převést na cíl",   "name:en": "Map to the target" },
+    "create": { "name": "Create in the target", "name:cs": "Založit v cíli",   "name:en": "Create in the target" },
+    "skip":   { "name": "Do not convert",       "name:cs": "Nepřevádět",       "name:en": "Do not convert" }
+}
