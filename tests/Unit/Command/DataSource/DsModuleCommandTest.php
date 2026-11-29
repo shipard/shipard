@@ -6,10 +6,15 @@ namespace Shipard\Tests\Unit\Command\DataSource;
 
 use PHPUnit\Framework\TestCase;
 use Shipard\Command\DataSource\DsModuleCommand;
+use Shipard\Core\Config\DataSourceConfig;
+use Shipard\Core\Logging\ErrorLogger;
+use Shipard\Core\Module\ModuleChange;
+use Shipard\Core\Module\ModuleChangeLog;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Server\DataSourceUpgradeLock;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Output\OutputInterface;
+use Shipard\Tests\Fixtures\Core\Module\InMemoryModuleChangesDb;
 use Symfony\Component\Console\Tester\CommandTester;
 
 class TestableDsModuleCommand extends DsModuleCommand
@@ -43,6 +48,19 @@ class TestableDsModuleCommand extends DsModuleCommand
         return DataSourceUpgradeLock::forDataSource($dsDir, dirname($this->dsDir) . '/run');
     }
 
+    /** Evidence změn nad in-memory databází; `null` = zdroj dat tabulku nemá. */
+    public ?InMemoryModuleChangesDb $changesDb = null;
+
+    protected function createChangeLog(DataSourceConfig $config): ?ModuleChangeLog
+    {
+        return $this->changesDb === null ? null : new ModuleChangeLog($this->changesDb);
+    }
+
+    /** Test nesahá na log aplikace. */
+    protected function configureLogging(DataSourceConfig $config, string $context): void
+    {
+    }
+
     public int $lockTimeout = 0;
 
     protected function lockTimeoutSeconds(): int
@@ -53,8 +71,14 @@ class TestableDsModuleCommand extends DsModuleCommand
     /** Držel příkaz zámek zdroje dat ve chvíli, kdy upgrade běžel? */
     public ?bool $lockHeldAtUpgrade = null;
 
+    /** Zavolá se ve chvíli, kdy upgrade běží. */
+    public ?\Closure $onUpgrade = null;
+
     protected function runUpgrade(OutputInterface $output): int
     {
+        if ($this->onUpgrade !== null) {
+            ($this->onUpgrade)();
+        }
         $this->lockHeldAtUpgrade = $this->createUpgradeLock($this->dsDir)->heldByThisProcess();
         $this->upgradeCalls++;
         $this->upgradeVerbosity = $output->getVerbosity();
@@ -77,6 +101,7 @@ class DsModuleCommandTest extends TestCase
     private string $mainRoot;
     private string $extraRoot;
     private TestableDsModuleCommand $command;
+    private InMemoryModuleChangesDb $changesDb;
 
     protected function setUp(): void
     {
@@ -84,7 +109,10 @@ class DsModuleCommandTest extends TestCase
         $this->dsDir = $this->tmpDir . '/ds';
         $this->mainRoot = $this->tmpDir . '/modules';
         $this->extraRoot = $this->tmpDir . '/extra';
+        $this->changesDb = InMemoryModuleChangesDb::create();
         mkdir($this->dsDir . '/config', 0755, true);
+        ErrorLogger::resetForTesting();
+        ErrorLogger::setLogPath($this->tmpDir . '/shipard.log');
         mkdir($this->mainRoot, 0755, true);
         mkdir($this->extraRoot, 0755, true);
 
@@ -102,6 +130,8 @@ class DsModuleCommandTest extends TestCase
 
     protected function tearDown(): void
     {
+        ErrorLogger::resetForTesting();
+        ModuleChangeLog::holdActive(null);
         $this->rrmdir($this->tmpDir);
     }
 
@@ -159,6 +189,7 @@ class DsModuleCommandTest extends TestCase
     private function makeTester(): CommandTester
     {
         $this->command = new TestableDsModuleCommand($this->dsDir, [$this->mainRoot, $this->extraRoot]);
+        $this->command->changesDb = $this->changesDb;
         return new CommandTester($this->command);
     }
 
@@ -578,6 +609,7 @@ class DsModuleCommandTest extends TestCase
         $this->assertSame("locked\n", fgets($pipes[1]));
 
         $this->command = new TestableDsModuleCommand($this->dsDir, [$this->mainRoot, $this->extraRoot]);
+        $this->command->changesDb = $this->changesDb;
         $this->command->lockTimeout = 10;
         $tester = new CommandTester($this->command);
         $exit = $tester->execute(['action' => 'enable', 'id' => 'facility.rooms']);
@@ -589,6 +621,300 @@ class DsModuleCommandTest extends TestCase
         $this->assertStringContainsString('unchanged', $tester->getDisplay());
         $this->assertSame(0, $this->command->upgradeCalls);
         $this->assertSame(['install.base', 'facility.rooms'], $this->mainJson()['modules']);
+    }
+
+    // ── evidence změn (#178 D6, D11, U1, U3) ────────────────────────────────
+
+    /** @return array<string, mixed> poslední řádek evidence */
+    private function lastChange(): array
+    {
+        $rows = $this->changesDb->rows();
+        $this->assertNotSame([], $rows, 'evidence změn je prázdná');
+        return $rows[array_key_last($rows)];
+    }
+
+    public function testChangeFromTheConsoleIsRecorded(): void
+    {
+        $this->writeMainJson();
+        putenv('SUDO_USER=jana');
+        try {
+            $this->assertSame(Command::SUCCESS, $this->makeTester()->execute(['action' => 'enable', 'id' => 'facility.rooms']));
+        } finally {
+            putenv('SUDO_USER');
+        }
+
+        $this->assertCount(1, $this->changesDb->rows());
+        $change = $this->lastChange();
+        $this->assertSame('facility.rooms', $change['module']);
+        $this->assertSame(ModuleChange::ACTION_ENABLE, $change['action']);
+        $this->assertSame(ModuleChange::SOURCE_CLI, $change['source']);
+        $this->assertSame('jana', $change['os_user']);
+        $this->assertNull($change['user']);
+        $this->assertSame(ModuleChange::STATE_DONE, $change['state']);
+        $this->assertSame(1, $change['config_written']);
+        $this->assertNull($change['output_tail'], 'úspěšná změna konec výpisu neukládá');
+        $this->assertNotNull($change['finished']);
+        $this->assertNull(ModuleChangeLog::activeChange());
+        $this->assertFileDoesNotExist($this->tmpDir . '/shipard.log', 'změna z konzole do logu aplikace nejde');
+
+        $this->assertSame(Command::SUCCESS, $this->makeTester()->execute(['action' => 'disable', 'id' => 'facility.rooms']));
+        $this->assertCount(2, $this->changesDb->rows());
+        $this->assertSame(ModuleChange::ACTION_DISABLE, $this->lastChange()['action']);
+        $this->assertSame(ModuleChange::STATE_DONE, $this->lastChange()['state']);
+    }
+
+    public function testUpgradeRunsWithTheChangeHeldActive(): void
+    {
+        // ds-upgrade ve stejném procesu nesmí právě zapisovanou změnu uzavřít
+        // jako nedokončenou — příkaz ji drží jako aktivní.
+        $this->writeMainJson();
+        $tester = $this->makeTester();
+        $command = $this->command;
+        $seen = null;
+        $command->onUpgrade = static function () use (&$seen): void {
+            $seen = ModuleChangeLog::activeChange();
+        };
+
+        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'enable', 'id' => 'facility.rooms']));
+        $this->assertSame($this->lastChange()['id'], $seen);
+    }
+
+    public function testFailedUpgradeLeavesTheChangeIncompleteWithTheOutputTail(): void
+    {
+        $this->writeMainJson();
+        $tester = $this->makeTester();
+        $this->command->upgradeResult = Command::FAILURE;
+
+        $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'enable', 'id' => 'facility.rooms']));
+
+        $change = $this->lastChange();
+        $this->assertSame(ModuleChange::STATE_INCOMPLETE, $change['state']);
+        $this->assertSame(1, $change['config_written']);
+        $this->assertSame('ds-upgrade failed', $change['message']);
+        $this->assertStringContainsString('[upgrade ran]', $change['output_tail']);
+        $this->assertStringContainsString('ds-upgrade failed — config/main.json is already changed', $change['output_tail']);
+    }
+
+    public function testNoUpgradeLeavesTheChangeIncomplete(): void
+    {
+        $this->writeMainJson();
+        $this->assertSame(Command::SUCCESS, $this->makeTester()->execute(['action' => 'enable', 'id' => 'facility.rooms', '--no-upgrade' => true]));
+
+        $change = $this->lastChange();
+        $this->assertSame(ModuleChange::STATE_INCOMPLETE, $change['state']);
+        $this->assertSame(1, $change['config_written']);
+        $this->assertStringContainsString('--no-upgrade', $change['message']);
+    }
+
+    public function testRefusedChangeFromTheConsoleIsNotRecorded(): void
+    {
+        $this->writeMainJson();
+        $this->assertSame(Command::FAILURE, $this->makeTester()->execute(['action' => 'enable', 'id' => 'core.mail']));
+        $this->assertSame(Command::FAILURE, $this->makeTester()->execute(['action' => 'disable', 'id' => 'facility.rooms']));
+        // Už aktivní modul = beze změny, žádný záznam.
+        $this->writeMainJson(['install.base', 'facility.rooms']);
+        $this->assertSame(Command::SUCCESS, $this->makeTester()->execute(['action' => 'enable', 'id' => 'facility.rooms']));
+
+        $this->assertSame([], $this->changesDb->rows());
+    }
+
+    public function testTakeOverOfAChangeCreatedByTheApplication(): void
+    {
+        $this->writeMainJson();
+        $log = new ModuleChangeLog($this->changesDb);
+        $created = $log->start('facility.rooms', ModuleChange::ACTION_ENABLE, ModuleChange::SOURCE_APP, user: 7);
+
+        $this->assertSame(Command::SUCCESS, $this->makeTester()->execute([
+            'action' => 'enable', 'id' => 'facility.rooms', '--change' => (string) $created->id,
+        ]));
+
+        $this->assertCount(1, $this->changesDb->rows(), 'převzatá změna nezakládá druhý řádek');
+        // Odpojená změna z aplikace se zapíše do logu aplikace.
+        $logged = (string) file_get_contents($this->tmpDir . '/shipard.log');
+        $this->assertStringContainsString('"msg":"module change finished"', $logged);
+        $this->assertStringContainsString('"user":7', $logged);
+        $change = $this->lastChange();
+        $this->assertSame(ModuleChange::SOURCE_APP, $change['source']);
+        $this->assertSame(7, $change['user']);
+        $this->assertSame(ModuleChange::STATE_DONE, $change['state']);
+        $this->assertSame(1, $change['config_written']);
+        $this->assertSame(['install.base', 'facility.rooms'], $this->mainJson()['modules']);
+    }
+
+    public function testTakeOverOfAForeignOrFinishedChangeFailsAndChangesNothing(): void
+    {
+        $before = $this->writeMainJson();
+        $log = new ModuleChangeLog($this->changesDb);
+        $other = $log->start('facility.core', ModuleChange::ACTION_ENABLE, ModuleChange::SOURCE_APP, user: 7);
+        $finished = $log->start('facility.rooms', ModuleChange::ACTION_ENABLE, ModuleChange::SOURCE_APP, user: 7);
+        $log->close($finished->id, ModuleChange::STATE_DONE);
+
+        foreach ([[(string) $other->id, 'belongs to'], [(string) $finished->id, 'is not running'], ['99', 'does not exist']] as [$id, $expected]) {
+            $tester = $this->makeTester();
+            $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'enable', 'id' => 'facility.rooms', '--change' => $id]), $id);
+            $this->assertStringContainsString('Cannot take over the change', $tester->getDisplay(), $id);
+            $this->assertStringContainsString($expected, $tester->getDisplay(), $id);
+            $this->assertSame(0, $this->command->upgradeCalls, $id);
+        }
+        $this->assertSame($before, $this->rawMainJson());
+        // Cizí běžící změna zůstala, jak byla.
+        $this->assertSame(ModuleChange::STATE_RUNNING, $this->changesDb->row($other->id)['state']);
+
+        $tester = $this->makeTester();
+        $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'enable', 'id' => 'facility.rooms', '--change' => 'abc']));
+        $this->assertStringContainsString('--change expects the id of a running change', $tester->getDisplay());
+    }
+
+    public function testTakenOverChangeRefusedByTheRulesIsClosedAsFailed(): void
+    {
+        // Pravidla se mezi requestem a procesem změnila: řádek z aplikace
+        // nesmí zůstat viset jako běžící.
+        $this->writeMainJson();
+        $log = new ModuleChangeLog($this->changesDb);
+        $created = $log->start('facility.rooms', ModuleChange::ACTION_DISABLE, ModuleChange::SOURCE_APP, user: 7);
+
+        $this->assertSame(Command::FAILURE, $this->makeTester()->execute([
+            'action' => 'disable', 'id' => 'facility.rooms', '--change' => (string) $created->id,
+        ]));
+
+        $change = $this->lastChange();
+        $this->assertSame(ModuleChange::STATE_FAILED, $change['state']);
+        $this->assertSame(0, $change['config_written']);
+        $this->assertStringContainsString('is not enabled in this data source', $change['message']);
+        $this->assertStringContainsString('is not enabled in this data source', $change['output_tail']);
+    }
+
+    public function testTakenOverEnableOfAnActiveModuleIsClosedAsDone(): void
+    {
+        $this->writeMainJson(['install.base', 'facility.rooms']);
+        $log = new ModuleChangeLog($this->changesDb);
+        $created = $log->start('facility.rooms', ModuleChange::ACTION_ENABLE, ModuleChange::SOURCE_APP, user: 7);
+
+        $this->assertSame(Command::SUCCESS, $this->makeTester()->execute([
+            'action' => 'enable', 'id' => 'facility.rooms', '--change' => (string) $created->id,
+        ]));
+        $this->assertSame(ModuleChange::STATE_DONE, $this->lastChange()['state']);
+        $this->assertStringContainsString('unchanged', $this->lastChange()['message']);
+    }
+
+    public function testDataSourceWithoutTheChangesTableGetsAWarningAndProceeds(): void
+    {
+        $this->writeMainJson();
+        $tester = $this->makeTester();
+        $this->command->changesDb = null;
+
+        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'enable', 'id' => 'facility.rooms']));
+        $this->assertStringContainsString('[WARN] The change history is unavailable', $tester->getDisplay());
+        $this->assertStringContainsString('this change will not be recorded', $tester->getDisplay());
+        $this->assertSame(['install.base', 'facility.rooms'], $this->mainJson()['modules']);
+        $this->assertSame(1, $this->command->upgradeCalls);
+
+        // Převzetí změny ani dokončení bez evidence nejde.
+        $tester = $this->makeTester();
+        $this->command->changesDb = null;
+        $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'disable', 'id' => 'facility.rooms', '--change' => '1']));
+        $this->assertStringContainsString('Cannot take over change 1', $tester->getDisplay());
+
+        $tester = $this->makeTester();
+        $this->command->changesDb = null;
+        $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'finish', 'id' => 'facility.rooms']));
+        $this->assertStringContainsString('run: shpd-ds ds-upgrade', $tester->getDisplay());
+        $this->assertSame(['install.base', 'facility.rooms'], $this->mainJson()['modules']);
+    }
+
+    // ── finish (#178 U3) ────────────────────────────────────────────────────
+
+    public function testFinishRunsTheUpgradeAndRecordsIt(): void
+    {
+        $this->writeMainJson();
+        $tester = $this->makeTester();
+        $this->command->upgradeResult = Command::FAILURE;
+        $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'enable', 'id' => 'facility.rooms']));
+        $before = $this->rawMainJson();
+
+        $tester = $this->makeTester();
+        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'finish', 'id' => 'facility.rooms']));
+
+        $this->assertSame(1, $this->command->upgradeCalls);
+        $this->assertTrue($this->command->lockHeldAtUpgrade, 'dokončení běží pod zámkem zdroje dat');
+        $this->assertSame($before, $this->rawMainJson(), 'finish main.json nemění');
+        $this->assertCount(2, $this->changesDb->rows());
+        $change = $this->lastChange();
+        $this->assertSame(ModuleChange::ACTION_UPGRADE, $change['action']);
+        $this->assertSame('facility.rooms', $change['module']);
+        $this->assertSame(ModuleChange::STATE_DONE, $change['state']);
+        $this->assertStringContainsString('Finishing the unfinished change', $tester->getDisplay());
+    }
+
+    public function testFinishWithFailingUpgradeStaysIncomplete(): void
+    {
+        $this->writeMainJson();
+        $tester = $this->makeTester();
+        $this->command->upgradeResult = Command::FAILURE;
+        $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'enable', 'id' => 'facility.rooms']));
+
+        $tester = $this->makeTester();
+        $this->command->upgradeResult = Command::FAILURE;
+        $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'finish', 'id' => 'facility.rooms']));
+
+        $change = $this->lastChange();
+        $this->assertSame(ModuleChange::ACTION_UPGRADE, $change['action']);
+        $this->assertSame(ModuleChange::STATE_INCOMPLETE, $change['state']);
+        $this->assertStringContainsString('stays unfinished', $tester->getDisplay());
+
+        // Poslední změna modulu je pořád nedokončená — dokončit jde znovu.
+        $tester = $this->makeTester();
+        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'finish', 'id' => 'facility.rooms']));
+    }
+
+    public function testFinishWithoutAnUnfinishedChangeIsRefused(): void
+    {
+        $this->writeMainJson();
+        // Žádná změna modulu.
+        $tester = $this->makeTester();
+        $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'finish', 'id' => 'facility.rooms']));
+        $this->assertStringContainsString("Module 'facility.rooms' has no unfinished change", $tester->getDisplay());
+
+        // Poslední změna dokončená.
+        $this->assertSame(Command::SUCCESS, $this->makeTester()->execute(['action' => 'enable', 'id' => 'facility.rooms']));
+        $tester = $this->makeTester();
+        $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'finish', 'id' => 'facility.rooms']));
+        $this->assertSame(0, $this->command->upgradeCalls);
+        $this->assertCount(1, $this->changesDb->rows(), 'odmítnuté dokončení se nezapisuje');
+
+        // Nedokončená změna, kterou už uzavřel pozdější upgrade.
+        $tester = $this->makeTester();
+        $this->command->upgradeResult = Command::FAILURE;
+        $tester->execute(['action' => 'disable', 'id' => 'facility.rooms']);
+        (new ModuleChangeLog($this->changesDb))->closeIncomplete();
+        $tester = $this->makeTester();
+        $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'finish', 'id' => 'facility.rooms']));
+
+        $tester = $this->makeTester();
+        $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'finish']));
+        $this->assertStringContainsString('Usage: ds-module finish <id>', $tester->getDisplay());
+    }
+
+    public function testFinishTakesOverAChangeCreatedByTheApplication(): void
+    {
+        $this->writeMainJson();
+        $tester = $this->makeTester();
+        $this->command->upgradeResult = Command::FAILURE;
+        $tester->execute(['action' => 'enable', 'id' => 'facility.rooms']);
+
+        $log = new ModuleChangeLog($this->changesDb);
+        $created = $log->start('facility.rooms', ModuleChange::ACTION_UPGRADE, ModuleChange::SOURCE_APP, user: 7);
+
+        $this->assertSame(Command::SUCCESS, $this->makeTester()->execute([
+            'action' => 'finish', 'id' => 'facility.rooms', '--change' => (string) $created->id,
+        ]));
+
+        $this->assertCount(2, $this->changesDb->rows());
+        $change = $this->lastChange();
+        $this->assertSame(ModuleChange::SOURCE_APP, $change['source']);
+        $this->assertSame(ModuleChange::STATE_DONE, $change['state']);
+        $this->assertSame(1, $change['config_written']);
+        $this->assertSame(1, $this->command->upgradeCalls);
     }
 
     public function testEnableWithoutIdAndUnknownActionFail(): void

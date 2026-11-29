@@ -15,11 +15,14 @@
         "core_system_settings",
         "core_system_user_settings",
         "core_system_api_keys",
-        "core_system_rate_limits"
+        "core_system_rate_limits",
+        "core_system_module_changes"
     ],
     // ds-reset nikdy nesmaže systémové tabulky — login, relace, OIDC identity
     // a transakce, pozvánkové/reset tokeny, nastavení (DS i per-user),
-    // API klíče (vč. importního) a rate limity přežijí reset.
+    // API klíče (vč. importního) a rate limity přežijí reset. Evidence změn
+    // modulů (#178 D11) je historie konfigurace zdroje dat — přežívá stejně
+    // jako `config/main.json`.
     "keepOnReset": [
         "core_system_users",
         "core_system_user_identities",
@@ -29,7 +32,8 @@
         "core_system_settings",
         "core_system_user_settings",
         "core_system_api_keys",
-        "core_system_rate_limits"
+        "core_system_rate_limits",
+        "core_system_module_changes"
     ],
     "settingsPages": [
         {

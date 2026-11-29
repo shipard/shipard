@@ -4,16 +4,22 @@ declare(strict_types=1);
 
 namespace Shipard\Command\DataSource;
 
+use Shipard\Cli\TailOutput;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Config\ServerConfig;
+use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Module\AddonPlan;
 use Shipard\Core\Module\AddonRuleException;
 use Shipard\Core\Module\DataSourceAddons;
+use Shipard\Core\Module\ModuleChange;
+use Shipard\Core\Module\ModuleChangeLog;
 use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Server\DataSourceUpgradeLock;
 use Shipard\Core\Server\MainConfigFile;
 use Shipard\Core\Server\MainConfigPatcher;
+use Shipard\Core\Server\OsUser;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Input\InputArgument;
@@ -28,6 +34,7 @@ use Symfony\Component\Console\Output\OutputInterface;
  *                                        dostupné doplňky a moduly z dalších kořenů
  *   ds-module enable <id> [--no-upgrade]
  *   ds-module disable <id> [--no-upgrade]
+ *   ds-module finish <id>                dokončí nedokončenou změnu (ds-upgrade)
  *
  * `enable` přijme jen doplněk (`kind: addon`) nebo modul z dalšího kořene
  * (`extraModulesPath`) — jádro přichází s instalačním modulem a ten se
@@ -46,6 +53,14 @@ use Symfony\Component\Console\Output\OutputInterface;
  * skládá anglické věty ke kódům pravidel. `enable` a `disable` drží
  * {@see DataSourceUpgradeLock} od kontroly pravidel po konec upgradu (D5).
  *
+ * **Evidence změn** (#178 D6, D11): každá změna se zapíše do
+ * `core_system_module_changes` ({@see ModuleChangeLog}) — kdo, co, výsledek.
+ * Změnu ze stránky Doplňky založí request a příkaz ji převezme volbou
+ * `--change=<id>`. Selže-li upgrade (nebo s `--no-upgrade`), změna zůstává
+ * **nedokončená**; `finish <id>` pustí `ds-upgrade` pod zámkem a zapíše ho
+ * jako změnu `upgrade`. Zdroj dat, který tabulku ještě nemá (první upgrade
+ * na verzi s evidencí), dostane jen varování a změna proběhne bez záznamu.
+ *
  * Bez interaktivního potvrzení; zápis přes {@see MainConfigFile::patch}.
  */
 class DsModuleCommand extends Command
@@ -53,12 +68,17 @@ class DsModuleCommand extends Command
     protected function configure(): void
     {
         $this->setName('ds-module')
-             ->setDescription('List modules of the data source and enable or disable add-ons: list [--json] | enable <id> | disable <id> [--no-upgrade]')
-             ->addArgument('action', InputArgument::OPTIONAL, 'list | enable | disable', 'list')
-             ->addArgument('id', InputArgument::OPTIONAL, 'Module id for enable / disable (<group>.<module>)')
+             ->setDescription('List modules of the data source and enable or disable add-ons: list [--json] | enable <id> | disable <id> [--no-upgrade] | finish <id>')
+             ->addArgument('action', InputArgument::OPTIONAL, 'list | enable | disable | finish', 'list')
+             ->addArgument('id', InputArgument::OPTIONAL, 'Module id for enable / disable / finish (<group>.<module>)')
              ->addOption('json', null, InputOption::VALUE_NONE, 'list: machine-readable output')
-             ->addOption('no-upgrade', null, InputOption::VALUE_NONE, 'enable / disable: only write config/main.json, do not run ds-upgrade');
+             ->addOption('no-upgrade', null, InputOption::VALUE_NONE, 'enable / disable: only write config/main.json, do not run ds-upgrade')
+             ->addOption('change', null, InputOption::VALUE_REQUIRED, 'enable / disable / finish: take over the change record created by the application (id of a running change)');
     }
+
+    /** Evidence změn zdroje dat a právě zapisovaná změna — jen po dobu jednoho běhu. */
+    private ?ModuleChangeLog $changeLog = null;
+    private ?ModuleChange $change = null;
 
     protected function getDataSourceDir(): string
     {
@@ -87,6 +107,38 @@ class DsModuleCommand extends Command
     protected function lockTimeoutSeconds(): int
     {
         return DataSourceUpgradeLock::DEFAULT_TIMEOUT;
+    }
+
+    /**
+     * Evidence změn zdroje dat; `null` = tabulka chybí nebo databáze není
+     * dostupná (změna pak proběhne bez záznamu). Šev pro testy.
+     */
+    protected function createChangeLog(DataSourceConfig $config): ?ModuleChangeLog
+    {
+        try {
+            $log = new ModuleChangeLog(new DataSourceConnection($config));
+            return $log->available() ? $log : null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Log aplikace pro změnu modulů — příkaz běží i odpojený od requestu
+     * stránky Doplňky, bez nastavení by psal bez ID zdroje dat. Šev pro testy.
+     */
+    protected function configureLogging(DataSourceConfig $config, string $context): void
+    {
+        try {
+            $cfg = new ServerConfig();
+            $cfg->load();
+            ErrorLogger::setLogLevel($cfg->getLogLevel());
+            ErrorLogger::setLogPath($cfg->getLogFile());
+        } catch (\Throwable) {
+            // Bez server.json zůstává výchozí cesta logu.
+        }
+        ErrorLogger::setRequestContext($context);
+        ErrorLogger::setDsId($config->getId());
     }
 
     /** Run ds-upgrade in the same process. Separate method so tests can override. */
@@ -128,15 +180,23 @@ class DsModuleCommand extends Command
         if ($action === 'list') {
             return $this->runList(new DataSourceAddons($definitions, $config->getModules(), $resolver), $input, $output);
         }
-        if ($action !== 'enable' && $action !== 'disable') {
+        if (!in_array($action, ['enable', 'disable', 'finish'], true)) {
             return $this->fail($output, "Unknown action '{$action}'. Use: list [--json] | enable <id> | disable <id> [--no-upgrade]");
         }
 
         $id = $input->getArgument('id');
         if (!is_string($id) || $id === '') {
-            return $this->fail($output, "Usage: ds-module {$action} <id> [--no-upgrade]");
+            return $this->fail($output, $action === 'finish'
+                ? 'Usage: ds-module finish <id>'
+                : "Usage: ds-module {$action} <id> [--no-upgrade]");
         }
         $noUpgrade = (bool) $input->getOption('no-upgrade');
+
+        $takeOver = $input->getOption('change');
+        if ($takeOver !== null && (!is_string($takeOver) || !ctype_digit($takeOver) || (int) $takeOver < 1)) {
+            return $this->fail($output, '--change expects the id of a running change (a positive number).');
+        }
+        $takeOverId = $takeOver === null ? null : (int) $takeOver;
 
         // Zámek od kontroly pravidel po konec upgradu (#178 D5): pravidla se
         // vyhodnocují nad `main.json` přečteným až pod zámkem — mezi prvním
@@ -156,20 +216,134 @@ class DsModuleCommand extends Command
             ));
         }
 
+        // Od zámku dál jde výpis přes obal, který si drží konec — důvod
+        // selhání pro evidenci změn (`output_tail`).
+        $output = new TailOutput($output);
+        $this->changeLog = null;
+        $this->change = null;
+
         try {
             try {
                 $config = new DataSourceConfig($dsDir);
             } catch (\RuntimeException $e) {
                 return $this->fail($output, 'config/main.json is unusable: ' . $e->getMessage());
             }
+            $this->configureLogging($config, "cli: ds-module {$action} {$id}");
+
+            $this->changeLog = $this->createChangeLog($config);
+            if ($this->changeLog === null) {
+                if ($takeOverId !== null) {
+                    return $this->fail($output, "Cannot take over change {$takeOverId}: the change history is unavailable (table " . ModuleChangeLog::TABLE . ' is missing or the database cannot be reached).');
+                }
+                if ($action === 'finish') {
+                    return $this->fail($output, 'The change history is unavailable (table ' . ModuleChangeLog::TABLE . ' is missing or the database cannot be reached) — run: shpd-ds ds-upgrade');
+                }
+                $output->writeln('<comment>  [WARN] The change history is unavailable (table ' . ModuleChangeLog::TABLE . ' is missing or the database cannot be reached) — this change will not be recorded.</comment>');
+            }
+            if ($takeOverId !== null) {
+                try {
+                    $this->change = $this->changeLog->takeOver(
+                        $takeOverId,
+                        $id,
+                        $action === 'finish' ? ModuleChange::ACTION_UPGRADE : $action,
+                    );
+                    ModuleChangeLog::holdActive($this->change->id);
+                } catch (\RuntimeException $e) {
+                    return $this->fail($output, 'Cannot take over the change: ' . $e->getMessage() . '.');
+                }
+            }
+
             $addons = new DataSourceAddons($definitions, $config->getModules(), $resolver);
 
-            return $action === 'enable'
-                ? $this->runEnable($id, $addons, $dsDir, $noUpgrade, $output)
-                : $this->runDisable($id, $addons, $dsDir, $noUpgrade, $output);
+            return match ($action) {
+                'enable' => $this->runEnable($id, $addons, $dsDir, $noUpgrade, $output),
+                'disable' => $this->runDisable($id, $addons, $dsDir, $noUpgrade, $output),
+                default => $this->runFinish($id, $output),
+            };
+        } catch (\Throwable $e) {
+            // Nečekaná chyba nesmí nechat změnu viset jako běžící.
+            $this->endChange(
+                $this->change?->configWritten ?? false ? ModuleChange::STATE_INCOMPLETE : ModuleChange::STATE_FAILED,
+                $e->getMessage(),
+                $output,
+            );
+            throw $e;
         } finally {
+            ModuleChangeLog::holdActive(null);
+            $this->changeLog = null;
+            $this->change = null;
             $lock->release();
         }
+    }
+
+    /**
+     * Začátek zapisované změny: z konzole založí řádek, u změny převzaté
+     * z aplikace (`--change`) řádek už je.
+     */
+    private function beginChange(string $module, string $action, bool $configWritten = false): void
+    {
+        if ($this->changeLog === null || $this->change !== null) {
+            return;
+        }
+        $this->change = $this->changeLog->start(
+            $module,
+            $action,
+            ModuleChange::SOURCE_CLI,
+            osUser: OsUser::current(),
+            configWritten: $configWritten,
+        );
+        ModuleChangeLog::holdActive($this->change->id);
+    }
+
+    private function markConfigWritten(): void
+    {
+        if ($this->changeLog === null || $this->change === null) {
+            return;
+        }
+        $this->changeLog->markConfigWritten($this->change->id);
+        $this->change = $this->changeLog->get($this->change->id) ?? $this->change;
+    }
+
+    /**
+     * Uzavře zapisovanou změnu (pokud nějaká je). Úspěšná změna konec
+     * výpisu neukládá.
+     */
+    private function endChange(string $state, ?string $message, OutputInterface $output): void
+    {
+        if ($this->changeLog === null || $this->change === null) {
+            return;
+        }
+        $change = $this->change;
+        $this->change = null;
+        ModuleChangeLog::holdActive(null);
+
+        $tail = $state !== ModuleChange::STATE_DONE && $output instanceof TailOutput ? $output->tail() : null;
+        try {
+            $this->changeLog->close($change->id, $state, $message, $tail);
+        } catch (\Throwable $e) {
+            $output->writeln('<comment>  [WARN] The change record could not be closed: ' . $e->getMessage() . '</comment>');
+        }
+        // Do logu aplikace jen změna ze stránky Doplňky: běží odpojená,
+        // nikdo se na její výpis nedívá. Změnu z konzole vidí ten, kdo ji
+        // spustil (log jde v CLI i na stderr), a je v evidenci.
+        if ($change->source === ModuleChange::SOURCE_APP) {
+            ErrorLogger::info('module change finished', [
+                'change' => $change->id,
+                'module' => $change->module,
+                'action' => $change->action,
+                'user' => $change->user,
+                'state' => $state,
+                'message' => $message,
+            ]);
+        }
+    }
+
+    /** Chyba, která změnu ukončí dřív, než cokoli zapsala. */
+    private function refuse(OutputInterface $output, string $message): int
+    {
+        $code = $this->fail($output, $message);
+        $this->endChange(ModuleChange::STATE_FAILED, $message, $output);
+        return $code;
     }
 
     private function runList(DataSourceAddons $service, InputInterface $input, OutputInterface $output): int
@@ -255,6 +429,7 @@ class DsModuleCommand extends Command
                     $id,
                     $e->direct ? 'enabled' : 'active as a dependency of another module',
                 ));
+                $this->endChange(ModuleChange::STATE_DONE, 'unchanged — the module is already active', $output);
                 return Command::SUCCESS;
             }
             if ($e->rule === AddonRuleException::WOULD_NOT_RESOLVE) {
@@ -262,9 +437,10 @@ class DsModuleCommand extends Command
                 foreach ($e->messages as $error) {
                     $output->writeln("<error>  {$error}</error>");
                 }
+                $this->endChange(ModuleChange::STATE_FAILED, 'The module list would not resolve: ' . implode('; ', $e->messages), $output);
                 return Command::FAILURE;
             }
-            return $this->fail($output, self::ruleMessage(AddonPlan::ENABLE, $e));
+            return $this->refuse($output, self::ruleMessage(AddonPlan::ENABLE, $e));
         }
 
         // Co resolver hlásí už nad současným seznamem, zapnutí nebrání.
@@ -272,6 +448,7 @@ class DsModuleCommand extends Command
             $output->writeln("<comment>  [WARN] {$error}</comment>");
         }
 
+        $this->beginChange($id, ModuleChange::ACTION_ENABLE);
         try {
             MainConfigFile::patch($dsDir, static function (array $raw) use ($id): array {
                 $modules = self::rawModules($raw);
@@ -281,8 +458,9 @@ class DsModuleCommand extends Command
                 return MainConfigPatcher::withModules($raw, $modules);
             });
         } catch (\RuntimeException | \InvalidArgumentException $e) {
-            return $this->fail($output, $e->getMessage());
+            return $this->refuse($output, $e->getMessage());
         }
+        $this->markConfigWritten();
 
         $output->writeln("Module <info>{$id}</info> enabled (config/main.json).");
         return $this->upgrade($id, $noUpgrade, $output);
@@ -298,17 +476,19 @@ class DsModuleCommand extends Command
         try {
             $addons->planDisable($id);
         } catch (AddonRuleException $e) {
-            return $this->fail($output, self::ruleMessage(AddonPlan::DISABLE, $e));
+            return $this->refuse($output, self::ruleMessage(AddonPlan::DISABLE, $e));
         }
 
+        $this->beginChange($id, ModuleChange::ACTION_DISABLE);
         try {
             MainConfigFile::patch($dsDir, static function (array $raw) use ($id): array {
                 $modules = array_values(array_filter(self::rawModules($raw), static fn (mixed $m): bool => $m !== $id));
                 return MainConfigPatcher::withModules($raw, $modules);
             });
         } catch (\RuntimeException | \InvalidArgumentException $e) {
-            return $this->fail($output, $e->getMessage());
+            return $this->refuse($output, $e->getMessage());
         }
+        $this->markConfigWritten();
 
         $output->writeln("Module <info>{$id}</info> disabled (config/main.json).");
         $output->writeln('Its database tables are kept — disabling a module never drops data (docs/modules.md §9).');
@@ -344,13 +524,51 @@ class DsModuleCommand extends Command
     {
         if ($noUpgrade) {
             $output->writeln('<comment>Schema and configuration are not upgraded yet (--no-upgrade). Run: shpd-ds ds-upgrade</comment>');
+            // `main.json` je změněný a upgrade neproběhl = nedokončená změna;
+            // uzavře ji další úspěšný ds-upgrade (U3).
+            $this->endChange(ModuleChange::STATE_INCOMPLETE, 'ds-upgrade was skipped (--no-upgrade)', $output);
             return Command::SUCCESS;
         }
 
         if ($this->runUpgrade($output) !== Command::SUCCESS) {
             $output->writeln("<error>ds-upgrade failed — config/main.json is already changed ('{$id}'). Fix the error above and run: shpd-ds ds-upgrade</error>");
+            $this->endChange(ModuleChange::STATE_INCOMPLETE, 'ds-upgrade failed', $output);
             return Command::FAILURE;
         }
+        $this->endChange(ModuleChange::STATE_DONE, null, $output);
+        return Command::SUCCESS;
+    }
+
+    /**
+     * `finish <id>` (#178 U3): dokončí nedokončenou změnu modulu — pustí
+     * `ds-upgrade` pod zámkem a zapíše ho jako změnu `upgrade`. Jen když
+     * poslední změna modulu je nedokončená; starou změnu uzavře úspěšný
+     * upgrade sám ({@see ModuleChangeLog::closeIncomplete()}).
+     */
+    private function runFinish(string $id, OutputInterface $output): int
+    {
+        $log = $this->changeLog;
+        if ($log === null) {
+            return $this->fail($output, 'The change history is unavailable.');
+        }
+
+        // Zámek držíme my — běžící řádek jiné změny je buď přerušený, nebo
+        // čerstvě založený aplikací a čeká na svůj proces.
+        $last = $log->lastOf($id, $this->change?->id);
+        if ($last === null || !$last->isOpenIncomplete(false, $log->now())) {
+            return $this->refuse($output, "Module '{$id}' has no unfinished change — nothing to finish.");
+        }
+
+        $this->beginChange($id, ModuleChange::ACTION_UPGRADE, configWritten: true);
+        $this->markConfigWritten();
+
+        $output->writeln("Finishing the unfinished change of <info>{$id}</info> (ds-upgrade).");
+        if ($this->runUpgrade($output) !== Command::SUCCESS) {
+            $output->writeln("<error>ds-upgrade failed — the change of '{$id}' stays unfinished. Fix the error above and run: shpd-ds ds-module finish {$id}</error>");
+            $this->endChange(ModuleChange::STATE_INCOMPLETE, 'ds-upgrade failed', $output);
+            return Command::FAILURE;
+        }
+        $this->endChange(ModuleChange::STATE_DONE, null, $output);
         return Command::SUCCESS;
     }
 

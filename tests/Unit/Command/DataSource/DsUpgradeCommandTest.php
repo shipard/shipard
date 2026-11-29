@@ -11,6 +11,7 @@ use Shipard\Core\Ai\AiFunctionRegistry;
 use Shipard\Core\Ai\ModelCatalog;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Core\Module\ModuleChangeLog;
 use Shipard\Core\Module\ModuleClassLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Security\DsSecretCipher;
@@ -389,6 +390,77 @@ class DsUpgradeCommandTest extends TestCase
         $display = $tester->getDisplay();
         $this->assertStringContainsString('Cannot take the data source upgrade lock', $display);
         $this->assertStringContainsString('shpd-server fix-permissions', $display);
+    }
+
+    // ── Evidence změn modulů (#178 U3) ──────────────────────────────────────
+
+    public function testSuccessfulUpgradeClosesUnfinishedModuleChanges(): void
+    {
+        $this->dsConnection->method('getTableColumns')->willReturnCallback(
+            static fn (string $table): array => $table === ModuleChangeLog::TABLE ? ['id' => 'int(11)'] : [],
+        );
+        $this->dsConnection->method('getTableIndexes')->willReturn([]);
+        $this->dsConnection->method('executeSQL');
+        $this->dsConnection->method('fetchAll')->willReturnCallback(
+            static fn (mixed ...$args): array => str_contains((string) $args[0], 'FROM ' . ModuleChangeLog::TABLE)
+                ? [['id' => 4, 'state' => 'incomplete'], ['id' => 5, 'state' => 'running']]
+                : [],
+        );
+        $updates = [];
+        $this->dsConnection->method('updateWhere')->willReturnCallback(
+            static function (string $table, array $data, string $where, mixed ...$params) use (&$updates): void {
+                if ($table === ModuleChangeLog::TABLE) {
+                    $updates[(int) $params[0]] = $data;
+                }
+            },
+        );
+
+        $tester = $this->createCommandTester();
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+
+        $this->assertSame([4, 5], array_keys($updates));
+        $this->assertArrayHasKey('completed_later', $updates[4]);
+        $this->assertArrayNotHasKey('state', $updates[4]);
+        // Přerušená změna po zápisu main.json se uzavře jako nedokončená.
+        $this->assertSame('incomplete', $updates[5]['state']);
+        $this->assertArrayHasKey('completed_later', $updates[5]);
+        $this->assertStringContainsString('Closed 2 unfinished module change(s)', $tester->getDisplay());
+    }
+
+    public function testUpgradeInsideAModuleChangeDoesNotCloseThatChange(): void
+    {
+        $this->dsConnection->method('getTableColumns')->willReturnCallback(
+            static fn (string $table): array => $table === ModuleChangeLog::TABLE ? ['id' => 'int(11)'] : [],
+        );
+        $this->dsConnection->method('getTableIndexes')->willReturn([]);
+        $this->dsConnection->method('executeSQL');
+        $this->dsConnection->method('fetchAll')->willReturnCallback(
+            static fn (mixed ...$args): array => str_contains((string) $args[0], 'FROM ' . ModuleChangeLog::TABLE)
+                ? [['id' => 5, 'state' => 'running']]
+                : [],
+        );
+        $this->dsConnection->expects($this->never())->method('updateWhere');
+
+        ModuleChangeLog::holdActive(5);
+        try {
+            $tester = $this->createCommandTester();
+            $this->assertSame(Command::SUCCESS, $tester->execute([]));
+        } finally {
+            ModuleChangeLog::holdActive(null);
+        }
+        $this->assertStringNotContainsString('unfinished module change', $tester->getDisplay());
+    }
+
+    public function testDataSourceWithoutTheChangesTableUpgradesQuietly(): void
+    {
+        $this->dsConnection->method('getTableColumns')->willReturn([]);
+        $this->dsConnection->method('getTableIndexes')->willReturn([]);
+        $this->dsConnection->method('executeSQL');
+        $this->dsConnection->expects($this->never())->method('updateWhere');
+
+        $tester = $this->createCommandTester();
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+        $this->assertStringNotContainsString('module change', $tester->getDisplay());
     }
 
     private const string LEGACY_AI_WARNING = '[WARN] main.json ai.useServerConnection is no longer used';

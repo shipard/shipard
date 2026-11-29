@@ -1,0 +1,201 @@
+{
+    "tableId": 483,
+    "name": "Module changes",
+    "name:cs": "Změny modulů",
+    "name:en": "Module changes",
+
+    // Evidence zapnutí a vypnutí modulů zdroje dat (#178 D4, D6, D11, U1).
+    // Jedna tabulka nese historii i stav běžící změny: řádek vzniká před
+    // spuštěním procesu (`running`), proces ho uzavře. Zapisuje každá změna
+    // — ze stránky Doplňky (`source: app`) i z `shpd-ds ds-module`
+    // (`source: cli`).
+    //
+    // Bez Document třídy — jediný zápis je `Core\Module\ModuleChangeLog`.
+    // Stav *Přerušeno* se neukládá: odvozuje se při čtení (řádek `running`,
+    // zámek zdroje dat nikdo nedrží a od založení uběhlo víc než 30 s).
+    //
+    // V `keepOnReset`: historie konfigurace zdroje dat přežívá `ds-reset`
+    // stejně jako `config/main.json`, který popisuje.
+
+    "hideFromNavigation": true,
+    "adminOnly": true,
+    "systemManaged": true,
+
+    "columns": [
+        {
+            "id": "id",
+            "name": "ID",
+            "type": "int",
+            "autoIncrement": true,
+            "primaryKey": true
+        },
+        {
+            // ID modulu (`<skupina>.<modul>`); bez reference — modul je
+            // adresář na serveru, ne záznam.
+            "id": "module",
+            "name": "Module",
+            "name:cs": "Modul",
+            "name:en": "Module",
+            "type": "varchar",
+            "length": 100,
+            "nullable": false,
+            "system": true
+        },
+        {
+            // enable | disable | upgrade (dokončení nedokončené změny) —
+            // hodnoty hlídá `ModuleChangeLog`.
+            "id": "action",
+            "name": "Action",
+            "name:cs": "Akce",
+            "name:en": "Action",
+            "type": "varchar",
+            "length": 10,
+            "nullable": false,
+            "system": true
+        },
+        {
+            // app = stránka Doplňky, cli = `shpd-ds ds-module`.
+            "id": "source",
+            "name": "Source",
+            "name:cs": "Zdroj",
+            "name:en": "Source",
+            "type": "varchar",
+            "length": 5,
+            "nullable": false,
+            "system": true
+        },
+        {
+            // Jen `source: app` — administrátor, který změnu spustil.
+            "id": "user",
+            "name": "User",
+            "name:cs": "Uživatel",
+            "name:en": "User",
+            "type": "int",
+            "nullable": true,
+            "reference": "core_system_users",
+            "system": true
+        },
+        {
+            // Jen `source: cli` — uživatel systému (`SUDO_USER`, jinak
+            // vlastník procesu).
+            "id": "os_user",
+            "name": "System user",
+            "name:cs": "Uživatel systému",
+            "name:en": "System user",
+            "type": "varchar",
+            "length": 64,
+            "nullable": true,
+            "system": true
+        },
+        {
+            // running | done | failed | incomplete. `incomplete` =
+            // `main.json` je změněný, upgrade nedoběhl (D6).
+            "id": "state",
+            "name": "State",
+            "name:cs": "Stav",
+            "name:en": "State",
+            "type": "varchar",
+            "length": 12,
+            "nullable": false,
+            "system": true
+        },
+        {
+            // Změna už zapsala `config/main.json` — přerušená změna
+            // s příznakem je Nedokončená, bez něj se nic nestalo.
+            "id": "config_written",
+            "name": "Configuration written",
+            "name:cs": "Konfigurace zapsaná",
+            "name:en": "Configuration written",
+            "type": "boolean",
+            "default": 0,
+            "nullable": false,
+            "system": true
+        },
+        {
+            // `ds-module disable --force` přebil blokující nález kontroly.
+            "id": "forced",
+            "name": "Forced",
+            "name:cs": "Vynuceno",
+            "name:en": "Forced",
+            "type": "boolean",
+            "default": 0,
+            "nullable": false,
+            "system": true
+        },
+        {
+            // Nálezy kontrol před vypnutím, které uživatel potvrdil nebo
+            // CLI přebilo (#178 D10).
+            "id": "findings",
+            "name": "Findings",
+            "name:cs": "Nálezy",
+            "name:en": "Findings",
+            "type": "json",
+            "nullable": true,
+            "system": true
+        },
+        {
+            "id": "message",
+            "name": "Message",
+            "name:cs": "Zpráva",
+            "name:en": "Message",
+            "type": "text",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Posledních několik kB výpisu příkazu — chyba upgradu pro
+            // stránku Doplňky.
+            "id": "output_tail",
+            "name": "Output tail",
+            "name:cs": "Konec výpisu",
+            "name:en": "Output tail",
+            "type": "text",
+            "nullable": true,
+            "system": true
+        },
+        {
+            "id": "created",
+            "name": "Created",
+            "name:cs": "Založeno",
+            "name:en": "Created",
+            "type": "datetime",
+            "nullable": false,
+            "system": true
+        },
+        {
+            "id": "finished",
+            "name": "Finished",
+            "name:cs": "Dokončeno",
+            "name:en": "Finished",
+            "type": "datetime",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Kdy nedokončenou změnu uzavřel pozdější úspěšný `ds-upgrade`
+            // (U3) — stránka pak starou chybu neukazuje.
+            "id": "completed_later",
+            "name": "Completed later",
+            "name:cs": "Dokončeno později",
+            "name:en": "Completed later",
+            "type": "datetime",
+            "nullable": true,
+            "system": true
+        }
+    ],
+
+    "indexes": [
+        {
+            // Poslední změna modulu (stav doplňku na stránce Doplňky).
+            "id": "idx_module",
+            "type": "index",
+            "columns": [{"column": "module"}]
+        },
+        {
+            // Běžící a nedokončené změny.
+            "id": "idx_state",
+            "type": "index",
+            "columns": [{"column": "state"}]
+        }
+    ]
+}

@@ -17,6 +17,7 @@ use Shipard\Core\Database\SchemaValidator;
 use Shipard\Core\Database\SqlGenerator;
 use Shipard\Core\Database\TableDefinition;
 use Shipard\Core\Database\TableMerger;
+use Shipard\Core\Module\ModuleChangeLog;
 use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Module\ModuleProvisionContext;
@@ -564,7 +565,32 @@ class DsUpgradeCommand extends Command
             }
         }
 
+        $this->closeIncompleteModuleChanges($dsConnection, $output);
+
         return Command::SUCCESS;
+    }
+
+    /**
+     * Úspěšný upgrade — jakkoli spuštěný, i při nasazení — uzavře
+     * nedokončené změny modulů (#178 U3): stránka Doplňky pak neukazuje
+     * starou chybu. Změnu, kterou právě dělá `ds-module` v tomto procesu,
+     * vynechá. Evidence je vedlejší — její chyba upgrade neshodí.
+     */
+    private function closeIncompleteModuleChanges(DataSourceConnection $dsConnection, OutputInterface $output): void
+    {
+        try {
+            $log = new ModuleChangeLog($dsConnection);
+            if (!$log->available()) {
+                return;
+            }
+            $closed = $log->closeIncomplete();
+        } catch (\Throwable $e) {
+            $output->writeln('<comment>  [WARN] Unfinished module changes could not be closed: ' . $e->getMessage() . '</comment>');
+            return;
+        }
+        if ($closed > 0) {
+            $output->writeln(sprintf('  [INFO] Closed %d unfinished module change(s) — the upgrade completed them.', $closed));
+        }
     }
 
     private function logEncryptedColumnAdded(OutputInterface $output, string $table, string $column): void
