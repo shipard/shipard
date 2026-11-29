@@ -33,7 +33,7 @@ final class PackageValidator
             throw PackageException::single("package: '{$packageDir}' is not a directory");
         }
 
-        $manifest = PackageManifest::fromArray($this->readManifest($dir . '/' . self::MANIFEST_FILE));
+        $manifest = $this->manifest($dir);
 
         $problems = [];
         $dumpPath = $dir . '/' . $manifest->databaseFile;
@@ -49,6 +49,21 @@ final class PackageValidator
             throw new PackageException($problems);
         }
         return new ValidatedPackage($dir, $manifest, $dumpPath, $listPath);
+    }
+
+    /**
+     * Jen manifest, bez čtení dumpu a seznamu příloh — rozhodnutí, která
+     * mají padnout dřív než kontrola gigabajtového dumpu (třída dat, D22).
+     *
+     * @throws PackageException
+     */
+    public function manifest(string $packageDir): PackageManifest
+    {
+        $dir = rtrim($packageDir, '/');
+        if (!is_dir($dir)) {
+            throw PackageException::single("package: '{$packageDir}' is not a directory");
+        }
+        return PackageManifest::fromArray($this->readManifest($dir . '/' . self::MANIFEST_FILE));
     }
 
     /** @return array<mixed> */

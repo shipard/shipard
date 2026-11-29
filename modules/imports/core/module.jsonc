@@ -33,6 +33,11 @@
         "imports_core_snapshots"
     ],
 
+    // Příkazy `shpd-ds raw-*` (#185 task U5, U7–U10).
+    "commands": [
+        "Shipard\\Module\\Imports\\Core\\Command\\RawLoadCommand"
+    ],
+
     "config": [
         {
             // Stav zdroje převodu (sloupec `state`): open | locked.

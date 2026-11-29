@@ -125,6 +125,120 @@ class DatabaseManager
         $this->connection->query('FLUSH PRIVILEGES');
     }
 
+    // ── Surové databáze vedle zdroje dat (#185 D18) ────────────────────────
+
+    /** Práva, která smí {@see grantDatabasePrivileges()} udělit. */
+    public const GRANTABLE = ['ALL PRIVILEGES', 'SELECT'];
+
+    /**
+     * Databáze, jejichž název začíná `$prefix` (doslova — `_` a `%` v prefixu
+     * nejsou zástupné znaky).
+     *
+     * @return list<string>
+     */
+    public function listDatabasesLike(string $prefix): array
+    {
+        $rows = $this->connection->query(
+            'SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME LIKE %like~ ORDER BY SCHEMA_NAME',
+            $prefix
+        )->fetchAll();
+        return array_map(static fn ($row): string => (string) $row['SCHEMA_NAME'], $rows);
+    }
+
+    /**
+     * Účty `<user>@localhost`, jejichž jméno začíná `$prefix` (doslova).
+     *
+     * @return list<string>
+     */
+    public function listUsersLike(string $prefix): array
+    {
+        $rows = $this->connection->query(
+            "SELECT User FROM mysql.user WHERE User LIKE %like~ AND Host = 'localhost' ORDER BY User",
+            $prefix
+        )->fetchAll();
+        return array_map(static fn ($row): string => (string) $row['User'], $rows);
+    }
+
+    /** Založí účet `<user>@localhost` bez jakýchkoli práv. */
+    public function createLoginUser(string $user, #[\SensitiveParameter] string $password): void
+    {
+        $this->connection->query(
+            "CREATE USER %s@'localhost' IDENTIFIED BY %s",
+            $user,
+            $password
+        );
+    }
+
+    /**
+     * Udělí účtu práva na jednu databázi. Název databáze jde do `GRANT`
+     * s escapovanými zástupnými znaky (`a\_b`) — bez escapu je `_` v názvu
+     * zástupný znak a grant by platil i pro jiné databáze stejné délky.
+     * {@see listDatabaseGrants()} čte oba tvary. Prázdný host = role.
+     *
+     * @param list<string> $privileges hodnoty z {@see GRANTABLE}
+     */
+    public function grantDatabasePrivileges(string $dbName, string $user, string $host, array $privileges): void
+    {
+        if ($privileges === [] || array_diff($privileges, self::GRANTABLE) !== []) {
+            throw new \InvalidArgumentException('Unsupported privileges: ' . implode(', ', $privileges));
+        }
+        $statement = 'GRANT ' . implode(', ', $privileges) . ' ON %n.*';
+        $pattern = self::escapeGrantPattern($dbName);
+        if ($host === '') {
+            $this->connection->query($statement . ' TO %n', $pattern, $user);
+        } else {
+            $this->connection->query($statement . ' TO %s@%s', $pattern, $user, $host);
+        }
+        $this->connection->query('FLUSH PRIVILEGES');
+    }
+
+    /** Název databáze jako doslovný vzor pro `GRANT` (`_` → `\_`, `%` → `\%`). */
+    public static function escapeGrantPattern(string $dbName): string
+    {
+        return addcslashes($dbName, '\\_%');
+    }
+
+    /**
+     * Smaže databázi i s granty všech účtů na ni — `DROP DATABASE` sám
+     * řádky v `mysql.db` nechává. Opakovatelné (databáze už nemusí existovat).
+     */
+    public function dropDatabaseWithGrants(string $dbName): void
+    {
+        foreach ($this->listDatabaseGrants($dbName) as $grant) {
+            $this->revokeDatabasePrivileges($grant['db'], $grant['user'], $grant['host'], $grant['grantOption']);
+        }
+        $this->dropDatabase($dbName);
+    }
+
+    /**
+     * Tabulky databáze — jen `BASE TABLE`, bez pohledů.
+     *
+     * @return list<string>
+     */
+    public function listTables(string $dbName): array
+    {
+        $rows = $this->connection->query(
+            "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = %s AND TABLE_TYPE = 'BASE TABLE' ORDER BY TABLE_NAME",
+            $dbName
+        )->fetchAll();
+        return array_map(static fn ($row): string => (string) $row['TABLE_NAME'], $rows);
+    }
+
+    /** Přesný počet řádků tabulky (`COUNT(*)`, ne odhad z `information_schema`). */
+    public function countRows(string $dbName, string $table): int
+    {
+        return (int) $this->connection->query('SELECT COUNT(*) FROM %n.%n', $dbName, $table)->fetchSingle();
+    }
+
+    /** Velikost dat a indexů databáze v bajtech podle `information_schema`. */
+    public function databaseBytes(string $dbName): int
+    {
+        return (int) $this->connection->query(
+            'SELECT COALESCE(SUM(DATA_LENGTH + INDEX_LENGTH), 0) FROM information_schema.TABLES WHERE TABLE_SCHEMA = %s',
+            $dbName
+        )->fetchSingle();
+    }
+
     public function generatePassword(): string
     {
         $charset = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()_+-=[]{}|';

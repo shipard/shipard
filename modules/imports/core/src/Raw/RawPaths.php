@@ -1,0 +1,168 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Module\Imports\Core\Raw;
+
+use Shipard\Core\Server\FileOwnership;
+use Shipard\Core\Server\PermissionSpec;
+
+/**
+ * Adresáře surové vrstvy ve zdroji dat (#185 D19, D28):
+ *
+ *   raw/<kód>/att/            přílohy zdroje ve struktuře zdroje — plní je
+ *                             jen synchronizace příloh (rsync), maže `raw-drop`
+ *   raw/<kód>/lists/<n>.tsv   seznam příloh snímku `n`
+ *   raw/<kód>/.lock           zámek zdroje převodu
+ *
+ * `raw/` leží vedle `att/` na stejném filesystému, aby převzetí přílohy
+ * mohl být hardlink (D11). Nově založené adresáře dostávají vlastníka
+ * zdroje dat — příkazy běží i pod rootem.
+ */
+final class RawPaths
+{
+    public const ROOT = 'raw';
+
+    private readonly string $dsDir;
+
+    public function __construct(string $dataSourceDir, private readonly ?FileOwnership $ownership = null)
+    {
+        $this->dsDir = rtrim($dataSourceDir, '/');
+    }
+
+    public function root(): string
+    {
+        return $this->dsDir . '/' . self::ROOT;
+    }
+
+    public function sourceDir(SourceCode $code): string
+    {
+        return $this->root() . '/' . $code->code();
+    }
+
+    public function attDir(SourceCode $code): string
+    {
+        return $this->sourceDir($code) . '/att';
+    }
+
+    public function listsDir(SourceCode $code): string
+    {
+        return $this->sourceDir($code) . '/lists';
+    }
+
+    public function listFile(SourceCode $code, int $snapshotId): string
+    {
+        return $this->listsDir($code) . '/' . $snapshotId . '.tsv';
+    }
+
+    public function lockFile(SourceCode $code): string
+    {
+        return $this->sourceDir($code) . '/.lock';
+    }
+
+    /** Cesta `raw/<kód>/att/` relativně ke zdroji dat — pro výpisy. */
+    public function relativeAttDir(SourceCode $code): string
+    {
+        return self::ROOT . '/' . $code->code() . '/att/';
+    }
+
+    /**
+     * Založí chybějící adresáře zdroje převodu (práva a vlastník jako u `att/`).
+     * Existující adresáře nechává být — do `att/` loader nikdy nezapisuje.
+     *
+     * @throws \RuntimeException když adresář nejde založit nebo mu nastavit vlastníka
+     */
+    public function ensure(SourceCode $code): void
+    {
+        foreach ([$this->root(), $this->sourceDir($code), $this->attDir($code), $this->listsDir($code)] as $dir) {
+            if (is_dir($dir)) {
+                continue;
+            }
+            if (!PermissionSpec::ensureDsDir($dir)) {
+                throw new \RuntimeException("Cannot create directory {$dir}");
+            }
+            $this->own($dir);
+        }
+    }
+
+    /**
+     * Uloží seznam příloh snímku (dočasný soubor → vlastník → `rename`).
+     *
+     * @throws \RuntimeException
+     */
+    public function storeList(SourceCode $code, int $snapshotId, string $sourceFile): string
+    {
+        $target = $this->listFile($code, $snapshotId);
+        $temp = $target . '.tmp';
+        if (!@copy($sourceFile, $temp)) {
+            throw new \RuntimeException("Cannot store the attachment list {$target}");
+        }
+        try {
+            @chmod($temp, 0640);
+            $this->own($temp);
+            if (!@rename($temp, $target)) {
+                throw new \RuntimeException("Cannot store the attachment list {$target}");
+            }
+        } finally {
+            if (is_file($temp)) {
+                @unlink($temp);
+            }
+        }
+        return $target;
+    }
+
+    public function removeList(SourceCode $code, int $snapshotId): void
+    {
+        $file = $this->listFile($code, $snapshotId);
+        if (is_file($file) || is_link($file)) {
+            @unlink($file);
+        }
+    }
+
+    /**
+     * Smaže celý adresář `raw/<kód>/` včetně příloh. Symlinky nenásleduje.
+     * Přílohy převzaté hardlinkem do `att/` zdroje dat tím nezmizí — mají
+     * vlastní odkaz na data.
+     *
+     * @throws \RuntimeException když po mazání něco zůstalo
+     */
+    public function removeSource(SourceCode $code): void
+    {
+        $dir = $this->sourceDir($code);
+        if (is_link($dir)) {
+            @unlink($dir);
+        } elseif (is_dir($dir)) {
+            self::removeTree($dir);
+        }
+        clearstatcache();
+        if (file_exists($dir) || is_link($dir)) {
+            throw new \RuntimeException("Cannot remove directory {$dir}");
+        }
+    }
+
+    private function own(string $path): void
+    {
+        ($this->ownership ?? new FileOwnership())->matchTo($path, FileOwnership::dataSourceReference($this->dsDir));
+    }
+
+    private static function removeTree(string $dir): void
+    {
+        $handle = @opendir($dir);
+        if ($handle === false) {
+            return;
+        }
+        while (($entry = readdir($handle)) !== false) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+            $path = $dir . '/' . $entry;
+            if (is_dir($path) && !is_link($path)) {
+                self::removeTree($path);
+            } else {
+                @unlink($path);
+            }
+        }
+        closedir($handle);
+        @rmdir($dir);
+    }
+}

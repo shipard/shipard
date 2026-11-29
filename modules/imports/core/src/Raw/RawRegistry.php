@@ -1,0 +1,232 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Module\Imports\Core\Raw;
+
+use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Module\Imports\Core\Raw\Package\PackageManifest;
+
+/**
+ * Evidence surové vrstvy (#185 task U6) — **jediný zápis** tabulek
+ * `imports_core_sources` a `imports_core_snapshots`. Přechody stavů snímku
+ * hlídá {@see SnapshotState::canBecome()}; změna se zapisuje podmíněně na
+ * původní stav, takže souběh nic nepřepíše potichu.
+ */
+final class RawRegistry
+{
+    public const SOURCES = 'imports_core_sources';
+    public const SNAPSHOTS = 'imports_core_snapshots';
+
+    public function __construct(private readonly DataSourceConnection $db)
+    {
+    }
+
+    // ── Zdroje převodu ─────────────────────────────────────────────────────
+
+    /** @return array<string, mixed>|null */
+    public function findSource(SourceCode $code): ?array
+    {
+        return $this->db->fetchRow('SELECT * FROM [' . self::SOURCES . '] WHERE [code] = %s', $code->code());
+    }
+
+    /** @return array<string, mixed> */
+    public function createSource(SourceCode $code, ?string $name): array
+    {
+        $now = new \DateTimeImmutable();
+        $this->db->insertRow(self::SOURCES, [
+            'code' => $code->code(),
+            'source_kind' => $code->kind,
+            'source_ext_id' => $code->id,
+            'name' => self::clip($name, 200),
+            'state' => SourceState::Open->value,
+            'created' => $now,
+            'updated' => $now,
+        ]);
+        $source = $this->findSource($code);
+        if ($source === null) {
+            throw new \RuntimeException("Source {$code} could not be registered");
+        }
+        return $source;
+    }
+
+    public function renameSource(int $sourceId, ?string $name): void
+    {
+        if ($name === null || $name === '') {
+            return;
+        }
+        $this->db->updateWhere(self::SOURCES, ['name' => self::clip($name, 200), 'updated' => new \DateTimeImmutable()], '[id] = %i', $sourceId);
+    }
+
+    /** Zamkne otevřený zdroj; false = už zamčený byl. */
+    public function lockSource(int $sourceId, string $lockedBy): bool
+    {
+        $now = new \DateTimeImmutable();
+        $this->db->updateWhere(
+            self::SOURCES,
+            ['state' => SourceState::Locked->value, 'locked_at' => $now, 'locked_by' => self::clip($lockedBy, 64), 'updated' => $now],
+            '[id] = %i AND [state] = %s',
+            $sourceId,
+            SourceState::Open->value,
+        );
+        return $this->db->getAffectedRows() === 1;
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function sources(): array
+    {
+        return $this->db->fetchAll('SELECT * FROM [' . self::SOURCES . '] ORDER BY [code]');
+    }
+
+    // ── Snímky ─────────────────────────────────────────────────────────────
+
+    /** Založí snímek ve stavu `loading` a vrátí jeho id. */
+    public function createSnapshot(int $sourceId, PackageManifest $manifest): int
+    {
+        return $this->db->insertRow(self::SNAPSHOTS, [
+            'source' => $sourceId,
+            'state' => SnapshotState::Loading->value,
+            'snapshot_at' => $manifest->snapshotAt->setTimezone(new \DateTimeZone(date_default_timezone_get())),
+            'manifest' => json_encode($manifest->raw, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+            'att_files' => $manifest->hasAttachments() ? $manifest->attachmentsFiles : null,
+            'att_bytes' => $manifest->hasAttachments() ? $manifest->attachmentsBytes : null,
+            'att_state' => ($manifest->hasAttachments() ? AttState::Unchecked : AttState::None)->value,
+            'created' => new \DateTimeImmutable(),
+        ]);
+    }
+
+    public function setDatabaseName(int $snapshotId, string $dbName): void
+    {
+        $this->db->updateWhere(self::SNAPSHOTS, ['db_name' => $dbName], '[id] = %i', $snapshotId);
+    }
+
+    /** @param array<string, int> $tableRows tabulka → počet řádků */
+    public function setMeasured(int $snapshotId, array $tableRows, int $dbBytes): void
+    {
+        $this->db->updateWhere(self::SNAPSHOTS, [
+            'tables_count' => count($tableRows),
+            'rows_total' => array_sum($tableRows),
+            'table_rows' => json_encode((object) $tableRows, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+            'db_bytes' => $dbBytes,
+        ], '[id] = %i', $snapshotId);
+    }
+
+    /**
+     * Přepnutí (D20): nový snímek `active`, dosavadní aktivní snímek zdroje
+     * `dropped` — v jedné transakci, zdroj tak nikdy nemá dva aktivní snímky.
+     *
+     * @return array<string, mixed>|null nahrazený snímek (jeho databázi má volající smazat)
+     */
+    public function activate(int $snapshotId): ?array
+    {
+        $snapshot = $this->snapshot($snapshotId);
+        if ($snapshot === null) {
+            throw new \RuntimeException("Snapshot {$snapshotId} not found");
+        }
+        $this->db->begin();
+        try {
+            $previous = $this->activeSnapshot((int) $snapshot['source']);
+            if ($previous !== null) {
+                $this->transition((int) $previous['id'], SnapshotState::Dropped);
+            }
+            $this->transition($snapshotId, SnapshotState::Active, ['loaded_at' => new \DateTimeImmutable()]);
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            $this->db->rollback();
+            throw $e;
+        }
+        return $previous;
+    }
+
+    public function fail(int $snapshotId, string $reason): void
+    {
+        $this->transition($snapshotId, SnapshotState::Failed, ['error_text' => $reason]);
+    }
+
+    public function markDropped(int $snapshotId): void
+    {
+        $this->transition($snapshotId, SnapshotState::Dropped);
+    }
+
+    /** Poznámka k chybě, která stav snímku nemění (nepovedený úklid databáze). */
+    public function setError(int $snapshotId, string $text): void
+    {
+        $this->db->updateWhere(self::SNAPSHOTS, ['error_text' => $text], '[id] = %i', $snapshotId);
+    }
+
+    public function setAttachmentCheck(int $snapshotId, AttState $state, int $missing, int $sizeMismatch): void
+    {
+        $this->db->updateWhere(self::SNAPSHOTS, [
+            'att_state' => $state->value,
+            'att_checked_at' => new \DateTimeImmutable(),
+            'att_missing' => $missing,
+            'att_size_mismatch' => $sizeMismatch,
+        ], '[id] = %i', $snapshotId);
+    }
+
+    /** @return array<string, mixed>|null */
+    public function snapshot(int $snapshotId): ?array
+    {
+        return $this->db->fetchRow('SELECT * FROM [' . self::SNAPSHOTS . '] WHERE [id] = %i', $snapshotId);
+    }
+
+    /** @return array<string, mixed>|null */
+    public function activeSnapshot(int $sourceId): ?array
+    {
+        return $this->db->fetchRow(
+            'SELECT * FROM [' . self::SNAPSHOTS . '] WHERE [source] = %i AND [state] = %s ORDER BY [id] DESC LIMIT 1',
+            $sourceId,
+            SnapshotState::Active->value,
+        );
+    }
+
+    /** @return list<array<string, mixed>> od nejnovějšího */
+    public function snapshotsOf(int $sourceId, ?SnapshotState $state = null): array
+    {
+        if ($state === null) {
+            return $this->db->fetchAll('SELECT * FROM [' . self::SNAPSHOTS . '] WHERE [source] = %i ORDER BY [id] DESC', $sourceId);
+        }
+        return $this->db->fetchAll(
+            'SELECT * FROM [' . self::SNAPSHOTS . '] WHERE [source] = %i AND [state] = %s ORDER BY [id] DESC',
+            $sourceId,
+            $state->value,
+        );
+    }
+
+    /** Počet aktivních snímků všech zdrojů — kontrola před vypnutím doplňku. */
+    public function countActiveSnapshots(): int
+    {
+        return (int) $this->db->fetchSingle(
+            'SELECT COUNT(*) FROM [' . self::SNAPSHOTS . '] WHERE [state] = %s',
+            SnapshotState::Active->value,
+        );
+    }
+
+    /** @param array<string, mixed> $extra */
+    private function transition(int $snapshotId, SnapshotState $to, array $extra = []): void
+    {
+        $row = $this->snapshot($snapshotId);
+        if ($row === null) {
+            throw new \RuntimeException("Snapshot {$snapshotId} not found");
+        }
+        $from = SnapshotState::from((string) $row['state']);
+        if (!$from->canBecome($to)) {
+            throw new \RuntimeException("Snapshot {$snapshotId} cannot go from {$from->value} to {$to->value}");
+        }
+        $this->db->updateWhere(
+            self::SNAPSHOTS,
+            ['state' => $to->value] + $extra,
+            '[id] = %i AND [state] = %s',
+            $snapshotId,
+            $from->value,
+        );
+        if ($this->db->getAffectedRows() !== 1) {
+            throw new \RuntimeException("Snapshot {$snapshotId} changed its state concurrently");
+        }
+    }
+
+    private static function clip(?string $value, int $length): ?string
+    {
+        return $value === null ? null : mb_substr($value, 0, $length);
+    }
+}

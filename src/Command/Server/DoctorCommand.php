@@ -45,6 +45,7 @@ class DoctorCommand extends Command
      */
     private const EXTENSION_PACKAGES = [
         'openssl'   => null,
+        'zlib'      => null,
         'mysqli'    => 'mysql',
         'pdo_mysql' => 'mysql',
         'dom'       => 'xml',

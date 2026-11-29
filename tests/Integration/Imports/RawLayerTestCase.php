@@ -1,0 +1,178 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Tests\Integration\Imports;
+
+use Shipard\Core\Config\ServerConfig;
+use Shipard\Core\Database\DatabaseManager;
+use Shipard\Core\Database\RawDatabaseNames;
+use Shipard\Core\Logging\ErrorLogger;
+use Shipard\Module\Imports\Core\Command\RawLoadCommand;
+use Shipard\Module\Imports\Core\Raw\RawPaths;
+use Shipard\Module\Imports\Core\Raw\RawRegistry;
+use Shipard\Module\Imports\Core\Raw\SourceCode;
+use Shipard\Tests\Fixtures\Module\Imports\Core\RawPackageBuilder;
+use Shipard\Tests\Integration\IntegrationTestCase;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
+
+/**
+ * Společný základ integračních testů surové vrstvy (#185): zdroj dat třídy
+ * `free` se zapnutým doplňkem, admin přístup k databázi ze `server.json`
+ * a klient databáze. Každý test pracuje s vlastním zdrojem převodu
+ * (`testSystem-it<náhodné>`) a po sobě uklízí surové databáze, dočasné
+ * účty, evidenci i adresář `raw/<kód>/`. Všechna data jsou syntetická.
+ */
+abstract class RawLayerTestCase extends IntegrationTestCase
+{
+    protected ServerConfig $serverConfig;
+    protected DatabaseManager $admin;
+    protected RawRegistry $registry;
+    protected RawPaths $paths;
+
+    /** @var list<SourceCode> */
+    private array $sourceCodes = [];
+    private int $packageCounter = 0;
+    private string|false $previousErrorLog = false;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        if (!isset($this->tables[RawRegistry::SOURCES])) {
+            $this->markTestSkipped('Zdroj dat nemá zapnutý doplněk surové vrstvy (shpd-ds ds-module enable …).');
+        }
+        if (!$this->dsConfig->isFree()) {
+            $this->markTestSkipped('Testy surové vrstvy zakládají a mažou databáze — jen nad zdrojem dat s třídou free.');
+        }
+        $this->serverConfig = new ServerConfig();
+        try {
+            $this->serverConfig->load();
+        } catch (\RuntimeException) {
+            $this->markTestSkipped('Surová vrstva potřebuje admin přístup k databázi ze server.json.');
+        }
+        if (!self::hasTool(['mariadb', 'mysql'])) {
+            $this->markTestSkipped('Chybí klient databáze (mariadb / mysql).');
+        }
+
+        $this->admin = new DatabaseManager($this->serverConfig);
+        $this->registry = new RawRegistry($this->db);
+        $this->paths = new RawPaths($this->realDsPath);
+
+        // Záznamy logu příkazů do dočasného souboru, ne do logu serveru.
+        $this->previousErrorLog = ini_set('error_log', $this->dsPath . '/php-error.log');
+        ErrorLogger::setLogPath($this->dsPath . '/shipard.log');
+    }
+
+    protected function onTearDown(): void
+    {
+        foreach ($this->sourceCodes as $code) {
+            $this->cleanSource($code);
+        }
+        @rmdir($this->paths->root());
+        ErrorLogger::setLogPath(null);
+        if ($this->previousErrorLog !== false) {
+            ini_set('error_log', $this->previousErrorLog);
+        }
+    }
+
+    /** @param list<string> $names */
+    protected static function hasTool(array $names): bool
+    {
+        foreach ($names as $name) {
+            foreach (explode(PATH_SEPARATOR, (string) getenv('PATH')) as $dir) {
+                if ($dir !== '' && is_executable($dir . '/' . $name)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Nový zdroj převodu jen pro tento test — po testu se uklidí. */
+    protected function newSource(): SourceCode
+    {
+        $code = SourceCode::fromParts('testSystem', 'it' . bin2hex(random_bytes(5)));
+        $this->sourceCodes[] = $code;
+        return $code;
+    }
+
+    protected function writePackage(RawPackageBuilder $builder): string
+    {
+        return $builder->write($this->dsPath . '/pkg-' . (++$this->packageCounter));
+    }
+
+    protected function simplePackage(SourceCode $code): RawPackageBuilder
+    {
+        return RawPackageBuilder::simple($code->id);
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     * @return array{int, string}
+     */
+    protected function runLoad(string $packageDir, array $options = []): array
+    {
+        return $this->runCommand(
+            new class ($this->dsConfig, $this->db, $this->admin) extends RawLoadCommand {
+                protected function configureLogging(\Shipard\Core\Config\DataSourceConfig $config, string $context): void
+                {
+                }
+            },
+            ['package' => $packageDir] + $options,
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @return array{int, string}
+     */
+    protected function runCommand(Command $command, array $input): array
+    {
+        $tester = new CommandTester($command);
+        $exit = $tester->execute($input);
+        return [$exit, $tester->getDisplay()];
+    }
+
+    protected function rawDatabase(int $snapshotId): string
+    {
+        return RawDatabaseNames::nameFor($this->dsConfig->getDatabaseName(), $snapshotId);
+    }
+
+    protected function loaderUser(int $snapshotId): string
+    {
+        return RawDatabaseNames::loaderUser($this->dsConfig->getDatabaseUser(), $snapshotId);
+    }
+
+    /** @return array<string, mixed> */
+    protected function sourceRow(SourceCode $code): array
+    {
+        $row = $this->registry->findSource($code);
+        $this->assertNotNull($row, "zdroj {$code} v evidenci");
+        return $row;
+    }
+
+    /** @return array<string, mixed> */
+    protected function activeSnapshot(SourceCode $code): array
+    {
+        $snapshot = $this->registry->activeSnapshot((int) $this->sourceRow($code)['id']);
+        $this->assertNotNull($snapshot, "aktivní snímek zdroje {$code}");
+        return $snapshot;
+    }
+
+    private function cleanSource(SourceCode $code): void
+    {
+        $source = $this->registry->findSource($code);
+        if ($source !== null) {
+            foreach ($this->registry->snapshotsOf((int) $source['id']) as $snapshot) {
+                $id = (int) $snapshot['id'];
+                $this->admin->dropDatabaseWithGrants($this->rawDatabase($id));
+                $this->admin->dropUser($this->loaderUser($id));
+            }
+            $this->db->deleteWhere(RawRegistry::SNAPSHOTS, '[source] = %i', (int) $source['id']);
+            $this->db->deleteWhere(RawRegistry::SOURCES, '[id] = %i', (int) $source['id']);
+        }
+        $this->paths->removeSource($code);
+    }
+}
