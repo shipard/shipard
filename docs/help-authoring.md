@@ -67,6 +67,16 @@ related: [posta/prijem-posty.md, faktury-prijate/z-posty-na-doklad.md]
 | `summary` | ano | Jedna věta do rozcestníku |
 | `keywords` | ano | Výrazy, kterými uživatel úlohu pojmenuje — **včetně** hovorových a nesprávných variant. Slouží vyhledávání, ne SEO |
 | `related` | ne | Cesty relativně ke `help/`. Generátor ověřuje, že cíle existují |
+| `modules` | ne | Id modulů, bez kterých funkce popsaná na stránce ve zdroji dat není (`[economy.salesRegistration]`). Generátor ověřuje, že moduly existují |
+
+**Kdy dát `modules`:** stránka popisuje jen funkci **doplňku** nebo jiného
+modulu mimo `install.base` — tedy něco, co v části zdrojů dat není.
+Stránka o funkci jádra hlavičku nemá, i kdyby doplněk zmiňovala. Uvádí se
+jen modul, který funkci nese, ne jeho závislosti; stránka platí, když jsou
+ve zdroji dat aktivní **všechny** uvedené moduly. Hlavička stránku
+neskrývá — člověk ji na GitHubu čte vždy a asistent ji najde všude, jen
+ji ve zdroji dat bez modulu označí poznámkou (§7). Návod, jak doplněk
+zapnout, proto patří přímo na jeho stránku.
 
 **Klíčová slova piš v delším skloněném tvaru.** Skórování hledá klíčové
 slovo obsahující dotaz, ne naopak — `dodavatele` proto zachytí „dodavatel“
@@ -154,6 +164,8 @@ V režimu `--check` (volá pre-commit hook) skript zastaví commit, když:
 - stránce chybí `title`, `summary` nebo `keywords`,
 - `title` se rozchází s H1,
 - odkaz v `related` nebo v těle stránky míří na neexistující soubor,
+- `modules` uvádí id, které není modulem v `modules/*/*/module.jsonc`
+  (překlep by stránku označil jako nedostupnou ve všech zdrojích dat),
 - v `help/` je podadresář neznámý v `SECTIONS` (nová oblast se přidává
   do skriptu vědomě, ne omylem),
 - **úlohová stránka není odkázaná z katalogu** `help/co-shipard-umi.md`

@@ -33,6 +33,59 @@ class ModuleDefinitionTest extends TestCase
         $this->assertSame([['id' => 'economy.docs.vatRates', 'file' => 'config/vatRates.jsonc']], $def->config);
     }
 
+    public function testLocalizedNameAndDescriptionInRequestedLanguage(): void
+    {
+        $def = ModuleDefinition::fromArray([
+            'id' => 'facility.buildings',
+            'name' => 'Buildings (bare)',
+            'name:cs' => 'Budovy',
+            'name:en' => 'Buildings',
+            'description' => 'Bare description',
+            'description:cs' => 'Správa budovy',
+            'description:en' => 'Building management',
+        ]);
+
+        $this->assertSame('Budovy', $def->localizedName('cs'));
+        $this->assertSame('Buildings', $def->localizedName('en'));
+        $this->assertSame('Správa budovy', $def->localizedDescription('cs'));
+        $this->assertSame('Building management', $def->localizedDescription('en'));
+        // Holá pole zůstávají, jak jsou v souboru.
+        $this->assertSame('Buildings (bare)', $def->name);
+        $this->assertSame('Bare description', $def->description);
+    }
+
+    public function testLocalizedNameFallsBackToEnglishThenBareField(): void
+    {
+        $withEnglish = ModuleDefinition::fromArray([
+            'id' => 'facility.buildings',
+            'name' => 'Buildings (bare)',
+            'name:en' => 'Buildings',
+            'description' => 'Bare description',
+            'description:en' => 'Building management',
+        ]);
+        $this->assertSame('Buildings', $withEnglish->localizedName('cs'));
+        $this->assertSame('Building management', $withEnglish->localizedDescription('de'));
+
+        $bareOnly = ModuleDefinition::fromArray(['id' => 'facility.buildings', 'name' => 'Buildings (bare)']);
+        $this->assertSame('Buildings (bare)', $bareOnly->localizedName('cs'));
+        $this->assertSame('', $bareOnly->localizedDescription('cs'));
+    }
+
+    public function testEmptyOrNonStringLanguageVariantIsSkipped(): void
+    {
+        $def = ModuleDefinition::fromArray([
+            'id' => 'facility.buildings',
+            'name' => 'Buildings (bare)',
+            'name:cs' => '',
+            'name:en' => 'Buildings',
+            'description' => 'Bare description',
+            'description:cs' => ['not', 'a', 'string'],
+        ]);
+
+        $this->assertSame('Buildings', $def->localizedName('cs'));
+        $this->assertSame('Bare description', $def->localizedDescription('cs'));
+    }
+
     public function testMissingIdThrows(): void
     {
         $this->expectException(\InvalidArgumentException::class);

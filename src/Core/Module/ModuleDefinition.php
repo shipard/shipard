@@ -87,7 +87,27 @@ class ModuleDefinition
         public readonly array $recordActions = [],
         /** @var list<array{class: class-string, order: int}> provisionery výchozích dat modulu (#174 D28) */
         public readonly array $provisioners = [],
+        /** @var array<string, string> jazyk → název z `name:<jazyk>` (#178 U13); čte {@see self::localizedName()} */
+        public readonly array $names = [],
+        /** @var array<string, string> jazyk → popis z `description:<jazyk>`; čte {@see self::localizedDescription()} */
+        public readonly array $descriptions = [],
     ) {}
+
+    /**
+     * Název modulu v jazyce: požadovaný jazyk → `en` → holé `name`
+     * (`docs/modules.md` kap. 3). Jediné čtení lokalizovaného názvu modulu —
+     * rozcestník modulů, nápověda i stránka Doplňky jdou přes něj.
+     */
+    public function localizedName(string $language): string
+    {
+        return $this->names[$language] ?? $this->names['en'] ?? $this->name;
+    }
+
+    /** Popis modulu v jazyce, stejný fallback jako {@see self::localizedName()}. */
+    public function localizedDescription(string $language): string
+    {
+        return $this->descriptions[$language] ?? $this->descriptions['en'] ?? $this->description;
+    }
 
     public static function fromArray(array $data): self
     {
@@ -964,7 +984,31 @@ class ModuleDefinition
             rowDecorators: $rowDecorators,
             recordActions: $recordActions,
             provisioners: $provisioners,
+            names: self::parseLanguageVariants($data, 'name'),
+            descriptions: self::parseLanguageVariants($data, 'description'),
         );
+    }
+
+    /**
+     * Jazykové varianty pole (`name:cs`, `description:en`) jako mapa
+     * jazyk → text. Prázdná a neřetězcová hodnota se přeskočí — fallback pak
+     * pokračuje k dalšímu jazyku, stejně jako v `LocalizedFieldResolver`.
+     *
+     * @param array<string, mixed> $data
+     * @return array<string, string>
+     */
+    private static function parseLanguageVariants(array $data, string $field): array
+    {
+        $variants = [];
+        foreach ($data as $key => $value) {
+            if (!is_string($value) || $value === '') {
+                continue;
+            }
+            if (preg_match('/^' . $field . ':([a-z]{2})$/', (string) $key, $m)) {
+                $variants[$m[1]] = $value;
+            }
+        }
+        return $variants;
     }
 
     /**

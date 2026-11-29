@@ -2,12 +2,13 @@
 """Generátor rozcestníku uživatelské dokumentace do help/README.md.
 
 Zdroj pravdy je YAML hlavička každé stránky v help/ (klíče `title`,
-`summary`, `keywords`, volitelně `related`). Tento skript z nich sestaví
+`summary`, `keywords`, volitelně `related` a `modules`). Tento skript z nich sestaví
 rozcestník po oblastech a vloží ho do help/README.md mezi značky
 OBSAH:BEGIN / OBSAH:END.
 
 Kromě indexu ověřuje konzistenci: povinné klíče, soulad `title` s H1,
-existenci cílů v `related` i v odkazech v těle stránky, to, že každý
+existenci cílů v `related` i v odkazech v těle stránky, existenci modulů
+z `modules` v modules/*/*/module.jsonc, to, že každý
 podadresář help/ je vědomě zaveden v SECTIONS, a soulad katalogu agend
 (help/co-shipard-umi.md) s levým menu aplikace — každá úlohová stránka
 z něj musí být odkázaná a každá agenda z menu v něm musí mít řádek.
@@ -217,6 +218,33 @@ def strip_jsonc(text: str) -> str:
     return re.sub(r",(\s*[}\]])", r"\1", "".join(out))
 
 
+_MODULES_CACHE: tuple[list[dict], list[str]] | None = None
+
+
+def load_modules() -> tuple[list[dict], list[str]]:
+    """Definice modulů z modules/*/*/module.jsonc, načtené jednou za běh.
+
+    Vrací (seznam definic, chyby čtení). Čtou je kontrola katalogu
+    (viewery s `navSection`) i kontrola hlavičky `modules`.
+    """
+    global _MODULES_CACHE
+    if _MODULES_CACHE is not None:
+        return _MODULES_CACHE
+    modules: list[dict] = []
+    errors: list[str] = []
+    for path in sorted((REPO_ROOT / "modules").glob("*/*/module.jsonc")):
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        try:
+            data = json.loads(strip_jsonc(path.read_text(encoding="utf-8")))
+        except ValueError as exc:
+            errors.append(f"{rel}: nejde přečíst pro kontrolu nápovědy ({exc})")
+            continue
+        if isinstance(data, dict):
+            modules.append(data)
+    _MODULES_CACHE = (modules, errors)
+    return _MODULES_CACHE
+
+
 def nav_agendas() -> tuple[dict[str, str], list[str]]:
     """Agendy levého menu: {český popisek: id vieweru}.
 
@@ -224,14 +252,8 @@ def nav_agendas() -> tuple[dict[str, str], list[str]]:
     ho čte NavigationController.
     """
     agendas: dict[str, str] = {}
-    errors: list[str] = []
-    for path in sorted((REPO_ROOT / "modules").glob("*/*/module.jsonc")):
-        rel = path.relative_to(REPO_ROOT).as_posix()
-        try:
-            data = json.loads(strip_jsonc(path.read_text(encoding="utf-8")))
-        except ValueError as exc:
-            errors.append(f"{rel}: nejde přečíst pro kontrolu katalogu ({exc})")
-            continue
+    modules, errors = load_modules()
+    for data in modules:
         for viewer in data.get("viewers", []):
             if "navSection" not in viewer:
                 continue
@@ -242,6 +264,29 @@ def nav_agendas() -> tuple[dict[str, str], list[str]]:
             )
             agendas[label] = viewer.get("id", "?")
     return agendas, errors
+
+
+def module_errors(all_pages: list[Page]) -> list[str]:
+    """Každé id v hlavičce `modules` musí být existující modul.
+
+    Hlavička říká, kterému modulu stránka patří (docs/help-authoring.md §3):
+    asistent podle ní pozná stránku doplňku, který ve zdroji dat zapnutý
+    není. Překlep v id by stránku označil jako nedostupnou všude.
+    """
+    modules, _ = load_modules()  # chyby čtení hlásí kontrola katalogu
+    known = {data.get("id") for data in modules}
+    errors: list[str] = []
+    for page in all_pages:
+        ids = page.meta.get("modules") or []
+        if isinstance(ids, str):
+            ids = [ids]
+        for module_id in ids:
+            if module_id not in known:
+                errors.append(
+                    f"{page.rel_path}: `modules` uvádí neexistující modul "
+                    f"`{module_id}`"
+                )
+    return errors
 
 
 def link_errors(all_pages: list[Page]) -> list[str]:
@@ -353,6 +398,7 @@ def collect() -> tuple[list[tuple[str, list[Page]]], list[str], list[str]]:
                     f"`{target}`"
                 )
 
+    errors.extend(module_errors(all_pages))
     errors.extend(link_errors(all_pages))
     errors.extend(catalog_errors(all_pages))
 

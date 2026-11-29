@@ -3,6 +3,7 @@ title: Smlouvy
 summary: Jak v doplňku Budovy založit nájemní smlouvu, přidat jí místa, potvrdit ji a dostat číslo, jak jí nastavit fakturaci (periodicita, řádky, přepisy hodnot druhu) a pracovat se záložkou Fakturace, co znamená varování o překryvu míst a jak smlouvu ukončit nebo zrušit.
 keywords: [smlouvy, smlouva, nájemní smlouva, nájemní smlouvy, pronájem, pronájmy, nájem, nájemce, nájemci, budovy, správa budovy, kancelář, byt, obchodní prostor, sklad, parkování, parkovací stání, virtuální kancelář, sídlo firmy, místa smlouvy, přidat místo ke smlouvě, víc míst na smlouvě, povolené typy míst, místo nejde přidat, číslo smlouvy, kdy dostane smlouva číslo, zahájení smlouvy, ukončení smlouvy, doba neurčitá, ukončit smlouvu, zrušit smlouvu, smazat smlouvu, opravit smlouvu, překryv míst, místo je i ve smlouvě, dvě smlouvy na jedno místo, sekce budovy není vidět, doplněk budovy, fakturace smlouvy, fakturace nájmu, fakturovat nájem, nájemné, faktura za nájem, periodicita smlouvy, fakturovat od, text dokladu, řádky smlouvy, řádek předpisu, platnost řádku, cena nájmu, změna ceny nájmu, zvýšení nájmu, šablona řádků, pevný variabilní symbol, středisko smlouvy, měna smlouvy, přepisy výchozích hodnot druhu, z druhu, záložka fakturace, vystavit dlužná období, přegenerovat, obnovit, smlouva se nefakturuje, smlouva nejde potvrdit, řádky nejdou upravit]
 related: [budovy/nastaveni.md, zakazky/periodicka-fakturace.md, mista/mista-a-druhy-mist.md, co-dnes-nejde.md, co-shipard-umi.md]
+modules: [facility.buildings]
 ---
 
 # Smlouvy

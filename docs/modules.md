@@ -134,6 +134,14 @@ Vícejazyčná jsou všechna pole, která se zobrazují uživateli v UI:
 
 Technická pole (`id`, `type`, `length`, `dependencies` atd.) nejsou vícejazyčná.
 
+Název a popis **modulu** v jazyce čte kód jen přes
+`ModuleDefinition::localizedName($jazyk)` / `localizedDescription($jazyk)`
+(#178 U13) — definice si varianty `name:<jazyk>` a `description:<jazyk>`
+nese sama a fallback je ten z této kapitoly. Staví na nich rozcestník
+`modules/README.md`, seznam instalačních modulů i poznámka asistenta
+u stránky nápovědy nezapnutého doplňku; surový `module.jsonc` se kvůli
+názvu znovu nečte.
+
 ### Příklady
 
 **module.jsonc:**

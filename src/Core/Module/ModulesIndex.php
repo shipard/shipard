@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Shipard\Core\Module;
 
-use Shipard\Core\Utils\JsoncParser;
-
 /**
  * Generovaný rozcestník modulů `modules/README.md` (#170 D7): blok mezi
  * značkami se všemi moduly hlavního stromu po druzích — Instalační moduly,
@@ -41,14 +39,13 @@ final class ModulesIndex
         $entries = [];
         foreach ($resolver->allModuleIds() as $id) {
             $path = (string) $resolver->getPath($id);
-            $raw = JsoncParser::parseFile($path . '/module.jsonc');
-            $definition = ModuleDefinition::fromArray($raw);
+            $definition = ModuleLoader::loadModule($path);
 
             $entries[] = [
                 'id' => $id,
                 'kind' => $definition->kind,
-                'name' => self::localized($raw, 'name'),
-                'description' => self::localized($raw, 'description'),
+                'name' => $definition->localizedName(self::LANGUAGE),
+                'description' => $definition->localizedDescription(self::LANGUAGE),
                 'link' => str_replace('.', '/', $id) . '/' . (is_file($path . '/README.md') ? 'README.md' : 'module.jsonc'),
             ];
         }
@@ -135,13 +132,6 @@ final class ModulesIndex
         }
         $lines[] = '';
         return $lines;
-    }
-
-    /** @param array<string, mixed> $raw */
-    private static function localized(array $raw, string $field): string
-    {
-        $value = $raw[$field . ':' . self::LANGUAGE] ?? $raw[$field] ?? '';
-        return is_string($value) ? $value : '';
     }
 
     /** Text do buňky tabulky: jeden řádek, svislítko escapované. */

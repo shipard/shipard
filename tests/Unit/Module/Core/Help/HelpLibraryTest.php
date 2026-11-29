@@ -38,6 +38,7 @@ class HelpLibraryTest extends TestCase
         title: Kontrola vytěženého dokladu
         summary: Jak porovnat návrh s fakturou.
         keywords: [kontrola, vytěžení, AI přečetla špatně]
+        modules: [core.mail, economy.salesRegistration]
         ---
 
         # Kontrola vytěženého dokladu
@@ -81,6 +82,20 @@ class HelpLibraryTest extends TestCase
         $this->assertSame(['posta/kontrola.md'], $page->related);
         $this->assertStringContainsString('Tělo slovníčku', $page->body);
         $this->assertStringNotContainsString('summary:', $page->body);
+    }
+
+    public function testParsesModulesHeader(): void
+    {
+        $page = $this->library()->page('posta/kontrola.md');
+        $this->assertNotNull($page);
+        $this->assertSame(['core.mail', 'economy.salesRegistration'], $page->modules);
+    }
+
+    public function testPageWithoutModulesHeaderHasNoModules(): void
+    {
+        $page = $this->library()->page('slovnicek.md');
+        $this->assertNotNull($page);
+        $this->assertSame([], $page->modules);
     }
 
     public function testSearchIgnoresDiacriticsAndCase(): void

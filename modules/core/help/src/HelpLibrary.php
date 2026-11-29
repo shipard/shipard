@@ -245,6 +245,7 @@ final class HelpLibrary
 			keywords: $this->toList($meta['keywords'] ?? null),
 			related: $this->toList($meta['related'] ?? null),
 			body: $body,
+			modules: $this->toList($meta['modules'] ?? null),
 		);
 	}
 

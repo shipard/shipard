@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Shipard\Core\Module;
 
-use Shipard\Core\I18n\ConfigLocalizer;
 use Shipard\Core\Utils\JsoncParser;
 
 /**
@@ -40,8 +39,8 @@ final class InstallModuleRegistry
             }
 
             try {
-                // Raw jsonc navíc k ModuleDefinition: `selfService` a `name:cs`
-                // varianty fromArray() zahazuje (whitelist reader).
+                // Raw jsonc navíc k ModuleDefinition: `selfService` fromArray()
+                // zahazuje (whitelist reader).
                 $raw = JsoncParser::parseFile($path . '/module.jsonc');
                 $def = ModuleDefinition::fromArray($raw);
             } catch (\Throwable) {
@@ -53,12 +52,10 @@ final class InstallModuleRegistry
                 continue;
             }
 
-            $localized = $language !== null ? ConfigLocalizer::localize($raw, $language) : [];
-
             $modules[] = [
                 'id'          => $def->id,
-                'name'        => is_string($localized['name'] ?? null) ? $localized['name'] : $def->name,
-                'description' => is_string($localized['description'] ?? null) ? $localized['description'] : $def->description,
+                'name'        => $language !== null ? $def->localizedName($language) : $def->name,
+                'description' => $language !== null ? $def->localizedDescription($language) : $def->description,
             ];
         }
 
