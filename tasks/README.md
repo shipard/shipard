@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 511 tasků: **naplánováno** 4 · **částečně** 31 · **zrušeno** 1 · **hotovo** 475.
+Celkem 512 tasků: **naplánováno** 5 · **částečně** 31 · **zrušeno** 1 · **hotovo** 475.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -29,6 +29,7 @@ nevypisují — níže je jen to, co není dokončené.
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
+| `raw-redact-columns.md` | naplánováno | #185 D39 |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
 | `accbal-prefix-precedence.md` | částečně | generátor, testy a docs hotové 2026-09-22 (2 commity, bez změny schématu); lookup přednost neuplatňuje (skupinu nese `balance` v klíči, `docs/accbal.md` §5.1); zbývá `btpg-p`: přesun 325201/325202 do Přijatých záloh (nastavení, David) + `accbal-regenerate --all` + kontrola 13 / ≈86 a výsledek do #69 |
@@ -388,6 +389,7 @@ v deníku. Reference [`docs/raw-layer.md`](../docs/raw-layer.md).
 |------|---------|
 | `raw-layer-core.md` | Surová vrstva, doplněk `imports.core`: balík (manifest + dump + seznam příloh) a obecný balič pro zdroje na MariaDB/MySQL, `raw-load` do samostatné databáze jen pro `SELECT` s atomickou výměnou snímku, přílohy mimo balík synchronizované do `raw/` (rsync) a `raw-att-check`, evidence snímků, `raw-list` / `raw-lock` / `raw-drop`, vazby na `ds-delete` / `ds-reset` (#185 D17–D24, D26–D28) |
 | `import-maps-core.md` | Převodník, část 1: bod rozšíření `importConnectors` a rozhraní konektoru, mapy a položky map v `keepOnReset` (cíl přirozeným klíčem), úvodní nastavení zdroje (první převáděný rok), obnova map s návrhy „stejný kód“ / „nepoužito“ / „založit“, schvalování a „založit v cíli“, sekce „Import dat“ se standardními viewery (#185 D29–D35, D38) |
+| `raw-redact-columns.md` | Surová vrstva: sloupce s tajemstvím jmenované v profilu (`redactColumns`) jdou do manifestu a `raw-load` je po nahrání vynuluje před přidělením práv, s kontrolou a záznamem v evidenci; varování na podezřelé sloupce v baliči i loaderu, stav v `raw-list` (#185 D39) |
 
 ## Účetnictví
 
