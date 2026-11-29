@@ -776,6 +776,13 @@ class SettingsController
                         continue;
                     }
 
+                    // adminOnly panel — ne-admin položku v navigaci nevidí,
+                    // stejně jako u stránek (#178 U8). Úklid navigace, ne
+                    // bariéra: tu drží endpointy panelu.
+                    if (($panelDef['adminOnly'] ?? false) === true && !$isAdmin) {
+                        continue;
+                    }
+
                     $seenPanels[$panelId] = true;
 
                     $navItem = [

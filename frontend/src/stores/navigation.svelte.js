@@ -39,6 +39,9 @@ let pendingReportDeepLink = null;
 // `activeSection` (žádný zápis při navigaci → nemůže zestárnout, funguje
 // i pro navigateToViewer z dashboardu a deep linky) a render navigace.
 let appNavTree = $state(null);
+// Počítadlo obnovení navigace Nastavení a účtu — zvýší ho změna modulů
+// zdroje dat (refreshAfterModulesChange); Sidebar podle něj strom načte znovu.
+let settingsNavVersion = $state(0);
 // Chyba posledního loadu app stromu — {code: 'unauthenticated'|'failed',
 // message: string|null} nebo null. Lokalizaci dělá komponenta.
 let appNavError = $state(null);
@@ -315,6 +318,37 @@ async function loadAppNavTree() {
 }
 
 /**
+ * Moduly zdroje dat se změnily (zapnutí nebo vypnutí doplňku na stránce
+ * Doplňky, #178 D7, U9) — navigace se má obnovit bez obnovení stránky:
+ *
+ *  - strom Nastavení a účtu: `settingsNavVersion` čte efekt v Sidebaru;
+ *  - strom aplikace: načte se hned (v módu Nastavení jen do stavu — výchozí
+ *    položku tu `ensureDefaultActiveItem` nenastavuje);
+ *  - otevřená položka aplikace, která byla ve stromu a po změně v něm není
+ *    (viewer vypnutého doplňku), se zahodí — po návratu do aplikace se
+ *    otevře výchozí. Položka, která ve stromu nikdy nebyla (záznam otevřený
+ *    z dashboardu), zůstává.
+ */
+async function refreshAfterModulesChange() {
+  settingsNavVersion += 1;
+
+  const previousTree = appNavTree;
+  const activeId = appActiveItem?.id ?? null;
+  await loadAppNavTree();
+
+  if (
+    activeId !== null
+    && appNavError === null
+    && findLeafById(previousTree, activeId) !== null
+    && findLeafById(appNavTree, activeId) === null
+    && appActiveItem?.id === activeId
+  ) {
+    appActiveItem = null;
+    ensureDefaultActiveItem(appNavTree);
+  }
+}
+
+/**
  * Nastav výchozí activeItem v app módu — voláno po loadu navigace, pokud
  * zatím není nic vybraného. Výchozí = první root-level leaf stromu (uzel
  * s `type`; sekce bez `type` se přeskočí) — na hosting DS portál, jinde
@@ -382,6 +416,7 @@ export const navigationStore = {
   // dalšího fetche). null = ještě nenačten (loading stav).
   get appNavTree() { return appNavTree; },
   get appNavError() { return appNavError; },
+  get settingsNavVersion() { return settingsNavVersion; },
   get pendingRecordId() { return pendingRecordId; },
   get pendingViewGroup() { return pendingViewGroup; },
   get pendingFilters() { return pendingFilters; },
@@ -391,6 +426,7 @@ export const navigationStore = {
   navigateToReport,
   setAppNavTree,
   loadAppNavTree,
+  refreshAfterModulesChange,
   consumePendingRecordId,
   consumePendingViewGroup,
   consumePendingFilters,

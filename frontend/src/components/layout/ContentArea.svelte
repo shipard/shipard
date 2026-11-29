@@ -7,6 +7,7 @@
   import AccountSecurity from '../account/AccountSecurity.svelte';
   import DsSetup from '../settings/DsSetup.svelte';
   import DsAbout from '../settings/DsAbout.svelte';
+  import AddonsPanel from '../settings/AddonsPanel.svelte';
   import ContentTagsSettings from '../settings/ContentTagsSettings.svelte';
   import ThisDevicePanel from '../devices/ThisDevicePanel.svelte';
   import PortalContent from '../portal/PortalContent.svelte';
@@ -28,6 +29,7 @@
     accountSecurity: AccountSecurity,
     dsSetup: DsSetup,
     dsAbout: DsAbout,
+    addons: AddonsPanel,
     contentTags: ContentTagsSettings,
     thisDevice: ThisDevicePanel,
     hostingPortal: PortalContent,

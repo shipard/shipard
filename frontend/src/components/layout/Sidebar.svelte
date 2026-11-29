@@ -41,27 +41,40 @@
   let modeLoading = $state(true);
   let modeError   = $state(null);
 
-  $effect(() => {
-    if (navigationStore.mode === 'app') return;
+  // Mód, pro který je `modeTree` načtený — obnovení téhož módu (změna
+  // modulů zdroje dat, `settingsNavVersion`) drží starý strom, dokud
+  // nepřijde nový; přepnutí módu ho vyprázdní.
+  let loadedMode = null;
 
-    const url = navigationStore.mode === 'settings'
+  $effect(() => {
+    const mode = navigationStore.mode;
+    // Závislost: po zapnutí nebo vypnutí doplňku se strom načte znovu (#178 U9).
+    navigationStore.settingsNavVersion;
+    if (mode === 'app') return;
+
+    const url = mode === 'settings'
       ? '/_ui/settings/navigation'
       : '/_ui/account/navigation';
 
-    modeLoading = true;
-    modeError   = null;
-    modeTree    = [];
+    const refresh = loadedMode === mode;
+    modeError = null;
+    if (!refresh) {
+      modeLoading = true;
+      modeTree    = [];
+    }
 
     (async () => {
       try {
         const response = await get(url);
+        if (navigationStore.mode !== mode) return;
         if (response === null) { modeError = t('sidebar.notAuthenticated'); return; }
         if (!response.success) { modeError = response.error?.message ?? t('sidebar.navigationLoadFailed'); return; }
         modeTree = response.data;
+        loadedMode = mode;
       } catch {
-        modeError = t('sidebar.navigationLoadFailed');
+        if (navigationStore.mode === mode) modeError = t('sidebar.navigationLoadFailed');
       } finally {
-        modeLoading = false;
+        if (navigationStore.mode === mode) modeLoading = false;
       }
     })();
   });

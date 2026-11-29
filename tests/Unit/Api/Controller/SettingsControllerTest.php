@@ -1247,6 +1247,65 @@ class SettingsControllerTest extends TestCase
         $this->assertContains('viewer:core.system.users', $ids);
     }
 
+    // --- settings navigation: adminOnly panel (#178 U8) ---
+
+    /** Sekce Aplikace — v ní žijí panely `dsSetup` a `addons`. */
+    private function appSectionRuntime(): \Shipard\Core\Config\ConfigRuntime
+    {
+        $configRuntime = $this->createMock(\Shipard\Core\Config\ConfigRuntime::class);
+        $configRuntime->method('cfgItem')->willReturnCallback(
+            static fn (string $id) => $id === 'global.settingsSections'
+                ? ['sections' => [['id' => 'app', 'name' => 'Application', 'order' => 10]]]
+                : null,
+        );
+        return $configRuntime;
+    }
+
+    public function testNavigationHidesAdminOnlyPanelFromNonAdmin(): void
+    {
+        foreach ([$this->auth(), null] as $auth) {
+            $resp = $this->ctrl->navigation(
+                $this->config(), $this->resolver, 'en', $this->appSectionRuntime(), 'settings', $auth,
+            );
+            $ids = $this->collectNavItemIds($resp->getPayload()['data']);
+
+            // Stránka Doplňky je jen pro administrátora; panel bez příznaku zůstává.
+            $this->assertNotContains('panel:addons', $ids);
+            $this->assertContains('panel:dsSetup', $ids);
+        }
+    }
+
+    public function testNavigationShowsAdminOnlyPanelToAdmin(): void
+    {
+        $admin = new AuthContext(true, 1, 'session', 'shpd_st_test', isAdmin: true);
+        $resp  = $this->ctrl->navigation(
+            $this->config(), $this->resolver, 'cs', $this->appSectionRuntime(), 'settings', $admin,
+        );
+        $tree = $resp->getPayload()['data'];
+
+        $ids = $this->collectNavItemIds($tree);
+        $this->assertContains('panel:addons', $ids);
+        // Pořadí v sekci: Nastavení zdroje dat (5) … Doplňky (40).
+        $this->assertLessThan(array_search('panel:addons', $ids, true), array_search('panel:dsSetup', $ids, true));
+
+        $found = null;
+        $walk = static function (array $nodes) use (&$walk, &$found): void {
+            foreach ($nodes as $node) {
+                if (($node['id'] ?? null) === 'panel:addons') {
+                    $found = $node;
+                }
+                if (!empty($node['children'])) {
+                    $walk($node['children']);
+                }
+            }
+        };
+        $walk($tree);
+        $this->assertSame('panel', $found['type']);
+        $this->assertSame('addons', $found['panelId']);
+        $this->assertSame('puzzle', $found['icon']);
+        $this->assertSame('Doplňky', $found['label']);
+    }
+
     // --- settings navigation: sekce AI (#85 D49) ---
 
     /** Config s reálným modulem core.ai (připojení, funkce, přehled modelů bez tabulky). */

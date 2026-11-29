@@ -66,9 +66,14 @@ async function fetchTree(url) {
   }
 }
 
+// Číslo generace zdrojů: `resetSources()` ho zvýší, takže načítání
+// rozběhlé před resetem svůj (už neplatný) výsledek nezapíše.
+let generation = 0;
+
 async function ensureSources() {
   if (sources || loading) return;
   loading = true;
+  const startedIn = generation;
   try {
     const loaded = {};
     await Promise.all(SOURCE_DEFS.map(async (def) => {
@@ -81,10 +86,21 @@ async function ensureSources() {
       const { tree, error } = await fetchTree(def.url);
       loaded[def.mode] = { items: error ? [] : toItems(tree, def.mode), error };
     }));
-    sources = loaded;
+    if (startedIn === generation) sources = loaded;
   } finally {
-    loading = false;
+    if (startedIn === generation) loading = false;
   }
+}
+
+/**
+ * Zahodí uložené stromy všech módů — po změně modulů zdroje dat (stránka
+ * Doplňky, #178 U9) by paleta nabízela položky vypnutého doplňku a neznala
+ * nové. Další otevření je načte znovu.
+ */
+function resetSources() {
+  generation += 1;
+  sources = null;
+  loading = false;
 }
 
 function openPalette() {
@@ -186,6 +202,7 @@ export const paletteStore = {
   get flatItems()   { return flatItems; },
   openPalette,
   closePalette,
+  resetSources,
   setQuery,
   moveActive,
   setActive,

@@ -184,6 +184,17 @@
             "name:cs": "O zdroji dat",
             "name:en": "About data source",
             "icon": "info"
+        },
+        {
+            // Stránka Doplňky (#178 D1): zapnutí a vypnutí doplňků zdroje
+            // dat. `adminOnly` skryje položku v navigaci Nastavení; bariéra
+            // je v `AddonsController` (403).
+            "id": "addons",
+            "name": "Add-ons",
+            "name:cs": "Doplňky",
+            "name:en": "Add-ons",
+            "icon": "puzzle",
+            "adminOnly": true
         }
     ],
     "viewers": [
@@ -200,6 +211,8 @@
     "settingsItems": [
         { "panel": "dsSetup", "section": "app", "order": 5 },
         { "page": "appSettings", "section": "app", "order": 10 },
+        // Za tisky (20, 30) — #178 U8.
+        { "panel": "addons", "section": "app", "order": 40 },
         { "viewer": "core.system.users",   "section": "other", "subsection": "other.system", "order": 20 },
         { "table": "core_system_user_identities",   "section": "other", "subsection": "other.system", "order": 22 },
         { "table": "core_system_auth_transactions", "section": "other", "subsection": "other.system", "order": 24 },
