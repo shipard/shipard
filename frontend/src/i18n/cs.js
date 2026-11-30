@@ -104,10 +104,17 @@ export default {
   'dsState.unavailable.title': 'Zdroj dat je pozastaven',
   'dsState.unavailable.text': 'Tento zdroj dat je dočasně nedostupný. Zkuste to prosím později.',
   'dsState.unavailable.retry': 'Zkusit znovu',
-  'dsState.readOnly.banner': 'Zdroj dat je jen pro čtení — změny nelze ukládat.',
   'dsState.readOnly.toast': 'Zdroj dat je jen pro čtení, změny nelze ukládat.',
-  'dsState.cronOff.banner': 'Periodické úlohy jsou na tomto zdroji dat vypnuté — pošta ve frontě se neodesílá, upozornění se nevyhodnocují a automatická fakturace neběží.',
-  'dsState.realCopy.banner': 'Kopie reálných dat — i na vývojovém serveru jde o skutečné údaje, pracujte s nimi opatrně.',
+
+  // Stavový řádek (#128) — texty položek ze serveru posílá server (katalog
+  // modulu), tady jen popisky řádku a položky z klienta.
+  'statusBar.label': 'Stavový řádek',
+  'statusBar.indicator': 'Stav aplikace',
+  'statusBar.more': 'Další stavy: {count}',
+  'statusBar.announce': 'Nový stav: {labels}',
+  'statusBar.progress': 'Hotovo {done} z {total}',
+  'statusBar.offline.label': 'Bez připojení',
+  'statusBar.offline.text': 'Zařízení není připojené k síti — změny se neuloží, dokud se připojení neobnoví.',
 
   // Zámek záznamu (documentLockProviders, #55 D24) — banner ve formuláři a detailu
   'lock.banner.title': 'Záznam je uzamčený — nelze ho měnit, měnit stav ani smazat.',

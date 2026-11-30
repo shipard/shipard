@@ -85,7 +85,8 @@
     position: fixed;
     top: 0;
     right: 0;
-    bottom: 0;
+    /* Končí nad stavovým řádkem (#128) — bez řádku je posun nula. */
+    bottom: var(--shpd-statusbar-offset);
     width: min(30rem, 90vw);
     z-index: 80; /* pod drawerem 90/100, ThemePanelem 200, Modalem 1000 */
     display: flex;

@@ -79,12 +79,9 @@
 <style>
   .shpd-shell {
     display: flex;
-    /* 100dvh (dynamic viewport height) řeší ořez spodku shellu pod
-       adresní lištou mobilních prohlížečů (sticky launcher, composer) —
-       stejný pattern jako fullscreen Modal. Staré prohlížeče dvh
-       ignorují a zůstanou na 100vh. */
-    height: 100vh;
-    height: 100dvh;
+    /* Shell vyplní rodiče — výšku okna (100dvh) drží obal v AppShell,
+       který pod shell kreslí stavový řádek (#128 D2). */
+    height: 100%;
     overflow: hidden;
     position: relative;
   }

@@ -1,13 +1,28 @@
 <script>
   import Icon from '../ui/Icon.svelte';
   import KebabMenu from '../ui/KebabMenu.svelte';
+  import Popover from '../ui/Popover.svelte';
+  import StatusItemDetails from '../ui/StatusItemDetails.svelte';
   import {
     iconMenu, iconChevronLeft, iconAdd, iconEdit,
-    iconDelete, iconRefresh, iconFilter, resolveIcon,
+    iconDelete, iconRefresh, iconFilter, iconInfo, resolveIcon,
   } from '../../icons.js';
   import { layoutStore } from '../../stores/layout.svelte.js';
   import { navigationStore } from '../../stores/navigation.svelte.js';
+  import { statusItemsStore } from '../../stores/statusItems.svelte.js';
   import { t } from '../../i18n/index.js';
+
+  // Stav aplikace na telefonu (#128 D8): místo stavového řádku ikona
+  // s tečkou podle nejhoršího tónu, jen když nějaké položky jsou. Klepnutí
+  // otevře seznam položek (štítek, text, akce).
+  let statusItems = $derived(statusItemsStore.items);
+  let statusTone = $derived(statusItemsStore.worstTone);
+  let statusOpen = $state(false);
+  let statusAnchor = $state(null);
+
+  $effect(() => {
+    if (statusItems.length === 0) statusOpen = false;
+  });
 
   // Titul: override ze screen surface, jinak z navigace.
   let title = $derived(
@@ -90,6 +105,33 @@
   <span class="shpd-topbar__title">{title}</span>
 
   <div class="shpd-topbar__actions">
+    {#if statusItems.length > 0}
+      <button
+        type="button"
+        class="shpd-topbar__action-btn shpd-topbar__status"
+        bind:this={statusAnchor}
+        onclick={() => (statusOpen = !statusOpen)}
+        aria-label={t('statusBar.indicator')}
+        aria-haspopup="dialog"
+        aria-expanded={statusOpen}
+        data-testid="status-indicator"
+        data-tone={statusTone}
+      >
+        <Icon icon={iconInfo} size="md" />
+        <span class="shpd-topbar__status-dot shpd-topbar__status-dot--{statusTone}" aria-hidden="true"></span>
+      </button>
+      {#if statusOpen}
+        <Popover
+          open={true}
+          anchor={statusAnchor}
+          placement="bottom"
+          onClose={() => (statusOpen = false)}
+          testid="status-indicator-popover"
+        >
+          <StatusItemDetails items={statusItems} onAction={() => (statusOpen = false)} />
+        </Popover>
+      {/if}
+    {/if}
     {#if context === 'list'}
       {#each listActions as action (action.id)}
         {@const ico = actionIcon(action)}
@@ -189,6 +231,25 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+
+  /* Indikátor stavu: tečka v rohu ikony nese nejhorší tón položek —
+     značka bez textu, proto `--shpd-color-{tón}-mark` (D74). */
+  .shpd-topbar__status {
+    position: relative;
+  }
+
+  .shpd-topbar__status-dot {
+    position: absolute;
+    top: var(--shpd-space-sm);
+    right: var(--shpd-space-sm);
+    width: var(--shpd-space-sm);
+    height: var(--shpd-space-sm);
+    border-radius: 50%;
+    background: var(--shpd-color-info-mark);
+  }
+
+  .shpd-topbar__status-dot--warning { background: var(--shpd-color-warning-mark); }
+  .shpd-topbar__status-dot--danger { background: var(--shpd-color-danger-mark); }
 
   .shpd-topbar__actions {
     display: flex;

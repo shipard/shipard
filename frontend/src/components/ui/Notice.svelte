@@ -5,11 +5,11 @@
   // (D60, D61). Tóny `info` / `success` / `warning` /
   // `danger` berou barvy jen z rodiny `--shpd-color-alert-*` (pozadí, text,
   // rámeček 1 px v barvě tónu; `success` jsou aliasy na zelené, `danger`
-  // mapuje na `alert-error-*`; rodinu smí použít jen tahle komponenta
-  // a `PageBanner`), zaoblení md, odsazení sm / md, písmo body.
+  // mapuje na `alert-error-*`; rodinu smí použít jen tahle komponenta),
+  // zaoblení md, odsazení sm / md, písmo body.
   // Bez levého pruhu a bez vnějšího okraje — mezeru dává rodič (obal,
-  // nebo mezera flex sloupce). Není to karta (§8 D35) ani pruh nad
-  // obsahem (`PageBanner`, D41).
+  // nebo mezera flex sloupce). Není to karta (§8 D35) ani položka
+  // stavového řádku (`StatusChip`, #128).
   //
   // `title` (strong, velikost body) a `icon` (vlevo, dekorace) jsou
   // nepovinné. `items` kreslí seznam — položka je text, nebo

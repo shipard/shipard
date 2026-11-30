@@ -1,12 +1,12 @@
 <script>
   // Panel simulace mostu nativní aplikace (#177 D29, U11, U12). Kreslí ho
   // App, jen když je most na stránce simulace (`__mock`) — zapnutá simulace
-  // je vždy vidět: trvalý pruh vpravo dole a sbalitelný panel nad ním.
+  // je vždy vidět: trvalý štítek vpravo dole a sbalitelný panel nad ním.
   //
   // Leží nad dialogy (čtečku je potřeba poslat i do otevřeného formuláře
   // nebo kasy) a není vrstva zásobníku — Esc ho nezavírá. Načítá se
   // dynamickým importem spolu se simulací, v hlavním chunku není.
-  import PageBanner from '../ui/PageBanner.svelte';
+  import Badge from '../ui/Badge.svelte';
   import Button from '../ui/Button.svelte';
   import Icon from '../ui/Icon.svelte';
   import Checkbox from '../ui/Checkbox.svelte';
@@ -239,19 +239,17 @@
     </section>
   {/if}
 
-  <PageBanner data-testid="native-mock-banner">
-    <button
-      type="button"
-      class="shpd-mock__toggle"
-      aria-expanded={open}
-      aria-controls="native-mock-panel"
-      onclick={() => (open = !open)}
-      data-testid="native-mock-toggle"
-    >
-      {t('native.mock.banner')}
-      <Icon icon={open ? iconChevronDown : iconChevronUp} size="sm" />
-    </button>
-  </PageBanner>
+  <button
+    type="button"
+    class="shpd-mock__toggle"
+    aria-expanded={open}
+    aria-controls="native-mock-panel"
+    onclick={() => (open = !open)}
+    data-testid="native-mock-toggle"
+  >
+    <Badge style="warning" label={t('native.mock.banner')} data-testid="native-mock-banner" />
+    <Icon icon={open ? iconChevronDown : iconChevronUp} size="sm" />
+  </button>
 </div>
 
 <style>
@@ -259,7 +257,8 @@
   .shpd-mock {
     position: fixed;
     right: var(--shpd-space-sm);
-    bottom: var(--shpd-space-sm);
+    /* Nad stavovým řádkem (#128) — bez řádku je posun nula. */
+    bottom: calc(var(--shpd-space-sm) + var(--shpd-statusbar-offset));
     z-index: 1100;
     display: flex;
     flex-direction: column;
@@ -268,15 +267,19 @@
     max-width: calc(100vw - 2 * var(--shpd-space-sm));
   }
 
+  /* Přepínač panelu: štítek simulace (`Badge`, D90) a šipka na ploše
+     panelu, ať je čitelný nad jakýmkoli obsahem. */
   .shpd-mock__toggle {
     display: inline-flex;
     align-items: center;
     gap: var(--shpd-space-sm);
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
+    padding: var(--shpd-space-xs) var(--shpd-space-sm);
+    border: 1px solid var(--shpd-color-border-strong);
+    border-radius: var(--shpd-radius-lg);
+    background: var(--shpd-color-bg-secondary);
+    color: var(--shpd-color-text);
     font: inherit;
+    box-shadow: var(--shpd-shadow-md);
     cursor: pointer;
   }
 

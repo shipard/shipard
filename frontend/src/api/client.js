@@ -4,6 +4,22 @@ import { noticeStore } from '../stores/notice.svelte.js';
 
 const TOKEN_KEY = 'shpd_token';
 
+// Posluchači odmítnutého zápisu ve zdroji dat jen ke čtení (403
+// DS_READ_ONLY). Registrace místo importu storu: store položek stavového
+// řádku sám volá API, import opačným směrem by byl kruhový (#128 U5).
+const readOnlyListeners = new Set();
+
+/**
+ * Zavolá `listener` po každé odpovědi 403 DS_READ_ONLY.
+ *
+ * @param {() => void} listener
+ * @returns {() => void} odhlášení
+ */
+export function onDsReadOnly(listener) {
+  readOnlyListeners.add(listener);
+  return () => readOnlyListeners.delete(listener);
+}
+
 function getToken() {
   return localStorage.getItem(TOKEN_KEY);
 }
@@ -102,8 +118,17 @@ async function apiRequest(method, path, body = null, isRetry = false) {
 
   // 403 DS_READ_ONLY (#56 fáze 2): jednotný toast místo generické chyby
   // v každém formuláři — server zápis odmítl, protože DS je jen pro čtení.
+  // Posluchači (stavový řádek, #128 U5) se dozvědí o odmítnutí hned — štítek
+  // „Jen ke čtení“ se ukáže s prvním odmítnutým zápisem, ne až po pollingu.
   if (response.status === 403 && payload?.error?.code === 'DS_READ_ONLY') {
     noticeStore.show(t('dsState.readOnly.toast'));
+    for (const listener of readOnlyListeners) {
+      try {
+        listener();
+      } catch {
+        // Posluchač nesmí shodit odpověď volajícímu.
+      }
+    }
   }
 
   return payload;

@@ -30,14 +30,15 @@ U `var(--a, var(--b))` se hlídají oba tokeny.
 Seznam výjimek tahle kontrola nemá. Token, který se definuje způsobem, jaký
 skript nepozná, se řeší rozšířením vzoru definice, ne výjimkou.
 
-**2. Tokeny hlášek jen v `Notice` a `PageBanner` (#133 D61)**
+**2. Tokeny hlášek jen v `Notice` (#133 D61, #128)**
 
 Rodina `--shpd-color-alert-*` (pozadí, text a rámeček tónu) **je** vzhled
 hlášky. Kdo ji použije jinde, kopíruje `Notice` — a kopie se rozejde:
 jiný rámeček, jiné zaoblení, tmavý vzhled napůl. Proto smí být rodina
 **použitá** (`var(…)`) jen v `components/ui/Notice.svelte` (hláška
-v obsahu) a `components/ui/PageBanner.svelte` (pruh nad obsahem); definice
-ve `variables.css` platí dál. Chyba nebo varování u jednoho pole, položky
+v obsahu); definice ve `variables.css` platí dál. Pruh nad obsahem
+(`PageBanner`) zanikl — stav zdroje dat, prostředí a zařízení je položka
+stavového řádku a kreslí se tokeny ploch a štítkem `Badge` (#128 D1). Chyba nebo varování u jednoho pole, položky
 nebo řádku není hláška — zůstává textem u prvku a tón nese jen barvou
 textu (`--shpd-color-danger`, `--shpd-color-warning`).
 
@@ -129,11 +130,10 @@ USAGE_RE = re.compile(rf"var\(\s*({TOKEN})\s*([,)])")
 
 ALERT_USAGE_RE = re.compile(r"var\(\s*(--shpd-color-alert-[A-Za-z0-9_-]+)")
 
-# Jediná dvě místa, která rodinu smí použít: hláška v obsahu a pruh nad
-# obsahem (docs/design-system.md §8 Hlášky a pruhy).
+# Jediné místo, které rodinu smí použít: hláška v obsahu
+# (docs/design-system.md §8 Hlášky a pruhy).
 ALERT_OWNERS = frozenset({
     "frontend/src/components/ui/Notice.svelte",
-    "frontend/src/components/ui/PageBanner.svelte",
 })
 
 # Vývojářský dashboard má vlastní vzhled mimo design systém aplikace
@@ -143,7 +143,8 @@ ALERT_EXEMPT_DIRS = (
 )
 
 ALERT_ADVICE = (
-    "hláška v obsahu = `Notice`, pruh nad obsahem = `PageBanner`"
+    "hláška v obsahu = `Notice`; stav zdroje dat, prostředí nebo zařízení"
+    " = položka stavového řádku"
     " (docs/design-system.md §8)"
 )
 
@@ -375,7 +376,7 @@ def main() -> int:
     if alert_misuse:
         if failed:
             print(file=sys.stderr)
-        print("Tokeny hlášek mimo Notice a PageBanner:\n", file=sys.stderr)
+        print("Tokeny hlášek mimo Notice:\n", file=sys.stderr)
         for rel, lineno, token in alert_misuse:
             print(f"  {rel}:{lineno}  {token}", file=sys.stderr)
         print(f"\nRada: {ALERT_ADVICE}.", file=sys.stderr)

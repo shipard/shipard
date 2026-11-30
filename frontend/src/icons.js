@@ -148,6 +148,7 @@ import {
   faHouseUser,
   faStore,
   faEnvelopesBulk,
+  faShieldHalved,
 } from '@fortawesome/free-solid-svg-icons';
 
 // ── Akce (toolbary, tlačítka) ──────────────────────────────────
@@ -278,6 +279,7 @@ export const iconAttachment = faPaperclip;
 export const iconDownload = faDownload;
 export const iconVideo = faFilm; // oddíl Videa vývojářského dashboardu (#103 F7b)
 export const iconPlug = faPlug; // most nativní aplikace — stránka Most vývojářského dashboardu (#177)
+export const iconShield = faShieldHalved; // pojistka (odchozí pošty) — položka stavového řádku (#128)
 export const iconPuzzle = faPuzzlePiece; // doplňky zdroje dat — stránka Doplňky v Nastavení (#178)
 export const iconDevice = faTabletScreenButton; // registrované zařízení nativní aplikace — Nastavení → Zařízení (#177)
 export const iconPlay = faPlay;
@@ -413,6 +415,7 @@ export const iconMap = {
   'testing': iconTesting,
   'video': iconVideo,
   'plug': iconPlug,
+  'shield': iconShield,
   'puzzle': iconPuzzle,
   'device': iconDevice,
   'play': iconPlay,

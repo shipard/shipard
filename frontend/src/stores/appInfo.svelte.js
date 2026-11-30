@@ -22,20 +22,13 @@ const DEFAULT_NAME = 'Shipard';
 
 // Stav DS (#56 fáze 2). `unavailable` = boot dostal 503 DS_UNAVAILABLE
 // (zavřený DS) → App ukáže StatusScreen místo loginu/aplikace; nese
-// efektivní stav z error details (`_state`). `readOnly` = dsState
-// `read_only` → banner v ContentArea, toast při 403 řeší client.js.
+// efektivní stav z error details (`_state`).
+//
+// `/_app/info` nese dál i `dsState`, `cronEnabled` a `realCopy` (veřejný
+// kontrakt), aplikace je ale odtud nečte: stav zdroje dat a prostředí
+// ukazuje stavový řádek z `GET /_ui/status-items` (#128 U6,
+// stores/statusItems.svelte.js).
 let unavailable = $state(null); // { state } | null
-let readOnly = $state(false);
-
-// Přepínač periodických úloh (#115 D11): `cronEnabled === false` → trvalý
-// CronOffBanner v ContentArea (fronta pošty, upozornění ani automatická
-// fakturace na tomto DS neběží). Chybějící klíč (starší server) = zapnuto.
-let cronDisabled = $state(false);
-
-// Kopie reálných dat na vývojovém serveru (#126 D12): `realCopy === true`
-// → trvalý RealCopyBanner v ContentArea. Server posílá jen boolean a jen
-// v režimu development; chybějící klíč (starší server, produkce) = nic.
-let realCopy = $state(false);
 
 // Režim pojistky odchozí pošty (#95 D7): `redirect` | `allowlist` | `drop`
 // = pošta nejde skutečným příjemcům → MailSafetyNotice; `off` / null nic.
@@ -68,9 +61,6 @@ async function load() {
       // follow-uživatele).
       themeStore.setDsDefault(info.theme);
       shellStore.setDsDefault(info.shell);
-      readOnly = response.data.dsState === 'read_only';
-      cronDisabled = response.data.cronEnabled === false;
-      realCopy = response.data.realCopy === true;
       mailSafetyMode = response.data.mailSafety?.mode ?? null;
       unavailable = null;
     } else if (response?.error?.code === 'DS_UNAVAILABLE') {
@@ -109,9 +99,6 @@ export const appInfoStore = {
   get shell()       { return info.shell; },
   get auth()        { return info.auth; },
   get unavailable() { return unavailable; },
-  get readOnly()    { return readOnly; },
-  get cronDisabled() { return cronDisabled; },
-  get realCopy()    { return realCopy; },
   get mailSafetyMode() { return mailSafetyMode; },
   load,
   apply,

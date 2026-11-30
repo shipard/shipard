@@ -426,7 +426,7 @@
   .shpd-toast {
     position: fixed;
     left: 50%;
-    bottom: var(--shpd-space-lg);
+    bottom: calc(var(--shpd-space-lg) + var(--shpd-statusbar-offset));
     transform: translateX(-50%);
     z-index: 1000;
     display: flex;

@@ -71,7 +71,8 @@
     position: fixed;
     top: 0;
     right: 0;
-    bottom: 0;
+    /* Končí nad stavovým řádkem (#128) — bez řádku je posun nula. */
+    bottom: var(--shpd-statusbar-offset);
     width: 35rem;
     /* Horní mez je šířka VIEWERU, ne okna: drawer je position: fixed
        u pravého okraje okna a viewer sahá k témuž okraji, takže drawer

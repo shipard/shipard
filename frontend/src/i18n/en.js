@@ -95,10 +95,17 @@ export default {
   'dsState.unavailable.title': 'Data source is suspended',
   'dsState.unavailable.text': 'This data source is temporarily unavailable. Please try again later.',
   'dsState.unavailable.retry': 'Try again',
-  'dsState.readOnly.banner': 'Data source is read-only — changes cannot be saved.',
   'dsState.readOnly.toast': 'Data source is read-only, changes cannot be saved.',
-  'dsState.cronOff.banner': 'Scheduled jobs are turned off for this data source — queued mail is not sent, alerts are not evaluated and automatic invoicing does not run.',
-  'dsState.realCopy.banner': 'Copy of real data — even on a development server these are real records, handle them with care.',
+
+  // Stavový řádek (#128) — texty položek ze serveru posílá server (katalog
+  // modulu), tady jen popisky řádku a položky z klienta.
+  'statusBar.label': 'Status bar',
+  'statusBar.indicator': 'Application status',
+  'statusBar.more': 'More statuses: {count}',
+  'statusBar.announce': 'New status: {labels}',
+  'statusBar.progress': '{done} of {total} done',
+  'statusBar.offline.label': 'Offline',
+  'statusBar.offline.text': 'This device is offline — changes are not saved until the connection is back.',
 
   // Record lock (documentLockProviders, #55 D24) — banner in form and detail
   'lock.banner.title': 'This record is locked — it cannot be changed, transitioned or deleted.',

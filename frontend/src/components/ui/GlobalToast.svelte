@@ -29,7 +29,8 @@
   .shpd-global-toast {
     position: fixed;
     left: 50%;
-    bottom: var(--shpd-space-lg);
+    /* Nad stavovým řádkem (#128) — bez řádku je posun nula. */
+    bottom: calc(var(--shpd-space-lg) + var(--shpd-statusbar-offset));
     transform: translateX(-50%);
     z-index: 1100;
     display: flex;

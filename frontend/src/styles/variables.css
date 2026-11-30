@@ -300,6 +300,11 @@
   --shpd-classic-strip-width: 4.75rem;     /*  76px */
   /* Levý rail wild shellu (ikona + popisek pod sebou, Issue #51). */
   --shpd-rail-width: 4.75rem;              /*  76px */
+  /* Stavový řádek pod shellem (#128 D1, layout/StatusBar). */
+  --shpd-statusbar-height: 1.75rem;        /*  28px */
+  /* O kolik stojí fixní vrstvy u spodního okraje nad stavovým řádkem —
+     nula bez řádku; aktuální hodnotu nastavuje AppShell na <html>. */
+  --shpd-statusbar-offset: 0rem;
 }
 
 /* Telefon — breakpoint shellu (#133 D42). Ovládací prvky jsou o stupeň vyšší

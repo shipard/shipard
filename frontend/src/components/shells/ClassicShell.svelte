@@ -73,9 +73,8 @@
   .shpd-classic {
     display: flex;
     flex-direction: column;
-    /* Stejný dvh pattern jako SidebarShell — ořez pod adresní lištou. */
-    height: 100vh;
-    height: 100dvh;
+    /* Výšku okna drží obal v AppShell (#128 D2) — shell vyplní rodiče. */
+    height: 100%;
     overflow: hidden;
     position: relative;
   }

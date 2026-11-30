@@ -3,6 +3,11 @@
   // shellu, load app navigace, Ctrl/Cmd+K, badge polling, ThemePanel,
   // CommandPalette, ChatPanel. Samotný layout chrome (sidebar/drawer,
   // resp. horní menu) kreslí komponenty v components/shells/.
+  //
+  // Obal aplikace je sloupec na výšku okna: nahoře aktivní shell, pod ním
+  // stavový řádek přes celou šířku (#128 D2) — jeden pro všechny shelly
+  // i módy Nastavení a Účet. Shell řádek nekreslí a vlastní výšku nemá.
+  import StatusBar from './StatusBar.svelte';
   import ThemePanel from './ThemePanel.svelte';
   import ChatPanel from '../chat/ChatPanel.svelte';
   import CommandPalette from '../chrome/CommandPalette.svelte';
@@ -14,6 +19,7 @@
   import { paletteStore } from '../../stores/palette.svelte.js';
   import { sectionBadgesStore } from '../../stores/sectionBadges.svelte.js';
   import { shellStore } from '../../stores/shell.svelte.js';
+  import { statusItemsStore } from '../../stores/statusItems.svelte.js';
 
   // Resolver shellu (R2): alternativní shell jen na desktopu v app módu —
   // mobil (D5) i settings/account módy (D6) jedou vždy v sidebar-style
@@ -72,12 +78,42 @@
     sectionBadgesStore.startPolling();
     return () => sectionBadgesStore.stopPolling();
   });
+
+  // Položky stavového řádku (#128 D6, D7) — stejný životní cyklus jako
+  // badge sekcí; store běží i na telefonu, kde ho čte indikátor v liště.
+  $effect(() => {
+    statusItemsStore.start();
+    return () => statusItemsStore.stop();
+  });
+
+  // Řádek je jen na desktopu a jen s položkami (D5, D8). Fixní vrstvy
+  // u spodního okraje (chat, toast, šuplík detailu) stojí nad ním: jeho
+  // aktuální výšku čtou z `--shpd-statusbar-offset` na <html> — výchozí
+  // hodnota tokenu je nula. Výraz je stejný jako výška řádku v StatusBar.
+  const statusBarVisible = $derived(!layoutStore.isMobile && statusItemsStore.items.length > 0);
+
+  $effect(() => {
+    if (!statusBarVisible) return;
+    const root = document.documentElement;
+    root.style.setProperty(
+      '--shpd-statusbar-offset',
+      'calc(var(--shpd-statusbar-height) + env(safe-area-inset-bottom))',
+    );
+    return () => root.style.removeProperty('--shpd-statusbar-offset');
+  });
 </script>
 
-<ShellComponent
-  onOpenThemePanel={openThemePanel}
-  bind:themePanelLeftOffset
-/>
+<div class="shpd-app">
+  <div class="shpd-app__shell">
+    <ShellComponent
+      onOpenThemePanel={openThemePanel}
+      bind:themePanelLeftOffset
+    />
+  </div>
+
+  <!-- Stavový řádek pod shellem; ohlášení změn čtečce drží i bez řádku. -->
+  <StatusBar bar={!layoutStore.isMobile} />
+</div>
 
 <ThemePanel
   open={themePanelOpen}
@@ -96,3 +132,22 @@
 {#if chatPanelStore.isOpen}
   <ChatPanel />
 {/if}
+
+<style>
+  /* 100dvh (dynamic viewport height) řeší ořez spodku pod adresní lištou
+     mobilních prohlížečů (sticky launcher, composer) — stejný pattern jako
+     fullscreen Modal. Staré prohlížeče dvh ignorují a zůstanou na 100vh. */
+  .shpd-app {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .shpd-app__shell {
+    flex: 1;
+    min-height: 0;
+  }
+</style>
