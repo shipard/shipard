@@ -7,11 +7,19 @@
     // (`sharedText()`). Holé `name` = anglický fallback v PHP.
 
     "column.location": { "name": "Location", "name:cs": "Umístění", "name:en": "Location" },
+    "column.number": { "name": "Number", "name:cs": "Číslo", "name:en": "Number" },
     "column.place": { "name": "Place", "name:cs": "Místo", "name:en": "Place" },
+    "column.state": { "name": "State", "name:cs": "Stav", "name:en": "State" },
+    "column.tenant": { "name": "Tenant", "name:cs": "Nájemce", "name:en": "Tenant" },
+    "column.title": { "name": "Title", "name:cs": "Název", "name:en": "Title" },
+    "column.validity": { "name": "Validity", "name:cs": "Platnost", "name:en": "Validity" },
     "group.note": { "name": "Note", "name:cs": "Poznámka", "name:en": "Note" },
     "group.numbering": { "name": "Numbering", "name:cs": "Číslování", "name:en": "Numbering" },
     "heading.places": { "name": "Places", "name:cs": "Místa", "name:en": "Places" },
     "label.sampleNumber": { "name": "Number example", "name:cs": "Ukázka čísla", "name:en": "Number example" },
+
+    // --- záložka Smlouvy v detailu místa (PlaceContractsDetailExtension, #174 D43) ---
+    "tab.contracts": { "name": "Contracts", "name:cs": "Smlouvy", "name:en": "Contracts" },
 
     // --- obsazenost místa (OccupancyLabel, #174 D42): štítek v řádku
     // a v hlavičce detailu místa ---

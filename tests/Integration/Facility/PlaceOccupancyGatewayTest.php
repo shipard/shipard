@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Shipard\Tests\Integration\Facility;
 
 use Shipard\Core\Config\ConfigRuntime;
+use Shipard\Core\Module\ModuleExtensionContext;
 use Shipard\Module\Facility\Buildings\ContractDocument;
 use Shipard\Module\Facility\Buildings\ContractKindDocument;
 use Shipard\Module\Facility\Buildings\ContractTypes;
+use Shipard\Module\Facility\Buildings\PlaceContractsDetailExtension;
 use Shipard\Module\Facility\Buildings\PlaceOccupancy;
+use Shipard\Module\Facility\Buildings\PlaceOccupancyRowDecorator;
 use Shipard\Tests\Integration\IntegrationTestCase;
 
 /**
@@ -16,7 +19,8 @@ use Shipard\Tests\Integration\IntegrationTestCase;
  * (`PlaceOccupancyTest`) hlídá pravidla nad smlouvami z pole, tady se
  * ověřuje, že je stejně vykládá i dotaz: stavy, hranice dat, prázdné
  * ukončení a zahájení, neobsazující typ podle sloupce `type` smlouvy
- * a vynechaná smlouva u překryvu.
+ * a vynechaná smlouva u překryvu. Stejně tak rozšíření detailu místa
+ * a dekorátor řádku (D42, D43) nad skutečnými tabulkami a konfigurací.
  */
 class PlaceOccupancyGatewayTest extends IntegrationTestCase
 {
@@ -158,5 +162,46 @@ class PlaceOccupancyGatewayTest extends IntegrationTestCase
 
         // Období, které končí před zahájením druhé smlouvy, se s ní neprotne.
         $this->assertSame([], $this->occupancy->overlaps([$this->places['valid']], '2027-01-01', '2027-03-31', $self));
+    }
+
+    public function testDetailExtensionAndRowDecoratorReadTheRealTables(): void
+    {
+        // Doba neurčitá od roku 2020 — platí dnes, ať je „dnes“ kdykoli.
+        $rented = $this->contract(['valid'], '2020-01-01', null);
+        $this->contract(['valid'], '2020-01-01', null, 90);               // smazaná v záložce není
+        $this->contract(['virtual'], '2020-01-01', null, 40, 'virtualOffice');
+
+        $context = new ModuleExtensionContext(
+            'base_places_places',
+            $this->db,
+            ConfigRuntime::load($this->realDsPath, 'cs'),
+            $this->dsConfig,
+            'cs',
+        );
+
+        $extension = new PlaceContractsDetailExtension();
+        $tabs = $extension->tabs('base_places_places', ['id' => $this->places['valid']], $context);
+        $this->assertCount(1, $tabs);
+        $this->assertSame('Smlouvy', $tabs[0]['label']);
+        $this->assertSame([$rented], array_map(
+            static fn (array $row): int => $row['_action']['target']['recordId'],
+            $tabs[0]['content']['rows'],
+        ));
+        $this->assertSame('od 01.01.2020', $tabs[0]['content']['rows'][0]['validity']);
+        $this->assertSame('V pořádku', $tabs[0]['content']['rows'][0]['state']);
+        $this->assertSame([], $extension->tabs('base_places_places', ['id' => $this->places['free']], $context));
+        $this->assertCount(1, $extension->tabs('base_places_places', ['id' => $this->places['virtual']], $context), 'virtuální kancelář v seznamu smluv je');
+
+        $this->assertSame(
+            [['label' => 'Pronajato', 'style' => 'primary']],
+            $extension->badges('base_places_places', ['id' => $this->places['valid']], $context),
+        );
+        $this->assertSame([], $extension->badges('base_places_places', ['id' => $this->places['virtual']], $context));
+
+        $rawRows = array_map(static fn (int $id): array => ['id' => $id], array_values($this->places));
+        $this->assertSame(
+            [$this->places['valid'] => [['text' => 'Pronajato', 'class' => 'primary']]],
+            new PlaceOccupancyRowDecorator()->decorate('base_places_places', $rawRows, $context),
+        );
     }
 }

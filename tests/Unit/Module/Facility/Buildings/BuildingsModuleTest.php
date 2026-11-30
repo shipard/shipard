@@ -14,7 +14,11 @@ use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Module\ModuleProvisioner;
 use Shipard\Core\Module\ModuleResolver;
 use Shipard\Core\Utils\JsoncParser;
+use Shipard\Core\Viewer\DetailExtension;
+use Shipard\Core\Viewer\RowDecorator;
 use Shipard\Module\Facility\Buildings\ContractKindsProvisioner;
+use Shipard\Module\Facility\Buildings\PlaceContractsDetailExtension;
+use Shipard\Module\Facility\Buildings\PlaceOccupancyRowDecorator;
 
 /**
  * Deklarace doplňku facility.buildings nad skutečnými soubory (#174 D1,
@@ -225,6 +229,25 @@ class BuildingsModuleTest extends TestCase
         $this->assertSame('unique', $counters['indexes'][0]['type']);
         $this->assertSame([['column' => 'kind'], ['column' => 'year']], $counters['indexes'][0]['columns']);
         $this->assertTrue($counters['hideFromNavigation']);
+    }
+
+    public function testPlacesGetTheOccupancyTagAndTheContractsTabThroughUiExtensions(): void
+    {
+        // Napojení na Místa (D42, D43): tabulku míst doplněk nevlastní,
+        // přispívá do ní jen body rozšíření — a nezávisí na id vieweru.
+        $module = ModuleDefinition::fromArray(self::module());
+
+        $this->assertSame(
+            [['base_places_places', PlaceContractsDetailExtension::class]],
+            array_map(static fn (array $e): array => [$e['table'], $e['class']], $module->detailExtensions),
+        );
+        $this->assertSame(
+            [['base_places_places', PlaceOccupancyRowDecorator::class]],
+            array_map(static fn (array $e): array => [$e['table'], $e['class']], $module->rowDecorators),
+        );
+        $this->assertInstanceOf(DetailExtension::class, new PlaceContractsDetailExtension());
+        $this->assertInstanceOf(RowDecorator::class, new PlaceOccupancyRowDecorator());
+        $this->assertContains('base.places', $module->dependencies);
     }
 
     public function testProvisionerOfDefaultKindsIsDeclared(): void

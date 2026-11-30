@@ -3,7 +3,9 @@
     // smluv s místy z číselníku míst (base.places) — druhy smluv s typem,
     // číslování per druh, stavy Ukončená / Zrušená. Fáze 2 = fakturace smluv:
     // smlouvy jsou zdroj periodické fakturace (#175) s předpisem, řádky
-    // a šablonou řádků na druhu. Napojení na Místa (fáze 3) přijde později. Doplněk: jádro o něm neví, ve zdroji dat se zapíná
+    // a šablonou řádků na druhu. Fáze 3 = napojení na Místa: štítek
+    // obsazenosti v řádku a hlavičce detailu místa, záložka Smlouvy v detailu
+    // místa. Doplněk: jádro o něm neví, ve zdroji dat se zapíná
     // `shpd-ds ds-module enable facility.buildings`.
     "id": "facility.buildings",
     "name": "Buildings",
@@ -35,6 +37,19 @@
         {"id": "issueDue",   "table": "facility_buildings_contracts", "class": "Shipard\\Module\\Economy\\PeriodicInvoicing\\Action\\IssueDueAction",   "order": 100},
         {"id": "regenerate", "table": "facility_buildings_contracts", "class": "Shipard\\Module\\Economy\\PeriodicInvoicing\\Action\\RegenerateAction", "order": 110},
         {"id": "restore",    "table": "facility_buildings_contracts", "class": "Shipard\\Module\\Economy\\PeriodicInvoicing\\Action\\RestoreAction",    "order": 120}
+    ],
+
+    // Napojení na Místa (#174 D42, D43): rozšíření UI tabulky míst, kterou
+    // doplněk nevlastní. Platí pro každý viewer nad ní — Nastavení → Místa
+    // i Místa v sekci Budovy. Detail: štítek obsazenosti v hlavičce
+    // a záložka Smlouvy (smlouvy místa a jeho podřízených). Řádek stromu
+    // i seznamu: štítek obsazenosti („Pronajato“, „Pronajato od …“,
+    // „Pronajato 2×“).
+    "detailExtensions": [
+        {"table": "base_places_places", "class": "Shipard\\Module\\Facility\\Buildings\\PlaceContractsDetailExtension"}
+    ],
+    "rowDecorators": [
+        {"table": "base_places_places", "class": "Shipard\\Module\\Facility\\Buildings\\PlaceOccupancyRowDecorator"}
     ],
 
     "tables": [

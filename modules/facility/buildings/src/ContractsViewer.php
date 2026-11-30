@@ -199,14 +199,7 @@ class ContractsViewer extends BuildingsViewerBase
     /** „od 01.01.2027“ / „01.01.2027 – 31.12.2028“ / „do 31.12.2028“; null bez dat. */
     private function validityText(mixed $start, mixed $end): ?string
     {
-        $from = $this->formatDate($start);
-        $to = $this->formatDate($end);
-        return match (true) {
-            $from !== null && $to !== null => $from . ' – ' . $to,
-            $from !== null => $this->sharedText('fromDate', 'from {date}', ['date' => $from]),
-            $to !== null => $this->sharedText('toDate', 'to {date}', ['date' => $to]),
-            default => null,
-        };
+        return ContractValidity::text($start, $end, $this->language ?? 'en', $this->config);
     }
 
     /**
