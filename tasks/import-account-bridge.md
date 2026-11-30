@@ -1,6 +1,6 @@
 # Task: Převodník — převodní můstek účtů jako report
 
-**Stav:** naplánováno — #185 D43
+**Stav:** hotovo — 2026-11-30, #185 D43
 
 **Issue:** #185 (D8, D23, D34, D43)
 
@@ -98,6 +98,53 @@ u majetku (#83 D65). Data o obratech dodá konektor.
   - README modulu,
   - nápověda agendy Import dat.
 
+## Upřesnění při implementaci
+
+- **Jádro reportů dostalo dvě obecná rozšíření** (krok 0, vlastní commit):
+  - `ReportRequest::$dsConfig` — builder potřebuje konfiguraci zdroje dat
+    pro čtení surové databáze (`RawSnapshotReader`) a pro definice cílových
+    tabulek. Plní ji `ReportRunner` na všech místech vzniku
+    (`docs/reports.md` §16.2).
+  - `adminOnly` v deklaraci reportu — sekce Import dat i tabulky map jsou
+    jen pro správce, reporty ale žádné omezení neměly. REST katalog report
+    ne-správci nevypíše a spuštění i export končí 403, navigace ho
+    nezařadí, MCP ho nevrací a nespustí (`docs/reports.md` §4).
+- **Doplněk závisí na `economy.codebooks`** — první a poslední den období
+  čte builder z fiskálních měsíců.
+- **U1:** `MapDefinitionRules` hlídá, že `accountsMapId()` jmenuje některou
+  z map konektoru. Testovací konektor dostal třetí mapu `accounts`
+  a fixtura účty s deníkem; testy přehledu, obnovy a hromadných schválení
+  počítají se třemi mapami.
+- **U3 — název starého účtu:** popis ze zdroje bývá `číslo — název`; číslo
+  má řádek ve vlastním sloupci, takže se z názvu vypouští. Účet, který mapa
+  nezná vůbec, má název „V mapě účtů chybí“.
+- **U3 — název nového účtu** je sloupec `name` cílové tabulky
+  (`TargetTables::names()`), ne popisek podle `displayPattern` — ten by
+  číslo opakoval. U „založit“ je to název z `create_values` s dovětkem
+  „(založí se)“.
+- **U3 — více zdrojů:** nadpis zdroje je řádek `subtotal` úrovně 0 bez
+  hodnot, celkem se jmenuje „Celkem <kód zdroje>“ a zprávy nesou kód
+  zdroje. U jediného zdroje nadpis není.
+- **U2 — `show=issues`:** k řešení je všechno kromě schváleného převodu na
+  existující cíl; skupina „Nepřevádí se“ zůstává celá (účet s obratem se
+  převádět má). Řádek celkem sčítá, co je vidět; kontroly se počítají vždy
+  z úplných obratů.
+- **U4 — navíc:** varování `imports.bridge.targetMissing` (převod na cíl,
+  který ve zdroji dat není), info `mapMissing` (mapa účtů ještě nebyla
+  obnovena) a `noSources`. Výjimka při čtení obratů jednoho zdroje je
+  zpráva závažnosti **chyba** (`sourceFailed`) — report doběhne, ale čísla
+  nejsou úplná; „obrat > 0“ ve skupinách znamená MD nebo D různé od nuly.
+- **U5:** rozhraní reportu akci umí — řádek starého účtu má `link`
+  (`open_viewer` na `imports.core.mapEntries` s `recordId`). Účet bez
+  položky mapy odkaz nemá.
+- **U6:** změřeno na syntetickém zdroji (1 500 účtů, 900 000 řádků deníku,
+  300 000 ve zvoleném roce): rok 0,7 s. Měření na skutečném zdroji patří
+  ke konektoru starého Shipardu.
+- **U8:** nápověda je nová stránka `help/import-dat/prevodni-mustek.md`
+  (nová oblast rozcestníku).
+- **Neověřeno:** report nebyl proklikán v prohlížeči — frontend se neměnil,
+  vykresluje ho obecná stránka reportů.
+
 ## Mimo rozsah
 
 - Implementace v konektoru starého Shipardu: task v privátním repu.
@@ -113,8 +160,8 @@ u majetku (#83 D65). Data o obratech dodá konektor.
 
 ## Hotovo když
 
-- [ ] report „Převodní můstek účtů“ je v sekci Import dat a v katalogu reportů jen se zapnutým doplňkem
-- [ ] řádky seskupené podle nového účtu, se skupinami „Nepřevádí se“ a „Nezmapováno“ a celkem
-- [ ] stav a druh návrhu ve sloupcích, parametr `show` filtruje
-- [ ] zprávy U4 a odolnost vůči zdroji bez snímku, konektoru nebo rozhraní
-- [ ] export XLSX funguje, testy prochází, dokumentace a hlavička tasku aktualizované
+- [x] report „Převodní můstek účtů“ je v sekci Import dat a v katalogu reportů jen se zapnutým doplňkem
+- [x] řádky seskupené podle nového účtu, se skupinami „Nepřevádí se“ a „Nezmapováno“ a celkem
+- [x] stav a druh návrhu ve sloupcích, parametr `show` filtruje
+- [x] zprávy U4 a odolnost vůči zdroji bez snímku, konektoru nebo rozhraní
+- [x] export XLSX funguje, testy prochází, dokumentace a hlavička tasku aktualizované

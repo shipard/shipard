@@ -348,6 +348,11 @@ a založit v cíli. AI cíl nenavrhuje a pravidla ani výjimky map zatím nejsou
 **Obnova map běží hned, ne na pozadí.** U velkého zdroje si na výsledek
 akce **Obnovit mapy** a na uložení prvního převáděného roku chvíli počkáš.
 
+**Převodní můstek účtů potřebuje konektor, který umí obraty účtů.** Bez něj
+report zdroj přeskočí a napíše to. Můstek ukazuje jen **obraty** v období —
+počáteční stavy ani kontrolu rozvahy nedělá — a jeden starý účet posílá
+vždy na jeden nový: rozdělit účet podle obsahu pohybu zatím nejde.
+
 ---
 
 ## Kde ještě nemusí souhlasit čísla

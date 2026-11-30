@@ -52,6 +52,7 @@ SECTIONS: list[tuple[str, str]] = [
     ("mista", "Místa"),
     ("evidence-trzeb", "Evidence tržeb"),
     ("uctarna", "Účtárna"),
+    ("import-dat", "Import dat"),
 ]
 
 # Soubory, které nejsou stránkami dokumentace.
@@ -85,6 +86,9 @@ CATALOG_EXTRA_AGENDAS = {
     "Přiznání k DPH — živě",
     "Kontrolní hlášení — živě",
     "Souhrnné hlášení — živě",
+    # Převodní můstek účtů — report doplňku imports.core (#185 D43),
+    # skupina Reporty v sekci Import dat.
+    "Převodní můstek účtů",
     # Evidence tržeb — doplněk economy.salesRegistration (#171): vlastní
     # sekce v Nastavení aplikace, v levém menu není.
     "Evidence tržeb",

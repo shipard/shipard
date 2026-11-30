@@ -7,7 +7,9 @@
   příloh,
 - **převodník** (D23, D29–D35, D38) — konektory cizích systémů, mapy hodnot
   zdroje na záznamy zdroje dat, návrhy a jejich schvalování v sekci
-  **Import dat**.
+  **Import dat**,
+- **převodní můstek účtů** (D43) — report nad surovou vrstvou a mapami:
+  obraty starých účtů seskupené podle nového účtu.
 
 Zapíná ho správce serveru z konzole:
 
@@ -23,7 +25,8 @@ databáze a `raw/` zůstaly bez příkazů, které je umí smazat — nejdřív
 
 Design: issue #185. Zadání: `tasks/raw-layer-core.md` (surová vrstva),
 `tasks/import-maps-core.md` (převodník), `tasks/import-overview.md` (přehled
-převodu), `tasks/import-status-item.md` (stavový řádek). Specifikace:
+převodu), `tasks/import-status-item.md` (stavový řádek),
+`tasks/import-account-bridge.md` (převodní můstek účtů). Specifikace:
 [docs/raw-layer.md](../../../docs/raw-layer.md) a
 [docs/import-converter.md](../../../docs/import-converter.md). Postup jednoho
 snímku pro člověka: [scripts/raw-pack/README.md](../../../scripts/raw-pack/README.md).
@@ -38,6 +41,8 @@ modulu (D26) a napojují se bodem rozšíření `importConnectors`.
 - `core.system`
 - `core.exchange` — `ReferenceResolver`: cíl položky mapy je reference
   přirozeným klíčem
+- `economy.codebooks` — fiskální měsíce: převodní můstek účtů z nich bere
+  první a poslední den zvoleného období
 
 Jádro o doplňku neví (`ModuleKindRules`). Surové databáze zná jen podle
 vzoru názvu `<db zdroje dat>__raw_<n>` (`Core\Database\RawDatabaseNames`) —
@@ -104,11 +109,14 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Connector\ImportConnector` | **Rozhraní konektoru**: fiskální roky, definice map, hodnoty map se statistikou |
 | `Connector\ImportConnectors` | Registr konektorů z cfgItem `core.imports.connectors` (druh zdroje → konektor) |
 | `Connector\MapDefinition`, `SourceValue`, `SourceStats`, `SourceFiscalYear`, `ImportPeriod` | Datové třídy rozhraní |
-| `Connector\MapDefinitionRules` | Pravidla definic map — cílová tabulka s `exchangeKey`, unikátní id, volitelná mapa bez výchozí politiky `skip` |
+| `Connector\MapDefinitionRules` | Pravidla definic map — cílová tabulka s `exchangeKey`, unikátní id, volitelná mapa bez výchozí politiky `skip`, mapa účtů konektoru s obraty je jednou z jeho map |
+| `Connector\AccountTurnoverSource`, `AccountTurnover` | **Volitelné rozhraní konektoru**: mapa účtů a obraty účtů zdroje v intervalu dat — podklad převodního můstku |
+| `Reports\AccountBridgeBuilder`, `BridgeContext` | Report **Převodní můstek účtů**: otevřené zdroje, obraty z konektoru, položky mapy a názvy cílů po jednom dotazu; zdroj, který nejde spočítat, přeskočí se zprávou |
+| `Bridge\BridgeComposer`, `BridgeSection`, `BridgeTexts` | Čisté složení můstku: seskupení podle nového účtu, skupiny „Nepřevádí se“ a „Nezmapováno“, kontroly, zobrazení `issues` |
 | `Maps\MapStore` | Jediný zápis map a položek mimo formulář |
 | `Maps\MapRefresher` | Obnova map: položky, statistika v období, návrhy; rozhodnutí nepřepisuje |
 | `Maps\ProposalRules` | Co je rozhodnutí a jaký návrh dostane položka bez něj |
-| `Maps\TargetTables` | Cílové tabulky nad `ReferenceResolver`: existence kandidáta, kontrola cíle, popisky a nabídka |
+| `Maps\TargetTables` | Cílové tabulky nad `ReferenceResolver`: existence kandidáta, kontrola cíle, popisky, názvy a nabídka |
 | `Maps\EntryDecisions` | Schválit / nepřevádět / zrušit rozhodnutí |
 | `Maps\TargetCreator` | „Založit v cíli“ cestou dokumentu cílové tabulky |
 | `Maps\SourceYears` | Roky zdroje z konektoru a snímku pro výběr prvního převáděného roku |
@@ -168,6 +176,20 @@ převáděného roku); úloha na pozadí přijde s přestavbou (D37). Změřeno
 druhá 1,0 s, po změně prvního roku 1,2 s. Na skutečném zdroji rozhoduje
 hlavně dotaz konektoru v `sourceValues()`.
 
+**Převodní můstek účtů.** Report `imports.core.accountBridge` ve skupině
+Reporty sekce Import dat, jen pro správce (`adminOnly`): obraty starých
+účtů v období seskupené podle nového účtu, se stavem položky mapy a druhem
+návrhu, parametr **Zobrazit** (Všechny účty / Jen k řešení), export do XLSX
+a CSV, řádek starého účtu vede na položku mapy. Čte surovou vrstvu a mapy,
+ne deník — `docs/import-converter.md` § 7 → Převodní můstek účtů. Potřebuje
+konektor s rozhraním `AccountTurnoverSource`.
+
+**Čas převodního můstku.** Změřeno 2026-11-30 na vývojovém serveru nad
+syntetickým zdrojem s konektorem `testSystem`: 1 500 účtů a 900 000 řádků
+deníku, z toho 300 000 ve zvoleném roce — rok 0,7 s, čtvrtletí 0,4 s, měsíc
+0,2 s. Na skutečném zdroji rozhoduje dotaz konektoru v `accountTurnovers()`
+(jeden agregační dotaz na interval, s indexem podle data).
+
 ## Adresáře ve zdroji dat
 
 ```
@@ -192,7 +214,7 @@ hardlink) a hlídá ho `doctor` i `fix-permissions` (`PermissionSpec`).
 | `imports.core.entryProposers` | Kdo položce navrhl akci (`Maps\EntryProposer`) |
 | `imports.core.viewerLabels` | Popisky viewerů sekce Import dat |
 | `imports.core.formTexts` | Texty prvků formulářů |
-| `imports.core.texts` | Texty mimo viewer a formulář (akce záznamu, kontrola před vypnutím) |
+| `imports.core.texts` | Texty mimo viewer a formulář (akce záznamu, kontrola před vypnutím, převodní můstek účtů — klíče `bridge.*`) |
 | `imports.core.statusTexts` | Texty položky stavového řádku „Převod dat“ |
 
 Konektory čte doplněk z cfgItem `core.imports.connectors`, který skládá
@@ -206,13 +228,15 @@ jádro z pole `importConnectors` aktivních modulů.
   baliče) a rozhodování kroku vymazání tajemství.
 - `tests/Unit/Module/Imports/Core/Connector/`, `Maps/`, `Overview/` —
   registr konektorů z dalšího kořene modulů, pravidla definic map, pravidla
-  návrhů, pořadí dalšího kroku převodu; `Status/` — položka stavového řádku.
+  návrhů, pořadí dalšího kroku převodu; `Status/` — položka stavového řádku;
+  `Bridge/` — složení převodního můstku účtů.
 - `tests/Integration/Imports/` — balič proti skutečné databázi, `raw-load`
   a ostatní příkazy, vymazání tajemství včetně pořadí proti přidělení čtení
   (`RawRedactColumnsTest`); převodník nad syntetickým snímkem a konektorem
   `testSystem` (`MapRefreshTest`, `MapDecisionsTest`, `ImportUiTest`,
-  `ImportOverviewTest`, `SourceSetupTest`) a položka stavového řádku nad
-  skutečnou evidencí (`ConversionStatusItemTest`).
+  `ImportOverviewTest`, `SourceSetupTest`), položka stavového řádku nad
+  skutečnou evidencí (`ConversionStatusItemTest`) a převodní můstek účtů
+  přes `ReportRunner` včetně exportu (`AccountBridgeReportTest`).
   Potřebují zdroj dat třídy `free` se zapnutým doplňkem a admin přístup
   k databázi (`tests/Integration/README.md`).
 - `scripts/raw-pack/tests/` — čisté funkce baliče (`python3 -m unittest
@@ -221,7 +245,8 @@ jádro z pole `importConnectors` aktivních modulů.
 ## Co přijde
 
 Převod dat (osoby, doklady, počáteční stavy), přestavba zdroje dat a náhled
-s převodním můstkem jako úlohy na pozadí, AI návrhy do map, pravidla
+převodu jako úlohy na pozadí, obraty účtů v konektoru starého Shipardu
+(privátní modul), AI návrhy do map, pravidla
 a výjimky map, vlastní obrazovky přehledu, převzetí příloh hardlinkem do
 `att/`, automatický transport balíku a synchronizace příloh, odemčení
 zamčeného zdroje — další etapy #185.

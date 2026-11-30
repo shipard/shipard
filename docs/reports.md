@@ -277,6 +277,13 @@ Zdroj pravdy: fiskální období (`economy_codebooks_fiscal_years` /
   porovnává evidenci s deníkem). Pravidlo D3 dál platí pro účetní reporty;
   report nad jinou evidencí musí tuto odchylku uvést v deklaraci
   a v dokumentaci modulu (`docs/assets.md` §5.6).
+- **Druhá výjimka: převodní můstek účtů** (#185 D43). Report
+  `imports.core.accountBridge` doplňku `imports.core` nečte deník zdroje
+  dat vůbec: obraty účtů bere ze **surové vrstvy** importu (dodá je
+  konektor cizího systému) a seskupuje je podle **map převodu**. Deník
+  nového zdroje dat v době, kdy se mapa účtů schvaluje, ještě neexistuje.
+  Období je období nového zdroje dat a obraty zdroje se filtrují podle
+  data. Popis: `docs/import-converter.md` § 7 → Převodní můstek účtů.
 - **v1 počítá vždy živě** (D12) — agregační dotaz nad deníkem s indexem
   (`fiscal_year`, `fiscal_month`) je levný a odpadá invalidace.
 - Řádky s `is_error = 1` (nedohledaný účet): report je nesmí tiše

@@ -145,6 +145,12 @@ Tyhle stránky slouží dvěma čtenářům: tobě a vestavěnému AI asistentov
 | [Tisk kontace](uctarna/tisk-kontace.md) | Jak k dokladu vytisknout Kontaci — PDF s účetními zápisy, kterými je doklad zaúčtovaný — a co na ní je. |
 | [Uzamčení období](uctarna/uzamceni-obdobi.md) | Jak po podání DPH uzamknout tvrzení nebo celý fiskální měsíc, co zámek zastaví, jak vypadá zamčený doklad a jak zámek zase sundat. |
 
+### Import dat
+
+| Stránka | Co v ní najdeš |
+|---------|----------------|
+| [Převodní můstek účtů](import-dat/prevodni-mustek.md) | Jak si před převodem z jiného systému ověřit mapu účtů — report ukáže obraty starých účtů ve zvoleném období seskupené podle nového účtu, co zůstalo nezmapované nebo se nepřevádí a jestli součty sedí se zdrojem. |
+
 <!-- OBSAH:END -->
 
 ---

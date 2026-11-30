@@ -2,9 +2,10 @@
 
 Jádro převodníku nad [surovou vrstvou](raw-layer.md) (#185 D5, D23, D29–D35,
 D38; zadání `tasks/import-maps-core.md`) a přehled převodu s úvodním
-nastavením (D40, D41; zadání `tasks/import-overview.md`) a položka stavového
-řádku „Převod dat“ (D36, D42; zadání `tasks/import-status-item.md`). Žije
-v doplňku `imports.core` ([README](../modules/imports/core/README.md)).
+nastavením (D40, D41; zadání `tasks/import-overview.md`), položka stavového
+řádku „Převod dat“ (D36, D42; zadání `tasks/import-status-item.md`)
+a převodní můstek účtů jako report (D43; zadání
+`tasks/import-account-bridge.md`). Žije v doplňku `imports.core` ([README](../modules/imports/core/README.md)).
 
 Surová vrstva drží snímek cizího systému. Převodník říká, **kam která hodnota
 zdroje patří**: konektor popíše, co zdroj má, obnova z toho založí mapy
@@ -385,6 +386,86 @@ trvalá a nastavení ano. Doplněk ji dodává bodem rozšíření `statusItems`
   (`config/statusTexts.jsonc`, úplnost hlídá `StatusTextsCatalogTest`).
 - Průběh přestavby (`progress`) přijde s přestavbou (D29, D37).
 
+### Převodní můstek účtů (D43)
+
+Účetní schvaluje mapu účtů nad **převodním můstkem**: obraty starých účtů
+ve zvoleném období seskupené podle **nového** účtu, na který je mapa
+posílá. Je to report doplňku `imports.core.accountBridge` — dostal tím
+panel s parametry, export do XLSX a CSV i čtení přes MCP bez vlastní
+obrazovky. Nic nezapisuje (D23); do „Dalšího kroku“ přehledu převodu
+nepatří, je to nástroj nad mapou.
+
+| Vlastnost | Hodnota |
+|-----------|---------|
+| deklarace | `config/reports.jsonc`, sekce `imports` (skupina Reporty v sekci Import dat), **`adminOnly`** ([reports.md](reports.md) §4) |
+| období | fiskální období **nového** zdroje dat; granularity rok, čtvrtletí, měsíc |
+| parametr `show` | `all` (výchozí) / `issues` — jen co není schválený převod na existující cíl |
+| sloupce | `turnover` (peníze, MD / D / zůstatek), `state` (stav položky mapy), `proposedBy` (druh návrhu) |
+| zdroj dat | surová vrstva a mapy, ne deník — výjimka „report nad vlastní evidencí“ ([reports.md](reports.md) §6) |
+
+**Období.** Builder vezme první a poslední den zvoleného období a obraty
+zdroje filtruje podle data. Bez fiskálních roků v novém zdroji dat období
+zvolit nejde — fiskální roky jsou první mapa ke schválení.
+
+**Výpočet** (`Reports\AccountBridgeBuilder`) — pro každý **otevřený** zdroj
+převodu:
+
+1. obraty účtů v období dodá konektor (`AccountTurnoverSource`, § 2) —
+   jeden agregační dotaz,
+2. položky mapy účtů (`accountsMapId()`) se načtou jedním dotazem
+   (`MapStore::entriesOf()`), názvy cílů jedním dotazem
+   (`TargetTables::names()`),
+3. řádky a kontroly složí čistý `Bridge\BridgeComposer`.
+
+Kam obrat patří, říká položka mapy:
+
+| Položka | Skupina |
+|---------|---------|
+| akce `map` | nový účet z `target_ref` |
+| akce `create` | přirozený klíč z `create_values` — účet se pod ním založí; název nese „(založí se)“ |
+| akce `skip` | „Nepřevádí se“ |
+| bez položky, stav `unmapped`, akce bez cíle | „Nezmapováno“ |
+
+**Řádky.** Mezisoučet nového účtu (`subtotal`, úroveň 1: `account` = číslo
+nového účtu, název z cílové tabulky) a pod ním staré účty (`detail`, úroveň
+2: `account` = klíč ve zdroji, název z popisu ve zdroji bez opakovaného
+čísla). Nové účty jdou podle čísla, za nimi skupiny „Nepřevádí se“
+a „Nezmapováno“ a řádek celkem. Identitu řádků nese `key`
+(`entry:<kód zdroje>:<klíč>`, `group:<kód zdroje>:…`), takže dva běhy jdou
+porovnat `report-diff`. Řádek starého účtu vede na svou položku mapy
+(`link` → `open_viewer` na `imports.core.mapEntries`).
+
+Při **více otevřených zdrojích** začíná každý nadpisovým řádkem (kód
+a název zdroje, bez hodnot), má vlastní řádek celkem a jeho zprávy nesou
+kód zdroje.
+
+**Zobrazení `issues`** skryje účty se schváleným převodem na existující
+cíl; skupiny „Nepřevádí se“ a „Nezmapováno“ zůstávají celé a řádek celkem
+sčítá, co je vidět. Kontroly se počítají vždy z úplných obratů.
+
+**Kontroly a zprávy** (D8 — nic se neopravuje potichu):
+
+| Kód | Závažnost | Kdy |
+|-----|-----------|-----|
+| `imports.bridge.unmapped` | varování | skupina „Nezmapováno“ má obrat — počet účtů a částky |
+| `imports.bridge.skippedWithTurnover` | varování | účet s obratem v období je „nepřevádět“ — nejspíš chyba mapy |
+| `imports.bridge.targetMissing` | varování | převod na cíl, který ve zdroji dat není |
+| `imports.bridge.unbalanced` | varování | součet MD a D zdroje se v období liší — vada zdrojových dat, kterou bude chtít vidět protokol převodu |
+| `imports.bridge.mapMissing` | info | mapa účtů ještě nebyla obnovena — všechny obraty jsou nezmapované |
+| `imports.bridge.noSnapshot`, `noConnector`, `notSupported` | info | zdroj nemá aktivní snímek, konektor, nebo konektor nemá rozhraní obratů — zdroj se přeskočí |
+| `imports.bridge.noSources` | info | žádný zdroj převodu není otevřený |
+| `imports.bridge.sourceFailed` | chyba | čtení obratů jednoho zdroje spadlo — report běží dál, čísla nejsou úplná; výjimka je v logu |
+| `imports.bridge.noDataSourceConfig` | chyba | runner nepředal konfiguraci zdroje dat |
+
+Zamčený zdroj převod ukončil a do můstku nepatří. Texty jsou v katalogu
+`imports.core.texts` (klíče `bridge.*`), názvy stavů a druhů návrhu
+z cfgItemů `imports.core.entryStates` a `entryProposers`.
+
+**Výkon.** Změřeno 2026-11-30 na vývojovém serveru nad syntetickým zdrojem
+s konektorem `testSystem` (1 500 účtů, 900 000 řádků deníku, z toho
+300 000 ve zvoleném roce): rok 0,7 s, čtvrtletí 0,4 s, měsíc 0,2 s. Na
+skutečném zdroji rozhoduje dotaz konektoru v `accountTurnovers()`.
+
 ## 8. Vztah k přestavbě
 
 `ds-reset` maže tabulky mimo `keepOnReset`. Zůstává evidence surové vrstvy
@@ -399,14 +480,18 @@ v seznamu ukáže červeně.
   modulů, pravidla definic map (i `optional`), pravidla návrhů, pořadí
   dalšího kroku a počty položek (`Overview/NextStepTest`), položka
   stavového řádku (`Status/ConversionStatusProviderTest` — bez tabulek,
-  jeden a více zdrojů, akce jen správci), deklarace doplňku a shoda
-  katalogů textů s fallbacky v PHP.
+  jeden a více zdrojů, akce jen správci), složení převodního můstku
+  (`Bridge/BridgeComposerTest` — všechny akce a stavy, skupiny, kontroly,
+  zobrazení `issues`), deklarace doplňku a shoda katalogů textů
+  s fallbacky v PHP.
 - `tests/Integration/Imports/MapRefreshTest`, `MapDecisionsTest`,
   `ImportUiTest`, `ImportOverviewTest` (další krok v jednotlivých stavech,
   taby Roky a Mapy, detail bez snímku, bez konektoru a při chybě
   konektoru), `SourceSetupTest` (úvodní nastavení včetně vrácení transakce),
   `ConversionStatusItemTest` (položka stavového řádku: zamčený zdroj
-  a zdroj po `raw-drop` ji nedrží)
+  a zdroj po `raw-drop` ji nedrží), `AccountBridgeReportTest` (převodní
+  můstek přes `ReportRunner`: součty roku a čtvrtletí, „založit“ po
+  schválení, kontroly, přeskočené zdroje, chyba jednoho zdroje, export)
   — nad syntetickým snímkem (`tests/Fixtures/raw/converter*.sql`)
   a konektorem `testSystem` z fixture modulu
   `tests/Fixtures/modules/test/importConnector`. Potřebují zdroj dat třídy

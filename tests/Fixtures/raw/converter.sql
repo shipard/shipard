@@ -101,7 +101,8 @@ CREATE TABLE `journal` (
     `debit` decimal(12,2) NOT NULL DEFAULT 0,
     `credit` decimal(12,2) NOT NULL DEFAULT 0,
     PRIMARY KEY (`id`),
-    KEY `idx_date` (`doc_date`)
+    KEY `idx_date` (`doc_date`),
+    KEY `idx_account` (`account`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 INSERT INTO `journal` VALUES
     (1,'2022-03-10',1,1000.00,0.00),
