@@ -168,7 +168,7 @@ http://{ip-adresa}/{ds-id}/api/v1/{tabulka}
 | `POST` | `/api/v1/_auth/password/reset` | Nastavení hesla tokenem z mailu (reset i pozvánka) — **veřejné** |
 | `POST` | `/api/v1/_auth/password/change` | Změna hesla — `{currentPassword, newPassword}` (session) |
 | `POST` | `/api/v1/_users/{id}/invite` | Poslání pozvánkového mailu (admin, session) |
-| `POST` | `/api/v1/_devices/challenge` | Výzva pro podpis zařízení — `{deviceId, purpose}`; účel `register` jen se session administrátora, ostatní jen registrovanému aktivnímu zařízení, **bez session** ([native-bridge.md](native-bridge.md) §7.2) |
+| `POST` | `/api/v1/_devices/challenge` | Výzva pro podpis zařízení — `{deviceId, purpose}`; účel `register` jen se session administrátora, ostatní jen registrovanému aktivnímu zařízení, **bez session** — přihlášení je u této routy nepovinné ([native-bridge.md](native-bridge.md) §7.2, [auth.md](auth.md) → Výjimky) |
 | `POST` | `/api/v1/_devices/register` | Registrace zařízení nativní aplikace (session administrátora, podpis v těle) — 201 |
 | `GET` | `/api/v1/_devices/self` | Stav registrace zařízení — **bez session**, ověření podpisem v hlavičkách `X-Shipard-*` |
 | `PUT` | `/api/v1/_devices/self/peripherals` | Hlášení periferií zařízení — **bez session**, ověření podpisem |
@@ -215,7 +215,7 @@ s neprázdným `navSection`, sekce = součet + max severity. Odpověď
 `{}`. Detaily [docs/dashboard.md](dashboard.md) §7.
 
 **`GET /_ui/status-items`** — položky stavového řádku (#128 D6). Jen
-přihlášený uživatel (anonym 401 — kontroluje controller), povolené i ve
+přihlášený uživatel (bez přihlášení 401), povolené i ve
 zdroji dat jen ke čtení. Sbírá poskytovatele aktivních modulů
 (`statusItems` v `module.jsonc`, `StatusItemCollector` s izolací per
 poskytovatel). Odpověď `{"items": [{id, group, tone, icon, label, text,
@@ -454,6 +454,10 @@ návrh jen pro účty s právě jedním štítkem v nabídce (kolizní účty ne
 hromadně otaguje položky (merge s existujícími štítky, zápis přes
 `ItemDocument`); odpověď `{updated, failed}`.
 
+**Veřejné endpointy** jsou jen ty, které `AuthMiddleware` vyjmenuje —
+úplný výčet s důvody je v [docs/auth.md](auth.md) → Přihlášení v API je
+fail-closed. Všechno ostatní vrací bez přihlášení 401.
+
 **Veřejné `/_auth/oidc` endpointy:** všechny tři OIDC routy jsou výjimky
 z autentizace (`AuthMiddleware::isExempt()`) — celý flow běží před vznikem
 tokenu. `start` a `exchange` sdílí login-class rate limit (10/min/IP);
@@ -669,6 +673,17 @@ Vrátí pouze vybrané sloupce. Sloupec `id` je vždy zahrnut, i když není uve
 
 ## 6. Autentizace
 
+**Přihlášení je povinné.** Požadavek bez hlavičky `Authorization` (nebo
+s prázdným Bearer) vrací `401 UNAUTHORIZED` u každé routy kromě výslovně
+vyjmenovaných výjimek — přihlášení (`/_auth/login`, `/_auth/oidc/*`),
+zapomenuté heslo (`/_auth/password/forgot`, `/reset`), veřejné `/_app/info`,
+`/_app/manifest` a čtení brandingu, podepsaná volání zařízení
+(`/_devices/self…`, `/_devices/printer-profiles`), protokolové endpointy
+hostingu a OpenAPI specifikace při `openApiPublic`. `POST
+/_devices/challenge` má přihlášení nepovinné. Nová routa je bez přihlášení
+zavřená; výčet výjimek, důvody a postup přidání výjimky jsou
+v [docs/auth.md](auth.md) → Přihlášení v API je fail-closed.
+
 API podporuje dva způsoby autentizace.
 
 ### API klíče
@@ -755,7 +770,8 @@ Server rozpozná typ tokenu podle prefixu:
 - `shpd_ak_` → vyhledání v `core_system_api_keys`
 - `shpd_st_` → vyhledání v `core_system_sessions`
 
-Neplatný nebo expirovaný token → `401 Unauthorized`.
+Neplatný nebo expirovaný token → `401 Unauthorized`; chybějící hlavička
+nebo prázdný Bearer mimo výjimky také.
 
 ### Tabulka `core_system_api_keys`
 
@@ -1177,7 +1193,7 @@ public/index.php                # Front controller
 nginx → public/index.php
   → Resolve data source (subdoména → domains.json → DS config)
   → CorsMiddleware (OPTIONS → okamžitá odpověď)
-  → AuthMiddleware (ověření tokenu, výjimka pro login/openapi)
+  → AuthMiddleware (ověření tokenu; bez přihlášení 401 mimo vyjmenované výjimky)
   → RateLimitMiddleware
   → Router (URL → controller + akce + parametry)
   → Controller (CrudController / MetaController / AuthController / OpenApiController)

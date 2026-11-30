@@ -46,9 +46,10 @@ s `isError: true` a textovým `content`, ať na to LLM umí zareagovat.
 
 ## 2. Autentizace a scoping
 
-- `AuthMiddleware` vrací bez tokenu `AuthContext::anonymous()` (nezamítá);
-  vynucení přihlášení je proto na `McpController` — bez autentizace vrací
-  HTTP 401 (transport-level, před JSON-RPC).
+- Požadavek bez tokenu odmítne už `AuthMiddleware` — `/_mcp` není mezi
+  výjimkami (`docs/auth.md` → Přihlášení v API je fail-closed). Odpověď je
+  HTTP 401 (transport-level, před JSON-RPC); kontrola v `McpController`
+  zůstává jako druhá pojistka.
 - v1 přijímá oba typy tokenu (`shpd_ak_` API klíč i `shpd_st_` session). MCP
   OAuth pro cizí klienty je odložený.
 - **DS scoping je automatický.** Zdroj dat je resolvnutý z hostu/cesty před

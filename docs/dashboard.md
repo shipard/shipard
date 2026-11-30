@@ -1073,8 +1073,10 @@ frontend/src/components/dashboard/
 │                           $state), akce; bez headline fallback title/subtitle
 ├── FeedCardAttachment.svelte — chip přílohy s ikonou typu (PDF/obrázek/soubor,
 │                           bez mini náhledu): klik otevře v nové záložce
-│                           (PDF/obrázky inline, jinak download), hover
-│                           náhled (jen hover zařízení); „+N" nad strop 3
+│                           (PDF/obrázky, jinak stažení), hover náhled
+│                           (jen hover zařízení); soubor i náhled přes
+│                           fetch a object URL (utils/attachmentObjects.js,
+│                           docs/frontend.md → Soubory z API); „+N" nad strop 3
 │                           je syntetická open_detail akce (náhled zprávy)
 ├── RejectReasonPrompt.svelte — sdílený prompt na důvod (feed i ViewerDetail)
 ├── QueueCategoriesPrompt.svelte — předkrok průchodu frontou (§6.6):

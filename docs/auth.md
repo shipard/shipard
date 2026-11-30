@@ -16,6 +16,93 @@ Session mechanika (`shpd_st_`, 24 h TTL, refresh s rotací, logout,
 session vznikne. Mintování a invalidaci session drží `SessionService`
 (`src/Api/SessionService.php`), který nově plní i `ip_address`.
 
+## Přihlášení v API je fail-closed
+
+Požadavek **bez hlavičky `Authorization`** (nebo s prázdným Bearer) projde
+jen na routu, kterou `AuthMiddleware` výslovně vyjmenuje. Každá jiná routa —
+i nově přidaná — vrací `401 UNAUTHORIZED` („Authentication required“) už
+v middlewaru: dřív než controller, než kontrola zdroje dat jen ke čtení
+i než limit požadavků. Kontroly přihlášení v controllerech zůstávají jako
+druhá pojistka, ne jako jediná bariéra.
+
+Middleware zná dva seznamy dvojic controller / akce:
+
+- **výjimky** (`AuthMiddleware::EXEMPT`, čte `exemptRoutes()`) — hlavička se
+  u nich nečte vůbec, controller dostane anonymní kontext i s vadnou
+  hlavičkou;
+- **nepovinné přihlášení** (`AuthMiddleware::OPTIONAL`, čte
+  `optionalAuthRoutes()`) — bez hlavičky anonymní kontext, s hlavičkou se
+  ověří jako všude jinde.
+
+| Hlavička `Authorization` | Výjimka | Nepovinné přihlášení | Ostatní routy |
+|---|---|---|---|
+| chybí, prázdný Bearer | anonymní kontext | anonymní kontext | **401** |
+| jiný tvar než `Bearer …` | anonymní kontext | 401 | 401 |
+| token (`shpd_st_`, `shpd_ak_`) | anonymní kontext | ověří se | ověří se |
+
+Prázdný Bearer je i holé `Bearer` — webový server koncové mezery hlavičky
+ořezává.
+
+### Výjimky
+
+| Routy | Cesta | Proč jdou bez přihlášení |
+|---|---|---|
+| `auth.login`, `auth.oidcStart`, `auth.oidcCallback`, `auth.oidcExchange` | `/_auth/login`, `/_auth/oidc/*` | přihlášení teprve vzniká |
+| `password.forgot`, `password.reset` | `/_auth/password/forgot`, `/reset` | zapomenuté heslo a pozvánka — uživatel session nemá |
+| `app.info`, `app.manifest`, `app.brandingGet` | `/_app/info`, `/_app/manifest`, `GET /_app/branding/{slot}` | přihlašovací obrazovka, favicon a manifest PWA; nesmí nést nic citlivého |
+| `openapi.spec` | `/_openapi.json` | jen při `api.openApiPublic` zdroje dat |
+| `devices.self`, `devices.peripherals`, `devices.printerProfiles` | `/_devices/self`, `/_devices/self/peripherals`, `/_devices/printer-profiles` | podepsaná volání zařízení — ověřuje `DevicesController` podpisem výzvy (`docs/native-bridge.md` §7.2) |
+| `hostingOidc.discovery`, `jwks`, `authorize`, `token` | `/_hosting/oidc/*` | protokolové endpointy OIDC OP; `approve` výjimkou **není** (session uživatele) |
+| `hostingServer.reconcile`, `queue`, `confirm`, `stats` | `/_hosting/server/*` | klíč serveru `shpd_hk_` ověřuje `HostingServerController` |
+| `hostingMail.lookup` | `/_hosting/mail/lookup` | klíč routeru `shpd_hk_` ověřuje `HostingMailController` |
+| `hostingAiGateway.messages` | `/_hosting/ai-gw/*` | token gateway `shpd_gw_` ověřuje `HostingAiGatewayController` |
+
+**Nepovinné přihlášení** má jediná routa: `devices.challenge`
+(`POST /_devices/challenge`). Podepsané účely výzvy session nenesou, ale
+účel `register` posílá webová aplikace se session administrátora
+a controller ji potřebuje vidět — prostá výjimka by hlavičku zahodila
+a registrace zařízení by skončila 401.
+
+Výjimka neznamená „bez ověření“: každá z těchto rout se buď ověřuje jinak
+(podpis, klíč serveru, token gateway), nebo vrací jen to, co smí vidět
+kdokoli. Anonymní požadavky počítá limit požadavků podle IP adresy
+(`docs/rest-api.md` → Rate limiting).
+
+### Jak se přidává výjimka
+
+Nová routa je bez přihlášení zavřená a nic dalšího k tomu není potřeba.
+Výjimka je vědomé rozhodnutí, ne oprava hlášení 401:
+
+1. **Rozhodnutí** zapsané v tasku nebo issue: proč routa session ani API
+   klíč nést nemůže a čím se volající ověřuje místo toho (nebo proč odpověď
+   smí vidět kdokoli).
+2. Řádek v `AuthMiddleware::EXEMPT` (případně `OPTIONAL`) s komentářem.
+3. Úprava očekávaného výčtu v `AuthMiddlewareTest::
+   testExemptRoutesAreAnExplicitList` — test porovnává celý seznam, bez
+   úpravy spadne.
+4. Řádek v tabulce výše a v `docs/rest-api.md`.
+5. Zvážit vlastní bucket v `RateLimitMiddleware` (anonymní limit je 60
+   požadavků za minutu na IP adresu) a verdikt v `ReadOnlyPolicy`.
+
+`AuthMiddlewareTest` zároveň drží reprezentativní cesty všech skupin Routeru
+(přes skutečný `Router::resolve()`), které bez přihlášení musí vracet 401.
+
+### Soubory z API ve frontendu
+
+K adrese v `<img src>`, `<a href>`, `<iframe src>` ani `window.open`
+prohlížeč hlavičku `Authorization` nepřipojí. Soubory z API (přílohy, tisky,
+exporty reportů, avatar) se proto stahují přes `fetch` s hlavičkou
+(`getBlob()` v `api/client.js`) a zobrazují z object URL — bez cookies a bez
+podepsaných adres. Adresa API smí do takového atributu jen u výjimek
+(branding, start OIDC); hlídá to `frontend/tests/Unit/apiUrlUsage.test.mjs`.
+Viz `docs/frontend.md` → Soubory z API.
+
+### Ruční volání API
+
+`curl` bez hlavičky vrátí mimo výjimky 401 i na vývojovém serveru. Token pro
+ruční volání vytiskne `shpd-ds auth-emergency-login` (viz Break-glass),
+strojové integrace používají API klíč.
+
 ## Auth politika per DS
 
 `config/main.json`, volitelný klíč `auth`. Bez něj platí dnešní chování
@@ -488,6 +575,8 @@ curl -si "http://127.0.0.1/{ds-id}/api/v1/_auth/oidc/start?provider=keycloak-dev
 
 | Soubor | Role |
 |--------|------|
+| `src/Api/Middleware/AuthMiddleware.php` | Ověření tokenu, fail-closed bez přihlášení, seznam výjimek (`EXEMPT`, `OPTIONAL`) |
+| `tests/Unit/Api/Middleware/AuthMiddlewareTest.php` | Výčet výjimek jako výslovné očekávání, chráněné cesty všech skupin Routeru |
 | `src/Api/SessionService.php` | Mintování/invalidace `shpd_st_` sessions (login, OIDC, break-glass) + hromadné invalidace (reset/change) |
 | `src/Core/Auth/AuthTokenService.php` | Jednorázové tokeny pozvánka/reset (hash v DB, single-use) |
 | `src/Core/Auth/PasswordPolicy.php` | Politika hesel (≥12 znaků, ≠ login) |

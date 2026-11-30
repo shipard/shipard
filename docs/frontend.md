@@ -81,6 +81,8 @@ frontend/
 │   │   │   ├── Icon.svelte             # Univerzální ikona (inline SVG z FA definition)
 │   │   │   ├── Popover.svelte          # Plovoucí panel ukotvený k prvku (dočasná vrstva: klik mimo zavírá, Esc přes zásobník vrstev)
 │   │   │   ├── KebabMenu.svelte        # Tlačítko ⋮ s bublinou akcí (jediný kebab aplikace, #155 D114)
+│   │   │   ├── AttachmentThumb.svelte  # Náhled přílohy — <img> z object URL, načítá se až poblíž viewportu
+│   │   │   ├── AttachmentFile.svelte   # Původní soubor přílohy jako object URL pro <iframe> / <img> (snippet children(url))
 │   │   │   └── Modal.svelte
 │   │   ├── chrome/                     # Primitivy aplikačního chrome — shelly je komponují
 │   │   │   ├── NavTree.svelte          # Rekurzivní renderer navigačního stromu
@@ -118,6 +120,9 @@ frontend/
 │   │       ├── FormRenderer.svelte     # Generický formulář z metadat
 │   │       └── FormDialog.svelte       # Modal wrapper pro FormRenderer
 │   ├── utils/
+│   │   ├── attachmentObjects.js        # Object URL příloh na jednom místě — cache náhledů, stažení, nová záložka (viz Soubory z API)
+│   │   ├── objectUrlCache.js           # Čistá LRU cache object URL s mezí počtu i velikosti
+│   │   ├── attachmentTypes.js          # opensInTab() — co se smí otevřít v nové záložce z blob: adresy
 │   │   ├── layerStack.js               # Zásobník vrstev — openLayer(), jediný posluchač Esc (#160 D121), dočasnost vrstvy a příznak data-transient-layer (D124)
 │   │   ├── navTree.js                  # Čisté helpery nad navigačním stromem (flattenLeaves, findLeafById, findRootSectionId)
 │   │   └── shell.js                    # resolveShell + normalizace hodnot shellu (KNOWN_SHELLS)
@@ -429,6 +434,10 @@ Token má prefix `shpd_st_`, expirace 24h, uložen v `core_system_sessions`.
 ### Bezpečnost
 
 - Token v `localStorage` (přijatelné pro session token s expirací)
+- Token jde jen hlavičkou `Authorization` — žádné cookies ani token v adrese.
+  API bez hlavičky vrací 401 (`docs/auth.md` → Přihlášení v API je
+  fail-closed), proto se soubory z API nenačítají adresou v `src` / `href`
+  (níže → Soubory z API)
 - Automatický refresh při 401 s retry původního requestu
 - Logout vyčistí `localStorage`
 - HTTPS v produkci
@@ -1657,6 +1666,51 @@ focus stavy) je v [`design-system.md`](design-system.md).
 - Automatický 401 → refresh → retry
 - Chyby přes return value, ne exceptions
 - **Envelope konvence:** všechny odpovědi mají tvar `{ success, data, meta? }` nebo `{ success, error }`. Data jsou vždy v `res.data`, nikdy přímo v `res`. Např. `res.data.formDefinition`, ne `res.formDefinition`.
+
+### Soubory z API
+
+K adrese v `<img src>`, `<a href>`, `<iframe src>` ani `window.open`
+prohlížeč hlavičku `Authorization` nepřipojí a API bez ní vrací 401. Soubor
+z API se proto **vždy stáhne přes `getBlob()`** (`api/client.js` — hlavička,
+obnova tokenu při 401) a zobrazí nebo uloží z object URL:
+
+| Co | Jak |
+|---|---|
+| Náhled přílohy | `ui/AttachmentThumb.svelte` (`id`, `width`, `fit`, `icon`, `lazy`) — načte se, až je prvek poblíž viewportu; během načítání točítko, při chybě ikona typu |
+| PDF v `<iframe>`, obrázek v plné velikosti | `ui/AttachmentFile.svelte` — object URL předá snippetu `children(url)`, uvolní ho při změně přílohy i při zániku |
+| Stažení přílohy | `downloadAttachment(att)` → `saveBlob()` z `utils/download.js` pod názvem přílohy |
+| Otevření v nové záložce | `openAttachment(att)` — volat přímo z obsluhy kliknutí |
+| Tisk, export reportu | `getBlob()` + object URL v komponentě (`viewer/PrintPreviewDialog.svelte`) / `saveBlob()` |
+| Avatar | `stores/avatar.svelte.js` |
+
+Pravidla object URL drží `utils/attachmentObjects.js`:
+
+- **Náhledy** žijí v cache podle `id:šířka` (`utils/objectUrlCache.js`, LRU,
+  nejvýš 300 položek nebo 64 MB); při vyřazení se URL uvolní. Cache se celá
+  zahodí při odhlášení (`authStore.clearAuth()`) — další přihlášený ve
+  stejné záložce nesmí dostat cizí náhled podle čísla přílohy.
+- **Plný soubor** drží URL jen po dobu zobrazení; uvolňuje ho ten, kdo si ho
+  vyžádal (`AttachmentFile`).
+- **Nová záložka**: okno se otevírá synchronně v kliknutí (po `await` by ho
+  prohlížeč zablokoval jako vyskakovací), adresa se nastaví po načtení
+  blobu a URL se uvolní se zpožděním. Kde okno otevřít nejde (aplikace na
+  Macu, blokování oken), soubor se stáhne. Záložka má adresu `blob:`, ne
+  název souboru.
+- **V nové záložce se otevírá jen PDF a rastrové obrázky**
+  (`opensInTab()` v `utils/attachmentTypes.js`) — stránka z adresy `blob:`
+  běží v originu aplikace, takže HTML nebo SVG by se dostalo k session.
+  Rozhoduje typ staženého souboru, ne údaj ze seznamu; ostatní typy se
+  stahují.
+
+Odkaz na soubor je proto **tlačítko s obsluhou kliknutí**, ne `<a href>`.
+
+Adresa API smí do `src` / `href` / navigace jen u výjimek z přihlášení:
+`brandingUrl()` (logo a ikona před přihlášením) a `oidcStartUrl()` (start
+OIDC). Hlídá to `tests/Unit/apiUrlUsage.test.mjs` v `npm test`: z `api/*.js`
+se neexportuje stavitel adresy (`…Url`), cestu `/_attachments/` zná jen
+`api/attachments.js` a `API_BASE_URL` se mimo `api/` neimportuje — vždy
+kromě vyjmenovaných výjimek s důvodem. Pole `thumbnail_url` v odpovědi
+seznamu příloh frontend do `src` nedává.
 
 ### Pojmenování
 

@@ -608,6 +608,13 @@ aktivnímu zařízení, bez session — jinak `DEVICE_UNKNOWN` nebo
 `DEVICE_REVOKED` a výzva nevznikne. Šestá nevyužitá výzva zařízení končí
 `RATE_LIMITED`.
 
+Přihlášení je u výzvy **nepovinné** (`AuthMiddleware::OPTIONAL`,
+`docs/auth.md` → Výjimky): bez hlavičky `Authorization` ji server přijme
+anonymně, s hlavičkou ji ověří — neplatná nebo prošlá session je 401 i tady.
+Aplikace proto k podepsaným účelům hlavičku neposílá. Podepsaná volání
+(`self`, `printer-profiles`, `peripherals`) hlavičku nečtou vůbec;
+`/_devices/register` bez session administrátora končí 401 už v middlewaru.
+
 **`POST /_devices/register`** — registrovat smí ve verzi 1 jen
 administrátor zdroje dat. Tělo:
 

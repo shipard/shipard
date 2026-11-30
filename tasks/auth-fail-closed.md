@@ -1,6 +1,6 @@
 # Přihlášení v API fail-closed — bez hlavičky jen výjimky (bezpečnostní oprava)
 
-**Stav:** částečně — kroky 1 a 2 hotové 2026-11-30 (přílohy přes `fetch`, middleware fail-closed); ověřeno: body 1–3 na zdroji dat `free`, proklikání sady s přihlášením (`dataset-e2e`, 20 karet), v headless prohlížeči feed, mřížka a panel příloh; zbývá krok 3 (dokumentace), ověření v Chromu / Safari / aplikaci na Macu (body 4–6) a nasazení; veřejná issue až po nasazení (D5)
+**Stav:** částečně — kód, testy a dokumentace hotové 2026-11-30 (3 commity); ověřeno: body 1–3 na zdroji dat `free`, proklikání sady s přihlášením (`dataset-e2e`, 20 karet), v headless prohlížeči feed, mřížka a panel příloh; zbývá ruční ověření v Chromu / Safari / aplikaci na Macu (body 4–6: nová záložka, obnova tokenu, odhlášení, simulace mostu) a nasazení; veřejná issue až po nasazení (D5)
 
 > Task pro Claude Code (3 commity). **Bezpečnostní oprava — přednost před
 > ostatními tasky.** Pořadí commitů je záměrné: nejdřív frontend (přílohy
@@ -213,9 +213,10 @@ Na vývojovém serveru ve zdroji dat `free`:
 - [x] middleware bez hlavičky a s prázdným Bearer vrací 401 mimo výjimky;
       `devices.challenge` je výjimka, `register` dál jen se session
       administrátora — testy
-- [ ] komentáře a dokumentace podle kroků 2 a 3
-- [ ] ověřeno podle oddílu Ověření (body 1–6)
-- [ ] celá sada PHPUnit, `npm test`, `npm run build` a kontroly lokálně
+- [x] komentáře a dokumentace podle kroků 2 a 3
+- [ ] ověřeno podle oddílu Ověření (body 1–6) — body 1–3 hotové;
+      body 4–6 v prohlížeči zbývají člověku
+- [x] celá sada PHPUnit, `npm test`, `npm run build` a kontroly lokálně
       zelené
 
 ## Mimo rozsah
