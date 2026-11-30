@@ -9,6 +9,7 @@ use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\TableDefinition;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Module\ModuleClassLoader;
+use Shipard\Core\Module\ModuleDefinition;
 use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Module\ModuleResolver;
@@ -100,6 +101,29 @@ trait UiExtensionFixtures
             $modules,
             $errors,
         ));
+    }
+
+    /**
+     * Registr jen s dekorátory řádků nad fixturovou tabulkou — pro testy
+     * pořadí a selhání poskytovatele.
+     *
+     * @param list<array{0: string, 1?: int}> $classes krátké jméno fixturové třídy + volitelné pořadí
+     */
+    private function rowDecorators(array $classes): ModuleUiExtensions
+    {
+        $registrations = [];
+        foreach ($classes as $entry) {
+            $reg = ['table' => self::UI_TABLE, 'class' => self::UI_NAMESPACE . $entry[0]];
+            if (isset($entry[1])) {
+                $reg['order'] = $entry[1];
+            }
+            $registrations[] = $reg;
+        }
+        return ModuleUiExtensions::fromModules([ModuleDefinition::fromArray([
+            'id' => 'test.uiExtensions',
+            'name' => 'addon',
+            'rowDecorators' => $registrations,
+        ])]);
     }
 
     /**

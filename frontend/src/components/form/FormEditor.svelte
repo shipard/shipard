@@ -10,6 +10,7 @@
   import { translateError } from '../../i18n/errors.js';
   import { FORM_DATA_CONTEXT } from './formContext.js';
   import { multiLookupErrorColumn, joinFieldError, sameList } from '../../utils/multiLookup.js';
+  import { mergeWarnings, closesAfterTransition, withWarnings } from '../../utils/formWarnings.js';
 
   let {
     table,
@@ -394,17 +395,7 @@
       const data = { ...sanitizeFormData(formData), docState: targetState };
       const res = await post(`/_ui/form/${tbl}/save`, data);
       if (res?.success) {
-        captureWarnings(res.data);
-        onSaved?.(res.data);
-        if (closeForm) {
-          // Zavření obejde dirty check — data byla právě uložena. Bypass je nutný,
-          // protože Svelte 5 reaktivita je asynchronní a FormDialog ještě nevidí
-          // aktualizovaný isDirty stav.
-          onClose?.({ force: true });
-        } else {
-          currentId = res.data?.id ?? null;
-          await loadForm(tbl, currentId);
-        }
+        await finishTransition(tbl, res.data, mergeWarnings(res.data?.warnings), closeForm);
       } else if (res?.error?.code === 'VALIDATION_ERROR' && res?.error?.details) {
         applyValidationErrors(res.error.details);
       } else {
@@ -415,9 +406,14 @@
       // stavu (typicky Opravit ze stavu V pořádku) by celý formulář server
       // odmítl 422 DOCUMENT_READONLY — ukládají se jen odemčené sloupce,
       // a to jen když se změnily; jinak se rovnou přechází.
+      // Varování z uložení dat se nezahazují — po přechodu se sloučí
+      // s varováními přechodu (#180 D2).
+      let saveWarnings = [];
       if (!isReadOnly || isDirty) {
-        const saveRes = await put(`/_ui/form/${table}/save/${currentId}`, savePayload());
-        if (!saveRes?.success) {
+        const saveRes = await put(`/_ui/form/${tbl}/save/${currentId}`, savePayload());
+        if (saveRes?.success) {
+          saveWarnings = saveRes.data?.warnings;
+        } else {
           if (saveRes?.error?.code === 'VALIDATION_ERROR' && saveRes?.error?.details) {
             applyValidationErrors(saveRes.error.details);
           } else {
@@ -430,16 +426,9 @@
       // Přechod stavu (DRUHÝ PUT). Dřív tahle větev rozbalování `error.details`
       // přeskakovala — validace naostro (newState !== oldState) tak skončila jen
       // generickým „Validace selhala". Teď používá stejný helper jako ostatní větve.
-      const res = await put(`/_ui/form/${table}/save/${currentId}`, { docState: targetState });
+      const res = await put(`/_ui/form/${tbl}/save/${currentId}`, { docState: targetState });
       if (res?.success) {
-        captureWarnings(res.data);
-        onSaved?.(res.data);
-        if (closeForm) {
-          // Zavření obejde dirty check — data byla právě uložena.
-          onClose?.({ force: true });
-        } else {
-          await loadForm(table, currentId);
-        }
+        await finishTransition(tbl, res.data, mergeWarnings(saveWarnings, res.data?.warnings), closeForm);
       } else if (res?.error?.code === 'VALIDATION_ERROR' && res?.error?.details) {
         applyValidationErrors(res.error.details);
       } else {
@@ -448,6 +437,28 @@
     }
 
     saving = false;
+  }
+
+  // Závěr úspěšného přechodu stavu, společný novému i existujícímu záznamu.
+  // `merged` jsou varování všech odpovědí přechodu (#180 D2); rodič je dostane
+  // v záznamu, aby se podle nich mohl rozhodnout (FormSubTable nechá dialog
+  // otevřený). Přechod s `closeForm` formulář zavře jen bez varování (D1) —
+  // s varováním zůstane otevřený v novém stavu a banner přežije načtení
+  // (`loadForm()` varování nemaže); uživatel zavře sám.
+  async function finishTransition(tbl, record, merged, closeForm) {
+    warnings = merged;
+    onSaved?.(withWarnings(record, merged));
+    if (closesAfterTransition(closeForm, merged)) {
+      // Zavření obejde dirty check — data byla právě uložena. Bypass je nutný,
+      // protože Svelte 5 reaktivita je asynchronní a FormDialog ještě nevidí
+      // aktualizovaný isDirty stav.
+      onClose?.({ force: true });
+      return;
+    }
+    // Nový záznam potřebuje id z odpovědi dřív, než se načte — jinak by se
+    // načetl prázdný nový formulář. Po načtení formulář není dirty.
+    currentId = record?.id ?? currentId;
+    await loadForm(tbl, currentId);
   }
 
   // ── Tab error detection ─────────────────────────────────────────────────────

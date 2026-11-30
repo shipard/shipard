@@ -13,7 +13,7 @@ use Shipard\Core\Viewer\RowDecorator;
 /**
  * Rozšíření UI cizích tabulek z modulů zdroje dat (#172 D16–D19): taby
  * a štítky detailu (`detailExtensions`), záložky formuláře (`formTabs`),
- * štítky řádku seznamu (`rowDecorators`) a akce záznamu s obsluhou
+ * štítky řádku seznamu a stromu (`rowDecorators`) a akce záznamu s obsluhou
  * v modulu (`recordActions`, #172 D12).
  *
  * Staví se z **resolvovaných** modulů — tedy jen z modulů aktivních ve

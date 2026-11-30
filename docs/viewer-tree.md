@@ -136,8 +136,14 @@ a `filter[…]` jako jinde; `page` a `sort` se nečtou.
 ```
 
 - řádek bez `icon` dostane ikonu vieweru jako v seznamu
+- štítky řádku z modulů (`rowDecorators`, #187): po vykreslení uzlů zavolá
+  controller každý dekorátor tabulky **jednou pro celý strom** — s řádky
+  všech uzlů odpovědi, vybraných i předků v kontextu — a spany přidá na
+  konec stromové buňky (`cells[<první sloupec>]`, `RowDecorations::
+  applyToTreeCell()`). Viewer bez tabulky a strom bez sloupců štítky nemá
 - víc vybraných uzlů než strop → `{"rows": [], "hasMore": false, "tooMany": true}`.
-  Do stropu se počítají jen vybrané uzly, předci jako kontext ne
+  Do stropu se počítají jen vybrané uzly, předci jako kontext ne; dekorátory
+  se nad stropem nevolají
 - `layout=tree` na vieweru bez stromu → `400 LAYOUT_NOT_SUPPORTED`
 
 ## 4. Předci jako kontext (D21)
@@ -176,6 +182,10 @@ Dostává všechny řádky, sloupce, vybraný řádek a stav rozbalení
   (tlačítko s `aria-expanded` a popiskem Rozbalit / Sbalit; uzel bez dětí
   má mezeru stejné šířky), ikona, název; sbalený uzel s dětmi má šedě
   počet podřízených. Ostatní buňky přes sdílené `viewerSpans.js`
+- **spany stromové buňky**: `{text, class?}` třídami `shpd-tree__span--*`
+  (stejná sada jako řádek seznamu), `{text, badge}` přes `SpanBadge`; mezi
+  spany je mezera, ne oddělovač ` · `. Stejně se kreslí štítky z modulů
+  (§ 3.3), na počítači i na telefonu
 - **šířky sloupců**: tabulka má pevné rozvržení (`table-layout: fixed`) —
   sloupec s `width` ji opravdu dostane, sloupec bez šířky (stromový
   s `grow`) bere zbytek, nejmíň `14rem`; pod tím se strom roluje do
@@ -262,6 +272,16 @@ příliš mnoho na strom…“) — komponenta neví, co viewer ukazuje.
 
 Vzor: `modules/base/places/src/PlacesViewer.php`.
 
+**Štítky z modulů.** Strom dostává štítky řádků z modulů (`rowDecorators`,
+`docs/modules.md` kap. 5) sám — viewer pro to nic nedělá a o modulu neví.
+Spany dekorátoru skončí na konci stromové buňky, za tím, co do ní dal
+`renderTreeRow()` (název, štítek stavu). Dvě věci, na které má viewer
+vliv: stromová buňka je **první sloupec** `getTreeOptions()['columns']`,
+a dekorátor dostává řádky tak, jak je vrátily `selectTreeRows()`
+a `selectTreeRowsByIds()` — obě metody proto mají vracet tytéž sloupce
+(společný SELECT z bodu 2 a 3), jinak dekorátor u předků v kontextu uvidí
+jiný řádek než u vybraných uzlů.
+
 ## 7. Mimo rozsah
 
 Přetahování myší (změna rodiče a pořadí, #169 D12 — druhá fáze); klávesová
@@ -274,7 +294,8 @@ paměť rozbalení; líné načítání větví.
 |---|---|
 | `src/Core/Viewer/TableViewer.php` | metody § 3.1, `TREE_MAX_NODES` |
 | `src/Core/Viewer/TreeRowsBuilder.php` | skládání stromu |
-| `src/Api/Controller/ViewerController.php` | meta `tree`, `rows` s `layout=tree`, `tooMany` |
+| `src/Api/Controller/ViewerController.php` | meta `tree`, `rows` s `layout=tree`, `tooMany`, volání dekorátorů řádků |
+| `src/Core/Viewer/RowDecorations.php` | štítky z modulů do stromové buňky (`applyToTreeCell()`) |
 | `frontend/src/components/viewer/ViewerTree.svelte` | strom |
 | `frontend/src/components/viewer/Viewer.svelte` | layout, rozbalení, akce řádku, přepínač |
 | `frontend/src/utils/viewerTree.js`, `viewerLayoutPick.js`, `viewerTreeState.js` | čisté funkce a paměť |

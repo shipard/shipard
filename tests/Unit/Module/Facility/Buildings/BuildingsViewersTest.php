@@ -310,11 +310,11 @@ class BuildingsViewersTest extends TestCase
             [
                 [
                     'place' => 'Kancelář 201', 'location' => 'Areál › A › Křídlo B',
-                    '_action' => ['id' => 'openPlace', 'kind' => 'open_detail', 'target' => ['viewerId' => 'base.places.places', 'recordId' => 201]],
+                    '_action' => ['id' => 'openPlace', 'kind' => 'open_detail', 'target' => ['viewerId' => 'facility.buildings.places', 'recordId' => 201]],
                 ],
                 [
                     'place' => 'Křídlo B', 'location' => 'Areál › A',
-                    '_action' => ['id' => 'openPlace', 'kind' => 'open_detail', 'target' => ['viewerId' => 'base.places.places', 'recordId' => 30]],
+                    '_action' => ['id' => 'openPlace', 'kind' => 'open_detail', 'target' => ['viewerId' => 'facility.buildings.places', 'recordId' => 30]],
                 ],
             ],
             $table['rows'],

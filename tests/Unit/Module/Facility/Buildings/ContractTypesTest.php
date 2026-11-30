@@ -78,6 +78,35 @@ class ContractTypesTest extends TestCase
         }
     }
 
+    public function testEveryTypeButTheVirtualOfficeOccupiesItsPlaces(): void
+    {
+        $types = $this->types();
+
+        foreach (['office', 'flat', 'retail', 'storage', 'parking', 'other'] as $key) {
+            $this->assertTrue($types->occupiesPlaces($key), $key);
+        }
+        $this->assertFalse($types->occupiesPlaces('virtualOffice'));
+        $this->assertSame(['virtualOffice'], $types->nonOccupyingTypes());
+    }
+
+    public function testOccupiesPlacesDefaultsToTrueAndComesFromTheConfig(): void
+    {
+        $types = new ContractTypes($this->buildingsConfig([
+            ContractTypes::CFG_ITEM => [
+                'desk'    => ['name' => 'Stůl', 'order' => 10],
+                'mailbox' => ['name' => 'Schránka', 'occupiesPlaces' => false, 'order' => 20],
+                'locker'  => ['name' => 'Skříňka', 'occupiesPlaces' => true, 'order' => 30],
+                'seat'    => ['name' => 'Sídlo', 'occupiesPlaces' => false, 'order' => 5],
+            ],
+        ]));
+
+        $this->assertTrue($types->occupiesPlaces('desk'), 'chybějící vlastnost = obsazuje');
+        $this->assertTrue($types->occupiesPlaces('locker'));
+        $this->assertFalse($types->occupiesPlaces('mailbox'));
+        $this->assertTrue($types->occupiesPlaces('cellar'), 'neznámý typ = obsazuje');
+        $this->assertSame(['seat', 'mailbox'], $types->nonOccupyingTypes(), 'podle pořadí typů');
+    }
+
     public function testUnknownTypeFallsBackToOptionalPlacesOfAnyType(): void
     {
         $types = $this->types();
@@ -114,6 +143,8 @@ class ContractTypesTest extends TestCase
         $this->assertFalse($types->isUnknown('office'));
         $this->assertSame(ContractTypes::PLACES_OPTIONAL, $types->places('office'));
         $this->assertTrue($types->allowsPlaceType('office', 'floor'));
+        $this->assertTrue($types->occupiesPlaces('office'));
+        $this->assertSame([], $types->nonOccupyingTypes());
         $this->assertSame([], $types->options());
     }
 }

@@ -9,7 +9,6 @@ use Shipard\Api\AuthContext;
 use Shipard\Api\Controller\ViewerController;
 use Shipard\Api\Request;
 use Shipard\Core\Database\DataSourceConnection;
-use Shipard\Core\Module\ModuleDefinition;
 use Shipard\Core\Module\ModuleUiExtensions;
 use Shipard\Core\Viewer\TableViewer;
 use Shipard\Core\Viewer\ViewerDefinition;
@@ -59,7 +58,10 @@ class RowDecoratorStubViewer extends TableViewer
     }
 }
 
-/** Stromová varianta — strom má buňky, ne `t2`. */
+/**
+ * Stromová varianta bez deklarovaných sloupců — strom bez stromové buňky
+ * štítky nedostane (strom se štítky hlídá `ViewerControllerTreeTest`).
+ */
 class RowDecoratorTreeStubViewer extends RowDecoratorStubViewer
 {
     public function getTreeOptions(): ?array
@@ -81,8 +83,8 @@ class RowDecoratorTreeStubViewer extends RowDecoratorStubViewer
 /**
  * Štítky řádku seznamu z modulů (`rowDecorators`, #172 D18, D19): spany na
  * konci `t2` pro všechny tvary pole, jedno volání dekorátoru na stránku,
- * jen layout `list`, izolace dekorátoru, který spadne nebo vrátí span mimo
- * kontrakt.
+ * grid bez štítků, izolace dekorátoru, který spadne nebo vrátí span mimo
+ * kontrakt. Štítky ve stromu (#187) hlídá `ViewerControllerTreeTest`.
  */
 final class ViewerControllerRowDecoratorsTest extends TestCase
 {
@@ -114,24 +116,6 @@ final class ViewerControllerRowDecoratorsTest extends TestCase
             $registry->setUiExtensions($extensions);
         }
         return $registry;
-    }
-
-    /** @param list<array{0: string, 1?: int}> $classes krátké jméno fixturové třídy + volitelné pořadí */
-    private function rowDecorators(array $classes): ModuleUiExtensions
-    {
-        $registrations = [];
-        foreach ($classes as $entry) {
-            $reg = ['table' => self::UI_TABLE, 'class' => self::UI_NAMESPACE . $entry[0]];
-            if (isset($entry[1])) {
-                $reg['order'] = $entry[1];
-            }
-            $registrations[] = $reg;
-        }
-        return ModuleUiExtensions::fromModules([ModuleDefinition::fromArray([
-            'id' => 'test.uiExtensions',
-            'name' => 'addon',
-            'rowDecorators' => $registrations,
-        ])]);
     }
 
     /**
@@ -203,15 +187,20 @@ final class ViewerControllerRowDecoratorsTest extends TestCase
         $this->assertArrayNotHasKey(6, $this->t2ById($data), 'řádek další stránky dekorátor nedostane');
     }
 
-    public function testDecoratorsApplyOnlyToListLayout(): void
+    public function testGridLayoutHasNoDecorators(): void
     {
         $grid = $this->rows($this->uiExtensionsOf(), ['layout' => 'grid']);
-        $this->assertSame(['id' => 1, 'cells' => ['name' => 'row 1']], $grid['rows'][0]);
 
+        $this->assertSame(['id' => 1, 'cells' => ['name' => 'row 1']], $grid['rows'][0]);
+        $this->assertSame(0, FixtureRowDecorator::$calls);
+    }
+
+    public function testTreeWithoutDeclaredColumnsHasNoTreeCellAndNoDecorators(): void
+    {
         $tree = $this->rows($this->uiExtensionsOf(), ['layout' => 'tree'], 'test.tree');
+
         $this->assertSame(['name' => 'node 1'], $tree['rows'][0]['cells']);
         $this->assertArrayNotHasKey('t2', $tree['rows'][0]);
-
         $this->assertSame(0, FixtureRowDecorator::$calls);
     }
 

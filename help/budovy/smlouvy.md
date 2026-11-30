@@ -2,7 +2,7 @@
 title: Smlouvy
 summary: Jak v doplňku Budovy založit nájemní smlouvu, přidat jí místa, potvrdit ji a dostat číslo, jak jí nastavit fakturaci (periodicita, řádky, přepisy hodnot druhu) a pracovat se záložkou Fakturace, co znamená varování o překryvu míst a jak smlouvu ukončit nebo zrušit.
 keywords: [smlouvy, smlouva, nájemní smlouva, nájemní smlouvy, pronájem, pronájmy, nájem, nájemce, nájemci, budovy, správa budovy, kancelář, byt, obchodní prostor, sklad, parkování, parkovací stání, virtuální kancelář, sídlo firmy, místa smlouvy, přidat místo ke smlouvě, víc míst na smlouvě, povolené typy míst, místo nejde přidat, číslo smlouvy, kdy dostane smlouva číslo, zahájení smlouvy, ukončení smlouvy, doba neurčitá, ukončit smlouvu, zrušit smlouvu, smazat smlouvu, opravit smlouvu, překryv míst, místo je i ve smlouvě, dvě smlouvy na jedno místo, sekce budovy není vidět, doplněk budovy, fakturace smlouvy, fakturace nájmu, fakturovat nájem, nájemné, faktura za nájem, periodicita smlouvy, fakturovat od, text dokladu, řádky smlouvy, řádek předpisu, platnost řádku, cena nájmu, změna ceny nájmu, zvýšení nájmu, šablona řádků, pevný variabilní symbol, středisko smlouvy, měna smlouvy, přepisy výchozích hodnot druhu, z druhu, záložka fakturace, vystavit dlužná období, přegenerovat, obnovit, smlouva se nefakturuje, smlouva nejde potvrdit, řádky nejdou upravit]
-related: [budovy/nastaveni.md, zakazky/periodicka-fakturace.md, mista/mista-a-druhy-mist.md, co-dnes-nejde.md, co-shipard-umi.md, doplnky.md]
+related: [budovy/mista.md, budovy/nastaveni.md, zakazky/periodicka-fakturace.md, mista/mista-a-druhy-mist.md, co-dnes-nejde.md, co-shipard-umi.md, doplnky.md]
 modules: [facility.buildings]
 ---
 
@@ -175,12 +175,17 @@ Shipard jím upozorňuje, že stejné místo má v překrývající se době je�
 jiná platná smlouva. Někdy je to záměr (sdílená kancelář, nový nájemce
 nastupuje dřív, než starý skončí), jindy překlep v místě nebo datu.
 Počítají se smlouvy **V pořádku** a **V opravě**; koncepty, ukončené
-a zrušené ne. Smlouva bez **Ukončení** platí pořád.
+a zrušené ne. Smlouva bez **Ukončení** platí pořád. Smlouvy typu
+**Virtuální kancelář** překryv nehlásí vůbec — místo neobsazují (viz
+[Místa a obsazenost](mista.md)).
 
-**Varování po V pořádku neuvidíš.** Tlačítko **V pořádku** formulář
-rovnou zavře, takže varování o překryvu zmizí s ním. Když si obsazeností
-míst nejsi jistý, dej nejdřív **Uložit**, přečti si případné varování
-a potvrď až potom.
+**Po V pořádku s varováním zůstane formulář otevřený.** Když potvrzení
+najde překryv, formulář se nezavře: smlouva je potvrzená, formulář je už
+jen ke čtení a nad ním svítí **Uloženo, ale zkontroluj:** s místem
+a číslem druhé smlouvy. Přečti si ho a formulář zavři sám — křížkem nebo
+klávesou Esc. Když překryv není záměr, dej **Opravit**, uprav místo nebo
+datum a potvrď znovu. Bez varování se formulář po **V pořádku** zavře
+sám jako dřív.
 
 **Místo nejde přidat nebo ho nabídka neukazuje.** Typ smlouvy ho
 nepovoluje — do smlouvy na kancelář nedáš podlaží ani parkovací stání.
@@ -233,6 +238,7 @@ zapne v **Nastavení aplikace → Aplikace → Doplňky**.
 
 ## Souvisí
 
+- [Místa a obsazenost](mista.md)
 - [Druhy smluv a číslování](nastaveni.md)
 - [Periodická fakturace](../zakazky/periodicka-fakturace.md)
 - [Místa a druhy míst](../mista/mista-a-druhy-mist.md)

@@ -738,6 +738,21 @@ nebrání. `field` odpovídající sloupci formuláře dostane label pole, ostat
 (`_form`, id tabu) jdou holé. Banner drží do dalšího pokusu o uložení —
 popisuje stav, který se právě uložil.
 
+**Po přechodu stavu** (#180 D1–D3). Přechod s `closeForm` (kap. 18,
+typicky *V pořádku*), jehož odpověď nese varování, formulář **nezavře**:
+`FormEditor` ho znovu načte v novém stavu — u stavu s `readOnly` jen ke
+čtení — a banner zůstane vidět (`loadForm()` varování nemaže). Platí pro
+nový i existující záznam; formulář po načtení není dirty a uživatel ho
+zavře sám (křížek, Esc), banner tlačítko Zavřít nemá. Přechod bez varování
+zavírá jako dřív. U existujícího záznamu přechod posílá dva požadavky
+(uložení dat, pak `{docState}`) a varování z obou se **slučují** — totéž
+varování (shodné `field` + `code` + `message`) je v banneru jednou, pořadí
+drží první výskyt. `onSaved` dostane záznam se sloučenými `warnings`; klíč
+chybí, když žádná nejsou. Rozhodnutí jsou čisté funkce
+`frontend/src/utils/formWarnings.js` (`mergeWarnings`,
+`closesAfterTransition`, `withWarnings`). Uložit a Přidat a pokračovat se
+nemění.
+
 Uživatelé: FPB bez bankovního spojení dodavatele
 (`partner_bank_recommended`, dřív blokující `partner_bank_required` — hard
 požadavek se přesune do budoucího platebního flow); převzatá rekapitulace
@@ -754,7 +769,8 @@ varování všude: `ValueFinding::SUSPICIONS`, `PersonDocument::report()`,
 `BankAccountDocument`). Dialog sub-tabulky
 (adresa, účet osoby) se po uložení s varováním **nezavře** —
 `FormSubTable.handleDialogSaved` nechá banner vidět, uživatel dialog
-zavře sám.
+zavře sám. Totéž platí po přechodu stavu v dialogu sub-tabulky: rozhoduje
+`record.warnings`, a ten nese varování sloučená z obou odpovědí.
 
 ### Kontrakt `field`
 
@@ -890,7 +906,7 @@ FormEditor sleduje změny dat oproti snapshotu pořízenému při posledním na�
 
 ### Force close — bypass dirty kontroly
 
-`FormDialog.handleClose` přijímá volitelný parametr `{ force?: boolean }`. Když je `force: true`, dirty kontrola se přeskočí. Používá se po úspěšném save + closeForm v stavovém přechodu (např. „V pořádku" u nového záznamu): FormEditor sám ví, že data jsou uložená, a confirm dialog je nežádoucí.
+`FormDialog.handleClose` přijímá volitelný parametr `{ force?: boolean }`. Když je `force: true`, dirty kontrola se přeskočí. Používá se po úspěšném save + closeForm v stavovém přechodu (např. „V pořádku" u nového záznamu): FormEditor sám ví, že data jsou uložená, a confirm dialog je nežádoucí. Přechod, jehož odpověď nese varování, formulář nezavírá vůbec (kap. 8 → Po přechodu stavu) — `force` se pak nepoužije a formulář po novém načtení není dirty.
 
 Důvod existence tohoto mechanismu je timing Svelte reaktivity. Když FormEditor po uspěšném save aktualizuje snapshot, `isDirty` derived state se přepočítá až v dalším mikrotasku. Pokud by FormEditor okamžitě synchronně zavolal `onClose()`, FormDialog by ještě viděl starý `isDirty: true` a zobrazil by zbytečný confirm. `force: true` to obchází bez závislosti na pořadí reaktivních updatů.
 
@@ -1712,6 +1728,8 @@ V cfgItem konfigurace stavů (např. `docStatesArchive.jsonc`) lze u každého s
 
 `closeForm: 1` → po přechodu do tohoto stavu se formulář zavře. `closeForm: 0` (výchozí) → formulář zůstane otevřený.
 
+Výjimka (#180): přechod s `closeForm: 1`, jehož odpověď nese varování (`warnings[]`), formulář **nezavře** — zůstane otevřený v novém stavu s bannerem varování. Viz kap. 8 → Warningy → Po přechodu stavu.
+
 `DocStateConfig::getAvailableTransitions()` vrátí `close_form: bool` u každého přechodu v API odpovědi.
 
 ---
@@ -2395,7 +2413,7 @@ Klíčové pro vyhodnocení `edit_triggers`:
 - **Bez flagu (Partner):** edit detailů partnera jen aktualizuje display popis v inputu. Recalculate v rodiči se nevolá, takže `DocsHeadsForm::recalculate('partner')` neběží → cascade reset adresy/banky neproběhne. Správně: uživatel editoval partnera, neměnil ho.
 - **S flagem (Item):** edit položky triggerne recalculate v rodiči → `DocRowsForm::recalculate('item')` přepiše `description`, `unit_price`, `unit` z aktualizovaných dat položky. Správně: položka určuje řádek.
 
-**LookupInput NEzavírá modal po `onSaved`.** Modal se zavře až přes `onClose` — to znamená transition s `closeForm: 1` (`FormEditor` zavolá `onClose({force: true})`), `×`, Esc nebo overlay click. Tj. po prostém **Uložit** nebo po **Opravit** (40 → 80 s `closeForm: 0`) zůstává vnořený modal otevřený — stejně jako u primárních formulářů otevřených z vieweru. `onSaved` callback běží na pozadí: re-resolvuje display popis a (pokud `edit_triggers`) triggerne recalculate.
+**LookupInput NEzavírá modal po `onSaved`.** Modal se zavře až přes `onClose` — to znamená transition s `closeForm: 1` bez varování (`FormEditor` zavolá `onClose({force: true})`; s varováním zůstává otevřený, kap. 8 → Po přechodu stavu), `×`, Esc nebo overlay click. Tj. po prostém **Uložit** nebo po **Opravit** (40 → 80 s `closeForm: 0`) zůstává vnořený modal otevřený — stejně jako u primárních formulářů otevřených z vieweru. `onSaved` callback běží na pozadí: re-resolvuje display popis a (pokud `edit_triggers`) triggerne recalculate.
 
 **Výchozí hodnoty nového záznamu z rodiče (`createDefaults`, assets D62).**
 Když má „+ Vytvořit nový“ záznam předvyplnit podle toho, odkud se zakládá

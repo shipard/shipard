@@ -14,7 +14,12 @@ use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Module\ModuleProvisioner;
 use Shipard\Core\Module\ModuleResolver;
 use Shipard\Core\Utils\JsoncParser;
+use Shipard\Core\Viewer\DetailExtension;
+use Shipard\Core\Viewer\RowDecorator;
+use Shipard\Module\Base\Places\PlacesViewer;
 use Shipard\Module\Facility\Buildings\ContractKindsProvisioner;
+use Shipard\Module\Facility\Buildings\PlaceContractsDetailExtension;
+use Shipard\Module\Facility\Buildings\PlaceOccupancyRowDecorator;
 
 /**
  * Deklarace doplňku facility.buildings nad skutečnými soubory (#174 D1,
@@ -227,6 +232,25 @@ class BuildingsModuleTest extends TestCase
         $this->assertTrue($counters['hideFromNavigation']);
     }
 
+    public function testPlacesGetTheOccupancyTagAndTheContractsTabThroughUiExtensions(): void
+    {
+        // Napojení na Místa (D42, D43): tabulku míst doplněk nevlastní,
+        // přispívá do ní jen body rozšíření — a nezávisí na id vieweru.
+        $module = ModuleDefinition::fromArray(self::module());
+
+        $this->assertSame(
+            [['base_places_places', PlaceContractsDetailExtension::class]],
+            array_map(static fn (array $e): array => [$e['table'], $e['class']], $module->detailExtensions),
+        );
+        $this->assertSame(
+            [['base_places_places', PlaceOccupancyRowDecorator::class]],
+            array_map(static fn (array $e): array => [$e['table'], $e['class']], $module->rowDecorators),
+        );
+        $this->assertInstanceOf(DetailExtension::class, new PlaceContractsDetailExtension());
+        $this->assertInstanceOf(RowDecorator::class, new PlaceOccupancyRowDecorator());
+        $this->assertContains('base.places', $module->dependencies);
+    }
+
     public function testProvisionerOfDefaultKindsIsDeclared(): void
     {
         $module = ModuleDefinition::fromArray(self::module());
@@ -241,16 +265,52 @@ class BuildingsModuleTest extends TestCase
         $module = self::module();
         $types = JsoncParser::parseFile(self::MODULE . '/config/contractTypes.jsonc');
 
-        $icons = array_merge(
+        // Ikony, které doplněk zavádí (typy smluv, sekce, vlastní viewery),
+        // a ikony převzaté — viewer s třídou jiného modulu (Místa v sekci
+        // Budovy, D45) nese ikonu toho modulu, pojmenovanou podle jeho věci.
+        $own = array_merge(
             array_column($types, 'icon'),
             array_column($module['navSections'], 'icon'),
             array_column($module['settingsSections'], 'icon'),
-            array_column($module['viewers'] ?? [], 'icon'),
         );
-        $this->assertCount(7, $types);
-        foreach (array_unique($icons) as $icon) {
-            $this->assertStringContainsString("'" . $icon . "':", $iconsJs, $icon);
-            $this->assertStringNotContainsString('building', $icon, 'ikona nese obecný název podle významu');
+        $adopted = [];
+        foreach ($module['viewers'] ?? [] as $viewer) {
+            if (str_starts_with((string) $viewer['class'], 'Shipard\\Module\\Facility\\Buildings\\')) {
+                $own[] = $viewer['icon'];
+            } else {
+                $adopted[] = $viewer['icon'];
+            }
         }
+
+        $this->assertCount(7, $types);
+        $this->assertSame(['place-building'], $adopted);
+        foreach (array_unique([...$own, ...$adopted]) as $icon) {
+            $this->assertStringContainsString("'" . $icon . "':", $iconsJs, $icon);
+        }
+        foreach (array_unique($own) as $icon) {
+            $this->assertStringNotContainsString('building', $icon, 'ikona doplňku nese obecný název podle významu');
+        }
+    }
+
+    public function testPlacesViewerInTheBuildingsSectionReusesTheCoreViewerClass(): void
+    {
+        // D45: Místa i v sekci Budovy — viewer doplňku nad tabulkou a třídou
+        // jádra, bez vlastní třídy a bez položky v Nastavení.
+        $viewers = array_column(self::module()['viewers'], null, 'id');
+        $places = $viewers['facility.buildings.places'];
+
+        $this->assertSame('Místa', $places['name:cs']);
+        $this->assertSame('Places', $places['name']);
+        $this->assertSame('base_places_places', $places['table']);
+        $this->assertSame(PlacesViewer::class, $places['class']);
+        $this->assertSame('buildings', $places['navSection']);
+        $this->assertSame(20, $places['navOrder']);
+        $this->assertGreaterThan($viewers['facility.buildings.contracts']['navOrder'], $places['navOrder'], 'Místa jsou za Smlouvami');
+        $this->assertNotContains('facility.buildings.places', array_column(self::module()['settingsItems'], 'viewer'));
+
+        // Ikona jako Místa v Nastavení — tentýž viewer na dvou místech.
+        $core = array_column(JsoncParser::parseFile(self::MODULES . '/base/places/module.jsonc')['viewers'], null, 'id');
+        $this->assertSame($core['base.places.places']['icon'], $places['icon']);
+        $this->assertSame($core['base.places.places']['class'], $places['class']);
     }
 }

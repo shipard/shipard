@@ -1220,9 +1220,9 @@ select), prefix účtu, partner, jen chyby.
 
 Pole `t1`, `i1`, `t2`, `i2`, `t3` přijímají string, objekt `{text, class?}` nebo pole objektů. `stateStyle` se mapuje na CSS třídu `docState_{stateStyle}` na řádku. Span se značkou `nativeDevice: "<deviceId>"` se vykreslí jen na zařízení, jehož `deviceId` hlásí most nativní aplikace (štítek „toto zařízení“ v seznamu zařízení, #177 — viz Nativní most → Panel Toto zařízení); bez mostu se nevykreslí nikomu. Dostupné span třídy: `amount`, `muted`, `bold`, `primary`, `success`, `warning`, `danger`. `success` je klidný tón — kreslí se jako tečka před textem, text má barvu řádku (#153 D99); `muted` je `text-secondary` bez průhlednosti (D100). Řádek se `stateStyle` `archive` / `trash` má tlumený text, nic se nepřeškrtává (D101).
 
-**Štítky řádku z modulů** (`rowDecorators` v `module.jsonc`, #172 D18;
-deklarace v `docs/modules.md` kap. 5). Modul, který tabulku nevlastní,
-přidá do řádku seznamu spany třídou s rozhraním
+**Štítky řádku z modulů** (`rowDecorators` v `module.jsonc`, #172 D18,
+#187; deklarace v `docs/modules.md` kap. 5). Modul, který tabulku
+nevlastní, přidá do řádku seznamu a stromu spany třídou s rozhraním
 `Shipard\Core\Viewer\RowDecorator`:
 
 ```php
@@ -1236,9 +1236,17 @@ potřebuje z databáze, načte jedním dotazem pro všechna id, ne dotazem na
 řádek. Spany se přidají **na konec `t2`** (`Viewer\RowDecorations`): `t2`
 jako řetězec nebo objekt se nejdřív převede na pole, pořadí původních spanů
 zůstává, řádek bez `t2` dostane jen spany modulu a řádek bez štítku se
-nemění. Jen layout `list` — grid a strom mají buňky, ne `t2`. Výjimka
-i span mimo kontrakt (`text` povinný, `class` a `badge` volitelné řetězce)
-= záznam v logu a přeskočení dekorátoru; seznam se vykreslí bez něj.
+nemění. Výjimka i span mimo kontrakt (`text` povinný, `class` a `badge`
+volitelné řetězce) = záznam v logu a přeskočení dekorátoru; řádky se
+vykreslí bez něj.
+
+Ve **stromu** (layout `tree`, #187) platí totéž s jiným cílem: dekorátor
+se volá **jednou pro celý strom** — `$rawRows` jsou řádky všech uzlů
+odpovědi včetně předků dotažených jako kontext — a spany jdou na konec
+**stromové buňky**, tedy `cells[<první sloupec stromu>]` (řetězec, objekt
+i prázdná buňka se převedou na pole stejně jako `t2`). Nad stropem
+(`tooMany`) se dekorátory nevolají. Layout `grid` štítky nemá. Vzhled spanů
+ve stromu viz `docs/viewer-tree.md` § 5.2.
 
 **Stav v řádku** skládá jen `TableViewer::rowStateTag(int $docState): ?array` (#153 D98): vrací span `{text, class}`, nebo `null` pro Koncept (`stateStyle` `concept`) a pro stav s `detailBadge: false` („V pořádku“) — viewer ho přidá do `t2` jen když není `null` a vlastní mapu stav → třída nemá. Pravidla: `docs/design-system.md` §4 Stav v řádku seznamu.
 

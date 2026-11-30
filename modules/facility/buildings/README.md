@@ -5,8 +5,9 @@ s místy**: druhy smluv s typem a číslováním, smlouva s nájemcem, dobou
 platnosti a jedním nebo více místy z číselníku míst (`base.places`).
 Fáze 2 je **fakturace smluv**: smlouvy jsou zdroj periodické fakturace
 (`economy.periodicInvoicing`, #175) s předpisem na druhu a smlouvě, řádky
-předpisu a šablonou řádků na druhu. Napojení na Místa přijde v další fázi
-(viz [Co přijde](#co-přijde)).
+předpisu a šablonou řádků na druhu. Fáze 3 je **napojení na Místa**:
+štítek obsazenosti u místa (strom, seznam, hlavička detailu), záložka
+Smlouvy v detailu místa a Místa i v sekci Budovy.
 
 Modul je **doplněk** (`"kind": "addon"`, `docs/modules.md` §9): není součástí
 `install.base`, jádro o něm neví. Ve zdroji dat ho zapíná administrátor
@@ -67,17 +68,18 @@ jen na vlastnosti přes `ContractTypes`:
 | `places` | `required` (místa povinná při potvrzení) / `optional` / `none` (pole skryté, místa jsou chyba) |
 | `placeTypes` | povolené typy míst (`base.places.types`); `null` = libovolné |
 | `seedCode` | kód výchozího druhu; typ bez něj provisioner nezakládá |
+| `occupiesPlaces` | smlouva typu svá místa obsazuje (D40, D41) — počítá se do obsazenosti místa a do překryvu; `false` jen u virtuální kanceláře; chybějící vlastnost i neznámý typ = `true` |
 | `order` | pořadí v nabídce |
 
-| Klíč | Název | Místa | Povolené typy míst | Kód |
-|---|---|---|---|---|
-| `office` | Kancelář | povinná | místnost, část budovy | KA |
-| `flat` | Byt | povinná | část budovy, místnost | BY |
-| `retail` | Obchodní prostor | povinná | část budovy, místnost, venkovní plocha | OP |
-| `storage` | Sklad | povinná | místnost, část budovy, venkovní plocha | SK |
-| `parking` | Parkování | povinná | místo, venkovní plocha | PA |
-| `virtualOffice` | Virtuální kancelář | povinná | budova, areál | VK |
-| `other` | Ostatní | nepovinná | libovolné | OS |
+| Klíč | Název | Místa | Povolené typy míst | Kód | Obsazuje místo |
+|---|---|---|---|---|---|
+| `office` | Kancelář | povinná | místnost, část budovy | KA | ano |
+| `flat` | Byt | povinná | část budovy, místnost | BY | ano |
+| `retail` | Obchodní prostor | povinná | část budovy, místnost, venkovní plocha | OP | ano |
+| `storage` | Sklad | povinná | místnost, část budovy, venkovní plocha | SK | ano |
+| `parking` | Parkování | povinná | místo, venkovní plocha | PA | ano |
+| `virtualOffice` | Virtuální kancelář | povinná | budova, areál | VK | ne |
+| `other` | Ostatní | nepovinná | libovolné | OS | ano |
 
 ## Druh smlouvy a číslování
 
@@ -125,6 +127,10 @@ v jiné smlouvě V pořádku nebo V opravě s překrývající se dobou. Prázdn
 ukončení = doba neurčitá na obou stranách; koncepty, ukončené, zrušené
 a smazané se nepočítají; jeden nález na místo. Varování putuje v úspěšné
 odpovědi uložení (`warnings[]`) a uložení ani potvrzení nezastaví.
+Hlásí se **jen mezi obsazujícími smlouvami** (D41, upravuje D22):
+obsazovat místo musí typ kontrolované smlouvy i té druhé — dvě virtuální
+kanceláře na jedné budově ani kancelář proti virtuální kanceláři nic
+nehlásí. Dotaz patří třídě `PlaceOccupancy` (viz Napojení na Místa).
 
 Přechod do Ukončená / Zrušená doplní prázdné ukončení dneškem. Fyzicky
 smazat jde jen koncept (i z koše); s ním odejdou vazby míst a řádky
@@ -205,6 +211,68 @@ s periodicitou.
 shpd-ds periodic-invoicing-run --source=buildingContracts [--record=<číslo smlouvy>] [--dry-run]
 ```
 
+## Napojení na Místa (fáze 3, #174 D39–D46)
+
+Tabulku míst (`base_places_places`) doplněk nevlastní — přispívá do ní
+jen body rozšíření UI (`docs/modules.md` kap. 5) a jedním viewerem nad
+třídou jádra. Jádro o doplňku neví; jediná změna jádra, kterou fáze
+potřebovala, je obecná: dekorátory řádků se volají i ve stromovém layoutu
+(#187, `docs/viewer-tree.md` § 6).
+
+**Obsazenost** (`PlaceOccupancy`, D40) — smlouva místo obsazuje, když typ
+má `occupiesPlaces`, stav je V pořádku nebo V opravě a dnešek je
+v platnosti (prázdné ukončení = neomezeně, prázdné zahájení = platí).
+Koncept neobsazuje; smlouva V pořádku s ukončením v minulosti také ne.
+Jedna třída pro obě čtení, ať se pravidla nerozejdou:
+
+- `overlaps()` — varování o překryvu při uložení smlouvy (D41);
+- `states()` — pro seznam míst počet smluv platných dnes a nejbližší
+  budoucí zahájení, **jedním dotazem** pro všechna místa.
+
+Neobsazující typy vyřazuje dotaz podle denormalizovaného sloupce `type`
+smlouvy (`type NOT IN` z `ContractTypes::nonOccupyingTypes()`), takže typ
+mimo konfiguraci obsazuje. „Dnes“ jde parametrem (přepsatelné `today()`
+volajících) — žádné `CURDATE()` v dotazu; časová zóna zdroje dat je
+otevřená v #179.
+
+**Štítek** (`OccupancyLabel`, D42) — jen u místa přímo ve smlouvě,
+obsazenost se nedědí nahoru ani dolů stromem:
+
+| Stav místa | Text | Span řádku | Štítek hlavičky |
+|---|---|---|---|
+| jedna platná smlouva | Pronajato | `primary` | `primary` |
+| dvě a víc platných | Pronajato 2× | `warning` | `warning` |
+| žádná platná, jen budoucí | Pronajato od 01.03.2027 | `muted` | `neutral` |
+| volné | — | — | — |
+
+Registrace v `module.jsonc` nad `base_places_places`:
+
+| Pole | Třída | Co dělá |
+|---|---|---|
+| `rowDecorators` | `PlaceOccupancyRowDecorator` | štítek v řádku — ve stromu za štítkem stavu v buňce Název, v seznamu na konci druhého řádku; jeden dotaz na odpověď (strom dostává všechny uzly najednou včetně předků v kontextu) |
+| `detailExtensions` | `PlaceContractsDetailExtension` | tentýž štítek v hlavičce detailu a záložka **Smlouvy** (D43) |
+
+**Záložka Smlouvy** — smlouvy s místem v podstromu (`PlaceTree::subtreeIds()`)
+ve všech stavech kromě Smazaná; bez smlouvy záložka není. Sloupce číslo,
+název, nájemce, místo (jen u místa s podřízenými — místa smlouvy uvnitř
+podstromu), platnost (`ContractValidity`, sdílená se seznamem smluv)
+a stav (text ze sady `facility.buildings.docStates`); číslo i název jsou
+odkaz `open_detail` na viewer smluv (koncept číslo nemá). Pořadí: platné
+dnes → budoucí → koncepty → ostatní (Ukončená, Zrušená a platné
+s ukončením před dneškem) s `_class: muted`; uvnitř skupiny zahájení,
+pak číslo. Virtuální kanceláře v záložce jsou — je to seznam smluv, ne
+obsazenost.
+
+**Místa v sekci Budovy** (D45) — viewer `facility.buildings.places` nad
+`base_places_places` s třídou `Shipard\Module\Base\Places\PlacesViewer`
+(`navSection` `buildings`, za Smlouvami). Tentýž strom, seznam i detail
+jako Nastavení → Místa, který zůstává beze změny; registr vieweru ani
+pravidla modulů viewer s třídou a tabulkou jiného modulu neomezují.
+Rozšíření UI jsou per tabulka, platí proto v obou viewerech a na id
+vieweru se nic neptá; paměť rozbalení stromu je per viewer. Proklik
+z tabulky míst v detailu smlouvy vede na Místa v sekci Budovy
+(`ContractsViewer::PLACES_VIEWER`).
+
 ## Zdrojové soubory
 
 | Soubor | Popis |
@@ -218,6 +286,10 @@ shpd-ds periodic-invoicing-run --source=buildingContracts [--record=<číslo sml
 | [ContractRowLockProvider.php](src/ContractRowLockProvider.php) / [ContractKindRowLockProvider.php](src/ContractKindRowLockProvider.php) | Zámek řádků podle stavu smlouvy / šablony podle stavu druhu |
 | [ContractInvoicingSource.php](src/ContractInvoicingSource.php) | Zdroj periodické fakturace `buildingContracts` |
 | [ContractsLookup.php](src/ContractsLookup.php) | Lookup smluv (číslo, název, nájemce) pro odkazy z dalších agend |
+| [PlaceOccupancy.php](src/PlaceOccupancy.php) / [OccupancyLabel.php](src/OccupancyLabel.php) | Obsazenost míst — překryv a stav místa ke dni jedním dotazem; text a vzhled štítku |
+| [PlaceOccupancyRowDecorator.php](src/PlaceOccupancyRowDecorator.php) | Štítek obsazenosti v řádku místa (`rowDecorators`) |
+| [PlaceContractsDetailExtension.php](src/PlaceContractsDetailExtension.php) | Štítek v hlavičce a záložka Smlouvy v detailu místa (`detailExtensions`) |
+| [ContractValidity.php](src/ContractValidity.php) | Text platnosti smlouvy pro seznam smluv i záložku |
 | [ContractKindsViewer.php](src/ContractKindsViewer.php) / [ContractKindsForm.php](src/ContractKindsForm.php) | Druhy smluv v Nastavení → Budovy; ukázka čísla podle vzorce; výchozí hodnoty fakturace a tab Šablona řádků |
 | [ContractsViewer.php](src/ContractsViewer.php) | Smlouvy v sekci Budovy — filtry druh a typ, bez dolních tabů, detail s tabulkou míst a záložkou Fakturace |
 | [ContractsForm.php](src/ContractsForm.php) | Formulář smlouvy — pole Místa (`multilookup`) podle typu druhu, sekce Fakturace a přepisy hodnot druhu, tab Řádky |
@@ -234,7 +306,8 @@ shpd-ds periodic-invoicing-run --source=buildingContracts [--record=<číslo sml
 | `facility.buildings.formTexts` | [config/formTexts.jsonc](config/formTexts.jsonc) | Texty prvků formulářů |
 
 Vlastní sekce: `navSections` `buildings` (sidebar, mezi Zakázkami
-a Majetkem) a `settingsSections` `buildings` (Nastavení).
+a Majetkem — Smlouvy a Místa) a `settingsSections` `buildings`
+(Nastavení — Druhy smluv).
 
 ## Testy
 
@@ -245,15 +318,22 @@ a Majetkem) a `settingsSections` `buildings` (Nastavení).
   tabulek), `ContractInvoicingSourceTest` (zdroj a běh enginu se dvěma
   skutečnými zdroji — Zakázky + Smlouvy), `ContractInvoicingUiTest`
   (formuláře, záložka Fakturace).
+  Fáze 3: `PlaceOccupancyTest` (obsazenost ke dni, překryv, dotaz,
+  štítek), `PlaceContractsTest` (dekorátor řádku, štítek hlavičky, záložka
+  Smlouvy), `BuildingsNavigationTest` (Místa v sekci Budovy právě jednou,
+  Nastavení → Místa beze změny).
 - `tests/Integration/Facility/ContractGatewayTest.php`
   a `ContractInvoicingGatewayTest.php` — smlouva přes skutečný
   `TableGateway` (místa, číslo; kopie šablony `INSERT … SELECT`, potvrzení
-  s periodicitou, zámky řádků a šablony); běží jen nad volným zdrojem dat
-  se zapnutým doplňkem (`SHIPARD_INTEGRATION_DS_PATH`), jinak se přeskočí.
+  s periodicitou, zámky řádků a šablony); `PlaceOccupancyGatewayTest` —
+  obsazenost, rozšíření detailu a dekorátor nad skutečným SQL. Běží jen
+  nad volným zdrojem dat se zapnutým doplňkem
+  (`SHIPARD_INTEGRATION_DS_PATH`), jinak se přeskočí.
 
 ## Co přijde
 
-- **Fáze 3 — napojení na Místa** (#174 D8): záložka Smlouvy v detailu místa
-  (`detailExtensions`) a štítek obsazenosti ve stromu míst (`rowDecorators`).
+- Mimo rozsah fáze 3 (#174 D39): časová osa rezervací, filtr „jen volná
+  místa“, proměnná `{místa}` v textu faktury.
 - Později (#174 D38): přehled rezervací, jistota, zálohy na služby
   a vyúčtování, měřiče, indexace nájmu, import smluv, demo data Budov.
+- Odložené body jsou v #188 (Doplněk Budovy — další funkce, #174 D46).

@@ -466,7 +466,7 @@ ID modulu přímo odpovídá cestě v souborovém systému:
 | `serverConfig[].class` | string | Ano | Ne | FQCN třídy v namespace modulu, která sekci načte a zkontroluje (implements `ServerConfigSection`) |
 | `detailExtensions` | object[] | Ne | Ne | Taby a štítky detailu záznamu cizí tabulky (#172 D16, viz níže): `{table, class, order?}`, třída implementuje `Shipard\Core\Viewer\DetailExtension` |
 | `formTabs` | object[] | Ne | Ne | Záložka formuláře cizí tabulky (#172 D17, viz níže): `{table, class, order?}`, třída dědí `Shipard\Core\Form\ModuleFormTab` |
-| `rowDecorators` | object[] | Ne | Ne | Štítky řádku seznamu cizí tabulky (#172 D18, viz níže): `{table, class, order?}`, třída implementuje `Shipard\Core\Viewer\RowDecorator` |
+| `rowDecorators` | object[] | Ne | Ne | Štítky řádku seznamu a stromu cizí tabulky (#172 D18, #187, viz níže): `{table, class, order?}`, třída implementuje `Shipard\Core\Viewer\RowDecorator` |
 | `recordActions` | object[] | Ne | Ne | Akce záznamu s obsluhou v modulu (#172 D12–D15, viz níže): `{id, table, class, admin?, order?}`, třída implementuje `Shipard\Core\RecordAction\RecordAction` |
 | `provisioners` | object[] | Ne | Ne | Výchozí data modulu zakládaná v `ds-upgrade` (#174 D28, viz níže): `{class, order?}`, třída implementuje `Shipard\Core\Module\ModuleProvisioner` |
 | `disableChecks` | object[] | Ne | Ne | Kontroly před vypnutím modulu (#178 D10, viz níže): `{class, order?}`, třída implementuje `Shipard\Core\Module\ModuleDisableCheck` |
@@ -576,7 +576,7 @@ odebraného modulu načtení konfigurace nerozbije a nikdo ji nečte.
 
 Body rozšíření v UI tabulky, kterou modul nevlastní (#172 D16–D19). Modul
 (typicky doplněk) jimi přispívá do detailu záznamu, do formuláře a do
-seznamu, aniž by viewer nebo formulář jádra o modulu věděl — a bez změny
+seznamu a stromu, aniž by viewer nebo formulář jádra o modulu věděl — a bez změny
 frontendu: všechno jde existujícími kontrakty.
 
 ```jsonc
@@ -595,7 +595,7 @@ frontendu: všechno jde existujícími kontrakty.
 |------|------------|-------|
 | `detailExtensions` | taby (sdílené typy obsahu) a štítky hlavičky detailu, za taby a štítky vieweru | implementuje `Shipard\Core\Viewer\DetailExtension` — `tabs()`, `badges()` |
 | `formTabs` | celou záložku se sloupci tabulky na konec formuláře; ukládá se běžným uložením | dědí `Shipard\Core\Form\ModuleFormTab` — `build()`, `null` = bez záložky |
-| `rowDecorators` | spany na konec pole `t2` řádku seznamu (layout `list`) | implementuje `Shipard\Core\Viewer\RowDecorator` — `decorate()`, jedno volání na stránku řádků |
+| `rowDecorators` | spany na konec pole `t2` řádku seznamu (layout `list`) a na konec stromové buňky řádku stromu (layout `tree`, #187); grid štítky nemá | implementuje `Shipard\Core\Viewer\RowDecorator` — `decorate()`, jedno volání na odpověď: stránka řádků v seznamu, celý strom včetně předků v kontextu ve stromu |
 
 Položka je `{table, class, order?}`:
 

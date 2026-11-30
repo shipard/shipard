@@ -31,9 +31,13 @@ class ContractsViewer extends BuildingsViewerBase
 {
     protected ?string $docStatesCfgItem = ContractDocument::DOC_STATES_CFG_ITEM;
 
-    /** Viewer míst — cíl odkazů z tabulky Místa (`open_detail`). */
     public const VIEWER_ID = ContractInvoicingSource::VIEWER_ID;
-    public const PLACES_VIEWER = 'base.places.places';
+    /**
+     * Viewer míst — cíl odkazů z tabulky Místa (`open_detail`): Místa
+     * v sekci Budovy (D45), ať uživatel zůstane v kontextu Budov. Detail je
+     * tentýž jako v Nastavení → Místa.
+     */
+    public const PLACES_VIEWER = 'facility.buildings.places';
     /** Kolik míst řádek seznamu vypíše, zbytek je „+N“. */
     public const ROW_PLACES = 2;
 
@@ -199,14 +203,7 @@ class ContractsViewer extends BuildingsViewerBase
     /** „od 01.01.2027“ / „01.01.2027 – 31.12.2028“ / „do 31.12.2028“; null bez dat. */
     private function validityText(mixed $start, mixed $end): ?string
     {
-        $from = $this->formatDate($start);
-        $to = $this->formatDate($end);
-        return match (true) {
-            $from !== null && $to !== null => $from . ' – ' . $to,
-            $from !== null => $this->sharedText('fromDate', 'from {date}', ['date' => $from]),
-            $to !== null => $this->sharedText('toDate', 'to {date}', ['date' => $to]),
-            default => null,
-        };
+        return ContractValidity::text($start, $end, $this->language ?? 'en', $this->config);
     }
 
     /**
