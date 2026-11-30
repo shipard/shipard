@@ -1,6 +1,6 @@
 # Task: Převodník — přehled převodu a úvodní nastavení (`imports.core`)
 
-**Stav:** naplánováno — #185 etapa 2, část 3 (D33, D40, D41)
+**Stav:** hotovo — 2026-11-30 (#185 etapa 2, část 3: D33, D40, D41); zbývá `ds-upgrade` zdrojů dat s doplňkem a proklik v aplikaci
 
 **Issue:** #185
 
@@ -121,6 +121,34 @@ převodní můstek je samostatný task (D43).
   - README modulu,
   - nápověda (`help/`) u agendy Import dat, pokud tam už je popis převodníku.
 
+## Upřesnění při implementaci (2026-11-30)
+
+- **Krok „Obnovit mapy“ platí i po novém snímku**: mapa je neaktuální také
+  tehdy, když byla obnovená dřív, než se načetl dnešní aktivní snímek
+  (`refreshed_at` < `loaded_at`). Jinak by přehled po novém snímku tvrdil
+  „rozhodnuto“ nad starou statistikou.
+- **Do „Rozhodnout N položek“ se nepočítají** mapy s politikou `skip` ani
+  položky, které v aktivním snímku chybí (`present = 0`). Hromadné akce na
+  zdroji je také vynechají; akce na mapě se nezměnily.
+- **Tab Roky**: buňka sdílené tabulky detailu umí jen text, proto je první
+  převáděný rok štítek nad tabulkou a nepřeváděné roky jsou tlumené.
+- **Tab Snímky zůstal** jako čtvrtý tab detailu.
+- **Hromadné akce na zdroji jsou tytéž třídy** jako na mapě
+  (`ApproveProposalsAction` a potomci), deklarované nad druhou tabulkou —
+  rozsah říká tabulka záznamu.
+- **Hlavní tlačítko sleduje další krok**: Úvodní nastavení, dokud rok není
+  zvolený, potom Obnovit mapy.
+- **Odkaz na postup** u kroku „načíst snímek“ je text (`docs/raw-layer.md`);
+  hláška detailu odkaz neumí.
+
+Vědomě neřešeno:
+
+- Detail čte roky zdroje dvakrát (tab Roky a dialog akce), bez mezipaměti.
+  Kdyby byl nad reálným snímkem pomalý, řešit zvlášť.
+- Zdroj, jehož konektor nevrátí žádný rok: akce Úvodní nastavení se
+  v detailu nenabídne (popis akce selže a jádro ji vynechá), další krok ji
+  přitom dál jmenuje.
+
 ## Mimo rozsah
 
 - Pruh převodu (#128, D42), karta na Přehledu firmy, převodní můstek (D43).
@@ -137,9 +165,9 @@ převodní můstek je samostatný task (D43).
 
 ## Hotovo když
 
-- [ ] detail zdroje převodu ukazuje další krok podle pořadí v U2 a souhrn stavu
-- [ ] taby Roky a Mapy ukazují roky s počty dokladů a mapy s počty podle stavu a návrhu, bez dotazu na každou mapu
-- [ ] úvodní nastavení uloží první rok, vypne nebo zapne volitelné mapy a hned obnoví mapy
-- [ ] hromadná schválení na zdroji fungují napříč mapami, se souhrnem chyb
-- [ ] detail se nerozbije bez snímku, bez konektoru ani při chybě konektoru
-- [ ] dokumentace podle U8, cílené testy prochází, hlavička tasku aktualizovaná
+- [x] detail zdroje převodu ukazuje další krok podle pořadí v U2 a souhrn stavu
+- [x] taby Roky a Mapy ukazují roky s počty dokladů a mapy s počty podle stavu a návrhu, bez dotazu na každou mapu
+- [x] úvodní nastavení uloží první rok, vypne nebo zapne volitelné mapy a hned obnoví mapy
+- [x] hromadná schválení na zdroji fungují napříč mapami, se souhrnem chyb
+- [x] detail se nerozbije bez snímku, bez konektoru ani při chybě konektoru
+- [x] dokumentace podle U8, cílené testy prochází, hlavička tasku aktualizovaná

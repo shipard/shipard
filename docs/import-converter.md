@@ -1,8 +1,9 @@
 # Převodník importu — konektor, mapy a jejich položky
 
 Jádro převodníku nad [surovou vrstvou](raw-layer.md) (#185 D5, D23, D29–D35,
-D38; zadání `tasks/import-maps-core.md`). Žije v doplňku `imports.core`
-([README](../modules/imports/core/README.md)).
+D38; zadání `tasks/import-maps-core.md`) a přehled převodu s úvodním
+nastavením (D40, D41; zadání `tasks/import-overview.md`). Žije v doplňku
+`imports.core` ([README](../modules/imports/core/README.md)).
 
 Surová vrstva drží snímek cizího systému. Převodník říká, **kam která hodnota
 zdroje patří**: konektor popíše, co zdroj má, obnova z toho založí mapy
@@ -138,15 +139,18 @@ Stavy, akce, politiky a navrhovatelé jsou enumy `Maps\MapPolicy`,
 
 ## 4. Převáděné období
 
-První převáděný rok se volí ve formuláři zdroje převodu z roků, které vrátí
-`fiscalYears()` konektoru, každý s počtem dokladů. `Maps\SourceDocument` rok
-ověří, dopočte `convert_from` a po uložení spustí obnovu map — statistika
-a návrhy se přepočítají na nové období.
+První převáděný rok se volí akcí **Úvodní nastavení** na zdroji převodu
+(§ 7) z roků, které vrátí `fiscalYears()` konektoru, každý s počtem dokladů.
+Akce rok uloží, dopočte `convert_from` a ve stejné transakci obnoví mapy —
+statistika a návrhy se přepočítají na nové období.
 
-Dokud rok zvolený není, počítá se za celou historii a detail zdroje na to
-upozorní. Když se obnova po změně roku nepovede (zdroj bez snímku), uložení
-platí; detail zdroje i mapy pak hlásí, že statistika je za jiné období
+Pro ruční úpravu zůstává formulář zdroje: `Maps\SourceDocument` rok ověří,
+dopočte `convert_from` a obnovu map spustí po uložení. Když se ta nepovede
+(zdroj bez snímku), uložení platí a přehled převodu řekne „Obnovit mapy“
 (`period_from` mapy ≠ `convert_from` zdroje).
+
+Dokud rok zvolený není, počítá se za celou historii a dalším krokem přehledu
+je úvodní nastavení.
 
 ## 5. Obnova map
 
@@ -200,7 +204,15 @@ Akce záznamu (`recordActions`, `admin: true`), služba `Maps\EntryDecisions`:
 | položka | **Nepřevádět** | `action = skip`, `approved`, `proposed_by = user` |
 | položka | **Zrušit rozhodnutí** | položka dostane návrh, jaký by jí dala obnova |
 | mapa | **Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“** | hromadně; potvrzení ukáže počet. Jedna po druhé, chyba jedné ostatní nezastaví, souhrn chyb je ve výsledku |
+| zdroj | **Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“** | totéž **napříč všemi mapami zdroje** (D40); potvrzení ukáže počet podle map, chyba nese i název mapy |
+| zdroj | **Úvodní nastavení** | první převáděný rok, volitelné mapy a obnova map (§ 7) |
 | zdroj | **Obnovit mapy** | `MapRefresher`; jen s konektorem a aktivním snímkem |
+
+Hromadná schválení na mapě i na zdroji jsou **tytéž třídy**
+(`Actions\ApproveProposalsAction` a potomci) deklarované nad oběma
+tabulkami; rozsah říká tabulka záznamu. Na zdroji se vynechají mapy
+s politikou `skip` a položky, které v aktivním snímku chybí
+(`MapStore::pendingBySource()`). Akce se nabízí, jen když má co dělat.
 
 **Ruční cíl** se zadává ve formuláři položky (`Maps\MapEntryDocument`).
 Změna akce nebo cíle položku rovnou schválí (`proposed_by = user`); výjimkou
@@ -234,13 +246,87 @@ doplňkem a jen pro správce zdroje dat (tabulky i viewery jsou `adminOnly`).
 
 | Viewer | Obsah |
 |--------|-------|
-| `imports.core.sources` Zdroje převodu | detail: upozornění (chybí konektor, nezvolený rok, statistika za jiné období), taby Snímky a Mapy |
+| `imports.core.sources` Zdroje převodu | detail = **přehled převodu** (níže) |
 | `imports.core.maps` Mapy | počty položek podle stavu, barva podle nejhoršího stavu, akce Otevřít položky |
 | `imports.core.mapEntries` Položky map | výchozí layout tabulka: klíč, popis, použití, obrat, poslední použití, akce, cíl, stav, navrhl, důvod; filtry mapa / stav / akce / použito v období / ve snímku |
 
 Formuláře: zdroj (první převáděný rok), mapa (politika, výchozí cíl),
 položka (akce, cíl). Řádky se z formuláře nezakládají — dokumenty to
 odmítnou.
+
+### Přehled převodu (D40)
+
+Detail zdroje převodu říká, v jakém stavu převod je a **co udělat dál**.
+Celý ho skládá server ze sdílených typů obsahu detailu
+([frontend.md](frontend.md) → Formát detail panelu) a z akcí záznamu — bez
+vlastní komponenty a bez endpointu. Vlastní panel s grafy přijde až
+s diagnostikou a AI.
+
+| Tab | Obsah |
+|-----|-------|
+| Přehled | jedno upozornění **Další krok** a souhrn: snímek (čas snímku, načtení, tabulky, řádky, velikost), přílohy (stav, čas kontroly), tajemství (vymazané sloupce a tabulky, nebo „neproběhlo“; počet podezřelých sloupců), konektor (druh, „chybí konektor“), období (první rok, `convert_from` → konec snímku), mapy (počet, poslední obnova) |
+| Roky | roky zdroje z `fiscalYears()`: název, od–do, počet dokladů, „Převádí se“ (ano od prvního roku dál); první převáděný rok jako štítek nad tabulkou, nepřeváděné roky tlumeně |
+| Mapy | řádek na mapu: název, cílová tabulka, politika, počty (celkem, nezmapováno, navrženo s rozpadem podle druhu návrhu, schváleno, nepřevádět, chybí ve snímku), čas obnovy |
+| Snímky | historie načtení |
+
+**Další krok** je první nesplněná podmínka v tomto pořadí
+(`Overview\NextStep`, rozhodování `Overview\ConversionState::nextStep()`):
+
+| Pořadí | Podmínka | Krok | Úroveň |
+|--------|----------|------|--------|
+| 1 | zdroj nemá aktivní snímek | načíst snímek (`shpd-ds raw-load`) | `warning` |
+| 2 | druh zdroje nemá konektor | zapnout modul konektoru | `warning` |
+| 3 | snímek neprošel vymazáním tajemství (`redacted` je `NULL`, D39) | načíst nový balík | `warning` |
+| 4 | není zvolený první rok | akce **Úvodní nastavení** | `info` |
+| 5 | mapy nejsou aktuální | akce **Obnovit mapy** | `info` |
+| 6 | položky čekají na rozhodnutí | „Rozhodnout položky map (N)“ s počty podle druhu návrhu a jmény hromadných akcí | `info` |
+| 7 | nic z toho | „Mapy jsou rozhodnuté“ | `success` |
+
+- **Mapy jsou aktuální**, když má řádek každá mapa konektoru a žádná není
+  neaktuální. Neaktuální je mapa bez obnovy, se statistikou za jiné období
+  (`period_from` ≠ `convert_from`), nebo obnovená dřív, než se načetl
+  dnešní aktivní snímek (`refreshed_at` < `loaded_at`). Mapa, kterou
+  konektor už nedefinuje, krok neblokuje.
+- **Do rozhodnutí se nepočítají** mapy s politikou `skip` (vypnutá dimenze
+  by k „rozhodnuto“ nikdy nedošla) ani položky s `present = 0` (hodnota ve
+  snímku není, nepřevádí se). Tab Mapy je dál ukazuje ve sloupci „Chybí ve
+  snímku“.
+- Stav čte `Overview\ConversionStatus` z evidence třemi dotazy; počty
+  položek všech map jedním agregačním dotazem
+  (`MapStore::entryCounts()` → `Overview\MapCounts`), ne dotazem na mapu.
+- Do surové vrstvy sahá detail jednou — pro roky zdroje (tab Roky a název
+  prvního roku v souhrnu). Bez snímku nebo konektoru ukáže tab Roky
+  upozornění místo tabulky; výjimka konektoru se zaloguje a tab ji ukáže
+  jako upozornění — detail kvůli ní nespadne.
+- U volitelné mapy s politikou `skip` je politika vypsaná jako „vypnuto“
+  (`ImportsViewerBase::policyLabel()`, i v seznamu a detailu map).
+
+### Úvodní nastavení (D33, D41)
+
+Akce záznamu `setup` na zdroji převodu (`Actions\SetupAction`,
+`admin: true`) s dialogem:
+
+- **První převáděný rok** — `select` z `fiscalYears()` s popiskem
+  „Rok 2023 (01.01.2023 – 31.12.2023), dokladů: 1 234“; výchozí je dnešní
+  volba, jinak nic.
+- **Převádět: <název mapy>** — `checkbox` pro každou volitelnou mapu
+  (`MapDefinition::$optional`, § 2); zaškrtnuto, pokud politika mapy není
+  `skip`.
+- Vysvětlení (D33): vynechané roky nic neztratí, první převáděný rok začíná
+  počátečními stavy včetně otevřených položek.
+
+Provedení (`Maps\SourceSetup`) běží v **jedné transakci**:
+
+1. uloží `first_fiscal_year` a `convert_from` (`RawRegistry::setFirstYear()`),
+2. založí chybějící řádky map z definic konektoru,
+3. nastaví politiku volitelných map: odškrtnutá → `skip`; zaškrtnutá, která
+   je dnes `skip` → výchozí politika konektoru; jiná politika se nemění,
+4. obnoví mapy (`MapRefresher`) pro nové období.
+
+Když obnova selže, nezmění se nic. Výsledek akce je krátký souhrn obnovy.
+Akce se nabízí jen zdroji s konektorem a aktivním snímkem — co chybí, říká
+Další krok. Hlavní tlačítko detailu sleduje další krok: Úvodní nastavení,
+dokud rok není zvolený, potom Obnovit mapy.
 
 ## 8. Vztah k přestavbě
 
@@ -253,9 +339,14 @@ v seznamu ukáže červeně.
 ## 9. Testy
 
 - `tests/Unit/Module/Imports/Core/` — registr konektorů z dalšího kořene
-  modulů, pravidla definic map, pravidla návrhů, deklarace doplňku.
+  modulů, pravidla definic map (i `optional`), pravidla návrhů, pořadí
+  dalšího kroku a počty položek (`Overview/NextStepTest`), deklarace
+  doplňku a shoda katalogů textů s fallbacky v PHP.
 - `tests/Integration/Imports/MapRefreshTest`, `MapDecisionsTest`,
-  `ImportUiTest` — nad syntetickým snímkem (`tests/Fixtures/raw/converter*.sql`)
+  `ImportUiTest`, `ImportOverviewTest` (další krok v jednotlivých stavech,
+  taby Roky a Mapy, detail bez snímku, bez konektoru a při chybě
+  konektoru), `SourceSetupTest` (úvodní nastavení včetně vrácení transakce)
+  — nad syntetickým snímkem (`tests/Fixtures/raw/converter*.sql`)
   a konektorem `testSystem` z fixture modulu
   `tests/Fixtures/modules/test/importConnector`. Potřebují zdroj dat třídy
   `free` se zapnutým doplňkem a admin přístup k databázi.

@@ -103,7 +103,7 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Connector\ImportConnector` | **Rozhraní konektoru**: fiskální roky, definice map, hodnoty map se statistikou |
 | `Connector\ImportConnectors` | Registr konektorů z cfgItem `core.imports.connectors` (druh zdroje → konektor) |
 | `Connector\MapDefinition`, `SourceValue`, `SourceStats`, `SourceFiscalYear`, `ImportPeriod` | Datové třídy rozhraní |
-| `Connector\MapDefinitionRules` | Pravidla definic map — cílová tabulka s `exchangeKey`, unikátní id |
+| `Connector\MapDefinitionRules` | Pravidla definic map — cílová tabulka s `exchangeKey`, unikátní id, volitelná mapa bez výchozí politiky `skip` |
 | `Maps\MapStore` | Jediný zápis map a položek mimo formulář |
 | `Maps\MapRefresher` | Obnova map: položky, statistika v období, návrhy; rozhodnutí nepřepisuje |
 | `Maps\ProposalRules` | Co je rozhodnutí a jaký návrh dostane položka bez něj |
@@ -111,6 +111,9 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Maps\EntryDecisions` | Schválit / nepřevádět / zrušit rozhodnutí |
 | `Maps\TargetCreator` | „Založit v cíli“ cestou dokumentu cílové tabulky |
 | `Maps\SourceYears` | Roky zdroje z konektoru a snímku pro výběr prvního převáděného roku |
+| `Maps\SourceSetup` | Úvodní nastavení v jedné transakci: první rok, vypnutí a zapnutí volitelných map, obnova map |
+| `Overview\NextStep`, `ConversionState` | **Další krok převodu** — první nesplněná podmínka; čisté rozhodování bez databáze |
+| `Overview\ConversionStatus`, `MapCounts` | Stav převodu zdroje z evidence: aktivní snímek, mapy, neaktuální mapy a počty položek jedním agregačním dotazem |
 | `Actions\*` | Akce záznamu na položce, mapě a zdroji (`recordActions`, jen správce) |
 | `Ui\*Viewer`, `Ui\*Form` | Viewery a formuláře sekce Import dat |
 | `Texts` | Texty mimo viewer a formulář z katalogu `imports.core.texts` |
@@ -143,9 +146,12 @@ Vlastní sekce postranního panelu (`navSections`), jen pro správce zdroje dat:
 
 | Viewer | Akce záznamu |
 |--------|--------------|
-| Zdroje převodu | Obnovit mapy |
+| Zdroje převodu | Úvodní nastavení (dialog), Obnovit mapy, Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“ napříč mapami |
 | Mapy | Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“ |
 | Položky map | Schválit, Nepřevádět, Zrušit rozhodnutí |
+
+Detail zdroje převodu je **přehled převodu**: upozornění „Další krok“,
+souhrn stavu a taby Roky, Mapy a Snímky — `docs/import-converter.md` § 7.
 
 **Čas obnovy map.** Obnova běží synchronně (příkaz, akce i uložení prvního
 převáděného roku); úloha na pozadí přijde s přestavbou (D37). Změřeno
@@ -189,12 +195,14 @@ jádro z pole `importConnectors` aktivních modulů.
   manifest, seznam příloh, validace balíku, přechody stavů, cesty a kontrola
   příloh, pravidlo podezřelých sloupců (nad sadou názvů sdílenou s testem
   baliče) a rozhodování kroku vymazání tajemství.
-- `tests/Unit/Module/Imports/Core/Connector/`, `Maps/` — registr konektorů
-  z dalšího kořene modulů, pravidla definic map, pravidla návrhů.
+- `tests/Unit/Module/Imports/Core/Connector/`, `Maps/`, `Overview/` —
+  registr konektorů z dalšího kořene modulů, pravidla definic map, pravidla
+  návrhů, pořadí dalšího kroku převodu.
 - `tests/Integration/Imports/` — balič proti skutečné databázi, `raw-load`
   a ostatní příkazy, vymazání tajemství včetně pořadí proti přidělení čtení
   (`RawRedactColumnsTest`); převodník nad syntetickým snímkem a konektorem
-  `testSystem` (`MapRefreshTest`, `MapDecisionsTest`, `ImportUiTest`).
+  `testSystem` (`MapRefreshTest`, `MapDecisionsTest`, `ImportUiTest`,
+  `ImportOverviewTest`, `SourceSetupTest`).
   Potřebují zdroj dat třídy `free` se zapnutým doplňkem a admin přístup
   k databázi (`tests/Integration/README.md`).
 - `scripts/raw-pack/tests/` — čisté funkce baliče (`python3 -m unittest
