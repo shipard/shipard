@@ -165,6 +165,34 @@ class ImportsCoreModuleTest extends TestCase
         }
     }
 
+    /**
+     * Popisky viewerů: každý klíč použitý ve viewerech je v katalogu se
+     * stejným anglickým textem (fallback bez zkompilované konfigurace)
+     * a katalog nemá klíč, který nikdo nečte.
+     */
+    public function testViewerLabelFallbacksMatchTheCatalog(): void
+    {
+        $catalog = JsoncParser::parseFile(self::MODULE . '/config/viewerLabels.jsonc');
+        $source = '';
+        foreach (glob(self::MODULE . '/src/Ui/*.php') ?: [] as $file) {
+            $source .= (string) file_get_contents($file);
+        }
+        preg_match_all("/->text\\(\\s*'([^']+)',\\s*'((?:[^'\\\\]|\\\\.)*)'/", $source, $calls, PREG_SET_ORDER);
+        $this->assertNotEmpty($calls);
+
+        $used = [];
+        foreach ($calls as [, $key, $fallback]) {
+            $used[$key] = true;
+            $this->assertArrayHasKey($key, $catalog, "klíč {$key} v katalogu chybí");
+            $this->assertSame($catalog[$key]['name'], stripslashes($fallback), "fallback klíče {$key} se liší od katalogu");
+        }
+        foreach ($catalog as $key => $text) {
+            $this->assertSame($text['name'], $text['name:en'], $key);
+            $this->assertNotSame('', $text['name:cs'], $key);
+            $this->assertArrayHasKey($key, $used, "klíč {$key} žádný viewer nečte");
+        }
+    }
+
     public function testBaseInstallationDoesNotPullTheAddon(): void
     {
         $all = ModuleLoader::loadAllModules(new ModulePathResolver([self::MODULES]));

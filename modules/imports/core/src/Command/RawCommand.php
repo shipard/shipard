@@ -10,6 +10,7 @@ use Shipard\Core\Database\DatabaseManager;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Server\FileOwnership;
+use Shipard\Module\Imports\Core\Raw\ByteSize;
 use Shipard\Module\Imports\Core\Raw\RawPaths;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
@@ -124,14 +125,7 @@ abstract class RawCommand extends Command
 
     protected static function bytes(int $bytes): string
     {
-        $units = ['B', 'kB', 'MB', 'GB', 'TB'];
-        $value = (float) $bytes;
-        $unit = 0;
-        while ($value >= 1024 && $unit < count($units) - 1) {
-            $value /= 1024;
-            $unit++;
-        }
-        return $unit === 0 ? $bytes . ' B' : number_format($value, 1, '.', '') . ' ' . $units[$unit];
+        return ByteSize::format($bytes);
     }
 
     /** Hodnota data z databáze jako `Y-m-d H:i`. */

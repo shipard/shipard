@@ -174,11 +174,7 @@ class RawListCommand extends RawCommand
     /** @return array<string, array<mixed>>|null */
     private static function jsonMap(mixed $value): ?array
     {
-        if (!is_string($value) || $value === '') {
-            return null;
-        }
-        $data = json_decode($value, true);
-        return is_array($data) ? $data : null;
+        return TableColumns::fromJson($value);
     }
 
     private static function intOrNull(mixed $value): ?int

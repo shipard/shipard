@@ -1,0 +1,296 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Tests\Integration\Imports;
+
+use Shipard\Core\Config\ConfigRuntime;
+use Shipard\Module\Imports\Core\Connector\ImportConnector;
+use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Connector\ImportPeriod;
+use Shipard\Module\Imports\Core\Maps\MapStore;
+use Shipard\Module\Imports\Core\Raw\RawRegistry;
+use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
+use Shipard\Module\Imports\Core\Ui\SourcesViewer;
+use Shipard\Module\Test\ImportConnector\TestSystemConnector;
+
+/**
+ * Přehled převodu = detail zdroje převodu (#185 D40, task U2–U4, U7):
+ * upozornění „Další krok“ v jednotlivých stavech, taby Roky a Mapy
+ * s počty ze syntetického snímku a detail, který se nerozbije bez snímku,
+ * bez konektoru ani při chybě konektoru.
+ */
+class ImportOverviewTest extends ImportMapsTestCase
+{
+    private const CC = 'costCenters';
+    private const BA = 'bankAccounts';
+
+    private ConfigRuntime $config;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->config = ConfigRuntime::load($this->realDsPath, 'cs');
+    }
+
+    private function sourceId(): int
+    {
+        return (int) $this->sourceRow($this->code)['id'];
+    }
+
+    /** @return array<string, mixed> detail zdroje, jak ho staví viewer */
+    private function detail(?ImportConnectors $connectors = null): array
+    {
+        $viewer = new class ($this->db, RawRegistry::SOURCES, $connectors ?? $this->connectors()) extends SourcesViewer {
+            public function __construct($db, string $table, private readonly ImportConnectors $registry)
+            {
+                parent::__construct($db, $table);
+            }
+
+            protected function connectors(): ImportConnectors
+            {
+                return $this->registry;
+            }
+        };
+        $viewer->setConfig($this->config);
+        $viewer->setDsConfig($this->dsConfig);
+        $viewer->setLanguage('cs');
+        $viewer->setTables($this->tables);
+
+        return $viewer->renderDetail($this->sourceId());
+    }
+
+    /**
+     * @param array<string, mixed> $detail
+     * @return array<string, mixed> obsah tabu
+     */
+    private function tab(array $detail, string $id): array
+    {
+        foreach ($detail['tabs'] as $tab) {
+            if ($tab['id'] === $id) {
+                return $tab['content'];
+            }
+        }
+        $this->fail("tab {$id}");
+    }
+
+    /**
+     * @param array<string, mixed> $content
+     * @return array<string, mixed> první blok daného typu (i uvnitř `composite`)
+     */
+    private function block(array $content, string $type): array
+    {
+        foreach ($content['type'] === 'composite' ? $content['blocks'] : [$content] as $block) {
+            if ($block['type'] === $type) {
+                return $block;
+            }
+        }
+        $this->fail("blok {$type}");
+    }
+
+    /** @return array<string, mixed> upozornění „Další krok“ */
+    private function nextStep(?ImportConnectors $connectors = null): array
+    {
+        return $this->block($this->tab($this->detail($connectors), 'overview'), 'notice');
+    }
+
+    private function chooseYear(string $year, string $from): void
+    {
+        $this->db->updateWhere(RawRegistry::SOURCES, ['first_fiscal_year' => $year, 'convert_from' => $from], '[id] = %i', $this->sourceId());
+    }
+
+    /** @param array<string, mixed> $values */
+    private function updateEntries(string $mapId, array $values): void
+    {
+        foreach ($this->entries($mapId) as $entry) {
+            $this->store->updateEntry((int) $entry['id'], $values);
+        }
+    }
+
+    // ── Další krok ─────────────────────────────────────────────────────────
+
+    public function testNextStepFollowsTheConversion(): void
+    {
+        $this->targetCostCenter('A');
+        $this->loadSnapshot();
+
+        // Bez roku: úvodní nastavení.
+        $step = $this->nextStep();
+        $this->assertSame(['info', 'Další krok: úvodní nastavení'], [$step['tone'], $step['title']]);
+
+        // Rok je zvolený, mapy ještě neexistují.
+        $this->chooseYear('2023', '2023-01-01');
+        $this->assertSame('Další krok: obnovit mapy', $this->nextStep()['title']);
+
+        // Po obnově: co rozhodnout, po druzích návrhu.
+        $this->refresher()->refresh($this->code);
+        $step = $this->nextStep();
+        $this->assertSame(['info', 'Další krok: rozhodnout položky map (7)'], [$step['tone'], $step['title']]);
+        $items = implode("\n", $step['items']);
+        $this->assertStringContainsString('Nezmapováno: 2', $items);
+        $this->assertStringContainsString('Návrhy „stejný kód“: 1', $items);
+        $this->assertStringContainsString('Návrhy „nepoužito“: 3', $items);
+        $this->assertStringContainsString('Návrhy „založit“: 1', $items);
+
+        // Vypnutá mapa a položka, která ve snímku chybí, rozhodnutí nepotřebují.
+        $this->updateEntries(self::CC, ['state' => 'approved', 'action' => 'skip', 'proposed_by' => 'user']);
+        $this->assertSame('Další krok: rozhodnout položky map (3)', $this->nextStep()['title']);
+        $this->db->updateWhere(MapStore::MAPS, ['policy' => 'skip'], '[id] = %i', (int) $this->map(self::BA)['id']);
+        $this->store->updateEntry((int) $this->entries(self::CC)['D']['id'], ['state' => 'unmapped', 'action' => null, 'proposed_by' => null, 'present' => 0]);
+        $step = $this->nextStep();
+        $this->assertSame(['success', 'Mapy jsou rozhodnuté'], [$step['tone'], $step['title']]);
+
+        // Jiné období, nebo obnova starší než aktivní snímek = obnovit mapy.
+        $this->chooseYear('2024', '2024-01-01');
+        $this->assertSame('Další krok: obnovit mapy', $this->nextStep()['title']);
+        $this->chooseYear('2023', '2023-01-01');
+        $this->assertSame('Mapy jsou rozhodnuté', $this->nextStep()['title']);
+        $this->db->updateWhere(MapStore::MAPS, ['refreshed_at' => new \DateTimeImmutable('2000-01-01 00:00:00')], '[source] = %i', $this->sourceId());
+        $this->assertSame('Další krok: obnovit mapy', $this->nextStep()['title']);
+    }
+
+    public function testBlockingStepsComeFirst(): void
+    {
+        $this->loadSnapshot();
+        $snapshotId = (int) $this->registry->activeSnapshot($this->sourceId())['id'];
+
+        // Snímek načtený dřív, než načtení mazalo tajemství.
+        $redacted = $this->registry->snapshot($snapshotId)['redacted'];
+        $this->db->updateWhere(RawRegistry::SNAPSHOTS, ['redacted' => null], '[id] = %i', $snapshotId);
+        $step = $this->nextStep();
+        $this->assertSame(['warning', 'Další krok: načíst nový balík'], [$step['tone'], $step['title']]);
+
+        // Konektor má přednost před stavem snímku, snímek před konektorem.
+        $step = $this->nextStep(new ImportConnectors());
+        $this->assertSame(['warning', 'Další krok: zapnout konektor'], [$step['tone'], $step['title']]);
+        $this->assertStringContainsString('testSystem', $step['text']);
+
+        $this->db->updateWhere(RawRegistry::SNAPSHOTS, ['state' => 'dropped'], '[id] = %i', $snapshotId);
+        $detail = $this->detail(new ImportConnectors());
+        $step = $this->block($this->tab($detail, 'overview'), 'notice');
+        $this->assertSame(['warning', 'Další krok: načíst snímek'], [$step['tone'], $step['title']]);
+        $this->assertStringContainsString('shpd-ds raw-load', $step['text']);
+        // Bez snímku detail drží: taby jsou všechny, Roky a Mapy řeknou proč jsou prázdné.
+        $this->assertSame(['overview', 'years', 'maps', 'snapshots'], array_column($detail['tabs'], 'id'));
+        $this->assertSame('notice', $this->tab($detail, 'years')['type']);
+        $this->assertSame('empty', $this->tab($detail, 'maps')['type']);
+        $this->assertSame('notice', $this->tab($this->detail(), 'years')['type']);
+
+        $this->db->updateWhere(RawRegistry::SNAPSHOTS, ['state' => 'active', 'redacted' => $redacted], '[id] = %i', $snapshotId);
+    }
+
+    // ── Roky ───────────────────────────────────────────────────────────────
+
+    public function testYearsTabShowsTheYearsOfTheSource(): void
+    {
+        $this->loadSnapshot();
+
+        // Bez zvoleného roku jen tabulka, o převádění se nic netvrdí.
+        $years = $this->tab($this->detail(), 'years');
+        $this->assertSame('table', $years['type']);
+        $this->assertSame(
+            [['Rok 2022', '3', null], ['Rok 2023', '3', null], ['Rok 2024', '2', null]],
+            array_map(static fn (array $row): array => [$row['name'], $row['docs'], $row['converted']], $years['rows']),
+        );
+
+        $this->chooseYear('2023', '2023-01-01');
+        $years = $this->tab($this->detail(), 'years');
+        $this->assertSame([['label' => 'První převáděný rok: Rok 2023', 'style' => 'primary']], $this->block($years, 'badges')['items']);
+        $rows = $this->block($years, 'table')['rows'];
+        $this->assertSame(['Ne', 'Ano', 'Ano'], array_column($rows, 'converted'));
+        $this->assertSame('01.01.2022 – 31.12.2022', $rows[0]['period']);
+        $this->assertSame(['muted', null, null], array_map(static fn (array $row): ?string => $row['_class'] ?? null, $rows));
+    }
+
+    public function testConnectorFailureDoesNotBreakTheDetail(): void
+    {
+        $this->loadSnapshot();
+        $failing = new class implements ImportConnector {
+            public function fiscalYears(RawSnapshotReader $raw): array
+            {
+                throw new \RuntimeException('fiscal years table is missing');
+            }
+
+            public function maps(): array
+            {
+                return (new TestSystemConnector())->maps();
+            }
+
+            public function sourceValues(string $mapId, RawSnapshotReader $raw, ImportPeriod $period): iterable
+            {
+                return [];
+            }
+        };
+
+        $detail = $this->detail(new ImportConnectors([TestSystemConnector::KIND => $failing]));
+        $years = $this->tab($detail, 'years');
+        $this->assertSame(['notice', 'danger'], [$years['type'], $years['tone']]);
+        $this->assertStringNotContainsString('fiscal years table is missing', (string) json_encode($detail));
+        // Zbytek detailu se vykreslil.
+        $this->assertSame('Další krok: úvodní nastavení', $this->block($this->tab($detail, 'overview'), 'notice')['title']);
+        $this->assertStringContainsString('fiscal years table is missing', (string) file_get_contents($this->dsPath . '/shipard.log'));
+    }
+
+    // ── Mapy a souhrn ──────────────────────────────────────────────────────
+
+    public function testMapsTabCountsEntriesByStateAndProposal(): void
+    {
+        $this->targetCostCenter('A');
+        $this->loadSnapshot();
+        $this->chooseYear('2023', '2023-01-01');
+        $this->refresher()->refresh($this->code);
+        $this->store->updateEntry((int) $this->entries(self::CC)['A']['id'], ['state' => 'approved']);
+        $this->store->updateEntry((int) $this->entries(self::CC)['D']['id'], ['state' => 'approved', 'present' => 0]);
+
+        $maps = $this->tab($this->detail(), 'maps');
+        $this->assertSame('table', $maps['type']);
+        $rows = array_column($maps['rows'], null, 'map');
+        $pick = static fn (array $row): array => [$row['policy'], $row['total'], $row['unmapped'], $row['proposed'], $row['approved'], $row['skipped'], $row['absent']];
+        $this->assertSame(
+            ['Nepřevést a ohlásit', '4', '0', '2 — nepoužito v období 1 · v cíli chybí 1', '1', '1', '1'],
+            $pick($rows['Střediska']),
+        );
+        $this->assertSame(
+            ['Nepřevést a ohlásit', '3', '2', '1 — nepoužito v období 1', '0', '0', '0'],
+            $pick($rows['Bankovní účty']),
+        );
+        $this->assertSame(SourcesViewer::MAPS_VIEWER, $rows['Střediska']['_action']['target']['viewerId']);
+
+        // Vypnutá volitelná mapa × mapa, kterou člověk nepoužívá; jiné období = neaktuální.
+        $this->db->updateWhere(MapStore::MAPS, ['policy' => 'skip'], '[source] = %i', $this->sourceId());
+        $this->chooseYear('2024', '2024-01-01');
+        $maps = $this->tab($this->detail(), 'maps');
+        $this->assertSame('warning', $this->block($maps, 'notice')['tone']);
+        $rows = array_column($this->block($maps, 'table')['rows'], null, 'map');
+        $this->assertSame(['vypnuto', 'Mapu nepoužívat'], [$rows['Střediska']['policy'], $rows['Bankovní účty']['policy']]);
+        $this->assertStringEndsWith('— neaktuální', $rows['Střediska']['refreshed']);
+    }
+
+    public function testOverviewSummarizesTheSnapshotAndThePeriod(): void
+    {
+        $this->loadSnapshot();
+        $this->chooseYear('2023', '2023-01-01');
+        $this->refresher()->refresh($this->code);
+
+        $detail = $this->detail();
+        $groups = [];
+        foreach ($this->block($this->tab($detail, 'overview'), 'properties')['groups'] as $group) {
+            $groups[$group['title']] = array_column($group['items'], 'value', 'label');
+        }
+        $this->assertSame(['Snímek', 'Přílohy', 'Tajemství', 'Konektor', 'Období', 'Mapy', 'Zdroj'], array_keys($groups));
+        $this->assertSame(['4', '18'], [$groups['Snímek']['Tabulek'], $groups['Snímek']['Řádků']]);
+        $this->assertSame('Nebylo co mazat', $groups['Tajemství']['Vymazání']);
+        $this->assertSame('testSystem', $groups['Konektor']['Druh zdroje']);
+        $this->assertSame('2023', $groups['Období']['První převáděný rok']);
+        $this->assertStringStartsWith('01.01.2023 → ', $groups['Období']['Převáděné období']);
+        $this->assertSame('2', $groups['Mapy']['Map']);
+        // Přehled neopakuje hlavičku.
+        $values = array_merge(...array_values(array_map('array_values', $groups)));
+        $this->assertNotContains($detail['title'], $values);
+        $this->assertNotContains($detail['subtitle'], $values);
+
+        // Bez konektoru to souhrn řekne u druhu zdroje.
+        $overview = $this->tab($this->detail(new ImportConnectors()), 'overview');
+        $this->assertStringContainsString('testSystem — chybí konektor', (string) json_encode($overview, JSON_UNESCAPED_UNICODE));
+    }
+}

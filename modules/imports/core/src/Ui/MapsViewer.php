@@ -19,8 +19,6 @@ class MapsViewer extends ImportsViewerBase
 {
     public const string ENTRIES_VIEWER = 'imports.core.mapEntries';
 
-    private const string POLICIES = 'imports.core.mapPolicies';
-
     private const string SELECT = 'SELECT m.*, s.`code` AS `source_code`, s.`name` AS `source_name`,'
         . ' s.`source_kind`, s.`convert_from`,'
         . ' (SELECT COUNT(*) FROM `' . MapStore::ENTRIES . '` e WHERE e.`map` = m.`id`) AS `cnt_total`,'
@@ -60,7 +58,7 @@ class MapsViewer extends ImportsViewerBase
         $unmapped = (int) ($rowData['cnt_unmapped'] ?? 0);
         $proposed = (int) ($rowData['cnt_proposed'] ?? 0);
 
-        $t2 = [['text' => $this->enumLabel(self::POLICIES, (string) $rowData['policy']), 'class' => 'muted']];
+        $t2 = [['text' => $this->policyLabel((string) $rowData['source_kind'], $rowData), 'class' => 'muted']];
         if ($unmapped > 0) {
             $t2[] = ['text' => $this->text('map.unmapped', 'Unmapped: {count}', ['count' => $unmapped]), 'class' => 'danger'];
         }
@@ -125,7 +123,7 @@ class MapsViewer extends ImportsViewerBase
 
         $map = [];
         $this->addItem($map, $this->columnLabel('target_table', 'Target table'), $this->tableName($table));
-        $this->addItem($map, $this->columnLabel('policy', 'Policy'), $this->enumLabel(self::POLICIES, (string) $record['policy']));
+        $this->addItem($map, $this->columnLabel('policy', 'Policy'), $this->policyLabel((string) $record['source_kind'], $record));
         if ($defaultTarget !== '') {
             $label = $this->targets()->labels($table, [$defaultTarget], $this->language ?? 'en')[$defaultTarget] ?? null;
             $this->addItem($map, $this->columnLabel('default_target', 'Default target'), $label ?? $defaultTarget);

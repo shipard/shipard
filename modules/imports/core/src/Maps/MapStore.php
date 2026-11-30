@@ -6,6 +6,7 @@ namespace Shipard\Module\Imports\Core\Maps;
 
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
+use Shipard\Module\Imports\Core\Overview\MapCounts;
 
 /**
  * Úložiště map převodu a jejich položek (#185 D23, task U3) — jediný zápis
@@ -156,24 +157,25 @@ final class MapStore
     }
 
     /**
-     * Počty položek map podle stavu — pro seznam a detail.
+     * Počty položek všech map zdroje podle stavu, akce, druhu návrhu
+     * a přítomnosti ve snímku — jeden dotaz pro přehled převodu, tab Mapy
+     * i hromadné akce na zdroji.
      *
-     * @param list<int> $mapIds
-     * @return array<int, array<string, int>> id mapy → stav → počet
+     * @return array<int, MapCounts> id mapy → počty; mapa bez položek tu není
      */
-    public function stateCounts(array $mapIds): array
+    public function entryCounts(int $sourceId): array
     {
-        if ($mapIds === []) {
-            return [];
-        }
-        $counts = [];
+        $rows = [];
         foreach ($this->db->fetchAll(
-            'SELECT [map], [state], COUNT(*) AS [cnt] FROM [' . self::ENTRIES . '] WHERE [map] IN %in GROUP BY [map], [state]',
-            $mapIds,
+            'SELECT e.[map], e.[state], e.[action], e.[proposed_by], e.[present], COUNT(*) AS [cnt]'
+            . ' FROM [' . self::ENTRIES . '] e JOIN [' . self::MAPS . '] m ON m.[id] = e.[map]'
+            . ' WHERE m.[source] = %i'
+            . ' GROUP BY e.[map], e.[state], e.[action], e.[proposed_by], e.[present]',
+            $sourceId,
         ) as $row) {
-            $counts[(int) $row['map']][(string) $row['state']] = (int) $row['cnt'];
+            $rows[(int) $row['map']][] = $row;
         }
-        return $counts;
+        return array_map(MapCounts::fromRows(...), $rows);
     }
 
     /** @param array<string, mixed> $values sloupce položky (pole se uloží jako JSON) */

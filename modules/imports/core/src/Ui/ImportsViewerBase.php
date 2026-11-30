@@ -6,6 +6,7 @@ namespace Shipard\Module\Imports\Core\Ui;
 
 use Shipard\Core\Viewer\TableViewer;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Maps\MapPolicy;
 use Shipard\Module\Imports\Core\Maps\TargetTables;
 
 /**
@@ -18,6 +19,7 @@ use Shipard\Module\Imports\Core\Maps\TargetTables;
 abstract class ImportsViewerBase extends TableViewer
 {
     public const string LABELS_CFG_ITEM = 'imports.core.viewerLabels';
+    public const string POLICIES_CFG_ITEM = 'imports.core.mapPolicies';
 
     protected ?string $docStatesCfgItem = null;
 
@@ -54,6 +56,21 @@ abstract class ImportsViewerBase extends TableViewer
     protected function mapName(string $kind, string $mapId): string
     {
         return $this->connectors()->map($kind, $mapId)?->nameIn($this->language ?? 'en') ?? $mapId;
+    }
+
+    /**
+     * Politika mapy pro člověka. Volitelná mapa (`MapDefinition::$optional`)
+     * s politikou `skip` je **vypnutá** v úvodním nastavení (D41).
+     *
+     * @param array<string, mixed> $map řádek mapy
+     */
+    protected function policyLabel(string $kind, array $map): string
+    {
+        $policy = (string) ($map['policy'] ?? '');
+        if ($policy === MapPolicy::Skip->value && ($this->connectors()->map($kind, (string) $map['map_id'])?->optional ?? false)) {
+            return $this->text('policy.off', 'off');
+        }
+        return $this->enumLabel(self::POLICIES_CFG_ITEM, $policy);
     }
 
     /** Název cílové tabulky pro člověka; neznámá tabulka zůstane jménem. */

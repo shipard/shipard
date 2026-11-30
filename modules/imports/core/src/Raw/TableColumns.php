@@ -11,6 +11,23 @@ namespace Shipard\Module\Imports\Core\Raw;
  */
 final class TableColumns
 {
+    /**
+     * Mapa ze sloupce JSON evidence snímku; `null` u prázdného sloupce.
+     *
+     * @return array<string, array<mixed>>|null
+     */
+    public static function fromJson(mixed $value): ?array
+    {
+        if (is_array($value)) {
+            return $value;
+        }
+        if (!is_string($value) || $value === '') {
+            return null;
+        }
+        $data = json_decode($value, true);
+        return is_array($data) ? $data : null;
+    }
+
     /** @param array<string, array<mixed>> $map */
     public static function count(array $map): int
     {
