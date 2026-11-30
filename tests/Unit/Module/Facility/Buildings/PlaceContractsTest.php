@@ -193,7 +193,7 @@ class PlaceContractsTest extends TestCase
         $this->assertSame(
             [
                 ['id' => 'number', 'label' => 'Číslo', 'link' => true],
-                ['id' => 'title', 'label' => 'Název'],
+                ['id' => 'title', 'label' => 'Název', 'link' => true],
                 ['id' => 'tenant', 'label' => 'Nájemce'],
                 ['id' => 'validity', 'label' => 'Platnost'],
                 ['id' => 'state', 'label' => 'Stav'],

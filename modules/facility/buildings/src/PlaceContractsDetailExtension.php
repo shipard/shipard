@@ -21,7 +21,8 @@ use Shipard\Module\Base\Places\PlaceTree;
  * podřízené místo (u budovy smlouvy celého podstromu), ve všech stavech
  * kromě Smazaná. Bez smlouvy v podstromu záložka není. Sloupce: číslo,
  * název, nájemce, místo (jen u místa s podřízenými — která místa podstromu
- * smlouva má), platnost a stav; řádek otevře smlouvu. Pořadí:
+ * smlouva má), platnost a stav; číslo i název jsou odkaz, který smlouvu
+ * otevře (koncept číslo nemá). Pořadí:
  *
  *   1. platné dnes (V pořádku / V opravě, dnešek v platnosti),
  *   2. budoucí (V pořádku / V opravě, zahájení po dnešku),
@@ -95,7 +96,8 @@ class PlaceContractsDetailExtension implements DetailExtension
 
         $columns = [
             ['id' => 'number', 'label' => $this->text($context, 'column.number', 'Number'), 'link' => true],
-            ['id' => 'title', 'label' => $this->text($context, 'column.title', 'Title')],
+            // Odkazem je i název: koncept číslo nemá a jinak by otevřít nešel.
+            ['id' => 'title', 'label' => $this->text($context, 'column.title', 'Title'), 'link' => true],
             ['id' => 'tenant', 'label' => $this->text($context, 'column.tenant', 'Tenant')],
         ];
         if ($withPlaces) {
