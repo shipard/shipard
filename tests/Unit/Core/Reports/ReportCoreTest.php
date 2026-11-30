@@ -590,6 +590,31 @@ class ReportCoreTest extends TestCase
         );
     }
 
+    public function testDefinitionIsAvailableToEveryoneByDefault(): void
+    {
+        $definition = ReportDefinition::fromArray($this->plainDeclaration(), 'test.module');
+
+        $this->assertFalse($definition->adminOnly);
+        $this->assertTrue($definition->isAvailableTo(false));
+        $this->assertTrue($definition->isAvailableTo(true));
+    }
+
+    public function testAdminOnlyDefinitionIsAvailableToAdministratorsOnly(): void
+    {
+        $definition = ReportDefinition::fromArray($this->plainDeclaration() + ['adminOnly' => true], 'test.module');
+
+        $this->assertTrue($definition->adminOnly);
+        $this->assertFalse($definition->isAvailableTo(false));
+        $this->assertTrue($definition->isAvailableTo(true));
+    }
+
+    public function testDefinitionRejectsNonBooleanAdminOnly(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage("Report 'test.report': 'adminOnly' must be a boolean");
+        ReportDefinition::fromArray($this->plainDeclaration() + ['adminOnly' => 'yes'], 'test.module');
+    }
+
     public function testResultEmitsAccountLabelOnlyWhenSet(): void
     {
         $generatedAt = new \DateTimeImmutable('2026-08-21T12:00:00+02:00');

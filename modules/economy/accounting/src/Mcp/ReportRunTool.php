@@ -87,6 +87,9 @@ final class ReportRunTool implements McpTool
 				"Unknown report '{$reportId}' — call report_list for available reports",
 			);
 		}
+		if (!$definition->isAvailableTo($ctx->auth->isAdmin)) {
+			throw new \InvalidArgumentException("Report '{$reportId}' is available to administrators only");
+		}
 
 		if ($definition->periodSource === 'vatPeriod') {
 			if (!array_key_exists('period', $arguments)) {

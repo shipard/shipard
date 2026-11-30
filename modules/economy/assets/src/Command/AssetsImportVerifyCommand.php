@@ -74,7 +74,7 @@ class AssetsImportVerifyCommand extends Command
         $plans = new AssetPlanService($dibi, $configRuntime, $dsConfig->getCountry(), new SettingsStore($dsConnection));
 
         $registry = ReportDefinitionLoader::load($dsConfig, $this->getModulePathResolver(), $language);
-        $runner = new ReportRunner($registry, $dsConnection, $configRuntime, $dsConfig->getId(), $language, country: $dsConfig->getCountry());
+        $runner = new ReportRunner($registry, $dsConnection, $configRuntime, $dsConfig->getId(), $language, country: $dsConfig->getCountry(), dsConfig: $dsConfig);
         $reports = static fn(string $year, int $months): ReportResult => $runner->run(
             AssetImportVerifier::CHECK_REPORT,
             ['fiscalYear' => $year, 'monthFrom' => '1', 'monthTo' => (string) $months],

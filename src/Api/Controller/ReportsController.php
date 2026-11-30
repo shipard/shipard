@@ -25,6 +25,10 @@ use Shipard\Core\Reports\ReportPeriodProvider;
  * konzument čte `status` (D15). 400 jen na nevalidní parametry, 404 na
  * neznámé id reportu.
  *
+ * Report s `adminOnly` v deklaraci (#185 D43) ne-správce v katalogu nevidí
+ * a spuštění končí 403 `FORBIDDEN` — bez `isAdmin` se bere jako ne-správce
+ * (fail-closed).
+ *
  * `format=xlsx|csv` vrací soubor mimo JSON obálku (docs/reports.md §15);
  * chyby jdou dál jako JSON. Stav reportu nese hlavička `X-Report-Status`.
  */
@@ -37,6 +41,7 @@ class ReportsController
         private readonly ?ReportPeriodProvider $vatPeriodProvider = null,
         private readonly ?ReportExportContextFactory $exportContextFactory = null,
         private readonly ReportExporter $exporter = new ReportExporter(),
+        private readonly bool $isAdmin = false,
     ) {}
 
     /** GET /_reports */
@@ -45,6 +50,9 @@ class ReportsController
         $items = [];
         $hasVatPeriod = false;
         foreach ($this->registry->getAll() as $definition) {
+            if (!$definition->isAvailableTo($this->isAdmin)) {
+                continue;
+            }
             $items[] = [
                 'id'                  => $definition->id,
                 'name'                => $definition->name,
@@ -82,6 +90,11 @@ class ReportsController
             if ($format === null) {
                 return Response::error('BAD_REQUEST', "Parameter 'format' must be one of json|xlsx|csv", 400);
             }
+        }
+
+        // Neznámý report dál hlásí runner (404) — tady jen známý a zakázaný.
+        if ($this->registry->get($reportId)?->isAvailableTo($this->isAdmin) === false) {
+            return Response::error('FORBIDDEN', 'Admin access required', 403);
         }
 
         try {

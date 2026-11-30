@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Core\Reports;
 
 use Shipard\Core\Config\ConfigRuntime;
+use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
 
 /**
@@ -28,5 +29,12 @@ final class ReportRequest
         public readonly ?VatPeriodRange $vatRange = null,
         /** Země zdroje dat (`DataSourceConfig::getCountry()`) — pravidla per země. */
         public readonly string $country = 'cz',
+        /**
+         * Konfigurace zdroje dat — pro builder, který čte mimo databázi
+         * zdroje dat (surová vrstva importu) nebo potřebuje definice
+         * tabulek. Null, když ji volající runneru nepředal (testy);
+         * builder, který ji potřebuje, to ohlásí zprávou výsledku.
+         */
+        public readonly ?DataSourceConfig $dsConfig = null,
     ) {}
 }

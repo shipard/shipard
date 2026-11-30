@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Core\Reports;
 
 use Shipard\Core\Config\ConfigRuntime;
+use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
 
 /**
@@ -27,6 +28,7 @@ final class ReportRunner
         ?FiscalPeriodProvider $periods = null,
         ?ReportPeriodProvider $vatPeriods = null,
         private readonly string $country = 'cz',
+        private readonly ?DataSourceConfig $dsConfig = null,
     ) {
         $this->periods = $periods ?? new DbFiscalPeriodProvider($db);
         // Konstrukce je bez dotazu — DS bez economy.vat za to nic neplatí,
@@ -72,6 +74,7 @@ final class ReportRunner
             language: $this->language,
             vatRange: $validated['vatRange'],
             country: $this->country,
+            dsConfig: $this->dsConfig,
         ));
 
         // Popisek sloupce s číslem je věc definice (#133 D68) — builder o něm neví.

@@ -44,6 +44,10 @@ final class ReportDefinition
      *        `account`) z `accountColumn.name` — pro reporty, které v něm
      *        nenesou číslo účtu (řádek přiznání, oddíl hlášení; #133 D68).
      *        Null = výchozí „Účet“ prezentace.
+     * @param bool $adminOnly Report jen pro správce zdroje dat — pro report
+     *        nad tabulkami `adminOnly` (#185 D43). Vynucuje prezentace
+     *        (REST, navigace, MCP) přes {@see isAvailableTo()}; konzole
+     *        omezení nemá.
      */
     public function __construct(
         public readonly string $id,
@@ -57,7 +61,14 @@ final class ReportDefinition
         public readonly string $periodSource = 'fiscal',
         public readonly ?string $vatReportType = null,
         public readonly ?string $accountLabel = null,
+        public readonly bool $adminOnly = false,
     ) {}
+
+    /** Smí report vidět a spustit uživatel s touto rolí? */
+    public function isAvailableTo(bool $isAdmin): bool
+    {
+        return $isAdmin || !$this->adminOnly;
+    }
 
     /** @param array<string, mixed> $data */
     public static function fromArray(array $data, string $moduleId): self
@@ -191,6 +202,11 @@ final class ReportDefinition
             }
         }
 
+        $adminOnly = $data['adminOnly'] ?? false;
+        if (!is_bool($adminOnly)) {
+            throw new \InvalidArgumentException("Report '{$id}': 'adminOnly' must be a boolean");
+        }
+
         return new self(
             id: $id,
             name: $name,
@@ -203,6 +219,7 @@ final class ReportDefinition
             periodSource: $periodSource,
             vatReportType: $vatReportType,
             accountLabel: $accountLabel,
+            adminOnly: $adminOnly,
         );
     }
 }

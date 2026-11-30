@@ -214,6 +214,24 @@ a Kontrolní hlášení — živě („Oddíl“ / „Section“, kód oddílu u
 řádků). Nový report, který do `account` dává jiný identifikátor než číslo
 účtu, pole deklaruje také.
 
+**Report jen pro správce — `adminOnly`** (#185 D43). Volitelné pole
+deklarace (`"adminOnly": true`, jiný typ než boolean je chyba deklarace)
+pro report nad tabulkami, které jsou samy `adminOnly` — první je převodní
+můstek účtů doplňku `imports.core`. Jediné čtení je
+`ReportDefinition::isAvailableTo(bool $isAdmin)` a vynucuje ho prezentace:
+
+- **REST:** `GET /_reports` report ne-správci nevypíše, `GET
+  /_reports/{id}` (i export) končí 403 `FORBIDDEN`. `ReportsController`
+  bez předané role bere uživatele jako ne-správce (fail-closed).
+- **Navigace:** `NavigationController` report ne-správci do skupiny Reporty
+  nezařadí; sekce, která by jinak byla prázdná, se tak neobjeví.
+- **MCP:** `report_list` ho ne-správci nevrací, `report_run` ho odmítne.
+- **Konzole** (`report-run`) omezení nemá — běží pod správcem serveru.
+
+`ReportRunner` roli nezná a report spustí vždy — volá ho i kód, který
+uživatele nemá (Přehled firmy, ověření sad). Kdo runner zpřístupňuje
+uživateli, ptá se definice.
+
 Deklarace reportů nejsou součástí kompilované konfigurace:
 `ReportDefinitionLoader` je čte ze souborů modulů při každém požadavku,
 změna `reports.jsonc` se tedy projeví hned, bez `ds-upgrade`.
@@ -707,13 +725,22 @@ jediný zdroj i pro popisky (duch D7):
   (`ReportExportLabels::withDefinitionParams()`), cfgItem
   `core.system.reportExportLabels.params` je už jen fallback.
 
-### 16.2 Země zdroje dat
+### 16.2 Země a konfigurace zdroje dat
 
 `ReportRequest::$country` (`DataSourceConfig::getCountry()`) — builder,
 který počítá podle pravidel země (daňové odpisy), nemá jinou cestu
 k `DataSourceConfig`. Plní `ReportRunner` (parametr `country`) na všech
 třech místech vzniku: REST (`dispatchReports`), CLI `report-run`, MCP
 `ReportToolSupport`.
+
+`ReportRequest::$dsConfig` (`?DataSourceConfig`, #185 D43) — pro builder,
+který čte mimo databázi zdroje dat nebo potřebuje definice tabulek:
+převodní můstek účtů otevírá surovou databázi snímku
+(`RawSnapshotReader`) a cíle map hledá přes definice tabulek. Plní ho
+`ReportRunner` (parametr `dsConfig`) na týchž místech jako zemi a navíc
+v Přehledu firmy, `dataset-verify` a `assets-import-verify`. Hodnota je
+nepovinná: runner postavený bez ní (testy) předá `null` a builder, který
+konfiguraci potřebuje, to ohlásí zprávou výsledku, ne výjimkou.
 
 ### 16.3 Seskupení podle klíče
 

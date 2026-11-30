@@ -51,7 +51,12 @@ final class ReportListTool implements McpTool
 			throw new \RuntimeException('report_list: missing ReportToolSupport wiring');
 		}
 
-		$definitions = $this->support->registry()->getAll();
+		// Report jen pro správce (`adminOnly`) ne-správce v katalogu nevidí.
+		$isAdmin = $ctx->auth->isAdmin;
+		$definitions = array_values(array_filter(
+			$this->support->registry()->getAll(),
+			static fn ($definition): bool => $definition->isAvailableTo($isAdmin),
+		));
 		$fiscalYears = (new DbFiscalPeriodProvider($ctx->db))->regularYears();
 
 		// Registrace DPH jen když je nějaký vatPeriod report registrovaný

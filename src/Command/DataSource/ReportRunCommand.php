@@ -119,6 +119,7 @@ class ReportRunCommand extends Command
             $dsConfig->getId(),
             $language,
             country: $dsConfig->getCountry(),
+            dsConfig: $dsConfig,
         );
 
         $reportId   = (string) $input->getArgument('reportId');

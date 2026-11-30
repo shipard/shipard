@@ -9,6 +9,7 @@ use Shipard\Api\Controller\ReportsController;
 use Shipard\Api\Response;
 use Shipard\Api\Route;
 use Shipard\Api\Router;
+use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\I18n\ConfigLocalizer;
 use Shipard\Core\Reports\Export\ReportExportContextFactory;
@@ -21,6 +22,22 @@ use Shipard\Core\Reports\ReportResult;
 use Shipard\Core\Reports\ReportRunner;
 use Shipard\Core\Reports\ReportPeriodProvider;
 use Shipard\Core\Utils\JsoncParser;
+
+/** Testovací builder — do parametrů výsledku zapíše, zda dostal konfiguraci zdroje dat. */
+final class ReportsApiTestConfigBuilder implements ReportBuilder
+{
+    public function build(ReportRequest $request): ReportResult
+    {
+        return new ReportResult(
+            reportId: $request->reportId,
+            params: ['dsConfigId' => $request->dsConfig?->getId()],
+            dataSource: $request->dataSource,
+            messages: [],
+            columns: [],
+            rows: [],
+        );
+    }
+}
 
 /** Testovací builder pro ReportRunner — echo reportId + parametrů. */
 final class ReportsApiTestBuilder implements ReportBuilder
@@ -173,6 +190,71 @@ class ReportsApiTest extends TestCase
 
         $this->assertSame(404, $this->statusOf($response));
         $this->assertSame('REPORT_NOT_FOUND', $response->getPayload()['error']['code']);
+    }
+
+    // ── Reporty jen pro správce (#185 D43) ──────────────────────────────────
+
+    public function testAdminOnlyReportIsHiddenFromNonAdminCatalog(): void
+    {
+        $forUser  = $this->makeControllerWithAdminReport(false)->catalog()->getPayload();
+        $forAdmin = $this->makeControllerWithAdminReport(true)->catalog()->getPayload();
+
+        $this->assertSame(['test.fake'], array_column($forUser['data']['items'], 'id'));
+        $this->assertSame(['test.fake', 'test.adminOnly'], array_column($forAdmin['data']['items'], 'id'));
+    }
+
+    public function testAdminOnlyReportRunIsForbiddenForNonAdmin(): void
+    {
+        $params = ['fiscalYear' => '2026', 'monthFrom' => '1', 'monthTo' => '1'];
+
+        $response = $this->makeControllerWithAdminReport(false)->run('test.adminOnly', $params);
+        $this->assertSame(403, $this->statusOf($response));
+        $this->assertSame('FORBIDDEN', $response->getPayload()['error']['code']);
+
+        // Export jde stejnou branou.
+        $export = $this->makeControllerWithAdminReport(false)->run('test.adminOnly', $params + ['format' => 'csv']);
+        $this->assertSame(403, $this->statusOf($export));
+
+        // Ostatní reporty ne-správce spouští dál, správce i ten omezený.
+        $this->assertSame(200, $this->statusOf($this->makeControllerWithAdminReport(false)->run('test.fake', $params)));
+        $this->assertSame(200, $this->statusOf($this->makeControllerWithAdminReport(true)->run('test.adminOnly', $params)));
+    }
+
+    public function testControllerWithoutRoleTreatsUserAsNonAdmin(): void
+    {
+        $registry = $this->registryWithAdminReport();
+        $controller = new ReportsController($registry, $this->makeRunner($registry), $this->makePeriods());
+
+        $response = $controller->run('test.adminOnly', ['fiscalYear' => '2026', 'monthFrom' => '1', 'monthTo' => '1']);
+
+        $this->assertSame(403, $this->statusOf($response));
+    }
+
+    // ── Konfigurace zdroje dat pro builder ──────────────────────────────────
+
+    public function testRunnerPassesDataSourceConfigToBuilder(): void
+    {
+        $registry = new ReportRegistry();
+        $registry->add(new ReportDefinition(
+            id: 'test.config',
+            name: 'Config report',
+            builderClass: ReportsApiTestConfigBuilder::class,
+            periodGranularities: ['month'],
+            params: [],
+            moduleId: 'test.module',
+        ));
+        $dsConfig = $this->createMock(DataSourceConfig::class);
+        $dsConfig->method('getId')->willReturn('abcd-efgh-ijkl-mnop');
+        $params = ['fiscalYear' => '2026', 'monthFrom' => '1', 'monthTo' => '1'];
+
+        $with = new ReportRunner(
+            $registry, $this->createMock(DataSourceConnection::class), null, 'test-ds-id', 'cs', $this->makePeriods(),
+            dsConfig: $dsConfig,
+        );
+        $this->assertSame('abcd-efgh-ijkl-mnop', $with->run('test.config', $params)->params['dsConfigId']);
+
+        // Bez konfigurace (starší volající, testy) builder dostane null.
+        $this->assertNull($this->makeRunner($registry)->run('test.config', $params)->params['dsConfigId']);
     }
 
     // ── VatPeriod reporty ───────────────────────────────────────────────────
@@ -460,6 +542,35 @@ class ReportsApiTest extends TestCase
             exportContextFactory: $withExport
                 ? new ReportExportContextFactory('Test company', null, 'cs', $this->makePeriods())
                 : null,
+        );
+    }
+
+    private function registryWithAdminReport(): ReportRegistry
+    {
+        $registry = new ReportRegistry();
+        foreach (['test.fake' => false, 'test.adminOnly' => true] as $id => $adminOnly) {
+            $registry->add(new ReportDefinition(
+                id: $id,
+                name: 'Report ' . $id,
+                builderClass: ReportsApiTestBuilder::class,
+                periodGranularities: ['month', 'quarter', 'year'],
+                params: [],
+                moduleId: 'test.module',
+                adminOnly: $adminOnly,
+            ));
+        }
+        return $registry;
+    }
+
+    private function makeControllerWithAdminReport(bool $isAdmin): ReportsController
+    {
+        $registry = $this->registryWithAdminReport();
+        return new ReportsController(
+            $registry,
+            $this->makeRunner($registry),
+            $this->makePeriods(),
+            exportContextFactory: new ReportExportContextFactory('Test company', null, 'cs', $this->makePeriods()),
+            isAdmin: $isAdmin,
         );
     }
 

@@ -53,6 +53,7 @@ final class ReportToolSupport
 			$this->dsConfig->getId(),
 			$this->language(),
 			country: $this->dsConfig->getCountry(),
+			dsConfig: $this->dsConfig,
 		);
 	}
 

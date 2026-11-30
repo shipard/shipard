@@ -200,7 +200,7 @@ class DatasetVerifyCommand extends Command
         }
         $language = $w->dsConfig->getDefaultLanguage();
         $registry = ReportDefinitionLoader::load($w->dsConfig, $w->resolver, $language);
-        return new ReportRunner($registry, $w->dsConnection, $w->config, $w->dsConfig->getId(), $language, country: $w->dsConfig->getCountry());
+        return new ReportRunner($registry, $w->dsConnection, $w->config, $w->dsConfig->getId(), $language, country: $w->dsConfig->getCountry(), dsConfig: $w->dsConfig);
     }
 
     /**

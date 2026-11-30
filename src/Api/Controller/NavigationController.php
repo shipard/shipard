@@ -187,7 +187,7 @@ class NavigationController
 
         // Skupina Reporty — z report deklarací (docs/reports.md D7/D10):
         // jedna deklarace řídí navigaci i UI.
-        $items = array_merge($items, $this->collectReportItems($resolvedModules, $config, $resolver, $language));
+        $items = array_merge($items, $this->collectReportItems($resolvedModules, $config, $resolver, $language, $isAdmin));
 
         // Bucket by navSection. `_top` → root-level leaves; unknown → fallback.
         $topLeaves = [];
@@ -472,7 +472,7 @@ class NavigationController
      * viz docs/reports.md D7/D10), id `reports:<sekce>`. Child = leaf `{type: 'panel', panelId:
      * 'reports', panelParams: {reportId}}` — jednu generickou stránku
      * parametrizuje id reportu. Reporty bez `navSection` do navigace
-     * nevstupují. Loader se volá jen když má některý modul deklarace;
+     * nevstupují, report s `adminOnly` jen správci. Loader se volá jen když má některý modul deklarace;
      * selhání loaderu navigaci neshodí (vzor collectProviderItems).
      *
      * @param  ModuleDefinition[]  $resolvedModules
@@ -483,6 +483,7 @@ class NavigationController
         DataSourceConfig $config,
         ModulePathResolver $resolver,
         string $language,
+        bool $isAdmin = false,
     ): array {
         $hasReports = false;
         foreach ($resolvedModules as $module) {
@@ -504,7 +505,7 @@ class NavigationController
 
         $bySection = [];
         foreach ($registry->getAll() as $definition) {
-            if ($definition->navSection === null) {
+            if ($definition->navSection === null || !$definition->isAvailableTo($isAdmin)) {
                 continue;
             }
             $bySection[$definition->navSection][] = $definition;

@@ -369,7 +369,7 @@ function dispatch(
 		'exchange' => dispatchExchange($route, $request, $tables, $db, $configRuntime, $resolved, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), $documentEventDispatcher, $auth, $journalEventDispatcher, $journalContributors),
 		'contentTags' => dispatchContentTags($route, $request, $auth, $db, $configRuntime, resolveLanguage($request, $resolved->config), $tables, $resolved->config, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), $documentEventDispatcher),
 		'alerts' => dispatchAlerts($route, $request, $db, $alertCheckRegistry, $configRuntime, resolveLanguage($request, $resolved->config), $resolved->config),
-		'reports' => dispatchReports($route, $request, $db, $configRuntime, $modulePathResolver, $resolved, resolveLanguage($request, $resolved->config)),
+		'reports' => dispatchReports($route, $request, $db, $configRuntime, $modulePathResolver, $resolved, resolveLanguage($request, $resolved->config), $auth),
 		'prints' => dispatchPrints($route, $request, $auth, $tables, $db, $modulePathResolver, $resolved, resolveLanguage($request, $resolved->config), $serverConfig, $configRuntime),
 		'sentMessages' => dispatchSentMessages($route, $auth, $tables, $db, $resolved, $configRuntime, $serverConfig),
 		'setup' => dispatchSetup($route, $request, $auth, $db, $alertCheckRegistry, $configRuntime, $modulePathResolver, resolveLanguage($request, $resolved->config), $tables, $resolved->config, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), $documentEventDispatcher),
@@ -923,6 +923,7 @@ function dispatchReports(
 	ModulePathResolver $modulePathResolver,
 	\Shipard\Api\ResolvedDataSource $resolved,
 	string $language,
+	?AuthContext $auth = null,
 ): Response {
 	// Registry se staví lazily až tady — /_reports je jediný konzument,
 	// bootstrap ostatních requestů modul scan navíc neplatí.
@@ -934,6 +935,7 @@ function dispatchReports(
 		$resolved->config->getId(),
 		$language,
 		country: $resolved->config->getCountry(),
+		dsConfig: $resolved->config,
 	);
 
 	$periods = new \Shipard\Core\Reports\DbFiscalPeriodProvider($db);
@@ -958,6 +960,8 @@ function dispatchReports(
 		// registrovaný nějaký vatPeriod report (ten garantuje tabulky).
 		new \Shipard\Core\Reports\DbReportPeriodProvider($db),
 		$exportContextFactory,
+		// Reporty s `adminOnly` jen správci; bez přihlášení fail-closed.
+		isAdmin: $auth?->isAdmin ?? false,
 	);
 	return match ($route->action) {
 		'catalog' => $ctrl->catalog(),
@@ -1232,6 +1236,7 @@ function dispatchOverview(
 			$dsConfig->getId(),
 			$language,
 			country: $dsConfig->getCountry(),
+			dsConfig: $dsConfig,
 		);
 		return new \Shipard\Core\Overview\OverviewContext(
 			$db,
