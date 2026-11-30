@@ -142,8 +142,12 @@ u majetku (#83 D65). Data o obratech dodá konektor.
   ke konektoru starého Shipardu.
 - **U8:** nápověda je nová stránka `help/import-dat/prevodni-mustek.md`
   (nová oblast rozcestníku).
-- **Neověřeno:** report nebyl proklikán v prohlížeči — frontend se neměnil,
-  vykresluje ho obecná stránka reportů.
+- **Ověření v prohlížeči:** headless Chromium nad skutečnou aplikací
+  s odpověďmi API zachycenými v procesu ze skutečných controllerů nad
+  syntetickým snímkem (navigace, katalog, běh reportu, položky map) —
+  rok, zobrazení „Jen k řešení“, nevyrovnaný rok, dva zdroje, telefon,
+  odkaz z řádku na položku mapy; bez chyb stránky. Průchod s přihlášenou
+  relací naostro zbývá na ruční proklik.
 
 ## Mimo rozsah
 
