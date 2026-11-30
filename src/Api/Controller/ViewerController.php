@@ -16,6 +16,7 @@ use Shipard\Core\Document\DocumentRegistry;
 use Shipard\Core\Form\SubtableCellFormatter;
 use Shipard\Core\Mail\AddressList;
 use Shipard\Core\Module\ModuleExtensionContext;
+use Shipard\Core\Module\ModuleUiExtensions;
 use Shipard\Core\Prints\PrintDefinition;
 use Shipard\Core\Prints\PrintLanguageResolver;
 use Shipard\Core\Prints\PrintRegistry;
@@ -157,10 +158,20 @@ class ViewerController
 			}
 		}
 
+		// Štítky řádku z modulů (rowDecorators, #172 D18, #187): kontext
+		// poskytovatelů pro seznam i strom; viewer bez tabulky štítky nemá.
+		$decorators = $def->table !== null
+			? new ModuleExtensionContext(
+				$def->table, $db, $config, $registry->getDsConfig(), $language ?? 'en', $tables[$def->table] ?? null,
+			)
+			: null;
+
 		// Strom jde vlastní cestou: celý v jedné odpovědi, bez stránkování
 		// a řazení (parametry `page` a `sort` se nečtou).
 		if ($treeOptions !== null) {
-			return Response::success(self::treeRows($viewer, $treeOptions, $search, $filters, $def->icon));
+			return Response::success(self::treeRows(
+				$viewer, $treeOptions, $search, $filters, $def->icon, $registry->uiExtensions(), $decorators,
+			));
 		}
 
 		$rawRows  = $viewer->selectRows($search, $filters, $page);
@@ -187,18 +198,11 @@ class ViewerController
 				$rows[] = $rendered;
 			}
 
-			// Štítky řádku z modulů (rowDecorators, #172 D18): jedno volání
-			// dekorátoru na stránku, spany na konec `t2`. Jen layout list —
-			// grid a strom mají buňky, ne `t2`; viewer bez tabulky nic.
-			if ($def->table !== null) {
-				$rows = RowDecorations::apply(
-					$registry->uiExtensions(),
-					new ModuleExtensionContext(
-						$def->table, $db, $config, $registry->getDsConfig(), $language ?? 'en', $tables[$def->table] ?? null,
-					),
-					$rawRows,
-					$rows,
-				);
+			// Jedno volání dekorátoru na stránku, spany na konec `t2`.
+			// Grid štítky nemá; strom je dostává do stromové buňky
+			// (treeRows()).
+			if ($decorators !== null) {
+				$rows = RowDecorations::apply($registry->uiExtensions(), $decorators, $rawRows, $rows);
 			}
 		}
 
@@ -225,12 +229,25 @@ class ViewerController
 	 * hloubky. Víc vybraných uzlů než strop → `tooMany` a žádné řádky —
 	 * strom se nikdy neořezává napůl.
 	 *
+	 * Štítky řádku z modulů (rowDecorators, #187): po vykreslení uzlů jedno
+	 * volání dekorátoru pro celý strom — dostane řádky všech uzlů včetně
+	 * předků v kontextu — a spany jdou na konec stromové buňky (první
+	 * sloupec stromu). Nad stropem (`tooMany`) se dekorátory nevolají.
+	 *
 	 * @param array<string, mixed> $options getTreeOptions()
 	 * @param list<array{id: string, value: mixed}> $filters
+	 * @param ?ModuleExtensionContext $decorators kontext dekorátorů, null = viewer bez tabulky
 	 * @return array<string, mixed>
 	 */
-	private static function treeRows(TableViewer $viewer, array $options, ?string $search, array $filters, ?string $defaultIcon): array
-	{
+	private static function treeRows(
+		TableViewer $viewer,
+		array $options,
+		?string $search,
+		array $filters,
+		?string $defaultIcon,
+		ModuleUiExtensions $extensions,
+		?ModuleExtensionContext $decorators,
+	): array {
 		$maxNodes = (int) ($options['maxNodes'] ?? TableViewer::TREE_MAX_NODES);
 		$selected = $viewer->selectTreeRows($search, $filters);
 
@@ -256,6 +273,17 @@ class ViewerController
 			$rendered['childCount'] = $node['childCount'];
 			$rendered['match']      = $node['match'];
 			$rows[] = $rendered;
+		}
+
+		$treeCell = $options['columns'][0]['id'] ?? null;
+		if ($decorators !== null && is_string($treeCell) && $treeCell !== '') {
+			$rows = RowDecorations::applyToTreeCell(
+				$extensions,
+				$decorators,
+				array_column($nodes, 'row'),
+				$rows,
+				$treeCell,
+			);
 		}
 
 		return ['rows' => $rows, 'hasMore' => false];

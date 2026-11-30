@@ -84,7 +84,7 @@ class ModuleDefinition
         public readonly array $detailExtensions = [],
         /** @var list<array{table: string, class: class-string, order: int}> záložky formuláře cizí tabulky (#172 D17) */
         public readonly array $formTabs = [],
-        /** @var list<array{table: string, class: class-string, order: int}> štítky řádku seznamu cizí tabulky (#172 D18) */
+        /** @var list<array{table: string, class: class-string, order: int}> štítky řádku seznamu a stromu cizí tabulky (#172 D18, #187) */
         public readonly array $rowDecorators = [],
         /** @var list<array{id: string, table: string, class: class-string, admin: bool, order: int}> akce záznamu s obsluhou v modulu (#172 D12) */
         public readonly array $recordActions = [],

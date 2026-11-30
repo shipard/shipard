@@ -247,7 +247,9 @@ smí názvy nést — tam jsou potřeba k práci.
   obsahu a štítky za taby a štítky vieweru), `formTabs`
   (`Core\Form\ModuleFormTab`: celá záložka na konci formuláře, jen sloupce
   tabulky, ukládá běžné uložení, bez přepočtu), `rowDecorators`
-  (`Core\Viewer\RowDecorator`: spany na konec `t2`, jedno volání na stránku).
+  (`Core\Viewer\RowDecorator`: spany na konec `t2` v seznamu a na konec
+  stromové buňky ve stromu, jedno volání na odpověď — stránka řádků, nebo
+  celý strom včetně předků v kontextu; grid štítky nemá, #187).
   Jen aktivní moduly zdroje dat (`ModuleUiExtensions` z týchž resolvovaných
   modulů jako viewery a formuláře), třída bez argumentů konstruktoru,
   kontext `ModuleExtensionContext`. Výjimka i výsledek mimo kontrakt = log

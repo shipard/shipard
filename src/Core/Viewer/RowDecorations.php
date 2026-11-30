@@ -8,19 +8,27 @@ use Shipard\Core\Module\ModuleExtensionContext;
 use Shipard\Core\Module\ModuleUiExtensions;
 
 /**
- * Štítky řádku seznamu z modulů (`rowDecorators`, #172 D18) — přidání spanů
- * na konec pole `t2` vykreslených řádků (layout `list`). Každý dekorátor
- * se volá **jednou pro celou stránku řádků**, v pořadí registru.
+ * Štítky řádku z modulů (`rowDecorators`, #172 D18, #187) — přidání spanů
+ * do vykreslených řádků vieweru. Každý dekorátor se volá **jednou pro
+ * celou odpověď**, v pořadí registru:
+ *
+ *   - layout `list` ({@see apply()}): řádky stránky, spany na konec pole
+ *     `t2`;
+ *   - layout `tree` ({@see applyToTreeCell()}): řádky všech uzlů stromu
+ *     včetně předků dotažených jako kontext, spany na konec stromové buňky
+ *     (první sloupec stromu).
+ *
+ * Layout `grid` štítky nemá.
  *
  * Výsledek dekorátoru se kontroluje: mapa id řádku → seznam spanů
  * `{text, class?, badge?}`. Porušení kontraktu je selhání poskytovatele
- * jako výjimka — zaloguje se a seznam se vykreslí bez něj
+ * jako výjimka — zaloguje se a řádky se vykreslí bez něj
  * (`ModuleUiExtensions::call()`).
  *
- * `t2` řádku smí být řetězec, objekt `{text, …}` nebo pole spanů
- * (docs/frontend.md → Formát řádku); před přidáním se převede na pole
- * a pořadí původních spanů zůstává. Řádek, kterému žádný dekorátor nic
- * nepřidal, se nemění.
+ * Cílové pole (`t2` i buňka stromu) smí být řetězec, objekt `{text, …}`
+ * nebo pole spanů (docs/frontend.md → Formát řádku); před přidáním se
+ * převede na pole a pořadí původních spanů zůstává. Řádek, kterému žádný
+ * dekorátor nic nepřidal, se nemění.
  */
 final class RowDecorations
 {
@@ -29,6 +37,8 @@ final class RowDecorations
     }
 
     /**
+     * Layout `list`: spany na konec `t2`.
+     *
      * @param list<array<string, mixed>> $rawRows řádky stránky ze `selectRows()`
      * @param list<array<string, mixed>> $rows tytéž řádky po `renderRow()`, ve stejném pořadí
      * @return list<array<string, mixed>>
@@ -38,6 +48,64 @@ final class RowDecorations
         ModuleExtensionContext $context,
         array $rawRows,
         array $rows,
+    ): array {
+        return self::decorate(
+            $extensions,
+            $context,
+            $rawRows,
+            $rows,
+            static function (array $row, array $spans): array {
+                $row['t2'] = [...self::spans($row['t2'] ?? null), ...$spans];
+                return $row;
+            },
+        );
+    }
+
+    /**
+     * Layout `tree`: spany na konec buňky `cells[$cellId]` — stromové buňky
+     * (první sloupec `getTreeOptions()['columns']`).
+     *
+     * @param list<array<string, mixed>> $rawRows řádky všech uzlů stromu (vybrané i předci), v pořadí průchodu
+     * @param list<array<string, mixed>> $rows tytéž uzly po `renderTreeRow()`, ve stejném pořadí
+     * @return list<array<string, mixed>>
+     */
+    public static function applyToTreeCell(
+        ModuleUiExtensions $extensions,
+        ModuleExtensionContext $context,
+        array $rawRows,
+        array $rows,
+        string $cellId,
+    ): array {
+        return self::decorate(
+            $extensions,
+            $context,
+            $rawRows,
+            $rows,
+            static function (array $row, array $spans) use ($cellId): array {
+                $cells = is_array($row['cells'] ?? null) ? $row['cells'] : [];
+                $cells[$cellId] = [...self::spans($cells[$cellId] ?? null), ...$spans];
+                $row['cells'] = $cells;
+                return $row;
+            },
+        );
+    }
+
+    /**
+     * Společná smyčka obou layoutů: jedno volání každého dekorátoru nad
+     * všemi řádky, kontrola výsledku a přidání spanů řádku podle id —
+     * kam, říká `$append`.
+     *
+     * @param list<array<string, mixed>> $rawRows
+     * @param list<array<string, mixed>> $rows
+     * @param \Closure(array<string, mixed>, list<array<string, string>>): array<string, mixed> $append
+     * @return list<array<string, mixed>>
+     */
+    private static function decorate(
+        ModuleUiExtensions $extensions,
+        ModuleExtensionContext $context,
+        array $rawRows,
+        array $rows,
+        \Closure $append,
     ): array {
         $registrations = $extensions->for(ModuleUiExtensions::ROW_DECORATORS, $context->table);
         if ($registrations === [] || $rows === []) {
@@ -63,7 +131,7 @@ final class RowDecorations
                 if ($spans === []) {
                     continue;
                 }
-                $rows[$index]['t2'] = [...self::spans($rows[$index]['t2'] ?? null), ...$spans];
+                $rows[$index] = $append($row, $spans);
             }
         }
 
@@ -71,7 +139,7 @@ final class RowDecorations
     }
 
     /**
-     * Pole `t2` jako seznam spanů — stejné čtení jako frontend
+     * Cílové pole (`t2`, buňka stromu) jako seznam spanů — stejné čtení jako frontend
      * (`viewerSpans.js`): řetězec = jeden span, objekt s `text` = jeden
      * span, pole = spany; cokoli jiného = žádný.
      *
