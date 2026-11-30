@@ -13,6 +13,12 @@
     "heading.places": { "name": "Places", "name:cs": "Místa", "name:en": "Places" },
     "label.sampleNumber": { "name": "Number example", "name:cs": "Ukázka čísla", "name:en": "Number example" },
 
+    // --- obsazenost místa (OccupancyLabel, #174 D42): štítek v řádku
+    // a v hlavičce detailu místa ---
+    "occupancy.rented": { "name": "Rented", "name:cs": "Pronajato", "name:en": "Rented" },
+    "occupancy.rentedFrom": { "name": "Rented from {date}", "name:cs": "Pronajato od {date}", "name:en": "Rented from {date}" },
+    "occupancy.rentedTimes": { "name": "Rented {count}×", "name:cs": "Pronajato {count}×", "name:en": "Rented {count}×" },
+
     // --- zdroj periodické fakturace (ContractInvoicingSource, #174 D34) ---
     "source.recordNoun": { "name": "Contract", "name:cs": "Smlouva", "name:en": "Contract" },
     "source.openAction": { "name": "Open contract", "name:cs": "Otevřít smlouvu", "name:en": "Open contract" },

@@ -1,6 +1,6 @@
 # Doplněk Budovy — fáze 3: napojení na Místa (#174 D39–D46)
 
-**Stav:** částečně — hotový commit 1 z 5 (jádro #187: štítky řádků z modulů ve stromu); zbývá obsazenost, štítek a záložka Smlouvy, Místa v sekci Budovy, nápověda
+**Stav:** částečně — hotové commity 1–2 z 5 (jádro #187: štítky řádků z modulů ve stromu; obsazenost a překryv jen mezi obsazujícími smlouvami); zbývá štítek a záložka Smlouvy, Místa v sekci Budovy, nápověda
 
 > Task pro Claude Code (5 commitů). Design: issue #174 (D39–D46), jádro
 > #187 (D44). Navazuje na fázi 1 (`tasks/buildings-phase1.md`) a fázi 2

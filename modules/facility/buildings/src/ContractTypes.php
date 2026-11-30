@@ -9,12 +9,12 @@ use Shipard\Core\Config\ConfigRuntime;
 /**
  * Jediné čtení cfgItem `facility.buildings.contractTypes` (#174 D4, D17).
  * Kód se nikdy neptá na klíč typu (`=== 'office'`), jen na vlastnosti odsud:
- * ikona, místa na smlouvě (povinná / volitelná / žádná), povolené typy míst
- * a kód výchozího druhu.
+ * ikona, místa na smlouvě (povinná / volitelná / žádná), povolené typy míst,
+ * kód výchozího druhu a jestli smlouva svá místa obsazuje (D40, D41).
  *
  * Bez zkompilované konfigurace (testy, CLI bez configu) vrací lenivé
- * defaulty: místa jsou volitelná, libovolného typu, a nic není neznámé —
- * degradace, ne crash.
+ * defaulty: místa jsou volitelná, libovolného typu, každý typ místa
+ * obsazuje a nic není neznámé — degradace, ne crash.
  */
 final class ContractTypes
 {
@@ -117,6 +117,34 @@ final class ContractTypes
     {
         $code = $this->all()[$key]['seedCode'] ?? null;
         return is_string($code) && trim($code) !== '' ? trim($code) : null;
+    }
+
+    /**
+     * Obsazuje smlouva typu svá místa (D40, D41)? Jen obsazující smlouvy
+     * se počítají do obsazenosti místa a do překryvu. Chybějící vlastnost
+     * i neznámý typ = ano (chování před zavedením vlastnosti).
+     */
+    public function occupiesPlaces(string $key): bool
+    {
+        return ($this->all()[$key]['occupiesPlaces'] ?? true) !== false;
+    }
+
+    /**
+     * Typy, jejichž smlouvy místa neobsazují — pro dotazy
+     * (`type NOT IN …`): cokoli, co tu není (i typ mimo konfiguraci),
+     * obsazuje. Bez konfigurace prázdné.
+     *
+     * @return list<string>
+     */
+    public function nonOccupyingTypes(): array
+    {
+        $types = [];
+        foreach (array_keys($this->all()) as $key) {
+            if (!$this->occupiesPlaces($key)) {
+                $types[] = $key;
+            }
+        }
+        return $types;
     }
 
     /** @return list<array{value: string, label: string}> volby selectu podle `order` */

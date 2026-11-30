@@ -35,7 +35,12 @@ use Shipard\Module\Economy\PeriodicInvoicing\InvoicingSettingsResolver;
  *   - překryv (D7): místo, které je v jiné smlouvě V pořádku nebo V opravě
  *     s překrývající se dobou, je **varování**, ne chyba — sdílená místa
  *     a přechod nájemců jsou běžné. Prázdné ukončení = doba neurčitá na obou
- *     stranách porovnání; jeden nález na místo;
+ *     stranách porovnání; jeden nález na místo. Hlásí se **jen mezi
+ *     obsazujícími smlouvami** (D41): obsazovat místo musí typ kontrolované
+ *     smlouvy i té druhé ({@see ContractTypes::occupiesPlaces()}) — dvě
+ *     virtuální kanceláře na jedné budově ani kancelář proti virtuální
+ *     kanceláři nic nehlásí. Která smlouva obsazuje, říká společná třída
+ *     {@see PlaceOccupancy}, tatáž jako pro štítek obsazenosti místa;
  *   - číslo (D15) přidělí přechod z Konceptu do V pořádku přes
  *     SequenceCounter nad čítači smluv — čítač per druh a kalendářní rok
  *     zahájení (u průběžného čítače bez roku). Převzaté (importované) číslo
@@ -161,7 +166,13 @@ class ContractDocument extends Document
             : ($id !== null ? $this->loadPlaceRows($id) : []);
         $placeIds = $this->validatePlaces($placeRows, $type, $confirming, $result);
 
-        if ($placeIds !== [] && $start !== null && in_array($newState, [self::STATE_DRAFT, ...self::VALID_STATES], true)) {
+        // Překryv jen mezi obsazujícími smlouvami (D41): smlouva typu,
+        // který místo neobsazuje, nehlásí nic; z druhé strany neobsazující
+        // smlouvy vyřadí dotaz.
+        if ($placeIds !== [] && $start !== null
+            && in_array($newState, [self::STATE_DRAFT, ...self::VALID_STATES], true)
+            && $this->types()->occupiesPlaces($type)
+        ) {
             $this->warnAboutOverlaps($placeIds, $start, $end, $id, $result);
         }
 
@@ -338,8 +349,9 @@ class ContractDocument extends Document
     }
 
     /**
-     * Varování o překryvu (D7, D22): pro každé místo nejvýš jeden nález —
-     * první platná smlouva (podle zahájení), ve které místo už je.
+     * Varování o překryvu (D7, D22, D41): pro každé místo nejvýš jeden
+     * nález — první platná obsazující smlouva (podle zahájení), ve které
+     * místo už je.
      *
      * @param array<int, int> $placeIds index řádku → id místa
      */
@@ -670,33 +682,19 @@ class ContractDocument extends Document
     }
 
     /**
-     * Platné smlouvy (V pořádku, V opravě) mimo tuto, které mají některé
-     * z míst a jejich doba se s `$start`–`$end` překrývá. Prázdné ukončení
-     * je doba neurčitá na obou stranách, prázdné zahájení cizí smlouvy také.
-     * Řazeno podle zahájení — první nález na místo je ten nejstarší.
+     * Platné obsazující smlouvy (V pořádku, V opravě; typ, který místo
+     * obsazuje) mimo tuto, které mají některé z míst a jejich doba se
+     * s `$start`–`$end` překrývá. Prázdné ukončení je doba neurčitá na obou
+     * stranách, prázdné zahájení cizí smlouvy také. Řazeno podle zahájení —
+     * první nález na místo je ten nejstarší. Dotaz patří společné třídě
+     * obsazenosti ({@see PlaceOccupancy::overlaps()}, D41).
      *
      * @param list<int> $placeIds
      * @return list<array<string, mixed>> {place, place_name, number, title, date_start, date_end}
      */
     protected function findOverlaps(array $placeIds, string $start, ?string $end, ?int $excludeId): array
     {
-        if ($this->db === null || $placeIds === []) {
-            return [];
-        }
-        $sql = 'SELECT [cp].[place], [p].[name] AS [place_name], [c].[number], [c].[title], [c].[date_start], [c].[date_end]'
-            . ' FROM [' . self::PLACES_TABLE . '] [cp]'
-            . ' JOIN [' . self::TABLE . '] [c] ON [c].[id] = [cp].[contract]'
-            . ' LEFT JOIN [' . PlaceDocument::TABLE . '] [p] ON [p].[id] = [cp].[place]'
-            . ' WHERE [cp].[place] IN %in AND [c].[docState] IN %in AND [c].[id] <> %i'
-            . ' AND ([c].[date_end] IS NULL OR [c].[date_end] >= %d)';
-        $args = [$placeIds, self::VALID_STATES, $excludeId ?? 0, $start];
-        if ($end !== null) {
-            $sql .= ' AND ([c].[date_start] IS NULL OR [c].[date_start] <= %d)';
-            $args[] = $end;
-        }
-        $sql .= ' ORDER BY [c].[date_start], [c].[id]';
-
-        return array_map(static fn ($row): array => iterator_to_array($row), $this->db->fetchAll($sql, ...$args));
+        return new PlaceOccupancy($this->db, $this->types())->overlaps($placeIds, $start, $end, $excludeId);
     }
 
     /** Id jiné smlouvy s tímto číslem (libovolný stav), null = volné. */

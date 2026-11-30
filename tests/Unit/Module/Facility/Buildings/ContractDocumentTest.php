@@ -54,8 +54,9 @@ class TestableContractDocument extends ContractDocument
     }
 
     /**
-     * Stejné pravidlo jako SQL: jiná smlouva, společné místo, doby se
-     * překrývají (prázdný konec = neomezeno), řazeno podle zahájení.
+     * Stejné pravidlo jako SQL: jiná smlouva, která místo obsazuje (D41),
+     * společné místo, doby se překrývají (prázdný konec = neomezeno),
+     * řazeno podle zahájení.
      */
     protected function findOverlaps(array $placeIds, string $start, ?string $end, ?int $excludeId): array
     {
@@ -63,6 +64,9 @@ class TestableContractDocument extends ContractDocument
         $found = [];
         foreach ($this->others as $other) {
             if ((int) $other['id'] === $excludeId || !in_array($other['docState'], ContractDocument::VALID_STATES, true)) {
+                continue;
+            }
+            if (in_array($other['type'] ?? 'office', $this->types()->nonOccupyingTypes(), true)) {
                 continue;
             }
             if ($other['date_end'] !== null && $other['date_end'] < $start) {
@@ -126,6 +130,7 @@ class ContractDocumentTest extends TestCase
     private const KIND_OTHER = 2;
     private const KIND_CONTINUOUS = 3;
     private const KIND_PARKING = 4;
+    private const KIND_VIRTUAL = 5;
 
     private function document(): TestableContractDocument
     {
@@ -138,6 +143,7 @@ class ContractDocumentTest extends TestCase
             self::KIND_OTHER => $kind('other', 'OS'),
             self::KIND_CONTINUOUS => $kind('storage', 'SK', 'continuous', '%C%5'),
             self::KIND_PARKING => $kind('parking', 'PA'),
+            self::KIND_VIRTUAL => $kind('virtualOffice', 'VK'),
         ];
         $place = static fn (string $name, string $type, int $state = 40): array
             => ['name' => $name, 'kind_type' => $type, 'docState' => $state];
@@ -148,6 +154,7 @@ class ContractDocumentTest extends TestCase
             40 => $place('2. NP', 'floor'),
             50 => $place('Stání 5', 'spot'),
             60 => $place('Stará kancelář', 'room', 90),
+            70 => $place('Budova A', 'building'),
         ];
         return $document;
     }
@@ -344,9 +351,9 @@ class ContractDocumentTest extends TestCase
     // ── Překryv (D7, D22) ───────────────────────────────────────────────────
 
     /** @param list<int> $places */
-    private static function other(int $id, string $number, array $places, ?string $start, ?string $end, int $state = 40): array
+    private static function other(int $id, string $number, array $places, ?string $start, ?string $end, int $state = 40, string $type = 'office'): array
     {
-        return ['id' => $id, 'number' => $number, 'places' => $places, 'date_start' => $start, 'date_end' => $end, 'docState' => $state];
+        return ['id' => $id, 'number' => $number, 'places' => $places, 'date_start' => $start, 'date_end' => $end, 'docState' => $state, 'type' => $type];
     }
 
     public function testOverlapIsAWarningThatDoesNotBlockConfirmation(): void
@@ -436,6 +443,47 @@ class ContractDocumentTest extends TestCase
                 'places.0.place:Kancelář 201 je i ve smlouvě KA-2027-0003 (od 01.01.2027)',
                 'places.1.place:Kancelář 202 je i ve smlouvě KA-2027-0009 (od 01.04.2027)',
             ],
+            self::warnings($document->validate($data)),
+        );
+    }
+
+    // ── Překryv jen mezi obsazujícími smlouvami (D41) ───────────────────────
+
+    public function testTwoVirtualOfficesInOneBuildingDoNotOverlap(): void
+    {
+        $document = $this->document();
+        $document->others = [self::other(11, 'VK-2027-0001', [70], '2027-01-01', null, 40, 'virtualOffice')];
+
+        $data = self::contract(['kind' => self::KIND_VIRTUAL, 'docState' => 40], [70]);
+        $result = $document->validate($data);
+
+        $this->assertTrue($result->isValid(), implode(', ', self::errors($result)));
+        $this->assertSame([], self::warnings($result));
+        $this->assertSame([], $document->overlapCalls, 'smlouva, která místo neobsazuje, se na překryv neptá');
+    }
+
+    public function testOccupyingContractIgnoresAVirtualOfficeOnTheSamePlace(): void
+    {
+        $document = $this->document();
+        $document->others = [self::other(11, 'VK-2027-0001', [70], '2027-01-01', null, 40, 'virtualOffice')];
+
+        $data = self::contract(['kind' => self::KIND_OTHER, 'docState' => 40], [70]);
+        $result = $document->validate($data);
+
+        $this->assertTrue($result->isValid(), implode(', ', self::errors($result)));
+        $this->assertSame([], self::warnings($result));
+        $this->assertCount(1, $document->overlapCalls, 'ptá se, ale druhá smlouva místo neobsazuje');
+    }
+
+    public function testTwoOccupyingContractsOnOnePlaceStillWarn(): void
+    {
+        $document = $this->document();
+        $document->others = [self::other(11, 'OS-2027-0001', [70], '2027-01-01', null, 40, 'other')];
+
+        $data = self::contract(['kind' => self::KIND_OTHER, 'docState' => 40], [70]);
+
+        $this->assertSame(
+            ['places.0.place:Budova A je i ve smlouvě OS-2027-0001 (od 01.01.2027)'],
             self::warnings($document->validate($data)),
         );
     }
