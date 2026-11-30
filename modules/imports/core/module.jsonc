@@ -117,11 +117,12 @@
         { "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Maps\\MapEntryDocument" }
     ],
 
-    // Akce záznamu převodníku (#185 U5, U7; D40) — jen pro správce zdroje
-    // dat: obnova map na zdroji, hromadná schválení návrhů na mapě i na
-    // zdroji napříč mapami (tytéž třídy, rozsah říká tabulka) a rozhodnutí
-    // o jedné položce.
+    // Akce záznamu převodníku (#185 U5, U7; D40, D41) — jen pro správce
+    // zdroje dat: úvodní nastavení (dialog) a obnova map na zdroji,
+    // hromadná schválení návrhů na mapě i na zdroji napříč mapami (tytéž
+    // třídy, rozsah říká tabulka) a rozhodnutí o jedné položce.
     "recordActions": [
+        { "id": "setup", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\SetupAction", "admin": true, "order": 90 },
         { "id": "refreshMaps", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\RefreshMapsAction", "admin": true, "order": 100 },
         { "id": "approveAllSameCode", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveSameCodeAction", "admin": true, "order": 110 },
         { "id": "approveAllUnused", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveUnusedAction", "admin": true, "order": 120 },

@@ -85,6 +85,16 @@ final class MapStore
         return $map;
     }
 
+    /**
+     * Politika mapy z úvodního nastavení zdroje — vypnutí a zapnutí
+     * volitelné mapy (D41). Pravidlo, kdy se smí měnit, drží
+     * {@see SourceSetup}; jinak politiku ukládá formulář mapy.
+     */
+    public function setPolicy(int $mapId, MapPolicy $policy): void
+    {
+        $this->db->updateWhere(self::MAPS, ['policy' => $policy->value, 'updated' => new \DateTimeImmutable()], '[id] = %i', $mapId);
+    }
+
     /** Zapíše čas obnovy a období, za které je statistika spočítaná. */
     public function markRefreshed(int $mapId, ?string $periodFrom): void
     {

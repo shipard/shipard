@@ -58,6 +58,21 @@ final class RawRegistry
         $this->db->updateWhere(self::SOURCES, ['name' => self::clip($name, 200), 'updated' => new \DateTimeImmutable()], '[id] = %i', $sourceId);
     }
 
+    /**
+     * První převáděný rok z úvodního nastavení (#185 D41): klíč roku ve
+     * zdroji a začátek převáděného období. Formulář zdroje ukládá totéž
+     * přes `Maps\SourceDocument`.
+     */
+    public function setFirstYear(int $sourceId, string $yearKey, string $convertFrom): void
+    {
+        $this->db->updateWhere(
+            self::SOURCES,
+            ['first_fiscal_year' => $yearKey, 'convert_from' => $convertFrom, 'updated' => new \DateTimeImmutable()],
+            '[id] = %i',
+            $sourceId,
+        );
+    }
+
     /** Zamkne otevřený zdroj; false = už zamčený byl. */
     public function lockSource(int $sourceId, string $lockedBy): bool
     {

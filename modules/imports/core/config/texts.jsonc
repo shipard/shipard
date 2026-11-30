@@ -185,5 +185,62 @@
         "name": "Maps refreshed: {maps}. Entries new {created}, updated {updated}, missing in the snapshot {vanished}.",
         "name:cs": "Obnoveno map: {maps}. Položek nových {created}, aktualizovaných {updated}, chybějících ve snímku {vanished}.",
         "name:en": "Maps refreshed: {maps}. Entries new {created}, updated {updated}, missing in the snapshot {vanished}."
+    },
+
+    // --- Úvodní nastavení zdroje převodu (`Actions\SetupAction`, #185 D41) ---
+    "setup.label": {
+        "name": "Initial setup",
+        "name:cs": "Úvodní nastavení",
+        "name:en": "Initial setup"
+    },
+    "setup.title": {
+        "name": "Initial setup of the conversion",
+        "name:cs": "Úvodní nastavení převodu",
+        "name:en": "Initial setup of the conversion"
+    },
+    "setup.submit": {
+        "name": "Save and refresh maps",
+        "name:cs": "Uložit a obnovit mapy",
+        "name:en": "Save and refresh maps"
+    },
+    "setup.year": {
+        "name": "First converted year",
+        "name:cs": "První převáděný rok",
+        "name:en": "First converted year"
+    },
+    "setup.yearOption": {
+        "name": "{name} ({from} – {to}), documents: {count}",
+        "name:cs": "{name} ({from} – {to}), dokladů: {count}",
+        "name:en": "{name} ({from} – {to}), documents: {count}"
+    },
+    "setup.yearHint": {
+        "name": "The converted period starts with this year. Saving refreshes the maps.",
+        "name:cs": "Převáděné období začíná tímto rokem. Uložení obnoví mapy.",
+        "name:en": "The converted period starts with this year. Saving refreshes the maps."
+    },
+    "setup.yearUnknown": {
+        "name": "The source does not have this fiscal year.",
+        "name:cs": "Zdroj tenhle fiskální rok nemá.",
+        "name:en": "The source does not have this fiscal year."
+    },
+    "setup.convertMap": {
+        "name": "Convert: {map}",
+        "name:cs": "Převádět: {map}",
+        "name:en": "Convert: {map}"
+    },
+    "setup.notice": {
+        "name": "Skipped years lose nothing: the first converted year starts with opening balances including open items.",
+        "name:cs": "Vynechané roky nic neztratí: první převáděný rok začíná počátečními stavy včetně otevřených položek.",
+        "name:en": "Skipped years lose nothing: the first converted year starts with opening balances including open items."
+    },
+    "setup.done": {
+        "name": "The conversion starts with {year}. Maps refreshed: {maps}. Entries new {created}, updated {updated}, missing in the snapshot {vanished}.",
+        "name:cs": "Převod začíná rokem {year}. Obnoveno map: {maps}. Položek nových {created}, aktualizovaných {updated}, chybějících ve snímku {vanished}.",
+        "name:en": "The conversion starts with {year}. Maps refreshed: {maps}. Entries new {created}, updated {updated}, missing in the snapshot {vanished}."
+    },
+    "setup.disabled": {
+        "name": "Not converted: {maps}.",
+        "name:cs": "Nepřevádí se: {maps}.",
+        "name:en": "Not converted: {maps}."
     }
 }

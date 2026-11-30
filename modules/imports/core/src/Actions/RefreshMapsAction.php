@@ -31,7 +31,8 @@ class RefreshMapsAction extends ImportActionBase
     {
         return new RecordActionDescriptor(
             self::text($context, 'refresh.label', 'Refresh maps'),
-            RecordActionDescriptor::PRIMARY,
+            // Bez prvního roku je dalším krokem úvodní nastavení — to mapy obnoví samo.
+            ($record['convert_from'] ?? null) === null ? RecordActionDescriptor::SECONDARY : RecordActionDescriptor::PRIMARY,
         );
     }
 
