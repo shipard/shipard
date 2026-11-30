@@ -42,6 +42,9 @@ tedy aplikaci, ale zavádíme tenkou vyměnitelnou vrstvu navigačního chrome.
 - `ContentArea` a všechny obsahové komponenty (Viewer, TableBrowser,
   Dashboard, SettingsPage, FormDialog, ReportsPage, ChatView…) — sdílené,
   shell je pouze obaluje.
+- **Stavový řádek je mimo shell** (#128 D2): kreslí ho `AppShell` pod
+  aktivním shellem přes celou šířku okna, jeden pro všechny shelly i módy
+  Nastavení a Účet. Shell ho nekreslí, neposouvá a nic o něm neví.
 - Server-driven princip: server dodává **data** (navigační strom, stavy
   sekcí, AI kontexty), klient má **registrované renderery v kódu**. Shell je
   schopnost klienta jako `Viewer.svelte` — **žádný JSON layout jazyk**.
@@ -70,7 +73,11 @@ surface (čte), stavy sekcí (badge data), `onLogout`, `onOpenThemePanel`
 **Renderuje:** vlastní chrome + sdílenou `ContentArea`. Globální overlaye
 (ThemePanel, CommandPalette, ChatPanel) renderuje **AppShell** — shell
 dodává jen trigger/offset (mobilní drawer má transform, fixed panel
-uvnitř by se uvěznil).
+uvnitř by se uvěznil). **Výšku shell nenastavuje:** kořen má
+`height: 100%` a vyplní rodiče — výšku okna (`100dvh`) drží obal
+v `AppShell`, který pod shell kreslí stavový řádek
+(`docs/frontend.md` §4 → Stavový řádek). Stav zdroje dat, prostředí ani
+zařízení shell neukazuje.
 
 **Povinně umí (checklist):**
 

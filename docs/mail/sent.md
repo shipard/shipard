@@ -155,7 +155,8 @@ Práva: `guardTable()` na tabulku Odeslané pošty a zápis přes
   [`../prints.md`](../prints.md) §7.
 - **Štítek pojistky** je všude, kde je stav transportu: řádek a detail
   agendy, formulář zprávy, sekce u záznamu i výsledek dialogu Odeslat.
-  Nad agendou je při zapnuté pojistce upozornění (`MailSafetyNotice`).
+  Zapnutou pojistku ukazuje štítek **Pojistka pošty** ve stavovém řádku
+  (#128) a hláška v dialogu Odeslat (`MailSafetyNotice`).
 
 ## Import (#104)
 

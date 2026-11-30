@@ -1,7 +1,7 @@
 ---
 title: Odeslaná pošta
 summary: Kde najdeš všechno, co z Shipardu odešlo e-mailem — komu, kdy, s jakými přílohami a jak odeslání dopadlo; jak zprávu odeslat znovu, archivovat nebo smazat.
-keywords: [odeslaná pošta, odeslané zprávy, odeslané e-maily, co odešlo, komu jsem poslal fakturu, kdy odešla faktura, historie odeslání, odeslat znovu, poslat znovu, zpráva ve frontě, ve frontě, neodesláno, odesláno, nezjištěno, stav odeslání, pokusy o odeslání, archivovat zprávu, smazat odeslanou zprávu, obnovit zprávu, přílohy odeslané zprávy, sekce odeslaná pošta u dokladu, zachyceno neodesláno, přesměrováno, pošta je zachycená, pošta je přesměrovaná, testovací server neposílá poštu, žlutý pruh pošta, zprávy ze starého shipardu, importovaná zpráva, import odeslané pošty, spuštěno import, chybí tlačítko odeslat znovu, zpráva bez příjemce]
+keywords: [odeslaná pošta, odeslané zprávy, odeslané e-maily, co odešlo, komu jsem poslal fakturu, kdy odešla faktura, historie odeslání, odeslat znovu, poslat znovu, zpráva ve frontě, ve frontě, neodesláno, odesláno, nezjištěno, stav odeslání, pokusy o odeslání, archivovat zprávu, smazat odeslanou zprávu, obnovit zprávu, přílohy odeslané zprávy, sekce odeslaná pošta u dokladu, zachyceno neodesláno, přesměrováno, pošta je zachycená, pošta je přesměrovaná, testovací server neposílá poštu, pojistka pošty, štítek pojistka pošty, stavový řádek, zprávy ze starého shipardu, importovaná zpráva, import odeslané pošty, spuštěno import, chybí tlačítko odeslat znovu, zpráva bez příjemce]
 related: [faktury-vydane/odeslani-faktury.md, faktury-vydane/odesilatel-faktur.md, posta/prijem-posty.md, co-dnes-nejde.md]
 ---
 
@@ -79,8 +79,10 @@ Pracuješ na testovacím nebo vývojovém serveru: pošta tam nejde skutečným
 příjemcům, aby se při zkoušení nic neposlalo zákazníkům. Zpráva má stav
 **Odesláno**, ale buď neodešla vůbec, nebo odešla jen na adresu ze štítku
 (štítek **Příjemci omezeni pojistkou** znamená, že odešla jen části
-příjemců). Upozorňuje na to i žlutý pruh nad přehledem a v okně **Odeslat
-e-mailem**. V ostrém provozu se štítek ani pruh neobjeví.
+příjemců). Upozorňuje na to i štítek **Pojistka pošty** ve stavovém řádku
+u spodního okraje okna — po kliknutí řekne, co se s poštou na serveru děje
+(na telefonu je místo řádku ikona s tečkou v horní liště) — a žlutá hláška
+v okně **Odeslat e-mailem**. V ostrém provozu se štítek ani hláška neobjeví.
 
 ## Souvisí
 

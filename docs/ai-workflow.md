@@ -284,7 +284,7 @@ přepíná **jen člověk v interaktivním terminálu**, z MCP mostu ani Claude
 Code to neprojde ([`cli.md`](cli.md) § `ds-class`). Vedle třídy nese
 `main.json` účel (`purpose`) a původ (`origin`). Serverové AI připojení ve
 vývoji dostane jen zdroj `free`; aplikace nad zdrojem `realCopy` ukazuje
-pruh „Kopie reálných dat“. Zdroj dat `realCopy` má mít **vypnuté periodické
+ve stavovém řádku štítek „Kopie reálných dat“. Zdroj dat `realCopy` má mít **vypnuté periodické
 úlohy** — žádná úloha v něm nemá nic vystavovat ani posílat; třída cron
 nemění, přehled a přepínání `shpd-server ds-cron`
 ([`dev/dev-daily.md`](dev/dev-daily.md#4-periodické-úlohy-cron), oddíl 4).

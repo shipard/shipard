@@ -247,7 +247,7 @@ jako chat tool-use loop), `tools/call` na zápisový nástroj vrací JSON-RPC
 `-32602` s důvodem „data source is read-only" — **ne** HTTP 403, MCP
 klienti čtou JSON-RPC. Viz [mcp-server.md](mcp-server.md) §5.
 
-### 6.3 SPA — stavová obrazovka a banner
+### 6.3 SPA — stavová obrazovka a stavový řádek
 
 SPA se servíruje staticky nginxem z `public/app/` (`docs/nginx/development.conf`
 / `production.conf`),
@@ -258,16 +258,21 @@ SPA. Boot volá veřejný `GET /_app/info`:
   → `appInfo.unavailable` → `App.svelte` ukáže `StatusScreen` (generický
   Shipard vizuál — DS config se nečte; jeden text pro suspended /
   maintenance / pending_deletion, tlačítko Zkusit znovu = reload);
-- `read_only` → odpověď nese `dsState: "read_only"` → `appInfo.readOnly`
-  → trvalý `ReadOnlyBanner` v `ContentArea` (sdílí všechny shelly);
-  `client.js` na 403 `DS_READ_ONLY` zobrazí jednotný toast
-  (`noticeStore` + `GlobalToast` v `AppShell`), i18n `error.DS_READ_ONLY`.
+- `read_only` → přihlášená aplikace ukazuje štítek **Jen ke čtení** ve
+  stavovém řádku (#128): položka `core.readOnly` z `GET /_ui/status-items`
+  (`DataSourceStatusProvider`, endpoint je v `ReadOnlyPolicy` povolený),
+  na telefonu indikátor v horní liště. `client.js` na 403 `DS_READ_ONLY`
+  zobrazí jednotný toast (`noticeStore` + `GlobalToast` v `AppShell`,
+  i18n `error.DS_READ_ONLY`) a položky hned obnoví — štítek tak přijde
+  s prvním odmítnutým zápisem, jinak nejpozději po pollingu (60 s).
+  Odpověď `/_app/info` nese `dsState: "read_only"` dál (veřejný kontrakt),
+  aplikace ho odtud nečte.
 
 `/_app/info` vystavuje jen `active` | `read_only` — blokované stavy
 skončí 503 už v resolveru, nic citlivého neprozrazuje. Plošné skrývání
 editačních prvků (Nový záznam, uložit ve formulářích, drag&drop příloh)
-se dolaďuje průběžně — server vynucuje, banner + toast dávají
-srozumitelnost.
+se dolaďuje průběžně — server vynucuje, štítek ve stavovém řádku
+a toast dávají srozumitelnost.
 
 ### 6.4 D8 — zapomenutá maintenance
 
@@ -289,7 +294,7 @@ je proto server-level. `DataSourceStateScanner` projde
 - **Fáze 1:** `state.json`, 503 za resolverem, cron gating, CLI. Task
   `tasks/ds-state-phase1.md`.
 - **Fáze 2 (sekce 6):** `ReadOnlyPolicy`, MCP read-tier, SPA stavová
-  obrazovka + banner, D8. Task `tasks/ds-state-phase2.md`.
+  obrazovka + banner (od #128 štítek ve stavovém řádku), D8. Task `tasks/ds-state-phase2.md`.
 - **Fáze 3:** hosting — desired state v `hosting_core_data_sources`,
   aplikace přes `hosting-sync`, rekonciliace actual state zpět,
   `pending_deletion` mazací job se zálohou (D10). Rozlišení maintenance
@@ -364,7 +369,7 @@ vyřazené úlohy vypíše. Podrobně [cli.md](cli.md) § `cron --slot`.
 | `shpd-server ds-cron` | přehled `ID \| Name \| Cron \| State` + souhrn počtu vypnutých |
 | `shpd-server doctor`, sekce Data source states | souhrn `cron off N`; per DS na **produkci** `⚠ … cron off — periodic jobs are not running (shpd-ds ds-state cron --on)`, jinde `· … cron off`; nezávisle na řádku o stavu, bez vlivu na exit kód; „All data sources active ✓" jen bez vypnutého cronu |
 | vývojářský dashboard `/_dev/` | sloupec Cron (`on` / zvýrazněné `off`), `GET /_dev/api/data-sources` nese `cron` a `state`; jen zobrazení |
-| aplikace | `GET /_app/info` → `cronEnabled` (jen boolean, endpoint je veřejný) → `appInfoStore.cronDisabled` → trvalý `CronOffBanner` v `ContentArea` pro všechny přihlášené; s `ReadOnlyBanner` sdílí kontejner `.shpd-content__banners` nad rolovací oblastí obsahu, pruhy se skládají pod sebe |
+| aplikace | štítek **Cron vypnutý** ve stavovém řádku pro všechny přihlášené (#128): položka `core.cronOff` z `GET /_ui/status-items`, plný text v bublině; na telefonu indikátor v horní liště. Veřejné `GET /_app/info` nese `cronEnabled` (jen boolean) dál, aplikace ho odtud nečte |
 
 **Ovládání.** `shpd-ds ds-state cron --on|--off` (per DS, z adresáře DS),
 `shpd-server ds-cron` (přehled; `--off --all`, `--on|--off <id>…` —

@@ -381,7 +381,7 @@ sudo shpd-server ds-cron --off <id>            # vypnout (např. cíl importu)
 Zdroj dat založený až po instalaci cronu má cron zapnutý (výchozí stav);
 cíl importu zakládej s `ds-create --real-copy --no-cron`. Vypnutý cron je
 vidět ve sloupci **Cron** vývojářského dashboardu, v `shpd-server ds-list`,
-v `doctor` a jako pruh v aplikaci. Třída dat `realCopy` (kopie reálných dat,
+v `doctor` a jako štítek „Cron vypnutý“ ve stavovém řádku aplikace. Třída dat `realCopy` (kopie reálných dat,
 [`../ai-workflow.md`](../ai-workflow.md#7-nastavení-pro-nového-člověka),
 kapitola 7) cron sama nemění — vypnutý cron je u ní zvyk, ne automatika;
 `ds-list` ukáže obojí vedle sebe.

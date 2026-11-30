@@ -402,8 +402,7 @@ lifecycle (Active / Snoozed / Resolved / Dismissed). Stejná struktura tokenů
 
 Mapování stringu `severity` (z `core.alerts.severities.style`) na CSS třídy:
 `shpd-alert--severity-{style}`. Tokeny: `--shpd-color-alert-{info|warning|error}-{bar|bg|text}`.
-Rodinu smí v komponentách použít jen `Notice` a `PageBanner` (§8 Hlášky
-a pruhy, D61).
+Rodinu smí v komponentách použít jen `Notice` (§8 Hlášky a pruhy, D61).
 
 Proč ne sdílet s `--shpd-color-state-*`? Alerty nemají stavy v doc-state
 smyslu — `severity` je horizontální (závažnost), zatímco `alert_state`
@@ -674,8 +673,9 @@ v pod-sekci *Dropdown / popover komponenty*.
   a vlákno rolují každé zvlášť, pole zprávy drží dole.
 - **Vedle kořene s `height: 100%` nesmí v `.shpd-content` ležet nic
   dalšího** — obsah by byl o výšku toho prvku vyšší než oblast, spodek
-  uříznutý a celá stránka by rolovala. Proto pruhy nad obsahem leží nad
-  rolovací oblastí, ne v ní (*Hlášky a pruhy* níže). Totéž o úroveň níž:
+  uříznutý a celá stránka by rolovala. Proto stavový řádek leží mimo
+  shell pod ním, ne v rolovací oblasti (*Hlášky a pruhy* níže). Totéž
+  o úroveň níž:
   `height: 100%` uvnitř flex sloupce s dalším prvkem (lišta, hlavička
   panelu) dá víc než 100 % — patří tam `flex: 1; min-height: 0`
   (`ChatThread` v `ChatView`, `ChatPanel` i `SectionAssistant`).
@@ -740,8 +740,8 @@ v obsahu je sdílená `Card.svelte`, mřížka karet `CardGrid.svelte` (obě
   zaoblení lg + stín = plovoucí plocha (`Modal`, přihlášení, `StatusScreen`,
   panel vzhledu, `Popover`, uživatelské menu) — karta stín nemá. Kartou
   nejsou ani vložené panely se šedým pozadím (`Panel`, viz Vložené panely
-  níže), hlášky a pruhy (chyba, varování, zámek dokladu — `Notice` /
-  `PageBanner`, viz Hlášky a pruhy níže) ani volitelné řádky (`OptionRow`,
+  níže), hlášky (chyba, varování, zámek dokladu — `Notice`, viz Hlášky
+  a pruhy níže), stavový řádek ani volitelné řádky (`OptionRow`,
   viz Volitelné řádky níže).
   Hláška selhání analýzy (`FailureCard`) je karta s tónem — rámeček
   v barvě, bez levého pruhu.
@@ -1029,9 +1029,12 @@ obrazovka sama jako `children`.
 
 ### Hlášky a pruhy
 
-Rozhodnutí D40 a D41 (task 3 #137), D60 a D61
-(`tasks/design-system-notices.md`) z #133. Hláška v obsahu je sdílená
-`Notice.svelte`, pruh nad obsahem `PageBanner.svelte` (obě `components/ui/`).
+Rozhodnutí D40 (task 3 #137), D60 a D61
+(`tasks/design-system-notices.md`) z #133 a D1–D9 z #128
+(`tasks/status-bar.md`). Hláška v obsahu je sdílená `ui/Notice.svelte`;
+stav celého zdroje dat, prostředí a zařízení ukazuje stavový řádek
+(`layout/StatusBar.svelte`, štítek `ui/StatusChip.svelte`). Pruh nad
+obsahem (`PageBanner`, D41) zanikl.
 
 - **Hláška** (D40, `Notice`): tóny `info` / `success` / `warning` /
   `danger`, barvy jen z rodiny `--shpd-color-alert-*` — pozadí `-bg`, text
@@ -1048,22 +1051,56 @@ Rozhodnutí D40 a D41 (task 3 #137), D60 a D61
   Role `alert` jen u `danger` (čte se hned — jen chyba), jinak `status`,
   volající ji smí přepsat; `data-testid` a `aria-*` jdou na kořen, `class`
   jen pro stavové třídy, nikdy pro mezery.
-- **Pruh nad obsahem** (D41, `PageBanner`): jiný prvek než hláška — celá
-  šířka, odsazení xs / lg, pozadí a text `alert-<tón>-*`, linka 2 px dole
-  `alert-<tón>-bar`, body strong, na střed; bez zaoblení a bez okraje.
-  Tón `warning` výchozí, `info` / `danger` pro budoucí pruhy. Dnes: jen ke
-  čtení, kopie reálných dat, cron vypnutý, pojistka pošty — texty a logika
-  zůstávají v jejich komponentách, vzhled má jedno místo. Pruhy kreslí
-  `ContentArea` v kontejneru `.shpd-content__banners` **nad** rolovací
-  oblastí `.shpd-content` (sourozenec ve flex sloupci shellu, ne
-  `position: sticky` uvnitř) — jsou stále vidět a obsahu neubírají
-  výšku naslepo (#133 D62, řetěz výšky u *Viewer* výše).
-- **Hláška, pruh, karta, nebo toast**: hláška patří k místu, kde vznikla
-  (formulář, dialog, tab detailu), a trvá, dokud trvá důvod; pruh je stav
-  celého zdroje dat nad obsahem; karta s tónem (`FailureCard`, Karty výše)
-  je obsah s vlastním nadpisem a akcemi; toast (`GlobalToast`) je pomíjivé
-  potvrzení akce. Rámeček 1 px v barvě tónu má jen hláška — karta má
-  rámeček `--shpd-color-border`, nebo tón jen v barvě rámečku.
+- **Stavový řádek** (#128 D1–D5, `StatusBar`): jeden řádek přes celou
+  šířku okna **pod shellem** — kreslí ho `AppShell`, stejný pro všechny
+  shelly i módy Nastavení a Účet. Výška `--shpd-statusbar-height`, podklad
+  `--shpd-color-bg`, linka 1 px nahoře `--shpd-color-border`, písmo meta;
+  rodina `--shpd-color-alert-*` sem nepatří.
+  - **Co do něj patří** (D3): stav prostředí a zdroje dat, stavy z modulů,
+    úlohy na pozadí a toto zařízení. Nepatří věci k vyřízení (badge sekcí,
+    Přehled), potvrzení akcí (toast) ani stav jednoho záznamu (`Notice`).
+  - **Řádek je tichý** (D4): říká stav, důsledek se ukáže tam, kde se
+    projeví — pojistka pošty je štítek v řádku a hláška až v dialogu
+    Odeslat.
+  - **Štítek** (`StatusChip`, D5): tlačítko s ikonou a krátkým textem.
+    Klidný stav nevyčnívá (D97) — `info` je ikona a text v roli meta;
+    `warning` / `danger` mají ikonu v `--shpd-color-{tón}-text` a štítek
+    `Badge` (tónový text na tónovaném podkladu kreslí jen `Badge`, D90).
+    Průběh úlohy je „3/7“ za textem. Bez `title` — vysvětlení je v bublině.
+  - **Ukazuje se jen odchylka:** klidný stav položku nemá a řádek bez
+    položek se nevykreslí.
+  - **Pořadí:** vlevo prostředí → zdroj dat → moduly, uprostřed úlohy,
+    vpravo zařízení; ve skupině tón od nejhoršího, pak `order`, pak `id`.
+  - **Nedostatek místa:** plné štítky → jen ikony (název nese
+    `aria-label`) → ikony a „+N“; pod „+N“ mizí nejdřív klidné stavy.
+    Rozhoduje změřená šířka (čistá funkce `pickLayout`), ne `@media` ani
+    `@container` — další breakpoint řádek nezavádí.
+  - **Bublina:** klik na štítek otevře `Popover` nad řádkem — štítek, plný
+    text, průběh a akce jako `Button` `secondary` `sm`; „+N“ otevře bublinu
+    se zbylými položkami. Akce jsou jen navigační druhy karet feedu
+    (`open_viewer`, `open_panel`, `open_report`). Štítky jsou dosažitelné
+    Tabem, Esc bublinu zavře (dočasná vrstva, *Zavírání vrstev* níže).
+  - **Ohlášení** (D9): skrytá oblast `role="status"` ohlásí jen položku,
+    která přibyla nebo se zhoršila — ne každé obnovení a ne první
+    načtení; `danger` navíc jednou toast (`GlobalToast`, úroveň `warning`)
+    na dvojici id + tón.
+  - **Telefon** (D8): řádek se nekreslí, v `MobileTopBar` je vpravo před
+    akcemi obrazovky ikona s tečkou `--shpd-color-{tón}-mark` (D74) podle
+    nejhoršího tónu — jen když položky jsou; klepnutí otevře jejich seznam.
+  - **Fixní vrstvy u spodního okraje** stojí nad řádkem: `ChatPanel`
+    a šuplík detailu končí nad ním, toasty jsou o jeho výšku výš. Výšku
+    čtou z `--shpd-statusbar-offset` (§10) — bez řádku je nula.
+  - Položky dodávají moduly (`statusItems` v `module.jsonc`, texty už
+    v jazyce uživatele) a frontend (připojení, most) — `docs/modules.md`
+    → Pole `statusItems`, `docs/frontend.md` → Stavový řádek.
+- **Hláška, stavový řádek, karta, nebo toast**: hláška patří k místu, kde
+  vznikla (formulář, dialog, tab detailu), a trvá, dokud trvá důvod;
+  položka stavového řádku je stav celého zdroje dat, prostředí nebo
+  zařízení — tichá, s vysvětlením na vyžádání; karta s tónem
+  (`FailureCard`, Karty výše) je obsah s vlastním nadpisem a akcemi; toast
+  (`GlobalToast`) je pomíjivé potvrzení akce. Rámeček 1 px v barvě tónu má
+  jen hláška — karta má rámeček `--shpd-color-border`, nebo tón jen
+  v barvě rámečku.
 - **Hláška, nebo chyba u prvku** (D61): chyba nebo varování, které patří
   k **jednomu poli, položce seznamu nebo řádku**, zůstává textem u prvku —
   tón nese jen barva textu (`--shpd-color-danger-text`,
@@ -1087,7 +1124,7 @@ Rozhodnutí D40 a D41 (task 3 #137), D60 a D61
     potvrzovacího dialogu je tělo dialogu.
 
   Rodina `--shpd-color-alert-*` **je** vzhled hlášky — použít ji
-  (`var(…)`) smí jen `Notice` a `PageBanner`. Kdo ji potřebuje jinde,
+  (`var(…)`) smí jen `Notice`. Kdo ji potřebuje jinde,
   kopíruje `Notice`. Hlídá `scripts/check-css-tokens.py` v pre-commitu;
   jedinou výjimku má vyjmenovanou: vývojářský dashboard s vlastním
   vzhledem (D12).
@@ -1099,8 +1136,10 @@ Rozhodnutí D40 a D41 (task 3 #137), D60 a D61
   pokud ho místo má, je `Button` `secondary` `sm` uvnitř hlášky pod textem
   (Přehled firmy, portál, katalog reportů). Chyba při obnovení, kdy stará
   data zůstávají na obrazovce, obsah nenahrazuje a sem nepatří.
-- **Pravidlo:** nová hláška = `Notice`, nový pruh = `PageBanner`, ne
-  vlastní třída s kopií pozadí a rámečku. Dnes na `Notice` stojí chyba
+- **Pravidlo:** nová hláška = `Notice`, ne vlastní třída s kopií pozadí
+  a rámečku; nový stav zdroje dat, prostředí nebo zařízení = položka
+  stavového řádku (poskytovatel v modulu, `docs/modules.md` → Pole
+  `statusItems`), ne pruh ani hláška nad obsahem. Dnes na `Notice` stojí chyba
   a potvrzení přihlášení, chyby OP přihlášení a nastavení hesla, relace
   účtu, bannery formuláře (chyba načtení, validace, varování), chyba
   sub-tabulky, chyby reportů, hlášení náhledu tisku, zámek dokladu,
@@ -1740,10 +1779,20 @@ a tečky u textu, `min-height` míst držících výšku obsahu — a stejně
 | `--shpd-classic-strip-width` | `4.75rem` | 76 |
 | `--shpd-rail-width` | `4.75rem` | 76 |
 | `--shpd-bar-padding-y` | `0.75rem` | 12 |
+| `--shpd-statusbar-height` | `1.75rem` | 28 |
+| `--shpd-statusbar-offset` | `0rem` | 0 |
 
 `--shpd-bar-padding-y` je svislé odsazení lišty nad obsahem — sdílí ho
 hlavička detailu (`DetailHeader`) a nadpis stránky v liště (`PageHeader`
 `bar`, D78).
+
+`--shpd-statusbar-height` je výška stavového řádku pod shellem (#128,
+§8 Hlášky a pruhy). `--shpd-statusbar-offset` říká fixním vrstvám
+u spodního okraje, o kolik mají stát výš: výchozí hodnota je nula
+a `AppShell` ji na `<html>` přepíše výškou řádku (včetně
+`env(safe-area-inset-bottom)`), jen když řádek kreslí. Nová fixní vrstva
+kotvená ke spodku okna proto píše `bottom: var(--shpd-statusbar-offset)`,
+nebo ho přičte v `calc()` — ne `bottom: 0`.
 
 - **Šířka modalu a popoveru je prop v rem**: `<Modal width="30rem">`,
   `<Popover width="25rem">`, výchozí `Modal` `40rem`. Obsahové modaly
@@ -2447,7 +2496,7 @@ stejné roli meta; kontakty netiskne.
 | `frontend/src/styles/variables.css` | **Centrum pravdy** — všechny barvy, spacing, typografie, layout tokeny (v rem, D46) |
 | `scripts/check-css-units.py` | Kontrola jednotek v pre-commitu (§10): px v mezerách, zaoblení, písmu a **rozměrech** (`width`, `height`, `min-*`, `max-*`, `flex`), rozměrové propy komponent, layout tokeny; breakpointy (§8) |
 | `scripts/check-contrast.py` | Kontrola kontrastu v pre-commitu (§6 pravidlo 6, #153): hlídané dvojice tokenů z `variables.css` ve světlém i tmavém vzhledu, prahy 4,5 : 1 (text) a 3 : 1 (značka, ikona, obrys), výjimky v konstantě `EXCEPTIONS`; `--list` vypíše všechny dvojice s poměrem |
-| `scripts/check-css-tokens.py` | Kontrola v pre-commitu: každý token ve `var(--x…)`, i s fallbackem, musí mít definici; u `var(--a, var(--b))` oba. Bez seznamu výjimek — definicí je i přiřazení do JS objektu (tokeny vlastního vzhledu). Druhé pravidlo (D61): rodina `--shpd-color-alert-*` smí být použitá jen v `Notice` a `PageBanner` — nález vypíše soubor, řádek a token; jediná výjimka v pojmenované konstantě (vývojářský dashboard). Třetí pravidlo (D71): hex barva jen ve `styles/variables.css` a `dev/theme.css` — hledá se v hodnotách deklarací, atributu `style` a direktivě `style:` mimo komentáře; výjimky po souborech s důvodem (`HEX_EXEMPT`), hex v JS datech se nehlídá. Čtvrté pravidlo (#153 D90): `color-mix(…)` s tónovým tokenem (`danger`, `warning`, `success`, `info`) je nález — text na tónovaném podkladu kreslí jen `Badge`; tónovaná plocha bez textu jen jako výjimka po souborech (`TONE_MIX_EXEMPT`, dnes prázdná), `primary` s nízkým podílem pod cílem přetažení souboru se nehlídá |
+| `scripts/check-css-tokens.py` | Kontrola v pre-commitu: každý token ve `var(--x…)`, i s fallbackem, musí mít definici; u `var(--a, var(--b))` oba. Bez seznamu výjimek — definicí je i přiřazení do JS objektu (tokeny vlastního vzhledu). Druhé pravidlo (D61): rodina `--shpd-color-alert-*` smí být použitá jen v `Notice` — nález vypíše soubor, řádek a token; jediná výjimka v pojmenované konstantě (vývojářský dashboard). Třetí pravidlo (D71): hex barva jen ve `styles/variables.css` a `dev/theme.css` — hledá se v hodnotách deklarací, atributu `style` a direktivě `style:` mimo komentáře; výjimky po souborech s důvodem (`HEX_EXEMPT`), hex v JS datech se nehlídá. Čtvrté pravidlo (#153 D90): `color-mix(…)` s tónovým tokenem (`danger`, `warning`, `success`, `info`) je nález — text na tónovaném podkladu kreslí jen `Badge`; tónovaná plocha bez textu jen jako výjimka po souborech (`TONE_MIX_EXEMPT`, dnes prázdná), `primary` s nízkým podílem pod cílem přetažení souboru se nehlídá |
 | `frontend/src/styles/base.css` | Základní typografie a layout |
 | `frontend/src/styles/reset.css` | CSS reset |
 | `frontend/src/components/ui/Button.svelte` | Tlačítkový primitiv s variantami a velikostmi `md` / `sm` — výška z tokenu ovládacího prvku, bez popisku čtverec (§8 Výška ovládacího prvku). Popisek je vždy na jednom řádku (`nowrap`); prop `wrap` (opt-in) ho dovolí zalomit — text vlevo, výška prvku jako minimum, ikona u prvního řádku, nejvýš šířka rodiče, jednořádkové stejně vysoké jako bez `wrap`. Jen pro tlačítko s proměnným textem v úzkém místě (rychlé založení z registru s názvem firmy), ne jako obecný vzhled. Prop `dismiss` označí tlačítko, které dialog jen zavírá — na telefonu ho skryje `Modal` (#155 D116) |
@@ -2474,7 +2523,10 @@ stejné roli meta; kontakty netiskne.
 | `frontend/src/components/document/VatRecapTable.svelte` | Tabulka rekapitulace DPH (§12 Součty, #150 D86) — v `TableScroll`; kompaktní podoba pro detail a review, `extended` pro formulář dokladu (měna, řádky domácí měny, nesčítané hodnoty šedě, patička Celkem) |
 | `frontend/src/components/content/ContentBlock.svelte` | Jeden blok obsahu (§12, #150 D83) — sdílené vykreslení jednoduchých bloků kontraktu `DetailContent` pro detail i prvek formuláře `content`; `composite` rekurzivně, ostatní typy snippetem `other` hostitele |
 | `frontend/src/components/form/FormDocVatRecap.svelte`, `FormDocParties.svelte` | Komponenty formuláře dokladu `docVatRecap` / `docParties` (#150 D85, D86) — rekapitulace DPH a strany dokladu nad `VatRecapTable` a `PartyCard` |
-| `frontend/src/components/ui/PageBanner.svelte` | Pruh nad obsahem (§8 Hlášky a pruhy, D41) — celá šířka, linka 2 px dole, tóny `warning` / `info` / `danger` |
+| `frontend/src/components/layout/StatusBar.svelte` | Stavový řádek pod shellem (§8 Hlášky a pruhy, #128) — tři zóny, rozložení podle změřené šířky (plné štítky → ikony → „+N“), skrytá oblast ohlášení změn |
+| `frontend/src/components/ui/StatusChip.svelte` | Štítek položky stavového řádku — tlačítko s ikonou, `info` text meta, `warning` / `danger` `Badge`; bublina s `StatusItemDetails` |
+| `frontend/src/components/ui/StatusItemDetails.svelte` | Obsah bubliny stavového řádku — štítek, text, průběh, navigační akce; sdílí ho štítek, „+N“ i seznam na telefonu |
+| `frontend/src/utils/statusItems.js` | Čisté funkce stavového řádku — sloučení položek serveru a klienta, řazení, nejhorší tón, rozdíl pro ohlášení, `pickLayout` / `splitOverflow` |
 | `frontend/src/components/viewer/ViewerRow.svelte` | Řádek seznamu se stavovým pruhem |
 | `frontend/src/components/viewer/ViewerDetail.svelte` | Detail s hlavičkou (`DetailHeader`), taby, štítky (`Badge`); obecné typy obsahu kreslí sdílená `ContentBlock` (§12), bloky vázané na viewer (návrh, přílohy, doklad) jí dodává snippetem; HTML jen `untrusted-html` v sandboxu (D30) |
 | `frontend/src/components/viewer/DocumentDetail.svelte` | Detail dokladu — referenční implementace §12: skládá sdílené části dokladu (`PartyCard`, `PropertyGroups`, `DocRows`, `DocTotals`) přes adaptér `documentParts.js`; vlastní jen kořen (container query stran), mřížka stran a odkazy na záznamy |

@@ -1737,7 +1737,7 @@ Zdroj dat pro videa (D126, `VideoDataSources`): per sada, volný,
 aktivní, účel přesně `videa — <sada>` (`dataset-seed` existující účel
 nemění, takže přežije přeseedování). Dashboard ho najde, nebo založí
 úlohou `create` (`ds-create --purpose "videa — <sada>"` **s cronem** —
-`--no-cron` by na každém videu nechal pruh „Periodické úlohy vypnuté“;
+`--no-cron` by na každém videu nechal ve stavovém řádku štítek „Cron vypnutý“;
 sada se stejně před během přeseeduje — a `ds-upgrade`, bez seedu).
 Evaluační zdroje dat ani zdroje „korpus“ se pro videa nikdy nepoužijí.
 
@@ -1775,7 +1775,8 @@ Exit `0` jen při `ok`, `1` nálezy, `2` preflight, `130` zrušeno.
 - Mezipaměť sady je per sada a kotva **a otisk zdrojů** (zpřísnění
   D128): změněný příběh nebo generátor sadu přestaví i týž den.
 - Zdroj dat pro videa se zakládá **s cronem** (evaluační bez) — kvůli
-  pruhu na videu; a se dvěma kroky (`ds-create` + `ds-upgrade`).
+  štítku ve stavovém řádku na videu; a se dvěma kroky (`ds-create` +
+  `ds-upgrade`).
 - Runner validuje `dataset` jen tvarem a `clockTime` jen formátem;
   existenci sady ověřuje `video-run` (runner o Shipardu neví nic).
 - Proces Chromia dostává `LANG` / `LC_ALL` z `locale` scénáře — nativní

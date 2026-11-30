@@ -245,12 +245,13 @@ zprávy udělat selhanou (další pokus by ji poslal znovu).
   pojistka na neprodukčním serveru varování.
 - **`GET /_app/info`** → `mailSafety: {mode}`. Endpoint je veřejný, proto
   jen režim — žádné adresy ani domény.
-- **UI** — komponenta `MailSafetyNotice` (režim čte z `appInfoStore`)
-  ukáže při zapnuté pojistce upozornění „Pošta je na tomto serveru
-  přesměrovaná / zachycená / omezená na povolené adresy“ v dialogu
-  Odeslat, v agendě Odeslaná pošta a v Nastavení → Pošta (Odesílatelé
-  pošty, Odchozí pošta, Log odchozí pošty; seznam položek v
-  `frontend/src/utils/mailSafety.js`).
+- **UI** — stav je štítek **Pojistka pošty** ve stavovém řádku na každé
+  obrazovce (#128 D4: položka `core.mailSafety` z `GET /_ui/status-items`,
+  `DataSourceStatusProvider`); věta „Pošta je na tomto serveru
+  přesměrovaná / zachycená / omezená na povolené adresy“ je v jeho
+  bublině. Důsledek se ukazuje tam, kde se projeví: v dialogu Odeslat
+  hláška `MailSafetyNotice` (režim čte z `appInfoStore`). Pruh nad agendou
+  Odeslaná pošta a nad stránkami Nastavení → Pošta zanikl.
 - **CLI** — `mail-send-test` vypíše řádek `Safety:`, `print-send` řádek
   `Mail safety:`.
 

@@ -444,13 +444,18 @@ Shell je Svelte komponenta registrovaná v mapě
 `components/shells/index.js` (`{sidebar, classic, wild}`); jména drží
 `KNOWN_SHELLS` v `utils/shell.js` (store nesmí importovat komponenty).
 
-- **`AppShell.svelte`** už nekreslí layout — zůstaly mu globální starosti
-  (Ctrl/Cmd+K, badge polling, ThemePanel, CommandPalette, ChatPanel,
-  load app navigace) a **resolver shellu**: alternativní shell platí jen
-  na desktopu v app módu (`!layoutStore.isMobile && mode === 'app'`);
-  mobil a settings/account módy dostávají vždy `SidebarShell`. Přepnutí
-  = soft swap komponenty — `navigationStore` přežije, uživatel zůstane
-  na aktivní položce.
+- **`AppShell.svelte`** už nekreslí chrome — zůstaly mu globální starosti
+  (Ctrl/Cmd+K, badge polling, položky stavového řádku, ThemePanel,
+  CommandPalette, ChatPanel, load app navigace) a **resolver shellu**:
+  alternativní shell platí jen na desktopu v app módu
+  (`!layoutStore.isMobile && mode === 'app'`); mobil a settings/account
+  módy dostávají vždy `SidebarShell`. Přepnutí = soft swap komponenty —
+  `navigationStore` přežije, uživatel zůstane na aktivní položce.
+  **Výšku okna drží obal v `AppShell`** (`.shpd-app`, flex sloupec
+  `100dvh` s fallbackem `100vh`): nahoře aktivní shell
+  (`.shpd-app__shell`, `flex: 1; min-height: 0`), pod ním **stavový
+  řádek** přes celou šířku (#128, níže). Shelly vlastní výšku nenastavují
+  (`height: 100%`) a řádek nekreslí.
 - **`SidebarShell.svelte`** — 1:1 extrakce původního layoutu AppShellu:
   desktopový sidebar i mobilní větev (MobileTopBar + drawer + overlay).
 - **`ClassicShell.svelte`** — horní menu agend (`classic/TopMenuBar`)
@@ -531,6 +536,11 @@ mobilního režimu (řídí
   (`surfaceContext === null`, např. dashboard), fallback na hamburger
   + titul z navigace + prázdný slot. Detaily publikování viz
   **Mobilní viewer (list/detail)** v sekci 7.
+- Stavový řádek se na telefonu nekreslí — `MobileTopBar` má vpravo před
+  akcemi obrazovky **indikátor stavu** (`data-testid="status-indicator"`):
+  ikona s tečkou podle nejhoršího tónu položek, jen když nějaké jsou;
+  klepnutí otevře `Popover` se seznamem položek (#128 D8, *Stavový řádek*
+  níže).
 - Sidebar vystoupí z toku layoutu a stane se z něj **drawer** — vysune
   se zleva přes obsah (`position: fixed`, `transform: translateX`),
   zbytek ztmaví overlay. Recykluje stejný `Sidebar.svelte` jako desktop.
@@ -754,6 +764,64 @@ Signalizace „v této sekci na tebe něco čeká" (UI shells Fáze 3, issue #45
   `Sidebar`); collapsed pás ikon (`NavIconStrip`) zůstává bez badge.
   Classic shell (Fáze 4) kreslí badge na položkách horního menu
   a `_top` badge na domečku (`TopMenuBar` čte store přímo).
+
+### Stavový řádek
+
+Jeden řádek přes celou šířku okna pod shellem (#128 D1–D9,
+`tasks/status-bar.md`) — stav prostředí, zdroje dat, modulů, úloh na
+pozadí a tohoto zařízení. Nahradil pruhy nad obsahem (jen ke čtení, kopie
+reálných dat, cron vypnutý, pojistka pošty). Vzhled a pravidla, co do něj
+patří: `docs/design-system.md` §8 → Hlášky a pruhy.
+
+- **Data ze serveru:** `GET /_ui/status-items` → `{items: [{id, group,
+  tone, icon, label, text, order, actions, progress}]}` (jen přihlášený,
+  povolené i ve zdroji dat jen ke čtení). Položky dodávají moduly polem
+  `statusItems` v `module.jsonc`; **texty posílá server** už v jazyce
+  uživatele a klient je kreslí, jak přišly (`docs/modules.md` → Pole
+  `statusItems`). Veřejné `/_app/info` řádek nečte.
+- **Store `stores/statusItems.svelte.js`:** `items` (seřazené položky
+  serveru i klienta), `worstTone`, `announcement`, `refresh()`,
+  `setClientItem(item)` / `removeClientItem(id)`, `start()` / `stop()`.
+  Polling jako badge sekcí — à 60 s, při focusu okna, skrytá karta se
+  neobnovuje, chyba i 401 ponechají poslední stav. Na `AppShell`
+  nezávisí: `start()` počítá volající, takže ho miniaplikace (#184)
+  pustí samy a polling sdílí. `AppShell` ho startuje vedle
+  `sectionBadgesStore`.
+- **Okamžitá obnova** (U5): `api/client.js` po odpovědi 403
+  `DS_READ_ONLY` vedle toastu zavolá posluchače `onDsReadOnly()` — store
+  se na ně přihlašuje a položky obnoví hned, takže štítek „Jen ke čtení“
+  přijde s prvním odmítnutým zápisem. Registrace místo importu: store
+  sám volá API a import opačným směrem by byl kruhový.
+- **Položky z klienta** (D7): skupina `device`, skládá je frontend
+  ve stejném storu. První je výpadek připojení `client.offline`
+  (události okna `offline` / `online`, texty `statusBar.offline.*`
+  v i18n frontendu). Stav periferie mostu (`shipard:peripheral`,
+  `docs/native-bridge.md` §4) se napojí týmž `setClientItem()` s tiskem
+  v aplikaci.
+- **Čisté funkce `utils/statusItems.js`** (testy
+  `tests/Unit/statusItems.test.mjs`): `mergeItems` (skupinu `device`
+  ze serveru nebere, při shodě id vyhrává první), `sortItems` (skupina →
+  tón od nejhoršího → `order` → `id`), `zoneOf`, `worstTone`, `diffItems`
+  (nová položka a zhoršený tón — nic jiného se neohlašuje), `pickLayout`
+  (změřené šířky → režim `full` / `icons` / `more` a počet viditelných),
+  `splitOverflow` (pod „+N“ mizí nejdřív klidné stavy).
+- **Komponenty:** `layout/StatusBar.svelte` (řádek: tři zóny, skrytá
+  měřicí kopie štítků + `ResizeObserver`, tlačítko „+N“, skrytá oblast
+  `role="status"` pro ohlášení — ta žije i bez řádku a na telefonu),
+  `ui/StatusChip.svelte` (štítek = tlačítko s bublinou; sdílený i pro
+  miniaplikace), `ui/StatusItemDetails.svelte` (obsah bubliny — sdílí ho
+  štítek, „+N“ i seznam na telefonu). Akce bubliny provádí
+  `utils/navActions.js` → `runNavAction()` — tři navigační druhy karet
+  feedu jako holá volání `navigationStore`.
+- **Fixní vrstvy:** `AppShell` nastaví na `<html>` vlastnost
+  `--shpd-statusbar-offset` (výška řádku, jen když ho kreslí; výchozí
+  hodnota tokenu je nula). `ChatPanel` a `ViewerDetailDrawer` podle ní
+  končí nad řádkem, `GlobalToast`, lokální toasty Dashboardu a portálu
+  a panel simulace mostu stojí o ni výš.
+- **`data-testid`:** `status-bar` (atribut `data-mode` = režim rozložení),
+  `status-item-<id>`, `status-popover-<id>`, `status-more`,
+  `status-more-popover`, `status-detail-<id>`, `status-live`, na telefonu
+  `status-indicator` a `status-indicator-popover`.
 
 ### Stránka Doplňky
 

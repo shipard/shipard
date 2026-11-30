@@ -1,6 +1,6 @@
 # Stavový řádek místo pruhů nad obsahem (#128 D1–D9)
 
-**Stav:** částečně — server a frontend hotové 2026-11-30 (řádek, štítek, bublina, telefon, pruhy pryč); zbývá dokumentace a nápověda, průchod s přihlášením v prohlížeči
+**Stav:** částečně — kód, testy a dokumentace hotové 2026-11-30 (3 commity, odchylky v Implementačních poznámkách); zbývá průchod v prohlížeči s přihlášením (zdroj `realCopy`, video s pojistkou pošty) a `ds-upgrade` zdrojů dat
 
 > Task pro Claude Code (3 commity). Design: issue #128, komentář
 > „Rozhodnutí — stavový řádek místo pruhů“. Nahrazuje pruhy z #56 (jen ke
@@ -335,23 +335,23 @@ a číst):
 
 ## Hotovo když
 
-- [ ] pole `statusItems` v `module.jsonc`, kompilace, registry, kolektor
+- [x] pole `statusItems` v `module.jsonc`, kompilace, registry, kolektor
       s izolací a endpoint `GET /_ui/status-items` povolený i ve zdroji
       dat jen ke čtení — testy
-- [ ] poskytovatel jádra vrací čtyři položky podle U2 z katalogu
+- [x] poskytovatel jádra vrací čtyři položky podle U2 z katalogu
       `core.system.statusTexts` (cs + en) — testy
-- [ ] stavový řádek v `AppShell` přes celou šířku ve všech shellech
+- [x] stavový řádek v `AppShell` přes celou šířku ve všech shellech
       a módech, bez položek skrytý, přetečení podle D5
-- [ ] štítek, bublina s akcemi, ohlášení změn a toast u `danger`; telefon
+- [x] štítek, bublina s akcemi, ohlášení změn a toast u `danger`; telefon
       s indikátorem v `MobileTopBar`
-- [ ] položky z klienta (`client.offline`) a obnova po 403 `DS_READ_ONLY`
-- [ ] pruhy, `PageBanner` a pruh pojistky pošty pryč; dialog Odeslat
+- [x] položky z klienta (`client.offline`) a obnova po 403 `DS_READ_ONLY`
+- [x] pruhy, `PageBanner` a pruh pojistky pošty pryč; dialog Odeslat
       beze změny
-- [ ] testy čistých funkcí (`tests/Unit/statusItems.test.mjs`)
-- [ ] dokumentace a nápověda podle kroku 3; `help-index.py --check`
+- [x] testy čistých funkcí (`tests/Unit/statusItems.test.mjs`)
+- [x] dokumentace a nápověda podle kroku 3; `help-index.py --check`
       a `tasks-index.py --check` projdou
 - [ ] ověřeno v prohlížeči podle oddílu Ověření
-- [ ] celá sada PHPUnit, `npm test`, `npm run check:i18n`,
+- [x] celá sada PHPUnit, `npm test`, `npm run check:i18n`,
       `npm run build`, `check-css-tokens.py`, `check-css-units.py`
       a `check-contrast.py` lokálně zelené
 
@@ -366,3 +366,78 @@ a číst):
   jejich task.
 - Realtime brána místo pollingu (#177 D12).
 - Vývojářský dashboard (`/_dev/`, #129) má vlastní pruh a zůstává.
+
+## Implementační poznámky
+
+Hotovo 2026-11-30 ve třech commitech (server, frontend, dokumentace).
+
+### Odchylky od zadání
+
+- **`StatusContext` nese `userId` a `isAdmin`, ne `AuthContext`.** `src/Core`
+  na `Shipard\Api` nikde nezávisí (stejně `RecordActionContext`); poskytovatel
+  dostane totéž, co potřebuje — smí položku ukázat jen správci.
+- **Přihlášení hlídá controller.** `AuthMiddleware` požadavek bez hlavičky
+  pouští jako anonymní; `StatusItemsController::index` proto vrací 401 sám
+  (vzor `OverviewController`). `GET /_ui/section-badges` přihlášení
+  nekontroluje vůbec — mimo rozsah, stojí za vlastní issue.
+- **Podmínka kopie reálných dat** je `DataClass::showsRealCopy()` — volá ji
+  `dispatchApp` i poskytovatel jádra.
+- **Výška řádku 1,75 rem** (`--shpd-statusbar-height`), ne 1,5: štítek `Badge`
+  má 1,3 rem a s linkou nahoře by v 1,5 rem neměl žádný okraj.
+- **Druhý token `--shpd-statusbar-offset`** (výchozí `0rem`, `AppShell` ho
+  přepisuje na `<html>`): kontrola CSS tokenů chce definici i u tokenu
+  s fallbackem a hodnotu potřebuje i panel simulace mostu, který `AppShell`
+  nekreslí.
+- **Fixní vrstvy navíc proti zadání:** `ViewerDetailDrawer`, lokální toasty
+  Dashboardu a portálu, panel simulace mostu. Fixní podmenu `UserMenu` se
+  kotví k tlačítku v shellu, posun nepotřebuje.
+- **`PageBanner` měl pátého uživatele** — přepínač panelu simulace mostu
+  (`NativeMockPanel`). Kreslí ho teď tlačítko se štítkem `Badge` (D90).
+- **Zóny řádku mají šířku obsahu** (okraje `auto`), ne třetiny okna: úlohy
+  stojí uprostřed mezi levou a pravou zónou. S třetinami levá zóna přetekla
+  dřív, než rozložení přešlo na ikony.
+- **Co mizí pod „+N“** zadání neříká: nejdřív klidné stavy (`info`), mezi
+  stejnými tóny ty víc vpravo (`splitOverflow`).
+- **První načtení se čtečce neohlašuje** — je to výchozí stav stránky, ne
+  změna. Toast u `danger` jde i při prvním načtení; položka, která zmizí
+  a vrátí se, se ohlásí znovu.
+- **U5 přes registraci posluchače** (`onDsReadOnly()` v `api/client.js`),
+  ne import storu — store sám volá API, import opačným směrem by byl kruhový.
+- **Ikona pojistky pošty** je nová `shield` v `iconMap`; ostatní položky
+  jádra berou existující (`database`, `lock`, `clock`, `plug`).
+- **Nadpis „Hlášky a pruhy“** v `docs/design-system.md` §8 zůstal — vedou
+  na něj odkazy z dalších dokumentů a pruh formuláře existuje dál.
+- **Dokumentace mimo seznam v zadání:** `docs/mail/outbound.md`,
+  `docs/mail/sent.md`, řádky `docs/ds-state.md` a `docs/mail/outbound.md`
+  v `CLAUDE.md`, hláška v `.githooks/pre-commit`.
+
+### Ověření
+
+- **Server naostro** na `4l3j-z0`: `ds-upgrade`, anonym 401 (i ve stavu jen
+  ke čtení — `ReadOnlyPolicy` endpoint pouští), controller sestavený jako
+  v `public/index.php` s přihlášeným kontextem vrací položky česky i anglicky;
+  `ds-state set read_only` a `ds-state cron --off` přidají `core.readOnly`
+  a `core.cronOff`, stav vrácen.
+- **Prohlížeč headless** (Chromium, odpověď `/_ui/status-items` podvržená
+  tvarem ze serveru — přihlášení z Claude Code neprojde): řádek přes celou
+  šířku pod všemi třemi shelly a v módu Nastavení, stránka neroluje, tmavý
+  vzhled; bublina klikem i klávesnicí (Enter, Esc, fokus zůstává na štítku);
+  ohlášení jen při změně; toast u `danger` jednou a nad řádkem; obnova po
+  403 `DS_READ_ONLY`; „Bez připojení“ při výpadku sítě a zpět; jen ikony
+  a „+N“ při zúžení a 44 položkách; chat panel končí nad řádkem; telefon
+  390 px — indikátor s tónem, seznam položek, bez položek zmizí.
+
+### Co zbývá (člověk)
+
+- **Průchod s přihlášením** podle oddílu Ověření: bod 1 naostro (štítek po
+  prvním odmítnutém zápisu), bod 3 (zdroj `realCopy`), bod 5 se sbaleným
+  sidebarem a AI záložkou wild shellu, bod 8 se šuplíkem detailu vieweru.
+- **Bod 10 — video:** na dev serveru je pojistka pošty `drop`, takže každé
+  video ponese vlevo dole štítek „Pojistka pošty“ (klidný tón, bez podkladu).
+  Video-runner navíc začíná s kurzorem u spodního okraje okna, tedy nad
+  řádkem — štítek nemá `title`, tooltip nevznikne, jen podklad při najetí.
+  Jestli štítek ruší, je to rozhodnutí do #128, ne tiché schování.
+- **`ds-upgrade` zdrojů dat** (cfgItem `core.status.providers`, katalog
+  `core.system.statusTexts`) — do té doby je řádek bez položek ze serveru
+  a pruhy už nejsou. Upgradovaný je jen `4l3j-z0`.
+- Komentář do #128; `GET /_ui/section-badges` bez kontroly přihlášení.
