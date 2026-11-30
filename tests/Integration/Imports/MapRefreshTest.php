@@ -35,7 +35,7 @@ class MapRefreshTest extends ImportMapsTestCase
         // Bez zvoleného roku se počítá za celou historii.
         $this->assertNull($result->periodFrom);
         $this->assertSame('2026-11-29', $result->periodTo);
-        $this->assertSame([self::CC, self::BA], array_map(static fn ($map) => $map->mapId, $result->maps));
+        $this->assertSame([self::CC, self::BA, 'accounts'], array_map(static fn ($map) => $map->mapId, $result->maps));
         $this->assertSame([4, 0, 0], [$result->maps[0]->created, $result->maps[0]->updated, $result->maps[0]->vanished]);
         $this->assertSame(3, $result->maps[1]->created);
         $this->assertSame(['proposed' => 4], $result->maps[0]->byState);
@@ -216,8 +216,8 @@ class MapRefreshTest extends ImportMapsTestCase
         }
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage("has no map 'accounts'");
-        $this->refresher()->refresh($this->code, 'accounts');
+        $this->expectExceptionMessage("has no map 'projects'");
+        $this->refresher()->refresh($this->code, 'projects');
     }
 
     public function testCommandPrintsTheResultAsJsonAndText(): void

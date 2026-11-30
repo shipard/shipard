@@ -24,6 +24,7 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
 {
     protected const COST_CENTERS = 'economy_codebooks_cost_centers';
     protected const BANK_ACCOUNTS = 'economy_codebooks_bank_accounts';
+    protected const ACCOUNTS = 'economy_accounting_accounts';
 
     /** Náhodný prefix kódů středisek a účtů tohoto testu. */
     protected string $prefix;
@@ -33,7 +34,7 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        foreach ([MapStore::MAPS, self::COST_CENTERS, self::BANK_ACCOUNTS] as $table) {
+        foreach ([MapStore::MAPS, self::COST_CENTERS, self::BANK_ACCOUNTS, self::ACCOUNTS] as $table) {
             if (!isset($this->tables[$table])) {
                 $this->markTestSkipped("Zdroj dat nemá tabulku {$table} — spusť ds-upgrade.");
             }
@@ -52,6 +53,8 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
             foreach ([self::COST_CENTERS, self::BANK_ACCOUNTS] as $table) {
                 $this->db->deleteWhere($table, '[code] LIKE %s', $this->prefix . '_');
             }
+            // Účty fixtury: syntetika + prefix (+ volitelný znak).
+            $this->db->deleteWhere(self::ACCOUNTS, '[number] LIKE %s', '___' . $this->prefix . '%');
         }
         ModuleClassLoader::register(new ModulePathResolver([dirname(__DIR__, 3) . '/modules']));
         parent::onTearDown();
@@ -65,7 +68,7 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
         $sql = str_replace('{p}', $this->prefix, (string) file_get_contents(dirname(__DIR__, 2) . '/Fixtures/raw/' . $file));
         $builder = new RawPackageBuilder(
             $sql . RawPackageBuilder::DUMP_END,
-            ['fiscal_years', 'cost_centers', 'bank_accounts', 'docs'],
+            ['fiscal_years', 'cost_centers', 'bank_accounts', 'docs', 'accounts', 'journal'],
             $this->code->kind,
             $this->code->id,
         );
@@ -95,6 +98,27 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
         ]);
     }
 
+    /** Účet v cíli — kandidát návrhu „stejný kód“ a cíl položky mapy účtů. */
+    protected function targetAccount(string $number, string $name = 'Target account'): void
+    {
+        $this->db->insertRow(self::ACCOUNTS, [
+            'number' => $number,
+            'name' => $name,
+            'account_level' => 4,
+            'g1' => substr($number, 0, 1),
+            'g2' => substr($number, 0, 2),
+            'g3' => substr($number, 0, 3),
+            'docState' => 40,
+            'docStateMain' => 3,
+        ]);
+    }
+
+    /** Číslo účtu fixtury: syntetika + prefix testu. */
+    protected function account(string $synthetic): string
+    {
+        return $synthetic . $this->prefix;
+    }
+
     protected function connectors(): ImportConnectors
     {
         return new ImportConnectors([TestSystemConnector::KIND => new TestSystemConnector()]);
@@ -122,7 +146,8 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
     }
 
     /**
-     * Položky mapy podle písmene za prefixem (`A` = `<prefix>A`).
+     * Položky mapy podle klíče bez prefixu testu (`A` = `<prefix>A`,
+     * účet `501` = `501<prefix>`).
      *
      * @return array<string, array<string, mixed>>
      */
@@ -130,7 +155,7 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
     {
         $entries = [];
         foreach ($this->store->entriesOf((int) $this->map($mapId)['id']) as $key => $entry) {
-            $entries[substr($key, strlen($this->prefix))] = $entry;
+            $entries[str_replace($this->prefix, '', (string) $key)] = $entry;
         }
         ksort($entries);
         return $entries;
@@ -147,7 +172,7 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
             fn (array $entry): string => implode('/', [
                 (string) $entry['state'],
                 (string) ($entry['action'] ?? '-'),
-                $entry['target_ref'] === null ? '-' : '@' . substr((string) $entry['target_ref'], 1 + strlen($this->prefix)),
+                $entry['target_ref'] === null ? '-' : str_replace($this->prefix, '', (string) $entry['target_ref']),
                 (string) ($entry['proposed_by'] ?? '-'),
             ]),
             $this->entries($mapId),

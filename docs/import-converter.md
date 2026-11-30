@@ -88,6 +88,29 @@ vypnutí je rozhodnutí člověka, ne výchozí stav (hlídá `MapDefinitionRule
 **`ImportPeriod`** = od začátku prvního převáděného roku do data snímku;
 bez zvoleného roku celá historie (`from === null`).
 
+### Volitelné rozhraní — obraty účtů (D43)
+
+Konektor, který umí dodat obraty účtů zdroje, implementuje vedle
+`ImportConnector` rozhraní `Connector\AccountTurnoverSource`. Podporuje tím
+[převodní můstek účtů](#převodní-můstek-účtů-d43) (§ 7); konektor bez
+rozhraní se v můstku jen ohlásí.
+
+| Metoda | Vrací |
+|--------|-------|
+| `accountsMapId()` | id mapy konektoru, jejíž klíče jsou účty obratů. Nesmí záviset na snímku |
+| `accountTurnovers(RawSnapshotReader, dateFrom, dateTo)` | `iterable<AccountTurnover>` — obraty účtů v intervalu dat včetně obou krajů |
+
+**`AccountTurnover`**: `key` (klíč účtu ve zdroji — **tentýž**, jaký
+konektor dává `SourceValue::$key` hodnotám mapy účtů), `debit`, `credit`
+a `count` (počet řádků deníku).
+
+- Nejvýš jeden záznam na účet; účet bez pohybu v intervalu se nevrací.
+- **Sčítá databáze**, ne PHP — jeden agregační dotaz na interval.
+- Interval nesouvisí s převáděným obdobím (`ImportPeriod`): dává ho období
+  zvolené v reportu.
+- `accountsMapId()` musí jmenovat některou z map konektoru — hlídá
+  `MapDefinitionRules::violations()`, bez splnění neproběhne ani obnova map.
+
 ## 3. Tabulky
 
 Obě `adminOnly`, `systemManaged` a v `keepOnReset`. Mimo formulář je zapisuje

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Test\ImportConnector;
 
+use Shipard\Module\Imports\Core\Connector\AccountTurnover;
+use Shipard\Module\Imports\Core\Connector\AccountTurnoverSource;
 use Shipard\Module\Imports\Core\Connector\ImportConnector;
 use Shipard\Module\Imports\Core\Connector\ImportPeriod;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
@@ -16,19 +18,22 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
 /**
  * Konektor syntetického druhu zdroje `testSystem` (#185 task U11) — jen pro
  * testy. Čte databázi z `tests/Fixtures/raw/converter.sql`: fiskální roky,
- * střediska, bankovní účty a doklady, které je používají.
+ * střediska, bankovní účty a doklady, které je používají, účty a deník.
  *
  * Mapy:
  * - `costCenters` — smí zakládat a „založit“ i navrhuje; je volitelná
  *   (dimenze, kterou jde v úvodním nastavení vypnout),
  * - `bankAccounts` — smí zakládat, ale nenavrhuje to (hodnota bez shody
- *   zůstane nezmapovaná).
+ *   zůstane nezmapovaná),
+ * - `accounts` — účty deníku; smí zakládat a „založit“ navrhuje. Je to mapa
+ *   převodního můstku účtů ({@see AccountTurnoverSource}).
  */
-final class TestSystemConnector implements ImportConnector
+final class TestSystemConnector implements ImportConnector, AccountTurnoverSource
 {
     public const KIND = 'testSystem';
     public const MAP_COST_CENTERS = 'costCenters';
     public const MAP_BANK_ACCOUNTS = 'bankAccounts';
+    public const MAP_ACCOUNTS = 'accounts';
 
     public function fiscalYears(RawSnapshotReader $raw): array
     {
@@ -75,11 +80,51 @@ final class TestSystemConnector implements ImportConnector
                 canCreate: true,
                 proposeCreate: false,
             ),
+            new MapDefinition(
+                id: self::MAP_ACCOUNTS,
+                name: 'Accounts',
+                targetTable: 'economy_accounting_accounts',
+                names: ['cs' => 'Účty', 'en' => 'Accounts'],
+                order: 30,
+                defaultPolicy: MapPolicy::Block,
+                canCreate: true,
+                proposeCreate: true,
+            ),
         ];
+    }
+
+    public function accountsMapId(): string
+    {
+        return self::MAP_ACCOUNTS;
+    }
+
+    public function accountTurnovers(RawSnapshotReader $raw, string $dateFrom, string $dateTo): iterable
+    {
+        $rows = $raw->connection()->query(
+            'SELECT a.[number], SUM(j.[debit]) AS [debit], SUM(j.[credit]) AS [credit], COUNT(*) AS [cnt]'
+            . ' FROM [journal] j JOIN [accounts] a ON a.[id] = j.[account]'
+            . ' WHERE j.[doc_date] BETWEEN %s AND %s'
+            . ' GROUP BY a.[id], a.[number] ORDER BY a.[number]',
+            $dateFrom,
+            $dateTo,
+        )->fetchAll();
+
+        foreach ($rows as $row) {
+            yield new AccountTurnover(
+                key: (string) $row['number'],
+                debit: (float) $row['debit'],
+                credit: (float) $row['credit'],
+                count: (int) $row['cnt'],
+            );
+        }
     }
 
     public function sourceValues(string $mapId, RawSnapshotReader $raw, ImportPeriod $period): iterable
     {
+        if ($mapId === self::MAP_ACCOUNTS) {
+            yield from $this->accountValues($raw, $period);
+            return;
+        }
         [$table, $docColumn] = match ($mapId) {
             self::MAP_COST_CENTERS => ['cost_centers', 'cost_center'],
             self::MAP_BANK_ACCOUNTS => ['bank_accounts', 'bank_account'],
@@ -118,6 +163,45 @@ final class TestSystemConnector implements ImportConnector
                 ),
                 sameCodeCandidate: $code,
                 createValues: ['code' => $code, 'name' => $name],
+            );
+        }
+    }
+
+    /** @return iterable<SourceValue> účty se statistikou řádků deníku */
+    private function accountValues(RawSnapshotReader $raw, ImportPeriod $period): iterable
+    {
+        $from = $period->fromOrMin();
+        $to = $period->to;
+
+        $rows = $raw->connection()->query(
+            'SELECT a.[number], a.[name],'
+            . ' COUNT(j.[id]) AS [count_total],'
+            . ' COALESCE(SUM(j.[doc_date] BETWEEN %s AND %s), 0) AS [count_period],'
+            . ' SUM(IF(j.[doc_date] BETWEEN %s AND %s, j.[debit] + j.[credit], NULL)) AS [amount_period],'
+            . ' MIN(IF(j.[doc_date] BETWEEN %s AND %s, j.[doc_date], NULL)) AS [first_use],'
+            . ' MAX(IF(j.[doc_date] BETWEEN %s AND %s, j.[doc_date], NULL)) AS [last_use],'
+            . ' MAX(j.[doc_date]) AS [last_use_total]'
+            . ' FROM [accounts] a LEFT JOIN [journal] j ON j.[account] = a.[id]'
+            . ' GROUP BY a.[id], a.[number], a.[name] ORDER BY a.[number]',
+            $from, $to, $from, $to, $from, $to, $from, $to,
+        )->fetchAll();
+
+        foreach ($rows as $row) {
+            $number = (string) $row['number'];
+            $name = (string) $row['name'];
+            yield new SourceValue(
+                key: $number,
+                label: $number . ' — ' . $name,
+                stats: new SourceStats(
+                    count: (int) $row['count_period'],
+                    countTotal: (int) $row['count_total'],
+                    amount: $row['amount_period'] === null ? null : (float) $row['amount_period'],
+                    firstUse: self::date($row['first_use']),
+                    lastUse: self::date($row['last_use']),
+                    lastUseTotal: self::date($row['last_use_total']),
+                ),
+                sameCodeCandidate: $number,
+                createValues: ['number' => $number, 'name' => $name],
             );
         }
     }

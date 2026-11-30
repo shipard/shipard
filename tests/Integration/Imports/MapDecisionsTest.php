@@ -309,8 +309,8 @@ class MapDecisionsTest extends ImportMapsTestCase
 
         // Potvrzení ukazuje počet celkem a podle map.
         $this->assertStringContainsString(': 2 (costCenters: 1, bankAccounts: 1).', $confirm(ApproveSameCodeAction::class));
-        $this->assertStringContainsString(': 1 (costCenters: 1).', $confirm(ApproveUnusedAction::class));
-        $this->assertStringContainsString(': 2 (costCenters: 2).', $confirm(ApproveCreateAction::class));
+        $this->assertStringContainsString(': 2 (costCenters: 1, accounts: 1).', $confirm(ApproveUnusedAction::class));
+        $this->assertStringContainsString(': 7 (costCenters: 2, accounts: 5).', $confirm(ApproveCreateAction::class));
 
         // Mapa s politikou „nepoužívat“ se vynechá.
         $this->db->updateWhere(MapStore::MAPS, ['policy' => 'skip'], '[id] = %i', $bankMap);
@@ -424,7 +424,7 @@ class MapDecisionsTest extends ImportMapsTestCase
 
         $result = $this->runAction(RefreshMapsAction::class, RawRegistry::SOURCES, $sourceId());
         $this->assertSame(RecordActionResult::SUCCESS, $result->level);
-        $this->assertStringContainsString('2', $result->message);
+        $this->assertStringContainsString('map: 3.', $result->message);
         $this->assertCount(4, $this->entries(self::CC));
         $this->assertCount(3, $this->entries(self::BA));
 

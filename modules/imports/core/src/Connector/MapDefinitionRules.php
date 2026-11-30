@@ -13,6 +13,9 @@ use Shipard\Module\Imports\Core\Maps\MapPolicy;
  * bez něj by cíl položky nešel uložit tak, aby přežil přestavbu (D29).
  * Volitelná mapa (D41) nesmí mít výchozí politiku `skip` — vypnutí je
  * rozhodnutí člověka v úvodním nastavení, ne výchozí stav.
+ * Konektor s obraty účtů ({@see AccountTurnoverSource}, D43) musí jako mapu
+ * účtů jmenovat některou ze svých map — jinak by převodní můstek neměl
+ * obraty k čemu přiřadit.
  * Obnova map s porušeným pravidlem neproběhne; totéž volá test konektoru.
  */
 final class MapDefinitionRules
@@ -45,6 +48,9 @@ final class MapDefinitionRules
             } elseif ($target->exchangeKey === null || $target->exchangeKey === '') {
                 $violations[] = "Import connector '{$kind}': target table '{$map->targetTable}' of map '{$map->id}' has no exchangeKey";
             }
+        }
+        if ($connector instanceof AccountTurnoverSource && !isset($seen[$connector->accountsMapId()])) {
+            $violations[] = "Import connector '{$kind}': accountsMapId() names the map '{$connector->accountsMapId()}', which the connector does not have";
         }
         return $violations;
     }

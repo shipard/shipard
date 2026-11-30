@@ -13,6 +13,8 @@ use Shipard\Core\Module\ModuleDefinition;
 use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Utils\JsoncParser;
+use Shipard\Module\Imports\Core\Connector\AccountTurnover;
+use Shipard\Module\Imports\Core\Connector\AccountTurnoverSource;
 use Shipard\Module\Imports\Core\Connector\ImportConnector;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Connector\ImportPeriod;
@@ -127,7 +129,64 @@ class ImportConnectorsTest extends TestCase
         $this->assertSame([], MapDefinitionRules::violations('testSystem', new TestSystemConnector(), [
             'economy_codebooks_cost_centers' => $this->table('economy/codebooks', 'economy_codebooks_cost_centers'),
             'economy_codebooks_bank_accounts' => $this->table('economy/codebooks', 'economy_codebooks_bank_accounts'),
+            'economy_accounting_accounts' => $this->table('economy/accounting', 'economy_accounting_accounts'),
         ]));
+    }
+
+    public function testAccountTurnoverSourceMustNameOneOfItsMaps(): void
+    {
+        $connector = new class implements ImportConnector, AccountTurnoverSource {
+            public function fiscalYears(RawSnapshotReader $raw): array
+            {
+                return [];
+            }
+
+            public function maps(): array
+            {
+                return [new MapDefinition('costCenters', 'Cost centers', 'economy_codebooks_cost_centers')];
+            }
+
+            public function sourceValues(string $mapId, RawSnapshotReader $raw, ImportPeriod $period): iterable
+            {
+                return [];
+            }
+
+            public function accountsMapId(): string
+            {
+                return 'accounts';
+            }
+
+            public function accountTurnovers(RawSnapshotReader $raw, string $dateFrom, string $dateTo): iterable
+            {
+                return [];
+            }
+        };
+
+        $violations = MapDefinitionRules::violations('testSystem', $connector, [
+            'economy_codebooks_cost_centers' => $this->table('economy/codebooks', 'economy_codebooks_cost_centers'),
+        ]);
+
+        $this->assertCount(1, $violations);
+        $this->assertStringContainsString("accountsMapId() names the map 'accounts'", $violations[0]);
+        // Testovací konektor můstek podporuje a mapu účtů má.
+        $fixture = new TestSystemConnector();
+        $this->assertInstanceOf(AccountTurnoverSource::class, $fixture);
+        $this->assertContains($fixture->accountsMapId(), array_map(static fn (MapDefinition $map): string => $map->id, $fixture->maps()));
+    }
+
+    public function testAccountTurnoverKeepsItsKeyAndRejectsInvalidValues(): void
+    {
+        $turnover = new AccountTurnover('518100', 1500.5, 0.0, 3);
+        $this->assertSame(['518100', 1500.5, 0.0, 3], [$turnover->key, $turnover->debit, $turnover->credit, $turnover->count]);
+
+        foreach ([['', 1], [str_repeat('x', 101), 1], ['518100', -1]] as [$key, $count]) {
+            try {
+                new AccountTurnover($key, 0.0, 0.0, $count);
+                $this->fail('neplatný obrat');
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('ccount turnover', $e->getMessage());
+            }
+        }
     }
 
     public function testMapRulesReportUnknownTableMissingKeyAndDuplicateId(): void

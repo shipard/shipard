@@ -9,7 +9,9 @@ Všechno je syntetické — žádná data z reálného zdroje.
   `Shipard\Tests\Fixtures\Module\Imports\Core\RawTestSourceDatabase`.
 - `converter.sql`, `converter-next.sql` — dva po sobě jdoucí snímky zdroje
   pro testy převodníku: fiskální roky, střediska, bankovní účty a doklady,
-  které je používají v různých letech. `{p}` je prefix kódů, který test
+  které je používají v různých letech, a účty s deníkem pro převodní můstek
+  (čísla `<syntetika>{p}`; rok 2022 má jednostranný zápis, takže se v něm
+  MD a D zdroje nerovnají). `{p}` je prefix kódů, který test
   nahradí náhodnou hodnotou. Čte je konektor `testSystem`
   (`tests/Fixtures/modules/test/importConnector`).
 - `profile.json` — profil baliče k té databázi (vynechání přesným názvem

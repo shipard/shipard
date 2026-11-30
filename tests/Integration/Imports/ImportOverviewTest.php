@@ -24,6 +24,7 @@ class ImportOverviewTest extends ImportMapsTestCase
 {
     private const CC = 'costCenters';
     private const BA = 'bankAccounts';
+    private const AC = 'accounts';
 
     private ConfigRuntime $config;
 
@@ -125,15 +126,18 @@ class ImportOverviewTest extends ImportMapsTestCase
         // Po obnově: co rozhodnout, po druzích návrhu.
         $this->refresher()->refresh($this->code);
         $step = $this->nextStep();
-        $this->assertSame(['info', 'Další krok: rozhodnout položky map (7)'], [$step['tone'], $step['title']]);
+        $this->assertSame(['info', 'Další krok: rozhodnout položky map (13)'], [$step['tone'], $step['title']]);
         $items = implode("\n", $step['items']);
         $this->assertStringContainsString('Nezmapováno: 2', $items);
         $this->assertStringContainsString('Návrhy „stejný kód“: 1', $items);
-        $this->assertStringContainsString('Návrhy „nepoužito“: 3', $items);
-        $this->assertStringContainsString('Návrhy „založit“: 1', $items);
+        // Účty: 395 a 799 jsou od roku 2023 nepoužité, čtyři použité v cíli chybí.
+        $this->assertStringContainsString('Návrhy „nepoužito“: 5', $items);
+        $this->assertStringContainsString('Návrhy „založit“: 5', $items);
 
         // Vypnutá mapa a položka, která ve snímku chybí, rozhodnutí nepotřebují.
         $this->updateEntries(self::CC, ['state' => 'approved', 'action' => 'skip', 'proposed_by' => 'user']);
+        $this->assertSame('Další krok: rozhodnout položky map (9)', $this->nextStep()['title']);
+        $this->updateEntries(self::AC, ['state' => 'approved', 'action' => 'skip', 'proposed_by' => 'user']);
         $this->assertSame('Další krok: rozhodnout položky map (3)', $this->nextStep()['title']);
         $this->db->updateWhere(MapStore::MAPS, ['policy' => 'skip'], '[id] = %i', (int) $this->map(self::BA)['id']);
         $this->store->updateEntry((int) $this->entries(self::CC)['D']['id'], ['state' => 'unmapped', 'action' => null, 'proposed_by' => null, 'present' => 0]);
@@ -279,13 +283,13 @@ class ImportOverviewTest extends ImportMapsTestCase
             $groups[$group['title']] = array_column($group['items'], 'value', 'label');
         }
         $this->assertSame(['Snímek', 'Přílohy', 'Tajemství', 'Konektor', 'Období', 'Mapy', 'Zdroj'], array_keys($groups));
-        $this->assertSame(['4', '18'], [$groups['Snímek']['Tabulek'], $groups['Snímek']['Řádků']]);
+        $this->assertSame(['6', '37'], [$groups['Snímek']['Tabulek'], $groups['Snímek']['Řádků']]);
         $this->assertSame('Nebylo co mazat', $groups['Tajemství']['Vymazání']);
         $this->assertSame('testSystem', $groups['Konektor']['Druh zdroje']);
         // První rok názvem z konektoru, ne klíčem.
         $this->assertSame('Rok 2023', $groups['Období']['První převáděný rok']);
         $this->assertStringStartsWith('01.01.2023 → ', $groups['Období']['Převáděné období']);
-        $this->assertSame('2', $groups['Mapy']['Map']);
+        $this->assertSame('3', $groups['Mapy']['Map']);
         // Přehled neopakuje hlavičku.
         $values = array_merge(...array_values(array_map('array_values', $groups)));
         $this->assertNotContains($detail['title'], $values);
