@@ -1,6 +1,6 @@
 # Formulář — varování po přechodu stavu zůstane vidět (#180 D1–D5)
 
-**Stav:** naplánováno — jeden commit, jen frontend formuláře, nápověda a docs
+**Stav:** hotovo — 2026-11-30; ověřeno testy `formWarnings` a v prohlížeči na volném zdroji dat (Osoby a dialog bankovního účtu osoby: nový i existující záznam s varováním zůstane otevřený, bez varování se zavře); ruční proklik naostro 2026-11-30 — smlouva Budov s překryvem (koncept i nová rovnou na V pořádku, varování jednou, zavření křížkem, Opravit → V pořádku), přijatá faktura bez bankovního spojení, přechody bez varování a formulář Osob — v pořádku
 
 > Task pro Claude Code (1 commit). Design: issue #180. Přechod stavu
 > s `closeForm` (typicky *V pořádku*) dnes formulář zavře i tehdy, když
@@ -93,12 +93,25 @@
 
 ## Hotovo když
 
-- [ ] přechod s `closeForm` a varováním nechá formulář otevřený v novém
+- [x] přechod s `closeForm` a varováním nechá formulář otevřený v novém
       stavu s bannerem — nový i existující záznam
-- [ ] přechod bez varování formulář zavře jako dřív
-- [ ] varování z uložení dat a z přechodu jsou v banneru jednou
-- [ ] dialog sub-tabulky s varováním po přechodu zůstane otevřený
-- [ ] testy `formWarnings`, build, nápověda, docs, `**Stav:**`
+- [x] přechod bez varování formulář zavře jako dřív
+- [x] varování z uložení dat a z přechodu jsou v banneru jednou (v prohlížeči
+      varování jen z uložení dat — přechod ho u Osob nevrací; shodné varování
+      z obou odpovědí pokrývá test `mergeWarnings`)
+- [x] dialog sub-tabulky s varováním po přechodu zůstane otevřený
+- [x] testy `formWarnings`, build, nápověda, docs, `**Stav:**`
+
+## Odchylky od zadání
+
+- `formWarnings.js` má třetí funkci `withWarnings(record, warnings)` — záznam
+  pro `onSaved` se sloučenými varováními, klíč chybí při prázdných; obě větve
+  přechodu ji sdílejí a kontrakt je pod testem.
+- Závěr přechodu je ve `FormEditor` jedna funkce `finishTransition()` pro
+  nový i existující záznam; větev existujícího záznamu už po `onSaved()`
+  nečte prop `table` (#103 D101).
+- `docs/edit-forms.md`: výjimka doplněna i do kap. 18 (`closeForm`), do
+  odstavce Force close a k `LookupInput` — tvrdily bezpodmínečné zavření.
 
 ## Pasti
 

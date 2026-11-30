@@ -179,10 +179,13 @@ a zrušené ne. Smlouva bez **Ukončení** platí pořád. Smlouvy typu
 **Virtuální kancelář** překryv nehlásí vůbec — místo neobsazují (viz
 [Místa a obsazenost](mista.md)).
 
-**Varování po V pořádku neuvidíš.** Tlačítko **V pořádku** formulář
-rovnou zavře, takže varování o překryvu zmizí s ním. Když si obsazeností
-míst nejsi jistý, dej nejdřív **Uložit**, přečti si případné varování
-a potvrď až potom.
+**Po V pořádku s varováním zůstane formulář otevřený.** Když potvrzení
+najde překryv, formulář se nezavře: smlouva je potvrzená, formulář je už
+jen ke čtení a nad ním svítí **Uloženo, ale zkontroluj:** s místem
+a číslem druhé smlouvy. Přečti si ho a formulář zavři sám — křížkem nebo
+klávesou Esc. Když překryv není záměr, dej **Opravit**, uprav místo nebo
+datum a potvrď znovu. Bez varování se formulář po **V pořádku** zavře
+sám jako dřív.
 
 **Místo nejde přidat nebo ho nabídka neukazuje.** Typ smlouvy ho
 nepovoluje — do smlouvy na kancelář nedáš podlaží ani parkovací stání.

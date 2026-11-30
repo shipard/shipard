@@ -311,10 +311,6 @@ záložku **Smlouvy** (viz [Místa a obsazenost](budovy/mista.md)). Filtr
 míst nejsou. Štítek se nedědí — pronajatá kancelář neoznačí své patro ani
 budovu.
 
-**Varování o překryvu míst při potvrzení neuvidíš.** Ukáže se po
-**Uložit**; tlačítko **V pořádku** formulář zavře i s varováním (viz
-[Smlouvy](budovy/smlouvy.md)).
-
 **Jistota, zálohy na služby, vyúčtování, měřiče a indexace nájmu nejsou.**
 
 **Pořadí míst na smlouvě nezměníš přetažením.** Místa se řadí tak, jak
