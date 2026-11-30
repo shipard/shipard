@@ -336,4 +336,4 @@ a Majetkem — Smlouvy a Místa) a `settingsSections` `buildings`
   místa“, proměnná `{místa}` v textu faktury.
 - Později (#174 D38): přehled rezervací, jistota, zálohy na služby
   a vyúčtování, měřiče, indexace nájmu, import smluv, demo data Budov.
-- Odložené věci přesune chat po uzavření #174 do nové issue (D46).
+- Odložené body jsou v #188 (Doplněk Budovy — další funkce, #174 D46).

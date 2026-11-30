@@ -1,6 +1,6 @@
 # Doplněk Budovy — fáze 3: napojení na Místa (#174 D39–D46)
 
-**Stav:** hotovo — 2026-11-30; ověřeno v prohlížeči na volném zdroji dat s doplňkem, ruční ověření a zápis výsledku do #174 a #187 dělá Anna (issue zavře chat, D46)
+**Stav:** hotovo — 2026-11-30; ověřeno v prohlížeči na volném zdroji dat s doplňkem a ručním proklikem naostro 2026-11-30 (štítky ve stromu i seznamu, telefon, detail místa a záložka Smlouvy, překryv, virtuální kanceláře, Nastavení → Místa); #174 a #187 uzavřené, odložené body v #188
 
 > Task pro Claude Code (5 commitů). Design: issue #174 (D39–D46), jádro
 > #187 (D44). Navazuje na fázi 1 (`tasks/buildings-phase1.md`) a fázi 2
@@ -256,8 +256,8 @@
 - [x] záložka Smlouvy podle D43, u místa bez smluv chybí
 - [x] Místa v sekci Budovy, Nastavení → Místa beze změny
 - [x] nápověda, katalog agend, README, `docs/features.md`, ruční ověření
-      (průchod v prohlížeči na volném zdroji dat s doplňkem 2026-11-30;
-      zápis výsledku do #174 a #187 čeká na pokyn), `**Stav:**`
+      (průchod v prohlížeči na volném zdroji dat s doplňkem a ruční
+      proklik 2026-11-30, výsledek v #174 a #187), `**Stav:**`
 
 ## Pasti
 
