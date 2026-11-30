@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Connector;
 
 use Shipard\Core\Database\TableDefinition;
+use Shipard\Module\Imports\Core\Maps\MapPolicy;
 
 /**
  * Pravidla definic map konektoru (#185 task U2): id map jsou v konektoru
  * unikátní a cílová tabulka existuje a má přirozený klíč (`exchangeKey`) —
  * bez něj by cíl položky nešel uložit tak, aby přežil přestavbu (D29).
+ * Volitelná mapa (D41) nesmí mít výchozí politiku `skip` — vypnutí je
+ * rozhodnutí člověka v úvodním nastavení, ne výchozí stav.
  * Obnova map s porušeným pravidlem neproběhne; totéž volá test konektoru.
  */
 final class MapDefinitionRules
@@ -31,6 +34,10 @@ final class MapDefinitionRules
                 $violations[] = "Import connector '{$kind}': map '{$map->id}' is defined twice";
             }
             $seen[$map->id] = true;
+
+            if ($map->optional && $map->defaultPolicy === MapPolicy::Skip) {
+                $violations[] = "Import connector '{$kind}': optional map '{$map->id}' must not default to the policy 'skip'";
+            }
 
             $target = $tables[$map->targetTable] ?? null;
             if ($target === null) {

@@ -19,7 +19,8 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
  * střediska, bankovní účty a doklady, které je používají.
  *
  * Mapy:
- * - `costCenters` — smí zakládat a „založit“ i navrhuje,
+ * - `costCenters` — smí zakládat a „založit“ i navrhuje; je volitelná
+ *   (dimenze, kterou jde v úvodním nastavení vypnout),
  * - `bankAccounts` — smí zakládat, ale nenavrhuje to (hodnota bez shody
  *   zůstane nezmapovaná).
  */
@@ -62,6 +63,7 @@ final class TestSystemConnector implements ImportConnector
                 defaultPolicy: MapPolicy::Block,
                 canCreate: true,
                 proposeCreate: true,
+                optional: true,
             ),
             new MapDefinition(
                 id: self::MAP_BANK_ACCOUNTS,

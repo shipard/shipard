@@ -22,6 +22,8 @@ final readonly class MapDefinition
      * @param string $targetTable tabulka s `exchangeKey`
      * @param bool $canCreate smí schválení položky založit záznam v cíli (D35)
      * @param bool $proposeCreate navrhovat „založit“ u hodnot bez shody
+     * @param bool $optional mapu jde v úvodním nastavení vypnout (D41) —
+     *        typicky dimenze: střediska, zakázky, projekty
      */
     public function __construct(
         public string $id,
@@ -32,6 +34,7 @@ final readonly class MapDefinition
         public MapPolicy $defaultPolicy = MapPolicy::Block,
         public bool $canCreate = false,
         public bool $proposeCreate = false,
+        public bool $optional = false,
     ) {
         if (preg_match(self::ID_PATTERN, $id) !== 1 || strlen($id) > self::ID_MAX_LENGTH) {
             throw new \InvalidArgumentException("Map id '{$id}' must be an identifier of at most " . self::ID_MAX_LENGTH . ' characters');

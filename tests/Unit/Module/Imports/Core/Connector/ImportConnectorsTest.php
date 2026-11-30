@@ -18,6 +18,7 @@ use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Connector\ImportPeriod;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
 use Shipard\Module\Imports\Core\Connector\MapDefinitionRules;
+use Shipard\Module\Imports\Core\Maps\MapPolicy;
 use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
 use Shipard\Module\Test\ImportConnector\NotAConnector;
 use Shipard\Module\Test\ImportConnector\TestSystemConnector;
@@ -161,6 +162,41 @@ class ImportConnectorsTest extends TestCase
         $this->assertStringContainsString("map 'accounts' targets unknown table 'economy_accounting_accounts'", $violations[0]);
         $this->assertStringContainsString("map 'accounts' is defined twice", $violations[1]);
         $this->assertStringContainsString("target table 'economy_codebooks_fiscal_months' of map 'months' has no exchangeKey", $violations[2]);
+    }
+
+    public function testOptionalMapMustNotDefaultToSkip(): void
+    {
+        $connector = new class implements ImportConnector {
+            public function fiscalYears(RawSnapshotReader $raw): array
+            {
+                return [];
+            }
+
+            public function maps(): array
+            {
+                return [
+                    new MapDefinition('costCenters', 'Cost centers', 'economy_codebooks_cost_centers', defaultPolicy: MapPolicy::Skip, optional: true),
+                    new MapDefinition('projects', 'Projects', 'economy_codebooks_cost_centers', defaultPolicy: MapPolicy::Skip),
+                    new MapDefinition('orders', 'Orders', 'economy_codebooks_cost_centers', optional: true),
+                ];
+            }
+
+            public function sourceValues(string $mapId, RawSnapshotReader $raw, ImportPeriod $period): iterable
+            {
+                return [];
+            }
+        };
+
+        $violations = MapDefinitionRules::violations('testSystem', $connector, [
+            'economy_codebooks_cost_centers' => $this->table('economy/codebooks', 'economy_codebooks_cost_centers'),
+        ]);
+
+        $this->assertCount(1, $violations);
+        $this->assertStringContainsString("optional map 'costCenters' must not default to the policy 'skip'", $violations[0]);
+        // Mapa je volitelná jen na výslovné přání konektoru.
+        $this->assertFalse((new MapDefinition('accounts', 'Accounts', 'economy_accounting_accounts'))->optional);
+        $optional = array_filter((new TestSystemConnector())->maps(), static fn (MapDefinition $map): bool => $map->optional);
+        $this->assertSame([TestSystemConnector::MAP_COST_CENTERS], array_column($optional, 'id'));
     }
 
     public function testMapDefinitionValidatesItsShape(): void

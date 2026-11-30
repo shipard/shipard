@@ -63,9 +63,15 @@ Třída vzniká bez argumentů konstruktoru, surovou vrstvu **jen čte** přes
 
 **`MapDefinition`**: `id` (`[a-z][a-zA-Z0-9]*`), `name` + `names` (cs / en),
 `order`, `targetTable`, `defaultPolicy`, `canCreate`, `proposeCreate`
-(vyžaduje `canCreate`). Cílová tabulka musí existovat a mít `exchangeKey` —
-hlídá `MapDefinitionRules::violations()`, bez splnění obnova neproběhne.
-Totéž má volat test konektoru.
+(vyžaduje `canCreate`), `optional`. Cílová tabulka musí existovat a mít
+`exchangeKey` — hlídá `MapDefinitionRules::violations()`, bez splnění obnova
+neproběhne. Totéž má volat test konektoru.
+
+**Volitelná mapa** (`optional: true`, výchozí `false`, D41) je mapa, kterou
+jde v úvodním nastavení zdroje vypnout — typicky dimenze: střediska, později
+zakázky a projekty. Účty ani fiskální roky volitelné nejsou. Vypnutá mapa
+má politiku `skip`. Volitelná mapa nesmí mít `skip` jako výchozí politiku:
+vypnutí je rozhodnutí člověka, ne výchozí stav (hlídá `MapDefinitionRules`).
 
 **`SourceValue`**:
 
