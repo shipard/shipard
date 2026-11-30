@@ -370,6 +370,7 @@ export default {
   'attachments.upload': 'Nahrát přílohu',
   'attachments.count': '{count, plural, one {# příloha} few {# přílohy} many {# příloh} other {# příloh}}',
   'attachments.loading': 'Načítám přílohy…',
+  'attachments.loadFailed': 'Přílohu se nepodařilo načíst.',
   'attachments.dropHint': 'Přetáhněte soubory sem nebo klikněte na „Nahrát přílohu"',
   'attachments.action.download': 'Stáhnout',
   'attachments.action.rename': 'Přejmenovat',

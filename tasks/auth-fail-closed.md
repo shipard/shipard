@@ -1,6 +1,6 @@
 # Přihlášení v API fail-closed — bez hlavičky jen výjimky (bezpečnostní oprava)
 
-**Stav:** naplánováno — rozhodnutí D1–D5 potvrzená 2026-11-30; veřejná issue až po nasazení (D5)
+**Stav:** částečně — krok 1 (přílohy přes `fetch`, test `apiUrlUsage.test.mjs`) hotový 2026-11-30, v headless prohlížeči ověřeny feed, mřížka a panel příloh; zbývá krok 2 (middleware), krok 3 (dokumentace), ověření v Chromu / Safari / aplikaci na Macu a nasazení; veřejná issue až po nasazení (D5)
 
 > Task pro Claude Code (3 commity). **Bezpečnostní oprava — přednost před
 > ostatními tasky.** Pořadí commitů je záměrné: nejdřív frontend (přílohy
@@ -195,10 +195,10 @@ Na vývojovém serveru ve zdroji dat `free`:
 
 ## Hotovo když
 
-- [ ] přílohy (náhledy, stažení, PDF v iframe, nová záložka) jdou přes
+- [x] přílohy (náhledy, stažení, PDF v iframe, nová záložka) jdou přes
       `fetch` s hlavičkou; stavitelé adres příloh a `avatarUrl` zanikli;
       object URL se uvolňují — testy čistých funkcí
-- [ ] `apiUrlUsage.test.mjs` hlídá adresy API ve frontendu
+- [x] `apiUrlUsage.test.mjs` hlídá adresy API ve frontendu
 - [ ] middleware bez hlavičky a s prázdným Bearer vrací 401 mimo výjimky;
       `devices.challenge` je výjimka, `register` dál jen se session
       administrátora — testy

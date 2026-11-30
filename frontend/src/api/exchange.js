@@ -13,7 +13,6 @@
  */
 
 import { get, post } from './client.js';
-import { API_BASE_URL } from './config.js';
 
 /**
  * Fetch a read-only preview of the message's document proposal (latest
@@ -134,19 +133,4 @@ export async function unapplyMessage(messageNdx) {
 export async function reanalyzeMessage(messageNdx, profileOverrideNdx = null) {
   const body = profileOverrideNdx ? { profile_override_ndx: profileOverrideNdx } : {};
   return await post(`/_mail/messages/${messageNdx}/reanalyze`, body);
-}
-
-/**
- * Build a download URL for an attachment. With `inline=true` the URL
- * carries `?inline=1` so the browser renders the file inline (PDF embed
- * / image preview). The backend allowlist limits inline to PDF and
- * `image/*` regardless of the query — see AttachmentController.
- *
- * @param {number} attachmentNdx
- * @param {boolean} [inline]
- * @returns {string}
- */
-export function attachmentUrl(attachmentNdx, inline = false) {
-  const suffix = inline ? '?inline=1' : '';
-  return `${API_BASE_URL}/_attachments/${attachmentNdx}/download${suffix}`;
 }

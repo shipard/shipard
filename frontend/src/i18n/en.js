@@ -361,6 +361,7 @@ export default {
   'attachments.upload': 'Upload attachment',
   'attachments.count': '{count, plural, one {# attachment} other {# attachments}}',
   'attachments.loading': 'Loading attachments…',
+  'attachments.loadFailed': 'The attachment could not be loaded.',
   'attachments.dropHint': 'Drop files here or click "Upload attachment"',
   'attachments.action.download': 'Download',
   'attachments.action.rename': 'Rename',

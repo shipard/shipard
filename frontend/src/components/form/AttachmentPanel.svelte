@@ -5,10 +5,10 @@
     deleteAttachment,
     renameAttachment,
     setAttachmentSendFlag,
-    thumbnailUrl,
-    downloadUrl,
     formatFileSize,
   } from '../../api/attachments.js';
+  import { downloadAttachment } from '../../utils/attachmentObjects.js';
+  import AttachmentThumb from '../ui/AttachmentThumb.svelte';
   import Button from '../ui/Button.svelte';
   import Icon from '../ui/Icon.svelte';
   import Notice from '../ui/Notice.svelte';
@@ -101,8 +101,10 @@
 
   // ── Actions ─────────────────────────────────────────────────────────────────
 
+  // Soubor jde přes fetch s hlavičkou Authorization — adresa API v novém
+  // okně by přihlášení nenesla.
   function handleDownload(att) {
-    window.open(downloadUrl(att.id), '_blank');
+    void downloadAttachment(att);
   }
 
   async function handleDelete(att) {
@@ -233,12 +235,7 @@
             <!-- Thumbnail / Icon -->
             <button type="button" class="shpd-attachments__thumb" onclick={() => handleDownload(att)}>
               {#if hasThumbnail(att)}
-                <img
-                  src={thumbnailUrl(att.id, 200)}
-                  alt={att.name}
-                  class="shpd-attachments__thumb-img"
-                  loading="lazy"
-                />
+                <AttachmentThumb id={att.id} width={200} alt={att.name} icon={fileIcon(att)} />
               {:else}
                 <div class="shpd-attachments__thumb-icon">
                   <Icon icon={fileIcon(att)} size="xl" />
@@ -415,12 +412,6 @@
     width: 100%;
     padding: 0;
     font: inherit;
-  }
-
-  .shpd-attachments__thumb-img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
   }
 
   .shpd-attachments__thumb-icon {

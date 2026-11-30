@@ -1,13 +1,18 @@
 <script>
   /**
    * Chip přílohy na mail kartě feedu — vždy ikona dle typu souboru (bez mini
-   * náhledu), klik otevře přílohu v nové záložce (PDF/obrázky inline, ostatní
-   * download; whitelist zrcadlí AttachmentController::computeDisposition přes
-   * vzor AttachmentGrid). Hover po krátké prodlevě ukáže plovoucí náhled
-   * (jen PDF/obrázky, jen zařízení s hoverem — na mobilu tap rovnou otevírá).
+   * náhledu), klik otevře přílohu v nové záložce (PDF/obrázky, ostatní se
+   * stáhnou — rozhoduje utils/attachmentObjects.js). Hover po krátké prodlevě
+   * ukáže plovoucí náhled (jen PDF/obrázky, jen zařízení s hoverem — na mobilu
+   * tap rovnou otevírá).
+   *
+   * Soubor i náhled jdou přes fetch s hlavičkou Authorization a object URL —
+   * adresa API v `href` / `src` by přihlášení nenesla.
    */
   import { onDestroy } from 'svelte';
-  import { thumbnailUrl, downloadUrl, inlineUrl, formatFileSize } from '../../api/attachments.js';
+  import { formatFileSize } from '../../api/attachments.js';
+  import { openAttachment } from '../../utils/attachmentObjects.js';
+  import AttachmentThumb from '../ui/AttachmentThumb.svelte';
   import Icon from '../ui/Icon.svelte';
   import { iconFile, iconFilePdf, iconFileImage } from '../../icons.js';
 
@@ -27,7 +32,7 @@
     return iconFile;
   }
 
-  // Co umí server vyrenderovat inline (mirror AttachmentGrid.isInlineRenderable).
+  // Co má plovoucí náhled (mirror AttachmentGrid.isInlineRenderable).
   const inlineRenderable = $derived(
     att.mime_type === 'application/pdf' || (att.mime_type ?? '').startsWith('image/'),
   );
@@ -104,20 +109,23 @@
     previewOpen = false;
   }
 
+  function handleClick() {
+    closePreview();
+    void openAttachment(att);
+  }
+
   onDestroy(closePreview);
 </script>
 
 <span class="shpd-feed-att">
-  <a
+  <button
+    type="button"
     class="shpd-feed-att__chip"
-    href={inlineRenderable ? inlineUrl(att.id) : downloadUrl(att.id)}
-    target="_blank"
-    rel="noopener"
     title={att.name}
     bind:this={chipEl}
     onmouseenter={schedulePreview}
     onmouseleave={closePreview}
-    onclick={closePreview}
+    onclick={handleClick}
     onfocusin={showPreviewNow}
     onfocusout={closePreview}
   >
@@ -125,10 +133,19 @@
       <Icon icon={attachmentIcon(att.mime_type)} size="sm" />
     </span>
     <span class="shpd-feed-att__name">{att.name}</span>
-  </a>
+  </button>
   {#if previewOpen}
     <div class="shpd-feed-att__preview" style={previewStyle}>
-      <img src={thumbnailUrl(att.id, 1600)} alt={att.name} />
+      <div class="shpd-feed-att__preview-img">
+        <AttachmentThumb
+          id={att.id}
+          width={1600}
+          alt={att.name}
+          fit="contain"
+          icon={attachmentIcon(att.mime_type)}
+          lazy={false}
+        />
+      </div>
       <div class="shpd-feed-att__preview-caption">
         <span class="shpd-feed-att__preview-name">{att.name}</span>
         <span class="shpd-feed-att__preview-size">{formatFileSize(att.file_size)}</span>
@@ -153,9 +170,10 @@
     border-radius: var(--shpd-radius-sm);
     background: var(--shpd-color-bg);
     color: var(--shpd-color-text);
+    font-family: inherit;
     font-size: var(--shpd-font-size-sm);
     line-height: 1;
-    text-decoration: none;
+    cursor: pointer;
     min-width: 0;
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
   }
@@ -195,12 +213,10 @@
     pointer-events: none;
   }
 
-  .shpd-feed-att__preview img {
-    display: block;
-    width: 100%;
-    height: auto;
+  .shpd-feed-att__preview-img {
+    display: flex;
     min-height: 0;
-    object-fit: contain;
+    overflow: hidden;
     border-radius: var(--shpd-radius-sm);
     background: var(--shpd-color-bg-secondary);
   }

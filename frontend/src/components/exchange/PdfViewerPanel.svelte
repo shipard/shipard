@@ -5,12 +5,14 @@
   // - 1 attachment   → render directly, no tab switcher
   // - 2+ attachments → tab switcher across attachments
   //
-  // PDF / image MIME types are rendered inline via the AttachmentController
-  // ?inline=1 endpoint. Other types fall back to a download link (see
-  // backend allowlist in AttachmentController::computeDisposition).
+  // PDF / image MIME types are rendered inline, other types fall back to
+  // a download button. The file is fetched with the Authorization header
+  // and shown from an object URL (utils/attachmentObjects.js) — an API
+  // address in `src` / `href` would not carry the session.
 
   import { t } from '../../i18n/index.js';
-  import { attachmentUrl } from '../../api/exchange.js';
+  import { downloadAttachment } from '../../utils/attachmentObjects.js';
+  import AttachmentFile from '../ui/AttachmentFile.svelte';
 
   let { attachments = [] } = $props();
 
@@ -23,9 +25,6 @@
   let selected = $derived(
     attachments.find((a) => a.ndx === selectedNdx) ?? attachments[0] ?? null,
   );
-
-  let inlineUrl = $derived(selected ? attachmentUrl(selected.ndx, true) : null);
-  let downloadUrl = $derived(selected ? attachmentUrl(selected.ndx, false) : null);
 
   function isPdf(mime) {
     return mime === 'application/pdf';
@@ -56,23 +55,29 @@
       </div>
     {/if}
 
-    {#if selected && isPdf(selected.mime_type)}
-      <iframe
-        class="shpd-pdf-panel__iframe"
-        src={inlineUrl}
-        title={selected.filename}
-      ></iframe>
-    {:else if selected && isImage(selected.mime_type)}
-      <div class="shpd-pdf-panel__img-wrap">
-        <img class="shpd-pdf-panel__img" src={inlineUrl} alt={selected.filename} />
-      </div>
+    {#if selected && (isPdf(selected.mime_type) || isImage(selected.mime_type))}
+      <AttachmentFile id={selected.ndx} lazy={false}>
+        {#snippet children(url)}
+          {#if isPdf(selected.mime_type)}
+            <iframe class="shpd-pdf-panel__iframe" src={url} title={selected.filename}></iframe>
+          {:else}
+            <div class="shpd-pdf-panel__img-wrap">
+              <img class="shpd-pdf-panel__img" src={url} alt={selected.filename} />
+            </div>
+          {/if}
+        {/snippet}
+      </AttachmentFile>
     {:else if selected}
       <div class="shpd-pdf-panel__unsupported">
         <p>{t('exchange.preview.pdf.unsupported')}</p>
         <p class="shpd-pdf-panel__filename">{selected.filename}</p>
-        <a class="shpd-pdf-panel__download" href={downloadUrl} download>
+        <button
+          type="button"
+          class="shpd-pdf-panel__download"
+          onclick={() => downloadAttachment({ id: selected.ndx, name: selected.filename })}
+        >
           {t('exchange.preview.pdf.download')}
-        </a>
+        </button>
       </div>
     {/if}
   </div>
@@ -110,7 +115,9 @@
     padding: var(--shpd-space-xs) var(--shpd-space-md);
     background: var(--shpd-color-primary);
     color: white;
-    text-decoration: none;
+    border: none;
+    font: inherit;
+    cursor: pointer;
     border-radius: var(--shpd-radius-sm);
   }
 

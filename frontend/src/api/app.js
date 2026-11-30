@@ -111,15 +111,3 @@ export async function deleteAvatar() {
   });
   return res.status === 204;
 }
-
-/**
- * URL pro zobrazení avataru přihlášeného uživatele. GET vyžaduje auth, takže
- * <img src> sám token neposílá — endpoint čte ?h={hash} pro cache-busting a
- * spoléhá na to, že prohlížeč u stejného originu pošle session. Pro Bearer
- * režim používáme blob fetch v avatar storu; tato URL je pro cache-buster klíč.
- * @param {string} hash
- * @returns {string}
- */
-export function avatarUrl(hash) {
-  return `${API_BASE_URL}/_app/avatar?h=${encodeURIComponent(hash ?? '')}`;
-}

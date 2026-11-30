@@ -6,6 +6,7 @@
  */
 
 import { API_BASE_URL } from './config.js';
+import { getBlob } from './client.js';
 
 const TOKEN_KEY = 'shpd_token';
 
@@ -115,34 +116,28 @@ export async function restoreAttachment(id) {
 }
 
 /**
- * Build the thumbnail URL for an attachment.
+ * Náhled přílohy jako blob. Soubory z API se do `<img>` / `<iframe>` nedávají
+ * adresou — prohlížeč by k ní hlavičku Authorization nepřipojil. Stahují se
+ * přes `getBlob()` (hlavička, obnova tokenu při 401) a zobrazují z object
+ * URL, které spravuje `utils/attachmentObjects.js`.
+ *
  * @param {number} id
  * @param {number} width
- * @returns {string}
+ * @returns {ReturnType<typeof getBlob>}
  */
-export function thumbnailUrl(id, width = 300) {
-  return `${API_BASE_URL}/_attachments/${id}/thumbnail?w=${width}`;
+export function fetchThumbnail(id, width = 300) {
+  return getBlob(`/_attachments/${id}/thumbnail?w=${width}`);
 }
 
 /**
- * Build the download URL for an attachment.
+ * Původní soubor přílohy jako blob. Parametr `inline` endpoint pro `fetch`
+ * nepotřebuje — řídí jen hlavičku Content-Disposition, kterou blob nenese.
+ *
  * @param {number} id
- * @returns {string}
+ * @returns {ReturnType<typeof getBlob>}
  */
-export function downloadUrl(id) {
-  return `${API_BASE_URL}/_attachments/${id}/download`;
-}
-
-/**
- * Build the inline-render URL for an attachment (PDF / image preview
- * in the browser). The server whitelists MIME types and falls back to
- * attachment disposition for anything else — see
- * AttachmentController::computeDisposition().
- * @param {number} id
- * @returns {string}
- */
-export function inlineUrl(id) {
-  return `${API_BASE_URL}/_attachments/${id}/download?inline=1`;
+export function fetchAttachment(id) {
+  return getBlob(`/_attachments/${id}/download`);
 }
 
 /**

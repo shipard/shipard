@@ -6,16 +6,23 @@
   //    `attachment-grid`), sdílená sekce příloh záznamu DetailAttachments
   //    (`detail.attachments.groups`, #136 D21) a Odeslaná pošta.
   //
-  //  - mode="full" — velké náhledy přes celou šířku: PDF v <iframe> přes
-  //    /download?inline=1 (nativní PDF viewer prohlížeče, všechny stránky),
-  //    obrázky jako <img>. Ostatní MIME typy inline renderovat nejde
-  //    (server je z bezpečnostních důvodů nepustí —
-  //    AttachmentController::computeDisposition) a zůstávají jako karta.
+  //  - mode="full" — velké náhledy přes celou šířku: PDF v <iframe>
+  //    (nativní PDF viewer prohlížeče, všechny stránky), obrázky jako
+  //    <img>. Ostatní MIME typy se inline nezobrazují a zůstávají jako
+  //    karta.
+  //
+  // Soubory jdou přes fetch s hlavičkou Authorization a zobrazují se
+  // z object URL (utils/attachmentObjects.js) — adresa API v `src` / `href`
+  // by přihlášení nenesla. Karta přílohu stáhne, název ve velkém náhledu
+  // ji otevře v nové záložce.
   //
   //    Pozn.: iOS Safari vykreslí PDF v <iframe> jen jako první stránku
   //    (limitace WebKitu) — odkaz v popisku otevře plný viewer v nové
   //    záložce. Proto attachmentViewStore na mobilu defaultuje na "grid".
-  import { thumbnailUrl, downloadUrl, inlineUrl, formatFileSize } from '../../api/attachments.js';
+  import { formatFileSize } from '../../api/attachments.js';
+  import { downloadAttachment, openAttachment } from '../../utils/attachmentObjects.js';
+  import AttachmentFile from '../ui/AttachmentFile.svelte';
+  import AttachmentThumb from '../ui/AttachmentThumb.svelte';
   import Icon from '../ui/Icon.svelte';
   import { iconFile, iconFilePdf, iconFileImage } from '../../icons.js';
   import { t } from '../../i18n/index.js';
@@ -41,27 +48,26 @@
     return (mime ?? '').startsWith('image/');
   }
 
-  // Co umí server vyrenderovat inline (whitelist v computeDisposition()).
+  // Co jde zobrazit přímo na stránce.
   function isInlineRenderable(mime) {
     return isPdf(mime) || isImage(mime);
   }
 </script>
 
 {#snippet card(att)}
-  <a
+  <button
+    type="button"
     class="shpd-attgrid__card"
-    href={downloadUrl(att.id)}
-    target="_blank"
-    rel="noopener"
     title={att.name}
+    onclick={() => downloadAttachment(att)}
   >
     <div class="shpd-attgrid__thumb">
       {#if attachmentHasThumbnail(att.mime_type)}
-        <img
-          src={thumbnailUrl(att.id, 200)}
+        <AttachmentThumb
+          id={att.id}
+          width={200}
           alt={att.name}
-          class="shpd-attgrid__thumb-img"
-          loading="lazy"
+          icon={attachmentIcon(att.mime_type)}
         />
       {:else}
         <div class="shpd-attgrid__thumb-icon">
@@ -83,7 +89,7 @@
         {/if}
       </span>
     </div>
-  </a>
+  </button>
 {/snippet}
 
 {#if mode === 'full'}
@@ -92,12 +98,11 @@
       {#if isInlineRenderable(att.mime_type)}
         <figure class="shpd-attgrid__full-item">
           <figcaption class="shpd-attgrid__full-caption">
-            <a
+            <button
+              type="button"
               class="shpd-attgrid__full-name"
-              href={inlineUrl(att.id)}
-              target="_blank"
-              rel="noopener"
-            >{att.name}</a>
+              onclick={() => openAttachment(att)}
+            >{att.name}</button>
             <span class="shpd-attgrid__size">{formatFileSize(att.file_size)}</span>
             {#if att.generated}
               <span class="shpd-attgrid__badge">{t('attachments.generated')}</span>
@@ -106,21 +111,15 @@
               <span class="shpd-attgrid__badge">{t('attachments.sendWith')}</span>
             {/if}
           </figcaption>
-          {#if isPdf(att.mime_type)}
-            <iframe
-              class="shpd-attgrid__full-pdf"
-              src={inlineUrl(att.id)}
-              title={att.name}
-              loading="lazy"
-            ></iframe>
-          {:else}
-            <img
-              class="shpd-attgrid__full-img"
-              src={inlineUrl(att.id)}
-              alt={att.name}
-              loading="lazy"
-            />
-          {/if}
+          <AttachmentFile id={att.id}>
+            {#snippet children(url)}
+              {#if isPdf(att.mime_type)}
+                <iframe class="shpd-attgrid__full-pdf" src={url} title={att.name}></iframe>
+              {:else}
+                <img class="shpd-attgrid__full-img" src={url} alt={att.name} />
+              {/if}
+            {/snippet}
+          </AttachmentFile>
         </figure>
       {:else}
         <!-- Inline nerenderovatelné typy zůstávají jako karta. -->
@@ -165,8 +164,12 @@
     border-radius: var(--shpd-radius-md);
     overflow: hidden;
     background: var(--shpd-color-bg);
-    text-decoration: none;
     color: inherit;
+    font: inherit;
+    text-align: left;
+    padding: 0;
+    width: 100%;
+    cursor: pointer;
     transition: box-shadow 0.15s;
   }
 
@@ -181,12 +184,6 @@
     align-items: center;
     justify-content: center;
     overflow: hidden;
-  }
-
-  .shpd-attgrid__thumb-img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
   }
 
   .shpd-attgrid__thumb-icon {
@@ -242,7 +239,13 @@
     font-size: var(--shpd-font-size-sm);
     font-weight: 500;
     color: var(--shpd-color-text);
-    text-decoration: none;
+    font-family: inherit;
+    text-align: left;
+    background: none;
+    border: none;
+    padding: 0;
+    min-width: 0;
+    cursor: pointer;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

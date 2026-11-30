@@ -1,4 +1,5 @@
 import { avatarStore } from './avatar.svelte.js';
+import { clearAttachmentObjects } from '../utils/attachmentObjects.js';
 
 const TOKEN_KEY = 'shpd_token';
 const USER_KEY = 'shpd_user';
@@ -29,6 +30,9 @@ function clearAuth() {
   localStorage.removeItem(USER_KEY);
   // Zahodit avatar blob přihlášeného uživatele (object URL revoke).
   avatarStore.clear();
+  // Náhledy příloh v cache patří odhlášenému uživateli — další přihlášený
+  // ve stejné záložce je nesmí dostat podle čísla přílohy.
+  clearAttachmentObjects();
 }
 
 /**
