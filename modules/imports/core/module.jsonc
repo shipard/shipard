@@ -141,7 +141,19 @@
         { "class": "Shipard\\Module\\Imports\\Core\\Addon\\ActiveSnapshotDisableCheck" }
     ],
 
+    // Položka stavového řádku „Převod dat“ (#185 D36, D42): dokud má zdroj
+    // dat otevřený zdroj převodu s aktivním snímkem, vidí ji každý
+    // přihlášený; akci do přehledu převodu jen správce.
+    "statusItems": [
+        { "id": "imports.core.conversion", "order": 100, "class": "Shipard\\Module\\Imports\\Core\\Status\\ConversionStatusProvider" }
+    ],
+
     "config": [
+        {
+            // Texty položky stavového řádku „Převod dat“.
+            "id": "imports.core.statusTexts",
+            "file": "config/statusTexts.jsonc"
+        },
         {
             // Stav zdroje převodu (sloupec `state`): open | locked.
             "id": "imports.core.sourceStates",

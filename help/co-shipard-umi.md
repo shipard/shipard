@@ -106,6 +106,8 @@ Sekce je vidět, jen když je zapnutý doplněk **Budovy** — zapíná ho admin
 
 Sekce je vidět, jen když je zapnutý doplněk **Importy — surová vrstva a převodník**, a jen administrátorovi — zapíná se v **Nastavení aplikace → Aplikace → Doplňky** (viz [Doplňky](doplnky.md)). Připravuje převod dat z jiného systému: **data sama zatím nepřevádí** (viz [Co Shipard dnes neumí](co-dnes-nejde.md)).
 
+Dokud převod probíhá, je ve stavovém řádku dole štítek **Převod dat** — vidí ho každý přihlášený uživatel. Po kliknutí vysvětlí, že data převzatá z původního systému se při převodu obnovují a ruční změny v nich se při další přestavbě ztratí, kdežto nastavení (účtový rozvrh, střediska, bankovní účty, fiskální roky) zůstává. Administrátor má u štítku tlačítko **Otevřít přehled převodu**. Štítek zmizí, až správce serveru zdroj převodu zamkne.
+
 | Agenda | Co s ní uděláš | Návod |
 |---|---|---|
 | **Zdroje převodu** | Systémy, ze kterých se do Shipardu převádí. Zdroj vznikne načtením snímku jeho databáze (dělá správce serveru). Detail je přehled převodu: nahoře upozornění **Další krok** řekne, co udělat teď, pod ním je souhrn snímku, příloh, období a map; záložka **Roky** ukazuje roky zdroje s počtem dokladů a záložka **Mapy** počty položek podle stavu. Akcí **Úvodní nastavení** zvolíš **První převáděný rok** a odškrtneš mapy, které převádět nechceš (například střediska) — mapy se hned přepočítají. Akcí **Obnovit mapy** je přepočítáš podle aktuálního snímku a návrhy ve všech mapách najednou schválíš akcemi **Schválit návrhy „stejný kód“**, **„nepoužito“** a **„založit“** | — |

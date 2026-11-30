@@ -1,0 +1,35 @@
+{
+    // imports.core.statusTexts — texty položky stavového řádku „Převod dat“
+    // (Status\ConversionStatusProvider, #185 D36, D42). `*.label` je krátký
+    // štítek v řádku, `*.text.*` plné vysvětlení v bublině, `*.action.*`
+    // popisek akce v bublině (jen správce).
+    // Položka: {text, text:cs, text:en}; holé pole = anglický fallback shodný
+    // s voláním ->t() ve zdroji (StatusTextsCatalogTest). ICU MessageFormat.
+
+    "conversion.label": {
+        "text": "Data conversion",
+        "text:cs": "Převod dat",
+        "text:en": "Data conversion"
+    },
+    "conversion.text.one": {
+        "text": "Data is being converted into this data source from another system (source {code}). Data taken over from the source is rebuilt with every conversion — manual changes to it are lost with the next rebuild. Settings (chart of accounts, cost centers, bank accounts, fiscal years) stay.",
+        "text:cs": "V tomto zdroji dat probíhá převod z jiného systému (zdroj {code}). Data převzatá ze zdroje se při převodu obnovují — ruční změny převedených dat se při další přestavbě ztratí. Nastavení (účtový rozvrh, střediska, bankovní účty, fiskální roky) zůstává.",
+        "text:en": "Data is being converted into this data source from another system (source {code}). Data taken over from the source is rebuilt with every conversion — manual changes to it are lost with the next rebuild. Settings (chart of accounts, cost centers, bank accounts, fiscal years) stay."
+    },
+    "conversion.text.many": {
+        "text": "Data is being converted into this data source from other systems (sources: {count}). Data taken over from the sources is rebuilt with every conversion — manual changes to it are lost with the next rebuild. Settings (chart of accounts, cost centers, bank accounts, fiscal years) stay.",
+        "text:cs": "V tomto zdroji dat probíhá převod z jiných systémů (zdrojů: {count}). Data převzatá ze zdrojů se při převodu obnovují — ruční změny převedených dat se při další přestavbě ztratí. Nastavení (účtový rozvrh, střediska, bankovní účty, fiskální roky) zůstává.",
+        "text:en": "Data is being converted into this data source from other systems (sources: {count}). Data taken over from the sources is rebuilt with every conversion — manual changes to it are lost with the next rebuild. Settings (chart of accounts, cost centers, bank accounts, fiscal years) stay."
+    },
+
+    "conversion.action.overview": {
+        "text": "Open conversion overview",
+        "text:cs": "Otevřít přehled převodu",
+        "text:en": "Open conversion overview"
+    },
+    "conversion.action.sources": {
+        "text": "Open import sources",
+        "text:cs": "Otevřít zdroje převodu",
+        "text:en": "Open import sources"
+    }
+}

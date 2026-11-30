@@ -1,6 +1,6 @@
 # Task: Převodník — položka stavového řádku „Převod dat“
 
-**Stav:** naplánováno — #185 D36, D42 (přes `statusItems` z #128)
+**Stav:** hotovo — 2026-11-30 (#185 D36, D42, přes `statusItems` z #128); zbývá `ds-upgrade` zdrojů dat s doplňkem
 
 **Issue:** #185, #128
 
@@ -46,6 +46,22 @@ převedená data nejsou trvalá a nastavení ano (D36). Bod rozšíření
 
 - **U5 — Dokumentace:** `docs/import-converter.md` (oddíl o stavovém řádku), README modulu, nápověda agendy Import dat (`help/`), pokud tam popis převodníku je.
 
+## Upřesnění z implementace
+
+- **Převod probíhá = otevřený zdroj s aktivním snímkem** (proti U1, které
+  říká jen stav `open`). Po `raw-drop` evidence zůstává a zdroj je dál
+  `open` — odemknout ani zavřít ho nejde, položka by tak svítila natrvalo.
+  Totéž po nepovedeném prvním načtení. Pořád jeden dotaz
+  (`RawRegistry::convertingSources()`), U3 platí beze změny.
+- Ikona `cloud-download` (stejná jako sekce Import dat), `order` 30 ve
+  skupině `dataSource` — za „Jen ke čtení“ a „Cron vypnutý“.
+- Text nese kód zdroje `<druh>-<id>` (druh je jeho součástí); název zdroje
+  z manifestu ne — položku vidí všichni přihlášení.
+- Navíc integrační test `ConversionStatusItemTest` nad skutečnou evidencí:
+  dotaz proti schématu, zamčený zdroj a zdroj po `raw-drop`.
+- Samostatná stránka nápovědy k převodníku není; štítek popisuje oddíl
+  Import dat v `help/co-shipard-umi.md`.
+
 ## Mimo rozsah
 
 - Průběh přestavby v položce (`progress`): přijde s přestavbou (D29, D37).
@@ -53,7 +69,7 @@ převedená data nejsou trvalá a nastavení ano (D36). Bod rozšíření
 
 ## Hotovo když
 
-- [ ] s otevřeným zdrojem převodu je ve stavovém řádku položka „Převod dat“ s vysvětlením, bez něj nic
-- [ ] akce do přehledu převodu má jen správce
-- [ ] zamčený zdroj položku nezobrazí
-- [ ] texty cs/en v katalogu, testy prochází, dokumentace a hlavička tasku aktualizované
+- [x] s otevřeným zdrojem převodu je ve stavovém řádku položka „Převod dat“ s vysvětlením, bez něj nic
+- [x] akce do přehledu převodu má jen správce
+- [x] zamčený zdroj položku nezobrazí
+- [x] texty cs/en v katalogu, testy prochází, dokumentace a hlavička tasku aktualizované

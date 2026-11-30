@@ -93,6 +93,26 @@ final class RawRegistry
         return $this->db->fetchAll('SELECT * FROM [' . self::SOURCES . '] ORDER BY [code]');
     }
 
+    /**
+     * Zdroje, u kterých převod probíhá (#185 D36): otevřené a s aktivním
+     * snímkem. Zamčený zdroj převod ukončil; otevřený zdroj bez snímku (po
+     * `raw-drop`, po nepovedeném prvním načtení) nemá co převádět. Jeden
+     * dotaz — volá se s každým pollingem stavového řádku.
+     *
+     * @return list<array<string, mixed>> řádky `{id, code}` podle kódu
+     */
+    public function convertingSources(): array
+    {
+        return $this->db->fetchAll(
+            'SELECT [s.id], [s.code] FROM [' . self::SOURCES . '] AS [s]'
+            . ' WHERE [s.state] = %s AND EXISTS ('
+            . 'SELECT 1 FROM [' . self::SNAPSHOTS . '] AS [n] WHERE [n.source] = [s.id] AND [n.state] = %s'
+            . ') ORDER BY [s.code]',
+            SourceState::Open->value,
+            SnapshotState::Active->value,
+        );
+    }
+
     // ── Snímky ─────────────────────────────────────────────────────────────
 
     /** Založí snímek ve stavu `loading` a vrátí jeho id. */

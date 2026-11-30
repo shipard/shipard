@@ -20,13 +20,14 @@ final class StatusTextsCatalogTest extends TextsCatalogTestBase
 
     protected static function expected(): array
     {
-        return ['core.system.statusTexts'];
+        return ['core.system.statusTexts', 'imports.core.statusTexts'];
     }
 
     protected static function sources(): array
     {
         return [
             'core.system.statusTexts' => ['modules/core/system/src/Status/DataSourceStatusProvider.php'],
+            'imports.core.statusTexts' => ['modules/imports/core/src/Status/ConversionStatusProvider.php'],
         ];
     }
 }

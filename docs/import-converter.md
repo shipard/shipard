@@ -2,8 +2,9 @@
 
 Jádro převodníku nad [surovou vrstvou](raw-layer.md) (#185 D5, D23, D29–D35,
 D38; zadání `tasks/import-maps-core.md`) a přehled převodu s úvodním
-nastavením (D40, D41; zadání `tasks/import-overview.md`). Žije v doplňku
-`imports.core` ([README](../modules/imports/core/README.md)).
+nastavením (D40, D41; zadání `tasks/import-overview.md`) a položka stavového
+řádku „Převod dat“ (D36, D42; zadání `tasks/import-status-item.md`). Žije
+v doplňku `imports.core` ([README](../modules/imports/core/README.md)).
 
 Surová vrstva drží snímek cizího systému. Převodník říká, **kam která hodnota
 zdroje patří**: konektor popíše, co zdroj má, obnova z toho založí mapy
@@ -328,6 +329,39 @@ Akce se nabízí jen zdroji s konektorem a aktivním snímkem — co chybí, ř�
 Další krok. Hlavní tlačítko detailu sleduje další krok: Úvodní nastavení,
 dokud rok není zvolený, potom Obnovit mapy.
 
+### Stavový řádek — „Převod dat“ (D36, D42)
+
+Dokud ve zdroji dat probíhá převod, ukazuje stavový řádek položku
+**Převod dat**. Kdo zdroj dat testuje, z ní ví, že převedená data nejsou
+trvalá a nastavení ano. Doplněk ji dodává bodem rozšíření `statusItems`
+([modules.md](modules.md) kap. 5 → Pole `statusItems`, #128) — poskytovatel
+`Status\ConversionStatusProvider`, jádro se kvůli ní nemění.
+
+| Vlastnost | Hodnota |
+|-----------|---------|
+| `id` | `imports.core.conversion` |
+| skupina, tón, pořadí | `dataSource`, `info`, `order` 30 (za stavy jádra) |
+| ikona | `cloud-download` (stejná jako sekce Import dat) |
+| štítek | Převod dat / Data conversion |
+| text v bublině | probíhá převod z jiného systému (kód zdroje, u více zdrojů jejich počet); data převzatá ze zdroje se při převodu obnovují a ruční změny se při další přestavbě ztratí; **nastavení** (účtový rozvrh, střediska, bankovní účty, fiskální roky) zůstává |
+| akce | jen správce: `open_viewer` na `imports.core.sources` — při jednom zdroji s `recordId` (rovnou přehled převodu), při více zdrojích seznam |
+
+- **Převod probíhá**, když má zdroj dat aspoň jeden **otevřený zdroj
+  převodu s aktivním snímkem** (`RawRegistry::convertingSources()`, jeden
+  dotaz — poskytovatel se volá s každým pollingem). Zamčený zdroj
+  (`raw-lock`, po rozhodném dni) převod ukončil. Otevřený zdroj bez snímku
+  — po `raw-drop` nebo po nepovedeném prvním načtení — položku nedrží:
+  evidence zůstává a zdroj odemknout ani zavřít nejde, takže by položka
+  svítila natrvalo.
+- Položku vidí **každý přihlášený** — testují i uživatelé, kteří nejsou
+  správci. Akci dostane jen správce, sekce Import dat je jen jeho.
+- Je to **stav**, ne věc k vyřízení: počty položek map k rozhodnutí do ní
+  nepatří, ukazuje je přehled převodu. Při více zdrojích je položka jedna.
+- Název zdroje z manifestu v textu není, jen kód `<druh>-<id>`.
+- Texty jsou v katalogu `imports.core.statusTexts`
+  (`config/statusTexts.jsonc`, úplnost hlídá `StatusTextsCatalogTest`).
+- Průběh přestavby (`progress`) přijde s přestavbou (D29, D37).
+
 ## 8. Vztah k přestavbě
 
 `ds-reset` maže tabulky mimo `keepOnReset`. Zůstává evidence surové vrstvy
@@ -340,12 +374,16 @@ v seznamu ukáže červeně.
 
 - `tests/Unit/Module/Imports/Core/` — registr konektorů z dalšího kořene
   modulů, pravidla definic map (i `optional`), pravidla návrhů, pořadí
-  dalšího kroku a počty položek (`Overview/NextStepTest`), deklarace
-  doplňku a shoda katalogů textů s fallbacky v PHP.
+  dalšího kroku a počty položek (`Overview/NextStepTest`), položka
+  stavového řádku (`Status/ConversionStatusProviderTest` — bez tabulek,
+  jeden a více zdrojů, akce jen správci), deklarace doplňku a shoda
+  katalogů textů s fallbacky v PHP.
 - `tests/Integration/Imports/MapRefreshTest`, `MapDecisionsTest`,
   `ImportUiTest`, `ImportOverviewTest` (další krok v jednotlivých stavech,
   taby Roky a Mapy, detail bez snímku, bez konektoru a při chybě
-  konektoru), `SourceSetupTest` (úvodní nastavení včetně vrácení transakce)
+  konektoru), `SourceSetupTest` (úvodní nastavení včetně vrácení transakce),
+  `ConversionStatusItemTest` (položka stavového řádku: zamčený zdroj
+  a zdroj po `raw-drop` ji nedrží)
   — nad syntetickým snímkem (`tests/Fixtures/raw/converter*.sql`)
   a konektorem `testSystem` z fixture modulu
   `tests/Fixtures/modules/test/importConnector`. Potřebují zdroj dat třídy

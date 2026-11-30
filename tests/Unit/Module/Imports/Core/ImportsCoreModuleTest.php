@@ -13,6 +13,7 @@ use Shipard\Core\Module\ModuleKindRules;
 use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Module\ModuleResolver;
+use Shipard\Core\Status\StatusItemProvider;
 use Shipard\Core\Utils\JsoncParser;
 use Shipard\Module\Imports\Core\Addon\ActiveSnapshotDisableCheck;
 use Shipard\Module\Imports\Core\Maps\EntryAction;
@@ -22,6 +23,7 @@ use Shipard\Module\Imports\Core\Maps\MapPolicy;
 use Shipard\Module\Imports\Core\Raw\AttState;
 use Shipard\Module\Imports\Core\Raw\SnapshotState;
 use Shipard\Module\Imports\Core\Raw\SourceState;
+use Shipard\Module\Imports\Core\Status\ConversionStatusProvider;
 use Shipard\Module\Imports\Core\Texts;
 
 /**
@@ -140,6 +142,23 @@ class ImportsCoreModuleTest extends TestCase
 
         $this->assertSame([ActiveSnapshotDisableCheck::class], array_column($module->disableChecks, 'class'));
         $this->assertInstanceOf(ModuleDisableCheck::class, new ActiveSnapshotDisableCheck());
+    }
+
+    public function testStatusItemProviderIsDeclaredWithItsTexts(): void
+    {
+        $module = self::module();
+
+        $this->assertSame(
+            [['id' => ConversionStatusProvider::ITEM_ID, 'order' => 100, 'class' => ConversionStatusProvider::class]],
+            $module['statusItems'],
+        );
+        $this->assertInstanceOf(StatusItemProvider::class, new ConversionStatusProvider());
+        $this->assertContains(
+            ['id' => ConversionStatusProvider::TEXTS_ITEM, 'file' => 'config/statusTexts.jsonc'],
+            $module['config'],
+        );
+        // Akce vede na viewer zdrojů převodu, který doplněk deklaruje.
+        $this->assertContains(ConversionStatusProvider::SOURCES_VIEWER, array_column($module['viewers'], 'id'));
     }
 
     public function testEnglishFallbacksInPhpMatchTheCatalog(): void

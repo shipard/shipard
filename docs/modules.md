@@ -1080,6 +1080,11 @@ v `core.system`, katalog `core.system.statusTexts`):
 | `core.readOnly` | `dataSource` | `warning` | Jen ke čtení | stav zdroje dat `read_only` |
 | `core.cronOff` | `dataSource` | `info` | Cron vypnutý | periodické úlohy zdroje dat vypnuté |
 
+Doplněk položku dodává stejně: `imports.core` ukazuje ve skupině
+`dataSource` položku „Převod dat“ (`imports.core.conversion`, tón `info`),
+dokud ve zdroji dat probíhá převod z jiného systému — s akcí `open_viewer`
+jen pro správce (`docs/import-converter.md` § 7 → Stavový řádek, #185 D36).
+
 Položky zařízení (připojení, most nativní aplikace) skládá frontend ve
 stejném storu (`docs/frontend.md` → Stavový řádek).
 

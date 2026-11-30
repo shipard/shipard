@@ -22,7 +22,8 @@ databáze a `raw/` zůstaly bez příkazů, které je umí smazat — nejdřív
 `shpd-ds raw-drop <kód>`.
 
 Design: issue #185. Zadání: `tasks/raw-layer-core.md` (surová vrstva),
-`tasks/import-maps-core.md` (převodník). Specifikace:
+`tasks/import-maps-core.md` (převodník), `tasks/import-overview.md` (přehled
+převodu), `tasks/import-status-item.md` (stavový řádek). Specifikace:
 [docs/raw-layer.md](../../../docs/raw-layer.md) a
 [docs/import-converter.md](../../../docs/import-converter.md). Postup jednoho
 snímku pro člověka: [scripts/raw-pack/README.md](../../../scripts/raw-pack/README.md).
@@ -114,6 +115,7 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Maps\SourceSetup` | Úvodní nastavení v jedné transakci: první rok, vypnutí a zapnutí volitelných map, obnova map |
 | `Overview\NextStep`, `ConversionState` | **Další krok převodu** — první nesplněná podmínka; čisté rozhodování bez databáze |
 | `Overview\ConversionStatus`, `MapCounts` | Stav převodu zdroje z evidence: aktivní snímek, mapy, neaktuální mapy a počty položek jedním agregačním dotazem |
+| `Status\ConversionStatusProvider` | Položka stavového řádku **Převod dat** (`statusItems`): otevřený zdroj s aktivním snímkem, vidí ji každý přihlášený, akci do přehledu převodu jen správce |
 | `Actions\*` | Akce záznamu na položce, mapě a zdroji (`recordActions`, jen správce) |
 | `Ui\*Viewer`, `Ui\*Form` | Viewery a formuláře sekce Import dat |
 | `Texts` | Texty mimo viewer a formulář z katalogu `imports.core.texts` |
@@ -153,6 +155,12 @@ Vlastní sekce postranního panelu (`navSections`), jen pro správce zdroje dat:
 Detail zdroje převodu je **přehled převodu**: upozornění „Další krok“,
 souhrn stavu a taby Roky, Mapy a Snímky — `docs/import-converter.md` § 7.
 
+**Stavový řádek.** Dokud má zdroj dat otevřený zdroj převodu s aktivním
+snímkem, vidí každý přihlášený položku **Převod dat** (#185 D36, D42):
+převedená data se při převodu obnovují, nastavení zůstává. Akci do přehledu
+převodu má jen správce. Zamčený zdroj a zdroj po `raw-drop` položku nedrží
+— `docs/import-converter.md` § 7 → Stavový řádek.
+
 **Čas obnovy map.** Obnova běží synchronně (příkaz, akce i uložení prvního
 převáděného roku); úloha na pozadí přijde s přestavbou (D37). Změřeno
 2026-11-29 na vývojovém serveru nad syntetickým zdrojem s konektorem
@@ -185,6 +193,7 @@ hardlink) a hlídá ho `doctor` i `fix-permissions` (`PermissionSpec`).
 | `imports.core.viewerLabels` | Popisky viewerů sekce Import dat |
 | `imports.core.formTexts` | Texty prvků formulářů |
 | `imports.core.texts` | Texty mimo viewer a formulář (akce záznamu, kontrola před vypnutím) |
+| `imports.core.statusTexts` | Texty položky stavového řádku „Převod dat“ |
 
 Konektory čte doplněk z cfgItem `core.imports.connectors`, který skládá
 jádro z pole `importConnectors` aktivních modulů.
@@ -197,12 +206,13 @@ jádro z pole `importConnectors` aktivních modulů.
   baliče) a rozhodování kroku vymazání tajemství.
 - `tests/Unit/Module/Imports/Core/Connector/`, `Maps/`, `Overview/` —
   registr konektorů z dalšího kořene modulů, pravidla definic map, pravidla
-  návrhů, pořadí dalšího kroku převodu.
+  návrhů, pořadí dalšího kroku převodu; `Status/` — položka stavového řádku.
 - `tests/Integration/Imports/` — balič proti skutečné databázi, `raw-load`
   a ostatní příkazy, vymazání tajemství včetně pořadí proti přidělení čtení
   (`RawRedactColumnsTest`); převodník nad syntetickým snímkem a konektorem
   `testSystem` (`MapRefreshTest`, `MapDecisionsTest`, `ImportUiTest`,
-  `ImportOverviewTest`, `SourceSetupTest`).
+  `ImportOverviewTest`, `SourceSetupTest`) a položka stavového řádku nad
+  skutečnou evidencí (`ConversionStatusItemTest`).
   Potřebují zdroj dat třídy `free` se zapnutým doplňkem a admin přístup
   k databázi (`tests/Integration/README.md`).
 - `scripts/raw-pack/tests/` — čisté funkce baliče (`python3 -m unittest
