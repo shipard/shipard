@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 514 tasků: **naplánováno** 5 · **částečně** 31 · **zrušeno** 1 · **hotovo** 477.
+Celkem 515 tasků: **naplánováno** 6 · **částečně** 31 · **zrušeno** 1 · **hotovo** 477.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -26,6 +26,7 @@ nevypisují — níže je jen to, co není dokončené.
 | Task | Stav | Poznámka |
 |------|------|----------|
 | `ai-profile-sync-in-ds-upgrade.md` | naplánováno | sync není v `DsUpgradeCommand` |
+| `auth-fail-closed.md` | naplánováno | rozhodnutí D1–D5 potvrzená 2026-11-30; veřejná issue až po nasazení (D5) |
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
 | `import-overview.md` | naplánováno | #185 etapa 2, část 3 (D33, D40, D41) |
@@ -103,6 +104,7 @@ Nasazení, oprávnění, správa datových zdrojů, dev workflow, logování,
 | `secrets-openssl-cipher.md` | AES-256-GCM přes OpenSSL místo libsodium — podpora ARM, formát beze změny (#96 D12) |
 | `add-user.md` | CLI `shpd-ds user-create` |
 | `api-key-cli.md` | CLI příkazy pro správu API klíčů |
+| `auth-fail-closed.md` | Přihlášení v API fail-closed: bez hlavičky jen výjimky z `isExempt()`, `devices.challenge` mezi výjimkami, přílohy ve frontendu přes `fetch` a object URL, testy proti návratu (bezpečnostní oprava, D1–D5) |
 
 ## Doplňky a moduly třetích stran
 
