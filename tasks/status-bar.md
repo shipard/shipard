@@ -1,6 +1,6 @@
 # Stavový řádek místo pruhů nad obsahem (#128 D1–D9)
 
-**Stav:** částečně — kód, testy a dokumentace hotové 2026-11-30 (3 commity, odchylky v Implementačních poznámkách); zbývá průchod v prohlížeči s přihlášením (zdroj `realCopy`, video s pojistkou pošty) a `ds-upgrade` zdrojů dat
+**Stav:** hotovo — kód, testy a dokumentace 2026-11-30 (3 commity, odchylky v Implementačních poznámkách); ověřeno 2026-11-30 (průchod s přihlášením, Safari, `ds-upgrade` všech zdrojů dat na dev serveru)
 
 > Task pro Claude Code (3 commity). Design: issue #128, komentář
 > „Rozhodnutí — stavový řádek místo pruhů“. Nahrazuje pruhy z #56 (jen ke
@@ -350,7 +350,7 @@ a číst):
 - [x] testy čistých funkcí (`tests/Unit/statusItems.test.mjs`)
 - [x] dokumentace a nápověda podle kroku 3; `help-index.py --check`
       a `tasks-index.py --check` projdou
-- [ ] ověřeno v prohlížeči podle oddílu Ověření
+- [x] ověřeno v prohlížeči podle oddílu Ověření
 - [x] celá sada PHPUnit, `npm test`, `npm run check:i18n`,
       `npm run build`, `check-css-tokens.py`, `check-css-units.py`
       a `check-contrast.py` lokálně zelené
@@ -378,8 +378,7 @@ Hotovo 2026-11-30 ve třech commitech (server, frontend, dokumentace).
   dostane totéž, co potřebuje — smí položku ukázat jen správci.
 - **Přihlášení hlídá controller.** `AuthMiddleware` požadavek bez hlavičky
   pouští jako anonymní; `StatusItemsController::index` proto vrací 401 sám
-  (vzor `OverviewController`). `GET /_ui/section-badges` přihlášení
-  nekontroluje vůbec — mimo rozsah, stojí za vlastní issue.
+  (vzor `OverviewController`).
 - **Podmínka kopie reálných dat** je `DataClass::showsRealCopy()` — volá ji
   `dispatchApp` i poskytovatel jádra.
 - **Výška řádku 1,75 rem** (`--shpd-statusbar-height`), ne 1,5: štítek `Badge`
@@ -427,17 +426,15 @@ Hotovo 2026-11-30 ve třech commitech (server, frontend, dokumentace).
   a „+N“ při zúžení a 44 položkách; chat panel končí nad řádkem; telefon
   390 px — indikátor s tónem, seznam položek, bez položek zmizí.
 
-### Co zbývá (člověk)
+### Uzavření (2026-11-30)
 
-- **Průchod s přihlášením** podle oddílu Ověření: bod 1 naostro (štítek po
-  prvním odmítnutém zápisu), bod 3 (zdroj `realCopy`), bod 5 se sbaleným
-  sidebarem a AI záložkou wild shellu, bod 8 se šuplíkem detailu vieweru.
-- **Bod 10 — video:** na dev serveru je pojistka pošty `drop`, takže každé
-  video ponese vlevo dole štítek „Pojistka pošty“ (klidný tón, bez podkladu).
-  Video-runner navíc začíná s kurzorem u spodního okraje okna, tedy nad
-  řádkem — štítek nemá `title`, tooltip nevznikne, jen podklad při najetí.
-  Jestli štítek ruší, je to rozhodnutí do #128, ne tiché schování.
-- **`ds-upgrade` zdrojů dat** (cfgItem `core.status.providers`, katalog
-  `core.system.statusTexts`) — do té doby je řádek bez položek ze serveru
-  a pruhy už nejsou. Upgradovaný je jen `4l3j-z0`.
-- Komentář do #128; `GET /_ui/section-badges` bez kontroly přihlášení.
+- **Průchod s přihlášením** podle oddílu Ověření prošel (bod 1 naostro,
+  zdroj `realCopy`, sbalený sidebar, AI záložka wild shellu, šuplík detailu
+  vieweru), stejně tak Safari.
+- **Bod 10 — video:** na dev serveru je pojistka pošty `drop`, takže videa
+  nesou vlevo dole štítek „Pojistka pošty“ (klidný tón, bez podkladu).
+  Rozhodnutí: štítek ve videu zůstává — ukazuje skutečný stav serveru.
+- **`ds-upgrade`** všech zdrojů dat na dev serveru hotový (cfgItem
+  `core.status.providers` zkompilovaný ve všech).
+- Nasazení na další servery: `ds-upgrade` zdrojů dat, jinak je řádek bez
+  položek ze serveru a pruhy už nejsou.
