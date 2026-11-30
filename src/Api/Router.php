@@ -160,8 +160,8 @@ class Router
 			if ($slot === '' || str_contains($slot, '/')) {
 				return Response::error('NOT_FOUND', 'Not found', 404);
 			}
-			// Akce per metoda — GET je veřejný (AuthMiddleware::isExempt
-			// matchuje (controller, action)), POST/DELETE vyžadují auth.
+			// Akce per metoda — GET je veřejný (výjimka v AuthMiddleware
+			// je dvojice controller / akce), POST/DELETE vyžadují auth.
 			return match ($method) {
 				'GET'    => new Route('app', 'brandingGet', $slot),
 				'POST'   => new Route('app', 'brandingUpload', $slot),
@@ -837,8 +837,8 @@ class Router
 
 	private function resolveDevicesRoute(string $subpath, string $method): Route|Response
 	{
-		// Nová akce = řádek v ReadOnlyPolicy (výchozí je 403) a rozhodnutí
-		// o výjimce v AuthMiddleware::isExempt().
+		// Nová akce = řádek v ReadOnlyPolicy (výchozí je 403). Bez přihlášení
+		// je zavřená, dokud ji AuthMiddleware nevyjmenuje (EXEMPT / OPTIONAL).
 		$actions = [
 			'/_devices/challenge'        => ['POST', 'challenge'],
 			'/_devices/register'         => ['POST', 'register'],

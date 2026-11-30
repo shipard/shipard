@@ -14,8 +14,8 @@ use Shipard\Core\Status\StatusItemRegistry;
  * Položky stavového řádku — `GET /_ui/status-items` (tasks/status-bar.md,
  * #128 D6).
  *
- * Jen pro přihlášeného uživatele: `AuthMiddleware` požadavek bez hlavičky
- * pouští jako anonymní, bariéra je proto tady (401). Veřejné `/_app/info`
+ * Jen pro přihlášeného uživatele: požadavek bez přihlášení odmítne už
+ * `AuthMiddleware`, kontrola tady je druhá pojistka (401). Veřejné `/_app/info`
  * nese jen to, co potřebuje přihlašovací a stavová obrazovka — položky
  * modulů do něj nepatří. Kontext se staví až po kontrole přihlášení.
  */

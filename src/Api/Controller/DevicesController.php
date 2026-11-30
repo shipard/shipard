@@ -35,9 +35,12 @@ use Shipard\Module\Core\Devices\PeripheralSync;
  * | PUT  /_devices/self/peripherals   | podpis, účel `peripherals`                |
  * | GET  /_devices/printer-profiles   | podpis, účel `printer-profiles`           |
  *
- * `self` a `peripherals` jsou v `AuthMiddleware` výjimkou (session nenesou);
- * `challenge` a `register` ne — bez hlavičky `Authorization` dostanou
- * anonymní kontext, se session administrátora ho tu controller vyžádá.
+ * Podepsaná volání (`self`, `peripherals`, `printer-profiles`) jsou
+ * v `AuthMiddleware` výjimkou — session nenesou. `challenge` má přihlášení
+ * nepovinné: bez hlavičky `Authorization` dostane anonymní kontext,
+ * s hlavičkou ověřený — session administrátora pro účel `register` si tu
+ * controller vyžádá. `register` výjimkou není (bez přihlášení 401 už
+ * v middlewaru).
  *
  * Logika žije v modulu `core.devices`; router o modulech neví, proto
  * controller odpoví 404, když zdroj dat modul nemá.

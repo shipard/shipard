@@ -209,8 +209,14 @@ export async function assertSession(page, config) {
       // /{ds}/app/ na dev, /app/ v produkci — stejný odvozovací princip
       // jako frontend/src/api/config.js.
       const base = location.pathname.replace(/\/app\/.*$/, '');
+      // Token posílá hlavičkou jako aplikace (frontend/src/api/client.js) —
+      // API bez hlavičky Authorization vrací 401 i s platnou session.
+      const token = localStorage.getItem('shpd_token');
       const response = await fetch(`${base}/api/v1/_ui/navigation`, {
-        headers: { Accept: 'application/json' },
+        headers: {
+          Accept: 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
       });
       return response.status;
     });

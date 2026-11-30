@@ -45,8 +45,8 @@ class McpController
 		array $tables,
 		?ConfigRuntime $configRuntime,
 	): Response {
-		// 1. Auth gate — AuthMiddleware vrací anonymous() bez tokenu (nezamítá),
-		//    vynucení přihlášení je tedy na controlleru (transport-level 401).
+		// 1. Auth gate — požadavek bez přihlášení odmítne už AuthMiddleware
+		//    (routa není výjimka); kontrola tady je druhá pojistka.
 		if (!$auth->isAuthenticated) {
 			return Response::error('UNAUTHORIZED', 'Authentication required', 401);
 		}

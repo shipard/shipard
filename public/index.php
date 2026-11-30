@@ -137,6 +137,8 @@ try {
 	$route = $routeResult;
 
 	// ── 6. Auth ───────────────────────────────────────────────────────────────
+	// Fail-closed: požadavek bez přihlášení projde jen na routu vyjmenovanou
+	// v AuthMiddleware (anonymní kontext), jinak tady končí 401.
 	$openApiPublic  = (bool) ($resolved->config->getModules()['api']['openApiPublic'] ?? true);
 	$authMiddleware = new AuthMiddleware();
 	$authResult     = $authMiddleware->handle($request, $route, $resolved->connection, $openApiPublic);
@@ -150,7 +152,8 @@ try {
 	CurrentUser::set($auth->userId);
 
 	// ── 6.5. Read-only vynucení (#56 fáze 2) ─────────────────────────────────
-	// Za auth (anonym dostane 401 dřív než informaci o stavu DS), před rate
+	// Za auth (požadavek bez přihlášení dostane 401 dřív než informaci
+	// o stavu DS; anonymní kontext sem dojde jen u výjimek), před rate
 	// limitem. `active` politiku vůbec nevolá. Verdikt per routa (D7),
 	// neznámá routa fail-closed 403 — viz ReadOnlyPolicy.
 	if ($resolved->isReadOnly()) {

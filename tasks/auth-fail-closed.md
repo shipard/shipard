@@ -1,6 +1,6 @@
 # Přihlášení v API fail-closed — bez hlavičky jen výjimky (bezpečnostní oprava)
 
-**Stav:** částečně — krok 1 (přílohy přes `fetch`, test `apiUrlUsage.test.mjs`) hotový 2026-11-30, v headless prohlížeči ověřeny feed, mřížka a panel příloh; zbývá krok 2 (middleware), krok 3 (dokumentace), ověření v Chromu / Safari / aplikaci na Macu a nasazení; veřejná issue až po nasazení (D5)
+**Stav:** částečně — kroky 1 a 2 hotové 2026-11-30 (přílohy přes `fetch`, middleware fail-closed); ověřeno: body 1–3 na zdroji dat `free`, proklikání sady s přihlášením (`dataset-e2e`, 20 karet), v headless prohlížeči feed, mřížka a panel příloh; zbývá krok 3 (dokumentace), ověření v Chromu / Safari / aplikaci na Macu (body 4–6) a nasazení; veřejná issue až po nasazení (D5)
 
 > Task pro Claude Code (3 commity). **Bezpečnostní oprava — přednost před
 > ostatními tasky.** Pořadí commitů je záměrné: nejdřív frontend (přílohy
@@ -128,6 +128,17 @@ Commit 1 (`fix(ui): přílohy se načítají s přihlášením přes fetch (D3, 
   („Authentication required“). Neplatná hlavička a token beze změny.
 - `isExempt()`: přidat `devices.challenge` s komentářem (D2). Ostatní
   výjimky beze změny.
+  - **Provedeno jinak:** `devices.challenge` není prostá výjimka, ale routa
+    s **nepovinným přihlášením** (`AuthMiddleware::OPTIONAL`) — bez hlavičky
+    anonymní kontext, s hlavičkou ověřený. Výjimka hlavičku nečte vůbec
+    a účel `register` posílá SPA se session administrátora; controller by
+    ji nedostal a registrace zařízení by skončila 401.
+  - Výjimky jsou deklarativní konstanta (`EXEMPT`, čte
+    `AuthMiddleware::exemptRoutes()`), aby test držel celý výčet.
+  - Holé `Bearer` (webový server ořezává koncové mezery) se bere jako
+    prázdný Bearer.
+  - `tools/video-runner` ověřoval session voláním `/_ui/navigation` bez
+    hlavičky — posílá teď token jako aplikace.
 - Komentáře, které popisují dnešní chování („AuthMiddleware vrací
   anonymous() bez tokenu, nezamítá“) — `McpController`,
   `StatusItemsController`, `public/index.php` §6 a §6.5 — upravit.
@@ -199,7 +210,7 @@ Na vývojovém serveru ve zdroji dat `free`:
       `fetch` s hlavičkou; stavitelé adres příloh a `avatarUrl` zanikli;
       object URL se uvolňují — testy čistých funkcí
 - [x] `apiUrlUsage.test.mjs` hlídá adresy API ve frontendu
-- [ ] middleware bez hlavičky a s prázdným Bearer vrací 401 mimo výjimky;
+- [x] middleware bez hlavičky a s prázdným Bearer vrací 401 mimo výjimky;
       `devices.challenge` je výjimka, `register` dál jen se session
       administrátora — testy
 - [ ] komentáře a dokumentace podle kroků 2 a 3
