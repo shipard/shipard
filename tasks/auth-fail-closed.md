@@ -1,6 +1,6 @@
 # Přihlášení v API fail-closed — bez hlavičky jen výjimky (bezpečnostní oprava)
 
-**Stav:** částečně — kód, testy a dokumentace hotové 2026-11-30 (3 commity); ověřeno: body 1–3 na zdroji dat `free`, proklikání sady s přihlášením (`dataset-e2e`, 20 karet), v headless prohlížeči feed, mřížka a panel příloh; zbývá ruční ověření v Chromu / Safari / aplikaci na Macu (body 4–6: nová záložka, obnova tokenu, odhlášení, simulace mostu) a nasazení; veřejná issue až po nasazení (D5)
+**Stav:** částečně — kód, testy a dokumentace hotové 2026-11-30 (3 commity); ověřeno 2026-11-30 (body 1–3 na zdroji dat `free` vlastní maticí požadavků, body 4–6 ručně v Chromu, Safari a aplikaci na Macu); zbývá nasazení a veřejná issue (D5)
 
 > Task pro Claude Code (3 commity). **Bezpečnostní oprava — přednost před
 > ostatními tasky.** Pořadí commitů je záměrné: nejdřív frontend (přílohy
@@ -214,8 +214,7 @@ Na vývojovém serveru ve zdroji dat `free`:
       `devices.challenge` je výjimka, `register` dál jen se session
       administrátora — testy
 - [x] komentáře a dokumentace podle kroků 2 a 3
-- [ ] ověřeno podle oddílu Ověření (body 1–6) — body 1–3 hotové;
-      body 4–6 v prohlížeči zbývají člověku
+- [x] ověřeno podle oddílu Ověření (body 1–6)
 - [x] celá sada PHPUnit, `npm test`, `npm run build` a kontroly lokálně
       zelené
 
