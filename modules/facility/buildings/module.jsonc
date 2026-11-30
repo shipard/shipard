@@ -73,6 +73,12 @@
     // Smlouvy ve vlastní sekci sidebaru; bez dolních tabů — filtr druh / typ
     // a ikona typu v řádku (#174 D5, D25). Druhy smluv žijí v Nastavení →
     // Budovy, do hlavní navigace nepatří.
+    //
+    // Místa i v sekci Budovy (#174 D45): druhý viewer nad tabulkou míst
+    // s třídou vieweru míst z base.places — tentýž strom, seznam i detail
+    // jako Nastavení → Místa (ten zůstává beze změny), jen po ruce vedle
+    // smluv. Jádro se kvůli tomu nemění; štítek obsazenosti a záložku
+    // Smlouvy mají oba viewery, protože rozšíření UI jsou per tabulka.
     "viewers": [
         {
             "id": "facility.buildings.contracts",
@@ -85,6 +91,17 @@
             "navSection": "buildings",
             "navOrder": 10,
             "detailHeader": { "title": "{title}", "subtitle": "{number}" }
+        },
+        {
+            "id": "facility.buildings.places",
+            "name": "Places",
+            "name:cs": "Místa",
+            "name:en": "Places",
+            "icon": "place-building",
+            "table": "base_places_places",
+            "class": "Shipard\\Module\\Base\\Places\\PlacesViewer",
+            "navSection": "buildings",
+            "navOrder": 20
         },
         {
             "id": "facility.buildings.contractKinds",

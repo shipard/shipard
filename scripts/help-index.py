@@ -85,9 +85,6 @@ CATALOG_EXTRA_AGENDAS = {
     "Přiznání k DPH — živě",
     "Kontrolní hlášení — živě",
     "Souhrnné hlášení — živě",
-    # Místa — číselník v Nastavení aplikace (base.places, #169), v levém
-    # menu není; až dostane strom (task B), zůstává v Nastavení.
-    "Místa",
     # Evidence tržeb — doplněk economy.salesRegistration (#171): vlastní
     # sekce v Nastavení aplikace, v levém menu není.
     "Evidence tržeb",

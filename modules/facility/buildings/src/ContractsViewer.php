@@ -31,9 +31,13 @@ class ContractsViewer extends BuildingsViewerBase
 {
     protected ?string $docStatesCfgItem = ContractDocument::DOC_STATES_CFG_ITEM;
 
-    /** Viewer míst — cíl odkazů z tabulky Místa (`open_detail`). */
     public const VIEWER_ID = ContractInvoicingSource::VIEWER_ID;
-    public const PLACES_VIEWER = 'base.places.places';
+    /**
+     * Viewer míst — cíl odkazů z tabulky Místa (`open_detail`): Místa
+     * v sekci Budovy (D45), ať uživatel zůstane v kontextu Budov. Detail je
+     * tentýž jako v Nastavení → Místa.
+     */
+    public const PLACES_VIEWER = 'facility.buildings.places';
     /** Kolik míst řádek seznamu vypíše, zbytek je „+N“. */
     public const ROW_PLACES = 2;
 
