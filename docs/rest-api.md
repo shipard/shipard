@@ -178,6 +178,7 @@ http://{ip-adresa}/{ds-id}/api/v1/{tabulka}
 | `GET` | `/api/v1/_ui/settings/page/{pageId}` | Definice + hodnoty settings page (auth) |
 | `POST` | `/api/v1/_ui/settings/page/{pageId}` | Uložení hodnot settings page (auth) |
 | `GET` | `/api/v1/_ui/section-badges` | Badge stavů sekcí navigace — agregace dashboard feedu (auth) |
+| `GET` | `/api/v1/_ui/status-items` | Položky stavového řádku — stavy prostředí, zdroje dat a modulů (#128) (auth) |
 | `GET` | `/api/v1/_setup/checklist` | Živý setup checklist + hodnoty parametrů vrstvy C (auth) |
 | `POST` | `/api/v1/_setup/parameters` | Zápis parametrů vrstvy C + okamžitý běh provisionerů (auth) |
 | `GET` | `/api/v1/_setup/vat-registration-prefill` | Návrh hodnot Registrace DPH z vlastní Osoby + vrstvy A (auth) |
@@ -212,6 +213,19 @@ s neprázdným `navSection`, sekce = součet + max severity. Odpověď
 `{"sections": {"<sectionId>": {"count": N, "severity": "danger"|"warning"}}}`
 — jen neprázdné sekce, sentinel `_top` je platný klíč, prázdný feed →
 `{}`. Detaily [docs/dashboard.md](dashboard.md) §7.
+
+**`GET /_ui/status-items`** — položky stavového řádku (#128 D6). Jen
+přihlášený uživatel (anonym 401 — kontroluje controller), povolené i ve
+zdroji dat jen ke čtení. Sbírá poskytovatele aktivních modulů
+(`statusItems` v `module.jsonc`, `StatusItemCollector` s izolací per
+poskytovatel). Odpověď `{"items": [{id, group, tone, icon, label, text,
+order, actions, progress}]}` — `label`, `text` a popisky akcí už v jazyce
+požadavku, `actions` jen navigační druhy (`open_viewer`, `open_panel`,
+`open_report`), `progress` je `{done, total}` nebo `null`; klidný stav =
+`{"items": []}`. Řazení dělá klient. Veřejné `/_app/info` nese hodnoty
+`dsState`, `cronEnabled`, `realCopy` a `mailSafety.mode` dál beze změny
+(přihlašovací a stavová obrazovka). Kontrakt položky
+[docs/modules.md](modules.md) → Pole `statusItems`.
 
 **`POST /_accounting/reaccount`** — body `{"docId": N}`. Znovu spustí
 `AccountingEngine` pro doklad ve stavu 40 (po opravě účtového rozvrhu /

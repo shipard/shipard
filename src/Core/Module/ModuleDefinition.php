@@ -67,6 +67,8 @@ class ModuleDefinition
         public readonly array $importConnectors = [],
         public readonly array $aiFunctions = [],
         public readonly array $overviewBlocks = [],
+        /** @var list<array{id: string, order: int, class: string}> poskytovatelé položek stavového řádku (#128 D6) */
+        public readonly array $statusItems = [],
         /** Druh modulu (#170 D4): instalační podle skupiny, doplněk podle pole `kind`, jinak jádro. */
         public readonly ModuleKind $kind = ModuleKind::Core,
         /** @var list<array<string, mixed>> vlastní sekce hlavního sidebaru (#170 D13) */
@@ -746,6 +748,52 @@ class ModuleDefinition
             $overviewBlocks = array_values($overviewBlocks);
         }
 
+        // statusItems — poskytovatelé položek stavového řádku (#128 D6):
+        // {id, class, order?}. ConfigCompiler je složí do cfgItem
+        // core.status.providers, instance staví StatusItemRegistry::fromConfig
+        // bezparametrickým konstruktorem.
+        $statusItems = [];
+        if (array_key_exists('statusItems', $data)) {
+            if (!is_array($data['statusItems']) || !array_is_list($data['statusItems'])) {
+                throw new \InvalidArgumentException(
+                    "Module '{$data['id']}': statusItems must be a JSON array",
+                );
+            }
+            foreach ($data['statusItems'] as $idx => $provider) {
+                if (!is_array($provider)) {
+                    throw new \InvalidArgumentException(
+                        "Module '{$data['id']}': statusItems[{$idx}] must be an object",
+                    );
+                }
+                $providerId = $provider['id'] ?? null;
+                if (!is_string($providerId) || !preg_match('/^[a-z][a-zA-Z0-9_.]*$/', $providerId)) {
+                    throw new \InvalidArgumentException(
+                        "Module '{$data['id']}': statusItems[{$idx}].id must be an identifier",
+                    );
+                }
+                if (!isset($provider['class']) || !is_string($provider['class']) || $provider['class'] === '') {
+                    throw new \InvalidArgumentException(
+                        "Module '{$data['id']}': statusItems[{$idx}] requires 'class'",
+                    );
+                }
+                $order = $provider['order'] ?? 1000;
+                if (!is_int($order)) {
+                    throw new \InvalidArgumentException(
+                        "Module '{$data['id']}': statusItems[{$idx}].order must be an integer",
+                    );
+                }
+                if (isset($statusItems[$providerId])) {
+                    throw new \InvalidArgumentException(
+                        "Module '{$data['id']}': statusItems has duplicate id '{$providerId}'",
+                    );
+                }
+                $statusItems[$providerId] = [
+                    'id' => $providerId, 'order' => $order, 'class' => $provider['class'],
+                ];
+            }
+            $statusItems = array_values($statusItems);
+        }
+
         // aiFunctions — AI funkce modulu (#85 D36): co modul volá na jazykovém
         // modelu (`mail.extraction`, `exchange.contentTags`, …). Deklarace nese
         // úroveň modelu (`tier`), výchozí ladění (`defaults`) a požadavky na
@@ -1021,6 +1069,7 @@ class ModuleDefinition
             importConnectors: $importConnectors,
             aiFunctions: $aiFunctions,
             overviewBlocks: $overviewBlocks,
+            statusItems: $statusItems,
             kind: $kind,
             navSections: $navSections,
             settingsSections: $settingsSections,

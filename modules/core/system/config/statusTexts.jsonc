@@ -1,0 +1,61 @@
+{
+    // core.system.statusTexts — texty položek stavového řádku, které dodává
+    // jádro (DataSourceStatusProvider, #128 U1, U2). `*.label` je krátký
+    // štítek v řádku, `*.text` plné vysvětlení v bublině.
+    // Položka: {text, text:cs, text:en}; holé pole = anglický fallback shodný
+    // s voláním ->t() ve zdroji (StatusTextsCatalogTest). ICU MessageFormat.
+
+    "realCopy.label": {
+        "text": "Real data copy",
+        "text:cs": "Kopie reálných dat",
+        "text:en": "Real data copy"
+    },
+    "realCopy.text": {
+        "text": "Copy of real data — even on a development server these are real records, handle them with care.",
+        "text:cs": "Kopie reálných dat — i na vývojovém serveru jde o skutečné údaje, pracujte s nimi opatrně.",
+        "text:en": "Copy of real data — even on a development server these are real records, handle them with care."
+    },
+
+    "mailSafety.label": {
+        "text": "Mail safety",
+        "text:cs": "Pojistka pošty",
+        "text:en": "Mail safety"
+    },
+    "mailSafety.text.redirect": {
+        "text": "Mail on this server is redirected — nothing reaches the real recipients.",
+        "text:cs": "Pošta je na tomto serveru přesměrovaná — nic neodejde skutečným příjemcům.",
+        "text:en": "Mail on this server is redirected — nothing reaches the real recipients."
+    },
+    "mailSafety.text.allowlist": {
+        "text": "Mail on this server is limited to allowed addresses — nothing reaches other recipients.",
+        "text:cs": "Pošta je na tomto serveru omezená na povolené adresy — ostatním příjemcům nic neodejde.",
+        "text:en": "Mail on this server is limited to allowed addresses — nothing reaches other recipients."
+    },
+    "mailSafety.text.drop": {
+        "text": "Mail on this server is held — nothing reaches the real recipients.",
+        "text:cs": "Pošta je na tomto serveru zachycená — nic neodejde skutečným příjemcům.",
+        "text:en": "Mail on this server is held — nothing reaches the real recipients."
+    },
+
+    "readOnly.label": {
+        "text": "Read-only",
+        "text:cs": "Jen ke čtení",
+        "text:en": "Read-only"
+    },
+    "readOnly.text": {
+        "text": "Data source is read-only — changes cannot be saved.",
+        "text:cs": "Zdroj dat je jen pro čtení — změny nelze ukládat.",
+        "text:en": "Data source is read-only — changes cannot be saved."
+    },
+
+    "cronOff.label": {
+        "text": "Cron off",
+        "text:cs": "Cron vypnutý",
+        "text:en": "Cron off"
+    },
+    "cronOff.text": {
+        "text": "Scheduled jobs are turned off for this data source — queued mail is not sent, alerts are not evaluated and automatic invoicing does not run.",
+        "text:cs": "Periodické úlohy jsou na tomto zdroji dat vypnuté — pošta ve frontě se neodesílá, upozornění se nevyhodnocují a automatická fakturace neběží.",
+        "text:en": "Scheduled jobs are turned off for this data source — queued mail is not sent, alerts are not evaluated and automatic invoicing does not run."
+    }
+}

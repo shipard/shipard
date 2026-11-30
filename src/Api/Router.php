@@ -90,6 +90,14 @@ class Router
 			return new Route('overview', 'index');
 		}
 
+		// GET /_ui/status-items — položky stavového řádku (jen přihlášený; #128 D6).
+		if ($subpath === '/_ui/status-items') {
+			if ($method !== 'GET') {
+				return Response::error('METHOD_NOT_ALLOWED', 'Method not allowed', 405);
+			}
+			return new Route('statusItems', 'index');
+		}
+
 		if ($subpath === '/_ui/settings/navigation') {
 			if ($method !== 'GET') {
 				return Response::error('METHOD_NOT_ALLOWED', 'Method not allowed', 405);

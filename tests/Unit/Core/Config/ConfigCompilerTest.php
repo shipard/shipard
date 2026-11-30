@@ -693,6 +693,83 @@ class ConfigCompilerTest extends TestCase
         $this->assertSame([], $this->compiledItems('en')[ConfigCompiler::OVERVIEW_BLOCKS_ITEM]);
     }
 
+    // ── statusItems (#128 D6) ───────────────────────────────────────────────
+
+    public function testStatusItemsOfAllModulesCompileIntoOneSortedCfgItem(): void
+    {
+        $this->stubModuleDir('core.system');
+        $this->stubModuleDir('imports.core');
+        ConfigCompiler::compile(
+            [
+                ModuleDefinition::fromArray(['id' => 'imports.core', 'name' => 'Imports', 'statusItems' => [
+                    ['id' => 'imports.core.run', 'class' => 'Foo\\Run'],
+                    ['id' => 'imports.core.early', 'order' => 5, 'class' => 'Foo\\Early'],
+                ]]),
+                ModuleDefinition::fromArray(['id' => 'core.system', 'name' => 'System', 'statusItems' => [
+                    ['id' => 'core.system.dataSource', 'order' => 10, 'class' => 'Foo\\DataSource'],
+                ]]),
+            ],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['cs'],
+            $this->tmpDir . '/output',
+        );
+
+        $this->assertSame([
+            'imports.core.early'     => ['order' => 5, 'class' => 'Foo\\Early'],
+            'core.system.dataSource' => ['order' => 10, 'class' => 'Foo\\DataSource'],
+            'imports.core.run'       => ['order' => 1000, 'class' => 'Foo\\Run'],
+        ], $this->compiledItems('cs')[ConfigCompiler::STATUS_PROVIDERS_ITEM]);
+    }
+
+    public function testDuplicateStatusItemProviderAcrossModulesIsAnError(): void
+    {
+        $this->stubModuleDir('core.system');
+        $this->stubModuleDir('imports.core');
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage("Status item provider 'shared.provider' is declared by more than one module");
+        ConfigCompiler::compile(
+            [
+                ModuleDefinition::fromArray(['id' => 'core.system', 'name' => 'System', 'statusItems' => [['id' => 'shared.provider', 'class' => 'A']]]),
+                ModuleDefinition::fromArray(['id' => 'imports.core', 'name' => 'Imports', 'statusItems' => [['id' => 'shared.provider', 'class' => 'B']]]),
+            ],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['en'],
+            $this->tmpDir . '/output',
+        );
+    }
+
+    public function testStatusProvidersCfgItemIsReserved(): void
+    {
+        $modulePath = $this->tmpDir . '/modules/core/system';
+        $this->writeConfigFile($modulePath, 'config/providers.jsonc', ['x' => ['class' => 'X']]);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage("cfgItem 'core.status.providers' is reserved for statusItems");
+
+        ConfigCompiler::compile(
+            [$this->makeModule('core.system', [
+                ['id' => ConfigCompiler::STATUS_PROVIDERS_ITEM, 'file' => 'config/providers.jsonc'],
+            ])],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['en'],
+            $this->tmpDir . '/output',
+        );
+    }
+
+    public function testNoStatusItemsCompileToEmptyItem(): void
+    {
+        $this->stubModuleDir('core.system');
+
+        ConfigCompiler::compile(
+            [$this->makeModule('core.system', [])],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['en'],
+            $this->tmpDir . '/output',
+        );
+
+        $this->assertSame([], $this->compiledItems('en')[ConfigCompiler::STATUS_PROVIDERS_ITEM]);
+    }
+
     public function testNoSendPurposesCompileToEmptyItem(): void
     {
         $this->stubModuleDir('core.system');

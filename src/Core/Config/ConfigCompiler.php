@@ -67,6 +67,13 @@ class ConfigCompiler
     public const OVERVIEW_BLOCKS_ITEM = 'core.overview.blocks';
 
     /**
+     * cfgItem složený ze `statusItems` aktivních modulů — poskytovatelé
+     * položek stavového řádku (#128 D6): klíč = id poskytovatele, hodnota
+     * pořadí a třída, seřazeno [order, id]. Čte ho StatusItemRegistry.
+     */
+    public const STATUS_PROVIDERS_ITEM = 'core.status.providers';
+
+    /**
      * cfgItem se sekcemi hlavního sidebaru — dodává ho instalační modul
      * (`config/navSections.jsonc`), kompilace k němu připojí `navSections`
      * aktivních modulů (#170 D13). Čte ho NavigationController.
@@ -315,6 +322,32 @@ class ConfigCompiler
             );
         }
         $rawItems[self::OVERVIEW_BLOCKS_ITEM] = $overviewBlocks;
+
+        // Poskytovatelé položek stavového řádku (`statusItems` v module.jsonc)
+        // aktivních modulů → jeden cfgItem seřazený [order, id]; jádro tak
+        // nezávisí na modulech, které stavy dodávají (#128 D6).
+        $statusProviders = [];
+        foreach ($modules as $module) {
+            foreach ($module->statusItems as $provider) {
+                $providerId = (string) $provider['id'];
+                if (isset($statusProviders[$providerId])) {
+                    throw new \RuntimeException(
+                        "Status item provider '{$providerId}' is declared by more than one module"
+                        . " (again in '{$module->id}')",
+                    );
+                }
+                unset($provider['id']);
+                $statusProviders[$providerId] = $provider;
+            }
+        }
+        uksort($statusProviders, static fn (string $a, string $b): int
+            => [$statusProviders[$a]['order'], $a] <=> [$statusProviders[$b]['order'], $b]);
+        if (isset($rawItems[self::STATUS_PROVIDERS_ITEM])) {
+            throw new \RuntimeException(
+                "cfgItem '" . self::STATUS_PROVIDERS_ITEM . "' is reserved for statusItems",
+            );
+        }
+        $rawItems[self::STATUS_PROVIDERS_ITEM] = $statusProviders;
 
         // AI funkce (`aiFunctions` v module.jsonc) aktivních modulů → jeden
         // cfgItem v pořadí deklarací. Resolver volání i tabulka nastavení

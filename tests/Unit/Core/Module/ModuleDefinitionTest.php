@@ -965,6 +965,50 @@ class ModuleDefinitionTest extends TestCase
         }
     }
 
+    // ── statusItems (#128 D6) ───────────────────────────────────────────────
+
+    public function testStatusItemsParsed(): void
+    {
+        $def = ModuleDefinition::fromArray([
+            'id'   => 'core.system',
+            'name' => 'System',
+            'statusItems' => [
+                ['id' => 'core.system.dataSource', 'order' => 10, 'class' => 'Foo\\DataSourceStatusProvider', 'extra' => 'ignored'],
+                ['id' => 'core.system.other', 'class' => 'Foo\\OtherProvider'],
+            ],
+        ]);
+
+        $this->assertSame(
+            [
+                ['id' => 'core.system.dataSource', 'order' => 10, 'class' => 'Foo\\DataSourceStatusProvider'],
+                ['id' => 'core.system.other', 'order' => 1000, 'class' => 'Foo\\OtherProvider'],
+            ],
+            $def->statusItems,
+        );
+        $this->assertSame([], ModuleDefinition::fromArray(['id' => 'base.persons', 'name' => 'Persons'])->statusItems);
+    }
+
+    public function testStatusItemsValidation(): void
+    {
+        foreach ([
+            [['not' => 'a list'], 'must be a JSON array'],
+            [['x'], 'must be an object'],
+            [[['class' => 'Foo\\Bar']], '.id must be an identifier'],
+            [[['id' => 'Bad Id', 'class' => 'Foo\\Bar']], '.id must be an identifier'],
+            [[['id' => 'ok']], "requires 'class'"],
+            [[['id' => 'ok', 'class' => 'Foo\\Bar', 'order' => '10']], '.order must be an integer'],
+            [[['id' => 'ok', 'class' => 'A'], ['id' => 'ok', 'class' => 'B']], "duplicate id 'ok'"],
+        ] as [$providers, $message]) {
+            try {
+                ModuleDefinition::fromArray(['id' => 'core.system', 'name' => 'System', 'statusItems' => $providers]);
+                $this->fail($message);
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('statusItems', $e->getMessage());
+                $this->assertStringContainsString($message, $e->getMessage());
+            }
+        }
+    }
+
     // ── openItemLookup (#69 D3/D8) ──────────────────────────────────────────
 
     public function testOpenItemLookupParsed(): void

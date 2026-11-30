@@ -1,6 +1,6 @@
 # Stavový řádek místo pruhů nad obsahem (#128 D1–D9)
 
-**Stav:** naplánováno — design #128 D1–D9 a upřesnění U1–U6 potvrzená 2026-11-30, neimplementováno
+**Stav:** částečně — server hotový 2026-11-30 (položky z modulů, endpoint, poskytovatel jádra); zbývá frontend a dokumentace
 
 > Task pro Claude Code (3 commity). Design: issue #128, komentář
 > „Rozhodnutí — stavový řádek místo pruhů“. Nahrazuje pruhy z #56 (jen ke

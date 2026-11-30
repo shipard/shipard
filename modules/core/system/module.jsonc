@@ -259,6 +259,17 @@
         {
             "id": "core.system.overviewTexts",
             "file": "config/overviewTexts.jsonc"
+        },
+        {
+            // Texty položek stavového řádku, které dodává jádro (#128 U1, U2).
+            "id": "core.system.statusTexts",
+            "file": "config/statusTexts.jsonc"
         }
+    ],
+    // Stavový řádek (#128 D6): stavy prostředí a zdroje dat dodává jádro
+    // stejnou cestou jako moduly — kopie reálných dat, pojistka pošty,
+    // jen ke čtení, cron vypnutý.
+    "statusItems": [
+        {"id": "core.system.dataSource", "order": 10, "class": "Shipard\\Module\\Core\\System\\Status\\DataSourceStatusProvider"}
     ]
 }

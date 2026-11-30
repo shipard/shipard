@@ -45,6 +45,11 @@ final class ReadOnlyPolicy
 		'dsAbout' => [self::ANY => ReadOnlyVerdict::Allow],
 		// Přehled firmy jen čte (saldokonto, výpisy, reporty) — na read-only DS má smysl.
 		'overview' => [self::ANY => ReadOnlyVerdict::Allow],
+		// Položky stavového řádku (#128 D6) jen čtou — a bez povolení by se
+		// štítek „Jen ke čtení“ ve zdroji dat jen ke čtení nikdy neukázal.
+		'statusItems' => [
+			'index' => ReadOnlyVerdict::Allow,
+		],
 
 		'ui' => [
 			'navigation' => ReadOnlyVerdict::Allow,

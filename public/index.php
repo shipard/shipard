@@ -373,6 +373,7 @@ function dispatch(
 		'dsAbout' => dispatchDsAbout($route, $auth, $db, $configRuntime, $resolved->config, resolveLanguage($request, $resolved->config), $tables),
 		'addons' => dispatchAddons($route, $request, $auth, $db, $configRuntime, $resolved->config, $modulePathResolver, resolveLanguage($request, $resolved->config)),
 		'overview' => dispatchOverview($route, $auth, $db, $configRuntime, $resolved->config, $modulePathResolver, resolveLanguage($request, $resolved->config), $tables),
+		'statusItems' => dispatchStatusItems($route, $auth, $db, $configRuntime, $resolved->config, $serverConfig, resolveLanguage($request, $resolved->config), $tables, $resolved->state->getEffectiveState(), $resolved->state->isCronEnabled()),
 		'accbal'  => dispatchAccbal($route, $request, $db, $configRuntime, $journalEventDispatcher, $openItemLookup, $journalContributors),
 		'accounting' => dispatchAccounting($route, $request, $db, $configRuntime, $journalEventDispatcher, $documentRegistry, $resolved->config, $journalContributors),
 		'vat' => dispatchVat($route, $request, $db, $configRuntime, $resolved, $auth, $documentRegistry, $tables, $documentEventDispatcher),
@@ -1252,6 +1253,49 @@ function dispatchOverview(
 	};
 }
 
+/**
+ * Položky stavového řádku — GET /_ui/status-items (tasks/status-bar.md, #128).
+ * Stav zdroje dat, přepínač cronu a ServerConfig dostává stejně jako
+ * dispatchApp; bez kompilované konfigurace vrací prázdný seznam (zdroj dat
+ * před ds-upgrade nesmí při pollingu dávat 500).
+ */
+function dispatchStatusItems(
+	Route $route,
+	AuthContext $auth,
+	\Shipard\Core\Database\DataSourceConnection $db,
+	?\Shipard\Core\Config\ConfigRuntime $configRuntime,
+	\Shipard\Core\Config\DataSourceConfig $dsConfig,
+	?ServerConfig $serverConfig,
+	string $language,
+	array $tables = [],
+	string $dsState = \Shipard\Core\Config\DataSourceState::ACTIVE,
+	bool $cronEnabled = true,
+): Response {
+	// Kontext se staví až po kontrole přihlášení v controlleru.
+	$contextFactory = static fn (): \Shipard\Core\Status\StatusContext => new \Shipard\Core\Status\StatusContext(
+		$db,
+		$configRuntime,
+		$dsConfig,
+		$serverConfig,
+		$language,
+		$dsState,
+		$cronEnabled,
+		$auth->userId,
+		$auth->isAdmin,
+		$tables,
+	);
+
+	$ctrl = new \Shipard\Api\Controller\StatusItemsController(
+		\Shipard\Core\Status\StatusItemRegistry::fromConfig($configRuntime),
+		new \Shipard\Core\Status\StatusItemCollector(),
+		$contextFactory,
+	);
+	return match ($route->action) {
+		'index' => $ctrl->index($auth),
+		default => Response::error('INTERNAL_ERROR', "Unknown status items action: {$route->action}", 500),
+	};
+}
+
 function dispatchAccbal(
 	Route $route,
 	Request $request,
@@ -1841,10 +1885,11 @@ function dispatchApp(
 		$db, $config, $tables,
 		\Shipard\Core\Mail\MailSafetyConfig::forServer($serverConfig),
 	);
-	// Pruh „Kopie reálných dat“ (#126 D12): jen na serveru v režimu
+	// Stav „Kopie reálných dat“ (#126 D12): jen na serveru v režimu
 	// development (ServerConfig, ne $pathAddressed — ten je adresování cestou)
 	// u třídy realCopy vč. výchozí; v produkci nikdy. Jen boolean (U5).
-	$realCopy = $serverConfig?->getMode() === 'development' && !$config->isFree();
+	// Podmínku sdílí s položkou stavového řádku (#128).
+	$realCopy = \Shipard\Core\Config\DataClass::showsRealCopy($serverConfig, $config);
 	$slot = (string) $route->table;
 	return match ($route->action) {
 		'info'           => $ctrl->info($dsState, $cronEnabled, $realCopy),

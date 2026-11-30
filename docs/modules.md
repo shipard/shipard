@@ -452,6 +452,7 @@ ID modulu přímo odpovídá cestě v souborovém systému:
 | `periodicInvoicingContributors` | object[] | Ne | Ano (`name`) | Přispěvatelé obsahu faktury periodické fakturace, společní pro všechny zdroje (#110 D7, D10; #175 D5): `id`, `class`, `name` povinné. `ConfigCompiler` je skládá do cfgItem `economy.periodicInvoicing.contributors` (id → název, třída); instance staví `InvoiceContributorRegistry::fromConfig` (viz níže) |
 | `importConnectors` | object[] | Ne | Ne | Konektory cizích systémů pro převod dat (#185 U1): `{id, class}`, `id` = druh zdroje (`source.kind` balíku surové vrstvy), třída implementuje `ImportConnector` doplňku `imports.core`. `ConfigCompiler` je skládá do cfgItem `core.imports.connectors`; instance staví `ImportConnectors::fromConfig` (viz níže) |
 | `overviewBlocks` | object[] | Ne | Ne | Bloky Přehledu firmy (#120): `id`, `section`, `class` povinné, `order` volitelné (default 1000). `ConfigCompiler` je skládá do cfgItem `core.overview.blocks` (seřazeno `[order, id]`); instance staví `OverviewBlockRegistry::fromConfig` (viz níže, `docs/overview.md`) |
+| `statusItems` | object[] | Ne | Ne | Poskytovatelé položek stavového řádku (#128 D6): `id`, `class` povinné, `order` volitelné (default 1000). `ConfigCompiler` je skládá do cfgItem `core.status.providers` (seřazeno `[order, id]`); instance staví `StatusItemRegistry::fromConfig` (viz níže) |
 | `aiFunctions` | object[] | Ne | Ano (`name`, `description`) | AI funkce modulu (#85 D36): `id` (`oblast.nazev`), `name`, `tier` (`fast` / `balanced` / `strong`), `defaults.maxTokens` povinné; `defaults.temperature`, `requires` (`tools`, `pdf`), `description` volitelné. `ConfigCompiler` je skládá do cfgItem `core.ai.functions`; čte `AiFunctionRegistry`, volání skládá `AiFunctionResolver` (viz níže, `docs/ai.md` §5.3) |
 | `commands` | string[] | Ne | Ne | Příkazy `shpd-ds`, které patří jen tomuto modulu (#172 D2): FQCN tříd odvozených od `Symfony\Component\Console\Command\Command` v namespace `Shipard\Module\<Skupina>\<Modul>\Command\` (viz níže) |
 | `serverCommands` | string[] | Ne | Ne | Příkazy `shpd-server` modulu — stejný tvar jako `commands` (viz níže) |
@@ -1004,6 +1005,83 @@ a přeskočí (DS před `ds-upgrade` nesmí dávat 500). Třída implementuje
 modulu `<modul>.overviewTexts` (`config/overviewTexts.jsonc`, čtení přes
 `FeedTexts`). Sběr s izolací per blok dělá `OverviewCollector`
 (`GET /_ui/overview`, jen admin).
+
+### Pole `statusItems`
+
+Položky **stavového řádku** (#128 D1–D9, `docs/design-system.md` §8): modul
+jimi říká, v jakém stavu je prostředí, zdroj dat nebo jeho vlastní agenda.
+Do řádku patří **stav**, ne věc k vyřízení (ta má badge sekce a Přehled),
+potvrzení akce (toast) ani stav jednoho záznamu (hláška u záznamu) — a jen
+**odchylka** od klidného stavu: poskytovatel v klidu vrací prázdný seznam.
+
+```jsonc
+"statusItems": [
+    {
+        "id": "core.system.dataSource",
+        "order": 10,
+        "class": "Shipard\\Module\\Core\\System\\Status\\DataSourceStatusProvider"
+    }
+]
+```
+
+`ConfigCompiler` registrace aktivních modulů složí do cfgItem
+`core.status.providers` (klíč = id poskytovatele, hodnota `order`, `class`;
+duplicitní id přes moduly i rezervovaný cfgItem = chyba kompilace).
+`StatusItemRegistry::fromConfig` staví instance bezparametrickým
+konstruktorem — neexistující třída nebo třída bez rozhraní se zaloguje
+a přeskočí (zdroj dat před `ds-upgrade` nesmí dávat 500). Třída implementuje
+`Shipard\Core\Status\StatusItemProvider`
+(`collect(StatusContext): list<StatusItem>`). Volá se s každým pollingem
+přihlášeného uživatele (60 s), proto má být levná.
+
+**Kontext** `StatusContext`: `db`, `config` (`ConfigRuntime`), `dsConfig`,
+`serverConfig`, `language`, `dsState` (efektivní stav zdroje dat),
+`cronEnabled`, `userId` a `isAdmin` (poskytovatel smí položku ukázat jen
+správci), `tables` + `hasTable()`, `texts(cfgItem)`.
+
+**Položka** `StatusItem` (readonly, validace v konstruktoru):
+
+| Pole | Význam |
+|------|--------|
+| `id` | unikátní, s prefixem modulu (`core.readOnly`, `imports.core.run`) |
+| `group` | `environment` \| `dataSource` \| `module` \| `jobs` — kam v řádku patří (níže); `device` je vyhrazená položkám z klienta a server ji odmítne |
+| `tone` | `info` (ikona a text) \| `warning` \| `danger` (tónovaný štítek) |
+| `icon` | jméno ikony z `iconMap` frontendu (`frontend/src/icons.js`) |
+| `label` | krátký štítek v řádku — pár slov |
+| `text` | plné vysvětlení v bublině |
+| `order` | celé číslo, výchozí 1000 |
+| `actions` | nepovinné akce v bublině `{id, label, kind, target}` — jen navigační druhy karet feedu `open_viewer`, `open_panel`, `open_report` (`docs/alerts.md` §9) |
+| `progress` | nepovinný průběh `{done, total}` (úlohy na pozadí) |
+
+**Skupiny a pořadí v řádku:** vlevo `environment` → `dataSource` →
+`module`, uprostřed `jobs`, vpravo `device` (z klienta). Ve skupině řadí
+klient podle tónu (`danger` → `warning` → `info`), pak `order`, pak `id`.
+
+**Texty posílá server** (#128 U1): `label` a `text` přicházejí už v jazyce
+uživatele z katalogu modulu `<modul>.statusTexts`
+(`config/statusTexts.jsonc`, čtení přes `$context->texts()` = `FeedTexts`,
+úplnost hlídá `StatusTextsCatalogTest`); klient je kreslí, jak přišly,
+a doplněk tak nesahá do i18n frontendu. Popisek akce je také už přeložený.
+
+Sběr dělá `StatusItemCollector` (`GET /_ui/status-items`, jen přihlášený
+uživatel, povolený i ve zdroji dat jen ke čtení) **s izolací per
+poskytovatel**: výjimka — i z konstruktoru `StatusItem` — poskytovatele
+vynechá celého a zaloguje, ostatní položky zůstanou. Položka s `id`, které
+už přišlo, se vynechá s varováním; akce jiného druhu nebo bez cíle se
+z položky vynechá, položka zůstává.
+
+Jádro dodává stejnou cestou čtyři stavy (`DataSourceStatusProvider`
+v `core.system`, katalog `core.system.statusTexts`):
+
+| id | skupina | tón | štítek | podmínka |
+|----|---------|-----|--------|----------|
+| `core.realCopy` | `environment` | `warning` | Kopie reálných dat | server `development` a třída dat není `free` (`DataClass::showsRealCopy()`) |
+| `core.mailSafety` | `environment` | `info` | Pojistka pošty | režim pojistky `redirect`, `allowlist` nebo `drop` (text podle režimu) |
+| `core.readOnly` | `dataSource` | `warning` | Jen ke čtení | stav zdroje dat `read_only` |
+| `core.cronOff` | `dataSource` | `info` | Cron vypnutý | periodické úlohy zdroje dat vypnuté |
+
+Položky zařízení (připojení, most nativní aplikace) skládá frontend ve
+stejném storu (`docs/frontend.md` → Stavový řádek).
 
 ### Pole `journalEventHandlers`, `openItemLookup` a `journalContributors`
 
@@ -1711,7 +1789,7 @@ Příkaz zapíše `modules` v `config/main.json` a ve stejném procesu spustí `
 - **Nedokončeno** — selže-li upgrade, `main.json` zůstává změněný a změna je `incomplete` s koncem výpisu (D6). Stránka nabídne **Dokončit** = `ds-module finish <id>` (upgrade pod zámkem, změna `upgrade`). Úspěšný `ds-upgrade` — jakkoli spuštěný, i při nasazení — nedokončené změny uzavře (`completed_later`, U3).
 - **Kontroly před vypnutím** — pole `disableChecks` (kapitola 5): blok vypnutí v aplikaci nepustí, varování uživatel potvrdí (D10).
 
-**Jádro o doplňku neví.** Doplněk se napojuje jen přes body rozšíření — `extensions`, `documentEventHandlers`, `overviewBlocks`, `periodicInvoicingSources`, `periodicInvoicingContributors`, `importConnectors`, položky do existujících sekcí přes `navSection`, vlastní sekce přes `navSections` / `settingsSections`, vlastní příkazy CLI přes `commands` / `serverCommands`, vlastní úlohy cronu přes `cronJobs`, vlastní sekci `server.json` přes `serverConfig`, taby a štítky detailu cizí tabulky přes `detailExtensions`, záložku jejího formuláře přes `formTabs`, štítky řádku jejího seznamu přes `rowDecorators`, akce jejího záznamu přes `recordActions` (#172), výchozí data přes `provisioners` (#174 D28) a další pole z kapitoly 5. Příkaz i úlohu doplňku tak vidí jen zdroj dat, který ho má zapnutý — factory CLI ani dispatcher cronu se kvůli doplňku nemění. Stejně tak `ServerConfig`: nastavení doplňku na úrovni serveru čte třída doplňku ze své sekce, jádro pro ni getter nemá. Chybějící bod rozšíření je **změna jádra s vlastní issue**, řešená obecně, ne na míru jednomu doplňku. Formulář jádra proto sloupce doplňku nejmenuje; do formuláře a detailu cizí tabulky se doplněk napojuje celou vlastní záložkou — `formTabs` a `detailExtensions` (kapitola 5 → Pole `detailExtensions`, `formTabs` a `rowDecorators`, #172 D16–D19). Viewer ani formulář jádra se kvůli doplňku nemění a poskytovatel doplňku, který spadne, cizí detail, formulář ani seznam nerozbije.
+**Jádro o doplňku neví.** Doplněk se napojuje jen přes body rozšíření — `extensions`, `documentEventHandlers`, `overviewBlocks`, `statusItems`, `periodicInvoicingSources`, `periodicInvoicingContributors`, `importConnectors`, položky do existujících sekcí přes `navSection`, vlastní sekce přes `navSections` / `settingsSections`, vlastní příkazy CLI přes `commands` / `serverCommands`, vlastní úlohy cronu přes `cronJobs`, vlastní sekci `server.json` přes `serverConfig`, taby a štítky detailu cizí tabulky přes `detailExtensions`, záložku jejího formuláře přes `formTabs`, štítky řádku jejího seznamu přes `rowDecorators`, akce jejího záznamu přes `recordActions` (#172), výchozí data přes `provisioners` (#174 D28) a další pole z kapitoly 5. Příkaz i úlohu doplňku tak vidí jen zdroj dat, který ho má zapnutý — factory CLI ani dispatcher cronu se kvůli doplňku nemění. Stejně tak `ServerConfig`: nastavení doplňku na úrovni serveru čte třída doplňku ze své sekce, jádro pro ni getter nemá. Chybějící bod rozšíření je **změna jádra s vlastní issue**, řešená obecně, ne na míru jednomu doplňku. Formulář jádra proto sloupce doplňku nejmenuje; do formuláře a detailu cizí tabulky se doplněk napojuje celou vlastní záložkou — `formTabs` a `detailExtensions` (kapitola 5 → Pole `detailExtensions`, `formTabs` a `rowDecorators`, #172 D16–D19). Viewer ani formulář jádra se kvůli doplňku nemění a poskytovatel doplňku, který spadne, cizí detail, formulář ani seznam nerozbije.
 
 **Dokumentace doplňku** žije u modulu: `README.md` podle [documentation.md](documentation.md) a specifikace v `modules/{skupina}/{modul}/docs/` (vzor `modules/core/mail/docs/`) — do kořenového `docs/` patří jen obecná pravidla. Uživatelská dokumentace zůstává v `help/`, zadání v `tasks/`. Stránka nápovědy, která popisuje jen funkci doplňku, nese hlavičku `modules: [<id doplňku>]` (`scripts/help-index.py --check` hlídá, že modul existuje): asistent ji najde ve všech zdrojích dat a tam, kde doplněk zapnutý není, ji označí poznámkou, kdo a kde ho zapne — neskrývá ji, protože návod na zapnutí je právě na ní (#178 D13, [help-authoring.md](help-authoring.md) §3 a §7). Přehled všech modulů po druzích je v generovaném rozcestníku [`modules/README.md`](../modules/README.md) (`php scripts/modules-index.php`, `--check` běží v pre-commit hooku).
 

@@ -26,6 +26,17 @@ enum DataClass: string
         return $raw === self::Free->value ? self::Free : self::RealCopy;
     }
 
+    /**
+     * Zda aplikace nad zdrojem dat ukazuje stav „Kopie reálných dat“
+     * (#126 D12): jen na vývojovém serveru a jen u třídy `realCopy` včetně
+     * výchozí; v produkci nikdy. Jediné místo podmínky — čte ji veřejné
+     * `/_app/info` i položka stavového řádku (#128).
+     */
+    public static function showsRealCopy(?ServerConfig $serverConfig, DataSourceConfig $dsConfig): bool
+    {
+        return $serverConfig?->getMode() === 'development' && !$dsConfig->isFree();
+    }
+
     /** Hodnota je jedna z platných tříd (přesně `'free'` nebo `'realCopy'`). */
     public static function isValidConfigValue(mixed $raw): bool
     {

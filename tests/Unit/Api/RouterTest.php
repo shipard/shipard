@@ -146,6 +146,20 @@ class RouterTest extends TestCase
 		$this->assertInstanceOf(Response::class, $result);
 	}
 
+	// Položky stavového řádku (#128 D6)
+	public function testStatusItemsGet(): void
+	{
+		$result = $this->router->resolve('/api/v1/_ui/status-items', 'GET');
+		$this->assertInstanceOf(Route::class, $result);
+		$this->assertRoute($result, 'statusItems', 'index');
+	}
+
+	public function testStatusItemsPostNotAllowed(): void
+	{
+		$result = $this->router->resolve('/api/v1/_ui/status-items', 'POST');
+		$this->assertInstanceOf(Response::class, $result);
+	}
+
 	// Settings pages
 	public function testSettingsPageGet(): void
 	{

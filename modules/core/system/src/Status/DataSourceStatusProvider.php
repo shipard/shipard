@@ -1,0 +1,88 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Module\Core\System\Status;
+
+use Shipard\Core\Config\DataClass;
+use Shipard\Core\Config\DataSourceState;
+use Shipard\Core\Mail\MailSafetyConfig;
+use Shipard\Core\Status\StatusContext;
+use Shipard\Core\Status\StatusItem;
+use Shipard\Core\Status\StatusItemProvider;
+
+/**
+ * Stavy prostředí a zdroje dat ve stavovém řádku (#128 U2) — čtyři položky,
+ * které dřív kreslily pruhy nad obsahem: kopie reálných dat, pojistka
+ * odchozí pošty, zdroj dat jen ke čtení a vypnuté periodické úlohy. Jádro
+ * je dodává stejnou cestou jako moduly (D6).
+ *
+ * Ukazuje se jen odchylka (D5): v klidném stavu je seznam prázdný. Texty
+ * jsou v katalogu `core.system.statusTexts`.
+ */
+final class DataSourceStatusProvider implements StatusItemProvider
+{
+    public const TEXTS_ITEM = 'core.system.statusTexts';
+
+    public function collect(StatusContext $context): array
+    {
+        $texts = $context->texts(self::TEXTS_ITEM);
+        $items = [];
+
+        if (DataClass::showsRealCopy($context->serverConfig, $context->dsConfig)) {
+            $items[] = new StatusItem(
+                'core.realCopy',
+                StatusItem::GROUP_ENVIRONMENT,
+                StatusItem::TONE_WARNING,
+                'database',
+                $texts->t('realCopy.label', 'Real data copy'),
+                $texts->t('realCopy.text', 'Copy of real data — even on a development server these are real records, handle them with care.'),
+                10,
+            );
+        }
+
+        $mailSafetyText = match (MailSafetyConfig::forServer($context->serverConfig)->mode) {
+            MailSafetyConfig::MODE_REDIRECT  => $texts->t('mailSafety.text.redirect', 'Mail on this server is redirected — nothing reaches the real recipients.'),
+            MailSafetyConfig::MODE_ALLOWLIST => $texts->t('mailSafety.text.allowlist', 'Mail on this server is limited to allowed addresses — nothing reaches other recipients.'),
+            MailSafetyConfig::MODE_DROP      => $texts->t('mailSafety.text.drop', 'Mail on this server is held — nothing reaches the real recipients.'),
+            default                          => null,
+        };
+        if ($mailSafetyText !== null) {
+            $items[] = new StatusItem(
+                'core.mailSafety',
+                StatusItem::GROUP_ENVIRONMENT,
+                StatusItem::TONE_INFO,
+                'shield',
+                $texts->t('mailSafety.label', 'Mail safety'),
+                $mailSafetyText,
+                20,
+            );
+        }
+
+        if ($context->dsState === DataSourceState::READ_ONLY) {
+            $items[] = new StatusItem(
+                'core.readOnly',
+                StatusItem::GROUP_DATA_SOURCE,
+                StatusItem::TONE_WARNING,
+                'lock',
+                $texts->t('readOnly.label', 'Read-only'),
+                $texts->t('readOnly.text', 'Data source is read-only — changes cannot be saved.'),
+                10,
+            );
+        }
+
+        if (!$context->cronEnabled) {
+            $items[] = new StatusItem(
+                'core.cronOff',
+                StatusItem::GROUP_DATA_SOURCE,
+                StatusItem::TONE_INFO,
+                'clock',
+                $texts->t('cronOff.label', 'Cron off'),
+                $texts->t('cronOff.text', 'Scheduled jobs are turned off for this data source — queued mail is not sent, alerts are not evaluated and automatic invoicing does not run.'),
+                20,
+            );
+        }
+
+        return $items;
+    }
+}
