@@ -30,7 +30,7 @@ use Shipard\Module\Imports\Core\Raw\TableColumns;
  * - *Snímky* — historie načtení.
  *
  * Stav čte {@see ConversionStatus} z evidence; do surové vrstvy sahá jen
- * tab Roky a jeho chyba detail neshodí.
+ * čtení roků zdroje a jeho chyba detail neshodí.
  */
 class SourcesViewer extends ImportsViewerBase
 {
@@ -105,10 +105,11 @@ class SourcesViewer extends ImportsViewerBase
     protected function detailTabs(array $record): array
     {
         $status = ConversionStatus::load($this->db, $this->connectors(), $record);
+        [$years, $yearsFailed] = $this->loadYears($record);
 
         return [
-            $this->overviewTab($record, $status),
-            ['id' => 'years', 'label' => $this->text('tab.years', 'Years'), 'content' => $this->yearsContent($record)],
+            $this->overviewTab($record, $status, $years),
+            ['id' => 'years', 'label' => $this->text('tab.years', 'Years'), 'content' => $this->yearsContent($record, $years, $yearsFailed)],
             ['id' => 'maps', 'label' => $this->text('tab.maps', 'Maps'), 'content' => $this->mapsContent((string) $record['source_kind'], $status)],
             ['id' => 'snapshots', 'label' => $this->text('tab.snapshots', 'Snapshots'), 'content' => $this->snapshotsTable((int) $record['id'])],
         ];
@@ -118,9 +119,10 @@ class SourcesViewer extends ImportsViewerBase
 
     /**
      * @param array<string, mixed> $record
+     * @param SourceYears|null $years roky zdroje, jsou-li k mání — první rok se vypíše názvem
      * @return array<string, mixed>
      */
-    private function overviewTab(array $record, ConversionStatus $status): array
+    private function overviewTab(array $record, ConversionStatus $status, ?SourceYears $years): array
     {
         $snapshots = RawRegistry::SNAPSHOTS;
         $active = $status->snapshot;
@@ -173,7 +175,8 @@ class SourcesViewer extends ImportsViewerBase
         $this->addItem($source, $this->columnLabel('locked_by', 'Locked by'), (string) ($record['locked_by'] ?? ''));
 
         $period = [];
-        $this->addItem($period, $this->columnLabel('first_fiscal_year', 'First converted year'), (string) ($record['first_fiscal_year'] ?? ''));
+        $firstYear = trim((string) ($record['first_fiscal_year'] ?? ''));
+        $this->addItem($period, $this->columnLabel('first_fiscal_year', 'First converted year'), $years?->find($firstYear)?->name ?? $firstYear);
         if ($active !== null) {
             $this->addItem($period, $this->text('period.converted', 'Converted period'), $this->text('period.range', '{from} → {to}', [
                 'from' => $convertFrom !== null ? (string) $this->formatDate($convertFrom) : $this->text('period.wholeHistory', 'the whole history'),
@@ -281,27 +284,40 @@ class SourcesViewer extends ImportsViewerBase
     // ── Roky ───────────────────────────────────────────────────────────────
 
     /**
-     * Roky zdroje z konektoru. Čte surovou vrstvu — chyba konektoru se
-     * zaloguje a tab ji ukáže jako upozornění, detail kvůli ní nespadne.
+     * Roky zdroje z konektoru — jediné čtení surové vrstvy v detailu.
+     * Chyba konektoru se zaloguje a detail kvůli ní nespadne.
      *
      * @param array<string, mixed> $record
-     * @return array<string, mixed>
+     * @return array{?SourceYears, bool} roky (bez konfigurace zdroje dat `null`) a příznak chyby konektoru
      */
-    private function yearsContent(array $record): array
+    private function loadYears(array $record): array
     {
+        if ($this->dsConfig === null) {
+            return [null, false];
+        }
         try {
-            $years = $this->dsConfig === null ? null : SourceYears::load(
+            return [SourceYears::load(
                 $this->db,
                 $this->dsConfig,
                 $this->connectors(),
                 (string) $record['code'],
                 (string) $record['source_kind'],
-            );
+            ), false];
         } catch (\Throwable $e) {
             ErrorLogger::logException($e, 'Fiscal years of an import source in its detail');
+            return [null, true];
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $record
+     * @return array<string, mixed>
+     */
+    private function yearsContent(array $record, ?SourceYears $years, bool $failed): array
+    {
+        if ($failed) {
             return ['type' => 'notice', 'tone' => 'danger', 'text' => $this->text('years.failed', 'The connector failed to read the fiscal years of the source. The detail is in the server log.')];
         }
-
         if ($years?->status === SourceYears::NO_CONNECTOR) {
             return ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text('years.noConnector', 'The source kind has no connector in this data source, so its fiscal years are not known.')];
         }

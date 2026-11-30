@@ -228,6 +228,7 @@ class ImportOverviewTest extends ImportMapsTestCase
         $this->assertStringNotContainsString('fiscal years table is missing', (string) json_encode($detail));
         // Zbytek detailu se vykreslil.
         $this->assertSame('Další krok: úvodní nastavení', $this->block($this->tab($detail, 'overview'), 'notice')['title']);
+        $this->assertSame('table', $this->tab($detail, 'snapshots')['type']);
         $this->assertStringContainsString('fiscal years table is missing', (string) file_get_contents($this->dsPath . '/shipard.log'));
     }
 
@@ -281,7 +282,8 @@ class ImportOverviewTest extends ImportMapsTestCase
         $this->assertSame(['4', '18'], [$groups['Snímek']['Tabulek'], $groups['Snímek']['Řádků']]);
         $this->assertSame('Nebylo co mazat', $groups['Tajemství']['Vymazání']);
         $this->assertSame('testSystem', $groups['Konektor']['Druh zdroje']);
-        $this->assertSame('2023', $groups['Období']['První převáděný rok']);
+        // První rok názvem z konektoru, ne klíčem.
+        $this->assertSame('Rok 2023', $groups['Období']['První převáděný rok']);
         $this->assertStringStartsWith('01.01.2023 → ', $groups['Období']['Převáděné období']);
         $this->assertSame('2', $groups['Mapy']['Map']);
         // Přehled neopakuje hlavičku.
