@@ -107,7 +107,7 @@
         "name:en": "The record {key} cannot be created: {problems}"
     },
 
-    // --- Hromadná schválení na mapě (`Actions\ApproveProposalsAction`) ---
+    // --- Hromadná schválení na mapě a na zdroji (`Actions\ApproveProposalsAction`) ---
     "bulkSameCode.label": {
         "name": "Approve same code proposals",
         "name:cs": "Schválit návrhy „stejný kód“",
@@ -137,6 +137,22 @@
         "name": "Entries missing in the target: {count}. A record will be created in the data source for each of them. Continue?",
         "name:cs": "Položek, které v cíli chybí: {count}. Pro každou vznikne ve zdroji dat záznam. Pokračovat?",
         "name:en": "Entries missing in the target: {count}. A record will be created in the data source for each of them. Continue?"
+    },
+    // Potvrzení týchž akcí na zdroji převodu — počet podle map (#185 U5).
+    "bulkAllSameCode.confirm": {
+        "name": "Entries with the same code in the target: {count} ({maps}). They will be approved as proposed. Continue?",
+        "name:cs": "Položek se stejným kódem v cíli: {count} ({maps}). Schválí se podle návrhu. Pokračovat?",
+        "name:en": "Entries with the same code in the target: {count} ({maps}). They will be approved as proposed. Continue?"
+    },
+    "bulkAllUnused.confirm": {
+        "name": "Entries unused in the converted period: {count} ({maps}). They will be approved as not converted. Continue?",
+        "name:cs": "Položek nepoužitých v převáděném období: {count} ({maps}). Schválí se jako „nepřevádět“. Pokračovat?",
+        "name:en": "Entries unused in the converted period: {count} ({maps}). They will be approved as not converted. Continue?"
+    },
+    "bulkAllCreate.confirm": {
+        "name": "Entries missing in the target: {count} ({maps}). A record will be created in the data source for each of them. Continue?",
+        "name:cs": "Položek, které v cíli chybí: {count} ({maps}). Pro každou vznikne ve zdroji dat záznam. Pokračovat?",
+        "name:en": "Entries missing in the target: {count} ({maps}). A record will be created in the data source for each of them. Continue?"
     },
     "bulk.done": {
         "name": "Approved entries: {count}.",

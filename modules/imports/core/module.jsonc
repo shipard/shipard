@@ -117,11 +117,15 @@
         { "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Maps\\MapEntryDocument" }
     ],
 
-    // Akce záznamu převodníku (#185 U5, U7) — jen pro správce zdroje dat:
-    // obnova map na zdroji, hromadná schválení návrhů na mapě a rozhodnutí
+    // Akce záznamu převodníku (#185 U5, U7; D40) — jen pro správce zdroje
+    // dat: obnova map na zdroji, hromadná schválení návrhů na mapě i na
+    // zdroji napříč mapami (tytéž třídy, rozsah říká tabulka) a rozhodnutí
     // o jedné položce.
     "recordActions": [
         { "id": "refreshMaps", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\RefreshMapsAction", "admin": true, "order": 100 },
+        { "id": "approveAllSameCode", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveSameCodeAction", "admin": true, "order": 110 },
+        { "id": "approveAllUnused", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveUnusedAction", "admin": true, "order": 120 },
+        { "id": "approveAllCreate", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveCreateAction", "admin": true, "order": 130 },
         { "id": "approveSameCode", "table": "imports_core_maps", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveSameCodeAction", "admin": true, "order": 100 },
         { "id": "approveUnused", "table": "imports_core_maps", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveUnusedAction", "admin": true, "order": 110 },
         { "id": "approveCreate", "table": "imports_core_maps", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveCreateAction", "admin": true, "order": 120 },

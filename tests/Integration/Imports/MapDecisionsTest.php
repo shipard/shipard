@@ -295,6 +295,61 @@ class MapDecisionsTest extends ImportMapsTestCase
         $this->assertTrue($this->isAvailable(ApproveCreateAction::class, MapStore::MAPS, $mapId));
     }
 
+    public function testBulkApprovalsOnASourceGoAcrossItsMaps(): void
+    {
+        $this->targetCostCenter('A');
+        $this->targetBankAccount('X');
+        $this->loadSnapshot();
+        $this->refresher()->refresh($this->code);
+        $sourceId = (int) $this->sourceRow($this->code)['id'];
+        $bankMap = (int) $this->map(self::BA)['id'];
+        $context = $this->detailContext(RawRegistry::SOURCES);
+        $record = $this->row(RawRegistry::SOURCES, $sourceId);
+        $confirm = fn (string $class): string => (string) (new $class())->describe(RawRegistry::SOURCES, $record, $context)->confirm;
+
+        // Potvrzení ukazuje počet celkem a podle map.
+        $this->assertStringContainsString(': 2 (costCenters: 1, bankAccounts: 1).', $confirm(ApproveSameCodeAction::class));
+        $this->assertStringContainsString(': 1 (costCenters: 1).', $confirm(ApproveUnusedAction::class));
+        $this->assertStringContainsString(': 2 (costCenters: 2).', $confirm(ApproveCreateAction::class));
+
+        // Mapa s politikou „nepoužívat“ se vynechá.
+        $this->db->updateWhere(MapStore::MAPS, ['policy' => 'skip'], '[id] = %i', $bankMap);
+        $this->assertStringContainsString(': 1 (costCenters: 1).', $confirm(ApproveSameCodeAction::class));
+        $this->assertSame(RecordActionResult::SUCCESS, $this->runAction(ApproveSameCodeAction::class, RawRegistry::SOURCES, $sourceId)->level);
+        $this->assertSame('approved/map/@A/sameCode', $this->decisions(self::CC)['A']);
+        $this->assertSame('proposed/map/@X/sameCode', $this->decisions(self::BA)['X']);
+
+        // Položka, která ve snímku chybí, také — akce pak nemá co dělat.
+        $this->db->updateWhere(MapStore::MAPS, ['policy' => 'block'], '[id] = %i', $bankMap);
+        $this->assertTrue($this->isAvailable(ApproveSameCodeAction::class, RawRegistry::SOURCES, $sourceId));
+        $this->store->updateEntry($this->entryId(self::BA, 'X'), ['present' => 0]);
+        $this->assertFalse($this->isAvailable(ApproveSameCodeAction::class, RawRegistry::SOURCES, $sourceId));
+        $this->store->updateEntry($this->entryId(self::BA, 'X'), ['present' => 1]);
+        $this->runAction(ApproveSameCodeAction::class, RawRegistry::SOURCES, $sourceId);
+        $this->assertSame('approved/map/@X/sameCode', $this->decisions(self::BA)['X']);
+
+        // „Založit“: chyba jedné položky ostatní nezastaví a výsledek ji jmenuje i s mapou.
+        $this->store->updateEntry($this->entryId(self::CC, 'C'), ['create_values' => ['code' => $this->prefix . 'C']]);
+        $result = $this->runAction(ApproveCreateAction::class, RawRegistry::SOURCES, $sourceId);
+        $this->assertSame(RecordActionResult::WARNING, $result->level);
+        $this->assertStringContainsString('costCenters / ' . $this->prefix . 'C', $result->message);
+        $this->assertStringContainsString('name', $result->message);
+        $this->assertSame(1, $this->countTargets(self::COST_CENTERS, 'B'));
+        $this->assertSame(0, $this->countTargets(self::COST_CENTERS, 'C'));
+
+        $this->assertSame(RecordActionResult::SUCCESS, $this->runAction(ApproveUnusedAction::class, RawRegistry::SOURCES, $sourceId)->level);
+        $this->assertSame([
+            'A' => 'approved/map/@A/sameCode',
+            'B' => 'approved/map/@B/create',
+            'C' => 'proposed/create/-/create',
+            'D' => 'approved/skip/-/unused',
+        ], $this->decisions(self::CC));
+        // Co není k schválení, se nenabízí.
+        $this->assertFalse($this->isAvailable(ApproveSameCodeAction::class, RawRegistry::SOURCES, $sourceId));
+        $this->assertFalse($this->isAvailable(ApproveUnusedAction::class, RawRegistry::SOURCES, $sourceId));
+        $this->assertTrue($this->isAvailable(ApproveCreateAction::class, RawRegistry::SOURCES, $sourceId));
+    }
+
     // ── Formulář ───────────────────────────────────────────────────────────
 
     public function testManualTargetSavedFromTheFormIsAnApprovedDecision(): void

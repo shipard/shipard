@@ -137,6 +137,36 @@ final class MapStore
     }
 
     /**
+     * Položky zdroje s návrhem daného druhu napříč mapami — pro hromadná
+     * schválení na zdroji. Vynechá mapy s politikou `skip` a položky, které
+     * v aktivním snímku chybí (nepřevádějí se, rozhodnutí nepotřebují).
+     *
+     * @return list<array{map: array<string, mixed>, entries: list<array<string, mixed>>}> jen mapy s položkami
+     */
+    public function pendingBySource(int $sourceId, EntryProposer $proposer): array
+    {
+        $maps = [];
+        foreach ($this->mapsOf($sourceId) as $map) {
+            if ((string) $map['policy'] !== MapPolicy::Skip->value) {
+                $maps[(int) $map['id']] = ['map' => $map, 'entries' => []];
+            }
+        }
+        if ($maps === []) {
+            return [];
+        }
+        foreach ($this->db->fetchAll(
+            'SELECT * FROM [' . self::ENTRIES . '] WHERE [map] IN %in AND [state] = %s AND [proposed_by] = %s AND [present] = 1'
+            . ' ORDER BY [map], [source_key]',
+            array_keys($maps),
+            EntryState::Proposed->value,
+            $proposer->value,
+        ) as $row) {
+            $maps[(int) $row['map']]['entries'][] = self::decode($row);
+        }
+        return array_values(array_filter($maps, static fn (array $group): bool => $group['entries'] !== []));
+    }
+
+    /**
      * Počty položek čekajících na schválení podle druhu návrhu — jeden dotaz
      * pro všechna hromadná schválení mapy.
      *

@@ -10,15 +10,25 @@ use Shipard\Core\RecordAction\RecordActionInput;
 use Shipard\Core\RecordAction\RecordActionResult;
 use Shipard\Module\Imports\Core\Maps\DecisionRefused;
 use Shipard\Module\Imports\Core\Maps\EntryProposer;
+use Shipard\Module\Imports\Core\Maps\MapPolicy;
+use Shipard\Module\Imports\Core\Raw\RawRegistry;
 
 /**
- * Hromadné schválení návrhů jednoho druhu na mapě (#185 task U7). Potvrzení
- * ukáže počet. Položky se schvalují jedna po druhé — chyba jedné ostatní
- * nezastaví a souhrn chyb je ve výsledku.
+ * Hromadné schválení návrhů jednoho druhu (#185 task U7; D40, U5) — na
+ * **mapě**, nebo na **zdroji převodu** napříč všemi jeho mapami. Tatáž
+ * třída je deklarovaná nad oběma tabulkami; rozsah říká tabulka záznamu.
+ *
+ * Položky se schvalují jedna po druhé — chyba jedné ostatní nezastaví
+ * a souhrn chyb je ve výsledku. Na zdroji se vynechají mapy s politikou
+ * `skip` a položky, které v aktivním snímku chybí; potvrzení tam ukáže
+ * počet podle map.
  */
 abstract class ApproveProposalsAction extends ImportActionBase
 {
     private const ERRORS_SHOWN = 5;
+
+    /** @var array<string, array<string, int>> záznam → popisek mapy → počet (jedno čtení na vykreslení detailu) */
+    private array $pendingMemo = [];
 
     /** Druh návrhu, který akce schvaluje. */
     abstract protected function proposer(): EntryProposer;
@@ -26,21 +36,35 @@ abstract class ApproveProposalsAction extends ImportActionBase
     /** @return array{string, string} klíč a anglický text popisku akce */
     abstract protected function label(): array;
 
-    /** @return array{string, string} klíč a anglický text potvrzení s `{count}` */
+    /** @return array{string, string} klíč a anglický text potvrzení na mapě s `{count}` */
     abstract protected function confirmation(): array;
+
+    /** @return array{string, string} klíč a anglický text potvrzení na zdroji s `{count}` a `{maps}` */
+    abstract protected function sourceConfirmation(): array;
 
     public function available(string $table, array $record, RecordActionContext $context): bool
     {
-        return $this->pending($record, $context) > 0;
+        return array_sum($this->pending($table, $record, $context)) > 0;
     }
 
     public function describe(string $table, array $record, RecordActionContext $context): RecordActionDescriptor
     {
         [$labelKey, $label] = $this->label();
-        [$confirmKey, $confirm] = $this->confirmation();
+        $pending = $this->pending($table, $record, $context);
+        if (self::onSource($table)) {
+            [$confirmKey, $confirm] = $this->sourceConfirmation();
+            $maps = [];
+            foreach ($pending as $name => $count) {
+                $maps[] = $name . ': ' . $count;
+            }
+            $params = ['count' => array_sum($pending), 'maps' => implode(', ', $maps)];
+        } else {
+            [$confirmKey, $confirm] = $this->confirmation();
+            $params = ['count' => array_sum($pending)];
+        }
         return new RecordActionDescriptor(
             self::text($context, $labelKey, $label),
-            confirm: self::text($context, $confirmKey, $confirm, ['count' => $this->pending($record, $context)]),
+            confirm: self::text($context, $confirmKey, $confirm, $params),
         );
     }
 
@@ -53,12 +77,14 @@ abstract class ApproveProposalsAction extends ImportActionBase
         $decisions = $this->decisions($context);
         $approved = 0;
         $errors = [];
-        foreach ($this->store($context)->proposedBy((int) ($record['id'] ?? 0), $this->proposer()) as $entry) {
-            try {
-                $decisions->approve($entry, $record, $context->userId);
-                $approved++;
-            } catch (DecisionRefused $e) {
-                $errors[] = $entry['source_key'] . ': ' . $e->getMessage();
+        foreach ($this->groups($table, $record, $context) as ['map' => $map, 'entries' => $entries, 'prefix' => $prefix]) {
+            foreach ($entries as $entry) {
+                try {
+                    $decisions->approve($entry, $map, $context->userId);
+                    $approved++;
+                } catch (DecisionRefused $e) {
+                    $errors[] = $prefix . $entry['source_key'] . ': ' . $e->getMessage();
+                }
             }
         }
 
@@ -77,9 +103,74 @@ abstract class ApproveProposalsAction extends ImportActionBase
         ));
     }
 
-    /** @param array<string, mixed> $record řádek mapy */
-    private function pending(array $record, RecordActionContext $context): int
+    private static function onSource(string $table): bool
     {
-        return $this->store($context)->proposedCounts((int) ($record['id'] ?? 0))[$this->proposer()->value] ?? 0;
+        return $table === RawRegistry::SOURCES;
+    }
+
+    /**
+     * Položky ke schválení po mapách; na zdroji nese chyba položky i název mapy.
+     *
+     * @param array<string, mixed> $record řádek mapy, nebo zdroje převodu
+     * @return list<array{map: array<string, mixed>, entries: list<array<string, mixed>>, prefix: string}>
+     */
+    private function groups(string $table, array $record, RecordActionContext $context): array
+    {
+        $store = $this->store($context);
+        if (!self::onSource($table)) {
+            return [['map' => $record, 'entries' => $store->proposedBy((int) ($record['id'] ?? 0), $this->proposer()), 'prefix' => '']];
+        }
+        $groups = [];
+        foreach ($store->pendingBySource((int) ($record['id'] ?? 0), $this->proposer()) as $group) {
+            $groups[] = $group + ['prefix' => $this->mapLabel($record, $group['map'], $context) . ' / '];
+        }
+        return $groups;
+    }
+
+    /**
+     * Počty položek, které akce schválí: na mapě jeden počet, na zdroji
+     * podle map.
+     *
+     * @param array<string, mixed> $record
+     * @return array<string, int> popisek mapy → počet (jen nenulové)
+     */
+    private function pending(string $table, array $record, RecordActionContext $context): array
+    {
+        $id = (int) ($record['id'] ?? 0);
+        return $this->pendingMemo[$table . ':' . $id] ??= self::onSource($table)
+            ? $this->sourcePending($record, $context)
+            : array_filter(['' => $this->store($context)->proposedCounts($id)[$this->proposer()->value] ?? 0]);
+    }
+
+    /**
+     * @param array<string, mixed> $source
+     * @return array<string, int>
+     */
+    private function sourcePending(array $source, RecordActionContext $context): array
+    {
+        $store = $this->store($context);
+        $sourceId = (int) ($source['id'] ?? 0);
+        $counts = $store->entryCounts($sourceId);
+        $pending = [];
+        foreach ($store->mapsOf($sourceId) as $map) {
+            if ((string) $map['policy'] === MapPolicy::Skip->value) {
+                continue;
+            }
+            $count = ($counts[(int) $map['id']] ?? null)?->pendingProposed[$this->proposer()->value] ?? 0;
+            if ($count > 0) {
+                $pending[$this->mapLabel($source, $map, $context)] = $count;
+            }
+        }
+        return $pending;
+    }
+
+    /**
+     * @param array<string, mixed> $source
+     * @param array<string, mixed> $map
+     */
+    private function mapLabel(array $source, array $map, RecordActionContext $context): string
+    {
+        $mapId = (string) $map['map_id'];
+        return $this->connectors($context)->map((string) ($source['source_kind'] ?? ''), $mapId)?->nameIn($context->language) ?? $mapId;
     }
 }
