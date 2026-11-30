@@ -230,8 +230,10 @@ smí názvy nést — tam jsou potřeba k práci.
   míru doplňku. Po změně názvu, popisu nebo druhu modulu
   `php scripts/modules-index.php` (rozcestník `modules/README.md`, hlídá
   pre-commit i `ModulesIndexTest`). Viz `docs/modules.md` §9. První doplněk
-  v repozitáři je `facility.buildings` (Budovy — smlouvy s místy a jejich
-  periodická fakturace jako zdroj `buildingContracts`, #174;
+  v repozitáři je `facility.buildings` (Budovy — smlouvy s místy, jejich
+  periodická fakturace jako zdroj `buildingContracts` a napojení na Místa:
+  štítek obsazenosti a záložka Smlouvy u místa přes `rowDecorators`
+  a `detailExtensions`, viewer Místa v sekci Budovy nad třídou jádra, #174;
   `modules/facility/buildings/README.md`) — vzor pro další: vlastní sekce,
   výchozí data přes `provisioners`, test, že jádro doplněk nejmenuje
   (`BuildingsModuleTest::testCoreDoesNotNameTheAddon`)

@@ -1,6 +1,6 @@
 # Doplněk Budovy — fáze 3: napojení na Místa (#174 D39–D46)
 
-**Stav:** částečně — hotové commity 1–4 z 5 (jádro #187: štítky řádků z modulů ve stromu; obsazenost a překryv jen mezi obsazujícími smlouvami; štítek obsazenosti a záložka Smlouvy u místa; Místa v sekci Budovy); zbývá nápověda, dokumentace a ruční ověření
+**Stav:** hotovo — 2026-11-30; ověřeno v prohlížeči na volném zdroji dat s doplňkem, ruční ověření a zápis výsledku do #174 a #187 dělá Anna (issue zavře chat, D46)
 
 > Task pro Claude Code (5 commitů). Design: issue #174 (D39–D46), jádro
 > #187 (D44). Navazuje na fázi 1 (`tasks/buildings-phase1.md`) a fázi 2
@@ -247,16 +247,17 @@
 
 ## Hotovo když
 
-- [ ] dekorátory řádků fungují ve stromu (jedno volání na strom, spany ve
+- [x] dekorátory řádků fungují ve stromu (jedno volání na strom, spany ve
       stromové buňce), seznam beze změny, jádro doplněk nejmenuje (#187)
-- [ ] typ smlouvy má `occupiesPlaces`, virtuální kancelář místo neobsazuje
-- [ ] překryv hlásí jen dvojice obsazujících smluv
-- [ ] místo ve smlouvě má štítek podle D42 ve stromu, v seznamu
+- [x] typ smlouvy má `occupiesPlaces`, virtuální kancelář místo neobsazuje
+- [x] překryv hlásí jen dvojice obsazujících smluv
+- [x] místo ve smlouvě má štítek podle D42 ve stromu, v seznamu
       i v hlavičce detailu; volné místo žádný
-- [ ] záložka Smlouvy podle D43, u místa bez smluv chybí
-- [ ] Místa v sekci Budovy, Nastavení → Místa beze změny
-- [ ] nápověda, katalog agend, README, `docs/features.md`, ruční ověření,
-      `**Stav:**`
+- [x] záložka Smlouvy podle D43, u místa bez smluv chybí
+- [x] Místa v sekci Budovy, Nastavení → Místa beze změny
+- [x] nápověda, katalog agend, README, `docs/features.md`, ruční ověření
+      (průchod v prohlížeči na volném zdroji dat s doplňkem 2026-11-30;
+      zápis výsledku do #174 a #187 čeká na pokyn), `**Stav:**`
 
 ## Pasti
 
@@ -280,3 +281,23 @@
   přes třídy řádku — ověřit `primary`, `muted` a `warning` v obou
   layoutech i ve vybraném řádku.
 - **Žádná nová tabulka** — `tableId` se nepřiděluje.
+
+## Odchylky od zadání (schválené při plánování, 2026-11-30)
+
+- **Filtr typů `NOT IN`.** Dotazy obsazenosti a překryvu vyřazují
+  neobsazující typy (`ContractTypes::nonOccupyingTypes()`), místo aby
+  vybíraly obsazující (`occupyingTypes()` nevzniklo). S `IN` by smlouva
+  typu mimo konfiguraci a běh bez konfigurace z obsazenosti vypadly, což
+  odporuje pravidlu „neznámý typ = obsazuje“.
+- **Ikona `place-building` u vieweru doplňku.** Test ikon doplňku
+  (`BuildingsModuleTest`) zakazoval slovo „building“ v každé ikoně
+  vieweru; hlídá ho teď jen u ikon, které doplněk zavádí, ne u ikony
+  převzaté s viewerem jiného modulu.
+- **Tenká třída `BuildingsPlacesViewer` nevznikla** — registr vieweru ani
+  pravidla modulů viewer s třídou a tabulkou jádra neomezují.
+- **Číslo i název jsou v záložce Smlouvy odkaz** — koncept číslo nemá
+  a jen s odkazem na čísle by otevřít nešel (nalezeno při ověření).
+- **`help/co-dnes-nejde.md`** — odstavec „U místa nevidíš jeho smlouvy“
+  nahrazen tím, co zůstává mimo (filtr volných míst, obsazenost v čase).
+- **Frontend se neměnil** — `ViewerTree.svelte` spany stromové buňky
+  kreslil už před fází 3.

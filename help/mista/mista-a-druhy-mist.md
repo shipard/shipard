@@ -2,14 +2,15 @@
 title: Místa a druhy míst
 summary: Jak založit strom míst od areálu po pracovní místo, jak se ve stromu pohybovat a přidat podřízené místo, co smí být pod čím, jak místo přesunout a kdy má místo adresu.
 keywords: [místa, místo, číselník míst, strom míst, hierarchie míst, rozbalit strom, sbalit strom, rozbalit vše, sbalit vše, přidat podřízené, podřízené místo, hledat místo, seznam míst, zobrazit jako seznam, zobrazit jako strom, areál, budova, budovy, podlaží, patro, místnost, místnosti, kancelář, zasedačka, sklad, parkoviště, pracovní místo, pobočka, pobočky, druh místa, druhy míst, typ místa, nadřazené místo, podřízená místa, přesun místa, přesunout místo, kód místa, číslo místnosti, pořadí míst, adresa budovy, adresa areálu, nejde smazat místo, místo má podřízená místa, nejde změnit typ druhu, nejde pod místnost]
-related: [co-dnes-nejde.md, slovnicek.md]
+related: [budovy/mista.md, co-dnes-nejde.md, slovnicek.md]
 ---
 
 # Místa a druhy míst
 
 Místa jsou číselník toho, kde se co nachází — od areálu přes budovu
 a podlaží po místnost a jednotlivé pracovní místo. Tvoří strom: každé
-místo může mít nadřazené místo. Najdeš je v **Nastavení aplikace → Místa**.
+místo může mít nadřazené místo. Najdeš je v **Nastavení aplikace → Místa**;
+se zapnutým doplňkem **Budovy** i v levém menu **Budovy → Místa**.
 
 ## Kdy to potřebuješ
 
@@ -87,6 +88,14 @@ Místa se ukazují jako strom se sloupci **Název**, **Kód** a **Druh**.
   na řádek se podřízené místo vybere ve stromu a detail se přepne na něj.
   Zpátky na nadřazené místo se dostaneš klikem na jeho řádek ve stromu.
 
+**S doplňkem Budovy**
+
+Když je zapnutý doplněk **Budovy**, má místo, které je ve smlouvě, za
+názvem štítek obsazenosti (**Pronajato**, **Pronajato od …**,
+**Pronajato 2×**) a jeho detail záložku **Smlouvy** se smlouvami místa
+i míst pod ním. Podrobně to popisuje
+[Místa a obsazenost](../budovy/mista.md).
+
 **Hledání ve stromu**
 
 Hledá se v názvu, zkráceném názvu a kódu. Strom ukáže nalezená místa
@@ -143,5 +152,6 @@ platnost**; místa si ho ponechají, jen se přestane nabízet novým.
 
 ## Souvisí
 
+- [Místa a obsazenost](../budovy/mista.md)
 - [Co Shipard dnes neumí](../co-dnes-nejde.md)
 - [Slovníček](../slovnicek.md)

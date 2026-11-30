@@ -1,7 +1,7 @@
 ---
 title: Co Shipard dnes neumí
 summary: Poctivý seznam chybějících funkcí a míst, kde ještě nemusí souhlasit čísla.
-keywords: [neumí, nejde, chybí, omezení, alfa, přehled firmy, stav firmy, přepočet měn, kurz, kurzovní lístek, kurz ČNB, hromadné odeslání faktur, automatické odesílání, odeslat upomínku, vlastní text e-mailu, doručenka, vzhled faktury, dobropis, opravný daňový doklad, ISDOC, přiznání k DPH, kontrolní hlášení, záloha, zálohová faktura přijatá, výzva k platbě, nefunguje, odpisy, majetek, odepisování, samovyměření, reverse charge, přenesení daňové povinnosti, dovoz zboží, celní doklad, identifikovaná osoba, neplátce DPH, pravidlo odesílatele, navrhne pravidlo, sklad, zásoby, příjemka, výdejka, zakázky, vyhodnocení zakázek, střediska, výsledovka po střediscích, účetní závěrka, uzávěrka roku, platební příkaz, napojení na banku, opakovaná fakturace, převod majetku, PDF na telefonu, náhled PDF, PDF se nezobrazí, jen první stránka, místa, strom míst, přetáhnout místo myší, umístění majetku, rezervace místností]
+keywords: [neumí, nejde, chybí, omezení, alfa, přehled firmy, stav firmy, přepočet měn, kurz, kurzovní lístek, kurz ČNB, hromadné odeslání faktur, automatické odesílání, odeslat upomínku, vlastní text e-mailu, doručenka, vzhled faktury, dobropis, opravný daňový doklad, ISDOC, přiznání k DPH, kontrolní hlášení, záloha, zálohová faktura přijatá, výzva k platbě, nefunguje, odpisy, majetek, odepisování, samovyměření, reverse charge, přenesení daňové povinnosti, dovoz zboží, celní doklad, identifikovaná osoba, neplátce DPH, pravidlo odesílatele, navrhne pravidlo, sklad, zásoby, příjemka, výdejka, zakázky, vyhodnocení zakázek, střediska, výsledovka po střediscích, účetní závěrka, uzávěrka roku, platební příkaz, napojení na banku, opakovaná fakturace, převod majetku, PDF na telefonu, náhled PDF, PDF se nezobrazí, jen první stránka, místa, strom míst, přetáhnout místo myší, umístění majetku, rezervace místností, obsazenost míst, volná místa, filtr volných míst, časová osa obsazenosti]
 related: [slovnicek.md, uctarna/datum-sazby-dph.md]
 ---
 
@@ -304,10 +304,12 @@ vystavuje koncepty faktur ze svých řádků (viz
   její záložce **Fakturace**.
 - Změna šablony řádků na druhu se do existujících smluv nepropíše.
 
-**U místa nevidíš jeho smlouvy.** Detail místa v **Nastavení aplikace →
-Místa** smlouvy neukazuje a strom míst neříká, které místo je obsazené.
-Kdo má místo pronajaté, zjistíš hledáním názvu místa ve **Smlouvách**.
-Přehled obsazenosti a rezervace míst nejsou.
+**Volná místa nevyfiltruješ a obsazenost v čase neuvidíš.** Strom míst
+ukazuje štítkem, co je pronajaté dnes a co od kdy, a detail místa má
+záložku **Smlouvy** (viz [Místa a obsazenost](budovy/mista.md)). Filtr
+„jen volná místa“, přehled obsazenosti v čase (časová osa) a rezervace
+míst nejsou. Štítek se nedědí — pronajatá kancelář neoznačí své patro ani
+budovu.
 
 **Varování o překryvu míst při potvrzení neuvidíš.** Ukáže se po
 **Uložit**; tlačítko **V pořádku** formulář zavře i s varováním (viz
