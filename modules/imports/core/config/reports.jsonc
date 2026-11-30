@@ -1,0 +1,34 @@
+// Reporty doplňku imports.core (#185 D43; docs/import-converter.md § 7,
+// docs/reports.md §6). Registrace: module.jsonc → klíč "reports".
+//
+// Převodní můstek účtů je **report nad vlastní evidencí**: nečte deník
+// zdroje dat, ale surovou vrstvu (obraty účtů dodá konektor s rozhraním
+// `AccountTurnoverSource`) a mapy převodu. Období je období nového zdroje
+// dat — builder z něj vezme první a poslední den.
+//
+// `adminOnly`: sekce Import dat i tabulky map jsou jen pro správce.
+[
+    {
+        "id": "imports.core.accountBridge",
+        "navSection": "imports",
+        "navOrder": 40,
+        "adminOnly": true,
+        "name": "Account bridge",
+        "name:cs": "Převodní můstek účtů",
+        "name:en": "Account bridge",
+        "builder": "Shipard\\Module\\Imports\\Core\\Reports\\AccountBridgeBuilder",
+        "periodGranularities": ["year", "quarter", "month"],
+        "params": [
+            {
+                "id": "show", "type": "enum",
+                "name": "Show", "name:cs": "Zobrazit", "name:en": "Show",
+                "options": ["all", "issues"],
+                "optionNames": {
+                    "all": "All accounts", "all:cs": "Všechny účty", "all:en": "All accounts",
+                    "issues": "To resolve only", "issues:cs": "Jen k řešení", "issues:en": "To resolve only"
+                },
+                "default": "all"
+            }
+        ]
+    }
+]

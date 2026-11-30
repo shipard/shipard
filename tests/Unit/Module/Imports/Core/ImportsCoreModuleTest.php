@@ -55,7 +55,7 @@ class ImportsCoreModuleTest extends TestCase
 
         $this->assertSame('imports.core', $module->id);
         $this->assertSame(ModuleKind::Addon, $module->kind);
-        $this->assertSame(['core.system', 'core.exchange'], $module->dependencies);
+        $this->assertSame(['core.system', 'core.exchange', 'economy.codebooks'], $module->dependencies);
 
         $ids = [];
         foreach ($module->tables as $table) {

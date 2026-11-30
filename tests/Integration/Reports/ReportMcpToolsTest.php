@@ -162,6 +162,44 @@ class ReportMcpToolsTest extends IntegrationTestCase
         ], $this->ctx);
     }
 
+    /**
+     * Report jen pro správce (`adminOnly`, #185 D43): ne-správce ho v katalogu
+     * nevidí a spustit nesmí. Potřebuje zdroj dat s takovým reportem —
+     * dnes převodní můstek účtů doplňku `imports.core`.
+     */
+    public function testAdminOnlyReportIsHiddenFromNonAdmins(): void
+    {
+        $adminOnly = null;
+        foreach ($this->support->registry()->getAll() as $definition) {
+            if ($definition->adminOnly) {
+                $adminOnly = $definition->id;
+                break;
+            }
+        }
+        if ($adminOnly === null) {
+            $this->markTestSkipped('Zdroj dat nemá report jen pro správce (doplněk imports.core).');
+        }
+        $admin = new McpInvocationContext(
+            new AuthContext(true, 1, 'session', isAdmin: true),
+            $this->db,
+            $this->tables,
+            $this->ctx->config,
+        );
+        $ids = static fn (array $result): array => array_column($result['items'], 'reportId');
+
+        $this->assertNotContains($adminOnly, $ids($this->listReports()));
+        $this->assertContains($adminOnly, $ids((new ReportListTool($this->support))->call([], $admin)));
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('administrators only');
+        (new ReportRunTool($this->support))->call([
+            'reportId'   => $adminOnly,
+            'fiscalYear' => 2026,
+            'monthFrom'  => 1,
+            'monthTo'    => 1,
+        ], $this->ctx);
+    }
+
     public function testReportRunInvalidRangeThrows(): void
     {
         $year = $this->listReports()['items'][0]['fiscalYears'][0];

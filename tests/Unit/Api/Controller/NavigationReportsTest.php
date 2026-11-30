@@ -7,6 +7,7 @@ namespace Shipard\Tests\Unit\Api\Controller;
 use PHPUnit\Framework\TestCase;
 use Shipard\Api\AuthContext;
 use Shipard\Api\Controller\NavigationController;
+use Shipard\Api\ReportDefinitionLoader;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\I18n\ConfigLocalizer;
@@ -48,7 +49,8 @@ class NavigationReportsTest extends TestCase
 
     // --- helpers ---
 
-    private function config(): DataSourceConfig
+    /** @param list<string> $modules */
+    private function config(array $modules = ['install.base']): DataSourceConfig
     {
         file_put_contents($this->dsDir . '/config/main.json', json_encode([
             'id'            => 'test-test-test-test',
@@ -56,7 +58,7 @@ class NavigationReportsTest extends TestCase
             'database_name' => 'x',
             'database_user' => 'x',
             'created'       => '2026-01-01T00:00:00+00:00',
-            'modules'       => ['install.base'],
+            'modules'       => $modules,
         ]));
         return new DataSourceConfig($this->dsDir);
     }
@@ -73,11 +75,14 @@ class NavigationReportsTest extends TestCase
         return $cfg;
     }
 
-    /** @return array<int, array> the navigation tree */
-    private function tree(string $language = 'cs', ?AuthContext $auth = null): array
+    /**
+     * @param list<string> $modules
+     * @return array<int, array> the navigation tree
+     */
+    private function tree(string $language = 'cs', ?AuthContext $auth = null, array $modules = ['install.base']): array
     {
         $resp = $this->ctrl->navigation(
-            $this->config(),
+            $this->config($modules),
             $this->resolver,
             $language,
             $this->configRuntime($language),
@@ -103,7 +108,53 @@ class NavigationReportsTest extends TestCase
         return null;
     }
 
+    /** Uzel stromu podle id, kdekoli v něm. */
+    private function findNode(array $nodes, string $id): ?array
+    {
+        foreach ($nodes as $node) {
+            if (($node['id'] ?? null) === $id) {
+                return $node;
+            }
+            $found = $this->findNode($node['children'] ?? [], $id);
+            if ($found !== null) {
+                return $found;
+            }
+        }
+        return null;
+    }
+
     // --- tests ---
+
+    /**
+     * Převodní můstek účtů (#185 D43): report doplňku `imports.core` jen se
+     * zapnutým doplňkem a — protože je `adminOnly` — jen správci.
+     */
+    public function testAccountBridgeReportNeedsTheAddonAndAnAdministrator(): void
+    {
+        $withAddon = ['install.base', 'imports.core'];
+        $user = new AuthContext(isAuthenticated: true, userId: 2, isAdmin: false);
+
+        // Katalog deklarací: bez doplňku report neexistuje.
+        $bridge = 'imports.core.accountBridge';
+        $this->assertNull(ReportDefinitionLoader::load($this->config(), $this->resolver, 'cs')->get($bridge));
+        $definition = ReportDefinitionLoader::load($this->config($withAddon), $this->resolver, 'cs')->get($bridge);
+        $this->assertNotNull($definition);
+        $this->assertSame('Převodní můstek účtů', $definition->name);
+        $this->assertTrue($definition->adminOnly);
+
+        // Navigace: správce se zapnutým doplňkem ho má ve skupině Reporty sekce Import dat.
+        $this->assertNull($this->findNode($this->tree(), 'reports:imports'));
+        $group = $this->findNode($this->tree('cs', null, $withAddon), 'reports:imports');
+        $this->assertNotNull($group);
+        $this->assertSame(['report:' . $bridge], array_column($group['children'], 'id'));
+        $this->assertSame(['Převodní můstek účtů'], array_column($group['children'], 'label'));
+
+        // Ne-správce skupinu nevidí vůbec; ostatní reporty mu zůstávají.
+        $tree = $this->tree('cs', $user, $withAddon);
+        $this->assertNull($this->findNode($tree, 'reports:imports'));
+        $this->assertNull($this->findNode($tree, 'report:' . $bridge));
+        $this->assertNotNull($this->findNode($tree, 'reports:accounting'));
+    }
 
     public function testAccountingSectionContainsReportsGroup(): void
     {

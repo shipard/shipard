@@ -136,6 +136,43 @@ final class TargetTables
     }
 
     /**
+     * Názvy záznamů cílové tabulky podle přirozeného klíče — sloupec `name`,
+     * u tabulky bez něj popisek podle `displayPattern`. Jeden dotaz; klíč,
+     * který tabulka nezná (nebo je v koši), ve výsledku chybí. Čte převodní
+     * můstek účtů: číslo účtu má řádek ve vlastním sloupci, popisek
+     * `číslo — název` by ho opakoval.
+     *
+     * @param list<string> $keys
+     * @return array<string, string> klíč → název
+     */
+    public function names(string $table, array $keys, string $language = 'en'): array
+    {
+        $keys = array_values(array_unique(array_filter($keys, static fn (string $key): bool => $key !== '')));
+        $definition = $this->tables[$table] ?? null;
+        $keyColumn = $definition?->exchangeKey;
+        if ($keys === [] || $definition === null || $keyColumn === null || $keyColumn === '') {
+            return [];
+        }
+        $hasName = false;
+        foreach ($definition->columns as $column) {
+            $hasName = $hasName || $column->id === 'name';
+        }
+        if (!$hasName) {
+            return $this->records($table, $keys, null, $language);
+        }
+
+        $sql = ['SELECT %n, [name] FROM %n WHERE %n IN %in', $keyColumn, $table, $keyColumn, $keys];
+        if ($definition->docStates !== null) {
+            $sql[] = 'AND [' . $definition->docStates->stateColumn . '] <> 90';
+        }
+        $names = [];
+        foreach ($this->db->fetchAll(...$sql) as $row) {
+            $names[(string) $row[$keyColumn]] = (string) ($row['name'] ?? '');
+        }
+        return $names;
+    }
+
+    /**
      * Nabídka cílů pro formulář: hodnota `@klíč`, popisek podle
      * `displayPattern` tabulky.
      *

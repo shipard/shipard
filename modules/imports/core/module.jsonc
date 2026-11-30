@@ -22,10 +22,12 @@
     "kind": "addon",
 
     // `core.exchange` kvůli `ReferenceResolver` — cíl položky mapy je
-    // reference přirozeným klíčem.
+    // reference přirozeným klíčem. `economy.codebooks` kvůli fiskálním
+    // měsícům: převodní můstek účtů z nich bere první a poslední den období.
     "dependencies": [
         "core.system",
-        "core.exchange"
+        "core.exchange",
+        "economy.codebooks"
     ],
 
     "tables": [
@@ -133,6 +135,12 @@
         { "id": "approve", "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveEntryAction", "admin": true, "order": 100 },
         { "id": "skip", "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Actions\\SkipEntryAction", "admin": true, "order": 110 },
         { "id": "reset", "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ResetEntryAction", "admin": true, "order": 120 }
+    ],
+
+    // Převodní můstek účtů (#185 D43) — report nad surovou vrstvou a mapami,
+    // jen pro správce.
+    "reports": [
+        { "file": "config/reports.jsonc" }
     ],
 
     // Vypnutí je zablokované, dokud existuje aktivní snímek — bez doplňku by

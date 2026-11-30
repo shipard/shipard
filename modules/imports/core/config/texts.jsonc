@@ -242,5 +242,117 @@
         "name": "Not converted: {maps}.",
         "name:cs": "Nepřevádí se: {maps}.",
         "name:en": "Not converted: {maps}."
+    },
+
+    // --- Převodní můstek účtů (`Bridge\BridgeComposer`, `Reports\AccountBridgeBuilder`) ---
+    "bridge.column.turnover": {
+        "name": "Turnover",
+        "name:cs": "Obrat",
+        "name:en": "Turnover"
+    },
+    "bridge.column.state": {
+        "name": "Map entry state",
+        "name:cs": "Stav položky mapy",
+        "name:en": "Map entry state"
+    },
+    "bridge.column.proposedBy": {
+        "name": "Proposal",
+        "name:cs": "Návrh",
+        "name:en": "Proposal"
+    },
+    "bridge.group.skip": {
+        "name": "Not converted",
+        "name:cs": "Nepřevádí se",
+        "name:en": "Not converted"
+    },
+    "bridge.group.unmapped": {
+        "name": "Unmapped",
+        "name:cs": "Nezmapováno",
+        "name:en": "Unmapped"
+    },
+    "bridge.total": {
+        "name": "Total",
+        "name:cs": "Celkem",
+        "name:en": "Total"
+    },
+    "bridge.totalOf": {
+        "name": "Total {source}",
+        "name:cs": "Celkem {source}",
+        "name:en": "Total {source}"
+    },
+    "bridge.target.create": {
+        "name": "{name} (will be created)",
+        "name:cs": "{name} (založí se)",
+        "name:en": "{name} (will be created)"
+    },
+    "bridge.target.missing": {
+        "name": "Target not found in the data source",
+        "name:cs": "Cíl ve zdroji dat neexistuje",
+        "name:en": "Target not found in the data source"
+    },
+    "bridge.entry.missing": {
+        "name": "Not in the account map",
+        "name:cs": "V mapě účtů chybí",
+        "name:en": "Not in the account map"
+    },
+    "bridge.msg.unmapped": {
+        "name": "Unmapped accounts with a turnover: {count} (debit {debit}, credit {credit}).",
+        "name:cs": "Nezmapované účty s obratem: {count} (MD {debit}, D {credit}).",
+        "name:en": "Unmapped accounts with a turnover: {count} (debit {debit}, credit {credit})."
+    },
+    "bridge.msg.skipped": {
+        "name": "Accounts marked as not converted have a turnover in the period: {count} (debit {debit}, credit {credit}). An account with a turnover should be converted — check the map.",
+        "name:cs": "Účty označené „nepřevádět“ mají v období obrat: {count} (MD {debit}, D {credit}). Účet s obratem se převádět má — zkontroluj mapu.",
+        "name:en": "Accounts marked as not converted have a turnover in the period: {count} (debit {debit}, credit {credit}). An account with a turnover should be converted — check the map."
+    },
+    "bridge.msg.targetMissing": {
+        "name": "Accounts mapped to a target that is not in the data source: {count}.",
+        "name:cs": "Účty převáděné na cíl, který ve zdroji dat není: {count}.",
+        "name:en": "Accounts mapped to a target that is not in the data source: {count}."
+    },
+    "bridge.msg.unbalanced": {
+        "name": "Debit and credit turnovers of the source differ in the period: debit {debit}, credit {credit}, difference {difference}.",
+        "name:cs": "Obraty MD a D zdroje se v období nerovnají: MD {debit}, D {credit}, rozdíl {difference}.",
+        "name:en": "Debit and credit turnovers of the source differ in the period: debit {debit}, credit {credit}, difference {difference}."
+    },
+    "bridge.msg.noSnapshot": {
+        "name": "The source has no active snapshot — skipped.",
+        "name:cs": "Zdroj nemá aktivní snímek — přeskočen.",
+        "name:en": "The source has no active snapshot — skipped."
+    },
+    "bridge.msg.noConnector": {
+        "name": "The data source has no connector for the source kind {kind} — skipped.",
+        "name:cs": "Zdroj dat nemá konektor pro druh zdroje {kind} — přeskočen.",
+        "name:en": "The data source has no connector for the source kind {kind} — skipped."
+    },
+    "bridge.msg.notSupported": {
+        "name": "The connector of the source kind {kind} does not support the account bridge — skipped.",
+        "name:cs": "Konektor druhu zdroje {kind} převodní můstek nepodporuje — přeskočen.",
+        "name:en": "The connector of the source kind {kind} does not support the account bridge — skipped."
+    },
+    "bridge.msg.mapMissing": {
+        "name": "The account map has not been refreshed yet — all turnovers are unmapped.",
+        "name:cs": "Mapa účtů ještě nebyla obnovena — všechny obraty jsou nezmapované.",
+        "name:en": "The account map has not been refreshed yet — all turnovers are unmapped."
+    },
+    "bridge.msg.failed": {
+        "name": "The turnovers of the source could not be read: {error}",
+        "name:cs": "Obraty zdroje se nepodařilo načíst: {error}",
+        "name:en": "The turnovers of the source could not be read: {error}"
+    },
+    "bridge.msg.noSources": {
+        "name": "No import source is open.",
+        "name:cs": "Žádný zdroj převodu není otevřený.",
+        "name:en": "No import source is open."
+    },
+    "bridge.msg.noConfig": {
+        "name": "The report did not get the data source configuration.",
+        "name:cs": "Report nedostal konfiguraci zdroje dat.",
+        "name:en": "The report did not get the data source configuration."
+    },
+    "bridge.msg.ofSource": {
+        "name": "{source}: {text}",
+        "name:cs": "{source}: {text}",
+        "name:en": "{source}: {text}"
     }
 }
