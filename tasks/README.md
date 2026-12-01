@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 519 tasků: **naplánováno** 4 · **částečně** 32 · **zrušeno** 1 · **hotovo** 482.
+Celkem 521 tasků: **naplánováno** 6 · **částečně** 32 · **zrušeno** 1 · **hotovo** 482.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -29,6 +29,8 @@ nevypisují — níže je jen to, co není dokončené.
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
+| `raw-export-gateway.md` | naplánováno | #185 D49, D52, D53 |
+| `raw-transport-core.md` | naplánováno | #185 D49–D51, D54, D55 (etapa A z D56) |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
 | `accbal-prefix-precedence.md` | částečně | generátor, testy a docs hotové 2026-09-22 (2 commity, bez změny schématu); lookup přednost neuplatňuje (skupinu nese `balance` v klíči, `docs/accbal.md` §5.1); zbývá `btpg-p`: přesun 325201/325202 do Přijatých záloh (nastavení, David) + `accbal-regenerate --all` + kontrola 13 / ≈86 a výsledek do #69 |
@@ -395,6 +397,8 @@ v deníku. Reference [`docs/raw-layer.md`](../docs/raw-layer.md).
 | `import-overview.md` | Převodník, část 3: detail zdroje převodu jako přehled převodu (další krok, souhrn, taby Roky a Mapy), úvodní nastavení jako akce s dialogem (první rok, volitelné mapy přes `MapDefinition::$optional`, obnova map), hromadná schválení napříč mapami zdroje (#185 D33, D40, D41) |
 | `import-status-item.md` | Položka stavového řádku „Převod dat“ (`statusItems` z #128) dokud je otevřený zdroj převodu: převedená data se obnovují, nastavení zůstává; akce do přehledu převodu jen pro správce (#185 D36, D42) |
 | `import-account-bridge.md` | Převodní můstek účtů jako report doplňku `imports.core`: obraty starých účtů v období seskupené podle nového účtu z mapy, skupiny Nezmapováno a Nepřevádí se, kontroly součtů; rozhraní konektoru `AccountTurnoverSource` (#185 D43) |
+| `raw-export-gateway.md` | SSH brána `shpd-raw-export` na zdrojovém serveru vedle baliče (Python): registr zdrojů a povolení per klient, vynucený příkaz v `authorized_keys`, operace `hello` / `pack` (profil na stdin) / stažení přes `rrsync -ro` / `clean`, úklid spoolu, verze baliče a brány (#185 D49, D52, D53) |
+| `raw-transport-core.md` | Automatický přenos snímku: registr přenosů `importTransports`, nabídka konektoru `TransportOffering`, párování `importSources` v `main.json` přes `raw-source`, přenos `sshGateway` se SSH identitou v `/etc/shipard/ssh/`, `raw-fetch` (balík → `raw-load` → přílohy → kontrola) se znovuvstupitelným zámkem zdroje (#185 D49–D51, D54, D55) |
 
 ## Účetnictví
 
