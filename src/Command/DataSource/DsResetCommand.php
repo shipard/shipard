@@ -7,10 +7,8 @@ namespace Shipard\Command\DataSource;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Database\DataSourceConnection;
-use Shipard\Core\Module\ModuleLoader;
+use Shipard\Core\DataSource\DataSourceReset;
 use Shipard\Core\Module\ModulePathResolver;
-use Shipard\Core\Module\ModuleResolver;
-use Shipard\Core\Settings\SettingsStore;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Input\InputInterface;
@@ -95,24 +93,10 @@ class DsResetCommand extends Command
         return $app->find('ds-upgrade')->run(new ArrayInput([]), $output);
     }
 
-    /** Recursively delete the *contents* of a directory, keeping the directory itself. */
-    protected function cleanDir(string $dir): void
+    /** Plan and execution of the reset. Separate method so tests can override. */
+    protected function createReset(DataSourceConfig $dsConfig, DataSourceConnection $dsConnection, string $dsDir): DataSourceReset
     {
-        if (!is_dir($dir)) {
-            return;
-        }
-        foreach (scandir($dir) as $item) {
-            if ($item === '.' || $item === '..') {
-                continue;
-            }
-            $path = $dir . '/' . $item;
-            if (is_dir($path)) {
-                $this->cleanDir($path);
-                @rmdir($path);
-            } else {
-                @unlink($path);
-            }
-        }
+        return DataSourceReset::forDataSource($dsConfig, $dsConnection, $this->getModulePathResolver(), dsDir: $dsDir);
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -145,49 +129,18 @@ class DsResetCommand extends Command
                 : '<comment>Reset allowed by the conversion mode — resetting a PRODUCTION data source.</comment>');
         }
 
-        // 3. Build connection / module resolver (lazy, as in ds-upgrade).
+        // 3. Plan — the rules (keepOnReset, --keep, clearSettingsOnReset #131
+        //    D42, attachment folders) live in DataSourceReset, shared with the
+        //    "start over" job of the data conversion (#185 U5).
         $dsConnection = $this->dsConnection ?? new DataSourceConnection($dsConfig);
-        $modulePathResolver = $this->getModulePathResolver();
-
-        // 4. Resolve modules and collect keepSet.
-        $allModules = ModuleLoader::loadAllModules($modulePathResolver);
-        $errors = [];
-        $resolvedModules = ModuleResolver::resolve($allModules, $dsConfig->getModules(), $errors);
-        foreach ($errors as $error) {
+        $reset = $this->createReset($dsConfig, $dsConnection, $dsDir);
+        foreach ($reset->moduleErrors as $error) {
             $output->writeln('<error>' . $error . '</error>');
         }
-
-        $keepSet = [];
-        foreach ($resolvedModules as $module) {
-            foreach ($module->keepOnReset as $t) {
-                $keepSet[$t] = true;
-            }
-        }
-        foreach ($input->getOption('keep') as $t) {
-            $keepSet[(string) $t] = true;
-        }
-
-        // 5. Compute dropSet / keptList from the live database.
-        $existing = $dsConnection->getAllTableNames();
-        sort($existing);
-        $dropList = array_values(array_filter($existing, fn(string $t) => !isset($keepSet[$t])));
-        $keptList = array_values(array_filter($existing, fn(string $t) =>  isset($keepSet[$t])));
-
-        // 5b. Settings holding the id of a row of a dropped table
-        //     (clearSettingsOnReset, #131 D42) — only when the settings table
-        //     is there and survives; a key whose table is kept (--keep) stays.
-        $dropSet = array_fill_keys($dropList, true);
-        $clearList = [];
-        if (in_array(SettingsStore::TABLE, $existing, true) && !isset($dropSet[SettingsStore::TABLE])) {
-            foreach ($resolvedModules as $module) {
-                foreach ($module->clearSettingsOnReset as $item) {
-                    if (isset($dropSet[$item['table']]) && !isset($clearList[$item['key']])) {
-                        $clearList[$item['key']] = $item['table'];
-                    }
-                }
-            }
-            ksort($clearList);
-        }
+        $plan = $reset->plan(array_map(strval(...), $input->getOption('keep')));
+        $keptList = $plan->keep;
+        $dropList = $plan->drop;
+        $clearList = $plan->clearSettings;
 
         // 6. Report. Třída dat (#126 D11) i s --yes a --dry-run — u kopie
         // reálných dat ji zopakuje dotaz; chování --yes se nemění.
@@ -212,7 +165,7 @@ class DsResetCommand extends Command
             }
         }
 
-        $cleansAttachments = in_array('core_attachments_files', $dropList, true);
+        $cleansAttachments = $plan->cleansAttachments;
         if ($cleansAttachments) {
             $output->writeln('<comment>Will also clear att/ and cache/thumbnails/ (core_attachments_files is dropped).</comment>');
         }
@@ -243,25 +196,15 @@ class DsResetCommand extends Command
             }
         }
 
-        // 10. Drop.
-        $quoted = array_map(fn(string $t) => '`' . $t . '`', $dropList);
-        $dsConnection->executeSQL('DROP TABLE IF EXISTS ' . implode(', ', $quoted));
+        // 10. Drop the tables, delete the settings whose rows are gone (before
+        //     ds-upgrade, whose provisioners refill an empty key and leave
+        //     a filled one) and clean the attachment folders.
+        $reset->execute($plan);
         $output->writeln('<info>Dropped ' . count($dropList) . ' table(s).</info>');
-
-        // 10b. Delete the settings whose rows are gone — before ds-upgrade,
-        //      whose provisioners refill an empty key (and leave a filled one).
         if ($clearList !== []) {
-            $settings = new SettingsStore($dsConnection);
-            foreach (array_keys($clearList) as $key) {
-                $settings->delete($key);
-            }
             $output->writeln('<info>Cleared ' . count($clearList) . ' setting(s).</info>');
         }
-
-        // 11. Clean attachment folders (only when core_attachments_files was dropped).
         if ($cleansAttachments) {
-            $this->cleanDir($dsDir . '/att');
-            $this->cleanDir($dsDir . '/cache/thumbnails');
             $output->writeln('Cleared att/ and cache/thumbnails/.');
         }
 
