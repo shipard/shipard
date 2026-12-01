@@ -15,6 +15,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -459,6 +460,521 @@ class CheckTest(GatewayTestCase):
             (me.pw_name, me.pw_passwd, me.pw_uid, me.pw_gid, me.pw_gecos, me.pw_dir, "/usr/sbin/nologin"))
         self.addCleanup(setattr, gw, "lookup_user", original)
         self.assertIn("sshd runs the forced command through the user's shell", self.findings())
+
+
+class LogLineTest(unittest.TestCase):
+    def test_line_has_only_the_listed_fields(self):
+        self.assertEqual(
+            gw.log_line(CLIENT, "pack", CODE, "ok", 12.345),
+            f"client={CLIENT} op=pack source={CODE} result=ok duration=12.3s",
+        )
+
+
+# Falešný balič: stejné argumenty jako `raw-pack-mysql.py`, bez databáze.
+# Do manifestu zapíše, co dostal, aby to test mohl ověřit.
+FAKE_PACKER = r'''#!/usr/bin/env python3
+import argparse, json, os, sys, time
+
+if sys.argv[1:] == ["--version"]:
+    print("9.9.9 shpd.raw.package.v1")
+    sys.exit(0)
+
+parser = argparse.ArgumentParser()
+for name in ("defaults-file", "database", "source-kind", "source-id", "source-name", "source-version",
+             "profile", "attachments-dir", "out"):
+    parser.add_argument("--" + name)
+parser.add_argument("--synthetic", action="store_true")
+args = parser.parse_args()
+
+print("Dumping tables…")
+print("WARNING: just a fake", file=sys.stderr)
+os.mkdir(args.out)
+with open(os.path.join(args.out, "database.sql.gz"), "wb") as f:
+    f.write(b"x" * 1000)
+
+wait = os.environ.get("FAKE_PACK_WAIT")
+if wait:
+    open(wait + ".started", "w").close()
+    deadline = time.time() + 30
+    while not os.path.exists(wait) and time.time() < deadline:
+        time.sleep(0.05)
+if os.environ.get("FAKE_PACK_FAIL"):
+    # Skutečný balič po sobě uklízí; tenhle ne — uklidit musí brána.
+    print("ERROR: dump failed", file=sys.stderr)
+    sys.exit(1)
+
+manifest = dict(vars(args))
+with open(args.profile, encoding="utf-8") as f:
+    manifest["profileContent"] = json.load(f)
+manifest["profileMode"] = oct(os.stat(args.profile).st_mode & 0o777)
+with open(os.path.join(args.out, "manifest.json"), "w", encoding="utf-8") as f:
+    json.dump(manifest, f)
+'''
+
+# Falešný klient databáze: odpoví velikostí ze souboru.
+FAKE_DB_CLIENT = '#!/bin/sh\ncat "$FAKE_DB_SIZE_FILE"\n'
+
+# Obal místo `ssh`: zahodí jméno hostitele a pustí bránu jako sshd —
+# požadavek v `SSH_ORIGINAL_COMMAND`, klient z „řádku authorized_keys“.
+SSH_WRAPPER = '''#!/bin/sh
+shift
+SSH_ORIGINAL_COMMAND="$*" exec "$GW_PYTHON" -I "$GW_SCRIPT" serve --client="$GW_CLIENT" --config-dir="$GW_CONFIG"
+'''
+
+PROFILE = {"name": "test", "excludeTables": ["sessions"], "redactColumns": {"accounts": ["api_token"]}}
+
+
+class ServeTestCase(unittest.TestCase):
+    """Brána jako podproces, tak jak ji pouští sshd. Kopie brány leží vedle
+    falešného baliče — hledá ho vedle sebe."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.config = self.root / "etc"
+        self.spool = self.root / "spool"
+        self.att = self.root / "att"
+        (self.att / "2026").mkdir(parents=True)
+        (self.att / "2026" / "a.pdf").write_bytes(b"a" * 10)
+        (self.att / "b.pdf").write_bytes(b"b" * 20)
+
+        bin_dir = self.root / "bin"
+        bin_dir.mkdir()
+        self.gateway = bin_dir / "shpd-raw-export.py"
+        shutil.copy(SCRIPT, self.gateway)
+        (bin_dir / "raw-pack-mysql.py").write_text(FAKE_PACKER, encoding="utf-8")
+
+        fake_bin = self.root / "fakebin"
+        fake_bin.mkdir()
+        (fake_bin / "mariadb").write_text(FAKE_DB_CLIENT)
+        (fake_bin / "mariadb").chmod(0o755)
+        self.db_size = self.root / "db-size"
+        self.db_size.write_text("1000\n")
+        self.env = dict(os.environ)
+        self.env["PATH"] = f"{fake_bin}{os.pathsep}{self.env.get('PATH', '')}"
+        self.env["FAKE_DB_SIZE_FILE"] = str(self.db_size)
+        self.env.pop("SSH_ORIGINAL_COMMAND", None)
+
+        self.admin("init", f"--user={ME}", f"--spool-dir={self.spool}")
+        self.admin("source", "set", CODE, "--engine=mysql", "--database=shop", "--db-user=raw_reader",
+                   f"--attachments-dir={self.att}", "--name=Test shop", "--version=1.2", "--synthetic",
+                   stdin="s3cret\n")
+        self.admin("source", "set", OTHER, "--engine=mysql", "--database=other", "--db-user=u", stdin="x\n")
+        self.admin("allow", CODE, CLIENT)
+        self.admin("allow", OTHER, "other-server")
+
+    def admin(self, *argv: str, stdin: str = "") -> str:
+        result = subprocess.run(
+            [sys.executable, "-I", str(self.gateway), *argv, f"--config-dir={self.config}"],
+            input=stdin, capture_output=True, text=True, env=self.env, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def serve_argv(self, client: str = CLIENT) -> list[str]:
+        return [sys.executable, "-I", str(self.gateway), "serve", f"--client={client}", f"--config-dir={self.config}"]
+
+    def serve(self, command: str | None, client: str = CLIENT, stdin: bytes = b"", env: dict | None = None):
+        full = dict(self.env)
+        full.update(env or {})
+        if command is not None:
+            full["SSH_ORIGINAL_COMMAND"] = command
+        return subprocess.run(self.serve_argv(client), input=stdin, capture_output=True, env=full, check=False)
+
+    def refused(self, command: str | None, **kwargs) -> str:
+        result = self.serve(command, **kwargs)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, b"")
+        self.assertTrue(result.stderr.startswith(b"ERROR: "), result.stderr)
+        return result.stderr.decode()
+
+    def pack(self, profile=PROFILE, **kwargs):
+        stdin = profile if isinstance(profile, bytes) else json.dumps(profile).encode()
+        return self.serve(f"pack {CODE}", stdin=stdin, **kwargs)
+
+    def packed(self, **kwargs) -> dict:
+        result = self.pack(**kwargs)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def packages(self, code: str = CODE) -> list[str]:
+        directory = self.spool / code
+        return sorted(name for name in os.listdir(directory) if name != ".lock") if directory.is_dir() else []
+
+    def old_package(self, name: str, hours: float, code: str = CODE) -> Path:
+        package = self.spool / code / name
+        package.mkdir(parents=True)
+        (package / "manifest.json").write_text("{}")
+        when = time.time() - hours * 3600
+        os.utime(package, (when, when))
+        return package
+
+
+class ServeRequestTest(ServeTestCase):
+    def test_interactive_login_is_refused(self):
+        self.assertIn("interactive login is not allowed", self.refused(None))
+        self.assertIn("interactive login is not allowed", self.refused("   "))
+
+    def test_unknown_operations_are_refused(self):
+        for command in ("ls -la", "sh", "scp -t /tmp", "HELLO", "hello extra", "pack", "clean " + CODE,
+                        "rsync", "'unterminated", "source set x", "init --user=root", "/bin/sh -c id"):
+            self.refused(command)
+
+    def test_invalid_client_of_the_forced_command(self):
+        result = self.serve("hello", client="Bad Client")
+        self.assertEqual(result.returncode, 1)
+
+    def test_broken_registry_fails_every_operation(self):
+        (self.config / "registry.json").write_text("{broken")
+        result = self.serve("hello")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(b"not valid JSON", result.stderr)
+
+    def test_hello_lists_only_allowed_sources(self):
+        result = self.serve("hello")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {
+            "protocol": "shpd.raw.gateway.v1",
+            "gateway": gw.GATEWAY_VERSION,
+            "packers": {"mysql": "9.9.9"},
+            "client": CLIENT,
+            "sources": [{"code": CODE, "name": "Test shop", "synthetic": True, "hasAttachments": True}],
+        })
+        other = json.loads(self.serve("hello", client="other-server").stdout)
+        self.assertEqual(other["sources"], [{"code": OTHER, "name": None, "synthetic": False, "hasAttachments": False}])
+        self.assertEqual(json.loads(self.serve("hello", client="stranger").stdout)["sources"], [])
+
+    def test_hello_reports_a_missing_packer(self):
+        (self.gateway.parent / "raw-pack-mysql.py").unlink()
+        self.assertEqual(json.loads(self.serve("hello").stdout)["packers"], {"mysql": None})
+
+    def test_real_packer_version_is_read(self):
+        shutil.copy(PACKER, self.gateway.parent / "raw-pack-mysql.py")
+        packer = load(PACKER, "raw_pack_mysql_for_hello")
+        self.assertEqual(json.loads(self.serve("hello").stdout)["packers"], {"mysql": packer.PACKER_VERSION})
+
+    def test_unknown_and_disallowed_sources_look_the_same(self):
+        disallowed = self.refused(f"pack {OTHER}", stdin=b"{}")
+        unknown = self.refused("pack testSystem-99999999", stdin=b"{}")
+        self.assertEqual(disallowed.replace(OTHER, "X"), unknown.replace("testSystem-99999999", "X"))
+        self.assertIn("not available", disallowed)
+        self.refused("pack ../../etc", stdin=b"{}")
+        self.refused(f"clean {OTHER} 20261201T101500Z-abcdef")
+        self.assertEqual(self.packages(OTHER), [])
+
+
+class ServePackTest(ServeTestCase):
+    def test_pack_returns_the_package_and_passes_the_registry_to_the_packer(self):
+        result = self.pack()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        answer = json.loads(result.stdout)
+        self.assertRegex(answer["package"], r"^\d{8}T\d{6}Z-[0-9a-f]{6}$")
+        self.assertEqual(answer["path"], f"pkg/{CODE}/{answer['package']}/")
+        self.assertEqual(answer["files"], 2)
+        package = self.spool / CODE / answer["package"]
+        self.assertEqual(answer["bytes"], sum(f.stat().st_size for f in package.iterdir()))
+        self.assertEqual(stat.S_IMODE(package.stat().st_mode), 0o700)
+
+        # Výstup baliče jde na stderr brány jako průběh, stdout je jen výsledek.
+        self.assertIn("Dumping tables…", result.stderr.decode())
+        self.assertIn("WARNING: just a fake", result.stderr.decode())
+
+        got = json.loads((package / "manifest.json").read_text())
+        self.assertEqual(got["defaults_file"], str(self.config / "cnf" / f"{CODE}.cnf"))
+        self.assertEqual(got["database"], "shop")
+        self.assertEqual((got["source_kind"], got["source_id"]), ("testSystem", "11111111111111"))
+        self.assertEqual((got["source_name"], got["source_version"]), ("Test shop", "1.2"))
+        self.assertEqual(got["attachments_dir"], str(self.att))
+        self.assertTrue(got["synthetic"])
+        self.assertEqual(got["out"], str(package))
+        self.assertEqual(got["profileContent"], PROFILE)
+        self.assertEqual(got["profileMode"], "0o600")
+        # Dočasný profil po běhu ve spoolu nezůstane.
+        self.assertEqual(self.packages(), [answer["package"]])
+
+    def test_optional_arguments_are_left_out(self):
+        self.admin("allow", OTHER, CLIENT)
+        result = self.serve(f"pack {OTHER}", stdin=b'{"name": "p"}')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        package = self.spool / OTHER / json.loads(result.stdout)["package"]
+        got = json.loads((package / "manifest.json").read_text())
+        self.assertEqual((got["source_name"], got["source_version"], got["attachments_dir"]), (None, None, None))
+        self.assertFalse(got["synthetic"])
+
+    def test_invalid_profiles_are_refused(self):
+        for profile, expected in (
+            ({"name": "x", "tables": ["a"]}, 'does not know: "tables"'),
+            (b"[1, 2]", "must be a JSON object"),
+            (b'"text"', "must be a JSON object"),
+            (b"{broken", "not valid JSON"),
+            (b"", "not valid JSON"),
+            (b"\xff\xfe", "not valid JSON"),
+            (b'{"name": "' + b"x" * (1 << 20) + b'"}', "larger than 1 MiB"),
+        ):
+            result = self.pack(profile)
+            self.assertEqual(result.returncode, 2, expected)
+            self.assertIn(expected, result.stderr.decode(), expected)
+        self.assertEqual(self.packages(), [])
+
+    def test_previous_packages_are_removed(self):
+        first = self.packed()["package"]
+        (self.spool / CODE / ".profile-leftover.json").write_text("{}")
+        second = self.packed()["package"]
+        self.assertNotEqual(first, second)
+        self.assertEqual(self.packages(), [second])
+
+    def test_failed_packer_leaves_nothing(self):
+        result = self.pack(env={"FAKE_PACK_FAIL": "1"})
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, b"")
+        self.assertIn("ERROR: the packer failed (exit 1)", result.stderr.decode())
+        self.assertEqual(self.packages(), [])
+
+    def test_concurrent_pack_of_one_source_is_refused(self):
+        gate = self.root / "gate"
+        env = dict(self.env, FAKE_PACK_WAIT=str(gate), SSH_ORIGINAL_COMMAND=f"pack {CODE}")
+        first = subprocess.Popen(self.serve_argv(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, env=env)
+        try:
+            first.stdin.write(json.dumps(PROFILE).encode())
+            first.stdin.close()
+            deadline = time.time() + 20
+            while not Path(str(gate) + ".started").exists():
+                self.assertLess(time.time(), deadline, "the first pack did not start")
+                time.sleep(0.05)
+
+            started = time.time()
+            second = self.pack()
+            self.assertEqual(second.returncode, 1)
+            self.assertIn("being packed by another call", second.stderr.decode())
+            self.assertLess(time.time() - started, 10, "the second pack must not wait")
+            # Jiný zdroj se balí dál.
+            self.admin("allow", OTHER, CLIENT)
+            self.assertEqual(self.serve(f"pack {OTHER}", stdin=b'{"name": "p"}').returncode, 0)
+        finally:
+            gate.write_text("")
+            out = first.stdout.read()
+            first.stderr.close()
+            first.stdout.close()
+            self.assertEqual(first.wait(timeout=30), 0)
+        self.assertEqual(self.packages(), [json.loads(out)["package"]])
+
+    def test_too_little_free_space_is_refused(self):
+        self.db_size.write_text(str(10 ** 24) + "\n")
+        result = self.pack()
+        self.assertEqual(result.returncode, 1)
+        message = result.stderr.decode()
+        self.assertIn("not enough free space", message)
+        self.assertIn(f"the database has {10 ** 24} bytes", message)
+        self.assertRegex(message, r"\d+ bytes free")
+        self.assertEqual(self.packages(), [])
+
+    def test_database_that_cannot_be_measured_fails(self):
+        self.db_size.unlink()
+        result = self.pack()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("cannot measure the database", result.stderr.decode())
+
+    def test_interrupted_pack_cleans_up(self):
+        gate = self.root / "gate"
+        env = dict(self.env, FAKE_PACK_WAIT=str(gate), SSH_ORIGINAL_COMMAND=f"pack {CODE}")
+        process = subprocess.Popen(self.serve_argv(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, env=env)
+        process.stdin.write(json.dumps(PROFILE).encode())
+        process.stdin.close()
+        deadline = time.time() + 20
+        while not Path(str(gate) + ".started").exists():
+            self.assertLess(time.time(), deadline)
+            time.sleep(0.05)
+        process.terminate()
+        self.assertEqual(process.wait(timeout=30), 1)
+        process.stdout.close()
+        process.stderr.close()
+        self.assertEqual(self.packages(), [])
+        # Zámek je volný — další balení projde.
+        self.packed()
+
+
+class ServeSpoolTest(ServeTestCase):
+    def test_packages_older_than_a_day_are_swept_before_every_operation(self):
+        old = self.old_package("20261101T101500Z-aaaaaa", 25)
+        fresh = self.old_package("20261130T101500Z-bbbbbb", 23)
+        foreign_old = self.old_package("20261101T101500Z-cccccc", 48, OTHER)
+        stray = self.spool / "not-a-source"
+        stray.mkdir()
+        self.assertEqual(self.serve("hello").returncode, 0)
+        self.assertFalse(old.exists())
+        self.assertTrue(fresh.exists())
+        self.assertFalse(foreign_old.exists())
+        self.assertTrue(stray.exists())
+
+    def test_sweep_skips_a_source_that_is_being_packed(self):
+        import fcntl
+        old = self.old_package("20261101T101500Z-aaaaaa", 25)
+        with open(self.spool / CODE / ".lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.assertEqual(self.serve("hello").returncode, 0)
+            self.assertTrue(old.exists())
+        self.assertEqual(self.serve("hello").returncode, 0)
+        self.assertFalse(old.exists())
+
+    def test_clean_is_idempotent(self):
+        package = self.packed()["package"]
+        result = self.serve(f"clean {CODE} {package}")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {"package": package, "removed": True})
+        self.assertEqual(self.packages(), [])
+        again = self.serve(f"clean {CODE} {package}")
+        self.assertEqual(again.returncode, 0)
+        self.assertEqual(json.loads(again.stdout), {"package": package, "removed": False})
+
+    def test_clean_takes_only_a_package_id(self):
+        self.packed()
+        for package in ("..", ".", ".lock", "x/y", "20261201T101500Z-ABCDEF", "*"):
+            self.refused(f"clean {CODE} {package}")
+        self.assertEqual(len(self.packages()), 1)
+
+
+class ServeDownloadRequestTest(ServeTestCase):
+    """Odmítnutí před spuštěním `rrsync` — na něm tyto testy nezávisí."""
+
+    OPTIONS = "-logDtpre.iLsfxCIvu --timeout=600"
+
+    def test_paths_outside_both_shapes_are_refused(self):
+        package = self.packed()["package"]
+        for path in (
+            ".", "/", "/etc/", "pkg/", f"pkg/{CODE}/", f"pkg/{CODE}/{package}", f"pkg/{CODE}/{package}/manifest.json",
+            f"pkg/{CODE}/../{CODE}/{package}/", f"pkg/{CODE}/{package}/../", f"/pkg/{CODE}/{package}/",
+            f"att/{CODE}", f"att/{CODE}/2026/", f"att/{CODE}/../", "att/../", f"/att/{CODE}/", f"cnf/{CODE}.cnf",
+            f"pkg/{CODE}/20200101T000000Z-ffffff/", f"pkg/{CODE}/.lock/",
+        ):
+            self.refused(f"rsync --server --sender {self.OPTIONS} . {path}")
+
+    def test_more_paths_and_missing_path_are_refused(self):
+        self.assertIn("exactly one path", self.refused(
+            f"rsync --server --sender {self.OPTIONS} . att/{CODE}/ att/{CODE}/"))
+        self.assertIn("exactly one path", self.refused(f"rsync --server --sender {self.OPTIONS} . att/{CODE}/ /etc"))
+        self.assertIn("exactly one path", self.refused(f"rsync --server --sender {self.OPTIONS} ."))
+        self.refused(f"rsync --server --sender {self.OPTIONS} att/{CODE}/")
+
+    def test_writing_to_the_source_is_refused(self):
+        for command in (
+            f"rsync --server {self.OPTIONS} . att/{CODE}/",
+            f"rsync --server {self.OPTIONS} --sender . att/{CODE}/",
+            f"rsync --sender --server {self.OPTIONS} . att/{CODE}/",
+            f"rsync {self.OPTIONS} . att/{CODE}/",
+        ):
+            self.assertIn("only downloads are allowed", self.refused(command))
+
+    def test_link_following_and_unsafe_options_are_refused(self):
+        for option in ("--copy-unsafe-links", "--copy-links", "--copy-dirlinks"):
+            self.assertIn("is not allowed", self.refused(
+                f"rsync --server --sender {self.OPTIONS} {option} . att/{CODE}/"))
+        for option in ("'--files-from=a b'", "--rsh=$(id)", "'--x;y'", "plain"):
+            self.refused(f"rsync --server --sender {self.OPTIONS} {option} . att/{CODE}/")
+
+    def test_foreign_source_and_source_without_attachments(self):
+        self.old_package("20261201T101500Z-abcdef", 1, OTHER)
+        self.assertIn("not available", self.refused(
+            f"rsync --server --sender {self.OPTIONS} . pkg/{OTHER}/20261201T101500Z-abcdef/"))
+        self.assertIn("not available", self.refused(f"rsync --server --sender {self.OPTIONS} . att/{OTHER}/"))
+        self.assertIn("has no attachments", self.refused(
+            f"rsync --server --sender {self.OPTIONS} . att/{OTHER}/", client="other-server"))
+
+    def test_unfinished_package_cannot_be_downloaded(self):
+        unfinished = self.spool / CODE / "20261201T101500Z-abcdef"
+        unfinished.mkdir(parents=True)
+        (unfinished / "database.sql.gz").write_bytes(b"x")
+        self.assertIn("does not exist", self.refused(
+            f"rsync --server --sender {self.OPTIONS} . pkg/{CODE}/20261201T101500Z-abcdef/"))
+
+    def test_without_rrsync_the_download_fails(self):
+        # PATH bez rrsync: jen falešný klient databáze a interpret.
+        bare = self.root / "bare-bin"
+        bare.mkdir()
+        os.symlink(sys.executable, bare / "python3")
+        result = self.serve(f"rsync --server --sender {self.OPTIONS} . att/{CODE}/", env={"PATH": str(bare)})
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("rrsync is not installed", result.stderr.decode())
+
+
+@unittest.skipUnless(shutil.which("rsync") and shutil.which("rrsync"), "rsync or rrsync is not installed")
+class ServeDownloadTest(ServeTestCase):
+    """Celá cesta přes skutečný `rsync` a `rrsync`, bez sshd."""
+
+    def setUp(self):
+        super().setUp()
+        self.wrapper = self.root / "ssh-wrapper"
+        self.wrapper.write_text(SSH_WRAPPER)
+        self.wrapper.chmod(0o755)
+        self.env.update({
+            "GW_PYTHON": sys.executable, "GW_SCRIPT": str(self.gateway),
+            "GW_CLIENT": CLIENT, "GW_CONFIG": str(self.config),
+        })
+        self.target = self.root / "target"
+        self.target.mkdir()
+        self.outside = self.root / "outside-secret.txt"
+        self.outside.write_text("secret")
+
+    def rsync(self, *argv: str, client: str = CLIENT):
+        env = dict(self.env, GW_CLIENT=client)
+        return subprocess.run(["rsync", "-e", str(self.wrapper), *argv], capture_output=True, text=True, env=env, check=False)
+
+    def test_package_is_downloaded(self):
+        package = self.packed()["package"]
+        result = self.rsync("-a", "--partial-dir=.rsync-partial", "--timeout=600",
+                            f"gw:pkg/{CODE}/{package}/", f"{self.target}/")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sorted(os.listdir(self.target)), ["database.sql.gz", "manifest.json"])
+        self.assertEqual((self.target / "database.sql.gz").read_bytes(), b"x" * 1000)
+        # Stažení balík na zdroji nemění; uklízí ho až `clean`.
+        self.assertEqual(self.packages(), [package])
+
+    def test_attachments_are_downloaded_without_following_links_out(self):
+        os.symlink(self.outside, self.att / "link-out.txt")
+        result = self.rsync("-a", "--safe-links", "--partial-dir=.rsync-partial", "--timeout=600",
+                            f"gw:att/{CODE}/", f"{self.target}/")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.target / "2026" / "a.pdf").read_bytes(), b"a" * 10)
+        self.assertEqual((self.target / "b.pdf").read_bytes(), b"b" * 20)
+        self.assertFalse(os.path.lexists(self.target / "link-out.txt"))
+
+    def test_link_out_cannot_be_read_as_a_file(self):
+        os.symlink(self.outside, self.att / "link-out.txt")
+        for option in ("--copy-unsafe-links", "-L"):
+            result = self.rsync("-a", option, f"gw:att/{CODE}/", f"{self.target}/")
+            self.assertNotEqual(result.returncode, 0, option)
+            self.assertEqual(os.listdir(self.target), [], option)
+
+    def test_writing_to_the_source_is_refused(self):
+        package = self.packed()["package"]
+        upload = self.root / "upload.txt"
+        upload.write_text("x")
+        for destination in (f"gw:att/{CODE}/", f"gw:pkg/{CODE}/{package}/"):
+            result = self.rsync("-a", str(upload), destination)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("only downloads are allowed", result.stderr)
+        self.assertFalse((self.att / "upload.txt").exists())
+        self.assertFalse((self.spool / CODE / package / "upload.txt").exists())
+        # Ani mazání na zdroji přes stažení s `--remove-source-files`.
+        result = self.rsync("-a", "--remove-source-files", f"gw:att/{CODE}/", f"{self.target}/")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue((self.att / "b.pdf").exists())
+
+    def test_other_client_gets_nothing(self):
+        package = self.packed()["package"]
+        for source in (f"gw:pkg/{CODE}/{package}/", f"gw:att/{CODE}/"):
+            result = self.rsync("-a", source, f"{self.target}/", client="other-server")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("not available", result.stderr)
+        self.assertEqual(os.listdir(self.target), [])
+
+    def test_files_outside_the_directory_cannot_be_reached(self):
+        for source in (f"gw:att/{CODE}/../", "gw:/etc/", f"gw:att/{CODE}/ /etc/hostname"):
+            result = self.rsync("-a", source, f"{self.target}/")
+            self.assertNotEqual(result.returncode, 0, source)
+        self.assertEqual(os.listdir(self.target), [])
 
 
 if __name__ == "__main__":

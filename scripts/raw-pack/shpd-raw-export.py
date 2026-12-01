@@ -24,7 +24,16 @@ Správní příkazy (root):
 
 Hesla a klíče se čtou jen ze stdin, nikdy z argumentu.
 
-Exit: 0 = v pořádku, 1 = chyba (u `check` nálezy), 2 = špatné argumenty.
+Režim `serve` je vynucený příkaz klíče klienta, ručně se nepouští. Požadavek
+čte ze `SSH_ORIGINAL_COMMAND`:
+    hello                              verze, klient a jeho povolené zdroje (JSON)
+    pack <kód>                         vyrobí balík; profil baliče na stdin
+    rsync --server --sender … . <cesta>  stažení `pkg/<kód>/<id>/` nebo `att/<kód>/`
+    clean <kód> <id>                   smaže balík
+Protokol popisuje `docs/raw-layer.md`, kapitola Protokol brány.
+
+Exit: 0 = v pořádku, 1 = chyba (u `check` nálezy; u `serve` operace selhala),
+2 = špatné argumenty (u `serve` neplatný nebo nepovolený požadavek).
 """
 
 from __future__ import annotations
@@ -33,16 +42,22 @@ import argparse
 import base64
 import binascii
 import contextlib
+import datetime
 import fcntl
 import json
 import os
 import pwd
 import re
+import secrets
 import shlex
 import shutil
+import signal
 import stat
+import subprocess
 import sys
+import syslog
 import tempfile
+import time
 from pathlib import Path
 
 # Brána se kopíruje i do cizích rep (#185 D53) — verzi hlásí `--version`
@@ -84,11 +99,40 @@ NO_LOGIN_SHELLS = ("nologin", "false")
 
 MIN_PYTHON = (3, 8)
 
+# Balík ve spoolu: `<spool>/<kód>/<id>/`, id = UTC čas + 6 náhodných hex znaků.
+PACKAGE_ID_RE = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{6}$")
+# Balič píše manifest jako poslední — bez něj balík hotový není.
+PACKAGE_MANIFEST = "manifest.json"
+PACKAGE_MAX_AGE = 24 * 3600
+
+# Klíče profilu, které zná balič (`load_profile()`); hodnoty kontroluje on.
+PROFILE_KEYS = ("name", "excludeTables", "excludeTablePatterns", "redactColumns")
+PROFILE_MAX_BYTES = 1 << 20
+
+PKG_PATH_RE = re.compile(r"^pkg/([^/]+)/([^/]+)/$")
+ATT_PATH_RE = re.compile(r"^att/([^/]+)/$")
+# `rrsync` požadavek dělí po mezerách a uvozovkám nerozumí — volba proto smí
+# nést jen znaky, které žádné escapování nepotřebují.
+RSYNC_OPTION_RE = re.compile(r"^-[A-Za-z0-9=.,_@%+:/-]+$")
+# `rrsync -ro` je pouští, ale symlink v kořeni příloh mířící ven by přes ně
+# klient přečetl jako soubor. Krátké `-L`, `-k`, `-K` zakáže rrsync sám.
+RSYNC_DENIED_OPTIONS = ("--copy-unsafe-links", "--copy-links", "--copy-dirlinks")
+
+SYSLOG_IDENT = "shpd-raw-export"
+
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 
 class GatewayError(Exception):
     """Operace selhala — exit 1."""
+
+
+class RequestError(GatewayError):
+    """Neplatný nebo nepovolený požadavek klienta — exit 2."""
+
+
+class Interrupted(Exception):
+    """Proces dostal signál k ukončení."""
 
 
 # ── Tvary ────────────────────────────────────────────────────────────────
@@ -750,6 +794,466 @@ def cmd_check(args: argparse.Namespace) -> int:
     return 1
 
 
+# ── Režim `serve` (vynucený příkaz) ──────────────────────────────────────
+
+
+def log_line(client: str, operation: str, code: str, result: str, seconds: float) -> str:
+    """Řádek do syslogu. Nese jen klienta, operaci, kód zdroje, výsledek
+    a trvání — profil ani obsah balíku nikdy."""
+    return f"client={client} op={operation} source={code} result={result} duration={seconds:.1f}s"
+
+
+class Call:
+    """Jedno volání `serve` — co o něm půjde do syslogu. Operace a kód se
+    vyplní, až když jsou ověřené, takže se do logu nedostane text klienta."""
+
+    def __init__(self, client: str):
+        self.client = client
+        self.operation = "-"
+        self.code = "-"
+        self.started = time.monotonic()
+        self.logged = False
+
+    def log(self, result: str) -> None:
+        if self.logged:
+            return
+        self.logged = True
+        syslog.openlog(SYSLOG_IDENT, syslog.LOG_PID, syslog.LOG_DAEMON)
+        syslog.syslog(
+            syslog.LOG_INFO,
+            log_line(self.client, self.operation, self.code, result, time.monotonic() - self.started),
+        )
+
+
+def original_command() -> list[str]:
+    """Požadavek klienta ze `SSH_ORIGINAL_COMMAND`, rozdělený na slova."""
+    command = os.environ.get("SSH_ORIGINAL_COMMAND", "")
+    if command.strip() == "":
+        raise RequestError("interactive login is not allowed")
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        raise RequestError("the request cannot be parsed") from None
+    if not words:
+        raise RequestError("interactive login is not allowed")
+    return words
+
+
+def allowed_source(call: Call, registry: dict, code: str, client: str) -> dict:
+    """Záznam zdroje, který má klient povolený. Neznámý a nepovolený zdroj
+    dávají stejnou odpověď — klient nemá zjistit, jaké zdroje server má."""
+    record = registry["sources"].get(code) if parse_code(code) is not None else None
+    if record is None or client not in record["clients"]:
+        shown = f"'{code}'" if parse_code(code) is not None else "of that code"
+        raise RequestError(f"source {shown} is not available to client {client} (unknown or not allowed)")
+    call.code = code
+    return record
+
+
+def require_package_id(package_id: str) -> str:
+    if not PACKAGE_ID_RE.fullmatch(package_id):
+        raise RequestError("not a package id")
+    return package_id
+
+
+def is_package(directory: str) -> bool:
+    return (
+        not os.path.islink(directory)
+        and os.path.isdir(directory)
+        and os.path.isfile(os.path.join(directory, PACKAGE_MANIFEST))
+    )
+
+
+def remove_entry(path: str) -> None:
+    if os.path.islink(path) or not os.path.isdir(path):
+        with contextlib.suppress(OSError):
+            os.unlink(path)
+    else:
+        shutil.rmtree(path, ignore_errors=True)
+
+
+@contextlib.contextmanager
+def source_lock(source_dir: str):
+    """Neblokující zámek zdroje ve spoolu. Dává deskriptor zámku, nebo
+    `None`, když zdroj právě balí jiné volání."""
+    fd = os.open(os.path.join(source_dir, LOCK_FILE), os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield None
+            return
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def sweep_spool(spool: str) -> None:
+    """Smaže ze spoolu, co je starší než 24 h — balíky, které klient
+    neuklidil, a zbytky po zabitém balení. Zdroj, který se právě balí,
+    přeskočí. Úklid nikdy neshodí operaci."""
+    try:
+        names = os.listdir(spool)
+    except OSError:
+        return
+    limit = time.time() - PACKAGE_MAX_AGE
+    for name in names:
+        source_dir = os.path.join(spool, name)
+        if parse_code(name) is None or os.path.islink(source_dir) or not os.path.isdir(source_dir):
+            continue
+        try:
+            old = [
+                entry for entry in os.listdir(source_dir)
+                if entry != LOCK_FILE and os.lstat(os.path.join(source_dir, entry)).st_mtime < limit
+            ]
+            if not old:
+                continue
+            with source_lock(source_dir) as lock_fd:
+                if lock_fd is None:
+                    continue
+                for entry in old:
+                    remove_entry(os.path.join(source_dir, entry))
+        except OSError:
+            continue
+
+
+def python_argv() -> list[str]:
+    return [sys.executable or FORCED_PYTHON, "-I"]
+
+
+def packer_path(engine: str) -> str:
+    """Balič leží vedle brány."""
+    return os.path.join(os.path.dirname(gateway_path()), ENGINES[engine])
+
+
+def packer_version(engine: str) -> str | None:
+    """Verze baliče jeho voláním s `--version` (`<verze> <formát>`); `None`,
+    když balič chybí nebo neodpoví."""
+    try:
+        result = subprocess.run(
+            python_argv() + [packer_path(engine), "--version"],
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    words = result.stdout.split()
+    return words[0] if result.returncode == 0 and words else None
+
+
+def op_hello(call: Call, registry: dict, config_dir: str, client: str, words: list[str]) -> None:
+    if len(words) != 1:
+        raise RequestError("usage: hello")
+    sources = [
+        {
+            "code": code,
+            "name": record.get("name"),
+            "synthetic": bool(record.get("synthetic", False)),
+            "hasAttachments": "attachmentsDir" in record,
+        }
+        for code, record in sorted(registry["sources"].items())
+        if client in record["clients"]
+    ]
+    print(json.dumps({
+        "protocol": PROTOCOL,
+        "gateway": GATEWAY_VERSION,
+        "packers": {engine: packer_version(engine) for engine in sorted(ENGINES)},
+        "client": client,
+        "sources": sources,
+    }, ensure_ascii=False))
+
+
+def read_profile() -> bytes:
+    """Profil baliče ze stdin: JSON objekt jen s klíči, které balič zná.
+    Hodnoty kontroluje balič sám."""
+    data = sys.stdin.buffer.read(PROFILE_MAX_BYTES + 1)
+    if len(data) > PROFILE_MAX_BYTES:
+        raise RequestError("the profile on stdin is larger than 1 MiB")
+    try:
+        profile = json.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise RequestError("the profile on stdin is not valid JSON") from None
+    if not isinstance(profile, dict):
+        raise RequestError("the profile on stdin must be a JSON object")
+    unknown = sorted(key for key in profile if key not in PROFILE_KEYS)
+    if unknown:
+        raise RequestError(
+            "the profile has keys the packer does not know: " + ", ".join(json.dumps(key) for key in unknown)
+        )
+    return data
+
+
+def database_bytes(engine: str, option_file_path: str, database: str) -> int:
+    """Velikost databáze zdroje (`data_length + index_length`) dotazem přes
+    jeho option file. Další databázový stroj přinese vlastní dotaz."""
+    client = next((path for path in map(shutil.which, ENGINE_TOOLS[engine][0]) if path), None)
+    if client is None:
+        raise GatewayError("no database client is installed: " + ", ".join(ENGINE_TOOLS[engine][0]))
+    sql = (
+        "SELECT IFNULL(SUM(data_length + index_length), 0) FROM information_schema.TABLES "
+        "WHERE TABLE_SCHEMA = DATABASE()"
+    )
+    # `--defaults-file` musí být první přepínač.
+    argv = [client, f"--defaults-file={option_file_path}", "--batch", "--skip-column-names", "-e", sql, database]
+    try:
+        result = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300, check=False)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise GatewayError(f"cannot measure the database: {e}") from e
+    if result.returncode != 0:
+        raise GatewayError(
+            "cannot measure the database: " + (result.stderr.strip() or f"client exited with {result.returncode}")
+        )
+    try:
+        return int(result.stdout.strip().split(".")[0])
+    except ValueError:
+        raise GatewayError("cannot measure the database: unexpected answer of the client") from None
+
+
+def low_priority_prefix() -> list[str]:
+    """Balení nemá brzdit zdrojový systém."""
+    prefix = []
+    nice = shutil.which("nice")
+    if nice:
+        prefix += [nice, "-n", "10"]
+    ionice = shutil.which("ionice")
+    if ionice:
+        prefix += [ionice, "-c2", "-n7"]
+    return prefix
+
+
+def run_packer(argv: list[str], lock_fd: int) -> int:
+    """Stdout i stderr baliče jdou na stderr brány — klient je ukazuje jako
+    průběh, stdout brány nese jen výsledek. Balič dědí zámek zdroje: kdyby
+    bránu něco zabilo, zdroj zůstane zamčený, dokud balič neskončí."""
+    sys.stdout.flush()
+    sys.stderr.flush()
+    process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=2, stderr=2, pass_fds=(lock_fd,))
+    try:
+        return process.wait()
+    except BaseException:
+        process.terminate()
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+        raise
+
+
+def package_size(directory: str) -> tuple[int, int]:
+    files = total = 0
+    for dirpath, _, filenames in os.walk(directory):
+        for name in filenames:
+            files += 1
+            total += os.lstat(os.path.join(dirpath, name)).st_size
+    return files, total
+
+
+def op_pack(call: Call, registry: dict, config_dir: str, client: str, words: list[str]) -> None:
+    if len(words) != 2:
+        raise RequestError("usage: pack <code> (the profile of the packer on stdin)")
+    code = words[1]
+    record = allowed_source(call, registry, code, client)
+    profile = read_profile()
+    kind, source_id = parse_code(code)
+
+    option_file_path = cnf_path(config_dir, code)
+    if not os.path.isfile(option_file_path):
+        raise GatewayError(f"source {code} has no option file on the source server")
+    packer = packer_path(record["engine"])
+    if not os.path.isfile(packer):
+        raise GatewayError(f"the packer of engine '{record['engine']}' is missing on the source server")
+
+    source_dir = os.path.join(registry["spoolDir"], code)
+    os.makedirs(source_dir, mode=0o700, exist_ok=True)
+    with source_lock(source_dir) as lock_fd:
+        if lock_fd is None:
+            raise GatewayError(f"source {code} is being packed by another call — try again later")
+
+        # Předchozí balíky zdroje (i zbytky po zabitém balení).
+        for entry in os.listdir(source_dir):
+            if entry != LOCK_FILE:
+                remove_entry(os.path.join(source_dir, entry))
+
+        size = database_bytes(record["engine"], option_file_path, record["database"])
+        free = shutil.disk_usage(source_dir).free
+        if free < (size + 1) // 2:
+            raise GatewayError(
+                f"not enough free space in the spool: {free} bytes free, the database has {size} bytes "
+                "and at least half of that is needed"
+            )
+
+        package_id = (
+            datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + secrets.token_hex(3)
+        )
+        out = os.path.join(source_dir, package_id)
+        profile_path = os.path.join(source_dir, f".profile-{package_id}.json")
+
+        argv = low_priority_prefix() + python_argv() + [
+            packer,
+            "--defaults-file", option_file_path,
+            "--database", record["database"],
+            "--source-kind", kind,
+            "--source-id", source_id,
+            "--profile", profile_path,
+            "--out", out,
+        ]
+        if "attachmentsDir" in record:
+            argv += ["--attachments-dir", record["attachmentsDir"]]
+        if "name" in record:
+            argv += ["--source-name", record["name"]]
+        if "version" in record:
+            argv += ["--source-version", record["version"]]
+        if record.get("synthetic"):
+            argv.append("--synthetic")
+
+        print(f"Packing source {code} as package {package_id}…", file=sys.stderr)
+        try:
+            fd = os.open(profile_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "wb") as f:
+                f.write(profile)
+            exit_code = run_packer(argv, lock_fd)
+            if exit_code != 0:
+                raise GatewayError(f"the packer failed (exit {exit_code})")
+            if not is_package(out):
+                raise GatewayError("the packer left no package")
+        except BaseException:
+            # Rozpracovaný balík maže balič sám; tohle je pojistka.
+            shutil.rmtree(out, ignore_errors=True)
+            raise
+        finally:
+            with contextlib.suppress(OSError):
+                os.unlink(profile_path)
+
+        files, total = package_size(out)
+
+    print(json.dumps({"package": package_id, "path": f"pkg/{code}/{package_id}/", "files": files, "bytes": total}))
+
+
+def download_directory(call: Call, registry: dict, client: str, path: str) -> str:
+    """Adresář, který požadavek smí číst: balík ve spoolu, nebo kořen příloh
+    zdroje. Cesta s `..`, absolutní cesta i cokoli jiného neprojde."""
+    match = PKG_PATH_RE.fullmatch(path)
+    if match:
+        code = match.group(1)
+        allowed_source(call, registry, code, client)
+        package_id = require_package_id(match.group(2))
+        directory = os.path.join(registry["spoolDir"], code, package_id)
+        if not is_package(directory):
+            raise RequestError(f"package {package_id} of source {code} does not exist")
+        return directory
+
+    match = ATT_PATH_RE.fullmatch(path)
+    if match:
+        code = match.group(1)
+        record = allowed_source(call, registry, code, client)
+        directory = record.get("attachmentsDir")
+        if directory is None:
+            raise RequestError(f"source {code} has no attachments")
+        if not os.path.isdir(directory):
+            raise GatewayError(f"the attachments directory of source {code} does not exist on the source server")
+        return directory
+
+    raise RequestError("the path must be pkg/<code>/<package>/ or att/<code>/")
+
+
+def op_rsync(call: Call, registry: dict, config_dir: str, client: str, words: list[str]) -> None:
+    """Stažení balíku nebo příloh. Brána ověří tvar a cestu, cestu přepíše
+    na `.` a předá řízení `rrsync -ro <adresář>` — volby rsync hlídá on."""
+    # `--sender` = server posílá, tedy čtení ze zdroje.
+    if words[1:3] != ["--server", "--sender"]:
+        raise RequestError("only downloads are allowed (rsync --server --sender …)")
+    try:
+        dot = words.index(".", 3)
+    except ValueError:
+        raise RequestError("not an rsync download request") from None
+    options, paths = words[3:dot], words[dot + 1:]
+    if len(paths) != 1:
+        raise RequestError("exactly one path is allowed")
+    for option in options:
+        if not RSYNC_OPTION_RE.fullmatch(option):
+            raise RequestError("the request has an rsync option the gateway does not accept")
+        if option.split("=", 1)[0] in RSYNC_DENIED_OPTIONS:
+            raise RequestError(f"rsync option {option.split('=', 1)[0]} is not allowed")
+
+    directory = download_directory(call, registry, client, paths[0])
+    rrsync = shutil.which("rrsync")
+    if rrsync is None:
+        # Žádný záložní holý rsync — bez rrsync by klient nebyl omezený na adresář.
+        raise GatewayError("rrsync is not installed on the source server — nothing can be downloaded")
+
+    env = dict(os.environ)
+    env["SSH_ORIGINAL_COMMAND"] = " ".join(["rsync", "--server", "--sender"] + options + [".", "."])
+    call.log("download")
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os.execvpe(rrsync, ["rrsync", "-ro", directory], env)
+
+
+def op_clean(call: Call, registry: dict, config_dir: str, client: str, words: list[str]) -> None:
+    """Idempotentní: balík, který neexistuje, je v pořádku."""
+    if len(words) != 3:
+        raise RequestError("usage: clean <code> <package>")
+    code = words[1]
+    allowed_source(call, registry, code, client)
+    package_id = require_package_id(words[2])
+    directory = os.path.join(registry["spoolDir"], code, package_id)
+    removed = os.path.isdir(directory) and not os.path.islink(directory)
+    if removed:
+        shutil.rmtree(directory)
+    print(json.dumps({"package": package_id, "removed": removed}))
+
+
+OPERATIONS = {"hello": op_hello, "pack": op_pack, "rsync": op_rsync, "clean": op_clean}
+
+
+def raise_interrupted(signum, frame) -> None:
+    raise Interrupted()
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    os.umask(0o077)
+    # Klienta určuje řádek `authorized_keys`, požadavek ho nemění.
+    client = args.client if CLIENT_RE.fullmatch(args.client) else None
+    call = Call(client or "invalid")
+    try:
+        # Ukončení (zavřené spojení, kill) má uklidit dočasný profil a balič.
+        signal.signal(signal.SIGTERM, raise_interrupted)
+        signal.signal(signal.SIGHUP, raise_interrupted)
+        if client is None:
+            raise GatewayError("the forced command names an invalid client")
+        words = original_command()
+        operation = OPERATIONS.get(words[0])
+        if operation is None:
+            raise RequestError("unknown operation — the gateway knows hello, pack, clean and rsync downloads")
+        call.operation = words[0]
+
+        config_dir = config_dir_of(args)
+        registry = load_registry(config_dir)
+        sweep_spool(registry["spoolDir"])
+        operation(call, registry, config_dir, client, words)
+        sys.stdout.flush()
+    except RequestError as e:
+        call.log("refused")
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 2
+    except GatewayError as e:
+        call.log("failed")
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 1
+    except (Interrupted, KeyboardInterrupt):
+        call.log("interrupted")
+        with contextlib.suppress(OSError):
+            print("ERROR: interrupted", file=sys.stderr)
+        return 1
+    except OSError as e:
+        call.log("failed")
+        with contextlib.suppress(OSError):
+            print(f"ERROR: {e.strerror or e}", file=sys.stderr)
+        return 1
+    call.log("ok")
+    return 0
+
+
 # ── Příkazová řádka ──────────────────────────────────────────────────────
 
 
@@ -818,6 +1322,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     check = commands.add_parser("check", parents=[common], help="verify the prerequisites, the permissions and the keys")
     check.set_defaults(func=cmd_check)
+
+    serve = commands.add_parser("serve", parents=[common], help="forced command of a client key — not meant to be run by hand")
+    serve.add_argument("--client", required=True, help="client the key belongs to")
+    serve.set_defaults(func=cmd_serve)
 
     return parser
 
