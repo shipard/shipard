@@ -44,9 +44,11 @@ položka patří do jednoho **druhu** (`item_kind`), přebírá z něj svůj
 
 | Sloupec | Typ | Popis |
 |---|---|---|
-| `source_kind` | varchar(40), nullable | Klíč z [economy.items.sourceKinds](../config/sourceKinds.jsonc) — `manual`, `aiExtraction`, `import.oldShipard`, `import.csv`, `import.supplierCatalog` |
-| `source_ref` | varchar(60), nullable | Identifikátor ve zdroji — typicky ndx ve starém Shipardu, ID vendor katalogu, řádkové číslo CSV apod. |
-| `source_imported_at` | datetime, nullable | Čas posledního importu / synchronizace |
+| `source_kind` | enumString(40), nullable, `system` | Klíč z [economy.items.sourceKinds](../config/sourceKinds.jsonc) — `manual`, `aiExtraction`, `import.oldShipard`, `import.csv`, `import.supplierCatalog` |
+| `source_ref` | varchar(60), nullable, `system` | Identifikátor ve zdroji — typicky ndx ve starém Shipardu, ID vendor katalogu, řádkové číslo CSV apod. |
+
+Dvojice je kontrakt původu záznamu (#185 D70, `docs/table-definitions.md`
+→ Původ záznamu), index `idx_source`.
 
 Lineage sloupce vyplňuje `ItemApplier` (modul `core.exchange`) při apply
 canonical payloadu — viz [exchange-format-items.md §12](../../../../docs/exchange-format-items.md#12-lineage).
@@ -89,6 +91,7 @@ V UI je pole `item_type` vždy readOnly.
 | Index | Typ | Sloupce |
 |---|---|---|
 | `unq_code` | unique | `code` |
+| `idx_source` | index | `source_kind`, `source_ref` |
 | `idx_item_kind` | index | `item_kind` |
 | `idx_item_type` | index | `item_type` |
 | `idx_unit` | index | `unit` |

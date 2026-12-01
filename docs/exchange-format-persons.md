@@ -676,7 +676,6 @@ POST /api/v1/_exchange/persons/person/apply
   ├─ 8. Lineage update
   │      - base_persons_persons.source_kind        = source.kind
   │      - base_persons_persons.source_ref         = source.registryRef
-  │      - base_persons_persons.source_imported_at = now()
   │
   ├─ 9. COMMIT
   │
@@ -726,9 +725,12 @@ Nové sloupce v `base_persons_persons`:
 
 | Sloupec | Typ | Význam |
 |---------|-----|--------|
-| `source_kind` | `varchar(40) nullable` | Klíč z cfgItem `base.persons.sourceKinds` (`import.ares`, `import.shipardRegistry`, `manual`, …) |
-| `source_ref` | `varchar(60) nullable` | Identifikátor v daném registru. Často redundantní s `company_id`, ale může nést další info (např. ARES snapshot ID, timestamp verze). |
-| `source_imported_at` | `datetime nullable` | Čas posledního importu/sync. |
+| `source_kind` | `enumString(40) nullable`, `system` | Klíč z cfgItem `base.persons.sourceKinds` (`import.ares`, `import.shipardRegistry`, `manual`, …) |
+| `source_ref` | `varchar(60) nullable`, `system` | Identifikátor v daném registru. Často redundantní s `company_id`, ale může nést další info (např. ARES snapshot ID, timestamp verze). |
+
+Dvojice je **kontrakt původu záznamu** (#185 D70, `docs/table-definitions.md`
+→ Původ záznamu) s indexem `idx_source`. Čas importu se neukládá — sloupec
+`source_imported_at` zanikl, jen se zapisoval a nikdo ho nečetl.
 
 Reverse lookup z osoby → původ. Manuálně pořízené osoby mají `source_kind = NULL`
 (nebo `'manual'` podle preference; default `NULL`).

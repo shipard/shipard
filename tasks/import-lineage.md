@@ -1,6 +1,6 @@
 # Task: Převod — jednotný původ záznamu v tabulkách
 
-**Stav:** naplánováno — #185 D70, D77 (etapa 2)
+**Stav:** hotovo — 2026-12-01, #185 D70, D77 (etapa 2); `ds-upgrade` ověřen na dev serveru nad volným zdrojem dat se starým schématem (`vlm9-y…`): první běh přejmenoval a smazal staré sloupce a indexy, druhý nic; zbývá nasazení a reset zdrojů dat (člověk)
 
 **Issue:** #185 (D70, D71, D72, D75, D77)
 
@@ -189,6 +189,40 @@ Data se do dvojice nepřevádějí (D77). Krok jde po resetu všech zdrojů
 dat smazat, poznamenat k němu „smazat po resetu všech zdrojů dat
 (D77)“.
 
+## Odchylky od zadání
+
+- **Výjimky kontraktu (U1).** Čtyři tabulky nesly `source_kind` s jiným
+  významem už před kontraktem: `economy_accounting_journal`,
+  `economy_accbal_ledger`, `base_registry_documents`
+  a `imports_core_sources`. Nepřejmenovávají se (zásah do účtování
+  a saldokonta je mimo rozsah); kontraktní test je má jako vyjmenované
+  výjimky s důvodem a hlídá, že seznam nezastará. Seznam je v testu, ne
+  v `src/` — jádro nesmí jmenovat tabulku doplňku.
+- **`cfgItem` u `source_kind` (U1).** `enumString` ho vyžaduje vždy. Pět
+  nových tabulek a Odeslaná pošta sdílí nový `core.system.sourceKinds`;
+  doklady, osoby a položky si nechávají vlastní. Hodnota se proti
+  číselníku neověřuje.
+- **Index dokladů (U3).** `idx_source_ref` → `idx_source` podle kontraktu;
+  starý index přejmenuje krok U7 (zadání ho v U7 nejmenovalo).
+- **Krok U7** řeší i mezistav „starý i nový sloupec zároveň“ (zdroj dat,
+  na kterém proběhl `ds-upgrade` bez tohoto kroku): starý sloupec zahodí.
+  Změnu typu `source_kind` osob a položek (`varchar` → `enumString`)
+  neprovádí — srovná ji reset zdroje dat (tabulky nejsou v `keepOnReset`).
+- **Kódy chyb importu Odeslané pošty (U3):** `source_invalid`,
+  `source_kind_missing`, `source_kind_invalid`, `source_ref_missing`,
+  `source_ref_too_long` (pole `source`, `source.kind`, `source.ref`).
+  Validace je v modulu pošty — `core.mail` na `core.exchange` nezávisí.
+- **Dlouhý klíč (U2, U5).** `TargetCreator` ho odmítá až při skutečném
+  založení. Namapování na existující záznam původ nezapisuje, takže ho
+  dlouhý klíč nezastaví.
+- **Zobrazení původu (U6).** Rozšíření detailu neumí psát do Přehledu, proto
+  vlastní záložka **Převod**. Fiskální měsíce detail nemají — rozšíření je
+  nad sedmi tabulkami. Odkaz na položku mapy vidí každý, kdo vidí detail
+  (kontext rozšíření přihlášeného uživatele nezná); cílová sekce je jen
+  pro správce.
+- **Pořadí commitů.** Odchozí pošta (krok 3) šla před kontrakt, aby žádný
+  commit neměl kontraktní test červený.
+
 ## Mimo rozsah
 
 - Převést, Převést znovu, Reset oblasti a vlastnictví řádků (etapa 3)
@@ -252,14 +286,14 @@ dat smazat, poznamenat k němu „smazat po resetu všech zdrojů dat
 
 ## Hotovo když
 
-- [ ] kontrakt původu platí ve všech tabulkách, které ho mají, a hlídá ho
+- [x] kontrakt původu platí ve všech tabulkách, které ho mají, a hlídá ho
   test
-- [ ] cílové tabulky dnešních map a fiskální měsíce mají původ, mapa bez
+- [x] cílové tabulky dnešních map a fiskální měsíce mají původ, mapa bez
   něj neprojde pravidly
-- [ ] Odeslaná pošta používá dvojici místo `import_ref`, Odchozí pošta
+- [x] Odeslaná pošta používá dvojici místo `import_ref`, Odchozí pošta
   `origin_*`, `source_imported_at` je pryč
-- [ ] „založit v cíli“ zapisuje původ, detail ukazuje štítek „Převzato
+- [x] „založit v cíli“ zapisuje původ, detail ukazuje štítek „Převzato
   převodem“
-- [ ] `ds-upgrade` na starém schématu sloupce přejmenuje a smaže, na
+- [x] `ds-upgrade` na starém schématu sloupce přejmenuje a smaže, na
   čistém nic nedělá
-- [ ] testy prochází, dokumentace a hlavička tasku aktualizované
+- [x] testy prochází, dokumentace a hlavička tasku aktualizované

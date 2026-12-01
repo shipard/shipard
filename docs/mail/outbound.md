@@ -224,7 +224,7 @@ skrytá kopie se do hlaviček nepropisuje). Tělo ani přílohy se nemění.
 |-----|--------------|-----------|
 | `core_mail_outbox` | `state = sent`, `safety_action = redirected`, `safety_target` = adresa | `state = sent`, `safety_action = dropped` |
 | `core_mail_outbox_log` | skutečný transport; `smtp_response` začíná `mail safety: redirected to …` | transport `safety:<režim>` (`safety:drop`, `safety:allowlist`), SMTP se nevolá |
-| posluchač (`OutboxSourceListener`) | `sent` + `MailSafetyResult` | totéž |
+| posluchač (`OutboxOriginListener`) | `sent` + `MailSafetyResult` | totéž |
 | Odeslaná pošta ([sent.md](sent.md)) | štítek „Přesměrováno na …“ | štítek „Zachyceno — neodesláno“ |
 
 Zachycená zpráva končí jako **odeslaná**, ne jako chyba — aplikace se
@@ -338,9 +338,16 @@ záznamů je na provozovateli.
 
 ## Posluchač výsledku transportu
 
-Kdo do fronty zprávu zařadil a chce znát výsledek, zaregistruje se podle
-prefixu `source_ref`: `MailOutboxService::addSourceListener($prefix,
-OutboxSourceListener)`. Posluchač dostane `sent`, `failed` (vyčerpané
+Kdo zprávu do fronty zařadil, říkají sloupce `origin_module` (modul)
+a `origin_ref` (reference v modulu — `sentMessage:<id>`, `auth:<účel>:<id
+uživatele>`, `send-test`); v kódu `OutboundMessage::$originModule`
+/ `$originRef`. Není to původ záznamu: jména `source_*` patří jen kontraktu
+původu (`docs/table-definitions.md` → Původ záznamu, #185 D70), proto se
+sloupce fronty jmenují `origin_*`.
+
+Kdo chce znát výsledek, zaregistruje se podle
+prefixu `origin_ref`: `MailOutboxService::addOriginListener($prefix,
+OutboxOriginListener)`. Posluchač dostane `sent`, `failed` (vyčerpané
 pokusy) a `requeued` (`mail-outbox-retry`); mezistavy ne. U `sent` dostane
 i výsledek pojistky (`MailSafetyResult`) — „odesláno“ může znamenat
 přesměrováno nebo zachyceno. Chyba posluchače stav fronty nemění. Používá

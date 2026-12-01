@@ -22,6 +22,17 @@ Záznamy vznikají buď automaticky z `FiscalYearsProvisioner` při
 | `currency` | varchar(3) default `'czk'` | ISO 4217 lowercase. Sloupec je oddělený od ostatních číselníků měny, protože roky řeší přechod (např. CZK → EUR) per-rok |
 | `locked` | boolean default 0 | `true` = doklady spadající do tohoto období nelze editovat. Validace přijde s dokladovým systémem |
 
+### Skupina `lineage` — původ záznamu
+
+| Sloupec | Typ | Popis |
+|---|---|---|
+| `source_kind` | enumString(40) → `core.system.sourceKinds`, nullable, `system` | Druh zdroje — u řádku založeného převodníkem `import.<druh zdroje>` |
+| `source_ref` | varchar(60), nullable, `system` | Klíč ve zdroji |
+
+Kontrakt původu záznamu (#185 D70, `docs/table-definitions.md` → Původ
+záznamu). Řádek s původem patří převodníku importu, řádek bez původu lidem
+(D71); provisioner ani formulář původ nezapisují.
+
 ### Systémové (bez skupiny)
 
 | Sloupec | Typ | Popis |
@@ -31,6 +42,7 @@ Záznamy vznikají buď automaticky z `FiscalYearsProvisioner` při
 
 ## Indexy
 
+- `idx_source` na `source_kind, source_ref` — dohledání řádku podle původu
 - `unq_name` UNIQUE na `name`
 - `idx_dates` na `date_begin, date_end` — připravený lookup pro
   budoucí mapování doklad → fiskální rok podle účetního data

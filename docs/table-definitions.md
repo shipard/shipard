@@ -835,6 +835,66 @@ Sub-tabulka **bez** `order_pos` se přes `FormSubTable` nedá rozumně zobrazit 
 
 Pokud nová sub-tabulka potřebuje pořadí, **vždy `order_pos`**. Pokud má vlastní viewer s explicitně řízeným řazením, `sort_order` je tradiční volba pro `economy_codebooks_*`. Konvence napříč těmito dvěma kategoriemi není 100% sjednocená — nejde o problém kvůli oddělené roli, ale stojí za to ji znát při psaní nových tabulek.
 
+
+### Původ záznamu
+
+Odkud řádek pochází, říká dvojice sloupců **`source_kind`** (druh zdroje)
+a **`source_ref`** (klíč ve zdroji) — #185 D70. Tvar je ve všech tabulkách
+stejný:
+
+| Sloupec | Typ | Vlastnosti |
+|---|---|---|
+| `source_kind` | `enumString(40)` | nullable, `system: true`, skupina `lineage` |
+| `source_ref` | `varchar(60)` | nullable, `system: true`, skupina `lineage` |
+
+- **Index** `idx_source` nad (`source_kind`, `source_ref`), neunikátní.
+  Unikátní je jen tam, kde dvojice slouží jako klíč idempotence — dnes
+  Odeslaná pošta (`core_mail_sent_messages`, import zpráv).
+- **Číselník druhů** (`cfgItem` u `source_kind`) je věc tabulky — nese
+  popisky. Doklady, osoby a položky mají vlastní (`docs.core.sourceKinds`,
+  `base.persons.sourceKinds`, `economy.items.sourceKinds`), ostatní tabulky
+  sdílí `core.system.sourceKinds`. Hodnota se proti číselníku neověřuje:
+  druh bez položky v číselníku jen nemá popisek.
+- **Hodnoty.** Import a převodník zapisují `source_kind` =
+  `import.<druh zdroje>` (id konektoru, například `import.oldShipard`)
+  a `source_ref` = klíč hodnoty ve zdroji, jak ho používá konektor (ndx,
+  u účtů číslo účtu) — bez id konkrétního zdroje převodu (D75). Ostatní
+  druhy (`aiExtraction`, `isdoc`, `api`, `import.ares`, `setup.…`) nesou
+  to, co jim dává jejich cesta.
+- **Kdo sloupce plní.** Jsou systémové: formulář ani generické CRUD je
+  nezapíšou. Zapisuje je kód, který řádek převzal — applier výměnného
+  formátu, import, převodník (`TargetCreator`).
+- **Význam pro převod** (D71): řádek s původem z převodu patří převodníku,
+  řádek bez původu lidem. Cílová tabulka mapy převodníku proto původ nést
+  musí (`MapDefinitionRules`).
+- **Závislé řádky** (řádky dokladu, adresy osoby) původ nenesou — jdou se
+  svým nadřazeným záznamem.
+
+**Jiný význam pod těmito jmény není dovolený.** Tabulka, která má
+`source_kind` nebo `source_ref`, má oba v kontraktním tvaru a index nad
+dvojicí; sloupec s jiným významem dostane jiné jméno (fronta odchozí pošty
+má `origin_module` + `origin_ref` — kdo zprávu zařadil). Pravidlo drží
+`Shipard\Core\Database\RecordLineage` (`violations()`, `has()`,
+`importKind()`) a nad definicemi všech modulů i fixture modulů ho hlídá
+`RecordLineageContractTest`. Čtyři tabulky nesly `source_kind` s jiným
+významem už před kontraktem a test je má jako vyjmenované výjimky:
+
+| Tabulka | Co tam `source_kind` znamená |
+|---|---|
+| `economy_accounting_journal` | polymorfní zdroj zápisu deníku (doklad / bankovní transakce) |
+| `economy_accbal_ledger` | polymorfní zdroj saldo pohybu, kopie z deníku |
+| `base_registry_documents` | způsob vzniku dokumentu spisovny, povinný s výchozí hodnotou |
+| `imports_core_sources` | druh cizího systému zdroje převodu |
+
+Nová tabulka mezi výjimky nepatří.
+
+Tabulky s původem: `docs_core_heads`, `base_persons_persons`,
+`economy_items`, `core_mail_sent_messages`, `economy_codebooks_fiscal_years`,
+`economy_codebooks_fiscal_months`, `economy_codebooks_cost_centers`,
+`economy_codebooks_bank_accounts`, `economy_accounting_accounts`. Doklady
+vedle původu nesou i `imported` — to není původ, ale trvalý příznak
+dokladu převzatého v importním módu (`docs/document-system.md` § 8b).
+
 ---
 
 ## 10. Bezpečné změny při `ds-upgrade`
@@ -870,6 +930,16 @@ Jakékoliv jiné změny typu se ignorují — neprovádí se automaticky.
 | Zúžení typu (varchar kratší) | Ignoruje se |
 | Změna typu (varchar → int) | Ignoruje se |
 | Přebytečný index v DB | Ignoruje se |
+
+Přejmenování a mazání sloupců proto `ds-upgrade` sám neudělá. Jedinou
+výjimkou je jednorázový krok `LineageSchemaCleanup` před srovnáním schématu
+(#185 D70, D77): přejmenuje sloupce a index fronty odchozí pošty
+(`source_module` → `origin_module`, `source_ref` → `origin_ref`,
+`idx_source_ref` → `idx_origin_ref`), index původu u dokladů
+(`idx_source_ref` → `idx_source`) a smaže `import_ref` + `unq_import_ref`
+Odeslané pošty a `source_imported_at` osob a položek. Data nepřevádí, plán
+vychází ze skutečných sloupců a indexů (na čistém zdroji dat nic nedělá)
+a po resetu všech zdrojů dat se smaže.
 
 ---
 

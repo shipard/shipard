@@ -742,7 +742,6 @@ POST /api/v1/_exchange/items/item/apply
   ├─ 10. Lineage update
   │      - economy_items.source_kind        = source.kind
   │      - economy_items.source_ref         = source.registryRef
-  │      - economy_items.source_imported_at = now()
   │
   ├─ 11. COMMIT
   │
@@ -816,9 +815,12 @@ Nové sloupce v `economy_items` (column group `lineage`):
 
 | Sloupec | Typ | Význam |
 |---------|-----|--------|
-| `source_kind` | `varchar(40) nullable` | Klíč z cfgItem `economy.items.sourceKinds` (`import.oldShipard`, `import.csv`, `import.supplierCatalog`, `manual`, `aiExtraction`). |
-| `source_ref` | `varchar(60) nullable` | Identifikátor v daném zdroji. Pro `import.oldShipard` ndx ve starém Shipardu; pro `import.csv` např. řádkové číslo + jméno souboru. |
-| `source_imported_at` | `datetime nullable` | Čas posledního importu/sync. |
+| `source_kind` | `enumString(40) nullable`, `system` | Klíč z cfgItem `economy.items.sourceKinds` (`import.oldShipard`, `import.csv`, `import.supplierCatalog`, `manual`, `aiExtraction`). |
+| `source_ref` | `varchar(60) nullable`, `system` | Identifikátor v daném zdroji. Pro `import.oldShipard` ndx ve starém Shipardu; pro `import.csv` např. řádkové číslo + jméno souboru. |
+
+Dvojice je **kontrakt původu záznamu** (#185 D70, `docs/table-definitions.md`
+→ Původ záznamu) s indexem `idx_source`. Čas importu se neukládá — sloupec
+`source_imported_at` zanikl, jen se zapisoval a nikdo ho nečetl.
 
 Reverse lookup z položky → původ. Manuálně pořízené položky mají
 `source_kind = NULL` (nebo `'manual'` podle preference; default `NULL`).
@@ -841,8 +843,8 @@ Fáze 1 nepřidává lineage do sub-tabulky. Supplier code se vytváří buď
 z doc apply pipeline (známý lineage přes parent `docs_core_heads`) nebo
 z item apply pipeline (lineage je na parent `economy_items`). Tracking
 per-mapping není v Fázi 1 potřeba — kdyby se ukázalo, že troubleshooting
-"kde se vzal tento mapping" je častý, přidá se lineage skupina + `source_kind`
-/ `source_imported_at` později.
+"kde se vzal tento mapping" je častý, přidá se lineage skupina se
+`source_kind` + `source_ref` později.
 
 ## 13. Verzování
 

@@ -55,8 +55,8 @@ Služba odeslání přílohy zakládá přes `AttachmentService` **bez guardů**
 
 `SentMessageTransport::dispatch($id, $sendNow)` sestaví ze zprávy
 `OutboundMessage` — odesílatel se jménem, všichni v „Komu“, kopie, tělo,
-**přílohy zprávy** (v pořadí vzniku: PDF tisku první), `sourceModule:
-core.mail`, `sourceRef: sentMessage:<id>` — a zařadí ji do fronty. Zpráva
+**přílohy zprávy** (v pořadí vzniku: PDF tisku první), `originModule:
+core.mail`, `originRef: sentMessage:<id>` — a zařadí ji do fronty. Zpráva
 dostane `transport_state = queued` a `last_outbox_id`.
 
 `enqueue()` + `attempt()` jsou zvlášť pro volajícího s vlastní transakcí:
@@ -65,8 +65,8 @@ Kanál jiný než `email` = `LogicException` (datová schránka je zatím jen
 hodnota sloupce).
 
 **Zpětné propsání výsledku.** Fronta zůstává čistě transportní.
-`MailOutboxService::addSourceListener($prefix, OutboxSourceListener)` volá
-posluchače pro řádky, jejichž `source_ref` začíná prefixem, při:
+`MailOutboxService::addOriginListener($prefix, OutboxOriginListener)` volá
+posluchače pro řádky, jejichž `origin_ref` začíná prefixem, při:
 
 | Událost | Kdy | Zpráva |
 |---|---|---|
@@ -167,8 +167,14 @@ založí zprávu i s přílohami (D1). Služba `SentMessageImportService`
 `SentMessageStore::import()` vloží řádek tak, jak přišel (`created` ani
 transport nepřepisuje, na rozdíl od `create()`), přílohy jdou přes
 `AttachmentService` **bez guardů**; `SentMessageAttachmentGuard`
-i `SentMessageDocument` zůstávají beze změny — `import_ref` není
-v `MUTABLE_COLUMNS`, takže i jeho změna je `immutable`.
+i `SentMessageDocument` zůstávají beze změny — původ zprávy (`source_kind`,
+`source_ref`) není v `MUTABLE_COLUMNS`, takže i jeho změna je `immutable`.
+
+**Původ zprávy** (#185 D70): identitu ve zdrojovém systému nese kontraktní
+dvojice `source_kind` + `source_ref` (`docs/table-definitions.md` → Původ
+záznamu) — nahradila sloupec `import_ref`. Index `idx_source` je tu
+**unikátní**, protože dvojice je klíč idempotence importu. Zprávy vzniklé
+odesláním mají obě hodnoty NULL.
 
 ### Endpoint
 
@@ -177,7 +183,7 @@ v `MUTABLE_COLUMNS`, takže i jeho změna je `immutable`.
 | Autorizace | API klíč (`tokenType = api_key`), jinak 401 `UNAUTHORIZED` |
 | Tělo | `multipart/form-data`: pole `payload` = JSON objekt (kontrakt níže), soubory `attachments[]` v pořadí, ve kterém mají být u zprávy; název souboru z multipartu = název přílohy (`MultipartFiles::collect`) |
 | 201 `{id, created: true, attachments: N}` | zpráva založena |
-| 200 `{id, created: false}` | `import_ref` už existuje — nic nevzniklo, ani soubory; obsah se neporovnává (D2) |
+| 200 `{id, created: false}` | zpráva se stejným původem (`source.kind` + `source.ref`) už existuje — nic nevzniklo, ani soubory; obsah se neporovnává (D2) |
 | 400 `BAD_REQUEST` | chybí `payload`, nebo to není JSON objekt |
 | 422 `VALIDATION_ERROR` | porušený kontrakt, `details[{field, code}]` |
 | 403 `DS_READ_ONLY` | zdroj jen pro čtení — routa (`sentMessages/import`) nemá v `ReadOnlyPolicy` výjimku |
@@ -186,7 +192,9 @@ v `MUTABLE_COLUMNS`, takže i jeho změna je `immutable`.
 
 | Pole | Povinné | Pravidlo (kód chyby) |
 |---|---|---|
-| `import_ref` | ano | neprázdné (`required`), max 100 znaků (`too_long`); identita ve zdroji, `oldShipard:<ndx>` |
+| `source` | ano | objekt `{kind, ref}` ve tvaru výměnného formátu dokladů (jiný typ `source_invalid`, pole `source`) |
+| `source.kind` | ano | druh zdroje, `import.<druh zdroje>` (`import.oldShipard`); neprázdný (`source_kind_missing`), nejvýš 40 znaků ASCII bez mezer (`source_kind_invalid`) |
+| `source.ref` | ano | klíč zprávy ve zdroji (ndx); neprázdný (`source_ref_missing`), nejvýš 60 znaků (`source_ref_too_long`) |
 | `created` | ano | ISO 8601 (`required` / `invalid_datetime`); bez zóny = zóna serveru, se zónou se do ní převede |
 | `email_from` | ano | platná adresa (`required` / `invalid_email`) |
 | `email_from_name` | ne | ořez na 200 |
@@ -220,14 +228,16 @@ Odvozuje se, neposílá:
 
 ### Průběh a atomicita
 
-1. deduplikace `findByImportRef()` — shoda končí před validací i soubory;
-2. validace payloadu (`SentMessageImportException` → 422);
+1. validace bloku `source` a deduplikace `findBySource()` — shoda končí
+   před validací zbytku payloadu i soubory; shodu dává collation sloupců,
+   stejně jako unikátní index;
+2. validace zbytku payloadu (`SentMessageImportException` → 422);
 3. `NestedTransaction`: `store->import()`, přílohy v pořadí `$files`
    přes `AttachmentService::upload()` (stejný obsah dvakrát se uloží
    dvakrát — tak odešel), nula příloh je v pořádku;
 4. chyba → rollback a smazání už uložených souborů (vzor
    `RecordSendService::send()`); `Dibi\UniqueConstraintViolationException`
-   na `unq_import_ref` při souběhu → stejná odpověď jako deduplikace.
+   na `idx_source` při souběhu → stejná odpověď jako deduplikace.
 
 Testy: `SentMessageImportServiceTest` (kontrakt per pravidlo, transport,
 zóna, deduplikace, pořadí příloh, úklid), `SentMessageImportTest`

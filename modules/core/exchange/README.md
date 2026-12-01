@@ -274,7 +274,7 @@ V odpovědi:
 - `data.canonical._resolve.summary.status = "applied"`
 - `data.canonical._resolve.header.status = "matched"` s `matchedId = savedPersonId`
 - Sub-záznamy mají vyplněné `matchedId` (po insertu)
-- Sloupce `source_kind`, `source_ref`, `source_imported_at` v
+- Sloupce `source_kind`, `source_ref` v
   `base_persons_persons` vyplněné (lineage); UI editace bez `source.kind`
   v payloadu lineage zachová.
 
@@ -349,7 +349,7 @@ V odpovědi:
 - `data.canonical._resolve.kind.kindId`, `unit.unitId` — resolved FK ids
 - `supplierCodes[0].status = "canCreate"` → mapping byl INSERT IGNORE-d
   v rámci apply transakce; `supplierCode` a `supplierName` echo z payloadu
-- Sloupce `source_kind`, `source_ref`, `source_imported_at` v
+- Sloupce `source_kind`, `source_ref` v
   `economy_items` vyplněné (lineage); UI editace bez `source.kind` v payloadu
   lineage zachová.
 
@@ -487,8 +487,9 @@ formátem.
   `idx_doc_state` (oprava latentního bugu v existujícím
   `BankAccountResolver` filtru).
 - ✅ DB schema: `base_persons_persons` lineage skupina —
-  `source_kind` (varchar 40, cfgItem `base.persons.sourceKinds`),
-  `source_ref` (varchar 60), `source_imported_at` (datetime).
+  `source_kind` (enumString 40, cfgItem `base.persons.sourceKinds`),
+  `source_ref` (varchar 60) — kontrakt původu záznamu (#185 D70);
+  `source_imported_at` zanikl.
 - ✅ cfgItem `base.persons.sourceKinds` se 7 klíči (manual, aiExtraction,
   import.ares, import.rpo, import.handelsregister, import.shipardRegistry,
   import.csv).
@@ -531,8 +532,9 @@ formátem.
 ## Stav (Items Fáze 1)
 
 - ✅ DB schema: `economy_items` lineage skupina — `source_kind`
-  (varchar 40, cfgItem `economy.items.sourceKinds`), `source_ref`
-  (varchar 60), `source_imported_at` (datetime).
+  (enumString 40, cfgItem `economy.items.sourceKinds`), `source_ref`
+  (varchar 60) — kontrakt původu záznamu (#185 D70);
+  `source_imported_at` zanikl.
 - ✅ cfgItem `economy.items.sourceKinds` s 5 klíči (manual, aiExtraction,
   import.oldShipard, import.csv, import.supplierCatalog).
 - ✅ JSON Schema `shpd.items.item.v1.{json,jsonc}` + drift test

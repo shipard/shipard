@@ -67,9 +67,11 @@ Sloupce jsou organizovány do skupin:
 
 | Sloupec | Typ | Popis |
 |---|---|---|
-| `source_kind` | varchar(40), nullable | Klíč z [base.persons.sourceKinds](../config/sourceKinds.jsonc) — `manual`, `aiExtraction`, `import.ares`, `import.rpo`, `import.handelsregister`, `import.shipardRegistry`, `import.csv` |
-| `source_ref` | varchar(60), nullable | Identifikátor v zdrojovém registru — typicky IČO, ARES snapshot ID, RPO ID apod. |
-| `source_imported_at` | datetime, nullable | Čas posledního importu / synchronizace |
+| `source_kind` | enumString(40), nullable, `system` | Klíč z [base.persons.sourceKinds](../config/sourceKinds.jsonc) — `manual`, `aiExtraction`, `import.ares`, `import.rpo`, `import.handelsregister`, `import.shipardRegistry`, `import.csv` |
+| `source_ref` | varchar(60), nullable, `system` | Identifikátor v zdrojovém registru — typicky IČO, ARES snapshot ID, RPO ID apod. |
+
+Dvojice je kontrakt původu záznamu (#185 D70, `docs/table-definitions.md`
+→ Původ záznamu), index `idx_source`.
 
 Lineage sloupce vyplňuje `PersonApplier` (modul `core.exchange`) při apply
 canonical payloadu — viz [exchange-format-persons.md §13](../../../../docs/exchange-format-persons.md#13-lineage).
@@ -138,7 +140,7 @@ doklady, dokud vlastní firma není nastavená (kontrola v dokladovém modulu).
 
 ### Lineage (původ záznamu)
 
-Sloupce `source_kind`, `source_ref`, `source_imported_at` vyplňuje
+Sloupce `source_kind` a `source_ref` vyplňuje
 `PersonApplier` v modulu `core.exchange` při apply canonical payloadu —
 typicky při importu z ARES / RPO / vlastního Shipard registru nebo při
 periodické synchronizaci. Sloupce jsou volitelné — manuálně pořízené
@@ -153,6 +155,7 @@ předchozí hodnoty.
 | Index | Typ | Sloupce | Poznámka |
 |---|---|---|---|
 | `unq_person_id` | unique | `person_id` | Unikátní kód osoby |
+| `idx_source` | index | `source_kind`, `source_ref` | Dohledání podle původu záznamu |
 | `idx_full_name` | index | `full_name` | |
 | `idx_last_name` | index | `last_name` ASC, `first_name` ASC | Řazení podle příjmení |
 | `idx_company_id` | index | `company_id` | Vyhledávání podle IČO |

@@ -18,8 +18,20 @@ přes rodičovský fiskální rok. Každý rok má právě 14 měsíců
 | `locked_at` | datetime, nullable, system | Kdy byl měsíc zamčen; `FiscalMonthDocument` při `locked` 0→1, maže při 1→0. NULL ve strojovém kontextu |
 | `locked_by` | int, reference `core_system_users`, nullable, system | Kdo zamkl (uživatel requestu) |
 
+### Skupina `lineage` — původ záznamu
+
+| Sloupec | Typ | Popis |
+|---|---|---|
+| `source_kind` | enumString(40) → `core.system.sourceKinds`, nullable, `system` | Druh zdroje — u řádku založeného převodníkem `import.<druh zdroje>` |
+| `source_ref` | varchar(60), nullable, `system` | Klíč ve zdroji |
+
+Kontrakt původu záznamu (#185 D70, `docs/table-definitions.md` → Původ
+záznamu). Řádek s původem patří převodníku importu, řádek bez původu lidem
+(D71); měsíce jdou se svým rokem, původ tu připravuje převzetí měsíců ze zdroje (etapa 3).
+
 ## Indexy
 
+- `idx_source` na `source_kind, source_ref` — dohledání řádku podle původu
 - `idx_fiscal_year` na `fiscal_year, date_begin`
 - `idx_dates` na `date_begin, date_end` — lookup doklad → fiskální měsíc
   (`FiscalMonthLookup::monthIdForDate`)

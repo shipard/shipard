@@ -40,6 +40,17 @@ konkrétní účet.
 | `valid_to` | date NULL | Platnost do |
 | `sort_order` | smallint default 0 | Pořadí pro řazení ve výpisu |
 
+### Skupina `lineage` — původ záznamu
+
+| Sloupec | Typ | Popis |
+|---|---|---|
+| `source_kind` | enumString(40) → `core.system.sourceKinds`, nullable, `system` | Druh zdroje — u řádku založeného převodníkem `import.<druh zdroje>` |
+| `source_ref` | varchar(60), nullable, `system` | Klíč ve zdroji |
+
+Kontrakt původu záznamu (#185 D70, `docs/table-definitions.md` → Původ
+záznamu). Řádek s původem patří převodníku importu, řádek bez původu lidem
+(D71); provisioner ani formulář původ nezapisují.
+
 ### Systémové (bez skupiny)
 
 | Sloupec | Typ | Popis |
@@ -49,6 +60,7 @@ konkrétní účet.
 
 ## Indexy
 
+- `idx_source` na `source_kind, source_ref` — dohledání řádku podle původu
 - `unq_code` UNIQUE na `code`
 - `idx_sort_order` na `sort_order ASC, name ASC`
 - `idx_doc_state` na `docStateMain ASC, sort_order ASC`

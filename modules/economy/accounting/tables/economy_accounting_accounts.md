@@ -43,6 +43,17 @@ Modernizovaná obdoba staré tabulky `e10doc.debs.accounts` ze Starého Shipardu
 | `valid_to` | date NULL | Platnost do |
 | `is_system` | boolean default 0 | 1 = pochází ze standardní osnovy |
 
+### Skupina `lineage` — původ záznamu
+
+| Sloupec | Typ | Popis |
+|---|---|---|
+| `source_kind` | enumString(40) → `core.system.sourceKinds`, nullable, `system` | Druh zdroje — u řádku založeného převodníkem `import.<druh zdroje>` |
+| `source_ref` | varchar(60), nullable, `system` | Klíč ve zdroji |
+
+Kontrakt původu záznamu (#185 D70, `docs/table-definitions.md` → Původ
+záznamu). Řádek s původem patří převodníku importu, řádek bez původu lidem
+(D71); provisioner ani formulář původ nezapisují.
+
 ### Systémové (bez skupiny)
 
 | Sloupec | Typ | Popis |
@@ -53,6 +64,7 @@ Modernizovaná obdoba staré tabulky `e10doc.debs.accounts` ze Starého Shipardu
 
 ## Indexy
 
+- `idx_source` na `source_kind, source_ref` — dohledání řádku podle původu
 - `unq_number` UNIQUE na `number`
 - `idx_account_kind` na `account_kind`
 - `idx_level` na `account_level`

@@ -46,6 +46,10 @@ Konektor je třída s rozhraním
 
 - `id` je **druh zdroje** — `source.kind` z manifestu balíku surové vrstvy.
   Jeden druh má jeden konektor; dvě registrace jsou chyba kompilace.
+- Podle `id` se zapisuje **původ záznamu** (D70): řádek, který převodník
+  založí, nese `source_kind` = `import.<id>` (`import.oldShipard`)
+  a `source_ref` = klíč hodnoty ve zdroji (`SourceValue::$key`). Kontrakt
+  sloupců: [table-definitions.md](table-definitions.md) → Původ záznamu.
 - `ConfigCompiler` skládá registrace aktivních modulů do cfgItem
   `core.imports.connectors`. Id je neutrální schválně: jádro doplněk
   nejmenuje. Instance staví `ImportConnectors::fromConfig()`.
@@ -68,9 +72,13 @@ Třída vzniká bez argumentů konstruktoru, surovou vrstvu **jen čte** přes
 
 **`MapDefinition`**: `id` (`[a-z][a-zA-Z0-9]*`), `name` + `names` (cs / en),
 `order`, `targetTable`, `defaultPolicy`, `canCreate`, `proposeCreate`
-(vyžaduje `canCreate`), `optional`. Cílová tabulka musí existovat a mít
-`exchangeKey` — hlídá `MapDefinitionRules::violations()`, bez splnění obnova
-neproběhne. Totéž má volat test konektoru.
+(vyžaduje `canCreate`), `optional`. Cílová tabulka musí existovat, mít
+`exchangeKey` a **umět nést původ záznamu** (`source_kind` + `source_ref`
+v kontraktním tvaru, D70 — `RecordLineage::has()`) — hlídá
+`MapDefinitionRules::violations()`, bez splnění obnova neproběhne. Totéž má
+volat test konektoru. Původ dnes nesou fiskální roky a měsíce, účty,
+střediska, vlastní bankovní účty, osoby, položky a doklady; další tabulka
+ho dostane s oblastí, která ji začne plnit.
 
 **Volitelná mapa** (`optional: true`, výchozí `false`, D41) je mapa, kterou
 jde v úvodním nastavení zdroje vypnout — typicky dimenze: střediska, později
@@ -82,7 +90,7 @@ vypnutí je rozhodnutí člověka, ne výchozí stav (hlídá `MapDefinitionRule
 
 | Pole | Význam |
 |------|--------|
-| `key` | klíč hodnoty ve zdroji, do 100 znaků, v mapě unikátní (porovnává se binárně) |
+| `key` | klíč hodnoty ve zdroji, do 100 znaků, v mapě unikátní (porovnává se binárně). U hodnoty, kterou jde založit v cíli, **nejvýš 60 znaků** — klíč se zapisuje jako `source_ref` založeného záznamu |
 | `label` | popis pro člověka, např. `518100 — Ostatní služby` |
 | `stats` | `SourceStats`: `count`, `amount`, `firstUse`, `lastUse` **v období**; `countTotal`, `lastUseTotal` za celou historii |
 | `sameCodeCandidate` | hodnota přirozeného klíče cíle, kterou by měl stejný kód, nebo `null` |
@@ -283,9 +291,29 @@ ukládá jen číselné id, proto tu není.
 - Existuje-li už záznam se stejným přirozeným klíčem, nic se nezakládá, jen
   se namapuje, a akce to řekne.
 - Po úspěchu má položka `action = map` a `target_ref = @nový klíč`.
+- Založený záznam nese **původ** (D70): `source_kind` = `import.<druh
+  zdroje>` a `source_ref` = klíč položky (`source_key`). Hodnoty původu
+  dává převodník, ne `createValues` konektoru. Záznam, který už existoval,
+  původ nedostává — patří dál lidem (D71); jeho převzetí do správy
+  převodníku řeší Převést znovu.
+- Klíč položky delší než 60 znaků se do `source_ref` nevejde: založení se
+  odmítne (`create.keyTooLong`) a nic nevznikne. Namapování na existující
+  záznam takový klíč nezastaví — původ se při něm nezapisuje.
 
-Založený záznam je **nastavení** nového zdroje dat. Které tabulky nastavení
-přestavba zachová, řeší task přestavby.
+### Původ v detailu záznamu (D70)
+
+`Ui\LineageDetailExtension` (`detailExtensions` nad fiskálními roky,
+středisky, vlastními účty, účty, osobami, položkami a doklady — fiskální
+měsíce detail nemají, Odeslaná pošta štítek nenese): záznam, jehož
+`source_kind` je `import.<druh>` některého zdroje převodu tohoto zdroje
+dat, má v hlavičce štítek **Převzato převodem** a záložku **Převod** se
+zdrojem převodu, klíčem ve zdroji a odkazem na položku mapy (`open_viewer`
+na `imports.core.mapEntries`). Položka se hledá podle mapy s cílovou
+tabulkou a klíče; bez ní záložka odkaz nemá. Původ z jiné cesty
+(`import.ares`, `aiExtraction`, `api`…) ani záznam bez původu štítek nemá.
+Odkaz vede do sekce jen pro správce — kontext rozšíření přihlášeného
+uživatele nezná, takže ho vidí každý, kdo vidí detail. Jádro sloupce jen
+nese.
 
 ## 7. Obrazovky
 
@@ -583,8 +611,9 @@ převod přijde v etapě 3.
 ### Co přežije přestavbu (D71)
 
 Přežití přestavby je **vlastnost řádku**: řádek s původem patří převodníku,
-řádek bez původu lidem. Původ záznamu (`source_kind`, `source_ref`) přijde
-v etapě 2 (D70) a nástroje Převést znovu a Reset oblasti v etapě 3 (D72).
+řádek bez původu lidem. Původ záznamu (`source_kind`, `source_ref`, D70)
+zapisuje „založit v cíli“ (§ 6); nástroje Převést znovu a Reset oblasti
+přijdou v etapě 3 (D72).
 Dřívější rozdělení „nastavení × převedená data“ a `--keep` tabulek
 nastavení (D29) neplatí.
 
@@ -639,8 +668,9 @@ nezaložené a seznam položek je ukáže červeně.
   (`Bridge/BridgeComposerTest` — všechny akce a stavy, skupiny, kontroly,
   zobrazení `issues`), deklarace doplňku a shoda katalogů textů
   s fallbacky v PHP.
-- `tests/Integration/Imports/MapRefreshTest`, `MapDecisionsTest`,
-  `ImportUiTest`, `ImportOverviewTest` (další krok v jednotlivých stavech,
+- `tests/Integration/Imports/MapRefreshTest`, `MapDecisionsTest`
+  (i zápis původu při „založit v cíli“, odmítnutý dlouhý klíč a štítek
+  Převzato převodem v detailu), `ImportUiTest`, `ImportOverviewTest` (další krok v jednotlivých stavech,
   taby Roky a Mapy, detail bez snímku, bez konektoru a při chybě
   konektoru), `SourceSetupTest` (úvodní nastavení včetně vrácení transakce),
   `ConversionStatusItemTest` (položka stavového řádku: zamčený zdroj

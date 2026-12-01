@@ -14,6 +14,9 @@
 - **převodník** (D23, D29–D35, D38) — konektory cizích systémů, mapy hodnot
   zdroje na záznamy zdroje dat, návrhy a jejich schvalování v sekci
   **Import dat**,
+- **původ záznamu** (D70, D71) — záznam založený převodníkem nese
+  `source_kind` = `import.<druh zdroje>` a `source_ref` = klíč ve zdroji;
+  v detailu má štítek **Převzato převodem**,
 - **převodní můstek účtů** (D43) — report nad surovou vrstvou a mapami:
   obraty starých účtů seskupené podle nového účtu.
 
@@ -36,7 +39,7 @@ převodu), `tasks/import-status-item.md` (stavový řádek),
 `tasks/raw-export-gateway.md` (brána pro automatický přenos snímku),
 `tasks/raw-transport-core.md` (přenos, párování a `raw-fetch`),
 `tasks/import-fetch-job.md` (načtení snímku z aplikace jako úloha na
-pozadí).
+pozadí), `tasks/import-lineage.md` (původ záznamu).
 Specifikace:
 [docs/raw-layer.md](../../../docs/raw-layer.md) a
 [docs/import-converter.md](../../../docs/import-converter.md). Postup jednoho
@@ -225,6 +228,16 @@ převáděného roku); úloha na pozadí přijde s přestavbou (D37). Změřeno
 druhá 1,0 s, po změně prvního roku 1,2 s. Na skutečném zdroji rozhoduje
 hlavně dotaz konektoru v `sourceValues()`.
 
+**Původ záznamu v detailu.** `Ui\LineageDetailExtension` (`detailExtensions`)
+přidává do detailu fiskálních roků, středisek, vlastních účtů, účtů, osob,
+položek a dokladů štítek **Převzato převodem** a záložku **Převod** (zdroj
+převodu, klíč ve zdroji, odkaz na položku mapy) — jen u záznamu, jehož
+`source_kind` je `import.<druh>` některého zdroje převodu ve zdroji dat.
+Původ zapisuje „založit v cíli“ (`Maps\TargetCreator`); cílová tabulka
+mapy ho musí umět nést (`MapDefinitionRules`). Kontrakt sloupců:
+`docs/table-definitions.md` → Původ záznamu, chování:
+`docs/import-converter.md` § 6.
+
 **Převodní můstek účtů.** Report `imports.core.accountBridge` ve skupině
 Reporty sekce Import dat, jen pro správce (`adminOnly`): obraty starých
 účtů v období seskupené podle nového účtu, se stavem položky mapy a druhem
@@ -331,7 +344,7 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
 ## Co přijde
 
 Převod dat (osoby, doklady, počáteční stavy) po oblastech, Převést znovu
-a Reset oblasti, původ záznamu, Dokončit převod a náhled
+a Reset oblasti (srovnání řádků podle původu), Dokončit převod a náhled
 převodu jako úlohy na pozadí, obraty účtů v konektoru starého Shipardu
 (privátní modul), AI návrhy do map, pravidla
 a výjimky map, vlastní obrazovky přehledu, převzetí příloh hardlinkem do
