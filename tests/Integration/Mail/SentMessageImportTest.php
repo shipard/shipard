@@ -14,12 +14,13 @@ use Shipard\Tests\Integration\IntegrationTestCase;
 /**
  * Import odeslané zprávy ze starého systému nad skutečnou databází (#104
  * D1–D4): zpráva s přílohami v jedné transakci, zachovaný čas, odvozený
- * transport, deduplikace podle `import_ref` a odmítnutý payload bez stopy.
+ * transport, deduplikace podle původu (`source.kind` + `source.ref`, #185
+ * D70) a odmítnutý payload bez stopy.
  *
  * Celý test běží v transakci, kterou `onTearDown` vrátí; soubory příloh
  * jdou do dočasného adresáře testu (`dsPath`), ne do skutečného `att/`.
  * Spustitelné s `SHIPARD_INTEGRATION_DS_PATH=/opt/shipard/data-sources/<id>`
- * nad zdrojem po `ds-upgrade` (sloupec `import_ref`).
+ * nad zdrojem po `ds-upgrade` (sloupce `source_kind` + `source_ref`).
  */
 class SentMessageImportTest extends IntegrationTestCase
 {
@@ -28,7 +29,9 @@ class SentMessageImportTest extends IntegrationTestCase
 
     private SentMessageImportService $service;
     private SentMessageStore $store;
-    private string $importRef;
+    private const SOURCE_KIND = 'import.itSentImp';
+
+    private string $sourceRef;
     private int $targetRow = 0;
     private ?int $personId = null;
     private ?int $userId = null;
@@ -41,8 +44,8 @@ class SentMessageImportTest extends IntegrationTestCase
             $this->markTestSkipped('DS nemá modul core.mail s Odeslanou poštou.');
         }
         $columns = $this->db->getTableColumns(SentMessageStore::TABLE);
-        if (!isset($columns['import_ref'])) {
-            $this->markTestSkipped('DS nemá sloupec import_ref — spusť ds-upgrade.');
+        if (!isset($columns['source_ref'])) {
+            $this->markTestSkipped('DS nemá sloupec source_ref — spusť ds-upgrade.');
         }
         $target = $this->db->fetchRow('SELECT [id] FROM [docs_core_heads] ORDER BY [id] LIMIT 1');
         if ($target === null) {
@@ -57,7 +60,7 @@ class SentMessageImportTest extends IntegrationTestCase
         $this->personId  = $person === null ? null : (int) $person['id'];
         $user            = $this->db->fetchRow('SELECT [id] FROM [core_system_users] ORDER BY [id] LIMIT 1');
         $this->userId    = $user === null ? null : (int) $user['id'];
-        $this->importRef = 'IT-SENTIMP:' . bin2hex(random_bytes(4));
+        $this->sourceRef = 'IT-SENTIMP:' . bin2hex(random_bytes(4));
 
         $this->store   = new SentMessageStore($this->db);
         $this->service = new SentMessageImportService(
@@ -79,7 +82,7 @@ class SentMessageImportTest extends IntegrationTestCase
     private function payload(array $overrides = []): array
     {
         return $overrides + [
-            'import_ref'       => $this->importRef,
+            'source'           => ['kind' => self::SOURCE_KIND, 'ref' => $this->sourceRef],
             'created'          => '2021-06-01 09:12:33',
             'email_from'       => 'fakturace@firma.example',
             'email_from_name'  => 'IT-SENTIMP Firma s.r.o.',
@@ -127,7 +130,8 @@ class SentMessageImportTest extends IntegrationTestCase
 
         $row = $this->store->get($result->id);
         $this->assertNotNull($row);
-        $this->assertSame($this->importRef, $row['import_ref']);
+        $this->assertSame(self::SOURCE_KIND, $row['source_kind']);
+        $this->assertSame($this->sourceRef, $row['source_ref']);
         $this->assertSame('import', $row['send_trigger']);
         $this->assertSame('sent', $row['transport_state']);
         $this->assertSame(1, (int) $row['send_count']);
@@ -169,6 +173,20 @@ class SentMessageImportTest extends IntegrationTestCase
         $this->assertSame('IT-SENTIMP Faktura 2160011', $this->store->get($first->id)['subject']);
     }
 
+    public function testSameRefOfAnotherSourceKindIsAnotherMessage(): void
+    {
+        $first = $this->service->import($this->payload(), [], $this->userId);
+        $other = $this->service->import(
+            $this->payload(['source' => ['kind' => 'import.itSentImpOther', 'ref' => $this->sourceRef]]),
+            [],
+            $this->userId,
+        );
+
+        $this->assertTrue($first->created);
+        $this->assertTrue($other->created);
+        $this->assertNotSame($first->id, $other->id);
+    }
+
     public function testMessageWithoutRecipientHasUnknownTransport(): void
     {
         $result = $this->service->import($this->payload(['email_to' => [], 'email_cc' => null]), [], $this->userId);
@@ -193,7 +211,7 @@ class SentMessageImportTest extends IntegrationTestCase
             $this->assertSame('not_found', $e->errorCode);
         }
 
-        $this->assertNull($this->store->findByImportRef($this->importRef));
+        $this->assertNull($this->store->findBySource(self::SOURCE_KIND, $this->sourceRef));
         foreach ($files as $file) {
             // Dočasné soubory požadavku zůstaly volajícímu.
             $this->assertFileExists($file['tmp_name']);

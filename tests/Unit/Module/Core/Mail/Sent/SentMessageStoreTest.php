@@ -66,7 +66,8 @@ class SentMessageStoreTest extends TestCase
             'sent_at'         => '2021-06-01 09:00:00',
             'send_count'      => 1,
             'send_trigger'    => 'import',
-            'import_ref'      => 'oldShipard:4711',
+            'source_kind'     => 'import.oldShipard',
+            'source_ref'      => '4711',
             'created'         => '2021-06-01 09:00:00',
             'docState'        => 70,
         ];
@@ -76,16 +77,19 @@ class SentMessageStoreTest extends TestCase
         $this->assertSame(['core_mail_sent_messages', $fields], $captured);
     }
 
-    public function testFindByImportRefReturnsIdOrNull(): void
+    public function testFindBySourceReturnsIdOrNull(): void
     {
         $db = $this->createMock(DataSourceConnection::class);
         $db->method('fetchSingle')->willReturnCallback(
-            static fn (string $sql, string $table, string $ref): ?int => $ref === 'oldShipard:4711' ? 12 : null,
+            static fn (string $sql, string $table, string $kind, string $ref): ?int
+                => $kind === 'import.oldShipard' && $ref === '4711' ? 12 : null,
         );
         $store = new SentMessageStore($db);
 
-        $this->assertSame(12, $store->findByImportRef('oldShipard:4711'));
-        $this->assertNull($store->findByImportRef('oldShipard:9999'));
+        $this->assertSame(12, $store->findBySource('import.oldShipard', '4711'));
+        $this->assertNull($store->findBySource('import.oldShipard', '9999'));
+        // Stejný klíč jiného druhu zdroje je jiná zpráva.
+        $this->assertNull($store->findBySource('import.other', '4711'));
     }
 
     public function testMarkSentCountsEverySendButStateFollowsLastOutboxRow(): void

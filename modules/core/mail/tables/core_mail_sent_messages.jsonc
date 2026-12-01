@@ -48,6 +48,12 @@
             "name": "Status",
             "name:cs": "Stav",
             "name:en": "Status"
+        },
+        {
+            "id": "lineage",
+            "name": "Lineage",
+            "name:cs": "Původ záznamu",
+            "name:en": "Lineage"
         }
     ],
 
@@ -306,18 +312,33 @@
             "nullable": false,
             "group": "status"
         },
-        // Identita zprávy ve zdrojovém systému u importované zprávy
-        // (`oldShipard:<ndx>`, #104 D2); u zpráv vzniklých odesláním NULL.
-        // Unikátní index — opakovaný import téže zprávy vrátí tu existující.
+        // Původ záznamu (#185 D70, kontrakt v docs/table-definitions.md →
+        // Původ záznamu): identita importované zprávy ve zdrojovém systému
+        // (`import.oldShipard` + ndx, #104 D2); u zpráv vzniklých odesláním
+        // NULL. Index je tu unikátní — opakovaný import téže zprávy vrátí
+        // tu existující.
         {
-            "id": "import_ref",
-            "name": "Import reference",
-            "name:cs": "Reference importu",
-            "name:en": "Import reference",
-            "type": "varchar",
-            "length": 100,
+            "id": "source_kind",
+            "name": "Source kind",
+            "name:cs": "Druh zdroje",
+            "name:en": "Source kind",
+            "type": "enumString",
+            "length": 40,
+            "cfgItem": "core.system.sourceKinds",
             "nullable": true,
-            "group": "status"
+            "system": true,
+            "group": "lineage"
+        },
+        {
+            "id": "source_ref",
+            "name": "Source reference",
+            "name:cs": "Identifikátor ve zdroji",
+            "name:en": "Source reference",
+            "type": "varchar",
+            "length": 60,
+            "nullable": true,
+            "system": true,
+            "group": "lineage"
         },
         {
             "id": "created",
@@ -393,10 +414,11 @@
             ]
         },
         {
-            "id": "unq_import_ref",
+            "id": "idx_source",
             "type": "unique",
             "columns": [
-                {"column": "import_ref"}
+                {"column": "source_kind"},
+                {"column": "source_ref"}
             ]
         }
     ]

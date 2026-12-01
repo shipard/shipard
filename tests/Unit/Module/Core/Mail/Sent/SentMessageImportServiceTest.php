@@ -114,7 +114,7 @@ class SentMessageImportServiceTest extends TestCase
     private function payload(array $overrides = []): array
     {
         return $overrides + [
-            'import_ref'       => 'oldShipard:4711',
+            'source'           => ['kind' => 'import.oldShipard', 'ref' => '4711'],
             'created'          => '2024-03-05 10:15:00',
             'email_from'       => 'fakturace@firma.example',
             'email_from_name'  => 'Naše firma s.r.o.',
@@ -146,8 +146,16 @@ class SentMessageImportServiceTest extends TestCase
         $tooLongList = array_map(static fn (int $i): string => sprintf('prijemce-%03d@odberatel.example', $i), range(1, 80));
 
         return [
-            'import_ref chybí'                 => [['import_ref' => '  '], 'import_ref', 'required'],
-            'import_ref přes 100 znaků'        => [['import_ref' => str_repeat('x', 101)], 'import_ref', 'too_long'],
+            'source chybí'                     => [['source' => null], 'source.kind', 'source_kind_missing'],
+            'source není objekt'               => [['source' => 'oldShipard:4711'], 'source', 'source_invalid'],
+            'source je seznam'                 => [['source' => ['import.oldShipard', '4711']], 'source', 'source_invalid'],
+            'source.kind chybí'                => [['source' => ['ref' => '4711']], 'source.kind', 'source_kind_missing'],
+            'source.kind prázdný'              => [['source' => ['kind' => '  ', 'ref' => '4711']], 'source.kind', 'source_kind_missing'],
+            'source.kind přes 40 znaků'        => [['source' => ['kind' => 'import.' . str_repeat('x', 34), 'ref' => '4711']], 'source.kind', 'source_kind_invalid'],
+            'source.kind s diakritikou'        => [['source' => ['kind' => 'import.starý', 'ref' => '4711']], 'source.kind', 'source_kind_invalid'],
+            'source.ref chybí'                 => [['source' => ['kind' => 'import.oldShipard']], 'source.ref', 'source_ref_missing'],
+            'source.ref prázdný'               => [['source' => ['kind' => 'import.oldShipard', 'ref' => '  ']], 'source.ref', 'source_ref_missing'],
+            'source.ref přes 60 znaků'         => [['source' => ['kind' => 'import.oldShipard', 'ref' => str_repeat('x', 61)]], 'source.ref', 'source_ref_too_long'],
             'created chybí'                    => [['created' => null], 'created', 'required'],
             'created není datum'               => [['created' => 'včera'], 'created', 'invalid_datetime'],
             'created má špatný měsíc'          => [['created' => '2024-13-05 10:00:00'], 'created', 'invalid_datetime'],
@@ -175,7 +183,7 @@ class SentMessageImportServiceTest extends TestCase
     #[DataProvider('contractViolations')]
     public function testContractViolationIsRejectedWithFieldAndCode(array $overrides, string $field, string $code): void
     {
-        $this->store->method('findByImportRef')->willReturn(null);
+        $this->store->method('findBySource')->willReturn(null);
 
         try {
             $this->service($this->config())->import($this->payload($overrides), $this->files(), self::API_USER);
@@ -192,7 +200,7 @@ class SentMessageImportServiceTest extends TestCase
 
     public function testMessageWithRecipientsIsStoredAsSentAtCreationTime(): void
     {
-        $this->store->method('findByImportRef')->willReturn(null);
+        $this->store->method('findBySource')->willReturn(null);
 
         $result = $this->service($this->config())->import($this->payload(), [], self::API_USER);
 
@@ -201,7 +209,9 @@ class SentMessageImportServiceTest extends TestCase
         $this->assertSame(0, $result->attachments);
 
         $row = $this->imported[0];
-        $this->assertSame('oldShipard:4711', $row['import_ref']);
+        $this->assertSame('import.oldShipard', $row['source_kind']);
+        $this->assertSame('4711', $row['source_ref']);
+        $this->assertArrayNotHasKey('import_ref', $row);
         $this->assertSame('import', $row['send_trigger']);
         $this->assertSame('email', $row['channel']);
         // Transport odvozený (D4): s adresou zpráva odešla v okamžiku vzniku.
@@ -231,7 +241,7 @@ class SentMessageImportServiceTest extends TestCase
 
     public function testMessageWithoutRecipientsHasUnknownTransport(): void
     {
-        $this->store->method('findByImportRef')->willReturn(null);
+        $this->store->method('findBySource')->willReturn(null);
 
         $this->service()->import($this->payload(['email_to' => [], 'subject' => '  ', 'created_by' => null]), [], self::API_USER);
 
@@ -248,7 +258,7 @@ class SentMessageImportServiceTest extends TestCase
 
     public function testOptionalFieldsAreTrimmedAndStatesMapWithoutConfig(): void
     {
-        $this->store->method('findByImportRef')->willReturn(null);
+        $this->store->method('findBySource')->willReturn(null);
 
         $this->service()->import($this->payload([
             'email_from_name' => str_repeat('N', 250),
@@ -278,13 +288,13 @@ class SentMessageImportServiceTest extends TestCase
 
     public function testCreatedWithZoneIsConvertedToServerTime(): void
     {
-        $this->store->method('findByImportRef')->willReturn(null);
+        $this->store->method('findBySource')->willReturn(null);
         $previous = date_default_timezone_get();
         date_default_timezone_set('Europe/Prague');
 
         try {
             $this->service()->import($this->payload(['created' => '2024-03-05T10:15:00+00:00']), [], self::API_USER);
-            $this->service()->import($this->payload(['import_ref' => 'oldShipard:4712', 'created' => '2024-07-05T10:15:00']), [], self::API_USER);
+            $this->service()->import($this->payload(['source' => ['kind' => 'import.oldShipard', 'ref' => '4712'], 'created' => '2024-07-05T10:15:00']), [], self::API_USER);
         } finally {
             date_default_timezone_set($previous);
         }
@@ -294,9 +304,9 @@ class SentMessageImportServiceTest extends TestCase
         $this->assertSame('2024-07-05 10:15:00', $this->imported[1]['created']);
     }
 
-    public function testExistingImportRefReturnsMessageWithoutWriting(): void
+    public function testExistingSourceReturnsMessageWithoutWriting(): void
     {
-        $this->store->method('findByImportRef')->with('oldShipard:4711')->willReturn(12);
+        $this->store->method('findBySource')->with('import.oldShipard', '4711')->willReturn(12);
         $this->dibi->expects($this->never())->method('begin');
 
         $result = $this->service()->import($this->payload(), $this->files(), self::API_USER);
@@ -310,7 +320,7 @@ class SentMessageImportServiceTest extends TestCase
 
     public function testAttachmentsAreStoredInRequestOrderWithinTheTransaction(): void
     {
-        $this->store->method('findByImportRef')->willReturn(null);
+        $this->store->method('findBySource')->willReturn(null);
         $this->dibi->expects($this->once())->method('begin');
         $this->dibi->expects($this->once())->method('commit');
         $this->dibi->expects($this->never())->method('rollback');
@@ -328,7 +338,7 @@ class SentMessageImportServiceTest extends TestCase
 
     public function testAttachmentsWithoutAuthorInPayloadBelongToApiUser(): void
     {
-        $this->store->method('findByImportRef')->willReturn(null);
+        $this->store->method('findBySource')->willReturn(null);
 
         $this->service()->import($this->payload(['created_by' => null]), $this->files(1), self::API_USER);
 
@@ -337,7 +347,7 @@ class SentMessageImportServiceTest extends TestCase
 
     public function testFailedAttachmentRollsBackAndRemovesStoredFiles(): void
     {
-        $this->store->method('findByImportRef')->willReturn(null);
+        $this->store->method('findBySource')->willReturn(null);
         $attachments = $this->createMock(AttachmentService::class);
         $stored      = tempnam(sys_get_temp_dir(), 'shpd-import-test-');
         $this->storedFiles[] = $stored;
@@ -363,7 +373,7 @@ class SentMessageImportServiceTest extends TestCase
     public function testConcurrentDuplicateIsReportedAsExistingMessage(): void
     {
         $store = $this->createMock(SentMessageStore::class);
-        $store->method('findByImportRef')->willReturnOnConsecutiveCalls(null, 12);
+        $store->method('findBySource')->willReturnOnConsecutiveCalls(null, 12);
         $store->method('import')->willThrowException(new \Dibi\UniqueConstraintViolationException('Duplicate entry'));
         $this->dibi->expects($this->once())->method('rollback');
 

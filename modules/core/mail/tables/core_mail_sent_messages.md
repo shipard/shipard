@@ -53,7 +53,7 @@ Ručně ji založit nejde a fyzicky se nemaže.
 | Sloupec | Typ | Popis |
 |---|---|---|
 | `send_trigger` | enumString(10) → `core.mail.sendTriggers` | `manual` / `cli` / `import` (zpráva převzatá ze starého systému, #104 D2), rezerva `batch` |
-| `import_ref` | varchar(100), nullable, unikátní | Identita zprávy ve zdrojovém systému (`oldShipard:<ndx>`); u zpráv vzniklých odesláním NULL. Opakovaný import téže zprávy vrátí tu existující |
+| `source_kind`, `source_ref` | enumString(40) → `core.system.sourceKinds`, varchar(60); nullable, `system` | Původ záznamu (#185 D70, kontrakt v `docs/table-definitions.md` → Původ záznamu): druh zdroje a identita zprávy ve zdrojovém systému (`import.oldShipard` + ndx). U zpráv vzniklých odesláním NULL. Opakovaný import se stejnou dvojicí vrátí existující zprávu |
 | `created`, `created_by`, `modified` | | U importu čas a autor ze zdroje; `modified` = `created` |
 | `docState`, `docStateMain` | | Stavy níže |
 
@@ -103,7 +103,7 @@ odeslání. Odeslat znovu posílá právě tyto soubory.
 | `idx_target` | `target_table_id`, `target_row`, `created` DESC | Zprávy u záznamu (sekce Odeslaná pošta v detailu) |
 | `idx_recipient_person` | `recipient_person` | Co odešlo osobě |
 | `idx_doc_state` | `docStateMain`, `created` DESC | Agenda |
-| `unq_import_ref` | `import_ref` (unikátní) | Deduplikace importu; NULL u odeslaných zpráv unikátnost neporušuje |
+| `idx_source` | `source_kind`, `source_ref` (unikátní) | Deduplikace importu podle původu — jediná tabulka, kde je index kontraktu původu unikátní; NULL u odeslaných zpráv unikátnost neporušuje |
 
 ## Návaznosti
 

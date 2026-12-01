@@ -9,6 +9,7 @@ use Dibi\Row;
 use PHPUnit\Framework\TestCase;
 use Shipard\Core\Document\ValidationError;
 use Shipard\Core\I18n\ConfigLocalizer;
+use Shipard\Core\Database\RecordLineage;
 use Shipard\Core\Database\TableDefinition;
 use Shipard\Core\Document\DocStateConfig;
 use Shipard\Core\Utils\JsoncParser;
@@ -35,7 +36,8 @@ class SentMessageDocumentTest extends TestCase
             'target_table_id' => 'docs_core_heads',
             'target_row'      => 55,
             'send_trigger'    => 'import',
-            'import_ref'      => 'oldShipard:4711',
+            'source_kind'     => 'import.oldShipard',
+            'source_ref'      => '4711',
             'created'         => new \DateTimeImmutable('2026-10-04 14:30:00'),
             'docState'        => 40,
             'docStateMain'    => 1,
@@ -87,10 +89,11 @@ class SentMessageDocumentTest extends TestCase
             ['email_cc' => 'kopie@jinde.example'],
             ['email_from' => 'jiny@firma.example'],
             ['target_row' => 56],
-            // Identita ve zdrojovém systému a způsob vzniku jsou součást
-            // pevného obsahu (#104 D2).
-            ['import_ref' => 'oldShipard:9999'],
-            ['import_ref' => null],
+            // Původ ve zdrojovém systému a způsob vzniku jsou součást
+            // pevného obsahu (#104 D2, #185 D70).
+            ['source_ref' => '9999'],
+            ['source_ref' => null],
+            ['source_kind' => 'import.other'],
             ['send_trigger' => 'manual'],
         ] as $change) {
             $this->assertSame(['_form:immutable'], $this->errorCodes(['id' => 7] + $change), key($change));
@@ -150,24 +153,27 @@ class SentMessageDocumentTest extends TestCase
         $this->assertSame('core.mail.docStatesSent', $def->docStates->cfgItem);
     }
 
-    public function testImportRefIsNullableAndUnique(): void
+    public function testLineageIsTheContractPairWithUniqueIndex(): void
     {
         $def = TableDefinition::fromArray(
             JsoncParser::parseFile(self::MODULE_DIR . 'tables/core_mail_sent_messages.jsonc'),
         );
 
-        $columns = array_values(array_filter($def->columns, static fn ($c): bool => $c->id === 'import_ref'));
-        $this->assertCount(1, $columns);
-        $this->assertTrue($columns[0]->nullable);
-        $this->assertSame(100, $columns[0]->length);
+        // Kontraktní tvar dvojice (#185 D70) — a `import_ref` je pryč.
+        $this->assertTrue(RecordLineage::has('core_mail_sent_messages', $def));
+        $this->assertSame([], array_filter($def->columns, static fn ($c): bool => $c->id === 'import_ref'));
 
+        // Index je tu unikátní: dvojice je klíč idempotence importu.
         $unique = array_values(array_filter(
             $def->indexes,
             static fn ($index): bool => $index->type === 'unique',
         ));
         $this->assertCount(1, $unique);
-        $this->assertSame('unq_import_ref', $unique[0]->id);
-        $this->assertSame(['import_ref'], array_map(static fn (array $c): string => $c['column'], $unique[0]->columns));
+        $this->assertSame(RecordLineage::INDEX, $unique[0]->id);
+        $this->assertSame(
+            ['source_kind', 'source_ref'],
+            array_map(static fn (array $c): string => $c['column'], $unique[0]->columns),
+        );
     }
 
     public function testImportValuesAreInTheCodebooks(): void

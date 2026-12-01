@@ -139,7 +139,7 @@ class SentMessagesControllerTest extends TestCase
         $importer->expects($this->never())->method('import');
 
         foreach ([AuthContext::anonymous(), $this->user()] as $auth) {
-            $response = $this->importController($importer)->import($auth, ['payload' => '{"import_ref":"x"}'], []);
+            $response = $this->importController($importer)->import($auth, ['payload' => '{"source":{"kind":"import.oldShipard","ref":"x"}}'], []);
             $this->assertSame(401, $this->statusOf($response));
             $this->assertSame('UNAUTHORIZED', $response->getPayload()['error']['code']);
         }
@@ -161,12 +161,12 @@ class SentMessagesControllerTest extends TestCase
     {
         $importer = $this->createMock(SentMessageImportService::class);
         $importer->expects($this->once())->method('import')
-            ->with(['import_ref' => 'oldShipard:4711', 'email_to' => ['a@b.example']], $this->files(), 9)
+            ->with(['source' => ['kind' => 'import.oldShipard', 'ref' => '4711'], 'email_to' => ['a@b.example']], $this->files(), 9)
             ->willReturn(new SentMessageImportResult(71, true, 2));
 
         $response = $this->importController($importer)->import(
             $this->apiKey(),
-            ['payload' => '{"import_ref":"oldShipard:4711","email_to":["a@b.example"]}'],
+            ['payload' => '{"source":{"kind":"import.oldShipard","ref":"4711"},"email_to":["a@b.example"]}'],
             $this->files(),
         );
 
@@ -179,7 +179,7 @@ class SentMessagesControllerTest extends TestCase
         $importer = $this->createMock(SentMessageImportService::class);
         $importer->method('import')->willReturn(new SentMessageImportResult(12, false));
 
-        $response = $this->importController($importer)->import($this->apiKey(), ['payload' => '{"import_ref":"oldShipard:4711"}'], $this->files());
+        $response = $this->importController($importer)->import($this->apiKey(), ['payload' => '{"source":{"kind":"import.oldShipard","ref":"4711"}}'], $this->files());
 
         $this->assertSame(200, $this->statusOf($response));
         $this->assertSame(['id' => 12, 'created' => false], $response->getPayload()['data']);
@@ -192,7 +192,7 @@ class SentMessagesControllerTest extends TestCase
             new SentMessageImportException('email_from', 'invalid_email', "'x' is not a valid e-mail address"),
         );
 
-        $response = $this->importController($importer)->import($this->apiKey(), ['payload' => '{"import_ref":"oldShipard:4711"}'], []);
+        $response = $this->importController($importer)->import($this->apiKey(), ['payload' => '{"source":{"kind":"import.oldShipard","ref":"4711"}}'], []);
         $error    = $response->getPayload()['error'];
 
         $this->assertSame(422, $this->statusOf($response));

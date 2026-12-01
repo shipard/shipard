@@ -34,7 +34,7 @@ use Shipard\Module\Core\Mail\Sent\SentMessageTransportInfo;
  * a soubory `attachments[]` v pořadí, ve kterém mají být u zprávy. Jedno
  * volání = zpráva i přílohy v jedné transakci (`SentMessageImportService`).
  * 201 `{id, created: true, attachments}`, 200 `{id, created: false}` pro
- * známý `import_ref`, 400 bez payloadu, 401 bez API klíče, 422 porušený
+ * známý původ (`source.kind` + `source.ref`), 400 bez payloadu, 401 bez API klíče, 422 porušený
  * kontrakt (`details[{field, code}]`).
  */
 class SentMessagesController

@@ -97,10 +97,19 @@ class SentMessageStore
         return $this->db->insertRow(self::TABLE, $fields);
     }
 
-    /** Id zprávy s danou identitou ve zdrojovém systému; null = ještě neimportovaná. */
-    public function findByImportRef(string $importRef): ?int
+    /**
+     * Id zprávy s daným původem (`source_kind` + `source_ref`, #185 D70);
+     * null = ještě neimportovaná. Shodu dává collation sloupců — stejně
+     * jako unikátní index `idx_source`, který hlídá souběh.
+     */
+    public function findBySource(string $sourceKind, string $sourceRef): ?int
     {
-        $id = $this->db->fetchSingle('SELECT [id] FROM %n WHERE [import_ref] = %s', self::TABLE, $importRef);
+        $id = $this->db->fetchSingle(
+            'SELECT [id] FROM %n WHERE [source_kind] = %s AND [source_ref] = %s',
+            self::TABLE,
+            $sourceKind,
+            $sourceRef,
+        );
         return $id === null ? null : (int) $id;
     }
 

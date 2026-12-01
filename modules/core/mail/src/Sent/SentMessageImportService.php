@@ -8,6 +8,7 @@ use Dibi\UniqueConstraintViolationException;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\NestedTransaction;
+use Shipard\Core\Database\RecordLineage;
 use Shipard\Core\Database\TableDefinition;
 use Shipard\Core\Mail\AddressList;
 use Shipard\Module\Core\Attachments\AttachmentService;
@@ -19,8 +20,9 @@ use Shipard\Module\Core\Attachments\AttachmentService;
  * s adresou příjemce odešla (`sent`), bez adresy zdroj výsledek
  * nezaznamenal (`unknown`). Volajícím je runner importu pod API klíčem.
  *
- * Identita ve zdrojovém systému (`import_ref`) je unikátní: opakovaný
- * import vrátí existující zprávu a nic nezaloží — ani soubory.
+ * Původ zprávy (blok `source: {kind, ref}` → sloupce `source_kind`
+ * + `source_ref`, #185 D70) je unikátní: opakovaný import se stejnou
+ * dvojicí vrátí existující zprávu a nic nezaloží — ani soubory.
  */
 class SentMessageImportService
 {
@@ -39,7 +41,6 @@ class SentMessageImportService
 
     private const DEFAULT_SUBJECT = '(bez předmětu)';
 
-    private const MAX_IMPORT_REF   = 100;
     private const MAX_FROM_NAME    = 200;
     private const MAX_ADDRESS_LIST = 2000;
     private const MAX_SUBJECT      = 500;
@@ -72,14 +73,14 @@ class SentMessageImportService
      */
     public function import(array $payload, array $files, ?int $apiUserId): SentMessageImportResult
     {
-        $importRef = $this->importRef($payload);
+        [$sourceKind, $sourceRef] = $this->source($payload);
 
-        $existing = $this->store->findByImportRef($importRef);
+        $existing = $this->store->findBySource($sourceKind, $sourceRef);
         if ($existing !== null) {
             return new SentMessageImportResult($existing, false);
         }
 
-        $fields           = $this->fields($payload, $importRef);
+        $fields           = $this->fields($payload, $sourceKind, $sourceRef);
         $attachmentAuthor = $fields['created_by'] ?? $apiUserId;
 
         $created = [];
@@ -98,7 +99,7 @@ class SentMessageImportService
             // Souběh dvou importů téže zprávy: vyhrál ten druhý — odpověď
             // jako při deduplikaci.
             $this->unlink($created);
-            $existing = $this->store->findByImportRef($importRef);
+            $existing = $this->store->findBySource($sourceKind, $sourceRef);
             if ($existing !== null) {
                 return new SentMessageImportResult($existing, false);
             }
@@ -112,17 +113,50 @@ class SentMessageImportService
         return new SentMessageImportResult($id, true, count($files));
     }
 
-    /** @param array<string, mixed> $payload */
-    private function importRef(array $payload): string
+    /**
+     * Původ zprávy z bloku `source` — stejný tvar jako ve výměnném formátu
+     * dokladů (`source.kind` + `source.ref`), tady ale povinný: import bez
+     * identity ve zdroji by nešel opakovat.
+     *
+     * @param array<string, mixed> $payload
+     * @return array{0: string, 1: string} druh zdroje a klíč ve zdroji
+     */
+    private function source(array $payload): array
     {
-        $ref = trim((string) ($payload['import_ref'] ?? ''));
-        if ($ref === '') {
-            throw $this->error('import_ref', 'required', 'import_ref is required');
+        $source = $payload['source'] ?? null;
+        if ($source !== null && (!is_array($source) || array_is_list($source))) {
+            throw $this->error('source', 'source_invalid', 'source must be an object with kind and ref');
         }
-        if (mb_strlen($ref) > self::MAX_IMPORT_REF) {
-            throw $this->error('import_ref', 'too_long', 'import_ref must be at most 100 characters');
+
+        $kind = $source['kind'] ?? null;
+        if (!is_string($kind) || trim($kind) === '') {
+            throw $this->error('source.kind', 'source_kind_missing', 'source.kind is required');
         }
-        return $ref;
+        $kind = trim($kind);
+        if (strlen($kind) > RecordLineage::KIND_LENGTH || preg_match('/^[\x21-\x7e]+$/', $kind) !== 1) {
+            throw $this->error(
+                'source.kind',
+                'source_kind_invalid',
+                'source.kind must be at most ' . RecordLineage::KIND_LENGTH . ' ASCII characters without spaces',
+            );
+        }
+
+        $ref = $source['ref'] ?? null;
+        if (is_int($ref)) {
+            $ref = (string) $ref;
+        }
+        if (!is_string($ref) || trim($ref) === '') {
+            throw $this->error('source.ref', 'source_ref_missing', 'source.ref is required');
+        }
+        $ref = trim($ref);
+        if (mb_strlen($ref) > RecordLineage::REF_LENGTH) {
+            throw $this->error(
+                'source.ref',
+                'source_ref_too_long',
+                'source.ref must be at most ' . RecordLineage::REF_LENGTH . ' characters',
+            );
+        }
+        return [$kind, $ref];
     }
 
     /**
@@ -131,7 +165,7 @@ class SentMessageImportService
      * @param array<string, mixed> $payload
      * @return array<string, mixed>
      */
-    private function fields(array $payload, string $importRef): array
+    private function fields(array $payload, string $sourceKind, string $sourceRef): array
     {
         $created = $this->created($payload['created'] ?? null);
 
@@ -209,7 +243,8 @@ class SentMessageImportService
             'safety_action'    => null,
             'safety_target'    => null,
             'send_trigger'     => SentMessageStore::TRIGGER_IMPORT,
-            'import_ref'       => $importRef,
+            'source_kind'      => $sourceKind,
+            'source_ref'       => $sourceRef,
             'created'          => $created,
             // Klíč vždy přítomný: autor jen z payloadu, bez něj NULL.
             'created_by'       => $createdBy,
