@@ -127,14 +127,27 @@ class FetchJobTest extends RawGatewayTestCase
         return new RecordActionContext(RawRegistry::SOURCES, $this->db, null, $this->sandbox, 'en', userId: 1, isAdmin: true);
     }
 
+    /**
+     * Akce běží jako v requestu PHP-FPM — **bez `PATH`** (`clear_env`, #185
+     * D64). Odpojený proces úlohy si systémový `PATH` nese sám; s `PATH`
+     * konzole by test chybějící klient databáze v úloze neodhalil.
+     */
     private function execute(RecordAction $action, string $mode = Job::MODE_SNAPSHOT): RecordActionResult
     {
-        return $action->execute(
-            RawRegistry::SOURCES,
-            $this->sourceRow($this->code),
-            new RecordActionInput([FetchSnapshotAction::FIELD_MODE => $mode]),
-            $this->context(),
-        );
+        $path = getenv('PATH', true);
+        putenv('PATH');
+        try {
+            return $action->execute(
+                RawRegistry::SOURCES,
+                $this->sourceRow($this->code),
+                new RecordActionInput([FetchSnapshotAction::FIELD_MODE => $mode]),
+                $this->context(),
+            );
+        } finally {
+            if ($path !== false) {
+                putenv('PATH=' . $path);
+            }
+        }
     }
 
     private function available(RecordAction $action): bool

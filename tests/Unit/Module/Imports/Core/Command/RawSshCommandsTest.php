@@ -7,6 +7,7 @@ namespace Shipard\Tests\Unit\Module\Imports\Core\Command;
 use PHPUnit\Framework\TestCase;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Logging\ErrorLogger;
+use Shipard\Core\Process\SystemPath;
 use Shipard\Module\Imports\Core\Command\RawRemoteCheckCommand;
 use Shipard\Module\Imports\Core\Command\RawSshKeyCommand;
 use Shipard\Module\Imports\Core\Transport\Ssh\GatewayClient;
@@ -53,12 +54,7 @@ class RawSshCommandsTest extends TestCase
 
     private static function hasTool(string $name): bool
     {
-        foreach (explode(PATH_SEPARATOR, (string) getenv('PATH')) as $dir) {
-            if ($dir !== '' && is_executable($dir . '/' . $name)) {
-                return true;
-            }
-        }
-        return false;
+        return SystemPath::findTool($name) !== null;
     }
 
     /** @return array{int, string} */

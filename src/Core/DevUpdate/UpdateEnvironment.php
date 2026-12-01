@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Shipard\Core\DevUpdate;
 
+use Shipard\Core\Process\SystemPath;
+
 /**
  * Prostředí podprocesů kontroly a aktualizace (#129 D20, D21). PHP-FPM
  * nepředává `PATH` (`clear_env`), proto ho dostávají potomci vždy napevno
@@ -14,7 +16,8 @@ namespace Shipard\Core\DevUpdate;
  */
 final class UpdateEnvironment
 {
-    public const string DEFAULT_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
+    /** Alias systémové cesty — jediná definice je {@see SystemPath::DEFAULT}. */
+    public const string DEFAULT_PATH = SystemPath::DEFAULT;
 
     /** Nástroje, bez kterých aktualizace nedoběhne (pojistka `missingTool`). */
     public const array TOOLS = ['git', 'composer', 'npm'];
@@ -47,19 +50,15 @@ final class UpdateEnvironment
         return $env;
     }
 
-    /** Absolutní cesta spustitelného `$name` v `$path`; null = chybí. */
+    /**
+     * Absolutní cesta spustitelného `$name` v `$path`; null = chybí. Výchozí
+     * je pevná cesta, ne `PATH` procesu — pojistka `missingTool` tak dává
+     * stejný výsledek v terminálu i v úloze dashboardu.
+     */
     public static function findTool(string $name, string $path = self::DEFAULT_PATH): ?string
     {
-        foreach (explode(':', $path) as $dir) {
-            if ($dir === '') {
-                continue;
-            }
-            $candidate = rtrim($dir, '/') . '/' . $name;
-            if (is_file($candidate) && is_executable($candidate)) {
-                return $candidate;
-            }
-        }
-        return null;
+        // Prázdná cesta = nikde; `SystemPath` by ji vyložil jako PATH procesu.
+        return $path === '' ? null : SystemPath::findTool($name, $path);
     }
 
     /**

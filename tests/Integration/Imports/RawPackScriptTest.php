@@ -6,6 +6,7 @@ namespace Shipard\Tests\Integration\Imports;
 
 use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Process\CapturedProcess;
+use Shipard\Core\Process\SystemPath;
 use Shipard\Module\Imports\Core\Raw\Package\PackageValidator;
 use Shipard\Tests\Fixtures\Module\Imports\Core\RawTestSourceDatabase;
 use Shipard\Tests\Integration\IntegrationTestCase;
@@ -59,10 +60,8 @@ class RawPackScriptTest extends IntegrationTestCase
     private static function hasTool(array $names): bool
     {
         foreach ($names as $name) {
-            foreach (explode(PATH_SEPARATOR, (string) getenv('PATH')) as $dir) {
-                if ($dir !== '' && is_executable($dir . '/' . $name)) {
-                    return true;
-                }
+            if (SystemPath::findTool($name) !== null) {
+                return true;
             }
         }
         return false;

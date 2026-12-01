@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Raw\Load;
 
 use Shipard\Core\Process\StreamedProcess;
+use Shipard\Core\Process\SystemPath;
 use Shipard\Core\Server\FileOwnership;
 
 /**
@@ -101,14 +102,16 @@ class DumpImporter
         return $argv;
     }
 
-    /** Klient databáze z `PATH`. Šev pro testy. */
+    /**
+     * Klient databáze z `PATH`; proces bez `PATH` hledá v systémové cestě
+     * ({@see SystemPath::findTool()}). Šev pro testy.
+     */
     protected function clientBinary(): string
     {
         foreach (['mariadb', 'mysql'] as $name) {
-            foreach (explode(PATH_SEPARATOR, (string) getenv('PATH')) as $dir) {
-                if ($dir !== '' && is_executable($dir . '/' . $name)) {
-                    return $dir . '/' . $name;
-                }
+            $client = SystemPath::findTool($name);
+            if ($client !== null) {
+                return $client;
             }
         }
         throw new \RuntimeException('Database client not found — install mariadb-client (mariadb or mysql in PATH)');

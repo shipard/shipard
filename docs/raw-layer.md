@@ -917,6 +917,12 @@ logu aplikace (ne do `tmp/`). Nepovedený spawn úlohu hned uzavře jako
 v `/etc/shipard/ssh/` i admin přístup k databázi ze `server.json`
 a `sudo` nepotřebuje.
 
+Request PHP-FPM nemá `PATH` (`clear_env`), odpojený proces proto dostane
+pevný systémový `PATH` (`Core\Process\SystemPath::DEFAULT`, stejný jako
+cron) a najde `ssh`, `rsync` i klienta databáze stejně jako z konzole;
+z konzole se `PATH` dědí beze změny (D64). Nástroje se v PHP hledají jen
+přes `SystemPath::findTool()` — klienta databáze tak hledá i `raw-load`.
+
 **Průběh stahování** dává `rsync --info=progress2` (u příloh
 s `--no-inc-recursive`, aby byl celek známý předem). Řádky průběhu
 oddělené `\r` čte `RelayedProcess` ze stdout a `Transport\Ssh\RsyncProgress`

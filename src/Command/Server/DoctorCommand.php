@@ -11,6 +11,7 @@ use Shipard\Core\Config\RenderConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Mail\MailRelayConfig;
 use Shipard\Core\Mail\MailSafetyConfig;
+use Shipard\Core\Process\SystemPath;
 use Shipard\Core\Render\RenderClient;
 use Shipard\Core\Server\CronProvisioner;
 use Shipard\Core\Server\DomainsFile;
@@ -881,22 +882,12 @@ class DoctorCommand extends Command
     }
 
     /**
-     * Finds a binary in PATH. Pure-PHP scan (no exec) — deterministic and
-     * overridable in tests.
+     * Finds a binary in PATH ({@see SystemPath::findTool()} — pure-PHP scan,
+     * no exec). Seam for tests.
      */
     protected function findBinary(string $name): ?string
     {
-        $path = getenv('PATH') ?: '/usr/local/bin:/usr/bin:/bin';
-        foreach (explode(':', $path) as $dir) {
-            if ($dir === '') {
-                continue;
-            }
-            $candidate = $dir . '/' . $name;
-            if (is_file($candidate) && is_executable($candidate)) {
-                return $candidate;
-            }
-        }
-        return null;
+        return SystemPath::findTool($name);
     }
 
     /**

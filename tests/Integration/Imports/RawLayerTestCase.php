@@ -10,6 +10,7 @@ use Shipard\Core\Database\DatabaseManager;
 use Shipard\Core\Database\RawDatabaseNames;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Process\CapturedProcess;
+use Shipard\Core\Process\SystemPath;
 use Shipard\Module\Imports\Core\Command\RawLoadCommand;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Raw\RawPaths;
@@ -111,10 +112,8 @@ abstract class RawLayerTestCase extends IntegrationTestCase
     protected static function hasTool(array $names): bool
     {
         foreach ($names as $name) {
-            foreach (explode(PATH_SEPARATOR, (string) getenv('PATH')) as $dir) {
-                if ($dir !== '' && is_executable($dir . '/' . $name)) {
-                    return true;
-                }
+            if (SystemPath::findTool($name) !== null) {
+                return true;
             }
         }
         return false;

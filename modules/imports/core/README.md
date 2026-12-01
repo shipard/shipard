@@ -303,7 +303,8 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
   **Načíst nový snímek** se **skutečným odpojeným procesem**
   `raw-fetch --job` (spouštěč `tests/Fixtures/raw/raw-fetch-job.php`
   místo `shpd-ds`) a čeká na konec úlohy v evidenci; zabitý proces musí
-  dát *Přerušeno*.
+  dát *Přerušeno*. Akce v něm běží **bez `PATH`** jako v requestu PHP-FPM
+  (D64) — s `PATH` konzole by test chybějící klient databáze neodhalil.
   Potřebují zdroj dat třídy `free` se zapnutým doplňkem a admin přístup
   k databázi (`tests/Integration/README.md`).
 - `scripts/raw-pack/tests/` — čisté funkce baliče a brána

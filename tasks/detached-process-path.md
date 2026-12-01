@@ -1,6 +1,6 @@
 # Task: Odpojené procesy a hledání nástrojů s pevným systémovým PATH
 
-**Stav:** naplánováno — #185 D64, oprava z ověření `tasks/import-fetch-job.md`
+**Stav:** hotovo — 2026-12-01, #185 D64; ověření tlačítka Načíst nový snímek na dev serveru zbývá člověku (poslední bod „Hotovo když“)
 
 **Issue:** #185 (D58, D64); týká se i #178 (Doplňky) a spawnerů pošty
 
@@ -71,6 +71,14 @@ navíc na třech místech, každé s jinou záložní cestou.
   prostředí. Když `PATH` chybí nebo je prázdný, nastaví
   `PATH = SystemPath::DEFAULT`. Jiné proměnné nepřidává ani neubírá.
   Volající se nemění.
+  - **Jak** (zjištěno při implementaci na dočasném PHP-FPM s `clear_env`):
+    `PATH` se doplní do prostředí rodiče jen na dobu spawnu (`putenv`,
+    pak zpět) a `proc_open` dostane prostředí beze změny. Pole prostředí
+    složené z `getenv()` použít nejde — v requestu `getenv()` vrací
+    i parametry FastCGI, takže by hlavička `Authorization` skončila
+    v prostředí odpojeného procesu.
+  - `PATH` procesu se čte přes `getenv('PATH', true)`: bez druhého
+    argumentu vrátí v requestu i parametr FastCGI, který proces nemá.
 - **U3 — Dokumentace.** Jedna věta o pevném `PATH` odpojených procesů:
   - v docblocku `DetachedProcess`,
   - v `docs/modules.md` kap. 9 (Změna na pozadí),
@@ -88,6 +96,10 @@ navíc na třech místech, každé s jinou záložní cestou.
   spouští úlohu s rodičem **bez `PATH`**, jako PHP-FPM. Úloha skončí
   `done` a snímek se načte. Tenhle případ chyběl, a proto chyba prošla
   testy.
+- **Strážní `SystemPathUsageTest`:** ve zdrojích `src/` a modulů žádné
+  `getenv('PATH')`, `$_SERVER['PATH']` ani další pevný seznam cest mimo
+  `Core\Process\`. Pomocníci `hasTool()` v testech hledají přes
+  `SystemPath::findTool()`.
 
 ## Kroky (commit strategie)
 
@@ -96,9 +108,9 @@ navíc na třech místech, každé s jinou záložní cestou.
 
 ## Hotovo když
 
-- [ ] odpojený proces z requestu má systémový `PATH`, z konzole se `PATH`
+- [x] odpojený proces z requestu má systémový `PATH`, z konzole se `PATH`
   dědí (test)
-- [ ] nástroje se v PHP hledají jen přes `SystemPath`
-- [ ] integrační test úlohy převodu běží s rodičem bez `PATH` a prochází
+- [x] nástroje se v PHP hledají jen přes `SystemPath`
+- [x] integrační test úlohy převodu běží s rodičem bez `PATH` a prochází
 - [ ] ověření na dev serveru (dělá člověk): tlačítko Načíst nový snímek nad
   zdrojem převodu doběhne, další krok ani stavový řádek nehlásí chybu
