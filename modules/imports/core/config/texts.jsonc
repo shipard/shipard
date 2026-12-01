@@ -101,6 +101,52 @@
         "name:cs": "Klíč {key} drží záznam v koši.",
         "name:en": "The key {key} is taken by a record in the trash."
     },
+    // Původ záznamu v detailu cílových tabulek (#185 D70, U6).
+    "lineage.badge": {
+        "name": "Imported by conversion",
+        "name:cs": "Převzato převodem",
+        "name:en": "Imported by conversion"
+    },
+    "lineage.tab": {
+        "name": "Import",
+        "name:cs": "Převod",
+        "name:en": "Import"
+    },
+    "lineage.group": {
+        "name": "Record lineage",
+        "name:cs": "Původ záznamu",
+        "name:en": "Record lineage"
+    },
+    "lineage.source": {
+        "name": "Import source",
+        "name:cs": "Zdroj převodu",
+        "name:en": "Import source"
+    },
+    "lineage.key": {
+        "name": "Key in the source",
+        "name:cs": "Klíč ve zdroji",
+        "name:en": "Key in the source"
+    },
+    "lineage.column.map": {
+        "name": "Map",
+        "name:cs": "Mapa",
+        "name:en": "Map"
+    },
+    "lineage.column.entry": {
+        "name": "Map entry",
+        "name:cs": "Položka mapy",
+        "name:en": "Map entry"
+    },
+    "create.keyTooLong": {
+        "name": "The source key {key} cannot be stored as the record lineage — it must have 1 to {max} characters.",
+        "name:cs": "Klíč ve zdroji {key} nejde uložit jako původ záznamu — musí mít 1 až {max} znaků.",
+        "name:en": "The source key {key} cannot be stored as the record lineage — it must have 1 to {max} characters."
+    },
+    "create.noLineage": {
+        "name": "The target table {table} cannot hold the record lineage.",
+        "name:cs": "Cílová tabulka {table} neumí nést původ záznamu.",
+        "name:en": "The target table {table} cannot hold the record lineage."
+    },
     "create.invalid": {
         "name": "The record {key} cannot be created: {problems}",
         "name:cs": "Záznam {key} nejde založit: {problems}",

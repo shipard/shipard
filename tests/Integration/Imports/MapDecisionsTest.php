@@ -9,12 +9,14 @@ use Shipard\Core\Auth\CurrentUser;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Document\DocumentRegistry;
 use Shipard\Core\Document\TableGateway;
+use Shipard\Core\Module\ModuleExtensionContext;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\RecordAction\RecordAction;
 use Shipard\Core\RecordAction\RecordActionContext;
 use Shipard\Core\RecordAction\RecordActionInput;
 use Shipard\Core\RecordAction\RecordActionResult;
 use Shipard\Core\RecordAction\RecordActionValidationException;
+use Shipard\Core\Viewer\Detail\DetailContent;
 use Shipard\Module\Imports\Core\Actions\ApproveCreateAction;
 use Shipard\Module\Imports\Core\Actions\ApproveEntryAction;
 use Shipard\Module\Imports\Core\Actions\ApproveSameCodeAction;
@@ -25,6 +27,8 @@ use Shipard\Module\Imports\Core\Actions\SkipEntryAction;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
+use Shipard\Module\Imports\Core\Texts;
+use Shipard\Module\Imports\Core\Ui\LineageDetailExtension;
 
 /**
  * Rozhodnutí o položkách map proti skutečné databázi (#185 task U7, U8,
@@ -213,6 +217,11 @@ class MapDecisionsTest extends ImportMapsTestCase
         $created = $this->db->fetchRow('SELECT * FROM %n WHERE [code] = %s', self::COST_CENTERS, $this->prefix . 'B');
         $this->assertNotNull($created);
         $this->assertSame(['Obchod', 40], [$created['name'], (int) $created['docState']]);
+        // Založený záznam nese původ: druh zdroje převodu a klíč položky (#185 D70).
+        $this->assertSame(
+            ['import.' . $this->code->kind, $this->prefix . 'B'],
+            [$created['source_kind'], $created['source_ref']],
+        );
         // Položka ukazuje na nový záznam přirozeným klíčem.
         $this->assertSame('approved/map/@B/create', $this->decisions(self::CC)['B']);
 
@@ -233,6 +242,131 @@ class MapDecisionsTest extends ImportMapsTestCase
         $this->assertSame(1, $this->countTargets(self::COST_CENTERS, 'B'));
         $this->assertSame('Created meanwhile', $this->db->fetchSingle('SELECT [name] FROM %n WHERE [code] = %s', self::COST_CENTERS, $this->prefix . 'B'));
         $this->assertSame('approved/map/@B/create', $this->decisions(self::CC)['B']);
+        // Existující záznam patří dál lidem — původ nedostává (D71).
+        $existing = $this->db->fetchRow('SELECT [source_kind], [source_ref] FROM %n WHERE [code] = %s', self::COST_CENTERS, $this->prefix . 'B');
+        $this->assertSame([null, null], [$existing['source_kind'], $existing['source_ref']]);
+    }
+
+    public function testCreateWithASourceKeyLongerThanLineageIsRefused(): void
+    {
+        $this->prepare();
+        // Klíč ve zdroji se nevejde do `source_ref` (60 znaků) — položka
+        // mapy ho unese (100), původ záznamu ne.
+        $id = $this->entryId(self::CC, 'B');
+        $longKey = $this->prefix . 'B' . str_repeat('x', 61 - strlen($this->prefix . 'B'));
+        $this->db->updateWhere(MapStore::ENTRIES, ['source_key' => $longKey], '[id] = %i', $id);
+
+        try {
+            $this->runAction(ApproveEntryAction::class, MapStore::ENTRIES, $id);
+            $this->fail('klíč delší než původ záznamu');
+        } catch (RecordActionValidationException $e) {
+            $this->assertStringContainsString($longKey, implode(' ', $e->fieldErrors()));
+        }
+        $this->assertSame(0, $this->countTargets(self::COST_CENTERS, 'B'));
+        $this->assertSame('proposed', $this->row(MapStore::ENTRIES, $id)['state']);
+
+        // Namapování na existující záznam původ nezapisuje — dlouhý klíč ho nezastaví.
+        $this->targetCostCenter('B', 'Created meanwhile');
+        $result = $this->runAction(ApproveEntryAction::class, MapStore::ENTRIES, $id);
+        $this->assertSame(RecordActionResult::INFO, $result->level);
+        $this->assertSame('approved', $this->row(MapStore::ENTRIES, $id)['state']);
+    }
+
+    // ── Původ v detailu ────────────────────────────────────────────────────
+
+    public function testConvertedRecordHasTheLineageBadgeAndLinkToItsMapEntry(): void
+    {
+        $this->prepare();
+        $entryId = $this->entryId(self::CC, 'B');
+        $this->runAction(ApproveEntryAction::class, MapStore::ENTRIES, $entryId);
+        $created = $this->db->fetchRow('SELECT * FROM %n WHERE [code] = %s', self::COST_CENTERS, $this->prefix . 'B');
+        $this->assertNotNull($created);
+
+        $extension = new LineageDetailExtension();
+        $context = $this->lineageContext();
+
+        $this->assertSame(
+            [['label' => Texts::t($this->config, 'lineage.badge', 'Imported by conversion'), 'style' => 'neutral']],
+            $extension->badges(self::COST_CENTERS, $created, $context),
+        );
+
+        $tabs = $extension->tabs(self::COST_CENTERS, $created, $context);
+        $this->assertCount(1, $tabs);
+        $this->assertSame(LineageDetailExtension::TAB_ID, $tabs[0]['id']);
+        $this->assertSame([], array_diff(DetailContent::types($tabs[0]['content']), DetailContent::SHARED_TYPES));
+        [$properties, $table] = $tabs[0]['content']['blocks'];
+        // Zdroj převodu a klíč ve zdroji.
+        $values = array_column($properties['groups'][0]['items'], 'value');
+        $this->assertStringContainsString((string) $this->code, $values[0]);
+        $this->assertSame($this->prefix . 'B', $values[1]);
+        // Odkaz na položku mapy.
+        $this->assertSame(
+            ['id' => 'openMapEntry', 'kind' => 'open_viewer', 'target' => ['viewerId' => 'imports.core.mapEntries', 'recordId' => $entryId]],
+            $table['rows'][0]['_action'],
+        );
+
+        // Viewer, který záznam načte bez sloupců původu, dostane totéž.
+        $this->assertCount(1, (new LineageDetailExtension())->badges(self::COST_CENTERS, ['id' => $created['id']], $context));
+    }
+
+    public function testRecordWithoutConverterLineageHasNoBadge(): void
+    {
+        $this->prepare();
+        $extension = new LineageDetailExtension();
+        $context = $this->lineageContext();
+
+        // Záznam bez původu patří lidem.
+        $manual = $this->db->fetchRow('SELECT * FROM %n WHERE [code] = %s', self::COST_CENTERS, $this->prefix . 'A');
+        $this->assertNotNull($manual);
+        $this->assertSame([], $extension->badges(self::COST_CENTERS, $manual, $context));
+        $this->assertSame([], $extension->tabs(self::COST_CENTERS, $manual, $context));
+
+        // Původ z jiné cesty než z převodu (druh, který žádný zdroj převodu nemá).
+        $this->db->updateWhere(
+            self::COST_CENTERS,
+            ['source_kind' => 'import.itNoSuchSource', 'source_ref' => $this->prefix . 'A'],
+            '[id] = %i',
+            (int) $manual['id'],
+        );
+        $other = $this->row(self::COST_CENTERS, (int) $manual['id']);
+        $fresh = new LineageDetailExtension();
+        $this->assertSame([], $fresh->badges(self::COST_CENTERS, $other, $context));
+        $this->assertSame([], $fresh->tabs(self::COST_CENTERS, $other, $context));
+    }
+
+    /**
+     * Záznam s původem ze zdroje převodu, ale bez položky mapy (mapa cílové
+     * tabulky ho nezná): štítek má, odkaz ne.
+     */
+    public function testLineageWithoutAMapEntryHasTheBadgeButNoLink(): void
+    {
+        $this->prepare();
+        $manual = $this->db->fetchRow('SELECT * FROM %n WHERE [code] = %s', self::COST_CENTERS, $this->prefix . 'A');
+        $this->assertNotNull($manual);
+        $this->db->updateWhere(
+            self::COST_CENTERS,
+            ['source_kind' => 'import.' . $this->code->kind, 'source_ref' => $this->prefix . 'unknown'],
+            '[id] = %i',
+            (int) $manual['id'],
+        );
+        $record = $this->row(self::COST_CENTERS, (int) $manual['id']);
+
+        $extension = new LineageDetailExtension();
+        $this->assertCount(1, $extension->badges(self::COST_CENTERS, $record, $this->lineageContext()));
+        $tabs = $extension->tabs(self::COST_CENTERS, $record, $this->lineageContext());
+        $this->assertSame(['properties'], array_column($tabs[0]['content']['blocks'], 'type'));
+    }
+
+    private function lineageContext(): ModuleExtensionContext
+    {
+        return new ModuleExtensionContext(
+            self::COST_CENTERS,
+            $this->db,
+            $this->config,
+            $this->dsConfig,
+            'cs',
+            $this->tables[self::COST_CENTERS],
+        );
     }
 
     public function testValidationFailureOfTheTargetLeavesTheEntryUntouched(): void

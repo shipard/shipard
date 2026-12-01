@@ -133,6 +133,41 @@ class ImportConnectorsTest extends TestCase
         ]));
     }
 
+    /** Cílová tabulka mapy musí umět nést původ záznamu (#185 D70, U4). */
+    public function testTargetTableWithoutLineageIsAViolation(): void
+    {
+        $connector = new class implements ImportConnector {
+            public function fiscalYears(RawSnapshotReader $raw): array
+            {
+                return [];
+            }
+
+            public function maps(): array
+            {
+                return [
+                    new MapDefinition('costCenters', 'Cost centers', 'economy_codebooks_cost_centers'),
+                    new MapDefinition('cashDesks', 'Cash desks', 'economy_codebooks_cash_desks'),
+                ];
+            }
+
+            public function sourceValues(string $mapId, RawSnapshotReader $raw, ImportPeriod $period): iterable
+            {
+                return [];
+            }
+        };
+
+        $violations = MapDefinitionRules::violations('testSystem', $connector, [
+            'economy_codebooks_cost_centers' => $this->table('economy/codebooks', 'economy_codebooks_cost_centers'),
+            'economy_codebooks_cash_desks' => $this->table('economy/codebooks', 'economy_codebooks_cash_desks'),
+        ]);
+
+        $this->assertCount(1, $violations);
+        $this->assertStringContainsString(
+            "target table 'economy_codebooks_cash_desks' of map 'cashDesks' has no record lineage",
+            $violations[0],
+        );
+    }
+
     public function testAccountTurnoverSourceMustNameOneOfItsMaps(): void
     {
         $connector = new class implements ImportConnector, AccountTurnoverSource {

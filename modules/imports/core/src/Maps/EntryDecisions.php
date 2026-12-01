@@ -53,8 +53,16 @@ final class EntryDecisions
 
         if ($action === EntryAction::Create) {
             $creator = $this->creator ?? throw new \LogicException('Approving a create proposal needs the target creator');
-            return NestedTransaction::run($this->db->getDibiConnection(), function () use ($creator, $entry, $table, $approved): array {
-                $target = $creator->ensure($table, $entry['create_values'] ?? null);
+            // Původ založeného záznamu: druh zdroje převodu a klíč položky (D70).
+            $sourceKind = $this->store->sourceKindOf((int) $map['id'])
+                ?? throw new \LogicException('The map has no import source');
+            return NestedTransaction::run($this->db->getDibiConnection(), function () use ($creator, $entry, $table, $approved, $sourceKind): array {
+                $target = $creator->ensure(
+                    $table,
+                    $entry['create_values'] ?? null,
+                    $sourceKind,
+                    (string) ($entry['source_key'] ?? ''),
+                );
                 $ref = '@' . $target['key'];
                 $this->store->updateEntry((int) $entry['id'], $approved + [
                     'action' => EntryAction::Map->value,

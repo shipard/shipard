@@ -7,6 +7,7 @@ namespace Shipard\Module\Imports\Core\Maps;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
 use Shipard\Module\Imports\Core\Overview\MapCounts;
+use Shipard\Module\Imports\Core\Raw\RawRegistry;
 
 /**
  * Úložiště map převodu a jejich položek (#185 D23, task U3) — jediný zápis
@@ -29,6 +30,21 @@ final class MapStore
     public function map(int $mapId): ?array
     {
         return $this->db->fetchRow('SELECT * FROM [' . self::MAPS . '] WHERE [id] = %i', $mapId);
+    }
+
+    /**
+     * Druh zdroje převodu, kterému mapa patří (`source_kind` zdroje = id
+     * konektoru) — podle něj se zapisuje původ založených záznamů (D70).
+     */
+    public function sourceKindOf(int $mapId): ?string
+    {
+        $kind = $this->db->fetchSingle(
+            'SELECT s.[source_kind] FROM [' . self::MAPS . '] m'
+            . ' JOIN [' . RawRegistry::SOURCES . '] s ON s.[id] = m.[source]'
+            . ' WHERE m.[id] = %i',
+            $mapId,
+        );
+        return is_string($kind) && $kind !== '' ? $kind : null;
     }
 
     /** @return array<string, mixed>|null */

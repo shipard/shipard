@@ -137,6 +137,19 @@
         { "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Maps\\MapEntryDocument" }
     ],
 
+    // Původ záznamu v detailu (#185 D70, U6): řádek převzatý převodníkem má
+    // štítek „Převzato převodem“ a záložku se zdrojem, klíčem ve zdroji
+    // a odkazem na položku mapy. Jedna třída pro všechny tabulky s původem.
+    "detailExtensions": [
+        { "table": "economy_codebooks_fiscal_years",  "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
+        { "table": "economy_codebooks_cost_centers",  "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
+        { "table": "economy_codebooks_bank_accounts", "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
+        { "table": "economy_accounting_accounts",     "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
+        { "table": "base_persons_persons",            "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
+        { "table": "economy_items",                   "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
+        { "table": "docs_core_heads",                 "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" }
+    ],
+
     // Akce záznamu převodníku (#185 U5, U7; D40, D41, D57) — jen pro správce
     // zdroje dat: načtení snímku a kontrola spojení, úvodní nastavení
     // (dialog) a obnova map na zdroji,
