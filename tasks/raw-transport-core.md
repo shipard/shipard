@@ -1,6 +1,6 @@
 # Task: Surová vrstva — automatický přenos snímku (`importTransports`, `sshGateway`, `raw-fetch`)
 
-**Stav:** hotovo — 2026-12-01, #185 D49–D51, D54, D55 (etapa A z D56); ověření na dev serveru se skutečným sshd zbývá člověku (poslední bod „Hotovo když“)
+**Stav:** hotovo — 2026-12-01, #185 D49–D51, D54, D55 (etapa A z D56); ověřeno 2026-12-01 na dev serveru se skutečným sshd: snímek přes bránu (225 tabulek), přílohy `complete`, `doctor` bez nálezů
 
 **Issue:** #185 (D17, D28, D37, D49–D56)
 
@@ -379,7 +379,7 @@ Bez `rsync` nebo `rrsync` se test přeskočí s důvodem.
 - [x] přehled převodu ukáže párování a správný další krok
 - [x] integrační test celé cesty prochází, dokumentace podle U10, hlavička
   tasku aktualizovaná
-- [ ] ověření na dev serveru (dělá člověk, mutace `realCopy` zdroje):
+- [x] ověření na dev serveru (dělá člověk, mutace `realCopy` zdroje):
   `raw-remote-check`, `raw-source set`, `raw-fetch --dry-run`,
   `raw-fetch`, `raw-list`, `doctor` bez nálezů
 
