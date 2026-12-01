@@ -264,13 +264,19 @@ class SourcesViewer extends ImportsViewerBase
         $notice = ['type' => 'notice', 'tone' => $step->tone()];
 
         return $notice + match ($step) {
-            NextStep::FetchRunning => [
-                'title' => $this->text('nextStep.fetchRunning.title', 'A snapshot is being fetched'),
+            NextStep::JobRunning => [
+                'title' => $this->text('nextStep.jobRunning.title', 'A job is running: {kind}', [
+                    'kind' => $this->enumLabel(self::JOB_KINDS, (string) $status->runningJob?->kind),
+                ]),
                 'text'  => $this->text(
-                    'nextStep.fetchRunning.text',
+                    'nextStep.jobRunning.text',
                     'The job runs in the background (phase: {phase}). Its progress is in the status bar; the result will be here when it finishes.',
-                    ['phase' => $this->phaseName($status->lastFetch?->phase)],
+                    ['phase' => $this->phaseName($status->runningJob?->phase)],
                 ),
+            ],
+            NextStep::RestartFailed => [
+                'title' => $this->text('nextStep.restartFailed.title', 'Next step: start over again'),
+                'text'  => $this->text('nextStep.restartFailed.text', 'Starting over did not finish — the data source may be incomplete. Run the action again.'),
             ],
             NextStep::FetchFailed => [
                 'title' => $this->text('nextStep.fetchFailed.title', 'Next step: fetch the snapshot again'),

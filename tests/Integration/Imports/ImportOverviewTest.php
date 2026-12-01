@@ -457,7 +457,7 @@ class ImportOverviewTest extends ImportMapsTestCase
         // Běžící úloha: informace s fází; výsledek ještě nemá.
         $running = $jobs->start(Job::KIND_FETCH, $this->sourceId(), Job::MODE_SNAPSHOT, Job::ORIGIN_CLI, osUser: 'jana', taken: true);
         $step = $this->block($this->tab($this->detail(null, null, $jobs), 'overview'), 'notice');
-        $this->assertSame(['info', 'Načítá se snímek'], [$step['tone'], $step['title']]);
+        $this->assertSame(['info', 'Běží úloha: Načtení snímku'], [$step['tone'], $step['title']]);
         $this->assertStringContainsString('(fáze: spouští se)', $step['text']);
 
         $jobs->phase($running->id, Job::PHASE_PACKAGE);
@@ -483,5 +483,59 @@ class ImportOverviewTest extends ImportMapsTestCase
         $this->assertSame('Další krok: obnovit mapy', $this->block($this->tab($detail, 'overview'), 'notice')['title']);
         $this->assertStringEndsWith('přílohy: neúplné — Attachments are incomplete: missing 2, size mismatch 0.', $this->lastJob($detail)['Výsledek']);
         $this->assertCount(3, $this->tab($detail, 'jobs')['rows']);
+    }
+
+    public function testRestartJobShowsInTheOverviewAndItsFailureIsTheNextStep(): void
+    {
+        // #185 D72, U8: úloha Začít znovu v Poslední úloze a v tabu Úlohy,
+        // běžící úloha a nedokončené Začít znovu v dalším kroku.
+        $this->loadSnapshot();
+        $this->chooseYear('2024', '2024-01-01');
+        $jobs = $this->jobLog();
+
+        // Běží: další krok jmenuje druh úlohy a fázi.
+        $running = $jobs->start(Job::KIND_RESTART, $this->sourceId(), Job::MODE_ALL, Job::ORIGIN_APP, user: 1);
+        $jobs->phase($running->id, Job::PHASE_RESET);
+        $detail = $this->detail(null, null, $jobs);
+        $step = $this->block($this->tab($detail, 'overview'), 'notice');
+        $this->assertSame(['info', 'Běží úloha: Začít znovu'], [$step['tone'], $step['title']]);
+        $this->assertStringContainsString('(fáze: mazání dat)', $step['text']);
+        $last = $this->lastJob($detail);
+        $this->assertSame('Začít znovu', $last['Úloha'], 'režim `all` se nevypisuje');
+        $this->assertSame('Běží — mazání dat', $last['Stav']);
+
+        // Selhalo: zdroj dat může být neúplný — varování před vším ostatním.
+        $jobs->finish($running->id, Job::STATE_FAILED, message: 'ds-upgrade failed after the data were deleted. The data source may be incomplete — run Start over again, or shpd-ds ds-upgrade.', outputTail: 'tail');
+        $detail = $this->detail(null, null, $jobs);
+        $step = $this->block($this->tab($detail, 'overview'), 'notice');
+        $this->assertSame(['warning', 'Další krok: spustit Začít znovu ještě jednou'], [$step['tone'], $step['title']]);
+        $this->assertSame('Začít znovu se nedokončilo — zdroj dat může být neúplný. Spusť akci znovu.', $step['text']);
+        $this->assertStringStartsWith('ds-upgrade failed after the data were deleted.', $this->lastJob($detail)['Výsledek']);
+
+        // Selhané načtení snímku mezitím varování o Začít znovu nepřebije.
+        $fetch = $jobs->start(Job::KIND_FETCH, $this->sourceId(), Job::MODE_SNAPSHOT, Job::ORIGIN_APP, user: 1);
+        $jobs->finish($fetch->id, Job::STATE_FAILED, message: 'x');
+        $step = $this->block($this->tab($this->detail(null, null, $jobs), 'overview'), 'notice');
+        $this->assertSame('Další krok: spustit Začít znovu ještě jednou', $step['title']);
+
+        // Přerušené Začít znovu (proces zmizel) je totéž.
+        $second = $jobs->start(Job::KIND_RESTART, $this->sourceId(), Job::MODE_ALL, Job::ORIGIN_CLI, osUser: 'jana', taken: true);
+        $detail = $this->detail(null, null, $this->jobLog('+1 hour'));
+        $step = $this->block($this->tab($detail, 'overview'), 'notice');
+        $this->assertSame(['warning', 'Další krok: spustit Začít znovu ještě jednou'], [$step['tone'], $step['title']]);
+        $this->assertSame('Přerušeno', $this->lastJob($detail)['Stav']);
+
+        // Hotové Začít znovu varování odklidí; výsledek je souhrn úlohy.
+        $jobs->finish($second->id, Job::STATE_DONE, message: 'Dropped 142 table(s). Maps refreshed: 3 map(s), 0 new, 12 updated and 0 vanished entries.');
+        $detail = $this->detail(null, null, $jobs);
+        $step = $this->block($this->tab($detail, 'overview'), 'notice');
+        $this->assertSame('Další krok: načíst snímek znovu', $step['title'], 'zbývá selhané načtení snímku');
+        $last = $this->lastJob($detail);
+        $this->assertSame('Začít znovu', $last['Úloha']);
+        $this->assertSame('Hotovo — Dropped 142 table(s). Maps refreshed: 3 map(s), 0 new, 12 updated and 0 vanished entries.', $last['Výsledek']);
+        $this->assertSame(
+            ['Začít znovu', 'Načtení snímku — celý snímek', 'Začít znovu'],
+            array_column($this->tab($detail, 'jobs')['rows'], 'job'),
+        );
     }
 }

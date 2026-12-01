@@ -10,11 +10,18 @@ use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Server\DataSourceUpgradeLock;
 use Shipard\Core\Server\MainConfigFile;
 use Shipard\Core\Server\MainConfigPatcher;
+use Shipard\Core\RecordAction\RecordActionContext;
+use Shipard\Core\RecordAction\RecordActionInput;
+use Shipard\Core\RecordAction\RecordActionResult;
+use Shipard\Core\RecordAction\RecordActionValidationException;
+use Shipard\Module\Imports\Core\Actions\RestartAction;
 use Shipard\Module\Imports\Core\Command\ImportRestartCommand;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
+use Shipard\Module\Imports\Core\Jobs\JobSpawner;
 use Shipard\Module\Imports\Core\Maps\MapRefresher;
 use Shipard\Module\Imports\Core\Raw\RawPaths;
+use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\RawSourceLock;
 use Shipard\Tests\Fixtures\Module\Imports\Core\RecordingResetConnection;
 use Symfony\Component\Console\Command\Command;
@@ -35,6 +42,8 @@ use Symfony\Component\Console\Tester\CommandTester;
  */
 class RestartJobTest extends ImportMapsTestCase
 {
+    private const RUNNER = __DIR__ . '/../../Fixtures/raw/import-restart-job.php';
+
     private int $sourceId;
     private RawPaths $sandboxPaths;
 
@@ -320,6 +329,110 @@ class RestartJobTest extends ImportMapsTestCase
         $this->assertStringContainsString('Aborted.', $display);
         $this->assertSame([], $command->resetDb->executed);
         $this->assertNull($this->jobs($config)->lastOf($this->sourceId));
+    }
+
+    // ── Akce z aplikace ────────────────────────────────────────────────────
+
+    /** Akce se švem spouštěče: skutečný odpojený proces s falešným resetem. */
+    private function action(string $marker): RestartAction
+    {
+        $params = $this->dsPath . '/restart-params.json';
+        file_put_contents($params, json_encode([
+            'dsPath' => $this->dsPath,
+            'realDsPath' => $this->realDsPath,
+            'marker' => $marker,
+        ], JSON_THROW_ON_ERROR));
+        $spawner = new JobSpawner($this->dsPath, [PHP_BINARY, (string) realpath(self::RUNNER), $params], $this->dsPath . '/imports-jobs.log');
+
+        return new class ($spawner) extends RestartAction {
+            public function __construct(private readonly JobSpawner $testSpawner)
+            {
+            }
+
+            protected function resetCounts(RecordActionContext $context): ?array
+            {
+                return ['tables' => 2, 'rows' => 10];
+            }
+
+            protected function spawner(string $dataSourceDir): JobSpawner
+            {
+                return $this->testSpawner;
+            }
+        };
+    }
+
+    private function context(DataSourceConfig $config): RecordActionContext
+    {
+        return new RecordActionContext(RawRegistry::SOURCES, $this->db, null, $config, 'en', userId: 1, isAdmin: true);
+    }
+
+    public function testActionStartsABackgroundJobThatRestartsTheDataSource(): void
+    {
+        $this->loadSnapshot();
+        $this->refresher()->refresh($this->code);
+        $config = $this->config();
+        $marker = $this->dsPath . '/reset.marker';
+        $action = $this->action($marker);
+        $record = $this->sourceRow($this->code);
+
+        $this->assertTrue($action->available(RawRegistry::SOURCES, $record, $this->context($config)));
+
+        // Akce běží jako v requestu PHP-FPM — bez `PATH` (#185 D64).
+        $path = getenv('PATH', true);
+        putenv('PATH');
+        try {
+            $result = $action->execute(
+                RawRegistry::SOURCES,
+                $record,
+                new RecordActionInput([RestartAction::FIELD_CONFIRM => true]),
+                $this->context($config),
+            );
+        } finally {
+            if ($path !== false) {
+                putenv('PATH=' . $path);
+            }
+        }
+        $this->assertSame(RecordActionResult::SUCCESS, $result->level);
+
+        // Úloha běží: akce se nenabízí a druhé spuštění se odmítne.
+        $jobs = $this->jobs($config);
+        $started = $jobs->lastOf($this->sourceId);
+        $this->assertSame(Job::KIND_RESTART, $started?->kind);
+        $this->assertSame(Job::ORIGIN_APP, $started->origin);
+        $this->assertFalse($action->available(RawRegistry::SOURCES, $record, $this->context($config)));
+        try {
+            $action->execute(RawRegistry::SOURCES, $record, new RecordActionInput([RestartAction::FIELD_CONFIRM => true]), $this->context($config));
+            $this->fail('druhá akce během běhu měla být odmítnuta');
+        } catch (RecordActionValidationException $e) {
+            $this->assertSame([RecordActionValidationException::FORM => 'A job is already running for this source.'], $e->fieldErrors());
+        }
+        $this->assertCount(1, $jobs->recentOf($this->sourceId));
+
+        // Počkat na konec úlohy — jak ji vidí evidence.
+        $deadline = microtime(true) + 60.0;
+        do {
+            usleep(100_000);
+            $job = $jobs->lastOf($this->sourceId);
+        } while ($job?->state === Job::STATE_RUNNING && microtime(true) < $deadline);
+        $log = (string) @file_get_contents($this->dsPath . '/imports-jobs.log');
+        $this->assertSame(Job::STATE_DONE, $job?->state, (string) $job?->message . "\n" . $log);
+        $deadline = microtime(true) + 10.0;
+        while ($this->lockHeld() && microtime(true) < $deadline) {
+            usleep(50_000);
+        }
+        $this->assertFalse($this->lockHeld(), 'proces zámek zdroje po zápisu výsledku uvolní');
+
+        $this->assertSame($started->id, $job->id);
+        $this->assertNotNull($job->takenAt);
+        $this->assertSame(Job::PHASE_MAPS, $job->phase);
+        $this->assertStringStartsWith('Dropped 2 table(s). Maps refreshed: ', (string) $job->message);
+        $this->assertSame("DROP TABLE IF EXISTS `base_persons_persons`, `docs_core_heads`\n", (string) file_get_contents($marker));
+        $this->assertNotContains(null, $this->refreshedAt());
+
+        // Výpis procesu skončil v souboru vedle logu.
+        $this->assertStringContainsString('Start over complete.', $log);
+        // Po konci úlohy se akce nabízí znovu.
+        $this->assertTrue($action->available(RawRegistry::SOURCES, $record, $this->context($config)));
     }
 
     public function testRunningJobOfTheSourceRefusesTheRestart(): void

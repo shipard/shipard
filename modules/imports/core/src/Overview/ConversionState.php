@@ -18,7 +18,10 @@ final readonly class ConversionState
      * @param int $unmapped nezmapované položky čekající na rozhodnutí
      * @param array<string, int> $proposed druh návrhu → počet položek
      *        s návrhem ke schválení
-     * @param bool $fetchRunning pro zdroj běží úloha načtení snímku
+     * @param bool $jobRunning pro zdroj běží úloha na pozadí (jakéhokoli druhu)
+     * @param bool $restartFailed poslední Začít znovu selhalo nebo bylo
+     *        přerušeno (D72) — od té doby žádné nedoběhlo, zdroj dat může
+     *        být neúplný
      * @param bool $fetchFailed poslední načtení snímku selhalo nebo bylo
      *        přerušeno (D61) — od té doby žádné neproběhlo
      */
@@ -30,8 +33,9 @@ final readonly class ConversionState
         public bool $mapsCurrent,
         public int $unmapped = 0,
         public array $proposed = [],
-        public bool $fetchRunning = false,
+        public bool $jobRunning = false,
         public bool $fetchFailed = false,
+        public bool $restartFailed = false,
     ) {
     }
 
@@ -45,7 +49,8 @@ final readonly class ConversionState
     public function nextStep(): NextStep
     {
         return match (true) {
-            $this->fetchRunning => NextStep::FetchRunning,
+            $this->jobRunning => NextStep::JobRunning,
+            $this->restartFailed => NextStep::RestartFailed,
             $this->fetchFailed => NextStep::FetchFailed,
             !$this->hasSnapshot => NextStep::LoadSnapshot,
             !$this->hasConnector => NextStep::EnableConnector,

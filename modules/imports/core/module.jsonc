@@ -146,6 +146,8 @@
         // Načtení snímku spárovaného zdroje z aplikace (#185 D57): úloha na
         // pozadí a synchronní kontrola spojení.
         { "id": "fetchSnapshot", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\FetchSnapshotAction", "admin": true, "order": 80 },
+        // Začít znovu (#185 D72): reset zdroje dat v režimu převodu jako úloha na pozadí.
+        { "id": "restart", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\RestartAction", "admin": true, "order": 82 },
         { "id": "checkConnection", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\CheckConnectionAction", "admin": true, "order": 85 },
         { "id": "setup", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\SetupAction", "admin": true, "order": 90 },
         { "id": "refreshMaps", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\RefreshMapsAction", "admin": true, "order": 100 },

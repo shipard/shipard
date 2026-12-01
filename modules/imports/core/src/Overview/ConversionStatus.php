@@ -32,6 +32,8 @@ final readonly class ConversionStatus
      * @param Job|null $lastFetch poslední úloha načtení snímku zdroje
      * @param string|null $lastFetchState její stav, jak ho má vidět čtenář
      *        (včetně odvozeného *Přerušeno*)
+     * @param Job|null $runningJob úloha, která pro zdroj právě běží
+     *        (jakéhokoli druhu)
      */
     private function __construct(
         public ?array $snapshot,
@@ -42,6 +44,7 @@ final readonly class ConversionStatus
         public ConversionState $state,
         public ?Job $lastFetch = null,
         public ?string $lastFetchState = null,
+        public ?Job $runningJob = null,
     ) {
     }
 
@@ -98,8 +101,14 @@ final readonly class ConversionStatus
             }
         }
 
-        $lastFetch = $jobs !== null && $jobs->available() ? $jobs->lastOf($sourceId, Job::KIND_FETCH) : null;
+        $hasJobs = $jobs !== null && $jobs->available();
+        // Na zdroj běží nejvýš jedna úloha — bez ohledu na druh (D59).
+        $runningJob = $hasJobs ? $jobs->runningOf($sourceId) : null;
+        $lastFetch = $hasJobs ? $jobs->lastOf($sourceId, Job::KIND_FETCH) : null;
         $lastFetchState = $lastFetch === null ? null : $jobs->effectiveState($lastFetch);
+        $lastRestart = $hasJobs ? $jobs->lastOf($sourceId, Job::KIND_RESTART) : null;
+        $lastRestartState = $lastRestart === null ? null : $jobs->effectiveState($lastRestart);
+        $unfinished = [Job::STATE_FAILED, Job::STATE_INTERRUPTED];
 
         return new self(
             snapshot: $snapshot,
@@ -115,12 +124,14 @@ final readonly class ConversionStatus
                 mapsCurrent: $mapsCurrent,
                 unmapped: $unmapped,
                 proposed: $proposed,
-                fetchRunning: $lastFetchState === Job::STATE_RUNNING,
-                // Poslední úloha — po ní tedy žádná úspěšná není.
-                fetchFailed: in_array($lastFetchState, [Job::STATE_FAILED, Job::STATE_INTERRUPTED], true),
+                jobRunning: $runningJob !== null,
+                // Poslední úloha svého druhu — po ní tedy žádná úspěšná není.
+                fetchFailed: in_array($lastFetchState, $unfinished, true),
+                restartFailed: in_array($lastRestartState, $unfinished, true),
             ),
             lastFetch: $lastFetch,
             lastFetchState: $lastFetchState,
+            runningJob: $runningJob,
         );
     }
 

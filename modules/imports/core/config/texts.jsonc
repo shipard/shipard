@@ -249,6 +249,68 @@
         "name:en": "The background job could not be started. The detail is in the server log."
     },
 
+    // --- Začít znovu (`Actions\RestartAction`, #185 D72) ---
+    "restart.label": {
+        "name": "Start over",
+        "name:cs": "Začít znovu",
+        "name:en": "Start over"
+    },
+    "restart.title": {
+        "name": "Start the conversion over",
+        "name:cs": "Začít převod znovu",
+        "name:en": "Start the conversion over"
+    },
+    "restart.notice.deleteRows": {
+        "name": "Tables to be deleted: {tables} (about {rows} rows) — all data of the data source. The users, the settings of the data source, AI and the conversion records (snapshots, maps with decisions, jobs) stay.",
+        "name:cs": "Smaže se tabulek: {tables} (přibližně řádků: {rows}) — všechna data zdroje dat. Zůstanou uživatelé, nastavení zdroje dat, AI a evidence převodu (snímky, mapy s rozhodnutími, úlohy).",
+        "name:en": "Tables to be deleted: {tables} (about {rows} rows) — all data of the data source. The users, the settings of the data source, AI and the conversion records (snapshots, maps with decisions, jobs) stay."
+    },
+    "restart.notice.deleteTables": {
+        "name": "Tables to be deleted: {tables} — all data of the data source. The users, the settings of the data source, AI and the conversion records (snapshots, maps with decisions, jobs) stay.",
+        "name:cs": "Smaže se tabulek: {tables} — všechna data zdroje dat. Zůstanou uživatelé, nastavení zdroje dat, AI a evidence převodu (snímky, mapy s rozhodnutími, úlohy).",
+        "name:en": "Tables to be deleted: {tables} — all data of the data source. The users, the settings of the data source, AI and the conversion records (snapshots, maps with decisions, jobs) stay."
+    },
+    "restart.notice.delete": {
+        "name": "All data of the data source will be deleted. The users, the settings of the data source, AI and the conversion records (snapshots, maps with decisions, jobs) stay.",
+        "name:cs": "Smažou se všechna data zdroje dat. Zůstanou uživatelé, nastavení zdroje dat, AI a evidence převodu (snímky, mapy s rozhodnutími, úlohy).",
+        "name:en": "All data of the data source will be deleted. The users, the settings of the data source, AI and the conversion records (snapshots, maps with decisions, jobs) stay."
+    },
+    "restart.notice.after": {
+        "name": "The schema is created again without default data and the maps are refreshed. The targets of decided map entries cease to exist and the list of entries shows them in red until the conversion creates them again.",
+        "name:cs": "Schéma se založí znovu bez výchozích dat a mapy se obnoví. Cíle rozhodnutých položek map zaniknou a seznam položek je ukáže červeně, dokud je převod znovu nezaloží.",
+        "name:en": "The schema is created again without default data and the maps are refreshed. The targets of decided map entries cease to exist and the list of entries shows them in red until the conversion creates them again."
+    },
+    "restart.notice.background": {
+        "name": "The action runs in the background and the data source cannot be used for a short while.",
+        "name:cs": "Akce běží na pozadí a zdroj dat je mezitím krátce nepoužitelný.",
+        "name:en": "The action runs in the background and the data source cannot be used for a short while."
+    },
+    "restart.confirm": {
+        "name": "I understand that the data of the data source will be deleted",
+        "name:cs": "Rozumím, že se data zdroje dat smažou",
+        "name:en": "I understand that the data of the data source will be deleted"
+    },
+    "restart.submit": {
+        "name": "Start over",
+        "name:cs": "Začít znovu",
+        "name:en": "Start over"
+    },
+    "restart.started": {
+        "name": "Starting over runs in the background. The progress is in the status bar, the result in the detail of the source.",
+        "name:cs": "Začít znovu běží na pozadí. Průběh je ve stavovém řádku, výsledek v detailu zdroje.",
+        "name:en": "Starting over runs in the background. The progress is in the status bar, the result in the detail of the source."
+    },
+    "restart.notConfirmed": {
+        "name": "Confirm that you understand that the data of the data source will be deleted.",
+        "name:cs": "Potvrď, že rozumíš tomu, že se data zdroje dat smažou.",
+        "name:en": "Confirm that you understand that the data of the data source will be deleted."
+    },
+    "restart.notAvailable": {
+        "name": "Starting over is not possible now: the data source is not in the conversion mode or the source is locked.",
+        "name:cs": "Začít znovu teď nejde: zdroj dat není v režimu převodu nebo je zdroj zamčený.",
+        "name:en": "Starting over is not possible now: the data source is not in the conversion mode or the source is locked."
+    },
+
     // --- Ověření spojení se zdrojem (`Actions\CheckConnectionAction`, #185 D57) ---
     "check.label": {
         "name": "Check the connection",

@@ -11,8 +11,9 @@ use Shipard\Module\Imports\Core\Raw\RawRegistry;
 
 /**
  * Položka stavového řádku „Převod dat“ (#185 D36, D42): dokud ve zdroji dat
- * probíhá převod z jiného systému, vidí každý přihlášený, že převedená data
- * nejsou trvalá a nastavení ano.
+ * probíhá převod z jiného systému, vidí každý přihlášený, že data zdroje
+ * dat nejsou trvalá (D71) — a v režimu převodu, že je správce smí začít
+ * znovu (D72).
  *
  * Převod probíhá, když má zdroj dat otevřený zdroj převodu s aktivním
  * snímkem ({@see RawRegistry::convertingSources()}); zamčený zdroj převod
@@ -42,9 +43,15 @@ final class ConversionStatusProvider implements StatusItemProvider
         $texts = $context->texts(self::TEXTS_ITEM);
         $single = count($sources) === 1 ? $sources[0] : null;
 
+        // D71: přežití přestavby je vlastnost řádku, ne druhu dat — text
+        // proto neslibuje, že „nastavení zůstává“.
         $text = $single !== null
-            ? $texts->t('conversion.text.one', 'Data is being converted into this data source from another system (source {code}). Data taken over from the source is rebuilt with every conversion — manual changes to it are lost with the next rebuild. Settings (chart of accounts, cost centers, bank accounts, fiscal years) stay.', ['code' => (string) $single['code']])
-            : $texts->t('conversion.text.many', 'Data is being converted into this data source from other systems (sources: {count}). Data taken over from the sources is rebuilt with every conversion — manual changes to it are lost with the next rebuild. Settings (chart of accounts, cost centers, bank accounts, fiscal years) stay.', ['count' => count($sources)]);
+            ? $texts->t('conversion.text.one', 'Data is being converted into this data source from another system (source {code}). The data of the data source is rebuilt during the conversion — manual changes to it are lost.', ['code' => (string) $single['code']])
+            : $texts->t('conversion.text.many', 'Data is being converted into this data source from other systems (sources: {count}). The data of the data source is rebuilt during the conversion — manual changes to it are lost.', ['count' => count($sources)]);
+        // Režim převodu (D72): správce smí zdroj dat začít znovu.
+        if ($context->dsConfig->isConversion()) {
+            $text .= ' ' . $texts->t('conversion.text.restart', 'The administrator can start the data source over — only the users, the settings of the data source and the decisions of the conversion stay.');
+        }
 
         $actions = [];
         if ($context->isAdmin) {

@@ -166,6 +166,30 @@ final class ImportJobsStatusProviderTest extends TestCase
         $this->assertSame('Fetching attachments', $item->label);
     }
 
+    public function testRestartJobHasItsOwnLabelIconAndPhases(): void
+    {
+        // #185 D72: štítek podle druhu úlohy, fáze z číselníku.
+        $item = $this->collect($this->db([self::job([
+            'kind' => Job::KIND_RESTART, 'mode' => Job::MODE_ALL, 'phase' => Job::PHASE_RESET,
+            'progress_done' => null, 'progress_total' => null, 'progress_at' => null,
+        ])]))[0];
+
+        $this->assertSame(['refresh', 'Starting over'], [$item->icon, $item->label]);
+        $this->assertStringStartsWith('Source testSystem-a1 — reset. Started by Jana Nováková at ', $item->text);
+        $this->assertNull($item->progress);
+
+        $config = ConfigRuntimeFactory::fromItems([
+            ImportJobsStatusProvider::TEXTS_ITEM => ['jobs.label.restart' => ['text' => 'Začíná se znovu']],
+            ImportJobsStatusProvider::PHASES_ITEM => [Job::PHASE_UPGRADE => ['name' => 'Zakládání schématu']],
+        ]);
+        $item = $this->collect($this->db([self::job([
+            'kind' => Job::KIND_RESTART, 'mode' => Job::MODE_ALL, 'phase' => Job::PHASE_UPGRADE,
+            'progress_done' => null, 'progress_total' => null, 'progress_at' => null,
+        ])]), config: $config, language: 'cs')[0];
+        $this->assertSame('Začíná se znovu', $item->label);
+        $this->assertStringContainsString('zakládání schématu', $item->text);
+    }
+
     public function testJobFromTheConsoleNamesTheSystemUser(): void
     {
         $db = $this->createMock(DataSourceConnection::class);

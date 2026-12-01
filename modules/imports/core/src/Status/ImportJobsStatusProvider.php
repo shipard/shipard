@@ -80,14 +80,19 @@ final class ImportJobsStatusProvider implements StatusItemProvider
             ]);
         }
 
+        // Štítek a ikona podle druhu úlohy (a režimu načtení snímku).
+        [$icon, $label] = match (true) {
+            $job->kind === Job::KIND_RESTART => ['refresh', $texts->t('jobs.label.restart', 'Starting over')],
+            $job->mode === Job::MODE_ATTACHMENTS => ['cloud-download', $texts->t('jobs.label.attachments', 'Fetching attachments')],
+            default => ['cloud-download', $texts->t('jobs.label.fetch', 'Fetching a snapshot')],
+        };
+
         return [new StatusItem(
             self::ITEM_ID,
             StatusItem::GROUP_JOBS,
             StatusItem::TONE_INFO,
-            'cloud-download',
-            $job->mode === Job::MODE_ATTACHMENTS
-                ? $texts->t('jobs.label.attachments', 'Fetching attachments')
-                : $texts->t('jobs.label.fetch', 'Fetching a snapshot'),
+            $icon,
+            $label,
             $text,
             self::ORDER,
             [[

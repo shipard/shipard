@@ -7,6 +7,7 @@ namespace Shipard\Module\Imports\Core\Actions;
 use Shipard\Core\RecordAction\RecordAction;
 use Shipard\Core\RecordAction\RecordActionContext;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Maps\TargetCreator;
@@ -28,6 +29,12 @@ abstract class ImportActionBase implements RecordAction
     protected function connectors(RecordActionContext $context): ImportConnectors
     {
         return ImportConnectors::fromConfig($context->config);
+    }
+
+    /** Evidence úloh se sondou zámku zdroje (přepsatelné v testech). */
+    protected function jobs(RecordActionContext $context): JobLog
+    {
+        return JobLog::forDataSource($context->db, $context->dsConfig);
     }
 
     protected function store(RecordActionContext $context): MapStore

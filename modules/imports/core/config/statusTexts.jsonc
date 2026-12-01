@@ -12,14 +12,20 @@
         "text:en": "Data conversion"
     },
     "conversion.text.one": {
-        "text": "Data is being converted into this data source from another system (source {code}). Data taken over from the source is rebuilt with every conversion — manual changes to it are lost with the next rebuild. Settings (chart of accounts, cost centers, bank accounts, fiscal years) stay.",
-        "text:cs": "V tomto zdroji dat probíhá převod z jiného systému (zdroj {code}). Data převzatá ze zdroje se při převodu obnovují — ruční změny převedených dat se při další přestavbě ztratí. Nastavení (účtový rozvrh, střediska, bankovní účty, fiskální roky) zůstává.",
-        "text:en": "Data is being converted into this data source from another system (source {code}). Data taken over from the source is rebuilt with every conversion — manual changes to it are lost with the next rebuild. Settings (chart of accounts, cost centers, bank accounts, fiscal years) stay."
+        "text": "Data is being converted into this data source from another system (source {code}). The data of the data source is rebuilt during the conversion — manual changes to it are lost.",
+        "text:cs": "V tomto zdroji dat probíhá převod z jiného systému (zdroj {code}). Data zdroje dat se při převodu přestavují — ruční změny v nich se ztratí.",
+        "text:en": "Data is being converted into this data source from another system (source {code}). The data of the data source is rebuilt during the conversion — manual changes to it are lost."
     },
     "conversion.text.many": {
-        "text": "Data is being converted into this data source from other systems (sources: {count}). Data taken over from the sources is rebuilt with every conversion — manual changes to it are lost with the next rebuild. Settings (chart of accounts, cost centers, bank accounts, fiscal years) stay.",
-        "text:cs": "V tomto zdroji dat probíhá převod z jiných systémů (zdrojů: {count}). Data převzatá ze zdrojů se při převodu obnovují — ruční změny převedených dat se při další přestavbě ztratí. Nastavení (účtový rozvrh, střediska, bankovní účty, fiskální roky) zůstává.",
-        "text:en": "Data is being converted into this data source from other systems (sources: {count}). Data taken over from the sources is rebuilt with every conversion — manual changes to it are lost with the next rebuild. Settings (chart of accounts, cost centers, bank accounts, fiscal years) stay."
+        "text": "Data is being converted into this data source from other systems (sources: {count}). The data of the data source is rebuilt during the conversion — manual changes to it are lost.",
+        "text:cs": "V tomto zdroji dat probíhá převod z jiných systémů (zdrojů: {count}). Data zdroje dat se při převodu přestavují — ruční změny v nich se ztratí.",
+        "text:en": "Data is being converted into this data source from other systems (sources: {count}). The data of the data source is rebuilt during the conversion — manual changes to it are lost."
+    },
+    // Dovětek v režimu převodu (#185 D72) — zdroj dat jde začít znovu.
+    "conversion.text.restart": {
+        "text": "The administrator can start the data source over — only the users, the settings of the data source and the decisions of the conversion stay.",
+        "text:cs": "Správce může zdroj dat začít znovu — zůstanou jen uživatelé, nastavení zdroje dat a rozhodnutí převodu.",
+        "text:en": "The administrator can start the data source over — only the users, the settings of the data source and the decisions of the conversion stay."
     },
 
     "conversion.action.overview": {
@@ -46,6 +52,11 @@
         "text": "Fetching attachments",
         "text:cs": "Načítání příloh",
         "text:en": "Fetching attachments"
+    },
+    "jobs.label.restart": {
+        "text": "Starting over",
+        "text:cs": "Začíná se znovu",
+        "text:en": "Starting over"
     },
     "jobs.label.many": {
         "text": "Import jobs ({count})",

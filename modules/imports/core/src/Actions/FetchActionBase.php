@@ -6,7 +6,6 @@ namespace Shipard\Module\Imports\Core\Actions;
 
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\RecordAction\RecordActionContext;
-use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
 use Shipard\Module\Imports\Core\Raw\SourceState;
 use Shipard\Module\Imports\Core\Transport\ImportSourceSettings;
@@ -28,12 +27,6 @@ abstract class FetchActionBase extends ImportActionBase
     protected function transports(RecordActionContext $context): ImportTransports
     {
         return ImportTransports::fromConfig($context->config);
-    }
-
-    /** Evidence úloh se sondou zámku zdroje (přepsatelné v testech). */
-    protected function jobs(RecordActionContext $context): JobLog
-    {
-        return JobLog::forDataSource($context->db, $context->dsConfig);
     }
 
     protected function resolver(RecordActionContext $context): PairingResolver
