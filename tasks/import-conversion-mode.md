@@ -1,6 +1,6 @@
 # Task: Převod — režim převodu zdroje dat a „Začít znovu“ z aplikace
 
-**Stav:** částečně — 2026-12-01, #185 D65, D71, D72 (etapa 1): kód, testy, dokumentace a nápověda hotové; zbývá ověření člověkem na dev serveru nad zdrojem `realCopy` (oddíl Ověření na dev serveru)
+**Stav:** hotovo — 2026-12-01, #185 D65, D71, D72 (etapa 1); ověřeno na dev serveru 2026-12-01 nad zdrojem převodu `54dw-o…` (`realCopy`): `ds-conversion on`, Začít znovu z aplikace — úloha `restart` `done` za 22 s, 72 tabulek smazáno, výchozí data i záznamy založené převodníkem pryč (0 řádků), uživatelé, nastavení, snímky a mapy s rozhodnutími zůstaly, mapy obnovené; `ds-upgrade` uvnitř úlohy v režimu převodu nic nezaložil
 
 **Issue:** #185 (D29, D59–D62, D65, D71, D72)
 
@@ -444,4 +444,4 @@ Dělá člověk, protože jde o mutaci zdroje `realCopy`:
 - [x] text položky „Převod dat“ odpovídá D71
 - [x] testy prochází, dokumentace, nápověda a hlavička tasku
   aktualizované
-- [ ] ověření na dev serveru (člověk)
+- [x] ověření na dev serveru (člověk)
