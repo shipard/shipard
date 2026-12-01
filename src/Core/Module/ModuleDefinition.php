@@ -65,6 +65,8 @@ class ModuleDefinition
         public readonly array $periodicInvoicingContributors = [],
         public readonly array $periodicInvoicingSources = [],
         public readonly array $importConnectors = [],
+        /** @var list<array{id: string, class: class-string}> druhy přenosu snímku do surové vrstvy (#185 D50) */
+        public readonly array $importTransports = [],
         public readonly array $aiFunctions = [],
         public readonly array $overviewBlocks = [],
         /** @var list<array{id: string, order: int, class: string}> poskytovatelé položek stavového řádku (#128 D6) */
@@ -696,6 +698,44 @@ class ModuleDefinition
             $importConnectors = array_values($importConnectors);
         }
 
+        // importTransports — druhy přenosu snímku cizího systému do surové
+        // vrstvy (#185 D50): {id, class}. ConfigCompiler je složí do cfgItem
+        // core.imports.transports; rozhraní třídy a registr instancí patří
+        // doplňku importu.
+        $importTransports = [];
+        if (array_key_exists('importTransports', $data)) {
+            if (!is_array($data['importTransports']) || !array_is_list($data['importTransports'])) {
+                throw new \InvalidArgumentException(
+                    "Module '{$data['id']}': importTransports must be a JSON array",
+                );
+            }
+            foreach ($data['importTransports'] as $idx => $transport) {
+                if (!is_array($transport)) {
+                    throw new \InvalidArgumentException(
+                        "Module '{$data['id']}': importTransports[{$idx}] must be an object",
+                    );
+                }
+                $transportId = $transport['id'] ?? null;
+                if (!is_string($transportId) || !preg_match('/^[a-z][a-zA-Z0-9]*$/', $transportId)) {
+                    throw new \InvalidArgumentException(
+                        "Module '{$data['id']}': importTransports[{$idx}].id must be an identifier",
+                    );
+                }
+                if (!isset($transport['class']) || !is_string($transport['class']) || $transport['class'] === '') {
+                    throw new \InvalidArgumentException(
+                        "Module '{$data['id']}': importTransports[{$idx}] requires 'class'",
+                    );
+                }
+                if (isset($importTransports[$transportId])) {
+                    throw new \InvalidArgumentException(
+                        "Module '{$data['id']}': importTransports has duplicate id '{$transportId}'",
+                    );
+                }
+                $importTransports[$transportId] = ['id' => $transportId, 'class' => $transport['class']];
+            }
+            $importTransports = array_values($importTransports);
+        }
+
         // overviewBlocks — bloky Přehledu firmy (#120 D2): {id, section, order,
         // class}. ConfigCompiler je složí do cfgItem core.overview.blocks
         // (sekce z core.overview.sections), instance staví
@@ -1067,6 +1107,7 @@ class ModuleDefinition
             periodicInvoicingContributors: $periodicInvoicingContributors,
             periodicInvoicingSources: $periodicInvoicingSources,
             importConnectors: $importConnectors,
+            importTransports: $importTransports,
             aiFunctions: $aiFunctions,
             overviewBlocks: $overviewBlocks,
             statusItems: $statusItems,

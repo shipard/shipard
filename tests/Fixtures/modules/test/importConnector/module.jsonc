@@ -1,5 +1,5 @@
 // Fixture pro testy převodníku (#185 task U11): modul s konektorem
-// syntetického druhu zdroje `testSystem`. Čte databázi z
+// syntetického druhu zdroje `testSystem` a s druhem přenosu `testTransport`. Čte databázi z
 // tests/Fixtures/raw/converter.sql načtenou jako snímek surové vrstvy.
 {
     "id": "test.importConnector",
@@ -10,5 +10,10 @@
 
     "importConnectors": [
         {"id": "testSystem", "class": "Shipard\\Module\\Test\\ImportConnector\\TestSystemConnector"}
+    ],
+
+    // Druh přenosu jen pro testy registru a párování (#185 D50).
+    "importTransports": [
+        {"id": "testTransport", "class": "Shipard\\Module\\Test\\ImportConnector\\TestTransport"}
     ]
 }

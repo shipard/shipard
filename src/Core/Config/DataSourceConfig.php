@@ -23,6 +23,16 @@ use Shipard\Core\Mail\MailRelayConfig;
  */
 class DataSourceConfig
 {
+    /**
+     * Klíče `main.json`, které čte jádro — mají vlastní getter a přes
+     * {@see section()} se nečtou.
+     */
+    public const array CORE_KEYS = [
+        'id', 'name', 'created', 'modules', 'country', 'defaultLanguage',
+        'skipProvisioning', 'enableReset', 'auth', 'mail', 'ai',
+        'dataClass', 'purpose', 'origin', 'dataClassChanged', 'dataset',
+    ];
+
     private array $data = [];
     private ?AuthPolicy $authPolicy = null;
     private ?MailRelayConfig $mailRelay = null;
@@ -118,6 +128,24 @@ class DataSourceConfig
     public function getDataSourceDir(): string
     {
         return $this->dataSourceDir;
+    }
+
+    /**
+     * Sekce `main.json`, která patří modulu (#185 D54) — klíč nejvyšší
+     * úrovně, jak je v souboru; `null` = chybí. Jádro ji nevykládá: tvar,
+     * výchozí hodnoty i chyby jsou věc třídy modulu, která ji čte (vzor
+     * `ServerConfig::getSection()`). Klíče, které čte jádro
+     * ({@see CORE_KEYS}), mají vlastní getter a tudy se nečtou — některé
+     * mohou nést zbytek tajemství (B2).
+     *
+     * @throws \LogicException klíč jádra nebo neplatný tvar klíče
+     */
+    public function section(string $key): mixed
+    {
+        if (preg_match('/^[a-z][a-zA-Z0-9]*$/', $key) !== 1 || in_array($key, self::CORE_KEYS, true)) {
+            throw new \LogicException("Data source config key '{$key}' is not a module section");
+        }
+        return $this->data[$key] ?? null;
     }
 
     /**

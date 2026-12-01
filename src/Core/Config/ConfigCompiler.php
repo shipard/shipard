@@ -44,6 +44,13 @@ class ConfigCompiler
     public const IMPORT_CONNECTORS_ITEM = 'core.imports.connectors';
 
     /**
+     * cfgItem složený z `importTransports` aktivních modulů — druhy přenosu
+     * snímku do surové vrstvy (#185 D50): klíč = druh přenosu, hodnota
+     * třída. Čte ho doplněk importu; jádro třídy nezná.
+     */
+    public const IMPORT_TRANSPORTS_ITEM = 'core.imports.transports';
+
+    /**
      * cfgItem složený z deklarací tisků (`prints`) aktivních modulů — klíč
      * = id tisku, hodnota název, tabulka, filtr a sloty textů (#90 D47).
      */
@@ -272,6 +279,29 @@ class ConfigCompiler
             );
         }
         $rawItems[self::IMPORT_CONNECTORS_ITEM] = $importConnectors;
+
+        // Druhy přenosu snímku (`importTransports` v module.jsonc) aktivních
+        // modulů → jeden cfgItem (#185 D50). Druh přenosu smí deklarovat
+        // jen jeden modul.
+        $importTransports = [];
+        foreach ($modules as $module) {
+            foreach ($module->importTransports as $transport) {
+                $transportId = (string) $transport['id'];
+                if (isset($importTransports[$transportId])) {
+                    throw new \RuntimeException(
+                        "Import transport '{$transportId}' is declared by more than one module"
+                        . " (again in '{$module->id}')",
+                    );
+                }
+                $importTransports[$transportId] = ['class' => $transport['class']];
+            }
+        }
+        if (isset($rawItems[self::IMPORT_TRANSPORTS_ITEM])) {
+            throw new \RuntimeException(
+                "cfgItem '" . self::IMPORT_TRANSPORTS_ITEM . "' is reserved for importTransports",
+            );
+        }
+        $rawItems[self::IMPORT_TRANSPORTS_ITEM] = $importTransports;
 
         // Přispěvatelé obsahu faktury (`periodicInvoicingContributors`
         // v module.jsonc) aktivních modulů → jeden cfgItem: nabídka řádku

@@ -451,6 +451,7 @@ ID modulu přímo odpovídá cestě v souborovém systému:
 | `periodicInvoicingSources` | object[] | Ne | Ne | Zdroje periodické fakturace (#175 D3): `{id, class}`, třída implementuje `PeriodicInvoicingSource`. `ConfigCompiler` je skládá do cfgItem `economy.periodicInvoicing.sources`; instance staví `InvoicingSources::fromConfig` (viz níže) |
 | `periodicInvoicingContributors` | object[] | Ne | Ano (`name`) | Přispěvatelé obsahu faktury periodické fakturace, společní pro všechny zdroje (#110 D7, D10; #175 D5): `id`, `class`, `name` povinné. `ConfigCompiler` je skládá do cfgItem `economy.periodicInvoicing.contributors` (id → název, třída); instance staví `InvoiceContributorRegistry::fromConfig` (viz níže) |
 | `importConnectors` | object[] | Ne | Ne | Konektory cizích systémů pro převod dat (#185 U1): `{id, class}`, `id` = druh zdroje (`source.kind` balíku surové vrstvy), třída implementuje `ImportConnector` doplňku `imports.core`. `ConfigCompiler` je skládá do cfgItem `core.imports.connectors`; instance staví `ImportConnectors::fromConfig` (viz níže) |
+| `importTransports` | object[] | Ne | Ne | Druhy přenosu snímku cizího systému do surové vrstvy (#185 D50): `{id, class}`, `id` = druh přenosu, třída implementuje `ImportTransport` doplňku `imports.core`. `ConfigCompiler` je skládá do cfgItem `core.imports.transports`; instance staví `ImportTransports::fromConfig` (viz níže) |
 | `overviewBlocks` | object[] | Ne | Ne | Bloky Přehledu firmy (#120): `id`, `section`, `class` povinné, `order` volitelné (default 1000). `ConfigCompiler` je skládá do cfgItem `core.overview.blocks` (seřazeno `[order, id]`); instance staví `OverviewBlockRegistry::fromConfig` (viz níže, `docs/overview.md`) |
 | `statusItems` | object[] | Ne | Ne | Poskytovatelé položek stavového řádku (#128 D6): `id`, `class` povinné, `order` volitelné (default 1000). `ConfigCompiler` je skládá do cfgItem `core.status.providers` (seřazeno `[order, id]`); instance staví `StatusItemRegistry::fromConfig` (viz níže) |
 | `aiFunctions` | object[] | Ne | Ano (`name`, `description`) | AI funkce modulu (#85 D36): `id` (`oblast.nazev`), `name`, `tier` (`fast` / `balanced` / `strong`), `defaults.maxTokens` povinné; `defaults.temperature`, `requires` (`tools`, `pdf`), `description` volitelné. `ConfigCompiler` je skládá do cfgItem `core.ai.functions`; čte `AiFunctionRegistry`, volání skládá `AiFunctionResolver` (viz níže, `docs/ai.md` §5.3) |
@@ -976,6 +977,38 @@ cizího systému do veřejného repozitáře nepatří. Aby ho zdroj dat viděl,
 musí být modul ve zdroji dat zapnutý (`shpd-ds ds-module enable <id>`):
 kompilátor čte jen aktivní moduly. Zdroj převodu, jehož druh konektor nemá,
 se v seznamu ukáže s vysvětlením a mapy u něj obnovit nejdou.
+
+### Pole `importTransports`
+
+Druhy **přenosu** snímku cizího systému do surové vrstvy (#185 D50,
+[raw-layer.md](raw-layer.md) kap. 13): přenos řeší jen to, jak se balík
+a přílohy dostanou ze zdroje. Pořadí kroků (balík → načtení → přílohy →
+kontrola) řídí doplněk `imports.core` a je pro všechny přenosy stejné.
+
+```jsonc
+"dependencies": ["imports.core"],
+"importTransports": [
+    {"id": "upload", "class": "Shipard\\Module\\Custacme\\Legacy\\UploadTransport"}
+]
+```
+
+`id` je **druh přenosu** (`[a-z][a-zA-Z0-9]*`) — hodnota klíče `transport`
+v párování zdroje dat (`importSources` v `main.json`) a `type` v nabídce
+konektoru. Pravidla jsou stejná jako u `importConnectors`: duplicitní id
+v modulu je chyba při načtení, `ConfigCompiler` registrace aktivních modulů
+složí do cfgItem `core.imports.transports` (klíč = id, hodnota `class`)
+a druh přenosu deklarovaný ve dvou modulech i cfgItem téhož id z `config[]`
+je chyba kompilace. Jádro třídu nezná: rozhraní
+`Shipard\Module\Imports\Core\Transport\ImportTransport` i registr
+`ImportTransports::fromConfig` (neexistující třída nebo třída bez rozhraní =
+`LogicException`) patří doplňku. Třída vzniká bez argumentů konstruktoru.
+
+První druh `sshGateway` (klient brány `shpd-raw-export`) registruje sám
+doplněk `imports.core`. **Které přenosy zdroj podporuje, říká konektor** —
+volitelným rozhraním `Connector\TransportOffering` vyjmenuje druhy přenosu
+i s parametry (D51, [import-converter.md](import-converter.md) § 2). Zdroj
+dat si při párování vybírá jen z této nabídky; konektor bez rozhraní
+znamená jen ruční načtení (`shpd-ds raw-load`).
 
 ### Pole `overviewBlocks`
 
@@ -1745,6 +1778,15 @@ Pole `modules` obsahuje seznam přímo aktivovaných modulů. Tranzitivní závi
 
 Pole `defaultLanguage` určuje jazyk, pokud informace o jazyce uživatele chybí (nepřihlášený uživatel, API volání bez jazykového kontextu).
 
+**Sekce modulu.** Modul smí mít v `main.json` vlastní klíč nejvyšší úrovně
+(`[a-z][a-zA-Z0-9]*`). Jádro ho nevykládá, jen podá:
+`DataSourceConfig::section(string $key)` vrátí hodnotu, jak je v souboru,
+nebo `null`. Tvar, výchozí hodnoty i chyby jsou věc třídy modulu a zapisuje
+ji jen příkaz modulu přes `MainConfigFile::patch()`. Klíče, které čte jádro
+(`DataSourceConfig::CORE_KEYS`), tudy číst nejde. Dnes: `importSources`
+doplňku `imports.core` — párování zdroje převodu se vzdáleným zdrojem
+(#185 D54, [raw-layer.md](raw-layer.md) kap. 13).
+
 ### Deaktivace modulu
 
 Při odebrání modulu z `modules`:
@@ -1794,7 +1836,7 @@ Příkaz zapíše `modules` v `config/main.json` a ve stejném procesu spustí `
 - **Nedokončeno** — selže-li upgrade, `main.json` zůstává změněný a změna je `incomplete` s koncem výpisu (D6). Stránka nabídne **Dokončit** = `ds-module finish <id>` (upgrade pod zámkem, změna `upgrade`). Úspěšný `ds-upgrade` — jakkoli spuštěný, i při nasazení — nedokončené změny uzavře (`completed_later`, U3).
 - **Kontroly před vypnutím** — pole `disableChecks` (kapitola 5): blok vypnutí v aplikaci nepustí, varování uživatel potvrdí (D10).
 
-**Jádro o doplňku neví.** Doplněk se napojuje jen přes body rozšíření — `extensions`, `documentEventHandlers`, `overviewBlocks`, `statusItems`, `periodicInvoicingSources`, `periodicInvoicingContributors`, `importConnectors`, položky do existujících sekcí přes `navSection`, vlastní sekce přes `navSections` / `settingsSections`, vlastní příkazy CLI přes `commands` / `serverCommands`, vlastní úlohy cronu přes `cronJobs`, vlastní sekci `server.json` přes `serverConfig`, taby a štítky detailu cizí tabulky přes `detailExtensions`, záložku jejího formuláře přes `formTabs`, štítky řádku jejího seznamu přes `rowDecorators`, akce jejího záznamu přes `recordActions` (#172), výchozí data přes `provisioners` (#174 D28) a další pole z kapitoly 5. Příkaz i úlohu doplňku tak vidí jen zdroj dat, který ho má zapnutý — factory CLI ani dispatcher cronu se kvůli doplňku nemění. Stejně tak `ServerConfig`: nastavení doplňku na úrovni serveru čte třída doplňku ze své sekce, jádro pro ni getter nemá. Chybějící bod rozšíření je **změna jádra s vlastní issue**, řešená obecně, ne na míru jednomu doplňku. Formulář jádra proto sloupce doplňku nejmenuje; do formuláře a detailu cizí tabulky se doplněk napojuje celou vlastní záložkou — `formTabs` a `detailExtensions` (kapitola 5 → Pole `detailExtensions`, `formTabs` a `rowDecorators`, #172 D16–D19). Viewer ani formulář jádra se kvůli doplňku nemění a poskytovatel doplňku, který spadne, cizí detail, formulář ani seznam nerozbije.
+**Jádro o doplňku neví.** Doplněk se napojuje jen přes body rozšíření — `extensions`, `documentEventHandlers`, `overviewBlocks`, `statusItems`, `periodicInvoicingSources`, `periodicInvoicingContributors`, `importConnectors`, `importTransports`, položky do existujících sekcí přes `navSection`, vlastní sekce přes `navSections` / `settingsSections`, vlastní příkazy CLI přes `commands` / `serverCommands`, vlastní úlohy cronu přes `cronJobs`, vlastní sekci `server.json` přes `serverConfig`, taby a štítky detailu cizí tabulky přes `detailExtensions`, záložku jejího formuláře přes `formTabs`, štítky řádku jejího seznamu přes `rowDecorators`, akce jejího záznamu přes `recordActions` (#172), výchozí data přes `provisioners` (#174 D28) a další pole z kapitoly 5. Příkaz i úlohu doplňku tak vidí jen zdroj dat, který ho má zapnutý — factory CLI ani dispatcher cronu se kvůli doplňku nemění. Stejně tak `ServerConfig`: nastavení doplňku na úrovni serveru čte třída doplňku ze své sekce, jádro pro ni getter nemá. Chybějící bod rozšíření je **změna jádra s vlastní issue**, řešená obecně, ne na míru jednomu doplňku. Formulář jádra proto sloupce doplňku nejmenuje; do formuláře a detailu cizí tabulky se doplněk napojuje celou vlastní záložkou — `formTabs` a `detailExtensions` (kapitola 5 → Pole `detailExtensions`, `formTabs` a `rowDecorators`, #172 D16–D19). Viewer ani formulář jádra se kvůli doplňku nemění a poskytovatel doplňku, který spadne, cizí detail, formulář ani seznam nerozbije.
 
 **Dokumentace doplňku** žije u modulu: `README.md` podle [documentation.md](documentation.md) a specifikace v `modules/{skupina}/{modul}/docs/` (vzor `modules/core/mail/docs/`) — do kořenového `docs/` patří jen obecná pravidla. Uživatelská dokumentace zůstává v `help/`, zadání v `tasks/`. Stránka nápovědy, která popisuje jen funkci doplňku, nese hlavičku `modules: [<id doplňku>]` (`scripts/help-index.py --check` hlídá, že modul existuje): asistent ji najde ve všech zdrojích dat a tam, kde doplněk zapnutý není, ji označí poznámkou, kdo a kde ho zapne — neskrývá ji, protože návod na zapnutí je právě na ní (#178 D13, [help-authoring.md](help-authoring.md) §3 a §7). Přehled všech modulů po druzích je v generovaném rozcestníku [`modules/README.md`](../modules/README.md) (`php scripts/modules-index.php`, `--check` běží v pre-commit hooku).
 

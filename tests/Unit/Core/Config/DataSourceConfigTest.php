@@ -361,6 +361,38 @@ class DataSourceConfigTest extends TestCase
         $this->assertFalse((new DataSourceConfig($this->tempDir))->hasLegacyServerAiFlag());
     }
 
+    public function testSectionReturnsAModuleSectionAsItIs(): void
+    {
+        $this->createConfig($this->baseData() + [
+            'importSources' => ['testSystem-1' => ['transport' => 'sshGateway', 'remote' => 'old-1']],
+            'flag' => false,
+        ]);
+        $config = new DataSourceConfig($this->tempDir);
+
+        $this->assertSame(
+            ['testSystem-1' => ['transport' => 'sshGateway', 'remote' => 'old-1']],
+            $config->section('importSources'),
+        );
+        $this->assertFalse($config->section('flag'));
+        $this->assertNull($config->section('missing'));
+    }
+
+    public function testSectionDoesNotReadKeysOfTheCore(): void
+    {
+        $this->createConfig($this->baseData() + ['auth' => ['providers' => []]]);
+        $config = new DataSourceConfig($this->tempDir);
+
+        // Klíče jádra mají getter; některé nesou zbytek tajemství (B2).
+        foreach (['auth', 'mail', 'modules', 'database_password', 'Auth', 'a.b', ''] as $key) {
+            try {
+                $config->section($key);
+                $this->fail("klíč '{$key}' není sekce modulu");
+            } catch (\LogicException $e) {
+                $this->assertStringContainsString('is not a module section', $e->getMessage());
+            }
+        }
+    }
+
     public function testMissingRequiredFieldThrowsException(): void
     {
         $this->createConfig([

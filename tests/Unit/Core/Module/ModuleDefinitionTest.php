@@ -921,6 +921,43 @@ class ModuleDefinitionTest extends TestCase
         }
     }
 
+    // ── importTransports (#185 D50) ─────────────────────────────────────────
+
+    public function testImportTransportsParsed(): void
+    {
+        $def = ModuleDefinition::fromArray([
+            'id'   => 'imports.core',
+            'name' => 'Imports',
+            'importTransports' => [
+                ['id' => 'sshGateway', 'class' => 'Foo\\SshGatewayTransport', 'extra' => 'ignored'],
+            ],
+        ]);
+
+        $this->assertSame([['id' => 'sshGateway', 'class' => 'Foo\\SshGatewayTransport']], $def->importTransports);
+        $this->assertSame([], ModuleDefinition::fromArray(['id' => 'base.persons', 'name' => 'Persons'])->importTransports);
+    }
+
+    public function testImportTransportsValidation(): void
+    {
+        // Stejné chyby jako u `importConnectors`.
+        foreach ([
+            ['not a list', 'must be a JSON array'],
+            [['x'], 'must be an object'],
+            [[['class' => 'Foo\\Bar']], '.id must be an identifier'],
+            [[['id' => 'ssh-gateway', 'class' => 'Foo\\Bar']], '.id must be an identifier'],
+            [[['id' => 'ok']], "requires 'class'"],
+            [[['id' => 'ok', 'class' => 'Foo\\Bar'], ['id' => 'ok', 'class' => 'Foo\\Baz']], "duplicate id 'ok'"],
+        ] as [$transports, $message]) {
+            try {
+                ModuleDefinition::fromArray(['id' => 'imports.core', 'name' => 'Imports', 'importTransports' => $transports]);
+                $this->fail($message);
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('importTransports', $e->getMessage());
+                $this->assertStringContainsString($message, $e->getMessage());
+            }
+        }
+    }
+
     // ── overviewBlocks (#120 D2) ────────────────────────────────────────────
 
     public function testOverviewBlocksParsed(): void

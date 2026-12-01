@@ -616,6 +616,80 @@ class ConfigCompilerTest extends TestCase
         );
     }
 
+    // ── importTransports (#185 D50) ─────────────────────────────────────────
+
+    public function testImportTransportsOfAllModulesCompileIntoOneCfgItem(): void
+    {
+        $this->stubModuleDir('imports.core');
+        $this->stubModuleDir('custacme.upload');
+        $this->stubModuleDir('core.system');
+        ConfigCompiler::compile(
+            [
+                ModuleDefinition::fromArray(['id' => 'core.system', 'name' => 'System']),
+                ModuleDefinition::fromArray(['id' => 'imports.core', 'name' => 'Imports', 'importTransports' => [
+                    ['id' => 'sshGateway', 'class' => 'Foo\\Ssh'],
+                ]]),
+                ModuleDefinition::fromArray(['id' => 'custacme.upload', 'name' => 'Upload', 'importTransports' => [
+                    ['id' => 'upload', 'class' => 'Foo\\Upload'],
+                ]]),
+            ],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['cs', 'en'],
+            $this->tmpDir . '/output',
+        );
+
+        $expected = ['sshGateway' => ['class' => 'Foo\\Ssh'], 'upload' => ['class' => 'Foo\\Upload']];
+        $this->assertSame($expected, $this->compiledItems('cs')[ConfigCompiler::IMPORT_TRANSPORTS_ITEM]);
+        $this->assertSame($expected, $this->compiledItems('en')[ConfigCompiler::IMPORT_TRANSPORTS_ITEM]);
+    }
+
+    public function testNoImportTransportsCompileToEmptyItem(): void
+    {
+        $this->stubModuleDir('core.system');
+        ConfigCompiler::compile(
+            [ModuleDefinition::fromArray(['id' => 'core.system', 'name' => 'System'])],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['en'],
+            $this->tmpDir . '/output',
+        );
+        $this->assertSame([], $this->compiledItems('en')[ConfigCompiler::IMPORT_TRANSPORTS_ITEM]);
+    }
+
+    public function testDuplicateImportTransportAcrossModulesIsAnError(): void
+    {
+        $this->stubModuleDir('imports.core');
+        $this->stubModuleDir('custacme.other');
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage("Import transport 'sshGateway' is declared by more than one module (again in 'custacme.other')");
+        ConfigCompiler::compile(
+            [
+                ModuleDefinition::fromArray(['id' => 'imports.core', 'name' => 'Imports', 'importTransports' => [['id' => 'sshGateway', 'class' => 'A']]]),
+                ModuleDefinition::fromArray(['id' => 'custacme.other', 'name' => 'Other', 'importTransports' => [['id' => 'sshGateway', 'class' => 'B']]]),
+            ],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['en'],
+            $this->tmpDir . '/output',
+        );
+    }
+
+    public function testImportTransportsCfgItemIsReserved(): void
+    {
+        $modulePath = $this->tmpDir . '/modules/custacme/legacy';
+        $this->writeConfigFile($modulePath, 'config/transports.jsonc', ['x' => ['class' => 'X']]);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage("cfgItem 'core.imports.transports' is reserved for importTransports");
+
+        ConfigCompiler::compile(
+            [$this->makeModule('custacme.legacy', [
+                ['id' => ConfigCompiler::IMPORT_TRANSPORTS_ITEM, 'file' => 'config/transports.jsonc'],
+            ])],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['en'],
+            $this->tmpDir . '/output',
+        );
+    }
+
     // ── overviewBlocks (#120 D2) ────────────────────────────────────────────
 
     public function testOverviewBlocksOfAllModulesCompileIntoOneSortedCfgItem(): void

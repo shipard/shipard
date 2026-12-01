@@ -12,6 +12,8 @@ use Shipard\Module\Imports\Core\Connector\MapDefinition;
 use Shipard\Module\Imports\Core\Connector\SourceFiscalYear;
 use Shipard\Module\Imports\Core\Connector\SourceStats;
 use Shipard\Module\Imports\Core\Connector\SourceValue;
+use Shipard\Module\Imports\Core\Connector\TransportOffer;
+use Shipard\Module\Imports\Core\Connector\TransportOffering;
 use Shipard\Module\Imports\Core\Maps\MapPolicy;
 use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
 
@@ -27,9 +29,26 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
  *   zůstane nezmapovaná),
  * - `accounts` — účty deníku; smí zakládat a „založit“ navrhuje. Je to mapa
  *   převodního můstku účtů ({@see AccountTurnoverSource}).
+ *
+ * Nabízí i přenosy snímku ({@see TransportOffering}, #185 D51).
  */
-final class TestSystemConnector implements ImportConnector, AccountTurnoverSource
+final class TestSystemConnector implements ImportConnector, AccountTurnoverSource, TransportOffering
 {
+    /** Profil baliče syntetické zdrojové databáze (`tests/Fixtures/raw/source.sql`). */
+    public const PACKER_PROFILE = __DIR__ . '/../../../../raw/profile.json';
+
+    /**
+     * Zdroj umí snímek dodat bránou (profil baliče z fixtur) i testovacím
+     * přenosem.
+     */
+    public function transports(): array
+    {
+        return [
+            new TransportOffer('sshGateway', ['profile' => self::PACKER_PROFILE]),
+            new TransportOffer(TestTransport::TYPE, ['label' => 'test']),
+        ];
+    }
+
     public const KIND = 'testSystem';
     public const MAP_COST_CENTERS = 'costCenters';
     public const MAP_BANK_ACCOUNTS = 'bankAccounts';
