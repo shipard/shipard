@@ -1,6 +1,6 @@
 # Task: Převod — načtení snímku z aplikace jako úloha na pozadí
 
-**Stav:** hotovo — 2026-12-01, #185 D57–D63 (etapa B z D56); ověření v aplikaci na dev serveru zbývá člověku (poslední bod „Hotovo když“)
+**Stav:** hotovo — 2026-12-01, #185 D57–D63 (etapa B z D56); ověřeno v aplikaci na dev serveru 2026-12-01 po opravě `tasks/detached-process-path.md` (D64): úloha z tlačítka `done`, nový snímek aktivní, přílohy `complete`, mapy obnovené po načtení
 
 **Issue:** #185 (D37, D49–D63)
 
@@ -305,6 +305,6 @@ sshd jako v `RawFetchCommandTest`. Spawn přes šev spustí skutečný
   běžící a selhanou úlohu
 - [x] testy procházejí, dokumentace a nápověda podle U8, hlavička tasku
   aktualizovaná
-- [ ] ověření v aplikaci na dev serveru (dělá člověk, mutace zdroje
+- [x] ověření v aplikaci na dev serveru (dělá člověk, mutace zdroje
   `realCopy`): akce na zdroji převodu, průběh ve stavovém řádku, výsledek
   v detailu, obnovené mapy

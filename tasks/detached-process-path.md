@@ -1,6 +1,6 @@
 # Task: Odpojené procesy a hledání nástrojů s pevným systémovým PATH
 
-**Stav:** hotovo — 2026-12-01, #185 D64; ověření tlačítka Načíst nový snímek na dev serveru zbývá člověku (poslední bod „Hotovo když“)
+**Stav:** hotovo — 2026-12-01, #185 D64; tlačítko Načíst nový snímek ověřené na dev serveru 2026-12-01 (úloha z aplikace `done`)
 
 **Issue:** #185 (D58, D64); týká se i #178 (Doplňky) a spawnerů pošty
 
@@ -112,5 +112,5 @@ navíc na třech místech, každé s jinou záložní cestou.
   dědí (test)
 - [x] nástroje se v PHP hledají jen přes `SystemPath`
 - [x] integrační test úlohy převodu běží s rodičem bez `PATH` a prochází
-- [ ] ověření na dev serveru (dělá člověk): tlačítko Načíst nový snímek nad
+- [x] ověření na dev serveru (dělá člověk): tlačítko Načíst nový snímek nad
   zdrojem převodu doběhne, další krok ani stavový řádek nehlásí chybu
