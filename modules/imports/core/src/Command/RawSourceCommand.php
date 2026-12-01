@@ -12,6 +12,7 @@ use Shipard\Module\Imports\Core\Raw\SourceState;
 use Shipard\Module\Imports\Core\Transport\ImportSourceSettings;
 use Shipard\Module\Imports\Core\Transport\PairingResolver;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -142,7 +143,7 @@ class RawSourceCommand extends RawCommand
             } else {
                 $output->writeln("  Transport: {$source['transport']}");
                 foreach ((array) $source['settings'] as $name => $value) {
-                    $output->writeln("    {$name} = {$value}");
+                    $output->writeln("    {$name} = {$value}", OutputInterface::OUTPUT_RAW);
                 }
             }
             $output->writeln('  Connector: ' . match (true) {
@@ -155,14 +156,14 @@ class RawSourceCommand extends RawCommand
                 ? 'not registered yet'
                 : $state['state'] . ($state['activeSnapshot'] === null ? ', no active snapshot' : ', active snapshot ' . $state['activeSnapshot'])));
             foreach ($source['problems'] as $problem) {
-                $output->writeln("  <error>Problem: {$problem}</error>");
+                $output->writeln('  <error>Problem: ' . OutputFormatter::escape($problem) . '</error>');
             }
         }
         foreach ($invalid as $key => $problems) {
             $output->writeln('');
-            $output->writeln('<error>Invalid item of importSources in config/main.json' . ($key === '' ? '' : " '{$key}'") . ':</error>');
+            $output->writeln('<error>Invalid item of importSources in config/main.json' . ($key === '' ? '' : " '" . OutputFormatter::escape((string) $key) . "'") . ':</error>');
             foreach ($problems as $problem) {
-                $output->writeln('  - ' . $problem);
+                $output->writeln('  - ' . $problem, OutputInterface::OUTPUT_RAW);
             }
         }
         return Command::SUCCESS;
@@ -195,16 +196,16 @@ class RawSourceCommand extends RawCommand
             $raw = (string) $raw;
             $separator = strpos($raw, '=');
             if ($separator === false || $separator === 0) {
-                return $this->fail($output, "--setting expects <key>=<value>, got '{$raw}'");
+                return $this->fail($output, OutputFormatter::escape("--setting expects <key>=<value>, got '{$raw}'"));
             }
             $name = substr($raw, 0, $separator);
             $value = substr($raw, $separator + 1);
             if (array_key_exists($name, $settings)) {
-                return $this->fail($output, "--setting '{$name}' is given twice");
+                return $this->fail($output, OutputFormatter::escape("--setting '{$name}' is given twice"));
             }
             $problem = ImportSourceSettings::settingProblem($name, $value);
             if ($problem !== null) {
-                return $this->fail($output, '--setting: ' . $problem);
+                return $this->fail($output, OutputFormatter::escape('--setting: ' . $problem));
             }
             $settings[$name] = $value;
         }
@@ -215,9 +216,9 @@ class RawSourceCommand extends RawCommand
             return $this->fail($output, $e->getMessage());
         }
         if ($resolved->problems !== []) {
-            $output->writeln("<error>Error: Source {$code} cannot be paired over '{$transport}':</error>");
+            $output->writeln('<error>Error: ' . OutputFormatter::escape("Source {$code} cannot be paired over '{$transport}':") . '</error>');
             foreach ($resolved->problems as $problem) {
-                $output->writeln('  - ' . $problem);
+                $output->writeln('  - ' . $problem, OutputInterface::OUTPUT_RAW);
             }
             return Command::FAILURE;
         }
@@ -248,7 +249,7 @@ class RawSourceCommand extends RawCommand
         ErrorLogger::info('raw source paired', ['source' => $code->code(), 'transport' => $transport, 'settings' => array_keys($settings)]);
         $output->writeln("<info>Source {$code} is paired over {$transport}.</info>");
         foreach ($settings as $name => $value) {
-            $output->writeln("  {$name} = {$value}");
+            $output->writeln("  {$name} = {$value}", OutputInterface::OUTPUT_RAW);
         }
         if ($created) {
             $output->writeln('The import source was registered — it has no snapshot yet.');

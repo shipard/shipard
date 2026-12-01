@@ -97,19 +97,25 @@ final class RawFetcher
 
         // 3. Zámek zdroje. `--dry-run` nic nezakládá — bez adresáře zdroje
         // není co zamykat ani s kým se srazit.
-        if (!$dryRun) {
-            $this->paths->ensure($code);
-        }
         $lock = null;
-        if (is_dir($this->paths->sourceDir($code))) {
-            $lock = new RawSourceLock(
-                $this->paths->lockFile($code),
-                FileOwnership::dataSourceReference($this->dsConfig->getDataSourceDir()),
-                $this->ownership,
-            );
-            if (!$lock->tryAcquire()) {
-                throw new RawFetchRefused("Source {$code} is being loaded, fetched or dropped by another process — try again when it finishes.");
+        try {
+            if (!$dryRun) {
+                $this->paths->ensure($code);
             }
+            if (is_dir($this->paths->sourceDir($code))) {
+                $lock = new RawSourceLock(
+                    $this->paths->lockFile($code),
+                    FileOwnership::dataSourceReference($this->dsConfig->getDataSourceDir()),
+                    $this->ownership,
+                );
+                if (!$lock->tryAcquire()) {
+                    throw new RawFetchRefused("Source {$code} is being loaded, fetched or dropped by another process — try again when it finishes.");
+                }
+            }
+        } catch (RawFetchRefused $e) {
+            throw $e;
+        } catch (\RuntimeException $e) {
+            throw new RawFetchRefused($e->getMessage());
         }
 
         try {
@@ -196,6 +202,7 @@ final class RawFetcher
     {
         $workspace = new FetchWorkspace($this->dsConfig->getDataSourceDir(), $this->ownership);
         $failure = null;
+        $unexpected = null;
         $load = null;
         try {
             $dir = $workspace->prepare($code);
@@ -253,19 +260,28 @@ final class RawFetcher
             );
         } catch (\RuntimeException $e) {
             $failure = new RawFetchFailed(self::STEP_PACKAGE, $e->getMessage(), [], $e);
+        } catch (\Throwable $e) {
+            // Cokoli nečekaného (chyba databáze mimo načtení, chyba v kódu)
+            // jde dál beze změny — ale až po smazání balíku.
+            $unexpected = $e;
         }
 
         // Balík nese tajemství (D39) — pryč vždy, po úspěchu i po chybě.
         try {
             $workspace->remove($code);
         } catch (\RuntimeException $e) {
-            if ($failure === null) {
+            if ($unexpected !== null) {
+                ErrorLogger::error('raw fetch failed', ['source' => $code->code(), 'step' => 'cleanup', 'reason' => $e->getMessage()]);
+            } elseif ($failure === null) {
                 $warnings[] = $e->getMessage();
             } else {
                 $failure = new RawFetchFailed($failure->step, $failure->getMessage() . ' ' . $e->getMessage(), $failure->problems, $failure);
             }
         }
 
+        if ($unexpected !== null) {
+            throw $unexpected;
+        }
         if ($failure !== null) {
             ErrorLogger::error('raw fetch failed', ['source' => $code->code(), 'step' => $failure->step, 'reason' => $failure->getMessage()]);
             throw $failure;

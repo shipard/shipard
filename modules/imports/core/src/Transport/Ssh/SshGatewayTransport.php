@@ -176,7 +176,8 @@ final class SshGatewayTransport implements ImportTransport
 
             // Balík nese tajemství (D39) — soubory jen pro vlastníka, ať je
             // na zdroji měly jakkoli.
-            foreach (glob($dir . '/*') ?: [] as $file) {
+            foreach (array_diff(scandir($dir) ?: [], ['.', '..']) as $name) {
+                $file = $dir . '/' . $name;
                 if (is_file($file) && !is_link($file)) {
                     @chmod($file, 0600);
                 }

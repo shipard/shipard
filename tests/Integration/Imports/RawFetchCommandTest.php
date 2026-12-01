@@ -176,15 +176,16 @@ class RawFetchCommandTest extends RawLayerTestCase
      * @param array<string, mixed> $options
      * @return array{int, string}
      */
-    private function runFetch(array $options = [], ?ImportTransport $transport = null, ?DumpImporter $importer = null): array
+    private function runFetch(array $options = [], ?ImportTransport $transport = null, ?DumpImporter $importer = null, ?\Throwable $loaderFailure = null): array
     {
-        $command = new class ($this->sandbox, $this->db, $this->admin, $transport ?? $this->transport(), $importer) extends RawFetchCommand {
+        $command = new class ($this->sandbox, $this->db, $this->admin, $transport ?? $this->transport(), $importer, $loaderFailure) extends RawFetchCommand {
             public function __construct(
                 DataSourceConfig $config,
                 DataSourceConnection $db,
                 DatabaseManager $admin,
                 private readonly ImportTransport $testTransport,
                 private readonly ?DumpImporter $testImporter,
+                private readonly ?\Throwable $testLoaderFailure,
             ) {
                 parent::__construct($config, $db, $admin);
             }
@@ -201,6 +202,9 @@ class RawFetchCommandTest extends RawLayerTestCase
 
             protected function createImporter(string $dataSourceDir): DumpImporter
             {
+                if ($this->testLoaderFailure !== null) {
+                    throw $this->testLoaderFailure;
+                }
                 return $this->testImporter ?? parent::createImporter($dataSourceDir);
             }
 
@@ -475,6 +479,24 @@ class RawFetchCommandTest extends RawLayerTestCase
         $this->assertCount(1, $failed);
         $this->assertNoLocalPackage();
         $this->assertSame([], $this->remotePackages());
+    }
+
+    public function testUnexpectedErrorStillRemovesTheDownloadedPackage(): void
+    {
+        // Chyba, kterou načtení nezná (chyba v kódu, výpadek mimo načtení),
+        // jde ven beze změny — balík s tajemstvím ale na disku nezůstane.
+        try {
+            $this->runFetch([], null, null, new \LogicException('unexpected failure before the load'));
+            $this->fail('nečekaná chyba se nemá spolknout');
+        } catch (\LogicException $e) {
+            $this->assertSame('unexpected failure before the load', $e->getMessage());
+        }
+        $this->assertNoLocalPackage();
+        $this->assertSame([], $this->remotePackages());
+
+        // Zámek zdroje je po chybě volný — další běh projde.
+        [$exit, $display] = $this->runFetch();
+        $this->assertSame(0, $exit, $display);
     }
 
     public function testLeftoversOfAKilledRunAreRemovedByTheNextOne(): void
