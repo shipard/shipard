@@ -47,6 +47,25 @@ final class UpdateEnvironmentTest extends TestCase
         }
     }
 
+    public function testEnvInheritsExactlyTheEnvironmentOfTheProcess(): void
+    {
+        putenv('SHPD_UPDATE_ENV_TEST=inherited');
+        try {
+            $env = UpdateEnvironment::env();
+            $this->assertSame('inherited', $env['SHPD_UPDATE_ENV_TEST'] ?? null);
+
+            // Nic navíc: v requestu PHP-FPM vrací `getenv()` i parametry
+            // FastCGI, potomek smí dostat jen skutečné prostředí procesu.
+            $forced = ['PATH', 'GIT_TERMINAL_PROMPT', 'GIT_ASKPASS', 'LC_ALL'];
+            foreach (array_diff(array_keys($env), $forced) as $key) {
+                $this->assertSame(getenv($key, true), $env[$key], $key);
+            }
+        } finally {
+            putenv('SHPD_UPDATE_ENV_TEST');
+        }
+        $this->assertArrayNotHasKey('SHPD_UPDATE_ENV_TEST', UpdateEnvironment::env());
+    }
+
     public function testFindToolWalksPathInOrderAndSkipsNonExecutables(): void
     {
         $this->tool('a', 'git', false);

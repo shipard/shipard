@@ -37,9 +37,13 @@ final class UpdateEnvironment
      */
     public static function env(string $path = self::DEFAULT_PATH): array
     {
+        // Jen proměnné, které proces doopravdy má: v requestu PHP-FPM vrací
+        // `getenv()` i parametry FastCGI (`HTTP_AUTHORIZATION`, `HTTP_COOKIE`…)
+        // a ty potomkovi nepatří.
         $env = [];
-        foreach (getenv() as $key => $value) {
-            if (is_string($key) && is_string($value)) {
+        foreach (array_keys(getenv()) as $key) {
+            $value = is_string($key) ? getenv($key, true) : false;
+            if (is_string($value)) {
                 $env[$key] = $value;
             }
         }
