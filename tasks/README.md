@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 523 tasků: **naplánováno** 4 · **částečně** 32 · **zrušeno** 1 · **hotovo** 486.
+Celkem 524 tasků: **naplánováno** 5 · **částečně** 32 · **zrušeno** 1 · **hotovo** 486.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -28,6 +28,7 @@ nevypisují — níže je jen to, co není dokončené.
 | `ai-profile-sync-in-ds-upgrade.md` | naplánováno | sync není v `DsUpgradeCommand` |
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
+| `import-conversion-mode.md` | naplánováno | #185 D65, D72 (etapa 1) |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
@@ -399,6 +400,7 @@ v deníku. Reference [`docs/raw-layer.md`](../docs/raw-layer.md).
 | `raw-transport-core.md` | Automatický přenos snímku: registr přenosů `importTransports`, nabídka konektoru `TransportOffering`, párování `importSources` v `main.json` přes `raw-source`, přenos `sshGateway` se SSH identitou v `/etc/shipard/ssh/`, `raw-fetch` (balík → `raw-load` → přílohy → kontrola) se znovuvstupitelným zámkem zdroje (#185 D49–D51, D54, D55) |
 | `import-fetch-job.md` | Načtení snímku z aplikace jako úloha na pozadí: akce Načíst nový snímek a Ověřit spojení na zdroji převodu, odpojený `raw-fetch --job`, obecná evidence úloh převodu `imports_core_jobs` (odvozené Přerušeno), fáze a průběh `rsync` ve stavovém řádku pro správce, automatická obnova map po snímku, poslední úloha a tab Úlohy v detailu, selhání v dalším kroku (#185 D57–D63) |
 | `detached-process-path.md` | Oprava z ověření úlohy převodu: odpojené procesy z requestu PHP-FPM (`clear_env`) dostanou pevný systémový `PATH`, hledání nástrojů v PHP přes jediné `Core\Process\SystemPath` (klient databáze v `raw-load`, `doctor`, aktualizace, cron); integrační test úlohy s rodičem bez `PATH` (#185 D64) |
+| `import-conversion-mode.md` | Etapa 1 přestavby převodníku: režim převodu zdroje dat (`conversion` v `main.json`, `ds-create --conversion`, `ds-conversion`) — `ds-upgrade` nezakládá referenční data ani výjimky importu 1:1; služba `DataSourceReset` z `ds-reset`, pojistka na produkci; akce Začít znovu jako úloha `restart` (`import-restart`: reset, `ds-upgrade`, obnova map), stavový řádek a další krok (#185 D65, D71, D72) |
 
 ## Účetnictví
 
