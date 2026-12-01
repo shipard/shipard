@@ -14,9 +14,9 @@ namespace Shipard\Core\Database;
  *   - index `idx_source` nad dvojicí (unikátní jen tam, kde dvojice slouží
  *     jako klíč idempotence)
  *
- * Jiný význam pod těmito jmény není dovolený; tabulky, které `source_kind`
- * nesly dřív s jiným významem, jsou vyjmenované v {@see self::OTHER_MEANING}.
- * Nad všemi definicemi to hlídá `RecordLineageContractTest`.
+ * Jiný význam pod těmito jmény není dovolený. Nad všemi definicemi to hlídá
+ * `RecordLineageContractTest`; tabulky, které `source_kind` nesly dřív
+ * s jiným významem, má vyjmenované jako výjimky s důvodem.
  */
 final class RecordLineage
 {
@@ -30,22 +30,10 @@ final class RecordLineage
     /** Předpona druhu zdroje, který zapisuje import a převodník. */
     public const IMPORT_PREFIX = 'import.';
 
-    /**
-     * Tabulky, kde `source_kind` znamená něco jiného než původ záznamu —
-     * tabulka → proč. Nová tabulka sem nepatří: pro jiný význam jiné jméno.
-     */
-    public const OTHER_MEANING = [
-        'economy_accounting_journal' => 'polymorfní zdroj zápisu deníku (doklad / bankovní transakce)',
-        'economy_accbal_ledger'      => 'polymorfní zdroj saldo pohybu, kopie z deníku',
-        'base_registry_documents'    => 'způsob vzniku dokumentu spisovny, povinný s výchozí hodnotou',
-        'imports_core_sources'       => 'druh cizího systému zdroje převodu',
-    ];
-
     /** Má tabulka oba sloupce původu v kontraktním tvaru a index nad nimi? */
     public static function has(string $tableName, TableDefinition $definition): bool
     {
         return self::columnsOf($definition) === [self::KIND_COLUMN, self::REF_COLUMN]
-            && !isset(self::OTHER_MEANING[$tableName])
             && self::violations($tableName, $definition) === [];
     }
 
@@ -60,13 +48,12 @@ final class RecordLineage
 
     /**
      * @return list<string> porušení kontraktu, prázdné = v pořádku. Tabulka
-     *         bez sloupců původu a tabulka z {@see self::OTHER_MEANING}
-     *         kontrakt neporušuje.
+     *         bez sloupců původu kontrakt neporušuje.
      */
     public static function violations(string $tableName, TableDefinition $definition): array
     {
         $present = self::columnsOf($definition);
-        if ($present === [] || isset(self::OTHER_MEANING[$tableName])) {
+        if ($present === []) {
             return [];
         }
 

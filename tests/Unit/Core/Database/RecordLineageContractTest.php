@@ -29,6 +29,19 @@ class RecordLineageContractTest extends TestCase
         'economy_items',
     ];
 
+    /**
+     * Tabulky, kde `source_kind` znamená něco jiného než původ záznamu —
+     * tabulka → proč. Vznikly před kontraktem a přejmenování by zasáhlo
+     * účtování a saldokonto. Nová tabulka sem nepatří: pro jiný význam
+     * jiné jméno sloupce.
+     */
+    private const OTHER_MEANING = [
+        'economy_accounting_journal' => 'polymorfní zdroj zápisu deníku (doklad / bankovní transakce)',
+        'economy_accbal_ledger'      => 'polymorfní zdroj saldo pohybu, kopie z deníku',
+        'base_registry_documents'    => 'způsob vzniku dokumentu spisovny, povinný s výchozí hodnotou',
+        'imports_core_sources'       => 'druh cizího systému zdroje převodu',
+    ];
+
     /** @return array<string, array<string, mixed>> název tabulky → surová definice */
     private static function definitions(): array
     {
@@ -48,6 +61,9 @@ class RecordLineageContractTest extends TestCase
     {
         $violations = [];
         foreach (self::definitions() as $name => $data) {
+            if (isset(self::OTHER_MEANING[$name])) {
+                continue;
+            }
             array_push($violations, ...RecordLineage::violations($name, TableDefinition::fromArray($data)));
         }
         $this->assertSame([], $violations);
@@ -72,13 +88,18 @@ class RecordLineageContractTest extends TestCase
     public function testOtherMeaningListIsCurrent(): void
     {
         $definitions = self::definitions();
-        foreach (array_keys(RecordLineage::OTHER_MEANING) as $table) {
-            $this->assertArrayHasKey($table, $definitions, "{$table}: remove it from RecordLineage::OTHER_MEANING");
+        foreach (array_keys(self::OTHER_MEANING) as $table) {
+            $this->assertArrayHasKey($table, $definitions, "{$table}: remove it from OTHER_MEANING");
             $definition = TableDefinition::fromArray($definitions[$table]);
             $this->assertContains(
                 RecordLineage::KIND_COLUMN,
                 array_map(static fn ($column): string => $column->id, $definition->columns),
-                "{$table} no longer has source_kind — remove it from RecordLineage::OTHER_MEANING",
+                "{$table} no longer has source_kind — remove it from OTHER_MEANING",
+            );
+            $this->assertNotSame(
+                [],
+                RecordLineage::violations($table, $definition),
+                "{$table} keeps the contract — remove it from OTHER_MEANING",
             );
             $this->assertFalse(RecordLineage::has($table, $definition));
         }
