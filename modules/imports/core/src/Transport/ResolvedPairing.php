@@ -37,11 +37,15 @@ final readonly class ResolvedPairing
     }
 
     /** @throws \LogicException párování s problémy kontext nemá */
-    public function context(DataSourceConfig $dsConfig, RawPaths $paths, bool $expectsAttachments = false): FetchContext
-    {
+    public function context(
+        DataSourceConfig $dsConfig,
+        RawPaths $paths,
+        bool $expectsAttachments = false,
+        ?int $attachmentsBytes = null,
+    ): FetchContext {
         if (!$this->usable()) {
             throw new \LogicException("The pairing of source {$this->source} is not usable");
         }
-        return new FetchContext($this->source, $this->settings, $this->offer->params, $dsConfig, $paths, $expectsAttachments);
+        return new FetchContext($this->source, $this->settings, $this->offer->params, $dsConfig, $paths, $expectsAttachments, $attachmentsBytes);
     }
 }

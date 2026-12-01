@@ -11,6 +11,7 @@ use Shipard\Core\Database\RawDatabaseNames;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Process\CapturedProcess;
 use Shipard\Module\Imports\Core\Command\RawLoadCommand;
+use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Raw\RawPaths;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
@@ -234,6 +235,10 @@ abstract class RawLayerTestCase extends IntegrationTestCase
                     (int) $source['id'],
                 );
                 $this->db->deleteWhere('imports_core_maps', '[source] = %i', (int) $source['id']);
+            }
+            // Úlohy převodu zdroje (běhy `raw-fetch`).
+            if (isset($this->tables[JobLog::TABLE])) {
+                $this->db->deleteWhere(JobLog::TABLE, '[source] = %i', (int) $source['id']);
             }
             $this->db->deleteWhere(RawRegistry::SNAPSHOTS, '[source] = %i', (int) $source['id']);
             $this->db->deleteWhere(RawRegistry::SOURCES, '[id] = %i', (int) $source['id']);

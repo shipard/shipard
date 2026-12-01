@@ -30,6 +30,8 @@ final readonly class GatewayClient
     /** Nečinnost `rsync` v sekundách (`--timeout`). */
     public const int RSYNC_IO_TIMEOUT = 600;
     public const string PARTIAL_DIR = '.rsync-partial';
+    /** Průběh celého přenosu na stdout — čte ho {@see RsyncProgress}. */
+    public const string PROGRESS_OPTION = '--info=progress2';
 
     /** @var list<string> */
     private array $rsync;
@@ -105,27 +107,29 @@ final readonly class GatewayClient
 
     /**
      * @param callable(string $line): void $progress
+     * @param (callable(int $bytes): void)|null $onBytes kolik bajtů už `rsync` přenesl
      * @throws TransportFailed
      */
-    public function downloadPackage(string $alias, SourceCode $code, string $packageId, string $targetDir, callable $progress): void
+    public function downloadPackage(string $alias, SourceCode $code, string $packageId, string $targetDir, callable $progress, ?callable $onBytes = null): void
     {
-        $this->rsync($this->packageArgv($alias, $code, $packageId, $targetDir), $alias, 'the download of the package', $progress);
+        $this->rsync($this->packageArgv($alias, $code, $packageId, $targetDir), $alias, 'the download of the package', $progress, $onBytes);
     }
 
     /**
      * @param string|null $chown `uživatel:skupina` pro stažené soubory (běh pod rootem)
      * @param callable(string $line): void $progress
+     * @param (callable(int $bytes): void)|null $onBytes kolik bajtů už `rsync` přenesl
      * @throws TransportFailed
      */
-    public function downloadAttachments(string $alias, SourceCode $code, string $attDir, ?string $chown, callable $progress): void
+    public function downloadAttachments(string $alias, SourceCode $code, string $attDir, ?string $chown, callable $progress, ?callable $onBytes = null): void
     {
-        $this->rsync($this->attachmentsArgv($alias, $code, $attDir, $chown), $alias, 'the download of attachments', $progress);
+        $this->rsync($this->attachmentsArgv($alias, $code, $attDir, $chown), $alias, 'the download of attachments', $progress, $onBytes);
     }
 
     // ── Sestavení argv ─────────────────────────────────────────────────────
 
     /**
-     * `rsync -a --partial-dir=.rsync-partial --timeout=600 -e "<ssh …>" <alias>:pkg/<kód>/<id>/ <cíl>/`
+     * `rsync -a --info=progress2 --partial-dir=.rsync-partial --timeout=600 -e "<ssh …>" <alias>:pkg/<kód>/<id>/ <cíl>/`
      *
      * @return list<string>
      */
@@ -136,6 +140,7 @@ final readonly class GatewayClient
         return [
             ...$this->rsync,
             '-a',
+            self::PROGRESS_OPTION,
             '--partial-dir=' . self::PARTIAL_DIR,
             '--timeout=' . self::RSYNC_IO_TIMEOUT,
             '-e', $this->ssh->remoteShell(),
@@ -145,11 +150,12 @@ final readonly class GatewayClient
     }
 
     /**
-     * `rsync -a --safe-links --partial-dir=.rsync-partial --timeout=600 [--chown=…] -e "<ssh …>" <alias>:att/<kód>/ <att>/`
+     * `rsync -a --safe-links --info=progress2 --no-inc-recursive --partial-dir=.rsync-partial --timeout=600 [--chown=…] -e "<ssh …>" <alias>:att/<kód>/ <att>/`
      *
      * Bez `--inplace` (změněný soubor dostane nový inode, hardlinky
      * převzatých příloh zůstanou) a bez `--delete` (v surové vrstvě se nic
-     * nemaže) — `docs/raw-layer.md` kap. 7.
+     * nemaže) — `docs/raw-layer.md` kap. 7. `--no-inc-recursive` nechá
+     * `rsync` projít celý strom předem, aby průběh počítal proti celku.
      *
      * @return list<string>
      */
@@ -163,6 +169,8 @@ final readonly class GatewayClient
             ...$this->rsync,
             '-a',
             '--safe-links',
+            self::PROGRESS_OPTION,
+            '--no-inc-recursive',
             '--partial-dir=' . self::PARTIAL_DIR,
             '--timeout=' . self::RSYNC_IO_TIMEOUT,
             ...($chown === null ? [] : ['--chown=' . $chown]),
@@ -194,11 +202,18 @@ final readonly class GatewayClient
     /**
      * @param list<string> $argv
      * @param callable(string $line): void $progress
+     * @param (callable(int $bytes): void)|null $onBytes
      * @throws TransportFailed
      */
-    private function rsync(array $argv, string $alias, string $what, callable $progress): void
+    private function rsync(array $argv, string $alias, string $what, callable $progress, ?callable $onBytes = null): void
     {
-        $result = RelayedProcess::run($argv, null, self::relay($progress));
+        $onOutput = $onBytes === null ? null : static function (string $line) use ($onBytes): void {
+            $parsed = RsyncProgress::parse($line);
+            if ($parsed !== null) {
+                $onBytes($parsed->bytes);
+            }
+        };
+        $result = RelayedProcess::run($argv, null, self::relay($progress), null, $onOutput);
         if ($result['exitCode'] === 0) {
             return;
         }

@@ -200,7 +200,7 @@ class SshCommandTest extends TestCase
 
         $this->assertSame(
             [
-                'rsync', '-a', '--partial-dir=.rsync-partial', '--timeout=600',
+                'rsync', '-a', '--info=progress2', '--partial-dir=.rsync-partial', '--timeout=600',
                 '-e', $client->ssh()->remoteShell(),
                 'old-1:pkg/oldShipard-11111111111111/' . self::PACKAGE . '/',
                 '/opt/ds/tmp/raw-fetch/x/' . self::PACKAGE . '/',
@@ -216,7 +216,7 @@ class SshCommandTest extends TestCase
 
         $this->assertSame(
             [
-                'rsync', '-a', '--safe-links', '--partial-dir=.rsync-partial', '--timeout=600',
+                'rsync', '-a', '--safe-links', '--info=progress2', '--no-inc-recursive', '--partial-dir=.rsync-partial', '--timeout=600',
                 '-e', $client->ssh()->remoteShell(),
                 'old-1:att/oldShipard-11111111111111/',
                 '/opt/ds/raw/oldShipard-11111111111111/att/',

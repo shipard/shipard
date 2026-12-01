@@ -12,19 +12,29 @@ use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Process\CapturedProcess;
 use Shipard\Core\Server\MainConfigFile;
 use Shipard\Module\Imports\Core\Command\RawFetchCommand;
+use Shipard\Module\Imports\Core\Connector\ImportConnector;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Jobs\Job;
+use Shipard\Module\Imports\Core\Jobs\JobLog;
+use Shipard\Module\Imports\Core\Maps\MapRefresher;
+use Shipard\Module\Imports\Core\Maps\MapStore;
+use Shipard\Module\Imports\Core\Maps\TargetTables;
 use Shipard\Module\Imports\Core\Raw\Load\DumpImporter;
 use Shipard\Module\Imports\Core\Raw\RawPaths;
 use Shipard\Module\Imports\Core\Raw\SnapshotState;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
+use Shipard\Module\Imports\Core\Transport\CallbackFetchProgress;
 use Shipard\Module\Imports\Core\Transport\FetchContext;
 use Shipard\Module\Imports\Core\Transport\FetchedPackage;
+use Shipard\Module\Imports\Core\Transport\FetchProgress;
 use Shipard\Module\Imports\Core\Transport\ImportSourceSettings;
 use Shipard\Module\Imports\Core\Transport\ImportTransport;
 use Shipard\Module\Imports\Core\Transport\ImportTransports;
 use Shipard\Module\Imports\Core\Transport\Ssh\SshGatewayTransport;
 use Shipard\Module\Imports\Core\Transport\Ssh\SshIdentity;
 use Shipard\Module\Imports\Core\Transport\TransportCheck;
+use Shipard\Module\Imports\Core\Transport\TransportFailed;
+use Shipard\Module\Test\ImportConnector\GatewaySourceConnector;
 use Shipard\Module\Test\ImportConnector\TestSystemConnector;
 
 /**
@@ -176,9 +186,21 @@ class RawFetchCommandTest extends RawLayerTestCase
      * @param array<string, mixed> $options
      * @return array{int, string}
      */
-    private function runFetch(array $options = [], ?ImportTransport $transport = null, ?DumpImporter $importer = null, ?\Throwable $loaderFailure = null): array
-    {
-        $command = new class ($this->sandbox, $this->db, $this->admin, $transport ?? $this->transport(), $importer, $loaderFailure) extends RawFetchCommand {
+    private function runFetch(
+        array $options = [],
+        ?ImportTransport $transport = null,
+        ?DumpImporter $importer = null,
+        ?\Throwable $loaderFailure = null,
+        ?ImportConnector $connector = null,
+    ): array {
+        $refresher = new MapRefresher(
+            $this->db,
+            // Čtení surové vrstvy potřebuje přístup k databázi — ten má jen skutečný zdroj dat.
+            $this->dsConfig,
+            new ImportConnectors([TestSystemConnector::KIND => $connector ?? new GatewaySourceConnector()]),
+            new TargetTables($this->db, $this->tables),
+        );
+        $command = new class ($this->sandbox, $this->db, $this->admin, $transport ?? $this->transport(), $importer, $loaderFailure, $refresher) extends RawFetchCommand {
             public function __construct(
                 DataSourceConfig $config,
                 DataSourceConnection $db,
@@ -186,6 +208,7 @@ class RawFetchCommandTest extends RawLayerTestCase
                 private readonly ImportTransport $testTransport,
                 private readonly ?DumpImporter $testImporter,
                 private readonly ?\Throwable $testLoaderFailure,
+                private readonly MapRefresher $testRefresher,
             ) {
                 parent::__construct($config, $db, $admin);
             }
@@ -193,6 +216,11 @@ class RawFetchCommandTest extends RawLayerTestCase
             protected function connectors(DataSourceConfig $config): ImportConnectors
             {
                 return new ImportConnectors([TestSystemConnector::KIND => new TestSystemConnector()]);
+            }
+
+            protected function createMapRefresher(DataSourceConfig $config): MapRefresher
+            {
+                return $this->testRefresher;
             }
 
             protected function transports(DataSourceConfig $config): ImportTransports
@@ -550,7 +578,7 @@ class RawFetchCommandTest extends RawLayerTestCase
                 return $this->inner->check($context);
             }
 
-            public function fetchPackage(FetchContext $context, string $targetDir, callable $progress): FetchedPackage
+            public function fetchPackage(FetchContext $context, string $targetDir, FetchProgress $progress): FetchedPackage
             {
                 $this->attempt('package');
                 return $this->inner->fetchPackage($context, $targetDir, $progress);
@@ -561,7 +589,7 @@ class RawFetchCommandTest extends RawLayerTestCase
                 $this->inner->cleanupPackage($context, $package);
             }
 
-            public function syncAttachments(FetchContext $context, string $attDir, callable $progress): void
+            public function syncAttachments(FetchContext $context, string $attDir, FetchProgress $progress): void
             {
                 // Načtení zámek vzalo a uvolnilo uvnitř — vnější držitel ho drží dál.
                 $this->attempt('attachments');
@@ -576,6 +604,297 @@ class RawFetchCommandTest extends RawLayerTestCase
         // Po běhu je zámek volný.
         $probe->check(new FetchContext($this->code, ['remote' => self::ALIAS], ['profile' => TestSystemConnector::PACKER_PROFILE], $this->sandbox, $this->paths));
         $this->assertSame(0, $probe->attempts['check']);
+    }
+
+    // ── Evidence úloh a obnova map (D58, D59, D62) ─────────────────────────
+
+    private function jobs(): JobLog
+    {
+        return JobLog::forDataSource($this->db, $this->sandbox);
+    }
+
+    /** Zdroj převodu v evidenci — jako po `raw-source set`. */
+    private function registerInTheRegistry(): int
+    {
+        return (int) $this->registry->createSource($this->code, null)['id'];
+    }
+
+    public function testFetchFromTheConsoleIsRecordedAsAJobAndRefreshesTheMaps(): void
+    {
+        $sourceId = $this->registerInTheRegistry();
+
+        // Přenos, který si v každém kroku přečte, co o běhu říká evidence.
+        $jobs = $this->jobs();
+        $probe = new class ($this->transport(), $jobs, $sourceId) implements ImportTransport {
+            /** @var array<string, array{?string, string}> krok → fáze a efektivní stav úlohy */
+            public array $seen = [];
+            /** @var array<string, list<array{int, ?int}>> krok → hlášené bajty a celek */
+            public array $bytes = ['package' => [], 'attachments' => []];
+
+            public function __construct(
+                private readonly ImportTransport $inner,
+                private readonly JobLog $jobs,
+                private readonly int $sourceId,
+            ) {
+            }
+
+            private function look(string $step): void
+            {
+                $job = $this->jobs->lastOf($this->sourceId);
+                $this->seen[$step] = [$job?->phase, $job === null ? '-' : $this->jobs->effectiveState($job)];
+            }
+
+            /** Průběh, který si cestou zapíše hlášené bajty. */
+            private function recording(string $step, FetchProgress $progress): FetchProgress
+            {
+                return new CallbackFetchProgress(
+                    $progress->message(...),
+                    $progress->phase(...),
+                    function (int $done, ?int $total) use ($step, $progress): void {
+                        $this->bytes[$step][] = [$done, $total];
+                        $progress->bytes($done, $total);
+                    },
+                );
+            }
+
+            public function checkOffer(array $params): array
+            {
+                return $this->inner->checkOffer($params);
+            }
+
+            public function checkSettings(array $settings): array
+            {
+                return $this->inner->checkSettings($settings);
+            }
+
+            public function check(FetchContext $context): TransportCheck
+            {
+                $this->look('check');
+                return $this->inner->check($context);
+            }
+
+            public function fetchPackage(FetchContext $context, string $targetDir, FetchProgress $progress): FetchedPackage
+            {
+                $this->look('package');
+                return $this->inner->fetchPackage($context, $targetDir, $this->recording('package', $progress));
+            }
+
+            public function cleanupPackage(FetchContext $context, FetchedPackage $package): void
+            {
+                $this->inner->cleanupPackage($context, $package);
+            }
+
+            public function syncAttachments(FetchContext $context, string $attDir, FetchProgress $progress): void
+            {
+                $this->look('attachments');
+                $this->inner->syncAttachments($context, $attDir, $this->recording('attachments', $progress));
+            }
+        };
+
+        [$exit, $display] = $this->runFetch([], $probe);
+        $this->assertSame(0, $exit, $display);
+
+        // `rsync --info=progress2` hlásí bajty: u balíku proti velikosti
+        // z odpovědi brány, u příloh proti součtu ze seznamu snímku.
+        foreach (['package', 'attachments'] as $step) {
+            $this->assertNotSame([], $probe->bytes[$step], "průběh kroku {$step}");
+            [$done, $total] = $probe->bytes[$step][array_key_last($probe->bytes[$step])];
+            $this->assertGreaterThan(0, $done, $step);
+            $this->assertNotNull($total, $step);
+        }
+        $this->assertSame(1804, $probe->bytes['attachments'][0][1], 'celek příloh = součet ze seznamu snímku');
+        $this->assertSame(1804, $probe->bytes['attachments'][array_key_last($probe->bytes['attachments'])][0]);
+
+        $this->assertSame([
+            'check' => [Job::PHASE_CHECK, Job::STATE_RUNNING],
+            'package' => [Job::PHASE_PACKAGE, Job::STATE_RUNNING],
+            'attachments' => [Job::PHASE_ATTACHMENTS, Job::STATE_RUNNING],
+        ], $probe->seen);
+
+        $snapshot = $this->activeSnapshot($this->code);
+        $job = $jobs->lastOf($sourceId);
+        $this->assertNotNull($job);
+        $this->assertSame(Job::KIND_FETCH, $job->kind);
+        $this->assertSame(Job::MODE_SNAPSHOT, $job->mode);
+        $this->assertSame(Job::ORIGIN_CLI, $job->origin);
+        $this->assertSame(self::currentUser(), $job->osUser);
+        $this->assertNull($job->user);
+        $this->assertNotNull($job->takenAt);
+        $this->assertSame(Job::STATE_DONE, $job->state);
+        $this->assertNotNull($job->finishedAt);
+        $this->assertSame((int) $snapshot['id'], $job->snapshot);
+        $this->assertSame('complete', $job->attState);
+        $this->assertNull($job->message);
+        $this->assertNull($job->outputTail);
+        $this->assertSame(Job::PHASE_MAPS, $job->phase, 'poslední fáze běhu');
+
+        // Mapy jsou obnovené pro nový snímek — bez dalšího příkazu.
+        $this->assertStringContainsString('Refreshing the maps of source ' . $this->code, $display);
+        $this->assertStringContainsString('Maps refreshed: 1 (entries new 3, updated 0, missing in the snapshot 0).', $display);
+        $this->assertMatchesRegularExpression('/attachmentsCheck [0-9.]+ s, maps [0-9.]+ s/', $display);
+        $maps = (new MapStore($this->db))->mapsOf($sourceId);
+        $this->assertCount(1, $maps);
+        $this->assertSame(GatewaySourceConnector::MAP_BANK_ACCOUNTS, $maps[0]['map_id']);
+        $this->assertGreaterThanOrEqual(strtotime((string) $snapshot['loaded_at']), strtotime((string) $maps[0]['refreshed_at']));
+        $refreshedAt = $maps[0]['refreshed_at'];
+
+        // Zámek zdroje je po běhu volný a další běh je další úloha.
+        [$exit, $display] = $this->runFetch(['--att' => true]);
+        $this->assertSame(0, $exit, $display);
+        $second = $jobs->lastOf($sourceId);
+        $this->assertGreaterThan($job->id, $second?->id);
+        $this->assertSame(Job::MODE_ATTACHMENTS, $second->mode);
+        $this->assertSame(Job::STATE_DONE, $second->state);
+        $this->assertSame((int) $snapshot['id'], $second->snapshot);
+        // „Jen přílohy“ mapy neobnovuje (D62).
+        $this->assertStringNotContainsString('Maps refreshed', $display);
+        $this->assertSame($refreshedAt, (new MapStore($this->db))->mapsOf($sourceId)[0]['refreshed_at']);
+        $this->assertSame(Job::PHASE_ATTACHMENTS_CHECK, $second->phase);
+    }
+
+    public function testNoMapsRefreshLeavesTheMapsAlone(): void
+    {
+        $sourceId = $this->registerInTheRegistry();
+
+        [$exit, $display] = $this->runFetch(['--no-maps-refresh' => true]);
+        $this->assertSame(0, $exit, $display);
+        $this->assertStringNotContainsString('Maps refreshed', $display);
+        $this->assertSame([], (new MapStore($this->db))->mapsOf($sourceId));
+        $this->assertSame(Job::STATE_DONE, $this->jobs()->lastOf($sourceId)?->state);
+    }
+
+    public function testFailedRefreshOfMapsDoesNotFailTheFetch(): void
+    {
+        $sourceId = $this->registerInTheRegistry();
+
+        [$exit, $display] = $this->runFetch([], null, null, null, new GatewaySourceConnector(failMaps: true));
+        $this->assertSame(0, $exit, $display);
+        $this->assertStringContainsString('Warning: The maps could not be refreshed: The test connector cannot read the values of the map.', $display);
+        $this->assertStringContainsString("Run shpd-ds import-maps-refresh {$this->code}.", $display);
+
+        // Snímek platí a úloha je hotová — s varováním.
+        $snapshot = $this->activeSnapshot($this->code);
+        $job = $this->jobs()->lastOf($sourceId);
+        $this->assertSame(Job::STATE_DONE, $job?->state);
+        $this->assertSame((int) $snapshot['id'], $job->snapshot);
+        $this->assertStringContainsString('The maps could not be refreshed', (string) $job->message);
+    }
+
+    public function testRefusedFetchClosesTheJobAsFailedWithTheOutput(): void
+    {
+        $sourceId = $this->registerInTheRegistry();
+        $this->gateway('deny', $this->code->code(), self::CLIENT);
+
+        [$exit, $display] = $this->runFetch();
+        $this->assertSame(1, $exit, $display);
+
+        $job = $this->jobs()->lastOf($sourceId);
+        $this->assertSame(Job::STATE_FAILED, $job?->state);
+        $this->assertNull($job->snapshot);
+        $this->assertStringContainsString("The transport 'sshGateway' of source {$this->code} cannot run:", (string) $job->message);
+        $this->assertStringContainsString("- source {$this->code} is not allowed on 'test-remote'", (string) $job->message);
+        $this->assertStringContainsString('Error: The transport', (string) $job->outputTail);
+        $this->assertSame(Job::PHASE_CHECK, $job->phase, 'fáze říká, kde běh skončil');
+        $this->assertNull($this->registry->activeSnapshot($sourceId));
+
+        // Kontrola nanečisto se neeviduje.
+        [$exit] = $this->runFetch(['--dry-run' => true]);
+        $this->assertSame(1, $exit);
+        $this->assertCount(1, $this->jobs()->recentOf($sourceId));
+    }
+
+    public function testJobCreatedByTheApplicationIsTakenOverOnlyOnce(): void
+    {
+        $sourceId = $this->registerInTheRegistry();
+        $jobs = $this->jobs();
+        $started = $jobs->start(Job::KIND_FETCH, $sourceId, Job::MODE_SNAPSHOT, Job::ORIGIN_APP, user: 1);
+
+        // Běh z konzole se s úlohou z aplikace nesrazí — odmítne se.
+        [$exit, $display] = $this->runFetch();
+        $this->assertSame(1, $exit, $display);
+        $this->assertStringContainsString("Source {$this->code} already has a running job ({$started->id})", $display);
+        $this->assertNull($this->registry->activeSnapshot($sourceId));
+
+        // Jiný režim, než s jakým úloha vznikla, ji nepřevezme.
+        [$exit, $display] = $this->runFetch(['--job' => (string) $started->id, '--att' => true]);
+        $this->assertSame(1, $exit, $display);
+        $this->assertStringContainsString("Cannot take over job {$started->id}:", $display);
+        $this->assertNull($jobs->get($started->id)?->takenAt);
+
+        [$exit, $display] = $this->runFetch(['--job' => (string) $started->id]);
+        $this->assertSame(0, $exit, $display);
+        $done = $jobs->get($started->id);
+        $this->assertSame(Job::STATE_DONE, $done?->state);
+        $this->assertSame(Job::ORIGIN_APP, $done->origin);
+        $this->assertSame(1, $done->user);
+        $this->assertNull($done->osUser);
+        $this->assertNotNull($done->takenAt);
+        $snapshotId = (int) $this->activeSnapshot($this->code)['id'];
+        $this->assertSame($snapshotId, $done->snapshot);
+
+        // Podruhé už převzít nejde a nic se nestahuje.
+        [$exit, $display] = $this->runFetch(['--job' => (string) $started->id]);
+        $this->assertSame(1, $exit, $display);
+        $this->assertStringContainsString("Cannot take over job {$started->id}: Job {$started->id} is not running", $display);
+        $this->assertSame($snapshotId, (int) $this->activeSnapshot($this->code)['id']);
+        $this->assertCount(1, $jobs->recentOf($sourceId));
+
+        foreach ([['--job' => 'abc'], ['--job' => '0'], ['--job' => (string) $started->id, '--dry-run' => true]] as $options) {
+            [$exit, $display] = $this->runFetch($options);
+            $this->assertSame(1, $exit, $display);
+            $this->assertStringContainsString('--job', $display);
+        }
+    }
+
+    public function testFailedDownloadOfAttachmentsFailsTheJobButKeepsTheNewSnapshot(): void
+    {
+        $sourceId = $this->registerInTheRegistry();
+        $failing = new class ($this->transport()) implements ImportTransport {
+            public function __construct(private readonly ImportTransport $inner)
+            {
+            }
+
+            public function checkOffer(array $params): array
+            {
+                return $this->inner->checkOffer($params);
+            }
+
+            public function checkSettings(array $settings): array
+            {
+                return $this->inner->checkSettings($settings);
+            }
+
+            public function check(FetchContext $context): TransportCheck
+            {
+                return $this->inner->check($context);
+            }
+
+            public function fetchPackage(FetchContext $context, string $targetDir, FetchProgress $progress): FetchedPackage
+            {
+                return $this->inner->fetchPackage($context, $targetDir, $progress);
+            }
+
+            public function cleanupPackage(FetchContext $context, FetchedPackage $package): void
+            {
+                $this->inner->cleanupPackage($context, $package);
+            }
+
+            public function syncAttachments(FetchContext $context, string $attDir, FetchProgress $progress): void
+            {
+                throw new TransportFailed('the connection to the source was lost');
+            }
+        };
+
+        [$exit, $display] = $this->runFetch([], $failing);
+        $this->assertSame(1, $exit, $display);
+
+        $snapshot = $this->activeSnapshot($this->code);
+        $job = $this->jobs()->lastOf($sourceId);
+        $this->assertSame(Job::STATE_FAILED, $job?->state);
+        $this->assertSame((int) $snapshot['id'], $job->snapshot, 'nový snímek už platí');
+        $this->assertSame('incomplete', $job->attState);
+        $this->assertSame('The connection to the source was lost', $job->message);
+        $this->assertNotNull($job->outputTail);
     }
 
     public function testRunOfAnotherProcessOnTheSameSourceRefusesTheFetch(): void

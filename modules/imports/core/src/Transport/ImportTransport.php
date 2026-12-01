@@ -47,10 +47,11 @@ interface ImportTransport
      * adresář jen pro vlastníka). Selže-li stažení po vyrobení balíku,
      * přenos ho na zdroji uklidí sám.
      *
-     * @param callable(string $message): void $progress
+     * Průběh hlásí řádky a — umí-li to — staženými bajty.
+     *
      * @throws TransportFailed
      */
-    public function fetchPackage(FetchContext $context, string $targetDir, callable $progress): FetchedPackage;
+    public function fetchPackage(FetchContext $context, string $targetDir, FetchProgress $progress): FetchedPackage;
 
     /**
      * Uklidí stažený balík na zdroji. Lokální kopii maže volající.
@@ -64,8 +65,9 @@ interface ImportTransport
      * nemaže a existující soubor nepřepisuje na místě — změněný soubor
      * musí dostat nový inode (`docs/raw-layer.md` kap. 7).
      *
-     * @param callable(string $message): void $progress
+     * Celek pro průběh je v {@see FetchContext::$attachmentsBytes}.
+     *
      * @throws TransportFailed
      */
-    public function syncAttachments(FetchContext $context, string $attDir, callable $progress): void;
+    public function syncAttachments(FetchContext $context, string $attDir, FetchProgress $progress): void;
 }

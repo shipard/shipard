@@ -7,6 +7,9 @@ namespace Shipard\Module\Imports\Core\Transport;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Server\FileOwnership;
+use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
+use Shipard\Module\Imports\Core\Maps\MapRefresher;
+use Shipard\Module\Imports\Core\Maps\RefreshResult;
 use Shipard\Module\Imports\Core\Raw\AttachmentCheck;
 use Shipard\Module\Imports\Core\Raw\AttachmentCheckResult;
 use Shipard\Module\Imports\Core\Raw\AttState;
@@ -37,9 +40,16 @@ use Shipard\Module\Imports\Core\Raw\SourceState;
  *     validace a načtení v procesu ({@see RawLoader} beze změny, D17),
  *     lokální balík se smaže vždy,
  *  6. **přílohy** do `raw/<kód>/att/`, má-li aktivní snímek jejich seznam,
- *  7. **kontrola příloh** proti seznamu, výsledek do evidence.
+ *  7. **kontrola příloh** proti seznamu, výsledek do evidence,
+ *  8. **obnova map** po novém snímku (D62) — stejně jako
+ *     `import-maps-refresh`, ještě pod zámkem zdroje. Bez konektoru se
+ *     přeskočí s poznámkou; její chyba běh neshodí, snímek už platí.
  *
  * `--att` dělá jen kroky 1–4, 6 a 7 nad aktivním snímkem.
+ *
+ * Co se děje, hlásí {@see FetchProgress}: řádky, fázi (jméno kroku)
+ * a stažené bajty — konzole je vypisuje, úloha na pozadí zapisuje do
+ * evidence úloh (D60).
  */
 final class RawFetcher
 {
@@ -48,13 +58,17 @@ final class RawFetcher
     public const STEP_LOAD = 'load';
     public const STEP_ATTACHMENTS = 'attachments';
     public const STEP_ATTACHMENTS_CHECK = 'attachmentsCheck';
+    public const STEP_MAPS = 'maps';
 
     /** @var list<array{step: string, seconds: float}> */
     private array $steps = [];
 
+    private FetchProgress $progress;
+
     /**
      * @param \Closure(): RawLoader $loader načtení snímku — vzniká až ve chvíli, kdy je potřeba (admin přístup k databázi)
      * @param int $showPaths kolik chybějících příloh si výsledek ponechá
+     * @param (\Closure(): MapRefresher)|null $mapRefresher obnova map po novém snímku; bez ní se mapy neobnovují
      */
     public function __construct(
         private readonly DataSourceConfig $dsConfig,
@@ -64,18 +78,25 @@ final class RawFetcher
         private readonly \Closure $loader,
         private readonly ?FileOwnership $ownership = null,
         private readonly int $showPaths = 20,
+        private readonly ?\Closure $mapRefresher = null,
     ) {
+        $this->progress = new CallbackFetchProgress();
     }
 
     /**
-     * @param callable(string $message): void|null $progress
+     * @param bool $refreshMaps po novém snímku obnovit mapy (D62); u `--att` a `--dry-run` se neobnovují nikdy
      * @throws RawFetchRefused nic se nezměnilo
      * @throws RawFetchFailed nový snímek nezačal platit, dosavadní zůstal
      */
-    public function fetch(SourceCode $code, bool $attachmentsOnly = false, bool $dryRun = false, ?callable $progress = null): FetchResult
-    {
-        $progress ??= static function (string $message): void {
-        };
+    public function fetch(
+        SourceCode $code,
+        bool $attachmentsOnly = false,
+        bool $dryRun = false,
+        ?FetchProgress $progress = null,
+        bool $refreshMaps = true,
+    ): FetchResult {
+        $progress ??= new CallbackFetchProgress();
+        $this->progress = $progress;
         $this->steps = [];
 
         // 1. Párování.
@@ -127,11 +148,12 @@ final class RawFetcher
                 $this->dsConfig,
                 $this->paths,
                 $active !== null && (int) ($active['att_files'] ?? 0) > 0,
+                self::attachmentsBytes($active),
             );
-            $progress("Checking the transport '{$resolved->transportType}' of source {$code}");
+            $progress->message("Checking the transport '{$resolved->transportType}' of source {$code}");
             $check = $this->timed(self::STEP_CHECK, $code, static fn (): TransportCheck => $transport->check($context));
             foreach ($check->info as $line) {
-                $progress('  ' . ucfirst($line));
+                $progress->message('  ' . ucfirst($line));
             }
             if (!$check->ok()) {
                 throw new RawFetchRefused("The transport '{$resolved->transportType}' of source {$code} cannot run:", $check->problems, $check->info);
@@ -157,7 +179,12 @@ final class RawFetcher
             // 6. a 7. Přílohy a jejich kontrola.
             [$snapshotId, $attachments, $attachmentsError] = $this->fetchAttachments($code, $transport, $context, $progress);
 
-            return new FetchResult($code, false, $snapshotId, $load, $attachments, $attachmentsError, $check->info, $warnings, $this->steps);
+            // 8. Obnova map — jen po novém snímku, ještě pod zámkem zdroje.
+            [$maps, $mapsNote] = $load !== null && $refreshMaps
+                ? $this->refreshMaps($code, $progress, $warnings)
+                : [null, null];
+
+            return new FetchResult($code, false, $snapshotId, $load, $attachments, $attachmentsError, $check->info, $warnings, $this->steps, $maps, $mapsNote);
         } finally {
             $lock?->release();
         }
@@ -194,11 +221,10 @@ final class RawFetcher
      * Balík ze zdroje do privátního `tmp/`, úklid na zdroji, validace
      * a načtení. Lokální balík se smaže vždy.
      *
-     * @param callable(string $message): void $progress
      * @param list<string> $warnings
      * @throws RawFetchFailed
      */
-    private function fetchSnapshot(SourceCode $code, ImportTransport $transport, FetchContext $context, callable $progress, array &$warnings): LoadResult
+    private function fetchSnapshot(SourceCode $code, ImportTransport $transport, FetchContext $context, FetchProgress $progress, array &$warnings): LoadResult
     {
         $workspace = new FetchWorkspace($this->dsConfig->getDataSourceDir(), $this->ownership);
         $failure = null;
@@ -232,19 +258,21 @@ final class RawFetcher
                 );
             }
 
-            $progress("Loading the package of snapshot taken {$validated->manifest->snapshotAt->format('Y-m-d H:i P')}");
             $loader = ($this->loader)();
             $load = $this->timed(
                 self::STEP_LOAD,
                 $code,
-                static fn (): LoadResult => $loader->load($validated, $progress),
+                static function () use ($loader, $validated, $progress): LoadResult {
+                    $progress->message("Loading the package of snapshot taken {$validated->manifest->snapshotAt->format('Y-m-d H:i P')}");
+                    return $loader->load($validated, $progress->message(...));
+                },
                 static fn (LoadResult $loaded): array => [
                     'snapshot' => $loaded->snapshotId, 'tables' => count($loaded->tableRows),
                     'rows' => $loaded->rowsTotal(), 'bytes' => $loaded->databaseBytes,
                 ],
             );
             // Od teď převody čtou nový snímek — přílohy se teprve stahují.
-            $progress("Snapshot {$load->snapshotId} of {$code} is active");
+            $progress->message("Snapshot {$load->snapshotId} of {$code} is active");
         } catch (RawFetchFailed $e) {
             $failure = $e;
         } catch (TransportFailed $e) {
@@ -294,10 +322,9 @@ final class RawFetcher
      * Přílohy aktivního snímku a jejich kontrola proti seznamu. Snímek už
      * platí, takže chyba tady běh neshodí — vrací se ve výsledku.
      *
-     * @param callable(string $message): void $progress
      * @return array{?int, ?AttachmentCheckResult, ?string} id aktivního snímku, kontrola, chyba
      */
-    private function fetchAttachments(SourceCode $code, ImportTransport $transport, FetchContext $context, callable $progress): array
+    private function fetchAttachments(SourceCode $code, ImportTransport $transport, FetchContext $context, FetchProgress $progress): array
     {
         $source = $this->registry->findSource($code);
         $active = $source === null ? null : $this->registry->activeSnapshot((int) $source['id']);
@@ -309,6 +336,8 @@ final class RawFetcher
             return [$snapshotId, null, null];
         }
 
+        // Kontext vznikl před načtením — přílohy patří snímku, který platí teď.
+        $context = $context->withAttachments((int) ($active['att_files'] ?? 0) > 0, self::attachmentsBytes($active));
         $attDir = $this->paths->attDir($code);
         $error = null;
         try {
@@ -324,12 +353,14 @@ final class RawFetcher
         // Kontrola běží i po nepovedeném stažení — evidence má říkat, co chybí.
         $check = null;
         try {
-            $progress('Checking the attachments against the list of the snapshot');
             $listFile = $this->paths->listFile($code, $snapshotId);
             $check = $this->timed(
                 self::STEP_ATTACHMENTS_CHECK,
                 $code,
-                fn (): AttachmentCheckResult => AttachmentCheck::run($listFile, $attDir, $this->showPaths),
+                function () use ($progress, $listFile, $attDir): AttachmentCheckResult {
+                    $progress->message('Checking the attachments against the list of the snapshot');
+                    return AttachmentCheck::run($listFile, $attDir, $this->showPaths);
+                },
                 static fn (AttachmentCheckResult $result): array => [
                     'snapshot' => $snapshotId, 'state' => $result->state()->value, 'listed' => $result->listed,
                     'missing' => $result->missing, 'sizeMismatch' => $result->sizeMismatch, 'extra' => $result->extra,
@@ -343,8 +374,55 @@ final class RawFetcher
     }
 
     /**
+     * Obnova map zdroje z právě načteného snímku (D62) — totéž co
+     * `shpd-ds import-maps-refresh`. Snímek už platí: zdroj bez konektoru
+     * je jen poznámka a chyba obnovy varování, běh nekončí.
+     *
+     * @param list<string> $warnings
+     * @return array{?RefreshResult, ?string} výsledek obnovy, poznámka proč neproběhla
+     */
+    private function refreshMaps(SourceCode $code, FetchProgress $progress, array &$warnings): array
+    {
+        if ($this->mapRefresher === null) {
+            return [null, null];
+        }
+        try {
+            $result = $this->timed(
+                self::STEP_MAPS,
+                $code,
+                function () use ($code, $progress): RefreshResult {
+                    $progress->message("Refreshing the maps of source {$code}");
+                    return ($this->mapRefresher)()->refresh($code);
+                },
+                static fn (RefreshResult $refreshed): array => [
+                    'maps' => count($refreshed->maps), 'created' => $refreshed->created(),
+                    'updated' => $refreshed->updated(), 'vanished' => $refreshed->vanished(),
+                ],
+            );
+            return [$result, null];
+        } catch (ConnectorMissing) {
+            return [null, "The maps were not refreshed: source kind '{$code->kind}' has no connector in this data source."];
+        } catch (\Throwable $e) {
+            ErrorLogger::error('raw fetch failed', ['source' => $code->code(), 'step' => self::STEP_MAPS, 'reason' => $e->getMessage()]);
+            $warnings[] = "The maps could not be refreshed: {$e->getMessage()} Run shpd-ds import-maps-refresh {$code}.";
+            return [null, null];
+        }
+    }
+
+    /**
+     * Velikost příloh podle seznamu snímku — celek pro průběh stahování.
+     *
+     * @param array<string, mixed>|null $snapshot
+     */
+    private static function attachmentsBytes(?array $snapshot): ?int
+    {
+        $bytes = $snapshot['att_bytes'] ?? null;
+        return $bytes === null ? null : (int) $bytes;
+    }
+
+    /**
      * Změří krok a zapíše ho do logu: kód zdroje, krok, trvání a velikosti
-     * — nic z obsahu dat.
+     * — nic z obsahu dat. Krok je zároveň fáze průběhu.
      *
      * @template T
      * @param callable(): T $run
@@ -354,6 +432,7 @@ final class RawFetcher
     private function timed(string $step, SourceCode $code, callable $run, ?callable $sizes = null): mixed
     {
         $started = microtime(true);
+        $this->progress->phase($step);
         try {
             $result = $run();
         } finally {

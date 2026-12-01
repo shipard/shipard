@@ -13,6 +13,10 @@ namespace Shipard\Module\Imports\Core\Transport\Ssh;
  * Doplněk k `Core\Process\CapturedProcess` (stderr až na konci, stdin
  * vždy `/dev/null`) a `StreamedProcess` (stdout se zahazuje).
  *
+ * Stdout jde navíc — je-li o to požádáno — po řádcích do druhého callbacku:
+ * `rsync --info=progress2` na něj píše průběh a stavy odděluje `\r`, ne
+ * koncem řádku (#185 task U3).
+ *
  * Časový limit je nepovinný: `pack` ho nemá, spojení hlídá `ssh` samo
  * (`ServerAliveInterval`), `rsync` má vlastní `--timeout` nečinnosti.
  */
@@ -31,11 +35,17 @@ final class RelayedProcess
      * @param string|null $stdinFile soubor na stdin potomka; `null` = `/dev/null`
      * @param (callable(string $line): void)|null $onErrorLine každý úplný řádek stderr, bez konce řádku
      * @param float|null $timeoutSeconds `null` = bez limitu
+     * @param (callable(string $line): void)|null $onOutputLine každý úsek stdout ukončený `\r` nebo `\n`, bez prázdných
      * @return array{exitCode: ?int, termSignal: ?int, timedOut: bool, stdout: string, stderrTail: string}
      *   `exitCode` null = proces nešel spustit, nebo ho ukončil signál
      */
-    public static function run(array $argv, ?string $stdinFile = null, ?callable $onErrorLine = null, ?float $timeoutSeconds = null): array
-    {
+    public static function run(
+        array $argv,
+        ?string $stdinFile = null,
+        ?callable $onErrorLine = null,
+        ?float $timeoutSeconds = null,
+        ?callable $onOutputLine = null,
+    ): array {
         $failed = static fn (string $reason): array => [
             'exitCode' => null, 'termSignal' => null, 'timedOut' => false, 'stdout' => '', 'stderrTail' => $reason,
         ];
@@ -57,6 +67,7 @@ final class RelayedProcess
         $stdout = '';
         $tail = '';
         $pending = '';
+        $pendingOutput = '';
         $emit = static function (string $line) use ($onErrorLine): void {
             if ($onErrorLine !== null) {
                 $onErrorLine(rtrim($line, "\r"));
@@ -78,6 +89,15 @@ final class RelayedProcess
                 if ($chunk !== false && $chunk !== '') {
                     if ($index === 1) {
                         $stdout = substr($stdout . $chunk, -self::MAX_STDOUT_BYTES);
+                        if ($onOutputLine !== null) {
+                            $parts = preg_split('/[\r\n]/', $pendingOutput . $chunk) ?: [''];
+                            $pendingOutput = (string) array_pop($parts);
+                            foreach ($parts as $part) {
+                                if ($part !== '') {
+                                    $onOutputLine($part);
+                                }
+                            }
+                        }
                     } else {
                         $tail = substr($tail . $chunk, -self::STDERR_TAIL_BYTES);
                         $pending .= $chunk;
@@ -105,6 +125,9 @@ final class RelayedProcess
         }
         if ($pending !== '') {
             $emit($pending);
+        }
+        if ($onOutputLine !== null && $pendingOutput !== '') {
+            $onOutputLine($pendingOutput);
         }
 
         // Roury jsou zavřené; na konec procesu se čeká (s limitem jen krátce).

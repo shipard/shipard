@@ -6,6 +6,7 @@ namespace Shipard\Module\Test\ImportConnector;
 
 use Shipard\Module\Imports\Core\Transport\FetchContext;
 use Shipard\Module\Imports\Core\Transport\FetchedPackage;
+use Shipard\Module\Imports\Core\Transport\FetchProgress;
 use Shipard\Module\Imports\Core\Transport\ImportTransport;
 use Shipard\Module\Imports\Core\Transport\TransportCheck;
 use Shipard\Module\Imports\Core\Transport\TransportFailed;
@@ -41,7 +42,7 @@ final class TestTransport implements ImportTransport
         return new TransportCheck(info: ['test transport of ' . $context->source]);
     }
 
-    public function fetchPackage(FetchContext $context, string $targetDir, callable $progress): FetchedPackage
+    public function fetchPackage(FetchContext $context, string $targetDir, FetchProgress $progress): FetchedPackage
     {
         throw new TransportFailed('The test transport does not fetch anything.');
     }
@@ -50,7 +51,7 @@ final class TestTransport implements ImportTransport
     {
     }
 
-    public function syncAttachments(FetchContext $context, string $attDir, callable $progress): void
+    public function syncAttachments(FetchContext $context, string $attDir, FetchProgress $progress): void
     {
         throw new TransportFailed('The test transport does not fetch anything.');
     }

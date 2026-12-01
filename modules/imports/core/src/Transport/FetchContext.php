@@ -21,6 +21,8 @@ final readonly class FetchContext
      * @param bool $expectsAttachments aktivní snímek zdroje má neprázdný
      *        seznam příloh — přenos, který je neumí dodat, to hlásí už
      *        v kontrole
+     * @param int|null $attachmentsBytes velikost příloh podle seznamu
+     *        aktivního snímku — celek pro průběh stahování příloh
      */
     public function __construct(
         public SourceCode $source,
@@ -29,6 +31,13 @@ final readonly class FetchContext
         public DataSourceConfig $dsConfig,
         public RawPaths $paths,
         public bool $expectsAttachments = false,
+        public ?int $attachmentsBytes = null,
     ) {
+    }
+
+    /** Tentýž kontext pro přílohy snímku, který se mezitím stal aktivním. */
+    public function withAttachments(bool $expectsAttachments, ?int $attachmentsBytes): self
+    {
+        return new self($this->source, $this->settings, $this->params, $this->dsConfig, $this->paths, $expectsAttachments, $attachmentsBytes);
     }
 }

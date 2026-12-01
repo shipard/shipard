@@ -8,6 +8,7 @@ use Shipard\Core\Server\FileOwnership;
 use Shipard\Module\Imports\Core\Raw\ByteSize;
 use Shipard\Module\Imports\Core\Transport\FetchContext;
 use Shipard\Module\Imports\Core\Transport\FetchedPackage;
+use Shipard\Module\Imports\Core\Transport\FetchProgress;
 use Shipard\Module\Imports\Core\Transport\ImportTransport;
 use Shipard\Module\Imports\Core\Transport\TransportCheck;
 use Shipard\Module\Imports\Core\Transport\TransportFailed;
@@ -154,12 +155,12 @@ final class SshGatewayTransport implements ImportTransport
         return new TransportCheck($problems, $info, $source['synthetic']);
     }
 
-    public function fetchPackage(FetchContext $context, string $targetDir, callable $progress): FetchedPackage
+    public function fetchPackage(FetchContext $context, string $targetDir, FetchProgress $progress): FetchedPackage
     {
         $alias = (string) $context->settings['remote'];
         $code = $context->source;
 
-        $progress("Asking the gateway on '{$alias}' to pack source {$code}");
+        $progress->message("Asking the gateway on '{$alias}' to pack source {$code}");
         $packed = $this->client->pack($alias, $code, (string) $context->params['profile'], self::indented($progress));
         $packageId = $packed['package'];
 
@@ -171,8 +172,17 @@ final class SshGatewayTransport implements ImportTransport
             }
             @chmod($dir, 0700);
 
-            $progress("Downloading package {$packageId} ({$packed['files']} files, " . ByteSize::format($packed['bytes']) . ')');
-            $this->client->downloadPackage($alias, $code, $packageId, $dir, self::indented($progress));
+            $progress->message("Downloading package {$packageId} ({$packed['files']} files, " . ByteSize::format($packed['bytes']) . ')');
+            // Celek průběhu dává odpověď `pack`.
+            $total = $packed['bytes'] > 0 ? $packed['bytes'] : null;
+            $this->client->downloadPackage(
+                $alias,
+                $code,
+                $packageId,
+                $dir,
+                self::indented($progress),
+                static fn (int $bytes) => $progress->bytes($bytes, $total),
+            );
 
             // Balík nese tajemství (D39) — soubory jen pro vlastníka, ať je
             // na zdroji měly jakkoli.
@@ -199,16 +209,19 @@ final class SshGatewayTransport implements ImportTransport
         $this->client->clean((string) $context->settings['remote'], $context->source, $package->remoteId);
     }
 
-    public function syncAttachments(FetchContext $context, string $attDir, callable $progress): void
+    public function syncAttachments(FetchContext $context, string $attDir, FetchProgress $progress): void
     {
         $alias = (string) $context->settings['remote'];
-        $progress("Downloading attachments of source {$context->source} from '{$alias}'");
+        $progress->message("Downloading attachments of source {$context->source} from '{$alias}'");
+        // Celek průběhu je součet ze seznamu příloh snímku.
+        $total = $context->attachmentsBytes !== null && $context->attachmentsBytes > 0 ? $context->attachmentsBytes : null;
         $this->client->downloadAttachments(
             $alias,
             $context->source,
             $attDir,
             $this->ownerForRoot($context->dsConfig->getDataSourceDir()),
             self::indented($progress),
+            static fn (int $bytes) => $progress->bytes($bytes, $total),
         );
     }
 
@@ -229,14 +242,11 @@ final class SshGatewayTransport implements ImportTransport
         return FileOwnership::ownerSpec((int) $stat['uid'], (int) $stat['gid']);
     }
 
-    /**
-     * @param callable(string $message): void $progress
-     * @return callable(string $line): void
-     */
-    private static function indented(callable $progress): callable
+    /** @return callable(string $line): void */
+    private static function indented(FetchProgress $progress): callable
     {
         return static function (string $line) use ($progress): void {
-            $progress('  ' . $line);
+            $progress->message('  ' . $line);
         };
     }
 }

@@ -193,6 +193,26 @@ class GatewayClientTest extends TestCase
 
     // ── RelayedProcess ─────────────────────────────────────────────────────
 
+    public function testProcessRelaysStdoutSplitByCarriageReturns(): void
+    {
+        // `rsync --info=progress2` přepisuje řádek na místě: stavy odděluje `\r`.
+        $parts = [];
+        $result = RelayedProcess::run(
+            ['sh', '-c', 'printf "  100  10%%  1.00kB/s  0:00:01\\r  200  20%%  1.00kB/s  0:00:01\\r\\n"; printf "tail without end"'],
+            null,
+            null,
+            10.0,
+            static function (string $part) use (&$parts): void {
+                $parts[] = $part;
+            },
+        );
+
+        $this->assertSame(0, $result['exitCode']);
+        $this->assertSame(['  100  10%  1.00kB/s  0:00:01', '  200  20%  1.00kB/s  0:00:01', 'tail without end'], $parts);
+        // Stdout se dál sbírá celý — odpověď brány se z něj čte.
+        $this->assertStringContainsString('tail without end', $result['stdout']);
+    }
+
     public function testProcessKeepsStdoutApartFromStderr(): void
     {
         $lines = [];
