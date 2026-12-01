@@ -3460,9 +3460,49 @@ vypadají jako tajemství a v profilu chybí. Z dumpu je nemaže, vymaže je až
 | `--attachments-dir <adresář>` | Kořen příloh — do balíku jde jen seznam (cesta, velikost) |
 | `--out <adresář>` | Adresář balíku, nesmí existovat |
 | `--synthetic` | Vygenerovaná testovací data (balík pak smí i do zdroje dat `free`) |
+| `--version` | Vypíše `<verze> <formát balíku>` a skončí s 0 |
 
 Exit `0` balík hotový, `1` chyba, `2` špatné argumenty. Testy:
 `cd scripts/raw-pack && python3 -m unittest discover -s tests`.
+
+### `scripts/raw-pack/shpd-raw-export.py`
+
+```bash
+./shpd-raw-export.py init --user=shpd
+./shpd-raw-export.py source set oldShipard-11111111111111 --engine=mysql \
+    --database=shop --db-user=raw_reader --attachments-dir=/var/www/shop/att < heslo.txt
+./shpd-raw-export.py allow oldShipard-11111111111111 shpd-dev-1
+./shpd-raw-export.py key add shpd-dev-1 < shpd-dev-1.pub
+./shpd-raw-export.py check
+```
+
+Brána surové vrstvy pro automatický přenos snímku (#185 D49, D52, D53,
+[raw-layer.md](raw-layer.md) kap. 12). Běží na **zdrojovém serveru** vedle
+baliče — Python 3.8+ se standardní knihovnou, `rsync` a `rrsync`. Klíč
+serveru Nového Shipardu nedostane shell: řádek v `authorized_keys`
+(`restrict`, `command=`) ho pustí jen do režimu `serve`, který umí `hello`,
+`pack <kód>` (profil baliče na stdin), stažení balíku nebo příloh přes
+`rrsync -ro` a `clean`. Zdroje (databáze, kořen příloh) a povolení per
+klient drží registr `/etc/shipard/raw-export/registry.json`, přístup
+k databázi option file `cnf/<kód>.cnf`. Hesla a klíče se čtou jen ze
+stdin. Instalace, práva a to, co klient smí, jsou v
+[`scripts/raw-pack/README.md`](../scripts/raw-pack/README.md).
+
+| Příkaz | Význam |
+|--------|--------|
+| `init --user=<uživatel> [--spool-dir=<cesta>]` | Konfigurační adresář, prázdný registr, `cnf/` a spool; opakované spuštění zdroje nechá |
+| `source set <kód> --engine=mysql --database=<db> --db-user=<účet> [--db-host] [--attachments-dir] [--name] [--version] [--synthetic]` | Založí nebo přepíše zdroj; heslo k databázi ze stdin |
+| `source rm <kód>` | Smaže zdroj, option file i balíky ve spoolu |
+| `allow <kód> <klient>`, `deny <kód> <klient>` | Povolení klienta, idempotentně |
+| `list [--json]` | Zdroje a povolení klienti, bez přístupu k databázi |
+| `key add <klient>`, `key rm <klient>` | Řádek klienta v `authorized_keys` uživatele brány; klíč ze stdin |
+| `check` | Nástroje, práva, klíče a zdroje; exit `0` v pořádku, `1` nálezy |
+| `serve --client=<klient>` | Vynucený příkaz klíče, ručně se nepouští |
+| `--config-dir=<adresář>` | U každého příkazu; výchozí `/etc/shipard/raw-export` |
+| `--version` | Vypíše `<verze> <protokol>` |
+
+Exit `0` v pořádku, `1` chyba, `2` špatné argumenty; u `serve` `1` =
+operace selhala, `2` = neplatný nebo nepovolený požadavek.
 
 ### `scripts/multipass/test-round.sh`
 

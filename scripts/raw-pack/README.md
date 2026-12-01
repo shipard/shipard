@@ -21,6 +21,11 @@ snímek databáze odkazuje.
 4. **synchronizace příloh** do `raw/<kód>/att/`,
 5. **`shpd-ds raw-att-check <kód>`** — úplnost příloh proti seznamu.
 
+Kapitoly 1–6 popisují ruční postup. Pro automatický přenos, kdy si snímek
+stahuje server Nového Shipardu sám (#185 D49), slouží na zdrojovém serveru
+[brána `shpd-raw-export`](#brána-pro-automatický-přenos). Pořadí kroků je
+stejné.
+
 ## 1. Přístup k databázi (option file)
 
 Heslo se nikdy nepředává argumentem ani proměnnou prostředí — jen souborem
@@ -113,6 +118,7 @@ projdi je a doplň profil, nebo je nech být, když tajemstvím nejsou.
 | `--attachments-dir` | kořen příloh; do balíku jde jen jejich **seznam** |
 | `--out` | adresář balíku — nesmí existovat |
 | `--synthetic` | data jsou vygenerovaná testovací, ne reálná |
+| `--version` | vypíše verzi baliče a formát balíku (`1.0.0 shpd.raw.package.v1`) a skončí |
 
 Co balič dělá:
 
@@ -198,11 +204,146 @@ Běží-li synchronizace příloh pravidelně (cron), **zastav ji**:
   založila,
 - **po `shpd-ds raw-lock <kód>`** — zamčený zdroj už další data nepřijímá.
 
+## Brána pro automatický přenos
+
+`shpd-raw-export.py` pustí server Nového Shipardu na zdrojový server přes
+SSH, ale **bez shellu** (#185 D52). Klíč serveru otevře jen vynucený příkaz
+brány a ta umí pár pevných operací: vyrobit balík baličem, nabídnout ho ke
+stažení, uklidit ho a nabídnout ke stažení přílohy. Zápis na zdroj neumí
+žádná.
+
+Brána je obecná pro zdroje na Linuxu s MariaDB / MySQL. Požadavky má jako
+balič (Python 3.8+, jen standardní knihovna), k tomu `rsync` a `rrsync`
+(od `rsync` 3.2.4 je v `/usr/bin`) a `/usr/bin/python3`. Balič hledá vedle
+sebe, oba soubory proto patří do jednoho adresáře. Protokol mezi bránou
+a klientem popisuje [`docs/raw-layer.md`](../../docs/raw-layer.md),
+kapitola Protokol brány.
+
+### Instalace na zdrojový server
+
+Všechno pouští root. Cesta k bráně jde do `authorized_keys`, takže smí
+obsahovat jen písmena, číslice a `. _ / + -`.
+
+```bash
+# 1. Uživatel, pod kterým brána běží a ke kterému se klient připojuje.
+#    Musí mít shell (ne nologin) — sshd pouští vynucený příkaz přes něj.
+#    Potřebuje číst kořeny příloh zdrojů.
+./shpd-raw-export.py init --user=shpd
+
+# 2. Zdroj. Heslo k databázi se čte ze stdin, nikdy z argumentu.
+./shpd-raw-export.py source set oldShipard-11111111111111 \
+    --engine=mysql --database=shop --db-user=raw_reader \
+    --attachments-dir=/var/www/shop/att < /root/raw_reader.pwd
+
+# 3. Který server Nového Shipardu smí zdroj číst.
+./shpd-raw-export.py allow oldShipard-11111111111111 shpd-dev-1
+
+# 4. Veřejný klíč toho serveru.
+./shpd-raw-export.py key add shpd-dev-1 < shpd-dev-1.pub
+
+# 5. Kontrola. Exit 0 = v pořádku, 1 = nálezy.
+./shpd-raw-export.py check
+```
+
+| Příkaz | Co dělá |
+|--------|---------|
+| `init --user=<uživatel> [--spool-dir=<cesta>]` | založí konfigurační adresář, prázdný registr, `cnf/` a spool; opakované spuštění změní jen uživatele a spool, zdroje zůstanou |
+| `source set <kód> --engine=mysql --database=<db> --db-user=<účet> [--db-host=localhost] [--attachments-dir=<cesta>] [--name=…] [--version=…] [--synthetic]` | založí nebo přepíše zdroj a jeho option file; povolení klientů zachová |
+| `source rm <kód>` | smaže zdroj, jeho option file i balíky ve spoolu |
+| `allow <kód> <klient>`, `deny <kód> <klient>` | přidá nebo odebere povolení; obojí lze opakovat |
+| `list [--json]` | zdroje, databáze, kořeny příloh a povolení klienti — nikdy přístup k databázi |
+| `key add <klient>`, `key rm <klient>` | zapíše nebo odebere řádek klienta v `~<uživatel>/.ssh/authorized_keys`; klíč se čte ze stdin |
+| `check` | ověří nástroje, práva, klíče a zdroje |
+
+Všechny příkazy berou `--config-dir=<adresář>` (výchozí
+`/etc/shipard/raw-export`).
+
+- **Kód zdroje** je `<kind>-<id>`, stejně jako u baliče.
+- **Klient** je jméno serveru Nového Shipardu: malá písmena, číslice,
+  tečky a pomlčky.
+- Účtu databáze stačí `SELECT` na databázi zdroje.
+- Zdroj bez `--attachments-dir` přílohy nenabízí.
+- Řádek, který `key add` zapíše:
+
+  ```
+  restrict,command="/usr/bin/python3 -I <brána> serve --client=<klient> --config-dir=<adresář>" <klíč> shpd-raw-export:<klient>
+  ```
+
+  Řádek se stejnou značkou na konci nahradí, ostatní řádky nechá beze
+  změny. Klienta určuje tento řádek, ne požadavek.
+
+### Soubory a práva
+
+| Cesta | Vlastník | Práva |
+|-------|----------|-------|
+| `/etc/shipard/raw-export/` | root : skupina uživatele brány | 0750 |
+| `registry.json` | root : skupina uživatele brány | 0640 |
+| `cnf/` | uživatel brány | 0700 |
+| `cnf/<kód>.cnf` | uživatel brány | 0600 |
+| spool (výchozí `/var/spool/shpd-raw-export`) | uživatel brány | 0700 |
+
+Brána registr čte, ale zapsat do něj nemůže — zdroje a povolení mění jen
+root. Heslo k databázi je jen v `cnf/<kód>.cnf`, registr ho nenese.
+
+### Co klient smí a co ne
+
+| Smí | Nesmí |
+|-----|-------|
+| zjistit verze a **své** povolené zdroje (`hello`) | shell, přesměrování portů, cokoli mimo čtyři operace |
+| nechat vyrobit balík povoleného zdroje se svým profilem (`pack`) | zvolit databázi, účet, kořen příloh nebo cílovou cestu — ty jsou v registru |
+| stáhnout hotový balík a přílohy povoleného zdroje | číst mimo adresář balíku a kořen příloh, následovat symlinky ven |
+| smazat balík povoleného zdroje ve spoolu (`clean`) | cokoli na zdroj zapsat nebo tam smazat |
+
+Nepovolený zdroj dostane stejnou odpověď jako zdroj, který neexistuje.
+Stažení jde přes `rrsync -ro`; bez `rrsync` brána stažení odmítne, holý
+`rsync` nikdy nepustí.
+
+### Spool a syslog
+
+- Balíky leží v `<spool>/<kód>/<id>/`. Nesou reálná data **včetně
+  tajemství** (viz Sloupce s tajemstvím), proto je spool jen pro uživatele
+  brány.
+- Nové balení smaže předchozí balíky zdroje. Klient balík po stažení
+  uklidí (`clean`). Co zbude, smaže brána po 24 hodinách při nejbližším
+  volání. `source rm` smaže balíky zdroje hned.
+- Balení potřebuje ve spoolu volné místo aspoň ve výši poloviny velikosti
+  databáze, jinak ho brána odmítne.
+- Souběžné balení téhož zdroje se odmítne, nečeká.
+- Každé volání klienta zapíše jeden řádek do syslogu:
+
+  ```
+  shpd-raw-export[1234]: client=shpd-dev-1 op=pack source=oldShipard-11111111111111 result=ok duration=412.6s
+  ```
+
+  ```bash
+  journalctl -t shpd-raw-export
+  ```
+
+  Výsledek je `ok`, `download` (stažení předané `rrsync`), `refused`
+  (neplatný nebo nepovolený požadavek), `failed` nebo `interrupted`. Profil
+  ani obsah balíku se nelogují.
+
+### Kopie v cizím repu
+
+Brána formát žádného cizího systému nezná (#185 D53). Co je pro zdroj
+specifické — kde má databázi, účet a přílohy — zapisuje do registru
+správce příkazem `source set`, nebo adaptér toho systému, který ho zavolá
+s údaji ze své konfigurace.
+
+Systém, který bránu nasazuje sám, si `shpd-raw-export.py`
+a `raw-pack-mysql.py` zkopíruje do svého repa. Pravda je tady. Která verze
+na zdrojovém serveru běží, řekne `--version` obou souborů a klientovi
+operace `hello`.
+
 ## Testy
 
 ```bash
 cd scripts/raw-pack && python3 -m unittest discover -s tests
 ```
+
+Testy brány běží v dočasném adresáři; stažení zkoušejí přes skutečný
+`rsync` a `rrsync` (bez nich se přeskočí). Každé volání brány v testech
+zapíše řádek do syslogu stroje.
 
 Dump proti skutečné databázi ověřuje integrační test
 `tests/Integration/Imports/RawPackScriptTest.php`.

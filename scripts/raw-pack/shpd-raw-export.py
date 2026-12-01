@@ -1088,8 +1088,9 @@ def op_pack(call: Call, registry: dict, config_dir: str, client: str, words: lis
         out = os.path.join(source_dir, package_id)
         profile_path = os.path.join(source_dir, f".profile-{package_id}.json")
 
+        # `-u`: výstup baliče bez bufferu, jinak by průběh dorazil až na konci.
         argv = low_priority_prefix() + python_argv() + [
-            packer,
+            "-u", packer,
             "--defaults-file", option_file_path,
             "--database", record["database"],
             "--source-kind", kind,

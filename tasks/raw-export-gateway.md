@@ -1,6 +1,6 @@
 # Task: Surová vrstva — SSH brána `shpd-raw-export` na zdrojovém serveru
 
-**Stav:** naplánováno — #185 D49, D52, D53
+**Stav:** hotovo — 2026-12-01, #185 D49, D52, D53
 
 **Issue:** #185 (D17, D21, D28, D39, D49–D53)
 
@@ -241,6 +241,75 @@ Operace:
   Je to zdroj pravdy pro klienta (`tasks/raw-transport-core.md`). Do
   kap. 1 přibude odkaz, že přenos balíku a příloh umí brána.
 
+## Upřesnění při implementaci
+
+Co zadání neříkalo nebo v čem se rozhodlo jinak. Zdroj pravdy pro klienta
+je kapitola 12 v `docs/raw-layer.md`.
+
+- **`attachmentsDir` je nepovinný** (U4 ho uvádí bez závorek). Zdroj bez
+  kořene příloh má v `hello` `hasAttachments: false` a `att/<kód>/` je
+  u něj exit 2.
+- **Brána odmítá volby `--copy-unsafe-links`, `--copy-links`
+  a `--copy-dirlinks` sama** (exit 2). `rrsync -ro` první z nich pouští
+  a symlink v kořeni příloh mířící ven by přes ni šel přečíst jako soubor.
+  Krátké `-L`, `-k`, `-K` zakáže `rrsync`. Ostatní volby dál hlídá on.
+- **`rrsync` nerozumí uvozovkám** — požadavek dělí po mezerách. Brána proto
+  pustí jen volby ze znaků, které escapování nepotřebují, a upravený
+  `SSH_ORIGINAL_COMMAND` skládá jednou mezerou. Tvar je přesně
+  `rsync --server --sender <volby…> . <cesta>`.
+- **Balík existuje, až když má `manifest.json`** (balič ho píše poslední).
+  Rozpracovaný balík stáhnout nejde.
+- **Neznámý a nepovolený zdroj dávají stejnou chybu**, aby klient
+  nezjistil, jaké zdroje server má.
+- **Souběžný `pack` je exit 1** — požadavek je platný, operace teď nejde
+  provést. Balič dědí zámek zdroje, takže zdroj zůstane zamčený i po
+  zabití brány, dokud balič neskončí.
+- **`clean` vrací JSON** `{"package", "removed"}`.
+- **`packers` v `hello`** nese `null`, když balič chybí nebo neodpoví.
+- **Úklid po 24 h** přeskočí zdroj, který se právě balí, a bere i zbytky
+  po zabitém balení (dočasný profil).
+- **`SIGTERM` a `SIGHUP`** ukončí balič a uklidí dočasný profil
+  i rozpracovaný balík.
+- **Syslog:** facility `daemon`, výsledek `ok` / `download` / `refused` /
+  `failed` / `interrupted`. U stažení se řádek zapíše před předáním řízení
+  `rrsync`, trvání přenosu tedy nenese. Operace a kód zdroje se do řádku
+  dostanou až po ověření — text klienta se neloguje.
+- **Vynucený příkaz pouští sshd přes shell uživatele.** `key add` odmítne
+  cestu brány nebo konfiguračního adresáře se znaky mimo
+  `[A-Za-z0-9._/+-]` a `check` hlásí uživatele brány se shellem `nologin`
+  / `false`. `check` hlásí i řádek se značkou brány bez vynuceného příkazu.
+- **`key add`** bere `<typ> <base64> [komentář]`, komentář zahodí, řádek
+  s volbami před typem odmítne a ověří, že typ uvnitř base64 sedí.
+- **Heslo ze stdin:** chybějící řádek je chyba, prázdné heslo projde.
+  Řídicí znaky v heslu, účtu a hostiteli se odmítnou.
+- **`init` bez `--spool-dir`** při opakovaném spuštění spool nemění.
+- **Správní příkazy, které zapisují, drží zámek** `<config>/.lock`.
+- **Registr je přísný:** neznámý klíč je chyba. `KIND_RE` a `ID_RE` jsou
+  v bráně podruhé (`python3 -I` balič importovat nedovolí), shodu hlídá
+  test.
+- **Minimální Python je 3.8**, hlídá ho `check`.
+- **Velikost databáze** měří klient `mariadb` / `mysql` přes option file
+  zdroje. V testech ho nahrazuje falešný klient na začátku `PATH`, falešný
+  balič leží vedle kopie brány — produkční kód kvůli testům žádný přepínač
+  nemá. Domov uživatele brány vrací jedna funkce, kterou testy nahradí.
+- **Testy píší do syslogu stroje** (jeden řádek za volání `serve`).
+
+- **Balič běží s `python3 -u`**, jinak by jeho stdout dorazil klientovi až
+  na konci a ne jako průběh.
+
+Ověřeno na vývojovém stroji se skutečným baličem nad zdrojem dat třídy
+`free`: `init`, `source set`, `allow`, `check`, `hello`, `pack`, stažení
+balíku a příloh přes `rsync` a `rrsync`, odmítnutý zápis, `clean`; stažený
+balík prošel `shpd-ds raw-load --dry-run`. Totéž přes skutečné sshd
+(spuštěné bez roota na vysokém portu) s řádkem, který zapsal `key add`:
+klíč bez příkazu, s cizím příkazem, s `scp` i s požadavkem na terminál
+skončil odmítnutím.
+
+**Neověřeno:** správní příkazy pod rootem (nastavení vlastníků a jejich
+kontrola) a sshd se zapnutým `StrictModes` — zkušební `authorized_keys`
+ležel v `/tmp`, takže kontrola práv byla vypnutá. Na zdrojových serverech
+se starším `rsync` než 3.2.4 `rrsync` v `/usr/bin` není.
+
 ## Mimo rozsah
 
 - klient v Novém Shipardu (`tasks/raw-transport-core.md`),
@@ -295,10 +364,10 @@ integrační test v `tasks/raw-transport-core.md`.
 
 ## Hotovo když
 
-- [ ] `shpd-raw-export` umí správní příkazy U4 a `serve` podle U5,
+- [x] `shpd-raw-export` umí správní příkazy U4 a `serve` podle U5,
   testy procházejí
-- [ ] klíč klienta pustí jen do `serve`, a stažení jen čte přes `rrsync -ro`
-- [ ] nepovolený zdroj nejde zabalit ani stáhnout
-- [ ] balíky ve spoolu se uklidí (`clean`, po 24 h, `source rm`)
-- [ ] balič i brána hlásí verzi a `hello` ji vrací
-- [ ] dokumentace podle U7, `tasks-index`, hlavička tasku aktualizovaná
+- [x] klíč klienta pustí jen do `serve`, a stažení jen čte přes `rrsync -ro`
+- [x] nepovolený zdroj nejde zabalit ani stáhnout
+- [x] balíky ve spoolu se uklidí (`clean`, po 24 h, `source rm`)
+- [x] balič i brána hlásí verzi a `hello` ji vrací
+- [x] dokumentace podle U7, `tasks-index`, hlavička tasku aktualizovaná

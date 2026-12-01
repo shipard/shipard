@@ -26,7 +26,9 @@ databáze a `raw/` zůstaly bez příkazů, které je umí smazat — nejdřív
 Design: issue #185. Zadání: `tasks/raw-layer-core.md` (surová vrstva),
 `tasks/import-maps-core.md` (převodník), `tasks/import-overview.md` (přehled
 převodu), `tasks/import-status-item.md` (stavový řádek),
-`tasks/import-account-bridge.md` (převodní můstek účtů). Specifikace:
+`tasks/import-account-bridge.md` (převodní můstek účtů),
+`tasks/raw-export-gateway.md` (brána pro automatický přenos snímku).
+Specifikace:
 [docs/raw-layer.md](../../../docs/raw-layer.md) a
 [docs/import-converter.md](../../../docs/import-converter.md). Postup jednoho
 snímku pro člověka: [scripts/raw-pack/README.md](../../../scripts/raw-pack/README.md).
@@ -239,8 +241,9 @@ jádro z pole `importConnectors` aktivních modulů.
   přes `ReportRunner` včetně exportu (`AccountBridgeReportTest`).
   Potřebují zdroj dat třídy `free` se zapnutým doplňkem a admin přístup
   k databázi (`tests/Integration/README.md`).
-- `scripts/raw-pack/tests/` — čisté funkce baliče (`python3 -m unittest
-  discover -s tests`).
+- `scripts/raw-pack/tests/` — čisté funkce baliče a brána
+  `shpd-raw-export` včetně stažení přes skutečný `rsync` a `rrsync`
+  (`python3 -m unittest discover -s tests`).
 
 ## Co přijde
 

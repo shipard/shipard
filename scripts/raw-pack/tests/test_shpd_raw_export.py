@@ -677,8 +677,11 @@ class ServePackTest(ServeTestCase):
         self.assertEqual(stat.S_IMODE(package.stat().st_mode), 0o700)
 
         # Výstup baliče jde na stderr brány jako průběh, stdout je jen výsledek.
-        self.assertIn("Dumping tables…", result.stderr.decode())
-        self.assertIn("WARNING: just a fake", result.stderr.decode())
+        progress = result.stderr.decode()
+        self.assertIn("Dumping tables…", progress)
+        self.assertIn("WARNING: just a fake", progress)
+        # Balič běží bez bufferu — řádky průběhu chodí v pořadí, jak vznikly.
+        self.assertLess(progress.index("Dumping tables…"), progress.index("WARNING: just a fake"))
 
         got = json.loads((package / "manifest.json").read_text())
         self.assertEqual(got["defaults_file"], str(self.config / "cnf" / f"{CODE}.cnf"))

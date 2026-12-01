@@ -37,6 +37,11 @@ je nepotřebují, převody dokladů budou vyžadovat stav `complete`.
 Postup pro člověka krok za krokem je v
 [`scripts/raw-pack/README.md`](../scripts/raw-pack/README.md).
 
+Kroky 1, 2 a 4 umí na zdrojovém serveru obsloužit **brána**
+`shpd-raw-export` (D49, D52): server Nového Shipardu si přes ni nechá
+vyrobit balík a stáhne ho i s přílohami. Pořadí kroků se nemění a balík
+zůstává jediným kontraktem. Protokol je v kap. 12.
+
 ## 2. Zdroj převodu a jeho kód
 
 **Zdroj převodu** je jeden cizí systém, ze kterého se do zdroje dat
@@ -124,6 +129,8 @@ knihovna, pro zdroje na MariaDB / MySQL. Běží na zdrojovém serveru.
   nekopíruje ani nehešuje. Symlinky do seznamu nejdou.
 - Sloupce s tajemstvím z profilu zapíše do manifestu a upozorní na
   podezřelé sloupce, které v profilu chybí (kap. 5a). Z dumpu je nemaže.
+- `--version` vypíše `<verze> <formát balíku>` (`PACKER_VERSION`). Balič se
+  kopíruje i do cizích rep (D53), verzi proto čte i brána (kap. 12).
 
 **Profil** říká, co do balíku nepatří (D21) — výchozí vynechá balast (logy,
 cache), zbytek vezme celý — a které sloupce nesou tajemství (D39):
@@ -419,3 +426,148 @@ Pravidlo (D24):
 
 Samotné nastavení záloh je věc provozu
 ([`operations/production.md`](operations/production.md) § 10).
+
+## 12. Protokol brány
+
+**Brána** `scripts/raw-pack/shpd-raw-export.py` běží na zdrojovém serveru
+vedle baliče (D52). Server Nového Shipardu se k ní připojuje přes SSH
+klíčem, který v `authorized_keys` otevírá jen vynucený příkaz
+`serve --client=<klient>`. Tato kapitola je **zdroj pravdy pro klienta**
+(přenos `sshGateway`). Instalaci a správu brány popisuje
+[`scripts/raw-pack/README.md`](../scripts/raw-pack/README.md).
+
+Verze protokolu je `shpd.raw.gateway.v1` (konstanta `PROTOCOL`). Brána ani
+balič formát cizího systému neznají (D53).
+
+### 12.1 Volání
+
+Klient pošle požadavek jako příkaz SSH (`ssh <alias> <operace…>`), brána
+ho čte ze `SSH_ORIGINAL_COMMAND`. Bez příkazu skončí s exit 2 a hláškou
+`interactive login is not allowed`.
+
+- **Klient** je jméno z řádku `authorized_keys`
+  (`^[a-z0-9][a-z0-9.-]{0,62}$`). Požadavek ho nemění.
+- **Zdroj** je kód `<kind>-<id>` (kap. 2). Operace nad zdrojem projde jen
+  u zdroje, který má klient v registru brány povolený. Neznámý a nepovolený
+  zdroj dávají stejnou chybu.
+- **Odpověď** je JSON na stdout, jeden řádek. Na stderr jde průběh a chyby
+  tvaru `ERROR: …`.
+
+| Exit | Význam |
+|------|--------|
+| 0 | hotovo |
+| 1 | operace selhala (balič, místo na disku, souběžné balení, chybí `rrsync`, neplatný registr brány) |
+| 2 | neplatný nebo nepovolený požadavek |
+
+U stažení vrací exit `rsync`.
+
+### 12.2 Operace
+
+| Požadavek | Vstup | Odpověď |
+|-----------|-------|---------|
+| `hello` | — | verze, klient a jeho zdroje |
+| `pack <kód>` | profil baliče na stdin | vyrobený balík |
+| `rsync --server --sender … . <cesta>` | — | proud `rsync` (kap. 12.3) |
+| `clean <kód> <id>` | — | výsledek úklidu |
+
+**`hello`**
+
+```json
+{
+    "protocol": "shpd.raw.gateway.v1",
+    "gateway": "1.0.0",
+    "packers": { "mysql": "1.0.0" },
+    "client": "shpd-dev-1",
+    "sources": [
+        { "code": "oldShipard-11111111111111", "name": "…",
+          "synthetic": false, "hasAttachments": true }
+    ]
+}
+```
+
+- `gateway` je `GATEWAY_VERSION` brány. `packers` nese verzi baliče pro
+  každý databázový stroj, který brána zná; `null` znamená, že balič chybí
+  nebo neodpověděl.
+- `sources` jsou jen zdroje povolené tomuto klientovi. `name` je `null`,
+  když ho registr nenese. `hasAttachments` říká, že zdroj má v registru
+  kořen příloh — bez něj `att/<kód>/` stáhnout nejde.
+
+**`pack <kód>`**
+
+- **Profil** (kap. 4) je JSON na stdin, nejvýš 1 MiB. Musí to být objekt
+  jen s klíči `name`, `excludeTables`, `excludeTablePatterns`
+  a `redactColumns`; jiný klíč je exit 2. Hodnoty kontroluje balič.
+- Databázi, přístup k ní, kořen příloh, název, verzi a příznak `synthetic`
+  bere brána ze svého registru. Klient je neovlivní.
+- Souběžné balení téhož zdroje se odmítne (exit 1), nečeká.
+- Před balením brána smaže předchozí balíky zdroje.
+- Volné místo ve spoolu musí být aspoň polovina velikosti databáze, jinak
+  exit 1 s oběma čísly.
+- Výstup baliče jde na stderr jako průběh. Pevný časový limit balení nemá.
+
+```json
+{ "package": "20261201T101500Z-3fa9c1",
+  "path": "pkg/oldShipard-11111111111111/20261201T101500Z-3fa9c1/",
+  "files": 3, "bytes": 123456789 }
+```
+
+`package` je id balíku: UTC čas `YYYYMMDDTHHMMSSZ`, pomlčka a šest
+hexadecimálních znaků. `path` je cesta pro stažení, `files` a `bytes` počet
+a součet velikostí souborů balíku. Když balení selže, žádný balík nezůstane.
+
+**`clean <kód> <id>`** smaže balík. Je idempotentní — balík, který
+neexistuje, není chyba:
+
+```json
+{ "package": "20261201T101500Z-3fa9c1", "removed": true }
+```
+
+### 12.3 Stažení
+
+Stažení dělá klient obyčejným `rsync` přes SSH:
+
+```bash
+rsync -a --partial-dir=.rsync-partial --timeout=600 -e "<ssh …>" \
+    <alias>:pkg/<kód>/<id>/ <cíl>/
+rsync -a --safe-links --partial-dir=.rsync-partial --timeout=600 -e "<ssh …>" \
+    <alias>:att/<kód>/ <cíl>/
+```
+
+Pravidla, která hlídá brána:
+
+- Požadavek musí začínat `rsync --server --sender` — tedy čtení ze zdroje.
+  Zápis (`rsync` bez `--sender`) je exit 2.
+- **Jediná cesta**, a to přesně jednoho ze dvou tvarů, včetně koncového
+  lomítka:
+  - `pkg/<kód>/<id>/` — hotový balík. Balík, který neexistuje nebo se
+    teprve vyrábí, je exit 2.
+  - `att/<kód>/` — kořen příloh zdroje. Zdroj bez kořene příloh je exit 2.
+- Cesta s `..`, absolutní cesta, podadresář, jednotlivý soubor i víc cest
+  jsou exit 2.
+- Volby `--copy-unsafe-links`, `--copy-links` a `--copy-dirlinks` brána
+  odmítá: symlink mířící ven z adresáře se nikdy nepřenese jako soubor.
+- Volba smí nést jen znaky `A–Z a–z 0–9 = . , _ @ % + : / -`.
+
+Pak brána cestu v požadavku přepíše na `.` a předá řízení
+`rrsync -ro <adresář>`, kde adresář je adresář balíku ve spoolu, nebo kořen
+příloh z registru. Ostatní volby `rsync` hlídá `rrsync` (mimo jiné zakáže
+`-L` a mazání na zdroji). Když `rrsync` na zdrojovém serveru chybí, je to
+exit 1 — holý `rsync` brána nepustí.
+
+Stažení balík na zdroji nemění. Uklízí ho `clean`.
+
+### 12.4 Životnost balíků
+
+- Zdroj má ve spoolu nejvýš jeden hotový balík — nové balení ten
+  předchozí smaže.
+- Klient balík po stažení uklidí operací `clean`, i když stažení selhalo.
+- Balíky starší než 24 hodin maže brána sama před každou operací.
+
+### 12.5 Verze
+
+`hello` vrací verzi protokolu, brány a baliče. Klient vyžaduje protokol
+`shpd.raw.gateway.v1`; verze brány a baliče jsou informace pro člověka —
+kopie v cizím repu (D53) může být starší než ta ve veřejném.
+
+Změna, kterou starší klient nesnese (jiný tvar odpovědi, jiná pravidla
+cest), znamená novou verzi protokolu. Nový nepovinný klíč v odpovědi ne.
