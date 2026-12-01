@@ -318,5 +318,14 @@ class ArgumentsTest(unittest.TestCase):
             pack.check_args(self.args(defaults_file=str(self.cnf) + ".missing"))
 
 
+class VersionTest(unittest.TestCase):
+    def test_version_needs_no_other_arguments(self):
+        import subprocess
+        result = subprocess.run([sys.executable, "-I", str(SCRIPT), "--version"], capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, f"{pack.PACKER_VERSION} {pack.FORMAT}\n")
+        self.assertRegex(pack.PACKER_VERSION, r"^\d+\.\d+\.\d+$")
+
+
 if __name__ == "__main__":
     unittest.main()

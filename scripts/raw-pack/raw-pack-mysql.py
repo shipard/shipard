@@ -43,6 +43,9 @@ import sys
 import zlib
 from pathlib import Path
 
+# Balič se kopíruje i do cizích rep (#185 D53) — verzi hlásí `--version`
+# a přes bránu `shpd-raw-export` operace `hello`.
+PACKER_VERSION = "1.0.0"
 FORMAT = "shpd.raw.package.v1"
 DUMP_FILE = "database.sql.gz"
 LIST_FILE = "attachments.tsv"
@@ -424,6 +427,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
+    # Vypíše `<verze> <formát balíku>` a skončí s 0, i bez povinných argumentů.
+    parser.add_argument("--version", action="version", version=f"{PACKER_VERSION} {FORMAT}")
     parser.add_argument("--defaults-file", required=True, help="option file with database access (mode 0600)")
     parser.add_argument("--database", required=True, help="database to dump")
     parser.add_argument("--source-kind", required=True, help="kind of the source system, e.g. oldShipard")
