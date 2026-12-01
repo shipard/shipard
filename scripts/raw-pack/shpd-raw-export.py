@@ -1,0 +1,835 @@
+#!/usr/bin/env python3
+"""Brána surové vrstvy na zdrojovém serveru (#185 D49, D52, D53).
+
+Snímek cizího systému si stahuje server Nového Shipardu sám. Jeho SSH klíč
+tu ale nedostane shell: řádek v `authorized_keys` ho pustí jen do vynuceného
+příkazu `serve` této brány, a ta umí pár pevných operací — vyrobit balík
+baličem, nabídnout ho ke stažení, uklidit ho a nabídnout přílohy. Zápis na
+zdroj neumí žádná.
+
+Brána nezná formát žádného cizího systému. Zdroje jí do registru zapisuje
+správce (příkazy níž), případně adaptér konkrétního systému.
+
+Běží na ZDROJOVÉM serveru jako balič: jen Python 3 a standardní knihovna.
+Balič hledá vedle sebe.
+
+Správní příkazy (root):
+    shpd-raw-export.py init --user=shpd
+    echo "$HESLO" | shpd-raw-export.py source set oldShipard-11111111111111 \\
+        --engine=mysql --database=shop --db-user=raw_reader \\
+        --attachments-dir=/var/www/shop/att
+    shpd-raw-export.py allow oldShipard-11111111111111 shpd-dev-1
+    shpd-raw-export.py key add shpd-dev-1 < id_ed25519.pub
+    shpd-raw-export.py check
+
+Hesla a klíče se čtou jen ze stdin, nikdy z argumentu.
+
+Exit: 0 = v pořádku, 1 = chyba (u `check` nálezy), 2 = špatné argumenty.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import binascii
+import contextlib
+import fcntl
+import json
+import os
+import pwd
+import re
+import shlex
+import shutil
+import stat
+import sys
+import tempfile
+from pathlib import Path
+
+# Brána se kopíruje i do cizích rep (#185 D53) — verzi hlásí `--version`
+# a operace `hello`.
+GATEWAY_VERSION = "1.0.0"
+PROTOCOL = "shpd.raw.gateway.v1"
+REGISTRY_FORMAT = "shpd.raw.gateway.registry.v1"
+
+DEFAULT_CONFIG_DIR = "/etc/shipard/raw-export"
+DEFAULT_SPOOL_DIR = "/var/spool/shpd-raw-export"
+REGISTRY_FILE = "registry.json"
+CNF_DIR = "cnf"
+LOCK_FILE = ".lock"
+
+# Databázový stroj zdroje → balič vedle brány. Další stroj přinese další balič.
+ENGINES = {"mysql": "raw-pack-mysql.py"}
+# Stroj → (klient, nástroj na dump); v každé dvojici stačí jeden z názvů.
+ENGINE_TOOLS = {"mysql": (("mariadb", "mysql"), ("mariadb-dump", "mysqldump"))}
+
+# Stejné tvary jako `KIND_RE` a `ID_RE` baliče a `Raw\SourceCode` v Novém
+# Shipardu — shodu s baličem hlídá test.
+KIND_RE = re.compile(r"^[a-z][A-Za-z0-9]{1,30}$")
+ID_RE = re.compile(r"^[A-Za-z0-9-]{1,40}$")
+# Klient = jméno serveru Nového Shipardu.
+CLIENT_RE = re.compile(r"^[a-z0-9][a-z0-9.-]{0,62}$")
+USER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]{0,31}$")
+
+SOURCE_KEYS = ("engine", "database", "attachmentsDir", "name", "version", "synthetic", "clients")
+
+# Interpret ve vynuceném příkazu. `-I` = izolovaný režim: bez proměnných
+# `PYTHON*` a bez adresáře skriptu a uživatele v `sys.path`.
+FORCED_PYTHON = "/usr/bin/python3"
+KEY_MARK = "shpd-raw-export:"
+KEY_TYPE_RE = re.compile(r"^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521))$")
+# Vynucený příkaz pouští sshd přes shell uživatele — cesta v něm nesmí nést
+# nic, co by shell vyložil.
+SHELL_SAFE_PATH_RE = re.compile(r"^/[A-Za-z0-9._/+-]*$")
+NO_LOGIN_SHELLS = ("nologin", "false")
+
+MIN_PYTHON = (3, 8)
+
+_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
+
+
+class GatewayError(Exception):
+    """Operace selhala — exit 1."""
+
+
+# ── Tvary ────────────────────────────────────────────────────────────────
+
+
+def parse_code(code: object) -> tuple[str, str] | None:
+    """Kód zdroje `<kind>-<id>` → (kind, id). `kind` pomlčku nemá, dělí se
+    proto na první."""
+    if not isinstance(code, str):
+        return None
+    kind, sep, source_id = code.partition("-")
+    if sep and KIND_RE.fullmatch(kind) and ID_RE.fullmatch(source_id):
+        return kind, source_id
+    return None
+
+
+def require_code(code: str) -> str:
+    if parse_code(code) is None:
+        raise GatewayError(
+            f"'{code}' is not a source code — expected <kind>-<id>, e.g. oldShipard-11111111111111"
+        )
+    return code
+
+
+def require_client(client: str) -> str:
+    if not CLIENT_RE.fullmatch(client):
+        raise GatewayError(
+            f"'{client}' is not a client name — expected lowercase letters, digits, dots and dashes"
+        )
+    return client
+
+
+def is_plain_text(value: object) -> bool:
+    """Neprázdný řetězec bez řídicích znaků (konec řádku, tabulátor…)."""
+    return isinstance(value, str) and value != "" and _CONTROL_RE.search(value) is None
+
+
+def is_clean_abs_path(value: object) -> bool:
+    return is_plain_text(value) and os.path.isabs(value) and ".." not in value.split("/")
+
+
+# ── Registr ──────────────────────────────────────────────────────────────
+
+
+def registry_path(config_dir: str) -> str:
+    return os.path.join(config_dir, REGISTRY_FILE)
+
+
+def cnf_dir(config_dir: str) -> str:
+    return os.path.join(config_dir, CNF_DIR)
+
+
+def cnf_path(config_dir: str, code: str) -> str:
+    """Option file zdroje. Cesta je pevná, v registru se neuvádí."""
+    return os.path.join(config_dir, CNF_DIR, code + ".cnf")
+
+
+def registry_problems(data: object) -> list[str]:
+    """Všechny nálezy v registru najednou; prázdný seznam = platný."""
+    if not isinstance(data, dict):
+        return ["expected a JSON object"]
+
+    problems = []
+    for key in data:
+        if key not in ("format", "gatewayUser", "spoolDir", "sources"):
+            problems.append(f"unknown key '{key}'")
+    if data.get("format") != REGISTRY_FORMAT:
+        problems.append(f"'format' must be '{REGISTRY_FORMAT}'")
+    user = data.get("gatewayUser")
+    if not isinstance(user, str) or not USER_RE.fullmatch(user):
+        problems.append("'gatewayUser' must be a user name")
+    if not is_clean_abs_path(data.get("spoolDir")):
+        problems.append("'spoolDir' must be an absolute path")
+
+    sources = data.get("sources")
+    if not isinstance(sources, dict):
+        problems.append("'sources' must be an object")
+        return problems
+    for code, record in sources.items():
+        where = f"sources.{code}"
+        if parse_code(code) is None:
+            problems.append(f"{where}: not a source code <kind>-<id>")
+        if not isinstance(record, dict):
+            problems.append(f"{where}: expected an object")
+            continue
+        for key in record:
+            if key not in SOURCE_KEYS:
+                problems.append(f"{where}: unknown key '{key}'")
+        if record.get("engine") not in ENGINES:
+            problems.append(f"{where}: 'engine' must be one of: " + ", ".join(sorted(ENGINES)))
+        if not is_plain_text(record.get("database")):
+            problems.append(f"{where}: 'database' is missing")
+        if "attachmentsDir" in record and not is_clean_abs_path(record["attachmentsDir"]):
+            problems.append(f"{where}: 'attachmentsDir' must be an absolute path")
+        for key in ("name", "version"):
+            if key in record and not is_plain_text(record[key]):
+                problems.append(f"{where}: '{key}' must be a non-empty string")
+        if "synthetic" in record and not isinstance(record["synthetic"], bool):
+            problems.append(f"{where}: 'synthetic' must be true or false")
+        clients = record.get("clients", [])
+        if (
+            not isinstance(clients, list)
+            or not all(isinstance(c, str) and CLIENT_RE.fullmatch(c) for c in clients)
+            or len(set(clients)) != len(clients)
+        ):
+            problems.append(f"{where}: 'clients' must be a list of distinct client names")
+    return problems
+
+
+def load_registry(config_dir: str) -> dict:
+    """Neplatný nebo chybějící registr je chyba každé operace — nikdy tichý
+    prázdný registr."""
+    path = registry_path(config_dir)
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        raise GatewayError(f"registry '{path}' does not exist — run `init` first") from None
+    except OSError as e:
+        raise GatewayError(f"registry: cannot read '{path}': {e.strerror}") from e
+    except ValueError as e:
+        raise GatewayError(f"registry: '{path}' is not valid JSON: {e}") from e
+
+    problems = registry_problems(data)
+    if problems:
+        raise GatewayError(f"registry '{path}' is not valid: " + "; ".join(problems))
+    for record in data["sources"].values():
+        record.setdefault("clients", [])
+    return data
+
+
+def write_registry(config_dir: str, registry: dict) -> None:
+    problems = registry_problems(registry)
+    if problems:
+        raise GatewayError("registry would not be valid: " + "; ".join(problems))
+    data = json.dumps(registry, indent=4, ensure_ascii=False) + "\n"
+    write_atomic(registry_path(config_dir), data.encode("utf-8"), 0o640, owners(registry["gatewayUser"])["root"])
+
+
+def source_record(registry: dict, code: str) -> dict:
+    record = registry["sources"].get(code)
+    if record is None:
+        raise GatewayError(f"source '{code}' is not in the registry")
+    return record
+
+
+# ── Soubory a práva ──────────────────────────────────────────────────────
+
+
+def lookup_user(name: str) -> pwd.struct_passwd:
+    try:
+        return pwd.getpwnam(name)
+    except KeyError:
+        raise GatewayError(f"user '{name}' does not exist") from None
+
+
+def owners(user: str) -> dict[str, tuple[int, int]]:
+    """Vlastníci podle tabulky práv: `root` = root se skupinou uživatele
+    brány (brána čte, zapsat nemůže), `gateway` = uživatel brány."""
+    pw = lookup_user(user)
+    return {"root": (0, pw.pw_gid), "gateway": (pw.pw_uid, pw.pw_gid)}
+
+
+def set_owner(path: str, owner: tuple[int, int]) -> None:
+    """Bez roota (testy v dočasném adresáři) se vlastník nemění."""
+    if os.geteuid() == 0:
+        os.chown(path, owner[0], owner[1])
+
+
+def write_atomic(path: str, data: bytes, mode: int, owner: tuple[int, int]) -> None:
+    """Dočasný soubor vedle cíle + `rename`. Práva a vlastníka dostane ještě
+    před přejmenováním, takže cíl nikdy není čitelnější, než má být."""
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".tmp-")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, mode)
+        set_owner(tmp, owner)
+        os.rename(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+def permission_entries(config_dir: str, registry: dict) -> list[tuple[str, str, int]]:
+    """Tabulka práv — jediné místo; nastavuje podle ní `init` a ověřuje
+    `check`. Položka: (cesta, vlastník `root` | `gateway`, práva)."""
+    entries = [
+        (config_dir, "root", 0o750),
+        (registry_path(config_dir), "root", 0o640),
+        (cnf_dir(config_dir), "gateway", 0o700),
+    ]
+    for code in sorted(registry["sources"]):
+        entries.append((cnf_path(config_dir, code), "gateway", 0o600))
+    entries.append((registry["spoolDir"], "gateway", 0o700))
+    return entries
+
+
+def apply_permissions(config_dir: str, registry: dict) -> None:
+    owner_of = owners(registry["gatewayUser"])
+    for path, owner, mode in permission_entries(config_dir, registry):
+        if os.path.lexists(path) and not os.path.islink(path):
+            os.chmod(path, mode)
+            set_owner(path, owner_of[owner])
+
+
+@contextlib.contextmanager
+def config_lock(config_dir: str):
+    """Zámek správních příkazů, které zapisují — dvě souběžná `allow` by se
+    jinak přepsala."""
+    try:
+        fd = os.open(os.path.join(config_dir, LOCK_FILE), os.O_RDWR | os.O_CREAT, 0o600)
+    except FileNotFoundError:
+        raise GatewayError(f"configuration directory '{config_dir}' does not exist — run `init` first") from None
+    except OSError as e:
+        raise GatewayError(f"cannot write to the configuration directory '{config_dir}': {e.strerror}") from e
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def config_dir_of(args: argparse.Namespace) -> str:
+    return os.path.abspath(args.config_dir)
+
+
+# ── Zdroje ───────────────────────────────────────────────────────────────
+
+
+def option_file_value(value: str) -> str:
+    """Hodnota option file v uvozovkách; `\\` a `"` se escapují."""
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def option_file(user: str, password: str, host: str) -> str:
+    return (
+        "[client]\n"
+        f"user={option_file_value(user)}\n"
+        f"password={option_file_value(password)}\n"
+        f"host={option_file_value(host)}\n"
+    )
+
+
+def read_password() -> str:
+    """Jeden řádek ze stdin. Prázdné heslo projde, chybějící řádek ne."""
+    line = sys.stdin.readline()
+    if line == "":
+        raise GatewayError("the database password is expected on stdin (one line)")
+    password = line.rstrip("\r\n")
+    if _CONTROL_RE.search(password):
+        raise GatewayError("the database password contains a control character")
+    return password
+
+
+def cmd_init(args: argparse.Namespace) -> int:
+    config_dir = config_dir_of(args)
+    lookup_user(args.user)
+    if not USER_RE.fullmatch(args.user):
+        raise GatewayError(f"--user: '{args.user}' is not a usable user name")
+    if args.spool_dir is not None and not is_clean_abs_path(args.spool_dir):
+        raise GatewayError("--spool-dir: expected an absolute path")
+
+    os.makedirs(config_dir, exist_ok=True)
+    with config_lock(config_dir):
+        if os.path.exists(registry_path(config_dir)):
+            # Opakované spuštění: zdroje zůstávají.
+            registry = load_registry(config_dir)
+            created = False
+        else:
+            registry = {"format": REGISTRY_FORMAT, "gatewayUser": args.user, "spoolDir": DEFAULT_SPOOL_DIR, "sources": {}}
+            created = True
+        registry["gatewayUser"] = args.user
+        if args.spool_dir is not None:
+            registry["spoolDir"] = args.spool_dir
+
+        os.makedirs(cnf_dir(config_dir), exist_ok=True)
+        os.makedirs(registry["spoolDir"], exist_ok=True)
+        write_registry(config_dir, registry)
+        apply_permissions(config_dir, registry)
+
+    print(("Created" if created else "Updated") + f" the registry in {config_dir}")
+    print(f"Gateway user: {registry['gatewayUser']}")
+    print(f"Spool:        {registry['spoolDir']}")
+    if os.geteuid() != 0:
+        print("Note: not running as root — owners were not changed.")
+    return 0
+
+
+def cmd_source_set(args: argparse.Namespace) -> int:
+    config_dir = config_dir_of(args)
+    code = require_code(args.code)
+    if args.engine not in ENGINES:
+        raise GatewayError(f"--engine: unknown engine '{args.engine}' — known: " + ", ".join(sorted(ENGINES)))
+    for option, value in (("--database", args.database), ("--db-user", args.db_user), ("--db-host", args.db_host)):
+        if not is_plain_text(value):
+            raise GatewayError(f"{option}: expected a non-empty value without control characters")
+    if args.attachments_dir is not None and not is_clean_abs_path(args.attachments_dir):
+        raise GatewayError("--attachments-dir: expected an absolute path")
+    for option, value in (("--name", args.name), ("--version", args.source_version)):
+        if value is not None and not is_plain_text(value):
+            raise GatewayError(f"{option}: expected a non-empty value without control characters")
+    password = read_password()
+
+    with config_lock(config_dir):
+        registry = load_registry(config_dir)
+        previous = registry["sources"].get(code)
+        record: dict = {"engine": args.engine, "database": args.database}
+        if args.attachments_dir is not None:
+            record["attachmentsDir"] = args.attachments_dir
+        if args.name is not None:
+            record["name"] = args.name
+        if args.source_version is not None:
+            record["version"] = args.source_version
+        if args.synthetic:
+            record["synthetic"] = True
+        # Povolení klientů přepsání záznamu přežijí.
+        record["clients"] = list(previous["clients"]) if previous else []
+
+        write_atomic(
+            cnf_path(config_dir, code),
+            option_file(args.db_user, password, args.db_host).encode("utf-8"),
+            0o600,
+            owners(registry["gatewayUser"])["gateway"],
+        )
+        registry["sources"][code] = record
+        write_registry(config_dir, registry)
+
+    print(("Updated" if previous else "Added") + f" source {code} (database '{args.database}')")
+    if not record["clients"]:
+        print(f"No client may use it yet — run `allow {code} <client>`.")
+    return 0
+
+
+def cmd_source_rm(args: argparse.Namespace) -> int:
+    config_dir = config_dir_of(args)
+    code = require_code(args.code)
+    with config_lock(config_dir):
+        registry = load_registry(config_dir)
+        source_record(registry, code)
+        del registry["sources"][code]
+        write_registry(config_dir, registry)
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(cnf_path(config_dir, code))
+        # Balíky zdroje ve spoolu.
+        shutil.rmtree(os.path.join(registry["spoolDir"], code), ignore_errors=True)
+    print(f"Removed source {code}, its option file and its packages")
+    return 0
+
+
+def cmd_allow(args: argparse.Namespace) -> int:
+    return change_permission(args, allow=True)
+
+
+def cmd_deny(args: argparse.Namespace) -> int:
+    return change_permission(args, allow=False)
+
+
+def change_permission(args: argparse.Namespace, allow: bool) -> int:
+    """Idempotentní: opakované `allow` ani `deny` není chyba."""
+    config_dir = config_dir_of(args)
+    code = require_code(args.code)
+    client = require_client(args.client)
+    with config_lock(config_dir):
+        registry = load_registry(config_dir)
+        clients = source_record(registry, code)["clients"]
+        if allow and client not in clients:
+            clients.append(client)
+            write_registry(config_dir, registry)
+            print(f"Client {client} may now use source {code}")
+        elif not allow and client in clients:
+            clients.remove(client)
+            write_registry(config_dir, registry)
+            print(f"Client {client} may no longer use source {code}")
+        else:
+            print(f"Nothing to change — client {client} " + ("already may" if allow else "may not") + f" use source {code}")
+    return 0
+
+
+def cmd_list(args: argparse.Namespace) -> int:
+    """Nikdy obsah `cnf/` — registr přístup k databázi nenese."""
+    registry = load_registry(config_dir_of(args))
+    sources = registry["sources"]
+    if args.json:
+        print(json.dumps(
+            {"gatewayUser": registry["gatewayUser"], "spoolDir": registry["spoolDir"], "sources": sources},
+            indent=4, ensure_ascii=False,
+        ))
+        return 0
+
+    print(f"Gateway user: {registry['gatewayUser']}")
+    print(f"Spool:        {registry['spoolDir']}")
+    if not sources:
+        print("No sources.")
+        return 0
+    for code in sorted(sources):
+        record = sources[code]
+        print("")
+        print(code + (" (synthetic)" if record.get("synthetic") else ""))
+        if "name" in record:
+            print(f"    name:        {record['name']}")
+        print(f"    engine:      {record['engine']}")
+        print(f"    database:    {record['database']}")
+        print(f"    attachments: {record.get('attachmentsDir', '—')}")
+        print(f"    clients:     {', '.join(record['clients']) or '—'}")
+    return 0
+
+
+# ── Klíče ────────────────────────────────────────────────────────────────
+
+
+def gateway_path() -> str:
+    return str(Path(__file__).resolve())
+
+
+def gateway_home(user: str) -> str:
+    """Domov uživatele brány. Samostatně, aby ho testy mohly nahradit
+    a skutečného `~/.ssh` se nedotkly."""
+    return lookup_user(user).pw_dir
+
+
+def authorized_keys_path(user: str) -> str:
+    return os.path.join(gateway_home(user), ".ssh", "authorized_keys")
+
+
+def parse_public_key(text: str) -> tuple[str, str]:
+    """Jeden řádek `<typ> <base64> [komentář]` → (typ, base64). Komentář se
+    zahazuje; řádek s volbami před typem neprojde."""
+    lines = [line for line in text.splitlines() if line.strip()]
+    if len(lines) != 1:
+        raise GatewayError("the public key is expected on stdin as exactly one line")
+    fields = lines[0].split()
+    if len(fields) < 2 or not KEY_TYPE_RE.fullmatch(fields[0]):
+        raise GatewayError("not a public key — expected one line of type ssh-ed25519, ecdsa-sha2-* or ssh-rsa")
+    key_type, encoded = fields[0], fields[1]
+    try:
+        blob = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError):
+        raise GatewayError("not a public key — its second field is not valid base64") from None
+    # Klíč nese svůj typ i uvnitř: délka (4 bajty) + název.
+    name = key_type.encode("ascii")
+    if blob[:4] != len(name).to_bytes(4, "big") or blob[4:4 + len(name)] != name or len(blob) <= 4 + len(name):
+        raise GatewayError(f"not a public key — the data does not belong to type {key_type}")
+    return key_type, encoded
+
+
+def key_line(client: str, key_type: str, encoded: str, gateway: str, config_dir: str) -> str:
+    """Řádek `authorized_keys`: klíč nedostane shell, jen `serve` brány.
+    Klienta určuje tento řádek, ne požadavek."""
+    for what, path in (("gateway", gateway), ("configuration directory", config_dir)):
+        if not SHELL_SAFE_PATH_RE.fullmatch(path):
+            raise GatewayError(
+                f"the path of the {what} '{path}' cannot go into a forced command — "
+                "use a path of letters, digits and . _ / + - only"
+            )
+    command = f"{FORCED_PYTHON} -I {gateway} serve --client={client} --config-dir={config_dir}"
+    return f'restrict,command="{command}" {key_type} {encoded} {KEY_MARK}{client}'
+
+
+def key_mark_of(line: bytes) -> str | None:
+    """Klient, kterému řádek `authorized_keys` patří (značka je poslední pole)."""
+    text = line.decode("utf-8", "replace").strip()
+    if text == "" or text.startswith("#"):
+        return None
+    last = text.split()[-1]
+    return last[len(KEY_MARK):] if last.startswith(KEY_MARK) else None
+
+
+def rewrite_authorized_keys(user: str, client: str, new_line: str | None) -> int:
+    """Odebere řádky klienta a případně přidá nový. Ostatní řádky nechá
+    bajt po bajtu. Vrací počet odebraných řádků."""
+    owner = owners(user)["gateway"]
+    path = authorized_keys_path(user)
+    try:
+        with open(path, "rb") as f:
+            existing = f.read()
+    except FileNotFoundError:
+        existing = b""
+
+    kept = []
+    removed = 0
+    for line in existing.splitlines(keepends=True):
+        if key_mark_of(line) == client:
+            removed += 1
+        else:
+            kept.append(line)
+    if new_line is None and removed == 0:
+        return 0
+    if kept and not kept[-1].endswith(b"\n"):
+        kept[-1] += b"\n"
+    if new_line is not None:
+        kept.append(new_line.encode("utf-8") + b"\n")
+
+    ssh_dir = os.path.dirname(path)
+    if not os.path.isdir(ssh_dir):
+        os.makedirs(ssh_dir, mode=0o700)
+        os.chmod(ssh_dir, 0o700)
+        set_owner(ssh_dir, owner)
+    write_atomic(path, b"".join(kept), 0o600, owner)
+    return removed
+
+
+def cmd_key_add(args: argparse.Namespace) -> int:
+    config_dir = config_dir_of(args)
+    client = require_client(args.client)
+    key_type, encoded = parse_public_key(sys.stdin.read())
+    with config_lock(config_dir):
+        registry = load_registry(config_dir)
+        user = registry["gatewayUser"]
+        removed = rewrite_authorized_keys(user, client, key_line(client, key_type, encoded, gateway_path(), config_dir))
+    print(("Replaced" if removed else "Added") + f" the key of client {client} in {authorized_keys_path(user)}")
+    print("The key opens only the `serve` command of this gateway — no shell.")
+    return 0
+
+
+def cmd_key_rm(args: argparse.Namespace) -> int:
+    config_dir = config_dir_of(args)
+    client = require_client(args.client)
+    with config_lock(config_dir):
+        registry = load_registry(config_dir)
+        removed = rewrite_authorized_keys(registry["gatewayUser"], client, None)
+    print(f"Removed the key of client {client}" if removed else f"Client {client} has no key — nothing to remove")
+    return 0
+
+
+# ── Kontrola ─────────────────────────────────────────────────────────────
+
+
+def forced_command_of(line: str) -> list[str] | None:
+    """Vynucený příkaz řádku `authorized_keys` rozdělený na slova."""
+    match = re.search(r'command="((?:[^"\\]|\\.)*)"', line)
+    if match is None:
+        return None
+    try:
+        return shlex.split(re.sub(r"\\(.)", r"\1", match.group(1)))
+    except ValueError:
+        return None
+
+
+def key_findings(user: str) -> list[str]:
+    """Řádky se značkou brány musí mířit na existující bránu a existující
+    konfigurační adresář."""
+    path = authorized_keys_path(user)
+    try:
+        with open(path, "rb") as f:
+            lines = f.read().splitlines()
+    except FileNotFoundError:
+        return []
+    except OSError as e:
+        return [f"cannot read '{path}': {e.strerror}"]
+
+    findings = []
+    for raw in lines:
+        client = key_mark_of(raw)
+        if client is None:
+            continue
+        who = f"key of client {client} in '{path}'"
+        words = forced_command_of(raw.decode("utf-8", "replace"))
+        if words is None or "serve" not in words:
+            findings.append(f"{who}: the line has no forced command of the gateway — the key may open a shell")
+            continue
+        if not raw.decode("utf-8", "replace").lstrip().startswith("restrict,"):
+            findings.append(f"{who}: the line does not start with 'restrict'")
+        gateway = words[words.index("-I") + 1] if "-I" in words[:-1] else None
+        if gateway is None or not os.path.isfile(gateway):
+            findings.append(f"{who}: the gateway '{gateway}' does not exist")
+        directory = next((w[len("--config-dir="):] for w in words if w.startswith("--config-dir=")), None)
+        if directory is None or not os.path.isdir(directory):
+            findings.append(f"{who}: the configuration directory '{directory}' does not exist")
+        if f"--client={client}" not in words:
+            findings.append(f"{who}: the forced command names another client")
+    return findings
+
+
+def permission_findings(config_dir: str, registry: dict, pw: pwd.struct_passwd | None) -> list[str]:
+    owner_of = {"root": (0, pw.pw_gid), "gateway": (pw.pw_uid, pw.pw_gid)} if pw else None
+    findings = []
+    for path, owner, mode in permission_entries(config_dir, registry):
+        try:
+            st = os.lstat(path)
+        except FileNotFoundError:
+            # Chybějící option file hlásí kontrola zdrojů.
+            if not path.endswith(".cnf"):
+                findings.append(f"'{path}' does not exist")
+            continue
+        actual = stat.S_IMODE(st.st_mode)
+        if actual != mode:
+            findings.append(f"'{path}' has mode {actual:04o}, expected {mode:04o}")
+        # Vlastníky jde nastavit jen pod rootem, jen pod ním se tedy i hlídají.
+        if owner_of and os.geteuid() == 0 and (st.st_uid, st.st_gid) != owner_of[owner]:
+            expected = "root" if owner == "root" else registry["gatewayUser"]
+            findings.append(f"'{path}' is not owned by {expected} with the group of {registry['gatewayUser']}")
+    return findings
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    config_dir = config_dir_of(args)
+    findings = []
+
+    if sys.version_info < MIN_PYTHON:
+        findings.append(
+            f"Python {sys.version_info[0]}.{sys.version_info[1]} is too old — "
+            f"at least {MIN_PYTHON[0]}.{MIN_PYTHON[1]} is needed"
+        )
+    if not os.access(FORCED_PYTHON, os.X_OK):
+        findings.append(f"'{FORCED_PYTHON}' is missing — the forced command of the keys runs it")
+    for tool in ("rsync", "rrsync"):
+        if shutil.which(tool) is None:
+            findings.append(f"'{tool}' is not installed — packages and attachments cannot be downloaded")
+    for engine in sorted(ENGINES):
+        packer = os.path.join(os.path.dirname(gateway_path()), ENGINES[engine])
+        if not os.path.isfile(packer):
+            findings.append(f"the packer '{packer}' of engine '{engine}' is missing")
+        for names in ENGINE_TOOLS[engine]:
+            if not any(shutil.which(name) for name in names):
+                findings.append(f"none of the tools of engine '{engine}' is installed: " + ", ".join(names))
+
+    try:
+        registry = load_registry(config_dir)
+    except GatewayError as e:
+        registry = None
+        findings.append(str(e))
+
+    if registry is not None:
+        user = registry["gatewayUser"]
+        try:
+            pw = lookup_user(user)
+        except GatewayError as e:
+            pw = None
+            findings.append(f"gateway user: {e}")
+        if pw is not None:
+            if os.path.basename(pw.pw_shell) in NO_LOGIN_SHELLS:
+                findings.append(
+                    f"gateway user '{user}' has the shell '{pw.pw_shell}' — sshd runs the forced command "
+                    "through the user's shell, so no client can connect"
+                )
+            findings += key_findings(user)
+        findings += permission_findings(config_dir, registry, pw)
+
+        for code in sorted(registry["sources"]):
+            record = registry["sources"][code]
+            if not os.path.isfile(cnf_path(config_dir, code)):
+                findings.append(f"source {code} has no option file '{cnf_path(config_dir, code)}' — run `source set` again")
+            directory = record.get("attachmentsDir")
+            if directory is not None and not os.path.isdir(directory):
+                findings.append(f"source {code}: the attachments directory '{directory}' does not exist")
+
+    if os.geteuid() != 0:
+        print("Note: not running as root — owners are not checked.")
+    if not findings:
+        print("OK — no findings")
+        return 0
+    for finding in findings:
+        print("- " + finding)
+    print(f"{len(findings)} finding" + ("" if len(findings) == 1 else "s"))
+    return 1
+
+
+# ── Příkazová řádka ──────────────────────────────────────────────────────
+
+
+def build_parser() -> argparse.ArgumentParser:
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument(
+        "--config-dir", default=DEFAULT_CONFIG_DIR,
+        help=f"configuration directory with the registry (default {DEFAULT_CONFIG_DIR})",
+    )
+
+    parser = argparse.ArgumentParser(
+        prog="shpd-raw-export",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    # Vypíše `<verze> <protokol>`.
+    parser.add_argument("--version", action="version", version=f"{GATEWAY_VERSION} {PROTOCOL}")
+    commands = parser.add_subparsers(dest="command", metavar="<command>")
+    commands.required = True
+
+    init = commands.add_parser("init", parents=[common], help="create the configuration directory, the registry and the spool")
+    init.add_argument("--user", required=True, help="user the gateway runs as (the one clients connect to)")
+    init.add_argument("--spool-dir", help=f"directory for packages (default {DEFAULT_SPOOL_DIR})")
+    init.set_defaults(func=cmd_init)
+
+    source = commands.add_parser("source", help="add, change or remove a source")
+    source_commands = source.add_subparsers(dest="source_command", metavar="set|rm")
+    source_commands.required = True
+    source_set = source_commands.add_parser("set", parents=[common], help="add or replace a source; the database password is read from stdin")
+    source_set.add_argument("code", help="source code <kind>-<id>")
+    source_set.add_argument("--engine", required=True, help="database engine: " + ", ".join(sorted(ENGINES)))
+    source_set.add_argument("--database", required=True, help="database of the source")
+    source_set.add_argument("--db-user", required=True, help="database account (SELECT on the database is enough)")
+    source_set.add_argument("--db-host", default="localhost", help="database host (default localhost)")
+    source_set.add_argument("--attachments-dir", help="root of the attachments of the source")
+    source_set.add_argument("--name", help="human name of the source")
+    source_set.add_argument("--version", dest="source_version", help="version of the source system")
+    source_set.add_argument("--synthetic", action="store_true", help="the data is generated test data, not real")
+    source_set.set_defaults(func=cmd_source_set)
+    source_rm = source_commands.add_parser("rm", parents=[common], help="remove a source, its option file and its packages")
+    source_rm.add_argument("code")
+    source_rm.set_defaults(func=cmd_source_rm)
+
+    for name, func, text in (
+        ("allow", cmd_allow, "let a client use a source"),
+        ("deny", cmd_deny, "stop a client from using a source"),
+    ):
+        permission = commands.add_parser(name, parents=[common], help=text)
+        permission.add_argument("code")
+        permission.add_argument("client")
+        permission.set_defaults(func=func)
+
+    listing = commands.add_parser("list", parents=[common], help="list the sources and the clients allowed to use them")
+    listing.add_argument("--json", action="store_true")
+    listing.set_defaults(func=cmd_list)
+
+    key = commands.add_parser("key", help="install or remove the SSH key of a client")
+    key_commands = key.add_subparsers(dest="key_command", metavar="add|rm")
+    key_commands.required = True
+    key_add = key_commands.add_parser("add", parents=[common], help="install the public key of a client; the key is read from stdin")
+    key_add.add_argument("client")
+    key_add.set_defaults(func=cmd_key_add)
+    key_rm = key_commands.add_parser("rm", parents=[common], help="remove the key of a client")
+    key_rm.add_argument("client")
+    key_rm.set_defaults(func=cmd_key_rm)
+
+    check = commands.add_parser("check", parents=[common], help="verify the prerequisites, the permissions and the keys")
+    check.set_defaults(func=cmd_check)
+
+    return parser
+
+
+def main(argv: list[str]) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        return args.func(args)
+    except GatewayError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
