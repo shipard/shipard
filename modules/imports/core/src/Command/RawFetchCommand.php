@@ -8,7 +8,7 @@ use Shipard\Cli\TailOutput;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Server\FileOwnership;
-use Shipard\Module\Imports\Core\Jobs\FetchJobRun;
+use Shipard\Module\Imports\Core\Jobs\JobRun;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Jobs\JobRunRefused;
@@ -40,7 +40,7 @@ use Symfony\Component\Console\Output\OutputInterface;
  * jen ověří párování a spojení se zdrojem a nic nezapíše,
  * `--no-maps-refresh` nechá mapy být.
  *
- * **Běh se zapisuje do evidence úloh** (D58, {@see FetchJobRun}): akce
+ * **Běh se zapisuje do evidence úloh** (D58, {@see JobRun}): akce
  * v detailu zdroje založí řádek a pustí tento příkaz s `--job=<id>`, běh
  * z konzole si řádek založí sám. Úloha, kterou převzít nejde, nic nestahuje.
  * `--dry-run` se neeviduje.
@@ -134,7 +134,7 @@ class RawFetchCommand extends RawCommand
      *
      * @throws JobRunRefused
      */
-    private function beginJob(DataSourceConfig $config, SourceCode $code, bool $attachmentsOnly, ?int $jobId): ?FetchJobRun
+    private function beginJob(DataSourceConfig $config, SourceCode $code, bool $attachmentsOnly, ?int $jobId): ?JobRun
     {
         $log = $this->jobLog($config);
         if (!$log->available()) {
@@ -150,8 +150,9 @@ class RawFetchCommand extends RawCommand
             }
             return null;
         }
-        return FetchJobRun::begin(
+        return JobRun::begin(
             $log,
+            Job::KIND_FETCH,
             (int) $source['id'],
             $code,
             $attachmentsOnly ? Job::MODE_ATTACHMENTS : Job::MODE_SNAPSHOT,
@@ -163,7 +164,7 @@ class RawFetchCommand extends RawCommand
     }
 
     /** Výsledek běhu do evidence úloh. */
-    private function endJob(FetchJobRun $run, ?FetchResult $result, ?string $error, TailOutput $output): void
+    private function endJob(JobRun $run, ?FetchResult $result, ?string $error, TailOutput $output): void
     {
         if ($result === null) {
             $run->failed($error, $output->tail());
@@ -198,7 +199,7 @@ class RawFetchCommand extends RawCommand
         bool $attachmentsOnly,
         bool $dryRun,
         bool $refreshMaps,
-        ?FetchJobRun $run,
+        ?JobRun $run,
         OutputInterface $output,
     ): array {
         try {

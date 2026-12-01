@@ -13,7 +13,8 @@ use Shipard\Module\Imports\Core\Raw\SourceCode;
 /**
  * Spuštění úlohy převodu na pozadí z requestu (#185 D58, task U2; vzor
  * `Core\Module\AddonChangeSpawner`): odpojený
- * `shpd-ds raw-fetch <kód> --job=<id> [--att]` v adresáři zdroje dat —
+ * `shpd-ds raw-fetch <kód> --job=<id> [--att]`, nebo
+ * `shpd-ds import-restart <kód> --job=<id>` v adresáři zdroje dat —
  * stejný příkaz jako z konzole, uvnitř requestu neběží nic. Selhání spawnu
  * je provozní stav (false), volající úlohu uzavře jako neúspěšnou.
  *
@@ -38,22 +39,36 @@ final class JobSpawner
 
     public function spawnFetch(SourceCode $code, int $jobId, bool $attachmentsOnly): bool
     {
-        $argv = [
-            ...($this->command ?? BinPaths::shpdDsCommand()),
-            'raw-fetch',
-            $code->code(),
-            '--job=' . $jobId,
-            ...($attachmentsOnly ? ['--att'] : []),
-            '--no-ansi',
-        ];
+        return $this->spawn(
+            ['raw-fetch', $code->code(), '--job=' . $jobId, ...($attachmentsOnly ? ['--att'] : [])],
+            ['source' => $code->code(), 'job' => $jobId, 'attachmentsOnly' => $attachmentsOnly],
+        );
+    }
+
+    /**
+     * Začít znovu (#185 D72): `shpd-ds import-restart <kód> --job=<id>`.
+     * Úlohu založila akce — potvrzení už proběhlo v jejím dialogu, příkaz
+     * se s `--job` neptá.
+     */
+    public function spawnRestart(SourceCode $code, int $jobId): bool
+    {
+        return $this->spawn(
+            ['import-restart', $code->code(), '--job=' . $jobId],
+            ['source' => $code->code(), 'job' => $jobId, 'kind' => Job::KIND_RESTART],
+        );
+    }
+
+    /**
+     * @param list<string> $arguments příkaz `shpd-ds` s argumenty
+     * @param array<string, mixed> $context kontext do logu, když se proces nespustí
+     */
+    private function spawn(array $arguments, array $context): bool
+    {
+        $argv = [...($this->command ?? BinPaths::shpdDsCommand()), ...$arguments, '--no-ansi'];
 
         $ok = DetachedProcess::spawn($argv, $this->dsPath, $this->logFile ?? self::defaultLogFile());
         if (!$ok) {
-            ErrorLogger::warn('import job process could not be started', [
-                'source' => $code->code(),
-                'job' => $jobId,
-                'attachmentsOnly' => $attachmentsOnly,
-            ]);
+            ErrorLogger::warn('import job process could not be started', $context);
         }
         return $ok;
     }

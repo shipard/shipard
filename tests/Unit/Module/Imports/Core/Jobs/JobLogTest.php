@@ -126,6 +126,54 @@ class JobLogTest extends TestCase
         $this->assertSame(3, $this->startApp()->id);
     }
 
+    public function testRestartJobHasItsOwnModeAndPhases(): void
+    {
+        // #185 D72: Začít znovu — druh `restart` s jediným režimem `all`.
+        $job = $this->log->start(Job::KIND_RESTART, 1, Job::MODE_ALL, Job::ORIGIN_APP, user: 7);
+        $this->assertSame(Job::KIND_RESTART, $job->kind);
+        $this->assertSame(Job::MODE_ALL, $job->mode);
+
+        foreach ([Job::PHASE_RESET, Job::PHASE_UPGRADE, Job::PHASE_MAPS] as $phase) {
+            $this->log->phase($job->id, $phase);
+            $this->assertSame($phase, $this->log->get($job->id)?->phase);
+        }
+        $this->log->finish($job->id, Job::STATE_DONE, message: 'Dropped 12 table(s).');
+        $done = $this->log->lastOf(1, Job::KIND_RESTART);
+        $this->assertSame(Job::STATE_DONE, $done?->state);
+        $this->assertSame('Dropped 12 table(s).', $done->message);
+        $this->assertNull($this->log->lastOf(1, Job::KIND_FETCH));
+
+        // Režimy se mezi druhy nepůjčují.
+        foreach ([[Job::KIND_RESTART, Job::MODE_SNAPSHOT], [Job::KIND_FETCH, Job::MODE_ALL]] as [$kind, $mode]) {
+            try {
+                $this->log->start($kind, 2, $mode, Job::ORIGIN_APP);
+                $this->fail('expected InvalidArgumentException');
+            } catch (\InvalidArgumentException) {
+            }
+        }
+    }
+
+    public function testRunningJobBlocksAJobOfAnyKind(): void
+    {
+        // Na zdroj nejvýš jedna běžící úloha bez ohledu na druh (D59).
+        $fetch = $this->startApp();
+        try {
+            $this->log->start(Job::KIND_RESTART, 1, Job::MODE_ALL, Job::ORIGIN_APP, user: 7);
+            $this->fail('expected JobConflict');
+        } catch (JobConflict $e) {
+            $this->assertSame($fetch->id, $e->running->id);
+        }
+        $this->log->finish($fetch->id, Job::STATE_DONE);
+
+        $restart = $this->log->start(Job::KIND_RESTART, 1, Job::MODE_ALL, Job::ORIGIN_APP, user: 7);
+        $this->expectException(JobConflict::class);
+        try {
+            $this->startApp();
+        } finally {
+            $this->assertSame($restart->id, $this->log->runningOf(1)?->id);
+        }
+    }
+
     public function testTakeOverMarksTheJobAndWorksOnlyOnce(): void
     {
         $job = $this->startApp();

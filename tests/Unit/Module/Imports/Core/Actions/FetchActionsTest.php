@@ -369,17 +369,19 @@ class FetchActionsTest extends TestCase
 
         $this->assertTrue($spawner->spawnFetch(SourceCode::parse(self::CODE), 12, false));
         $this->assertTrue($spawner->spawnFetch(SourceCode::parse(self::CODE), 13, true));
+        $this->assertTrue($spawner->spawnRestart(SourceCode::parse(self::CODE), 15));
 
         // Proces je odpojený — výpis dorazí za okamžik.
         $deadline = microtime(true) + 5.0;
         do {
             usleep(50_000);
             $lines = array_filter(explode("\n", (string) @file_get_contents($log)));
-        } while (count($lines) < 2 && microtime(true) < $deadline);
+        } while (count($lines) < 3 && microtime(true) < $deadline);
         sort($lines);
 
         $dir = (string) realpath($this->dsDir);
         $this->assertSame([
+            "{$dir}|import-restart " . self::CODE . ' --job=15 --no-ansi',
             "{$dir}|raw-fetch " . self::CODE . ' --job=12 --no-ansi',
             "{$dir}|raw-fetch " . self::CODE . ' --job=13 --att --no-ansi',
         ], array_values($lines));

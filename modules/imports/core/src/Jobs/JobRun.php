@@ -12,19 +12,21 @@ use Shipard\Module\Imports\Core\Raw\RawSourceLock;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
 
 /**
- * Jeden běh `raw-fetch` v evidenci úloh (#185 D58, task U3): řádek úlohy
- * převezme (`--job=<id>` z aplikace) nebo si ho založí (konzole), po celý
- * běh zapisuje fázi a průběh a na konci výsledek.
+ * Jeden běh úlohy převodu v evidenci úloh (#185 D58, D72) — `raw-fetch`
+ * i `import-restart`: řádek úlohy převezme (`--job=<id>` z aplikace) nebo
+ * si ho založí (konzole), po celý běh zapisuje fázi a průběh a na konci
+ * výsledek.
  *
  * **Drží zámek zdroje od převzetí po zápis výsledku.** `RawFetcher` ho
  * uvnitř bere znovu (zámek je v procesu znovu vstupitelný) a uvolní dřív,
  * než příkaz výsledek zapíše — bez vnějšího držení by úloha na ten okamžik
- * vypadala jako přerušená ({@see Job::effectiveState()}).
+ * vypadala jako přerušená ({@see Job::effectiveState()}). Zámek zároveň
+ * brání tomu, aby se zdroj během úlohy načítal nebo mazal odjinud.
  *
  * Zápis fáze a průběhu běh neshodí: chyba databáze uprostřed půlhodinového
  * stahování se jen zaloguje.
  */
-final class FetchJobRun
+final class JobRun
 {
     private bool $closed = false;
 
@@ -36,6 +38,7 @@ final class FetchJobRun
     }
 
     /**
+     * @param string $kind druh úlohy ({@see Job::KINDS})
      * @param int $sourceId řádek zdroje převodu v evidenci
      * @param int|null $takeOverId úloha založená aplikací; `null` = založit vlastní s původem `cli`
      * @param string $ownerReference soubor, podle kterého dostane soubor zámku vlastníka
@@ -43,6 +46,7 @@ final class FetchJobRun
      */
     public static function begin(
         JobLog $log,
+        string $kind,
         int $sourceId,
         SourceCode $code,
         string $mode,
@@ -53,8 +57,8 @@ final class FetchJobRun
     ): self {
         try {
             $job = $takeOverId !== null
-                ? $log->takeOver($takeOverId, Job::KIND_FETCH, $sourceId, $mode)
-                : $log->start(Job::KIND_FETCH, $sourceId, $mode, Job::ORIGIN_CLI, osUser: OsUser::current(), taken: true);
+                ? $log->takeOver($takeOverId, $kind, $sourceId, $mode)
+                : $log->start($kind, $sourceId, $mode, Job::ORIGIN_CLI, osUser: OsUser::current(), taken: true);
         } catch (JobConflict $e) {
             throw new JobRunRefused("Source {$code} already has a running job ({$e->running->id}) — try again when it finishes.");
         } catch (\RuntimeException $e) {
@@ -93,8 +97,11 @@ final class FetchJobRun
         $this->quietly(fn () => $this->log->progress($this->job->id, $done, $total), 'progress');
     }
 
-    /** Běh doběhl: aktivní snímek, stav jeho příloh a případná varování. */
-    public function done(?int $snapshot, ?string $attState, ?string $message = null): void
+    /**
+     * Běh doběhl: aktivní snímek a stav jeho příloh (jen načtení snímku)
+     * a zpráva — varování, u úlohy Začít znovu souhrn.
+     */
+    public function done(?int $snapshot = null, ?string $attState = null, ?string $message = null): void
     {
         $this->close(Job::STATE_DONE, $snapshot, $attState, $message, null);
     }

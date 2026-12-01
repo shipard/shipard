@@ -65,7 +65,9 @@
         "Shipard\\Module\\Imports\\Core\\Command\\RawSshKeyCommand",
         "Shipard\\Module\\Imports\\Core\\Command\\RawRemoteCheckCommand",
         // Obnova map zdroje převodu (#185 U5).
-        "Shipard\\Module\\Imports\\Core\\Command\\ImportMapsRefreshCommand"
+        "Shipard\\Module\\Imports\\Core\\Command\\ImportMapsRefreshCommand",
+        // Začít znovu — reset zdroje dat v režimu převodu, ds-upgrade, obnova map (#185 D72).
+        "Shipard\\Module\\Imports\\Core\\Command\\ImportRestartCommand"
     ],
 
     // Druhy přenosu snímku do surové vrstvy (#185 D50). První je klient

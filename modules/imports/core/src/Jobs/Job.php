@@ -23,12 +23,19 @@ namespace Shipard\Module\Imports\Core\Jobs;
 final readonly class Job
 {
     public const string KIND_FETCH = 'fetch';
-    public const array KINDS = [self::KIND_FETCH];
+    /** Začít znovu (#185 D72): reset zdroje dat, `ds-upgrade` a obnova map. */
+    public const string KIND_RESTART = 'restart';
+    public const array KINDS = [self::KIND_FETCH, self::KIND_RESTART];
 
     public const string MODE_SNAPSHOT = 'snapshot';
     public const string MODE_ATTACHMENTS = 'attachments';
+    /** Jediný režim úlohy Začít znovu — reset se týká celého zdroje dat. */
+    public const string MODE_ALL = 'all';
     /** Režimy podle druhu úlohy. */
-    public const array MODES = [self::KIND_FETCH => [self::MODE_SNAPSHOT, self::MODE_ATTACHMENTS]];
+    public const array MODES = [
+        self::KIND_FETCH => [self::MODE_SNAPSHOT, self::MODE_ATTACHMENTS],
+        self::KIND_RESTART => [self::MODE_ALL],
+    ];
 
     public const string STATE_RUNNING = 'running';
     public const string STATE_DONE = 'done';
@@ -47,10 +54,14 @@ final readonly class Job
     public const string PHASE_LOAD = 'load';
     public const string PHASE_ATTACHMENTS = 'attachments';
     public const string PHASE_ATTACHMENTS_CHECK = 'attachmentsCheck';
+    /** Fáze úlohy Začít znovu: mazání dat a zakládání schématu; mapy sdílí s načtením snímku. */
+    public const string PHASE_RESET = 'reset';
+    public const string PHASE_UPGRADE = 'upgrade';
     public const string PHASE_MAPS = 'maps';
     public const array PHASES = [
         self::PHASE_CHECK, self::PHASE_PACKAGE, self::PHASE_LOAD,
-        self::PHASE_ATTACHMENTS, self::PHASE_ATTACHMENTS_CHECK, self::PHASE_MAPS,
+        self::PHASE_ATTACHMENTS, self::PHASE_ATTACHMENTS_CHECK,
+        self::PHASE_RESET, self::PHASE_UPGRADE, self::PHASE_MAPS,
     ];
     /** Fáze, ve kterých se stahuje a průběh v bajtech dává smysl. */
     public const array DOWNLOAD_PHASES = [self::PHASE_PACKAGE, self::PHASE_ATTACHMENTS];
