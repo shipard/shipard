@@ -13,6 +13,7 @@ use Shipard\Core\Config\ProvisioningMode;
 use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\ExtensionDefinition;
+use Shipard\Core\Database\LineageSchemaCleanup;
 use Shipard\Core\Database\SchemaComparator;
 use Shipard\Core\Database\SchemaValidator;
 use Shipard\Core\Database\SqlGenerator;
@@ -323,6 +324,13 @@ class DsUpgradeCommand extends Command
             $output->writeln('  Written to: config/configuration/compiled.' . $lang . '.json', OutputInterface::VERBOSITY_VERBOSE);
         }
         $output->writeln('', OutputInterface::VERBOSITY_VERBOSE);
+
+        // Step 5.5: jednorázový úklid schématu po sjednocení původu záznamu
+        // (#185 D70) — přejmenování a zrušené sloupce, které srovnání
+        // schématu neumí. SMAZAT PO RESETU VŠECH ZDROJŮ DAT (D77).
+        foreach (LineageSchemaCleanup::run($dsConnection) as $statement) {
+            $output->writeln('  [CLEANUP] ' . $statement);
+        }
 
         // Step 6: Sync database schema
         $output->writeln('Checking database...', OutputInterface::VERBOSITY_VERBOSE);
