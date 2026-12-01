@@ -11,6 +11,15 @@
 
     "displayPattern": "{calendar_year}-{calendar_month}",
 
+    "columnGroups": [
+        {
+            "id": "lineage",
+            "name": "Lineage",
+            "name:cs": "Původ záznamu",
+            "name:en": "Lineage"
+        }
+    ],
+
     "columns": [
         {
             "id": "id",
@@ -100,10 +109,47 @@
             "nullable": true,
             "reference": "core_system_users",
             "system": true
+        },
+
+        // --- původ záznamu (#185 D70) — kontrakt v docs/table-definitions.md
+        // → Původ záznamu. Plní převodník importu; řádek bez původu patří
+        // lidem (D71). ---
+
+        {
+            "id": "source_kind",
+            "name": "Source kind",
+            "name:cs": "Druh zdroje",
+            "name:en": "Source kind",
+            "type": "enumString",
+            "length": 40,
+            "cfgItem": "core.system.sourceKinds",
+            "nullable": true,
+            "system": true,
+            "group": "lineage"
+        },
+        {
+            "id": "source_ref",
+            "name": "Source reference",
+            "name:cs": "Identifikátor ve zdroji",
+            "name:en": "Source reference",
+            "type": "varchar",
+            "length": 60,
+            "nullable": true,
+            "system": true,
+            "group": "lineage"
         }
     ],
 
     "indexes": [
+        // Dohledání řádku podle původu (#185 D70).
+        {
+            "id": "idx_source",
+            "type": "index",
+            "columns": [
+                {"column": "source_kind"},
+                {"column": "source_ref"}
+            ]
+        },
         {
             "id": "idx_fiscal_year",
             "type": "index",

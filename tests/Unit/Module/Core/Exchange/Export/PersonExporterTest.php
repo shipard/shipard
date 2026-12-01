@@ -26,7 +26,6 @@ class PersonExporterTest extends TestCase
             'email' => 'info@zluty.example', 'phone' => '+420123456789', 'web' => '',
             'is_closed' => 0, 'closed_date' => null, 'is_own' => 1,
             'source_kind' => 'registry', 'source_ref' => 'ares:12345678',
-            'source_imported_at' => new \DateTimeImmutable('2026-05-01 10:20:30'),
             'docState' => 40, 'docStateMain' => 2,
         ];
     }
@@ -100,7 +99,7 @@ class PersonExporterTest extends TestCase
         $this->assertSame(
             ['kind' => 'registry', 'registryRef' => 'ares:12345678'],
             $c['source'],
-            'fetchedAt is not exported — the applier stamps import time itself',
+            'fetchedAt is not exported — the data source does not store it',
         );
 
         $addr = $c['addresses'][0];

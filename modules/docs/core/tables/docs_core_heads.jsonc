@@ -779,7 +779,7 @@
         // zdroje klíč idempotence pokynu: opakovaný pokyn se stejnou dvojicí
         // vrátí existující živý doklad (DocumentApplier, koš neblokuje).
         // Shodu hledá applier přesně (velikost písmen rozhoduje), collation
-        // sloupce dává jen kandidáty z indexu idx_source_ref.
+        // sloupce dává jen kandidáty z indexu idx_source.
         {
             "id": "source_ref",
             "name": "Source reference",
@@ -1037,9 +1037,10 @@
         },
 
         // lineage — idempotence pokynu podle source.kind + source.ref (#166 D46).
-        // Unikátní být nemůže: doklad v koši nový pokyn neblokuje.
+        // Unikátní být nemůže: doklad v koši nový pokyn neblokuje. Jméno
+        // dává kontrakt původu záznamu (#185 D70).
         {
-            "id": "idx_source_ref",
+            "id": "idx_source",
             "type": "index",
             "columns": [{"column": "source_kind"}, {"column": "source_ref"}]
         },

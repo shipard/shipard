@@ -171,9 +171,8 @@ final class ItemExporter implements RecordExporter
         if ($kind === null) {
             return null;
         }
-        // fetchedAt se neexportuje: applier ho při seedu razítkuje NOW()
-        // (source_imported_at = okamžik importu), takže by dump → seed → dump
-        // nebyl stabilní.
+        // fetchedAt se neexportuje: zdroj dat ho neukládá (původ záznamu je
+        // jen dvojice source_kind + source_ref, #185 D70).
         return [
             'kind'        => $kind,
             'registryRef' => V::str($i['source_ref'] ?? null),

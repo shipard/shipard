@@ -659,7 +659,7 @@ class ItemApplier
     // ── Lineage ────────────────────────────────────────────────────────────
 
     /**
-     * Stamp source_kind / source_ref / source_imported_at on the item
+     * Stamp source_kind / source_ref on the item
      * row — but only when the payload carries `source.kind`. Manual UI
      * edits which omit `source` therefore preserve the previous lineage.
      *
@@ -675,9 +675,8 @@ class ItemApplier
         $this->executeSql(
             'UPDATE [economy_items] SET ',
             [
-                'source_kind'        => $kind,
-                'source_ref'         => $registryRef,
-                'source_imported_at' => new \DateTimeImmutable(),
+                'source_kind' => $kind,
+                'source_ref'  => $registryRef,
             ],
             'WHERE [id] = %i', $itemId,
         );

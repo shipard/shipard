@@ -231,6 +231,11 @@
             "file": "config/docStatesArchive.jsonc"
         },
         {
+            // Druhy původu záznamu pro tabulky bez vlastního číselníku (#185 D70).
+            "id": "core.system.sourceKinds",
+            "file": "config/sourceKinds.jsonc"
+        },
+        {
             "id": "core.system.viewerDefaults",
             "file": "config/viewerDefaults.jsonc"
         },

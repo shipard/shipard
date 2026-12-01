@@ -994,7 +994,7 @@ class PersonApplier
     // ── Lineage ─────────────────────────────────────────────────────────────
 
     /**
-     * Stamp source_kind / source_ref / source_imported_at on the person
+     * Stamp source_kind / source_ref on the person
      * row — but only when the payload carries `source.kind`. Manual UI
      * edits which omit `source` therefore preserve the previous lineage
      * (spec "Otevřené body 7").
@@ -1011,9 +1011,8 @@ class PersonApplier
         $this->executeSql(
             'UPDATE [base_persons_persons] SET ',
             [
-                'source_kind'        => $kind,
-                'source_ref'         => $registryRef,
-                'source_imported_at' => new \DateTimeImmutable(),
+                'source_kind' => $kind,
+                'source_ref'  => $registryRef,
             ],
             'WHERE [id] = %i', $personId,
         );

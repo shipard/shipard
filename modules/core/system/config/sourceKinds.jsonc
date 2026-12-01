@@ -1,0 +1,17 @@
+{
+    // core.system.sourceKinds
+    //
+    // Druhy původu záznamu (`source_kind`, #185 D70) pro tabulky, které
+    // nemají vlastní číselník druhů — kontrakt původu je v
+    // docs/table-definitions.md → Původ záznamu. Hodnota se proti číselníku
+    // neověřuje: převodník zapisuje `import.<id konektoru>` i pro konektor
+    // z privátního modulu, který tu popisek nemá. Doklady, osoby a položky
+    // mají vlastní číselníky (`docs.core.sourceKinds`,
+    // `base.persons.sourceKinds`, `economy.items.sourceKinds`).
+
+    "import.oldShipard": {
+        "name": "Import from legacy Shipard",
+        "name:cs": "Import ze starého Shipardu",
+        "name:en": "Import from legacy Shipard"
+    }
+}

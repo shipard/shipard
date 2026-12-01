@@ -1020,7 +1020,7 @@ class SetupControllerTest extends TestCase
         $this->assertNull($bank['sales_price_no_vat']);
         $this->assertSame('setup.accountingItems', $bank['source_kind']);
         $this->assertSame('568201', $bank['source_ref']);
-        $this->assertNotEmpty($bank['source_imported_at']);
+        $this->assertArrayNotHasKey('source_imported_at', $bank);
         // Koncept jako u ručního pořízení, ne 40 z provisioneru osnovy.
         $this->assertSame(40, $bank['docState']);
         // item_type se neposílá — denormalizuje ho ItemDocument::beforeSave z druhu.

@@ -135,7 +135,7 @@ class PersonsApplyE2ETest extends IntegrationTestCase
 
         // Lineage
         $this->assertSame('import.ares', $person['source_kind']);
-        $this->assertNotNull($person['source_imported_at']);
+        $this->assertArrayNotHasKey('source_imported_at', $person);
     }
 
     public function testCompanyMergeAddWithAuthoritativeRefresh(): void

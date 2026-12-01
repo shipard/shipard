@@ -159,7 +159,7 @@ class ItemsApplyE2ETest extends IntegrationTestCase
         // Lineage
         $this->assertSame('import.oldShipard', $item['source_kind']);
         $this->assertSame('12345', $item['source_ref']);
-        $this->assertNotNull($item['source_imported_at']);
+        $this->assertArrayNotHasKey('source_imported_at', $item);
     }
 
     // ── stock_create_with_kind_canCreate ──────────────────────────────────

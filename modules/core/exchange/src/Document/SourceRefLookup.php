@@ -23,7 +23,7 @@ final class SourceRefLookup
 
     /**
      * Živý doklad se stejným druhem zdroje a identifikátorem ve zdroji.
-     * Index `idx_source_ref` dá kandidáty podle collation sloupce (bez
+     * Index `idx_source` dá kandidáty podle collation sloupce (bez
      * ohledu na velikost písmen), shodu rozhoduje {@see SourceRef::matches()}
      * přesně. Víc živých dokladů (doklad obnovený z koše vedle novějšího)
      * = nejnovější — ten, který pokyn vrátil naposledy.

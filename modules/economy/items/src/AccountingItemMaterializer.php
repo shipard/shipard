@@ -177,7 +177,6 @@ class AccountingItemMaterializer
             'accounting_account'  => $accountId,
             'source_kind'         => self::SOURCE_KIND,
             'source_ref'          => $code,
-            'source_imported_at'  => date('Y-m-d H:i:s'),
             // Rovnou V pořádku — záznam je kurátorský a kompletní, Koncept
             // by jen čekal na ruční potvrzení, které nemá co ověřit.
             'docState'            => 40,

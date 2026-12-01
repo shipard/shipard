@@ -189,17 +189,19 @@
             "group": "pricing"
         },
 
-        // --- lineage ---
+        // --- lineage — původ záznamu (#185 D70), kontrakt v
+        // docs/table-definitions.md → Původ záznamu ---
 
         {
             "id": "source_kind",
             "name": "Source kind",
             "name:cs": "Zdroj záznamu",
             "name:en": "Source kind",
-            "type": "varchar",
+            "type": "enumString",
             "length": 40,
-            "nullable": true,
             "cfgItem": "economy.items.sourceKinds",
+            "nullable": true,
+            "system": true,
             "group": "lineage"
         },
         {
@@ -210,15 +212,7 @@
             "type": "varchar",
             "length": 60,
             "nullable": true,
-            "group": "lineage"
-        },
-        {
-            "id": "source_imported_at",
-            "name": "Imported at",
-            "name:cs": "Importováno",
-            "name:en": "Imported at",
-            "type": "datetime",
-            "nullable": true,
+            "system": true,
             "group": "lineage"
         },
 
@@ -245,6 +239,15 @@
     ],
 
     "indexes": [
+        // Dohledání řádku podle původu (#185 D70).
+        {
+            "id": "idx_source",
+            "type": "index",
+            "columns": [
+                {"column": "source_kind"},
+                {"column": "source_ref"}
+            ]
+        },
         {
             "id": "unq_code",
             "type": "unique",

@@ -21,7 +21,7 @@ class ItemExporterTest extends TestCase
             'item_kind' => 5, 'item_type' => 0, 'content_tags' => '["it.software","services.accounting"]',
             'description' => 'Hodinová sazba', 'valid_from' => '2024-01-01', 'valid_to' => null,
             'sales_price_no_vat' => '1500.0000', 'unit' => 3,
-            'source_kind' => null, 'source_ref' => null, 'source_imported_at' => null,
+            'source_kind' => null, 'source_ref' => null,
             'docState' => 40, 'docStateMain' => 2,
             'kind_code' => 'service', 'kind_name' => 'Služba', 'kind_item_type' => 0,
             'unit_code' => 'hour', 'unit_shortcut' => 'h', 'unit_name' => 'hodina',
