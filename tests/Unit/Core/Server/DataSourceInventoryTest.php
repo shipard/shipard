@@ -212,7 +212,7 @@ class DataSourceInventoryTest extends TestCase
 
         $this->assertSame(
             ['id', 'name', 'created', 'dataClass', 'dataClassExplicit', 'dataClassInvalid', 'purpose', 'origin',
-             'dataClassChanged', 'dataset', 'country', 'defaultLanguage', 'modules', 'databaseName', 'state', 'cron', 'serverAi', 'readable'],
+             'dataClassChanged', 'dataset', 'country', 'defaultLanguage', 'modules', 'databaseName', 'state', 'cron', 'conversion', 'serverAi', 'readable'],
             array_keys($array),
         );
         $this->assertSame('free', $array['dataClass']);

@@ -118,6 +118,8 @@ class DsListCommand extends Command
         if ($development) {
             $headers[] = 'Server AI';
         }
+        // Režim převodu (#185 D65) až na konci — sloupec je většinou prázdný.
+        $headers[] = 'Conversion';
         $table = new Table($output);
         $table->setHeaders($headers);
 
@@ -148,11 +150,13 @@ class DsListCommand extends Command
             if ($development) {
                 $row[] = $info->usesServerAi($serverAi) ? 'on' : 'off';
             }
+            $row[] = $info->readable ? ($info->conversion ? '<comment>on</comment>' : '') : '?';
             $table->addRow($row);
         }
         $table->render();
 
         $output->writeln('  Class: free | realCopy | realCopy* = not set in main.json (counts as realCopy) | realCopy! = invalid value (counts as realCopy)');
+        $output->writeln('  Conversion: on = target of a data conversion (main.json conversion) — ds-upgrade creates no reference data and the data source can be reset, also from the application');
         if ($unreadable > 0) {
             $output->writeln('  ? = config/main.json not readable — run as the data sources owner or with sudo');
         }

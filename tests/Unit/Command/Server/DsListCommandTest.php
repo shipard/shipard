@@ -132,6 +132,34 @@ class DsListCommandTest extends TestCase
         $this->assertStringNotContainsString('S3cret!Pw', $display);
     }
 
+    public function testConversionModeIsShownInTheTableAndInJson(): void
+    {
+        // #185 D65: cíl převodu — ds-upgrade nezakládá výchozí data a zdroj
+        // dat jde resetovat i z aplikace; přehled to musí ukázat.
+        $this->createDs('aaaa-aaaa-aaaa-aaaa', [
+            'id' => 'aaaa-aaaa-aaaa-aaaa', 'name' => 'Alpha', 'modules' => ['install.base'], 'country' => 'cz',
+            'conversion' => true,
+        ]);
+        $this->createDs('bbbb-bbbb-bbbb-bbbb', [
+            'id' => 'bbbb-bbbb-bbbb-bbbb', 'name' => 'Bravo', 'modules' => ['install.base'], 'country' => 'cz',
+            'conversion' => 'yes',
+        ]);
+
+        $tester = $this->makeTester('production');
+        $this->assertSame(0, $tester->execute([]));
+        $display = $tester->getDisplay();
+        $this->assertMatchesRegularExpression('/Cron\s*\|\s*State\s*\|\s*Conversion/', $display);
+        $this->assertMatchesRegularExpression('/aaaa-aaaa-aaaa-aaaa\s*\|\s*Alpha\s*\|.*\|\s*active\s*\|\s*on\s*\|/', $display);
+        $this->assertMatchesRegularExpression('/bbbb-bbbb-bbbb-bbbb\s*\|\s*Bravo\s*\|.*\|\s*active\s*\|\s*\|/', $display, 'jen přesné true režim zapíná');
+        $this->assertStringContainsString('Conversion: on = target of a data conversion', $display);
+
+        $tester = $this->makeTester('production');
+        $this->assertSame(0, $tester->execute(['--json' => true]));
+        $data = json_decode($tester->getDisplay(), true);
+        $this->assertTrue($data['dataSources'][0]['conversion']);
+        $this->assertFalse($data['dataSources'][1]['conversion']);
+    }
+
     public function testServerAiColumnOnlyInDevelopment(): void
     {
         $this->createFixtures();
@@ -140,7 +168,8 @@ class DsListCommandTest extends TestCase
         $this->assertSame(0, $tester->execute([]));
         $display = $tester->getDisplay();
         $this->assertStringNotContainsString('Server AI', $display);
-        $this->assertMatchesRegularExpression('/aaaa-aaaa-aaaa-aaaa\s*\|\s*Alpha\s*\|\s*free\s*\|.*\|\s*on\s*\|\s*active\s*\|\s*$/m', $display);
+        // Za stavem už jen sloupec režimu převodu (prázdný = vypnutý).
+        $this->assertMatchesRegularExpression('/aaaa-aaaa-aaaa-aaaa\s*\|\s*Alpha\s*\|\s*free\s*\|.*\|\s*on\s*\|\s*active\s*\|\s*\|\s*$/m', $display);
 
         $tester = $this->makeTester('development', false);
         $tester->execute([]);
@@ -201,7 +230,7 @@ class DsListCommandTest extends TestCase
         $alpha = $data['dataSources'][0];
         $this->assertSame(
             ['id', 'name', 'created', 'dataClass', 'dataClassExplicit', 'dataClassInvalid', 'purpose', 'origin',
-             'dataClassChanged', 'dataset', 'country', 'defaultLanguage', 'modules', 'databaseName', 'state', 'cron', 'serverAi', 'readable',
+             'dataClassChanged', 'dataset', 'country', 'defaultLanguage', 'modules', 'databaseName', 'state', 'cron', 'conversion', 'serverAi', 'readable',
              'rawDatabases'],
             array_keys($alpha),
         );

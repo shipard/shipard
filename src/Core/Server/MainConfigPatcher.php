@@ -110,6 +110,23 @@ final class MainConfigPatcher
     }
 
     /**
+     * Režim převodu (`conversion`, #185 D65): `true` klíč zapíše, `false` ho
+     * odebere — vypnutý režim se v `main.json` nedrží jako `false`.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
+     */
+    public static function withConversion(array $config, bool $conversion): array
+    {
+        if ($conversion) {
+            $config['conversion'] = true;
+        } else {
+            unset($config['conversion']);
+        }
+        return $config;
+    }
+
+    /**
      * Která sada ve zdroji dat je (`dataset`, #103 F6b D59): `null` klíč
      * odebere, jinak zapíše přesně `{name, hash, seededAt}` — hash obsahu
      * sady počítá `EvalRunStore::datasetHash()` (stejně jako v souboru

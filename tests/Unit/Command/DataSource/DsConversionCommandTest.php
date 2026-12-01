@@ -1,0 +1,278 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Tests\Unit\Command\DataSource;
+
+use PHPUnit\Framework\TestCase;
+use Shipard\Command\DataSource\DsConversionCommand;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Helper\HelperSet;
+use Symfony\Component\Console\Helper\QuestionHelper;
+use Symfony\Component\Console\Tester\CommandTester;
+
+class TestableDsConversionCommand extends DsConversionCommand
+{
+    public string $serverMode = 'development';
+    /** Stdin je terminál — v testech napevno, aby nezáleželo na tom, odkud PHPUnit běží. */
+    public bool $terminal = true;
+
+    public function __construct(private readonly string $dsDir)
+    {
+        parent::__construct();
+    }
+
+    protected function getDataSourceDir(): string
+    {
+        return $this->dsDir;
+    }
+
+    protected function getServerMode(): string
+    {
+        return $this->serverMode;
+    }
+
+    protected function stdinIsTerminal(): bool
+    {
+        return $this->terminal;
+    }
+}
+
+/**
+ * `shpd-ds ds-conversion` (#185 D65, D72): show / on / off — na produkci se
+ * `on` ptá, protože od té chvíle jde zdroj dat smazat z aplikace.
+ */
+class DsConversionCommandTest extends TestCase
+{
+    private string $dsDir;
+
+    protected function setUp(): void
+    {
+        $this->dsDir = sys_get_temp_dir() . '/shpd-ds-conversion-cmd-' . uniqid();
+        mkdir($this->dsDir . '/config', 0755, true);
+    }
+
+    protected function tearDown(): void
+    {
+        foreach (glob($this->dsDir . '/config/*') ?: [] as $f) {
+            unlink($f);
+        }
+        @rmdir($this->dsDir . '/config');
+        @rmdir($this->dsDir);
+    }
+
+    /** @param array<string, mixed> $extra */
+    private function writeMainJson(array $extra = []): void
+    {
+        file_put_contents($this->dsDir . '/config/main.json', json_encode([
+            'id'            => 'abcd-efgh-ijkl-mnop',
+            'name'          => 'Test DS',
+            'database_name' => 'abcd_efgh_ijkl_mnop',
+            'database_user' => 'shpd_abcdefgh',
+            'created'       => '2026-03-12T10:00:00+01:00',
+        ] + $extra, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+    }
+
+    private function raw(): string
+    {
+        return (string) file_get_contents($this->dsDir . '/config/main.json');
+    }
+
+    /** @return array<string, mixed> */
+    private function mainJson(): array
+    {
+        return json_decode($this->raw(), true);
+    }
+
+    private function makeTester(string $serverMode = 'development', bool $terminal = true): CommandTester
+    {
+        $cmd = new TestableDsConversionCommand($this->dsDir);
+        $cmd->serverMode = $serverMode;
+        $cmd->terminal = $terminal;
+        $cmd->setHelperSet(new HelperSet([new QuestionHelper()]));
+        return new CommandTester($cmd);
+    }
+
+    // ── show ────────────────────────────────────────────────────────────────
+
+    public function testShowOffOnADevelopmentServer(): void
+    {
+        $this->writeMainJson();
+        $tester = $this->makeTester();
+
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('Conversion mode:       off', $display);
+        $this->assertStringContainsString('ds-upgrade:            standard provisioning', $display);
+        $this->assertStringContainsString('ds-reset:              allowed (development server)', $display);
+        $this->assertStringContainsString('Reset from the app:    not possible (the conversion mode is off)', $display);
+    }
+
+    public function testShowOnAProductionServer(): void
+    {
+        $this->writeMainJson(['conversion' => true]);
+        $tester = $this->makeTester('production');
+
+        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'show']));
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('Conversion mode:       on', $display);
+        $this->assertStringContainsString('ds-upgrade:            schema and system things only', $display);
+        $this->assertStringContainsString('ds-reset:              allowed on this production server (conversion mode)', $display);
+        $this->assertStringContainsString('Reset from the app:    possible', $display);
+    }
+
+    public function testShowOffOnAProductionServerRefusesTheReset(): void
+    {
+        $this->writeMainJson(['skipProvisioning' => true]);
+        $tester = $this->makeTester('production');
+
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('ds-upgrade:            provisioning off (skipProvisioning — 1:1 import)', $display);
+        $this->assertStringContainsString('ds-reset:              refused (production server)', $display);
+    }
+
+    public function testShowWarnsAboutBothFlags(): void
+    {
+        $this->writeMainJson(['conversion' => true, 'skipProvisioning' => true]);
+        $tester = $this->makeTester();
+
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+        $this->assertStringContainsString('[WARN] main.json has both conversion and skipProvisioning', $tester->getDisplay());
+    }
+
+    // ── on ──────────────────────────────────────────────────────────────────
+
+    public function testOnWritesTheFlagWithoutAskingOnADevelopmentServer(): void
+    {
+        $this->writeMainJson(['purpose' => 'Cíl převodu']);
+        $tester = $this->makeTester(terminal: false);
+
+        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'on'], ['interactive' => false]));
+        $this->assertStringContainsString('Conversion mode switched on.', $tester->getDisplay());
+
+        $config = $this->mainJson();
+        $this->assertTrue($config['conversion']);
+        $this->assertSame('Cíl převodu', $config['purpose'], 'ostatní klíče zůstávají');
+    }
+
+    public function testOnWhenAlreadyOnChangesNothing(): void
+    {
+        $this->writeMainJson(['conversion' => true]);
+        $before = $this->raw();
+        $tester = $this->makeTester('production', terminal: false);
+
+        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'on'], ['interactive' => false]));
+        $this->assertStringContainsString('unchanged', $tester->getDisplay());
+        $this->assertSame($before, $this->raw());
+    }
+
+    public function testOnAsksOnAProductionServerAndDeclineAborts(): void
+    {
+        $this->writeMainJson();
+        $before = $this->raw();
+        $tester = $this->makeTester('production');
+        $tester->setInputs(['n']);
+
+        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'on']));
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString("Data source 'Test DS' (abcd-efgh-ijkl-mnop) is on a PRODUCTION server.", $display);
+        $this->assertStringContainsString('Aborted.', $display);
+        $this->assertSame($before, $this->raw());
+    }
+
+    public function testOnConfirmedOnAProductionServerWritesTheFlag(): void
+    {
+        $this->writeMainJson();
+        $tester = $this->makeTester('production');
+        $tester->setInputs(['y']);
+
+        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'on']));
+        $this->assertTrue($this->mainJson()['conversion']);
+    }
+
+    public function testOnWithoutATerminalFailsOnAProductionServer(): void
+    {
+        $this->writeMainJson();
+        $before = $this->raw();
+
+        $tester = $this->makeTester('production');
+        $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'on'], ['interactive' => false]));
+        $this->assertStringContainsString('needs a confirmation on a production server', $tester->getDisplay());
+        $this->assertSame($before, $this->raw());
+
+        // Přesměrovaný stdin (`echo y |`) dotaz nezodpoví.
+        $tester = $this->makeTester('production', terminal: false);
+        $tester->setInputs(['y']);
+        $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'on']));
+        $this->assertStringNotContainsString('Switch the conversion mode on?', $tester->getDisplay(), 'dotaz se vůbec nepoloží');
+        $this->assertSame($before, $this->raw());
+    }
+
+    public function testOnWithYesNeedsNoTerminalOnAProductionServer(): void
+    {
+        $this->writeMainJson();
+        $tester = $this->makeTester('production', terminal: false);
+
+        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'on', '--yes' => true], ['interactive' => false]));
+        $this->assertTrue($this->mainJson()['conversion']);
+    }
+
+    // ── off ─────────────────────────────────────────────────────────────────
+
+    public function testOffRemovesTheKeyAndSaysWhatTheNextUpgradeDoes(): void
+    {
+        $this->writeMainJson(['conversion' => true, 'purpose' => 'Cíl převodu']);
+        $tester = $this->makeTester('production', terminal: false);
+
+        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'off'], ['interactive' => false]));
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('Conversion mode switched off. Nothing else was run.', $display);
+        $this->assertStringContainsString('The next shpd-ds ds-upgrade adds the default data of Shipard', $display);
+
+        $config = $this->mainJson();
+        $this->assertArrayNotHasKey('conversion', $config);
+        $this->assertSame('Cíl převodu', $config['purpose']);
+    }
+
+    public function testOffWithSkipProvisioningSaysProvisioningStaysOff(): void
+    {
+        $this->writeMainJson(['conversion' => true, 'skipProvisioning' => true]);
+        $tester = $this->makeTester();
+
+        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'off']));
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('main.json still has skipProvisioning', $display);
+        $this->assertStringNotContainsString('adds the default data', $display);
+    }
+
+    public function testOffWhenAlreadyOffChangesNothing(): void
+    {
+        $this->writeMainJson();
+        $before = $this->raw();
+        $tester = $this->makeTester();
+
+        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'off']));
+        $this->assertStringContainsString('unchanged', $tester->getDisplay());
+        $this->assertSame($before, $this->raw());
+    }
+
+    // ── chyby ───────────────────────────────────────────────────────────────
+
+    public function testUnknownActionFails(): void
+    {
+        $this->writeMainJson();
+        $tester = $this->makeTester();
+
+        $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'toggle']));
+        $this->assertStringContainsString("Unknown action 'toggle'", $tester->getDisplay());
+    }
+
+    public function testOutsideADataSourceDirectoryFails(): void
+    {
+        $tester = $this->makeTester();
+
+        $this->assertSame(Command::FAILURE, $tester->execute([]));
+        $this->assertStringContainsString('Not a Shipard data source directory', $tester->getDisplay());
+    }
+}

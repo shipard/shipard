@@ -44,6 +44,8 @@ final readonly class DataSourceInfo
         public bool $legacyServerAiFlag,
         public bool $readable,
         public ?array $dataset = null,
+        /** Režim převodu (`conversion: true`, #185 D65) — zdroj dat jde resetovat i na produkci. */
+        public bool $conversion = false,
     ) {}
 
     /**
@@ -99,6 +101,7 @@ final readonly class DataSourceInfo
             'databaseName'      => $this->databaseName,
             'state'             => $this->state,
             'cron'              => $this->cronEnabled,
+            'conversion'        => $this->conversion,
             'serverAi'          => $this->usesServerAi($serverOffersAi),
             'readable'          => $this->readable,
         ];

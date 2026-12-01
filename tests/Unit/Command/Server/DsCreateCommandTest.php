@@ -459,6 +459,31 @@ class DsCreateCommandTest extends TestCase
         $this->assertSame('ds-create --real-copy', $config['origin']);
     }
 
+    public function testDsCreateConversionWritesTheFlag(): void
+    {
+        // #185 D65: cílový zdroj dat převodu — kombinuje se s --real-copy --no-cron.
+        $this->serverConfig->method('getMode')->willReturn('development');
+        $tester = $this->createCommandTester();
+
+        $this->assertSame(0, $tester->execute(self::BASE_ARGS + ['--conversion' => true, '--real-copy' => true, '--no-cron' => true]));
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('Conversion:    on (ds-upgrade creates no reference data', $display);
+
+        $config = $this->createdMainJson();
+        $this->assertTrue($config['conversion']);
+        $this->assertSame('realCopy', $config['dataClass']);
+    }
+
+    public function testDsCreateWithoutConversionWritesNoKey(): void
+    {
+        $this->serverConfig->method('getMode')->willReturn('development');
+        $tester = $this->createCommandTester();
+
+        $this->assertSame(0, $tester->execute(self::BASE_ARGS));
+        $this->assertArrayNotHasKey('conversion', $this->createdMainJson());
+        $this->assertStringNotContainsString('Conversion:', $tester->getDisplay());
+    }
+
     public function testDsCreateRealCopyWithNoCronHasNoCronReminder(): void
     {
         $this->serverConfig->method('getMode')->willReturn('development');

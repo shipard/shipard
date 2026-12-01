@@ -974,6 +974,38 @@ class DoctorCommandTest extends TestCase
         );
     }
 
+    public function testConversionModeWarnsOnProduction(): void
+    {
+        // #185 D72: zdroj dat v režimu převodu jde resetovat i na produkci.
+        $spec = $this->makeSpec();
+        $command = $this->commandWithStubs($spec, 'production');
+        $command->skipDbCheck = false;
+        $this->createDataSourceFixture($spec, 'test-0001-test-0001', extra: ['conversion' => true]);
+
+        $tester = new CommandTester($command);
+        $tester->execute([]);
+
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString(
+            'test-0001-test-0001: conversion mode is on — data source is resettable on a production server, also from the application',
+            $display,
+        );
+        $this->assertStringNotContainsString('enableReset is set', $display);
+    }
+
+    public function testConversionModeSilentOnDevelopment(): void
+    {
+        $spec = $this->makeSpec();
+        $command = $this->commandWithStubs($spec, 'development');
+        $command->skipDbCheck = false;
+        $this->createDataSourceFixture($spec, 'test-0001-test-0001', extra: ['conversion' => true]);
+
+        $tester = new CommandTester($command);
+        $tester->execute([]);
+
+        $this->assertStringNotContainsString('conversion mode is on', $tester->getDisplay());
+    }
+
     public function testEnableResetSilentOnDevelopment(): void
     {
         $spec = $this->makeSpec();

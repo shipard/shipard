@@ -231,8 +231,13 @@ class DoctorCommand extends Command
             $id = basename($dsDir);
             try {
                 $cfg = new DataSourceConfig($dsDir);
-                if ($mode === 'production' && $cfg->allowsReset()) {
+                // Resetovatelný zdroj dat na produkci: enableReset, nebo režim
+                // převodu (#185 D72 — ten jde resetovat i z aplikace).
+                $resetReason = $mode === 'production' ? $cfg->productionResetReason() : null;
+                if ($resetReason === 'enableReset') {
                     $output->writeln("  ⚠ {$id}: enableReset is set — data source is resettable on a production server.");
+                } elseif ($resetReason !== null) {
+                    $output->writeln("  ⚠ {$id}: conversion mode is on — data source is resettable on a production server, also from the application (shpd-ds ds-conversion off ends it).");
                 }
                 $conn = new DataSourceConnection($cfg);
                 $conn->fetchRow('SELECT 1');

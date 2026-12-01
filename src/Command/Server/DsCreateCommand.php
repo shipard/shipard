@@ -75,6 +75,12 @@ class DsCreateCommand extends Command
                  'Mark the data source as a copy of real data (main.json dataClass realCopy) — for import targets; on a development server it then gets no server AI connection',
              )
              ->addOption(
+                 'conversion',
+                 null,
+                 InputOption::VALUE_NONE,
+                 'Create the data source in the conversion mode (main.json conversion: true) — the target of a data conversion: ds-upgrade creates the schema and system things only, reference data come from the conversion; combine with --real-copy --no-cron',
+             )
+             ->addOption(
                  'purpose',
                  null,
                  InputOption::VALUE_REQUIRED,
@@ -289,6 +295,10 @@ class DsCreateCommand extends Command
         // odvozuje (D9), žádný vlastní příznak se nezapisuje.
         $mainConfig = MainConfigPatcher::withDataClass($mainConfig, $dataClass, $origin, DataSourceState::formatUtc($this->now()));
         $mainConfig = MainConfigPatcher::withPurpose($mainConfig, $purpose);
+        // Režim převodu (#185 D65): cíl převodu — první ds-upgrade nezaloží
+        // výchozí data Shipardu.
+        $conversion = (bool) $input->getOption('conversion');
+        $mainConfig = MainConfigPatcher::withConversion($mainConfig, $conversion);
 
         $configFile = $configDir . '/main.json';
         file_put_contents($configFile, json_encode($mainConfig, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
@@ -348,6 +358,9 @@ class DsCreateCommand extends Command
             . ($dataClass === DataClass::RealCopy ? ' (copy of real data — change with shpd-ds ds-class)' : ''));
         if ($purpose !== null && $purpose !== '') {
             $output->writeln("  Purpose:       <comment>{$purpose}</comment>");
+        }
+        if ($conversion) {
+            $output->writeln('  Conversion:    <comment>on</comment> (ds-upgrade creates no reference data; resettable from the application — shpd-ds ds-conversion)');
         }
         if ($noCron) {
             $output->writeln('  Cron:          <comment>off</comment> (periodic jobs disabled — shpd-ds ds-state cron --on to enable)');

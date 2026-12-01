@@ -110,6 +110,7 @@ final class DataSourceInventory
             legacyServerAiFlag: is_array($ai) && ($ai['useServerConnection'] ?? false) === true,
             readable: true,
             dataset: DataSourceConfig::datasetFrom($config),
+            conversion: ($config['conversion'] ?? null) === true,
         );
     }
 
