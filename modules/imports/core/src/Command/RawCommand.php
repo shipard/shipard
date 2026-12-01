@@ -12,10 +12,14 @@ use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Server\FileOwnership;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Raw\AttachmentCheckResult;
 use Shipard\Module\Imports\Core\Raw\ByteSize;
+use Shipard\Module\Imports\Core\Raw\Load\DumpImporter;
+use Shipard\Module\Imports\Core\Raw\Load\LoadResult;
 use Shipard\Module\Imports\Core\Raw\RawPaths;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
+use Shipard\Module\Imports\Core\Raw\TableColumns;
 use Shipard\Module\Imports\Core\Transport\ImportTransports;
 use Shipard\Module\Imports\Core\Transport\PairingResolver;
 use Symfony\Component\Console\Command\Command;
@@ -56,6 +60,12 @@ abstract class RawCommand extends Command
         $serverConfig = new ServerConfig();
         $serverConfig->load();
         return new DatabaseManager($serverConfig);
+    }
+
+    /** Nahrání dumpu do surové databáze (přepsatelné v testech). */
+    protected function createImporter(string $dataSourceDir): DumpImporter
+    {
+        return new DumpImporter($dataSourceDir, $this->fileOwnership());
     }
 
     protected function fileOwnership(): FileOwnership
@@ -150,6 +160,78 @@ abstract class RawCommand extends Command
             $output->writeln('<error>Error: ' . $e->getMessage() . '</error>');
             return null;
         }
+    }
+
+    /**
+     * Souhrn právě načteného snímku — společný pro `raw-load` i `raw-fetch`:
+     * záznam do logu, databáze, počty, vymazaná tajemství, nahrazený snímek
+     * a varování (podezřelé sloupce, nepovedený úklid).
+     */
+    protected function writeLoadSummary(OutputInterface $output, LoadResult $result): void
+    {
+        ErrorLogger::info('raw snapshot loaded', [
+            'source' => $result->source->code(), 'snapshot' => $result->snapshotId, 'database' => $result->databaseName,
+            'tables' => count($result->tableRows), 'rows' => $result->rowsTotal(), 'replaced' => $result->replacedSnapshotId,
+            'redactedColumns' => $result->redaction->columns(), 'secretLikeColumns' => TableColumns::count($result->redaction->secretLike),
+        ]);
+
+        $output->writeln('');
+        $output->writeln("<info>Snapshot {$result->snapshotId} of {$result->source} is active.</info>");
+        $output->writeln('  Database:    ' . $result->databaseName);
+        $output->writeln('  Tables:      ' . count($result->tableRows) . ', rows: ' . $result->rowsTotal() . ', size: ' . self::bytes($result->databaseBytes));
+        $redaction = $result->redaction;
+        $output->writeln('  Secrets:     ' . ($redaction->redacted === []
+            ? 'no columns to redact'
+            : "redacted {$redaction->columns()} columns in {$redaction->tables()} tables ({$redaction->rows()} rows held a value)"));
+        if ($result->replacedSnapshotId !== null) {
+            $output->writeln("  Replaced:    snapshot {$result->replacedSnapshotId} (database dropped)");
+        }
+        if ($redaction->secretLike !== []) {
+            $suspicious = TableColumns::qualified($redaction->secretLike);
+            ErrorLogger::warn('raw snapshot has columns that look like secrets', [
+                'source' => $result->source->code(), 'snapshot' => $result->snapshotId, 'columns' => $suspicious,
+            ]);
+            $output->writeln('<comment>Warning: ' . count($suspicious) . ' columns look like secrets and are not redacted: '
+                . implode(', ', $suspicious) . '</comment>');
+            $output->writeln('<comment>  If they hold secrets, add them to redactColumns of the profile and load a new snapshot.</comment>');
+        }
+        foreach ($result->warnings as $warning) {
+            ErrorLogger::warn('raw snapshot cleanup failed', ['source' => $result->source->code(), 'warning' => $warning]);
+            $output->writeln('<comment>Warning: ' . $warning . '</comment>');
+        }
+    }
+
+    /**
+     * Výsledek kontroly příloh proti seznamu snímku — společný pro
+     * `raw-att-check` i `raw-fetch`: počty a první chybějící cesty.
+     */
+    protected function writeAttachmentCheck(OutputInterface $output, SourceCode $code, int $snapshotId, string $attDir, AttachmentCheckResult $result): void
+    {
+        $output->writeln("Attachments of snapshot {$snapshotId} of {$code} in {$attDir}/");
+        $output->writeln('  Listed:        ' . $result->listed);
+        $output->writeln('  Missing:       ' . $result->missing);
+        $output->writeln('  Size mismatch: ' . $result->sizeMismatch);
+        $output->writeln('  Extra files:   ' . $result->extra . ' (not an error)');
+
+        if ($result->missingPaths !== []) {
+            $output->writeln('');
+            $output->writeln('Missing' . self::shownOf(count($result->missingPaths), $result->missing) . ':');
+            foreach ($result->missingPaths as $path) {
+                $output->writeln('  ' . $path, OutputInterface::OUTPUT_RAW);
+            }
+        }
+        if ($result->sizeMismatchPaths !== []) {
+            $output->writeln('');
+            $output->writeln('Size mismatch' . self::shownOf(count($result->sizeMismatchPaths), $result->sizeMismatch) . ':');
+            foreach ($result->sizeMismatchPaths as $entry) {
+                $output->writeln("  {$entry['path']} (listed {$entry['expected']} B, found {$entry['actual']} B)", OutputInterface::OUTPUT_RAW);
+            }
+        }
+    }
+
+    private static function shownOf(int $shown, int $total): string
+    {
+        return $shown < $total ? " (first {$shown} of {$total})" : '';
     }
 
     protected function fail(OutputInterface $output, string $message): int

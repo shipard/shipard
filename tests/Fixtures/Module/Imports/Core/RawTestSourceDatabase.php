@@ -75,6 +75,12 @@ final class RawTestSourceDatabase
         ]);
     }
 
+    /** Heslo účtu testovací databáze — pro registr brány, který ho čte ze stdin. */
+    public function password(): string
+    {
+        return $this->password;
+    }
+
     /** Option file pro balič (`--defaults-file`), práva 0600. */
     public function optionFile(): string
     {

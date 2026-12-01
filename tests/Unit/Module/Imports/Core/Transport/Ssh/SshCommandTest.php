@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Tests\Unit\Module\Imports\Core\Transport\Ssh;
 
 use PHPUnit\Framework\TestCase;
+use Shipard\Core\Process\CapturedProcess;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
 use Shipard\Module\Imports\Core\Transport\Ssh\GatewayClient;
 use Shipard\Module\Imports\Core\Transport\Ssh\SshCommand;
@@ -72,6 +73,58 @@ class SshCommandTest extends TestCase
         // Alias je až za `--`: ani jméno začínající pomlčkou by nebylo volbou.
         $separator = array_search('--', $argv, true);
         $this->assertSame(['old-1', 'hello'], array_slice($argv, $separator + 1));
+    }
+
+    public function testRealSshLetsTheCommandLineBeatAWeakerConfig(): void
+    {
+        $which = CapturedProcess::run(['ssh', '-V'], null, 10.0);
+        if ($which['exitCode'] !== 0) {
+            $this->markTestSkipped('Chybí ssh.');
+        }
+        $dir = sys_get_temp_dir() . '/shpd_sshcfg_' . bin2hex(random_bytes(6));
+        mkdir($dir, 0700);
+        try {
+            // Ruční konfigurace, která by pojistky povolila.
+            file_put_contents($dir . '/config', implode("\n", [
+                'Host old-1',
+                '    HostName source.example.test',
+                '    User shpd',
+                '    Port 2222',
+                '    BatchMode no',
+                '    StrictHostKeyChecking no',
+                '    IdentitiesOnly no',
+                '    IdentityFile /home/someone/.ssh/id_rsa',
+                '    UserKnownHostsFile /dev/null',
+                '    UpdateHostKeys yes',
+                '',
+            ]));
+            chmod($dir . '/config', 0600);
+
+            // `ssh -G` jen vypíše výslednou konfiguraci, nikam se nepřipojuje.
+            $argv = (new SshCommand(new SshIdentity($dir)))->argv('old-1', ['hello']);
+            array_splice($argv, 1, 0, ['-G']);
+            $result = CapturedProcess::run(array_slice($argv, 0, -1), null, 20.0);
+            $this->assertSame(0, $result['exitCode'], $result['stderr']);
+
+            $effective = [];
+            foreach (explode("\n", strtolower($result['stdout'])) as $line) {
+                [$name, $value] = array_pad(explode(' ', $line, 2), 2, '');
+                $effective[$name][] = $value;
+            }
+            // Co je na příkazové řádce, `config` nepřebije…
+            $this->assertSame(['yes'], $effective['batchmode']);
+            $this->assertSame(['true'], $effective['stricthostkeychecking']);
+            $this->assertSame(['yes'], $effective['identitiesonly']);
+            $this->assertSame([strtolower($dir) . '/known_hosts'], $effective['userknownhostsfile']);
+            $this->assertSame(['false'], $effective['updatehostkeys']);
+            $this->assertSame(strtolower($dir) . '/id_ed25519', $effective['identityfile'][0], 'klíč serveru je první');
+            // …a zbytek (kde zdroj bydlí) z něj přichází.
+            $this->assertSame(['source.example.test'], $effective['hostname']);
+            $this->assertSame(['shpd'], $effective['user']);
+            $this->assertSame(['2222'], $effective['port']);
+        } finally {
+            exec('rm -rf ' . escapeshellarg($dir));
+        }
     }
 
     public function testAliasHasAFixedShape(): void

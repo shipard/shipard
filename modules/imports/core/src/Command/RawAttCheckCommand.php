@@ -93,26 +93,7 @@ class RawAttCheckCommand extends RawCommand
             return $result->isComplete() ? Command::SUCCESS : Command::FAILURE;
         }
 
-        $output->writeln("Attachments of snapshot {$snapshotId} of {$code} in {$paths->attDir($code)}/");
-        $output->writeln('  Listed:        ' . $result->listed);
-        $output->writeln('  Missing:       ' . $result->missing);
-        $output->writeln('  Size mismatch: ' . $result->sizeMismatch);
-        $output->writeln('  Extra files:   ' . $result->extra . ' (not an error)');
-
-        if ($result->missingPaths !== []) {
-            $output->writeln('');
-            $output->writeln('Missing' . self::shownOf(count($result->missingPaths), $result->missing) . ':');
-            foreach ($result->missingPaths as $path) {
-                $output->writeln('  ' . $path, OutputInterface::OUTPUT_RAW);
-            }
-        }
-        if ($result->sizeMismatchPaths !== []) {
-            $output->writeln('');
-            $output->writeln('Size mismatch' . self::shownOf(count($result->sizeMismatchPaths), $result->sizeMismatch) . ':');
-            foreach ($result->sizeMismatchPaths as $entry) {
-                $output->writeln("  {$entry['path']} (listed {$entry['expected']} B, found {$entry['actual']} B)", OutputInterface::OUTPUT_RAW);
-            }
-        }
+        $this->writeAttachmentCheck($output, $code, $snapshotId, $paths->attDir($code), $result);
 
         $output->writeln('');
         if ($result->isComplete()) {
@@ -121,10 +102,5 @@ class RawAttCheckCommand extends RawCommand
         }
         $output->writeln('<comment>Attachments are incomplete — run the synchronisation again and repeat the check.</comment>');
         return Command::FAILURE;
-    }
-
-    private static function shownOf(int $shown, int $total): string
-    {
-        return $shown < $total ? " (first {$shown} of {$total})" : '';
     }
 }

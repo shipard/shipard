@@ -35,6 +35,12 @@ final class FakeGateway
      */
     public function client(string $body): GatewayClient
     {
+        return new GatewayClient(new SshCommand($this->identity, [$this->script($body)]));
+    }
+
+    /** Cesta skriptu, který se pouští místo `ssh`. */
+    public function script(string $body): string
+    {
         $script = $this->dir . '/fake-ssh';
         file_put_contents(
             $script,
@@ -45,7 +51,7 @@ final class FakeGateway
             . $body . "\n",
         );
         chmod($script, 0755);
-        return new GatewayClient(new SshCommand($this->identity, [$script]));
+        return $script;
     }
 
     /** @return list<string> řádky volání — celé argv za jménem skriptu */

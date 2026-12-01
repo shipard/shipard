@@ -54,6 +54,8 @@
         "Shipard\\Module\\Imports\\Core\\Command\\RawAttCheckCommand",
         "Shipard\\Module\\Imports\\Core\\Command\\RawLockCommand",
         "Shipard\\Module\\Imports\\Core\\Command\\RawDropCommand",
+        // Automatický přenos snímku spárovaného zdroje (#185 D49).
+        "Shipard\\Module\\Imports\\Core\\Command\\RawFetchCommand",
         // Párování zdroje převodu se vzdáleným zdrojem (#185 D54).
         "Shipard\\Module\\Imports\\Core\\Command\\RawSourceCommand",
         // SSH identita serveru a kontrola spojení s bránou zdrojového serveru (#185 D55).
@@ -61,6 +63,12 @@
         "Shipard\\Module\\Imports\\Core\\Command\\RawRemoteCheckCommand",
         // Obnova map zdroje převodu (#185 U5).
         "Shipard\\Module\\Imports\\Core\\Command\\ImportMapsRefreshCommand"
+    ],
+
+    // Druhy přenosu snímku do surové vrstvy (#185 D50). První je klient
+    // brány `shpd-raw-export` na zdrojovém serveru; další přidají moduly.
+    "importTransports": [
+        { "id": "sshGateway", "class": "Shipard\\Module\\Imports\\Core\\Transport\\Ssh\\SshGatewayTransport" }
     ],
 
     // Sekce „Import dat“ v postranním panelu (#185 D32, U9) — jen se

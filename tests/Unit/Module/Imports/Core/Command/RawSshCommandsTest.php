@@ -24,6 +24,7 @@ class RawSshCommandsTest extends TestCase
     private string $dir;
     private DataSourceConfig $config;
     private FakeGateway $gateway;
+    private string|false $previousErrorLog = false;
 
     protected function setUp(): void
     {
@@ -36,12 +37,16 @@ class RawSshCommandsTest extends TestCase
         $this->config = new DataSourceConfig($this->dir . '/ds');
         $this->gateway = new FakeGateway();
         // Záznam o vyrobeném klíči do dočasného souboru, ne na výstup testů.
+        $this->previousErrorLog = ini_set('error_log', $this->dir . '/php-error.log');
         ErrorLogger::setLogPath($this->dir . '/shipard.log');
     }
 
     protected function tearDown(): void
     {
         ErrorLogger::setLogPath(null);
+        if ($this->previousErrorLog !== false) {
+            ini_set('error_log', $this->previousErrorLog);
+        }
         $this->gateway->remove();
         exec('rm -rf ' . escapeshellarg($this->dir));
     }

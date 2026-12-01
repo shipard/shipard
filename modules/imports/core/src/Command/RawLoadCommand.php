@@ -6,7 +6,6 @@ namespace Shipard\Module\Imports\Core\Command;
 
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Module\Imports\Core\Raw\AttState;
-use Shipard\Module\Imports\Core\Raw\Load\DumpImporter;
 use Shipard\Module\Imports\Core\Raw\Load\LoadPreflight;
 use Shipard\Module\Imports\Core\Raw\Load\RawLoadFailed;
 use Shipard\Module\Imports\Core\Raw\Load\RawLoadRefused;
@@ -35,12 +34,6 @@ class RawLoadCommand extends RawCommand
              ->setDescription('Load a snapshot package of another system into the raw layer (read-only database next to the data source)')
              ->addArgument('package', InputArgument::REQUIRED, 'Package directory (manifest.json, database dump, attachment list)')
              ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Only check the package, the data class and the source; write nothing');
-    }
-
-    /** Šev pro testy. */
-    protected function createImporter(string $dataSourceDir): DumpImporter
-    {
-        return new DumpImporter($dataSourceDir, $this->fileOwnership());
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -126,36 +119,7 @@ class RawLoadCommand extends RawCommand
             return Command::FAILURE;
         }
 
-        ErrorLogger::info('raw snapshot loaded', [
-            'source' => $result->source->code(), 'snapshot' => $result->snapshotId, 'database' => $result->databaseName,
-            'tables' => count($result->tableRows), 'rows' => $result->rowsTotal(), 'replaced' => $result->replacedSnapshotId,
-            'redactedColumns' => $result->redaction->columns(), 'secretLikeColumns' => TableColumns::count($result->redaction->secretLike),
-        ]);
-
-        $output->writeln('');
-        $output->writeln("<info>Snapshot {$result->snapshotId} of {$result->source} is active.</info>");
-        $output->writeln('  Database:    ' . $result->databaseName);
-        $output->writeln('  Tables:      ' . count($result->tableRows) . ', rows: ' . $result->rowsTotal() . ', size: ' . self::bytes($result->databaseBytes));
-        $redaction = $result->redaction;
-        $output->writeln('  Secrets:     ' . ($redaction->redacted === []
-            ? 'no columns to redact'
-            : "redacted {$redaction->columns()} columns in {$redaction->tables()} tables ({$redaction->rows()} rows held a value)"));
-        if ($result->replacedSnapshotId !== null) {
-            $output->writeln("  Replaced:    snapshot {$result->replacedSnapshotId} (database dropped)");
-        }
-        if ($redaction->secretLike !== []) {
-            $suspicious = TableColumns::qualified($redaction->secretLike);
-            ErrorLogger::warn('raw snapshot has columns that look like secrets', [
-                'source' => $result->source->code(), 'snapshot' => $result->snapshotId, 'columns' => $suspicious,
-            ]);
-            $output->writeln('<comment>Warning: ' . count($suspicious) . ' columns look like secrets and are not redacted: '
-                . implode(', ', $suspicious) . '</comment>');
-            $output->writeln('<comment>  If they hold secrets, add them to redactColumns of the profile and load a new snapshot.</comment>');
-        }
-        foreach ($result->warnings as $warning) {
-            ErrorLogger::warn('raw snapshot cleanup failed', ['source' => $result->source->code(), 'warning' => $warning]);
-            $output->writeln('<comment>Warning: ' . $warning . '</comment>');
-        }
+        $this->writeLoadSummary($output, $result);
 
         $output->writeln('');
         if ($result->attState === AttState::None) {
