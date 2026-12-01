@@ -6,7 +6,7 @@ namespace Shipard\Tests\Unit\Module\Core\Mail\Sent;
 
 use PHPUnit\Framework\TestCase;
 use Shipard\Core\Mail\MailSafetyResult;
-use Shipard\Core\Mail\OutboxSourceListener;
+use Shipard\Core\Mail\OutboxOriginListener;
 use Shipard\Module\Core\Mail\Sent\SentMessageOutboxListener;
 use Shipard\Module\Core\Mail\Sent\SentMessageStore;
 
@@ -26,7 +26,7 @@ class SentMessageOutboxListenerTest extends TestCase
         $store->expects($this->never())->method('markFailed');
 
         (new SentMessageOutboxListener($store))
-            ->outboxStateChanged('sentMessage:7', 31, OutboxSourceListener::STATE_SENT, $this->at());
+            ->outboxStateChanged('sentMessage:7', 31, OutboxOriginListener::STATE_SENT, $this->at());
     }
 
     public function testSentOutboxRowStoresSafetyTrace(): void
@@ -46,7 +46,7 @@ class SentMessageOutboxListenerTest extends TestCase
             (new SentMessageOutboxListener($store))->outboxStateChanged(
                 'sentMessage:7',
                 31,
-                OutboxSourceListener::STATE_SENT,
+                OutboxOriginListener::STATE_SENT,
                 $this->at(),
                 null,
                 $safety,
@@ -63,7 +63,7 @@ class SentMessageOutboxListenerTest extends TestCase
         (new SentMessageOutboxListener($store))->outboxStateChanged(
             'sentMessage:7',
             31,
-            OutboxSourceListener::STATE_FAILED,
+            OutboxOriginListener::STATE_FAILED,
             $this->at(),
             'Mailbox unavailable',
         );
@@ -75,15 +75,15 @@ class SentMessageOutboxListenerTest extends TestCase
         $store->expects($this->once())->method('markRequeued')->with(7, 31, $this->at());
 
         (new SentMessageOutboxListener($store))
-            ->outboxStateChanged('sentMessage:7', 31, OutboxSourceListener::STATE_REQUEUED, $this->at());
+            ->outboxStateChanged('sentMessage:7', 31, OutboxOriginListener::STATE_REQUEUED, $this->at());
     }
 
-    public function testForeignSourceRefIsIgnored(): void
+    public function testForeignOriginRefIsIgnored(): void
     {
         $store = $this->createMock(SentMessageStore::class);
         $store->expects($this->never())->method('markSent');
 
         (new SentMessageOutboxListener($store))
-            ->outboxStateChanged('sentMessage:x', 31, OutboxSourceListener::STATE_SENT, $this->at());
+            ->outboxStateChanged('sentMessage:x', 31, OutboxOriginListener::STATE_SENT, $this->at());
     }
 }

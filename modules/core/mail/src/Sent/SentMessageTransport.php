@@ -19,7 +19,7 @@ use Shipard\Core\Mail\OutboundMessage;
  */
 class SentMessageTransport
 {
-    private const SOURCE_MODULE = 'core.mail';
+    private const ORIGIN_MODULE = 'core.mail';
 
     /** @var \Closure(): \DateTimeImmutable */
     private readonly \Closure $clock;
@@ -77,12 +77,12 @@ class SentMessageTransport
         $outboxId = $this->outbox->enqueue(new OutboundMessage(
             to: AddressList::parse($message['email_to'] ?? null),
             subject: (string) $message['subject'],
-            sourceModule: self::SOURCE_MODULE,
+            originModule: self::ORIGIN_MODULE,
             from: (string) $message['email_from'],
             bodyText: (string) ($message['body_text'] ?? ''),
             attachments: $this->store->attachmentIds($sentMessageId),
             recipientPersonId: isset($message['recipient_person']) ? (int) $message['recipient_person'] : null,
-            sourceRef: SentMessageStore::sourceRef($sentMessageId),
+            originRef: SentMessageStore::originRef($sentMessageId),
             priority: $priority ? MailOutboxService::PRIORITY_HIGH : 0,
             createdBy: $userId ?? (isset($message['created_by']) ? (int) $message['created_by'] : null),
             cc: AddressList::parse($message['email_cc'] ?? null),

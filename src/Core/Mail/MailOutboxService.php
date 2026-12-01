@@ -41,8 +41,8 @@ class MailOutboxService
     private const ADDRESS_LIST_MAX_LEN = 2000;
     private const FROM_NAME_MAX_LEN = 200;
 
-    /** @var array<string, OutboxSourceListener> prefix `source_ref` → posluchač */
-    private array $sourceListeners = [];
+    /** @var array<string, OutboxOriginListener> prefix `origin_ref` → posluchač */
+    private array $originListeners = [];
 
     public function __construct(
         private readonly DataSourceConnection $db,
@@ -54,13 +54,13 @@ class MailOutboxService
     }
 
     /**
-     * Posluchač výsledku transportu pro zprávy, jejichž `source_ref` začíná
+     * Posluchač výsledku transportu pro zprávy, jejichž `origin_ref` začíná
      * daným prefixem (#90 D43) — původce zprávy si výsledek propíše k sobě
      * a úklid fronty mu historii nevezme.
      */
-    public function addSourceListener(string $sourceRefPrefix, OutboxSourceListener $listener): void
+    public function addOriginListener(string $originRefPrefix, OutboxOriginListener $listener): void
     {
-        $this->sourceListeners[$sourceRefPrefix] = $listener;
+        $this->originListeners[$originRefPrefix] = $listener;
     }
 
     /**
@@ -113,8 +113,8 @@ class MailOutboxService
         if (trim($message->subject) === '') {
             throw new MailValidationException('Outbound message subject must not be empty');
         }
-        if (trim($message->sourceModule) === '') {
-            throw new MailValidationException('Outbound message sourceModule must not be empty');
+        if (trim($message->originModule) === '') {
+            throw new MailValidationException('Outbound message originModule must not be empty');
         }
         if (($message->bodyText ?? '') === '' && ($message->bodyHtml ?? '') === '') {
             throw new MailValidationException('Outbound message has no body (text nor html)');
@@ -144,8 +144,8 @@ class MailOutboxService
         return $this->db->insertRow(self::TABLE, $optional + [
             'created'             => $nowStr,
             'created_by'          => $message->createdBy,
-            'source_module'       => $message->sourceModule,
-            'source_ref'          => $message->sourceRef,
+            'origin_module'       => $message->originModule,
+            'origin_ref'          => $message->originRef,
             'email_from'          => $from,
             'email_to'            => $toList,
             'recipient_person_id' => $message->recipientPersonId,
@@ -248,7 +248,7 @@ class MailOutboxService
                 'last_error'    => null,
             ], 'id = %i', $id);
             $this->recordSafety($id, $safety);
-            $this->notifySource($row['source_ref'] ?? null, $id, OutboxSourceListener::STATE_SENT, $now, null, $safety);
+            $this->notifyOrigin($row['origin_ref'] ?? null, $id, OutboxOriginListener::STATE_SENT, $now, null, $safety);
 
             return true;
         } catch (\Throwable $e) {
@@ -262,7 +262,7 @@ class MailOutboxService
                     'claimed_at'    => null,
                     'last_error'    => $error,
                 ], 'id = %i', $id);
-                $this->notifySource($row['source_ref'] ?? null, $id, OutboxSourceListener::STATE_FAILED, $now, $error);
+                $this->notifyOrigin($row['origin_ref'] ?? null, $id, OutboxOriginListener::STATE_FAILED, $now, $error);
             } else {
                 $delay = self::BACKOFF[$attempt - 1];
                 $this->db->updateWhere(self::TABLE, [
@@ -345,9 +345,9 @@ class MailOutboxService
             return false;
         }
 
-        if ($this->sourceListeners !== []) {
-            $sourceRef = $this->db->fetchSingle('SELECT source_ref FROM core_mail_outbox WHERE id = %i', $id);
-            $this->notifySource($sourceRef, $id, OutboxSourceListener::STATE_REQUEUED, $now);
+        if ($this->originListeners !== []) {
+            $originRef = $this->db->fetchSingle('SELECT origin_ref FROM core_mail_outbox WHERE id = %i', $id);
+            $this->notifyOrigin($originRef, $id, OutboxOriginListener::STATE_REQUEUED, $now);
         }
 
         return true;
@@ -374,29 +374,29 @@ class MailOutboxService
     }
 
     /**
-     * Řekne posluchači registrovanému pro `source_ref` zprávy, jak transport
+     * Řekne posluchači registrovanému pro `origin_ref` zprávy, jak transport
      * dopadl. Stav fronty je v tu chvíli už zapsaný — chyba posluchače ho
      * nesmí změnit ani shodit worker, jen se zaloguje.
      */
-    private function notifySource(
-        mixed $sourceRef,
+    private function notifyOrigin(
+        mixed $originRef,
         int $outboxId,
         string $state,
         \DateTimeImmutable $at,
         ?string $error = null,
         ?MailSafetyResult $safety = null,
     ): void {
-        if (!is_string($sourceRef) || $sourceRef === '') {
+        if (!is_string($originRef) || $originRef === '') {
             return;
         }
-        foreach ($this->sourceListeners as $prefix => $listener) {
-            if (!str_starts_with($sourceRef, $prefix)) {
+        foreach ($this->originListeners as $prefix => $listener) {
+            if (!str_starts_with($originRef, $prefix)) {
                 continue;
             }
             try {
-                $listener->outboxStateChanged($sourceRef, $outboxId, $state, $at, $error, $safety);
+                $listener->outboxStateChanged($originRef, $outboxId, $state, $at, $error, $safety);
             } catch (\Throwable $e) {
-                error_log("MailOutboxService: source listener '{$prefix}' failed for outbox #{$outboxId}: {$e->getMessage()}");
+                error_log("MailOutboxService: origin listener '{$prefix}' failed for outbox #{$outboxId}: {$e->getMessage()}");
             }
         }
     }

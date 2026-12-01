@@ -54,8 +54,8 @@ final class MailServiceFactory
         );
 
         // Odeslaná pošta si výsledek transportu propisuje k sobě (#90 D43).
-        $service->addSourceListener(
-            SentMessageStore::SOURCE_REF_PREFIX,
+        $service->addOriginListener(
+            SentMessageStore::ORIGIN_REF_PREFIX,
             new SentMessageOutboxListener(new SentMessageStore($db)),
         );
 

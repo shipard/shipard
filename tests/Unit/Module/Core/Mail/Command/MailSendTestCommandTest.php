@@ -82,8 +82,8 @@ class MailSendTestCommandTest extends TestCase
 
         $this->assertSame(['test@example.com', 'druhy@example.com'], $captured->to);
         $this->assertSame(['kopie@example.com'], $captured->cc);
-        $this->assertSame('core.mail', $captured->sourceModule);
-        $this->assertSame('send-test', $captured->sourceRef);
+        $this->assertSame('core.mail', $captured->originModule);
+        $this->assertSame('send-test', $captured->originRef);
     }
 
     public function testFailedSendReportsErrorAndFails(): void

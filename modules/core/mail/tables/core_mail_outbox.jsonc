@@ -57,21 +57,24 @@
             "reference": "core_system_users",
             "group": "origin"
         },
+        // Kdo zprávu zařadil do fronty — modul a jeho reference (`sentMessage:<id>`,
+        // `auth:…`, `send-test`). Není to původ záznamu: jména `source_*`
+        // patří jen kontraktu původu (#185 D70), proto `origin_*`.
         {
-            "id": "source_module",
-            "name": "Source module",
-            "name:cs": "Zdrojový modul",
-            "name:en": "Source module",
+            "id": "origin_module",
+            "name": "Origin module",
+            "name:cs": "Modul původce",
+            "name:en": "Origin module",
             "type": "varchar",
             "length": 50,
             "nullable": false,
             "group": "origin"
         },
         {
-            "id": "source_ref",
-            "name": "Source reference",
-            "name:cs": "Zdrojová reference",
-            "name:en": "Source reference",
+            "id": "origin_ref",
+            "name": "Origin reference",
+            "name:cs": "Reference původce",
+            "name:en": "Origin reference",
             "type": "varchar",
             "length": 100,
             "nullable": true,
@@ -279,10 +282,10 @@
         },
         // Dohledání průchodů jedné odeslané zprávy (historie pokusů).
         {
-            "id": "idx_source_ref",
+            "id": "idx_origin_ref",
             "type": "index",
             "columns": [
-                {"column": "source_ref"}
+                {"column": "origin_ref"}
             ]
         }
     ]

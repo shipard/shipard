@@ -131,8 +131,8 @@ final class SentMessageTransportInfo
                 'SELECT l.[ts], l.[result], l.[transport], l.[smtp_response]'
                 . ' FROM [core_mail_outbox_log] l'
                 . ' JOIN [core_mail_outbox] o ON o.[id] = l.[outbox_id]'
-                . ' WHERE o.[source_ref] = %s ORDER BY l.[id] DESC LIMIT %i',
-                SentMessageStore::sourceRef($messageId),
+                . ' WHERE o.[origin_ref] = %s ORDER BY l.[id] DESC LIMIT %i',
+                SentMessageStore::originRef($messageId),
                 self::ATTEMPTS_LIMIT,
             );
         } catch (\Dibi\Exception) {

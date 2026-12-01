@@ -13,7 +13,7 @@ use Shipard\Core\Mail\MailOutboxService;
 use Shipard\Core\Mail\MailSafetyConfig;
 use Shipard\Core\Mail\MailSafetyResult;
 use Shipard\Core\Mail\OutboundMessage;
-use Shipard\Core\Mail\OutboxSourceListener;
+use Shipard\Core\Mail\OutboxOriginListener;
 use Shipard\Core\Mail\ResolvedTransport;
 use Shipard\Core\Mail\TransportResolver;
 use Shipard\Core\Settings\SettingsStore;
@@ -60,7 +60,7 @@ class MailOutboxServiceTest extends TestCase
         return new OutboundMessage(
             to: $overrides['to'] ?? 'user@example.com',
             subject: $overrides['subject'] ?? 'Pozvánka',
-            sourceModule: $overrides['sourceModule'] ?? 'core.auth',
+            originModule: $overrides['originModule'] ?? 'core.auth',
             from: array_key_exists('from', $overrides) ? $overrides['from'] : 'noreply@firma.cz',
             bodyText: array_key_exists('bodyText', $overrides) ? $overrides['bodyText'] : 'Ahoj.',
             priority: $overrides['priority'] ?? 0,
@@ -268,7 +268,7 @@ class MailOutboxServiceTest extends TestCase
     // ── posluchač výsledku transportu (#90 D43) ─────────────────────
 
     /**
-     * Zaregistruje posluchače a vrátí zachycená volání `[sourceRef, outboxId, state, error]`;
+     * Zaregistruje posluchače a vrátí zachycená volání `[originRef, outboxId, state, error]`;
      * výsledky pojistky sbírá zvlášť do `$safety`.
      */
     private function listen(
@@ -279,7 +279,7 @@ class MailOutboxServiceTest extends TestCase
     ): \ArrayObject {
         $calls    = new \ArrayObject();
         $safety ??= new \ArrayObject();
-        $listener = new class ($calls, $safety, $fails) implements OutboxSourceListener {
+        $listener = new class ($calls, $safety, $fails) implements OutboxOriginListener {
             public function __construct(
                 private readonly \ArrayObject $calls,
                 private readonly \ArrayObject $safety,
@@ -287,21 +287,21 @@ class MailOutboxServiceTest extends TestCase
             ) {}
 
             public function outboxStateChanged(
-                string $sourceRef,
+                string $originRef,
                 int $outboxId,
                 string $state,
                 \DateTimeImmutable $at,
                 ?string $error = null,
                 ?MailSafetyResult $safety = null,
             ): void {
-                $this->calls[]  = [$sourceRef, $outboxId, $state, $error];
+                $this->calls[]  = [$originRef, $outboxId, $state, $error];
                 $this->safety[] = $safety;
                 if ($this->fails !== null) {
                     throw $this->fails;
                 }
             }
         };
-        ($service ?? $this->service)->addSourceListener($prefix, $listener);
+        ($service ?? $this->service)->addOriginListener($prefix, $listener);
         return $calls;
     }
 
@@ -318,19 +318,19 @@ class MailOutboxServiceTest extends TestCase
 
     public function testListenerHearsSentMessage(): void
     {
-        $this->primeClaim($this->outboxRow(['source_ref' => 'sentMessage:12']));
+        $this->primeClaim($this->outboxRow(['origin_ref' => 'sentMessage:12']));
         $this->primeTransport();
         $calls = $this->listen();
 
         $this->assertTrue($this->service->attemptSend(5, $this->now()));
 
-        $this->assertSame([['sentMessage:12', 5, OutboxSourceListener::STATE_SENT, null]], $calls->getArrayCopy());
+        $this->assertSame([['sentMessage:12', 5, OutboxOriginListener::STATE_SENT, null]], $calls->getArrayCopy());
     }
 
     public function testListenerDoesNotHearRetriedFailure(): void
     {
         // Mezistav (další pokus po chybě) původce zprávy nezajímá.
-        $this->primeClaim($this->outboxRow(['source_ref' => 'sentMessage:12', 'attempt_count' => 0]));
+        $this->primeClaim($this->outboxRow(['origin_ref' => 'sentMessage:12', 'attempt_count' => 0]));
         $this->primeTransport(new \RuntimeException('Connection refused'));
         $calls = $this->listen();
 
@@ -342,7 +342,7 @@ class MailOutboxServiceTest extends TestCase
     public function testListenerHearsTerminalFailureWithError(): void
     {
         $this->primeClaim($this->outboxRow([
-            'source_ref'    => 'sentMessage:12',
+            'origin_ref'    => 'sentMessage:12',
             'attempt_count' => MailOutboxService::MAX_ATTEMPTS - 1,
         ]));
         $this->primeTransport(new \RuntimeException('Mailbox unavailable'));
@@ -351,14 +351,14 @@ class MailOutboxServiceTest extends TestCase
         $this->assertFalse($this->service->attemptSend(5, $this->now()));
 
         $this->assertSame(
-            [['sentMessage:12', 5, OutboxSourceListener::STATE_FAILED, 'Mailbox unavailable']],
+            [['sentMessage:12', 5, OutboxOriginListener::STATE_FAILED, 'Mailbox unavailable']],
             $calls->getArrayCopy(),
         );
     }
 
-    public function testListenerHearsOnlyItsOwnSourceRefPrefix(): void
+    public function testListenerHearsOnlyItsOwnOriginRefPrefix(): void
     {
-        $this->primeClaim($this->outboxRow(['source_ref' => 'invite:7']));
+        $this->primeClaim($this->outboxRow(['origin_ref' => 'invite:7']));
         $this->primeTransport();
         $calls = $this->listen('sentMessage:');
 
@@ -369,7 +369,7 @@ class MailOutboxServiceTest extends TestCase
 
     public function testFailingListenerDoesNotBreakSentState(): void
     {
-        $this->primeClaim($this->outboxRow(['source_ref' => 'sentMessage:12']));
+        $this->primeClaim($this->outboxRow(['origin_ref' => 'sentMessage:12']));
         $this->primeTransport();
         $this->listen(fails: new \RuntimeException('listener down'));
 
@@ -394,7 +394,7 @@ class MailOutboxServiceTest extends TestCase
 
         $this->assertTrue($this->service->retry(9, $this->now()));
 
-        $this->assertSame([['sentMessage:12', 9, OutboxSourceListener::STATE_REQUEUED, null]], $calls->getArrayCopy());
+        $this->assertSame([['sentMessage:12', 9, OutboxOriginListener::STATE_REQUEUED, null]], $calls->getArrayCopy());
     }
 
     // ── pojistka odchozí pošty (#95) ────────────────────────────────
@@ -529,7 +529,7 @@ class MailOutboxServiceTest extends TestCase
 
     public function testListenerHearsSafetyResult(): void
     {
-        $this->primeSafetyAttempt(['source_ref' => 'sentMessage:12']);
+        $this->primeSafetyAttempt(['origin_ref' => 'sentMessage:12']);
         $this->resolver->method('resolve')->willReturn(
             new ResolvedTransport($this->createMock(TransportInterface::class), 'relay:587'),
         );
@@ -540,14 +540,14 @@ class MailOutboxServiceTest extends TestCase
 
         $this->assertTrue($service->attemptSend(5, $this->now()));
 
-        $this->assertSame(OutboxSourceListener::STATE_SENT, $calls[0][2]);
+        $this->assertSame(OutboxOriginListener::STATE_SENT, $calls[0][2]);
         $this->assertSame(MailSafetyResult::ACTION_REDIRECTED, $safety[0]->action);
         $this->assertSame('testy@firma.cz', $safety[0]->target);
     }
 
     public function testListenerOfDroppedMessageHearsSentWithSafety(): void
     {
-        $this->primeSafetyAttempt(['source_ref' => 'sentMessage:12']);
+        $this->primeSafetyAttempt(['origin_ref' => 'sentMessage:12']);
 
         $service = $this->serviceWith($this->safety(['mode' => 'drop']));
         $safety  = new \ArrayObject();
@@ -556,14 +556,14 @@ class MailOutboxServiceTest extends TestCase
         $this->assertTrue($service->attemptSend(5, $this->now()));
 
         // Zachycená zpráva se tváří jako odeslaná — aplikace se chová jako v produkci.
-        $this->assertSame(OutboxSourceListener::STATE_SENT, $calls[0][2]);
+        $this->assertSame(OutboxOriginListener::STATE_SENT, $calls[0][2]);
         $this->assertSame(MailSafetyResult::ACTION_DROPPED, $safety[0]->action);
     }
 
     public function testFailedSafetyTraceDoesNotResendMessage(): void
     {
         // Zdroj dat před `ds-upgrade` sloupce pojistky nemá.
-        $this->primeClaim($this->outboxRow(['source_ref' => 'sentMessage:12']));
+        $this->primeClaim($this->outboxRow(['origin_ref' => 'sentMessage:12']));
         $this->composer->method('compose')->willReturn($this->composedEmail());
         $this->db->method('insertRow')->willReturn(1);
 

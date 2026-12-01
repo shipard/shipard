@@ -70,7 +70,7 @@ class MailSendTestCommand extends Command
             $message = new OutboundMessage(
                 to: $to,
                 subject: (string) $input->getOption('subject'),
-                sourceModule: 'core.mail',
+                originModule: 'core.mail',
                 from: $input->getOption('from'),
                 bodyText: sprintf(
                     "Shipard outbound mail test.\n\nHost: %s\nData source: %s\nTime: %s\n",
@@ -78,7 +78,7 @@ class MailSendTestCommand extends Command
                     $dsConfig->getId(),
                     date('Y-m-d H:i:s'),
                 ),
-                sourceRef: 'send-test',
+                originRef: 'send-test',
                 cc: AddressList::parse((array) $input->getOption('cc')),
             );
 

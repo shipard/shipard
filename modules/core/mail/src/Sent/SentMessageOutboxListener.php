@@ -5,29 +5,29 @@ declare(strict_types=1);
 namespace Shipard\Module\Core\Mail\Sent;
 
 use Shipard\Core\Mail\MailSafetyResult;
-use Shipard\Core\Mail\OutboxSourceListener;
+use Shipard\Core\Mail\OutboxOriginListener;
 
 /**
  * Propisuje výsledek transportu do odeslané zprávy (#90 D43): stav, čas
  * a počet odeslání, nebo poslední chybu. Úklid fronty tak historii nevezme.
  * U odeslané zprávy i zásah pojistky odchozí pošty (#95 D6).
- * Registruje `MailServiceFactory` pro `source_ref` s prefixem `sentMessage:`.
+ * Registruje `MailServiceFactory` pro `origin_ref` s prefixem `sentMessage:`.
  */
-final class SentMessageOutboxListener implements OutboxSourceListener
+final class SentMessageOutboxListener implements OutboxOriginListener
 {
     public function __construct(
         private readonly SentMessageStore $store,
     ) {}
 
     public function outboxStateChanged(
-        string $sourceRef,
+        string $originRef,
         int $outboxId,
         string $state,
         \DateTimeImmutable $at,
         ?string $error = null,
         ?MailSafetyResult $safety = null,
     ): void {
-        $id = SentMessageStore::idFromSourceRef($sourceRef);
+        $id = SentMessageStore::idFromOriginRef($originRef);
         if ($id === null) {
             return;
         }

@@ -14,8 +14,8 @@ pokusů jsou v [core_mail_outbox_log](core_mail_outbox_log.md).
 |---|---|---|
 | `created` | datetime, NOT NULL | Čas zařazení do fronty |
 | `created_by` | int → `core_system_users` | Uživatel, který odeslání vyvolal (NULL = systém) |
-| `source_module` | varchar(50), NOT NULL | Modul původu, např. `core.auth` |
-| `source_ref` | varchar(100) | Volitelná reference v rámci modulu (id pozvánky apod.) |
+| `origin_module` | varchar(50), NOT NULL | Modul, který zprávu zařadil do fronty, např. `core.system` |
+| `origin_ref` | varchar(100) | Volitelná reference původce v rámci modulu (`sentMessage:<id>`, `auth:…`); podle prefixu se volá posluchač výsledku (`OutboxOriginListener`). Není to původ záznamu — jména `source_*` patří kontraktu původu (#185 D70) |
 
 ### Zpráva (message)
 

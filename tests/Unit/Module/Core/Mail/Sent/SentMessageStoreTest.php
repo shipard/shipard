@@ -10,13 +10,13 @@ use Shipard\Module\Core\Mail\Sent\SentMessageStore;
 
 class SentMessageStoreTest extends TestCase
 {
-    public function testSourceRefRoundTrip(): void
+    public function testOriginRefRoundTrip(): void
     {
-        $this->assertSame('sentMessage:42', SentMessageStore::sourceRef(42));
-        $this->assertSame(42, SentMessageStore::idFromSourceRef('sentMessage:42'));
-        $this->assertNull(SentMessageStore::idFromSourceRef('send-test'));
-        $this->assertNull(SentMessageStore::idFromSourceRef('sentMessage:'));
-        $this->assertNull(SentMessageStore::idFromSourceRef('sentMessage:abc'));
+        $this->assertSame('sentMessage:42', SentMessageStore::originRef(42));
+        $this->assertSame(42, SentMessageStore::idFromOriginRef('sentMessage:42'));
+        $this->assertNull(SentMessageStore::idFromOriginRef('send-test'));
+        $this->assertNull(SentMessageStore::idFromOriginRef('sentMessage:'));
+        $this->assertNull(SentMessageStore::idFromOriginRef('sentMessage:abc'));
     }
 
     public function testCreateStartsAsSentAndQueued(): void

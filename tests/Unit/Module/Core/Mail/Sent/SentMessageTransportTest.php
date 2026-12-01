@@ -92,8 +92,8 @@ class SentMessageTransportTest extends TestCase
         // Přílohy = přílohy zprávy, ne záznamu.
         $this->assertSame([101, 102], $message->attachments);
         $this->assertSame(12, $message->recipientPersonId);
-        $this->assertSame('core.mail', $message->sourceModule);
-        $this->assertSame('sentMessage:7', $message->sourceRef);
+        $this->assertSame('core.mail', $message->originModule);
+        $this->assertSame('sentMessage:7', $message->originRef);
         $this->assertSame(MailOutboxService::PRIORITY_HIGH, $message->priority);
     }
 

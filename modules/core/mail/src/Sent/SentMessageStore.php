@@ -11,7 +11,7 @@ use Shipard\Core\Database\DataSourceConnection;
  * dokumentový lifecycle — zprávy zakládá služba odeslání (`create()`) nebo
  * import ze starého systému (`import()`, #104), uživatel je přes formulář
  * jen archivuje a maže (stav). Jediné místo, které zná stavy transportu
- * a tvar `source_ref` ve frontě.
+ * a tvar `origin_ref` ve frontě.
  */
 class SentMessageStore
 {
@@ -36,25 +36,25 @@ class SentMessageStore
     /** `send_trigger` zprávy převzaté ze starého systému (#104 D2). */
     public const TRIGGER_IMPORT = 'import';
 
-    /** Prefix `source_ref` řádků fronty, které patří odeslané zprávě. */
-    public const SOURCE_REF_PREFIX = 'sentMessage:';
+    /** Prefix `origin_ref` řádků fronty, které patří odeslané zprávě. */
+    public const ORIGIN_REF_PREFIX = 'sentMessage:';
 
     public function __construct(
         private readonly DataSourceConnection $db,
     ) {}
 
-    public static function sourceRef(int $id): string
+    public static function originRef(int $id): string
     {
-        return self::SOURCE_REF_PREFIX . $id;
+        return self::ORIGIN_REF_PREFIX . $id;
     }
 
-    /** Id zprávy ze `source_ref` řádku fronty; null = řádek zprávě nepatří. */
-    public static function idFromSourceRef(string $sourceRef): ?int
+    /** Id zprávy ze `origin_ref` řádku fronty; null = řádek zprávě nepatří. */
+    public static function idFromOriginRef(string $originRef): ?int
     {
-        if (!str_starts_with($sourceRef, self::SOURCE_REF_PREFIX)) {
+        if (!str_starts_with($originRef, self::ORIGIN_REF_PREFIX)) {
             return null;
         }
-        $id = substr($sourceRef, strlen(self::SOURCE_REF_PREFIX));
+        $id = substr($originRef, strlen(self::ORIGIN_REF_PREFIX));
         return ctype_digit($id) && (int) $id > 0 ? (int) $id : null;
     }
 

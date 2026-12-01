@@ -274,10 +274,10 @@ class PasswordController
 		$message = new OutboundMessage(
 			to: (string) $user['email'],
 			subject: $rendered['subject'],
-			sourceModule: 'core.system',
+			originModule: 'core.system',
 			bodyText: $rendered['text'],
 			bodyHtml: $rendered['html'],
-			sourceRef: 'auth:' . $purpose . ':' . (int) $user['id'],
+			originRef: 'auth:' . $purpose . ':' . (int) $user['id'],
 			createdBy: $createdBy,
 		);
 
