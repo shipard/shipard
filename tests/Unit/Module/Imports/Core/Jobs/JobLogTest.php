@@ -1,0 +1,322 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Tests\Unit\Module\Imports\Core\Jobs;
+
+use PHPUnit\Framework\TestCase;
+use Shipard\Module\Imports\Core\Jobs\Job;
+use Shipard\Module\Imports\Core\Jobs\JobConflict;
+use Shipard\Module\Imports\Core\Jobs\JobLog;
+use Shipard\Tests\Fixtures\Module\Imports\Core\InMemoryJobsDb;
+
+/**
+ * Evidence úloh převodu (#185 D59, task U1): životní cyklus řádku,
+ * převzetí procesem, odvozený stav *Přerušeno*, nejvýš jedna běžící úloha
+ * na zdroj a řídký zápis průběhu.
+ */
+class JobLogTest extends TestCase
+{
+    private InMemoryJobsDb $db;
+    private \DateTimeImmutable $now;
+    /** @var array<string, bool> kód zdroje → zámek někdo drží */
+    private array $locks = [];
+    private int $probes = 0;
+    private JobLog $log;
+
+    protected function setUp(): void
+    {
+        $this->db = InMemoryJobsDb::create([1 => 'testSystem-1', 2 => 'testSystem-2']);
+        $this->now = new \DateTimeImmutable('2026-12-01 10:00:00');
+        $this->log = new JobLog(
+            $this->db,
+            function (string $code): bool {
+                $this->probes++;
+                return $this->locks[$code] ?? false;
+            },
+            fn (): \DateTimeImmutable => $this->now,
+            static fn (callable $work): mixed => $work(),
+        );
+    }
+
+    private function later(int $seconds): void
+    {
+        $this->now = $this->now->modify("+{$seconds} seconds");
+    }
+
+    private function startApp(int $source = 1, string $mode = Job::MODE_SNAPSHOT): Job
+    {
+        return $this->log->start(Job::KIND_FETCH, $source, $mode, Job::ORIGIN_APP, user: 7, osUser: 'www-data');
+    }
+
+    public function testAvailabilityFollowsTheTable(): void
+    {
+        $this->assertTrue($this->log->available());
+        $this->db->tableExists = false;
+        $this->assertFalse($this->log->available());
+    }
+
+    public function testStartFromTheApplicationRecordsTheUser(): void
+    {
+        $job = $this->startApp();
+
+        $this->assertSame(1, $job->id);
+        $this->assertSame(Job::KIND_FETCH, $job->kind);
+        $this->assertSame(1, $job->sourceId);
+        $this->assertSame('testSystem-1', $job->sourceCode);
+        $this->assertSame(Job::MODE_SNAPSHOT, $job->mode);
+        $this->assertSame(Job::STATE_RUNNING, $job->state);
+        $this->assertSame(Job::ORIGIN_APP, $job->origin);
+        $this->assertSame(7, $job->user);
+        $this->assertNull($job->osUser, 'uživatel systému patří jen úloze z konzole');
+        $this->assertEquals($this->now, $job->startedAt);
+        $this->assertNull($job->takenAt, 'úlohu z aplikace převezme až proces');
+        $this->assertNull($job->finishedAt);
+        $this->assertNull($job->phase);
+    }
+
+    public function testStartFromTheConsoleIsTakenOverAtOnce(): void
+    {
+        $job = $this->log->start(Job::KIND_FETCH, 1, Job::MODE_ATTACHMENTS, Job::ORIGIN_CLI, user: 7, osUser: 'jana', taken: true);
+
+        $this->assertSame(Job::ORIGIN_CLI, $job->origin);
+        $this->assertSame('jana', $job->osUser);
+        $this->assertNull($job->user);
+        $this->assertEquals($this->now, $job->takenAt);
+    }
+
+    public function testStartRejectsUnknownValuesAndSource(): void
+    {
+        foreach ([
+            fn () => $this->log->start('rebuild', 1, null, Job::ORIGIN_APP),
+            fn () => $this->log->start(Job::KIND_FETCH, 1, 'everything', Job::ORIGIN_APP),
+            fn () => $this->log->start(Job::KIND_FETCH, 1, Job::MODE_SNAPSHOT, 'cron'),
+        ] as $start) {
+            try {
+                $start();
+                $this->fail('expected InvalidArgumentException');
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Import source 99 does not exist');
+        $this->log->start(Job::KIND_FETCH, 99, Job::MODE_SNAPSHOT, Job::ORIGIN_APP);
+    }
+
+    public function testOnlyOneJobRunsForASource(): void
+    {
+        $first = $this->startApp();
+
+        try {
+            $this->startApp();
+            $this->fail('expected JobConflict');
+        } catch (JobConflict $e) {
+            $this->assertSame($first->id, $e->running->id);
+        }
+
+        // Jiný zdroj má vlastní úlohu.
+        $other = $this->startApp(2);
+        $this->assertSame(2, $other->sourceId);
+        $this->assertCount(2, $this->log->runningAll());
+
+        // Po konci první úlohy jde založit další.
+        $this->log->finish($first->id, Job::STATE_DONE);
+        $this->assertSame(3, $this->startApp()->id);
+    }
+
+    public function testTakeOverMarksTheJobAndWorksOnlyOnce(): void
+    {
+        $job = $this->startApp();
+        $this->later(2);
+
+        $taken = $this->log->takeOver($job->id, Job::KIND_FETCH, 1, Job::MODE_SNAPSHOT);
+        $this->assertEquals($this->now, $taken->takenAt);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('already been taken over');
+        $this->log->takeOver($job->id, Job::KIND_FETCH, 1, Job::MODE_SNAPSHOT);
+    }
+
+    public function testTakeOverRefusesAJobOfAnotherRun(): void
+    {
+        $job = $this->startApp();
+
+        foreach ([
+            [99, Job::KIND_FETCH, 1, Job::MODE_SNAPSHOT, 'does not exist'],
+            [$job->id, Job::KIND_FETCH, 2, Job::MODE_SNAPSHOT, 'not to this run'],
+            [$job->id, Job::KIND_FETCH, 1, Job::MODE_ATTACHMENTS, 'not to this run'],
+        ] as [$id, $kind, $source, $mode, $expected]) {
+            try {
+                $this->log->takeOver($id, $kind, $source, $mode);
+                $this->fail('expected RuntimeException');
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString($expected, $e->getMessage());
+            }
+        }
+        $this->assertNull($this->log->get($job->id)?->takenAt);
+
+        $this->log->finish($job->id, Job::STATE_FAILED, message: 'spawn failed');
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('is not running');
+        $this->log->takeOver($job->id, Job::KIND_FETCH, 1, Job::MODE_SNAPSHOT);
+    }
+
+    public function testFinishStoresTheResult(): void
+    {
+        $job = $this->startApp();
+        $this->log->takeOver($job->id, Job::KIND_FETCH, 1, Job::MODE_SNAPSHOT);
+        $this->later(90);
+        $this->log->finish($job->id, Job::STATE_DONE, snapshot: 12, attState: 'complete', message: ' Snapshot 12 is active. ');
+
+        $done = $this->log->get($job->id);
+        $this->assertNotNull($done);
+        $this->assertSame(Job::STATE_DONE, $done->state);
+        $this->assertSame(12, $done->snapshot);
+        $this->assertSame('complete', $done->attState);
+        $this->assertSame('Snapshot 12 is active.', $done->message);
+        $this->assertNull($done->outputTail);
+        $this->assertEquals($this->now, $done->finishedAt);
+        $this->assertSame(90, $done->durationSeconds($this->now->modify('+1 hour')));
+        $this->assertSame(Job::STATE_DONE, $this->log->effectiveState($done));
+        $this->assertNull($this->log->runningOf(1));
+
+        try {
+            $this->log->finish($job->id, Job::STATE_RUNNING);
+            $this->fail('expected InvalidArgumentException');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('not a final', $e->getMessage());
+        }
+    }
+
+    public function testFailureKeepsTheTailOfTheOutput(): void
+    {
+        $job = $this->startApp();
+        $output = str_repeat('ř', 3000) . "\nlast line\n";
+        $this->log->finish($job->id, Job::STATE_FAILED, message: 'The transport failed.', outputTail: $output);
+
+        $failed = $this->log->get($job->id);
+        $this->assertSame(Job::STATE_FAILED, $failed?->state);
+        $this->assertSame('The transport failed.', $failed->message);
+        $this->assertLessThanOrEqual(JobLog::OUTPUT_TAIL_BYTES, strlen((string) $failed->outputTail));
+        $this->assertStringEndsWith('last line', (string) $failed->outputTail);
+        $this->assertTrue(mb_check_encoding((string) $failed->outputTail, 'UTF-8'), 'konec výpisu nerozsekne znak');
+    }
+
+    public function testFreshJobIsRunningWithoutAskingForTheLock(): void
+    {
+        $job = $this->startApp();
+        $this->later(Job::START_GRACE_SECONDS);
+
+        $this->assertSame(Job::STATE_RUNNING, $this->log->effectiveState($job));
+        $this->assertSame(0, $this->probes, 'do lhůty se sonda zámku nevolá — proces teprve startuje');
+    }
+
+    public function testJobNotTakenOverInTimeIsInterrupted(): void
+    {
+        $job = $this->startApp();
+        // Zámek drží někdo jiný (ruční načtení z konzole) — úloze to nepomůže.
+        $this->locks['testSystem-1'] = true;
+        $this->later(Job::START_GRACE_SECONDS + 1);
+
+        $this->assertSame(Job::STATE_INTERRUPTED, $this->log->effectiveState($job));
+        $this->assertNull($this->log->runningOf(1));
+        $this->assertSame([], $this->log->runningAll());
+    }
+
+    public function testTakenJobIsRunningWhileTheLockIsHeld(): void
+    {
+        $job = $this->startApp();
+        $taken = $this->log->takeOver($job->id, Job::KIND_FETCH, 1, Job::MODE_SNAPSHOT);
+        $this->locks['testSystem-1'] = true;
+        $this->later(3600);
+
+        $this->assertSame(Job::STATE_RUNNING, $this->log->effectiveState($taken));
+        $this->assertSame($job->id, $this->log->runningOf(1)?->id);
+
+        // Proces spadl: zámek je volný a řádek zůstal `running`.
+        $this->locks['testSystem-1'] = false;
+        $this->assertSame(Job::STATE_INTERRUPTED, $this->log->effectiveState($taken));
+        $this->assertSame(Job::STATE_RUNNING, $this->log->get($job->id)?->state, 'Přerušeno se neukládá');
+    }
+
+    public function testInterruptedJobDoesNotBlockANewOne(): void
+    {
+        $job = $this->startApp();
+        $this->log->takeOver($job->id, Job::KIND_FETCH, 1, Job::MODE_SNAPSHOT);
+        $this->later(120);
+
+        $next = $this->startApp();
+        $this->assertSame(2, $next->id);
+        $this->assertSame($next->id, $this->log->runningOf(1)?->id);
+        $this->assertSame($next->id, $this->log->lastOf(1)?->id);
+    }
+
+    public function testPhaseDropsTheProgressOfThePreviousOne(): void
+    {
+        $job = $this->startApp();
+        $this->log->phase($job->id, Job::PHASE_PACKAGE);
+        $this->assertTrue($this->log->progress($job->id, 500, 2000));
+
+        $downloading = $this->log->get($job->id);
+        $this->assertSame(Job::PHASE_PACKAGE, $downloading?->phase);
+        $this->assertSame(['done' => 500, 'total' => 2000], $downloading->downloadProgress());
+
+        $this->log->phase($job->id, Job::PHASE_LOAD);
+        $loading = $this->log->get($job->id);
+        $this->assertSame(Job::PHASE_LOAD, $loading?->phase);
+        $this->assertNull($loading->progressDone);
+        $this->assertNull($loading->progressTotal);
+        $this->assertNull($loading->downloadProgress());
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->log->phase($job->id, 'coffee');
+    }
+
+    public function testProgressIsWrittenAtMostOnceInFiveSeconds(): void
+    {
+        $job = $this->startApp();
+        $this->log->phase($job->id, Job::PHASE_ATTACHMENTS);
+
+        $this->assertTrue($this->log->progress($job->id, 100, 1000));
+        $this->later(1);
+        $this->assertFalse($this->log->progress($job->id, 200, 1000));
+        $this->later(3);
+        $this->assertFalse($this->log->progress($job->id, 300, 1000));
+        $this->assertSame(100, $this->log->get($job->id)?->progressDone);
+
+        $this->later(1);
+        $this->assertTrue($this->log->progress($job->id, 400, 1000));
+        $written = $this->log->get($job->id);
+        $this->assertSame(400, $written?->progressDone);
+        $this->assertEquals($this->now, $written->progressAt);
+
+        // Nová fáze zapíše první průběh hned.
+        $this->log->phase($job->id, Job::PHASE_PACKAGE);
+        $this->assertTrue($this->log->progress($job->id, 1, null));
+        $this->assertNull($this->log->get($job->id)?->downloadProgress(), 'bez celku průběh není');
+    }
+
+    public function testDownloadProgressNeverExceedsTheTotal(): void
+    {
+        $job = $this->startApp();
+        $this->log->phase($job->id, Job::PHASE_ATTACHMENTS);
+        $this->log->progress($job->id, 1500, 1000);
+
+        $this->assertSame(['done' => 1000, 'total' => 1000], $this->log->get($job->id)?->downloadProgress());
+    }
+
+    public function testRecentJobsOfASourceComeNewestFirst(): void
+    {
+        $first = $this->startApp();
+        $this->log->finish($first->id, Job::STATE_FAILED, message: 'failed');
+        $second = $this->startApp();
+        $this->log->finish($second->id, Job::STATE_DONE);
+        $this->startApp(2);
+
+        $this->assertSame([$second->id, $first->id], array_map(static fn (Job $job): int => $job->id, $this->log->recentOf(1)));
+        $this->assertCount(1, $this->log->recentOf(1, 1));
+        $this->assertNull($this->log->lastOf(3));
+    }
+}

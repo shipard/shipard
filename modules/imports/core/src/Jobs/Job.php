@@ -1,0 +1,173 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Module\Imports\Core\Jobs;
+
+/**
+ * Jedna úloha převodu — řádek `imports_core_jobs` ({@see JobLog}, #185 D59,
+ * task U1).
+ *
+ * Uložený stav je jen to, co proces stihl zapsat. Co má vidět čtenář, říká
+ * {@see effectiveState()}: úloha, která zůstala `running`, ačkoli ji žádný
+ * proces nedělá, je **přerušená** —
+ *
+ * - nikdo ji do lhůty nepřevzal (proces se nespustil nebo spadl před
+ *   převzetím), nebo
+ * - zámek zdroje nikdo nedrží a od založení uběhla lhůta (proces spadl
+ *   uprostřed běhu).
+ *
+ * Do lhůty je `running` živá bez dotazu na zámek: proces teprve startuje
+ * a sonda zámku by se s ním mohla srazit.
+ */
+final readonly class Job
+{
+    public const string KIND_FETCH = 'fetch';
+    public const array KINDS = [self::KIND_FETCH];
+
+    public const string MODE_SNAPSHOT = 'snapshot';
+    public const string MODE_ATTACHMENTS = 'attachments';
+    /** Režimy podle druhu úlohy. */
+    public const array MODES = [self::KIND_FETCH => [self::MODE_SNAPSHOT, self::MODE_ATTACHMENTS]];
+
+    public const string STATE_RUNNING = 'running';
+    public const string STATE_DONE = 'done';
+    public const string STATE_FAILED = 'failed';
+    /** Jen odvozený stav — do databáze se nezapisuje. */
+    public const string STATE_INTERRUPTED = 'interrupted';
+    public const array STATES = [self::STATE_RUNNING, self::STATE_DONE, self::STATE_FAILED, self::STATE_INTERRUPTED];
+    public const array FINAL_STATES = [self::STATE_DONE, self::STATE_FAILED];
+
+    public const string ORIGIN_APP = 'app';
+    public const string ORIGIN_CLI = 'cli';
+    public const array ORIGINS = [self::ORIGIN_APP, self::ORIGIN_CLI];
+
+    public const string PHASE_CHECK = 'check';
+    public const string PHASE_PACKAGE = 'package';
+    public const string PHASE_LOAD = 'load';
+    public const string PHASE_ATTACHMENTS = 'attachments';
+    public const string PHASE_ATTACHMENTS_CHECK = 'attachmentsCheck';
+    public const string PHASE_MAPS = 'maps';
+    public const array PHASES = [
+        self::PHASE_CHECK, self::PHASE_PACKAGE, self::PHASE_LOAD,
+        self::PHASE_ATTACHMENTS, self::PHASE_ATTACHMENTS_CHECK, self::PHASE_MAPS,
+    ];
+    /** Fáze, ve kterých se stahuje a průběh v bajtech dává smysl. */
+    public const array DOWNLOAD_PHASES = [self::PHASE_PACKAGE, self::PHASE_ATTACHMENTS];
+
+    /** Lhůta na start a převzetí odpojeného procesu (sekundy). */
+    public const int START_GRACE_SECONDS = 30;
+
+    public function __construct(
+        public int $id,
+        public string $kind,
+        public int $sourceId,
+        public ?string $sourceCode,
+        public ?string $mode,
+        public string $state,
+        public string $origin,
+        public ?int $user,
+        public ?string $osUser,
+        public \DateTimeImmutable $startedAt,
+        public ?\DateTimeImmutable $takenAt,
+        public ?\DateTimeImmutable $finishedAt,
+        public ?string $phase,
+        public ?int $progressDone,
+        public ?int $progressTotal,
+        public ?\DateTimeImmutable $progressAt,
+        public ?int $snapshot,
+        public ?string $attState,
+        public ?string $message,
+        public ?string $outputTail,
+    ) {
+    }
+
+    /** @param array<string, mixed> $row řádek úlohy, nepovinně s `source_code` */
+    public static function fromRow(array $row): self
+    {
+        $int = static fn (string $key): ?int => ($row[$key] ?? null) !== null ? (int) $row[$key] : null;
+        $string = static fn (string $key): ?string => ($row[$key] ?? null) !== null ? (string) $row[$key] : null;
+
+        return new self(
+            id: (int) $row['id'],
+            kind: (string) $row['kind'],
+            sourceId: (int) $row['source'],
+            sourceCode: $string('source_code'),
+            mode: $string('mode'),
+            state: (string) $row['state'],
+            origin: (string) $row['origin'],
+            user: $int('user'),
+            osUser: $string('os_user'),
+            startedAt: self::dateOf($row['started_at'] ?? null) ?? new \DateTimeImmutable('@0'),
+            takenAt: self::dateOf($row['taken_at'] ?? null),
+            finishedAt: self::dateOf($row['finished_at'] ?? null),
+            phase: $string('phase'),
+            progressDone: $int('progress_done'),
+            progressTotal: $int('progress_total'),
+            progressAt: self::dateOf($row['progress_at'] ?? null),
+            snapshot: $int('snapshot'),
+            attState: $string('att_state'),
+            message: $string('message'),
+            outputTail: $string('output_tail'),
+        );
+    }
+
+    /**
+     * Stav, jak ho má vidět čtenář (U1).
+     *
+     * @param \Closure(): bool $lockHeld drží zámek zdroje nějaký proces?
+     *     Volá se jen u `running` úlohy po lhůtě — dřív není potřeba.
+     */
+    public function effectiveState(\Closure $lockHeld, \DateTimeImmutable $now): string
+    {
+        if ($this->state !== self::STATE_RUNNING) {
+            return $this->state;
+        }
+        if ($now->getTimestamp() - $this->startedAt->getTimestamp() <= self::START_GRACE_SECONDS) {
+            return self::STATE_RUNNING;
+        }
+        if ($this->takenAt === null) {
+            return self::STATE_INTERRUPTED;
+        }
+        return $lockHeld() ? self::STATE_RUNNING : self::STATE_INTERRUPTED;
+    }
+
+    /**
+     * Průběh stahování `{done, total}`, jen ve fázi stahování se známým
+     * celkem; `done` nepřeroste `total` (zdroj mohl mezitím narůst).
+     *
+     * @return array{done: int, total: int}|null
+     */
+    public function downloadProgress(): ?array
+    {
+        if (!in_array($this->phase, self::DOWNLOAD_PHASES, true)
+            || $this->progressDone === null || $this->progressTotal === null || $this->progressTotal <= 0) {
+            return null;
+        }
+        return ['done' => max(0, min($this->progressDone, $this->progressTotal)), 'total' => $this->progressTotal];
+    }
+
+    /** Trvání v sekundách: do konce, u neukončené úlohy do `$now`. */
+    public function durationSeconds(\DateTimeImmutable $now): int
+    {
+        return max(0, ($this->finishedAt ?? $now)->getTimestamp() - $this->startedAt->getTimestamp());
+    }
+
+    private static function dateOf(mixed $value): ?\DateTimeImmutable
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        if ($value instanceof \DateTimeImmutable) {
+            return $value;
+        }
+        if ($value instanceof \DateTimeInterface) {
+            return \DateTimeImmutable::createFromInterface($value);
+        }
+        try {
+            return new \DateTimeImmutable((string) $value);
+        } catch (\Exception) {
+            return null;
+        }
+    }
+}

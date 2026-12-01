@@ -1,0 +1,6 @@
+{
+    // imports.core.jobKinds — druh úlohy převodu (#185 D59), sloupec `kind`
+    // tabulky imports_core_jobs. Konstanty `Jobs\Job::KINDS`. Další druhy
+    // přidá přestavba a náhled (D37).
+    "fetch": { "name": "Snapshot fetch", "name:cs": "Načtení snímku", "name:en": "Snapshot fetch" }
+}

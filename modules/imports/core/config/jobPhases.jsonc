@@ -1,0 +1,11 @@
+{
+    // imports.core.jobPhases — fáze běžící úlohy převodu (#185 D60), sloupec
+    // `phase` tabulky imports_core_jobs. Konstanty `Jobs\Job::PHASES`; fáze
+    // načtení snímku jsou kroky `Transport\RawFetcher`.
+    "check":            { "name": "Checking the connection",    "name:cs": "Kontrola spojení",           "name:en": "Checking the connection" },
+    "package":          { "name": "Packing and downloading",    "name:cs": "Balení a stahování balíku",  "name:en": "Packing and downloading" },
+    "load":             { "name": "Loading the snapshot",       "name:cs": "Načítání snímku",            "name:en": "Loading the snapshot" },
+    "attachments":      { "name": "Downloading attachments",    "name:cs": "Stahování příloh",           "name:en": "Downloading attachments" },
+    "attachmentsCheck": { "name": "Checking attachments",       "name:cs": "Kontrola příloh",            "name:en": "Checking attachments" },
+    "maps":             { "name": "Refreshing maps",            "name:cs": "Obnova map",                 "name:en": "Refreshing maps" }
+}

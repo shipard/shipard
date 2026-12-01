@@ -95,6 +95,35 @@ final class RawSourceLock
         return isset(self::$held[$this->key()]);
     }
 
+    /**
+     * Drží zámek na této cestě někdo (tento, nebo jiný proces)? Soubor
+     * nezakládá — neexistující soubor znamená, že zámek ještě nikdo nevzal;
+     * soubor, který nejde otevřít, se bere jako nedržený (vzor
+     * `DataSourceUpgradeLock::isHeld()`). Sonda bere na okamžik sdílený
+     * zámek: nevolat ji ve chvíli, kdy výlučný zámek teprve někdo bere
+     * (evidence úloh se ptá až po lhůtě na start procesu).
+     */
+    public static function isHeldAt(string $path): bool
+    {
+        $dir = realpath(dirname($path));
+        if ($dir !== false && isset(self::$held[$dir . '/' . basename($path)])) {
+            return true;
+        }
+        if (!is_file($path)) {
+            return false;
+        }
+        $handle = @fopen($path, 're');
+        if ($handle === false) {
+            return false;
+        }
+        $free = flock($handle, LOCK_SH | LOCK_NB);
+        if ($free) {
+            flock($handle, LOCK_UN);
+        }
+        fclose($handle);
+        return !$free;
+    }
+
     public function __destruct()
     {
         while ($this->acquired > 0) {

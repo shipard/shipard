@@ -16,6 +16,7 @@ use Shipard\Core\Module\ModuleResolver;
 use Shipard\Core\Status\StatusItemProvider;
 use Shipard\Core\Utils\JsoncParser;
 use Shipard\Module\Imports\Core\Addon\ActiveSnapshotDisableCheck;
+use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Maps\EntryAction;
 use Shipard\Module\Imports\Core\Maps\EntryProposer;
 use Shipard\Module\Imports\Core\Maps\EntryState;
@@ -66,6 +67,7 @@ class ImportsCoreModuleTest extends TestCase
             'imports_core_snapshots' => 485,
             'imports_core_maps' => 486,
             'imports_core_map_entries' => 487,
+            'imports_core_jobs' => 488,
         ], $ids);
 
         // Evidence přežívá `ds-reset` stejně jako surové databáze (D18);
@@ -80,8 +82,9 @@ class ImportsCoreModuleTest extends TestCase
             $this->assertTrue($table['systemManaged'], $name);
             $this->assertTrue($table['adminOnly'], $name);
         }
-        // Snímky nemají vlastní viewer — ukazuje je detail zdroje převodu.
+        // Snímky a úlohy nemají vlastní viewer — ukazuje je detail zdroje převodu.
         $this->assertTrue(self::table('imports_core_snapshots')['hideFromNavigation']);
+        $this->assertTrue(self::table('imports_core_jobs')['hideFromNavigation']);
 
         $sources = self::table('imports_core_sources');
         $columns = array_column($sources['columns'], null, 'id');
@@ -103,6 +106,19 @@ class ImportsCoreModuleTest extends TestCase
         $this->assertSame($values(EntryAction::cases()), $codebook('entryActions.jsonc'));
         $this->assertSame($values(EntryState::cases()), $codebook('entryStates.jsonc'));
         $this->assertSame($values(EntryProposer::cases()), $codebook('entryProposers.jsonc'));
+
+        // Úlohy převodu nemají enum — hodnoty drží konstanty `Jobs\Job`.
+        $this->assertSame(Job::KINDS, $codebook('jobKinds.jsonc'));
+        $this->assertSame(Job::STATES, $codebook('jobStates.jsonc'));
+        $this->assertSame(Job::PHASES, $codebook('jobPhases.jsonc'));
+        $jobs = array_column(self::table('imports_core_jobs')['columns'], null, 'id');
+        foreach ([['kind', Job::KINDS], ['state', [Job::STATE_RUNNING, ...Job::FINAL_STATES]], ['phase', Job::PHASES], ['att_state', $values(AttState::cases())]] as [$id, $allowed]) {
+            $this->assertGreaterThanOrEqual(max(array_map('strlen', $allowed)), $jobs[$id]['length'], $id);
+        }
+        $this->assertGreaterThanOrEqual(max(array_map('strlen', array_merge(...array_values(Job::MODES)))), $jobs['mode']['length']);
+        $this->assertGreaterThanOrEqual(max(array_map('strlen', Job::ORIGINS)), $jobs['origin']['length']);
+        $this->assertSame(Job::KIND_FETCH, $jobs['kind']['default']);
+        $this->assertSame(Job::STATE_RUNNING, $jobs['state']['default']);
 
         // Délka sloupce pojme nejdelší hodnotu číselníku.
         $snapshots = array_column(self::table('imports_core_snapshots')['columns'], null, 'id');

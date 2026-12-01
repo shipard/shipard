@@ -1,0 +1,239 @@
+{
+    "tableId": 488,
+    "name": "Import jobs",
+    "name:cs": "Úlohy převodu",
+    "name:en": "Import jobs",
+
+    // Evidence úloh převodu na pozadí (#185 D59, task U1). Jedna tabulka
+    // nese historii i stav běžící úlohy: řádek vzniká před spuštěním
+    // procesu (`running`), proces ho převezme, zapisuje fázi a průběh a na
+    // konci ho uzavře. První druh je `fetch` (načtení snímku z aplikace
+    // i z konzole); přestavba a náhled přidají další (D37).
+    //
+    // Bez Document třídy — jediný zápis je `Jobs\JobLog`. Stav *Přerušeno*
+    // se neukládá: odvozuje se při čtení (`Jobs\Job::effectiveState()`).
+    // Na jeden zdroj běží nejvýš jedna úloha.
+    //
+    // V `keepOnReset` spolu s tabulkou zdrojů — opakovaný převod začíná
+    // resetem a historie načtení má zůstat.
+
+    "hideFromNavigation": true,
+    "adminOnly": true,
+    "systemManaged": true,
+
+    "columns": [
+        {
+            "id": "id",
+            "name": "ID",
+            "type": "int",
+            "autoIncrement": true,
+            "primaryKey": true
+        },
+        {
+            "id": "kind",
+            "name": "Kind",
+            "name:cs": "Druh",
+            "name:en": "Kind",
+            "type": "enumString",
+            "length": 8,
+            "cfgItem": "imports.core.jobKinds",
+            "default": "fetch",
+            "nullable": false,
+            "system": true
+        },
+        {
+            "id": "source",
+            "name": "Source",
+            "name:cs": "Zdroj",
+            "name:en": "Source",
+            "type": "int",
+            "nullable": false,
+            "reference": "imports_core_sources",
+            "system": true
+        },
+        {
+            // U druhu `fetch`: snapshot | attachments — hodnoty hlídá `JobLog`.
+            "id": "mode",
+            "name": "Mode",
+            "name:cs": "Režim",
+            "name:en": "Mode",
+            "type": "varchar",
+            "length": 12,
+            "nullable": true,
+            "system": true
+        },
+        {
+            // running | done | failed; *Přerušeno* se odvozuje při čtení.
+            "id": "state",
+            "name": "State",
+            "name:cs": "Stav",
+            "name:en": "State",
+            "type": "enumString",
+            "length": 8,
+            "cfgItem": "imports.core.jobStates",
+            "default": "running",
+            "nullable": false,
+            "system": true
+        },
+        {
+            // app = akce v detailu zdroje, cli = `shpd-ds raw-fetch`.
+            "id": "origin",
+            "name": "Origin",
+            "name:cs": "Původ",
+            "name:en": "Origin",
+            "type": "varchar",
+            "length": 5,
+            "nullable": false,
+            "system": true
+        },
+        {
+            // Jen `origin: app` — správce, který úlohu spustil.
+            "id": "user",
+            "name": "User",
+            "name:cs": "Uživatel",
+            "name:en": "User",
+            "type": "int",
+            "nullable": true,
+            "reference": "core_system_users",
+            "system": true
+        },
+        {
+            // Jen `origin: cli` — uživatel systému (`SUDO_USER`, jinak
+            // vlastník procesu).
+            "id": "os_user",
+            "name": "System user",
+            "name:cs": "Uživatel systému",
+            "name:en": "System user",
+            "type": "varchar",
+            "length": 64,
+            "nullable": true,
+            "system": true
+        },
+        {
+            "id": "started_at",
+            "name": "Started at",
+            "name:cs": "Začátek",
+            "name:en": "Started at",
+            "type": "datetime",
+            "nullable": false,
+            "system": true
+        },
+        {
+            // Kdy řádek převzal proces. Úloha z konzole je převzatá hned.
+            "id": "taken_at",
+            "name": "Taken over at",
+            "name:cs": "Převzato",
+            "name:en": "Taken over at",
+            "type": "datetime",
+            "nullable": true,
+            "system": true
+        },
+        {
+            "id": "finished_at",
+            "name": "Finished at",
+            "name:cs": "Konec",
+            "name:en": "Finished at",
+            "type": "datetime",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // check | package | load | attachments | attachmentsCheck | maps.
+            "id": "phase",
+            "name": "Phase",
+            "name:cs": "Fáze",
+            "name:en": "Phase",
+            "type": "enumString",
+            "length": 16,
+            "cfgItem": "imports.core.jobPhases",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Bajty ve fázi stahování; mimo ni prázdné.
+            "id": "progress_done",
+            "name": "Progress done",
+            "name:cs": "Průběh — hotovo",
+            "name:en": "Progress done",
+            "type": "bigint",
+            "nullable": true,
+            "system": true
+        },
+        {
+            "id": "progress_total",
+            "name": "Progress total",
+            "name:cs": "Průběh — celkem",
+            "name:en": "Progress total",
+            "type": "bigint",
+            "nullable": true,
+            "system": true
+        },
+        {
+            "id": "progress_at",
+            "name": "Progress written at",
+            "name:cs": "Průběh zapsán",
+            "name:en": "Progress written at",
+            "type": "datetime",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Výsledek: aktivní snímek zdroje po běhu.
+            "id": "snapshot",
+            "name": "Snapshot",
+            "name:cs": "Snímek",
+            "name:en": "Snapshot",
+            "type": "int",
+            "nullable": true,
+            "reference": "imports_core_snapshots",
+            "system": true
+        },
+        {
+            // Výsledek: stav příloh aktivního snímku po běhu.
+            "id": "att_state",
+            "name": "Attachments state",
+            "name:cs": "Stav příloh",
+            "name:en": "Attachments state",
+            "type": "enumString",
+            "length": 10,
+            "cfgItem": "imports.core.attStates",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Hláška výsledku nebo chyby.
+            "id": "message",
+            "name": "Message",
+            "name:cs": "Zpráva",
+            "name:en": "Message",
+            "type": "text",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // U chyby konec výpisu příkazu (nejvýš 4 kB).
+            "id": "output_tail",
+            "name": "Output tail",
+            "name:cs": "Konec výpisu",
+            "name:en": "Output tail",
+            "type": "text",
+            "nullable": true,
+            "system": true
+        }
+    ],
+
+    "indexes": [
+        {
+            // Poslední úlohy zdroje (detail zdroje, další krok).
+            "id": "idx_source",
+            "type": "index",
+            "columns": [{"column": "source"}, {"column": "id"}]
+        },
+        {
+            // Běžící úlohy (stavový řádek).
+            "id": "idx_state",
+            "type": "index",
+            "columns": [{"column": "state"}]
+        }
+    ]
+}

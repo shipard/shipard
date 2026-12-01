@@ -1,0 +1,14 @@
+{
+    // imports.core.jobStates — stav úlohy převodu (#185 D59), sloupec
+    // `state` tabulky imports_core_jobs. Konstanty `Jobs\Job`.
+    //
+    //   running ──▶ done
+    //      └──────▶ failed
+    //
+    // `interrupted` se neukládá — je to odvozený stav úlohy, která zůstala
+    // `running`, ačkoli ji žádný proces nedělá (`Jobs\Job::effectiveState()`).
+    "running":     { "name": "Running",     "name:cs": "Běží",      "name:en": "Running",     "stateStyle": "edit" },
+    "done":        { "name": "Done",        "name:cs": "Hotovo",    "name:en": "Done",        "stateStyle": "done" },
+    "failed":      { "name": "Failed",      "name:cs": "Selhala",   "name:en": "Failed",      "stateStyle": "cancelled" },
+    "interrupted": { "name": "Interrupted", "name:cs": "Přerušeno", "name:en": "Interrupted", "stateStyle": "cancelled" }
+}

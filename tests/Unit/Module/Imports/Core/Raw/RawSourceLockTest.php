@@ -126,6 +126,34 @@ class RawSourceLockTest extends TestCase
         $lock->release();
     }
 
+    public function testProbeTellsWhetherAnyoneHoldsTheLock(): void
+    {
+        // Soubor zámku ještě není — nikdo ho nevzal a sonda ho nezaloží.
+        $this->assertFileDoesNotExist($this->lockFile);
+        $this->assertFalse(RawSourceLock::isHeldAt($this->lockFile));
+        $this->assertFileDoesNotExist($this->lockFile);
+
+        // Držený tímto procesem — i jiným zápisem téže cesty.
+        $lock = $this->lock();
+        $this->assertTrue($lock->tryAcquire());
+        $this->assertTrue(RawSourceLock::isHeldAt($this->lockFile));
+        $this->assertTrue(RawSourceLock::isHeldAt(dirname($this->lockFile) . '/../' . basename(dirname($this->lockFile)) . '/.lock'));
+        $lock->release();
+        $this->assertFalse(RawSourceLock::isHeldAt($this->lockFile));
+
+        // Držený cizím otevřením souboru (jiný proces).
+        $held = fopen($this->lockFile, 'c');
+        $this->assertNotFalse($held);
+        $this->assertTrue(flock($held, LOCK_EX | LOCK_NB));
+        $this->assertTrue(RawSourceLock::isHeldAt($this->lockFile));
+        flock($held, LOCK_UN);
+        fclose($held);
+        $this->assertFalse(RawSourceLock::isHeldAt($this->lockFile));
+
+        // Sonda zámek nedrží — po ní ho jde vzít.
+        $this->assertSame(0, $this->tryFromAnotherProcess());
+    }
+
     public function testDestructorReleasesWhatTheInstanceHolds(): void
     {
         $lock = $this->lock();

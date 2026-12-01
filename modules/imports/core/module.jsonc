@@ -34,17 +34,20 @@
         "imports_core_sources",
         "imports_core_snapshots",
         "imports_core_maps",
-        "imports_core_map_entries"
+        "imports_core_map_entries",
+        "imports_core_jobs"
     ],
 
     // Evidence musí přežít `ds-reset` stejně jako surové databáze a `raw/`,
     // které popisuje (#185 D18) — opakovaný převod začíná resetem. Totéž
-    // mapy a jejich položky: nesou rozhodnutí člověka (D23, D29).
+    // mapy a jejich položky: nesou rozhodnutí člověka (D23, D29), a historie
+    // úloh převodu (D59).
     "keepOnReset": [
         "imports_core_sources",
         "imports_core_snapshots",
         "imports_core_maps",
-        "imports_core_map_entries"
+        "imports_core_map_entries",
+        "imports_core_jobs"
     ],
 
     // Příkazy `shpd-ds raw-*` (#185 task U5, U7–U10).
@@ -189,6 +192,21 @@
             // Stav příloh snímku: none | unchecked | complete | incomplete.
             "id": "imports.core.attStates",
             "file": "config/attStates.jsonc"
+        },
+        {
+            // Druh úlohy převodu: fetch (další přidá přestavba a náhled).
+            "id": "imports.core.jobKinds",
+            "file": "config/jobKinds.jsonc"
+        },
+        {
+            // Stav úlohy převodu: running | done | failed (+ odvozené interrupted).
+            "id": "imports.core.jobStates",
+            "file": "config/jobStates.jsonc"
+        },
+        {
+            // Fáze běžící úlohy: check | package | load | attachments | attachmentsCheck | maps.
+            "id": "imports.core.jobPhases",
+            "file": "config/jobPhases.jsonc"
         },
         {
             // Politika mapy pro hodnoty bez cíle: block | skip | default | same.
