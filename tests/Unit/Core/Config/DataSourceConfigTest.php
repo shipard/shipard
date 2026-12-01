@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Shipard\Core\Config\DataClass;
 use Shipard\Core\Config\DataSourceConfig;
+use Shipard\Core\Config\ProvisioningMode;
 
 class DataSourceConfigTest extends TestCase
 {
@@ -246,6 +247,90 @@ class DataSourceConfigTest extends TestCase
         $config = new DataSourceConfig($this->tempDir);
 
         $this->assertTrue($config->allowsReset());
+    }
+
+    // ── Režim převodu a režim provisioningu (#185 D65, D72) ────────────────
+
+    /** @param array<string, mixed> $extra */
+    private function configWith(array $extra): DataSourceConfig
+    {
+        $this->createConfig($extra + [
+            'id'            => 'abcd-efgh-ijkl-mnop',
+            'name'          => 'Test DS',
+            'database_name' => 'abcd_efgh_ijkl_mnop',
+            'database_user' => 'shpd_abcdefgh',
+            'created'       => '2026-03-12T10:00:00+01:00',
+        ]);
+        return new DataSourceConfig($this->tempDir);
+    }
+
+    public function testProvisioningModeIsStandardWithoutFlags(): void
+    {
+        $config = $this->configWith([]);
+
+        $this->assertSame(ProvisioningMode::Standard, $config->provisioningMode());
+        $this->assertFalse($config->isConversion());
+        $this->assertFalse($config->hasSkipProvisioningFlag());
+        $this->assertFalse($config->shouldSkipProvisioning());
+        $this->assertNull($config->productionResetReason());
+    }
+
+    public function testSkipProvisioningIsTheLegacyImportMode(): void
+    {
+        $config = $this->configWith(['skipProvisioning' => true]);
+
+        $this->assertSame(ProvisioningMode::LegacyImport, $config->provisioningMode());
+        $this->assertFalse($config->isConversion());
+        $this->assertTrue($config->shouldSkipProvisioning());
+        $this->assertNull($config->productionResetReason(), 'import 1:1 reset na produkci nepovoluje');
+    }
+
+    public function testConversionModeSkipsProvisioningAndAllowsReset(): void
+    {
+        $config = $this->configWith(['conversion' => true]);
+
+        $this->assertSame(ProvisioningMode::Conversion, $config->provisioningMode());
+        $this->assertTrue($config->isConversion());
+        $this->assertTrue($config->shouldSkipProvisioning());
+        $this->assertFalse($config->hasSkipProvisioningFlag());
+        $this->assertSame('conversion mode', $config->productionResetReason());
+    }
+
+    public function testConversionModeWinsOverSkipProvisioning(): void
+    {
+        $config = $this->configWith(['conversion' => true, 'skipProvisioning' => true, 'enableReset' => true]);
+
+        $this->assertSame(ProvisioningMode::Conversion, $config->provisioningMode());
+        $this->assertTrue($config->hasSkipProvisioningFlag());
+        $this->assertSame('conversion mode', $config->productionResetReason());
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('notConversionValues')]
+    public function testOnlyTheExactTrueTurnsTheConversionModeOn(mixed $raw): void
+    {
+        $config = $this->configWith(['conversion' => $raw]);
+
+        $this->assertFalse($config->isConversion());
+        $this->assertSame(ProvisioningMode::Standard, $config->provisioningMode());
+    }
+
+    /** @return array<string, array{mixed}> */
+    public static function notConversionValues(): array
+    {
+        return ['false' => [false], 'one' => [1], 'text' => ['true'], 'null' => [null], 'list' => [[]]];
+    }
+
+    public function testEnableResetIsTheReasonWithoutTheConversionMode(): void
+    {
+        $this->assertSame('enableReset', $this->configWith(['enableReset' => true])->productionResetReason());
+    }
+
+    public function testConversionIsAKeyOfTheCore(): void
+    {
+        $config = $this->configWith(['conversion' => true]);
+
+        $this->expectException(\LogicException::class);
+        $config->section('conversion');
     }
 
     /** @return array<string, mixed> main.json ve starém tvaru s `database_password` — jen pro test slotů (`inMainConfig`) */

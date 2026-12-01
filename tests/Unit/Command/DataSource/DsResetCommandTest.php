@@ -143,8 +143,15 @@ class DsResetCommandTest extends TestCase
         array &$executedSQLs,
         string $serverMode = 'development',
         bool $allowsReset = false,
+        bool $conversion = false,
     ): CommandTester {
         $this->dsConfig->method('allowsReset')->willReturn($allowsReset);
+        $this->dsConfig->method('isConversion')->willReturn($conversion);
+        $this->dsConfig->method('productionResetReason')->willReturn(match (true) {
+            $conversion => 'conversion mode',
+            $allowsReset => 'enableReset',
+            default => null,
+        });
         $this->dsConnection->method('getAllTableNames')->willReturn($tables);
         $this->dsConnection->method('executeSQL')
             ->willReturnCallback(function (string $sql) use (&$executedSQLs): void {
@@ -226,6 +233,36 @@ class DsResetCommandTest extends TestCase
 
         $this->assertTrue($this->command->upgradeRan);
         $this->assertStringContainsString('PRODUCTION', $tester->getDisplay());
+    }
+
+    public function testProductionModeAllowedInTheConversionMode(): void
+    {
+        // #185 D72: cíl převodu jde začít znovu i na produkci — bez enableReset.
+        $executed = [];
+        $tester = $this->createCommandTester(['keep_me', 'drop_me'], $executed, 'production', conversion: true);
+        $exitCode = $tester->execute(['--yes' => true]);
+
+        $this->assertSame(Command::SUCCESS, $exitCode);
+        $dropSql = implode("\n", array_filter($executed, fn(string $s) => str_contains($s, 'DROP TABLE')));
+        $this->assertStringContainsString('drop_me', $dropSql);
+        $this->assertTrue($this->command->upgradeRan);
+
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('Reset allowed by the conversion mode', $display);
+        $this->assertStringContainsString('PRODUCTION', $display);
+        $this->assertStringNotContainsString('enableReset', $display);
+    }
+
+    public function testConversionModeChangesNothingOnADevelopmentServer(): void
+    {
+        $executed = [];
+        $tester = $this->createCommandTester(['keep_me', 'drop_me'], $executed, conversion: true);
+        $exitCode = $tester->execute(['--yes' => true]);
+
+        $this->assertSame(Command::SUCCESS, $exitCode);
+        $this->assertTrue($this->command->upgradeRan);
+        $this->assertStringNotContainsString('conversion mode', $tester->getDisplay());
+        $this->assertStringNotContainsString('PRODUCTION', $tester->getDisplay());
     }
 
     public function testDevelopmentModeWithoutFlagUnchanged(): void

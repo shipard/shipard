@@ -29,7 +29,7 @@ class DataSourceConfig
      */
     public const array CORE_KEYS = [
         'id', 'name', 'created', 'modules', 'country', 'defaultLanguage',
-        'skipProvisioning', 'enableReset', 'auth', 'mail', 'ai',
+        'skipProvisioning', 'conversion', 'enableReset', 'auth', 'mail', 'ai',
         'dataClass', 'purpose', 'origin', 'dataClassChanged', 'dataset',
     ];
 
@@ -184,11 +184,43 @@ class DataSourceConfig
      * of reference data (units, item kinds, fiscal years, VAT periods, number series,
      * mail router, AI analyzer). Intended for data migration / import from another
      * system, where that reference data is supplied by the import itself.
-     * Optional; defaults to false when missing from main.json.
+     * True in both non-standard modes ({@see provisioningMode()}): the 1:1
+     * import (`skipProvisioning`) and the conversion mode (`conversion`).
+     * Only `ds-upgrade` needs to tell them apart.
      */
     public function shouldSkipProvisioning(): bool
     {
-        return $this->data['skipProvisioning'] ?? false;
+        return $this->provisioningMode() !== ProvisioningMode::Standard;
+    }
+
+    /**
+     * Režim převodu (#185 D65): `"conversion": true` v main.json. Cílový
+     * zdroj dat převodu — `ds-upgrade` v něm zakládá jen schéma a systémové
+     * věci a zdroj dat jde resetovat i na produkci (D72). Jen přesné `true`;
+     * cokoli jiného režim nezapíná.
+     */
+    public function isConversion(): bool
+    {
+        return ($this->data['conversion'] ?? null) === true;
+    }
+
+    /** Surový příznak `skipProvisioning` — pro varování, že je vedle `conversion` bez účinku. */
+    public function hasSkipProvisioningFlag(): bool
+    {
+        return (bool) ($this->data['skipProvisioning'] ?? false);
+    }
+
+    /**
+     * Jediné místo, které říká, jak `ds-upgrade` zachází s výchozími daty.
+     * Jsou-li nastavené oba příznaky, platí režim převodu.
+     */
+    public function provisioningMode(): ProvisioningMode
+    {
+        return match (true) {
+            $this->isConversion() => ProvisioningMode::Conversion,
+            $this->hasSkipProvisioningFlag() => ProvisioningMode::LegacyImport,
+            default => ProvisioningMode::Standard,
+        };
     }
 
     /**
@@ -275,6 +307,20 @@ class DataSourceConfig
     public function allowsReset(): bool
     {
         return $this->data['enableReset'] ?? false;
+    }
+
+    /**
+     * Proč smí `ds-reset` běžet i na produkčním serveru: režim převodu
+     * (#185 D72), nebo příznak `enableReset`; `null` = nesmí. Jedno místo
+     * pro pojistku `ds-reset`, `doctor` a `ds-conversion show`.
+     */
+    public function productionResetReason(): ?string
+    {
+        return match (true) {
+            $this->isConversion() => 'conversion mode',
+            $this->allowsReset() => 'enableReset',
+            default => null,
+        };
     }
 
     /**

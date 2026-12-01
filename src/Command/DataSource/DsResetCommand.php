@@ -125,18 +125,24 @@ class DsResetCommand extends Command
             return Command::FAILURE;
         }
 
-        // 2. Production safety net — refuse hard unless the DS explicitly opts in
-        //    via "enableReset": true in config/main.json (disposable testing DS).
+        // 2. Production safety net — refuse hard unless the DS explicitly opts in:
+        //    "enableReset": true in config/main.json (disposable testing DS), or
+        //    the conversion mode (#185 D72 — the target of a conversion is
+        //    rebuilt from the source, so it may be started over).
         $dsConfig = $this->dsConfig ?? new DataSourceConfig($dsDir);
         $isProduction = $this->getServerMode() === 'production';
-        if ($isProduction && !$dsConfig->allowsReset()) {
+        $resetReason = $dsConfig->productionResetReason();
+        if ($isProduction && $resetReason === null) {
             $output->writeln('<error>Refusing to reset a data source in production mode.</error>');
             $output->writeln('ds-reset is a destructive development/testing tool.');
             $output->writeln('For a disposable testing data source, set "enableReset": true in config/main.json.');
+            $output->writeln('The target of a data conversion can be reset in the conversion mode (shpd-ds ds-conversion).');
             return Command::FAILURE;
         }
         if ($isProduction) {
-            $output->writeln('<comment>enableReset is set in config/main.json — resetting a PRODUCTION data source.</comment>');
+            $output->writeln($resetReason === 'enableReset'
+                ? '<comment>enableReset is set in config/main.json — resetting a PRODUCTION data source.</comment>'
+                : '<comment>Reset allowed by the conversion mode — resetting a PRODUCTION data source.</comment>');
         }
 
         // 3. Build connection / module resolver (lazy, as in ds-upgrade).

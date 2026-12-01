@@ -13,6 +13,7 @@ use Shipard\Api\Response;
 use Shipard\Core\Alerts\AlertCheckRegistry;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Config\DataSourceConfig;
+use Shipard\Core\Config\ProvisioningMode;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\TableDefinition;
 use Shipard\Core\Document\DocumentResult;
@@ -502,10 +503,35 @@ class SetupControllerTest extends TestCase
         $this->assertSame([], $resp->getPayload()['data']['warnings']);
     }
 
-    private function makeSkipProvisioningConfig(): MockObject&DataSourceConfig
+    public function testSaveInTheConversionModeStoresKeysWithoutSeeding(): void
+    {
+        // #185 D65: v režimu převodu referenční data zakládá převod — panel
+        // parametr uloží, provisioner nespustí a řekne proč.
+        $resp = $this->makeController($this->makeDb(), $this->makeSkipProvisioningConfig(ProvisioningMode::Conversion))
+            ->saveParameters(
+                self::postRequest(['values' => [
+                    'economy.accountChart'         => 'default',
+                    'economy.fiscalYearStartMonth' => 1,
+                    'economy.homeCurrency'         => 'czk',
+                ]]),
+                self::auth(),
+            );
+
+        $this->assertSame(200, $this->getStatus($resp));
+        $this->assertNotEmpty($this->writes['execute']);
+        $this->assertSame([], $this->writes['insertRow'], 'žádný provisioner neběžel');
+
+        $warnings = $resp->getPayload()['data']['warnings'];
+        $this->assertCount(1, $warnings);
+        $this->assertStringContainsString('režimu převodu', $warnings[0]);
+        $this->assertStringNotContainsString('skipProvisioning', $warnings[0]);
+    }
+
+    private function makeSkipProvisioningConfig(ProvisioningMode $mode = ProvisioningMode::LegacyImport): MockObject&DataSourceConfig
     {
         $dsConfig = $this->createMock(DataSourceConfig::class);
         $dsConfig->method('shouldSkipProvisioning')->willReturn(true);
+        $dsConfig->method('provisioningMode')->willReturn($mode);
         return $dsConfig;
     }
 

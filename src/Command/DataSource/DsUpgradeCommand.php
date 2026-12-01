@@ -9,6 +9,7 @@ use Shipard\Core\Ai\ModelCatalog;
 use Shipard\Core\Config\ConfigCompiler;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Config\DataSourceConfig;
+use Shipard\Core\Config\ProvisioningMode;
 use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\ExtensionDefinition;
@@ -410,25 +411,34 @@ class DsUpgradeCommand extends Command
             $dsConnection->executeSQL('UPDATE docs_core_heads SET vat_rounding_mode = 0 WHERE vat_rounding_mode = 2');
         }
 
-        // Clearing infrastruktura (261200/261300 + saldo skupina unmatched_payments)
-        // se zajišťuje BEZPODMÍNEČNĚ — i pod skipProvisioning. Není to migrovaná
-        // data, ale enginový kontrakt modulů bank/accbal. Bez ní bankovní engine
-        // spadne na account_not_found a matcher úhrad najde nula kandidátů.
-        // Idempotentní; na normálním DS no-op (full provisionery v else větvi pak
-        // skupinu/účty přeskočí dle number/code).
-        $this->provisionClearingInfrastructure($resolvedModules, $dsConnection, $output);
+        // Režim převodu (#185 D65): jen schéma a systémové věci. Účty zakládané
+        // natvrdo, vázané řady a saldokonta — výjimky importu 1:1, které pod
+        // skipProvisioning běží vždy — v něm nevznikají; založí je oblasti
+        // převodu.
+        $mode = $dsConfig->provisioningMode();
+        $conversion = $mode === ProvisioningMode::Conversion;
 
-        // Tranzitní účty 261100 (převody) / 261400 (karty) + syntetika 261 —
-        // BEZPODMÍNEČNĚ, i pod skipProvisioning (#59 Task E): předpis na ně
-        // míří pevnou maskou, migrovaný rozvrh je nemá (staré 261001/261002)
-        // a AccountChartProvisioner pod skipProvisioning neběží. Idempotentní.
-        $this->provisionTransitAccounts($resolvedModules, $dsConnection, $output);
+        if (!$conversion) {
+            // Clearing infrastruktura (261200/261300 + saldo skupina unmatched_payments)
+            // se zajišťuje i pod skipProvisioning. Není to migrovaná
+            // data, ale enginový kontrakt modulů bank/accbal. Bez ní bankovní engine
+            // spadne na account_not_found a matcher úhrad najde nula kandidátů.
+            // Idempotentní; na normálním DS no-op (full provisionery níže pak
+            // skupinu/účty přeskočí dle number/code).
+            $this->provisionClearingInfrastructure($resolvedModules, $dsConnection, $output);
 
-        // Podrozvahové účty 756100 / 799100 + syntetiky 75/756/79/799 a oprava
-        // povahy 75–79 (kind 0 → 6) — BEZPODMÍNEČNĚ, i pod skipProvisioning
-        // (#79 D2): předpis zálohové faktury vydané míří pevnou maskou,
-        // migrovaný rozvrh má jen syntetiky 75 a 79 bez analytik. Idempotentní.
-        $this->provisionOffBalanceAccounts($resolvedModules, $dsConnection, $output);
+            // Tranzitní účty 261100 (převody) / 261400 (karty) + syntetika 261 —
+            // i pod skipProvisioning (#59 Task E): předpis na ně
+            // míří pevnou maskou, migrovaný rozvrh je nemá (staré 261001/261002)
+            // a AccountChartProvisioner pod skipProvisioning neběží. Idempotentní.
+            $this->provisionTransitAccounts($resolvedModules, $dsConnection, $output);
+
+            // Podrozvahové účty 756100 / 799100 + syntetiky 75/756/79/799 a oprava
+            // povahy 75–79 (kind 0 → 6) — i pod skipProvisioning
+            // (#79 D2): předpis zálohové faktury vydané míří pevnou maskou,
+            // migrovaný rozvrh má jen syntetiky 75 a 79 bez analytik. Idempotentní.
+            $this->provisionOffBalanceAccounts($resolvedModules, $dsConnection, $output);
+        }
 
         // AI analýza pošty (backend, profil + version sync ze šablony,
         // deaktivace zrušeného uživatele _ai_analyzer) se zajišťuje
@@ -454,10 +464,13 @@ class DsUpgradeCommand extends Command
         $this->provisionPreprocessRules($resolvedModules, $dsConnection, $output);
 
         // Řady vázané na pokladnu/sklad (docTypes[].series_binding) —
-        // BEZPODMÍNEČNĚ, i pod skipProvisioning: import dokladů ze starého
+        // i pod skipProvisioning: import dokladů ze starého
         // systému dohledává řadu podle (typ, kód pokladny), takže řady musí
         // existovat před importem (#59 D12). Idempotentní, per aktivní entita.
-        $this->provisionDocCoreBoundNumberSeries($resolvedModules, $dsDir, $dsConnection, $output);
+        // V režimu převodu ne — číselné řady zakládá převod.
+        if (!$conversion) {
+            $this->provisionDocCoreBoundNumberSeries($resolvedModules, $dsDir, $dsConnection, $output);
+        }
 
         // Druhy míst (#169 D19) — BEZPODMÍNEČNĚ, i pod skipProvisioning: místa
         // se ze starého systému nepřevádějí, takže to nejsou migrovaná data,
@@ -475,7 +488,19 @@ class DsUpgradeCommand extends Command
         // request-level cache; provisionery jen čtou, žádný set se tu neděje.
         $settings = new SettingsStore($dsConnection);
 
-        if ($dsConfig->shouldSkipProvisioning()) {
+        if ($conversion) {
+            $output->writeln('');
+            $output->writeln('<comment>[CONVERSION] Data source is in conversion mode (conversion=true).</comment>');
+            $output->writeln('<comment>             Reference data are created by the conversion, not by ds-upgrade:</comment>');
+            $output->writeln('<comment>             no units, item kinds, account chart (incl. system accounts),</comment>');
+            $output->writeln('<comment>             balance groups, fiscal years, VAT report periods, number series</comment>');
+            $output->writeln('<comment>             or mail router were generated.</comment>');
+            $output->writeln('<comment>             End the mode with: shpd-ds ds-conversion off</comment>');
+            if ($dsConfig->hasSkipProvisioningFlag()) {
+                $output->writeln('<comment>  [WARN] main.json has both conversion and skipProvisioning — '
+                    . 'the conversion mode applies, skipProvisioning has no effect.</comment>');
+            }
+        } elseif ($mode === ProvisioningMode::LegacyImport) {
             $output->writeln('');
             $output->writeln("<comment>[SKIP] Provisioning disabled via config (skipProvisioning=true).</comment>");
             $output->writeln("<comment>       No reference data (units, item kinds, fiscal years, VAT report periods,</comment>");

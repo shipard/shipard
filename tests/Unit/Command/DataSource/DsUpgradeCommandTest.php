@@ -10,6 +10,7 @@ use Shipard\Command\DataSource\DsUpgradeCommand;
 use Shipard\Core\Ai\AiFunctionRegistry;
 use Shipard\Core\Ai\ModelCatalog;
 use Shipard\Core\Config\DataSourceConfig;
+use Shipard\Core\Config\ProvisioningMode;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Module\ModuleChangeLog;
 use Shipard\Core\Module\ModuleClassLoader;
@@ -134,6 +135,7 @@ class DsUpgradeCommandTest extends TestCase
         $this->dsConfig->method('getDatabasePassword')->willReturn('secret');
         $this->dsConfig->method('getDataSourceDir')->willReturn($this->dsDir);
         $this->dsConfig->method('shouldSkipProvisioning')->willReturn(false);
+        $this->dsConfig->method('provisioningMode')->willReturn(ProvisioningMode::Standard);
 
         $this->dsConnection = $this->createMock(DataSourceConnection::class);
 
@@ -268,11 +270,16 @@ class DsUpgradeCommandTest extends TestCase
         $dsConfig->method('getDatabasePassword')->willReturn('secret');
         $dsConfig->method('getDataSourceDir')->willReturn($this->dsDir);
         $dsConfig->method('shouldSkipProvisioning')->willReturn(false);
+        $dsConfig->method('provisioningMode')->willReturn(ProvisioningMode::Standard);
 
         return $dsConfig;
     }
 
-    private function createSkipProvisioningConfig(array $modules): DataSourceConfig&MockObject
+    private function createSkipProvisioningConfig(
+        array $modules,
+        ProvisioningMode $mode = ProvisioningMode::LegacyImport,
+        ?bool $skipFlag = null,
+    ): DataSourceConfig&MockObject
     {
         $dsConfig = $this->createMock(DataSourceConfig::class);
         $dsConfig->method('getModules')->willReturn($modules);
@@ -283,8 +290,17 @@ class DsUpgradeCommandTest extends TestCase
         $dsConfig->method('getDatabasePassword')->willReturn('secret');
         $dsConfig->method('getDataSourceDir')->willReturn($this->dsDir);
         $dsConfig->method('shouldSkipProvisioning')->willReturn(true);
+        $dsConfig->method('hasSkipProvisioningFlag')->willReturn($skipFlag ?? $mode === ProvisioningMode::LegacyImport);
+        $dsConfig->method('isConversion')->willReturn($mode === ProvisioningMode::Conversion);
+        $dsConfig->method('provisioningMode')->willReturn($mode);
 
         return $dsConfig;
+    }
+
+    /** Zdroj dat v režimu převodu (#185 D65). */
+    private function createConversionConfig(array $modules, bool $skipFlag = false): DataSourceConfig&MockObject
+    {
+        return $this->createSkipProvisioningConfig($modules, ProvisioningMode::Conversion, $skipFlag);
     }
 
     private function createCommandTester(string $serverMode = 'development'): CommandTester
@@ -827,6 +843,133 @@ class DsUpgradeCommandTest extends TestCase
         // ho nesmí uvádět mezi přeskočenými položkami.
         $this->assertStringNotContainsString('AI analyzer', $display);
         $this->assertStringNotContainsString('mail AI', $display);
+    }
+
+    // ── Režim převodu (#185 D65) ────────────────────────────────────────────
+
+    public function testConversionModeReportsItselfInsteadOfTheSkipLine(): void
+    {
+        $this->dsConfig = $this->createConversionConfig(['test.unit']);
+        $this->dsConnection->method('getTableColumns')->willReturn([]);
+        $this->dsConnection->method('getTableIndexes')->willReturn([]);
+        $this->dsConnection->method('executeSQL');
+
+        $tester = $this->createCommandTester();
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('[CONVERSION] Data source is in conversion mode', $display);
+        $this->assertStringContainsString('shpd-ds ds-conversion off', $display);
+        $this->assertStringNotContainsString('Provisioning disabled via config', $display);
+        $this->assertStringNotContainsString('skipProvisioning has no effect', $display);
+        $this->assertStringContainsString('Upgrade complete.', $display);
+    }
+
+    public function testConversionModeWinsOverSkipProvisioningAndWarns(): void
+    {
+        $this->dsConfig = $this->createConversionConfig(['test.unit'], skipFlag: true);
+        $this->dsConnection->method('getTableColumns')->willReturn([]);
+        $this->dsConnection->method('getTableIndexes')->willReturn([]);
+        $this->dsConnection->method('executeSQL');
+
+        $tester = $this->createCommandTester();
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('[CONVERSION]', $display);
+        $this->assertStringContainsString('[WARN] main.json has both conversion and skipProvisioning', $display);
+        $this->assertStringNotContainsString('Provisioning disabled via config', $display);
+    }
+
+    public function testImportExceptionsRunUnderSkipProvisioning(): void
+    {
+        // Protějšek testu níže: pod skipProvisioning účty zakládané natvrdo
+        // vznikají (fetchRow → null = žádný neexistuje).
+        $this->createEconomyAccountingFixtureModule();
+        $this->dsConfig = $this->createSkipProvisioningConfig(['test.unit', 'economy.accounting']);
+        $this->dsConnection->method('getTableColumns')->willReturn([]);
+        $this->dsConnection->method('getTableIndexes')->willReturn([]);
+        $this->dsConnection->method('executeSQL');
+
+        $tester = $this->createCommandTester();
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('[CREATE] transit accounts', $display);
+        $this->assertStringContainsString('[CREATE] off-balance accounts', $display);
+    }
+
+    public function testConversionModeCreatesNoHardWiredAccounts(): void
+    {
+        // Výjimky importu 1:1 (tranzitní a podrozvahové účty) v režimu
+        // převodu neběží — rozvrh včetně systémových účtů založí převod.
+        $this->createEconomyAccountingFixtureModule();
+        $this->dsConfig = $this->createConversionConfig(['test.unit', 'economy.accounting']);
+        $this->dsConnection->method('getTableColumns')->willReturn([]);
+        $this->dsConnection->method('getTableIndexes')->willReturn([]);
+        $this->dsConnection->method('executeSQL');
+        $this->dsConnection->expects($this->never())->method('insertRow');
+
+        $tester = $this->createCommandTester();
+        $this->assertSame(Command::SUCCESS, $tester->execute([], ['verbosity' => OutputInterface::VERBOSITY_VERBOSE]));
+
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('[CONVERSION]', $display);
+        $this->assertStringNotContainsString('transit accounts', $display);
+        $this->assertStringNotContainsString('off-balance accounts', $display);
+        $this->assertStringNotContainsString('clearing', $display);
+        $this->assertStringNotContainsString('bound number series', $display);
+        $this->assertStringNotContainsString('Provisioning units', $display);
+    }
+
+    public function testConversionModeStillProvisionsSystemThings(): void
+    {
+        // AI, pošta, druhy míst a provisionery modulů nejsou referenční data
+        // převodu — běží i v režimu převodu.
+        $this->createAiFixtureModules();
+        $this->createProvisionersFixtureModule();
+        $moduleDir = $this->modulesPath . '/base/places';
+        mkdir($moduleDir, 0755, true);
+        file_put_contents($moduleDir . '/module.jsonc', json_encode([
+            'id' => 'base.places', 'name' => 'base.places', 'dependencies' => [],
+            'tables' => [], 'extensions' => [], 'config' => [],
+        ]));
+        $this->dsConfig = $this->createConversionConfig(['test.unit', 'core.mail', 'base.places', 'test.provisioners']);
+        $this->dsConnection->method('getTableColumns')->willReturn([]);
+        $this->dsConnection->method('getTableIndexes')->willReturn([]);
+        $this->dsConnection->method('executeSQL');
+
+        $tester = $this->createCommandTester();
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('[CONVERSION]', $display);
+        $this->assertStringContainsString("[CREATE] AI function 'mail.extraction'", $display);
+        $this->assertStringContainsString("[CREATE] connection 'default'", $display);
+        $this->assertStringContainsString('[CREATE] place kinds — created: 2, existing: 0', $display);
+        $this->assertStringContainsString('[CREATE] fixture kinds — created: 2, existing: 1', $display);
+    }
+
+    public function testRecordCodesAreFilledInConversionMode(): void
+    {
+        $this->createRecordCodeFixtureModules();
+        $this->dsConfig = $this->createConversionConfig(['test.unit', 'docs.core', 'economy.codebooks']);
+        $this->dsConnection->method('getTableColumns')->willReturn([]);
+        $this->dsConnection->method('getTableIndexes')->willReturn([]);
+        $written = new \ArrayObject();
+        $this->dsConnection->method('getDibiConnection')->willReturn($this->recordCodeDibi([
+            'docs_core_number_series' => [
+                ['id' => 1, 'docState' => 40, 'doc_type' => 'invno', 'doc_number_code' => null, 'cash_desk' => null, 'warehouse' => null],
+            ],
+            'economy_codebooks_vat_registrations' => [],
+        ], $written));
+
+        $tester = $this->createCommandTester();
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('[CONVERSION]', $display);
+        $this->assertStringContainsString('[FILL]   number series codes — filled: 1', $display);
     }
 
     public function testPlaceKindsProvisionedUnderSkipProvisioning(): void

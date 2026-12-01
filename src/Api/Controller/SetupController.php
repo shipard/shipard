@@ -10,6 +10,7 @@ use Shipard\Api\Response;
 use Shipard\Core\Alerts\AlertCheckRegistry;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Config\DataSourceConfig;
+use Shipard\Core\Config\ProvisioningMode;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Document\DocumentEventDispatcher;
 use Shipard\Core\Document\DocumentRegistry;
@@ -1053,6 +1054,13 @@ class SetupController
 
     private function warnProvisioningDisabled(): string
     {
+        // Režim převodu (#185 D65): referenční data nezakládá provisioning,
+        // ale převod — parametr se jen uloží.
+        if ($this->dsConfig?->provisioningMode() === ProvisioningMode::Conversion) {
+            return $this->language === 'cs'
+                ? 'Zdroj dat je v režimu převodu — parametry jsou uložené, referenční data založí převod dat.'
+                : 'The data source is in the conversion mode — the parameters are saved; the reference data will be created by the data conversion.';
+        }
         return $this->language === 'cs'
             ? 'Provisioning je na tomto zdroji dat vypnutý (skipProvisioning) — parametry jsou uložené, seed proběhne až po jeho zapnutí přes ds-upgrade.'
             : 'Provisioning is disabled on this data source (skipProvisioning) — the parameters are saved; seeding will run once it is re-enabled via ds-upgrade.';
