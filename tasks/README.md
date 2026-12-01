@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 521 tasků: **naplánováno** 4 · **částečně** 32 · **zrušeno** 1 · **hotovo** 484.
+Celkem 522 tasků: **naplánováno** 5 · **částečně** 32 · **zrušeno** 1 · **hotovo** 484.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -28,6 +28,7 @@ nevypisují — níže je jen to, co není dokončené.
 | `ai-profile-sync-in-ds-upgrade.md` | naplánováno | sync není v `DsUpgradeCommand` |
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
+| `import-fetch-job.md` | naplánováno | #185 D57–D63 (etapa B z D56) |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
@@ -397,6 +398,7 @@ v deníku. Reference [`docs/raw-layer.md`](../docs/raw-layer.md).
 | `import-account-bridge.md` | Převodní můstek účtů jako report doplňku `imports.core`: obraty starých účtů v období seskupené podle nového účtu z mapy, skupiny Nezmapováno a Nepřevádí se, kontroly součtů; rozhraní konektoru `AccountTurnoverSource` (#185 D43) |
 | `raw-export-gateway.md` | SSH brána `shpd-raw-export` na zdrojovém serveru vedle baliče (Python): registr zdrojů a povolení per klient, vynucený příkaz v `authorized_keys`, operace `hello` / `pack` (profil na stdin) / stažení přes `rrsync -ro` / `clean`, úklid spoolu, verze baliče a brány (#185 D49, D52, D53) |
 | `raw-transport-core.md` | Automatický přenos snímku: registr přenosů `importTransports`, nabídka konektoru `TransportOffering`, párování `importSources` v `main.json` přes `raw-source`, přenos `sshGateway` se SSH identitou v `/etc/shipard/ssh/`, `raw-fetch` (balík → `raw-load` → přílohy → kontrola) se znovuvstupitelným zámkem zdroje (#185 D49–D51, D54, D55) |
+| `import-fetch-job.md` | Načtení snímku z aplikace jako úloha na pozadí: akce Načíst nový snímek a Ověřit spojení na zdroji převodu, odpojený `raw-fetch --job`, obecná evidence úloh převodu `imports_core_jobs` (odvozené Přerušeno), fáze a průběh `rsync` ve stavovém řádku pro správce, automatická obnova map po snímku, poslední úloha a tab Úlohy v detailu, selhání v dalším kroku (#185 D57–D63) |
 
 ## Účetnictví
 
