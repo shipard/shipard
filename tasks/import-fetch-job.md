@@ -1,6 +1,6 @@
 # Task: Převod — načtení snímku z aplikace jako úloha na pozadí
 
-**Stav:** naplánováno — #185 D57–D63 (etapa B z D56)
+**Stav:** hotovo — 2026-12-01, #185 D57–D63 (etapa B z D56); ověření v aplikaci na dev serveru zbývá člověku (poslední bod „Hotovo když“)
 
 **Issue:** #185 (D37, D49–D63)
 
@@ -295,15 +295,15 @@ sshd jako v `RawFetchCommandTest`. Spawn přes šev spustí skutečný
 
 ## Hotovo když
 
-- [ ] evidence `imports_core_jobs` s jediným zápisem a odvozeným stavem
+- [x] evidence `imports_core_jobs` s jediným zápisem a odvozeným stavem
   Přerušeno
-- [ ] `raw-fetch` zapisuje úlohu z aplikace i z konzole, fáze a průběh
-- [ ] po novém snímku se mapy obnoví samy; selhání obnovy úlohu neshodí
-- [ ] akce Načíst nový snímek a Ověřit spojení fungují jen za podmínek D57
-- [ ] stavový řádek ukazuje běžící úlohu správci a obnoví se hned po akci
-- [ ] detail zdroje ukazuje poslední úlohu a historii, další krok zohlední
+- [x] `raw-fetch` zapisuje úlohu z aplikace i z konzole, fáze a průběh
+- [x] po novém snímku se mapy obnoví samy; selhání obnovy úlohu neshodí
+- [x] akce Načíst nový snímek a Ověřit spojení fungují jen za podmínek D57
+- [x] stavový řádek ukazuje běžící úlohu správci a obnoví se hned po akci
+- [x] detail zdroje ukazuje poslední úlohu a historii, další krok zohlední
   běžící a selhanou úlohu
-- [ ] testy procházejí, dokumentace a nápověda podle U8, hlavička tasku
+- [x] testy procházejí, dokumentace a nápověda podle U8, hlavička tasku
   aktualizovaná
 - [ ] ověření v aplikaci na dev serveru (dělá člověk, mutace zdroje
   `realCopy`): akce na zdroji převodu, průběh ve stavovém řádku, výsledek

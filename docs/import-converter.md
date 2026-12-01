@@ -310,23 +310,31 @@ s diagnostikou a AI.
 
 | Tab | Obsah |
 |-----|-------|
-| Přehled | jedno upozornění **Další krok** a souhrn: snímek (čas snímku, načtení, tabulky, řádky, velikost), přílohy (stav, čas kontroly), tajemství (vymazané sloupce a tabulky, nebo „neproběhlo“; počet podezřelých sloupců), konektor (druh, „chybí konektor“), přenos (druh přenosu a vzdálený server podle párování v `main.json`, nebo „ruční načtení“), období (první rok, `convert_from` → konec snímku), mapy (počet, poslední obnova) |
+| Přehled | jedno upozornění **Další krok** a souhrn: snímek (čas snímku, načtení, tabulky, řádky, velikost), přílohy (stav, čas kontroly), tajemství (vymazané sloupce a tabulky, nebo „neproběhlo“; počet podezřelých sloupců), konektor (druh, „chybí konektor“), přenos (druh přenosu a vzdálený server podle párování v `main.json`, nebo „ruční načtení“), **poslední úloha** (druh a režim, stav, kdo, začátek, trvání a výsledek nebo hláška chyby), období (první rok, `convert_from` → konec snímku), mapy (počet, poslední obnova) |
 | Roky | roky zdroje z `fiscalYears()`: název, od–do, počet dokladů, „Převádí se“ (ano od prvního roku dál); první převáděný rok jako štítek nad tabulkou, nepřeváděné roky tlumeně |
 | Mapy | řádek na mapu: název, cílová tabulka, politika, počty (celkem, nezmapováno, navrženo s rozpadem podle druhu návrhu, schváleno, nepřevádět, chybí ve snímku), čas obnovy |
 | Snímky | historie načtení |
+| Úlohy | posledních 50 úloh zdroje: začátek, druh a režim, stav (u běžící s fází), kdo, trvání, výsledek nebo chyba |
 
 **Další krok** je první nesplněná podmínka v tomto pořadí
 (`Overview\NextStep`, rozhodování `Overview\ConversionState::nextStep()`):
 
 | Pořadí | Podmínka | Krok | Úroveň |
 |--------|----------|------|--------|
-| 1 | zdroj nemá aktivní snímek | načíst snímek: u spárovaného zdroje `shpd-ds raw-fetch <kód>`, jinak `shpd-ds raw-load` | `warning` |
-| 2 | druh zdroje nemá konektor | zapnout modul konektoru | `warning` |
-| 3 | snímek neprošel vymazáním tajemství (`redacted` je `NULL`, D39) | načíst nový balík | `warning` |
-| 4 | není zvolený první rok | akce **Úvodní nastavení** | `info` |
-| 5 | mapy nejsou aktuální | akce **Obnovit mapy** | `info` |
-| 6 | položky čekají na rozhodnutí | „Rozhodnout položky map (N)“ s počty podle druhu návrhu a jmény hromadných akcí | `info` |
-| 7 | nic z toho | „Mapy jsou rozhodnuté“ | `success` |
+| 1 | pro zdroj běží úloha načtení snímku | „Načítá se snímek“ s fází; průběh je ve stavovém řádku | `info` |
+| 2 | poslední načtení snímku selhalo nebo bylo přerušeno | hláška chyby a „spusť znovu akci **Načíst nový snímek**“ | `warning` |
+| 3 | zdroj nemá aktivní snímek | spárovaný zdroj: akce **Načíst nový snímek**; nespárovaný: napojení nastavuje správce serveru (`raw-source set`), do té doby ručně `shpd-ds raw-load`; nepoužitelné párování: důvod vypíše `raw-source list` | `warning` |
+| 4 | druh zdroje nemá konektor | zapnout modul konektoru | `warning` |
+| 5 | snímek neprošel vymazáním tajemství (`redacted` je `NULL`, D39) | načíst nový balík | `warning` |
+| 6 | není zvolený první rok | akce **Úvodní nastavení** | `info` |
+| 7 | mapy nejsou aktuální | akce **Obnovit mapy** | `info` |
+| 8 | položky čekají na rozhodnutí | „Rozhodnout položky map (N)“ s počty podle druhu návrhu a jmény hromadných akcí | `info` |
+| 9 | nic z toho | „Mapy jsou rozhodnuté“ | `success` |
+
+- **Kroky 1 a 2** čtou poslední úlohu načtení snímku z evidence úloh
+  (D61, `ConversionStatus::$lastFetch`). Selhaná nebo přerušená úloha
+  varuje jen do dalšího načtení — je to poslední úloha, takže po ní žádná
+  úspěšná není. Ve stavovém řádku chyba není: není to stav prostředí.
 
 - **Mapy jsou aktuální**, když má řádek každá mapa konektoru a žádná není
   neaktuální. Neaktuální je mapa bez obnovy, se statistikou za jiné období
@@ -340,10 +348,11 @@ s diagnostikou a AI.
 - **Párování** se vzdáleným zdrojem (#185 D54) čte detail z `main.json`
   a ověřuje ho týmž `Transport\PairingResolver` jako `raw-source`
   a `raw-fetch`. Zdroj spárovaný příkazem `raw-source set` je v evidenci už
-  před prvním snímkem, takže ho přehled ukáže s krokem 1. Párování, které
+  před prvním snímkem, takže ho přehled ukáže s krokem 3. Párování, které
   nejde použít, souhrn označí; důvod vypíše `shpd-ds raw-source list`.
   Zapsat párování z aplikace nejde.
-- Stav čte `Overview\ConversionStatus` z evidence třemi dotazy; počty
+- Stav čte `Overview\ConversionStatus` z evidence třemi dotazy a jedním
+  na poslední úlohu; počty
   položek všech map jedním agregačním dotazem
   (`MapStore::entryCounts()` → `Overview\MapCounts`), ne dotazem na mapu.
 - Do surové vrstvy sahá detail jednou — pro roky zdroje (tab Roky a název
@@ -352,6 +361,30 @@ s diagnostikou a AI.
   jako upozornění — detail kvůli ní nespadne.
 - U volitelné mapy s politikou `skip` je politika vypsaná jako „vypnuto“
   (`ImportsViewerBase::policyLabel()`, i v seznamu a detailu map).
+
+### Načtení snímku z aplikace (D57–D63)
+
+Správce načte nový snímek spárovaného zdroje **tlačítkem v detailu
+zdroje**, bez konzole. Jak úloha běží a co zapisuje, je v
+[raw-layer.md](raw-layer.md) kap. 13.7; tady je, co dělá aplikace.
+
+| Akce (`recordActions`) | Co dělá |
+|------------------------|---------|
+| `fetchSnapshot` **Načíst nový snímek** (`Actions\FetchSnapshotAction`) | dialog s volbou *celý snímek s přílohami* / *jen přílohy aktivního snímku* (druhá jen u aktivního snímku se seznamem příloh); založí úlohu a pustí na pozadí `shpd-ds raw-fetch <kód> --job=<id>` |
+| `checkConnection` **Ověřit spojení** (`Actions\CheckConnectionAction`) | synchronně jako `raw-fetch --dry-run`: úspěch vrátí, co o sobě řekl přenos, neúspěch důvod; evidenci nezakládá |
+
+- **Kdy se nabízejí** (`Actions\FetchActionBase`): zdroj je v
+  `importSources`, párování projde `PairingResolver` (bez sítě), zdroj
+  není zamčený a zdroj dat má tabulku úloh. **Načíst nový snímek** navíc
+  jen, když pro zdroj úloha neběží (D59). Obě jsou jen pro správce.
+- **Provedení** podmínky ověří znovu. Souběh skončí chybou formuláře
+  „Pro tento zdroj už úloha běží“; nepovedený spawn úlohu uzavře jako
+  selhanou a vrátí chybu.
+- **Hlavní tlačítko** je akce, dokud zdroj nemá aktivní snímek.
+- **Po novém snímku se mapy obnoví samy** (D62) — neplatí pro „jen
+  přílohy“.
+- **Úlohu zatím nejde zrušit** (D63) a párování nejde nastavit z aplikace
+  (D54).
 
 ### Úvodní nastavení (D33, D41)
 
@@ -412,6 +445,27 @@ trvalá a nastavení ano. Doplněk ji dodává bodem rozšíření `statusItems`
 - Texty jsou v katalogu `imports.core.statusTexts`
   (`config/statusTexts.jsonc`, úplnost hlídá `StatusTextsCatalogTest`).
 - Průběh přestavby (`progress`) přijde s přestavbou (D29, D37).
+
+### Stavový řádek — běžící úloha (D60)
+
+Po dobu běhu úlohy převodu ukazuje stavový řádek druhou položku —
+poskytovatel `Status\ImportJobsStatusProvider`.
+
+| Vlastnost | Hodnota |
+|-----------|---------|
+| `id` | `imports.core.jobs` |
+| skupina, tón, pořadí | `jobs`, `info`, `order` 10 |
+| štítek | Načítání snímku / Načítání příloh; u více úloh „Úlohy převodu (N)“ |
+| text v bublině | kód zdroje, fáze (číselník `imports.core.jobPhases`), kdo a kdy úlohu spustil; při stahování „Staženo X z Y“ |
+| `progress` | `{done, total}` v bajtech — jen ve fázi `package` nebo `attachments` a jen se známým celkem |
+| akce | `open_viewer` na detail zdroje, u více úloh na seznam zdrojů |
+
+- Položku vidí **jen správce** a jen u úlohy, která opravdu běží
+  (`JobLog::runningAll()` — přerušená se nepočítá). Výsledek ani chyba do
+  stavového řádku nepatří, ty ukazuje detail zdroje (D61).
+- Po úspěšné akci záznamu si frontend stavový řádek **obnoví hned**
+  ([frontend.md](frontend.md) → Stavový řádek), takže položka přijde
+  s oznámením akce. Dál se obnovuje jako ostatní položky.
 
 ### Převodní můstek účtů (D43)
 

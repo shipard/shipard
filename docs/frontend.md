@@ -801,6 +801,11 @@ patří: `docs/design-system.md` §8 → Hlášky a pruhy.
   se na ně přihlašuje a položky obnoví hned, takže štítek „Jen ke čtení“
   přijde s prvním odmítnutým zápisem. Registrace místo importu: store
   sám volá API a import opačným směrem by byl kruhový.
+- **Obnova po akci záznamu** (#185 D60): `Viewer.svelte` po úspěšné akci
+  záznamu zavolá `statusItemsStore.refresh()` — položka úlohy na pozadí
+  (skupina `jobs`) tak přijde s oznámením akce, ne až s další pravidelnou
+  obnovou. Obecně pro všechny akce; průběh běžící úlohy se pak obnovuje
+  jako ostatní položky (à 60 s a při focusu okna).
 - **Položky z klienta** (D7): skupina `device`, skládá je frontend
   ve stejném storu. První je výpadek připojení `client.offline`
   (události okna `offline` / `online`, texty `statusBar.offline.*`
@@ -1521,8 +1526,11 @@ tlačítek nad taby (vzor `AlertsViewer::buildDetailActions`):
   `viewer/recordActionRequest.js` (testy
   `tests/Unit/recordActionRequest.test.mjs`). **Výsledek** (D14):
   `{message, level}` → oznámení `noticeStore.show(message, {level})`
-  (`GlobalToast` se značkou úrovně) a vždy `refreshAfterAction()` — detail
-  i seznam. Chyba mimo 422 → `alert(translateError(...))`; u 409
+  (`GlobalToast` se značkou úrovně), vždy `refreshAfterAction()` — detail
+  i seznam — a **hned i obnova stavového řádku**
+  (`statusItemsStore.refresh()`, #185 D60): akce mohla spustit úlohu na
+  pozadí. Platí pro každou akci záznamu; pořadí drží čistá funkce
+  `applyActionResult()`. Chyba mimo 422 → `alert(translateError(...))`; u 409
   `RECORD_ACTION_NOT_AVAILABLE` a 404 se navíc zavře dialog a obnoví
   detail. Obecné texty dialogu a kódy chyb polí jsou v `i18n/cs.js` /
   `en.js` (`recordAction.*`, `error.RECORD_ACTION_*`); texty akce posílá

@@ -18,6 +18,9 @@ final readonly class ConversionState
      * @param int $unmapped nezmapované položky čekající na rozhodnutí
      * @param array<string, int> $proposed druh návrhu → počet položek
      *        s návrhem ke schválení
+     * @param bool $fetchRunning pro zdroj běží úloha načtení snímku
+     * @param bool $fetchFailed poslední načtení snímku selhalo nebo bylo
+     *        přerušeno (D61) — od té doby žádné neproběhlo
      */
     public function __construct(
         public bool $hasSnapshot,
@@ -27,6 +30,8 @@ final readonly class ConversionState
         public bool $mapsCurrent,
         public int $unmapped = 0,
         public array $proposed = [],
+        public bool $fetchRunning = false,
+        public bool $fetchFailed = false,
     ) {
     }
 
@@ -40,6 +45,8 @@ final readonly class ConversionState
     public function nextStep(): NextStep
     {
         return match (true) {
+            $this->fetchRunning => NextStep::FetchRunning,
+            $this->fetchFailed => NextStep::FetchFailed,
             !$this->hasSnapshot => NextStep::LoadSnapshot,
             !$this->hasConnector => NextStep::EnableConnector,
             !$this->redacted => NextStep::ReloadSnapshot,

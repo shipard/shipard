@@ -200,7 +200,7 @@ class ImportUiTest extends ImportMapsTestCase
         // (zkompilovaná konfigurace zdroje dat `testSystem` nezná).
         $detail = $controller->detail('imports.core.sources', $sourceId, $admin, $registry, $this->tables, $this->db, $this->config, 'cs',
             DocumentLoader::load($this->dsConfig, $resolver), $this->dsConfig)->getPayload()['data'];
-        $this->assertSame(['overview', 'years', 'maps', 'snapshots'], array_column($detail['detail']['tabs'], 'id'));
+        $this->assertSame(['overview', 'years', 'maps', 'snapshots', 'jobs'], array_column($detail['detail']['tabs'], 'id'));
         $overview = json_encode($detail, JSON_UNESCAPED_UNICODE);
         $this->assertStringContainsString('Další krok: zapnout konektor', (string) $overview);
         $this->assertStringContainsString('nemá v tomto zdroji dat konektor', (string) $overview);

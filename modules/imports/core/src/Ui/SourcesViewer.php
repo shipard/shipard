@@ -7,6 +7,8 @@ namespace Shipard\Module\Imports\Core\Ui;
 use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Viewer\Detail\DetailHeader;
+use Shipard\Module\Imports\Core\Jobs\Job;
+use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Maps\EntryProposer;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Maps\SourceYears;
@@ -32,7 +34,9 @@ use Shipard\Module\Imports\Core\Transport\ResolvedPairing;
  * - *Roky* — roky zdroje z konektoru s počty dokladů a vyznačením
  *   převáděných,
  * - *Mapy* — každá mapa s politikou a počty položek podle stavu a návrhu,
- * - *Snímky* — historie načtení.
+ * - *Snímky* — historie načtení,
+ * - *Úlohy* — posledních 50 úloh zdroje (načtení snímku z aplikace
+ *   i z konzole, #185 D61); poslední z nich je i v Přehledu.
  *
  * Stav čte {@see ConversionStatus} z evidence; do surové vrstvy sahá jen
  * čtení roků zdroje a jeho chyba detail neshodí. Párování se vzdáleným
@@ -47,6 +51,12 @@ class SourcesViewer extends ImportsViewerBase
     private const string SNAPSHOT_STATES = 'imports.core.snapshotStates';
     private const string ATT_STATES = 'imports.core.attStates';
     private const string PROPOSERS = 'imports.core.entryProposers';
+    private const string JOB_KINDS = 'imports.core.jobKinds';
+    private const string JOB_STATES = 'imports.core.jobStates';
+    private const string JOB_PHASES = 'imports.core.jobPhases';
+
+    /** Kolik úloh zdroje ukazuje tab Úlohy. */
+    private const int JOBS_SHOWN = 50;
 
     public function selectRows(?string $search, array $filters, int $pageNumber): array
     {
@@ -111,15 +121,30 @@ class SourcesViewer extends ImportsViewerBase
 
     protected function detailTabs(array $record): array
     {
-        $status = ConversionStatus::load($this->db, $this->connectors(), $record);
+        $sourceId = (int) $record['id'];
+        $jobs = $this->jobs();
+        // Zdroj dat před `ds-upgrade` tabulku úloh ještě nemá — detail se bez ní obejde.
+        $hasJobs = $jobs->available();
+
+        $status = ConversionStatus::load($this->db, $this->connectors(), $record, $hasJobs ? $jobs : null);
         [$years, $yearsFailed] = $this->loadYears($record);
+        $history = $hasJobs ? $jobs->recentOf($sourceId, self::JOBS_SHOWN) : [];
+        $snapshots = (new RawRegistry($this->db))->snapshotsOf($sourceId);
+        $told = new JobTelling($jobs, $this->userNames($history), array_column($snapshots, 'snapshot_at', 'id'));
 
         return [
-            $this->overviewTab($record, $status, $years),
+            $this->overviewTab($record, $status, $years, $history[0] ?? null, $told),
             ['id' => 'years', 'label' => $this->text('tab.years', 'Years'), 'content' => $this->yearsContent($record, $years, $yearsFailed)],
             ['id' => 'maps', 'label' => $this->text('tab.maps', 'Maps'), 'content' => $this->mapsContent((string) $record['source_kind'], $status)],
-            ['id' => 'snapshots', 'label' => $this->text('tab.snapshots', 'Snapshots'), 'content' => $this->snapshotsTable((int) $record['id'])],
+            ['id' => 'snapshots', 'label' => $this->text('tab.snapshots', 'Snapshots'), 'content' => $this->snapshotsTable($snapshots)],
+            ['id' => 'jobs', 'label' => $this->text('tab.jobs', 'Jobs'), 'content' => $this->jobsTable($history, $told)],
         ];
+    }
+
+    /** Evidence úloh se sondou zámku zdroje (přepsatelné v testech). */
+    protected function jobs(): JobLog
+    {
+        return JobLog::forDataSource($this->db, $this->dsConfig);
     }
 
     // ── Přehled ────────────────────────────────────────────────────────────
@@ -127,9 +152,10 @@ class SourcesViewer extends ImportsViewerBase
     /**
      * @param array<string, mixed> $record
      * @param SourceYears|null $years roky zdroje, jsou-li k mání — první rok se vypíše názvem
+     * @param Job|null $lastJob poslední úloha zdroje
      * @return array<string, mixed>
      */
-    private function overviewTab(array $record, ConversionStatus $status, ?SourceYears $years): array
+    private function overviewTab(array $record, ConversionStatus $status, ?SourceYears $years, ?Job $lastJob, JobTelling $told): array
     {
         $snapshots = RawRegistry::SNAPSHOTS;
         $active = $status->snapshot;
@@ -217,32 +243,51 @@ class SourcesViewer extends ImportsViewerBase
             ['title' => $this->text('group.secrets', 'Secrets'), 'items' => $secrets],
             ['title' => $this->text('group.connector', 'Connector'), 'items' => $connector],
             ['title' => $this->text('group.transfer', 'Transfer'), 'items' => $transfer],
+            ['title' => $this->text('group.lastJob', 'Last job'), 'items' => $lastJob === null ? [] : $this->lastJobItems($lastJob, $told)],
             ['title' => $this->text('group.convertedPeriod', 'Period'), 'items' => $period],
             ['title' => $this->text('group.maps', 'Maps'), 'items' => $maps],
             ['title' => $this->text('group.source', 'Source'), 'items' => $source],
         ]);
-        $overview['content'] = ['type' => 'composite', 'blocks' => [$this->nextStepNotice((string) $record['code'], $kind, $status, $pairing !== null), $overview['content']]];
+        $overview['content'] = ['type' => 'composite', 'blocks' => [$this->nextStepNotice($kind, $status, $pairing), $overview['content']]];
         return $overview;
     }
 
     /**
      * Upozornění „Další krok“ — jedno, podle první nesplněné podmínky.
      *
-     * @param bool $paired zdroj je v `main.json` spárovaný se vzdáleným zdrojem
+     * @param ResolvedPairing|null $pairing párování zdroje se vzdáleným zdrojem v `main.json`
      * @return array<string, mixed>
      */
-    private function nextStepNotice(string $code, string $kind, ConversionStatus $status, bool $paired): array
+    private function nextStepNotice(string $kind, ConversionStatus $status, ?ResolvedPairing $pairing): array
     {
         $step = $status->nextStep();
         $notice = ['type' => 'notice', 'tone' => $step->tone()];
 
         return $notice + match ($step) {
-            // Spárovaný zdroj si snímek stáhne sám, ostatní se načítají ručně.
+            NextStep::FetchRunning => [
+                'title' => $this->text('nextStep.fetchRunning.title', 'A snapshot is being fetched'),
+                'text'  => $this->text(
+                    'nextStep.fetchRunning.text',
+                    'The job runs in the background (phase: {phase}). Its progress is in the status bar; the result will be here when it finishes.',
+                    ['phase' => $this->phaseName($status->lastFetch?->phase)],
+                ),
+            ],
+            NextStep::FetchFailed => [
+                'title' => $this->text('nextStep.fetchFailed.title', 'Next step: fetch the snapshot again'),
+                'text'  => $status->lastFetchState === Job::STATE_INTERRUPTED
+                    ? $this->text('nextStep.fetchInterrupted.text', 'The last fetch of the snapshot was interrupted — its process ended before it finished. Run the action Fetch a new snapshot again.')
+                    : $this->text('nextStep.fetchFailed.text', 'The last fetch of the snapshot failed: {message} Run the action Fetch a new snapshot again.', [
+                        'message' => self::sentence($status->lastFetch?->message) ?? $this->text('job.noMessage', 'the reason was not recorded.'),
+                    ]),
+            ],
+            // Spárovaný zdroj si snímek načte akcí; napojení nastavuje jen správce serveru (D54).
             NextStep::LoadSnapshot => [
                 'title' => $this->text('nextStep.loadSnapshot.title', 'Next step: load a snapshot'),
-                'text'  => $paired
-                    ? $this->text('nextStep.fetchSnapshot.text', 'The source has no active snapshot. Fetch it with shpd-ds raw-fetch {code}; the procedure is in docs/raw-layer.md.', ['code' => $code])
-                    : $this->text('nextStep.loadSnapshot.text', 'The source has no active snapshot. Load a package of the source with shpd-ds raw-load <package>; the procedure is in docs/raw-layer.md.'),
+                'text'  => match (true) {
+                    $pairing?->usable() === true => $this->text('nextStep.fetchSnapshot.text', 'The source has no active snapshot. Run the action Fetch a new snapshot.'),
+                    $pairing !== null => $this->text('nextStep.pairingUnusable.text', 'The source has no active snapshot and its pairing with the remote source cannot be used — shpd-ds raw-source list says why. The pairing is set by the server administrator.'),
+                    default => $this->text('nextStep.loadSnapshot.text', 'The source has no active snapshot and is not paired with a remote source. The pairing is set by the server administrator (shpd-ds raw-source set); until then a snapshot can be loaded by hand with shpd-ds raw-load <package>.'),
+                },
             ],
             NextStep::EnableConnector => [
                 'title' => $this->text('nextStep.enableConnector.title', 'Next step: enable the connector'),
@@ -499,13 +544,169 @@ class SourcesViewer extends ImportsViewerBase
         return $parts === [] ? $total : $total . ' — ' . implode(' · ', $parts);
     }
 
+    // ── Úlohy ──────────────────────────────────────────────────────────────
+
+    /**
+     * Poslední úloha zdroje pro Přehled: druh a režim, stav, kdo, začátek,
+     * trvání a výsledek nebo chyba.
+     *
+     * @return array<int, array{label: string, value: string}>
+     */
+    private function lastJobItems(Job $job, JobTelling $told): array
+    {
+        $items = [];
+        $this->addItem($items, $this->text('job.job', 'Job'), $this->jobName($job));
+        $this->addItem($items, $this->columnLabel('state', 'State', JobLog::TABLE), $this->jobState($job, $told));
+        $this->addItem($items, $this->text('job.startedBy', 'Started by'), $this->jobWho($job, $told));
+        $this->addItem($items, $this->columnLabel('started_at', 'Started at', JobLog::TABLE), $this->formatDateTime($job->startedAt));
+        $this->addItem($items, $this->text('job.duration', 'Duration'), $this->duration($job->durationSeconds($told->jobs->now())));
+        $this->addItem($items, $this->text('job.result', 'Result'), $this->jobResult($job, $told));
+        return $items;
+    }
+
+    /**
+     * @param list<Job> $history úlohy zdroje od nejnovější
+     * @return array<string, mixed>
+     */
+    private function jobsTable(array $history, JobTelling $told): array
+    {
+        if ($history === []) {
+            return ['type' => 'empty', 'text' => $this->text('empty.jobs', 'The source has no job yet.')];
+        }
+        $rows = [];
+        foreach ($history as $job) {
+            $rows[] = [
+                'started'  => (string) $this->formatDateTime($job->startedAt),
+                'job'      => $this->jobName($job),
+                'state'    => $this->jobState($job, $told),
+                'who'      => $this->jobWho($job, $told),
+                'duration' => $this->duration($job->durationSeconds($told->jobs->now())),
+                'result'   => $this->jobResult($job, $told),
+            ];
+        }
+        return [
+            'type'    => 'table',
+            'columns' => [
+                ['id' => 'started', 'label' => $this->columnLabel('started_at', 'Started at', JobLog::TABLE)],
+                ['id' => 'job', 'label' => $this->text('job.job', 'Job')],
+                ['id' => 'state', 'label' => $this->columnLabel('state', 'State', JobLog::TABLE)],
+                ['id' => 'who', 'label' => $this->text('job.startedBy', 'Started by')],
+                ['id' => 'duration', 'label' => $this->text('job.duration', 'Duration'), 'align' => 'right'],
+                ['id' => 'result', 'label' => $this->text('job.result', 'Result')],
+            ],
+            'rows' => $rows,
+        ];
+    }
+
+    /** Druh úlohy s režimem: „Načtení snímku — jen přílohy“. */
+    private function jobName(Job $job): string
+    {
+        $kind = $this->enumLabel(self::JOB_KINDS, $job->kind);
+        $mode = match ($job->mode) {
+            Job::MODE_SNAPSHOT => $this->text('job.mode.snapshot', 'whole snapshot'),
+            Job::MODE_ATTACHMENTS => $this->text('job.mode.attachments', 'attachments only'),
+            default => null,
+        };
+        return $mode === null ? $kind : $this->text('job.kindMode', '{kind} — {mode}', ['kind' => $kind, 'mode' => $mode]);
+    }
+
+    /** Stav, jak ho má vidět čtenář; u běžící úlohy s fází. */
+    private function jobState(Job $job, JobTelling $told): string
+    {
+        $state = $told->jobs->effectiveState($job);
+        $label = $this->enumLabel(self::JOB_STATES, $state);
+        return $state === Job::STATE_RUNNING
+            ? $this->text('job.runningPhase', '{state} — {phase}', ['state' => $label, 'phase' => $this->phaseName($job->phase)])
+            : $label;
+    }
+
+    /** Název fáze malými písmeny; úloha před první fází teprve startuje. */
+    private function phaseName(?string $phase): string
+    {
+        return $phase === null
+            ? $this->text('job.phase.starting', 'starting')
+            : mb_strtolower($this->enumLabel(self::JOB_PHASES, $phase));
+    }
+
+    private function jobWho(Job $job, JobTelling $told): string
+    {
+        if ($job->origin === Job::ORIGIN_CLI) {
+            return $this->text('job.who.console', '{user} (console)', ['user' => $job->osUser ?? '?']);
+        }
+        return $told->users[(int) $job->user] ?? $this->text('job.who.unknown', 'unknown user');
+    }
+
+    /** Výsledek hotové úlohy (snímek a stav příloh), jinak hláška chyby. */
+    private function jobResult(Job $job, JobTelling $told): ?string
+    {
+        $state = $told->jobs->effectiveState($job);
+        if ($state === Job::STATE_RUNNING) {
+            return null;
+        }
+        if ($state === Job::STATE_INTERRUPTED) {
+            return $this->text('job.result.interrupted', 'The process ended before the job finished.');
+        }
+        $message = self::sentence($job->message);
+        if ($state === Job::STATE_FAILED) {
+            return $message ?? $this->text('job.result.failed', 'The job failed; the reason was not recorded.');
+        }
+
+        $attachments = $job->attState === null ? null : mb_strtolower($this->enumLabel(self::ATT_STATES, $job->attState));
+        $snapshotAt = $job->snapshot === null ? null : $this->formatDateTime($told->snapshotTimes[$job->snapshot] ?? null);
+        $result = match (true) {
+            $snapshotAt !== null && $attachments !== null => $this->text('job.result.snapshot', 'Snapshot of {date}, attachments: {attachments}', ['date' => $snapshotAt, 'attachments' => $attachments]),
+            $attachments !== null => $this->text('job.result.attachments', 'Attachments: {attachments}', ['attachments' => $attachments]),
+            default => $this->enumLabel(self::JOB_STATES, $state),
+        };
+        return $message === null ? $result : $result . ' — ' . $message;
+    }
+
+    private function duration(int $seconds): string
+    {
+        return match (true) {
+            $seconds < 60 => $this->text('duration.seconds', '{s} s', ['s' => $seconds]),
+            $seconds < 3600 => $this->text('duration.minutes', '{m} min {s} s', ['m' => intdiv($seconds, 60), 's' => $seconds % 60]),
+            default => $this->text('duration.hours', '{h} h {m} min', ['h' => intdiv($seconds, 3600), 'm' => intdiv($seconds % 3600, 60)]),
+        };
+    }
+
+    /**
+     * Jména uživatelů, kteří úlohy spustili z aplikace — jedním dotazem.
+     *
+     * @param list<Job> $jobs
+     * @return array<int, string> id uživatele → jméno (bez jména přihlašovací jméno)
+     */
+    private function userNames(array $jobs): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map(static fn (Job $job): ?int => $job->user, $jobs))));
+        if ($ids === []) {
+            return [];
+        }
+        $names = [];
+        foreach ($this->db->fetchAll('SELECT [id], [full_name], [login] FROM [core_system_users] WHERE [id] IN %in', $ids) as $user) {
+            $name = trim((string) ($user['full_name'] ?? ''));
+            $names[(int) $user['id']] = $name !== '' ? $name : (string) ($user['login'] ?? '');
+        }
+        return array_filter($names, static fn (string $name): bool => $name !== '');
+    }
+
+    /** Hláška úlohy jednou větou — víceřádkový výpis problémů na jeden řádek. */
+    private static function sentence(?string $message): ?string
+    {
+        $message = trim((string) preg_replace('/\s+/', ' ', (string) $message));
+        return $message === '' ? null : $message;
+    }
+
     // ── Snímky ─────────────────────────────────────────────────────────────
 
-    /** @return array<string, mixed> */
-    private function snapshotsTable(int $sourceId): array
+    /**
+     * @param list<array<string, mixed>> $snapshots snímky zdroje od nejnovějšího
+     * @return array<string, mixed>
+     */
+    private function snapshotsTable(array $snapshots): array
     {
         $rows = [];
-        foreach ((new RawRegistry($this->db))->snapshotsOf($sourceId) as $snapshot) {
+        foreach ($snapshots as $snapshot) {
             $rows[] = [
                 'snapshot_at' => (string) $this->formatDateTime($snapshot['snapshot_at'] ?? null),
                 'state'       => $this->enumLabel(self::SNAPSHOT_STATES, (string) $snapshot['state']),

@@ -291,8 +291,9 @@ ne důvod tajemství číst.
 
 ## 6. Evidence a životní cyklus
 
-Dvě tabulky doplňku, obě `systemManaged` a v `keepOnReset`. Zapisuje jen
-`Raw\RawRegistry`. Evidenci ukazuje `raw-list` a v aplikaci viewer **Zdroje
+Tabulky doplňku jsou `systemManaged` a v `keepOnReset`. Zdroje a snímky
+zapisuje jen `Raw\RawRegistry`, úlohy jen `Jobs\JobLog` (kap. 13.7).
+Evidenci ukazuje `raw-list` a v aplikaci viewer **Zdroje
 převodu** v sekci Import dat (snímky jsou tab jeho detailu) — viz
 [import-converter.md](import-converter.md). Jediné, co na zdroji mění
 člověk, je první převáděný rok.
@@ -301,6 +302,7 @@ převodu** v sekci Import dat (snímky jsou tab jeho detailu) — viz
 |---------|-------|
 | `imports_core_sources` | kód, druh a ID zdroje, název, stav `open` / `locked`, kdo a kdy zamkl |
 | `imports_core_snapshots` | zdroj, databáze, stav, čas snímku a načtení, manifest, počty tabulek a řádků, velikost, vymazaná tajemství a podezřelé sloupce (kap. 5a), přílohy |
+| `imports_core_jobs` | úlohy převodu na pozadí: druh, zdroj, režim, stav, kdo a odkud, fáze, průběh, výsledek (kap. 13.7) |
 
 **Stav snímku** (`Raw\SnapshotState`):
 
@@ -382,7 +384,7 @@ Všechny v `shpd-ds`, jen se zapnutým doplňkem. Podrobně v
 | `raw-lock <kód>` | zamkne zdroj — další snímek nepřijme |
 | `raw-drop <kód> [--yes] [--force]` | smaže surové databáze zdroje i `raw/<kód>/`; zamčený zdroj jen s `--force` |
 | `raw-source list\|set\|unset` | párování zdroje převodu se vzdáleným zdrojem v `main.json` (kap. 13.3) |
-| `raw-fetch <kód> [--att] [--dry-run]` | stáhne a načte snímek spárovaného zdroje, stáhne a zkontroluje přílohy (kap. 13.5); exit 0 hotovo a přílohy kompletní, 1 jinak |
+| `raw-fetch <kód> [--att] [--dry-run] [--no-maps-refresh] [--job=<id>]` | stáhne a načte snímek spárovaného zdroje, stáhne a zkontroluje přílohy a obnoví mapy (kap. 13.5); běh se zapisuje do evidence úloh (kap. 13.7); exit 0 hotovo a přílohy kompletní, 1 jinak |
 | `raw-ssh-key` | vypíše veřejný SSH klíč serveru; když chybí, vyrobí ho (kap. 13.4) |
 | `raw-remote-check <alias>` | zavolá `hello` na bráně zdrojového serveru: verze a povolené zdroje |
 
@@ -546,9 +548,9 @@ neexistuje, není chyba:
 Stažení dělá klient obyčejným `rsync` přes SSH:
 
 ```bash
-rsync -a --partial-dir=.rsync-partial --timeout=600 -e "<ssh …>" \
+rsync -a --info=progress2 --partial-dir=.rsync-partial --timeout=600 -e "<ssh …>" \
     <alias>:pkg/<kód>/<id>/ <cíl>/
-rsync -a --safe-links --partial-dir=.rsync-partial --timeout=600 -e "<ssh …>" \
+rsync -a --safe-links --info=progress2 --no-inc-recursive --partial-dir=.rsync-partial --timeout=600 -e "<ssh …>" \
     <alias>:att/<kód>/ <cíl>/
 ```
 
@@ -604,8 +606,9 @@ jak se zdroj stahuje:
 | přenosy, které druh zdroje podporuje, a jejich parametry | nabídka konektoru | konektor |
 | se kterým vzdáleným zdrojem je zdroj dat spárovaný | `importSources` v `main.json` | správce příkazem `raw-source` |
 
-Akce v aplikaci a plánované stahování přijdou později (D56) — dnes se
-stahuje jen příkazem.
+Snímek jde načíst příkazem `raw-fetch` (kap. 13.5) i **z aplikace** —
+akcí v detailu zdroje, která tentýž příkaz pustí jako úlohu na pozadí
+(kap. 13.7, D57–D63). Plánované stahování přijde později (D56).
 
 ### 13.1 Registr přenosů
 
@@ -800,6 +803,7 @@ Jiná verze brány nebo baliče, než nese tento checkout
 shpd-ds raw-fetch oldShipard-11111111111111 --dry-run   # jen párování a spojení
 shpd-ds raw-fetch oldShipard-11111111111111             # snímek i přílohy
 shpd-ds raw-fetch oldShipard-11111111111111 --att       # jen přílohy
+shpd-ds raw-fetch oldShipard-11111111111111 --no-maps-refresh
 ```
 
 Kroky řídí `Transport\RawFetcher`:
@@ -814,9 +818,20 @@ Kroky řídí `Transport\RawFetcher`:
 6. **Přílohy** se stáhnou, když má aktivní snímek jejich seznam.
 7. **Kontrola příloh** proti seznamu zapíše výsledek do evidence jako
    `raw-att-check`.
+8. **Obnova map** (D62): po novém snímku se mapy zdroje obnoví stejně
+   jako příkazem `import-maps-refresh` — ještě pod zámkem zdroje.
+   Rozhodnutí člověka zůstávají.
 
 - **`--att`** udělá jen kroky 1–4, 6 a 7. Vyžaduje aktivní snímek se
-  seznamem příloh.
+  seznamem příloh. Mapy neobnovuje.
+- **Obnova map** běh neshodí: zdroj bez konektoru je jen poznámka, chyba
+  obnovy varování — snímek už platí a mapy jde obnovit zvlášť.
+  `--no-maps-refresh` krok vynechá.
+- **Průběh** hlásí `Transport\FetchProgress` (`message` / `phase` /
+  `bytes`): konzole vypisuje řádky, úloha na pozadí zapisuje fázi
+  a průběh do evidence (kap. 13.7). Fáze je jméno kroku: `check`,
+  `package`, `load`, `attachments`, `attachmentsCheck`, `maps`. Přenos
+  dostává `FetchProgress` místo funkce.
 - **Třída dat** (D22): zdroj dat `free` odmítne zdroj, který podle přenosu
   nese reálná data, už v kroku 4 — dřív, než se začne balit.
 - **Chyba před přepnutím snímku** (balík, validace, načtení) končí exit 1.
@@ -827,7 +842,8 @@ Kroky řídí `Transport\RawFetcher`:
 - **Exit:** 0 = hotovo a přílohy kompletní (nebo snímek seznam nemá),
   1 = chyba nebo neúplné přílohy.
 - **Výstup:** řádky průběhu s časem, souhrn snímku jako u `raw-load`,
-  kontrola příloh jako u `raw-att-check` a trvání kroků.
+  kontrola příloh jako u `raw-att-check`, výsledek obnovy map a trvání
+  kroků.
 - **Log** nese kód zdroje, krok, trvání a velikosti. Nic z obsahu dat.
 
 ### 13.6 Zámek zdroje
@@ -841,3 +857,73 @@ cesty souboru, vzor `Core\Server\DataSourceUpgradeLock`.
   zdroje z jiného procesu se odmítne a nečeká.
 - `raw-att-check` zámek nebere — jen čte.
 - Podprocesy (`ssh`, `rsync`, klient databáze) zámek nedědí.
+
+### 13.7 Úlohy na pozadí
+
+Načtení snímku trvá minuty až desítky minut, proto z aplikace běží jako
+**úloha na pozadí** (D57–D63). Request nic nestahuje: ověří podmínky,
+založí řádek evidence a pustí odpojený proces — stejný příkaz jako
+z konzole.
+
+```
+akce „Načíst nový snímek“ ─▶ JobLog::start() ─▶ JobSpawner
+                                                   │  shpd-ds raw-fetch <kód> --job=<id> [--att] --no-ansi
+                                                   ▼
+                              takeOver() ─ phase() / progress() … ─ finish(done | failed)
+```
+
+**Evidence `imports_core_jobs`** je obecná — dnes druh `fetch`, později
+přestavba a náhled (D37). Jediný zápis je `Jobs\JobLog`:
+
+| Krok | Co dělá |
+|------|---------|
+| `start()` | založí `running`; že pro zdroj neběží jiná úloha, ověří v transakci se zámkem řádku zdroje (`JobConflict`) |
+| `takeOver()` | proces převezme řádek — jen `running`, dosud nepřevzatý, stejného druhu, zdroje a režimu; zápis je podmíněný |
+| `phase()` | fáze běhu; průběh předchozí fáze se zahodí |
+| `progress()` | stažené bajty a celek, nejvýš jednou za 5 s |
+| `finish()` | `done` / `failed`, aktivní snímek, stav příloh, hláška a u chyby konec výpisu (4 kB) |
+
+- **Běh z konzole se eviduje také** (původ `cli`, uživatel systému):
+  řádek si příkaz založí sám, rovnou převzatý. `--dry-run` se neeviduje;
+  konzole běží bez záznamu jen tehdy, když zdroj dat tabulku ještě nemá
+  nebo zdroj není v evidenci.
+- **`--job=<id>`** převezme úlohu založenou aplikací. Když převzít nejde,
+  příkaz končí exit 1 a nic nestahuje.
+- **Výsledek:** `failed` je výjimka běhu nebo nepovedené stažení příloh;
+  `done` je všechno ostatní — i neúplné přílohy nebo varování obnovy map,
+  to říká `att_state` a hláška.
+- **Úloha drží zámek zdroje** od převzetí po zápis výsledku
+  (`Jobs\FetchJobRun`; `RawFetcher` ho uvnitř bere znovu). Jinak by mezi
+  uvolněním zámku a zápisem výsledku vypadala jako přerušená.
+- **Úlohu zatím nejde zrušit** (D63). Zbytky po zabitém procesu uklidí
+  další běh.
+
+**Přerušeno** se neukládá, odvozuje ho `Jobs\Job::effectiveState()`:
+
+| Úloha `running` | Stav pro čtenáře |
+|-----------------|------------------|
+| mladší než 30 s | běží — na zámek se nikdo neptá, proces teprve startuje |
+| nikdo ji do 30 s nepřevzal | přerušeno (proces se nespustil nebo spadl před převzetím) |
+| převzatá a zámek zdroje někdo drží | běží |
+| převzatá a zámek zdroje nikdo nedrží | přerušeno |
+
+Jestli zámek někdo drží, zjišťuje `RawSourceLock::isHeldAt()` — soubor
+nezakládá. Přerušená úloha nové nepřekáží.
+
+**Spuštění** (`Jobs\JobSpawner`, vzor `Core\Module\AddonChangeSpawner`):
+odpojený proces v adresáři zdroje dat, výpis do `imports-jobs.log` vedle
+logu aplikace (ne do `tmp/`). Nepovedený spawn úlohu hned uzavře jako
+`failed`. Proces běží pod uživatelem PHP-FPM: čte SSH identitu
+v `/etc/shipard/ssh/` i admin přístup k databázi ze `server.json`
+a `sudo` nepotřebuje.
+
+**Průběh stahování** dává `rsync --info=progress2` (u příloh
+s `--no-inc-recursive`, aby byl celek známý předem). Řádky průběhu
+oddělené `\r` čte `RelayedProcess` ze stdout a `Transport\Ssh\RsyncProgress`
+z nich bere přenesené bajty. Celek u balíku dává odpověď `pack`, u příloh
+součet ze seznamu snímku (`att_bytes`). Přesnost je na procenta:
+`rsync` počítá jen skutečně přenesené bajty, takže při opakovaném
+stažení příloh, které už na místě jsou, průběh ke stu procent nedojde.
+
+Co s úlohou dělá aplikace — akce, stavový řádek, detail zdroje — je
+v [import-converter.md](import-converter.md) § 7.

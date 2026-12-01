@@ -102,6 +102,14 @@ final class InMemoryJobsDb extends DataSourceConnection
             $row = $this->rows[(int) $args[1]] ?? null;
             return $row === null ? null : $this->withCode($row);
         }
+        if (str_ends_with($sql, 'WHERE [j.source] = %i AND [j.kind] = %s ORDER BY [j.id] DESC LIMIT 1')) {
+            foreach (array_reverse($this->rows, true) as $row) {
+                if ($row['source'] === (int) $args[1] && $row['kind'] === $args[2]) {
+                    return $this->withCode($row);
+                }
+            }
+            return null;
+        }
         throw new \LogicException("InMemoryJobsDb: unsupported query '{$sql}'");
     }
 

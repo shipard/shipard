@@ -280,10 +280,18 @@ final class JobLog
         return array_map(Job::fromRow(...), array_values($rows));
     }
 
-    /** Poslední úloha zdroje, nebo `null`. */
-    public function lastOf(int $sourceId): ?Job
+    /** Poslední úloha zdroje — nepovinně jen daného druhu —, nebo `null`. */
+    public function lastOf(int $sourceId, ?string $kind = null): ?Job
     {
-        return $this->recentOf($sourceId, 1)[0] ?? null;
+        if ($kind === null) {
+            return $this->recentOf($sourceId, 1)[0] ?? null;
+        }
+        $row = $this->db->fetchRow(
+            self::SELECT . ' WHERE [j.source] = %i AND [j.kind] = %s ORDER BY [j.id] DESC LIMIT 1',
+            $sourceId,
+            $kind,
+        );
+        return $row === null ? null : Job::fromRow($row);
     }
 
     /** Živá běžící úloha zdroje (nejvýš jedna) — přerušená se nepočítá. */

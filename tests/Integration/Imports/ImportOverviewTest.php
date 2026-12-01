@@ -9,6 +9,8 @@ use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Module\Imports\Core\Connector\ImportConnector;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Connector\ImportPeriod;
+use Shipard\Module\Imports\Core\Jobs\Job;
+use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
@@ -43,12 +45,17 @@ class ImportOverviewTest extends ImportMapsTestCase
     }
 
     /** @return array<string, mixed> detail zdroje, jak ho staví viewer */
-    private function detail(?ImportConnectors $connectors = null, ?DataSourceConfig $dsConfig = null): array
+    private function detail(?ImportConnectors $connectors = null, ?DataSourceConfig $dsConfig = null, ?JobLog $jobs = null): array
     {
-        $viewer = new class ($this->db, RawRegistry::SOURCES, $connectors ?? $this->connectors()) extends SourcesViewer {
-            public function __construct($db, string $table, private readonly ImportConnectors $registry)
+        $viewer = new class ($this->db, RawRegistry::SOURCES, $connectors ?? $this->connectors(), $jobs) extends SourcesViewer {
+            public function __construct($db, string $table, private readonly ImportConnectors $registry, private readonly ?JobLog $testJobs)
             {
                 parent::__construct($db, $table);
+            }
+
+            protected function jobs(): JobLog
+            {
+                return $this->testJobs ?? parent::jobs();
             }
 
             protected function connectors(): ImportConnectors
@@ -183,7 +190,7 @@ class ImportOverviewTest extends ImportMapsTestCase
         $this->assertSame(['warning', 'Další krok: načíst snímek'], [$step['tone'], $step['title']]);
         $this->assertStringContainsString('shpd-ds raw-load', $step['text']);
         // Bez snímku detail drží: taby jsou všechny, Roky a Mapy řeknou proč jsou prázdné.
-        $this->assertSame(['overview', 'years', 'maps', 'snapshots'], array_column($detail['tabs'], 'id'));
+        $this->assertSame(['overview', 'years', 'maps', 'snapshots', 'jobs'], array_column($detail['tabs'], 'id'));
         $this->assertSame('notice', $this->tab($detail, 'years')['type']);
         $this->assertSame('empty', $this->tab($detail, 'maps')['type']);
         $this->assertSame('notice', $this->tab($this->detail(), 'years')['type']);
@@ -343,25 +350,138 @@ class ImportOverviewTest extends ImportMapsTestCase
         [$transfer, $step] = $this->transferOf(['transport' => TestTransport::TYPE, 'remote' => 'old']);
         $this->assertSame(['Druh přenosu' => TestTransport::TYPE, 'Vzdálený server' => 'old'], $transfer);
         $this->assertSame(['warning', 'Další krok: načíst snímek'], [$step['tone'], $step['title']]);
-        $this->assertStringContainsString("shpd-ds raw-fetch {$this->code}", $step['text']);
-        $this->assertStringNotContainsString('raw-load', $step['text']);
+        // Spárovaný zdroj se načítá akcí v detailu, ne z konzole (D57).
+        $this->assertSame('Zdroj nemá aktivní snímek. Spusť akci Načíst nový snímek.', $step['text']);
 
         // Párování, které nejde použít (přenos nastavení odmítne), je vidět —
-        // další krok je pořád stažení, důvod vypíše příkaz.
+        // akce se nenabízí a důvod vypíše příkaz správce serveru.
         [$transfer, $step] = $this->transferOf(['transport' => TestTransport::TYPE, 'remote' => 'OLD']);
         $this->assertSame(
             ['Druh přenosu' => TestTransport::TYPE, 'Vzdálený server' => 'OLD', 'Párování' => 'nejde použít — proč, vypíše shpd-ds raw-source list'],
             $transfer,
         );
-        $this->assertStringContainsString('raw-fetch', $step['text']);
+        $this->assertStringContainsString('napojení na vzdálený zdroj nejde použít', $step['text']);
+        $this->assertStringContainsString('shpd-ds raw-source list', $step['text']);
+        $this->assertStringNotContainsString('Načíst nový snímek', $step['text']);
 
         // Položka bez platného tvaru.
         [$transfer] = $this->transferOf(['remote' => 'old']);
         $this->assertSame('neplatná položka v config/main.json', $transfer['Druh přenosu']);
         $this->assertSame('nejde použít — proč, vypíše shpd-ds raw-source list', $transfer['Párování']);
 
-        // Bez párování zůstává ruční načtení.
+        // Bez párování zůstává ruční načtení; napojení nastavuje správce serveru (D54).
         $overview = $this->tab($this->detail(), 'overview');
-        $this->assertStringContainsString('shpd-ds raw-load <balík>', $this->block($overview, 'notice')['text']);
+        $text = $this->block($overview, 'notice')['text'];
+        $this->assertStringContainsString('Napojení nastavuje správce serveru (shpd-ds raw-source set)', $text);
+        $this->assertStringContainsString('shpd-ds raw-load <balík>', $text);
+    }
+
+    // ── Úlohy (D61) ────────────────────────────────────────────────────────
+
+    /** Evidence úloh s hodinami, které jde posunout za lhůtu na start procesu. */
+    private function jobLog(string $clock = 'now'): JobLog
+    {
+        return new JobLog(
+            $this->db,
+            // Zámek zdroje v testu nikdo nedrží.
+            static fn (string $code): bool => false,
+            static fn (): \DateTimeImmutable => new \DateTimeImmutable($clock),
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $detail
+     * @return array<string, string>|null položky skupiny Poslední úloha v Přehledu
+     */
+    private function lastJob(array $detail): ?array
+    {
+        foreach ($this->block($this->tab($detail, 'overview'), 'properties')['groups'] as $group) {
+            if ($group['title'] === 'Poslední úloha') {
+                return array_column($group['items'], 'value', 'label');
+            }
+        }
+        return null;
+    }
+
+    public function testOverviewShowsTheLastJobAndTheJobsTabItsHistory(): void
+    {
+        $this->loadSnapshot();
+        $this->chooseYear('2024', '2024-01-01');
+        $jobs = $this->jobLog();
+        $snapshotId = (int) $this->registry->activeSnapshot($this->sourceId())['id'];
+
+        // Zdroj načtený ručně žádnou úlohu nemá.
+        $detail = $this->detail(null, null, $jobs);
+        $this->assertNull($this->lastJob($detail));
+        $this->assertSame(['type' => 'empty', 'text' => 'Zdroj zatím nemá žádnou úlohu.'], $this->tab($detail, 'jobs'));
+
+        // Hotové načtení z konzole.
+        $done = $jobs->start(Job::KIND_FETCH, $this->sourceId(), Job::MODE_SNAPSHOT, Job::ORIGIN_CLI, osUser: 'jana', taken: true);
+        $jobs->finish($done->id, Job::STATE_DONE, $snapshotId, 'complete');
+
+        $detail = $this->detail(null, null, $jobs);
+        $last = $this->lastJob($detail);
+        $this->assertSame(['Úloha', 'Stav', 'Spustil', 'Začátek', 'Trvání', 'Výsledek'], array_keys((array) $last));
+        $this->assertSame('Načtení snímku — celý snímek', $last['Úloha']);
+        $this->assertSame('Hotovo', $last['Stav']);
+        $this->assertSame('jana (konzole)', $last['Spustil']);
+        $this->assertMatchesRegularExpression('/^\d+ s$/', $last['Trvání']);
+        $this->assertMatchesRegularExpression('/^Snímek z \d{2}\.\d{2}\.\d{4} \d{2}:\d{2}, přílohy: kompletní$/', $last['Výsledek']);
+        // Hotová úloha další krok nemění.
+        $this->assertSame('Další krok: obnovit mapy', $this->block($this->tab($detail, 'overview'), 'notice')['title']);
+
+        // Selhané načtení „jen příloh“ z aplikace: varování v dalším kroku s hláškou.
+        $failed = $jobs->start(Job::KIND_FETCH, $this->sourceId(), Job::MODE_ATTACHMENTS, Job::ORIGIN_APP);
+        $jobs->finish($failed->id, Job::STATE_FAILED, message: "The transport cannot run:\n- the source is not allowed", outputTail: 'tail');
+
+        $detail = $this->detail(null, null, $jobs);
+        $step = $this->block($this->tab($detail, 'overview'), 'notice');
+        $this->assertSame(['warning', 'Další krok: načíst snímek znovu'], [$step['tone'], $step['title']]);
+        $this->assertSame(
+            'Poslední načtení snímku selhalo: The transport cannot run: - the source is not allowed Spusť znovu akci Načíst nový snímek.',
+            $step['text'],
+        );
+        $last = $this->lastJob($detail);
+        $this->assertSame('Načtení snímku — jen přílohy', $last['Úloha']);
+        $this->assertSame('Selhala', $last['Stav']);
+        $this->assertSame('neznámý uživatel', $last['Spustil']);
+        $this->assertSame('The transport cannot run: - the source is not allowed', $last['Výsledek']);
+
+        // Historie od nejnovější.
+        $table = $this->tab($detail, 'jobs');
+        $this->assertSame('table', $table['type']);
+        $this->assertSame(['Začátek', 'Úloha', 'Stav', 'Spustil', 'Trvání', 'Výsledek'], array_column($table['columns'], 'label'));
+        $this->assertSame(['Selhala', 'Hotovo'], array_column($table['rows'], 'state'));
+        $this->assertSame(['neznámý uživatel', 'jana (konzole)'], array_column($table['rows'], 'who'));
+
+        // Běžící úloha: informace s fází; výsledek ještě nemá.
+        $running = $jobs->start(Job::KIND_FETCH, $this->sourceId(), Job::MODE_SNAPSHOT, Job::ORIGIN_CLI, osUser: 'jana', taken: true);
+        $step = $this->block($this->tab($this->detail(null, null, $jobs), 'overview'), 'notice');
+        $this->assertSame(['info', 'Načítá se snímek'], [$step['tone'], $step['title']]);
+        $this->assertStringContainsString('(fáze: spouští se)', $step['text']);
+
+        $jobs->phase($running->id, Job::PHASE_PACKAGE);
+        $detail = $this->detail(null, null, $jobs);
+        $this->assertStringContainsString('(fáze: balení a stahování balíku)', $this->block($this->tab($detail, 'overview'), 'notice')['text']);
+        $last = $this->lastJob($detail);
+        $this->assertSame('Běží — balení a stahování balíku', $last['Stav']);
+        $this->assertArrayNotHasKey('Výsledek', $last);
+        $this->assertSame('Běží — balení a stahování balíku', $this->tab($detail, 'jobs')['rows'][0]['state']);
+
+        // Proces zmizel: po lhůtě je úloha přerušená a další krok to řekne.
+        $detail = $this->detail(null, null, $this->jobLog('+1 hour'));
+        $step = $this->block($this->tab($detail, 'overview'), 'notice');
+        $this->assertSame(['warning', 'Další krok: načíst snímek znovu'], [$step['tone'], $step['title']]);
+        $this->assertStringContainsString('bylo přerušeno', $step['text']);
+        $last = $this->lastJob($detail);
+        $this->assertSame('Přerušeno', $last['Stav']);
+        $this->assertSame('Proces skončil dřív, než úlohu dokončil.', $last['Výsledek']);
+
+        // Další úspěšné načtení varování odklidí.
+        $jobs->finish($running->id, Job::STATE_DONE, $snapshotId, 'incomplete', 'Attachments are incomplete: missing 2, size mismatch 0.');
+        $detail = $this->detail(null, null, $jobs);
+        $this->assertSame('Další krok: obnovit mapy', $this->block($this->tab($detail, 'overview'), 'notice')['title']);
+        $this->assertStringEndsWith('přílohy: neúplné — Attachments are incomplete: missing 2, size mismatch 0.', $this->lastJob($detail)['Výsledek']);
+        $this->assertCount(3, $this->tab($detail, 'jobs')['rows']);
     }
 }

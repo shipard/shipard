@@ -6,6 +6,8 @@ namespace Shipard\Module\Imports\Core\Overview;
 
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Jobs\Job;
+use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Maps\MapPolicy;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
@@ -13,7 +15,8 @@ use Shipard\Module\Imports\Core\Raw\RawRegistry;
 /**
  * Stav převodu jednoho zdroje načtený z evidence (#185 D40, task U2, U4):
  * aktivní snímek, mapy s počty položek a z toho {@see ConversionState}.
- * Tři dotazy do zdroje dat, surovou vrstvu nečte.
+ * Tři dotazy do zdroje dat a poslední úloha načtení snímku z evidence úloh
+ * (D61); surovou vrstvu nečte.
  *
  * Mapa je **neaktuální**, když nemá obnovu, její statistika je za jiné
  * období, než dává první převáděný rok, nebo byla obnovená dřív, než se
@@ -26,6 +29,9 @@ final readonly class ConversionStatus
      * @param list<array<string, mixed>> $maps řádky map zdroje
      * @param array<int, MapCounts> $counts id mapy → počty položek
      * @param list<int> $staleMaps id neaktuálních map
+     * @param Job|null $lastFetch poslední úloha načtení snímku zdroje
+     * @param string|null $lastFetchState její stav, jak ho má vidět čtenář
+     *        (včetně odvozeného *Přerušeno*)
      */
     private function __construct(
         public ?array $snapshot,
@@ -34,11 +40,16 @@ final readonly class ConversionStatus
         public array $counts,
         public array $staleMaps,
         public ConversionState $state,
+        public ?Job $lastFetch = null,
+        public ?string $lastFetchState = null,
     ) {
     }
 
-    /** @param array<string, mixed> $source řádek zdroje převodu */
-    public static function load(DataSourceConnection $db, ImportConnectors $connectors, array $source): self
+    /**
+     * @param array<string, mixed> $source řádek zdroje převodu
+     * @param JobLog|null $jobs evidence úloh; bez ní (a bez její tabulky) se úlohy do stavu nepočítají
+     */
+    public static function load(DataSourceConnection $db, ImportConnectors $connectors, array $source, ?JobLog $jobs = null): self
     {
         $sourceId = (int) $source['id'];
         $kind = (string) $source['source_kind'];
@@ -87,6 +98,9 @@ final readonly class ConversionStatus
             }
         }
 
+        $lastFetch = $jobs !== null && $jobs->available() ? $jobs->lastOf($sourceId, Job::KIND_FETCH) : null;
+        $lastFetchState = $lastFetch === null ? null : $jobs->effectiveState($lastFetch);
+
         return new self(
             snapshot: $snapshot,
             hasConnector: $connectors->has($kind),
@@ -101,7 +115,12 @@ final readonly class ConversionStatus
                 mapsCurrent: $mapsCurrent,
                 unmapped: $unmapped,
                 proposed: $proposed,
+                fetchRunning: $lastFetchState === Job::STATE_RUNNING,
+                // Poslední úloha — po ní tedy žádná úspěšná není.
+                fetchFailed: in_array($lastFetchState, [Job::STATE_FAILED, Job::STATE_INTERRUPTED], true),
             ),
+            lastFetch: $lastFetch,
+            lastFetchState: $lastFetchState,
         );
     }
 

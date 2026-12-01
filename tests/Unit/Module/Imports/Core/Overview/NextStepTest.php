@@ -13,7 +13,8 @@ use Shipard\Module\Imports\Core\Overview\NextStep;
 /**
  * Další krok převodu (#185 D40, task U2): první nesplněná podmínka v pořadí
  * snímek → konektor → vymazání tajemství → první rok → obnova map →
- * rozhodnutí položek.
+ * rozhodnutí položek. Před nimi stojí úloha načtení snímku (D61): běžící
+ * úloha a selhané nebo přerušené poslední načtení.
  */
 class NextStepTest extends TestCase
 {
@@ -34,6 +35,8 @@ class NextStepTest extends TestCase
     /** @return iterable<string, array{array<string, mixed>, NextStep}> */
     public static function singleConditions(): iterable
     {
+        yield 'běží načtení snímku' => [['fetchRunning' => true], NextStep::FetchRunning];
+        yield 'poslední načtení selhalo' => [['fetchFailed' => true], NextStep::FetchFailed];
         yield 'bez snímku' => [['hasSnapshot' => false], NextStep::LoadSnapshot];
         yield 'bez konektoru' => [['hasConnector' => false], NextStep::EnableConnector];
         yield 'snímek bez vymazání tajemství' => [['redacted' => false], NextStep::ReloadSnapshot];
@@ -62,7 +65,9 @@ class NextStepTest extends TestCase
             'yearChosen' => NextStep::Setup,
             'mapsCurrent' => NextStep::RefreshMaps,
         ];
-        $this->assertSame(array_values($order), array_slice(NextStep::cases(), 0, count($order)));
+        // Před podmínkami převodu stojí dva kroky úlohy načtení snímku.
+        $this->assertSame([NextStep::FetchRunning, NextStep::FetchFailed], array_slice(NextStep::cases(), 0, 2));
+        $this->assertSame(array_values($order), array_slice(NextStep::cases(), 2, count($order)));
 
         $state = ['hasSnapshot' => false] + $later;
         foreach ($order as $condition => $expected) {
@@ -72,10 +77,23 @@ class NextStepTest extends TestCase
         $this->assertSame(NextStep::Decide, self::state($state)->nextStep());
     }
 
+    public function testFetchJobComesBeforeEveryOtherStep(): void
+    {
+        // Běžící úloha i selhané načtení mají přednost před čímkoli dalším —
+        // i u zdroje bez snímku a i tehdy, když jinak nic nechybí.
+        $nothingElse = ['hasSnapshot' => false, 'hasConnector' => false, 'redacted' => false, 'yearChosen' => false, 'mapsCurrent' => false];
+
+        $this->assertSame(NextStep::FetchRunning, self::state(['fetchRunning' => true] + $nothingElse)->nextStep());
+        $this->assertSame(NextStep::FetchFailed, self::state(['fetchFailed' => true] + $nothingElse)->nextStep());
+        $this->assertSame(NextStep::FetchFailed, self::state(['fetchFailed' => true])->nextStep());
+        // Nová úloha po selhané: běží, takže se čeká na ni.
+        $this->assertSame(NextStep::FetchRunning, self::state(['fetchRunning' => true, 'fetchFailed' => true])->nextStep());
+    }
+
     public function testBlockingStepsWarnAndTheLastOneIsASuccess(): void
     {
         $this->assertSame(
-            ['warning', 'warning', 'warning', 'info', 'info', 'info', 'success'],
+            ['info', 'warning', 'warning', 'warning', 'warning', 'info', 'info', 'info', 'success'],
             array_map(static fn (NextStep $step): string => $step->tone(), NextStep::cases()),
         );
     }

@@ -1118,6 +1118,36 @@ Doplněk položku dodává stejně: `imports.core` ukazuje ve skupině
 dokud ve zdroji dat probíhá převod z jiného systému — s akcí `open_viewer`
 jen pro správce (`docs/import-converter.md` § 7 → Stavový řádek, #185 D36).
 
+**Úloha na pozadí** patří do skupiny `jobs` a nese `progress`. Příklad
+z téhož doplňku (`imports.core.jobs`, #185 D60) — položka je vidět jen po
+dobu běhu a jen správci:
+
+```php
+return [new StatusItem(
+    'imports.core.jobs',
+    StatusItem::GROUP_JOBS,
+    StatusItem::TONE_INFO,
+    'cloud-download',
+    $texts->t('jobs.label.fetch', 'Fetching a snapshot'),   // štítek v řádku
+    $text,                                                  // zdroj, fáze, kdo a kdy
+    10,
+    [['id' => 'openSource', 'label' => '…', 'kind' => 'open_viewer',
+      'target' => ['viewerId' => 'imports.core.sources', 'recordId' => $sourceId]]],
+    ['done' => 1_048_576, 'total' => 4_194_304],            // jen se známým celkem
+)];
+```
+
+- `progress` posílej jen tehdy, když celek znáš a `done` ho nepřeroste
+  (konstruktor jinak položku odmítne) — jinak ho vynech a průběh řekni
+  textem.
+- Položka má zmizet, jakmile úloha neběží: výsledek ani chyba do
+  stavového řádku nepatří (hláška u záznamu). Úlohu, kterou žádný proces
+  nedělá, poskytovatel ukazovat nesmí — stav odvozuj při čtení jako
+  evidence úloh převodu (`docs/raw-layer.md` kap. 13.7).
+- Akce záznamu, která úlohu spustí, se o stavový řádek nestará: frontend
+  ho po každé úspěšné akci obnoví hned (`docs/frontend.md` → Stavový
+  řádek).
+
 Položky zařízení (připojení, most nativní aplikace) skládá frontend ve
 stejném storu (`docs/frontend.md` → Stavový řádek).
 

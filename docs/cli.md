@@ -2292,7 +2292,7 @@ Exit 0; 1 při odmítnutí.
 | `--setting=<klíč>=<hodnota>` | Nastavení přenosu, lze opakovat (`set`) |
 | `--json` | Výstup jako JSON (`list`) |
 
-#### `raw-fetch <kód> [--att] [--dry-run]`
+#### `raw-fetch <kód> [--att] [--dry-run] [--no-maps-refresh] [--job=<id>]`
 
 Modul: `imports.core` (doplněk)
 
@@ -2300,6 +2300,7 @@ Modul: `imports.core` (doplněk)
 shpd-ds raw-fetch oldShipard-11111111111111 --dry-run   # jen párování a spojení
 shpd-ds raw-fetch oldShipard-11111111111111             # snímek i přílohy
 shpd-ds raw-fetch oldShipard-11111111111111 --att       # jen přílohy aktivního snímku
+shpd-ds raw-fetch oldShipard-11111111111111 --no-maps-refresh   # mapy nechat být
 ```
 
 Stáhne a načte snímek spárovaného zdroje převodu jedním příkazem
@@ -2307,8 +2308,18 @@ Stáhne a načte snímek spárovaného zdroje převodu jedním příkazem
 zdroje, zkontroluje spojení se zdrojem, nechá zdroj vyrobit balík, stáhne
 ho do privátního `tmp/raw-fetch/` zdroje dat, uklidí ho na zdroji, načte ho
 stejně jako [`raw-load`](#raw-load-balík---dry-run), stáhne přílohy do
-`raw/<kód>/att/` a zkontroluje je proti seznamu jako `raw-att-check`.
+`raw/<kód>/att/`, zkontroluje je proti seznamu jako `raw-att-check` a po
+novém snímku obnoví mapy zdroje jako
+[`import-maps-refresh`](#import-maps-refresh-kód---mapid---json) (D62).
 Stažený balík se smaže vždy, i po chybě.
+
+**Běh se zapisuje do evidence úloh** ([raw-layer.md](raw-layer.md)
+kap. 13.7, D58): z konzole s původem `cli` a uživatelem systému, takže ho
+ukáže tab Úlohy v detailu zdroje i stavový řádek. Pro zdroj smí běžet
+nejvýš jedna úloha — běh, který by se srazil s jinou, se odmítne.
+`--job=<id>` používá aplikace: příkaz převezme úlohu, kterou založila
+akce **Načíst nový snímek**; když převzít nejde, končí exit 1 a nic
+nestahuje. `--dry-run` se neeviduje.
 
 Odmítne (nic se nezmění): zdroj není spárovaný nebo párování neprojde
 kontrolou; zamčený zdroj; zdroj právě zpracovává jiný proces; přenos
@@ -2316,10 +2327,11 @@ neprojde kontrolou (nedostupný zdroj, zdroj není pro tento server povolený
 — chyba řekne, co pustit na zdrojovém serveru); zdroj dat `free` a zdroj
 s reálnými daty (D22). Chyba balení, stažení nebo načtení nechá
 **předchozí aktivní snímek**. Chyba příloh nový snímek nevrací — dotáhne
-je `--att`.
+je `--att`. Obnova map běh neshodí: zdroj bez konektoru je poznámka, chyba
+obnovy varování.
 
 Výstup: řádky průběhu s časem (i výstup baliče ze zdrojového serveru),
-souhrn snímku, kontrola příloh a trvání kroků. Exit **0** = hotovo
+souhrn snímku, kontrola příloh, výsledek obnovy map a trvání kroků. Exit **0** = hotovo
 a přílohy kompletní (nebo snímek seznam nemá), **1** = chyba nebo neúplné
 přílohy. Bez `--att` a `--dry-run` potřebuje admin přístup k databázi
 (`server.json`); přenos `sshGateway` potřebuje `ssh`, `rsync` a SSH
@@ -2329,6 +2341,8 @@ identitu serveru (`raw-ssh-key`).
 |------|--------|
 | `--att` | Jen stáhne a zkontroluje přílohy aktivního snímku; nový snímek nevyrobí |
 | `--dry-run` | Jen ověří párování a spojení se zdrojem; nic nezapíše a na zdroji se nebalí |
+| `--no-maps-refresh` | Po novém snímku mapy neobnovuje |
+| `--job=<id>` | Převezme úlohu založenou aplikací (id běžící úlohy z evidence); s `--dry-run` nejde |
 
 #### `raw-ssh-key`
 
@@ -3592,7 +3606,7 @@ Exit `0` balík hotový, `1` chyba, `2` špatné argumenty. Testy:
 
 Brána surové vrstvy pro automatický přenos snímku (#185 D49, D52, D53,
 [raw-layer.md](raw-layer.md) kap. 12); jejím klientem je
-[`shpd-ds raw-fetch`](#raw-fetch-kód---att---dry-run). Běží na **zdrojovém serveru** vedle
+[`shpd-ds raw-fetch`](#raw-fetch-kód---att---dry-run---no-maps-refresh---jobid). Běží na **zdrojovém serveru** vedle
 baliče — Python 3.8+ se standardní knihovnou, `rsync` a `rrsync`. Klíč
 serveru Nového Shipardu nedostane shell: řádek v `authorized_keys`
 (`restrict`, `command=`) ho pustí jen do režimu `serve`, který umí `hello`,

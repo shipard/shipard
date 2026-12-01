@@ -339,8 +339,14 @@ bankovní účet) založí hned.
 říká konektor daného systému; ten není součástí Shipardu a doplňuje ho
 správce serveru. Zdroj bez konektoru to ukáže v seznamu i v detailu.
 
-**Snímek zdroje nenahraješ z aplikace.** Načítá ho správce serveru
-z příkazové řádky; v aplikaci je vidět až výsledek.
+**Zdroj nenapojíš z aplikace.** Napojení zdroje převodu na vzdálený zdroj
+nastavuje správce serveru. Teprve u napojeného zdroje načteš nový snímek
+sám tlačítkem **Načíst nový snímek** (viz
+[Načtení nového snímku zdroje](import-dat/nacteni-snimku.md)); u zdroje bez
+napojení ho načítá správce serveru z příkazové řádky.
+
+**Běžící načtení snímku nejde zrušit** a nejde ani naplánovat, aby se
+snímek načítal sám v daný čas — spouští se ručně.
 
 **Návrhy jsou jen tři:** stejný kód v cíli, nepoužito v převáděném období
 a založit v cíli. AI cíl nenavrhuje a pravidla ani výjimky map zatím nejsou.

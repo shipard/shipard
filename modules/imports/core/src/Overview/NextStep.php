@@ -7,10 +7,15 @@ namespace Shipard\Module\Imports\Core\Overview;
 /**
  * Další krok převodu (#185 D40, task U2) — co má člověk u zdroje převodu
  * udělat teď. Pořadí případů je pořadí podmínek: platí první nesplněná
- * ({@see ConversionState::nextStep()}).
+ * ({@see ConversionState::nextStep()}). Před nimi stojí úloha načtení
+ * snímku (D61): běžící úloha a selhané nebo přerušené poslední načtení.
  */
 enum NextStep: string
 {
+    /** Pro zdroj právě běží úloha načtení snímku. */
+    case FetchRunning = 'fetchRunning';
+    /** Poslední načtení snímku selhalo nebo bylo přerušeno a od té doby žádné neproběhlo. */
+    case FetchFailed = 'fetchFailed';
     /** Zdroj nemá aktivní snímek. */
     case LoadSnapshot = 'loadSnapshot';
     /** Druh zdroje nemá ve zdroji dat konektor. */
@@ -30,7 +35,7 @@ enum NextStep: string
     public function tone(): string
     {
         return match ($this) {
-            self::LoadSnapshot, self::EnableConnector, self::ReloadSnapshot => 'warning',
+            self::FetchFailed, self::LoadSnapshot, self::EnableConnector, self::ReloadSnapshot => 'warning',
             self::Done => 'success',
             default => 'info',
         };
