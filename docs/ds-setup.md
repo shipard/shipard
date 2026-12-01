@@ -538,6 +538,14 @@ po zapnutí provisioningu.
 
 Vrstvu A (`language`, `country`) zapisuje `ds-create`, tedy krok před importem.
 
+**Režim převodu** (`conversion` v `main.json`, #185 D65) se pro Nastavení
+chová stejně jako `skipProvisioning`: `runProvisioners` provisionery
+nespouští, parametry se jen uloží a panel řekne, že referenční data založí
+převod dat. Parametry vrstvy C rozhodne převod sám — krok úvodního nastavení
+předvyplněný ze zdroje přijde v etapě 3 (D73). Po `ds-reset` i po akci
+Začít znovu parametry zůstávají (§ 7.1), referenční data se ale v režimu
+převodu znovu neseedují.
+
 ---
 
 ## 8. Fázování

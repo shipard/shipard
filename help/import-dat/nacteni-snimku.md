@@ -2,7 +2,7 @@
 title: Načtení nového snímku zdroje
 summary: Jak v detailu zdroje převodu načíst nový snímek původního systému tlačítkem — co se děje na pozadí, kde je vidět průběh a výsledek a co dělat, když načtení selže.
 keywords: [načtení snímku, načíst nový snímek, nový snímek zdroje, snímek zdroje převodu, stažení snímku, stáhnout snímek, aktualizovat snímek, obnovit data ze starého systému, načíst data z původního systému, jen přílohy, stažení příloh, přílohy snímku, ověřit spojení, kontrola spojení se zdrojem, úloha na pozadí, úloha převodu, úlohy převodu, průběh načítání, stavový řádek načítání snímku, načítání snímku běží, poslední úloha, úloha selhala, načtení selhalo, úloha přerušena, přerušeno, zrušit načítání, napojení na vzdálený zdroj, párování zdroje, tlačítko načíst nový snímek chybí, zdroje převodu, import dat, převod dat, převod z jiného systému]
-related: [import-dat/prevodni-mustek.md, co-shipard-umi.md, co-dnes-nejde.md, doplnky.md]
+related: [import-dat/zacit-znovu.md, import-dat/prevodni-mustek.md, co-shipard-umi.md, co-dnes-nejde.md, doplnky.md]
 modules: [imports.core]
 ---
 
@@ -62,8 +62,9 @@ bez napojení to **Další krok** říká a snímek do té doby načítá správ
 serveru ručně.
 
 **Dokud načtení běží, druhé nespustíš.** Pro jeden zdroj běží nejvýš
-jedna úloha. **Další krok** v detailu říká **Načítá se snímek** a tlačítko
-se vrátí, až úloha skončí.
+jedna úloha. **Další krok** v detailu říká **Běží úloha: Načtení snímku**
+a tlačítko se vrátí, až úloha skončí. Stejně načtení blokuje běžící akce
+**Začít znovu** (viz [Začít převod znovu](zacit-znovu.md)).
 
 **Načtení selhalo.** Štítek ze stavového řádku jen zmizí — chybu tam
 nehledej. Je v detailu zdroje: **Další krok** říká **načíst snímek
@@ -93,6 +94,7 @@ stav, kdo to spustil, jak dlouho to trvalo a výsledek nebo chyba.
 
 ## Souvisí
 
+- [Začít převod znovu](zacit-znovu.md)
 - [Převodní můstek účtů](prevodni-mustek.md)
 - [Co Shipard umí](../co-shipard-umi.md)
 - [Co Shipard dnes neumí](../co-dnes-nejde.md)

@@ -5,7 +5,9 @@ D38; zadání `tasks/import-maps-core.md`) a přehled převodu s úvodním
 nastavením (D40, D41; zadání `tasks/import-overview.md`), položka stavového
 řádku „Převod dat“ (D36, D42; zadání `tasks/import-status-item.md`)
 a převodní můstek účtů jako report (D43; zadání
-`tasks/import-account-bridge.md`). Žije v doplňku `imports.core` ([README](../modules/imports/core/README.md)).
+`tasks/import-account-bridge.md`), režim převodu zdroje dat a akce Začít
+znovu (D65, D71, D72; zadání `tasks/import-conversion-mode.md`, § 8). Žije
+v doplňku `imports.core` ([README](../modules/imports/core/README.md)).
 
 Surová vrstva drží snímek cizího systému. Převodník říká, **kam která hodnota
 zdroje patří**: konektor popíše, co zdroj má, obnova z toho založí mapy
@@ -321,25 +323,31 @@ s diagnostikou a AI.
 
 | Pořadí | Podmínka | Krok | Úroveň |
 |--------|----------|------|--------|
-| 1 | pro zdroj běží úloha načtení snímku | „Načítá se snímek“ s fází; průběh je ve stavovém řádku | `info` |
-| 2 | poslední načtení snímku selhalo nebo bylo přerušeno | hláška chyby a „spusť znovu akci **Načíst nový snímek**“ | `warning` |
-| 3 | zdroj nemá aktivní snímek | spárovaný zdroj: akce **Načíst nový snímek**; nespárovaný: napojení nastavuje správce serveru (`raw-source set`), do té doby ručně `shpd-ds raw-load`; nepoužitelné párování: důvod vypíše `raw-source list` | `warning` |
-| 4 | druh zdroje nemá konektor | zapnout modul konektoru | `warning` |
-| 5 | snímek neprošel vymazáním tajemství (`redacted` je `NULL`, D39) | načíst nový balík | `warning` |
-| 6 | není zvolený první rok | akce **Úvodní nastavení** | `info` |
-| 7 | mapy nejsou aktuální | akce **Obnovit mapy** | `info` |
-| 8 | položky čekají na rozhodnutí | „Rozhodnout položky map (N)“ s počty podle druhu návrhu a jmény hromadných akcí | `info` |
-| 9 | nic z toho | „Mapy jsou rozhodnuté“ | `success` |
+| 1 | pro zdroj běží úloha na pozadí (načtení snímku, Začít znovu) | „Běží úloha: <druh>“ s fází; průběh je ve stavovém řádku | `info` |
+| 2 | poslední Začít znovu selhalo nebo bylo přerušeno | „Začít znovu se nedokončilo — zdroj dat může být neúplný. Spusť akci znovu.“ | `warning` |
+| 3 | poslední načtení snímku selhalo nebo bylo přerušeno | hláška chyby a „spusť znovu akci **Načíst nový snímek**“ | `warning` |
+| 4 | zdroj nemá aktivní snímek | spárovaný zdroj: akce **Načíst nový snímek**; nespárovaný: napojení nastavuje správce serveru (`raw-source set`), do té doby ručně `shpd-ds raw-load`; nepoužitelné párování: důvod vypíše `raw-source list` | `warning` |
+| 5 | druh zdroje nemá konektor | zapnout modul konektoru | `warning` |
+| 6 | snímek neprošel vymazáním tajemství (`redacted` je `NULL`, D39) | načíst nový balík | `warning` |
+| 7 | není zvolený první rok | akce **Úvodní nastavení** | `info` |
+| 8 | mapy nejsou aktuální | akce **Obnovit mapy** | `info` |
+| 9 | položky čekají na rozhodnutí | „Rozhodnout položky map (N)“ s počty podle druhu návrhu a jmény hromadných akcí | `info` |
+| 10 | nic z toho | „Mapy jsou rozhodnuté“ | `success` |
 
-- **Kroky 1 a 2** čtou poslední úlohu načtení snímku z evidence úloh
-  (D61, `ConversionStatus::$lastFetch`). Selhaná nebo přerušená úloha
-  varuje jen do dalšího načtení — je to poslední úloha, takže po ní žádná
-  úspěšná není. Ve stavovém řádku chyba není: není to stav prostředí.
+- **Kroky 1 až 3** čtou evidenci úloh (D61, D72). Krok 1 je úloha, která
+  pro zdroj právě běží, ať je jakéhokoli druhu
+  (`ConversionStatus::$runningJob`). Kroky 2 a 3 čtou poslední úlohu svého
+  druhu (`restart`, `fetch`): selhaná nebo přerušená varuje jen do dalšího
+  běhu téhož druhu — je to poslední úloha, takže po ní žádná úspěšná není.
+  Nedokončené Začít znovu má přednost: zdroj dat může být napůl smazaný.
+  Ve stavovém řádku chyba není: není to stav prostředí.
 
 - **Mapy jsou aktuální**, když má řádek každá mapa konektoru a žádná není
   neaktuální. Neaktuální je mapa bez obnovy, se statistikou za jiné období
   (`period_from` ≠ `convert_from`), nebo obnovená dřív, než se načetl
-  dnešní aktivní snímek (`refreshed_at` < `loaded_at`). Mapa, kterou
+  dnešní aktivní snímek (`refreshed_at` < `loaded_at`). Bez obnovy jsou
+  i mapy po resetu zdroje dat — Začít znovu jim čas obnovy smaže
+  (`MapStore::markStale()`, § 8). Mapa, kterou
   konektor už nedefinuje, krok neblokuje.
 - **Do rozhodnutí se nepočítají** mapy s politikou `skip` (vypnutá dimenze
   by k „rozhodnuto“ nikdy nedošla) ani položky s `present = 0` (hodnota ve
@@ -416,8 +424,9 @@ dokud rok není zvolený, potom Obnovit mapy.
 ### Stavový řádek — „Převod dat“ (D36, D42)
 
 Dokud ve zdroji dat probíhá převod, ukazuje stavový řádek položku
-**Převod dat**. Kdo zdroj dat testuje, z ní ví, že převedená data nejsou
-trvalá a nastavení ano. Doplněk ji dodává bodem rozšíření `statusItems`
+**Převod dat**. Kdo zdroj dat testuje, z ní ví, že data zdroje dat nejsou
+trvalá. Že „nastavení zůstává“, text neslibuje: přežití přestavby je
+vlastnost řádku, ne druhu dat (D71). Doplněk ji dodává bodem rozšíření `statusItems`
 ([modules.md](modules.md) kap. 5 → Pole `statusItems`, #128) — poskytovatel
 `Status\ConversionStatusProvider`, jádro se kvůli ní nemění.
 
@@ -427,7 +436,7 @@ trvalá a nastavení ano. Doplněk ji dodává bodem rozšíření `statusItems`
 | skupina, tón, pořadí | `dataSource`, `info`, `order` 30 (za stavy jádra) |
 | ikona | `cloud-download` (stejná jako sekce Import dat) |
 | štítek | Převod dat / Data conversion |
-| text v bublině | probíhá převod z jiného systému (kód zdroje, u více zdrojů jejich počet); data převzatá ze zdroje se při převodu obnovují a ruční změny se při další přestavbě ztratí; **nastavení** (účtový rozvrh, střediska, bankovní účty, fiskální roky) zůstává |
+| text v bublině | probíhá převod z jiného systému (kód zdroje, u více zdrojů jejich počet); data zdroje dat se při převodu přestavují a ruční změny v nich se ztratí. **V režimu převodu** navíc: správce může zdroj dat začít znovu a zůstanou jen uživatelé, nastavení zdroje dat a rozhodnutí převodu (`conversion.text.restart`) |
 | akce | jen správce: `open_viewer` na `imports.core.sources` — při jednom zdroji s `recordId` (rovnou přehled převodu), při více zdrojích seznam |
 
 - **Převod probíhá**, když má zdroj dat aspoň jeden **otevřený zdroj
@@ -455,7 +464,7 @@ poskytovatel `Status\ImportJobsStatusProvider`.
 |-----------|---------|
 | `id` | `imports.core.jobs` |
 | skupina, tón, pořadí | `jobs`, `info`, `order` 10 |
-| štítek | Načítání snímku / Načítání příloh; u více úloh „Úlohy převodu (N)“ |
+| štítek, ikona | podle druhu úlohy: Načítání snímku / Načítání příloh (`cloud-download`), Začíná se znovu (`refresh`); u více úloh „Úlohy převodu (N)“ |
 | text v bublině | kód zdroje, fáze (číselník `imports.core.jobPhases`), kdo a kdy úlohu spustil; při stahování „Staženo X z Y“ |
 | `progress` | `{done, total}` v bajtech — jen ve fázi `package` nebo `attachments` a jen se známým celkem |
 | akce | `open_viewer` na detail zdroje, u více úloh na seznam zdrojů |
@@ -547,13 +556,78 @@ s konektorem `testSystem` (1 500 účtů, 900 000 řádků deníku, z toho
 300 000 ve zvoleném roce): rok 0,7 s, čtvrtletí 0,4 s, měsíc 0,2 s. Na
 skutečném zdroji rozhoduje dotaz konektoru v `accountTurnovers()`.
 
-## 8. Vztah k přestavbě
+## 8. Režim převodu, přestavba a Začít znovu
 
-`ds-reset` maže tabulky mimo `keepOnReset`. Zůstává evidence surové vrstvy
-i mapy s položkami; surové databáze a `raw/` nejsou tabulkami zdroje dat.
-Po přestavbě se cílové záznamy založí znovu s jinými id — reference `@klíč`
-v mapách na ně ukazují dál. Položka, jejíž cíl po přestavbě neexistuje, ho
-v seznamu ukáže červeně.
+### Režim převodu (D65)
+
+Cílový zdroj dat převodu má být čistý výstup převodu. Proto běží
+v **režimu převodu** — příznak `conversion` v `config/main.json`
+(`shpd-server ds-create --conversion`, `shpd-ds ds-conversion on | off`,
+[cli.md](cli.md)):
+
+- `ds-upgrade` zakládá jen schéma a systémové věci (AI, pravidla pošty,
+  druhy míst, provisionery modulů). Referenční data — jednotky, druhy
+  položek, rozvrh **včetně systémových účtů**, saldokonta, fiskální roky,
+  období DPH, číselné řady — nezakládá; založí je oblasti převodu (etapa 3,
+  D67, D69). Nevznikají ani výjimky importu 1:1, které pod
+  `skipProvisioning` běží vždy.
+- Nastavení zdroje dat provisionery nespouští; parametry vrstvy C se jen
+  uloží.
+- Zdroj dat jde resetovat i na produkčním serveru.
+
+Režim říká jádro (`DataSourceConfig::isConversion()`, `provisioningMode()`),
+doplněk ho jen čte. `skipProvisioning` zůstává pro import 1:1 runnerem
+starého Shipardu. Režim končí příkazem `ds-conversion off`; akce Dokončit
+převod přijde v etapě 3.
+
+### Co přežije přestavbu (D71)
+
+Přežití přestavby je **vlastnost řádku**: řádek s původem patří převodníku,
+řádek bez původu lidem. Původ záznamu (`source_kind`, `source_ref`) přijde
+v etapě 2 (D70) a nástroje Převést znovu a Reset oblasti v etapě 3 (D72).
+Dřívější rozdělení „nastavení × převedená data“ a `--keep` tabulek
+nastavení (D29) neplatí.
+
+### Začít znovu (D72)
+
+Akce **Začít znovu** na zdroji převodu (`Actions\RestartAction`, id
+`restart`, jen správce) vrátí zdroj dat do čistého stavu. Spouští úlohu na
+pozadí druhu `restart` — odpojený `shpd-ds import-restart <kód> --job=<id>`
+([raw-layer.md](raw-layer.md) kap. 13.7):
+
+| Fáze | Co dělá |
+|------|---------|
+| `reset` | `Core\DataSource\DataSourceReset` — stejná pravidla jako `ds-reset`. Zůstane, co moduly drží v `keepOnReset`: uživatelé, nastavení, AI a evidence převodu (zdroje, snímky, mapy s položkami a rozhodnutími, úlohy). Surové databáze a `raw/` nejsou tabulkami zdroje dat. Mapy všech zdrojů se označí jako neaktuální |
+| `upgrade` | `ds-upgrade` ve stejném procesu — v režimu převodu jen schéma |
+| `maps` | obnova map zdroje jako po novém snímku (D62); bez aktivního snímku nebo konektoru se přeskočí s poznámkou |
+
+- **Nabízí se** jen v režimu převodu, u otevřeného (nezamčeného) zdroje,
+  pro který neběží úloha, a kde zdroj dat má evidenci úloh. Třída dat
+  (`realCopy`) ani režim serveru nerozhodují — mazat z aplikace dovoluje
+  jen režim převodu, a proto to jde i na produkci.
+- **Dialog** (varianta `danger`) říká, co se stane: kolik tabulek
+  a přibližně řádků se smaže (z `DataSourceReset::plan()`
+  a `estimateRows()`), co zůstane, že se schéma založí bez výchozích dat
+  a mapy se obnoví, že cíle rozhodnutých položek zaniknou a že akce běží na
+  pozadí. Vyžaduje zaškrtnutí „Rozumím, že se data zdroje dat smažou“ —
+  ověřuje ho provedení akce (dialog akcí povinný checkbox neumí).
+- **Úloha drží zámek zdroje převodu** od převzetí po zápis výsledku, takže
+  souběžně nejde načíst snímek. Fáze `reset` a `upgrade` běží navíc pod
+  zámkem upgradu zdroje dat: cron rozpracovaný zdroj dat přeskočí a nepotká
+  se s ním změna modulů. Údržbový režim zdroje dat úloha nezapíná — zdroj
+  dat je během ní krátce nepoužitelný.
+- **Výsledek** je v detailu zdroje (Poslední úloha, tab Úlohy): `done` se
+  souhrnem (počet smazaných tabulek, výsledek obnovy map). Selhání ve fázi
+  `reset` nebo `upgrade` nechá zdroj dat neúplný — úloha končí `failed`
+  a „Další krok“ říká spustit akci znovu. Nepovedená obnova map úlohu
+  neshodí; mapy zůstanou neaktuální a „Další krok“ nabídne Obnovit mapy.
+- Evidence úloh je po zdrojích (D59), proto úloha patří zdroji převodu, ze
+  kterého ji správce spustil — reset se ale týká celého zdroje dat.
+
+Po resetu se cílové záznamy založí znovu s jinými id — reference `@klíč`
+v mapách na ně ukazují dál. Dokud oblasti, Převést a Převést znovu
+nepřijdou (etapa 3), zůstanou cíle rozhodnutých položek map po Začít znovu
+nezaložené a seznam položek je ukáže červeně.
 
 ## 9. Testy
 

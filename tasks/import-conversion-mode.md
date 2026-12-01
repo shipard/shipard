@@ -1,6 +1,6 @@
 # Task: Převod — režim převodu zdroje dat a „Začít znovu“ z aplikace
 
-**Stav:** naplánováno — #185 D65, D72 (etapa 1)
+**Stav:** částečně — 2026-12-01, #185 D65, D71, D72 (etapa 1): kód, testy, dokumentace a nápověda hotové; zbývá ověření člověkem na dev serveru nad zdrojem `realCopy` (oddíl Ověření na dev serveru)
 
 **Issue:** #185 (D29, D59–D62, D65, D71, D72)
 
@@ -52,7 +52,7 @@ starého Shipardu).
     `DoctorCommand.php` (`enableReset`)
   - `src/Api/Controller/SetupController.php` (`runProvisioners()`)
 - kód — imports.core:
-  - `Jobs/` (`Job`, `JobLog`, `JobSpawner`, `FetchJobRun`)
+  - `Jobs/` (`Job`, `JobLog`, `JobSpawner`, `FetchJobRun` — od tohoto tasku `JobRun`)
   - `Actions/ImportActionBase.php`, `FetchActionBase.php`,
     `FetchSnapshotAction.php`
   - `Command/RawFetchCommand.php`, `Maps/MapRefresher.php`,
@@ -296,6 +296,58 @@ neříká, jestli smí aplikace mazat — to rozhoduje režim převodu.
   `modules: [imports.core]`): kdy akci použít, co zůstane a co se smaže,
   kde je průběh a co dělat při chybě. Pak `python3 scripts/help-index.py`.
 
+## Upřesnění při implementaci
+
+- **U1 — mock konfigurace výčet nevrací.** PHPUnit pro metodu s návratovým
+  typem výčtu výchozí hodnotu nevyrobí. Testy, které mockují
+  `DataSourceConfig` a pouštějí `ds-upgrade`, proto `provisioningMode()`
+  stubují výslovně. Proč smí `ds-reset` na produkci, říká jedno místo
+  `DataSourceConfig::productionResetReason()` (`conversion mode` /
+  `enableReset` / `null`) — čte ho `ds-reset`, `doctor` i `ds-conversion show`.
+- **U2 — nález na prázdném zdroji dat: žádný.** Ověřeno 2026-12-01 na
+  dočasném volném zdroji dat `96n3-e` (`ds-create --conversion`, po ověření
+  smazaný): `ds-upgrade` doběhl s řádkem `[CONVERSION]`, přihlášení,
+  dashboard, Přehled firmy, stavový řádek, checklist nastavení, všechny
+  stránky Nastavení a všech 63 viewerů hlavní navigace a Nastavení (meta
+  i řádky, včetně sekce Import dat) vracejí 200; v logu serveru žádná chyba.
+- **U4 — `ds-list`:** sloupec `Conversion` je poslední (za `Server AI`),
+  většinou prázdný; v `--json` klíč `conversion`. `ds-conversion show`
+  doplněk nejmenuje (jádro o doplňku neví).
+- **U5 — `DataSourceReset`:** odhad řádků je zvlášť (`estimateRows()`), aby
+  ho `ds-reset` nevolal. Mazání souborů příloh nově **nesestupuje do
+  symbolických odkazů** — odkaz smaže, jeho cíl nechá (dřív by smazalo
+  obsah cíle). Jinak se chování `ds-reset` nemění.
+- **U6 — `FetchJobRun` → `JobRun`:** běh úlohy v evidenci je obecný
+  (parametr druhu), `raw-fetch` i `import-restart` ho sdílejí.
+- **U6 — zámek upgradu zdroje dat** (nad rámec zadání): fáze `reset`
+  a `upgrade` běží pod `DataSourceUpgradeLock`. Cron zdroj dat po tu dobu
+  přeskočí a s resetem se nepotká změna modulů; `ds-upgrade` v něm běží
+  znovuvstupně.
+- **U6 — mapy po resetu:** `MapStore::markStale()` smaže čas obnovy map
+  **všech** zdrojů převodu (reset se týká celého zdroje dat). Nepovedená
+  obnova tak sama dává „Další krok: obnovit mapy“ — bez zvláštního pravidla.
+- **U6 — souhrn úlohy je v `message`, anglicky** (počet tabulek, výsledek
+  map) — stejně jako poznámky načtení snímku. Evidence má strukturovaný
+  výsledek jen pro snímek; schéma se neměnilo. Nápověda to říká.
+- **U6 — `import-restart` navíc odmítne** zamčený zdroj, zdroj mimo
+  evidenci a zdroj dat bez evidence úloh. Odmítnutý dotaz končí `Aborted.`
+  a exit 0 jako u `ds-reset`; úloha se zakládá až po potvrzení.
+- **U7 — zaškrtnutí ověřuje provedení akce.** Dialog akcí povinný checkbox
+  neumí a chybu u checkboxu nekreslí; nezaškrtnuto = chyba formuláře.
+  Jádro se kvůli doplňku neměnilo. Dialog má tři upozornění (co se smaže
+  a co zůstane; co bude potom; běh na pozadí), ne jedno.
+- **U8 — další krok:** `NextStep::FetchRunning` → `JobRunning` („Běží
+  úloha: <druh>“), nový `RestartFailed` hned za ním — před selhaným
+  načtením snímku. Text nedokončeného Začít znovu je bez hlášky chyby; ta
+  je ve skupině Poslední úloha.
+- **Ověření naostro na volném zdroji dat** (2026-12-01, `96n3-e`): akce
+  Začít znovu v procesu se skutečným odpojeným `shpd-ds import-restart` —
+  dialog s počty z plánu (72 tabulek), bez zaškrtnutí chyba, úloha prošla
+  fázemi `reset` → `upgrade` → `maps` a skončila `done`; datové tabulky se
+  založily znovu, uživatelé a evidence převodu zůstaly; detail zdroje přes
+  HTTP ukázal Poslední úlohu a tab Úlohy. `ds-conversion off` + `ds-upgrade`
+  doplnily výchozí data.
+
 ## Mimo rozsah
 
 - oblasti, Převést, Převést znovu, Reset oblasti a Naplnit automaticky
@@ -379,17 +431,17 @@ Dělá člověk, protože jde o mutaci zdroje `realCopy`:
 
 ## Hotovo když
 
-- [ ] režim převodu v `main.json`, `ds-upgrade` v něm nezakládá
+- [x] režim převodu v `main.json`, `ds-upgrade` v něm nezakládá
   referenční data ani výjimky importu 1:1, Nastavení provisionery
   nespouští
-- [ ] `ds-create --conversion` a `ds-conversion show/on/off`, `ds-list`
+- [x] `ds-create --conversion` a `ds-conversion show/on/off`, `ds-list`
   a `doctor` režim ukazují
-- [ ] `ds-reset` jde na produkci v režimu převodu, jinak se jeho chování
+- [x] `ds-reset` jde na produkci v režimu převodu, jinak se jeho chování
   nemění
-- [ ] Začít znovu z aplikace jako úloha `restart`: reset, `ds-upgrade`,
+- [x] Začít znovu z aplikace jako úloha `restart`: reset, `ds-upgrade`,
   obnova map, průběh ve stavovém řádku, výsledek v detailu, selhání
   v dalším kroku
-- [ ] text položky „Převod dat“ odpovídá D71
-- [ ] testy prochází, dokumentace, nápověda a hlavička tasku
+- [x] text položky „Převod dat“ odpovídá D71
+- [x] testy prochází, dokumentace, nápověda a hlavička tasku
   aktualizované
 - [ ] ověření na dev serveru (člověk)

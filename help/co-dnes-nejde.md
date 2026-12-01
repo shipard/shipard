@@ -331,7 +331,7 @@ převod z jiného systému: v sekci **Import dat** rozhodneš, kam která hodnot
 zdroje patří (**Zdroje převodu**, **Mapy**, **Položky map**).
 
 **Data se zatím nepřevádějí.** Osoby, doklady ani počáteční stavy z map
-nevzniknou — převod sám, jeho náhled a přestavba zdroje dat přijdou později.
+nevzniknou — převod sám a jeho náhled přijdou později.
 Schválení návrhu **Založit v cíli** ale záznam v číselníku (středisko,
 bankovní účet) založí hned.
 
@@ -344,6 +344,15 @@ nastavuje správce serveru. Teprve u napojeného zdroje načteš nový snímek
 sám tlačítkem **Načíst nový snímek** (viz
 [Načtení nového snímku zdroje](import-dat/nacteni-snimku.md)); u zdroje bez
 napojení ho načítá správce serveru z příkazové řádky.
+
+**Po Začít znovu se rozhodnuté záznamy nezaloží samy.** Tlačítko **Začít
+znovu** smaže data zdroje dat a rozhodnutí v mapách nechá (viz
+[Začít převod znovu](import-dat/zacit-znovu.md)). Záznamy, na které
+rozhodnutí ukazovala, se ale znovu nezaloží — seznam **Položky map** je
+ukazuje červeně, dokud je nezaložíš znovu. Zdroj dat po akci nemá ani
+jednotky, číselné řady, účty a saldokonta; jejich založení převodem přijde
+později. Převod se nedá z aplikace ani ukončit — režim převodu zapíná
+a vypíná správce serveru.
 
 **Běžící načtení snímku nejde zrušit** a nejde ani naplánovat, aby se
 snímek načítal sám v daný čas — spouští se ručně.

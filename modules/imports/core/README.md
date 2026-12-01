@@ -99,6 +99,7 @@ Všechny v `shpd-ds`, jen se zapnutým doplňkem. Popis v
 | `raw-ssh-key` | Veřejný SSH klíč serveru; když chybí, vyrobí ho — nikdy nepřepíše |
 | `raw-remote-check <alias>` | `hello` na bráně zdrojového serveru: verze, jméno klienta, povolené zdroje |
 | `import-maps-refresh <kód> [--map=<id>] [--json]` | Obnoví mapy zdroje z aktivního snímku a konektoru — položky, statistika, návrhy |
+| `import-restart <kód> [--job=<id>] [--yes]` | **Začít znovu** — jen v režimu převodu: reset zdroje dat, `ds-upgrade` a obnova map jako úloha v evidenci (exit 0 / 1) |
 
 `raw-load`, `raw-drop` a `raw-fetch` (bez `--att` a `--dry-run`) potřebují
 admin přístup k databázi (`server.json`) — jsou to první příkazy `shpd-ds`
@@ -146,8 +147,9 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Transport\Ssh\RelayedProcess` | Podproces s argv: stdin ze souboru, stdout zachycený (a po úsecích do callbacku), stderr po řádcích jako průběh |
 | `Transport\Ssh\RsyncProgress` | Parser řádku `rsync --info=progress2` — přenesené bajty |
 | `Jobs\JobLog`, `Job`, `JobConflict` | **Evidence úloh převodu** — jediný zápis `imports_core_jobs`; odvozený stav *Přerušeno*, nejvýš jedna běžící úloha na zdroj |
-| `Jobs\FetchJobRun`, `JobRunRefused` | Jeden běh `raw-fetch` v evidenci: převzetí nebo založení řádku, zámek zdroje od převzetí po výsledek |
-| `Jobs\JobSpawner` | Odpojený `shpd-ds raw-fetch <kód> --job=<id>` z requestu, výpis do `imports-jobs.log` |
+| `Jobs\JobRun`, `JobRunRefused` | Jeden běh úlohy (`raw-fetch`, `import-restart`) v evidenci: převzetí nebo založení řádku, zámek zdroje od převzetí po výsledek |
+| `Jobs\JobSpawner` | Odpojený `shpd-ds raw-fetch <kód> --job=<id>` nebo `import-restart <kód> --job=<id>` z requestu, výpis do `imports-jobs.log` |
+| `Command\ImportRestartCommand`, `Actions\RestartAction` | **Začít znovu** (#185 D72): úloha `restart` — reset (`Core\DataSource\DataSourceReset`), `ds-upgrade`, obnova map; akce jen v režimu převodu |
 | `Maps\MapStore` | Jediný zápis map a položek mimo formulář |
 | `Maps\MapRefresher` | Obnova map: položky, statistika v období, návrhy; rozhodnutí nepřepisuje |
 | `Maps\ProposalRules` | Co je rozhodnutí a jaký návrh dostane položka bez něj |
@@ -193,7 +195,7 @@ Vlastní sekce postranního panelu (`navSections`), jen pro správce zdroje dat:
 
 | Viewer | Akce záznamu |
 |--------|--------------|
-| Zdroje převodu | Úvodní nastavení (dialog), Obnovit mapy, Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“ napříč mapami |
+| Zdroje převodu | Načíst nový snímek, Začít znovu (jen v režimu převodu), Ověřit spojení, Úvodní nastavení (dialog), Obnovit mapy, Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“ napříč mapami |
 | Mapy | Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“ |
 | Položky map | Schválit, Nepřevádět, Zrušit rozhodnutí |
 
@@ -201,10 +203,20 @@ Detail zdroje převodu je **přehled převodu**: upozornění „Další krok“
 souhrn stavu a taby Roky, Mapy a Snímky — `docs/import-converter.md` § 7.
 
 **Stavový řádek.** Dokud má zdroj dat otevřený zdroj převodu s aktivním
-snímkem, vidí každý přihlášený položku **Převod dat** (#185 D36, D42):
-převedená data se při převodu obnovují, nastavení zůstává. Akci do přehledu
-převodu má jen správce. Zamčený zdroj a zdroj po `raw-drop` položku nedrží
+snímkem, vidí každý přihlášený položku **Převod dat** (#185 D36, D42, D71):
+data zdroje dat se při převodu přestavují a ruční změny v nich se ztratí;
+v režimu převodu navíc, že správce může zdroj dat začít znovu. Akci do
+přehledu převodu má jen správce. Zamčený zdroj a zdroj po `raw-drop` položku nedrží
 — `docs/import-converter.md` § 7 → Stavový řádek.
+
+**Režim převodu a Začít znovu** (#185 D65, D72). Cílový zdroj dat převodu
+běží v režimu převodu (`conversion` v `main.json` — `shpd-server ds-create
+--conversion`, `shpd-ds ds-conversion`): `ds-upgrade` v něm zakládá jen
+schéma a systémové věci. Akce **Začít znovu** na zdroji převodu spustí
+úlohu `restart` — reset zdroje dat, `ds-upgrade` a obnovu map; zůstanou
+uživatelé, nastavení, AI a evidence převodu. Doplněk režim jen čte
+(`DataSourceConfig::isConversion()`), reset dělá služba jádra —
+`docs/import-converter.md` § 8.
 
 **Čas obnovy map.** Obnova běží synchronně (příkaz, akce i uložení prvního
 převáděného roku); úloha na pozadí přijde s přestavbou (D37). Změřeno
@@ -305,6 +317,11 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
   místo `shpd-ds`) a čeká na konec úlohy v evidenci; zabitý proces musí
   dát *Přerušeno*. Akce v něm běží **bez `PATH`** jako v requestu PHP-FPM
   (D64) — s `PATH` konzole by test chybějící klient databáze neodhalil.
+  `RestartJobTest` pouští `import-restart` i akci **Začít znovu**
+  s odpojeným procesem (spouštěč `tests/Fixtures/raw/import-restart-job.php`)
+  — **skutečný reset v testech neběží**, smazal by sdílený zdroj dat:
+  příkaz dostává švem `DataSourceReset` nad falešnou databází
+  (`RecordingResetConnection`) a `ds-upgrade` jen zaznamená.
   Potřebují zdroj dat třídy `free` se zapnutým doplňkem a admin přístup
   k databázi (`tests/Integration/README.md`).
 - `scripts/raw-pack/tests/` — čisté funkce baliče a brána
@@ -313,7 +330,8 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
 
 ## Co přijde
 
-Převod dat (osoby, doklady, počáteční stavy), přestavba zdroje dat a náhled
+Převod dat (osoby, doklady, počáteční stavy) po oblastech, Převést znovu
+a Reset oblasti, původ záznamu, Dokončit převod a náhled
 převodu jako úlohy na pozadí, obraty účtů v konektoru starého Shipardu
 (privátní modul), AI návrhy do map, pravidla
 a výjimky map, vlastní obrazovky přehledu, převzetí příloh hardlinkem do

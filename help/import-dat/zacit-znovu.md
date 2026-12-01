@@ -1,0 +1,107 @@
+---
+title: Začít převod znovu
+summary: Jak tlačítkem Začít znovu vrátit zdroj dat, do kterého převádíš z jiného systému, do čistého stavu — co se smaže, co zůstane, kde je vidět průběh a co dělat, když se akce nedokončí.
+keywords: [začít znovu, začít převod znovu, převod od začátku, začít od nuly, vyčistit zdroj dat, smazat převedená data, smazat data převodu, reset zdroje dat, resetovat zdroj dat, vymazat zdroj dat, čistý zdroj dat, opakovat převod, zkusit převod znovu, režim převodu, zdroj dat v režimu převodu, co zůstane po začít znovu, zůstanou rozhodnutí, zůstanou mapy, mapy po resetu, položky map červeně, cíl položky neexistuje, začíná se znovu, mazání dat, zakládání schématu, začít znovu se nedokončilo, zdroj dat může být neúplný, tlačítko začít znovu chybí, úloha na pozadí, úloha převodu, zdroje převodu, import dat, převod dat, převod z jiného systému]
+related: [import-dat/nacteni-snimku.md, import-dat/prevodni-mustek.md, co-shipard-umi.md, co-dnes-nejde.md, doplnky.md]
+modules: [imports.core]
+---
+
+# Začít převod znovu
+
+Tlačítko **Začít znovu** v detailu zdroje převodu vrátí zdroj dat, do
+kterého převádíš, do čistého stavu. **Smaže všechna jeho data** — doklady,
+osoby, položky, číselníky, účty i přílohy — a nechá jen to, co potřebuješ
+k novému začátku. Co jsi v mapách rozhodl, zůstává.
+
+Sekce **Import dat** je **doplněk** a vidí ji jen administrátor. Zapíná se
+v **Nastavení aplikace → Aplikace → Doplňky** (viz
+[Doplňky — zapnutí a vypnutí](../doplnky.md)).
+
+## Kdy to potřebuješ
+
+- Zkoušíš převod a chceš ho pustit znovu nad prázdným zdrojem dat.
+- Ve zdroji dat zůstala data z dřívějších pokusů nebo z ručního zkoušení
+  a nechceš je do převodu míchat.
+
+Akce je jen pro zdroj dat **v režimu převodu** — tedy pro zdroj dat, který
+je cílem převodu z jiného systému. Režim zapíná a po dokončení převodu
+vypíná **správce serveru**; z aplikace to nejde.
+
+## Co zůstane a co se smaže
+
+**Zůstanou:**
+
+- uživatelé a jejich přihlášení,
+- nastavení zdroje dat,
+- nastavení AI,
+- vše ze sekce **Import dat**: zdroje převodu, jejich snímky, mapy
+  s položkami a tvými rozhodnutími a historie úloh.
+
+**Smaže se všechno ostatní** — veškerá data zdroje dat včetně příloh.
+Nejde to vrátit.
+
+Zdroj dat se pak založí znovu **bez výchozích dat**: nejsou v něm jednotky,
+druhy položek, číselné řady, účty ani saldokonta. Ta mají vzniknout
+převodem.
+
+## Postup
+
+1. Otevři **Import dat → Zdroje převodu** a vyber zdroj.
+2. Klikni na **Začít znovu**.
+3. V okně **Začít převod znovu** si přečti, kolik tabulek a přibližně
+   kolik řádků se smaže.
+4. Zaškrtni **Rozumím, že se data zdroje dat smažou** a potvrď tlačítkem
+   **Začít znovu**.
+5. Objeví se oznámení **Začít znovu běží na pozadí** a ve stavovém řádku
+   dole štítek **Začíná se znovu**. Kliknutím na něj uvidíš fázi —
+   **mazání dat**, **zakládání schématu** a **obnova map** — a kdo a kdy
+   akci spustil.
+6. Až štítek zmizí, otevři detail zdroje znovu. V záložce **Přehled** je
+   skupina **Poslední úloha** s úlohou **Začít znovu** a stavem **Hotovo**.
+   Ve výsledku je počet smazaných tabulek a jak dopadla obnova map.
+
+Akce trvá obvykle desítky sekund až minuty. **Zdroj dat je mezitím krátce
+nepoužitelný** — ostatním uživatelům můžou obrazovky hlásit chybu. Spouštěj
+ji, když ve zdroji dat nikdo nepracuje.
+
+## Na co narazíš
+
+**Tlačítko Začít znovu v detailu není.** Nabízí se jen ve zdroji dat
+v režimu převodu, u zdroje převodu, který není zamčený, a když pro něj
+neběží jiná úloha (například načítání snímku). Režim převodu zapíná
+správce serveru.
+
+**Bez zaškrtnutí se nic nestane.** Okno vrátí chybu **Potvrď, že rozumíš
+tomu, že se data zdroje dat smažou** a nic se nesmaže.
+
+**Položky map jsou po akci červené.** Rozhodnutí v mapách zůstala, ale
+záznamy, na které ukazovala (středisko, bankovní účet, účet), se smazaly
+s ostatními daty. Seznam **Položky map** takový cíl ukáže červeně. Záznamy
+zatím znovu nevzniknou samy — viz [Co dnes nejde](../co-dnes-nejde.md).
+
+**Další krok říká „spustit Začít znovu ještě jednou“.** Akce se nedokončila
+— selhala, nebo její proces zmizel (stav **Přerušeno**, například při
+restartu serveru). **Zdroj dat může být neúplný**: část dat je smazaná
+a zbytek ještě nemusí být založený. Spusť **Začít znovu** ještě jednou.
+Když selže i podruhé, předej hlášku ze skupiny **Poslední úloha** správci
+serveru.
+
+**Další krok říká „obnovit mapy“.** Akce doběhla, jen se na jejím konci
+nepovedlo obnovit mapy. Spusť **Obnovit mapy**. Zdroj bez snímku mapy
+nemá — tam je dalším krokem načtení snímku.
+
+**Dokud akce běží, nenačteš snímek** a naopak. Pro jeden zdroj běží nejvýš
+jedna úloha; **Další krok** říká **Běží úloha: Začít znovu**.
+
+**Běžící akci nejde zrušit.** Počkej, až doběhne.
+
+**Výsledek je anglicky.** Souhrn úlohy ve skupině **Poslední úloha**
+a v záložce **Úlohy** (počet smazaných tabulek, obnova map) i hláška chyby
+jsou zatím jen anglicky.
+
+## Souvisí
+
+- [Načtení nového snímku zdroje](nacteni-snimku.md)
+- [Převodní můstek účtů](prevodni-mustek.md)
+- [Co Shipard umí](../co-shipard-umi.md)
+- [Co dnes nejde](../co-dnes-nejde.md)

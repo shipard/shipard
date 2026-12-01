@@ -872,8 +872,19 @@ akce „Načíst nový snímek“ ─▶ JobLog::start() ─▶ JobSpawner
                               takeOver() ─ phase() / progress() … ─ finish(done | failed)
 ```
 
-**Evidence `imports_core_jobs`** je obecná — dnes druh `fetch`, později
-přestavba a náhled (D37). Jediný zápis je `Jobs\JobLog`:
+**Evidence `imports_core_jobs`** je obecná. Jediný zápis je `Jobs\JobLog`;
+druhy úloh (`imports.core.jobKinds`, `Job::KINDS`):
+
+| Druh | Režimy | Fáze | Příkaz |
+|------|--------|------|--------|
+| `fetch` — Načtení snímku | `snapshot`, `attachments` | `check`, `package`, `load`, `attachments`, `attachmentsCheck`, `maps` | `raw-fetch <kód> --job=<id> [--att]` |
+| `restart` — Začít znovu (D72) | `all` | `reset`, `upgrade`, `maps` | `import-restart <kód> --job=<id>` |
+
+Začít znovu resetuje zdroj dat v režimu převodu, pustí `ds-upgrade`
+a obnoví mapy ([import-converter.md](import-converter.md) § 8). Výsledek
+`done` nese souhrn v hlášce (počet smazaných tabulek, výsledek obnovy map);
+sloupce `snapshot` a `att_state` jsou jen pro načtení snímku. Další druhy
+přidá přestavba a náhled (D37).
 
 | Krok | Co dělá |
 |------|---------|
@@ -893,8 +904,10 @@ přestavba a náhled (D37). Jediný zápis je `Jobs\JobLog`:
   `done` je všechno ostatní — i neúplné přílohy nebo varování obnovy map,
   to říká `att_state` a hláška.
 - **Úloha drží zámek zdroje** od převzetí po zápis výsledku
-  (`Jobs\FetchJobRun`; `RawFetcher` ho uvnitř bere znovu). Jinak by mezi
-  uvolněním zámku a zápisem výsledku vypadala jako přerušená.
+  (`Jobs\JobRun` — společný běh obou druhů; `RawFetcher` ho uvnitř bere
+  znovu). Jinak by mezi uvolněním zámku a zápisem výsledku vypadala jako
+  přerušená. Zámek zároveň brání tomu, aby se během Začít znovu načítal
+  snímek.
 - **Úlohu zatím nejde zrušit** (D63). Zbytky po zabitém procesu uklidí
   další běh.
 

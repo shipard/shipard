@@ -151,6 +151,7 @@ Tyhle stránky slouží dvěma čtenářům: tobě a vestavěnému AI asistentov
 |---------|----------------|
 | [Načtení nového snímku zdroje](import-dat/nacteni-snimku.md) | Jak v detailu zdroje převodu načíst nový snímek původního systému tlačítkem — co se děje na pozadí, kde je vidět průběh a výsledek a co dělat, když načtení selže. |
 | [Převodní můstek účtů](import-dat/prevodni-mustek.md) | Jak si před převodem z jiného systému ověřit mapu účtů — report ukáže obraty starých účtů ve zvoleném období seskupené podle nového účtu, co zůstalo nezmapované nebo se nepřevádí a jestli součty sedí se zdrojem. |
+| [Začít převod znovu](import-dat/zacit-znovu.md) | Jak tlačítkem Začít znovu vrátit zdroj dat, do kterého převádíš z jiného systému, do čistého stavu — co se smaže, co zůstane, kde je vidět průběh a co dělat, když se akce nedokončí. |
 
 <!-- OBSAH:END -->
 
