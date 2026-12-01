@@ -31,5 +31,60 @@
         "text": "Open import sources",
         "text:cs": "Otevřít zdroje převodu",
         "text:en": "Open import sources"
+    },
+
+    // --- Běžící úloha převodu (Status\ImportJobsStatusProvider, #185 D60) —
+    // jen pro správce a jen po dobu běhu. `jobs.label.*` je štítek v řádku,
+    // `jobs.text.*` vysvětlení v bublině; název fáze jde z číselníku
+    // `imports.core.jobPhases`.
+    "jobs.label.fetch": {
+        "text": "Fetching a snapshot",
+        "text:cs": "Načítání snímku",
+        "text:en": "Fetching a snapshot"
+    },
+    "jobs.label.attachments": {
+        "text": "Fetching attachments",
+        "text:cs": "Načítání příloh",
+        "text:en": "Fetching attachments"
+    },
+    "jobs.label.many": {
+        "text": "Import jobs ({count})",
+        "text:cs": "Úlohy převodu ({count})",
+        "text:en": "Import jobs ({count})"
+    },
+    "jobs.text.one": {
+        "text": "Source {code} — {phase}. Started by {who} at {when}.",
+        "text:cs": "Zdroj {code} — {phase}. Úlohu spustil uživatel {who}, {when}.",
+        "text:en": "Source {code} — {phase}. Started by {who} at {when}."
+    },
+    "jobs.text.progress": {
+        "text": "Downloaded {done} of {total}.",
+        "text:cs": "Staženo {done} z {total}.",
+        "text:en": "Downloaded {done} of {total}."
+    },
+    "jobs.text.many": {
+        "text": "Import jobs running in the background: {count} (sources: {codes}).",
+        "text:cs": "Na pozadí běží úlohy převodu: {count} (zdroje: {codes}).",
+        "text:en": "Import jobs running in the background: {count} (sources: {codes})."
+    },
+    "jobs.phase.starting": {
+        "text": "starting",
+        "text:cs": "spouští se",
+        "text:en": "starting"
+    },
+    "jobs.who.console": {
+        "text": "{user} (console)",
+        "text:cs": "{user} (konzole)",
+        "text:en": "{user} (console)"
+    },
+    "jobs.who.unknown": {
+        "text": "an unknown user",
+        "text:cs": "neznámý uživatel",
+        "text:en": "an unknown user"
+    },
+    "jobs.action.source": {
+        "text": "Open the import source",
+        "text:cs": "Otevřít zdroj převodu",
+        "text:en": "Open the import source"
     }
 }

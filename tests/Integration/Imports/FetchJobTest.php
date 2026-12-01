@@ -10,6 +10,8 @@ use Shipard\Core\RecordAction\RecordActionDescriptor;
 use Shipard\Core\RecordAction\RecordActionInput;
 use Shipard\Core\RecordAction\RecordActionResult;
 use Shipard\Core\RecordAction\RecordActionValidationException;
+use Shipard\Core\Status\StatusContext;
+use Shipard\Core\Status\StatusItem;
 use Shipard\Module\Imports\Core\Actions\CheckConnectionAction;
 use Shipard\Module\Imports\Core\Actions\FetchSnapshotAction;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
@@ -20,6 +22,7 @@ use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\RawSourceLock;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
+use Shipard\Module\Imports\Core\Status\ImportJobsStatusProvider;
 use Shipard\Module\Imports\Core\Transport\ImportTransport;
 use Shipard\Module\Imports\Core\Transport\ImportTransports;
 use Shipard\Module\Imports\Core\Transport\Ssh\SshGatewayTransport;
@@ -285,6 +288,24 @@ class FetchJobTest extends RawGatewayTestCase
         $this->assertSame(Job::PHASE_PACKAGE, $running->phase);
         $this->assertSame(Job::STATE_RUNNING, $later->effectiveState($running));
         $this->assertSame($running->id, $later->runningOf($this->sourceId)?->id);
+
+        // Stavový řádek ji ukazuje správci — a jen jemu (D60).
+        $statusItems = fn (bool $isAdmin): array => (new ImportJobsStatusProvider())->collect(new StatusContext(
+            $this->db,
+            null,
+            $this->sandbox,
+            null,
+            'en',
+            userId: 1,
+            isAdmin: $isAdmin,
+            tables: $this->tables,
+        ));
+        $items = $statusItems(true);
+        $this->assertCount(1, $items);
+        $this->assertSame([ImportJobsStatusProvider::ITEM_ID, StatusItem::GROUP_JOBS, 'Fetching a snapshot'], [$items[0]->id, $items[0]->group, $items[0]->label]);
+        $this->assertStringContainsString("Source {$this->code} — package.", $items[0]->text);
+        $this->assertSame($this->sourceId, $items[0]->actions[0]['target']['recordId']);
+        $this->assertSame([], $statusItems(false));
 
         $this->assertTrue(posix_kill($pid, 9));
         $this->waitUntil(fn (): bool => !RawSourceLock::isHeldAt($this->paths->lockFile($this->code)), 30.0, 'uvolnění zámku po zabití procesu');

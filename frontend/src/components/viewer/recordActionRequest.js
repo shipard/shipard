@@ -202,3 +202,21 @@ export function errorText(code, translateCode) {
 export function resultLevel(data) {
   return ['success', 'info', 'warning'].includes(data?.level) ? data.level : 'success';
 }
+
+/**
+ * Co následuje po úspěšné akci záznamu (D14, #185 D60): oznámení se zprávou
+ * akce, obnova detailu i seznamu a **hned i stavového řádku** — akce mohla
+ * spustit úlohu na pozadí nebo změnit stav, který řádek ukazuje, a čekat
+ * na další pravidelnou obnovu by trvalo až minutu. Platí pro každou akci.
+ *
+ * @param {{message?: string, level?: string}|null|undefined} data výsledek akce
+ * @param {{notify: (message: string, options: {level: string}) => void,
+ *          refreshView: () => void, refreshStatus: () => void}} effects
+ */
+export function applyActionResult(data, { notify, refreshView, refreshStatus }) {
+  if (data?.message) {
+    notify(data.message, { level: resultLevel(data) });
+  }
+  refreshView();
+  refreshStatus();
+}

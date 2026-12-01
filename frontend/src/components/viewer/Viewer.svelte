@@ -26,8 +26,9 @@
   import RecordActionDialog from './RecordActionDialog.svelte';
   import ConfirmDialog from '../ui/ConfirmDialog.svelte';
   import { runRecordAction } from '../../api/recordActions.js';
-  import { isInvalid, requestBody, responseErrors, resultLevel } from './recordActionRequest.js';
+  import { applyActionResult, isInvalid, requestBody, responseErrors } from './recordActionRequest.js';
   import { noticeStore } from '../../stores/notice.svelte.js';
+  import { statusItemsStore } from '../../stores/statusItems.svelte.js';
   import AssetsDepreciationRunDialog from './AssetsDepreciationRunDialog.svelte';
   import PrintPreviewDialog from './PrintPreviewDialog.svelte';
   import PrintJobErrorDialog from '../native/PrintJobErrorDialog.svelte';
@@ -1164,13 +1165,15 @@
     }
   }
 
-  // Úspěch: oznámení se zprávou akce a vždy obnovení detailu i seznamu (D14).
+  // Úspěch: oznámení se zprávou akce, vždy obnovení detailu i seznamu (D14)
+  // a hned i stavového řádku (#185 D60) — akce mohla spustit úlohu na pozadí.
   function handleRecordActionDone(data) {
     recordActionDialog = null;
-    if (data?.message) {
-      noticeStore.show(data.message, { level: resultLevel(data) });
-    }
-    refreshAfterAction();
+    applyActionResult(data, {
+      notify: (message, options) => noticeStore.show(message, options),
+      refreshView: refreshAfterAction,
+      refreshStatus: () => statusItemsStore.refresh(),
+    });
   }
 
   // Chyba mimo chyby polí dialogu. Akce bez dialogu může dostat i 422

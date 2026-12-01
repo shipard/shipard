@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  clientErrors, dialogFields, errorText, initialValues, isInvalid, localDate, localDateTime,
+  applyActionResult, clientErrors, dialogFields, errorText, initialValues, isInvalid, localDate, localDateTime,
   requestBody, requestValues, responseErrors, resultLevel,
 } from '../../src/components/viewer/recordActionRequest.js';
 
@@ -188,4 +188,43 @@ test('resultLevel: neznámá úroveň je success', () => {
   assert.equal(resultLevel({ level: 'info' }), 'info');
   assert.equal(resultLevel({ level: 'danger' }), 'success');
   assert.equal(resultLevel(null), 'success');
+});
+
+// Po úspěšné akci záznamu se stavový řádek obnoví hned (#185 D60) — akce
+// mohla spustit úlohu na pozadí. Platí pro každou akci, i bez zprávy.
+function recordedEffects() {
+  const calls = [];
+  return {
+    calls,
+    effects: {
+      notify: (message, options) => calls.push(['notify', message, options]),
+      refreshView: () => calls.push(['refreshView']),
+      refreshStatus: () => calls.push(['refreshStatus']),
+    },
+  };
+}
+
+test('applyActionResult: oznámení, obnova pohledu a hned i stavového řádku', () => {
+  const { calls, effects } = recordedEffects();
+  applyActionResult({ message: 'Načítání snímku běží na pozadí.', level: 'success' }, effects);
+
+  assert.deepEqual(calls, [
+    ['notify', 'Načítání snímku běží na pozadí.', { level: 'success' }],
+    ['refreshView'],
+    ['refreshStatus'],
+  ]);
+});
+
+test('applyActionResult: úroveň zprávy jde z výsledku akce', () => {
+  const { calls, effects } = recordedEffects();
+  applyActionResult({ message: 'Spojení funguje.', level: 'info' }, effects);
+  assert.deepEqual(calls[0], ['notify', 'Spojení funguje.', { level: 'info' }]);
+});
+
+test('applyActionResult: bez zprávy se neoznamuje, obnovuje se vždy', () => {
+  for (const data of [{}, { message: '' }, null, undefined]) {
+    const { calls, effects } = recordedEffects();
+    applyActionResult(data, effects);
+    assert.deepEqual(calls, [['refreshView'], ['refreshStatus']]);
+  }
 });

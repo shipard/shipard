@@ -25,6 +25,7 @@ use Shipard\Module\Imports\Core\Raw\AttState;
 use Shipard\Module\Imports\Core\Raw\SnapshotState;
 use Shipard\Module\Imports\Core\Raw\SourceState;
 use Shipard\Module\Imports\Core\Status\ConversionStatusProvider;
+use Shipard\Module\Imports\Core\Status\ImportJobsStatusProvider;
 use Shipard\Module\Imports\Core\Texts;
 
 /**
@@ -165,10 +166,20 @@ class ImportsCoreModuleTest extends TestCase
         $module = self::module();
 
         $this->assertSame(
-            [['id' => ConversionStatusProvider::ITEM_ID, 'order' => 100, 'class' => ConversionStatusProvider::class]],
+            [
+                ['id' => ConversionStatusProvider::ITEM_ID, 'order' => 100, 'class' => ConversionStatusProvider::class],
+                ['id' => ImportJobsStatusProvider::ITEM_ID, 'order' => 110, 'class' => ImportJobsStatusProvider::class],
+            ],
             $module['statusItems'],
         );
         $this->assertInstanceOf(StatusItemProvider::class, new ConversionStatusProvider());
+        $this->assertInstanceOf(StatusItemProvider::class, new ImportJobsStatusProvider());
+        // Běžící úloha bere texty z téhož katalogu a názvy fází z číselníku.
+        $this->assertSame(ConversionStatusProvider::TEXTS_ITEM, ImportJobsStatusProvider::TEXTS_ITEM);
+        $this->assertContains(
+            ['id' => ImportJobsStatusProvider::PHASES_ITEM, 'file' => 'config/jobPhases.jsonc'],
+            $module['config'],
+        );
         $this->assertContains(
             ['id' => ConversionStatusProvider::TEXTS_ITEM, 'file' => 'config/statusTexts.jsonc'],
             $module['config'],

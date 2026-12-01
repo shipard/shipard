@@ -174,12 +174,15 @@
     // dat otevřený zdroj převodu s aktivním snímkem, vidí ji každý
     // přihlášený; akci do přehledu převodu jen správce.
     "statusItems": [
-        { "id": "imports.core.conversion", "order": 100, "class": "Shipard\\Module\\Imports\\Core\\Status\\ConversionStatusProvider" }
+        { "id": "imports.core.conversion", "order": 100, "class": "Shipard\\Module\\Imports\\Core\\Status\\ConversionStatusProvider" },
+        // Běžící úloha převodu (#185 D60): fáze a průběh načtení snímku,
+        // jen pro správce a jen po dobu běhu.
+        { "id": "imports.core.jobs", "order": 110, "class": "Shipard\\Module\\Imports\\Core\\Status\\ImportJobsStatusProvider" }
     ],
 
     "config": [
         {
-            // Texty položky stavového řádku „Převod dat“.
+            // Texty položek stavového řádku „Převod dat“ a běžící úlohy převodu.
             "id": "imports.core.statusTexts",
             "file": "config/statusTexts.jsonc"
         },

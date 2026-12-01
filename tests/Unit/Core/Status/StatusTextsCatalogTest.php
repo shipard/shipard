@@ -27,7 +27,10 @@ final class StatusTextsCatalogTest extends TextsCatalogTestBase
     {
         return [
             'core.system.statusTexts' => ['modules/core/system/src/Status/DataSourceStatusProvider.php'],
-            'imports.core.statusTexts' => ['modules/imports/core/src/Status/ConversionStatusProvider.php'],
+            'imports.core.statusTexts' => [
+                'modules/imports/core/src/Status/ConversionStatusProvider.php',
+                'modules/imports/core/src/Status/ImportJobsStatusProvider.php',
+            ],
         ];
     }
 }
