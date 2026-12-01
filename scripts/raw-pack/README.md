@@ -219,6 +219,12 @@ sebe, oba soubory proto patří do jednoho adresáře. Protokol mezi bránou
 a klientem popisuje [`docs/raw-layer.md`](../../docs/raw-layer.md),
 kapitola Protokol brány.
 
+Klientem brány je na serveru Nového Shipardu příkaz `shpd-ds raw-fetch
+<kód>`: nechá vyrobit balík, stáhne ho, načte, stáhne přílohy a zkontroluje
+je — kroky 3 až 6 tohoto návodu bez ruční práce. Nastavení jeho strany (SSH
+klíč serveru, `config`, `known_hosts`, párování zdroje) je v
+[`docs/raw-layer.md`](../../docs/raw-layer.md), kapitola Přenos.
+
 ### Instalace na zdrojový server
 
 Všechno pouští root. Cesta k bráně jde do `authorized_keys`, takže smí

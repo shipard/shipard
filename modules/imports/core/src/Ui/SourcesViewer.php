@@ -16,21 +16,28 @@ use Shipard\Module\Imports\Core\Overview\NextStep;
 use Shipard\Module\Imports\Core\Raw\ByteSize;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\SnapshotState;
+use Shipard\Module\Imports\Core\Raw\SourceCode;
 use Shipard\Module\Imports\Core\Raw\TableColumns;
+use Shipard\Module\Imports\Core\Transport\ImportSourceSettings;
+use Shipard\Module\Imports\Core\Transport\ImportTransports;
+use Shipard\Module\Imports\Core\Transport\PairingResolver;
+use Shipard\Module\Imports\Core\Transport\ResolvedPairing;
 
 /**
  * Zdroje převodu (sekce Import dat, #185 D32, D33, D40): cizí systémy, ze
  * kterých se do zdroje dat převádí. Detail zdroje je **přehled převodu**:
  *
  * - *Přehled* — jedno upozornění „Další krok“ ({@see NextStep}) a souhrn
- *   stavu (snímek, přílohy, tajemství, konektor, období, mapy),
+ *   stavu (snímek, přílohy, tajemství, konektor, přenos, období, mapy),
  * - *Roky* — roky zdroje z konektoru s počty dokladů a vyznačením
  *   převáděných,
  * - *Mapy* — každá mapa s politikou a počty položek podle stavu a návrhu,
  * - *Snímky* — historie načtení.
  *
  * Stav čte {@see ConversionStatus} z evidence; do surové vrstvy sahá jen
- * čtení roků zdroje a jeho chyba detail neshodí.
+ * čtení roků zdroje a jeho chyba detail neshodí. Párování se vzdáleným
+ * zdrojem (#185 D54) se jen čte z `main.json` — zapisuje ho `shpd-ds
+ * raw-source`.
  */
 class SourcesViewer extends ImportsViewerBase
 {
@@ -169,6 +176,20 @@ class SourcesViewer extends ImportsViewerBase
             ? $kind
             : $this->text('connector.missing', '{kind} — connector missing', ['kind' => $kind]));
 
+        $pairing = $this->pairingOf($record);
+        $transfer = [];
+        if ($pairing === null) {
+            $this->addItem($transfer, $this->text('transfer.type', 'Transport type'), $this->text('transfer.manual', 'manual loading (shpd-ds raw-load)'));
+        } else {
+            $this->addItem($transfer, $this->text('transfer.type', 'Transport type'), $pairing->transportType ?? $this->text('transfer.invalid', 'invalid item in config/main.json'));
+            foreach ($pairing->settings as $name => $value) {
+                $this->addItem($transfer, $name === 'remote' ? $this->text('transfer.remote', 'Remote server') : (string) $name, $value);
+            }
+            if (!$pairing->usable()) {
+                $this->addItem($transfer, $this->text('transfer.state', 'Pairing'), $this->text('transfer.unusable', 'cannot be used — shpd-ds raw-source list says why'));
+            }
+        }
+
         $source = [];
         $this->addItem($source, $this->columnLabel('source_ext_id', 'Source ID'), (string) ($record['source_ext_id'] ?? ''));
         $this->addItem($source, $this->columnLabel('locked_at', 'Locked at'), $this->formatDateTime($record['locked_at'] ?? null));
@@ -195,28 +216,33 @@ class SourcesViewer extends ImportsViewerBase
             ['title' => $this->text('group.attachments', 'Attachments'), 'items' => $attachments],
             ['title' => $this->text('group.secrets', 'Secrets'), 'items' => $secrets],
             ['title' => $this->text('group.connector', 'Connector'), 'items' => $connector],
+            ['title' => $this->text('group.transfer', 'Transfer'), 'items' => $transfer],
             ['title' => $this->text('group.convertedPeriod', 'Period'), 'items' => $period],
             ['title' => $this->text('group.maps', 'Maps'), 'items' => $maps],
             ['title' => $this->text('group.source', 'Source'), 'items' => $source],
         ]);
-        $overview['content'] = ['type' => 'composite', 'blocks' => [$this->nextStepNotice($kind, $status), $overview['content']]];
+        $overview['content'] = ['type' => 'composite', 'blocks' => [$this->nextStepNotice((string) $record['code'], $kind, $status, $pairing !== null), $overview['content']]];
         return $overview;
     }
 
     /**
      * Upozornění „Další krok“ — jedno, podle první nesplněné podmínky.
      *
+     * @param bool $paired zdroj je v `main.json` spárovaný se vzdáleným zdrojem
      * @return array<string, mixed>
      */
-    private function nextStepNotice(string $kind, ConversionStatus $status): array
+    private function nextStepNotice(string $code, string $kind, ConversionStatus $status, bool $paired): array
     {
         $step = $status->nextStep();
         $notice = ['type' => 'notice', 'tone' => $step->tone()];
 
         return $notice + match ($step) {
+            // Spárovaný zdroj si snímek stáhne sám, ostatní se načítají ručně.
             NextStep::LoadSnapshot => [
                 'title' => $this->text('nextStep.loadSnapshot.title', 'Next step: load a snapshot'),
-                'text'  => $this->text('nextStep.loadSnapshot.text', 'The source has no active snapshot. Load a package of the source with shpd-ds raw-load <package>; the procedure is in docs/raw-layer.md.'),
+                'text'  => $paired
+                    ? $this->text('nextStep.fetchSnapshot.text', 'The source has no active snapshot. Fetch it with shpd-ds raw-fetch {code}; the procedure is in docs/raw-layer.md.', ['code' => $code])
+                    : $this->text('nextStep.loadSnapshot.text', 'The source has no active snapshot. Load a package of the source with shpd-ds raw-load <package>; the procedure is in docs/raw-layer.md.'),
             ],
             NextStep::EnableConnector => [
                 'title' => $this->text('nextStep.enableConnector.title', 'Next step: enable the connector'),
@@ -279,6 +305,35 @@ class SourcesViewer extends ImportsViewerBase
             $items[] = $this->text('nextStep.decide.other', 'Other proposals: {count} — approve them in Map entries', ['count' => $this->count($other)]);
         }
         return $items;
+    }
+
+    // ── Přenos ─────────────────────────────────────────────────────────────
+
+    /** Druhy přenosu zdroje dat (přepsatelné v testech). */
+    protected function transports(): ImportTransports
+    {
+        return ImportTransports::fromConfig($this->config);
+    }
+
+    /**
+     * Párování zdroje se vzdáleným zdrojem podle `main.json`, ověřené
+     * proti konektoru a registru přenosů; `null` = zdroj spárovaný není
+     * (načítá se ručně). Chyba čtení detail neshodí.
+     *
+     * @param array<string, mixed> $record
+     */
+    private function pairingOf(array $record): ?ResolvedPairing
+    {
+        if ($this->dsConfig === null) {
+            return null;
+        }
+        try {
+            return (new PairingResolver($this->connectors(), $this->transports()))
+                ->resolve(SourceCode::parse((string) $record['code']), ImportSourceSettings::fromConfig($this->dsConfig));
+        } catch (\Throwable $e) {
+            ErrorLogger::logException($e, 'Pairing of an import source in its detail');
+            return null;
+        }
     }
 
     // ── Roky ───────────────────────────────────────────────────────────────

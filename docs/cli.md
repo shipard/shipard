@@ -2254,6 +2254,120 @@ admin přístup k databázi.
 | `--yes`, `-y` | Bez dotazu |
 | `--force` | Smazat i zamčený zdroj |
 
+#### `raw-source list|set|unset`
+
+Modul: `imports.core` (doplněk)
+
+```bash
+shpd-ds raw-source list [--json]
+shpd-ds raw-source set oldShipard-11111111111111 --transport=sshGateway --setting=remote=old-1
+shpd-ds raw-source unset oldShipard-11111111111111
+```
+
+Párování zdroje převodu se vzdáleným zdrojem pro automatický přenos snímku
+([raw-layer.md](raw-layer.md) kap. 13.3, #185 D54). Párování žije v sekci
+`importSources` v `config/main.json` a **zapisuje ho jen tento příkaz** —
+aplikace ho jen čte.
+
+- **`set`** ověří kód zdroje, že druh zdroje má konektor a ten přenos
+  **nabízí** (D51), že je přenos v registru `importTransports`, že parametry
+  z nabídky konektoru i nastavení přenosu vyhovují (`sshGateway`: `remote`
+  = alias v `/etc/shipard/ssh/config`) a že zdroj není zamčený. Pak zapíše
+  `main.json`; zdroj převodu, který v evidenci chybí, založí. Nálezy vypíše
+  všechny najednou a nic nezapíše.
+- **`unset`** odebere párování. Evidence, snímky ani přílohy se nemění.
+- **`list`** vypíše spárované zdroje (druh přenosu, nastavení), nabídku
+  konektoru, stav zdroje převodu a problémy párování; k tomu zdroje
+  evidence bez párování a položky sekce s neplatným tvarem. `--json` vrací
+  `{sources: [{code, transport, settings, offers, source: {state,
+  activeSnapshot} | null, problems}], invalid: {<klíč>: [problém]}}` —
+  `transport` je `null` u zdroje bez párování, `offers` je `null`, když
+  druh zdroje nemá konektor.
+
+Exit 0; 1 při odmítnutí.
+
+| Opce | Význam |
+|------|--------|
+| `--transport=<druh>` | Druh přenosu z nabídky konektoru (`set`) |
+| `--setting=<klíč>=<hodnota>` | Nastavení přenosu, lze opakovat (`set`) |
+| `--json` | Výstup jako JSON (`list`) |
+
+#### `raw-fetch <kód> [--att] [--dry-run]`
+
+Modul: `imports.core` (doplněk)
+
+```bash
+shpd-ds raw-fetch oldShipard-11111111111111 --dry-run   # jen párování a spojení
+shpd-ds raw-fetch oldShipard-11111111111111             # snímek i přílohy
+shpd-ds raw-fetch oldShipard-11111111111111 --att       # jen přílohy aktivního snímku
+```
+
+Stáhne a načte snímek spárovaného zdroje převodu jedním příkazem
+([raw-layer.md](raw-layer.md) kap. 13.5, #185 D49): ověří párování a zámek
+zdroje, zkontroluje spojení se zdrojem, nechá zdroj vyrobit balík, stáhne
+ho do privátního `tmp/raw-fetch/` zdroje dat, uklidí ho na zdroji, načte ho
+stejně jako [`raw-load`](#raw-load-balík---dry-run), stáhne přílohy do
+`raw/<kód>/att/` a zkontroluje je proti seznamu jako `raw-att-check`.
+Stažený balík se smaže vždy, i po chybě.
+
+Odmítne (nic se nezmění): zdroj není spárovaný nebo párování neprojde
+kontrolou; zamčený zdroj; zdroj právě zpracovává jiný proces; přenos
+neprojde kontrolou (nedostupný zdroj, zdroj není pro tento server povolený
+— chyba řekne, co pustit na zdrojovém serveru); zdroj dat `free` a zdroj
+s reálnými daty (D22). Chyba balení, stažení nebo načtení nechá
+**předchozí aktivní snímek**. Chyba příloh nový snímek nevrací — dotáhne
+je `--att`.
+
+Výstup: řádky průběhu s časem (i výstup baliče ze zdrojového serveru),
+souhrn snímku, kontrola příloh a trvání kroků. Exit **0** = hotovo
+a přílohy kompletní (nebo snímek seznam nemá), **1** = chyba nebo neúplné
+přílohy. Bez `--att` a `--dry-run` potřebuje admin přístup k databázi
+(`server.json`); přenos `sshGateway` potřebuje `ssh`, `rsync` a SSH
+identitu serveru (`raw-ssh-key`).
+
+| Opce | Význam |
+|------|--------|
+| `--att` | Jen stáhne a zkontroluje přílohy aktivního snímku; nový snímek nevyrobí |
+| `--dry-run` | Jen ověří párování a spojení se zdrojem; nic nezapíše a na zdroji se nebalí |
+
+#### `raw-ssh-key`
+
+Modul: `imports.core` (doplněk)
+
+```bash
+sudo shpd-ds raw-ssh-key
+```
+
+SSH klíč serveru pro automatický přenos snímků ([raw-layer.md](raw-layer.md)
+kap. 13.4, #185 D55). Když klíč v `/etc/shipard/ssh/` chybí, vyrobí ho
+(`ssh-keygen -t ed25519`, bez hesla, komentář `shipard@<hostname>`,
+vlastník shipard-user). Vždy vypíše veřejný klíč a návod pro zdrojový
+server (`shpd-raw-export key add <klient>`, klient = hostname). **Existující
+klíč nikdy nepřepíše.**
+
+Klíč je jeden pro celý server; příkaz je v `shpd-ds` jen proto, že příkazy
+doplňku vidí zdroj dat, který ho má zapnutý. První běh potřebuje roota
+(`/etc/shipard` je rootův), další ne. `config` a `known_hosts` vedle klíče
+píše člověk — příkaz řekne, který z nich chybí.
+
+#### `raw-remote-check <alias>`
+
+Modul: `imports.core` (doplněk)
+
+```bash
+shpd-ds raw-remote-check old-1
+```
+
+Zavolá `hello` na bráně zdrojového serveru ([raw-layer.md](raw-layer.md)
+kap. 12) a vypíše verzi protokolu, brány a baličů, jméno, pod kterým brána
+tento server zná, a zdroje, které má povolené (s příznakem syntetických
+dat a příloh). Pomůcka při nastavování SSH identity, ještě před párováním;
+nic nemění. `<alias>` je jméno z `/etc/shipard/ssh/config`.
+
+Exit 0; 1, když chybí část SSH identity, spojení se nepovede (s radou
+u neověřeného hostitele a neznámého klíče) nebo brána mluví jiným
+protokolem.
+
 #### `import-maps-refresh <kód> [--map=<id>] [--json]`
 
 Modul: `imports.core` (doplněk)
@@ -3477,7 +3591,8 @@ Exit `0` balík hotový, `1` chyba, `2` špatné argumenty. Testy:
 ```
 
 Brána surové vrstvy pro automatický přenos snímku (#185 D49, D52, D53,
-[raw-layer.md](raw-layer.md) kap. 12). Běží na **zdrojovém serveru** vedle
+[raw-layer.md](raw-layer.md) kap. 12); jejím klientem je
+[`shpd-ds raw-fetch`](#raw-fetch-kód---att---dry-run). Běží na **zdrojovém serveru** vedle
 baliče — Python 3.8+ se standardní knihovnou, `rsync` a `rrsync`. Klíč
 serveru Nového Shipardu nedostane shell: řádek v `authorized_keys`
 (`restrict`, `command=`) ho pustí jen do režimu `serve`, který umí `hello`,

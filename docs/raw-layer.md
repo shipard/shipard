@@ -24,23 +24,30 @@ Pořadí kroků je závazné (D28):
 | # | Kde | Krok |
 |---|-----|------|
 | 1 | zdrojový server | **balič** `raw-pack-mysql.py` → balík |
-| 2 | — | **přenos balíku** (ručně, D27) |
+| 2 | — | **přenos balíku** |
 | 3 | zdroj dat | **`shpd-ds raw-load <balík>`** |
 | 4 | — | **synchronizace příloh** (`rsync`) do `raw/<kód>/att/` |
 | 5 | zdroj dat | **`shpd-ds raw-att-check <kód>`** |
+
+Kroky jdou udělat dvěma způsoby, se stejným výsledkem:
+
+- **Automaticky** — `shpd-ds raw-fetch <kód>` udělá všech pět kroků jedním
+  příkazem (D49). Zdroj dat musí být se vzdáleným zdrojem spárovaný
+  (kap. 13).
+- **Ručně** — balík a přílohy přenese člověk (D27), kroky 3 a 5 pustí sám.
+  Postup krok za krokem je v
+  [`scripts/raw-pack/README.md`](../scripts/raw-pack/README.md).
 
 Přílohy se synchronizují **až po dumpu**. Přílohy ve zdroji jen přibývají,
 takže po dumpu existuje každý soubor, na který snímek databáze odkazuje.
 Snímek může být aktivní i s neúplnými přílohami — převody číselníků a osob
 je nepotřebují, převody dokladů budou vyžadovat stav `complete`.
 
-Postup pro člověka krok za krokem je v
-[`scripts/raw-pack/README.md`](../scripts/raw-pack/README.md).
-
-Kroky 1, 2 a 4 umí na zdrojovém serveru obsloužit **brána**
+Automatický přenos obsluhuje na zdrojovém serveru **brána**
 `shpd-raw-export` (D49, D52): server Nového Shipardu si přes ni nechá
-vyrobit balík a stáhne ho i s přílohami. Pořadí kroků se nemění a balík
-zůstává jediným kontraktem. Protokol je v kap. 12.
+vyrobit balík a stáhne ho i s přílohami. Pořadí kroků se nemění, balík
+zůstává jediným kontraktem a `raw-load` je stejný pro obě cesty. Protokol
+brány je v kap. 12, její klient a `raw-fetch` v kap. 13.
 
 ## 2. Zdroj převodu a jeho kód
 
@@ -165,7 +172,8 @@ Kroky `raw-load` (`Raw\Load\RawLoader`):
 3. **Zdroj převodu** se dohledá podle kódu, případně založí. Zamčený zdroj
    snímek nepřijme.
 4. **Zámek zdroje** — `flock` na `raw/<kód>/.lock`. Souběžné načtení téhož
-   zdroje se odmítne a nečeká.
+   zdroje se odmítne a nečeká. Zámek je znovu vstupitelný v rámci procesu
+   (kap. 13.6).
 5. **Databáze.** Snímek se zaeviduje ve stavu `loading`, založí se surová
    databáze a **dočasný účet** s `ALL` jen na ni. Dump se nahraje klientem
    `mariadb` / `mysql` pod tím účtem, rozbalený proudem.
@@ -343,6 +351,10 @@ rsync -a --safe-links --chown=<uživatel>:<skupina> \
 - Naplánovanou synchronizaci je potřeba **zastavit před `raw-drop` a po
   `raw-lock`**.
 
+`raw-fetch` tato pravidla dodržuje sám: stahuje ze zdroje (`<alias>:att/<kód>/`),
+bez `--inplace` a `--delete`, a pod rootem s `--chown` na vlastníka zdroje
+dat (kap. 13.4).
+
 ### Kontrola úplnosti (`raw-att-check`)
 
 Porovná seznam aktivního snímku se soubory v `raw/<kód>/att/`:
@@ -369,9 +381,13 @@ Všechny v `shpd-ds`, jen se zapnutým doplňkem. Podrobně v
 | `raw-att-check <kód> [--json] [--show=<N>]` | úplnost příloh; exit 0 kompletní, 1 nálezy, 2 není co kontrolovat |
 | `raw-lock <kód>` | zamkne zdroj — další snímek nepřijme |
 | `raw-drop <kód> [--yes] [--force]` | smaže surové databáze zdroje i `raw/<kód>/`; zamčený zdroj jen s `--force` |
+| `raw-source list\|set\|unset` | párování zdroje převodu se vzdáleným zdrojem v `main.json` (kap. 13.3) |
+| `raw-fetch <kód> [--att] [--dry-run]` | stáhne a načte snímek spárovaného zdroje, stáhne a zkontroluje přílohy (kap. 13.5); exit 0 hotovo a přílohy kompletní, 1 jinak |
+| `raw-ssh-key` | vypíše veřejný SSH klíč serveru; když chybí, vyrobí ho (kap. 13.4) |
+| `raw-remote-check <alias>` | zavolá `hello` na bráně zdrojového serveru: verze a povolené zdroje |
 
-`raw-load` a `raw-drop` potřebují admin přístup k databázi (`server.json`),
-ostatní příkazy ne.
+`raw-load`, `raw-drop` a `raw-fetch` (bez `--att` a `--dry-run`) potřebují
+admin přístup k databázi (`server.json`), ostatní příkazy ne.
 
 ## 9. Čtení pro převody
 
@@ -412,7 +428,10 @@ Jádro doplněk nejmenuje. Surové databáze zná jen **podle vzoru názvu**
   databází (`null`, když se server nejde zeptat).
 - **Vypnutí doplňku** je zablokované, dokud existuje aktivní snímek
   (`disableChecks`). Nejdřív `raw-drop`.
-- **`doctor` a `fix-permissions`** hlídají `raw/` stejně jako `att/`.
+- **`doctor` a `fix-permissions`** hlídají `raw/` stejně jako `att/`
+  a SSH identitu serveru `/etc/shipard/ssh/` (kap. 13.4).
+- **`main.json`** nese párování zdrojů v sekci `importSources`. Jádro ji
+  nevykládá, jen podá (`DataSourceConfig::section()`).
 
 ## 11. Zálohy
 
@@ -433,7 +452,7 @@ Samotné nastavení záloh je věc provozu
 vedle baliče (D52). Server Nového Shipardu se k ní připojuje přes SSH
 klíčem, který v `authorized_keys` otevírá jen vynucený příkaz
 `serve --client=<klient>`. Tato kapitola je **zdroj pravdy pro klienta**
-(přenos `sshGateway`). Instalaci a správu brány popisuje
+(přenos `sshGateway`, kap. 13.4). Instalaci a správu brány popisuje
 [`scripts/raw-pack/README.md`](../scripts/raw-pack/README.md).
 
 Verze protokolu je `shpd.raw.gateway.v1` (konstanta `PROTOCOL`). Brána ani
@@ -571,3 +590,254 @@ kopie v cizím repu (D53) může být starší než ta ve veřejném.
 
 Změna, kterou starší klient nesnese (jiný tvar odpovědi, jiná pravidla
 cest), znamená novou verzi protokolu. Nový nepovinný klíč v odpovědi ne.
+
+## 13. Přenos
+
+**Přenos** je způsob, jak se balík a přílohy dostanou ze zdroje na server
+Nového Shipardu (D49–D51). Pořadí kroků (kap. 1) řídí doplněk a je pro
+všechny přenosy stejné; přenos řeší jen dopravu. Tři věci spolu určují,
+jak se zdroj stahuje:
+
+| Co | Kde | Kdo to říká |
+|----|-----|-------------|
+| druhy přenosu, které zdroj dat zná | registr `importTransports` | moduly |
+| přenosy, které druh zdroje podporuje, a jejich parametry | nabídka konektoru | konektor |
+| se kterým vzdáleným zdrojem je zdroj dat spárovaný | `importSources` v `main.json` | správce příkazem `raw-source` |
+
+Akce v aplikaci a plánované stahování přijdou později (D56) — dnes se
+stahuje jen příkazem.
+
+### 13.1 Registr přenosů
+
+Modul deklaruje druh přenosu polem `importTransports` v `module.jsonc`
+(`{id, class}`, [modules.md](modules.md) kap. 5). `ConfigCompiler` skládá
+registrace aktivních modulů do cfgItem `core.imports.transports`; instance
+staví `Transport\ImportTransports::fromConfig()`. První druh `sshGateway`
+registruje sám doplněk.
+
+Třída má rozhraní `Transport\ImportTransport` a vzniká bez argumentů
+konstruktoru:
+
+| Metoda | Co dělá |
+|--------|---------|
+| `checkOffer(params)` | zkontroluje parametry z nabídky konektoru |
+| `checkSettings(settings)` | zkontroluje nastavení párování |
+| `check(FetchContext)` | ověří spojení a povolení; nic nemění |
+| `fetchPackage(FetchContext, targetDir, progress)` | dostane balík do lokálního adresáře |
+| `cleanupPackage(FetchContext, FetchedPackage)` | uklidí balík na zdroji |
+| `syncAttachments(FetchContext, attDir, progress)` | dostane přílohy do `raw/<kód>/att/` |
+
+- Metody `check*` vracejí seznam problémů. Prázdný seznam znamená v pořádku.
+- `FetchContext` nese kód zdroje, nastavení párování, parametry nabídky,
+  konfiguraci zdroje dat a cesty surové vrstvy.
+- Krok, který se nepovede, hlásí přenos výjimkou `TransportFailed`.
+- Rozhraní dnes pokrývá přenosy typu „stáhni“. Rozšíří se až s prvním jiným
+  druhem (D50).
+
+### 13.2 Nabídka konektoru
+
+Které přenosy zdroj podporuje, říká jeho konektor volitelným rozhraním
+`Connector\TransportOffering` (D51):
+
+```php
+public function transports(): array
+{
+    return [new TransportOffer('sshGateway', ['profile' => __DIR__ . '/../profile.json'])];
+}
+```
+
+- `TransportOffer` nese druh přenosu a parametry. Parametry vykládá přenos.
+- Konektor bez rozhraní podporuje jen ruční načtení (`raw-load`).
+- Zdroj dat si při párování vybírá **jen z nabídky konektoru**.
+
+### 13.3 Párování v `main.json`
+
+```json
+"importSources": {
+    "oldShipard-11111111111111": { "transport": "sshGateway", "remote": "old-1" }
+}
+```
+
+Klíč je kód zdroje převodu (kap. 2), `transport` druh přenosu a ostatní
+klíče jeho nastavení — jednořádkové texty. Sekci vykládá jen
+`Transport\ImportSourceSettings`. Neplatná položka je problém té položky:
+ostatní platí dál a načtení konfigurace kvůli ní nespadne.
+
+**Zapisuje jen `shpd-ds raw-source`** (D54), aplikace sekci jen čte:
+
+```bash
+shpd-ds raw-source set oldShipard-11111111111111 --transport=sshGateway --setting=remote=old-1
+shpd-ds raw-source list
+shpd-ds raw-source unset oldShipard-11111111111111
+```
+
+`set` párování zapíše, jen když projde všech pět kontrol
+(`Transport\PairingResolver` — jediné místo pravidla, sdílí ho `raw-fetch`
+i přehled převodu):
+
+1. druh zdroje má ve zdroji dat konektor,
+2. konektor tento druh přenosu nabízí,
+3. druh přenosu je v registru,
+4. parametry z nabídky konektoru přenosu vyhovují (`checkOffer()`),
+5. nastavení přenosu vyhovuje (`checkSettings()`).
+
+Zamčený zdroj spárovat nejde. Zdroj převodu, který v evidenci chybí, `set`
+založí — přehled převodu ho pak ukáže už před prvním snímkem. `unset`
+odebere jen párování; evidence, snímky ani přílohy se nemění.
+
+### 13.4 Přenos `sshGateway`
+
+Klient brány `shpd-raw-export` (kap. 12), třída
+`Transport\Ssh\SshGatewayTransport`.
+
+| | Klíč | Význam |
+|--|------|--------|
+| nabídka konektoru | `profile` | absolutní cesta k profilu baliče (kap. 4). Soubor musí existovat a být JSON objekt jen s klíči, které přijme brána |
+| nastavení párování | `remote` | jméno zdrojového serveru v `config` SSH identity, tvaru `[A-Za-z0-9][A-Za-z0-9._-]{0,62}` |
+
+**SSH identita serveru** (D55) je v `/etc/shipard/ssh/`, jedna pro celý
+server:
+
+| Soubor | Vznik |
+|--------|-------|
+| `id_ed25519`, `id_ed25519.pub` | `shpd-ds raw-ssh-key` — vyrobí klíč, když chybí, a vypíše veřejný; existující nikdy nepřepíše |
+| `config` | píše člověk: alias zdrojového serveru |
+| `known_hosts` | píše člověk: ověřený klíč hostitele |
+
+Adresář i soubory patří shipard-userovi (práva v
+[operations/permissions.md](operations/permissions.md)); `/etc/shipard` je
+rootův, takže první `raw-ssh-key` běží pod rootem. Nastavení nového
+zdrojového serveru:
+
+1. **Klíč tohoto serveru** (jednou). Příkaz vypíše veřejný klíč a návod
+   pro zdrojový server:
+
+   ```bash
+   sudo shpd-ds raw-ssh-key
+   ```
+
+2. **Na zdrojovém serveru** klíč zapsat a zdroj povolit
+   ([`scripts/raw-pack/README.md`](../scripts/raw-pack/README.md)):
+
+   ```bash
+   ./shpd-raw-export.py key add <klient> < klic.pub
+   ./shpd-raw-export.py allow <kód> <klient>
+   ```
+
+3. **Alias zdrojového serveru** v `/etc/shipard/ssh/config`:
+
+   ```
+   Host old-1
+       HostName old.example.com
+       User shpd
+       Port 22
+   ```
+
+4. **Klíč hostitele** stáhnout, **porovnat otisk** se zdrojovým serverem
+   a teprve pak zapsat do `known_hosts`:
+
+   ```bash
+   ssh-keyscan -p 22 -t ed25519 old.example.com > /tmp/old-1.hostkey
+   ssh-keygen -lf /tmp/old-1.hostkey
+   # na zdrojovém serveru: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+   cat /tmp/old-1.hostkey >> /etc/shipard/ssh/known_hosts
+   ```
+
+5. **Kontrola** — verze brány, jméno klienta a povolené zdroje:
+
+   ```bash
+   shpd-ds raw-remote-check old-1
+   ```
+
+`ssh-keyscan` klíč jen stáhne — že patří zdrojovému serveru, řekne až
+porovnání otisku. Soubory z kroků 3 a 4 mají patřit shipard-userovi
+(`fix-permissions` je srovná). `known_hosts` se neplní automaticky.
+
+**Volání `ssh`** je vždy argv, bez shellu (`Transport\Ssh\SshCommand`):
+
+```
+ssh -F /etc/shipard/ssh/config -o BatchMode=yes -o StrictHostKeyChecking=yes
+    -o IdentitiesOnly=yes -o IdentityFile=/etc/shipard/ssh/id_ed25519
+    -o UserKnownHostsFile=/etc/shipard/ssh/known_hosts -o UpdateHostKeys=no
+    -o ServerAliveInterval=30 -o ServerAliveCountMax=4 -o ConnectTimeout=20
+    -- <alias> <operace…>
+```
+
+- Volby z příkazové řádky mají přednost před `config`. Ruční konfigurace
+  tak nepovolí dotazy, neověřeného hostitele ani jiný klíč.
+- `UpdateHostKeys=no`: `ssh` soubor `known_hosts` nepřepisuje — pod rootem
+  by mu změnilo vlastníka.
+- Alias i slova požadavku mají pevný tvar a alias je až za `--`.
+- Stderr brány jde na výstup příkazu po řádcích jako průběh, bez řídicích
+  znaků.
+
+**Stažení** dělá `rsync` přes totéž volání (`-e`), podle kap. 12.3:
+
+- Balík jde do `tmp/raw-fetch/<kód>/<id>/` zdroje dat. Balík nese tajemství
+  (kap. 5a), proto leží v privátním `tmp/` (0700, soubory 0600) a ne
+  v `raw/`. Po načtení se **vždy smaže**, i po chybě. Co zůstalo po zabitém
+  procesu, uklidí další `raw-fetch` téhož zdroje.
+- Přílohy jdou do `raw/<kód>/att/` s `--safe-links`, bez `--inplace` a bez
+  `--delete` (kap. 7). Pod rootem s `--chown` na vlastníka zdroje dat.
+
+**Časové limity:** `hello` 60 s. `pack` pevný limit nemá, spojení hlídá
+`ServerAliveInterval`. `rsync` má `--timeout=600` (nečinnost).
+
+**Kontrola** (`check()`) zavolá `hello` a ověří:
+
+- protokol je `shpd.raw.gateway.v1`,
+- zdroj je mezi povolenými — jinak chyba řekne, co pustit na zdrojovém
+  serveru (`shpd-raw-export allow <kód> <klient>`),
+- zdroj, jehož aktivní snímek má neprázdný seznam příloh, přílohy nabízí
+  (`hasAttachments`).
+
+Jiná verze brány nebo baliče, než nese tento checkout
+(`SshGatewayTransport::SHIPPED_*`), je jen informace (kap. 12.5).
+
+### 13.5 `raw-fetch`
+
+```bash
+shpd-ds raw-fetch oldShipard-11111111111111 --dry-run   # jen párování a spojení
+shpd-ds raw-fetch oldShipard-11111111111111             # snímek i přílohy
+shpd-ds raw-fetch oldShipard-11111111111111 --att       # jen přílohy
+```
+
+Kroky řídí `Transport\RawFetcher`:
+
+1. **Párování** projde kontrolami z kap. 13.3.
+2. **Zdroj převodu** není zamčený.
+3. **Zámek zdroje** se drží po celý běh (kap. 13.6).
+4. **Kontrola přenosu** (`check()`). `--dry-run` končí tady a nic nezapíše.
+5. **Snímek:** přenos nechá vyrobit balík a stáhne ho, balík se na zdroji
+   uklidí, projde validací (kap. 3.3) a načte se (`RawLoader`, kap. 5) —
+   v procesu, ne podprocesem. Lokální balík se smaže.
+6. **Přílohy** se stáhnou, když má aktivní snímek jejich seznam.
+7. **Kontrola příloh** proti seznamu zapíše výsledek do evidence jako
+   `raw-att-check`.
+
+- **`--att`** udělá jen kroky 1–4, 6 a 7. Vyžaduje aktivní snímek se
+  seznamem příloh.
+- **Třída dat** (D22): zdroj dat `free` odmítne zdroj, který podle přenosu
+  nese reálná data, už v kroku 4 — dřív, než se začne balit.
+- **Chyba před přepnutím snímku** (balík, validace, načtení) končí exit 1.
+  Dosavadní aktivní snímek zůstává a stažený balík je smazaný.
+- **Chyba po přepnutí** (přílohy) nový snímek nevrací: příkaz vypíše jeho
+  souhrn, kontrola příloh proběhne a exit je 1. Přílohy dotáhne
+  `raw-fetch <kód> --att`.
+- **Exit:** 0 = hotovo a přílohy kompletní (nebo snímek seznam nemá),
+  1 = chyba nebo neúplné přílohy.
+- **Výstup:** řádky průběhu s časem, souhrn snímku jako u `raw-load`,
+  kontrola příloh jako u `raw-att-check` a trvání kroků.
+- **Log** nese kód zdroje, krok, trvání a velikosti. Nic z obsahu dat.
+
+### 13.6 Zámek zdroje
+
+`Raw\RawSourceLock` (`flock` na `raw/<kód>/.lock`) je **znovu vstupitelný
+v rámci procesu**: `raw-fetch` ho drží po celý běh a načtení snímku ho
+uvnitř bere znovu. Držené zámky eviduje statický registr podle skutečné
+cesty souboru, vzor `Core\Server\DataSourceUpgradeLock`.
+
+- Souběžný `raw-load`, `raw-drop`, `raw-lock` nebo druhý `raw-fetch` téhož
+  zdroje z jiného procesu se odmítne a nečeká.
+- `raw-att-check` zámek nebere — jen čte.
+- Podprocesy (`ssh`, `rsync`, klient databáze) zámek nedědí.

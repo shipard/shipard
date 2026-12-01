@@ -34,6 +34,11 @@ V dalším textu **shipard-user** = ten správný uživatel pro aktuální mód.
 | `/etc/shipard/tls/dev-ip/fullchain.pem` | `root` | shipard-user | `0644` | čte ho `doctor` a `dev-https --check` bez roota |
 | `/etc/shipard/tls/dev-ip/privkey.pem` | `root` | `root` | `0600` | čte ho jen nginx master (root) |
 | `/etc/shipard/tls/dev-host/` | `root` | shipard-user | `0750` | certifikát pro jméno dodává vývojář; `fullchain.pem` a `privkey.pem` smí být symlink (certbot) — soubory uvnitř kontrakt nehlídá |
+| `/etc/shipard/ssh/` | shipard-user | shipard-user | `0700` | (volitelné) SSH identita serveru pro automatický přenos snímků ze zdrojových serverů (#185 D55, [`../raw-layer.md`](../raw-layer.md) kap. 13.4) |
+| `/etc/shipard/ssh/id_ed25519` | shipard-user | shipard-user | `0600` | klíč serveru; vyrábí ho `shpd-ds raw-ssh-key` a nikdy ho nepřepíše |
+| `/etc/shipard/ssh/id_ed25519.pub` | shipard-user | shipard-user | `0644` | veřejný klíč — zapisuje se na zdrojový server |
+| `/etc/shipard/ssh/config` | shipard-user | shipard-user | `0600` | aliasy zdrojových serverů (`Host`, `HostName`, `User`, `Port`); píše člověk |
+| `/etc/shipard/ssh/known_hosts` | shipard-user | shipard-user | `0600` | ověřené klíče hostitelů; píše člověk, `ssh` ho nepřepisuje |
 | `/opt/shipard/` | shipard-user | shipard-user | `0751` | root datový adresář; `others=x` aby nginx mohl traversovat do `/opt/shipard/shpd/public` |
 | `/opt/shipard/data-sources/` | shipard-user | shipard-user | `0750` | parent všech DS |
 | `/opt/shipard/data-sources/<id>/` | shipard-user | shipard-user | `0750` | per-DS root |
@@ -170,6 +175,20 @@ Soubory v `dev-host/` jsou věc vývojáře a smí to být symlinky do adresář
 kam shipard-user nedosáhne (certbot `live/`). `fix-permissions` na ně
 nesahá — hlídá jen adresář. Certifikát, který kvůli tomu `doctor` nepřečte,
 hlásí jako varování s radou spustit `sudo shpd-server doctor`.
+
+### SSH identita serveru
+
+`/etc/shipard/ssh/` je identita, se kterou se server připojuje na zdrojové
+servery snímků (#185 D55). Patří shipard-userovi — `ssh` pouští `raw-fetch`
+pod ním (později i aplikace a cron), ne pod rootem. `/etc/shipard` je
+rootův, proto adresář a klíč zakládá `sudo shpd-ds raw-ssh-key`; vlastníka
+jim dá podle zdroje dat, ze kterého běží (`FileOwnership`). Když to nejde,
+vyrobený klíč zmizí a příkaz končí chybou.
+
+`config` a `known_hosts` zakládá člověk, typicky pod rootem — vlastníka pak
+srovná `fix-permissions`. Všech pět položek je volitelných: server, který
+snímky nestahuje, adresář nemá. `ssh` běží s `UpdateHostKeys=no`, takže
+`known_hosts` nepřepíše ani při běhu pod rootem.
 
 ### Recursive ownership
 

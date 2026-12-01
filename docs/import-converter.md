@@ -112,6 +112,27 @@ a `count` (počet řádků deníku).
 - `accountsMapId()` musí jmenovat některou z map konektoru — hlídá
   `MapDefinitionRules::violations()`, bez splnění neproběhne ani obnova map.
 
+### Volitelné rozhraní — nabídka přenosů (D51)
+
+Konektor, jehož zdroj umí snímek dodat automaticky, implementuje vedle
+`ImportConnector` rozhraní `Connector\TransportOffering`
+([raw-layer.md](raw-layer.md) kap. 13):
+
+| Metoda | Vrací |
+|--------|-------|
+| `transports()` | `list<TransportOffer>` — přenosy, které zdroj podporuje. Nesmí záviset na snímku ani na zdroji dat |
+
+**`TransportOffer`**: `type` (druh přenosu z registru `importTransports`,
+`[a-z][a-zA-Z0-9]*`) a `params` (parametry, které vykládá přenos).
+
+- Pro `sshGateway` je parametrem `profile` — absolutní cesta k profilu
+  baliče. Konektor ji staví ze svého adresáře (`__DIR__`), profil tak žije
+  u konektoru v privátním modulu.
+- Zdroj dat si při párování (`shpd-ds raw-source set`) vybírá **jen
+  z nabídky**. Přenos mimo ni neprojde, ani když je registrovaný.
+- Konektor bez rozhraní podporuje jen ruční načtení (`shpd-ds raw-load`).
+- Nejvýš jedna položka na druh přenosu; platí první.
+
 ## 3. Tabulky
 
 Obě `adminOnly`, `systemManaged` a v `keepOnReset`. Mimo formulář je zapisuje
@@ -289,7 +310,7 @@ s diagnostikou a AI.
 
 | Tab | Obsah |
 |-----|-------|
-| Přehled | jedno upozornění **Další krok** a souhrn: snímek (čas snímku, načtení, tabulky, řádky, velikost), přílohy (stav, čas kontroly), tajemství (vymazané sloupce a tabulky, nebo „neproběhlo“; počet podezřelých sloupců), konektor (druh, „chybí konektor“), období (první rok, `convert_from` → konec snímku), mapy (počet, poslední obnova) |
+| Přehled | jedno upozornění **Další krok** a souhrn: snímek (čas snímku, načtení, tabulky, řádky, velikost), přílohy (stav, čas kontroly), tajemství (vymazané sloupce a tabulky, nebo „neproběhlo“; počet podezřelých sloupců), konektor (druh, „chybí konektor“), přenos (druh přenosu a vzdálený server podle párování v `main.json`, nebo „ruční načtení“), období (první rok, `convert_from` → konec snímku), mapy (počet, poslední obnova) |
 | Roky | roky zdroje z `fiscalYears()`: název, od–do, počet dokladů, „Převádí se“ (ano od prvního roku dál); první převáděný rok jako štítek nad tabulkou, nepřeváděné roky tlumeně |
 | Mapy | řádek na mapu: název, cílová tabulka, politika, počty (celkem, nezmapováno, navrženo s rozpadem podle druhu návrhu, schváleno, nepřevádět, chybí ve snímku), čas obnovy |
 | Snímky | historie načtení |
@@ -299,7 +320,7 @@ s diagnostikou a AI.
 
 | Pořadí | Podmínka | Krok | Úroveň |
 |--------|----------|------|--------|
-| 1 | zdroj nemá aktivní snímek | načíst snímek (`shpd-ds raw-load`) | `warning` |
+| 1 | zdroj nemá aktivní snímek | načíst snímek: u spárovaného zdroje `shpd-ds raw-fetch <kód>`, jinak `shpd-ds raw-load` | `warning` |
 | 2 | druh zdroje nemá konektor | zapnout modul konektoru | `warning` |
 | 3 | snímek neprošel vymazáním tajemství (`redacted` je `NULL`, D39) | načíst nový balík | `warning` |
 | 4 | není zvolený první rok | akce **Úvodní nastavení** | `info` |
@@ -316,6 +337,12 @@ s diagnostikou a AI.
   by k „rozhodnuto“ nikdy nedošla) ani položky s `present = 0` (hodnota ve
   snímku není, nepřevádí se). Tab Mapy je dál ukazuje ve sloupci „Chybí ve
   snímku“.
+- **Párování** se vzdáleným zdrojem (#185 D54) čte detail z `main.json`
+  a ověřuje ho týmž `Transport\PairingResolver` jako `raw-source`
+  a `raw-fetch`. Zdroj spárovaný příkazem `raw-source set` je v evidenci už
+  před prvním snímkem, takže ho přehled ukáže s krokem 1. Párování, které
+  nejde použít, souhrn označí; důvod vypíše `shpd-ds raw-source list`.
+  Zapsat párování z aplikace nejde.
 - Stav čte `Overview\ConversionStatus` z evidence třemi dotazy; počty
   položek všech map jedním agregačním dotazem
   (`MapStore::entryCounts()` → `Overview\MapCounts`), ne dotazem na mapu.

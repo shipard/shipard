@@ -1,6 +1,6 @@
 # Task: Surová vrstva — automatický přenos snímku (`importTransports`, `sshGateway`, `raw-fetch`)
 
-**Stav:** naplánováno — #185 D49–D51, D54, D55 (etapa A z D56)
+**Stav:** hotovo — 2026-12-01, #185 D49–D51, D54, D55 (etapa A z D56); ověření na dev serveru se skutečným sshd zbývá člověku (poslední bod „Hotovo když“)
 
 **Issue:** #185 (D17, D28, D37, D49–D56)
 
@@ -366,19 +366,63 @@ Bez `rsync` nebo `rrsync` se test přeskočí s důvodem.
 
 ## Hotovo když
 
-- [ ] moduly registrují přenosy přes `importTransports`, `sshGateway` je
+- [x] moduly registrují přenosy přes `importTransports`, `sshGateway` je
   v `imports.core`
-- [ ] konektor nabízí přenosy přes `TransportOffering`; bez nabídky jen
+- [x] konektor nabízí přenosy přes `TransportOffering`; bez nabídky jen
   ruční načtení
-- [ ] `raw-source set` zapíše párování jen po kontrole proti nabídce
+- [x] `raw-source set` zapíše párování jen po kontrole proti nabídce
   konektoru
-- [ ] `raw-fetch` projde kroky U7 a lokální balík nikdy nezůstane
-- [ ] zámek zdroje drží `raw-fetch` po celou dobu, souběh se odmítne
-- [ ] `/etc/shipard/ssh/` hlídá `doctor`; `raw-ssh-key`
+- [x] `raw-fetch` projde kroky U7 a lokální balík nikdy nezůstane
+- [x] zámek zdroje drží `raw-fetch` po celou dobu, souběh se odmítne
+- [x] `/etc/shipard/ssh/` hlídá `doctor`; `raw-ssh-key`
   a `raw-remote-check` fungují
-- [ ] přehled převodu ukáže párování a správný další krok
-- [ ] integrační test celé cesty prochází, dokumentace podle U10, hlavička
+- [x] přehled převodu ukáže párování a správný další krok
+- [x] integrační test celé cesty prochází, dokumentace podle U10, hlavička
   tasku aktualizovaná
 - [ ] ověření na dev serveru (dělá člověk, mutace `realCopy` zdroje):
   `raw-remote-check`, `raw-source set`, `raw-fetch --dry-run`,
   `raw-fetch`, `raw-list`, `doctor` bez nálezů
+
+## Poznámky k implementaci
+
+Hotovo 2026-12-01 v pěti commitech podle kroků výše. Odchylky a upřesnění:
+
+- **`ssh` má navíc `-o UpdateHostKeys=no`** (U5). Bez něj smí `ssh` soubor
+  `known_hosts` přepsat a pod rootem by mu změnilo vlastníka.
+- **Úklid po neúspěšném stažení dělá přenos sám** (U1, U7). `fetchPackage()`
+  při chybě balík nevrací, takže ho `RawFetcher` nemá čím uklidit; přenos
+  proto po vyrobení balíku volá `clean` i při chybě stažení.
+  `cleanupPackage()` volá `RawFetcher` po úspěšném stažení.
+- **Reálná data se do zdroje dat `free` odmítnou už při kontrole**
+  (`TransportCheck::$sourceSynthetic` z `hello`), ne až v `raw-load` — dřív,
+  než se na zdroji začne balit a cokoli se stáhne.
+- **`--dry-run` nezakládá ani `raw/<kód>/`.** Zámek zdroje bere jen tehdy,
+  když adresář zdroje existuje.
+- **Chyba příloh snímek nevrací** (U7). Nový snímek už platí: příkaz vypíše
+  jeho souhrn, kontrola příloh proběhne a exit je 1; dotáhne je `--att`.
+- **`raw-source list`** vypisuje i zdroje evidence bez párování a položky
+  sekce s neplatným tvarem. `raw-source unset` umí odebrat i položku, která
+  kontrolou neprojde.
+- **Párování ověřuje jedna třída** `Transport\PairingResolver` — sdílí ji
+  `raw-source`, `raw-fetch` i přehled převodu.
+- **Vzory tvaru končí `\z`** (kód zdroje, alias, id balíku, druh přenosu).
+  `$` v PCRE pustí hodnotu s koncem řádku; kód zdroje teď jde do argv
+  podprocesů, proto i `Raw\SourceCode`.
+- **Společné výpisy** souhrnu snímku a kontroly příloh jsou v
+  `Command\RawCommand` (`raw-load`, `raw-att-check` i `raw-fetch`); šev
+  `createImporter()` se tam přesunul z `RawLoadCommand`.
+- **Jádro:** `DataSourceConfig::section()` odmítá klíče, které čte jádro
+  (`CORE_KEYS`) — některé mohou nést zbytek tajemství.
+- **Testy** `raw-source` a `raw-fetch` běží nad kopií `main.json`
+  v dočasném adresáři (`RawLayerTestCase::sandboxConfig()`), skutečný zdroj
+  dat se nemění. „`raw-drop` z jiného procesu“ ověřuje pokus o tentýž zámek
+  z jiného procesu ve třech krocích běhu.
+
+**Neověřeno** (zbývá člověku na dev serveru): spojení přes skutečný sshd
+(`known_hosts`, vynucený příkaz v `authorized_keys`) a běh pod rootem —
+vlastník klíče z `raw-ssh-key` a `--chown` příloh. Obojí je pokryté jen
+testem argv a výsledné konfigurace `ssh -G`.
+
+**Drobnost k bráně:** balič na konci vypisuje radu „Next: transfer the
+package, run `shpd-ds raw-load`…“ a brána ji posílá jako průběh — v
+`raw-fetch` je to matoucí řádek. Úprava patří do baliče nebo brány.

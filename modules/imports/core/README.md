@@ -5,6 +5,9 @@
 - **surová vrstva** (D2) — kompletní snímek databáze zdroje nahraný do
   samostatné databáze jen ke čtení, evidence snímků a kontrola úplnosti
   příloh,
+- **automatický přenos** (D49–D56) — zdroj dat si snímek spárovaného
+  zdroje stáhne sám jedním příkazem `raw-fetch`; přenos je vyměnitelný,
+  první je klient brány `shpd-raw-export` (`sshGateway`),
 - **převodník** (D23, D29–D35, D38) — konektory cizích systémů, mapy hodnot
   zdroje na záznamy zdroje dat, návrhy a jejich schvalování v sekci
   **Import dat**,
@@ -27,7 +30,8 @@ Design: issue #185. Zadání: `tasks/raw-layer-core.md` (surová vrstva),
 `tasks/import-maps-core.md` (převodník), `tasks/import-overview.md` (přehled
 převodu), `tasks/import-status-item.md` (stavový řádek),
 `tasks/import-account-bridge.md` (převodní můstek účtů),
-`tasks/raw-export-gateway.md` (brána pro automatický přenos snímku).
+`tasks/raw-export-gateway.md` (brána pro automatický přenos snímku),
+`tasks/raw-transport-core.md` (přenos, párování a `raw-fetch`).
 Specifikace:
 [docs/raw-layer.md](../../../docs/raw-layer.md) a
 [docs/import-converter.md](../../../docs/import-converter.md). Postup jednoho
@@ -36,7 +40,8 @@ snímku pro člověka: [scripts/raw-pack/README.md](../../../scripts/raw-pack/RE
 Převod dat samotný (osoby, doklady, počáteční stavy) sem zatím nepatří —
 bude mapy číst a je další etapou #185. Specifika konkrétního zdroje (profil
 baliče, popis struktury, **konektor** starého Shipardu) žijí v privátním
-modulu (D26) a napojují se bodem rozšíření `importConnectors`.
+modulu (D26) a napojují se bodem rozšíření `importConnectors`. Další druh
+přenosu přidá modul bodem rozšíření `importTransports`.
 
 ## Závislosti
 
@@ -83,10 +88,15 @@ Všechny v `shpd-ds`, jen se zapnutým doplňkem. Popis v
 | `raw-att-check <kód> [--json] [--show=<N>]` | Úplnost příloh aktivního snímku proti seznamu (exit 0 / 1 / 2) |
 | `raw-lock <kód>` | Zamkne zdroj — další snímek nepřijme |
 | `raw-drop <kód> [--yes] [--force]` | Smaže surové databáze zdroje i `raw/<kód>/`; evidence zůstává |
+| `raw-source list\|set\|unset` | Párování zdroje převodu se vzdáleným zdrojem v `main.json` — jen po kontrole proti nabídce konektoru |
+| `raw-fetch <kód> [--att] [--dry-run]` | Stáhne a načte snímek spárovaného zdroje, stáhne a zkontroluje přílohy (exit 0 / 1) |
+| `raw-ssh-key` | Veřejný SSH klíč serveru; když chybí, vyrobí ho — nikdy nepřepíše |
+| `raw-remote-check <alias>` | `hello` na bráně zdrojového serveru: verze, jméno klienta, povolené zdroje |
 | `import-maps-refresh <kód> [--map=<id>] [--json]` | Obnoví mapy zdroje z aktivního snímku a konektoru — položky, statistika, návrhy |
 
-`raw-load` a `raw-drop` potřebují admin přístup k databázi (`server.json`)
-— jsou to první příkazy `shpd-ds` s admin spojením. Admin SQL nepíše
+`raw-load`, `raw-drop` a `raw-fetch` (bez `--att` a `--dry-run`) potřebují
+admin přístup k databázi (`server.json`) — jsou to první příkazy `shpd-ds`
+s admin spojením. Admin SQL nepíše
 doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 
 ## Třídy
@@ -98,7 +108,7 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Raw\RawRegistry` | Jediný zápis evidence, podmíněné přechody stavů |
 | `Raw\SnapshotState`, `AttState`, `SourceState` | Stavy a povolené přechody snímku |
 | `Raw\RawPaths` | Adresáře `raw/<kód>/{att,lists}`, vlastník zdroje dat, bezpečná cesta přílohy |
-| `Raw\RawSourceLock` | Neblokující `flock` zdroje převodu |
+| `Raw\RawSourceLock` | Neblokující `flock` zdroje převodu, znovu vstupitelný v rámci procesu (`raw-fetch` ho drží přes načtení) |
 | `Raw\Load\LoadPreflight` | Třída dat a stav zdroje — sdílí `raw-load` i `--dry-run` |
 | `Raw\Load\RawLoader` | Kroky načtení: databáze, dočasný účet, vymazání tajemství, kontrola, práva, přepnutí, úklid po chybě |
 | `Raw\Load\ColumnRedactor` | Vymazání sloupců s tajemstvím z manifestu před přidělením čtení, s kontrolou (#185 D39) |
@@ -115,6 +125,18 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Connector\AccountTurnoverSource`, `AccountTurnover` | **Volitelné rozhraní konektoru**: mapa účtů a obraty účtů zdroje v intervalu dat — podklad převodního můstku |
 | `Reports\AccountBridgeBuilder`, `BridgeContext` | Report **Převodní můstek účtů**: otevřené zdroje, obraty z konektoru, položky mapy a názvy cílů po jednom dotazu; zdroj, který nejde spočítat, přeskočí se zprávou |
 | `Bridge\BridgeComposer`, `BridgeSection`, `BridgeTexts` | Čisté složení můstku: seskupení podle nového účtu, skupiny „Nepřevádí se“ a „Nezmapováno“, kontroly, zobrazení `issues` |
+| `Transport\ImportTransport` | **Rozhraní přenosu**: kontrola nabídky a nastavení, kontrola spojení, balík, úklid na zdroji, přílohy |
+| `Transport\ImportTransports` | Registr přenosů z cfgItem `core.imports.transports` (druh přenosu → instance) |
+| `Connector\TransportOffering`, `TransportOffer` | **Volitelné rozhraní konektoru**: přenosy, které zdroj podporuje, a jejich parametry |
+| `Transport\ImportSourceSettings`, `ImportSourcePairing` | Jediný výklad sekce `importSources` v `main.json` a čisté transformace pro její zápis |
+| `Transport\PairingResolver`, `ResolvedPairing` | Jediné místo, kde se párování ověřuje proti konektoru a registru přenosů — sdílí ho `raw-source`, `raw-fetch` i přehled převodu |
+| `Transport\RawFetcher`, `FetchResult` | Orchestrátor `raw-fetch`: párování → zámek → kontrola → balík → načtení → přílohy → kontrola příloh |
+| `Transport\FetchWorkspace` | Privátní `tmp/raw-fetch/<kód>/` staženého balíku — zbytky po zabitém běhu pryč, po běhu nic nezůstane |
+| `Transport\FetchContext`, `TransportCheck`, `FetchedPackage`, `TransportFailed` | Datové třídy a chyba rozhraní přenosu |
+| `Transport\Ssh\SshGatewayTransport` | Přenos `sshGateway` — klient brány `shpd-raw-export` |
+| `Transport\Ssh\SshIdentity`, `SshCommand` | SSH identita serveru `/etc/shipard/ssh/` a jediné sestavení argv `ssh` (volby přebíjejí `config`, alias za `--`) |
+| `Transport\Ssh\GatewayClient`, `GatewayHello` | Operace brány (`hello`, `pack`, `clean`) a argv `rsync` pro balík a přílohy |
+| `Transport\Ssh\RelayedProcess` | Podproces s argv: stdin ze souboru, stdout zachycený, stderr po řádcích jako průběh |
 | `Maps\MapStore` | Jediný zápis map a položek mimo formulář |
 | `Maps\MapRefresher` | Obnova map: položky, statistika v období, návrhy; rozhodnutí nepřepisuje |
 | `Maps\ProposalRules` | Co je rozhodnutí a jaký návrh dostane položka bez něj |
@@ -198,10 +220,17 @@ deníku, z toho 300 000 ve zvoleném roce — rok 0,7 s, čtvrtletí 0,4 s, měs
 raw/<kód>/att/            přílohy zdroje ve struktuře zdroje (plní rsync)
 raw/<kód>/lists/<n>.tsv   seznam příloh snímku n
 raw/<kód>/.lock           zámek zdroje převodu
+tmp/raw-fetch/<kód>/<id>/ balík stahovaný `raw-fetch` — jen po dobu běhu
 ```
 
 `raw/` leží vedle `att/` na stejném filesystému (převzetí přílohy může být
 hardlink) a hlídá ho `doctor` i `fix-permissions` (`PermissionSpec`).
+Stažený balík nese tajemství, proto leží v privátním `tmp/` zdroje dat
+a `raw-fetch` ho maže vždy.
+
+Mimo zdroj dat má doplněk **SSH identitu serveru** `/etc/shipard/ssh/`
+(klíč, `config`, `known_hosts`) — jednu pro všechny zdroje dat, v kontraktu
+`PermissionSpec::getGlobalEntries()`.
 
 ## Konfigurace
 
@@ -220,7 +249,11 @@ hardlink) a hlídá ho `doctor` i `fix-permissions` (`PermissionSpec`).
 | `imports.core.statusTexts` | Texty položky stavového řádku „Převod dat“ |
 
 Konektory čte doplněk z cfgItem `core.imports.connectors`, který skládá
-jádro z pole `importConnectors` aktivních modulů.
+jádro z pole `importConnectors` aktivních modulů; druhy přenosu stejně
+z cfgItem `core.imports.transports` (pole `importTransports`).
+
+Párování zdroje převodu se vzdáleným zdrojem je v sekci `importSources`
+v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
 
 ## Testy
 
@@ -232,6 +265,12 @@ jádro z pole `importConnectors` aktivních modulů.
   registr konektorů z dalšího kořene modulů, pravidla definic map, pravidla
   návrhů, pořadí dalšího kroku převodu; `Status/` — položka stavového řádku;
   `Bridge/` — složení převodního můstku účtů.
+- `tests/Unit/Module/Imports/Core/Transport/`, `Command/` — registr
+  přenosů, sekce `importSources`, ověření párování, argv `ssh` a `rsync`
+  (včetně výsledné konfigurace skutečného `ssh -G`), klient brány proti
+  náhradě `ssh`, pracovní adresář balíku, příkazy `raw-ssh-key`
+  a `raw-remote-check`; `Raw/RawSourceLockTest` — znovuvstupitelnost zámku
+  a odmítnutí z jiného procesu.
 - `tests/Integration/Imports/` — balič proti skutečné databázi, `raw-load`
   a ostatní příkazy, vymazání tajemství včetně pořadí proti přidělení čtení
   (`RawRedactColumnsTest`); převodník nad syntetickým snímkem a konektorem
@@ -239,6 +278,10 @@ jádro z pole `importConnectors` aktivních modulů.
   `ImportOverviewTest`, `SourceSetupTest`), položka stavového řádku nad
   skutečnou evidencí (`ConversionStatusItemTest`) a převodní můstek účtů
   přes `ReportRunner` včetně exportu (`AccountBridgeReportTest`).
+  `RawSourceCommandTest` a `RawFetchCommandTest` běží nad kopií
+  konfigurace v dočasném adresáři; `raw-fetch` jde celou cestou bez sshd —
+  obal místo `ssh` pouští **skutečnou bránu** se syntetickou databází
+  (přeskočí se bez `rsync` nebo `rrsync`).
   Potřebují zdroj dat třídy `free` se zapnutým doplňkem a admin přístup
   k databázi (`tests/Integration/README.md`).
 - `scripts/raw-pack/tests/` — čisté funkce baliče a brána
@@ -251,5 +294,6 @@ Převod dat (osoby, doklady, počáteční stavy), přestavba zdroje dat a náhl
 převodu jako úlohy na pozadí, obraty účtů v konektoru starého Shipardu
 (privátní modul), AI návrhy do map, pravidla
 a výjimky map, vlastní obrazovky přehledu, převzetí příloh hardlinkem do
-`att/`, automatický transport balíku a synchronizace příloh, odemčení
-zamčeného zdroje — další etapy #185.
+`att/`, stažení snímku akcí v aplikaci jako úloha na pozadí a podle plánu
+(etapy B a C z D56), další druhy přenosu, odemčení zamčeného zdroje —
+další etapy #185.

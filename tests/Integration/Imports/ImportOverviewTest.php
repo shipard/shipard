@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Tests\Integration\Imports;
 
 use Shipard\Core\Config\ConfigRuntime;
+use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Module\Imports\Core\Connector\ImportConnector;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Connector\ImportPeriod;
@@ -12,6 +13,8 @@ use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
 use Shipard\Module\Imports\Core\Ui\SourcesViewer;
+use Shipard\Module\Imports\Core\Transport\ImportTransports;
+use Shipard\Module\Test\ImportConnector\TestTransport;
 use Shipard\Module\Test\ImportConnector\TestSystemConnector;
 
 /**
@@ -40,7 +43,7 @@ class ImportOverviewTest extends ImportMapsTestCase
     }
 
     /** @return array<string, mixed> detail zdroje, jak ho staví viewer */
-    private function detail(?ImportConnectors $connectors = null): array
+    private function detail(?ImportConnectors $connectors = null, ?DataSourceConfig $dsConfig = null): array
     {
         $viewer = new class ($this->db, RawRegistry::SOURCES, $connectors ?? $this->connectors()) extends SourcesViewer {
             public function __construct($db, string $table, private readonly ImportConnectors $registry)
@@ -52,9 +55,14 @@ class ImportOverviewTest extends ImportMapsTestCase
             {
                 return $this->registry;
             }
+
+            protected function transports(): ImportTransports
+            {
+                return new ImportTransports([TestTransport::TYPE => new TestTransport()]);
+            }
         };
         $viewer->setConfig($this->config);
-        $viewer->setDsConfig($this->dsConfig);
+        $viewer->setDsConfig($dsConfig ?? $this->dsConfig);
         $viewer->setLanguage('cs');
         $viewer->setTables($this->tables);
 
@@ -282,7 +290,9 @@ class ImportOverviewTest extends ImportMapsTestCase
         foreach ($this->block($this->tab($detail, 'overview'), 'properties')['groups'] as $group) {
             $groups[$group['title']] = array_column($group['items'], 'value', 'label');
         }
-        $this->assertSame(['Snímek', 'Přílohy', 'Tajemství', 'Konektor', 'Období', 'Mapy', 'Zdroj'], array_keys($groups));
+        $this->assertSame(['Snímek', 'Přílohy', 'Tajemství', 'Konektor', 'Přenos', 'Období', 'Mapy', 'Zdroj'], array_keys($groups));
+        // Zdroj bez párování v main.json se načítá ručně.
+        $this->assertSame(['Druh přenosu' => 'ruční načtení (shpd-ds raw-load)'], $groups['Přenos']);
         $this->assertSame(['6', '37'], [$groups['Snímek']['Tabulek'], $groups['Snímek']['Řádků']]);
         $this->assertSame('Nebylo co mazat', $groups['Tajemství']['Vymazání']);
         $this->assertSame('testSystem', $groups['Konektor']['Druh zdroje']);
@@ -298,5 +308,60 @@ class ImportOverviewTest extends ImportMapsTestCase
         // Bez konektoru to souhrn řekne u druhu zdroje.
         $overview = $this->tab($this->detail(new ImportConnectors()), 'overview');
         $this->assertStringContainsString('testSystem — chybí konektor', (string) json_encode($overview, JSON_UNESCAPED_UNICODE));
+    }
+
+    // ── Přenos ─────────────────────────────────────────────────────────────
+
+    /**
+     * Skupina Přenos z Přehledu a upozornění „Další krok“ nad konfigurací
+     * s danou sekcí `importSources`.
+     *
+     * @param array<string, mixed> $pairing položka sekce pro zdroj testu
+     * @return array{array<string, string>, array<string, mixed>}
+     */
+    private function transferOf(array $pairing): array
+    {
+        $this->sandboxConfig();
+        $main = $this->sandboxMain();
+        $main['importSources'] = [$this->code->code() => $pairing];
+        file_put_contents($this->dsPath . '/config/main.json', json_encode($main));
+
+        $overview = $this->tab($this->detail(null, new DataSourceConfig($this->dsPath)), 'overview');
+        foreach ($this->block($overview, 'properties')['groups'] as $group) {
+            if ($group['title'] === 'Přenos') {
+                return [array_column($group['items'], 'value', 'label'), $this->block($overview, 'notice')];
+            }
+        }
+        $this->fail('Přehled nemá skupinu Přenos');
+    }
+
+    public function testOverviewShowsThePairingAndTheMatchingNextStep(): void
+    {
+        // Zdroj spárovaný příkazem raw-source ještě před prvním snímkem.
+        $this->registry->createSource($this->code, null);
+
+        [$transfer, $step] = $this->transferOf(['transport' => TestTransport::TYPE, 'remote' => 'old']);
+        $this->assertSame(['Druh přenosu' => TestTransport::TYPE, 'Vzdálený server' => 'old'], $transfer);
+        $this->assertSame(['warning', 'Další krok: načíst snímek'], [$step['tone'], $step['title']]);
+        $this->assertStringContainsString("shpd-ds raw-fetch {$this->code}", $step['text']);
+        $this->assertStringNotContainsString('raw-load', $step['text']);
+
+        // Párování, které nejde použít (přenos nastavení odmítne), je vidět —
+        // další krok je pořád stažení, důvod vypíše příkaz.
+        [$transfer, $step] = $this->transferOf(['transport' => TestTransport::TYPE, 'remote' => 'OLD']);
+        $this->assertSame(
+            ['Druh přenosu' => TestTransport::TYPE, 'Vzdálený server' => 'OLD', 'Párování' => 'nejde použít — proč, vypíše shpd-ds raw-source list'],
+            $transfer,
+        );
+        $this->assertStringContainsString('raw-fetch', $step['text']);
+
+        // Položka bez platného tvaru.
+        [$transfer] = $this->transferOf(['remote' => 'old']);
+        $this->assertSame('neplatná položka v config/main.json', $transfer['Druh přenosu']);
+        $this->assertSame('nejde použít — proč, vypíše shpd-ds raw-source list', $transfer['Párování']);
+
+        // Bez párování zůstává ruční načtení.
+        $overview = $this->tab($this->detail(), 'overview');
+        $this->assertStringContainsString('shpd-ds raw-load <balík>', $this->block($overview, 'notice')['text']);
     }
 }
