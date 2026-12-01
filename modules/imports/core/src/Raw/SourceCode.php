@@ -14,8 +14,8 @@ namespace Shipard\Module\Imports\Core\Raw;
  */
 final readonly class SourceCode
 {
-    public const KIND_PATTERN = '/^[a-z][A-Za-z0-9]{1,30}$/';
-    public const ID_PATTERN = '/^[A-Za-z0-9-]{1,40}$/';
+    public const KIND_PATTERN = '/^[a-z][A-Za-z0-9]{1,30}\z/';
+    public const ID_PATTERN = '/^[A-Za-z0-9-]{1,40}\z/';
 
     private function __construct(
         public string $kind,

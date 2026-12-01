@@ -54,6 +54,16 @@ final class PermissionSpec
             ['path' => $this->configDir . '/tls/dev-ip/fullchain.pem',   'type' => 'file', 'owner' => 'root', 'group' => 'user', 'mode' => 0644, 'optional' => true],
             ['path' => $this->configDir . '/tls/dev-ip/privkey.pem',     'type' => 'file', 'owner' => 'root', 'group' => 'root', 'mode' => 0600, 'optional' => true],
             ['path' => $this->configDir . '/tls/dev-host',               'type' => 'dir',  'owner' => 'root', 'group' => 'user', 'mode' => 0750, 'optional' => true],
+            // SSH identita serveru pro automatický přenos snímků ze zdrojových
+            // serverů (#185 D55): klíč vyrábí `shpd-ds raw-ssh-key`, `config`
+            // a `known_hosts` píše člověk. Čte ji `ssh` pod shipard-userem
+            // (cron, později aplikace), proto mu patří. Optional — server, který
+            // snímky nestahuje, adresář nemá.
+            ['path' => $this->configDir . '/ssh',                 'type' => 'dir',  'owner' => 'user', 'group' => 'user', 'mode' => 0700, 'optional' => true],
+            ['path' => $this->configDir . '/ssh/id_ed25519',      'type' => 'file', 'owner' => 'user', 'group' => 'user', 'mode' => 0600, 'optional' => true],
+            ['path' => $this->configDir . '/ssh/id_ed25519.pub',  'type' => 'file', 'owner' => 'user', 'group' => 'user', 'mode' => 0644, 'optional' => true],
+            ['path' => $this->configDir . '/ssh/config',          'type' => 'file', 'owner' => 'user', 'group' => 'user', 'mode' => 0600, 'optional' => true],
+            ['path' => $this->configDir . '/ssh/known_hosts',     'type' => 'file', 'owner' => 'user', 'group' => 'user', 'mode' => 0600, 'optional' => true],
             // /opt/shipard is 0751 (not 0750) so that nginx (www-data) can traverse
             // into /opt/shipard/shpd/public for SPA assets. Contents (data-sources,
             // log) keep 0750 so data is not readable by others.

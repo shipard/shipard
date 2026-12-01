@@ -56,6 +56,9 @@
         "Shipard\\Module\\Imports\\Core\\Command\\RawDropCommand",
         // Párování zdroje převodu se vzdáleným zdrojem (#185 D54).
         "Shipard\\Module\\Imports\\Core\\Command\\RawSourceCommand",
+        // SSH identita serveru a kontrola spojení s bránou zdrojového serveru (#185 D55).
+        "Shipard\\Module\\Imports\\Core\\Command\\RawSshKeyCommand",
+        "Shipard\\Module\\Imports\\Core\\Command\\RawRemoteCheckCommand",
         // Obnova map zdroje převodu (#185 U5).
         "Shipard\\Module\\Imports\\Core\\Command\\ImportMapsRefreshCommand"
     ],

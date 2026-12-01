@@ -60,6 +60,8 @@ class SourceCodeTest extends TestCase
             'cesta ven' => ['../x-1'],
             'jen id' => ['-123'],
             'jen kind' => ['oldShipard-'],
+            // Kód jde do argv podprocesů — konec řádku za ním neprojde.
+            'konec řádku' => ["oldShipard-123\n"],
         ];
     }
 

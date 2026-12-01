@@ -20,7 +20,7 @@ final readonly class TransportOffer
         public string $type,
         public array $params = [],
     ) {
-        if (preg_match('/^[a-z][a-zA-Z0-9]*$/', $type) !== 1) {
+        if (preg_match('/^[a-z][a-zA-Z0-9]*\z/', $type) !== 1) {
             throw new \InvalidArgumentException("Transport offer type '{$type}' must be an identifier");
         }
     }

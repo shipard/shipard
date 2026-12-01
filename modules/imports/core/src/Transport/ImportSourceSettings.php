@@ -31,8 +31,8 @@ final readonly class ImportSourceSettings
     public const SECTION = 'importSources';
     public const TRANSPORT_KEY = 'transport';
 
-    private const TRANSPORT_PATTERN = '/^[a-z][a-zA-Z0-9]*$/';
-    private const SETTING_KEY_PATTERN = '/^[a-z][a-zA-Z0-9]*$/';
+    private const TRANSPORT_PATTERN = '/^[a-z][a-zA-Z0-9]*\z/';
+    private const SETTING_KEY_PATTERN = '/^[a-z][a-zA-Z0-9]*\z/';
     private const SETTING_MAX_LENGTH = 500;
 
     /**

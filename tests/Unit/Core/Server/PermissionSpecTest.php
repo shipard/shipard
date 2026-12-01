@@ -129,6 +129,31 @@ class PermissionSpecTest extends TestCase
         $this->assertSame($byPath[$dsDir . '/secrets']['mode'], $entry['mode'], 'stejně striktní jako secrets/');
     }
 
+    public function testGlobalEntriesCoverTheSshIdentityOfTheServer(): void
+    {
+        // SSH identita serveru (#185 D55): patří shipard-userovi, adresář
+        // i soukromý klíč jsou jen pro něj a nic z toho není povinné.
+        $byPath = array_column((new PermissionSpec('shipard'))->getGlobalEntries(), null, 'path');
+
+        $expected = [
+            '/etc/shipard/ssh' => ['dir', 0700],
+            '/etc/shipard/ssh/id_ed25519' => ['file', 0600],
+            '/etc/shipard/ssh/id_ed25519.pub' => ['file', 0644],
+            '/etc/shipard/ssh/config' => ['file', 0600],
+            '/etc/shipard/ssh/known_hosts' => ['file', 0600],
+        ];
+        foreach ($expected as $path => [$type, $mode]) {
+            $entry = $byPath[$path] ?? null;
+            $this->assertNotNull($entry, $path);
+            $this->assertSame($type, $entry['type'], $path);
+            $this->assertSame($mode, $entry['mode'], $path);
+            $this->assertSame('user', $entry['owner'], $path);
+            $this->assertSame('user', $entry['group'], $path);
+            $this->assertTrue($entry['optional'] ?? false, $path);
+            $this->assertArrayNotHasKey('recurse', $entry, $path);
+        }
+    }
+
     public function testDataSourceEntriesCoverTheRawLayerLikeAttachments(): void
     {
         // Surová vrstva importu (#185 D19): `raw/` leží vedle `att/` a plní

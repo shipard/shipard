@@ -125,6 +125,8 @@ class ImportSourceSettingsTest extends TestCase
         foreach ([
             ['ssh-gateway', ['remote' => 'x'], 'must be an identifier'],
             ['sshGateway', ['transport' => 'x'], 'is not a valid setting name'],
+            ["sshGateway\n", ['remote' => 'x'], 'must be an identifier'],
+            ['sshGateway', ["remote\n" => 'x'], 'is not a valid setting name'],
             ['sshGateway', ['remote' => ''], 'must be a non-empty single-line text'],
             ['sshGateway', ['remote' => "a\tb"], 'must be a non-empty single-line text'],
         ] as [$transport, $pairing, $message]) {
