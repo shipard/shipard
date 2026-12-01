@@ -7,15 +7,27 @@ namespace Shipard\Module\Imports\Core\Raw;
 use Shipard\Core\Server\FileOwnership;
 
 /**
- * Zámek zdroje převodu (#185 task U5 krok 4): `flock` na `raw/<kód>/.lock`.
- * Neblokující — souběžné načtení nebo smazání téhož zdroje se odmítne
- * a nečeká. Soubor se otevírá close-on-exec, aby zámek nezdědil podproces
- * (klient databáze); po pádu procesu ho jádro uvolní samo.
+ * Zámek zdroje převodu (#185 task U5 krok 4, D49): `flock` na
+ * `raw/<kód>/.lock`. Neblokující — souběžné načtení, stažení nebo smazání
+ * téhož zdroje se odmítne a nečeká. Soubor se otevírá close-on-exec, aby
+ * zámek nezdědil podproces (klient databáze, `ssh`, `rsync`); po pádu
+ * procesu ho jádro uvolní samo.
+ *
+ * **Znovu vstupitelný v rámci procesu** (vzor `DataSourceUpgradeLock`):
+ * `raw-fetch` zámek drží po celý běh a načtení snímku ho uvnitř bere znovu
+ * — druhé `flock` nad nově otevřeným souborem by se zablokovalo samo na
+ * sobě, protože zámek patří otevření souboru, ne procesu. Držené zámky
+ * proto eviduje statický registr podle skutečné cesty souboru; soubor se
+ * zavře až s posledním uvolněním.
  */
 final class RawSourceLock
 {
-    /** @var resource|null */
-    private $handle = null;
+    /** @var array<string, array{handle: resource, count: int}> skutečná cesta → držený zámek */
+    private static array $held = [];
+
+    /** Kolikrát zámek vzala tato instance — tolikrát ho i uvolní. */
+    private int $acquired = 0;
+    private ?string $key = null;
 
     public function __construct(
         private readonly string $path,
@@ -25,13 +37,20 @@ final class RawSourceLock
     }
 
     /**
+     * Vezme zámek, je-li volný, nebo ho tento proces už drží. `false` =
+     * drží ho jiný proces.
+     *
      * @throws \RuntimeException když soubor zámku nejde otevřít
      */
     public function tryAcquire(): bool
     {
-        if ($this->handle !== null) {
+        $key = $this->key();
+        if (isset(self::$held[$key])) {
+            self::$held[$key]['count']++;
+            $this->acquired++;
             return true;
         }
+
         $existed = is_file($this->path);
         $handle = @fopen($this->path, 'ce');
         if ($handle === false) {
@@ -45,22 +64,58 @@ final class RawSourceLock
             fclose($handle);
             return false;
         }
-        $this->handle = $handle;
+        self::$held[$key] = ['handle' => $handle, 'count' => 1];
+        $this->acquired++;
         return true;
     }
 
+    /** Uvolní jedno převzetí této instance; soubor se zavře až s posledním v procesu. */
     public function release(): void
     {
-        if ($this->handle === null) {
+        if ($this->acquired === 0) {
             return;
         }
-        flock($this->handle, LOCK_UN);
-        fclose($this->handle);
-        $this->handle = null;
+        $this->acquired--;
+        $key = $this->key();
+        if (!isset(self::$held[$key])) {
+            return;
+        }
+        if (--self::$held[$key]['count'] > 0) {
+            return;
+        }
+        $handle = self::$held[$key]['handle'];
+        unset(self::$held[$key]);
+        flock($handle, LOCK_UN);
+        fclose($handle);
+    }
+
+    /** Drží zámek tento proces (kteroukoli instancí)? */
+    public function heldByThisProcess(): bool
+    {
+        return isset(self::$held[$this->key()]);
     }
 
     public function __destruct()
     {
-        $this->release();
+        while ($this->acquired > 0) {
+            $this->release();
+        }
+    }
+
+    /**
+     * Klíč registru: skutečná cesta adresáře + jméno souboru, aby dva
+     * zápisy téže cesty (symlink, koncové lomítko) byly jeden zámek.
+     */
+    private function key(): string
+    {
+        if ($this->key !== null) {
+            return $this->key;
+        }
+        $dir = realpath(dirname($this->path));
+        if ($dir === false) {
+            // Adresář ještě není — bez něj zámek stejně nejde otevřít.
+            return $this->path;
+        }
+        return $this->key = $dir . '/' . basename($this->path);
     }
 }

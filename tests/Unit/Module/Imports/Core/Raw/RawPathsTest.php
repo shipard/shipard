@@ -7,7 +7,6 @@ namespace Shipard\Tests\Unit\Module\Imports\Core\Raw;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Shipard\Module\Imports\Core\Raw\RawPaths;
-use Shipard\Module\Imports\Core\Raw\RawSourceLock;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
 use Shipard\Tests\Fixtures\Module\Imports\Core\RawPackageBuilder;
 
@@ -157,21 +156,5 @@ class RawPathsTest extends TestCase
         $this->assertSame('kept', file_get_contents($this->dsDir . '/att/kept.pdf'));
         $this->assertSame('x', file_get_contents($this->dsDir . '/att/taken-over.pdf'), 'hardlink převzaté přílohy přežije');
         $this->assertDirectoryExists($this->paths->root());
-    }
-
-    public function testSourceLockIsExclusiveAndNonBlocking(): void
-    {
-        $this->paths->ensure($this->code);
-        $reference = $this->dsDir . '/config/main.json';
-        $first = new RawSourceLock($this->paths->lockFile($this->code), $reference);
-        $second = new RawSourceLock($this->paths->lockFile($this->code), $reference);
-
-        $this->assertTrue($first->tryAcquire());
-        $this->assertTrue($first->tryAcquire(), 'držitel ho má dál');
-        $this->assertFalse($second->tryAcquire());
-
-        $first->release();
-        $this->assertTrue($second->tryAcquire());
-        $second->release();
     }
 }

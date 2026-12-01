@@ -54,6 +54,8 @@
         "Shipard\\Module\\Imports\\Core\\Command\\RawAttCheckCommand",
         "Shipard\\Module\\Imports\\Core\\Command\\RawLockCommand",
         "Shipard\\Module\\Imports\\Core\\Command\\RawDropCommand",
+        // Párování zdroje převodu se vzdáleným zdrojem (#185 D54).
+        "Shipard\\Module\\Imports\\Core\\Command\\RawSourceCommand",
         // Obnova map zdroje převodu (#185 U5).
         "Shipard\\Module\\Imports\\Core\\Command\\ImportMapsRefreshCommand"
     ],

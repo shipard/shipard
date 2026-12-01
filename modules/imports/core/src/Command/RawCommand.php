@@ -4,16 +4,20 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Imports\Core\Command;
 
+use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Database\DatabaseManager;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Server\FileOwnership;
+use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Raw\ByteSize;
 use Shipard\Module\Imports\Core\Raw\RawPaths;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
+use Shipard\Module\Imports\Core\Transport\ImportTransports;
+use Shipard\Module\Imports\Core\Transport\PairingResolver;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -26,6 +30,7 @@ abstract class RawCommand extends Command
 {
     private ?DataSourceConfig $resolvedConfig = null;
     private ?DataSourceConnection $resolvedConnection = null;
+    private ?ConfigRuntime $resolvedRuntime = null;
 
     public function __construct(
         private readonly ?DataSourceConfig $dsConfig = null,
@@ -56,6 +61,36 @@ abstract class RawCommand extends Command
     protected function fileOwnership(): FileOwnership
     {
         return new FileOwnership();
+    }
+
+    /**
+     * Konektory zdroje dat z kompilované konfigurace (přepsatelné v testech).
+     *
+     * @throws \RuntimeException kompilovaná konfigurace chybí (zdroj dat bez `ds-upgrade`)
+     */
+    protected function connectors(DataSourceConfig $config): ImportConnectors
+    {
+        return ImportConnectors::fromConfig($this->runtime($config));
+    }
+
+    /**
+     * Druhy přenosu zdroje dat z kompilované konfigurace (přepsatelné v testech).
+     *
+     * @throws \RuntimeException
+     */
+    protected function transports(DataSourceConfig $config): ImportTransports
+    {
+        return ImportTransports::fromConfig($this->runtime($config));
+    }
+
+    protected function pairingResolver(DataSourceConfig $config): PairingResolver
+    {
+        return new PairingResolver($this->connectors($config), $this->transports($config));
+    }
+
+    private function runtime(DataSourceConfig $config): ConfigRuntime
+    {
+        return $this->resolvedRuntime ??= ConfigRuntime::load($config->getDataSourceDir(), $config->getDefaultLanguage());
     }
 
     protected function configureLogging(DataSourceConfig $config, string $context): void

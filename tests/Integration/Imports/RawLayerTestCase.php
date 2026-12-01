@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Shipard\Tests\Integration\Imports;
 
+use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Database\DatabaseManager;
 use Shipard\Core\Database\RawDatabaseNames;
@@ -80,6 +81,29 @@ abstract class RawLayerTestCase extends IntegrationTestCase
         if ($this->previousErrorLog !== false) {
             ini_set('error_log', $this->previousErrorLog);
         }
+    }
+
+    /**
+     * Konfigurace zdroje dat nad dočasným adresářem testu: kopie `main.json`,
+     * stejná databáze. Příkazy, které zapisují `main.json` nebo soubory
+     * zdroje dat (`raw-source`, `raw-fetch`), tak na skutečný zdroj dat
+     * nesahají — jeho konfiguraci test nemění ani při pádu.
+     */
+    protected function sandboxConfig(): DataSourceConfig
+    {
+        $main = $this->dsPath . '/config/main.json';
+        if (!is_file($main)) {
+            mkdir(dirname($main), 0750, true);
+            copy($this->realDsPath . '/config/main.json', $main);
+            chmod($main, 0600);
+        }
+        return new DataSourceConfig($this->dsPath);
+    }
+
+    /** @return array<string, mixed> `main.json` dočasného adresáře testu */
+    protected function sandboxMain(): array
+    {
+        return json_decode((string) file_get_contents($this->dsPath . '/config/main.json'), true, 512, JSON_THROW_ON_ERROR);
     }
 
     /** @param list<string> $names */
