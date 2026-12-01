@@ -135,11 +135,16 @@
         { "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Maps\\MapEntryDocument" }
     ],
 
-    // Akce záznamu převodníku (#185 U5, U7; D40, D41) — jen pro správce
-    // zdroje dat: úvodní nastavení (dialog) a obnova map na zdroji,
+    // Akce záznamu převodníku (#185 U5, U7; D40, D41, D57) — jen pro správce
+    // zdroje dat: načtení snímku a kontrola spojení, úvodní nastavení
+    // (dialog) a obnova map na zdroji,
     // hromadná schválení návrhů na mapě i na zdroji napříč mapami (tytéž
     // třídy, rozsah říká tabulka) a rozhodnutí o jedné položce.
     "recordActions": [
+        // Načtení snímku spárovaného zdroje z aplikace (#185 D57): úloha na
+        // pozadí a synchronní kontrola spojení.
+        { "id": "fetchSnapshot", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\FetchSnapshotAction", "admin": true, "order": 80 },
+        { "id": "checkConnection", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\CheckConnectionAction", "admin": true, "order": 85 },
         { "id": "setup", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\SetupAction", "admin": true, "order": 90 },
         { "id": "refreshMaps", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\RefreshMapsAction", "admin": true, "order": 100 },
         { "id": "approveAllSameCode", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveSameCodeAction", "admin": true, "order": 110 },

@@ -49,139 +49,8 @@ use Shipard\Module\Test\ImportConnector\TestSystemConnector;
  * databáze) — `main.json`, `raw/` i `tmp/` skutečného zdroje dat zůstávají
  * nedotčené.
  */
-class RawFetchCommandTest extends RawLayerTestCase
+class RawFetchCommandTest extends RawGatewayTestCase
 {
-    private const GATEWAY = __DIR__ . '/../../../scripts/raw-pack/shpd-raw-export.py';
-    private const CLIENT = 'shpd-test';
-    private const ALIAS = 'test-remote';
-
-    private DataSourceConfig $sandbox;
-    private SourceCode $code;
-    private string $work;
-    private string $gatewayConfig;
-    private string $spool;
-    private string $sourceAtt;
-    private string $wrapper;
-    private SshIdentity $identity;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        foreach (['rsync', 'rrsync', 'python3', 'gzip'] as $tool) {
-            if (!self::hasTool([$tool])) {
-                $this->markTestSkipped("Automatický přenos potřebuje nástroj {$tool}.");
-            }
-        }
-        if (!self::hasTool(['mariadb-dump', 'mysqldump'])) {
-            $this->markTestSkipped('Chybí nástroj na dump (mariadb-dump / mysqldump).');
-        }
-        $root = dirname(__DIR__, 3);
-        ModuleClassLoader::register(new ModulePathResolver([$root . '/modules', $root . '/tests/Fixtures/modules']));
-
-        // Zdroj dat testu: kopie konfigurace, vlastní `raw/` a `tmp/`.
-        $this->sandbox = $this->sandboxConfig();
-        $this->paths = new RawPaths($this->dsPath);
-        $this->code = $this->newSource();
-
-        // Cesty jdou do `rsync -e` a do registru brány — skutečná cesta bez symlinků.
-        $this->work = (string) realpath($this->dsPath) . '/gw';
-        mkdir($this->work, 0700);
-        $this->gatewayConfig = $this->work . '/etc';
-        $this->spool = $this->work . '/spool';
-        $this->sourceAtt = $this->work . '/source-att';
-        mkdir($this->sourceAtt . '/2026/01', 0755, true);
-        file_put_contents($this->sourceAtt . '/2026/01/invoice.pdf', str_repeat('x', 1500));
-        file_put_contents($this->sourceAtt . '/2026/01/scan s mezerou.jpg', str_repeat('y', 300));
-        file_put_contents($this->sourceAtt . '/note.txt', 'note');
-
-        $this->gateway('init', '--user=' . self::currentUser(), '--spool-dir=' . $this->spool);
-        $this->registerSource(true);
-        $this->gateway('allow', $this->code->code(), self::CLIENT);
-
-        // Obal místo `ssh`: přeskočí volby až po `--`, zahodí alias a pustí
-        // bránu jako sshd — požadavek v SSH_ORIGINAL_COMMAND, klient
-        // z „řádku authorized_keys“.
-        $this->wrapper = $this->work . '/ssh-wrapper';
-        file_put_contents(
-            $this->wrapper,
-            "#!/bin/sh\n"
-            . 'while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do shift; done' . "\n"
-            . "shift\nshift\n"
-            . 'SSH_ORIGINAL_COMMAND="$*" exec python3 -I ' . escapeshellarg((string) realpath(self::GATEWAY))
-            . ' serve --client=' . self::CLIENT . ' --config-dir=' . escapeshellarg($this->gatewayConfig) . "\n",
-        );
-        chmod($this->wrapper, 0755);
-
-        $this->identity = new SshIdentity($this->work . '/ssh');
-        mkdir($this->identity->dir(), 0700);
-        foreach ([$this->identity->keyFile(), $this->identity->configFile(), $this->identity->knownHostsFile()] as $file) {
-            file_put_contents($file, '');
-        }
-
-        $this->pair();
-    }
-
-    protected function onTearDown(): void
-    {
-        ModuleClassLoader::register(new ModulePathResolver([dirname(__DIR__, 3) . '/modules']));
-        parent::onTearDown();
-    }
-
-    // ── Příprava ───────────────────────────────────────────────────────────
-
-    private static function currentUser(): string
-    {
-        return (string) (posix_getpwuid(posix_geteuid())['name'] ?? '');
-    }
-
-    /** Správní příkaz brány nad dočasným registrem. */
-    private function gateway(string ...$argv): string
-    {
-        $stdin = null;
-        if ($argv[0] === 'source' && $argv[1] === 'set') {
-            // Heslo k databázi čte brána ze stdin.
-            $stdin = $this->work . '/password';
-            file_put_contents($stdin, $this->sourceDatabase()->password() . "\n");
-            chmod($stdin, 0600);
-        }
-        $command = array_merge(['python3', '-I', (string) realpath(self::GATEWAY)], $argv, ['--config-dir=' . $this->gatewayConfig]);
-        $process = proc_open($command, [0 => ['file', $stdin ?? '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-        $this->assertIsResource($process);
-        $stdout = (string) stream_get_contents($pipes[1]);
-        $stderr = (string) stream_get_contents($pipes[2]);
-        $exit = proc_close($process);
-        if ($stdin !== null) {
-            unlink($stdin);
-        }
-        $this->assertSame(0, $exit, implode(' ', $argv) . ': ' . $stderr);
-        return $stdout;
-    }
-
-    private function registerSource(bool $synthetic): void
-    {
-        $source = $this->sourceDatabase();
-        $this->gateway(...array_merge(
-            ['source', 'set', $this->code->code(), '--engine=mysql', '--database=' . $source->name, '--db-user=' . $source->user,
-                '--attachments-dir=' . $this->sourceAtt, '--name=Synthetic shop'],
-            $synthetic ? ['--synthetic'] : [],
-        ));
-    }
-
-    private function pair(): void
-    {
-        $code = $this->code;
-        MainConfigFile::patch(
-            $this->dsPath,
-            static fn (array $main): array => ImportSourceSettings::withPairing($main, $code, SshGatewayTransport::TYPE, ['remote' => self::ALIAS]),
-        );
-        $this->sandbox = new DataSourceConfig($this->dsPath);
-    }
-
-    private function transport(): SshGatewayTransport
-    {
-        return new SshGatewayTransport($this->identity, [$this->wrapper]);
-    }
-
     /**
      * @param array<string, mixed> $options
      * @return array{int, string}
@@ -241,38 +110,6 @@ class RawFetchCommandTest extends RawLayerTestCase
             }
         };
         return $this->runCommand($command, ['code' => $this->code->code()] + $options);
-    }
-
-    // ── Co zůstalo ─────────────────────────────────────────────────────────
-
-    /** @return list<string> balíky zdroje ve spoolu brány */
-    private function remotePackages(): array
-    {
-        $dir = $this->spool . '/' . $this->code->code();
-        if (!is_dir($dir)) {
-            return [];
-        }
-        return array_values(array_diff(scandir($dir) ?: [], ['.', '..', '.lock']));
-    }
-
-    private function assertNoLocalPackage(): void
-    {
-        $this->assertDirectoryDoesNotExist($this->dsPath . '/tmp/raw-fetch', 'stažený balík na serveru nezůstává');
-    }
-
-    /** @return list<string> soubory příloh surové vrstvy, relativně */
-    private function localAttachments(): array
-    {
-        $dir = $this->paths->attDir($this->code);
-        $files = [];
-        if (is_dir($dir)) {
-            $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS));
-            foreach ($iterator as $file) {
-                $files[] = substr($file->getPathname(), strlen($dir) + 1);
-            }
-        }
-        sort($files);
-        return $files;
     }
 
     // ── Testy ──────────────────────────────────────────────────────────────
@@ -604,19 +441,6 @@ class RawFetchCommandTest extends RawLayerTestCase
         // Po běhu je zámek volný.
         $probe->check(new FetchContext($this->code, ['remote' => self::ALIAS], ['profile' => TestSystemConnector::PACKER_PROFILE], $this->sandbox, $this->paths));
         $this->assertSame(0, $probe->attempts['check']);
-    }
-
-    // ── Evidence úloh a obnova map (D58, D59, D62) ─────────────────────────
-
-    private function jobs(): JobLog
-    {
-        return JobLog::forDataSource($this->db, $this->sandbox);
-    }
-
-    /** Zdroj převodu v evidenci — jako po `raw-source set`. */
-    private function registerInTheRegistry(): int
-    {
-        return (int) $this->registry->createSource($this->code, null)['id'];
     }
 
     public function testFetchFromTheConsoleIsRecordedAsAJobAndRefreshesTheMaps(): void

@@ -187,6 +187,85 @@
         "name:en": "Maps refreshed: {maps}. Entries new {created}, updated {updated}, missing in the snapshot {vanished}."
     },
 
+    // --- Načtení snímku z aplikace (`Actions\FetchSnapshotAction`, #185 D57) ---
+    "fetch.label": {
+        "name": "Fetch a new snapshot",
+        "name:cs": "Načíst nový snímek",
+        "name:en": "Fetch a new snapshot"
+    },
+    "fetch.title": {
+        "name": "Fetch a new snapshot of the source",
+        "name:cs": "Načíst nový snímek zdroje",
+        "name:en": "Fetch a new snapshot of the source"
+    },
+    "fetch.mode": {
+        "name": "What to fetch",
+        "name:cs": "Co načíst",
+        "name:en": "What to fetch"
+    },
+    "fetch.mode.snapshot": {
+        "name": "The whole snapshot with attachments",
+        "name:cs": "Celý snímek s přílohami",
+        "name:en": "The whole snapshot with attachments"
+    },
+    "fetch.mode.attachments": {
+        "name": "Only the attachments of the active snapshot",
+        "name:cs": "Jen přílohy aktivního snímku",
+        "name:en": "Only the attachments of the active snapshot"
+    },
+    "fetch.notice": {
+        "name": "The fetch runs in the background and may take tens of minutes. Its progress is in the status bar; the maps are refreshed after the new snapshot.",
+        "name:cs": "Načtení běží na pozadí a může trvat desítky minut. Průběh je ve stavovém řádku; po novém snímku se mapy obnoví samy.",
+        "name:en": "The fetch runs in the background and may take tens of minutes. Its progress is in the status bar; the maps are refreshed after the new snapshot."
+    },
+    "fetch.submit": {
+        "name": "Fetch",
+        "name:cs": "Načíst",
+        "name:en": "Fetch"
+    },
+    "fetch.started": {
+        "name": "The snapshot is being fetched in the background. The progress is in the status bar, the result in the detail of the source.",
+        "name:cs": "Načítání snímku běží na pozadí. Průběh je ve stavovém řádku, výsledek v detailu zdroje.",
+        "name:en": "The snapshot is being fetched in the background. The progress is in the status bar, the result in the detail of the source."
+    },
+    "fetch.running": {
+        "name": "A job is already running for this source.",
+        "name:cs": "Pro tento zdroj už úloha běží.",
+        "name:en": "A job is already running for this source."
+    },
+    "fetch.notAvailable": {
+        "name": "The snapshot cannot be fetched now: the source is locked or its pairing cannot be used.",
+        "name:cs": "Snímek teď načíst nejde: zdroj je zamčený nebo jeho párování nejde použít.",
+        "name:en": "The snapshot cannot be fetched now: the source is locked or its pairing cannot be used."
+    },
+    "fetch.noAttachments": {
+        "name": "Only attachments can be fetched for a source with an active snapshot that lists attachments.",
+        "name:cs": "Jen přílohy jde načíst u zdroje s aktivním snímkem, který má seznam příloh.",
+        "name:en": "Only attachments can be fetched for a source with an active snapshot that lists attachments."
+    },
+    "fetch.spawnFailed": {
+        "name": "The background job could not be started. The detail is in the server log.",
+        "name:cs": "Úlohu na pozadí se nepodařilo spustit. Podrobnosti jsou v logu serveru.",
+        "name:en": "The background job could not be started. The detail is in the server log."
+    },
+
+    // --- Ověření spojení se zdrojem (`Actions\CheckConnectionAction`, #185 D57) ---
+    "check.label": {
+        "name": "Check the connection",
+        "name:cs": "Ověřit spojení",
+        "name:en": "Check the connection"
+    },
+    "check.ok": {
+        "name": "The connection to the source works.",
+        "name:cs": "Spojení se zdrojem funguje.",
+        "name:en": "The connection to the source works."
+    },
+    "check.failed": {
+        "name": "The connection to the source could not be verified: {reason}",
+        "name:cs": "Spojení se zdrojem se nepodařilo ověřit: {reason}",
+        "name:en": "The connection to the source could not be verified: {reason}"
+    },
+
     // --- Úvodní nastavení zdroje převodu (`Actions\SetupAction`, #185 D41) ---
     "setup.label": {
         "name": "Initial setup",

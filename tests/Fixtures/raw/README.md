@@ -22,6 +22,9 @@ Všechno je syntetické — žádná data z reálného zdroje.
 - `secret-like-columns.json` — název sloupce → vypadá jako tajemství. Nad
   stejnou sadou běží test baliče (Python) i `Raw\SecretLikeColumns` (PHP),
   takže pravidlo zůstává na obou stranách stejné.
+- `raw-fetch-job.php` — spouštěč úlohy na pozadí pro `FetchJobTest`: místo
+  `shpd-ds` pustí skutečný příkaz `raw-fetch --job=<id>` jako odpojený
+  proces, s konektorem z fixtur a obalem místo `ssh`.
 
 Balíky pro testy validace a načtení staví
 `Shipard\Tests\Fixtures\Module\Imports\Core\RawPackageBuilder` — vždy se
