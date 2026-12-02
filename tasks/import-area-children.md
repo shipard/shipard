@@ -1,6 +1,6 @@
 # Task: Převod — závislé záznamy oblasti a fiskální roky z prvního roku (etapa 3b)
 
-**Stav:** částečně — kód, testy, dokumentace a nápověda hotové 2026-12-02 (#185 D67, D72); zbývá ověření na dev serveru nad `54dw-o…` (člověk, s privátním taskem konektoru)
+**Stav:** hotovo — 2026-12-02 (#185 D67, D72); ověřeno na dev serveru nad zdrojem převodu `54dw-o…` (`realCopy`) s privátním `connector-fiscal-months.md`: po obnově map byla zamčená oblast Fiskální roky „Zamčeno, cíl neodpovídá“, Převést vše doplnilo k rokům 2025 a 2026 po 14 měsících (1 + 12 + 1, celý rozsah roku, původ `import.oldShipard`), ostatní oblasti beze změny; odvozená rozhodnutí se u zamčené oblasti podle U5 nezměnila (rok 2027 by vyžadoval odemčení)
 
 **Issue:** #185 (D44 obsahem, D67, D70, D72, upřesnění etapy 3)
 
@@ -253,7 +253,7 @@ Dělá člověk spolu s privátním taskem na zdroji `54dw-o…`:
 - [x] rozhodnutí fiskálních roků se odvozují z prvního roku a jdou jen
   číst
 - [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
-- [ ] ověření na dev serveru (člověk)
+- [x] ověření na dev serveru (člověk)
 
 ## Odchylky od zadání (implementace 2026-12-02)
 
