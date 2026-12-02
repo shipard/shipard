@@ -82,6 +82,9 @@ class RawRemoteCheckCommand extends RawCommand
                     $notes[] = 'synthetic';
                 }
                 $notes[] = $source['hasAttachments'] ? 'with attachments' : 'no attachments';
+                if ($source['hasConfig']) {
+                    $notes[] = 'with config files';
+                }
                 $output->writeln(
                     "  {$source['code']}" . ($source['name'] === null ? '' : " — {$source['name']}") . ' (' . implode(', ', $notes) . ')',
                     $raw,

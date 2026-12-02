@@ -345,7 +345,7 @@ class FetchJobTest extends RawGatewayTestCase
         $result = $this->execute($action);
         $this->assertSame(RecordActionResult::INFO, $result->level);
         $this->assertStringContainsString('The connection to the source works.', $result->message);
-        $this->assertStringContainsString("Gateway on 'test-remote': version 1.0.0, this server is its client 'shpd-test'", $result->message);
+        $this->assertStringContainsString("Gateway on 'test-remote': version " . SshGatewayTransport::SHIPPED_GATEWAY . ", this server is its client 'shpd-test'", $result->message);
 
         // Zdroj, který brána klientovi nepovoluje.
         $this->gateway('deny', $this->code->code(), self::CLIENT);

@@ -187,6 +187,18 @@ class RegistryTest(GatewayTestCase):
         # Heslo je jen v option file.
         self.assertNotIn("s3cret", (self.config / "registry.json").read_text(encoding="utf-8"))
 
+    def test_source_set_stores_the_config_root(self):
+        self.add_source(CODE, "s3cret", "--config-root=/var/www/shop")
+        self.assertEqual(self.registry()["sources"][CODE], {
+            "engine": "mysql", "database": "shop", "attachmentsDir": str(self.att),
+            "configRoot": "/var/www/shop", "clients": [],
+        })
+        self.assertIn("config root: /var/www/shop", self.ok("list"))
+        # `source set` záznam přepisuje celý — bez přepínače kořen zmizí.
+        self.add_source(CODE, "s3cret")
+        self.assertNotIn("configRoot", self.registry()["sources"][CODE])
+        self.assertIn("config root: —", self.ok("list"))
+
     def test_optional_fields_are_left_out(self):
         self.ok("source", "set", CODE, "--engine=mysql", "--database=shop", "--db-user=u", stdin="\n")
         self.assertEqual(self.registry()["sources"][CODE], {"engine": "mysql", "database": "shop", "clients": []})
@@ -234,6 +246,8 @@ class RegistryTest(GatewayTestCase):
         self.assertIn("unknown engine", self.fails(
             "source", "set", CODE, "--engine=postgres", "--database=shop", "--db-user=u", stdin="x\n"))
         self.assertIn("--attachments-dir", self.fails("source", "set", CODE, *base, "--attachments-dir=att", stdin="x\n"))
+        self.assertIn("--config-root", self.fails("source", "set", CODE, *base, "--config-root=etc", stdin="x\n"))
+        self.assertIn("--config-root", self.fails("source", "set", CODE, *base, "--config-root=/a/../b", stdin="x\n"))
         self.assertIn("--db-user", self.fails(
             "source", "set", CODE, "--engine=mysql", "--database=shop", "--db-user=a\nb", stdin="x\n"))
         self.assertIn("control character", self.fails("source", "set", CODE, *base, stdin="a\tb\n"))
@@ -302,6 +316,7 @@ class RegistryTest(GatewayTestCase):
             json.dumps({**valid, "sources": {CODE: {"engine": "mysql", "database": "x", "clients": ["Bad"]}}}),
             json.dumps({**valid, "sources": {CODE: {"engine": "mysql", "database": "x", "clients": ["a", "a"]}}}),
             json.dumps({**valid, "sources": {CODE: {"engine": "mysql", "database": "x", "attachmentsDir": "../x"}}}),
+            json.dumps({**valid, "sources": {CODE: {"engine": "mysql", "database": "x", "configRoot": "etc"}}}),
         ]
         for text in broken:
             path.write_text(text, encoding="utf-8")
@@ -434,6 +449,12 @@ class CheckTest(GatewayTestCase):
         self.assertIn("attachments directory", found)
         self.assertEqual(found.count("\n"), 1)
 
+    def test_missing_config_root_is_found(self):
+        self.add_source(CODE, "s3cret", f"--config-root={self.root / 'nowhere'}")
+        found = self.findings()
+        self.assertIn(f"source {CODE}: the config root", found)
+        self.assertEqual(found.count("\n"), 0)
+
     def test_keys_pointing_nowhere_are_found(self):
         keys = self.authorized_keys()
         keys.write_text(
@@ -481,7 +502,7 @@ if sys.argv[1:] == ["--version"]:
 
 parser = argparse.ArgumentParser()
 for name in ("defaults-file", "database", "source-kind", "source-id", "source-name", "source-version",
-             "profile", "attachments-dir", "out"):
+             "profile", "attachments-dir", "config-root", "out"):
     parser.add_argument("--" + name)
 parser.add_argument("--synthetic", action="store_true")
 args = parser.parse_args()
@@ -491,6 +512,10 @@ print("WARNING: just a fake", file=sys.stderr)
 os.mkdir(args.out)
 with open(os.path.join(args.out, "database.sql.gz"), "wb") as f:
     f.write(b"x" * 1000)
+if args.config_root:
+    os.makedirs(os.path.join(args.out, "config", "sub"))
+    with open(os.path.join(args.out, "config", "sub", "app.json"), "w") as f:
+        f.write("{}")
 
 wait = os.environ.get("FAKE_PACK_WAIT")
 if wait:
@@ -522,6 +547,7 @@ SSH_ORIGINAL_COMMAND="$*" exec "$GW_PYTHON" -I "$GW_SCRIPT" serve --client="$GW_
 '''
 
 PROFILE = {"name": "test", "excludeTables": ["sessions"], "redactColumns": {"accounts": ["api_token"]}}
+CONFIG_PROFILE = {**PROFILE, "configFiles": ["sub/app.json"]}
 
 
 class ServeTestCase(unittest.TestCase):
@@ -538,6 +564,8 @@ class ServeTestCase(unittest.TestCase):
         (self.att / "2026").mkdir(parents=True)
         (self.att / "2026" / "a.pdf").write_bytes(b"a" * 10)
         (self.att / "b.pdf").write_bytes(b"b" * 20)
+        self.cfg = self.root / "cfg"
+        self.cfg.mkdir()
 
         bin_dir = self.root / "bin"
         bin_dir.mkdir()
@@ -558,8 +586,8 @@ class ServeTestCase(unittest.TestCase):
 
         self.admin("init", f"--user={ME}", f"--spool-dir={self.spool}")
         self.admin("source", "set", CODE, "--engine=mysql", "--database=shop", "--db-user=raw_reader",
-                   f"--attachments-dir={self.att}", "--name=Test shop", "--version=1.2", "--synthetic",
-                   stdin="s3cret\n")
+                   f"--attachments-dir={self.att}", f"--config-root={self.cfg}",
+                   "--name=Test shop", "--version=1.2", "--synthetic", stdin="s3cret\n")
         self.admin("source", "set", OTHER, "--engine=mysql", "--database=other", "--db-user=u", stdin="x\n")
         self.admin("allow", CODE, CLIENT)
         self.admin("allow", OTHER, "other-server")
@@ -639,10 +667,14 @@ class ServeRequestTest(ServeTestCase):
             "gateway": gw.GATEWAY_VERSION,
             "packers": {"mysql": "9.9.9"},
             "client": CLIENT,
-            "sources": [{"code": CODE, "name": "Test shop", "synthetic": True, "hasAttachments": True}],
+            "sources": [{
+                "code": CODE, "name": "Test shop", "synthetic": True, "hasAttachments": True, "hasConfig": True,
+            }],
         })
         other = json.loads(self.serve("hello", client="other-server").stdout)
-        self.assertEqual(other["sources"], [{"code": OTHER, "name": None, "synthetic": False, "hasAttachments": False}])
+        self.assertEqual(other["sources"], [{
+            "code": OTHER, "name": None, "synthetic": False, "hasAttachments": False, "hasConfig": False,
+        }])
         self.assertEqual(json.loads(self.serve("hello", client="stranger").stdout)["sources"], [])
 
     def test_hello_reports_a_missing_packer(self):
@@ -689,6 +721,8 @@ class ServePackTest(ServeTestCase):
         self.assertEqual((got["source_kind"], got["source_id"]), ("testSystem", "11111111111111"))
         self.assertEqual((got["source_name"], got["source_version"]), ("Test shop", "1.2"))
         self.assertEqual(got["attachments_dir"], str(self.att))
+        # Profil žádné konfigurační soubory nechce — kořen konfigurace se nepředává.
+        self.assertIsNone(got["config_root"])
         self.assertTrue(got["synthetic"])
         self.assertEqual(got["out"], str(package))
         self.assertEqual(got["profileContent"], PROFILE)
@@ -704,6 +738,25 @@ class ServePackTest(ServeTestCase):
         got = json.loads((package / "manifest.json").read_text())
         self.assertEqual((got["source_name"], got["source_version"], got["attachments_dir"]), (None, None, None))
         self.assertFalse(got["synthetic"])
+
+    def manifest_of(self, result, code: str = CODE) -> dict:
+        self.assertEqual(result.returncode, 0, result.stderr)
+        package = self.spool / code / json.loads(result.stdout)["package"]
+        return json.loads((package / "manifest.json").read_text())
+
+    def test_config_root_is_passed_only_to_a_profile_with_config_files(self):
+        got = self.manifest_of(self.pack(CONFIG_PROFILE))
+        self.assertEqual(got["config_root"], str(self.cfg))
+        self.assertEqual(got["profileContent"], CONFIG_PROFILE)
+
+        got = self.manifest_of(self.pack({**PROFILE, "configFiles": []}))
+        self.assertIsNone(got["config_root"])
+
+    def test_source_without_a_config_root_gets_none(self):
+        # Balič pak soubory profilu zapíše jako chybějící.
+        self.admin("allow", OTHER, CLIENT)
+        got = self.manifest_of(self.serve(f"pack {OTHER}", stdin=json.dumps(CONFIG_PROFILE).encode()), OTHER)
+        self.assertIsNone(got["config_root"])
 
     def test_invalid_profiles_are_refused(self):
         for profile, expected in (
@@ -933,6 +986,13 @@ class ServeDownloadTest(ServeTestCase):
         self.assertEqual((self.target / "database.sql.gz").read_bytes(), b"x" * 1000)
         # Stažení balík na zdroji nemění; uklízí ho až `clean`.
         self.assertEqual(self.packages(), [package])
+
+    def test_config_files_are_downloaded_with_the_package(self):
+        package = self.packed(profile=CONFIG_PROFILE)["package"]
+        result = self.rsync("-a", f"gw:pkg/{CODE}/{package}/", f"{self.target}/")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sorted(os.listdir(self.target)), ["config", "database.sql.gz", "manifest.json"])
+        self.assertEqual((self.target / "config" / "sub" / "app.json").read_text(), "{}")
 
     def test_attachments_are_downloaded_without_following_links_out(self):
         os.symlink(self.outside, self.att / "link-out.txt")

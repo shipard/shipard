@@ -2,8 +2,9 @@
 """Balič surové vrstvy pro zdroje na MariaDB / MySQL (#185 D17, D21, D28).
 
 Vyrobí balík `shpd.raw.package.v1` — adresář s `manifest.json`, dumpem
-databáze `database.sql.gz` a (volitelně) seznamem příloh `attachments.tsv`.
-Balík načte Nový Shipard příkazem `shpd-ds raw-load`.
+databáze `database.sql.gz`, (volitelně) seznamem příloh `attachments.tsv`
+a (volitelně) konfiguračními soubory zdroje v `config/`. Balík načte Nový
+Shipard příkazem `shpd-ds raw-load`.
 
 Běží na ZDROJOVÉM serveru, kde Nový Shipard není: jen Python 3 a standardní
 knihovna, k tomu klient `mariadb` / `mysql` a `mariadb-dump` / `mysqldump`.
@@ -19,6 +20,12 @@ nikdy z argumentu ani z proměnné prostředí. Přílohy se NEKOPÍRUJÍ: do ba
 jde jen jejich seznam (cesta, velikost), soubory se pak synchronizují zvlášť
 (viz README).
 
+Konfigurační soubory (`configFiles` profilu, D74) se KOPÍRUJÍ beze změny
+z adresáře `--config-root` do `config/<cesta>`: jen běžné soubory do 1 MB,
+žádné symlinky. Soubor, který na zdroji není, se jen zapíše do manifestu jako
+chybějící. Tajemství se v nich nemažou — profil smí jmenovat jen soubory bez
+tajemství.
+
 Sloupce s tajemstvím (`redactColumns` profilu, D39) balič z dumpu NEMAŽE —
 `mysqldump` sloupec vynechat neumí. Zapíše je do manifestu a vynuluje je až
 `raw-load`, dřív než komukoli přidělí čtení. Balík proto tajemství nese: je
@@ -32,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import errno
 import hashlib
 import json
 import os
@@ -45,11 +53,14 @@ from pathlib import Path
 
 # Balič se kopíruje i do cizích rep (#185 D53) — verzi hlásí `--version`
 # a přes bránu `shpd-raw-export` operace `hello`.
-PACKER_VERSION = "1.0.0"
+PACKER_VERSION = "1.1.0"
 FORMAT = "shpd.raw.package.v1"
 DUMP_FILE = "database.sql.gz"
 LIST_FILE = "attachments.tsv"
 MANIFEST_FILE = "manifest.json"
+CONFIG_DIR = "config"
+CONFIG_MAX_FILES = 20
+CONFIG_MAX_BYTES = 1 << 20
 DUMP_END_MARKER = b"-- Dump completed"
 
 KIND_RE = re.compile(r"^[a-z][A-Za-z0-9]{1,30}$")
@@ -68,7 +79,7 @@ class PackError(Exception):
 
 def load_profile(path: str) -> dict:
     """Načte profil `{"name", "excludeTables", "excludeTablePatterns",
-    "redactColumns"}` — všechno kromě názvu je nepovinné."""
+    "redactColumns", "configFiles"}` — všechno kromě názvu je nepovinné."""
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except OSError as e:
@@ -89,6 +100,7 @@ def load_profile(path: str) -> dict:
             raise PackError(f"profile: '{key}' must be a list of non-empty strings")
         profile[key] = value
     profile["redactColumns"] = parse_redact_columns(data.get("redactColumns", {}))
+    profile["configFiles"] = parse_config_files(data.get("configFiles", []))
     return profile
 
 
@@ -105,6 +117,34 @@ def parse_redact_columns(value: object) -> dict[str, list[str]]:
         if len(set(columns)) != len(columns):
             raise PackError(f"profile: 'redactColumns.{table}' names a column twice")
     return {table: list(columns) for table, columns in value.items()}
+
+
+def is_plain_relative_path(path: str) -> bool:
+    """Relativní cesta se segmenty oddělenými `/`: bez `..`, `.`, prázdných
+    segmentů, zpětného lomítka, řídicích znaků a zástupných znaků."""
+    if path == "" or path.startswith("/"):
+        return False
+    if any(ch in "\\*?[" or ord(ch) < 0x20 or ord(ch) == 0x7F for ch in path):
+        return False
+    return all(segment not in ("", ".", "..") for segment in path.split("/"))
+
+
+def parse_config_files(value: object) -> list[str]:
+    """`configFiles`: cesty konfiguračních souborů zdroje relativně ke
+    `--config-root` (D74) — vyjmenované, nejvýš 20, každá nejvýš jednou."""
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise PackError("profile: 'configFiles' must be a list of relative paths")
+    if len(value) > CONFIG_MAX_FILES:
+        raise PackError(f"profile: 'configFiles' names {len(value)} files — at most {CONFIG_MAX_FILES} are allowed")
+    for path in value:
+        if not is_plain_relative_path(path):
+            raise PackError(
+                f"profile: 'configFiles' path '{path}' must be a relative path "
+                "without '..', wildcards and backslashes"
+            )
+    if len(set(value)) != len(value):
+        raise PackError("profile: 'configFiles' names a file twice")
+    return list(value)
 
 
 def like_to_regex(pattern: str) -> re.Pattern:
@@ -418,6 +458,94 @@ def write_attachment_list(entries: list[tuple[str, int]], target: Path) -> int:
     return total
 
 
+# ── Konfigurační soubory ─────────────────────────────────────────────────
+
+
+def read_config_file(real_root: str, rel: str) -> bytes | None:
+    """Obsah jednoho konfiguračního souboru, nebo `None`, když na zdroji
+    není. Symlink (i v cestě k souboru), jiný typ než běžný soubor a soubor
+    nad limit jsou chyba balení — takový soubor do profilu nepatří."""
+    full = os.path.join(real_root, *rel.split("/"))
+    parent = os.path.dirname(full)
+    # Symlink v nadřazeném adresáři by vedl mimo kořen konfigurace.
+    if os.path.realpath(parent) != parent:
+        raise PackError(f"config: '{rel}' leads through a symlink")
+
+    try:
+        st = os.lstat(full)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except OSError as e:
+        raise PackError(f"config: cannot read '{rel}': {e.strerror}") from e
+    if stat.S_ISLNK(st.st_mode):
+        raise PackError(f"config: '{rel}' is a symlink")
+    if not stat.S_ISREG(st.st_mode):
+        raise PackError(f"config: '{rel}' is not a regular file")
+
+    try:
+        fd = os.open(full, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    except FileNotFoundError:
+        return None  # soubor mezitím zmizel
+    except OSError as e:
+        if e.errno == errno.ELOOP:
+            raise PackError(f"config: '{rel}' is a symlink") from e
+        raise PackError(f"config: cannot read '{rel}': {e.strerror}") from e
+    try:
+        # Rozhoduje to, co je opravdu otevřené — ne `lstat` před chvílí.
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise PackError(f"config: '{rel}' is not a regular file")
+        chunks = []
+        size = 0
+        while size <= CONFIG_MAX_BYTES:
+            chunk = os.read(fd, CONFIG_MAX_BYTES + 1 - size)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            size += len(chunk)
+    except OSError as e:
+        raise PackError(f"config: cannot read '{rel}': {e.strerror}") from e
+    finally:
+        os.close(fd)
+    if size > CONFIG_MAX_BYTES:
+        raise PackError(f"config: '{rel}' is larger than {CONFIG_MAX_BYTES} bytes")
+    return b"".join(chunks)
+
+
+def copy_config_files(root: str | None, files: list[str], target: Path) -> tuple[list[dict], list[str]]:
+    """Zkopíruje konfigurační soubory z `root` do `target/<cesta>` beze
+    změny a vrátí (položky manifestu, varování). Velikost a otisk jsou
+    z bajtů, které se opravdu zapsaly. Bez kořene konfigurace jsou všechny
+    soubory chybějící — stejný profil slouží i zdrojům, které ho nemají."""
+    if not files:
+        return [], []
+    if root is None:
+        return (
+            [{"path": rel, "missing": True} for rel in files],
+            [f"the profile names {len(files)} config files but --config-root was not given — recorded as missing"],
+        )
+    if not os.path.isdir(root):
+        raise PackError(f"--config-root: '{root}' is not a directory")
+
+    real_root = os.path.realpath(root)
+    entries: list[dict] = []
+    warnings: list[str] = []
+    for rel in files:
+        data = read_config_file(real_root, rel)
+        if data is None:
+            entries.append({"path": rel, "missing": True})
+            warnings.append(f"config file '{rel}' does not exist — recorded as missing")
+            continue
+        destination = target.joinpath(*rel.split("/"))
+        try:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(data)
+        except OSError as e:
+            raise PackError(f"config: cannot store '{rel}': {e.strerror}") from e
+        entries.append({"path": rel, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
+    return entries, warnings
+
+
 # ── Balík ────────────────────────────────────────────────────────────────
 
 
@@ -437,6 +565,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--source-version", help="version of the source system (optional)")
     parser.add_argument("--profile", required=True, help="profile JSON: which tables to leave out")
     parser.add_argument("--attachments-dir", help="root of attachments; only their list goes into the package")
+    parser.add_argument("--config-root", help="absolute root of the source's config files named by the profile")
     parser.add_argument("--out", required=True, help="package directory to create (must not exist)")
     parser.add_argument("--synthetic", action="store_true", help="the data is generated test data, not real")
     return parser.parse_args(argv)
@@ -449,6 +578,11 @@ def check_args(args: argparse.Namespace) -> None:
         raise PackError("--source-id: expected 1-40 letters, digits or dashes")
     if os.path.lexists(args.out):
         raise PackError(f"--out: '{args.out}' already exists")
+    if args.config_root is not None:
+        if not os.path.isabs(args.config_root) or ".." in args.config_root.split("/"):
+            raise PackError("--config-root: expected an absolute path without '..'")
+        if not os.path.isdir(args.config_root):
+            raise PackError(f"--config-root: '{args.config_root}' is not a directory")
 
     try:
         st = os.stat(args.defaults_file)
@@ -487,6 +621,15 @@ def pack(args: argparse.Namespace) -> None:
     os.umask(0o077)  # balík nese reálná data
     out.mkdir(parents=False)
     try:
+        # Před dumpem: soubor, který do balíku nesmí, zastaví balení hned.
+        config_entries: list[dict] = []
+        config_warnings: list[str] = []
+        if profile["configFiles"]:
+            print(f"Copying {len(profile['configFiles'])} config files…")
+            config_entries, config_warnings = copy_config_files(
+                args.config_root, profile["configFiles"], out / CONFIG_DIR,
+            )
+
         snapshot_at = datetime.datetime.now().astimezone().replace(microsecond=0)
         print(f"Dumping {len(tables)} tables of '{args.database}' ({len(excluded)} left out by profile '{profile['name']}')…")
         dump_bytes, dump_sha256 = write_dump(
@@ -526,6 +669,9 @@ def pack(args: argparse.Namespace) -> None:
             total = write_attachment_list(entries, out / LIST_FILE)
             manifest["attachments"] = {"list": LIST_FILE, "files": len(entries), "bytes": total}
 
+        if profile["configFiles"]:
+            manifest["configFiles"] = config_entries
+
         (out / MANIFEST_FILE).write_text(
             json.dumps(manifest, indent=4, ensure_ascii=False) + "\n", encoding="utf-8", errors="surrogateescape",
         )
@@ -543,6 +689,9 @@ def pack(args: argparse.Namespace) -> None:
           "(the dump still carries them)")
     if "attachments" in manifest:
         print(f"Attachments:  {manifest['attachments']['files']} files, {manifest['attachments']['bytes']} bytes (list only)")
+    if "configFiles" in manifest:
+        missing = sum(1 for entry in config_entries if entry.get("missing"))
+        print(f"Config:       {len(config_entries) - missing} files copied, {missing} missing")
 
     if non_transactional:
         warn(
@@ -550,6 +699,8 @@ def pack(args: argparse.Namespace) -> None:
             "with the rest: " + ", ".join(non_transactional)
         )
     for message in redact_warnings:
+        warn(message)
+    for message in config_warnings:
         warn(message)
     if secret_like:
         warn(

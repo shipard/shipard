@@ -47,12 +47,12 @@ class SshGatewayTransportTest extends TestCase
         return $file;
     }
 
-    private function context(bool $expectsAttachments = false, string $code = 'oldShipard-11111111111111'): FetchContext
+    private function context(bool $expectsAttachments = false, string $code = 'oldShipard-11111111111111', ?string $profile = null): FetchContext
     {
         return new FetchContext(
             SourceCode::parse($code),
             ['remote' => 'old-1'],
-            ['profile' => self::ROOT . '/tests/Fixtures/raw/profile.json'],
+            ['profile' => $profile ?? self::ROOT . '/tests/Fixtures/raw/profile.json'],
             $this->config,
             new RawPaths($this->config->getDataSourceDir()),
             $expectsAttachments,
@@ -115,6 +115,7 @@ class SshGatewayTransportTest extends TestCase
             $this->assertSame([], $transport->checkOffer(['profile' => (string) realpath($profile)]), $profile);
         }
         $this->assertSame([], $transport->checkOffer(['profile' => $this->profile('{}')]));
+        $this->assertSame([], $transport->checkOffer(['profile' => $this->profile('{"name": "x", "configFiles": ["config/app.json"]}')]));
 
         foreach ([
             [[], "parameter 'profile' must be the absolute path"],
@@ -126,6 +127,7 @@ class SshGatewayTransportTest extends TestCase
             [['profile' => $this->profile('["sessions"]')], 'is not a JSON object'],
             [['profile' => $this->profile('"text"')], 'is not a JSON object'],
             [['profile' => $this->profile('{"name": "x", "database": "other", "out": "/tmp"}')], 'has keys the gateway does not accept: database, out'],
+            [['profile' => $this->profile('{"name": "x", "configRoot": "/etc"}')], 'has keys the gateway does not accept: configRoot'],
             [['profile' => $this->profile('{"name": "' . str_repeat('x', SshGatewayTransport::PROFILE_MAX_BYTES) . '"}')], 'is larger than 1 MiB'],
         ] as [$params, $message]) {
             $problems = $transport->checkOffer($params);
@@ -161,7 +163,7 @@ class SshGatewayTransportTest extends TestCase
         $this->assertSame([], $check->problems);
         $this->assertTrue($check->ok());
         $this->assertFalse($check->sourceSynthetic);
-        $this->assertSame(["gateway on 'old-1': version 1.0.0, this server is its client 'shpd-dev-1'"], $check->info);
+        $this->assertSame(["gateway on 'old-1': version 1.1.0, this server is its client 'shpd-dev-1'"], $check->info);
 
         $synthetic = $this->transportAnswering()->check($this->context(true, 'testSystem-1'));
         $this->assertTrue($synthetic->ok());
@@ -202,10 +204,42 @@ class SshGatewayTransportTest extends TestCase
         $this->assertTrue($check->ok());
         $this->assertSame([
             "gateway on 'old-1': version 0.9.0, this server is its client 'shpd-dev-1'",
-            'the gateway is version 0.9.0, this server ships 1.0.0',
-            "the packer of engine 'mysql' is version 0.8.0, this server ships 1.0.0",
+            'the gateway is version 0.9.0, this server ships 1.1.0',
+            "the packer of engine 'mysql' is version 0.8.0, this server ships 1.1.0",
             "the packer of engine 'pgsql' is missing or does not answer on the source server",
         ], $check->info);
+    }
+
+    public function testProfileWithConfigFilesNeedsAGatewayThatAcceptsThem(): void
+    {
+        $profile = $this->profile('{"name": "x", "configFiles": ["config/app.json"]}');
+
+        // Starší brána profil s neznámým klíčem odmítne — chyba už při kontrole spojení.
+        foreach (['1.0.0', '0.9', '?', ''] as $version) {
+            $check = $this->transportAnswering(['gateway' => $version])->check($this->context(false, 'testSystem-1', $profile));
+            $this->assertCount(1, $check->problems, $version);
+            $this->assertStringContainsString("refuses a profile with 'configFiles' (needs 1.1.0 or newer)", $check->problems[0]);
+            $this->assertStringContainsString('update the gateway and the packer', $check->problems[0]);
+        }
+        // Stejná brána s profilem bez konfiguračních souborů projde.
+        $this->assertTrue($this->transportAnswering(['gateway' => '1.0.0'])->check($this->context(false, 'testSystem-1'))->ok());
+        $empty = $this->profile('{"name": "x", "configFiles": []}');
+        $this->assertTrue($this->transportAnswering(['gateway' => '1.0.0'])->check($this->context(false, 'testSystem-1', $empty))->ok());
+
+        // Zdroj bez kořene konfigurace: snímek vznikne, soubory budou chybět.
+        foreach (['1.1.0', '1.2', '2.0.0'] as $version) {
+            $check = $this->transportAnswering(['gateway' => $version])->check($this->context(false, 'testSystem-1', $profile));
+            $this->assertTrue($check->ok(), $version);
+            $last = $check->info[count($check->info) - 1];
+            $this->assertStringContainsString('has no config root', $last);
+            $this->assertStringContainsString('--config-root=<path>', $last);
+        }
+
+        $withRoot = $this->transportAnswering(['sources' => [
+            ['code' => 'testSystem-1', 'name' => null, 'synthetic' => true, 'hasAttachments' => true, 'hasConfig' => true],
+        ]])->check($this->context(false, 'testSystem-1', $profile));
+        $this->assertTrue($withRoot->ok());
+        $this->assertCount(1, $withRoot->info);
     }
 
     public function testConnectionFailureAndMissingIdentityAreProblemsNotExceptions(): void

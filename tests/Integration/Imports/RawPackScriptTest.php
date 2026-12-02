@@ -201,6 +201,65 @@ class RawPackScriptTest extends IntegrationTestCase
         $this->assertStringContainsString('1 symlinks', $result['stderr']);
     }
 
+    public function testConfigFilesOfTheProfileAreCopiedUnchanged(): void
+    {
+        $root = $this->dsPath . '/source-root';
+        mkdir($root . '/config', 0755, true);
+        $content = "{\"firstFiscalYearMonth\": 1,\r\n \"note\": \"Žluťoučký kůň\"}\n";
+        file_put_contents($root . '/config/app.json', $content);
+        $profile = $this->dsPath . '/profile-config.json';
+        file_put_contents($profile, json_encode([
+            'name' => 'test-config',
+            'excludeTables' => ['cache_data'],
+            'excludeTablePatterns' => ['%\\_log'],
+            'configFiles' => ['config/app.json', 'config/gone.json'],
+        ], JSON_THROW_ON_ERROR));
+
+        $out = $this->dsPath . '/pkg';
+        $result = $this->pack($out, ['--profile', $profile, '--config-root', $root]);
+        $this->assertSame(0, $result['exitCode'], $result['stderr']);
+
+        $manifest = json_decode((string) file_get_contents($out . '/manifest.json'), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame([
+            ['path' => 'config/app.json', 'size' => strlen($content), 'sha256' => hash('sha256', $content)],
+            ['path' => 'config/gone.json', 'missing' => true],
+        ], $manifest['configFiles']);
+        $this->assertSame($content, file_get_contents($out . '/config/config/app.json'));
+        $this->assertFileDoesNotExist($out . '/config/config/gone.json');
+        $this->assertSame(0, fileperms($out . '/config/config/app.json') & 0077);
+        $this->assertStringContainsString("config file 'config/gone.json' does not exist", $result['stderr']);
+        $this->assertStringContainsString('1 files copied, 1 missing', $result['stdout']);
+
+        // Bez kořene konfigurace snímek vznikne a soubory jsou chybějící.
+        $bare = $this->dsPath . '/pkg-bare';
+        $result = $this->pack($bare, ['--profile', $profile]);
+        $this->assertSame(0, $result['exitCode'], $result['stderr']);
+        $manifest = json_decode((string) file_get_contents($bare . '/manifest.json'), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame([true, true], array_column($manifest['configFiles'], 'missing'));
+        $this->assertDirectoryDoesNotExist($bare . '/config');
+
+        // Profil bez `configFiles` pole do manifestu nedává.
+        $plain = $this->dsPath . '/pkg-plain';
+        $this->assertSame(0, $this->pack($plain, ['--config-root', $root])['exitCode']);
+        $this->assertArrayNotHasKey('configFiles', json_decode((string) file_get_contents($plain . '/manifest.json'), true));
+    }
+
+    public function testSymlinkAmongConfigFilesStopsThePacking(): void
+    {
+        $root = $this->dsPath . '/source-root';
+        mkdir($root, 0755);
+        file_put_contents($this->dsPath . '/outside.json', '{"secret": true}');
+        symlink($this->dsPath . '/outside.json', $root . '/link.json');
+        $profile = $this->dsPath . '/profile-config.json';
+        file_put_contents($profile, json_encode(['name' => 'test-config', 'configFiles' => ['link.json']], JSON_THROW_ON_ERROR));
+
+        $out = $this->dsPath . '/pkg';
+        $result = $this->pack($out, ['--profile', $profile, '--config-root', $root]);
+        $this->assertSame(1, $result['exitCode']);
+        $this->assertStringContainsString("'link.json' is a symlink", $result['stderr']);
+        $this->assertDirectoryDoesNotExist($out);
+    }
+
     public function testFailedDumpLeavesNoPackage(): void
     {
         $out = $this->dsPath . '/pkg';

@@ -16,7 +16,8 @@ final readonly class GatewayHello
 {
     /**
      * @param array<string, string|null> $packers databázový stroj → verze baliče (`null` = chybí)
-     * @param array<string, array{code: string, name: ?string, synthetic: bool, hasAttachments: bool}> $sources kód → zdroj
+     * @param array<string, array{code: string, name: ?string, synthetic: bool, hasAttachments: bool, hasConfig: bool}> $sources kód → zdroj
+     *        (`hasConfig` = zdroj má kořen konfigurace; starší brána ho nehlásí = `false`)
      */
     public function __construct(
         public string $protocol,
@@ -52,6 +53,7 @@ final readonly class GatewayHello
                 'name' => is_string($name) && self::text($name) !== '' ? self::text($name) : null,
                 'synthetic' => ($source['synthetic'] ?? false) === true,
                 'hasAttachments' => ($source['hasAttachments'] ?? false) === true,
+                'hasConfig' => ($source['hasConfig'] ?? false) === true,
             ];
         }
 
@@ -75,7 +77,7 @@ final readonly class GatewayHello
         return $this->protocol === GatewayClient::PROTOCOL;
     }
 
-    /** @return array{code: string, name: ?string, synthetic: bool, hasAttachments: bool}|null zdroj povolený tomuto klientovi */
+    /** @return array{code: string, name: ?string, synthetic: bool, hasAttachments: bool, hasConfig: bool}|null zdroj povolený tomuto klientovi */
     public function source(SourceCode $code): ?array
     {
         return $this->sources[$code->code()] ?? null;

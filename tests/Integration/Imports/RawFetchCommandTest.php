@@ -134,7 +134,7 @@ class RawFetchCommandTest extends RawGatewayTestCase
         $sorted = $positions;
         sort($sorted);
         $this->assertSame($sorted, $positions, $display);
-        $this->assertStringContainsString("Gateway on 'test-remote': version 1.0.0, this server is its client 'shpd-test'", $display);
+        $this->assertStringContainsString("Gateway on 'test-remote': version " . SshGatewayTransport::SHIPPED_GATEWAY . ", this server is its client 'shpd-test'", $display);
         $this->assertStringContainsString('Steps: check ', $display);
         $this->assertMatchesRegularExpression('/package [0-9.]+ s, load [0-9.]+ s, attachments [0-9.]+ s, attachmentsCheck [0-9.]+ s/', $display);
 
@@ -239,7 +239,7 @@ class RawFetchCommandTest extends RawGatewayTestCase
 
         [$exit, $display] = $this->runFetch(['--dry-run' => true]);
         $this->assertSame(0, $exit, $display);
-        $this->assertStringContainsString("Gateway on 'test-remote': version 1.0.0", $display);
+        $this->assertStringContainsString("Gateway on 'test-remote': version " . SshGatewayTransport::SHIPPED_GATEWAY, $display);
         $this->assertStringContainsString('Dry run — the pairing and the connection', $display);
 
         $this->assertNull($this->registry->findSource($this->code), 'zdroj převodu nevznikl');

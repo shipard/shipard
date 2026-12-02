@@ -46,8 +46,9 @@ dalšího není potřeba).
 
 ## 2. Profil
 
-Profil říká, které tabulky do balíku **nepatří** (logy, cache) a které
-sloupce nesou **tajemství**. Všechno ostatní se bere celé (D21).
+Profil říká, které tabulky do balíku **nepatří** (logy, cache), které
+sloupce nesou **tajemství** a které **konfigurační soubory** zdroje se
+přibalí. Z databáze se všechno ostatní bere celé (D21).
 
 ```json
 {
@@ -57,7 +58,8 @@ sloupce nesou **tajemství**. Všechno ostatní se bere celé (D21).
     "redactColumns": {
         "bank_accounts": ["api_token", "api_token_uploads"],
         "registrations": ["cert_password"]
-    }
+    },
+    "configFiles": ["config/appOptions.core.json"]
 }
 ```
 
@@ -66,6 +68,9 @@ sloupce nesou **tajemství**. Všechno ostatní se bere celé (D21).
   `\` před znakem ruší jeho význam), bez ohledu na velikost písmen,
 - `redactColumns` — sloupce s tajemstvím (D39): přesný název tabulky →
   neprázdný seznam přesných názvů sloupců. Nepovinné.
+- `configFiles` — konfigurační soubory zdroje, které se přibalí (D74):
+  cesty relativně ke kořeni konfigurace (`--config-root`). Nepovinné,
+  nejvýš 20 položek.
 
 Ukázka s obecnými vzory: [`profile.example.json`](profile.example.json).
 Profil konkrétního systému patří k jeho konektoru, ne sem.
@@ -96,6 +101,28 @@ a v `redactColumns` chybí: název obsahuje `passw`, `pwd`, `token`,
 `loginhash` (bez ohledu na velikost písmen). Je to varování, ne chyba —
 projdi je a doplň profil, nebo je nech být, když tajemstvím nejsou.
 
+### Konfigurační soubory
+
+Část nastavení cizího systému nebývá v databázi, ale v souborech
+(začátek fiskálního roku, domácí měna). Profil je **vyjmenuje** — balič
+nikdy nebere adresář ani vzor:
+
+- cesta je relativní, bez `..`, bez `\` a bez zástupných znaků (`*`, `?`,
+  `[`); absolutní cesta je chyba profilu,
+- soubor se zkopíruje **beze změny** do balíku pod `config/<cesta>`
+  a manifest nese jeho velikost a sha256,
+- bere se jen běžný soubor do 1 MB. **Symlink** (i v cestě k souboru),
+  adresář nebo větší soubor **zastaví balení** — takový soubor do profilu
+  nepatří,
+- soubor, který na zdroji **není**, balení nezastaví: v manifestu je jako
+  chybějící (`"missing": true`) a balič ho vypíše jako varování. Stejně
+  dopadnou všechny soubory, když balič nedostal `--config-root` — stejný
+  profil slouží i zdrojům, které kořen konfigurace nemají.
+
+**V konfiguračních souborech se nic nemaže.** `redactColumns` se týká jen
+databáze. Profil smí jmenovat jen soubory, které tajemství nenesou — za
+to odpovídá ten, kdo profil píše.
+
 ## 3. Spuštění
 
 ```bash
@@ -105,6 +132,7 @@ projdi je a doplň profil, nebo je nech být, když tajemstvím nejsou.
     --source-kind oldShipard --source-id 11111111111111 \
     --profile profile.json \
     --attachments-dir /var/www/shop/att \
+    --config-root /var/www/shop \
     --out /var/tmp/raw-package
 ```
 
@@ -116,12 +144,16 @@ projdi je a doplň profil, nebo je nech být, když tajemstvím nejsou.
 | `--source-name`, `--source-version` | nepovinný název a verze zdroje |
 | `--profile` | profil — které tabulky vynechat a které sloupce nesou tajemství |
 | `--attachments-dir` | kořen příloh; do balíku jde jen jejich **seznam** |
+| `--config-root` | absolutní kořen konfigurace zdroje; odtud se kopírují `configFiles` profilu |
 | `--out` | adresář balíku — nesmí existovat |
 | `--synthetic` | data jsou vygenerovaná testovací, ne reálná |
-| `--version` | vypíše verzi baliče a formát balíku (`1.0.0 shpd.raw.package.v1`) a skončí |
+| `--version` | vypíše verzi baliče a formát balíku (`1.1.0 shpd.raw.package.v1`) a skončí |
 
 Co balič dělá:
 
+- **před dumpem** zkopíruje konfigurační soubory profilu do `config/`
+  (viz Konfigurační soubory) — soubor, který do balíku nesmí, tak zastaví
+  balení hned,
 - bere jen `BASE TABLE` (pohledy ne) minus profil,
 - dumpuje bez `--databases` (dump nenese `USE` ani `CREATE DATABASE`), bez
   triggerů, rutin a událostí, s `--single-transaction --quick
@@ -146,8 +178,10 @@ Balík má práva jen pro vlastníka — nese reálná data **včetně tajemstv�
 
 ## 4. Přenos balíku
 
-Balík je obyčejný adresář se třemi soubory. Přenes ho jakkoli (`rsync`,
-`scp`); integritu dumpu ověří `raw-load` proti sha256 v manifestu.
+Balík je obyčejný adresář: manifest, dump, seznam příloh a případně
+podadresář `config/` s konfiguračními soubory. Přenes ho jakkoli (`rsync`,
+`scp`); integritu dumpu i konfiguračních souborů ověří `raw-load` proti
+sha256 v manifestu.
 
 ```bash
 rsync -a /var/tmp/raw-package/ novy-server:/var/tmp/raw-package/
@@ -239,7 +273,8 @@ obsahovat jen písmena, číslice a `. _ / + -`.
 # 2. Zdroj. Heslo k databázi se čte ze stdin, nikdy z argumentu.
 ./shpd-raw-export.py source set oldShipard-11111111111111 \
     --engine=mysql --database=shop --db-user=raw_reader \
-    --attachments-dir=/var/www/shop/att < /root/raw_reader.pwd
+    --attachments-dir=/var/www/shop/att --config-root=/var/www/shop \
+    < /root/raw_reader.pwd
 
 # 3. Který server Nového Shipardu smí zdroj číst.
 ./shpd-raw-export.py allow oldShipard-11111111111111 shpd-dev-1
@@ -254,10 +289,10 @@ obsahovat jen písmena, číslice a `. _ / + -`.
 | Příkaz | Co dělá |
 |--------|---------|
 | `init --user=<uživatel> [--spool-dir=<cesta>]` | založí konfigurační adresář, prázdný registr, `cnf/` a spool; opakované spuštění změní jen uživatele a spool, zdroje zůstanou |
-| `source set <kód> --engine=mysql --database=<db> --db-user=<účet> [--db-host=localhost] [--attachments-dir=<cesta>] [--name=…] [--version=…] [--synthetic]` | založí nebo přepíše zdroj a jeho option file; povolení klientů zachová |
+| `source set <kód> --engine=mysql --database=<db> --db-user=<účet> [--db-host=localhost] [--attachments-dir=<cesta>] [--config-root=<cesta>] [--name=…] [--version=…] [--synthetic]` | založí nebo přepíše zdroj a jeho option file; povolení klientů zachová |
 | `source rm <kód>` | smaže zdroj, jeho option file i balíky ve spoolu |
 | `allow <kód> <klient>`, `deny <kód> <klient>` | přidá nebo odebere povolení; obojí lze opakovat |
-| `list [--json]` | zdroje, databáze, kořeny příloh a povolení klienti — nikdy přístup k databázi |
+| `list [--json]` | zdroje, databáze, kořeny příloh a konfigurace a povolení klienti — nikdy přístup k databázi |
 | `key add <klient>`, `key rm <klient>` | zapíše nebo odebere řádek klienta v `~<uživatel>/.ssh/authorized_keys`; klíč se čte ze stdin |
 | `check` | ověří nástroje, práva, klíče a zdroje |
 
@@ -269,6 +304,12 @@ Všechny příkazy berou `--config-dir=<adresář>` (výchozí
   tečky a pomlčky.
 - Účtu databáze stačí `SELECT` na databázi zdroje.
 - Zdroj bez `--attachments-dir` přílohy nenabízí.
+- `--config-root` je kořen konfigurace zdroje pro `configFiles` profilu.
+  Brána ho baliči předá jen tehdy, když profil klienta nějaké soubory
+  jmenuje. Zdroj bez něj je zapíše do manifestu jako chybějící. Uživatel
+  brány musí soubory umět číst.
+- `source set` záznam **přepisuje celý** — co v příkazu není, ze záznamu
+  zmizí (povolení klientů zůstávají).
 - Řádek, který `key add` zapíše:
 
   ```
@@ -296,7 +337,8 @@ root. Heslo k databázi je jen v `cnf/<kód>.cnf`, registr ho nenese.
 | Smí | Nesmí |
 |-----|-------|
 | zjistit verze a **své** povolené zdroje (`hello`) | shell, přesměrování portů, cokoli mimo čtyři operace |
-| nechat vyrobit balík povoleného zdroje se svým profilem (`pack`) | zvolit databázi, účet, kořen příloh nebo cílovou cestu — ty jsou v registru |
+| nechat vyrobit balík povoleného zdroje se svým profilem (`pack`) | zvolit databázi, účet, kořen příloh a konfigurace nebo cílovou cestu — ty jsou v registru |
+| vyjmenovat v profilu konfigurační soubory pod kořenem konfigurace zdroje (`configFiles`) | sáhnout mimo kořen konfigurace — absolutní cestou, přes `..` ani symlinkem |
 | stáhnout hotový balík a přílohy povoleného zdroje | číst mimo adresář balíku a kořen příloh, následovat symlinky ven |
 | smazat balík povoleného zdroje ve spoolu (`clean`) | cokoli na zdroj zapsat nebo tam smazat |
 
@@ -340,6 +382,19 @@ Systém, který bránu nasazuje sám, si `shpd-raw-export.py`
 a `raw-pack-mysql.py` zkopíruje do svého repa. Pravda je tady. Která verze
 na zdrojovém serveru běží, řekne `--version` obou souborů a klientovi
 operace `hello`.
+
+**Verze 1.1.0** (brána i balič) přidává konfigurační soubory (`configFiles`
+v profilu, `configRoot` zdroje). Brána 1.0.0 profil s `configFiles`
+**odmítne celý** jako profil s neznámým klíčem, proto pořadí nasazení:
+
+1. aktualizovat kopie obou souborů na zdrojovém serveru,
+2. zdroji doplnit kořen konfigurace — `source set <kód> … --config-root=<cesta>`
+   se **všemi** dosavadními přepínači (záznam se přepisuje celý) a `check`,
+3. teprve potom dát `configFiles` do profilu konektoru.
+
+Nový Shipard to hlídá: kontrola spojení (`raw-fetch --dry-run`, akce
+Ověřit spojení) u profilu s `configFiles` proti starší bráně skončí chybou
+s radou bránu aktualizovat.
 
 ## Testy
 

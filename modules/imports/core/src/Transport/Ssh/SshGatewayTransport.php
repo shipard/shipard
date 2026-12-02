@@ -32,7 +32,7 @@ final class SshGatewayTransport implements ImportTransport
     public const TYPE = 'sshGateway';
 
     /** Klíče profilu, které přijme brána (`PROFILE_KEYS` v `shpd-raw-export.py`). */
-    public const PROFILE_KEYS = ['name', 'excludeTables', 'excludeTablePatterns', 'redactColumns'];
+    public const PROFILE_KEYS = ['name', 'excludeTables', 'excludeTablePatterns', 'redactColumns', 'configFiles'];
     /** Největší profil, který brána přijme na stdin. */
     public const PROFILE_MAX_BYTES = 1_048_576;
 
@@ -41,8 +41,14 @@ final class SshGatewayTransport implements ImportTransport
      * verze na zdrojovém serveru je jen informace — kopie v cizím repu
      * může být starší (D53); kompatibilitu říká verze protokolu.
      */
-    public const SHIPPED_GATEWAY = '1.0.0';
-    public const SHIPPED_PACKERS = ['mysql' => '1.0.0'];
+    public const SHIPPED_GATEWAY = '1.1.0';
+    public const SHIPPED_PACKERS = ['mysql' => '1.1.0'];
+    /**
+     * První verze brány, která přijme profil s `configFiles` (D74). Starší
+     * brána takový profil odmítne celý — na rozdíl od ostatních rozdílů
+     * verzí je to chyba, ne informace.
+     */
+    public const CONFIG_FILES_SINCE = '1.1.0';
 
     private readonly GatewayClient $client;
 
@@ -138,6 +144,15 @@ final class SshGatewayTransport implements ImportTransport
             );
         }
 
+        $wantsConfig = self::profileNamesConfigFiles($context->params['profile'] ?? null);
+        if ($wantsConfig && !self::acceptsConfigFiles($hello->gateway)) {
+            return new TransportCheck(
+                ["the gateway on '{$alias}' is version {$hello->gateway} and refuses a profile with 'configFiles' (needs "
+                    . self::CONFIG_FILES_SINCE . ' or newer) — update the gateway and the packer on the source server'],
+                $info,
+            );
+        }
+
         $source = $hello->source($code);
         if ($source === null) {
             return new TransportCheck(
@@ -152,7 +167,27 @@ final class SshGatewayTransport implements ImportTransport
             $problems[] = "the snapshot of source {$code} lists attachments, but the gateway on '{$alias}' offers none for it"
                 . " — on the source server set the attachments directory of the source (shpd-raw-export source set {$code} … --attachments-dir=<path>)";
         }
+        if ($wantsConfig && !$source['hasConfig']) {
+            $info[] = "the profile names config files, but source {$code} has no config root on '{$alias}' — they will be recorded as missing"
+                . " (on the source server: shpd-raw-export source set {$code} … --config-root=<path>)";
+        }
         return new TransportCheck($problems, $info, $source['synthetic']);
+    }
+
+    /** Chce profil baliče konfigurační soubory zdroje? Nečitelný profil hlásí `checkOffer()`. */
+    private static function profileNamesConfigFiles(mixed $profile): bool
+    {
+        if (!is_string($profile) || !is_file($profile)) {
+            return false;
+        }
+        $data = json_decode((string) @file_get_contents($profile), true);
+        return is_array($data) && is_array($data['configFiles'] ?? null) && $data['configFiles'] !== [];
+    }
+
+    private static function acceptsConfigFiles(string $gatewayVersion): bool
+    {
+        return preg_match('/^\d+(\.\d+){0,2}\z/', $gatewayVersion) === 1
+            && version_compare($gatewayVersion, self::CONFIG_FILES_SINCE, '>=');
     }
 
     public function fetchPackage(FetchContext $context, string $targetDir, FetchProgress $progress): FetchedPackage
@@ -185,13 +220,8 @@ final class SshGatewayTransport implements ImportTransport
             );
 
             // Balík nese tajemství (D39) — soubory jen pro vlastníka, ať je
-            // na zdroji měly jakkoli.
-            foreach (array_diff(scandir($dir) ?: [], ['.', '..']) as $name) {
-                $file = $dir . '/' . $name;
-                if (is_file($file) && !is_link($file)) {
-                    @chmod($file, 0600);
-                }
-            }
+            // na zdroji měly jakkoli. I konfigurační soubory v `config/`.
+            self::restrict($dir);
         } catch (\Throwable $e) {
             try {
                 $this->client->clean($alias, $code, $packageId);
@@ -240,6 +270,23 @@ final class SshGatewayTransport implements ImportTransport
             throw new TransportFailed("cannot determine the owner of the data source {$dataSourceDir}");
         }
         return FileOwnership::ownerSpec((int) $stat['uid'], (int) $stat['gid']);
+    }
+
+    /** Soubory 0600 a adresáře 0700 v celém staženém balíku; symlinky se nenásledují. */
+    private static function restrict(string $dir): void
+    {
+        foreach (array_diff(scandir($dir) ?: [], ['.', '..']) as $name) {
+            $path = $dir . '/' . $name;
+            if (is_link($path)) {
+                continue;
+            }
+            if (is_dir($path)) {
+                @chmod($path, 0700);
+                self::restrict($path);
+            } elseif (is_file($path)) {
+                @chmod($path, 0600);
+            }
+        }
     }
 
     /** @return callable(string $line): void */

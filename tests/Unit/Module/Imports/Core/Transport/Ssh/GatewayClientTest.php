@@ -35,7 +35,7 @@ class GatewayClientTest extends TestCase
     }
 
     private const HELLO = '{"protocol": "shpd.raw.gateway.v1", "gateway": "1.0.0", "packers": {"mysql": "1.0.0", "pgsql": null},'
-        . ' "client": "shpd-dev-1", "sources": [{"code": "oldShipard-11111111111111", "name": "Shop", "synthetic": false, "hasAttachments": true},'
+        . ' "client": "shpd-dev-1", "sources": [{"code": "oldShipard-11111111111111", "name": "Shop", "synthetic": false, "hasAttachments": true, "hasConfig": true},'
         . ' {"code": "testSystem-1", "name": null, "synthetic": true, "hasAttachments": false}]}';
 
     public function testHelloIsParsed(): void
@@ -48,11 +48,12 @@ class GatewayClientTest extends TestCase
         $this->assertSame(['mysql' => '1.0.0', 'pgsql' => null], $hello->packers);
         $this->assertSame('shpd-dev-1', $hello->client);
         $this->assertSame(
-            ['code' => 'oldShipard-11111111111111', 'name' => 'Shop', 'synthetic' => false, 'hasAttachments' => true],
+            ['code' => 'oldShipard-11111111111111', 'name' => 'Shop', 'synthetic' => false, 'hasAttachments' => true, 'hasConfig' => true],
             $hello->source(self::code()),
         );
+        // Starší brána `hasConfig` nehlásí — zdroj je bez kořene konfigurace.
         $this->assertSame(
-            ['code' => 'testSystem-1', 'name' => null, 'synthetic' => true, 'hasAttachments' => false],
+            ['code' => 'testSystem-1', 'name' => null, 'synthetic' => true, 'hasAttachments' => false, 'hasConfig' => false],
             $hello->source(SourceCode::parse('testSystem-1')),
         );
         $this->assertNull($hello->source(SourceCode::parse('testSystem-2')));

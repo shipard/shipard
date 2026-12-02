@@ -15,5 +15,8 @@
     "redactColumns": {
         "bank_accounts": ["api_token", "api_token_uploads"],
         "registrations": ["cert_password"]
-    }
+    },
+    "configFiles": [
+        "config/app.json"
+    ]
 }

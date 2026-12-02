@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -75,7 +76,7 @@ class ProfileTest(unittest.TestCase):
     def test_lists_are_optional(self):
         self.assertEqual(
             self.load({"name": "x"}),
-            {"name": "x", "excludeTables": [], "excludeTablePatterns": [], "redactColumns": {}},
+            {"name": "x", "excludeTables": [], "excludeTablePatterns": [], "redactColumns": {}, "configFiles": []},
         )
 
     def test_example_profile_is_valid(self):
@@ -85,6 +86,7 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual(included, ["orders", "catalog"])
         self.assertEqual(excluded, ["audit_log", "cache_pages"])
         self.assertEqual(profile["redactColumns"]["registrations"], ["cert_password"])
+        self.assertEqual(profile["configFiles"], ["config/app.json"])
 
     def test_redact_columns_are_read(self):
         profile = self.load({"name": "x", "redactColumns": {"accounts": ["api_token", "pin"], "users": ["note"]}})
@@ -99,6 +101,24 @@ class ProfileTest(unittest.TestCase):
         ):
             with self.assertRaises(pack.PackError, msg=repr(value)):
                 self.load({"name": "x", "redactColumns": value})
+
+    def test_config_files_are_read(self):
+        files = ["config/appOptions.core.json", "a.json", "deep/er/file name.cfg"]
+        self.assertEqual(self.load({"name": "x", "configFiles": files})["configFiles"], files)
+        twenty = [f"f{i}.json" for i in range(pack.CONFIG_MAX_FILES)]
+        self.assertEqual(self.load({"name": "x", "configFiles": twenty})["configFiles"], twenty)
+
+    def test_invalid_config_files(self):
+        for value in (
+            "config/a.json", None, {"a.json": True}, [1], [""],
+            ["/etc/passwd"], ["../secrets.json"], ["config/../../secrets.json"], ["config/.."],
+            ["./a.json"], ["config//a.json"], ["config/"], ["config\\a.json"],
+            ["config/*.json"], ["config/a?.json"], ["config/[ab].json"], ["a\nb.json"], ["a\x00b"],
+            ["a.json", "a.json"],
+            [f"f{i}.json" for i in range(pack.CONFIG_MAX_FILES + 1)],
+        ):
+            with self.assertRaises(pack.PackError, msg=repr(value)):
+                self.load({"name": "x", "configFiles": value})
 
     def test_invalid_profiles(self):
         for data in ("{broken", [1], {}, {"name": ""}, {"name": "x", "excludeTables": "a"}, {"name": "x", "excludeTablePatterns": [1]}):
@@ -277,6 +297,110 @@ class AttachmentsTest(unittest.TestCase):
             pack.list_attachments(str(self.root / "nope"))
 
 
+class ConfigFilesTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        base = Path(self.tmp.name)
+        self.root = base / "source"
+        (self.root / "config").mkdir(parents=True)
+        self.content = b'{"firstFiscalYearMonth": 1,\r\n "note": "\xc5\xbelu\xc5\xa5"}\n'
+        (self.root / "config" / "app.json").write_bytes(self.content)
+        (self.root / "plain.txt").write_bytes(b"")
+        self.outside = base / "outside.json"
+        self.outside.write_bytes(b'{"secret": true}')
+        self.target = base / "pkg" / "config"
+
+    def copy(self, files: list[str], root: str | None = "") -> tuple[list[dict], list[str]]:
+        return pack.copy_config_files(str(self.root) if root == "" else root, files, self.target)
+
+    def stored(self) -> list[str]:
+        return sorted(str(p.relative_to(self.target)) for p in self.target.rglob("*") if p.is_file())
+
+    def test_files_are_copied_unchanged_with_size_and_sha256(self):
+        entries, warnings = self.copy(["config/app.json", "plain.txt"])
+        self.assertEqual(entries, [
+            {"path": "config/app.json", "size": len(self.content), "sha256": hashlib.sha256(self.content).hexdigest()},
+            {"path": "plain.txt", "size": 0, "sha256": hashlib.sha256(b"").hexdigest()},
+        ])
+        self.assertEqual(warnings, [])
+        self.assertEqual(self.stored(), ["config/app.json", "plain.txt"])
+        self.assertEqual((self.target / "config" / "app.json").read_bytes(), self.content)
+
+    def test_missing_file_is_recorded_and_packing_goes_on(self):
+        # Chybí soubor, adresář i soubor „pod souborem“.
+        entries, warnings = self.copy(["config/app.json", "config/gone.json", "nowhere/x.json", "plain.txt/x.json"])
+        self.assertEqual(entries[1:], [
+            {"path": "config/gone.json", "missing": True},
+            {"path": "nowhere/x.json", "missing": True},
+            {"path": "plain.txt/x.json", "missing": True},
+        ])
+        self.assertEqual(len(warnings), 3)
+        self.assertIn("'config/gone.json' does not exist", warnings[0])
+        self.assertEqual(self.stored(), ["config/app.json"])
+
+    def test_no_config_root_records_every_file_as_missing(self):
+        entries, warnings = self.copy(["config/app.json", "plain.txt"], root=None)
+        self.assertEqual(entries, [{"path": "config/app.json", "missing": True}, {"path": "plain.txt", "missing": True}])
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("--config-root was not given", warnings[0])
+        self.assertFalse(self.target.exists())
+
+    def test_nothing_to_copy(self):
+        self.assertEqual(self.copy([], root=None), ([], []))
+        self.assertEqual(self.copy([]), ([], []))
+        self.assertFalse(self.target.exists())
+
+    def test_symlink_is_refused_and_not_followed(self):
+        os.symlink(self.outside, self.root / "config" / "link.json")
+        with self.assertRaisesRegex(pack.PackError, "'config/link.json' is a symlink"):
+            self.copy(["config/link.json"])
+        # I symlink na soubor uvnitř kořene.
+        os.symlink(self.root / "config" / "app.json", self.root / "inside.json")
+        with self.assertRaisesRegex(pack.PackError, "is a symlink"):
+            self.copy(["inside.json"])
+        # Visící symlink není „chybějící soubor“.
+        os.symlink(self.root / "gone", self.root / "dangling.json")
+        with self.assertRaisesRegex(pack.PackError, "is a symlink"):
+            self.copy(["dangling.json"])
+        self.assertEqual(self.stored(), [])
+
+    def test_symlinked_directory_in_the_path_is_refused(self):
+        elsewhere = Path(self.tmp.name) / "elsewhere"
+        elsewhere.mkdir()
+        (elsewhere / "x.json").write_bytes(b"{}")
+        os.symlink(elsewhere, self.root / "linked")
+        with self.assertRaisesRegex(pack.PackError, "'linked/x.json' leads through a symlink"):
+            self.copy(["linked/x.json"])
+
+    def test_symlinked_root_itself_is_fine(self):
+        alias = Path(self.tmp.name) / "alias"
+        os.symlink(self.root, alias)
+        entries, _ = self.copy(["config/app.json"], root=str(alias))
+        self.assertEqual(entries[0]["size"], len(self.content))
+
+    def test_directory_and_special_files_are_refused(self):
+        with self.assertRaisesRegex(pack.PackError, "'config' is not a regular file"):
+            self.copy(["config"])
+        os.mkfifo(self.root / "pipe")
+        with self.assertRaisesRegex(pack.PackError, "'pipe' is not a regular file"):
+            self.copy(["pipe"])
+
+    def test_too_large_file_is_refused(self):
+        (self.root / "limit.json").write_bytes(b"x" * pack.CONFIG_MAX_BYTES)
+        (self.root / "big.json").write_bytes(b"x" * (pack.CONFIG_MAX_BYTES + 1))
+        entries, _ = self.copy(["limit.json"])
+        self.assertEqual(entries[0]["size"], pack.CONFIG_MAX_BYTES)
+        with self.assertRaisesRegex(pack.PackError, "'big.json' is larger than"):
+            self.copy(["big.json"])
+
+    def test_config_root_must_be_a_directory(self):
+        with self.assertRaisesRegex(pack.PackError, "is not a directory"):
+            self.copy(["a.json"], root=str(self.root / "plain.txt"))
+        with self.assertRaisesRegex(pack.PackError, "is not a directory"):
+            self.copy(["a.json"], root=str(self.root / "gone"))
+
+
 class ArgumentsTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -288,7 +412,7 @@ class ArgumentsTest(unittest.TestCase):
     def args(self, **overrides):
         values = {
             "defaults_file": str(self.cnf), "database": "shop", "source_kind": "testSystem",
-            "source_id": "11111111111111", "out": str(Path(self.tmp.name) / "pkg"),
+            "source_id": "11111111111111", "out": str(Path(self.tmp.name) / "pkg"), "config_root": None,
         }
         values.update(overrides)
         return pack.argparse.Namespace(**values)
@@ -303,6 +427,12 @@ class ArgumentsTest(unittest.TestCase):
         for source_id in ("", "a/b", "a.b", "x" * 41):
             with self.assertRaises(pack.PackError, msg=source_id):
                 pack.check_args(self.args(source_id=source_id))
+
+    def test_config_root_must_be_an_existing_absolute_directory(self):
+        pack.check_args(self.args(config_root=self.tmp.name))
+        for root in ("relative/dir", self.tmp.name + "/../x", str(self.cnf), self.tmp.name + "/gone"):
+            with self.assertRaises(pack.PackError, msg=root):
+                pack.check_args(self.args(config_root=root))
 
     def test_existing_output_is_refused(self):
         with self.assertRaises(pack.PackError):

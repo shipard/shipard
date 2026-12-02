@@ -17,7 +17,7 @@ Správní příkazy (root):
     shpd-raw-export.py init --user=shpd
     echo "$HESLO" | shpd-raw-export.py source set oldShipard-11111111111111 \\
         --engine=mysql --database=shop --db-user=raw_reader \\
-        --attachments-dir=/var/www/shop/att
+        --attachments-dir=/var/www/shop/att --config-root=/var/www/shop
     shpd-raw-export.py allow oldShipard-11111111111111 shpd-dev-1
     shpd-raw-export.py key add shpd-dev-1 < id_ed25519.pub
     shpd-raw-export.py check
@@ -62,7 +62,7 @@ from pathlib import Path
 
 # Brána se kopíruje i do cizích rep (#185 D53) — verzi hlásí `--version`
 # a operace `hello`.
-GATEWAY_VERSION = "1.0.0"
+GATEWAY_VERSION = "1.1.0"
 PROTOCOL = "shpd.raw.gateway.v1"
 REGISTRY_FORMAT = "shpd.raw.gateway.registry.v1"
 
@@ -85,7 +85,7 @@ ID_RE = re.compile(r"^[A-Za-z0-9-]{1,40}$")
 CLIENT_RE = re.compile(r"^[a-z0-9][a-z0-9.-]{0,62}$")
 USER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]{0,31}$")
 
-SOURCE_KEYS = ("engine", "database", "attachmentsDir", "name", "version", "synthetic", "clients")
+SOURCE_KEYS = ("engine", "database", "attachmentsDir", "configRoot", "name", "version", "synthetic", "clients")
 
 # Interpret ve vynuceném příkazu. `-I` = izolovaný režim: bez proměnných
 # `PYTHON*` a bez adresáře skriptu a uživatele v `sys.path`.
@@ -106,7 +106,7 @@ PACKAGE_MANIFEST = "manifest.json"
 PACKAGE_MAX_AGE = 24 * 3600
 
 # Klíče profilu, které zná balič (`load_profile()`); hodnoty kontroluje on.
-PROFILE_KEYS = ("name", "excludeTables", "excludeTablePatterns", "redactColumns")
+PROFILE_KEYS = ("name", "excludeTables", "excludeTablePatterns", "redactColumns", "configFiles")
 PROFILE_MAX_BYTES = 1 << 20
 
 PKG_PATH_RE = re.compile(r"^pkg/([^/]+)/([^/]+)/$")
@@ -225,8 +225,9 @@ def registry_problems(data: object) -> list[str]:
             problems.append(f"{where}: 'engine' must be one of: " + ", ".join(sorted(ENGINES)))
         if not is_plain_text(record.get("database")):
             problems.append(f"{where}: 'database' is missing")
-        if "attachmentsDir" in record and not is_clean_abs_path(record["attachmentsDir"]):
-            problems.append(f"{where}: 'attachmentsDir' must be an absolute path")
+        for key in ("attachmentsDir", "configRoot"):
+            if key in record and not is_clean_abs_path(record[key]):
+                problems.append(f"{where}: '{key}' must be an absolute path")
         for key in ("name", "version"):
             if key in record and not is_plain_text(record[key]):
                 problems.append(f"{where}: '{key}' must be a non-empty string")
@@ -433,8 +434,9 @@ def cmd_source_set(args: argparse.Namespace) -> int:
     for option, value in (("--database", args.database), ("--db-user", args.db_user), ("--db-host", args.db_host)):
         if not is_plain_text(value):
             raise GatewayError(f"{option}: expected a non-empty value without control characters")
-    if args.attachments_dir is not None and not is_clean_abs_path(args.attachments_dir):
-        raise GatewayError("--attachments-dir: expected an absolute path")
+    for option, value in (("--attachments-dir", args.attachments_dir), ("--config-root", args.config_root)):
+        if value is not None and not is_clean_abs_path(value):
+            raise GatewayError(f"{option}: expected an absolute path")
     for option, value in (("--name", args.name), ("--version", args.source_version)):
         if value is not None and not is_plain_text(value):
             raise GatewayError(f"{option}: expected a non-empty value without control characters")
@@ -446,6 +448,8 @@ def cmd_source_set(args: argparse.Namespace) -> int:
         record: dict = {"engine": args.engine, "database": args.database}
         if args.attachments_dir is not None:
             record["attachmentsDir"] = args.attachments_dir
+        if args.config_root is not None:
+            record["configRoot"] = args.config_root
         if args.name is not None:
             record["name"] = args.name
         if args.source_version is not None:
@@ -540,6 +544,7 @@ def cmd_list(args: argparse.Namespace) -> int:
         print(f"    engine:      {record['engine']}")
         print(f"    database:    {record['database']}")
         print(f"    attachments: {record.get('attachmentsDir', '—')}")
+        print(f"    config root: {record.get('configRoot', '—')}")
         print(f"    clients:     {', '.join(record['clients']) or '—'}")
     return 0
 
@@ -782,6 +787,9 @@ def cmd_check(args: argparse.Namespace) -> int:
             directory = record.get("attachmentsDir")
             if directory is not None and not os.path.isdir(directory):
                 findings.append(f"source {code}: the attachments directory '{directory}' does not exist")
+            directory = record.get("configRoot")
+            if directory is not None and not os.path.isdir(directory):
+                findings.append(f"source {code}: the config root '{directory}' does not exist")
 
     if os.geteuid() != 0:
         print("Note: not running as root — owners are not checked.")
@@ -949,6 +957,7 @@ def op_hello(call: Call, registry: dict, config_dir: str, client: str, words: li
             "name": record.get("name"),
             "synthetic": bool(record.get("synthetic", False)),
             "hasAttachments": "attachmentsDir" in record,
+            "hasConfig": "configRoot" in record,
         }
         for code, record in sorted(registry["sources"].items())
         if client in record["clients"]
@@ -962,9 +971,10 @@ def op_hello(call: Call, registry: dict, config_dir: str, client: str, words: li
     }, ensure_ascii=False))
 
 
-def read_profile() -> bytes:
+def read_profile() -> tuple[bytes, bool]:
     """Profil baliče ze stdin: JSON objekt jen s klíči, které balič zná.
-    Hodnoty kontroluje balič sám."""
+    Hodnoty kontroluje balič sám. Vrací (bajty profilu, chce profil
+    konfigurační soubory zdroje?)."""
     data = sys.stdin.buffer.read(PROFILE_MAX_BYTES + 1)
     if len(data) > PROFILE_MAX_BYTES:
         raise RequestError("the profile on stdin is larger than 1 MiB")
@@ -979,7 +989,7 @@ def read_profile() -> bytes:
         raise RequestError(
             "the profile has keys the packer does not know: " + ", ".join(json.dumps(key) for key in unknown)
         )
-    return data
+    return data, bool(profile.get("configFiles"))
 
 
 def database_bytes(engine: str, option_file_path: str, database: str) -> int:
@@ -1053,7 +1063,7 @@ def op_pack(call: Call, registry: dict, config_dir: str, client: str, words: lis
         raise RequestError("usage: pack <code> (the profile of the packer on stdin)")
     code = words[1]
     record = allowed_source(call, registry, code, client)
-    profile = read_profile()
+    profile, wants_config = read_profile()
     kind, source_id = parse_code(code)
 
     option_file_path = cnf_path(config_dir, code)
@@ -1100,6 +1110,9 @@ def op_pack(call: Call, registry: dict, config_dir: str, client: str, words: lis
         ]
         if "attachmentsDir" in record:
             argv += ["--attachments-dir", record["attachmentsDir"]]
+        # Kořen konfigurace jen pro profil, který nějaké soubory chce (D74).
+        if wants_config and "configRoot" in record:
+            argv += ["--config-root", record["configRoot"]]
         if "name" in record:
             argv += ["--source-name", record["name"]]
         if "version" in record:
@@ -1290,6 +1303,7 @@ def build_parser() -> argparse.ArgumentParser:
     source_set.add_argument("--db-user", required=True, help="database account (SELECT on the database is enough)")
     source_set.add_argument("--db-host", default="localhost", help="database host (default localhost)")
     source_set.add_argument("--attachments-dir", help="root of the attachments of the source")
+    source_set.add_argument("--config-root", help="root of the config files of the source (for 'configFiles' of the profile)")
     source_set.add_argument("--name", help="human name of the source")
     source_set.add_argument("--version", dest="source_version", help="version of the source system")
     source_set.add_argument("--synthetic", action="store_true", help="the data is generated test data, not real")

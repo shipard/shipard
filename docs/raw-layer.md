@@ -74,13 +74,16 @@ otevřený zdroj čte `RawRegistry::singleOpenSource()`.
 
 ## 3. Balík
 
-Balík je adresář se třemi soubory (D17, D28):
+Balík je adresář se třemi soubory (D17, D28) a nepovinným podadresářem
+konfiguračních souborů zdroje (D74):
 
 ```
 <balík>/
 ├── manifest.json
 ├── database.sql.gz
-└── attachments.tsv      # jen seznam příloh: <relativní cesta>\t<bajty>
+├── attachments.tsv      # jen seznam příloh: <relativní cesta>\t<bajty>
+└── config/              # konfigurační soubory zdroje podle profilu, beze změny
+    └── <cesta>          # např. config/config/appOptions.core.json
 ```
 
 ### 3.1 `manifest.json`
@@ -102,7 +105,11 @@ Balík je adresář se třemi soubory (D17, D28):
         "secretLikeColumns": { "tabulka": ["sloupec"] }  // vypadají jako tajemství, vymazané nebudou
     },
     "attachments": { "list": "attachments.tsv",
-                     "files": 0, "bytes": 0 }     // celý blok nepovinný
+                     "files": 0, "bytes": 0 },    // celý blok nepovinný
+    "configFiles": [                              // nepovinné; jen když je profil jmenuje
+        { "path": "config/appOptions.core.json", "size": 0, "sha256": "…" },
+        { "path": "config/other.json", "missing": true }   // na zdroji nebyl
+    ]
 }
 ```
 
@@ -110,6 +117,11 @@ Manifest **nenese počty řádků**. Čísla spočítaná baličem by nebyla ze
 stejného okamžiku jako dump, takže je změří až načtení (`COUNT(*)`).
 Chybějící `synthetic` znamená reálná data. Chybějící `redactColumns`
 a `secretLikeColumns` (balík ze staršího baliče) znamenají prázdné objekty.
+
+`configFiles` nese každý soubor, který profil jmenuje (kap. 4): buď
+`size` + `sha256` souboru uloženého v balíku pod `config/<path>`, nebo
+`"missing": true` u souboru, který na zdroji nebyl (nebo balič nedostal
+kořen konfigurace). Balík ze staršího baliče pole nemá.
 
 ### 3.2 Seznam příloh
 
@@ -148,24 +160,38 @@ knihovna, pro zdroje na MariaDB / MySQL. Běží na zdrojovém serveru.
   nekopíruje ani nehešuje. Symlinky do seznamu nejdou.
 - Sloupce s tajemstvím z profilu zapíše do manifestu a upozorní na
   podezřelé sloupce, které v profilu chybí (kap. 5a). Z dumpu je nemaže.
+- Konfigurační soubory profilu (`configFiles`, D74) kopíruje **před
+  dumpem** z kořene `--config-root` beze změny do `config/<cesta>`
+  a zapisuje je do manifestu s velikostí a sha256 zapsaných bajtů:
+  - jen běžný soubor do 1 MB; symlink (i v cestě k souboru — skutečná
+    cesta musí zůstat pod kořenem), adresář nebo větší soubor je **chyba
+    balení**,
+  - soubor, který na zdroji není, je v manifestu jako chybějící a balení
+    běží dál; bez `--config-root` jsou chybějící všechny (varování),
+  - **obsah se nemaže ani neupravuje** — viz kap. 5a.
 - `--version` vypíše `<verze> <formát balíku>` (`PACKER_VERSION`). Balič se
   kopíruje i do cizích rep (D53), verzi proto čte i brána (kap. 12).
 
 **Profil** říká, co do balíku nepatří (D21) — výchozí vynechá balast (logy,
-cache), zbytek vezme celý — a které sloupce nesou tajemství (D39):
+cache), zbytek vezme celý —, které sloupce nesou tajemství (D39) a které
+konfigurační soubory zdroje se přibalí (D74):
 
 ```json
 {
     "name": "default",
     "excludeTables": ["sessions"],
     "excludeTablePatterns": ["%\\_log"],
-    "redactColumns": { "bank_accounts": ["api_token"] }
+    "redactColumns": { "bank_accounts": ["api_token"] },
+    "configFiles": ["config/appOptions.core.json"]
 }
 ```
 
 `excludeTables` jsou přesné názvy, `excludeTablePatterns` vzory SQL `LIKE`,
 `redactColumns` přesný název tabulky → neprázdný seznam přesných názvů
-sloupců. Ukázka je v `scripts/raw-pack/profile.example.json`; profil
+sloupců. `configFiles` jsou **vyjmenované** cesty relativně ke kořeni
+konfigurace zdroje — nejvýš 20, každá nejvýš jednou, bez `..`, bez `\`,
+bez zástupných znaků a ne absolutní; adresář ani vzor profil říct neumí.
+Ukázka je v `scripts/raw-pack/profile.example.json`; profil
 konkrétního systému patří k jeho konektoru.
 
 ## 5. Načtení snímku (`raw-load`)
@@ -508,12 +534,12 @@ U stažení vrací exit `rsync`.
 ```json
 {
     "protocol": "shpd.raw.gateway.v1",
-    "gateway": "1.0.0",
-    "packers": { "mysql": "1.0.0" },
+    "gateway": "1.1.0",
+    "packers": { "mysql": "1.1.0" },
     "client": "shpd-dev-1",
     "sources": [
         { "code": "oldShipard-11111111111111", "name": "…",
-          "synthetic": false, "hasAttachments": true }
+          "synthetic": false, "hasAttachments": true, "hasConfig": true }
     ]
 }
 ```
@@ -523,15 +549,22 @@ U stažení vrací exit `rsync`.
   nebo neodpověděl.
 - `sources` jsou jen zdroje povolené tomuto klientovi. `name` je `null`,
   když ho registr nenese. `hasAttachments` říká, že zdroj má v registru
-  kořen příloh — bez něj `att/<kód>/` stáhnout nejde.
+  kořen příloh — bez něj `att/<kód>/` stáhnout nejde. `hasConfig` říká,
+  že zdroj má v registru kořen konfigurace (`configRoot`); brána starší než
+  1.1.0 klíč neposílá.
 
 **`pack <kód>`**
 
 - **Profil** (kap. 4) je JSON na stdin, nejvýš 1 MiB. Musí to být objekt
-  jen s klíči `name`, `excludeTables`, `excludeTablePatterns`
-  a `redactColumns`; jiný klíč je exit 2. Hodnoty kontroluje balič.
-- Databázi, přístup k ní, kořen příloh, název, verzi a příznak `synthetic`
-  bere brána ze svého registru. Klient je neovlivní.
+  jen s klíči `name`, `excludeTables`, `excludeTablePatterns`,
+  `redactColumns` a `configFiles`; jiný klíč je exit 2. Hodnoty kontroluje
+  balič. **Brána 1.0.0 klíč `configFiles` nezná** a profil s ním odmítne.
+- Databázi, přístup k ní, kořen příloh a konfigurace, název, verzi
+  a příznak `synthetic` bere brána ze svého registru. Klient je neovlivní.
+- Kořen konfigurace (`configRoot` zdroje) dostane balič jen tehdy, když
+  profil nějaké `configFiles` jmenuje. Zdroj bez něj dá balík, kde jsou
+  všechny soubory profilu chybějící. Mimo kořen se klient nedostane:
+  cesty jsou vyjmenované, relativní a balič odmítne symlink.
 - Souběžné balení téhož zdroje se odmítne (exit 1), nečeká.
 - Před balením brána smaže předchozí balíky zdroje.
 - Volné místo ve spoolu musí být aspoň polovina velikosti databáze, jinak
@@ -546,7 +579,8 @@ U stažení vrací exit `rsync`.
 
 `package` je id balíku: UTC čas `YYYYMMDDTHHMMSSZ`, pomlčka a šest
 hexadecimálních znaků. `path` je cesta pro stažení, `files` a `bytes` počet
-a součet velikostí souborů balíku. Když balení selže, žádný balík nezůstane.
+a součet velikostí souborů balíku včetně konfiguračních souborů v `config/`
+— ty se stahují s balíkem. Když balení selže, žádný balík nezůstane.
 
 **`clean <kód> <id>`** smaže balík. Je idempotentní — balík, který
 neexistuje, není chyba:
@@ -604,6 +638,17 @@ kopie v cizím repu (D53) může být starší než ta ve veřejném.
 
 Změna, kterou starší klient nesnese (jiný tvar odpovědi, jiná pravidla
 cest), znamená novou verzi protokolu. Nový nepovinný klíč v odpovědi ne.
+
+**Brána a balič 1.1.0** (D74) přidávají konfigurační soubory: klíč profilu
+`configFiles`, `configRoot` zdroje v registru, `hasConfig` v `hello`
+a pole `configFiles` manifestu. Protokol se nemění — starší klient nový
+klíč odpovědi ignoruje a starší `raw-load` nové pole manifestu také.
+Opačně to neplatí: **brána 1.0.0 profil s `configFiles` odmítne**, takže
+se brána a balič na zdrojovém serveru aktualizují dřív, než profil
+konektoru soubory začne jmenovat. Klient to ověřuje už v kontrole spojení
+(`SshGatewayTransport::CONFIG_FILES_SINCE`): profil s `configFiles` proti
+starší bráně je chyba s radou bránu aktualizovat; zdroj bez kořene
+konfigurace je jen informace (soubory budou chybět).
 
 ## 13. Přenos
 
@@ -789,8 +834,8 @@ ssh -F /etc/shipard/ssh/config -o BatchMode=yes -o StrictHostKeyChecking=yes
 **Stažení** dělá `rsync` přes totéž volání (`-e`), podle kap. 12.3:
 
 - Balík jde do `tmp/raw-fetch/<kód>/<id>/` zdroje dat. Balík nese tajemství
-  (kap. 5a), proto leží v privátním `tmp/` (0700, soubory 0600) a ne
-  v `raw/`. Po načtení se **vždy smaže**, i po chybě. Co zůstalo po zabitém
+  (kap. 5a), proto leží v privátním `tmp/` (0700, soubory 0600 včetně
+  konfiguračních souborů v `config/`) a ne v `raw/`. Po načtení se **vždy smaže**, i po chybě. Co zůstalo po zabitém
   procesu, uklidí další `raw-fetch` téhož zdroje.
 - Přílohy jdou do `raw/<kód>/att/` s `--safe-links`, bez `--inplace` a bez
   `--delete` (kap. 7). Pod rootem s `--chown` na vlastníka zdroje dat.
@@ -801,13 +846,18 @@ ssh -F /etc/shipard/ssh/config -o BatchMode=yes -o StrictHostKeyChecking=yes
 **Kontrola** (`check()`) zavolá `hello` a ověří:
 
 - protokol je `shpd.raw.gateway.v1`,
+- profil, který jmenuje `configFiles`, brána přijme — brána starší než
+  `SshGatewayTransport::CONFIG_FILES_SINCE` (1.1.0) ho odmítá, takže je
+  to chyba s radou aktualizovat bránu a balič (kap. 12.5),
 - zdroj je mezi povolenými — jinak chyba řekne, co pustit na zdrojovém
   serveru (`shpd-raw-export allow <kód> <klient>`),
 - zdroj, jehož aktivní snímek má neprázdný seznam příloh, přílohy nabízí
   (`hasAttachments`).
 
 Jiná verze brány nebo baliče, než nese tento checkout
-(`SshGatewayTransport::SHIPPED_*`), je jen informace (kap. 12.5).
+(`SshGatewayTransport::SHIPPED_*`), je jen informace (kap. 12.5). Informace
+je i zdroj bez kořene konfigurace (`hasConfig`), když profil konfigurační
+soubory chce — snímek vznikne a soubory budou v manifestu chybějící.
 
 ### 13.5 `raw-fetch`
 
