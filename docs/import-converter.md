@@ -6,15 +6,18 @@ nastavením (D40, D41; zadání `tasks/import-overview.md`), položka stavového
 řádku „Převod dat“ (D36, D42; zadání `tasks/import-status-item.md`)
 a převodní můstek účtů jako report (D43; zadání
 `tasks/import-account-bridge.md`), režim převodu zdroje dat a akce Začít
-znovu (D65, D71, D72; zadání `tasks/import-conversion-mode.md`, § 8). Žije
+znovu (D65, D71, D72; zadání `tasks/import-conversion-mode.md`, § 8), plán
+kroků s oblastmi a akce Převést (D66–D68, D72, D75; zadání
+`tasks/import-areas.md`, § 6a). Žije
 v doplňku `imports.core` ([README](../modules/imports/core/README.md)).
 
 Surová vrstva drží snímek cizího systému. Převodník říká, **kam která hodnota
 zdroje patří**: konektor popíše, co zdroj má, obnova z toho založí mapy
 a jejich položky s návrhy a člověk návrhy schválí nebo rozhodne jinak.
-Převod dat samotný (osoby, doklady, počáteční stavy), jeho náhled
-a přestavba zdroje dat sem nepatří — přijdou v dalších taskách a mapy budou
-číst.
+Převod jde po **krocích s oblastmi** (§ 6a): oblast má způsob plnění, akce
+**Převést** srovná její cílovou tabulku s rozhodnutími mapy a zámek
+**Hotovo** ji uzavře. Dnes plán končí číselníky; převod osob, dokladů
+a počátečních stavů a jeho náhled přijdou v dalších etapách.
 
 ## 1. Principy
 
@@ -25,8 +28,12 @@ a přestavba zdroje dat sem nepatří — přijdou v dalších taskách a mapy b
   `default_target` jsou reference `@klíč` do cílové tabulky
   ([table-definitions.md](table-definitions.md) § 4) — id se po přestavbě
   mění. Hledá je jediný `ReferenceResolver`.
-- **Heuristiky a AI jen navrhují** (D5). Do zdroje dat zapisuje jen
-  schválení návrhu „založit v cíli“, a to cestou dokumentu cílové tabulky.
+- **Heuristiky a AI jen navrhují** (D5) a **schválení jen rozhoduje**
+  (D68). Do zdroje dat zapisuje jen akce **Převést** (§ 6a), a to cestou
+  dokumentu cílové tabulky.
+- **Řádek s původem patří převodníku, řádek bez původu lidem** (D70, D71).
+  Převést páruje řádky cíle s položkami mapy podle původu záznamu, nikdy
+  podle přirozeného klíče, a řádek bez původu nemění.
 - **Nic se nevyřazuje potichu** (D34). Nepoužitá hodnota dostane návrh
   „nepřevádět“ s důvodem; hodnota, která ze snímku zmizí, zůstává v evidenci.
 - **UI je celé v doplňku** (D38). Konektor dodává jen definice a hodnoty.
@@ -72,7 +79,7 @@ Třída vzniká bez argumentů konstruktoru, surovou vrstvu **jen čte** přes
 
 **`MapDefinition`**: `id` (`[a-z][a-zA-Z0-9]*`), `name` + `names` (cs / en),
 `order`, `targetTable`, `defaultPolicy`, `canCreate`, `proposeCreate`
-(vyžaduje `canCreate`), `optional`. Cílová tabulka musí existovat, mít
+(vyžaduje `canCreate`), `area`. Cílová tabulka musí existovat, mít
 `exchangeKey` a **umět nést původ záznamu** (`source_kind` + `source_ref`
 v kontraktním tvaru, D70 — `RecordLineage::has()`) — hlídá
 `MapDefinitionRules::violations()`, bez splnění obnova neproběhne. Totéž má
@@ -80,11 +87,15 @@ volat test konektoru. Původ dnes nesou fiskální roky a měsíce, účty,
 střediska, vlastní bankovní účty, osoby, položky a doklady; další tabulka
 ho dostane s oblastí, která ji začne plnit.
 
-**Volitelná mapa** (`optional: true`, výchozí `false`, D41) je mapa, kterou
-jde v úvodním nastavení zdroje vypnout — typicky dimenze: střediska, později
-zakázky a projekty. Účty ani fiskální roky volitelné nejsou. Vypnutá mapa
-má politiku `skip`. Volitelná mapa nesmí mít `skip` jako výchozí politiku:
-vypnutí je rozhodnutí člověka, ne výchozí stav (hlídá `MapDefinitionRules`).
+**Oblast mapy** (`area`, D67): id oblasti plánu převodu, kterou mapa plní
+(§ 6a); `null` = id mapy (`MapDefinition::areaId()`). `MapDefinitionRules`
+dostávají plán a hlídají, že oblast v plánu je, že má stejnou cílovou
+tabulku jako mapa a že na jednu oblast připadá **nejvýš jedna mapa**
+konektoru. Mapa oblasti nesmí mít `skip` jako výchozí politiku — vynechání
+je rozhodnutí člověka (způsob oblasti „nepřevádí se“), ne výchozí stav.
+Příznak `optional` na mapě zanikl: volitelnost je vlastnost oblasti v plánu.
+Mapa bez oblasti v plánu (budoucí oblast, modul oblasti je vypnutý) se
+obnovuje a rozhoduje jako dřív, jen se nepřevádí.
 
 **`SourceValue`**:
 
@@ -145,14 +156,16 @@ Konektor, jehož zdroj umí snímek dodat automaticky, implementuje vedle
 
 ## 3. Tabulky
 
-Obě `adminOnly`, `systemManaged` a v `keepOnReset`. Mimo formulář je zapisuje
-jen `Maps\MapStore`.
+Všechny `adminOnly`, `systemManaged` a v `keepOnReset`. Mapy a položky mimo
+formulář zapisuje jen `Maps\MapStore`, evidenci oblastí
+(`imports_core_areas`, § 6a) jen `Areas\AreaStore`.
 
 **`imports_core_maps`** — unikátní (`source`, `map_id`):
 
 | Sloupec | Obsah |
 |---------|-------|
 | `source`, `map_id`, `target_table` | zdroj převodu, id mapy v konektoru, cílová tabulka |
+| `area` | id oblasti plánu, kterou mapa plní (systémový; plní `MapStore::ensureMap()` z definice konektoru). Vazba mapa ↔ oblast je tak čisté SQL — zámek položek ani hromadná schválení konektor nepotřebují |
 | `policy` | politika pro hodnoty bez schváleného cíle (níže); **volí člověk** |
 | `default_target` | výchozí cíl politiky `default`, reference `@klíč`; **volí člověk** |
 | `period_from` | začátek období, za které je spočítaná statistika (`NULL` = celá historie) |
@@ -165,8 +178,8 @@ jen `Maps\MapStore`.
 | `source_key`, `source_label` | klíč a popis hodnoty ve zdroji |
 | `stats` | JSON `SourceStats::toArray()` |
 | `used_in_period`, `present` | použito v převáděném období; je v aktivním snímku |
-| `action` | `map` / `create` / `skip`; `NULL` u nezmapované položky |
-| `target_ref` | cíl akce `map`, reference `@klíč` |
+| `action` | `map` / `create` / `skip`; `NULL` u nezmapované položky. Schválené „založit“ zůstává `create` (D68) |
+| `target_ref` | cíl akce `map`, reference `@klíč`; u `create` prázdný — záznam se dohledá podle původu |
 | `state` | `unmapped` / `proposed` / `approved` |
 | `proposed_by` | `sameCode` / `unused` / `create` / `ai` / `user` |
 | `reason` | volný text důvodu (AI); heuristiky ho nechávají prázdný |
@@ -186,12 +199,12 @@ Stavy, akce, politiky a navrhovatelé jsou enumy `Maps\MapPolicy`,
 | Hodnota | Význam |
 |---------|--------|
 | `block` | nezmapovaná hodnota se nepřevede a jde do protokolu |
-| `skip` | mapa se nepřevádí vůbec („dimenzi nepoužívat“, D33) |
+| `skip` | mapa se nepřevádí vůbec („dimenzi nepoužívat“, D33). U mapy oblasti ji drží **způsob oblasti** „nepřevádí se“ (§ 6a): formulář mapy ji nenabízí a `MapDocument` změnu na `skip` i ze `skip` odmítne |
 | `default` | nezmapovaná hodnota jde na výchozí cíl |
 | `same` | stejný kód, pokud v cíli existuje |
 
-Řádek mapy dostane při založení `defaultPolicy` konektoru. Pak ji obnova
-**nemění**.
+Řádek mapy dostane při založení `defaultPolicy` konektoru — mapa oblasti
+se způsobem „nepřevádí se“ rovnou `skip`. Pak ji obnova **nemění**.
 
 ## 4. Převáděné období
 
@@ -229,7 +242,12 @@ zdroji převodu. Běží synchronně.
    a zmizelých položek a rozpad všech položek podle stavu a akce.
 
 Každá mapa se zapisuje ve vlastní transakci. Druhá obnova nad stejným
-snímkem nic nezapisuje (ani čas změny položek).
+snímkem nic nezapisuje (ani čas změny položek). Obnova běží i nad mapou
+zamčené oblasti (§ 6a) — zapisuje mimo dokument a smí přinést nové položky.
+
+Jednorázově obnova vrací položky, které schválení „založit“ před D68
+přepsalo na `map` s cílem (`MapStore::revertLegacyCreates()`), zpět na
+schválené `create` bez cíle. Po etapě 3a se volání smaže.
 
 ### Návrhy
 
@@ -244,7 +262,10 @@ obnově znovu a v tomto pořadí:
 | 4 | jinak | `unmapped` |
 
 Existenci kandidáta zjišťuje `ReferenceResolver`: právě jeden živý záznam;
-nenalezený i nejednoznačný klíč znamená „neexistuje“.
+nenalezený i nejednoznačný klíč znamená „neexistuje“. Kandidát, který je
+řádkem s původem **téže položky** (záznam, který z ní převod sám založil),
+se nepočítá — jinak by Zrušit rozhodnutí navrhlo převod na vlastní řádek,
+který by Převést vzápětí archivovalo.
 
 Důvod návrhu se **neukládá**. Viewer ho skládá z `proposed_by` a statistiky
 v jazyce uživatele („Nepoužito v převáděném období (naposledy 05.11.2022)“).
@@ -256,49 +277,60 @@ Akce záznamu (`recordActions`, `admin: true`), služba `Maps\EntryDecisions`:
 
 | Kde | Akce | Co udělá |
 |-----|------|----------|
-| položka | **Schválit** | návrh → `approved`, `approved_by`, `approved_at`. U `create` nejdřív založí cíl (níže) |
+| položka | **Schválit** | návrh → `approved`, `approved_by`, `approved_at`. U `create` jen ověří, že založit půjde (níže) — nic nezakládá |
 | položka | **Nepřevádět** | `action = skip`, `approved`, `proposed_by = user` |
 | položka | **Zrušit rozhodnutí** | položka dostane návrh, jaký by jí dala obnova |
 | mapa | **Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“** | hromadně; potvrzení ukáže počet. Jedna po druhé, chyba jedné ostatní nezastaví, souhrn chyb je ve výsledku |
 | zdroj | **Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“** | totéž **napříč všemi mapami zdroje** (D40); potvrzení ukáže počet podle map, chyba nese i název mapy |
-| zdroj | **Úvodní nastavení** | první převáděný rok, volitelné mapy a obnova map (§ 7) |
+| zdroj | **Úvodní nastavení** | první převáděný rok a obnova map (§ 7) |
 | zdroj | **Obnovit mapy** | `MapRefresher`; jen s konektorem a aktivním snímkem |
+| zdroj | **Převést vše** | Převést pro všechny oblasti, které převést jdou (§ 6a) |
+| oblast | **Způsob**, **Převést**, **Hotovo**, **Odemknout** | § 6a |
 
 Hromadná schválení na mapě i na zdroji jsou **tytéž třídy**
 (`Actions\ApproveProposalsAction` a potomci) deklarované nad oběma
 tabulkami; rozsah říká tabulka záznamu. Na zdroji se vynechají mapy
-s politikou `skip` a položky, které v aktivním snímku chybí
-(`MapStore::pendingBySource()`). Akce se nabízí, jen když má co dělat.
+s politikou `skip`, mapy zamčených oblastí a položky, které v aktivním
+snímku chybí (`MapStore::pendingBySource()`). Akce se nabízí, jen když má
+co dělat.
+
+**Položky mapy zamčené oblasti** (Hotovo, § 6a) jdou jen číst: akce položek
+se nenabízejí a `EntryDecisions` je odmítne (`entry.locked`), formulář
+položky zamyká `Maps\MapEntryLockProvider` (`documentLockProviders` — chyba
+`_form` s kódem `locked`) a hromadná schválení mapu vynechají. Které mapy
+jsou zamčené, říká jeden dotaz `MapStore::lockedMapIds()`.
 
 **Ruční cíl** se zadává ve formuláři položky (`Maps\MapEntryDocument`).
-Změna akce nebo cíle položku rovnou schválí (`proposed_by = user`); výjimkou
-je akce „založit“, která na Schválit teprve čeká. Uložení beze změny
-rozhodnutí nemění. Reference se ověřuje resolverem a **id se nepřijímá**.
+Změna akce nebo cíle položku rovnou schválí (`proposed_by = user`) — i akce
+„založit“. Uložení beze změny rozhodnutí nemění. Reference se ověřuje
+resolverem a **id se nepřijímá**.
 
 Pole cíle je `select` s `allowCustom` — nabídka záznamů cílové tabulky jako
 `@klíč` s popiskem, hledání psaním, klíč jde napsat i ručně. Lookup jádra
 ukládá jen číselné id, proto tu není.
 
-### Založit v cíli (D35)
+### Založit v cíli (D35, D68)
 
-`Maps\TargetCreator`, volaný ze schválení návrhu `create`:
+Schválení návrhu `create` **nic nezakládá** — je to rozhodnutí. Položka
+zůstává `action = create`, `state = approved`, bez `target_ref`. Záznam
+založí až akce **Převést** nad oblastí mapy (§ 6a) a s položkou ho spojuje
+**původ záznamu** (D70): `source_kind` = `import.<druh zdroje>`,
+`source_ref` = klíč položky (`source_key`).
 
-- Záznam cílové tabulky vzniká **stejnou cestou jako uložení formuláře** —
-  `TransactionlessTableGateway` a Document třída tabulky, rovnou ve stavu
-  V pořádku. Založení a změna položky jsou jedna transakce.
-- Chyba validace = chyba akce s nálezy (`sloupec: zpráva`), položka se
-  nezmění a nic nevznikne.
-- Existuje-li už záznam se stejným přirozeným klíčem, nic se nezakládá, jen
-  se namapuje, a akce to řekne.
-- Po úspěchu má položka `action = map` a `target_ref = @nový klíč`.
-- Založený záznam nese **původ** (D70): `source_kind` = `import.<druh
-  zdroje>` a `source_ref` = klíč položky (`source_key`). Hodnoty původu
-  dává převodník, ne `createValues` konektoru. Záznam, který už existoval,
-  původ nedostává — patří dál lidem (D71); jeho převzetí do správy
-  převodníku řeší Převést znovu.
-- Klíč položky delší než 60 znaků se do `source_ref` nevejde: založení se
-  odmítne (`create.keyTooLong`) a nic nevznikne. Namapování na existující
-  záznam takový klíč nezastaví — původ se při něm nezapisuje.
+- Schválení ověří jen, že založit půjde (`EntryDecisions::createProblem()`):
+  konektor dodal `create_values` a klíč položky se vejde do `source_ref`
+  (nejvýš 60 znaků, `create.keyTooLong`). Jinak schválení odmítne.
+- Hodnoty původu dává převodník, ne `createValues` konektoru.
+- Záznam, který v cíli už existoval, původ nedostává — patří dál lidem
+  (D71). Schválené „založit“ na jeho klíč je **konflikt** plánu převodu:
+  položku je třeba převést na něj (`map`), nebo záznam smazat.
+- Dokud záznam nevznikl, ukazují ho čtenáři podle hodnot konektoru:
+  seznam položek „<klíč> (založí se)“, převodní můstek název z
+  `create_values` s dovětkem „(založí se)“. Po Převést berou popisek
+  z řádku s původem (`TargetTables::lineageRows()` — jeden dotaz na
+  stránku).
+- Po Začít znovu (§ 8) záznamy zmizí, rozhodnutí zůstanou — Převést je
+  založí znovu se stejnými klíči.
 
 ### Původ v detailu záznamu (D70)
 
@@ -315,6 +347,179 @@ Odkaz vede do sekce jen pro správce — kontext rozšíření přihlášeného
 uživatele nezná, takže ho vidí každý, kdo vidí detail. Jádro sloupce jen
 nese.
 
+## 6a. Plán kroků, oblasti a Převést (D66–D68, D72, D75)
+
+Zadání `tasks/import-areas.md`. Kód v `modules/imports/core/src/Areas/`.
+
+### Plán převodu (D66)
+
+CfgItem `imports.core.conversionPlan` (`config/conversionPlan.jsonc`), čte
+ho jen `Areas\ConversionPlan`. **Kroky** jdou v pořadí `order`; krok se
+odemkne, až jsou hotové všechny kroky z `requires`. Každý krok má
+**oblasti** — jednotky převodu: jedna cílová tabulka a nejvýš jedna mapa
+konektoru.
+
+| Krok | Oblasti (tabulka) |
+|------|-------------------|
+| `setup` Úvodní nastavení | `fiscalYears` (`economy_codebooks_fiscal_years`) |
+| `chart` Účetní rozvrh | `accounts` (`economy_accounting_accounts`) |
+| `codebooks` Číselníky | `bankAccounts` (`economy_codebooks_bank_accounts`), `costCenters` (`economy_codebooks_cost_centers`, `optional`) |
+
+- Oblast: `id`, `name` (+ `:cs`, `:en`), `table`, `optional` (smí mít
+  způsob „nepřevádí se“), `requiresModules` (bez těchto modulů se oblast
+  nezobrazí; krok bez zobrazených oblastí také ne —
+  `ConversionPlan::forDataSource()` nad aktivními moduly zdroje dat).
+- **Plán deklaruje jádro převodníku**; moduly ani konektory kroky
+  nepřidávají. Další oblasti přibývají s etapami.
+- Pravidla `Areas\ConversionPlanRules`: jedinečná id kroků a oblastí,
+  `requires` jen na existující kroky a bez cyklu, cílová tabulka existuje,
+  má `exchangeKey` a **umí nést původ záznamu** (D70). Plán s porušeným
+  pravidlem se nenačte; všechna pravidla hlídá test nad cfgItemem.
+
+### Evidence oblastí a způsob (D67)
+
+Tabulka **`imports_core_areas`** — řádek na oblast plánu, unikátní `area`.
+Evidence je jedna na zdroj dat: plán se týká jediného otevřeného zdroje
+převodu (D75, níže).
+
+| Sloupec | Obsah |
+|---------|-------|
+| `area` | id oblasti plánu |
+| `mode`, `mode_by`, `mode_at` | způsob plnění, kdo a kdy ho zvolil |
+| `locked`, `locked_by`, `locked_at` | zámek Hotovo |
+| `converted_at` | poslední potvrzený běh Převést |
+
+Řádky zakládá `Areas\AreasProvisioner` (`provisioners`, s každým
+`ds-upgrade`, i v režimu převodu) a zápisové cesty; čtení bere chybějící
+řádek jako nerozhodnutou, nezamčenou oblast. Jediný zápis je
+`Areas\AreaStore`.
+
+**Způsob** (`Areas\AreaMode`, texty `imports.core.areaModes`):
+
+| Způsob | Význam | Kdy jde zvolit (`AreaModeRules`) |
+|--------|--------|----------------------------------|
+| `undecided` | nikdo nerozhodl | výchozí; zvolit nejde |
+| `source` | tabulku plní Převést podle mapy | otevřený zdroj má mapu oblasti |
+| `manual` | tabulku plní lidé, převodník do ní nezapisuje | vždy |
+| `skip` | oblast se vynechá | jen `optional` oblast |
+
+Způsob jde měnit jen u nezamčené oblasti. `Areas\AreaModes::change()` drží
+se způsobem `skip` **politiku mapy**: přechod na `skip` ji nastaví na
+`skip`, jiný způsob vrátí mapě se `skip` výchozí politiku konektoru; mapa
+se změněnou politikou hned projde obnovou (návrhy na politice závisí).
+Všechno v jedné transakci. Akce záznamu **Způsob**
+(`Actions\AreaModeAction`, dialog se selectem nabízených způsobů).
+
+### Stav oblasti a kroku
+
+Stav se **neukládá** — dopočítává ho `Areas\PlanStatus` nad
+`Overview\ConversionStatus` (mapy a jejich aktuálnost se nečtou dvakrát);
+navíc jeden dotaz na evidenci oblastí a dva na každou oblast ve způsobu
+`source`.
+
+| Stav oblasti (`AreaState`) | Kdy |
+|----------------------------|-----|
+| `done` | oblast je zamčená (Hotovo) |
+| `undecided` | způsob není zvolený |
+| `ready` | způsob `manual` nebo `skip`; u `source` plán převodu nemá co zapsat |
+| `stale` | `source` a mapa chybí nebo není aktuální (§ 7) |
+| `toDecide` | `source` a položky mapy čekají na rozhodnutí |
+| `toConvert` | `source`, rozhodnuto, ale cíl rozhodnutím neodpovídá (i konflikt) |
+
+Krok (`StepState`) je `locked`, dokud není hotový některý krok z
+`requires`; jinak má **nejhorší** stav svých oblastí v pořadí `undecided` >
+`stale` > `toDecide` > `toConvert` > `ready` > `done`. Názvy a styly stavů
+dávají cfgItemy `imports.core.areaStates` a `stepStates` (hlídané proti
+enumům).
+
+### Plán převodu oblasti
+
+`Areas\AreaDiff` — čistý výpočet nad položkami mapy a řádky cílové tabulky
+(`AreaDiffReader`: jeden dotaz na položky a jeden na cíl — řádky s původem
+druhu zdroje a řádky, které drží klíč některého schváleného „založit“).
+
+| Skupina (`AreaDiffGroup`) | Kdy |
+|---------------------------|-----|
+| `toDecide` | položka ve snímku bez schváleného rozhodnutí |
+| `create` | schválené „založit“, řádek s původem položky neexistuje a klíč je volný |
+| `update` | řádek s původem existuje a liší se od hodnot konektoru (porovnání je volné: mezery, čísla, data, boolean) |
+| `archive` | řádek s původem, jehož položka už „založit“ není (nepřevádět, jiný cíl, zmizela ze snímku) |
+| `restore` | schválené „založit“, řádek s původem je v archivu nebo v koši |
+| `conflict` | klíč drží řádek bez původu této položky (`keyTaken`), řádek s původem má jiný klíč (`keyChanged`), konektor nedal hodnoty (`noValues`) |
+| `unchanged` | řádek odpovídá |
+
+- Páruje se **podle původu**, nikdy podle klíče — řádek bez původu patří
+  lidem a převodník ho nemění.
+- **Klíč se nikdy nemění.** Řádek s původem a jiným klíčem je konflikt.
+- Řádek s původem **v koši** se bere jako archivovaný: jeho klíč dál drží
+  unikátní index, takže se obnovuje, nezakládá znovu.
+- `AreaDiff::isSettled()` = žádná operace ani konflikt.
+
+### Převést (D68, D72)
+
+`Areas\AreaConverter` srovná cílovou tabulku oblasti s plánem převodu.
+Je to **jediné místo, kde převodník zapisuje do tabulek nastavení**
+(`Maps\TargetCreator` zanikl).
+
+- Každý zápis jde **cestou Document třídy cílové tabulky**
+  (`TransactionlessTableGateway`) — validace a hooky jako uložení formuláře:
+  založení rovnou V pořádku s původem záznamu, aktualizace jen lišících se
+  sloupců, archivace a obnova přechodem stavu.
+- **Přechody stavů si konvertor hlídá sám** — gateway je nehlídá. Cestu
+  hledá `Areas\StatePath` v sadě stavů tabulky
+  (`DocStateConfig::isTransitionAllowed()`): archivace do stavu archivu,
+  obnova typicky `70 → 80 → 40` (dvě uložení v téže transakci) a zároveň
+  srovná hodnoty. Tabulka bez stavu archivu nebo bez cesty = nález.
+- **Oblast je jedna transakce.** Selže-li zápis kteréhokoli řádku, vrátí se
+  celá oblast a výsledek nese nálezy všech řádků, které selhaly. Konflikt
+  oblast nevrací — zapíše se zbytek a oblast zůstane `toConvert`.
+- Po zápisu konvertor ověří, že je plán oblasti prázdný. Zbytek znamená, že
+  Document třída hodnotu při uložení přepsala (normalizace): nález
+  `convert.unsettled` — konektor má dodat hodnoty v kanonickém tvaru.
+- `converted_at` se zapíše při každém potvrzeném běhu. Opakované spuštění
+  nad srovnaným cílem nic nezapisuje.
+- **Kdy jde převést** (`AreaConvertRules`): způsob `source`, oblast není
+  zamčená, krok není `locked`, mapa je aktuální. Neschválené položky převod
+  nezastaví — jen se nepřevádějí. Na zdroji nesmí běžet úloha.
+
+| Kde | Akce | |
+|-----|------|-|
+| oblast | **Převést** / **Převést znovu** (`Actions\ConvertAreaAction`) | nabízí se, jen když je co zapsat; potvrzení ukáže plán (založit, aktualizovat, archivovat, obnovit) |
+| zdroj | **Převést vše** (`Actions\ConvertAllAction`) | oblasti, které převést jdou, v pořadí plánu; každá ve vlastní transakci, chyba jedné ostatní nezastaví |
+| konzole | `shpd-ds import-convert <kód> [--area=<id>] [--dry-run] [--json]` | totéž; `--dry-run` jen vypíše plán ([cli.md](cli.md)) |
+
+Výsledek skládá `Areas\ConvertTelling` (souhrn, prvních pět nálezů,
+konflikt slovy — tentýž text ukazuje detail oblasti). Akce potřebují
+`documents` a `tables` z kontextu akce záznamu (jen při provedení).
+
+### Hotovo a Odemknout (D67)
+
+Pravidla `Areas\AreaLockRules`, služba `Areas\AreaLocks`, akce
+`Actions\LockAreaAction` a `UnlockAreaAction`.
+
+- **Hotovo** jde jen u oblasti ve stavu `ready` v odemčeném kroku. Zapíše
+  `locked`, kdo a kdy.
+- **Zamčená oblast** nemění způsob, nepřevádí se a položky její mapy jdou
+  jen číst (§ 6).
+- **Odemknout** jde jen tehdy, když žádná oblast v krocích, které na kroku
+  oblasti přímo nebo nepřímo závisí, není zamčená — jinak chyba s jejich
+  výčtem. Odemyká se tedy odzadu.
+- **Nový snímek u zamčené oblasti:** obnova map smí přinést nové položky.
+  Oblast zůstává `done` (`AreaStatus::hasNewValues()`), přehled, tab Kroky
+  i viewer oblastí na ně upozorní: odemknout a rozhodnout.
+
+### Jeden otevřený zdroj převodu (D75)
+
+Zdroj dat má **nejvýš jeden otevřený** (nezamčený) zdroj převodu — plán
+kroků a evidence oblastí jsou jedny na zdroj dat. Hlídá
+`RawRegistry::createSource()` (`Raw\SourceLimitReached` s kódem otevřeného
+zdroje); `raw-load`, `raw-fetch` a `raw-source set` to ověří předem — před
+zápisem `main.json` i před spojením se zdrojem
+([raw-layer.md](raw-layer.md)). Další zdroj jde přidat po `raw-lock`
+předchozího. Plán čte otevřený zdroj přes
+`RawRegistry::singleOpenSource()`; víc otevřených zdrojů z dřívějška =
+žádný plán (akce oblastí to řeknou).
+
 ## 7. Obrazovky
 
 Sekce **Import dat** (`navSections`, id `imports`) — jen se zapnutým
@@ -323,12 +528,16 @@ doplňkem a jen pro správce zdroje dat (tabulky i viewery jsou `adminOnly`).
 | Viewer | Obsah |
 |--------|-------|
 | `imports.core.sources` Zdroje převodu | detail = **přehled převodu** (níže) |
-| `imports.core.maps` Mapy | počty položek podle stavu, barva podle nejhoršího stavu, akce Otevřít položky |
+| `imports.core.areas` Oblasti převodu | oblasti plánu v pořadí plánu se způsobem a stavem; detail s plánem převodu oblasti (níže) |
+| `imports.core.maps` Mapy | počty položek podle stavu, barva podle nejhoršího stavu, oblast mapy a její zámek, akce Otevřít položky |
 | `imports.core.mapEntries` Položky map | výchozí layout tabulka: klíč, popis, použití, obrat, poslední použití, akce, cíl, stav, navrhl, důvod; filtry mapa / stav / akce / použito v období / ve snímku |
 
 Formuláře: zdroj (první převáděný rok), mapa (politika, výchozí cíl),
 položka (akce, cíl). Řádky se z formuláře nezakládají — dokumenty to
-odmítnou.
+odmítnou. Oblast formulář nemá, pracuje se s ní akcemi detailu.
+
+Detail mapy i položky vypisuje **oblast** a u zamčené oblasti upozornění,
+že položky jdou jen číst (`ImportsViewerBase::mapLocked()`).
 
 ### Přehled převodu (D40)
 
@@ -341,6 +550,7 @@ s diagnostikou a AI.
 | Tab | Obsah |
 |-----|-------|
 | Přehled | jedno upozornění **Další krok** a souhrn: snímek (čas snímku, načtení, tabulky, řádky, velikost), přílohy (stav, čas kontroly), tajemství (vymazané sloupce a tabulky, nebo „neproběhlo“; počet podezřelých sloupců), konektor (druh, „chybí konektor“), přenos (druh přenosu a vzdálený server podle párování v `main.json`, nebo „ruční načtení“), **poslední úloha** (druh a režim, stav, kdo, začátek, trvání a výsledek nebo hláška chyby), období (první rok, `convert_from` → konec snímku), mapy (počet, poslední obnova) |
+| Kroky | jen u otevřeného zdroje: kroky plánu v pořadí, každý nadpisem se stavem a tabulkou oblastí — způsob, stav, počty plánu převodu (k rozhodnutí, založit, aktualizovat, archivovat, obnovit, konflikty), kdy byla oblast převedená, kdo a kdy ji označil Hotovo; název oblasti je odkaz do vieweru oblastí |
 | Roky | roky zdroje z `fiscalYears()`: název, od–do, počet dokladů, „Převádí se“ (ano od prvního roku dál); první převáděný rok jako štítek nad tabulkou, nepřeváděné roky tlumeně |
 | Mapy | řádek na mapu: název, cílová tabulka, politika, počty (celkem, nezmapováno, navrženo s rozpadem podle druhu návrhu, schváleno, nepřevádět, chybí ve snímku), čas obnovy |
 | Snímky | historie načtení |
@@ -354,13 +564,29 @@ s diagnostikou a AI.
 | 1 | pro zdroj běží úloha na pozadí (načtení snímku, Začít znovu) | „Běží úloha: <druh>“ s fází; průběh je ve stavovém řádku | `info` |
 | 2 | poslední Začít znovu selhalo nebo bylo přerušeno | „Začít znovu se nedokončilo — zdroj dat může být neúplný. Spusť akci znovu.“ | `warning` |
 | 3 | poslední načtení snímku selhalo nebo bylo přerušeno | hláška chyby a „spusť znovu akci **Načíst nový snímek**“ | `warning` |
-| 4 | zdroj nemá aktivní snímek | spárovaný zdroj: akce **Načíst nový snímek**; nespárovaný: napojení nastavuje správce serveru (`raw-source set`), do té doby ručně `shpd-ds raw-load`; nepoužitelné párování: důvod vypíše `raw-source list` | `warning` |
-| 5 | druh zdroje nemá konektor | zapnout modul konektoru | `warning` |
-| 6 | snímek neprošel vymazáním tajemství (`redacted` je `NULL`, D39) | načíst nový balík | `warning` |
-| 7 | není zvolený první rok | akce **Úvodní nastavení** | `info` |
-| 8 | mapy nejsou aktuální | akce **Obnovit mapy** | `info` |
-| 9 | položky čekají na rozhodnutí | „Rozhodnout položky map (N)“ s počty podle druhu návrhu a jmény hromadných akcí | `info` |
-| 10 | nic z toho | „Mapy jsou rozhodnuté“ | `success` |
+| 4 | zdroj je zamčený | „Zdroj převodu je zamčený“ — další snímek nepřijme a nic se z něj nepřevádí | `info` |
+| 5 | zdroj nemá aktivní snímek | spárovaný zdroj: akce **Načíst nový snímek**; nespárovaný: napojení nastavuje správce serveru (`raw-source set`), do té doby ručně `shpd-ds raw-load`; nepoužitelné párování: důvod vypíše `raw-source list` | `warning` |
+| 6 | druh zdroje nemá konektor | zapnout modul konektoru | `warning` |
+| 7 | snímek neprošel vymazáním tajemství (`redacted` je `NULL`, D39) | načíst nový balík | `warning` |
+| 8 | není zvolený první rok | akce **Úvodní nastavení** | `info` |
+| 9 | mapy nejsou aktuální | akce **Obnovit mapy** | `info` |
+| 10 | plán má nedokončenou oblast | „<krok> — <oblast>: zvolit způsob / rozhodnout položky (N) / Převést / označit Hotovo“ podle stavu oblasti (níže) | `info` |
+| 11 | nic z toho | „Plán převodu je hotový“ | `success` |
+
+- **Krok 10 říká oblast, na které převod stojí** (`Areas\AreaFocus` z
+  `PlanStatus::focus()`): první nedokončená oblast prvního odemčeného
+  nedokončeného kroku. Stav oblasti dává radu — `undecided` → zvolit
+  způsob (`NextStep::ChooseMode`), `stale` → obnovit mapy, `toDecide` →
+  rozhodnout položky s počtem (`DecideArea`), `toConvert` → Převést
+  (`ConvertArea`), `ready` → označit Hotovo (`LockArea`). Nahradilo to
+  pravidlo „položky čekají na rozhodnutí“ napříč mapami. Rozhodnutí je dál
+  čisté (`ConversionState::withFocus()->nextStep()`), oblast do něj dodává
+  `ConversionStatus::nextStep(?AreaFocus)`.
+- **Hlavní tlačítko detailu** u kroku 10 je **Otevřít oblast <název>**
+  (`open_viewer` do `imports.core.areas` na řádek oblasti) — tam jsou její
+  akce.
+- **Nové hodnoty v hotové oblasti** (§ 6a) ukáže přehled i tab Kroky
+  zvláštním upozorněním; další krok kvůli nim nemění.
 
 - **Kroky 1 až 3** čtou evidenci úloh (D61, D72). Krok 1 je úloha, která
   pro zdroj právě běží, ať je jakéhokoli druhu
@@ -377,10 +603,10 @@ s diagnostikou a AI.
   i mapy po resetu zdroje dat — Začít znovu jim čas obnovy smaže
   (`MapStore::markStale()`, § 8). Mapa, kterou
   konektor už nedefinuje, krok neblokuje.
-- **Do rozhodnutí se nepočítají** mapy s politikou `skip` (vypnutá dimenze
-  by k „rozhodnuto“ nikdy nedošla) ani položky s `present = 0` (hodnota ve
-  snímku není, nepřevádí se). Tab Mapy je dál ukazuje ve sloupci „Chybí ve
-  snímku“.
+- **Do rozhodnutí se nepočítají** položky map oblastí, které se neplní ze
+  zdroje (způsob `skip` nebo `manual`), ani položky s `present = 0`
+  (hodnota ve snímku není, nepřevádí se). Tab Mapy je dál ukazuje ve
+  sloupci „Chybí ve snímku“.
 - **Párování** se vzdáleným zdrojem (#185 D54) čte detail z `main.json`
   a ověřuje ho týmž `Transport\PairingResolver` jako `raw-source`
   a `raw-fetch`. Zdroj spárovaný příkazem `raw-source set` je v evidenci už
@@ -395,8 +621,26 @@ s diagnostikou a AI.
   prvního roku v souhrnu). Bez snímku nebo konektoru ukáže tab Roky
   upozornění místo tabulky; výjimka konektoru se zaloguje a tab ji ukáže
   jako upozornění — detail kvůli ní nespadne.
-- U volitelné mapy s politikou `skip` je politika vypsaná jako „vypnuto“
+- U mapy oblasti s politikou `skip` je politika vypsaná jako „vypnuto“
   (`ImportsViewerBase::policyLabel()`, i v seznamu a detailu map).
+
+### Oblasti převodu (D67)
+
+Viewer `imports.core.areas` (`Ui\AreasViewer`) nad `imports_core_areas`,
+jen pro správce. Seznam jsou oblasti plánu zdroje dat **v pořadí plánu**
+(jedna stránka, hledání podle názvu oblasti a kroku): krok, způsob, stav,
+počty „k rozhodnutí • k zápisu • konflikty“ a štítek nových hodnot.
+
+| Část detailu | Obsah |
+|--------------|-------|
+| hlavička | název oblasti, podtitul krok, štítek = stav oblasti |
+| Přehled | stav kroku, způsob a kdo a kdy ho zvolil, cílová tabulka, volitelnost, mapa a čas její obnovy, kdy byla oblast převedená, kdo a kdy ji označil Hotovo; upozornění (zdroj dat nemá právě jeden otevřený zdroj, krok čeká na předchozí, neaktuální mapa, nové hodnoty v hotové oblasti, konektor nemá mapu) |
+| Plán převodu | jen u oblasti ve způsobu `source` s aktuální mapou: souhrn počtů skupin a prvních 20 řádků každé neprázdné skupiny (klíč ve zdroji, název, poznámka — důvod konfliktu, měněné sloupce, klíč v cíli); řádky beze změny jen počtem |
+| akce | **Otevřít položky** (`open_viewer` na `imports.core.mapEntries` s filtrem mapy) a akce záznamu **Způsob**, **Převést**, **Hotovo**, **Odemknout** (§ 6a) |
+
+Stav plánu čte viewer jednou na odpověď nad jediným otevřeným zdrojem
+(`ImportsViewerBase::planStatus()`); bez něj ukáže jen uložený způsob
+a zámek. Viewer nemá formulář ani akce nástrojové lišty.
 
 ### Načtení snímku z aplikace (D57–D63)
 
@@ -422,7 +666,7 @@ zdroje**, bez konzole. Jak úloha běží a co zapisuje, je v
 - **Úlohu zatím nejde zrušit** (D63) a párování nejde nastavit z aplikace
   (D54).
 
-### Úvodní nastavení (D33, D41)
+### Úvodní nastavení (D33, D41, D67)
 
 Akce záznamu `setup` na zdroji převodu (`Actions\SetupAction`,
 `admin: true`) s dialogem:
@@ -430,24 +674,24 @@ Akce záznamu `setup` na zdroji převodu (`Actions\SetupAction`,
 - **První převáděný rok** — `select` z `fiscalYears()` s popiskem
   „Rok 2023 (01.01.2023 – 31.12.2023), dokladů: 1 234“; výchozí je dnešní
   volba, jinak nic.
-- **Převádět: <název mapy>** — `checkbox` pro každou volitelnou mapu
-  (`MapDefinition::$optional`, § 2); zaškrtnuto, pokud politika mapy není
-  `skip`.
 - Vysvětlení (D33): vynechané roky nic neztratí, první převáděný rok začíná
   počátečními stavy včetně otevřených položek.
+
+Zaškrtávátka volitelných map zanikla — co se nepřevádí, říká **způsob
+oblasti** (§ 6a).
 
 Provedení (`Maps\SourceSetup`) běží v **jedné transakci**:
 
 1. uloží `first_fiscal_year` a `convert_from` (`RawRegistry::setFirstYear()`),
-2. založí chybějící řádky map z definic konektoru,
-3. nastaví politiku volitelných map: odškrtnutá → `skip`; zaškrtnutá, která
-   je dnes `skip` → výchozí politika konektoru; jiná politika se nemění,
-4. obnoví mapy (`MapRefresher`) pro nové období.
+2. založí chybějící řádky map z definic konektoru (mapa oblasti se
+   způsobem `skip` dostane politiku `skip`),
+3. obnoví mapy (`MapRefresher`) pro nové období.
 
 Když obnova selže, nezmění se nic. Výsledek akce je krátký souhrn obnovy.
 Akce se nabízí jen zdroji s konektorem a aktivním snímkem — co chybí, říká
 Další krok. Hlavní tlačítko detailu sleduje další krok: Úvodní nastavení,
-dokud rok není zvolený, potom Obnovit mapy.
+dokud rok není zvolený, potom Obnovit mapy a pak oblast, na které převod
+stojí.
 
 ### Stavový řádek — „Převod dat“ (D36, D42)
 
@@ -612,8 +856,8 @@ převod přijde v etapě 3.
 
 Přežití přestavby je **vlastnost řádku**: řádek s původem patří převodníku,
 řádek bez původu lidem. Původ záznamu (`source_kind`, `source_ref`, D70)
-zapisuje „založit v cíli“ (§ 6); nástroje Převést znovu a Reset oblasti
-přijdou v etapě 3 (D72).
+zapisuje Převést (§ 6a), které podle něj cíl i opakovaně srovnává (Převést
+znovu, D72); Reset oblasti přijde později.
 Dřívější rozdělení „nastavení × převedená data“ a `--keep` tabulek
 nastavení (D29) neplatí.
 
@@ -626,7 +870,7 @@ pozadí druhu `restart` — odpojený `shpd-ds import-restart <kód> --job=<id>`
 
 | Fáze | Co dělá |
 |------|---------|
-| `reset` | `Core\DataSource\DataSourceReset` — stejná pravidla jako `ds-reset`. Zůstane, co moduly drží v `keepOnReset`: uživatelé, nastavení, AI a evidence převodu (zdroje, snímky, mapy s položkami a rozhodnutími, úlohy). Surové databáze a `raw/` nejsou tabulkami zdroje dat. Mapy všech zdrojů se označí jako neaktuální |
+| `reset` | `Core\DataSource\DataSourceReset` — stejná pravidla jako `ds-reset`. Zůstane, co moduly drží v `keepOnReset`: uživatelé, nastavení, AI a evidence převodu (zdroje, snímky, mapy s položkami a rozhodnutími, oblasti se způsobem a zámkem, úlohy). Surové databáze a `raw/` nejsou tabulkami zdroje dat. Mapy všech zdrojů se označí jako neaktuální |
 | `upgrade` | `ds-upgrade` ve stejném procesu — v režimu převodu jen schéma |
 | `maps` | obnova map zdroje jako po novém snímku (D62); bez aktivního snímku nebo konektoru se přeskočí s poznámkou |
 
@@ -653,24 +897,40 @@ pozadí druhu `restart` — odpojený `shpd-ds import-restart <kód> --job=<id>`
 - Evidence úloh je po zdrojích (D59), proto úloha patří zdroji převodu, ze
   kterého ji správce spustil — reset se ale týká celého zdroje dat.
 
-Po resetu se cílové záznamy založí znovu s jinými id — reference `@klíč`
-v mapách na ně ukazují dál. Dokud oblasti, Převést a Převést znovu
-nepřijdou (etapa 3), zůstanou cíle rozhodnutých položek map po Začít znovu
-nezaložené a seznam položek je ukáže červeně.
+Po resetu jsou cílové tabulky prázdné, rozhodnutí map a způsoby i zámky
+oblastí zůstaly. Záznamy oblastí ve způsobu `source` založí znovu
+**Převést** (se stejnými klíči a novými id — reference `@klíč` v mapách na
+ně ukazují dál); zamčenou oblast je předtím třeba odemknout, odzadu.
+Záznamy, které převod nezaložil (ručně plněné oblasti, cíle akce `map` na
+řádky lidí), zpátky nevzniknou a seznam položek je ukáže červeně. Začít
+znovu a pak Převést vše postaví stejný stav.
 
 ## 9. Testy
 
 - `tests/Unit/Module/Imports/Core/` — registr konektorů z dalšího kořene
-  modulů, pravidla definic map (i `optional`), pravidla návrhů, pořadí
-  dalšího kroku a počty položek (`Overview/NextStepTest`), položka
+  modulů, pravidla definic map (i oblast mapy), pravidla plánu převodu
+  nad syntetickými plány i nad cfgItemem (`Areas/ConversionPlanTest`),
+  pravidla způsobů, stavy oblastí a kroků a všechny skupiny plánu převodu
+  (`Areas/AreaDiffTest` a další), pravidla Hotovo a Odemknout
+  (`Areas/AreaLockRulesTest`), pravidla návrhů, pořadí
+  dalšího kroku včetně oblasti plánu a počty položek
+  (`Overview/NextStepTest`), položka
   stavového řádku (`Status/ConversionStatusProviderTest` — bez tabulek,
   jeden a více zdrojů, akce jen správci), složení převodního můstku
   (`Bridge/BridgeComposerTest` — všechny akce a stavy, skupiny, kontroly,
   zobrazení `issues`), deklarace doplňku a shoda katalogů textů
   s fallbacky v PHP.
 - `tests/Integration/Imports/MapRefreshTest`, `MapDecisionsTest`
-  (i zápis původu při „založit v cíli“, odmítnutý dlouhý klíč a štítek
-  Převzato převodem v detailu), `ImportUiTest`, `ImportOverviewTest` (další krok v jednotlivých stavech,
+  (schválení „založit“ nic nezakládá, odmítnutý dlouhý klíč a štítek
+  Převzato převodem v detailu), `AreaModesTest` (způsob ↔ politika mapy
+  a návrhy), `PlanStatusTest` (stavy oblastí a kroků nad skutečnými mapami), `AreaConverterTest` (celý průchod, Převést znovu po novém
+  snímku — aktualizace, archivace a obnova se stejným id — konflikt,
+  vrácení oblasti při chybě validace, `--dry-run`), `AreaLocksTest`
+  (průchod plánem akcemi, odemykání odzadu, položky zamčené oblasti jen ke
+  čtení), `ImportUiTest` (i viewer oblastí a zámek oblasti na mapě
+  a položce), `ImportOverviewTest` (další krok v jednotlivých stavech
+  a podle oblasti plánu, tab Kroky, viewer oblastí s plánem převodu
+  a konfliktem, nové hodnoty v hotové oblasti,
   taby Roky a Mapy, detail bez snímku, bez konektoru a při chybě
   konektoru), `SourceSetupTest` (úvodní nastavení včetně vrácení transakce),
   `ConversionStatusItemTest` (položka stavového řádku: zamčený zdroj

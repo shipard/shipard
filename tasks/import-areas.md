@@ -1,6 +1,6 @@
 # Task: Převod — plán kroků, oblasti a Převést (etapa 3a)
 
-**Stav:** naplánováno — #185 D66–D68, D72, D75 (etapa 3a)
+**Stav:** hotovo — 2026-12-02, #185 D66–D68, D72, D75 (etapa 3a); ověřeno testy nad volným zdrojem dat s konektorem `testSystem` (`vlm9-y…`); `ds-upgrade` a průchod kroky nad zdrojem převodu `54dw-o…` (`realCopy`) čeká na člověka
 
 **Issue:** #185 (D30, D35, D41, D66–D68, D70–D72, D75, D77)
 
@@ -382,14 +382,14 @@ Dělá člověk, protože jde o zápisy do zdroje `realCopy` `54dw-o…`:
 
 ## Hotovo když
 
-- [ ] plán kroků v JSON s kontrolou a oblasti připojené přes mapy
-- [ ] evidence oblastí se způsoby a zámkem, dopočítaný stav oblastí
+- [x] plán kroků v JSON s kontrolou a oblasti připojené přes mapy
+- [x] evidence oblastí se způsoby a zámkem, dopočítaný stav oblastí
   a kroků
-- [ ] schválení nezakládá; Převést a Převést znovu srovnají cíl podle
+- [x] schválení nezakládá; Převést a Převést znovu srovnají cíl podle
   původu (založit, aktualizovat, archivovat, obnovit, konflikt)
-- [ ] Hotovo a Odemknout podle pravidel, položky zamčené oblasti jen ke
+- [x] Hotovo a Odemknout podle pravidel, položky zamčené oblasti jen ke
   čtení
-- [ ] nejvýš jeden otevřený zdroj převodu
-- [ ] tab Kroky, viewer oblastí, Převést vše a Další krok podle plánu
-- [ ] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
+- [x] nejvýš jeden otevřený zdroj převodu
+- [x] tab Kroky, viewer oblastí, Převést vše a Další krok podle plánu
+- [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
 - [ ] ověření na dev serveru (člověk)

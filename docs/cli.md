@@ -2234,7 +2234,9 @@ z manifestu, který v databázi není nebo není textový, je chyba načtení.
 Balík po načtení smaž — dump tajemství dál nese.
 
 Odmítne (nic se nezmění): nereálná třída dat — zdroj dat `free` přijme jen
-balík se `synthetic: true` (D22); vadný balík; zamčený zdroj; souběžné
+balík se `synthetic: true` (D22); vadný balík; zamčený zdroj; **nový zdroj
+převodu vedle jiného otevřeného** — zdroj dat má nejvýš jeden otevřený
+zdroj převodu (D75), předchozí nejdřív zamkni (`raw-lock`); souběžné
 načtení téhož zdroje. Chyba při nahrávání novou databázi smaže, snímek
 skončí `failed` a **předchozí aktivní snímek zůstane**. Průběh vypisuje po
 tabulkách; na konci vypíše cílový adresář příloh `raw/<kód>/att/`
@@ -2351,7 +2353,9 @@ aplikace ho jen čte.
 - **`set`** ověří kód zdroje, že druh zdroje má konektor a ten přenos
   **nabízí** (D51), že je přenos v registru `importTransports`, že parametry
   z nabídky konektoru i nastavení přenosu vyhovují (`sshGateway`: `remote`
-  = alias v `/etc/shipard/ssh/config`) a že zdroj není zamčený. Pak zapíše
+  = alias v `/etc/shipard/ssh/config`), že zdroj není zamčený a že zdroj,
+  který v evidenci ještě není, nevznikne vedle jiného otevřeného zdroje
+  převodu (D75 — kontrola je **před** zápisem `main.json`). Pak zapíše
   `main.json`; zdroj převodu, který v evidenci chybí, založí. Nálezy vypíše
   všechny najednou a nic nezapíše.
 - **`unset`** odebere párování. Evidence, snímky ani přílohy se nemění.
@@ -2488,6 +2492,41 @@ Exit 1 se zprávou: zdroj nemá aktivní snímek, druh zdroje nemá ve zdroji da
 konektor (modul s konektorem není zapnutý), konektor nemá mapu z `--map`
 nebo porušuje pravidla definic map.
 
+#### `import-convert <kód> [--area=<id>] [--dry-run] [--json]`
+
+Modul: `imports.core` (doplněk)
+
+```bash
+shpd-ds import-convert oldShipard-11111111111111 --dry-run          # plán převodu všech oblastí
+shpd-ds import-convert oldShipard-11111111111111                    # Převést vše
+shpd-ds import-convert oldShipard-11111111111111 --area=accounts    # jedna oblast
+shpd-ds import-convert oldShipard-11111111111111 --json
+```
+
+**Převést** z konzole (#185 D68, D72, [import-converter.md](import-converter.md)
+§ 6a): srovná cílové tabulky oblastí plánu převodu s rozhodnutími položek
+map — založí chybějící záznamy, aktualizuje změněné, archivuje ty, které
+rozhodnutí už nechce, a obnoví z archivu ty, které chce zpět. Řádky páruje
+podle původu záznamu; záznamů bez původu se nedotkne. Totéž dělají akce
+**Převést** na oblasti a **Převést vše** na zdroji převodu.
+
+Bez `--area` převede všechny oblasti ve způsobu „ze zdroje“ v odemčených
+krocích, v pořadí plánu; hotové (zamčené) oblasti a kroky čekající na
+předchozí přeskočí. Každá oblast je jedna transakce: chyba validace
+kteréhokoli řádku vrátí celou oblast, ostatní oblasti běží dál. Konflikt
+(klíč drží cizí záznam) oblast nevrací — zapíše se zbytek. Druhý běh nad
+srovnaným cílem nic nezapisuje.
+
+| Opce | Význam |
+|------|--------|
+| `--area=<id>` | Jen jedna oblast plánu (`accounts`, `bankAccounts`, `costCenters`…); oblast, kterou převést nejde, končí chybou s důvodem |
+| `--dry-run` | Jen vypíše plán převodu (počty založit / aktualizovat / archivovat / obnovit / konflikty) a nic nezapíše |
+| `--json` | Výsledek po oblastech jako JSON |
+
+Zdroj musí být jediný otevřený zdroj převodu zdroje dat a nesmí pro něj
+běžet úloha. Exit 0 = hotovo bez nálezů, exit 1 = nález, vrácená nebo
+odmítnutá oblast.
+
 #### `import-restart <kód> [--job=<id>] [--yes]`
 
 Modul: `imports.core` (doplněk)
@@ -2505,8 +2544,9 @@ režim končí exit 1 a úlohu nezaloží ani nepřevezme. Totéž spouští akc
 
 1. **reset** zdroje dat (`DataSourceReset`, stejná pravidla jako
    [`ds-reset`](#ds-reset)) — zůstane, co moduly drží v `keepOnReset`:
-   uživatelé, nastavení, AI a evidence převodu se snímky, mapami
-   a rozhodnutími. Mapy všech zdrojů se označí jako neaktuální,
+   uživatelé, nastavení, AI a evidence převodu se snímky, mapami,
+   rozhodnutími a oblastmi (způsob a zámek). Mapy všech zdrojů se označí
+   jako neaktuální,
 2. **`ds-upgrade`** ve stejném procesu — v režimu převodu jen schéma
    a systémové věci,
 3. **obnova map** zdroje jako po novém snímku. Zdroj bez aktivního snímku

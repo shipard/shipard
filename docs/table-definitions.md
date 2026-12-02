@@ -863,7 +863,7 @@ stejný:
   to, co jim dává jejich cesta.
 - **Kdo sloupce plní.** Jsou systémové: formulář ani generické CRUD je
   nezapíšou. Zapisuje je kód, který řádek převzal — applier výměnného
-  formátu, import, převodník (`TargetCreator`).
+  formátu, import, převodník (akce Převést — `Areas\AreaConverter`).
 - **Význam pro převod** (D71): řádek s původem z převodu patří převodníku,
   řádek bez původu lidem. Cílová tabulka mapy převodníku proto původ nést
   musí (`MapDefinitionRules`).

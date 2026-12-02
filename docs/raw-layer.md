@@ -60,6 +60,18 @@ nahrávají snímky. Jeho klíčem je **kód** `<kind>-<id>`:
 Kód je klíč v evidenci a zároveň název adresáře `raw/<kód>/`. V názvu
 databáze se neobjevuje. Jediné místo tvaru je `Raw\SourceCode`.
 
+**Zdroj dat má nejvýš jeden otevřený zdroj převodu** (#185 D75). Plán kroků
+převodu a evidence oblastí jsou jedny na zdroj dat
+([import-converter.md](import-converter.md) § 6a), a původ převedeného
+záznamu nese jen druh zdroje, ne jeho id. Nový zdroj proto vznikne, jen
+když žádný jiný otevřený není: `RawRegistry::createSource()` jinak hodí
+`Raw\SourceLimitReached` s kódem otevřeného zdroje. `raw-load`
+(`LoadPreflight`, i `--dry-run`), `raw-fetch` (před spojením se zdrojem)
+a `raw-source set` (před zápisem `main.json`) to ověří předem
+(`RawRegistry::refuseSecondOpenSource()`). Další zdroj jde přidat, až je
+předchozí zamčený (`raw-lock`); zamčených zdrojů může být víc. Jediný
+otevřený zdroj čte `RawRegistry::singleOpenSource()`.
+
 ## 3. Balík
 
 Balík je adresář se třemi soubory (D17, D28):
