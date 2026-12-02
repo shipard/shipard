@@ -6,7 +6,9 @@ namespace Shipard\Module\Imports\Core\Areas;
 
 /**
  * Nález akce Převést u jedné položky (#185 task U5): konflikt, chyba
- * validace cílové tabulky, stav, do kterého záznam nejde převést.
+ * validace cílové tabulky, stav, do kterého záznam nejde převést, a nálezy
+ * závislých záznamů (etapa 3b) — blokované založení a řádek, který ve
+ * zdroji zmizel.
  */
 final readonly class AreaConvertFinding
 {
@@ -16,6 +18,10 @@ final readonly class AreaConvertFinding
     public const FAILED = 'failed';
     /** Po zápisu se cíl stále liší od hodnot konektoru. */
     public const UNSETTLED = 'unsettled';
+    /** Konektor říká, že záznam založit nejde (neúplné závislé záznamy ve zdroji). */
+    public const BLOCKED = 'blocked';
+    /** Závislý řádek, který zdroj už nedodává — převod ho nemaže. */
+    public const CHILD_GONE = 'childGone';
 
     public function __construct(
         public string $kind,

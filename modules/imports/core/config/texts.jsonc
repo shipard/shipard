@@ -234,6 +234,36 @@
         "name:cs": "Záznam {key} se po převodu od zdroje stále liší ({columns}) — konektor má dodat hodnoty ve tvaru, v jakém je zdroj dat ukládá.",
         "name:en": "The record {key} still differs from the source after the conversion ({columns}) — the connector has to give the values in the form the data source stores."
     },
+    "convert.planChildren": {
+        "name": "dependent records: create {create}, update {update}",
+        "name:cs": "závislé záznamy: založit {create}, aktualizovat {update}",
+        "name:en": "dependent records: create {create}, update {update}"
+    },
+    "convert.doneChildren": {
+        "name": "Dependent records: created {create}, updated {update}.",
+        "name:cs": "Závislé záznamy: založeno {create}, aktualizováno {update}.",
+        "name:en": "Dependent records: created {create}, updated {update}."
+    },
+    "convert.invalidChildCreate": {
+        "name": "The dependent record {key} cannot be created: {problems}",
+        "name:cs": "Závislý záznam {key} nejde založit: {problems}",
+        "name:en": "The dependent record {key} cannot be created: {problems}"
+    },
+    "convert.invalidChildUpdate": {
+        "name": "The dependent record {key} cannot be updated: {problems}",
+        "name:cs": "Závislý záznam {key} nejde aktualizovat: {problems}",
+        "name:en": "The dependent record {key} cannot be updated: {problems}"
+    },
+    "convert.blocked": {
+        "name": "The record cannot be created: {reason}",
+        "name:cs": "Záznam nejde založit: {reason}",
+        "name:en": "The record cannot be created: {reason}"
+    },
+    "convert.childGone": {
+        "name": "The dependent record {key} ({table}) is no longer in the source. The conversion does not delete it — delete it in the data source yourself.",
+        "name:cs": "Závislý záznam {key} ({table}) ve zdroji už není. Převod ho nemaže — smaž ho ve zdroji dat ručně.",
+        "name:en": "The dependent record {key} ({table}) is no longer in the source. The conversion does not delete it — delete it in the data source yourself."
+    },
     "convertAll.label": {
         "name": "Convert all",
         "name:cs": "Převést vše",

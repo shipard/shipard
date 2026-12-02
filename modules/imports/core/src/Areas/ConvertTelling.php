@@ -20,12 +20,42 @@ final class ConvertTelling
     /** Plán převodu: co se v cíli změní. */
     public static function plan(?ConfigRuntime $config, AreaDiff|AreaConvertResult $plan): string
     {
-        return Texts::t($config, 'convert.plan', 'create {create}, update {update}, archive {archive}, restore {restore}', [
+        $text = Texts::t($config, 'convert.plan', 'create {create}, update {update}, archive {archive}, restore {restore}', [
             'create' => $plan->count(AreaDiffGroup::Create),
             'update' => $plan->count(AreaDiffGroup::Update),
             'archive' => $plan->count(AreaDiffGroup::Archive),
             'restore' => $plan->count(AreaDiffGroup::Restore),
         ]);
+        $childCreate = $plan->count(AreaDiffGroup::ChildCreate);
+        $childUpdate = $plan->count(AreaDiffGroup::ChildUpdate);
+        return $childCreate + $childUpdate === 0
+            ? $text
+            : $text . '; ' . Texts::t($config, 'convert.planChildren', 'dependent records: create {create}, update {update}', [
+                'create' => $childCreate,
+                'update' => $childUpdate,
+            ]);
+    }
+
+    /** Proč schválené „založit“ nejde provést — text konektoru. */
+    public static function blocked(?ConfigRuntime $config, AreaDiffItem $item): string
+    {
+        return Texts::t($config, 'convert.blocked', 'The record cannot be created: {reason}', ['reason' => (string) $item->reason]);
+    }
+
+    /**
+     * Závislý řádek, který zdroj už nedodává: převod ho nemaže a oblast
+     * s ním není převedená.
+     *
+     * @param string $table název závislé tabulky pro člověka
+     */
+    public static function childGone(?ConfigRuntime $config, AreaDiffItem $item, string $table): string
+    {
+        return Texts::t(
+            $config,
+            'convert.childGone',
+            'The dependent record {key} ({table}) is no longer in the source. The conversion does not delete it — delete it in the data source yourself.',
+            ['key' => (string) $item->childKey, 'table' => $table],
+        );
     }
 
     /**
@@ -91,15 +121,24 @@ final class ConvertTelling
         if (!$result->written) {
             return Texts::t($config, 'convert.rolledBack', '{area}: nothing was written, the conversion failed.', ['area' => $area]);
         }
-        return $result->operations() === 0
-            ? Texts::t($config, 'convert.nothing', '{area}: the data source already matches the decisions.', ['area' => $area])
-            : Texts::t($config, 'convert.done', '{area}: created {create}, updated {update}, archived {archive}, restored {restore}, unchanged {unchanged}.', [
-                'area' => $area,
-                'create' => $result->count(AreaDiffGroup::Create),
-                'update' => $result->count(AreaDiffGroup::Update),
-                'archive' => $result->count(AreaDiffGroup::Archive),
-                'restore' => $result->count(AreaDiffGroup::Restore),
-                'unchanged' => $result->count(AreaDiffGroup::Unchanged),
+        if ($result->operations() === 0) {
+            return Texts::t($config, 'convert.nothing', '{area}: the data source already matches the decisions.', ['area' => $area]);
+        }
+        $text = Texts::t($config, 'convert.done', '{area}: created {create}, updated {update}, archived {archive}, restored {restore}, unchanged {unchanged}.', [
+            'area' => $area,
+            'create' => $result->count(AreaDiffGroup::Create),
+            'update' => $result->count(AreaDiffGroup::Update),
+            'archive' => $result->count(AreaDiffGroup::Archive),
+            'restore' => $result->count(AreaDiffGroup::Restore),
+            'unchanged' => $result->count(AreaDiffGroup::Unchanged),
+        ]);
+        $childCreate = $result->count(AreaDiffGroup::ChildCreate);
+        $childUpdate = $result->count(AreaDiffGroup::ChildUpdate);
+        return $childCreate + $childUpdate === 0
+            ? $text
+            : $text . ' ' . Texts::t($config, 'convert.doneChildren', 'Dependent records: created {create}, updated {update}.', [
+                'create' => $childCreate,
+                'update' => $childUpdate,
             ]);
     }
 

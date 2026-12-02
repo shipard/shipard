@@ -173,7 +173,7 @@
 
     // --- oblasti převodu (AreasViewer, #185 D67) ---
     "area.newValues": { "name": "new values: {count}", "name:cs": "nové hodnoty: {count}", "name:en": "new values: {count}" },
-    "area.rowCounts": { "name": "To decide: {toDecide} • to write: {operations} • conflicts: {conflicts}", "name:cs": "K rozhodnutí: {toDecide} • k zápisu: {operations} • konflikty: {conflicts}", "name:en": "To decide: {toDecide} • to write: {operations} • conflicts: {conflicts}" },
+    "area.rowCounts": { "name": "To decide: {toDecide} • to write: {operations} • findings: {findings}", "name:cs": "K rozhodnutí: {toDecide} • k zápisu: {operations} • nálezy: {findings}", "name:en": "To decide: {toDecide} • to write: {operations} • findings: {findings}" },
     "area.stepState": { "name": "State of the step", "name:cs": "Stav kroku", "name:en": "State of the step" },
     "area.table": { "name": "Target table", "name:cs": "Cílová tabulka", "name:en": "Target table" },
     "area.optional": { "name": "Optional", "name:cs": "Volitelná", "name:en": "Optional" },
@@ -186,6 +186,7 @@
     "area.stepWaits": { "name": "The step {step} waits for the previous steps — the area can be converted and marked as done when they are done.", "name:cs": "Krok {step} čeká na předchozí kroky — oblast půjde převést a označit jako hotovou, až budou hotové.", "name:en": "The step {step} waits for the previous steps — the area can be converted and marked as done when they are done." },
     "area.staleMap": { "name": "The map of the area is not refreshed for the active snapshot and the converted period — refresh the maps of the source.", "name:cs": "Mapa oblasti není obnovená pro aktivní snímek a převáděné období — obnov mapy zdroje.", "name:en": "The map of the area is not refreshed for the active snapshot and the converted period — refresh the maps of the source." },
     "area.lockedToConvert": { "name": "The area is marked as done, but its records do not match its decisions — run Convert. The decisions stay locked.", "name:cs": "Oblast je označená jako hotová, ale její záznamy neodpovídají rozhodnutím — spusť Převést. Rozhodnutí zůstávají zamčená.", "name:en": "The area is marked as done, but its records do not match its decisions — run Convert. The decisions stay locked." },
+    "area.lockedFindings": { "name": "The area is marked as done, but Convert cannot settle its findings ({count}) — see the conversion plan.", "name:cs": "Oblast je označená jako hotová, ale její nálezy ({count}) Převést nevyřeší — podívej se do plánu převodu.", "name:en": "The area is marked as done, but Convert cannot settle its findings ({count}) — see the conversion plan." },
     "area.lockedConflicts": { "name": "The area is marked as done, but its records do not match its decisions and Convert cannot settle the conflicts ({count}) — unlock the area and change the decisions.", "name:cs": "Oblast je označená jako hotová, ale její záznamy neodpovídají rozhodnutím a konflikty ({count}) Převést nevyřeší — odemkni oblast a změň rozhodnutí.", "name:en": "The area is marked as done, but its records do not match its decisions and Convert cannot settle the conflicts ({count}) — unlock the area and change the decisions." },
     "area.noMap": { "name": "The connector of the source has no map for this area — it can only be filled manually.", "name:cs": "Konektor zdroje pro tuto oblast nemá mapu — jde ji plnit jen ručně.", "name:en": "The connector of the source has no map for this area — it can only be filled manually." },
     "notice.areaLocked": { "name": "The area {area} is marked as done — the entries of its map are read-only. Unlock the area to change them.", "name:cs": "Oblast {area} je označená jako hotová — položky její mapy jsou jen ke čtení. Chceš-li je měnit, oblast odemkni.", "name:en": "The area {area} is marked as done — the entries of its map are read-only. Unlock the area to change them." },
@@ -197,5 +198,11 @@
     "plan.more": { "name": "and {count} more", "name:cs": "a dalších {count}", "name:en": "and {count} more" },
     "plan.unchanged": { "name": "Unchanged", "name:cs": "Beze změny", "name:en": "Unchanged" },
     "plan.changes": { "name": "changes: {columns}", "name:cs": "mění se: {columns}", "name:en": "changes: {columns}" },
-    "plan.targetKey": { "name": "key in the data source: {key}", "name:cs": "klíč ve zdroji dat: {key}", "name:en": "key in the data source: {key}" }
+    "plan.targetKey": { "name": "key in the data source: {key}", "name:cs": "klíč ve zdroji dat: {key}", "name:en": "key in the data source: {key}" },
+    "plan.childCreate": { "name": "Dependent records — create", "name:cs": "Závislé záznamy — založit", "name:en": "Dependent records — create" },
+    "plan.childUpdate": { "name": "Dependent records — update", "name:cs": "Závislé záznamy — aktualizovat", "name:en": "Dependent records — update" },
+    "plan.childGone": { "name": "Dependent records — missing in the source", "name:cs": "Závislé záznamy — chybí ve zdroji", "name:en": "Dependent records — missing in the source" },
+    "plan.blocked": { "name": "Blocked", "name:cs": "Blokováno", "name:en": "Blocked" },
+    "plan.childRow": { "name": "{table}: {key}", "name:cs": "{table}: {key}", "name:en": "{table}: {key}" },
+    "plan.childChanges": { "name": "{table}: {key} — changes: {columns}", "name:cs": "{table}: {key} — mění se: {columns}", "name:en": "{table}: {key} — changes: {columns}" }
 }

@@ -32,7 +32,12 @@ use Shipard\Module\Imports\Core\Texts;
  * - **aktualizovat** — jen sloupce, které se liší; klíč nikdy,
  * - **archivovat / obnovit** — přechod stavu po povolené cestě sady stavů
  *   ({@see StatePath}); obnova zároveň srovná hodnoty,
- * - **konflikt** — nic se nezapíše, nález řekne proč.
+ * - **konflikt** — nic se nezapíše, nález řekne proč,
+ * - **závislé záznamy** (etapa 3b) — po nadřazených záznamech, cestou
+ *   Document třídy závislé tabulky: nejdřív aktualizace, pak nové řádky
+ *   v pořadí konektoru, se sloupcem odkazu na nadřazený záznam a vlastním
+ *   původem. Řádek, který zdroj už nedodává, se nemaže — je to nález,
+ *   stejně jako založení, které konektor zablokoval.
  *
  * Oblast je **jedna transakce**: selže-li zápis kteréhokoli řádku, vrátí
  * se celá a výsledek nese nálezy všech řádků, které selhaly. Konflikt
@@ -140,25 +145,25 @@ final class AreaConverter
         $map = $area->map ?? throw new \LogicException('A convertible area has a map');
         $kind = (string) $source['source_kind'];
         if ($dryRun) {
-            $diff = $area->diff ?? $this->reader->read($map, $kind);
-            return new AreaConvertResult($area->area, dryRun: true, counts: $diff->counts(), findings: $this->conflicts($diff), locked: $area->locked);
+            $diff = $area->diff ?? $this->reader->read($map, $kind, $area->area);
+            return new AreaConvertResult($area->area, dryRun: true, counts: $diff->counts(), findings: $this->planFindings($diff), locked: $area->locked);
         }
 
         $failed = null;
         try {
             return NestedTransaction::run($this->db->getDibiConnection(), function () use ($area, $map, $kind, &$failed): AreaConvertResult {
                 // Plán se čte znovu uvnitř transakce — rozhoduje stav v okamžiku zápisu.
-                $diff = $this->reader->read($map, $kind);
-                $findings = $this->apply($map, $kind, $diff);
+                $diff = $this->reader->read($map, $kind, $area->area);
+                $findings = $this->apply($map, $kind, $diff, $area->area);
                 if ($findings !== []) {
-                    $failed = new AreaConvertResult($area->area, counts: $diff->counts(), findings: [...$findings, ...$this->conflicts($diff)], locked: $area->locked);
+                    $failed = new AreaConvertResult($area->area, counts: $diff->counts(), findings: [...$findings, ...$this->planFindings($diff)], locked: $area->locked);
                     throw new \RuntimeException('Area conversion rolled back');
                 }
-                $findings = $this->conflicts($diff);
+                $findings = $this->planFindings($diff);
                 if ($diff->operations() > 0) {
                     // Dokument cíle mohl hodnotu při uložení přepsat (normalizace) —
                     // pak by se stejný rozdíl hlásil při každém běhu.
-                    $findings = [...$findings, ...$this->unsettled($this->reader->read($map, $kind))];
+                    $findings = [...$findings, ...$this->unsettled($this->reader->read($map, $kind, $area->area))];
                 }
                 $this->areas->markConverted($area->area->id);
                 return new AreaConvertResult($area->area, written: true, counts: $diff->counts(), findings: $findings, locked: $area->locked);
@@ -177,7 +182,7 @@ final class AreaConverter
      * @param array<string, mixed> $map
      * @return list<AreaConvertFinding> řádky, jejichž zápis selhal
      */
-    private function apply(array $map, string $kind, AreaDiff $diff): array
+    private function apply(array $map, string $kind, AreaDiff $diff, PlanArea $area): array
     {
         if ($diff->operations() === 0) {
             return [];
@@ -200,6 +205,8 @@ final class AreaConverter
         $stateColumn = $definition->docStates?->stateColumn;
 
         $findings = [];
+        // Nově založené nadřazené záznamy: klíč položky → id řádku.
+        $createdIds = [];
         foreach ($diff->items(AreaDiffGroup::Create) as $item) {
             $payload = $item->values;
             unset($payload['id']);
@@ -210,9 +217,12 @@ final class AreaConverter
             if ($stateColumn !== null) {
                 $payload[$stateColumn] = self::STATE_OK;
             }
-            $problem = $this->save($gateway, $payload);
+            $savedId = null;
+            $problem = $this->save($gateway, $payload, $savedId);
             if ($problem !== null) {
                 $findings[] = $this->failed($item, 'create.invalid', 'The record {key} cannot be created: {problems}', $problem);
+            } elseif ($savedId !== null) {
+                $createdIds[$item->sourceKey] = $savedId;
             }
         }
 
@@ -239,6 +249,63 @@ final class AreaConverter
                 : $this->move($gateway, $table, $stateColumn, $states, $item, self::STATE_OK, $item->values);
             if ($problem !== null) {
                 $findings[] = $this->failed($item, 'convert.invalidRestore', 'The record {key} cannot be restored: {problems}', $problem);
+            }
+        }
+        return [...$findings, ...$this->applyChildren($kind, $diff, $area, $createdIds)];
+    }
+
+    /**
+     * Zapíše závislé řádky plánu: nejdřív aktualizace, pak nové řádky
+     * v pořadí konektoru — zkrácený měsíc tak uvolní místo tomu novému.
+     * Řádek, jehož nadřazený záznam se nepodařilo založit, se přeskočí
+     * (oblast se stejně vrací).
+     *
+     * @param array<string, int> $createdIds klíč položky → id právě založeného nadřazeného řádku
+     * @return list<AreaConvertFinding> řádky, jejichž zápis selhal
+     */
+    private function applyChildren(string $kind, AreaDiff $diff, PlanArea $area, array $createdIds): array
+    {
+        $findings = [];
+        $gateways = [];
+        $gateway = function (string $table) use (&$gateways): TableGateway {
+            return $gateways[$table] ??= TransactionlessTableGateway::forTable(
+                $table,
+                $this->db->getDibiConnection(),
+                $this->documents,
+                $this->config,
+                $this->dsConfig,
+                $this->tables,
+                $this->dispatcher,
+            );
+        };
+
+        foreach ($diff->items(AreaDiffGroup::ChildUpdate) as $item) {
+            $table = (string) $item->childTable;
+            $problem = $this->saveRow($gateway($table), $table, (int) $item->targetId, $item->values);
+            if ($problem !== null) {
+                $findings[] = $this->failed($item, 'convert.invalidChildUpdate', 'The dependent record {key} cannot be updated: {problems}', $problem);
+            }
+        }
+
+        foreach ($diff->items(AreaDiffGroup::ChildCreate) as $item) {
+            $table = (string) $item->childTable;
+            $child = $area->child($table);
+            $parentId = $item->parentId ?? ($createdIds[$item->sourceKey] ?? null);
+            if ($child === null || $parentId === null) {
+                continue;
+            }
+            $payload = $item->values;
+            unset($payload['id']);
+            $payload[$child->foreignKey] = $parentId;
+            $payload[RecordLineage::KIND_COLUMN] = RecordLineage::importKind($kind);
+            $payload[RecordLineage::REF_COLUMN] = $item->childKey;
+            $stateColumn = $this->tables[$table]->docStates?->stateColumn;
+            if ($stateColumn !== null && !array_key_exists($stateColumn, $payload)) {
+                $payload[$stateColumn] = self::STATE_OK;
+            }
+            $problem = $this->save($gateway($table), $payload);
+            if ($problem !== null) {
+                $findings[] = $this->failed($item, 'convert.invalidChildCreate', 'The dependent record {key} cannot be created: {problems}', $problem);
             }
         }
         return $findings;
@@ -295,14 +362,34 @@ final class AreaConverter
         if ($row === null) {
             return Texts::t($this->config, 'convert.rowGone', 'the record no longer exists');
         }
-        return $this->save($gateway, $changes + $row);
+        return $this->save($gateway, $changes + $this->plain($table, $row));
+    }
+
+    /**
+     * Řádek z databáze v podobě, v jaké ho posílá formulář: datum a čas
+     * jako text. Dokument cíle porovnává data jako texty — objekt data
+     * vedle textu od konektoru by den začátku a konce vyhodnotil špatně.
+     *
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private function plain(string $table, array $row): array
+    {
+        foreach ($this->tables[$table]->columns ?? [] as $column) {
+            $value = $row[$column->id] ?? null;
+            if ($value instanceof \DateTimeInterface) {
+                $row[$column->id] = $value->format($column->type === 'date' ? 'Y-m-d' : 'Y-m-d H:i:s');
+            }
+        }
+        return $row;
     }
 
     /**
      * @param array<string, mixed> $payload
+     * @param int|null $savedId id uloženého řádku
      * @return string|null problémy uložení jedním textem
      */
-    private function save(TableGateway $gateway, array $payload): ?string
+    private function save(TableGateway $gateway, array $payload, ?int &$savedId = null): ?string
     {
         try {
             $result = $gateway->saveDocument($payload);
@@ -310,6 +397,8 @@ final class AreaConverter
             return Texts::t($this->config, 'convert.unique', 'the key is taken by another record');
         }
         if ($result->isSuccess()) {
+            $id = $result->getData()['id'] ?? null;
+            $savedId = $id === null ? null : (int) $id;
             return null;
         }
         $problems = [];
@@ -325,18 +414,37 @@ final class AreaConverter
             AreaConvertFinding::FAILED,
             $item->sourceKey,
             $item->label,
-            Texts::t($this->config, $textKey, $fallback, ['key' => (string) ($item->key ?? $item->sourceKey), 'problems' => $problems]),
+            Texts::t($this->config, $textKey, $fallback, ['key' => $item->displayKey(), 'problems' => $problems]),
         );
     }
 
-    /** @return list<AreaConvertFinding> konflikty plánu převodu slovy */
-    private function conflicts(AreaDiff $diff): array
+    /**
+     * Nálezy plánu převodu slovy: konflikty, blokovaná založení a závislé
+     * řádky, které zdroj už nedodává. Převést je nevyřeší a oblast kvůli
+     * nim nevrací.
+     *
+     * @return list<AreaConvertFinding>
+     */
+    private function planFindings(AreaDiff $diff): array
     {
         $findings = [];
         foreach ($diff->items(AreaDiffGroup::Conflict) as $item) {
             $findings[] = new AreaConvertFinding(AreaConvertFinding::CONFLICT, $item->sourceKey, $item->label, ConvertTelling::conflict($this->config, $item));
         }
+        foreach ($diff->items(AreaDiffGroup::Blocked) as $item) {
+            $findings[] = new AreaConvertFinding(AreaConvertFinding::BLOCKED, $item->sourceKey, $item->label, ConvertTelling::blocked($this->config, $item));
+        }
+        foreach ($diff->items(AreaDiffGroup::ChildGone) as $item) {
+            $findings[] = new AreaConvertFinding(AreaConvertFinding::CHILD_GONE, $item->sourceKey, $item->label, ConvertTelling::childGone($this->config, $item, $this->tableName($item)));
+        }
         return $findings;
+    }
+
+    /** Název závislé tabulky položky plánu v jazyce konfigurace. */
+    private function tableName(AreaDiffItem $item): string
+    {
+        $table = (string) $item->childTable;
+        return (string) (($this->tables[$table] ?? null)?->name ?? $table);
     }
 
     /** @return list<AreaConvertFinding> řádky, které se po zápisu stále liší */
@@ -353,7 +461,7 @@ final class AreaConverter
                         $this->config,
                         'convert.unsettled',
                         'The record {key} still differs from the source after the conversion ({columns}) — the connector has to give the values in the form the data source stores.',
-                        ['key' => (string) ($item->key ?? $item->sourceKey), 'columns' => implode(', ', array_keys($item->values)) ?: $group->value],
+                        ['key' => $item->displayKey(), 'columns' => implode(', ', array_keys($item->values)) ?: $group->value],
                     ),
                 );
             }

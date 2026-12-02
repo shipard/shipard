@@ -57,7 +57,7 @@ final readonly class PlanStatus
                 $locked = AreaStore::isLocked($row);
                 $map = isset($defined[$area->id]) ? ($maps[$defined[$area->id]] ?? null) : null;
                 $stale = $map === null || $status->isStaleMap((int) $map['id']);
-                $diff = $mode === AreaMode::Source && $map !== null ? $reader->read($map, $kind) : null;
+                $diff = $mode === AreaMode::Source && $map !== null ? $reader->read($map, $kind, $area) : null;
                 $areas[] = new AreaStatus(
                     area: $area,
                     row: $row,

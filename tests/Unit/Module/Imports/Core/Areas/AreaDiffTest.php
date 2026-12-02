@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use Shipard\Module\Imports\Core\Areas\AreaDiff;
 use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Areas\AreaDiffItem;
+use Shipard\Module\Imports\Core\Areas\PlanChild;
 
 /**
  * Plán převodu oblasti (#185 D68, D70–D72, task U4): skupiny podle
@@ -102,7 +103,10 @@ class AreaDiffTest extends TestCase
             'unchanged' => ['C'],
         ], self::keys($diff));
         $this->assertSame(
-            ['toDecide' => 2, 'create' => 1, 'update' => 1, 'archive' => 3, 'restore' => 1, 'conflict' => 1, 'unchanged' => 1],
+            [
+                'toDecide' => 2, 'create' => 1, 'update' => 1, 'archive' => 3, 'restore' => 1, 'conflict' => 1, 'unchanged' => 1,
+                'childCreate' => 0, 'childUpdate' => 0, 'childGone' => 0, 'blocked' => 0,
+            ],
             $diff->counts(),
         );
         $this->assertSame(6, $diff->operations());
@@ -121,6 +125,170 @@ class AreaDiffTest extends TestCase
         $archive = $diff->items(AreaDiffGroup::Archive);
         $this->assertSame(['Label H', 8], [$archive[0]->label, $archive[0]->targetId]);
         $this->assertSame(['Z', null, 10], [$archive[2]->label, $archive[2]->entryId, $archive[2]->targetId]);
+    }
+
+    // ── Závislé záznamy (#185 etapa 3b) ─────────────────────────────────────
+
+    private const MONTHS = 'fiscal_months';
+
+    /** @return array{key: string, values: array<string, mixed>} závislý řádek od konektoru */
+    private static function month(string $key, string $begin, string $end, int $type = 1): array
+    {
+        return ['key' => $key, 'values' => ['period_type' => $type, 'date_begin' => $begin, 'date_end' => $end]];
+    }
+
+    /** @return array<string, mixed> řádek závislé tabulky v cíli; bez `$ref` patří lidem */
+    private static function monthRow(int $id, int $year, ?string $ref, string $begin, string $end, int $type = 1, string $kind = self::KIND): array
+    {
+        return [
+            'id' => $id,
+            'fiscal_year' => $year,
+            'period_type' => $type,
+            'date_begin' => new \DateTimeImmutable($begin),
+            'date_end' => new \DateTimeImmutable($end),
+            'source_kind' => $ref === null ? null : $kind,
+            'source_ref' => $ref,
+        ];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $entries
+     * @param list<array<string, mixed>> $rows
+     * @param list<array<string, mixed>> $months
+     */
+    private function diffWithMonths(array $entries, array $rows, array $months): AreaDiff
+    {
+        return AreaDiff::compute(
+            $entries,
+            $rows,
+            self::KIND,
+            'code',
+            'docState',
+            [70, 90],
+            [new PlanChild(self::MONTHS, 'fiscal_year')],
+            [self::MONTHS => $months],
+        );
+    }
+
+    /** @return array<string, list<string>> skupina závislých řádků → `klíč položky/klíč řádku` */
+    private static function childKeys(AreaDiff $diff): array
+    {
+        $keys = [];
+        foreach (AreaDiffGroup::children() as $group) {
+            foreach ($diff->items($group) as $item) {
+                $keys[$group->value][] = $item->sourceKey . '/' . $item->childKey;
+            }
+        }
+        return $keys;
+    }
+
+    public function testChildRowsOfANewRecordAreAllCreated(): void
+    {
+        $entry = $this->entry('A') + ['create_children' => [self::MONTHS => [
+            self::month('A-01', '2023-01-01', '2023-01-31'),
+            self::month('A-02', '2023-02-01', '2023-02-28'),
+        ]]];
+        // Řádky se stejným klíčem pod jiným rokem se nepárují — rok A v cíli ještě není.
+        $diff = $this->diffWithMonths([$entry], [], [self::monthRow(50, 9, 'A-01', '2023-01-01', '2023-01-31')]);
+
+        $this->assertSame(['childCreate' => ['A/A-01', 'A/A-02']], self::childKeys($diff));
+        $create = $diff->items(AreaDiffGroup::ChildCreate)[0];
+        $this->assertSame([self::MONTHS, 'A-01', null, null], [$create->childTable, $create->childKey, $create->parentId, $create->targetId]);
+        $this->assertSame(['period_type' => 1, 'date_begin' => '2023-01-01', 'date_end' => '2023-01-31'], $create->values);
+        // Položka plánu se jmenuje po nadřazeném záznamu — nález se ukáže u roku.
+        $this->assertSame(['Label A', 'A', 'A-01'], [$create->label, $create->key, $create->displayKey()]);
+        $this->assertSame(3, $diff->operations());
+        $this->assertSame([self::MONTHS => ['childCreate' => 2]], $diff->childCounts());
+    }
+
+    public function testChildRowsArePairedByLineageUnderTheirParent(): void
+    {
+        $children = [self::MONTHS => [
+            self::month('A-O', '2023-01-01', '2023-01-01', 0),      // beze změny
+            self::month('A-01', '2023-01-01', '2023-01-15'),        // zkrácený → aktualizovat
+            self::month('A-01B', '2023-01-16', '2023-01-31'),       // nový → založit
+        ]];
+        $rows = [$this->row(2, 'A', 'A'), $this->row(3, 'B', 'B', 'Old name'), $this->row(4, 'C', 'C', state: 70), $this->row(5, 'D', 'D')];
+        $months = [
+            self::monthRow(10, 2, 'A-O', '2023-01-01', '2023-01-01', 0),
+            self::monthRow(11, 2, 'A-01', '2023-01-01', '2023-01-31'),
+            self::monthRow(12, 2, 'A-C', '2023-12-31', '2023-12-31', 2),   // zdroj ho už nedodává
+            self::monthRow(13, 2, null, '2023-06-01', '2023-06-30'),       // ručně doplněný — ignoruje se
+            self::monthRow(14, 2, 'A-X', '2023-07-01', '2023-07-31', 1, 'import.other'), // cizí původ — ignoruje se
+            self::monthRow(20, 3, 'B-01', '2024-01-01', '2024-01-31'),
+            self::monthRow(40, 5, 'D-01', '2022-01-01', '2022-01-31'),
+        ];
+        $diff = $this->diffWithMonths([
+            $this->entry('A') + ['create_children' => $children],
+            // Aktualizovaný nadřazený záznam: měsíc beze změny, druhý chybí v cíli.
+            $this->entry('B', ['code' => 'B', 'name' => 'New name']) + ['create_children' => [self::MONTHS => [
+                self::month('B-01', '2024-01-01', '2024-01-31'),
+                self::month('B-02', '2024-02-01', '2024-02-29'),
+            ]]],
+            // Obnovovaný nadřazený záznam se srovnává také.
+            $this->entry('C') + ['create_children' => [self::MONTHS => [self::month('C-01', '2025-01-01', '2025-01-31')]]],
+            // Archivovaný nadřazený záznam (položka už není „založit“) své řádky nesrovnává.
+            $this->entry('D', action: 'skip') + ['create_children' => null],
+        ], $rows, $months);
+
+        $this->assertSame([
+            'childCreate' => ['A/A-01B', 'B/B-02', 'C/C-01'],
+            'childUpdate' => ['A/A-01'],
+            'childGone' => ['A/A-C'],
+        ], self::childKeys($diff));
+        $this->assertSame(['update' => ['B'], 'archive' => ['D'], 'restore' => ['C'], 'unchanged' => ['A']], array_diff_key(self::keys($diff), self::childKeys($diff)));
+
+        $update = $diff->items(AreaDiffGroup::ChildUpdate)[0];
+        $this->assertSame([11, 2, ['date_end' => '2023-01-15']], [$update->targetId, $update->parentId, $update->values]);
+        $gone = $diff->items(AreaDiffGroup::ChildGone)[0];
+        $this->assertSame([12, 2, 'A-C', self::MONTHS], [$gone->targetId, $gone->parentId, $gone->childKey, $gone->childTable]);
+        $this->assertSame(2, $diff->items(AreaDiffGroup::ChildCreate)[0]->parentId);
+
+        $this->assertSame([self::MONTHS => ['childCreate' => 3, 'childUpdate' => 1, 'childGone' => 1]], $diff->childCounts());
+        // Zápisy: aktualizace B, archivace D, obnova C + 4 závislé řádky; zmizelý řádek je nález.
+        $this->assertSame(7, $diff->operations());
+        $this->assertSame(1, $diff->findings());
+    }
+
+    /** Zmizelý závislý řádek sám drží oblast nevyrovnanou — Převést ho nemaže. */
+    public function testGoneChildRowKeepsTheAreaUnsettled(): void
+    {
+        $entry = $this->entry('A') + ['create_children' => [self::MONTHS => [self::month('A-01', '2023-01-01', '2023-01-31')]]];
+        $rows = [$this->row(2, 'A', 'A')];
+
+        $settled = $this->diffWithMonths([$entry], $rows, [self::monthRow(10, 2, 'A-01', '2023-01-01', '2023-01-31')]);
+        $this->assertTrue($settled->isSettled());
+        $this->assertSame([], $settled->childCounts());
+
+        $gone = $this->diffWithMonths([$entry], $rows, [
+            self::monthRow(10, 2, 'A-01', '2023-01-01', '2023-01-31'),
+            self::monthRow(11, 2, 'A-02', '2023-02-01', '2023-02-28'),
+        ]);
+        $this->assertSame([0, 1], [$gone->operations(), $gone->findings()]);
+        $this->assertFalse($gone->isSettled());
+
+        // Oblast bez závislých tabulek v plánu řádky nečte ani nesrovnává.
+        $plain = AreaDiff::compute([$entry], $rows, self::KIND, 'code', 'docState', [70, 90]);
+        $this->assertTrue($plain->isSettled());
+    }
+
+    public function testBlockedCreateIsAFindingWithTheTextOfTheConnector(): void
+    {
+        $blocked = ['create_values' => null, 'create_blocked' => 'Months are incomplete.'];
+        $diff = $this->diffWithMonths([
+            array_merge($this->entry('A'), $blocked),                  // v cíli ještě není
+            array_merge($this->entry('B'), $blocked),                  // v cíli už je — řádek zůstává
+            array_merge($this->entry('C', action: 'skip'), $blocked),  // nepřevádí se — blokace nevadí
+            array_merge($this->entry('D', state: 'proposed'), $blocked),
+        ], [$this->row(3, 'B', 'B')], [self::monthRow(10, 3, 'B-01', '2023-01-01', '2023-01-31')]);
+
+        $this->assertSame(['toDecide' => ['D'], 'blocked' => ['A', 'B']], self::keys($diff));
+        [$a, $b] = $diff->items(AreaDiffGroup::Blocked);
+        $this->assertSame([null, 'Months are incomplete.'], [$a->targetId, $a->reason]);
+        $this->assertSame(3, $b->targetId);
+        // Blokace není zápis ani konflikt, ale oblast s ní vyrovnaná není.
+        $this->assertSame([0, 0, 2], [$diff->operations(), $diff->count(AreaDiffGroup::Conflict), $diff->findings()]);
+        $this->assertFalse($diff->isSettled());
     }
 
     public function testSettledAreaHasNothingToWrite(): void

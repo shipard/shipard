@@ -20,6 +20,13 @@ use Shipard\Module\Imports\Core\Maps\EntryState;
  *
  * Řádek s původem v koši se bere jako archivovaný: jeho klíč dál drží
  * unikátní index, takže se obnovuje, nezakládá znovu.
+ *
+ * **Závislé záznamy** (etapa 3b): u nadřazeného záznamu, který se zakládá,
+ * aktualizuje, obnovuje nebo je beze změny, se jeho řádky v závislých
+ * tabulkách oblasti srovnají s řádky od konektoru — opět podle původu
+ * (`source_ref` = klíč závislého řádku). Řádek, který zdroj už nedodává,
+ * a schválené „založit“, které konektor zablokoval, jsou nálezy: Převést je
+ * nevyřeší a plán s nimi není vyrovnaný.
  */
 final readonly class AreaDiff
 {
@@ -44,6 +51,10 @@ final readonly class AreaDiff
      * @param string $keyColumn sloupec přirozeného klíče cílové tabulky
      * @param string|null $stateColumn sloupec stavu řádku; `null` = tabulka stavy nemá
      * @param list<int> $archivedStates stavy, ve kterých je řádek archivovaný nebo v koši
+     * @param list<PlanChild> $children závislé tabulky oblasti (etapa 3b)
+     * @param array<string, list<array<string, mixed>>> $childRows závislá
+     *        tabulka → její řádky v cíli pod řádky oblasti; páruje se jen
+     *        řádek s původem druhu zdroje, ostatní patří lidem
      */
     public static function compute(
         array $entries,
@@ -52,7 +63,10 @@ final readonly class AreaDiff
         string $keyColumn,
         ?string $stateColumn = null,
         array $archivedStates = [],
+        array $children = [],
+        array $childRows = [],
     ): self {
+        $childIndex = self::childIndex($children, $childRows, $lineageKind);
         $archived = static fn (array $row): bool => $stateColumn !== null
             && in_array((int) ($row[$stateColumn] ?? 0), $archivedStates, true);
         $state = static fn (array $row): ?int => $stateColumn === null ? null : (int) ($row[$stateColumn] ?? 0);
@@ -96,6 +110,20 @@ final readonly class AreaDiff
             $values = is_array($entry['create_values'] ?? null) ? $entry['create_values'] : [];
             $key = self::keyOf($values[$keyColumn] ?? null);
             $row = $owned[$sourceKey] ?? null;
+            $blocked = trim((string) ($entry['create_blocked'] ?? ''));
+            if ($blocked !== '') {
+                // Konektor říká, že hodnotu založit nejde — řádek, který už
+                // v cíli je, zůstává, jak je.
+                $items[] = new AreaDiffItem(
+                    AreaDiffGroup::Blocked,
+                    $sourceKey,
+                    $label,
+                    $entryId,
+                    $row === null ? null : (int) $row['id'],
+                    reason: $blocked,
+                );
+                continue;
+            }
             if ($key === '') {
                 $items[] = new AreaDiffItem(
                     AreaDiffGroup::Conflict,
@@ -126,6 +154,7 @@ final readonly class AreaDiff
                 }
                 $creating[$key] = true;
                 $items[] = new AreaDiffItem(AreaDiffGroup::Create, $sourceKey, $label, $entryId, null, $key, $values);
+                array_push($items, ...self::childItems($entry, $sourceKey, $label, $entryId, null, $key, $children, $childIndex));
                 continue;
             }
 
@@ -152,6 +181,7 @@ final readonly class AreaDiff
                 default => AreaDiffGroup::Unchanged,
             };
             $items[] = new AreaDiffItem($group, $sourceKey, $label, $entryId, $targetId, $key, $changes, targetState: $state($row));
+            array_push($items, ...self::childItems($entry, $sourceKey, $label, $entryId, $targetId, $key, $children, $childIndex));
         }
 
         // Řádky převodníku, které už rozhodnutí nechce.
@@ -206,10 +236,146 @@ final readonly class AreaDiff
         return $count;
     }
 
+    /** Počet nálezů, které Převést nevyřeší: konflikty, zmizelé závislé řádky, blokace. */
+    public function findings(): int
+    {
+        $count = 0;
+        foreach (AreaDiffGroup::findings() as $group) {
+            $count += $this->count($group);
+        }
+        return $count;
+    }
+
     /** Je cíl srovnaný s rozhodnutími — není co zapsat ani co řešit? */
     public function isSettled(): bool
     {
-        return $this->operations() === 0 && $this->count(AreaDiffGroup::Conflict) === 0;
+        return $this->operations() === 0 && $this->findings() === 0;
+    }
+
+    /**
+     * Závislé řádky po tabulkách: tabulka → skupina → počet (jen nenulové).
+     *
+     * @return array<string, array<string, int>>
+     */
+    public function childCounts(): array
+    {
+        $counts = [];
+        foreach (AreaDiffGroup::children() as $group) {
+            foreach ($this->items($group) as $item) {
+                $table = (string) $item->childTable;
+                $counts[$table][$group->value] = ($counts[$table][$group->value] ?? 0) + 1;
+            }
+        }
+        return $counts;
+    }
+
+    /**
+     * Řádky závislých tabulek, které patří převodníku: tabulka → id
+     * nadřazeného řádku → klíč řádku ve zdroji → řádek.
+     *
+     * @param list<PlanChild> $children
+     * @param array<string, list<array<string, mixed>>> $childRows
+     * @return array<string, array<int, array<string, array<string, mixed>>>>
+     */
+    private static function childIndex(array $children, array $childRows, string $lineageKind): array
+    {
+        $index = [];
+        foreach ($children as $child) {
+            foreach ($childRows[$child->table] ?? [] as $row) {
+                $ref = (string) ($row[RecordLineage::REF_COLUMN] ?? '');
+                // Řádek bez původu (ručně doplněný) převod ignoruje.
+                if ((string) ($row[RecordLineage::KIND_COLUMN] ?? '') !== $lineageKind || $ref === '') {
+                    continue;
+                }
+                $index[$child->table][(int) ($row[$child->foreignKey] ?? 0)][$ref] ??= $row;
+            }
+        }
+        return $index;
+    }
+
+    /**
+     * Závislé řádky jednoho nadřazeného záznamu: co založit, co se liší
+     * a co pod ním zdroj už nedodává. Řádek se stejným klíčem pod jiným
+     * nadřazeným záznamem se nepáruje.
+     *
+     * @param array<string, mixed> $entry položka mapy (`create_children` jako pole)
+     * @param int|null $parentId řádek oblasti v cíli; `null` = teprve se zakládá
+     * @param list<PlanChild> $children
+     * @param array<string, array<int, array<string, array<string, mixed>>>> $childIndex
+     * @return list<AreaDiffItem>
+     */
+    private static function childItems(
+        array $entry,
+        string $sourceKey,
+        string $label,
+        ?int $entryId,
+        ?int $parentId,
+        string $key,
+        array $children,
+        array $childIndex,
+    ): array {
+        $items = [];
+        $wanted = is_array($entry['create_children'] ?? null) ? $entry['create_children'] : [];
+        foreach ($children as $child) {
+            $existing = $parentId === null ? [] : ($childIndex[$child->table][$parentId] ?? []);
+            $seen = [];
+            foreach (is_array($wanted[$child->table] ?? null) ? $wanted[$child->table] : [] as $row) {
+                $childKey = (string) ($row['key'] ?? '');
+                $values = is_array($row['values'] ?? null) ? $row['values'] : [];
+                if ($childKey === '') {
+                    continue;
+                }
+                $seen[$childKey] = true;
+                $current = $existing[$childKey] ?? null;
+                if ($current === null) {
+                    $items[] = new AreaDiffItem(
+                        AreaDiffGroup::ChildCreate,
+                        $sourceKey,
+                        $label,
+                        $entryId,
+                        null,
+                        $key,
+                        $values,
+                        childTable: $child->table,
+                        childKey: $childKey,
+                        parentId: $parentId,
+                    );
+                    continue;
+                }
+                $changes = self::changes($values, $current, $child->foreignKey);
+                if ($changes !== []) {
+                    $items[] = new AreaDiffItem(
+                        AreaDiffGroup::ChildUpdate,
+                        $sourceKey,
+                        $label,
+                        $entryId,
+                        (int) $current['id'],
+                        $key,
+                        $changes,
+                        childTable: $child->table,
+                        childKey: $childKey,
+                        parentId: $parentId,
+                    );
+                }
+            }
+            foreach ($existing as $childKey => $current) {
+                if (isset($seen[$childKey])) {
+                    continue;
+                }
+                $items[] = new AreaDiffItem(
+                    AreaDiffGroup::ChildGone,
+                    $sourceKey,
+                    $label,
+                    $entryId,
+                    (int) $current['id'],
+                    $key,
+                    childTable: $child->table,
+                    childKey: (string) $childKey,
+                    parentId: $parentId,
+                );
+            }
+        }
+        return $items;
     }
 
     /**

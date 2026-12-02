@@ -24,10 +24,47 @@ enum AreaDiffGroup: string
     case Conflict = 'conflict';
     /** Řádek s původem odpovídá rozhodnutí. */
     case Unchanged = 'unchanged';
+    /** Závislý řádek ze zdroje, ke kterému pod nadřazeným záznamem není řádek s původem (etapa 3b). */
+    case ChildCreate = 'childCreate';
+    /** Závislý řádek s původem se liší v hodnotách konektoru. */
+    case ChildUpdate = 'childUpdate';
+    /** Závislý řádek s původem, který zdroj už nedodává — nález, převod ho nemaže. */
+    case ChildGone = 'childGone';
+    /** Schválené „založit“, které konektor zablokoval — nález s jeho textem. */
+    case Blocked = 'blocked';
 
-    /** Skupiny, které Převést zapisuje. */
+    /**
+     * Skupiny, které Převést zapisuje — v pořadí zápisu.
+     *
+     * @return list<self>
+     */
     public static function operations(): array
     {
-        return [self::Create, self::Update, self::Archive, self::Restore];
+        return [self::Create, self::Update, self::Archive, self::Restore, self::ChildUpdate, self::ChildCreate];
+    }
+
+    /**
+     * Nálezy plánu: Převést je nevyřeší a oblast s nimi není vyrovnaná.
+     *
+     * @return list<self>
+     */
+    public static function findings(): array
+    {
+        return [self::Conflict, self::ChildGone, self::Blocked];
+    }
+
+    /**
+     * Skupiny závislých řádků.
+     *
+     * @return list<self>
+     */
+    public static function children(): array
+    {
+        return [self::ChildCreate, self::ChildUpdate, self::ChildGone];
+    }
+
+    public function isChild(): bool
+    {
+        return in_array($this, self::children(), true);
     }
 }

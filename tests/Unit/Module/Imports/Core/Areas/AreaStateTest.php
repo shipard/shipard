@@ -38,7 +38,8 @@ class AreaStateTest extends TestCase
         $this->assertSame(AreaState::Stale, AreaState::of(AreaMode::Source, false, false, false, null));
         $this->assertSame(AreaState::Stale, AreaState::of(AreaMode::Source, false, true, true, $settled));
         $this->assertSame(AreaState::ToDecide, AreaState::of(AreaMode::Source, false, true, false, self::diff(AreaDiffGroup::ToDecide, AreaDiffGroup::Create)));
-        foreach ([AreaDiffGroup::Create, AreaDiffGroup::Update, AreaDiffGroup::Archive, AreaDiffGroup::Restore, AreaDiffGroup::Conflict] as $group) {
+        // Závislé záznamy k zápisu, zmizelý závislý řádek i blokované založení: oblast převedená není (etapa 3b).
+        foreach ([...AreaDiffGroup::operations(), ...AreaDiffGroup::findings()] as $group) {
             $this->assertSame(AreaState::ToConvert, AreaState::of(AreaMode::Source, false, true, false, self::diff($group)), $group->value);
         }
         $this->assertSame(AreaState::Ready, AreaState::of(AreaMode::Source, false, true, false, $settled));
@@ -63,7 +64,8 @@ class AreaStateTest extends TestCase
         $this->assertSame(AreaState::Stale, AreaState::of(AreaMode::Source, true, true, false, null));
 
         // Cíl neodpovídá zamrzlým rozhodnutím (po Začít znovu) — Převést.
-        foreach ([AreaDiffGroup::Create, AreaDiffGroup::Update, AreaDiffGroup::Archive, AreaDiffGroup::Restore, AreaDiffGroup::Conflict] as $group) {
+        // Závislé záznamy k zápisu, zmizelý závislý řádek i blokované založení: oblast převedená není (etapa 3b).
+        foreach ([...AreaDiffGroup::operations(), ...AreaDiffGroup::findings()] as $group) {
             $this->assertSame(AreaState::LockedToConvert, AreaState::of(AreaMode::Source, true, true, false, self::diff($group)), $group->value);
             $this->assertSame(AreaState::LockedToConvert, AreaState::of(AreaMode::Source, true, true, false, self::diff($group, AreaDiffGroup::ToDecide)), $group->value);
         }

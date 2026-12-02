@@ -16,8 +16,10 @@ use Shipard\Module\Imports\Core\Maps\MapStore;
 /**
  * Čtení podkladů plánu převodu oblasti (#185 task U4): **jeden dotaz na
  * položky mapy a jeden na cílovou tabulku** — řádky s původem druhu zdroje
- * a řádky, které drží klíč některého schváleného „založit“. Výpočet dělá
- * {@see AreaDiff}.
+ * a řádky, které drží klíč některého schváleného „založit“. Oblast se
+ * závislými tabulkami (etapa 3b) přidá **jeden dotaz na každou z nich**:
+ * řádky s původem druhu zdroje pod řádky oblasti, které převodníku patří.
+ * Výpočet dělá {@see AreaDiff}.
  */
 final class AreaDiffReader
 {
@@ -35,10 +37,13 @@ final class AreaDiffReader
     /**
      * @param array<string, mixed> $map řádek mapy oblasti
      * @param string $sourceKind druh zdroje převodu (id konektoru)
-     * @throws \LogicException cílová tabulka není aktivní, nemá klíč nebo původ
+     * @param PlanArea|null $area oblast mapy — kvůli závislým tabulkám;
+     *        `null` = plán jen nad tabulkou oblasti
+     * @throws \LogicException cílová nebo závislá tabulka není aktivní, nemá klíč nebo původ
      */
-    public function read(array $map, string $sourceKind): AreaDiff
+    public function read(array $map, string $sourceKind, ?PlanArea $area = null): AreaDiff
     {
+        $children = $area?->children ?? [];
         $table = (string) $map['target_table'];
         $definition = $this->tables[$table] ?? null;
         $keyColumn = $definition?->exchangeKey;
@@ -54,19 +59,31 @@ final class AreaDiffReader
         foreach ($definition->columns as $column) {
             $known[$column->id] = true;
         }
+        $childColumns = [];
         foreach ($this->db->fetchAll(
-            'SELECT [id], [source_key], [source_label], [action], [state], [present], [create_values]'
+            'SELECT [id], [source_key], [source_label], [action], [state], [present], [create_values],'
+            . ' [create_children], [create_blocked]'
             . ' FROM [' . MapStore::ENTRIES . '] WHERE [map] = %i ORDER BY [source_key]',
             (int) $map['id'],
         ) as $row) {
-            $values = is_string($row['create_values'] ?? null) ? json_decode($row['create_values'], true) : null;
-            $row['create_values'] = is_array($values) ? $values : null;
+            foreach (['create_values', 'create_children'] as $json) {
+                $values = is_string($row[$json] ?? null) ? json_decode($row[$json], true) : null;
+                $row[$json] = is_array($values) ? $values : null;
+            }
             $entries[] = $row;
 
             $create = (string) $row['state'] === EntryState::Approved->value
                 && (string) ($row['action'] ?? '') === EntryAction::Create->value;
             if (!$create || $row['create_values'] === null) {
                 continue;
+            }
+            // Porovnávají se sloupce, které konektor u závislých řádků dává.
+            foreach ($children as $child) {
+                foreach (is_array($row['create_children'][$child->table] ?? null) ? $row['create_children'][$child->table] : [] as $childRow) {
+                    foreach (array_keys(is_array($childRow['values'] ?? null) ? $childRow['values'] : []) as $column) {
+                        $childColumns[$child->table][(string) $column] = true;
+                    }
+                }
             }
             foreach (array_keys($row['create_values']) as $column) {
                 if (isset($known[$column])) {
@@ -90,15 +107,67 @@ final class AreaDiffReader
             $sql[] = array_map('strval', array_keys($keys));
         }
         $sql[] = ') ORDER BY [id]';
+        $targetRows = $this->db->fetchAll(...$sql);
 
         return AreaDiff::compute(
             $entries,
-            $this->db->fetchAll(...$sql),
+            $targetRows,
             $kind,
             $keyColumn,
             $stateColumn,
             $this->archivedStates($definition),
+            $children,
+            $this->childRows($children, $childColumns, $targetRows, $kind),
         );
+    }
+
+    /**
+     * Řádky závislých tabulek s původem druhu zdroje pod řádky oblasti,
+     * které převodníku patří — jeden dotaz na tabulku.
+     *
+     * @param list<PlanChild> $children
+     * @param array<string, array<string, true>> $childColumns tabulka → sloupce hodnot konektoru
+     * @param list<array<string, mixed>> $targetRows řádky tabulky oblasti
+     * @return array<string, list<array<string, mixed>>>
+     * @throws \LogicException závislá tabulka není aktivní nebo nemá původ
+     */
+    private function childRows(array $children, array $childColumns, array $targetRows, string $kind): array
+    {
+        if ($children === []) {
+            return [];
+        }
+        $parents = [];
+        foreach ($targetRows as $row) {
+            if ((string) ($row[RecordLineage::KIND_COLUMN] ?? '') === $kind) {
+                $parents[] = (int) $row['id'];
+            }
+        }
+
+        $rows = [];
+        foreach ($children as $child) {
+            $definition = $this->tables[$child->table] ?? null;
+            if ($definition === null || !RecordLineage::has($child->table, $definition)) {
+                throw new \LogicException("Child table '{$child->table}' cannot be converted: it needs the record lineage.");
+            }
+            if ($parents === []) {
+                continue;
+            }
+            $columns = ['id' => true, $child->foreignKey => true, RecordLineage::KIND_COLUMN => true, RecordLineage::REF_COLUMN => true];
+            foreach ($definition->columns as $column) {
+                if (isset($childColumns[$child->table][$column->id])) {
+                    $columns[$column->id] = true;
+                }
+            }
+            $rows[$child->table] = $this->db->fetchAll(
+                'SELECT %n FROM %n WHERE [' . RecordLineage::KIND_COLUMN . '] = %s AND %n IN %in ORDER BY [id]',
+                array_keys($columns),
+                $child->table,
+                $kind,
+                $child->foreignKey,
+                $parents,
+            );
+        }
+        return $rows;
     }
 
     /**

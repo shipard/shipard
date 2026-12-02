@@ -16,6 +16,12 @@ final readonly class AreaDiffItem
     /** Konektor nedal hodnoty, ze kterých jde záznam založit. */
     public const REASON_NO_VALUES = 'noValues';
 
+    /** Čím položku pojmenovat: klíč závislého řádku, přirozený klíč, jinak klíč zdroje. */
+    public function displayKey(): string
+    {
+        return (string) ($this->childKey ?? $this->key ?? $this->sourceKey);
+    }
+
     /**
      * @param string $sourceKey klíč položky ve zdroji (= `source_ref` řádku)
      * @param string $label popisek položky, u řádku bez položky přirozený klíč
@@ -25,6 +31,12 @@ final readonly class AreaDiffItem
      * @param array<string, mixed> $values hodnoty k zápisu: celé u „založit“, jen rozdílné sloupce jinak
      * @param string|null $reason důvod konfliktu (`REASON_*`)
      * @param int|null $targetState stav řádku v cíli
+     * @param string|null $childTable závislá tabulka — jen u skupin závislých
+     *        řádků; `sourceKey`, `label`, `entryId` a `key` jsou pak
+     *        nadřazené položky a `targetId` je řádek závislé tabulky
+     * @param string|null $childKey klíč závislého řádku ve zdroji (= jeho `source_ref`)
+     * @param int|null $parentId nadřazený řádek v cíli; `null`, když ho
+     *        Převést teprve založí
      */
     public function __construct(
         public AreaDiffGroup $group,
@@ -36,6 +48,9 @@ final readonly class AreaDiffItem
         public array $values = [],
         public ?string $reason = null,
         public ?int $targetState = null,
+        public ?string $childTable = null,
+        public ?string $childKey = null,
+        public ?int $parentId = null,
     ) {
     }
 }

@@ -326,7 +326,7 @@ class ImportOverviewTest extends ImportMapsTestCase
         $rows = array_map($viewer->renderRow(...), $viewer->selectRows(null, [], 0));
         $this->assertSame(['Fiskální roky', 'Účty', 'Bankovní účty', 'Střediska'], array_column($rows, 't1'));
         $this->assertSame(['Účetní rozvrh', 'Ze zdroje', 'K rozhodnutí'], array_column($rows[1]['t2'], 'text'));
-        $this->assertSame('K rozhodnutí: 6 • k zápisu: 0 • konflikty: 0', $rows[1]['t3']);
+        $this->assertSame('K rozhodnutí: 6 • k zápisu: 0 • nálezy: 0', $rows[1]['t3']);
         $this->assertSame(['done', 'edit', 'concept'], [$rows[0]['stateStyle'], $rows[1]['stateStyle'], $rows[2]['stateStyle']]);
         $this->assertSame(['Střediska'], array_column(array_map($viewer->renderRow(...), $viewer->selectRows('střed', [], 0)), 't1'));
         $this->assertSame([], $viewer->selectRows(null, [], 1));

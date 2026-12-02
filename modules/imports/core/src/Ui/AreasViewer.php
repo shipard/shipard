@@ -13,6 +13,7 @@ use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
+use Shipard\Module\Imports\Core\Areas\PlanArea;
 use Shipard\Module\Imports\Core\Areas\PlanStatus;
 use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Areas\StepStatus;
@@ -96,10 +97,10 @@ class AreasViewer extends ImportsViewerBase
                 $t2[] = ['text' => $this->text('area.newValues', 'new values: {count}', ['count' => $this->count($status->toDecide())]), 'class' => 'warning'];
             }
             if ($status->diff !== null) {
-                $t3 = $this->text('area.rowCounts', 'To decide: {toDecide} • to write: {operations} • conflicts: {conflicts}', [
+                $t3 = $this->text('area.rowCounts', 'To decide: {toDecide} • to write: {operations} • findings: {findings}', [
                     'toDecide'   => $this->count($status->diff->count(AreaDiffGroup::ToDecide)),
                     'operations' => $this->count($status->diff->operations()),
-                    'conflicts'  => $this->count($status->diff->count(AreaDiffGroup::Conflict)),
+                    'findings'   => $this->count($status->diff->findings()),
                 ]);
             }
         } elseif (AreaStore::isLocked($rowData)) {
@@ -175,7 +176,7 @@ class AreasViewer extends ImportsViewerBase
 
         $tabs = [$overview];
         if ($status?->diff !== null) {
-            $tabs[] = ['id' => 'plan', 'label' => $this->text('tab.plan', 'Conversion plan'), 'content' => $this->planContent($status->diff)];
+            $tabs[] = ['id' => 'plan', 'label' => $this->text('tab.plan', 'Conversion plan'), 'content' => $this->planContent($status->diff, $status->area)];
         }
         return $tabs;
     }
@@ -245,16 +246,24 @@ class AreasViewer extends ImportsViewerBase
         }
         if ($status->state === AreaState::LockedToConvert) {
             $conflicts = $status->diff?->count(AreaDiffGroup::Conflict) ?? 0;
-            $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $conflicts > 0
-                ? $this->text(
+            // Nálezy závislých záznamů: blokované založení a řádek, který ve zdroji zmizel.
+            $findings = ($status->diff?->findings() ?? 0) - $conflicts;
+            $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => match (true) {
+                $conflicts > 0 => $this->text(
                     'area.lockedConflicts',
                     'The area is marked as done, but its records do not match its decisions and Convert cannot settle the conflicts ({count}) — unlock the area and change the decisions.',
                     ['count' => $this->count($conflicts)],
-                )
-                : $this->text(
+                ),
+                $findings > 0 && $status->diff?->operations() === 0 => $this->text(
+                    'area.lockedFindings',
+                    'The area is marked as done, but Convert cannot settle its findings ({count}) — see the conversion plan.',
+                    ['count' => $this->count($findings)],
+                ),
+                default => $this->text(
                     'area.lockedToConvert',
                     'The area is marked as done, but its records do not match its decisions — run Convert. The decisions stay locked.',
-                )];
+                ),
+            }];
         }
         if ($status->mode === AreaMode::Source && $status->stale) {
             $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
@@ -276,13 +285,26 @@ class AreasViewer extends ImportsViewerBase
      *
      * @return array<string, mixed>
      */
-    private function planContent(AreaDiff $diff): array
+    private function planContent(AreaDiff $diff, ?PlanArea $area = null): array
     {
         $summary = [];
         foreach (AreaDiffGroup::cases() as $group) {
+            // Závislé řádky mají vlastní skupinu po tabulkách; blokace jen když nějaká je.
+            if ($group->isChild() || ($group === AreaDiffGroup::Blocked && $diff->count($group) === 0)) {
+                continue;
+            }
             $this->addItem($summary, $this->groupLabel($group), $this->count($diff->count($group)));
         }
-        $blocks = [['type' => 'properties', 'groups' => [['title' => $this->text('plan.summary', 'What Convert does'), 'items' => $summary]]]];
+        $groups = [['title' => $this->text('plan.summary', 'What Convert does'), 'items' => $summary]];
+        $childCounts = $diff->childCounts();
+        foreach ($area?->children ?? [] as $child) {
+            $items = [];
+            foreach (AreaDiffGroup::children() as $group) {
+                $this->addItem($items, $this->groupLabel($group), $this->count($childCounts[$child->table][$group->value] ?? 0));
+            }
+            $groups[] = ['title' => $this->tableName($child->table), 'items' => $items];
+        }
+        $blocks = [['type' => 'properties', 'groups' => $groups]];
 
         foreach (AreaDiffGroup::cases() as $group) {
             $items = $diff->items($group);
@@ -324,14 +346,25 @@ class AreasViewer extends ImportsViewerBase
             AreaDiffGroup::Restore => $this->text('steps.restore', 'Restore'),
             AreaDiffGroup::Conflict => $this->text('steps.conflict', 'Conflicts'),
             AreaDiffGroup::Unchanged => $this->text('plan.unchanged', 'Unchanged'),
+            AreaDiffGroup::ChildCreate => $this->text('plan.childCreate', 'Dependent records — create'),
+            AreaDiffGroup::ChildUpdate => $this->text('plan.childUpdate', 'Dependent records — update'),
+            AreaDiffGroup::ChildGone => $this->text('plan.childGone', 'Dependent records — missing in the source'),
+            AreaDiffGroup::Blocked => $this->text('plan.blocked', 'Blocked'),
         };
     }
 
-    /** Poznámka řádku plánu: důvod konfliktu, měněné sloupce, klíč v cíli. */
+    /** Poznámka řádku plánu: důvod konfliktu nebo blokace, měněné sloupce, klíč v cíli, závislý řádek. */
     private function note(AreaDiffItem $item): string
     {
+        $child = ['table' => $this->tableName((string) $item->childTable), 'key' => (string) $item->childKey];
         return match ($item->group) {
             AreaDiffGroup::Conflict => ConvertTelling::conflict($this->config, $item),
+            AreaDiffGroup::Blocked => (string) $item->reason,
+            AreaDiffGroup::ChildCreate => $this->text('plan.childRow', '{table}: {key}', $child),
+            AreaDiffGroup::ChildUpdate => $this->text('plan.childChanges', '{table}: {key} — changes: {columns}', $child + [
+                'columns' => implode(', ', array_map(strval(...), array_keys($item->values))),
+            ]),
+            AreaDiffGroup::ChildGone => ConvertTelling::childGone($this->config, $item, $child['table']),
             AreaDiffGroup::Update => $this->text('plan.changes', 'changes: {columns}', ['columns' => implode(', ', array_map(strval(...), array_keys($item->values)))]),
             AreaDiffGroup::Create, AreaDiffGroup::Archive, AreaDiffGroup::Restore => $item->key !== null && $item->key !== $item->sourceKey
                 ? $this->text('plan.targetKey', 'key in the data source: {key}', ['key' => $item->key])
