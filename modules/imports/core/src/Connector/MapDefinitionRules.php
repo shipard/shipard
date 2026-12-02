@@ -6,6 +6,7 @@ namespace Shipard\Module\Imports\Core\Connector;
 
 use Shipard\Core\Database\RecordLineage;
 use Shipard\Core\Database\TableDefinition;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Maps\MapPolicy;
 
 /**
@@ -15,8 +16,10 @@ use Shipard\Module\Imports\Core\Maps\MapPolicy;
  * Cílová tabulka musí umět nést původ záznamu (`source_kind` + `source_ref`
  * v kontraktním tvaru, D70) — bez něj by řádky založené převodníkem nešly
  * odlišit od řádků lidí (D71).
- * Volitelná mapa (D41) nesmí mít výchozí politiku `skip` — vypnutí je
- * rozhodnutí člověka v úvodním nastavení, ne výchozí stav.
+ * Mapa se připojuje k oblasti plánu převodu (D66, D67): oblast v plánu
+ * existuje, má stejnou cílovou tabulku a konektor na ni má nejvýš jednu
+ * mapu. Mapa volitelné oblasti nesmí mít výchozí politiku `skip` —
+ * „nepřevádí se“ je rozhodnutí člověka, ne výchozí stav.
  * Konektor s obraty účtů ({@see AccountTurnoverSource}, D43) musí jako mapu
  * účtů jmenovat některou ze svých map — jinak by převodní můstek neměl
  * obraty k čemu přiřadit.
@@ -26,12 +29,14 @@ final class MapDefinitionRules
 {
     /**
      * @param array<string, TableDefinition> $tables tabulky zdroje dat
+     * @param ConversionPlan $plan plán převodu, jak ho vidí zdroj dat
      * @return list<string> porušení, prázdné = v pořádku
      */
-    public static function violations(string $kind, ImportConnector $connector, array $tables): array
+    public static function violations(string $kind, ImportConnector $connector, array $tables, ConversionPlan $plan): array
     {
         $violations = [];
         $seen = [];
+        $areas = [];
         foreach ($connector->maps() as $map) {
             if (!$map instanceof MapDefinition) {
                 $violations[] = "Import connector '{$kind}': maps() must return MapDefinition objects";
@@ -42,8 +47,20 @@ final class MapDefinitionRules
             }
             $seen[$map->id] = true;
 
-            if ($map->optional && $map->defaultPolicy === MapPolicy::Skip) {
-                $violations[] = "Import connector '{$kind}': optional map '{$map->id}' must not default to the policy 'skip'";
+            $area = $plan->area($map->areaId());
+            if ($area === null) {
+                $violations[] = "Import connector '{$kind}': map '{$map->id}' joins the area '{$map->areaId()}', which the conversion plan does not have";
+            } else {
+                if (isset($areas[$area->id])) {
+                    $violations[] = "Import connector '{$kind}': area '{$area->id}' has two maps ('{$areas[$area->id]}' and '{$map->id}')";
+                }
+                $areas[$area->id] = $map->id;
+                if ($area->table !== $map->targetTable) {
+                    $violations[] = "Import connector '{$kind}': map '{$map->id}' targets '{$map->targetTable}', but its area '{$area->id}' targets '{$area->table}'";
+                }
+                if ($area->optional && $map->defaultPolicy === MapPolicy::Skip) {
+                    $violations[] = "Import connector '{$kind}': map '{$map->id}' of the optional area '{$area->id}' must not default to the policy 'skip'";
+                }
             }
 
             $target = $tables[$map->targetTable] ?? null;

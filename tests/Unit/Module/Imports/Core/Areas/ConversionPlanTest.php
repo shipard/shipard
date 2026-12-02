@@ -136,9 +136,12 @@ class ConversionPlanTest extends TestCase
         }
     }
 
-    public function testMissingConfigurationGivesAnEmptyPlan(): void
+    public function testWithoutCompiledConfigurationThePlanComesFromTheAddonFile(): void
     {
-        $this->assertSame([], ConversionPlan::fromConfig(null)->steps());
+        $plan = ConversionPlan::fromConfig(null);
+
+        $this->assertSame(['setup', 'chart', 'codebooks'], array_map(static fn (PlanStep $s): string => $s->id, $plan->steps()));
+        $this->assertSame('Initial setup', $plan->step('setup')?->name);
         $this->assertSame([], ConversionPlan::fromArray(null)->steps());
         $this->assertSame([], ConversionPlan::empty()->areas());
     }

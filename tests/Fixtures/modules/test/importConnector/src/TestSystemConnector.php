@@ -87,7 +87,6 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
                 defaultPolicy: MapPolicy::Block,
                 canCreate: true,
                 proposeCreate: true,
-                optional: true,
             ),
             new MapDefinition(
                 id: self::MAP_BANK_ACCOUNTS,

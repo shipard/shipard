@@ -13,6 +13,7 @@ use Shipard\Core\Module\ModuleDefinition;
 use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Utils\JsoncParser;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Connector\AccountTurnover;
 use Shipard\Module\Imports\Core\Connector\AccountTurnoverSource;
 use Shipard\Module\Imports\Core\Connector\ImportConnector;
@@ -126,11 +127,12 @@ class ImportConnectorsTest extends TestCase
 
     public function testFixtureConnectorMapsFollowTheRules(): void
     {
+        // Proti skutečnému plánu převodu doplňku: každá mapa má svou oblast.
         $this->assertSame([], MapDefinitionRules::violations('testSystem', new TestSystemConnector(), [
             'economy_codebooks_cost_centers' => $this->table('economy/codebooks', 'economy_codebooks_cost_centers'),
             'economy_codebooks_bank_accounts' => $this->table('economy/codebooks', 'economy_codebooks_bank_accounts'),
             'economy_accounting_accounts' => $this->table('economy/accounting', 'economy_accounting_accounts'),
-        ]));
+        ], ConversionPlan::fromConfig(null)));
     }
 
     /** Cílová tabulka mapy musí umět nést původ záznamu (#185 D70, U4). */
@@ -159,7 +161,7 @@ class ImportConnectorsTest extends TestCase
         $violations = MapDefinitionRules::violations('testSystem', $connector, [
             'economy_codebooks_cost_centers' => $this->table('economy/codebooks', 'economy_codebooks_cost_centers'),
             'economy_codebooks_cash_desks' => $this->table('economy/codebooks', 'economy_codebooks_cash_desks'),
-        ]);
+        ], self::plan(['costCenters' => 'economy_codebooks_cost_centers', 'cashDesks' => 'economy_codebooks_cash_desks']));
 
         $this->assertCount(1, $violations);
         $this->assertStringContainsString(
@@ -199,7 +201,7 @@ class ImportConnectorsTest extends TestCase
 
         $violations = MapDefinitionRules::violations('testSystem', $connector, [
             'economy_codebooks_cost_centers' => $this->table('economy/codebooks', 'economy_codebooks_cost_centers'),
-        ]);
+        ], self::plan(['costCenters' => 'economy_codebooks_cost_centers']));
 
         $this->assertCount(1, $violations);
         $this->assertStringContainsString("accountsMapId() names the map 'accounts'", $violations[0]);
@@ -250,15 +252,19 @@ class ImportConnectorsTest extends TestCase
         $violations = MapDefinitionRules::violations('testSystem', $connector, [
             'economy_codebooks_cost_centers' => $this->table('economy/codebooks', 'economy_codebooks_cost_centers'),
             'economy_codebooks_fiscal_months' => $this->table('economy/codebooks', 'economy_codebooks_fiscal_months'),
-        ]);
+        ], self::plan(['months' => 'economy_codebooks_fiscal_months']));
 
+        // Zdvojená mapa `accounts` v plánu oblast nemá — hlásí se jen jednou
+        // za každou definici.
+        $violations = array_values(array_filter($violations, static fn (string $v): bool => !str_contains($v, 'joins the area')));
         $this->assertCount(3, $violations);
         $this->assertStringContainsString("map 'accounts' targets unknown table 'economy_accounting_accounts'", $violations[0]);
         $this->assertStringContainsString("map 'accounts' is defined twice", $violations[1]);
         $this->assertStringContainsString("target table 'economy_codebooks_fiscal_months' of map 'months' has no exchangeKey", $violations[2]);
     }
 
-    public function testOptionalMapMustNotDefaultToSkip(): void
+    /** Mapa se připojuje k oblasti plánu převodu (#185 D66, D67, U2). */
+    public function testMapMustJoinAnAreaOfThePlanWithTheSameTable(): void
     {
         $connector = new class implements ImportConnector {
             public function fiscalYears(RawSnapshotReader $raw): array
@@ -269,9 +275,14 @@ class ImportConnectorsTest extends TestCase
             public function maps(): array
             {
                 return [
-                    new MapDefinition('costCenters', 'Cost centers', 'economy_codebooks_cost_centers', defaultPolicy: MapPolicy::Skip, optional: true),
-                    new MapDefinition('projects', 'Projects', 'economy_codebooks_cost_centers', defaultPolicy: MapPolicy::Skip),
-                    new MapDefinition('orders', 'Orders', 'economy_codebooks_cost_centers', optional: true),
+                    // Výchozí oblast je id mapy.
+                    new MapDefinition('costCenters', 'Cost centers', 'economy_codebooks_cost_centers'),
+                    // Oblast, kterou plán nemá.
+                    new MapDefinition('projects', 'Projects', 'economy_codebooks_cost_centers'),
+                    // Druhá mapa téže oblasti.
+                    new MapDefinition('departments', 'Departments', 'economy_codebooks_cost_centers', area: 'costCenters'),
+                    // Jiná tabulka, než má oblast.
+                    new MapDefinition('ledger', 'Ledger', 'economy_codebooks_cost_centers', area: 'accounts'),
                 ];
             }
 
@@ -283,13 +294,55 @@ class ImportConnectorsTest extends TestCase
 
         $violations = MapDefinitionRules::violations('testSystem', $connector, [
             'economy_codebooks_cost_centers' => $this->table('economy/codebooks', 'economy_codebooks_cost_centers'),
-        ]);
+            'economy_accounting_accounts' => $this->table('economy/accounting', 'economy_accounting_accounts'),
+        ], self::plan(['costCenters' => 'economy_codebooks_cost_centers', 'accounts' => 'economy_accounting_accounts']));
+
+        $this->assertSame([
+            "Import connector 'testSystem': map 'projects' joins the area 'projects', which the conversion plan does not have",
+            "Import connector 'testSystem': area 'costCenters' has two maps ('costCenters' and 'departments')",
+            "Import connector 'testSystem': map 'ledger' targets 'economy_codebooks_cost_centers', but its area 'accounts' targets 'economy_accounting_accounts'",
+        ], $violations);
+    }
+
+    public function testMapOfAnOptionalAreaMustNotDefaultToSkip(): void
+    {
+        $connector = new class implements ImportConnector {
+            public function fiscalYears(RawSnapshotReader $raw): array
+            {
+                return [];
+            }
+
+            public function maps(): array
+            {
+                return [
+                    new MapDefinition('costCenters', 'Cost centers', 'economy_codebooks_cost_centers', defaultPolicy: MapPolicy::Skip),
+                    new MapDefinition('projects', 'Projects', 'economy_codebooks_cost_centers', defaultPolicy: MapPolicy::Skip),
+                    new MapDefinition('orders', 'Orders', 'economy_codebooks_cost_centers'),
+                ];
+            }
+
+            public function sourceValues(string $mapId, RawSnapshotReader $raw, ImportPeriod $period): iterable
+            {
+                return [];
+            }
+        };
+
+        $table = 'economy_codebooks_cost_centers';
+        $violations = MapDefinitionRules::violations(
+            'testSystem',
+            $connector,
+            [$table => $this->table('economy/codebooks', $table)],
+            self::plan(['costCenters' => $table, 'projects' => $table, 'orders' => $table], optional: ['costCenters', 'orders']),
+        );
 
         $this->assertCount(1, $violations);
-        $this->assertStringContainsString("optional map 'costCenters' must not default to the policy 'skip'", $violations[0]);
-        // Mapa je volitelná jen na výslovné přání konektoru.
-        $this->assertFalse((new MapDefinition('accounts', 'Accounts', 'economy_accounting_accounts'))->optional);
-        $optional = array_filter((new TestSystemConnector())->maps(), static fn (MapDefinition $map): bool => $map->optional);
+        $this->assertStringContainsString("map 'costCenters' of the optional area 'costCenters' must not default to the policy 'skip'", $violations[0]);
+        // Volitelnost říká plán: v plánu doplňku jsou volitelná jen střediska.
+        $plan = ConversionPlan::fromConfig(null);
+        $optional = array_filter(
+            (new TestSystemConnector())->maps(),
+            static fn (MapDefinition $map): bool => $plan->area($map->areaId())?->optional === true,
+        );
         $this->assertSame([TestSystemConnector::MAP_COST_CENTERS], array_column($optional, 'id'));
     }
 
@@ -300,6 +353,7 @@ class ImportConnectorsTest extends TestCase
             [['name' => ''], 'name must not be empty'],
             [['targetTable' => ''], 'targetTable must not be empty'],
             [['proposeCreate' => true], 'proposeCreate requires canCreate'],
+            [['area' => 'cost-centers'], "area 'cost-centers' must be an identifier"],
         ] as [$override, $message]) {
             $args = $override + ['id' => 'costCenters', 'name' => 'Cost centers', 'targetTable' => 'economy_codebooks_cost_centers'];
             try {
@@ -309,6 +363,27 @@ class ImportConnectorsTest extends TestCase
                 $this->assertStringContainsString($message, $e->getMessage());
             }
         }
+    }
+
+    public function testAreaOfAMapDefaultsToItsId(): void
+    {
+        $this->assertSame('costCenters', (new MapDefinition('costCenters', 'Cost centers', 'economy_codebooks_cost_centers'))->areaId());
+        $this->assertSame('dimensions', (new MapDefinition('costCenters', 'Cost centers', 'economy_codebooks_cost_centers', area: 'dimensions'))->areaId());
+    }
+
+    /**
+     * Plán s jedním krokem pro test pravidel map.
+     *
+     * @param array<string, string> $areas id oblasti → cílová tabulka
+     * @param list<string> $optional volitelné oblasti
+     */
+    private static function plan(array $areas, array $optional = []): ConversionPlan
+    {
+        $list = [];
+        foreach ($areas as $id => $table) {
+            $list[] = ['id' => $id, 'name' => $id, 'table' => $table, 'optional' => in_array($id, $optional, true)];
+        }
+        return ConversionPlan::fromArray(['steps' => [['id' => 'step', 'name' => 'Step', 'areas' => $list]]]);
     }
 
     private function table(string $module, string $table): TableDefinition

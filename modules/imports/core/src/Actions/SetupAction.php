@@ -126,7 +126,7 @@ class SetupAction extends ImportActionBase
             }
         }
 
-        $setup = new SourceSetup($context->db, $dsConfig, $this->connectors($context), $this->targets($context));
+        $setup = new SourceSetup($context->db, $dsConfig, $this->connectors($context), $this->targets($context), $this->plan($context));
         try {
             $result = $setup->apply($record, $year, $convert);
         } catch (RawSnapshotUnavailable) {
@@ -172,16 +172,17 @@ class SetupAction extends ImportActionBase
     }
 
     /**
-     * Mapy, které jde vypnout, v pořadí konektoru.
+     * Mapy volitelných oblastí plánu převodu, v pořadí konektoru.
      *
      * @param array<string, mixed> $record
      * @return list<MapDefinition>
      */
     private function optionalMaps(array $record, RecordActionContext $context): array
     {
+        $plan = $this->plan($context);
         $maps = array_values(array_filter(
             $this->connectors($context)->get((string) ($record['source_kind'] ?? ''))?->maps() ?? [],
-            static fn (MapDefinition $map): bool => $map->optional,
+            static fn (MapDefinition $map): bool => $plan->area($map->areaId())?->optional ?? false,
         ));
         usort($maps, static fn (MapDefinition $a, MapDefinition $b): int => [$a->order, $a->id] <=> [$b->order, $b->id]);
         return $maps;

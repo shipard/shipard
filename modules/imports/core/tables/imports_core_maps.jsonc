@@ -50,6 +50,21 @@
             "system": true
         },
         {
+            // Oblast plánu převodu, ke které mapa patří (`MapDefinition::areaId()`,
+            // #185 D66, D67). Plní ji `MapStore::ensureMap()` z definice
+            // konektoru — podle ní se dohledá způsob a zámek oblasti bez
+            // konektoru. NULL má jen řádek z doby před oblastmi, do první obnovy.
+            "id": "area",
+            "name": "Area",
+            "name:cs": "Oblast",
+            "name:en": "Area",
+            "type": "varchar",
+            "length": 40,
+            "collation": "utf8mb4_bin",
+            "nullable": true,
+            "system": true
+        },
+        {
             // Cílová tabulka nového Shipardu — má `exchangeKey`.
             "id": "target_table",
             "name": "Target table",

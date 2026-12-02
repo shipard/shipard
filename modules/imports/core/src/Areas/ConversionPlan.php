@@ -6,7 +6,9 @@ namespace Shipard\Module\Imports\Core\Areas;
 
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Config\DataSourceConfig;
+use Shipard\Core\I18n\ConfigLocalizer;
 use Shipard\Core\Server\DataSourceModules;
+use Shipard\Core\Utils\JsoncParser;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
 
 /**
@@ -21,6 +23,8 @@ use Shipard\Module\Imports\Core\Connector\MapDefinition;
 final readonly class ConversionPlan
 {
     public const CFG_ITEM = 'imports.core.conversionPlan';
+    /** Soubor plánu v doplňku — záloha bez zkompilované konfigurace. */
+    private const FILE = __DIR__ . '/../../config/conversionPlan.jsonc';
 
     /** @var list<PlanStep> kroky v pořadí plánu */
     private array $steps;
@@ -83,17 +87,16 @@ final readonly class ConversionPlan
     }
 
     /**
-     * Plán ze zkompilované konfigurace. Bez konfigurace (zdroj dat před
-     * `ds-upgrade`) je plán prázdný.
+     * Plán ze zkompilované konfigurace. Bez ní (zdroj dat před `ds-upgrade`,
+     * příkaz bez konfigurace) se čte soubor doplňku s anglickými názvy —
+     * plán deklaruje převodník sám, takže je k dispozici vždy.
      *
      * @throws \LogicException plán porušuje pravidla mezi kroky a oblastmi
      */
     public static function fromConfig(?ConfigRuntime $config): self
     {
-        $data = $config?->cfgItem(self::CFG_ITEM);
-        if ($data === null) {
-            return self::empty();
-        }
+        $data = $config?->cfgItem(self::CFG_ITEM)
+            ?? ConfigLocalizer::localize(JsoncParser::parseFile(self::FILE), 'en');
         $plan = self::fromArray($data);
         $violations = ConversionPlanRules::structure($plan);
         if ($violations !== []) {

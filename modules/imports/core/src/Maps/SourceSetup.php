@@ -7,6 +7,7 @@ namespace Shipard\Module\Imports\Core\Maps;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\NestedTransaction;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Connector\MapDefinitionRules;
@@ -19,18 +20,22 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotUnavailable;
  * rok a zapnutí nebo vypnutí volitelných map — a hned obnova map pro nové
  * období. Všechno v jedné transakci: když obnova neprojde, nezmění se nic.
  *
- * Volitelná mapa: vypnutá dostane politiku `skip`; zapnutá, která je dnes
+ * Volitelná je mapa volitelné oblasti plánu převodu (D66). Vypnutá dostane politiku `skip`; zapnutá, která je dnes
  * `skip`, se vrátí k výchozí politice konektoru. Jinou politiku, kterou
  * mapě nastavil člověk, zapnutí nemění.
  */
 final class SourceSetup
 {
+    private readonly ConversionPlan $plan;
+
     public function __construct(
         private readonly DataSourceConnection $db,
         private readonly DataSourceConfig $dsConfig,
         private readonly ImportConnectors $connectors,
         private readonly TargetTables $targets,
+        ?ConversionPlan $plan = null,
     ) {
+        $this->plan = $plan ?? ConversionPlan::forDataSource(null, $dsConfig);
     }
 
     /**
@@ -47,14 +52,14 @@ final class SourceSetup
         $sourceId = (int) $source['id'];
         $kind = (string) $source['source_kind'];
         $connector = $this->connectors->get($kind) ?? throw ConnectorMissing::forKind($kind);
-        $violations = MapDefinitionRules::violations($kind, $connector, $this->targets->tables());
+        $violations = MapDefinitionRules::violations($kind, $connector, $this->targets->tables(), $this->plan);
         if ($violations !== []) {
             throw new \LogicException(implode('; ', $violations));
         }
 
         $store = new MapStore($this->db);
         $registry = new RawRegistry($this->db);
-        $refresher = new MapRefresher($this->db, $this->dsConfig, $this->connectors, $this->targets);
+        $refresher = new MapRefresher($this->db, $this->dsConfig, $this->connectors, $this->targets, $this->plan);
 
         return NestedTransaction::run(
             $this->db->getDibiConnection(),
@@ -63,7 +68,8 @@ final class SourceSetup
 
                 foreach ($connector->maps() as $definition) {
                     $map = $store->ensureMap($sourceId, $definition);
-                    if (!$definition->optional || !array_key_exists($definition->id, $convert)) {
+                    $optional = $this->plan->area($definition->areaId())?->optional ?? false;
+                    if (!$optional || !array_key_exists($definition->id, $convert)) {
                         continue;
                     }
                     $skipped = (string) $map['policy'] === MapPolicy::Skip->value;

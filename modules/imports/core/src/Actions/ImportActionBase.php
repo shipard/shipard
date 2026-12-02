@@ -6,6 +6,7 @@ namespace Shipard\Module\Imports\Core\Actions;
 
 use Shipard\Core\RecordAction\RecordAction;
 use Shipard\Core\RecordAction\RecordActionContext;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
@@ -35,6 +36,14 @@ abstract class ImportActionBase implements RecordAction
     protected function jobs(RecordActionContext $context): JobLog
     {
         return JobLog::forDataSource($context->db, $context->dsConfig);
+    }
+
+    /** Plán převodu, jak ho vidí zdroj dat (přepsatelné v testech). */
+    protected function plan(RecordActionContext $context): ConversionPlan
+    {
+        return $context->dsConfig === null
+            ? ConversionPlan::fromConfig($context->config)
+            : ConversionPlan::forDataSource($context->config, $context->dsConfig);
     }
 
     protected function store(RecordActionContext $context): MapStore

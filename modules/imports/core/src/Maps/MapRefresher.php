@@ -9,6 +9,7 @@ use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\NestedTransaction;
 use Shipard\Core\Database\TableDefinition;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
 use Shipard\Module\Imports\Core\Connector\ImportConnector;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
@@ -39,15 +40,20 @@ final class MapRefresher
 {
     private readonly RawRegistry $registry;
     private readonly MapStore $store;
+    private readonly ConversionPlan $plan;
 
     public function __construct(
         private readonly DataSourceConnection $db,
         private readonly DataSourceConfig $dsConfig,
         private readonly ImportConnectors $connectors,
         private readonly TargetTables $targets,
+        ?ConversionPlan $plan = null,
     ) {
         $this->registry = new RawRegistry($db);
         $this->store = new MapStore($db);
+        // Pravidlům map stačí id a tabulky oblastí — bez předaného plánu
+        // se čte plán zdroje dat s anglickými názvy.
+        $this->plan = $plan ?? ConversionPlan::forDataSource(null, $dsConfig);
     }
 
     /**
@@ -62,7 +68,13 @@ final class MapRefresher
         ?ConfigRuntime $config,
         ?array $tables = null,
     ): self {
-        return new self($db, $dsConfig, ImportConnectors::fromConfig($config), TargetTables::forDataSource($db, $dsConfig, $tables));
+        return new self(
+            $db,
+            $dsConfig,
+            ImportConnectors::fromConfig($config),
+            TargetTables::forDataSource($db, $dsConfig, $tables),
+            ConversionPlan::forDataSource($config, $dsConfig),
+        );
     }
 
     /**
@@ -86,7 +98,7 @@ final class MapRefresher
             $kind = (string) $source['source_kind'];
             $connector = $this->connectors->get($kind) ?? throw ConnectorMissing::forKind($kind);
 
-            $violations = MapDefinitionRules::violations($kind, $connector, $this->targets->tables());
+            $violations = MapDefinitionRules::violations($kind, $connector, $this->targets->tables(), $this->plan);
             if ($violations !== []) {
                 throw new \LogicException(implode('; ', $violations));
             }

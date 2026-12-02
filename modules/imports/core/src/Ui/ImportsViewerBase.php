@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Ui;
 
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Maps\MapPolicy;
 use Shipard\Module\Imports\Core\Maps\TargetTables;
@@ -25,6 +26,7 @@ abstract class ImportsViewerBase extends TableViewer
 
     private ?ImportConnectors $connectorRegistry = null;
     private ?TargetTables $targetTables = null;
+    private ?ConversionPlan $conversionPlan = null;
 
     /** Jen Otevřít — řádky zakládá načtení snímku a obnova map. */
     public function getToolbarActions(?array $selectedRow): array
@@ -47,6 +49,12 @@ abstract class ImportsViewerBase extends TableViewer
         return $this->connectorRegistry ??= ImportConnectors::fromConfig($this->config);
     }
 
+    /** Plán převodu (názvy v jazyce uživatele). */
+    protected function plan(): ConversionPlan
+    {
+        return $this->conversionPlan ??= ConversionPlan::fromConfig($this->config);
+    }
+
     protected function targets(): TargetTables
     {
         return $this->targetTables ??= new TargetTables($this->db, $this->tables);
@@ -59,15 +67,16 @@ abstract class ImportsViewerBase extends TableViewer
     }
 
     /**
-     * Politika mapy pro člověka. Volitelná mapa (`MapDefinition::$optional`)
-     * s politikou `skip` je **vypnutá** v úvodním nastavení (D41).
+     * Politika mapy pro člověka. Mapa volitelné oblasti plánu převodu
+     * s politikou `skip` je **vypnutá** — oblast se nepřevádí (D66, D67).
      *
      * @param array<string, mixed> $map řádek mapy
      */
     protected function policyLabel(string $kind, array $map): string
     {
         $policy = (string) ($map['policy'] ?? '');
-        if ($policy === MapPolicy::Skip->value && ($this->connectors()->map($kind, (string) $map['map_id'])?->optional ?? false)) {
+        $definition = $this->connectors()->map($kind, (string) $map['map_id']);
+        if ($policy === MapPolicy::Skip->value && $definition !== null && ($this->plan()->area($definition->areaId())?->optional ?? false)) {
             return $this->text('policy.off', 'off');
         }
         return $this->enumLabel(self::POLICIES_CFG_ITEM, $policy);

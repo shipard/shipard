@@ -65,8 +65,8 @@ final class MapStore
 
     /**
      * Založí řádek mapy s výchozí politikou konektoru, nebo existujícímu
-     * srovná cílovou tabulku. Politiku a výchozí cíl existující mapy
-     * nemění — to je rozhodnutí člověka.
+     * srovná cílovou tabulku a oblast plánu převodu. Politiku a výchozí cíl
+     * existující mapy nemění — to je rozhodnutí člověka.
      *
      * @return array<string, mixed>
      */
@@ -74,22 +74,17 @@ final class MapStore
     {
         $now = new \DateTimeImmutable();
         $map = $this->findMap($sourceId, $definition->id);
+        $declared = ['target_table' => $definition->targetTable, 'area' => $definition->areaId()];
         if ($map === null) {
-            $this->db->insertRow(self::MAPS, [
+            $this->db->insertRow(self::MAPS, $declared + [
                 'source' => $sourceId,
                 'map_id' => $definition->id,
-                'target_table' => $definition->targetTable,
                 'policy' => $definition->defaultPolicy->value,
                 'created' => $now,
                 'updated' => $now,
             ]);
-        } elseif ((string) $map['target_table'] !== $definition->targetTable) {
-            $this->db->updateWhere(
-                self::MAPS,
-                ['target_table' => $definition->targetTable, 'updated' => $now],
-                '[id] = %i',
-                (int) $map['id'],
-            );
+        } elseif ((string) $map['target_table'] !== $declared['target_table'] || (string) ($map['area'] ?? '') !== $declared['area']) {
+            $this->db->updateWhere(self::MAPS, $declared + ['updated' => $now], '[id] = %i', (int) $map['id']);
         } else {
             return $map;
         }

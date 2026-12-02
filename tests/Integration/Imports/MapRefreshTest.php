@@ -44,6 +44,8 @@ class MapRefreshTest extends ImportMapsTestCase
 
         $map = $this->map(self::CC);
         $this->assertSame('economy_codebooks_cost_centers', $map['target_table']);
+        // Oblast plánu převodu — výchozí je id mapy (#185 D66).
+        $this->assertSame('costCenters', $map['area']);
         $this->assertSame('block', $map['policy']);
         $this->assertNull($map['period_from']);
         $this->assertNotNull($map['refreshed_at']);

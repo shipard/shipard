@@ -10,6 +10,10 @@ use Shipard\Module\Imports\Core\Maps\MapPolicy;
  * Definice mapy, kterou zdroj má (#185 task U2): co se mapuje, do které
  * tabulky nového Shipardu a jak se mapa po založení chová. Jestli cílová
  * tabulka existuje a má přirozený klíč, hlídá {@see MapDefinitionRules}.
+ *
+ * Mapa patří k **oblasti plánu převodu** (D66, D67): oblast je jednotka
+ * převodu se způsobem plnění a zámkem Hotovo. Jestli jde oblast
+ * nepřevádět, říká plán (`optional` oblasti), ne mapa.
  */
 final readonly class MapDefinition
 {
@@ -22,8 +26,8 @@ final readonly class MapDefinition
      * @param string $targetTable tabulka s `exchangeKey`
      * @param bool $canCreate smí schválení položky založit záznam v cíli (D35)
      * @param bool $proposeCreate navrhovat „založit“ u hodnot bez shody
-     * @param bool $optional mapu jde v úvodním nastavení vypnout (D41) —
-     *        typicky dimenze: střediska, zakázky, projekty
+     * @param string|null $area id oblasti plánu převodu, ke které se mapa
+     *        připojuje; výchozí je id mapy ({@see areaId()})
      */
     public function __construct(
         public string $id,
@@ -34,7 +38,7 @@ final readonly class MapDefinition
         public MapPolicy $defaultPolicy = MapPolicy::Block,
         public bool $canCreate = false,
         public bool $proposeCreate = false,
-        public bool $optional = false,
+        public ?string $area = null,
     ) {
         if (preg_match(self::ID_PATTERN, $id) !== 1 || strlen($id) > self::ID_MAX_LENGTH) {
             throw new \InvalidArgumentException("Map id '{$id}' must be an identifier of at most " . self::ID_MAX_LENGTH . ' characters');
@@ -48,6 +52,15 @@ final readonly class MapDefinition
         if ($proposeCreate && !$canCreate) {
             throw new \InvalidArgumentException("Map '{$id}': proposeCreate requires canCreate");
         }
+        if ($area !== null && (preg_match(self::ID_PATTERN, $area) !== 1 || strlen($area) > self::ID_MAX_LENGTH)) {
+            throw new \InvalidArgumentException("Map '{$id}': area '{$area}' must be an identifier of at most " . self::ID_MAX_LENGTH . ' characters');
+        }
+    }
+
+    /** Oblast plánu převodu, ke které mapa patří. */
+    public function areaId(): string
+    {
+        return $this->area ?? $this->id;
     }
 
     /** Název v jazyce uživatele: požadovaný → `en` → záložní. */
