@@ -585,7 +585,13 @@ class RestartJobTest extends ImportMapsTestCase
         $this->assertSame("DROP TABLE IF EXISTS `base_persons_persons`, `docs_core_heads`\n", (string) file_get_contents($marker));
         $this->assertNotContains(null, $this->refreshedAt());
 
-        // Výpis procesu skončil v souboru vedle logu.
+        // Výpis procesu skončil v souboru vedle logu — poslední řádek proces
+        // píše až po zápisu výsledku úlohy, proto se na něj chvíli čeká.
+        $deadline = microtime(true) + 10.0;
+        while (!str_contains($log, 'Start over complete.') && microtime(true) < $deadline) {
+            usleep(50_000);
+            $log = (string) @file_get_contents($this->dsPath . '/imports-jobs.log');
+        }
         $this->assertStringContainsString('Start over complete.', $log);
         // Po konci úlohy se akce nabízí znovu.
         $this->assertTrue($action->available(RawRegistry::SOURCES, $record, $this->context($config)));

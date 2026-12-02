@@ -8,7 +8,9 @@ a převodní můstek účtů jako report (D43; zadání
 `tasks/import-account-bridge.md`), režim převodu zdroje dat a akce Začít
 znovu (D65, D71, D72; zadání `tasks/import-conversion-mode.md`, § 8), plán
 kroků s oblastmi a akce Převést (D66–D68, D72, D75; zadání
-`tasks/import-areas.md`, § 6a). Žije
+`tasks/import-areas.md`, § 6a), závislé záznamy oblasti a rozhodnutí
+fiskálních roků z prvního převáděného roku (D67, D72; zadání
+`tasks/import-area-children.md`, § 2, § 5, § 6a). Žije
 v doplňku `imports.core` ([README](../modules/imports/core/README.md)).
 
 Surová vrstva drží snímek cizího systému. Převodník říká, **kam která hodnota
@@ -106,6 +108,21 @@ obnovuje a rozhoduje jako dřív, jen se nepřevádí.
 | `stats` | `SourceStats`: `count`, `amount`, `firstUse`, `lastUse` **v období**; `countTotal`, `lastUseTotal` za celou historii |
 | `sameCodeCandidate` | hodnota přirozeného klíče cíle, kterou by měl stejný kód, nebo `null` |
 | `createValues` | hodnoty sloupců cílové tabulky pro „založit v cíli“ včetně sloupce přirozeného klíče; jen u map s `canCreate` |
+| `createChildren` | **závislé záznamy** hodnoty (etapa 3b): `tabulka → [{key, values}]` — řádky závislých tabulek oblasti, které se zakládají a srovnávají s nadřazeným záznamem (měsíce fiskálního roku). Jen s `createValues` |
+| `createBlocked` | text pro člověka, **proč hodnotu založit nejde**, přestože by měla (rok s neúplnými měsíci). Pak jsou `createValues` i `createChildren` `null` |
+
+**Závislé záznamy** (`createChildren`, § 6a). Konstruktor `SourceValue`
+hlídá tvar, `Connector\SourceChildrenRules` proti plánu a definicím tabulek
+a obnova map jedinečnost klíčů; porušení je `LogicException` obnovy:
+
+- tabulka musí být závislou tabulkou oblasti mapy (`children` v plánu),
+- `key` řádku má 1–60 znaků a je **jedinečný v tabulce přes celou mapu** —
+  stane se `source_ref` řádku,
+- `values` jsou sloupce závislé tabulky **bez** `id`, sloupce vazby na
+  nadřazený záznam (`foreignKey`) a sloupců původu — ty doplní převodník,
+- hodnoty v kanonickém tvaru, jak je uloží Document třída tabulky (datum
+  `Y-m-d`), jinak Převést skončí nálezem `convert.unsettled`,
+- pořadí řádků je pořadí založení.
 
 **`ImportPeriod`** = od začátku prvního převáděného roku do data snímku;
 bez zvoleného roku celá historie (`from === null`).
@@ -181,9 +198,11 @@ formulář zapisuje jen `Maps\MapStore`, evidenci oblastí
 | `action` | `map` / `create` / `skip`; `NULL` u nezmapované položky. Schválené „založit“ zůstává `create` (D68) |
 | `target_ref` | cíl akce `map`, reference `@klíč`; u `create` prázdný — záznam se dohledá podle původu |
 | `state` | `unmapped` / `proposed` / `approved` |
-| `proposed_by` | `sameCode` / `unused` / `create` / `ai` / `user` |
+| `proposed_by` | `sameCode` / `unused` / `create` / `ai` / `user` / `firstYear` (rozhodnutí odvozené z prvního převáděného roku, § 5) |
 | `reason` | volný text důvodu (AI); heuristiky ho nechávají prázdný |
 | `same_code_candidate`, `create_values` | podklady návrhů z poslední obnovy |
+| `create_children` | JSON závislých záznamů z poslední obnovy (`tabulka → [{key, values}]`); jen s `create_values`, tabulka bez řádků se neukládá |
+| `create_blocked` | text konektoru, proč hodnotu založit nejde (do 200 znaků) |
 | `approved_by`, `approved_at` | kdo a kdy schválil |
 
 Na zdroji převodu (`imports_core_sources`) přibyly `first_fiscal_year` (klíč
@@ -235,7 +254,9 @@ zdroji převodu. Běží synchronně.
    - existující → aktualizuje popis, statistiku, `used_in_period`,
      podklady návrhů a `present = 1`,
    - **rozhodnutí se nepřepisuje** (`ProposalRules::isDecided()`): položka
-     ve stavu `approved` a položka s `proposed_by` `user` nebo `ai`,
+     ve stavu `approved` a položka s `proposed_by` `user` nebo `ai` —
+     s výjimkou map, o jejichž položkách rozhoduje první převáděný rok
+     (níže),
    - položka, která ve snímku chybí → `present = 0`. Nemaže se.
 4. Mapa s politikou `skip` se obnovuje také, jen bez návrhů.
 5. Výsledek (`RefreshResult`) nese po mapách počty nových, aktualizovaných
@@ -248,6 +269,31 @@ zamčené oblasti (§ 6a) — zapisuje mimo dokument a smí přinést nové polo
 Jednorázově obnova vrací položky, které schválení „založit“ před D68
 přepsalo na `map` s cílem (`MapStore::revertLegacyCreates()`), zpět na
 schválené `create` bez cíle. Po etapě 3a se volání smaže.
+
+### Rozhodnutí z prvního převáděného roku
+
+Oblast s `"decisions": "firstYear"` v plánu (§ 6a — dnes fiskální roky)
+člověk po položkách neschvaluje. Položkám její mapy **zapisuje rozhodnutí
+obnova** podle `Maps\FirstYearDecisions` — čistá funkce nad klíčem položky,
+`fiscalYears()` konektoru a `convert_from` zdroje:
+
+| Položka | Rozhodnutí |
+|---------|------------|
+| rok, jehož začátek ≥ `convert_from` | schválené `create` |
+| dřívější rok | schválené `skip` |
+| klíč, který `fiscalYears()` nezná | schválené `skip` |
+| první rok není zvolený | `unmapped` — oblast je `toDecide`, Další krok radí Úvodní nastavení |
+
+- Navrhovatel je `firstYear`; `approved_by` a `approved_at` zůstávají
+  prázdné — nikdo je neschválil.
+- Platí i pro položku, která ve snímku chybí, a **přepíše dřívější
+  rozhodnutí člověka**.
+- Rok se schváleným `create`, kterému konektor dal `createBlocked`, je
+  **nález** plánu převodu (§ 6a), ne tiché vynechání.
+- **U zamčené oblasti se rozhodnutí nemění**; nová položka zůstane bez
+  rozhodnutí.
+- Počítá se při každé obnově — tedy i se změnou prvního roku (Úvodní
+  nastavení, formulář zdroje), která obnovu spouští.
 
 ### Návrhy
 
@@ -290,15 +336,23 @@ Akce záznamu (`recordActions`, `admin: true`), služba `Maps\EntryDecisions`:
 Hromadná schválení na mapě i na zdroji jsou **tytéž třídy**
 (`Actions\ApproveProposalsAction` a potomci) deklarované nad oběma
 tabulkami; rozsah říká tabulka záznamu. Na zdroji se vynechají mapy
-s politikou `skip`, mapy zamčených oblastí a položky, které v aktivním
-snímku chybí (`MapStore::pendingBySource()`). Akce se nabízí, jen když má
-co dělat.
+s politikou `skip`, mapy s položkami jen ke čtení a položky, které
+v aktivním snímku chybí (`MapStore::pendingBySource()`). Akce se nabízí,
+jen když má co dělat.
 
-**Položky mapy zamčené oblasti** (Hotovo, § 6a) jdou jen číst: akce položek
-se nenabízejí a `EntryDecisions` je odmítne (`entry.locked`), formulář
-položky zamyká `Maps\MapEntryLockProvider` (`documentLockProviders` — chyba
-`_form` s kódem `locked`) a hromadná schválení mapu vynechají. Které mapy
-jsou zamčené, říká jeden dotaz `MapStore::lockedMapIds()`.
+**Položky jen ke čtení** má mapa ze dvou důvodů (`MapStore::readOnlyMaps()`
+/ `readOnlyReason()` — jeden dotaz a plán převodu; zámek má přednost):
+
+| Důvod | Kdy | Text |
+|-------|-----|------|
+| `locked` | oblast mapy je označená Hotovo (§ 6a) | `entry.locked` |
+| `derived` | o položkách rozhoduje plán (`decisions`, § 5) — fiskální roky | `entry.derived`: „O převodu roků rozhoduje první převáděný rok (Úvodní nastavení).“ |
+
+U takové mapy se akce položek nenabízejí a `EntryDecisions` je odmítne,
+formulář položky zamyká `Maps\MapEntryLockProvider`
+(`documentLockProviders` — chyba `_form` s kódem `locked`, formulář jde jen
+zobrazit) a hromadná schválení mapu vynechají. Detail mapy i položky to
+řekne upozorněním.
 
 **Ruční cíl** se zadává ve formuláři položky (`Maps\MapEntryDocument`).
 Změna akce nebo cíle položku rovnou schválí (`proposed_by = user`) — i akce
@@ -369,12 +423,23 @@ konektoru.
   způsob „nepřevádí se“), `requiresModules` (bez těchto modulů se oblast
   nezobrazí; krok bez zobrazených oblastí také ne —
   `ConversionPlan::forDataSource()` nad aktivními moduly zdroje dat).
+- **Závislé tabulky** oblasti (`children: [{table, foreignKey}]`,
+  `Areas\PlanChild`, etapa 3b): řádky, které patří nadřazenému záznamu
+  oblasti a zakládají se s ním. Dnes měsíce fiskálního roku
+  (`economy_codebooks_fiscal_months`, `fiscal_year`). Řádky dodává konektor
+  (`SourceValue::$createChildren`, § 2).
+- **Kdo rozhoduje o položkách** (`decisions`): `"firstYear"` = první
+  převáděný rok místo člověka (§ 5); bez pole člověk. Nejvýš jedna oblast
+  plánu.
 - **Plán deklaruje jádro převodníku**; moduly ani konektory kroky
   nepřidávají. Další oblasti přibývají s etapami.
 - Pravidla `Areas\ConversionPlanRules`: jedinečná id kroků a oblastí,
   `requires` jen na existující kroky a bez cyklu, cílová tabulka existuje,
-  má `exchangeKey` a **umí nést původ záznamu** (D70). Plán s porušeným
-  pravidlem se nenačte; všechna pravidla hlídá test nad cfgItemem.
+  má `exchangeKey` a **umí nést původ záznamu** (D70). Závislá tabulka
+  je v oblasti nejvýš jednou a není tabulkou oblasti, existuje, **umí nést
+  původ**, má Document třídu a její `foreignKey` je sloupec s referencí na
+  tabulku oblasti. Plán s porušeným pravidlem se nenačte; všechna pravidla
+  hlídá test nad cfgItemem.
 
 ### Evidence oblastí a způsob (D67)
 
@@ -420,17 +485,17 @@ navíc jeden dotaz na evidenci oblastí a dva na každou oblast ve způsobu
 | Stav oblasti (`AreaState`) | Kdy |
 |----------------------------|-----|
 | `undecided` | způsob není zvolený |
-| `ready` | způsob `manual` nebo `skip`; u `source` plán převodu nemá co zapsat |
+| `ready` | způsob `manual` nebo `skip`; u `source` plán převodu nemá co zapsat ani žádný nález |
 | `stale` | `source` a mapa chybí nebo není aktuální (§ 7) — i u zamčené oblasti |
 | `toDecide` | `source` a položky mapy čekají na rozhodnutí |
-| `toConvert` | `source`, rozhodnuto, ale cíl rozhodnutím neodpovídá (i konflikt) |
+| `toConvert` | `source`, rozhodnuto, ale cíl rozhodnutím neodpovídá — i nález (konflikt, blokovaný záznam, závislý záznam, který ve zdroji zmizel) |
 | `lockedToConvert` | zamčená oblast ve způsobu `source`, jejíž cíl rozhodnutím neodpovídá — „Hotovo, k převedení“ |
 | `done` | zamčená oblast (Hotovo): způsob `manual` nebo `skip`, u `source` cíl odpovídá rozhodnutím |
 
 **Hotovo zamyká rozhodnutí, ne převod** (D67, D72). Zamčená oblast ve
 způsobu `source` je `done`, jen dokud plán převodu oblasti nemá co založit,
-aktualizovat, archivovat ani obnovit a nemá konflikt
-(`AreaDiff::isSettled()`). Po Začít znovu je cíl prázdný, takže zamčené
+aktualizovat, archivovat ani obnovit — u záznamů oblasti ani u závislých —
+a nemá nález (`AreaDiff::isSettled()`). Po Začít znovu je cíl prázdný, takže zamčené
 oblasti jsou `lockedToConvert`, dokud je Převést nepostaví znovu. Položky
 k rozhodnutí, které přinesl nový snímek, zamčenou oblast z `done`
 nevyhodí — o nich se rozhoduje až po odemčení.
@@ -446,8 +511,9 @@ a `stepStates` (hlídané proti enumům).
 ### Plán převodu oblasti
 
 `Areas\AreaDiff` — čistý výpočet nad položkami mapy a řádky cílové tabulky
-(`AreaDiffReader`: jeden dotaz na položky a jeden na cíl — řádky s původem
-druhu zdroje a řádky, které drží klíč některého schváleného „založit“).
+(`AreaDiffReader`: jeden dotaz na položky, jeden na cíl — řádky s původem
+druhu zdroje a řádky, které drží klíč některého schváleného „založit“ —
+a jeden na každou závislou tabulku oblasti).
 
 | Skupina (`AreaDiffGroup`) | Kdy |
 |---------------------------|-----|
@@ -458,13 +524,27 @@ druhu zdroje a řádky, které drží klíč některého schváleného „založ
 | `restore` | schválené „založit“, řádek s původem je v archivu nebo v koši |
 | `conflict` | klíč drží řádek bez původu této položky (`keyTaken`), řádek s původem má jiný klíč (`keyChanged`), konektor nedal hodnoty (`noValues`) |
 | `unchanged` | řádek odpovídá |
+| `blocked` | schválené „založit“, kterému konektor dal `create_blocked` — nález s textem konektoru; existující řádek s původem se nemění |
+| `childCreate` | závislý řádek zdroje, který pod nadřazeným záznamem v cíli není |
+| `childUpdate` | závislý řádek v cíli je a liší se od hodnot konektoru |
+| `childGone` | závislý řádek v cíli s původem, který zdroj už nedodává — **nález**, převod ho nemaže |
 
 - Páruje se **podle původu**, nikdy podle klíče — řádek bez původu patří
   lidem a převodník ho nemění.
 - **Klíč se nikdy nemění.** Řádek s původem a jiným klíčem je konflikt.
 - Řádek s původem **v koši** se bere jako archivovaný: jeho klíč dál drží
   unikátní index, takže se obnovuje, nezakládá znovu.
-- `AreaDiff::isSettled()` = žádná operace ani konflikt.
+- **Závislé řádky** se srovnávají u nadřazeného záznamu, který se zakládá,
+  aktualizuje, obnovuje nebo je beze změny. Párují se podle `source_ref`
+  **jen pod svým nadřazeným záznamem**: řádek s tímtéž klíčem pod jiným
+  záznamem je pod novým „založit“ a pod starým „chybí ve zdroji“. Závislý
+  řádek bez původu (založený ručně) převod nevidí. Položka plánu nese klíč
+  a název nadřazené hodnoty a k nim tabulku a klíč závislého řádku.
+- **Nálezy** (`AreaDiffGroup::findings()`): `conflict`, `blocked`,
+  `childGone`. Oblast nevracejí — zbytek se zapíše — ale drží ji mimo
+  `ready` / `done`.
+- `AreaDiff::isSettled()` = žádná operace ani nález;
+  `AreaDiff::childCounts()` dává počty závislých skupin po tabulkách.
 
 ### Převést (D68, D72)
 
@@ -481,9 +561,18 @@ Je to **jediné místo, kde převodník zapisuje do tabulek nastavení**
   (`DocStateConfig::isTransitionAllowed()`): archivace do stavu archivu,
   obnova typicky `70 → 80 → 40` (dvě uložení v téže transakci) a zároveň
   srovná hodnoty. Tabulka bez stavu archivu nebo bez cesty = nález.
-- **Oblast je jedna transakce.** Selže-li zápis kteréhokoli řádku, vrátí se
-  celá oblast a výsledek nese nálezy všech řádků, které selhaly. Konflikt
-  oblast nevrací — zapíše se zbytek a oblast zůstane `toConvert`.
+- **Závislé záznamy** (etapa 3b) se zapisují po nadřazených, v téže
+  transakci a cestou Document třídy závislé tabulky: nejdřív aktualizace,
+  pak nové řádky v pořadí konektoru — sloupec vazby = id nadřazeného
+  záznamu (u nově založeného z výsledku uložení), původ `import.<druh>`
+  + klíč řádku; tabulka se stavy dostane řádek rovnou V pořádku. Co
+  hodnoty konektoru nenesou, převod nenastavuje ani nemění (zámek měsíce).
+  Závislý řádek, který ve zdroji zmizel, převod **nemaže** — je to nález
+  a smaže ho člověk.
+- **Oblast je jedna transakce.** Selže-li zápis kteréhokoli řádku —
+  i závislého —, vrátí se celá oblast a výsledek nese nálezy všech řádků,
+  které selhaly. Nález plánu (konflikt, blokovaný záznam, zmizelý závislý
+  řádek) oblast nevrací — zapíše se zbytek a oblast zůstane `toConvert`.
 - Po zápisu konvertor ověří, že je plán oblasti prázdný. Zbytek znamená, že
   Document třída hodnotu při uložení přepsala (normalizace): nález
   `convert.unsettled` — konektor má dodat hodnoty v kanonickém tvaru.
@@ -521,7 +610,12 @@ Pravidla `Areas\AreaLockRules`, služba `Areas\AreaLocks`, akce
 `Actions\LockAreaAction` a `UnlockAreaAction`.
 
 - **Hotovo** jde jen u oblasti ve stavu `ready` v odemčeném kroku. Zapíše
-  `locked`, kdo a kdy.
+  `locked`, kdo a kdy. Oblast s nálezem `ready` není — blokovaný rok nebo
+  měsíc, který ve zdroji zmizel, je třeba nejdřív vyřešit.
+- **První převáděný rok** nejde změnit, dokud je zamčená oblast, o jejíchž
+  položkách rozhoduje (`AreaLocks::guardFirstYearChange()`, pravidlo
+  `firstYearLocked`) — Úvodní nastavení i formulář zdroje změnu odmítnou
+  s radou oblast odemknout.
 - **Zamčená oblast** nemění způsob a položky její mapy jdou jen číst
   (§ 6). Převést ji jde — zámek drží rozhodnutí, ne cíl (výše).
 - **Odemknout** jde jen tehdy, když žádná oblast v krocích, které na kroku
@@ -573,7 +667,7 @@ s diagnostikou a AI.
 | Tab | Obsah |
 |-----|-------|
 | Přehled | jedno upozornění **Další krok** a souhrn: snímek (čas snímku, načtení, tabulky, řádky, velikost), přílohy (stav, čas kontroly), tajemství (vymazané sloupce a tabulky, nebo „neproběhlo“; počet podezřelých sloupců), konektor (druh, „chybí konektor“), přenos (druh přenosu a vzdálený server podle párování v `main.json`, nebo „ruční načtení“), **poslední úloha** (druh a režim, stav, kdo, začátek, trvání a výsledek nebo hláška chyby), období (první rok, `convert_from` → konec snímku), mapy (počet, poslední obnova) |
-| Kroky | jen u otevřeného zdroje: upozornění na hotové oblasti k převedení a na nové hodnoty v hotových oblastech; kroky plánu v pořadí, každý nadpisem se stavem a tabulkou oblastí — způsob, stav, počty plánu převodu (k rozhodnutí, založit, aktualizovat, archivovat, obnovit, konflikty), kdy byla oblast převedená, kdo a kdy ji označil Hotovo; název oblasti je odkaz do vieweru oblastí |
+| Kroky | jen u otevřeného zdroje: upozornění na hotové oblasti k převedení a na nové hodnoty v hotových oblastech; kroky plánu v pořadí, každý nadpisem se stavem a tabulkou oblastí — způsob, stav, počty plánu převodu (k rozhodnutí, založit, aktualizovat, archivovat, obnovit, nálezy), závislé záznamy jednou větou po tabulkách („Fiskální měsíce: založit 34“), kdy byla oblast převedená, kdo a kdy ji označil Hotovo; název oblasti je odkaz do vieweru oblastí |
 | Roky | roky zdroje z `fiscalYears()`: název, od–do, počet dokladů, „Převádí se“ (ano od prvního roku dál); první převáděný rok jako štítek nad tabulkou, nepřeváděné roky tlumeně |
 | Mapy | řádek na mapu: název, cílová tabulka, politika, počty (celkem, nezmapováno, navrženo s rozpadem podle druhu návrhu, schváleno, nepřevádět, chybí ve snímku), čas obnovy |
 | Snímky | historie načtení |
@@ -660,13 +754,13 @@ Viewer `imports.core.areas` (`Ui\AreasViewer`) nad `imports_core_areas`,
 jen pro správce. Seznam jsou oblasti plánu zdroje dat **v pořadí plánu**
 (jedna stránka, hledání podle názvu oblasti a kroku): krok, způsob, stav
 („Hotovo, k převedení“ varovně), počty „k rozhodnutí • k zápisu •
-konflikty“ a štítek nových hodnot.
+nálezy“ a štítek nových hodnot.
 
 | Část detailu | Obsah |
 |--------------|-------|
 | hlavička | název oblasti, podtitul krok, štítek = stav oblasti |
-| Přehled | stav kroku, způsob a kdo a kdy ho zvolil, cílová tabulka, volitelnost, mapa a čas její obnovy, kdy byla oblast převedená, kdo a kdy ji označil Hotovo; upozornění (zdroj dat nemá právě jeden otevřený zdroj, krok čeká na předchozí, nové hodnoty v hotové oblasti, hotová oblast k převedení — s konfliktem rada odemknout —, neaktuální mapa i u zamčené oblasti, konektor nemá mapu) |
-| Plán převodu | jen u oblasti ve způsobu `source` s aktuální mapou: souhrn počtů skupin a prvních 20 řádků každé neprázdné skupiny (klíč ve zdroji, název, poznámka — důvod konfliktu, měněné sloupce, klíč v cíli); řádky beze změny jen počtem |
+| Přehled | stav kroku, způsob a kdo a kdy ho zvolil, cílová tabulka, volitelnost, mapa a čas její obnovy, kdy byla oblast převedená, kdo a kdy ji označil Hotovo; upozornění (zdroj dat nemá právě jeden otevřený zdroj, krok čeká na předchozí, nové hodnoty v hotové oblasti, hotová oblast k převedení — s konfliktem rada odemknout —, nálezy, které Převést nevyřeší, o položkách rozhoduje první převáděný rok, neaktuální mapa i u zamčené oblasti, konektor nemá mapu) |
+| Plán převodu | jen u oblasti ve způsobu `source` s aktuální mapou: souhrn počtů skupin, počty závislých záznamů po tabulkách a prvních 20 řádků každé neprázdné skupiny (klíč ve zdroji, název, poznámka — důvod konfliktu nebo blokace, měněné sloupce, klíč v cíli, u závislého řádku tabulka a klíč); řádky beze změny jen počtem |
 | akce | **Otevřít položky** (`open_viewer` na `imports.core.mapEntries` s filtrem mapy) a akce záznamu **Způsob**, **Převést**, **Hotovo**, **Odemknout** (§ 6a) |
 
 Stav plánu čte viewer jednou na odpověď nad jediným otevřeným zdrojem
@@ -719,6 +813,12 @@ Provedení (`Maps\SourceSetup`) běží v **jedné transakci**:
 3. obnoví mapy (`MapRefresher`) pro nové období.
 
 Když obnova selže, nezmění se nic. Výsledek akce je krátký souhrn obnovy.
+
+**Rok rozhoduje i o fiskálních rocích** (etapa 3b, § 5): obnova z něj
+odvodí, které roky se založí. Dokud je oblast fiskálních roků označená
+Hotovo, **jiný rok zvolit nejde** — akce i formulář zdroje změnu odmítnou
+(„První převáděný rok nejde změnit, dokud je oblast … označená jako
+hotová…“); stejný rok projde a jen obnoví mapy.
 Akce se nabízí jen zdroji s konektorem a aktivním snímkem — co chybí, říká
 Další krok. Hlavní tlačítko detailu sleduje další krok: Úvodní nastavení,
 dokud rok není zvolený, potom Obnovit mapy a pak oblast, na které převod
@@ -954,7 +1054,10 @@ Záznamy, které převod nezaložil (ručně plněné oblasti, cíle akce `map` 
   nad syntetickými plány i nad cfgItemem (`Areas/ConversionPlanTest`),
   pravidla způsobů, stavy oblastí a kroků — i zamčené oblasti ve všech
   kombinacích (`Areas/AreaStateTest`) — a všechny skupiny plánu převodu
-  (`Areas/AreaDiffTest` a další), pravidla Převést se zamčenou oblastí
+  včetně závislých řádků a blokace (`Areas/AreaDiffTest` a další),
+  kontrakt závislých záznamů (`Connector/SourceValueTest`,
+  `SourceChildrenRulesTest`), rozhodnutí z prvního roku
+  (`Maps/FirstYearDecisionsTest`), pravidla Převést se zamčenou oblastí
   (`Areas/AreaConvertRulesTest`), pravidla Hotovo a Odemknout
   (`Areas/AreaLockRulesTest`), pravidla návrhů, pořadí
   dalšího kroku včetně oblasti plánu, jedné a více hotových oblastí
@@ -972,7 +1075,13 @@ Záznamy, které převod nezaložil (ručně plněné oblasti, cíle akce `map` 
   snímku — aktualizace, archivace a obnova se stejným id — konflikt,
   vrácení oblasti při chybě validace, `--dry-run`, celý zamčený plán
   s prázdným cílem postavený jedním Převést vše a oblast s chybou, která
-  nechá navazující krok zamčený), `RestartJobTest` (Začít znovu s falešným
+  nechá navazující krok zamčený), `AreaChildrenTest` (roky s měsíci
+  a původem, druhý snímek — změněný a přidaný měsíc se stejnými id,
+  zmizelý jako nález —, blokovaný rok, vrácení oblasti při chybě měsíce,
+  zamčené roky bez měsíců doplněné Převést vše), `FirstYearDecisionsTest`
+  (úvodní nastavení odvodí rozhodnutí, změna roku je přepočítá a přepíše
+  rozhodnutí člověka, zamčená oblast rozhodnutí drží a jiný rok odmítne
+  akce i formulář, položky roků jen ke čtení), `RestartJobTest` (Začít znovu s falešným
   resetem: fáze až po `convert`, počty po oblastech v souhrnu,
   `--no-convert`, nález převodu jako varování), `AreaLocksTest`
   (průchod plánem akcemi, odemykání odzadu, položky zamčené oblasti jen ke

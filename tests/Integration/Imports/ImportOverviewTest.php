@@ -304,10 +304,55 @@ class ImportOverviewTest extends ImportMapsTestCase
         $this->assertNotSame('', $setup['rows'][0]['locked']);
         $accounts = $chart['rows'][0];
         $this->assertSame(
-            ['Ze zdroje', 'K rozhodnutí', '4', '2', '0', '0'],
-            [$accounts['mode'], $accounts['state'], $accounts['toDecide'], $accounts['create'], $accounts['update'], $accounts['conflict']],
+            ['Ze zdroje', 'K rozhodnutí', '4', '2', '0', '0', ''],
+            [$accounts['mode'], $accounts['state'], $accounts['toDecide'], $accounts['create'], $accounts['update'], $accounts['findings'], $accounts['children']],
         );
         $this->assertSame(['', ''], [$accounts['converted'], $accounts['locked']]);
+    }
+
+    /** Závislé záznamy a nálezy oblasti fiskálních roků (etapa 3b): tab Kroky a detail oblasti. */
+    public function testFiscalYearsShowTheirMonthsAndFindings(): void
+    {
+        $this->loadSnapshot();
+        // První rok 2022 má měsíce neúplné — konektor ho blokuje.
+        $this->chooseYear('2022', '2022-01-01');
+        $this->ensureAreas();
+        $this->setMode(self::FY, AreaMode::Source);
+        $this->refresher()->refresh($this->code);
+
+        $row = $this->blocks($this->tab($this->detail(), 'steps'), 'table')[0]['rows'][0];
+        $this->assertSame(
+            ['K převedení', '2', '1', 'Fiskální měsíce: založit 34'],
+            [$row['state'], $row['create'], $row['findings'], $row['children']],
+        );
+
+        $detail = $this->areasViewer()->renderDetail((int) $this->area(self::FY)['id']);
+        $notices = array_column($this->blocks($this->tab($detail, 'overview'), 'notice'), 'text');
+        $this->assertContains('Oblast má nálezy (1), které Převést nevyřeší — dokud trvají, nejde označit Hotovo. Podívej se do plánu převodu.', $notices);
+        $this->assertContains('O převodu roků rozhoduje první převáděný rok (Úvodní nastavení).', $notices);
+
+        $plan = $this->tab($detail, 'plan');
+        $groups = $this->block($plan, 'properties')['groups'];
+        $summary = array_column($groups[0]['items'], 'value', 'label');
+        $this->assertSame(['2', '1'], [$summary['Založit'], $summary['Blokováno']]);
+        $this->assertSame('Fiskální měsíce', $groups[1]['title']);
+        $this->assertSame(
+            ['Závislé záznamy — založit' => '34', 'Závislé záznamy — aktualizovat' => '0', 'Závislé záznamy — chybí ve zdroji' => '0'],
+            array_column($groups[1]['items'], 'value', 'label'),
+        );
+        $this->assertSame(
+            ['Založit: 2', 'Závislé záznamy — založit: 34', 'Blokováno: 1'],
+            array_column($this->blocks($plan, 'heading'), 'text'),
+        );
+        [, $months, $blocked] = $this->blocks($plan, 'table');
+        // Závislý řádek se vypisuje u svého roku, s tabulkou a klíčem.
+        $this->assertSame(['2023', 'Fiskální měsíce: ' . $this->prefix . '2023-O'], [$months['rows'][0]['key'], $months['rows'][0]['note']]);
+        $this->assertSame(['2022', 'Měsíce roku jsou ve zdroji neúplné.'], [$blocked['rows'][0]['key'], $blocked['rows'][0]['note']]);
+
+        // Seznam oblastí: nález je vidět i v řádku.
+        $viewer = $this->areasViewer();
+        $rows = array_map($viewer->renderRow(...), $viewer->selectRows(null, [], 0));
+        $this->assertSame('K rozhodnutí: 0 • k zápisu: 36 • nálezy: 1', $rows[0]['t3']);
     }
 
     public function testAreasViewerShowsTheConversionPlanOfAnArea(): void

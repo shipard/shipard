@@ -17,6 +17,7 @@ use Shipard\Module\Imports\Core\Areas\PlanArea;
 use Shipard\Module\Imports\Core\Areas\PlanStatus;
 use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Areas\StepStatus;
+use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 
 /**
  * Oblasti převodu (#185 D67, task U9) — viewer nad `imports_core_areas`:
@@ -264,6 +265,20 @@ class AreasViewer extends ImportsViewerBase
                     'The area is marked as done, but its records do not match its decisions — run Convert. The decisions stay locked.',
                 ),
             }];
+        }
+        if (!$status->locked && $status->mode === AreaMode::Source) {
+            // Blokované založení a závislý záznam, který ve zdroji zmizel: Převést je nevyřeší.
+            $findings = ($status->diff?->findings() ?? 0) - ($status->diff?->count(AreaDiffGroup::Conflict) ?? 0);
+            if ($findings > 0) {
+                $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
+                    'area.findings',
+                    'The area has findings ({count}) Convert cannot settle — it cannot be marked as done while they last. See the conversion plan.',
+                    ['count' => $this->count($findings)],
+                )];
+            }
+        }
+        if ($status->area->hasDerivedDecisions() && $status->mode === AreaMode::Source) {
+            $notices[] = ['type' => 'notice', 'tone' => 'info', 'text' => EntryDecisions::derivedText($this->config)];
         }
         if ($status->mode === AreaMode::Source && $status->stale) {
             $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(

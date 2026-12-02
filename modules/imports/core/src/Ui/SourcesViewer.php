@@ -465,7 +465,9 @@ class SourcesViewer extends ImportsViewerBase
                     'update'    => $count(AreaDiffGroup::Update),
                     'archive'   => $count(AreaDiffGroup::Archive),
                     'restore'   => $count(AreaDiffGroup::Restore),
-                    'conflict'  => $count(AreaDiffGroup::Conflict),
+                    // Nálezy: konflikty, blokované záznamy a závislé záznamy, které ve zdroji zmizely.
+                    'findings'  => $diff === null ? '' : $this->count($diff->findings()),
+                    'children'  => $diff === null ? '' : $this->childSummary($diff),
                     'converted' => (string) $this->formatDateTime($area->convertedAt()),
                     'locked'    => $area->locked
                         ? trim(($lockers[$lockedBy] ?? '') . ' ' . (string) $this->formatDateTime($area->row['locked_at'] ?? null))
@@ -488,7 +490,8 @@ class SourcesViewer extends ImportsViewerBase
                     ['id' => 'update', 'label' => $this->text('steps.update', 'Update'), 'align' => 'right'],
                     ['id' => 'archive', 'label' => $this->text('steps.archive', 'Archive'), 'align' => 'right'],
                     ['id' => 'restore', 'label' => $this->text('steps.restore', 'Restore'), 'align' => 'right'],
-                    ['id' => 'conflict', 'label' => $this->text('steps.conflict', 'Conflicts'), 'align' => 'right'],
+                    ['id' => 'findings', 'label' => $this->text('steps.findings', 'Findings'), 'align' => 'right'],
+                    ['id' => 'children', 'label' => $this->text('steps.children', 'Dependent records')],
                     ['id' => 'converted', 'label' => $this->text('steps.converted', 'Converted at')],
                     ['id' => 'locked', 'label' => $this->text('steps.locked', 'Marked as done')],
                 ],

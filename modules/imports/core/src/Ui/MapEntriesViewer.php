@@ -232,21 +232,24 @@ class MapEntriesViewer extends ImportsViewerBase
         $this->addItem($map, $this->columnLabel('source', 'Import source', MapStore::MAPS), (string) $record['source_code']);
         $this->addItem($map, $this->columnLabel('target_table', 'Target table', MapStore::MAPS), $this->tableName((string) $record['target_table']));
 
+        // Co konektor dodal pro založení v cíli: závislé záznamy po tabulkách,
+        // nebo důvod, proč záznam založit nejde (etapa 3b).
+        $create = [];
+        foreach (self::json($record['create_children'] ?? null) as $table => $rows) {
+            $this->addItem($create, $this->tableName((string) $table), $this->count(is_array($rows) ? count($rows) : 0));
+        }
+        $this->addItem($create, $this->columnLabel('create_blocked', 'Why the record cannot be created'), trim((string) ($record['create_blocked'] ?? '')));
+
         $overview = $this->propertiesTab([
             ['title' => $this->text('group.decision', 'Decision'), 'items' => $decision],
+            ['title' => $this->text('group.create', 'Creating in the data source'), 'items' => $create],
             ['title' => $this->text('group.period', 'Use in the converted period'), 'items' => $period],
             ['title' => $this->text('group.history', 'Whole history'), 'items' => $history],
             ['title' => $this->text('group.map', 'Map'), 'items' => $map],
         ]);
-        if ($this->mapLocked((int) $record['map'])) {
-            $overview['content'] = ['type' => 'composite', 'blocks' => [
-                ['type' => 'notice', 'tone' => 'info', 'text' => $this->text(
-                    'notice.areaLocked',
-                    'The area {area} is marked as done — the entries of its map are read-only. Unlock the area to change them.',
-                    ['area' => $this->areaName($areaId)],
-                )],
-                $overview['content'],
-            ]];
+        $readOnly = $this->readOnlyNotice((int) $record['map'], $areaId);
+        if ($readOnly !== null) {
+            $overview['content'] = ['type' => 'composite', 'blocks' => [$readOnly, $overview['content']]];
         }
         return [$overview];
     }
@@ -296,6 +299,13 @@ class MapEntriesViewer extends ImportsViewerBase
         }
         unset($row);
         return $rows;
+    }
+
+    /** @return array<mixed> sloupec JSON položky jako pole (prázdné, když hodnotu nemá) */
+    private static function json(mixed $value): array
+    {
+        $value = is_string($value) ? json_decode($value, true) : $value;
+        return is_array($value) ? $value : [];
     }
 
     /** @param array<string, mixed> $row */

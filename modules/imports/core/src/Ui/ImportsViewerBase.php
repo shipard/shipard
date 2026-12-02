@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Ui;
 
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Module\Imports\Core\Areas\AreaDiff;
+use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\PlanStatus;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Maps\MapPolicy;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Overview\ConversionStatus;
@@ -40,8 +43,8 @@ abstract class ImportsViewerBase extends TableViewer
     private ?ConversionPlan $conversionPlan = null;
     /** @var array<int, PlanStatus> id zdroje převodu → stav plánu (jedno čtení na odpověď) */
     private array $planStatuses = [];
-    /** @var array<int, true>|null id map zamčených oblastí */
-    private ?array $lockedMaps = null;
+    /** @var array<int, string>|null id mapy → proč její položky jdou jen číst */
+    private ?array $readOnlyMaps = null;
 
     /** Jen Otevřít — řádky zakládá načtení snímku a obnova map. */
     public function getToolbarActions(?array $selectedRow): array
@@ -105,11 +108,54 @@ abstract class ImportsViewerBase extends TableViewer
         );
     }
 
-    /** Je mapa v zamčené oblasti převodu (Hotovo)? Její položky jdou jen číst. */
-    protected function mapLocked(int $mapId): bool
+    /**
+     * Upozornění, že položky mapy jdou jen číst — oblast je označená Hotovo,
+     * nebo o položkách rozhoduje první převáděný rok (etapa 3b). `null`,
+     * když je člověk měnit smí.
+     *
+     * @return array<string, mixed>|null blok `notice`
+     */
+    protected function readOnlyNotice(int $mapId, string $areaId): ?array
     {
-        $this->lockedMaps ??= (new MapStore($this->db))->lockedMapIds();
-        return isset($this->lockedMaps[$mapId]);
+        $this->readOnlyMaps ??= (new MapStore($this->db))->readOnlyMaps($this->plan());
+        return match ($this->readOnlyMaps[$mapId] ?? null) {
+            MapStore::READ_ONLY_LOCKED => ['type' => 'notice', 'tone' => 'info', 'text' => $this->text(
+                'notice.areaLocked',
+                'The area {area} is marked as done — the entries of its map are read-only. Unlock the area to change them.',
+                ['area' => $this->areaName($areaId)],
+            )],
+            MapStore::READ_ONLY_DERIVED => ['type' => 'notice', 'tone' => 'info', 'text' => EntryDecisions::derivedText($this->config)],
+            default => null,
+        };
+    }
+
+    /**
+     * Závislé záznamy plánu převodu jednou větou po tabulkách —
+     * „Fiskální měsíce: založit 34, aktualizovat 1“. Prázdný text, když
+     * plán žádné závislé řádky nemá.
+     */
+    protected function childSummary(AreaDiff $diff): string
+    {
+        $tables = [];
+        foreach ($diff->childCounts() as $table => $counts) {
+            $parts = [];
+            foreach (AreaDiffGroup::children() as $group) {
+                $count = $counts[$group->value] ?? 0;
+                if ($count === 0) {
+                    continue;
+                }
+                $params = ['count' => $this->count($count)];
+                $parts[] = match ($group) {
+                    AreaDiffGroup::ChildCreate => $this->text('children.create', 'create {count}', $params),
+                    AreaDiffGroup::ChildUpdate => $this->text('children.update', 'update {count}', $params),
+                    default => $this->text('children.gone', 'missing in the source {count}', $params),
+                };
+            }
+            if ($parts !== []) {
+                $tables[] = $this->text('children.table', '{table}: {parts}', ['table' => $this->tableName($table), 'parts' => implode(', ', $parts)]);
+            }
+        }
+        return implode('; ', $tables);
     }
 
     /** Název oblasti plánu; oblast mimo plán (vypnutý modul) se vypíše svým id. */

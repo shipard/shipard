@@ -18,6 +18,11 @@
   krocích s oblastmi; schválení položky mapy jen rozhoduje, do cíle
   zapisuje akce **Převést**, která ho opakovaně srovná s rozhodnutími,
   a rozhodnutí hotové oblasti zamyká **Hotovo** — převést ji jde dál,
+- **závislé záznamy oblasti** (D67, etapa 3b) — oblast plánu deklaruje
+  závislé tabulky, konektor k hodnotě dodá jejich řádky a Převést je
+  zakládá a srovnává s nadřazeným záznamem (měsíce fiskálního roku);
+  o převodu fiskálních roků rozhoduje **první převáděný rok**, ne člověk
+  po položkách,
 - **původ záznamu** (D70, D71) — záznam založený převodníkem nese
   `source_kind` = `import.<druh zdroje>` a `source_ref` = klíč ve zdroji;
   v detailu má štítek **Převzato převodem**,
@@ -44,7 +49,9 @@ převodu), `tasks/import-status-item.md` (stavový řádek),
 `tasks/raw-transport-core.md` (přenos, párování a `raw-fetch`),
 `tasks/import-fetch-job.md` (načtení snímku z aplikace jako úloha na
 pozadí), `tasks/import-lineage.md` (původ záznamu),
-`tasks/import-areas.md` (plán kroků, oblasti a Převést).
+`tasks/import-areas.md` (plán kroků, oblasti a Převést),
+`tasks/import-area-children.md` (závislé záznamy oblasti a fiskální roky
+z prvního roku).
 Specifikace:
 [docs/raw-layer.md](../../../docs/raw-layer.md) a
 [docs/import-converter.md](../../../docs/import-converter.md). Postup jednoho
@@ -169,18 +176,20 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Jobs\JobSpawner` | Odpojený `shpd-ds raw-fetch <kód> --job=<id>` nebo `import-restart <kód> --job=<id>` z requestu, výpis do `imports-jobs.log` |
 | `Command\ImportRestartCommand`, `Actions\RestartAction` | **Začít znovu** (#185 D72): úloha `restart` — reset (`Core\DataSource\DataSourceReset`), `ds-upgrade`, obnova map a Převést vše (fáze `convert`); akce jen v režimu převodu |
 | `Maps\MapStore` | Jediný zápis map a položek mimo formulář |
-| `Maps\MapRefresher` | Obnova map: položky, statistika v období, návrhy; rozhodnutí nepřepisuje |
+| `Maps\MapRefresher` | Obnova map: položky, statistika v období, návrhy, závislé záznamy a blokace z konektoru; rozhodnutí nepřepisuje — kromě map, o jejichž položkách rozhoduje první převáděný rok |
+| `Maps\FirstYearDecisions` | Rozhodnutí položek oblasti s `decisions: "firstYear"`: rok od začátku převáděného období se založí, dřívější a neznámý se nepřevádí (čistá funkce) |
 | `Maps\ProposalRules` | Co je rozhodnutí a jaký návrh dostane položka bez něj |
 | `Maps\TargetTables` | Cílové tabulky nad `ReferenceResolver`: existence kandidáta, kontrola cíle, popisky, názvy a nabídka |
-| `Maps\EntryDecisions` | Schválit / nepřevádět / zrušit rozhodnutí — schválení „založit“ nic nezakládá (D68); položky zamčené oblasti odmítne |
-| `Maps\MapEntryLockProvider` | Zámek formuláře položek mapy, jejíž oblast je Hotovo (`documentLockProviders`) |
-| `Areas\ConversionPlan`, `PlanStep`, `PlanArea`, `ConversionPlanRules` | **Plán převodu** — jediné čtení cfgItemu `imports.core.conversionPlan`, kroky s oblastmi a jejich pravidla |
+| `Maps\EntryDecisions` | Schválit / nepřevádět / zrušit rozhodnutí — schválení „založit“ nic nezakládá (D68); položky mapy jen ke čtení (zamčená oblast, rozhodnutí odvozená plánem) odmítne |
+| `Maps\MapEntryLockProvider` | Zámek formuláře položek mapy, jejíž oblast je Hotovo nebo o jejíchž položkách rozhoduje plán (`documentLockProviders`); důvod dává `MapStore::readOnlyReason()` |
+| `Areas\ConversionPlan`, `PlanStep`, `PlanArea`, `PlanChild`, `ConversionPlanRules` | **Plán převodu** — jediné čtení cfgItemu `imports.core.conversionPlan`, kroky s oblastmi, závislé tabulky oblasti (`children`), kdo rozhoduje o položkách (`decisions`) a jejich pravidla |
+| `Connector\SourceChildrenRules` | Kontrakt závislých záznamů hodnoty (`SourceValue::$createChildren`) proti plánu a definicím tabulek |
 | `Areas\AreaStore`, `AreasProvisioner` | Jediný zápis `imports_core_areas`; řádky oblastí podle plánu při `ds-upgrade` |
 | `Areas\AreaMode`, `AreaModes`, `AreaModeRules` | Způsob plnění oblasti (ze zdroje / ručně / nepřevádí se); `skip` drží politiku mapy a obnoví ji |
-| `Areas\AreaDiff`, `AreaDiffReader`, `AreaDiffGroup`, `AreaDiffItem` | **Plán převodu oblasti** — čistý výpočet skupin (k rozhodnutí, založit, aktualizovat, archivovat, obnovit, konflikt) nad položkami mapy a řádky cíle spárovanými podle původu |
+| `Areas\AreaDiff`, `AreaDiffReader`, `AreaDiffGroup`, `AreaDiffItem` | **Plán převodu oblasti** — čistý výpočet skupin (k rozhodnutí, založit, aktualizovat, archivovat, obnovit, konflikt, blokováno a závislé řádky: založit, aktualizovat, chybí ve zdroji) nad položkami mapy a řádky cíle spárovanými podle původu |
 | `Areas\PlanStatus`, `AreaStatus`, `StepStatus`, `AreaState`, `StepState`, `AreaFocus` | Dopočítaný stav oblastí a kroků jednoho zdroje; oblast, na které převod stojí |
-| `Areas\AreaConverter`, `AreaConvertRules`, `AreaConvertResult`, `StatePath`, `ConvertTelling` | **Převést** — jediný zápis převodníku do tabulek nastavení, cestou dokumentu cílové tabulky, oblast v jedné transakci; výsledek slovy |
-| `Areas\AreaLocks`, `AreaLockRules` | **Hotovo** a **Odemknout** — zámek oblasti, odemykání odzadu |
+| `Areas\AreaConverter`, `AreaConvertRules`, `AreaConvertResult`, `StatePath`, `ConvertTelling` | **Převést** — jediný zápis převodníku do tabulek nastavení, cestou dokumentu cílové i závislé tabulky, oblast v jedné transakci; výsledek slovy |
+| `Areas\AreaLocks`, `AreaLockRules` | **Hotovo** a **Odemknout** — zámek oblasti, odemykání odzadu; první převáděný rok nejde změnit, dokud je zamčená oblast, o které rozhoduje |
 | `Command\ImportConvertCommand`, `Actions\ConvertAreaAction`, `ConvertAllAction`, `AreaModeAction`, `LockAreaAction`, `UnlockAreaAction` | Příkaz `import-convert` a akce oblasti a zdroje nad společným `Actions\PlanActionBase` |
 | `Maps\SourceYears` | Roky zdroje z konektoru a snímku pro výběr prvního převáděného roku |
 | `Maps\SourceSetup` | Úvodní nastavení v jedné transakci: první rok a obnova map |
@@ -243,6 +252,13 @@ postaví celý plán krok za krokem. Schválení návrhu „založit“ samo nic
 nezakládá. Viewer
 **Oblasti převodu** ukazuje plán převodu oblasti po skupinách —
 `docs/import-converter.md` § 6a.
+
+**Fiskální roky s měsíci** (etapa 3b). Které roky se převedou, říká
+**první převáděný rok** z Úvodního nastavení — položky mapy roků jdou jen
+číst. Rok se zakládá i s měsíci ze zdroje (závislé záznamy oblasti)
+a Převést znovu je srovná podle původu. Měsíc, který ve zdroji zmizel,
+a rok, který konektor založit neumí (neúplné měsíce), jsou **nálezy**:
+převod je nevyřeší a oblast s nimi nejde označit Hotovo.
 
 **Stavový řádek.** Dokud má zdroj dat otevřený zdroj převodu s aktivním
 snímkem, vidí každý přihlášený položku **Převod dat** (#185 D36, D42, D71):
@@ -344,7 +360,9 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
   registr konektorů z dalšího kořene modulů, pravidla definic map, pravidla
   návrhů, pořadí dalšího kroku převodu; `Areas/` — pravidla plánu převodu,
   způsobů, stavů, plánu převodu oblasti (`AreaDiffTest`), cesty stavů
-  a zámků; `Status/` — položky stavového řádku;
+  a zámků; kontrakt závislých záznamů (`SourceValueTest`,
+  `SourceChildrenRulesTest`) a rozhodnutí z prvního roku
+  (`FirstYearDecisionsTest`); `Status/` — položky stavového řádku;
   `Bridge/` — složení převodního můstku účtů.
 - `tests/Unit/Module/Imports/Core/Jobs/`, `Actions/` — evidence úloh
   (životní cyklus, *Přerušeno*, souběh, řídký zápis průběhu) nad
@@ -364,7 +382,8 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
   `ImportOverviewTest`, `SourceSetupTest`), oblasti převodu
   (`AreaModesTest`, `PlanStatusTest`, `AreaConverterTest`, `AreaLocksTest`
   — průchod plánem, Převést znovu, konflikt, zámky, zamčený plán postavený
-  jedním Převést vše), položka stavového řádku nad
+  jedním Převést vše), závislé záznamy a rozhodnutí z prvního roku
+  (`AreaChildrenTest`, `FirstYearDecisionsTest`), položka stavového řádku nad
   skutečnou evidencí (`ConversionStatusItemTest`) a převodní můstek účtů
   přes `ReportRunner` včetně exportu (`AccountBridgeReportTest`).
   `RawSourceCommandTest` a `RawFetchCommandTest` běží nad kopií

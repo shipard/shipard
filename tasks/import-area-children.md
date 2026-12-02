@@ -1,6 +1,6 @@
 # Task: Převod — závislé záznamy oblasti a fiskální roky z prvního roku (etapa 3b)
 
-**Stav:** naplánováno — #185 D67, D72 (etapa 3b, upřesnění 7)
+**Stav:** částečně — kód, testy, dokumentace a nápověda hotové 2026-12-02 (#185 D67, D72); zbývá ověření na dev serveru nad `54dw-o…` (člověk, s privátním taskem konektoru)
 
 **Issue:** #185 (D44 obsahem, D67, D70, D72, upřesnění etapy 3)
 
@@ -247,10 +247,28 @@ Dělá člověk spolu s privátním taskem na zdroji `54dw-o…`:
 
 ## Hotovo když
 
-- [ ] plán deklaruje závislé tabulky a konektor je dodává podle kontraktu
-- [ ] Převést a Převést znovu zakládají a srovnávají závislé záznamy
+- [x] plán deklaruje závislé tabulky a konektor je dodává podle kontraktu
+- [x] Převést a Převést znovu zakládají a srovnávají závislé záznamy
   podle původu; zmizelé a blokované jsou nálezy
-- [ ] rozhodnutí fiskálních roků se odvozují z prvního roku a jdou jen
+- [x] rozhodnutí fiskálních roků se odvozují z prvního roku a jdou jen
   číst
-- [ ] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
+- [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
 - [ ] ověření na dev serveru (člověk)
+
+## Odchylky od zadání (implementace 2026-12-02)
+
+- Závislé řádky se srovnávají i u **obnovovaného** nadřazeného záznamu —
+  obnovený rok bez měsíců by jinak vyšel jako vyrovnaný.
+- „Jen ke čtení“ u položek roků drží **zámek záznamu**
+  (`MapEntryLockProvider`, druhý důvod zámku), ne validace dokumentu —
+  stejný mechanismus a vzhled jako u Hotovo.
+- Změnu prvního roku u zamčené oblasti odmítá i **formulář zdroje**
+  (`SourceDocument`), nejen akce Úvodní nastavení.
+- Blokovaný rok testovací fixtury je 2022 (chybí mu červen); testy
+  s prvním rokem 2023 se ho nedotknou.
+- `SchemaComparator` nově rozšiřuje sloupec `CHAR(N)` typu `enumString`
+  — bez toho by se `proposed_by` (8 → 10 kvůli `firstYear`) na existujících
+  zdrojích dat nerozšířil. Změna jádra, řádek v
+  `docs/table-definitions.md`.
+- Záložka Kroky má místo sloupce Konflikty sloupce **Nálezy** a **Závislé
+  záznamy**; detail oblasti upozorní na nálezy, které Převést nevyřeší.

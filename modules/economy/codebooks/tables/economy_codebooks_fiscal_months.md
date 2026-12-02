@@ -1,8 +1,9 @@
 # Tabulka: economy_codebooks_fiscal_months
 
 Měsíc fiskálního roku. Bez vlastních `docStates` — lifecycle dědí
-přes rodičovský fiskální rok. Každý rok má právě 14 měsíců
-(1× Otevření + 12× Běžné + 1× Uzavření).
+přes rodičovský fiskální rok. Standardní rok má 14 měsíců
+(1× Otevření + 12× Běžné + 1× Uzavření); rok převzatý převodem má měsíce
+podle zdroje (níže).
 
 ## Sloupce
 
@@ -27,7 +28,16 @@ přes rodičovský fiskální rok. Každý rok má právě 14 měsíců
 
 Kontrakt původu záznamu (#185 D70, `docs/table-definitions.md` → Původ
 záznamu). Řádek s původem patří převodníku importu, řádek bez původu lidem
-(D71); měsíce jdou se svým rokem, původ tu připravuje převzetí měsíců ze zdroje (etapa 3).
+(D71).
+
+**Měsíce převzaté ze zdroje** (#185 etapa 3b, `docs/import-converter.md`
+§ 6a): měsíce jsou závislá tabulka oblasti fiskálních roků. Převodník je
+zakládá s rokem podle řádků konektoru — `source_ref` = klíč měsíce ve
+zdroji — a Převést znovu je srovná podle původu (typ období a hranice).
+Rok převzatý ze zdroje proto nemusí mít 14 měsíců: počet a hranice jsou
+takové, jaké má zdroj (prodloužený rok má víc běžných měsíců). `locked`
+převod nenastavuje ani nemění. Měsíc, který ve zdroji zmizel, převod
+nemaže — hlásí ho jako nález a smaže ho člověk.
 
 ## Indexy
 

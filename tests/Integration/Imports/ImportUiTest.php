@@ -260,6 +260,18 @@ class ImportUiTest extends ImportMapsTestCase
         $locked = 'Oblast Střediska je označená jako hotová — položky její mapy jsou jen ke čtení. Chceš-li je měnit, oblast odemkni.';
         $this->assertStringContainsString($locked, (string) json_encode($detail('imports.core.maps', $mapId), JSON_UNESCAPED_UNICODE));
         $this->assertStringContainsString($locked, (string) json_encode($detail('imports.core.mapEntries', $entryId), JSON_UNESCAPED_UNICODE));
+        // Mapa roků a její položky: o převodu rozhoduje první převáděný rok; položka
+        // ukáže, kolik závislých záznamů konektor dodal, nebo proč rok založit nejde.
+        $derived = 'O převodu roků rozhoduje první převáděný rok (Úvodní nastavení).';
+        $years = $this->entries('fiscalYears');
+        $this->assertStringContainsString($derived, (string) json_encode($detail('imports.core.maps', (int) $this->map('fiscalYears')['id']), JSON_UNESCAPED_UNICODE));
+        $year = (string) json_encode($detail('imports.core.mapEntries', (int) $years['2023']['id']), JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString($derived, $year);
+        $this->assertStringContainsString('"label":"Fiskální měsíce","value":"14"', $year);
+        $this->assertStringContainsString(
+            '"label":"Proč nejde založit","value":"Měsíce roku jsou ve zdroji neúplné."',
+            (string) json_encode($detail('imports.core.mapEntries', (int) $years['2022']['id']), JSON_UNESCAPED_UNICODE),
+        );
         // Zámek jedné oblasti se netýká map ostatních.
         $this->assertStringNotContainsString('označená jako hotová', (string) json_encode($detail('imports.core.maps', (int) $this->map('accounts')['id']), JSON_UNESCAPED_UNICODE));
     }

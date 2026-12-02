@@ -122,7 +122,7 @@ class MapsViewer extends ImportsViewerBase
         $defaultTarget = trim((string) ($record['default_target'] ?? ''));
 
         $areaId = trim((string) ($record['area'] ?? ''));
-        $locked = $this->mapLocked((int) $record['id']);
+        $readOnly = $this->readOnlyNotice((int) $record['id'], $areaId);
 
         $map = [];
         if ($areaId !== '') {
@@ -162,12 +162,8 @@ class MapsViewer extends ImportsViewerBase
         ]);
 
         $notices = [];
-        if ($locked) {
-            $notices[] = ['type' => 'notice', 'tone' => 'info', 'text' => $this->text(
-                'notice.areaLocked',
-                'The area {area} is marked as done — the entries of its map are read-only. Unlock the area to change them.',
-                ['area' => $this->areaName($areaId)],
-            )];
+        if ($readOnly !== null) {
+            $notices[] = $readOnly;
         }
         if ($this->connectors()->map((string) $record['source_kind'], (string) $record['map_id']) === null) {
             $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(

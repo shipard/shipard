@@ -328,8 +328,8 @@ v **Nastavení aplikace** pro to přepínač není.
 
 Doplněk **Importy — surová vrstva a převodník** zatím převádí jen
 **účetní rozvrh a číselníky**: v sekci **Import dat** rozhodneš, kam která
-hodnota zdroje patří, a akcí **Převést** založíš účty, bankovní účty
-a střediska (viz [Kroky a oblasti převodu](import-dat/kroky-a-oblasti.md)).
+hodnota zdroje patří, a akcí **Převést** založíš fiskální roky s měsíci, účty,
+bankovní účty a střediska (viz [Kroky a oblasti převodu](import-dat/kroky-a-oblasti.md)).
 
 **Osoby, doklady ani počáteční stavy se zatím nepřevádějí.** Další kroky
 převodu přijdou později; plán kroků dnes končí číselníky.
@@ -341,8 +341,13 @@ nepřidáš a pořadí nepřeskočíš.
 **Fiskální roky se nepřevádějí samy, když je původní systém nedává.**
 Oblast, pro kterou převod nemá hodnoty zdroje, jde plnit jen **Ručně**.
 
+**Jednotlivé fiskální roky k převodu nevybereš.** Převádějí se všechny
+roky od prvního převáděného roku; rok uprostřed vynechat nejde.
+
 **Záznam, který převod jednou založil, nesmaže.** Když ho rozhodnutí mapy
-už nechce, převod ho archivuje. Smazat ho musíš sám.
+už nechce, převod ho archivuje. Smazat ho musíš sám. Totéž platí pro měsíc
+fiskálního roku, který v původním systému zmizel — převod na něj jen
+upozorní.
 
 **Jeden zdroj dat má nejvýš jeden otevřený zdroj převodu.** Další zdroj
 převodu jde přidat, až správce serveru ten předchozí zamkne.

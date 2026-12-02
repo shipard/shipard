@@ -1,7 +1,7 @@
 ---
 title: Kroky a oblasti převodu
-summary: Jak projít převod z jiného systému krok za krokem — u každé oblasti zvolit způsob plnění, rozhodnout položky mapy, akcí Převést založit záznamy ve zdroji dat a oblast označit jako hotovou; co dělat s konfliktem, s novými hodnotami po novém snímku a jak oblast odemknout.
-keywords: [kroky převodu, oblasti převodu, plán převodu, další krok, způsob oblasti, zvolit způsob, ze zdroje, ručně, nepřevádí se, nerozhodnuto, převést, převést znovu, převést vše, hotovo, označit hotovo, odemknout oblast, zamčená oblast, oblast je označená jako hotová, položky jen ke čtení, k rozhodnutí, k převedení, hotovo k převedení, hotová oblast k převedení, záznamy neodpovídají rozhodnutím, připraveno, neaktuální mapa, čeká na předchozí kroky, založit, aktualizovat, archivovat, obnovit, konflikty, klíč drží jiný záznam, nové hodnoty ve snímku, úvodní nastavení, účetní rozvrh, číselníky, fiskální roky, účty, bankovní účty, střediska, založit v cíli, záznam se nezaložil, import dat, převod dat, převod z jiného systému, zdroje převodu, položky map]
+summary: Jak projít převod z jiného systému krok za krokem — u každé oblasti zvolit způsob plnění, rozhodnout položky mapy, akcí Převést založit záznamy ve zdroji dat a oblast označit jako hotovou; proč se fiskální roky neschvalují po položkách a vznikají i s měsíci; co dělat s konfliktem, s nálezem (měsíc, který ve zdroji zmizel, rok, který nejde založit), s novými hodnotami po novém snímku a jak oblast odemknout.
+keywords: [kroky převodu, oblasti převodu, plán převodu, další krok, způsob oblasti, zvolit způsob, ze zdroje, ručně, nepřevádí se, nerozhodnuto, převést, převést znovu, převést vše, hotovo, označit hotovo, odemknout oblast, zamčená oblast, oblast je označená jako hotová, položky jen ke čtení, k rozhodnutí, k převedení, hotovo k převedení, hotová oblast k převedení, záznamy neodpovídají rozhodnutím, připraveno, neaktuální mapa, čeká na předchozí kroky, založit, aktualizovat, archivovat, obnovit, konflikty, klíč drží jiný záznam, nové hodnoty ve snímku, nálezy, závislé záznamy, blokováno, záznam nejde založit, chybí ve zdroji, fiskální měsíce, měsíce roku, první převáděný rok, o převodu roků rozhoduje první převáděný rok, rok nejde změnit, úvodní nastavení, účetní rozvrh, číselníky, fiskální roky, účty, bankovní účty, střediska, založit v cíli, záznam se nezaložil, import dat, převod dat, převod z jiného systému, zdroje převodu, položky map]
 related: [import-dat/nacteni-snimku.md, import-dat/prevodni-mustek.md, import-dat/zacit-znovu.md, co-shipard-umi.md, co-dnes-nejde.md, doplnky.md]
 modules: [imports.core]
 ---
@@ -55,7 +55,9 @@ Kroky a stav jejich oblastí vidíš v detailu zdroje převodu v záložce
    Tlačítkem **Otevřít položky** přejdeš do agendy **Položky map**
    s položkami této oblasti. Návrhy schval, nebo vyber cíl, nebo zvol
    **Nepřevádět**. Schválení návrhu **Založit v cíli** jen rozhoduje —
-   záznam vznikne až akcí **Převést**.
+   záznam vznikne až akcí **Převést**. U oblasti **Fiskální roky** tenhle
+   krok odpadá — o jejích položkách rozhoduje první převáděný rok (viz
+   [Fiskální roky a jejich měsíce](#fiskální-roky-a-jejich-měsíce)).
 4. **Převeď.** Oblast ve stavu **K převedení** má v detailu tlačítko
    **Převést**. Potvrzení řekne, co se ve zdroji dat změní — kolik záznamů
    se založí, aktualizuje, archivuje a obnoví. Podrobnosti najdeš předem
@@ -67,6 +69,27 @@ Kroky a stav jejich oblastí vidíš v detailu zdroje převodu v záložce
    i když je oblast hotová.
 6. Pokračuj další oblastí. Až jsou hotové všechny, **Další krok** napíše
    **Plán převodu je hotový**.
+
+## Fiskální roky a jejich měsíce
+
+Položky oblasti **Fiskální roky** neschvaluješ. Rozhoduje o nich **První
+převáděný rok**, který jsi zvolil akcí **Úvodní nastavení** v detailu
+zdroje převodu: rok, který začíná tímto rokem nebo později, se **založí**,
+dřívější roky se **nepřevádějí**. Položky téhle mapy jsou proto jen ke
+čtení a u mapy i položky je napsáno **O převodu roků rozhoduje první
+převáděný rok (Úvodní nastavení)**.
+
+Když první převáděný rok změníš, rozhodnutí se přepočítají sama — i ta,
+která někdo dřív zadal ručně. Změnit ho jde, jen dokud oblast **Fiskální
+roky** není označená jako **Hotovo**; jinak ji nejdřív **Odemkni**.
+
+Akce **Převést** založí rok **i s jeho měsíci** z původního systému —
+včetně otevření a uzavření roku a včetně roku, který netrvá dvanáct měsíců.
+Kolik měsíců se založí nebo aktualizuje, píše sloupec **Závislé záznamy**
+v záložce **Kroky** (například *Fiskální měsíce: založit 14*); v záložce
+**Plán převodu** jsou ve skupinách **Závislé záznamy — založit**
+a **Závislé záznamy — aktualizovat**. V detailu položky mapy najdeš počet
+měsíců ve skupině **Založení ve zdroji dat**.
 
 ## Co znamenají stavy
 
@@ -100,6 +123,29 @@ položky, které převést nejde, a u každé je napsáno proč. Nejčastěji kl
 nezaložil: položku převeď na něj, nebo ten záznam smaž. Oblast zůstává
 **K převedení**, dokud konflikty nevyřešíš.
 
+**Nálezy.** Sloupec **Nálezy** v záložce **Kroky** počítá vedle konfliktů
+i to, co **Převést** samo nevyřeší. Dokud oblast nálezy má, zůstává
+**K převedení** a nejde označit jako **Hotovo**; detail oblasti na ně
+upozorní a v záložce **Plán převodu** je u každého napsáno proč.
+
+**Měsíc ve zdroji zmizel.** Skupina **Závislé záznamy — chybí ve zdroji**
+jsou měsíce, které převod dřív založil, ale nový snímek je už nemá. Převod
+je nemaže. Smaž měsíc sám u fiskálního roku v **Nastavení aplikace**, nebo
+ho v původním systému vrať a načti nový snímek.
+
+**Rok nejde založit.** Skupina **Blokováno** jsou roky, které původní
+systém nemá v pořádku — nejčastěji mu chybí některý měsíc. Důvod je u roku
+napsaný, v detailu položky mapy ho najdeš jako **Proč nejde založit**. Rok
+oprav v původním systému a načti nový snímek, nebo akcí **Úvodní
+nastavení** zvol pozdější první převáděný rok, aby se tenhle nepřeváděl.
+
+**Položky fiskálních roků nejdou schválit ani změnit.** Rozhoduje o nich
+první převáděný rok — změň ho akcí **Úvodní nastavení**.
+
+**První převáděný rok nejde změnit.** Oblast **Fiskální roky** je označená
+jako **Hotovo** a rok rozhoduje o jejích položkách. Oblast **Odemkni**, rok
+změň, spusť **Převést** a označ ji znovu jako hotovou.
+
 **Tlačítko Převést není vidět.** Nabízí se, jen když je co zapsat, oblast
 se plní **Ze zdroje**, její krok nečeká na předchozí a mapa je aktuální.
 U oblasti označené jako hotová ho uvidíš jen ve stavu **Hotovo,
@@ -124,7 +170,8 @@ hotovou.
 nejdřív zvol způsob, rozhodni položky a převeď ji.
 
 **Položky mapy jdou jen číst.** Oblast je označená jako hotová. Chceš-li
-rozhodnutí změnit, oblast **Odemkni**.
+rozhodnutí změnit, oblast **Odemkni**. Položky oblasti **Fiskální roky**
+jdou jen číst vždy.
 
 **Odemknout nejde.** Odemyká se odzadu: oblast nejde odemknout, dokud jsou
 hotové oblasti navazujících kroků. Hláška je vyjmenuje — odemkni nejdřív
