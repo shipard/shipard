@@ -1,0 +1,281 @@
+# Task: Převod — konfigurace zdroje v balíku a oblast Parametry (etapa 3c-1)
+
+**Stav:** naplánováno — #185 D73, D74 (etapa 3c-1)
+
+**Issue:** #185 (D53, D67, D71, D73, D74; komentář k 3c)
+
+**Cíl:** Krok 1 Úvodní nastavení se dá **převzít ze zdroje**:
+
+- balík snímku nese vybrané konfigurační soubory zdroje (D74),
+- konektor z nich navrhne parametry zdroje dat (vrstva C),
+- nová oblast **Parametry** je zapíše stejnou validovanou cestou jako
+  Nastavení,
+- akce **Převzít úvodní nastavení ze zdroje** zvolí nerozhodnutým
+  oblastem kroku 1 způsob „ze zdroje“ a převede je (D73).
+
+Konektor starého Shipardu doplní souběžný privátní task
+`shipard_old_import:tasks/connector-setup-params.md`. Vlastní Osoba
+a registrace DPH přijdou v 3c-2.
+
+## Před implementací přečti
+
+- issue #185: D53, D67, D71, D73, D74 a komentáře k etapě 3 (rozdělení,
+  oprava upřesnění 6, 3b a návrh 3c)
+- `docs/raw-layer.md`: kap. 3 (balík, manifest, validace), 4 (balič
+  a profil), 5 (`raw-load`), 12 (protokol brány), 13 (přenos)
+- `scripts/raw-pack/README.md`, `raw-pack-mysql.py`, `shpd-raw-export.py`
+- `docs/ds-setup.md` § 5.2 (parametry vrstvy C), § 7
+- `docs/import-converter.md` § 2 (konektor), § 6a (plán, oblasti,
+  Převést), § 7 (další krok)
+- kód:
+  - `src/Core/Settings/LayerCParameters.php`, `SettingsStore`
+  - `src/Api/Controller/SetupController.php` (zápis parametrů a validace)
+  - imports.core: `Raw/` (`RawPaths`, `RawSnapshotReader`,
+    `Load/`, `Package/`), `Areas/` (`ConversionPlan`,
+    `ConversionPlanRules`, `PlanArea`, `AreaDiff`, `AreaConverter`,
+    `AreaState`, `PlanStatus`), `Actions/ConvertAllAction.php`,
+    `Overview/ConversionState.php`
+- testy: `tests/Fixtures/Module/Imports/Core/RawPackageBuilder.php`,
+  `scripts/raw-pack/tests/`, testovací konektor
+
+## Rozhodnutí k designu (potvrzená 2026-12-02, #185)
+
+1. **Konfigurace v balíku.**
+   - Profil vyjmenuje povolené soubory.
+   - Balič je zkopíruje z adresáře zdroje a manifest je zaeviduje.
+   - `raw-load` je uloží ke snímku, konektor je čte přes
+     `RawSnapshotReader`.
+   - Balič se musí znovu nasadit na zdrojové servery (D53).
+2. **Parametry zdroje dat jako oblast bez tabulky** (začátek fiskálního
+   roku, domácí měna, plátcovství DPH).
+   - Konektor navrhne hodnoty i s důvodem.
+   - Převést je zapíše cestou Nastavení.
+   - Rozhodnutý parametr, který se liší od zdroje, se nepřepíše a je to
+     konflikt (D71).
+   - Osnova sem nepatří.
+6. **Akce „Převzít vše ze zdroje“ na kroku 1** zvolí nerozhodnutým
+   oblastem způsob „ze zdroje“ a pustí Převést.
+
+(Body 3–5 návrhu, tedy vlastní Osoba, registrace DPH a dimenze, jsou
+v 3c-2.)
+
+## Upřesnění pro implementaci
+
+### U1 — Konfigurační soubory v profilu a baliči
+
+**Profil** (`profile.json`) má nové volitelné pole
+`configFiles: ["config/appOptions.core.json", …]`. Cesty jsou relativní
+ke kořeni konfigurace zdroje:
+
+- bez `..`, bez absolutní cesty a bez zástupných znaků,
+- nejvýš 20 položek.
+
+**Balič** (`raw-pack-mysql.py`):
+
+- má nový přepínač `--config-root <abs. cesta>`,
+- každý soubor z profilu zkopíruje beze změny do balíku pod
+  `config/<cesta>`,
+- bere jen běžné soubory, ne symlinky a ne adresáře, každý nejvýš 1 MB,
+- **chybějící soubor** zapíše do manifestu jako chybějící, balení
+  neselže,
+- verzi baliče zvýší.
+
+**Manifest:** `configFiles: [{path, size, sha256, missing?}]`.
+
+**Brána** (`shpd-raw-export.py`):
+
+- záznam zdroje v registru dostane volitelný `configRoot` (absolutní
+  cesta) a `add` / `set` přepínač `--config-root`,
+- baliči ho předá jen tehdy, když profil nějaké `configFiles` má,
+- verze protokolu se nemění; nové pole manifestu starší `raw-load`
+  ignoruje.
+
+**Dokumentace:** `scripts/raw-pack/README.md`, `docs/raw-layer.md` kap. 3,
+4 a 12. K tomu poznámka k nasazení: kopie baliče a brány v repu starého
+Shipardu (D53) se musí aktualizovat a zdroj v registru doplnit
+o `configRoot`.
+
+### U2 — `raw-load` a čtení
+
+- **Validace balíku:** každý soubor z `configFiles` v manifestu existuje
+  v `config/` a sedí velikost i otisk. Soubor v `config/`, který manifest
+  nezná, je chyba.
+- **Uložení:** `raw-load` soubory uloží ke snímku do
+  `raw/<kód>/config/<snapshot id>/` (vzor seznamu příloh v `RawPaths`).
+  `raw-drop` a smazání snímku je smažou s ním.
+- **Čtení** v `RawSnapshotReader`:
+  - `configFile(string $path): ?string` — obsah, nebo `null`, když
+    soubor v balíku není nebo byl označený jako chybějící,
+  - `configJson(string $path): ?array` — neplatný JSON je
+    `RawSnapshotUnavailable` s jasnou hláškou.
+- **Detail zdroje převodu**, tab Snímky: počet konfiguračních souborů
+  a chybějící soubory.
+- **Tajemství:** konfigurační soubory se nevymazávají. Za to, že profil
+  jmenuje jen soubory bez tajemství, odpovídá ten, kdo profil píše.
+  Napsat to do `docs/raw-layer.md` kap. 5a.
+
+### U3 — Oblast bez tabulky v plánu
+
+- Oblast plánu dostane `kind`: `table` (výchozí, dnešní oblasti) nebo
+  `settings`.
+- Oblast `settings` má **`parameters`** (klíče vrstvy C) a nemá `table`,
+  mapu ani `children`. Smí mít jen způsob `source` nebo `manual`
+  a nesmí být volitelná.
+- `ConversionPlanRules` hlídá, že klíče jsou v `LayerCParameters::SPECS`
+  a nejsou v jiné oblasti.
+- **Plán:** krok `setup` dostane před fiskální roky oblast `parameters`
+  („Parametry zdroje dat“) s klíči `economy.fiscalYearStartMonth`,
+  `economy.homeCurrency` a `economy.vatAgenda`.
+
+### U4 — Návrhy parametrů od konektoru
+
+Konektor může implementovat volitelné rozhraní
+`Connector\SettingsSource`:
+
+| Metoda | Vrací |
+|---|---|
+| `settingProposals(RawSnapshotReader)` | `list<SettingProposal>` |
+
+**`SettingProposal`:**
+
+- `key` — klíč vrstvy C,
+- `value` — hodnota ve tvaru, jaký přijímá Nastavení,
+- `reason` — text pro člověka, odkud hodnota je (např.
+  „`appOptions.core.json`: `firstFiscalYearMonth` = 1“).
+
+Pravidla:
+
+- Konektor nesmí navrhovat klíč mimo oblasti `settings` plánu.
+- Návrh se nikam neukládá, počítá se z aktivního snímku. Bez snímku nebo
+  bez rozhraní nejsou návrhy žádné.
+- Oblast Parametry jde dát „ze zdroje“, jen když konektor rozhraní má.
+
+### U5 — Plán převodu oblasti Parametry
+
+Pro každý klíč oblasti (`Areas\SettingsDiff`, stejné skupiny jako
+`AreaDiff`, aby stav a zobrazení zůstaly stejné):
+
+| Situace | Skupina |
+|---|---|
+| parametr nerozhodnutý, zdroj navrhuje platnou hodnotu | **nastavit** (počítá se jako „založit“) |
+| rozhodnutý a stejný jako návrh | beze změny |
+| rozhodnutý a jiný než návrh | **konflikt** — nepřepisuje se (D71); nález radí změnit hodnotu v Nastavení, nebo dát oblasti způsob „ručně“ |
+| nerozhodnutý a zdroj nic nenavrhuje | **chybí** — blokuje, nález radí rozhodnout v Nastavení |
+| návrh neprojde validací `LayerCParameters` | **blokováno** s hláškou validace |
+
+Rozhodnutý parametr bez návrhu je beze změny. Způsob `manual` je `ready`,
+když jsou všechny klíče rozhodnuté. Oblast pak plní člověk v Nastavení.
+
+### U6 — Převést pro oblast Parametry
+
+- Zápis jde **stejnou validovanou cestou jako Nastavení**. Zápis
+  a validaci parametrů vytáhnout ze `SetupController` do sdílené služby
+  (např. `Core\Settings\LayerCParameterWriter`), kterou volá controller
+  i převod.
+- Převést zapisuje jen skupinu „nastavit“. Jedna transakce na oblast,
+  stejně jako u tabulek.
+- Provisionery se v režimu převodu nespouštějí (etapa 1), tedy ani tady.
+- Výsledek má počty stejně jako u tabulek (nastaveno, beze změny)
+  a nálezy.
+
+### U7 — Převzít úvodní nastavení ze zdroje
+
+Akce **`takeSetupFromSource`** na zdroji převodu (správce):
+
+- **Nabízí se**, když krok `setup` má aspoň jednu oblast ve způsobu
+  `undecided`, pro kterou zdroj něco dodává (mapa, nebo `SettingsSource`
+  u oblasti `settings`).
+- **Provedení:**
+  1. těmto oblastem nastaví způsob `source` (`AreaModes::change()`,
+     stejná pravidla jako ruční volba),
+  2. pak převede oblasti kroku `setup` jako Převést vše, jen pro tento
+     krok,
+  3. výsledek ukáže, které oblasti dostaly způsob, a souhrn převodu.
+- Zamčené oblasti a oblasti s jiným způsobem nechá být.
+- Bez zvoleného prvního roku nejdřív odkáže na Úvodní nastavení, protože
+  fiskální roky by se nerozhodly.
+- **Další krok** radí tuto akci, dokud má krok `setup` nerozhodnuté
+  oblasti a zdroj je umí dodat.
+
+### U8 — Zobrazení a dokumentace
+
+- **Viewer oblastí a tab Kroky:** oblast Parametry s řádky „klíč —
+  hodnota ze zdroje — hodnota ve zdroji dat — důvod“ a skupinou.
+- **Dokumentace:**
+  - `docs/import-converter.md`: oblast `settings`, `SettingsSource`,
+    `takeSetupFromSource`, další krok,
+  - `docs/ds-setup.md` § 7.2: převod nastavuje vrstvu C oblastí
+    Parametry,
+  - `docs/raw-layer.md` (U1, U2), README doplňku.
+- **Nápověda** `kroky-a-oblasti.md`: Parametry a Převzít úvodní
+  nastavení ze zdroje. Pak `python3 scripts/help-index.py`.
+
+## Mimo rozsah
+
+- vlastní Osoba, registrace DPH a návrh způsobu oblastí dimenzí (3c-2)
+- osnova (`economy.accountChart`) a Naplnit automaticky (3d)
+- vymazávání tajemství v konfiguračních souborech
+
+## Kroky (commit strategie)
+
+1. Balič a brána: `configFiles`, `--config-root`, manifest (U1)
+   + testy skriptů.
+2. `raw-load`, uložení a čtení konfigurace (U2) + testy
+   (`RawPackageBuilder` umí konfigurační soubory).
+3. Oblast `settings` v plánu, `SettingsSource`, `SettingsDiff`, stavy
+   (U3–U5) + testy.
+4. Sdílený zápis parametrů a Převést pro Parametry (U6) + testy.
+5. `takeSetupFromSource` a další krok (U7) + testy.
+6. Zobrazení, dokumentace a nápověda (U8), `python3 scripts/tasks-index.py`,
+   stav tasku.
+
+## Testy
+
+**Skripty** (`scripts/raw-pack/tests/`): balení s konfigurací, chybějící
+soubor, cesta s `..`, symlink, příliš velký soubor, předání
+`--config-root` bránou.
+
+**Unit:**
+
+- pravidla plánu pro `settings`,
+- `SettingsDiff` ve všech situacích z U5,
+- kontrakt `SettingsSource` (klíč mimo plán).
+
+**Integrační** (zdroj dat `free`, testovací konektor se `SettingsSource`
+a testovací balík s konfigurací):
+
+- **načtení a čtení:** `raw-load` uloží konfiguraci,
+  `RawSnapshotReader::configJson()` ji vrátí, manifest s nesedícím
+  otiskem neprojde,
+- **Parametry:** nerozhodnuté parametry → Převést je nastaví a oblast jde
+  zamknout; rozhodnutý odlišný parametr → konflikt beze změny; neplatný
+  návrh → blokováno,
+- **`takeSetupFromSource`:** krok `setup` z nerozhodnutého stavu na
+  převedený jedním voláním,
+- **Začít znovu:** parametry přežijí (nastavení je v `keepOnReset`)
+  a oblast zůstane vyrovnaná.
+
+## Ověření na dev serveru
+
+Dělá člověk spolu s privátním taskem. Zdroj `54dw-o…` už má krok 1
+zamčený, takže:
+
+1. Na zdrojovém serveru aktualizovat bránu a balič a zdroji v registru
+   doplnit `configRoot`.
+2. **Načíst nový snímek.** Tab Snímky ukáže konfigurační soubor.
+3. **Oblast Parametry** ukáže návrhy ze zdroje. Je nerozhodnutá, ale
+   krok 1 je zamčený, takže ji jde převést jen po odemčení kroků 3 a 2,
+   nebo na novém zdroji dat převodu.
+4. **Doporučený průchod:** založit nový zdroj dat převodu
+   (`ds-create --conversion`, napárovat stejný zdroj) a projít krok 1
+   akcí Převzít úvodní nastavení ze zdroje.
+
+## Hotovo když
+
+- [ ] balík nese konfigurační soubory podle profilu, `raw-load` je ověří,
+  uloží a konektor je přečte
+- [ ] oblast Parametry s návrhy ze zdroje, konflikty a zápisem cestou
+  Nastavení
+- [ ] Převzít úvodní nastavení ze zdroje převede krok 1 jedním voláním
+- [ ] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
+- [ ] ověření na dev serveru (člověk)
