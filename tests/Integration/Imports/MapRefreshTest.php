@@ -23,6 +23,8 @@ class MapRefreshTest extends ImportMapsTestCase
     // načítá až po registraci kořene fixtur v setUp().
     private const CC = 'costCenters';
     private const BA = 'bankAccounts';
+    private const FY = 'fiscalYears';
+    private const MONTHS = 'economy_codebooks_fiscal_months';
 
     public function testRefreshCreatesMapsAndEntriesWithProposals(): void
     {
@@ -35,12 +37,12 @@ class MapRefreshTest extends ImportMapsTestCase
         // Bez zvoleného roku se počítá za celou historii.
         $this->assertNull($result->periodFrom);
         $this->assertSame('2026-11-29', $result->periodTo);
-        $this->assertSame([self::CC, self::BA, 'accounts'], array_map(static fn ($map) => $map->mapId, $result->maps));
-        $this->assertSame([4, 0, 0], [$result->maps[0]->created, $result->maps[0]->updated, $result->maps[0]->vanished]);
-        $this->assertSame(3, $result->maps[1]->created);
-        $this->assertSame(['proposed' => 4], $result->maps[0]->byState);
-        $this->assertSame(['map' => 1, 'create' => 2, 'skip' => 1], $result->maps[0]->byAction);
-        $this->assertSame(['proposed' => 1, 'unmapped' => 2], $result->maps[1]->byState);
+        $this->assertSame([self::FY, self::CC, self::BA, 'accounts'], array_map(static fn ($map) => $map->mapId, $result->maps));
+        $this->assertSame([4, 0, 0], [$result->maps[1]->created, $result->maps[1]->updated, $result->maps[1]->vanished]);
+        $this->assertSame(3, $result->maps[2]->created);
+        $this->assertSame(['proposed' => 4], $result->maps[1]->byState);
+        $this->assertSame(['map' => 1, 'create' => 2, 'skip' => 1], $result->maps[1]->byAction);
+        $this->assertSame(['proposed' => 1, 'unmapped' => 2], $result->maps[2]->byState);
 
         $map = $this->map(self::CC);
         $this->assertSame('economy_codebooks_cost_centers', $map['target_table']);
@@ -96,7 +98,7 @@ class MapRefreshTest extends ImportMapsTestCase
 
         $result = $this->refresher()->refresh($this->code);
 
-        $this->assertSame([0, 4, 0], [$result->maps[0]->created, $result->maps[0]->updated, $result->maps[0]->vanished]);
+        $this->assertSame([0, 4, 0], [$result->maps[1]->created, $result->maps[1]->updated, $result->maps[1]->vanished]);
         // Nic se nezapsalo — ani čas změny.
         $this->assertEquals($before, $this->entries(self::CC));
         $this->assertSame([
@@ -136,7 +138,7 @@ class MapRefreshTest extends ImportMapsTestCase
         $this->loadSnapshot('converter-next.sql');
         $result = $this->refresher()->refresh($this->code);
 
-        $this->assertSame([1, 3, 1], [$result->maps[0]->created, $result->maps[0]->updated, $result->maps[0]->vanished]);
+        $this->assertSame([1, 3, 1], [$result->maps[1]->created, $result->maps[1]->updated, $result->maps[1]->vanished]);
         $entries = $this->entries(self::CC);
         $this->assertSame(['A', 'B', 'C', 'D', 'E'], array_keys($entries));
         // Zmizelá hodnota zůstává v evidenci i se svým návrhem (D23).
@@ -180,6 +182,79 @@ class MapRefreshTest extends ImportMapsTestCase
             $entries['A']['stats'],
         );
         $this->assertSame('proposed/skip/-/unused', $this->decisions(self::BA)['Z']);
+    }
+
+    /** Závislé záznamy hodnoty (#185 etapa 3b): měsíce jdou do položky roku, neúplný rok je blokovaný. */
+    public function testFiscalYearsCarryTheirMonthsAndAnIncompleteYearIsBlocked(): void
+    {
+        $this->loadSnapshot();
+        $this->refresher()->refresh($this->code);
+
+        $years = $this->entries(self::FY);
+        $this->assertSame([2022, 2023, 2024], array_keys($years));
+
+        // 2023: otevření, 12 měsíců, uzavření — v pořadí zdroje, klíčem kód měsíce.
+        $months = $years['2023']['create_children'][self::MONTHS];
+        $this->assertCount(14, $months);
+        $this->assertSame(
+            ['key' => $this->prefix . '2023-O', 'values' => ['period_type' => 0, 'date_begin' => '2023-01-01', 'date_end' => '2023-01-01']],
+            $months[0],
+        );
+        $this->assertSame(
+            ['key' => $this->prefix . '2023-11', 'values' => ['period_type' => 1, 'date_begin' => '2023-11-01', 'date_end' => '2023-11-30']],
+            $months[11],
+        );
+        $this->assertSame($this->prefix . '2023-C', $months[13]['key']);
+        $this->assertSame($this->yearName('2023'), $years['2023']['create_values']['name']);
+        $this->assertNull($years['2023']['create_blocked']);
+
+        // 2024 je prodloužený do 30. 6. 2025: 18 měsíců.
+        $this->assertSame('2025-06-30', $years['2024']['create_values']['date_end']);
+        $this->assertCount(20, $years['2024']['create_children'][self::MONTHS]);
+
+        // 2022 nemá červen: založit nejde, hodnoty ani měsíce položka nenese a „založit“ se nenavrhuje.
+        $this->assertNull($years['2022']['create_values']);
+        $this->assertNull($years['2022']['create_children']);
+        $this->assertSame('Měsíce roku jsou ve zdroji neúplné.', $years['2022']['create_blocked']);
+        $this->assertSame('unmapped/-/-/-', $this->decisions(self::FY)['2022']);
+        $this->assertSame('proposed/create/-/create', $this->decisions(self::FY)['2023']);
+
+        // Druhá obnova nad stejným snímkem nic nezapíše.
+        $this->refresher()->refresh($this->code, self::FY);
+        $this->assertEquals($years, $this->entries(self::FY));
+
+        // Nový snímek: listopad zkrácený, přibyla jeho druhá půlka, uzavření zmizelo.
+        $this->loadSnapshot('converter-next.sql');
+        $this->refresher()->refresh($this->code, self::FY);
+        $months = array_column($this->entries(self::FY)['2023']['create_children'][self::MONTHS], 'values', 'key');
+        $this->assertCount(14, $months);
+        $this->assertSame('2023-11-15', $months[$this->prefix . '2023-11']['date_end']);
+        $this->assertSame('2023-11-16', $months[$this->prefix . '2023-11B']['date_begin']);
+        $this->assertArrayNotHasKey($this->prefix . '2023-C', $months);
+    }
+
+    /** Klíč závislého řádku je v tabulce jedinečný přes celou mapu — stane se z něj `source_ref`. */
+    public function testChildKeyMustBeUniqueAcrossTheMap(): void
+    {
+        foreach ([
+            // Dvakrát pod stejným rokem.
+            ["'{p}2023-02'" => "'{$this->prefix}2023-01'"],
+            // Pod dvěma roky.
+            ["'{p}2024-02'" => "'{$this->prefix}2023-02'"],
+        ] as $replace) {
+            $this->loadSnapshot('converter.sql', $replace);
+            try {
+                $this->refresher()->refresh($this->code, self::FY);
+                $this->fail('Obnova měla neunikátní klíč měsíce odmítnout.');
+            } catch (\LogicException $e) {
+                $this->assertStringContainsString("Map 'fiscalYears':", $e->getMessage());
+                $this->assertStringContainsString('is not unique', $e->getMessage());
+            }
+            // Odmítnutá obnova položky mapy nezaloží (transakce mapy se vrací).
+            $source = $this->sourceRow($this->code);
+            $map = $this->store->findMap((int) $source['id'], self::FY);
+            $this->assertSame([], $map === null ? [] : $this->store->entriesOf((int) $map['id']));
+        }
     }
 
     public function testSkippedMapIsRefreshedWithoutProposals(): void
@@ -250,7 +325,7 @@ class MapRefreshTest extends ImportMapsTestCase
         $this->assertSame(['from' => null, 'to' => '2026-11-29'], $data['period']);
         $this->assertSame(
             ['map' => self::CC, 'targetTable' => 'economy_codebooks_cost_centers', 'policy' => 'block', 'entries' => 4, 'new' => 4, 'updated' => 0, 'vanished' => 0],
-            array_slice($data['maps'][0], 0, 7),
+            array_slice($data['maps'][1], 0, 7),
         );
 
         [$exit, $display] = $this->runCommand($command(), ['code' => $this->code->code(), '--map' => self::BA]);

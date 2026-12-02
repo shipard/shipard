@@ -245,12 +245,15 @@ class AreaLocksTest extends ImportMapsTestCase
         );
         $this->assertSame(['setup' => 'undecided', 'chart' => 'locked', 'codebooks' => 'locked'], $this->stepStates());
 
-        // Způsob: fiskální roky nemají v konektoru mapu a povinná oblast se nevynechává — jde jen ručně.
+        // Způsob: povinná oblast se nevynechává — jde ze zdroje, nebo ručně.
         $descriptor = $this->action(AreaModeAction::class)->describe($areas, $this->record($areas, self::FY), $this->context($areas));
         $dialog = $descriptor->toArray()['dialog'];
         $this->assertSame(['Způsob', RecordActionDescriptor::PRIMARY], [$descriptor->label, $descriptor->variant]);
         $this->assertSame('Jak se plní oblast Fiskální roky', $dialog['title']);
-        $this->assertSame([['value' => 'manual', 'label' => 'Ručně']], $dialog['fields'][0]['options']);
+        $this->assertSame(
+            [['value' => 'source', 'label' => 'Ze zdroje'], ['value' => 'manual', 'label' => 'Ručně']],
+            $dialog['fields'][0]['options'],
+        );
         $this->assertStringContainsString('nabízených', $this->refusal(AreaModeAction::class, $areas, self::FY, ['mode' => 'undecided']));
         $this->assertStringContainsString('Fiskální roky', $this->refusal(AreaModeAction::class, $areas, self::FY, ['mode' => 'skip']));
 

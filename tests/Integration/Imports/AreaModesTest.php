@@ -100,13 +100,20 @@ class AreaModesTest extends ImportMapsTestCase
         $this->prepare();
         $modes = $this->areaModes();
 
-        // Konektor testu nemá mapu fiskálních roků: jen ručně.
-        $this->assertSame([AreaMode::Manual], $modes->available('fiscalYears'));
+        // Oblast, kterou konektor neumí (bez mapy), jde jen ručně.
+        $withoutYears = $this->areaModes($this->connectorsWithoutYears());
+        $this->assertSame([AreaMode::Manual], $withoutYears->available('fiscalYears'));
+        $this->assertSame([AreaMode::Source, AreaMode::Manual], $modes->available('fiscalYears'));
         $this->assertSame([AreaMode::Source, AreaMode::Manual], $modes->available('accounts'));
         $this->assertSame([AreaMode::Source, AreaMode::Manual, AreaMode::Skip], $modes->available(self::CC));
         $this->assertSame([], $modes->available('unknownArea'));
 
-        $this->assertSame(AreaRuleException::NO_MAP, $this->refuse('fiscalYears', AreaMode::Source));
+        try {
+            $withoutYears->change('fiscalYears', AreaMode::Source, self::USER);
+            $this->fail('Způsob source oblasti bez mapy měl být odmítnut.');
+        } catch (AreaRuleException $e) {
+            $this->assertSame(AreaRuleException::NO_MAP, $e->rule);
+        }
         $this->assertSame(AreaRuleException::NOT_OPTIONAL, $this->refuse('accounts', AreaMode::Skip));
         $this->assertSame(AreaRuleException::UNKNOWN_AREA, $this->refuse('unknownArea', AreaMode::Manual));
         // Odmítnutá změna řádek nezakládá.

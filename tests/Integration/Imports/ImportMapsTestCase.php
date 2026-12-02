@@ -15,6 +15,7 @@ use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Maps\TargetTables;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
 use Shipard\Module\Test\ImportConnector\TestSystemConnector;
+use Shipard\Module\Test\ImportConnector\WithoutMaps;
 use Shipard\Tests\Fixtures\Module\Imports\Core\RawPackageBuilder;
 
 /**
@@ -28,6 +29,8 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
     protected const COST_CENTERS = 'economy_codebooks_cost_centers';
     protected const BANK_ACCOUNTS = 'economy_codebooks_bank_accounts';
     protected const ACCOUNTS = 'economy_accounting_accounts';
+    protected const FISCAL_YEARS = 'economy_codebooks_fiscal_years';
+    protected const FISCAL_MONTHS = 'economy_codebooks_fiscal_months';
 
     /** Náhodný prefix kódů středisek a účtů tohoto testu. */
     protected string $prefix;
@@ -58,6 +61,13 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
             }
             // Účty fixtury: syntetika + prefix (+ volitelný znak).
             $this->db->deleteWhere(self::ACCOUNTS, '[number] LIKE %s', '___' . $this->prefix . '%');
+            // Fiskální roky fixtury (`R22<prefix>`) a jejich měsíce.
+            $years = $this->db->fetchAll('SELECT [id] FROM [' . self::FISCAL_YEARS . '] WHERE [name] LIKE %s', 'R__' . $this->prefix);
+            $yearIds = array_map(static fn (array $row): int => (int) $row['id'], $years);
+            if ($yearIds !== []) {
+                $this->db->deleteWhere(self::FISCAL_MONTHS, '[fiscal_year] IN %in', $yearIds);
+                $this->db->deleteWhere(self::FISCAL_YEARS, '[id] IN %in', $yearIds);
+            }
         }
         ModuleClassLoader::register(new ModulePathResolver([dirname(__DIR__, 3) . '/modules']));
         parent::onTearDown();
@@ -75,7 +85,7 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
         $sql = strtr((string) file_get_contents(dirname(__DIR__, 2) . '/Fixtures/raw/' . $file), $replace + ['{p}' => $this->prefix]);
         $builder = new RawPackageBuilder(
             $sql . RawPackageBuilder::DUMP_END,
-            ['fiscal_years', 'cost_centers', 'bank_accounts', 'docs', 'accounts', 'journal'],
+            ['fiscal_years', 'fiscal_months', 'cost_centers', 'bank_accounts', 'docs', 'accounts', 'journal'],
             $this->code->kind,
             $this->code->id,
         );
@@ -120,6 +130,26 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
         ]);
     }
 
+    /** Název fiskálního roku fixtury v cíli: `R23<prefix>` pro rok 2023. */
+    protected function yearName(string $year): string
+    {
+        return 'R' . substr($year, -2) . $this->prefix;
+    }
+
+    /** Fiskální rok v cíli — kandidát návrhu „stejný kód“. */
+    protected function targetFiscalYear(string $year): void
+    {
+        $this->db->insertRow(self::FISCAL_YEARS, [
+            'name' => $this->yearName($year),
+            'doc_number_prefix' => substr($year, -2),
+            'date_begin' => $year . '-01-01',
+            'date_end' => $year . '-12-31',
+            'currency' => 'czk',
+            'docState' => 40,
+            'docStateMain' => 3,
+        ]);
+    }
+
     /** Číslo účtu fixtury: syntetika + prefix testu. */
     protected function account(string $synthetic): string
     {
@@ -129,6 +159,12 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
     protected function connectors(): ImportConnectors
     {
         return new ImportConnectors([TestSystemConnector::KIND => new TestSystemConnector()]);
+    }
+
+    /** Konektor testu bez mapy fiskálních roků — oblast, kterou konektor neumí. */
+    protected function connectorsWithoutYears(): ImportConnectors
+    {
+        return new ImportConnectors([TestSystemConnector::KIND => new WithoutMaps(TestSystemConnector::MAP_FISCAL_YEARS)]);
     }
 
     protected function targets(): TargetTables

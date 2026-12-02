@@ -171,7 +171,7 @@ class PlanStatusTest extends ImportMapsTestCase
         $this->assertSame('setup', $status->currentStep()?->step->id);
         $this->assertFalse($status->isDone());
 
-        // Konektor testu nemá mapu fiskálních roků: ručně → připraveno; hotovo až se zámkem a rokem.
+        // Fiskální roky ručně → připraveno; hotovo až se zámkem a rokem.
         $modes->change('fiscalYears', AreaMode::Manual, self::USER);
         $this->assertSame('ready', self::stepStates($this->planStatus())['setup']);
         $store->setLocked('fiscalYears', true, self::USER);
@@ -180,7 +180,7 @@ class PlanStatusTest extends ImportMapsTestCase
         $status = $this->planStatus();
         $this->assertSame(['setup' => 'done', 'chart' => 'undecided', 'codebooks' => 'locked'], self::stepStates($status));
         $this->assertSame('chart', $status->currentStep()?->step->id);
-        $this->assertFalse($status->area('fiscalYears')->hasDefinition);
+        $this->assertTrue($status->area('fiscalYears')->hasDefinition);
 
         // Účty ze zdroje: bez obnovené mapy neaktuální, po obnově k rozhodnutí.
         $modes->change(self::ACC, AreaMode::Source, self::USER);

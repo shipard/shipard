@@ -8,12 +8,19 @@ Všechno je syntetické — žádná data z reálného zdroje.
   profilem a pohled. Zakládá ji
   `Shipard\Tests\Fixtures\Module\Imports\Core\RawTestSourceDatabase`.
 - `converter.sql`, `converter-next.sql` — dva po sobě jdoucí snímky zdroje
-  pro testy převodníku: fiskální roky, střediska, bankovní účty a doklady,
-  které je používají v různých letech, a účty s deníkem pro převodní můstek
-  (čísla `<syntetika>{p}`; rok 2022 má jednostranný zápis, takže se v něm
-  MD a D zdroje nerovnají). `{p}` je prefix kódů, který test
-  nahradí náhodnou hodnotou. Čte je konektor `testSystem`
+  pro testy převodníku: fiskální roky s měsíci, střediska, bankovní účty
+  a doklady, které je používají v různých letech, a účty s deníkem pro
+  převodní můstek (čísla `<syntetika>{p}`; rok 2022 má jednostranný zápis,
+  takže se v něm MD a D zdroje nerovnají). `{p}` je prefix kódů, který
+  test nahradí náhodnou hodnotou. Čte je konektor `testSystem`
   (`tests/Fixtures/modules/test/importConnector`).
+  Fiskální roky (#185 etapa 3b): **2022** má měsíce neúplné (chybí
+  červen) — konektor ho označí `createBlocked`; **2023** je standardní
+  (otevření, 12 měsíců, uzavření); **2024** je prodloužený do 30. 6. 2025
+  (18 měsíců). Název roku v cíli je `short_name` (`R23{p}`), klíč měsíce
+  jeho `code` (`{p}2023-01`). Druhý snímek zkracuje listopad 2023, přidává
+  jeho druhou půlku a ubírá uzavření roku 2023 — změna, přírůstek a řádek,
+  který ve zdroji zmizel.
 - `profile.json` — profil baliče k té databázi (vynechání přesným názvem
   a vzorem `LIKE`).
 - `profile-redact.json` — týž profil se sloupci s tajemstvím

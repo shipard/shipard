@@ -23,6 +23,10 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
  * střediska, bankovní účty a doklady, které je používají, účty a deník.
  *
  * Mapy:
+ * - `fiscalYears` — fiskální roky s měsíci jako závislými záznamy
+ *   (`createChildren`, #185 etapa 3b); klíč je kód roku, stejný jako ve
+ *   {@see fiscalYears()}. Rok, jehož běžné měsíce na sebe nenavazují nebo
+ *   nepokrývají celý rok, je blokovaný (`createBlocked`),
  * - `costCenters` — smí zakládat a „založit“ i navrhuje; je volitelná
  *   (dimenze, kterou jde v úvodním nastavení vypnout),
  * - `bankAccounts` — smí zakládat, ale nenavrhuje to (hodnota bez shody
@@ -50,6 +54,9 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
     }
 
     public const KIND = 'testSystem';
+    public const MAP_FISCAL_YEARS = 'fiscalYears';
+    public const MONTHS_TABLE = 'economy_codebooks_fiscal_months';
+    public const MONTHS_INCOMPLETE = 'Měsíce roku jsou ve zdroji neúplné.';
     public const MAP_COST_CENTERS = 'costCenters';
     public const MAP_BANK_ACCOUNTS = 'bankAccounts';
     public const MAP_ACCOUNTS = 'accounts';
@@ -78,6 +85,16 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
     public function maps(): array
     {
         return [
+            new MapDefinition(
+                id: self::MAP_FISCAL_YEARS,
+                name: 'Fiscal years',
+                targetTable: 'economy_codebooks_fiscal_years',
+                names: ['cs' => 'Fiskální roky', 'en' => 'Fiscal years'],
+                order: 5,
+                defaultPolicy: MapPolicy::Block,
+                canCreate: true,
+                proposeCreate: true,
+            ),
             new MapDefinition(
                 id: self::MAP_COST_CENTERS,
                 name: 'Cost centers',
@@ -143,6 +160,10 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
             yield from $this->accountValues($raw, $period);
             return;
         }
+        if ($mapId === self::MAP_FISCAL_YEARS) {
+            yield from $this->fiscalYearValues($raw, $period);
+            return;
+        }
         [$table, $docColumn] = match ($mapId) {
             self::MAP_COST_CENTERS => ['cost_centers', 'cost_center'],
             self::MAP_BANK_ACCOUNTS => ['bank_accounts', 'bank_account'],
@@ -183,6 +204,88 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
                 createValues: ['code' => $code, 'name' => $name],
             );
         }
+    }
+
+    /**
+     * Fiskální roky s měsíci. Název roku v cíli je `short_name` (unikátní
+     * přirozený klíč), měsíce jdou jako závislé záznamy s klíčem `code`.
+     *
+     * @return iterable<SourceValue>
+     */
+    private function fiscalYearValues(RawSnapshotReader $raw, ImportPeriod $period): iterable
+    {
+        $months = [];
+        $rows = $raw->connection()->query(
+            'SELECT [code], [year], [period_type], [date_begin], [date_end]'
+            . ' FROM [fiscal_months] ORDER BY [year], [date_begin], [period_type], [id]',
+        )->fetchAll();
+        foreach ($rows as $row) {
+            $months[(int) $row['year']][] = [
+                'key' => (string) $row['code'],
+                'values' => [
+                    'period_type' => (int) $row['period_type'],
+                    'date_begin' => (string) self::date($row['date_begin']),
+                    'date_end' => (string) self::date($row['date_end']),
+                ],
+            ];
+        }
+
+        $from = $period->fromOrMin();
+        $to = $period->to;
+        $years = $raw->connection()->query(
+            'SELECT y.[id], y.[code], y.[name], y.[short_name], y.[date_begin], y.[date_end],'
+            . ' (SELECT COUNT(*) FROM [docs] d WHERE d.[doc_date] BETWEEN y.[date_begin] AND y.[date_end]) AS [count_total],'
+            . ' (SELECT COUNT(*) FROM [docs] d WHERE d.[doc_date] BETWEEN y.[date_begin] AND y.[date_end]'
+            . '   AND d.[doc_date] BETWEEN %s AND %s) AS [count_period]'
+            . ' FROM [fiscal_years] y ORDER BY y.[date_begin]',
+            $from,
+            $to,
+        )->fetchAll();
+
+        foreach ($years as $year) {
+            $code = (string) $year['code'];
+            $begin = (string) self::date($year['date_begin']);
+            $end = (string) self::date($year['date_end']);
+            $rows = $months[(int) $year['id']] ?? [];
+            $complete = self::monthsCover($rows, $begin, $end);
+            yield new SourceValue(
+                key: $code,
+                label: $code . ' — ' . (string) $year['name'],
+                stats: new SourceStats(count: (int) $year['count_period'], countTotal: (int) $year['count_total']),
+                sameCodeCandidate: (string) $year['short_name'],
+                createValues: $complete ? [
+                    'name' => (string) $year['short_name'],
+                    'doc_number_prefix' => substr($code, -2),
+                    'date_begin' => $begin,
+                    'date_end' => $end,
+                    'currency' => 'czk',
+                ] : null,
+                createChildren: $complete ? [self::MONTHS_TABLE => $rows] : null,
+                createBlocked: $complete ? null : self::MONTHS_INCOMPLETE,
+            );
+        }
+    }
+
+    /**
+     * Pokrývají běžné měsíce (typ 1) celý rok bez mezer a překryvů?
+     *
+     * @param list<array{key: string, values: array<string, mixed>}> $rows v pořadí začátků
+     */
+    private static function monthsCover(array $rows, string $begin, string $end): bool
+    {
+        $next = $begin;
+        $last = null;
+        foreach ($rows as $row) {
+            if ($row['values']['period_type'] !== 1) {
+                continue;
+            }
+            if ($row['values']['date_begin'] !== $next) {
+                return false;
+            }
+            $last = (string) $row['values']['date_end'];
+            $next = (new \DateTimeImmutable($last))->modify('+1 day')->format('Y-m-d');
+        }
+        return $last === $end;
     }
 
     /** @return iterable<SourceValue> účty se statistikou řádků deníku */
