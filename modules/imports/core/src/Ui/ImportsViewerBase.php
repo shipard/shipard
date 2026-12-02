@@ -5,9 +5,15 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Ui;
 
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\PlanStatus;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Maps\MapPolicy;
+use Shipard\Module\Imports\Core\Maps\MapStore;
+use Shipard\Module\Imports\Core\Overview\ConversionStatus;
+use Shipard\Module\Imports\Core\Raw\RawRegistry;
+use Shipard\Module\Imports\Core\Raw\SourceState;
 use Shipard\Module\Imports\Core\Maps\TargetTables;
 
 /**
@@ -21,12 +27,21 @@ abstract class ImportsViewerBase extends TableViewer
 {
     public const string LABELS_CFG_ITEM = 'imports.core.viewerLabels';
     public const string POLICIES_CFG_ITEM = 'imports.core.mapPolicies';
+    /** Viewer oblastí převodu — cíl odkazů na oblast. */
+    public const string AREAS_VIEWER = 'imports.core.areas';
+    public const string AREA_MODES_CFG_ITEM = 'imports.core.areaModes';
+    public const string AREA_STATES_CFG_ITEM = 'imports.core.areaStates';
+    public const string STEP_STATES_CFG_ITEM = 'imports.core.stepStates';
 
     protected ?string $docStatesCfgItem = null;
 
     private ?ImportConnectors $connectorRegistry = null;
     private ?TargetTables $targetTables = null;
     private ?ConversionPlan $conversionPlan = null;
+    /** @var array<int, PlanStatus> id zdroje převodu → stav plánu (jedno čtení na odpověď) */
+    private array $planStatuses = [];
+    /** @var array<int, true>|null id map zamčených oblastí */
+    private ?array $lockedMaps = null;
 
     /** Jen Otevřít — řádky zakládá načtení snímku a obnova map. */
     public function getToolbarActions(?array $selectedRow): array
@@ -52,7 +67,75 @@ abstract class ImportsViewerBase extends TableViewer
     /** Plán převodu (názvy v jazyce uživatele). */
     protected function plan(): ConversionPlan
     {
-        return $this->conversionPlan ??= ConversionPlan::fromConfig($this->config);
+        return $this->conversionPlan ??= $this->dsConfig === null
+            ? ConversionPlan::fromConfig($this->config)
+            : ConversionPlan::forDataSource($this->config, $this->dsConfig);
+    }
+
+    /**
+     * Otevřený zdroj převodu, kterého se plán kroků týká (#185 D75) —
+     * `null`, když žádný není nebo jich je z dřívějška víc.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function openSource(): ?array
+    {
+        return (new RawRegistry($this->db))->singleOpenSource();
+    }
+
+    /**
+     * Stav plánu kroků zdroje převodu — jen pro otevřený zdroj; zamčený
+     * zdroj převod ukončil a plán se ho netýká.
+     *
+     * @param array<string, mixed> $source řádek zdroje převodu
+     * @param ConversionStatus|null $status stav zdroje, je-li už načtený
+     */
+    protected function planStatus(array $source, ?ConversionStatus $status = null): ?PlanStatus
+    {
+        if ((string) ($source['state'] ?? '') !== SourceState::Open->value) {
+            return null;
+        }
+        return $this->planStatuses[(int) $source['id']] ??= PlanStatus::load(
+            $this->db,
+            $this->plan(),
+            $this->connectors(),
+            new AreaDiffReader($this->db, $this->tables, $this->config),
+            $source,
+            $status ?? ConversionStatus::load($this->db, $this->connectors(), $source),
+        );
+    }
+
+    /** Je mapa v zamčené oblasti převodu (Hotovo)? Její položky jdou jen číst. */
+    protected function mapLocked(int $mapId): bool
+    {
+        $this->lockedMaps ??= (new MapStore($this->db))->lockedMapIds();
+        return isset($this->lockedMaps[$mapId]);
+    }
+
+    /** Název oblasti plánu; oblast mimo plán (vypnutý modul) se vypíše svým id. */
+    protected function areaName(string $areaId): string
+    {
+        return $this->plan()->area($areaId)?->name ?? $areaId;
+    }
+
+    /**
+     * Jména uživatelů jedním dotazem.
+     *
+     * @param list<int|null> $ids
+     * @return array<int, string> id uživatele → jméno (bez jména přihlašovací jméno)
+     */
+    protected function userNamesOf(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map(static fn (mixed $id): int => (int) $id, $ids))));
+        if ($ids === []) {
+            return [];
+        }
+        $names = [];
+        foreach ($this->db->fetchAll('SELECT [id], [full_name], [login] FROM [core_system_users] WHERE [id] IN %in', $ids) as $user) {
+            $name = trim((string) ($user['full_name'] ?? ''));
+            $names[(int) $user['id']] = $name !== '' ? $name : (string) ($user['login'] ?? '');
+        }
+        return array_filter($names, static fn (string $name): bool => $name !== '');
     }
 
     protected function targets(): TargetTables

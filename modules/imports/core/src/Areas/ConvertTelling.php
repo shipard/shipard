@@ -38,6 +38,27 @@ final class ConvertTelling
         return self::sentence($config, $result) . ($withFindings ? self::findings($config, $result) : '');
     }
 
+    /** Proč položka plánu převodu nejde zapsat — konflikt slovy (převod i přehled oblasti). */
+    public static function conflict(?ConfigRuntime $config, AreaDiffItem $item): string
+    {
+        $key = (string) ($item->key ?? '');
+        return match ($item->reason) {
+            AreaDiffItem::REASON_KEY_CHANGED => Texts::t(
+                $config,
+                'convert.keyChanged',
+                'The record created from this entry no longer has the key {key} — the key is never changed. Change it back in the data source, or map the entry to another record.',
+                ['key' => $key],
+            ),
+            AreaDiffItem::REASON_NO_VALUES => Texts::t($config, 'create.noValues', 'The connector gave no values to create the record from.'),
+            default => Texts::t(
+                $config,
+                'convert.keyTaken',
+                'The key {key} is already taken by another record of the data source. Map the entry to that record, or delete the record.',
+                ['key' => $key],
+            ),
+        };
+    }
+
     private static function sentence(?ConfigRuntime $config, AreaConvertResult $result): string
     {
         $area = $result->area->name;

@@ -1,0 +1,322 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Module\Imports\Core\Ui;
+
+use Shipard\Core\Viewer\Detail\DetailHeader;
+use Shipard\Module\Imports\Core\Areas\AreaDiff;
+use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
+use Shipard\Module\Imports\Core\Areas\AreaDiffItem;
+use Shipard\Module\Imports\Core\Areas\AreaMode;
+use Shipard\Module\Imports\Core\Areas\AreaStatus;
+use Shipard\Module\Imports\Core\Areas\AreaStore;
+use Shipard\Module\Imports\Core\Areas\ConvertTelling;
+use Shipard\Module\Imports\Core\Areas\PlanStatus;
+use Shipard\Module\Imports\Core\Areas\StepState;
+use Shipard\Module\Imports\Core\Areas\StepStatus;
+
+/**
+ * Oblasti převodu (#185 D67, task U9) — viewer nad `imports_core_areas`:
+ * oblasti plánu kroků v pořadí plánu se způsobem plnění a stavem. Detail
+ * oblasti je místo, kde se s ní pracuje — akce **Způsob**, **Převést**,
+ * **Hotovo** a **Odemknout** (`recordActions`) a **plán převodu**: co
+ * Převést v cílové tabulce udělá, po skupinách s prvními řádky.
+ *
+ * Stav oblasti se dopočítává nad otevřeným zdrojem převodu
+ * ({@see PlanStatus}); bez něj viewer ukáže jen uložený způsob a zámek.
+ * Řádky evidence zakládá provisioner doplňku — oblast mimo plán zdroje dat
+ * (vypnutý modul) se nevypisuje.
+ */
+class AreasViewer extends ImportsViewerBase
+{
+    public const string ENTRIES_VIEWER = 'imports.core.mapEntries';
+
+    /** Kolik řádků každé skupiny plánu převodu detail vypíše. */
+    public const int ROWS_SHOWN = 20;
+
+    private bool $planLoaded = false;
+    private ?PlanStatus $planStatusMemo = null;
+
+    /** Oblast nemá formulář — pracuje se s ní akcemi detailu. */
+    public function getToolbarActions(?array $selectedRow): array
+    {
+        return [];
+    }
+
+    public function selectRows(?string $search, array $filters, int $pageNumber): array
+    {
+        // Oblastí je jen pár a jejich pořadí dává plán — jedna stránka.
+        if ($pageNumber > 0) {
+            return [];
+        }
+        $stored = array_column($this->db->fetchAll('SELECT * FROM %n', AreaStore::TABLE), null, 'area');
+        $needle = mb_strtolower(trim((string) $search));
+        $rows = [];
+        foreach ($this->plan()->steps() as $step) {
+            foreach ($step->areas as $area) {
+                $row = $stored[$area->id] ?? null;
+                if ($row === null) {
+                    continue;
+                }
+                if ($needle !== '' && !str_contains(mb_strtolower($area->name . ' ' . $step->name . ' ' . $area->id), $needle)) {
+                    continue;
+                }
+                $rows[] = $row;
+            }
+        }
+        return $rows;
+    }
+
+    public function renderRow(array $rowData): array
+    {
+        $areaId = (string) $rowData['area'];
+        $status = $this->areaStatus($areaId);
+        $step = $this->plan()->stepOf($areaId);
+
+        $t2 = [];
+        if ($step !== null) {
+            $t2[] = ['text' => $step->name, 'class' => 'muted'];
+        }
+        $t2[] = ['text' => $this->enumLabel(self::AREA_MODES_CFG_ITEM, AreaStore::modeOf($rowData)->value), 'class' => 'muted'];
+
+        $stateStyle = 'concept';
+        $t3 = '';
+        if ($status !== null) {
+            $stateStyle = $this->enumStyle(self::AREA_STATES_CFG_ITEM, $status->state->value);
+            $t2[] = ['text' => $this->enumLabel(self::AREA_STATES_CFG_ITEM, $status->state->value), 'class' => $this->rowStateClass($stateStyle)];
+            if ($status->hasNewValues()) {
+                $t2[] = ['text' => $this->text('area.newValues', 'new values: {count}', ['count' => $this->count($status->toDecide())]), 'class' => 'warning'];
+            }
+            if ($status->diff !== null) {
+                $t3 = $this->text('area.rowCounts', 'To decide: {toDecide} • to write: {operations} • conflicts: {conflicts}', [
+                    'toDecide'   => $this->count($status->diff->count(AreaDiffGroup::ToDecide)),
+                    'operations' => $this->count($status->diff->operations()),
+                    'conflicts'  => $this->count($status->diff->count(AreaDiffGroup::Conflict)),
+                ]);
+            }
+        } elseif (AreaStore::isLocked($rowData)) {
+            $stateStyle = $this->enumStyle(self::AREA_STATES_CFG_ITEM, 'done');
+            $t2[] = ['text' => $this->enumLabel(self::AREA_STATES_CFG_ITEM, 'done'), 'class' => $this->rowStateClass($stateStyle)];
+        }
+
+        return [
+            'id'         => (int) $rowData['id'],
+            't1'         => $this->areaName($areaId),
+            'i1'         => $this->formatDateTime($rowData['converted_at'] ?? null),
+            't2'         => $t2,
+            't3'         => $t3,
+            'stateStyle' => $stateStyle,
+        ];
+    }
+
+    protected function detailHeader(array $record): DetailHeader
+    {
+        $areaId = (string) $record['area'];
+        return new DetailHeader($this->areaName($areaId), $this->plan()->stepOf($areaId)?->name);
+    }
+
+    protected function detailBadges(array $record): array
+    {
+        $state = $this->areaStatus((string) $record['area'])?->state->value ?? (AreaStore::isLocked($record) ? 'done' : null);
+        return $state === null
+            ? []
+            : [['label' => $this->enumLabel(self::AREA_STATES_CFG_ITEM, $state), 'style' => $this->enumStyle(self::AREA_STATES_CFG_ITEM, $state)]];
+    }
+
+    protected function detailTabs(array $record): array
+    {
+        $areaId = (string) $record['area'];
+        $planArea = $this->plan()->area($areaId);
+        $status = $this->areaStatus($areaId);
+        $step = $this->planStatusOfOpenSource()?->stepOf($areaId);
+        $users = $this->userNamesOf([$record['mode_by'] ?? null, $record['locked_by'] ?? null]);
+        $who = static fn (mixed $id): string => $users[(int) $id] ?? '';
+
+        $area = [];
+        if ($step !== null) {
+            $this->addItem($area, $this->text('area.stepState', 'State of the step'), $this->enumLabel(self::STEP_STATES_CFG_ITEM, $step->state->value));
+        }
+        $this->addItem($area, $this->columnLabel('mode', 'Mode'), $this->enumLabel(self::AREA_MODES_CFG_ITEM, AreaStore::modeOf($record)->value));
+        $this->addItem($area, $this->columnLabel('mode_at', 'Mode chosen at'), $this->formatDateTime($record['mode_at'] ?? null));
+        $this->addItem($area, $this->columnLabel('mode_by', 'Mode chosen by'), $who($record['mode_by'] ?? null));
+        if ($planArea !== null) {
+            $this->addItem($area, $this->text('area.table', 'Target table'), $this->tableName($planArea->table));
+            $this->addItem($area, $this->text('area.optional', 'Optional'), $this->yesNoText($planArea->optional));
+        }
+
+        $conversion = [];
+        if ($status?->map !== null) {
+            $source = $this->openSource();
+            $this->addItem($conversion, $this->text('area.map', 'Map'), $this->mapName((string) ($source['source_kind'] ?? ''), (string) $status->map['map_id']));
+            $this->addItem($conversion, $this->text('area.mapRefreshed', 'Map refreshed at'), $this->formatDateTime($status->map['refreshed_at'] ?? null));
+        }
+        $this->addItem($conversion, $this->columnLabel('converted_at', 'Converted at'), $this->formatDateTime($record['converted_at'] ?? null));
+        if (AreaStore::isLocked($record)) {
+            $this->addItem($conversion, $this->columnLabel('locked_at', 'Marked as done at'), $this->formatDateTime($record['locked_at'] ?? null));
+            $this->addItem($conversion, $this->columnLabel('locked_by', 'Marked as done by'), $who($record['locked_by'] ?? null));
+        }
+
+        $overview = $this->propertiesTab([
+            ['title' => $this->text('group.area', 'Area'), 'items' => $area],
+            ['title' => $this->text('group.conversion', 'Conversion'), 'items' => $conversion],
+        ]);
+        $notices = $this->notices($record, $status, $step);
+        if ($notices !== []) {
+            $overview['content'] = ['type' => 'composite', 'blocks' => [...$notices, $overview['content']]];
+        }
+
+        $tabs = [$overview];
+        if ($status?->diff !== null) {
+            $tabs[] = ['id' => 'plan', 'label' => $this->text('tab.plan', 'Conversion plan'), 'content' => $this->planContent($status->diff)];
+        }
+        return $tabs;
+    }
+
+    /** Položky mapy oblasti — tam se rozhoduje. */
+    protected function detailActions(array $record): array
+    {
+        $map = $this->areaStatus((string) $record['area'])?->map;
+        if ($map === null) {
+            return [];
+        }
+        return [[
+            'id'      => 'openEntries',
+            'label'   => $this->text('action.openEntries', 'Open entries'),
+            'kind'    => 'open_viewer',
+            'variant' => 'secondary',
+            'target'  => ['viewerId' => self::ENTRIES_VIEWER, 'filters' => ['map' => (string) (int) $map['id']]],
+        ]];
+    }
+
+    // ── Pomocníci ──────────────────────────────────────────────────────────
+
+    /** Stav plánu nad otevřeným zdrojem převodu — jedno čtení na odpověď. */
+    private function planStatusOfOpenSource(): ?PlanStatus
+    {
+        if (!$this->planLoaded) {
+            $this->planLoaded = true;
+            $source = $this->openSource();
+            $this->planStatusMemo = $source === null ? null : $this->planStatus($source);
+        }
+        return $this->planStatusMemo;
+    }
+
+    private function areaStatus(string $areaId): ?AreaStatus
+    {
+        return $this->planStatusOfOpenSource()?->area($areaId);
+    }
+
+    /**
+     * Co o oblasti stojí za upozornění — nejvýš jedno od každého druhu.
+     *
+     * @param array<string, mixed> $record
+     * @return list<array<string, mixed>>
+     */
+    private function notices(array $record, ?AreaStatus $status, ?StepStatus $step): array
+    {
+        if ($status === null) {
+            return [['type' => 'notice', 'tone' => 'info', 'text' => $this->text(
+                'area.noOpenSource',
+                'The data source has no single open import source — the state of the area cannot be told and nothing can be converted.',
+            )]];
+        }
+        $notices = [];
+        if ($step?->state === StepState::Locked) {
+            $notices[] = ['type' => 'notice', 'tone' => 'info', 'text' => $this->text(
+                'area.stepWaits',
+                'The step {step} waits for the previous steps — the area can be converted and marked as done when they are done.',
+                ['step' => $step->step->name],
+            )];
+        }
+        if ($status->hasNewValues()) {
+            $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
+                'notice.newValues',
+                'The snapshot brought new values to the area {area}, which is marked as done ({count}) — unlock the area and decide them.',
+                ['area' => $status->area->name, 'count' => $this->count($status->toDecide())],
+            )];
+        }
+        if (!$status->locked && $status->mode === AreaMode::Source && $status->stale) {
+            $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
+                'area.staleMap',
+                'The map of the area is not refreshed for the active snapshot and the converted period — refresh the maps of the source.',
+            )];
+        }
+        if (!$status->hasDefinition && AreaStore::modeOf($record) === AreaMode::Undecided) {
+            $notices[] = ['type' => 'notice', 'tone' => 'info', 'text' => $this->text(
+                'area.noMap',
+                'The connector of the source has no map for this area — it can only be filled manually.',
+            )];
+        }
+        return $notices;
+    }
+
+    /**
+     * Plán převodu oblasti: počty skupin a prvních pár řádků každé z nich.
+     *
+     * @return array<string, mixed>
+     */
+    private function planContent(AreaDiff $diff): array
+    {
+        $summary = [];
+        foreach (AreaDiffGroup::cases() as $group) {
+            $this->addItem($summary, $this->groupLabel($group), $this->count($diff->count($group)));
+        }
+        $blocks = [['type' => 'properties', 'groups' => [['title' => $this->text('plan.summary', 'What Convert does'), 'items' => $summary]]]];
+
+        foreach (AreaDiffGroup::cases() as $group) {
+            $items = $diff->items($group);
+            // Řádky beze změny se nevypisují — jejich počet je v souhrnu.
+            if ($items === [] || $group === AreaDiffGroup::Unchanged) {
+                continue;
+            }
+            $blocks[] = ['type' => 'heading', 'text' => $this->text('plan.groupHeading', '{group}: {count}', [
+                'group' => $this->groupLabel($group),
+                'count' => $this->count(count($items)),
+            ])];
+            $blocks[] = [
+                'type'    => 'table',
+                'columns' => [
+                    ['id' => 'key', 'label' => $this->text('plan.key', 'Key in the source')],
+                    ['id' => 'label', 'label' => $this->text('plan.label', 'Name')],
+                    ['id' => 'note', 'label' => $this->text('plan.note', 'Note')],
+                ],
+                'rows'    => array_map(fn (AreaDiffItem $item): array => [
+                    'key'   => $item->sourceKey,
+                    'label' => $item->label,
+                    'note'  => $this->note($item),
+                ], array_slice($items, 0, self::ROWS_SHOWN)),
+            ];
+            if (count($items) > self::ROWS_SHOWN) {
+                $blocks[] = ['type' => 'hint', 'text' => $this->text('plan.more', 'and {count} more', ['count' => $this->count(count($items) - self::ROWS_SHOWN)])];
+            }
+        }
+        return ['type' => 'composite', 'blocks' => $blocks];
+    }
+
+    private function groupLabel(AreaDiffGroup $group): string
+    {
+        return match ($group) {
+            AreaDiffGroup::ToDecide => $this->text('steps.toDecide', 'To decide'),
+            AreaDiffGroup::Create => $this->text('steps.create', 'Create'),
+            AreaDiffGroup::Update => $this->text('steps.update', 'Update'),
+            AreaDiffGroup::Archive => $this->text('steps.archive', 'Archive'),
+            AreaDiffGroup::Restore => $this->text('steps.restore', 'Restore'),
+            AreaDiffGroup::Conflict => $this->text('steps.conflict', 'Conflicts'),
+            AreaDiffGroup::Unchanged => $this->text('plan.unchanged', 'Unchanged'),
+        };
+    }
+
+    /** Poznámka řádku plánu: důvod konfliktu, měněné sloupce, klíč v cíli. */
+    private function note(AreaDiffItem $item): string
+    {
+        return match ($item->group) {
+            AreaDiffGroup::Conflict => ConvertTelling::conflict($this->config, $item),
+            AreaDiffGroup::Update => $this->text('plan.changes', 'changes: {columns}', ['columns' => implode(', ', array_map(strval(...), array_keys($item->values)))]),
+            AreaDiffGroup::Create, AreaDiffGroup::Archive, AreaDiffGroup::Restore => $item->key !== null && $item->key !== $item->sourceKey
+                ? $this->text('plan.targetKey', 'key in the data source: {key}', ['key' => $item->key])
+                : '',
+            default => '',
+        };
+    }
+}

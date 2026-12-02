@@ -2,7 +2,7 @@
 title: Začít převod znovu
 summary: Jak tlačítkem Začít znovu vrátit zdroj dat, do kterého převádíš z jiného systému, do čistého stavu — co se smaže, co zůstane, kde je vidět průběh a co dělat, když se akce nedokončí.
 keywords: [začít znovu, začít převod znovu, převod od začátku, začít od nuly, vyčistit zdroj dat, smazat převedená data, smazat data převodu, reset zdroje dat, resetovat zdroj dat, vymazat zdroj dat, čistý zdroj dat, opakovat převod, zkusit převod znovu, režim převodu, zdroj dat v režimu převodu, co zůstane po začít znovu, zůstanou rozhodnutí, zůstanou mapy, mapy po resetu, položky map červeně, cíl položky neexistuje, začíná se znovu, mazání dat, zakládání schématu, začít znovu se nedokončilo, zdroj dat může být neúplný, tlačítko začít znovu chybí, úloha na pozadí, úloha převodu, zdroje převodu, import dat, převod dat, převod z jiného systému]
-related: [import-dat/nacteni-snimku.md, import-dat/prevodni-mustek.md, co-shipard-umi.md, co-dnes-nejde.md, doplnky.md]
+related: [import-dat/kroky-a-oblasti.md, import-dat/nacteni-snimku.md, import-dat/prevodni-mustek.md, co-shipard-umi.md, co-dnes-nejde.md, doplnky.md]
 modules: [imports.core]
 ---
 
@@ -35,7 +35,8 @@ vypíná **správce serveru**; z aplikace to nejde.
 - nastavení zdroje dat,
 - nastavení AI,
 - vše ze sekce **Import dat**: zdroje převodu, jejich snímky, mapy
-  s položkami a tvými rozhodnutími a historie úloh.
+  s položkami a tvými rozhodnutími, oblasti převodu se způsobem a stavem
+  a historie úloh.
 
 **Smaže se všechno ostatní** — veškerá data zdroje dat včetně příloh.
 Nejde to vrátit.
@@ -74,10 +75,18 @@ správce serveru.
 **Bez zaškrtnutí se nic nestane.** Okno vrátí chybu **Potvrď, že rozumíš
 tomu, že se data zdroje dat smažou** a nic se nesmaže.
 
-**Položky map jsou po akci červené.** Rozhodnutí v mapách zůstala, ale
-záznamy, na které ukazovala (středisko, bankovní účet, účet), se smazaly
-s ostatními daty. Seznam **Položky map** takový cíl ukáže červeně. Záznamy
-zatím znovu nevzniknou samy — viz [Co dnes nejde](../co-dnes-nejde.md).
+**Záznamy oblastí jsou po akci pryč.** Rozhodnutí v mapách i stav oblastí
+zůstaly, ale účty, bankovní účty a střediska se smazaly s ostatními daty.
+Záznamy oblastí plněných **Ze zdroje** založíš znovu akcí **Převést** —
+oblast označenou jako **Hotovo** nejdřív **Odemkni** (odzadu, od posledního
+kroku), pak v detailu zdroje spusť **Převést vše** a oblasti znovu označ
+jako hotové. Viz [Kroky a oblasti převodu](kroky-a-oblasti.md).
+
+**Některé položky map jsou po akci červené.** Položka, která jen ukazovala
+na záznam, který převod nezaložil (středisko nebo účet, který jsi založil
+ručně), svůj cíl ztratila — seznam **Položky map** ho ukáže červeně. Takový
+záznam sám znovu nevznikne: založ ho, nebo položce vyber jiný cíl. Totéž
+platí pro oblasti plněné **Ručně**.
 
 **Další krok říká „spustit Začít znovu ještě jednou“.** Akce se nedokončila
 — selhala, nebo její proces zmizel (stav **Přerušeno**, například při
@@ -101,6 +110,7 @@ jsou zatím jen anglicky.
 
 ## Souvisí
 
+- [Kroky a oblasti převodu](kroky-a-oblasti.md)
 - [Načtení nového snímku zdroje](nacteni-snimku.md)
 - [Převodní můstek účtů](prevodni-mustek.md)
 - [Co Shipard umí](../co-shipard-umi.md)

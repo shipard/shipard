@@ -129,6 +129,22 @@ final class RawRegistry
     }
 
     /**
+     * Otevřený zdroj převodu zdroje dat — plán kroků a oblasti převodu se
+     * týkají jeho (#185 D75). `null`, když otevřený není žádný, nebo jich
+     * je z dřívějška víc: pak není jasné, ze kterého se převádí.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function singleOpenSource(): ?array
+    {
+        $open = $this->db->fetchAll(
+            'SELECT * FROM [' . self::SOURCES . '] WHERE [state] = %s ORDER BY [code] LIMIT 2',
+            SourceState::Open->value,
+        );
+        return count($open) === 1 ? $open[0] : null;
+    }
+
+    /**
      * Zdroje, u kterých převod probíhá (#185 D36): otevřené a s aktivním
      * snímkem. Zamčený zdroj převod ukončil; otevřený zdroj bez snímku (po
      * `raw-drop`, po nepovedeném prvním načtení) nemá co převádět. Jeden

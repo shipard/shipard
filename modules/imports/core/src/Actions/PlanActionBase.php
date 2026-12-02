@@ -13,7 +13,6 @@ use Shipard\Module\Imports\Core\Areas\PlanStatus;
 use Shipard\Module\Imports\Core\Areas\StepStatus;
 use Shipard\Module\Imports\Core\Overview\ConversionStatus;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
-use Shipard\Module\Imports\Core\Raw\SourceState;
 
 /**
  * Společný základ akcí nad plánem převodu (#185 task U5, U7): stav plánu
@@ -32,11 +31,7 @@ abstract class PlanActionBase extends ImportActionBase
      */
     protected function openSource(RecordActionContext $context): ?array
     {
-        $open = array_values(array_filter(
-            (new RawRegistry($context->db))->sources(),
-            static fn (array $source): bool => (string) $source['state'] === SourceState::Open->value,
-        ));
-        return count($open) === 1 ? $open[0] : null;
+        return (new RawRegistry($context->db))->singleOpenSource();
     }
 
     /**

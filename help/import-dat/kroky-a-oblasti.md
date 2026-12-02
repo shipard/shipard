@@ -1,0 +1,133 @@
+---
+title: Kroky a oblasti převodu
+summary: Jak projít převod z jiného systému krok za krokem — u každé oblasti zvolit způsob plnění, rozhodnout položky mapy, akcí Převést založit záznamy ve zdroji dat a oblast označit jako hotovou; co dělat s konfliktem, s novými hodnotami po novém snímku a jak oblast odemknout.
+keywords: [kroky převodu, oblasti převodu, plán převodu, další krok, způsob oblasti, zvolit způsob, ze zdroje, ručně, nepřevádí se, nerozhodnuto, převést, převést znovu, převést vše, hotovo, označit hotovo, odemknout oblast, zamčená oblast, oblast je označená jako hotová, položky jen ke čtení, k rozhodnutí, k převedení, připraveno, neaktuální mapa, čeká na předchozí kroky, založit, aktualizovat, archivovat, obnovit, konflikty, klíč drží jiný záznam, nové hodnoty ve snímku, úvodní nastavení, účetní rozvrh, číselníky, fiskální roky, účty, bankovní účty, střediska, založit v cíli, záznam se nezaložil, import dat, převod dat, převod z jiného systému, zdroje převodu, položky map]
+related: [import-dat/nacteni-snimku.md, import-dat/prevodni-mustek.md, import-dat/zacit-znovu.md, co-shipard-umi.md, co-dnes-nejde.md, doplnky.md]
+modules: [imports.core]
+---
+
+# Kroky a oblasti převodu
+
+Převod z jiného systému jde po **krocích**. Každý krok má jednu nebo víc
+**oblastí** — například krok **Účetní rozvrh** má oblast **Účty**. U oblasti
+řekneš, jak se plní, rozhodneš položky její mapy, akcí **Převést** založíš
+záznamy ve zdroji dat a nakonec ji označíš jako **hotovou**. Další krok se
+otevře, až jsou hotové všechny oblasti kroků před ním.
+
+Sekce **Import dat** je **doplněk** a vidí ji jen administrátor. Zapíná se
+v **Nastavení aplikace → Aplikace → Doplňky** (viz
+[Doplňky — zapnutí a vypnutí](../doplnky.md)).
+
+## Kdy to potřebuješ
+
+Zdroj převodu má načtený snímek, zvolený první převáděný rok a obnovené
+mapy. Upozornění **Další krok** v detailu zdroje teď jmenuje krok a oblast,
+na které převod stojí — například **Další krok: Účetní rozvrh — Účty:
+rozhodnout položky (597)**.
+
+## Kroky a jejich oblasti
+
+| Krok | Oblasti |
+|---|---|
+| **Úvodní nastavení** | **Fiskální roky** |
+| **Účetní rozvrh** | **Účty** |
+| **Číselníky** | **Bankovní účty**, **Střediska** |
+
+Kroky a stav jejich oblastí vidíš v detailu zdroje převodu v záložce
+**Kroky**; seznam oblastí je i v agendě **Import dat → Oblasti převodu**.
+
+## Postup
+
+1. Otevři **Import dat → Zdroje převodu**, vyber zdroj a přečti si **Další
+   krok**. Tlačítkem **Otevřít oblast …** přejdeš na oblast, na které
+   převod stojí.
+2. **Zvol způsob.** V detailu oblasti klikni na **Způsob** a v okně **Jak
+   se plní oblast …** vyber:
+   - **Ze zdroje** — tabulku naplní akce **Převést** podle rozhodnutí
+     mapy,
+   - **Ručně** — tabulku plníš sám a převod do ní nezapisuje,
+   - **Nepřevádí se** — oblast se vynechá. Nabízí se jen u oblasti, bez
+     které se převod obejde (**Střediska**).
+
+   Potvrď tlačítkem **Uložit**.
+3. **Rozhodni položky mapy.** Oblast plněná ze zdroje má stav
+   **K rozhodnutí**, dokud některé hodnoty zdroje čekají na rozhodnutí.
+   Tlačítkem **Otevřít položky** přejdeš do agendy **Položky map**
+   s položkami této oblasti. Návrhy schval, nebo vyber cíl, nebo zvol
+   **Nepřevádět**. Schválení návrhu **Založit v cíli** jen rozhoduje —
+   záznam vznikne až akcí **Převést**.
+4. **Převeď.** Oblast ve stavu **K převedení** má v detailu tlačítko
+   **Převést**. Potvrzení řekne, co se ve zdroji dat změní — kolik záznamů
+   se založí, aktualizuje, archivuje a obnoví. Podrobnosti najdeš předem
+   v záložce **Plán převodu**: počty a prvních dvacet řádků každé skupiny.
+   Víc oblastí najednou převedeš v detailu zdroje akcí **Převést vše**.
+5. **Označ oblast jako hotovou.** Oblast ve stavu **Připraveno** má
+   tlačítko **Hotovo**. Zamkne způsob oblasti i rozhodnutí její mapy.
+6. Pokračuj další oblastí. Až jsou hotové všechny, **Další krok** napíše
+   **Plán převodu je hotový**.
+
+## Co znamenají stavy
+
+| Stav oblasti | Co s tím |
+|---|---|
+| **Nerozhodnuto** | Zvol způsob |
+| **Neaktuální mapa** | V detailu zdroje spusť **Obnovit mapy** |
+| **K rozhodnutí** | Rozhodni položky mapy |
+| **K převedení** | Spusť **Převést** |
+| **Připraveno** | Označ jako **Hotovo** |
+| **Hotovo** | Nic — oblast je zamčená |
+
+Krok má stav své nejméně hotové oblasti. Krok **Čeká na předchozí kroky**,
+dokud nejsou hotové všechny oblasti kroků před ním — jeho oblasti zatím
+nejde převést ani označit jako hotové.
+
+## Na co narazíš
+
+**Převést jde opakovat.** Když změníš rozhodnutí v mapě nebo načteš nový
+snímek, tlačítko se změní na **Převést znovu**. Záznam, který převod
+založil, se podle zdroje aktualizuje; když ho rozhodnutí už nechce
+(položka má nově **Nepřevádět** nebo jiný cíl), převod ho **archivuje**,
+a když ho chce zpátky, **obnoví**. Záznamů, které jsi založil sám, se
+převod nedotkne.
+
+**Konflikty.** Skupina **Konflikty** v záložce **Plán převodu** jsou
+položky, které převést nejde, a u každé je napsáno proč. Nejčastěji klíč
+(číslo účtu, kód střediska) už ve zdroji dat drží záznam, který převod
+nezaložil: položku převeď na něj, nebo ten záznam smaž. Oblast zůstává
+**K převedení**, dokud konflikty nevyřešíš.
+
+**Tlačítko Převést není vidět.** Nabízí se, jen když je co zapsat, oblast
+se plní **Ze zdroje**, není hotová, její krok nečeká na předchozí a mapa
+je aktuální. Na zdroji převodu taky nesmí běžet úloha (načítání snímku,
+Začít znovu).
+
+**Tlačítko Hotovo není vidět.** Oblast není ve stavu **Připraveno** —
+nejdřív zvol způsob, rozhodni položky a převeď ji.
+
+**Položky mapy jdou jen číst.** Oblast je označená jako hotová. Chceš-li
+rozhodnutí změnit, oblast **Odemkni**.
+
+**Odemknout nejde.** Odemyká se odzadu: oblast nejde odemknout, dokud jsou
+hotové oblasti navazujících kroků. Hláška je vyjmenuje — odemkni nejdřív
+je.
+
+**Snímek přinesl nové hodnoty do hotové oblasti.** Oblast zůstává
+**Hotovo**, ale přehled převodu i seznam oblastí na nové hodnoty upozorní.
+Oblast odemkni, rozhodni je, spusť **Převést znovu** a označ ji znovu jako
+hotovou.
+
+**Způsob nabízí jen Ručně.** Původní systém pro tuhle oblast hodnoty
+nedává, takže ji převod naplnit neumí. Záznamy založ sám a oblast označ
+jako hotovou.
+
+**Oblast nemá stav.** Zdroj dat nemá právě jeden otevřený zdroj převodu.
+Plán kroků patří vždy k jednomu otevřenému zdroji; zamčený zdroj převod
+ukončil.
+
+## Souvisí
+
+- [Načtení nového snímku zdroje](nacteni-snimku.md)
+- [Převodní můstek účtů](prevodni-mustek.md)
+- [Začít převod znovu](zacit-znovu.md)
+- [Co Shipard umí](../co-shipard-umi.md)
+- [Co dnes nejde](../co-dnes-nejde.md)

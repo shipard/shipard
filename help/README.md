@@ -149,6 +149,7 @@ Tyhle stránky slouží dvěma čtenářům: tobě a vestavěnému AI asistentov
 
 | Stránka | Co v ní najdeš |
 |---------|----------------|
+| [Kroky a oblasti převodu](import-dat/kroky-a-oblasti.md) | Jak projít převod z jiného systému krok za krokem — u každé oblasti zvolit způsob plnění, rozhodnout položky mapy, akcí Převést založit záznamy ve zdroji dat a oblast označit jako hotovou; co dělat s konfliktem, s novými hodnotami po novém snímku a jak oblast odemknout. |
 | [Načtení nového snímku zdroje](import-dat/nacteni-snimku.md) | Jak v detailu zdroje převodu načíst nový snímek původního systému tlačítkem — co se děje na pozadí, kde je vidět průběh a výsledek a co dělat, když načtení selže. |
 | [Převodní můstek účtů](import-dat/prevodni-mustek.md) | Jak si před převodem z jiného systému ověřit mapu účtů — report ukáže obraty starých účtů ve zvoleném období seskupené podle nového účtu, co zůstalo nezmapované nebo se nepřevádí a jestli součty sedí se zdrojem. |
 | [Začít převod znovu](import-dat/zacit-znovu.md) | Jak tlačítkem Začít znovu vrátit zdroj dat, do kterého převádíš z jiného systému, do čistého stavu — co se smaže, co zůstane, kde je vidět průběh a co dělat, když se akce nedokončí. |

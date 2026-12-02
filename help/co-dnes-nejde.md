@@ -326,14 +326,26 @@ v **Nastavení aplikace** pro to přepínač není.
 
 ## Import dat (doplněk)
 
-Doplněk **Importy — surová vrstva a převodník** zatím jen **připravuje**
-převod z jiného systému: v sekci **Import dat** rozhodneš, kam která hodnota
-zdroje patří (**Zdroje převodu**, **Mapy**, **Položky map**).
+Doplněk **Importy — surová vrstva a převodník** zatím převádí jen
+**účetní rozvrh a číselníky**: v sekci **Import dat** rozhodneš, kam která
+hodnota zdroje patří, a akcí **Převést** založíš účty, bankovní účty
+a střediska (viz [Kroky a oblasti převodu](import-dat/kroky-a-oblasti.md)).
 
-**Data se zatím nepřevádějí.** Osoby, doklady ani počáteční stavy z map
-nevzniknou — převod sám a jeho náhled přijdou později.
-Schválení návrhu **Založit v cíli** ale záznam v číselníku (středisko,
-bankovní účet) založí hned.
+**Osoby, doklady ani počáteční stavy se zatím nepřevádějí.** Další kroky
+převodu přijdou později; plán kroků dnes končí číselníky.
+
+**Kroky a oblasti převodu nezměníš.** Které kroky převod má, v jakém pořadí
+jdou a které oblasti do nich patří, je dané — vlastní krok ani oblast
+nepřidáš a pořadí nepřeskočíš.
+
+**Fiskální roky se nepřevádějí samy, když je původní systém nedává.**
+Oblast, pro kterou převod nemá hodnoty zdroje, jde plnit jen **Ručně**.
+
+**Záznam, který převod jednou založil, nesmaže.** Když ho rozhodnutí mapy
+už nechce, převod ho archivuje. Smazat ho musíš sám.
+
+**Jeden zdroj dat má nejvýš jeden otevřený zdroj převodu.** Další zdroj
+převodu jde přidat, až správce serveru ten předchozí zamkne.
 
 **Bez konektoru mapy nevzniknou.** Co zdroj má a jaké jsou jeho hodnoty,
 říká konektor daného systému; ten není součástí Shipardu a doplňuje ho
@@ -345,14 +357,15 @@ sám tlačítkem **Načíst nový snímek** (viz
 [Načtení nového snímku zdroje](import-dat/nacteni-snimku.md)); u zdroje bez
 napojení ho načítá správce serveru z příkazové řádky.
 
-**Po Začít znovu se rozhodnuté záznamy nezaloží samy.** Tlačítko **Začít
-znovu** smaže data zdroje dat a rozhodnutí v mapách nechá (viz
-[Začít převod znovu](import-dat/zacit-znovu.md)). Záznamy, na které
-rozhodnutí ukazovala, se ale znovu nezaloží — seznam **Položky map** je
-ukazuje červeně, dokud je nezaložíš znovu. Zdroj dat po akci nemá ani
-jednotky, číselné řady, účty a saldokonta; jejich založení převodem přijde
-později. Převod se nedá z aplikace ani ukončit — režim převodu zapíná
-a vypíná správce serveru.
+**Po Začít znovu se záznamy nezaloží samy.** Tlačítko **Začít znovu**
+smaže data zdroje dat a rozhodnutí v mapách i stav oblastí nechá (viz
+[Začít převod znovu](import-dat/zacit-znovu.md)). Záznamy oblastí plněných
+ze zdroje založíš znovu akcí **Převést** — oblast označenou jako hotovou
+nejdřív odemkni. Záznamy, které jsi založil ručně, a cíle, na které
+položky map jen ukazovaly, zpátky nevzniknou; seznam **Položky map** takový
+cíl ukazuje červeně. Zdroj dat po akci nemá ani jednotky, číselné řady
+a saldokonta; jejich založení převodem přijde později. Převod se nedá
+z aplikace ani ukončit — režim převodu zapíná a vypíná správce serveru.
 
 **Běžící načtení snímku nejde zrušit** a nejde ani naplánovat, aby se
 snímek načítal sám v daný čas — spouští se ručně.

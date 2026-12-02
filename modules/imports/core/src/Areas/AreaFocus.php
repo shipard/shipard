@@ -1,0 +1,27 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Module\Imports\Core\Areas;
+
+/**
+ * Oblast, na které převod právě stojí (#185 D66, task U9): první
+ * nedokončená oblast prvního odemčeného nedokončeného kroku. Čistá data —
+ * z nich se skládá rada „Další krok“ ({@see \Shipard\Module\Imports\Core\Overview\ConversionState}).
+ */
+final readonly class AreaFocus
+{
+    /**
+     * @param int|null $recordId id řádku evidence oblasti — cíl odkazu na oblast
+     * @param int $toDecide kolik položek mapy oblasti čeká na rozhodnutí
+     */
+    public function __construct(
+        public string $stepName,
+        public string $areaId,
+        public string $areaName,
+        public AreaState $state,
+        public ?int $recordId = null,
+        public int $toDecide = 0,
+    ) {
+    }
+}

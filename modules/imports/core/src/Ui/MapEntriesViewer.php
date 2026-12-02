@@ -27,7 +27,7 @@ class MapEntriesViewer extends ImportsViewerBase
     private const string ACTIONS = 'imports.core.entryActions';
     private const string PROPOSERS = 'imports.core.entryProposers';
 
-    private const string SELECT = 'SELECT e.*, m.`map_id`, m.`target_table`, m.`source` AS `source_id`,'
+    private const string SELECT = 'SELECT e.*, m.`map_id`, m.`target_table`, m.`area`, m.`source` AS `source_id`,'
         . ' s.`code` AS `source_code`, s.`source_kind`, u.`full_name` AS `approver_name`, u.`login` AS `approver_login`'
         . ' FROM `' . MapStore::ENTRIES . '` e'
         . ' JOIN `' . MapStore::MAPS . '` m ON m.`id` = e.`map`'
@@ -225,15 +225,30 @@ class MapEntriesViewer extends ImportsViewerBase
 
         $map = [];
         $this->addItem($map, $this->columnLabel('map', 'Map'), $this->mapName((string) $record['source_kind'], (string) $record['map_id']));
+        $areaId = trim((string) ($record['area'] ?? ''));
+        if ($areaId !== '') {
+            $this->addItem($map, $this->columnLabel('area', 'Area', MapStore::MAPS), $this->areaName($areaId));
+        }
         $this->addItem($map, $this->columnLabel('source', 'Import source', MapStore::MAPS), (string) $record['source_code']);
         $this->addItem($map, $this->columnLabel('target_table', 'Target table', MapStore::MAPS), $this->tableName((string) $record['target_table']));
 
-        return [$this->propertiesTab([
+        $overview = $this->propertiesTab([
             ['title' => $this->text('group.decision', 'Decision'), 'items' => $decision],
             ['title' => $this->text('group.period', 'Use in the converted period'), 'items' => $period],
             ['title' => $this->text('group.history', 'Whole history'), 'items' => $history],
             ['title' => $this->text('group.map', 'Map'), 'items' => $map],
-        ])];
+        ]);
+        if ($this->mapLocked((int) $record['map'])) {
+            $overview['content'] = ['type' => 'composite', 'blocks' => [
+                ['type' => 'notice', 'tone' => 'info', 'text' => $this->text(
+                    'notice.areaLocked',
+                    'The area {area} is marked as done — the entries of its map are read-only. Unlock the area to change them.',
+                    ['area' => $this->areaName($areaId)],
+                )],
+                $overview['content'],
+            ]];
+        }
+        return [$overview];
     }
 
     // ── Pomocníci ──────────────────────────────────────────────────────────

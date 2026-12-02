@@ -14,6 +14,8 @@ use Shipard\Core\Document\DocumentRegistry;
 use Shipard\Core\Document\TableGateway;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Viewer\ViewerRegistry;
+use Shipard\Module\Imports\Core\Areas\AreaStore;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Ui\SourceForm;
@@ -214,10 +216,52 @@ class ImportUiTest extends ImportMapsTestCase
         // (zkompilovaná konfigurace zdroje dat `testSystem` nezná).
         $detail = $controller->detail('imports.core.sources', $sourceId, $admin, $registry, $this->tables, $this->db, $this->config, 'cs',
             DocumentLoader::load($this->dsConfig, $resolver), $this->dsConfig)->getPayload()['data'];
-        $this->assertSame(['overview', 'years', 'maps', 'snapshots', 'jobs'], array_column($detail['detail']['tabs'], 'id'));
+        $this->assertSame(['overview', 'steps', 'years', 'maps', 'snapshots', 'jobs'], array_column($detail['detail']['tabs'], 'id'));
         $overview = json_encode($detail, JSON_UNESCAPED_UNICODE);
         $this->assertStringContainsString('Další krok: zapnout konektor', (string) $overview);
         $this->assertStringContainsString('nemá v tomto zdroji dat konektor', (string) $overview);
+    }
+
+    public function testAreasViewerAndTheLockOfAnAreaOnItsMapAndEntries(): void
+    {
+        $this->prepare();
+        (new AreaStore($this->db))->ensure(ConversionPlan::fromConfig($this->config));
+        $resolver = new ModulePathResolver([dirname(__DIR__, 3) . '/modules']);
+        $registry = ViewerLoader::load($this->dsConfig, $resolver, 'cs');
+        $registry->setTables($this->tables);
+        $controller = new ViewerController();
+        $admin = new AuthContext(true, 1, 'session', 'shpd_st_test', isAdmin: true);
+        $rows = function (AuthContext $auth) use ($controller, $registry): array {
+            $request = Request::fromArray('GET', '/_ui/viewer/imports.core.areas/rows', [], '', []);
+            return $controller->rows('imports.core.areas', $request, $auth, $registry, $this->tables, $this->db, $this->config, 'cs')->getPayload();
+        };
+        $detail = fn (string $viewer, int $id): array => $controller->detail($viewer, $id, $admin, $registry, $this->tables, $this->db, $this->config, 'cs',
+            DocumentLoader::load($this->dsConfig, $resolver), $this->dsConfig)->getPayload()['data'];
+
+        // Oblasti převodu jsou jen pro správce a jdou v pořadí plánu.
+        $this->assertSame('FORBIDDEN_ADMIN_ONLY', $rows(new AuthContext(true, 2, 'session', 'shpd_st_test', isAdmin: false))['error']['code']);
+        $this->assertSame(['Fiskální roky', 'Účty', 'Bankovní účty', 'Střediska'], array_column($rows($admin)['data']['rows'], 't1'));
+
+        // Detail oblasti nabízí akci Způsob z `recordActions`; formulář oblast nemá.
+        $areaId = (int) $this->area(self::CC)['id'];
+        $area = $detail('imports.core.areas', $areaId);
+        $this->assertSame(['Střediska', 'Číselníky'], [$area['detail']['title'], $area['detail']['subtitle']]);
+        $this->assertContains('imports.core.mode', array_column($area['detail']['actions'] ?? [], 'id'));
+
+        // Mapa a její položka řeknou svou oblast; zámek oblasti je na obou vidět.
+        $mapId = (int) $this->map(self::CC)['id'];
+        $entryId = (int) $this->entries(self::CC)['A']['id'];
+        $map = (string) json_encode($detail('imports.core.maps', $mapId), JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('"label":"Oblast","value":"Střediska"', $map);
+        $this->assertStringNotContainsString('označená jako hotová', $map);
+        $this->assertStringContainsString('"label":"Oblast","value":"Střediska"', (string) json_encode($detail('imports.core.mapEntries', $entryId), JSON_UNESCAPED_UNICODE));
+
+        (new AreaStore($this->db))->setLocked(self::CC, true, 1);
+        $locked = 'Oblast Střediska je označená jako hotová — položky její mapy jsou jen ke čtení. Chceš-li je měnit, oblast odemkni.';
+        $this->assertStringContainsString($locked, (string) json_encode($detail('imports.core.maps', $mapId), JSON_UNESCAPED_UNICODE));
+        $this->assertStringContainsString($locked, (string) json_encode($detail('imports.core.mapEntries', $entryId), JSON_UNESCAPED_UNICODE));
+        // Zámek jedné oblasti se netýká map ostatních.
+        $this->assertStringNotContainsString('označená jako hotová', (string) json_encode($detail('imports.core.maps', (int) $this->map('accounts')['id']), JSON_UNESCAPED_UNICODE));
     }
 
     /**

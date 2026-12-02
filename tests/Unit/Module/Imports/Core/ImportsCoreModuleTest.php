@@ -19,6 +19,8 @@ use Shipard\Core\Utils\JsoncParser;
 use Shipard\Module\Imports\Core\Addon\ActiveSnapshotDisableCheck;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreasProvisioner;
+use Shipard\Module\Imports\Core\Areas\AreaState;
+use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Maps\EntryAction;
 use Shipard\Module\Imports\Core\Maps\EntryProposer;
@@ -116,6 +118,9 @@ class ImportsCoreModuleTest extends TestCase
         $this->assertSame($values(EntryState::cases()), $codebook('entryStates.jsonc'));
         $this->assertSame($values(EntryProposer::cases()), $codebook('entryProposers.jsonc'));
         $this->assertSame($values(AreaMode::cases()), $codebook('areaModes.jsonc'));
+        // Stavy oblastí a kroků se neukládají — číselníky jim dávají jen název a styl.
+        $this->assertSame($values(AreaState::cases()), $codebook('areaStates.jsonc'));
+        $this->assertSame($values(StepState::cases()), $codebook('stepStates.jsonc'));
 
         // Úlohy převodu nemají enum — hodnoty drží konstanty `Jobs\Job`.
         $this->assertSame(Job::KINDS, $codebook('jobKinds.jsonc'));

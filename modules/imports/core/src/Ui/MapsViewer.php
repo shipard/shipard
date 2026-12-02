@@ -121,7 +121,13 @@ class MapsViewer extends ImportsViewerBase
         $table = (string) $record['target_table'];
         $defaultTarget = trim((string) ($record['default_target'] ?? ''));
 
+        $areaId = trim((string) ($record['area'] ?? ''));
+        $locked = $this->mapLocked((int) $record['id']);
+
         $map = [];
+        if ($areaId !== '') {
+            $this->addItem($map, $this->columnLabel('area', 'Area'), $this->areaName($areaId));
+        }
         $this->addItem($map, $this->columnLabel('target_table', 'Target table'), $this->tableName($table));
         $this->addItem($map, $this->columnLabel('policy', 'Policy'), $this->policyLabel((string) $record['source_kind'], $record));
         if ($defaultTarget !== '') {
@@ -156,6 +162,13 @@ class MapsViewer extends ImportsViewerBase
         ]);
 
         $notices = [];
+        if ($locked) {
+            $notices[] = ['type' => 'notice', 'tone' => 'info', 'text' => $this->text(
+                'notice.areaLocked',
+                'The area {area} is marked as done — the entries of its map are read-only. Unlock the area to change them.',
+                ['area' => $this->areaName($areaId)],
+            )];
+        }
         if ($this->connectors()->map((string) $record['source_kind'], (string) $record['map_id']) === null) {
             $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
                 'notice.mapWithoutConnector',

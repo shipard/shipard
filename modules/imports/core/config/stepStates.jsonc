@@ -1,0 +1,12 @@
+{
+    // imports.core.stepStates — stav kroku plánu převodu (#185 D66, task U4).
+    // Dopočítává se (`Areas\StepState`): krok čeká, dokud nejsou hotové
+    // kroky z `requires`; jinak má nejhorší stav svých oblastí.
+    "locked":    { "name": "Waiting",     "name:cs": "Čeká na předchozí kroky", "name:en": "Waiting",     "stateStyle": "archive" },
+    "undecided": { "name": "Undecided",   "name:cs": "Nerozhodnuto",            "name:en": "Undecided",   "stateStyle": "concept" },
+    "stale":     { "name": "Out of date", "name:cs": "Neaktuální mapa",         "name:en": "Out of date", "stateStyle": "cancelled" },
+    "toDecide":  { "name": "To decide",   "name:cs": "K rozhodnutí",            "name:en": "To decide",   "stateStyle": "edit" },
+    "toConvert": { "name": "To convert",  "name:cs": "K převedení",             "name:en": "To convert",  "stateStyle": "edit" },
+    "ready":     { "name": "Ready",       "name:cs": "Připraveno",              "name:en": "Ready",       "stateStyle": "confirmed" },
+    "done":      { "name": "Done",        "name:cs": "Hotovo",                  "name:en": "Done",        "stateStyle": "done" }
+}

@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Overview;
 
 use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Module\Imports\Core\Areas\AreaFocus;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Maps\MapPolicy;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
+use Shipard\Module\Imports\Core\Raw\SourceState;
 
 /**
  * Stav převodu jednoho zdroje načtený z evidence (#185 D40, task U2, U4):
@@ -128,6 +130,7 @@ final readonly class ConversionStatus
                 // Poslední úloha svého druhu — po ní tedy žádná úspěšná není.
                 fetchFailed: in_array($lastFetchState, $unfinished, true),
                 restartFailed: in_array($lastRestartState, $unfinished, true),
+                sourceLocked: (string) ($source['state'] ?? '') === SourceState::Locked->value,
             ),
             lastFetch: $lastFetch,
             lastFetchState: $lastFetchState,
@@ -135,9 +138,16 @@ final readonly class ConversionStatus
         );
     }
 
-    public function nextStep(): NextStep
+    /**
+     * Další krok převodu zdroje.
+     *
+     * @param AreaFocus|null $focus oblast plánu, na které převod stojí
+     *        ({@see \Shipard\Module\Imports\Core\Areas\PlanStatus::focus()});
+     *        `null` = plán je hotový, nebo se zdroje netýká (zamčený zdroj)
+     */
+    public function nextStep(?AreaFocus $focus): NextStep
     {
-        return $this->state->nextStep();
+        return $this->state->withFocus($focus)->nextStep();
     }
 
     public function isStaleMap(int $mapId): bool

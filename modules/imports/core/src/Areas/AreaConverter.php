@@ -317,23 +317,7 @@ final class AreaConverter
     {
         $findings = [];
         foreach ($diff->items(AreaDiffGroup::Conflict) as $item) {
-            $key = (string) ($item->key ?? '');
-            $message = match ($item->reason) {
-                AreaDiffItem::REASON_KEY_CHANGED => Texts::t(
-                    $this->config,
-                    'convert.keyChanged',
-                    'The record created from this entry no longer has the key {key} — the key is never changed. Change it back in the data source, or map the entry to another record.',
-                    ['key' => $key],
-                ),
-                AreaDiffItem::REASON_NO_VALUES => Texts::t($this->config, 'create.noValues', 'The connector gave no values to create the record from.'),
-                default => Texts::t(
-                    $this->config,
-                    'convert.keyTaken',
-                    'The key {key} is already taken by another record of the data source. Map the entry to that record, or delete the record.',
-                    ['key' => $key],
-                ),
-            };
-            $findings[] = new AreaConvertFinding(AreaConvertFinding::CONFLICT, $item->sourceKey, $item->label, $message);
+            $findings[] = new AreaConvertFinding(AreaConvertFinding::CONFLICT, $item->sourceKey, $item->label, ConvertTelling::conflict($this->config, $item));
         }
         return $findings;
     }

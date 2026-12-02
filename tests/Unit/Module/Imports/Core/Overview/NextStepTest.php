@@ -6,15 +6,18 @@ namespace Shipard\Tests\Unit\Module\Imports\Core\Overview;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Shipard\Module\Imports\Core\Areas\AreaFocus;
+use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Overview\ConversionState;
 use Shipard\Module\Imports\Core\Overview\MapCounts;
 use Shipard\Module\Imports\Core\Overview\NextStep;
 
 /**
  * Další krok převodu (#185 D40, task U2): první nesplněná podmínka v pořadí
- * snímek → konektor → vymazání tajemství → první rok → obnova map →
- * rozhodnutí položek. Před nimi stojí úlohy na pozadí (D61, D72): běžící
- * úloha, nedokončené Začít znovu a selhané nebo přerušené poslední načtení.
+ * snímek → konektor → vymazání tajemství → první rok → obnova map → oblast
+ * plánu kroků, na které převod stojí (D67). Před nimi stojí úlohy na pozadí
+ * (D61, D72) — běžící úloha, nedokončené Začít znovu a selhané nebo
+ * přerušené poslední načtení — a zamčený zdroj, který převod ukončil.
  */
 class NextStepTest extends TestCase
 {
@@ -32,6 +35,12 @@ class NextStepTest extends TestCase
         ]);
     }
 
+    /** Oblast, na které převod stojí, v daném stavu. */
+    private static function focus(AreaState $state, int $toDecide = 0): AreaFocus
+    {
+        return new AreaFocus('Chart of accounts', 'accounts', 'Accounts', $state, 7, $toDecide);
+    }
+
     /** @return iterable<string, array{array<string, mixed>, NextStep}> */
     public static function singleConditions(): iterable
     {
@@ -43,9 +52,15 @@ class NextStepTest extends TestCase
         yield 'snímek bez vymazání tajemství' => [['redacted' => false], NextStep::ReloadSnapshot];
         yield 'bez prvního roku' => [['yearChosen' => false], NextStep::Setup];
         yield 'neobnovené mapy' => [['mapsCurrent' => false], NextStep::RefreshMaps];
-        yield 'nezmapované položky' => [['unmapped' => 2], NextStep::Decide];
-        yield 'návrhy ke schválení' => [['proposed' => ['sameCode' => 1]], NextStep::Decide];
-        yield 'nic nechybí' => [[], NextStep::Done];
+        yield 'zamčený zdroj' => [['sourceLocked' => true], NextStep::SourceLocked];
+        yield 'oblast bez způsobu' => [['focus' => self::focus(AreaState::Undecided)], NextStep::ChooseMode];
+        yield 'oblast s neaktuální mapou' => [['focus' => self::focus(AreaState::Stale)], NextStep::RefreshMaps];
+        yield 'oblast s položkami k rozhodnutí' => [['focus' => self::focus(AreaState::ToDecide, 3)], NextStep::DecideArea];
+        yield 'oblast k převedení' => [['focus' => self::focus(AreaState::ToConvert)], NextStep::ConvertArea];
+        yield 'připravená oblast' => [['focus' => self::focus(AreaState::Ready)], NextStep::LockArea];
+        // Položky map samy další krok neurčují — říká ho oblast plánu.
+        yield 'nezmapované položky bez oblasti' => [['unmapped' => 2], NextStep::Done];
+        yield 'plán je hotový' => [[], NextStep::Done];
     }
 
     /** @param array<string, mixed> $override */
@@ -58,7 +73,7 @@ class NextStepTest extends TestCase
     public function testTheFirstUnmetConditionWins(): void
     {
         // Každý krok platí, i když nejsou splněné všechny pozdější podmínky.
-        $later = ['hasConnector' => false, 'redacted' => false, 'yearChosen' => false, 'mapsCurrent' => false, 'unmapped' => 5];
+        $later = ['hasConnector' => false, 'redacted' => false, 'yearChosen' => false, 'mapsCurrent' => false, 'focus' => self::focus(AreaState::ToDecide, 5)];
         $order = [
             'hasSnapshot' => NextStep::LoadSnapshot,
             'hasConnector' => NextStep::EnableConnector,
@@ -66,16 +81,43 @@ class NextStepTest extends TestCase
             'yearChosen' => NextStep::Setup,
             'mapsCurrent' => NextStep::RefreshMaps,
         ];
-        // Před podmínkami převodu stojí tři kroky úloh na pozadí.
-        $this->assertSame([NextStep::JobRunning, NextStep::RestartFailed, NextStep::FetchFailed], array_slice(NextStep::cases(), 0, 3));
-        $this->assertSame(array_values($order), array_slice(NextStep::cases(), 3, count($order)));
+        // Před podmínkami převodu stojí tři kroky úloh na pozadí a zamčený zdroj.
+        $this->assertSame(
+            [NextStep::JobRunning, NextStep::RestartFailed, NextStep::FetchFailed, NextStep::SourceLocked],
+            array_slice(NextStep::cases(), 0, 4),
+        );
+        $this->assertSame(array_values($order), array_slice(NextStep::cases(), 4, count($order)));
 
         $state = ['hasSnapshot' => false] + $later;
         foreach ($order as $condition => $expected) {
             $this->assertSame($expected, self::state($state)->nextStep(), $condition);
             $state[$condition] = true;
         }
-        $this->assertSame(NextStep::Decide, self::state($state)->nextStep());
+        $this->assertSame(NextStep::DecideArea, self::state($state)->nextStep());
+    }
+
+    public function testLockedSourceEndsTheConversion(): void
+    {
+        // Zamčený zdroj nic dalšího nechce — ani snímek, ani oblast plánu;
+        // jen úlohy na pozadí mají přednost.
+        $nothingElse = ['hasSnapshot' => false, 'hasConnector' => false, 'mapsCurrent' => false, 'focus' => self::focus(AreaState::Undecided)];
+
+        $this->assertSame(NextStep::SourceLocked, self::state(['sourceLocked' => true] + $nothingElse)->nextStep());
+        $this->assertSame(NextStep::FetchFailed, self::state(['sourceLocked' => true, 'fetchFailed' => true])->nextStep());
+        $this->assertSame('info', NextStep::SourceLocked->tone());
+    }
+
+    public function testFocusIsAddedToTheStateWithoutChangingTheRest(): void
+    {
+        $state = self::state(['unmapped' => 2, 'fetchFailed' => true]);
+        $focused = $state->withFocus(self::focus(AreaState::ToConvert));
+
+        $this->assertNull($state->focus);
+        $this->assertSame(AreaState::ToConvert, $focused->focus?->state);
+        $this->assertSame(2, $focused->unmapped);
+        // Podmínky před oblastí platí dál.
+        $this->assertSame(NextStep::FetchFailed, $focused->nextStep());
+        $this->assertNull($focused->withFocus(null)->focus);
     }
 
     public function testFetchJobComesBeforeEveryOtherStep(): void
@@ -107,7 +149,7 @@ class NextStepTest extends TestCase
     public function testBlockingStepsWarnAndTheLastOneIsASuccess(): void
     {
         $this->assertSame(
-            ['info', 'warning', 'warning', 'warning', 'warning', 'warning', 'info', 'info', 'info', 'success'],
+            ['info', 'warning', 'warning', 'info', 'warning', 'warning', 'warning', 'info', 'info', 'info', 'info', 'info', 'info', 'success'],
             array_map(static fn (NextStep $step): string => $step->tone(), NextStep::cases()),
         );
     }

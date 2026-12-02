@@ -2,7 +2,7 @@
 title: Převodní můstek účtů
 summary: Jak si před převodem z jiného systému ověřit mapu účtů — report ukáže obraty starých účtů ve zvoleném období seskupené podle nového účtu, co zůstalo nezmapované nebo se nepřevádí a jestli součty sedí se zdrojem.
 keywords: [převodní můstek, převodní můstek účtů, můstek účtů, mapa účtů, mapování účtů, staré účty, nové účty, starý účet na nový účet, obraty účtů, obraty starých účtů, kontrola mapy účtů, schválení mapy účtů, nezmapované účty, nezmapováno, nepřevádí se, nepřevádět, účet se nepřevádí, import dat, převod dat, převod z jiného systému, převod ze starého systému, účtový rozvrh při převodu, založí se, jen k řešení, export můstku, součty nesedí, obraty MD a D se nerovnají, konektor můstek nepodporuje]
-related: [co-shipard-umi.md, co-dnes-nejde.md, doplnky.md]
+related: [import-dat/kroky-a-oblasti.md, co-shipard-umi.md, co-dnes-nejde.md, doplnky.md]
 modules: [imports.core]
 ---
 
@@ -36,7 +36,8 @@ mají obraty a jestli někde nezůstal účet s obratem bez cíle.
    mapy** (**Schváleno**, **Navrženo**, **Nezmapováno**) a **Návrh** — jak
    návrh vznikl.
 4. Nový účet s dovětkem **(založí se)** v Shipardu ještě není: vznikne, až
-   návrh **Založit v cíli** schválíš.
+   návrh **Založit v cíli** schválíš a na oblasti **Účty** spustíš akci
+   **Převést** (viz [Kroky a oblasti převodu](kroky-a-oblasti.md)).
 5. Na konci jsou dvě skupiny, které nikam nevedou: **Nepřevádí se** (staré
    účty s rozhodnutím **Nepřevádět**) a **Nezmapováno** (účty bez
    rozhodnutí). Pod nimi je řádek **Celkem**.
@@ -82,6 +83,7 @@ chceš zkontrolovat.
 
 ## Souvisí
 
+- [Kroky a oblasti převodu](kroky-a-oblasti.md)
 - [Co Shipard umí — Import dat](../co-shipard-umi.md)
 - [Co Shipard dnes neumí](../co-dnes-nejde.md)
 - [Doplňky — zapnutí a vypnutí](../doplnky.md)

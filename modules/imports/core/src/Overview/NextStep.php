@@ -9,7 +9,9 @@ namespace Shipard\Module\Imports\Core\Overview;
  * udělat teď. Pořadí případů je pořadí podmínek: platí první nesplněná
  * ({@see ConversionState::nextStep()}). Před nimi stojí úlohy na pozadí
  * (D61, D72): běžící úloha jakéhokoli druhu, nedokončené Začít znovu
- * a selhané nebo přerušené poslední načtení snímku.
+ * a selhané nebo přerušené poslední načtení snímku. Za obnovou map jde
+ * plán kroků (D66, task U9): rada pro první nedokončenou oblast prvního
+ * odemčeného kroku.
  */
 enum NextStep: string
 {
@@ -19,6 +21,8 @@ enum NextStep: string
     case RestartFailed = 'restartFailed';
     /** Poslední načtení snímku selhalo nebo bylo přerušeno a od té doby žádné neproběhlo. */
     case FetchFailed = 'fetchFailed';
+    /** Zdroj převodu je zamčený — převod z něj skončil, plán se ho netýká. */
+    case SourceLocked = 'sourceLocked';
     /** Zdroj nemá aktivní snímek. */
     case LoadSnapshot = 'loadSnapshot';
     /** Druh zdroje nemá ve zdroji dat konektor. */
@@ -29,9 +33,15 @@ enum NextStep: string
     case Setup = 'setup';
     /** Mapy nejsou obnovené pro aktivní snímek a převáděné období. */
     case RefreshMaps = 'refreshMaps';
-    /** Položky map čekají na rozhodnutí. */
-    case Decide = 'decide';
-    /** Mapy jsou rozhodnuté. */
+    /** Oblast, na které převod stojí, nemá zvolený způsob plnění. */
+    case ChooseMode = 'chooseMode';
+    /** Položky mapy oblasti čekají na rozhodnutí. */
+    case DecideArea = 'decideArea';
+    /** Cíl oblasti neodpovídá rozhodnutím — Převést. */
+    case ConvertArea = 'convertArea';
+    /** Oblast je převedená — označit Hotovo. */
+    case LockArea = 'lockArea';
+    /** Všechny kroky plánu jsou hotové. */
     case Done = 'done';
 
     /** Úroveň upozornění: kroky, bez kterých nejde nic dalšího, varují. */

@@ -131,6 +131,28 @@ final readonly class PlanStatus
         return null;
     }
 
+    /**
+     * Oblast, na které převod stojí: první nedokončená oblast aktuálního
+     * kroku. `null` = plán je hotový, nebo aktuálnímu kroku nezbývá žádná
+     * oblast (úvodní nastavení bez zvoleného prvního roku).
+     */
+    public function focus(): ?AreaFocus
+    {
+        $step = $this->currentStep();
+        $area = $step?->firstOpenArea();
+        if ($step === null || $area === null) {
+            return null;
+        }
+        return new AreaFocus(
+            stepName: $step->step->name,
+            areaId: $area->area->id,
+            areaName: $area->area->name,
+            state: $area->state,
+            recordId: isset($area->row['id']) ? (int) $area->row['id'] : null,
+            toDecide: $area->toDecide(),
+        );
+    }
+
     public function isDone(): bool
     {
         foreach ($this->steps as $step) {

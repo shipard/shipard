@@ -6,6 +6,9 @@ namespace Shipard\Tests\Integration\Imports;
 
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Config\DataSourceConfig;
+use Shipard\Module\Imports\Core\Areas\AreaMode;
+use Shipard\Module\Imports\Core\Areas\AreaStore;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Connector\ImportConnector;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Connector\ImportPeriod;
@@ -14,6 +17,7 @@ use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
+use Shipard\Module\Imports\Core\Ui\AreasViewer;
 use Shipard\Module\Imports\Core\Ui\SourcesViewer;
 use Shipard\Module\Imports\Core\Transport\ImportTransports;
 use Shipard\Module\Test\ImportConnector\TestTransport;
@@ -23,13 +27,17 @@ use Shipard\Module\Test\ImportConnector\TestSystemConnector;
  * Přehled převodu = detail zdroje převodu (#185 D40, task U2–U4, U7):
  * upozornění „Další krok“ v jednotlivých stavech, taby Roky a Mapy
  * s počty ze syntetického snímku a detail, který se nerozbije bez snímku,
- * bez konektoru ani při chybě konektoru.
+ * bez konektoru ani při chybě konektoru. S plánem kroků (D67, task U9) říká
+ * další krok oblast, na které převod stojí; tab Kroky a viewer oblastí
+ * ukazují stav oblastí a plán převodu.
  */
 class ImportOverviewTest extends ImportMapsTestCase
 {
     private const CC = 'costCenters';
     private const BA = 'bankAccounts';
     private const AC = 'accounts';
+    private const FY = 'fiscalYears';
+    private const USER = 7;
 
     private ConfigRuntime $config;
 
@@ -104,6 +112,56 @@ class ImportOverviewTest extends ImportMapsTestCase
         $this->fail("blok {$type}");
     }
 
+    /**
+     * @param array<string, mixed> $content
+     * @return list<array<string, mixed>> všechny bloky daného typu
+     */
+    private function blocks(array $content, string $type): array
+    {
+        return array_values(array_filter(
+            $content['type'] === 'composite' ? $content['blocks'] : [$content],
+            static fn (array $block): bool => $block['type'] === $type,
+        ));
+    }
+
+    /** Viewer oblastí nad konektorem testu — nový na každé čtení (stav plánu si pamatuje). */
+    private function areasViewer(): AreasViewer
+    {
+        $viewer = new class ($this->db, AreaStore::TABLE, $this->connectors()) extends AreasViewer {
+            public function __construct($db, string $table, private readonly ImportConnectors $registry)
+            {
+                parent::__construct($db, $table);
+            }
+
+            protected function connectors(): ImportConnectors
+            {
+                return $this->registry;
+            }
+        };
+        $viewer->setConfig($this->config);
+        $viewer->setDsConfig($this->dsConfig);
+        $viewer->setLanguage('cs');
+        $viewer->setTables($this->tables);
+        return $viewer;
+    }
+
+    /** Řádky oblastí zakládá provisioner při `ds-upgrade` — základ testů evidenci vyprázdnil. */
+    private function ensureAreas(): void
+    {
+        (new AreaStore($this->db))->ensure(ConversionPlan::fromConfig($this->config));
+    }
+
+    private function setMode(string $areaId, AreaMode $mode): void
+    {
+        $this->areaModes()->change($areaId, $mode, self::USER);
+    }
+
+    /** Hotovo zápisem do evidence — pravidla zámku zkouší `AreaLocksTest`. */
+    private function lockArea(string $areaId): void
+    {
+        (new AreaStore($this->db))->setLocked($areaId, true, self::USER);
+    }
+
     /** @return array<string, mixed> upozornění „Další krok“ */
     private function nextStep(?ImportConnectors $connectors = null): array
     {
@@ -133,39 +191,221 @@ class ImportOverviewTest extends ImportMapsTestCase
         // Bez roku: úvodní nastavení.
         $step = $this->nextStep();
         $this->assertSame(['info', 'Další krok: úvodní nastavení'], [$step['tone'], $step['title']]);
+        $this->assertSame([], $this->detail()['actions'] ?? []);
 
         // Rok je zvolený, mapy ještě neexistují.
         $this->chooseYear('2023', '2023-01-01');
         $this->assertSame('Další krok: obnovit mapy', $this->nextStep()['title']);
 
-        // Po obnově: co rozhodnout, po druzích návrhu.
+        // Po obnově říká další krok oblast plánu, na které převod stojí —
+        // a hlavní tlačítko detailu na ni vede.
         $this->refresher()->refresh($this->code);
+        $this->ensureAreas();
         $step = $this->nextStep();
-        $this->assertSame(['info', 'Další krok: rozhodnout položky map (13)'], [$step['tone'], $step['title']]);
-        $items = implode("\n", $step['items']);
-        $this->assertStringContainsString('Nezmapováno: 2', $items);
-        $this->assertStringContainsString('Návrhy „stejný kód“: 1', $items);
-        // Účty: 395 a 799 jsou od roku 2023 nepoužité, čtyři použité v cíli chybí.
-        $this->assertStringContainsString('Návrhy „nepoužito“: 5', $items);
-        $this->assertStringContainsString('Návrhy „založit“: 5', $items);
+        $this->assertSame(['info', 'Další krok: Úvodní nastavení — Fiskální roky: zvolit způsob'], [$step['tone'], $step['title']]);
+        $this->assertSame(
+            [['openArea', 'Otevřít oblast Fiskální roky', 'primary', ['viewerId' => 'imports.core.areas', 'recordId' => (int) $this->area(self::FY)['id']]]],
+            array_map(static fn (array $action): array => [$action['id'], $action['label'], $action['variant'], $action['target']], $this->detail()['actions']),
+        );
 
-        // Vypnutá mapa a položka, která ve snímku chybí, rozhodnutí nepotřebují.
-        $this->updateEntries(self::CC, ['state' => 'approved', 'action' => 'skip', 'proposed_by' => 'user']);
-        $this->assertSame('Další krok: rozhodnout položky map (9)', $this->nextStep()['title']);
+        // Způsob je zvolený: oblast bez mapy je rovnou připravená.
+        $this->setMode(self::FY, AreaMode::Manual);
+        $this->assertSame('Další krok: Úvodní nastavení — Fiskální roky: označit Hotovo', $this->nextStep()['title']);
+        $this->lockArea(self::FY);
+        $this->assertSame('Další krok: Účetní rozvrh — Účty: zvolit způsob', $this->nextStep()['title']);
+
+        // Účty ze zdroje: 395 a 799 jsou od roku 2023 nepoužité, čtyři použité v cíli chybí.
+        $this->setMode(self::AC, AreaMode::Source);
+        $this->assertSame('Další krok: Účetní rozvrh — Účty: rozhodnout položky (6)', $this->nextStep()['title']);
+        foreach ($this->entries(self::AC) as $key => $entry) {
+            $this->store->updateEntry((int) $entry['id'], in_array($key, ['395', '799'], true)
+                ? ['state' => 'approved', 'action' => 'skip', 'proposed_by' => 'user']
+                : ['state' => 'approved']);
+        }
+        $this->assertSame('Další krok: Účetní rozvrh — Účty: Převést', $this->nextStep()['title']);
+        $this->assertSame('Otevřít oblast Účty', $this->detail()['actions'][0]['label']);
+
+        // Nic k zápisu = oblast je připravená; hotový krok otevře další.
         $this->updateEntries(self::AC, ['state' => 'approved', 'action' => 'skip', 'proposed_by' => 'user']);
-        $this->assertSame('Další krok: rozhodnout položky map (3)', $this->nextStep()['title']);
-        $this->db->updateWhere(MapStore::MAPS, ['policy' => 'skip'], '[id] = %i', (int) $this->map(self::BA)['id']);
-        $this->store->updateEntry((int) $this->entries(self::CC)['D']['id'], ['state' => 'unmapped', 'action' => null, 'proposed_by' => null, 'present' => 0]);
+        $this->assertSame('Další krok: Účetní rozvrh — Účty: označit Hotovo', $this->nextStep()['title']);
+        $this->lockArea(self::AC);
+        $this->assertSame('Další krok: Číselníky — Bankovní účty: zvolit způsob', $this->nextStep()['title']);
+
+        // Položky map oblastí, které se nepřevádějí nebo plní ručně, rozhodnutí nepotřebují.
+        $this->setMode(self::BA, AreaMode::Manual);
+        $this->setMode(self::CC, AreaMode::Skip);
+        $this->lockArea(self::BA);
+        $this->assertSame('Další krok: Číselníky — Střediska: označit Hotovo', $this->nextStep()['title']);
+        $this->lockArea(self::CC);
         $step = $this->nextStep();
-        $this->assertSame(['success', 'Mapy jsou rozhodnuté'], [$step['tone'], $step['title']]);
+        $this->assertSame(['success', 'Plán převodu je hotový'], [$step['tone'], $step['title']]);
+        $this->assertSame([], $this->detail()['actions'] ?? []);
 
         // Jiné období, nebo obnova starší než aktivní snímek = obnovit mapy.
         $this->chooseYear('2024', '2024-01-01');
         $this->assertSame('Další krok: obnovit mapy', $this->nextStep()['title']);
         $this->chooseYear('2023', '2023-01-01');
-        $this->assertSame('Mapy jsou rozhodnuté', $this->nextStep()['title']);
+        $this->assertSame('Plán převodu je hotový', $this->nextStep()['title']);
         $this->db->updateWhere(MapStore::MAPS, ['refreshed_at' => new \DateTimeImmutable('2000-01-01 00:00:00')], '[source] = %i', $this->sourceId());
         $this->assertSame('Další krok: obnovit mapy', $this->nextStep()['title']);
+
+        // Zamčený zdroj převod ukončil: plán kroků se ho už netýká.
+        $this->lockSource($this->code);
+        $detail = $this->detail();
+        $step = $this->block($this->tab($detail, 'overview'), 'notice');
+        $this->assertSame(['info', 'Zdroj převodu je zamčený'], [$step['tone'], $step['title']]);
+        $this->assertNotContains('steps', array_column($detail['tabs'], 'id'));
+        $this->assertSame([], $detail['actions'] ?? []);
+    }
+
+    // ── Kroky a oblasti ────────────────────────────────────────────────────
+
+    public function testStepsTabShowsTheStepsWithTheirAreas(): void
+    {
+        $this->targetCostCenter('A');
+        $this->loadSnapshot();
+        $this->chooseYear('2023', '2023-01-01');
+        $this->refresher()->refresh($this->code);
+        $this->ensureAreas();
+
+        $steps = $this->tab($this->detail(), 'steps');
+        $this->assertSame(
+            ['Úvodní nastavení — Nerozhodnuto', 'Účetní rozvrh — Čeká na předchozí kroky', 'Číselníky — Čeká na předchozí kroky'],
+            array_column($this->blocks($steps, 'heading'), 'text'),
+        );
+        $tables = $this->blocks($steps, 'table');
+        $this->assertSame(
+            [['Fiskální roky'], ['Účty'], ['Bankovní účty', 'Střediska']],
+            array_map(static fn (array $table): array => array_column($table['rows'], 'area'), $tables),
+        );
+        $row = $tables[0]['rows'][0];
+        $this->assertSame(['Nerozhodnuto', 'Nerozhodnuto'], [$row['mode'], $row['state']]);
+        // Název oblasti je odkaz na její řádek ve vieweru oblastí.
+        $this->assertTrue($tables[0]['columns'][0]['link']);
+        $this->assertSame(
+            ['kind' => 'open_viewer', 'target' => ['viewerId' => 'imports.core.areas', 'recordId' => (int) $this->area(self::FY)['id']]],
+            ['kind' => $row['_action']['kind'], 'target' => $row['_action']['target']],
+        );
+
+        // Rozpracovaný rozvrh: způsob, stav a počty plánu převodu oblasti.
+        $this->setMode(self::FY, AreaMode::Manual);
+        $this->lockArea(self::FY);
+        $this->setMode(self::AC, AreaMode::Source);
+        foreach (['221', '321'] as $key) {
+            $this->store->updateEntry((int) $this->entries(self::AC)[$key]['id'], ['state' => 'approved']);
+        }
+        $steps = $this->tab($this->detail(), 'steps');
+        $this->assertSame(
+            ['Úvodní nastavení — Hotovo', 'Účetní rozvrh — K rozhodnutí', 'Číselníky — Čeká na předchozí kroky'],
+            array_column($this->blocks($steps, 'heading'), 'text'),
+        );
+        [$setup, $chart] = $this->blocks($steps, 'table');
+        $this->assertSame(['Ručně', 'Hotovo'], [$setup['rows'][0]['mode'], $setup['rows'][0]['state']]);
+        $this->assertNotSame('', $setup['rows'][0]['locked']);
+        $accounts = $chart['rows'][0];
+        $this->assertSame(
+            ['Ze zdroje', 'K rozhodnutí', '4', '2', '0', '0'],
+            [$accounts['mode'], $accounts['state'], $accounts['toDecide'], $accounts['create'], $accounts['update'], $accounts['conflict']],
+        );
+        $this->assertSame(['', ''], [$accounts['converted'], $accounts['locked']]);
+    }
+
+    public function testAreasViewerShowsTheConversionPlanOfAnArea(): void
+    {
+        $this->targetCostCenter('A');
+        $this->loadSnapshot();
+        $this->chooseYear('2023', '2023-01-01');
+        $this->refresher()->refresh($this->code);
+        $this->ensureAreas();
+        $this->setMode(self::FY, AreaMode::Manual);
+        $this->lockArea(self::FY);
+        $this->setMode(self::AC, AreaMode::Source);
+
+        // Seznam: oblasti v pořadí plánu, se způsobem, stavem a počty.
+        $viewer = $this->areasViewer();
+        $rows = array_map($viewer->renderRow(...), $viewer->selectRows(null, [], 0));
+        $this->assertSame(['Fiskální roky', 'Účty', 'Bankovní účty', 'Střediska'], array_column($rows, 't1'));
+        $this->assertSame(['Účetní rozvrh', 'Ze zdroje', 'K rozhodnutí'], array_column($rows[1]['t2'], 'text'));
+        $this->assertSame('K rozhodnutí: 6 • k zápisu: 0 • konflikty: 0', $rows[1]['t3']);
+        $this->assertSame(['done', 'edit', 'concept'], [$rows[0]['stateStyle'], $rows[1]['stateStyle'], $rows[2]['stateStyle']]);
+        $this->assertSame(['Střediska'], array_column(array_map($viewer->renderRow(...), $viewer->selectRows('střed', [], 0)), 't1'));
+        $this->assertSame([], $viewer->selectRows(null, [], 1));
+        $this->assertSame([], $viewer->getToolbarActions(null));
+
+        // Detail: hlavička, stav a plán převodu — zatím jen položky k rozhodnutí.
+        $accountsId = (int) $this->area(self::AC)['id'];
+        $detail = $this->areasViewer()->renderDetail($accountsId);
+        $this->assertSame(['Účty', 'Účetní rozvrh'], [$detail['title'], $detail['subtitle']]);
+        $this->assertSame([['label' => 'K rozhodnutí', 'style' => 'edit']], $detail['badges']);
+        $this->assertSame(['overview', 'plan'], array_column($detail['tabs'], 'id'));
+        $plan = $this->tab($detail, 'plan');
+        $this->assertSame(['K rozhodnutí: 6'], array_column($this->blocks($plan, 'heading'), 'text'));
+        $this->assertCount(6, $this->block($plan, 'table')['rows']);
+        // Rozhoduje se v položkách mapy oblasti.
+        $this->assertSame(
+            [['openEntries', ['viewerId' => 'imports.core.mapEntries', 'filters' => ['map' => (string) (int) $this->map(self::AC)['id']]]]],
+            array_map(static fn (array $action): array => [$action['id'], $action['target']], $detail['actions']),
+        );
+
+        // Po rozhodnutí: co Převést založí, a konflikt slovy — klíč, který v cíli drží cizí záznam.
+        foreach ($this->entries(self::AC) as $key => $entry) {
+            $this->store->updateEntry((int) $entry['id'], in_array($key, ['395', '799'], true)
+                ? ['state' => 'approved', 'action' => 'skip', 'proposed_by' => 'user']
+                : ['state' => 'approved']);
+        }
+        $this->targetAccount($this->account('501'));
+        $detail = $this->areasViewer()->renderDetail($accountsId);
+        $this->assertSame([['label' => 'K převedení', 'style' => 'edit']], $detail['badges']);
+        $plan = $this->tab($detail, 'plan');
+        $this->assertSame(['Založit: 3', 'Konflikty: 1'], array_column($this->blocks($plan, 'heading'), 'text'));
+        [$create, $conflict] = $this->blocks($plan, 'table');
+        $this->assertSame(
+            [$this->account('221'), $this->account('321'), $this->account('518')],
+            array_column($create['rows'], 'key'),
+        );
+        $this->assertSame($this->account('501'), $conflict['rows'][0]['key']);
+        $this->assertSame(
+            'Klíč ' . $this->account('501') . ' už ve zdroji dat drží jiný záznam. Převeď položku na něj, nebo ten záznam smaž.',
+            $conflict['rows'][0]['note'],
+        );
+        $summary = array_column($this->block($plan, 'properties')['groups'][0]['items'], 'value', 'label');
+        $this->assertSame(['0', '3', '1'], [$summary['K rozhodnutí'], $summary['Založit'], $summary['Konflikty']]);
+
+        // Oblast kroku, který čeká na předchozí, to řekne; oblast bez mapy v konektoru plán nemá.
+        $waiting = $this->areasViewer()->renderDetail((int) $this->area(self::CC)['id']);
+        $this->assertStringContainsString('Krok Číselníky čeká na předchozí kroky', (string) json_encode($waiting, JSON_UNESCAPED_UNICODE));
+        $manual = $this->areasViewer()->renderDetail((int) $this->area(self::FY)['id']);
+        $this->assertSame(['overview'], array_column($manual['tabs'], 'id'));
+        $this->assertSame([['label' => 'Hotovo', 'style' => 'done']], $manual['badges']);
+        $this->assertSame([], $manual['actions'] ?? []);
+    }
+
+    public function testLockedAreaWithNewValuesIsPointedOut(): void
+    {
+        $this->loadSnapshot();
+        $this->chooseYear('2023', '2023-01-01');
+        $this->refresher()->refresh($this->code);
+        $this->ensureAreas();
+        $this->setMode(self::FY, AreaMode::Manual);
+        $this->lockArea(self::FY);
+        $this->setMode(self::AC, AreaMode::Source);
+        $this->updateEntries(self::AC, ['state' => 'approved', 'action' => 'skip', 'proposed_by' => 'user']);
+        $this->lockArea(self::AC);
+        $this->assertStringNotContainsString('nové hodnoty', (string) json_encode($this->detail(), JSON_UNESCAPED_UNICODE));
+
+        // Nový snímek přinesl hodnotu, o které nikdo nerozhodl: oblast zůstává hotová, přehled na ni upozorní.
+        $this->store->updateEntry((int) $this->entries(self::AC)['501']['id'], ['state' => 'proposed', 'action' => 'create', 'proposed_by' => 'create']);
+        $text = 'Snímek přinesl do oblasti Účty, která je označená jako hotová, nové hodnoty (1) — odemkni oblast a rozhodni je.';
+        $detail = $this->detail();
+        $this->assertContains($text, array_column($this->blocks($this->tab($detail, 'overview'), 'notice'), 'text'));
+        $this->assertContains($text, array_column($this->blocks($this->tab($detail, 'steps'), 'notice'), 'text'));
+
+        $viewer = $this->areasViewer();
+        $row = array_map($viewer->renderRow(...), $viewer->selectRows('účty', [], 0))[0];
+        $this->assertContains('nové hodnoty: 1', array_column($row['t2'], 'text'));
+        $area = $this->areasViewer()->renderDetail((int) $this->area(self::AC)['id']);
+        $this->assertSame([['label' => 'Hotovo', 'style' => 'done']], $area['badges']);
+        $this->assertContains($text, array_column($this->blocks($this->tab($area, 'overview'), 'notice'), 'text'));
     }
 
     public function testBlockingStepsComeFirst(): void
@@ -190,7 +430,7 @@ class ImportOverviewTest extends ImportMapsTestCase
         $this->assertSame(['warning', 'Další krok: načíst snímek'], [$step['tone'], $step['title']]);
         $this->assertStringContainsString('shpd-ds raw-load', $step['text']);
         // Bez snímku detail drží: taby jsou všechny, Roky a Mapy řeknou proč jsou prázdné.
-        $this->assertSame(['overview', 'years', 'maps', 'snapshots', 'jobs'], array_column($detail['tabs'], 'id'));
+        $this->assertSame(['overview', 'steps', 'years', 'maps', 'snapshots', 'jobs'], array_column($detail['tabs'], 'id'));
         $this->assertSame('notice', $this->tab($detail, 'years')['type']);
         $this->assertSame('empty', $this->tab($detail, 'maps')['type']);
         $this->assertSame('notice', $this->tab($this->detail(), 'years')['type']);

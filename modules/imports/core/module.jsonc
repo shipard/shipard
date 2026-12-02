@@ -106,6 +106,20 @@
             "adminOnly": true
         },
         {
+            // Oblasti převodu (#185 D67, task U9): způsob, stav a plán
+            // převodu oblasti; akce Způsob, Převést, Hotovo a Odemknout.
+            "id": "imports.core.areas",
+            "name": "Conversion areas",
+            "name:cs": "Oblasti převodu",
+            "name:en": "Conversion areas",
+            "icon": "list-check",
+            "table": "imports_core_areas",
+            "class": "Shipard\\Module\\Imports\\Core\\Ui\\AreasViewer",
+            "navSection": "imports",
+            "navOrder": 15,
+            "adminOnly": true
+        },
+        {
             "id": "imports.core.maps",
             "name": "Maps",
             "name:cs": "Mapy",
@@ -280,6 +294,16 @@
             // Způsob plnění oblasti převodu: undecided | skip | source | manual (#185 D67).
             "id": "imports.core.areaModes",
             "file": "config/areaModes.jsonc"
+        },
+        {
+            // Stav oblasti převodu (dopočítaný): undecided | stale | toDecide | toConvert | ready | done.
+            "id": "imports.core.areaStates",
+            "file": "config/areaStates.jsonc"
+        },
+        {
+            // Stav kroku plánu (dopočítaný): locked + stavy oblasti.
+            "id": "imports.core.stepStates",
+            "file": "config/stepStates.jsonc"
         },
         {
             // Plán kroků převodu: kroky, jejich oblasti a závislosti (#185 D66).

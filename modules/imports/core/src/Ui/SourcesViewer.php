@@ -7,6 +7,10 @@ namespace Shipard\Module\Imports\Core\Ui;
 use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Viewer\Detail\DetailHeader;
+use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
+use Shipard\Module\Imports\Core\Areas\AreaFocus;
+use Shipard\Module\Imports\Core\Areas\AreaStatus;
+use Shipard\Module\Imports\Core\Areas\PlanStatus;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Maps\EntryProposer;
@@ -31,6 +35,9 @@ use Shipard\Module\Imports\Core\Transport\ResolvedPairing;
  *
  * - *Přehled* — jedno upozornění „Další krok“ ({@see NextStep}) a souhrn
  *   stavu (snímek, přílohy, tajemství, konektor, přenos, období, mapy),
+ * - *Kroky* — plán převodu (#185 D66): kroky v pořadí se stavem a jejich
+ *   oblasti se způsobem, stavem a počty plánu převodu; jen u otevřeného
+ *   zdroje,
  * - *Roky* — roky zdroje z konektoru s počty dokladů a vyznačením
  *   převáděných,
  * - *Mapy* — každá mapa s politikou a počty položek podle stavu a návrhu,
@@ -45,6 +52,9 @@ use Shipard\Module\Imports\Core\Transport\ResolvedPairing;
  */
 class SourcesViewer extends ImportsViewerBase
 {
+    /** @var array<int, ConversionStatus> id zdroje → stav převodu */
+    private array $statuses = [];
+
     public const string MAPS_VIEWER = 'imports.core.maps';
 
     private const string STATES = 'imports.core.sourceStates';
@@ -126,19 +136,63 @@ class SourcesViewer extends ImportsViewerBase
         // Zdroj dat před `ds-upgrade` tabulku úloh ještě nemá — detail se bez ní obejde.
         $hasJobs = $jobs->available();
 
-        $status = ConversionStatus::load($this->db, $this->connectors(), $record, $hasJobs ? $jobs : null);
+        $status = $this->statusOf($record);
+        $plan = $this->planStatus($record, $status);
         [$years, $yearsFailed] = $this->loadYears($record);
         $history = $hasJobs ? $jobs->recentOf($sourceId, self::JOBS_SHOWN) : [];
         $snapshots = (new RawRegistry($this->db))->snapshotsOf($sourceId);
         $told = new JobTelling($jobs, $this->userNames($history), array_column($snapshots, 'snapshot_at', 'id'));
 
         return [
-            $this->overviewTab($record, $status, $years, $history[0] ?? null, $told),
+            $this->overviewTab($record, $status, $plan, $years, $history[0] ?? null, $told),
+            // Plán kroků se týká jen otevřeného zdroje — zamčený převod ukončil.
+            ...($plan === null ? [] : [['id' => 'steps', 'label' => $this->text('tab.steps', 'Steps'), 'content' => $this->stepsContent($plan)]]),
             ['id' => 'years', 'label' => $this->text('tab.years', 'Years'), 'content' => $this->yearsContent($record, $years, $yearsFailed)],
             ['id' => 'maps', 'label' => $this->text('tab.maps', 'Maps'), 'content' => $this->mapsContent((string) $record['source_kind'], $status)],
             ['id' => 'snapshots', 'label' => $this->text('tab.snapshots', 'Snapshots'), 'content' => $this->snapshotsTable($snapshots)],
             ['id' => 'jobs', 'label' => $this->text('tab.jobs', 'Jobs'), 'content' => $this->jobsTable($history, $told)],
         ];
+    }
+
+    /**
+     * Hlavní tlačítko detailu vede na oblast, na které převod stojí —
+     * tam jsou její akce (Způsob, Převést, Hotovo).
+     */
+    protected function detailActions(array $record): array
+    {
+        $status = $this->statusOf($record);
+        $focus = $this->planStatus($record, $status)?->focus();
+        if ($focus === null || $focus->recordId === null) {
+            return [];
+        }
+        if (!in_array($status->nextStep($focus), [NextStep::ChooseMode, NextStep::DecideArea, NextStep::ConvertArea, NextStep::LockArea], true)) {
+            return [];
+        }
+        return [[
+            'id'      => 'openArea',
+            'label'   => $this->text('action.openArea', 'Open the area {area}', ['area' => $focus->areaName]),
+            'kind'    => 'open_viewer',
+            'variant' => 'primary',
+            'target'  => ['viewerId' => self::AREAS_VIEWER, 'recordId' => $focus->recordId],
+        ]];
+    }
+
+    /**
+     * Stav převodu zdroje včetně úloh — jedno čtení na odpověď (taby
+     * i tlačítko detailu vycházejí z téhož „Dalšího kroku“).
+     *
+     * @param array<string, mixed> $record
+     */
+    private function statusOf(array $record): ConversionStatus
+    {
+        $jobs = $this->jobs();
+        // Zdroj dat před `ds-upgrade` tabulku úloh ještě nemá — detail se bez ní obejde.
+        return $this->statuses[(int) $record['id']] ??= ConversionStatus::load(
+            $this->db,
+            $this->connectors(),
+            $record,
+            $jobs->available() ? $jobs : null,
+        );
     }
 
     /** Evidence úloh se sondou zámku zdroje (přepsatelné v testech). */
@@ -155,7 +209,7 @@ class SourcesViewer extends ImportsViewerBase
      * @param Job|null $lastJob poslední úloha zdroje
      * @return array<string, mixed>
      */
-    private function overviewTab(array $record, ConversionStatus $status, ?SourceYears $years, ?Job $lastJob, JobTelling $told): array
+    private function overviewTab(array $record, ConversionStatus $status, ?PlanStatus $plan, ?SourceYears $years, ?Job $lastJob, JobTelling $told): array
     {
         $snapshots = RawRegistry::SNAPSHOTS;
         $active = $status->snapshot;
@@ -248,19 +302,25 @@ class SourcesViewer extends ImportsViewerBase
             ['title' => $this->text('group.maps', 'Maps'), 'items' => $maps],
             ['title' => $this->text('group.source', 'Source'), 'items' => $source],
         ]);
-        $overview['content'] = ['type' => 'composite', 'blocks' => [$this->nextStepNotice($kind, $status, $pairing), $overview['content']]];
+        $overview['content'] = ['type' => 'composite', 'blocks' => [
+            $this->nextStepNotice($kind, $status, $plan?->focus(), $pairing),
+            ...($plan === null ? [] : $this->newValuesNotices($plan)),
+            $overview['content'],
+        ]];
         return $overview;
     }
 
     /**
      * Upozornění „Další krok“ — jedno, podle první nesplněné podmínky.
      *
+     * @param AreaFocus|null $focus oblast plánu, na které převod stojí
      * @param ResolvedPairing|null $pairing párování zdroje se vzdáleným zdrojem v `main.json`
      * @return array<string, mixed>
      */
-    private function nextStepNotice(string $kind, ConversionStatus $status, ?ResolvedPairing $pairing): array
+    private function nextStepNotice(string $kind, ConversionStatus $status, ?AreaFocus $focus, ?ResolvedPairing $pairing): array
     {
-        $step = $status->nextStep();
+        $step = $status->nextStep($focus);
+        $area = ['step' => (string) $focus?->stepName, 'area' => (string) $focus?->areaName];
         $notice = ['type' => 'notice', 'tone' => $step->tone()];
 
         return $notice + match ($step) {
@@ -307,55 +367,119 @@ class SourcesViewer extends ImportsViewerBase
                 'title' => $this->text('nextStep.setup.title', 'Next step: initial setup'),
                 'text'  => $this->text('nextStep.setup.text', 'The first converted year is not chosen. Run the action Initial setup.'),
             ],
+            NextStep::SourceLocked => [
+                'title' => $this->text('nextStep.sourceLocked.title', 'The import source is locked'),
+                'text'  => $this->text('nextStep.sourceLocked.text', 'The source accepts no further snapshot and nothing is converted from it any more.'),
+            ],
             NextStep::RefreshMaps => [
                 'title' => $this->text('nextStep.refreshMaps.title', 'Next step: refresh the maps'),
                 'text'  => $this->text('nextStep.refreshMaps.text', 'The maps are not refreshed for the active snapshot and the converted period. Run the action Refresh maps.'),
             ],
-            NextStep::Decide => [
-                'title' => $this->text('nextStep.decide.title', 'Next step: decide the entries of the maps ({count})', ['count' => $this->count($status->state->pending())]),
-                'items' => $this->decideItems($status),
+            NextStep::ChooseMode => [
+                'title' => $this->text('nextStep.chooseMode.title', 'Next step: {step} — {area}: choose the mode', $area),
+                'text'  => $this->text('nextStep.chooseMode.text', 'Nobody has decided how the area is filled. Open the area and run the action Mode.'),
+            ],
+            NextStep::DecideArea => [
+                'title' => $this->text('nextStep.decideArea.title', 'Next step: {step} — {area}: decide the entries ({count})', $area + ['count' => $this->count((int) $focus?->toDecide)]),
+                'text'  => $this->text('nextStep.decideArea.text', 'Entries of the map of the area wait for a decision. Approve the proposals or choose the target or Do not convert in Map entries.'),
+            ],
+            NextStep::ConvertArea => [
+                'title' => $this->text('nextStep.convertArea.title', 'Next step: {step} — {area}: Convert', $area),
+                'text'  => $this->text('nextStep.convertArea.text', 'The records of the area do not match the decisions of its map. Open the area and run the action Convert, or Convert all here.'),
+            ],
+            NextStep::LockArea => [
+                'title' => $this->text('nextStep.lockArea.title', 'Next step: {step} — {area}: mark as Done', $area),
+                'text'  => $this->text('nextStep.lockArea.text', 'The area is ready. Open the area and run the action Done — the next step opens when every area of this step is done.'),
             ],
             NextStep::Done => [
-                'title' => $this->text('nextStep.done.title', 'The maps are decided'),
-                'text'  => $this->text('nextStep.done.text', 'Every value of the converted maps has a decision. The next step of the conversion comes with the rebuild.'),
+                'title' => $this->text('nextStep.done.title', 'The conversion plan is done'),
+                'text'  => $this->text('nextStep.done.text', 'Every area of every step is marked as done. Further steps of the conversion come with the next stages.'),
             ],
         };
     }
 
     /**
-     * Co zbývá rozhodnout, po druzích — s akcí, která to vyřídí.
+     * Zamčená oblast, které nový snímek přinesl hodnoty k rozhodnutí —
+     * zůstává hotová, přehled na ně upozorní (U7).
      *
-     * @return list<string>
+     * @return list<array<string, mixed>>
      */
-    private function decideItems(ConversionStatus $status): array
+    private function newValuesNotices(PlanStatus $plan): array
     {
-        $state = $status->state;
-        $items = [];
-        if ($state->unmapped > 0) {
-            $items[] = $this->text('nextStep.decide.unmapped', 'Unmapped: {count} — choose the target or Do not convert in Map entries', ['count' => $this->count($state->unmapped)]);
-        }
-        $other = 0;
-        foreach ($state->proposed as $proposer => $count) {
-            if ($count <= 0) {
-                continue;
-            }
-            $params = ['count' => $this->count($count)];
-            $text = match ($proposer) {
-                EntryProposer::SameCode->value => $this->text('nextStep.decide.sameCode', 'Same code proposals: {count} — action Approve same code proposals', $params),
-                EntryProposer::Unused->value => $this->text('nextStep.decide.unused', 'Unused proposals: {count} — action Approve unused proposals', $params),
-                EntryProposer::Create->value => $this->text('nextStep.decide.create', 'Create proposals: {count} — action Approve create proposals', $params),
-                default => null,
-            };
-            if ($text === null) {
-                $other += $count;
-            } else {
-                $items[] = $text;
+        $notices = [];
+        foreach ($plan->areas() as $area) {
+            if ($area->hasNewValues()) {
+                $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
+                    'notice.newValues',
+                    'The snapshot brought new values to the area {area}, which is marked as done ({count}) — unlock the area and decide them.',
+                    ['area' => $area->area->name, 'count' => $this->count($area->toDecide())],
+                )];
             }
         }
-        if ($other > 0) {
-            $items[] = $this->text('nextStep.decide.other', 'Other proposals: {count} — approve them in Map entries', ['count' => $this->count($other)]);
+        return $notices;
+    }
+
+    // ── Kroky ──────────────────────────────────────────────────────────────
+
+    /**
+     * Plán kroků: každý krok nadpisem se stavem a tabulkou svých oblastí.
+     *
+     * @return array<string, mixed>
+     */
+    private function stepsContent(PlanStatus $plan): array
+    {
+        $lockers = $this->userNamesOf(array_map(static fn (AreaStatus $area): mixed => $area->row['locked_by'] ?? null, $plan->areas()));
+        $blocks = $this->newValuesNotices($plan);
+        foreach ($plan->steps as $step) {
+            $blocks[] = ['type' => 'heading', 'text' => $this->text('steps.heading', '{step} — {state}', [
+                'step'  => $step->step->name,
+                'state' => $this->enumLabel(self::STEP_STATES_CFG_ITEM, $step->state->value),
+            ])];
+            $rows = [];
+            foreach ($step->areas as $area) {
+                $diff = $area->diff;
+                $count = fn (AreaDiffGroup $group): string => $diff === null ? '' : $this->count($diff->count($group));
+                $lockedBy = (int) ($area->row['locked_by'] ?? 0);
+                $rows[] = [
+                    'area'      => $area->area->name,
+                    'mode'      => $this->enumLabel(self::AREA_MODES_CFG_ITEM, $area->mode->value),
+                    'state'     => $this->enumLabel(self::AREA_STATES_CFG_ITEM, $area->state->value),
+                    'toDecide'  => $count(AreaDiffGroup::ToDecide),
+                    'create'    => $count(AreaDiffGroup::Create),
+                    'update'    => $count(AreaDiffGroup::Update),
+                    'archive'   => $count(AreaDiffGroup::Archive),
+                    'restore'   => $count(AreaDiffGroup::Restore),
+                    'conflict'  => $count(AreaDiffGroup::Conflict),
+                    'converted' => (string) $this->formatDateTime($area->convertedAt()),
+                    'locked'    => $area->locked
+                        ? trim(($lockers[$lockedBy] ?? '') . ' ' . (string) $this->formatDateTime($area->row['locked_at'] ?? null))
+                        : '',
+                    '_action'   => isset($area->row['id']) ? [
+                        'id'     => 'openArea',
+                        'kind'   => 'open_viewer',
+                        'target' => ['viewerId' => self::AREAS_VIEWER, 'recordId' => (int) $area->row['id']],
+                    ] : null,
+                ];
+            }
+            $blocks[] = [
+                'type'    => 'table',
+                'columns' => [
+                    ['id' => 'area', 'label' => $this->text('steps.area', 'Area'), 'link' => true],
+                    ['id' => 'mode', 'label' => $this->text('steps.mode', 'Mode')],
+                    ['id' => 'state', 'label' => $this->text('steps.state', 'State')],
+                    ['id' => 'toDecide', 'label' => $this->text('steps.toDecide', 'To decide'), 'align' => 'right'],
+                    ['id' => 'create', 'label' => $this->text('steps.create', 'Create'), 'align' => 'right'],
+                    ['id' => 'update', 'label' => $this->text('steps.update', 'Update'), 'align' => 'right'],
+                    ['id' => 'archive', 'label' => $this->text('steps.archive', 'Archive'), 'align' => 'right'],
+                    ['id' => 'restore', 'label' => $this->text('steps.restore', 'Restore'), 'align' => 'right'],
+                    ['id' => 'conflict', 'label' => $this->text('steps.conflict', 'Conflicts'), 'align' => 'right'],
+                    ['id' => 'converted', 'label' => $this->text('steps.converted', 'Converted at')],
+                    ['id' => 'locked', 'label' => $this->text('steps.locked', 'Marked as done')],
+                ],
+                'rows' => array_map(static fn (array $row): array => array_filter($row, static fn (mixed $cell): bool => $cell !== null), $rows),
+            ];
         }
-        return $items;
+        return ['type' => 'composite', 'blocks' => $blocks];
     }
 
     // ── Přenos ─────────────────────────────────────────────────────────────
@@ -684,16 +808,7 @@ class SourcesViewer extends ImportsViewerBase
      */
     private function userNames(array $jobs): array
     {
-        $ids = array_values(array_unique(array_filter(array_map(static fn (Job $job): ?int => $job->user, $jobs))));
-        if ($ids === []) {
-            return [];
-        }
-        $names = [];
-        foreach ($this->db->fetchAll('SELECT [id], [full_name], [login] FROM [core_system_users] WHERE [id] IN %in', $ids) as $user) {
-            $name = trim((string) ($user['full_name'] ?? ''));
-            $names[(int) $user['id']] = $name !== '' ? $name : (string) ($user['login'] ?? '');
-        }
-        return array_filter($names, static fn (string $name): bool => $name !== '');
+        return $this->userNamesOf(array_map(static fn (Job $job): ?int => $job->user, $jobs));
     }
 
     /** Hláška úlohy jednou větou — víceřádkový výpis problémů na jeden řádek. */
