@@ -199,18 +199,29 @@ class AccountBridgeBuilder implements ReportBuilder
         $targets = $context->targets ??= $this->targets($request);
         $keyColumn = $table === '' ? null : $targets->keyColumn($table);
 
-        // Názvy jen těch cílů, na které vede účet s obratem.
+        // Názvy jen těch cílů, na které vede účet s obratem. Převod na cíl
+        // se hledá klíčem; „založit“ podle původu záznamu (D68) — bez řádku,
+        // který převodník z položky založil, má účet dovětek „(založí se)“.
         $keys = [];
+        $creates = [];
         foreach ($turnovers as $turnover) {
             $entry = $entries[$turnover->key] ?? null;
             $action = (string) ($entry['action'] ?? '');
             if ($action === EntryAction::Map->value && is_string($entry['target_ref'] ?? null) && str_starts_with($entry['target_ref'], '@')) {
                 $keys[] = substr($entry['target_ref'], 1);
             } elseif ($action === EntryAction::Create->value && $keyColumn !== null && is_array($entry['create_values'] ?? null)) {
-                $keys[] = trim((string) ($entry['create_values'][$keyColumn] ?? ''));
+                $creates[$turnover->key] = trim((string) ($entry['create_values'][$keyColumn] ?? ''));
             }
         }
         $names = $table === '' ? [] : $targets->names($table, $keys, $request->language);
+        if ($table !== '' && $creates !== []) {
+            $converted = $targets->lineageRows($table, $kind, array_map('strval', array_keys($creates)), $request->language);
+            foreach ($creates as $sourceKey => $key) {
+                if ($key !== '' && isset($converted[$sourceKey])) {
+                    $names[$key] ??= $converted[$sourceKey]['name'];
+                }
+            }
+        }
 
         $section = $context->composer->compose(
             $code->code(),

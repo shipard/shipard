@@ -258,6 +258,27 @@ final class BridgeComposerTest extends TestCase
         $this->assertStringContainsString('debit 1,000.00, credit 10.00', $notes[BridgeComposer::CODE_UNBALANCED]['text']);
     }
 
+    public function testApprovedCreateIsDecidedEvenBeforeTheRecordExists(): void
+    {
+        // Schválení „založit“ do cíle nezapisuje (D68): položka zůstává
+        // `create` bez cíle a rozhodnutí je hotové.
+        $entries = ['518100' => self::entry(3, '518100 — Služby', 'approved', 'create', null, 'create', ['number' => '518100', 'name' => 'Ostatní služby'])];
+        $turnovers = [new AccountTurnover('518100', 700.0, 0.0, 2)];
+        $composer = new BridgeComposer();
+
+        $pending = $composer->compose(self::SOURCE, $turnovers, $entries, 'number', [], BridgeComposer::SHOW_ALL);
+        $this->assertSame(
+            ['subtotal 1 518100|Ostatní služby (will be created)|700|0', 'detail 2 518100|Služby|700|0', 'total 0 -|Total|700|0'],
+            self::outline($pending),
+        );
+        // K řešení už není — zbývá jen Převést.
+        $this->assertSame([], self::outline($composer->compose(self::SOURCE, $turnovers, $entries, 'number', [], BridgeComposer::SHOW_ISSUES)));
+
+        // Po převedení nese název záznam z cíle.
+        $converted = $composer->compose(self::SOURCE, $turnovers, $entries, 'number', ['518100' => 'Služby v cíli'], BridgeComposer::SHOW_ALL);
+        $this->assertSame('subtotal 1 518100|Služby v cíli|700|0', self::outline($converted)[0]);
+    }
+
     public function testEntriesWithoutAUsableTargetAreUnmapped(): void
     {
         $entries = [

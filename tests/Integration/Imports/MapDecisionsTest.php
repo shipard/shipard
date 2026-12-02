@@ -32,8 +32,8 @@ use Shipard\Module\Imports\Core\Ui\LineageDetailExtension;
 
 /**
  * Rozhodnutí o položkách map proti skutečné databázi (#185 task U7, U8,
- * U11): akce záznamu na položce, mapě a zdroji, „založit v cíli“ cestou
- * dokumentu cílové tabulky a ruční cíl uložený z formuláře.
+ * U11; D68): akce záznamu na položce, mapě a zdroji a ruční cíl uložený
+ * z formuláře. Rozhodnutí do cíle nezapisuje — to dělá až Převést.
  */
 class MapDecisionsTest extends ImportMapsTestCase
 {
@@ -162,6 +162,19 @@ class MapDecisionsTest extends ImportMapsTestCase
         );
     }
 
+    /** Středisko, které převodník založil z položky — nese její původ (D70). */
+    private function convertedCostCenter(string $letter, string $name = 'Converted cost center'): int
+    {
+        return $this->db->insertRow(self::COST_CENTERS, [
+            'code' => $this->prefix . $letter,
+            'name' => $name,
+            'docState' => 40,
+            'docStateMain' => 3,
+            'source_kind' => 'import.' . $this->code->kind,
+            'source_ref' => $this->prefix . $letter,
+        ]);
+    }
+
     private function prepare(): void
     {
         $this->targetCostCenter('A');
@@ -204,47 +217,52 @@ class MapDecisionsTest extends ImportMapsTestCase
         $this->assertSame([null, null], [$entry['approved_by'], $entry['approved_at']]);
     }
 
-    public function testApprovingACreateProposalCreatesTheTargetRecord(): void
+    public function testApprovingACreateProposalOnlyDecides(): void
     {
         $this->prepare();
-        $this->assertSame(0, $this->countTargets(self::COST_CENTERS, 'B'));
+        $id = $this->entryId(self::CC, 'B');
 
-        $result = $this->runAction(ApproveEntryAction::class, MapStore::ENTRIES, $this->entryId(self::CC, 'B'));
+        // Schválení nic nezakládá — potvrzení není potřeba.
+        $this->assertNull($this->action(ApproveEntryAction::class)->describe(MapStore::ENTRIES, $this->row(MapStore::ENTRIES, $id), $this->detailContext(MapStore::ENTRIES))->confirm);
+        $result = $this->runAction(ApproveEntryAction::class, MapStore::ENTRIES, $id);
 
         $this->assertSame(RecordActionResult::SUCCESS, $result->level);
-        $this->assertStringContainsString('@' . $this->prefix . 'B', $result->message);
-        // Záznam vznikl cestou dokumentu cílové tabulky, rovnou V pořádku.
-        $created = $this->db->fetchRow('SELECT * FROM %n WHERE [code] = %s', self::COST_CENTERS, $this->prefix . 'B');
-        $this->assertNotNull($created);
-        $this->assertSame(['Obchod', 40], [$created['name'], (int) $created['docState']]);
-        // Založený záznam nese původ: druh zdroje převodu a klíč položky (#185 D70).
-        $this->assertSame(
-            ['import.' . $this->code->kind, $this->prefix . 'B'],
-            [$created['source_kind'], $created['source_ref']],
-        );
-        // Položka ukazuje na nový záznam přirozeným klíčem.
-        $this->assertSame('approved/map/@B/create', $this->decisions(self::CC)['B']);
+        $this->assertStringContainsString('Převést', $result->message);
+        // V cíli nic nevzniklo; položka zůstává „založit“ bez cíle (D68).
+        $this->assertSame(0, $this->countTargets(self::COST_CENTERS, 'B'));
+        $this->assertSame('approved/create/-/create', $this->decisions(self::CC)['B']);
+        $this->assertSame(self::USER, (int) $this->entries(self::CC)['B']['approved_by']);
 
         // Další obnova na rozhodnutí nesáhne.
         $this->refresher()->refresh($this->code);
-        $this->assertSame('approved/map/@B/create', $this->decisions(self::CC)['B']);
+        $this->assertSame('approved/create/-/create', $this->decisions(self::CC)['B']);
+
+        // Klíč, který v cíli mezitím obsadil řádek lidí, schválení nebrání —
+        // konflikt ukáže plán převodu oblasti.
+        $this->targetCostCenter('C', 'Created meanwhile');
+        $this->runAction(ApproveEntryAction::class, MapStore::ENTRIES, $this->entryId(self::CC, 'C'));
+        $this->assertSame('approved/create/-/create', $this->decisions(self::CC)['C']);
+        $this->assertSame(1, $this->countTargets(self::COST_CENTERS, 'C'));
     }
 
-    public function testCreateWithAnExistingKeyOnlyMaps(): void
+    public function testResetOfAConvertedEntryDoesNotProposeItsOwnRecord(): void
     {
         $this->prepare();
-        // Středisko vzniklo mezi obnovou a schválením.
-        $this->targetCostCenter('B', 'Created meanwhile');
+        // Položka B je schválená a převedená: v cíli je řádek s jejím původem.
+        $this->runAction(ApproveEntryAction::class, MapStore::ENTRIES, $this->entryId(self::CC, 'B'));
+        $this->convertedCostCenter('B');
 
-        $result = $this->runAction(ApproveEntryAction::class, MapStore::ENTRIES, $this->entryId(self::CC, 'B'));
+        // Zrušení rozhodnutí vlastní řádek jako kandidáta „stejný kód“ nebere…
+        $this->runAction(ResetEntryAction::class, MapStore::ENTRIES, $this->entryId(self::CC, 'B'));
+        $this->assertSame('proposed/create/-/create', $this->decisions(self::CC)['B']);
+        // …a obnova map také ne.
+        $this->refresher()->refresh($this->code);
+        $this->assertSame('proposed/create/-/create', $this->decisions(self::CC)['B']);
 
-        $this->assertSame(RecordActionResult::INFO, $result->level);
-        $this->assertSame(1, $this->countTargets(self::COST_CENTERS, 'B'));
-        $this->assertSame('Created meanwhile', $this->db->fetchSingle('SELECT [name] FROM %n WHERE [code] = %s', self::COST_CENTERS, $this->prefix . 'B'));
-        $this->assertSame('approved/map/@B/create', $this->decisions(self::CC)['B']);
-        // Existující záznam patří dál lidem — původ nedostává (D71).
-        $existing = $this->db->fetchRow('SELECT [source_kind], [source_ref] FROM %n WHERE [code] = %s', self::COST_CENTERS, $this->prefix . 'B');
-        $this->assertSame([null, null], [$existing['source_kind'], $existing['source_ref']]);
+        // Řádek lidí se stejným kódem kandidát je.
+        $this->db->updateWhere(self::COST_CENTERS, ['source_kind' => null, 'source_ref' => null], '[code] = %s', $this->prefix . 'B');
+        $this->refresher()->refresh($this->code);
+        $this->assertSame('proposed/map/@B/sameCode', $this->decisions(self::CC)['B']);
     }
 
     public function testCreateWithASourceKeyLongerThanLineageIsRefused(): void
@@ -262,14 +280,32 @@ class MapDecisionsTest extends ImportMapsTestCase
         } catch (RecordActionValidationException $e) {
             $this->assertStringContainsString($longKey, implode(' ', $e->fieldErrors()));
         }
-        $this->assertSame(0, $this->countTargets(self::COST_CENTERS, 'B'));
         $this->assertSame('proposed', $this->row(MapStore::ENTRIES, $id)['state']);
 
-        // Namapování na existující záznam původ nezapisuje — dlouhý klíč ho nezastaví.
-        $this->targetCostCenter('B', 'Created meanwhile');
-        $result = $this->runAction(ApproveEntryAction::class, MapStore::ENTRIES, $id);
-        $this->assertSame(RecordActionResult::INFO, $result->level);
-        $this->assertSame('approved', $this->row(MapStore::ENTRIES, $id)['state']);
+        // Formulář „založit“ u takové položky také odmítne.
+        $this->db->updateWhere(MapStore::ENTRIES, ['action' => 'skip'], '[id] = %i', $id);
+        $saved = $this->gateway(MapStore::ENTRIES)->saveDocument(['id' => $id, 'action' => 'create']);
+        $this->assertFalse($saved->isSuccess());
+        $this->assertSame(['action', 'create_unavailable'], [$saved->getValidation()->getErrors()[0]->column, $saved->getValidation()->getErrors()[0]->code]);
+    }
+
+    public function testRefreshRevertsCreatesApprovedBeforeTheConversion(): void
+    {
+        $this->prepare();
+        // Stav z doby, kdy schválení „založit“ záznam rovnou založilo
+        // a položku přepnulo na převod.
+        $this->store->updateEntry($this->entryId(self::CC, 'B'), ['state' => 'approved', 'action' => 'map', 'target_ref' => '@' . $this->prefix . 'B']);
+        // Ruční převod člověka vypadá podobně, ale navrhl ho uživatel.
+        $this->store->updateEntry($this->entryId(self::CC, 'C'), ['state' => 'approved', 'action' => 'map', 'target_ref' => '@' . $this->prefix . 'A', 'proposed_by' => 'user']);
+
+        $this->refresher()->refresh($this->code);
+
+        $this->assertSame('approved/create/-/create', $this->decisions(self::CC)['B']);
+        $this->assertSame('approved/map/@A/user', $this->decisions(self::CC)['C']);
+        // Druhá obnova už nic nemění.
+        $updated = $this->entries(self::CC)['B']['updated'];
+        $this->refresher()->refresh($this->code);
+        $this->assertEquals($updated, $this->entries(self::CC)['B']['updated']);
     }
 
     // ── Původ v detailu ────────────────────────────────────────────────────
@@ -279,8 +315,7 @@ class MapDecisionsTest extends ImportMapsTestCase
         $this->prepare();
         $entryId = $this->entryId(self::CC, 'B');
         $this->runAction(ApproveEntryAction::class, MapStore::ENTRIES, $entryId);
-        $created = $this->db->fetchRow('SELECT * FROM %n WHERE [code] = %s', self::COST_CENTERS, $this->prefix . 'B');
-        $this->assertNotNull($created);
+        $created = $this->row(self::COST_CENTERS, $this->convertedCostCenter('B'));
 
         $extension = new LineageDetailExtension();
         $context = $this->lineageContext();
@@ -369,26 +404,28 @@ class MapDecisionsTest extends ImportMapsTestCase
         );
     }
 
-    public function testValidationFailureOfTheTargetLeavesTheEntryUntouched(): void
+    public function testCreateChosenInTheFormIsAnApprovedDecision(): void
     {
         $this->prepare();
-        // Bankovní účet ze zdroje nenese měnu — dokument cíle ji vyžaduje.
+        // Bankovní účty „založit“ nenavrhují — člověk ho volí ve formuláři.
         $id = $this->entryId(self::BA, 'Y');
         $saved = $this->gateway(MapStore::ENTRIES)->saveDocument(['id' => $id, 'action' => 'create']);
         $this->assertTrue($saved->isSuccess(), (string) $saved->getErrorMessage());
-        $this->assertSame('proposed/create/-/user', $this->decisions(self::BA)['Y']);
-        $before = $this->entries(self::BA)['Y'];
 
-        try {
-            $this->runAction(ApproveEntryAction::class, MapStore::ENTRIES, $id);
-            $this->fail('založení bez měny');
-        } catch (RecordActionValidationException $e) {
-            $message = implode(' ', $e->fieldErrors());
-            $this->assertStringContainsString($this->prefix . 'Y', $message);
-            $this->assertStringContainsString('currency', $message);
-        }
+        // Rozhodnutí je rovnou schválené a do cíle nezapisuje (D68).
+        $entry = $this->entries(self::BA)['Y'];
+        $this->assertSame('approved/create/-/user', $this->decisions(self::BA)['Y']);
+        $this->assertSame(self::USER, (int) $entry['approved_by']);
+        $this->assertNotNull($entry['approved_at']);
         $this->assertSame(0, $this->countTargets(self::BANK_ACCOUNTS, 'Y'));
-        $this->assertEquals($before, $this->entries(self::BA)['Y']);
+        $this->assertFalse($this->isAvailable(ApproveEntryAction::class, MapStore::ENTRIES, $id));
+
+        // Položku, ke které konektor nedal hodnoty, založit nejde.
+        $other = $this->entryId(self::BA, 'Z');
+        $this->db->updateWhere(MapStore::ENTRIES, ['create_values' => null], '[id] = %i', $other);
+        $refused = $this->gateway(MapStore::ENTRIES)->saveDocument(['id' => $other, 'action' => 'create']);
+        $this->assertFalse($refused->isSuccess());
+        $this->assertSame(['action', 'create_unavailable'], [$refused->getValidation()->getErrors()[0]->column, $refused->getValidation()->getErrors()[0]->code]);
     }
 
     // ── Mapa ───────────────────────────────────────────────────────────────
@@ -405,21 +442,21 @@ class MapDecisionsTest extends ImportMapsTestCase
         $this->assertStringContainsString(': 1.', (string) (new ApproveUnusedAction())->describe(MapStore::MAPS, $record, $context)->confirm);
         $this->assertStringContainsString(': 2.', (string) (new ApproveCreateAction())->describe(MapStore::MAPS, $record, $context)->confirm);
 
-        // Jedné položce chybí název — chyba ostatní nezastaví.
-        $this->store->updateEntry($this->entryId(self::CC, 'C'), ['create_values' => ['code' => $this->prefix . 'C']]);
+        // Jedné položce konektor nedal hodnoty — chyba ostatní nezastaví.
+        $this->db->updateWhere(MapStore::ENTRIES, ['create_values' => null], '[id] = %i', $this->entryId(self::CC, 'C'));
         $result = $this->runAction(ApproveCreateAction::class, MapStore::MAPS, $mapId);
         $this->assertSame(RecordActionResult::WARNING, $result->level);
         $this->assertStringContainsString($this->prefix . 'C', $result->message);
-        $this->assertStringContainsString('name', $result->message);
-        $this->assertSame(1, $this->countTargets(self::COST_CENTERS, 'B'));
-        $this->assertSame(0, $this->countTargets(self::COST_CENTERS, 'C'));
+        $this->assertStringContainsString('nedodal hodnoty', $result->message);
+        // Schválení do cíle nezapisuje (D68).
+        $this->assertSame(0, $this->countTargets(self::COST_CENTERS, 'B'));
 
         $this->assertSame(RecordActionResult::SUCCESS, $this->runAction(ApproveUnusedAction::class, MapStore::MAPS, $mapId)->level);
         $this->assertSame(RecordActionResult::SUCCESS, $this->runAction(ApproveSameCodeAction::class, MapStore::MAPS, $mapId)->level);
 
         $this->assertSame([
             'A' => 'approved/map/@A/sameCode',
-            'B' => 'approved/map/@B/create',
+            'B' => 'approved/create/-/create',
             'C' => 'proposed/create/-/create',
             'D' => 'approved/skip/-/unused',
         ], $this->decisions(self::CC));
@@ -463,18 +500,17 @@ class MapDecisionsTest extends ImportMapsTestCase
         $this->assertSame('approved/map/@X/sameCode', $this->decisions(self::BA)['X']);
 
         // „Založit“: chyba jedné položky ostatní nezastaví a výsledek ji jmenuje i s mapou.
-        $this->store->updateEntry($this->entryId(self::CC, 'C'), ['create_values' => ['code' => $this->prefix . 'C']]);
+        $this->db->updateWhere(MapStore::ENTRIES, ['create_values' => null], '[id] = %i', $this->entryId(self::CC, 'C'));
         $result = $this->runAction(ApproveCreateAction::class, RawRegistry::SOURCES, $sourceId);
         $this->assertSame(RecordActionResult::WARNING, $result->level);
         $this->assertStringContainsString('costCenters / ' . $this->prefix . 'C', $result->message);
-        $this->assertStringContainsString('name', $result->message);
-        $this->assertSame(1, $this->countTargets(self::COST_CENTERS, 'B'));
-        $this->assertSame(0, $this->countTargets(self::COST_CENTERS, 'C'));
+        $this->assertStringContainsString('nedodal hodnoty', $result->message);
+        $this->assertSame(0, $this->countTargets(self::COST_CENTERS, 'B'));
 
         $this->assertSame(RecordActionResult::SUCCESS, $this->runAction(ApproveUnusedAction::class, RawRegistry::SOURCES, $sourceId)->level);
         $this->assertSame([
             'A' => 'approved/map/@A/sameCode',
-            'B' => 'approved/map/@B/create',
+            'B' => 'approved/create/-/create',
             'C' => 'proposed/create/-/create',
             'D' => 'approved/skip/-/unused',
         ], $this->decisions(self::CC));

@@ -5,11 +5,8 @@ declare(strict_types=1);
 namespace Shipard\Tests\Integration\Imports;
 
 use Shipard\Core\Config\ConfigRuntime;
-use Shipard\Api\DocumentLoader;
 use Shipard\Core\Auth\CurrentUser;
-use Shipard\Core\Document\DocumentRegistry;
 use Shipard\Core\I18n\ConfigLocalizer;
-use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Reports\Export\ReportExportContextFactory;
 use Shipard\Core\Reports\Export\ReportExporter;
 use Shipard\Core\Reports\Export\ReportExportFormat;
@@ -27,7 +24,6 @@ use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Connector\ImportPeriod;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Maps\MapStore;
-use Shipard\Module\Imports\Core\Maps\TargetCreator;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
 use Shipard\Module\Imports\Core\Reports\AccountBridgeBuilder;
@@ -198,12 +194,7 @@ final class AccountBridgeReportTest extends ImportMapsTestCase
     private function approveEntry(string $account): void
     {
         $entry = $this->store->entry((int) $this->entries(self::AC)[$account]['id']);
-        $targets = $this->targets();
-        $documents = DocumentLoader::load($this->dsConfig, new ModulePathResolver([dirname(__DIR__, 3) . '/modules']));
-        $this->assertInstanceOf(DocumentRegistry::class, $documents);
-        CurrentUser::set(self::USER);
-        $creator = new TargetCreator($this->db, $documents, $this->config, $this->dsConfig, $targets->tables(), $targets, null);
-        (new EntryDecisions($this->db, $targets, $creator, $this->config))->approve($entry, $this->map(self::AC), self::USER);
+        (new EntryDecisions($this->db, $this->targets(), $this->config))->approve($entry, $this->map(self::AC), self::USER);
     }
 
     // ── Testy ──────────────────────────────────────────────────────────────
@@ -259,22 +250,38 @@ final class AccountBridgeReportTest extends ImportMapsTestCase
         ], $this->outline($this->report($year, [], 4, 6)));
     }
 
-    public function testApprovedCreateTakesTheNameFromTheTargetTable(): void
+    public function testApprovedCreateTakesTheNameFromTheConvertedRecord(): void
     {
         $this->loadSnapshot();
         $this->refresher()->refresh($this->code);
         $year = $this->fiscalYear(2023);
 
-        $before = $this->outline($this->report($year));
-        $this->assertContains('subtotal 518|Ostatní služby (založí se)|1500|0||', $before);
-
-        // Schválení účet založí; název v cíli pak může žít vlastním životem.
+        // Schválení účet nezakládá (D68) — do Převést má dovětek „(založí se)“.
         $this->approveEntry('518');
-        $this->db->updateWhere(self::ACCOUNTS, ['name' => 'Služby přejmenované v cíli'], '[number] = %s', $this->account('518'));
+        $approved = $this->outline($this->report($year));
+        $this->assertContains('subtotal 518|Ostatní služby (založí se)|1500|0||', $approved);
+        $this->assertContains('detail 518|Ostatní služby|1500|0|Schváleno|V cíli chybí', $approved);
+        // Schválené rozhodnutí už není k řešení.
+        $this->assertNotContains(
+            'detail 518|Ostatní služby|1500|0|Schváleno|V cíli chybí',
+            $this->outline($this->report($year, ['show' => BridgeComposer::SHOW_ISSUES])),
+        );
 
+        // Převedený účet se hledá podle původu záznamu; název v cíli pak může žít vlastním životem.
+        $number = $this->account('518');
+        $this->db->insertRow(self::ACCOUNTS, [
+            'number' => $number, 'name' => 'Služby přejmenované v cíli', 'account_level' => 4,
+            'g1' => substr($number, 0, 1), 'g2' => substr($number, 0, 2), 'g3' => substr($number, 0, 3),
+            'docState' => 40, 'docStateMain' => 3,
+            'source_kind' => 'import.' . $this->code->kind, 'source_ref' => $number,
+        ]);
         $after = $this->outline($this->report($year));
         $this->assertContains('subtotal 518|Služby přejmenované v cíli|1500|0||', $after);
         $this->assertContains('detail 518|Ostatní služby|1500|0|Schváleno|V cíli chybí', $after);
+
+        // Řádek lidí se stejným číslem převedený účet není.
+        $this->db->updateWhere(self::ACCOUNTS, ['source_kind' => null, 'source_ref' => null], '[number] = %s', $number);
+        $this->assertContains('subtotal 518|Ostatní služby (založí se)|1500|0||', $this->outline($this->report($year)));
     }
 
     public function testChecksReportUnmappedSkippedAndUnbalancedTurnovers(): void

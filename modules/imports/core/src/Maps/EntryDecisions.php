@@ -6,7 +6,7 @@ namespace Shipard\Module\Imports\Core\Maps;
 
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Database\DataSourceConnection;
-use Shipard\Core\Database\NestedTransaction;
+use Shipard\Core\Database\RecordLineage;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
 use Shipard\Module\Imports\Core\Texts;
 
@@ -14,6 +14,10 @@ use Shipard\Module\Imports\Core\Texts;
  * Rozhodnutí člověka o položce mapy (#185 D23, D35, task U7): schválit
  * návrh, nepřevádět, vrátit k návrhu. Sdílí je akce na položce i hromadná
  * schválení na mapě. Co tu vznikne, obnova map už nepřepíše.
+ *
+ * **Rozhodnutí do cíle nezapisuje** (D68): schválené „založit“ zůstává
+ * `action = create` bez `target_ref` a záznam v cíli vznikne až akcí
+ * Převést ({@see \Shipard\Module\Imports\Core\Areas\AreaDiff}).
  */
 final class EntryDecisions
 {
@@ -22,20 +26,19 @@ final class EntryDecisions
     public function __construct(
         private readonly DataSourceConnection $db,
         private readonly TargetTables $targets,
-        private readonly ?TargetCreator $creator = null,
         private readonly ?ConfigRuntime $config = null,
     ) {
         $this->store = new MapStore($db);
     }
 
     /**
-     * Schválí navrženou položku. U akce „založit“ nejdřív založí cílový
-     * záznam (nebo najde existující se stejným klíčem) a položku na něj
-     * namapuje — obojí v jedné transakci.
+     * Schválí navrženou položku. U akce „založit“ jen ověří, že položku
+     * založit půjde (konektor dodal hodnoty a klíč se vejde do původu
+     * záznamu) — v cíli nic nevzniká.
      *
      * @param array<string, mixed> $entry položka z {@see MapStore::entry()}
      * @param array<string, mixed> $map řádek mapy
-     * @return array{action: string, target: ?string, created: bool} co se stalo
+     * @return array{action: string, target: ?string} co se schválilo
      * @throws DecisionRefused
      */
     public function approve(array $entry, array $map, ?int $userId): array
@@ -52,24 +55,12 @@ final class EntryDecisions
         ];
 
         if ($action === EntryAction::Create) {
-            $creator = $this->creator ?? throw new \LogicException('Approving a create proposal needs the target creator');
-            // Původ založeného záznamu: druh zdroje převodu a klíč položky (D70).
-            $sourceKind = $this->store->sourceKindOf((int) $map['id'])
-                ?? throw new \LogicException('The map has no import source');
-            return NestedTransaction::run($this->db->getDibiConnection(), function () use ($creator, $entry, $table, $approved, $sourceKind): array {
-                $target = $creator->ensure(
-                    $table,
-                    $entry['create_values'] ?? null,
-                    $sourceKind,
-                    (string) ($entry['source_key'] ?? ''),
-                );
-                $ref = '@' . $target['key'];
-                $this->store->updateEntry((int) $entry['id'], $approved + [
-                    'action' => EntryAction::Map->value,
-                    'target_ref' => $ref,
-                ]);
-                return ['action' => EntryAction::Create->value, 'target' => $ref, 'created' => $target['created']];
-            });
+            $problem = self::createProblem($entry);
+            if ($problem !== null) {
+                throw new DecisionRefused(Texts::t($this->config, ...$problem));
+            }
+            $this->store->updateEntry((int) $entry['id'], $approved + ['target_ref' => null]);
+            return ['action' => $action->value, 'target' => null];
         }
 
         $ref = null;
@@ -85,7 +76,7 @@ final class EntryDecisions
             }
         }
         $this->store->updateEntry((int) $entry['id'], $approved);
-        return ['action' => $action->value, 'target' => $ref, 'created' => false];
+        return ['action' => $action->value, 'target' => $ref];
     }
 
     /**
@@ -120,8 +111,15 @@ final class EntryDecisions
         $used = (int) ($entry['used_in_period'] ?? 0) === 1;
         $candidate = $entry['same_code_candidate'] ?? null;
         $candidate = is_string($candidate) && $candidate !== '' ? $candidate : null;
+        // Řádek, který převodník založil z téže položky, kandidát není —
+        // návrh „převést na vlastní řádek“ by Převést vzápětí archivovalo.
         $exists = $policy->proposes() && $used && $candidate !== null
-            && $this->targets->exists((string) $map['target_table'], $candidate);
+            && $this->targets->candidateExists(
+                (string) $map['target_table'],
+                $candidate,
+                $this->store->sourceKindOf((int) $map['id']),
+                (string) ($entry['source_key'] ?? ''),
+            );
 
         $proposal = ProposalRules::propose(
             $policy,
@@ -133,5 +131,30 @@ final class EntryDecisions
         );
         $this->store->updateEntry((int) $entry['id'], $proposal->columns());
         return $proposal;
+    }
+
+    /**
+     * Proč položku nejde založit v cíli: konektor k ní nedodal hodnoty,
+     * nebo se její klíč nevejde do původu záznamu (D70).
+     *
+     * @param array<string, mixed> $entry
+     * @return array{string, string, array<string, scalar>}|null klíč textu, anglický text a parametry
+     */
+    public static function createProblem(array $entry): ?array
+    {
+        $values = $entry['create_values'] ?? null;
+        $values = is_string($values) ? json_decode($values, true) : $values;
+        if (!is_array($values) || $values === []) {
+            return ['create.noValues', 'The connector gave no values to create the record from.', []];
+        }
+        $key = (string) ($entry['source_key'] ?? '');
+        if ($key === '' || strlen($key) > RecordLineage::REF_LENGTH) {
+            return [
+                'create.keyTooLong',
+                'The source key {key} cannot be stored as the record lineage — it must have 1 to {max} characters.',
+                ['key' => $key === '' ? '–' : $key, 'max' => RecordLineage::REF_LENGTH],
+            ];
+        }
+        return null;
     }
 }

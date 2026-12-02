@@ -241,6 +241,33 @@ final class MapStore
         return array_map(MapCounts::fromRows(...), $rows);
     }
 
+    /**
+     * Jednorázová úprava dat z doby před D68 (#185): schválení „založit“
+     * tehdy záznam v cíli rovnou založilo a položku přepnulo na převod
+     * (`action = map`, `proposed_by = create`). Schválené „založit“ má
+     * zůstat `create` bez cíle — cíl se dohledá podle původu záznamu.
+     *
+     * **Po etapě 3a smazat** i s voláním v {@see MapRefresher}: jakmile
+     * každý zdroj převodu jednou obnoví mapy, nic už nenajde.
+     *
+     * @return int počet vrácených položek
+     */
+    public function revertLegacyCreates(int $mapId): int
+    {
+        $this->db->execute(
+            'UPDATE %n SET [action] = %s, [target_ref] = NULL, [updated] = %dt'
+            . ' WHERE [map] = %i AND [action] = %s AND [state] = %s AND [proposed_by] = %s',
+            self::ENTRIES,
+            EntryAction::Create->value,
+            new \DateTimeImmutable(),
+            $mapId,
+            EntryAction::Map->value,
+            EntryState::Approved->value,
+            EntryProposer::Create->value,
+        );
+        return $this->db->getAffectedRows();
+    }
+
     /** @param array<string, mixed> $values sloupce položky (pole se uloží jako JSON) */
     public function insertEntry(int $mapId, string $sourceKey, array $values): int
     {

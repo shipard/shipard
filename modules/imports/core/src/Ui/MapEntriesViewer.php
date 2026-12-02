@@ -7,7 +7,9 @@ namespace Shipard\Module\Imports\Core\Ui;
 use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Viewer\Detail\DetailHeader;
 use Shipard\Module\Imports\Core\Connector\SourceStats;
+use Shipard\Module\Imports\Core\Maps\EntryAction;
 use Shipard\Module\Imports\Core\Maps\EntryProposer;
+use Shipard\Module\Imports\Core\Maps\EntryState;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 
@@ -201,6 +203,8 @@ class MapEntriesViewer extends ImportsViewerBase
                 $this->columnLabel('target_ref', 'Target'),
                 $record['target_label'] ?? $this->text('target.missing', '{target} — not in the data source', ['target' => $target]),
             );
+        } elseif (self::approvedCreate($record)) {
+            $this->addItem($decision, $this->columnLabel('target_ref', 'Target'), $record['target_label'] ?? $record['target_pending'] ?? null);
         }
         $this->addItem($decision, $this->columnLabel('proposed_by', 'Proposed by'), $this->enumLabel(self::PROPOSERS, $record['proposed_by'] ?? null));
         $this->addItem($decision, $this->columnLabel('reason', 'Reason'), $this->reason($record, $stats));
@@ -236,7 +240,9 @@ class MapEntriesViewer extends ImportsViewerBase
 
     /**
      * Doplní řádkům popisek cílového záznamu (`target_label`) — jeden dotaz
-     * na cílovou tabulku za stránku.
+     * na cílovou tabulku za stránku a jeden na řádky, které převodník
+     * založil ze schválených „založit“ (podle původu záznamu, D68). Schválené
+     * „založit“ bez řádku dostane `target_pending` — záznam teprve vznikne.
      *
      * @param list<array<string, mixed>> $rows
      * @return list<array<string, mixed>>
@@ -244,21 +250,59 @@ class MapEntriesViewer extends ImportsViewerBase
     private function withTargetLabels(array $rows): array
     {
         $refs = [];
+        $creates = [];
         foreach ($rows as $row) {
             $ref = trim((string) ($row['target_ref'] ?? ''));
             if ($ref !== '') {
                 $refs[(string) $row['target_table']][] = $ref;
+            } elseif (self::approvedCreate($row)) {
+                $creates[(string) $row['target_table']][(string) $row['source_kind']][] = (string) $row['source_key'];
             }
         }
+        $language = $this->language ?? 'en';
         $labels = [];
         foreach ($refs as $table => $tableRefs) {
-            $labels[$table] = $this->targets()->labels($table, array_values(array_unique($tableRefs)), $this->language ?? 'en');
+            $labels[$table] = $this->targets()->labels($table, array_values(array_unique($tableRefs)), $language);
+        }
+        $converted = [];
+        foreach ($creates as $table => $kinds) {
+            foreach ($kinds as $kind => $sourceKeys) {
+                $converted[$table][$kind] = $this->targets()->lineageRows($table, $kind, $sourceKeys, $language);
+            }
         }
         foreach ($rows as &$row) {
-            $row['target_label'] = $labels[(string) $row['target_table']][trim((string) ($row['target_ref'] ?? ''))] ?? null;
+            $table = (string) $row['target_table'];
+            $row['target_label'] = $labels[$table][trim((string) ($row['target_ref'] ?? ''))] ?? null;
+            if (self::approvedCreate($row)) {
+                $target = $converted[$table][(string) $row['source_kind']][(string) $row['source_key']] ?? null;
+                $row['target_label'] = $target['label'] ?? null;
+                $row['target_pending'] = $target === null ? $this->pendingTarget($row) : null;
+            }
         }
         unset($row);
         return $rows;
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function approvedCreate(array $row): bool
+    {
+        return (string) ($row['state'] ?? '') === EntryState::Approved->value
+            && (string) ($row['action'] ?? '') === EntryAction::Create->value;
+    }
+
+    /**
+     * Cíl schváleného „založit“, který ještě nevznikl: klíč záznamu
+     * z hodnot konektoru s dovětkem „(založí se)“.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function pendingTarget(array $row): string
+    {
+        $values = $row['create_values'] ?? null;
+        $values = is_string($values) ? json_decode($values, true) : $values;
+        $keyColumn = $this->targets()->keyColumn((string) $row['target_table']);
+        $key = is_array($values) && $keyColumn !== null ? trim((string) ($values[$keyColumn] ?? '')) : '';
+        return $this->text('target.willBeCreated', '{target} (will be created)', ['target' => $key !== '' ? $key : (string) $row['source_key']]);
     }
 
     /** @param array<string, mixed> $row */
@@ -289,7 +333,14 @@ class MapEntriesViewer extends ImportsViewerBase
     {
         $target = trim((string) ($row['target_ref'] ?? ''));
         if ($target === '') {
-            return null;
+            // Schválené „založit“: řádek z cíle, nebo klíč s dovětkem „(založí se)“.
+            $created = $row['target_label'] ?? null;
+            $pending = $row['target_pending'] ?? null;
+            return match (true) {
+                is_string($created) => [['text' => $created]],
+                is_string($pending) => [['text' => $pending, 'class' => 'muted']],
+                default => null,
+            };
         }
         return isset($row['target_label'])
             ? [['text' => (string) $row['target_label']]]
@@ -300,7 +351,7 @@ class MapEntriesViewer extends ImportsViewerBase
     private function decisionText(array $row): string
     {
         $action = $this->enumLabel(self::ACTIONS, $row['action'] ?? null);
-        $target = trim((string) ($row['target_label'] ?? $row['target_ref'] ?? ''));
+        $target = trim((string) ($row['target_label'] ?? $row['target_pending'] ?? $row['target_ref'] ?? ''));
         return $target !== '' ? $action . ': ' . $target : $action;
     }
 

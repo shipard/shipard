@@ -19,25 +19,15 @@
         "name:cs": "Schválit",
         "name:en": "Approve"
     },
-    "approve.confirmCreate": {
-        "name": "A new record will be created in the data source for \"{label}\". Continue?",
-        "name:cs": "Pro „{label}“ vznikne ve zdroji dat nový záznam. Pokračovat?",
-        "name:en": "A new record will be created in the data source for \"{label}\". Continue?"
-    },
     "approve.done": {
         "name": "The entry has been approved.",
         "name:cs": "Položka je schválená.",
         "name:en": "The entry has been approved."
     },
-    "approve.created": {
-        "name": "The record {target} has been created and the entry points to it.",
-        "name:cs": "Záznam {target} byl založen a položka na něj ukazuje.",
-        "name:en": "The record {target} has been created and the entry points to it."
-    },
-    "approve.existed": {
-        "name": "The record {target} already exists, nothing was created — the entry points to it.",
-        "name:cs": "Záznam {target} už existuje, nic se nezakládalo — položka na něj ukazuje.",
-        "name:en": "The record {target} already exists, nothing was created — the entry points to it."
+    "approve.doneCreate": {
+        "name": "The entry has been approved. The record will be created by Convert.",
+        "name:cs": "Položka je schválená. Záznam v cíli vznikne akcí Převést.",
+        "name:en": "The entry has been approved. The record will be created by Convert."
     },
     "approve.notProposed": {
         "name": "The entry has no proposal to approve.",
@@ -180,9 +170,9 @@
         "name:en": "Approve create proposals"
     },
     "bulkCreate.confirm": {
-        "name": "Entries missing in the target: {count}. A record will be created in the data source for each of them. Continue?",
-        "name:cs": "Položek, které v cíli chybí: {count}. Pro každou vznikne ve zdroji dat záznam. Pokračovat?",
-        "name:en": "Entries missing in the target: {count}. A record will be created in the data source for each of them. Continue?"
+        "name": "Entries missing in the target: {count}. They will be approved to be created — Convert creates the records. Continue?",
+        "name:cs": "Položek, které v cíli chybí: {count}. Schválí se k založení — záznamy vzniknou akcí Převést. Pokračovat?",
+        "name:en": "Entries missing in the target: {count}. They will be approved to be created — Convert creates the records. Continue?"
     },
     // Potvrzení týchž akcí na zdroji převodu — počet podle map (#185 U5).
     "bulkAllSameCode.confirm": {
@@ -196,9 +186,9 @@
         "name:en": "Entries unused in the converted period: {count} ({maps}). They will be approved as not converted. Continue?"
     },
     "bulkAllCreate.confirm": {
-        "name": "Entries missing in the target: {count} ({maps}). A record will be created in the data source for each of them. Continue?",
-        "name:cs": "Položek, které v cíli chybí: {count} ({maps}). Pro každou vznikne ve zdroji dat záznam. Pokračovat?",
-        "name:en": "Entries missing in the target: {count} ({maps}). A record will be created in the data source for each of them. Continue?"
+        "name": "Entries missing in the target: {count} ({maps}). They will be approved to be created — Convert creates the records. Continue?",
+        "name:cs": "Položek, které v cíli chybí: {count} ({maps}). Schválí se k založení — záznamy vzniknou akcí Převést. Pokračovat?",
+        "name:en": "Entries missing in the target: {count} ({maps}). They will be approved to be created — Convert creates the records. Continue?"
     },
     "bulk.done": {
         "name": "Approved entries: {count}.",

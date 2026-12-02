@@ -11,7 +11,6 @@ use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Maps\MapStore;
-use Shipard\Module\Imports\Core\Maps\TargetCreator;
 use Shipard\Module\Imports\Core\Maps\TargetTables;
 use Shipard\Module\Imports\Core\Texts;
 
@@ -59,20 +58,7 @@ abstract class ImportActionBase implements RecordAction
 
     protected function decisions(RecordActionContext $context): EntryDecisions
     {
-        $targets = $this->targets($context);
-        $creator = null;
-        if ($context->documents !== null && $context->config !== null && $context->dsConfig !== null) {
-            $creator = new TargetCreator(
-                $context->db,
-                $context->documents,
-                $context->config,
-                $context->dsConfig,
-                $targets->tables(),
-                $targets,
-                $context->dispatcher,
-            );
-        }
-        return new EntryDecisions($context->db, $targets, $creator, $context->config);
+        return new EntryDecisions($context->db, $this->targets($context), $context->config);
     }
 
     /** @param array<string, scalar> $params */

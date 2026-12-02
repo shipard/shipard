@@ -196,6 +196,20 @@ class ImportUiTest extends ImportMapsTestCase
         // Cíl, který cílová tabulka nezná, je vidět červeně.
         $this->assertSame([['text' => '@' . $this->prefix . 'Q', 'class' => 'danger']], $approved[0]['cells']['target']);
 
+        // Schválené „založit“ (D68): bez řádku v cíli klíč s dovětkem, s řádkem
+        // s původem položky popisek záznamu z cíle.
+        $this->store->updateEntry((int) $this->entries(self::CC)['C']['id'], ['state' => 'approved', 'action' => 'create']);
+        $created = fn (): mixed => $this->rowById(
+            $rows('imports.core.mapEntries', ['layout' => 'grid', 'filter' => ['map' => (string) $mapId, 'action' => 'create', 'state' => 'approved']], $admin),
+            (int) $this->entries(self::CC)['C']['id'],
+        )['cells']['target'];
+        $this->assertSame([['text' => $this->prefix . 'C (založí se)', 'class' => 'muted']], $created());
+        $this->db->insertRow(self::COST_CENTERS, [
+            'code' => $this->prefix . 'C', 'name' => 'Converted', 'docState' => 40, 'docStateMain' => 3,
+            'source_kind' => 'import.' . $this->code->kind, 'source_ref' => $this->prefix . 'C',
+        ]);
+        $this->assertSame([['text' => $this->prefix . 'C — Converted']], $created());
+
         // Detail zdroje = přehled převodu: další krok je zapnout konektor
         // (zkompilovaná konfigurace zdroje dat `testSystem` nezná).
         $detail = $controller->detail('imports.core.sources', $sourceId, $admin, $registry, $this->tables, $this->db, $this->config, 'cs',

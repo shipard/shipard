@@ -8,6 +8,7 @@ use Shipard\Api\TableLoader;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Core\Database\RecordLineage;
 use Shipard\Core\Database\RecordPattern;
 use Shipard\Core\Database\TableDefinition;
 use Shipard\Core\Module\ModulePathResolver;
@@ -82,6 +83,74 @@ final class TargetTables
             }
             throw $e;
         }
+    }
+
+    /**
+     * Kandidát návrhu „stejný kód“: živý záznam s tímto klíčem, který
+     * převodník **nezaložil z téže položky** (#185 D68). Vlastní řádek
+     * položky kandidát není — položka by se převáděla sama na sebe a Převést
+     * by řádek vzápětí archivovalo.
+     *
+     * @param string|null $sourceKind druh zdroje převodu; null = bez ohledu na původ
+     */
+    public function candidateExists(string $table, string $key, ?string $sourceKind, string $sourceKey): bool
+    {
+        if (!$this->exists($table, $key)) {
+            return false;
+        }
+        $definition = $this->tables[$table] ?? null;
+        if ($sourceKind === null || $definition === null || !RecordLineage::has($table, $definition)) {
+            return true;
+        }
+        $row = $this->db->fetchRow(
+            'SELECT [' . RecordLineage::KIND_COLUMN . '], [' . RecordLineage::REF_COLUMN . '] FROM %n WHERE [id] = %i',
+            $table,
+            $this->resolver()->resolveByKey($table, $key),
+        );
+        return $row === null
+            || (string) ($row[RecordLineage::KIND_COLUMN] ?? '') !== RecordLineage::importKind($sourceKind)
+            || (string) ($row[RecordLineage::REF_COLUMN] ?? '') !== $sourceKey;
+    }
+
+    /**
+     * Řádky cílové tabulky, které převodník založil z položek zdroje —
+     * hledají se podle původu záznamu (D70), ne podle klíče. Jeden dotaz;
+     * archivovaný i zahozený řádek se vrací (Převést ho obnoví).
+     *
+     * @param list<string> $sourceKeys klíče položek ve zdroji
+     * @return array<string, array{key: string, name: string, label: string}> klíč položky → řádek cíle
+     */
+    public function lineageRows(string $table, string $sourceKind, array $sourceKeys, string $language = 'en'): array
+    {
+        $sourceKeys = array_values(array_unique(array_filter($sourceKeys, static fn (string $key): bool => $key !== '')));
+        $definition = $this->tables[$table] ?? null;
+        $keyColumn = $definition?->exchangeKey;
+        if ($sourceKeys === [] || $definition === null || $keyColumn === null || $keyColumn === '' || !RecordLineage::has($table, $definition)) {
+            return [];
+        }
+        [$columns, $pattern, $hasName] = $this->labelColumns($definition, $keyColumn);
+        if ($hasName && !in_array('name', $columns, true)) {
+            $columns[] = 'name';
+        }
+        $columns[] = RecordLineage::REF_COLUMN;
+
+        $rows = [];
+        foreach ($this->db->fetchAll(
+            'SELECT %n FROM %n WHERE [' . RecordLineage::KIND_COLUMN . '] = %s AND [' . RecordLineage::REF_COLUMN . '] IN %in ORDER BY [id]',
+            $columns,
+            $table,
+            RecordLineage::importKind($sourceKind),
+            $sourceKeys,
+        ) as $row) {
+            $key = (string) ($row[$keyColumn] ?? '');
+            $label = $pattern?->render($row, '', $language) ?? $key;
+            $rows[(string) $row[RecordLineage::REF_COLUMN]] = [
+                'key' => $key,
+                'name' => $hasName ? (string) ($row['name'] ?? '') : $label,
+                'label' => $label,
+            ];
+        }
+        return $rows;
     }
 
     /**
@@ -199,19 +268,7 @@ final class TargetTables
             return [];
         }
 
-        $known = [];
-        foreach ($definition->columns as $column) {
-            $known[$column->id] = true;
-        }
-        $pattern = $definition->displayPattern !== null && $definition->displayPattern !== ''
-            ? new RecordPattern($definition->displayPattern)
-            : null;
-        $columns = [$keyColumn];
-        foreach ($pattern?->columns() ?? [] as $column) {
-            if (isset($known[$column]) && !in_array($column, $columns, true)) {
-                $columns[] = $column;
-            }
-        }
+        [$columns, $pattern] = $this->labelColumns($definition, $keyColumn);
 
         $sql = ['SELECT %n', $columns, 'FROM %n', $table, 'WHERE [' . $keyColumn . '] IS NOT NULL'];
         if ($definition->docStates !== null) {
@@ -236,6 +293,29 @@ final class TargetTables
             $records[$key] = $pattern?->render($row, '', $language) ?? $key;
         }
         return $records;
+    }
+
+    /**
+     * Sloupce, ze kterých se skládá popisek záznamu podle `displayPattern`.
+     *
+     * @return array{list<string>, ?RecordPattern, bool} sloupce, vzor a zda má tabulka sloupec `name`
+     */
+    private function labelColumns(TableDefinition $definition, string $keyColumn): array
+    {
+        $known = [];
+        foreach ($definition->columns as $column) {
+            $known[$column->id] = true;
+        }
+        $pattern = $definition->displayPattern !== null && $definition->displayPattern !== ''
+            ? new RecordPattern($definition->displayPattern)
+            : null;
+        $columns = [$keyColumn];
+        foreach ($pattern?->columns() ?? [] as $column) {
+            if (isset($known[$column]) && !in_array($column, $columns, true)) {
+                $columns[] = $column;
+            }
+        }
+        return [$columns, $pattern, isset($known['name'])];
     }
 
     private static function moduleRoots(): ModulePathResolver

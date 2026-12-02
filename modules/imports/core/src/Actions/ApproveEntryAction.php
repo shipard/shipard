@@ -14,10 +14,9 @@ use Shipard\Module\Imports\Core\Maps\EntryAction;
 use Shipard\Module\Imports\Core\Maps\EntryState;
 
 /**
- * Akce **Schválit** na navržené položce mapy (#185 task U7, U8). U návrhu
- * „založit v cíli“ nejdřív vznikne cílový záznam cestou formuláře a položka
- * se na něj namapuje; existuje-li už záznam se stejným klíčem, jen se
- * namapuje.
+ * Akce **Schválit** na navržené položce mapy (#185 task U7, U8). Schválení
+ * jen rozhoduje — u návrhu „založit v cíli“ záznam vznikne až akcí Převést
+ * (D68).
  */
 class ApproveEntryAction extends ImportActionBase
 {
@@ -29,18 +28,9 @@ class ApproveEntryAction extends ImportActionBase
 
     public function describe(string $table, array $record, RecordActionContext $context): RecordActionDescriptor
     {
-        $creates = (string) ($record['action'] ?? '') === EntryAction::Create->value;
         return new RecordActionDescriptor(
             self::text($context, 'approve.label', 'Approve'),
             RecordActionDescriptor::PRIMARY,
-            confirm: $creates
-                ? self::text(
-                    $context,
-                    'approve.confirmCreate',
-                    'A new record will be created in the data source for "{label}". Continue?',
-                    ['label' => (string) ($record['source_label'] ?? $record['source_key'] ?? '')],
-                )
-                : null,
         );
     }
 
@@ -62,21 +52,12 @@ class ApproveEntryAction extends ImportActionBase
             throw RecordActionValidationException::form($e->getMessage());
         }
 
-        if ($outcome['action'] !== EntryAction::Create->value) {
-            return RecordActionResult::success(self::text($context, 'approve.done', 'The entry has been approved.'));
-        }
-        return $outcome['created']
+        return $outcome['action'] === EntryAction::Create->value
             ? RecordActionResult::success(self::text(
                 $context,
-                'approve.created',
-                'The record {target} has been created and the entry points to it.',
-                ['target' => (string) $outcome['target']],
+                'approve.doneCreate',
+                'The entry has been approved. The record will be created by Convert.',
             ))
-            : RecordActionResult::info(self::text(
-                $context,
-                'approve.existed',
-                'The record {target} already exists, nothing was created — the entry points to it.',
-                ['target' => (string) $outcome['target']],
-            ));
+            : RecordActionResult::success(self::text($context, 'approve.done', 'The entry has been approved.'));
     }
 }

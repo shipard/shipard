@@ -126,7 +126,7 @@ final class MapRefresher
             foreach ($definitions as $definition) {
                 $maps[] = NestedTransaction::run(
                     $this->db->getDibiConnection(),
-                    fn (): MapRefreshResult => $this->refreshMap((int) $source['id'], $definition, $connector, $reader, $period),
+                    fn (): MapRefreshResult => $this->refreshMap((int) $source['id'], $kind, $definition, $connector, $reader, $period),
                 );
             }
 
@@ -145,6 +145,7 @@ final class MapRefresher
 
     private function refreshMap(
         int $sourceId,
+        string $kind,
         MapDefinition $definition,
         ImportConnector $connector,
         RawSnapshotReader $reader,
@@ -160,6 +161,9 @@ final class MapRefresher
             $policy = MapPolicy::Skip;
             $this->store->setPolicy($mapId, $policy);
         }
+        // Jednorázová úprava (D68): dřívější schválení „založit“ položku
+        // přepnulo na převod na založený záznam. Po etapě 3a jde smazat.
+        $this->store->revertLegacyCreates($mapId);
         $existing = $this->store->entriesOf($mapId);
 
         $created = 0;
@@ -189,7 +193,7 @@ final class MapRefresher
                     : null,
             ];
             if ($entry === null || !ProposalRules::isDecided($entry)) {
-                $values += $this->proposal($definition, $policy, $value, $values['create_values'] !== null)->columns();
+                $values += $this->proposal($kind, $definition, $policy, $value, $values['create_values'] !== null)->columns();
             }
 
             if ($entry === null) {
@@ -228,13 +232,14 @@ final class MapRefresher
         );
     }
 
-    private function proposal(MapDefinition $definition, MapPolicy $policy, SourceValue $value, bool $hasCreateValues): Proposal
+    private function proposal(string $kind, MapDefinition $definition, MapPolicy $policy, SourceValue $value, bool $hasCreateValues): Proposal
     {
         $used = $value->stats->usedInPeriod();
         $candidate = $value->sameCodeCandidate;
         // Do cíle se dotazuje jen tehdy, když na odpovědi návrh závisí.
+        // Řádek založený převodníkem z téže hodnoty kandidát není (D68).
         $exists = $policy->proposes() && $used && $candidate !== null
-            && $this->targets->exists($definition->targetTable, $candidate);
+            && $this->targets->candidateExists($definition->targetTable, $candidate, $kind, $value->key);
 
         return ProposalRules::propose($policy, $definition->proposeCreate, $used, $candidate, $exists, $hasCreateValues);
     }

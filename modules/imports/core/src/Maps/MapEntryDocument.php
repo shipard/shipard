@@ -10,8 +10,8 @@ use Shipard\Core\Document\ValidationResult;
 /**
  * Položka mapy uložená z formuláře (#185 D23, task U7): **ruční rozhodnutí
  * člověka**. Změna akce nebo cíle položku rovnou schválí
- * (`proposed_by = user`, `state = approved`) — kromě akce „založit“, která
- * na schválení teprve čeká (záznam v cíli vznikne až akcí Schválit).
+ * (`proposed_by = user`, `state = approved`) — i akci „založit“: rozhodnutí
+ * do cíle nezapisuje, záznam vznikne až akcí Převést (D68).
  * Uložení beze změny akce i cíle rozhodnutí nemění.
  *
  * Obnova map a akce záznamu zapisují mimo dokument přes {@see MapStore}.
@@ -45,10 +45,15 @@ class MapEntryDocument extends MapsDocument
             $map = $this->stored(MapStore::MAPS, ['id' => $stored['map']]);
             $this->checkTarget($result, 'target_ref', (string) ($map['target_table'] ?? ''), $target);
         } elseif ($action === EntryAction::Create) {
-            $values = $stored['create_values'] ?? null;
-            $values = is_string($values) ? json_decode($values, true) : $values;
-            if (!is_array($values) || $values === []) {
-                $result->addError('action', 'Tuhle hodnotu v cíli založit nejde — konektor k ní nedodal údaje.', 'create_unavailable');
+            $problem = EntryDecisions::createProblem($stored);
+            if ($problem !== null) {
+                $result->addError(
+                    'action',
+                    $problem[0] === 'create.noValues'
+                        ? 'Tuhle hodnotu v cíli založit nejde — konektor k ní nedodal údaje.'
+                        : 'Tuhle hodnotu v cíli založit nejde — její klíč ve zdroji se nevejde do původu záznamu.',
+                    'create_unavailable',
+                );
             }
         }
         return $result;
@@ -69,16 +74,9 @@ class MapEntryDocument extends MapsDocument
         $data['target_ref'] = $action === EntryAction::Map ? self::effective($data, $originalData, 'target_ref') : null;
         $data['proposed_by'] = EntryProposer::User->value;
         $data['reason'] = null;
-        if ($action === EntryAction::Create) {
-            // Záznam v cíli vznikne až akcí Schválit.
-            $data['state'] = EntryState::Proposed->value;
-            $data['approved_by'] = null;
-            $data['approved_at'] = null;
-        } else {
-            $data['state'] = EntryState::Approved->value;
-            $data['approved_by'] = CurrentUser::id();
-            $data['approved_at'] = self::now();
-        }
+        $data['state'] = EntryState::Approved->value;
+        $data['approved_by'] = CurrentUser::id();
+        $data['approved_at'] = self::now();
     }
 
     /** Mění uložení akci nebo cíl položky? */
