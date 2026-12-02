@@ -75,21 +75,11 @@
         "name:en": "The decision has been dropped, the entry is unmapped."
     },
 
-    // --- „Založit v cíli“ (`Maps\TargetCreator`) ---
+    // --- „Založit“: co položka potřebuje (`Maps\EntryDecisions`, `Areas\AreaConverter`) ---
     "create.noValues": {
         "name": "The connector gave no values to create the record from.",
         "name:cs": "Konektor nedodal hodnoty, ze kterých by šel záznam založit.",
         "name:en": "The connector gave no values to create the record from."
-    },
-    "create.ambiguous": {
-        "name": "The target already has more than one record with the key {key}.",
-        "name:cs": "V cíli už je víc záznamů s klíčem {key}.",
-        "name:en": "The target already has more than one record with the key {key}."
-    },
-    "create.keyTaken": {
-        "name": "The key {key} is taken by a record in the trash.",
-        "name:cs": "Klíč {key} drží záznam v koši.",
-        "name:en": "The key {key} is taken by a record in the trash."
     },
     // Původ záznamu v detailu cílových tabulek (#185 D70, U6).
     "lineage.badge": {
@@ -132,15 +122,169 @@
         "name:cs": "Klíč ve zdroji {key} nejde uložit jako původ záznamu — musí mít 1 až {max} znaků.",
         "name:en": "The source key {key} cannot be stored as the record lineage — it must have 1 to {max} characters."
     },
-    "create.noLineage": {
-        "name": "The target table {table} cannot hold the record lineage.",
-        "name:cs": "Cílová tabulka {table} neumí nést původ záznamu.",
-        "name:en": "The target table {table} cannot hold the record lineage."
-    },
     "create.invalid": {
         "name": "The record {key} cannot be created: {problems}",
         "name:cs": "Záznam {key} nejde založit: {problems}",
         "name:en": "The record {key} cannot be created: {problems}"
+    },
+
+    // --- Převést (`Areas\AreaConverter`, `Areas\ConvertTelling`, `Actions\Convert*Action`, #185 U5) ---
+    "convert.label": {
+        "name": "Convert",
+        "name:cs": "Převést",
+        "name:en": "Convert"
+    },
+    "convert.labelAgain": {
+        "name": "Convert again",
+        "name:cs": "Převést znovu",
+        "name:en": "Convert again"
+    },
+    "convert.confirm": {
+        "name": "The data source will be changed: {plan}. Continue?",
+        "name:cs": "Ve zdroji dat se změní: {plan}. Pokračovat?",
+        "name:en": "The data source will be changed: {plan}. Continue?"
+    },
+    "convert.plan": {
+        "name": "create {create}, update {update}, archive {archive}, restore {restore}",
+        "name:cs": "založit {create}, aktualizovat {update}, archivovat {archive}, obnovit {restore}",
+        "name:en": "create {create}, update {update}, archive {archive}, restore {restore}"
+    },
+    "convert.planOf": {
+        "name": "{area}: {plan}.",
+        "name:cs": "{area}: {plan}.",
+        "name:en": "{area}: {plan}."
+    },
+    "convert.done": {
+        "name": "{area}: created {create}, updated {update}, archived {archive}, restored {restore}, unchanged {unchanged}.",
+        "name:cs": "{area}: založeno {create}, aktualizováno {update}, archivováno {archive}, obnoveno {restore}, beze změny {unchanged}.",
+        "name:en": "{area}: created {create}, updated {update}, archived {archive}, restored {restore}, unchanged {unchanged}."
+    },
+    "convert.nothing": {
+        "name": "{area}: the data source already matches the decisions.",
+        "name:cs": "{area}: zdroj dat už rozhodnutím odpovídá.",
+        "name:en": "{area}: the data source already matches the decisions."
+    },
+    "convert.rolledBack": {
+        "name": "{area}: nothing was written, the conversion failed.",
+        "name:cs": "{area}: nic se nezapsalo, převod selhal.",
+        "name:en": "{area}: nothing was written, the conversion failed."
+    },
+    "convert.findings": {
+        "name": "Problems: {count}. {problems}",
+        "name:cs": "Problémů: {count}. {problems}",
+        "name:en": "Problems: {count}. {problems}"
+    },
+    "convert.jobRunning": {
+        "name": "A job of the import source is running — wait until it ends.",
+        "name:cs": "Na zdroji převodu běží úloha — počkej, až skončí.",
+        "name:en": "A job of the import source is running — wait until it ends."
+    },
+    "convert.invalidUpdate": {
+        "name": "The record {key} cannot be updated: {problems}",
+        "name:cs": "Záznam {key} nejde aktualizovat: {problems}",
+        "name:en": "The record {key} cannot be updated: {problems}"
+    },
+    "convert.invalidArchive": {
+        "name": "The record {key} cannot be archived: {problems}",
+        "name:cs": "Záznam {key} nejde archivovat: {problems}",
+        "name:en": "The record {key} cannot be archived: {problems}"
+    },
+    "convert.invalidRestore": {
+        "name": "The record {key} cannot be restored: {problems}",
+        "name:cs": "Záznam {key} nejde obnovit: {problems}",
+        "name:en": "The record {key} cannot be restored: {problems}"
+    },
+    "convert.noArchive": {
+        "name": "the table {table} has no archive state",
+        "name:cs": "tabulka {table} nemá stav archivu",
+        "name:en": "the table {table} has no archive state"
+    },
+    "convert.noPath": {
+        "name": "the state {from} does not lead to the state {to}",
+        "name:cs": "ze stavu {from} nevede cesta do stavu {to}",
+        "name:en": "the state {from} does not lead to the state {to}"
+    },
+    "convert.rowGone": {
+        "name": "the record no longer exists",
+        "name:cs": "záznam už neexistuje",
+        "name:en": "the record no longer exists"
+    },
+    "convert.unique": {
+        "name": "the key is taken by another record",
+        "name:cs": "klíč drží jiný záznam",
+        "name:en": "the key is taken by another record"
+    },
+    "convert.keyChanged": {
+        "name": "The record created from this entry no longer has the key {key} — the key is never changed. Change it back in the data source, or map the entry to another record.",
+        "name:cs": "Záznam založený z této položky už nemá klíč {key} — klíč se nikdy nemění. Vrať ho ve zdroji dat, nebo položku převeď na jiný záznam.",
+        "name:en": "The record created from this entry no longer has the key {key} — the key is never changed. Change it back in the data source, or map the entry to another record."
+    },
+    "convert.keyTaken": {
+        "name": "The key {key} is already taken by another record of the data source. Map the entry to that record, or delete the record.",
+        "name:cs": "Klíč {key} už ve zdroji dat drží jiný záznam. Převeď položku na něj, nebo ten záznam smaž.",
+        "name:en": "The key {key} is already taken by another record of the data source. Map the entry to that record, or delete the record."
+    },
+    "convert.unsettled": {
+        "name": "The record {key} still differs from the source after the conversion ({columns}) — the connector has to give the values in the form the data source stores.",
+        "name:cs": "Záznam {key} se po převodu od zdroje stále liší ({columns}) — konektor má dodat hodnoty ve tvaru, v jakém je zdroj dat ukládá.",
+        "name:en": "The record {key} still differs from the source after the conversion ({columns}) — the connector has to give the values in the form the data source stores."
+    },
+    "convertAll.label": {
+        "name": "Convert all",
+        "name:cs": "Převést vše",
+        "name:en": "Convert all"
+    },
+    "convertAll.confirm": {
+        "name": "The data source will be changed — {areas}. Continue?",
+        "name:cs": "Ve zdroji dat se změní — {areas}. Pokračovat?",
+        "name:en": "The data source will be changed — {areas}. Continue?"
+    },
+    "convertAll.nothing": {
+        "name": "No area can be converted now.",
+        "name:cs": "Teď nejde převést žádná oblast.",
+        "name:en": "No area can be converted now."
+    },
+
+    // --- Pravidla oblastí převodu (`Areas\AreaRuleTexts`, #185 D67, D72) ---
+    "area.noSource": {
+        "name": "The data source has no single open import source to convert from.",
+        "name:cs": "Zdroj dat nemá právě jeden otevřený zdroj převodu, ze kterého by šlo převádět.",
+        "name:en": "The data source has no single open import source to convert from."
+    },
+    "area.rule.locked": {
+        "name": "The area {area} is marked as done — unlock it first.",
+        "name:cs": "Oblast {area} je označená jako hotová — nejdřív ji odemkni.",
+        "name:en": "The area {area} is marked as done — unlock it first."
+    },
+    "area.rule.notSource": {
+        "name": "The area {area} is not filled from the source.",
+        "name:cs": "Oblast {area} se neplní ze zdroje.",
+        "name:en": "The area {area} is not filled from the source."
+    },
+    "area.rule.stepLocked": {
+        "name": "The step of the area {area} waits for the previous steps.",
+        "name:cs": "Krok oblasti {area} čeká na předchozí kroky.",
+        "name:en": "The step of the area {area} waits for the previous steps."
+    },
+    "area.rule.stale": {
+        "name": "The map of the area {area} is not up to date — refresh the maps first.",
+        "name:cs": "Mapa oblasti {area} není aktuální — nejdřív obnov mapy.",
+        "name:en": "The map of the area {area} is not up to date — refresh the maps first."
+    },
+    "area.rule.notOptional": {
+        "name": "The area {area} cannot be left out of the conversion.",
+        "name:cs": "Oblast {area} z převodu vynechat nejde.",
+        "name:en": "The area {area} cannot be left out of the conversion."
+    },
+    "area.rule.noMap": {
+        "name": "The area {area} has no map of the import source.",
+        "name:cs": "Oblast {area} nemá mapu zdroje převodu.",
+        "name:en": "The area {area} has no map of the import source."
+    },
+    "area.rule.unknownArea": {
+        "name": "The conversion plan has no area {area}.",
+        "name:cs": "Plán převodu nemá oblast {area}.",
+        "name:en": "The conversion plan has no area {area}."
     },
 
     // --- Hromadná schválení na mapě a na zdroji (`Actions\ApproveProposalsAction`) ---

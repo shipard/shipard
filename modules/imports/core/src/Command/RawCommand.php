@@ -98,7 +98,7 @@ abstract class RawCommand extends Command
         return new PairingResolver($this->connectors($config), $this->transports($config));
     }
 
-    private function runtime(DataSourceConfig $config): ConfigRuntime
+    protected function runtime(DataSourceConfig $config): ConfigRuntime
     {
         return $this->resolvedRuntime ??= ConfigRuntime::load($config->getDataSourceDir(), $config->getDefaultLanguage());
     }

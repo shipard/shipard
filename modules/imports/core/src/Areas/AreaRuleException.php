@@ -16,6 +16,12 @@ final class AreaRuleException extends \RuntimeException
     public const LOCKED = 'locked';
     public const NOT_OPTIONAL = 'notOptional';
     public const NO_MAP = 'noMap';
+    /** Převést: oblast není ve způsobu „ze zdroje“. */
+    public const NOT_SOURCE = 'notSource';
+    /** Převést: mapa oblasti chybí nebo není aktuální. */
+    public const STALE = 'stale';
+    /** Převést: krok oblasti čeká na předchozí kroky. */
+    public const STEP_LOCKED = 'stepLocked';
 
     /** @param array<string, scalar> $params parametry textu */
     public function __construct(public readonly string $rule, string $message, public readonly array $params = [])

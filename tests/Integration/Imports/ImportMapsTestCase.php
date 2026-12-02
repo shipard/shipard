@@ -65,10 +65,14 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
 
     // ── Zdroj a cíl ────────────────────────────────────────────────────────
 
-    /** Načte snímek ze souboru fixtury (`converter.sql`, `converter-next.sql`). */
-    protected function loadSnapshot(string $file = 'converter.sql'): void
+    /**
+     * Načte snímek ze souboru fixtury (`converter.sql`, `converter-next.sql`).
+     *
+     * @param array<string, string> $replace úpravy fixtury pro tento snímek (změněný název hodnoty)
+     */
+    protected function loadSnapshot(string $file = 'converter.sql', array $replace = []): void
     {
-        $sql = str_replace('{p}', $this->prefix, (string) file_get_contents(dirname(__DIR__, 2) . '/Fixtures/raw/' . $file));
+        $sql = strtr((string) file_get_contents(dirname(__DIR__, 2) . '/Fixtures/raw/' . $file), $replace + ['{p}' => $this->prefix]);
         $builder = new RawPackageBuilder(
             $sql . RawPackageBuilder::DUMP_END,
             ['fiscal_years', 'cost_centers', 'bank_accounts', 'docs', 'accounts', 'journal'],

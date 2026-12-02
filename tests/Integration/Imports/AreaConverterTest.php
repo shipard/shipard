@@ -1,0 +1,549 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Tests\Integration\Imports;
+
+use Shipard\Api\DocumentLoader;
+use Shipard\Core\Config\ConfigRuntime;
+use Shipard\Core\Config\DataSourceConfig;
+use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Core\Document\DocumentRegistry;
+use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Core\RecordAction\RecordActionContext;
+use Shipard\Core\RecordAction\RecordActionDescriptor;
+use Shipard\Core\RecordAction\RecordActionInput;
+use Shipard\Core\RecordAction\RecordActionResult;
+use Shipard\Core\RecordAction\RecordActionValidationException;
+use Shipard\Module\Imports\Core\Actions\ConvertAllAction;
+use Shipard\Module\Imports\Core\Actions\ConvertAreaAction;
+use Shipard\Module\Imports\Core\Areas\AreaConverter;
+use Shipard\Module\Imports\Core\Areas\AreaConvertFinding;
+use Shipard\Module\Imports\Core\Areas\AreaConvertResult;
+use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
+use Shipard\Module\Imports\Core\Areas\AreaMode;
+use Shipard\Module\Imports\Core\Areas\AreaRuleException;
+use Shipard\Module\Imports\Core\Areas\AreaStore;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Command\ImportConvertCommand;
+use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Maps\EntryDecisions;
+use Shipard\Module\Imports\Core\Maps\MapStore;
+use Shipard\Module\Imports\Core\Raw\RawRegistry;
+
+/**
+ * **Převést** (#185 D68, D72, task U5): cílová tabulka oblasti se srovná
+ * s rozhodnutími položek mapy cestou Document třídy cíle — založení
+ * s původem záznamu, aktualizace a archivace se stejným id, obnova,
+ * konflikt bez zápisu a vrácení celé oblasti při chybě validace.
+ */
+class AreaConverterTest extends ImportMapsTestCase
+{
+    private const CC = 'costCenters';
+    private const BA = 'bankAccounts';
+    private const ACC = 'accounts';
+    private const KIND = 'import.testSystem';
+    private const USER = 7;
+
+    private ConfigRuntime $config;
+    private DocumentRegistry $documents;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->config = ConfigRuntime::load($this->realDsPath, 'cs');
+        $this->documents = DocumentLoader::load($this->dsConfig, new ModulePathResolver([dirname(__DIR__, 3) . '/modules']));
+    }
+
+    private function plan(): ConversionPlan
+    {
+        return ConversionPlan::fromConfig($this->config);
+    }
+
+    private function converter(): AreaConverter
+    {
+        return new AreaConverter($this->db, $this->documents, $this->config, $this->dsConfig, $this->tables, $this->plan(), $this->connectors());
+    }
+
+    /** @return array<string, mixed> holý řádek zdroje převodu */
+    private function source(): array
+    {
+        $row = $this->db->fetchRow('SELECT * FROM %n WHERE [id] = %i', RawRegistry::SOURCES, (int) $this->sourceRow($this->code)['id']);
+        $this->assertNotNull($row);
+        return $row;
+    }
+
+    /**
+     * Odemkne kroky plánu až po číselníky: fiskální roky ručně a hotovo,
+     * první převáděný rok, účty ručně a hotovo (`$chart = false` nechá
+     * účetní rozvrh otevřený).
+     */
+    private function openSteps(bool $chart = true): void
+    {
+        $modes = $this->areaModes();
+        $areas = new AreaStore($this->db);
+        $modes->change('fiscalYears', AreaMode::Manual, self::USER);
+        $areas->setLocked('fiscalYears', true, self::USER);
+        $this->db->updateWhere(RawRegistry::SOURCES, ['first_fiscal_year' => '2023', 'convert_from' => '2023-01-01'], '[id] = %i', (int) $this->sourceRow($this->code)['id']);
+        if ($chart) {
+            $modes->change(self::ACC, AreaMode::Manual, self::USER);
+            $areas->setLocked(self::ACC, true, self::USER);
+        }
+    }
+
+    /** Oblast ze zdroje s obnovenou mapou. */
+    private function fromSource(string ...$areaIds): void
+    {
+        foreach ($areaIds as $areaId) {
+            $this->areaModes()->change($areaId, AreaMode::Source, self::USER);
+        }
+        $this->refresher()->refresh($this->code);
+    }
+
+    /** Schválí návrhy všech položek mapy, které návrh mají. */
+    private function approveProposals(string $mapId): void
+    {
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config);
+        $map = $this->map($mapId);
+        foreach ($this->entries($mapId) as $entry) {
+            if ((string) $entry['state'] === 'proposed') {
+                $decisions->approve($entry, $map, self::USER);
+            }
+        }
+    }
+
+    /** @param array<string, mixed> $values rozhodnutí položky zapsané napřímo */
+    private function decide(string $mapId, string $key, array $values): void
+    {
+        $this->store->updateEntry((int) $this->entries($mapId)[$key]['id'], $values + ['state' => 'approved']);
+    }
+
+    /** Mapy zdroje zestárnou — čas obnovy má rozlišení na sekundy. */
+    private function ageMaps(): void
+    {
+        $this->db->updateWhere(MapStore::MAPS, ['refreshed_at' => new \DateTimeImmutable('2000-01-01 00:00:00')], '[source] = %i', (int) $this->sourceRow($this->code)['id']);
+    }
+
+    /**
+     * Řádky cíle tohoto testu: klíč bez prefixu → `id`, název, stav, původ.
+     *
+     * @return array<string, array{id: int, name: string, state: int, main: int, kind: ?string, ref: ?string}>
+     */
+    private function rows(string $table): array
+    {
+        $keyColumn = $table === self::ACCOUNTS ? 'number' : 'code';
+        $like = $table === self::ACCOUNTS ? '___' . $this->prefix . '%' : $this->prefix . '_';
+        $rows = [];
+        foreach ($this->db->fetchAll('SELECT * FROM %n WHERE %n LIKE %s ORDER BY [id]', $table, $keyColumn, $like) as $row) {
+            $rows[str_replace($this->prefix, '', (string) $row[$keyColumn])] = [
+                'id' => (int) $row['id'],
+                'name' => (string) $row['name'],
+                'state' => (int) $row['docState'],
+                'main' => (int) $row['docStateMain'],
+                'kind' => $row['source_kind'] === null ? null : (string) $row['source_kind'],
+                'ref' => $row['source_ref'] === null ? null : str_replace($this->prefix, '', (string) $row['source_ref']),
+            ];
+        }
+        ksort($rows);
+        return $rows;
+    }
+
+    /** @return array<string, int> nenulové počty skupin plánu převodu */
+    private static function counts(AreaConvertResult $result): array
+    {
+        return array_filter($result->counts);
+    }
+
+    /** @return list<string> nálezy zkráceně: `druh klíč` */
+    private function findings(AreaConvertResult $result): array
+    {
+        return array_map(
+            fn (AreaConvertFinding $finding): string => $finding->kind . ' ' . str_replace($this->prefix, '', $finding->sourceKey),
+            $result->findings,
+        );
+    }
+
+    public function testConvertBringsTheTargetInLineWithTheDecisions(): void
+    {
+        $this->loadSnapshot();
+        $this->openSteps();
+        $this->fromSource(self::CC);
+        // Návrhy: A a B založit, C a D se v převáděném období nepoužívají.
+        $this->approveProposals(self::CC);
+        $converter = $this->converter();
+
+        // Nanečisto: plán, žádný zápis.
+        $plan = $converter->convert($this->source(), self::CC, dryRun: true);
+        $this->assertSame([true, false, true], [$plan->dryRun, $plan->written, $plan->isClean()]);
+        $this->assertSame(['create' => 2], self::counts($plan));
+        $this->assertSame([], $this->rows(self::COST_CENTERS));
+        $this->assertNull($this->area(self::CC)['converted_at']);
+
+        // Převést: záznamy rovnou V pořádku, s původem položky.
+        $result = $converter->convert($this->source(), self::CC);
+        $this->assertSame([false, true, true], [$result->dryRun, $result->written, $result->isClean()]);
+        $this->assertSame(['create' => 2], self::counts($result));
+        $rows = $this->rows(self::COST_CENTERS);
+        $this->assertSame(['A', 'B'], array_keys($rows));
+        $this->assertSame(
+            ['name' => 'Obchod', 'state' => 40, 'main' => 3, 'kind' => self::KIND, 'ref' => 'B'],
+            array_diff_key($rows['B'], ['id' => true]),
+        );
+        $this->assertNotNull($this->area(self::CC)['converted_at']);
+        $this->assertSame('ready', $converter->status($this->source())->area(self::CC)?->state->value);
+
+        // Podruhé nic nezapíše.
+        $before = $this->db->fetchAll('SELECT * FROM %n WHERE [code] LIKE %s ORDER BY [id]', self::COST_CENTERS, $this->prefix . '_');
+        $again = $converter->convert($this->source(), self::CC);
+        $this->assertSame([true, true, 0], [$again->written, $again->isClean(), $again->operations()]);
+        $this->assertSame(['unchanged' => 2], self::counts($again));
+        $this->assertEquals($before, $this->db->fetchAll('SELECT * FROM %n WHERE [code] LIKE %s ORDER BY [id]', self::COST_CENTERS, $this->prefix . '_'));
+
+        // Další rozhodnutí: založit i D.
+        $this->decide(self::CC, 'D', ['action' => 'create', 'target_ref' => null]);
+        $this->assertSame(['create' => 1, 'unchanged' => 2], self::counts($converter->convert($this->source(), self::CC)));
+        $ids = array_column($this->rows(self::COST_CENTERS), 'id');
+        $this->assertCount(3, $ids);
+
+        // Nový snímek: B má jiný název, D zmizelo, přibylo E. Bez obnovy map se nepřevádí.
+        $this->loadSnapshot('converter-next.sql', ["'Obchod'" => "'Obchod a servis'"]);
+        $this->ageMaps();
+        $stale = $converter->convert($this->source(), self::CC);
+        $this->assertSame([AreaRuleException::STALE, false], [$stale->refused, $stale->written]);
+        $this->assertSame('Obchod', $this->rows(self::COST_CENTERS)['B']['name']);
+
+        $this->refresher()->refresh($this->code);
+        $result = $converter->convert($this->source(), self::CC);
+        $this->assertTrue($result->written && $result->isClean());
+        // Nové E čeká na rozhodnutí — převod ho nezastaví ani nepřevede.
+        $this->assertSame(['toDecide' => 1, 'update' => 1, 'archive' => 1, 'unchanged' => 1], self::counts($result));
+        $rows = $this->rows(self::COST_CENTERS);
+        $this->assertSame($ids, array_column($rows, 'id'));
+        $this->assertSame(['Obchod a servis', 40], [$rows['B']['name'], $rows['B']['state']]);
+        $this->assertSame([70, 4, self::KIND], [$rows['D']['state'], $rows['D']['main'], $rows['D']['kind']]);
+        $this->assertSame(0, $converter->convert($this->source(), self::CC)->operations());
+
+        // Hodnota se vrátila: záznam se obnoví z archivu se stejným id, název zpět.
+        $this->loadSnapshot();
+        $this->refresher()->refresh($this->code);
+        $result = $converter->convert($this->source(), self::CC);
+        $this->assertTrue($result->written && $result->isClean());
+        $this->assertSame(['update' => 1, 'restore' => 1, 'unchanged' => 1], self::counts($result));
+        $rows = $this->rows(self::COST_CENTERS);
+        $this->assertSame($ids, array_column($rows, 'id'));
+        $this->assertSame(['Obchod', 40, 3], [$rows['B']['name'], $rows['B']['state'], $rows['B']['main']]);
+        $this->assertSame([40, 3], [$rows['D']['state'], $rows['D']['main']]);
+        $this->assertSame(0, $converter->convert($this->source(), self::CC)->operations());
+
+        // Záznam v koši se obnoví stejně; položka, která se už nepřevádí, se archivuje.
+        $this->db->updateWhere(self::COST_CENTERS, ['docState' => 90, 'docStateMain' => 4], '[id] = %i', $rows['D']['id']);
+        $this->decide(self::CC, 'A', ['action' => 'skip']);
+        $result = $converter->convert($this->source(), self::CC);
+        $this->assertSame(['archive' => 1, 'restore' => 1, 'unchanged' => 1], self::counts($result));
+        $rows = $this->rows(self::COST_CENTERS);
+        $this->assertSame([70, 40], [$rows['A']['state'], $rows['D']['state']]);
+    }
+
+    public function testConflictWritesNothingAndAFailedRowRollsTheAreaBack(): void
+    {
+        $this->targetCostCenter('A');   // řádek lidí se stejným kódem
+        $this->loadSnapshot();
+        $this->openSteps();
+        $this->fromSource(self::CC);
+        $this->decide(self::CC, 'A', ['action' => 'create', 'target_ref' => null]);
+        $this->decide(self::CC, 'B', ['action' => 'create']);
+        $this->decide(self::CC, 'C', ['action' => 'skip']);
+        $this->decide(self::CC, 'D', ['action' => 'skip']);
+        $converter = $this->converter();
+
+        // Konflikt: klíč drží řádek bez původu. Nic se pro něj nezaloží, zbytek oblasti ano.
+        $result = $converter->convert($this->source(), self::CC);
+        $this->assertSame([true, false], [$result->written, $result->isClean()]);
+        $this->assertSame(['create' => 1, 'conflict' => 1], self::counts($result));
+        $this->assertSame(['conflict A'], $this->findings($result));
+        $this->assertStringContainsString($this->prefix . 'A', $result->findings[0]->message);
+        $rows = $this->rows(self::COST_CENTERS);
+        $this->assertSame([null, 'Target cost center'], [$rows['A']['kind'], $rows['A']['name']]);
+        $this->assertSame(self::KIND, $rows['B']['kind']);
+        $this->assertSame(1, (int) $this->db->fetchSingle('SELECT COUNT(*) FROM %n WHERE [code] = %s', self::COST_CENTERS, $this->prefix . 'A'));
+        $this->assertSame('toConvert', $converter->status($this->source())->area(self::CC)?->state->value);
+        $this->assertNotNull($this->area(self::CC)['converted_at']);
+
+        // Rozhodnutí opraveno; jiná položka má hodnoty, které dokument cíle odmítne.
+        $this->decide(self::CC, 'A', ['action' => 'map', 'target_ref' => '@' . $this->prefix . 'A']);
+        $this->decide(self::CC, 'C', ['action' => 'create', 'create_values' => ['code' => $this->prefix . 'C', 'name' => '']]);
+        $this->decide(self::CC, 'D', ['action' => 'create']);
+        $this->db->updateWhere(AreaStore::TABLE, ['converted_at' => new \DateTimeImmutable('2001-01-01 00:00:00')], '[area] = %s', self::CC);
+
+        $result = $converter->convert($this->source(), self::CC);
+        $this->assertSame([false, false, null], [$result->written, $result->isClean(), $result->refused]);
+        $this->assertSame(['create' => 2, 'unchanged' => 1], self::counts($result));
+        $this->assertSame(['failed C'], $this->findings($result));
+        $this->assertStringContainsString('nejde založit', $result->findings[0]->message);
+        $this->assertStringContainsString('name', $result->findings[0]->message);
+        // Celá oblast se vrátila: ani platné D nevzniklo, čas převodu se nezměnil.
+        $this->assertSame(['A', 'B'], array_keys($this->rows(self::COST_CENTERS)));
+        $convertedAt = $this->area(self::CC)['converted_at'];
+        $this->assertStringStartsWith('2001-01-01', $convertedAt instanceof \DateTimeInterface ? $convertedAt->format('Y-m-d') : (string) $convertedAt);
+
+        // Neznámá oblast je chyba volání, ne výsledek.
+        try {
+            $converter->convert($this->source(), 'nope');
+            $this->fail('neznámá oblast');
+        } catch (AreaRuleException $e) {
+            $this->assertSame(AreaRuleException::UNKNOWN_AREA, $e->rule);
+        }
+    }
+
+    public function testConvertAllGoesThroughTheUnlockedStepsOnly(): void
+    {
+        $this->loadSnapshot();
+        $this->openSteps(chart: false);
+        $this->fromSource(self::ACC, self::CC, self::BA);
+        $this->approveProposals(self::ACC);
+        $this->approveProposals(self::CC);
+        // Bankovní účty konektor testu nedává s měnou — dokument cíle je odmítne.
+        $this->decide(self::BA, 'X', ['action' => 'create']);
+        $this->decide(self::BA, 'Y', ['action' => 'create']);
+        $converter = $this->converter();
+
+        // Číselníky čekají na účetní rozvrh: převede se jen ten.
+        $plan = $converter->convertAll($this->source(), dryRun: true);
+        $this->assertSame([self::ACC], array_map(static fn (AreaConvertResult $r): string => $r->area->id, $plan));
+        $this->assertSame([], $this->rows(self::ACCOUNTS));
+        $results = $converter->convertAll($this->source());
+        $this->assertSame([self::ACC], array_map(static fn (AreaConvertResult $r): string => $r->area->id, $results));
+        $this->assertTrue($results[0]->written && $results[0]->isClean());
+        $accounts = $this->rows(self::ACCOUNTS);
+        // V období od roku 2023 se používají čtyři účty; 395 a 799 ne.
+        $this->assertSame(['221', '321', '501', '518'], array_map(strval(...), array_keys($accounts)));
+        $this->assertSame([40, self::KIND, '501'], [$accounts['501']['state'], $accounts['501']['kind'], $accounts['501']['ref']]);
+        $this->assertSame(
+            ['5', '50', '501'],
+            array_values((array) $this->db->fetchRow('SELECT [g1], [g2], [g3] FROM %n WHERE [id] = %i', self::ACCOUNTS, $accounts['501']['id'])),
+        );
+        $this->assertSame(AreaRuleException::STEP_LOCKED, $converter->convert($this->source(), self::CC)->refused);
+
+        // Účty hotovo: číselníky se odemknou. Zamčená oblast se přeskočí,
+        // selhání bankovních účtů střediska nezastaví.
+        (new AreaStore($this->db))->setLocked(self::ACC, true, self::USER);
+        $results = $converter->convertAll($this->source());
+        $this->assertSame([self::BA, self::CC], array_map(static fn (AreaConvertResult $r): string => $r->area->id, $results));
+        [$bank, $centers] = $results;
+        $this->assertSame([false, ['failed X', 'failed Y']], [$bank->written, $this->findings($bank)]);
+        $this->assertStringContainsString('currency', $bank->findings[0]->message);
+        $this->assertSame([], $this->rows(self::BANK_ACCOUNTS));
+        $this->assertNull($this->area(self::BA)['converted_at']);
+        $this->assertTrue($centers->written && $centers->isClean());
+        $this->assertSame(['A', 'B'], array_keys($this->rows(self::COST_CENTERS)));
+        $this->assertSame(AreaRuleException::LOCKED, $converter->convert($this->source(), self::ACC)->refused);
+    }
+
+    // ── Akce záznamu ───────────────────────────────────────────────────────
+
+    private function context(string $table, bool $execute = false): RecordActionContext
+    {
+        return new RecordActionContext(
+            $table,
+            $this->db,
+            $this->config,
+            $this->dsConfig,
+            'cs',
+            userId: self::USER,
+            isAdmin: true,
+            documents: $execute ? $this->documents : null,
+            tables: $execute ? $this->tables : [],
+        );
+    }
+
+    public function testConvertActionOnAnAreaShowsThePlanAndConverts(): void
+    {
+        $this->loadSnapshot();
+        $this->openSteps();
+        $this->fromSource(self::CC);
+        // Stav plánu si akce pamatuje po dobu jednoho vykreslení — každý krok testu má novou.
+        $action = fn (): ConvertAreaAction => new class ($this->connectors(), $this->plan()) extends ConvertAreaAction {
+            public function __construct(private readonly ImportConnectors $registry, private readonly ConversionPlan $thePlan)
+            {
+            }
+
+            protected function connectors(RecordActionContext $context): ImportConnectors
+            {
+                return $this->registry;
+            }
+
+            protected function plan(RecordActionContext $context): ConversionPlan
+            {
+                return $this->thePlan;
+            }
+        };
+        $record = fn (): array => (array) $this->area(self::CC);
+
+        // Jen návrhy: není co zapsat, akce se nenabízí.
+        $this->assertFalse($action()->available(AreaStore::TABLE, $record(), $this->context(AreaStore::TABLE)));
+        $this->approveProposals(self::CC);
+        $this->assertTrue($action()->available(AreaStore::TABLE, $record(), $this->context(AreaStore::TABLE)));
+
+        $descriptor = $action()->describe(AreaStore::TABLE, $record(), $this->context(AreaStore::TABLE));
+        $this->assertSame(['Převést', RecordActionDescriptor::PRIMARY], [$descriptor->label, $descriptor->variant]);
+        $this->assertSame('Ve zdroji dat se změní: založit 2, aktualizovat 0, archivovat 0, obnovit 0. Pokračovat?', $descriptor->toArray()['confirm']);
+
+        $result = $action()->execute(AreaStore::TABLE, $record(), new RecordActionInput([]), $this->context(AreaStore::TABLE, true));
+        $this->assertSame(RecordActionResult::SUCCESS, $result->level);
+        $this->assertSame('Střediska: založeno 2, aktualizováno 0, archivováno 0, obnoveno 0, beze změny 0.', $result->message);
+        $this->assertSame(['A', 'B'], array_keys($this->rows(self::COST_CENTERS)));
+
+        // Srovnáno: akce se nenabízí; s dalším rozhodnutím je to „Převést znovu“.
+        $this->assertFalse($action()->available(AreaStore::TABLE, $record(), $this->context(AreaStore::TABLE)));
+        $this->decide(self::CC, 'D', ['action' => 'create', 'create_values' => ['code' => $this->prefix . 'D', 'name' => '']]);
+        $this->assertSame('Převést znovu', $action()->describe(AreaStore::TABLE, $record(), $this->context(AreaStore::TABLE))->label);
+
+        // Vrácená oblast je chyba formuláře s nálezy.
+        try {
+            $action()->execute(AreaStore::TABLE, $record(), new RecordActionInput([]), $this->context(AreaStore::TABLE, true));
+            $this->fail('vrácená oblast');
+        } catch (RecordActionValidationException $e) {
+            $error = (string) $e->fieldErrors()[RecordActionValidationException::FORM];
+            $this->assertStringContainsString('nic se nezapsalo', $error);
+            $this->assertStringContainsString($this->prefix . 'D', $error);
+        }
+
+        // Zamčená oblast se nepřevádí.
+        $this->decide(self::CC, 'D', ['action' => 'create', 'create_values' => ['code' => $this->prefix . 'D', 'name' => 'Pobočka D']]);
+        (new AreaStore($this->db))->setLocked(self::CC, true, self::USER);
+        $this->assertFalse($action()->available(AreaStore::TABLE, $record(), $this->context(AreaStore::TABLE)));
+        try {
+            $action()->execute(AreaStore::TABLE, $record(), new RecordActionInput([]), $this->context(AreaStore::TABLE, true));
+            $this->fail('zamčená oblast');
+        } catch (RecordActionValidationException $e) {
+            $this->assertStringContainsString('hotová', (string) $e->fieldErrors()[RecordActionValidationException::FORM]);
+        }
+        $this->assertSame(['A', 'B'], array_keys($this->rows(self::COST_CENTERS)));
+    }
+
+    public function testConvertAllActionOnTheSource(): void
+    {
+        $this->loadSnapshot();
+        $this->openSteps();
+        $this->fromSource(self::CC, self::BA);
+        $action = fn (): ConvertAllAction => new class ($this->connectors(), $this->plan()) extends ConvertAllAction {
+            public function __construct(private readonly ImportConnectors $registry, private readonly ConversionPlan $thePlan)
+            {
+            }
+
+            protected function connectors(RecordActionContext $context): ImportConnectors
+            {
+                return $this->registry;
+            }
+
+            protected function plan(RecordActionContext $context): ConversionPlan
+            {
+                return $this->thePlan;
+            }
+        };
+        $this->assertFalse($action()->available(RawRegistry::SOURCES, $this->source(), $this->context(RawRegistry::SOURCES)));
+
+        $this->approveProposals(self::CC);
+        $this->decide(self::BA, 'X', ['action' => 'create']);
+        $this->assertTrue($action()->available(RawRegistry::SOURCES, $this->source(), $this->context(RawRegistry::SOURCES)));
+        $descriptor = $action()->describe(RawRegistry::SOURCES, $this->source(), $this->context(RawRegistry::SOURCES));
+        $this->assertSame('Převést vše', $descriptor->label);
+        $this->assertSame(
+            'Ve zdroji dat se změní — Bankovní účty (založit 1, aktualizovat 0, archivovat 0, obnovit 0); Střediska (založit 2, aktualizovat 0, archivovat 0, obnovit 0). Pokračovat?',
+            $descriptor->toArray()['confirm'],
+        );
+
+        // Bankovní účty se vrátí, střediska převedou — výsledek je varování s oběma větami.
+        $result = $action()->execute(RawRegistry::SOURCES, $this->source(), new RecordActionInput([]), $this->context(RawRegistry::SOURCES, true));
+        $this->assertSame(RecordActionResult::WARNING, $result->level);
+        $this->assertStringContainsString('Bankovní účty: nic se nezapsalo, převod selhal.', $result->message);
+        $this->assertStringContainsString('Střediska: založeno 2', $result->message);
+        $this->assertSame(['A', 'B'], array_keys($this->rows(self::COST_CENTERS)));
+        $this->assertSame([], $this->rows(self::BANK_ACCOUNTS));
+
+        // Zamčený zdroj převodu se nepřevádí.
+        $this->db->updateWhere(RawRegistry::SOURCES, ['state' => 'locked'], '[id] = %i', (int) $this->source()['id']);
+        $this->assertFalse($action()->available(RawRegistry::SOURCES, $this->source(), $this->context(RawRegistry::SOURCES)));
+    }
+
+    // ── Příkaz ─────────────────────────────────────────────────────────────
+
+    /**
+     * @param array<string, mixed> $options
+     * @return array{0: int, 1: string}
+     */
+    private function runConvert(array $options = []): array
+    {
+        $command = new class ($this->dsConfig, $this->db, $this->admin) extends ImportConvertCommand {
+            public ?AreaConverter $converter = null;
+
+            protected function createConverter(DataSourceConfig $config, DataSourceConnection $db): AreaConverter
+            {
+                return $this->converter ?? throw new \LogicException('converter');
+            }
+
+            protected function configureLogging(DataSourceConfig $config, string $context): void
+            {
+            }
+
+            protected function runtime(DataSourceConfig $config): ConfigRuntime
+            {
+                return ConfigRuntime::load($config->getDataSourceDir(), 'cs');
+            }
+        };
+        $command->converter = $this->converter();
+        return $this->runCommand($command, ['code' => $this->code->code()] + $options);
+    }
+
+    public function testImportConvertCommand(): void
+    {
+        $this->targetCostCenter('A');
+        $this->loadSnapshot();
+        $this->openSteps();
+        $this->fromSource(self::CC);
+        $this->decide(self::CC, 'B', ['action' => 'create']);
+        $this->decide(self::CC, 'A', ['action' => 'map', 'target_ref' => '@' . $this->prefix . 'A']);
+
+        // Nanečisto: plán, nic se nezapíše.
+        [$exit, $display] = $this->runConvert(['--dry-run' => true]);
+        $this->assertSame(0, $exit, $display);
+        $this->assertStringContainsString('dry run', $display);
+        $this->assertStringContainsString('Střediska: založit 1, aktualizovat 0, archivovat 0, obnovit 0.', $display);
+        $this->assertSame(['A'], array_keys($this->rows(self::COST_CENTERS)));
+        $this->assertNull($this->area(self::CC)['converted_at']);
+
+        [$exit, $display] = $this->runConvert(['--dry-run' => true, '--json' => true, '--area' => self::CC]);
+        $this->assertSame(0, $exit, $display);
+        $json = json_decode($display, true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame([$this->code->code(), true], [$json['source'], $json['dryRun']]);
+        $this->assertSame([self::CC, true, false, null, 1], [
+            $json['areas'][0]['area'], $json['areas'][0]['dryRun'], $json['areas'][0]['written'], $json['areas'][0]['refused'], $json['areas'][0]['counts']['create'],
+        ]);
+
+        // Ostrý běh.
+        [$exit, $display] = $this->runConvert();
+        $this->assertSame(0, $exit, $display);
+        $this->assertStringContainsString('Střediska: založeno 1', $display);
+        $this->assertSame(['A', 'B'], array_keys($this->rows(self::COST_CENTERS)));
+
+        // Konflikt: exit 1 a nález na výstupu.
+        $this->decide(self::CC, 'A', ['action' => 'create', 'target_ref' => null]);
+        [$exit, $display] = $this->runConvert(['--area' => self::CC]);
+        $this->assertSame(1, $exit, $display);
+        $this->assertStringContainsString('conflict ' . $this->prefix . 'A', $display);
+
+        // Oblast, kterou převést nejde, a oblast mimo plán.
+        [$exit, $display] = $this->runConvert(['--area' => self::BA]);
+        $this->assertSame(1, $exit, $display);
+        $this->assertStringContainsString('Bankovní účty', $display);
+        [$exit, $display] = $this->runConvert(['--area' => 'nope']);
+        $this->assertSame(1, $exit, $display);
+        $this->assertStringContainsString('nope', $display);
+
+        // Zamčený zdroj převodu.
+        $this->db->updateWhere(RawRegistry::SOURCES, ['state' => 'locked'], '[id] = %i', (int) $this->source()['id']);
+        [$exit, $display] = $this->runConvert();
+        $this->assertSame(1, $exit, $display);
+        $this->assertStringContainsString('locked', $display);
+    }
+}
