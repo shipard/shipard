@@ -7,8 +7,11 @@ namespace Shipard\Module\Imports\Core\Raw\Package;
 /**
  * Konfigurační soubor zdroje v balíku surové vrstvy (#185 D74, task U2) —
  * položka `configFiles` manifestu. Profil baliče soubory jmenuje, balič je
- * kopíruje beze změny do `config/<path>`; soubor, který na zdroji nebyl,
- * je v manifestu jako chybějící (`missing`) a v balíku není.
+ * kopíruje beze změny do `config/<path>`; soubor, který balík nenese, je
+ * v manifestu jako chybějící (`missing`) s důvodem (`reason`): na zdroji
+ * není (`absent`), nebo ho zdroj neposkytuje (`notProvided` — registr brány
+ * ho nepovoluje, nebo balič neměl kořen konfigurace). Balík z doby před
+ * důvody ho nemá (`null`).
  *
  * Jediné čtení seznamu z manifestu: {@see listFromManifest()} při validaci
  * balíku, {@see listFromStored()} nad manifestem uloženým v evidenci snímku.
@@ -20,12 +23,17 @@ final readonly class ConfigFile
     /** Stejné meze jako v baliči (`CONFIG_MAX_FILES`, `CONFIG_MAX_BYTES`). */
     public const MAX_FILES = 20;
     public const MAX_BYTES = 1 << 20;
+    /** Důvody chybějícího souboru — stejné hodnoty píše balič. */
+    public const REASON_ABSENT = 'absent';
+    public const REASON_NOT_PROVIDED = 'notProvided';
+    public const REASONS = [self::REASON_ABSENT, self::REASON_NOT_PROVIDED];
 
     private function __construct(
         public string $path,
         public bool $missing,
         public int $size,
         public string $sha256,
+        public ?string $reason = null,
     ) {
     }
 
@@ -75,8 +83,21 @@ final readonly class ConfigFile
                 $problems[] = "{$where}.missing: must be true or false";
                 continue;
             }
+            // Důvod patří jen chybějícímu souboru a jen ze známých hodnot.
+            $reason = null;
+            if (array_key_exists('reason', $entry)) {
+                $reason = $entry['reason'];
+                if (!$missing) {
+                    $problems[] = "{$where}.reason: only a missing file may have a reason";
+                    continue;
+                }
+                if (!is_string($reason) || !in_array($reason, self::REASONS, true)) {
+                    $problems[] = "{$where}.reason: expected '" . implode("' or '", self::REASONS) . "'";
+                    continue;
+                }
+            }
             if ($missing) {
-                $files[] = new self($path, true, 0, '');
+                $files[] = new self($path, true, 0, '', $reason);
                 continue;
             }
 
@@ -114,5 +135,38 @@ final readonly class ConfigFile
         $problems = [];
         $files = self::listFromManifest($manifest['configFiles'], $problems);
         return $problems === [] ? $files : [];
+    }
+
+    /**
+     * Chybějící soubory seznamu s důvodem — tvar pro výpisy a JSON.
+     *
+     * @param list<self> $files
+     * @return list<array{path: string, reason: ?string}>
+     */
+    public static function missingEntries(array $files): array
+    {
+        $entries = [];
+        foreach ($files as $file) {
+            if ($file->missing) {
+                $entries[] = ['path' => $file->path, 'reason' => $file->reason];
+            }
+        }
+        return $entries;
+    }
+
+    /**
+     * Chybějící soubory po důvodech — jediné místo, které důvody třídí.
+     * `unknown` = balík z doby před důvody.
+     *
+     * @param list<array{path: string, reason: ?string}> $entries z {@see missingEntries()}
+     * @return array{absent: list<string>, notProvided: list<string>, unknown: list<string>}
+     */
+    public static function missingByReason(array $entries): array
+    {
+        $groups = [self::REASON_ABSENT => [], self::REASON_NOT_PROVIDED => [], 'unknown' => []];
+        foreach ($entries as $entry) {
+            $groups[in_array($entry['reason'], self::REASONS, true) ? $entry['reason'] : 'unknown'][] = $entry['path'];
+        }
+        return $groups;
     }
 }

@@ -44,9 +44,12 @@
     "maps.stale": { "name": "out of date", "name:cs": "neaktuální", "name:en": "out of date" },
     "policy.off": { "name": "off", "name:cs": "vypnuto", "name:en": "off" },
     "empty.snapshots": { "name": "The source has no snapshot yet.", "name:cs": "Zdroj zatím nemá žádný snímek.", "name:en": "The source has no snapshot yet." },
-    // Konfigurační soubory zdroje ve snímku (#185 D74): počet a chybějící.
+    // Konfigurační soubory zdroje ve snímku (#185 D74): počet a chybějící
+    // po důvodech; `configMissing` = starší balík bez důvodu.
     "snapshot.config": { "name": "Config files", "name:cs": "Konfigurační soubory", "name:en": "Config files" },
-    "snapshot.configMissing": { "name": "{count} · missing: {files}", "name:cs": "{count} · chybí: {files}", "name:en": "{count} · missing: {files}" },
+    "snapshot.configAbsent": { "name": "not on the source: {files}", "name:cs": "na zdroji není: {files}", "name:en": "not on the source: {files}" },
+    "snapshot.configNotProvided": { "name": "not provided by the source: {files}", "name:cs": "zdroj neposkytuje: {files}", "name:en": "not provided by the source: {files}" },
+    "snapshot.configMissing": { "name": "missing: {files}", "name:cs": "chybí: {files}", "name:en": "missing: {files}" },
     // Úlohy zdroje (#185 D61): blok Poslední úloha v Přehledu a tab Úlohy.
     "empty.jobs": { "name": "The source has no job yet.", "name:cs": "Zdroj zatím nemá žádnou úlohu.", "name:en": "The source has no job yet." },
     "job.job": { "name": "Job", "name:cs": "Úloha", "name:en": "Job" },

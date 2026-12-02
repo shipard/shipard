@@ -234,7 +234,7 @@ class RawPackScriptTest extends IntegrationTestCase
         $package = (new PackageValidator())->validate($out);
         $this->assertSame($out . '/config', $package->configDir);
         $this->assertSame(['config/app.json'], array_column($package->manifest->storedConfigFiles(), 'path'));
-        $this->assertSame(['config/gone.json'], $package->manifest->missingConfigFiles());
+        $this->assertSame([['path' => 'config/gone.json', 'reason' => 'absent']], $package->manifest->missingConfigFiles());
 
         // Bez kořene konfigurace snímek vznikne a soubory jsou chybějící.
         $bare = $this->dsPath . '/pkg-bare';

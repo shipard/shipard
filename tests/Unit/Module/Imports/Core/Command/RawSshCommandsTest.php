@@ -182,7 +182,8 @@ class RawSshCommandsTest extends TestCase
     public function testCheckPrintsWhatTheGatewayKnows(): void
     {
         $client = $this->gateway->client('echo \'{"protocol": "shpd.raw.gateway.v1", "gateway": "1.0.0", "packers": {"mysql": "1.0.0"},'
-            . ' "client": "shpd-dev-1", "sources": [{"code": "oldShipard-11111111111111", "name": "Shop <b>", "synthetic": false, "hasAttachments": true},'
+            . ' "client": "shpd-dev-1", "sources": [{"code": "oldShipard-11111111111111", "name": "Shop <b>", "synthetic": false, "hasAttachments": true,'
+            . ' "configFiles": ["config/appOptions.core.json", "config/<i>.json"]},'
             . ' {"code": "testSystem-1", "name": null, "synthetic": true, "hasAttachments": false}]}\'');
 
         [$exit, $display] = $this->runCheck($client, 'old-1');
@@ -193,7 +194,11 @@ class RawSshCommandsTest extends TestCase
         $this->assertStringContainsString('Packer:   mysql 1.0.0', $display);
         $this->assertStringContainsString('Client:   shpd-dev-1', $display);
         // Text ze zdrojového serveru se nevykládá jako formátování výstupu.
-        $this->assertStringContainsString('oldShipard-11111111111111 — Shop <b> (with attachments)', $display);
+        // U zdroje konfigurační soubory, které smí poskytnout.
+        $this->assertStringContainsString(
+            'oldShipard-11111111111111 — Shop <b> (with attachments, config files: config/appOptions.core.json, config/<i>.json)',
+            $display,
+        );
         $this->assertStringContainsString('testSystem-1 (synthetic, no attachments)', $display);
     }
 

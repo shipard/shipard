@@ -903,7 +903,8 @@ class SourcesViewer extends ImportsViewerBase
 
     /**
      * Konfigurační soubory zdroje ve snímku (D74): kolik jich snímek nese
-     * a které profil chtěl, ale na zdroji nebyly. Prázdné u snímku, jehož
+     * a které profil chtěl, ale snímek je nemá — s důvodem (na zdroji není /
+     * zdroj neposkytuje; starší balík důvod nenese). Prázdné u snímku, jehož
      * profil žádné nejmenoval.
      *
      * @param array<string, mixed> $snapshot
@@ -914,14 +915,19 @@ class SourcesViewer extends ImportsViewerBase
         if ($files === []) {
             return '';
         }
-        $missing = array_map(
-            static fn (ConfigFile $file): string => $file->path,
-            array_values(array_filter($files, static fn (ConfigFile $file): bool => $file->missing)),
-        );
-        $stored = $this->count(count($files) - count($missing));
-        return $missing === []
-            ? $stored
-            : $this->text('snapshot.configMissing', '{count} · missing: {files}', ['count' => $stored, 'files' => implode(', ', $missing)]);
+        $missing = ConfigFile::missingEntries($files);
+        $groups = ConfigFile::missingByReason($missing);
+        $parts = [$this->count(count($files) - count($missing))];
+        if ($groups[ConfigFile::REASON_ABSENT] !== []) {
+            $parts[] = $this->text('snapshot.configAbsent', 'not on the source: {files}', ['files' => implode(', ', $groups[ConfigFile::REASON_ABSENT])]);
+        }
+        if ($groups[ConfigFile::REASON_NOT_PROVIDED] !== []) {
+            $parts[] = $this->text('snapshot.configNotProvided', 'not provided by the source: {files}', ['files' => implode(', ', $groups[ConfigFile::REASON_NOT_PROVIDED])]);
+        }
+        if ($groups['unknown'] !== []) {
+            $parts[] = $this->text('snapshot.configMissing', 'missing: {files}', ['files' => implode(', ', $groups['unknown'])]);
+        }
+        return implode(' · ', $parts);
     }
 
     /** @param array<string, mixed> $row */

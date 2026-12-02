@@ -639,7 +639,17 @@ class ImportOverviewTest extends ImportMapsTestCase
         $this->assertStringContainsString('"label":"Konfigurační soubory","value":"2"', (string) json_encode($this->tab($detail, 'overview'), JSON_UNESCAPED_UNICODE));
 
         $this->loadSnapshot(configFiles: ['config/options.json' => '{}', 'config/gone.json' => null]);
-        $this->assertSame('1 · chybí: config/gone.json', $this->tab($this->detail(), 'snapshots')['rows'][0]['config']);
+        $this->assertSame('1 · chybí: config/gone.json', $this->tab($this->detail(), 'snapshots')['rows'][0]['config'], 'starší balík bez důvodu');
+
+        // U chybějícího souboru důvod: na zdroji není / zdroj neposkytuje.
+        $this->loadSnapshot(
+            configFiles: ['config/options.json' => '{}', 'config/gone.json' => null, 'config/config.json' => null],
+            configReasons: ['config/gone.json' => 'absent', 'config/config.json' => 'notProvided'],
+        );
+        $this->assertSame(
+            '1 · na zdroji není: config/gone.json · zdroj neposkytuje: config/config.json',
+            $this->tab($this->detail(), 'snapshots')['rows'][0]['config'],
+        );
     }
 
     // ── Mapy a souhrn ──────────────────────────────────────────────────────

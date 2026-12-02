@@ -144,8 +144,8 @@ final class SshGatewayTransport implements ImportTransport
             );
         }
 
-        $wantsConfig = self::profileNamesConfigFiles($context->params['profile'] ?? null);
-        if ($wantsConfig && !self::acceptsConfigFiles($hello->gateway)) {
+        $wanted = self::profileConfigFiles($context->params['profile'] ?? null);
+        if ($wanted !== [] && !self::acceptsConfigFiles($hello->gateway)) {
             return new TransportCheck(
                 ["the gateway on '{$alias}' is version {$hello->gateway} and refuses a profile with 'configFiles' (needs "
                     . self::CONFIG_FILES_SINCE . ' or newer) — update the gateway and the packer on the source server'],
@@ -167,21 +167,31 @@ final class SshGatewayTransport implements ImportTransport
             $problems[] = "the snapshot of source {$code} lists attachments, but the gateway on '{$alias}' offers none for it"
                 . " — on the source server set the attachments directory of the source (shpd-raw-export source set {$code} … --attachments-dir=<path>)";
         }
-        if ($wantsConfig && !$source['hasConfig']) {
-            $info[] = "the profile names config files, but source {$code} has no config root on '{$alias}' — they will be recorded as missing"
-                . " (on the source server: shpd-raw-export source set {$code} … --config-root=<path>)";
+        // O tom, co smí ze zdroje ven, rozhoduje registr brány (D74): soubor
+        // profilu, který zdroj nepovoluje, balík ponese jako chybějící.
+        $notProvided = array_values(array_diff($wanted, $source['configFiles']));
+        if ($notProvided !== []) {
+            $info[] = "source {$code} on '{$alias}' will not provide these config files of the profile: "
+                . implode(', ', $notProvided) . ' — they will be recorded as missing'
+                . " (on the source server: shpd-raw-export source set {$code} … --config-root=<path> --config-file=<path>…)";
         }
         return new TransportCheck($problems, $info, $source['synthetic']);
     }
 
-    /** Chce profil baliče konfigurační soubory zdroje? Nečitelný profil hlásí `checkOffer()`. */
-    private static function profileNamesConfigFiles(mixed $profile): bool
+    /**
+     * Konfigurační soubory zdroje, které profil baliče chce. Nečitelný
+     * profil hlásí `checkOffer()`, tvar cest balič.
+     *
+     * @return list<string>
+     */
+    private static function profileConfigFiles(mixed $profile): array
     {
         if (!is_string($profile) || !is_file($profile)) {
-            return false;
+            return [];
         }
         $data = json_decode((string) @file_get_contents($profile), true);
-        return is_array($data) && is_array($data['configFiles'] ?? null) && $data['configFiles'] !== [];
+        $files = is_array($data) && is_array($data['configFiles'] ?? null) ? $data['configFiles'] : [];
+        return array_values(array_unique(array_filter($files, is_string(...))));
     }
 
     private static function acceptsConfigFiles(string $gatewayVersion): bool

@@ -15,7 +15,7 @@ final readonly class LoadResult
      * @param list<string> $warnings co se nepovedlo uklidit po přepnutí
      * @param RedactionResult $redaction vymazané sloupce s tajemstvím a podezřelé sloupce (D39)
      * @param int $configFiles kolik konfiguračních souborů zdroje snímek nese (D74)
-     * @param list<string> $configMissing soubory, které profil chtěl a na zdroji nebyly
+     * @param list<array{path: string, reason: ?string}> $configMissing soubory, které profil chtěl a snímek nenese, s důvodem
      */
     public function __construct(
         public SourceCode $source,

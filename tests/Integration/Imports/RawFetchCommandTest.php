@@ -219,6 +219,12 @@ class RawFetchCommandTest extends RawGatewayTestCase
 
         [$exit, $display] = $this->runFetch(offering: $this->connectorWithProfile($profile));
         $this->assertSame(0, $exit, $display);
+        // Kontrola spojení to řekne předem, načtení pak uvede důvod.
+        $this->assertStringContainsString(
+            "will not provide these config files of the profile: config/config.json — they will be recorded as missing",
+            $display,
+        );
+        $this->assertStringContainsString('1 file of the source, 1 not provided by the source: config/config.json', $display);
 
         $snapshot = $this->activeSnapshot($this->code);
         $manifestJson = (string) $snapshot['manifest'];

@@ -226,20 +226,41 @@ class SshGatewayTransportTest extends TestCase
         $empty = $this->profile('{"name": "x", "configFiles": []}');
         $this->assertTrue($this->transportAnswering(['gateway' => '1.0.0'])->check($this->context(false, 'testSystem-1', $empty))->ok());
 
-        // Zdroj bez kořene konfigurace: snímek vznikne, soubory budou chybět.
+        // Zdroj bez konfigurace: snímek vznikne, soubory budou chybět.
         foreach (['1.1.0', '1.2', '2.0.0'] as $version) {
             $check = $this->transportAnswering(['gateway' => $version])->check($this->context(false, 'testSystem-1', $profile));
             $this->assertTrue($check->ok(), $version);
             $last = $check->info[count($check->info) - 1];
-            $this->assertStringContainsString('has no config root', $last);
-            $this->assertStringContainsString('--config-root=<path>', $last);
+            $this->assertStringContainsString('will not provide these config files of the profile: config/app.json —', $last);
+            $this->assertStringContainsString('--config-root=<path> --config-file=<path>', $last);
         }
+    }
 
-        $withRoot = $this->transportAnswering(['sources' => [
-            ['code' => 'testSystem-1', 'name' => null, 'synthetic' => true, 'hasAttachments' => true, 'hasConfig' => true],
-        ]])->check($this->context(false, 'testSystem-1', $profile));
-        $this->assertTrue($withRoot->ok());
-        $this->assertCount(1, $withRoot->info);
+    public function testCheckNamesTheConfigFilesTheSourceWillNotProvide(): void
+    {
+        $profile = $this->profile('{"name": "x", "configFiles": ["config/app.json", "config/config.json", "config/modules.json"]}');
+        $answering = fn (array $allowed): SshGatewayTransport => $this->transportAnswering(['sources' => [
+            ['code' => 'testSystem-1', 'name' => null, 'synthetic' => true, 'hasAttachments' => true, 'configFiles' => $allowed],
+        ]]);
+
+        // Co smí ven, říká registr brány: výčet souborů profilu, které zdroj nepovoluje.
+        $check = $answering(['config/app.json', 'other/file.json'])->check($this->context(false, 'testSystem-1', $profile));
+        $this->assertTrue($check->ok());
+        $this->assertCount(2, $check->info);
+        $this->assertStringContainsString(
+            "source testSystem-1 on 'old-1' will not provide these config files of the profile: config/config.json, config/modules.json"
+            . ' — they will be recorded as missing',
+            $check->info[1],
+        );
+
+        // Zdroj poskytne všechny — žádná informace navíc.
+        $all = $answering(['config/modules.json', 'config/config.json', 'config/app.json'])
+            ->check($this->context(false, 'testSystem-1', $profile));
+        $this->assertTrue($all->ok());
+        $this->assertCount(1, $all->info);
+
+        // Profil bez konfiguračních souborů se zdroje na nic neptá.
+        $this->assertCount(1, $answering([])->check($this->context(false, 'testSystem-1'))->info);
     }
 
     public function testConnectionFailureAndMissingIdentityAreProblemsNotExceptions(): void

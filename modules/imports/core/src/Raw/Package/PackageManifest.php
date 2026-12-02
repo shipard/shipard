@@ -61,13 +61,10 @@ final readonly class PackageManifest
         return array_values(array_filter($this->configFiles, static fn (ConfigFile $file): bool => !$file->missing));
     }
 
-    /** @return list<string> cesty souborů, které profil chtěl a na zdroji nebyly */
+    /** @return list<array{path: string, reason: ?string}> soubory, které profil chtěl a balík nenese, s důvodem */
     public function missingConfigFiles(): array
     {
-        return array_values(array_map(
-            static fn (ConfigFile $file): string => $file->path,
-            array_filter($this->configFiles, static fn (ConfigFile $file): bool => $file->missing),
-        ));
+        return ConfigFile::missingEntries($this->configFiles);
     }
 
     public function hasAttachments(): bool

@@ -35,8 +35,10 @@ class GatewayClientTest extends TestCase
     }
 
     private const HELLO = '{"protocol": "shpd.raw.gateway.v1", "gateway": "1.0.0", "packers": {"mysql": "1.0.0", "pgsql": null},'
-        . ' "client": "shpd-dev-1", "sources": [{"code": "oldShipard-11111111111111", "name": "Shop", "synthetic": false, "hasAttachments": true, "hasConfig": true},'
-        . ' {"code": "testSystem-1", "name": null, "synthetic": true, "hasAttachments": false}]}';
+        . ' "client": "shpd-dev-1", "sources": [{"code": "oldShipard-11111111111111", "name": "Shop", "synthetic": false, "hasAttachments": true,'
+        . ' "configFiles": ["config/appOptions.core.json", "../config.json", 5, "config/modules.json", "config/modules.json", "/etc/passwd", ""]},'
+        . ' {"code": "testSystem-1", "name": null, "synthetic": true, "hasAttachments": false},'
+        . ' {"code": "testSystem-3", "name": null, "synthetic": true, "hasAttachments": false, "configFiles": "config/app.json"}]}';
 
     public function testHelloIsParsed(): void
     {
@@ -48,14 +50,17 @@ class GatewayClientTest extends TestCase
         $this->assertSame(['mysql' => '1.0.0', 'pgsql' => null], $hello->packers);
         $this->assertSame('shpd-dev-1', $hello->client);
         $this->assertSame(
-            ['code' => 'oldShipard-11111111111111', 'name' => 'Shop', 'synthetic' => false, 'hasAttachments' => true, 'hasConfig' => true],
+            // Položka, která není platná cesta, se ignoruje; každá cesta jednou.
+            ['code' => 'oldShipard-11111111111111', 'name' => 'Shop', 'synthetic' => false, 'hasAttachments' => true,
+                'configFiles' => ['config/appOptions.core.json', 'config/modules.json']],
             $hello->source(self::code()),
         );
-        // Starší brána `hasConfig` nehlásí — zdroj je bez kořene konfigurace.
+        // Brána 1.0.0 `configFiles` nehlásí — zdroj žádné soubory neposkytuje.
         $this->assertSame(
-            ['code' => 'testSystem-1', 'name' => null, 'synthetic' => true, 'hasAttachments' => false, 'hasConfig' => false],
+            ['code' => 'testSystem-1', 'name' => null, 'synthetic' => true, 'hasAttachments' => false, 'configFiles' => []],
             $hello->source(SourceCode::parse('testSystem-1')),
         );
+        $this->assertSame([], $hello->source(SourceCode::parse('testSystem-3'))['configFiles'], 'seznam, ne řetězec');
         $this->assertNull($hello->source(SourceCode::parse('testSystem-2')));
 
         // Volání neslo volby identity a alias až za `--`.

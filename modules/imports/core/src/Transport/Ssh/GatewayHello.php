@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Imports\Core\Transport\Ssh;
 
+use Shipard\Module\Imports\Core\Raw\Package\ConfigFile;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
 use Shipard\Module\Imports\Core\Transport\TransportFailed;
 
@@ -16,8 +17,9 @@ final readonly class GatewayHello
 {
     /**
      * @param array<string, string|null> $packers databázový stroj → verze baliče (`null` = chybí)
-     * @param array<string, array{code: string, name: ?string, synthetic: bool, hasAttachments: bool, hasConfig: bool}> $sources kód → zdroj
-     *        (`hasConfig` = zdroj má kořen konfigurace; starší brána ho nehlásí = `false`)
+     * @param array<string, array{code: string, name: ?string, synthetic: bool, hasAttachments: bool, configFiles: list<string>}> $sources kód → zdroj
+     *        (`configFiles` = konfigurační soubory, které zdroj smí poskytnout — rozhoduje registr brány;
+     *        starší brána je nehlásí = prázdný seznam)
      */
     public function __construct(
         public string $protocol,
@@ -53,7 +55,7 @@ final readonly class GatewayHello
                 'name' => is_string($name) && self::text($name) !== '' ? self::text($name) : null,
                 'synthetic' => ($source['synthetic'] ?? false) === true,
                 'hasAttachments' => ($source['hasAttachments'] ?? false) === true,
-                'hasConfig' => ($source['hasConfig'] ?? false) === true,
+                'configFiles' => self::configFiles($source['configFiles'] ?? null),
             ];
         }
 
@@ -64,6 +66,23 @@ final readonly class GatewayHello
             is_string($data['client'] ?? null) ? self::text($data['client']) : '?',
             $sources,
         );
+    }
+
+    /**
+     * Povolené konfigurační soubory zdroje. Položka, která není platná
+     * cesta, se ignoruje; seznam delší než mez manifestu se ořízne.
+     *
+     * @return list<string>
+     */
+    private static function configFiles(mixed $value): array
+    {
+        $files = [];
+        foreach (is_array($value) ? $value : [] as $path) {
+            if (is_string($path) && ConfigFile::isSafePath($path) && !in_array($path, $files, true)) {
+                $files[] = $path;
+            }
+        }
+        return array_slice($files, 0, ConfigFile::MAX_FILES);
     }
 
     /** Text cizího serveru jde na terminál — bez řídicích znaků, nejvýš 200 znaků. */
@@ -77,7 +96,7 @@ final readonly class GatewayHello
         return $this->protocol === GatewayClient::PROTOCOL;
     }
 
-    /** @return array{code: string, name: ?string, synthetic: bool, hasAttachments: bool, hasConfig: bool}|null zdroj povolený tomuto klientovi */
+    /** @return array{code: string, name: ?string, synthetic: bool, hasAttachments: bool, configFiles: list<string>}|null zdroj povolený tomuto klientovi */
     public function source(SourceCode $code): ?array
     {
         return $this->sources[$code->code()] ?? null;

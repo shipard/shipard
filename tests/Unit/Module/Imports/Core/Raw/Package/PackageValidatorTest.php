@@ -147,7 +147,7 @@ class PackageValidatorTest extends TestCase
 
         $this->assertSame($this->dir . '/config', $package->configDir);
         $this->assertSame(['config/app.json', 'plain.txt'], array_column($package->manifest->storedConfigFiles(), 'path'));
-        $this->assertSame(['config/gone.json'], $package->manifest->missingConfigFiles());
+        $this->assertSame([['path' => 'config/gone.json', 'reason' => null]], $package->manifest->missingConfigFiles());
     }
 
     public function testPackageWithoutStoredConfigFilesHasNoConfigDir(): void
@@ -160,7 +160,18 @@ class PackageValidatorTest extends TestCase
         RawPackageBuilder::simple()->configFiles(['config/gone.json' => null])->write($this->dir);
         $package = (new PackageValidator())->validate($this->dir);
         $this->assertNull($package->configDir);
-        $this->assertSame(['config/gone.json'], $package->manifest->missingConfigFiles());
+        $this->assertSame([['path' => 'config/gone.json', 'reason' => null]], $package->manifest->missingConfigFiles());
+
+        // Totéž s důvody: na zdroji není, zdroj neposkytuje.
+        RawPackageBuilder::removeDir($this->dir);
+        RawPackageBuilder::simple()
+            ->configFiles(['config/gone.json' => null, 'config/config.json' => null])
+            ->configReasons(['config/gone.json' => 'absent', 'config/config.json' => 'notProvided'])
+            ->write($this->dir);
+        $this->assertSame(
+            [['path' => 'config/gone.json', 'reason' => 'absent'], ['path' => 'config/config.json', 'reason' => 'notProvided']],
+            (new PackageValidator())->validate($this->dir)->manifest->missingConfigFiles(),
+        );
     }
 
     public function testConfigFileMustMatchSizeAndSha256(): void

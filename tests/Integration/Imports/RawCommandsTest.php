@@ -395,21 +395,28 @@ class RawCommandsTest extends RawLayerTestCase
             'config/scalar.json' => '42',
             'notes.txt' => "řádek\r\n",
             'config/gone.json' => null,
-        ])));
+            'config/absent.json' => null,
+            'config/config.json' => null,
+        ])->configReasons(['config/absent.json' => 'absent', 'config/config.json' => 'notProvided'])));
         $this->assertSame(0, $exit, $display);
         $snapshotId = (int) $this->activeSnapshot($code)['id'];
 
         $reader = RawSnapshotReader::forSource($this->db, $this->dsConfig, $code->code());
         try {
             $this->assertSame(
-                ['config/options.json', 'config/list.json', 'config/broken.json', 'config/scalar.json', 'notes.txt', 'config/gone.json'],
+                [
+                    'config/options.json', 'config/list.json', 'config/broken.json', 'config/scalar.json', 'notes.txt',
+                    'config/gone.json', 'config/absent.json', 'config/config.json',
+                ],
                 array_column($reader->configFiles(), 'path'),
             );
             $this->assertSame(['firstFiscalYearMonth' => 4, 'currency' => 'eur'], $reader->configJson('config/options.json'));
             $this->assertSame([1, 2], $reader->configJson('config/list.json'));
             $this->assertSame("řádek\r\n", $reader->configFile('notes.txt'));
 
-            // Na zdroji chyběl, nebo ho profil nejmenoval — bez výjimky.
+            // Na zdroji chyběl, zdroj ho neposkytl, nebo ho profil nejmenoval — bez výjimky.
+            $this->assertNull($reader->configFile('config/absent.json'));
+            $this->assertNull($reader->configJson('config/config.json'));
             $this->assertNull($reader->configFile('config/gone.json'));
             $this->assertNull($reader->configJson('config/gone.json'));
             $this->assertNull($reader->configJson('config/never.json'));
@@ -442,13 +449,22 @@ class RawCommandsTest extends RawLayerTestCase
         // Přehled zdrojů konfiguraci snímku uvádí.
         [$exit, $display] = $this->run_(RawListCommand::class, []);
         $this->assertSame(0, $exit, $display);
-        $this->assertStringContainsString('Config:        5 files of the source, 1 missing on the source: config/gone.json', $display);
+        // U chybějícího souboru důvod; starší balík důvod nenese.
+        $this->assertStringContainsString(
+            'Config:        5 files of the source, 1 not on the source: config/absent.json,'
+            . ' 1 not provided by the source: config/config.json, 1 missing: config/gone.json',
+            $display,
+        );
         [$exit, $display] = $this->run_(RawListCommand::class, ['--json' => true]);
         $listed = array_values(array_filter(
             json_decode($display, true, flags: JSON_THROW_ON_ERROR)['sources'],
             static fn (array $source): bool => $source['code'] === $code->code(),
         ));
-        $this->assertSame(['files' => 5, 'missing' => ['config/gone.json']], $listed[0]['active']['config']);
+        $this->assertSame(['files' => 5, 'missing' => [
+            ['path' => 'config/gone.json', 'reason' => null],
+            ['path' => 'config/absent.json', 'reason' => 'absent'],
+            ['path' => 'config/config.json', 'reason' => 'notProvided'],
+        ]], $listed[0]['active']['config']);
 
         // `raw-drop` maže konfiguraci s celým stromem zdroje.
         [$exit, $display] = $this->run_(RawDropCommand::class, ['code' => $code->code(), '--yes' => true]);

@@ -98,23 +98,42 @@ class PackageManifestTest extends TestCase
             ['path' => 'config/app.json', 'size' => 12, 'sha256' => str_repeat('cd', 32)],
             ['path' => 'config/gone.json', 'missing' => true],
             ['path' => 'empty.txt', 'size' => 0, 'sha256' => str_repeat('00', 32), 'missing' => false],
+            ['path' => 'config/absent.json', 'missing' => true, 'reason' => 'absent'],
+            ['path' => 'config/config.json', 'missing' => true, 'reason' => 'notProvided'],
         ];
 
         $manifest = PackageManifest::fromArray($data);
 
-        $this->assertCount(3, $manifest->configFiles);
+        $this->assertCount(5, $manifest->configFiles);
         $this->assertSame('config/app.json', $manifest->configFiles[0]->path);
         $this->assertSame(12, $manifest->configFiles[0]->size);
         $this->assertSame(str_repeat('cd', 32), $manifest->configFiles[0]->sha256);
         $this->assertFalse($manifest->configFiles[0]->missing);
+        $this->assertNull($manifest->configFiles[0]->reason);
         $this->assertTrue($manifest->configFiles[1]->missing);
+        $this->assertNull($manifest->configFiles[1]->reason, 'balík z doby před důvody');
+        $this->assertSame(ConfigFile::REASON_ABSENT, $manifest->configFiles[3]->reason);
+        $this->assertSame(ConfigFile::REASON_NOT_PROVIDED, $manifest->configFiles[4]->reason);
         $this->assertSame(['config/app.json', 'empty.txt'], array_column($manifest->storedConfigFiles(), 'path'));
-        $this->assertSame(['config/gone.json'], $manifest->missingConfigFiles());
+        $missing = [
+            ['path' => 'config/gone.json', 'reason' => null],
+            ['path' => 'config/absent.json', 'reason' => 'absent'],
+            ['path' => 'config/config.json', 'reason' => 'notProvided'],
+        ];
+        $this->assertSame($missing, $manifest->missingConfigFiles());
+        $this->assertSame(
+            ['absent' => ['config/absent.json'], 'notProvided' => ['config/config.json'], 'unknown' => ['config/gone.json']],
+            ConfigFile::missingByReason($missing),
+        );
         $this->assertSame($data, $manifest->raw);
 
         // Stejný seznam z manifestu uloženého v evidenci snímku.
         $stored = ConfigFile::listFromStored(json_encode($data));
-        $this->assertSame(['config/app.json', 'config/gone.json', 'empty.txt'], array_column($stored, 'path'));
+        $this->assertSame(
+            ['config/app.json', 'config/gone.json', 'empty.txt', 'config/absent.json', 'config/config.json'],
+            array_column($stored, 'path'),
+        );
+        $this->assertSame([null, null, null, 'absent', 'notProvided'], array_column($stored, 'reason'));
         $this->assertSame([], ConfigFile::listFromStored(json_encode(self::valid())), 'snímek z doby před D74');
         $this->assertSame([], ConfigFile::listFromStored('not json'));
         $this->assertSame([], ConfigFile::listFromStored(null));
@@ -208,6 +227,11 @@ class PackageManifestTest extends TestCase
             'konfigurace s řídicím znakem' => [$set('configFiles', [['path' => "config/a\nb.json", 'missing' => true]]), 'configFiles[0].path'],
             'konfigurace dvakrát' => [$set('configFiles', [['path' => 'a.json', 'missing' => true], ['path' => 'a.json', 'missing' => true]]), "configFiles: 'a.json' is listed twice"],
             'konfigurace missing textem' => [$set('configFiles', [['path' => 'a.json', 'missing' => 'yes']]), 'configFiles[0].missing'],
+            'konfigurace s neznámým důvodem' => [$set('configFiles', [['path' => 'a.json', 'missing' => true, 'reason' => 'secret']]), "configFiles[0].reason: expected 'absent' or 'notProvided'"],
+            'konfigurace s důvodem číslem' => [$set('configFiles', [['path' => 'a.json', 'missing' => true, 'reason' => 1]]), 'configFiles[0].reason'],
+            'konfigurace s prázdným důvodem' => [$set('configFiles', [['path' => 'a.json', 'missing' => true, 'reason' => null]]), 'configFiles[0].reason'],
+            'důvod u přítomného souboru' => [$set('configFiles', [['path' => 'a.json', 'size' => 1, 'sha256' => str_repeat('ab', 32), 'reason' => 'absent']]), 'configFiles[0].reason: only a missing file may have a reason'],
+            'důvod u souboru s missing false' => [$set('configFiles', [['path' => 'a.json', 'missing' => false, 'size' => 1, 'sha256' => str_repeat('ab', 32), 'reason' => 'notProvided']]), 'configFiles[0].reason'],
             'konfigurace bez velikosti' => [$set('configFiles', [['path' => 'a.json', 'sha256' => str_repeat('ab', 32)]]), 'configFiles[0].size'],
             'konfigurace nad 1 MB' => [$set('configFiles', [['path' => 'a.json', 'size' => (1 << 20) + 1, 'sha256' => str_repeat('ab', 32)]]), 'configFiles[0].size'],
             'konfigurace bez otisku' => [$set('configFiles', [['path' => 'a.json', 'size' => 1]]), 'configFiles[0].sha256'],

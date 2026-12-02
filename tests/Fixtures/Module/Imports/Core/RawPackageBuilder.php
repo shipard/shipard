@@ -22,6 +22,8 @@ final class RawPackageBuilder
     private ?string $attachmentListText = null;
     /** @var array<string, ?string>|null */
     private ?array $configFiles = null;
+    /** @var array<string, string> */
+    private array $configReasons = [];
 
     /** @param list<string> $tables */
     public function __construct(
@@ -86,6 +88,18 @@ final class RawPackageBuilder
         return $this;
     }
 
+    /**
+     * Důvod chybějících konfiguračních souborů (`absent` / `notProvided`).
+     * Chybějící soubor bez důvodu je balík z doby před důvody.
+     *
+     * @param array<string, string> $reasons relativní cesta → důvod
+     */
+    public function configReasons(array $reasons): self
+    {
+        $this->configReasons = $reasons;
+        return $this;
+    }
+
     /** Zapíše balík do adresáře (vytvoří ho) a vrátí jeho cestu. */
     public function write(string $dir): string
     {
@@ -126,7 +140,8 @@ final class RawPackageBuilder
             $manifest['configFiles'] = [];
             foreach ($this->configFiles as $path => $content) {
                 if ($content === null) {
-                    $manifest['configFiles'][] = ['path' => $path, 'missing' => true];
+                    $manifest['configFiles'][] = ['path' => $path, 'missing' => true]
+                        + (isset($this->configReasons[$path]) ? ['reason' => $this->configReasons[$path]] : []);
                     continue;
                 }
                 $file = $dir . '/config/' . $path;

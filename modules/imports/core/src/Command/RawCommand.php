@@ -24,6 +24,7 @@ use Shipard\Module\Imports\Core\Raw\AttachmentCheckResult;
 use Shipard\Module\Imports\Core\Raw\ByteSize;
 use Shipard\Module\Imports\Core\Raw\Load\DumpImporter;
 use Shipard\Module\Imports\Core\Raw\Load\LoadResult;
+use Shipard\Module\Imports\Core\Raw\Package\ConfigFile;
 use Shipard\Module\Imports\Core\Raw\RawPaths;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
@@ -248,16 +249,24 @@ abstract class RawCommand extends Command
 
     /**
      * Konfigurační soubory zdroje ve snímku (D74): kolik jich balík nese
-     * a které profil chtěl, ale na zdroji nebyly. Cesty jdou z cizího
-     * manifestu — volající je vypisuje bez formátování.
+     * a které profil chtěl, ale balík je nemá — po důvodech (na zdroji
+     * není / zdroj neposkytuje / bez důvodu u staršího balíku). Cesty jdou
+     * z cizího manifestu — volající je vypisuje bez formátování.
      *
-     * @param list<string> $missing
+     * @param list<array{path: string, reason: ?string}> $missing
      */
     protected static function configSummary(int $stored, array $missing): string
     {
         $text = $stored . ($stored === 1 ? ' file' : ' files') . ' of the source';
-        if ($missing !== []) {
-            $text .= ', ' . count($missing) . ' missing on the source: ' . implode(', ', $missing);
+        $groups = ConfigFile::missingByReason($missing);
+        foreach ([
+            ConfigFile::REASON_ABSENT => 'not on the source',
+            ConfigFile::REASON_NOT_PROVIDED => 'not provided by the source',
+            'unknown' => 'missing',
+        ] as $group => $label) {
+            if ($groups[$group] !== []) {
+                $text .= ', ' . count($groups[$group]) . " {$label}: " . implode(', ', $groups[$group]);
+            }
         }
         return $text;
     }

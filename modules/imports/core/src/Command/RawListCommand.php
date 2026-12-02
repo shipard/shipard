@@ -181,15 +181,15 @@ class RawListCommand extends RawCommand
      * Konfigurační soubory zdroje ve snímku (D74) — z manifestu v evidenci.
      *
      * @param array<string, mixed> $snapshot
-     * @return array{files: int, missing: list<string>}
+     * @return array{files: int, missing: list<array{path: string, reason: ?string}>}
      */
     private static function config(array $snapshot): array
     {
         $files = ConfigFile::listFromStored($snapshot['manifest'] ?? null);
-        $missing = array_values(array_filter($files, static fn (ConfigFile $file): bool => $file->missing));
+        $missing = ConfigFile::missingEntries($files);
         return [
             'files' => count($files) - count($missing),
-            'missing' => array_map(static fn (ConfigFile $file): string => $file->path, $missing),
+            'missing' => $missing,
         ];
     }
 

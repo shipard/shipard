@@ -191,9 +191,13 @@ class RawLoadCommandTest extends RawLayerTestCase
             'config/options.json' => $options,
             'plain.txt' => '',
             'config/gone.json' => null,
-        ])));
+            'config/config.json' => null,
+        ])->configReasons(['config/gone.json' => 'absent', 'config/config.json' => 'notProvided'])));
         $this->assertSame(0, $exit, $display);
-        $this->assertStringContainsString('Config:      2 files of the source, 1 missing on the source: config/gone.json', $display);
+        $this->assertStringContainsString(
+            'Config:      2 files of the source, 1 not on the source: config/gone.json, 1 not provided by the source: config/config.json',
+            $display,
+        );
 
         $firstId = (int) $this->activeSnapshot($code)['id'];
         $dir = $this->paths->snapshotConfigDir($code, $firstId);
