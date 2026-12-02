@@ -1,6 +1,6 @@
 # Task: Převod — Hotovo zamyká rozhodnutí, ne převod; Začít znovu postaví celý stav
 
-**Stav:** částečně — #185 D67, D72 (oprava z ověření etapy 3a); implementace hotová 2026-12-02, zbývá ověření na dev serveru (člověk)
+**Stav:** hotovo — 2026-12-02, #185 D67, D72 (oprava z ověření etapy 3a); ověřeno na dev serveru nad zdrojem převodu `54dw-o…` (`realCopy`): všechny čtyři oblasti zamčené, Začít znovu (úloha `restart` `done` ve fázi `convert` za 13 s) postavilo 2 roky, 69 účtů a 1 bankovní účet s původem bez nálezů, oblasti zůstaly hotové; při neúplně zamčeném plánu Začít znovu správně převedlo jen odemčené kroky
 
 **Issue:** #185 (D67, D72, upřesnění 6 etapy 3 z 2026-12-02 a jeho oprava)
 
@@ -178,7 +178,7 @@ Dělá člověk na zdroji `54dw-o…`:
 - [x] Začít znovu končí fází `convert` a cíl postaví z rozhodnutí
 - [x] tab Kroky, viewer oblastí a Další krok ukazují nový stav
 - [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
-- [ ] ověření na dev serveru (člověk)
+- [x] ověření na dev serveru (člověk)
 
 ## Jak to dopadlo
 

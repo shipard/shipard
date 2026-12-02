@@ -1,6 +1,6 @@
 # Task: Převod — plán kroků, oblasti a Převést (etapa 3a)
 
-**Stav:** hotovo — 2026-12-02, #185 D66–D68, D72, D75 (etapa 3a); ověřeno testy nad volným zdrojem dat s konektorem `testSystem` (`vlm9-y…`); `ds-upgrade` a průchod kroky nad zdrojem převodu `54dw-o…` (`realCopy`) čeká na člověka
+**Stav:** hotovo — 2026-12-02, #185 D66–D68, D72, D75 (etapa 3a); ověřeno testy nad volným zdrojem dat s konektorem `testSystem` (`vlm9-y…`); průchod kroky na dev serveru 2026-12-02 nad zdrojem převodu `54dw-o…` (`realCopy`): jednorázová úprava položek, kroky 1–3 převedené a zamčené (2 roky, 69 účtů, 1 bankovní účet s původem, střediska nepřevádět); přestavbu po Začít znovu ověřil navazující `tasks/import-areas-locked-convert.md`
 
 **Issue:** #185 (D30, D35, D41, D66–D68, D70–D72, D75, D77)
 
@@ -392,4 +392,4 @@ Dělá člověk, protože jde o zápisy do zdroje `realCopy` `54dw-o…`:
 - [x] nejvýš jeden otevřený zdroj převodu
 - [x] tab Kroky, viewer oblastí, Převést vše a Další krok podle plánu
 - [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
-- [ ] ověření na dev serveru (člověk)
+- [x] ověření na dev serveru (člověk)
