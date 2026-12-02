@@ -1,6 +1,6 @@
 # Task: Převod — konfigurace zdroje v balíku a oblast Parametry (etapa 3c-1)
 
-**Stav:** částečně — kód, testy, dokumentace a nápověda hotové 2026-12-02 (#185 D73, D74, etapa 3c-1); zbývá nasadit bránu a balič 1.1.0 na zdrojový server s `configRoot` a povolenými soubory `configFiles` v registru (`raw-export-config-allowlist.md`), privátní task konektoru (`connector-setup-params.md`) a ověření na dev serveru člověkem
+**Stav:** hotovo — 2026-12-02 (#185 D73, D74, etapa 3c-1); ověřeno na dev serveru se zdrojem `54dw-o…` (Převzít úvodní nastavení ze zdroje, snímek s konfigurací přes bránu 1.1.0 s povolenými soubory, viz „Výsledek ověření“)
 
 **Issue:** #185 (D53, D67, D71, D73, D74; komentář k 3c)
 
@@ -278,7 +278,7 @@ zamčený, takže:
   Nastavení
 - [x] Převzít úvodní nastavení ze zdroje převede krok 1 jedním voláním
 - [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
-- [ ] ověření na dev serveru (člověk)
+- [x] ověření na dev serveru (člověk, 2026-12-02)
 
 ## Upřesnění při implementaci (2026-12-02)
 
@@ -351,3 +351,26 @@ a doplnit v registru brány `configRoot` **i povolené soubory**
 `raw-export-config-allowlist.md` — bez povolení soubor ze zdroje nevyjde)
 — **dřív, než profil konektoru dostane `configFiles`**; privátní task konektoru; `ds-upgrade` na zdrojích
 `realCopy` a ověření podle kapitoly „Ověření na dev serveru“.
+
+## Výsledek ověření (2026-12-02)
+
+Ověřeno na dev serveru se zdrojem dat převodu `54dw-o…` (`realCopy`);
+mutace dělal člověk, kontrola čtením.
+
+- **Nová oblast u existujícího převodu.** Oblast Parametry byla
+  nerozhodnutá a krok Úvodní nastavení nehotový, fiskální roky zamčené
+  z dřívějších etap. Převzít úvodní nastavení ze zdroje vzalo jen
+  Parametry.
+- **Převzetí ještě bez konfigurace ve snímku** (starší snímek, náhradní
+  zdroje konektoru): nastavilo začátek fiskálního roku `1`, domácí měnu
+  `czk` a agendu DPH `true`, oblast dostala způsob „ze zdroje“. Po
+  zamčení je krok Úvodní nastavení hotový.
+- **Snímek s konfigurací** přes bránu a balič 1.1.0 (zdrojový server
+  s `configRoot` a jediným povoleným souborem z adaptéru,
+  `raw-export-config-allowlist.md`):
+  - manifest nese jediný konfigurační soubor
+    `config/appOptions.core.json`, uložený pod `raw/<kód>/config/<id
+    snímku>/` s otiskem shodným s manifestem,
+  - soubor s přístupem k databázi zdroje ve snímku není,
+  - volby ze souboru dávají stejné hodnoty jako náhradní zdroje, takže
+    parametry se nezměnily; změnil se jen důvod u začátku fiskálního roku.

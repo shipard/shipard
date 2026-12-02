@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 531 tasků: **naplánováno** 4 · **částečně** 35 · **zrušeno** 1 · **hotovo** 491.
+Celkem 531 tasků: **naplánováno** 4 · **částečně** 33 · **zrušeno** 1 · **hotovo** 493.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -44,7 +44,6 @@ nevypisují — níže je jen to, co není dokončené.
 | `exchange-received-foreign-vat.md` | částečně | commity 1/3–3/3 hotové 2026-11-11 (D1–D4, náhled, help, varianta korpusu 11); ověřeno na dev zdroji 2026-11-11 datovou sadou plátce (body 1, 5, 6; `dataset-verify` 6× `ok`), body 2–4 jen testy; zbývá ruční proklik náhledu (body 2–4); navazuje `mail-card-band-special-place.md` (D17, D18) |
 | `help-inactive-modules.md` | částečně | kód, testy a dokumentace hotové 2026-11-29 (2 commity); zbývá ověřit v chatu ve zdroji dat bez doplňku, že model poznámku respektuje (jinak doplnit `systemPrompt`) |
 | `hosting-09-federated-login.md` | částečně | kód + testy + docs hotové 2026-08-14 (commity 1–3); zbývá ds-upgrade na hostingu, zapnutí Google/GitHub na alfě dle runbooku (mutace — David) a ruční E2E řetěz |
-| `import-setup-params.md` | částečně | kód, testy, dokumentace a nápověda hotové 2026-12-02 (#185 D73, D74, etapa 3c-1); zbývá nasadit bránu a balič 1.1.0 na zdrojový server s `configRoot` a povolenými soubory `configFiles` v registru (`raw-export-config-allowlist.md`), privátní task konektoru (`connector-setup-params.md`) a ověření na dev serveru člověkem |
 | `local-dev-bootstrap.md` | částečně | skripty, cloud-init a docs hotové 2026-10-03 (4 commity, #96 D17–D25); ověřeno na čisté Multipass VM 26.04 (aarch64) podle `docs/local-dev.md`: cloud-init bootstrap, opakovaný běh s `--with-render --with-ssh`; zbývá WSL na Windows (čeká na Windows build `remote-dev-bridge`) |
 | `mail-import-partner-title.md` | částečně | implementace, testy a dokumentace hotové 2026-09-10 (5 commitů), backfill ověřen na dev DS; zbývá nasazení na alfu, re-import a SQL kontroly ze sekce „Ověření na alfě“ |
 | `mail-message-centric.md` | částečně | Fáze A–D v tomto repozitáři hotové (schéma, /result v4, |
@@ -58,7 +57,6 @@ nevypisují — níže je jen to, co není dokončené.
 | `prints-look.md` | částečně | implementace hotová 2026-11-20 (5 commitů, #162 D125–D134), ručně proklikané 2026-11-20; úpravy po prokliku v `tasks/prints-look-fixes.md`; #100 zavřené; zbývá revize `sk` / `de` popisku datové schránky kolegou (sekce „Formulace k revizi“) |
 | `prints-phase3.md` | částečně | kód, dokumentace a nápověda hotové 2026-10-05 (#90 D46–D52; podklad loga z D46 po prokliku zrušen); ověřeno na ukázkovém zdroji včetně ručního prokliku nastavení a výsledného tisku, `ds-upgrade` jen tam; zbývá nasazení na alfu (`ds-upgrade` všech zdrojů — bez něj se tiskne bez textů a s výchozím vzhledem) a komentář do #90 |
 | `prints-phase4.md` | částečně | implementace hotová (7 commitů); zbývá ověření skutečného odeslání přes SMTP (dev server nemá relay), ruční proklik dialogu a náhledů PDF, `ds-upgrade` zdrojů dat při nasazení a revize `sk` / `de` textů e-mailu (`tasks/prints-languages.md`) |
-| `raw-export-config-allowlist.md` | částečně | kód, testy a dokumentace hotové 2026-12-02 (#185 D74, navazuje na `import-setup-params.md`); zbývá ověření člověkem s taskem 55 ve starém Shipardu |
 | `sales-registration-phase2.md` | částečně | kód, testy a dokumentace hotové 2026-11-26 v sedmi commitech (#171 D4–D8, D13, D18–D25, U5–U12), ověřeno živě proti playgroundu a ručním proklikem 2026-11-26, úpravy po prokliku hotové 2026-11-26 (`tasks/sales-registration-phase2-fixes.md`); zbývá nasazení |
 | `sales-registration-phase3.md` | částečně | kód, testy a dokumentace hotové 2026-11-26 v pěti commitech (#171 D8b–D8d, D13, U13–U25), ověřeno živě proti playgroundu a ručním proklikem 2026-11-27, U23–U25 schválená a zapsaná v #171; zbývá nasazení |
 | `testing-clean-server.md` | částečně | kód a docs hotové 2026-10-27 (#146 D1–D9); nálezy z běhu 1 na Macu N3, N5–N10 opravené 2026-10-28 (N7 = D10 `bcmath`), N4 až po běhu na QEMU; `php8.5-bcmath` na testovacím serveru doinstalovaný 2026-10-28; zbývá ruční ověření 1–4 na AVF i QEMU, časy do § 22 a výsledek do #146 |

@@ -1,6 +1,6 @@
 # Task: Brána — povolené konfigurační soubory zdroje v registru (D74)
 
-**Stav:** částečně — kód, testy a dokumentace hotové 2026-12-02 (#185 D74, navazuje na `import-setup-params.md`); zbývá ověření člověkem s taskem 55 ve starém Shipardu
+**Stav:** hotovo — 2026-12-02 (#185 D74, navazuje na `import-setup-params.md`); ověřeno s taskem 55 ve starém Shipardu na zdrojovém serveru a dev serveru (viz „Výsledek ověření“)
 
 **Issue:** #185 (D52, D53, D74; komentář s upřesněním D74 o povolených souborech)
 
@@ -200,7 +200,7 @@ a `raw-fetch` na dev serveru, tab Snímky. Postup je v tasku 55.
 - [x] balič s `--config-allow` a `reason` v manifestu (U4)
 - [x] klient a zobrazení (U5)
 - [x] testy prochází, dokumentace a hlavičky tasků aktualizované
-- [ ] ověření (člověk, s taskem 55 ve starém Shipardu)
+- [x] ověření (člověk, s taskem 55 ve starém Shipardu, 2026-12-02)
 
 ## Upřesnění při implementaci
 
@@ -223,3 +223,15 @@ a `raw-fetch` na dev serveru, tab Snímky. Postup je v tasku 55.
 - **Hranici hlídají dva testy:** test skriptů nad falešným baličem (argv)
   a integrační `RawFetchCommandTest` přes skutečnou bránu i balič — obsah
   nepovoleného souboru není ve snímku, v evidenci ani ve výstupu příkazu.
+
+## Výsledek ověření (2026-12-02)
+
+- **Zdrojový server starého Shipardu** (task 55): kopie 1.1.0 z commitu
+  na `origin/stable`, `register` zdroje `2191…` zapsal kořen konfigurace
+  a jediný povolený soubor `config/appOptions.core.json`, `check` bez
+  nálezů.
+- **Dev server Nového Shipardu**, zdroj dat převodu `54dw-o…`: kontrola
+  spojení a načtení snímku prošly. Manifest nese jen povolený soubor,
+  uložený s otiskem shodným s manifestem; soubor s přístupem k databázi
+  zdroje ve snímku není. Oblast Parametry čte volbu ze souboru
+  (`import-setup-params.md` → „Výsledek ověření“).
