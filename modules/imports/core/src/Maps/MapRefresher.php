@@ -14,6 +14,9 @@ use Shipard\Module\Imports\Core\Areas\AreaModes;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\PlanArea;
+use Shipard\Module\Imports\Core\Connector\AreaModeProposal;
+use Shipard\Module\Imports\Core\Connector\AreaModeSource;
+use Shipard\Module\Imports\Core\Connector\AreaModeSourceRules;
 use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
 use Shipard\Module\Imports\Core\Connector\ImportConnector;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
@@ -42,6 +45,9 @@ use Shipard\Module\Imports\Core\Raw\SourceCode;
  *   rozhodnutí člověka. U **zamčené** oblasti se rozhodnutí nemění.
  * - Položka, která ve snímku chybí, zůstává s `present = 0` — nemaže se.
  * - Mapa s politikou `skip` se obnovuje také, jen bez návrhů.
+ * - **Celá** obnova (bez `$onlyMap`) uloží i návrhy způsobu volitelných
+ *   oblastí od konektoru ({@see AreaModeSource}, D82) — oblasti, které
+ *   konektor nenavrhl, mají návrh vymazaný. Způsob oblasti se nemění.
  *
  * Každá mapa se zapisuje ve vlastní transakci; chyba jedné mapy obnovu
  * ukončí a její rozpracovaný zápis vrátí, dříve obnovené mapy zůstávají.
@@ -94,7 +100,7 @@ final class MapRefresher
      * @throws RawSnapshotUnavailable zdroj neexistuje nebo nemá aktivní snímek
      * @throws ConnectorMissing druh zdroje nemá ve zdroji dat konektor
      * @throws \InvalidArgumentException neznámá mapa nebo neplatný kód zdroje
-     * @throws \LogicException konektor porušuje pravidla definic map
+     * @throws \LogicException konektor porušuje pravidla definic map nebo návrhů způsobu
      */
     public function refresh(SourceCode|string $code, ?string $onlyMap = null): RefreshResult
     {
@@ -125,6 +131,9 @@ final class MapRefresher
             }
 
             $period = ImportPeriod::ofSource($source, $reader->snapshotAt());
+            // Návrh způsobu oblastí (D82) patří jen k celé obnově; pravidla
+            // se hlídají dřív, než se cokoli zapíše.
+            $modeProposals = $onlyMap === null ? $this->areaModeProposals($kind, $connector, $reader, $period) : null;
 
             $maps = [];
             foreach ($definitions as $definition) {
@@ -142,6 +151,10 @@ final class MapRefresher
                 );
             }
 
+            if ($modeProposals !== null) {
+                $this->areas->setModeProposals($modeProposals);
+            }
+
             return new RefreshResult(
                 source: $code->code(),
                 snapshotId: $reader->snapshotId(),
@@ -149,10 +162,32 @@ final class MapRefresher
                 periodTo: $period->to,
                 maps: $maps,
                 seconds: microtime(true) - $started,
+                areaModeProposals: $modeProposals === null ? null : count($modeProposals),
             );
         } finally {
             $reader->disconnect();
         }
+    }
+
+    /**
+     * Návrhy způsobu oblastí od konektoru; konektor bez rozhraní nenavrhuje
+     * nic — a dřívější návrhy se tím vymažou.
+     *
+     * @return list<AreaModeProposal>
+     * @throws \LogicException návrhy porušují `AreaModeSourceRules`
+     */
+    private function areaModeProposals(string $kind, ImportConnector $connector, RawSnapshotReader $reader, ImportPeriod $period): array
+    {
+        if (!$connector instanceof AreaModeSource) {
+            return [];
+        }
+        $proposals = $connector->areaModeProposals($reader, $period);
+        $mapAreas = array_map(static fn (MapDefinition $map): string => $map->areaId(), $connector->maps());
+        $violations = AreaModeSourceRules::violations($kind, $proposals, $this->plan, $mapAreas);
+        if ($violations !== []) {
+            throw new \LogicException(implode('; ', $violations));
+        }
+        return $proposals;
     }
 
     private function refreshMap(

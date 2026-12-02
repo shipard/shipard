@@ -24,7 +24,9 @@ use Shipard\Module\Imports\Core\Areas\PlanArea;
  * Akce **Způsob** na oblasti převodu (#185 D67, task U3): dialog s volbou,
  * jak se oblast plní — ze zdroje, ručně, nebo se nepřevádí. Nabízí jen
  * způsoby, které oblast smí mít ({@see AreaModeRules}); změnu provádí
- * {@see AreaModes} včetně politiky mapy a její obnovy.
+ * {@see AreaModes} včetně politiky mapy a její obnovy. Způsob, který
+ * navrhuje zdroj (D82), je u nerozhodnuté oblasti výchozí hodnotou výběru
+ * — zapíše se až uložením dialogu.
  */
 class AreaModeAction extends PlanActionBase
 {
@@ -45,6 +47,12 @@ class AreaModeAction extends PlanActionBase
         }
         // Bez plánu se akce nenabízí; pole dialogu ale musí mít aspoň jednu volbu.
         $options = $options !== [] ? $options : [['value' => AreaMode::Manual->value, 'label' => AreaModeNames::of($context->config, AreaMode::Manual)]];
+        $offered = array_column($options, 'value');
+        // Návrh zdroje (D82): dokud o oblasti nikdo nerozhodl, je výchozí hodnotou;
+        // důvod je vidět pod výběrem, dokud se návrh od zvoleného způsobu liší.
+        $proposed = AreaStore::proposedModeOf($record);
+        $proposed = $proposed !== null && $proposed !== $current && in_array($proposed->value, $offered, true) ? $proposed : null;
+        $default = $current === AreaMode::Undecided ? $proposed?->value : $current->value;
 
         return new RecordActionDescriptor(
             self::text($context, 'mode.label', 'Mode'),
@@ -58,13 +66,19 @@ class AreaModeAction extends PlanActionBase
                         self::text($context, 'mode.field', 'Mode'),
                         $options,
                         required: true,
-                        default: in_array($current->value, array_column($options, 'value'), true) ? $current->value : null,
+                        default: in_array($default, $offered, true) ? $default : null,
                         hint: self::text(
                             $context,
                             'mode.hint',
                             'From the source: Convert fills the table by the decisions of the map. Manually: people fill the table and the converter does not write to it. Not converted: the area is left out.',
                         ),
                     ),
+                    ...($proposed === null ? [] : [RecordActionField::notice('proposed', self::text(
+                        $context,
+                        'mode.proposed',
+                        'The source proposes: {mode} — {reason}',
+                        ['mode' => AreaModeNames::of($context->config, $proposed), 'reason' => AreaStore::proposedReasonOf($record)],
+                    ))]),
                 ],
                 submitLabel: self::text($context, 'mode.submit', 'Save'),
             ),

@@ -7,6 +7,7 @@ namespace Shipard\Tests\Unit\Module\Imports\Core\Overview;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Shipard\Module\Imports\Core\Areas\AreaFocus;
+use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Overview\ConversionState;
 use Shipard\Module\Imports\Core\Overview\MapCounts;
@@ -54,6 +55,11 @@ class NextStepTest extends TestCase
         yield 'neobnovené mapy' => [['mapsCurrent' => false], NextStep::RefreshMaps];
         yield 'zamčený zdroj' => [['sourceLocked' => true], NextStep::SourceLocked];
         yield 'oblast bez způsobu' => [['focus' => self::focus(AreaState::Undecided)], NextStep::ChooseMode];
+        // Návrh způsobu od zdroje (D82) radu nemění — jen ji doplní o to, co zdroj navrhuje.
+        yield 'oblast bez způsobu s návrhem zdroje' => [
+            ['focus' => new AreaFocus('Codebooks', 'costCenters', 'Cost centers', AreaState::Undecided, 7, proposedMode: AreaMode::Skip, proposedReason: 'No documents.')],
+            NextStep::ChooseMode,
+        ];
         // Úvodní nastavení, které zdroj umí dodat (D73): převzít ho jednou akcí.
         yield 'nerozhodnuté úvodní nastavení ze zdroje' => [['focus' => self::focus(AreaState::Undecided, takeSetup: 2)], NextStep::TakeSetup];
         // Rozhodnutá oblast má přednost — rada se týká oblasti, na které převod stojí.

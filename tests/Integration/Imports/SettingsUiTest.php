@@ -193,7 +193,7 @@ class SettingsUiTest extends ImportMapsTestCase
         $source = $this->sourceDetail();
         $steps = self::blocksOf($source, 'steps');
         $hints = array_column(array_filter($steps, static fn (array $block): bool => $block['type'] === 'hint'), 'text');
-        $this->assertSame(['Parametry zdroje dat — parametry'], array_values($hints));
+        $this->assertSame(['Parametry zdroje dat — parametry', 'Střediska — zdroj navrhuje: Ze zdroje — Doklady se střediskem v převáděném období: 5.'], array_values($hints));
         $tables = array_values(array_filter($steps, static fn (array $block): bool => $block['type'] === 'table'));
         $this->assertSame($rows, self::cells($tables[1]));
 

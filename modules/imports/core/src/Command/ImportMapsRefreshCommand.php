@@ -80,6 +80,9 @@ class ImportMapsRefreshCommand extends RawCommand
                 $output->writeln('    ' . $label . ': ' . ($parts === [] ? '–' : implode(', ', $parts)));
             }
         }
+        if ($result->areaModeProposals !== null) {
+            $output->writeln(sprintf('  area modes proposed by the source: %d', $result->areaModeProposals));
+        }
         $output->writeln(sprintf('Done in %.2f s.', $data['seconds']));
 
         return Command::SUCCESS;

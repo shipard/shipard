@@ -7,7 +7,9 @@
     // Rozhodnutí o oblasti plánu převodu (#185 D66, D67): způsob plnění
     // a zámek Hotovo. Oblasti deklaruje plán (`imports.core.conversionPlan`),
     // tady je jen to, co rozhodl člověk — **stav oblasti se neukládá**,
-    // dopočítává se z map a cíle.
+    // dopočítává se z map a cíle. Vedle rozhodnutí řádek nese, co k oblasti
+    // zbylo z posledních běhů: způsob navržený zdrojem (`proposed_*`)
+    // a nálezy posledního Převést (`convert_findings`).
     //
     // Řádek patří cílovému zdroji dat, ne zdroji převodu: zdroj dat má
     // nejvýš jeden otevřený zdroj převodu (D75). Zapisuje jen
@@ -51,6 +53,32 @@
             "cfgItem": "imports.core.areaModes",
             "default": "undecided",
             "nullable": false,
+            "system": true
+        },
+        {
+            // Způsob, který navrhuje zdroj (#185 D82): `source`, nebo `skip`
+            // u volitelné oblasti. Zapisuje ho celá obnova map z konektoru
+            // (`Connector\AreaModeSource`); NULL = zdroj nic nenavrhuje.
+            // Je to jen rada — způsob oblasti se podle něj sám nezmění.
+            "id": "proposed_mode",
+            "name": "Mode proposed by the source",
+            "name:cs": "Způsob navržený zdrojem",
+            "name:en": "Mode proposed by the source",
+            "type": "enumString",
+            "length": 9,
+            "cfgItem": "imports.core.areaModes",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // O co se návrh opírá — text konektoru pro člověka.
+            "id": "proposed_reason",
+            "name": "Reason of the proposed mode",
+            "name:cs": "Důvod navrženého způsobu",
+            "name:en": "Reason of the proposed mode",
+            "type": "varchar",
+            "length": 250,
+            "nullable": true,
             "system": true
         },
         {

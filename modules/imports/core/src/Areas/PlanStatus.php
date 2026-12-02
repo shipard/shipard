@@ -192,6 +192,8 @@ final readonly class PlanStatus
             toDecide: $area->toDecide(),
             lockedToConvert: count($this->lockedToConvert()),
             takeSetup: $step->step->id === ConversionPlan::STEP_SETUP ? count(SetupFromSource::candidates($this)) : 0,
+            proposedMode: $area->proposedMode(),
+            proposedReason: $area->proposedReason(),
         );
     }
 

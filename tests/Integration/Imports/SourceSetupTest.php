@@ -148,8 +148,8 @@ class SourceSetupTest extends ImportMapsTestCase
         ], $this->decisions(self::CC));
         // Statistika je za období od roku 2023: účet Z z roku 2022 je nepoužitý.
         $this->assertSame('proposed/skip/-/unused', $this->decisions(self::BA)['Z']);
-        // Úvodní nastavení o oblastech nerozhoduje.
-        $this->assertNull($this->area(self::CC));
+        // Úvodní nastavení o oblastech nerozhoduje — obnova map uloží jen návrh zdroje (D82).
+        $this->assertSame(['undecided', 'source'], [(string) $this->area(self::CC)['mode'], (string) $this->area(self::CC)['proposed_mode']]);
 
         // Dialog ukazuje uložený stav; hlavní tlačítko už je obnova map.
         $descriptor = $this->describe();

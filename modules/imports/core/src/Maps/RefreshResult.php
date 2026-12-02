@@ -6,11 +6,16 @@ namespace Shipard\Module\Imports\Core\Maps;
 
 /**
  * Výsledek obnovy map zdroje převodu (#185 task U5): období, za které se
- * počítala statistika, výsledek po mapách a čas běhu.
+ * počítala statistika, výsledek po mapách, počet návrhů způsobu oblastí
+ * a čas běhu.
  */
 final readonly class RefreshResult
 {
-    /** @param list<MapRefreshResult> $maps */
+    /**
+     * @param list<MapRefreshResult> $maps
+     * @param int|null $areaModeProposals kolik oblastí má od zdroje návrh
+     *        způsobu (D82); `null` = obnova jedné mapy, návrhy se nepočítaly
+     */
     public function __construct(
         public string $source,
         public int $snapshotId,
@@ -18,6 +23,7 @@ final readonly class RefreshResult
         public string $periodTo,
         public array $maps,
         public float $seconds,
+        public ?int $areaModeProposals = null,
     ) {
     }
 
@@ -45,6 +51,6 @@ final readonly class RefreshResult
             'period' => ['from' => $this->periodFrom, 'to' => $this->periodTo],
             'seconds' => round($this->seconds, 3),
             'maps' => array_map(static fn (MapRefreshResult $map): array => $map->toArray(), $this->maps),
-        ];
+        ] + ($this->areaModeProposals === null ? [] : ['areaModeProposals' => $this->areaModeProposals]);
     }
 }

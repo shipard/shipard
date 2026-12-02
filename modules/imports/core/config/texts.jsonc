@@ -382,6 +382,11 @@
         "name:cs": "Ze zdroje: Převést naplní tabulku podle rozhodnutí mapy. Ručně: tabulku plní lidé a převodník do ní nezapisuje. Nepřevádí se: oblast se vynechá.",
         "name:en": "From the source: Convert fills the table by the decisions of the map. Manually: people fill the table and the converter does not write to it. Not converted: the area is left out."
     },
+    "mode.proposed": {
+        "name": "The source proposes: {mode} — {reason}",
+        "name:cs": "Zdroj navrhuje: {mode} — {reason}",
+        "name:en": "The source proposes: {mode} — {reason}"
+    },
     "mode.submit": {
         "name": "Save",
         "name:cs": "Uložit",

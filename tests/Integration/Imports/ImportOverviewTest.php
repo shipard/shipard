@@ -255,8 +255,16 @@ class ImportOverviewTest extends ImportMapsTestCase
 
         // Položky map oblastí, které se nepřevádějí nebo plní ručně, rozhodnutí nepotřebují.
         $this->setMode(self::BA, AreaMode::Manual);
-        $this->setMode(self::CC, AreaMode::Skip);
         $this->lockArea(self::BA);
+        // Nerozhodnutá oblast s návrhem zdroje (D82): rada návrh zmíní.
+        $step = $this->nextStep();
+        $this->assertSame('Další krok: Číselníky — Střediska: zvolit způsob', $step['title']);
+        $this->assertSame(
+            'O způsobu plnění oblasti zatím nikdo nerozhodl. Otevři oblast a spusť akci Způsob — zdroj navrhuje: Ze zdroje.'
+            . ' Důvod: Doklady se střediskem v převáděném období: 5.',
+            $step['text'],
+        );
+        $this->setMode(self::CC, AreaMode::Skip);
         $this->assertSame('Další krok: Číselníky — Střediska: označit Hotovo', $this->nextStep()['title']);
         $this->lockArea(self::CC);
         $step = $this->nextStep();
@@ -295,8 +303,12 @@ class ImportOverviewTest extends ImportMapsTestCase
             ['Úvodní nastavení — Nerozhodnuto', 'Účetní rozvrh — Čeká na předchozí kroky', 'Číselníky — Čeká na předchozí kroky'],
             array_column($this->blocks($steps, 'heading'), 'text'),
         );
-        // Pod krokem Úvodní nastavení je i tabulka parametrů oblasti Parametry (ručně plněná, hotová).
-        $this->assertSame(['Parametry zdroje dat — parametry'], array_column($this->blocks($steps, 'hint'), 'text'));
+        // Pod krokem Úvodní nastavení je i tabulka parametrů oblasti Parametry (ručně plněná, hotová);
+        // pod krokem Číselníky návrh způsobu nerozhodnuté oblasti (D82).
+        $this->assertSame(
+            ['Parametry zdroje dat — parametry', 'Střediska — zdroj navrhuje: Ze zdroje — Doklady se střediskem v převáděném období: 5.'],
+            array_column($this->blocks($steps, 'hint'), 'text'),
+        );
         $parameters = $this->blocks($steps, 'table')[1];
         $this->assertSame(['Parametr', 'Hodnota ve zdroji dat', 'Co Převést udělá'], array_column($parameters['columns'], 'label'));
         $this->assertCount(3, $parameters['rows']);

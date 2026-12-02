@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Test\ImportConnector;
 
+use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Connector\AccountTurnover;
 use Shipard\Module\Imports\Core\Connector\AccountTurnoverSource;
+use Shipard\Module\Imports\Core\Connector\AreaModeProposal;
+use Shipard\Module\Imports\Core\Connector\AreaModeSource;
 use Shipard\Module\Imports\Core\Connector\ImportConnector;
 use Shipard\Module\Imports\Core\Connector\ImportPeriod;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
@@ -45,6 +48,10 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
  *
  * Nabízí i přenosy snímku ({@see TransportOffering}, #185 D51).
  *
+ * Způsob volitelné oblasti středisek navrhuje podle použití
+ * ({@see AreaModeSource}, #185 D82): „ze zdroje“, když v převáděném období
+ * nese středisko aspoň jeden doklad, jinak „nepřevádí se“.
+ *
  * Parametry zdroje dat ({@see SettingsSource}, #185 D73) navrhuje
  * z konfiguračního souboru snímku `config/options.json`
  * (`firstFiscalYearMonth`, `currency`, `vatPayer`) — hodnoty předává, jak
@@ -53,7 +60,7 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
  * převáděném roce: začátek fiskálního roku se pak navrhne z měsíce začátku
  * převáděného období, a bez zvoleného roku vůbec.
  */
-final class TestSystemConnector implements ImportConnector, AccountTurnoverSource, TransportOffering, SettingsSource
+final class TestSystemConnector implements ImportConnector, AccountTurnoverSource, TransportOffering, SettingsSource, AreaModeSource
 {
     /** Konfigurační soubor zdroje s parametry (`RawPackageBuilder::configFiles()`). */
     public const OPTIONS_FILE = 'config/options.json';
@@ -87,6 +94,28 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
             );
         }
         return $proposals;
+    }
+
+    public const COST_CENTERS_USED = 'Doklady se střediskem v převáděném období: %d.';
+    public const COST_CENTERS_UNUSED = 'V převáděném období nemá středisko žádný doklad.';
+
+    /**
+     * Návrh způsobu volitelné oblasti středisek (D82): podle toho, jestli
+     * je v převáděném období nese aspoň jeden doklad.
+     */
+    public function areaModeProposals(RawSnapshotReader $raw, ImportPeriod $period): array
+    {
+        $used = (int) $raw->connection()->query(
+            'SELECT COUNT(*) FROM [docs] WHERE [cost_center] IS NOT NULL AND [doc_date] BETWEEN %s AND %s',
+            $period->fromOrMin(),
+            $period->to,
+        )->fetchSingle();
+
+        return [new AreaModeProposal(
+            self::MAP_COST_CENTERS,
+            $used > 0 ? AreaMode::Source : AreaMode::Skip,
+            $used > 0 ? sprintf(self::COST_CENTERS_USED, $used) : self::COST_CENTERS_UNUSED,
+        )];
     }
 
     /** Profil baliče syntetické zdrojové databáze (`tests/Fixtures/raw/source.sql`). */

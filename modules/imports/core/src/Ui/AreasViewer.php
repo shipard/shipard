@@ -294,6 +294,21 @@ class AreasViewer extends ImportsViewerBase
                 ['step' => $step->step->name],
             )];
         }
+        if ($status->proposedMode() !== null) {
+            // Návrh způsobu od zdroje (D82): u nerozhodnuté oblasti rada, co zvolit,
+            // u rozhodnuté jinak jen informace — způsob se sám nemění.
+            $proposal = [
+                'mode'   => $this->enumLabel(self::AREA_MODES_CFG_ITEM, $status->proposedMode()->value),
+                'reason' => $status->proposedReason(),
+            ];
+            $notices[] = ['type' => 'notice', 'tone' => 'info', 'text' => $status->mode === AreaMode::Undecided
+                ? $this->text(
+                    'area.modeProposed',
+                    'The source proposes the mode {mode} — the action Mode offers it, the choice is yours. Reason: {reason}',
+                    $proposal,
+                )
+                : $this->text('area.modeProposedOther', 'The source proposes the mode {mode}. Reason: {reason}', $proposal)];
+        }
         if ($status->hasNewValues()) {
             $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
                 'notice.newValues',

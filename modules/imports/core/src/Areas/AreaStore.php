@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Areas;
 
 use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Module\Imports\Core\Connector\AreaModeProposal;
 
 /**
  * Evidence oblastí převodu (#185 D67, task U3) — **jediný zápis** tabulky
@@ -98,6 +99,48 @@ final class AreaStore
             }
         }
         return $findings;
+    }
+
+    /**
+     * Způsob, který pro oblast navrhuje zdroj (D82) — `null` = nic.
+     *
+     * @param array<string, mixed>|null $row
+     */
+    public static function proposedModeOf(?array $row): ?AreaMode
+    {
+        $mode = AreaMode::tryFrom((string) ($row['proposed_mode'] ?? ''));
+        return in_array($mode, [AreaMode::Source, AreaMode::Skip], true) ? $mode : null;
+    }
+
+    /** @param array<string, mixed>|null $row */
+    public static function proposedReasonOf(?array $row): string
+    {
+        return self::proposedModeOf($row) === null ? '' : (string) ($row['proposed_reason'] ?? '');
+    }
+
+    /**
+     * Zapíše návrhy způsobu od konektoru (D82): navržené oblasti dostanou
+     * způsob a důvod, všem ostatním se návrh vymaže — prázdný seznam tak
+     * vymaže vše. Zapisuje jen řádky, které se mění; způsob oblasti nemění.
+     *
+     * @param list<AreaModeProposal> $proposals návrhy, které prošly `AreaModeSourceRules`
+     */
+    public function setModeProposals(array $proposals): void
+    {
+        $wanted = [];
+        foreach ($proposals as $proposal) {
+            $wanted[$proposal->area] = ['proposed_mode' => $proposal->mode->value, 'proposed_reason' => $proposal->reason];
+        }
+        $rows = $this->rows();
+        foreach (array_unique([...array_keys($rows), ...array_keys($wanted)]) as $areaId) {
+            $areaId = (string) $areaId;
+            $row = $rows[$areaId] ?? null;
+            $values = $wanted[$areaId] ?? ['proposed_mode' => null, 'proposed_reason' => null];
+            $stored = ['proposed_mode' => $row['proposed_mode'] ?? null, 'proposed_reason' => $row['proposed_reason'] ?? null];
+            if ($values !== $stored) {
+                $this->update($areaId, $values);
+            }
+        }
     }
 
     /** Změna způsobu zahodí i nálezy posledního běhu Převést — patřily k jinému způsobu. */

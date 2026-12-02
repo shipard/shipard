@@ -9,6 +9,7 @@ use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Viewer\Detail\DetailHeader;
 use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Areas\AreaFocus;
+use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\PlanStatus;
@@ -390,7 +391,16 @@ class SourcesViewer extends ImportsViewerBase
             ],
             NextStep::ChooseMode => [
                 'title' => $this->text('nextStep.chooseMode.title', 'Next step: {step} — {area}: choose the mode', $area),
-                'text'  => $this->text('nextStep.chooseMode.text', 'Nobody has decided how the area is filled. Open the area and run the action Mode.'),
+                'text'  => $focus?->proposedMode === null
+                    ? $this->text('nextStep.chooseMode.text', 'Nobody has decided how the area is filled. Open the area and run the action Mode.')
+                    : $this->text(
+                        'nextStep.chooseMode.proposed',
+                        'Nobody has decided how the area is filled. Open the area and run the action Mode — the source proposes: {mode}. Reason: {reason}',
+                        [
+                            'mode'   => $this->enumLabel(self::AREA_MODES_CFG_ITEM, $focus->proposedMode->value),
+                            'reason' => $focus->proposedReason,
+                        ],
+                    ),
             ],
             NextStep::DecideArea => $settings ? [
                 'title' => $this->text('nextStep.decideSettings.title', 'Next step: {step} — {area}: decide the parameters ({count})', $area + ['count' => $this->count((int) $focus?->toDecide)]),
@@ -515,6 +525,20 @@ class SourcesViewer extends ImportsViewerBase
                 ],
                 'rows' => array_map(static fn (array $row): array => array_filter($row, static fn (mixed $cell): bool => $cell !== null), $rows),
             ];
+            // Návrh způsobu od zdroje (D82) — dokud o oblasti nikdo nerozhodl.
+            foreach ($step->areas as $area) {
+                if ($area->mode === AreaMode::Undecided && $area->proposedMode() !== null) {
+                    $blocks[] = ['type' => 'hint', 'text' => $this->text(
+                        'steps.modeProposed',
+                        '{area} — the source proposes: {mode} — {reason}',
+                        [
+                            'area'   => $area->area->name,
+                            'mode'   => $this->enumLabel(self::AREA_MODES_CFG_ITEM, $area->proposedMode()->value),
+                            'reason' => $area->proposedReason(),
+                        ],
+                    )];
+                }
+            }
             // Oblast `settings` (D73): pod krokem i její plán po parametrech.
             foreach ($step->areas as $area) {
                 if ($area->settings?->diff === null) {

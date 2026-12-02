@@ -21,6 +21,9 @@ final readonly class AreaFocus
      *        nastavení umí zdroj dodat ({@see SetupFromSource::candidates()})
      *        — nenulové znamená radu Převzít úvodní nastavení ze zdroje;
      *        mimo krok Úvodní nastavení vždy 0
+     * @param AreaMode|null $proposedMode způsob, který pro oblast navrhuje
+     *        zdroj (D82) — rada u nerozhodnuté oblasti ho zmíní
+     * @param string $proposedReason o co zdroj návrh opírá
      */
     public function __construct(
         public string $stepName,
@@ -31,6 +34,8 @@ final readonly class AreaFocus
         public int $toDecide = 0,
         public int $lockedToConvert = 0,
         public int $takeSetup = 0,
+        public ?AreaMode $proposedMode = null,
+        public string $proposedReason = '',
     ) {
     }
 }

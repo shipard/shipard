@@ -65,6 +65,22 @@ final readonly class AreaStatus
             : [];
     }
 
+    /**
+     * Způsob, který pro oblast navrhuje zdroj (D82) — jen dokud se liší od
+     * zvoleného; u nerozhodnuté oblasti tedy vždy, když zdroj něco navrhl.
+     */
+    public function proposedMode(): ?AreaMode
+    {
+        $proposed = AreaStore::proposedModeOf($this->row);
+        return $proposed === $this->mode ? null : $proposed;
+    }
+
+    /** O co zdroj návrh způsobu opírá; prázdné bez návrhu. */
+    public function proposedReason(): string
+    {
+        return $this->proposedMode() === null ? '' : AreaStore::proposedReasonOf($this->row);
+    }
+
     /** Položky ve snímku, o kterých ještě není rozhodnuto. */
     public function toDecide(): int
     {
