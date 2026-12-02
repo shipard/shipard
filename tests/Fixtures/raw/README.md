@@ -21,6 +21,12 @@ Všechno je syntetické — žádná data z reálného zdroje.
   jeho `code` (`{p}2023-01`). Druhý snímek zkracuje listopad 2023, přidává
   jeho druhou půlku a ubírá uzavření roku 2023 — změna, přírůstek a řádek,
   který ve zdroji zmizel.
+  Vlastní firma a registrace DPH (#185 etapa 3c-2): tabulka `persons`
+  s jedinou osobou s příznakem `is_owner` (`{p}O`, vymyšlené IČO s platným
+  kontrolním součtem), její adresy `person_addresses` (sídlo `{p}O-1`,
+  provozovna `{p}O-2`; druhý snímek sídlo stěhuje a provozovnu ubírá)
+  a `vat_registrations` (`{p}-cz` platná, `{p}-cz-old` ukončená v roce
+  2019 — v převáděném období nepoužitá).
 - `profile.json` — profil baliče k té databázi (vynechání přesným názvem
   a vzorem `LIKE`).
 - `profile-redact.json` — týž profil se sloupci s tajemstvím

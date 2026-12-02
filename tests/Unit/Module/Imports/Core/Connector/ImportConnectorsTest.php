@@ -130,6 +130,8 @@ class ImportConnectorsTest extends TestCase
         // Proti skutečnému plánu převodu doplňku: každá mapa má svou oblast.
         $this->assertSame([], MapDefinitionRules::violations('testSystem', new TestSystemConnector(), [
             'economy_codebooks_fiscal_years' => $this->table('economy/codebooks', 'economy_codebooks_fiscal_years'),
+            'base_persons_persons' => $this->table('base/persons', 'base_persons_persons'),
+            'economy_codebooks_vat_registrations' => $this->table('economy/codebooks', 'economy_codebooks_vat_registrations'),
             'economy_codebooks_cost_centers' => $this->table('economy/codebooks', 'economy_codebooks_cost_centers'),
             'economy_codebooks_bank_accounts' => $this->table('economy/codebooks', 'economy_codebooks_bank_accounts'),
             'economy_accounting_accounts' => $this->table('economy/accounting', 'economy_accounting_accounts'),

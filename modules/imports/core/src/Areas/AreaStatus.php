@@ -51,6 +51,20 @@ final readonly class AreaStatus
         return $this->row['converted_at'] ?? null;
     }
 
+    /**
+     * Nálezy posledního běhu Převést, které plán převodu nezná (zápis,
+     * který selhal; řádek, který se po zápisu stále liší) — jen dokud má
+     * oblast co převádět. Jakmile cíl rozhodnutím odpovídá, už neplatí.
+     *
+     * @return list<array{kind: string, sourceKey: string, label: string, message: string}>
+     */
+    public function convertFindings(): array
+    {
+        return in_array($this->state, [AreaState::ToConvert, AreaState::LockedToConvert], true)
+            ? AreaStore::convertFindingsOf($this->row)
+            : [];
+    }
+
     /** Položky ve snímku, o kterých ještě není rozhodnuto. */
     public function toDecide(): int
     {

@@ -449,6 +449,9 @@ class ConversionPlanTest extends TestCase
                 // Parametry před fiskálními roky — roky se podle nich zakládají (D73).
                 'parameters → economy.fiscalYearStartMonth + economy.homeCurrency + economy.vatAgenda',
                 'fiscalYears → economy_codebooks_fiscal_years',
+                // Identita firmy a registrace DPH (D78, D80) — navazující kroky na nich stojí.
+                'ownPerson → base_persons_persons',
+                'vatRegistrations → economy_codebooks_vat_registrations',
             ]],
             'chart' => ['requires' => ['setup'], 'areas' => ['accounts → economy_accounting_accounts']],
             'codebooks' => ['requires' => ['chart'], 'areas' => [

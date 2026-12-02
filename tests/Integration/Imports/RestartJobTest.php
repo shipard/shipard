@@ -427,6 +427,58 @@ class RestartJobTest extends ImportMapsTestCase
         $this->assertTrue($this->converter()->status($this->sourceRow($this->code))->isDone());
     }
 
+    /**
+     * Krok Úvodní nastavení se z rozhodnutí postaví znovu i s vlastní firmou
+     * (s adresami) a registracemi DPH (#185 D78, D80).
+     */
+    public function testRestartRebuildsTheOwnCompanyAndTheVatRegistrations(): void
+    {
+        $this->loadSnapshot();
+        $this->releaseOwnPerson();
+        $this->openAreas(self::AREA_OWN_PERSON, self::AREA_VAT_REGISTRATIONS);
+        $areas = new AreaStore($this->db);
+        $areas->ensure(ConversionPlan::fromConfig($this->runtime));
+        $this->db->updateWhere(RawRegistry::SOURCES, ['first_fiscal_year' => '2023', 'convert_from' => '2023-01-01'], '[id] = %i', $this->sourceId);
+        $modes = $this->areaModes();
+        foreach (['fiscalYears' => AreaMode::Manual, self::AREA_OWN_PERSON => AreaMode::Source, self::AREA_VAT_REGISTRATIONS => AreaMode::Source] as $areaId => $mode) {
+            $modes->change($areaId, $mode, self::USER);
+        }
+        $this->refresher()->refresh($this->code);
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->runtime);
+        foreach ([TestSystemConnector::MAP_OWN_PERSON, TestSystemConnector::MAP_VAT_REGISTRATIONS] as $mapId) {
+            $map = $this->map($mapId);
+            foreach ($this->entries($mapId) as $entry) {
+                $decisions->approve($entry, $map, self::USER);
+            }
+        }
+        $this->converter()->convertAll($this->sourceRow($this->code));
+        foreach (['fiscalYears', self::AREA_OWN_PERSON, self::AREA_VAT_REGISTRATIONS] as $areaId) {
+            $areas->setLocked($areaId, true, self::USER);
+        }
+        $setup = fn (): array => [
+            $this->converter()->status($this->sourceRow($this->code))->steps[0]->state,
+            (int) $this->db->fetchSingle('SELECT COUNT(*) FROM %n WHERE [person_id] LIKE %s AND [is_own] = 1 AND [source_kind] IS NOT NULL', self::PERSONS, $this->prefix . '%'),
+            (int) $this->db->fetchSingle('SELECT COUNT(*) FROM %n WHERE [source_ref] LIKE %s', self::ADDRESSES, $this->prefix . '%'),
+            (int) $this->db->fetchSingle('SELECT COUNT(*) FROM %n WHERE [code] LIKE %s AND [source_kind] IS NOT NULL', self::VAT_REGISTRATIONS, $this->prefix . '%'),
+        ];
+        $this->assertSame([StepState::Done, 1, 2, 1], $setup());
+
+        // Reset cíl smaže; rozhodnutí, způsoby a zámky zůstávají.
+        foreach ([self::ADDRESSES, self::PERSONS, self::VAT_REGISTRATIONS] as $table) {
+            $this->db->deleteWhere($table, '[source_kind] = %s AND [source_ref] LIKE %s', 'import.testSystem', $this->prefix . '%');
+        }
+        $this->assertSame([StepState::LockedToConvert, 0, 0, 0], $setup());
+
+        $config = $this->config();
+        [$exit, $display] = $this->restart($this->command($config));
+        $this->assertSame(Command::SUCCESS, $exit, $display);
+        $job = $this->jobs($config)->lastOf($this->sourceId);
+        $this->assertSame([Job::STATE_DONE, Job::PHASE_CONVERT], [$job?->state, $job?->phase]);
+        $this->assertStringContainsString('ownPerson: created 1, updated 0, archived 0, restored 0, findings 0', (string) $job->message);
+        $this->assertStringContainsString('vatRegistrations: created 1, updated 0, archived 0, restored 0, findings 0', (string) $job->message);
+        $this->assertSame([StepState::Done, 1, 2, 1], $setup());
+    }
+
     /** Parametry zdroje dat reset nemaže — oblast bez tabulky zůstane po Začít znovu vyrovnaná (D73). */
     public function testRestartKeepsTheParametersOfTheDataSource(): void
     {

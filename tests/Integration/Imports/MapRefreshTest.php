@@ -37,12 +37,12 @@ class MapRefreshTest extends ImportMapsTestCase
         // Bez zvoleného roku se počítá za celou historii.
         $this->assertNull($result->periodFrom);
         $this->assertSame('2026-11-29', $result->periodTo);
-        $this->assertSame([self::FY, self::CC, self::BA, 'accounts'], array_map(static fn ($map) => $map->mapId, $result->maps));
-        $this->assertSame([4, 0, 0], [$result->maps[1]->created, $result->maps[1]->updated, $result->maps[1]->vanished]);
-        $this->assertSame(3, $result->maps[2]->created);
-        $this->assertSame(['proposed' => 4], $result->maps[1]->byState);
-        $this->assertSame(['map' => 1, 'create' => 2, 'skip' => 1], $result->maps[1]->byAction);
-        $this->assertSame(['proposed' => 1, 'unmapped' => 2], $result->maps[2]->byState);
+        $this->assertSame([self::FY, 'ownPerson', 'vatRegistrations', self::CC, self::BA, 'accounts'], array_map(static fn ($map) => $map->mapId, $result->maps));
+        $this->assertSame([4, 0, 0], [$result->maps[3]->created, $result->maps[3]->updated, $result->maps[3]->vanished]);
+        $this->assertSame(3, $result->maps[4]->created);
+        $this->assertSame(['proposed' => 4], $result->maps[3]->byState);
+        $this->assertSame(['map' => 1, 'create' => 2, 'skip' => 1], $result->maps[3]->byAction);
+        $this->assertSame(['proposed' => 1, 'unmapped' => 2], $result->maps[4]->byState);
 
         $map = $this->map(self::CC);
         $this->assertSame('economy_codebooks_cost_centers', $map['target_table']);
@@ -98,7 +98,7 @@ class MapRefreshTest extends ImportMapsTestCase
 
         $result = $this->refresher()->refresh($this->code);
 
-        $this->assertSame([0, 4, 0], [$result->maps[1]->created, $result->maps[1]->updated, $result->maps[1]->vanished]);
+        $this->assertSame([0, 4, 0], [$result->maps[3]->created, $result->maps[3]->updated, $result->maps[3]->vanished]);
         // Nic se nezapsalo — ani čas změny.
         $this->assertEquals($before, $this->entries(self::CC));
         $this->assertSame([
@@ -138,7 +138,7 @@ class MapRefreshTest extends ImportMapsTestCase
         $this->loadSnapshot('converter-next.sql');
         $result = $this->refresher()->refresh($this->code);
 
-        $this->assertSame([1, 3, 1], [$result->maps[1]->created, $result->maps[1]->updated, $result->maps[1]->vanished]);
+        $this->assertSame([1, 3, 1], [$result->maps[3]->created, $result->maps[3]->updated, $result->maps[3]->vanished]);
         $entries = $this->entries(self::CC);
         $this->assertSame(['A', 'B', 'C', 'D', 'E'], array_keys($entries));
         // Zmizelá hodnota zůstává v evidenci i se svým návrhem (D23).
@@ -325,7 +325,7 @@ class MapRefreshTest extends ImportMapsTestCase
         $this->assertSame(['from' => null, 'to' => '2026-11-29'], $data['period']);
         $this->assertSame(
             ['map' => self::CC, 'targetTable' => 'economy_codebooks_cost_centers', 'policy' => 'block', 'entries' => 4, 'new' => 4, 'updated' => 0, 'vanished' => 0],
-            array_slice($data['maps'][1], 0, 7),
+            array_slice($data['maps'][3], 0, 7),
         );
 
         [$exit, $display] = $this->runCommand($command(), ['code' => $this->code->code(), '--map' => self::BA]);

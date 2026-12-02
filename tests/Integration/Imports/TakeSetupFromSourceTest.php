@@ -32,6 +32,8 @@ class TakeSetupFromSourceTest extends ImportMapsTestCase
 {
     private const USER = 7;
     private const FY = 'fiscalYears';
+    /** Vlastní firma a registrace DPH jsou z přípravy testu ručně a zamčené. */
+    private const REST = [self::AREA_OWN_PERSON => 'manual/done', self::AREA_VAT_REGISTRATIONS => 'manual/done'];
     private const OPTIONS = '{"firstFiscalYearMonth": 1, "currency": "czk", "vatPayer": true}';
 
     private ConfigRuntime $config;
@@ -136,7 +138,7 @@ class TakeSetupFromSourceTest extends ImportMapsTestCase
     {
         $this->prepare();
         $this->openParameters();
-        $this->assertSame([self::AREA_PARAMETERS => 'undecided/undecided', self::FY => 'undecided/undecided'], $this->setupAreas());
+        $this->assertSame([self::AREA_PARAMETERS => 'undecided/undecided', self::FY => 'undecided/undecided'] + self::REST, $this->setupAreas());
 
         $this->assertTrue($this->action()->available(RawRegistry::SOURCES, $this->source(), $this->context()));
         $descriptor = $this->action()->describe(RawRegistry::SOURCES, $this->source(), $this->context());
@@ -157,7 +159,7 @@ class TakeSetupFromSourceTest extends ImportMapsTestCase
         // Parametry jsou rozhodnuté, roky od prvního převáděného založené — krok čeká jen na Hotovo.
         $this->assertSame(['economy.fiscalYearStartMonth' => 1, 'economy.homeCurrency' => 'czk', 'economy.vatAgenda' => true], $this->parameters());
         $this->assertSame([$this->yearName('2023'), $this->yearName('2024')], $this->years());
-        $this->assertSame([self::AREA_PARAMETERS => 'source/ready', self::FY => 'source/ready'], $this->setupAreas());
+        $this->assertSame([self::AREA_PARAMETERS => 'source/ready', self::FY => 'source/ready'] + self::REST, $this->setupAreas());
         $this->assertSame([self::USER, self::USER], [(int) $this->area(self::AREA_PARAMETERS)['mode_by'], (int) $this->area(self::FY)['mode_by']]);
 
         // Není co převzít — akce se nenabízí.
@@ -176,7 +178,7 @@ class TakeSetupFromSourceTest extends ImportMapsTestCase
         $this->assertSame(RecordActionResult::SUCCESS, $result->level, $result->message);
         $this->assertStringStartsWith('Ze zdroje se plní: Fiskální roky. Fiskální roky: založeno 2,', $result->message);
         $this->assertStringNotContainsString('Parametry zdroje dat', $result->message);
-        $this->assertSame([self::AREA_PARAMETERS => 'manual/done', self::FY => 'source/ready'], $this->setupAreas());
+        $this->assertSame([self::AREA_PARAMETERS => 'manual/done', self::FY => 'source/ready'] + self::REST, $this->setupAreas());
         $this->assertSame($parameters, $this->parameters());
 
         // Oblast, kterou už někdo rozhodl jinak, akce nepřebírá.
@@ -214,7 +216,7 @@ class TakeSetupFromSourceTest extends ImportMapsTestCase
                 $e->fieldErrors()[RecordActionValidationException::FORM],
             );
         }
-        $this->assertSame([self::AREA_PARAMETERS => 'undecided/undecided', self::FY => 'undecided/undecided'], $this->setupAreas());
+        $this->assertSame([self::AREA_PARAMETERS => 'undecided/undecided', self::FY => 'undecided/undecided'] + self::REST, $this->setupAreas());
         $this->assertSame([null, null, null], array_values($this->parameters()));
     }
 
@@ -228,6 +230,6 @@ class TakeSetupFromSourceTest extends ImportMapsTestCase
         $this->assertSame(RecordActionResult::WARNING, $result->level);
         $this->assertStringContainsString('Parametry zdroje dat: nastaveno 2, beze změny 0. Problémů: 1.', $result->message);
         $this->assertSame('eur', $this->parameters()['economy.homeCurrency']);
-        $this->assertSame([self::AREA_PARAMETERS => 'source/toConvert', self::FY => 'source/ready'], $this->setupAreas());
+        $this->assertSame([self::AREA_PARAMETERS => 'source/toConvert', self::FY => 'source/ready'] + self::REST, $this->setupAreas());
     }
 }

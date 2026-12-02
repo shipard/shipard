@@ -114,6 +114,19 @@
             "system": true
         },
         {
+            // Nálezy posledního běhu Převést, které plán převodu nezná
+            // (#185 etapa 3c-2): řádek, jehož zápis selhal, a řádek, který
+            // se po zápisu stále liší — `[{kind, sourceKey, label, message}]`.
+            // Čistý běh a změna způsobu je mažou; NULL = žádné.
+            "id": "convert_findings",
+            "name": "Findings of the last conversion",
+            "name:cs": "Nálezy posledního převodu",
+            "name:en": "Findings of the last conversion",
+            "type": "json",
+            "nullable": true,
+            "system": true
+        },
+        {
             "id": "created",
             "name": "Created",
             "name:cs": "Založeno",

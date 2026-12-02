@@ -482,8 +482,9 @@ class SourcesViewer extends ImportsViewerBase
                     'update'    => $count(AreaDiffGroup::Update),
                     'archive'   => $count(AreaDiffGroup::Archive),
                     'restore'   => $count(AreaDiffGroup::Restore),
-                    // Nálezy: konflikty, blokované záznamy a závislé záznamy, které ve zdroji zmizely.
-                    'findings'  => $diff === null ? '' : $this->count($diff->findings()),
+                    // Nálezy: konflikty, blokované záznamy, závislé záznamy, které ve zdroji zmizely,
+                    // a co zbylo po posledním běhu Převést (zápis, který selhal).
+                    'findings'  => $diff === null ? '' : $this->count($diff->findings() + count($area->convertFindings())),
                     'children'  => $diff === null ? '' : $this->childSummary($diff),
                     'converted' => (string) $this->formatDateTime($area->convertedAt()),
                     'locked'    => $area->locked

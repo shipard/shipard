@@ -3,7 +3,8 @@
     // tasks/import-areas.md U1). Kroky jdou v pořadí `order`; krok se
     // odemkne, až jsou hotové všechny kroky z `requires`. Každý krok má
     // oblasti — jednotky převodu: jedna cílová tabulka a nejvýš jedna mapa
-    // konektoru (`MapDefinition::$area`).
+    // konektoru (`MapDefinition::$area`). Nad jednou tabulkou smí být víc
+    // oblastí (D79): oblast páruje jen řádky s původem z vlastní mapy.
     //
     // Plán deklaruje jádro převodníku, moduly kroky nepřidávají. Plán
     // obsahuje jen oblasti, které už něco umějí; další přibývají s etapami.
@@ -63,6 +64,27 @@
                         { "table": "economy_codebooks_fiscal_months", "foreignKey": "fiscal_year" }
                     ],
                     "decisions": "firstYear",
+                    "requiresModules": ["economy.codebooks"]
+                },
+                {
+                    // Vlastní firma (#185 D78): jediná hodnota mapy — vlastní
+                    // osoba zdroje — se všemi adresami jako závislými
+                    // záznamy. Krok Osoby přidá nad stejnou tabulkou další
+                    // oblast; řádky si nepletou, páruje se podle mapy (D79).
+                    "id": "ownPerson",
+                    "name": "Own company", "name:cs": "Vlastní firma", "name:en": "Own company",
+                    "table": "base_persons_persons",
+                    "children": [
+                        { "table": "base_persons_addresses", "foreignKey": "person" }
+                    ],
+                    "requiresModules": ["base.persons"]
+                },
+                {
+                    // Registrace DPH (#185 D80). Neplátce má mapu prázdnou
+                    // a oblast je po volbě způsobu „ze zdroje“ vyrovnaná.
+                    "id": "vatRegistrations",
+                    "name": "VAT registrations", "name:cs": "Registrace DPH", "name:en": "VAT registrations",
+                    "table": "economy_codebooks_vat_registrations",
                     "requiresModules": ["economy.codebooks"]
                 }
             ]

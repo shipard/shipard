@@ -174,9 +174,32 @@ final class AreaConverter
         if ($rule !== null) {
             return AreaConvertResult::refused($area->area, $rule, $dryRun);
         }
-        if ($area->area->isSettings()) {
-            return $this->convertSettings($source, $area, $dryRun);
+        $result = $area->area->isSettings()
+            ? $this->convertSettings($source, $area, $dryRun)
+            : $this->convertTable($source, $area, $dryRun);
+        if (!$dryRun && $result->refused === null) {
+            // Co plán převodu nezná — zápis, který selhal, a řádek, který se
+            // po zápisu stále liší — si oblast pamatuje pro svůj detail
+            // (po vrácené transakci se zapisuje mimo ni). Čistý běh je maže.
+            $this->areas->setConvertFindings($area->area->id, array_values(array_filter(
+                $result->findings,
+                static fn (AreaConvertFinding $finding): bool => in_array(
+                    $finding->kind,
+                    [AreaConvertFinding::FAILED, AreaConvertFinding::UNSETTLED],
+                    true,
+                ),
+            )));
         }
+        return $result;
+    }
+
+    /**
+     * Převést u oblasti s tabulkou: plán převodu zapíše v jedné transakci.
+     *
+     * @param array<string, mixed> $source
+     */
+    private function convertTable(array $source, AreaStatus $area, bool $dryRun): AreaConvertResult
+    {
         $map = $area->map ?? throw new \LogicException('A convertible area has a map');
         $kind = (string) $source['source_kind'];
         if ($dryRun) {

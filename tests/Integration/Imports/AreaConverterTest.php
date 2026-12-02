@@ -427,7 +427,7 @@ class AreaConverterTest extends ImportMapsTestCase
         }
         $areas->setLocked(self::BA, true, self::USER);
         $areas->setLocked(self::CC, true, self::USER);
-        $done = [self::AREA_PARAMETERS => 'done', 'fiscalYears' => 'done', self::ACC => 'done', self::BA => 'done', self::CC => 'done'];
+        $done = [self::AREA_PARAMETERS => 'done', 'fiscalYears' => 'done', self::AREA_OWN_PERSON => 'done', self::AREA_VAT_REGISTRATIONS => 'done', self::ACC => 'done', self::BA => 'done', self::CC => 'done'];
         $this->assertSame($done, $this->areaStates());
         $this->assertTrue($converter->status($this->source())->isDone());
         $before = [self::ACCOUNTS => $this->rows(self::ACCOUNTS), self::BANK_ACCOUNTS => $this->rows(self::BANK_ACCOUNTS), self::COST_CENTERS => $this->rows(self::COST_CENTERS)];
@@ -436,7 +436,7 @@ class AreaConverterTest extends ImportMapsTestCase
         // Začít znovu: cíl je prázdný, rozhodnutí, způsoby i zámky zůstaly.
         $this->dropConverted();
         $this->assertSame(
-            [self::AREA_PARAMETERS => 'done', 'fiscalYears' => 'done', self::ACC => 'lockedToConvert', self::BA => 'lockedToConvert', self::CC => 'lockedToConvert'],
+            [self::AREA_PARAMETERS => 'done', 'fiscalYears' => 'done', self::AREA_OWN_PERSON => 'done', self::AREA_VAT_REGISTRATIONS => 'done', self::ACC => 'lockedToConvert', self::BA => 'lockedToConvert', self::CC => 'lockedToConvert'],
             $this->areaStates(),
         );
         // Navazující krok čeká, dokud předchozí není znovu převedený.

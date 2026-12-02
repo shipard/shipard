@@ -28,6 +28,10 @@
 --                   395{p}  jen v roce 2022, jednostranný zápis — MD a D
 --                           zdroje se v tom roce nerovnají
 --                   799{p}  nikdy nepoužitý
+-- Vlastní firma:    osoba {p}O (příznak `is_owner`); druhý snímek: sídlo
+--                   {p}O-1 se přestěhovalo a provozovna {p}O-2 zmizela
+-- Registrace DPH:   {p}-cz      měsíční plátce od roku 2020, bez konce
+--                   {p}-cz-old  čtvrtletní, ukončená v roce 2019
 DROP TABLE IF EXISTS `fiscal_years`;
 CREATE TABLE `fiscal_years` (
     `id` int NOT NULL,
@@ -190,3 +194,48 @@ INSERT INTO `journal` VALUES
     (13,'2024-04-01',4,0.00,125.25),
     (14,'2024-06-10',1,990.00,0.00),
     (15,'2024-06-10',3,0.00,990.00);
+
+DROP TABLE IF EXISTS `persons`;
+CREATE TABLE `persons` (
+    `id` int NOT NULL,
+    `code` varchar(10) NOT NULL,
+    `name` varchar(80) NOT NULL,
+    `company_id` varchar(20) NULL,
+    `vat_id` varchar(20) NULL,
+    `is_owner` tinyint NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO `persons` VALUES
+    (1,'{p}O','Zkušební firma {p} s.r.o.','52654150','CZ52654150',1);
+
+DROP TABLE IF EXISTS `person_addresses`;
+CREATE TABLE `person_addresses` (
+    `id` int NOT NULL,
+    `person` int NOT NULL,
+    `code` varchar(20) NOT NULL,
+    `address_type` tinyint NOT NULL,
+    `street` varchar(80) NOT NULL,
+    `city` varchar(80) NOT NULL,
+    `zip` varchar(10) NOT NULL,
+    `country` varchar(2) NOT NULL,
+    PRIMARY KEY (`id`),
+    KEY `idx_person` (`person`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO `person_addresses` VALUES
+    (1,1,'{p}O-1',1,'Nová 7','Zlín','76001','cz');
+
+DROP TABLE IF EXISTS `vat_registrations`;
+CREATE TABLE `vat_registrations` (
+    `id` int NOT NULL,
+    `code` varchar(20) NOT NULL,
+    `name` varchar(50) NOT NULL,
+    `country` varchar(2) NOT NULL,
+    `vat_id` varchar(20) NULL,
+    `period_kind` tinyint NOT NULL,
+    `valid_from` date NULL,
+    `valid_to` date NULL,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO `vat_registrations` VALUES
+    (1,'{p}-cz','DPH CZ','cz','CZ52654150',1,'2020-01-01',NULL),
+    (2,'{p}-cz-old','DPH CZ do 2019','cz','CZ52654150',2,'2015-01-01','2019-12-31');

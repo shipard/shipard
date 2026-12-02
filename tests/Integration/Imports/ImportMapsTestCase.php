@@ -33,6 +33,10 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
     protected const ACCOUNTS = 'economy_accounting_accounts';
     protected const FISCAL_YEARS = 'economy_codebooks_fiscal_years';
     protected const FISCAL_MONTHS = 'economy_codebooks_fiscal_months';
+    protected const PERSONS = 'base_persons_persons';
+    protected const ADDRESSES = 'base_persons_addresses';
+    protected const VAT_REGISTRATIONS = 'economy_codebooks_vat_registrations';
+    protected const VAT_REPORT_PERIODS = 'economy_vat_report_periods';
 
     /** Náhodný prefix kódů středisek a účtů tohoto testu. */
     protected string $prefix;
@@ -44,8 +48,15 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
     /** Parametry oblasti {@see AREA_PARAMETERS}; test, který je mění, je dostane zpět. */
     protected const PARAMETER_KEYS = ['economy.fiscalYearStartMonth', 'economy.homeCurrency', 'economy.vatAgenda'];
 
+    /** Oblasti kroku Úvodní nastavení s tabulkou mimo fiskální roky (#185 D78, D80). */
+    protected const AREA_OWN_PERSON = 'ownPerson';
+    protected const AREA_VAT_REGISTRATIONS = 'vatRegistrations';
+
     /** @var array<string, mixed>|null hodnoty parametrů před testem */
     private ?array $parameterValues = null;
+
+    /** @var list<int> vlastní firmy zdroje dat, kterým test příznak dočasně sebral */
+    private array $releasedOwnPersons = [];
 
     protected function setUp(): void
     {
@@ -67,8 +78,33 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
         // parametrů si ji otevřou přes openParameters().
         $this->parameterValues = (new SettingsStore($this->db))->getMany(self::PARAMETER_KEYS);
         $areas = new AreaStore($this->db);
-        $areas->setMode(self::AREA_PARAMETERS, AreaMode::Manual, null);
-        $areas->setLocked(self::AREA_PARAMETERS, true, null);
+        // Stejně vlastní firma a registrace DPH — jejich testy si je otevřou
+        // přes openAreas().
+        foreach ([self::AREA_PARAMETERS, self::AREA_OWN_PERSON, self::AREA_VAT_REGISTRATIONS] as $area) {
+            $areas->setMode($area, AreaMode::Manual, null);
+            $areas->setLocked($area, true, null);
+        }
+    }
+
+    /** Oblasti zpět na začátek: bez způsobu a odemčené. */
+    protected function openAreas(string ...$areas): void
+    {
+        $this->db->deleteWhere(AreaStore::TABLE, '[area] IN %in', $areas);
+    }
+
+    /**
+     * Sdílený zdroj dat testů může vlastní firmu mít — druhou dokument
+     * osoby nedovolí. Test, který vlastní firmu zakládá převodem, jí příznak
+     * na dobu testu sebere; úklid ho vrátí.
+     */
+    protected function releaseOwnPerson(): void
+    {
+        foreach ($this->db->fetchAll('SELECT [id] FROM %n WHERE [is_own] = 1 AND [person_id] NOT LIKE %s', self::PERSONS, $this->prefix . '%') as $row) {
+            $this->releasedOwnPersons[] = (int) $row['id'];
+        }
+        if ($this->releasedOwnPersons !== []) {
+            $this->db->updateWhere(self::PERSONS, ['is_own' => 0], '[id] IN %in', $this->releasedOwnPersons);
+        }
     }
 
     /**
@@ -113,6 +149,26 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
                 $this->db->deleteWhere(self::FISCAL_MONTHS, '[fiscal_year] IN %in', $yearIds);
                 $this->db->deleteWhere(self::FISCAL_YEARS, '[id] IN %in', $yearIds);
             }
+            // Osoby fixtury (`<prefix>O`) s adresami.
+            $persons = $this->db->fetchAll('SELECT [id] FROM %n WHERE [person_id] LIKE %s', self::PERSONS, $this->prefix . '%');
+            $personIds = array_map(static fn (array $row): int => (int) $row['id'], $persons);
+            if ($personIds !== []) {
+                $this->db->deleteWhere(self::ADDRESSES, '[person] IN %in', $personIds);
+                $this->db->deleteWhere(self::PERSONS, '[id] IN %in', $personIds);
+            }
+            // Registrace DPH fixtury (`<prefix>-cz`) a instance tvrzení, které k nim vznikly.
+            $registrations = $this->db->fetchAll('SELECT [id] FROM %n WHERE [code] LIKE %s', self::VAT_REGISTRATIONS, $this->prefix . '%');
+            $registrationIds = array_map(static fn (array $row): int => (int) $row['id'], $registrations);
+            if ($registrationIds !== []) {
+                if (isset($this->tables[self::VAT_REPORT_PERIODS])) {
+                    $this->db->deleteWhere(self::VAT_REPORT_PERIODS, '[vat_registration] IN %in', $registrationIds);
+                }
+                $this->db->deleteWhere(self::VAT_REGISTRATIONS, '[id] IN %in', $registrationIds);
+            }
+        }
+        if ($this->releasedOwnPersons !== []) {
+            $this->db->updateWhere(self::PERSONS, ['is_own' => 1], '[id] IN %in', $this->releasedOwnPersons);
+            $this->releasedOwnPersons = [];
         }
         ModuleClassLoader::register(new ModulePathResolver([dirname(__DIR__, 3) . '/modules']));
         parent::onTearDown();
@@ -131,7 +187,7 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
         $sql = strtr((string) file_get_contents(dirname(__DIR__, 2) . '/Fixtures/raw/' . $file), $replace + ['{p}' => $this->prefix]);
         $builder = new RawPackageBuilder(
             $sql . RawPackageBuilder::DUMP_END,
-            ['fiscal_years', 'fiscal_months', 'cost_centers', 'bank_accounts', 'docs', 'accounts', 'journal'],
+            ['fiscal_years', 'fiscal_months', 'cost_centers', 'bank_accounts', 'docs', 'accounts', 'journal', 'persons', 'person_addresses', 'vat_registrations'],
             $this->code->kind,
             $this->code->id,
         );

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Ui;
 
 use Shipard\Core\Viewer\Detail\DetailHeader;
+use Shipard\Module\Imports\Core\Areas\AreaConvertFinding;
 use Shipard\Module\Imports\Core\Areas\AreaDiff;
 use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Areas\AreaDiffItem;
@@ -41,6 +42,8 @@ class AreasViewer extends ImportsViewerBase
 
     /** Kolik řádků každé skupiny plánu převodu detail vypíše. */
     public const int ROWS_SHOWN = 20;
+    /** Kolik nálezů posledního běhu Převést se v upozornění vypíše slovy. */
+    private const int FINDINGS_SHOWN = 3;
 
     private bool $planLoaded = false;
     private ?PlanStatus $planStatusMemo = null;
@@ -268,7 +271,8 @@ class AreasViewer extends ImportsViewerBase
     }
 
     /**
-     * Co o oblasti stojí za upozornění — nejvýš jedno od každého druhu.
+     * Co o oblasti stojí za upozornění — nejvýš jedno od každého druhu
+     * (nálezy posledního běhu Převést v {@see lastConvertNotices()}).
      *
      * @param array<string, mixed> $record
      * @param SettingsRead|null $settings plán oblasti `settings` ({@see settingsOf()})
@@ -337,6 +341,7 @@ class AreasViewer extends ImportsViewerBase
                 )];
             }
         }
+        $notices = [...$notices, ...$this->lastConvertNotices($status)];
         if ($status->area->hasDerivedDecisions() && $status->mode === AreaMode::Source) {
             $notices[] = ['type' => 'notice', 'tone' => 'info', 'text' => EntryDecisions::derivedText($this->config)];
         }
@@ -353,6 +358,62 @@ class AreasViewer extends ImportsViewerBase
             $notices[] = ['type' => 'notice', 'tone' => 'info', 'text' => $this->text(
                 'area.noMap',
                 'The connector of the source has no map for this area — it can only be filled manually.',
+            )];
+        }
+        return $notices;
+    }
+
+    /**
+     * Nálezy posledního běhu Převést, které plán převodu nezná — zápis,
+     * který selhal (celá oblast se vrátila), a řádek, který se po zápisu
+     * stále liší. Drží je evidence oblasti, dokud má oblast co převádět
+     * ({@see AreaStatus::convertFindings()}). Záznam, který nešel založit,
+     * dostane radu: založení se opakováním nespraví, mění se rozhodnutí.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function lastConvertNotices(AreaStatus $status): array
+    {
+        $saved = $status->convertFindings();
+        if ($saved === []) {
+            return [];
+        }
+        $notices = [];
+        $messages = static fn (string $kind): array => array_values(array_map(
+            static fn (array $finding): string => $finding['message'],
+            array_filter($saved, static fn (array $finding): bool => $finding['kind'] === $kind),
+        ));
+        $told = fn (array $all): string => implode(' ', array_slice($all, 0, self::FINDINGS_SHOWN))
+            . (count($all) > self::FINDINGS_SHOWN
+                ? ' ' . $this->text('plan.more', 'and {count} more', ['count' => $this->count(count($all) - self::FINDINGS_SHOWN)])
+                : '');
+        $failed = $messages(AreaConvertFinding::FAILED);
+        if ($failed !== []) {
+            $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
+                'area.convertFailed',
+                'The last Convert wrote nothing — the whole area was rolled back. {problems}',
+                ['problems' => $told($failed)],
+            )];
+            $toCreate = [];
+            foreach ($status->diff?->items(AreaDiffGroup::Create) ?? [] as $item) {
+                $toCreate[$item->sourceKey] = true;
+            }
+            foreach ($saved as $finding) {
+                if ($finding['kind'] === AreaConvertFinding::FAILED && isset($toCreate[$finding['sourceKey']])) {
+                    $notices[] = ['type' => 'notice', 'tone' => 'info', 'text' => $this->text(
+                        'area.convertFailedAdvice',
+                        'A record that cannot be created does not get created by running Convert again. If the data source already has it, choose the mode Manually for the area, or map the entry to the existing record.',
+                    )];
+                    break;
+                }
+            }
+        }
+        $unsettled = $messages(AreaConvertFinding::UNSETTLED);
+        if ($unsettled !== []) {
+            $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
+                'area.convertUnsettled',
+                'The records still differ from the source after the last Convert. {problems}',
+                ['problems' => $told($unsettled)],
             )];
         }
         return $notices;

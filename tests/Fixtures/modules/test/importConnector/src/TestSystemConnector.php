@@ -22,13 +22,20 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
 /**
  * Konektor syntetického druhu zdroje `testSystem` (#185 task U11) — jen pro
  * testy. Čte databázi z `tests/Fixtures/raw/converter.sql`: fiskální roky,
- * střediska, bankovní účty a doklady, které je používají, účty a deník.
+ * vlastní firmu s adresami, registrace DPH, střediska, bankovní účty
+ * a doklady, které je používají, účty a deník.
  *
  * Mapy:
  * - `fiscalYears` — fiskální roky s měsíci jako závislými záznamy
  *   (`createChildren`, #185 etapa 3b); klíč je kód roku, stejný jako ve
  *   {@see fiscalYears()}. Rok, jehož běžné měsíce na sebe nenavazují nebo
  *   nepokrývají celý rok, je blokovaný (`createBlocked`),
+ * - `ownPerson` — vlastní firma (#185 D78): jediná osoba s příznakem
+ *   `is_owner`, adresy jako závislé záznamy. Návrh „nepoužito“ mapa nedělá
+ *   (`proposeUnused: false`) — vlastní firma je použitá vždy,
+ * - `vatRegistrations` — registrace DPH (D80); „použitá“ je registrace,
+ *   jejíž platnost zasahuje do převáděného období. Registraci bez začátku
+ *   platnosti konektor založit neumí (bez hodnot, tedy bez návrhu),
  * - `costCenters` — smí zakládat a „založit“ i navrhuje; je volitelná
  *   (dimenze, kterou jde v úvodním nastavení vypnout),
  * - `bankAccounts` — smí zakládat, ale nenavrhuje to (hodnota bez shody
@@ -101,6 +108,9 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
     public const MAP_FISCAL_YEARS = 'fiscalYears';
     public const MONTHS_TABLE = 'economy_codebooks_fiscal_months';
     public const MONTHS_INCOMPLETE = 'Měsíce roku jsou ve zdroji neúplné.';
+    public const MAP_OWN_PERSON = 'ownPerson';
+    public const ADDRESSES_TABLE = 'base_persons_addresses';
+    public const MAP_VAT_REGISTRATIONS = 'vatRegistrations';
     public const MAP_COST_CENTERS = 'costCenters';
     public const MAP_BANK_ACCOUNTS = 'bankAccounts';
     public const MAP_ACCOUNTS = 'accounts';
@@ -135,6 +145,27 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
                 targetTable: 'economy_codebooks_fiscal_years',
                 names: ['cs' => 'Fiskální roky', 'en' => 'Fiscal years'],
                 order: 5,
+                defaultPolicy: MapPolicy::Block,
+                canCreate: true,
+                proposeCreate: true,
+            ),
+            new MapDefinition(
+                id: self::MAP_OWN_PERSON,
+                name: 'Own company',
+                targetTable: 'base_persons_persons',
+                names: ['cs' => 'Vlastní firma', 'en' => 'Own company'],
+                order: 6,
+                defaultPolicy: MapPolicy::Block,
+                canCreate: true,
+                proposeCreate: true,
+                proposeUnused: false,
+            ),
+            new MapDefinition(
+                id: self::MAP_VAT_REGISTRATIONS,
+                name: 'VAT registrations',
+                targetTable: 'economy_codebooks_vat_registrations',
+                names: ['cs' => 'Registrace DPH', 'en' => 'VAT registrations'],
+                order: 7,
                 defaultPolicy: MapPolicy::Block,
                 canCreate: true,
                 proposeCreate: true,
@@ -208,6 +239,14 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
             yield from $this->fiscalYearValues($raw, $period);
             return;
         }
+        if ($mapId === self::MAP_OWN_PERSON) {
+            yield from $this->ownPersonValues($raw);
+            return;
+        }
+        if ($mapId === self::MAP_VAT_REGISTRATIONS) {
+            yield from $this->vatRegistrationValues($raw, $period);
+            return;
+        }
         [$table, $docColumn] = match ($mapId) {
             self::MAP_COST_CENTERS => ['cost_centers', 'cost_center'],
             self::MAP_BANK_ACCOUNTS => ['bank_accounts', 'bank_account'],
@@ -246,6 +285,95 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
                 ),
                 sameCodeCandidate: $code,
                 createValues: ['code' => $code, 'name' => $name],
+            );
+        }
+    }
+
+    /**
+     * Vlastní firma: osoba s příznakem `is_owner` a její adresy jako
+     * závislé záznamy (klíč `code` adresy). Hodnoty jsou v kanonickém tvaru,
+     * v jakém je cíl ukládá (IČO, DIČ, PSČ bez mezery, země malými).
+     *
+     * @return iterable<SourceValue>
+     */
+    private function ownPersonValues(RawSnapshotReader $raw): iterable
+    {
+        $addresses = [];
+        foreach ($raw->connection()->query(
+            'SELECT [person], [code], [address_type], [street], [city], [zip], [country]'
+            . ' FROM [person_addresses] ORDER BY [person], [id]',
+        )->fetchAll() as $row) {
+            $addresses[(int) $row['person']][] = [
+                'key' => (string) $row['code'],
+                'values' => [
+                    'address_type' => (int) $row['address_type'],
+                    'street' => (string) $row['street'],
+                    'city' => (string) $row['city'],
+                    'zip' => (string) $row['zip'],
+                    'country' => (string) $row['country'],
+                ],
+            ];
+        }
+
+        $persons = $raw->connection()->query(
+            'SELECT [id], [code], [name], [company_id], [vat_id] FROM [persons] WHERE [is_owner] = 1 ORDER BY [id]',
+        )->fetchAll();
+        foreach ($persons as $person) {
+            $code = (string) $person['code'];
+            yield new SourceValue(
+                key: $code,
+                label: $code . ' — ' . (string) $person['name'],
+                stats: new SourceStats(count: 0, countTotal: 0),
+                sameCodeCandidate: $code,
+                createValues: [
+                    'person_id' => $code,
+                    'person_type' => 2,
+                    'full_name' => (string) $person['name'],
+                    'company_id' => $person['company_id'] === null ? null : (string) $person['company_id'],
+                    'vat_id' => $person['vat_id'] === null ? null : (string) $person['vat_id'],
+                    'is_own' => 1,
+                ],
+                createChildren: [self::ADDRESSES_TABLE => $addresses[(int) $person['id']] ?? []],
+            );
+        }
+    }
+
+    /**
+     * Registrace DPH. V převáděném období je použitá ta, jejíž platnost do
+     * něj zasahuje; registrace bez začátku platnosti nemá hodnoty k založení.
+     *
+     * @return iterable<SourceValue>
+     */
+    private function vatRegistrationValues(RawSnapshotReader $raw, ImportPeriod $period): iterable
+    {
+        $from = $period->fromOrMin();
+        $rows = $raw->connection()->query(
+            'SELECT [code], [name], [country], [vat_id], [period_kind], [valid_from], [valid_to]'
+            . ' FROM [vat_registrations] ORDER BY [id]',
+        )->fetchAll();
+        foreach ($rows as $row) {
+            $code = (string) $row['code'];
+            $validFrom = self::date($row['valid_from']);
+            $validTo = self::date($row['valid_to']);
+            $used = $validTo === null || $validTo >= $from;
+            yield new SourceValue(
+                key: $code,
+                label: $code . ' — ' . (string) $row['name'],
+                stats: new SourceStats(count: $used ? 1 : 0, countTotal: 1),
+                sameCodeCandidate: $code,
+                createValues: $validFrom === null ? null : [
+                    'code' => $code,
+                    'name' => (string) $row['name'],
+                    'region' => 'eu',
+                    'country' => (string) $row['country'],
+                    'taxpayer_kind' => 0,
+                    'vat_id' => $row['vat_id'] === null ? null : (string) $row['vat_id'],
+                    'tax_period_kind' => (int) $row['period_kind'],
+                    'cs_period_kind' => 1,
+                    'rs_period_kind' => 1,
+                    'valid_from' => $validFrom,
+                    'valid_to' => $validTo,
+                ],
             );
         }
     }

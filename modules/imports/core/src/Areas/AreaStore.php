@@ -74,10 +74,56 @@ final class AreaStore
         return ['created' => $created, 'existing' => count($plan->areas()) - $created];
     }
 
+    /**
+     * Nálezy posledního běhu Převést uložené u oblasti — to, co plán
+     * převodu nezná: zápis, který selhal, a řádek, který se po zápisu
+     * stále liší ({@see setConvertFindings()}).
+     *
+     * @param array<string, mixed>|null $row
+     * @return list<array{kind: string, sourceKey: string, label: string, message: string}>
+     */
+    public static function convertFindingsOf(?array $row): array
+    {
+        $stored = $row['convert_findings'] ?? null;
+        $stored = is_string($stored) ? json_decode($stored, true) : $stored;
+        $findings = [];
+        foreach (is_array($stored) ? $stored : [] as $finding) {
+            if (is_array($finding) && is_string($finding['kind'] ?? null)) {
+                $findings[] = [
+                    'kind' => $finding['kind'],
+                    'sourceKey' => (string) ($finding['sourceKey'] ?? ''),
+                    'label' => (string) ($finding['label'] ?? ''),
+                    'message' => (string) ($finding['message'] ?? ''),
+                ];
+            }
+        }
+        return $findings;
+    }
+
+    /** Změna způsobu zahodí i nálezy posledního běhu Převést — patřily k jinému způsobu. */
     public function setMode(string $areaId, AreaMode $mode, ?int $userId): void
     {
         $now = new \DateTimeImmutable();
-        $this->update($areaId, ['mode' => $mode->value, 'mode_by' => $userId, 'mode_at' => $now]);
+        $this->update($areaId, ['mode' => $mode->value, 'mode_by' => $userId, 'mode_at' => $now, 'convert_findings' => null]);
+    }
+
+    /**
+     * Zapíše nálezy posledního běhu Převést; prázdný seznam je vymaže.
+     * Beze změny nic nezapisuje.
+     *
+     * @param list<AreaConvertFinding> $findings
+     */
+    public function setConvertFindings(string $areaId, array $findings): void
+    {
+        $values = array_map(static fn (AreaConvertFinding $finding): array => $finding->toArray(), $findings);
+        if ($values === self::convertFindingsOf($this->row($areaId))) {
+            return;
+        }
+        $this->update($areaId, [
+            'convert_findings' => $values === []
+                ? null
+                : json_encode($values, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+        ]);
     }
 
     public function setLocked(string $areaId, bool $locked, ?int $userId): void

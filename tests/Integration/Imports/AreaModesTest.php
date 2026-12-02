@@ -146,10 +146,10 @@ class AreaModesTest extends ImportMapsTestCase
         $areas = count(ConversionPlan::forDataSource(null, $this->dsConfig)->areas());
         $this->assertGreaterThan(0, $areas);
 
-        // Řádek mají dvě oblasti: Parametry (základ testu) a účty.
+        // Řádek mají čtyři oblasti: Parametry, vlastní firma a registrace DPH (základ testu) a účty.
         $this->areaModes()->change('accounts', AreaMode::Manual, self::USER);
         $this->assertSame(
-            ['conversion areas' => ['created' => $areas - 2, 'existing' => 2]],
+            ['conversion areas' => ['created' => $areas - 4, 'existing' => 4]],
             (new AreasProvisioner())->provision($context),
         );
         $this->assertSame(

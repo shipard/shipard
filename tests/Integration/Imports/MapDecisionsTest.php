@@ -607,7 +607,7 @@ class MapDecisionsTest extends ImportMapsTestCase
 
         $result = $this->runAction(RefreshMapsAction::class, RawRegistry::SOURCES, $sourceId());
         $this->assertSame(RecordActionResult::SUCCESS, $result->level);
-        $this->assertStringContainsString('map: 4.', $result->message);
+        $this->assertStringContainsString('map: 6.', $result->message);
         $this->assertCount(4, $this->entries(self::CC));
         $this->assertCount(3, $this->entries(self::BA));
 
