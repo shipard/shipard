@@ -254,6 +254,11 @@
             "file": "config/entryProposers.jsonc"
         },
         {
+            // Plán kroků převodu: kroky, jejich oblasti a závislosti (#185 D66).
+            "id": "imports.core.conversionPlan",
+            "file": "config/conversionPlan.jsonc"
+        },
+        {
             // Popisky viewerů sekce „Import dat“.
             "id": "imports.core.viewerLabels",
             "file": "config/viewerLabels.jsonc"

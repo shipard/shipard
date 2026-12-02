@@ -1,0 +1,253 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Module\Imports\Core\Areas;
+
+use Shipard\Core\Config\ConfigRuntime;
+use Shipard\Core\Config\DataSourceConfig;
+use Shipard\Core\Server\DataSourceModules;
+use Shipard\Module\Imports\Core\Connector\MapDefinition;
+
+/**
+ * Plán kroků převodu (#185 D66, task U1) — jediné čtení cfgItemu
+ * `imports.core.conversionPlan`. Kroky jdou v pořadí `order`, každý má
+ * oblasti; krok se odemkne, až jsou hotové kroky z `requires`.
+ *
+ * Tvar hlídá {@see fromArray()} (chybějící id, tabulka), pravidla mezi
+ * kroky a oblastmi {@see ConversionPlanRules}. Plán s porušeným pravidlem
+ * se z konfigurace nenačte ({@see fromConfig()}).
+ */
+final readonly class ConversionPlan
+{
+    public const CFG_ITEM = 'imports.core.conversionPlan';
+
+    /** @var list<PlanStep> kroky v pořadí plánu */
+    private array $steps;
+
+    /** @param list<PlanStep> $steps */
+    public function __construct(array $steps)
+    {
+        // Stabilní řazení: kroky se stejným `order` zůstávají v pořadí zápisu.
+        $indexed = array_values($steps);
+        $positions = array_keys($indexed);
+        usort($positions, static fn (int $a, int $b): int => [$indexed[$a]->order, $a] <=> [$indexed[$b]->order, $b]);
+        $this->steps = array_map(static fn (int $position): PlanStep => $indexed[$position], $positions);
+    }
+
+    public static function empty(): self
+    {
+        return new self([]);
+    }
+
+    /**
+     * @param mixed $data obsah cfgItemu (`{steps: [...]}`)
+     * @throws \InvalidArgumentException krok nebo oblast nemá platné id, název nebo tabulku
+     */
+    public static function fromArray(mixed $data): self
+    {
+        $steps = [];
+        foreach (is_array($data) && is_array($data['steps'] ?? null) ? $data['steps'] : [] as $raw) {
+            if (!is_array($raw)) {
+                throw new \InvalidArgumentException('Conversion plan: a step must be an object');
+            }
+            $stepId = self::identifier($raw['id'] ?? null, 'step');
+            $areas = [];
+            foreach (is_array($raw['areas'] ?? null) ? $raw['areas'] : [] as $area) {
+                if (!is_array($area)) {
+                    throw new \InvalidArgumentException("Conversion plan: an area of the step '{$stepId}' must be an object");
+                }
+                $areaId = self::identifier($area['id'] ?? null, 'area');
+                $table = $area['table'] ?? null;
+                if (!is_string($table) || $table === '') {
+                    throw new \InvalidArgumentException("Conversion plan: area '{$areaId}' has no table");
+                }
+                $areas[] = new PlanArea(
+                    id: $areaId,
+                    name: self::name($area['name'] ?? null, $areaId),
+                    table: $table,
+                    step: $stepId,
+                    optional: ($area['optional'] ?? false) === true,
+                    requiresModules: self::strings($area['requiresModules'] ?? []),
+                );
+            }
+            $steps[] = new PlanStep(
+                id: $stepId,
+                name: self::name($raw['name'] ?? null, $stepId),
+                order: (int) ($raw['order'] ?? 0),
+                requires: self::strings($raw['requires'] ?? []),
+                areas: $areas,
+            );
+        }
+        return new self($steps);
+    }
+
+    /**
+     * Plán ze zkompilované konfigurace. Bez konfigurace (zdroj dat před
+     * `ds-upgrade`) je plán prázdný.
+     *
+     * @throws \LogicException plán porušuje pravidla mezi kroky a oblastmi
+     */
+    public static function fromConfig(?ConfigRuntime $config): self
+    {
+        $data = $config?->cfgItem(self::CFG_ITEM);
+        if ($data === null) {
+            return self::empty();
+        }
+        $plan = self::fromArray($data);
+        $violations = ConversionPlanRules::structure($plan);
+        if ($violations !== []) {
+            throw new \LogicException(implode('; ', $violations));
+        }
+        return $plan;
+    }
+
+    /**
+     * Plán, jak ho vidí zdroj dat: bez oblastí, jejichž moduly nejsou
+     * aktivní ({@see visibleFor()}).
+     */
+    public static function forDataSource(?ConfigRuntime $config, DataSourceConfig $dsConfig): self
+    {
+        return self::fromConfig($config)->visibleFor(self::activeModules($dsConfig->getDataSourceDir()));
+    }
+
+    /** @return list<PlanStep> */
+    public function steps(): array
+    {
+        return $this->steps;
+    }
+
+    public function step(string $id): ?PlanStep
+    {
+        foreach ($this->steps as $step) {
+            if ($step->id === $id) {
+                return $step;
+            }
+        }
+        return null;
+    }
+
+    /** @return list<PlanArea> oblasti všech kroků v pořadí plánu */
+    public function areas(): array
+    {
+        $areas = [];
+        foreach ($this->steps as $step) {
+            foreach ($step->areas as $area) {
+                $areas[] = $area;
+            }
+        }
+        return $areas;
+    }
+
+    public function area(string $id): ?PlanArea
+    {
+        foreach ($this->areas() as $area) {
+            if ($area->id === $id) {
+                return $area;
+            }
+        }
+        return null;
+    }
+
+    /** Krok, do kterého oblast patří. */
+    public function stepOf(string $areaId): ?PlanStep
+    {
+        $area = $this->area($areaId);
+        return $area === null ? null : $this->step($area->step);
+    }
+
+    /**
+     * Kroky, které na kroku přímo nebo nepřímo závisí — v pořadí plánu.
+     * Podle nich se rozhoduje, jestli jde oblast odemknout (U7).
+     *
+     * @return list<PlanStep>
+     */
+    public function dependentSteps(string $stepId): array
+    {
+        $dependent = [$stepId => true];
+        do {
+            $grown = false;
+            foreach ($this->steps as $step) {
+                if (isset($dependent[$step->id])) {
+                    continue;
+                }
+                foreach ($step->requires as $required) {
+                    if (isset($dependent[$required])) {
+                        $dependent[$step->id] = true;
+                        $grown = true;
+                        break;
+                    }
+                }
+            }
+        } while ($grown);
+        unset($dependent[$stepId]);
+
+        return array_values(array_filter($this->steps, static fn (PlanStep $step): bool => isset($dependent[$step->id])));
+    }
+
+    /**
+     * Plán bez oblastí, kterým chybí modul, a bez kroků, kterým žádná
+     * oblast nezbyla (D66). Krok, který zmizel, už nikoho neblokuje —
+     * z `requires` ostatních kroků se vypustí.
+     *
+     * @param list<string>|null $activeModules aktivní moduly zdroje dat;
+     *        `null` = nelze určit, plán zůstává celý
+     */
+    public function visibleFor(?array $activeModules): self
+    {
+        if ($activeModules === null) {
+            return $this;
+        }
+        $kept = [];
+        foreach ($this->steps as $step) {
+            $areas = array_values(array_filter(
+                $step->areas,
+                static fn (PlanArea $area): bool => array_diff($area->requiresModules, $activeModules) === [],
+            ));
+            if ($areas !== []) {
+                $kept[$step->id] = new PlanStep($step->id, $step->name, $step->order, $step->requires, $areas);
+            }
+        }
+        $steps = [];
+        foreach ($kept as $step) {
+            $requires = array_values(array_filter($step->requires, static fn (string $id): bool => isset($kept[$id])));
+            $steps[] = new PlanStep($step->id, $step->name, $step->order, $requires, $step->areas);
+        }
+        return new self($steps);
+    }
+
+    /**
+     * Aktivní moduly zdroje dat — strom modulů se čte jednou za proces.
+     *
+     * @return list<string>|null
+     */
+    private static function activeModules(string $dsDir): ?array
+    {
+        /** @var array<string, list<string>|null> $known */
+        static $known = [];
+        if (!array_key_exists($dsDir, $known)) {
+            $known[$dsDir] = (new DataSourceModules())->activeIds($dsDir);
+        }
+        return $known[$dsDir];
+    }
+
+    private static function identifier(mixed $value, string $what): string
+    {
+        if (!is_string($value) || preg_match(MapDefinition::ID_PATTERN, $value) !== 1 || strlen($value) > MapDefinition::ID_MAX_LENGTH) {
+            $shown = is_string($value) ? $value : '';
+            throw new \InvalidArgumentException("Conversion plan: {$what} id '{$shown}' must be an identifier of at most " . MapDefinition::ID_MAX_LENGTH . ' characters');
+        }
+        return $value;
+    }
+
+    private static function name(mixed $value, string $id): string
+    {
+        return is_string($value) && $value !== '' ? $value : $id;
+    }
+
+    /** @return list<string> */
+    private static function strings(mixed $value): array
+    {
+        return array_values(array_map(strval(...), array_filter(is_array($value) ? $value : [], is_string(...))));
+    }
+}

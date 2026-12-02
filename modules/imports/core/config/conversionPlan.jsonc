@@ -1,0 +1,72 @@
+{
+    // imports.core.conversionPlan — plán kroků převodu (#185 D66, D67,
+    // tasks/import-areas.md U1). Kroky jdou v pořadí `order`; krok se
+    // odemkne, až jsou hotové všechny kroky z `requires`. Každý krok má
+    // oblasti — jednotky převodu: jedna cílová tabulka a nejvýš jedna mapa
+    // konektoru (`MapDefinition::$area`).
+    //
+    // Plán deklaruje jádro převodníku, moduly kroky nepřidávají. Plán
+    // obsahuje jen oblasti, které už něco umějí; další přibývají s etapami.
+    //
+    // Oblast:
+    //   `table`           cílová tabulka — musí mít `exchangeKey` a původ
+    //                     záznamu (`source_kind` + `source_ref`, D70)
+    //   `optional`        smí mít způsob „nepřevádí se“ (výchozí false)
+    //   `requiresModules` bez těchto modulů se oblast nezobrazí; krok bez
+    //                     zobrazených oblastí také ne
+    //
+    // Pravidla hlídá `Areas\ConversionPlanRules` (test nad tímto souborem
+    // i čtení plánu). Čte se jen přes `Areas\ConversionPlan`.
+
+    "steps": [
+        {
+            "id": "setup",
+            "order": 10,
+            "name": "Initial setup", "name:cs": "Úvodní nastavení", "name:en": "Initial setup",
+            "requires": [],
+            "areas": [
+                {
+                    "id": "fiscalYears",
+                    "name": "Fiscal years", "name:cs": "Fiskální roky", "name:en": "Fiscal years",
+                    "table": "economy_codebooks_fiscal_years",
+                    "requiresModules": ["economy.codebooks"]
+                }
+            ]
+        },
+        {
+            "id": "chart",
+            "order": 20,
+            "name": "Chart of accounts", "name:cs": "Účetní rozvrh", "name:en": "Chart of accounts",
+            "requires": ["setup"],
+            "areas": [
+                {
+                    "id": "accounts",
+                    "name": "Accounts", "name:cs": "Účty", "name:en": "Accounts",
+                    "table": "economy_accounting_accounts",
+                    "requiresModules": ["economy.accounting"]
+                }
+            ]
+        },
+        {
+            "id": "codebooks",
+            "order": 30,
+            "name": "Codebooks", "name:cs": "Číselníky", "name:en": "Codebooks",
+            "requires": ["chart"],
+            "areas": [
+                {
+                    "id": "bankAccounts",
+                    "name": "Bank accounts", "name:cs": "Bankovní účty", "name:en": "Bank accounts",
+                    "table": "economy_codebooks_bank_accounts",
+                    "requiresModules": ["economy.codebooks"]
+                },
+                {
+                    "id": "costCenters",
+                    "name": "Cost centers", "name:cs": "Střediska", "name:en": "Cost centers",
+                    "table": "economy_codebooks_cost_centers",
+                    "optional": true,
+                    "requiresModules": ["economy.codebooks"]
+                }
+            ]
+        }
+    ]
+}
