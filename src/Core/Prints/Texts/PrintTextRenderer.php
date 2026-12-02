@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Shipard\Core\Prints\Texts;
 
 use Shipard\Core\Logging\ErrorLogger;
+use Shipard\Core\Markdown\MarkdownProfile;
+use Shipard\Core\Markdown\MarkdownRenderer;
 use Shipard\Core\Prints\PrintData;
 use Shipard\Core\Prints\PrintMessage;
 use Shipard\Core\Prints\PrintTranslator;
@@ -30,11 +32,11 @@ final class PrintTextRenderer
     /** Klíč katalogu tisku s textem varování; bez něj je varování anglicky. */
     private const ERROR_MESSAGE_KEY = 'message.textError';
 
-    private readonly PrintTextMarkdown $markdown;
+    private readonly MarkdownRenderer $markdown;
 
     public function __construct()
     {
-        $this->markdown = new PrintTextMarkdown();
+        $this->markdown = new MarkdownRenderer();
     }
 
     /**
@@ -54,7 +56,7 @@ final class PrintTextRenderer
                 try {
                     $rendered = $compiler->compile($text['text'], markdown: !$slot->isEmail())->render($context);
                     if (!$slot->isEmail()) {
-                        $rendered = $this->markdown->toHtml($rendered);
+                        $rendered = $this->markdown->toHtml($rendered, MarkdownProfile::Print);
                     }
                 } catch (\Throwable $e) {
                     $messages[] = self::errorMessage($translator, $text['id'], $e);

@@ -1064,9 +1064,11 @@ Příklad: polština (`pl`).
   `PrintRunnerTest` (nastavení → `branding`, zdroj textů, `textError`),
   `tests/Unit/Core/Prints/Texts/` — sloty proti cfgItemu, sandbox
   uživatelských textů (povolené / zakázané prvky, kontrola už při
-  kompilaci), `MarkdownEscaperTest` (hodnoty s `*`, `_`, `#`, čísla a data
-  beze změny), `PrintTextMarkdownTest` (HTML, obrázek, nebezpečný odkaz),
-  `PrintTextRendererTest`, `PrintTextVariablesTest`;
+  kompilaci), `PrintTextRendererTest`, `PrintTextVariablesTest`;
+  `tests/Unit/Core/Markdown/` — `MarkdownEscaperTest` (hodnoty s `*`, `_`,
+  `#`, čísla a data beze změny, převod prostého textu), `MarkdownRendererTest`
+  (HTML, obrázek, nebezpečný odkaz, tabulka, konec řádku — oba profily),
+  `MarkdownEmailHtmlTest`;
   `PrintTemplateRawRuleTest` (`|raw` jen na `texts.*`);
   `DocPrintTemplatesTest` (akcent a logo v záhlaví, sloty na svých
   místech, kontakty v zápatí podle přepínačů a snapshotu); `PrintDeclarationsTest` (sloty tisků, popisky proměnných,
@@ -1233,15 +1235,23 @@ Text vidí `data`, `meta` a `language` z `PrintData` — ne `branding`,
 formuláře. Název šablony nese režim (Markdown / prostý text): Twig sdílí
 třídu šablony v rámci procesu podle názvu.
 
-**Escapování pro Markdown** (`MarkdownEscaper`): text píše uživatel
+**Escapování pro Markdown** (`Core\Markdown\MarkdownEscaper`): text píše uživatel
 a Markdown v něm je záměr; hodnota z dokladu Markdown být nesmí. Escapuje
 se zpětným lomítkem veškerá ASCII interpunkce — CommonMark to dovoluje
 u každého znaku a vypíše ho beze změny, takže `1.210,50` i `2. 10. 2026`
 vyjdou stejně a nemůžou začít seznam. Konce řádků hodnoty jsou tvrdé
 zalomení.
 
-**Markdown** (`PrintTextMarkdown`, `league/commonmark`): CommonMark,
-přeškrtnutí a automatické odkazy; tabulky ani seznamy úkolů ne.
+**Markdown** (`Core\Markdown\MarkdownRenderer` v profilu `Print`,
+`league/commonmark`; #192 D6): CommonMark, přeškrtnutí, automatické odkazy
+a tabulky GFM; seznamy úkolů ne. Renderer je společný pro celé jádro —
+formát, profily a editor popisuje `docs/markdown.md`.
+
+- Jeden konec řádku v odstavci je nový řádek (`<br />`, #192 D4) — dřív to
+  byla mezera. Prázdný řádek dál dělí odstavce.
+- Tabulka: první řádek záhlaví, zarovnání sloupce jde do buňky jako styl
+  `text-align` (pravidlo `th, td { text-align: left }` tisku by atribut
+  `align` přebilo); styly `.print-text table` v `doc-base.css`.
 
 - HTML ve vstupu se escapuje (`html_input: escape`).
 - Odkaz se tiskne jako text s adresou v závorce, bez `<a>`; nebezpečná

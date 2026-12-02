@@ -188,7 +188,10 @@ class DocPrintStylesTest extends TestCase
         }, $byRole);
 
         // D135: světlá čára jen mezi řádky tabulek, strukturní všude jinde.
-        $this->assertSame(['.doc-journal tbody tr', '.doc-rows tbody tr'], $byRole['rule-light']);
+        $this->assertSame(
+            ['.doc-journal tbody tr', '.doc-rows tbody tr', '.print-text tbody tr'],
+            $byRole['rule-light'],
+        );
         $this->assertSame(
             [
                 '.doc-info',
