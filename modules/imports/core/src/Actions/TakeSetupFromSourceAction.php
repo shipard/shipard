@@ -18,12 +18,15 @@ use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
 use Shipard\Module\Imports\Core\Areas\PlanArea;
 use Shipard\Module\Imports\Core\Areas\SetupFromSource;
+use Shipard\Module\Imports\Core\Maps\EntryDecisions;
+use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\SourceState;
 
 /**
  * Akce **Převzít úvodní nastavení ze zdroje** na zdroji převodu (#185 D73,
- * task U7): nerozhodnutým oblastem kroku Úvodní nastavení, které zdroj umí
- * dodat, dá způsob „ze zdroje“ a krok převede ({@see SetupFromSource}).
+ * D81): nerozhodnutým oblastem kroku Úvodní nastavení, které zdroj umí
+ * dodat, dá způsob „ze zdroje“, schválí návrhy jejich map a krok převede
+ * ({@see SetupFromSource}). Potvrzení říká, kolik návrhů se schválí.
  *
  * Nabízí se, dokud taková oblast existuje. Bez zvoleného prvního
  * převáděného roku odkáže na akci Úvodní nastavení — fiskální roky by se
@@ -38,18 +41,55 @@ class TakeSetupFromSourceAction extends PlanActionBase
 
     public function describe(string $table, array $record, RecordActionContext $context): RecordActionDescriptor
     {
-        $areas = array_map(static fn (AreaStatus $area): string => $area->area->name, $this->candidates($record, $context));
+        $candidates = $this->candidates($record, $context);
+        $areas = array_map(static fn (AreaStatus $area): string => $area->area->name, $candidates);
+        $params = ['step' => $this->stepName($context), 'areas' => implode(', ', $areas)];
+        $proposals = $this->proposals($record, $candidates, $context);
         return new RecordActionDescriptor(
             self::text($context, 'takeSetup.label', 'Take the initial setup from the source'),
             // Hlavní tlačítko, jakmile je zvolený první rok — do té doby vede Úvodní nastavení.
             self::yearChosen($record) ? RecordActionDescriptor::PRIMARY : RecordActionDescriptor::SECONDARY,
-            confirm: self::text(
-                $context,
-                'takeSetup.confirm',
-                'The areas of the step {step} that nobody has decided yet will be filled from the source and converted: {areas}. Continue?',
-                ['step' => $this->stepName($context), 'areas' => implode(', ', $areas)],
-            ),
+            confirm: $proposals > 0
+                ? self::text(
+                    $context,
+                    'takeSetup.confirmProposals',
+                    'The areas of the step {step} that nobody has decided yet will be filled from the source and converted: {areas}. The proposals of their maps will be approved: {count}. Continue?',
+                    $params + ['count' => $proposals],
+                )
+                : self::text(
+                    $context,
+                    'takeSetup.confirm',
+                    'The areas of the step {step} that nobody has decided yet will be filled from the source and converted: {areas}. Continue?',
+                    $params,
+                ),
         );
+    }
+
+    /**
+     * Kolik návrhů map akce schválí — položky ve snímku s návrhem v mapách
+     * oblastí, které přebírá.
+     *
+     * @param array<string, mixed> $source
+     * @param list<AreaStatus> $candidates
+     */
+    private function proposals(array $source, array $candidates, RecordActionContext $context): int
+    {
+        $store = new MapStore($context->db);
+        $maps = SetupFromSource::mapsToApprove(
+            $store,
+            $this->plan($context),
+            $source,
+            array_map(static fn (AreaStatus $area): string => $area->area->id, $candidates),
+        );
+        if ($maps === []) {
+            return 0;
+        }
+        $counts = $store->entryCounts((int) $source['id']);
+        $total = 0;
+        foreach ($maps as $map) {
+            $total += array_sum(($counts[(int) $map['id']] ?? null)?->pendingProposed ?? []);
+        }
+        return $total;
     }
 
     public function execute(
@@ -78,7 +118,13 @@ class TakeSetupFromSourceAction extends PlanActionBase
 
         $modes = new AreaModes($context->db, $dsConfig, $this->connectors($context), $this->targets($context), $this->plan($context));
         try {
-            $result = (new SetupFromSource($modes, $this->converter($context)))->apply($record, $context->userId);
+            $result = (new SetupFromSource(
+                $modes,
+                $this->converter($context),
+                new MapStore($context->db),
+                new EntryDecisions($context->db, $this->targets($context), $context->config, $this->plan($context)),
+                $this->plan($context),
+            ))->apply($record, $context->userId);
         } catch (AreaRuleException $e) {
             throw RecordActionValidationException::form(AreaRuleTexts::ofException($context->config, $e));
         }
@@ -86,6 +132,12 @@ class TakeSetupFromSourceAction extends PlanActionBase
         $message = self::text($context, 'takeSetup.done', 'Filled from the source: {areas}.', [
             'areas' => implode(', ', array_map(static fn (PlanArea $area): string => $area->name, $result->taken)),
         ]);
+        if ($result->approved > 0) {
+            $message .= ' ' . self::text($context, 'takeSetup.approved', 'Proposals approved: {count}.', ['count' => $result->approved]);
+        }
+        if ($result->warnings !== []) {
+            $message .= ' ' . self::text($context, 'takeSetup.refused', 'Not approved — {problems}', ['problems' => implode(' ', $result->warnings)]);
+        }
         foreach ($result->results as $converted) {
             $message .= ' ' . ConvertTelling::result($context->config, $converted);
         }

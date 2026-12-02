@@ -743,6 +743,21 @@
         "name:cs": "Oblasti kroku {step}, o kterých zatím nikdo nerozhodl, se budou plnit ze zdroje a převedou se: {areas}. Pokračovat?",
         "name:en": "The areas of the step {step} that nobody has decided yet will be filled from the source and converted: {areas}. Continue?"
     },
+    "takeSetup.confirmProposals": {
+        "name": "The areas of the step {step} that nobody has decided yet will be filled from the source and converted: {areas}. The proposals of their maps will be approved: {count}. Continue?",
+        "name:cs": "Oblasti kroku {step}, o kterých zatím nikdo nerozhodl, se budou plnit ze zdroje a převedou se: {areas}. Schválí se návrhy jejich map: {count}. Pokračovat?",
+        "name:en": "The areas of the step {step} that nobody has decided yet will be filled from the source and converted: {areas}. The proposals of their maps will be approved: {count}. Continue?"
+    },
+    "takeSetup.approved": {
+        "name": "Proposals approved: {count}.",
+        "name:cs": "Schválených návrhů: {count}.",
+        "name:en": "Proposals approved: {count}."
+    },
+    "takeSetup.refused": {
+        "name": "Not approved — {problems}",
+        "name:cs": "Neschváleno — {problems}",
+        "name:en": "Not approved — {problems}"
+    },
     "takeSetup.noYear": {
         "name": "The first converted year is not chosen — run the action Initial setup first.",
         "name:cs": "Není zvolený první převáděný rok — nejdřív spusť akci Úvodní nastavení.",

@@ -24,9 +24,10 @@ use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Test\ImportConnector\TestSystemConnector;
 
 /**
- * Akce **Převzít úvodní nastavení ze zdroje** (#185 D73, task U7):
+ * Akce **Převzít úvodní nastavení ze zdroje** (#185 D73, D81):
  * nerozhodnuté oblasti kroku Úvodní nastavení, které zdroj umí dodat,
- * dostanou způsob „ze zdroje“ a krok se převede jedním voláním.
+ * dostanou způsob „ze zdroje“, návrhy jejich map se schválí a krok se
+ * převede jedním voláním.
  */
 class TakeSetupFromSourceTest extends ImportMapsTestCase
 {
@@ -47,9 +48,9 @@ class TakeSetupFromSourceTest extends ImportMapsTestCase
     }
 
     /** Snímek s konfigurací zdroje, první rok 2023 a obnovené mapy; `$year = null` rok nezvolí. */
-    private function prepare(?string $year = '2023'): void
+    private function prepare(?string $year = '2023', array $replace = []): void
     {
-        $this->loadSnapshot(configFiles: [TestSystemConnector::OPTIONS_FILE => self::OPTIONS]);
+        $this->loadSnapshot(replace: $replace, configFiles: [TestSystemConnector::OPTIONS_FILE => self::OPTIONS]);
         if ($year !== null) {
             $this->db->updateWhere(
                 RawRegistry::SOURCES,
@@ -166,6 +167,92 @@ class TakeSetupFromSourceTest extends ImportMapsTestCase
         $this->assertFalse($this->action()->available(RawRegistry::SOURCES, $this->source(), $this->context()));
     }
 
+    /**
+     * Celý krok jedním voláním (D81): způsob, schválení návrhů map vlastní
+     * firmy a registrací DPH a převod — krok pak čeká jen na Hotovo.
+     */
+    public function testWholeStepIsTakenWithTheProposalsOfItsMaps(): void
+    {
+        $this->prepare();
+        $this->releaseOwnPerson();
+        $this->openParameters();
+        $this->openAreas(self::AREA_OWN_PERSON, self::AREA_VAT_REGISTRATIONS);
+        $undecided = 'undecided/undecided';
+        $this->assertSame(
+            [self::AREA_PARAMETERS => $undecided, self::FY => $undecided, self::AREA_OWN_PERSON => $undecided, self::AREA_VAT_REGISTRATIONS => $undecided],
+            $this->setupAreas(),
+        );
+        $this->assertSame(['O' => 'proposed/create/-/create'], $this->decisions(self::AREA_OWN_PERSON));
+        $this->assertSame(
+            ['-cz' => 'proposed/create/-/create', '-cz-old' => 'proposed/skip/-/unused'],
+            $this->decisions(self::AREA_VAT_REGISTRATIONS),
+        );
+
+        // Potvrzení říká, které oblasti akce převezme a kolik návrhů schválí
+        // (roky se neschvalují — rozhoduje o nich první převáděný rok).
+        $descriptor = $this->action()->describe(RawRegistry::SOURCES, $this->source(), $this->context());
+        $this->assertSame(
+            'Oblasti kroku Úvodní nastavení, o kterých zatím nikdo nerozhodl, se budou plnit ze zdroje a převedou se:'
+            . ' Parametry zdroje dat, Fiskální roky, Vlastní firma, Registrace DPH. Schválí se návrhy jejich map: 3. Pokračovat?',
+            $descriptor->toArray()['confirm'],
+        );
+
+        $result = $this->action()->execute(RawRegistry::SOURCES, $this->source(), new RecordActionInput([]), $this->context(true));
+        $this->assertSame(RecordActionResult::SUCCESS, $result->level, $result->message);
+        $this->assertStringStartsWith(
+            'Ze zdroje se plní: Parametry zdroje dat, Fiskální roky, Vlastní firma, Registrace DPH. Schválených návrhů: 3.'
+            . ' Parametry zdroje dat: nastaveno 3, beze změny 0. Fiskální roky: založeno 2,',
+            $result->message,
+        );
+        $this->assertStringContainsString('Vlastní firma: založeno 1,', $result->message);
+        $this->assertStringContainsString('Registrace DPH: založeno 1,', $result->message);
+
+        // Návrhy schválil ten, kdo akci spustil.
+        $this->assertSame(['O' => 'approved/create/-/create'], $this->decisions(self::AREA_OWN_PERSON));
+        $this->assertSame(
+            ['-cz' => 'approved/create/-/create', '-cz-old' => 'approved/skip/-/unused'],
+            $this->decisions(self::AREA_VAT_REGISTRATIONS),
+        );
+        $this->assertSame(self::USER, (int) $this->entries(self::AREA_OWN_PERSON)['O']['approved_by']);
+
+        // Krok je převedený: vlastní firma s adresami, registrace DPH, roky a parametry.
+        $ready = 'source/ready';
+        $this->assertSame(
+            [self::AREA_PARAMETERS => $ready, self::FY => $ready, self::AREA_OWN_PERSON => $ready, self::AREA_VAT_REGISTRATIONS => $ready],
+            $this->setupAreas(),
+        );
+        $person = $this->db->fetchRow('SELECT [id], [is_own], [docState] FROM %n WHERE [person_id] = %s', self::PERSONS, $this->prefix . 'O');
+        $this->assertSame([1, 40], [(int) $person['is_own'], (int) $person['docState']]);
+        $this->assertSame(2, (int) $this->db->fetchSingle('SELECT COUNT(*) FROM %n WHERE [person] = %i', self::ADDRESSES, (int) $person['id']));
+        $this->assertSame(
+            [$this->prefix . '-cz'],
+            array_column($this->db->fetchAll('SELECT [code] FROM %n WHERE [code] LIKE %s', self::VAT_REGISTRATIONS, $this->prefix . '%'), 'code'),
+        );
+        $this->assertFalse($this->action()->available(RawRegistry::SOURCES, $this->source(), $this->context()));
+    }
+
+    /** Položka bez návrhu zůstává na člověku — oblast po akci čeká na rozhodnutí. */
+    public function testEntryWithoutAProposalStaysToDecide(): void
+    {
+        // Registraci bez začátku platnosti konektor založit neumí.
+        $this->prepare(replace: ["1,'2020-01-01',NULL)" => '1,NULL,NULL)']);
+        $this->openAreas(self::AREA_VAT_REGISTRATIONS);
+        $this->assertSame(
+            ['-cz' => 'unmapped/-/-/-', '-cz-old' => 'proposed/skip/-/unused'],
+            $this->decisions(self::AREA_VAT_REGISTRATIONS),
+        );
+
+        $result = $this->action()->execute(RawRegistry::SOURCES, $this->source(), new RecordActionInput([]), $this->context(true));
+
+        $this->assertStringContainsString('Schválených návrhů: 1.', $result->message);
+        $this->assertSame(
+            ['-cz' => 'unmapped/-/-/-', '-cz-old' => 'approved/skip/-/unused'],
+            $this->decisions(self::AREA_VAT_REGISTRATIONS),
+        );
+        $this->assertSame('source/toDecide', $this->setupAreas()[self::AREA_VAT_REGISTRATIONS]);
+        $this->assertSame([], $this->db->fetchAll('SELECT [id] FROM %n WHERE [code] LIKE %s', self::VAT_REGISTRATIONS, $this->prefix . '%'));
+    }
+
     public function testLockedAndDecidedAreasAreLeftAlone(): void
     {
         // Parametry jsou z přípravy testu ručně a zamčené; roky nikdo nerozhodl.
@@ -180,6 +267,16 @@ class TakeSetupFromSourceTest extends ImportMapsTestCase
         $this->assertStringNotContainsString('Parametry zdroje dat', $result->message);
         $this->assertSame([self::AREA_PARAMETERS => 'manual/done', self::FY => 'source/ready'] + self::REST, $this->setupAreas());
         $this->assertSame($parameters, $this->parameters());
+
+        // Oblast, která způsob už má, akce nemění — ani neschvaluje návrhy její mapy.
+        $this->openAreas(self::FY, self::AREA_VAT_REGISTRATIONS);
+        $this->areaModes()->change(self::AREA_VAT_REGISTRATIONS, AreaMode::Source, self::USER);
+        $result = $this->action()->execute(RawRegistry::SOURCES, $this->source(), new RecordActionInput([]), $this->context(true));
+        $this->assertStringStartsWith('Ze zdroje se plní: Fiskální roky. Fiskální roky:', $result->message);
+        $this->assertSame(
+            ['-cz' => 'proposed/create/-/create', '-cz-old' => 'proposed/skip/-/unused'],
+            $this->decisions(self::AREA_VAT_REGISTRATIONS),
+        );
 
         // Oblast, kterou už někdo rozhodl jinak, akce nepřebírá.
         $this->openParameters();
