@@ -23,6 +23,7 @@ use Shipard\Module\Imports\Core\Raw\RawPaths;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\RawSourceLock;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
+use Shipard\Module\Imports\Core\Raw\SourceLimitReached;
 use Shipard\Module\Imports\Core\Raw\SourceState;
 
 /**
@@ -201,6 +202,15 @@ final class RawFetcher
         $source = $this->registry->findSource($code);
         if ($source !== null && (string) $source['state'] === SourceState::Locked->value) {
             throw new RawFetchRefused("Source {$code} is locked — it accepts no further snapshot or attachments.");
+        }
+        if ($source === null) {
+            // Zdroj by založilo až načtení staženého balíku — vedle jiného
+            // otevřeného zdroje nevznikne (#185 D75), a to je znát dřív, než se cokoli stáhne.
+            try {
+                $this->registry->refuseSecondOpenSource($code);
+            } catch (SourceLimitReached $e) {
+                throw new RawFetchRefused($e->getMessage());
+            }
         }
         $active = $source === null ? null : $this->registry->activeSnapshot((int) $source['id']);
         if (!$attachmentsOnly) {

@@ -17,6 +17,7 @@ use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Raw\RawPaths;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
+use Shipard\Module\Imports\Core\Raw\SourceState;
 use Shipard\Tests\Fixtures\Module\Imports\Core\RawPackageBuilder;
 use Shipard\Tests\Fixtures\Module\Imports\Core\RawTestSourceDatabase;
 use Shipard\Tests\Integration\IntegrationTestCase;
@@ -69,6 +70,16 @@ abstract class RawLayerTestCase extends IntegrationTestCase
         }
         if (!self::hasTool(['mariadb', 'mysql'])) {
             $this->markTestSkipped('Chybí klient databáze (mariadb / mysql).');
+        }
+
+        // Zdroj dat smí mít jen jeden otevřený zdroj převodu (#185 D75) —
+        // vedle cizího by test vlastní nezaložil.
+        $open = $this->db->fetchRow('SELECT [code] FROM %n WHERE [state] = %s ORDER BY [code] LIMIT 1', RawRegistry::SOURCES, SourceState::Open->value);
+        if ($open !== null) {
+            $this->markTestSkipped(
+                "Zdroj dat má otevřený zdroj převodu {$open['code']} — testy surové vrstvy zakládají vlastní a víc otevřených být nesmí"
+                . " (zamkni ho: shpd-ds raw-lock {$open['code']}, nebo smaž: shpd-ds raw-drop {$open['code']}).",
+            );
         }
 
         $this->admin = new DatabaseManager($this->serverConfig);
@@ -225,6 +236,31 @@ abstract class RawLayerTestCase extends IntegrationTestCase
     protected function loaderUser(int $snapshotId): string
     {
         return RawDatabaseNames::loaderUser($this->dsConfig->getDatabaseUser(), $snapshotId);
+    }
+
+    /**
+     * Zamkne zdroj převodu — teprve pak smí test založit další otevřený
+     * (#185 D75).
+     */
+    protected function lockSource(SourceCode $code): void
+    {
+        $this->assertTrue($this->registry->lockSource((int) $this->sourceRow($code)['id'], 'tester'), "zamčení zdroje {$code}");
+    }
+
+    /**
+     * Otevře zamčený zdroj zápisem do evidence. Víc otevřených zdrojů
+     * dnes vzniknout nemůže (D75) — testy tak skládají stav z dřívějška,
+     * se kterým přehledy (stavový řádek, převodní můstek, `raw-source
+     * list`) dál počítají.
+     */
+    protected function reopenSource(SourceCode $code): void
+    {
+        $this->db->updateWhere(
+            RawRegistry::SOURCES,
+            ['state' => SourceState::Open->value, 'locked_at' => null, 'locked_by' => null],
+            '[code] = %s',
+            $code->code(),
+        );
     }
 
     /** @return array<string, mixed>|null řádek evidence oblasti převodu */

@@ -136,6 +136,35 @@ class RawSourceCommandTest extends RawLayerTestCase
         $this->assertNull($this->registry->findSource($foreign));
     }
 
+    public function testSecondOpenSourceIsNotPaired(): void
+    {
+        $code = $this->newSource();
+        $other = $this->newSource();
+        $set = fn (string $source): array => $this->runSource([
+            'action' => 'set', 'code' => $source,
+            '--transport' => TestTransport::TYPE, '--setting' => ['remote=old'],
+        ]);
+        [$exit, $display] = $set($code->code());
+        $this->assertSame(0, $exit, $display);
+        $mainBefore = $this->sandboxMain();
+
+        // Párování by založilo druhý otevřený zdroj převodu (#185 D75) — `main.json` se nezapíše.
+        [$exit, $display] = $set($other->code());
+        $this->assertSame(1, $exit, $display);
+        $this->assertStringContainsString("already has an open import source {$code}", $display);
+        $this->assertStringContainsString("shpd-ds raw-lock {$code}", $display);
+        $this->assertSame($mainBefore, $this->sandboxMain());
+        $this->assertNull($this->registry->findSource($other));
+
+        // Otevřený zdroj samotný jde přepárovat; po jeho zamčení vznikne další.
+        [$exit, $display] = $set($code->code());
+        $this->assertSame(0, $exit, $display);
+        $this->lockSource($code);
+        [$exit, $display] = $set($other->code());
+        $this->assertSame(0, $exit, $display);
+        $this->assertSame('open', $this->sourceRow($other)['state']);
+    }
+
     public function testLockedSourceIsNotPaired(): void
     {
         $code = $this->newSource();
@@ -161,7 +190,12 @@ class RawSourceCommandTest extends RawLayerTestCase
                 '--transport' => TestTransport::TYPE, '--setting' => ['remote=old'],
             ]);
             $this->assertSame(0, $exit, $display);
+            // Druhý zdroj vznikne, až je první zamčený (D75).
+            if ($source === $code) {
+                $this->lockSource($code);
+            }
         }
+        $this->reopenSource($code);
 
         [$exit, $display] = $this->runSource(['action' => 'unset', 'code' => $code->code()]);
         $this->assertSame(0, $exit, $display);
@@ -186,11 +220,14 @@ class RawSourceCommandTest extends RawLayerTestCase
         $manual = $this->newSource();
         $broken = $this->newSource();
         $this->registry->createSource($manual, 'Loaded by hand');
+        // Druhý zdroj vznikne, až je první zamčený (D75).
+        $this->lockSource($manual);
         [$exit, $display] = $this->runSource([
             'action' => 'set', 'code' => $paired->code(),
             '--transport' => TestTransport::TYPE, '--setting' => ['remote=old'],
         ]);
         $this->assertSame(0, $exit, $display);
+        $this->reopenSource($manual);
 
         // Ruční zásah do main.json: přenos, který ve zdroji dat není, a položka bez tvaru.
         $main = $this->sandboxMain();

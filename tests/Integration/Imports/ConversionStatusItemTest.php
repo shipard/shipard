@@ -76,8 +76,11 @@ class ConversionStatusItemTest extends RawLayerTestCase
         $this->assertSame([], $plain[0]->actions);
 
         // Druhý zdroj: pořád jedna položka, v textu počet a akce do seznamu.
+        // Dva otevřené zdroje dnes nevzniknou (D75) — první se na dobu načtení zamkne.
         $second = $this->newSource();
+        $this->lockSource($code);
         $this->load($second);
+        $this->reopenSource($code);
         $both = $this->items(isAdmin: true);
         $this->assertCount(1, $both);
         $this->assertStringContainsString((string) (count($others) + 2), $both[0]->text);

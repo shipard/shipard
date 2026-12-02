@@ -15,6 +15,7 @@ use Shipard\Module\Imports\Core\Raw\RawPaths;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\RawSourceLock;
 use Shipard\Module\Imports\Core\Raw\SnapshotState;
+use Shipard\Module\Imports\Core\Raw\SourceLimitReached;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
 use Shipard\Module\Imports\Core\Raw\TableColumns;
 
@@ -77,7 +78,11 @@ final class RawLoader
 
         try {
             // Pod zámkem znovu: zdroj mohl mezitím někdo zamknout nebo založit.
-            $source = $this->registry->findSource($code) ?? $this->registry->createSource($code, $manifest->sourceName);
+            try {
+                $source = $this->registry->findSource($code) ?? $this->registry->createSource($code, $manifest->sourceName);
+            } catch (SourceLimitReached $e) {
+                throw new RawLoadRefused($e->getMessage());
+            }
             $this->preflight->refuseLocked($source, $code);
             $sourceId = (int) $source['id'];
             $this->registry->renameSource($sourceId, $manifest->sourceName);

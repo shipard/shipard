@@ -401,11 +401,14 @@ final class AccountBridgeReportTest extends ImportMapsTestCase
         $year = $this->fiscalYear(2023);
 
         // Druhý zdroj, jehož konektor při čtení obratů spadne.
+        // Dva otevřené zdroje dnes nevzniknou (D75) — první se na dobu načtení zamkne.
         $broken = $this->newSource();
         $working = $this->code;
+        $this->lockSource($working);
         $this->code = $broken;
         $this->loadSnapshot();
         $this->code = $working;
+        $this->reopenSource($working);
         AccountBridgeTestBuilder::$codes = [$working->code(), $broken->code()];
         $this->db->updateWhere(RawRegistry::SOURCES, ['source_kind' => 'brokenSystem'], '[code] = %s', $broken->code());
         AccountBridgeTestBuilder::$registry = new ImportConnectors([

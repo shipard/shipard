@@ -196,10 +196,13 @@ class RawCommandsTest extends RawLayerTestCase
                 ->manifest(['database' => ['redactColumns' => ['accounts' => ['api_token']]]]),
         ));
         $this->assertSame(0, $exit, $display);
+        // Další zdroj vznikne, až je ten předchozí zamčený (D75).
+        $this->lockSource($withSecrets);
 
         // Snímek, kde nebylo co mazat, a snímek z doby před vymazáním.
         $plain = $this->newSource();
         $this->loadSnapshot($plain);
+        $this->lockSource($plain);
         $older = $this->newSource();
         $olderId = $this->loadSnapshot($older);
         $this->db->updateWhere(RawRegistry::SNAPSHOTS, ['redacted' => null, 'secret_like_columns' => null], '[id] = %i', $olderId);

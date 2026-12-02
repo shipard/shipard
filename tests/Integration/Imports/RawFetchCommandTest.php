@@ -296,6 +296,29 @@ class RawFetchCommandTest extends RawGatewayTestCase
         $this->assertSame([], $this->remotePackages());
     }
 
+    public function testFetchOfANewSourceNextToAnOpenOneIsRefusedBeforeTheConnection(): void
+    {
+        // Jiný otevřený zdroj převodu (#185 D75): načtení by založilo druhý.
+        $open = $this->newSource();
+        $this->registry->createSource($open, null);
+
+        foreach ([[], ['--dry-run' => true]] as $options) {
+            [$exit, $display] = $this->runFetch($options);
+            $this->assertSame(1, $exit, $display);
+            $this->assertStringContainsString("already has an open import source {$open}", $display);
+            $this->assertStringNotContainsString('Gateway on', $display, 'na zdrojový server se nesahalo');
+        }
+        $this->assertNull($this->registry->findSource($this->code));
+        $this->assertDirectoryDoesNotExist($this->paths->root());
+        $this->assertSame([], $this->remotePackages());
+
+        // Po zamčení otevřeného zdroje načtení proběhne.
+        $this->lockSource($open);
+        [$exit, $display] = $this->runFetch();
+        $this->assertSame(0, $exit, $display);
+        $this->assertNotNull($this->activeSnapshot($this->code));
+    }
+
     public function testRealDataOfTheSourceIsRefusedInAFreeDataSourceBeforePacking(): void
     {
         // Zdroj bez příznaku syntetických dat = reálná data (D22).

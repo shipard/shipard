@@ -8,6 +8,7 @@ use Shipard\Module\Imports\Core\Raw\Package\PackageManifest;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\SnapshotState;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
+use Shipard\Module\Imports\Core\Raw\SourceLimitReached;
 use Shipard\Tests\Fixtures\Module\Imports\Core\RawPackageBuilder;
 
 /**
@@ -23,6 +24,42 @@ class RawLoadCommandTest extends RawLayerTestCase
         if ($source !== null) {
             $this->assertSame([], $this->registry->snapshotsOf((int) $source['id']));
         }
+    }
+
+    public function testSecondOpenSourceIsRefusedUntilTheFirstIsLocked(): void
+    {
+        $first = $this->newSource();
+        [$exit, $display] = $this->runLoad($this->writePackage($this->simplePackage($first)));
+        $this->assertSame(0, $exit, $display);
+
+        // Nejvýš jeden otevřený zdroj převodu (#185 D75): balík jiného zdroje se odmítne dřív, než cokoli vznikne.
+        $second = $this->newSource();
+        $package = $this->writePackage($this->simplePackage($second));
+        foreach ([[], ['--dry-run' => true]] as $options) {
+            [$exit, $display] = $this->runLoad($package, $options);
+            $this->assertSame(1, $exit, $display);
+            $this->assertStringContainsString("already has an open import source {$first}", $display);
+            $this->assertStringContainsString("shpd-ds raw-lock {$first}", $display);
+        }
+        $this->assertNull($this->registry->findSource($second));
+        $this->assertDirectoryDoesNotExist($this->paths->sourceDir($second));
+        try {
+            $this->registry->createSource($second, null);
+            $this->fail('druhý otevřený zdroj');
+        } catch (SourceLimitReached $e) {
+            $this->assertSame([$first->code(), $second->code()], [$e->openCode, $e->refusedCode]);
+        }
+
+        // Otevřený zdroj sám další snímek přijme.
+        [$exit, $display] = $this->runLoad($this->writePackage($this->simplePackage($first)));
+        $this->assertSame(0, $exit, $display);
+
+        // Po zamčení prvního druhý vznikne.
+        $this->lockSource($first);
+        [$exit, $display] = $this->runLoad($package);
+        $this->assertSame(0, $exit, $display);
+        $this->assertSame('open', $this->sourceRow($second)['state']);
+        $this->assertNotNull($this->activeSnapshot($second));
     }
 
     public function testPackageFromThePackerIsLoadedReadOnly(): void
@@ -249,6 +286,8 @@ class RawLoadCommandTest extends RawLayerTestCase
             $this->assertSame(SnapshotState::Failed->value, $failed['state'], $label);
             $this->assertFalse($this->admin->databaseExists($this->rawDatabase((int) $failed['id'])), $label);
             $this->assertFalse($this->admin->userExists($this->loaderUser((int) $failed['id'])), "{$label}: dočasný účet je pryč");
+            // Další pokus zakládá nový zdroj — ten předchozí musí být zamčený (D75).
+            $this->lockSource($code);
         }
 
         $this->assertSame($victimRows, (int) $victim->connection()->query('SELECT COUNT(*) FROM `items`')->fetchSingle());
@@ -264,6 +303,9 @@ class RawLoadCommandTest extends RawLayerTestCase
                 new RawPackageBuilder($attack . RawPackageBuilder::simpleSql(), ['items'], $code->kind, $code->id),
             ));
             $this->assertFileDoesNotExist($marker, 'příkaz klienta ve vstupu se nesmí spustit');
+            // Balík se musel dostat až ke klientovi databáze, ne skončit na pravidle D75.
+            $this->assertNotNull($this->registry->findSource($code), 'zdroj převodu vznikl');
+            $this->lockSource($code);
         }
     }
 

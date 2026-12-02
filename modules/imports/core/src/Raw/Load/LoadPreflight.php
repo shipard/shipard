@@ -8,6 +8,7 @@ use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Module\Imports\Core\Raw\Package\PackageManifest;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
+use Shipard\Module\Imports\Core\Raw\SourceLimitReached;
 use Shipard\Module\Imports\Core\Raw\SourceState;
 
 /**
@@ -43,7 +44,7 @@ final class LoadPreflight
 
     /**
      * Zdroj převodu podle manifestu a jeho aktivní snímek; zamčený zdroj
-     * snímek nepřijme.
+     * snímek nepřijme a nový zdroj vedle jiného otevřeného nevznikne.
      *
      * @return array{source: array<string, mixed>|null, active: array<string, mixed>|null}
      * @throws RawLoadRefused
@@ -52,6 +53,12 @@ final class LoadPreflight
     {
         $source = $this->registry->findSource($code);
         if ($source === null) {
+            // Nový zdroj převodu vedle otevřeného nevznikne (#185 D75).
+            try {
+                $this->registry->refuseSecondOpenSource($code);
+            } catch (SourceLimitReached $e) {
+                throw new RawLoadRefused($e->getMessage());
+            }
             return ['source' => null, 'active' => null];
         }
         $this->refuseLocked($source, $code);

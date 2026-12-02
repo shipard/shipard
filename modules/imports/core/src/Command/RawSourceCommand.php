@@ -8,6 +8,7 @@ use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Server\MainConfigFile;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
+use Shipard\Module\Imports\Core\Raw\SourceLimitReached;
 use Shipard\Module\Imports\Core\Raw\SourceState;
 use Shipard\Module\Imports\Core\Transport\ImportSourceSettings;
 use Shipard\Module\Imports\Core\Transport\PairingResolver;
@@ -227,6 +228,15 @@ class RawSourceCommand extends RawCommand
         $source = $registry->findSource($code);
         if ($source !== null && (string) $source['state'] === SourceState::Locked->value) {
             return $this->fail($output, "Source {$code} is locked — it accepts no further snapshot, so there is nothing to pair.");
+        }
+        if ($source === null) {
+            // Párování by zdroj převodu založilo — vedle jiného otevřeného
+            // nevznikne (#185 D75); `main.json` se proto ani nezapíše.
+            try {
+                $registry->refuseSecondOpenSource($code);
+            } catch (SourceLimitReached $e) {
+                return $this->fail($output, $e->getMessage());
+            }
         }
 
         try {

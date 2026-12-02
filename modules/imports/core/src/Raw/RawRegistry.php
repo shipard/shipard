@@ -30,9 +30,44 @@ final class RawRegistry
         return $this->db->fetchRow('SELECT * FROM [' . self::SOURCES . '] WHERE [code] = %s', $code->code());
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Jiný otevřený zdroj převodu než `$code` — brání založení dalšího
+     * (#185 D75). Zamčený zdroj nebrání.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function otherOpenSource(SourceCode $code): ?array
+    {
+        return $this->db->fetchRow(
+            'SELECT * FROM [' . self::SOURCES . '] WHERE [state] = %s AND [code] != %s ORDER BY [code] LIMIT 1',
+            SourceState::Open->value,
+            $code->code(),
+        );
+    }
+
+    /**
+     * Totéž jako výjimka — pro kontrolu dřív, než volající cokoli zapíše.
+     *
+     * @throws SourceLimitReached
+     */
+    public function refuseSecondOpenSource(SourceCode $code): void
+    {
+        $open = $this->otherOpenSource($code);
+        if ($open !== null) {
+            throw new SourceLimitReached((string) $open['code'], $code->code());
+        }
+    }
+
+    /**
+     * Založí otevřený zdroj převodu. Zdroj dat smí mít nejvýš jeden
+     * otevřený zdroj převodu (#185 D75).
+     *
+     * @return array<string, mixed>
+     * @throws SourceLimitReached ve zdroji dat je jiný otevřený zdroj převodu
+     */
     public function createSource(SourceCode $code, ?string $name): array
     {
+        $this->refuseSecondOpenSource($code);
         $now = new \DateTimeImmutable();
         $this->db->insertRow(self::SOURCES, [
             'code' => $code->code(),
