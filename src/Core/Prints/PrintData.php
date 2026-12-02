@@ -45,7 +45,8 @@ final class PrintData implements \JsonSerializable
      *        Šablona ji vkládá do stylů, proto obálka jiný tvar nepřijme.
      * @param array<string, string> $texts Uživatelské texty na tiscích (#90
      *        D50): slot (`PrintTextSlot`) → hotové HTML pro stránku tisku,
-     *        u e-mailových slotů prostý text. Slot bez textu v mapě není.
+     *        u předmětu e-mailu prostý text, u těla e-mailu Markdown (#192
+     *        D10). Slot bez textu v mapě není.
      * @param list<string> $footerContacts Zapnuté kontakty v zápatí — hodnoty
      *        z `FOOTER_CONTACTS`; obálka je drží v pořadí výčtu a bez
      *        opakování. Tiskne se jen zapnutý a ve snapshotu vyplněný údaj.

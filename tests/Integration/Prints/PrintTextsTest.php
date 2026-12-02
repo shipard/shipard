@@ -68,6 +68,8 @@ class PrintTextsTest extends IntegrationTestCase
             'name'         => 'IT text',
             'slot'         => 'afterRows',
             'text'         => $text,
+            // Řádek mimo dokument: bez formátu by ho `ds-upgrade` převáděl (#192 D15).
+            'text_format'  => 'markdown',
             'order_pos'    => 0,
             'docState'     => 40,
             'docStateMain' => 2,

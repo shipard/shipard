@@ -86,6 +86,8 @@
             "group": "message"
         },
         {
+            // Text zprávy ve formátu podle `body_format`. Jméno sloupce je
+            // z doby, kdy tělo bylo jen prostý text.
             "id": "body_text",
             "name": "Body",
             "name:cs": "Tělo",
@@ -93,6 +95,21 @@
             "type": "text",
             "nullable": true,
             "group": "message"
+        },
+        {
+            // `text` | `markdown` (#192 D10) — SentMessageStore::BODY_FORMAT_*.
+            // Zpráva odeslaná od záznamu je Markdown: ven jde s HTML částí
+            // a detail ji kreslí formátovanou. Výchozí `text` nesou starší
+            // a převzaté zprávy (import formát neposílá).
+            "id": "body_format",
+            "name": "Body format",
+            "name:cs": "Formát těla",
+            "name:en": "Body format",
+            "type": "varchar",
+            "length": 10,
+            "nullable": false,
+            "default": "text",
+            "system": true
         },
         {
             "id": "email_from",

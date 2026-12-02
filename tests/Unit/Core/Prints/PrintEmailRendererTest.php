@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Shipard\Tests\Unit\Core\Prints;
 
 use PHPUnit\Framework\TestCase;
+use Shipard\Core\Markdown\MarkdownEscaper;
+use Shipard\Core\Markdown\MarkdownProfile;
+use Shipard\Core\Markdown\MarkdownRenderer;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Prints\PrintCatalogLoader;
 use Shipard\Core\Prints\PrintData;
@@ -16,7 +19,9 @@ use Shipard\Core\Prints\Twig\PrintTwigFactory;
 
 /**
  * Předmět a tělo e-mailu k tisku (#90 D37) — sdílené šablony dokladů
- * z repozitáře nad fixture `PrintData`, ve všech jazycích tisku.
+ * z repozitáře nad fixture `PrintData`, ve všech jazycích tisku. Tělo je
+ * Markdown (#192 D10): vypsané hodnoty a texty katalogu jsou escapované,
+ * textová část zprávy je tentýž text bez zpětných lomítek.
  */
 class PrintEmailRendererTest extends TestCase
 {
@@ -76,15 +81,40 @@ class PrintEmailRendererTest extends TestCase
         $email = self::render(self::printData());
 
         $this->assertSame('Faktura – daňový doklad IT-PRINT-INV — Tiskárna Vzorová s.r.o.', $email->subject);
-        // Částky a data formátují filtry tisku (nedělitelné mezery).
+        // Částky a data formátují filtry tisku (nedělitelné mezery). Tělo je
+        // Markdown: interpunkce vypsaných textů je escapovaná, takže tečka
+        // za číslem nezačne seznam a pomlčka odrážku.
+        $body = str_replace(self::NBSP, ' ', $email->body);
+        $this->assertSame(
+            "Dobrý den\\,\n\n"
+            . "v příloze najdete doklad\\: Faktura – daňový doklad IT\\-PRINT\\-INV\\.\n\n"
+            . "Částka k úhradě\\: 810\\,80 EUR\n"
+            . "Datum splatnosti\\: 14\\. 10\\. 2026\n\n"
+            . "S pozdravem\nTiskárna Vzorová s\\.r\\.o\\.\n",
+            $body,
+        );
+        // Textová část zprávy = tělo bez zpětných lomítek.
         $this->assertSame(
             "Dobrý den,\n\n"
             . "v příloze najdete doklad: Faktura – daňový doklad IT-PRINT-INV.\n\n"
             . "Částka k úhradě: 810,80 EUR\n"
             . "Datum splatnosti: 14. 10. 2026\n\n"
             . "S pozdravem\nTiskárna Vzorová s.r.o.\n",
-            str_replace(self::NBSP, ' ', $email->body),
+            MarkdownEscaper::unescape($body),
         );
+    }
+
+    public function testDefaultBodyRendersAsParagraphsWithLineBreaks(): void
+    {
+        $html = (new MarkdownRenderer())->toHtml(self::render(self::printData())->body, MarkdownProfile::Email);
+
+        // Jeden konec řádku je nový řádek (D4), prázdný řádek dělí odstavce;
+        // datum s tečkou není číslovaný seznam.
+        $this->assertStringContainsString('<p>Dobrý den,</p>', $html);
+        $this->assertMatchesRegularExpression('~<p>Částka k úhradě: [^<]+<br />\s*Datum splatnosti: [^<]+</p>~u', $html);
+        $this->assertMatchesRegularExpression('~<p>S pozdravem<br />\s*Tiskárna Vzorová s\.r\.o\.</p>~u', $html);
+        $this->assertStringNotContainsString('<ol', $html);
+        $this->assertStringNotContainsString('<ul', $html);
     }
 
     public function testEveryPrintLanguageHasItsOwnTexts(): void
@@ -93,7 +123,7 @@ class PrintEmailRendererTest extends TestCase
         foreach (PrintLanguageResolver::LANGUAGES as $language) {
             $email = self::render(self::printData($language));
 
-            $greetings[$language] = strtok($email->body, "\n");
+            $greetings[$language] = MarkdownEscaper::unescape((string) strtok($email->body, "\n"));
             $this->assertStringNotContainsString('email.', $email->subject . $email->body, "{$language}: nepřeložený klíč");
         }
 
@@ -128,15 +158,41 @@ class PrintEmailRendererTest extends TestCase
         $this->assertStringEndsWith('Firma s.r.o. Bcc: nekdo@jinde.example', $email->subject);
     }
 
-    public function testPlainTextIsNotHtmlEscaped(): void
+    public function testSubjectIsPlainTextAndBodyEscapesValuesForMarkdown(): void
     {
         $email = self::render(self::printData(modify: static function (array $envelope): array {
-            $envelope['data']['supplier']['name'] = 'Novák & syn <obchod>';
+            $envelope['data']['supplier']['name'] = 'Novák & syn <obchod> *Hvězda* _x_';
             return $envelope;
         }));
 
-        $this->assertStringEndsWith('— Novák & syn <obchod>', $email->subject);
-        $this->assertStringContainsString("S pozdravem\nNovák & syn <obchod>\n", $email->body);
+        // Předmět je prostý text — nic se neescapuje, ani pro HTML.
+        $this->assertStringEndsWith('— Novák & syn <obchod> *Hvězda* _x_', $email->subject);
+
+        // V těle je název escapovaný pro Markdown: hvězdička zůstane
+        // hvězdičkou a `<obchod>` textem, ne značkou.
+        $this->assertStringContainsString(
+            "S pozdravem\nNovák \\& syn \\<obchod\\> \\*Hvězda\\* \\_x\\_\n",
+            $email->body,
+        );
+        $html = (new MarkdownRenderer())->toHtml($email->body, MarkdownProfile::Email);
+        $this->assertStringContainsString('Novák &amp; syn &lt;obchod&gt; *Hvězda* _x_', $html);
+        $this->assertStringNotContainsString('<em>', $html);
+        $this->assertStringContainsString(
+            "S pozdravem\nNovák & syn <obchod> *Hvězda* _x_\n",
+            MarkdownEscaper::unescape($email->body),
+        );
+    }
+
+    public function testValueWithLineBreakStaysOneParagraph(): void
+    {
+        // Víceřádková hodnota (název s koncem řádku) dá tvrdé zalomení;
+        // mezery na konci řádku tělo nenese, D4 ho vykreslí stejně.
+        $email = self::render(self::printData(modify: static function (array $envelope): array {
+            $envelope['data']['supplier']['name'] = "Firma s.r.o.\r\n    odštěpný závod";
+            return $envelope;
+        }));
+
+        $this->assertStringEndsWith("S pozdravem\nFirma s\\.r\\.o\\.\nodštěpný závod\n", $email->body);
     }
 
     // ── uživatelské texty (#90 D49) ─────────────────────────────────────────
@@ -214,7 +270,7 @@ class PrintEmailRendererTest extends TestCase
         $email = self::render(self::printData(), new ModulePathResolver([$this->tmpDir]));
 
         $this->assertSame('Vyúčtování IT-PRINT-INV', $email->subject);
-        $this->assertStringStartsWith('Dobrý den,', $email->body, 'tělo zůstává sdílené');
+        $this->assertStringStartsWith('Dobrý den\\,', $email->body, 'tělo zůstává sdílené');
     }
 
     public function testPrintWithoutEmailTemplatesIsDeclarationError(): void

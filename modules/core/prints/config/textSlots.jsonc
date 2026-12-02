@@ -11,8 +11,10 @@
     //
     // Atributy:
     //   description: kde se text objeví — nápověda pod polem ve formuláři
-    //   kind:        "html" = text do stránky tisku (Markdown + proměnné),
-    //                "text" = e-mail (prostý text + proměnné)
+    //   kind:        "html" = text do stránky tisku, "text" = e-mail.
+    //                Formát textu z něj neplyne (#192 D10): Markdown
+    //                + proměnné je všude kromě Předmětu e-mailu, který je
+    //                prostý text + proměnné — říká to PrintTextSlot::isMarkdown().
 
     "header": {
         "name": "Start of the document",

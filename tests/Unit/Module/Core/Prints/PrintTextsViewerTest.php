@@ -13,9 +13,12 @@ class PrintTextsViewerTest extends TestCase
 {
     use PrintTextConfigFixture;
 
-    private function viewer(): PrintTextsViewer
+    /** @param ?array<string, mixed> $record Záznam, který vrátí načtení detailu. */
+    private function viewer(?array $record = null): PrintTextsViewer
     {
-        $viewer = new PrintTextsViewer($this->createStub(DataSourceConnection::class), 'core_prints_texts');
+        $db = $this->createStub(DataSourceConnection::class);
+        $db->method('fetchRow')->willReturn($record);
+        $viewer = new PrintTextsViewer($db, 'core_prints_texts');
         // Katalog textů vieweru v češtině — bez něj viewer vrací anglický fallback.
         $viewer->setConfig($this->config([
             'core.prints.viewerDetailLabels' => ['texts' => [
@@ -89,5 +92,48 @@ class PrintTextsViewerTest extends TestCase
         $this->assertSame('Všechny tisky', $row['t2']['text']);
         $this->assertNull($row['t3']);
         $this->assertSame('concept', $row['stateStyle']);
+    }
+
+    /** @return array<string, mixed> */
+    private static function record(string $slot, string $text): array
+    {
+        return [
+            'id' => 6, 'name' => 'Dovolená', 'slot' => $slot, 'text' => $text, 'note' => 'do konce srpna',
+            'prints' => null, 'doc_types' => null, 'number_series' => null, 'language' => null,
+            'valid_from' => null, 'valid_to' => null, 'order_pos' => 0, 'docState' => 40,
+        ];
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function markdownSlots(): iterable
+    {
+        yield 'stránka tisku' => ['footer'];
+        yield 'text e-mailu'  => ['emailBody'];
+    }
+
+    #[DataProvider('markdownSlots')]
+    public function testDetailShowsMarkdownTextFormatted(string $slot): void
+    {
+        $text    = "## Dovolená\n\nDoklad {{ data.document.number }} vyřídíme **po 1. 9.**";
+        $content = $this->viewer(self::record($slot, $text))->renderDetail(6)['tabs'][0]['content'];
+
+        $this->assertSame('composite', $content['type']);
+        $this->assertSame(['properties', 'heading', 'markdown'], array_column($content['blocks'], 'type'));
+        // Text je šablona — značky Twig se zvýrazní jako v editoru (#192 D16).
+        $this->assertSame(['type' => 'markdown', 'text' => $text, 'template' => true], $content['blocks'][2]);
+        // Zdrojový Markdown se mezi vlastnostmi neopakuje; poznámka zůstává.
+        $values = array_column($content['blocks'][0]['groups'][0]['items'], 'value');
+        $this->assertNotContains($text, $values);
+        $this->assertContains('do konce srpna', $values);
+    }
+
+    public function testDetailOfEmailSubjectKeepsPlainText(): void
+    {
+        $text    = 'Faktura {{ data.document.number }} *';
+        $content = $this->viewer(self::record('emailSubject', $text))->renderDetail(6)['tabs'][0]['content'];
+
+        // Předmět je prostý text — hvězdička není formátování.
+        $this->assertSame('properties', $content['type']);
+        $this->assertContains($text, array_column($content['groups'][0]['items'], 'value'));
     }
 }

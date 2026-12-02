@@ -68,15 +68,32 @@
             "group": "text"
         },
         {
-            // Markdown + proměnné Twigu (sloty do stránky tisku), nebo
-            // prostý text + proměnné (e-mailové sloty) — #90 D50.
+            // Markdown + proměnné Twigu (#90 D50, #192 D10, D16) — sloty do
+            // stránky tisku i Text e-mailu. Výjimka je slot Předmět e-mailu:
+            // prostý text + proměnné (formulář mu dává obyčejné pole).
             "id": "text",
             "name": "Text",
             "name:cs": "Text",
             "name:en": "Text",
             "type": "text",
+            "format": "markdownTemplate",
             "nullable": false,
             "group": "text"
+        },
+        {
+            // V jakém formátu je `text` uložený (#192 D15). `markdown` píše
+            // PrintTextDocument při každém uložení; NULL = řádek z doby před
+            // editorem, který `ds-upgrade` teprve převede
+            // (PrintTextsMarkdownConversion — Text e-mailu byl prostý text).
+            // Převod řídí jen tenhle sloupec, nikdy obsah textu.
+            "id": "text_format",
+            "name": "Text format",
+            "name:cs": "Formát textu",
+            "name:en": "Text format",
+            "type": "varchar",
+            "length": 10,
+            "nullable": true,
+            "system": true
         },
         {
             "id": "note",

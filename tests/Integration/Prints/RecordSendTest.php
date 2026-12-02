@@ -351,7 +351,9 @@ class RecordSendTest extends IntegrationTestCase
 
         $this->assertSame('sk', $message['language']);
         $this->assertStringStartsWith('Faktúra – daňový doklad IT-PRINT-INV', (string) $message['subject']);
-        $this->assertStringStartsWith('Dobrý deň,', (string) $message['body_text']);
+        // Tělo je Markdown s escapovanými texty (#192 D10).
+        $this->assertStringStartsWith('Dobrý deň\\,', (string) $message['body_text']);
+        $this->assertSame('markdown', $message['body_format']);
 
         $print = $this->messageAttachments($result->sentMessageId)[0];
         $this->assertStringContainsString(
@@ -376,8 +378,10 @@ class RecordSendTest extends IntegrationTestCase
             'emailSubject' => 'Vaše faktura {{ data.document.number }}',
             'emailBody'    => "Dobrý den,\n\nfaktura {{ data.document.number }} je splatná {{ data.dates.due|date }}.",
         ] as $slot => $text) {
+            // Řádek mimo dokument: formát textu nastavit, jinak by ho další
+            // `ds-upgrade` převedl jako prostý text (#192 D15).
             $dibi->insert(self::TEXTS_TABLE, [
-                'name' => 'IT e-mail', 'slot' => $slot, 'text' => $text,
+                'name' => 'IT e-mail', 'slot' => $slot, 'text' => $text, 'text_format' => 'markdown',
                 'prints' => json_encode([self::PRINT_ID]), 'order_pos' => 0,
                 'docState' => 40, 'docStateMain' => 2,
             ])->execute();
@@ -387,7 +391,9 @@ class RecordSendTest extends IntegrationTestCase
         $draft = $this->service->prepare($this->request($headId))->toArray();
 
         $this->assertSame('Vaše faktura IT-PRINT-INV', $draft['subject']);
-        $this->assertStringStartsWith("Dobrý den,\n\nfaktura IT-PRINT-INV je splatná ", $draft['body']);
+        // Text napsal uživatel (čárka zůstává), číslo dokladu je hodnota —
+        // v těle e-mailu escapovaná pro Markdown.
+        $this->assertStringStartsWith("Dobrý den,\n\nfaktura IT\\-PRINT\\-INV je splatná ", $draft['body']);
         $this->assertStringNotContainsString('{{', $draft['body']);
     }
 

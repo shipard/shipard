@@ -89,12 +89,78 @@ class SentMessageTransportTest extends TestCase
         $this->assertSame('fakturace@firma.example', $message->from);
         $this->assertSame('Naše firma s.r.o.', $message->fromName);
         $this->assertSame("Dobrý den,\nv příloze posíláme fakturu.", $message->bodyText);
+        // Zpráva bez formátu těla (starší, převzatá) je prostý text — bez HTML části.
+        $this->assertNull($message->bodyHtml);
         // Přílohy = přílohy zprávy, ne záznamu.
         $this->assertSame([101, 102], $message->attachments);
         $this->assertSame(12, $message->recipientPersonId);
         $this->assertSame('core.mail', $message->sourceModule);
         $this->assertSame('sentMessage:7', $message->sourceRef);
         $this->assertSame(MailOutboxService::PRIORITY_HIGH, $message->priority);
+    }
+
+    public function testTextBodyGoesOutUnchangedAndWithoutHtml(): void
+    {
+        // Prostý text se zpětným lomítkem a hvězdičkami: nic se nepřevádí.
+        $body = "Cesta C:\\data\\*.pdf\n**není** tučně";
+        $this->store->method('get')->willReturn($this->message(['body_text' => $body, 'body_format' => 'text']));
+
+        $this->transport()->dispatch(7, false);
+
+        $this->assertSame($body, $this->enqueued[0]->bodyText);
+        $this->assertNull($this->enqueued[0]->bodyHtml);
+    }
+
+    public function testMarkdownBodyGoesOutAsHtmlAndPlainTextPart(): void
+    {
+        $body = "Dobrý den\\,\n\nposíláme **fakturu** 2260011 se splatností 14\\. 10\\. 2026\\.\n"
+            . "Firma \\*Hvězda\\* s\\.r\\.o\\.\n\n- první\n- druhá";
+        $this->store->method('get')->willReturn($this->message(['body_text' => $body, 'body_format' => 'markdown']));
+
+        $this->transport()->dispatch(7, false);
+        $message = $this->enqueued[0];
+
+        // Textová část: tentýž text bez zpětných lomítek před interpunkcí;
+        // formátování, které napsal uživatel, zůstává čitelné.
+        $this->assertSame(
+            "Dobrý den,\n\nposíláme **fakturu** 2260011 se splatností 14. 10. 2026.\nFirma *Hvězda* s.r.o.\n\n- první\n- druhá",
+            $message->bodyText,
+        );
+
+        // HTML část: celý dokument s inline styly.
+        $html = (string) $message->bodyHtml;
+        $this->assertStringStartsWith('<!DOCTYPE html>', $html);
+        $this->assertStringContainsString('<strong>fakturu</strong>', $html);
+        $this->assertStringContainsString('14. 10. 2026.<br', $html);
+        $this->assertStringContainsString('Firma *Hvězda* s.r.o.', $html);
+        $this->assertMatchesRegularExpression('~<ul style="[^"]+">\s*<li style="[^"]+">první</li>~u', $html);
+        $this->assertStringNotContainsString('<ol', $html);
+        $this->assertStringNotContainsString('\\', $html);
+    }
+
+    public function testResendOfMarkdownMessageBuildsTheSameParts(): void
+    {
+        $this->store->method('get')->willReturn($this->message([
+            'body_text' => 'Posíláme **fakturu**\\.', 'body_format' => 'markdown',
+        ]));
+
+        $this->transport()->resend(7, false);
+
+        $this->assertSame('Posíláme **fakturu**.', $this->enqueued[0]->bodyText);
+        $this->assertStringContainsString('<strong>fakturu</strong>.', (string) $this->enqueued[0]->bodyHtml);
+    }
+
+    public function testTooLongHtmlPartIsLeftOut(): void
+    {
+        // Sloupec fronty unese 64 kB — delší HTML by databáze odmítla.
+        // Zpráva pak odchází jen s textovou částí.
+        $body = str_repeat("řádek s **tučným** textem\n\n", 1500);
+        $this->store->method('get')->willReturn($this->message(['body_text' => $body, 'body_format' => 'markdown']));
+
+        $this->transport()->dispatch(7, false);
+
+        $this->assertNull($this->enqueued[0]->bodyHtml);
+        $this->assertSame($body, $this->enqueued[0]->bodyText);
     }
 
     public function testDispatchWithoutSendNowOnlyQueues(): void

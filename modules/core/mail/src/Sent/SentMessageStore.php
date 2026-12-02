@@ -33,6 +33,13 @@ class SentMessageStore
 
     public const CHANNEL_EMAIL = 'email';
 
+    /**
+     * Formát těla zprávy (`body_format`, #192 D10): prostý text (výchozí —
+     * starší a převzaté zprávy), nebo Markdown (zprávy odeslané od záznamu).
+     */
+    public const BODY_FORMAT_TEXT     = 'text';
+    public const BODY_FORMAT_MARKDOWN = 'markdown';
+
     /** `send_trigger` zprávy převzaté ze starého systému (#104 D2). */
     public const TRIGGER_IMPORT = 'import';
 

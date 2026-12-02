@@ -198,12 +198,54 @@ class SentMessagesViewerTest extends TestCase
         $this->assertSame(['text', 'heading', 'attachment-grid', 'properties'], $types);
         // Tělo je prostý text — blok `text` ho nese beze změny, frontend ho vkládá jako text (#137 D30).
         $this->assertStringContainsString('<b>v příloze</b>', $content['blocks'][0]['text']);
+        $this->assertSame(['type' => 'text', 'text' => "Dobrý den,\n<b>v příloze</b> posíláme fakturu."], $content['blocks'][0]);
         $this->assertSame('faktura-2260011.pdf', $content['blocks'][2]['attachments'][0]['name']);
 
         $this->assertSame([
             'table' => 'docs_core_heads', 'mode' => 'edit', 'id' => 55,
         ], $detail['actions'][0]['target']);
         $this->assertSame('open_form', $detail['actions'][0]['kind']);
+    }
+
+    public function testBodyBlockFollowsBodyFormat(): void
+    {
+        $body  = "Dobrý den\\,\n\nposíláme **fakturu**.";
+        $block = fn (array $overrides): array => $this->viewer($this->record(['body_text' => $body] + $overrides))
+            ->renderDetail(7)['tabs'][0]['content']['blocks'][0];
+
+        // Zpráva odeslaná od záznamu je Markdown (#192 D10) — kreslí se formátovaná.
+        $this->assertSame(['type' => 'markdown', 'text' => $body], $block(['body_format' => 'markdown']));
+        // Starší a převzatá zpráva, i řádek bez sloupce, zůstává prostým textem.
+        $this->assertSame('text', $block(['body_format' => 'text'])['type']);
+        $this->assertSame('text', $block([])['type']);
+    }
+
+    public function testFormShowsMarkdownBodyInReadOnlyEditor(): void
+    {
+        $form = new SentMessagesForm('core_mail_sent_messages');
+        $form->setConfig($this->config());
+
+        $body = static function (array $record) use ($form): FormElement {
+            foreach ($form->buildFormDefinition($record, true)->tabs[0]->sections as $section) {
+                foreach ($section->columns as $column) {
+                    foreach ($column->elements as $element) {
+                        if ($element->column === 'body_text') {
+                            return $element;
+                        }
+                    }
+                }
+            }
+            throw new \LogicException('body_text not in the form');
+        };
+
+        $markdown = $body($this->record(['body_format' => 'markdown']));
+        $this->assertSame('markdown', $markdown->inputType);
+        $this->assertTrue($markdown->readOnly);
+        // Tělo zprávy není šablona — složené závorky jsou obyčejný text.
+        $this->assertFalse($markdown->template);
+
+        $this->assertSame('textarea', $body($this->record())->inputType);
+        $this->assertSame('textarea', $body($this->record(['body_format' => 'text']))->inputType);
     }
 
     public function testMessageWithoutRecordHasNoLinkAction(): void

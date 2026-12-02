@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Core\Prints;
 
 use Shipard\Core\Document\DocStateConfig;
+use Shipard\Core\Prints\Texts\PrintTextSlot;
 use Shipard\Core\Viewer\TableViewer;
 
 /**
@@ -111,9 +112,17 @@ class PrintTextsViewer extends TableViewer
         $choices = $this->choices();
         $slot    = (string) ($record['slot'] ?? '');
 
+        // Text v Markdownu (#192 D9) se kreslí formátovaný ve vlastním bloku
+        // pod vlastnostmi; prostý text (předmět e-mailu) zůstává položkou.
+        // Neznámé umístění se bere jako Markdown — tak se i tiskne.
+        $body       = (string) ($record['text'] ?? '');
+        $isMarkdown = PrintTextSlot::tryFrom($slot)?->isMarkdown() ?? true;
+
         $text = [];
         $this->addItem($text, $this->columnLabel('slot', 'Placement'), $choices->slotName($slot));
-        $this->addItem($text, $this->columnLabel('text', 'Text'), $record['text'] ?? null);
+        if (!$isMarkdown) {
+            $this->addItem($text, $this->columnLabel('text', 'Text'), $body);
+        }
         $this->addItem($text, $this->columnLabel('note', 'Note'), $record['note'] ?? null);
 
         $printIds  = array_map('strval', self::listValue($record['prints'] ?? null));
@@ -150,15 +159,25 @@ class PrintTextsViewer extends TableViewer
                 : $this->text('notValid', 'Not valid'),
         );
 
+        $properties = [
+            'type'   => 'properties',
+            'groups' => [
+                ['title' => $this->text('groupText', 'Text'), 'items' => $text, 'wide' => true],
+                ['title' => $this->text('groupTarget', 'Where the text is used'), 'items' => $target],
+                ['title' => $this->sharedText('groupValidity', 'Validity'), 'items' => $validity],
+            ],
+        ];
+
         return [[
             'id'      => 'overview',
             'label'   => $this->defaultOverviewLabel(),
-            'content' => [
-                'type'   => 'properties',
-                'groups' => [
-                    ['title' => $this->text('groupText', 'Text'), 'items' => $text, 'wide' => true],
-                    ['title' => $this->text('groupTarget', 'Where the text is used'), 'items' => $target],
-                    ['title' => $this->sharedText('groupValidity', 'Validity'), 'items' => $validity],
+            'content' => !$isMarkdown || trim($body) === '' ? $properties : [
+                'type'   => 'composite',
+                'blocks' => [
+                    $properties,
+                    ['type' => 'heading', 'text' => $this->columnLabel('text', 'Text')],
+                    // Text je šablona: značky Twig se zvýrazní jako v editoru (D16).
+                    ['type' => 'markdown', 'text' => $body, 'template' => true],
                 ],
             ],
         ]];

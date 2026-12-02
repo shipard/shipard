@@ -10,8 +10,9 @@ odeslání záznamu (kdo, komu, s čím): [`../prints.md`](../prints.md) §9.
 
 Obsah a transport jsou dvě věci:
 
-- **Zpráva** (`core_mail_sent_messages`) drží **obsah** — předmět, tělo,
-  odesílatele, příjemce, přílohy — a vazbu na záznam, ke kterému patří.
+- **Zpráva** (`core_mail_sent_messages`) drží **obsah** — předmět, tělo
+  a jeho formát, odesílatele, příjemce, přílohy — a vazbu na záznam, ke
+  kterému patří.
 - **Fronta** (`core_mail_outbox`) zprávu **doručuje** a nic si nepamatuje
   navždy: řádky a log pokusů uklízí provozovatel.
 
@@ -58,6 +59,24 @@ Služba odeslání přílohy zakládá přes `AttachmentService` **bez guardů**
 **přílohy zprávy** (v pořadí vzniku: PDF tisku první), `sourceModule:
 core.mail`, `sourceRef: sentMessage:<id>` — a zařadí ji do fronty. Zpráva
 dostane `transport_state = queued` a `last_outbox_id`.
+
+**Tělo podle formátu (#192 D10).** Sloupec `body_format` říká, co je
+v `body_text`:
+
+| `body_format` | Kdo ho zapisuje | Co jde do fronty |
+|---|---|---|
+| `markdown` | `RecordSendService::send()` — zpráva odeslaná od záznamu (šablona tisku, text slotu, úprava v dialogu Odeslat) | **HTML část** `MarkdownEmailHtml::document()` (celý dokument s inline styly) + **textová část** `MarkdownEscaper::unescape()` — tentýž Markdown bez zpětných lomítek před interpunkcí |
+| `text` (výchozí) | starší zprávy, import (formát neposílá) | jen textová část, beze změny |
+
+Uložené tělo v Markdownu nese zpětná lomítka escapovaných hodnot
+(`14\. 10\. 2026`, [`../prints.md`](../prints.md) §5) — do prostého textu
+nepatří, proto je textová část dostane odstraněná; formátování, které
+napsal uživatel, v ní zůstává jako značky. Části se skládají při **každém**
+zařazení do fronty, tedy i při Odeslat znovu — zpráva sama HTML nenese.
+HTML delší než `SentMessageTransport::HTML_LIMIT` (60 kB) se vynechá
+a zpráva odejde jen s textovou částí (sloupec fronty `body_html` je `text`;
+událost jde do logu). Řádek bez sloupce (zdroj dat před `ds-upgrade`) se
+bere jako `text`.
 
 `enqueue()` + `attempt()` jsou zvlášť pro volajícího s vlastní transakcí:
 řádek fronty vzniká uvnitř ní, okamžitý pokus o odeslání až po commitu.
@@ -135,8 +154,11 @@ Práva: `guardTable()` na tabulku Odeslané pošty a zápis přes
   není): datum, osoba a adresy příjemce, předmět, popisek záznamu
   (`target_label`, snapshot z doby odeslání), stav transportu a štítek
   pojistky. Bez akce Přidat. Detail má akci **Otevřít záznam**
-  (`open_form` na cílový záznam).
+  (`open_form` na cílový záznam). Tělo kreslí podle `body_format`: blok
+  `markdown` (formátovaný text), jinak `text`.
 - **Formulář zprávy** (`SentMessagesForm`) — všechna pole jen pro čtení;
+  tělo v Markdownu ukazuje editor jen ke čtení (prvek `markdown`), prostý
+  text `textarea`;
   stavová lišta nabízí Archivovat / Smazat / Obnovit. Komponenta
   `sentMessageTransport` (`SentMessageTransport.svelte`) ukazuje stav
   transportu, čas a počet odeslání, poslední chybu, historii pokusů
@@ -193,7 +215,7 @@ v `MUTABLE_COLUMNS`, takže i jeho změna je `immutable`.
 | `email_to` | ne | seznam adres (nebo text s čárkami); každá platná (`invalid_email`), bez duplicit, uloží se ve tvaru `AddressList`, celkem max 2000 (`too_long`); jiný typ `invalid` |
 | `email_cc` | ne | totéž; prázdné → NULL |
 | `subject` | ne | prázdné → „(bez předmětu)“; ořez na 500 |
-| `body_text` | ne | text (`invalid`); prázdné → NULL |
+| `body_text` | ne | text (`invalid`); prázdné → NULL. Vždy prostý text — `body_format` import neposílá a řádek dostane výchozí `text` |
 | `recipient_person` | ne | kladné celé (`invalid`), existující osoba (`not_found`) |
 | `target_table_id`, `target_row` | ne | obojí, nebo nic (`incomplete`); tabulka známá zdroji dat (`unknown_table`), řádek existuje (`not_found`) |
 | `target_label` | ne | ořez na 250 |

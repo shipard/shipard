@@ -26,11 +26,21 @@ class SentMessagesForm extends TableForm
             ? (new SentMessageTransportInfo($this->db, $this->config, $this->language))->describe($data)
             : null;
 
-        $basic = $this->tab('basic', 'Zpráva')
+        $builder = $this->tab('basic', 'Zpráva')
             ->section()
                 ->col()
-                    ->input('subject', readOnly: true)
-                    ->textarea('body_text', readOnly: true)
+                    ->input('subject', readOnly: true);
+
+        // Tělo v Markdownu (#192 D10) ukazuje editor jen ke čtení — zdrojový
+        // text nese zpětná lomítka escapovaných hodnot („14\. 10\. 2026“).
+        // Starší a převzatá zpráva je prostý text.
+        if (($data['body_format'] ?? null) === SentMessageStore::BODY_FORMAT_MARKDOWN) {
+            $builder->markdown('body_text', readOnly: true);
+        } else {
+            $builder->textarea('body_text', readOnly: true);
+        }
+
+        $basic = $builder
                     ->separator('Odesílatel a příjemci')
                     ->input('email_from', readOnly: true)
                     ->input('email_from_name', readOnly: true)

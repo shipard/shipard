@@ -264,7 +264,8 @@ class RecordSendServiceTest extends TestCase
         );
         $this->assertSame([['email' => 'fakturace@firma.example', 'source' => 'default']], $draft['allowedSenders']);
         $this->assertSame('Faktura – daňový doklad IT-PRINT-INV — Tiskárna Vzorová s.r.o.', $draft['subject']);
-        $this->assertStringStartsWith("Dobrý den,\n", $draft['body']);
+        // Tělo návrhu je Markdown s escapovanými texty (#192 D10).
+        $this->assertStringStartsWith("Dobrý den\\,\n", $draft['body']);
         $this->assertSame(['id' => 12, 'name' => 'Odběratel s.r.o.'], $draft['recipientPerson']);
         $this->assertSame('cs', $draft['language']);
         $this->assertTrue($draft['canSend']);
@@ -430,6 +431,7 @@ class RecordSendServiceTest extends TestCase
         $this->assertNull($message['email_from_name']);
         $this->assertSame('Vlastní předmět', $message['subject']);
         $this->assertSame('Vlastní text.', $message['body_text']);
+        $this->assertSame('markdown', $message['body_format']);
         $this->assertSame('en', $message['language']);
         $this->assertSame('en', $this->printRuns[0][3], 'PDF vzniká ve zvoleném jazyce');
     }

@@ -54,7 +54,25 @@ class PrintTextSlotTest extends TestCase
         ));
 
         $this->assertSame([PrintTextSlot::EmailSubject, PrintTextSlot::EmailBody], $email);
+        foreach (PrintTextSlot::cases() as $slot) {
+            $this->assertSame(!$slot->isEmail(), $slot->isPage(), $slot->value);
+        }
         // Čtyři jazyky tisku existují nezávisle na slotech — jen pojistka importu.
         $this->assertContains('cs', PrintLanguageResolver::LANGUAGES);
+    }
+
+    public function testEverySlotButTheSubjectIsMarkdown(): void
+    {
+        // Předmět e-mailu jde do hlavičky zprávy — prostý text. Tělo e-mailu
+        // je Markdown, ale ne stránka: na HTML se převádí až při odeslání
+        // (#192 D10).
+        $plain = array_values(array_filter(
+            PrintTextSlot::cases(),
+            static fn (PrintTextSlot $slot): bool => !$slot->isMarkdown(),
+        ));
+
+        $this->assertSame([PrintTextSlot::EmailSubject], $plain);
+        $this->assertTrue(PrintTextSlot::EmailBody->isMarkdown());
+        $this->assertFalse(PrintTextSlot::EmailBody->isPage());
     }
 }

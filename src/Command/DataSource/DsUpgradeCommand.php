@@ -39,6 +39,8 @@ use Shipard\Module\Core\Mail\MailRouterProvisioner;
 use Shipard\Module\Core\Mail\Preprocess\PreprocessRulesProvisioner;
 use Shipard\Module\Core\Units\UnitsProvisioner;
 use Shipard\Module\Docs\Core\BoundNumberSeriesProvisioner;
+use Shipard\Module\Core\Prints\PrintTextDocument;
+use Shipard\Module\Core\Prints\Upgrade\PrintTextsMarkdownConversion;
 use Shipard\Module\Docs\Core\NumberSeriesCodeBackfill;
 use Shipard\Module\Economy\WorkOrders\Upgrade\LegacyInvoicingAlertsCleanup;
 use Shipard\Module\Docs\Core\NumberSeriesProvisioner;
@@ -516,6 +518,12 @@ class DsUpgradeCommand extends Command
         // `economy.workorders.*` už žádný check nevrací a reconciler je sám
         // neuzavře. BEZPODMÍNEČNĚ jako doplnění kódů; idempotentní.
         $this->closeLegacyInvoicingAlerts($resolvedModules, $dsConnection, $output);
+
+        // Texty na tiscích z doby před editorem Markdownu (#192 D15): slot
+        // Text e-mailu byl prostý text a bez převodu by se začal číst jako
+        // Markdown. BEZPODMÍNEČNĚ; převedené řádky značí sloupec text_format,
+        // druhý běh nic nenajde.
+        $this->convertPrintTextsToMarkdown($resolvedModules, $dsConnection, $output);
 
         $secretsWarnings = DsSecretCipher::healthCheck($dsConfig);
         foreach ($secretsWarnings as $warning) {
@@ -1531,6 +1539,32 @@ class DsUpgradeCommand extends Command
         $resolved = (new LegacyInvoicingAlertsCleanup($dsConnection->getDibiConnection()))->run();
         if ($resolved > 0) {
             $output->writeln(sprintf('  [FIX]    legacy periodic invoicing alerts (economy.workorders.*) — resolved: %d', $resolved));
+        }
+    }
+
+    /**
+     * Převede texty na tiscích bez zapsaného formátu na Markdown (#192 D15)
+     * — viz komentář u volání v execute(). Řádek výpisu jen když se nějaký
+     * text e-mailu převedl.
+     *
+     * @param list<\Shipard\Core\Module\ModuleDefinition> $resolvedModules
+     */
+    private function convertPrintTextsToMarkdown(
+        array $resolvedModules,
+        DataSourceConnection $dsConnection,
+        OutputInterface $output,
+    ): void {
+        if (!$this->isModuleActive($resolvedModules, 'core.prints')) {
+            return;
+        }
+        // Bez sloupce není co převádět (tabulka zatím nevznikla).
+        $columns = $dsConnection->getTableColumns(PrintTextDocument::TABLE);
+        if (!isset($columns[PrintTextsMarkdownConversion::FORMAT_COLUMN])) {
+            return;
+        }
+        $converted = (new PrintTextsMarkdownConversion($dsConnection->getDibiConnection()))->run();
+        if ($converted > 0) {
+            $output->writeln(sprintf('  [CONVERT] texts on prints: %d e-mail bodies converted to Markdown', $converted));
         }
     }
 

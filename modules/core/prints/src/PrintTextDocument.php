@@ -9,6 +9,7 @@ use Shipard\Core\Document\ValidationResult;
 use Shipard\Core\Prints\PrintLanguageResolver;
 use Shipard\Core\Prints\Texts\PrintTextCompiler;
 use Shipard\Core\Prints\Texts\PrintTextSlot;
+use Shipard\Module\Core\Prints\Upgrade\PrintTextsMarkdownConversion;
 
 /**
  * Document třída pro `core_prints_texts` — texty na tiscích (#90 D47).
@@ -20,6 +21,7 @@ use Shipard\Core\Prints\Texts\PrintTextSlot;
  *   - cílení: tisky existují a slot podporují; typ dokladu a číselná řada
  *     jen u tisků nad tabulkou, která je má (`PrintTextTargeting`)
  *   - JSON sloupce cílení: seznam → JSON, prázdný výběr → NULL
+ *   - `text_format = markdown` při každém uložení textu (#192 D15)
  */
 class PrintTextDocument extends Document
 {
@@ -91,6 +93,15 @@ class PrintTextDocument extends Document
         }
         if (array_key_exists('order_pos', $data) && ($data['order_pos'] === null || $data['order_pos'] === '')) {
             $data['order_pos'] = 0;
+        }
+
+        // Text uložený dokumentem je vždy v dnešním formátu (#192 D15):
+        // sloty Markdown, předmět e-mailu prostý text — obojí značí
+        // `markdown`. `NULL` nese jen řádek z doby před editorem, který
+        // čeká na převod v `ds-upgrade`; uložení bez textu (změna stavu)
+        // ho proto za převedený neoznačí.
+        if (array_key_exists('text', $data)) {
+            $data[PrintTextsMarkdownConversion::FORMAT_COLUMN] = PrintTextsMarkdownConversion::FORMAT;
         }
 
         // JSON sloupce nemají auto-serializaci — encode tady, prázdný výběr → NULL.

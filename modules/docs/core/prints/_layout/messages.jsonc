@@ -118,9 +118,11 @@
         "de": "Der Zahlungs-QR-Code enthält kein konstantes Symbol — erlaubt sind nur Ziffern, höchstens 10."
     },
 
-    // E-mail, kterým se doklad odesílá (#90 D37) — prostý text, šablony
-    // email-subject.txt.twig a email-body.txt.twig. `{title}` = titulek
-    // s číslem dokladu, `{sender}` = název vlastní firmy.
+    // E-mail, kterým se doklad odesílá (#90 D37) — šablony
+    // email-subject.txt.twig (prostý text) a email-body.md.twig (Markdown,
+    // #192 D10; texty odsud se do něj vkládají escapované, takže značky
+    // Markdownu tu formátování nedělají). `{title}` = titulek s číslem
+    // dokladu, `{sender}` = název vlastní firmy.
     "email.subject.document": { "cs": "{title} — {sender}", "en": "{title} — {sender}", "sk": "{title} — {sender}", "de": "{title} — {sender}" },
     "email.body.greeting":    { "cs": "Dobrý den,", "en": "Hello,", "sk": "Dobrý deň,", "de": "Guten Tag," },
     "email.body.attached":    { "cs": "v příloze najdete doklad: {title}.", "en": "please find attached: {title}.", "sk": "v prílohe nájdete doklad: {title}.", "de": "im Anhang finden Sie: {title}." },
