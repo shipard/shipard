@@ -182,7 +182,7 @@ začátek fiskálního roku, domácí měna, agenda DPH), implementuje vedle
 
 | Metoda | Vrací |
 |--------|-------|
-| `settingProposals(RawSnapshotReader)` | `list<SettingProposal>` — návrhy hodnot parametrů z aktivního snímku |
+| `settingProposals(RawSnapshotReader, ImportPeriod)` | `list<SettingProposal>` — návrhy hodnot parametrů z aktivního snímku pro převáděné období |
 
 **`SettingProposal`**: `key` (klíč vrstvy C), `value` (skalár, jak ho zdroj
 dává) a `reason` (věta pro člověka, odkud hodnota je — „appOptions:
@@ -192,6 +192,12 @@ accountingFirstMonth = 4“).
   metoda proto musí být levná: konfigurační soubor snímku
   (`RawSnapshotReader::configJson()`, [raw-layer.md](raw-layer.md) kap. 3),
   nejvýš pár dotazů do surové vrstvy.
+- **Převáděné období** dostává konektor stejné jako `sourceValues()`
+  (`ImportPeriod::ofSource()` — od začátku prvního převáděného roku do
+  konce snímku). Hodnota, která se ve zdroji v čase mění (měna fiskálního
+  roku, plátcovství DPH), se navrhuje podle prvního převáděného roku, ne
+  podle celé historie. Bez zvoleného roku je období celá historie a co na
+  prvním roce stojí, konektor nenavrhne.
 - Parametr, pro který zdroj nic nemá, konektor **nenavrhne**. Hodnotu,
   která neprojde validací Nastavení, nevyhazuje — plán převodu ji ukáže
   jako blokovanou s hláškou validace.

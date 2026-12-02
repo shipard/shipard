@@ -163,7 +163,7 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Connector\MapDefinition`, `SourceValue`, `SourceStats`, `SourceFiscalYear`, `ImportPeriod` | Datové třídy rozhraní |
 | `Connector\MapDefinitionRules` | Pravidla definic map — cílová tabulka s `exchangeKey` a původem záznamu, unikátní id, oblast mapy je v plánu a má stejnou tabulku, nejvýš jedna mapa na oblast, mapa oblasti bez výchozí politiky `skip`, mapa účtů konektoru s obraty je jednou z jeho map |
 | `Connector\AccountTurnoverSource`, `AccountTurnover` | **Volitelné rozhraní konektoru**: mapa účtů a obraty účtů zdroje v intervalu dat — podklad převodního můstku |
-| `Connector\SettingsSource`, `SettingProposal`, `SettingsSourceRules` | **Volitelné rozhraní konektoru**: návrhy parametrů zdroje dat (vrstva C) z aktivního snímku pro oblasti `settings` plánu a jejich pravidla (D73) |
+| `Connector\SettingsSource`, `SettingProposal`, `SettingsSourceRules` | **Volitelné rozhraní konektoru**: návrhy parametrů zdroje dat (vrstva C) z aktivního snímku a pro převáděné období (`ImportPeriod::ofSource()`) pro oblasti `settings` plánu a jejich pravidla (D73) |
 | `Reports\AccountBridgeBuilder`, `BridgeContext` | Report **Převodní můstek účtů**: otevřené zdroje, obraty z konektoru, položky mapy a názvy cílů po jednom dotazu; zdroj, který nejde spočítat, přeskočí se zprávou |
 | `Bridge\BridgeComposer`, `BridgeSection`, `BridgeTexts` | Čisté složení můstku: seskupení podle nového účtu, skupiny „Nepřevádí se“ a „Nezmapováno“, kontroly, zobrazení `issues` |
 | `Transport\ImportTransport` | **Rozhraní přenosu**: kontrola nabídky a nastavení, kontrola spojení, balík, úklid na zdroji, přílohy |

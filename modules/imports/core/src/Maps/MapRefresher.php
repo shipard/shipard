@@ -124,9 +124,7 @@ final class MapRefresher
                 }
             }
 
-            $convertFrom = $source['convert_from'] ?? null;
-            $convertFrom = $convertFrom instanceof \DateTimeInterface ? $convertFrom->format('Y-m-d') : $convertFrom;
-            $period = ImportPeriod::until(is_string($convertFrom) ? $convertFrom : null, $reader->snapshotAt());
+            $period = ImportPeriod::ofSource($source, $reader->snapshotAt());
 
             $maps = [];
             foreach ($definitions as $definition) {
@@ -139,7 +137,7 @@ final class MapRefresher
                         $connector,
                         $reader,
                         $period,
-                        is_string($convertFrom) ? $convertFrom : null,
+                        $period->from,
                     ),
                 );
             }

@@ -217,6 +217,27 @@ class SettingsAreaTest extends ImportMapsTestCase
         $this->assertSame(AreaRuleException::NO_SETTINGS_SOURCE, AreaConvertRules::violation($area, $status->stepOf(self::AREA_PARAMETERS)));
     }
 
+    public function testConnectorGetsTheConvertedPeriodOfTheSource(): void
+    {
+        // Hodnota, která stojí na prvním převáděném roce: bez zvoleného roku
+        // ji zdroj nenavrhne.
+        $this->prepare([TestSystemConnector::OPTION_MONTH_OF_FIRST_YEAR => true, 'currency' => 'czk', 'vatPayer' => true]);
+        $this->areaModes()->change(self::AREA_PARAMETERS, AreaMode::Source, self::USER);
+        $this->assertSame(['create' => [self::CURRENCY, self::VAT], 'blocked' => [self::MONTH]], self::groupsOf($this->parametersArea()));
+
+        // Se zvoleným rokem dostane konektor jeho začátek — stejné období jako mapy.
+        $this->db->updateWhere(
+            RawRegistry::SOURCES,
+            ['first_fiscal_year' => '2023', 'convert_from' => '2023-04-01'],
+            '[id] = %i',
+            (int) $this->sourceRow($this->code)['id'],
+        );
+        $area = $this->parametersArea();
+        $this->assertSame(['create' => [self::MONTH, self::CURRENCY, self::VAT]], self::groupsOf($area));
+        $row = $area->settings?->diff?->row(self::MONTH);
+        $this->assertSame([4, 'first converted year starts 2023-04-01'], [$row?->proposal, $row?->reason]);
+    }
+
     public function testUnreadableConfigFileMakesTheAreaStale(): void
     {
         $this->loadSnapshot(configFiles: [TestSystemConnector::OPTIONS_FILE => '{"firstFiscalYearMonth": ']);

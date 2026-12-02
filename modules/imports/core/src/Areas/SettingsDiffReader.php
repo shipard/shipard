@@ -10,6 +10,7 @@ use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Settings\SettingsStore;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Connector\ImportPeriod;
 use Shipard\Module\Imports\Core\Connector\SettingProposal;
 use Shipard\Module\Imports\Core\Connector\SettingsSource;
 use Shipard\Module\Imports\Core\Connector\SettingsSourceRules;
@@ -20,8 +21,8 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotUnavailable;
  * Čtení podkladů plánu převodu oblasti `settings` (#185 D73, task U5):
  * návrhy konektoru z aktivního snímku ({@see SettingsSource}) a současné
  * hodnoty parametrů — **jeden dotaz na nastavení**, návrhy konektor počítá
- * ze snímku při každém čtení (nikam se neukládají). Výpočet dělá
- * {@see SettingsDiff}.
+ * ze snímku při každém čtení (nikam se neukládají) a pro převáděné období
+ * zdroje ({@see ImportPeriod::ofSource()}). Výpočet dělá {@see SettingsDiff}.
  *
  * Způsob „ručně“ konektor ani snímek nepotřebuje. Plán „ze zdroje“ nejde
  * spočítat bez `SettingsSource`, bez aktivního snímku a s konfiguračním
@@ -81,7 +82,7 @@ final class SettingsDiffReader
         $raw = null;
         try {
             $raw = RawSnapshotReader::forSource($this->db, $this->dsConfig, (string) $source['code']);
-            $proposals = $connector->settingProposals($raw);
+            $proposals = $connector->settingProposals($raw, ImportPeriod::ofSource($source, $raw->snapshotAt()));
         } catch (RawSnapshotUnavailable $e) {
             return SettingsRead::failed(SettingsRead::UNAVAILABLE, $e->getMessage());
         } catch (\Throwable $e) {

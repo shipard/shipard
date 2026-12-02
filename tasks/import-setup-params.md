@@ -333,6 +333,12 @@ Další odchylky a doplnění:
   unchanged M, findings K`“ místo počtů založit / aktualizovat.
 - **Další krok mluví u oblasti Parametry o parametrech** („rozhodnout
   parametry (N)“ v Nastavení → Nastavení zdroje dat), ne o položkách mapy.
+- **`settingProposals()` dostává i převáděné období**
+  (`settingProposals(RawSnapshotReader, ImportPeriod)`, doplněno
+  2026-12-02 při plánování privátního tasku konektoru). U4 předával jen
+  snímek, takže konektor neznal první převáděný rok — a na něm stojí
+  náhradní zdroj začátku fiskálního roku, domácí měna i plátcovství DPH.
+  Období skládá `ImportPeriod::ofSource()`, stejně pro mapy i pro návrhy.
 - **Názvy parametrů ve viewerech** jsou v katalogu doplňku
   (`param.<klíč>`); frontend je má jen ve svém slovníku a server je odtud
   číst neumí. Nový parametr oblasti = nový klíč katalogu, jinak se vypíše

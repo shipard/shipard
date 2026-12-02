@@ -33,6 +33,22 @@ final readonly class ImportPeriod
         return new self($from === null || $from === '' ? null : substr($from, 0, 10), substr($snapshotAt, 0, 10));
     }
 
+    /**
+     * Převáděné období zdroje převodu nad snímkem: od začátku jeho prvního
+     * převáděného roku (`convert_from`) do času snímku. Jediné místo, kde se
+     * z řádku zdroje období skládá — mapy i návrhy parametrů ho mají stejné.
+     *
+     * @param array<string, mixed> $source řádek zdroje převodu
+     */
+    public static function ofSource(array $source, string $snapshotAt): self
+    {
+        $from = $source['convert_from'] ?? null;
+        if ($from instanceof \DateTimeInterface) {
+            $from = $from->format('Y-m-d');
+        }
+        return self::until(is_string($from) ? $from : null, $snapshotAt);
+    }
+
     public function isWholeHistory(): bool
     {
         return $this->from === null;

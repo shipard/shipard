@@ -42,6 +42,9 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
  * z konfiguračního souboru snímku `config/options.json`
  * (`firstFiscalYearMonth`, `currency`, `vatPayer`) — hodnoty předává, jak
  * jsou, a co v souboru není, nenavrhuje. Snímek bez souboru nedává nic.
+ * Volba `monthOfFirstYear` zastupuje hodnotu, která stojí na prvním
+ * převáděném roce: začátek fiskálního roku se pak navrhne z měsíce začátku
+ * převáděného období, a bez zvoleného roku vůbec.
  */
 final class TestSystemConnector implements ImportConnector, AccountTurnoverSource, TransportOffering, SettingsSource
 {
@@ -54,7 +57,10 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
         'vatPayer' => 'economy.vatAgenda',
     ];
 
-    public function settingProposals(RawSnapshotReader $raw): array
+    /** Volba souboru: začátek fiskálního roku navrhnout z prvního převáděného roku. */
+    public const OPTION_MONTH_OF_FIRST_YEAR = 'monthOfFirstYear';
+
+    public function settingProposals(RawSnapshotReader $raw, ImportPeriod $period): array
     {
         $options = $raw->configJson(self::OPTIONS_FILE) ?? [];
         $proposals = [];
@@ -63,6 +69,15 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
             if (is_scalar($value)) {
                 $proposals[] = new SettingProposal($key, $value, 'options.json: ' . $option . ' = ' . json_encode($value));
             }
+        }
+        if (($options[self::OPTION_MONTH_OF_FIRST_YEAR] ?? false) === true
+            && !is_scalar($options['firstFiscalYearMonth'] ?? null)
+            && $period->from !== null) {
+            $proposals[] = new SettingProposal(
+                'economy.fiscalYearStartMonth',
+                (int) substr($period->from, 5, 2),
+                'first converted year starts ' . $period->from,
+            );
         }
         return $proposals;
     }
