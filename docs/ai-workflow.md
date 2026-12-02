@@ -146,7 +146,9 @@ Read-only uživatel smí jen `SELECT` — žádné `CREATE TEMPORARY TABLE`,
 vícekrokovou analýzu psát jako CTE nebo poddotazy v jednom příkazu. Delší SQL
 posílat heredocem na stdin (`mysql … <<'EOF'`), ne přes soubor v `/tmp` — zápis
 souboru je na testovacím serveru mutace. Dotaz `IN (poddotaz)`, který vrací
-`NULL`, tiše vyřadí řádky — raději `LEFT JOIN … IS NOT NULL`.
+`NULL`, tiše vyřadí řádky — raději `LEFT JOIN … IS NOT NULL`. Počet řádků
+vždy přes `COUNT(*)` — `TABLE_ROWS` z `information_schema` je u InnoDB jen
+odhad a u malých tabulek často ukáže 0, i když v nich data jsou.
 
 **Integrační testy** — bez proměnné `SHIPARD_INTEGRATION_DS_PATH` se tiše
 přeskočí (výsledek *Skipped*, 0 asercí). Nastavit ji inline v příkazu na
