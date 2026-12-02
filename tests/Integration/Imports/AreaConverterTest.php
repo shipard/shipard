@@ -28,6 +28,7 @@ use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Command\ImportConvertCommand;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Maps\DecisionRefused;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
@@ -61,9 +62,73 @@ class AreaConverterTest extends ImportMapsTestCase
         return ConversionPlan::fromConfig($this->config);
     }
 
-    private function converter(): AreaConverter
+    private function converter(?ConversionPlan $plan = null): AreaConverter
     {
-        return new AreaConverter($this->db, $this->documents, $this->config, $this->dsConfig, $this->tables, $this->plan(), $this->connectors());
+        return new AreaConverter($this->db, $this->documents, $this->config, $this->dsConfig, $this->tables, $plan ?? $this->plan(), $this->connectors());
+    }
+
+    /** Bankovní účet k založení — konektor testu měnu ani číslo nedává, dokument cíle je chce. */
+    private function decideBankAccount(string $letter): void
+    {
+        $this->decide(self::BA, $letter, ['action' => 'create', 'create_values' => [
+            'code' => $this->prefix . $letter,
+            'name' => 'Účet ' . $letter,
+            'currency' => 'czk',
+            'iban' => 'CZ6508000000192000145399',
+        ]]);
+    }
+
+    /** Smaže řádky cíle s původem z převodu — to, co po sobě nechá Začít znovu. */
+    private function dropConverted(): void
+    {
+        foreach ([self::ACCOUNTS, self::COST_CENTERS, self::BANK_ACCOUNTS] as $table) {
+            $this->db->deleteWhere($table, '[source_kind] = %s AND [source_ref] LIKE %s', self::KIND, '%' . $this->prefix . '%');
+        }
+    }
+
+    /** @return array<string, string> oblast → stav */
+    private function areaStates(?ConversionPlan $plan = null): array
+    {
+        $states = [];
+        foreach ($this->converter($plan)->status($this->source())->areas() as $area) {
+            $states[$area->area->id] = $area->state->value;
+        }
+        return $states;
+    }
+
+    /** @return array<string, string> krok → stav */
+    private function stepStates(?ConversionPlan $plan = null): array
+    {
+        $states = [];
+        foreach ($this->converter($plan)->status($this->source())->steps as $step) {
+            $states[$step->step->id] = $step->state->value;
+        }
+        return $states;
+    }
+
+    /** @param list<AreaConvertResult> $results */
+    private static function areaIds(array $results): array
+    {
+        return array_map(static fn (AreaConvertResult $result): string => $result->area->id, $results);
+    }
+
+    private function convertAllAction(): ConvertAllAction
+    {
+        return new class ($this->connectors(), $this->plan()) extends ConvertAllAction {
+            public function __construct(private readonly ImportConnectors $registry, private readonly ConversionPlan $thePlan)
+            {
+            }
+
+            protected function connectors(RecordActionContext $context): ImportConnectors
+            {
+                return $this->registry;
+            }
+
+            protected function plan(RecordActionContext $context): ConversionPlan
+            {
+                return $this->thePlan;
+            }
+        };
     }
 
     /** @return array<string, mixed> holý řádek zdroje převodu */
@@ -341,6 +406,136 @@ class AreaConverterTest extends ImportMapsTestCase
         $this->assertSame($accounts, $this->rows(self::ACCOUNTS));
     }
 
+    // ── Zamčený plán po Začít znovu ────────────────────────────────────────
+
+    public function testConvertAllRebuildsALockedPlanStepByStep(): void
+    {
+        $this->loadSnapshot();
+        $this->openSteps(chart: false);
+        $this->fromSource(self::ACC, self::CC, self::BA);
+        $this->approveProposals(self::ACC);
+        $this->approveProposals(self::CC);
+        $this->decideBankAccount('X');
+        $converter = $this->converter();
+        $areas = new AreaStore($this->db);
+
+        // Celý plán převedený a zamčený.
+        $converter->convertAll($this->source());
+        $areas->setLocked(self::ACC, true, self::USER);
+        foreach ($converter->convertAll($this->source()) as $result) {
+            $this->assertTrue($result->written && $result->isClean(), $result->area->id);
+        }
+        $areas->setLocked(self::BA, true, self::USER);
+        $areas->setLocked(self::CC, true, self::USER);
+        $done = ['fiscalYears' => 'done', self::ACC => 'done', self::BA => 'done', self::CC => 'done'];
+        $this->assertSame($done, $this->areaStates());
+        $this->assertTrue($converter->status($this->source())->isDone());
+        $before = [self::ACCOUNTS => $this->rows(self::ACCOUNTS), self::BANK_ACCOUNTS => $this->rows(self::BANK_ACCOUNTS), self::COST_CENTERS => $this->rows(self::COST_CENTERS)];
+        $this->assertSame([4, 1, 2], array_map(count(...), array_values($before)));
+
+        // Začít znovu: cíl je prázdný, rozhodnutí, způsoby i zámky zůstaly.
+        $this->dropConverted();
+        $this->assertSame(
+            ['fiscalYears' => 'done', self::ACC => 'lockedToConvert', self::BA => 'lockedToConvert', self::CC => 'lockedToConvert'],
+            $this->areaStates(),
+        );
+        // Navazující krok čeká, dokud předchozí není znovu převedený.
+        $this->assertSame(['setup' => 'done', 'chart' => 'lockedToConvert', 'codebooks' => 'locked'], $this->stepStates());
+        $this->assertSame(AreaRuleException::STEP_LOCKED, $converter->convert($this->source(), self::CC)->refused);
+
+        // Potvrzení akce řekne i to, co přijde s dalšími kroky.
+        $this->assertTrue($this->convertAllAction()->available(RawRegistry::SOURCES, $this->source(), $this->context(RawRegistry::SOURCES)));
+        $this->assertSame(
+            'Ve zdroji dat se změní — Účty (založit 4, aktualizovat 0, archivovat 0, obnovit 0).'
+            . ' Oblasti navazujících kroků se převedou, jakmile se jejich krok otevře: Bankovní účty, Střediska. Pokračovat?',
+            $this->convertAllAction()->describe(RawRegistry::SOURCES, $this->source(), $this->context(RawRegistry::SOURCES))->toArray()['confirm'],
+        );
+
+        // Nanečisto se nic neodemkne — plán nese jen odemčený krok.
+        $plan = $converter->convertAll($this->source(), dryRun: true);
+        $this->assertSame([self::ACC], self::areaIds($plan));
+        $this->assertSame([true, 4], [$plan[0]->dryRun, $plan[0]->count(AreaDiffGroup::Create)]);
+        $this->assertSame([], $this->rows(self::ACCOUNTS));
+
+        // Jedno volání postaví všechny kroky v pořadí plánu.
+        $results = $converter->convertAll($this->source());
+        $this->assertSame([self::ACC, self::BA, self::CC], self::areaIds($results));
+        foreach ($results as $result) {
+            $this->assertSame([true, true, true], [$result->written, $result->isClean(), $result->locked], $result->area->id);
+        }
+        $this->assertSame([4, 1, 2], array_map(static fn (AreaConvertResult $r): int => $r->count(AreaDiffGroup::Create), $results));
+        $this->assertSame($done, $this->areaStates());
+        $this->assertSame(['setup' => 'done', 'chart' => 'done', 'codebooks' => 'done'], $this->stepStates());
+
+        // Stejné klíče, názvy i původ — jen nová id.
+        $strip = static fn (array $rows): array => array_map(static fn (array $row): array => array_diff_key($row, ['id' => true]), $rows);
+        foreach ($before as $table => $rows) {
+            $after = $this->rows($table);
+            $this->assertSame($strip($rows), $strip($after), $table);
+            $this->assertSame([], array_intersect(array_column($rows, 'id'), array_column($after, 'id')), $table);
+        }
+        // Podruhé už není co dělat.
+        $this->assertSame(0, array_sum(array_map(static fn (AreaConvertResult $r): int => $r->operations(), $converter->convertAll($this->source()))));
+        $this->assertFalse($this->convertAllAction()->available(RawRegistry::SOURCES, $this->source(), $this->context(RawRegistry::SOURCES)));
+
+        // Hotovo dál zamyká rozhodnutí: způsob ani položky mapy měnit nejdou.
+        try {
+            $this->areaModes()->change(self::CC, AreaMode::Manual, self::USER);
+            $this->fail('způsob zamčené oblasti');
+        } catch (AreaRuleException $e) {
+            $this->assertSame(AreaRuleException::LOCKED, $e->rule);
+        }
+        $this->expectException(DecisionRefused::class);
+        (new EntryDecisions($this->db, $this->targets(), $this->config))->skip($this->entries(self::CC)['A'], self::USER);
+    }
+
+    public function testFailedAreaKeepsTheFollowingStepLocked(): void
+    {
+        // Plán testu: krok 2 má dvě oblasti, krok 3 na něm stojí.
+        $plan = ConversionPlan::fromArray(['steps' => [
+            ['id' => 'setup', 'order' => 10, 'requires' => [], 'areas' => [['id' => 'fiscalYears', 'table' => 'economy_codebooks_fiscal_years']]],
+            ['id' => 'chart', 'order' => 20, 'requires' => ['setup'], 'areas' => [
+                ['id' => self::ACC, 'table' => self::ACCOUNTS],
+                ['id' => self::CC, 'table' => self::COST_CENTERS, 'optional' => true],
+            ]],
+            ['id' => 'codebooks', 'order' => 30, 'requires' => ['chart'], 'areas' => [['id' => self::BA, 'table' => self::BANK_ACCOUNTS]]],
+        ]]);
+        $this->loadSnapshot();
+        $this->openSteps(chart: false);
+        $this->fromSource(self::ACC, self::CC, self::BA);
+        $this->approveProposals(self::ACC);
+        $this->approveProposals(self::CC);
+        $this->decideBankAccount('X');
+        // Účet 501 dokument cíle odmítne — název je povinný.
+        $this->decide(self::ACC, '501', ['action' => 'create', 'create_values' => ['number' => $this->account('501'), 'name' => '']]);
+        $areas = new AreaStore($this->db);
+        foreach ([self::ACC, self::CC, self::BA] as $areaId) {
+            $areas->setLocked($areaId, true, self::USER);
+        }
+        $converter = $this->converter($plan);
+        $this->assertSame(['setup' => 'done', 'chart' => 'lockedToConvert', 'codebooks' => 'locked'], $this->stepStates($plan));
+
+        // Chyba účtů střediska téhož kroku nezastaví, krok 3 se ale neodemkne.
+        $results = $converter->convertAll($this->source());
+        $this->assertSame([self::ACC, self::CC], self::areaIds($results));
+        [$accounts, $centers] = $results;
+        $this->assertSame([false, ['failed 501']], [$accounts->written, $this->findings($accounts)]);
+        $this->assertSame([], $this->rows(self::ACCOUNTS));
+        $this->assertTrue($centers->written && $centers->isClean());
+        $this->assertSame(['A', 'B'], array_keys($this->rows(self::COST_CENTERS)));
+        $this->assertSame([], $this->rows(self::BANK_ACCOUNTS));
+        $this->assertSame(
+            ['fiscalYears' => 'done', self::ACC => 'lockedToConvert', self::CC => 'done', self::BA => 'lockedToConvert'],
+            $this->areaStates($plan),
+        );
+        $this->assertSame(['setup' => 'done', 'chart' => 'lockedToConvert', 'codebooks' => 'locked'], $this->stepStates($plan));
+
+        // Opravené rozhodnutí (po odemčení by ho změnil člověk) pustí plán dál.
+        $this->decide(self::ACC, '501', ['action' => 'create', 'create_values' => ['number' => $this->account('501'), 'name' => 'Spotřeba']]);
+        $this->assertSame([self::ACC, self::CC, self::BA], self::areaIds($converter->convertAll($this->source())));
+        $this->assertSame(['setup' => 'done', 'chart' => 'done', 'codebooks' => 'done'], $this->stepStates($plan));
+    }
+
     // ── Akce záznamu ───────────────────────────────────────────────────────
 
     private function context(string $table, bool $execute = false): RecordActionContext
@@ -428,21 +623,7 @@ class AreaConverterTest extends ImportMapsTestCase
         $this->loadSnapshot();
         $this->openSteps();
         $this->fromSource(self::CC, self::BA);
-        $action = fn (): ConvertAllAction => new class ($this->connectors(), $this->plan()) extends ConvertAllAction {
-            public function __construct(private readonly ImportConnectors $registry, private readonly ConversionPlan $thePlan)
-            {
-            }
-
-            protected function connectors(RecordActionContext $context): ImportConnectors
-            {
-                return $this->registry;
-            }
-
-            protected function plan(RecordActionContext $context): ConversionPlan
-            {
-                return $this->thePlan;
-            }
-        };
+        $action = fn (): ConvertAllAction => $this->convertAllAction();
         $this->assertFalse($action()->available(RawRegistry::SOURCES, $this->source(), $this->context(RawRegistry::SOURCES)));
 
         $this->approveProposals(self::CC);

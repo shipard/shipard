@@ -244,6 +244,11 @@
         "name:cs": "Ve zdroji dat se změní — {areas}. Pokračovat?",
         "name:en": "The data source will be changed — {areas}. Continue?"
     },
+    "convertAll.confirmFollowing": {
+        "name": "The data source will be changed — {areas}. The areas of the following steps are converted as soon as their steps open: {following}. Continue?",
+        "name:cs": "Ve zdroji dat se změní — {areas}. Oblasti navazujících kroků se převedou, jakmile se jejich krok otevře: {following}. Pokračovat?",
+        "name:en": "The data source will be changed — {areas}. The areas of the following steps are converted as soon as their steps open: {following}. Continue?"
+    },
     "convertAll.nothing": {
         "name": "No area can be converted now.",
         "name:cs": "Teď nejde převést žádná oblast.",

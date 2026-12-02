@@ -11,15 +11,18 @@ use Shipard\Core\RecordAction\RecordActionResult;
 use Shipard\Core\RecordAction\RecordActionValidationException;
 use Shipard\Module\Imports\Core\Areas\AreaConvertResult;
 use Shipard\Module\Imports\Core\Areas\AreaConvertRules;
+use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
+use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Raw\SourceState;
 
 /**
- * Akce **Převést vše** na zdroji převodu (#185 task U5): oblasti ve způsobu
- * „ze zdroje“ v odemčených krocích, v pořadí plánu. Zamčené oblasti
- * a zamčené kroky přeskočí; každá oblast má vlastní transakci a chyba jedné
- * ostatní nezastaví.
+ * Akce **Převést vše** na zdroji převodu (#185 task U5, D72): oblasti ve
+ * způsobu „ze zdroje“ v odemčených krocích, zamčené i nezamčené, krok za
+ * krokem v pořadí plánu. Převedený zamčený krok odemkne navazující, takže
+ * jedno provedení postaví celý plán. Každá oblast má vlastní transakci
+ * a chyba jedné ostatní oblasti kroku nezastaví.
  */
 class ConvertAllAction extends PlanActionBase
 {
@@ -34,14 +37,22 @@ class ConvertAllAction extends PlanActionBase
         foreach ($this->pending($record, $context) as $area) {
             $areas[] = $area->area->name . ' (' . ConvertTelling::plan($context->config, $area->diff) . ')';
         }
+        $following = array_map(static fn (AreaStatus $area): string => $area->area->name, $this->following($record, $context));
         return new RecordActionDescriptor(
             self::text($context, 'convertAll.label', 'Convert all'),
-            confirm: self::text(
-                $context,
-                'convertAll.confirm',
-                'The data source will be changed — {areas}. Continue?',
-                ['areas' => implode('; ', $areas)],
-            ),
+            confirm: $following === []
+                ? self::text(
+                    $context,
+                    'convertAll.confirm',
+                    'The data source will be changed — {areas}. Continue?',
+                    ['areas' => implode('; ', $areas)],
+                )
+                : self::text(
+                    $context,
+                    'convertAll.confirmFollowing',
+                    'The data source will be changed — {areas}. The areas of the following steps are converted as soon as their steps open: {following}. Continue?',
+                    ['areas' => implode('; ', $areas), 'following' => implode(', ', $following)],
+                ),
         );
     }
 
@@ -88,5 +99,28 @@ class ConvertAllAction extends PlanActionBase
             }
         }
         return $pending;
+    }
+
+    /**
+     * Oblasti kroků, které čekají na předchozí kroky, ale Převést vše na ně
+     * dojde, až se jejich krok otevře — mají co zapsat a jinak jim nic nebrání.
+     *
+     * @param array<string, mixed> $source řádek zdroje převodu
+     * @return list<AreaStatus>
+     */
+    private function following(array $source, RecordActionContext $context): array
+    {
+        $following = [];
+        foreach ($this->planStatus($source, $context)->steps as $step) {
+            if ($step->state !== StepState::Locked) {
+                continue;
+            }
+            foreach ($step->areas as $area) {
+                if ($area->mode === AreaMode::Source && !$area->stale && ($area->diff?->operations() ?? 0) > 0) {
+                    $following[] = $area;
+                }
+            }
+        }
+        return $following;
     }
 }

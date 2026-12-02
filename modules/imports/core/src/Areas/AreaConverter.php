@@ -93,9 +93,18 @@ final class AreaConverter
     }
 
     /**
-     * **Převést vše**: oblasti ve způsobu „ze zdroje“ v odemčených krocích
-     * v pořadí plánu. Zamčené oblasti a zamčené kroky se přeskočí; každá
-     * oblast má vlastní transakci a chyba jedné ostatní nezastaví.
+     * **Převést vše** (D72): oblasti ve způsobu „ze zdroje“ v odemčených
+     * krocích, zamčené i nezamčené, **krok za krokem** v pořadí plánu. Po
+     * každém kroku, který se převáděl, se stav plánu čte znovu — převedený
+     * zamčený krok tak odemkne navazující a jedno volání postaví celý plán
+     * (Začít znovu).
+     *
+     * Každá oblast má vlastní transakci a chyba jedné ostatní oblasti kroku
+     * nezastaví; navazující krok se ale neodemkne, protože oblast s chybou
+     * není hotová. Zamčený krok se přeskočí — další může stát na jiném.
+     *
+     * Nanečisto se nic nezapíše, takže se ani nic neodemkne: plán nese jen
+     * kroky, které jsou odemčené teď.
      *
      * @param array<string, mixed> $source
      * @return list<AreaConvertResult> výsledky převáděných oblastí (přeskočené chybí)
@@ -103,11 +112,19 @@ final class AreaConverter
     public function convertAll(array $source, bool $dryRun = false): array
     {
         $results = [];
-        foreach ($this->status($source)->steps as $step) {
+        $status = $this->status($source);
+        foreach (array_keys($status->steps) as $index) {
+            // Kroky jsou v pořadí plánu — po novém čtení stavu na stejném místě.
+            $step = $status->steps[$index];
+            $converted = false;
             foreach ($step->areas as $area) {
                 if (AreaConvertRules::violation($area, $step) === null) {
                     $results[] = $this->convertArea($source, $area, $step, $dryRun);
+                    $converted = true;
                 }
+            }
+            if ($converted && !$dryRun) {
+                $status = $this->status($source);
             }
         }
         return $results;
