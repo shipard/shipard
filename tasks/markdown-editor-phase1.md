@@ -1,6 +1,6 @@
 # Vizuální editor textu — fáze 1: jádro, e-mail a texty tisků (#192)
 
-**Stav:** hotovo — 2026-12-02 (6 commitů); odchylky a výsledek ověření v oddílu Poznámky k implementaci
+**Stav:** částečně — kód, testy a dokumentace hotové 2026-12-02 (6 commitů), ručně proklikané texty na tiscích, okno Odeslat, telefon a tmavý vzhled; zbývá skutečné odeslání a vzhled v poštovních klientech, detail a formulář Odeslané pošty, převod D15 na zdroji dat se stávajícím textem e-mailu a nasazení (`ds-upgrade` všech zdrojů dat, `npm run build`) — checklist v #192
 
 > Task pro Claude Code (5 commitů). Design: issue #192 (D1b–D16). Prototyp
 > editoru ověřený v ukázce (tři formuláře, tabulky, vkládání z Wordu) je
