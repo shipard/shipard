@@ -110,6 +110,10 @@ class ImportConvertCommand extends RawCommand
             foreach ($result->findings as $finding) {
                 $output->writeln(sprintf('    <comment>%s</comment> %s: %s', $finding->kind, $finding->sourceKey, $finding->message));
             }
+            $hint = ConvertTelling::lockedHint($runtime, $result);
+            if ($hint !== null) {
+                $output->writeln('    ' . $hint);
+            }
         }
         return $clean ? Command::SUCCESS : Command::FAILURE;
     }

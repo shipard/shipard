@@ -84,7 +84,7 @@ final readonly class ConversionState
                 // Oblast ze zdroje bez mapy nebo s neaktuální mapou.
                 AreaState::Stale => NextStep::RefreshMaps,
                 AreaState::ToDecide => NextStep::DecideArea,
-                AreaState::ToConvert => NextStep::ConvertArea,
+                AreaState::ToConvert, AreaState::LockedToConvert => NextStep::ConvertArea,
                 AreaState::Ready, AreaState::Done => NextStep::LockArea,
             },
         };

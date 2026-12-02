@@ -44,16 +44,40 @@ class AreaStateTest extends TestCase
         $this->assertSame(AreaState::Ready, AreaState::of(AreaMode::Source, false, true, false, $settled));
         $this->assertSame(AreaState::Ready, AreaState::of(AreaMode::Source, false, true, false, self::diff()));
 
-        // Zámek má přednost: nové hodnoty ve snímku oblast neotevřou.
-        foreach (AreaMode::cases() as $mode) {
-            $this->assertSame(AreaState::Done, AreaState::of($mode, true, true, true, self::diff(AreaDiffGroup::ToDecide)), $mode->value);
+    }
+
+    public function testLockedAreaIsDoneOnlyWhenItsTargetMatchesTheDecisions(): void
+    {
+        $settled = self::diff(AreaDiffGroup::Unchanged);
+
+        // Ručně a „nepřevádí se“ nemají co převádět — zámek je hotovo.
+        foreach ([AreaMode::Skip, AreaMode::Manual, AreaMode::Undecided] as $mode) {
+            foreach ([null, self::diff(AreaDiffGroup::Create)] as $diff) {
+                $this->assertSame(AreaState::Done, AreaState::of($mode, true, false, true, $diff), $mode->value);
+            }
         }
+
+        // Ze zdroje: mapa musí být aktuální, jinak nejdřív obnova.
+        $this->assertSame(AreaState::Stale, AreaState::of(AreaMode::Source, true, false, false, null));
+        $this->assertSame(AreaState::Stale, AreaState::of(AreaMode::Source, true, true, true, $settled));
+        $this->assertSame(AreaState::Stale, AreaState::of(AreaMode::Source, true, true, false, null));
+
+        // Cíl neodpovídá zamrzlým rozhodnutím (po Začít znovu) — Převést.
+        foreach ([AreaDiffGroup::Create, AreaDiffGroup::Update, AreaDiffGroup::Archive, AreaDiffGroup::Restore, AreaDiffGroup::Conflict] as $group) {
+            $this->assertSame(AreaState::LockedToConvert, AreaState::of(AreaMode::Source, true, true, false, self::diff($group)), $group->value);
+            $this->assertSame(AreaState::LockedToConvert, AreaState::of(AreaMode::Source, true, true, false, self::diff($group, AreaDiffGroup::ToDecide)), $group->value);
+        }
+
+        // Vyrovnaný plán je hotovo; nové hodnoty ve snímku oblast neotevřou.
+        $this->assertSame(AreaState::Done, AreaState::of(AreaMode::Source, true, true, false, $settled));
+        $this->assertSame(AreaState::Done, AreaState::of(AreaMode::Source, true, true, false, self::diff()));
+        $this->assertSame(AreaState::Done, AreaState::of(AreaMode::Source, true, true, false, self::diff(AreaDiffGroup::ToDecide, AreaDiffGroup::Unchanged)));
     }
 
     public function testStateOfAStepIsTheWorstOfItsAreas(): void
     {
         // Pořadí „nejhoršího“ stavu.
-        $order = [AreaState::Undecided, AreaState::Stale, AreaState::ToDecide, AreaState::ToConvert, AreaState::Ready, AreaState::Done];
+        $order = [AreaState::Undecided, AreaState::Stale, AreaState::ToDecide, AreaState::ToConvert, AreaState::LockedToConvert, AreaState::Ready, AreaState::Done];
         $this->assertSame($order, AreaState::cases());
         foreach ($order as $index => $state) {
             $this->assertSame($index, $state->rank());
@@ -64,6 +88,10 @@ class AreaStateTest extends TestCase
 
         $this->assertSame(StepState::Done, StepState::of(true, [AreaState::Done, AreaState::Done]));
         $this->assertSame(StepState::Ready, StepState::of(true, [AreaState::Done, AreaState::Ready]));
+        // Zamčený krok s nepřevedenou oblastí hotový není — navazující kroky čekají.
+        $this->assertSame(StepState::LockedToConvert, StepState::of(true, [AreaState::Done, AreaState::LockedToConvert]));
+        $this->assertSame(StepState::LockedToConvert, StepState::of(true, [AreaState::Ready, AreaState::LockedToConvert]));
+        $this->assertSame(StepState::ToConvert, StepState::of(true, [AreaState::ToConvert, AreaState::LockedToConvert]));
         // Úvodní nastavení bez zvoleného roku hotové není, ani když jsou oblasti zamčené.
         $this->assertSame(StepState::Undecided, StepState::of(true, [AreaState::Done], extraDone: false));
         $this->assertSame(StepState::Ready, StepState::of(true, [AreaState::Ready], extraDone: false));

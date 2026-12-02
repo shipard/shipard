@@ -386,8 +386,17 @@ class AreaLocksTest extends ImportMapsTestCase
             ->describe(RawRegistry::SOURCES, $this->record(RawRegistry::SOURCES, $sourceId), $this->context(RawRegistry::SOURCES))
             ->toArray()['confirm'];
         $this->assertStringContainsString(': 2 (costCenters: 2).', $confirm());
+        // Položka 501 má v cíli řádek a schválená už není — cíl zamčené
+        // oblasti rozhodnutím neodpovídá, dokud ji někdo znovu nepřevede.
+        $this->assertSame('lockedToConvert', $this->areaStates()[self::ACC]);
+        $this->assertTrue($this->planStatus()->area(self::ACC)?->hasNewValues());
+        // Hodnota bez řádku v cíli (nepoužitý účet) zamčenou oblast z hotové nevyhodí.
+        $this->db->updateWhere($entries, ['state' => 'approved', 'approved_by' => self::USER], '[id] = %i', $approved);
+        $this->db->updateWhere($entries, ['state' => 'unmapped'], '[id] = %i', $this->entryId(self::ACC, '395'));
         $this->assertSame('done', $this->areaStates()[self::ACC]);
         $this->assertTrue($this->planStatus()->area(self::ACC)?->hasNewValues());
+        $this->db->updateWhere($entries, ['state' => 'approved'], '[id] = %i', $this->entryId(self::ACC, '395'));
+        $this->db->updateWhere($entries, ['state' => 'proposed', 'approved_by' => null, 'approved_at' => null], '[id] = %i', $approved);
 
         // Po odemčení jdou položky zase rozhodovat — akcí, hromadně i formulářem.
         $this->perform(UnlockAreaAction::class, AreaStore::TABLE, self::ACC);

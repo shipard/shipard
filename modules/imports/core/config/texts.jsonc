@@ -174,6 +174,11 @@
         "name:cs": "Problémů: {count}. {problems}",
         "name:en": "Problems: {count}. {problems}"
     },
+    "convert.lockedConflict": {
+        "name": "The area {area} is marked as done, so Convert cannot settle its conflicts — unlock the area and change the decisions.",
+        "name:cs": "Oblast {area} je označená jako hotová, takže Převést její konflikty nevyřeší — odemkni ji a změň rozhodnutí.",
+        "name:en": "The area {area} is marked as done, so Convert cannot settle its conflicts — unlock the area and change the decisions."
+    },
     "convert.jobRunning": {
         "name": "A job of the import source is running — wait until it ends.",
         "name:cs": "Na zdroji převodu běží úloha — počkej, až skončí.",

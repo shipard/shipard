@@ -124,7 +124,7 @@ final class AreaConverter
         $kind = (string) $source['source_kind'];
         if ($dryRun) {
             $diff = $area->diff ?? $this->reader->read($map, $kind);
-            return new AreaConvertResult($area->area, dryRun: true, counts: $diff->counts(), findings: $this->conflicts($diff));
+            return new AreaConvertResult($area->area, dryRun: true, counts: $diff->counts(), findings: $this->conflicts($diff), locked: $area->locked);
         }
 
         $failed = null;
@@ -134,7 +134,7 @@ final class AreaConverter
                 $diff = $this->reader->read($map, $kind);
                 $findings = $this->apply($map, $kind, $diff);
                 if ($findings !== []) {
-                    $failed = new AreaConvertResult($area->area, counts: $diff->counts(), findings: [...$findings, ...$this->conflicts($diff)]);
+                    $failed = new AreaConvertResult($area->area, counts: $diff->counts(), findings: [...$findings, ...$this->conflicts($diff)], locked: $area->locked);
                     throw new \RuntimeException('Area conversion rolled back');
                 }
                 $findings = $this->conflicts($diff);
@@ -144,7 +144,7 @@ final class AreaConverter
                     $findings = [...$findings, ...$this->unsettled($this->reader->read($map, $kind))];
                 }
                 $this->areas->markConverted($area->area->id);
-                return new AreaConvertResult($area->area, written: true, counts: $diff->counts(), findings: $findings);
+                return new AreaConvertResult($area->area, written: true, counts: $diff->counts(), findings: $findings, locked: $area->locked);
             });
         } catch (\RuntimeException $e) {
             if ($failed === null) {

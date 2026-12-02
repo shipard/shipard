@@ -228,11 +228,14 @@ class PlanStatusTest extends ImportMapsTestCase
         $this->assertTrue($status->isDone());
         $this->assertNull($status->currentStep());
 
-        // Nový snímek: zamčená oblast zůstává hotová, odemčená je neaktuální.
+        // Nový snímek: oblast ze zdroje je neaktuální, dokud se mapy neobnoví —
+        // zamčená i odemčená; ručně plněné oblasti zůstávají hotové.
         // (Čas obnovy má rozlišení na sekundy — mapy test zestárne sám.)
         $this->loadSnapshot('converter-next.sql');
         $this->db->updateWhere(MapStore::MAPS, ['refreshed_at' => new \DateTimeImmutable('2000-01-01 00:00:00')], '[source] = %i', (int) $this->sourceRow($this->code)['id']);
-        $this->assertSame('done', self::areaStates($this->planStatus())[self::ACC]);
+        $status = $this->planStatus();
+        $this->assertSame(['fiscalYears' => 'done', self::ACC => 'stale', self::BA => 'done', self::CC => 'done'], self::areaStates($status));
+        $this->assertSame(['setup' => 'done', 'chart' => 'stale', 'codebooks' => 'locked'], self::stepStates($status));
         $store->setLocked(self::ACC, false, self::USER);
         $status = $this->planStatus();
         $this->assertSame('stale', self::areaStates($status)[self::ACC]);

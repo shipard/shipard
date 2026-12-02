@@ -6,8 +6,11 @@ namespace Shipard\Module\Imports\Core\Areas;
 
 /**
  * Kdy jde oblast převést (#185 task U5) — čisté pravidlo nad stavem plánu:
- * způsob „ze zdroje“, oblast není zamčená, mapa je aktuální a krok je
- * odemčený. Neschválené položky převod nezastaví — jen se nepřevádějí.
+ * způsob „ze zdroje“, mapa je aktuální a krok je odemčený. Neschválené
+ * položky převod nezastaví — jen se nepřevádějí.
+ *
+ * **Zámek převodu nebrání** (D72): Hotovo zamyká rozhodnutí a Převést
+ * aplikuje jen je — zamčenou oblast tak jde po Začít znovu postavit znovu.
  */
 final class AreaConvertRules
 {
@@ -15,7 +18,6 @@ final class AreaConvertRules
     public static function violation(AreaStatus $area, StepStatus $step): ?string
     {
         return match (true) {
-            $area->locked => AreaRuleException::LOCKED,
             $area->mode !== AreaMode::Source => AreaRuleException::NOT_SOURCE,
             $step->state === StepState::Locked => AreaRuleException::STEP_LOCKED,
             $area->map === null || $area->stale || $area->diff === null => AreaRuleException::STALE,

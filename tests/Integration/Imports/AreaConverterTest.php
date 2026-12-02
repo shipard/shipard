@@ -23,6 +23,7 @@ use Shipard\Module\Imports\Core\Areas\AreaConvertResult;
 use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaRuleException;
+use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Command\ImportConvertCommand;
@@ -324,19 +325,20 @@ class AreaConverterTest extends ImportMapsTestCase
         );
         $this->assertSame(AreaRuleException::STEP_LOCKED, $converter->convert($this->source(), self::CC)->refused);
 
-        // Účty hotovo: číselníky se odemknou. Zamčená oblast se přeskočí,
-        // selhání bankovních účtů střediska nezastaví.
+        // Účty hotovo: číselníky se odemknou. Zamčená oblast se převádí dál
+        // (nemá co zapsat), selhání bankovních účtů střediska nezastaví.
         (new AreaStore($this->db))->setLocked(self::ACC, true, self::USER);
         $results = $converter->convertAll($this->source());
-        $this->assertSame([self::BA, self::CC], array_map(static fn (AreaConvertResult $r): string => $r->area->id, $results));
-        [$bank, $centers] = $results;
+        $this->assertSame([self::ACC, self::BA, self::CC], array_map(static fn (AreaConvertResult $r): string => $r->area->id, $results));
+        [$chart, $bank, $centers] = $results;
+        $this->assertSame([true, true, 0], [$chart->written, $chart->locked, $chart->operations()]);
         $this->assertSame([false, ['failed X', 'failed Y']], [$bank->written, $this->findings($bank)]);
         $this->assertStringContainsString('currency', $bank->findings[0]->message);
         $this->assertSame([], $this->rows(self::BANK_ACCOUNTS));
         $this->assertNull($this->area(self::BA)['converted_at']);
         $this->assertTrue($centers->written && $centers->isClean());
         $this->assertSame(['A', 'B'], array_keys($this->rows(self::COST_CENTERS)));
-        $this->assertSame(AreaRuleException::LOCKED, $converter->convert($this->source(), self::ACC)->refused);
+        $this->assertSame($accounts, $this->rows(self::ACCOUNTS));
     }
 
     // ── Akce záznamu ───────────────────────────────────────────────────────
@@ -408,17 +410,17 @@ class AreaConverterTest extends ImportMapsTestCase
             $this->assertStringContainsString($this->prefix . 'D', $error);
         }
 
-        // Zamčená oblast se nepřevádí.
+        // Hotovo zamyká rozhodnutí, ne převod: zamčená oblast, jejíž cíl
+        // rozhodnutím neodpovídá, se převést dá — a pak už není co dělat.
         $this->decide(self::CC, 'D', ['action' => 'create', 'create_values' => ['code' => $this->prefix . 'D', 'name' => 'Pobočka D']]);
         (new AreaStore($this->db))->setLocked(self::CC, true, self::USER);
+        $this->assertSame(AreaState::LockedToConvert, $this->converter()->status($this->source())->area(self::CC)?->state);
+        $this->assertTrue($action()->available(AreaStore::TABLE, $record(), $this->context(AreaStore::TABLE)));
+        $result = $action()->execute(AreaStore::TABLE, $record(), new RecordActionInput([]), $this->context(AreaStore::TABLE, true));
+        $this->assertSame(RecordActionResult::SUCCESS, $result->level);
+        $this->assertSame(['A', 'B', 'D'], array_keys($this->rows(self::COST_CENTERS)));
+        $this->assertSame(AreaState::Done, $this->converter()->status($this->source())->area(self::CC)?->state);
         $this->assertFalse($action()->available(AreaStore::TABLE, $record(), $this->context(AreaStore::TABLE)));
-        try {
-            $action()->execute(AreaStore::TABLE, $record(), new RecordActionInput([]), $this->context(AreaStore::TABLE, true));
-            $this->fail('zamčená oblast');
-        } catch (RecordActionValidationException $e) {
-            $this->assertStringContainsString('hotová', (string) $e->fieldErrors()[RecordActionValidationException::FORM]);
-        }
-        $this->assertSame(['A', 'B'], array_keys($this->rows(self::COST_CENTERS)));
     }
 
     public function testConvertAllActionOnTheSource(): void

@@ -11,7 +11,9 @@ namespace Shipard\Module\Imports\Core\Areas;
  * - `refused` — oblast převést nejde (kód pravidla), nic se nedělo,
  * - `dryRun` — počty jsou plán, nic se nezapsalo,
  * - `written = false` bez `dryRun` — zápis některého řádku selhal a celá
- *   oblast se vrátila; počty říkají, co se zapsat mělo.
+ *   oblast se vrátila; počty říkají, co se zapsat mělo,
+ * - `locked` — oblast je zamčená (Hotovo): konflikt nevyřeší Převést, ale
+ *   odemčení a změna rozhodnutí.
  */
 final readonly class AreaConvertResult
 {
@@ -26,6 +28,7 @@ final readonly class AreaConvertResult
         public ?string $refused = null,
         public array $counts = [],
         public array $findings = [],
+        public bool $locked = false,
     ) {
     }
 
@@ -49,6 +52,20 @@ final readonly class AreaConvertResult
         return $total;
     }
 
+    /** Zamčená oblast s konfliktem — rozhodnutí změní jen odemčení. */
+    public function hasLockedConflict(): bool
+    {
+        if (!$this->locked) {
+            return false;
+        }
+        foreach ($this->findings as $finding) {
+            if ($finding->kind === AreaConvertFinding::CONFLICT) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Převod proběhl (nebo by proběhl) bez nálezů. */
     public function isClean(): bool
     {
@@ -63,6 +80,7 @@ final readonly class AreaConvertResult
             'dryRun' => $this->dryRun,
             'written' => $this->written,
             'refused' => $this->refused,
+            'locked' => $this->locked,
             'counts' => $this->counts,
             'findings' => array_map(static fn (AreaConvertFinding $finding): array => $finding->toArray(), $this->findings),
         ];

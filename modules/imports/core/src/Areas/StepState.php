@@ -15,6 +15,7 @@ enum StepState: string
     case Stale = 'stale';
     case ToDecide = 'toDecide';
     case ToConvert = 'toConvert';
+    case LockedToConvert = 'lockedToConvert';
     case Ready = 'ready';
     case Done = 'done';
 

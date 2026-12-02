@@ -61,13 +61,15 @@ class AreaConvertRulesTest extends TestCase
         return new StepStatus(new PlanStep('codebooks', 'Codebooks', 30, ['chart'], [self::area()]), $state, []);
     }
 
-    public function testAreaIsConvertedOnlyFromTheSourceUnlockedAndCurrent(): void
+    public function testAreaIsConvertedOnlyFromTheSourceInAnOpenStepAndCurrent(): void
     {
         $this->assertNull(AreaConvertRules::violation(self::areaStatus(), self::step()));
         // Krok, který má co rozhodnout, převod nezastaví — neschválené položky se jen nepřevádějí.
         $this->assertNull(AreaConvertRules::violation(self::areaStatus(), self::step(StepState::ToDecide)));
 
-        $this->assertSame(AreaRuleException::LOCKED, AreaConvertRules::violation(self::areaStatus(locked: true), self::step()));
+        // Hotovo zamyká rozhodnutí, ne převod — zamčenou oblast převést jde (D72).
+        $this->assertNull(AreaConvertRules::violation(self::areaStatus(locked: true), self::step()));
+        $this->assertNull(AreaConvertRules::violation(self::areaStatus(locked: true), self::step(StepState::LockedToConvert)));
         $this->assertSame(AreaRuleException::NOT_SOURCE, AreaConvertRules::violation(self::areaStatus(AreaMode::Manual), self::step()));
         $this->assertSame(AreaRuleException::NOT_SOURCE, AreaConvertRules::violation(self::areaStatus(AreaMode::Undecided), self::step()));
         $this->assertSame(AreaRuleException::NOT_SOURCE, AreaConvertRules::violation(self::areaStatus(AreaMode::Skip), self::step()));
@@ -75,8 +77,10 @@ class AreaConvertRulesTest extends TestCase
         $this->assertSame(AreaRuleException::STALE, AreaConvertRules::violation(self::areaStatus(stale: true), self::step()));
         $this->assertSame(AreaRuleException::STALE, AreaConvertRules::violation(self::areaStatus(map: false), self::step()));
         $this->assertSame(AreaRuleException::STALE, AreaConvertRules::violation(self::areaStatus(diff: false), self::step()));
-        // Zámek má přednost před ostatními důvody.
-        $this->assertSame(AreaRuleException::LOCKED, AreaConvertRules::violation(self::areaStatus(AreaMode::Manual, locked: true), self::step(StepState::Locked)));
+        // Ostatní podmínky platí i pro zamčenou oblast.
+        $this->assertSame(AreaRuleException::NOT_SOURCE, AreaConvertRules::violation(self::areaStatus(AreaMode::Manual, locked: true), self::step(StepState::Locked)));
+        $this->assertSame(AreaRuleException::STEP_LOCKED, AreaConvertRules::violation(self::areaStatus(locked: true), self::step(StepState::Locked)));
+        $this->assertSame(AreaRuleException::STALE, AreaConvertRules::violation(self::areaStatus(locked: true, stale: true), self::step()));
     }
 
     public function testResultIsToldInOneSentence(): void
@@ -111,13 +115,37 @@ class AreaConvertRulesTest extends TestCase
         );
         $this->assertSame('Cost centers: nothing was written, the conversion failed.', ConvertTelling::result(null, $failed, withFindings: false));
         $this->assertSame(
-            ['area' => 'costCenters', 'dryRun' => false, 'written' => false, 'refused' => null, 'counts' => $counts],
+            ['area' => 'costCenters', 'dryRun' => false, 'written' => false, 'refused' => null, 'locked' => false, 'counts' => $counts],
             array_diff_key($failed->toArray(), ['findings' => true]),
         );
         $this->assertSame(
             ['kind' => 'failed', 'sourceKey' => 'K1', 'label' => 'K1 — Name', 'message' => 'problem 1'],
             $failed->toArray()['findings'][0],
         );
+    }
+
+    public function testConflictOfALockedAreaAdvisesToUnlockIt(): void
+    {
+        $area = self::area();
+        $conflict = new AreaConvertFinding(AreaConvertFinding::CONFLICT, 'K1', 'K1 — Name', 'the key is taken');
+        $hint = 'The area Cost centers is marked as done, so Convert cannot settle its conflicts — unlock the area and change the decisions.';
+
+        $locked = new AreaConvertResult($area, written: true, counts: [AreaDiffGroup::Conflict->value => 1], findings: [$conflict], locked: true);
+        $this->assertTrue($locked->hasLockedConflict());
+        $this->assertSame($hint, ConvertTelling::lockedHint(null, $locked));
+        $this->assertSame(
+            'Cost centers: the data source already matches the decisions. Problems: 1. K1: the key is taken ' . $hint,
+            ConvertTelling::result(null, $locked),
+        );
+        // Příkaz vypisuje nálezy i radu sám.
+        $this->assertStringNotContainsString('unlock', ConvertTelling::result(null, $locked, withFindings: false));
+
+        // Odemčené oblasti stačí změnit rozhodnutí; jiný nález než konflikt radu nenese.
+        $unlocked = new AreaConvertResult($area, written: true, findings: [$conflict]);
+        $this->assertNull(ConvertTelling::lockedHint(null, $unlocked));
+        $failed = new AreaConvertResult($area, findings: [new AreaConvertFinding(AreaConvertFinding::FAILED, 'K1', 'K1', 'x')], locked: true);
+        $this->assertNull(ConvertTelling::lockedHint(null, $failed));
+        $this->assertNull(ConvertTelling::lockedHint(null, new AreaConvertResult($area, written: true, locked: true)));
     }
 
     public function testEveryRuleHasItsSentence(): void

@@ -16,8 +16,8 @@ use Shipard\Module\Imports\Core\Areas\AreaRuleTexts;
 
 /**
  * Akce **Hotovo** na oblasti převodu (#185 D67, task U7): zamkne připravenou
- * oblast — způsob se už nemění, oblast se nepřevádí a položky její mapy
- * jdou jen číst. Hotové oblasti odemykají další krok plánu.
+ * oblast — způsob se už nemění a položky její mapy jdou jen číst; převést
+ * ji jde dál (D72). Hotové oblasti odemykají další krok plánu.
  */
 class LockAreaAction extends PlanActionBase
 {

@@ -35,7 +35,27 @@ final class ConvertTelling
      */
     public static function result(?ConfigRuntime $config, AreaConvertResult $result, bool $withFindings = true): string
     {
-        return self::sentence($config, $result) . ($withFindings ? self::findings($config, $result) : '');
+        if (!$withFindings) {
+            return self::sentence($config, $result);
+        }
+        $hint = self::lockedHint($config, $result);
+        return self::sentence($config, $result) . self::findings($config, $result) . ($hint === null ? '' : ' ' . $hint);
+    }
+
+    /**
+     * Rada ke konfliktu zamčené oblasti: Převést aplikuje jen zamrzlá
+     * rozhodnutí, konflikt tedy vyřeší až odemčení a jiné rozhodnutí.
+     */
+    public static function lockedHint(?ConfigRuntime $config, AreaConvertResult $result): ?string
+    {
+        return $result->hasLockedConflict()
+            ? Texts::t(
+                $config,
+                'convert.lockedConflict',
+                'The area {area} is marked as done, so Convert cannot settle its conflicts — unlock the area and change the decisions.',
+                ['area' => $result->area->name],
+            )
+            : null;
     }
 
     /** Proč položka plánu převodu nejde zapsat — konflikt slovy (převod i přehled oblasti). */

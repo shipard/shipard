@@ -10,9 +10,10 @@ use Shipard\Core\Database\DataSourceConnection;
  * Zámek oblasti převodu (#185 D67, task U7): **Hotovo** a **Odemknout**.
  * Pravidla drží {@see AreaLockRules}, zapisuje {@see AreaStore}.
  *
- * Zamčená oblast nemění způsob, nepřevádí se a položky její mapy jdou jen
- * číst. Nový snímek jí smí přinést nové položky — oblast zůstává hotová
- * a přehled na ně upozorní.
+ * Hotovo zamyká **rozhodnutí, ne převod** (D72): zamčená oblast nemění
+ * způsob a položky její mapy jdou jen číst, Převést ji ale smí — aplikuje
+ * jen zamrzlá rozhodnutí. Nový snímek jí smí přinést nové položky — oblast
+ * zůstává hotová a přehled na ně upozorní.
  */
 final class AreaLocks
 {

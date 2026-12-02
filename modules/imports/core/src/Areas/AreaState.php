@@ -8,6 +8,10 @@ namespace Shipard\Module\Imports\Core\Areas;
  * Stav oblasti převodu (#185 D67, task U4) — **dopočítává se**, uložený je
  * jen způsob a zámek. Pořadí případů je pořadí „nejhoršího“ stavu kroku:
  * čím dřív, tím dál je oblast od hotové.
+ *
+ * **Hotovo zamyká rozhodnutí, ne převod** (D72): zamčená oblast ze zdroje
+ * je hotová, až když cíl odpovídá jejím rozhodnutím. Po Začít znovu je
+ * proto `lockedToConvert`, dokud ji Převést nepostaví znovu.
  */
 enum AreaState: string
 {
@@ -19,9 +23,11 @@ enum AreaState: string
     case ToDecide = 'toDecide';
     /** Cíl neodpovídá rozhodnutím, nebo má konflikty — Převést. */
     case ToConvert = 'toConvert';
+    /** Zamčeno, ale cíl neodpovídá rozhodnutím, nebo má konflikty — Převést. */
+    case LockedToConvert = 'lockedToConvert';
     /** Převedeno (nebo není co převádět) a jde zamknout. */
     case Ready = 'ready';
-    /** Zamčeno — Hotovo. */
+    /** Zamčeno a převedeno — Hotovo. */
     case Done = 'done';
 
     /** Čím menší, tím horší. */
@@ -38,7 +44,13 @@ enum AreaState: string
     public static function of(AreaMode $mode, bool $locked, bool $hasMap, bool $stale, ?AreaDiff $diff): self
     {
         if ($locked) {
-            return self::Done;
+            // Nové položky snímku (k rozhodnutí) zamčenou oblast neotevřou.
+            return match (true) {
+                $mode !== AreaMode::Source => self::Done,
+                !$hasMap || $stale || $diff === null => self::Stale,
+                !$diff->isSettled() => self::LockedToConvert,
+                default => self::Done,
+            };
         }
         return match ($mode) {
             AreaMode::Undecided => self::Undecided,
