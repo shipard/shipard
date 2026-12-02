@@ -197,15 +197,22 @@ class ImportOverviewTest extends ImportMapsTestCase
         $this->chooseYear('2023', '2023-01-01');
         $this->assertSame('Další krok: obnovit mapy', $this->nextStep()['title']);
 
-        // Po obnově říká další krok oblast plánu, na které převod stojí —
-        // a hlavní tlačítko detailu na ni vede.
+        // Po obnově: nerozhodnuté úvodní nastavení umí zdroj dodat — rada ho
+        // převzít jednou akcí (hlavní tlačítko je pak ta akce, ne oblast).
         $this->refresher()->refresh($this->code);
         $this->ensureAreas();
         $step = $this->nextStep();
+        $this->assertSame(['info', 'Další krok: Úvodní nastavení — převzít ze zdroje'], [$step['tone'], $step['title']]);
+        $this->assertStringContainsString('(1). Spusť akci Převzít úvodní nastavení ze zdroje', $step['text']);
+        $this->assertSame([], $this->detail()['actions'] ?? []);
+
+        // Konektor, který roky nedodá: další krok říká oblast plánu, na které
+        // převod stojí — a hlavní tlačítko detailu na ni vede.
+        $step = $this->nextStep($this->connectorsWithoutYears());
         $this->assertSame(['info', 'Další krok: Úvodní nastavení — Fiskální roky: zvolit způsob'], [$step['tone'], $step['title']]);
         $this->assertSame(
             [['openArea', 'Otevřít oblast Fiskální roky', 'primary', ['viewerId' => 'imports.core.areas', 'recordId' => (int) $this->area(self::FY)['id']]]],
-            array_map(static fn (array $action): array => [$action['id'], $action['label'], $action['variant'], $action['target']], $this->detail()['actions']),
+            array_map(static fn (array $action): array => [$action['id'], $action['label'], $action['variant'], $action['target']], $this->detail($this->connectorsWithoutYears())['actions']),
         );
 
         // Způsob je zvolený: oblast bez mapy je rovnou připravená.

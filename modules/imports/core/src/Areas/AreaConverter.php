@@ -125,16 +125,43 @@ final class AreaConverter
         $status = $this->status($source);
         foreach (array_keys($status->steps) as $index) {
             // Kroky jsou v pořadí plánu — po novém čtení stavu na stejném místě.
-            $step = $status->steps[$index];
-            $converted = false;
-            foreach ($step->areas as $area) {
-                if (AreaConvertRules::violation($area, $step) === null) {
-                    $results[] = $this->convertArea($source, $area, $step, $dryRun);
-                    $converted = true;
-                }
-            }
-            if ($converted && !$dryRun) {
+            $converted = $this->convertStepAreas($source, $status->steps[$index], $dryRun);
+            if ($converted !== [] && !$dryRun) {
                 $status = $this->status($source);
+            }
+            $results = [...$results, ...$converted];
+        }
+        return $results;
+    }
+
+    /**
+     * Převést vše jen pro **jeden krok** plánu (D73 — akce Převzít úvodní
+     * nastavení ze zdroje): oblasti kroku ve způsobu „ze zdroje“, které
+     * převést jdou. Zamčený krok a krok mimo plán nedají nic.
+     *
+     * @param array<string, mixed> $source
+     * @return list<AreaConvertResult> výsledky převáděných oblastí (přeskočené chybí)
+     */
+    public function convertStep(array $source, string $stepId, bool $dryRun = false): array
+    {
+        foreach ($this->status($source)->steps as $step) {
+            if ($step->step->id === $stepId) {
+                return $this->convertStepAreas($source, $step, $dryRun);
+            }
+        }
+        return [];
+    }
+
+    /**
+     * @param array<string, mixed> $source
+     * @return list<AreaConvertResult>
+     */
+    private function convertStepAreas(array $source, StepStatus $step, bool $dryRun): array
+    {
+        $results = [];
+        foreach ($step->areas as $area) {
+            if (AreaConvertRules::violation($area, $step) === null) {
+                $results[] = $this->convertArea($source, $area, $step, $dryRun);
             }
         }
         return $results;

@@ -191,6 +191,7 @@ final readonly class PlanStatus
             recordId: isset($area->row['id']) ? (int) $area->row['id'] : null,
             toDecide: $area->toDecide(),
             lockedToConvert: count($this->lockedToConvert()),
+            takeSetup: $step->step->id === ConversionPlan::STEP_SETUP ? count(SetupFromSource::candidates($this)) : 0,
         );
     }
 

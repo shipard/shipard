@@ -11,8 +11,10 @@ namespace Shipard\Module\Imports\Core\Overview;
  * (D61, D72): běžící úloha jakéhokoli druhu, nedokončené Začít znovu
  * a selhané nebo přerušené poslední načtení snímku. Za obnovou map jde
  * plán kroků (D66, task U9): rada pro první nedokončenou oblast prvního
- * odemčeného kroku. Stojí-li převod na hotové oblasti, kterou je třeba
- * znovu převést, a takových je v plánu víc, radí Převést vše (D72).
+ * odemčeného kroku — u nerozhodnutých oblastí Úvodního nastavení, které
+ * zdroj umí dodat, nejdřív rada převzít je ze zdroje (D73). Stojí-li
+ * převod na hotové oblasti, kterou je třeba znovu převést, a takových je
+ * v plánu víc, radí Převést vše (D72).
  */
 enum NextStep: string
 {
@@ -34,6 +36,11 @@ enum NextStep: string
     case Setup = 'setup';
     /** Mapy nejsou obnovené pro aktivní snímek a převáděné období. */
     case RefreshMaps = 'refreshMaps';
+    /**
+     * Krok Úvodní nastavení má nerozhodnuté oblasti, které zdroj umí dodat —
+     * Převzít úvodní nastavení ze zdroje (D73).
+     */
+    case TakeSetup = 'takeSetup';
     /** Oblast, na které převod stojí, nemá zvolený způsob plnění. */
     case ChooseMode = 'chooseMode';
     /** Položky mapy oblasti čekají na rozhodnutí. */

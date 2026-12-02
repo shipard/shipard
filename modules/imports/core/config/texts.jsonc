@@ -732,6 +732,33 @@
         "name:en": "The conversion starts with {year}. Maps refreshed: {maps}. Entries new {created}, updated {updated}, missing in the snapshot {vanished}."
     },
 
+    // --- Převzít úvodní nastavení ze zdroje (`Actions\TakeSetupFromSourceAction`, #185 D73) ---
+    "takeSetup.label": {
+        "name": "Take the initial setup from the source",
+        "name:cs": "Převzít úvodní nastavení ze zdroje",
+        "name:en": "Take the initial setup from the source"
+    },
+    "takeSetup.confirm": {
+        "name": "The areas of the step {step} that nobody has decided yet will be filled from the source and converted: {areas}. Continue?",
+        "name:cs": "Oblasti kroku {step}, o kterých zatím nikdo nerozhodl, se budou plnit ze zdroje a převedou se: {areas}. Pokračovat?",
+        "name:en": "The areas of the step {step} that nobody has decided yet will be filled from the source and converted: {areas}. Continue?"
+    },
+    "takeSetup.noYear": {
+        "name": "The first converted year is not chosen — run the action Initial setup first.",
+        "name:cs": "Není zvolený první převáděný rok — nejdřív spusť akci Úvodní nastavení.",
+        "name:en": "The first converted year is not chosen — run the action Initial setup first."
+    },
+    "takeSetup.nothing": {
+        "name": "The step {step} has no undecided area the source can fill.",
+        "name:cs": "Krok {step} nemá nerozhodnutou oblast, kterou zdroj umí dodat.",
+        "name:en": "The step {step} has no undecided area the source can fill."
+    },
+    "takeSetup.done": {
+        "name": "Filled from the source: {areas}.",
+        "name:cs": "Ze zdroje se plní: {areas}.",
+        "name:en": "Filled from the source: {areas}."
+    },
+
     // --- Převodní můstek účtů (`Bridge\BridgeComposer`, `Reports\AccountBridgeBuilder`) ---
     "bridge.column.turnover": {
         "name": "Turnover",

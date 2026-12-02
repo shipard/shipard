@@ -80,7 +80,8 @@ final readonly class ConversionState
             !$this->mapsCurrent => NextStep::RefreshMaps,
             $this->focus === null => NextStep::Done,
             default => match ($this->focus->state) {
-                AreaState::Undecided => NextStep::ChooseMode,
+                // Úvodní nastavení, které zdroj umí dodat, jde převzít jednou akcí (D73).
+                AreaState::Undecided => $this->focus->takeSetup > 0 ? NextStep::TakeSetup : NextStep::ChooseMode,
                 // Oblast ze zdroje bez mapy nebo s neaktuální mapou.
                 AreaState::Stale => NextStep::RefreshMaps,
                 AreaState::ToDecide => NextStep::DecideArea,

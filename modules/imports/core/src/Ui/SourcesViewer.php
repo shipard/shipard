@@ -378,6 +378,14 @@ class SourcesViewer extends ImportsViewerBase
                 'title' => $this->text('nextStep.refreshMaps.title', 'Next step: refresh the maps'),
                 'text'  => $this->text('nextStep.refreshMaps.text', 'The maps are not refreshed for the active snapshot and the converted period. Run the action Refresh maps.'),
             ],
+            NextStep::TakeSetup => [
+                'title' => $this->text('nextStep.takeSetup.title', 'Next step: {step} — take it from the source', $area),
+                'text'  => $this->text(
+                    'nextStep.takeSetup.text',
+                    'The source can fill areas of this step that nobody has decided yet ({count}). Run the action Take the initial setup from the source — or open the area and choose its mode yourself.',
+                    ['count' => $this->count((int) $focus?->takeSetup)],
+                ),
+            ],
             NextStep::ChooseMode => [
                 'title' => $this->text('nextStep.chooseMode.title', 'Next step: {step} — {area}: choose the mode', $area),
                 'text'  => $this->text('nextStep.chooseMode.text', 'Nobody has decided how the area is filled. Open the area and run the action Mode.'),

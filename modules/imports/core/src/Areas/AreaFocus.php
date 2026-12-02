@@ -17,6 +17,10 @@ final readonly class AreaFocus
      * @param int $lockedToConvert kolik oblastí celého plánu je zamčených
      *        s cílem, který neodpovídá rozhodnutím (po Začít znovu) — víc
      *        než jedna znamená radu Převést vše
+     * @param int $takeSetup kolik nerozhodnutých oblastí kroku Úvodní
+     *        nastavení umí zdroj dodat ({@see SetupFromSource::candidates()})
+     *        — nenulové znamená radu Převzít úvodní nastavení ze zdroje;
+     *        mimo krok Úvodní nastavení vždy 0
      */
     public function __construct(
         public string $stepName,
@@ -26,6 +30,7 @@ final readonly class AreaFocus
         public ?int $recordId = null,
         public int $toDecide = 0,
         public int $lockedToConvert = 0,
+        public int $takeSetup = 0,
     ) {
     }
 }

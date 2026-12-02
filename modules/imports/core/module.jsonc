@@ -192,6 +192,9 @@
         { "id": "restart", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\RestartAction", "admin": true, "order": 82 },
         { "id": "checkConnection", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\CheckConnectionAction", "admin": true, "order": 85 },
         { "id": "setup", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\SetupAction", "admin": true, "order": 90 },
+        // Převzít úvodní nastavení ze zdroje (#185 D73): nerozhodnuté oblasti kroku
+        // Úvodní nastavení dostanou způsob „ze zdroje“ a krok se převede.
+        { "id": "takeSetupFromSource", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\TakeSetupFromSourceAction", "admin": true, "order": 95 },
         { "id": "refreshMaps", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\RefreshMapsAction", "admin": true, "order": 100 },
         // Převést (#185 D68, D72): jediný zápis převodníku do tabulek nastavení —
         // na zdroji všechny oblasti odemčených kroků, na oblasti jedna.

@@ -36,9 +36,9 @@ class NextStepTest extends TestCase
     }
 
     /** Oblast, na které převod stojí, v daném stavu. */
-    private static function focus(AreaState $state, int $toDecide = 0, int $lockedToConvert = 0): AreaFocus
+    private static function focus(AreaState $state, int $toDecide = 0, int $lockedToConvert = 0, int $takeSetup = 0): AreaFocus
     {
-        return new AreaFocus('Chart of accounts', 'accounts', 'Accounts', $state, 7, $toDecide, $lockedToConvert);
+        return new AreaFocus('Chart of accounts', 'accounts', 'Accounts', $state, 7, $toDecide, $lockedToConvert, $takeSetup);
     }
 
     /** @return iterable<string, array{array<string, mixed>, NextStep}> */
@@ -54,6 +54,10 @@ class NextStepTest extends TestCase
         yield 'neobnovené mapy' => [['mapsCurrent' => false], NextStep::RefreshMaps];
         yield 'zamčený zdroj' => [['sourceLocked' => true], NextStep::SourceLocked];
         yield 'oblast bez způsobu' => [['focus' => self::focus(AreaState::Undecided)], NextStep::ChooseMode];
+        // Úvodní nastavení, které zdroj umí dodat (D73): převzít ho jednou akcí.
+        yield 'nerozhodnuté úvodní nastavení ze zdroje' => [['focus' => self::focus(AreaState::Undecided, takeSetup: 2)], NextStep::TakeSetup];
+        // Rozhodnutá oblast má přednost — rada se týká oblasti, na které převod stojí.
+        yield 'oblast k převedení vedle nerozhodnutých' => [['focus' => self::focus(AreaState::ToConvert, takeSetup: 1)], NextStep::ConvertArea];
         yield 'oblast s neaktuální mapou' => [['focus' => self::focus(AreaState::Stale)], NextStep::RefreshMaps];
         yield 'oblast s položkami k rozhodnutí' => [['focus' => self::focus(AreaState::ToDecide, 3)], NextStep::DecideArea];
         yield 'oblast k převedení' => [['focus' => self::focus(AreaState::ToConvert)], NextStep::ConvertArea];
@@ -163,7 +167,7 @@ class NextStepTest extends TestCase
     public function testBlockingStepsWarnAndTheLastOneIsASuccess(): void
     {
         $this->assertSame(
-            ['info', 'warning', 'warning', 'info', 'warning', 'warning', 'warning', 'info', 'info', 'info', 'info', 'info', 'info', 'info', 'success'],
+            ['info', 'warning', 'warning', 'info', 'warning', 'warning', 'warning', 'info', 'info', 'info', 'info', 'info', 'info', 'info', 'info', 'success'],
             array_map(static fn (NextStep $step): string => $step->tone(), NextStep::cases()),
         );
     }
