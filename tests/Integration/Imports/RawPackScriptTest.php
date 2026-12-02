@@ -230,6 +230,12 @@ class RawPackScriptTest extends IntegrationTestCase
         $this->assertStringContainsString("config file 'config/gone.json' does not exist", $result['stderr']);
         $this->assertStringContainsString('1 files copied, 1 missing', $result['stdout']);
 
+        // Balič a validátor v PHP si rozumí.
+        $package = (new PackageValidator())->validate($out);
+        $this->assertSame($out . '/config', $package->configDir);
+        $this->assertSame(['config/app.json'], array_column($package->manifest->storedConfigFiles(), 'path'));
+        $this->assertSame(['config/gone.json'], $package->manifest->missingConfigFiles());
+
         // Bez kořene konfigurace snímek vznikne a soubory jsou chybějící.
         $bare = $this->dsPath . '/pkg-bare';
         $result = $this->pack($bare, ['--profile', $profile]);
@@ -237,6 +243,7 @@ class RawPackScriptTest extends IntegrationTestCase
         $manifest = json_decode((string) file_get_contents($bare . '/manifest.json'), true, flags: JSON_THROW_ON_ERROR);
         $this->assertSame([true, true], array_column($manifest['configFiles'], 'missing'));
         $this->assertDirectoryDoesNotExist($bare . '/config');
+        $this->assertNull((new PackageValidator())->validate($bare)->configDir);
 
         // Profil bez `configFiles` pole do manifestu nedává.
         $plain = $this->dsPath . '/pkg-plain';

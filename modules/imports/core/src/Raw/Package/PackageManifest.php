@@ -14,6 +14,10 @@ use Shipard\Module\Imports\Core\Raw\SourceCode;
  * dřív, než komukoli přidělí čtení; `database.secretLikeColumns` je jen
  * předběžná informace baliče. Balík ze staršího baliče pole nemá — znamená
  * to prázdné mapy.
+ *
+ * Konfigurační soubory zdroje (D74): `configFiles` nese každý soubor, který
+ * profil baliče jmenoval — uložený v balíku pod `config/<path>`, nebo
+ * označený jako chybějící. Balík ze staršího baliče pole nemá.
  */
 final readonly class PackageManifest
 {
@@ -25,6 +29,7 @@ final readonly class PackageManifest
      * @param list<string> $nonTransactionalTables mimo InnoDB
      * @param array<string, list<string>> $redactColumns tabulka → sloupce s tajemstvím
      * @param array<string, list<string>> $secretLikeColumns tabulka → podezřelé sloupce mimo `redactColumns`
+     * @param list<ConfigFile> $configFiles konfigurační soubory zdroje podle profilu
      * @param array<string, mixed> $raw manifest, jak přišel (ukládá se do evidence)
      */
     private function __construct(
@@ -45,8 +50,24 @@ final readonly class PackageManifest
         public ?string $attachmentsList,
         public int $attachmentsFiles,
         public int $attachmentsBytes,
+        public array $configFiles,
         public array $raw,
     ) {
+    }
+
+    /** @return list<ConfigFile> soubory, které balík opravdu nese */
+    public function storedConfigFiles(): array
+    {
+        return array_values(array_filter($this->configFiles, static fn (ConfigFile $file): bool => !$file->missing));
+    }
+
+    /** @return list<string> cesty souborů, které profil chtěl a na zdroji nebyly */
+    public function missingConfigFiles(): array
+    {
+        return array_values(array_map(
+            static fn (ConfigFile $file): string => $file->path,
+            array_filter($this->configFiles, static fn (ConfigFile $file): bool => $file->missing),
+        ));
     }
 
     public function hasAttachments(): bool
@@ -143,6 +164,10 @@ final readonly class PackageManifest
             }
         }
 
+        $configFiles = array_key_exists('configFiles', $data)
+            ? ConfigFile::listFromManifest($data['configFiles'], $problems)
+            : [];
+
         if ($problems !== [] || $source === null || $snapshotAt === null) {
             throw new PackageException($problems);
         }
@@ -150,7 +175,7 @@ final readonly class PackageManifest
         return new self(
             $source, $sourceName, $sourceVersion, $snapshotAt, $synthetic, (string) $profile,
             $file, $bytes, $sha256, $tables, $excluded, $nonTransactional, $redact, $secretLike,
-            $list, $attFiles, $attBytes, $data,
+            $list, $attFiles, $attBytes, $configFiles, $data,
         );
     }
 

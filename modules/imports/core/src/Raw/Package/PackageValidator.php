@@ -12,7 +12,10 @@ namespace Shipard\Module\Imports\Core\Raw\Package;
  *  - dump: soubor existuje, velikost a sha256 sedí s manifestem a dump končí
  *    řádkem `-- Dump completed` (přerušený dump jinak vypadá jako platný),
  *  - seznam příloh: tvar řádků, bezpečné cesty, žádná duplicita, počet
- *    a součet velikostí sedí s manifestem.
+ *    a součet velikostí sedí s manifestem,
+ *  - konfigurační soubory (D74): každý soubor manifestu je v `config/`
+ *    a sedí velikost i sha256; cokoli v `config/`, co manifest nezná
+ *    (i soubor označený jako chybějící), je chyba.
  *
  * Soubory příloh se tu nekontrolují — synchronizují se až po načtení
  * snímku a úplnost hlídá `raw-att-check`. Validace nic nezapisuje.
@@ -45,10 +48,19 @@ final class PackageValidator
             $this->checkAttachmentList($listPath, $manifest, $problems);
         }
 
+        $configDir = $dir . '/' . ConfigFile::DIR;
+        $this->checkConfigFiles($configDir, $manifest, $problems);
+
         if ($problems !== []) {
             throw new PackageException($problems);
         }
-        return new ValidatedPackage($dir, $manifest, $dumpPath, $listPath);
+        return new ValidatedPackage(
+            $dir,
+            $manifest,
+            $dumpPath,
+            $listPath,
+            $manifest->storedConfigFiles() === [] ? null : $configDir,
+        );
     }
 
     /**
@@ -128,6 +140,76 @@ final class PackageValidator
         }
         $lines = explode("\n", rtrim($tail));
         return str_starts_with((string) end($lines), self::DUMP_END_MARKER);
+    }
+
+    /**
+     * Konfigurační soubory zdroje: manifest a obsah `config/` si musí
+     * odpovídat oběma směry. Symlinky se nenásledují — jsou nález.
+     *
+     * @param list<string> $problems
+     */
+    private function checkConfigFiles(string $configDir, PackageManifest $manifest, array &$problems): void
+    {
+        $found = [];
+        if (is_link($configDir)) {
+            $problems[] = "config: '" . ConfigFile::DIR . "/' is a symlink";
+        } elseif (file_exists($configDir) && !is_dir($configDir)) {
+            $problems[] = "config: '" . ConfigFile::DIR . "' is not a directory";
+        } elseif (is_dir($configDir)) {
+            $this->walkConfig($configDir, '', $found, $problems);
+        }
+
+        $expected = [];
+        foreach ($manifest->storedConfigFiles() as $file) {
+            $expected[$file->path] = true;
+            if (!isset($found[$file->path])) {
+                $problems[] = "config: file '{$file->path}' is missing in the package";
+                continue;
+            }
+            $path = $configDir . '/' . $file->path;
+            $size = filesize($path);
+            if ($size !== $file->size) {
+                $problems[] = "config: file '{$file->path}' has {$size} bytes, manifest says {$file->size}";
+                continue;
+            }
+            if (hash_file('sha256', $path) !== $file->sha256) {
+                $problems[] = "config: sha256 of '{$file->path}' does not match the manifest";
+            }
+        }
+        foreach (array_keys($found) as $path) {
+            if (!isset($expected[$path])) {
+                $problems[] = "config: file '{$path}' is not in the manifest";
+            }
+        }
+    }
+
+    /**
+     * @param array<string, true> $found relativní cesty běžných souborů
+     * @param list<string> $problems
+     */
+    private function walkConfig(string $dir, string $prefix, array &$found, array &$problems): void
+    {
+        $names = @scandir($dir);
+        if ($names === false) {
+            $problems[] = "config: cannot read '" . ConfigFile::DIR . '/' . rtrim($prefix, '/') . "'";
+            return;
+        }
+        foreach ($names as $name) {
+            if ($name === '.' || $name === '..') {
+                continue;
+            }
+            $path = $dir . '/' . $name;
+            $relative = $prefix . $name;
+            if (is_link($path)) {
+                $problems[] = "config: '{$relative}' is a symlink";
+            } elseif (is_dir($path)) {
+                $this->walkConfig($path, $relative . '/', $found, $problems);
+            } elseif (is_file($path)) {
+                $found[$relative] = true;
+            } else {
+                $problems[] = "config: '{$relative}' is not a regular file";
+            }
+        }
     }
 
     /** @param list<string> $problems */

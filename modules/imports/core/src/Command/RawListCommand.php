@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Imports\Core\Command;
 
+use Shipard\Module\Imports\Core\Raw\Package\ConfigFile;
 use Shipard\Module\Imports\Core\Raw\SnapshotState;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
 use Shipard\Module\Imports\Core\Raw\TableColumns;
@@ -73,6 +74,7 @@ class RawListCommand extends RawCommand
                         'sizeMismatch' => self::intOrNull($active['att_size_mismatch']),
                     ],
                     'secrets' => self::secrets($active),
+                    'config' => self::config($active),
                     'warning' => $active['error_text'],
                 ],
                 'snapshots' => count($registry->snapshotsOf($sourceId)),
@@ -125,6 +127,10 @@ class RawListCommand extends RawCommand
                     $output->writeln($line);
                     $output->writeln("    Directory:     {$source['attDir']}");
                 }
+                $configFiles = $active['config'];
+                if ($configFiles['files'] > 0 || $configFiles['missing'] !== []) {
+                    $output->writeln('    Config:        ' . self::configSummary($configFiles['files'], $configFiles['missing']), OutputInterface::OUTPUT_RAW);
+                }
                 $secrets = $active['secrets'];
                 if ($secrets['redacted'] === null) {
                     $output->writeln('    <comment>Secrets:       not redacted — the snapshot was loaded before the redaction existed; load a new one</comment>');
@@ -168,6 +174,22 @@ class RawListCommand extends RawCommand
             'redactedColumns' => $redacted === null ? null : TableColumns::count($redacted),
             'redactedTables' => $redacted === null ? null : count($redacted),
             'secretLikeColumns' => (object) (self::jsonMap($snapshot['secret_like_columns'] ?? null) ?? []),
+        ];
+    }
+
+    /**
+     * Konfigurační soubory zdroje ve snímku (D74) — z manifestu v evidenci.
+     *
+     * @param array<string, mixed> $snapshot
+     * @return array{files: int, missing: list<string>}
+     */
+    private static function config(array $snapshot): array
+    {
+        $files = ConfigFile::listFromStored($snapshot['manifest'] ?? null);
+        $missing = array_values(array_filter($files, static fn (ConfigFile $file): bool => $file->missing));
+        return [
+            'files' => count($files) - count($missing),
+            'missing' => array_map(static fn (ConfigFile $file): string => $file->path, $missing),
         ];
     }
 

@@ -225,6 +225,9 @@ abstract class RawCommand extends Command
         $output->writeln('  Secrets:     ' . ($redaction->redacted === []
             ? 'no columns to redact'
             : "redacted {$redaction->columns()} columns in {$redaction->tables()} tables ({$redaction->rows()} rows held a value)"));
+        if ($result->configFiles > 0 || $result->configMissing !== []) {
+            $output->writeln('  Config:      ' . self::configSummary($result->configFiles, $result->configMissing), OutputInterface::OUTPUT_RAW);
+        }
         if ($result->replacedSnapshotId !== null) {
             $output->writeln("  Replaced:    snapshot {$result->replacedSnapshotId} (database dropped)");
         }
@@ -241,6 +244,22 @@ abstract class RawCommand extends Command
             ErrorLogger::warn('raw snapshot cleanup failed', ['source' => $result->source->code(), 'warning' => $warning]);
             $output->writeln('<comment>Warning: ' . $warning . '</comment>');
         }
+    }
+
+    /**
+     * Konfigurační soubory zdroje ve snímku (D74): kolik jich balík nese
+     * a které profil chtěl, ale na zdroji nebyly. Cesty jdou z cizího
+     * manifestu — volající je vypisuje bez formátování.
+     *
+     * @param list<string> $missing
+     */
+    protected static function configSummary(int $stored, array $missing): string
+    {
+        $text = $stored . ($stored === 1 ? ' file' : ' files') . ' of the source';
+        if ($missing !== []) {
+            $text .= ', ' . count($missing) . ' missing on the source: ' . implode(', ', $missing);
+        }
+        return $text;
     }
 
     /**

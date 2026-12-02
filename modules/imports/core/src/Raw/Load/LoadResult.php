@@ -14,6 +14,8 @@ final readonly class LoadResult
      * @param array<string, int> $tableRows tabulka → počet řádků
      * @param list<string> $warnings co se nepovedlo uklidit po přepnutí
      * @param RedactionResult $redaction vymazané sloupce s tajemstvím a podezřelé sloupce (D39)
+     * @param int $configFiles kolik konfiguračních souborů zdroje snímek nese (D74)
+     * @param list<string> $configMissing soubory, které profil chtěl a na zdroji nebyly
      */
     public function __construct(
         public SourceCode $source,
@@ -27,6 +29,8 @@ final readonly class LoadResult
         public ?int $replacedSnapshotId,
         public array $warnings,
         public RedactionResult $redaction,
+        public int $configFiles = 0,
+        public array $configMissing = [],
     ) {
     }
 

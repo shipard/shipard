@@ -9,6 +9,7 @@ use Shipard\Core\Database\DatabaseManager;
 use Shipard\Core\Database\RawDatabaseNames;
 use Shipard\Core\Server\FileOwnership;
 use Shipard\Module\Imports\Core\Raw\AttState;
+use Shipard\Module\Imports\Core\Raw\Package\ConfigFile;
 use Shipard\Module\Imports\Core\Raw\Package\PackageManifest;
 use Shipard\Module\Imports\Core\Raw\Package\ValidatedPackage;
 use Shipard\Module\Imports\Core\Raw\RawPaths;
@@ -25,7 +26,8 @@ use Shipard\Module\Imports\Core\Raw\TableColumns;
  * Pořadí: třída dat → zdroj převodu a jeho zámek → databáze
  * `<db zdroje dat>__raw_<id snímku>` + dočasný účet → nahrání dumpu →
  * vymazání sloupců s tajemstvím (D39) → kontrola proti manifestu a změření
- * řádků → práva jen `SELECT` → seznam příloh → přepnutí. Tajemství se mažou
+ * řádků → práva jen `SELECT` → seznam příloh a konfigurační soubory zdroje
+ * (D74) → přepnutí. Tajemství se mažou
  * dřív, než kdokoli dostane čtení: dočasný účet v tu chvíli už neexistuje
  * a práva se udělují až potom. Chyba po založení databáze všechno nové
  * smaže, snímek skončí `failed` a předchozí aktivní snímek zůstane beze
@@ -130,6 +132,15 @@ final class RawLoader
             if ($package->attachmentListPath !== null) {
                 $this->paths->storeList($code, $snapshotId, $package->attachmentListPath);
             }
+            if ($package->configDir !== null) {
+                $progress('Storing ' . count($manifest->storedConfigFiles()) . ' config files of the source');
+                $this->paths->storeConfig(
+                    $code,
+                    $snapshotId,
+                    $package->configDir,
+                    array_map(static fn (ConfigFile $file): string => $file->path, $manifest->storedConfigFiles()),
+                );
+            }
         } catch (\Throwable $e) {
             $this->discard($dbName, $loader, $code, $snapshotId);
             $this->registry->fail($snapshotId, $e->getMessage());
@@ -152,6 +163,8 @@ final class RawLoader
             $previous === null ? null : (int) $previous['id'],
             $warnings,
             $redaction,
+            count($manifest->storedConfigFiles()),
+            $manifest->missingConfigFiles(),
         );
     }
 
@@ -243,10 +256,12 @@ final class RawLoader
         } catch (\Throwable) {
         }
         $this->paths->removeList($code, $snapshotId);
+        $this->paths->removeConfig($code, $snapshotId);
     }
 
     /**
-     * Nahrazený snímek: databáze, granty na ni a seznam příloh. Nepovedený
+     * Nahrazený snímek: databáze, granty na ni, seznam příloh a konfigurační
+     * soubory zdroje. Nepovedený
      * úklid přepnutí nevrací — je to varování a poznámka v evidenci.
      *
      * @param array<string, mixed> $previous
@@ -256,6 +271,7 @@ final class RawLoader
     {
         $previousId = (int) $previous['id'];
         $this->paths->removeList($code, $previousId);
+        $this->paths->removeConfig($code, $previousId);
 
         $dbName = (string) ($previous['db_name'] ?? '');
         if ($dbName === '') {
@@ -273,7 +289,8 @@ final class RawLoader
 
     /**
      * Snímky ve stavu `loading` pod zámkem zdroje = pozůstatek zabitého
-     * běhu: databáze, dočasný účet a seznam pryč, stav `failed`.
+     * běhu: databáze, dočasný účet, seznam a konfigurační soubory pryč,
+     * stav `failed`.
      */
     private function cleanInterrupted(int $sourceId, SourceCode $code, callable $progress): void
     {

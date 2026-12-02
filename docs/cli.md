@@ -2223,8 +2223,9 @@ seznam příloh), nahraje dump do samostatné databáze `<db zdroje dat>__raw_<i
 snímku>` pod dočasným účtem, **vymaže sloupce s tajemstvím** z manifestu
 (`redactColumns`, D39) a ověří, že v nich nic nezůstalo, zkontroluje tabulky
 proti manifestu, změří řádky (`COUNT(*)`), dá uživateli zdroje dat jen
-`SELECT`, uloží seznam příloh a **atomicky přepne** aktivní snímek zdroje.
-Předchozí snímek pak smaže. Balík vyrábí
+`SELECT`, uloží seznam příloh a **konfigurační soubory zdroje** (`config/`
+balíku → `raw/<kód>/config/<id snímku>/`, D74) a **atomicky přepne** aktivní
+snímek zdroje. Předchozí snímek pak smaže. Balík vyrábí
 [`scripts/raw-pack`](#scriptsraw-packraw-pack-mysqlpy).
 
 Tajemství se mažou dřív, než kdokoli dostane čtení ([raw-layer.md](raw-layer.md)
@@ -2232,6 +2233,11 @@ kap. 5a). Příkaz vypíše, kolik sloupců vymazal, a jako varování sloupce,
 které podle názvu vypadají jako tajemství a vymazané nejsou. Sloupec
 z manifestu, který v databázi není nebo není textový, je chyba načtení.
 Balík po načtení smaž — dump tajemství dál nese.
+
+Balík s konfiguračními soubory má v souhrnu (i s `--dry-run`) řádek
+`Config:` — počet souborů a ty, které profil chtěl, ale na zdroji nebyly.
+Soubor v `config/`, který manifest nezná, nebo nesedící velikost či sha256
+je vadný balík; chybějící soubor chyba není.
 
 Odmítne (nic se nezmění): nereálná třída dat — zdroj dat `free` přijme jen
 balík se `synthetic: true` (D22); vadný balík; zamčený zdroj; **nový zdroj
@@ -2265,9 +2271,11 @@ kind, id, name, state, lockedAt, lockedBy, attDir, active: {snapshot,
 database, snapshotAt, loadedAt, tables, rows, databaseBytes, attachments:
 {state, files, bytes, checkedAt, missing, sizeMismatch}, secrets: {redacted:
 {tabulka: {sloupec: řádků}} | null, redactedColumns, redactedTables,
-secretLikeColumns: {tabulka: [sloupec]}}, warning} | null, snapshots,
-failed: [{snapshot, created, reason}]}]}` — `secrets.redacted` je `null`
-u snímku z doby před vymazáním.
+secretLikeColumns: {tabulka: [sloupec]}}, config: {files, missing: [cesta]},
+warning} | null, snapshots, failed: [{snapshot, created, reason}]}]}` —
+`secrets.redacted` je `null` u snímku z doby před vymazáním. `config` jsou
+konfigurační soubory zdroje ve snímku (D74): počet uložených a cesty, které
+profil chtěl, ale na zdroji nebyly; výpis je uvádí řádkem `Config:`.
 
 ```bash
 shpd-ds raw-list

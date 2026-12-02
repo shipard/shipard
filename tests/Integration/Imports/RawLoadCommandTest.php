@@ -182,6 +182,93 @@ class RawLoadCommandTest extends RawLayerTestCase
         $this->assertSame(['a.pdf'], array_values(array_diff(scandir($this->paths->attDir($code)) ?: [], ['.', '..'])));
     }
 
+    public function testConfigFilesOfTheSourceAreStoredWithTheSnapshot(): void
+    {
+        $code = $this->newSource();
+        $options = "{\"firstFiscalYearMonth\": 4,\r\n \"note\": \"Žluťoučký kůň\"}\n";
+
+        [$exit, $display] = $this->runLoad($this->writePackage($this->simplePackage($code)->configFiles([
+            'config/options.json' => $options,
+            'plain.txt' => '',
+            'config/gone.json' => null,
+        ])));
+        $this->assertSame(0, $exit, $display);
+        $this->assertStringContainsString('Config:      2 files of the source, 1 missing on the source: config/gone.json', $display);
+
+        $firstId = (int) $this->activeSnapshot($code)['id'];
+        $dir = $this->paths->snapshotConfigDir($code, $firstId);
+        $this->assertSame($options, file_get_contents($dir . '/config/options.json'), 'soubor beze změny');
+        $this->assertSame('', file_get_contents($dir . '/plain.txt'));
+        $this->assertFileDoesNotExist($dir . '/config/gone.json');
+        $this->assertSame(0750, fileperms($dir) & 0777);
+        $this->assertSame(0640, fileperms($dir . '/config/options.json') & 0777);
+        $this->assertSame(fileowner($this->dsPath), fileowner($dir . '/config/options.json'));
+
+        // Další snímek má vlastní adresář, nahrazený zmizí.
+        [$exit, $display] = $this->runLoad($this->writePackage($this->simplePackage($code)->configFiles(['config/options.json' => '{}'])));
+        $this->assertSame(0, $exit, $display);
+        $this->assertStringContainsString('Config:      1 file of the source', $display);
+        $secondId = (int) $this->activeSnapshot($code)['id'];
+        $this->assertDirectoryDoesNotExist($dir);
+        $this->assertSame('{}', file_get_contents($this->paths->snapshotConfigDir($code, $secondId) . '/config/options.json'));
+
+        // Snímek bez konfigurace adresář nedostane a předchozí uklidí.
+        [$exit, $display] = $this->runLoad($this->writePackage($this->simplePackage($code)));
+        $this->assertSame(0, $exit, $display);
+        $this->assertStringNotContainsString('Config:', $display);
+        $thirdId = (int) $this->activeSnapshot($code)['id'];
+        $this->assertDirectoryDoesNotExist($this->paths->snapshotConfigDir($code, $secondId));
+        $this->assertDirectoryDoesNotExist($this->paths->snapshotConfigDir($code, $thirdId));
+        $this->assertSame([], array_values(array_diff(scandir($this->paths->configDir($code)) ?: [], ['.', '..'])));
+    }
+
+    public function testFailedLoadLeavesNoConfigFilesBehind(): void
+    {
+        $code = $this->newSource();
+        [$exit, $display] = $this->runLoad($this->writePackage($this->simplePackage($code)->configFiles(['config/options.json' => '{"a": 1}'])));
+        $this->assertSame(0, $exit, $display);
+        $firstId = (int) $this->activeSnapshot($code)['id'];
+
+        // Selže až kontrola tabulek — konfigurace se před ní neukládá.
+        [$exit, $display] = $this->runLoad($this->writePackage(
+            (new RawPackageBuilder(RawPackageBuilder::simpleSql(), ['items', 'ghost'], $code->kind, $code->id))
+                ->configFiles(['config/options.json' => '{"a": 2}']),
+        ));
+        $this->assertSame(1, $exit, $display);
+
+        $failed = $this->registry->snapshotsOf((int) $this->sourceRow($code)['id'])[0];
+        $this->assertSame(SnapshotState::Failed->value, $failed['state']);
+        $this->assertDirectoryDoesNotExist($this->paths->snapshotConfigDir($code, (int) $failed['id']));
+        $this->assertSame('{"a": 1}', file_get_contents($this->paths->snapshotConfigDir($code, $firstId) . '/config/options.json'));
+    }
+
+    public function testConfigFilesThatDoNotMatchTheManifestAreRefused(): void
+    {
+        $code = $this->newSource();
+
+        $tampered = $this->writePackage($this->simplePackage($code)->configFiles(['config/options.json' => '{"month": 1}']));
+        file_put_contents($tampered . '/config/config/options.json', '{"month": 2}');
+        [$exit, $display] = $this->runLoad($tampered);
+        $this->assertSame(1, $exit, $display);
+        $this->assertStringContainsString("sha256 of 'config/options.json' does not match the manifest", $display);
+
+        $stray = $this->writePackage($this->simplePackage($code)->configFiles(['config/options.json' => '{}']));
+        file_put_contents($stray . '/config/main.json', '{}');
+        [$exit, $display] = $this->runLoad($stray, ['--dry-run' => true]);
+        $this->assertSame(1, $exit, $display);
+        $this->assertStringContainsString("file 'main.json' is not in the manifest", $display);
+
+        $escaping = $this->writePackage($this->simplePackage($code)->manifest([
+            'configFiles' => [['path' => '../../config/main.json', 'size' => 2, 'sha256' => hash('sha256', '{}')]],
+        ]));
+        [$exit, $display] = $this->runLoad($escaping);
+        $this->assertSame(1, $exit, $display);
+        $this->assertStringContainsString('configFiles[0].path', $display);
+
+        $this->assertNull($this->registry->findSource($code));
+        $this->assertDirectoryDoesNotExist($this->paths->sourceDir($code));
+    }
+
     public function testFailedLoadKeepsThePreviousActiveSnapshot(): void
     {
         $code = $this->newSource();
@@ -320,6 +407,7 @@ class RawLoadCommandTest extends RawLayerTestCase
         $this->assertSame(0, $exit, $display);
         $this->assertStringContainsString('Dry run', $display);
         $this->assertStringContainsString('Source:      new', $display);
+        $this->assertStringNotContainsString('Config:', $display);
         $this->assertNull($this->registry->findSource($code));
         $this->assertDirectoryDoesNotExist($this->paths->sourceDir($code));
 

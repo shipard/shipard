@@ -38,6 +38,9 @@ class RawPathsTest extends TestCase
         $this->assertSame($base, $this->paths->sourceDir($this->code));
         $this->assertSame($base . '/att', $this->paths->attDir($this->code));
         $this->assertSame($base . '/lists/7.tsv', $this->paths->listFile($this->code, 7));
+        $this->assertSame($base . '/config', $this->paths->configDir($this->code));
+        $this->assertSame($base . '/config/7', $this->paths->snapshotConfigDir($this->code, 7));
+        $this->assertSame($base . '/config/7/config/app.json', $this->paths->configFile($this->code, 7, 'config/app.json'));
         $this->assertSame($base . '/.lock', $this->paths->lockFile($this->code));
         $this->assertSame('raw/testSystem-11111111111111/att/', $this->paths->relativeAttDir($this->code));
     }
@@ -47,7 +50,7 @@ class RawPathsTest extends TestCase
         $this->paths->ensure($this->code);
         $this->paths->ensure($this->code);
 
-        foreach ([$this->paths->root(), $this->paths->sourceDir($this->code), $this->paths->attDir($this->code), $this->paths->listsDir($this->code)] as $dir) {
+        foreach ([$this->paths->root(), $this->paths->sourceDir($this->code), $this->paths->attDir($this->code), $this->paths->listsDir($this->code), $this->paths->configDir($this->code)] as $dir) {
             $this->assertDirectoryExists($dir);
             $this->assertSame(0750, fileperms($dir) & 0777, $dir);
         }
@@ -78,6 +81,85 @@ class RawPathsTest extends TestCase
         $this->paths->removeList($this->code, 3);
         $this->paths->removeList($this->code, 3);
         $this->assertFileDoesNotExist($target);
+    }
+
+    public function testConfigFilesAreStoredPerSnapshotAndRemoved(): void
+    {
+        $this->paths->ensure($this->code);
+        $package = $this->dsDir . '/pkg/config';
+        mkdir($package . '/config', 0700, true);
+        file_put_contents($package . '/config/app.json', '{"month": 1}');
+        file_put_contents($package . '/plain.txt', '');
+        file_put_contents($package . '/not-listed.json', '{}');
+
+        $target = $this->paths->storeConfig($this->code, 3, $package, ['config/app.json', 'plain.txt']);
+
+        $this->assertSame($this->paths->snapshotConfigDir($this->code, 3), $target);
+        $this->assertSame('{"month": 1}', file_get_contents($target . '/config/app.json'));
+        $this->assertSame('', file_get_contents($target . '/plain.txt'));
+        $this->assertFileDoesNotExist($target . '/not-listed.json', 'ukládají se jen soubory manifestu');
+        $this->assertDirectoryDoesNotExist($target . '.tmp');
+        $this->assertSame(0750, fileperms($target) & 0777);
+        $this->assertSame(0750, fileperms($target . '/config') & 0777);
+        $this->assertSame(0640, fileperms($target . '/config/app.json') & 0777);
+
+        // Opakované uložení téhož snímku nahradí předchozí obsah.
+        file_put_contents($package . '/config/app.json', '{"month": 7}');
+        $this->paths->storeConfig($this->code, 3, $package, ['config/app.json']);
+        $this->assertSame('{"month": 7}', file_get_contents($target . '/config/app.json'));
+        $this->assertFileDoesNotExist($target . '/plain.txt');
+
+        // Jiný snímek má vlastní adresář.
+        $this->paths->storeConfig($this->code, 4, $package, ['plain.txt']);
+        $this->paths->removeConfig($this->code, 3);
+        $this->paths->removeConfig($this->code, 3);
+        $this->assertDirectoryDoesNotExist($target);
+        $this->assertFileExists($this->paths->snapshotConfigDir($this->code, 4) . '/plain.txt');
+    }
+
+    public function testStoreConfigWorksWithoutThePreparedDirectory(): void
+    {
+        // Zdroj převodu založený před D74 nemá `raw/<kód>/config/`.
+        $this->paths->ensure($this->code);
+        rmdir($this->paths->configDir($this->code));
+        $package = $this->dsDir . '/pkg/config';
+        mkdir($package, 0700, true);
+        file_put_contents($package . '/a.json', '{}');
+
+        $this->paths->storeConfig($this->code, 1, $package, ['a.json']);
+
+        $this->assertSame('{}', file_get_contents($this->paths->configFile($this->code, 1, 'a.json')));
+    }
+
+    public function testFailedStoreOfConfigLeavesNothingBehind(): void
+    {
+        $this->paths->ensure($this->code);
+        $package = $this->dsDir . '/pkg/config';
+        mkdir($package, 0700, true);
+        file_put_contents($package . '/a.json', '{}');
+
+        foreach ([['a.json', 'gone.json'], ['../main.json'], ['/etc/passwd']] as $files) {
+            try {
+                $this->paths->storeConfig($this->code, 5, $package, $files);
+                $this->fail('uložení mělo selhat');
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString('Cannot store the config files', $e->getMessage());
+            }
+            $this->assertDirectoryDoesNotExist($this->paths->snapshotConfigDir($this->code, 5));
+            $this->assertDirectoryDoesNotExist($this->paths->snapshotConfigDir($this->code, 5) . '.tmp');
+        }
+    }
+
+    public function testConfigFilePathRejectsEscapes(): void
+    {
+        foreach (['', '/etc/passwd', '../x', 'a/../../x', 'a//b', './a', "a\nb", 'a\\b'] as $path) {
+            try {
+                $this->paths->configFile($this->code, 1, $path);
+                $this->fail("cesta '{$path}' měla být odmítnuta");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('not a plain relative path', $e->getMessage());
+            }
+        }
     }
 
     public function testAttachmentPathInsideTheDirectory(): void

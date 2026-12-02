@@ -599,6 +599,22 @@ class ImportOverviewTest extends ImportMapsTestCase
         $this->assertStringContainsString('fiscal years table is missing', (string) file_get_contents($this->dsPath . '/shipard.log'));
     }
 
+    public function testSnapshotsTabShowsTheConfigFilesOfTheSource(): void
+    {
+        $this->loadSnapshot();
+        $snapshots = $this->tab($this->detail(), 'snapshots');
+        $this->assertContains('config', array_column($snapshots['columns'], 'id'));
+        $this->assertSame('', $snapshots['rows'][0]['config'], 'profil žádné soubory nejmenoval');
+
+        $this->loadSnapshot(configFiles: ['config/options.json' => '{}', 'config/more.json' => '{}']);
+        $detail = $this->detail();
+        $this->assertSame('2', $this->tab($detail, 'snapshots')['rows'][0]['config']);
+        $this->assertStringContainsString('"label":"Konfigurační soubory","value":"2"', (string) json_encode($this->tab($detail, 'overview'), JSON_UNESCAPED_UNICODE));
+
+        $this->loadSnapshot(configFiles: ['config/options.json' => '{}', 'config/gone.json' => null]);
+        $this->assertSame('1 · chybí: config/gone.json', $this->tab($this->detail(), 'snapshots')['rows'][0]['config']);
+    }
+
     // ── Mapy a souhrn ──────────────────────────────────────────────────────
 
     public function testMapsTabCountsEntriesByStateAndProposal(): void

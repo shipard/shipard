@@ -78,6 +78,9 @@ class RawLoadCommand extends RawCommand
         $output->writeln('  Secrets:     ' . ($manifest->redactColumns === []
             ? 'no columns to redact'
             : TableColumns::count($manifest->redactColumns) . ' columns in ' . count($manifest->redactColumns) . ' tables to redact'));
+        if ($manifest->configFiles !== []) {
+            $output->writeln('  Config:      ' . self::configSummary(count($manifest->storedConfigFiles()), $manifest->missingConfigFiles()), OutputInterface::OUTPUT_RAW);
+        }
         $output->writeln('  Source:      ' . ($state['source'] === null ? 'new' : 'known')
             . ($state['active'] === null ? ', no active snapshot' : ', active snapshot ' . $state['active']['id'] . ' will be replaced'));
         if ($manifest->nonTransactionalTables !== []) {

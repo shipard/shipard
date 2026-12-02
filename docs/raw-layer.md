@@ -141,7 +141,13 @@ Manifest, dump i seznam příloh kontroluje jediná třída
 - dump existuje, velikost a sha256 sedí, a **končí řádkem
   `-- Dump completed`** — přerušený dump jinak vypadá jako platný,
 - seznam příloh: tvar řádků, bezpečné cesty, žádná duplicita, počet
-  a součet velikostí sedí s manifestem.
+  a součet velikostí sedí s manifestem,
+- konfigurační soubory (D74): `configFiles` manifestu je seznam nejvýš 20
+  různých bezpečných cest (`Raw\Package\ConfigFile` — jediné čtení seznamu
+  z manifestu), každý nechybějící soubor v `config/` existuje, není symlink
+  a sedí mu velikost i sha256. **Opačný směr se hlídá taky**: soubor
+  v `config/`, který manifest nezná (i ten označený jako chybějící), je
+  chyba — do zdroje dat se nedostane nic, co manifest nejmenuje.
 
 Soubory příloh validace nekontroluje — synchronizují se až po načtení.
 
@@ -224,15 +230,23 @@ Kroky `raw-load` (`Raw\Load\RawLoader`):
 8. **Práva.** Uživatel zdroje dat a účty s právy na databázi zdroje dat
    (typicky čtecí účet vývojáře) dostanou jen `SELECT`.
 9. **Seznam příloh** se uloží do `raw/<kód>/lists/<id snímku>.tsv`, stav
-   příloh je `unchecked`.
+   příloh je `unchecked`. **Konfigurační soubory zdroje** (D74) se
+   zkopírují do `raw/<kód>/config/<id snímku>/<cesta>` — beze změny, jen
+   ty, které manifest jmenuje, přes dočasný adresář a `rename`, s vlastníkem
+   zdroje dat (adresáře 0750, soubory 0640; `RawPaths::storeConfig()`).
 10. **Přepnutí** (D20). Nový snímek přejde do stavu `active`, předchozí
     aktivní do `dropped` — v jedné transakci. Teprve potom se předchozí
-    databáze a její seznam smažou.
+    databáze, její seznam a konfigurační soubory smažou.
 
-Chyba v krocích 5–9 novou databázi i seznam smaže, snímek skončí `failed`
-s důvodem a **předchozí aktivní snímek zůstane beze změny**. `--dry-run`
-udělá jen kroky 1–3 a nic nezapíše. Snímek, který zůstal ve stavu `loading`
-po zabitém procesu, uklidí další `raw-load` téhož zdroje.
+Souhrn příkazu (i `--dry-run`) má u balíku s konfigurací řádek `Config:`
+— kolik souborů snímek nese a které profil chtěl, ale na zdroji nebyly.
+Chybějící soubor není chyba načtení; poradit si s ním musí konektor.
+
+Chyba v krocích 5–9 novou databázi, seznam i konfigurační soubory smaže,
+snímek skončí `failed` s důvodem a **předchozí aktivní snímek zůstane beze
+změny**. `--dry-run` udělá jen kroky 1–3 a nic nezapíše. Snímek, který
+zůstal ve stavu `loading` po zabitém procesu, uklidí další `raw-load` téhož
+zdroje.
 
 ### Bezpečnost nahrání cizího dumpu
 
@@ -321,6 +335,15 @@ Snímek načtený dřív, než vymazání existovalo, má `redacted` prázdné
 (`NULL`) a `raw-list` u něj hlásí, že vymazání neproběhlo. Zpětně se
 nemaže — nahradí ho nový balík a nový snímek ten starý smaže (D20).
 
+### Konfigurační soubory zdroje
+
+Konfigurační soubory (`configFiles` profilu, D74) se **nevymazávají ani
+neupravují** — snímek je nese přesně tak, jak byly na zdroji, a čte je
+uživatel zdroje dat. Za to, že mezi nimi není soubor s tajemstvím (přístup
+k databázi, klíče, hesla), **odpovídá autor profilu**: profil jmenuje jen
+soubory s nastavením, které převod potřebuje, a jmenuje je výčtem, ne
+vzorem. Pravidlo podezřelých názvů se na obsah souborů nevztahuje.
+
 ### Čtení surové vrstvy
 
 Konektory i diagnostické dotazy čtou surovou vrstvu **výčtem sloupců,
@@ -339,7 +362,7 @@ převodu** v sekci Import dat (snímky jsou tab jeho detailu) — viz
 | Tabulka | Obsah |
 |---------|-------|
 | `imports_core_sources` | kód, druh a ID zdroje, název, stav `open` / `locked`, kdo a kdy zamkl |
-| `imports_core_snapshots` | zdroj, databáze, stav, čas snímku a načtení, manifest, počty tabulek a řádků, velikost, vymazaná tajemství a podezřelé sloupce (kap. 5a), přílohy |
+| `imports_core_snapshots` | zdroj, databáze, stav, čas snímku a načtení, manifest (z něj i seznam konfiguračních souborů — vlastní sloupec nemají), počty tabulek a řádků, velikost, vymazaná tajemství a podezřelé sloupce (kap. 5a), přílohy |
 | `imports_core_jobs` | úlohy převodu na pozadí: druh, zdroj, režim, stav, kdo a odkud, fáze, průběh, výsledek (kap. 13.7) |
 
 **Stav snímku** (`Raw\SnapshotState`):
@@ -351,6 +374,16 @@ loading ──▶ active ──▶ dropped    (nahrazen novým snímkem / raw-dr
 
 Zdroj má nejvýš jeden snímek `active` — převody čtou jen ten. Záznamy
 zůstávají jako historie i po smazání surové vrstvy.
+
+Soubory zdroje převodu v adresáři zdroje dat:
+
+| Cesta | Obsah | Životnost |
+|-------|-------|-----------|
+| `raw/<kód>/att/` | přílohy, plní `rsync` (kap. 7) | společné všem snímkům zdroje |
+| `raw/<kód>/lists/<id snímku>.tsv` | seznam příloh snímku | se snímkem |
+| `raw/<kód>/config/<id snímku>/` | konfigurační soubory zdroje (D74) | se snímkem — nahrazený, selhaný i přerušený snímek je ztrácí |
+
+`raw-drop` maže celý `raw/<kód>/`.
 
 **Stav příloh** snímku (`Raw\AttState`):
 
@@ -417,7 +450,7 @@ Všechny v `shpd-ds`, jen se zapnutým doplňkem. Podrobně v
 | Příkaz | Co dělá |
 |--------|---------|
 | `raw-load <balík> [--dry-run]` | načte snímek (kap. 5) |
-| `raw-list [--json]` | zdroje, aktivní snímky, stav vymazání tajemství, stav příloh, neúspěšné pokusy |
+| `raw-list [--json]` | zdroje, aktivní snímky, stav vymazání tajemství, konfigurační soubory snímku, stav příloh, neúspěšné pokusy |
 | `raw-att-check <kód> [--json] [--show=<N>]` | úplnost příloh; exit 0 kompletní, 1 nálezy, 2 není co kontrolovat |
 | `raw-lock <kód>` | zamkne zdroj — další snímek nepřijme |
 | `raw-drop <kód> [--yes] [--force]` | smaže surové databáze zdroje i `raw/<kód>/`; zamčený zdroj jen s `--force` |
@@ -438,6 +471,7 @@ $reader = RawSnapshotReader::forSource($db, $dsConfig, 'oldShipard-1111111111111
 $rows = $reader->connection()->query('SELECT `id`, `name` FROM `persons`')->fetchAll();
 $file = $reader->attachmentPath('2024/05/faktura.pdf');
 if ($reader->attachmentState() !== AttState::Complete) { /* doklady počkají */ }
+$options = $reader->configJson('config/appOptions.core.json');   // ?array
 ```
 
 - `forSource()` najde **aktivní** snímek zdroje. Bez něj vyhodí
@@ -449,6 +483,14 @@ if ($reader->attachmentState() !== AttState::Complete) { /* doklady počkají */
   existovat nemusí.
 - `attachmentState()` — stav příloh aktivního snímku, čte se z evidence
   při každém volání.
+- `configFile(cesta)` / `configJson(cesta)` — konfigurační soubor zdroje
+  (D74) pod cestou, jak ji jmenuje profil baliče: text beze změny, nebo
+  rozložený JSON (objekt či pole). **`null` není chyba** — soubor profil
+  nejmenoval, nebo na zdroji chyběl; konektor má sáhnout po náhradním
+  zdroji údaje. `RawSnapshotUnavailable` (s cestou a kódem zdroje) padá jen
+  u souboru, který snímek podle manifestu nese, ale nejde přečíst, a u
+  `configJson()` nad obsahem, který není platný JSON. Seznam i s chybějícími
+  dává `configFiles()`.
 
 Čte se výčtem sloupců, nikdy `SELECT *` (kap. 5a). Zápis služba nenabízí.
 Čtenář drží snímek, který byl aktivní při

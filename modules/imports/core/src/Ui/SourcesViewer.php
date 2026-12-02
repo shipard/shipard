@@ -21,6 +21,7 @@ use Shipard\Module\Imports\Core\Overview\ConversionStatus;
 use Shipard\Module\Imports\Core\Overview\MapCounts;
 use Shipard\Module\Imports\Core\Overview\NextStep;
 use Shipard\Module\Imports\Core\Raw\ByteSize;
+use Shipard\Module\Imports\Core\Raw\Package\ConfigFile;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\SnapshotState;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
@@ -232,6 +233,7 @@ class SourcesViewer extends ImportsViewerBase
             if ($active['db_bytes'] !== null) {
                 $this->addItem($snapshot, $this->columnLabel('db_bytes', 'Database size', $snapshots), ByteSize::format((int) $active['db_bytes']));
             }
+            $this->addItem($snapshot, $this->text('snapshot.config', 'Config files'), $this->configFilesText($active));
 
             $this->addItem($attachments, $this->columnLabel('att_state', 'Attachments state', $snapshots), $this->enumLabel(self::ATT_STATES, (string) $active['att_state']));
             $this->addItem($attachments, $this->columnLabel('att_checked_at', 'Attachments checked at', $snapshots), $this->formatDateTime($active['att_checked_at'] ?? null));
@@ -854,6 +856,7 @@ class SourcesViewer extends ImportsViewerBase
                 'tables'      => $snapshot['tables_count'] === null ? '' : $this->count((int) $snapshot['tables_count']),
                 'rows'        => $snapshot['rows_total'] === null ? '' : $this->count((int) $snapshot['rows_total']),
                 'attachments' => $this->enumLabel(self::ATT_STATES, (string) $snapshot['att_state']),
+                'config'      => $this->configFilesText($snapshot),
             ];
         }
         if ($rows === []) {
@@ -869,9 +872,33 @@ class SourcesViewer extends ImportsViewerBase
                 ['id' => 'tables', 'label' => $this->columnLabel('tables_count', 'Tables', $snapshots), 'align' => 'right'],
                 ['id' => 'rows', 'label' => $this->columnLabel('rows_total', 'Rows', $snapshots), 'align' => 'right'],
                 ['id' => 'attachments', 'label' => $this->columnLabel('att_state', 'Attachments state', $snapshots)],
+                ['id' => 'config', 'label' => $this->text('snapshot.config', 'Config files')],
             ],
             'rows' => $rows,
         ];
+    }
+
+    /**
+     * Konfigurační soubory zdroje ve snímku (D74): kolik jich snímek nese
+     * a které profil chtěl, ale na zdroji nebyly. Prázdné u snímku, jehož
+     * profil žádné nejmenoval.
+     *
+     * @param array<string, mixed> $snapshot
+     */
+    private function configFilesText(array $snapshot): string
+    {
+        $files = ConfigFile::listFromStored($snapshot['manifest'] ?? null);
+        if ($files === []) {
+            return '';
+        }
+        $missing = array_map(
+            static fn (ConfigFile $file): string => $file->path,
+            array_values(array_filter($files, static fn (ConfigFile $file): bool => $file->missing)),
+        );
+        $stored = $this->count(count($files) - count($missing));
+        return $missing === []
+            ? $stored
+            : $this->text('snapshot.configMissing', '{count} · missing: {files}', ['count' => $stored, 'files' => implode(', ', $missing)]);
     }
 
     /** @param array<string, mixed> $row */

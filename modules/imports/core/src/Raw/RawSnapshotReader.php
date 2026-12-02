@@ -7,6 +7,7 @@ namespace Shipard\Module\Imports\Core\Raw;
 use Dibi\Connection;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Module\Imports\Core\Raw\Package\ConfigFile;
 
 /**
  * Čtení surové vrstvy pro převody (#185 D2, D20, task U12): **aktivní**
@@ -16,6 +17,10 @@ use Shipard\Core\Database\DataSourceConnection;
  *
  * Převody, které přílohy potřebují (doklady), mají vyžadovat stav
  * `complete`; převody číselníků a osob přílohy nepotřebují.
+ *
+ * Konfigurační soubory zdroje, které snímek nese (D74), čte
+ * {@see configFile()} a {@see configJson()} — beze změny, jak je balič
+ * zkopíroval.
  *
  * Čtenář drží snímek, který byl aktivní při {@see forSource()} — po načtení
  * dalšího snímku je potřeba nový čtenář (stará databáze už neexistuje).
@@ -104,6 +109,71 @@ final class RawSnapshotReader
     {
         $current = $this->registry->snapshot($this->snapshotId());
         return AttState::from((string) ($current['att_state'] ?? AttState::None->value));
+    }
+
+    /**
+     * Konfigurační soubory snímku podle manifestu — i ty, které na zdroji
+     * chyběly (`missing`).
+     *
+     * @return list<ConfigFile>
+     */
+    public function configFiles(): array
+    {
+        return ConfigFile::listFromStored($this->snapshot['manifest'] ?? null);
+    }
+
+    /**
+     * Obsah konfiguračního souboru zdroje, jak byl ve zdroji (D74). `null`,
+     * když ho snímek nenese: profil ho nejmenoval, nebo na zdroji chyběl.
+     *
+     * @param string $path cesta, jak ji jmenuje profil baliče (`config/app.json`)
+     * @throws RawSnapshotUnavailable soubor podle manifestu ve snímku je, ale nejde přečíst
+     */
+    public function configFile(string $path): ?string
+    {
+        foreach ($this->configFiles() as $file) {
+            if ($file->path !== $path) {
+                continue;
+            }
+            if ($file->missing) {
+                return null;
+            }
+            $stored = $this->paths->configFile($this->code, $this->snapshotId(), $path);
+            $content = is_file($stored) && !is_link($stored) ? @file_get_contents($stored) : false;
+            if ($content === false) {
+                throw new RawSnapshotUnavailable(
+                    "Config file '{$path}' of snapshot {$this->snapshotId()} of source {$this->code} cannot be read — load the snapshot again.",
+                );
+            }
+            return $content;
+        }
+        return null;
+    }
+
+    /**
+     * Konfigurační soubor jako JSON objekt nebo pole. `null` jako u
+     * {@see configFile()}.
+     *
+     * @return array<mixed>|null
+     * @throws RawSnapshotUnavailable soubor není platný JSON s objektem nebo polem
+     */
+    public function configJson(string $path): ?array
+    {
+        $content = $this->configFile($path);
+        if ($content === null) {
+            return null;
+        }
+        try {
+            $data = json_decode($content, true, 64, JSON_THROW_ON_ERROR);
+        } catch (\JsonException $e) {
+            throw new RawSnapshotUnavailable(
+                "Config file '{$path}' of source {$this->code} is not valid JSON ({$e->getMessage()}).",
+            );
+        }
+        if (!is_array($data)) {
+            throw new RawSnapshotUnavailable("Config file '{$path}' of source {$this->code} is not a JSON object or array.");
+        }
+        return $data;
     }
 
     public function disconnect(): void

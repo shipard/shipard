@@ -7,7 +7,7 @@ namespace Shipard\Tests\Fixtures\Module\Imports\Core;
 /**
  * Staví balík surové vrstvy (`shpd.raw.package.v1`) v adresáři pro testy:
  * dump z daného SQL, manifest se sedícím sha256 a velikostí, volitelně
- * seznam příloh. Všechno syntetické — `synthetic: true`, dokud to test
+ * seznam příloh a konfigurační soubory zdroje. Všechno syntetické — `synthetic: true`, dokud to test
  * výslovně nezmění. Vadné balíky vznikají úpravou přes {@see manifest()}
  * nebo přepsáním souboru po {@see write()}.
  */
@@ -20,6 +20,8 @@ final class RawPackageBuilder
     /** @var list<array{string, int}>|null */
     private ?array $attachments = null;
     private ?string $attachmentListText = null;
+    /** @var array<string, ?string>|null */
+    private ?array $configFiles = null;
 
     /** @param list<string> $tables */
     public function __construct(
@@ -71,6 +73,19 @@ final class RawPackageBuilder
         return $this;
     }
 
+    /**
+     * Konfigurační soubory zdroje (D74): soubor se zapíše do `config/<cesta>`
+     * a manifest nese jeho velikost a sha256; `null` = soubor, který na
+     * zdroji chyběl.
+     *
+     * @param array<string, ?string> $files relativní cesta → obsah
+     */
+    public function configFiles(array $files): self
+    {
+        $this->configFiles = $files;
+        return $this;
+    }
+
     /** Zapíše balík do adresáře (vytvoří ho) a vrátí jeho cestu. */
     public function write(string $dir): string
     {
@@ -105,6 +120,22 @@ final class RawPackageBuilder
             }
             file_put_contents($dir . '/attachments.tsv', $this->attachmentListText ?? $text);
             $manifest['attachments'] = ['list' => 'attachments.tsv', 'files' => count($this->attachments), 'bytes' => $bytes];
+        }
+
+        if ($this->configFiles !== null) {
+            $manifest['configFiles'] = [];
+            foreach ($this->configFiles as $path => $content) {
+                if ($content === null) {
+                    $manifest['configFiles'][] = ['path' => $path, 'missing' => true];
+                    continue;
+                }
+                $file = $dir . '/config/' . $path;
+                if (!is_dir(dirname($file))) {
+                    mkdir(dirname($file), 0700, true);
+                }
+                file_put_contents($file, $content);
+                $manifest['configFiles'][] = ['path' => $path, 'size' => strlen($content), 'sha256' => hash('sha256', $content)];
+            }
         }
 
         $manifest = self::strip(array_replace_recursive($manifest, $this->overrides));

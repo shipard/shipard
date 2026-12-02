@@ -6,6 +6,7 @@ namespace Shipard\Tests\Unit\Module\Imports\Core\Raw\Package;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Shipard\Module\Imports\Core\Raw\Package\ConfigFile;
 use Shipard\Module\Imports\Core\Raw\Package\PackageException;
 use Shipard\Module\Imports\Core\Raw\Package\PackageManifest;
 
@@ -90,6 +91,47 @@ class PackageManifestTest extends TestCase
         $this->assertSame([], $manifest->secretLikeColumns);
     }
 
+    public function testConfigFilesAreRead(): void
+    {
+        $data = self::valid();
+        $data['configFiles'] = [
+            ['path' => 'config/app.json', 'size' => 12, 'sha256' => str_repeat('cd', 32)],
+            ['path' => 'config/gone.json', 'missing' => true],
+            ['path' => 'empty.txt', 'size' => 0, 'sha256' => str_repeat('00', 32), 'missing' => false],
+        ];
+
+        $manifest = PackageManifest::fromArray($data);
+
+        $this->assertCount(3, $manifest->configFiles);
+        $this->assertSame('config/app.json', $manifest->configFiles[0]->path);
+        $this->assertSame(12, $manifest->configFiles[0]->size);
+        $this->assertSame(str_repeat('cd', 32), $manifest->configFiles[0]->sha256);
+        $this->assertFalse($manifest->configFiles[0]->missing);
+        $this->assertTrue($manifest->configFiles[1]->missing);
+        $this->assertSame(['config/app.json', 'empty.txt'], array_column($manifest->storedConfigFiles(), 'path'));
+        $this->assertSame(['config/gone.json'], $manifest->missingConfigFiles());
+        $this->assertSame($data, $manifest->raw);
+
+        // Stejný seznam z manifestu uloženého v evidenci snímku.
+        $stored = ConfigFile::listFromStored(json_encode($data));
+        $this->assertSame(['config/app.json', 'config/gone.json', 'empty.txt'], array_column($stored, 'path'));
+        $this->assertSame([], ConfigFile::listFromStored(json_encode(self::valid())), 'snímek z doby před D74');
+        $this->assertSame([], ConfigFile::listFromStored('not json'));
+        $this->assertSame([], ConfigFile::listFromStored(null));
+    }
+
+    public function testManifestWithoutConfigFiles(): void
+    {
+        $manifest = PackageManifest::fromArray(self::valid());
+        $this->assertSame([], $manifest->configFiles);
+        $this->assertSame([], $manifest->storedConfigFiles());
+        $this->assertSame([], $manifest->missingConfigFiles());
+
+        $data = self::valid();
+        $data['configFiles'] = [];
+        $this->assertSame([], PackageManifest::fromArray($data)->configFiles);
+    }
+
     public function testSecretLikeColumnsNeedNotBeDumpedTables(): void
     {
         // Jen informace baliče — proti `tables` se nekontroluje.
@@ -155,6 +197,21 @@ class PackageManifestTest extends TestCase
             'tajemství mimo dump' => [$set('database.redactColumns', ['other' => ['api_token']]), 'database.redactColumns'],
             'podezřelé sloupce jako seznam' => [$set('database.secretLikeColumns', ['items']), 'database.secretLikeColumns'],
             'podezřelé sloupce bez sloupců' => [$set('database.secretLikeColumns', ['items' => []]), 'database.secretLikeColumns.items'],
+            'konfigurace jako mapa' => [$set('configFiles', ['a' => ['path' => 'a.json', 'missing' => true]]), 'configFiles'],
+            'konfigurace textem' => [$set('configFiles', 'config/app.json'), 'configFiles'],
+            'konfigurace nad limit' => [$set('configFiles', array_map(static fn (int $i): array => ['path' => "f{$i}.json", 'missing' => true], range(1, 21))), 'configFiles: at most 20'],
+            'konfigurace bez cesty' => [$set('configFiles', [['missing' => true]]), 'configFiles[0].path'],
+            'konfigurace textem v seznamu' => [$set('configFiles', ['config/app.json']), 'configFiles[0].path'],
+            'konfigurace absolutně' => [$set('configFiles', [['path' => '/etc/passwd', 'missing' => true]]), 'configFiles[0].path'],
+            'konfigurace nahoru' => [$set('configFiles', [['path' => 'config/../../main.json', 'missing' => true]]), 'configFiles[0].path'],
+            'konfigurace se zpětným lomítkem' => [$set('configFiles', [['path' => 'config\\app.json', 'missing' => true]]), 'configFiles[0].path'],
+            'konfigurace s řídicím znakem' => [$set('configFiles', [['path' => "config/a\nb.json", 'missing' => true]]), 'configFiles[0].path'],
+            'konfigurace dvakrát' => [$set('configFiles', [['path' => 'a.json', 'missing' => true], ['path' => 'a.json', 'missing' => true]]), "configFiles: 'a.json' is listed twice"],
+            'konfigurace missing textem' => [$set('configFiles', [['path' => 'a.json', 'missing' => 'yes']]), 'configFiles[0].missing'],
+            'konfigurace bez velikosti' => [$set('configFiles', [['path' => 'a.json', 'sha256' => str_repeat('ab', 32)]]), 'configFiles[0].size'],
+            'konfigurace nad 1 MB' => [$set('configFiles', [['path' => 'a.json', 'size' => (1 << 20) + 1, 'sha256' => str_repeat('ab', 32)]]), 'configFiles[0].size'],
+            'konfigurace bez otisku' => [$set('configFiles', [['path' => 'a.json', 'size' => 1]]), 'configFiles[0].sha256'],
+            'konfigurace otisk velkými' => [$set('configFiles', [['path' => 'a.json', 'size' => 1, 'sha256' => str_repeat('AB', 32)]]), 'configFiles[0].sha256'],
             'přílohy nejsou objekt' => [$set('attachments', 'attachments.tsv'), 'attachments'],
             'seznam příloh s cestou' => [$set('attachments.list', 'sub/attachments.tsv'), 'attachments.list'],
             'počet příloh textem' => [$set('attachments.files', '3'), 'attachments.files'],

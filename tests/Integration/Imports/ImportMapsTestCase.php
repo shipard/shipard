@@ -79,8 +79,9 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
      * Načte snímek ze souboru fixtury (`converter.sql`, `converter-next.sql`).
      *
      * @param array<string, string> $replace úpravy fixtury pro tento snímek (změněný název hodnoty)
+     * @param array<string, ?string>|null $configFiles konfigurační soubory zdroje v balíku (`null` = na zdroji chyběl)
      */
-    protected function loadSnapshot(string $file = 'converter.sql', array $replace = []): void
+    protected function loadSnapshot(string $file = 'converter.sql', array $replace = [], ?array $configFiles = null): void
     {
         $sql = strtr((string) file_get_contents(dirname(__DIR__, 2) . '/Fixtures/raw/' . $file), $replace + ['{p}' => $this->prefix]);
         $builder = new RawPackageBuilder(
@@ -89,6 +90,9 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
             $this->code->kind,
             $this->code->id,
         );
+        if ($configFiles !== null) {
+            $builder->configFiles($configFiles);
+        }
         [$exit, $display] = $this->runLoad($this->writePackage($builder));
         $this->assertSame(0, $exit, $display);
     }

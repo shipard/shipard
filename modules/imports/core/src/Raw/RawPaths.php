@@ -13,6 +13,7 @@ use Shipard\Core\Server\PermissionSpec;
  *   raw/<kód>/att/            přílohy zdroje ve struktuře zdroje — plní je
  *                             jen synchronizace příloh (rsync), maže `raw-drop`
  *   raw/<kód>/lists/<n>.tsv   seznam příloh snímku `n`
+ *   raw/<kód>/config/<n>/     konfigurační soubory zdroje ze snímku `n` (D74)
  *   raw/<kód>/.lock           zámek zdroje převodu
  *
  * `raw/` leží vedle `att/` na stejném filesystému, aby převzetí přílohy
@@ -55,6 +56,17 @@ final class RawPaths
         return $this->listsDir($code) . '/' . $snapshotId . '.tsv';
     }
 
+    public function configDir(SourceCode $code): string
+    {
+        return $this->sourceDir($code) . '/config';
+    }
+
+    /** Konfigurační soubory zdroje ze snímku — `raw/<kód>/config/<id snímku>/`. */
+    public function snapshotConfigDir(SourceCode $code, int $snapshotId): string
+    {
+        return $this->configDir($code) . '/' . $snapshotId;
+    }
+
     public function lockFile(SourceCode $code): string
     {
         return $this->sourceDir($code) . '/.lock';
@@ -74,7 +86,7 @@ final class RawPaths
      */
     public function ensure(SourceCode $code): void
     {
-        foreach ([$this->root(), $this->sourceDir($code), $this->attDir($code), $this->listsDir($code)] as $dir) {
+        foreach ([$this->root(), $this->sourceDir($code), $this->attDir($code), $this->listsDir($code), $this->configDir($code)] as $dir) {
             if (is_dir($dir)) {
                 continue;
             }
@@ -117,6 +129,93 @@ final class RawPaths
         if (is_file($file) || is_link($file)) {
             @unlink($file);
         }
+    }
+
+    /**
+     * Uloží konfigurační soubory snímku (#185 D74): kopie do dočasného
+     * adresáře → práva a vlastník zdroje dat → `rename` na místo. Soubory
+     * jsou jen ke čtení — surová vrstva se neupravuje.
+     *
+     * @param list<string> $relativePaths soubory pod `$packageConfigDir`, které prošly validací balíku
+     * @throws \RuntimeException
+     */
+    public function storeConfig(SourceCode $code, int $snapshotId, string $packageConfigDir, array $relativePaths): string
+    {
+        $target = $this->snapshotConfigDir($code, $snapshotId);
+        $temp = $target . '.tmp';
+        $failed = new \RuntimeException("Cannot store the config files of the snapshot in {$target}");
+
+        if (!is_dir($this->configDir($code))) {
+            if (!PermissionSpec::ensureDsDir($this->configDir($code))) {
+                throw $failed;
+            }
+            $this->own($this->configDir($code));
+        }
+        self::removeTree($temp);
+        self::removeTree($target);
+
+        try {
+            if (!PermissionSpec::ensureDsDir($temp)) {
+                throw $failed;
+            }
+            $this->own($temp);
+            foreach ($relativePaths as $relative) {
+                if (!Package\ConfigFile::isSafePath($relative)) {
+                    throw $failed;
+                }
+                $directory = $temp;
+                $segments = explode('/', $relative);
+                $name = (string) array_pop($segments);
+                foreach ($segments as $segment) {
+                    $directory .= '/' . $segment;
+                    if (!is_dir($directory)) {
+                        if (!PermissionSpec::ensureDsDir($directory)) {
+                            throw $failed;
+                        }
+                        $this->own($directory);
+                    }
+                }
+                $file = $directory . '/' . $name;
+                if (!@copy(rtrim($packageConfigDir, '/') . '/' . $relative, $file)) {
+                    throw $failed;
+                }
+                @chmod($file, 0640);
+                $this->own($file);
+            }
+            if (!@rename($temp, $target)) {
+                throw $failed;
+            }
+        } finally {
+            if (is_dir($temp)) {
+                self::removeTree($temp);
+            }
+        }
+        return $target;
+    }
+
+    public function removeConfig(SourceCode $code, int $snapshotId): void
+    {
+        foreach ([$this->snapshotConfigDir($code, $snapshotId), $this->snapshotConfigDir($code, $snapshotId) . '.tmp'] as $dir) {
+            if (is_link($dir)) {
+                @unlink($dir);
+            } elseif (is_dir($dir)) {
+                self::removeTree($dir);
+            }
+        }
+    }
+
+    /**
+     * Absolutní cesta konfiguračního souboru snímku. Odmítne cestu, která
+     * z adresáře snímku vyleze; soubor existovat nemusí.
+     *
+     * @throws \InvalidArgumentException
+     */
+    public function configFile(SourceCode $code, int $snapshotId, string $relativePath): string
+    {
+        if (!Package\ConfigFile::isSafePath($relativePath)) {
+            throw new \InvalidArgumentException("Config file path '{$relativePath}' is not a plain relative path");
+        }
+        return $this->snapshotConfigDir($code, $snapshotId) . '/' . $relativePath;
     }
 
     /**
