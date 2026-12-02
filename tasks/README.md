@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 526 tasků: **naplánováno** 4 · **částečně** 32 · **zrušeno** 1 · **hotovo** 489.
+Celkem 527 tasků: **naplánováno** 5 · **částečně** 32 · **zrušeno** 1 · **hotovo** 489.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -28,6 +28,7 @@ nevypisují — níže je jen to, co není dokončené.
 | `ai-profile-sync-in-ds-upgrade.md` | naplánováno | sync není v `DsUpgradeCommand` |
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
+| `import-areas-locked-convert.md` | naplánováno | #185 D67, D72 (oprava z ověření etapy 3a) |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
@@ -401,6 +402,7 @@ v deníku. Reference [`docs/raw-layer.md`](../docs/raw-layer.md).
 | `detached-process-path.md` | Oprava z ověření úlohy převodu: odpojené procesy z requestu PHP-FPM (`clear_env`) dostanou pevný systémový `PATH`, hledání nástrojů v PHP přes jediné `Core\Process\SystemPath` (klient databáze v `raw-load`, `doctor`, aktualizace, cron); integrační test úlohy s rodičem bez `PATH` (#185 D64) |
 | `import-conversion-mode.md` | Etapa 1 přestavby převodníku: režim převodu zdroje dat (`conversion` v `main.json`, `ds-create --conversion`, `ds-conversion`) — `ds-upgrade` nezakládá referenční data ani výjimky importu 1:1; služba `DataSourceReset` z `ds-reset`, pojistka na produkci; akce Začít znovu jako úloha `restart` (`import-restart`: reset, `ds-upgrade`, obnova map), stavový řádek a další krok (#185 D65, D71, D72) |
 | `import-areas.md` | Etapa 3a: plán kroků v JSON (`imports.core.conversionPlan`), oblasti se způsobem a zámkem Hotovo (`imports_core_areas`), dopočítaný stav, schválení už nezakládá (D68), Převést a Převést znovu podle původu (založit, aktualizovat, archivovat, obnovit, konflikt), `import-convert`, nejvýš jeden otevřený zdroj (D75), tab Kroky a viewer oblastí (#185 D66–D68, D72, D75) |
+| `import-areas-locked-convert.md` | Oprava z ověření etapy 3a: Hotovo zamyká rozhodnutí, ne převod — zamčená oblast s nevyrovnaným cílem je `lockedToConvert` a jde převést, krok je hotový až zamčený a převedený, Převést vše po krocích, Začít znovu končí fází `convert` (#185 D67, D72) |
 | `import-lineage.md` | Etapa 2: jednotný původ záznamu `source_kind` + `source_ref` (kontrakt a test, nově v cílových tabulkách map a fiskálních měsících, sjednocení dokladů, osob a položek bez `source_imported_at`), Odeslaná pošta místo `import_ref`, Odchozí pošta `origin_*`; zápis původu při „založit v cíli“, štítek Převzato převodem; jednorázový krok `ds-upgrade` bez migrací dat (#185 D70, D77) |
 
 ## Účetnictví
