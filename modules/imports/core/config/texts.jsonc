@@ -410,11 +410,6 @@
         "name:cs": "Zdroj tenhle fiskální rok nemá.",
         "name:en": "The source does not have this fiscal year."
     },
-    "setup.convertMap": {
-        "name": "Convert: {map}",
-        "name:cs": "Převádět: {map}",
-        "name:en": "Convert: {map}"
-    },
     "setup.notice": {
         "name": "Skipped years lose nothing: the first converted year starts with opening balances including open items.",
         "name:cs": "Vynechané roky nic neztratí: první převáděný rok začíná počátečními stavy včetně otevřených položek.",
@@ -424,11 +419,6 @@
         "name": "The conversion starts with {year}. Maps refreshed: {maps}. Entries new {created}, updated {updated}, missing in the snapshot {vanished}.",
         "name:cs": "Převod začíná rokem {year}. Obnoveno map: {maps}. Položek nových {created}, aktualizovaných {updated}, chybějících ve snímku {vanished}.",
         "name:en": "The conversion starts with {year}. Maps refreshed: {maps}. Entries new {created}, updated {updated}, missing in the snapshot {vanished}."
-    },
-    "setup.disabled": {
-        "name": "Not converted: {maps}.",
-        "name:cs": "Nepřevádí se: {maps}.",
-        "name:en": "Not converted: {maps}."
     },
 
     // --- Převodní můstek účtů (`Bridge\BridgeComposer`, `Reports\AccountBridgeBuilder`) ---

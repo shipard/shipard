@@ -9,6 +9,9 @@ use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\NestedTransaction;
 use Shipard\Core\Database\TableDefinition;
+use Shipard\Module\Imports\Core\Areas\AreaMode;
+use Shipard\Module\Imports\Core\Areas\AreaModes;
+use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
 use Shipard\Module\Imports\Core\Connector\ImportConnector;
@@ -29,6 +32,7 @@ use Shipard\Module\Imports\Core\Raw\SourceCode;
  * návrh.
  *
  * - Politika mapy se nastaví jen při založení; pak je to rozhodnutí člověka.
+ *   Výjimka: mapa oblasti ve způsobu „nepřevádí se“ má vždy politiku `skip`.
  * - **Rozhodnutí člověka se nepřepisuje** ({@see ProposalRules::isDecided()}).
  * - Položka, která ve snímku chybí, zůstává s `present = 0` — nemaže se.
  * - Mapa s politikou `skip` se obnovuje také, jen bez návrhů.
@@ -40,6 +44,7 @@ final class MapRefresher
 {
     private readonly RawRegistry $registry;
     private readonly MapStore $store;
+    private readonly AreaStore $areas;
     private readonly ConversionPlan $plan;
 
     public function __construct(
@@ -51,6 +56,7 @@ final class MapRefresher
     ) {
         $this->registry = new RawRegistry($db);
         $this->store = new MapStore($db);
+        $this->areas = new AreaStore($db);
         // Pravidlům map stačí id a tabulky oblastí — bez předaného plánu
         // se čte plán zdroje dat s anglickými názvy.
         $this->plan = $plan ?? ConversionPlan::forDataSource(null, $dsConfig);
@@ -147,6 +153,13 @@ final class MapRefresher
         $map = $this->store->ensureMap($sourceId, $definition);
         $mapId = (int) $map['id'];
         $policy = MapPolicy::tryFrom((string) $map['policy']) ?? MapPolicy::Block;
+        // Oblast, která se nepřevádí, drží politiku mapy `skip` (D67) —
+        // i u mapy založené až po volbě způsobu. Opačným směrem politiku
+        // vrací jen změna způsobu ({@see AreaModes}).
+        if ($policy !== MapPolicy::Skip && $this->areas->mode($definition->areaId()) === AreaMode::Skip) {
+            $policy = MapPolicy::Skip;
+            $this->store->setPolicy($mapId, $policy);
+        }
         $existing = $this->store->entriesOf($mapId);
 
         $created = 0;

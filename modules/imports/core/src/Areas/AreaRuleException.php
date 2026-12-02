@@ -1,0 +1,25 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Module\Imports\Core\Areas;
+
+/**
+ * Porušené pravidlo oblasti převodu (#185 D67): způsob, zámek, Převést.
+ * `rule` je stabilní kód — akce podle něj skládá text v jazyce uživatele
+ * (`area.rule.<kód>` v katalogu textů), zpráva výjimky je anglicky pro log
+ * a konzoli.
+ */
+final class AreaRuleException extends \RuntimeException
+{
+    public const UNKNOWN_AREA = 'unknownArea';
+    public const LOCKED = 'locked';
+    public const NOT_OPTIONAL = 'notOptional';
+    public const NO_MAP = 'noMap';
+
+    /** @param array<string, scalar> $params parametry textu */
+    public function __construct(public readonly string $rule, string $message, public readonly array $params = [])
+    {
+        parent::__construct($message);
+    }
+}

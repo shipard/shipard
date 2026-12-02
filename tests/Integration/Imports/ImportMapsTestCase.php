@@ -6,6 +6,9 @@ namespace Shipard\Tests\Integration\Imports;
 
 use Shipard\Core\Module\ModuleClassLoader;
 use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Module\Imports\Core\Areas\AreaModes;
+use Shipard\Module\Imports\Core\Areas\AreaStore;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Maps\MapRefresher;
 use Shipard\Module\Imports\Core\Maps\MapStore;
@@ -34,7 +37,7 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        foreach ([MapStore::MAPS, self::COST_CENTERS, self::BANK_ACCOUNTS, self::ACCOUNTS] as $table) {
+        foreach ([MapStore::MAPS, AreaStore::TABLE, self::COST_CENTERS, self::BANK_ACCOUNTS, self::ACCOUNTS] as $table) {
             if (!isset($this->tables[$table])) {
                 $this->markTestSkipped("Zdroj dat nemá tabulku {$table} — spusť ds-upgrade.");
             }
@@ -132,6 +135,12 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
     protected function refresher(?ImportConnectors $connectors = null): MapRefresher
     {
         return new MapRefresher($this->db, $this->dsConfig, $connectors ?? $this->connectors(), $this->targets());
+    }
+
+    /** Způsoby oblastí nad celým plánem doplňku a konektorem testu. */
+    protected function areaModes(?ImportConnectors $connectors = null): AreaModes
+    {
+        return new AreaModes($this->db, $this->dsConfig, $connectors ?? $this->connectors(), $this->targets(), ConversionPlan::fromConfig(null));
     }
 
     // ── Čtení výsledku ─────────────────────────────────────────────────────

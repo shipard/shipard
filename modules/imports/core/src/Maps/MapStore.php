@@ -97,9 +97,9 @@ final class MapStore
     }
 
     /**
-     * Politika mapy z úvodního nastavení zdroje — vypnutí a zapnutí
-     * volitelné mapy (D41). Pravidlo, kdy se smí měnit, drží
-     * {@see SourceSetup}; jinak politiku ukládá formulář mapy.
+     * Politika mapy podle způsobu její oblasti — „nepřevádí se“ a návrat
+     * z něj (D67). Pravidlo, kdy se smí měnit, drží `Areas\AreaModes`;
+     * jinak politiku ukládá formulář mapy.
      */
     public function setPolicy(int $mapId, MapPolicy $policy): void
     {

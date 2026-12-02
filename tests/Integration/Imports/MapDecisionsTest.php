@@ -538,8 +538,20 @@ class MapDecisionsTest extends ImportMapsTestCase
         $this->refresher()->refresh($this->code);
         $this->assertSame(['default', '@' . $this->prefix . 'A'], [$this->map(self::CC)['policy'], $this->map(self::CC)['default_target']]);
 
-        $this->assertTrue($gateway->saveDocument(['id' => $id, 'policy' => 'skip', 'default_target' => ''])->isSuccess());
-        $this->assertSame(['skip', null], [$this->map(self::CC)['policy'], $this->map(self::CC)['default_target']]);
+        $this->assertTrue($gateway->saveDocument(['id' => $id, 'policy' => 'block', 'default_target' => ''])->isSuccess());
+        $this->assertSame(['block', null], [$this->map(self::CC)['policy'], $this->map(self::CC)['default_target']]);
+
+        // Mapu oblasti plánu vypíná a zapíná způsob oblasti, ne politika (D67).
+        $skip = $gateway->saveDocument(['id' => $id, 'policy' => 'skip']);
+        $this->assertFalse($skip->isSuccess());
+        $this->assertSame(['policy', 'area_mode'], [$skip->getValidation()->getErrors()[0]->column, $skip->getValidation()->getErrors()[0]->code]);
+        $this->db->updateWhere(MapStore::MAPS, ['policy' => 'skip'], '[id] = %i', $id);
+        $back = $gateway->saveDocument(['id' => $id, 'policy' => 'block']);
+        $this->assertSame('area_mode', $back->getValidation()->getErrors()[0]->code);
+        // Mapa z doby před oblastmi (bez oblasti) se řídí jen politikou.
+        $this->db->updateWhere(MapStore::MAPS, ['area' => null], '[id] = %i', $id);
+        $this->assertTrue($gateway->saveDocument(['id' => $id, 'policy' => 'block'])->isSuccess());
+        $this->assertTrue($gateway->saveDocument(['id' => $id, 'policy' => 'skip'])->isSuccess());
     }
 
     // ── Zdroj ──────────────────────────────────────────────────────────────

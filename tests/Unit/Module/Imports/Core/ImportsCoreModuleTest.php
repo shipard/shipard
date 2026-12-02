@@ -12,10 +12,13 @@ use Shipard\Core\Module\ModuleKind;
 use Shipard\Core\Module\ModuleKindRules;
 use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Core\Module\ModuleProvisioner;
 use Shipard\Core\Module\ModuleResolver;
 use Shipard\Core\Status\StatusItemProvider;
 use Shipard\Core\Utils\JsoncParser;
 use Shipard\Module\Imports\Core\Addon\ActiveSnapshotDisableCheck;
+use Shipard\Module\Imports\Core\Areas\AreaMode;
+use Shipard\Module\Imports\Core\Areas\AreasProvisioner;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Maps\EntryAction;
 use Shipard\Module\Imports\Core\Maps\EntryProposer;
@@ -69,11 +72,16 @@ class ImportsCoreModuleTest extends TestCase
             'imports_core_maps' => 486,
             'imports_core_map_entries' => 487,
             'imports_core_jobs' => 488,
+            'imports_core_areas' => 489,
         ], $ids);
 
         // Evidence přežívá `ds-reset` stejně jako surové databáze (D18);
-        // mapy a položky nesou rozhodnutí člověka (D23, D29).
+        // mapy a položky nesou rozhodnutí člověka (D23, D29), oblasti způsob a zámek (D67).
         $this->assertSame($module->tables, $module->keepOnReset);
+
+        // Řádky evidence oblastí zakládá provisioner modulu.
+        $this->assertSame([AreasProvisioner::class], array_column(self::module()['provisioners'], 'class'));
+        $this->assertInstanceOf(ModuleProvisioner::class, new AreasProvisioner());
     }
 
     public function testTablesAreWrittenOnlyByTheApplication(): void
@@ -107,6 +115,7 @@ class ImportsCoreModuleTest extends TestCase
         $this->assertSame($values(EntryAction::cases()), $codebook('entryActions.jsonc'));
         $this->assertSame($values(EntryState::cases()), $codebook('entryStates.jsonc'));
         $this->assertSame($values(EntryProposer::cases()), $codebook('entryProposers.jsonc'));
+        $this->assertSame($values(AreaMode::cases()), $codebook('areaModes.jsonc'));
 
         // Úlohy převodu nemají enum — hodnoty drží konstanty `Jobs\Job`.
         $this->assertSame(Job::KINDS, $codebook('jobKinds.jsonc'));
@@ -126,7 +135,9 @@ class ImportsCoreModuleTest extends TestCase
         $sources = array_column(self::table('imports_core_sources')['columns'], null, 'id');
         $maps = array_column(self::table('imports_core_maps')['columns'], null, 'id');
         $entries = array_column(self::table('imports_core_map_entries')['columns'], null, 'id');
+        $areas = array_column(self::table('imports_core_areas')['columns'], null, 'id');
         foreach ([
+            [$areas['mode'], AreaMode::cases()],
             [$sources['state'], SourceState::cases()],
             [$snapshots['state'], SnapshotState::cases()],
             [$snapshots['att_state'], AttState::cases()],

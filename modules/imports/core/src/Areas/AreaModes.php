@@ -1,0 +1,169 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Module\Imports\Core\Areas;
+
+use Shipard\Core\Config\ConfigRuntime;
+use Shipard\Core\Config\DataSourceConfig;
+use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Core\Database\NestedTransaction;
+use Shipard\Core\Database\TableDefinition;
+use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
+use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Connector\MapDefinition;
+use Shipard\Module\Imports\Core\Maps\MapPolicy;
+use Shipard\Module\Imports\Core\Maps\MapRefresher;
+use Shipard\Module\Imports\Core\Maps\MapStore;
+use Shipard\Module\Imports\Core\Maps\TargetTables;
+use Shipard\Module\Imports\Core\Raw\RawRegistry;
+use Shipard\Module\Imports\Core\Raw\RawSnapshotUnavailable;
+use Shipard\Module\Imports\Core\Raw\SourceState;
+
+/**
+ * Způsob plnění oblasti převodu (#185 D67, task U3): pravidla
+ * {@see AreaModeRules} nad evidencí a mapami otevřených zdrojů převodu.
+ *
+ * Způsob `skip` drží politiku mapy oblasti: přechod na `skip` ji nastaví na
+ * `skip`, jiný způsob vrátí mapě se `skip` výchozí politiku konektoru
+ * ({@see policyFor()}). Mapa, které se politika změnila, hned projde
+ * obnovou — návrhy položek na politice závisí. Všechno v jedné transakci.
+ */
+final class AreaModes
+{
+    private readonly AreaStore $areas;
+    private readonly MapStore $maps;
+    private readonly RawRegistry $registry;
+
+    public function __construct(
+        private readonly DataSourceConnection $db,
+        private readonly DataSourceConfig $dsConfig,
+        private readonly ImportConnectors $connectors,
+        private readonly TargetTables $targets,
+        private readonly ConversionPlan $plan,
+    ) {
+        $this->areas = new AreaStore($db);
+        $this->maps = new MapStore($db);
+        $this->registry = new RawRegistry($db);
+    }
+
+    /** @param array<string, TableDefinition>|null $tables */
+    public static function forDataSource(
+        DataSourceConnection $db,
+        DataSourceConfig $dsConfig,
+        ?ConfigRuntime $config,
+        ?array $tables = null,
+    ): self {
+        return new self(
+            $db,
+            $dsConfig,
+            ImportConnectors::fromConfig($config),
+            TargetTables::forDataSource($db, $dsConfig, $tables),
+            ConversionPlan::forDataSource($config, $dsConfig),
+        );
+    }
+
+    /**
+     * Politika, kterou má mít mapa oblasti v daném způsobu: `skip` u oblasti,
+     * která se nepřevádí; mapě se `skip` v jiném způsobu výchozí politika
+     * konektoru; jinak se politika nemění — je to rozhodnutí člověka.
+     */
+    public static function policyFor(AreaMode $mode, MapPolicy $current, MapPolicy $default): MapPolicy
+    {
+        if ($mode === AreaMode::Skip) {
+            return MapPolicy::Skip;
+        }
+        return $current === MapPolicy::Skip ? $default : $current;
+    }
+
+    /**
+     * Mapy oblasti u otevřených zdrojů převodu — podle konektoru, řádek mapy
+     * ještě existovat nemusí (zakládá ho obnova map).
+     *
+     * @return list<array{source: array<string, mixed>, definition: MapDefinition}>
+     */
+    public function mapsOf(string $areaId): array
+    {
+        $found = [];
+        foreach ($this->registry->sources() as $source) {
+            if ((string) $source['state'] !== SourceState::Open->value) {
+                continue;
+            }
+            foreach ($this->connectors->get((string) $source['source_kind'])?->maps() ?? [] as $definition) {
+                if ($definition->areaId() === $areaId) {
+                    $found[] = ['source' => $source, 'definition' => $definition];
+                }
+            }
+        }
+        return $found;
+    }
+
+    /**
+     * Způsoby, které jde oblasti právě zvolit.
+     *
+     * @return list<AreaMode>
+     */
+    public function available(string $areaId): array
+    {
+        $area = $this->plan->area($areaId);
+        if ($area === null) {
+            return [];
+        }
+        return AreaModeRules::available($area, AreaStore::isLocked($this->areas->row($areaId)), $this->mapsOf($areaId) !== []);
+    }
+
+    /**
+     * @throws AreaRuleException oblast není v plánu, je zamčená, není volitelná nebo nemá mapu
+     * @throws \LogicException konektor porušuje pravidla definic map (z obnovy mapy)
+     */
+    public function change(string $areaId, AreaMode $mode, ?int $userId): AreaModeChange
+    {
+        if ($mode === AreaMode::Undecided) {
+            throw new \InvalidArgumentException('An area cannot be switched back to the undecided mode.');
+        }
+        $area = $this->plan->area($areaId)
+            ?? throw new AreaRuleException(AreaRuleException::UNKNOWN_AREA, "The conversion plan has no area '{$areaId}'.", ['area' => $areaId]);
+        $row = $this->areas->row($areaId);
+        $maps = $this->mapsOf($areaId);
+
+        $rule = AreaModeRules::violation($area, AreaStore::isLocked($row), $mode, $maps !== []);
+        if ($rule !== null) {
+            throw new AreaRuleException($rule, "Area '{$areaId}' cannot be switched to the mode '{$mode->value}' ({$rule}).", ['area' => $area->name]);
+        }
+
+        return NestedTransaction::run($this->db->getDibiConnection(), function () use ($areaId, $mode, $userId, $row, $maps): AreaModeChange {
+            $this->areas->setMode($areaId, $mode, $userId);
+
+            $refreshed = [];
+            foreach ($maps as ['source' => $source, 'definition' => $definition]) {
+                $map = $this->maps->findMap((int) $source['id'], $definition->id);
+                if ($map === null) {
+                    // Řádek založí obnova map — politiku způsobu `skip` mu dá ona.
+                    continue;
+                }
+                $current = MapPolicy::tryFrom((string) $map['policy']) ?? MapPolicy::Block;
+                $policy = self::policyFor($mode, $current, $definition->defaultPolicy);
+                if ($policy === $current) {
+                    continue;
+                }
+                $this->maps->setPolicy((int) $map['id'], $policy);
+                if ($this->refresh((string) $source['code'], $definition->id)) {
+                    $refreshed[] = $source['code'] . ':' . $definition->id;
+                }
+            }
+            return new AreaModeChange($areaId, AreaStore::modeOf($row), $mode, $refreshed);
+        });
+    }
+
+    /** Obnoví mapu po změně politiky; zdroj bez snímku nebo konektoru se obnoví později sám. */
+    private function refresh(string $code, string $mapId): bool
+    {
+        $refresher = new MapRefresher($this->db, $this->dsConfig, $this->connectors, $this->targets, $this->plan);
+        try {
+            $refresher->refresh($code, $mapId);
+            return true;
+        } catch (RawSnapshotUnavailable | ConnectorMissing) {
+            return false;
+        }
+    }
+}

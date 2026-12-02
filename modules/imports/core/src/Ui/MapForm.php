@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Ui;
 
 use Shipard\Core\Form\FormDefinition;
+use Shipard\Module\Imports\Core\Maps\MapPolicy;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 
 /**
@@ -36,7 +37,7 @@ class MapForm extends ImportsFormBase
                             'value' => $this->tableName($table),
                         ],
                     ])])
-                    ->select('policy', options: $this->enumOptions('imports.core.mapPolicies'), required: true)
+                    ->select('policy', options: $this->policyOptions($data), required: true)
                     ->select(
                         'default_target',
                         options: $this->targetOptions($table),
@@ -55,5 +56,24 @@ class MapForm extends ImportsFormBase
             titleNew: 'Mapa převodu',
             tabs: [$basic],
         );
+    }
+
+    /**
+     * Politiky k výběru. Mapu oblasti plánu převodu vypíná způsob oblasti
+     * (D67): `skip` se nabízí jen tam, kde už platí, a mapě bez oblasti.
+     *
+     * @param array<string, mixed> $data
+     * @return list<array<string, mixed>>
+     */
+    private function policyOptions(array $data): array
+    {
+        $options = $this->enumOptions('imports.core.mapPolicies');
+        if (($data['area'] ?? null) === null || (string) ($data['policy'] ?? '') === MapPolicy::Skip->value) {
+            return $options;
+        }
+        return array_values(array_filter(
+            $options,
+            static fn (array $option): bool => (string) ($option['value'] ?? '') !== MapPolicy::Skip->value,
+        ));
     }
 }

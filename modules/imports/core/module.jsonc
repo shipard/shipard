@@ -35,19 +35,27 @@
         "imports_core_snapshots",
         "imports_core_maps",
         "imports_core_map_entries",
-        "imports_core_jobs"
+        "imports_core_jobs",
+        "imports_core_areas"
     ],
 
     // Evidence musí přežít `ds-reset` stejně jako surové databáze a `raw/`,
     // které popisuje (#185 D18) — opakovaný převod začíná resetem. Totéž
-    // mapy a jejich položky: nesou rozhodnutí člověka (D23, D29), a historie
-    // úloh převodu (D59).
+    // mapy a jejich položky: nesou rozhodnutí člověka (D23, D29), historie
+    // úloh převodu (D59) a rozhodnutí o oblastech — způsob a zámek (D67).
     "keepOnReset": [
         "imports_core_sources",
         "imports_core_snapshots",
         "imports_core_maps",
         "imports_core_map_entries",
-        "imports_core_jobs"
+        "imports_core_jobs",
+        "imports_core_areas"
+    ],
+
+    // Řádky evidence oblastí převodu podle plánu (#185 D67) — každá oblast
+    // začíná jako nerozhodnutá.
+    "provisioners": [
+        { "class": "Shipard\\Module\\Imports\\Core\\Areas\\AreasProvisioner" }
     ],
 
     // Příkazy `shpd-ds raw-*` (#185 task U5, U7–U10).
@@ -252,6 +260,11 @@
             // Kdo položce navrhl akci: sameCode | unused | create | ai | user.
             "id": "imports.core.entryProposers",
             "file": "config/entryProposers.jsonc"
+        },
+        {
+            // Způsob plnění oblasti převodu: undecided | skip | source | manual (#185 D67).
+            "id": "imports.core.areaModes",
+            "file": "config/areaModes.jsonc"
         },
         {
             // Plán kroků převodu: kroky, jejich oblasti a závislosti (#185 D66).

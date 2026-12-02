@@ -1,0 +1,80 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Tests\Unit\Module\Imports\Core\Areas;
+
+use PHPUnit\Framework\TestCase;
+use Shipard\Module\Imports\Core\Areas\AreaMode;
+use Shipard\Module\Imports\Core\Areas\AreaModeRules;
+use Shipard\Module\Imports\Core\Areas\AreaModes;
+use Shipard\Module\Imports\Core\Areas\AreaRuleException;
+use Shipard\Module\Imports\Core\Areas\AreaStore;
+use Shipard\Module\Imports\Core\Areas\PlanArea;
+use Shipard\Module\Imports\Core\Maps\MapPolicy;
+
+/**
+ * Pravidla způsobů oblasti převodu a politika mapy podle způsobu
+ * (#185 D67, task U3).
+ */
+class AreaModeRulesTest extends TestCase
+{
+    private static function area(bool $optional = false): PlanArea
+    {
+        return new PlanArea('costCenters', 'Cost centers', 'economy_codebooks_cost_centers', 'codebooks', $optional);
+    }
+
+    public function testSkipNeedsAnOptionalAreaAndSourceNeedsAMap(): void
+    {
+        $required = self::area();
+        $optional = self::area(optional: true);
+
+        $this->assertSame(AreaRuleException::NOT_OPTIONAL, AreaModeRules::violation($required, false, AreaMode::Skip, true));
+        $this->assertNull(AreaModeRules::violation($optional, false, AreaMode::Skip, false));
+        $this->assertSame(AreaRuleException::NO_MAP, AreaModeRules::violation($required, false, AreaMode::Source, false));
+        $this->assertNull(AreaModeRules::violation($required, false, AreaMode::Source, true));
+        $this->assertNull(AreaModeRules::violation($required, false, AreaMode::Manual, false));
+    }
+
+    public function testLockedAreaKeepsItsMode(): void
+    {
+        foreach (AreaMode::choices() as $mode) {
+            $this->assertSame(AreaRuleException::LOCKED, AreaModeRules::violation(self::area(optional: true), true, $mode, true), $mode->value);
+        }
+        $this->assertSame([], AreaModeRules::available(self::area(optional: true), true, true));
+    }
+
+    public function testAvailableModesFollowTheRules(): void
+    {
+        $this->assertSame([AreaMode::Source, AreaMode::Manual, AreaMode::Skip], AreaModeRules::available(self::area(optional: true), false, true));
+        $this->assertSame([AreaMode::Source, AreaMode::Manual], AreaModeRules::available(self::area(), false, true));
+        $this->assertSame([AreaMode::Manual, AreaMode::Skip], AreaModeRules::available(self::area(optional: true), false, false));
+        $this->assertSame([AreaMode::Manual], AreaModeRules::available(self::area(), false, false));
+        // „Nerozhodnuto“ je jen výchozí stav, zvolit nejde.
+        $this->assertNotContains(AreaMode::Undecided, AreaMode::choices());
+    }
+
+    public function testPolicyOfTheMapFollowsTheMode(): void
+    {
+        // „Nepřevádí se“ dá `skip` každé politice.
+        foreach (MapPolicy::cases() as $current) {
+            $this->assertSame(MapPolicy::Skip, AreaModes::policyFor(AreaMode::Skip, $current, MapPolicy::Block), $current->value);
+        }
+        // Jiný způsob vrací ze `skip` výchozí politiku konektoru…
+        foreach ([AreaMode::Source, AreaMode::Manual, AreaMode::Undecided] as $mode) {
+            $this->assertSame(MapPolicy::Same, AreaModes::policyFor($mode, MapPolicy::Skip, MapPolicy::Same), $mode->value);
+            // …a politiku, kterou mapě dal člověk, nemění.
+            $this->assertSame(MapPolicy::DefaultTarget, AreaModes::policyFor($mode, MapPolicy::DefaultTarget, MapPolicy::Block), $mode->value);
+        }
+    }
+
+    public function testMissingRowIsAnUndecidedUnlockedArea(): void
+    {
+        $this->assertSame(AreaMode::Undecided, AreaStore::modeOf(null));
+        $this->assertSame(AreaMode::Undecided, AreaStore::modeOf(['mode' => 'nonsense']));
+        $this->assertSame(AreaMode::Manual, AreaStore::modeOf(['mode' => 'manual']));
+        $this->assertFalse(AreaStore::isLocked(null));
+        $this->assertFalse(AreaStore::isLocked(['locked' => 0]));
+        $this->assertTrue(AreaStore::isLocked(['locked' => 1]));
+    }
+}

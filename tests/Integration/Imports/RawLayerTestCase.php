@@ -11,6 +11,7 @@ use Shipard\Core\Database\RawDatabaseNames;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Process\CapturedProcess;
 use Shipard\Core\Process\SystemPath;
+use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Command\RawLoadCommand;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Raw\RawPaths;
@@ -42,6 +43,14 @@ abstract class RawLayerTestCase extends IntegrationTestCase
     private ?RawTestSourceDatabase $sourceDatabase = null;
     private string|false $previousErrorLog = false;
 
+    /**
+     * Evidence oblastí převodu před testem. Patří celému zdroji dat, ne
+     * zdroji převodu — test začíná s prázdnou a po sobě vrátí původní.
+     *
+     * @var list<array<string, mixed>>|null
+     */
+    private ?array $areaRows = null;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -66,6 +75,11 @@ abstract class RawLayerTestCase extends IntegrationTestCase
         $this->registry = new RawRegistry($this->db);
         $this->paths = new RawPaths($this->realDsPath);
 
+        if (isset($this->tables[AreaStore::TABLE])) {
+            $this->areaRows = $this->db->fetchAll('SELECT * FROM %n ORDER BY [id]', AreaStore::TABLE);
+            $this->db->deleteWhere(AreaStore::TABLE, '[id] > %i', 0);
+        }
+
         // Záznamy logu příkazů do dočasného souboru, ne do logu serveru.
         $this->previousErrorLog = ini_set('error_log', $this->dsPath . '/php-error.log');
         ErrorLogger::setLogPath($this->dsPath . '/shipard.log');
@@ -73,6 +87,12 @@ abstract class RawLayerTestCase extends IntegrationTestCase
 
     protected function onTearDown(): void
     {
+        if ($this->areaRows !== null) {
+            $this->db->deleteWhere(AreaStore::TABLE, '[id] > %i', 0);
+            foreach ($this->areaRows as $row) {
+                $this->db->insertRow(AreaStore::TABLE, $row);
+            }
+        }
         $this->sourceDatabase?->drop();
         $this->sourceDatabase = null;
         foreach ($this->sourceCodes as $code) {
@@ -83,6 +103,11 @@ abstract class RawLayerTestCase extends IntegrationTestCase
         if ($this->previousErrorLog !== false) {
             ini_set('error_log', $this->previousErrorLog);
         }
+        // PHPUnit drží instance testů do konce běhu — admin spojení by se
+        // jinak sčítala až k limitu serveru (max_connections). Spojení Dibi
+        // je v cyklu odkazů, uvolní ho až sběr cyklů.
+        unset($this->admin, $this->registry);
+        gc_collect_cycles();
     }
 
     /**
@@ -200,6 +225,12 @@ abstract class RawLayerTestCase extends IntegrationTestCase
     protected function loaderUser(int $snapshotId): string
     {
         return RawDatabaseNames::loaderUser($this->dsConfig->getDatabaseUser(), $snapshotId);
+    }
+
+    /** @return array<string, mixed>|null řádek evidence oblasti převodu */
+    protected function area(string $areaId): ?array
+    {
+        return (new AreaStore($this->db))->row($areaId);
     }
 
     /** @return array<string, mixed> */

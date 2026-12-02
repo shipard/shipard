@@ -17,12 +17,11 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotUnavailable;
 
 /**
  * Úvodní nastavení zdroje převodu (#185 D33, D41, task U6): první převáděný
- * rok a zapnutí nebo vypnutí volitelných map — a hned obnova map pro nové
- * období. Všechno v jedné transakci: když obnova neprojde, nezmění se nic.
+ * rok — a hned obnova map pro nové období. Všechno v jedné transakci: když
+ * obnova neprojde, nezmění se nic.
  *
- * Volitelná je mapa volitelné oblasti plánu převodu (D66). Vypnutá dostane politiku `skip`; zapnutá, která je dnes
- * `skip`, se vrátí k výchozí politice konektoru. Jinou politiku, kterou
- * mapě nastavil člověk, zapnutí nemění.
+ * Co se nepřevádí, říká způsob oblasti ({@see \Shipard\Module\Imports\Core\Areas\AreaModes},
+ * D67) — zaškrtávátka volitelných map zanikla.
  */
 final class SourceSetup
 {
@@ -41,13 +40,11 @@ final class SourceSetup
     /**
      * @param array<string, mixed> $source řádek zdroje převodu
      * @param SourceFiscalYear $year první převáděný rok — rok z konektoru zdroje
-     * @param array<string, bool> $convert id volitelné mapy → převádět;
-     *        mapa, která tu není, zůstává beze změny
      * @throws ConnectorMissing druh zdroje nemá ve zdroji dat konektor
      * @throws RawSnapshotUnavailable zdroj nemá aktivní snímek
      * @throws \LogicException konektor porušuje pravidla definic map
      */
-    public function apply(array $source, SourceFiscalYear $year, array $convert): RefreshResult
+    public function apply(array $source, SourceFiscalYear $year): RefreshResult
     {
         $sourceId = (int) $source['id'];
         $kind = (string) $source['source_kind'];
@@ -57,29 +54,13 @@ final class SourceSetup
             throw new \LogicException(implode('; ', $violations));
         }
 
-        $store = new MapStore($this->db);
         $registry = new RawRegistry($this->db);
         $refresher = new MapRefresher($this->db, $this->dsConfig, $this->connectors, $this->targets, $this->plan);
 
         return NestedTransaction::run(
             $this->db->getDibiConnection(),
-            function () use ($source, $sourceId, $year, $convert, $connector, $store, $registry, $refresher): RefreshResult {
+            static function () use ($source, $sourceId, $year, $registry, $refresher): RefreshResult {
                 $registry->setFirstYear($sourceId, $year->key, $year->dateBegin);
-
-                foreach ($connector->maps() as $definition) {
-                    $map = $store->ensureMap($sourceId, $definition);
-                    $optional = $this->plan->area($definition->areaId())?->optional ?? false;
-                    if (!$optional || !array_key_exists($definition->id, $convert)) {
-                        continue;
-                    }
-                    $skipped = (string) $map['policy'] === MapPolicy::Skip->value;
-                    if (!$convert[$definition->id] && !$skipped) {
-                        $store->setPolicy((int) $map['id'], MapPolicy::Skip);
-                    } elseif ($convert[$definition->id] && $skipped) {
-                        $store->setPolicy((int) $map['id'], $definition->defaultPolicy);
-                    }
-                }
-
                 return $refresher->refresh((string) $source['code']);
             },
         );

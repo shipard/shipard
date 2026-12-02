@@ -22,8 +22,8 @@ use Shipard\Module\Test\ImportConnector\TestSystemConnector;
 
 /**
  * Úvodní nastavení zdroje převodu (#185 D33, D41, task U6, U7): dialog
- * s roky a volitelnými mapami, uložení roku, vypnutí a zapnutí volitelné
- * mapy a obnova map — všechno v jedné transakci.
+ * s roky, uložení roku a obnova map — všechno v jedné transakci. Co se
+ * nepřevádí, říká způsob oblasti ({@see AreaModesTest}).
  */
 class SourceSetupTest extends ImportMapsTestCase
 {
@@ -97,7 +97,7 @@ class SourceSetupTest extends ImportMapsTestCase
         return $value === null ? null : ($value instanceof \DateTimeInterface ? $value->format('Y-m-d') : substr((string) $value, 0, 10));
     }
 
-    public function testDialogOffersTheYearsAndTheOptionalMaps(): void
+    public function testDialogOffersTheYears(): void
     {
         $this->loadSnapshot();
         $record = $this->source();
@@ -105,15 +105,14 @@ class SourceSetupTest extends ImportMapsTestCase
         $descriptor = $this->describe();
         $this->assertSame(['Úvodní nastavení', RecordActionDescriptor::PRIMARY], [$descriptor->label, $descriptor->variant]);
         $fields = $this->fields($descriptor);
-        // Jen střediska jsou volitelná mapa.
-        $this->assertSame([SetupAction::FIELD_YEAR, 'map_costCenters', 'skippedYears'], array_keys($fields));
+        // Volitelné mapy dialog nenabízí — „nepřevádí se“ je způsob oblasti (D67).
+        $this->assertSame([SetupAction::FIELD_YEAR, 'skippedYears'], array_keys($fields));
 
         $year = $fields[SetupAction::FIELD_YEAR];
         $this->assertSame(['select', true], [$year['type'], $year['required']]);
         $this->assertArrayNotHasKey('default', $year);
         $this->assertSame(['2022', '2023', '2024'], array_column($year['options'], 'value'));
         $this->assertSame('Rok 2023 (01.01.2023 – 31.12.2023), dokladů: 3', $year['options'][1]['label']);
-        $this->assertSame(['checkbox', 'Převádět: Střediska', true], [$fields['map_costCenters']['type'], $fields['map_costCenters']['label'], $fields['map_costCenters']['default']]);
         $this->assertStringContainsString('počátečními stavy', $fields['skippedYears']['text']);
 
         // Bez konektoru nebo aktivního snímku se akce nenabízí.
@@ -124,33 +123,38 @@ class SourceSetupTest extends ImportMapsTestCase
         $this->db->updateWhere(RawRegistry::SNAPSHOTS, ['state' => 'active'], '[source] = %i', (int) $record['id']);
     }
 
-    public function testSetupSavesTheYearSwitchesOptionalMapsAndRefreshes(): void
+    public function testSetupSavesTheYearAndRefreshes(): void
     {
         $this->targetCostCenter('A');
         $this->loadSnapshot();
 
-        // Střediska vypnutá: politika „nepoužívat“, mapy obnovené pro nové období, bez návrhů.
-        $result = $this->runSetup([SetupAction::FIELD_YEAR => '2023', 'map_costCenters' => false]);
+        $result = $this->runSetup([SetupAction::FIELD_YEAR => '2023']);
         $this->assertSame(RecordActionResult::SUCCESS, $result->level);
         $this->assertStringContainsString('Rok 2023', $result->message);
-        $this->assertStringContainsString('Nepřevádí se: Střediska.', $result->message);
 
         $source = $this->source();
         $this->assertSame(['2023', '2023-01-01'], [(string) $source['first_fiscal_year'], $this->day($source['convert_from'])]);
-        foreach ([self::CC => 'skip', self::BA => 'block'] as $mapId => $policy) {
+        // Mapy obnovené pro nové období, politiky konektoru beze změny.
+        foreach ([self::CC, self::BA] as $mapId) {
             $map = $this->map($mapId);
-            $this->assertSame([$policy, '2023-01-01'], [(string) $map['policy'], $this->day($map['period_from'])], $mapId);
+            $this->assertSame(['block', '2023-01-01'], [(string) $map['policy'], $this->day($map['period_from'])], $mapId);
             $this->assertNotNull($map['refreshed_at'], $mapId);
         }
-        $this->assertSame(array_fill_keys(['A', 'B', 'C', 'D'], 'unmapped/-/-/-'), $this->decisions(self::CC));
+        $this->assertSame([
+            'A' => 'proposed/map/@A/sameCode',
+            'B' => 'proposed/create/-/create',
+            'C' => 'proposed/skip/-/unused',
+            'D' => 'proposed/skip/-/unused',
+        ], $this->decisions(self::CC));
         // Statistika je za období od roku 2023: účet Z z roku 2022 je nepoužitý.
         $this->assertSame('proposed/skip/-/unused', $this->decisions(self::BA)['Z']);
+        // Úvodní nastavení o oblastech nerozhoduje.
+        $this->assertNull($this->area(self::CC));
 
         // Dialog ukazuje uložený stav; hlavní tlačítko už je obnova map.
         $descriptor = $this->describe();
-        $fields = $this->fields($descriptor);
         $this->assertSame(RecordActionDescriptor::SECONDARY, $descriptor->variant);
-        $this->assertSame(['2023', false], [$fields[SetupAction::FIELD_YEAR]['default'], $fields['map_costCenters']['default']]);
+        $this->assertSame('2023', $this->fields($descriptor)[SetupAction::FIELD_YEAR]['default']);
         $refresh = new class ($this->connectors()) extends RefreshMapsAction {
             public function __construct(private readonly ImportConnectors $registry)
             {
@@ -163,25 +167,12 @@ class SourceSetupTest extends ImportMapsTestCase
         };
         $this->assertSame(RecordActionDescriptor::PRIMARY, $refresh->describe(RawRegistry::SOURCES, $source, $this->context())->variant);
 
-        // Opětovné zapnutí vrátí výchozí politiku konektoru a návrhy.
-        $result = $this->runSetup([SetupAction::FIELD_YEAR => '2023', 'map_costCenters' => true]);
-        $this->assertStringNotContainsString('Nepřevádí se', $result->message);
-        $this->assertSame('block', (string) $this->map(self::CC)['policy']);
-        $this->assertSame([
-            'A' => 'proposed/map/@A/sameCode',
-            'B' => 'proposed/create/-/create',
-            'C' => 'proposed/skip/-/unused',
-            'D' => 'proposed/skip/-/unused',
-        ], $this->decisions(self::CC));
-
-        // Jinou politiku, kterou mapě dal člověk, zapnutí nemění; vypnutí ano.
+        // Jiný rok: nové období map; politiku, kterou mapě dal člověk, nastavení nemění.
         $this->db->updateWhere(MapStore::MAPS, ['policy' => 'same'], '[id] = %i', (int) $this->map(self::CC)['id']);
-        $this->runSetup([SetupAction::FIELD_YEAR => '2024', 'map_costCenters' => true]);
+        $this->runSetup([SetupAction::FIELD_YEAR => '2024']);
         $this->assertSame('same', (string) $this->map(self::CC)['policy']);
         $this->assertSame('2024-01-01', $this->day($this->source()['convert_from']));
         $this->assertSame('2024-01-01', $this->day($this->map(self::BA)['period_from']));
-        $this->runSetup([SetupAction::FIELD_YEAR => '2024', 'map_costCenters' => false]);
-        $this->assertSame('skip', (string) $this->map(self::CC)['policy']);
     }
 
     public function testFailedSetupChangesNothing(): void
@@ -191,13 +182,13 @@ class SourceSetupTest extends ImportMapsTestCase
 
         // Rok, který zdroj nemá, je chyba pole.
         try {
-            $this->runSetup([SetupAction::FIELD_YEAR => '1999', 'map_costCenters' => true]);
+            $this->runSetup([SetupAction::FIELD_YEAR => '1999']);
             $this->fail('neznámý rok');
         } catch (RecordActionValidationException $e) {
             $this->assertSame([SetupAction::FIELD_YEAR], array_keys($e->fieldErrors()));
         }
 
-        // Obnova map selže až po uložení roku a politik — transakce vrátí všechno.
+        // Obnova map selže až po uložení roku — transakce vrátí všechno.
         $failing = new class implements ImportConnector {
             public function fiscalYears(RawSnapshotReader $raw): array
             {
@@ -215,7 +206,7 @@ class SourceSetupTest extends ImportMapsTestCase
             }
         };
         try {
-            $this->runSetup([SetupAction::FIELD_YEAR => '2023', 'map_costCenters' => false], new ImportConnectors([TestSystemConnector::KIND => $failing]));
+            $this->runSetup([SetupAction::FIELD_YEAR => '2023'], new ImportConnectors([TestSystemConnector::KIND => $failing]));
             $this->fail('selhání obnovy');
         } catch (\RuntimeException $e) {
             $this->assertSame('source values failed', $e->getMessage());

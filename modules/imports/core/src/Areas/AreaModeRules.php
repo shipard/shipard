@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Module\Imports\Core\Areas;
+
+/**
+ * Kdy jde oblasti zvolit způsob (#185 D67, task U3) — čisté pravidlo:
+ *
+ * - způsob jde změnit jen u nezamčené oblasti,
+ * - `skip` jen u volitelné oblasti,
+ * - `source` jen když otevřený zdroj převodu má mapu oblasti,
+ * - `manual` vždy.
+ */
+final class AreaModeRules
+{
+    /**
+     * @param bool $locked oblast je zamčená (Hotovo)
+     * @param bool $hasMap otevřený zdroj převodu má pro oblast mapu
+     * @return string|null kód porušeného pravidla ({@see AreaRuleException}), `null` = jde
+     */
+    public static function violation(PlanArea $area, bool $locked, AreaMode $mode, bool $hasMap): ?string
+    {
+        if ($locked) {
+            return AreaRuleException::LOCKED;
+        }
+        return match ($mode) {
+            AreaMode::Skip => $area->optional ? null : AreaRuleException::NOT_OPTIONAL,
+            AreaMode::Source => $hasMap ? null : AreaRuleException::NO_MAP,
+            AreaMode::Manual, AreaMode::Undecided => null,
+        };
+    }
+
+    /**
+     * Způsoby, které jde oblasti právě zvolit — pro dialog akce Způsob.
+     *
+     * @return list<AreaMode>
+     */
+    public static function available(PlanArea $area, bool $locked, bool $hasMap): array
+    {
+        return array_values(array_filter(
+            AreaMode::choices(),
+            static fn (AreaMode $mode): bool => self::violation($area, $locked, $mode, $hasMap) === null,
+        ));
+    }
+}

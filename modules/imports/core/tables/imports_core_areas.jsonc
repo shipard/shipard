@@ -1,0 +1,143 @@
+{
+    "tableId": 489,
+    "name": "Conversion areas",
+    "name:cs": "Oblasti převodu",
+    "name:en": "Conversion areas",
+
+    // Rozhodnutí o oblasti plánu převodu (#185 D66, D67): způsob plnění
+    // a zámek Hotovo. Oblasti deklaruje plán (`imports.core.conversionPlan`),
+    // tady je jen to, co rozhodl člověk — **stav oblasti se neukládá**,
+    // dopočítává se z map a cíle.
+    //
+    // Řádek patří cílovému zdroji dat, ne zdroji převodu: zdroj dat má
+    // nejvýš jeden otevřený zdroj převodu (D75). Zapisuje jen
+    // `Areas\AreaStore`; chybějící řádky doplní se způsobem `undecided`,
+    // řádek oblasti, která z plánu zmizela, zůstává a jen se nezobrazuje.
+    //
+    // V `keepOnReset`: rozhodnutí přežijí Začít znovu.
+
+    "displayPattern": "{area}",
+    "adminOnly": true,
+    "systemManaged": true,
+
+    "columns": [
+        {
+            "id": "id",
+            "name": "ID",
+            "type": "int",
+            "autoIncrement": true,
+            "primaryKey": true
+        },
+        {
+            // Id oblasti v plánu převodu (`PlanArea::$id`), např. `accounts`.
+            "id": "area",
+            "name": "Area",
+            "name:cs": "Oblast",
+            "name:en": "Area",
+            "type": "varchar",
+            "length": 40,
+            "collation": "utf8mb4_bin",
+            "nullable": false,
+            "system": true
+        },
+        {
+            // Způsob plnění: undecided | skip | source | manual.
+            "id": "mode",
+            "name": "Mode",
+            "name:cs": "Způsob",
+            "name:en": "Mode",
+            "type": "enumString",
+            "length": 9,
+            "cfgItem": "imports.core.areaModes",
+            "default": "undecided",
+            "nullable": false,
+            "system": true
+        },
+        {
+            "id": "mode_by",
+            "name": "Mode chosen by",
+            "name:cs": "Způsob zvolil",
+            "name:en": "Mode chosen by",
+            "type": "int",
+            "nullable": true,
+            "reference": "core_system_users",
+            "system": true
+        },
+        {
+            "id": "mode_at",
+            "name": "Mode chosen at",
+            "name:cs": "Způsob zvolen",
+            "name:en": "Mode chosen at",
+            "type": "datetime",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Zámek Hotovo: zamčená oblast se nepřevádí, nemění způsob
+            // a položky její mapy jdou jen číst.
+            "id": "locked",
+            "name": "Done",
+            "name:cs": "Hotovo",
+            "name:en": "Done",
+            "type": "boolean",
+            "default": 0,
+            "nullable": false,
+            "system": true
+        },
+        {
+            "id": "locked_by",
+            "name": "Locked by",
+            "name:cs": "Zamkl",
+            "name:en": "Locked by",
+            "type": "int",
+            "nullable": true,
+            "reference": "core_system_users",
+            "system": true
+        },
+        {
+            "id": "locked_at",
+            "name": "Locked at",
+            "name:cs": "Zamčeno",
+            "name:en": "Locked at",
+            "type": "datetime",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Poslední potvrzené Převést oblasti; NULL = ještě nepřevedeno.
+            "id": "converted_at",
+            "name": "Converted at",
+            "name:cs": "Převedeno",
+            "name:en": "Converted at",
+            "type": "datetime",
+            "nullable": true,
+            "system": true
+        },
+        {
+            "id": "created",
+            "name": "Created",
+            "name:cs": "Založeno",
+            "name:en": "Created",
+            "type": "datetime",
+            "nullable": false,
+            "system": true
+        },
+        {
+            "id": "updated",
+            "name": "Updated",
+            "name:cs": "Změněno",
+            "name:en": "Updated",
+            "type": "datetime",
+            "nullable": false,
+            "system": true
+        }
+    ],
+
+    "indexes": [
+        {
+            "id": "unq_area",
+            "type": "unique",
+            "columns": [{"column": "area"}]
+        }
+    ]
+}

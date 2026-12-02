@@ -1,0 +1,156 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Tests\Integration\Imports;
+
+use Shipard\Core\Module\ModuleProvisionContext;
+use Shipard\Module\Imports\Core\Areas\AreaMode;
+use Shipard\Module\Imports\Core\Areas\AreaRuleException;
+use Shipard\Module\Imports\Core\Areas\AreasProvisioner;
+use Shipard\Module\Imports\Core\Areas\AreaStore;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Maps\MapStore;
+
+/**
+ * Evidence oblastí převodu a způsoby plnění (#185 D67, task U3): pravidla
+ * způsobů nad plánem doplňku a konektorem testu, politika mapy podle
+ * způsobu „nepřevádí se“ a řádky evidence z provisioneru.
+ */
+class AreaModesTest extends ImportMapsTestCase
+{
+    private const CC = 'costCenters';
+    private const BA = 'bankAccounts';
+    private const USER = 7;
+
+    private const PROPOSED = [
+        'A' => 'proposed/map/@A/sameCode',
+        'B' => 'proposed/create/-/create',
+        'C' => 'proposed/create/-/create',
+        'D' => 'proposed/skip/-/unused',
+    ];
+
+    private function prepare(): void
+    {
+        $this->targetCostCenter('A');
+        $this->loadSnapshot();
+        $this->refresher()->refresh($this->code);
+    }
+
+    private function refuse(string $areaId, AreaMode $mode): string
+    {
+        try {
+            $this->areaModes()->change($areaId, $mode, self::USER);
+        } catch (AreaRuleException $e) {
+            return $e->rule;
+        }
+        $this->fail("Způsob {$mode->value} oblasti {$areaId} měl být odmítnut.");
+    }
+
+    public function testSkipSwitchesTheMapPolicyAndTheProposals(): void
+    {
+        $this->prepare();
+        $this->assertSame(self::PROPOSED, $this->decisions(self::CC));
+
+        // „Nepřevádí se“: politika mapy `skip`, mapa obnovená bez návrhů.
+        $change = $this->areaModes()->change(self::CC, AreaMode::Skip, self::USER);
+        $this->assertSame([AreaMode::Undecided, AreaMode::Skip], [$change->from, $change->to]);
+        $this->assertSame([$this->code->code() . ':' . self::CC], $change->refreshedMaps);
+        $this->assertSame('skip', (string) $this->map(self::CC)['policy']);
+        $this->assertSame(array_fill_keys(['A', 'B', 'C', 'D'], 'unmapped/-/-/-'), $this->decisions(self::CC));
+        // Ostatních map se změna netýká.
+        $this->assertSame('block', (string) $this->map(self::BA)['policy']);
+
+        $row = $this->area(self::CC);
+        $this->assertSame(['skip', self::USER, 0], [(string) $row['mode'], (int) $row['mode_by'], (int) $row['locked']]);
+        $this->assertNotNull($row['mode_at']);
+
+        // Zpět na „ze zdroje“: výchozí politika konektoru a návrhy.
+        $change = $this->areaModes()->change(self::CC, AreaMode::Source, self::USER);
+        $this->assertSame([AreaMode::Skip, AreaMode::Source], [$change->from, $change->to]);
+        $this->assertSame('block', (string) $this->map(self::CC)['policy']);
+        $this->assertSame(self::PROPOSED, $this->decisions(self::CC));
+
+        // Jinou politiku, kterou mapě dal člověk, mění jen „nepřevádí se“.
+        $this->db->updateWhere(MapStore::MAPS, ['policy' => 'same'], '[id] = %i', (int) $this->map(self::CC)['id']);
+        $change = $this->areaModes()->change(self::CC, AreaMode::Manual, self::USER);
+        $this->assertSame([], $change->refreshedMaps);
+        $this->assertSame('same', (string) $this->map(self::CC)['policy']);
+        $this->areaModes()->change(self::CC, AreaMode::Skip, self::USER);
+        $this->assertSame('skip', (string) $this->map(self::CC)['policy']);
+    }
+
+    public function testMapRegisteredAfterTheModeGetsThePolicy(): void
+    {
+        $this->targetCostCenter('A');
+        $this->loadSnapshot();
+
+        // Způsob zvolený dřív, než obnova založila řádek mapy.
+        $change = $this->areaModes()->change(self::CC, AreaMode::Skip, self::USER);
+        $this->assertSame([], $change->refreshedMaps);
+
+        $this->refresher()->refresh($this->code);
+        $this->assertSame('skip', (string) $this->map(self::CC)['policy']);
+        $this->assertSame(array_fill_keys(['A', 'B', 'C', 'D'], 'unmapped/-/-/-'), $this->decisions(self::CC));
+        $this->assertSame('block', (string) $this->map(self::BA)['policy']);
+    }
+
+    public function testRulesOfTheModes(): void
+    {
+        $this->prepare();
+        $modes = $this->areaModes();
+
+        // Konektor testu nemá mapu fiskálních roků: jen ručně.
+        $this->assertSame([AreaMode::Manual], $modes->available('fiscalYears'));
+        $this->assertSame([AreaMode::Source, AreaMode::Manual], $modes->available('accounts'));
+        $this->assertSame([AreaMode::Source, AreaMode::Manual, AreaMode::Skip], $modes->available(self::CC));
+        $this->assertSame([], $modes->available('unknownArea'));
+
+        $this->assertSame(AreaRuleException::NO_MAP, $this->refuse('fiscalYears', AreaMode::Source));
+        $this->assertSame(AreaRuleException::NOT_OPTIONAL, $this->refuse('accounts', AreaMode::Skip));
+        $this->assertSame(AreaRuleException::UNKNOWN_AREA, $this->refuse('unknownArea', AreaMode::Manual));
+        // Odmítnutá změna řádek nezakládá.
+        $this->assertNull($this->area('accounts'));
+
+        $modes->change('fiscalYears', AreaMode::Manual, self::USER);
+        $modes->change('accounts', AreaMode::Source, null);
+        $this->assertSame('manual', (string) $this->area('fiscalYears')['mode']);
+        $this->assertSame(['source', null], [(string) $this->area('accounts')['mode'], $this->area('accounts')['mode_by']]);
+
+        // Zamčená oblast způsob nemění.
+        $store = new AreaStore($this->db);
+        $store->setLocked('accounts', true, self::USER);
+        $this->assertSame([], $modes->available('accounts'));
+        $this->assertSame(AreaRuleException::LOCKED, $this->refuse('accounts', AreaMode::Manual));
+        $row = $this->area('accounts');
+        $this->assertSame(['source', 1, self::USER], [(string) $row['mode'], (int) $row['locked'], (int) $row['locked_by']]);
+        $this->assertNotNull($row['locked_at']);
+        $store->setLocked('accounts', false, self::USER);
+        $this->assertSame([0, null, null], [(int) $this->area('accounts')['locked'], $this->area('accounts')['locked_by'], $this->area('accounts')['locked_at']]);
+
+        // Zamčený zdroj převodu mapu nedává.
+        $this->registry->lockSource((int) $this->sourceRow($this->code)['id'], 'test');
+        $this->assertSame(AreaRuleException::NO_MAP, $this->refuse(self::BA, AreaMode::Source));
+    }
+
+    public function testProvisionerAddsTheMissingAreas(): void
+    {
+        $context = new ModuleProvisionContext($this->db, $this->dsConfig, null);
+        $areas = count(ConversionPlan::forDataSource(null, $this->dsConfig)->areas());
+        $this->assertGreaterThan(0, $areas);
+
+        $this->areaModes()->change('accounts', AreaMode::Manual, self::USER);
+        $this->assertSame(
+            ['conversion areas' => ['created' => $areas - 1, 'existing' => 1]],
+            (new AreasProvisioner())->provision($context),
+        );
+        $this->assertSame(
+            ['conversion areas' => ['created' => 0, 'existing' => $areas]],
+            (new AreasProvisioner())->provision($context),
+        );
+        // Rozhodnutá oblast zůstává, ostatní začínají nerozhodnuté.
+        $this->assertSame('manual', (string) $this->area('accounts')['mode']);
+        $this->assertSame('undecided', (string) $this->area(self::CC)['mode']);
+        $this->assertNull($this->area(self::CC)['converted_at']);
+    }
+}

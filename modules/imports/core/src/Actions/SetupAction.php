@@ -13,8 +13,6 @@ use Shipard\Core\RecordAction\RecordActionInput;
 use Shipard\Core\RecordAction\RecordActionResult;
 use Shipard\Core\RecordAction\RecordActionValidationException;
 use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
-use Shipard\Module\Imports\Core\Connector\MapDefinition;
-use Shipard\Module\Imports\Core\Maps\MapPolicy;
 use Shipard\Module\Imports\Core\Maps\SourceSetup;
 use Shipard\Module\Imports\Core\Maps\SourceYears;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
@@ -22,9 +20,9 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotUnavailable;
 
 /**
  * Akce **Úvodní nastavení** na zdroji převodu (#185 D33, D41, task U6):
- * dialog s prvním převáděným rokem (roky z konektoru s počty dokladů)
- * a zaškrtnutím volitelných map. Provedení uloží rok, vypne nebo zapne
- * volitelné mapy a hned obnoví mapy — {@see SourceSetup}.
+ * dialog s prvním převáděným rokem (roky z konektoru s počty dokladů).
+ * Provedení uloží rok a hned obnoví mapy — {@see SourceSetup}. Co se
+ * nepřevádí, říká způsob oblasti (D67), ne tento dialog.
  *
  * Nabízí se jen zdroji s konektorem a aktivním snímkem; co chybí, říká
  * „Další krok“ v přehledu. Dialog čte roky ze surové vrstvy při každém
@@ -33,8 +31,6 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotUnavailable;
 class SetupAction extends ImportActionBase
 {
     public const string FIELD_YEAR = 'first_fiscal_year';
-    /** Pole volitelné mapy: `map_<id mapy>`. */
-    public const string FIELD_MAP_PREFIX = 'map_';
 
     public function available(string $table, array $record, RecordActionContext $context): bool
     {
@@ -67,15 +63,6 @@ class SetupAction extends ImportActionBase
             hint: self::text($context, 'setup.yearHint', 'The converted period starts with this year. Saving refreshes the maps.'),
         )];
 
-        $policies = array_column($this->store($context)->mapsOf((int) ($record['id'] ?? 0)), 'policy', 'map_id');
-        foreach ($this->optionalMaps($record, $context) as $map) {
-            $fields[] = RecordActionField::checkbox(
-                self::FIELD_MAP_PREFIX . $map->id,
-                self::text($context, 'setup.convertMap', 'Convert: {map}', ['map' => $map->nameIn($context->language)]),
-                // Mapa bez řádku ještě vypnutá být nemůže.
-                default: (string) ($policies[$map->id] ?? '') !== MapPolicy::Skip->value,
-            );
-        }
         $fields[] = RecordActionField::notice('skippedYears', self::text(
             $context,
             'setup.notice',
@@ -117,18 +104,9 @@ class SetupAction extends ImportActionBase
             );
         }
 
-        $convert = [];
-        $disabled = [];
-        foreach ($this->optionalMaps($record, $context) as $map) {
-            $convert[$map->id] = $input->bool(self::FIELD_MAP_PREFIX . $map->id);
-            if (!$convert[$map->id]) {
-                $disabled[] = $map->nameIn($context->language);
-            }
-        }
-
         $setup = new SourceSetup($context->db, $dsConfig, $this->connectors($context), $this->targets($context), $this->plan($context));
         try {
-            $result = $setup->apply($record, $year, $convert);
+            $result = $setup->apply($record, $year);
         } catch (RawSnapshotUnavailable) {
             throw $noSnapshot();
         } catch (ConnectorMissing) {
@@ -140,7 +118,7 @@ class SetupAction extends ImportActionBase
             ));
         }
 
-        $message = self::text(
+        return RecordActionResult::success(self::text(
             $context,
             'setup.done',
             'The conversion starts with {year}. Maps refreshed: {maps}. Entries new {created}, updated {updated}, missing in the snapshot {vanished}.',
@@ -151,11 +129,7 @@ class SetupAction extends ImportActionBase
                 'updated' => $result->updated(),
                 'vanished' => $result->vanished(),
             ],
-        );
-        if ($disabled !== []) {
-            $message .= ' ' . self::text($context, 'setup.disabled', 'Not converted: {maps}.', ['maps' => implode(', ', $disabled)]);
-        }
-        return RecordActionResult::success($message);
+        ));
     }
 
     /** @param array<string, mixed> $record */
@@ -169,22 +143,5 @@ class SetupAction extends ImportActionBase
             (string) ($record['code'] ?? ''),
             (string) ($record['source_kind'] ?? ''),
         );
-    }
-
-    /**
-     * Mapy volitelných oblastí plánu převodu, v pořadí konektoru.
-     *
-     * @param array<string, mixed> $record
-     * @return list<MapDefinition>
-     */
-    private function optionalMaps(array $record, RecordActionContext $context): array
-    {
-        $plan = $this->plan($context);
-        $maps = array_values(array_filter(
-            $this->connectors($context)->get((string) ($record['source_kind'] ?? ''))?->maps() ?? [],
-            static fn (MapDefinition $map): bool => $plan->area($map->areaId())?->optional ?? false,
-        ));
-        usort($maps, static fn (MapDefinition $a, MapDefinition $b): int => [$a->order, $a->id] <=> [$b->order, $b->id]);
-        return $maps;
     }
 }
