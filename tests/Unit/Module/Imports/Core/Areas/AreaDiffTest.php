@@ -1,0 +1,237 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Tests\Unit\Module\Imports\Core\Areas;
+
+use PHPUnit\Framework\TestCase;
+use Shipard\Module\Imports\Core\Areas\AreaDiff;
+use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
+use Shipard\Module\Imports\Core\Areas\AreaDiffItem;
+
+/**
+ * Plán převodu oblasti (#185 D68, D70–D72, task U4): skupiny podle
+ * rozhodnutí položek a řádků cíle spárovaných původem.
+ */
+class AreaDiffTest extends TestCase
+{
+    private const KIND = 'import.testSystem';
+
+    private int $ids = 0;
+
+    /** @return array<string, mixed> položka mapy se schváleným „založit“ */
+    private function entry(string $key, ?array $values = null, string $state = 'approved', ?string $action = 'create', int $present = 1): array
+    {
+        return [
+            'id' => ++$this->ids,
+            'source_key' => $key,
+            'source_label' => "Label {$key}",
+            'state' => $state,
+            'action' => $action,
+            'present' => $present,
+            'create_values' => $values ?? ['code' => $key, 'name' => "Name {$key}"],
+        ];
+    }
+
+    /** @return array<string, mixed> řádek cíle; bez `$ref` patří lidem */
+    private function row(int $id, string $code, ?string $ref = null, string $name = '', int $state = 40, string $kind = self::KIND): array
+    {
+        return [
+            'id' => $id,
+            'code' => $code,
+            'name' => $name === '' ? "Name {$code}" : $name,
+            'docState' => $state,
+            'source_kind' => $ref === null ? null : $kind,
+            'source_ref' => $ref,
+        ];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $entries
+     * @param list<array<string, mixed>> $rows
+     */
+    private function diff(array $entries, array $rows): AreaDiff
+    {
+        return AreaDiff::compute($entries, $rows, self::KIND, 'code', 'docState', [70, 90]);
+    }
+
+    /** @return array<string, list<string>> skupina → klíče položek */
+    private static function keys(AreaDiff $diff): array
+    {
+        $keys = [];
+        foreach (AreaDiffGroup::cases() as $group) {
+            if ($diff->count($group) > 0) {
+                $keys[$group->value] = array_map(static fn (AreaDiffItem $item): string => $item->sourceKey, $diff->items($group));
+            }
+        }
+        return $keys;
+    }
+
+    public function testEveryGroupOfThePlan(): void
+    {
+        $diff = $this->diff([
+            $this->entry('A'),                                         // založit
+            $this->entry('B', ['code' => 'B', 'name' => 'New name']),  // aktualizovat
+            $this->entry('C'),                                         // beze změny
+            $this->entry('D'),                                         // obnovit z archivu
+            $this->entry('E'),                                         // konflikt s řádkem lidí
+            $this->entry('F', state: 'proposed'),                      // k rozhodnutí
+            $this->entry('G', state: 'unmapped', action: null),        // k rozhodnutí
+            $this->entry('H', action: 'skip'),                         // nepřevádět → archivovat řádek
+            $this->entry('I', present: 0),                             // zmizelo ze snímku → archivovat
+            $this->entry('J', state: 'proposed', present: 0),          // zmizelo, rozhodnutí nepotřebuje
+            $this->entry('K', action: 'map'),                          // převod na existující záznam
+        ], [
+            $this->row(2, 'B', 'B', 'Old name'),
+            $this->row(3, 'C', 'C'),
+            $this->row(4, 'D', 'D', state: 70),
+            $this->row(5, 'E'),
+            $this->row(8, 'H', 'H'),
+            $this->row(9, 'I', 'I'),
+            $this->row(10, 'Z', 'Z'),            // položka z mapy zmizela úplně
+            $this->row(11, 'Y', 'Y', state: 70), // už archivovaný — nic
+        ]);
+
+        $this->assertSame([
+            'toDecide' => ['F', 'G'],
+            'create' => ['A'],
+            'update' => ['B'],
+            'archive' => ['H', 'I', 'Z'],
+            'restore' => ['D'],
+            'conflict' => ['E'],
+            'unchanged' => ['C'],
+        ], self::keys($diff));
+        $this->assertSame(
+            ['toDecide' => 2, 'create' => 1, 'update' => 1, 'archive' => 3, 'restore' => 1, 'conflict' => 1, 'unchanged' => 1],
+            $diff->counts(),
+        );
+        $this->assertSame(6, $diff->operations());
+        $this->assertFalse($diff->isSettled());
+
+        // Založit nese celé hodnoty, aktualizovat jen rozdíl a id řádku.
+        $create = $diff->items(AreaDiffGroup::Create)[0];
+        $this->assertSame([null, 'A', ['code' => 'A', 'name' => 'Name A'], 'Label A'], [$create->targetId, $create->key, $create->values, $create->label]);
+        $update = $diff->items(AreaDiffGroup::Update)[0];
+        $this->assertSame([2, ['name' => 'New name'], 40], [$update->targetId, $update->values, $update->targetState]);
+        $restore = $diff->items(AreaDiffGroup::Restore)[0];
+        $this->assertSame([4, [], 70], [$restore->targetId, $restore->values, $restore->targetState]);
+        $conflict = $diff->items(AreaDiffGroup::Conflict)[0];
+        $this->assertSame([5, AreaDiffItem::REASON_KEY_TAKEN], [$conflict->targetId, $conflict->reason]);
+        // Archivovat: řádek s položkou nese její popisek, bez položky klíč.
+        $archive = $diff->items(AreaDiffGroup::Archive);
+        $this->assertSame(['Label H', 8], [$archive[0]->label, $archive[0]->targetId]);
+        $this->assertSame(['Z', null, 10], [$archive[2]->label, $archive[2]->entryId, $archive[2]->targetId]);
+    }
+
+    public function testSettledAreaHasNothingToWrite(): void
+    {
+        $diff = $this->diff(
+            [$this->entry('A'), $this->entry('B', action: 'skip'), $this->entry('C', action: 'map')],
+            [$this->row(1, 'A', 'A'), $this->row(2, 'B')],
+        );
+
+        $this->assertSame(['unchanged' => ['A']], self::keys($diff));
+        $this->assertSame(0, $diff->operations());
+        $this->assertTrue($diff->isSettled());
+        // Prázdná oblast je srovnaná také.
+        $this->assertTrue($this->diff([], [])->isSettled());
+    }
+
+    public function testRowsArePairedByLineageNotByKey(): void
+    {
+        $diff = $this->diff(
+            [$this->entry('1', ['code' => 'A', 'name' => 'Name A']), $this->entry('2', ['code' => 'B', 'name' => 'Name B'])],
+            [
+                $this->row(1, 'A', '1'),
+                // Stejný klíč ve zdroji, jiný druh zdroje — řádek převodníku tohoto zdroje to není.
+                $this->row(2, 'B', '2', kind: 'import.otherSystem'),
+            ],
+        );
+
+        $this->assertSame(['conflict' => ['2'], 'unchanged' => ['1']], self::keys($diff));
+        $this->assertSame(AreaDiffItem::REASON_KEY_TAKEN, $diff->items(AreaDiffGroup::Conflict)[0]->reason);
+    }
+
+    public function testConflicts(): void
+    {
+        $diff = $this->diff([
+            $this->entry('A'),                                       // klíč drží řádek v koši bez původu
+            $this->entry('B', ['code' => 'B2', 'name' => 'Name B']), // řádek položky má jiný klíč
+            $this->entry('C', ['name' => 'No key']),                 // konektor nedal klíč
+            $this->entry('D', ['code' => 'X', 'name' => 'First']),
+            $this->entry('E', ['code' => 'X', 'name' => 'Second']),  // dvě položky zakládají stejný klíč
+            $this->entry('F', ['code' => 'G', 'name' => 'Name']),    // klíč drží řádek jiné položky
+        ], [
+            $this->row(1, 'A', state: 90),
+            $this->row(2, 'B', 'B'),
+            $this->row(7, 'G', 'G'),
+        ]);
+
+        $reasons = [];
+        foreach ($diff->items(AreaDiffGroup::Conflict) as $item) {
+            $reasons[$item->sourceKey] = [$item->reason, $item->targetId];
+        }
+        $this->assertSame([
+            'A' => [AreaDiffItem::REASON_KEY_TAKEN, 1],
+            'B' => [AreaDiffItem::REASON_KEY_CHANGED, 2],
+            'C' => [AreaDiffItem::REASON_NO_VALUES, null],
+            'E' => [AreaDiffItem::REASON_KEY_TAKEN, null],
+            'F' => [AreaDiffItem::REASON_KEY_TAKEN, 7],
+        ], $reasons);
+        // První z dvojice se založí; řádek položky G bez položky se archivuje.
+        $this->assertSame(['D'], self::keys($diff)['create']);
+        $this->assertSame(['G'], self::keys($diff)['archive']);
+        $this->assertFalse($diff->isSettled());
+    }
+
+    public function testTrashedRowOfTheConverterIsRestoredNotCreatedAgain(): void
+    {
+        $diff = $this->diff(
+            [$this->entry('A', ['code' => 'A', 'name' => 'Renamed']), $this->entry('B', action: 'skip')],
+            [$this->row(1, 'A', 'A', state: 90), $this->row(2, 'B', 'B', state: 90)],
+        );
+
+        // Koš se bere jako archiv: obnova nese i změněné hodnoty, zahozený nechtěný řádek je v klidu.
+        $this->assertSame(['restore' => ['A']], self::keys($diff));
+        $this->assertSame(['name' => 'Renamed'], $diff->items(AreaDiffGroup::Restore)[0]->values);
+    }
+
+    public function testTableWithoutStatesNeverArchivesTwice(): void
+    {
+        $diff = AreaDiff::compute([$this->entry('A', action: 'skip')], [$this->row(1, 'A', 'A')], self::KIND, 'code');
+
+        $this->assertSame(['archive' => ['A']], self::keys($diff));
+        $this->assertNull($diff->items(AreaDiffGroup::Archive)[0]->targetState);
+    }
+
+    public function testValuesAreComparedLoosely(): void
+    {
+        $same = [
+            ['Name', 'Name'], [' Name ', 'Name'], ['', null], [null, ''], [null, null],
+            [5, '5'], ['5', 5], [1.5, '1.50'], [true, 1], [false, 0], [0, '0'],
+            ['2024-01-01', new \DateTimeImmutable('2024-01-01 00:00:00')],
+            ['2024-01-01 10:20:30', new \DateTimeImmutable('2024-01-01 10:20:30')],
+            ['czk', 'czk'],
+        ];
+        foreach ($same as [$wanted, $stored]) {
+            $this->assertTrue(AreaDiff::same($wanted, $stored), var_export([$wanted, $stored], true));
+        }
+        $different = [
+            ['Name', 'name'], ['0100', '100'], ['5', '5.0'], [0, null], [false, null], ['A', null],
+            ['2024-01-02', new \DateTimeImmutable('2024-01-01')], [1, 2],
+        ];
+        foreach ($different as [$wanted, $stored]) {
+            $this->assertFalse(AreaDiff::same($wanted, $stored), var_export([$wanted, $stored], true));
+        }
+
+        // Rozdíl jen ve sloupcích, které řádek má; klíč a id se neporovnávají.
+        $this->assertSame(
+            ['name' => 'New', 'order_pos' => 20],
+            AreaDiff::changes(
+                ['id' => 99, 'code' => 'B', 'name' => 'New', 'order_pos' => 20, 'currency' => 'czk', 'unknown' => 'x'],
+                ['id' => 1, 'code' => 'A', 'name' => 'Old', 'order_pos' => '10', 'currency' => 'czk'],
+                'code',
+            ),
+        );
+    }
+}

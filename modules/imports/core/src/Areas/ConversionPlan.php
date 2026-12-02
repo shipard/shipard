@@ -23,6 +23,8 @@ use Shipard\Module\Imports\Core\Connector\MapDefinition;
 final readonly class ConversionPlan
 {
     public const CFG_ITEM = 'imports.core.conversionPlan';
+    /** Krok úvodního nastavení — hotový až se zvoleným prvním převáděným rokem. */
+    public const STEP_SETUP = 'setup';
     /** Soubor plánu v doplňku — záloha bez zkompilované konfigurace. */
     private const FILE = __DIR__ . '/../../config/conversionPlan.jsonc';
 
