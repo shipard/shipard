@@ -325,12 +325,21 @@ final class MapRefresher
     {
         $used = $value->stats->usedInPeriod();
         $candidate = $value->sameCodeCandidate;
-        // Do cíle se dotazuje jen tehdy, když na odpovědi návrh závisí.
+        // Do cíle se dotazuje jen tehdy, když na odpovědi návrh závisí —
+        // u nepoužité hodnoty jen v mapě bez návrhu „nepoužito“.
         // Řádek založený převodníkem z téže hodnoty kandidát není (D68).
-        $exists = $policy->proposes() && $used && $candidate !== null
+        $exists = $policy->proposes() && ($used || !$definition->proposeUnused) && $candidate !== null
             && $this->targets->candidateExists($definition->targetTable, $candidate, $kind, $value->key);
 
-        return ProposalRules::propose($policy, $definition->proposeCreate, $used, $candidate, $exists, $hasCreateValues);
+        return ProposalRules::propose(
+            $policy,
+            $definition->proposeCreate,
+            $used,
+            $candidate,
+            $exists,
+            $hasCreateValues,
+            $definition->proposeUnused,
+        );
     }
 
     /**

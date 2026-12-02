@@ -31,11 +31,14 @@ final class ProposalRules
      * Návrh pro položku bez rozhodnutí, v pořadí U6: nepoužito v období →
      * stejný kód v cíli → založit v cíli → nezmapováno. U nepřeváděné mapy
      * se nenavrhuje nic — statistika zůstává podkladem pro rozhodnutí.
+     * Mapa bez návrhu „nepoužito“ ({@see \Shipard\Module\Imports\Core\Connector\MapDefinition::$proposeUnused})
+     * první krok přeskočí.
      *
      * @param bool $proposeCreate mapa navrhuje „založit“ u hodnot bez shody
      * @param string|null $candidate hodnota přirozeného klíče cíle se stejným kódem
      * @param bool $candidateExists kandidát v cílové tabulce existuje
      * @param bool $hasCreateValues konektor dodal hodnoty pro založení
+     * @param bool $proposeUnused mapa navrhuje „nepřevádět“ u nepoužitých hodnot
      */
     public static function propose(
         MapPolicy $policy,
@@ -44,11 +47,12 @@ final class ProposalRules
         ?string $candidate,
         bool $candidateExists,
         bool $hasCreateValues,
+        bool $proposeUnused = true,
     ): Proposal {
         if (!$policy->proposes()) {
             return Proposal::unmapped();
         }
-        if (!$usedInPeriod) {
+        if ($proposeUnused && !$usedInPeriod) {
             return new Proposal(EntryState::Proposed, EntryAction::Skip, null, EntryProposer::Unused);
         }
         if ($candidate !== null && $candidate !== '' && $candidateExists) {

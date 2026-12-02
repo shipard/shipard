@@ -18,6 +18,11 @@ use Shipard\Module\Imports\Core\Maps\EntryState;
  * přirozeného klíče: řádek bez původu patří lidem (D71) a převodník ho
  * nemění — schválené „založit“ na jeho klíč je konflikt.
  *
+ * **Oblast páruje jen řádky s původem z vlastní mapy** (D79): řádek, jehož
+ * `source_ref` není klíčem žádné položky mapy (ani položky mimo snímek),
+ * oblasti nepatří — založila ho jiná oblast nad stejnou tabulkou. Oblast
+ * ho nearchivuje; drží-li klíč jejího „založit“, je to konflikt.
+ *
  * Řádek s původem v koši se bere jako archivovaný: jeho klíč dál drží
  * unikátní index, takže se obnovuje, nezakládá znovu.
  *
@@ -45,8 +50,8 @@ final readonly class AreaDiff
 
     /**
      * @param list<array<string, mixed>> $entries položky mapy (`create_values` jako pole)
-     * @param list<array<string, mixed>> $targetRows řádky cíle: s původem druhu
-     *        zdroje a řádky, které drží klíč některého „založit“
+     * @param list<array<string, mixed>> $targetRows řádky cíle: s původem
+     *        z položek mapy a řádky, které drží klíč některého „založit“
      * @param string $lineageKind `import.<druh zdroje>`
      * @param string $keyColumn sloupec přirozeného klíče cílové tabulky
      * @param string|null $stateColumn sloupec stavu řádku; `null` = tabulka stavy nemá
@@ -71,12 +76,20 @@ final readonly class AreaDiff
             && in_array((int) ($row[$stateColumn] ?? 0), $archivedStates, true);
         $state = static fn (array $row): ?int => $stateColumn === null ? null : (int) ($row[$stateColumn] ?? 0);
 
+        // Oblasti patří jen řádky s původem, jehož klíč je položkou její mapy
+        // (D79) — nad stejnou tabulkou smí být víc oblastí a řádek jiné
+        // oblasti je pro tuhle jen držitel přirozeného klíče.
+        $mine = [];
+        foreach ($entries as $entry) {
+            $mine[(string) $entry['source_key']] = true;
+        }
+
         // Řádky převodníku podle klíče položky a všechny řádky podle přirozeného klíče.
         $owned = [];
         $byKey = [];
         foreach ($targetRows as $row) {
             $ours = (string) ($row[RecordLineage::KIND_COLUMN] ?? '') === $lineageKind
-                && (string) ($row[RecordLineage::REF_COLUMN] ?? '') !== '';
+                && isset($mine[(string) ($row[RecordLineage::REF_COLUMN] ?? '')]);
             if ($ours) {
                 $ref = (string) $row[RecordLineage::REF_COLUMN];
                 // Víc řádků téže položky být nemá — přednost má živý.

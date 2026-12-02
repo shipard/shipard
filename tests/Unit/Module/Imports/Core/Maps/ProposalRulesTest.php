@@ -25,8 +25,9 @@ class ProposalRulesTest extends TestCase
         ?string $candidate = null,
         bool $exists = false,
         bool $createValues = false,
+        bool $proposeUnused = true,
     ): Proposal {
-        return ProposalRules::propose($policy, $proposeCreate, $used, $candidate, $exists, $createValues);
+        return ProposalRules::propose($policy, $proposeCreate, $used, $candidate, $exists, $createValues, $proposeUnused);
     }
 
     public function testUnusedValueIsProposedToBeSkippedBeforeAnythingElse(): void
@@ -39,6 +40,29 @@ class ProposalRulesTest extends TestCase
         $this->assertSame(EntryAction::Skip, $proposal->action);
         $this->assertNull($proposal->targetRef);
         $this->assertSame(EntryProposer::Unused, $proposal->proposedBy);
+    }
+
+    public function testMapWithoutTheUnusedProposalSkipsThatStep(): void
+    {
+        // Vlastní firma je „použitá“ v každém období (D78): nepoužitá
+        // hodnota dostane stejný kód, založit, nebo nic — nikdy „nepřevádět“.
+        $same = $this->propose(proposeCreate: true, used: false, candidate: '100', exists: true, createValues: true, proposeUnused: false);
+        $this->assertSame(EntryAction::Map, $same->action);
+        $this->assertSame('@100', $same->targetRef);
+        $this->assertSame(EntryProposer::SameCode, $same->proposedBy);
+
+        $create = $this->propose(proposeCreate: true, used: false, candidate: '100', createValues: true, proposeUnused: false);
+        $this->assertSame(EntryAction::Create, $create->action);
+        $this->assertSame(EntryProposer::Create, $create->proposedBy);
+
+        $this->assertEquals(Proposal::unmapped(), $this->propose(used: false, proposeUnused: false));
+        // Použitá hodnota se chová stejně jako v mapě s návrhem „nepoužito“.
+        $this->assertEquals(
+            $this->propose(proposeCreate: true, candidate: '100', exists: true, createValues: true),
+            $this->propose(proposeCreate: true, candidate: '100', exists: true, createValues: true, proposeUnused: false),
+        );
+        // Nepřeváděná mapa nenavrhuje nic ani tady.
+        $this->assertEquals(Proposal::unmapped(), $this->propose(MapPolicy::Skip, true, false, '100', true, true, false));
     }
 
     public function testSameCodeInTheTargetIsProposedAsAReference(): void

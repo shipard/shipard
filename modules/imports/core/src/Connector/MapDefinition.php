@@ -28,6 +28,10 @@ final readonly class MapDefinition
      * @param bool $proposeCreate navrhovat „založit“ u hodnot bez shody
      * @param string|null $area id oblasti plánu převodu, ke které se mapa
      *        připojuje; výchozí je id mapy ({@see areaId()})
+     * @param bool $proposeUnused navrhovat „nepřevádět“ u hodnot, které se
+     *        v převáděném období nepoužily; `false` u mapy, jejíž hodnoty
+     *        jsou „použité“ vždy (vlastní firma, D78) — statistika se dál
+     *        ukládá, jen z ní návrh nevzniká
      */
     public function __construct(
         public string $id,
@@ -39,6 +43,7 @@ final readonly class MapDefinition
         public bool $canCreate = false,
         public bool $proposeCreate = false,
         public ?string $area = null,
+        public bool $proposeUnused = true,
     ) {
         if (preg_match(self::ID_PATTERN, $id) !== 1 || strlen($id) > self::ID_MAX_LENGTH) {
             throw new \InvalidArgumentException("Map id '{$id}' must be an identifier of at most " . self::ID_MAX_LENGTH . ' characters');

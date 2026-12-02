@@ -89,7 +89,7 @@ class AreaDiffTest extends TestCase
             $this->row(5, 'E'),
             $this->row(8, 'H', 'H'),
             $this->row(9, 'I', 'I'),
-            $this->row(10, 'Z', 'Z'),            // položka z mapy zmizela úplně
+            $this->row(10, 'Z', 'Z'),            // klíč mimo mapu — řádek jiné oblasti (D79), nic
             $this->row(11, 'Y', 'Y', state: 70), // už archivovaný — nic
         ]);
 
@@ -97,19 +97,19 @@ class AreaDiffTest extends TestCase
             'toDecide' => ['F', 'G'],
             'create' => ['A'],
             'update' => ['B'],
-            'archive' => ['H', 'I', 'Z'],
+            'archive' => ['H', 'I'],
             'restore' => ['D'],
             'conflict' => ['E'],
             'unchanged' => ['C'],
         ], self::keys($diff));
         $this->assertSame(
             [
-                'toDecide' => 2, 'create' => 1, 'update' => 1, 'archive' => 3, 'restore' => 1, 'conflict' => 1, 'unchanged' => 1,
+                'toDecide' => 2, 'create' => 1, 'update' => 1, 'archive' => 2, 'restore' => 1, 'conflict' => 1, 'unchanged' => 1,
                 'childCreate' => 0, 'childUpdate' => 0, 'childGone' => 0, 'blocked' => 0,
             ],
             $diff->counts(),
         );
-        $this->assertSame(6, $diff->operations());
+        $this->assertSame(5, $diff->operations());
         $this->assertFalse($diff->isSettled());
 
         // Založit nese celé hodnoty, aktualizovat jen rozdíl a id řádku.
@@ -121,10 +121,10 @@ class AreaDiffTest extends TestCase
         $this->assertSame([4, [], 70], [$restore->targetId, $restore->values, $restore->targetState]);
         $conflict = $diff->items(AreaDiffGroup::Conflict)[0];
         $this->assertSame([5, AreaDiffItem::REASON_KEY_TAKEN], [$conflict->targetId, $conflict->reason]);
-        // Archivovat: řádek s položkou nese její popisek, bez položky klíč.
+        // Archivovat: řádek nese popisek své položky — i položky mimo snímek.
         $archive = $diff->items(AreaDiffGroup::Archive);
         $this->assertSame(['Label H', 8], [$archive[0]->label, $archive[0]->targetId]);
-        $this->assertSame(['Z', null, 10], [$archive[2]->label, $archive[2]->entryId, $archive[2]->targetId]);
+        $this->assertSame(['Label I', 9], [$archive[1]->label, $archive[1]->targetId]);
     }
 
     // ── Závislé záznamy (#185 etapa 3b) ─────────────────────────────────────
@@ -320,6 +320,43 @@ class AreaDiffTest extends TestCase
         $this->assertSame(AreaDiffItem::REASON_KEY_TAKEN, $diff->items(AreaDiffGroup::Conflict)[0]->reason);
     }
 
+    public function testAreaPairsOnlyRowsOfItsOwnMap(): void
+    {
+        // Dvě mapy nad jednou tabulkou s disjunktními klíči (D79): vlastní
+        // firma (klíč 1) a ostatní osoby (klíče 2, 3). Cíl je společný.
+        $rows = [
+            $this->row(1, 'OWN', '1'),
+            $this->row(2, 'P2', '2'),
+            $this->row(3, 'P3', '3', 'Old name'),
+        ];
+        $own = $this->diff([$this->entry('1', ['code' => 'OWN', 'name' => 'Name OWN'])], $rows);
+        $others = $this->diff([
+            $this->entry('2', ['code' => 'P2', 'name' => 'Name P2']),
+            $this->entry('3', ['code' => 'P3', 'name' => 'Name P3']),
+        ], $rows);
+
+        // Každá oblast vidí jen své řádky a žádná nenavrhne archivovat cizí.
+        $this->assertSame(['unchanged' => ['1']], self::keys($own));
+        $this->assertTrue($own->isSettled());
+        $this->assertSame(['update' => ['3'], 'unchanged' => ['2']], self::keys($others));
+        $this->assertSame(0, $others->count(AreaDiffGroup::Archive));
+
+        // Mapa bez položek nemá žádné řádky s původem.
+        $this->assertTrue($this->diff([], $rows)->isSettled());
+
+        // Cizí řádek, který drží klíč „založit“ této oblasti, je konflikt — ne archivace.
+        $taken = $this->diff([$this->entry('9', ['code' => 'OWN', 'name' => 'Name OWN'])], $rows);
+        $this->assertSame(['conflict' => ['9']], self::keys($taken));
+        $this->assertSame([AreaDiffItem::REASON_KEY_TAKEN, 1], [
+            $taken->items(AreaDiffGroup::Conflict)[0]->reason,
+            $taken->items(AreaDiffGroup::Conflict)[0]->targetId,
+        ]);
+
+        // Položka mimo snímek zůstává položkou mapy — její řádek se archivuje.
+        $gone = $this->diff([$this->entry('1', present: 0)], $rows);
+        $this->assertSame(['archive' => ['1']], self::keys($gone));
+    }
+
     public function testConflicts(): void
     {
         $diff = $this->diff([
@@ -328,7 +365,7 @@ class AreaDiffTest extends TestCase
             $this->entry('C', ['name' => 'No key']),                 // konektor nedal klíč
             $this->entry('D', ['code' => 'X', 'name' => 'First']),
             $this->entry('E', ['code' => 'X', 'name' => 'Second']),  // dvě položky zakládají stejný klíč
-            $this->entry('F', ['code' => 'G', 'name' => 'Name']),    // klíč drží řádek jiné položky
+            $this->entry('F', ['code' => 'G', 'name' => 'Name']),    // klíč drží řádek jiné oblasti
         ], [
             $this->row(1, 'A', state: 90),
             $this->row(2, 'B', 'B'),
@@ -346,9 +383,9 @@ class AreaDiffTest extends TestCase
             'E' => [AreaDiffItem::REASON_KEY_TAKEN, null],
             'F' => [AreaDiffItem::REASON_KEY_TAKEN, 7],
         ], $reasons);
-        // První z dvojice se založí; řádek položky G bez položky se archivuje.
+        // První z dvojice se založí; řádek s klíčem mimo mapu oblasti nepatří (D79).
         $this->assertSame(['D'], self::keys($diff)['create']);
-        $this->assertSame(['G'], self::keys($diff)['archive']);
+        $this->assertArrayNotHasKey('archive', self::keys($diff));
         $this->assertFalse($diff->isSettled());
     }
 

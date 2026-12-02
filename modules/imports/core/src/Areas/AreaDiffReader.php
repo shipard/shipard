@@ -15,8 +15,9 @@ use Shipard\Module\Imports\Core\Maps\MapStore;
 
 /**
  * Čtení podkladů plánu převodu oblasti (#185 task U4): **jeden dotaz na
- * položky mapy a jeden na cílovou tabulku** — řádky s původem druhu zdroje
- * a řádky, které drží klíč některého schváleného „založit“. Oblast se
+ * položky mapy a jeden na cílovou tabulku** — řádky s původem druhu zdroje,
+ * jejichž klíč ve zdroji je položkou mapy oblasti (D79), a řádky, které
+ * drží klíč některého schváleného „založit“. Oblast se
  * závislými tabulkami (etapa 3b) přidá **jeden dotaz na každou z nich**:
  * řádky s původem druhu zdroje pod řádky oblasti, které převodníku patří.
  * Výpočet dělá {@see AreaDiff}.
@@ -100,14 +101,26 @@ final class AreaDiffReader
         if ($stateColumn !== null) {
             $columns[$stateColumn] = true;
         }
-        $sql = ['SELECT %n', array_keys($columns), 'FROM %n', $table, 'WHERE ([' . RecordLineage::KIND_COLUMN . '] = %s', $kind];
-        if ($keys !== []) {
-            $sql[] = 'OR %n IN %in';
-            $sql[] = $keyColumn;
-            $sql[] = array_map('strval', array_keys($keys));
+        // Řádky oblasti = původ druhu zdroje s klíčem některé položky mapy
+        // (D79) — i položky mimo snímek, mapa položky nemaže. Mapa bez
+        // položek žádné řádky s původem nemá.
+        $refs = array_map(static fn (array $entry): string => (string) $entry['source_key'], $entries);
+        $where = [];
+        $args = [];
+        if ($refs !== []) {
+            $where[] = '([' . RecordLineage::KIND_COLUMN . '] = %s AND [' . RecordLineage::REF_COLUMN . '] IN %in)';
+            array_push($args, $kind, $refs);
         }
-        $sql[] = ') ORDER BY [id]';
-        $targetRows = $this->db->fetchAll(...$sql);
+        if ($keys !== []) {
+            $where[] = '%n IN %in';
+            array_push($args, $keyColumn, array_map('strval', array_keys($keys)));
+        }
+        $targetRows = $where === [] ? [] : $this->db->fetchAll(
+            'SELECT %n FROM %n WHERE ' . implode(' OR ', $where) . ' ORDER BY [id]',
+            array_keys($columns),
+            $table,
+            ...$args,
+        );
 
         return AreaDiff::compute(
             $entries,
@@ -117,7 +130,7 @@ final class AreaDiffReader
             $stateColumn,
             $this->archivedStates($definition),
             $children,
-            $this->childRows($children, $childColumns, $targetRows, $kind),
+            $this->childRows($children, $childColumns, $targetRows, $kind, array_fill_keys($refs, true)),
         );
     }
 
@@ -128,17 +141,19 @@ final class AreaDiffReader
      * @param list<PlanChild> $children
      * @param array<string, array<string, true>> $childColumns tabulka → sloupce hodnot konektoru
      * @param list<array<string, mixed>> $targetRows řádky tabulky oblasti
+     * @param array<string, true> $refs klíče položek mapy — jen jejich řádky oblasti patří
      * @return array<string, list<array<string, mixed>>>
      * @throws \LogicException závislá tabulka není aktivní nebo nemá původ
      */
-    private function childRows(array $children, array $childColumns, array $targetRows, string $kind): array
+    private function childRows(array $children, array $childColumns, array $targetRows, string $kind, array $refs): array
     {
         if ($children === []) {
             return [];
         }
         $parents = [];
         foreach ($targetRows as $row) {
-            if ((string) ($row[RecordLineage::KIND_COLUMN] ?? '') === $kind) {
+            if ((string) ($row[RecordLineage::KIND_COLUMN] ?? '') === $kind
+                && isset($refs[(string) ($row[RecordLineage::REF_COLUMN] ?? '')])) {
                 $parents[] = (int) $row['id'];
             }
         }
