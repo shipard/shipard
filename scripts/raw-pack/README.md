@@ -115,13 +115,26 @@ nikdy nebere adresář ani vzor:
   adresář nebo větší soubor **zastaví balení** — takový soubor do profilu
   nepatří,
 - soubor, který na zdroji **není**, balení nezastaví: v manifestu je jako
-  chybějící (`"missing": true`) a balič ho vypíše jako varování. Stejně
-  dopadnou všechny soubory, když balič nedostal `--config-root` — stejný
-  profil slouží i zdrojům, které kořen konfigurace nemají.
+  chybějící (`"missing": true`, `"reason": "absent"`) a balič ho vypíše
+  jako varování,
+- soubor, který **zdroj neposkytuje**, je v manifestu také chybějící,
+  s důvodem `"reason": "notProvided"`. Tak dopadnou všechny soubory, když
+  balič nedostal `--config-root` (stejný profil slouží i zdrojům, které
+  kořen konfigurace nemají), a soubory mimo seznam `--config-allow`.
+
+**Co smí ze zdroje ven, říká strana zdroje.** S aspoň jedním
+`--config-allow=<cesta>` balič zkopíruje jen soubory profilu, které
+v seznamu jsou; ostatní neotevře a zapíše je jako chybějící
+(`notProvided`). Přepínač předává brána ze svého registru (kapitola
+Brána) — profil, který pošle klient, tak nedostane víc, než správce
+zdroje povolil. Cesty mají stejná pravidla jako v profilu, neplatná cesta
+je chyba. Bez `--config-allow` (ruční balení, profil i kořen dáváš sám)
+jsou povolené všechny soubory profilu.
 
 **V konfiguračních souborech se nic nemaže.** `redactColumns` se týká jen
-databáze. Profil smí jmenovat jen soubory, které tajemství nenesou — za
-to odpovídá ten, kdo profil píše.
+databáze. Profil smí jmenovat jen soubory, které tajemství nenesou,
+a registr brány smí povolit jen takové — soubor s přístupem k databázi do
+seznamu povolených nepatří.
 
 ## 3. Spuštění
 
@@ -145,6 +158,7 @@ to odpovídá ten, kdo profil píše.
 | `--profile` | profil — které tabulky vynechat a které sloupce nesou tajemství |
 | `--attachments-dir` | kořen příloh; do balíku jde jen jejich **seznam** |
 | `--config-root` | absolutní kořen konfigurace zdroje; odtud se kopírují `configFiles` profilu |
+| `--config-allow` | soubor, který zdroj poskytuje, relativně ke kořeni konfigurace; opakovatelný. S aspoň jedním se ostatní soubory profilu zapíšou jako chybějící (`notProvided`). Předává ho brána |
 | `--out` | adresář balíku — nesmí existovat |
 | `--synthetic` | data jsou vygenerovaná testovací, ne reálná |
 | `--version` | vypíše verzi baliče a formát balíku (`1.1.0 shpd.raw.package.v1`) a skončí |
@@ -271,9 +285,13 @@ obsahovat jen písmena, číslice a `. _ / + -`.
 ./shpd-raw-export.py init --user=shpd
 
 # 2. Zdroj. Heslo k databázi se čte ze stdin, nikdy z argumentu.
+#    --config-file vyjmenuje konfigurační soubory, které zdroj smí
+#    poskytnout — nic jiného z kořene konfigurace ven nejde.
 ./shpd-raw-export.py source set oldShipard-11111111111111 \
     --engine=mysql --database=shop --db-user=raw_reader \
-    --attachments-dir=/var/www/shop/att --config-root=/var/www/shop \
+    --attachments-dir=/var/www/shop/att \
+    --config-root=/var/www/shop \
+    --config-file=config/appOptions.core.json \
     < /root/raw_reader.pwd
 
 # 3. Který server Nového Shipardu smí zdroj číst.
@@ -289,12 +307,12 @@ obsahovat jen písmena, číslice a `. _ / + -`.
 | Příkaz | Co dělá |
 |--------|---------|
 | `init --user=<uživatel> [--spool-dir=<cesta>]` | založí konfigurační adresář, prázdný registr, `cnf/` a spool; opakované spuštění změní jen uživatele a spool, zdroje zůstanou |
-| `source set <kód> --engine=mysql --database=<db> --db-user=<účet> [--db-host=localhost] [--attachments-dir=<cesta>] [--config-root=<cesta>] [--name=…] [--version=…] [--synthetic]` | založí nebo přepíše zdroj a jeho option file; povolení klientů zachová |
+| `source set <kód> --engine=mysql --database=<db> --db-user=<účet> [--db-host=localhost] [--attachments-dir=<cesta>] [--config-root=<cesta> --config-file=<cesta>…] [--name=…] [--version=…] [--synthetic]` | založí nebo přepíše zdroj a jeho option file; povolení klientů zachová |
 | `source rm <kód>` | smaže zdroj, jeho option file i balíky ve spoolu |
 | `allow <kód> <klient>`, `deny <kód> <klient>` | přidá nebo odebere povolení; obojí lze opakovat |
-| `list [--json]` | zdroje, databáze, kořeny příloh a konfigurace a povolení klienti — nikdy přístup k databázi |
+| `list [--json]` | zdroje, databáze, kořeny příloh a konfigurace, povolené konfigurační soubory a povolení klienti — nikdy přístup k databázi |
 | `key add <klient>`, `key rm <klient>` | zapíše nebo odebere řádek klienta v `~<uživatel>/.ssh/authorized_keys`; klíč se čte ze stdin |
-| `check` | ověří nástroje, práva, klíče a zdroje |
+| `check` | ověří nástroje, práva, klíče a zdroje — i povolené konfigurační soubory, na kterých by balení selhalo |
 
 Všechny příkazy berou `--config-dir=<adresář>` (výchozí
 `/etc/shipard/raw-export`).
@@ -304,12 +322,26 @@ Všechny příkazy berou `--config-dir=<adresář>` (výchozí
   tečky a pomlčky.
 - Účtu databáze stačí `SELECT` na databázi zdroje.
 - Zdroj bez `--attachments-dir` přílohy nenabízí.
-- `--config-root` je kořen konfigurace zdroje pro `configFiles` profilu.
-  Brána ho baliči předá jen tehdy, když profil klienta nějaké soubory
-  jmenuje. Zdroj bez něj je zapíše do manifestu jako chybějící. Uživatel
-  brány musí soubory umět číst.
+- `--config-root` je kořen konfigurace zdroje a `--config-file` (opakovatelný,
+  nejvýš 20) **soubor, který zdroj smí poskytnout**, relativně ke kořeni.
+  Jdou jen spolu — jeden bez druhého je chyba. Cesty mají stejná pravidla
+  jako `configFiles` profilu: relativní, bez `..`, `.`, prázdných segmentů,
+  `\`, řídicích a zástupných znaků, každá nejvýš jednou.
+- **O tom, co smí ven, rozhoduje tento seznam, ne profil klienta.** Když
+  profil nějaké soubory jmenuje, brána baliči předá kořen a seznam
+  povolených (`--config-allow`). Soubor profilu mimo seznam se zapíše do
+  manifestu jako chybějící s důvodem „zdroj neposkytuje“ (`notProvided`)
+  a balič ho neotevře. Zdroj bez konfigurace tak zapíše všechny. Uživatel
+  brány musí povolené soubory umět číst.
 - `source set` záznam **přepisuje celý** — co v příkazu není, ze záznamu
-  zmizí (povolení klientů zůstávají).
+  zmizí (povolení klientů zůstávají). **Kdo pustí `source set` znovu bez
+  `--config-root` a všech `--config-file`, tomu zdroj konfiguraci přestane
+  poskytovat** — příkaz to vypíše.
+- `list` vypíše u zdroje kořen konfigurace a povolené soubory.
+- `check` hlásí povolený soubor, kvůli kterému by balení selhalo: symlink
+  (i v cestě k souboru), jiný než běžný soubor a soubor nad 1 MB — stejná
+  pravidla jako balič. Povolený soubor, který na zdroji není, nálezem
+  není: balení ho zapíše jako chybějící.
 - Řádek, který `key add` zapíše:
 
   ```
@@ -338,7 +370,7 @@ root. Heslo k databázi je jen v `cnf/<kód>.cnf`, registr ho nenese.
 |-----|-------|
 | zjistit verze a **své** povolené zdroje (`hello`) | shell, přesměrování portů, cokoli mimo čtyři operace |
 | nechat vyrobit balík povoleného zdroje se svým profilem (`pack`) | zvolit databázi, účet, kořen příloh a konfigurace nebo cílovou cestu — ty jsou v registru |
-| vyjmenovat v profilu konfigurační soubory pod kořenem konfigurace zdroje (`configFiles`) | sáhnout mimo kořen konfigurace — absolutní cestou, přes `..` ani symlinkem |
+| vyjmenovat v profilu konfigurační soubory zdroje (`configFiles`) a dostat ty, které registr povoluje | dostat soubor, který registr zdroje nepovoluje, ani sáhnout mimo kořen konfigurace — absolutní cestou, přes `..` ani symlinkem |
 | stáhnout hotový balík a přílohy povoleného zdroje | číst mimo adresář balíku a kořen příloh, následovat symlinky ven |
 | smazat balík povoleného zdroje ve spoolu (`clean`) | cokoli na zdroj zapsat nebo tam smazat |
 
@@ -384,12 +416,16 @@ na zdrojovém serveru běží, řekne `--version` obou souborů a klientovi
 operace `hello`.
 
 **Verze 1.1.0** (brána i balič) přidává konfigurační soubory (`configFiles`
-v profilu, `configRoot` zdroje). Brána 1.0.0 profil s `configFiles`
-**odmítne celý** jako profil s neznámým klíčem, proto pořadí nasazení:
+v profilu, `configRoot` a povolené soubory `configFiles` zdroje
+v registru). Brána 1.0.0 profil s `configFiles` **odmítne celý** jako
+profil s neznámým klíčem, proto pořadí nasazení:
 
 1. aktualizovat kopie obou souborů na zdrojovém serveru,
-2. zdroji doplnit kořen konfigurace — `source set <kód> … --config-root=<cesta>`
-   se **všemi** dosavadními přepínači (záznam se přepisuje celý) a `check`,
+2. zdroji doplnit kořen konfigurace **a** všechny povolené soubory —
+   `source set <kód> … --config-root=<cesta> --config-file=<cesta>…`
+   se **všemi** dosavadními přepínači (záznam se přepisuje celý) a `check`.
+   Adaptér systému, který `source set` volá sám, musí povolené soubory
+   předávat při každém volání,
 3. teprve potom dát `configFiles` do profilu konektoru.
 
 Nový Shipard to hlídá: kontrola spojení (`raw-fetch --dry-run`, akce

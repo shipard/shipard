@@ -2235,7 +2235,10 @@ z manifestu, který v databázi není nebo není textový, je chyba načtení.
 Balík po načtení smaž — dump tajemství dál nese.
 
 Balík s konfiguračními soubory má v souhrnu (i s `--dry-run`) řádek
-`Config:` — počet souborů a ty, které profil chtěl, ale na zdroji nebyly.
+`Config:` — počet souborů a ty, které profil chtěl a v balíku nejsou,
+s důvodem: `not on the source` (na zdroji soubor není) a `not provided by
+the source` (registr brány ho nepovoluje, nebo zdroj konfiguraci nemá).
+Balík z doby před důvody je uvádí jen jako `missing`.
 Soubor v `config/`, který manifest nezná, nebo nesedící velikost či sha256
 je vadný balík; chybějící soubor chyba není.
 
@@ -2271,11 +2274,14 @@ kind, id, name, state, lockedAt, lockedBy, attDir, active: {snapshot,
 database, snapshotAt, loadedAt, tables, rows, databaseBytes, attachments:
 {state, files, bytes, checkedAt, missing, sizeMismatch}, secrets: {redacted:
 {tabulka: {sloupec: řádků}} | null, redactedColumns, redactedTables,
-secretLikeColumns: {tabulka: [sloupec]}}, config: {files, missing: [cesta]},
+secretLikeColumns: {tabulka: [sloupec]}}, config: {files, missing: [{path,
+reason}]},
 warning} | null, snapshots, failed: [{snapshot, created, reason}]}]}` —
 `secrets.redacted` je `null` u snímku z doby před vymazáním. `config` jsou
-konfigurační soubory zdroje ve snímku (D74): počet uložených a cesty, které
-profil chtěl, ale na zdroji nebyly; výpis je uvádí řádkem `Config:`.
+konfigurační soubory zdroje ve snímku (D74): počet uložených a soubory, které
+profil chtěl a ve snímku nejsou — `reason` je `absent` (na zdroji soubor
+není), `notProvided` (zdroj ho neposkytuje) nebo `null` (balík z doby před
+důvody); výpis je uvádí řádkem `Config:` rozdělené podle důvodu.
 
 ```bash
 shpd-ds raw-list
@@ -2466,7 +2472,8 @@ shpd-ds raw-remote-check old-1
 Zavolá `hello` na bráně zdrojového serveru ([raw-layer.md](raw-layer.md)
 kap. 12) a vypíše verzi protokolu, brány a baličů, jméno, pod kterým brána
 tento server zná, a zdroje, které má povolené (s příznakem syntetických
-dat a příloh). Pomůcka při nastavování SSH identity, ještě před párováním;
+dat a příloh a s konfiguračními soubory, které zdroj smí poskytnout —
+`config files: …`). Pomůcka při nastavování SSH identity, ještě před párováním;
 nic nemění. `<alias>` je jméno z `/etc/shipard/ssh/config`.
 
 Exit 0; 1, když chybí část SSH identity, spojení se nepovede (s radou

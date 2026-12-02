@@ -1,6 +1,6 @@
 # Task: Převod — konfigurace zdroje v balíku a oblast Parametry (etapa 3c-1)
 
-**Stav:** částečně — kód, testy, dokumentace a nápověda hotové 2026-12-02 (#185 D73, D74, etapa 3c-1); zbývá nasadit bránu a balič 1.1.0 na zdrojový server s `configRoot` v registru, privátní task konektoru (`connector-setup-params.md`) a ověření na dev serveru člověkem
+**Stav:** částečně — kód, testy, dokumentace a nápověda hotové 2026-12-02 (#185 D73, D74, etapa 3c-1); zbývá nasadit bránu a balič 1.1.0 na zdrojový server s `configRoot` a povolenými soubory `configFiles` v registru (`raw-export-config-allowlist.md`), privátní task konektoru (`connector-setup-params.md`) a ověření na dev serveru člověkem
 
 **Issue:** #185 (D53, D67, D71, D73, D74; komentář k 3c)
 
@@ -293,7 +293,8 @@ Zadání některé situace neříkalo; rozhodnutí z plánu implementace:
   a balič varuje, snímek vznikne. Stejný profil slouží všem zdrojům.
 - **N3 — stará brána.** Brána 1.0.0 profil s `configFiles` odmítne.
   `SshGatewayTransport::check()` to řekne předem („brána verze X neumí
-  `configFiles`“), `hello` nově hlásí u zdroje `hasConfig`.
+  `configFiles`“), `hello` nově hlásí u zdroje `hasConfig` — od
+  `raw-export-config-allowlist.md` seznam povolených souborů `configFiles`.
 - **N4 — nerozhodnutý parametr bez návrhu** ve způsobu „ze zdroje“ je
   nález skupiny `blocked` s důvodem `settingMissing`.
 - **N5 — způsob „ručně“ s nerozhodnutým parametrem** je položka
@@ -345,6 +346,8 @@ Další odchylky a doplnění:
   klíčem.
 
 **Zbývá člověku:** aktualizovat kopie brány a baliče ve starém Shipardu
-a doplnit `configRoot` v registru brány — **dřív, než profil konektoru
-dostane `configFiles`**; privátní task konektoru; `ds-upgrade` na zdrojích
+a doplnit v registru brány `configRoot` **i povolené soubory**
+(`source set … --config-root=<cesta> --config-file=<cesta>…`,
+`raw-export-config-allowlist.md` — bez povolení soubor ze zdroje nevyjde)
+— **dřív, než profil konektoru dostane `configFiles`**; privátní task konektoru; `ds-upgrade` na zdrojích
 `realCopy` a ověření podle kapitoly „Ověření na dev serveru“.

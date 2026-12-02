@@ -24,7 +24,8 @@
   o převodu fiskálních roků rozhoduje **první převáděný rok**, ne člověk
   po položkách,
 - **parametry zdroje dat ze zdroje** (D73, D74) — balík snímku nese
-  vyjmenované konfigurační soubory zdroje, konektor z nich navrhne
+  vyjmenované konfigurační soubory zdroje (jen ty, které povoluje registr
+  brány na zdrojovém serveru), konektor z nich navrhne
   začátek fiskálního roku, domácí měnu a agendu DPH (oblast plánu bez
   tabulky **Parametry zdroje dat**) a Převést je zapíše stejnou cestou
   jako Nastavení; akce **Převzít úvodní nastavení ze zdroje** převezme
@@ -128,7 +129,7 @@ Všechny v `shpd-ds`, jen se zapnutým doplňkem. Popis v
 | `raw-source list\|set\|unset` | Párování zdroje převodu se vzdáleným zdrojem v `main.json` — jen po kontrole proti nabídce konektoru |
 | `raw-fetch <kód> [--att] [--dry-run] [--no-maps-refresh] [--job=<id>]` | Stáhne a načte snímek spárovaného zdroje, stáhne a zkontroluje přílohy a obnoví mapy; běh zapisuje do evidence úloh (exit 0 / 1) |
 | `raw-ssh-key` | Veřejný SSH klíč serveru; když chybí, vyrobí ho — nikdy nepřepíše |
-| `raw-remote-check <alias>` | `hello` na bráně zdrojového serveru: verze, jméno klienta, povolené zdroje |
+| `raw-remote-check <alias>` | `hello` na bráně zdrojového serveru: verze, jméno klienta, povolené zdroje a jejich povolené konfigurační soubory |
 | `import-maps-refresh <kód> [--map=<id>] [--json]` | Obnoví mapy zdroje z aktivního snímku a konektoru — položky, statistika, návrhy |
 | `import-convert <kód> [--area=<id>] [--dry-run] [--json]` | **Převést** — srovná cílové tabulky oblastí s rozhodnutími map (založit, aktualizovat, archivovat, obnovit); `--dry-run` jen plán (exit 0 / 1) |
 | `import-restart <kód> [--job=<id>] [--yes] [--no-convert]` | **Začít znovu** — jen v režimu převodu: reset zdroje dat, `ds-upgrade`, obnova map a převod oblastí z rozhodnutí jako úloha v evidenci; `--no-convert` převod vynechá (exit 0 / 1) |
@@ -147,7 +148,7 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Raw\RawRegistry` | Jediný zápis evidence, podmíněné přechody stavů |
 | `Raw\SnapshotState`, `AttState`, `SourceState` | Stavy a povolené přechody snímku |
 | `Raw\RawPaths` | Adresáře `raw/<kód>/{att,lists,config}`, vlastník zdroje dat, bezpečná cesta přílohy a konfiguračního souboru |
-| `Raw\Package\ConfigFile` | Konfigurační soubor zdroje v manifestu balíku (`configFiles`, D74) — jediné čtení seznamu |
+| `Raw\Package\ConfigFile` | Konfigurační soubor zdroje v manifestu balíku (`configFiles`, D74) — jediné čtení seznamu; chybějící položka nese důvod `reason` (`absent` = na zdroji není, `notProvided` = zdroj neposkytuje), třídí ho jen `missingByReason()` |
 | `Raw\RawSourceLock` | Neblokující `flock` zdroje převodu, znovu vstupitelný v rámci procesu (`raw-fetch` ho drží přes načtení) |
 | `Raw\Load\LoadPreflight` | Třída dat a stav zdroje — sdílí `raw-load` i `--dry-run` |
 | `Raw\Load\RawLoader` | Kroky načtení: databáze, dočasný účet, vymazání tajemství, kontrola, práva, přepnutí, úklid po chybě |
@@ -177,7 +178,7 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Transport\FetchContext`, `TransportCheck`, `FetchedPackage`, `TransportFailed` | Datové třídy a chyba rozhraní přenosu |
 | `Transport\Ssh\SshGatewayTransport` | Přenos `sshGateway` — klient brány `shpd-raw-export` |
 | `Transport\Ssh\SshIdentity`, `SshCommand` | SSH identita serveru `/etc/shipard/ssh/` a jediné sestavení argv `ssh` (volby přebíjejí `config`, alias za `--`) |
-| `Transport\Ssh\GatewayClient`, `GatewayHello` | Operace brány (`hello`, `pack`, `clean`) a argv `rsync` pro balík a přílohy |
+| `Transport\Ssh\GatewayClient`, `GatewayHello` | Operace brány (`hello`, `pack`, `clean`) a argv `rsync` pro balík a přílohy; `hello` nese u zdroje `configFiles` — soubory, které zdroj smí poskytnout (`check()` z nich řekne, které soubory profilu zdroj neposkytne) |
 | `Transport\Ssh\RelayedProcess` | Podproces s argv: stdin ze souboru, stdout zachycený (a po úsecích do callbacku), stderr po řádcích jako průběh |
 | `Transport\Ssh\RsyncProgress` | Parser řádku `rsync --info=progress2` — přenesené bajty |
 | `Jobs\JobLog`, `Job`, `JobConflict` | **Evidence úloh převodu** — jediný zápis `imports_core_jobs`; odvozený stav *Přerušeno*, nejvýš jedna běžící úloha na zdroj |

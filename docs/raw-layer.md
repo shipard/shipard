@@ -108,7 +108,8 @@ konfiguračních souborů zdroje (D74):
                      "files": 0, "bytes": 0 },    // celý blok nepovinný
     "configFiles": [                              // nepovinné; jen když je profil jmenuje
         { "path": "config/appOptions.core.json", "size": 0, "sha256": "…" },
-        { "path": "config/other.json", "missing": true }   // na zdroji nebyl
+        { "path": "config/other.json", "missing": true, "reason": "absent" },
+        { "path": "config/config.json", "missing": true, "reason": "notProvided" }
     ]
 }
 ```
@@ -120,8 +121,17 @@ a `secretLikeColumns` (balík ze staršího baliče) znamenají prázdné objekt
 
 `configFiles` nese každý soubor, který profil jmenuje (kap. 4): buď
 `size` + `sha256` souboru uloženého v balíku pod `config/<path>`, nebo
-`"missing": true` u souboru, který na zdroji nebyl (nebo balič nedostal
-kořen konfigurace). Balík ze staršího baliče pole nemá.
+`"missing": true` u souboru, který balík nenese. Balík ze staršího baliče
+pole nemá. Chybějící položka říká důvod v `reason`:
+
+| `reason` | Význam |
+|---|---|
+| `absent` | soubor na zdroji neexistuje |
+| `notProvided` | zdroj ho neposkytuje — registr brány ho nepovoluje (kap. 12), nebo balič neměl kořen konfigurace |
+
+`reason` je nepovinné (balík z baliče, který ho ještě nepsal, ho nemá)
+a smí ho nést jen chybějící položka. Jiná hodnota nebo `reason` u souboru,
+který balík nese, je chyba validace.
 
 ### 3.2 Seznam příloh
 
@@ -145,7 +155,8 @@ Manifest, dump i seznam příloh kontroluje jediná třída
 - konfigurační soubory (D74): `configFiles` manifestu je seznam nejvýš 20
   různých bezpečných cest (`Raw\Package\ConfigFile` — jediné čtení seznamu
   z manifestu), každý nechybějící soubor v `config/` existuje, není symlink
-  a sedí mu velikost i sha256. **Opačný směr se hlídá taky**: soubor
+  a sedí mu velikost i sha256; `reason` jen u chybějící položky a jen
+  `absent` nebo `notProvided`. **Opačný směr se hlídá taky**: soubor
   v `config/`, který manifest nezná (i ten označený jako chybějící), je
   chyba — do zdroje dat se nedostane nic, co manifest nejmenuje.
 
@@ -172,8 +183,18 @@ knihovna, pro zdroje na MariaDB / MySQL. Běží na zdrojovém serveru.
   - jen běžný soubor do 1 MB; symlink (i v cestě k souboru — skutečná
     cesta musí zůstat pod kořenem), adresář nebo větší soubor je **chyba
     balení**,
-  - soubor, který na zdroji není, je v manifestu jako chybějící a balení
-    běží dál; bez `--config-root` jsou chybějící všechny (varování),
+  - soubor, který na zdroji není, je v manifestu jako chybějící
+    (`reason: absent`) a balení běží dál,
+  - **s aspoň jedním `--config-allow=<cesta>`** kopíruje jen soubory
+    profilu, které v seznamu jsou. Ostatní zapíše jako chybějící
+    (`reason: notProvided`), varuje a **neotevře je**. Přepínač je
+    opakovatelný, cesty mají stejná pravidla jako `configFiles` profilu
+    a neplatná cesta je chyba. Předává ho brána z registru zdroje
+    (kap. 12),
+  - bez `--config-allow` (ruční balení na zdroji, profil i kořen dává
+    člověk) jsou povolené všechny soubory profilu,
+  - bez `--config-root` jsou všechny soubory profilu chybějící
+    (`reason: notProvided`, varování),
   - **obsah se nemaže ani neupravuje** — viz kap. 5a.
 - `--version` vypíše `<verze> <formát balíku>` (`PACKER_VERSION`). Balič se
   kopíruje i do cizích rep (D53), verzi proto čte i brána (kap. 12).
@@ -239,7 +260,10 @@ Kroky `raw-load` (`Raw\Load\RawLoader`):
     databáze, její seznam a konfigurační soubory smažou.
 
 Souhrn příkazu (i `--dry-run`) má u balíku s konfigurací řádek `Config:`
-— kolik souborů snímek nese a které profil chtěl, ale na zdroji nebyly.
+— kolik souborů snímek nese a které profil chtěl, ale balík je nenese,
+rozdělené podle důvodu (`not on the source` / `not provided by the
+source`; balík bez `reason` jen `missing`). Stejně je ukazuje `raw-list`
+a tab Snímky (na zdroji není / zdroj neposkytuje / chybí).
 Chybějící soubor není chyba načtení; poradit si s ním musí konektor.
 
 Chyba v krocích 5–9 novou databázi, seznam i konfigurační soubory smaže,
@@ -339,10 +363,22 @@ nemaže — nahradí ho nový balík a nový snímek ten starý smaže (D20).
 
 Konfigurační soubory (`configFiles` profilu, D74) se **nevymazávají ani
 neupravují** — snímek je nese přesně tak, jak byly na zdroji, a čte je
-uživatel zdroje dat. Za to, že mezi nimi není soubor s tajemstvím (přístup
-k databázi, klíče, hesla), **odpovídá autor profilu**: profil jmenuje jen
-soubory s nastavením, které převod potřebuje, a jmenuje je výčtem, ne
-vzorem. Pravidlo podezřelých názvů se na obsah souborů nevztahuje.
+uživatel zdroje dat. Pravidlo podezřelých názvů se na obsah souborů
+nevztahuje.
+
+**O tom, které soubory smí ze zdrojového serveru ven, rozhoduje strana
+zdroje** — seznam povolených souborů u zdroje v registru brány
+(`configFiles`, kap. 12). Profil jen říká, co převod chce: soubor, který
+registr nepovoluje, brána baliči nepustí a balík ho nese jako chybějící
+s důvodem `notProvided`. Chyba v profilu ani napadený server Nového
+Shipardu si tak nestáhnou soubor s přístupem k databázi, který leží pod
+stejným kořenem.
+
+Autor profilu dál jmenuje jen soubory s nastavením, které převod
+potřebuje, a jmenuje je výčtem, ne vzorem — už to ale není jediná
+pojistka. Správce zdroje do registru zapisuje jen soubory bez tajemství
+(přístup k databázi, klíče, hesla). Při ručním balení bez brány
+(`raw-pack-mysql.py` bez `--config-allow`) platí jen profil.
 
 ### Čtení surové vrstvy
 
@@ -486,8 +522,8 @@ $options = $reader->configJson('config/appOptions.core.json');   // ?array
 - `configFile(cesta)` / `configJson(cesta)` — konfigurační soubor zdroje
   (D74) pod cestou, jak ji jmenuje profil baliče: text beze změny, nebo
   rozložený JSON (objekt či pole). **`null` není chyba** — soubor profil
-  nejmenoval, nebo na zdroji chyběl; konektor má sáhnout po náhradním
-  zdroji údaje. `RawSnapshotUnavailable` (s cestou a kódem zdroje) padá jen
+  nejmenoval, na zdroji chyběl, nebo ho zdroj neposkytuje; konektor má
+  sáhnout po náhradním zdroji údaje. `RawSnapshotUnavailable` (s cestou a kódem zdroje) padá jen
   u souboru, který snímek podle manifestu nese, ale nejde přečíst, a u
   `configJson()` nad obsahem, který není platný JSON. Seznam i s chybějícími
   dává `configFiles()`. První čtenář je konektor s rozhraním
@@ -544,6 +580,20 @@ klíčem, který v `authorized_keys` otevírá jen vynucený příkaz
 Verze protokolu je `shpd.raw.gateway.v1` (konstanta `PROTOCOL`). Brána ani
 balič formát cizího systému neznají (D53).
 
+**Registr brány** (`registry.json`) nese u každého zdroje, co o něm brána
+ví: databázi, kořen příloh, povolené klienty a konfiguraci zdroje (D74) —
+kořen `configRoot` a **`configFiles`**, seznam souborů relativně ke kořeni,
+které zdroj smí poskytnout. Zapisuje je správce nebo adaptér systému (D53)
+příkazem `source set … --config-root=<cesta> --config-file=<cesta>…`:
+
+- `configRoot` a `configFiles` jsou buď oba, nebo žádný; jinak je registr
+  neplatný a brána neprovede žádnou operaci,
+- cesty mají stejná pravidla jako `configFiles` profilu (kap. 4): relativní,
+  bez `..`, `.`, prázdných segmentů, zpětného lomítka, řídicích
+  a zástupných znaků, 1–20 cest, každá nejvýš jednou,
+- `source set` záznam přepisuje celý — bez obou přepínačů zdroj konfiguraci
+  přestane poskytovat.
+
 ### 12.1 Volání
 
 Klient pošle požadavek jako příkaz SSH (`ssh <alias> <operace…>`), brána
@@ -585,7 +635,8 @@ U stažení vrací exit `rsync`.
     "client": "shpd-dev-1",
     "sources": [
         { "code": "oldShipard-11111111111111", "name": "…",
-          "synthetic": false, "hasAttachments": true, "hasConfig": true }
+          "synthetic": false, "hasAttachments": true,
+          "configFiles": ["config/appOptions.core.json"] }
     ]
 }
 ```
@@ -595,9 +646,11 @@ U stažení vrací exit `rsync`.
   nebo neodpověděl.
 - `sources` jsou jen zdroje povolené tomuto klientovi. `name` je `null`,
   když ho registr nenese. `hasAttachments` říká, že zdroj má v registru
-  kořen příloh — bez něj `att/<kód>/` stáhnout nejde. `hasConfig` říká,
-  že zdroj má v registru kořen konfigurace (`configRoot`); brána starší než
-  1.1.0 klíč neposílá.
+  kořen příloh — bez něj `att/<kód>/` stáhnout nejde. `configFiles` jsou
+  konfigurační soubory, které zdroj smí poskytnout (seznam z registru);
+  zdroj bez konfigurace má prázdný seznam a brána starší než 1.1.0 klíč
+  neposílá. Klient z něj při kontrole spojení řekne, které soubory profilu
+  zdroj neposkytne (kap. 13.4).
 
 **`pack <kód>`**
 
@@ -607,10 +660,16 @@ U stažení vrací exit `rsync`.
   balič. **Brána 1.0.0 klíč `configFiles` nezná** a profil s ním odmítne.
 - Databázi, přístup k ní, kořen příloh a konfigurace, název, verzi
   a příznak `synthetic` bere brána ze svého registru. Klient je neovlivní.
-- Kořen konfigurace (`configRoot` zdroje) dostane balič jen tehdy, když
-  profil nějaké `configFiles` jmenuje. Zdroj bez něj dá balík, kde jsou
-  všechny soubory profilu chybějící. Mimo kořen se klient nedostane:
-  cesty jsou vyjmenované, relativní a balič odmítne symlink.
+- **Brána je bezpečnostní hranice** (D74): baliči pustí jen soubory, které
+  zdroj v registru povoluje. Když profil nějaké `configFiles` jmenuje
+  a záznam zdroje konfiguraci má, předá baliči `--config-root` a za každý
+  povolený soubor `--config-allow=<cesta>`. Soubor profilu mimo seznam
+  balík nese jako chybějící s důvodem `notProvided`; celý profil se
+  neodmítá, protože stejný profil slouží všem zdrojům.
+- Zdroj bez konfigurace v registru nedostane ani jedno — všechny soubory
+  profilu jsou chybějící s důvodem `notProvided`.
+- Mimo kořen se klient nedostane: cesty jsou vyjmenované, relativní
+  a balič odmítne symlink.
 - Souběžné balení téhož zdroje se odmítne (exit 1), nečeká.
 - Před balením brána smaže předchozí balíky zdroje.
 - Volné místo ve spoolu musí být aspoň polovina velikosti databáze, jinak
@@ -686,15 +745,17 @@ Změna, kterou starší klient nesnese (jiný tvar odpovědi, jiná pravidla
 cest), znamená novou verzi protokolu. Nový nepovinný klíč v odpovědi ne.
 
 **Brána a balič 1.1.0** (D74) přidávají konfigurační soubory: klíč profilu
-`configFiles`, `configRoot` zdroje v registru, `hasConfig` v `hello`
-a pole `configFiles` manifestu. Protokol se nemění — starší klient nový
+`configFiles`, `configRoot` a povolené soubory `configFiles` zdroje
+v registru (`source set --config-root --config-file`), `configFiles`
+v `hello`, přepínač baliče `--config-allow` a pole `configFiles` manifestu
+s důvodem chybějící položky (`reason`). Protokol se nemění — starší klient nový
 klíč odpovědi ignoruje a starší `raw-load` nové pole manifestu také.
 Opačně to neplatí: **brána 1.0.0 profil s `configFiles` odmítne**, takže
 se brána a balič na zdrojovém serveru aktualizují dřív, než profil
 konektoru soubory začne jmenovat. Klient to ověřuje už v kontrole spojení
 (`SshGatewayTransport::CONFIG_FILES_SINCE`): profil s `configFiles` proti
-starší bráně je chyba s radou bránu aktualizovat; zdroj bez kořene
-konfigurace je jen informace (soubory budou chybět).
+starší bráně je chyba s radou bránu aktualizovat; soubory profilu, které
+zdroj neposkytne, jsou jen informace (budou chybět).
 
 ## 13. Přenos
 
@@ -902,8 +963,10 @@ ssh -F /etc/shipard/ssh/config -o BatchMode=yes -o StrictHostKeyChecking=yes
 
 Jiná verze brány nebo baliče, než nese tento checkout
 (`SshGatewayTransport::SHIPPED_*`), je jen informace (kap. 12.5). Informace
-je i zdroj bez kořene konfigurace (`hasConfig`), když profil konfigurační
-soubory chce — snímek vznikne a soubory budou v manifestu chybějící.
+je i výčet konfiguračních souborů profilu, které zdroj podle `hello`
+neposkytne (`configFiles` zdroje — brána 1.0.0 klíč nehlásí, položka, která
+není platná cesta, se ignoruje): snímek vznikne a soubory budou v manifestu
+chybějící. Když zdroj poskytne všechny, informace žádná.
 
 ### 13.5 `raw-fetch`
 

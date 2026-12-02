@@ -1,6 +1,6 @@
 # Task: Brána — povolené konfigurační soubory zdroje v registru (D74)
 
-**Stav:** naplánováno — #185 D74 (upřesnění 2026-12-02), navazuje na `import-setup-params.md`
+**Stav:** částečně — kód, testy a dokumentace hotové 2026-12-02 (#185 D74, navazuje na `import-setup-params.md`); zbývá ověření člověkem s taskem 55 ve starém Shipardu
 
 **Issue:** #185 (D52, D53, D74; komentář s upřesněním D74 o povolených souborech)
 
@@ -196,8 +196,30 @@ a `raw-fetch` na dev serveru, tab Snímky. Postup je v tasku 55.
 
 ## Hotovo když
 
-- [ ] registr, `source set`, `list`, `check`, `hello` a `pack` podle U1–U3
-- [ ] balič s `--config-allow` a `reason` v manifestu (U4)
-- [ ] klient a zobrazení (U5)
-- [ ] testy prochází, dokumentace a hlavičky tasků aktualizované
+- [x] registr, `source set`, `list`, `check`, `hello` a `pack` podle U1–U3
+- [x] balič s `--config-allow` a `reason` v manifestu (U4)
+- [x] klient a zobrazení (U5)
+- [x] testy prochází, dokumentace a hlavičky tasků aktualizované
 - [ ] ověření (člověk, s taskem 55 ve starém Shipardu)
+
+## Upřesnění při implementaci
+
+- **Prázdný seznam `configFiles: []` v registru je neplatný** (1–20 cest).
+  Brána tak s kořenem vždy předá aspoň jedno `--config-allow` a balič
+  nespadne do ručního režimu „povoleno vše“; `pack` bez neprázdného
+  seznamu nepředá ani kořen.
+- **`--config-allow=<cesta>` jde jako jeden prvek argv** — cesta
+  začínající pomlčkou tak nezmate čtení argumentů baliče.
+- **Nepovolený soubor balič neotevře** — ani symlink nebo příliš velký
+  soubor mimo seznam balení neshodí.
+- **Pravidlo cest má brána ve vlastní kopii** (skripty se kopírují do
+  cizího repa jednotlivě); shodu s baličem a limity hlídá test skriptů.
+- **`raw-list --json`:** `config.missing` je `[{path, reason}]` místo
+  seznamu cest (`reason` = `absent` / `notProvided` / `null` u balíku bez
+  důvodu).
+- **`check` brány hlásí i nečitelný povolený soubor.**
+- **Hlášky příkazů zůstávají anglicky** jako okolní kód; česky je jen
+  katalog tabu Snímky („na zdroji není“ / „zdroj neposkytuje“ / „chybí“).
+- **Hranici hlídají dva testy:** test skriptů nad falešným baličem (argv)
+  a integrační `RawFetchCommandTest` přes skutečnou bránu i balič — obsah
+  nepovoleného souboru není ve snímku, v evidenci ani ve výstupu příkazu.
