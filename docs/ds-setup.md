@@ -541,8 +541,16 @@ Vrstvu A (`language`, `country`) zapisuje `ds-create`, tedy krok před importem.
 **Režim převodu** (`conversion` v `main.json`, #185 D65) se pro Nastavení
 chová stejně jako `skipProvisioning`: `runProvisioners` provisionery
 nespouští, parametry se jen uloží a panel řekne, že referenční data založí
-převod dat. Parametry vrstvy C rozhodne převod sám — krok úvodního nastavení
-předvyplněný ze zdroje přijde v etapě 3 (D73). Po `ds-reset` i po akci
+převod dat. Parametry vrstvy C rozhodne převod sám (D73): oblast
+**Parametry zdroje dat** kroku Úvodní nastavení navrhne
+`economy.fiscalYearStartMonth`, `economy.homeCurrency` a `economy.vatAgenda`
+ze zdroje a akce Převést je zapíše — nerozhodnuté, rozhodnutý parametr
+nepřepisuje ([import-converter.md](import-converter.md) § 6a).
+`economy.accountChart` převod nenavrhuje. Zápis jde **týmž kódem jako
+panel**: validaci a uložení drží `Core\Settings\LayerCParameterWriter`
+(`normalize()` jedné hodnoty, `check()` celého payloadu, `write()`), volá
+ho `SetupController::saveParameters()` i převodník; provisionery spouští
+jen controller. Po `ds-reset` i po akci
 Začít znovu parametry zůstávají (§ 7.1), referenční data se ale v režimu
 převodu znovu neseedují.
 

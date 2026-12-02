@@ -1,6 +1,6 @@
 # Task: Převod — konfigurace zdroje v balíku a oblast Parametry (etapa 3c-1)
 
-**Stav:** naplánováno — #185 D73, D74 (etapa 3c-1)
+**Stav:** částečně — kód, testy, dokumentace a nápověda hotové 2026-12-02 (#185 D73, D74, etapa 3c-1); zbývá nasadit bránu a balič 1.1.0 na zdrojový server s `configRoot` v registru, privátní task konektoru (`connector-setup-params.md`) a ověření na dev serveru člověkem
 
 **Issue:** #185 (D53, D67, D71, D73, D74; komentář k 3c)
 
@@ -272,10 +272,73 @@ zamčený, takže:
 
 ## Hotovo když
 
-- [ ] balík nese konfigurační soubory podle profilu, `raw-load` je ověří,
+- [x] balík nese konfigurační soubory podle profilu, `raw-load` je ověří,
   uloží a konektor je přečte
-- [ ] oblast Parametry s návrhy ze zdroje, konflikty a zápisem cestou
+- [x] oblast Parametry s návrhy ze zdroje, konflikty a zápisem cestou
   Nastavení
-- [ ] Převzít úvodní nastavení ze zdroje převede krok 1 jedním voláním
-- [ ] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
+- [x] Převzít úvodní nastavení ze zdroje převede krok 1 jedním voláním
+- [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
 - [ ] ověření na dev serveru (člověk)
+
+## Upřesnění při implementaci (2026-12-02)
+
+Zadání některé situace neříkalo; rozhodnutí z plánu implementace:
+
+- **N1 — soubor, který nejde přibalit.** „Chybí“ je jen soubor, který na
+  zdroji neexistuje. Symlink (i v nadřazeném adresáři — skutečná cesta
+  musí zůstat pod kořenem), ne-soubor a soubor nad 1 MB je **chyba
+  balení**; balík nevznikne.
+- **N2 — profil s `configFiles`, balič bez `--config-root`.** Zdroj v
+  registru brány nemá `configRoot`: všechny soubory jsou chybějící
+  a balič varuje, snímek vznikne. Stejný profil slouží všem zdrojům.
+- **N3 — stará brána.** Brána 1.0.0 profil s `configFiles` odmítne.
+  `SshGatewayTransport::check()` to řekne předem („brána verze X neumí
+  `configFiles`“), `hello` nově hlásí u zdroje `hasConfig`.
+- **N4 — nerozhodnutý parametr bez návrhu** ve způsobu „ze zdroje“ je
+  nález skupiny `blocked` s důvodem `settingMissing`.
+- **N5 — způsob „ručně“ s nerozhodnutým parametrem** je položka
+  `toDecide`: oblast je „K rozhodnutí“, dokud nejsou rozhodnuté všechny.
+  Zamčená ručně plněná oblast zůstává `done`.
+- **N6 — „neaktuální“ oblast Parametry** = konektor nemá
+  `SettingsSource`, zdroj nemá aktivní snímek, nebo konfigurační soubor
+  není platný JSON. Detail oblasti řekne důvod a hlášku čtení.
+- **N7 — návrhy u nerozhodnuté oblasti.** Detail oblasti je ukáže jako
+  náhled dřív, než někdo zvolí způsob; stav plánu (seznam, tab Kroky,
+  další krok) je počítá jen ve způsobu „ze zdroje“.
+
+Další odchylky a doplnění:
+
+- **Balič kopíruje konfigurační soubory před dumpem**, ne po něm —
+  soubor, který přibalit nejde, zastaví balení dřív, než dump začne.
+- **`raw-list` konfiguraci ukazuje také** (řádek `Config:`, v JSON
+  `config: {files, missing}`), nejen tab Snímky.
+- **Modul parametru musí být v `requiresModules` oblasti** — pravidlo
+  plánu navíc, aby oblast nenabízela parametr vypnutého modulu.
+- **Rozhodnutý parametr s neplatným návrhem zůstává `blocked`** (doslovné
+  čtení U5). Cesta ven je parametr rozhodnout a oblast plnit ručně, nebo
+  zdroj opravit a načíst nový snímek.
+- **Existující převody vidí novou oblast jako nerozhodnutou**, takže krok
+  Úvodní nastavení není hotový, dokud Parametry nejsou Hotovo — a kroky
+  za ním do té doby čekají. Je to záměr; ověření na dev serveru s tím
+  počítá.
+- **Rada „převzít ze zdroje“ nahrazuje hlavní tlačítko Otevřít oblast**,
+  dokud má krok kandidáty. Oblast jde dál otevřít z tabu Kroky.
+- **Převést parametrů nespouští provisionery** — v režimu převodu
+  referenční data zakládá převod; zápis je jinak týž kód jako Nastavení
+  (`LayerCParameterWriter`).
+- **Zamčená oblast Parametry s konfliktem** nedostává radu „odemkni
+  a změň rozhodnutí“ — rozhodnutí parametru se mění v Nastavení; detail
+  odkáže na plán převodu.
+- **Souhrn Začít znovu** píše u oblasti Parametry „`<id>: set N,
+  unchanged M, findings K`“ místo počtů založit / aktualizovat.
+- **Další krok mluví u oblasti Parametry o parametrech** („rozhodnout
+  parametry (N)“ v Nastavení → Nastavení zdroje dat), ne o položkách mapy.
+- **Názvy parametrů ve viewerech** jsou v katalogu doplňku
+  (`param.<klíč>`); frontend je má jen ve svém slovníku a server je odtud
+  číst neumí. Nový parametr oblasti = nový klíč katalogu, jinak se vypíše
+  klíčem.
+
+**Zbývá člověku:** aktualizovat kopie brány a baliče ve starém Shipardu
+a doplnit `configRoot` v registru brány — **dřív, než profil konektoru
+dostane `configFiles`**; privátní task konektoru; `ds-upgrade` na zdrojích
+`realCopy` a ověření podle kapitoly „Ověření na dev serveru“.

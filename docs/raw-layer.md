@@ -490,7 +490,11 @@ $options = $reader->configJson('config/appOptions.core.json');   // ?array
   zdroji údaje. `RawSnapshotUnavailable` (s cestou a kódem zdroje) padá jen
   u souboru, který snímek podle manifestu nese, ale nejde přečíst, a u
   `configJson()` nad obsahem, který není platný JSON. Seznam i s chybějícími
-  dává `configFiles()`.
+  dává `configFiles()`. První čtenář je konektor s rozhraním
+  `Connector\SettingsSource` — návrhy parametrů zdroje dat pro oblast
+  Parametry ([import-converter.md](import-converter.md) § 2, § 6a);
+  soubor, který nejde přečíst, nechá oblast neaktuální a detail oblasti
+  řekne proč.
 
 Čte se výčtem sloupců, nikdy `SELECT *` (kap. 5a). Zápis služba nenabízí.
 Čtenář drží snímek, který byl aktivní při

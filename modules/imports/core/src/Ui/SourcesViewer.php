@@ -324,6 +324,8 @@ class SourcesViewer extends ImportsViewerBase
     {
         $step = $status->nextStep($focus);
         $area = ['step' => (string) $focus?->stepName, 'area' => (string) $focus?->areaName];
+        // Oblast `settings` se nerozhoduje v mapě, ale v Nastavení (D73).
+        $settings = $focus !== null && $this->plan()->area($focus->areaId)?->isSettings() === true;
         $notice = ['type' => 'notice', 'tone' => $step->tone()];
 
         return $notice + match ($step) {
@@ -390,15 +392,20 @@ class SourcesViewer extends ImportsViewerBase
                 'title' => $this->text('nextStep.chooseMode.title', 'Next step: {step} — {area}: choose the mode', $area),
                 'text'  => $this->text('nextStep.chooseMode.text', 'Nobody has decided how the area is filled. Open the area and run the action Mode.'),
             ],
-            NextStep::DecideArea => [
+            NextStep::DecideArea => $settings ? [
+                'title' => $this->text('nextStep.decideSettings.title', 'Next step: {step} — {area}: decide the parameters ({count})', $area + ['count' => $this->count((int) $focus?->toDecide)]),
+                'text'  => $this->text('nextStep.decideSettings.text', 'Parameters of the data source wait for a decision. Set them in Settings → Data source setup.'),
+            ] : [
                 'title' => $this->text('nextStep.decideArea.title', 'Next step: {step} — {area}: decide the entries ({count})', $area + ['count' => $this->count((int) $focus?->toDecide)]),
                 'text'  => $this->text('nextStep.decideArea.text', 'Entries of the map of the area wait for a decision. Approve the proposals or choose the target or Do not convert in Map entries.'),
             ],
             NextStep::ConvertArea => [
                 'title' => $this->text('nextStep.convertArea.title', 'Next step: {step} — {area}: Convert', $area),
-                'text'  => $focus?->state === AreaState::LockedToConvert
-                    ? $this->text('nextStep.convertLocked.text', 'The area is marked as done, but its records do not match its decisions. Open the area and run the action Convert. If it reports a conflict, unlock the area and change the decisions.')
-                    : $this->text('nextStep.convertArea.text', 'The records of the area do not match the decisions of its map. Open the area and run the action Convert, or Convert all here.'),
+                'text'  => match (true) {
+                    $settings => $this->text('nextStep.convertSettings.text', 'The parameters of the data source do not match what the source proposes. Open the area and run the action Convert — it sets the undecided parameters. A parameter decided otherwise or one the source does not propose is a finding of the conversion plan.'),
+                    $focus?->state === AreaState::LockedToConvert => $this->text('nextStep.convertLocked.text', 'The area is marked as done, but its records do not match its decisions. Open the area and run the action Convert. If it reports a conflict, unlock the area and change the decisions.'),
+                    default => $this->text('nextStep.convertArea.text', 'The records of the area do not match the decisions of its map. Open the area and run the action Convert, or Convert all here.'),
+                },
             ],
             NextStep::ConvertAll => [
                 'title' => $this->text('nextStep.convertAll.title', 'Next step: Convert all ({count} areas)', ['count' => $this->count((int) $focus?->lockedToConvert)]),
@@ -507,6 +514,14 @@ class SourcesViewer extends ImportsViewerBase
                 ],
                 'rows' => array_map(static fn (array $row): array => array_filter($row, static fn (mixed $cell): bool => $cell !== null), $rows),
             ];
+            // Oblast `settings` (D73): pod krokem i její plán po parametrech.
+            foreach ($step->areas as $area) {
+                if ($area->settings?->diff === null) {
+                    continue;
+                }
+                $blocks[] = ['type' => 'hint', 'text' => $this->text('steps.parameters', '{area} — parameters', ['area' => $area->area->name])];
+                $blocks[] = $this->settingsTable($area->settings->diff);
+            }
         }
         return ['type' => 'composite', 'blocks' => $blocks];
     }

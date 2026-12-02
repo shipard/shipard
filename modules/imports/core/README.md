@@ -23,6 +23,12 @@
   zakládá a srovnává s nadřazeným záznamem (měsíce fiskálního roku);
   o převodu fiskálních roků rozhoduje **první převáděný rok**, ne člověk
   po položkách,
+- **parametry zdroje dat ze zdroje** (D73, D74) — balík snímku nese
+  vyjmenované konfigurační soubory zdroje, konektor z nich navrhne
+  začátek fiskálního roku, domácí měnu a agendu DPH (oblast plánu bez
+  tabulky **Parametry zdroje dat**) a Převést je zapíše stejnou cestou
+  jako Nastavení; akce **Převzít úvodní nastavení ze zdroje** převezme
+  celý krok jedním voláním,
 - **původ záznamu** (D70, D71) — záznam založený převodníkem nese
   `source_kind` = `import.<druh zdroje>` a `source_ref` = klíč ve zdroji;
   v detailu má štítek **Převzato převodem**,
@@ -51,7 +57,8 @@ převodu), `tasks/import-status-item.md` (stavový řádek),
 pozadí), `tasks/import-lineage.md` (původ záznamu),
 `tasks/import-areas.md` (plán kroků, oblasti a Převést),
 `tasks/import-area-children.md` (závislé záznamy oblasti a fiskální roky
-z prvního roku).
+z prvního roku), `tasks/import-setup-params.md` (konfigurace zdroje
+v balíku a oblast Parametry).
 Specifikace:
 [docs/raw-layer.md](../../../docs/raw-layer.md) a
 [docs/import-converter.md](../../../docs/import-converter.md). Postup jednoho
@@ -139,7 +146,8 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Raw\Package\PackageManifest`, `AttachmentList`, `PackageValidator` | Balík `shpd.raw.package.v1`; `PackageValidator` je jediná validace pro `raw-load` i `--dry-run` |
 | `Raw\RawRegistry` | Jediný zápis evidence, podmíněné přechody stavů |
 | `Raw\SnapshotState`, `AttState`, `SourceState` | Stavy a povolené přechody snímku |
-| `Raw\RawPaths` | Adresáře `raw/<kód>/{att,lists}`, vlastník zdroje dat, bezpečná cesta přílohy |
+| `Raw\RawPaths` | Adresáře `raw/<kód>/{att,lists,config}`, vlastník zdroje dat, bezpečná cesta přílohy a konfiguračního souboru |
+| `Raw\Package\ConfigFile` | Konfigurační soubor zdroje v manifestu balíku (`configFiles`, D74) — jediné čtení seznamu |
 | `Raw\RawSourceLock` | Neblokující `flock` zdroje převodu, znovu vstupitelný v rámci procesu (`raw-fetch` ho drží přes načtení) |
 | `Raw\Load\LoadPreflight` | Třída dat a stav zdroje — sdílí `raw-load` i `--dry-run` |
 | `Raw\Load\RawLoader` | Kroky načtení: databáze, dočasný účet, vymazání tajemství, kontrola, práva, přepnutí, úklid po chybě |
@@ -148,13 +156,14 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Raw\Load\DumpImporter` | Dump proudem do klienta `mariadb` / `mysql` (option file 0600, `--binary-mode`) |
 | `Raw\AttachmentCheck` | Seznam snímku × soubory v `raw/<kód>/att/` |
 | `Raw\RawDropper` | Smazání surové vrstvy zdroje |
-| `Raw\RawSnapshotReader` | **Čtení pro převody**: spojení jen pro `SELECT`, cesty příloh, stav příloh |
+| `Raw\RawSnapshotReader` | **Čtení pro převody**: spojení jen pro `SELECT`, cesty příloh, stav příloh, konfigurační soubory snímku (`configFile()` / `configJson()`) |
 | `Addon\ActiveSnapshotDisableCheck` | Kontrola před vypnutím doplňku |
 | `Connector\ImportConnector` | **Rozhraní konektoru**: fiskální roky, definice map, hodnoty map se statistikou |
 | `Connector\ImportConnectors` | Registr konektorů z cfgItem `core.imports.connectors` (druh zdroje → konektor) |
 | `Connector\MapDefinition`, `SourceValue`, `SourceStats`, `SourceFiscalYear`, `ImportPeriod` | Datové třídy rozhraní |
 | `Connector\MapDefinitionRules` | Pravidla definic map — cílová tabulka s `exchangeKey` a původem záznamu, unikátní id, oblast mapy je v plánu a má stejnou tabulku, nejvýš jedna mapa na oblast, mapa oblasti bez výchozí politiky `skip`, mapa účtů konektoru s obraty je jednou z jeho map |
 | `Connector\AccountTurnoverSource`, `AccountTurnover` | **Volitelné rozhraní konektoru**: mapa účtů a obraty účtů zdroje v intervalu dat — podklad převodního můstku |
+| `Connector\SettingsSource`, `SettingProposal`, `SettingsSourceRules` | **Volitelné rozhraní konektoru**: návrhy parametrů zdroje dat (vrstva C) z aktivního snímku pro oblasti `settings` plánu a jejich pravidla (D73) |
 | `Reports\AccountBridgeBuilder`, `BridgeContext` | Report **Převodní můstek účtů**: otevřené zdroje, obraty z konektoru, položky mapy a názvy cílů po jednom dotazu; zdroj, který nejde spočítat, přeskočí se zprávou |
 | `Bridge\BridgeComposer`, `BridgeSection`, `BridgeTexts` | Čisté složení můstku: seskupení podle nového účtu, skupiny „Nepřevádí se“ a „Nezmapováno“, kontroly, zobrazení `issues` |
 | `Transport\ImportTransport` | **Rozhraní přenosu**: kontrola nabídky a nastavení, kontrola spojení, balík, úklid na zdroji, přílohy |
@@ -189,6 +198,8 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Areas\AreaDiff`, `AreaDiffReader`, `AreaDiffGroup`, `AreaDiffItem` | **Plán převodu oblasti** — čistý výpočet skupin (k rozhodnutí, založit, aktualizovat, archivovat, obnovit, konflikt, blokováno a závislé řádky: založit, aktualizovat, chybí ve zdroji) nad položkami mapy a řádky cíle spárovanými podle původu |
 | `Areas\PlanStatus`, `AreaStatus`, `StepStatus`, `AreaState`, `StepState`, `AreaFocus` | Dopočítaný stav oblastí a kroků jednoho zdroje; oblast, na které převod stojí |
 | `Areas\AreaConverter`, `AreaConvertRules`, `AreaConvertResult`, `StatePath`, `ConvertTelling` | **Převést** — jediný zápis převodníku do tabulek nastavení, cestou dokumentu cílové i závislé tabulky, oblast v jedné transakci; výsledek slovy |
+| `Areas\SettingsDiff`, `SettingsDiffRow`, `SettingsDiffReader`, `SettingsRead` | **Plán převodu oblasti `settings`** po parametrech: nastavit, beze změny, konflikt (rozhodnutý parametr se nepřepisuje), chybí, neplatný návrh; ve způsobu „ručně“ k rozhodnutí. Vrací týž `AreaDiff` jako tabulková oblast |
+| `Areas\SetupFromSource`, `SetupFromSourceResult`, `Actions\TakeSetupFromSourceAction` | **Převzít úvodní nastavení ze zdroje**: nerozhodnuté oblasti kroku `setup`, které zdroj umí dodat, dostanou způsob „ze zdroje“ a krok se převede |
 | `Areas\AreaLocks`, `AreaLockRules` | **Hotovo** a **Odemknout** — zámek oblasti, odemykání odzadu; první převáděný rok nejde změnit, dokud je zamčená oblast, o které rozhoduje |
 | `Command\ImportConvertCommand`, `Actions\ConvertAreaAction`, `ConvertAllAction`, `AreaModeAction`, `LockAreaAction`, `UnlockAreaAction` | Příkaz `import-convert` a akce oblasti a zdroje nad společným `Actions\PlanActionBase` |
 | `Maps\SourceYears` | Roky zdroje z konektoru a snímku pro výběr prvního převáděného roku |
@@ -230,7 +241,7 @@ Vlastní sekce postranního panelu (`navSections`), jen pro správce zdroje dat:
 
 | Viewer | Akce záznamu |
 |--------|--------------|
-| Zdroje převodu | Načíst nový snímek, Začít znovu (jen v režimu převodu), Ověřit spojení, Úvodní nastavení (dialog), Obnovit mapy, Převést vše, Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“ napříč mapami |
+| Zdroje převodu | Načíst nový snímek, Začít znovu (jen v režimu převodu), Ověřit spojení, Úvodní nastavení (dialog), Převzít úvodní nastavení ze zdroje, Obnovit mapy, Převést vše, Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“ napříč mapami |
 | Oblasti převodu | Způsob (dialog), Převést / Převést znovu, Hotovo, Odemknout |
 | Mapy | Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“ |
 | Položky map | Schválit, Nepřevádět, Zrušit rozhodnutí |
@@ -252,6 +263,17 @@ postaví celý plán krok za krokem. Schválení návrhu „založit“ samo nic
 nezakládá. Viewer
 **Oblasti převodu** ukazuje plán převodu oblasti po skupinách —
 `docs/import-converter.md` § 6a.
+
+**Parametry zdroje dat** (etapa 3c-1, D73). První oblast kroku Úvodní
+nastavení nemá tabulku ani mapu: nese parametry vrstvy C
+(`economy.fiscalYearStartMonth`, `economy.homeCurrency`,
+`economy.vatAgenda`). Konektor je navrhuje z konfiguračního souboru snímku
+(`Connector\SettingsSource`), Převést zapíše jen ty, které nikdo
+nerozhodl — týmž `Core\Settings\LayerCParameterWriter` jako Nastavení —
+a rozhodnutý parametr nikdy nepřepíše (konflikt je nález). Detail oblasti
+a tab Kroky ukazují tabulku parametrů s důvodem konektoru; návrhy jsou
+vidět i před volbou způsobu. Akce **Převzít úvodní nastavení ze zdroje**
+dá nerozhodnutým oblastem kroku způsob „ze zdroje“ a krok převede.
 
 **Fiskální roky s měsíci** (etapa 3b). Které roky se převedou, říká
 **první převáděný rok** z Úvodního nastavení — položky mapy roků jdou jen

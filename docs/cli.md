@@ -2529,6 +2529,12 @@ kteréhokoli řádku vrátí celou oblast, ostatní oblasti kroku běží dál.
 Konflikt (klíč drží cizí záznam) oblast nevrací — zapíše se zbytek. Druhý
 běh nad srovnaným cílem nic nezapisuje.
 
+Oblast **Parametry zdroje dat** (`--area=parameters`, #185 D73) nemá
+tabulku: Převést nastaví parametry, které ve zdroji dat nikdo nerozhodl
+a zdroj je navrhuje, stejnou validovanou cestou jako Nastavení. Výpis má
+tvar „nastaveno N, beze změny M“; rozhodnutý parametr s jinou hodnotou,
+parametr bez návrhu a neplatný návrh jsou nálezy (exit 1).
+
 | Opce | Význam |
 |------|--------|
 | `--area=<id>` | Jen jedna oblast plánu (`accounts`, `bankAccounts`, `costCenters`…); oblast, kterou převést nejde, končí chybou s důvodem |

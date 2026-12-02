@@ -7,10 +7,14 @@ namespace Shipard\Module\Imports\Core\Ui;
 use Shipard\Core\Viewer\TableViewer;
 use Shipard\Module\Imports\Core\Areas\AreaDiff;
 use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
+use Shipard\Module\Imports\Core\Areas\AreaDiffItem;
 use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\ConvertTelling;
 use Shipard\Module\Imports\Core\Areas\PlanStatus;
+use Shipard\Module\Imports\Core\Areas\SettingsDiff;
 use Shipard\Module\Imports\Core\Areas\SettingsDiffReader;
+use Shipard\Module\Imports\Core\Areas\SettingsDiffRow;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Maps\MapPolicy;
@@ -166,6 +170,89 @@ abstract class ImportsViewerBase extends TableViewer
             }
         }
         return implode('; ', $tables);
+    }
+
+    /**
+     * Plán převodu oblasti `settings` po parametrech (#185 D73, task U8):
+     * parametr — hodnota ze zdroje — hodnota ve zdroji dat — důvod — co
+     * Převést udělá. Plán bez návrhů zdroje (způsob „ručně“) sloupce
+     * návrhu a důvodu nemá.
+     *
+     * @return array<string, mixed> blok `table`
+     */
+    protected function settingsTable(SettingsDiff $diff): array
+    {
+        $proposed = array_filter($diff->rows, static fn (SettingsDiffRow $row): bool => $row->proposed) !== [];
+        $columns = [['id' => 'parameter', 'label' => $this->text('settings.parameter', 'Parameter')]];
+        if ($proposed) {
+            $columns[] = ['id' => 'proposal', 'label' => $this->text('settings.proposal', 'Value from the source')];
+        }
+        $columns[] = ['id' => 'current', 'label' => $this->text('settings.current', 'Value in the data source')];
+        if ($proposed) {
+            $columns[] = ['id' => 'reason', 'label' => $this->text('settings.reason', 'Reason')];
+        }
+        $columns[] = ['id' => 'group', 'label' => $this->text('plan.summary', 'What Convert does')];
+
+        $rows = [];
+        foreach ($diff->rows as $row) {
+            $cells = [
+                'parameter' => $this->parameterName($row->key),
+                'proposal'  => $row->proposed ? $this->settingValue($row->proposal) : '—',
+                'current'   => $row->isDecided() ? $this->settingValue($row->current) : $this->text('settings.undecided', 'not decided'),
+                'reason'    => (string) $row->reason,
+                'group'     => $this->settingGroupLabel($row),
+            ];
+            $rows[] = array_intersect_key($cells, array_flip(array_column($columns, 'id')));
+        }
+        return ['type' => 'table', 'columns' => $columns, 'rows' => $rows];
+    }
+
+    /**
+     * Nálezy plánu převodu oblasti `settings` slovy — konflikt, chybějící
+     * a neplatný návrh; týmiž větami je hlásí Převést.
+     *
+     * @return list<array<string, mixed>> bloky `notice`
+     */
+    protected function settingsFindings(SettingsDiff $diff): array
+    {
+        $notices = [];
+        foreach ($diff->rows as $row) {
+            $text = ConvertTelling::setting($this->config, $row);
+            if ($text !== null) {
+                $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $text];
+            }
+        }
+        return $notices;
+    }
+
+    /** Název parametru zdroje dat pro člověka; parametr, který doplněk nezná, se vypíše klíčem. */
+    protected function parameterName(string $key): string
+    {
+        return match ($key) {
+            'economy.fiscalYearStartMonth' => $this->text('param.economy.fiscalYearStartMonth', 'Fiscal year start month'),
+            'economy.homeCurrency' => $this->text('param.economy.homeCurrency', 'Home currency'),
+            'economy.vatAgenda' => $this->text('param.economy.vatAgenda', 'VAT agenda'),
+            default => $key,
+        };
+    }
+
+    /** Hodnota parametru v buňce: ano / ne slovy, jinak jak je uložená. */
+    private function settingValue(mixed $value): string
+    {
+        return is_bool($value) ? $this->yesNoText($value) : ConvertTelling::value($value);
+    }
+
+    /** Co Převést s parametrem udělá — skupina plánu slovy parametrů. */
+    private function settingGroupLabel(SettingsDiffRow $row): string
+    {
+        return match (true) {
+            $row->group === AreaDiffGroup::Create => $this->text('settings.set', 'Set'),
+            $row->group === AreaDiffGroup::ToDecide => $this->text('settings.toDecide', 'Decide in Settings'),
+            $row->group === AreaDiffGroup::Conflict => $this->text('settings.conflict', 'Conflict — stays as it is'),
+            $row->finding === AreaDiffItem::REASON_SETTING_INVALID => $this->text('settings.invalid', 'Invalid proposal'),
+            $row->group === AreaDiffGroup::Blocked => $this->text('settings.missing', 'Missing — the source proposes nothing'),
+            default => $this->text('plan.unchanged', 'Unchanged'),
+        };
     }
 
     /** Název oblasti plánu; oblast mimo plán (vypnutý modul) se vypíše svým id. */

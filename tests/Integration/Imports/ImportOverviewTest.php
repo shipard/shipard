@@ -124,6 +124,21 @@ class ImportOverviewTest extends ImportMapsTestCase
         ));
     }
 
+    /**
+     * Tabulky oblastí tabu Kroky — bez tabulky parametrů, kterou má pod
+     * krokem oblast Parametry zdroje dat.
+     *
+     * @param array<string, mixed> $steps obsah tabu
+     * @return list<array<string, mixed>>
+     */
+    private function stepTables(array $steps): array
+    {
+        return array_values(array_filter(
+            $this->blocks($steps, 'table'),
+            static fn (array $table): bool => in_array('area', array_column($table['columns'], 'id'), true),
+        ));
+    }
+
     /** Viewer oblastí nad konektorem testu — nový na každé čtení (stav plánu si pamatuje). */
     private function areasViewer(): AreasViewer
     {
@@ -280,7 +295,12 @@ class ImportOverviewTest extends ImportMapsTestCase
             ['Úvodní nastavení — Nerozhodnuto', 'Účetní rozvrh — Čeká na předchozí kroky', 'Číselníky — Čeká na předchozí kroky'],
             array_column($this->blocks($steps, 'heading'), 'text'),
         );
-        $tables = $this->blocks($steps, 'table');
+        // Pod krokem Úvodní nastavení je i tabulka parametrů oblasti Parametry (ručně plněná, hotová).
+        $this->assertSame(['Parametry zdroje dat — parametry'], array_column($this->blocks($steps, 'hint'), 'text'));
+        $parameters = $this->blocks($steps, 'table')[1];
+        $this->assertSame(['Parametr', 'Hodnota ve zdroji dat', 'Co Převést udělá'], array_column($parameters['columns'], 'label'));
+        $this->assertCount(3, $parameters['rows']);
+        $tables = $this->stepTables($steps);
         $this->assertSame(
             [['Parametry zdroje dat', 'Fiskální roky'], ['Účty'], ['Bankovní účty', 'Střediska']],
             array_map(static fn (array $table): array => array_column($table['rows'], 'area'), $tables),
@@ -306,7 +326,7 @@ class ImportOverviewTest extends ImportMapsTestCase
             ['Úvodní nastavení — Hotovo', 'Účetní rozvrh — K rozhodnutí', 'Číselníky — Čeká na předchozí kroky'],
             array_column($this->blocks($steps, 'heading'), 'text'),
         );
-        [$setup, $chart] = $this->blocks($steps, 'table');
+        [$setup, $chart] = $this->stepTables($steps);
         $this->assertSame(['Ručně', 'Hotovo'], [$setup['rows'][1]['mode'], $setup['rows'][1]['state']]);
         $this->assertNotSame('', $setup['rows'][1]['locked']);
         $accounts = $chart['rows'][0];
@@ -327,7 +347,7 @@ class ImportOverviewTest extends ImportMapsTestCase
         $this->setMode(self::FY, AreaMode::Source);
         $this->refresher()->refresh($this->code);
 
-        $row = $this->blocks($this->tab($this->detail(), 'steps'), 'table')[0]['rows'][1];
+        $row = $this->stepTables($this->tab($this->detail(), 'steps'))[0]['rows'][1];
         $this->assertSame(
             ['K převedení', '2', '1', 'Fiskální měsíce: založit 34'],
             [$row['state'], $row['create'], $row['findings'], $row['children']],

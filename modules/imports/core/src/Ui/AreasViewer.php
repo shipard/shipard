@@ -9,12 +9,14 @@ use Shipard\Module\Imports\Core\Areas\AreaDiff;
 use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Areas\AreaDiffItem;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
+use Shipard\Module\Imports\Core\Areas\AreaRuleTexts;
 use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
 use Shipard\Module\Imports\Core\Areas\PlanArea;
 use Shipard\Module\Imports\Core\Areas\PlanStatus;
+use Shipard\Module\Imports\Core\Areas\SettingsRead;
 use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Areas\StepStatus;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
@@ -153,6 +155,9 @@ class AreasViewer extends ImportsViewerBase
             if ($planArea->table !== null) {
                 $this->addItem($area, $this->text('area.table', 'Target table'), $this->tableName($planArea->table));
             }
+            if ($planArea->isSettings()) {
+                $this->addItem($area, $this->text('area.parameters', 'Parameters'), implode(', ', array_map($this->parameterName(...), $planArea->parameters)));
+            }
             $this->addItem($area, $this->text('area.optional', 'Optional'), $this->yesNoText($planArea->optional));
         }
 
@@ -172,14 +177,22 @@ class AreasViewer extends ImportsViewerBase
             ['title' => $this->text('group.area', 'Area'), 'items' => $area],
             ['title' => $this->text('group.conversion', 'Conversion'), 'items' => $conversion],
         ]);
-        $notices = $this->notices($record, $status, $step);
+        // Oblast `settings`: plán po parametrech — u nerozhodnuté oblasti náhled toho, co by dal zdroj.
+        $settings = $status?->area->isSettings() === true ? $this->settingsOf($status) : null;
+        $notices = $this->notices($record, $status, $step, $settings);
         if ($notices !== []) {
             $overview['content'] = ['type' => 'composite', 'blocks' => [...$notices, $overview['content']]];
         }
 
         $tabs = [$overview];
-        if ($status?->diff !== null) {
-            $tabs[] = ['id' => 'plan', 'label' => $this->text('tab.plan', 'Conversion plan'), 'content' => $this->planContent($status->diff, $status->area)];
+        $plan = match (true) {
+            $status === null => null,
+            $status->area->isSettings() => $this->settingsPlanContent($status, $settings),
+            $status->diff !== null => $this->planContent($status->diff, $status->area),
+            default => null,
+        };
+        if ($plan !== null) {
+            $tabs[] = ['id' => 'plan', 'label' => $this->text('tab.plan', 'Conversion plan'), 'content' => $plan];
         }
         return $tabs;
     }
@@ -219,12 +232,49 @@ class AreasViewer extends ImportsViewerBase
     }
 
     /**
+     * Plán převodu oblasti `settings` pro detail: ten ze stavu plánu,
+     * u oblasti bez zvoleného způsobu to, co by dostala ze zdroje (návrhy
+     * jsou vidět dřív, než se o způsobu rozhodne).
+     */
+    private function settingsOf(AreaStatus $status): ?SettingsRead
+    {
+        if ($status->settings !== null || $status->mode !== AreaMode::Undecided) {
+            return $status->settings;
+        }
+        $source = $this->openSource();
+        return $source === null ? null : $this->settingsReader()?->fromSource($status->area, $source);
+    }
+
+    /**
+     * Záložka Plán převodu oblasti `settings`: tabulka parametrů a nálezy
+     * slovy. `null`, když plán spočítat nejde — důvod říká upozornění Přehledu.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function settingsPlanContent(AreaStatus $status, ?SettingsRead $settings): ?array
+    {
+        if ($settings?->diff === null) {
+            return null;
+        }
+        $blocks = [];
+        if ($status->mode === AreaMode::Undecided) {
+            $blocks[] = ['type' => 'hint', 'text' => $this->text(
+                'settings.preview',
+                'Nobody has chosen the mode of the area yet — the table shows what the area would get from the source.',
+            )];
+        }
+        $blocks[] = $this->settingsTable($settings->diff);
+        return ['type' => 'composite', 'blocks' => [...$blocks, ...$this->settingsFindings($settings->diff)]];
+    }
+
+    /**
      * Co o oblasti stojí za upozornění — nejvýš jedno od každého druhu.
      *
      * @param array<string, mixed> $record
+     * @param SettingsRead|null $settings plán oblasti `settings` ({@see settingsOf()})
      * @return list<array<string, mixed>>
      */
-    private function notices(array $record, ?AreaStatus $status, ?StepStatus $step): array
+    private function notices(array $record, ?AreaStatus $status, ?StepStatus $step, ?SettingsRead $settings = null): array
     {
         if ($status === null) {
             return [['type' => 'notice', 'tone' => 'info', 'text' => $this->text(
@@ -252,6 +302,12 @@ class AreasViewer extends ImportsViewerBase
             // Nálezy závislých záznamů: blokované založení a řádek, který ve zdroji zmizel.
             $findings = ($status->diff?->findings() ?? 0) - $conflicts;
             $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => match (true) {
+                // Rozhodnutí parametru se nemění odemčením oblasti, ale v Nastavení.
+                $conflicts > 0 && $status->area->isSettings() => $this->text(
+                    'area.settingsLockedConflicts',
+                    'The area is marked as done, but its parameters do not match what the source proposes ({count}) — the conversion never overwrites a decided parameter. See the conversion plan.',
+                    ['count' => $this->count($conflicts)],
+                ),
                 $conflicts > 0 => $this->text(
                     'area.lockedConflicts',
                     'The area is marked as done, but its records do not match its decisions and Convert cannot settle the conflicts ({count}) — unlock the area and change the decisions.',
@@ -270,7 +326,9 @@ class AreasViewer extends ImportsViewerBase
         }
         if (!$status->locked && $status->mode === AreaMode::Source) {
             // Blokované založení a závislý záznam, který ve zdroji zmizel: Převést je nevyřeší.
-            $findings = ($status->diff?->findings() ?? 0) - ($status->diff?->count(AreaDiffGroup::Conflict) ?? 0);
+            // U parametrů nevyřeší ani konflikt — rozhodnutý parametr se nepřepisuje.
+            $findings = ($status->diff?->findings() ?? 0)
+                - ($status->area->isSettings() ? 0 : ($status->diff?->count(AreaDiffGroup::Conflict) ?? 0));
             if ($findings > 0) {
                 $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
                     'area.findings',
@@ -282,6 +340,9 @@ class AreasViewer extends ImportsViewerBase
         if ($status->area->hasDerivedDecisions() && $status->mode === AreaMode::Source) {
             $notices[] = ['type' => 'notice', 'tone' => 'info', 'text' => EntryDecisions::derivedText($this->config)];
         }
+        if ($status->area->isSettings()) {
+            return [...$notices, ...$this->settingsNotices($status, $settings)];
+        }
         if ($status->mode === AreaMode::Source && $status->stale) {
             $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
                 'area.staleMap',
@@ -292,6 +353,37 @@ class AreasViewer extends ImportsViewerBase
             $notices[] = ['type' => 'notice', 'tone' => 'info', 'text' => $this->text(
                 'area.noMap',
                 'The connector of the source has no map for this area — it can only be filled manually.',
+            )];
+        }
+        return $notices;
+    }
+
+    /**
+     * Upozornění oblasti `settings`: proč návrhy zdroje nejdou přečíst
+     * (konektor je nenavrhuje, zdroj nemá snímek, konfigurační soubor není
+     * platný JSON) a parametry, které ve způsobu „ručně“ čekají na rozhodnutí.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function settingsNotices(AreaStatus $status, ?SettingsRead $settings): array
+    {
+        $notices = [];
+        if ($settings?->problem !== null) {
+            // Oblast plněná ze zdroje kvůli tomu stojí; u nerozhodnuté je to jen zpráva, co zdroj neumí.
+            $notices[] = [
+                'type' => 'notice',
+                'tone' => $status->mode === AreaMode::Source ? 'warning' : 'info',
+                'text' => AreaRuleTexts::of($this->config, $settings->problem, $status->area->name),
+            ];
+            if ($settings->detail !== null) {
+                $notices[] = ['type' => 'hint', 'text' => $settings->detail];
+            }
+        }
+        if ($status->mode === AreaMode::Manual && !$status->locked && $status->toDecide() > 0) {
+            $notices[] = ['type' => 'notice', 'tone' => 'info', 'text' => $this->text(
+                'area.settingsToDecide',
+                'Parameters of the area wait for a decision ({count}) — set them in Settings → Data source setup. The area can be marked as done when all of them are decided.',
+                ['count' => $this->count($status->toDecide())],
             )];
         }
         return $notices;

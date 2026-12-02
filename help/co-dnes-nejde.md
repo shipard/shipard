@@ -327,9 +327,16 @@ v **Nastavení aplikace** pro to přepínač není.
 ## Import dat (doplněk)
 
 Doplněk **Importy — surová vrstva a převodník** zatím převádí jen
-**účetní rozvrh a číselníky**: v sekci **Import dat** rozhodneš, kam která
-hodnota zdroje patří, a akcí **Převést** založíš fiskální roky s měsíci, účty,
-bankovní účty a střediska (viz [Kroky a oblasti převodu](import-dat/kroky-a-oblasti.md)).
+**úvodní nastavení, účetní rozvrh a číselníky**: v sekci **Import dat**
+rozhodneš, kam která hodnota zdroje patří, a akcí **Převést** nastavíš
+první měsíc fiskálního roku, domácí měnu a agendu DPH a založíš fiskální
+roky s měsíci, účty, bankovní účty a střediska (viz
+[Kroky a oblasti převodu](import-dat/kroky-a-oblasti.md)).
+
+**Rozhodnutý parametr převod nepřepíše.** Když je první měsíc fiskálního
+roku, domácí měna nebo agenda DPH už nastavená jinak, než navrhuje původní
+systém, převod ji nechá být a ohlásí konflikt — hodnotu změníš jen sám
+v **Nastavení zdroje dat**. **Účtovou osnovu** převod nenastavuje vůbec.
 
 **Osoby, doklady ani počáteční stavy se zatím nepřevádějí.** Další kroky
 převodu přijdou později; plán kroků dnes končí číselníky.

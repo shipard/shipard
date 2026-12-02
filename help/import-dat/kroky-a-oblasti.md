@@ -1,7 +1,7 @@
 ---
 title: Kroky a oblasti převodu
-summary: Jak projít převod z jiného systému krok za krokem — u každé oblasti zvolit způsob plnění, rozhodnout položky mapy, akcí Převést založit záznamy ve zdroji dat a oblast označit jako hotovou; proč se fiskální roky neschvalují po položkách a vznikají i s měsíci; co dělat s konfliktem, s nálezem (měsíc, který ve zdroji zmizel, rok, který nejde založit), s novými hodnotami po novém snímku a jak oblast odemknout.
-keywords: [kroky převodu, oblasti převodu, plán převodu, další krok, způsob oblasti, zvolit způsob, ze zdroje, ručně, nepřevádí se, nerozhodnuto, převést, převést znovu, převést vše, hotovo, označit hotovo, odemknout oblast, zamčená oblast, oblast je označená jako hotová, položky jen ke čtení, k rozhodnutí, k převedení, hotovo k převedení, hotová oblast k převedení, záznamy neodpovídají rozhodnutím, připraveno, neaktuální mapa, čeká na předchozí kroky, založit, aktualizovat, archivovat, obnovit, konflikty, klíč drží jiný záznam, nové hodnoty ve snímku, nálezy, závislé záznamy, blokováno, záznam nejde založit, chybí ve zdroji, fiskální měsíce, měsíce roku, první převáděný rok, o převodu roků rozhoduje první převáděný rok, rok nejde změnit, úvodní nastavení, účetní rozvrh, číselníky, fiskální roky, účty, bankovní účty, střediska, založit v cíli, záznam se nezaložil, import dat, převod dat, převod z jiného systému, zdroje převodu, položky map]
+summary: Jak projít převod z jiného systému krok za krokem — u každé oblasti zvolit způsob plnění, rozhodnout položky mapy, akcí Převést založit záznamy ve zdroji dat a oblast označit jako hotovou; jak jedním tlačítkem převzít úvodní nastavení ze zdroje a jak převod nastaví první měsíc fiskálního roku, domácí měnu a agendu DPH; proč se fiskální roky neschvalují po položkách a vznikají i s měsíci; co dělat s konfliktem, s nálezem (měsíc, který ve zdroji zmizel, rok, který nejde založit), s novými hodnotami po novém snímku a jak oblast odemknout.
+keywords: [kroky převodu, oblasti převodu, plán převodu, další krok, způsob oblasti, zvolit způsob, ze zdroje, ručně, nepřevádí se, nerozhodnuto, převést, převést znovu, převést vše, hotovo, označit hotovo, odemknout oblast, zamčená oblast, oblast je označená jako hotová, položky jen ke čtení, k rozhodnutí, k převedení, hotovo k převedení, hotová oblast k převedení, záznamy neodpovídají rozhodnutím, připraveno, neaktuální mapa, čeká na předchozí kroky, založit, aktualizovat, archivovat, obnovit, konflikty, klíč drží jiný záznam, nové hodnoty ve snímku, nálezy, závislé záznamy, blokováno, záznam nejde založit, chybí ve zdroji, fiskální měsíce, měsíce roku, první převáděný rok, o převodu roků rozhoduje první převáděný rok, rok nejde změnit, úvodní nastavení, převzít úvodní nastavení ze zdroje, parametry zdroje dat, první měsíc fiskálního roku, začátek fiskálního roku, domácí měna, agenda DPH, hodnota ze zdroje, hodnota ve zdroji dat, nastavit, rozhodnout v nastavení, parametr je už rozhodnutý, neplatný návrh, zdroj nic nenavrhuje, účetní rozvrh, číselníky, fiskální roky, účty, bankovní účty, střediska, založit v cíli, záznam se nezaložil, import dat, převod dat, převod z jiného systému, zdroje převodu, položky map]
 related: [import-dat/nacteni-snimku.md, import-dat/prevodni-mustek.md, import-dat/zacit-znovu.md, co-shipard-umi.md, co-dnes-nejde.md, doplnky.md]
 modules: [imports.core]
 ---
@@ -29,7 +29,7 @@ rozhodnout položky (597)**.
 
 | Krok | Oblasti |
 |---|---|
-| **Úvodní nastavení** | **Fiskální roky** |
+| **Úvodní nastavení** | **Parametry zdroje dat**, **Fiskální roky** |
 | **Účetní rozvrh** | **Účty** |
 | **Číselníky** | **Bankovní účty**, **Střediska** |
 
@@ -40,7 +40,9 @@ Kroky a stav jejich oblastí vidíš v detailu zdroje převodu v záložce
 
 1. Otevři **Import dat → Zdroje převodu**, vyber zdroj a přečti si **Další
    krok**. Tlačítkem **Otevřít oblast …** přejdeš na oblast, na které
-   převod stojí.
+   převod stojí. U kroku **Úvodní nastavení** místo toho uvidíš tlačítko
+   **Převzít úvodní nastavení ze zdroje** — vezme celý krok najednou (viz
+   [Úvodní nastavení jedním tlačítkem](#úvodní-nastavení-jedním-tlačítkem)).
 2. **Zvol způsob.** V detailu oblasti klikni na **Způsob** a v okně **Jak
    se plní oblast …** vyber:
    - **Ze zdroje** — tabulku naplní akce **Převést** podle rozhodnutí
@@ -70,6 +72,70 @@ Kroky a stav jejich oblastí vidíš v detailu zdroje převodu v záložce
 6. Pokračuj další oblastí. Až jsou hotové všechny, **Další krok** napíše
    **Plán převodu je hotový**.
 
+## Úvodní nastavení jedním tlačítkem
+
+Krok **Úvodní nastavení** nemusíš procházet oblast po oblasti. Dokud má
+oblasti, o kterých nikdo nerozhodl a které původní systém umí dodat,
+napíše **Další krok** **Úvodní nastavení — převzít ze zdroje** a v detailu
+zdroje je tlačítko **Převzít úvodní nastavení ze zdroje**.
+
+1. Nejdřív akcí **Úvodní nastavení** zvol **První převáděný rok** — bez
+   něj tlačítko odpoví *Není zvolený první převáděný rok*.
+2. Klikni na **Převzít úvodní nastavení ze zdroje**. Potvrzení vyjmenuje
+   oblasti, kterých se to týká.
+3. Oblasti dostanou způsob **Ze zdroje** a hned se převedou: nastaví se
+   parametry zdroje dat a založí fiskální roky s měsíci. Výsledek to
+   napíše — například *Parametry zdroje dat: nastaveno 3, beze změny 0*.
+4. Zkontroluj výsledek a obě oblasti označ jako **Hotovo**. To tlačítko
+   samo neudělá.
+
+Oblasti, které už mají způsob nebo jsou hotové, tlačítko nechá být. Chceš-li
+některou plnit **Ručně**, otevři ji z tabulky v záložce **Kroky** a zvol
+způsob sám.
+
+## Parametry zdroje dat
+
+Oblast **Parametry zdroje dat** nemá tabulku ani mapu. Jsou to tři
+nastavení, podle kterých se zakládá všechno další: **První měsíc
+fiskálního roku**, **Domácí měna** a **Agenda DPH**. Položky se u ní
+nerozhodují — tlačítko **Otevřít položky** nemá.
+
+Co původní systém navrhuje, vidíš v detailu oblasti v záložce **Plán
+převodu** — i dřív, než zvolíš způsob — a po zvolení způsobu také pod
+krokem v záložce **Kroky**:
+
+| Sloupec | Co říká |
+|---|---|
+| **Parametr** | o které nastavení jde |
+| **Hodnota ze zdroje** | co navrhuje původní systém |
+| **Hodnota ve zdroji dat** | co je nastavené teď, nebo *nerozhodnuto* |
+| **Důvod** | odkud původní systém hodnotu vzal |
+| **Co Převést udělá** | **Nastavit**, **Beze změny**, nebo proč to nejde |
+
+Se způsobem **Ze zdroje** akce **Převést** nastaví parametry, které ještě
+nikdo nerozhodl. **Parametr, který už rozhodnutý je, převod nikdy
+nepřepíše:**
+
+- **Konflikt — zůstává, jak je.** Parametr je nastavený jinak, než
+  navrhuje původní systém. Buď ho změň v **Nastavení aplikace → Aplikace →
+  Nastavení zdroje dat** (část **Už rozhodnuto**), nebo oblasti dej způsob
+  **Ručně** — pak platí tvoje hodnota.
+- **Chybí — zdroj nic nenavrhuje.** Původní systém hodnotu nemá. Nastav ji
+  sám v **Nastavení zdroje dat**.
+- **Neplatný návrh.** Hodnota z původního systému neprojde kontrolou
+  (například měsíc 13); pod tabulkou je napsáno proč. Nastav parametr sám,
+  nebo oblasti dej způsob **Ručně**.
+
+Dokud oblast některý z těchto nálezů má, zůstává **K převedení** a nejde
+označit jako **Hotovo**.
+
+Se způsobem **Ručně** převod parametry nenastavuje vůbec. Oblast je
+**K rozhodnutí**, dokud některý chybí — sloupec píše **Rozhodnout
+v Nastavení** — a **Připraveno**, jakmile jsou nastavené všechny tři.
+
+**Účtovou osnovu** převod nenastavuje; účty přijdou ze zdroje v kroku
+**Účetní rozvrh**.
+
 ## Fiskální roky a jejich měsíce
 
 Položky oblasti **Fiskální roky** neschvaluješ. Rozhoduje o nich **První
@@ -96,8 +162,8 @@ měsíců ve skupině **Založení ve zdroji dat**.
 | Stav oblasti | Co s tím |
 |---|---|
 | **Nerozhodnuto** | Zvol způsob |
-| **Neaktuální mapa** | V detailu zdroje spusť **Obnovit mapy** |
-| **K rozhodnutí** | Rozhodni položky mapy |
+| **Neaktuální mapa** | V detailu zdroje spusť **Obnovit mapy**. U oblasti **Parametry zdroje dat** to znamená, že návrhy původního systému nejdou přečíst — detail oblasti napíše proč |
+| **K rozhodnutí** | Rozhodni položky mapy; u oblasti **Parametry zdroje dat** plněné **Ručně** nastav chybějící parametry v **Nastavení zdroje dat** |
 | **K převedení** | Spusť **Převést** |
 | **Hotovo, k převedení** | Oblast je hotová, ale její záznamy ve zdroji dat chybí nebo neodpovídají rozhodnutím — spusť **Převést**, nebo v detailu zdroje **Převést vše** |
 | **Připraveno** | Označ jako **Hotovo** |
@@ -145,6 +211,20 @@ první převáděný rok — změň ho akcí **Úvodní nastavení**.
 **První převáděný rok nejde změnit.** Oblast **Fiskální roky** je označená
 jako **Hotovo** a rok rozhoduje o jejích položkách. Oblast **Odemkni**, rok
 změň, spusť **Převést** a označ ji znovu jako hotovou.
+
+**Parametry zdroje dat nejdou ze zdroje přečíst.** Detail oblasti píše
+*Parametry oblasti … nejdou ze zdroje převodu přečíst — nejdřív načti nový
+snímek* a pod tím, který soubor za to může. Načti nový snímek (viz
+[Načtení nového snímku zdroje](nacteni-snimku.md)), nebo oblasti dej způsob
+**Ručně** a parametry nastav sám.
+
+**Zdroj parametry nenavrhuje.** Hláška *Zdroj převodu parametry oblasti …
+nenavrhuje — vyplň je ručně v Nastavení* znamená, že původní systém tyhle
+hodnoty nedává. Způsob nabízí jen **Ručně**.
+
+**Tlačítko Převzít úvodní nastavení ze zdroje není vidět.** Krok **Úvodní
+nastavení** už nemá oblast, o které nikdo nerozhodl a kterou původní systém
+umí dodat — nebo na zdroji převodu běží úloha.
 
 **Tlačítko Převést není vidět.** Nabízí se, jen když je co zapsat, oblast
 se plní **Ze zdroje**, její krok nečeká na předchozí a mapa je aktuální.

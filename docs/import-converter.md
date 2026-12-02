@@ -10,8 +10,10 @@ znovu (D65, D71, D72; zadání `tasks/import-conversion-mode.md`, § 8), plán
 kroků s oblastmi a akce Převést (D66–D68, D72, D75; zadání
 `tasks/import-areas.md`, § 6a), závislé záznamy oblasti a rozhodnutí
 fiskálních roků z prvního převáděného roku (D67, D72; zadání
-`tasks/import-area-children.md`, § 2, § 5, § 6a). Žije
-v doplňku `imports.core` ([README](../modules/imports/core/README.md)).
+`tasks/import-area-children.md`, § 2, § 5, § 6a), oblast plánu bez
+tabulky — **Parametry zdroje dat** — a akce Převzít úvodní nastavení ze
+zdroje (D73, D74; zadání `tasks/import-setup-params.md`, § 2, § 6a, § 7).
+Žije v doplňku `imports.core` ([README](../modules/imports/core/README.md)).
 
 Surová vrstva drží snímek cizího systému. Převodník říká, **kam která hodnota
 zdroje patří**: konektor popíše, co zdroj má, obnova z toho založí mapy
@@ -170,6 +172,38 @@ Konektor, jehož zdroj umí snímek dodat automaticky, implementuje vedle
   z nabídky**. Přenos mimo ni neprojde, ani když je registrovaný.
 - Konektor bez rozhraní podporuje jen ruční načtení (`shpd-ds raw-load`).
 - Nejvýš jedna položka na druh přenosu; platí první.
+
+### Volitelné rozhraní — návrhy parametrů zdroje dat (D73)
+
+Konektor, který umí ze zdroje vyčíst parametry zdroje dat (vrstva C —
+začátek fiskálního roku, domácí měna, agenda DPH), implementuje vedle
+`ImportConnector` rozhraní `Connector\SettingsSource`. Bez něj jde oblast
+**Parametry zdroje dat** (§ 6a) plnit jen ručně.
+
+| Metoda | Vrací |
+|--------|-------|
+| `settingProposals(RawSnapshotReader)` | `list<SettingProposal>` — návrhy hodnot parametrů z aktivního snímku |
+
+**`SettingProposal`**: `key` (klíč vrstvy C), `value` (skalár, jak ho zdroj
+dává) a `reason` (věta pro člověka, odkud hodnota je — „appOptions:
+accountingFirstMonth = 4“).
+
+- **Návrh se nikam neukládá** — počítá se při každém čtení stavu plánu,
+  metoda proto musí být levná: konfigurační soubor snímku
+  (`RawSnapshotReader::configJson()`, [raw-layer.md](raw-layer.md) kap. 3),
+  nejvýš pár dotazů do surové vrstvy.
+- Parametr, pro který zdroj nic nemá, konektor **nenavrhne**. Hodnotu,
+  která neprojde validací Nastavení, nevyhazuje — plán převodu ji ukáže
+  jako blokovanou s hláškou validace.
+- Pravidla `Connector\SettingsSourceRules`: klíč jen z oblastí `settings`
+  plánu (i těch, které zdroj dat kvůli modulům nevidí), nejvýš jednou,
+  neprázdný důvod. Porušení je chyba konektoru (`LogicException` při čtení
+  návrhů), ne nález.
+- Konfigurační soubor, který nejde přečíst (`RawSnapshotUnavailable` —
+  neplatný JSON, soubor z manifestu na disku chybí), nechá oblast
+  neaktuální; jiná výjimka konektoru se zaloguje a dopadne stejně.
+- Které soubory snímek nese, říká profil baliče (`configFiles`), tedy
+  konektor sám — a odpovídá za to, že v nich není tajemství.
 
 ## 3. Tabulky
 
@@ -411,11 +445,11 @@ CfgItem `imports.core.conversionPlan` (`config/conversionPlan.jsonc`), čte
 ho jen `Areas\ConversionPlan`. **Kroky** jdou v pořadí `order`; krok se
 odemkne, až jsou hotové všechny kroky z `requires`. Každý krok má
 **oblasti** — jednotky převodu: jedna cílová tabulka a nejvýš jedna mapa
-konektoru.
+konektoru, nebo (druh `settings`, D73) vyjmenované parametry zdroje dat.
 
 | Krok | Oblasti (tabulka) |
 |------|-------------------|
-| `setup` Úvodní nastavení | `fiscalYears` (`economy_codebooks_fiscal_years`) |
+| `setup` Úvodní nastavení | `parameters` (bez tabulky — parametry `economy.fiscalYearStartMonth`, `economy.homeCurrency`, `economy.vatAgenda`), `fiscalYears` (`economy_codebooks_fiscal_years`) |
 | `chart` Účetní rozvrh | `accounts` (`economy_accounting_accounts`) |
 | `codebooks` Číselníky | `bankAccounts` (`economy_codebooks_bank_accounts`), `costCenters` (`economy_codebooks_cost_centers`, `optional`) |
 
@@ -423,6 +457,12 @@ konektoru.
   způsob „nepřevádí se“), `requiresModules` (bez těchto modulů se oblast
   nezobrazí; krok bez zobrazených oblastí také ne —
   `ConversionPlan::forDataSource()` nad aktivními moduly zdroje dat).
+- **Oblast bez tabulky** (`kind: "settings"`, `PlanArea::isSettings()`,
+  D73): místo `table` má `parameters` — klíče vrstvy C
+  (`LayerCParameters::SPECS`). Nemá mapu, závislé tabulky ani `decisions`
+  a není volitelná. Hodnoty navrhuje konektor (`SettingsSource`, § 2),
+  zapisuje je Převést cestou Nastavení (níže). Parametry jdou v plánu před
+  fiskálními roky, které se podle nich zakládají.
 - **Závislé tabulky** oblasti (`children: [{table, foreignKey}]`,
   `Areas\PlanChild`, etapa 3b): řádky, které patří nadřazenému záznamu
   oblasti a zakládají se s ním. Dnes měsíce fiskálního roku
@@ -438,8 +478,12 @@ konektoru.
   má `exchangeKey` a **umí nést původ záznamu** (D70). Závislá tabulka
   je v oblasti nejvýš jednou a není tabulkou oblasti, existuje, **umí nést
   původ**, má Document třídu a její `foreignKey` je sloupec s referencí na
-  tabulku oblasti. Plán s porušeným pravidlem se nenačte; všechna pravidla
-  hlídá test nad cfgItemem.
+  tabulku oblasti. Oblast `settings` má aspoň jeden parametr, každý je klíč
+  vrstvy C, je v plánu nejvýš jednou a jeho modul je v `requiresModules`
+  oblasti; `parameters` u oblasti s tabulkou je chyba. Mapa konektoru
+  oblasti `settings` patřit nesmí (`MapDefinitionRules`). Plán
+  s porušeným pravidlem se nenačte; všechna pravidla hlídá test nad
+  cfgItemem.
 
 ### Evidence oblastí a způsob (D67)
 
@@ -464,8 +508,8 @@ převodu (D75, níže).
 | Způsob | Význam | Kdy jde zvolit (`AreaModeRules`) |
 |--------|--------|----------------------------------|
 | `undecided` | nikdo nerozhodl | výchozí; zvolit nejde |
-| `source` | tabulku plní Převést podle mapy | otevřený zdroj má mapu oblasti |
-| `manual` | tabulku plní lidé, převodník do ní nezapisuje | vždy |
+| `source` | tabulku plní Převést podle mapy; parametry oblasti `settings` nastaví Převést podle návrhů zdroje | otevřený zdroj má mapu oblasti; u oblasti `settings` jeho konektor navrhuje parametry (`SettingsSource`, jinak pravidlo `noSettingsSource`) |
+| `manual` | tabulku plní lidé, převodník do ní nezapisuje; parametry rozhoduje člověk v Nastavení | vždy |
 | `skip` | oblast se vynechá | jen `optional` oblast |
 
 Způsob jde měnit jen u nezamčené oblasti. `Areas\AreaModes::change()` drží
@@ -480,14 +524,15 @@ Všechno v jedné transakci. Akce záznamu **Způsob**
 Stav se **neukládá** — dopočítává ho `Areas\PlanStatus` nad
 `Overview\ConversionStatus` (mapy a jejich aktuálnost se nečtou dvakrát);
 navíc jeden dotaz na evidenci oblastí a dva na každou oblast ve způsobu
-`source`.
+`source`. Oblast `settings` stojí jeden dotaz na nastavení a ve způsobu
+`source` čtení návrhů konektoru ze snímku (`Areas\SettingsDiffReader`).
 
 | Stav oblasti (`AreaState`) | Kdy |
 |----------------------------|-----|
 | `undecided` | způsob není zvolený |
 | `ready` | způsob `manual` nebo `skip`; u `source` plán převodu nemá co zapsat ani žádný nález |
-| `stale` | `source` a mapa chybí nebo není aktuální (§ 7) — i u zamčené oblasti |
-| `toDecide` | `source` a položky mapy čekají na rozhodnutí |
+| `stale` | `source` a mapa chybí nebo není aktuální (§ 7) — i u zamčené oblasti. Oblast `settings`: návrhy zdroje nejdou přečíst — konektor nemá `SettingsSource`, zdroj nemá aktivní snímek, konfigurační soubor není platný JSON |
+| `toDecide` | `source` a položky mapy čekají na rozhodnutí; oblast `settings` ve způsobu `manual` s parametrem, který nikdo nerozhodl |
 | `toConvert` | `source`, rozhodnuto, ale cíl rozhodnutím neodpovídá — i nález (konflikt, blokovaný záznam, závislý záznam, který ve zdroji zmizel) |
 | `lockedToConvert` | zamčená oblast ve způsobu `source`, jejíž cíl rozhodnutím neodpovídá — „Hotovo, k převedení“ |
 | `done` | zamčená oblast (Hotovo): způsob `manual` nebo `skip`, u `source` cíl odpovídá rozhodnutím |
@@ -546,6 +591,27 @@ a jeden na každou závislou tabulku oblasti).
 - `AreaDiff::isSettled()` = žádná operace ani nález;
   `AreaDiff::childCounts()` dává počty závislých skupin po tabulkách.
 
+**Oblast `settings`** (D73) má plán po parametrech — `Areas\SettingsDiff`,
+čistý výpočet nad návrhy konektoru a hodnotami v `core_system_settings`
+(čte `SettingsDiffReader`; výsledek nebo důvod, proč plán spočítat nejde,
+nese `SettingsRead`). „Rozhodnutý“ parametr = klíč v nastavení existuje.
+`SettingsDiff::diff()` vrací **tentýž `AreaDiff`**, takže stav oblasti,
+počty, Převést vše i tab Kroky fungují beze změny.
+
+| Parametr (způsob `source`) | Skupina |
+|----------------------------|---------|
+| nerozhodnutý, zdroj navrhuje platnou hodnotu | `create` — nastavit |
+| rozhodnutý a stejný jako návrh (po normalizaci Nastavení) | `unchanged` |
+| rozhodnutý a jiný než návrh | `conflict` (`settingDiffers`) — **nepřepisuje se** (D71) |
+| rozhodnutý, zdroj nic nenavrhuje | `unchanged` |
+| nerozhodnutý, zdroj nic nenavrhuje | `blocked` (`settingMissing`) |
+| návrh neprojde validací Nastavení | `blocked` (`settingInvalid`) s hláškou validace — i u rozhodnutého parametru |
+
+Ve způsobu `manual` se návrhy nečtou: rozhodnutý parametr je `unchanged`,
+nerozhodnutý `toDecide` — oblast je `ready`, až jsou rozhodnuté všechny.
+Cesta z konfliktu nebo neplatného návrhu je změnit parametr v Nastavení,
+nebo oblast plnit ručně.
+
 ### Převést (D68, D72)
 
 `Areas\AreaConverter` srovná cílovou tabulku oblasti s plánem převodu.
@@ -579,14 +645,26 @@ Je to **jediné místo, kde převodník zapisuje do tabulek nastavení**
 - `converted_at` se zapíše při každém potvrzeném běhu. Opakované spuštění
   nad srovnaným cílem nic nezapisuje.
 - **Kdy jde převést** (`AreaConvertRules`): způsob `source`, krok není
-  `locked`, mapa je aktuální. Neschválené položky převod nezastaví — jen se
+  `locked`, mapa je aktuální (u oblasti `settings` jdou přečíst návrhy
+  zdroje). Neschválené položky převod nezastaví — jen se
   nepřevádějí. Na zdroji nesmí běžet úloha.
+- **Oblast `settings`** (D73) zapisuje `AreaConverter::convertSettings()`:
+  v transakci znovu přečte plán a parametry skupiny „nastavit“ zapíše
+  **týmž kódem jako Nastavení** — `Core\Settings\LayerCParameterWriter`
+  (`normalize()` / `check()` / `write()`, volá ho i
+  `SetupController::saveParameters()`). Rozhodnutý parametr nikdy
+  nepřepíše; konflikt, chybějící a neplatný návrh jsou nálezy výsledku
+  (`ConvertTelling::setting()`). Provisionery nespouští — v režimu převodu
+  referenční data zakládá převod. Po zápisu ověří, že nic nezbylo
+  (`convert.settingUnsettled`).
 - **Zamčenou oblast převést jde** (D72): Převést aplikuje jen zamrzlá
   rozhodnutí, sama rozhodnutí se nemění. Nabízí se u ní jen ve stavu
   `lockedToConvert` s něčím k zápisu. **Konflikt zamčené oblasti** Převést
   nevyřeší — výsledek (`AreaConvertResult::hasLockedConflict()`) i detail
-  oblasti poradí odemknout ji a změnit rozhodnutí.
-- **Převést vše jde po krocích** (`AreaConverter::convertAll()`): převede
+  oblasti poradí odemknout ji a změnit rozhodnutí. U oblasti `settings`
+  ta rada neplatí (rozhodnutí parametru se mění v Nastavení).
+- **Převést vše jde po krocích** (`AreaConverter::convertAll()` nad
+  `convertStep()`): převede
   oblasti kroku, které převést jdou, **přepočítá stav plánu** a pokračuje
   dalším krokem. Hotový krok tak otevře navazující a jedno volání postaví
   celý zamčený plán. Oblast s nálezem není `done`, takže kroky za ní
@@ -596,13 +674,35 @@ Je to **jediné místo, kde převodník zapisuje do tabulek nastavení**
 | Kde | Akce | |
 |-----|------|-|
 | oblast | **Převést** / **Převést znovu** (`Actions\ConvertAreaAction`) | nabízí se, jen když je co zapsat; potvrzení ukáže plán (založit, aktualizovat, archivovat, obnovit) |
+| zdroj | **Převzít úvodní nastavení ze zdroje** (`Actions\TakeSetupFromSourceAction`, níže) | způsob „ze zdroje“ nerozhodnutým oblastem kroku `setup` a převod kroku jedním voláním |
 | zdroj | **Převést vše** (`Actions\ConvertAllAction`) | oblasti, které převést jdou, po krocích v pořadí plánu; každá ve vlastní transakci, chyba jedné ostatní oblasti kroku nezastaví. Potvrzení vyjmenuje i oblasti navazujících kroků, které se převedou, až se jejich krok otevře |
 | konzole | `shpd-ds import-convert <kód> [--area=<id>] [--dry-run] [--json]` | totéž; `--dry-run` jen vypíše plán ([cli.md](cli.md)) |
 | Začít znovu | fáze `convert` úlohy `restart` (§ 8) | totéž jako Převést vše |
 
 Výsledek skládá `Areas\ConvertTelling` (souhrn, prvních pět nálezů,
-konflikt slovy — tentýž text ukazuje detail oblasti). Akce potřebují
+konflikt slovy — tentýž text ukazuje detail oblasti; oblast `settings` má
+věty „nastaveno N, beze změny M“). Akce potřebují
 `documents` a `tables` z kontextu akce záznamu (jen při provedení).
+
+### Převzít úvodní nastavení ze zdroje (D73)
+
+Krok Úvodní nastavení jde převzít jedním voláním. Služba
+`Areas\SetupFromSource`:
+
+1. **kandidáti** (`candidates()`) = oblasti kroku `setup`, které nikdo
+   nerozhodl, nejsou zamčené a zdroj je umí dodat (mapa konektoru, u oblasti
+   `settings` návrhy parametrů),
+2. každý dostane způsob `source` přes `AreaModes::change()` — stejná
+   pravidla jako ruční volba,
+3. krok se převede (`AreaConverter::convertStep()`).
+
+Oblasti s jiným způsobem a zamčené oblasti nechává být. Akce záznamu
+`takeSetupFromSource` na zdroji převodu (jen správce) se nabízí
+u otevřeného zdroje bez běžící úlohy s aspoň jedním kandidátem; potvrzení
+oblasti vyjmenuje. Bez zvoleného prvního převáděného roku provedení
+odmítne s odkazem na akci Úvodní nastavení (roky se z něj odvozují).
+Výsledek = oblasti, které dostaly způsob, a věty převodu; nález je
+varování. Označit Hotovo zůstává na člověku.
 
 ### Hotovo a Odemknout (D67)
 
@@ -667,7 +767,7 @@ s diagnostikou a AI.
 | Tab | Obsah |
 |-----|-------|
 | Přehled | jedno upozornění **Další krok** a souhrn: snímek (čas snímku, načtení, tabulky, řádky, velikost), přílohy (stav, čas kontroly), tajemství (vymazané sloupce a tabulky, nebo „neproběhlo“; počet podezřelých sloupců), konektor (druh, „chybí konektor“), přenos (druh přenosu a vzdálený server podle párování v `main.json`, nebo „ruční načtení“), **poslední úloha** (druh a režim, stav, kdo, začátek, trvání a výsledek nebo hláška chyby), období (první rok, `convert_from` → konec snímku), mapy (počet, poslední obnova) |
-| Kroky | jen u otevřeného zdroje: upozornění na hotové oblasti k převedení a na nové hodnoty v hotových oblastech; kroky plánu v pořadí, každý nadpisem se stavem a tabulkou oblastí — způsob, stav, počty plánu převodu (k rozhodnutí, založit, aktualizovat, archivovat, obnovit, nálezy), závislé záznamy jednou větou po tabulkách („Fiskální měsíce: založit 34“), kdy byla oblast převedená, kdo a kdy ji označil Hotovo; název oblasti je odkaz do vieweru oblastí |
+| Kroky | jen u otevřeného zdroje: upozornění na hotové oblasti k převedení a na nové hodnoty v hotových oblastech; kroky plánu v pořadí, každý nadpisem se stavem a tabulkou oblastí — způsob, stav, počty plánu převodu (k rozhodnutí, založit, aktualizovat, archivovat, obnovit, nálezy), závislé záznamy jednou větou po tabulkách („Fiskální měsíce: založit 34“), kdy byla oblast převedená, kdo a kdy ji označil Hotovo; název oblasti je odkaz do vieweru oblastí. Pod tabulkou kroku je u oblasti `settings` se zvoleným způsobem **tabulka parametrů** (stejná jako v detailu oblasti) |
 | Roky | roky zdroje z `fiscalYears()`: název, od–do, počet dokladů, „Převádí se“ (ano od prvního roku dál); první převáděný rok jako štítek nad tabulkou, nepřeváděné roky tlumeně |
 | Mapy | řádek na mapu: název, cílová tabulka, politika, počty (celkem, nezmapováno, navrženo s rozpadem podle druhu návrhu, schváleno, nepřevádět, chybí ve snímku), čas obnovy |
 | Snímky | historie načtení |
@@ -687,10 +787,16 @@ s diagnostikou a AI.
 | 7 | snímek neprošel vymazáním tajemství (`redacted` je `NULL`, D39) | načíst nový balík | `warning` |
 | 8 | není zvolený první rok | akce **Úvodní nastavení** | `info` |
 | 9 | mapy nejsou aktuální | akce **Obnovit mapy** | `info` |
-| 10 | plán má nedokončenou oblast | „<krok> — <oblast>: zvolit způsob / rozhodnout položky (N) / Převést / označit Hotovo“ podle stavu oblasti (níže) | `info` |
-| 11 | nic z toho | „Plán převodu je hotový“ | `success` |
+| 10 | krok Úvodní nastavení má nerozhodnuté oblasti, které zdroj umí dodat | „<krok> — převzít ze zdroje“: akce **Převzít úvodní nastavení ze zdroje** (`NextStep::TakeSetup`) | `info` |
+| 11 | plán má nedokončenou oblast | „<krok> — <oblast>: zvolit způsob / rozhodnout položky (N) / Převést / označit Hotovo“ podle stavu oblasti (níže) | `info` |
+| 12 | nic z toho | „Plán převodu je hotový“ | `success` |
 
-- **Krok 10 říká oblast, na které převod stojí** (`Areas\AreaFocus` z
+- **Krok 10** (D73) platí, když převod stojí na nerozhodnuté oblasti
+  kroku `setup` a `SetupFromSource::candidates()` něco vrací
+  (`AreaFocus::$takeSetup`). Hlavní tlačítko detailu je pak akce Převzít
+  úvodní nastavení ze zdroje (má-li zdroj zvolený první rok), ne Otevřít
+  oblast — tu jde dál otevřít z tabu Kroky a způsob zvolit ručně.
+- **Krok 11 říká oblast, na které převod stojí** (`Areas\AreaFocus` z
   `PlanStatus::focus()`): první nedokončená oblast prvního odemčeného
   nedokončeného kroku. Stav oblasti dává radu — `undecided` → zvolit
   způsob (`NextStep::ChooseMode`), `stale` → obnovit mapy, `toDecide` →
@@ -704,7 +810,11 @@ s diagnostikou a AI.
   pravidlo „položky čekají na rozhodnutí“ napříč mapami. Rozhodnutí je dál
   čisté (`ConversionState::withFocus()->nextStep()`), oblast do něj dodává
   `ConversionStatus::nextStep(?AreaFocus)`.
-- **Hlavní tlačítko detailu** u kroku 10 je **Otevřít oblast <název>**
+  U oblasti `settings` mluví rada o parametrech: `toDecide` →
+  „rozhodnout parametry (N)“ v Nastavení → Nastavení zdroje dat,
+  `toConvert` → Převést nastaví nerozhodnuté parametry a zbytek jsou
+  nálezy plánu.
+- **Hlavní tlačítko detailu** u kroku 11 je **Otevřít oblast <název>**
   (`open_viewer` do `imports.core.areas` na řádek oblasti) — tam jsou její
   akce. U rady Převést vše tlačítko není: akce je na zdroji.
 - **Nové hodnoty v hotové oblasti** (§ 6a) ukáže přehled i tab Kroky
@@ -762,6 +872,32 @@ nálezy“ a štítek nových hodnot.
 | Přehled | stav kroku, způsob a kdo a kdy ho zvolil, cílová tabulka, volitelnost, mapa a čas její obnovy, kdy byla oblast převedená, kdo a kdy ji označil Hotovo; upozornění (zdroj dat nemá právě jeden otevřený zdroj, krok čeká na předchozí, nové hodnoty v hotové oblasti, hotová oblast k převedení — s konfliktem rada odemknout —, nálezy, které Převést nevyřeší, o položkách rozhoduje první převáděný rok, neaktuální mapa i u zamčené oblasti, konektor nemá mapu) |
 | Plán převodu | jen u oblasti ve způsobu `source` s aktuální mapou: souhrn počtů skupin, počty závislých záznamů po tabulkách a prvních 20 řádků každé neprázdné skupiny (klíč ve zdroji, název, poznámka — důvod konfliktu nebo blokace, měněné sloupce, klíč v cíli, u závislého řádku tabulka a klíč); řádky beze změny jen počtem |
 | akce | **Otevřít položky** (`open_viewer` na `imports.core.mapEntries` s filtrem mapy) a akce záznamu **Způsob**, **Převést**, **Hotovo**, **Odemknout** (§ 6a) |
+
+**Oblast `settings`** (D73) má detail po parametrech:
+
+- Přehled místo cílové tabulky a mapy vyjmenuje **parametry** oblasti;
+  akci Otevřít položky nemá.
+- Záložka **Plán převodu** je tabulka `ImportsViewerBase::settingsTable()`:
+  parametr — hodnota ze zdroje — hodnota ve zdroji dat — důvod konektoru —
+  co Převést udělá (Nastavit / Beze změny / Konflikt — zůstává, jak je /
+  Chybí / Neplatný návrh / Rozhodnout v Nastavení). Pod ní nálezy slovy —
+  týmiž větami jako výsledek Převést. Ve způsobu `manual` tabulka sloupce
+  návrhu a důvodu nemá.
+- **Návrhy jsou vidět dřív, než se zvolí způsob**: u nerozhodnuté oblasti
+  detail přečte, co by oblast dostala ze zdroje
+  (`SettingsDiffReader::fromSource()`), a řekne, že jde o náhled. Stav
+  plánu (seznam, tab Kroky, další krok) návrhy nerozhodnuté oblasti
+  nepočítá.
+- **Proč návrhy nejdou přečíst**, říká upozornění Přehledu větou pravidla
+  (`AreaRuleTexts`: zdroj parametry nenavrhuje / nejdou přečíst — načíst
+  nový snímek) a pod ním hláška čtení (který soubor). U oblasti plněné ze
+  zdroje je to varování, u nerozhodnuté informace.
+- Způsob `manual` s nerozhodnutým parametrem připomene, že se parametry
+  nastavují v Nastavení → Nastavení zdroje dat. Zamčená oblast s konfliktem
+  neradí odemknout, ale odkáže na plán převodu.
+- Názvy parametrů bere viewer z katalogu doplňku (`param.<klíč>`,
+  `ImportsViewerBase::parameterName()`); parametr, který katalog nezná, se
+  vypíše klíčem.
 
 Stav plánu čte viewer jednou na odpověď nad jediným otevřeným zdrojem
 (`ImportsViewerBase::planStatus()`); bez něj ukáže jen uložený způsob
@@ -821,8 +957,9 @@ Hotovo, **jiný rok zvolit nejde** — akce i formulář zdroje změnu odmítnou
 hotová…“); stejný rok projde a jen obnoví mapy.
 Akce se nabízí jen zdroji s konektorem a aktivním snímkem — co chybí, říká
 Další krok. Hlavní tlačítko detailu sleduje další krok: Úvodní nastavení,
-dokud rok není zvolený, potom Obnovit mapy a pak oblast, na které převod
-stojí.
+dokud rok není zvolený, potom Obnovit mapy, pak Převzít úvodní nastavení
+ze zdroje (má-li krok nerozhodnuté oblasti, které zdroj dodá — § 6a)
+a potom oblast, na které převod stojí.
 
 ### Stavový řádek — „Převod dat“ (D36, D42)
 
@@ -1046,6 +1183,9 @@ Začít znovu tak smaže cíl a postaví ho z rozhodnutí. Bez fáze `convert`
 vše.
 Záznamy, které převod nezaložil (ručně plněné oblasti, cíle akce `map` na
 řádky lidí), zpátky nevzniknou a seznam položek je ukáže červeně.
+**Parametry zdroje dat reset přežijí** (nastavení je v `keepOnReset`),
+takže oblast `settings` zůstává po Začít znovu vyrovnaná a fáze `convert`
+u ní nic nezapisuje (souhrn „<oblast>: set 0, unchanged N“).
 
 ## 9. Testy
 
@@ -1064,7 +1204,10 @@ Záznamy, které převod nezaložil (ručně plněné oblasti, cíle akce `map` 
   k převedení a počty položek
   (`Overview/NextStepTest`), položka
   stavového řádku (`Status/ConversionStatusProviderTest` — bez tabulek,
-  jeden a více zdrojů, akce jen správci), složení převodního můstku
+  jeden a více zdrojů, akce jen správci), plán oblasti `settings` ve všech
+  situacích obou způsobů (`Areas/SettingsDiffTest`) a pravidla návrhů
+  konektoru (`Connector/SettingsSourceRulesTest`), sdílený zápis parametrů
+  (`tests/Unit/Core/Settings/LayerCParameterWriterTest`), složení převodního můstku
   (`Bridge/BridgeComposerTest` — všechny akce a stavy, skupiny, kontroly,
   zobrazení `issues`), deklarace doplňku a shoda katalogů textů
   s fallbacky v PHP.
@@ -1095,7 +1238,16 @@ Záznamy, které převod nezaložil (ručně plněné oblasti, cíle akce `map` 
   `ConversionStatusItemTest` (položka stavového řádku: zamčený zdroj
   a zdroj po `raw-drop` ji nedrží), `AccountBridgeReportTest` (převodní
   můstek přes `ReportRunner`: součty roku a čtvrtletí, „založit“ po
-  schválení, kontroly, přeskočené zdroje, chyba jednoho zdroje, export)
+  schválení, kontroly, přeskočené zdroje, chyba jednoho zdroje, export),
+  `SettingsAreaTest` (oblast Parametry: návrhy z konfiguračního souboru
+  snímku proti nastavení, nálezy, způsoby, konektor bez návrhů
+  a nečitelný soubor), `SettingsConvertTest` (Převést nastaví nerozhodnuté
+  parametry, konflikt a neplatný návrh nechá být, druhý běh nic nezapíše),
+  `TakeSetupFromSourceTest` (krok jedním voláním, zamčené a jinak
+  rozhodnuté oblasti beze změny, odmítnutí bez prvního roku, nález jako
+  varování), `SettingsUiTest` (tabulka parametrů v detailu oblasti
+  a v tabu Kroky, náhled u nerozhodnuté oblasti, důvody nečitelných
+  návrhů, rada dalšího kroku)
   — nad syntetickým snímkem (`tests/Fixtures/raw/converter*.sql`)
   a konektorem `testSystem` z fixture modulu
   `tests/Fixtures/modules/test/importConnector`. Potřebují zdroj dat třídy
