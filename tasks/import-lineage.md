@@ -1,6 +1,6 @@
 # Task: Převod — jednotný původ záznamu v tabulkách
 
-**Stav:** hotovo — 2026-12-01, #185 D70, D77 (etapa 2); `ds-upgrade` ověřen na dev serveru nad volným zdrojem dat se starým schématem (`vlm9-y…`): první běh přejmenoval a smazal staré sloupce a indexy, druhý nic; zbývá nasazení a reset zdrojů dat (člověk)
+**Stav:** hotovo — 2026-12-01, #185 D70, D77 (etapa 2); `ds-upgrade` ověřen na dev serveru nad volným zdrojem dat se starým schématem (`vlm9-y…`): první běh přejmenoval a smazal staré sloupce a indexy, druhý nic; 2026-12-02 na zdroji převodu `54dw-o…` (`realCopy`) `ds-upgrade` a Začít znovu: dvojice a index `idx_source` v devíti tabulkách (unikátní u Odeslané pošty), Odchozí pošta `origin_*`, `import_ref`, `source_imported_at` ani `source_module` ve schématu nejsou; ostatní zdroje dat se resetují podle potřeby (D77)
 
 **Issue:** #185 (D70, D71, D72, D75, D77)
 
