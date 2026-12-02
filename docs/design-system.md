@@ -2240,7 +2240,7 @@ obsahu) popisuje `docs/frontend.md`; tady je vzhled.
   `docs/edit-forms.md` §4.5–4.6.
 - **Obecný detail i doklad kreslí tytéž komponenty**: jednoduché bloky
   (`properties`, `table`, `heading`, `composite`, `notice`, `badges`,
-  `empty`, `text`, `code`, `hint`) kreslí sdílená
+  `empty`, `text`, `code`, `hint`, `markdown`) kreslí sdílená
   `components/content/ContentBlock.svelte` (#150 D83) — v detailu
   (`ViewerDetail.svelte`, který jí snippetem dodává bloky vázané na viewer)
   i ve formuláři (prvek `content`); `ViewerDetail.svelte` (Odeslaná pošta),

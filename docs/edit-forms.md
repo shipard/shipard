@@ -175,7 +175,15 @@ Povolené typy: `input`, `select`, `multiselect`, `lookup`, `multilookup`, `sepa
 }
 ```
 
-`input_type` určuje typ UI komponenty: `text` (výchozí), `email`, `tel`, `url`, `password`, `number`, `date`, `datetime`, `time`, `textarea`, `checkbox`. Odvozuje se automaticky z DB typu sloupce.
+`input_type` určuje typ UI komponenty: `text` (výchozí), `email`, `tel`, `url`, `password`, `number`, `date`, `datetime`, `time`, `textarea`, `markdown`, `checkbox`. Odvozuje se automaticky z DB typu sloupce.
+
+**`markdown`** (#192 D13) je editor formátovaného textu — hodnota pole je
+Markdown (`docs/markdown.md`). Odvodí se pro sloupec s atributem `format`
+(`docs/table-definitions.md` § 6); sloupec `text` / `longtext` bez něj dál
+dává `textarea`. Prvek smí nést `template: true` (značky Twig beze změny
+a zvýrazněné, D16) — příznak se **nenastavuje ve formuláři**, bere se ze
+sloupce s `format: markdownTemplate`, a to i když typ prvku zapsal formulář
+výslovně. Editor je blok přes celou šířku pole, do skupiny `inline` nesmí.
 
 Hodnota je validována v konstruktoru `FormElement` proti whitelistu — neplatný řetězec (např. `datetime-local`) vyhodí `InvalidArgumentException`. Platí pro PHP builder i pro JSONC (`JsoncFormLoader` předává hodnotu do stejného konstruktoru, whitelist se aplikuje automaticky).
 
@@ -188,6 +196,7 @@ Hodnota je validována v konstruktoru `FormElement` proti whitelistu — neplatn
 | `read_only` | false | Disabled input |
 | `triggers` | null | `"reload"` = při změně spustit recalculate |
 | `input_type` | derived | Typ UI komponenty |
+| `template` | false | Jen `input_type: markdown`: text je šablona Twig. Na drát jen když platí |
 
 **Checkbox je výjimka:** vykresluje se přes obě grid kolony (label + input) jako `<label><Checkbox/></label>`, kde text je popis vedle boxu. Externí label se v gridu nevykresluje.
 
@@ -317,6 +326,7 @@ Povolené jsou jen typy sdílené komponenty (`DetailContent::SHARED_TYPES`):
 |---|---|
 | `hint` `{text}` | nápověda — odstavec body šedě, bez tučného (D84); Registrace DPH, Podání DPH |
 | `text` `{text}` | prostý text — pokladna pokladního dokladu |
+| `markdown` `{text, template?}` | formátovaný text ze zdroje v Markdownu (#192 D9) — kreslí ho frontend stejným parserem jako editor |
 | `notice` `{tone, title?, text? \| items?}` | hláška — řada bez pokladny (`warning`) |
 | `properties` `{groups[]}` | popisek–hodnota — souhrn AI funkce |
 | `empty` `{text}` | prázdný stav — doklad bez rekapitulace DPH |
@@ -1077,6 +1087,7 @@ $tab = $this->tab('basic', 'Základní údaje')
 |--------|-------------|--------|
 | `input` | text varianty | `char`, `varchar` |
 | `textarea` | `textarea` | `text`, `longtext` |
+| `markdown` | `markdown` | `text`, `longtext` s atributem `format` |
 | `date` | `date` | `date` |
 | `datetime` | `datetime` | `datetime` |
 | `time` | `time` | `time` |
@@ -1103,6 +1114,7 @@ $col->input(string $column, ?string $label = null, bool $required = false,
     ?string $placeholder = null, ?string $hint = null, ?string $inputType = null): static;
 
 $col->textarea(string $column, ?string $label = null, ...): static;
+$col->markdown(string $column, ?string $label = null, ...): static;  // template ze sloupce
 $col->date($column, ...);  $col->datetime($column, ...);  $col->time($column, ...);
 $col->number($column, ...);  $col->checkbox($column, ...);
 
@@ -1195,7 +1207,7 @@ JSONC source používá **camelCase** klíče (`titleNew`, `readOnly`, `inputTyp
 }
 ```
 
-Labely a typy inputů se doplní z TableDefinition pokud chybí. `options` u `select` se auto-resolují z `cfgItem` sloupce.
+Labely a typy inputů se doplní z TableDefinition pokud chybí. `options` u `select` se auto-resolují z `cfgItem` sloupce. Sloupec s atributem `format` dostane `inputType: "markdown"`; režim šablony (`template`) jde vždy ze sloupce.
 
 **`"optional": true`** na elementu: pokud tabulka na daném DS sloupec nemá,
 loader element vynechá (místo pole bez labelu a typu). Používá se pro
@@ -1698,7 +1710,7 @@ v Document rodiče; `FormController` o tabulkách řádků nic neví.
 | `ModuleFormTabs` | Sběr záložek z modulů pro `FormController`: pořadí, kontrola prvků, prefix id, izolace poskytovatele (kap. 27) |
 | `FormDefinition` | Datová třída; `toArray()` → snake_case JSON |
 | `FormTab` | Datová třída |
-| `FormElement` | Datová třída; `input_type`, `hidden`, `triggers`; `blocks` prvku `content` (validace typů bloků, §4.5) |
+| `FormElement` | Datová třída; `input_type`, `hidden`, `triggers`; `template` editoru Markdownu (§4.1); `blocks` prvku `content` (validace typů bloků, §4.5) |
 | `MultiLookupBinding` | Vazba prvku `multilookup` na child tabulku rodiče: odvození odkazového sloupce a pořadí, převod seznam id ↔ řádky (§4.7b) |
 | `FormRegistry` | Registr PHP tříd formulářů; podporuje per-table polymorfismus přes `typeColumn` + `classes` + `defaultClass` (`createForm($table, $data, ...)`) — viz kap. 23 |
 | `FormController` | HTTP controller; volá `createForm($table, $data, ...)` ve všech metodách (`resolveFormDefinition`, `recalculate`, `enrichHeaderInfo`, `resolveSubtableContext` pro `subtable` / `subtableMove`) |

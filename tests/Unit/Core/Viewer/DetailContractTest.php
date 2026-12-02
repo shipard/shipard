@@ -145,6 +145,8 @@ class DetailContractTest extends TestCase
         $this->assertSame([], array_values(array_diff(DetailContent::SHARED_TYPES, DetailContent::TYPES)));
         $this->assertSame(array_values(array_unique(DetailContent::SHARED_TYPES)), DetailContent::SHARED_TYPES);
         $this->assertContains('hint', DetailContent::SHARED_TYPES);
+        // Formátovaný text (#192 D9) kreslí sdílená komponenta — detail i formulář.
+        $this->assertContains('markdown', DetailContent::SHARED_TYPES);
         foreach (['untrusted-html', 'attachment-grid', 'attachments', 'failure', 'proposal', 'document'] as $viewerType) {
             $this->assertNotContains($viewerType, DetailContent::SHARED_TYPES);
         }

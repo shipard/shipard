@@ -1355,7 +1355,7 @@ obecné varianty (`neutral`, `primary`, `success`, `warning`,
 
 **Sdílená komponenta bloků** (#150 D83): jednoduché typy — `properties`,
 `table`, `heading`, `composite`, `notice`, `badges`, `empty`, `text`, `code`,
-`hint` (`DetailContent::SHARED_TYPES`) — kreslí
+`hint`, `markdown` (`DetailContent::SHARED_TYPES`) — kreslí
 `components/content/ContentBlock.svelte`, tatáž pro detail i pro prvek
 formuláře `content` (`docs/edit-forms.md` §4.5). `ViewerDetail` jí snippetem
 `other` dodává typy vázané na viewer (`untrusted-html`, `failure`,
@@ -1372,6 +1372,7 @@ Typy obsahu:
 | `badges` | řada štítků `{items: [{label, style}]}` — tytéž styly jako `detail.badges`, kreslí `Badge`; stav zaúčtování (warning / success / danger) |
 | `empty` | prázdný stav tabu `{text}` — odstavec body šedě; text z katalogu `*.viewerDetailLabels` sekce `texts` přes `TableViewer::detailText()` (cs + en), ne natvrdo v PHP |
 | `text` | prostý text `{text}` — odstavec body, zalomení z obsahu zůstávají (`white-space: pre-wrap`), dlouhé řetězce se lámou; tělo došlé pošty bez HTML, odeslaná pošta, AI shrnutí Spisovny. Čistý text bez `htmlspecialchars` — frontend ho vkládá jako text |
+| `markdown` | formátovaný text `{text, template?}` (#192 D9) — `text` je zdroj v Markdownu, ne HTML; kreslí ho `ui/MarkdownView.svelte` stejným parserem jako editor, bez `{@html}` (`docs/markdown.md`). `template: true` = text je šablona Twig: značky `{{ … }}`, `{% … %}`, `{# … #}` se vypíšou beze změny a zvýrazní; texty tisků, tělo odeslané zprávy |
 | `hint` | nápověda `{text}` (#150 D84) — odstavec body šedě (`--shpd-color-text-secondary`), zalomení z textu, bez tučného zvýraznění; vysvětlující věta ve formuláři (prvek `content`), smí ji nést i detail |
 | `code` | strojový výpis `{text}` — `<pre>` neproporcionálním písmem (`--shpd-font-family-mono`), velikost meta, dlouhý řádek roluje v bloku; JSON akcí a kontextu upozornění |
 | `untrusted-html` | **jediné HTML v kontraktu** (#137 D30: typ `html` zanikl — backend HTML se vzhledem neposílá; seznam typů `Core\Viewer\Detail\DetailContent::TYPES` hlídají unit `DetailContractTest` a integrační `ViewerDetailContractTest`). HTML z nedůvěryhodného zdroje (tělo e-mailu); renderuje se v sandboxovaném `<iframe srcdoc>` bez `allow-scripts` (`SandboxedHtml.svelte`): izolace skriptů i CSS oběma směry, odkazy do nového tabu (`<base target="_blank">`, whitelist protokolů — `javascript:` apod. se zahazuje), odstranění `meta refresh`, auto-height dle obsahu. **Nikdy nerozšiřovat sandbox o `allow-scripts`** — s `allow-same-origin` by skript z e-mailu četl Bearer token z localStorage |

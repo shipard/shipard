@@ -138,6 +138,7 @@ class AutoFormBuilder
             label: $col->name,
             required: $this->isRequired($col),
             inputType: $this->deriveInputType($col),
+            template: $col->format === ColumnDefinition::FORMAT_MARKDOWN_TEMPLATE,
         );
     }
 
@@ -162,6 +163,10 @@ class AutoFormBuilder
 
     private function deriveInputType(ColumnDefinition $col): string
     {
+        // Sloupec s formátem Markdown (#192 D5) dostane editor.
+        if ($col->format !== null) {
+            return 'markdown';
+        }
         return match ($col->type) {
             'boolean'                                                  => 'checkbox',
             'date'                                                     => 'date',

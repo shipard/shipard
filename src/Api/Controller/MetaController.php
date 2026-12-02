@@ -117,6 +117,9 @@ class MetaController
 		if ($col->reference !== null) {
 			$out['reference'] = $col->reference;
 		}
+		if ($col->format !== null) {
+			$out['format'] = $col->format;
+		}
 
 		return $out;
 	}

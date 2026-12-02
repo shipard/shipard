@@ -194,6 +194,42 @@ class JsoncFormLoaderTest extends TestCase
         $this->assertSame('textarea', $els[2]->inputType);
     }
 
+    public function testColumnFormatGivesMarkdownEditor(): void
+    {
+        $path = $this->writeJsonc(<<<JSON
+        {
+            "tabs": [{
+                "id": "basic", "label": "B",
+                "sections": [{"columns": [{"elements": [
+                    {"type": "input", "column": "body"},
+                    {"type": "input", "column": "template"},
+                    {"type": "input", "column": "template", "inputType": "textarea"},
+                    {"type": "input", "column": "template", "inputType": "markdown"},
+                    {"type": "input", "column": "note", "inputType": "markdown"}
+                ]}]}]
+            }]
+        }
+        JSON);
+
+        $def = (new JsoncFormLoader())->load(
+            jsonPath: $path,
+            tableDef: $this->makeTableDef([
+                ['id' => 'body',     'name' => 'Body',     'type' => 'text', 'format' => 'markdown'],
+                ['id' => 'template', 'name' => 'Template', 'type' => 'text', 'format' => 'markdownTemplate'],
+                ['id' => 'note',     'name' => 'Note',     'type' => 'text'],
+            ]),
+        );
+
+        $els = $def->tabs[0]->sections[0]->columns[0]->elements;
+        $this->assertSame(['markdown', false], [$els[0]->inputType, $els[0]->template]);
+        $this->assertSame(['markdown', true], [$els[1]->inputType, $els[1]->template]);
+        // Výslovný typ v JSONC má přednost — obyčejné pole šablonu nenese.
+        $this->assertSame(['textarea', false], [$els[2]->inputType, $els[2]->template]);
+        // Režim šablony říká sloupec, i když typ prvku zapsal formulář.
+        $this->assertSame(['markdown', true], [$els[3]->inputType, $els[3]->template]);
+        $this->assertSame(['markdown', false], [$els[4]->inputType, $els[4]->template]);
+    }
+
     public function testAutoResolvesSelectOptionsFromCfgItem(): void
     {
         $path = $this->writeJsonc(<<<JSON

@@ -184,6 +184,26 @@ class AutoFormBuilderTest extends TestCase
         $this->assertSame('checkbox', $byCol['active']->inputType);
     }
 
+    public function testColumnFormatGivesMarkdownEditor(): void
+    {
+        $def = $this->makeTableDef([
+            ['id' => 'body',     'name' => 'B', 'type' => 'text', 'format' => 'markdown'],
+            ['id' => 'template', 'name' => 'T', 'type' => 'longtext', 'format' => 'markdownTemplate'],
+            ['id' => 'notes',    'name' => 'N', 'type' => 'text'],
+        ]);
+        $byCol = [];
+        foreach ($this->elementsOf((new AutoFormBuilder())->build($def)->tabs[0]) as $el) {
+            $byCol[$el->column] = $el;
+        }
+
+        $this->assertSame('markdown', $byCol['body']->inputType);
+        $this->assertFalse($byCol['body']->template);
+        $this->assertSame('markdown', $byCol['template']->inputType);
+        $this->assertTrue($byCol['template']->template);
+        $this->assertSame('textarea', $byCol['notes']->inputType);
+        $this->assertFalse($byCol['notes']->template);
+    }
+
     public function testEnumIntBecomesSelectWithOptions(): void
     {
         $def = $this->makeTableDef([
