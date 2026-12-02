@@ -408,6 +408,69 @@ class ImportOverviewTest extends ImportMapsTestCase
         $this->assertContains($text, array_column($this->blocks($this->tab($area, 'overview'), 'notice'), 'text'));
     }
 
+    public function testDoneAreasToConvertAreAdvised(): void
+    {
+        // Po Začít znovu: rozhodnutí oblastí zůstala zamčená, cíl je prázdný (#185 D72).
+        $this->loadSnapshot();
+        $this->chooseYear('2023', '2023-01-01');
+        $this->refresher()->refresh($this->code);
+        $this->ensureAreas();
+        $this->setMode(self::FY, AreaMode::Manual);
+        $this->lockArea(self::FY);
+        $this->setMode(self::AC, AreaMode::Source);
+        $this->updateEntries(self::AC, ['state' => 'approved']);
+        $this->lockArea(self::AC);
+
+        // Jedna taková oblast: Převést u ní.
+        $step = $this->nextStep();
+        $this->assertSame(['info', 'Další krok: Účetní rozvrh — Účty: Převést'], [$step['tone'], $step['title']]);
+        $this->assertStringContainsString('Oblast je označená jako hotová, ale její záznamy neodpovídají rozhodnutím.', $step['text']);
+        $detail = $this->detail();
+        $this->assertSame('Otevřít oblast Účty', $detail['actions'][0]['label']);
+        $advice = 'Oblasti označené jako hotové, jejichž záznamy neodpovídají rozhodnutím: Účty. Spusť akci Převést vše — navazující kroky do té doby čekají.';
+        $this->assertContains($advice, array_column($this->blocks($this->tab($detail, 'steps'), 'notice'), 'text'));
+
+        // Viewer oblastí: stav varuje v seznamu i v detailu.
+        $viewer = $this->areasViewer();
+        $row = array_map($viewer->renderRow(...), $viewer->selectRows('účty', [], 0))[0];
+        $this->assertContains(['text' => 'Hotovo, k převedení', 'class' => 'warning'], $row['t2']);
+        $area = $this->areasViewer()->renderDetail((int) $this->area(self::AC)['id']);
+        $this->assertSame([['label' => 'Hotovo, k převedení', 'style' => 'edit']], $area['badges']);
+        $toConvert = 'Oblast je označená jako hotová, ale její záznamy neodpovídají rozhodnutím — spusť Převést. Rozhodnutí zůstávají zamčená.';
+        $this->assertContains($toConvert, array_column($this->blocks($this->tab($area, 'overview'), 'notice'), 'text'));
+
+        // Řádek lidí na místě převáděného účtu: Převést konflikt nevyřeší, oblast to řekne.
+        $this->targetAccount($this->account('501'));
+        $area = $this->areasViewer()->renderDetail((int) $this->area(self::AC)['id']);
+        $notices = array_column($this->blocks($this->tab($area, 'overview'), 'notice'), 'text');
+        $this->assertNotContains($toConvert, $notices);
+        $this->assertContains('Oblast je označená jako hotová, ale její záznamy neodpovídají rozhodnutím a konflikty (1) Převést nevyřeší — odemkni oblast a změň rozhodnutí.', $notices);
+
+        // Víc takových oblastí — i v kroku, který na převod předchozího čeká: Převést vše.
+        $this->setMode(self::BA, AreaMode::Source);
+        $this->updateEntries(self::BA, ['state' => 'approved', 'action' => 'create', 'proposed_by' => 'user']);
+        $this->lockArea(self::BA);
+        $step = $this->nextStep();
+        $this->assertSame(['info', 'Další krok: Převést vše (oblastí: 2)'], [$step['tone'], $step['title']]);
+        $this->assertStringContainsString('Spusť akci Převést vše', $step['text']);
+        $detail = $this->detail();
+        $this->assertSame([], $detail['actions'] ?? []);
+        $this->assertContains(
+            'Oblasti označené jako hotové, jejichž záznamy neodpovídají rozhodnutím: Účty, Bankovní účty. Spusť akci Převést vše — navazující kroky do té doby čekají.',
+            array_column($this->blocks($this->tab($detail, 'steps'), 'notice'), 'text'),
+        );
+
+        // Neaktuální mapa zamčené oblasti má přednost: nejdřív Obnovit mapy, a oblast to říká také.
+        $this->db->updateWhere(MapStore::MAPS, ['refreshed_at' => new \DateTimeImmutable('2000-01-01 00:00:00')], '[source] = %i', $this->sourceId());
+        $this->assertSame('Další krok: obnovit mapy', $this->nextStep()['title']);
+        $area = $this->areasViewer()->renderDetail((int) $this->area(self::AC)['id']);
+        $this->assertSame([['label' => 'Neaktuální mapa', 'style' => 'cancelled']], $area['badges']);
+        $this->assertCount(1, array_filter(
+            array_column($this->blocks($this->tab($area, 'overview'), 'notice'), 'text'),
+            static fn (string $text): bool => str_contains($text, 'obnov mapy zdroje'),
+        ));
+    }
+
     public function testBlockingStepsComeFirst(): void
     {
         $this->loadSnapshot();

@@ -150,7 +150,22 @@ final readonly class PlanStatus
             state: $area->state,
             recordId: isset($area->row['id']) ? (int) $area->row['id'] : null,
             toDecide: $area->toDecide(),
+            lockedToConvert: count($this->lockedToConvert()),
         );
+    }
+
+    /**
+     * Zamčené oblasti, jejichž cíl neodpovídá rozhodnutím — celý plán,
+     * i kroky, které na převod předchozích teprve čekají (D72).
+     *
+     * @return list<AreaStatus>
+     */
+    public function lockedToConvert(): array
+    {
+        return array_values(array_filter(
+            $this->areas(),
+            static fn (AreaStatus $area): bool => $area->state === AreaState::LockedToConvert,
+        ));
     }
 
     public function isDone(): bool

@@ -36,9 +36,9 @@ class NextStepTest extends TestCase
     }
 
     /** Oblast, na které převod stojí, v daném stavu. */
-    private static function focus(AreaState $state, int $toDecide = 0): AreaFocus
+    private static function focus(AreaState $state, int $toDecide = 0, int $lockedToConvert = 0): AreaFocus
     {
-        return new AreaFocus('Chart of accounts', 'accounts', 'Accounts', $state, 7, $toDecide);
+        return new AreaFocus('Chart of accounts', 'accounts', 'Accounts', $state, 7, $toDecide, $lockedToConvert);
     }
 
     /** @return iterable<string, array{array<string, mixed>, NextStep}> */
@@ -57,6 +57,11 @@ class NextStepTest extends TestCase
         yield 'oblast s neaktuální mapou' => [['focus' => self::focus(AreaState::Stale)], NextStep::RefreshMaps];
         yield 'oblast s položkami k rozhodnutí' => [['focus' => self::focus(AreaState::ToDecide, 3)], NextStep::DecideArea];
         yield 'oblast k převedení' => [['focus' => self::focus(AreaState::ToConvert)], NextStep::ConvertArea];
+        // Hotová oblast, kterou je třeba znovu převést (D72): jedna = Převést u ní, víc = Převést vše.
+        yield 'jedna hotová oblast k převedení' => [['focus' => self::focus(AreaState::LockedToConvert, 0, 1)], NextStep::ConvertArea];
+        yield 'víc hotových oblastí k převedení' => [['focus' => self::focus(AreaState::LockedToConvert, 0, 3)], NextStep::ConvertAll];
+        // Nezamčená oblast k převedení radí Převést u ní, i když jinde čekají hotové oblasti.
+        yield 'oblast k převedení vedle hotových k převedení' => [['focus' => self::focus(AreaState::ToConvert, 0, 2)], NextStep::ConvertArea];
         yield 'připravená oblast' => [['focus' => self::focus(AreaState::Ready)], NextStep::LockArea];
         // Položky map samy další krok neurčují — říká ho oblast plánu.
         yield 'nezmapované položky bez oblasti' => [['unmapped' => 2], NextStep::Done];
@@ -94,6 +99,15 @@ class NextStepTest extends TestCase
             $state[$condition] = true;
         }
         $this->assertSame(NextStep::DecideArea, self::state($state)->nextStep());
+    }
+
+    public function testConvertAllIsAnOrdinaryStepOfThePlan(): void
+    {
+        $this->assertSame('info', NextStep::ConvertAll->tone());
+        // Podmínky před oblastí platí dál — nejdřív mapy, pak Převést vše.
+        $focus = self::focus(AreaState::LockedToConvert, 0, 2);
+        $this->assertSame(NextStep::RefreshMaps, self::state(['mapsCurrent' => false, 'focus' => $focus])->nextStep());
+        $this->assertSame(NextStep::SourceLocked, self::state(['sourceLocked' => true, 'focus' => $focus])->nextStep());
     }
 
     public function testLockedSourceEndsTheConversion(): void
@@ -149,7 +163,7 @@ class NextStepTest extends TestCase
     public function testBlockingStepsWarnAndTheLastOneIsASuccess(): void
     {
         $this->assertSame(
-            ['info', 'warning', 'warning', 'info', 'warning', 'warning', 'warning', 'info', 'info', 'info', 'info', 'info', 'info', 'success'],
+            ['info', 'warning', 'warning', 'info', 'warning', 'warning', 'warning', 'info', 'info', 'info', 'info', 'info', 'info', 'info', 'success'],
             array_map(static fn (NextStep $step): string => $step->tone(), NextStep::cases()),
         );
     }

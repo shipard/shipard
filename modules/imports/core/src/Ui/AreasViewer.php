@@ -9,6 +9,7 @@ use Shipard\Module\Imports\Core\Areas\AreaDiff;
 use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Areas\AreaDiffItem;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
+use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
@@ -21,7 +22,9 @@ use Shipard\Module\Imports\Core\Areas\StepStatus;
  * oblasti plánu kroků v pořadí plánu se způsobem plnění a stavem. Detail
  * oblasti je místo, kde se s ní pracuje — akce **Způsob**, **Převést**,
  * **Hotovo** a **Odemknout** (`recordActions`) a **plán převodu**: co
- * Převést v cílové tabulce udělá, po skupinách s prvními řádky.
+ * Převést v cílové tabulce udělá, po skupinách s prvními řádky. Hotová
+ * oblast, jejíž cíl neodpovídá rozhodnutím (`lockedToConvert`, D72), varuje
+ * v seznamu i v detailu a Převést se u ní nabízí dál.
  *
  * Stav oblasti se dopočítává nad otevřeným zdrojem převodu
  * ({@see PlanStatus}); bez něj viewer ukáže jen uložený způsob a zámek.
@@ -84,7 +87,11 @@ class AreasViewer extends ImportsViewerBase
         $t3 = '';
         if ($status !== null) {
             $stateStyle = $this->enumStyle(self::AREA_STATES_CFG_ITEM, $status->state->value);
-            $t2[] = ['text' => $this->enumLabel(self::AREA_STATES_CFG_ITEM, $status->state->value), 'class' => $this->rowStateClass($stateStyle)];
+            $t2[] = [
+                'text'  => $this->enumLabel(self::AREA_STATES_CFG_ITEM, $status->state->value),
+                // Hotová oblast, kterou je třeba znovu převést, v seznamu varuje.
+                'class' => $status->state === AreaState::LockedToConvert ? 'warning' : $this->rowStateClass($stateStyle),
+            ];
             if ($status->hasNewValues()) {
                 $t2[] = ['text' => $this->text('area.newValues', 'new values: {count}', ['count' => $this->count($status->toDecide())]), 'class' => 'warning'];
             }
@@ -236,7 +243,20 @@ class AreasViewer extends ImportsViewerBase
                 ['area' => $status->area->name, 'count' => $this->count($status->toDecide())],
             )];
         }
-        if (!$status->locked && $status->mode === AreaMode::Source && $status->stale) {
+        if ($status->state === AreaState::LockedToConvert) {
+            $conflicts = $status->diff?->count(AreaDiffGroup::Conflict) ?? 0;
+            $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $conflicts > 0
+                ? $this->text(
+                    'area.lockedConflicts',
+                    'The area is marked as done, but its records do not match its decisions and Convert cannot settle the conflicts ({count}) — unlock the area and change the decisions.',
+                    ['count' => $this->count($conflicts)],
+                )
+                : $this->text(
+                    'area.lockedToConvert',
+                    'The area is marked as done, but its records do not match its decisions — run Convert. The decisions stay locked.',
+                )];
+        }
+        if ($status->mode === AreaMode::Source && $status->stale) {
             $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
                 'area.staleMap',
                 'The map of the area is not refreshed for the active snapshot and the converted period — refresh the maps of the source.',

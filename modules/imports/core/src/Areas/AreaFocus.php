@@ -14,6 +14,9 @@ final readonly class AreaFocus
     /**
      * @param int|null $recordId id řádku evidence oblasti — cíl odkazu na oblast
      * @param int $toDecide kolik položek mapy oblasti čeká na rozhodnutí
+     * @param int $lockedToConvert kolik oblastí celého plánu je zamčených
+     *        s cílem, který neodpovídá rozhodnutím (po Začít znovu) — víc
+     *        než jedna znamená radu Převést vše
      */
     public function __construct(
         public string $stepName,
@@ -22,6 +25,7 @@ final readonly class AreaFocus
         public AreaState $state,
         public ?int $recordId = null,
         public int $toDecide = 0,
+        public int $lockedToConvert = 0,
     ) {
     }
 }

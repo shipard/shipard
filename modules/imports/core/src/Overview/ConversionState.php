@@ -84,7 +84,9 @@ final readonly class ConversionState
                 // Oblast ze zdroje bez mapy nebo s neaktuální mapou.
                 AreaState::Stale => NextStep::RefreshMaps,
                 AreaState::ToDecide => NextStep::DecideArea,
-                AreaState::ToConvert, AreaState::LockedToConvert => NextStep::ConvertArea,
+                AreaState::ToConvert => NextStep::ConvertArea,
+                // Po Začít znovu: jednu oblast převede Převést u ní, víc Převést vše.
+                AreaState::LockedToConvert => $this->focus->lockedToConvert > 1 ? NextStep::ConvertAll : NextStep::ConvertArea,
                 AreaState::Ready, AreaState::Done => NextStep::LockArea,
             },
         };

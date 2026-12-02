@@ -11,7 +11,8 @@ namespace Shipard\Module\Imports\Core\Overview;
  * (D61, D72): běžící úloha jakéhokoli druhu, nedokončené Začít znovu
  * a selhané nebo přerušené poslední načtení snímku. Za obnovou map jde
  * plán kroků (D66, task U9): rada pro první nedokončenou oblast prvního
- * odemčeného kroku.
+ * odemčeného kroku. Stojí-li převod na hotové oblasti, kterou je třeba
+ * znovu převést, a takových je v plánu víc, radí Převést vše (D72).
  */
 enum NextStep: string
 {
@@ -39,6 +40,8 @@ enum NextStep: string
     case DecideArea = 'decideArea';
     /** Cíl oblasti neodpovídá rozhodnutím — Převést. */
     case ConvertArea = 'convertArea';
+    /** Víc hotových oblastí má cíl, který neodpovídá rozhodnutím (po Začít znovu) — Převést vše. */
+    case ConvertAll = 'convertAll';
     /** Oblast je převedená — označit Hotovo. */
     case LockArea = 'lockArea';
     /** Všechny kroky plánu jsou hotové. */

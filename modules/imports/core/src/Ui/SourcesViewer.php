@@ -9,6 +9,7 @@ use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Viewer\Detail\DetailHeader;
 use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Areas\AreaFocus;
+use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\PlanStatus;
 use Shipard\Module\Imports\Core\Jobs\Job;
@@ -385,7 +386,13 @@ class SourcesViewer extends ImportsViewerBase
             ],
             NextStep::ConvertArea => [
                 'title' => $this->text('nextStep.convertArea.title', 'Next step: {step} — {area}: Convert', $area),
-                'text'  => $this->text('nextStep.convertArea.text', 'The records of the area do not match the decisions of its map. Open the area and run the action Convert, or Convert all here.'),
+                'text'  => $focus?->state === AreaState::LockedToConvert
+                    ? $this->text('nextStep.convertLocked.text', 'The area is marked as done, but its records do not match its decisions. Open the area and run the action Convert. If it reports a conflict, unlock the area and change the decisions.')
+                    : $this->text('nextStep.convertArea.text', 'The records of the area do not match the decisions of its map. Open the area and run the action Convert, or Convert all here.'),
+            ],
+            NextStep::ConvertAll => [
+                'title' => $this->text('nextStep.convertAll.title', 'Next step: Convert all ({count} areas)', ['count' => $this->count((int) $focus?->lockedToConvert)]),
+                'text'  => $this->text('nextStep.convertAll.text', 'The areas marked as done hold decisions, but their records are missing in the data source or do not match them. Run the action Convert all — it builds the records step by step from the decisions.'),
             ],
             NextStep::LockArea => [
                 'title' => $this->text('nextStep.lockArea.title', 'Next step: {step} — {area}: mark as Done', $area),
@@ -399,14 +406,23 @@ class SourcesViewer extends ImportsViewerBase
     }
 
     /**
-     * Zamčená oblast, které nový snímek přinesl hodnoty k rozhodnutí —
-     * zůstává hotová, přehled na ně upozorní (U7).
+     * Upozornění tabu Kroky k hotovým oblastem: cíl neodpovídá rozhodnutím
+     * (po Začít znovu, D72) a nový snímek přinesl hodnoty k rozhodnutí —
+     * oblast zůstává hotová, přehled na ně upozorní (U7).
      *
      * @return list<array<string, mixed>>
      */
     private function newValuesNotices(PlanStatus $plan): array
     {
         $notices = [];
+        $toConvert = $plan->lockedToConvert();
+        if ($toConvert !== []) {
+            $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
+                'notice.lockedToConvert',
+                'Areas marked as done whose records do not match their decisions: {areas}. Run the action Convert all — the following steps wait until then.',
+                ['areas' => implode(', ', array_map(static fn (AreaStatus $area): string => $area->area->name, $toConvert))],
+            )];
+        }
         foreach ($plan->areas() as $area) {
             if ($area->hasNewValues()) {
                 $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
