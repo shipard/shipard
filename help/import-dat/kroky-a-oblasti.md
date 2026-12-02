@@ -1,7 +1,7 @@
 ---
 title: Kroky a oblasti převodu
-summary: Jak projít převod z jiného systému krok za krokem — u každé oblasti zvolit způsob plnění, rozhodnout položky mapy, akcí Převést založit záznamy ve zdroji dat a oblast označit jako hotovou; jak jedním tlačítkem převzít úvodní nastavení ze zdroje a jak převod nastaví první měsíc fiskálního roku, domácí měnu a agendu DPH; proč se fiskální roky neschvalují po položkách a vznikají i s měsíci; co dělat s konfliktem, s nálezem (měsíc, který ve zdroji zmizel, rok, který nejde založit), s novými hodnotami po novém snímku a jak oblast odemknout.
-keywords: [kroky převodu, oblasti převodu, plán převodu, další krok, způsob oblasti, zvolit způsob, ze zdroje, ručně, nepřevádí se, nerozhodnuto, převést, převést znovu, převést vše, hotovo, označit hotovo, odemknout oblast, zamčená oblast, oblast je označená jako hotová, položky jen ke čtení, k rozhodnutí, k převedení, hotovo k převedení, hotová oblast k převedení, záznamy neodpovídají rozhodnutím, připraveno, neaktuální mapa, čeká na předchozí kroky, založit, aktualizovat, archivovat, obnovit, konflikty, klíč drží jiný záznam, nové hodnoty ve snímku, nálezy, závislé záznamy, blokováno, záznam nejde založit, chybí ve zdroji, fiskální měsíce, měsíce roku, první převáděný rok, o převodu roků rozhoduje první převáděný rok, rok nejde změnit, úvodní nastavení, převzít úvodní nastavení ze zdroje, parametry zdroje dat, první měsíc fiskálního roku, začátek fiskálního roku, domácí měna, agenda DPH, hodnota ze zdroje, hodnota ve zdroji dat, nastavit, rozhodnout v nastavení, parametr je už rozhodnutý, neplatný návrh, zdroj nic nenavrhuje, účetní rozvrh, číselníky, fiskální roky, účty, bankovní účty, střediska, založit v cíli, záznam se nezaložil, import dat, převod dat, převod z jiného systému, zdroje převodu, položky map]
+summary: Jak projít převod z jiného systému krok za krokem — u každé oblasti zvolit způsob plnění, rozhodnout položky mapy, akcí Převést založit záznamy ve zdroji dat a oblast označit jako hotovou; jak jedním tlačítkem převzít úvodní nastavení ze zdroje včetně schválení návrhů a jak převod nastaví první měsíc fiskálního roku, domácí měnu a agendu DPH; jak převod založí vlastní firmu s adresami a registrace DPH a co dělat, když zdroj dat vlastní firmu už má; co znamená, že zdroj navrhuje způsob oblasti; proč se fiskální roky neschvalují po položkách a vznikají i s měsíci; co dělat s konfliktem, s nálezem (měsíc, který ve zdroji zmizel, rok, který nejde založit), s novými hodnotami po novém snímku a jak oblast odemknout.
+keywords: [kroky převodu, oblasti převodu, plán převodu, další krok, způsob oblasti, zvolit způsob, ze zdroje, ručně, nepřevádí se, nerozhodnuto, převést, převést znovu, převést vše, hotovo, označit hotovo, odemknout oblast, zamčená oblast, oblast je označená jako hotová, položky jen ke čtení, k rozhodnutí, k převedení, hotovo k převedení, hotová oblast k převedení, záznamy neodpovídají rozhodnutím, připraveno, neaktuální mapa, čeká na předchozí kroky, založit, aktualizovat, archivovat, obnovit, konflikty, klíč drží jiný záznam, nové hodnoty ve snímku, nálezy, závislé záznamy, blokováno, záznam nejde založit, chybí ve zdroji, fiskální měsíce, měsíce roku, první převáděný rok, o převodu roků rozhoduje první převáděný rok, rok nejde změnit, úvodní nastavení, převzít úvodní nastavení ze zdroje, parametry zdroje dat, první měsíc fiskálního roku, začátek fiskálního roku, domácí měna, agenda DPH, vlastní firma, vlastní osoba, adresy vlastní firmy, sídlo, registrace DPH, schválených návrhů, schválí se návrhy jejich map, zdroj navrhuje způsob, návrh způsobu, poslední Převést nic nezapsal, záznam nejde založit, vlastní firma už existuje, hodnota ze zdroje, hodnota ve zdroji dat, nastavit, rozhodnout v nastavení, parametr je už rozhodnutý, neplatný návrh, zdroj nic nenavrhuje, účetní rozvrh, číselníky, fiskální roky, účty, bankovní účty, střediska, založit v cíli, záznam se nezaložil, import dat, převod dat, převod z jiného systému, zdroje převodu, položky map]
 related: [import-dat/nacteni-snimku.md, import-dat/prevodni-mustek.md, import-dat/zacit-znovu.md, co-shipard-umi.md, co-dnes-nejde.md, doplnky.md]
 modules: [imports.core]
 ---
@@ -29,7 +29,7 @@ rozhodnout položky (597)**.
 
 | Krok | Oblasti |
 |---|---|
-| **Úvodní nastavení** | **Parametry zdroje dat**, **Fiskální roky** |
+| **Úvodní nastavení** | **Parametry zdroje dat**, **Fiskální roky**, **Vlastní firma**, **Registrace DPH** |
 | **Účetní rozvrh** | **Účty** |
 | **Číselníky** | **Bankovní účty**, **Střediska** |
 
@@ -50,6 +50,11 @@ Kroky a stav jejich oblastí vidíš v detailu zdroje převodu v záložce
    - **Ručně** — tabulku plníš sám a převod do ní nezapisuje,
    - **Nepřevádí se** — oblast se vynechá. Nabízí se jen u oblasti, bez
      které se převod obejde (**Střediska**).
+
+   U takové oblasti může původní systém způsob **navrhnout** — například
+   **Nepřevádí se**, když střediska v převáděném období nenese žádný
+   doklad. Návrh je v okně předvybraný a pod výběrem je napsáno **Zdroj
+   navrhuje: …** s důvodem. Je to jen rada: platí, co uložíš.
 
    Potvrď tlačítkem **Uložit**.
 3. **Rozhodni položky mapy.** Oblast plněná ze zdroje má stav
@@ -82,12 +87,19 @@ zdroje je tlačítko **Převzít úvodní nastavení ze zdroje**.
 1. Nejdřív akcí **Úvodní nastavení** zvol **První převáděný rok** — bez
    něj tlačítko odpoví *Není zvolený první převáděný rok*.
 2. Klikni na **Převzít úvodní nastavení ze zdroje**. Potvrzení vyjmenuje
-   oblasti, kterých se to týká.
-3. Oblasti dostanou způsob **Ze zdroje** a hned se převedou: nastaví se
-   parametry zdroje dat a založí fiskální roky s měsíci. Výsledek to
-   napíše — například *Parametry zdroje dat: nastaveno 3, beze změny 0*.
-4. Zkontroluj výsledek a obě oblasti označ jako **Hotovo**. To tlačítko
-   samo neudělá.
+   oblasti, kterých se to týká, a řekne, kolik návrhů jejich map se
+   schválí.
+3. Oblasti dostanou způsob **Ze zdroje**, návrhy jejich map se schválí
+   tvým jménem a krok se hned převede: nastaví se parametry zdroje dat
+   a založí se fiskální roky s měsíci, vlastní firma s adresami
+   a registrace DPH. Výsledek to napíše — například *Schválených návrhů: 3.
+   Parametry zdroje dat: nastaveno 3, beze změny 0*.
+4. Zkontroluj výsledek a oblasti označ jako **Hotovo**. To tlačítko samo
+   neudělá.
+
+Položka mapy, ke které původní systém žádný návrh nemá, zůstane na tobě:
+oblast je po akci **K rozhodnutí** a položku rozhodneš v agendě **Položky
+map**.
 
 Oblasti, které už mají způsob nebo jsou hotové, tlačítko nechá být. Chceš-li
 některou plnit **Ručně**, otevři ji z tabulky v záložce **Kroky** a zvol
@@ -135,6 +147,27 @@ v Nastavení** — a **Připraveno**, jakmile jsou nastavené všechny tři.
 
 **Účtovou osnovu** převod nenastavuje; účty přijdou ze zdroje v kroku
 **Účetní rozvrh**.
+
+## Vlastní firma a registrace DPH
+
+Oblast **Vlastní firma** založí tvoji firmu jako Osobu s příznakem
+**Vlastní firma** — název, IČO, DIČ a **adresy** (sídlo, provozovny)
+z původního systému. Oblast **Registrace DPH** založí registrace k DPH.
+Obě mají mapu jako každá jiná oblast: položky rozhodneš, nebo je za tebe
+schválí tlačítko **Převzít úvodní nastavení ze zdroje**.
+
+- Adresy patří k vlastní firmě jako závislé záznamy — v záložce **Kroky**
+  je počítá sloupec **Závislé záznamy**. Adresu, kterou nový snímek už
+  nemá, převod nemaže; najdeš ji ve skupině **Závislé záznamy — chybí ve
+  zdroji** a smažeš ji sám.
+- Registraci DPH, kterou původní systém v převáděném období nepoužívá
+  (skončila dřív), převod navrhne **nepřevádět**.
+- Registraci, u které původní systém nezná začátek platnosti, převod
+  založit neumí — položka nemá návrh. Založ registraci sám v **Nastavení
+  aplikace** a položku převeď na ni, nebo ji označ **Nepřevádět**.
+
+Když zdroj dat vlastní firmu **už má** (založil ji někdo ručně), převod
+druhou nezaloží — viz [Poslední Převést nic nezapsal](#na-co-narazíš).
 
 ## Fiskální roky a jejich měsíce
 
@@ -193,6 +226,21 @@ nezaložil: položku převeď na něj, nebo ten záznam smaž. Oblast zůstává
 i to, co **Převést** samo nevyřeší. Dokud oblast nálezy má, zůstává
 **K převedení** a nejde označit jako **Hotovo**; detail oblasti na ně
 upozorní a v záložce **Plán převodu** je u každého napsáno proč.
+
+**Poslední Převést nic nezapsal.** Detail oblasti píše *Poslední Převést
+nic nezapsal — celá oblast se vrátila* a jmenuje záznam, který nešel
+uložit. Nejčastěji je to **Vlastní firma** ve zdroji dat, který vlastní
+firmu už má — druhou založit nejde. Záznam nevznikne ani dalším
+**Převést**: buď oblasti dej způsob **Ručně** (platí firma, kterou zdroj
+dat má), nebo položku v agendě **Položky map** převeď na existující
+záznam. Upozornění zmizí, jakmile změníš způsob nebo převod proběhne bez
+chyby.
+
+**Zdroj navrhuje způsob.** U oblasti, o které ještě nikdo nerozhodl,
+a pod tabulkou kroku v záložce **Kroky** je napsáno, co navrhuje původní
+systém a proč — například *Střediska — zdroj navrhuje: Nepřevádí se*.
+Návrh se sám nezapíše; zvol způsob tlačítkem **Způsob**. Když zvolíš jiný
+způsob, detail oblasti návrh dál připomíná jako informaci.
 
 **Měsíc ve zdroji zmizel.** Skupina **Závislé záznamy — chybí ve zdroji**
 jsou měsíce, které převod dřív založil, ale nový snímek je už nemá. Převod

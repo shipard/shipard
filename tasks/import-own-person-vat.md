@@ -1,6 +1,6 @@
 # Task: Převod — vlastní firma, registrace DPH a návrh způsobu oblastí (etapa 3c-2)
 
-**Stav:** naplánováno — #185 D78–D83 (etapa 3c-2)
+**Stav:** částečně — kód, testy a dokumentace hotové 2026-12-02 (6 commitů, #185 D78–D82, etapa 3c-2; `ds-upgrade` jen na testovacím zdroji dat `vlm9-y…`); zbývá ověření na dev serveru se zdrojem `54dw-o…` spolu s privátním taskem konektoru (člověk)
 
 **Issue:** #185 (D67, D70, D71, D73, D78–D83; komentář „Etapa 3c-2 — rozhodnutí D78–D83“)
 
@@ -309,14 +309,56 @@ Dělá člověk spolu s privátním taskem; zdroj `54dw-o…` je `realCopy`.
 
 ## Hotovo když
 
-- [ ] adresy osob a registrace DPH nesou původ záznamu
-- [ ] oblast páruje jen řádky s původem z vlastní mapy
-- [ ] oblasti Vlastní firma a Registrace DPH v kroku 1 převádějí
+- [x] adresy osob a registrace DPH nesou původ záznamu
+- [x] oblast páruje jen řádky s původem z vlastní mapy
+- [x] oblasti Vlastní firma a Registrace DPH v kroku 1 převádějí
   a srovnávají cíl včetně adres
-- [ ] Převzít úvodní nastavení ze zdroje schválí návrhy a převede celý
+- [x] Převzít úvodní nastavení ze zdroje schválí návrhy a převede celý
   krok 1
-- [ ] návrh způsobu volitelné oblasti se ukládá při obnově map
+- [x] návrh způsobu volitelné oblasti se ukládá při obnově map
   a ukazuje v tabu Kroky, detailu oblasti a dialogu Způsob
-- [ ] testy prochází, dokumentace, nápověda a hlavička tasku
+- [x] testy prochází, dokumentace, nápověda a hlavička tasku
   aktualizované
 - [ ] ověření na dev serveru (člověk)
+
+## Odchylky od zadání (implementace 2026-12-02)
+
+- **Nálezy posledního Převést se ukládají** (rozhodnuto při plánování).
+  Zadání chtělo u vlastní firmy, kterou zdroj dat už má, „nález s radou“.
+  Selhaný zápis ale plán převodu nezná — žil jen ve výsledku akce a po
+  jeho zavření by oblast mlčky zůstala „K převedení“. Evidence oblastí
+  proto nese `convert_findings`: nálezy druhu `failed` a `unsettled`
+  z posledního ostrého běhu; čistý běh a změna způsobu je mažou. Detail
+  oblasti je ukazuje, dokud má oblast co převádět, a tab Kroky je přičítá
+  do sloupce Nálezy. Stav oblasti se dál počítá jen z plánu převodu. Rada
+  u selhaného založení se neukládá — odvozuje se (nález patří položce ze
+  skupiny „založit“).
+- **U3 mění i výpočet, ne jen čtení.** `AreaDiff` bral za „svůj“ každý
+  řádek s původem druhu zdroje; cizí řádek, který přišel jako držitel
+  klíče, by šel do archivace. „Svůj“ je teď řádek, jehož `source_ref` je
+  klíč položky mapy oblasti; cizí řádek s původem je jen `keyTaken`.
+- **U4:** obnova map hledá kandidáta stejného kódu i u **nepoužité**
+  hodnoty mapy s `proposeUnused: false` — jinak by vlastní firma (vždy
+  „nepoužitá“ podle statistiky) návrh „stejný kód“ nikdy nedostala.
+- **Adresy pod osobou V pořádku** jdou založit bez zásahu do jádra —
+  dokument adresy stav nadřazené osoby nehlídá a zámek nemá.
+- **Registrace DPH založená převodem** projde obsluhami jako uložení
+  formuláře: `VatRegistrationSeedHandler` k ní založí instance daňových
+  tvrzení k dnešku. Chování v režimu převodu zůstává mimo rozsah (viz
+  výše); druhý běh Převést nic nepřidá.
+- **U5:** mapy jen ke čtení (roky z prvního převáděného roku, zamčené
+  oblasti) akce přeskakuje, takže z nich varování nevzniká. Potvrzení říká
+  počet návrhů, které se schválí; odmítnuté schválení je varování výsledku
+  a převod kroku proběhne dál.
+- **U6:** pravidla návrhů se hlídají **před** zápisem map — porušení
+  nezapíše nic (zadání říkalo jen „chyba obnovy“). Návrh shodný se
+  zvoleným způsobem se neukazuje. Rada Další krok má dál hodnotu
+  `ChooseMode`, návrh jen doplňuje její text. Důvod stojí v textech na
+  konci („… Důvod: <věta konektoru>“), protože věta konektoru končí
+  tečkou. Úvodní nastavení (obnova map) nově zakládá řádek evidence
+  oblasti s návrhem — způsob zůstává nerozhodnutý.
+- **Testy:** sdílený zdroj dat testů vlastní firmu má, testy oblasti ji na
+  dobu běhu odznačí a v úklidu vrátí. Stávající testy mají obě nové
+  oblasti „ručně“ a zamčené, aby krok 1 zůstal hotový jako dřív.
+- **D83** (ověření vlastní firmy v registru) v zadání ani v kódu není —
+  zůstává mimo rozsah.

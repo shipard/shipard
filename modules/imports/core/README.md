@@ -30,6 +30,14 @@
   tabulky **Parametry zdroje dat**) a Převést je zapíše stejnou cestou
   jako Nastavení; akce **Převzít úvodní nastavení ze zdroje** převezme
   celý krok jedním voláním,
+- **vlastní firma a registrace DPH** (D78–D81, etapa 3c-2) — dvě další
+  oblasti kroku Úvodní nastavení: vlastní Osoba s adresami jako závislými
+  záznamy a registrace DPH; oblast páruje jen řádky s původem položek své
+  mapy, takže víc oblastí smí sdílet jednu cílovou tabulku, a Převzít
+  úvodní nastavení schválí i návrhy jejich map,
+- **návrh způsobu oblasti** (D82) — konektor řekne, jestli se volitelná
+  oblast ve zdroji používá; návrh ukládá obnova map a dialog Způsob ho
+  nabídne jako výchozí hodnotu,
 - **původ záznamu** (D70, D71) — záznam založený převodníkem nese
   `source_kind` = `import.<druh zdroje>` a `source_ref` = klíč ve zdroji;
   v detailu má štítek **Převzato převodem**,
@@ -59,7 +67,8 @@ pozadí), `tasks/import-lineage.md` (původ záznamu),
 `tasks/import-areas.md` (plán kroků, oblasti a Převést),
 `tasks/import-area-children.md` (závislé záznamy oblasti a fiskální roky
 z prvního roku), `tasks/import-setup-params.md` (konfigurace zdroje
-v balíku a oblast Parametry).
+v balíku a oblast Parametry), `tasks/import-own-person-vat.md` (vlastní
+firma, registrace DPH a návrh způsobu oblasti).
 Specifikace:
 [docs/raw-layer.md](../../../docs/raw-layer.md) a
 [docs/import-converter.md](../../../docs/import-converter.md). Postup jednoho
@@ -92,7 +101,7 @@ tak je najde `ds-delete` i `ds-list`, i když evidence už neexistuje.
 | `imports_core_maps` | Mapa zdroje — cílová tabulka, politika, výchozí cíl, období statistiky |
 | `imports_core_map_entries` | Položka mapy — hodnota zdroje, statistika, akce, cíl `@klíč`, stav, kdo navrhl |
 | `imports_core_jobs` | Úloha převodu na pozadí — druh, zdroj, režim, stav, kdo a odkud, fáze, průběh, výsledek |
-| `imports_core_areas` | Oblast plánu převodu — způsob plnění, zámek Hotovo, kdy byla převedená (#185 D67) |
+| `imports_core_areas` | Oblast plánu převodu — způsob plnění, zámek Hotovo, kdy byla převedená (#185 D67), způsob navržený zdrojem (D82) a nálezy posledního Převést |
 
 Všechny jsou `adminOnly`, `systemManaged` a v `keepOnReset`: evidence
 přežívá `ds-reset` stejně jako surové databáze a adresář `raw/`, mapy
@@ -165,6 +174,7 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Connector\MapDefinitionRules` | Pravidla definic map — cílová tabulka s `exchangeKey` a původem záznamu, unikátní id, oblast mapy je v plánu a má stejnou tabulku, nejvýš jedna mapa na oblast, mapa oblasti bez výchozí politiky `skip`, mapa účtů konektoru s obraty je jednou z jeho map |
 | `Connector\AccountTurnoverSource`, `AccountTurnover` | **Volitelné rozhraní konektoru**: mapa účtů a obraty účtů zdroje v intervalu dat — podklad převodního můstku |
 | `Connector\SettingsSource`, `SettingProposal`, `SettingsSourceRules` | **Volitelné rozhraní konektoru**: návrhy parametrů zdroje dat (vrstva C) z aktivního snímku a pro převáděné období (`ImportPeriod::ofSource()`) pro oblasti `settings` plánu a jejich pravidla (D73) |
+| `Connector\AreaModeSource`, `AreaModeProposal`, `AreaModeSourceRules` | **Volitelné rozhraní konektoru**: návrh způsobu volitelné oblasti („ze zdroje“ / „nepřevádí se“) s důvodem; počítá ho celá obnova map a ukládá do evidence oblastí (D82) |
 | `Reports\AccountBridgeBuilder`, `BridgeContext` | Report **Převodní můstek účtů**: otevřené zdroje, obraty z konektoru, položky mapy a názvy cílů po jednom dotazu; zdroj, který nejde spočítat, přeskočí se zprávou |
 | `Bridge\BridgeComposer`, `BridgeSection`, `BridgeTexts` | Čisté složení můstku: seskupení podle nového účtu, skupiny „Nepřevádí se“ a „Nezmapováno“, kontroly, zobrazení `issues` |
 | `Transport\ImportTransport` | **Rozhraní přenosu**: kontrola nabídky a nastavení, kontrola spojení, balík, úklid na zdroji, přílohy |
@@ -194,13 +204,13 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Maps\MapEntryLockProvider` | Zámek formuláře položek mapy, jejíž oblast je Hotovo nebo o jejíchž položkách rozhoduje plán (`documentLockProviders`); důvod dává `MapStore::readOnlyReason()` |
 | `Areas\ConversionPlan`, `PlanStep`, `PlanArea`, `PlanChild`, `ConversionPlanRules` | **Plán převodu** — jediné čtení cfgItemu `imports.core.conversionPlan`, kroky s oblastmi, závislé tabulky oblasti (`children`), kdo rozhoduje o položkách (`decisions`) a jejich pravidla |
 | `Connector\SourceChildrenRules` | Kontrakt závislých záznamů hodnoty (`SourceValue::$createChildren`) proti plánu a definicím tabulek |
-| `Areas\AreaStore`, `AreasProvisioner` | Jediný zápis `imports_core_areas`; řádky oblastí podle plánu při `ds-upgrade` |
+| `Areas\AreaStore`, `AreasProvisioner` | Jediný zápis `imports_core_areas` — způsob, zámek, návrhy způsobu od zdroje (`setModeProposals()`) a nálezy posledního Převést (`setConvertFindings()`); řádky oblastí podle plánu při `ds-upgrade` |
 | `Areas\AreaMode`, `AreaModes`, `AreaModeRules` | Způsob plnění oblasti (ze zdroje / ručně / nepřevádí se); `skip` drží politiku mapy a obnoví ji |
 | `Areas\AreaDiff`, `AreaDiffReader`, `AreaDiffGroup`, `AreaDiffItem` | **Plán převodu oblasti** — čistý výpočet skupin (k rozhodnutí, založit, aktualizovat, archivovat, obnovit, konflikt, blokováno a závislé řádky: založit, aktualizovat, chybí ve zdroji) nad položkami mapy a řádky cíle spárovanými podle původu |
 | `Areas\PlanStatus`, `AreaStatus`, `StepStatus`, `AreaState`, `StepState`, `AreaFocus` | Dopočítaný stav oblastí a kroků jednoho zdroje; oblast, na které převod stojí |
 | `Areas\AreaConverter`, `AreaConvertRules`, `AreaConvertResult`, `StatePath`, `ConvertTelling` | **Převést** — jediný zápis převodníku do tabulek nastavení, cestou dokumentu cílové i závislé tabulky, oblast v jedné transakci; výsledek slovy |
 | `Areas\SettingsDiff`, `SettingsDiffRow`, `SettingsDiffReader`, `SettingsRead` | **Plán převodu oblasti `settings`** po parametrech: nastavit, beze změny, konflikt (rozhodnutý parametr se nepřepisuje), chybí, neplatný návrh; ve způsobu „ručně“ k rozhodnutí. Vrací týž `AreaDiff` jako tabulková oblast |
-| `Areas\SetupFromSource`, `SetupFromSourceResult`, `Actions\TakeSetupFromSourceAction` | **Převzít úvodní nastavení ze zdroje**: nerozhodnuté oblasti kroku `setup`, které zdroj umí dodat, dostanou způsob „ze zdroje“ a krok se převede |
+| `Areas\SetupFromSource`, `SetupFromSourceResult`, `Actions\TakeSetupFromSourceAction` | **Převzít úvodní nastavení ze zdroje**: nerozhodnuté oblasti kroku `setup`, které zdroj umí dodat, dostanou způsob „ze zdroje“, návrhy jejich map se schválí (D81) a krok se převede |
 | `Areas\AreaLocks`, `AreaLockRules` | **Hotovo** a **Odemknout** — zámek oblasti, odemykání odzadu; první převáděný rok nejde změnit, dokud je zamčená oblast, o které rozhoduje |
 | `Command\ImportConvertCommand`, `Actions\ConvertAreaAction`, `ConvertAllAction`, `AreaModeAction`, `LockAreaAction`, `UnlockAreaAction` | Příkaz `import-convert` a akce oblasti a zdroje nad společným `Actions\PlanActionBase` |
 | `Maps\SourceYears` | Roky zdroje z konektoru a snímku pro výběr prvního převáděného roku |
@@ -274,7 +284,24 @@ nerozhodl — týmž `Core\Settings\LayerCParameterWriter` jako Nastavení —
 a rozhodnutý parametr nikdy nepřepíše (konflikt je nález). Detail oblasti
 a tab Kroky ukazují tabulku parametrů s důvodem konektoru; návrhy jsou
 vidět i před volbou způsobu. Akce **Převzít úvodní nastavení ze zdroje**
-dá nerozhodnutým oblastem kroku způsob „ze zdroje“ a krok převede.
+dá nerozhodnutým oblastem kroku způsob „ze zdroje“, schválí návrhy jejich
+map a krok převede.
+
+**Vlastní firma a registrace DPH** (etapa 3c-2, D78–D81). Další dvě
+oblasti kroku Úvodní nastavení: vlastní Osoba (`base_persons_persons`
+s adresami jako závislými záznamy) a registrace DPH. Jsou to běžné oblasti
+s tabulkou — konektor k nim dává mapy, mapa vlastní firmy nemá návrh
+„nepoužito“ (`proposeUnused: false`). Oblast páruje jen řádky, jejichž
+původ je položkou **její** mapy (D79), takže pozdější oblast osob vlastní
+firmu neuvidí. Zdroj dat, který vlastní firmu už má, založení druhé
+odmítne: nález posledního Převést se ukládá u oblasti a detail radí zvolit
+způsob Ručně, nebo položku zmapovat na existující záznam.
+
+**Návrh způsobu** (D82). Konektor s `Connector\AreaModeSource` řekne
+u volitelné oblasti, jestli se ve zdroji používá („nepřevádí se“
+u středisek bez dokladů). Návrh ukládá celá obnova map; ukazuje ho záložka
+Kroky, detail oblasti a rada Další krok a dialog Způsob ho má jako výchozí
+hodnotu. Sám se nezapíše nikdy.
 
 **Fiskální roky s měsíci** (etapa 3b). Které roky se převedou, říká
 **první převáděný rok** z Úvodního nastavení — položky mapy roků jdou jen
@@ -309,7 +336,7 @@ hlavně dotaz konektoru v `sourceValues()`.
 
 **Původ záznamu v detailu.** `Ui\LineageDetailExtension` (`detailExtensions`)
 přidává do detailu fiskálních roků, středisek, vlastních účtů, účtů, osob,
-položek a dokladů štítek **Převzato převodem** a záložku **Převod** (zdroj
+registrací DPH, položek a dokladů štítek **Převzato převodem** a záložku **Převod** (zdroj
 převodu, klíč ve zdroji, odkaz na položku mapy) — jen u záznamu, jehož
 `source_kind` je `import.<druh>` některého zdroje převodu ve zdroji dat.
 Původ zapisuje akce Převést (`Areas\AreaConverter`); cílová tabulka
@@ -384,7 +411,8 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
   návrhů, pořadí dalšího kroku převodu; `Areas/` — pravidla plánu převodu,
   způsobů, stavů, plánu převodu oblasti (`AreaDiffTest`), cesty stavů
   a zámků; kontrakt závislých záznamů (`SourceValueTest`,
-  `SourceChildrenRulesTest`) a rozhodnutí z prvního roku
+  `SourceChildrenRulesTest`), pravidla návrhů způsobu oblasti
+  (`AreaModeSourceRulesTest`) a rozhodnutí z prvního roku
   (`FirstYearDecisionsTest`); `Status/` — položky stavového řádku;
   `Bridge/` — složení převodního můstku účtů.
 - `tests/Unit/Module/Imports/Core/Jobs/`, `Actions/` — evidence úloh
@@ -406,7 +434,9 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
   (`AreaModesTest`, `PlanStatusTest`, `AreaConverterTest`, `AreaLocksTest`
   — průchod plánem, Převést znovu, konflikt, zámky, zamčený plán postavený
   jedním Převést vše), závislé záznamy a rozhodnutí z prvního roku
-  (`AreaChildrenTest`, `FirstYearDecisionsTest`), položka stavového řádku nad
+  (`AreaChildrenTest`, `FirstYearDecisionsTest`), vlastní firma, registrace
+  DPH a návrh způsobu (`OwnPersonAreaTest`, `VatRegistrationsAreaTest`,
+  `AreaModeProposalTest`, `TakeSetupFromSourceTest`), položka stavového řádku nad
   skutečnou evidencí (`ConversionStatusItemTest`) a převodní můstek účtů
   přes `ReportRunner` včetně exportu (`AccountBridgeReportTest`).
   `RawSourceCommandTest` a `RawFetchCommandTest` běží nad kopií
@@ -433,7 +463,8 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
 ## Co přijde
 
 Převod dat (osoby, doklady, počáteční stavy) v dalších krocích plánu,
-Reset oblasti, stránka Převod dat (etapa 4), Dokončit převod a náhled
+kontrola kolize klíčů mezi mapami nad stejnou tabulkou (krok Osoby),
+ověření vlastní firmy v registru (D83), Reset oblasti, stránka Převod dat (etapa 4), Dokončit převod a náhled
 převodu jako úlohy na pozadí, obraty účtů v konektoru starého Shipardu
 (privátní modul), AI návrhy do map, pravidla
 a výjimky map, vlastní obrazovky přehledu, převzetí příloh hardlinkem do

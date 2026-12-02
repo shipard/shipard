@@ -336,7 +336,8 @@ Doplněk **Importy — surová vrstva a převodník** zatím převádí jen
 **úvodní nastavení, účetní rozvrh a číselníky**: v sekci **Import dat**
 rozhodneš, kam která hodnota zdroje patří, a akcí **Převést** nastavíš
 první měsíc fiskálního roku, domácí měnu a agendu DPH a založíš fiskální
-roky s měsíci, účty, bankovní účty a střediska (viz
+roky s měsíci, vlastní firmu s adresami, registrace DPH, účty, bankovní
+účty a střediska (viz
 [Kroky a oblasti převodu](import-dat/kroky-a-oblasti.md)).
 
 **Rozhodnutý parametr převod nepřepíše.** Když je první měsíc fiskálního
@@ -344,8 +345,21 @@ roku, domácí měna nebo agenda DPH už nastavená jinak, než navrhuje původn
 systém, převod ji nechá být a ohlásí konflikt — hodnotu změníš jen sám
 v **Nastavení zdroje dat**. **Účtovou osnovu** převod nenastavuje vůbec.
 
-**Osoby, doklady ani počáteční stavy se zatím nepřevádějí.** Další kroky
-převodu přijdou později; plán kroků dnes končí číselníky.
+**Osoby, doklady ani počáteční stavy se zatím nepřevádějí.** Z osob se
+převádí jen vlastní firma. Další kroky převodu přijdou později; plán kroků
+dnes končí číselníky.
+
+**Druhou vlastní firmu převod nezaloží.** Když zdroj dat vlastní firmu už
+má, akce **Převést** oblasti **Vlastní firma** skončí bez zápisu a detail
+oblasti poradí, co dál — existující firmu převod nepřepíše ani nedoplní.
+Údaje vlastní firmy převod neověřuje v registru.
+
+**U registrace DPH převod nenastaví správce daně ani podací údaje.**
+Doplň je po převodu sám v **Nastavení aplikace**.
+
+**Způsob oblasti se podle návrhu původního systému sám nezvolí.** Návrh
+(například **Nepřevádí se** u středisek) je jen předvybraná hodnota
+v okně **Způsob**; uložit ji musíš sám.
 
 **Kroky a oblasti převodu nezměníš.** Které kroky převod má, v jakém pořadí
 jdou a které oblasti do nich patří, je dané — vlastní krok ani oblast

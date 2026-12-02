@@ -2495,17 +2495,19 @@ Obnova map zdroje převodu (#185 U5, [import-converter.md](import-converter.md)
 přepočítá statistiku použití v převáděném období a položkám bez rozhodnutí
 návrh (nepoužito v období → stejný kód v cíli → založit v cíli).
 **Rozhodnutí člověka nemění**; hodnota, která ve snímku chybí, zůstává
-v evidenci jako nepřítomná. Běží synchronně, totéž dělá akce **Obnovit
-mapy** na zdroji převodu.
+v evidenci jako nepřítomná. Celá obnova (bez `--map`) uloží i **návrhy
+způsobu volitelných oblastí** od konektoru (D82) — způsob oblasti nemění.
+Běží synchronně, totéž dělá akce **Obnovit mapy** na zdroji převodu.
 
 | Opce | Význam |
 |------|--------|
-| `--map=<id>` | Jen jedna mapa konektoru |
-| `--json` | Výsledek jako JSON: období, čas běhu a po mapách počty nových, aktualizovaných a zmizelých položek a rozpad podle stavu a akce |
+| `--map=<id>` | Jen jedna mapa konektoru; návrhy způsobu oblastí se nepočítají ani nemažou |
+| `--json` | Výsledek jako JSON: období, čas běhu a po mapách počty nových, aktualizovaných a zmizelých položek a rozpad podle stavu a akce; u celé obnovy i `areaModeProposals` (počet oblastí s návrhem způsobu) |
 
 Exit 1 se zprávou: zdroj nemá aktivní snímek, druh zdroje nemá ve zdroji dat
 konektor (modul s konektorem není zapnutý), konektor nemá mapu z `--map`
-nebo porušuje pravidla definic map.
+nebo porušuje pravidla definic map či návrhů způsobu oblastí (pak se
+nezapíše nic).
 
 #### `import-convert <kód> [--area=<id>] [--dry-run] [--json]`
 
