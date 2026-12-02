@@ -363,6 +363,17 @@ class ImportRestartCommand extends RawCommand
         $areas = [];
         foreach ($results as $result) {
             $clean = $clean && $result->isClean() && $result->written;
+            if ($result->area->isSettings()) {
+                // Oblast bez tabulky: parametry se nastavují, nezakládají.
+                $areas[] = sprintf(
+                    $result->written ? '%s: set %d, unchanged %d, findings %d' : '%s: nothing written (set %d, unchanged %d), findings %d',
+                    $result->area->id,
+                    $result->count(AreaDiffGroup::Create),
+                    $result->count(AreaDiffGroup::Unchanged),
+                    count($result->findings),
+                );
+                continue;
+            }
             $areas[] = sprintf(
                 $result->written
                     ? '%s: created %d, updated %d, archived %d, restored %d, findings %d'

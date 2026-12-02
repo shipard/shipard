@@ -14,6 +14,8 @@ use Shipard\Core\Document\DocStateConfig;
 use Shipard\Core\Document\DocumentEventDispatcher;
 use Shipard\Core\Document\DocumentRegistry;
 use Shipard\Core\Document\TableGateway;
+use Shipard\Core\Settings\LayerCParameterWriter;
+use Shipard\Core\Settings\SettingsStore;
 use Shipard\Module\Core\Exchange\Common\TransactionlessTableGateway;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Overview\ConversionStatus;
@@ -145,6 +147,9 @@ final class AreaConverter
         if ($rule !== null) {
             return AreaConvertResult::refused($area->area, $rule, $dryRun);
         }
+        if ($area->area->isSettings()) {
+            return $this->convertSettings($source, $area, $dryRun);
+        }
         $map = $area->map ?? throw new \LogicException('A convertible area has a map');
         $kind = (string) $source['source_kind'];
         if ($dryRun) {
@@ -177,6 +182,71 @@ final class AreaConverter
             }
             return $failed;
         }
+    }
+
+    /**
+     * Převést u oblasti `settings` (D73): nerozhodnuté parametry s platným
+     * návrhem zdroje zapíše **cestou Nastavení** ({@see LayerCParameterWriter}
+     * — tatáž validace jako stránka Nastavení). Rozhodnutý parametr nikdy
+     * nepřepíše: odlišný je konflikt, parametr bez návrhu a neplatný návrh
+     * jsou nálezy. Provisionery výchozích dat se nepouštějí — v režimu
+     * převodu dává data zdroj.
+     *
+     * @param array<string, mixed> $source
+     */
+    private function convertSettings(array $source, AreaStatus $area, bool $dryRun): AreaConvertResult
+    {
+        if ($dryRun) {
+            $plan = $area->settings?->diff ?? throw new \LogicException('A convertible settings area has a plan');
+            return new AreaConvertResult($area->area, dryRun: true, counts: $plan->diff()->counts(), findings: $this->settingsFindings($plan), locked: $area->locked);
+        }
+
+        return NestedTransaction::run($this->db->getDibiConnection(), function () use ($source, $area): AreaConvertResult {
+            // Návrhy i hodnoty se čtou znovu uvnitř transakce — rozhoduje stav v okamžiku zápisu.
+            $read = $this->settingsReader->fromSource($area->area, $source);
+            $plan = $read->diff;
+            if ($plan === null) {
+                return AreaConvertResult::refused($area->area, $read->problem ?? AreaRuleException::SETTINGS_UNAVAILABLE);
+            }
+
+            $values = [];
+            foreach ($plan->rows(AreaDiffGroup::Create) as $row) {
+                $values[$row->key] = $row->value;
+            }
+            $findings = $this->settingsFindings($plan);
+            if ($values !== []) {
+                (new LayerCParameterWriter(new SettingsStore($this->db)))->write($values);
+                $stored = (new SettingsStore($this->db))->getMany(array_keys($values));
+                foreach ($values as $key => $value) {
+                    if (!SettingsDiff::same($key, $value, $stored[$key] ?? null)) {
+                        $findings[] = new AreaConvertFinding(
+                            AreaConvertFinding::UNSETTLED,
+                            $key,
+                            $key,
+                            Texts::t($this->config, 'convert.settingUnsettled', 'The parameter {key} still differs from the proposal of the source after the conversion.', ['key' => $key]),
+                        );
+                    }
+                }
+            }
+            $this->areas->markConverted($area->area->id);
+            return new AreaConvertResult($area->area, written: true, counts: $plan->diff()->counts(), findings: $findings, locked: $area->locked);
+        });
+    }
+
+    /**
+     * Nálezy plánu oblasti `settings` slovy — Převést je nevyřeší.
+     *
+     * @return list<AreaConvertFinding>
+     */
+    private function settingsFindings(SettingsDiff $plan): array
+    {
+        $findings = [];
+        foreach ([[AreaDiffGroup::Conflict, AreaConvertFinding::CONFLICT], [AreaDiffGroup::Blocked, AreaConvertFinding::BLOCKED]] as [$group, $kind]) {
+            foreach ($plan->rows($group) as $row) {
+                $findings[] = new AreaConvertFinding($kind, $row->key, $row->key, (string) ConvertTelling::setting($this->config, $row));
+            }
+        }
+        return $findings;
     }
 
     /**

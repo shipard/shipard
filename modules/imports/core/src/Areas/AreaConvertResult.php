@@ -52,10 +52,13 @@ final readonly class AreaConvertResult
         return $total;
     }
 
-    /** Zamčená oblast s konfliktem — rozhodnutí změní jen odemčení. */
+    /**
+     * Zamčená oblast s konfliktem — rozhodnutí změní jen odemčení. Konflikt
+     * parametru (oblast `settings`) rozhodnutí nemá: řeší se v Nastavení.
+     */
     public function hasLockedConflict(): bool
     {
-        if (!$this->locked) {
+        if (!$this->locked || $this->area->isSettings()) {
             return false;
         }
         foreach ($this->findings as $finding) {

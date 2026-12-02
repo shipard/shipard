@@ -35,6 +35,7 @@ use Shipard\Module\Imports\Core\Raw\RawPaths;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\RawSourceLock;
 use Shipard\Tests\Fixtures\Module\Imports\Core\RecordingResetConnection;
+use Shipard\Module\Test\ImportConnector\TestSystemConnector;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\HelperSet;
 use Symfony\Component\Console\Helper\QuestionHelper;
@@ -423,6 +424,37 @@ class RestartJobTest extends ImportMapsTestCase
         $this->assertStringContainsString('and converts the areas filled from the source again', $display);
         $this->assertStringContainsString('Converting the areas of source', $display);
         $this->assertSame([4, 2], $this->convertedCounts());
+        $this->assertTrue($this->converter()->status($this->sourceRow($this->code))->isDone());
+    }
+
+    /** Parametry zdroje dat reset nemaže — oblast bez tabulky zůstane po Začít znovu vyrovnaná (D73). */
+    public function testRestartKeepsTheParametersOfTheDataSource(): void
+    {
+        $this->loadSnapshot(configFiles: [
+            TestSystemConnector::OPTIONS_FILE => '{"firstFiscalYearMonth": 4, "currency": "eur", "vatPayer": true}',
+        ]);
+        $this->openParameters();
+        $this->areaModes()->change(self::AREA_PARAMETERS, AreaMode::Source, self::USER);
+        $this->assertTrue($this->converter()->convert($this->sourceRow($this->code), self::AREA_PARAMETERS)->isClean());
+        (new AreaStore($this->db))->setLocked(self::AREA_PARAMETERS, true, self::USER);
+        $this->convertedAndLocked();
+        $parameters = $this->parameters();
+        $this->assertSame([4, 'eur', true], array_values($parameters));
+        $this->dropConverted();
+        $config = $this->config();
+
+        [$exit, $display] = $this->restart($this->command($config));
+        $this->assertSame(Command::SUCCESS, $exit, $display);
+        $job = $this->jobs($config)->lastOf($this->sourceId);
+        $this->assertSame([Job::STATE_DONE, Job::PHASE_CONVERT], [$job?->state, $job?->phase]);
+        $this->assertStringEndsWith(
+            ' Converted — parameters: set 0, unchanged 3, findings 0;'
+            . ' accounts: created 4, updated 0, archived 0, restored 0, findings 0;'
+            . ' costCenters: created 2, updated 0, archived 0, restored 0, findings 0.',
+            (string) $job->message,
+        );
+        $this->assertStringContainsString(': set 0, unchanged 3.', $display);
+        $this->assertSame($parameters, $this->parameters());
         $this->assertTrue($this->converter()->status($this->sourceRow($this->code))->isDone());
     }
 

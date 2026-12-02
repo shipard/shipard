@@ -19,6 +19,7 @@ use Shipard\Core\Document\TableGateway;
 use Shipard\Core\Form\EnumOptionsHelper;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Core\Settings\LayerCParameterWriter;
 use Shipard\Core\Settings\LayerCParameters;
 use Shipard\Core\Settings\SettingsStore;
 use Shipard\Core\Settings\SetupChecklist;
@@ -98,54 +99,16 @@ class SetupController
         }
 
         // Validace celého payloadu PŘED prvním zápisem — uloží se všechno,
-        // nebo nic. Hodnoty validuje výhradně LayerCParameters::validate()
-        // (jediné místo pravdy) — tady se jen normalizuje JSON typ na
-        // stringovou formu, kterou validate() bere.
-        $known  = LayerCParameters::keys();
-        $toSave = [];
-        $errors = [];
-        foreach ($values as $key => $raw) {
-            $key = (string) $key;
-            if (!in_array($key, $known, true)) {
-                $errors[] = [
-                    'field'   => $key,
-                    'code'    => 'UNKNOWN_PARAMETER',
-                    'message' => "Unknown layer C parameter: {$key}",
-                ];
-                continue;
-            }
-            if ($raw === null) {
-                // Smazání klíče = vrácení do nerozhodnutého stavu — legální akce.
-                $toSave[$key] = null;
-                continue;
-            }
-            if (!is_scalar($raw)) {
-                $errors[] = [
-                    'field'   => $key,
-                    'code'    => 'INVALID_TYPE',
-                    'message' => 'Value must be a scalar or null',
-                ];
-                continue;
-            }
-            try {
-                $rawStr = is_bool($raw) ? ($raw ? 'true' : 'false') : (string) $raw;
-                $toSave[$key] = LayerCParameters::validate($key, $rawStr);
-            } catch (\InvalidArgumentException $e) {
-                $errors[] = [
-                    'field'   => $key,
-                    'code'    => 'INVALID_VALUE',
-                    'message' => $e->getMessage(),
-                ];
-            }
+        // nebo nic. Kontrolu i zápis dělá LayerCParameterWriter — tatáž
+        // cesta jako Převést oblasti Parametry v převodu (#185 D73).
+        $checked = LayerCParameterWriter::check($values);
+        if ($checked['errors'] !== []) {
+            return Response::error('VALIDATION_ERROR', 'Validation failed', 422, $checked['errors']);
         }
-        if ($errors !== []) {
-            return Response::error('VALIDATION_ERROR', 'Validation failed', 422, $errors);
-        }
+        $toSave = $checked['values'];
 
         $settings = new SettingsStore($this->db);
-        foreach ($toSave as $key => $value) {
-            $settings->set($key, $value);
-        }
+        (new LayerCParameterWriter($settings))->write($toSave);
 
         $warnings = $this->runProvisioners(array_keys($toSave), $settings);
 

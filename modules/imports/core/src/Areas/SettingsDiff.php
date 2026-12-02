@@ -150,7 +150,7 @@ final readonly class SettingsDiff
      * Je uložená hodnota táž jako navržená? Uložená se porovnává po téže
      * normalizaci — hodnota zapsaná jinou cestou může mít jiný typ.
      */
-    private static function same(string $key, string|int|bool $value, mixed $stored): bool
+    public static function same(string $key, string|int|bool $value, mixed $stored): bool
     {
         try {
             return LayerCParameterWriter::normalize($key, $stored) === $value;

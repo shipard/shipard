@@ -17,9 +17,17 @@ final class ConvertTelling
     /** Kolik nálezů se vypíše do zprávy akce; zbytek zastoupí výpustka. */
     public const FINDINGS_SHOWN = 5;
 
-    /** Plán převodu: co se v cíli změní. */
-    public static function plan(?ConfigRuntime $config, AreaDiff|AreaConvertResult $plan): string
+    /**
+     * Plán převodu: co se v cíli změní.
+     *
+     * @param bool $settings plán oblasti `settings` — parametry místo záznamů
+     *        (u výsledku převodu to říká jeho oblast)
+     */
+    public static function plan(?ConfigRuntime $config, AreaDiff|AreaConvertResult $plan, bool $settings = false): string
     {
+        if ($settings || ($plan instanceof AreaConvertResult && $plan->area->isSettings())) {
+            return Texts::t($config, 'convert.settingsPlan', 'parameters to set: {set}', ['set' => $plan->count(AreaDiffGroup::Create)]);
+        }
         $text = Texts::t($config, 'convert.plan', 'create {create}, update {update}, archive {archive}, restore {restore}', [
             'create' => $plan->count(AreaDiffGroup::Create),
             'update' => $plan->count(AreaDiffGroup::Update),
@@ -88,6 +96,46 @@ final class ConvertTelling
             : null;
     }
 
+    /**
+     * Nález parametru oblasti `settings` slovy (převod i přehled oblasti);
+     * `null` u parametru bez nálezu.
+     */
+    public static function setting(?ConfigRuntime $config, SettingsDiffRow $row): ?string
+    {
+        return match ($row->finding) {
+            AreaDiffItem::REASON_SETTING_DIFFERS => Texts::t(
+                $config,
+                'convert.settingDiffers',
+                'The parameter {key} is already decided in the data source ({current}), the source proposes {proposal}. The conversion never overwrites a decided parameter — change it in Settings, or fill the area manually.',
+                ['key' => $row->key, 'current' => self::value($row->current), 'proposal' => self::value($row->value)],
+            ),
+            AreaDiffItem::REASON_SETTING_MISSING => Texts::t(
+                $config,
+                'convert.settingMissing',
+                'The source proposes no value of the parameter {key} — decide it in Settings.',
+                ['key' => $row->key],
+            ),
+            AreaDiffItem::REASON_SETTING_INVALID => Texts::t(
+                $config,
+                'convert.settingInvalid',
+                'The value {proposal} the source proposes for the parameter {key} is not valid: {problem}',
+                ['key' => $row->key, 'proposal' => self::value($row->proposal), 'problem' => (string) $row->note],
+            ),
+            default => null,
+        };
+    }
+
+    /** Hodnota parametru pro člověka: ano / ne jako `true` / `false`, jinak jak je uložená. */
+    public static function value(mixed $value): string
+    {
+        return match (true) {
+            $value === null => '—',
+            is_bool($value) => $value ? 'true' : 'false',
+            is_scalar($value) => (string) $value,
+            default => (string) json_encode($value, JSON_UNESCAPED_UNICODE),
+        };
+    }
+
     /** Proč položka plánu převodu nejde zapsat — konflikt slovy (převod i přehled oblasti). */
     public static function conflict(?ConfigRuntime $config, AreaDiffItem $item): string
     {
@@ -120,6 +168,13 @@ final class ConvertTelling
         }
         if (!$result->written) {
             return Texts::t($config, 'convert.rolledBack', '{area}: nothing was written, the conversion failed.', ['area' => $area]);
+        }
+        if ($result->area->isSettings()) {
+            return Texts::t($config, 'convert.settingsDone', '{area}: set {set}, unchanged {unchanged}.', [
+                'area' => $area,
+                'set' => $result->count(AreaDiffGroup::Create),
+                'unchanged' => $result->count(AreaDiffGroup::Unchanged),
+            ]);
         }
         if ($result->operations() === 0) {
             return Texts::t($config, 'convert.nothing', '{area}: the data source already matches the decisions.', ['area' => $area]);

@@ -39,7 +39,7 @@ class ConvertAreaAction extends PlanActionBase
                 $context,
                 'convert.confirm',
                 'The data source will be changed: {plan}. Continue?',
-                ['plan' => ConvertTelling::plan($context->config, $area->diff)],
+                ['plan' => ConvertTelling::plan($context->config, $area->diff, $area->area->isSettings())],
             ),
         );
     }

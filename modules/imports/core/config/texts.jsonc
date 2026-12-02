@@ -159,6 +159,36 @@
         "name:cs": "{area}: založeno {create}, aktualizováno {update}, archivováno {archive}, obnoveno {restore}, beze změny {unchanged}.",
         "name:en": "{area}: created {create}, updated {update}, archived {archive}, restored {restore}, unchanged {unchanged}."
     },
+    "convert.settingsPlan": {
+        "name": "parameters to set: {set}",
+        "name:cs": "parametry k nastavení: {set}",
+        "name:en": "parameters to set: {set}"
+    },
+    "convert.settingsDone": {
+        "name": "{area}: set {set}, unchanged {unchanged}.",
+        "name:cs": "{area}: nastaveno {set}, beze změny {unchanged}.",
+        "name:en": "{area}: set {set}, unchanged {unchanged}."
+    },
+    "convert.settingDiffers": {
+        "name": "The parameter {key} is already decided in the data source ({current}), the source proposes {proposal}. The conversion never overwrites a decided parameter — change it in Settings, or fill the area manually.",
+        "name:cs": "Parametr {key} je ve zdroji dat už rozhodnutý ({current}), zdroj navrhuje {proposal}. Převod rozhodnutý parametr nepřepisuje — změň ho v Nastavení, nebo oblast plň ručně.",
+        "name:en": "The parameter {key} is already decided in the data source ({current}), the source proposes {proposal}. The conversion never overwrites a decided parameter — change it in Settings, or fill the area manually."
+    },
+    "convert.settingMissing": {
+        "name": "The source proposes no value of the parameter {key} — decide it in Settings.",
+        "name:cs": "Zdroj hodnotu parametru {key} nenavrhuje — rozhodni ho v Nastavení.",
+        "name:en": "The source proposes no value of the parameter {key} — decide it in Settings."
+    },
+    "convert.settingInvalid": {
+        "name": "The value {proposal} the source proposes for the parameter {key} is not valid: {problem}",
+        "name:cs": "Hodnota {proposal}, kterou zdroj navrhuje pro parametr {key}, není platná: {problem}",
+        "name:en": "The value {proposal} the source proposes for the parameter {key} is not valid: {problem}"
+    },
+    "convert.settingUnsettled": {
+        "name": "The parameter {key} still differs from the proposal of the source after the conversion.",
+        "name:cs": "Parametr {key} se po převodu stále liší od návrhu zdroje.",
+        "name:en": "The parameter {key} still differs from the proposal of the source after the conversion."
+    },
     "convert.nothing": {
         "name": "{area}: the data source already matches the decisions.",
         "name:cs": "{area}: zdroj dat už rozhodnutím odpovídá.",
