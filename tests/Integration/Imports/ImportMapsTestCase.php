@@ -6,6 +6,8 @@ namespace Shipard\Tests\Integration\Imports;
 
 use Shipard\Core\Module\ModuleClassLoader;
 use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Core\Settings\SettingsStore;
+use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaModes;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
@@ -37,6 +39,14 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
     protected SourceCode $code;
     protected MapStore $store;
 
+    /** Oblast plánu bez tabulky — parametry zdroje dat (#185 D73). */
+    protected const AREA_PARAMETERS = 'parameters';
+    /** Parametry oblasti {@see AREA_PARAMETERS}; test, který je mění, je dostane zpět. */
+    protected const PARAMETER_KEYS = ['economy.fiscalYearStartMonth', 'economy.homeCurrency', 'economy.vatAgenda'];
+
+    /** @var array<string, mixed>|null hodnoty parametrů před testem */
+    private ?array $parameterValues = null;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -51,10 +61,45 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
         $this->prefix = 'T' . strtoupper(bin2hex(random_bytes(3)));
         $this->code = $this->newSource();
         $this->store = new MapStore($this->db);
+
+        // Krok Úvodní nastavení má i oblast Parametry. Testy map a oblastí
+        // s tabulkou ji berou jako hotovou (plněná ručně, zamčená) — testy
+        // parametrů si ji otevřou přes openParameters().
+        $this->parameterValues = (new SettingsStore($this->db))->getMany(self::PARAMETER_KEYS);
+        $areas = new AreaStore($this->db);
+        $areas->setMode(self::AREA_PARAMETERS, AreaMode::Manual, null);
+        $areas->setLocked(self::AREA_PARAMETERS, true, null);
+    }
+
+    /**
+     * Oblast Parametry zpět na začátek: bez způsobu, odemčená a s danými
+     * hodnotami parametrů (`null` = nerozhodnuto).
+     *
+     * @param array<string, string|int|bool|null> $values
+     */
+    protected function openParameters(array $values = []): void
+    {
+        $settings = new SettingsStore($this->db);
+        foreach (self::PARAMETER_KEYS as $key) {
+            $settings->set($key, $values[$key] ?? null);
+        }
+        $this->db->deleteWhere(AreaStore::TABLE, '[area] = %s', self::AREA_PARAMETERS);
+    }
+
+    /** @return array<string, mixed> hodnoty parametrů ve zdroji dat */
+    protected function parameters(): array
+    {
+        return (new SettingsStore($this->db))->getMany(self::PARAMETER_KEYS);
     }
 
     protected function onTearDown(): void
     {
+        if ($this->parameterValues !== null) {
+            $settings = new SettingsStore($this->db);
+            foreach ($this->parameterValues as $key => $value) {
+                $settings->set($key, $value);
+            }
+        }
         if (isset($this->prefix)) {
             foreach ([self::COST_CENTERS, self::BANK_ACCOUNTS] as $table) {
                 $this->db->deleteWhere($table, '[code] LIKE %s', $this->prefix . '_');

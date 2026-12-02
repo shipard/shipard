@@ -12,6 +12,7 @@ use Shipard\Core\Database\TableDefinition;
 use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
+use Shipard\Module\Imports\Core\Connector\SettingsSource;
 use Shipard\Module\Imports\Core\Maps\MapPolicy;
 use Shipard\Module\Imports\Core\Maps\MapRefresher;
 use Shipard\Module\Imports\Core\Maps\MapStore;
@@ -99,6 +100,24 @@ final class AreaModes
     }
 
     /**
+     * Umí oblast některý otevřený zdroj převodu dodat: má pro ni mapu,
+     * u oblasti `settings` (D73) jeho konektor navrhuje parametry?
+     */
+    public function hasSource(PlanArea $area): bool
+    {
+        if (!$area->isSettings()) {
+            return $this->mapsOf($area->id) !== [];
+        }
+        foreach ($this->registry->sources() as $source) {
+            if ((string) $source['state'] === SourceState::Open->value
+                && $this->connectors->get((string) $source['source_kind']) instanceof SettingsSource) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Způsoby, které jde oblasti právě zvolit.
      *
      * @return list<AreaMode>
@@ -109,11 +128,12 @@ final class AreaModes
         if ($area === null) {
             return [];
         }
-        return AreaModeRules::available($area, AreaStore::isLocked($this->areas->row($areaId)), $this->mapsOf($areaId) !== []);
+        return AreaModeRules::available($area, AreaStore::isLocked($this->areas->row($areaId)), $this->hasSource($area));
     }
 
     /**
-     * @throws AreaRuleException oblast není v plánu, je zamčená, není volitelná nebo nemá mapu
+     * @throws AreaRuleException oblast není v plánu, je zamčená, není volitelná, nemá mapu
+     *         nebo (oblast `settings`) zdroj její parametry nenavrhuje
      * @throws \LogicException konektor porušuje pravidla definic map (z obnovy mapy)
      */
     public function change(string $areaId, AreaMode $mode, ?int $userId): AreaModeChange
@@ -126,7 +146,7 @@ final class AreaModes
         $row = $this->areas->row($areaId);
         $maps = $this->mapsOf($areaId);
 
-        $rule = AreaModeRules::violation($area, AreaStore::isLocked($row), $mode, $maps !== []);
+        $rule = AreaModeRules::violation($area, AreaStore::isLocked($row), $mode, $this->hasSource($area));
         if ($rule !== null) {
             throw new AreaRuleException($rule, "Area '{$areaId}' cannot be switched to the mode '{$mode->value}' ({$rule}).", ['area' => $area->name]);
         }

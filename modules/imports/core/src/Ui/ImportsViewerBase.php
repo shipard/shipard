@@ -10,6 +10,7 @@ use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\PlanStatus;
+use Shipard\Module\Imports\Core\Areas\SettingsDiffReader;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Maps\MapPolicy;
@@ -105,7 +106,16 @@ abstract class ImportsViewerBase extends TableViewer
             new AreaDiffReader($this->db, $this->tables, $this->config),
             $source,
             $status ?? ConversionStatus::load($this->db, $this->connectors(), $source),
+            $this->settingsReader(),
         );
+    }
+
+    /** Čtečka plánu převodu oblastí `settings` (D73); bez konfigurace zdroje dat není. */
+    protected function settingsReader(): ?SettingsDiffReader
+    {
+        return $this->dsConfig === null
+            ? null
+            : new SettingsDiffReader($this->db, $this->dsConfig, $this->connectors(), $this->config);
     }
 
     /**

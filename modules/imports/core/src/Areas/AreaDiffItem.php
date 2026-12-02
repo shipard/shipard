@@ -15,6 +15,12 @@ final readonly class AreaDiffItem
     public const REASON_KEY_CHANGED = 'keyChanged';
     /** Konektor nedal hodnoty, ze kterých jde záznam založit. */
     public const REASON_NO_VALUES = 'noValues';
+    /** Parametr zdroje dat je rozhodnutý jinak, než navrhuje zdroj — nepřepisuje se (D71, D73). */
+    public const REASON_SETTING_DIFFERS = 'settingDiffers';
+    /** Parametr není rozhodnutý a zdroj pro něj nic nenavrhuje. */
+    public const REASON_SETTING_MISSING = 'settingMissing';
+    /** Návrh zdroje neprošel validací Nastavení. */
+    public const REASON_SETTING_INVALID = 'settingInvalid';
 
     /** Čím položku pojmenovat: klíč závislého řádku, přirozený klíč, jinak klíč zdroje. */
     public function displayKey(): string

@@ -6,6 +6,7 @@ namespace Shipard\Module\Imports\Core\Areas;
 
 use Shipard\Core\Database\RecordLineage;
 use Shipard\Core\Database\TableDefinition;
+use Shipard\Core\Settings\LayerCParameters;
 
 /**
  * Pravidla plánu převodu (#185 D66, D67, task U1):
@@ -18,7 +19,11 @@ use Shipard\Core\Database\TableDefinition;
  *   existuje, má Document třídu a původ záznamu a její `foreignKey` je
  *   sloupec s referencí na tabulku oblasti,
  * - `decisions` má známou hodnotu a nese ho nejvýš jedna oblast — první
- *   převáděný rok je jeden.
+ *   převáděný rok je jeden,
+ * - oblast `settings` (D73) má aspoň jeden parametr, každý je klíč vrstvy C
+ *   ({@see LayerCParameters}), jeho modul je mezi `requiresModules` oblasti
+ *   a v plánu je nejvýš jednou; nemá tabulku, závislé tabulky ani
+ *   `decisions` a není volitelná. Oblast `table` parametry nemá.
  *
  * Pravidla bez tabulek hlídá čtení plánu ({@see ConversionPlan::fromConfig()}),
  * všechna test nad cfgItemem a obnova map.
@@ -36,6 +41,7 @@ final class ConversionPlanRules
         $steps = [];
         $areas = [];
         $derived = null;
+        $parameters = [];
         foreach ($plan->steps() as $step) {
             if (isset($steps[$step->id])) {
                 $violations[] = "Conversion plan: step '{$step->id}' is defined twice";
@@ -46,6 +52,12 @@ final class ConversionPlanRules
                     $violations[] = "Conversion plan: area '{$area->id}' is defined twice (steps '{$areas[$area->id]}' and '{$step->id}')";
                 }
                 $areas[$area->id] = $step->id;
+
+                if ($area->isSettings()) {
+                    array_push($violations, ...self::settingsViolations($area, $parameters));
+                } elseif ($area->parameters !== []) {
+                    $violations[] = "Conversion plan: area '{$area->id}' has parameters, but it is not a settings area";
+                }
 
                 $children = [];
                 foreach ($area->children as $child) {
@@ -98,6 +110,10 @@ final class ConversionPlanRules
     {
         $violations = self::structure($plan);
         foreach ($plan->areas() as $area) {
+            if ($area->table === null) {
+                // Oblast `settings` tabulku nemá — hlídá ji structure().
+                continue;
+            }
             $table = $tables[$area->table] ?? null;
             if ($table === null) {
                 $violations[] = "Conversion plan: area '{$area->id}' targets unknown table '{$area->table}'";
@@ -109,6 +125,45 @@ final class ConversionPlanRules
             foreach ($area->children as $child) {
                 array_push($violations, ...self::childViolations($area, $child, $tables, $documentTables));
             }
+        }
+        return $violations;
+    }
+
+    /**
+     * @param array<string, string> $parameters klíč → oblast, která ho už má (doplňuje se)
+     * @return list<string>
+     */
+    private static function settingsViolations(PlanArea $area, array &$parameters): array
+    {
+        $violations = [];
+        if ($area->parameters === []) {
+            $violations[] = "Conversion plan: settings area '{$area->id}' has no parameters";
+        }
+        foreach ($area->parameters as $key) {
+            $spec = LayerCParameters::SPECS[$key] ?? null;
+            if ($spec === null) {
+                $violations[] = "Conversion plan: parameter '{$key}' of the area '{$area->id}' is not a layer C parameter";
+            } elseif (!in_array($spec['module'], $area->requiresModules, true)) {
+                $violations[] = "Conversion plan: parameter '{$key}' of the area '{$area->id}' belongs to the module '{$spec['module']}', which the area does not require";
+            }
+            if (isset($parameters[$key])) {
+                $violations[] = $parameters[$key] === $area->id
+                    ? "Conversion plan: area '{$area->id}' names the parameter '{$key}' twice"
+                    : "Conversion plan: parameter '{$key}' is in two areas ('{$parameters[$key]}' and '{$area->id}')";
+            }
+            $parameters[$key] = $area->id;
+        }
+        if ($area->table !== null) {
+            $violations[] = "Conversion plan: settings area '{$area->id}' must not have a table";
+        }
+        if ($area->children !== []) {
+            $violations[] = "Conversion plan: settings area '{$area->id}' must not have children";
+        }
+        if ($area->decisions !== null) {
+            $violations[] = "Conversion plan: settings area '{$area->id}' must not have decisions";
+        }
+        if ($area->optional) {
+            $violations[] = "Conversion plan: settings area '{$area->id}' must not be optional";
         }
         return $violations;
     }

@@ -37,9 +37,13 @@ enum AreaState: string
     }
 
     /**
-     * @param bool $hasMap oblast má řádek mapy u otevřeného zdroje převodu
-     * @param bool $stale mapa oblasti není aktuální
-     * @param AreaDiff|null $diff plán převodu oblasti ve způsobu `source`
+     * @param bool $hasMap oblast má řádek mapy u otevřeného zdroje převodu;
+     *        u oblasti `settings` konektor s návrhy parametrů
+     * @param bool $stale mapa oblasti není aktuální; u oblasti `settings`
+     *        nejdou přečíst návrhy zdroje
+     * @param AreaDiff|null $diff plán převodu oblasti ve způsobu `source`;
+     *        ve způsobu `manual` ho má jen oblast `settings` — nerozhodnuté
+     *        parametry čekají na člověka v Nastavení
      */
     public static function of(AreaMode $mode, bool $locked, bool $hasMap, bool $stale, ?AreaDiff $diff): self
     {
@@ -54,7 +58,8 @@ enum AreaState: string
         }
         return match ($mode) {
             AreaMode::Undecided => self::Undecided,
-            AreaMode::Skip, AreaMode::Manual => self::Ready,
+            AreaMode::Skip => self::Ready,
+            AreaMode::Manual => $diff !== null && $diff->count(AreaDiffGroup::ToDecide) > 0 ? self::ToDecide : self::Ready,
             AreaMode::Source => match (true) {
                 !$hasMap || $stale || $diff === null => self::Stale,
                 $diff->count(AreaDiffGroup::ToDecide) > 0 => self::ToDecide,

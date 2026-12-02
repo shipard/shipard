@@ -49,6 +49,7 @@ final class AreaConverter
     private const STATE_OK = 40;
 
     private readonly AreaDiffReader $reader;
+    private readonly SettingsDiffReader $settingsReader;
     private readonly AreaStore $areas;
 
     /** @param array<string, TableDefinition> $tables aktivní tabulky zdroje dat */
@@ -63,6 +64,7 @@ final class AreaConverter
         private readonly ?DocumentEventDispatcher $dispatcher = null,
     ) {
         $this->reader = new AreaDiffReader($db, $tables, $config);
+        $this->settingsReader = new SettingsDiffReader($db, $dsConfig, $connectors, $config);
         $this->areas = new AreaStore($db);
     }
 
@@ -76,6 +78,7 @@ final class AreaConverter
             $this->reader,
             $source,
             ConversionStatus::load($this->db, $this->connectors, $source),
+            $this->settingsReader,
         );
     }
 

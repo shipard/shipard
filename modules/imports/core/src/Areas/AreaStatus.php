@@ -11,10 +11,16 @@ final readonly class AreaStatus
 {
     /**
      * @param array<string, mixed>|null $row řádek evidence oblasti
-     * @param array<string, mixed>|null $map řádek mapy oblasti u zdroje převodu
-     * @param bool $hasDefinition konektor zdroje má pro oblast mapu
-     * @param bool $stale mapa oblasti není aktuální
-     * @param AreaDiff|null $diff plán převodu — jen ve způsobu `source` s mapou
+     * @param array<string, mixed>|null $map řádek mapy oblasti u zdroje převodu;
+     *        oblast `settings` mapu nemá
+     * @param bool $hasDefinition konektor zdroje oblast umí dodat: má pro ni
+     *        mapu, u oblasti `settings` navrhuje parametry (`SettingsSource`)
+     * @param bool $stale mapa oblasti není aktuální; u oblasti `settings` ve
+     *        způsobu `source` nejdou přečíst návrhy zdroje
+     * @param AreaDiff|null $diff plán převodu — ve způsobu `source` s mapou;
+     *        u oblasti `settings` i ve způsobu `manual` (nerozhodnuté parametry)
+     * @param SettingsRead|null $settings plán převodu oblasti `settings` po
+     *        parametrech, nebo důvod, proč ho spočítat nejde
      */
     public function __construct(
         public PlanArea $area,
@@ -26,7 +32,17 @@ final readonly class AreaStatus
         public bool $stale,
         public ?AreaDiff $diff,
         public AreaState $state,
+        public ?SettingsRead $settings = null,
     ) {
+    }
+
+    /**
+     * Má oblast u zdroje převodu z čeho brát: řádek mapy, u oblasti
+     * `settings` konektor s návrhy parametrů?
+     */
+    public function hasSource(): bool
+    {
+        return $this->area->isSettings() ? $this->hasDefinition : $this->map !== null;
     }
 
     /** Čas posledního potvrzeného Převést. */

@@ -275,10 +275,10 @@ class ImportOverviewTest extends ImportMapsTestCase
         );
         $tables = $this->blocks($steps, 'table');
         $this->assertSame(
-            [['Fiskální roky'], ['Účty'], ['Bankovní účty', 'Střediska']],
+            [['Parametry zdroje dat', 'Fiskální roky'], ['Účty'], ['Bankovní účty', 'Střediska']],
             array_map(static fn (array $table): array => array_column($table['rows'], 'area'), $tables),
         );
-        $row = $tables[0]['rows'][0];
+        $row = $tables[0]['rows'][1];
         $this->assertSame(['Nerozhodnuto', 'Nerozhodnuto'], [$row['mode'], $row['state']]);
         // Název oblasti je odkaz na její řádek ve vieweru oblastí.
         $this->assertTrue($tables[0]['columns'][0]['link']);
@@ -300,8 +300,8 @@ class ImportOverviewTest extends ImportMapsTestCase
             array_column($this->blocks($steps, 'heading'), 'text'),
         );
         [$setup, $chart] = $this->blocks($steps, 'table');
-        $this->assertSame(['Ručně', 'Hotovo'], [$setup['rows'][0]['mode'], $setup['rows'][0]['state']]);
-        $this->assertNotSame('', $setup['rows'][0]['locked']);
+        $this->assertSame(['Ručně', 'Hotovo'], [$setup['rows'][1]['mode'], $setup['rows'][1]['state']]);
+        $this->assertNotSame('', $setup['rows'][1]['locked']);
         $accounts = $chart['rows'][0];
         $this->assertSame(
             ['Ze zdroje', 'K rozhodnutí', '4', '2', '0', '0', ''],
@@ -320,7 +320,7 @@ class ImportOverviewTest extends ImportMapsTestCase
         $this->setMode(self::FY, AreaMode::Source);
         $this->refresher()->refresh($this->code);
 
-        $row = $this->blocks($this->tab($this->detail(), 'steps'), 'table')[0]['rows'][0];
+        $row = $this->blocks($this->tab($this->detail(), 'steps'), 'table')[0]['rows'][1];
         $this->assertSame(
             ['K převedení', '2', '1', 'Fiskální měsíce: založit 34'],
             [$row['state'], $row['create'], $row['findings'], $row['children']],
@@ -352,7 +352,7 @@ class ImportOverviewTest extends ImportMapsTestCase
         // Seznam oblastí: nález je vidět i v řádku.
         $viewer = $this->areasViewer();
         $rows = array_map($viewer->renderRow(...), $viewer->selectRows(null, [], 0));
-        $this->assertSame('K rozhodnutí: 0 • k zápisu: 36 • nálezy: 1', $rows[0]['t3']);
+        $this->assertSame('K rozhodnutí: 0 • k zápisu: 36 • nálezy: 1', $rows[1]['t3']);
     }
 
     public function testAreasViewerShowsTheConversionPlanOfAnArea(): void
@@ -369,10 +369,10 @@ class ImportOverviewTest extends ImportMapsTestCase
         // Seznam: oblasti v pořadí plánu, se způsobem, stavem a počty.
         $viewer = $this->areasViewer();
         $rows = array_map($viewer->renderRow(...), $viewer->selectRows(null, [], 0));
-        $this->assertSame(['Fiskální roky', 'Účty', 'Bankovní účty', 'Střediska'], array_column($rows, 't1'));
-        $this->assertSame(['Účetní rozvrh', 'Ze zdroje', 'K rozhodnutí'], array_column($rows[1]['t2'], 'text'));
-        $this->assertSame('K rozhodnutí: 6 • k zápisu: 0 • nálezy: 0', $rows[1]['t3']);
-        $this->assertSame(['done', 'edit', 'concept'], [$rows[0]['stateStyle'], $rows[1]['stateStyle'], $rows[2]['stateStyle']]);
+        $this->assertSame(['Parametry zdroje dat', 'Fiskální roky', 'Účty', 'Bankovní účty', 'Střediska'], array_column($rows, 't1'));
+        $this->assertSame(['Účetní rozvrh', 'Ze zdroje', 'K rozhodnutí'], array_column($rows[2]['t2'], 'text'));
+        $this->assertSame('K rozhodnutí: 6 • k zápisu: 0 • nálezy: 0', $rows[2]['t3']);
+        $this->assertSame(['done', 'done', 'edit', 'concept'], array_column(array_slice($rows, 0, 4), 'stateStyle'));
         $this->assertSame(['Střediska'], array_column(array_map($viewer->renderRow(...), $viewer->selectRows('střed', [], 0)), 't1'));
         $this->assertSame([], $viewer->selectRows(null, [], 1));
         $this->assertSame([], $viewer->getToolbarActions(null));

@@ -14,7 +14,9 @@ use Shipard\Module\Imports\Core\Overview\ConversionStatus;
  *
  * Mapy a jejich aktuálnost bere z {@see ConversionStatus} — nečtou se
  * dvakrát. Navíc jeden dotaz na evidenci oblastí a dva na každou oblast ve
- * způsobu „ze zdroje“ ({@see AreaDiffReader}).
+ * způsobu „ze zdroje“ ({@see AreaDiffReader}). Oblast `settings` (D73) mapu
+ * nemá — její plán čte {@see SettingsDiffReader} z návrhů konektoru
+ * a nastavení zdroje dat.
  */
 final readonly class PlanStatus
 {
@@ -34,6 +36,7 @@ final readonly class PlanStatus
         AreaDiffReader $reader,
         array $source,
         ConversionStatus $status,
+        ?SettingsDiffReader $settings = null,
     ): self {
         $kind = (string) $source['source_kind'];
         $rows = (new AreaStore($db))->rows();
@@ -55,6 +58,10 @@ final readonly class PlanStatus
                 $row = $rows[$area->id] ?? null;
                 $mode = AreaStore::modeOf($row);
                 $locked = AreaStore::isLocked($row);
+                if ($area->isSettings()) {
+                    $areas[] = self::settingsArea($area, $row, $mode, $locked, $source, $settings);
+                    continue;
+                }
                 $map = isset($defined[$area->id]) ? ($maps[$defined[$area->id]] ?? null) : null;
                 $stale = $map === null || $status->isStaleMap((int) $map['id']);
                 $diff = $mode === AreaMode::Source && $map !== null ? $reader->read($map, $kind, $area) : null;
@@ -84,6 +91,39 @@ final readonly class PlanStatus
             $steps[] = new StepStatus($step, $state, $areas);
         }
         return new self($steps);
+    }
+
+    /**
+     * Oblast bez tabulky: zdrojem jsou návrhy konektoru, „aktuální“ znamená,
+     * že je jde přečíst. Bez čtečky se oblast bere jako bez zdroje.
+     *
+     * @param array<string, mixed>|null $row
+     * @param array<string, mixed> $source
+     */
+    private static function settingsArea(
+        PlanArea $area,
+        ?array $row,
+        AreaMode $mode,
+        bool $locked,
+        array $source,
+        ?SettingsDiffReader $settings,
+    ): AreaStatus {
+        $hasSource = $settings?->hasSource((string) $source['source_kind']) ?? false;
+        $read = $settings?->read($area, $source, $mode);
+        $diff = $read?->diff?->diff();
+        $stale = $mode === AreaMode::Source && $diff === null;
+        return new AreaStatus(
+            area: $area,
+            row: $row,
+            mode: $mode,
+            locked: $locked,
+            map: null,
+            hasDefinition: $hasSource,
+            stale: $stale,
+            diff: $diff,
+            state: AreaState::of($mode, $locked, $hasSource, $stale, $diff),
+            settings: $read,
+        );
     }
 
     /** @return list<AreaStatus> oblasti všech kroků v pořadí plánu */

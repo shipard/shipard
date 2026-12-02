@@ -20,6 +20,10 @@ final class AreaRuleException extends \RuntimeException
     public const NOT_SOURCE = 'notSource';
     /** Převést: mapa oblasti chybí nebo není aktuální. */
     public const STALE = 'stale';
+    /** Způsob a Převést: konektor zdroje parametry oblasti `settings` nenavrhuje (= `SettingsRead::NO_SOURCE`). */
+    public const NO_SETTINGS_SOURCE = 'noSettingsSource';
+    /** Převést: návrhy parametrů nejdou ze zdroje přečíst (= `SettingsRead::UNAVAILABLE`). */
+    public const SETTINGS_UNAVAILABLE = 'settingsUnavailable';
     /** Převést a Hotovo: krok oblasti čeká na předchozí kroky. */
     public const STEP_LOCKED = 'stepLocked';
     /** Hotovo: oblast není připravená (čeká na způsob, rozhodnutí nebo Převést). */

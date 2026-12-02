@@ -9,6 +9,15 @@
     // obsahuje jen oblasti, které už něco umějí; další přibývají s etapami.
     //
     // Oblast:
+    //   `kind`            `table` (výchozí) = cílová tabulka a mapa;
+    //                     `settings` (D73) = oblast bez tabulky a mapy —
+    //                     parametry vrstvy C, které konektor navrhuje přes
+    //                     `Connector\SettingsSource` a Převést je zapíše
+    //                     cestou Nastavení. Má `parameters`, nemá `table`,
+    //                     `children` ani `decisions` a není volitelná
+    //   `parameters`      klíče vrstvy C oblasti `settings`
+    //                     (`LayerCParameters::SPECS`); klíč je v plánu
+    //                     nejvýš jednou a jeho modul je v `requiresModules`
     //   `table`           cílová tabulka — musí mít `exchangeKey` a původ
     //                     záznamu (`source_kind` + `source_ref`, D70)
     //   `optional`        smí mít způsob „nepřevádí se“ (výchozí false)
@@ -35,6 +44,15 @@
             "name": "Initial setup", "name:cs": "Úvodní nastavení", "name:en": "Initial setup",
             "requires": [],
             "areas": [
+                {
+                    // Začátek fiskálního roku, domácí měna a agenda DPH —
+                    // před fiskálními roky, které se podle nich zakládají.
+                    "id": "parameters",
+                    "kind": "settings",
+                    "name": "Data source parameters", "name:cs": "Parametry zdroje dat", "name:en": "Data source parameters",
+                    "parameters": ["economy.fiscalYearStartMonth", "economy.homeCurrency", "economy.vatAgenda"],
+                    "requiresModules": ["economy.codebooks"]
+                },
                 {
                     "id": "fiscalYears",
                     "name": "Fiscal years", "name:cs": "Fiskální roky", "name:en": "Fiscal years",

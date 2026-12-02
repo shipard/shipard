@@ -55,7 +55,9 @@ final class MapDefinitionRules
                     $violations[] = "Import connector '{$kind}': area '{$area->id}' has two maps ('{$areas[$area->id]}' and '{$map->id}')";
                 }
                 $areas[$area->id] = $map->id;
-                if ($area->table !== $map->targetTable) {
+                if ($area->isSettings()) {
+                    $violations[] = "Import connector '{$kind}': map '{$map->id}' joins the settings area '{$area->id}' — its values come from SettingsSource, not from a map";
+                } elseif ($area->table !== $map->targetTable) {
                     $violations[] = "Import connector '{$kind}': map '{$map->id}' targets '{$map->targetTable}', but its area '{$area->id}' targets '{$area->table}'";
                 }
                 if ($area->optional && $map->defaultPolicy === MapPolicy::Skip) {

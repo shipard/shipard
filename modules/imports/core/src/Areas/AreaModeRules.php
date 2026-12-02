@@ -9,14 +9,16 @@ namespace Shipard\Module\Imports\Core\Areas;
  *
  * - způsob jde změnit jen u nezamčené oblasti,
  * - `skip` jen u volitelné oblasti,
- * - `source` jen když otevřený zdroj převodu má mapu oblasti,
+ * - `source` jen když otevřený zdroj převodu má mapu oblasti — u oblasti
+ *   `settings` (D73) když jeho konektor navrhuje parametry,
  * - `manual` vždy.
  */
 final class AreaModeRules
 {
     /**
      * @param bool $locked oblast je zamčená (Hotovo)
-     * @param bool $hasMap otevřený zdroj převodu má pro oblast mapu
+     * @param bool $hasMap otevřený zdroj převodu má pro oblast mapu, u oblasti
+     *        `settings` konektor s návrhy parametrů
      * @return string|null kód porušeného pravidla ({@see AreaRuleException}), `null` = jde
      */
     public static function violation(PlanArea $area, bool $locked, AreaMode $mode, bool $hasMap): ?string
@@ -26,7 +28,11 @@ final class AreaModeRules
         }
         return match ($mode) {
             AreaMode::Skip => $area->optional ? null : AreaRuleException::NOT_OPTIONAL,
-            AreaMode::Source => $hasMap ? null : AreaRuleException::NO_MAP,
+            AreaMode::Source => match (true) {
+                $hasMap => null,
+                $area->isSettings() => AreaRuleException::NO_SETTINGS_SOURCE,
+                default => AreaRuleException::NO_MAP,
+            },
             AreaMode::Manual, AreaMode::Undecided => null,
         };
     }

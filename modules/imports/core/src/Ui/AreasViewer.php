@@ -150,7 +150,9 @@ class AreasViewer extends ImportsViewerBase
         $this->addItem($area, $this->columnLabel('mode_at', 'Mode chosen at'), $this->formatDateTime($record['mode_at'] ?? null));
         $this->addItem($area, $this->columnLabel('mode_by', 'Mode chosen by'), $who($record['mode_by'] ?? null));
         if ($planArea !== null) {
-            $this->addItem($area, $this->text('area.table', 'Target table'), $this->tableName($planArea->table));
+            if ($planArea->table !== null) {
+                $this->addItem($area, $this->text('area.table', 'Target table'), $this->tableName($planArea->table));
+            }
             $this->addItem($area, $this->text('area.optional', 'Optional'), $this->yesNoText($planArea->optional));
         }
 

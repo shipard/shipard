@@ -240,7 +240,7 @@ class AreaLocksTest extends ImportMapsTestCase
         $this->prepare();
         $areas = AreaStore::TABLE;
         $this->assertSame(
-            [self::FY => 'undecided', self::ACC => 'undecided', self::BA => 'undecided', self::CC => 'undecided'],
+            [self::AREA_PARAMETERS => 'done', self::FY => 'undecided', self::ACC => 'undecided', self::BA => 'undecided', self::CC => 'undecided'],
             $this->areaStates(),
         );
         $this->assertSame(['setup' => 'undecided', 'chart' => 'locked', 'codebooks' => 'locked'], $this->stepStates());

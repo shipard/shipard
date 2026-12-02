@@ -36,6 +36,20 @@ class AreaModeRulesTest extends TestCase
         $this->assertNull(AreaModeRules::violation($required, false, AreaMode::Manual, false));
     }
 
+    public function testSettingsAreaIsFilledFromTheSourceOnlyWhenTheConnectorProposesItsParameters(): void
+    {
+        $settings = new PlanArea('parameters', 'Parameters', null, 'setup', kind: PlanArea::KIND_SETTINGS, parameters: ['economy.homeCurrency']);
+
+        $this->assertNull(AreaModeRules::violation($settings, false, AreaMode::Source, true));
+        $this->assertSame(AreaRuleException::NO_SETTINGS_SOURCE, AreaModeRules::violation($settings, false, AreaMode::Source, false));
+        $this->assertNull(AreaModeRules::violation($settings, false, AreaMode::Manual, false));
+        // Oblast bez tabulky vynechat nejde — parametry zdroj dat potřebuje vždy.
+        $this->assertSame(AreaRuleException::NOT_OPTIONAL, AreaModeRules::violation($settings, false, AreaMode::Skip, true));
+        $this->assertSame([AreaMode::Source, AreaMode::Manual], AreaModeRules::available($settings, false, true));
+        $this->assertSame([AreaMode::Manual], AreaModeRules::available($settings, false, false));
+        $this->assertSame([], AreaModeRules::available($settings, true, true));
+    }
+
     public function testLockedAreaKeepsItsMode(): void
     {
         foreach (AreaMode::choices() as $mode) {

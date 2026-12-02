@@ -18,8 +18,11 @@ use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
 use Shipard\Module\Imports\Core\Areas\PlanArea;
 use Shipard\Module\Imports\Core\Areas\PlanStep;
+use Shipard\Module\Imports\Core\Areas\SettingsDiff;
+use Shipard\Module\Imports\Core\Areas\SettingsRead;
 use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Areas\StepStatus;
+use Shipard\Module\Imports\Core\Connector\SettingProposal;
 
 /**
  * Kdy jde oblast převést a jak se výsledek říká slovy (#185 task U5).
@@ -81,6 +84,48 @@ class AreaConvertRulesTest extends TestCase
         $this->assertSame(AreaRuleException::NOT_SOURCE, AreaConvertRules::violation(self::areaStatus(AreaMode::Manual, locked: true), self::step(StepState::Locked)));
         $this->assertSame(AreaRuleException::STEP_LOCKED, AreaConvertRules::violation(self::areaStatus(locked: true), self::step(StepState::Locked)));
         $this->assertSame(AreaRuleException::STALE, AreaConvertRules::violation(self::areaStatus(locked: true, stale: true), self::step()));
+    }
+
+    public function testSettingsAreaIsConvertedWhenTheProposalsOfTheSourceCanBeRead(): void
+    {
+        $area = new PlanArea('parameters', 'Parameters', null, 'setup', kind: PlanArea::KIND_SETTINGS, parameters: ['economy.homeCurrency']);
+        $step = new StepStatus(new PlanStep('setup', 'Setup', 10, [], [$area]), StepState::ToConvert, []);
+        $status = static fn (AreaMode $mode, bool $hasSource, ?SettingsRead $read): AreaStatus => new AreaStatus(
+            $area,
+            null,
+            $mode,
+            false,
+            // Oblast bez tabulky mapu nemá nikdy.
+            null,
+            $hasSource,
+            $read?->diff === null,
+            $read?->diff?->diff(),
+            AreaState::ToConvert,
+            $read,
+        );
+        $diff = SettingsRead::of(SettingsDiff::fromSource($area->parameters, [new SettingProposal('economy.homeCurrency', 'eur', 'options.json')], []));
+
+        $this->assertNull(AreaConvertRules::violation($status(AreaMode::Source, true, $diff), $step));
+        $this->assertTrue($status(AreaMode::Source, true, $diff)->hasSource());
+        $this->assertSame(AreaRuleException::NOT_SOURCE, AreaConvertRules::violation($status(AreaMode::Manual, true, $diff), $step));
+        // Důvod, proč návrhy nejsou, říká čtečka.
+        $this->assertSame(
+            AreaRuleException::NO_SETTINGS_SOURCE,
+            AreaConvertRules::violation($status(AreaMode::Source, false, SettingsRead::failed(SettingsRead::NO_SOURCE)), $step),
+        );
+        $this->assertSame(
+            AreaRuleException::SETTINGS_UNAVAILABLE,
+            AreaConvertRules::violation($status(AreaMode::Source, true, SettingsRead::failed(SettingsRead::UNAVAILABLE, 'not valid JSON')), $step),
+        );
+        $this->assertSame(AreaRuleException::NO_SETTINGS_SOURCE, AreaConvertRules::violation($status(AreaMode::Source, false, null), $step));
+        $this->assertSame(
+            'The import source does not propose the parameters of the area Parameters — fill them manually in Settings.',
+            AreaRuleTexts::of(null, AreaRuleException::NO_SETTINGS_SOURCE, 'Parameters'),
+        );
+        $this->assertSame(
+            'The parameters of the area Parameters cannot be read from the import source — load a new snapshot first.',
+            AreaRuleTexts::of(null, AreaRuleException::SETTINGS_UNAVAILABLE, 'Parameters'),
+        );
     }
 
     public function testResultIsToldInOneSentence(): void

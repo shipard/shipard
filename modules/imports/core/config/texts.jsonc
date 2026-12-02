@@ -413,6 +413,16 @@
         "name:cs": "Oblast {area} nemá mapu zdroje převodu.",
         "name:en": "The area {area} has no map of the import source."
     },
+    "area.rule.noSettingsSource": {
+        "name": "The import source does not propose the parameters of the area {area} — fill them manually in Settings.",
+        "name:cs": "Zdroj převodu parametry oblasti {area} nenavrhuje — vyplň je ručně v Nastavení.",
+        "name:en": "The import source does not propose the parameters of the area {area} — fill them manually in Settings."
+    },
+    "area.rule.settingsUnavailable": {
+        "name": "The parameters of the area {area} cannot be read from the import source — load a new snapshot first.",
+        "name:cs": "Parametry oblasti {area} nejdou ze zdroje převodu přečíst — nejdřív načti nový snímek.",
+        "name:en": "The parameters of the area {area} cannot be read from the import source — load a new snapshot first."
+    },
     "area.rule.firstYearLocked": {
         "name": "The first converted year cannot be changed while the area {area} is marked as done — the year decides about its entries. Unlock the area first.",
         "name:cs": "První převáděný rok nejde změnit, dokud je oblast {area} označená jako hotová — rok rozhoduje o jejích položkách. Nejdřív oblast odemkni.",

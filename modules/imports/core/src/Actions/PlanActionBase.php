@@ -10,6 +10,7 @@ use Shipard\Module\Imports\Core\Areas\AreaConverter;
 use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\PlanStatus;
+use Shipard\Module\Imports\Core\Areas\SettingsDiffReader;
 use Shipard\Module\Imports\Core\Areas\StepStatus;
 use Shipard\Module\Imports\Core\Overview\ConversionStatus;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
@@ -50,6 +51,9 @@ abstract class PlanActionBase extends ImportActionBase
             new AreaDiffReader($context->db, $this->targets($context)->tables(), $context->config),
             $source,
             ConversionStatus::load($context->db, $connectors, $source),
+            $context->dsConfig === null
+                ? null
+                : new SettingsDiffReader($context->db, $context->dsConfig, $connectors, $context->config),
         );
     }
 

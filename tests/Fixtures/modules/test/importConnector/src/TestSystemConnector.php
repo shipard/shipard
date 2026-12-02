@@ -9,6 +9,8 @@ use Shipard\Module\Imports\Core\Connector\AccountTurnoverSource;
 use Shipard\Module\Imports\Core\Connector\ImportConnector;
 use Shipard\Module\Imports\Core\Connector\ImportPeriod;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
+use Shipard\Module\Imports\Core\Connector\SettingProposal;
+use Shipard\Module\Imports\Core\Connector\SettingsSource;
 use Shipard\Module\Imports\Core\Connector\SourceFiscalYear;
 use Shipard\Module\Imports\Core\Connector\SourceStats;
 use Shipard\Module\Imports\Core\Connector\SourceValue;
@@ -35,9 +37,36 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
  *   převodního můstku účtů ({@see AccountTurnoverSource}).
  *
  * Nabízí i přenosy snímku ({@see TransportOffering}, #185 D51).
+ *
+ * Parametry zdroje dat ({@see SettingsSource}, #185 D73) navrhuje
+ * z konfiguračního souboru snímku `config/options.json`
+ * (`firstFiscalYearMonth`, `currency`, `vatPayer`) — hodnoty předává, jak
+ * jsou, a co v souboru není, nenavrhuje. Snímek bez souboru nedává nic.
  */
-final class TestSystemConnector implements ImportConnector, AccountTurnoverSource, TransportOffering
+final class TestSystemConnector implements ImportConnector, AccountTurnoverSource, TransportOffering, SettingsSource
 {
+    /** Konfigurační soubor zdroje s parametry (`RawPackageBuilder::configFiles()`). */
+    public const OPTIONS_FILE = 'config/options.json';
+    /** Klíč v souboru → parametr vrstvy C. */
+    public const OPTIONS = [
+        'firstFiscalYearMonth' => 'economy.fiscalYearStartMonth',
+        'currency' => 'economy.homeCurrency',
+        'vatPayer' => 'economy.vatAgenda',
+    ];
+
+    public function settingProposals(RawSnapshotReader $raw): array
+    {
+        $options = $raw->configJson(self::OPTIONS_FILE) ?? [];
+        $proposals = [];
+        foreach (self::OPTIONS as $option => $key) {
+            $value = $options[$option] ?? null;
+            if (is_scalar($value)) {
+                $proposals[] = new SettingProposal($key, $value, 'options.json: ' . $option . ' = ' . json_encode($value));
+            }
+        }
+        return $proposals;
+    }
+
     /** Profil baliče syntetické zdrojové databáze (`tests/Fixtures/raw/source.sql`). */
     public const PACKER_PROFILE = __DIR__ . '/../../../../raw/profile.json';
 

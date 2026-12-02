@@ -40,6 +40,8 @@ final class AreaRuleTexts
             AreaRuleException::STALE => Texts::t($config, 'area.rule.stale', 'The map of the area {area} is not up to date — refresh the maps first.', $params),
             AreaRuleException::NOT_OPTIONAL => Texts::t($config, 'area.rule.notOptional', 'The area {area} cannot be left out of the conversion.', $params),
             AreaRuleException::FIRST_YEAR_LOCKED => Texts::t($config, 'area.rule.firstYearLocked', 'The first converted year cannot be changed while the area {area} is marked as done — the year decides about its entries. Unlock the area first.', $params),
+            AreaRuleException::NO_SETTINGS_SOURCE => Texts::t($config, 'area.rule.noSettingsSource', 'The import source does not propose the parameters of the area {area} — fill them manually in Settings.', $params),
+            AreaRuleException::SETTINGS_UNAVAILABLE => Texts::t($config, 'area.rule.settingsUnavailable', 'The parameters of the area {area} cannot be read from the import source — load a new snapshot first.', $params),
             AreaRuleException::NO_MAP => Texts::t($config, 'area.rule.noMap', 'The area {area} has no map of the import source.', $params),
             default => Texts::t($config, 'area.rule.unknownArea', 'The conversion plan has no area {area}.', $params),
         };

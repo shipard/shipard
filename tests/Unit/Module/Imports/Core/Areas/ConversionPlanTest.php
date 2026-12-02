@@ -130,6 +130,11 @@ class ConversionPlanTest extends TestCase
             [['steps' => [self::step('setup', [], [self::area('years', extra: ['children' => 'months'])])]], "children of the area 'years' must be a list"],
             [['steps' => [self::step('setup', [], [self::area('years', extra: ['children' => [['table' => 'months']]])])]], "a child of the area 'years' needs a table and a foreignKey"],
             [['steps' => [self::step('setup', [], [self::area('years', extra: ['decisions' => true])])]], "decisions of the area 'years' must be a non-empty string"],
+            [['steps' => [self::step('setup', [], [self::area('years', extra: ['kind' => 'view'])])]], "area 'years' has an unknown kind"],
+            [['steps' => [self::step('setup', [], [self::area('years', extra: ['kind' => 1])])]], "area 'years' has an unknown kind"],
+            [['steps' => [self::step('setup', [], [self::settings('parameters', ['a' => 'economy.vatAgenda'])])]], "parameters of the area 'parameters' must be a list"],
+            [['steps' => [self::step('setup', [], [self::settings('parameters', [''])])]], "parameters of the area 'parameters' must be non-empty strings"],
+            [['steps' => [self::step('setup', [], [['id' => 'parameters', 'kind' => 'table', 'parameters' => ['economy.vatAgenda']]])]], "area 'parameters' has no table"],
         ] as [$data, $message]) {
             try {
                 ConversionPlan::fromArray($data);
@@ -323,6 +328,82 @@ class ConversionPlanTest extends TestCase
         );
     }
 
+    /** @return array<string, mixed> oblast bez tabulky */
+    private static function settings(string $id, array $parameters, array $extra = []): array
+    {
+        return ['id' => $id, 'name' => ucfirst($id), 'kind' => 'settings', 'parameters' => $parameters, 'requiresModules' => ['economy.codebooks']] + $extra;
+    }
+
+    public function testSettingsAreaHasParametersAndNoTable(): void
+    {
+        $plan = ConversionPlan::fromArray(['steps' => [
+            self::step('setup', [], [
+                self::settings('parameters', ['economy.homeCurrency', 'economy.vatAgenda']),
+                self::area('fiscalYears', 'economy_codebooks_fiscal_years'),
+            ]),
+        ]]);
+
+        $area = $plan->area('parameters');
+        $this->assertSame(PlanArea::KIND_SETTINGS, $area?->kind);
+        $this->assertTrue($area?->isSettings());
+        $this->assertNull($area?->table);
+        $this->assertSame(['economy.homeCurrency', 'economy.vatAgenda'], $area?->parameters);
+        $this->assertSame(PlanArea::KIND_TABLE, $plan->area('fiscalYears')?->kind);
+        $this->assertSame([], $plan->area('fiscalYears')?->parameters);
+        $this->assertSame(['economy.homeCurrency', 'economy.vatAgenda'], $plan->settingKeys());
+
+        // Tabulky se u oblasti bez tabulky nehlídají; filtr modulů ji schová jako každou jinou.
+        $this->assertSame([], ConversionPlanRules::violations($plan, self::tables()));
+        $this->assertNull($plan->visibleFor(['economy.accounting'])->area('parameters'));
+        $this->assertTrue($plan->visibleFor(['economy.codebooks'])->area('parameters')?->isSettings());
+    }
+
+    public function testSettingsAreaRules(): void
+    {
+        $violationsOf = static fn (array ...$areas): array => ConversionPlanRules::structure(
+            ConversionPlan::fromArray(['steps' => [self::step('setup', [], $areas)]]),
+        );
+
+        $this->assertSame(
+            ["Conversion plan: settings area 'parameters' has no parameters"],
+            $violationsOf(self::settings('parameters', [])),
+        );
+        $this->assertSame(
+            ["Conversion plan: parameter 'economy.unknown' of the area 'parameters' is not a layer C parameter"],
+            $violationsOf(self::settings('parameters', ['economy.unknown'])),
+        );
+        $this->assertSame(
+            ["Conversion plan: parameter 'economy.accountChart' of the area 'parameters' belongs to the module 'economy.accounting', which the area does not require"],
+            $violationsOf(self::settings('parameters', ['economy.accountChart'])),
+        );
+        $this->assertSame(
+            ["Conversion plan: area 'parameters' names the parameter 'economy.vatAgenda' twice"],
+            $violationsOf(self::settings('parameters', ['economy.vatAgenda', 'economy.vatAgenda'])),
+        );
+        $this->assertSame(
+            ["Conversion plan: parameter 'economy.vatAgenda' is in two areas ('parameters' and 'more')"],
+            $violationsOf(self::settings('parameters', ['economy.vatAgenda']), self::settings('more', ['economy.vatAgenda'])),
+        );
+        $this->assertSame(
+            [
+                "Conversion plan: settings area 'parameters' must not have a table",
+                "Conversion plan: settings area 'parameters' must not have children",
+                "Conversion plan: settings area 'parameters' must not have decisions",
+                "Conversion plan: settings area 'parameters' must not be optional",
+            ],
+            $violationsOf(self::settings('parameters', ['economy.vatAgenda'], [
+                'table' => 'economy_codebooks_fiscal_years',
+                'children' => [['table' => 'economy_codebooks_fiscal_months', 'foreignKey' => 'fiscal_year']],
+                'decisions' => 'firstYear',
+                'optional' => true,
+            ])),
+        );
+        $this->assertSame(
+            ["Conversion plan: area 'fiscalYears' has parameters, but it is not a settings area"],
+            $violationsOf(self::area('fiscalYears', extra: ['parameters' => ['economy.vatAgenda']])),
+        );
+    }
+
     private static function reference(TableDefinition $table, string $columnId): ?string
     {
         foreach ($table->columns as $column) {
@@ -357,17 +438,29 @@ class ConversionPlanTest extends TestCase
         foreach ($plan->steps() as $step) {
             $shape[$step->id] = [
                 'requires' => $step->requires,
-                'areas' => array_map(static fn (PlanArea $a): string => $a->id . ($a->optional ? '?' : '') . ' → ' . $a->table, $step->areas),
+                'areas' => array_map(
+                    static fn (PlanArea $a): string => $a->id . ($a->optional ? '?' : '') . ' → ' . ($a->table ?? implode(' + ', $a->parameters)),
+                    $step->areas,
+                ),
             ];
         }
         $this->assertSame([
-            'setup' => ['requires' => [], 'areas' => ['fiscalYears → economy_codebooks_fiscal_years']],
+            'setup' => ['requires' => [], 'areas' => [
+                // Parametry před fiskálními roky — roky se podle nich zakládají (D73).
+                'parameters → economy.fiscalYearStartMonth + economy.homeCurrency + economy.vatAgenda',
+                'fiscalYears → economy_codebooks_fiscal_years',
+            ]],
             'chart' => ['requires' => ['setup'], 'areas' => ['accounts → economy_accounting_accounts']],
             'codebooks' => ['requires' => ['chart'], 'areas' => [
                 'bankAccounts → economy_codebooks_bank_accounts',
                 'costCenters? → economy_codebooks_cost_centers',
             ]],
         ], $shape);
+        $parameters = $plan->area('parameters');
+        $this->assertTrue($parameters?->isSettings());
+        $this->assertSame('Parametry zdroje dat', $parameters?->name);
+        $this->assertSame($parameters?->parameters, $plan->settingKeys());
+        $this->assertFalse($years?->isSettings());
         $this->assertSame('Úvodní nastavení', $plan->step('setup')?->name);
         $this->assertSame('Účty', $plan->area('accounts')?->name);
         $this->assertSame('Accounts', ConversionPlan::fromArray(ConfigLocalizer::localize($raw, 'en'))->area('accounts')?->name);
@@ -395,6 +488,11 @@ class ConversionPlanTest extends TestCase
                 $this->assertNotEmpty($area['requiresModules'], $area['id']);
                 foreach ($area['requiresModules'] as $module) {
                     $this->assertContains($module, $modules, $area['id']);
+                }
+                if (($area['kind'] ?? PlanArea::KIND_TABLE) === PlanArea::KIND_SETTINGS) {
+                    // Modul parametru hlídá ConversionPlanRules.
+                    $this->assertArrayNotHasKey('table', $area, $area['id']);
+                    continue;
                 }
                 // Oblast se bez modulu své tabulky nezobrazí.
                 $this->assertContains($owners[$area['table']], $area['requiresModules'], $area['id']);

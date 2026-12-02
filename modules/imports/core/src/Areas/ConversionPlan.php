@@ -16,7 +16,7 @@ use Shipard\Module\Imports\Core\Connector\MapDefinition;
  * `imports.core.conversionPlan`. Kroky jdou v pořadí `order`, každý má
  * oblasti; krok se odemkne, až jsou hotové kroky z `requires`.
  *
- * Tvar hlídá {@see fromArray()} (chybějící id, tabulka), pravidla mezi
+ * Tvar hlídá {@see fromArray()} (chybějící id, druh, tabulka), pravidla mezi
  * kroky a oblastmi {@see ConversionPlanRules}. Plán s porušeným pravidlem
  * se z konfigurace nenačte ({@see fromConfig()}).
  */
@@ -48,7 +48,7 @@ final readonly class ConversionPlan
 
     /**
      * @param mixed $data obsah cfgItemu (`{steps: [...]}`)
-     * @throws \InvalidArgumentException krok nebo oblast nemá platné id, název nebo tabulku
+     * @throws \InvalidArgumentException krok nebo oblast nemá platné id, druh, název nebo tabulku
      */
     public static function fromArray(mixed $data): self
     {
@@ -64,8 +64,13 @@ final readonly class ConversionPlan
                     throw new \InvalidArgumentException("Conversion plan: an area of the step '{$stepId}' must be an object");
                 }
                 $areaId = self::identifier($area['id'] ?? null, 'area');
+                $kind = $area['kind'] ?? PlanArea::KIND_TABLE;
+                if (!is_string($kind) || !in_array($kind, PlanArea::KINDS, true)) {
+                    throw new \InvalidArgumentException("Conversion plan: area '{$areaId}' has an unknown kind");
+                }
                 $table = $area['table'] ?? null;
-                if (!is_string($table) || $table === '') {
+                $table = is_string($table) && $table !== '' ? $table : null;
+                if ($kind === PlanArea::KIND_TABLE && $table === null) {
                     throw new \InvalidArgumentException("Conversion plan: area '{$areaId}' has no table");
                 }
                 $areas[] = new PlanArea(
@@ -77,6 +82,8 @@ final readonly class ConversionPlan
                     requiresModules: self::strings($area['requiresModules'] ?? []),
                     children: self::children($area['children'] ?? [], $areaId),
                     decisions: self::decisions($area['decisions'] ?? null, $areaId),
+                    kind: $kind,
+                    parameters: self::parameters($area['parameters'] ?? [], $areaId),
                 );
             }
             $steps[] = new PlanStep(
@@ -174,6 +181,23 @@ final readonly class ConversionPlan
             }
         }
         return null;
+    }
+
+    /**
+     * Klíče vrstvy C, které plán převádí oblastmi `settings` (D73) — jen ty
+     * smí konektor navrhovat.
+     *
+     * @return list<string>
+     */
+    public function settingKeys(): array
+    {
+        $keys = [];
+        foreach ($this->areas() as $area) {
+            if ($area->isSettings()) {
+                array_push($keys, ...$area->parameters);
+            }
+        }
+        return array_values(array_unique($keys));
     }
 
     /** Krok, do kterého oblast patří. */
@@ -286,6 +310,23 @@ final readonly class ConversionPlan
             $children[] = new PlanChild($table, $foreignKey);
         }
         return $children;
+    }
+
+    /**
+     * @return list<string>
+     * @throws \InvalidArgumentException `parameters` není seznam neprázdných textů
+     */
+    private static function parameters(mixed $value, string $areaId): array
+    {
+        if (!is_array($value) || !array_is_list($value)) {
+            throw new \InvalidArgumentException("Conversion plan: parameters of the area '{$areaId}' must be a list");
+        }
+        foreach ($value as $key) {
+            if (!is_string($key) || $key === '') {
+                throw new \InvalidArgumentException("Conversion plan: parameters of the area '{$areaId}' must be non-empty strings");
+            }
+        }
+        return $value;
     }
 
     /** @throws \InvalidArgumentException `decisions` není text */
