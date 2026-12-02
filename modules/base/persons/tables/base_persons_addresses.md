@@ -68,6 +68,25 @@ Tabulka řeší dva odlišné režimy zadávání:
 | `valid_to` | date | Platnost do |
 | `note` | text | Poznámka |
 
+### Původ záznamu (lineage)
+
+| Sloupec | Typ | Popis |
+|---|---|---|
+| `source_kind` | enumString(40) → `core.system.sourceKinds`, nullable, `system` | Druh zdroje — u adresy založené převodníkem `import.<druh zdroje>` |
+| `source_ref` | varchar(60), nullable, `system` | Klíč adresy ve zdroji |
+
+Kontrakt původu záznamu (#185 D70, `docs/table-definitions.md` → Původ
+záznamu). Řádek s původem patří převodníku importu, řádek bez původu lidem
+(D71). Formulář ani generické CRUD sloupce nezapisují.
+
+**Adresy převzaté ze zdroje** (#185 D78, `docs/import-converter.md` § 6a):
+adresy jsou závislá tabulka oblasti Vlastní firma. Převodník je zakládá
+s osobou podle řádků konektoru — cestou `AddressDocument`, rovnou
+V pořádku, `source_ref` = klíč adresy ve zdroji — a Převést znovu je srovná
+podle původu. Adresu, která ve zdroji zmizela, převod nemaže — hlásí ji
+jako nález a smaže ji člověk. Adresu založenou ručně (bez původu) převod
+nevidí.
+
 ### Stavy dokumentů
 
 | Sloupec | Typ | Popis |
@@ -161,6 +180,7 @@ záznam úrovně ZÚJ (obec) v ČR, Gemeinde v DE apod. Tím se řeší:
 
 | Index | Typ | Sloupce | Účel |
 |---|---|---|---|
+| `idx_source` | index | `source_kind`, `source_ref` | Dohledání řádku podle původu (#185 D70) |
 | `idx_person` | index | `person`, `address_type`, `order_pos` ASC | Hlavní přístupová cesta — adresy osoby podle typu a priority |
 | `idx_city_street` | index | `city`, `street` | Vyhledávání podle města a ulice |
 | `idx_zip` | index | `zip` | Vyhledávání podle PSČ |

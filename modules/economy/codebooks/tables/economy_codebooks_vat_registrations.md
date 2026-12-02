@@ -2,8 +2,9 @@
 
 Registrace k DPH se stavy dokumentů (`core.system.docStatesArchive`).
 Firma může mít 0, 1, nebo více registrací (různé země, OSS, diskontinuity
-v plátcovství). Záznamy vznikají manuálně přes UI; provisioner do nich
-nesahá.
+v plátcovství). Záznamy vznikají manuálně přes UI a převodem z cizího
+systému (oblast Registrace DPH převodníku importu, #185 D80); provisioner
+do nich nesahá.
 
 ## Sloupce
 
@@ -51,6 +52,20 @@ nevstupuje. Sloupec je `nullable` jen kvůli pořadí `ds-upgrade`.
 | `valid_from` | date | Začátek platnosti registrace |
 | `valid_to` | date NULL | Konec platnosti; `NULL` = bez konce |
 
+### Skupina `lineage` — původ záznamu
+
+| Sloupec | Typ | Popis |
+|---|---|---|
+| `source_kind` | enumString(40) → `core.system.sourceKinds`, nullable, `system` | Druh zdroje — u registrace založené převodníkem `import.<druh zdroje>` |
+| `source_ref` | varchar(60), nullable, `system` | Klíč registrace ve zdroji |
+
+Kontrakt původu záznamu (#185 D70, `docs/table-definitions.md` → Původ
+záznamu). Řádek s původem patří převodníku importu, řádek bez původu lidem
+(D71). Převodník registraci zakládá rovnou V pořádku cestou
+`VatRegistrationDocument` a Převést znovu ji srovná podle původu; správce
+daně (`tax_office_person`) a podací údaje (`filing_profile`) nepřevádí ani
+nemění (D80, `docs/import-converter.md` § 6a).
+
 ### Systémové (bez skupiny)
 
 | Sloupec | Typ | Popis |
@@ -60,6 +75,7 @@ nevstupuje. Sloupec je `nullable` jen kvůli pořadí `ds-upgrade`.
 
 ## Indexy
 
+- `idx_source` na `source_kind, source_ref` — dohledání řádku podle původu
 - `unq_code` — unikátní na `code`
 - `idx_country` na `country`
 - `idx_validity` na `valid_from, valid_to`
