@@ -552,9 +552,9 @@
         "name:en": "All data of the data source will be deleted. The users, the settings of the data source, AI and the conversion records (snapshots, maps with decisions, jobs) stay."
     },
     "restart.notice.after": {
-        "name": "The schema is created again without default data and the maps are refreshed. The targets of decided map entries cease to exist and the list of entries shows them in red until the conversion creates them again.",
-        "name:cs": "Schéma se založí znovu bez výchozích dat a mapy se obnoví. Cíle rozhodnutých položek map zaniknou a seznam položek je ukáže červeně, dokud je převod znovu nezaloží.",
-        "name:en": "The schema is created again without default data and the maps are refreshed. The targets of decided map entries cease to exist and the list of entries shows them in red until the conversion creates them again."
+        "name": "The schema is created again without default data and the maps are refreshed. Then everything the conversion manages is created again from the decisions of the areas — also in the areas marked as done.",
+        "name:cs": "Schéma se založí znovu bez výchozích dat a mapy se obnoví. Pak se z rozhodnutí oblastí znovu založí všechno, co převod spravuje — i v oblastech označených jako hotové.",
+        "name:en": "The schema is created again without default data and the maps are refreshed. Then everything the conversion manages is created again from the decisions of the areas — also in the areas marked as done."
     },
     "restart.notice.background": {
         "name": "The action runs in the background and the data source cannot be used for a short while.",

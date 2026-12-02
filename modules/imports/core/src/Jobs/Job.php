@@ -58,10 +58,12 @@ final readonly class Job
     public const string PHASE_RESET = 'reset';
     public const string PHASE_UPGRADE = 'upgrade';
     public const string PHASE_MAPS = 'maps';
+    /** Převod oblastí z rozhodnutí — poslední fáze Začít znovu (D72). */
+    public const string PHASE_CONVERT = 'convert';
     public const array PHASES = [
         self::PHASE_CHECK, self::PHASE_PACKAGE, self::PHASE_LOAD,
         self::PHASE_ATTACHMENTS, self::PHASE_ATTACHMENTS_CHECK,
-        self::PHASE_RESET, self::PHASE_UPGRADE, self::PHASE_MAPS,
+        self::PHASE_RESET, self::PHASE_UPGRADE, self::PHASE_MAPS, self::PHASE_CONVERT,
     ];
     /** Fáze, ve kterých se stahuje a průběh v bajtech dává smysl. */
     public const array DOWNLOAD_PHASES = [self::PHASE_PACKAGE, self::PHASE_ATTACHMENTS];

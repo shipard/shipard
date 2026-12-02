@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Shipard\Tests\Integration\Imports;
 
+use Shipard\Api\DocumentLoader;
+use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\DataSource\DataSourceReset;
+use Shipard\Core\Document\DocumentRegistry;
+use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Server\DataSourceUpgradeLock;
 use Shipard\Core\Server\MainConfigFile;
@@ -15,10 +19,17 @@ use Shipard\Core\RecordAction\RecordActionInput;
 use Shipard\Core\RecordAction\RecordActionResult;
 use Shipard\Core\RecordAction\RecordActionValidationException;
 use Shipard\Module\Imports\Core\Actions\RestartAction;
+use Shipard\Module\Imports\Core\Areas\AreaConverter;
+use Shipard\Module\Imports\Core\Areas\AreaMode;
+use Shipard\Module\Imports\Core\Areas\AreaState;
+use Shipard\Module\Imports\Core\Areas\AreaStore;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Command\ImportRestartCommand;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Jobs\JobSpawner;
+use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Maps\MapRefresher;
 use Shipard\Module\Imports\Core\Raw\RawPaths;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
@@ -33,19 +44,26 @@ use Symfony\Component\Console\Tester\CommandTester;
 /**
  * Začít znovu jako úloha převodu (#185 D72, task U6): příkaz `import-restart`
  * převezme nebo založí úlohu, drží zámek zdroje a projde fázemi reset →
- * upgrade → mapy.
+ * upgrade → mapy → převod oblastí.
  *
  * **Skutečný reset tu neběží** — smazal by sdílený zdroj dat testů. Příkaz
  * dostává švem `DataSourceReset` nad falešnou databází
  * ({@see RecordingResetConnection}) a `ds-upgrade` jen zaznamená; evidence
- * úloh, zámky a obnova map jsou skutečné.
+ * úloh, zámky, obnova map i převod oblastí jsou skutečné. Smazání cíle
+ * resetem test nahrazuje smazáním řádků s původem z převodu.
  */
 class RestartJobTest extends ImportMapsTestCase
 {
     private const RUNNER = __DIR__ . '/../../Fixtures/raw/import-restart-job.php';
+    private const CC = 'costCenters';
+    private const BA = 'bankAccounts';
+    private const ACC = 'accounts';
+    private const USER = 7;
 
     private int $sourceId;
     private RawPaths $sandboxPaths;
+    private ConfigRuntime $runtime;
+    private DocumentRegistry $documents;
 
     /** @var list<string> pořadí kroků s fází úlohy, jak ji v tu chvíli vidí evidence */
     private array $events = [];
@@ -57,6 +75,8 @@ class RestartJobTest extends ImportMapsTestCase
             $this->markTestSkipped('Zdroj dat nemá evidenci úloh převodu — spusť ds-upgrade.');
         }
         $this->sandboxPaths = new RawPaths($this->dsPath);
+        $this->runtime = ConfigRuntime::load($this->realDsPath, 'cs');
+        $this->documents = DocumentLoader::load($this->dsConfig, new ModulePathResolver([dirname(__DIR__, 3) . '/modules']));
         $this->sourceId = (int) $this->registry->createSource($this->code, null)['id'];
     }
 
@@ -105,7 +125,9 @@ class RestartJobTest extends ImportMapsTestCase
         $refresher ??= $this->refresher();
         $runDir = $this->dsPath . '/run';
 
-        $command = new class ($config, $this->db, $resetDb, $upgradeExit, $refresher, $record, $runDir) extends ImportRestartCommand {
+        $converter = $this->converter();
+
+        $command = new class ($config, $this->db, $resetDb, $upgradeExit, $refresher, $record, $runDir, $converter) extends ImportRestartCommand {
             public function __construct(
                 DataSourceConfig $config,
                 DataSourceConnection $db,
@@ -114,8 +136,15 @@ class RestartJobTest extends ImportMapsTestCase
                 private readonly MapRefresher|\Throwable $testRefresher,
                 private readonly \Closure $record,
                 private readonly string $runDir,
+                private readonly AreaConverter $testConverter,
             ) {
                 parent::__construct($config, $db);
+            }
+
+            protected function createConverter(DataSourceConfig $config, DataSourceConnection $db): AreaConverter
+            {
+                ($this->record)('convert');
+                return $this->testConverter;
             }
 
             protected function createReset(DataSourceConfig $config): DataSourceReset
@@ -170,6 +199,61 @@ class RestartJobTest extends ImportMapsTestCase
         return [$exit, $tester->getDisplay()];
     }
 
+    private function converter(): AreaConverter
+    {
+        return new AreaConverter($this->db, $this->documents, $this->runtime, $this->dsConfig, $this->tables, ConversionPlan::fromConfig($this->runtime), $this->connectors());
+    }
+
+    /**
+     * Plán převedený a zamčený až po účty a střediska: roky ručně, účty
+     * a střediska ze zdroje podle návrhů, bankovní účty ručně.
+     */
+    private function convertedAndLocked(): void
+    {
+        $areas = new AreaStore($this->db);
+        $areas->ensure(ConversionPlan::fromConfig($this->runtime));
+        $this->db->updateWhere(RawRegistry::SOURCES, ['first_fiscal_year' => '2023', 'convert_from' => '2023-01-01'], '[id] = %i', $this->sourceId);
+        $modes = $this->areaModes();
+        foreach (['fiscalYears' => AreaMode::Manual, self::ACC => AreaMode::Source, self::CC => AreaMode::Source, self::BA => AreaMode::Manual] as $areaId => $mode) {
+            $modes->change($areaId, $mode, self::USER);
+        }
+        $this->refresher()->refresh($this->code);
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->runtime);
+        foreach ([self::ACC, self::CC] as $mapId) {
+            $map = $this->map($mapId);
+            foreach ($this->entries($mapId) as $entry) {
+                if ((string) $entry['state'] === 'proposed') {
+                    $decisions->approve($entry, $map, self::USER);
+                }
+            }
+        }
+        $areas->setLocked('fiscalYears', true, self::USER);
+        $converter = $this->converter();
+        $converter->convertAll($this->sourceRow($this->code));
+        $areas->setLocked(self::ACC, true, self::USER);
+        $converter->convertAll($this->sourceRow($this->code));
+        $areas->setLocked(self::CC, true, self::USER);
+        $areas->setLocked(self::BA, true, self::USER);
+        $this->assertTrue($converter->status($this->sourceRow($this->code))->isDone());
+    }
+
+    /** Řádky cíle s původem z převodu — to, co po sobě reset nenechá. */
+    private function dropConverted(): void
+    {
+        foreach ([self::ACCOUNTS, self::COST_CENTERS] as $table) {
+            $this->db->deleteWhere($table, '[source_kind] = %s AND [source_ref] LIKE %s', 'import.testSystem', '%' . $this->prefix . '%');
+        }
+    }
+
+    /** @return array{int, int} počet převedených účtů a středisek tohoto testu */
+    private function convertedCounts(): array
+    {
+        return [
+            (int) $this->db->fetchSingle('SELECT COUNT(*) FROM %n WHERE [number] LIKE %s AND [source_kind] IS NOT NULL', self::ACCOUNTS, '___' . $this->prefix . '%'),
+            (int) $this->db->fetchSingle('SELECT COUNT(*) FROM %n WHERE [code] LIKE %s AND [source_kind] IS NOT NULL', self::COST_CENTERS, $this->prefix . '_'),
+        ];
+    }
+
     /** @return list<mixed> `refreshed_at` map zdroje */
     private function refreshedAt(): array
     {
@@ -189,7 +273,7 @@ class RestartJobTest extends ImportMapsTestCase
         $this->assertSame(Command::SUCCESS, $exit, $display);
 
         // Pořadí fází, jak je vidí evidence, a zámek zdroje po celý běh.
-        $this->assertSame(['reset:reset:locked', 'upgrade:upgrade:locked', 'maps:maps:locked'], $this->events);
+        $this->assertSame(['reset:reset:locked', 'upgrade:upgrade:locked', 'maps:maps:locked', 'convert:convert:locked'], $this->events);
         $this->assertFalse($this->lockHeld(), 'zámek zdroje se po zápisu výsledku uvolní');
         $this->assertFalse(DataSourceUpgradeLock::forDataSource($this->dsPath, $this->dsPath . '/run')->isHeld());
 
@@ -202,8 +286,10 @@ class RestartJobTest extends ImportMapsTestCase
         $this->assertSame(Job::STATE_DONE, $job->state, (string) $job->message);
         $this->assertNotNull($job->takenAt);
         $this->assertNotNull($job->finishedAt);
-        $this->assertSame(Job::PHASE_MAPS, $job->phase);
+        $this->assertSame(Job::PHASE_CONVERT, $job->phase);
         $this->assertStringStartsWith('Dropped 2 table(s). Maps refreshed: ', (string) $job->message);
+        // Žádná oblast nemá zvolený způsob — není co převádět.
+        $this->assertStringEndsWith(' Converted: no area is filled from the source in an open step.', (string) $job->message);
         $this->assertNull($job->snapshot);
 
         // Mapy prošly obnovou znovu — po resetu byly označené jako neaktuální.
@@ -293,8 +379,78 @@ class RestartJobTest extends ImportMapsTestCase
         $this->assertSame(Job::STATE_DONE, $job?->state);
         $this->assertStringContainsString('Dropped 2 table(s). Warning: the maps could not be refreshed: connector exploded', (string) $job->message);
         $this->assertStringContainsString("shpd-ds import-maps-refresh {$this->code}", (string) $job->message);
+        // Bez aktuálních map se oblasti nepřevádějí — fáze `convert` vůbec nezačne.
+        $this->assertSame(Job::PHASE_MAPS, $job->phase);
+        $this->assertStringEndsWith(' The areas were not converted: the maps are not refreshed.', (string) $job->message);
+        $this->assertNotContains('convert:convert:locked', $this->events);
         // „Další krok“ tak nabídne obnovu map.
         $this->assertSame([null], array_values(array_unique($this->refreshedAt())));
+    }
+
+    public function testRestartRebuildsTheLockedAreasFromTheirDecisions(): void
+    {
+        $this->loadSnapshot();
+        $this->convertedAndLocked();
+        $this->assertSame([4, 2], $this->convertedCounts());
+        $config = $this->config();
+
+        // `--no-convert`: fáze se vynechá, cíl zůstane prázdný a oblasti čekají na Převést.
+        $this->dropConverted();
+        [$exit, $display] = $this->restart($this->command($config), ['--yes' => true, '--no-convert' => true]);
+        $this->assertSame(Command::SUCCESS, $exit, $display);
+        $job = $this->jobs($config)->lastOf($this->sourceId);
+        $this->assertSame([Job::STATE_DONE, Job::PHASE_MAPS], [$job?->state, $job?->phase]);
+        $this->assertStringNotContainsString('onvert', (string) $job->message);
+        $this->assertStringContainsString('the areas are left unconverted (--no-convert)', $display);
+        $this->assertSame(['reset:reset:locked', 'upgrade:upgrade:locked', 'maps:maps:locked'], $this->events);
+        $this->assertSame([0, 0], $this->convertedCounts());
+        $status = $this->converter()->status($this->sourceRow($this->code));
+        $this->assertSame([AreaState::LockedToConvert, AreaState::LockedToConvert], [$status->area(self::ACC)?->state, $status->area(self::CC)?->state]);
+        $this->assertSame(StepState::Locked, $status->stepOf(self::CC)?->state);
+
+        // Začít znovu: po obnově map se z rozhodnutí postaví celý plán.
+        $this->events = [];
+        [$exit, $display] = $this->restart($this->command($config));
+        $this->assertSame(Command::SUCCESS, $exit, $display);
+        $this->assertSame(['reset:reset:locked', 'upgrade:upgrade:locked', 'maps:maps:locked', 'convert:convert:locked'], $this->events);
+        $job = $this->jobs($config)->lastOf($this->sourceId);
+        $this->assertSame([Job::STATE_DONE, Job::PHASE_CONVERT], [$job?->state, $job?->phase]);
+        $this->assertStringEndsWith(
+            ' Converted — accounts: created 4, updated 0, archived 0, restored 0, findings 0;'
+            . ' costCenters: created 2, updated 0, archived 0, restored 0, findings 0.',
+            (string) $job->message,
+        );
+        $this->assertStringContainsString('and converts the areas filled from the source again', $display);
+        $this->assertStringContainsString('Converting the areas of source', $display);
+        $this->assertSame([4, 2], $this->convertedCounts());
+        $this->assertTrue($this->converter()->status($this->sourceRow($this->code))->isDone());
+    }
+
+    public function testFindingOfTheConversionFinishesTheJobWithAWarning(): void
+    {
+        $this->loadSnapshot();
+        $this->convertedAndLocked();
+        $this->dropConverted();
+        // Klíč účtu 501 mezitím drží řádek lidí — konflikt, který zamčená oblast sama nevyřeší.
+        $this->targetAccount($this->account('501'));
+        $config = $this->config();
+
+        [$exit, $display] = $this->restart($this->command($config));
+        $this->assertSame(Command::SUCCESS, $exit, $display);
+        $job = $this->jobs($config)->lastOf($this->sourceId);
+        $this->assertSame([Job::STATE_DONE, Job::PHASE_CONVERT], [$job?->state, $job?->phase]);
+        $this->assertStringContainsString(
+            ' Warning: the conversion has findings — accounts: created 3, updated 0, archived 0, restored 0, findings 1.',
+            (string) $job->message,
+        );
+        $this->assertStringContainsString("shpd-ds import-convert {$this->code} --dry-run", (string) $job->message);
+        $this->assertStringContainsString('conflict', $display);
+        $this->assertStringContainsString('unlock the area and change the decisions', $display);
+        // Účty nejsou celé převedené, takže se krok číselníků neodemkl.
+        $this->assertSame([3, 0], $this->convertedCounts());
+        $status = $this->converter()->status($this->sourceRow($this->code));
+        $this->assertSame(AreaState::LockedToConvert, $status->area(self::ACC)?->state);
+        $this->assertSame(StepState::Locked, $status->stepOf(self::CC)?->state);
     }
 
     public function testOutsideTheConversionModeNothingHappens(): void
@@ -424,7 +580,7 @@ class RestartJobTest extends ImportMapsTestCase
 
         $this->assertSame($started->id, $job->id);
         $this->assertNotNull($job->takenAt);
-        $this->assertSame(Job::PHASE_MAPS, $job->phase);
+        $this->assertSame(Job::PHASE_CONVERT, $job->phase);
         $this->assertStringStartsWith('Dropped 2 table(s). Maps refreshed: ', (string) $job->message);
         $this->assertSame("DROP TABLE IF EXISTS `base_persons_persons`, `docs_core_heads`\n", (string) file_get_contents($marker));
         $this->assertNotContains(null, $this->refreshedAt());

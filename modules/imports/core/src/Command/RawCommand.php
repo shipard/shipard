@@ -4,13 +4,21 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Imports\Core\Command;
 
+use Shipard\Api\DocumentEventHandlerLoader;
+use Shipard\Api\DocumentLoader;
+use Shipard\Api\TableLoader;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Database\DatabaseManager;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Logging\ErrorLogger;
+use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Server\FileOwnership;
+use Shipard\Module\Imports\Core\Areas\AreaConverter;
+use Shipard\Module\Imports\Core\Areas\AreaConvertResult;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\ConvertTelling;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Raw\AttachmentCheckResult;
 use Shipard\Module\Imports\Core\Raw\ByteSize;
@@ -101,6 +109,40 @@ abstract class RawCommand extends Command
     protected function runtime(DataSourceConfig $config): ConfigRuntime
     {
         return $this->resolvedRuntime ??= ConfigRuntime::load($config->getDataSourceDir(), $config->getDefaultLanguage());
+    }
+
+    /**
+     * Konvertor oblastí převodu — produkční zapojení pro `import-convert`
+     * i fázi `convert` úlohy Začít znovu (přepsatelné v testech).
+     */
+    protected function createConverter(DataSourceConfig $config, DataSourceConnection $db): AreaConverter
+    {
+        $runtime = $this->runtime($config);
+        $resolver = self::moduleRoots();
+        $tables = TableLoader::load($config, $resolver, $config->getDefaultLanguage());
+
+        return new AreaConverter(
+            $db,
+            DocumentLoader::load($config, $resolver),
+            $runtime,
+            $config,
+            $tables,
+            ConversionPlan::forDataSource($runtime, $config),
+            $this->connectors($config),
+            DocumentEventHandlerLoader::load($config, $resolver, $db->getDibiConnection(), $runtime),
+        );
+    }
+
+    private static function moduleRoots(): ModulePathResolver
+    {
+        $main = dirname(__DIR__, 4);
+        try {
+            $serverConfig = new ServerConfig();
+            $serverConfig->load();
+            return ModulePathResolver::fromServerConfig($serverConfig, $main);
+        } catch (\Throwable) {
+            return new ModulePathResolver([$main]);
+        }
     }
 
     protected function configureLogging(DataSourceConfig $config, string $context): void
@@ -232,6 +274,26 @@ abstract class RawCommand extends Command
     private static function shownOf(int $shown, int $total): string
     {
         return $shown < $total ? " (first {$shown} of {$total})" : '';
+    }
+
+    /**
+     * Výsledky akce Převést po oblastech: věta, nálezy a rada ke konfliktu
+     * zamčené oblasti.
+     *
+     * @param list<AreaConvertResult> $results
+     */
+    protected function writeConvertResults(OutputInterface $output, ?ConfigRuntime $runtime, array $results): void
+    {
+        foreach ($results as $result) {
+            $output->writeln('  ' . ConvertTelling::result($runtime, $result, withFindings: false));
+            foreach ($result->findings as $finding) {
+                $output->writeln(sprintf('    <comment>%s</comment> %s: %s', $finding->kind, $finding->sourceKey, $finding->message));
+            }
+            $hint = ConvertTelling::lockedHint($runtime, $result);
+            if ($hint !== null) {
+                $output->writeln('    ' . $hint);
+            }
+        }
     }
 
     protected function fail(OutputInterface $output, string $message): int

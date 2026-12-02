@@ -78,7 +78,7 @@ class RestartAction extends ImportActionBase
                     RecordActionField::notice('after', self::text(
                         $context,
                         'restart.notice.after',
-                        'The schema is created again without default data and the maps are refreshed. The targets of decided map entries cease to exist and the list of entries shows them in red until the conversion creates them again.',
+                        'The schema is created again without default data and the maps are refreshed. Then everything the conversion manages is created again from the decisions of the areas — also in the areas marked as done.',
                     )),
                     RecordActionField::notice('background', self::text(
                         $context,

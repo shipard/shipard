@@ -11,6 +11,8 @@ use Shipard\Core\DataSource\ResetPlan;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Server\DataSourceUpgradeLock;
 use Shipard\Core\Server\FileOwnership;
+use Shipard\Module\Imports\Core\Areas\AreaConverter;
+use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
@@ -41,7 +43,10 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
  *    snímky, mapami a rozhodnutími,
  * 2. `ds-upgrade` ve stejném procesu — v režimu převodu jen schéma
  *    a systémové věci,
- * 3. obnova map zdroje jako po novém snímku (D62).
+ * 3. obnova map zdroje jako po novém snímku (D62),
+ * 4. **Převést vše** — z rozhodnutí map a zamčených oblastí se znovu založí,
+ *    co převod spravuje ({@see AreaConverter::convertAll()}); `--no-convert`
+ *    fázi vynechá.
  *
  * **Jen v režimu převodu** (`conversion` v `main.json`) — a proto i na
  * produkčním serveru; mimo režim příkaz končí chybou a úlohu nezaloží ani
@@ -57,8 +62,10 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
  *
  * Selhání při mazání nebo při upgradu nechá zdroj dat neúplný: úloha končí
  * `failed` a hláška říká, co dál. Nepovedená obnova map úlohu neshodí —
- * mapy zůstanou označené jako neaktuální a „Další krok“ nabídne jejich
- * obnovu.
+ * mapy zůstanou označené jako neaktuální, oblasti se nepřevádějí a „Další
+ * krok“ nabídne obnovu map. Ani nález nebo vrácená oblast při převodu
+ * úlohu neshodí: skončí `done` s varováním a souhrn nese počty po
+ * oblastech; kde převod vázne, ukáže „Další krok“.
  */
 class ImportRestartCommand extends RawCommand
 {
@@ -67,9 +74,10 @@ class ImportRestartCommand extends RawCommand
     protected function configure(): void
     {
         $this->setName('import-restart')
-             ->setDescription('Start the data conversion over: reset the data source (users, settings, AI and the conversion records with snapshots, maps and decisions stay), run ds-upgrade and refresh the maps of the import source — only in the conversion mode (ds-conversion); --job takes over the job created by the application, --yes skips the confirmation')
+             ->setDescription('Start the data conversion over: reset the data source (users, settings, AI and the conversion records with snapshots, maps and decisions stay), run ds-upgrade, refresh the maps of the import source and convert its areas from the decisions — only in the conversion mode (ds-conversion); --job takes over the job created by the application, --no-convert leaves the areas unconverted, --yes skips the confirmation')
              ->addArgument('code', InputArgument::REQUIRED, 'Source code: <kind>-<id>')
              ->addOption('job', null, InputOption::VALUE_REQUIRED, 'Take over the job record created by the application (id of a running job)')
+             ->addOption('no-convert', null, InputOption::VALUE_NONE, 'Do not convert the areas after the maps are refreshed')
              ->addOption('yes', 'y', InputOption::VALUE_NONE, 'Skip the confirmation prompt');
     }
 
@@ -118,7 +126,8 @@ class ImportRestartCommand extends RawCommand
             $output->writeln('<error>' . OutputFormatter::escape($error) . '</error>');
         }
         $plan = $reset->plan();
-        $this->report($config, $code, $plan, $output);
+        $convert = !$input->getOption('no-convert');
+        $this->report($config, $code, $plan, $convert, $output);
 
         // Úlohu z aplikace potvrdil dialog akce; z konzole se ptáme tady,
         // ještě před založením úlohy.
@@ -152,7 +161,7 @@ class ImportRestartCommand extends RawCommand
         }
 
         try {
-            return $this->restart($config, $code, $reset, $plan, $run, $output);
+            return $this->restart($config, $code, $reset, $plan, $run, $convert, $output);
         } catch (\Throwable $e) {
             $run->failed('Unexpected error: ' . $e->getMessage() . ' ' . self::INCOMPLETE_HINT, $output->tail());
             throw $e;
@@ -207,7 +216,7 @@ class ImportRestartCommand extends RawCommand
 
     // ── Běh ────────────────────────────────────────────────────────────────
 
-    private function report(DataSourceConfig $config, SourceCode $code, ResetPlan $plan, OutputInterface $output): void
+    private function report(DataSourceConfig $config, SourceCode $code, ResetPlan $plan, bool $convert, OutputInterface $output): void
     {
         $output->writeln('<info>Data source: ' . OutputFormatter::escape($config->getName()) . ' (' . $config->getId() . ')</info>');
         $output->writeln($config->isFree()
@@ -223,6 +232,9 @@ class ImportRestartCommand extends RawCommand
             $output->writeln('  clears att/ and cache/thumbnails/');
         }
         $output->writeln('  then runs ds-upgrade (schema only in the conversion mode) and refreshes the maps');
+        $output->writeln($convert
+            ? '  and converts the areas filled from the source again from the decisions of their maps'
+            : '  the areas are left unconverted (--no-convert)');
     }
 
     private function restart(
@@ -231,6 +243,7 @@ class ImportRestartCommand extends RawCommand
         DataSourceReset $reset,
         ResetPlan $plan,
         JobRun $run,
+        bool $convert,
         TailOutput $output,
     ): int {
         $lock = $this->createUpgradeLock($config->getDataSourceDir());
@@ -269,40 +282,102 @@ class ImportRestartCommand extends RawCommand
         }
 
         $run->phase(Job::PHASE_MAPS);
-        $maps = $this->refreshMaps($config, $code, $output);
+        [$refreshed, $maps] = $this->refreshMaps($config, $code, $output);
 
         $summary = 'Dropped ' . count($plan->drop) . ' table(s). ' . $maps;
+        if ($convert && $refreshed) {
+            $run->phase(Job::PHASE_CONVERT);
+            $summary .= ' ' . $this->convertAreas($config, $code, $output);
+        } elseif ($convert) {
+            // Bez aktuálních map by převod každou oblast odmítl.
+            $summary .= ' The areas were not converted: the maps are not refreshed.';
+        }
         $run->done(message: $summary);
         $output->writeln('<info>Start over complete.</info> ' . OutputFormatter::escape($summary));
         return Command::SUCCESS;
     }
 
     /**
-     * Obnova map jako po novém snímku (D62). Vrací větu do souhrnu úlohy —
-     * zdroj bez snímku nebo konektoru se přeskočí, chyba je jen varování.
+     * Obnova map jako po novém snímku (D62). Vrací, jestli se mapy
+     * obnovily, a větu do souhrnu úlohy — zdroj bez snímku nebo konektoru
+     * se přeskočí, chyba je jen varování.
+     *
+     * @return array{bool, string}
      */
-    private function refreshMaps(DataSourceConfig $config, SourceCode $code, OutputInterface $output): string
+    private function refreshMaps(DataSourceConfig $config, SourceCode $code, OutputInterface $output): array
     {
         $output->writeln("Refreshing the maps of source {$code}...");
         try {
             $result = $this->createMapRefresher($config)->refresh($code);
         } catch (RawSnapshotUnavailable) {
-            return 'The maps were not refreshed: the source has no active snapshot.';
+            return [false, 'The maps were not refreshed: the source has no active snapshot.'];
         } catch (ConnectorMissing) {
-            return "The maps were not refreshed: source kind '{$code->kind}' has no connector in this data source.";
+            return [false, "The maps were not refreshed: source kind '{$code->kind}' has no connector in this data source."];
         } catch (\Throwable $e) {
             ErrorLogger::error('import restart failed', ['source' => $code->code(), 'step' => Job::PHASE_MAPS, 'reason' => $e->getMessage()]);
             $output->writeln('<comment>Warning: the maps could not be refreshed: ' . OutputFormatter::escape($e->getMessage()) . '</comment>');
-            return "Warning: the maps could not be refreshed: {$e->getMessage()} Run the action Refresh maps (shpd-ds import-maps-refresh {$code}).";
+            return [false, "Warning: the maps could not be refreshed: {$e->getMessage()} Run the action Refresh maps (shpd-ds import-maps-refresh {$code})."];
         }
 
-        return sprintf(
+        return [true, sprintf(
             'Maps refreshed: %d map(s), %d new, %d updated and %d vanished entries.',
             count($result->maps),
             $result->created(),
             $result->updated(),
             $result->vanished(),
-        );
+        )];
+    }
+
+    /**
+     * Fáze `convert` (D72): Převést vše — krok za krokem z rozhodnutí map,
+     * zamčené oblasti včetně. Vrací větu do souhrnu úlohy s počty po
+     * oblastech; nález, vrácená oblast ani chyba převodu úlohu neshodí —
+     * věta pak začíná varováním.
+     */
+    private function convertAreas(DataSourceConfig $config, SourceCode $code, OutputInterface $output): string
+    {
+        $output->writeln("Converting the areas of source {$code}...");
+        try {
+            // Řádek zdroje se čte znovu — evidence převodu reset přežila.
+            $source = $this->registry($config)->findSource($code)
+                ?? throw new \RuntimeException("import source {$code} is no longer registered");
+            $results = $this->createConverter($config, $this->connection($config))->convertAll($source);
+        } catch (\Throwable $e) {
+            ErrorLogger::error('import restart failed', ['source' => $code->code(), 'step' => Job::PHASE_CONVERT, 'reason' => $e->getMessage()]);
+            $output->writeln('<comment>Warning: the areas could not be converted: ' . OutputFormatter::escape($e->getMessage()) . '</comment>');
+            return "Warning: the areas could not be converted: {$e->getMessage()} Run the action Convert all (shpd-ds import-convert {$code}).";
+        }
+        if ($results === []) {
+            $output->writeln('  No area can be converted now.');
+            return 'Converted: no area is filled from the source in an open step.';
+        }
+        try {
+            $runtime = $this->runtime($config);
+        } catch (\RuntimeException) {
+            // Texty výpisu nesmí shodit úlohu, která už převedla — bez konfigurace anglicky.
+            $runtime = null;
+        }
+        $this->writeConvertResults($output, $runtime, $results);
+
+        $clean = true;
+        $areas = [];
+        foreach ($results as $result) {
+            $clean = $clean && $result->isClean() && $result->written;
+            $areas[] = sprintf(
+                $result->written
+                    ? '%s: created %d, updated %d, archived %d, restored %d, findings %d'
+                    : '%s: nothing written (create %d, update %d, archive %d, restore %d), findings %d',
+                $result->area->id,
+                $result->count(AreaDiffGroup::Create),
+                $result->count(AreaDiffGroup::Update),
+                $result->count(AreaDiffGroup::Archive),
+                $result->count(AreaDiffGroup::Restore),
+                count($result->findings),
+            );
+        }
+        return $clean
+            ? 'Converted — ' . implode('; ', $areas) . '.'
+            : 'Warning: the conversion has findings — ' . implode('; ', $areas) . ". Open the areas of the conversion, or run shpd-ds import-convert {$code} --dry-run.";
     }
 
     private function failJob(JobRun $run, TailOutput $output, string $message): int

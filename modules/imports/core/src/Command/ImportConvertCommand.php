@@ -4,19 +4,9 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Imports\Core\Command;
 
-use Shipard\Api\DocumentEventHandlerLoader;
-use Shipard\Api\DocumentLoader;
-use Shipard\Api\TableLoader;
-use Shipard\Core\Config\DataSourceConfig;
-use Shipard\Core\Config\ServerConfig;
-use Shipard\Core\Database\DataSourceConnection;
-use Shipard\Core\Module\ModulePathResolver;
-use Shipard\Module\Imports\Core\Areas\AreaConverter;
 use Shipard\Module\Imports\Core\Areas\AreaConvertResult;
 use Shipard\Module\Imports\Core\Areas\AreaRuleException;
 use Shipard\Module\Imports\Core\Areas\AreaRuleTexts;
-use Shipard\Module\Imports\Core\Areas\ConversionPlan;
-use Shipard\Module\Imports\Core\Areas\ConvertTelling;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Raw\SourceState;
 use Symfony\Component\Console\Command\Command;
@@ -105,48 +95,7 @@ class ImportConvertCommand extends RawCommand
         if ($results === []) {
             $output->writeln('  No area can be converted now.');
         }
-        foreach ($results as $result) {
-            $output->writeln('  ' . ConvertTelling::result($runtime, $result, withFindings: false));
-            foreach ($result->findings as $finding) {
-                $output->writeln(sprintf('    <comment>%s</comment> %s: %s', $finding->kind, $finding->sourceKey, $finding->message));
-            }
-            $hint = ConvertTelling::lockedHint($runtime, $result);
-            if ($hint !== null) {
-                $output->writeln('    ' . $hint);
-            }
-        }
+        $this->writeConvertResults($output, $runtime, $results);
         return $clean ? Command::SUCCESS : Command::FAILURE;
-    }
-
-    /** Produkční zapojení (přepsatelné v testech). */
-    protected function createConverter(DataSourceConfig $config, DataSourceConnection $db): AreaConverter
-    {
-        $runtime = $this->runtime($config);
-        $resolver = self::moduleRoots();
-        $tables = TableLoader::load($config, $resolver, $config->getDefaultLanguage());
-        $dibi = $db->getDibiConnection();
-
-        return new AreaConverter(
-            $db,
-            DocumentLoader::load($config, $resolver),
-            $runtime,
-            $config,
-            $tables,
-            ConversionPlan::forDataSource($runtime, $config),
-            $this->connectors($config),
-            DocumentEventHandlerLoader::load($config, $resolver, $dibi, $runtime),
-        );
-    }
-
-    private static function moduleRoots(): ModulePathResolver
-    {
-        $main = dirname(__DIR__, 4);
-        try {
-            $serverConfig = new ServerConfig();
-            $serverConfig->load();
-            return ModulePathResolver::fromServerConfig($serverConfig, $main);
-        } catch (\Throwable) {
-            return new ModulePathResolver([$main]);
-        }
     }
 }

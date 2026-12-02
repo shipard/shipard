@@ -199,7 +199,8 @@ class RestartActionTest extends TestCase
         $this->assertStringStartsWith('Tables to be deleted: 142 (about 58300 rows) — all data of the data source.', $fields[0]['text']);
         $this->assertStringContainsString('The users, the settings of the data source, AI and the conversion records (snapshots, maps with decisions, jobs) stay.', $fields[0]['text']);
         $this->assertStringContainsString('created again without default data and the maps are refreshed', $fields[1]['text']);
-        $this->assertStringContainsString('shows them in red', $fields[1]['text']);
+        // Cíl se pak postaví sám z rozhodnutí oblastí (D72).
+        $this->assertStringContainsString('created again from the decisions of the areas', $fields[1]['text']);
         $this->assertStringContainsString('runs in the background', $fields[2]['text']);
         $this->assertSame('I understand that the data of the data source will be deleted', $fields[3]['label']);
         $this->assertFalse($fields[3]['default'] ?? false, 'zaškrtnutí není předvyplněné');
