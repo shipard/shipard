@@ -49,6 +49,49 @@ test('tvrdé zalomení CommonMark se uloží jako prostý konec řádku', () => 
   assert.equal(stable('řádek 1\nřádek 2  \nřádek 3\\\nřádek 4'), 'řádek 1\nřádek 2\nřádek 3\nřádek 4');
 });
 
+/** Odstavec zůstane odstavcem: jeden blok, žádný seznam, nadpis ani tabulka. */
+function staysParagraph(source, options = {}) {
+  const out = stable(source, options);
+  const doc = parseMarkdown(out, options);
+  assert.equal(doc.childCount, 1, `„${out}“ se rozpadl na víc bloků`);
+  assert.equal(doc.firstChild.type.name, 'paragraph', `„${out}“ není odstavec`);
+  return out;
+}
+
+test('řádek za zalomením, který vypadá jako začátek bloku, zůstane textem', () => {
+  // Text e-mailu z doby před editorem: převod ho escapuje, editor ho nesmí pokazit.
+  assert.equal(
+    staysParagraph('posíláme fakturu\n1\\. splátka do 15\\. 1\\. 2026\n\\- zbytek později'),
+    'posíláme fakturu\n1\\. splátka do 15. 1. 2026\n\\- zbytek později',
+  );
+  assert.equal(staysParagraph('text\n\\# není nadpis'), 'text\n\\# není nadpis');
+  assert.equal(staysParagraph('text\n\\> není citace'), 'text\n\\> není citace');
+  assert.equal(staysParagraph('text\n\\+ není odrážka'), 'text\n\\+ není odrážka');
+  assert.equal(staysParagraph('text\n\\=\\=\\='), 'text\n\\===');
+  assert.equal(staysParagraph('text\n\\-\\-\\-'), 'text\n\\---');
+  assert.equal(staysParagraph('a \\| b\n\\|\\-\\-\\-\\|\\-\\-\\-\\|'), 'a | b\n\\|---|---|');
+  assert.equal(staysParagraph('a \\| b\n\\:\\-\\- \\| \\-\\-\\:'), 'a | b\n\\:-- | --:');
+});
+
+test('číslo se závorkou a osamocené číslo s tečkou nejsou seznam', () => {
+  assert.equal(staysParagraph('1\\) první bod'), '1\\) první bod');
+  assert.equal(staysParagraph('text\n2\\) druhý'), 'text\n2\\) druhý');
+  assert.equal(staysParagraph('1\\.'), '1\\.');
+  // Uprostřed řádku se neescapuje nic.
+  assert.equal(staysParagraph('viz bod 1) a 2. řádek'), 'viz bod 1) a 2. řádek');
+});
+
+test('začátek řádku v šabloně: značka Twig na začátku nic neescapuje', () => {
+  assert.equal(
+    staysParagraph('Dobrý den\n1\\. splátka {{ data.dates.due|date }}\n{{ data.supplier.name }} - dodavatel', TEMPLATE),
+    'Dobrý den\n1\\. splátka {{ data.dates.due|date }}\n{{ data.supplier.name }} - dodavatel',
+  );
+});
+
+test('číslo s tečkou v buňce tabulky se neescapuje', () => {
+  assert.equal(stable('| Splátka | Částka |\n| --- | --- |\n| 1. | 100 |'), '| Splátka | Částka |\n| ------- | ------ |\n| 1.      | 100    |');
+});
+
 test('nadpis první úrovně se uloží jako druhá, čtvrtá jako třetí', () => {
   assert.equal(stable('# Nadpis'), '## Nadpis');
   assert.equal(stable('#### Menší'), '### Menší');

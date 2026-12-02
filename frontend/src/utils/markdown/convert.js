@@ -129,10 +129,38 @@ const templateLink = {
   },
 };
 
+// Začátek řádku, který by Markdown četl jako začátek bloku a serializér
+// knihovny ho sám neošetří: „1)“ a osamocené „1.“ (číslovaný seznam) a za
+// zalomením řádku podtržení nadpisu „===“ a oddělovací řádek tabulky.
+// Vrací [hotový začátek, počet spotřebovaných znaků], nebo null.
+function lineStartPrefix(text, afterBreak) {
+  let m = /^(\s*\d{1,9})([.)])(?=\s|$)/.exec(text);
+  if (m) return [m[1] + '\\' + m[2], m[0].length];
+  if (!afterBreak) return null;
+  m = /^(\s*)=+\s*$/.exec(text) ?? /^(\s*)[|:][\s|:-]*$/.exec(text);
+  return m ? [m[1] + '\\' + text[m[1].length], m[1].length + 1] : null;
+}
+
+function writeText(state, text, lineStart, afterBreak) {
+  if (state.inAutolink) { state.text(text, false); return; }
+  if (lineStart) {
+    // Pravidla knihovny pro začátek bloku („- “, „# “, „> “) platí i za zalomením.
+    state.atBlockStart = true;
+    const prefix = lineStartPrefix(text, afterBreak);
+    if (prefix) {
+      state.text(prefix[0], false);
+      state.atBlockStart = false;
+      text = text.slice(prefix[1]);
+      if (text === '') return;
+    }
+  }
+  state.text(text, true);
+}
+
 function makeSerializer(template) {
   const cellMarkdown = (cell) => {
     const doc = schema.node('doc', null, [schema.node('paragraph', null, cell.content)]);
-    return escapePipes(serializer.serialize(doc).trim().replace(/\n+/g, ' '), template);
+    return escapePipes(serializer.serialize(doc, { shpdCell: true }).trim().replace(/\n+/g, ' '), template);
   };
 
   // Tabulka GFM se zarovnanými sloupci — uložený Markdown jde číst i bez editoru.
@@ -171,21 +199,28 @@ function makeSerializer(template) {
     ordered_list: base.nodes.ordered_list,
     list_item: base.nodes.list_item,
     text(state, node) {
-      if (!template) { base.nodes.text(state, node); return; }
+      // Začátek řádku: začátek bloku, nebo text hned za zalomením řádku —
+      // zalomení se ukládá jako prostý konec řádku (D4), takže i tam by
+      // Markdown četl „1. “ nebo „- “ jako začátek seznamu.
+      const afterBreak = state.shpdAfterBreak === true;
+      const lineStart = !state.options.shpdCell && (state.atBlockStart || afterBreak);
+      state.shpdAfterBreak = false;
+      if (!template) { writeText(state, node.text, lineStart, afterBreak); return; }
       // Značka Twig jde do výstupu znak po znaku, okolní text se escapuje.
       let last = 0;
       for (const mt of node.text.matchAll(TWIG_TAG)) {
-        if (mt.index > last) state.text(node.text.slice(last, mt.index), !state.inAutolink);
+        if (mt.index > last) writeText(state, node.text.slice(last, mt.index), lineStart && last === 0, afterBreak);
         state.text(mt[0], false);
+        state.atBlockStart = false;
         last = mt.index + mt[0].length;
       }
-      if (last < node.text.length) state.text(node.text.slice(last), !state.inAutolink);
+      if (last < node.text.length) writeText(state, node.text.slice(last), lineStart && last === 0, afterBreak);
     },
     table: serializeTable,
     // Zalomení řádku = prostý konec řádku (D4), ne CommonMark `\`.
     hard_break(state, node, parent, index) {
       for (let i = index + 1; i < parent.childCount; i++) {
-        if (parent.child(i).type !== node.type) { state.write('\n'); return; }
+        if (parent.child(i).type !== node.type) { state.write('\n'); state.shpdAfterBreak = true; return; }
       }
     },
   }, {
