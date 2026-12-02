@@ -14,6 +14,16 @@
     //   `optional`        smí mít způsob „nepřevádí se“ (výchozí false)
     //   `requiresModules` bez těchto modulů se oblast nezobrazí; krok bez
     //                     zobrazených oblastí také ne
+    //   `children`        závislé tabulky (etapa 3b): `{table, foreignKey}` —
+    //                     řádky, které konektor dodá ke každé hodnotě mapy
+    //                     a Převést je založí a srovná s nadřazeným záznamem
+    //                     podle původu. Tabulka má Document třídu a původ
+    //                     záznamu, `foreignKey` je její sloupec s referencí
+    //                     na `table` oblasti; v oblasti je nejvýš jednou
+    //   `decisions`       `firstYear` = o položkách mapy nerozhoduje člověk,
+    //                     rozhodnutí se odvodí z prvního převáděného roku
+    //                     (`Maps\FirstYearDecisions`) a položky jdou jen
+    //                     číst. Nejvýš jedna oblast plánu
     //
     // Pravidla hlídá `Areas\ConversionPlanRules` (test nad tímto souborem
     // i čtení plánu). Čte se jen přes `Areas\ConversionPlan`.
@@ -29,6 +39,12 @@
                     "id": "fiscalYears",
                     "name": "Fiscal years", "name:cs": "Fiskální roky", "name:en": "Fiscal years",
                     "table": "economy_codebooks_fiscal_years",
+                    // Měsíce jdou ze zdroje s rokem; o převodu roků
+                    // rozhoduje první převáděný rok (#185 etapa 3b).
+                    "children": [
+                        { "table": "economy_codebooks_fiscal_months", "foreignKey": "fiscal_year" }
+                    ],
+                    "decisions": "firstYear",
                     "requiresModules": ["economy.codebooks"]
                 }
             ]

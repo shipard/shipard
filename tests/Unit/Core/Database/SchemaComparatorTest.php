@@ -117,6 +117,28 @@ class SchemaComparatorTest extends TestCase
         $this->assertSame('title', $ops[0]['column']->id);
     }
 
+    /** Delší kód výčtu (`enumString`) je prodloužení `CHAR`; kratší se ignoruje. */
+    public function testSafeEnumStringExtension(): void
+    {
+        $def = TableDefinition::fromArray([
+            'tableId' => 1,
+            'name' => 'Test',
+            'columns' => [
+                ['id' => 'id', 'name' => 'ID', 'type' => 'int', 'primaryKey' => true],
+                ['id' => 'kind', 'name' => 'Kind', 'type' => 'enumString', 'length' => 10, 'cfgItem' => 'test.kinds', 'nullable' => true],
+            ],
+        ]);
+
+        $ops = SchemaComparator::compare($def, ['id' => 'int(11)', 'kind' => 'char(8)'], []);
+        $this->assertCount(1, $ops);
+        $this->assertSame('modify_column', $ops[0]['op']);
+        $this->assertSame('kind', $ops[0]['column']->id);
+
+        $this->assertCount(0, SchemaComparator::compare($def, ['id' => 'int(11)', 'kind' => 'char(10)'], []));
+        $this->assertCount(0, SchemaComparator::compare($def, ['id' => 'int(11)', 'kind' => 'char(20)'], []));
+        $this->assertCount(0, SchemaComparator::compare($def, ['id' => 'int(11)', 'kind' => 'varchar(8)'], []));
+    }
+
     public function testUnsafeVarcharShortening(): void
     {
         $def = TableDefinition::fromArray([

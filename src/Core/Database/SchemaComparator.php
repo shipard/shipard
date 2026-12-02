@@ -55,6 +55,12 @@ class SchemaComparator
             return $def->length > (int) $m[1];
         }
 
+        // Delší kód výčtu: `CHAR(N)` jde prodloužit stejně bezpečně jako
+        // `VARCHAR` — uložené hodnoty se nemění.
+        if ($def->type === 'enumString' && preg_match('/^char\((\d+)\)$/', $existingType, $m)) {
+            return $def->length > (int) $m[1];
+        }
+
         if ($def->type === 'smallint' && $existingType === 'tinyint') {
             return true;
         }

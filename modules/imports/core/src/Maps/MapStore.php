@@ -18,6 +18,9 @@ use Shipard\Module\Imports\Core\Raw\RawRegistry;
  */
 final class MapStore
 {
+    /** Sloupce položky ukládané jako JSON. */
+    private const JSON_COLUMNS = ['stats', 'create_values', 'create_children'];
+
     public const MAPS = 'imports_core_maps';
     public const ENTRIES = 'imports_core_map_entries';
 
@@ -353,7 +356,7 @@ final class MapStore
      */
     private static function decode(array $row): array
     {
-        foreach (['stats', 'create_values'] as $column) {
+        foreach (self::JSON_COLUMNS as $column) {
             $value = $row[$column] ?? null;
             if (is_string($value)) {
                 $decoded = json_decode($value, true);
@@ -370,7 +373,7 @@ final class MapStore
      */
     private static function encode(array $values): array
     {
-        foreach (['stats', 'create_values'] as $column) {
+        foreach (self::JSON_COLUMNS as $column) {
             if (is_array($values[$column] ?? null)) {
                 $values[$column] = json_encode(
                     $values[$column],

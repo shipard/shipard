@@ -75,6 +75,8 @@ final readonly class ConversionPlan
                     step: $stepId,
                     optional: ($area['optional'] ?? false) === true,
                     requiresModules: self::strings($area['requiresModules'] ?? []),
+                    children: self::children($area['children'] ?? [], $areaId),
+                    decisions: self::decisions($area['decisions'] ?? null, $areaId),
                 );
             }
             $steps[] = new PlanStep(
@@ -241,6 +243,39 @@ final readonly class ConversionPlan
         if (!is_string($value) || preg_match(MapDefinition::ID_PATTERN, $value) !== 1 || strlen($value) > MapDefinition::ID_MAX_LENGTH) {
             $shown = is_string($value) ? $value : '';
             throw new \InvalidArgumentException("Conversion plan: {$what} id '{$shown}' must be an identifier of at most " . MapDefinition::ID_MAX_LENGTH . ' characters');
+        }
+        return $value;
+    }
+
+    /**
+     * @return list<PlanChild>
+     * @throws \InvalidArgumentException závislá tabulka nemá název nebo sloupec odkazu
+     */
+    private static function children(mixed $value, string $areaId): array
+    {
+        if ($value !== [] && (!is_array($value) || !array_is_list($value))) {
+            throw new \InvalidArgumentException("Conversion plan: children of the area '{$areaId}' must be a list");
+        }
+        $children = [];
+        foreach ($value as $child) {
+            $table = is_array($child) ? ($child['table'] ?? null) : null;
+            $foreignKey = is_array($child) ? ($child['foreignKey'] ?? null) : null;
+            if (!is_string($table) || $table === '' || !is_string($foreignKey) || $foreignKey === '') {
+                throw new \InvalidArgumentException("Conversion plan: a child of the area '{$areaId}' needs a table and a foreignKey");
+            }
+            $children[] = new PlanChild($table, $foreignKey);
+        }
+        return $children;
+    }
+
+    /** @throws \InvalidArgumentException `decisions` není text */
+    private static function decisions(mixed $value, string $areaId): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        if (!is_string($value) || $value === '') {
+            throw new \InvalidArgumentException("Conversion plan: decisions of the area '{$areaId}' must be a non-empty string");
         }
         return $value;
     }

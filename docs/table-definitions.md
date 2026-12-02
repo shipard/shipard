@@ -915,6 +915,7 @@ Při porovnání definice s existující tabulkou `ds-upgrade` provádí pouze b
 | Původní typ | Nový typ | Povoleno |
 |-------------|----------|----------|
 | `varchar(N)` | `varchar(M)` kde M > N | Ano — prodloužení |
+| `char(N)` (`enumString`) | `char(M)` kde M > N | Ano — delší kód výčtu |
 | `tinyint` | `smallint` | Ano — rozšíření |
 | `smallint` | `int` | Ano — rozšíření |
 | `int` | `bigint` | Ano — rozšíření |

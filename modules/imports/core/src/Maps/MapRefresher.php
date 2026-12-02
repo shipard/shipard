@@ -13,12 +13,14 @@ use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaModes;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\PlanArea;
 use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
 use Shipard\Module\Imports\Core\Connector\ImportConnector;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Connector\ImportPeriod;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
 use Shipard\Module\Imports\Core\Connector\MapDefinitionRules;
+use Shipard\Module\Imports\Core\Connector\SourceChildrenRules;
 use Shipard\Module\Imports\Core\Connector\SourceValue;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
@@ -166,9 +168,11 @@ final class MapRefresher
         $this->store->revertLegacyCreates($mapId);
         $existing = $this->store->entriesOf($mapId);
 
+        $area = $this->plan->area($definition->areaId());
         $created = 0;
         $updated = 0;
         $seen = [];
+        $childKeys = [];
         $byState = [];
         $byAction = [];
 
@@ -180,16 +184,24 @@ final class MapRefresher
                 throw new \LogicException("Map '{$definition->id}': source key '{$value->key}' is not unique");
             }
             $seen[$value->key] = true;
+            $this->checkChildren($definition, $value, $area, $childKeys);
 
             $entry = $existing[$value->key] ?? null;
+            $createValues = $definition->canCreate && $value->createValues !== null && $value->createValues !== []
+                ? $value->createValues
+                : null;
             $values = [
                 'source_label' => mb_substr($value->label, 0, 250),
                 'stats' => $value->stats->toArray(),
                 'used_in_period' => $value->stats->usedInPeriod() ? 1 : 0,
                 'present' => 1,
                 'same_code_candidate' => $value->sameCodeCandidate,
-                'create_values' => $definition->canCreate && $value->createValues !== null && $value->createValues !== []
-                    ? $value->createValues
+                'create_values' => $createValues,
+                // Závislé záznamy jdou jen s nadřazeným (etapa 3b); tabulku
+                // bez řádků položka nenese — druhá obnova nic nezapíše.
+                'create_children' => $createValues !== null ? self::children($value) : null,
+                'create_blocked' => $definition->canCreate && $value->createBlocked !== null
+                    ? mb_substr(trim($value->createBlocked), 0, 200)
                     : null,
             ];
             if ($entry === null || !ProposalRules::isDecided($entry)) {
@@ -230,6 +242,54 @@ final class MapRefresher
             byState: $byState,
             byAction: $byAction,
         );
+    }
+
+    /**
+     * Závislé záznamy hodnoty proti plánu a jedinečnost jejich klíčů
+     * v tabulce přes celou mapu — z klíče se stane `source_ref` řádku.
+     *
+     * @param array<string, array<string, string>> $childKeys tabulka → klíč
+     *        řádku → klíč hodnoty, která ho nese
+     * @throws \LogicException konektor porušuje kontrakt závislých záznamů
+     */
+    private function checkChildren(MapDefinition $definition, SourceValue $value, ?PlanArea $area, array &$childKeys): void
+    {
+        $violations = SourceChildrenRules::violations($value, $area, $this->targets->tables());
+        if ($violations !== []) {
+            throw new \LogicException("Map '{$definition->id}': " . implode('; ', $violations));
+        }
+        foreach ($value->createChildren ?? [] as $table => $rows) {
+            foreach ($rows as $row) {
+                $other = $childKeys[$table][$row['key']] ?? null;
+                if ($other !== null) {
+                    throw new \LogicException(
+                        "Map '{$definition->id}': key '{$row['key']}' of '{$table}' is not unique (source values '{$other}' and '{$value->key}')",
+                    );
+                }
+                $childKeys[$table][$row['key']] = $value->key;
+            }
+        }
+    }
+
+    /**
+     * Závislé záznamy v podobě pro uložení: jen tabulky s řádky, řádek
+     * jako `{key, values}`.
+     *
+     * @return array<string, list<array{key: string, values: array<string, mixed>}>>|null
+     */
+    private static function children(SourceValue $value): ?array
+    {
+        $children = [];
+        foreach ($value->createChildren ?? [] as $table => $rows) {
+            if ($rows === []) {
+                continue;
+            }
+            $children[$table] = array_map(
+                static fn (array $row): array => ['key' => $row['key'], 'values' => $row['values']],
+                $rows,
+            );
+        }
+        return $children === [] ? null : $children;
     }
 
     private function proposal(string $kind, MapDefinition $definition, MapPolicy $policy, SourceValue $value, bool $hasCreateValues): Proposal

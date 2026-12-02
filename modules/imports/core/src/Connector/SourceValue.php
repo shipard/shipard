@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Imports\Core\Connector;
 
+use Shipard\Core\Database\RecordLineage;
+
 /**
  * Jedna hodnota mapy ve zdroji (#185 task U2): klíč, popis pro člověka,
- * statistika použití a podklady pro návrhy.
+ * statistika použití a podklady pro návrhy a pro založení záznamu v cíli —
+ * včetně závislých záznamů oblasti (etapa 3b).
  */
 final readonly class SourceValue
 {
     public const KEY_MAX_LENGTH = 100;
+
+    /** Klíč závislého řádku se stane jeho `source_ref`. */
+    public const CHILD_KEY_MAX_LENGTH = RecordLineage::REF_LENGTH;
 
     /**
      * @param string $key klíč hodnoty ve zdroji, v mapě unikátní
@@ -20,6 +26,16 @@ final readonly class SourceValue
      * @param array<string, mixed>|null $createValues hodnoty sloupců cílové
      *     tabulky pro „založit v cíli“ (jen u map s `canCreate`); musí nést
      *     i sloupec přirozeného klíče
+     * @param array<string, list<array{key: string, values: array<string, mixed>}>>|null $createChildren
+     *     závislé záznamy hodnoty: klíč pole = tabulka z `children` oblasti,
+     *     `key` = klíč řádku ve zdroji (nejvýš 60 znaků, v tabulce jedinečný
+     *     přes celou mapu — stane se z něj `source_ref`), `values` = sloupce
+     *     bez `id`, bez sloupce odkazu na nadřazený záznam a bez sloupců
+     *     původu. Vynechaná tabulka = žádné závislé záznamy. Pravidla proti
+     *     plánu hlídá {@see SourceChildrenRules}
+     * @param string|null $createBlocked proč hodnota nejde založit, přestože
+     *     by měla (měsíce roku jsou ve zdroji neúplné) — text pro člověka;
+     *     `createValues` i `createChildren` jsou pak `null`
      */
     public function __construct(
         public string $key,
@@ -27,12 +43,38 @@ final readonly class SourceValue
         public SourceStats $stats,
         public ?string $sameCodeCandidate = null,
         public ?array $createValues = null,
+        public ?array $createChildren = null,
+        public ?string $createBlocked = null,
     ) {
         if ($key === '' || mb_strlen($key) > self::KEY_MAX_LENGTH) {
             throw new \InvalidArgumentException('Source value key must have 1–' . self::KEY_MAX_LENGTH . ' characters');
         }
         if ($sameCodeCandidate === '') {
             throw new \InvalidArgumentException("Source value '{$key}': sameCodeCandidate must not be an empty string");
+        }
+        if ($createBlocked !== null) {
+            if (trim($createBlocked) === '') {
+                throw new \InvalidArgumentException("Source value '{$key}': createBlocked must not be an empty string");
+            }
+            if ($createValues !== null || $createChildren !== null) {
+                throw new \InvalidArgumentException("Source value '{$key}': a blocked value carries neither createValues nor createChildren");
+            }
+        }
+        foreach ($createChildren ?? [] as $table => $rows) {
+            if (!is_string($table) || $table === '' || !is_array($rows) || !array_is_list($rows)) {
+                throw new \InvalidArgumentException("Source value '{$key}': createChildren must map a table name to a list of rows");
+            }
+            foreach ($rows as $row) {
+                $childKey = is_array($row) ? ($row['key'] ?? null) : null;
+                if (!is_string($childKey) || $childKey === '' || mb_strlen($childKey) > self::CHILD_KEY_MAX_LENGTH) {
+                    throw new \InvalidArgumentException(
+                        "Source value '{$key}': a row of '{$table}' needs a key of 1–" . self::CHILD_KEY_MAX_LENGTH . ' characters',
+                    );
+                }
+                if (!is_array($row['values'] ?? null) || ($row['values'] !== [] && array_is_list($row['values']))) {
+                    throw new \InvalidArgumentException("Source value '{$key}': row '{$childKey}' of '{$table}' needs values keyed by column");
+                }
+            }
         }
     }
 }

@@ -14,6 +14,7 @@ use Shipard\Core\Utils\JsoncParser;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\ConversionPlanRules;
 use Shipard\Module\Imports\Core\Areas\PlanArea;
+use Shipard\Module\Imports\Core\Areas\PlanChild;
 use Shipard\Module\Imports\Core\Areas\PlanStep;
 
 /**
@@ -126,6 +127,9 @@ class ConversionPlanTest extends TestCase
             [['steps' => [self::step('setup', [], [['id' => 'cost-centers', 'table' => 't']])]], "area id 'cost-centers'"],
             [['steps' => [self::step('setup', [], [['id' => 'costCenters']])]], "area 'costCenters' has no table"],
             [['steps' => ['setup']], 'a step must be an object'],
+            [['steps' => [self::step('setup', [], [self::area('years', extra: ['children' => 'months'])])]], "children of the area 'years' must be a list"],
+            [['steps' => [self::step('setup', [], [self::area('years', extra: ['children' => [['table' => 'months']]])])]], "a child of the area 'years' needs a table and a foreignKey"],
+            [['steps' => [self::step('setup', [], [self::area('years', extra: ['decisions' => true])])]], "decisions of the area 'years' must be a non-empty string"],
         ] as [$data, $message]) {
             try {
                 ConversionPlan::fromArray($data);
@@ -207,13 +211,138 @@ class ConversionPlanTest extends TestCase
         ], ConversionPlanRules::violations($plan, $tables));
     }
 
-    /** Skutečný plán doplňku: tvar, pravidla a obsah etapy 3a. */
+    /** @return list<string> tabulky s registrovanou Document třídou */
+    private static function documentTables(): array
+    {
+        $tables = [];
+        foreach (ModuleLoader::loadAllModules(new ModulePathResolver([self::MODULES])) as $module) {
+            foreach ($module->documentClasses as $registration) {
+                $tables[] = (string) ($registration['table'] ?? '');
+            }
+        }
+        return array_values(array_unique($tables));
+    }
+
+    public function testChildrenAndDecisionsAreReadAndSurviveTheModuleFilter(): void
+    {
+        $plan = ConversionPlan::fromArray(['steps' => [
+            self::step('setup', [], [self::area('fiscalYears', 'economy_codebooks_fiscal_years', [
+                'children' => [['table' => 'economy_codebooks_fiscal_months', 'foreignKey' => 'fiscal_year']],
+                'decisions' => 'firstYear',
+                'requiresModules' => ['economy.codebooks'],
+            ])]),
+            self::step('codebooks', ['setup'], [self::area('costCenters')]),
+        ]]);
+
+        foreach ([$plan, $plan->visibleFor(['economy.codebooks'])] as $read) {
+            $area = $read->area('fiscalYears');
+            $this->assertNotNull($area);
+            $this->assertCount(1, $area->children);
+            $this->assertInstanceOf(PlanChild::class, $area->children[0]);
+            $this->assertSame('fiscal_year', $area->child('economy_codebooks_fiscal_months')?->foreignKey);
+            $this->assertNull($area->child('economy_codebooks_cost_centers'));
+            $this->assertSame(PlanArea::DECISIONS_FIRST_YEAR, $area->decisions);
+            $this->assertTrue($area->hasDerivedDecisions());
+        }
+        $plain = $plan->area('costCenters');
+        $this->assertSame([], $plain?->children);
+        $this->assertNull($plain?->decisions);
+        $this->assertFalse($plain?->hasDerivedDecisions());
+        $this->assertSame([], ConversionPlanRules::structure($plan));
+    }
+
+    public function testChildTableOncePerAreaAndDecisionsOncePerPlan(): void
+    {
+        $months = ['table' => 'economy_codebooks_fiscal_months', 'foreignKey' => 'fiscal_year'];
+        $plan = ConversionPlan::fromArray(['steps' => [self::step('setup', [], [
+            self::area('fiscalYears', 'economy_codebooks_fiscal_years', ['children' => [$months, $months], 'decisions' => 'firstYear']),
+            self::area('years', 'economy_codebooks_fiscal_years', [
+                'children' => [['table' => 'economy_codebooks_fiscal_years', 'foreignKey' => 'id']],
+                'decisions' => 'firstYear',
+            ]),
+            self::area('costCenters', extra: ['decisions' => 'lastYear']),
+        ])]]);
+
+        $this->assertSame([
+            "Conversion plan: area 'fiscalYears' names the child table 'economy_codebooks_fiscal_months' twice",
+            "Conversion plan: area 'years' names its own table 'economy_codebooks_fiscal_years' as a child",
+            "Conversion plan: decisions are derived in two areas ('fiscalYears' and 'years') — at most one may have them",
+            "Conversion plan: area 'costCenters' has unknown decisions 'lastYear'",
+            "Conversion plan: decisions are derived in two areas ('fiscalYears' and 'costCenters') — at most one may have them",
+        ], ConversionPlanRules::structure($plan));
+    }
+
+    public function testChildTableNeedsLineageADocumentClassAndAReferenceToTheAreaTable(): void
+    {
+        $tables = self::tables();
+        $plan = ConversionPlan::fromArray(['steps' => [self::step('setup', [], [
+            self::area('fiscalYears', 'economy_codebooks_fiscal_years', ['children' => [
+                ['table' => 'economy_codebooks_fiscal_months', 'foreignKey' => 'fiscal_year'],
+                ['table' => 'economy_codebooks_nothing', 'foreignKey' => 'fiscal_year'],
+            ]]),
+            self::area('costCenters', 'economy_codebooks_cost_centers', ['children' => [
+                // Sloupec odkazuje na jinou tabulku než na tabulku oblasti.
+                ['table' => 'economy_codebooks_fiscal_months', 'foreignKey' => 'fiscal_year'],
+            ]]),
+            self::area('accounts', 'economy_accounting_accounts', ['children' => [
+                // Sloupec bez reference a sloupec, který tabulka nemá.
+                ['table' => 'economy_codebooks_fiscal_months', 'foreignKey' => 'date_begin'],
+                // Tabulka bez původu záznamu.
+                ['table' => 'economy_codebooks_cash_desks', 'foreignKey' => 'account'],
+            ]]),
+        ])]]);
+
+        $this->assertSame('economy_codebooks_fiscal_years', self::reference($tables['economy_codebooks_fiscal_months'], 'fiscal_year'));
+        $this->assertSame([
+            "Conversion plan: area 'fiscalYears' names unknown child table 'economy_codebooks_nothing'",
+            "Conversion plan: column 'fiscal_year' of child table 'economy_codebooks_fiscal_months' does not reference 'economy_codebooks_cost_centers', the table of area 'costCenters'",
+            "Conversion plan: column 'date_begin' of child table 'economy_codebooks_fiscal_months' does not reference 'economy_accounting_accounts', the table of area 'accounts'",
+            "Conversion plan: child table 'economy_codebooks_cash_desks' of area 'accounts' has no record lineage (source_kind + source_ref)",
+            "Conversion plan: child table 'economy_codebooks_cash_desks' of area 'accounts' has no column 'account'",
+        ], ConversionPlanRules::violations($plan, $tables));
+
+        // Document třídu jde hlídat jen tam, kde jsou registrace po ruce.
+        $single = ConversionPlan::fromArray(['steps' => [self::step('setup', [], [
+            self::area('fiscalYears', 'economy_codebooks_fiscal_years', ['children' => [
+                ['table' => 'economy_codebooks_fiscal_months', 'foreignKey' => 'fiscal_year'],
+            ]]),
+        ])]]);
+        $this->assertSame([], ConversionPlanRules::violations($single, $tables, ['economy_codebooks_fiscal_months']));
+        $this->assertSame(
+            ["Conversion plan: child table 'economy_codebooks_fiscal_months' of area 'fiscalYears' has no Document class"],
+            ConversionPlanRules::violations($single, $tables, ['economy_codebooks_fiscal_years']),
+        );
+    }
+
+    private static function reference(TableDefinition $table, string $columnId): ?string
+    {
+        foreach ($table->columns as $column) {
+            if ($column->id === $columnId) {
+                return $column->reference;
+            }
+        }
+        return null;
+    }
+
+    /** Skutečný plán doplňku: tvar, pravidla a obsah etap 3a a 3b. */
     public function testPlanOfTheAddonFollowsTheRules(): void
     {
         $raw = JsoncParser::parseFile(self::PLAN_FILE);
         $plan = ConversionPlan::fromArray(ConfigLocalizer::localize($raw, 'cs'));
 
-        $this->assertSame([], ConversionPlanRules::violations($plan, self::tables()));
+        $this->assertSame([], ConversionPlanRules::violations($plan, self::tables(), self::documentTables()));
+
+        // Měsíce jdou s rokem a o převodu roků rozhoduje první rok (3b).
+        $years = $plan->area('fiscalYears');
+        $this->assertSame(
+            [['economy_codebooks_fiscal_months', 'fiscal_year']],
+            array_map(static fn (PlanChild $c): array => [$c->table, $c->foreignKey], $years?->children ?? []),
+        );
+        $this->assertSame(PlanArea::DECISIONS_FIRST_YEAR, $years?->decisions);
+        foreach (['accounts', 'bankAccounts', 'costCenters'] as $id) {
+            $this->assertSame([], $plan->area($id)?->children, $id);
+            $this->assertNull($plan->area($id)?->decisions, $id);
+        }
 
         $shape = [];
         foreach ($plan->steps() as $step) {
@@ -260,6 +389,9 @@ class ConversionPlanTest extends TestCase
                 }
                 // Oblast se bez modulu své tabulky nezobrazí.
                 $this->assertContains($owners[$area['table']], $area['requiresModules'], $area['id']);
+                foreach ($area['children'] ?? [] as $child) {
+                    $this->assertContains($owners[$child['table']], $area['requiresModules'], $area['id']);
+                }
             }
         }
         $this->assertContains(

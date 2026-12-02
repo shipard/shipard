@@ -133,7 +133,7 @@
             "name:cs": "Navrhl",
             "name:en": "Proposed by",
             "type": "enumString",
-            "length": 8,
+            "length": 10,
             "cfgItem": "imports.core.entryProposers",
             "nullable": true,
             "system": true
@@ -171,6 +171,31 @@
             "name:cs": "Hodnoty pro založení",
             "name:en": "Values for the new record",
             "type": "json",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Závislé záznamy pro „založit v cíli“ (etapa 3b) —
+            // `SourceValue::$createChildren` z poslední obnovy: tabulka →
+            // seznam `{key, values}`. Jen spolu s `create_values`.
+            "id": "create_children",
+            "name": "Dependent records for the new record",
+            "name:cs": "Závislé záznamy pro založení",
+            "name:en": "Dependent records for the new record",
+            "type": "json",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Proč hodnotu nejde založit, přestože by měla (etapa 3b) —
+            // `SourceValue::$createBlocked` z poslední obnovy, text konektoru
+            // pro člověka. `create_values` je pak prázdné.
+            "id": "create_blocked",
+            "name": "Why the record cannot be created",
+            "name:cs": "Proč nejde založit",
+            "name:en": "Why the record cannot be created",
+            "type": "varchar",
+            "length": 200,
             "nullable": true,
             "system": true
         },
