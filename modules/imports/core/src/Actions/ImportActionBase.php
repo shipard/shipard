@@ -25,6 +25,9 @@ use Shipard\Module\Imports\Core\Texts;
  */
 abstract class ImportActionBase implements RecordAction
 {
+    /** @var array<int, bool> id mapy → zamčená oblast (jedno čtení na vykreslení detailu) */
+    private array $lockedMemo = [];
+
     /** Konektory zdroje dat (přepsatelné v testech). */
     protected function connectors(RecordActionContext $context): ImportConnectors
     {
@@ -54,6 +57,15 @@ abstract class ImportActionBase implements RecordAction
     {
         $dsConfig = $context->dsConfig ?? throw new \RuntimeException('Import actions need the data source configuration');
         return TargetTables::forDataSource($context->db, $dsConfig, $context->tables);
+    }
+
+    /**
+     * Je mapa v zamčené oblasti převodu (Hotovo, #185 D67)? Položky takové
+     * mapy jdou jen číst — akce nad nimi se nenabízejí.
+     */
+    protected function mapLocked(int $mapId, RecordActionContext $context): bool
+    {
+        return $this->lockedMemo[$mapId] ??= $this->store($context)->isMapLocked($mapId);
     }
 
     protected function decisions(RecordActionContext $context): EntryDecisions

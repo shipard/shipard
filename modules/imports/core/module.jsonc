@@ -146,6 +146,12 @@
         { "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Maps\\MapEntryDocument" }
     ],
 
+    // Zámek položek mapy (#185 D67, task U7): položky mapy, jejíž oblast je
+    // označená Hotovo, jdou jen číst — formulář i uložení přes gateway.
+    "documentLockProviders": [
+        { "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Maps\\MapEntryLockProvider" }
+    ],
+
     // Původ záznamu v detailu (#185 D70, U6): řádek převzatý převodníkem má
     // štítek „Převzato převodem“ a záložku se zdrojem, klíčem ve zdroji
     // a odkazem na položku mapy. Jedna třída pro všechny tabulky s původem.
@@ -182,7 +188,11 @@
         { "id": "approveSameCode", "table": "imports_core_maps", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveSameCodeAction", "admin": true, "order": 100 },
         { "id": "approveUnused", "table": "imports_core_maps", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveUnusedAction", "admin": true, "order": 110 },
         { "id": "approveCreate", "table": "imports_core_maps", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveCreateAction", "admin": true, "order": 120 },
+        // Oblast převodu (#185 D67): způsob plnění, Převést, zámek Hotovo a Odemknout.
+        { "id": "mode", "table": "imports_core_areas", "class": "Shipard\\Module\\Imports\\Core\\Actions\\AreaModeAction", "admin": true, "order": 90 },
         { "id": "convert", "table": "imports_core_areas", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ConvertAreaAction", "admin": true, "order": 100 },
+        { "id": "lock", "table": "imports_core_areas", "class": "Shipard\\Module\\Imports\\Core\\Actions\\LockAreaAction", "admin": true, "order": 110 },
+        { "id": "unlock", "table": "imports_core_areas", "class": "Shipard\\Module\\Imports\\Core\\Actions\\UnlockAreaAction", "admin": true, "order": 120 },
         { "id": "approve", "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveEntryAction", "admin": true, "order": 100 },
         { "id": "skip", "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Actions\\SkipEntryAction", "admin": true, "order": 110 },
         { "id": "reset", "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ResetEntryAction", "admin": true, "order": 120 }

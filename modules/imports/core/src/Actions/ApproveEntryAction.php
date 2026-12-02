@@ -23,7 +23,8 @@ class ApproveEntryAction extends ImportActionBase
     public function available(string $table, array $record, RecordActionContext $context): bool
     {
         return (string) ($record['state'] ?? '') === EntryState::Proposed->value
-            && EntryAction::tryFrom((string) ($record['action'] ?? '')) !== null;
+            && EntryAction::tryFrom((string) ($record['action'] ?? '')) !== null
+            && !$this->mapLocked((int) ($record['map'] ?? 0), $context);
     }
 
     public function describe(string $table, array $record, RecordActionContext $context): RecordActionDescriptor

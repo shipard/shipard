@@ -125,12 +125,19 @@ class AreaConvertRulesTest extends TestCase
         $rules = [
             AreaRuleException::LOCKED, AreaRuleException::NOT_SOURCE, AreaRuleException::STEP_LOCKED, AreaRuleException::STALE,
             AreaRuleException::NOT_OPTIONAL, AreaRuleException::NO_MAP, AreaRuleException::UNKNOWN_AREA,
+            AreaRuleException::NOT_READY, AreaRuleException::NOT_LOCKED, AreaRuleException::DEPENDENT_LOCKED,
         ];
-        $texts = array_map(static fn (string $rule): string => AreaRuleTexts::of(null, $rule, 'Accounts'), $rules);
+        $texts = array_map(static fn (string $rule): string => AreaRuleTexts::of(null, $rule, 'Accounts', ['areas' => 'Bank accounts']), $rules);
         $this->assertCount(count($rules), array_unique($texts));
         foreach ($texts as $text) {
             $this->assertStringContainsString('Accounts', $text);
         }
         $this->assertSame('The conversion plan has no area nope.', AreaRuleTexts::of(null, 'somethingElse', 'nope'));
+        // Výjimka nese název oblasti i jména těch, které odemčení brání.
+        $blocked = new AreaRuleException(AreaRuleException::DEPENDENT_LOCKED, 'x', ['area' => 'Accounts', 'areas' => 'Bank accounts, Cost centers']);
+        $this->assertSame(
+            'The area Accounts cannot be unlocked while the areas of the following steps are done — unlock them first: Bank accounts, Cost centers.',
+            AreaRuleTexts::ofException(null, $blocked),
+        );
     }
 }

@@ -246,6 +246,92 @@
     },
 
     // --- Pravidla oblastí převodu (`Areas\AreaRuleTexts`, #185 D67, D72) ---
+    // Hotovo, Odemknout a Způsob oblasti, zámek položek mapy (#185 D67, task U7).
+    "area.rule.notReady": {
+        "name": "The area {area} is not ready yet — choose its mode, decide its entries and convert it first.",
+        "name:cs": "Oblast {area} ještě není připravená — nejdřív zvol způsob, rozhodni položky a převeď ji.",
+        "name:en": "The area {area} is not ready yet — choose its mode, decide its entries and convert it first."
+    },
+    "area.rule.notLocked": {
+        "name": "The area {area} is not marked as done.",
+        "name:cs": "Oblast {area} není označená jako hotová.",
+        "name:en": "The area {area} is not marked as done."
+    },
+    "area.rule.dependentLocked": {
+        "name": "The area {area} cannot be unlocked while the areas of the following steps are done — unlock them first: {areas}.",
+        "name:cs": "Oblast {area} nejde odemknout, dokud jsou hotové oblasti navazujících kroků — nejdřív odemkni: {areas}.",
+        "name:en": "The area {area} cannot be unlocked while the areas of the following steps are done — unlock them first: {areas}."
+    },
+    "lock.label": {
+        "name": "Done",
+        "name:cs": "Hotovo",
+        "name:en": "Done"
+    },
+    "lock.confirm": {
+        "name": "The area {area} will be marked as done: its mode and the decisions of its map get locked. Continue?",
+        "name:cs": "Oblast {area} se označí jako hotová: její způsob a rozhodnutí její mapy se zamknou. Pokračovat?",
+        "name:en": "The area {area} will be marked as done: its mode and the decisions of its map get locked. Continue?"
+    },
+    "lock.done": {
+        "name": "The area {area} is done.",
+        "name:cs": "Oblast {area} je hotová.",
+        "name:en": "The area {area} is done."
+    },
+    "unlock.label": {
+        "name": "Unlock",
+        "name:cs": "Odemknout",
+        "name:en": "Unlock"
+    },
+    "unlock.confirm": {
+        "name": "The area {area} will be unlocked: its decisions can change again and Convert may rewrite its records. Continue?",
+        "name:cs": "Oblast {area} se odemkne: rozhodnutí půjde znovu měnit a Převést smí přepsat její záznamy. Pokračovat?",
+        "name:en": "The area {area} will be unlocked: its decisions can change again and Convert may rewrite its records. Continue?"
+    },
+    "unlock.done": {
+        "name": "The area {area} is unlocked.",
+        "name:cs": "Oblast {area} je odemčená.",
+        "name:en": "The area {area} is unlocked."
+    },
+    "mode.label": {
+        "name": "Mode",
+        "name:cs": "Způsob",
+        "name:en": "Mode"
+    },
+    "mode.title": {
+        "name": "How the area {area} is filled",
+        "name:cs": "Jak se plní oblast {area}",
+        "name:en": "How the area {area} is filled"
+    },
+    "mode.field": {
+        "name": "Mode",
+        "name:cs": "Způsob",
+        "name:en": "Mode"
+    },
+    "mode.hint": {
+        "name": "From the source: Convert fills the table by the decisions of the map. Manually: people fill the table and the converter does not write to it. Not converted: the area is left out.",
+        "name:cs": "Ze zdroje: Převést naplní tabulku podle rozhodnutí mapy. Ručně: tabulku plní lidé a převodník do ní nezapisuje. Nepřevádí se: oblast se vynechá.",
+        "name:en": "From the source: Convert fills the table by the decisions of the map. Manually: people fill the table and the converter does not write to it. Not converted: the area is left out."
+    },
+    "mode.submit": {
+        "name": "Save",
+        "name:cs": "Uložit",
+        "name:en": "Save"
+    },
+    "mode.unknown": {
+        "name": "Choose one of the offered modes.",
+        "name:cs": "Vyber jeden z nabízených způsobů.",
+        "name:en": "Choose one of the offered modes."
+    },
+    "mode.done": {
+        "name": "The area {area} is now filled: {mode}.",
+        "name:cs": "Oblast {area} se teď plní: {mode}.",
+        "name:en": "The area {area} is now filled: {mode}."
+    },
+    "entry.locked": {
+        "name": "The area of this map is marked as done — its entries are read-only. Unlock the area to change the decisions.",
+        "name:cs": "Oblast této mapy je označená jako hotová — její položky jdou jen číst. Rozhodnutí půjde změnit po odemčení oblasti.",
+        "name:en": "The area of this map is marked as done — its entries are read-only. Unlock the area to change the decisions."
+    },
     "area.noSource": {
         "name": "The data source has no single open import source to convert from.",
         "name:cs": "Zdroj dat nemá právě jeden otevřený zdroj převodu, ze kterého by šlo převádět.",

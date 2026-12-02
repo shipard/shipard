@@ -21,7 +21,7 @@ use Shipard\Module\Imports\Core\Raw\SourceState;
  * a zamčené kroky přeskočí; každá oblast má vlastní transakci a chyba jedné
  * ostatní nezastaví.
  */
-class ConvertAllAction extends ConvertActionBase
+class ConvertAllAction extends PlanActionBase
 {
     public function available(string $table, array $record, RecordActionContext $context): bool
     {

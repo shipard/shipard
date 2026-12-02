@@ -1,0 +1,402 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Tests\Integration\Imports;
+
+use Shipard\Api\DocumentLoader;
+use Shipard\Core\Auth\CurrentUser;
+use Shipard\Core\Config\ConfigRuntime;
+use Shipard\Core\Document\DocumentRegistry;
+use Shipard\Core\Document\TableGateway;
+use Shipard\Core\Document\ValidationError;
+use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Core\RecordAction\RecordAction;
+use Shipard\Core\RecordAction\RecordActionContext;
+use Shipard\Core\RecordAction\RecordActionDescriptor;
+use Shipard\Core\RecordAction\RecordActionInput;
+use Shipard\Core\RecordAction\RecordActionResult;
+use Shipard\Core\RecordAction\RecordActionValidationException;
+use Shipard\Module\Imports\Core\Actions\ApproveCreateAction;
+use Shipard\Module\Imports\Core\Actions\ApproveEntryAction;
+use Shipard\Module\Imports\Core\Actions\AreaModeAction;
+use Shipard\Module\Imports\Core\Actions\ConvertAreaAction;
+use Shipard\Module\Imports\Core\Actions\LockAreaAction;
+use Shipard\Module\Imports\Core\Actions\ResetEntryAction;
+use Shipard\Module\Imports\Core\Actions\SkipEntryAction;
+use Shipard\Module\Imports\Core\Actions\UnlockAreaAction;
+use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
+use Shipard\Module\Imports\Core\Areas\AreaStore;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\PlanStatus;
+use Shipard\Module\Imports\Core\Maps\DecisionRefused;
+use Shipard\Module\Imports\Core\Maps\EntryDecisions;
+use Shipard\Module\Imports\Core\Maps\MapStore;
+use Shipard\Module\Imports\Core\Overview\ConversionStatus;
+use Shipard\Module\Imports\Core\Raw\RawRegistry;
+
+/**
+ * **Hotovo** a **Odemknout** (#185 D67, task U7): celý průchod plánem
+ * akcemi oblasti — způsob, rozhodnutí, Převést, Hotovo — odemykání jen
+ * odzadu a položky mapy zamčené oblasti jen ke čtení (akce, služba
+ * rozhodnutí, formulář přes gateway i hromadná schválení).
+ */
+class AreaLocksTest extends ImportMapsTestCase
+{
+    private const FY = 'fiscalYears';
+    private const ACC = 'accounts';
+    private const BA = 'bankAccounts';
+    private const CC = 'costCenters';
+    private const USER = 7;
+
+    private ConfigRuntime $config;
+    private DocumentRegistry $documents;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->config = ConfigRuntime::load($this->realDsPath, 'cs');
+        $this->documents = DocumentLoader::load($this->dsConfig, new ModulePathResolver([dirname(__DIR__, 3) . '/modules']));
+        CurrentUser::set(self::USER);
+    }
+
+    protected function onTearDown(): void
+    {
+        CurrentUser::reset();
+        parent::onTearDown();
+    }
+
+    // ── Pomocníci ──────────────────────────────────────────────────────────
+
+    private function plan(): ConversionPlan
+    {
+        return ConversionPlan::fromConfig($this->config);
+    }
+
+    /**
+     * Nová akce — stav plánu si akce pamatuje po dobu jednoho vykreslení.
+     *
+     * @param class-string<RecordAction> $class
+     */
+    private function action(string $class): RecordAction
+    {
+        $args = [$this->connectors(), $this->plan()];
+        return match ($class) {
+            AreaModeAction::class => new class (...$args) extends AreaModeAction {
+                use TestSystemActionWiring;
+            },
+            LockAreaAction::class => new class (...$args) extends LockAreaAction {
+                use TestSystemActionWiring;
+            },
+            UnlockAreaAction::class => new class (...$args) extends UnlockAreaAction {
+                use TestSystemActionWiring;
+            },
+            ConvertAreaAction::class => new class (...$args) extends ConvertAreaAction {
+                use TestSystemActionWiring;
+            },
+            ResetEntryAction::class => new class (...$args) extends ResetEntryAction {
+                use TestSystemActionWiring;
+            },
+            default => new $class(),
+        };
+    }
+
+    private function context(string $table, bool $execute = false): RecordActionContext
+    {
+        return new RecordActionContext(
+            $table,
+            $this->db,
+            $this->config,
+            $this->dsConfig,
+            'cs',
+            userId: self::USER,
+            isAdmin: true,
+            documents: $execute ? $this->documents : null,
+            tables: $execute ? $this->tables : [],
+        );
+    }
+
+    /** @return array<string, mixed> */
+    private function record(string $table, int|string $key): array
+    {
+        $row = $table === AreaStore::TABLE
+            ? $this->area((string) $key)
+            : $this->db->fetchRow('SELECT * FROM %n WHERE [id] = %i', $table, (int) $key);
+        $this->assertNotNull($row, "{$table} {$key}");
+        return (array) $row;
+    }
+
+    /** @param class-string<RecordAction> $class */
+    private function offered(string $class, string $table, int|string $key): bool
+    {
+        return $this->action($class)->available($table, $this->record($table, $key), $this->context($table));
+    }
+
+    /**
+     * @param class-string<RecordAction> $class
+     * @param array<string, mixed> $values
+     */
+    private function perform(string $class, string $table, int|string $key, array $values = []): RecordActionResult
+    {
+        return $this->action($class)->execute($table, $this->record($table, $key), new RecordActionInput($values), $this->context($table, true));
+    }
+
+    /**
+     * Chyba akce jako text: chyba formuláře, jinak chyba pole.
+     *
+     * @param class-string<RecordAction> $class
+     * @param array<string, mixed> $values
+     */
+    private function refusal(string $class, string $table, int|string $key, array $values = []): string
+    {
+        try {
+            $this->perform($class, $table, $key, $values);
+        } catch (RecordActionValidationException $e) {
+            return implode(' ', array_map(strval(...), $e->fieldErrors()));
+        }
+        $this->fail($class . ' měla skončit chybou');
+    }
+
+    private function planStatus(): PlanStatus
+    {
+        $source = $this->db->fetchRow('SELECT * FROM %n WHERE [id] = %i', RawRegistry::SOURCES, (int) $this->sourceRow($this->code)['id']);
+        $this->assertNotNull($source);
+        return PlanStatus::load(
+            $this->db,
+            $this->plan(),
+            $this->connectors(),
+            new AreaDiffReader($this->db, $this->tables, $this->config),
+            $source,
+            ConversionStatus::load($this->db, $this->connectors(), $source),
+        );
+    }
+
+    /** @return array<string, string> oblast → stav */
+    private function areaStates(): array
+    {
+        $states = [];
+        foreach ($this->planStatus()->areas() as $area) {
+            $states[$area->area->id] = $area->state->value;
+        }
+        return $states;
+    }
+
+    /** @return array<string, string> krok → stav */
+    private function stepStates(): array
+    {
+        $states = [];
+        foreach ($this->planStatus()->steps as $step) {
+            $states[$step->step->id] = $step->state->value;
+        }
+        return $states;
+    }
+
+    /** Snímek, první převáděný rok, obnovené mapy a řádky oblastí. */
+    private function prepare(): void
+    {
+        $this->loadSnapshot();
+        $this->db->updateWhere(RawRegistry::SOURCES, ['first_fiscal_year' => '2023', 'convert_from' => '2023-01-01'], '[id] = %i', (int) $this->sourceRow($this->code)['id']);
+        $this->refresher()->refresh($this->code);
+        // Řádky oblastí zakládá provisioner při `ds-upgrade` — základ testů evidenci vyprázdnil.
+        (new AreaStore($this->db))->ensure($this->plan());
+    }
+
+    private function entryId(string $mapId, string $key): int
+    {
+        return (int) $this->entries($mapId)[$key]['id'];
+    }
+
+    private function gateway(): TableGateway
+    {
+        return new TableGateway(
+            MapStore::ENTRIES,
+            $this->db->getDibiConnection(),
+            $this->documents,
+            null,
+            $this->config,
+            $this->dsConfig,
+            tableDef: $this->tables[MapStore::ENTRIES],
+        );
+    }
+
+    /** Projde plán až po hotový účetní rozvrh: roky ručně, účty ze zdroje a převedené. */
+    private function finishChart(): void
+    {
+        $this->perform(AreaModeAction::class, AreaStore::TABLE, self::FY, ['mode' => 'manual']);
+        $this->perform(LockAreaAction::class, AreaStore::TABLE, self::FY);
+        $this->perform(AreaModeAction::class, AreaStore::TABLE, self::ACC, ['mode' => 'source']);
+        $this->perform(ApproveCreateAction::class, MapStore::MAPS, (int) $this->map(self::ACC)['id']);
+        foreach (['395', '799'] as $unused) {
+            $this->perform(ApproveEntryAction::class, MapStore::ENTRIES, $this->entryId(self::ACC, $unused));
+        }
+        $this->perform(ConvertAreaAction::class, AreaStore::TABLE, self::ACC);
+        $this->perform(LockAreaAction::class, AreaStore::TABLE, self::ACC);
+    }
+
+    // ── Průchod plánem ─────────────────────────────────────────────────────
+
+    public function testThePlanIsWalkedAreaByAreaAndUnlockedBackwards(): void
+    {
+        $this->prepare();
+        $areas = AreaStore::TABLE;
+        $this->assertSame(
+            [self::FY => 'undecided', self::ACC => 'undecided', self::BA => 'undecided', self::CC => 'undecided'],
+            $this->areaStates(),
+        );
+        $this->assertSame(['setup' => 'undecided', 'chart' => 'locked', 'codebooks' => 'locked'], $this->stepStates());
+
+        // Způsob: fiskální roky nemají v konektoru mapu a povinná oblast se nevynechává — jde jen ručně.
+        $descriptor = $this->action(AreaModeAction::class)->describe($areas, $this->record($areas, self::FY), $this->context($areas));
+        $dialog = $descriptor->toArray()['dialog'];
+        $this->assertSame(['Způsob', RecordActionDescriptor::PRIMARY], [$descriptor->label, $descriptor->variant]);
+        $this->assertSame('Jak se plní oblast Fiskální roky', $dialog['title']);
+        $this->assertSame([['value' => 'manual', 'label' => 'Ručně']], $dialog['fields'][0]['options']);
+        $this->assertStringContainsString('nabízených', $this->refusal(AreaModeAction::class, $areas, self::FY, ['mode' => 'undecided']));
+        $this->assertStringContainsString('Fiskální roky', $this->refusal(AreaModeAction::class, $areas, self::FY, ['mode' => 'skip']));
+
+        // Nerozhodnutá oblast hotová být nemůže.
+        $this->assertFalse($this->offered(LockAreaAction::class, $areas, self::FY));
+        $this->assertSame(
+            'Oblast Fiskální roky ještě není připravená — nejdřív zvol způsob, rozhodni položky a převeď ji.',
+            $this->refusal(LockAreaAction::class, $areas, self::FY),
+        );
+
+        $result = $this->perform(AreaModeAction::class, $areas, self::FY, ['mode' => 'manual']);
+        $this->assertSame([RecordActionResult::SUCCESS, 'Oblast Fiskální roky se teď plní: Ručně.'], [$result->level, $result->message]);
+        $this->assertTrue($this->offered(LockAreaAction::class, $areas, self::FY));
+        $lock = $this->action(LockAreaAction::class)->describe($areas, $this->record($areas, self::FY), $this->context($areas));
+        $this->assertSame(['Hotovo', RecordActionDescriptor::PRIMARY], [$lock->label, $lock->variant]);
+        $this->assertStringContainsString('Fiskální roky', (string) $lock->toArray()['confirm']);
+
+        // Krok účetního rozvrhu čeká na úvodní nastavení.
+        $this->assertFalse($this->offered(LockAreaAction::class, $areas, self::ACC));
+        $this->assertSame('Oblast Fiskální roky je hotová.', $this->perform(LockAreaAction::class, $areas, self::FY)->message);
+        $this->assertSame([1, self::USER], [(int) $this->area(self::FY)['locked'], (int) $this->area(self::FY)['locked_by']]);
+        $this->assertSame(['setup' => 'done', 'chart' => 'undecided', 'codebooks' => 'locked'], $this->stepStates());
+        // Zamčená oblast způsob nemění.
+        $this->assertFalse($this->offered(AreaModeAction::class, $areas, self::FY));
+        $this->assertStringContainsString('hotová', $this->refusal(AreaModeAction::class, $areas, self::FY, ['mode' => 'manual']));
+
+        // Účty ze zdroje: rozhodnout → Převést → Hotovo.
+        $modes = $this->action(AreaModeAction::class)->describe($areas, $this->record($areas, self::ACC), $this->context($areas))->toArray()['dialog'];
+        $this->assertSame(['source', 'manual'], array_column($modes['fields'][0]['options'], 'value'));
+        $this->perform(AreaModeAction::class, $areas, self::ACC, ['mode' => 'source']);
+        $this->assertSame('toDecide', $this->areaStates()[self::ACC]);
+        $this->assertFalse($this->offered(LockAreaAction::class, $areas, self::ACC));
+
+        $mapId = (int) $this->map(self::ACC)['id'];
+        $this->perform(ApproveCreateAction::class, MapStore::MAPS, $mapId);
+        foreach (['395', '799'] as $unused) {
+            $this->perform(ApproveEntryAction::class, MapStore::ENTRIES, $this->entryId(self::ACC, $unused));
+        }
+        $this->assertSame('toConvert', $this->areaStates()[self::ACC]);
+        $this->assertFalse($this->offered(LockAreaAction::class, $areas, self::ACC));
+        $this->assertStringContainsString('ještě není připravená', $this->refusal(LockAreaAction::class, $areas, self::ACC));
+
+        $this->assertSame(RecordActionResult::SUCCESS, $this->perform(ConvertAreaAction::class, $areas, self::ACC)->level);
+        $this->assertSame('ready', $this->areaStates()[self::ACC]);
+        $this->assertSame('Oblast Účty je hotová.', $this->perform(LockAreaAction::class, $areas, self::ACC)->message);
+        $this->assertSame(['setup' => 'done', 'chart' => 'done', 'codebooks' => 'undecided'], $this->stepStates());
+        // Hotová oblast se nepřevádí ani podruhé nezamyká.
+        $this->assertFalse($this->offered(ConvertAreaAction::class, $areas, self::ACC));
+        $this->assertFalse($this->offered(LockAreaAction::class, $areas, self::ACC));
+        $this->assertStringContainsString('nejdřív ji odemkni', $this->refusal(LockAreaAction::class, $areas, self::ACC));
+
+        // Číselníky: střediska se nepřevádějí, bankovní účty ručně.
+        $optional = $this->action(AreaModeAction::class)->describe($areas, $this->record($areas, self::CC), $this->context($areas))->toArray()['dialog'];
+        $this->assertSame(['source', 'manual', 'skip'], array_column($optional['fields'][0]['options'], 'value'));
+        $this->assertSame('Oblast Střediska se teď plní: Nepřevádí se.', $this->perform(AreaModeAction::class, $areas, self::CC, ['mode' => 'skip'])->message);
+        $this->perform(AreaModeAction::class, $areas, self::BA, ['mode' => 'manual']);
+        $this->assertFalse($this->planStatus()->isDone());
+        $this->perform(LockAreaAction::class, $areas, self::CC);
+        $this->perform(LockAreaAction::class, $areas, self::BA);
+        $this->assertSame(['setup' => 'done', 'chart' => 'done', 'codebooks' => 'done'], $this->stepStates());
+        $this->assertTrue($this->planStatus()->isDone());
+
+        // Odemknout jde jen odzadu: oblast, na které stojí hotové oblasti dalších kroků, zůstává zamčená.
+        $unlock = $this->action(UnlockAreaAction::class)->describe($areas, $this->record($areas, self::ACC), $this->context($areas));
+        $this->assertSame('Odemknout', $unlock->label);
+        $this->assertTrue($this->offered(UnlockAreaAction::class, $areas, self::ACC));
+        $this->assertSame(
+            'Oblast Účty nejde odemknout, dokud jsou hotové oblasti navazujících kroků — nejdřív odemkni: Bankovní účty, Střediska.',
+            $this->refusal(UnlockAreaAction::class, $areas, self::ACC),
+        );
+        $this->assertStringContainsString('Účty, Bankovní účty, Střediska', $this->refusal(UnlockAreaAction::class, $areas, self::FY));
+        $this->assertSame(1, (int) $this->area(self::ACC)['locked']);
+
+        // Oblast posledního kroku nikdo neblokuje; sousední oblast téhož kroku také ne.
+        $this->assertSame('Oblast Střediska je odemčená.', $this->perform(UnlockAreaAction::class, $areas, self::CC)->message);
+        $this->assertSame([0, null], [(int) $this->area(self::CC)['locked'], $this->area(self::CC)['locked_by']]);
+        $this->assertStringContainsString('Bankovní účty.', $this->refusal(UnlockAreaAction::class, $areas, self::ACC));
+        $this->perform(UnlockAreaAction::class, $areas, self::BA);
+        $this->perform(UnlockAreaAction::class, $areas, self::ACC);
+        $this->assertSame('ready', $this->areaStates()[self::ACC]);
+        $this->assertSame(['setup' => 'done', 'chart' => 'ready', 'codebooks' => 'locked'], $this->stepStates());
+        // Odemčená oblast se podruhé neodemyká.
+        $this->assertFalse($this->offered(UnlockAreaAction::class, $areas, self::ACC));
+        $this->assertSame('Oblast Účty není označená jako hotová.', $this->refusal(UnlockAreaAction::class, $areas, self::ACC));
+    }
+
+    // ── Položky mapy zamčené oblasti ───────────────────────────────────────
+
+    public function testEntriesOfALockedAreaAreReadOnly(): void
+    {
+        $this->prepare();
+        $this->finishChart();
+        $entries = MapStore::ENTRIES;
+        $mapId = (int) $this->map(self::ACC)['id'];
+        $approved = $this->entryId(self::ACC, '501');
+        $before = $this->decisions(self::ACC);
+        $this->assertSame('approved/create/-/create', $before['501']);
+
+        // Akce položky se nenabízejí.
+        foreach ([SkipEntryAction::class, ResetEntryAction::class] as $class) {
+            $this->assertFalse($this->offered($class, $entries, $approved), $class);
+        }
+        // Služba rozhodnutí odmítne i volání mimo nabídku.
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config);
+        $entry = $this->record($entries, $approved);
+        foreach ([
+            'skip' => static fn () => $decisions->skip($entry, self::USER),
+            'approve' => fn () => $decisions->approve($entry, $this->map(self::ACC), self::USER),
+            'reset' => fn () => $decisions->reset($entry, $this->map(self::ACC), null),
+        ] as $what => $call) {
+            try {
+                $call();
+                $this->fail($what);
+            } catch (DecisionRefused $e) {
+                $this->assertStringContainsString('jdou jen číst', $e->getMessage(), $what);
+            }
+        }
+
+        // Formulář přes gateway: zámek záznamu.
+        $result = $this->gateway()->saveDocument(['id' => $approved, 'action' => 'skip', 'target_ref' => null]);
+        $this->assertFalse($result->isSuccess());
+        $errors = $result->getValidation()?->getErrors() ?? [];
+        $this->assertSame([ValidationError::FIELD_FORM, 'locked'], [$errors[0]->column, $errors[0]->code]);
+        $this->assertSame($before, $this->decisions(self::ACC));
+
+        // Nový snímek smí zamčené oblasti přinést nové položky — rozhodnout je jde až po odemčení.
+        $this->db->updateWhere($entries, ['state' => 'proposed', 'approved_by' => null, 'approved_at' => null], '[id] = %i', $approved);
+        $this->assertFalse($this->offered(ApproveEntryAction::class, $entries, $approved));
+        $this->assertFalse($this->offered(ApproveCreateAction::class, MapStore::MAPS, $mapId));
+        // Na zdroji se hromadné schválení zamčené mapě vyhne — ostatní mapy schvaluje dál.
+        $sourceId = (int) $this->sourceRow($this->code)['id'];
+        $confirm = fn (): string => (string) $this->action(ApproveCreateAction::class)
+            ->describe(RawRegistry::SOURCES, $this->record(RawRegistry::SOURCES, $sourceId), $this->context(RawRegistry::SOURCES))
+            ->toArray()['confirm'];
+        $this->assertStringContainsString(': 2 (costCenters: 2).', $confirm());
+        $this->assertSame('done', $this->areaStates()[self::ACC]);
+        $this->assertTrue($this->planStatus()->area(self::ACC)?->hasNewValues());
+
+        // Po odemčení jdou položky zase rozhodovat — akcí, hromadně i formulářem.
+        $this->perform(UnlockAreaAction::class, AreaStore::TABLE, self::ACC);
+        $this->assertTrue($this->offered(ApproveEntryAction::class, $entries, $approved));
+        $this->assertTrue($this->offered(ApproveCreateAction::class, MapStore::MAPS, $mapId));
+        $this->assertStringContainsString(': 3 (costCenters: 2, accounts: 1).', $confirm());
+        $this->perform(ApproveEntryAction::class, $entries, $approved);
+        $this->assertTrue($this->offered(SkipEntryAction::class, $entries, $approved));
+        $this->assertTrue($this->gateway()->saveDocument(['id' => $approved, 'action' => 'skip', 'target_ref' => null])->isSuccess());
+        $this->assertSame('approved/skip/-/user', $this->decisions(self::ACC)['501']);
+    }
+}

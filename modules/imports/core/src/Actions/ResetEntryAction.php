@@ -22,7 +22,7 @@ class ResetEntryAction extends ImportActionBase
 {
     public function available(string $table, array $record, RecordActionContext $context): bool
     {
-        return ProposalRules::isDecided($record);
+        return ProposalRules::isDecided($record) && !$this->mapLocked((int) ($record['map'] ?? 0), $context);
     }
 
     public function describe(string $table, array $record, RecordActionContext $context): RecordActionDescriptor

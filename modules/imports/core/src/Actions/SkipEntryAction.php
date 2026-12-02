@@ -22,7 +22,8 @@ class SkipEntryAction extends ImportActionBase
     {
         // Schválené „nepřevádět“ už platí.
         return !((string) ($record['state'] ?? '') === EntryState::Approved->value
-            && (string) ($record['action'] ?? '') === EntryAction::Skip->value);
+            && (string) ($record['action'] ?? '') === EntryAction::Skip->value)
+            && !$this->mapLocked((int) ($record['map'] ?? 0), $context);
     }
 
     public function describe(string $table, array $record, RecordActionContext $context): RecordActionDescriptor

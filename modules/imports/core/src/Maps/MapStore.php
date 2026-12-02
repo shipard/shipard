@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Maps;
 
 use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
 use Shipard\Module\Imports\Core\Overview\MapCounts;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
@@ -55,6 +56,38 @@ final class MapStore
             $sourceId,
             $mapKey,
         );
+    }
+
+    /**
+     * Mapy, jejichž oblast převodu je zamčená (Hotovo, #185 D67) — položky
+     * takové mapy jdou jen číst. Vazbu drží sloupec `area` mapy.
+     *
+     * @param int|null $sourceId jen mapy zdroje; `null` = všechny
+     * @return array<int, true> id mapy → true
+     */
+    public function lockedMapIds(?int $sourceId = null): array
+    {
+        $sql = 'SELECT m.[id] FROM [' . self::MAPS . '] m'
+            . ' JOIN [' . AreaStore::TABLE . '] a ON a.[area] = m.[area]'
+            . ' WHERE a.[locked] = 1';
+        $rows = $sourceId === null
+            ? $this->db->fetchAll($sql)
+            : $this->db->fetchAll($sql . ' AND m.[source] = %i', $sourceId);
+        $locked = [];
+        foreach ($rows as $row) {
+            $locked[(int) $row['id']] = true;
+        }
+        return $locked;
+    }
+
+    public function isMapLocked(int $mapId): bool
+    {
+        return (int) $this->db->fetchSingle(
+            'SELECT COUNT(*) FROM [' . self::MAPS . '] m'
+            . ' JOIN [' . AreaStore::TABLE . '] a ON a.[area] = m.[area]'
+            . ' WHERE a.[locked] = 1 AND m.[id] = %i',
+            $mapId,
+        ) > 0;
     }
 
     /** @return list<array<string, mixed>> */
@@ -179,8 +212,10 @@ final class MapStore
     public function pendingBySource(int $sourceId, EntryProposer $proposer): array
     {
         $maps = [];
+        $locked = $this->lockedMapIds($sourceId);
         foreach ($this->mapsOf($sourceId) as $map) {
-            if ((string) $map['policy'] !== MapPolicy::Skip->value) {
+            // Mapa, která se nepřevádí, a mapa zamčené oblasti se neschvalují.
+            if ((string) $map['policy'] !== MapPolicy::Skip->value && !isset($locked[(int) $map['id']])) {
                 $maps[(int) $map['id']] = ['map' => $map, 'entries' => []];
             }
         }

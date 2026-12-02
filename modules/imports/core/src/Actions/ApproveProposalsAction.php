@@ -20,8 +20,9 @@ use Shipard\Module\Imports\Core\Raw\RawRegistry;
  *
  * Položky se schvalují jedna po druhé — chyba jedné ostatní nezastaví
  * a souhrn chyb je ve výsledku. Na zdroji se vynechají mapy s politikou
- * `skip` a položky, které v aktivním snímku chybí; potvrzení tam ukáže
- * počet podle map.
+ * `skip`, mapy zamčených oblastí (Hotovo) a položky, které v aktivním
+ * snímku chybí; potvrzení tam ukáže počet podle map. Na mapě zamčené
+ * oblasti se akce nenabízí.
  */
 abstract class ApproveProposalsAction extends ImportActionBase
 {
@@ -118,7 +119,10 @@ abstract class ApproveProposalsAction extends ImportActionBase
     {
         $store = $this->store($context);
         if (!self::onSource($table)) {
-            return [['map' => $record, 'entries' => $store->proposedBy((int) ($record['id'] ?? 0), $this->proposer()), 'prefix' => '']];
+            $mapId = (int) ($record['id'] ?? 0);
+            return $this->mapLocked($mapId, $context)
+                ? []
+                : [['map' => $record, 'entries' => $store->proposedBy($mapId, $this->proposer()), 'prefix' => '']];
         }
         $groups = [];
         foreach ($store->pendingBySource((int) ($record['id'] ?? 0), $this->proposer()) as $group) {
@@ -137,9 +141,12 @@ abstract class ApproveProposalsAction extends ImportActionBase
     private function pending(string $table, array $record, RecordActionContext $context): array
     {
         $id = (int) ($record['id'] ?? 0);
-        return $this->pendingMemo[$table . ':' . $id] ??= self::onSource($table)
-            ? $this->sourcePending($record, $context)
-            : array_filter(['' => $this->store($context)->proposedCounts($id)[$this->proposer()->value] ?? 0]);
+        return $this->pendingMemo[$table . ':' . $id] ??= match (true) {
+            self::onSource($table) => $this->sourcePending($record, $context),
+            // Mapa zamčené oblasti se neschvaluje.
+            $this->mapLocked($id, $context) => [],
+            default => array_filter(['' => $this->store($context)->proposedCounts($id)[$this->proposer()->value] ?? 0]),
+        };
     }
 
     /**
@@ -151,9 +158,10 @@ abstract class ApproveProposalsAction extends ImportActionBase
         $store = $this->store($context);
         $sourceId = (int) ($source['id'] ?? 0);
         $counts = $store->entryCounts($sourceId);
+        $locked = $store->lockedMapIds($sourceId);
         $pending = [];
         foreach ($store->mapsOf($sourceId) as $map) {
-            if ((string) $map['policy'] === MapPolicy::Skip->value) {
+            if ((string) $map['policy'] === MapPolicy::Skip->value || isset($locked[(int) $map['id']])) {
                 continue;
             }
             $count = ($counts[(int) $map['id']] ?? null)?->pendingProposed[$this->proposer()->value] ?? 0;

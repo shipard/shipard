@@ -20,7 +20,7 @@ use Shipard\Module\Imports\Core\Areas\ConvertTelling;
  * task U5): srovná cílovou tabulku oblasti s rozhodnutími položek mapy.
  * Nabízí se, jen když je co zapsat; potvrzení ukáže plán převodu.
  */
-class ConvertAreaAction extends ConvertActionBase
+class ConvertAreaAction extends PlanActionBase
 {
     public function available(string $table, array $record, RecordActionContext $context): bool
     {
@@ -76,14 +76,10 @@ class ConvertAreaAction extends ConvertActionBase
      */
     private function convertible(array $record, RecordActionContext $context): ?AreaStatus
     {
-        $areaId = (string) ($record['area'] ?? '');
-        $source = $this->openSource($context);
-        if ($areaId === '' || $source === null || $this->busy($source, $context)) {
+        $found = $this->areaOf($record, $context);
+        if ($found === null || $this->busy($found['source'], $context)) {
             return null;
         }
-        $status = $this->planStatus($source, $context);
-        $area = $status->area($areaId);
-        $step = $status->stepOf($areaId);
-        return $area !== null && $step !== null && AreaConvertRules::violation($area, $step) === null ? $area : null;
+        return AreaConvertRules::violation($found['area'], $found['step']) === null ? $found['area'] : null;
     }
 }

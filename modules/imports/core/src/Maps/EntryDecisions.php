@@ -43,6 +43,7 @@ final class EntryDecisions
      */
     public function approve(array $entry, array $map, ?int $userId): array
     {
+        $this->refuseLocked($entry);
         $action = EntryAction::tryFrom((string) ($entry['action'] ?? ''));
         if ((string) $entry['state'] !== EntryState::Proposed->value || $action === null) {
             throw new DecisionRefused(Texts::t($this->config, 'approve.notProposed', 'The entry has no proposal to approve.'));
@@ -80,12 +81,32 @@ final class EntryDecisions
     }
 
     /**
+     * Položky mapy zamčené oblasti (Hotovo, #185 D67) jdou jen číst.
+     *
+     * @param array<string, mixed> $entry
+     * @throws DecisionRefused
+     */
+    private function refuseLocked(array $entry): void
+    {
+        if ($this->store->isMapLocked((int) ($entry['map'] ?? 0))) {
+            throw new DecisionRefused(self::lockedText($this->config));
+        }
+    }
+
+    /** Proč položku zamčené oblasti nejde měnit — jedna věta pro akce i formulář. */
+    public static function lockedText(?ConfigRuntime $config): string
+    {
+        return Texts::t($config, 'entry.locked', 'The area of this map is marked as done — its entries are read-only. Unlock the area to change the decisions.');
+    }
+
+    /**
      * „Nepřevádět“ — rozhodnutí člověka bez ohledu na návrh.
      *
      * @param array<string, mixed> $entry
      */
     public function skip(array $entry, ?int $userId): void
     {
+        $this->refuseLocked($entry);
         $this->store->updateEntry((int) $entry['id'], [
             'action' => EntryAction::Skip->value,
             'target_ref' => null,
@@ -107,6 +128,7 @@ final class EntryDecisions
      */
     public function reset(array $entry, array $map, ?MapDefinition $definition): Proposal
     {
+        $this->refuseLocked($entry);
         $policy = MapPolicy::tryFrom((string) $map['policy']) ?? MapPolicy::Block;
         $used = (int) ($entry['used_in_period'] ?? 0) === 1;
         $candidate = $entry['same_code_candidate'] ?? null;

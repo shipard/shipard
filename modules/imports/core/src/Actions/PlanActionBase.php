@@ -8,16 +8,18 @@ use Shipard\Core\RecordAction\RecordActionContext;
 use Shipard\Core\RecordAction\RecordActionValidationException;
 use Shipard\Module\Imports\Core\Areas\AreaConverter;
 use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
+use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\PlanStatus;
+use Shipard\Module\Imports\Core\Areas\StepStatus;
 use Shipard\Module\Imports\Core\Overview\ConversionStatus;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\SourceState;
 
 /**
- * Společný základ akcí nad plánem převodu (#185 task U5): stav plánu pro
- * `available()` / `describe()` a konvertor pro `execute()`.
+ * Společný základ akcí nad plánem převodu (#185 task U5, U7): stav plánu
+ * pro `available()` / `describe()` a konvertor pro `execute()`.
  */
-abstract class ConvertActionBase extends ImportActionBase
+abstract class PlanActionBase extends ImportActionBase
 {
     /** @var array<int, PlanStatus> stav plánu podle id zdroje — jedno čtení na vykreslení detailu */
     private array $statusMemo = [];
@@ -54,6 +56,37 @@ abstract class ConvertActionBase extends ImportActionBase
             $source,
             ConversionStatus::load($context->db, $connectors, $source),
         );
+    }
+
+    /**
+     * Oblast záznamu evidence ve stavu plánu otevřeného zdroje převodu.
+     *
+     * @param array<string, mixed> $record řádek evidence oblasti
+     * @return array{area: AreaStatus, step: StepStatus, source: array<string, mixed>}|null
+     *         null = oblast v plánu není, nebo chybí otevřený zdroj převodu
+     */
+    protected function areaOf(array $record, RecordActionContext $context): ?array
+    {
+        $areaId = (string) ($record['area'] ?? '');
+        $source = $this->openSource($context);
+        if ($areaId === '' || $source === null) {
+            return null;
+        }
+        $status = $this->planStatus($source, $context);
+        $area = $status->area($areaId);
+        $step = $status->stepOf($areaId);
+        return $area === null || $step === null ? null : ['area' => $area, 'step' => $step, 'source' => $source];
+    }
+
+    /**
+     * Název oblasti záznamu evidence — z plánu, jinak její id.
+     *
+     * @param array<string, mixed> $record
+     */
+    protected function areaName(array $record, RecordActionContext $context): string
+    {
+        $areaId = (string) ($record['area'] ?? '');
+        return $this->plan($context)->area($areaId)?->name ?? $areaId;
     }
 
     /**
