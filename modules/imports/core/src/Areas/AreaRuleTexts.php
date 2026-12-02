@@ -39,6 +39,7 @@ final class AreaRuleTexts
             AreaRuleException::STEP_LOCKED => Texts::t($config, 'area.rule.stepLocked', 'The step of the area {area} waits for the previous steps.', $params),
             AreaRuleException::STALE => Texts::t($config, 'area.rule.stale', 'The map of the area {area} is not up to date — refresh the maps first.', $params),
             AreaRuleException::NOT_OPTIONAL => Texts::t($config, 'area.rule.notOptional', 'The area {area} cannot be left out of the conversion.', $params),
+            AreaRuleException::FIRST_YEAR_LOCKED => Texts::t($config, 'area.rule.firstYearLocked', 'The first converted year cannot be changed while the area {area} is marked as done — the year decides about its entries. Unlock the area first.', $params),
             AreaRuleException::NO_MAP => Texts::t($config, 'area.rule.noMap', 'The area {area} has no map of the import source.', $params),
             default => Texts::t($config, 'area.rule.unknownArea', 'The conversion plan has no area {area}.', $params),
         };

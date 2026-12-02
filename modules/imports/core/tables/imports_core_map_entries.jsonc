@@ -9,7 +9,9 @@
     // a statistiku aktualizuje obnova map (`Maps\MapStore`); **rozhodnutí
     // člověka** (stav `approved` nebo `proposed_by = user`) obnova nikdy
     // nepřepíše. Položka, která v aktivním snímku chybí, zůstává
-    // s `present = 0` — nemaže se.
+    // s `present = 0` — nemaže se. Výjimka: položkám mapy oblasti
+    // s `decisions` v plánu převodu rozhodnutí zapisuje obnova sama
+    // (`proposed_by = firstYear`) a člověk je nemění.
     //
     // Cíl (`target_ref`) je reference přirozeným klíčem `@klíč`, nikdy id:
     // id se po přestavbě zdroje dat mění (D29).
@@ -127,7 +129,7 @@
             "system": true
         },
         {
-            // sameCode | unused | create | ai | user; NULL bez návrhu.
+            // sameCode | unused | create | ai | user | firstYear; NULL bez návrhu.
             "id": "proposed_by",
             "name": "Proposed by",
             "name:cs": "Navrhl",

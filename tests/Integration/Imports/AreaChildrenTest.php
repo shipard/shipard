@@ -59,29 +59,28 @@ class AreaChildrenTest extends ImportMapsTestCase
     }
 
     /**
-     * Fiskální roky ze zdroje s prvním převáděným rokem 2023 a rozhodnutími
-     * položek: rok → akce (`create` / `skip`).
+     * Fiskální roky ze zdroje: první převáděný rok rozhodne, které roky se
+     * zakládají (rok 2023 = roky 2023 a 2024, rok 2022 = všechny tři).
      *
-     * @param array<string, string> $actions
+     * @param array<string, string> $replace náhrady ve fixtuře snímku
      */
-    private function prepare(array $actions = ['2022' => 'skip', '2023' => 'create', '2024' => 'create'], string $file = 'converter.sql', array $replace = []): void
+    private function prepare(string $firstYear = '2023', array $replace = []): void
     {
-        $this->loadSnapshot($file, $replace);
-        $this->db->updateWhere(RawRegistry::SOURCES, ['first_fiscal_year' => '2023', 'convert_from' => '2023-01-01'], '[id] = %i', (int) $this->sourceRow($this->code)['id']);
+        $this->loadSnapshot('converter.sql', $replace);
         $this->areaModes()->change(self::FY, AreaMode::Source, self::USER);
-        $this->refresher()->refresh($this->code);
-        $this->decideYears($actions);
+        $this->firstYear($firstYear);
     }
 
-    /** @param array<string, string> $actions rok → akce položky, zapsaná jako schválené rozhodnutí */
-    private function decideYears(array $actions): void
+    /** Zvolí první převáděný rok a obnoví mapy — rozhodnutí roků se z něj odvodí. */
+    private function firstYear(string $year): void
     {
-        $entries = $this->entries(self::FY);
-        foreach ($actions as $year => $action) {
-            $this->store->updateEntry((int) $entries[$year]['id'], [
-                'state' => 'approved', 'action' => $action, 'target_ref' => null, 'proposed_by' => 'user',
-            ]);
-        }
+        $this->db->updateWhere(
+            RawRegistry::SOURCES,
+            ['first_fiscal_year' => $year, 'convert_from' => $year . '-01-01'],
+            '[id] = %i',
+            (int) $this->sourceRow($this->code)['id'],
+        );
+        $this->refresher()->refresh($this->code);
     }
 
     private function state(): string
@@ -254,8 +253,9 @@ class AreaChildrenTest extends ImportMapsTestCase
 
     public function testBlockedYearIsAFindingAndTheAreaCannotBeLocked(): void
     {
-        // Rok 2022 má měsíce neúplné, a přesto je schválený k založení.
-        $this->prepare(['2022' => 'create', '2023' => 'create', '2024' => 'create']);
+        // Rok 2022 má měsíce neúplné — a první převáděný rok ho do převodu zahrnul.
+        $this->prepare('2022');
+        $this->assertSame('approved/create/-/firstYear', $this->decisions(self::FY)['2022']);
         $converter = $this->converter();
 
         $plan = $converter->convert($this->source(), self::FY, dryRun: true);
@@ -273,8 +273,9 @@ class AreaChildrenTest extends ImportMapsTestCase
         $this->assertSame('toConvert', $this->state());
         $this->assertSame(AreaRuleException::NOT_READY, $this->refuseLock());
 
-        // Rozhodnutí „nepřevádět“ blokaci odstraní.
-        $this->decideYears(['2022' => 'skip']);
+        // Pozdější první rok blokovaný rok z převodu vyřadí.
+        $this->firstYear('2023');
+        $this->assertSame('approved/skip/-/firstYear', $this->decisions(self::FY)['2022']);
         $this->assertSame('ready', $this->state());
     }
 

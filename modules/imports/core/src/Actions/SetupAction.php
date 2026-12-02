@@ -12,6 +12,8 @@ use Shipard\Core\RecordAction\RecordActionField;
 use Shipard\Core\RecordAction\RecordActionInput;
 use Shipard\Core\RecordAction\RecordActionResult;
 use Shipard\Core\RecordAction\RecordActionValidationException;
+use Shipard\Module\Imports\Core\Areas\AreaRuleException;
+use Shipard\Module\Imports\Core\Areas\AreaRuleTexts;
 use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
 use Shipard\Module\Imports\Core\Maps\SourceSetup;
 use Shipard\Module\Imports\Core\Maps\SourceYears;
@@ -21,8 +23,10 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotUnavailable;
 /**
  * Akce **Úvodní nastavení** na zdroji převodu (#185 D33, D41, task U6):
  * dialog s prvním převáděným rokem (roky z konektoru s počty dokladů).
- * Provedení uloží rok a hned obnoví mapy — {@see SourceSetup}. Co se
- * nepřevádí, říká způsob oblasti (D67), ne tento dialog.
+ * Provedení uloží rok a hned obnoví mapy — {@see SourceSetup}; rok tím
+ * rozhodne i o položkách oblasti fiskálních roků (etapa 3b), a dokud je ta
+ * oblast označená Hotovo, jiný rok zvolit nejde. Co se nepřevádí, říká
+ * způsob oblasti (D67), ne tento dialog.
  *
  * Nabízí se jen zdroji s konektorem a aktivním snímkem; co chybí, říká
  * „Další krok“ v přehledu. Dialog čte roky ze surové vrstvy při každém
@@ -109,6 +113,9 @@ class SetupAction extends ImportActionBase
             $result = $setup->apply($record, $year);
         } catch (RawSnapshotUnavailable) {
             throw $noSnapshot();
+        } catch (AreaRuleException $e) {
+            // Rok rozhoduje o položkách zamčené oblasti — nejdřív ji odemknout.
+            throw RecordActionValidationException::field(self::FIELD_YEAR, AreaRuleTexts::ofException($context->config, $e));
         } catch (ConnectorMissing) {
             throw RecordActionValidationException::form(self::text(
                 $context,

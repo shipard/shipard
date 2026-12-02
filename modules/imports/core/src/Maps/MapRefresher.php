@@ -36,6 +36,10 @@ use Shipard\Module\Imports\Core\Raw\SourceCode;
  * - Politika mapy se nastaví jen při založení; pak je to rozhodnutí člověka.
  *   Výjimka: mapa oblasti ve způsobu „nepřevádí se“ má vždy politiku `skip`.
  * - **Rozhodnutí člověka se nepřepisuje** ({@see ProposalRules::isDecided()}).
+ *   Výjimka: položkám mapy oblasti s `decisions: "firstYear"` zapisuje
+ *   rozhodnutí obnova sama podle prvního převáděného roku
+ *   ({@see FirstYearDecisions}) — i položkám mimo snímek a přes dřívější
+ *   rozhodnutí člověka. U **zamčené** oblasti se rozhodnutí nemění.
  * - Položka, která ve snímku chybí, zůstává s `present = 0` — nemaže se.
  * - Mapa s politikou `skip` se obnovuje také, jen bez návrhů.
  *
@@ -128,7 +132,15 @@ final class MapRefresher
             foreach ($definitions as $definition) {
                 $maps[] = NestedTransaction::run(
                     $this->db->getDibiConnection(),
-                    fn (): MapRefreshResult => $this->refreshMap((int) $source['id'], $kind, $definition, $connector, $reader, $period),
+                    fn (): MapRefreshResult => $this->refreshMap(
+                        (int) $source['id'],
+                        $kind,
+                        $definition,
+                        $connector,
+                        $reader,
+                        $period,
+                        is_string($convertFrom) ? $convertFrom : null,
+                    ),
                 );
             }
 
@@ -152,6 +164,7 @@ final class MapRefresher
         ImportConnector $connector,
         RawSnapshotReader $reader,
         ImportPeriod $period,
+        ?string $convertFrom,
     ): MapRefreshResult {
         $map = $this->store->ensureMap($sourceId, $definition);
         $mapId = (int) $map['id'];
@@ -169,6 +182,15 @@ final class MapRefresher
         $existing = $this->store->entriesOf($mapId);
 
         $area = $this->plan->area($definition->areaId());
+        // O položkách oblasti rozhoduje první převáděný rok (etapa 3b):
+        // obnova rozhodnutí zapisuje místo návrhu; zamčené oblasti je nechá.
+        $derived = $area !== null && $area->decisions === PlanArea::DECISIONS_FIRST_YEAR;
+        $years = $derived ? array_values($connector->fiscalYears($reader)) : [];
+        $decide = $derived && !AreaStore::isLocked($this->areas->row($area->id))
+            ? static fn (string $key): array => ($policy->proposes()
+                ? FirstYearDecisions::decide($key, $years, $convertFrom)
+                : Proposal::unmapped())->columns()
+            : null;
         $created = 0;
         $updated = 0;
         $seen = [];
@@ -204,7 +226,10 @@ final class MapRefresher
                     ? mb_substr(trim($value->createBlocked), 0, 200)
                     : null,
             ];
-            if ($entry === null || !ProposalRules::isDecided($entry)) {
+            if ($derived) {
+                // Nová položka zamčené oblasti zůstává bez rozhodnutí.
+                $values += $decide !== null ? $decide($value->key) : ($entry === null ? Proposal::unmapped()->columns() : []);
+            } elseif ($entry === null || !ProposalRules::isDecided($entry)) {
                 $values += $this->proposal($kind, $definition, $policy, $value, $values['create_values'] !== null)->columns();
             }
 
@@ -226,6 +251,12 @@ final class MapRefresher
                 continue;
             }
             $absent[] = (int) $entry['id'];
+            if ($decide !== null) {
+                // Odvozené rozhodnutí platí i pro položku mimo snímek.
+                $decision = $decide((string) $key);
+                $this->store->updateEntry((int) $entry['id'], self::changed($entry, $decision));
+                $entry = $decision + $entry;
+            }
             self::count($byState, (string) $entry['state']);
             self::count($byAction, (string) ($entry['action'] ?? '') ?: 'none');
         }

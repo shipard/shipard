@@ -9,6 +9,10 @@ use Shipard\Core\Document\Document;
 use Shipard\Core\Document\ValidationError;
 use Shipard\Core\Document\ValidationResult;
 use Shipard\Core\Logging\ErrorLogger;
+use Shipard\Module\Imports\Core\Areas\AreaLocks;
+use Shipard\Module\Imports\Core\Areas\AreaRuleException;
+use Shipard\Module\Imports\Core\Areas\AreaRuleTexts;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 
@@ -16,7 +20,8 @@ use Shipard\Module\Imports\Core\Raw\RawRegistry;
  * Zdroj převodu uložený z formuláře (#185 D33, task U4): člověk tu volí
  * jediné — **první převáděný rok**. Dokument ho ověří proti rokům konektoru,
  * dopočte začátek období (`convert_from`) a po uložení spustí obnovu map,
- * aby statistika odpovídala novému období.
+ * aby statistika i rozhodnutí odvozená z roku odpovídaly novému období.
+ * Dokud je zamčená oblast, o jejíchž položkách rok rozhoduje, změnu odmítne.
  *
  * Řádky zakládá a stav mění jen `Raw\RawRegistry` (načtení snímku, zámek).
  */
@@ -38,7 +43,17 @@ class SourceDocument extends Document
         }
         $year = trim((string) ($data['first_fiscal_year'] ?? ''));
         $data['first_fiscal_year'] = $year === '' ? null : $year;
-        if ($year === '' || $year === (string) ($stored['first_fiscal_year'] ?? '')) {
+        if ($year === (string) ($stored['first_fiscal_year'] ?? '')) {
+            return $result;
+        }
+        // Rok rozhoduje o položkách oblasti fiskálních roků (etapa 3b) —
+        // dokud je zamčená, nejde změnit ani zrušit.
+        $locked = $this->firstYearLock();
+        if ($locked !== null) {
+            $result->addError('first_fiscal_year', $locked, 'area_locked');
+            return $result;
+        }
+        if ($year === '') {
             return $result;
         }
 
@@ -85,11 +100,30 @@ class SourceDocument extends Document
         $this->periodChanged = false;
         try {
             $db = new DataSourceConnection($this->db);
-            (new MapRefresher($db, $this->dsConfig, $this->connectors(), TargetTables::forDataSource($db, $this->dsConfig)))
+            (new MapRefresher($db, $this->dsConfig, $this->connectors(), TargetTables::forDataSource($db, $this->dsConfig), $this->plan()))
                 ->refresh($this->sourceCode);
         } catch (\Throwable $e) {
             ErrorLogger::logException($e, 'Import maps refresh after the first converted year changed');
         }
+    }
+
+    /** Věta, proč první rok teď změnit nejde, nebo `null`. */
+    private function firstYearLock(): ?string
+    {
+        if ($this->db === null || $this->dsConfig === null) {
+            return null;
+        }
+        try {
+            (new AreaLocks(new DataSourceConnection($this->db), $this->plan()))->guardFirstYearChange();
+        } catch (AreaRuleException $e) {
+            return AreaRuleTexts::ofException($this->config, $e);
+        }
+        return null;
+    }
+
+    private function plan(): ConversionPlan
+    {
+        return ConversionPlan::forDataSource($this->config, $this->dsConfig);
     }
 
     /** Konektory zdroje dat (přepsatelné v testech). */

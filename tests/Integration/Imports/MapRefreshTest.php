@@ -212,12 +212,12 @@ class MapRefreshTest extends ImportMapsTestCase
         $this->assertSame('2025-06-30', $years['2024']['create_values']['date_end']);
         $this->assertCount(20, $years['2024']['create_children'][self::MONTHS]);
 
-        // 2022 nemá červen: založit nejde, hodnoty ani měsíce položka nenese a „založit“ se nenavrhuje.
+        // 2022 nemá červen: založit nejde, hodnoty ani měsíce položka nenese.
         $this->assertNull($years['2022']['create_values']);
         $this->assertNull($years['2022']['create_children']);
         $this->assertSame('Měsíce roku jsou ve zdroji neúplné.', $years['2022']['create_blocked']);
-        $this->assertSame('unmapped/-/-/-', $this->decisions(self::FY)['2022']);
-        $this->assertSame('proposed/create/-/create', $this->decisions(self::FY)['2023']);
+        // O rocích rozhoduje první převáděný rok — bez něj návrh nemá žádný.
+        $this->assertSame(['unmapped/-/-/-', 'unmapped/-/-/-'], [$this->decisions(self::FY)['2022'], $this->decisions(self::FY)['2023']]);
 
         // Druhá obnova nad stejným snímkem nic nezapíše.
         $this->refresher()->refresh($this->code, self::FY);

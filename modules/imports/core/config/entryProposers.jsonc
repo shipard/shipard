@@ -2,10 +2,12 @@
     // imports.core.entryProposers — kdo položce navrhl akci a cíl (#185 U6),
     // sloupec `proposed_by` tabulky imports_core_map_entries. Konstanty
     // `Maps\EntryProposer`. `sameCode`, `unused` a `create` jsou heuristiky
-    // obnovy map; `ai` je připravené pro AI návrhy.
+    // obnovy map; `ai` je připravené pro AI návrhy; `firstYear` je rozhodnutí
+    // odvozené z prvního převáděného roku (`Maps\FirstYearDecisions`).
     "sameCode": { "name": "Same code",          "name:cs": "Stejný kód",          "name:en": "Same code" },
     "unused":   { "name": "Unused in the period", "name:cs": "Nepoužito v období", "name:en": "Unused in the period" },
     "create":   { "name": "Missing in the target", "name:cs": "V cíli chybí",      "name:en": "Missing in the target" },
     "ai":       { "name": "AI",                 "name:cs": "AI",                  "name:en": "AI" },
-    "user":     { "name": "User",               "name:cs": "Uživatel",            "name:en": "User" }
+    "user":     { "name": "User",               "name:cs": "Uživatel",            "name:en": "User" },
+    "firstYear": { "name": "First converted year", "name:cs": "První převáděný rok", "name:en": "First converted year" }
 }

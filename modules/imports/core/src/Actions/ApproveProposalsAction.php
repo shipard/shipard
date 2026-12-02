@@ -20,9 +20,10 @@ use Shipard\Module\Imports\Core\Raw\RawRegistry;
  *
  * Položky se schvalují jedna po druhé — chyba jedné ostatní nezastaví
  * a souhrn chyb je ve výsledku. Na zdroji se vynechají mapy s politikou
- * `skip`, mapy zamčených oblastí (Hotovo) a položky, které v aktivním
- * snímku chybí; potvrzení tam ukáže počet podle map. Na mapě zamčené
- * oblasti se akce nenabízí.
+ * `skip`, mapy, jejichž položky jdou jen číst (zamčená oblast, rozhodnutí
+ * odvozená plánem), a položky, které v aktivním snímku chybí; potvrzení
+ * tam ukáže počet podle map. Na mapě s položkami jen ke čtení se akce
+ * nenabízí.
  */
 abstract class ApproveProposalsAction extends ImportActionBase
 {
@@ -125,7 +126,7 @@ abstract class ApproveProposalsAction extends ImportActionBase
                 : [['map' => $record, 'entries' => $store->proposedBy($mapId, $this->proposer()), 'prefix' => '']];
         }
         $groups = [];
-        foreach ($store->pendingBySource((int) ($record['id'] ?? 0), $this->proposer()) as $group) {
+        foreach ($store->pendingBySource((int) ($record['id'] ?? 0), $this->proposer(), $this->plan($context)) as $group) {
             $groups[] = $group + ['prefix' => $this->mapLabel($record, $group['map'], $context) . ' / '];
         }
         return $groups;
@@ -143,7 +144,7 @@ abstract class ApproveProposalsAction extends ImportActionBase
         $id = (int) ($record['id'] ?? 0);
         return $this->pendingMemo[$table . ':' . $id] ??= match (true) {
             self::onSource($table) => $this->sourcePending($record, $context),
-            // Mapa zamčené oblasti se neschvaluje.
+            // Mapa s položkami jen ke čtení se neschvaluje.
             $this->mapLocked($id, $context) => [],
             default => array_filter(['' => $this->store($context)->proposedCounts($id)[$this->proposer()->value] ?? 0]),
         };
@@ -158,7 +159,7 @@ abstract class ApproveProposalsAction extends ImportActionBase
         $store = $this->store($context);
         $sourceId = (int) ($source['id'] ?? 0);
         $counts = $store->entryCounts($sourceId);
-        $locked = $store->lockedMapIds($sourceId);
+        $locked = $store->readOnlyMaps($this->plan($context), $sourceId);
         $pending = [];
         foreach ($store->mapsOf($sourceId) as $map) {
             if ((string) $map['policy'] === MapPolicy::Skip->value || isset($locked[(int) $map['id']])) {

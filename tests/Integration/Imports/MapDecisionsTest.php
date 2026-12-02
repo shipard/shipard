@@ -482,7 +482,7 @@ class MapDecisionsTest extends ImportMapsTestCase
         $this->assertStringContainsString(': 2 (costCenters: 1, bankAccounts: 1).', $confirm(ApproveSameCodeAction::class));
         $this->assertStringContainsString(': 2 (costCenters: 1, accounts: 1).', $confirm(ApproveUnusedAction::class));
         // Rok 2022 má měsíce neúplné — založit ho nejde, takže se k založení nenavrhuje.
-        $this->assertStringContainsString(': 9 (fiscalYears: 2, costCenters: 2, accounts: 5).', $confirm(ApproveCreateAction::class));
+        $this->assertStringContainsString(': 7 (costCenters: 2, accounts: 5).', $confirm(ApproveCreateAction::class));
 
         // Mapa s politikou „nepoužívat“ se vynechá.
         $this->db->updateWhere(MapStore::MAPS, ['policy' => 'skip'], '[id] = %i', $bankMap);

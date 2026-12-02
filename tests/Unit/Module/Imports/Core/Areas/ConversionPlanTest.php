@@ -243,7 +243,16 @@ class ConversionPlanTest extends TestCase
             $this->assertNull($area->child('economy_codebooks_cost_centers'));
             $this->assertSame(PlanArea::DECISIONS_FIRST_YEAR, $area->decisions);
             $this->assertTrue($area->hasDerivedDecisions());
+            $this->assertSame('fiscalYears', $read->firstYearArea()?->id);
+            $this->assertSame([true, false, false, false], [
+                $read->hasDerivedDecisions('fiscalYears'),
+                $read->hasDerivedDecisions('costCenters'),
+                $read->hasDerivedDecisions('unknown'),
+                $read->hasDerivedDecisions(null),
+            ]);
         }
+        // Bez modulu oblasti plán žádnou oblast s odvozenými rozhodnutími nemá.
+        $this->assertNull($plan->visibleFor([])->firstYearArea());
         $plain = $plan->area('costCenters');
         $this->assertSame([], $plain?->children);
         $this->assertNull($plain?->decisions);

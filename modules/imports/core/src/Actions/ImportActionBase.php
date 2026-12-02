@@ -25,7 +25,7 @@ use Shipard\Module\Imports\Core\Texts;
  */
 abstract class ImportActionBase implements RecordAction
 {
-    /** @var array<int, bool> id mapy → zamčená oblast (jedno čtení na vykreslení detailu) */
+    /** @var array<int, bool> id mapy → položky jen ke čtení (jedno čtení na vykreslení detailu) */
     private array $lockedMemo = [];
 
     /** Konektory zdroje dat (přepsatelné v testech). */
@@ -60,17 +60,18 @@ abstract class ImportActionBase implements RecordAction
     }
 
     /**
-     * Je mapa v zamčené oblasti převodu (Hotovo, #185 D67)? Položky takové
-     * mapy jdou jen číst — akce nad nimi se nenabízejí.
+     * Jdou položky mapy jen číst — oblast je zamčená (Hotovo, #185 D67),
+     * nebo o položkách rozhoduje plán převodu (etapa 3b)? Akce nad nimi se
+     * nenabízejí.
      */
     protected function mapLocked(int $mapId, RecordActionContext $context): bool
     {
-        return $this->lockedMemo[$mapId] ??= $this->store($context)->isMapLocked($mapId);
+        return $this->lockedMemo[$mapId] ??= $this->store($context)->readOnlyReason($mapId, $this->plan($context)) !== null;
     }
 
     protected function decisions(RecordActionContext $context): EntryDecisions
     {
-        return new EntryDecisions($context->db, $this->targets($context), $context->config);
+        return new EntryDecisions($context->db, $this->targets($context), $context->config, $this->plan($context));
     }
 
     /** @param array<string, scalar> $params */

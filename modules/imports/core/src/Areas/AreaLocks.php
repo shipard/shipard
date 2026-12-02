@@ -45,6 +45,25 @@ final class AreaLocks
     }
 
     /**
+     * Smí se změnit první převáděný rok? Rok rozhoduje o položkách oblasti
+     * s `decisions: "firstYear"` (etapa 3b) — dokud je zamčená, její
+     * rozhodnutí se nemění, a změna roku by se s nimi rozešla.
+     *
+     * @throws AreaRuleException oblast, o které rok rozhoduje, je zamčená
+     */
+    public function guardFirstYearChange(): void
+    {
+        $area = $this->plan->firstYearArea();
+        if ($area !== null && AreaStore::isLocked($this->areas->row($area->id))) {
+            throw new AreaRuleException(
+                AreaRuleException::FIRST_YEAR_LOCKED,
+                "The first converted year cannot be changed while area '{$area->id}' is locked.",
+                ['area' => $area->name],
+            );
+        }
+    }
+
+    /**
      * Odemkne oblast.
      *
      * @throws AreaRuleException oblast v plánu není, není zamčená, nebo je zamčená oblast navazujícího kroku

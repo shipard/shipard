@@ -6,6 +6,7 @@ namespace Shipard\Module\Imports\Core\Maps;
 
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
 use Shipard\Module\Imports\Core\Overview\MapCounts;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
@@ -23,6 +24,11 @@ final class MapStore
 
     public const MAPS = 'imports_core_maps';
     public const ENTRIES = 'imports_core_map_entries';
+
+    /** Položky mapy jdou jen číst: oblast je označená Hotovo. */
+    public const READ_ONLY_LOCKED = 'locked';
+    /** Položky mapy jdou jen číst: rozhoduje o nich plán převodu (`decisions`). */
+    public const READ_ONLY_DERIVED = 'derived';
 
     public function __construct(private readonly DataSourceConnection $db)
     {
@@ -91,6 +97,52 @@ final class MapStore
             . ' WHERE a.[locked] = 1 AND m.[id] = %i',
             $mapId,
         ) > 0;
+    }
+
+    /**
+     * Mapy, jejichž položky jdou **jen číst**, s důvodem: oblast je zamčená
+     * (`READ_ONLY_LOCKED`), nebo o jejích položkách rozhoduje plán převodu
+     * místo člověka (`READ_ONLY_DERIVED`, etapa 3b). Zámek má přednost —
+     * dokud oblast někdo neodemkne, nezmění se nic.
+     *
+     * @param int|null $sourceId jen mapy zdroje; `null` = všechny
+     * @return array<int, string> id mapy → důvod
+     */
+    public function readOnlyMaps(ConversionPlan $plan, ?int $sourceId = null): array
+    {
+        $sql = 'SELECT m.[id], m.[area], a.[locked] FROM [' . self::MAPS . '] m'
+            . ' LEFT JOIN [' . AreaStore::TABLE . '] a ON a.[area] = m.[area]';
+        $rows = $sourceId === null
+            ? $this->db->fetchAll($sql)
+            : $this->db->fetchAll($sql . ' WHERE m.[source] = %i', $sourceId);
+        $readOnly = [];
+        foreach ($rows as $row) {
+            $reason = self::readOnlyOf($plan, $row['area'] ?? null, (int) ($row['locked'] ?? 0) === 1);
+            if ($reason !== null) {
+                $readOnly[(int) $row['id']] = $reason;
+            }
+        }
+        return $readOnly;
+    }
+
+    /** Proč položky mapy jdou jen číst (`READ_ONLY_*`), nebo `null`. */
+    public function readOnlyReason(int $mapId, ConversionPlan $plan): ?string
+    {
+        $row = $this->db->fetchRow(
+            'SELECT m.[area], a.[locked] FROM [' . self::MAPS . '] m'
+            . ' LEFT JOIN [' . AreaStore::TABLE . '] a ON a.[area] = m.[area] WHERE m.[id] = %i',
+            $mapId,
+        );
+        return $row === null ? null : self::readOnlyOf($plan, $row['area'] ?? null, (int) ($row['locked'] ?? 0) === 1);
+    }
+
+    private static function readOnlyOf(ConversionPlan $plan, mixed $areaId, bool $locked): ?string
+    {
+        return match (true) {
+            $locked => self::READ_ONLY_LOCKED,
+            $plan->hasDerivedDecisions(is_string($areaId) ? $areaId : null) => self::READ_ONLY_DERIVED,
+            default => null,
+        };
     }
 
     /** @return list<array<string, mixed>> */
@@ -207,18 +259,19 @@ final class MapStore
 
     /**
      * Položky zdroje s návrhem daného druhu napříč mapami — pro hromadná
-     * schválení na zdroji. Vynechá mapy s politikou `skip` a položky, které
+     * schválení na zdroji. Vynechá mapy s politikou `skip`, mapy, jejichž
+     * položky jdou jen číst ({@see readOnlyMaps()}), a položky, které
      * v aktivním snímku chybí (nepřevádějí se, rozhodnutí nepotřebují).
      *
      * @return list<array{map: array<string, mixed>, entries: list<array<string, mixed>>}> jen mapy s položkami
      */
-    public function pendingBySource(int $sourceId, EntryProposer $proposer): array
+    public function pendingBySource(int $sourceId, EntryProposer $proposer, ConversionPlan $plan): array
     {
         $maps = [];
-        $locked = $this->lockedMapIds($sourceId);
+        $readOnly = $this->readOnlyMaps($plan, $sourceId);
         foreach ($this->mapsOf($sourceId) as $map) {
-            // Mapa, která se nepřevádí, a mapa zamčené oblasti se neschvalují.
-            if ((string) $map['policy'] !== MapPolicy::Skip->value && !isset($locked[(int) $map['id']])) {
+            // Mapa, která se nepřevádí, a mapa s položkami jen ke čtení se neschvalují.
+            if ((string) $map['policy'] !== MapPolicy::Skip->value && !isset($readOnly[(int) $map['id']])) {
                 $maps[(int) $map['id']] = ['map' => $map, 'entries' => []];
             }
         }

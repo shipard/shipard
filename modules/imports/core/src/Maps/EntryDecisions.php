@@ -7,6 +7,7 @@ namespace Shipard\Module\Imports\Core\Maps;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\RecordLineage;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
 use Shipard\Module\Imports\Core\Texts;
 
@@ -22,13 +23,17 @@ use Shipard\Module\Imports\Core\Texts;
 final class EntryDecisions
 {
     private readonly MapStore $store;
+    private readonly ConversionPlan $plan;
 
     public function __construct(
         private readonly DataSourceConnection $db,
         private readonly TargetTables $targets,
         private readonly ?ConfigRuntime $config = null,
+        ?ConversionPlan $plan = null,
     ) {
         $this->store = new MapStore($db);
+        // Pravidlu „jen ke čtení“ stačí oblasti plánu podle id.
+        $this->plan = $plan ?? ConversionPlan::fromConfig($config);
     }
 
     /**
@@ -81,15 +86,17 @@ final class EntryDecisions
     }
 
     /**
-     * Položky mapy zamčené oblasti (Hotovo, #185 D67) jdou jen číst.
+     * Položky mapy zamčené oblasti (Hotovo, #185 D67) a mapy, o jejíchž
+     * položkách rozhoduje plán převodu (etapa 3b), jdou jen číst.
      *
      * @param array<string, mixed> $entry
      * @throws DecisionRefused
      */
     private function refuseLocked(array $entry): void
     {
-        if ($this->store->isMapLocked((int) ($entry['map'] ?? 0))) {
-            throw new DecisionRefused(self::lockedText($this->config));
+        $reason = $this->store->readOnlyReason((int) ($entry['map'] ?? 0), $this->plan);
+        if ($reason !== null) {
+            throw new DecisionRefused(self::readOnlyText($this->config, $reason));
         }
     }
 
@@ -97,6 +104,18 @@ final class EntryDecisions
     public static function lockedText(?ConfigRuntime $config): string
     {
         return Texts::t($config, 'entry.locked', 'The area of this map is marked as done — its entries are read-only. Unlock the area to change the decisions.');
+    }
+
+    /** Proč o položce nerozhoduje člověk — jedna věta pro akce i formulář. */
+    public static function derivedText(?ConfigRuntime $config): string
+    {
+        return Texts::t($config, 'entry.derived', 'The first converted year decides which years are converted (Initial setup).');
+    }
+
+    /** @param string $reason důvod z {@see MapStore::readOnlyReason()} */
+    public static function readOnlyText(?ConfigRuntime $config, string $reason): string
+    {
+        return $reason === MapStore::READ_ONLY_DERIVED ? self::derivedText($config) : self::lockedText($config);
     }
 
     /**

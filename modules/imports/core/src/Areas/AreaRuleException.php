@@ -28,6 +28,8 @@ final class AreaRuleException extends \RuntimeException
     public const NOT_LOCKED = 'notLocked';
     /** Odemknout: v navazujících krocích je zamčená oblast (parametr `areas`). */
     public const DEPENDENT_LOCKED = 'dependentLocked';
+    /** Úvodní nastavení: první převáděný rok nejde změnit, dokud je zamčená oblast, o které rozhoduje. */
+    public const FIRST_YEAR_LOCKED = 'firstYearLocked';
 
     /** @param array<string, scalar> $params parametry textu */
     public function __construct(public readonly string $rule, string $message, public readonly array $params = [])

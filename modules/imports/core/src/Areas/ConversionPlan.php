@@ -156,6 +156,26 @@ final readonly class ConversionPlan
         return null;
     }
 
+    /**
+     * Rozhodují o položkách mapy oblasti pravidla místo člověka
+     * (`decisions` v plánu)? Položky takové mapy jdou jen číst.
+     */
+    public function hasDerivedDecisions(?string $areaId): bool
+    {
+        return $areaId !== null && $areaId !== '' && ($this->area($areaId)?->hasDerivedDecisions() ?? false);
+    }
+
+    /** Oblast, o jejíchž položkách rozhoduje první převáděný rok — nejvýš jedna. */
+    public function firstYearArea(): ?PlanArea
+    {
+        foreach ($this->areas() as $area) {
+            if ($area->decisions === PlanArea::DECISIONS_FIRST_YEAR) {
+                return $area;
+            }
+        }
+        return null;
+    }
+
     /** Krok, do kterého oblast patří. */
     public function stepOf(string $areaId): ?PlanStep
     {

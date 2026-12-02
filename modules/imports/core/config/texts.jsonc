@@ -372,6 +372,12 @@
         "name:cs": "Oblast této mapy je označená jako hotová — její položky jdou jen číst. Rozhodnutí půjde změnit po odemčení oblasti.",
         "name:en": "The area of this map is marked as done — its entries are read-only. Unlock the area to change the decisions."
     },
+    // Položky mapy oblasti s `decisions: "firstYear"` (etapa 3b, task U5).
+    "entry.derived": {
+        "name": "The first converted year decides which years are converted (Initial setup).",
+        "name:cs": "O převodu roků rozhoduje první převáděný rok (Úvodní nastavení).",
+        "name:en": "The first converted year decides which years are converted (Initial setup)."
+    },
     "area.noSource": {
         "name": "The data source has no single open import source to convert from.",
         "name:cs": "Zdroj dat nemá právě jeden otevřený zdroj převodu, ze kterého by šlo převádět.",
@@ -406,6 +412,11 @@
         "name": "The area {area} has no map of the import source.",
         "name:cs": "Oblast {area} nemá mapu zdroje převodu.",
         "name:en": "The area {area} has no map of the import source."
+    },
+    "area.rule.firstYearLocked": {
+        "name": "The first converted year cannot be changed while the area {area} is marked as done — the year decides about its entries. Unlock the area first.",
+        "name:cs": "První převáděný rok nejde změnit, dokud je oblast {area} označená jako hotová — rok rozhoduje o jejích položkách. Nejdřív oblast odemkni.",
+        "name:en": "The first converted year cannot be changed while the area {area} is marked as done — the year decides about its entries. Unlock the area first."
     },
     "area.rule.unknownArea": {
         "name": "The conversion plan has no area {area}.",

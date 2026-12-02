@@ -15,10 +15,13 @@ enum EntryProposer: string
     case Create = 'create';
     case Ai = 'ai';
     case User = 'user';
+    /** Rozhodnutí odvozené z prvního převáděného roku ({@see FirstYearDecisions}). */
+    case FirstYear = 'firstYear';
 
     /**
      * Návrh heuristiky obnovy — přepočítává se při každé obnově. Návrh AI
-     * a rozhodnutí člověka obnova nechává být.
+     * a rozhodnutí člověka obnova nechává být; odvozené rozhodnutí
+     * (`firstYear`) přepočítává vlastním pravidlem.
      */
     public function isHeuristic(): bool
     {
