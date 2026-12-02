@@ -1,6 +1,6 @@
 # Vizuální editor textu — fáze 1: jádro, e-mail a texty tisků (#192)
 
-**Stav:** naplánováno — design #192 D1b–D16 schválený 2026-12-02, neimplementováno
+**Stav:** hotovo — 2026-12-02 (6 commitů); odchylky a výsledek ověření v oddílu Poznámky k implementaci
 
 > Task pro Claude Code (5 commitů). Design: issue #192 (D1b–D16). Prototyp
 > editoru ověřený v ukázce (tři formuláře, tabulky, vkládání z Wordu) je
@@ -324,24 +324,25 @@ ověřená testem převodu tam a zpět.
 
 ## Hotovo když
 
-- [ ] `src/Core/Markdown/` (renderer s profily `Print`, `Email`, e-mailový
+- [x] `src/Core/Markdown/` (renderer s profily `Print`, `Email`, e-mailový
       dokument, escaper s `fromPlainText`), `PrintTextMarkdown` pryč
-- [ ] Sloupec `format` (`markdown`, `markdownTemplate`) v definici,
+- [x] Sloupec `format` (`markdown`, `markdownTemplate`) v definici,
       metadatech a odvození prvku; `TabBuilder::markdown()`
-- [ ] Typ obsahu `markdown` v kontraktu detailu i ve `ContentBlock`
-- [ ] Editor podle D2, D3, D8 a ukázky, líně načítaný, světlé i tmavé
+- [x] Typ obsahu `markdown` v kontraktu detailu i ve `ContentBlock`
+- [x] Editor podle D2, D3, D8 a ukázky, líně načítaný, světlé i tmavé
       téma, telefon
-- [ ] Texty tisků v editoru, proměnné vkládané do editoru, tabulky
+- [x] Texty tisků v editoru, proměnné vkládané do editoru, tabulky
       v tisku
-- [ ] Tělo e-mailu je Markdown od šablony po odeslání, HTML i textová
+- [x] Tělo e-mailu je Markdown od šablony po odeslání, HTML i textová
       část, detail Odeslané pošty podle `body_format`
-- [ ] Převod textů Těla e-mailu v `ds-upgrade` (D15), idempotentní
-- [ ] Testy PHP (s `--filter`), `npm test`, `npm run check:i18n`,
+- [x] Převod textů Těla e-mailu v `ds-upgrade` (D15), idempotentní
+- [x] Testy PHP (s `--filter`), `npm test`, `npm run check:i18n`,
       `npm run build`
-- [ ] `docs/markdown.md`, dotčené dokumenty, nápověda,
+- [x] `docs/markdown.md`, dotčené dokumenty, nápověda,
       `help-index.py --check`, `tasks-index.py --check`,
       `check-sensitive.py`
-- [ ] Ověření podle kroku 5.4, výsledek komentářem do #192
+- [x] Ověření podle kroku 5.4 (bez vložení z Excelu — jen ručně); komentář
+      do #192 odesílá člověk
 
 ## Pasti
 
@@ -394,6 +395,70 @@ ověřená testem převodu tam a zpět.
     z props a prázdný dokument `''`.
 16. **Převod D15** nikdy na text, který už Markdown je: řídí ho výhradně
     `text_format IS NULL`, ne obsah textu.
+
+## Poznámky k implementaci (2026-12-02)
+
+**Odchylky od zadání**
+
+- **Textová část e-mailu je bez zpětných lomítek** (zpřesnění D10). Funkce
+  šablony (`t()`, `money`, `date`) nejsou pro Markdown bezpečné, takže se
+  jejich výstup escapuje a uložené tělo nese „Dobrý den\,“ a
+  „14\. 10\. 2026“. Uložený text (`body_text`) zůstává escapovaný
+  Markdown; do `text/plain` jde přes `MarkdownEscaper::unescape()`.
+  Escapovaný text je vidět v odpovědi `send-draft` a v `print-send
+  --dry-run`.
+- **Krok 2.5** (`format` u sloupce `text`, blok `markdown` v detailu textu)
+  se přesunul do commitu 4 — dřív by detail posílal blok, který frontend
+  neuměl, a jako Markdown by kreslil i předmět a nepřevedený text e-mailu.
+- **Formulář Odeslané pošty** ukazuje tělo zprávy ve formátu Markdown
+  editorem jen ke čtení (zadání: beze změny) — obyčejné pole by ukázalo
+  zdroj se zpětnými lomítky.
+- **`text_format` se zapisuje jen při uložení textu**, ne při každém
+  uložení záznamu — změna stavu nepřevedeného řádku ho nesmí označit za
+  převedený.
+- **Převod D15** je třída modulu `core.prints`
+  (`src/Upgrade/PrintTextsMarkdownConversion.php`), `DsUpgradeCommand` ji
+  volá jen s aktivním modulem a existujícím sloupcem.
+- **HTML část e-mailu má strop 60 kB** — `core_mail_outbox.body_html` je
+  `text` a změna typu není bezpečný `MODIFY`; delší zpráva odejde jen
+  s textovou částí.
+- **Líné načtení** vyžadovalo vyjmout balíčky editoru z chunku `vendor`
+  (`vite.config.js`), jinak by se ProseMirror načítal s aplikací.
+- **Zarovnání sloupce tabulky** jde z rendereru jako styl `text-align` —
+  atribut `align` by přebilo pravidlo ve stylech tisku.
+- Sady dat texty tisků ani odeslanou poštu nenesou, krok „ověřit datové
+  sady“ odpadl.
+
+**Nález z ověření (šestý commit).** Editor escapoval začátek řádku jen na
+začátku odstavce. Zalomení se ukládá jako prostý konec řádku (D4), takže
+řádek „1. splátka“ nebo „- zbytek“ uvnitř odstavce se po první úpravě
+v editoru uložil bez lomítka a změnil se v seznam — přesně u textů e-mailu
+převedených D15. Opraveno v `convert.js` (začátek řádku i za zalomením,
+navíc `1)`, osamocené `1.`, `===` a oddělovací řádek tabulky), testy
+v `markdownConvert.test.mjs`.
+
+**Ověřeno v prohlížeči** na volném zdroji dat se sadou `it-servis`:
+
+- texty tisků — nový text s nadpisem, tabulkou a proměnnou s filtrem
+  `money` v buňce zarovnané vpravo; nabídka proměnných vkládá do editoru
+  i do obyčejného pole předmětu; detail ukazuje formátování a zvýrazněné
+  značky; text se vytiskl (HTML i PDF) s hodnotou v buňce;
+- převod D15 — text e-mailu s `*`, `1.`, `-` a `#` vložený před
+  `ds-upgrade` vypadá po něm v návrhu, v editoru i v odeslané zprávě
+  stejně; druhý `ds-upgrade` nic nepřevádí; otevření formuláře bez úprav
+  nehlásí neuložené změny;
+- dialog Odeslat — změna jazyka bez úprav se neptá, po úpravě ano; zpráva
+  s tučným textem, odrážkami a tabulkou má ve frontě HTML část s inline
+  styly i textovou část bez lomítek (pojistka pošty v režimu zachycení);
+  detail Odeslané pošty kreslí Markdown, formulář editor jen ke čtení;
+- šířka 390 px (lišta se zalamuje, stránka neroluje do strany), tmavý
+  vzhled; chunky `editor`, `convert` a `render` se načítají až s prvním
+  polem nebo textem v Markdownu.
+
+**Neověřeno:** vložení tabulky z Excelu se sloučenými buňkami (rozklad
+buněk kryje jen test čisté funkce), skutečné doručení zprávy poštovnímu
+klientovi a zobrazení starší zprávy `body_format = text` (na ověřovacím
+zdroji dat žádná nebyla — kryjí ji testy).
 
 ## Příloha A — jádro prototypu (`editor.js`)
 

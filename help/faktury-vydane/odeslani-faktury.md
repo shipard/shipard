@@ -31,7 +31,9 @@ odběratel napsal, že mu faktura nepřišla, a chceš mu ji poslat znovu.
    Stejně funguje řádek **Kopie**.
 
 4. **Zkontroluj text.** **Předmět** a **Text** jsou předvyplněné v jazyce
-   dokladu a můžeš je přepsat. Jiný jazyk zvolíš ve výběru **Jazyk** —
+   dokladu a můžeš je přepsat. **Text** jde formátovat lištou nad polem —
+   tučné písmo, odrážky, odkaz, tabulka; **Enter** začne nový odstavec,
+   **Shift+Enter** nový řádek. Jiný jazyk zvolíš ve výběru **Jazyk** —
    změní se předmět, text i PDF v příloze. Když ti výchozí znění
    nevyhovuje trvale, nastav si vlastní — viz
    [Texty na tiscích](texty-na-tiscich.md).
