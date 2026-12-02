@@ -207,6 +207,19 @@ class MetaControllerTest extends TestCase
 		$this->assertSame('Login',   $loginCol['name']);
 		$this->assertSame('varchar', $loginCol['type']);
 		$this->assertSame(50,        $loginCol['length']);
+		$this->assertArrayNotHasKey('format', $loginCol);
+	}
+
+	public function testTableColumnFormatIsSentWhenSet(): void
+	{
+		$def = $this->makeTable(1, 'Texts', [
+			['id' => 'body', 'name' => 'Body', 'type' => 'text', 'format' => 'markdownTemplate'],
+		]);
+
+		$resp    = $this->ctrl->table('core_prints_texts', ['core_prints_texts' => $def], 'en');
+		$columns = array_column($resp->getPayload()['data']['columns'], null, 'id');
+
+		$this->assertSame('markdownTemplate', $columns['body']['format']);
 	}
 
 	public function testTableIncludesIndexes(): void

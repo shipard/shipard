@@ -22,7 +22,7 @@ final class PrintSecurityPolicy
 
     /**
      * `raw` je jen pro sloty uživatelských textů (`texts.*`) — jejich HTML
-     * vyrobil `PrintTextMarkdown` z escapovaného vstupu. Na nic jiného ho
+     * vyrobil `MarkdownRenderer` z escapovaného vstupu. Na nic jiného ho
      * šablona použít nesmí; hlídá `PrintTemplateRawRuleTest`.
      */
     public const TEMPLATE_FILTERS = [

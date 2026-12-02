@@ -175,7 +175,7 @@ UI komponenta se odvozuje z DB typu sloupce. Override přes `inputType`:
 {"type": "input", "column": "is_active",  "inputType": "checkbox"}
 ```
 
-Povolené hodnoty: `text`, `email`, `tel`, `url`, `password`, `number`, `date`, `datetime`, `time`, `textarea`, `checkbox`. Neplatná hodnota → `InvalidArgumentException` při loadu.
+Povolené hodnoty: `text`, `email`, `tel`, `url`, `password`, `number`, `date`, `datetime`, `time`, `textarea`, `markdown`, `checkbox`. Neplatná hodnota → `InvalidArgumentException` při loadu. Editor `markdown` se odvodí sám pro sloupec s atributem `format` (`docs/edit-forms.md` §4.1).
 
 Pro enumy a malé číselníky:
 
@@ -403,6 +403,7 @@ Shortcut když nepotřebuješ vlastní labely:
 |---|---|
 | `input(col, inputType: ...)` | char, varchar — `inputType: text/email/tel/url/password` |
 | `textarea(col)` | text, longtext |
+| `markdown(col)` | text, longtext s atributem `format` — editor Markdownu; šablonu Twig pozná ze sloupce |
 | `date(col)`, `datetime(col)`, `time(col)` | date, datetime, time |
 | `number(col)` | int, bigint, numeric, float |
 | `checkbox(col)` | boolean |

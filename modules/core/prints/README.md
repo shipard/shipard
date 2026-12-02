@@ -69,8 +69,10 @@ nechává. Tiskové úlohy ne: odkazují na záznamy, reset je zahodí.
 | [Command/PrintJobsPruneCommand.php](src/Command/PrintJobsPruneCommand.php) | `print-jobs-prune` — úklid úloh starších než 30 dní |
 
 Vykreslení textu (Twig v sandboxu → Markdown → HTML do slotu obálky) dělá
-jádro — `src/Core/Prints/Texts/` (`PrintTextCompiler`, `MarkdownEscaper`,
-`PrintTextMarkdown`, `PrintTextRenderer`). Modul texty jen drží a vybírá.
+jádro — `src/Core/Prints/Texts/` (`PrintTextCompiler`, `PrintTextRenderer`)
+nad Markdownem jádra `src/Core/Markdown/` (`MarkdownEscaper`,
+`MarkdownRenderer` v profilu `Print`; `docs/markdown.md`). Modul texty jen
+drží a vybírá.
 
 ## Konfigurace
 

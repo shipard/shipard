@@ -196,6 +196,36 @@ final class TabBuilder
         return $this->pushWidget($column, $label, $required, $readOnly, $hidden, $hint, $triggers, 'textarea');
     }
 
+    /**
+     * Editor Markdownu (#192 D13). Režim šablony — značky Twig beze změny
+     * a zvýrazněné — se bere z definice sloupce (`format: markdownTemplate`,
+     * D16), formulář ho nenastavuje.
+     */
+    public function markdown(
+        string $column,
+        ?string $label = null,
+        bool $required = false,
+        bool $readOnly = false,
+        bool $hidden = false,
+        ?string $hint = null,
+        ?string $triggers = null,
+    ): static {
+        $col = $this->colDefs[$column] ?? null;
+        $this->pushElement(new FormElement(
+            type: 'input',
+            column: $column,
+            label: $this->resolveLabel($column, $label),
+            required: $required,
+            readOnly: $readOnly,
+            hidden: $hidden,
+            triggers: $triggers,
+            hint: $hint,
+            inputType: 'markdown',
+            template: $col?->format === ColumnDefinition::FORMAT_MARKDOWN_TEMPLATE,
+        ));
+        return $this;
+    }
+
     public function date(
         string $column,
         ?string $label = null,

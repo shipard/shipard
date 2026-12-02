@@ -25,7 +25,45 @@ class FormElementTest extends TestCase
             'datetime' => ['datetime'],
             'time'     => ['time'],
             'textarea' => ['textarea'],
+            'markdown' => ['markdown'],
         ];
+    }
+
+    public function testMarkdownTemplateGoesToWireOnlyWhenSet(): void
+    {
+        $plain = new FormElement(type: 'input', column: 'body', inputType: 'markdown');
+        $this->assertFalse($plain->template);
+        $this->assertSame('markdown', $plain->toArray()['input_type']);
+        $this->assertArrayNotHasKey('template', $plain->toArray());
+
+        $template = new FormElement(type: 'input', column: 'body', inputType: 'markdown', template: true);
+        $this->assertTrue($template->toArray()['template']);
+    }
+
+    public function testTemplateOnlyForMarkdownInput(): void
+    {
+        foreach ([
+            ['type' => 'input', 'inputType' => 'textarea'],
+            ['type' => 'input', 'inputType' => null],
+            ['type' => 'select', 'inputType' => null],
+        ] as $case) {
+            try {
+                new FormElement(type: $case['type'], column: 'body', inputType: $case['inputType'], template: true);
+                $this->fail('Prvek ' . json_encode($case) . ' příznak template přijal.');
+            } catch (\InvalidArgumentException $e) {
+                $this->assertSame('template is only valid for markdown inputs', $e->getMessage());
+            }
+        }
+    }
+
+    public function testMarkdownInsideInlineRejected(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('markdown input is not allowed inside inline groups');
+
+        new FormElement(type: 'inline', elements: [
+            new FormElement(type: 'input', column: 'body', inputType: 'markdown'),
+        ]);
     }
 
     #[DataProvider('validInputTypesProvider')]

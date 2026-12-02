@@ -357,6 +357,10 @@ class JsoncFormLoader
             lookup: $lookup,
             allowCustom: (bool) ($elData['allowCustom'] ?? false),
             blocks: $elData['blocks'] ?? null,
+            // Režim šablony říká sloupec, ne formulář (#192 D16) — platí
+            // i pro `inputType: "markdown"` zapsaný v JSONC výslovně.
+            template: $type === 'input' && $inputType === 'markdown'
+                && $col?->format === ColumnDefinition::FORMAT_MARKDOWN_TEMPLATE,
         );
     }
 
@@ -391,6 +395,10 @@ class JsoncFormLoader
 
     private function deriveInputType(ColumnDefinition $col): string
     {
+        // Sloupec s formátem Markdown (#192 D5) dostane editor.
+        if ($col->format !== null) {
+            return 'markdown';
+        }
         return match ($col->type) {
             'boolean'                                                  => 'checkbox',
             'date'                                                     => 'date',

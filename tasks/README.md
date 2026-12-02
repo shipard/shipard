@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 530 tasků: **naplánováno** 4 · **částečně** 34 · **zrušeno** 1 · **hotovo** 491.
+Celkem 531 tasků: **naplánováno** 4 · **částečně** 35 · **zrušeno** 1 · **hotovo** 491.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -50,6 +50,7 @@ nevypisují — níže je jen to, co není dokončené.
 | `mail-message-centric.md` | částečně | Fáze A–D v tomto repozitáři hotové (schéma, /result v4, |
 | `mail-preprocess.md` | částečně | Fáze 1 hotová (2026-08-29, 6 commitů), otevřený jen Bolt E2E na alfě (živý odkaz ze vzorku); Fáze 2 (`renderBodyToPdf`, `renderIfHtml`, aktivace Apple/Google) hotová 2026-08-29 — `tasks/mail-preprocess-phase2.md` |
 | `mail-safety.md` | částečně | implementace, testy a docs hotové 2026-10-05 (3 commity); `drop` ověřen na dev serveru (CLI i proklik UI); zbývá ověřit `redirect` proti skutečnému SMTP a nastavit `mail.safety` na testovacím serveru (člověk), `ds-upgrade` zdrojů dat při nasazení |
+| `markdown-editor-phase1.md` | částečně | kód, testy a dokumentace hotové 2026-12-02 (6 commitů), ručně proklikané texty na tiscích, okno Odeslat, telefon a tmavý vzhled; zbývá skutečné odeslání a vzhled v poštovních klientech, detail a formulář Odeslané pošty, převod D15 na zdroji dat se stávajícím textem e-mailu a nasazení (`ds-upgrade` všech zdrojů dat, `npm run build`) — checklist v #192 |
 | `native-escpos-render.md` | částečně | kód, testy, vzory a dokumentace hotové 2026-11-28 v sedmi commitech, ověřeno na dev zdroji dat (CLI + náhled); zbývá ruční ověření na skutečné tiskárně, úzké i široké (odchylky od zadání v oddílu Odchylky) |
 | `native-print-jobs.md` | částečně | kód, testy a dokumentace hotové 2026-11-28 (#177 D4, D11, D25, D33, U8, U19, U36–U43), celý postup ověřený se simulací mostu v headless prohlížeči; zbývá ruční proklik přihlášeným administrátorem (přehled Tiskové úlohy, přiřazení role ve formuláři zařízení, `DS_READ_ONLY` naživo) — viz Hotovo když |
 | `prints-languages.md` | částečně | implementace hotová (4 commity); čeká na revizi formulací `sk` / `de` kolegy (sekce „Formulace k revizi“ na konci) a `ds-upgrade` zdrojů dat při nasazení |
@@ -175,6 +176,7 @@ Server-driven formuláře, generický klient. Reference
 | `subtable-phase2.md` | Dialog sub-záznamu: Přidat / Přidat a pokračovat, šipky Předchozí/Další |
 | `subtable-phase3.md` | Přesun řádků sub-tabulky (`/move`) a automatické `order_pos` |
 | `subtable-delete-gateway.md` | Mazání řádku sub-tabulky přes endpoint formuláře `…/delete` a `TableGateway` — přepočet hlavičky dokladu, zámky, guard rodiče (#113 bod 2) |
+| `markdown-editor-phase1.md` | Vizuální editor textu, fáze 1: pole v Markdownu (`format` sloupce, `input_type: markdown`, typ obsahu `markdown`), editor ProseMirror se zkratkami a tabulkami GFM, renderer jádra s profily Tisk a E-mail, texty tisků a tělo e-mailu k dokladu v Markdownu (#192 D1b–D16) |
 
 ## Nastavení aplikace a vlastní vzhledy
 

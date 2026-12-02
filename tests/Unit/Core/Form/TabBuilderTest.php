@@ -6,6 +6,7 @@ namespace Shipard\Tests\Unit\Core\Form;
 
 use PHPUnit\Framework\TestCase;
 use Shipard\Core\Database\ColumnDefinition;
+use Shipard\Core\Database\TableDefinition;
 use Shipard\Core\Form\FormElement;
 use Shipard\Core\Form\TabBuilder;
 
@@ -270,6 +271,56 @@ class TabBuilderTest extends TestCase
         $this->assertSame('textarea', $el->inputType);
         $this->assertTrue($el->required);
         $this->assertSame('Plain', $el->hint);
+    }
+
+    public function testMarkdown(): void
+    {
+        $tab = (new TabBuilder('t', 'T'))
+            ->section()->col()->markdown('body', required: true, hint: 'Vars', triggers: 'reload')
+            ->build();
+        $el = $tab->sections[0]->columns[0]->elements[0];
+        $this->assertSame('input', $el->type);
+        $this->assertSame('markdown', $el->inputType);
+        $this->assertTrue($el->required);
+        $this->assertSame('Vars', $el->hint);
+        $this->assertSame('reload', $el->triggers);
+        // Bez definice sloupce není šablona.
+        $this->assertFalse($el->template);
+    }
+
+    public function testMarkdownTakesTemplateFromColumnFormat(): void
+    {
+        $table = TableDefinition::fromArray([
+            'tableId' => 1,
+            'name'    => 'Texts',
+            'columns' => [
+                ['id' => 'id', 'name' => 'ID', 'type' => 'int', 'autoIncrement' => true, 'primaryKey' => true],
+                ['id' => 'body', 'name' => 'Body', 'type' => 'text', 'format' => 'markdownTemplate'],
+                ['id' => 'note', 'name' => 'Note', 'type' => 'text', 'format' => 'markdown'],
+                ['id' => 'plain', 'name' => 'Plain', 'type' => 'text'],
+            ],
+        ]);
+        $tab = TabBuilder::forTable('main', 'Main', $table)
+            ->section()->col()->markdown('body')->markdown('note')->markdown('plain')
+            ->build();
+        $els = $tab->sections[0]->columns[0]->elements;
+
+        $this->assertTrue($els[0]->template);
+        $this->assertSame('Body', $els[0]->label);
+        $this->assertFalse($els[1]->template);
+        $this->assertFalse($els[2]->template);
+        $this->assertSame('markdown', $els[2]->inputType);
+    }
+
+    public function testMarkdownInsideInlineRejected(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        (new TabBuilder('t', 'T'))
+            ->section()->col()->inline()
+                ->markdown('body')
+            ->endInline()
+            ->build();
     }
 
     public function testDate(): void

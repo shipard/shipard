@@ -149,6 +149,20 @@ import {
   faStore,
   faEnvelopesBulk,
   faShieldHalved,
+  faBold,
+  faItalic,
+  faStrikethrough,
+  faListUl,
+  faListOl,
+  faQuoteLeft,
+  faLink,
+  faLinkSlash,
+  faRotateLeft,
+  faRotateRight,
+  faCode,
+  faAlignLeft,
+  faAlignCenter,
+  faAlignRight,
 } from '@fortawesome/free-solid-svg-icons';
 
 // ── Akce (toolbary, tlačítka) ──────────────────────────────────
@@ -325,6 +339,38 @@ export const iconContractRetail = faStore;
 export const iconContractStorage = faWarehouse;
 export const iconContractParking = faSquareParking;
 export const iconContractVirtualOffice = faEnvelopesBulk;
+
+// ── Editor textu (Markdown, #192) ──────────────────────────────
+export const iconTextBold = faBold;
+export const iconTextItalic = faItalic;
+export const iconTextStrike = faStrikethrough;
+export const iconTextBulletList = faListUl;
+export const iconTextOrderedList = faListOl;
+export const iconTextQuote = faQuoteLeft;
+export const iconTextLink = faLink;
+export const iconTextUnlink = faLinkSlash;
+export const iconTextUndo = faRotateLeft;
+export const iconTextRedo = faRotateRight;
+export const iconTextSource = faCode; // přepínač na zdrojový Markdown
+export const iconTextAlignLeft = faAlignLeft;
+export const iconTextAlignCenter = faAlignCenter;
+export const iconTextAlignRight = faAlignRight;
+
+// Úpravy tabulky: Font Awesome Free ikony „řádek nad / pod“, „sloupec vlevo
+// / vpravo“ nemá, proto vlastní definice ve tvaru, který `Icon.svelte` čte
+// (`icon = [šířka, výška, , , cesta]`). Plný pruh = stávající řádek nebo
+// sloupec, plus / minus na straně, kde se přidává / co se maže.
+const tableIcon = (iconName, path) => ({ prefix: 'shpd', iconName, icon: [512, 512, [], '', path] });
+const PLUS_TOP = 'M232 48h48v72h72v48h-72v72h-48v-72h-72v-48h72z';
+const PLUS_BOTTOM = 'M232 272h48v72h72v48h-72v72h-48v-72h-72v-48h72z';
+const PLUS_LEFT = 'M120 160h48v72h72v48h-72v72h-48v-72H48v-48h72z';
+const PLUS_RIGHT = 'M344 160h48v72h72v48h-72v72h-48v-72h-72v-48h72z';
+export const iconTableRowAbove = tableIcon('table-row-above', `M32 320h448v128H32z${PLUS_TOP}`);
+export const iconTableRowBelow = tableIcon('table-row-below', `M32 64h448v128H32z${PLUS_BOTTOM}`);
+export const iconTableColumnLeft = tableIcon('table-column-left', `M320 32h128v448H320z${PLUS_LEFT}`);
+export const iconTableColumnRight = tableIcon('table-column-right', `M64 32h128v448H64z${PLUS_RIGHT}`);
+export const iconTableRowDelete = tableIcon('table-row-delete', 'M32 320h448v128H32zM160 120h192v48H160z');
+export const iconTableColumnDelete = tableIcon('table-column-delete', 'M320 32h128v448H320zM48 232h192v48H48z');
 
 /**
  * Mapování názvů ikon z API (string) → ikonový objekt.

@@ -38,12 +38,30 @@ enum PrintTextSlot: string
     public const CFG_ITEM = 'core.prints.textSlots';
 
     /**
-     * E-mailový slot je prostý text (bez Markdownu) a dává smysl jen u tisku,
-     * který jde odeslat; ostatní sloty jsou HTML do stránky tisku.
+     * E-mailový slot dává smysl jen u tisku, který jde odeslat; jeho text
+     * výchozí šablonu e-mailu přepisuje.
      */
     public function isEmail(): bool
     {
         return $this === self::EmailSubject || $this === self::EmailBody;
+    }
+
+    /**
+     * Text slotu je Markdown (#192 D10) — vše kromě předmětu e-mailu, který
+     * jde do hlavičky zprávy jako prostý text.
+     */
+    public function isMarkdown(): bool
+    {
+        return $this !== self::EmailSubject;
+    }
+
+    /**
+     * Slot stránky tisku: Markdown se převádí na HTML už při tisku. Tělo
+     * e-mailu zůstává Markdown až do odeslání (dialog Odeslat ho upravuje).
+     */
+    public function isPage(): bool
+    {
+        return !$this->isEmail();
     }
 
     /** @return list<string> */

@@ -116,6 +116,49 @@ class ColumnDefinitionTest extends TestCase
         $this->assertNull($col->schema);
     }
 
+    public function testFormatOnLongTextColumns(): void
+    {
+        foreach (['text', 'longtext'] as $type) {
+            foreach (['markdown', 'markdownTemplate'] as $format) {
+                $col = ColumnDefinition::fromArray(['id' => 'c', 'name' => 'C', 'type' => $type, 'format' => $format]);
+                $this->assertSame($format, $col->format, "{$type} / {$format}");
+            }
+        }
+        $this->assertNull(ColumnDefinition::fromArray(['id' => 'c', 'name' => 'C', 'type' => 'text'])->format);
+        $this->assertSame('markdown', ColumnDefinition::FORMAT_MARKDOWN);
+        $this->assertSame('markdownTemplate', ColumnDefinition::FORMAT_MARKDOWN_TEMPLATE);
+    }
+
+    public function testFormatOnOtherColumnThrows(): void
+    {
+        foreach ([
+            ['type' => 'varchar', 'length' => 60],
+            ['type' => 'mediumtext'],
+            ['type' => 'json'],
+            ['type' => 'int'],
+            ['type' => 'encrypted_text'],
+        ] as $definition) {
+            try {
+                ColumnDefinition::fromArray(['id' => 'body', 'name' => 'B', 'format' => 'markdown'] + $definition);
+                $this->fail("Typ {$definition['type']} formát přijal.");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString("Column 'body': attribute 'format' is allowed only for types", $e->getMessage());
+            }
+        }
+    }
+
+    public function testUnknownFormatThrows(): void
+    {
+        foreach (['html', 'Markdown', '', 1, true] as $format) {
+            try {
+                ColumnDefinition::fromArray(['id' => 'body', 'name' => 'B', 'type' => 'text', 'format' => $format]);
+                $this->fail('Formát ' . var_export($format, true) . ' prošel.');
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString("Column 'body': attribute 'format' must be one of markdown, markdownTemplate", $e->getMessage());
+            }
+        }
+    }
+
     public function testCollationOnTextColumns(): void
     {
         foreach ([['varchar', ['length' => 60]], ['text', []], ['mediumtext', []], ['longtext', []]] as [$type, $extra]) {

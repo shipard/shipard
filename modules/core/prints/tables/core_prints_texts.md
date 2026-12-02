@@ -17,7 +17,8 @@ na tisk nedostane.
 |---|---|---|
 | `name` | varchar(120), NOT NULL | Interní název pro agendu; na tisku není |
 | `slot` | enumString(20), NOT NULL | Kam se text vloží — `core.prints.textSlots`; hodnoty = výčet `PrintTextSlot` |
-| `text` | text, NOT NULL | Text s proměnnými Twigu. Sloty do stránky tisku: Markdown; e-mailové sloty: prostý text. Při uložení se kompiluje v sandboxu `PrintSecurityPolicy::userTexts()` |
+| `text` | text, NOT NULL, `format: markdownTemplate` | Text s proměnnými Twigu — Markdown v režimu šablony (#192 D10, D16), ve formuláři v editoru. Výjimka je slot Předmět e-mailu: prostý text v obyčejném poli. Při uložení se kompiluje v sandboxu `PrintSecurityPolicy::userTexts()` |
+| `text_format` | varchar(10), system | Formát uloženého textu (#192 D15): `markdown` zapisuje `PrintTextDocument` při každém uložení textu; NULL = řádek z doby před editorem, který `ds-upgrade` převede (`PrintTextsMarkdownConversion` — Text e-mailu býval prostý text). Řádek vložený mimo dokument si formát nastaví sám |
 | `note` | varchar(250) | Poznámka pro správce; na tisku není |
 
 ### Kde se text použije (targeting)

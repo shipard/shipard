@@ -388,6 +388,7 @@ třída tabulky (`validate()` / `beforeDelete()`).
 | `sensitive` | bool | Ne | Ne | Citlivý sloupec — nikdy neopustí server (viz níže). Výchozí: `false` |
 | `system` | bool | Ne | Ne | Systémový sloupec — plní ho kód, ne uživatel: formulář ho nevykreslí (ani záložka z modulu, `formTabs`), zápis z formuláře a generického CRUD ho zahodí a u nového záznamu se pro něj nedosazuje výchozí hodnota. `TableGateway` ho nefiltruje — zapisuje ho Document třída, handler nebo přímý dotaz. Výchozí: `false` |
 | `schema` | string | Ne | Ne | Jen pro typ `json`: cfgItem se schématem strukturovaného pole (viz § 6 a [structured-fields.md](structured-fields.md)) |
+| `format` | string | Ne | Ne | Jen pro typy `text` a `longtext`: formát obsahu — `markdown`, nebo `markdownTemplate` (Markdown, který je zároveň šablonou Twig). Viz § 6 → Formát obsahu a [markdown.md](markdown.md) |
 
 ### Speciální pole pro primární klíč
 
@@ -464,6 +465,22 @@ Speciální pole: žádná.
 | `varchar` | VARCHAR(length) | Řetězec s proměnnou délkou |
 | `text` | TEXT | Dlouhý text (max ~64 KB) |
 | `longtext` | LONGTEXT | Velmi dlouhý text (max ~4 GB) |
+
+**Formát obsahu** (`format`, #192 D5, D16): sloupec `text` / `longtext`
+smí říct, že jeho obsah je Markdown. Databáze se nemění — atribut čte
+aplikace:
+
+| Hodnota | Význam |
+|---------|--------|
+| `markdown` | Text je Markdown. Složené závorky jsou obyčejný text |
+| `markdownTemplate` | Markdown, který před vykreslením projde Twigem. Značky `{{ … }}`, `{% … %}` a `{# … #}` jsou pro Markdown atomy — editor do nich nesahá a zvýrazní je |
+
+Formulář pro takový sloupec odvodí editor (`input_type: markdown`,
+u šablony s `template: true` — `docs/edit-forms.md` §4.1), metadata tabulky
+(`GET /_meta/tables/{table}`) nesou `format` u sloupce. Na jiném typu
+(včetně `varchar` a `mediumtext`) je atribut chyba definice, stejně jako
+neznámá hodnota. Formát, rozsah a vykreslení popisuje
+[markdown.md](markdown.md).
 
 Speciální pole pro `varchar`:
 

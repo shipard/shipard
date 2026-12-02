@@ -39,6 +39,7 @@ final class FormElement
         'datetime',
         'time',
         'textarea',
+        'markdown',
     ];
 
     /** Input types that may appear inside an inline group. */
@@ -54,6 +55,9 @@ final class FormElement
      * @param list<array<string, mixed>>|null $blocks Bloky obsahu prvku `content`
      *     (#150 D83) — kontrakt detailu záznamu (`DetailContent`), jen typy
      *     sdílené komponenty frontendu (`DetailContent::SHARED_TYPES`).
+     * @param bool $template Jen `inputType: markdown` (#192 D16): text je
+     *     šablona — editor nechává značky Twig `{{ … }}`, `{% … %}`, `{# … #}`
+     *     beze změny a zvýrazní je.
      */
     public function __construct(
         public readonly string $type,
@@ -73,6 +77,7 @@ final class FormElement
         public readonly ?array $params = null,
         public readonly bool $allowCustom = false,
         public readonly ?array $blocks = null,
+        public readonly bool $template = false,
     ) {
         if (!in_array($type, self::ALLOWED_TYPES, true)) {
             throw new \InvalidArgumentException(sprintf(
@@ -108,7 +113,18 @@ final class FormElement
                         implode(', ', self::INLINE_INNER_ALLOWED_TYPES),
                     ));
                 }
+                // Editor Markdownu je blok přes celou šířku pole — vedle
+                // jiných polí v řádku se nevykreslí.
+                if ($inner->inputType === 'markdown') {
+                    throw new \InvalidArgumentException(
+                        sprintf('inline.elements[%d]: markdown input is not allowed inside inline groups', $i),
+                    );
+                }
             }
+        }
+
+        if ($template && !($type === 'input' && $inputType === 'markdown')) {
+            throw new \InvalidArgumentException('template is only valid for markdown inputs');
         }
 
         // allowCustom (tasks/ai-functions.md D44): select, do kterého jde
@@ -268,6 +284,9 @@ final class FormElement
         }
         if ($this->inputType !== null) {
             $result['input_type'] = $this->inputType;
+        }
+        if ($this->template) {
+            $result['template'] = true;
         }
         if ($this->lookup !== null) {
             $filter = $this->lookup['filter'] ?? null;

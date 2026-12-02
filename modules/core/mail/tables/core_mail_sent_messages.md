@@ -21,7 +21,8 @@ Ručně ji založit nejde a fyzicky se nemaže.
 |---|---|---|
 | `channel` | enumString(10) → `core.mail.sentChannels` | `email`; `databox` je zatím jen hodnota sloupce bez transportu |
 | `subject` | varchar(500) | Předmět |
-| `body_text` | text | Tělo — prostý text |
+| `body_text` | text | Tělo ve formátu podle `body_format` |
+| `body_format` | varchar(10), NOT NULL, default `text`, system | `text` = prostý text (starší a převzaté zprávy), `markdown` = Markdown (zprávy odeslané od záznamu, #192 D10) — odchází s HTML i textovou částí a detail ho kreslí formátovaný |
 | `email_from`, `email_from_name` | varchar(200) | Odesílatel a jeho jméno |
 | `email_to` | varchar(2000) | „Komu“ — adresy oddělené čárkou (`AddressList`) |
 | `email_cc` | varchar(2000), nullable | Kopie |

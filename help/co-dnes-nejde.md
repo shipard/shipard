@@ -133,12 +133,18 @@ kontakty v zápatí nemá.
 **Vlastní text na doklad nejde omezit na jednoho odběratele ani na jednu
 pokladnu.** Cílit jde na tisk, typ dokladu, číselnou řadu a jazyk. Text
 si před uložením nevyzkoušíš na konkrétním dokladu — uvidíš ho až v náhledu
-tisku. Obrázky a tabulky do textu vložit nejdou.
+tisku. Obrázky do textu vložit nejdou; tabulka ano, ale jen jednoduchá —
+bez sloučených buněk a s jedním řádkem textu v buňce.
 
-**E-mail s dokladem je jen prostý text.** Výchozí předmět a text si
-nastavíš v [Textech na tiscích](faktury-vydane/texty-na-tiscich.md), pro
-jednu zprávu je přepíšeš v okně **Odeslat e-mailem**. Formátování, obrázky
-ani podpis s logem v e-mailu nejsou.
+**E-mail s dokladem nemá obrázky ani podpis s logem.** Výchozí předmět
+a text si nastavíš v [Textech na tiscích](faktury-vydane/texty-na-tiscich.md),
+pro jednu zprávu je přepíšeš v okně **Odeslat e-mailem**. Text jde
+formátovat — tučné písmo, odrážky, odkaz, tabulka. Obrázky, barvy
+a velikost písma ani podpis s logem v e-mailu nejsou; předmět je prostý
+text.
+
+**Formátovat jde jen text e-mailu a texty na tiscích.** Poznámky na
+dokladech, popisy a ostatní delší texty jsou dál prostý text.
 
 **Doklad vytiskneš jen česky, anglicky, slovensky a německy.** Jiné jazyky
 nejsou — odběrateli z jiné země se tiskne anglicky.

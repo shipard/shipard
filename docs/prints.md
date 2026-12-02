@@ -288,7 +288,7 @@ Obálka je stejná pro všechny tisky, `data` patří tisku:
                   "accentColor": "#c8c8c8", // vždy `#rrggbb`
                   "footerContacts": ["email", "phone", "web", "dataBox"] },  // zapnuté kontakty v zápatí (§12.1)
     "texts": { "afterRows": "<div class=\"print-text\">…</div>",
-               "emailSubject": "…" },       // slot → HTML / prostý text (§12)
+               "emailSubject": "…" },       // slot → HTML / prostý text / Markdown těla e-mailu (§12)
     "messages": [ { "severity": "warning", "code": "payment.qrNoAccount", "text": "…" } ],
     "data": { … }
 }
@@ -560,8 +560,8 @@ a tělo e-mailu, kterým se odesílá:
 
 | Soubor | Co |
 |---|---|
-| `email-subject.txt.twig` | předmět — jeden řádek |
-| `email-body.txt.twig` | tělo — prostý text |
+| `email-subject.txt.twig` | předmět — jeden řádek, prostý text |
+| `email-body.md.twig` | tělo — Markdown (#192 D10) |
 
 Renderuje je `PrintEmailRenderer` ve **stejném sandboxu** a nad **stejným
 `PrintData`** jako stránku, texty přes `t()` z katalogů tisku (klíče
@@ -571,12 +571,32 @@ Renderuje je `PrintEmailRenderer` ve **stejném sandboxu** a nad **stejným
 společné šablony v `@docs.core/_layout/`; tisk je přebije vlastním souborem
 ve svém adresáři.
 
-Autoescape Twigu se řídí typem šablony (`autoescape: name`): `*.html.twig`
-escapuje HTML, `*.txt.twig` ne — e-mail je prostý text a `&` nebo `<`
-v názvu firmy mají dojít tak, jak jsou. **Předmět** jde do hlavičky zprávy,
-proto z něj renderer odstraní konce řádků (název ze snapshotu s `\r\n` by
-jinak podstrčil další hlavičku); tělo má sjednocené konce řádků a nejvýš
-jeden prázdný řádek za sebou.
+Autoescape Twigu se řídí příponou šablony
+(`PrintTwigFactory::escapingStrategy()`): `*.html.twig` escapuje HTML,
+`*.txt.twig` nic — předmět je prostý text a `&` nebo `<` v názvu firmy mají
+dojít tak, jak jsou — a `*.md.twig` escapuje vypsané hodnoty **pro
+Markdown** (`MarkdownEscaper`, strategie `markdown`; příponu `md` Twig sám
+nezná a bral by ji jako HTML). **Předmět** jde do hlavičky zprávy, proto
+z něj renderer odstraní konce řádků (název ze snapshotu s `\r\n` by jinak
+podstrčil další hlavičku); tělo má sjednocené konce řádků, žádné mezery na
+koncích řádků a nejvýš jeden prázdný řádek za sebou.
+
+**Tělo je Markdown až do odeslání.** Renderer ho na HTML nepřevádí — návrh
+jde do dialogu Odeslat, kde ho uživatel upravuje v editoru, a uloží se do
+zprávy v Odeslané poště. HTML a textovou část z něj dělá až
+`SentMessageTransport` při zařazení do fronty (§9). Pro šablonu z toho
+plyne:
+
+- jeden konec řádku je nový řádek, prázdný řádek dělí odstavce (D4) —
+  šablona se píše jako dřív prostý text;
+- co šablona **vypíše** (`{{ … }}`), je escapované: název firmy
+  s hvězdičkou zůstane hvězdičkou, datum `14. 10. 2026` na začátku řádku
+  nezačne číslovaný seznam. Platí to i pro texty z katalogu přes `t()` —
+  formátování Markdownem jde napsat jen přímo do šablony;
+- escapování je vidět ve zdrojovém textu těla (`Dobrý den\,`,
+  `14\. 10\. 2026`): tak ho vrací `send-draft` a `print-send --dry-run`
+  a tak se uloží neupravené tělo. Editor i detail zprávy ho kreslí bez
+  lomítek a textová část zprávy je dostane odstraněná (§9).
 
 Obsah v1 (doklady): předmět „<titulek> <číslo> — <vlastní firma>“; tělo
 oslovení, co je v příloze, částka k úhradě a splatnost (jen u platby
@@ -584,10 +604,10 @@ převodem), pozdrav a název vlastní firmy.
 
 **Uživatelský text přepisuje šablonu (D49):** je-li v obálce neprázdné
 `texts.emailSubject`, použije se místo `email-subject.txt.twig`; totéž
-`texts.emailBody` pro tělo. Každá část zvlášť — vlastní předmět nechá
-výchozí tělo. Text projde stejnou úpravou jako šablona (předmět bez konců
-řádků). Platí pro návrh v dialogu Odeslat i pro odeslání, obojí jde přes
-`PrintEmailRenderer` (§12.4).
+`texts.emailBody` pro tělo (`email-body.md.twig`). Každá část zvlášť —
+vlastní předmět nechá výchozí tělo. Text projde stejnou úpravou jako
+šablona (předmět bez konců řádků). Platí pro návrh v dialogu Odeslat i pro
+odeslání, obojí jde přes `PrintEmailRenderer` (§12.4).
 
 ### Vodoznak (D23)
 
@@ -726,7 +746,8 @@ na read-only zdroji dat povoleno. Neplatný `slot` nebo `prints` → 400.
 `GET /_prints/{printId}/{recordId}/send-draft[?language=…]` — návrh
 odeslání z `RecordSendService::prepare()` (§9): `to[]` (příjemci s důvodem
 `{email, name, source, label, contactId?}`), `cc[]`, `from {email, name,
-source}` nebo `null`, `allowedSenders[]`, `subject`, `body`, `language`,
+source}` nebo `null`, `allowedSenders[]`, `subject`, `body` (Markdown,
+#192 D10), `language`,
 `languages[]` (jazyky tisku s popiskem), `attachments[]` (`kind: print |
 record`, `selected`, `merged`), `mergeAttachments`, `recipientPerson`,
 `targetLabel`, `canSend` a `messages[]`. Nic nevytváří. Chybějící příjemce
@@ -735,6 +756,9 @@ a `canSend: false`; dialog ji ukáže a uživatel adresu doplní.
 
 `POST /_prints/{printId}/{recordId}/send` — tělo `{from, to[], cc[],
 subject, body, language, attachmentIds[]}`; co chybí, platí z návrhu.
+`body` je **Markdown**: zpráva odejde s HTML i textovou částí. Kdo posílá
+vlastní text skriptem, píše Markdown — hvězdička nebo číslo s tečkou na
+začátku řádku, které formátováním být nemají, potřebují zpětné lomítko.
 Odpověď `{sentMessageId, transportState, messages}`; `transportState:
 queued` znamená, že okamžitý pokus neprošel a zprávu převzala fronta.
 
@@ -813,6 +837,11 @@ v `core.system.viewerDefaults.detailActions.send`. `Viewer.svelte` otevře
   přidat s kontrolou syntaxe), **Jazyk**, **Předmět**, **Text**, **Přílohy**
   (PDF tisku nejde odebrat a má Náhled; přílohy záznamu zaškrtnuté podle
   `send_with_record`, se štítkem „připojí se do PDF“);
+- **Text** je editor Markdownu (`ui/MarkdownEditor.svelte`, #192 D10 —
+  tučné, odrážky, tabulka; [markdown.md](markdown.md)). Editor ukládá
+  Markdown ve své podobě, proto se ruční úprava pozná porovnáním
+  i s normalizovaným tělem ze serveru (`onNormalized`); neupravené tělo
+  odchází tak, jak přišlo;
 - změna jazyka načte návrh znovu — přepíše předmět, text a název PDF
   (ručně upravený text až po potvrzení), příjemci, odesílatel a výběr
   příloh zůstávají;
@@ -898,9 +927,10 @@ RecordSendService ── prepare() ──▶ SendDraft          (nic nevzniká)
         ├─ RecipientResolver      komu   — kontakty s účelem → e-mail osoby
         ├─ SenderResolver         odkud  — volba → číselná řada → výchozí
         ├─ PrintRunner (pdf)      co     — PDF v jazyce dokumentu
-        ├─ PrintEmailRenderer     text   — předmět a tělo ze šablon tisku
+        ├─ PrintEmailRenderer     text   — předmět a tělo (Markdown) ze šablon tisku
         ▼
 core_mail_sent_messages + přílohy zprávy ──▶ SentMessageTransport ──▶ fronta
+   (body_format = markdown)                   (HTML část + textová část)
 ```
 
 **Účely (D34).** cfgItem `base.persons.sendPurposes` — *Faktury a daňové
@@ -947,6 +977,24 @@ wiring `RecordSendServiceFactory`):
 - Prázdné „Komu“, chybějící odesílatel, neplatná adresa nebo cizí příloha
   = `RecordSendException` a nic nevznikne.
 
+**Tělo zprávy (#192 D10).** Tělo návrhu — výchozí šablona, text slotu
+`emailBody` i úprava v dialogu Odeslat — je Markdown a zpráva ho tak nese
+(`body_text` + `body_format = markdown`). `SentMessageTransport` z něj při
+každém zařazení do fronty (první odeslání i Odeslat znovu) složí dvě části:
+
+- **HTML** — `MarkdownEmailHtml::document()`: celý dokument s inline styly
+  (poštovní klienti `<style>` zahazují), Markdown v profilu `Email`
+  (odkazy jako `<a>`, obrázky ne);
+- **text** — tentýž Markdown přes `MarkdownEscaper::unescape()`: bez
+  zpětných lomítek před interpunkcí. Uložené tělo je escapované kvůli
+  hodnotám z dokladu (§5) a v prostém textu by `14\. 10\. 2026` rušilo;
+  značky, které napsal uživatel (`**tučně**`, odrážky), zůstávají čitelné
+  tak, jak jsou. Je to zpřesnění D10 („textová část = uložené tělo“).
+
+HTML delší než 60 kB se neposílá (zpráva odejde jen s textovou částí
+a událost jde do logu): sloupec fronty `body_html` je `text`. Podrobně
+[mail/sent.md](mail/sent.md) a [markdown.md](markdown.md).
+
 Služba nečte HTTP ani UI. Hromadné a automatické odesílání (D11) ji zavolá
 beze změny — s `trigger: batch`.
 
@@ -984,7 +1032,7 @@ Příklad: karta majetku (`economy.assets`).
 6. **Odesílatelný tisk** (jen `audience: external`): do deklarace
    `sendPurpose` (existující účel, nebo vlastní přes `sendPurposes`
    v `module.jsonc` + `ds-upgrade`) a `recipientPerson` (sloupec s osobou).
-   E-mailové šablony `email-subject.txt.twig` a `email-body.txt.twig`
+   E-mailové šablony `email-subject.txt.twig` a `email-body.md.twig`
    s klíči `email.*` v katalogu — vlastní, nebo sdílené přes `catalogs`
    (§5). Tabulka mimo doklady, která má odesílat z jiné adresy než
    výchozí, registruje `RecordSenderProvider` (`recordSenderProviders`
@@ -1064,23 +1112,29 @@ Příklad: polština (`pl`).
   `PrintRunnerTest` (nastavení → `branding`, zdroj textů, `textError`),
   `tests/Unit/Core/Prints/Texts/` — sloty proti cfgItemu, sandbox
   uživatelských textů (povolené / zakázané prvky, kontrola už při
-  kompilaci), `MarkdownEscaperTest` (hodnoty s `*`, `_`, `#`, čísla a data
-  beze změny), `PrintTextMarkdownTest` (HTML, obrázek, nebezpečný odkaz),
-  `PrintTextRendererTest`, `PrintTextVariablesTest`;
+  kompilaci), `PrintTextRendererTest`, `PrintTextVariablesTest`;
+  `tests/Unit/Core/Markdown/` — `MarkdownEscaperTest` (hodnoty s `*`, `_`,
+  `#`, čísla a data beze změny, převod prostého textu), `MarkdownRendererTest`
+  (HTML, obrázek, nebezpečný odkaz, tabulka, konec řádku — oba profily),
+  `MarkdownEmailHtmlTest`;
   `PrintTemplateRawRuleTest` (`|raw` jen na `texts.*`);
   `DocPrintTemplatesTest` (akcent a logo v záhlaví, sloty na svých
   místech, kontakty v zápatí podle přepínačů a snapshotu); `PrintDeclarationsTest` (sloty tisků, popisky proměnných,
   každá nabízená ukázka projde nad fixture doklady);
-  `tests/Unit/Module/Core/Prints/` — validace textu, nabídky formuláře,
-  agenda, výběr textů; `HexColorTest` a `SettingsControllerTest` (typ pole
+  `tests/Unit/Module/Core/Prints/` — validace textu, nabídky formuláře
+  (editor Markdownu × obyčejné pole předmětu), agenda a detail textu, výběr
+  textů, `Upgrade/PrintTextsMarkdownConversionTest` (převod D15, značky
+  Twig beze změny, druhý běh nic); `HexColorTest` a `SettingsControllerTest` (typ pole
   `color`).
 - Odesílání: `tests/Unit/Module/Base/Persons/Send/` (účely, resolver
   příjemců), `tests/Unit/Core/Mail/` (`SenderResolverTest`,
   `AllowedSendersTest`), `PrintEmailRendererTest` (všechny jazyky, předmět
-  bez konců řádků, žádné HTML escapování),
+  bez konců řádků a bez escapování, tělo jako Markdown s escapovanými
+  hodnotami),
   `tests/Unit/Module/Core/Mail/Sent/` (`RecordSendServiceTest` s falešnými
   závislostmi — návrh bez vedlejších účinků, transakce, úklid po chybě;
-  transport, posluchač fronty, pevný obsah zprávy),
+  transport včetně HTML a textové části podle `body_format`, posluchač
+  fronty, pevný obsah zprávy),
   `PrintSendApiTest` (routy, read-only, návrh, odeslání, háček detailu),
   `PrintSendCommandTest`.
 - Integrační `tests/Integration/Prints/` — kontrakt nad fixture doklady
@@ -1168,8 +1222,12 @@ Sloty jsou pevná sada — výčet `PrintTextSlot`, názvy a popisy v cfgItemu
 | `beforeRows` | před tabulkou řádků | HTML |
 | `afterRows` | za tabulkou řádků, před rekapitulací a součty | HTML |
 | `footer` | konec dokumentu — za poznámkami, před podpisy | HTML |
-| `emailSubject` | předmět e-mailu — **přepisuje** výchozí šablonu (D49) | text |
-| `emailBody` | tělo e-mailu — **přepisuje** výchozí šablonu (D49) | text |
+| `emailSubject` | předmět e-mailu — **přepisuje** výchozí šablonu (D49) | prostý text |
+| `emailBody` | tělo e-mailu — **přepisuje** výchozí šablonu (D49) | Markdown (#192 D10) |
+
+Text je Markdown ve všech slotech kromě předmětu
+(`PrintTextSlot::isMarkdown()`); na HTML se při tisku převádí jen slot
+stránky (`isPage()`), tělo e-mailu zůstává Markdown až do odeslání.
 
 Tisk v deklaraci (`textSlots`) uvede, které sloty jeho šablona vykreslí.
 Tisky dokladů mají všech šest, Kontace žádný.
@@ -1184,6 +1242,24 @@ Nový tisk se slotem se v nabídce objeví po `ds-upgrade`.
 valid_to`, tisky existují a slot podporují, typ dokladu a řada jsou
 u vybraných tisků možné — a **text zkompiluje v sandboxu** (§12.4).
 Zakázaný prvek nebo syntaktická chyba = 422 s hláškou u pole textu.
+
+**Editor (#192).** Sloupec `text` má `format: markdownTemplate` — formulář
+ho dává do editoru Markdownu v režimu šablony (značky Twig zůstávají znak
+po znaku a zvýrazní se, [markdown.md](markdown.md)). Výjimka je slot
+Předmět e-mailu: obyčejné pole s prostým textem. Nabídka proměnných vkládá
+do obou. Detail textu kreslí Markdown formátovaný (blok `markdown`
+s `template: true`), předmět jako prostý text.
+
+**Formát uloženého textu (D15).** Sloupec `text_format`: `markdown` zapíše
+`PrintTextDocument` při každém uložení textu; `NULL` má řádek z doby před
+editorem. `ds-upgrade` takové řádky převede
+(`Upgrade\PrintTextsMarkdownConversion`, vždy, i pod `skipProvisioning`):
+slotu `emailBody`, který býval prostý text, přepíše text přes
+`MarkdownEscaper::fromPlainText()` (vypadá stejně, značky Twig beze změny)
+a všem zapíše formát. Řídí to **jen sloupec, nikdy obsah textu** — druhý
+převod by escapoval zpětná lomítka. Kdo vkládá řádek mimo dokument (přímý
+INSERT, test), nastaví `text_format` sám, jinak ho další `ds-upgrade`
+převede jako prostý text.
 
 ### 12.3 Výběr textů (D47, D52)
 
@@ -1210,9 +1286,11 @@ Do slotu jdou **všechny** platné texty v pořadí `order_pos`, `id`.
 obálky:
 
 ```
-slot stránky:  text ─► Twig (sandbox userTexts, hodnoty escapované pro Markdown)
-                    ─► Markdown ─► HTML ─► <div class="print-text">…</div>
-e-mailový slot: text ─► Twig (stejný sandbox, bez escapování) ─► prostý text
+slot stránky:    text ─► Twig (sandbox userTexts, hodnoty escapované pro Markdown)
+                      ─► Markdown ─► HTML ─► <div class="print-text">…</div>
+tělo e-mailu:    text ─► Twig (stejný sandbox, hodnoty escapované pro Markdown)
+                      ─► Markdown (na HTML ho převede až odeslání, §9)
+předmět e-mailu: text ─► Twig (stejný sandbox, bez escapování) ─► prostý text
 ```
 
 **Sandbox** — `PrintTextCompiler` má vlastní Twig prostředí: žádný loader
@@ -1233,15 +1311,23 @@ Text vidí `data`, `meta` a `language` z `PrintData` — ne `branding`,
 formuláře. Název šablony nese režim (Markdown / prostý text): Twig sdílí
 třídu šablony v rámci procesu podle názvu.
 
-**Escapování pro Markdown** (`MarkdownEscaper`): text píše uživatel
+**Escapování pro Markdown** (`Core\Markdown\MarkdownEscaper`): text píše uživatel
 a Markdown v něm je záměr; hodnota z dokladu Markdown být nesmí. Escapuje
 se zpětným lomítkem veškerá ASCII interpunkce — CommonMark to dovoluje
 u každého znaku a vypíše ho beze změny, takže `1.210,50` i `2. 10. 2026`
 vyjdou stejně a nemůžou začít seznam. Konce řádků hodnoty jsou tvrdé
 zalomení.
 
-**Markdown** (`PrintTextMarkdown`, `league/commonmark`): CommonMark,
-přeškrtnutí a automatické odkazy; tabulky ani seznamy úkolů ne.
+**Markdown** (`Core\Markdown\MarkdownRenderer` v profilu `Print`,
+`league/commonmark`; #192 D6): CommonMark, přeškrtnutí, automatické odkazy
+a tabulky GFM; seznamy úkolů ne. Renderer je společný pro celé jádro —
+formát, profily a editor popisuje `docs/markdown.md`.
+
+- Jeden konec řádku v odstavci je nový řádek (`<br />`, #192 D4) — dřív to
+  byla mezera. Prázdný řádek dál dělí odstavce.
+- Tabulka: první řádek záhlaví, zarovnání sloupce jde do buňky jako styl
+  `text-align` (pravidlo `th, td { text-align: left }` tisku by atribut
+  `align` přebilo); styly `.print-text table` v `doc-base.css`.
 
 - HTML ve vstupu se escapuje (`html_input: escape`).
 - Odkaz se tiskne jako text s adresou v závorce, bez `<a>`; nebezpečná
@@ -1256,10 +1342,13 @@ politiku: text se vynechá, do `messages` jde varování `textError`
 (text z katalogu, klíč `message.textError`) a událost do logu. Náhled
 tisku varování ukáže nad dokladem.
 
-**E-mail:** `emailSubject` a `emailBody` jsou prostý text, Markdownem
-neprocházejí a nic se v nich neescapuje. Víc textů ve slotu se spojí —
-předmět mezerou, tělo prázdným řádkem. `PrintEmailRenderer` je použije
-místo výchozích šablon (§5 Šablony e-mailu).
+**E-mail:** `emailSubject` je prostý text — Markdownem neprochází a nic
+se v něm neescapuje. `emailBody` je Markdown (#192 D10): hodnoty se
+escapují jako ve slotu stránky, ale výstup **zůstává Markdown** — obálka
+ho nese v `texts.emailBody` a na HTML ho převádí až odeslání zprávy (§9).
+Víc textů ve slotu se spojí — předmět mezerou, tělo prázdným řádkem.
+`PrintEmailRenderer` je použije místo výchozích šablon (§5 Šablony
+e-mailu).
 
 Layout dokladů (`doc-base.html.twig`) kreslí čtyři sloty stránky **mimo
 bloky** — stránková šablona, která blok přepíše, o ně nepřijde. Styl

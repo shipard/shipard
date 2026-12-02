@@ -85,25 +85,38 @@ class PrintTextRendererTest extends TestCase
         $this->assertSame('<div class="print-text"><p>nahoře</p></div>', $result->texts['header']);
     }
 
-    public function testEmailSlotsArePlainTextWithoutMarkdownAndEscaping(): void
+    public function testEmailSubjectIsPlainTextWithoutEscaping(): void
     {
         $result = self::render([
             'emailSubject' => [
                 ['id' => 1, 'text' => "Doklad {{ data.document.number }}\n"],
                 ['id' => 2, 'text' => 'pro {{ data.customer.name }}'],
             ],
+        ]);
+
+        // Texty se spojí mezerou; hodnoty jdou do hlavičky zprávy beze změny.
+        $this->assertSame('Doklad 2026000123 pro Firma *Hvězda* <b>s.r.o.</b>', $result->texts['emailSubject']);
+    }
+
+    public function testEmailBodyStaysMarkdownWithEscapedValues(): void
+    {
+        $result = self::render([
             'emailBody' => [
-                ['id' => 3, 'text' => "Dobrý den,\n\nposíláme **doklad** {{ data.document.number }}."],
+                ['id' => 3, 'text' => "Dobrý den,\n\nposíláme **doklad** {{ data.document.number }} pro {{ data.customer.name }}."],
                 ['id' => 4, 'text' => 'S pozdravem'],
             ],
         ]);
 
-        // Předmět: texty mezerou; tělo: prázdným řádkem. Hodnoty i Markdown beze změny.
-        $this->assertSame('Doklad 2026000123 pro Firma *Hvězda* <b>s.r.o.</b>', $result->texts['emailSubject']);
+        // Tělo e-mailu je Markdown (#192 D10), ne HTML — převádí se až při
+        // odeslání. Co napsal uživatel, zůstává (`**doklad**`); hodnota
+        // z dokladu je escapovaná, takže hvězdičky v názvu firmy nic
+        // nezvýrazní. Texty slotu dělí prázdný řádek.
         $this->assertSame(
-            "Dobrý den,\n\nposíláme **doklad** 2026000123.\n\nS pozdravem",
+            "Dobrý den,\n\nposíláme **doklad** 2026000123 pro Firma \\*Hvězda\\* \\<b\\>s\\.r\\.o\\.\\<\\/b\\>."
+            . "\n\nS pozdravem",
             $result->texts['emailBody'],
         );
+        $this->assertStringNotContainsString('<p>', $result->texts['emailBody']);
     }
 
     public function testBrokenTextIsLeftOutWithWarningAndOthersStillPrint(): void

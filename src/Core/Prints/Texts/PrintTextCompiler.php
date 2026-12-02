@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Shipard\Core\Prints\Texts;
 
+use Shipard\Core\Markdown\MarkdownEscaper;
 use Shipard\Core\Prints\PrintTranslator;
 use Shipard\Core\Prints\Twig\PrintSecurityPolicy;
 use Shipard\Core\Prints\Twig\PrintTwigExtension;
@@ -11,7 +12,6 @@ use Twig\Environment;
 use Twig\Error\Error;
 use Twig\Extension\SandboxExtension;
 use Twig\Loader\ArrayLoader;
-use Twig\Runtime\EscaperRuntime;
 use Twig\TemplateWrapper;
 
 /**
@@ -89,14 +89,7 @@ final class PrintTextCompiler
             ]);
             $twig->addExtension(new SandboxExtension(PrintSecurityPolicy::userTexts(), true));
             $twig->addExtension(new PrintTwigExtension($this->translator));
-            // Twig předává escaperu hodnotu tak, jak je v datech — i null
-            // (nevyplněný údaj) nebo číslo. Pole a objekt text nejsou.
-            $twig->getRuntime(EscaperRuntime::class)->setEscaper(
-                MarkdownEscaper::STRATEGY,
-                static fn (mixed $value): string => $value === null || is_scalar($value) || $value instanceof \Stringable
-                    ? MarkdownEscaper::escape((string) $value)
-                    : throw new \InvalidArgumentException('Value of type ' . get_debug_type($value) . ' cannot be printed as text'),
-            );
+            MarkdownEscaper::registerTwig($twig);
             $this->environments[(int) $markdown] = $twig;
         }
         return $this->environments[(int) $markdown];

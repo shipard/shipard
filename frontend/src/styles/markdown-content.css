@@ -1,0 +1,176 @@
+/*
+ * Obsah v Markdownu (#192 D9) — jedny styly pro pole editoru
+ * (`ui/MarkdownEditor.svelte`) i zobrazení jen ke čtení
+ * (`ui/MarkdownView.svelte`), aby text vypadal v detailu stejně jako ve
+ * formuláři. DOM uvnitř kořene `.shpd-markdown` nevytváří Svelte (píše ho
+ * ProseMirror, resp. `utils/markdown/render.js`), proto jsou pravidla
+ * globální a všechna omezená na třídu kořene.
+ *
+ * Kořen má písmo `body` (detail); editor ho přepisuje na písmo pole.
+ * Nadpisy podle typografických rolí: H2 = titulek, H3 = nadpis sekce.
+ */
+.shpd-markdown {
+  font-family: var(--shpd-font-family);
+  font-size: var(--shpd-font-size-body);
+  line-height: 1.5;
+  color: var(--shpd-color-text);
+  overflow-wrap: anywhere;
+}
+
+.shpd-markdown > :first-child {
+  margin-top: 0;
+}
+
+.shpd-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.shpd-markdown p {
+  margin: 0 0 var(--shpd-space-sm);
+}
+
+.shpd-markdown h2,
+.shpd-markdown h3 {
+  margin: var(--shpd-space-md) 0 var(--shpd-space-sm);
+  font-weight: var(--shpd-font-weight-strong);
+}
+
+.shpd-markdown h2 {
+  font-size: var(--shpd-font-size-title);
+  line-height: 1.3;
+}
+
+.shpd-markdown h3 {
+  font-size: var(--shpd-font-size-heading);
+  line-height: 1.4;
+}
+
+.shpd-markdown ul,
+.shpd-markdown ol {
+  margin: 0 0 var(--shpd-space-sm);
+  padding-left: var(--shpd-space-lg);
+}
+
+.shpd-markdown ul {
+  list-style: disc;
+}
+
+.shpd-markdown ol {
+  list-style: decimal;
+}
+
+.shpd-markdown li > p {
+  margin: 0;
+}
+
+.shpd-markdown li > ul,
+.shpd-markdown li > ol {
+  margin-bottom: 0;
+}
+
+.shpd-markdown blockquote {
+  margin: 0 0 var(--shpd-space-sm);
+  padding-left: var(--shpd-space-md);
+  border-left: 3px solid var(--shpd-color-border-strong);
+  color: var(--shpd-color-text-secondary);
+}
+
+.shpd-markdown strong {
+  font-weight: var(--shpd-font-weight-strong);
+}
+
+.shpd-markdown a {
+  color: var(--shpd-color-primary-text);
+  text-decoration: underline;
+}
+
+/* Tabulka: široká roluje ve svém obalu, ne celé pole ani detail. */
+.shpd-markdown__table {
+  margin: 0 0 var(--shpd-space-sm);
+  overflow-x: auto;
+}
+
+.shpd-markdown table {
+  border-collapse: collapse;
+}
+
+.shpd-markdown th,
+.shpd-markdown td {
+  position: relative; /* překryv výběru buněk v editoru */
+  min-width: 4rem;
+  /* Prázdná buňka drží výšku řádku textu — řádek bez obsahu se nesmí slít. */
+  height: calc(1lh + 2 * var(--shpd-space-xs));
+  padding: var(--shpd-space-xs) var(--shpd-space-sm);
+  border: 1px solid var(--shpd-color-border-strong);
+  text-align: left;
+  vertical-align: top;
+}
+
+.shpd-markdown th {
+  background: var(--shpd-color-bg-secondary);
+  font-weight: var(--shpd-font-weight-strong);
+}
+
+/* Značka Twig v šabloně (D16) — jen zvýraznění, text zůstává textem. */
+.shpd-markdown__var {
+  border-radius: var(--shpd-radius-sm);
+  background: var(--shpd-color-accent-soft);
+  color: var(--shpd-color-accent-hover);
+  font-family: var(--shpd-font-family-mono);
+  font-size: 0.9em;
+}
+
+/* ── Jen editor ─────────────────────────────────────────────────
+   Základní CSS ProseMirroru (`prosemirror-view/style/prosemirror.css`,
+   `prosemirror-tables/style/tables.css`) v rozsahu, který editor používá,
+   s barvami z tokenů. */
+.shpd-markdown--editor {
+  position: relative;
+  font-size: var(--shpd-font-size-field);
+  white-space: pre-wrap;
+  white-space: break-spaces;
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0;
+  outline: none;
+}
+
+.shpd-markdown--editor li {
+  position: relative;
+}
+
+.shpd-markdown--editor.ProseMirror-hideselection *::selection {
+  background: transparent;
+}
+
+.shpd-markdown--editor.ProseMirror-hideselection {
+  caret-color: transparent;
+}
+
+.shpd-markdown--editor .ProseMirror-selectednode {
+  outline: 2px solid var(--shpd-color-border-focus);
+}
+
+.shpd-markdown--editor img.ProseMirror-separator {
+  display: inline !important;
+  margin: 0 !important;
+  border: none !important;
+}
+
+/* Výběr buněk tabulky tažením nebo Shift + šipkou. */
+.shpd-markdown--editor .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: var(--shpd-color-focus-ring);
+  pointer-events: none;
+}
+
+/* Zástupný text prázdného pole. */
+.shpd-markdown__empty::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--shpd-color-text-secondary);
+  pointer-events: none;
+}

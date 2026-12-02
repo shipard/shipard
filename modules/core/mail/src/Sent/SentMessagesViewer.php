@@ -170,7 +170,10 @@ class SentMessagesViewer extends TableViewer
         $blocks = [];
         $body   = (string) ($record['body_text'] ?? '');
         if ($body !== '') {
-            $blocks[] = ['type' => 'text', 'text' => $body];
+            // Zpráva odeslaná od záznamu je Markdown (#192 D10) a kreslí se
+            // formátovaná; starší a převzatá zpráva zůstává prostým textem.
+            $markdown = ($record['body_format'] ?? null) === SentMessageStore::BODY_FORMAT_MARKDOWN;
+            $blocks[] = ['type' => $markdown ? 'markdown' : 'text', 'text' => $body];
         }
 
         $attachments = $this->attachments((int) $record['id']);

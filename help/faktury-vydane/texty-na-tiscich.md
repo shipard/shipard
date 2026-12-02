@@ -1,7 +1,7 @@
 ---
 title: Texty na tiscích
 summary: Jak na faktury a další doklady přidat vlastní text — oznámení na pár dní nebo trvalý text na konci dokladu — a jak si přepsat předmět a text e-mailu, kterým doklad odchází.
-keywords: [texty na tiscích, text na faktuře, vlastní text na dokladu, přidat text na fakturu, text v patičce faktury, text na konci faktury, poznámka na všech fakturách, obchodní podmínky na faktuře, poděkování na faktuře, oznámení na faktuře, dovolená na faktuře, text pod řádky, text nad řádky, vlastní text e-mailu, změnit text e-mailu, vlastní předmět e-mailu, šablona e-mailu, text průvodního e-mailu, proměnné v textu, číslo dokladu v textu, datum splatnosti v textu, tučný text na faktuře, tučné písmo, Markdown, platnost textu, text jen na týden, text jen pro jeden typ dokladu, text jen pro jednu řadu, text jen anglicky, text se nevytiskl, text se netiskne, text nejde uložit, text nejde použít]
+keywords: [texty na tiscích, text na faktuře, vlastní text na dokladu, přidat text na fakturu, text v patičce faktury, text na konci faktury, poznámka na všech fakturách, obchodní podmínky na faktuře, poděkování na faktuře, oznámení na faktuře, dovolená na faktuře, text pod řádky, text nad řádky, vlastní text e-mailu, změnit text e-mailu, vlastní předmět e-mailu, šablona e-mailu, text průvodního e-mailu, proměnné v textu, číslo dokladu v textu, datum splatnosti v textu, tučný text na faktuře, tučné písmo, formátování textu, tabulka v textu, odrážky v textu, nový řádek v textu, e-mail s formátováním, Markdown, platnost textu, text jen na týden, text jen pro jeden typ dokladu, text jen pro jednu řadu, text jen anglicky, text se nevytiskl, text se netiskne, text nejde uložit, text nejde použít]
 related: [faktury-vydane/tisk-faktury.md, faktury-vydane/odeslani-faktury.md, faktury-vydane/vzhled-tisku.md, co-dnes-nejde.md]
 ---
 
@@ -47,21 +47,38 @@ předmět a text e-mailu, kterým doklad odchází odběrateli.
    a **Platí do**. Prázdné pole znamená bez omezení. Rozhoduje den, kdy
    doklad tiskneš nebo odesíláš — ne datum na dokladu.
 
-6. **Napiš Text.** Údaj z dokladu (číslo, splatnost, částku) do něj vložíš
-   kliknutím v nabídce **Proměnné** pod polem — na místě kurzoru se objeví
-   značka ve složených závorkách a při tisku ji nahradí hodnota z dokladu.
+6. **Napiš Text.** Píšeš ho rovnou tak, jak bude vypadat — formátování
+   nastavíš lištou nad polem. Údaj z dokladu (číslo, splatnost, částku) do
+   textu vložíš kliknutím v nabídce **Proměnné** pod polem — na místě
+   kurzoru se objeví zvýrazněná značka ve složených závorkách a při tisku
+   ji nahradí hodnota z dokladu.
 
 7. **Dej V pořádku.** Tiskne se jen text v tomto stavu; **Koncept** si
    můžeš nechat rozpracovaný.
 
-V textu na doklad jde použít jednoduché formátování:
+## Formátování textu
 
-| Napíšeš | Vytiskne se |
-|---|---|
-| `**důležité**` | **důležité** (tučně) |
-| `*poznámka*` | *poznámka* (kurzívou) |
-| řádky začínající pomlčkou a mezerou | seznam s odrážkami |
-| prázdný řádek | nový odstavec |
+Lišta nad polem **Text** umí nadpis a podnadpis, **tučně**, *kurzívu*,
+přeškrtnutí, **Odrážky**, **Číslovaný seznam**, **Citaci**, **Odkaz**
+a **Vložit tabulku**. Označ text a klikni na tlačítko, nebo použij
+klávesovou zkratku — je v popisku tlačítka.
+
+- **Enter** začne nový odstavec, **Shift+Enter** nový řádek ve stejném
+  odstavci. Obojí se tak i vytiskne.
+- **Tabulka** má první řádek jako záhlaví. Klávesou **Tab** přejdeš do
+  další buňky a na konci tabulky přidáš řádek. Když v tabulce stojíš,
+  přibudou v liště tlačítka pro řádky, sloupce a zarovnání sloupce —
+  částky zarovnáš přes **Zarovnat vpravo**. Do buňky můžeš vložit
+  i proměnnou.
+- Tabulku nebo text s formátováním můžeš vložit ze schránky — z Wordu,
+  Excelu nebo z webu. Zůstane to, co editor umí; barvy, velikosti písma
+  a obrázky se zahodí a sloučené buňky se rozdělí.
+- Tlačítko **Markdown** vpravo přepne pole na zápis textu se značkami
+  (`**tučně**`, řádky začínající pomlčkou). Hodí se, když jsi na takový
+  zápis zvyklý; druhým kliknutím se vrátíš.
+
+Formátování platí pro texty na doklad i pro **Text e-mailu**. **Předmět
+e-mailu** je vždy prostý text bez formátování.
 
 ## Příklady
 
@@ -69,10 +86,10 @@ V textu na doklad jde použít jednoduché formátování:
 **Platí do** 31. 12., text:
 
 ```
-Od 23. prosince do 1. ledna máme **zavřeno**. Objednávky vyřídíme od 2. ledna.
+Od 23. prosince do 1. ledna máme zavřeno. Objednávky vyřídíme od 2. ledna.
 ```
 
-Text se objeví na každém dokladu vytištěném v těch dnech a pak sám zmizí.
+Slovo „zavřeno“ označ a dej **Tučně**. Text se objeví na každém dokladu vytištěném v těch dnech a pak sám zmizí.
 
 **Trvalý text na konci dokladu.** Umístění **Konec dokumentu**, platnost
 prázdná, text třeba:
@@ -93,9 +110,7 @@ Druhý s umístěním **Text e-mailu**:
 ```
 Dobrý den,
 
-v příloze posíláme fakturu {{ data.document.number }} na částku
-{{ data.payment.amountToPay|money(data.payment.currency) }}
-se splatností {{ data.dates.due|date }}.
+v příloze posíláme fakturu {{ data.document.number }} na částku {{ data.payment.amountToPay|money(data.payment.currency) }} se splatností {{ data.dates.due|date }}.
 
 S pozdravem
 fakturační oddělení
@@ -103,7 +118,8 @@ fakturační oddělení
 
 Značky nemusíš psát ručně — vloží je nabídka **Proměnné**. V okně
 **Odeslat e-mailem** pak budou **Předmět** a **Text** předvyplněné podle
-tebe a pořád je můžeš před odesláním upravit.
+tebe a pořád je můžeš před odesláním upravit. Formátování z textu —
+tučné písmo, odrážky, tabulka — příjemce v e-mailu uvidí.
 
 ## Na co narazíš
 
@@ -125,13 +141,23 @@ vložení údaje jde použít jen podmínka, například
 `{% if data.payment.amountToPay > 0 %}Prosíme o úhradu.{% endif %}` —
 cykly ani nic dalšího ne.
 
-**V e-mailu jsou hvězdičky místo tučného písma.** E-mail je prostý text,
-formátování v něm nefunguje. Hvězdičky z textu smaž.
+**Příjemce vidí v e-mailu hvězdičky místo tučného písma.** Zpráva odchází
+ve dvou podobách — s formátováním a jako prostý text. Kdo má poštu
+nastavenou jen na prostý text, uvidí formátování zapsané značkami
+(`**tučně**`). Většina poštovních programů ukáže podobu s formátováním.
+
+**Text je na dokladu rozdělený na řádky jinak než dřív.** Konec řádku
+v textu je nový řádek i na dokladu. Když ti řádek končí tam, kde nemá,
+text otevři, dej **Opravit**, konec řádku smaž a dej **V pořádku**.
 
 **Odkaz se vytiskl jako text s adresou v závorce.** Na papír se nedá
-kliknout, proto se adresa odkazu vypíše. Obrázky ani HTML značky do textu
-vložit nejdou — obrázek se nahradí svým popiskem, značky se vytisknou tak,
-jak jsou napsané.
+kliknout, proto se adresa odkazu vypíše. Odkaz smí vést jen na webovou
+adresu nebo na e-mail. Obrázky ani HTML značky do textu vložit nejdou —
+obrázek se nahradí svým popiskem, značky se vytisknou tak, jak jsou
+napsané.
+
+**V tabulce nejde sloučit buňky ani napsat dva řádky do jedné buňky.**
+Tabulka v textu je jednoduchá: záhlaví, řádky a zarovnání sloupců.
 
 **Na jednom místě se mi sešlo víc textů.** Vytisknou se všechny, které
 platí, pod sebou. Pořadí určuje pole **Pořadí** — nižší číslo je výš.

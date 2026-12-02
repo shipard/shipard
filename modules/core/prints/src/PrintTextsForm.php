@@ -56,7 +56,7 @@ class PrintTextsForm extends TableForm
             $languageOptions[] = ['value' => $language, 'label' => $label];
         }
 
-        $tab = $this->tab('basic', 'Text')
+        $builder = $this->tab('basic', 'Text')
             ->section()
                 ->col()
                     ->input('name', required: true)
@@ -101,17 +101,29 @@ class PrintTextsForm extends TableForm
                         hint: 'Pořadí mezi texty se stejným umístěním — vytisknou se všechny platné.',
                     )
 
-            ->section(title: 'Text')
-                ->col()
-                    ->textarea('text',
-                        required: true,
-                        hint: ($slot?->isEmail() ?? false)
-                            ? 'Prostý text bez formátování. Údaj z tisku vložíš proměnnou, například {{ data.document.number }}.'
-                            : 'Formátuje se Markdownem (**tučně**, *kurzíva*, seznamy). Údaj z tisku vložíš proměnnou, například {{ data.document.number }}.',
-                    )
+            ->section(title: 'Text');
+
+        // Předmět e-mailu jde do hlavičky zprávy — prostý text v obyčejném
+        // poli. Ostatní umístění jsou Markdown v editoru (#192 D10);
+        // formátování ukazuje lišta, nápověda proto mluví jen o proměnných.
+        $builder->col();
+        if ($slot !== null && !$slot->isMarkdown()) {
+            $builder->textarea('text',
+                required: true,
+                hint: 'Prostý text bez formátování. Údaj z tisku vložíš proměnnou, například {{ data.document.number }}.',
+            );
+        } else {
+            $builder->markdown('text',
+                required: true,
+                hint: 'Údaj z tisku vložíš proměnnou, například {{ data.document.number }}.',
+            );
+        }
+
+        $tab = $builder
                     // Nabídka proměnných zvoleného umístění a tisků (#90 D51) —
                     // komponenta si je načte z GET /_prints/text-variables
-                    // a klikem vkládá do pole `text`.
+                    // a klikem vkládá do pole `text` (do editoru i do
+                    // obyčejného pole).
                     ->component('printTextVariables', params: [
                         'column' => 'text',
                         'slot'   => $slotId,

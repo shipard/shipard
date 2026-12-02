@@ -9,7 +9,7 @@ use Shipard\Core\Prints\Twig\PrintTwigFactory;
 
 /**
  * Předmět a tělo e-mailu k tisku (#90 D37) — Twig šablony
- * `email-subject.txt.twig` a `email-body.txt.twig` nad stejným `PrintData`
+ * `email-subject.txt.twig` a `email-body.md.twig` nad stejným `PrintData`
  * a ve stejném sandboxu jako stránka tisku, texty z katalogů tisku
  * (`email.subject.*`, `email.body.*`) v jazyce dokumentu.
  *
@@ -17,8 +17,11 @@ use Shipard\Core\Prints\Twig\PrintTwigFactory;
  * ve sdílených adresářích deklarace (`catalogs`) — tisk si může sdílené
  * texty přebít vlastními soubory.
  *
- * Výstup je prostý text: šablony `*.txt.twig` se neescapují. Předmět jde do
- * hlavičky zprávy, proto z něj mizí konce řádků.
+ * Předmět je prostý text: šablona `*.txt.twig` se neescapuje a jde do
+ * hlavičky zprávy, proto z něj mizí konce řádků. Tělo je **Markdown**
+ * (#192 D10): šablona `*.md.twig` vypsané hodnoty pro Markdown escapuje
+ * (název firmy s hvězdičkou zůstane hvězdičkou). Na HTML se tělo převádí až
+ * při odeslání — mezitím ho uživatel upravuje v dialogu Odeslat.
  *
  * Uživatelský text ve slotu `emailSubject` / `emailBody` (#90 D49) výchozí
  * šablonu **přepisuje** — obálka ho nese už vykreslený v `texts`, takže platí
@@ -27,7 +30,7 @@ use Shipard\Core\Prints\Twig\PrintTwigFactory;
 final class PrintEmailRenderer
 {
     public const SUBJECT_TEMPLATE = 'email-subject.txt.twig';
-    public const BODY_TEMPLATE    = 'email-body.txt.twig';
+    public const BODY_TEMPLATE    = 'email-body.md.twig';
 
     public function __construct(
         private readonly PrintTemplatePaths $paths,

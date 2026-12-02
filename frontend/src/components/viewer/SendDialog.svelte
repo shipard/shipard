@@ -9,13 +9,18 @@
    * Změna jazyka načte návrh znovu: předmět a tělo se přepíšou (ručně
    * upravený text až po potvrzení), příjemci, odesílatel a výběr příloh
    * zůstávají, jak je uživatel nastavil.
+   *
+   * Tělo je Markdown v editoru (#192 D10). Editor ho ukládá ve své podobě,
+   * proto se ruční úprava pozná porovnáním i s normalizovaným tělem ze
+   * serveru (`onNormalized`) — jinak by dialog hlásil změnu hned po
+   * otevření. Neupravené tělo odchází tak, jak přišlo ze serveru.
    */
   import Modal from '../ui/Modal.svelte';
   import Button from '../ui/Button.svelte';
   import Notice from '../ui/Notice.svelte';
   import Select from '../ui/Select.svelte';
   import Input from '../ui/Input.svelte';
-  import TextArea from '../ui/TextArea.svelte';
+  import MarkdownEditor from '../ui/MarkdownEditor.svelte';
   import Checkbox from '../ui/Checkbox.svelte';
   import Icon from '../ui/Icon.svelte';
   import SpanBadge from './SpanBadge.svelte';
@@ -53,9 +58,11 @@
   let newCc = $state('');
   let addressError = $state(null);
 
-  // Texty ze serveru — podle nich se pozná ruční úprava.
+  // Texty ze serveru — podle nich se pozná ruční úprava. Tělo i v podobě,
+  // v jaké by ho uložil editor (dodá ji po načtení textu).
   let serverSubject = '';
   let serverBody = '';
+  let normalizedBody = null;
 
   let sending = $state(false);
   let sendError = $state(null);
@@ -131,6 +138,7 @@
     body = data.body;
     serverSubject = data.subject;
     serverBody = data.body;
+    normalizedBody = null;
 
     if (initial) {
       from = data.from?.email ?? null;
@@ -146,7 +154,7 @@
   function changeLanguage(event) {
     const value = event.currentTarget?.value ?? null;
     if (!value || value === draft?.language) return;
-    const edited = subject !== serverSubject || body !== serverBody;
+    const edited = subject !== serverSubject || (body !== serverBody && body !== normalizedBody);
     if (edited && !window.confirm(t('send.replaceTextsConfirm'))) {
       language = draft?.language ?? null;
       return;
@@ -356,8 +364,17 @@
         <label for="shpd-send-subject">{t('send.subject')}</label>
         <div><Input id="shpd-send-subject" bind:value={subject} testid="send-subject" /></div>
 
-        <label for="shpd-send-body">{t('send.body')}</label>
-        <div><TextArea id="shpd-send-body" bind:value={body} rows={9} /></div>
+        <label id="shpd-label-send-body" for="shpd-send-body">{t('send.body')}</label>
+        <div data-testid="send-body">
+          <MarkdownEditor
+            id="shpd-send-body"
+            bind:value={body}
+            rows={9}
+            required
+            labelledBy="shpd-label-send-body"
+            onNormalized={(text) => { normalizedBody = text; }}
+          />
+        </div>
 
         <span class="shpd-send__label">{t('send.attachments')}</span>
         <ul class="shpd-send__attachments" data-testid="send-attachments">

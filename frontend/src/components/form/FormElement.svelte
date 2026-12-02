@@ -1,6 +1,7 @@
 <script>
   import Input from '../ui/Input.svelte';
   import TextArea from '../ui/TextArea.svelte';
+  import MarkdownEditor from '../ui/MarkdownEditor.svelte';
   import Checkbox from '../ui/Checkbox.svelte';
   import Select from '../ui/Select.svelte';
   import ComboInput from '../ui/ComboInput.svelte';
@@ -35,6 +36,9 @@
   );
   const idSuffix = Math.random().toString(36).slice(2, 6);
   const inputId = $derived(`shpd-${element.column ?? element.type}-${idSuffix}`);
+  // Id popisku nesmí začínat jako id pole (`shpd-<sloupec>-`): nabídka
+  // proměnných hledá pole podle tohoto začátku a popisek by našla dřív.
+  const labelId = $derived(`shpd-label-${element.column ?? element.type}-${idSuffix}`);
 
   function handleChange() {
     if (element.triggers === 'reload' && element.column) {
@@ -74,7 +78,7 @@
   </div>
 
 {:else}
-  <FormFieldRow {element} id={inputId}>
+  <FormFieldRow {element} id={inputId} labelId={element.input_type === 'markdown' ? labelId : undefined}>
     {#if element.type === 'select' && element.allow_custom}
       <ComboInput id={inputId} bind:value={formData[element.column]} options={element.options ?? []} required={element.required ?? false} disabled={elDisabled} placeholder={element.placeholder} {error} onchange={handleChange} />
 
@@ -123,6 +127,18 @@
 
     {:else if element.input_type === 'textarea'}
       <TextArea id={inputId} bind:value={formData[element.column]} required={element.required ?? false} disabled={elDisabled} {error} />
+
+    {:else if element.input_type === 'markdown'}
+      <MarkdownEditor
+        id={inputId}
+        bind:value={formData[element.column]}
+        template={element.template ?? false}
+        required={element.required ?? false}
+        disabled={elDisabled}
+        placeholder={element.placeholder ?? ''}
+        labelledBy={labelId}
+        {error}
+      />
 
     {:else if element.input_type === 'date'}
       <DateInput id={inputId} bind:value={formData[element.column]} required={element.required ?? false} disabled={elDisabled} {error} onchange={handleChange} />

@@ -1,5 +1,14 @@
 import { defineConfig } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
+import { fileURLToPath } from 'node:url'
+
+// Balíčky editoru Markdownu (#192): ProseMirror, markdown-it a jejich
+// závislosti. Do chunku `vendor` nepatří — ten se načítá hned, editor až
+// s prvním polem nebo textem v Markdownu (dynamický import v
+// `ui/MarkdownEditor.svelte` a `ui/MarkdownView.svelte`). Rozdělení na
+// chunky tu nechává na Rollupu: co potřebuje jen editor, jde do jeho chunku,
+// co i zobrazení, do společného.
+const MARKDOWN_PACKAGES = /[\\/]node_modules[\\/](prosemirror-[^\\/]+|markdown-it|orderedmap|rope-sequence|w3c-keyname|linkify-it|mdurl|uc\.micro|punycode\.js|entities)[\\/]/
 
 // Use relative base so built assets work regardless of URL prefix.
 // In production the app is at /app/, in dev mode at /{ds-id}/app/.
@@ -7,18 +16,31 @@ import { svelte } from '@sveltejs/vite-plugin-svelte'
 export default defineConfig({
   plugins: [svelte()],
   base: '/app/',
+  resolve: {
+    alias: [
+      // `markdown-it` bere z balíku `entities` jen dekódování entit — to umí
+      // prohlížeč sám, mapa entit (~75 kB) v balíku být nemusí. Přesná shoda
+      // názvu: podcesty balíku (`entities/lib/…`) alias nechává být.
+      {
+        find: /^entities$/,
+        replacement: fileURLToPath(new URL('./src/utils/markdown/entitiesShim.js', import.meta.url)),
+      },
+    ],
+  },
   build: {
     outDir: '../public/app',
     emptyOutDir: true,
-    // Aplikační chunk má ~530 kB (154 kB gzip) — SPA za loginem, jeden
-    // vstup, code-splitting per obrazovka zatím záměrně neděláme. Limit
-    // zvednutý těsně nad současný stav, ať warning hlásí až další růst.
+    // SPA za loginem, jeden vstup: code-splitting per obrazovka záměrně
+    // neděláme, líně se načítá jen editor Markdownu (#192). Hlavní chunk
+    // aplikace limit varování dávno přerostl (~860 kB, 255 kB gzip) —
+    // varování při sestavení je známé, limit se kvůli němu nezvedá.
     chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
         // Vendor kód do vlastního chunku — mezi deployi se nemění,
         // takže ho prohlížeč drží v cache i po vydání nové verze appky.
         manualChunks(id) {
+          if (MARKDOWN_PACKAGES.test(id)) return undefined
           if (id.includes('node_modules')) return 'vendor'
         },
       },

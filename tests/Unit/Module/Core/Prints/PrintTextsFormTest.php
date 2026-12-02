@@ -6,6 +6,8 @@ namespace Shipard\Tests\Unit\Module\Core\Prints;
 
 use PHPUnit\Framework\TestCase;
 use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Core\Database\TableDefinition;
+use Shipard\Core\Utils\JsoncParser;
 use Shipard\Module\Core\Prints\PrintTextsForm;
 
 /**
@@ -34,6 +36,9 @@ class PrintTextsFormTest extends TestCase
         });
 
         $form = new PrintTextsForm('core_prints_texts');
+        $form->setTableDef(TableDefinition::fromArray(JsoncParser::parseFile(
+            dirname(__DIR__, 5) . '/modules/core/prints/tables/core_prints_texts.jsonc',
+        )));
         $form->setDb($db);
         $form->setConfig($this->config());
         return $form;
@@ -115,12 +120,27 @@ class PrintTextsFormTest extends TestCase
 
         $this->assertSame(['docs.invoicesOut.invoice'], self::values($elements['prints']));
         $this->assertSame('Nahradí text.', $elements['slot']['hint']);
-        // E-mail je prostý text — nápověda neslibuje Markdown.
-        $this->assertStringContainsString('Prostý text', $elements['text']['hint']);
-        $this->assertStringNotContainsString('Markdown', $elements['text']['hint']);
+    }
 
-        $page = self::elements($this->form()->buildFormDefinition(['slot' => 'footer'], true)->toArray());
-        $this->assertStringContainsString('Markdown', $page['text']['hint']);
+    public function testTextIsMarkdownEditorEverywhereButTheSubject(): void
+    {
+        // Text e-mailu i texty do stránky tisku jsou Markdown v editoru
+        // (#192 D10); formátování ukazuje lišta, nápověda mluví o proměnných.
+        foreach (['emailBody', 'footer', 'header', null] as $slot) {
+            $text = self::elements($this->form()->buildFormDefinition(['slot' => $slot], true)->toArray())['text'];
+            $this->assertSame('markdown', $text['input_type'], (string) $slot);
+            // Sloupec je šablona (`format: markdownTemplate`) — značky Twig beze změny.
+            $this->assertTrue($text['template'], (string) $slot);
+            $this->assertTrue($text['required']);
+            $this->assertStringContainsString('{{ data.document.number }}', $text['hint']);
+            $this->assertStringNotContainsString('Prostý text', $text['hint']);
+        }
+
+        // Předmět jde do hlavičky zprávy — obyčejné pole a prostý text.
+        $subject = self::elements($this->form()->buildFormDefinition(['slot' => 'emailSubject'], true)->toArray())['text'];
+        $this->assertSame('textarea', $subject['input_type']);
+        $this->assertArrayNotHasKey('template', $subject);
+        $this->assertStringContainsString('Prostý text', $subject['hint']);
     }
 
     public function testDocumentPrintsOfferTheirDocTypesAndSeries(): void

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Shipard\Core\Prints\Texts;
 
 use Shipard\Core\Logging\ErrorLogger;
+use Shipard\Core\Markdown\MarkdownProfile;
+use Shipard\Core\Markdown\MarkdownRenderer;
 use Shipard\Core\Prints\PrintData;
 use Shipard\Core\Prints\PrintMessage;
 use Shipard\Core\Prints\PrintTranslator;
@@ -16,8 +18,11 @@ use Twig\Error\Error;
  *  - slot stránky: Twig v sandboxu uživatelských textů, hodnoty escapované
  *    pro Markdown → Markdown → HTML; každý text ve vlastním
  *    `<div class="print-text">`, texty slotu za sebou;
- *  - e-mailový slot: jen Twig, výstup je prostý text; víc textů se spojí —
- *    předmět mezerou, tělo prázdným řádkem.
+ *  - tělo e-mailu (#192 D10): Twig s hodnotami escapovanými pro Markdown,
+ *    výstup **zůstává Markdown** — na HTML ho převádí až odeslání zprávy;
+ *    víc textů se spojí prázdným řádkem;
+ *  - předmět e-mailu: jen Twig, výstup je prostý text; víc textů se spojí
+ *    mezerou.
  *
  * Text vidí `data`, `meta` a `language` z `PrintData`. Chyba jednoho textu
  * (neznámá proměnná, prvek mimo politiku) tisk nerozbije: text se vynechá
@@ -30,11 +35,11 @@ final class PrintTextRenderer
     /** Klíč katalogu tisku s textem varování; bez něj je varování anglicky. */
     private const ERROR_MESSAGE_KEY = 'message.textError';
 
-    private readonly PrintTextMarkdown $markdown;
+    private readonly MarkdownRenderer $markdown;
 
     public function __construct()
     {
-        $this->markdown = new PrintTextMarkdown();
+        $this->markdown = new MarkdownRenderer();
     }
 
     /**
@@ -52,9 +57,9 @@ final class PrintTextRenderer
             $parts = [];
             foreach ($texts[$slot->value] ?? [] as $text) {
                 try {
-                    $rendered = $compiler->compile($text['text'], markdown: !$slot->isEmail())->render($context);
-                    if (!$slot->isEmail()) {
-                        $rendered = $this->markdown->toHtml($rendered);
+                    $rendered = $compiler->compile($text['text'], markdown: $slot->isMarkdown())->render($context);
+                    if ($slot->isPage()) {
+                        $rendered = $this->markdown->toHtml($rendered, MarkdownProfile::Print);
                     }
                 } catch (\Throwable $e) {
                     $messages[] = self::errorMessage($translator, $text['id'], $e);

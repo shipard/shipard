@@ -227,6 +227,8 @@ class PrintTextDocumentTest extends TestCase
         $this->assertSame('[7,3]', $data['number_series']);
         $this->assertNull($data['language']);
         $this->assertSame(0, $data['order_pos']);
+        // Uložený text je vždy v dnešním formátu (#192 D15).
+        $this->assertSame('markdown', $data['text_format']);
     }
 
     public function testBeforeSaveLeavesUntouchedColumnsAlone(): void
@@ -235,6 +237,8 @@ class PrintTextDocumentTest extends TestCase
 
         $this->document()->beforeSave($data, self::data());
 
+        // Uložení bez textu (změna stavu) formát nezapisuje — řádek, který
+        // čeká na převod v `ds-upgrade`, by jinak vypadal jako převedený.
         $this->assertSame(['id' => 5, 'docState' => 40], $data);
     }
 }

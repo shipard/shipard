@@ -133,6 +133,9 @@ class RecordSendService
                     $messageId = $this->store->create([
                         'subject'          => $draft->subject,
                         'body_text'        => $draft->body,
+                        // Tělo návrhu je Markdown (#192 D10) — výchozí
+                        // šablona, text slotu i úprava v dialogu Odeslat.
+                        'body_format'      => SentMessageStore::BODY_FORMAT_MARKDOWN,
                         'email_from'       => $draft->from['email'],
                         'email_from_name'  => $draft->from['name'],
                         'email_to'         => AddressList::format($draft->toEmails()),

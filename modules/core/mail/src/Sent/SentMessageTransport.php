@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Core\Mail\Sent;
 
+use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Mail\AddressList;
 use Shipard\Core\Mail\MailOutboxService;
 use Shipard\Core\Mail\OutboundMessage;
+use Shipard\Core\Markdown\MarkdownEmailHtml;
+use Shipard\Core\Markdown\MarkdownEscaper;
 
 /**
  * Předání odeslané zprávy transportu (#90 D43, D44). Obsah je v zprávě —
@@ -14,12 +17,24 @@ use Shipard\Core\Mail\OutboundMessage;
  * všichni v „Komu“, kopie, tělo, přílohy zprávy) a zařadí ji do fronty.
  * Výsledek si zpráva propíše sama přes `SentMessageOutboxListener`.
  *
+ * Tělo podle `body_format` (#192 D10): `markdown` jde ven jako dvě části —
+ * HTML dokument z Markdownu a textová část, tedy tentýž Markdown bez
+ * zpětných lomítek před interpunkcí (v prostém textu by „14\. 10\.“ rušilo);
+ * `text` (starší a převzaté zprávy) jen jako text, beze změny.
+ *
  * Odeslat znovu = další průchod téže zprávy: stejní příjemci, stejné
  * přílohy, nic nového nevzniká.
  */
 class SentMessageTransport
 {
     private const ORIGIN_MODULE = 'core.mail';
+
+    /**
+     * Strop HTML části v bajtech: sloupec fronty `core_mail_outbox.body_html`
+     * je `text` (64 kB) a delší hodnotu by databáze odmítla nebo uřízla.
+     * Delší zpráva odchází jen s textovou částí.
+     */
+    public const HTML_LIMIT = 60_000;
 
     /** @var \Closure(): \DateTimeImmutable */
     private readonly \Closure $clock;
@@ -73,13 +88,16 @@ class SentMessageTransport
             );
         }
 
+        [$bodyText, $bodyHtml] = self::bodyParts($sentMessageId, $message);
+
         $now      = ($this->clock)();
         $outboxId = $this->outbox->enqueue(new OutboundMessage(
             to: AddressList::parse($message['email_to'] ?? null),
             subject: (string) $message['subject'],
             originModule: self::ORIGIN_MODULE,
             from: (string) $message['email_from'],
-            bodyText: (string) ($message['body_text'] ?? ''),
+            bodyText: $bodyText,
+            bodyHtml: $bodyHtml,
             attachments: $this->store->attachmentIds($sentMessageId),
             recipientPersonId: isset($message['recipient_person']) ? (int) $message['recipient_person'] : null,
             originRef: SentMessageStore::originRef($sentMessageId),
@@ -92,6 +110,35 @@ class SentMessageTransport
         $this->store->markQueued($sentMessageId, $outboxId, $now);
 
         return $outboxId;
+    }
+
+    /**
+     * Textová a HTML část zprávy podle formátu těla. Řádek bez `body_format`
+     * (zdroj dat před `ds-upgrade`) je prostý text.
+     *
+     * @param array<string, mixed> $message
+     * @return array{0: string, 1: ?string}
+     */
+    private static function bodyParts(int $sentMessageId, array $message): array
+    {
+        $body = (string) ($message['body_text'] ?? '');
+        if (($message['body_format'] ?? SentMessageStore::BODY_FORMAT_TEXT) !== SentMessageStore::BODY_FORMAT_MARKDOWN
+            || trim($body) === ''
+        ) {
+            return [$body, null];
+        }
+
+        $html = MarkdownEmailHtml::document($body);
+        if (strlen($html) > self::HTML_LIMIT) {
+            ErrorLogger::warn('mail: HTML part of a sent message left out — too long for the outbound queue', [
+                'sentMessage' => $sentMessageId,
+                'bytes'       => strlen($html),
+                'limit'       => self::HTML_LIMIT,
+            ]);
+            $html = null;
+        }
+
+        return [MarkdownEscaper::unescape($body), $html];
     }
 
     /**

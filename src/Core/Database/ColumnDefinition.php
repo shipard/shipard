@@ -23,6 +23,20 @@ class ColumnDefinition
     /** Typy, u kterých smí definice přetížit collation databáze. */
     private const COLLATABLE_TYPES = ['varchar', 'text', 'mediumtext', 'longtext'];
 
+    /** Formát obsahu textového sloupce (#192 D5): Markdown. */
+    public const FORMAT_MARKDOWN = 'markdown';
+
+    /**
+     * Markdown, který je zároveň šablonou Twig (#192 D16): značky `{{ … }}`,
+     * `{% … %}` a `{# … #}` jsou pro Markdown atomy.
+     */
+    public const FORMAT_MARKDOWN_TEMPLATE = 'markdownTemplate';
+
+    private const ALLOWED_FORMATS = [self::FORMAT_MARKDOWN, self::FORMAT_MARKDOWN_TEMPLATE];
+
+    /** Typy, u kterých smí definice říct formát obsahu. */
+    private const FORMATTABLE_TYPES = ['text', 'longtext'];
+
     public function __construct(
         public readonly string $id,
         public readonly string $name,
@@ -42,6 +56,7 @@ class ColumnDefinition
         public readonly bool $system,
         public readonly bool $sensitive = false,
         public readonly ?string $schema = null,
+        public readonly ?string $format = null,
     ) {}
 
     public static function fromArray(array $data): self
@@ -136,6 +151,25 @@ class ColumnDefinition
             );
         }
 
+        // Formát obsahu (#192 D5): říká, že text sloupce je Markdown —
+        // formulář pro něj dá editor a detail ho vykreslí. Jen u dlouhého
+        // textu; jinde by sliboval editor, který se do pole nevejde.
+        $format = $data['format'] ?? null;
+        if ($format !== null) {
+            if (!in_array($type, self::FORMATTABLE_TYPES, true)) {
+                throw new \InvalidArgumentException(
+                    "Column '{$data['id']}': attribute 'format' is allowed only for types "
+                    . implode(', ', self::FORMATTABLE_TYPES) . ", got '{$type}'",
+                );
+            }
+            if (!is_string($format) || !in_array($format, self::ALLOWED_FORMATS, true)) {
+                throw new \InvalidArgumentException(
+                    "Column '{$data['id']}': attribute 'format' must be one of "
+                    . implode(', ', self::ALLOWED_FORMATS),
+                );
+            }
+        }
+
         return new self(
             id: $data['id'],
             name: $data['name'],
@@ -160,6 +194,7 @@ class ColumnDefinition
             sensitive: (bool) ($data['sensitive'] ?? false)
                 || $type === SchemaIntrospector::ENCRYPTED_COLUMN_TYPE,
             schema: $schema,
+            format: $format,
         );
     }
 }

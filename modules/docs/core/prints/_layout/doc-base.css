@@ -351,6 +351,25 @@ thead th {
     border-top: var(--print-rule-width) solid var(--print-color-rule);
 }
 
+/*
+ * Tabulka v textu (#192 D8): široká podle obsahu, ne přes celou stranu,
+ * čáry mezi řádky jako u řádků dokladu. Záhlaví se smí zalomit — píše ho
+ * uživatel. Zarovnání sloupce nese buňka sama (styl `text-align`
+ * z rendereru), proto ho tady žádné pravidlo nenastavuje.
+ */
+.print-text table {
+    width: auto;
+    margin: 0 0 0.15cm;
+}
+
+.print-text thead th {
+    white-space: normal;
+}
+
+.print-text tbody tr {
+    border-bottom: var(--print-rule-width) solid var(--print-color-rule-light);
+}
+
 /* Text za poznámkami (slot footer) potřebuje odstup shora, ne zdola. */
 .doc-notes + .print-text,
 .doc-summary + .print-text {
