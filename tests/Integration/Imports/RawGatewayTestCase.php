@@ -157,13 +157,19 @@ abstract class RawGatewayTestCase extends RawLayerTestCase
         return $stdout;
     }
 
-    protected function registerSource(bool $synthetic): void
+    /**
+     * @param string|null $configRoot kořen konfigurace zdroje (D74)
+     * @param list<string> $configFiles soubory, které zdroj smí poskytnout
+     */
+    protected function registerSource(bool $synthetic, ?string $configRoot = null, array $configFiles = []): void
     {
         $source = $this->sourceDatabase();
         $this->gateway(...array_merge(
             ['source', 'set', $this->code->code(), '--engine=mysql', '--database=' . $source->name, '--db-user=' . $source->user,
                 '--attachments-dir=' . $this->sourceAtt, '--name=Synthetic shop'],
             $synthetic ? ['--synthetic'] : [],
+            $configRoot === null ? [] : ['--config-root=' . $configRoot],
+            array_map(static fn (string $path): string => '--config-file=' . $path, $configFiles),
         ));
     }
 

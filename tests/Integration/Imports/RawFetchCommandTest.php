@@ -14,6 +14,9 @@ use Shipard\Core\Server\MainConfigFile;
 use Shipard\Module\Imports\Core\Command\RawFetchCommand;
 use Shipard\Module\Imports\Core\Connector\ImportConnector;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Connector\ImportPeriod;
+use Shipard\Module\Imports\Core\Connector\TransportOffer;
+use Shipard\Module\Imports\Core\Connector\TransportOffering;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Maps\MapRefresher;
@@ -21,6 +24,7 @@ use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Maps\TargetTables;
 use Shipard\Module\Imports\Core\Raw\Load\DumpImporter;
 use Shipard\Module\Imports\Core\Raw\RawPaths;
+use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
 use Shipard\Module\Imports\Core\Raw\SnapshotState;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
 use Shipard\Module\Imports\Core\Transport\CallbackFetchProgress;
@@ -61,6 +65,7 @@ class RawFetchCommandTest extends RawGatewayTestCase
         ?DumpImporter $importer = null,
         ?\Throwable $loaderFailure = null,
         ?ImportConnector $connector = null,
+        ?ImportConnector $offering = null,
     ): array {
         $refresher = new MapRefresher(
             $this->db,
@@ -69,7 +74,7 @@ class RawFetchCommandTest extends RawGatewayTestCase
             new ImportConnectors([TestSystemConnector::KIND => $connector ?? new GatewaySourceConnector()]),
             new TargetTables($this->db, $this->tables),
         );
-        $command = new class ($this->sandbox, $this->db, $this->admin, $transport ?? $this->transport(), $importer, $loaderFailure, $refresher) extends RawFetchCommand {
+        $command = new class ($this->sandbox, $this->db, $this->admin, $transport ?? $this->transport(), $importer, $loaderFailure, $refresher, $offering ?? new TestSystemConnector()) extends RawFetchCommand {
             public function __construct(
                 DataSourceConfig $config,
                 DataSourceConnection $db,
@@ -78,13 +83,14 @@ class RawFetchCommandTest extends RawGatewayTestCase
                 private readonly ?DumpImporter $testImporter,
                 private readonly ?\Throwable $testLoaderFailure,
                 private readonly MapRefresher $testRefresher,
+                private readonly ImportConnector $testOffering,
             ) {
                 parent::__construct($config, $db, $admin);
             }
 
             protected function connectors(DataSourceConfig $config): ImportConnectors
             {
-                return new ImportConnectors([TestSystemConnector::KIND => new TestSystemConnector()]);
+                return new ImportConnectors([TestSystemConnector::KIND => $this->testOffering]);
             }
 
             protected function createMapRefresher(DataSourceConfig $config): MapRefresher
@@ -158,6 +164,95 @@ class RawFetchCommandTest extends RawGatewayTestCase
 
         // Balík nezůstal ani tady, ani na zdroji.
         $this->assertNoLocalPackage();
+        $this->assertSame([], $this->remotePackages());
+    }
+
+    /** Konektor, který bráně nabízí daný profil baliče — jinak jako {@see GatewaySourceConnector}. */
+    private function connectorWithProfile(string $profile): ImportConnector
+    {
+        return new class ($profile) implements ImportConnector, TransportOffering {
+            public function __construct(private readonly string $profile)
+            {
+            }
+
+            public function transports(): array
+            {
+                return [new TransportOffer(SshGatewayTransport::TYPE, ['profile' => $this->profile])];
+            }
+
+            public function fiscalYears(RawSnapshotReader $raw): array
+            {
+                return [];
+            }
+
+            public function maps(): array
+            {
+                return (new GatewaySourceConnector())->maps();
+            }
+
+            public function sourceValues(string $mapId, RawSnapshotReader $raw, ImportPeriod $period): iterable
+            {
+                return (new GatewaySourceConnector())->sourceValues($mapId, $raw, $period);
+            }
+        };
+    }
+
+    /**
+     * Brána je bezpečnostní hranice (D74): o tom, co smí ze zdroje ven,
+     * rozhoduje její registr — ne profil, který posílá klient.
+     */
+    public function testConfigFileTheRegistryDoesNotAllowNeverLeavesTheSource(): void
+    {
+        $root = $this->work . '/source-root';
+        mkdir($root . '/config', 0755, true);
+        file_put_contents($root . '/config/appOptions.core.json', '{"firstFiscalYearMonth": 1}');
+        file_put_contents($root . '/config/config.json', '{"dbPassword": "TOP-SECRET-MARK"}');
+        // Registr povoluje jen první soubor, profil klienta chce oba.
+        $this->registerSource(true, $root, ['config/appOptions.core.json']);
+        $profile = $this->work . '/profile-config.json';
+        file_put_contents($profile, json_encode([
+            'name' => 'test-config',
+            'excludeTables' => ['cache_data'],
+            'excludeTablePatterns' => ['%\\_log'],
+            'configFiles' => ['config/appOptions.core.json', 'config/config.json'],
+        ], JSON_THROW_ON_ERROR));
+
+        [$exit, $display] = $this->runFetch(offering: $this->connectorWithProfile($profile));
+        $this->assertSame(0, $exit, $display);
+
+        $snapshot = $this->activeSnapshot($this->code);
+        $manifestJson = (string) $snapshot['manifest'];
+        $manifest = json_decode($manifestJson, true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame(['config/appOptions.core.json', 'config/config.json'], array_column($manifest['configFiles'], 'path'));
+        $this->assertArrayNotHasKey('missing', $manifest['configFiles'][0]);
+        $this->assertSame(
+            ['path' => 'config/config.json', 'missing' => true, 'reason' => 'notProvided'],
+            $manifest['configFiles'][1],
+        );
+
+        $snapshotId = (int) $snapshot['id'];
+        $this->assertSame(
+            '{"firstFiscalYearMonth": 1}',
+            file_get_contents($this->paths->configFile($this->code, $snapshotId, 'config/appOptions.core.json')),
+        );
+        $this->assertFileDoesNotExist($this->paths->configFile($this->code, $snapshotId, 'config/config.json'));
+
+        // Obsah nepovoleného souboru není ve výstupu, v evidenci ani nikde
+        // ve zdroji dat (surová vrstva, stažený balík, spool brány).
+        $this->assertStringNotContainsString('TOP-SECRET-MARK', $display . $manifestJson);
+        $holders = [];
+        foreach ([$this->dsPath . '/raw', $this->dsPath . '/tmp', $this->spool] as $dir) {
+            if (!is_dir($dir)) {
+                continue;
+            }
+            $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS));
+            foreach ($iterator as $file) {
+                if ($file->isFile() && str_contains((string) file_get_contents($file->getPathname()), 'TOP-SECRET-MARK')) {
+                    $holders[] = $file->getPathname();
+                }
+            }
+        }
+        $this->assertSame([], $holders);
         $this->assertSame([], $this->remotePackages());
     }
 

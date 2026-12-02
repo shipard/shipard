@@ -222,13 +222,13 @@ class RawPackScriptTest extends IntegrationTestCase
         $manifest = json_decode((string) file_get_contents($out . '/manifest.json'), true, flags: JSON_THROW_ON_ERROR);
         $this->assertSame([
             ['path' => 'config/app.json', 'size' => strlen($content), 'sha256' => hash('sha256', $content)],
-            ['path' => 'config/gone.json', 'missing' => true],
+            ['path' => 'config/gone.json', 'missing' => true, 'reason' => 'absent'],
         ], $manifest['configFiles']);
         $this->assertSame($content, file_get_contents($out . '/config/config/app.json'));
         $this->assertFileDoesNotExist($out . '/config/config/gone.json');
         $this->assertSame(0, fileperms($out . '/config/config/app.json') & 0077);
         $this->assertStringContainsString("config file 'config/gone.json' does not exist", $result['stderr']);
-        $this->assertStringContainsString('1 files copied, 1 missing', $result['stdout']);
+        $this->assertStringContainsString('1 files copied, 1 not on the source, 0 not provided by the source', $result['stdout']);
 
         // Balič a validátor v PHP si rozumí.
         $package = (new PackageValidator())->validate($out);
@@ -242,6 +242,7 @@ class RawPackScriptTest extends IntegrationTestCase
         $this->assertSame(0, $result['exitCode'], $result['stderr']);
         $manifest = json_decode((string) file_get_contents($bare . '/manifest.json'), true, flags: JSON_THROW_ON_ERROR);
         $this->assertSame([true, true], array_column($manifest['configFiles'], 'missing'));
+        $this->assertSame(['notProvided', 'notProvided'], array_column($manifest['configFiles'], 'reason'));
         $this->assertDirectoryDoesNotExist($bare . '/config');
         $this->assertNull((new PackageValidator())->validate($bare)->configDir);
 
@@ -249,6 +250,50 @@ class RawPackScriptTest extends IntegrationTestCase
         $plain = $this->dsPath . '/pkg-plain';
         $this->assertSame(0, $this->pack($plain, ['--config-root', $root])['exitCode']);
         $this->assertArrayNotHasKey('configFiles', json_decode((string) file_get_contents($plain . '/manifest.json'), true));
+    }
+
+    public function testConfigAllowLetsThroughOnlyTheListedFiles(): void
+    {
+        $root = $this->dsPath . '/source-root';
+        mkdir($root . '/config', 0755, true);
+        file_put_contents($root . '/config/appOptions.core.json', '{"firstFiscalYearMonth": 1}');
+        file_put_contents($root . '/config/config.json', '{"dbPassword": "TOP-SECRET-MARK"}');
+        $profile = $this->dsPath . '/profile-config.json';
+        file_put_contents($profile, json_encode([
+            'name' => 'test-config',
+            'excludeTables' => ['cache_data'],
+            'excludeTablePatterns' => ['%\\_log'],
+            'configFiles' => ['config/appOptions.core.json', 'config/config.json', 'config/gone.json'],
+        ], JSON_THROW_ON_ERROR));
+
+        $out = $this->dsPath . '/pkg';
+        $result = $this->pack($out, [
+            '--profile', $profile, '--config-root', $root,
+            '--config-allow=config/appOptions.core.json', '--config-allow=config/gone.json',
+        ]);
+        $this->assertSame(0, $result['exitCode'], $result['stderr']);
+
+        $manifestJson = (string) file_get_contents($out . '/manifest.json');
+        $manifest = json_decode($manifestJson, true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame(
+            ['config/appOptions.core.json' => null, 'config/config.json' => 'notProvided', 'config/gone.json' => 'absent'],
+            array_combine(
+                array_column($manifest['configFiles'], 'path'),
+                array_map(static fn (array $entry): ?string => $entry['reason'] ?? null, $manifest['configFiles']),
+            ),
+        );
+        $this->assertFileExists($out . '/config/config/appOptions.core.json');
+        $this->assertFileDoesNotExist($out . '/config/config/config.json');
+        $this->assertStringContainsString("config file 'config/config.json' is not provided by the source", $result['stderr']);
+        $this->assertStringContainsString('1 files copied, 1 not on the source, 1 not provided by the source', $result['stdout']);
+        // Obsah nepovoleného souboru není v manifestu ani ve výstupu baliče.
+        $this->assertStringNotContainsString('TOP-SECRET-MARK', $manifestJson . $result['stdout'] . $result['stderr']);
+
+        // Neplatná cesta v `--config-allow` balení zastaví.
+        $bad = $this->pack($this->dsPath . '/pkg-bad', ['--profile', $profile, '--config-root', $root, '--config-allow=../config.json']);
+        $this->assertSame(1, $bad['exitCode']);
+        $this->assertStringContainsString('--config-allow', $bad['stderr']);
+        $this->assertDirectoryDoesNotExist($this->dsPath . '/pkg-bad');
     }
 
     public function testSymlinkAmongConfigFilesStopsThePacking(): void

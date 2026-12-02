@@ -111,6 +111,20 @@ class ShapesTest(unittest.TestCase):
         self.assertEqual(gw.KIND_RE.pattern, packer.KIND_RE.pattern)
         self.assertEqual(gw.ID_RE.pattern, packer.ID_RE.pattern)
 
+    def test_config_path_rule_and_limits_match_the_packer(self):
+        packer = load(PACKER, "raw_pack_mysql_for_paths")
+        self.assertEqual(gw.CONFIG_MAX_FILES, packer.CONFIG_MAX_FILES)
+        self.assertEqual(gw.CONFIG_MAX_BYTES, packer.CONFIG_MAX_BYTES)
+        samples = [
+            "config/app.json", "a.json", "deep/er/file name.cfg", "-dash.json", "ž.json", "a..b", ".hidden",
+            "", "/etc/passwd", "../x", "a/../b", "a/..", "./a", "a/./b", "a//b", "a/", "a\\b",
+            "*.json", "a?.json", "[ab].json", "a\nb", "a\x00b", "a\x7fb", "a\tb",
+        ]
+        for path in samples:
+            self.assertEqual(gw.is_plain_relative_path(path), packer.is_plain_relative_path(path), repr(path))
+        self.assertTrue(gw.is_plain_relative_path("config/app.json"))
+        self.assertFalse(gw.is_plain_relative_path("config/*.json"))
+
     def test_code_is_split_on_the_first_dash(self):
         self.assertEqual(gw.parse_code("oldShipard-11111111111111"), ("oldShipard", "11111111111111"))
         self.assertEqual(gw.parse_code("testSystem-a-b-c"), ("testSystem", "a-b-c"))
@@ -187,17 +201,56 @@ class RegistryTest(GatewayTestCase):
         # Heslo je jen v option file.
         self.assertNotIn("s3cret", (self.config / "registry.json").read_text(encoding="utf-8"))
 
-    def test_source_set_stores_the_config_root(self):
-        self.add_source(CODE, "s3cret", "--config-root=/var/www/shop")
+    def test_source_set_stores_the_config_root_and_the_allowed_files(self):
+        self.add_source(CODE, "s3cret", "--config-root=/var/www/shop",
+                        "--config-file=config/appOptions.core.json", "--config-file=config/modules.json")
         self.assertEqual(self.registry()["sources"][CODE], {
             "engine": "mysql", "database": "shop", "attachmentsDir": str(self.att),
-            "configRoot": "/var/www/shop", "clients": [],
+            "configRoot": "/var/www/shop",
+            "configFiles": ["config/appOptions.core.json", "config/modules.json"], "clients": [],
         })
-        self.assertIn("config root: /var/www/shop", self.ok("list"))
-        # `source set` záznam přepisuje celý — bez přepínače kořen zmizí.
-        self.add_source(CODE, "s3cret")
-        self.assertNotIn("configRoot", self.registry()["sources"][CODE])
-        self.assertIn("config root: —", self.ok("list"))
+        text = self.ok("list")
+        self.assertIn("config root: /var/www/shop", text)
+        self.assertIn("config files: config/appOptions.core.json, config/modules.json", text)
+        self.assertEqual(
+            json.loads(self.ok("list", "--json"))["sources"][CODE]["configFiles"],
+            ["config/appOptions.core.json", "config/modules.json"],
+        )
+
+    def test_repeated_source_set_without_config_options_removes_the_config(self):
+        self.add_source(CODE, "s3cret", "--config-root=/var/www/shop", "--config-file=config/app.json")
+        self.ok("allow", CODE, CLIENT)
+        # `source set` záznam přepisuje celý — bez přepínačů konfigurace zmizí.
+        out = self.ok("source", "set", CODE, "--engine=mysql", "--database=shop", "--db-user=u", stdin="x\n")
+        self.assertIn("no longer provides config files", out)
+        record = self.registry()["sources"][CODE]
+        self.assertNotIn("configRoot", record)
+        self.assertNotIn("configFiles", record)
+        self.assertEqual(record["clients"], [CLIENT])
+        text = self.ok("list")
+        self.assertIn("config root: —", text)
+        self.assertIn("config files: —", text)
+
+    def test_config_root_and_config_file_go_together(self):
+        base = ["source", "set", CODE, "--engine=mysql", "--database=shop", "--db-user=u"]
+        self.assertIn("go together", self.fails(*base, "--config-root=/var/www/shop", stdin="x\n"))
+        self.assertIn("go together", self.fails(*base, "--config-file=config/app.json", stdin="x\n"))
+        self.assertEqual(self.registry()["sources"], {})
+        self.assertEqual(os.listdir(self.config / "cnf"), [])
+
+    def test_invalid_config_files_are_refused(self):
+        base = ["source", "set", CODE, "--engine=mysql", "--database=shop", "--db-user=u", "--config-root=/var/www/shop"]
+        for files in (
+            ["/etc/passwd"], ["../secrets.json"], ["config/../../x.json"], ["./a.json"], ["config//a.json"],
+            ["config/"], ["config\\a.json"], ["config/*.json"], ["a?.json"], ["[ab].json"], ["a\tb.json"], [""],
+            ["a.json", "a.json"], [f"f{i}.json" for i in range(gw.CONFIG_MAX_FILES + 1)],
+        ):
+            err = self.fails(*base, *(f"--config-file={path}" for path in files), stdin="x\n")
+            self.assertIn("--config-file", err, repr(files))
+        self.assertEqual(self.registry()["sources"], {})
+        # Právě dvacet souborů projde.
+        self.ok(*base, *(f"--config-file=f{i}.json" for i in range(gw.CONFIG_MAX_FILES)), stdin="x\n")
+        self.assertEqual(len(self.registry()["sources"][CODE]["configFiles"]), gw.CONFIG_MAX_FILES)
 
     def test_optional_fields_are_left_out(self):
         self.ok("source", "set", CODE, "--engine=mysql", "--database=shop", "--db-user=u", stdin="\n")
@@ -316,7 +369,18 @@ class RegistryTest(GatewayTestCase):
             json.dumps({**valid, "sources": {CODE: {"engine": "mysql", "database": "x", "clients": ["Bad"]}}}),
             json.dumps({**valid, "sources": {CODE: {"engine": "mysql", "database": "x", "clients": ["a", "a"]}}}),
             json.dumps({**valid, "sources": {CODE: {"engine": "mysql", "database": "x", "attachmentsDir": "../x"}}}),
-            json.dumps({**valid, "sources": {CODE: {"engine": "mysql", "database": "x", "configRoot": "etc"}}}),
+            json.dumps({**valid, "sources": {CODE: {
+                "engine": "mysql", "database": "x", "configRoot": "etc", "configFiles": ["a.json"]}}}),
+            # Kořen konfigurace a povolené soubory jsou buď oba, nebo žádný.
+            json.dumps({**valid, "sources": {CODE: {"engine": "mysql", "database": "x", "configRoot": "/etc/x"}}}),
+            json.dumps({**valid, "sources": {CODE: {"engine": "mysql", "database": "x", "configFiles": ["a.json"]}}}),
+        ] + [
+            json.dumps({**valid, "sources": {CODE: {
+                "engine": "mysql", "database": "x", "configRoot": "/etc/x", "configFiles": files}}})
+            for files in (
+                [], "a.json", [1], ["/etc/passwd"], ["../x.json"], ["a/../b.json"], ["config/*.json"],
+                ["config\\a.json"], ["a.json", "a.json"], [f"f{i}.json" for i in range(gw.CONFIG_MAX_FILES + 1)],
+            )
         ]
         for text in broken:
             path.write_text(text, encoding="utf-8")
@@ -450,10 +514,64 @@ class CheckTest(GatewayTestCase):
         self.assertEqual(found.count("\n"), 1)
 
     def test_missing_config_root_is_found(self):
-        self.add_source(CODE, "s3cret", f"--config-root={self.root / 'nowhere'}")
+        self.add_source(CODE, "s3cret", f"--config-root={self.root / 'nowhere'}", "--config-file=config/app.json")
         found = self.findings()
         self.assertIn(f"source {CODE}: the config root", found)
         self.assertEqual(found.count("\n"), 0)
+
+    def config_source(self, *files: str) -> Path:
+        cfg = self.root / "cfg"
+        (cfg / "config").mkdir(parents=True, exist_ok=True)
+        self.add_source(CODE, "s3cret", f"--config-root={cfg}", *(f"--config-file={path}" for path in files))
+        return cfg
+
+    def test_allowed_config_files_that_can_be_packed_are_no_finding(self):
+        cfg = self.config_source("config/app.json", "config/limit.json", "config/gone.json", "nowhere/x.json")
+        (cfg / "config" / "app.json").write_text("{}")
+        (cfg / "config" / "limit.json").write_bytes(b"x" * gw.CONFIG_MAX_BYTES)
+        # Soubor, který na zdroji není, balení zapíše jako chybějící.
+        self.assertEqual(self.findings(), "")
+
+    def test_allowed_config_files_that_would_fail_the_packing_are_found(self):
+        cfg = self.config_source(
+            "config/link.json", "config", "config/big.json", "linked/x.json", "config/dangling.json", "config/ok.json",
+        )
+        (cfg / "config" / "ok.json").write_text("{}")
+        (cfg / "config" / "big.json").write_bytes(b"x" * (gw.CONFIG_MAX_BYTES + 1))
+        os.symlink(cfg / "config" / "ok.json", cfg / "config" / "link.json")
+        os.symlink(cfg / "gone", cfg / "config" / "dangling.json")
+        elsewhere = self.root / "elsewhere"
+        elsewhere.mkdir()
+        (elsewhere / "x.json").write_text("{}")
+        os.symlink(elsewhere, cfg / "linked")
+
+        found = self.findings()
+        self.assertIn(f"source {CODE}: the config file 'config/link.json' is a symlink", found)
+        self.assertIn(f"source {CODE}: the config file 'config' is not a regular file", found)
+        self.assertIn(f"source {CODE}: the config file 'config/big.json' is larger than", found)
+        self.assertIn(f"source {CODE}: the config file 'linked/x.json' leads through a symlink", found)
+        self.assertIn(f"source {CODE}: the config file 'config/dangling.json' is a symlink", found)
+        self.assertNotIn("ok.json", found)
+        self.assertEqual(found.count("\n"), 4)
+
+    def test_check_and_the_packer_agree_on_config_files(self):
+        """Co `check` nehlásí, balič zabalí (nebo zapíše jako chybějící);
+        co hlásí, na tom balení spadne."""
+        packer = load(PACKER, "raw_pack_mysql_for_check")
+        cfg = self.root / "cfg"
+        (cfg / "config").mkdir(parents=True)
+        (cfg / "config" / "ok.json").write_text("{}")
+        (cfg / "config" / "big.json").write_bytes(b"x" * (gw.CONFIG_MAX_BYTES + 1))
+        os.symlink(cfg / "config" / "ok.json", cfg / "config" / "link.json")
+        os.mkfifo(cfg / "pipe")
+        real_root = os.path.realpath(cfg)
+        for rel in ("config/ok.json", "config/gone.json", "config/big.json", "config/link.json", "config", "pipe"):
+            try:
+                packer.read_config_file(real_root, rel)
+                fails = False
+            except packer.PackError:
+                fails = True
+            self.assertEqual(gw.config_file_finding(real_root, rel) is not None, fails, rel)
 
     def test_keys_pointing_nowhere_are_found(self):
         keys = self.authorized_keys()
@@ -504,6 +622,7 @@ parser = argparse.ArgumentParser()
 for name in ("defaults-file", "database", "source-kind", "source-id", "source-name", "source-version",
              "profile", "attachments-dir", "config-root", "out"):
     parser.add_argument("--" + name)
+parser.add_argument("--config-allow", action="append", default=[])
 parser.add_argument("--synthetic", action="store_true")
 args = parser.parse_args()
 
@@ -587,6 +706,7 @@ class ServeTestCase(unittest.TestCase):
         self.admin("init", f"--user={ME}", f"--spool-dir={self.spool}")
         self.admin("source", "set", CODE, "--engine=mysql", "--database=shop", "--db-user=raw_reader",
                    f"--attachments-dir={self.att}", f"--config-root={self.cfg}",
+                   "--config-file=sub/app.json", "--config-file=-dash.json",
                    "--name=Test shop", "--version=1.2", "--synthetic", stdin="s3cret\n")
         self.admin("source", "set", OTHER, "--engine=mysql", "--database=other", "--db-user=u", stdin="x\n")
         self.admin("allow", CODE, CLIENT)
@@ -668,12 +788,13 @@ class ServeRequestTest(ServeTestCase):
             "packers": {"mysql": "9.9.9"},
             "client": CLIENT,
             "sources": [{
-                "code": CODE, "name": "Test shop", "synthetic": True, "hasAttachments": True, "hasConfig": True,
+                "code": CODE, "name": "Test shop", "synthetic": True, "hasAttachments": True,
+                "configFiles": ["sub/app.json", "-dash.json"],
             }],
         })
         other = json.loads(self.serve("hello", client="other-server").stdout)
         self.assertEqual(other["sources"], [{
-            "code": OTHER, "name": None, "synthetic": False, "hasAttachments": False, "hasConfig": False,
+            "code": OTHER, "name": None, "synthetic": False, "hasAttachments": False, "configFiles": [],
         }])
         self.assertEqual(json.loads(self.serve("hello", client="stranger").stdout)["sources"], [])
 
@@ -721,8 +842,10 @@ class ServePackTest(ServeTestCase):
         self.assertEqual((got["source_kind"], got["source_id"]), ("testSystem", "11111111111111"))
         self.assertEqual((got["source_name"], got["source_version"]), ("Test shop", "1.2"))
         self.assertEqual(got["attachments_dir"], str(self.att))
-        # Profil žádné konfigurační soubory nechce — kořen konfigurace se nepředává.
+        # Profil žádné konfigurační soubory nechce — kořen konfigurace ani
+        # povolené soubory se nepředávají.
         self.assertIsNone(got["config_root"])
+        self.assertEqual(got["config_allow"], [])
         self.assertTrue(got["synthetic"])
         self.assertEqual(got["out"], str(package))
         self.assertEqual(got["profileContent"], PROFILE)
@@ -744,19 +867,31 @@ class ServePackTest(ServeTestCase):
         package = self.spool / code / json.loads(result.stdout)["package"]
         return json.loads((package / "manifest.json").read_text())
 
-    def test_config_root_is_passed_only_to_a_profile_with_config_files(self):
+    def test_config_root_and_the_allowed_files_go_only_to_a_profile_with_config_files(self):
         got = self.manifest_of(self.pack(CONFIG_PROFILE))
         self.assertEqual(got["config_root"], str(self.cfg))
+        # Povolené soubory jsou z registru, ne z profilu — i cesta s pomlčkou na začátku.
+        self.assertEqual(got["config_allow"], ["sub/app.json", "-dash.json"])
         self.assertEqual(got["profileContent"], CONFIG_PROFILE)
 
         got = self.manifest_of(self.pack({**PROFILE, "configFiles": []}))
         self.assertIsNone(got["config_root"])
+        self.assertEqual(got["config_allow"], [])
 
-    def test_source_without_a_config_root_gets_none(self):
-        # Balič pak soubory profilu zapíše jako chybějící.
+    def test_profile_cannot_widen_what_the_registry_allows(self):
+        # Profil jmenuje soubor, který registr nepovoluje: balič dostane jen
+        # seznam z registru, rozhodne podle něj.
+        greedy = {**PROFILE, "configFiles": ["sub/app.json", "config/config.json"]}
+        got = self.manifest_of(self.pack(greedy))
+        self.assertEqual(got["config_allow"], ["sub/app.json", "-dash.json"])
+        self.assertNotIn("config/config.json", got["config_allow"])
+
+    def test_source_without_config_gets_neither_the_root_nor_the_allowed_files(self):
+        # Balič pak soubory profilu zapíše jako chybějící (`notProvided`).
         self.admin("allow", OTHER, CLIENT)
         got = self.manifest_of(self.serve(f"pack {OTHER}", stdin=json.dumps(CONFIG_PROFILE).encode()), OTHER)
         self.assertIsNone(got["config_root"])
+        self.assertEqual(got["config_allow"], [])
 
     def test_invalid_profiles_are_refused(self):
         for profile, expected in (

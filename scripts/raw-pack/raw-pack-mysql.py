@@ -23,8 +23,14 @@ jde jen jejich seznam (cesta, velikost), soubory se pak synchronizují zvlášť
 Konfigurační soubory (`configFiles` profilu, D74) se KOPÍRUJÍ beze změny
 z adresáře `--config-root` do `config/<cesta>`: jen běžné soubory do 1 MB,
 žádné symlinky. Soubor, který na zdroji není, se jen zapíše do manifestu jako
-chybějící. Tajemství se v nich nemažou — profil smí jmenovat jen soubory bez
-tajemství.
+chybějící (`reason: absent`). Tajemství se v nich nemažou — profil smí
+jmenovat jen soubory bez tajemství.
+
+Co smí ze zdroje ven, říká strana zdroje: s aspoň jedním `--config-allow`
+balič zkopíruje jen soubory profilu, které v seznamu jsou; ostatní zapíše
+jako chybějící (`reason: notProvided`) a neotevře je. Přepínač předává brána
+`shpd-raw-export` z registru zdroje. Bez něj (ruční balení, profil i kořen
+dává člověk) jsou povolené všechny soubory profilu.
 
 Sloupce s tajemstvím (`redactColumns` profilu, D39) balič z dumpu NEMAŽE —
 `mysqldump` sloupec vynechat neumí. Zapíše je do manifestu a vynuluje je až
@@ -61,6 +67,9 @@ MANIFEST_FILE = "manifest.json"
 CONFIG_DIR = "config"
 CONFIG_MAX_FILES = 20
 CONFIG_MAX_BYTES = 1 << 20
+# Důvod chybějícího konfiguračního souboru v manifestu.
+REASON_ABSENT = "absent"  # soubor na zdroji neexistuje
+REASON_NOT_PROVIDED = "notProvided"  # zdroj ho neposkytuje (není povolený, nebo chybí kořen)
 DUMP_END_MARKER = b"-- Dump completed"
 
 KIND_RE = re.compile(r"^[a-z][A-Za-z0-9]{1,30}$")
@@ -100,7 +109,7 @@ def load_profile(path: str) -> dict:
             raise PackError(f"profile: '{key}' must be a list of non-empty strings")
         profile[key] = value
     profile["redactColumns"] = parse_redact_columns(data.get("redactColumns", {}))
-    profile["configFiles"] = parse_config_files(data.get("configFiles", []))
+    profile["configFiles"] = parse_config_paths(data.get("configFiles", []), "profile: 'configFiles'")
     return profile
 
 
@@ -129,21 +138,22 @@ def is_plain_relative_path(path: str) -> bool:
     return all(segment not in ("", ".", "..") for segment in path.split("/"))
 
 
-def parse_config_files(value: object) -> list[str]:
-    """`configFiles`: cesty konfiguračních souborů zdroje relativně ke
-    `--config-root` (D74) — vyjmenované, nejvýš 20, každá nejvýš jednou."""
+def parse_config_paths(value: object, what: str) -> list[str]:
+    """Seznam cest konfiguračních souborů zdroje relativně ke
+    `--config-root` (D74) — vyjmenované, nejvýš 20, každá nejvýš jednou.
+    Stejná pravidla pro `configFiles` profilu i pro `--config-allow`."""
     if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
-        raise PackError("profile: 'configFiles' must be a list of relative paths")
+        raise PackError(f"{what} must be a list of relative paths")
     if len(value) > CONFIG_MAX_FILES:
-        raise PackError(f"profile: 'configFiles' names {len(value)} files — at most {CONFIG_MAX_FILES} are allowed")
+        raise PackError(f"{what} names {len(value)} files — at most {CONFIG_MAX_FILES} are allowed")
     for path in value:
         if not is_plain_relative_path(path):
             raise PackError(
-                f"profile: 'configFiles' path '{path}' must be a relative path "
+                f"{what} path '{path}' must be a relative path "
                 "without '..', wildcards and backslashes"
             )
     if len(set(value)) != len(value):
-        raise PackError("profile: 'configFiles' names a file twice")
+        raise PackError(f"{what} names a file twice")
     return list(value)
 
 
@@ -512,28 +522,43 @@ def read_config_file(real_root: str, rel: str) -> bytes | None:
     return b"".join(chunks)
 
 
-def copy_config_files(root: str | None, files: list[str], target: Path) -> tuple[list[dict], list[str]]:
+def missing_entry(rel: str, reason: str) -> dict:
+    return {"path": rel, "missing": True, "reason": reason}
+
+
+def copy_config_files(
+    root: str | None, files: list[str], target: Path, allow: list[str] | None = None,
+) -> tuple[list[dict], list[str]]:
     """Zkopíruje konfigurační soubory z `root` do `target/<cesta>` beze
     změny a vrátí (položky manifestu, varování). Velikost a otisk jsou
-    z bajtů, které se opravdu zapsaly. Bez kořene konfigurace jsou všechny
-    soubory chybějící — stejný profil slouží i zdrojům, které ho nemají."""
+    z bajtů, které se opravdu zapsaly.
+
+    Chybějící položka nese důvod: `absent` = soubor na zdroji není,
+    `notProvided` = zdroj ho neposkytuje. Bez kořene konfigurace neposkytuje
+    žádný — stejný profil slouží i zdrojům, které ho nemají. S neprázdným
+    `allow` poskytuje jen soubory ze seznamu; ostatní se ani neotevřou."""
     if not files:
         return [], []
     if root is None:
         return (
-            [{"path": rel, "missing": True} for rel in files],
+            [missing_entry(rel, REASON_NOT_PROVIDED) for rel in files],
             [f"the profile names {len(files)} config files but --config-root was not given — recorded as missing"],
         )
     if not os.path.isdir(root):
         raise PackError(f"--config-root: '{root}' is not a directory")
 
+    allowed = set(allow) if allow else None
     real_root = os.path.realpath(root)
     entries: list[dict] = []
     warnings: list[str] = []
     for rel in files:
+        if allowed is not None and rel not in allowed:
+            entries.append(missing_entry(rel, REASON_NOT_PROVIDED))
+            warnings.append(f"config file '{rel}' is not provided by the source — recorded as missing")
+            continue
         data = read_config_file(real_root, rel)
         if data is None:
-            entries.append({"path": rel, "missing": True})
+            entries.append(missing_entry(rel, REASON_ABSENT))
             warnings.append(f"config file '{rel}' does not exist — recorded as missing")
             continue
         destination = target.joinpath(*rel.split("/"))
@@ -566,6 +591,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--profile", required=True, help="profile JSON: which tables to leave out")
     parser.add_argument("--attachments-dir", help="root of attachments; only their list goes into the package")
     parser.add_argument("--config-root", help="absolute root of the source's config files named by the profile")
+    parser.add_argument(
+        "--config-allow", action="append", default=[], metavar="PATH",
+        help="config file the source provides, relative to --config-root (repeatable); "
+             "with at least one, the other files of the profile are recorded as missing",
+    )
     parser.add_argument("--out", required=True, help="package directory to create (must not exist)")
     parser.add_argument("--synthetic", action="store_true", help="the data is generated test data, not real")
     return parser.parse_args(argv)
@@ -583,6 +613,7 @@ def check_args(args: argparse.Namespace) -> None:
             raise PackError("--config-root: expected an absolute path without '..'")
         if not os.path.isdir(args.config_root):
             raise PackError(f"--config-root: '{args.config_root}' is not a directory")
+    parse_config_paths(args.config_allow, "--config-allow:")
 
     try:
         st = os.stat(args.defaults_file)
@@ -627,7 +658,7 @@ def pack(args: argparse.Namespace) -> None:
         if profile["configFiles"]:
             print(f"Copying {len(profile['configFiles'])} config files…")
             config_entries, config_warnings = copy_config_files(
-                args.config_root, profile["configFiles"], out / CONFIG_DIR,
+                args.config_root, profile["configFiles"], out / CONFIG_DIR, args.config_allow,
             )
 
         snapshot_at = datetime.datetime.now().astimezone().replace(microsecond=0)
@@ -690,8 +721,12 @@ def pack(args: argparse.Namespace) -> None:
     if "attachments" in manifest:
         print(f"Attachments:  {manifest['attachments']['files']} files, {manifest['attachments']['bytes']} bytes (list only)")
     if "configFiles" in manifest:
-        missing = sum(1 for entry in config_entries if entry.get("missing"))
-        print(f"Config:       {len(config_entries) - missing} files copied, {missing} missing")
+        absent = sum(1 for entry in config_entries if entry.get("reason") == REASON_ABSENT)
+        not_provided = sum(1 for entry in config_entries if entry.get("reason") == REASON_NOT_PROVIDED)
+        print(
+            f"Config:       {len(config_entries) - absent - not_provided} files copied, "
+            f"{absent} not on the source, {not_provided} not provided by the source"
+        )
 
     if non_transactional:
         warn(

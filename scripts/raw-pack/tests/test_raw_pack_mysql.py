@@ -311,8 +311,10 @@ class ConfigFilesTest(unittest.TestCase):
         self.outside.write_bytes(b'{"secret": true}')
         self.target = base / "pkg" / "config"
 
-    def copy(self, files: list[str], root: str | None = "") -> tuple[list[dict], list[str]]:
-        return pack.copy_config_files(str(self.root) if root == "" else root, files, self.target)
+    def copy(
+        self, files: list[str], root: str | None = "", allow: list[str] | None = None,
+    ) -> tuple[list[dict], list[str]]:
+        return pack.copy_config_files(str(self.root) if root == "" else root, files, self.target, allow)
 
     def stored(self) -> list[str]:
         return sorted(str(p.relative_to(self.target)) for p in self.target.rglob("*") if p.is_file())
@@ -331,9 +333,9 @@ class ConfigFilesTest(unittest.TestCase):
         # Chybí soubor, adresář i soubor „pod souborem“.
         entries, warnings = self.copy(["config/app.json", "config/gone.json", "nowhere/x.json", "plain.txt/x.json"])
         self.assertEqual(entries[1:], [
-            {"path": "config/gone.json", "missing": True},
-            {"path": "nowhere/x.json", "missing": True},
-            {"path": "plain.txt/x.json", "missing": True},
+            {"path": "config/gone.json", "missing": True, "reason": "absent"},
+            {"path": "nowhere/x.json", "missing": True, "reason": "absent"},
+            {"path": "plain.txt/x.json", "missing": True, "reason": "absent"},
         ])
         self.assertEqual(len(warnings), 3)
         self.assertIn("'config/gone.json' does not exist", warnings[0])
@@ -341,10 +343,53 @@ class ConfigFilesTest(unittest.TestCase):
 
     def test_no_config_root_records_every_file_as_missing(self):
         entries, warnings = self.copy(["config/app.json", "plain.txt"], root=None)
-        self.assertEqual(entries, [{"path": "config/app.json", "missing": True}, {"path": "plain.txt", "missing": True}])
+        self.assertEqual(entries, [
+            {"path": "config/app.json", "missing": True, "reason": "notProvided"},
+            {"path": "plain.txt", "missing": True, "reason": "notProvided"},
+        ])
         self.assertEqual(len(warnings), 1)
         self.assertIn("--config-root was not given", warnings[0])
         self.assertFalse(self.target.exists())
+        # Seznam povolených bez kořene nic nemění — zdroj neposkytuje nic.
+        entries, _ = self.copy(["config/app.json"], root=None, allow=["config/app.json"])
+        self.assertEqual(entries, [{"path": "config/app.json", "missing": True, "reason": "notProvided"}])
+
+    def test_allow_list_lets_through_only_the_listed_files(self):
+        secret = b'{"dbPassword": "TOP-SECRET-MARK"}'
+        (self.root / "config" / "config.json").write_bytes(secret)
+        entries, warnings = self.copy(
+            ["config/app.json", "config/config.json", "plain.txt"], allow=["config/app.json", "not/in/profile.json"],
+        )
+        self.assertEqual(entries, [
+            {"path": "config/app.json", "size": len(self.content), "sha256": hashlib.sha256(self.content).hexdigest()},
+            {"path": "config/config.json", "missing": True, "reason": "notProvided"},
+            {"path": "plain.txt", "missing": True, "reason": "notProvided"},
+        ])
+        self.assertEqual(len(warnings), 2)
+        self.assertIn("'config/config.json' is not provided by the source", warnings[0])
+        # Do balíku jde jen povolený soubor; obsah nepovoleného nikde není.
+        self.assertEqual(self.stored(), ["config/app.json"])
+        self.assertNotIn(b"TOP-SECRET-MARK", (self.target / "config" / "app.json").read_bytes())
+        self.assertNotIn("TOP-SECRET-MARK", json.dumps(entries) + "".join(warnings))
+
+    def test_file_that_is_not_allowed_is_never_opened(self):
+        # Symlink by balení shodil — nepovolený se ale ani nečte.
+        os.symlink(self.outside, self.root / "config" / "link.json")
+        (self.root / "big.json").write_bytes(b"x" * (pack.CONFIG_MAX_BYTES + 1))
+        entries, _ = self.copy(["config/link.json", "big.json", "config/app.json"], allow=["config/app.json"])
+        self.assertEqual([entry.get("reason") for entry in entries], ["notProvided", "notProvided", None])
+        self.assertEqual(self.stored(), ["config/app.json"])
+
+    def test_allowed_file_that_does_not_exist_is_absent(self):
+        entries, warnings = self.copy(["config/gone.json"], allow=["config/gone.json"])
+        self.assertEqual(entries, [{"path": "config/gone.json", "missing": True, "reason": "absent"}])
+        self.assertIn("does not exist", warnings[0])
+
+    def test_without_an_allow_list_every_file_of_the_profile_is_allowed(self):
+        for allow in (None, []):
+            entries, warnings = self.copy(["config/app.json", "plain.txt"], allow=allow)
+            self.assertEqual([entry["path"] for entry in entries if "missing" not in entry], ["config/app.json", "plain.txt"])
+            self.assertEqual(warnings, [])
 
     def test_nothing_to_copy(self):
         self.assertEqual(self.copy([], root=None), ([], []))
@@ -413,6 +458,7 @@ class ArgumentsTest(unittest.TestCase):
         values = {
             "defaults_file": str(self.cnf), "database": "shop", "source_kind": "testSystem",
             "source_id": "11111111111111", "out": str(Path(self.tmp.name) / "pkg"), "config_root": None,
+            "config_allow": [],
         }
         values.update(overrides)
         return pack.argparse.Namespace(**values)
@@ -433,6 +479,24 @@ class ArgumentsTest(unittest.TestCase):
         for root in ("relative/dir", self.tmp.name + "/../x", str(self.cnf), self.tmp.name + "/gone"):
             with self.assertRaises(pack.PackError, msg=root):
                 pack.check_args(self.args(config_root=root))
+
+    def test_config_allow_follows_the_rules_of_profile_paths(self):
+        pack.check_args(self.args(config_allow=["config/app.json", "deep/er/file name.cfg", "-dash.json"]))
+        pack.check_args(self.args(config_allow=[f"f{i}.json" for i in range(pack.CONFIG_MAX_FILES)]))
+        for allow in (
+            ["/etc/passwd"], ["../secrets.json"], ["config/../x.json"], ["./a.json"], ["config//a.json"], ["config/"],
+            ["config\\a.json"], ["config/*.json"], ["a?.json"], ["[ab].json"], ["a\nb.json"], [""],
+            ["a.json", "a.json"], [f"f{i}.json" for i in range(pack.CONFIG_MAX_FILES + 1)],
+        ):
+            with self.assertRaisesRegex(pack.PackError, "--config-allow", msg=repr(allow)):
+                pack.check_args(self.args(config_allow=allow))
+
+    def test_config_allow_is_repeatable_on_the_command_line(self):
+        argv = ["--defaults-file", "x", "--database", "d", "--source-kind", "k", "--source-id", "1",
+                "--profile", "p", "--out", "o"]
+        self.assertEqual(pack.parse_args(argv).config_allow, [])
+        args = pack.parse_args(argv + ["--config-allow=config/a.json", "--config-allow=-b.json"])
+        self.assertEqual(args.config_allow, ["config/a.json", "-b.json"])
 
     def test_existing_output_is_refused(self):
         with self.assertRaises(pack.PackError):

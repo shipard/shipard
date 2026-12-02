@@ -17,7 +17,8 @@ Správní příkazy (root):
     shpd-raw-export.py init --user=shpd
     echo "$HESLO" | shpd-raw-export.py source set oldShipard-11111111111111 \\
         --engine=mysql --database=shop --db-user=raw_reader \\
-        --attachments-dir=/var/www/shop/att --config-root=/var/www/shop
+        --attachments-dir=/var/www/shop/att \\
+        --config-root=/var/www/shop --config-file=config/appOptions.core.json
     shpd-raw-export.py allow oldShipard-11111111111111 shpd-dev-1
     shpd-raw-export.py key add shpd-dev-1 < id_ed25519.pub
     shpd-raw-export.py check
@@ -85,7 +86,12 @@ ID_RE = re.compile(r"^[A-Za-z0-9-]{1,40}$")
 CLIENT_RE = re.compile(r"^[a-z0-9][a-z0-9.-]{0,62}$")
 USER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]{0,31}$")
 
-SOURCE_KEYS = ("engine", "database", "attachmentsDir", "configRoot", "name", "version", "synthetic", "clients")
+SOURCE_KEYS = (
+    "engine", "database", "attachmentsDir", "configRoot", "configFiles", "name", "version", "synthetic", "clients",
+)
+# Stejné meze jako v baliči (`CONFIG_MAX_FILES`, `CONFIG_MAX_BYTES`).
+CONFIG_MAX_FILES = 20
+CONFIG_MAX_BYTES = 1 << 20
 
 # Interpret ve vynuceném příkazu. `-I` = izolovaný režim: bez proměnných
 # `PYTHON*` a bez adresáře skriptu a uživatele v `sys.path`.
@@ -174,6 +180,32 @@ def is_clean_abs_path(value: object) -> bool:
     return is_plain_text(value) and os.path.isabs(value) and ".." not in value.split("/")
 
 
+def is_plain_relative_path(path: str) -> bool:
+    """Relativní cesta se segmenty oddělenými `/`: bez `..`, `.`, prázdných
+    segmentů, zpětného lomítka, řídicích znaků a zástupných znaků. Stejné
+    pravidlo jako v baliči — skripty se kopírují každý zvlášť, proto kopie."""
+    if path == "" or path.startswith("/"):
+        return False
+    if any(ch in "\\*?[" or ord(ch) < 0x20 or ord(ch) == 0x7F for ch in path):
+        return False
+    return all(segment not in ("", ".", "..") for segment in path.split("/"))
+
+
+def config_files_problem(value: object) -> str | None:
+    """Co je špatně na seznamu povolených konfiguračních souborů zdroje
+    (cesty relativně ke kořeni konfigurace), nebo `None`."""
+    if not isinstance(value, list) or not value or not all(isinstance(v, str) for v in value):
+        return "must be a non-empty list of relative paths"
+    if len(value) > CONFIG_MAX_FILES:
+        return f"names {len(value)} files — at most {CONFIG_MAX_FILES} are allowed"
+    for path in value:
+        if not is_plain_relative_path(path):
+            return f"path {json.dumps(path)} must be a relative path without '..', wildcards and backslashes"
+    if len(set(value)) != len(value):
+        return "names a file twice"
+    return None
+
+
 # ── Registr ──────────────────────────────────────────────────────────────
 
 
@@ -228,6 +260,14 @@ def registry_problems(data: object) -> list[str]:
         for key in ("attachmentsDir", "configRoot"):
             if key in record and not is_clean_abs_path(record[key]):
                 problems.append(f"{where}: '{key}' must be an absolute path")
+        # O tom, co smí ze zdroje ven, rozhoduje registr — kořen bez seznamu
+        # povolených souborů (a naopak) nedává smysl (D74).
+        if ("configRoot" in record) != ("configFiles" in record):
+            problems.append(f"{where}: 'configRoot' and 'configFiles' go together — both or neither")
+        if "configFiles" in record:
+            problem = config_files_problem(record["configFiles"])
+            if problem is not None:
+                problems.append(f"{where}: 'configFiles' {problem}")
         for key in ("name", "version"):
             if key in record and not is_plain_text(record[key]):
                 problems.append(f"{where}: '{key}' must be a non-empty string")
@@ -437,6 +477,15 @@ def cmd_source_set(args: argparse.Namespace) -> int:
     for option, value in (("--attachments-dir", args.attachments_dir), ("--config-root", args.config_root)):
         if value is not None and not is_clean_abs_path(value):
             raise GatewayError(f"{option}: expected an absolute path")
+    if (args.config_root is not None) != bool(args.config_file):
+        raise GatewayError(
+            "--config-root and --config-file go together — the root of the config files "
+            "and at least one file the source provides"
+        )
+    if args.config_file:
+        problem = config_files_problem(args.config_file)
+        if problem is not None:
+            raise GatewayError(f"--config-file: {problem}")
     for option, value in (("--name", args.name), ("--version", args.source_version)):
         if value is not None and not is_plain_text(value):
             raise GatewayError(f"{option}: expected a non-empty value without control characters")
@@ -450,6 +499,7 @@ def cmd_source_set(args: argparse.Namespace) -> int:
             record["attachmentsDir"] = args.attachments_dir
         if args.config_root is not None:
             record["configRoot"] = args.config_root
+            record["configFiles"] = list(args.config_file)
         if args.name is not None:
             record["name"] = args.name
         if args.source_version is not None:
@@ -469,6 +519,8 @@ def cmd_source_set(args: argparse.Namespace) -> int:
         write_registry(config_dir, registry)
 
     print(("Updated" if previous else "Added") + f" source {code} (database '{args.database}')")
+    if previous and "configRoot" in previous and "configRoot" not in record:
+        print("The source no longer provides config files — the record is replaced as a whole.")
     if not record["clients"]:
         print(f"No client may use it yet — run `allow {code} <client>`.")
     return 0
@@ -545,6 +597,7 @@ def cmd_list(args: argparse.Namespace) -> int:
         print(f"    database:    {record['database']}")
         print(f"    attachments: {record.get('attachmentsDir', '—')}")
         print(f"    config root: {record.get('configRoot', '—')}")
+        print(f"    config files: {', '.join(record.get('configFiles', [])) or '—'}")
         print(f"    clients:     {', '.join(record['clients']) or '—'}")
     return 0
 
@@ -736,6 +789,30 @@ def permission_findings(config_dir: str, registry: dict, pw: pwd.struct_passwd |
     return findings
 
 
+def config_file_finding(real_root: str, rel: str) -> str | None:
+    """Proč by povolený konfigurační soubor shodil balení, nebo `None`.
+    Stejná pravidla jako balič: symlink (i v cestě), jiný než běžný soubor
+    a soubor nad limit. Soubor, který na zdroji není, nálezem není — balení
+    ho zapíše jako chybějící."""
+    full = os.path.join(real_root, *rel.split("/"))
+    parent = os.path.dirname(full)
+    if os.path.realpath(parent) != parent:
+        return f"the config file '{rel}' leads through a symlink"
+    try:
+        st = os.lstat(full)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except OSError as e:
+        return f"the config file '{rel}' cannot be read: {e.strerror}"
+    if stat.S_ISLNK(st.st_mode):
+        return f"the config file '{rel}' is a symlink"
+    if not stat.S_ISREG(st.st_mode):
+        return f"the config file '{rel}' is not a regular file"
+    if st.st_size > CONFIG_MAX_BYTES:
+        return f"the config file '{rel}' is larger than {CONFIG_MAX_BYTES} bytes"
+    return None
+
+
 def cmd_check(args: argparse.Namespace) -> int:
     config_dir = config_dir_of(args)
     findings = []
@@ -790,6 +867,12 @@ def cmd_check(args: argparse.Namespace) -> int:
             directory = record.get("configRoot")
             if directory is not None and not os.path.isdir(directory):
                 findings.append(f"source {code}: the config root '{directory}' does not exist")
+            elif directory is not None:
+                real_root = os.path.realpath(directory)
+                for rel in record.get("configFiles", []):
+                    finding = config_file_finding(real_root, rel)
+                    if finding is not None:
+                        findings.append(f"source {code}: {finding} — packing a profile that names it would fail")
 
     if os.geteuid() != 0:
         print("Note: not running as root — owners are not checked.")
@@ -957,7 +1040,8 @@ def op_hello(call: Call, registry: dict, config_dir: str, client: str, words: li
             "name": record.get("name"),
             "synthetic": bool(record.get("synthetic", False)),
             "hasAttachments": "attachmentsDir" in record,
-            "hasConfig": "configRoot" in record,
+            # Soubory, které zdroj smí poskytnout — prázdné = žádnou konfiguraci.
+            "configFiles": list(record.get("configFiles", [])),
         }
         for code, record in sorted(registry["sources"].items())
         if client in record["clients"]
@@ -1110,9 +1194,14 @@ def op_pack(call: Call, registry: dict, config_dir: str, client: str, words: lis
         ]
         if "attachmentsDir" in record:
             argv += ["--attachments-dir", record["attachmentsDir"]]
-        # Kořen konfigurace jen pro profil, který nějaké soubory chce (D74).
-        if wants_config and "configRoot" in record:
+        # Kořen konfigurace jen pro profil, který nějaké soubory chce (D74),
+        # a vždy se seznamem souborů, které zdroj smí poskytnout: bez
+        # `--config-allow` by balič vzal cokoli, co profil klienta jmenuje.
+        # Tvar s `=` — cesta smí začínat pomlčkou.
+        allowed = record.get("configFiles", [])
+        if wants_config and "configRoot" in record and allowed:
             argv += ["--config-root", record["configRoot"]]
+            argv += [f"--config-allow={path}" for path in allowed]
         if "name" in record:
             argv += ["--source-name", record["name"]]
         if "version" in record:
@@ -1303,7 +1392,17 @@ def build_parser() -> argparse.ArgumentParser:
     source_set.add_argument("--db-user", required=True, help="database account (SELECT on the database is enough)")
     source_set.add_argument("--db-host", default="localhost", help="database host (default localhost)")
     source_set.add_argument("--attachments-dir", help="root of the attachments of the source")
-    source_set.add_argument("--config-root", help="root of the config files of the source (for 'configFiles' of the profile)")
+    source_set.add_argument(
+        "--config-root",
+        help="root of the config files of the source (for 'configFiles' of the profile); needs --config-file. "
+             "The record is replaced as a whole: without both options the source stops providing config files",
+    )
+    source_set.add_argument(
+        "--config-file", action="append", default=[], metavar="PATH",
+        help="config file the source may provide, relative to --config-root (repeatable, at most "
+             f"{CONFIG_MAX_FILES}); files of a profile that are not listed here never leave the source. "
+             "Repeat every one of them whenever you run `source set` again",
+    )
     source_set.add_argument("--name", help="human name of the source")
     source_set.add_argument("--version", dest="source_version", help="version of the source system")
     source_set.add_argument("--synthetic", action="store_true", help="the data is generated test data, not real")
