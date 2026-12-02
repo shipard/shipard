@@ -1,6 +1,6 @@
 # Task: Převod — Hotovo zamyká rozhodnutí, ne převod; Začít znovu postaví celý stav
 
-**Stav:** naplánováno — #185 D67, D72 (oprava z ověření etapy 3a)
+**Stav:** částečně — #185 D67, D72 (oprava z ověření etapy 3a); implementace hotová 2026-12-02, zbývá ověření na dev serveru (člověk)
 
 **Issue:** #185 (D67, D72, upřesnění 6 etapy 3 z 2026-12-02 a jeho oprava)
 
@@ -172,10 +172,37 @@ Dělá člověk na zdroji `54dw-o…`:
 
 ## Hotovo když
 
-- [ ] zamčená oblast s nevyrovnaným cílem je `lockedToConvert` a jde
+- [x] zamčená oblast s nevyrovnaným cílem je `lockedToConvert` a jde
   převést; rozhodnutí zůstávají zamčená
-- [ ] Převést vše převede celý plán po krocích jedním voláním
-- [ ] Začít znovu končí fází `convert` a cíl postaví z rozhodnutí
-- [ ] tab Kroky, viewer oblastí a Další krok ukazují nový stav
-- [ ] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
+- [x] Převést vše převede celý plán po krocích jedním voláním
+- [x] Začít znovu končí fází `convert` a cíl postaví z rozhodnutí
+- [x] tab Kroky, viewer oblastí a Další krok ukazují nový stav
+- [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
 - [ ] ověření na dev serveru (člověk)
+
+## Jak to dopadlo
+
+Rozhodnutí, která zadání nechávalo otevřená:
+
+- **`--dry-run` Převést vše** ukazuje jen kroky otevřené teď. Nic
+  nezapisuje, takže navazující kroky neotevře.
+- **Počet oblastí pro radu Převést vše** se bere z celého plánu, i z kroků,
+  které na převod předchozích teprve čekají.
+- **Stav `lockedToConvert`** má styl `edit` a název „Hotovo, k převedení“;
+  varuje v seznamu oblastí, v detailu oblasti a na tabu Kroky.
+- **Přeskočená nebo nepovedená obnova map** v Začít znovu fázi `convert`
+  vynechá a souhrn to řekne.
+
+Co se při práci ukázalo:
+
+- **Nový snímek umí hotovou oblast vrátit.** Obnova map po snímku může
+  zamčenou oblast posunout do `lockedToConvert` (hodnota ze snímku zmizela
+  → archivovat, konektor dodal jiné hodnoty → aktualizovat). Navazující
+  kroky pak čekají do Převést vše. Dřív zůstala `done` s cílem, který
+  rozhodnutím neodpovídal.
+- **Zamčená oblast jen s konflikty** je `lockedToConvert`, ale Převést se
+  u ní nenabízí (není co zapsat). Detail oblasti radí odemknout.
+- **Obnova map přepisuje `create_values`** schválených položek hodnotami
+  z konektoru — fáze `convert` proto zakládá podle aktuálního snímku.
+- **Ostatní zdroje dat potřebují `ds-upgrade`** kvůli novým katalogům
+  (stav, fáze, texty).

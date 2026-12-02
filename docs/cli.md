@@ -1258,7 +1258,7 @@ záměrně destruktivní vývojový/testovací nástroj. Výjimku mají dva zdro
   v jeho `config/main.json`,
 - **v režimu převodu** (`conversion`, #185 D72) — cíl převodu se staví ze
   zdroje, takže ho jde začít znovu; tentýž reset spouští z aplikace akce
-  **Začít znovu** ([`import-restart`](#import-restart-kód---jobid---yes)).
+  **Začít znovu** ([`import-restart`](#import-restart-kód---jobid---yes---no-convert)).
 
 Při uplatnění příkaz vypíše hlasitý warning s důvodem (`enableReset is set
 … resetting a PRODUCTION data source` / `Reset allowed by the conversion
@@ -2510,30 +2510,35 @@ rozhodnutí už nechce, a obnoví z archivu ty, které chce zpět. Řádky páru
 podle původu záznamu; záznamů bez původu se nedotkne. Totéž dělají akce
 **Převést** na oblasti a **Převést vše** na zdroji převodu.
 
-Bez `--area` převede všechny oblasti ve způsobu „ze zdroje“ v odemčených
-krocích, v pořadí plánu; hotové (zamčené) oblasti a kroky čekající na
-předchozí přeskočí. Každá oblast je jedna transakce: chyba validace
-kteréhokoli řádku vrátí celou oblast, ostatní oblasti běží dál. Konflikt
-(klíč drží cizí záznam) oblast nevrací — zapíše se zbytek. Druhý běh nad
-srovnaným cílem nic nezapisuje.
+Bez `--area` převede všechny oblasti ve způsobu „ze zdroje“ **po krocích**
+v pořadí plánu: po každém kroku přepočítá stav plánu, takže hotový krok
+otevře navazující a jeden běh postaví i celý zamčený plán (po Začít znovu
+bez fáze `convert`). Převádí i oblasti označené Hotovo — Hotovo zamyká
+rozhodnutí, ne převod; konflikt takové oblasti Převést nevyřeší a výpis
+poradí odemknout ji. Kroky za oblastí s nálezem zůstanou zamčené
+a nepřevedou se. Každá oblast je jedna transakce: chyba validace
+kteréhokoli řádku vrátí celou oblast, ostatní oblasti kroku běží dál.
+Konflikt (klíč drží cizí záznam) oblast nevrací — zapíše se zbytek. Druhý
+běh nad srovnaným cílem nic nezapisuje.
 
 | Opce | Význam |
 |------|--------|
 | `--area=<id>` | Jen jedna oblast plánu (`accounts`, `bankAccounts`, `costCenters`…); oblast, kterou převést nejde, končí chybou s důvodem |
-| `--dry-run` | Jen vypíše plán převodu (počty založit / aktualizovat / archivovat / obnovit / konflikty) a nic nezapíše |
+| `--dry-run` | Jen vypíše plán převodu (počty založit / aktualizovat / archivovat / obnovit / konflikty) a nic nezapíše — proto jen pro kroky otevřené teď; kroky, které otevře až převod předchozích, v něm nejsou |
 | `--json` | Výsledek po oblastech jako JSON |
 
 Zdroj musí být jediný otevřený zdroj převodu zdroje dat a nesmí pro něj
 běžet úloha. Exit 0 = hotovo bez nálezů, exit 1 = nález, vrácená nebo
 odmítnutá oblast.
 
-#### `import-restart <kód> [--job=<id>] [--yes]`
+#### `import-restart <kód> [--job=<id>] [--yes] [--no-convert]`
 
 Modul: `imports.core` (doplněk)
 
 ```bash
-shpd-ds import-restart oldShipard-11111111111111          # vypíše plán a zeptá se [y/N]
-shpd-ds import-restart oldShipard-11111111111111 --yes    # bez dotazu
+shpd-ds import-restart oldShipard-11111111111111               # vypíše plán a zeptá se [y/N]
+shpd-ds import-restart oldShipard-11111111111111 --yes         # bez dotazu
+shpd-ds import-restart oldShipard-11111111111111 --no-convert  # skončí obnovou map, cíl zůstane prázdný
 ```
 
 **Začít znovu** (#185 D72, [import-converter.md](import-converter.md) § 8):
@@ -2551,13 +2556,21 @@ režim končí exit 1 a úlohu nezaloží ani nepřevezme. Totéž spouští akc
    a systémové věci,
 3. **obnova map** zdroje jako po novém snímku. Zdroj bez aktivního snímku
    nebo konektoru ji přeskočí s poznámkou; nepovedená obnova úlohu neshodí
-   (varování v souhrnu, „Další krok“ nabídne Obnovit mapy).
+   (varování v souhrnu, „Další krok“ nabídne Obnovit mapy),
+4. **převod oblastí** (fáze `convert`) — totéž jako
+   [`import-convert`](#import-convert-kód---areaid---dry-run---json) bez
+   `--area`: z rozhodnutí oblastí znovu založí, co převod spravuje, krok za
+   krokem a i v oblastech označených Hotovo. Bez obnovených map se
+   přeskočí s větou v souhrnu. Nález převodu (konflikt, chyba validace)
+   úlohu neshodí — souhrn ho ohlásí varováním a „Další krok“ ukáže, kde to
+   vázne.
 
 Běh je **úloha v evidenci** (druh `restart`, [raw-layer.md](raw-layer.md)
 kap. 13.7): drží zámek zdroje převodu od převzetí po zápis výsledku, takže
 souběžně nejde načíst snímek; reset a upgrade běží navíc pod zámkem upgradu
 zdroje dat (cron rozpracovaný zdroj dat přeskočí). Výsledek `done` nese
-souhrn (počet smazaných tabulek, výsledek obnovy map). Selhání při mazání
+souhrn (počet smazaných tabulek, výsledek obnovy map a převod po oblastech:
+založeno, aktualizováno, archivováno, obnoveno, nálezy). Selhání při mazání
 nebo při upgradu nechá zdroj dat **neúplný** — úloha končí `failed`
 s hláškou a koncem výpisu; spusť Začít znovu ještě jednou, nebo `ds-upgrade`.
 
@@ -2565,8 +2578,9 @@ s hláškou a koncem výpisu; spusť Začít znovu ještě jednou, nebo `ds-upgr
 |------|--------|
 | `--job=<id>` | Převezme úlohu založenou akcí Začít znovu; bez dotazu (potvrdil ho dialog akce). Bez volby si běh založí vlastní úlohu s původem `cli` |
 | `--yes`, `-y` | Přeskočí potvrzovací dotaz běhu z konzole |
+| `--no-convert` | Vynechá fázi `convert` — cílové tabulky zůstanou prázdné, oblasti označené Hotovo ve stavu „Hotovo, k převedení“ a postaví je až Převést vše |
 
-Exit 0 = úloha `done` (i s varováním o mapách), exit 1 jinak — mimo režim
+Exit 0 = úloha `done` (i s varováním o mapách nebo o převodu), exit 1 jinak — mimo režim
 převodu, zamčený nebo neznámý zdroj, zdroj dat bez evidence úloh, běžící
 úloha zdroje nebo selhání. Odmítnutý dotaz končí `Aborted.` a exit 0, úloha
 nevznikne.
@@ -3934,7 +3948,7 @@ sudo shpd-ds ds-upgrade             # schéma a systémové věci; řádek [CONV
 sudo shpd-ds ds-module enable imports.core
 # 1. … spárovat zdroj, načíst snímek, rozhodnout mapy (import-converter.md) …
 # 2. začít znovu: z aplikace akcí Začít znovu na zdroji převodu, nebo
-sudo shpd-ds import-restart <kód>   # reset → ds-upgrade → obnova map; rozhodnutí a mapy zůstanou
+sudo shpd-ds import-restart <kód>   # reset → ds-upgrade → obnova map → převod oblastí z rozhodnutí
 # 3. po dokončení převodu režim ukončit
 sudo shpd-ds ds-conversion off
 sudo shpd-ds ds-upgrade             # doplní výchozí data, která chybí

@@ -890,11 +890,15 @@ druhy úloh (`imports.core.jobKinds`, `Job::KINDS`):
 | Druh | Režimy | Fáze | Příkaz |
 |------|--------|------|--------|
 | `fetch` — Načtení snímku | `snapshot`, `attachments` | `check`, `package`, `load`, `attachments`, `attachmentsCheck`, `maps` | `raw-fetch <kód> --job=<id> [--att]` |
-| `restart` — Začít znovu (D72) | `all` | `reset`, `upgrade`, `maps` | `import-restart <kód> --job=<id>` |
+| `restart` — Začít znovu (D72) | `all` | `reset`, `upgrade`, `maps`, `convert` | `import-restart <kód> --job=<id>` |
 
-Začít znovu resetuje zdroj dat v režimu převodu, pustí `ds-upgrade`
-a obnoví mapy ([import-converter.md](import-converter.md) § 8). Výsledek
-`done` nese souhrn v hlášce (počet smazaných tabulek, výsledek obnovy map);
+Začít znovu resetuje zdroj dat v režimu převodu, pustí `ds-upgrade`,
+obnoví mapy a fází `convert` znovu založí z rozhodnutí oblastí, co převod
+spravuje ([import-converter.md](import-converter.md) § 8). Výsledek
+`done` nese souhrn v hlášce (počet smazaných tabulek, výsledek obnovy map
+a převod po oblastech — založeno, aktualizováno, archivováno, obnoveno,
+nálezy; nález převodu je varování, ne selhání úlohy). Z konzole fázi
+`convert` vynechá `--no-convert`;
 sloupce `snapshot` a `att_state` jsou jen pro načtení snímku. Další druhy
 přidá přestavba a náhled (D37).
 

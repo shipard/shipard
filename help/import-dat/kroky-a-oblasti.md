@@ -1,7 +1,7 @@
 ---
 title: Kroky a oblasti převodu
 summary: Jak projít převod z jiného systému krok za krokem — u každé oblasti zvolit způsob plnění, rozhodnout položky mapy, akcí Převést založit záznamy ve zdroji dat a oblast označit jako hotovou; co dělat s konfliktem, s novými hodnotami po novém snímku a jak oblast odemknout.
-keywords: [kroky převodu, oblasti převodu, plán převodu, další krok, způsob oblasti, zvolit způsob, ze zdroje, ručně, nepřevádí se, nerozhodnuto, převést, převést znovu, převést vše, hotovo, označit hotovo, odemknout oblast, zamčená oblast, oblast je označená jako hotová, položky jen ke čtení, k rozhodnutí, k převedení, připraveno, neaktuální mapa, čeká na předchozí kroky, založit, aktualizovat, archivovat, obnovit, konflikty, klíč drží jiný záznam, nové hodnoty ve snímku, úvodní nastavení, účetní rozvrh, číselníky, fiskální roky, účty, bankovní účty, střediska, založit v cíli, záznam se nezaložil, import dat, převod dat, převod z jiného systému, zdroje převodu, položky map]
+keywords: [kroky převodu, oblasti převodu, plán převodu, další krok, způsob oblasti, zvolit způsob, ze zdroje, ručně, nepřevádí se, nerozhodnuto, převést, převést znovu, převést vše, hotovo, označit hotovo, odemknout oblast, zamčená oblast, oblast je označená jako hotová, položky jen ke čtení, k rozhodnutí, k převedení, hotovo k převedení, hotová oblast k převedení, záznamy neodpovídají rozhodnutím, připraveno, neaktuální mapa, čeká na předchozí kroky, založit, aktualizovat, archivovat, obnovit, konflikty, klíč drží jiný záznam, nové hodnoty ve snímku, úvodní nastavení, účetní rozvrh, číselníky, fiskální roky, účty, bankovní účty, střediska, založit v cíli, záznam se nezaložil, import dat, převod dat, převod z jiného systému, zdroje převodu, položky map]
 related: [import-dat/nacteni-snimku.md, import-dat/prevodni-mustek.md, import-dat/zacit-znovu.md, co-shipard-umi.md, co-dnes-nejde.md, doplnky.md]
 modules: [imports.core]
 ---
@@ -63,6 +63,8 @@ Kroky a stav jejich oblastí vidíš v detailu zdroje převodu v záložce
    Víc oblastí najednou převedeš v detailu zdroje akcí **Převést vše**.
 5. **Označ oblast jako hotovou.** Oblast ve stavu **Připraveno** má
    tlačítko **Hotovo**. Zamkne způsob oblasti i rozhodnutí její mapy.
+   Zamyká rozhodnutí, ne převod — záznamy podle nich jde založit znovu,
+   i když je oblast hotová.
 6. Pokračuj další oblastí. Až jsou hotové všechny, **Další krok** napíše
    **Plán převodu je hotový**.
 
@@ -74,12 +76,14 @@ Kroky a stav jejich oblastí vidíš v detailu zdroje převodu v záložce
 | **Neaktuální mapa** | V detailu zdroje spusť **Obnovit mapy** |
 | **K rozhodnutí** | Rozhodni položky mapy |
 | **K převedení** | Spusť **Převést** |
+| **Hotovo, k převedení** | Oblast je hotová, ale její záznamy ve zdroji dat chybí nebo neodpovídají rozhodnutím — spusť **Převést**, nebo v detailu zdroje **Převést vše** |
 | **Připraveno** | Označ jako **Hotovo** |
-| **Hotovo** | Nic — oblast je zamčená |
+| **Hotovo** | Nic — rozhodnutí jsou zamčená a záznamy jim odpovídají |
 
 Krok má stav své nejméně hotové oblasti. Krok **Čeká na předchozí kroky**,
 dokud nejsou hotové všechny oblasti kroků před ním — jeho oblasti zatím
-nejde převést ani označit jako hotové.
+nejde převést ani označit jako hotové. Hotová je oblast, která je označená
+jako **Hotovo** a zároveň převedená.
 
 ## Na co narazíš
 
@@ -97,9 +101,24 @@ nezaložil: položku převeď na něj, nebo ten záznam smaž. Oblast zůstává
 **K převedení**, dokud konflikty nevyřešíš.
 
 **Tlačítko Převést není vidět.** Nabízí se, jen když je co zapsat, oblast
-se plní **Ze zdroje**, není hotová, její krok nečeká na předchozí a mapa
-je aktuální. Na zdroji převodu taky nesmí běžet úloha (načítání snímku,
+se plní **Ze zdroje**, její krok nečeká na předchozí a mapa je aktuální.
+U oblasti označené jako hotová ho uvidíš jen ve stavu **Hotovo,
+k převedení**. Na zdroji převodu taky nesmí běžet úloha (načítání snímku,
 Začít znovu).
+
+**Hotová oblast má stav Hotovo, k převedení.** Rozhodnutí oblasti jsou
+zamčená, ale záznamy ve zdroji dat jim neodpovídají — typicky po
+[Začít znovu](zacit-znovu.md), které skončilo bez převodu, nebo po novém
+snímku, který změnil hodnoty zdroje. Spusť **Převést**; oblast kvůli tomu
+odemykat nemusíš a rozhodnutí se nezmění. Je-li takových oblastí víc,
+**Další krok** napíše **Převést vše** a akce **Převést vše** v detailu
+zdroje je postaví jednu po druhé, krok za krokem. Navazující kroky do té
+doby čekají.
+
+**Hotová oblast má konflikt.** Převést ho nevyřeší a oblast zůstane
+**Hotovo, k převedení**. Oblast **Odemkni**, položce změň rozhodnutí (nebo
+smaž záznam, který klíč drží), spusť **Převést** a označ ji znovu jako
+hotovou.
 
 **Tlačítko Hotovo není vidět.** Oblast není ve stavu **Připraveno** —
 nejdřív zvol způsob, rozhodni položky a převeď ji.

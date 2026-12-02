@@ -357,13 +357,12 @@ sám tlačítkem **Načíst nový snímek** (viz
 [Načtení nového snímku zdroje](import-dat/nacteni-snimku.md)); u zdroje bez
 napojení ho načítá správce serveru z příkazové řádky.
 
-**Po Začít znovu se záznamy nezaloží samy.** Tlačítko **Začít znovu**
-smaže data zdroje dat a rozhodnutí v mapách i stav oblastí nechá (viz
-[Začít převod znovu](import-dat/zacit-znovu.md)). Záznamy oblastí plněných
-ze zdroje založíš znovu akcí **Převést** — oblast označenou jako hotovou
-nejdřív odemkni. Záznamy, které jsi založil ručně, a cíle, na které
-položky map jen ukazovaly, zpátky nevzniknou; seznam **Položky map** takový
-cíl ukazuje červeně. Zdroj dat po akci nemá ani jednotky, číselné řady
+**Po Začít znovu se nezaloží samo všechno.** Tlačítko **Začít znovu**
+smaže data zdroje dat, rozhodnutí v mapách i stav oblastí nechá a záznamy
+oblastí plněných ze zdroje podle nich na konci samo znovu založí (viz
+[Začít převod znovu](import-dat/zacit-znovu.md)). Záznamy, které jsi
+založil ručně, a cíle, na které položky map jen ukazovaly, zpátky
+nevzniknou; seznam **Položky map** takový cíl ukazuje červeně. Zdroj dat po akci nemá ani jednotky, číselné řady
 a saldokonta; jejich založení převodem přijde později. Převod se nedá
 z aplikace ani ukončit — režim převodu zapíná a vypíná správce serveru.
 

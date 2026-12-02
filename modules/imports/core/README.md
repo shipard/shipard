@@ -17,7 +17,7 @@
 - **plán kroků, oblasti a Převést** (D66–D68, D72, D75) — převod jde po
   krocích s oblastmi; schválení položky mapy jen rozhoduje, do cíle
   zapisuje akce **Převést**, která ho opakovaně srovná s rozhodnutími,
-  a hotovou oblast zamyká **Hotovo**,
+  a rozhodnutí hotové oblasti zamyká **Hotovo** — převést ji jde dál,
 - **původ záznamu** (D70, D71) — záznam založený převodníkem nese
   `source_kind` = `import.<druh zdroje>` a `source_ref` = klíč ve zdroji;
   v detailu má štítek **Převzato převodem**,
@@ -95,8 +95,9 @@ odmítne `RawRegistry::createSource()` (`Raw\SourceLimitReached`).
 
 **Tabulky nastavení při přestavbě.** Záznam, který založila akce
 **Převést**, nese původ (`source_kind`, `source_ref`) a patří převodníku;
-záznam bez původu patří lidem. Po Začít znovu jsou cílové tabulky prázdné
-a Převést je podle rozhodnutí map postaví znovu.
+záznam bez původu patří lidem. Začít znovu cílové tabulky smaže a svou
+poslední fází je podle rozhodnutí map postaví znovu — i v oblastech
+označených Hotovo.
 
 ## Příkazy
 
@@ -116,7 +117,7 @@ Všechny v `shpd-ds`, jen se zapnutým doplňkem. Popis v
 | `raw-remote-check <alias>` | `hello` na bráně zdrojového serveru: verze, jméno klienta, povolené zdroje |
 | `import-maps-refresh <kód> [--map=<id>] [--json]` | Obnoví mapy zdroje z aktivního snímku a konektoru — položky, statistika, návrhy |
 | `import-convert <kód> [--area=<id>] [--dry-run] [--json]` | **Převést** — srovná cílové tabulky oblastí s rozhodnutími map (založit, aktualizovat, archivovat, obnovit); `--dry-run` jen plán (exit 0 / 1) |
-| `import-restart <kód> [--job=<id>] [--yes]` | **Začít znovu** — jen v režimu převodu: reset zdroje dat, `ds-upgrade` a obnova map jako úloha v evidenci (exit 0 / 1) |
+| `import-restart <kód> [--job=<id>] [--yes] [--no-convert]` | **Začít znovu** — jen v režimu převodu: reset zdroje dat, `ds-upgrade`, obnova map a převod oblastí z rozhodnutí jako úloha v evidenci; `--no-convert` převod vynechá (exit 0 / 1) |
 
 `raw-load`, `raw-drop` a `raw-fetch` (bez `--att` a `--dry-run`) potřebují
 admin přístup k databázi (`server.json`) — jsou to první příkazy `shpd-ds`
@@ -166,7 +167,7 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Jobs\JobLog`, `Job`, `JobConflict` | **Evidence úloh převodu** — jediný zápis `imports_core_jobs`; odvozený stav *Přerušeno*, nejvýš jedna běžící úloha na zdroj |
 | `Jobs\JobRun`, `JobRunRefused` | Jeden běh úlohy (`raw-fetch`, `import-restart`) v evidenci: převzetí nebo založení řádku, zámek zdroje od převzetí po výsledek |
 | `Jobs\JobSpawner` | Odpojený `shpd-ds raw-fetch <kód> --job=<id>` nebo `import-restart <kód> --job=<id>` z requestu, výpis do `imports-jobs.log` |
-| `Command\ImportRestartCommand`, `Actions\RestartAction` | **Začít znovu** (#185 D72): úloha `restart` — reset (`Core\DataSource\DataSourceReset`), `ds-upgrade`, obnova map; akce jen v režimu převodu |
+| `Command\ImportRestartCommand`, `Actions\RestartAction` | **Začít znovu** (#185 D72): úloha `restart` — reset (`Core\DataSource\DataSourceReset`), `ds-upgrade`, obnova map a Převést vše (fáze `convert`); akce jen v režimu převodu |
 | `Maps\MapStore` | Jediný zápis map a položek mimo formulář |
 | `Maps\MapRefresher` | Obnova map: položky, statistika v období, návrhy; rozhodnutí nepřepisuje |
 | `Maps\ProposalRules` | Co je rozhodnutí a jaký návrh dostane položka bez něj |
@@ -234,8 +235,12 @@ souhrn stavu a taby Kroky, Roky, Mapy, Snímky a Úlohy —
 dostane **způsob** (ze zdroje / ručně / nepřevádí se), položky její mapy
 se rozhodnou, **Převést** srovná cílovou tabulku s rozhodnutími — zakládá,
 aktualizuje, archivuje a obnovuje řádky spárované podle původu záznamu —
-a **Hotovo** oblast zamkne; další krok se otevře, až jsou hotové oblasti
-kroků před ním. Schválení návrhu „založit“ samo nic nezakládá. Viewer
+a **Hotovo** zamkne její rozhodnutí; další krok se otevře, až jsou hotové
+oblasti kroků před ním. **Hotovo zamyká rozhodnutí, ne převod**: zamčená
+oblast, jejíž cíl rozhodnutím neodpovídá (po Začít znovu bez převodu), je
+„Hotovo, k převedení“ (`lockedToConvert`), jde převést a **Převést vše**
+postaví celý plán krok za krokem. Schválení návrhu „založit“ samo nic
+nezakládá. Viewer
 **Oblasti převodu** ukazuje plán převodu oblasti po skupinách —
 `docs/import-converter.md` § 6a.
 
@@ -250,8 +255,9 @@ přehledu převodu má jen správce. Zamčený zdroj a zdroj po `raw-drop` polo�
 běží v režimu převodu (`conversion` v `main.json` — `shpd-server ds-create
 --conversion`, `shpd-ds ds-conversion`): `ds-upgrade` v něm zakládá jen
 schéma a systémové věci. Akce **Začít znovu** na zdroji převodu spustí
-úlohu `restart` — reset zdroje dat, `ds-upgrade` a obnovu map; zůstanou
-uživatelé, nastavení, AI a evidence převodu. Doplněk režim jen čte
+úlohu `restart` — reset zdroje dat, `ds-upgrade`, obnovu map a převod
+oblastí z rozhodnutí; zůstanou uživatelé, nastavení, AI a evidence
+převodu. Doplněk režim jen čte
 (`DataSourceConfig::isConversion()`), reset dělá služba jádra —
 `docs/import-converter.md` § 8.
 
@@ -357,7 +363,8 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
   `testSystem` (`MapRefreshTest`, `MapDecisionsTest`, `ImportUiTest`,
   `ImportOverviewTest`, `SourceSetupTest`), oblasti převodu
   (`AreaModesTest`, `PlanStatusTest`, `AreaConverterTest`, `AreaLocksTest`
-  — průchod plánem, Převést znovu, konflikt, zámky), položka stavového řádku nad
+  — průchod plánem, Převést znovu, konflikt, zámky, zamčený plán postavený
+  jedním Převést vše), položka stavového řádku nad
   skutečnou evidencí (`ConversionStatusItemTest`) a převodní můstek účtů
   přes `ReportRunner` včetně exportu (`AccountBridgeReportTest`).
   `RawSourceCommandTest` a `RawFetchCommandTest` běží nad kopií
@@ -373,7 +380,8 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
   s odpojeným procesem (spouštěč `tests/Fixtures/raw/import-restart-job.php`)
   — **skutečný reset v testech neběží**, smazal by sdílený zdroj dat:
   příkaz dostává švem `DataSourceReset` nad falešnou databází
-  (`RecordingResetConnection`) a `ds-upgrade` jen zaznamená.
+  (`RecordingResetConnection`) a `ds-upgrade` jen zaznamená; fáze `convert`
+  běží nad skutečným `AreaConverter` a cíl „po resetu“ test vyprázdní sám.
   Potřebují zdroj dat třídy `free` se zapnutým doplňkem a admin přístup
   k databázi (`tests/Integration/README.md`).
 - `scripts/raw-pack/tests/` — čisté funkce baliče a brána
