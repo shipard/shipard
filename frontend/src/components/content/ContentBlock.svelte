@@ -2,9 +2,10 @@
   // Jeden blok obsahu (#150 D83) — sdílené vykreslení jednoduchých typů
   // kontraktu `DetailContent` pro detail záznamu (`ViewerDetail`) i prvek
   // formuláře `content` (`FormElement`): `properties`, `table`, `heading`,
-  // `composite`, `notice`, `badges`, `empty`, `text`, `code`, `hint`
-  // (backend `DetailContent::SHARED_TYPES`). Všechny typy nesou čistý text,
-  // vzhled dávají sdílené komponenty — žádné `{@html}`.
+  // `composite`, `notice`, `badges`, `empty`, `text`, `code`, `hint`,
+  // `markdown` (backend `DetailContent::SHARED_TYPES`). Všechny typy nesou
+  // čistý text, vzhled dávají sdílené komponenty — žádné `{@html}`; text
+  // v Markdownu převádí na DOM `ui/MarkdownView.svelte` (#192 D9).
   //
   // `composite` kreslí bloky rekurzivně touž komponentou; mezeru mezi bloky
   // dává obal bloku (D28), blok `heading` je nadpis bloku pod ním. Typ, který
@@ -19,6 +20,7 @@
   import Notice from '../ui/Notice.svelte';
   import PropertyGroups from '../ui/PropertyGroups.svelte';
   import TableScroll from '../ui/TableScroll.svelte';
+  import MarkdownView from '../ui/MarkdownView.svelte';
   import { t } from '../../i18n/index.js';
 
   let { block = null, onAction = null, other = undefined } = $props();
@@ -104,6 +106,11 @@
 {:else if block?.type === 'hint'}
   <!-- Nápověda (#150 D84) — odstavec body šedě, bez tučného zvýraznění. -->
   <p class="shpd-content__hint">{block.text}</p>
+
+{:else if block?.type === 'markdown'}
+  <!-- Text v Markdownu (#192 D9) — vypadá stejně jako v poli editoru;
+       `template` = šablona Twig, značky se zvýrazní. -->
+  <MarkdownView text={block.text} template={block.template === true} />
 
 {:else if block?.type === 'code'}
   <!-- Strojový výpis (JSON kontextu upozornění) — neproporcionální

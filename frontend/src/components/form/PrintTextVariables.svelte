@@ -9,9 +9,11 @@
    * umístění nebo tisků přepočítá a komponenta dostane nové params — seznam
    * se znovu načítá jen tehdy, když se změní.
    *
-   * Do pole se zapisuje přes DOM (`setRangeText` + událost `input`):
-   * komponenta formuláře nemá přístup k datům formuláře, ale `bind:value`
-   * pole si změnu z události převezme.
+   * Do pole se zapisuje přes DOM — komponenta formuláře nemá přístup
+   * k datům formuláře. Pole je buď `<textarea>` (`setRangeText` + událost
+   * `input`, `bind:value` si změnu převezme), nebo editor Markdownu
+   * (`ui/MarkdownEditor.svelte`, #192 D12): jeho kořen nese stejné id a text
+   * si vloží sám po události `shpd-insert-text`.
    */
   import { fetchPrintTextVariables } from '../../api/prints.js';
   import { t } from '../../i18n/index.js';
@@ -44,7 +46,7 @@
   // Pole textu téhož formuláře: nejbližší předek, který ho obsahuje.
   function findField() {
     for (let node = rootEl?.parentElement; node; node = node.parentElement) {
-      const field = node.querySelector(`textarea[id^="shpd-${column}-"]`);
+      const field = node.querySelector(`[id^="shpd-${column}-"]`);
       if (field) return field;
     }
     return null;
@@ -52,7 +54,14 @@
 
   function insert(snippet) {
     const field = findField();
-    if (!field || field.disabled || field.readOnly) return;
+    if (!field) return;
+
+    if (field.tagName !== 'TEXTAREA') {
+      if (field.dataset.disabled === 'true') return;
+      field.dispatchEvent(new CustomEvent('shpd-insert-text', { detail: { text: snippet } }));
+      return;
+    }
+    if (field.disabled || field.readOnly) return;
 
     const start = field.selectionStart ?? field.value.length;
     const end = field.selectionEnd ?? start;

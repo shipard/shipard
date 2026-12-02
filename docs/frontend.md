@@ -75,6 +75,8 @@ frontend/
 │   │   │   ├── Input.svelte
 │   │   │   ├── NumberInput.svelte
 │   │   │   ├── TextArea.svelte
+│   │   │   ├── MarkdownEditor.svelte   # Pole s textem v Markdownu — editor WYSIWYG, ProseMirror načítá líně (#192, viz Editor Markdownu)
+│   │   │   ├── MarkdownView.svelte     # Text v Markdownu jen ke čtení (typ obsahu `markdown`)
 │   │   │   ├── Select.svelte
 │   │   │   ├── Checkbox.svelte
 │   │   │   ├── DateInput.svelte
@@ -123,13 +125,15 @@ frontend/
 │   │   ├── attachmentObjects.js        # Object URL příloh na jednom místě — cache náhledů, stažení, nová záložka (viz Soubory z API)
 │   │   ├── objectUrlCache.js           # Čistá LRU cache object URL s mezí počtu i velikosti
 │   │   ├── attachmentTypes.js          # opensInTab() — co se smí otevřít v nové záložce z blob: adresy
+│   │   ├── markdown/                   # Jádro editoru Markdownu (#192) — schema.js, convert.js (Markdown ↔ dokument), commands.js, plugins.js, spanGrid.js, editor.js, render.js, entitiesShim.js
 │   │   ├── layerStack.js               # Zásobník vrstev — openLayer(), jediný posluchač Esc (#160 D121), dočasnost vrstvy a příznak data-transient-layer (D124)
 │   │   ├── navTree.js                  # Čisté helpery nad navigačním stromem (flattenLeaves, findLeafById, findRootSectionId)
 │   │   └── shell.js                    # resolveShell + normalizace hodnot shellu (KNOWN_SHELLS)
 │   └── styles/
 │       ├── variables.css               # CSS custom properties (barvy, spacing, typography)
 │       ├── reset.css                   # CSS reset
-│       └── base.css                    # Základní typografie a layout
+│       ├── base.css                    # Základní typografie a layout
+│       └── markdown-content.css        # Vzhled textu v Markdownu — společný pro editor i zobrazení
 ```
 
 ### Build a nasazení
@@ -144,6 +148,16 @@ npm test                 # čisté funkce (tests/Unit/**/*.test.mjs)
 
 Nginx konfigurace: viz `docs/nginx/development.conf` (bloky `location` aplikace
 jsou v `docs/nginx/development-locations.conf`) a `docs/nginx/production.conf`.
+
+**Chunky aplikace.** Kód z `node_modules` jde do chunku `vendor`
+(`manualChunks` ve `vite.config.js`), který se načítá hned. Výjimka jsou
+balíčky editoru Markdownu (ProseMirror, `markdown-it` a jejich závislosti,
+vzor `MARKDOWN_PACKAGES`): ty se načítají až s prvním polem nebo textem
+v Markdownu a jejich rozdělení zůstává na Rollupu. Po `npm run build` má být
+v `public/app/assets/` vedle `index` a `vendor` chunk `editor` a společný
+chunk parseru (`convert`); `index` ani `vendor` ProseMirror obsahovat
+nesmí. Nový balíček, který editor potřebuje, patří do vzoru — jinak skončí
+ve `vendor`.
 
 ### Vývojářský dashboard (`/_dev/`)
 
@@ -942,12 +956,51 @@ Generický renderer — `FormRenderer` dostane tabulku a volitelně ID záznamu,
 |-------------|-----------|
 | varchar | Input (text) |
 | text, longtext | TextArea |
+| text, longtext s `format` (`markdown`, `markdownTemplate`) | MarkdownEditor — prvek `input_type: markdown` (viz Editor Markdownu) |
 | int, smallint, bigint | NumberInput (step=1) |
 | numeric | NumberInput (step z scale) |
 | boolean | Checkbox |
 | date | DateInput |
 | datetime | Input (datetime-local) |
 | enumInt, enumString | Select (budoucí: options z konfigurace) |
+
+### Editor Markdownu
+
+Pole s formátovaným textem (#192) — prvek formuláře `input_type: markdown`
+kreslí `ui/MarkdownEditor.svelte`. Píše se v něm jako ve Wordu, ukládá se
+Markdown; formát, renderer na serveru a meze popisuje `docs/markdown.md`.
+
+- **Líné načtení.** Komponenta je v hlavním balíku, ProseMirror ne:
+  `utils/markdown/editor.js` bere dynamickým importem při připojení a do té
+  doby drží výšku pole. Když se modul nenačte, zůstane pole se zdrojovým
+  Markdownem. Totéž `ui/MarkdownView.svelte` s `utils/markdown/render.js`.
+- **Hodnota.** `value` je Markdown v podobě editoru (`-` u odrážek, `##`,
+  zarovnané tabulky). Mění ji **jen úprava uživatele** — po připojení ani
+  po převzetí hodnoty zvenku se nepřepisuje, jinak by formulář hlásil změnu
+  hned po otevření. Kdo porovnává text s vlastní předlohou, vezme její
+  podobu z `onNormalized` (nebo z `normalizeMarkdown()` v `convert.js`).
+- **Šablona** (`template`, z prvku `template: true`): značky Twig
+  `{{ … }}`, `{% … %}`, `{# … #}` zůstávají znak po znaku a zvýrazní se.
+  Mimo šablonu jsou složené závorky obyčejný text.
+- **Popisek.** Editor není `<input>` — popisek si bere přes
+  `aria-labelledby`. `FormElement` proto dává popisku id
+  `shpd-label-<sloupec>-<suffix>` (`FormFieldRow` prop `labelId`); id pole
+  `shpd-<sloupec>-<suffix>` nese kořen editoru.
+- **Vložení textu zvenku.** Kořen editoru poslouchá událost
+  `shpd-insert-text` (`detail.text`) a text vloží na místo výběru —
+  používá ji nabídka proměnných `PrintTextVariables.svelte`, která pole
+  hledá podle začátku id. Pole jen ke čtení nese `data-disabled="true"`.
+- **Lišta** je `role="toolbar"` s jednou zastávkou tabulátoru a šipkami
+  mezi tlačítky; přepínače nesou `aria-pressed`. V tabulce přibude řádek
+  úprav tabulky a blokové příkazy jsou vypnuté. Adresa odkazu se zadává
+  v `ui/Popover.svelte` (Esc přes zásobník vrstev) a projde jen `http(s)`
+  a `mailto` (`safeHref` / `resolveHref`).
+- **Styly obsahu** jsou v `styles/markdown-content.css` (kořen
+  `.shpd-markdown`), globální a společné pro editor i zobrazení: DOM
+  uvnitř kořene píše ProseMirror, scoped styly Svelte na něj nedosáhnou.
+- **Testy** převodu, adres odkazů a rozkladu sloučených buněk:
+  `tests/Unit/markdownConvert.test.mjs`. `convert.js`, `schema.js`
+  a `spanGrid.js` neimportují DOM ani `prosemirror-view`.
 
 ### Layout
 
@@ -1932,6 +1985,13 @@ Aplikace používá **Font Awesome** (SVG/JS varianta) pro ikony napříč celý
 ### Ikony v navigaci (server-driven)
 
 Navigační položky mohou mít volitelnou ikonu definovanou na serveru v `module.jsonc`. Frontend používá `resolveIcon(item.icon)` s fallbackem na `iconTable`.
+
+### Vlastní ikony
+
+Co Font Awesome Free nemá (úpravy tabulky v editoru textu: řádek nad / pod,
+sloupec vlevo / vpravo, smazání řádku a sloupce), je v `icons.js` jako
+vlastní definice téhož tvaru (`icon: [šířka, výška, , , cesta]`) — `Icon`
+ji kreslí stejně. Vlastní ikona jen tam, kde sada žádnou vhodnou nemá.
 
 ### Přidání nové ikony
 

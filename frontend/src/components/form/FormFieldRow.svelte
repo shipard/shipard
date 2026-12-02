@@ -1,9 +1,11 @@
 <script>
-  let { element, id, children } = $props();
+  // `labelId` = id popisku pro pole, které není `<input>` a popisek si bere
+  // přes `aria-labelledby` (editor Markdownu). Ostatní pole stačí `for`.
+  let { element, id, labelId = undefined, children } = $props();
 </script>
 
 {#if !element.hidden}
-  <label class="shpd-form-field-row__label" for={id}>
+  <label class="shpd-form-field-row__label" id={labelId} for={id}>
     {element.label ?? ''}{#if element.required}<span class="shpd-form-field-row__required">*</span>{/if}
   </label>
   <div class="shpd-form-field-row__input">
