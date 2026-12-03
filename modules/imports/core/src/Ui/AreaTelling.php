@@ -93,7 +93,8 @@ final class AreaTelling
     // ── Oblast ─────────────────────────────────────────────────────────────
 
     /**
-     * Počty oblasti jednou větou — k rozhodnutí, k zápisu, nálezy. `null`,
+     * Počty oblasti jednou větou — k rozhodnutí, k zápisu, nálezy (plánu
+     * převodu, výchozích dat i posledního Převést). `null`,
      * když oblast nemá plán převodu, výchozí data ani položky čekající na
      * rozhodnutí: počítat není co.
      */
@@ -105,7 +106,8 @@ final class AreaTelling
         return $this->text('area.rowCounts', 'To decide: {toDecide} • to write: {operations} • findings: {findings}', [
             'toDecide'   => $this->count($status->toDecide() + $status->mapPending),
             'operations' => $this->count($status->operations()),
-            'findings'   => $this->count($status->findings()),
+            // I nálezy posledního Převést, které plán nezná (selhané založení) — D80.
+            'findings'   => $this->count($status->findings() + count($status->convertFindings())),
         ]);
     }
 

@@ -17,7 +17,6 @@ use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Ui\AreasViewer;
-use Shipard\Module\Imports\Core\Ui\SourcesViewer;
 
 /**
  * Oblast **Vlastní firma** (#185 etapa 3c-2, tasks/import-own-person-vat.md
@@ -29,6 +28,8 @@ use Shipard\Module\Imports\Core\Ui\SourcesViewer;
  */
 class OwnPersonAreaTest extends ImportMapsTestCase
 {
+    use ConversionPageHarness;
+
     private const OWN = self::AREA_OWN_PERSON;
     private const KIND = 'import.testSystem';
     private const USER = 7;
@@ -186,38 +187,12 @@ class OwnPersonAreaTest extends ImportMapsTestCase
         return $texts;
     }
 
-    /** Sloupec Nálezy oblasti na záložce Kroky přehledu převodu. */
-    private function findingsOnSteps(): string
+    /** Počet nálezů oblasti v jejím řádku na stránce Převod dat. */
+    private function findingsOnPage(): string
     {
-        $viewer = new class ($this->db, RawRegistry::SOURCES, $this->connectors()) extends SourcesViewer {
-            public function __construct($db, string $table, private readonly ImportConnectors $registry)
-            {
-                parent::__construct($db, $table);
-            }
-
-            protected function connectors(): ImportConnectors
-            {
-                return $this->registry;
-            }
-        };
-        $viewer->setConfig($this->config);
-        $viewer->setDsConfig($this->dsConfig);
-        $viewer->setLanguage('cs');
-        $viewer->setTables($this->tables);
-        $detail = $viewer->renderDetail((int) $this->sourceRow($this->code)['id']);
-        foreach ($detail['tabs'] as $tab) {
-            if ($tab['id'] !== 'steps') {
-                continue;
-            }
-            foreach ($tab['content']['blocks'] as $block) {
-                foreach ($block['type'] === 'table' ? $block['rows'] : [] as $row) {
-                    if (($row['area'] ?? null) === 'Vlastní firma') {
-                        return (string) $row['findings'];
-                    }
-                }
-            }
-        }
-        $this->fail('Záložka Kroky nemá řádek oblasti Vlastní firma.');
+        $meta = (string) ($this->pageItems('setup', $this->connectors())[self::OWN]['meta'] ?? '');
+        $this->assertMatchesRegularExpression('/nálezy: \d+$/', $meta);
+        return substr($meta, (int) strrpos($meta, ' ') + 1);
     }
 
     public function testConvertCreatesTheOwnCompanyWithItsAddresses(): void
@@ -377,7 +352,7 @@ class OwnPersonAreaTest extends ImportMapsTestCase
             ],
             $notices,
         );
-        $this->assertSame('1', $this->findingsOnSteps());
+        $this->assertSame('1', $this->findingsOnPage());
 
         // Změna způsobu nález zahodí — patřil k plnění ze zdroje.
         $this->areaModes()->change(self::OWN, AreaMode::Manual, self::USER);
@@ -394,7 +369,7 @@ class OwnPersonAreaTest extends ImportMapsTestCase
         $this->assertSame('toDecide', $this->state());
         $this->approveProposals();
         $this->assertSame('toConvert', $this->state());
-        $this->assertSame('0', $this->findingsOnSteps());
+        $this->assertSame('0', $this->findingsOnPage());
 
         // Selhání se pamatuje znovu; čistý běh ho smaže.
         $converter->convert($this->source(), self::OWN);

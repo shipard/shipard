@@ -4,13 +4,7 @@ declare(strict_types=1);
 
 namespace Shipard\Tests\Integration\Imports;
 
-use Shipard\Core\Config\ConfigRuntime;
-use Shipard\Core\Module\ModuleLoader;
-use Shipard\Core\Module\ModulePathResolver;
-use Shipard\Core\Module\ModuleResolver;
-use Shipard\Core\Module\ModuleUiExtensions;
 use Shipard\Core\Page\PageContext;
-use Shipard\Core\Page\PageContract;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
@@ -20,8 +14,6 @@ use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Ui\ConversionPage;
-use Shipard\Module\Test\ImportConnector\TestSystemConnector;
-use Shipard\Tests\Fixtures\Core\Config\ConfigRuntimeFactory;
 
 /**
  * Stránka Převod dat (#185 D95–D99, `tasks/import-conversion-page.md`):
@@ -37,81 +29,33 @@ class ConversionPageTest extends ImportMapsTestCase
     private const FY = 'fiscalYears';
     private const USER = 7;
 
-    private ConfigRuntime $config;
-    /** @var iterable<mixed>|null resolvované moduly zdroje dat */
-    private static ?iterable $modules = null;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        // Konfigurace zdroje dat s konektorem testu — akce záznamu doplňku
-        // si konektory berou z ní, stejně jako stránka.
-        $compiled = ConfigRuntime::load($this->realDsPath, 'cs');
-        $items = (new \ReflectionProperty(ConfigRuntime::class, 'items'))->getValue($compiled);
-        $items[ImportConnectors::CFG_ITEM] = [TestSystemConnector::KIND => ['class' => TestSystemConnector::class]]
-            + (array) ($items[ImportConnectors::CFG_ITEM] ?? []);
-        $this->config = ConfigRuntimeFactory::fromItems($items);
-        $errors = [];
-        self::$modules ??= ModuleResolver::resolve(
-            ModuleLoader::loadAllModules(new ModulePathResolver([dirname(__DIR__, 3) . '/modules'])),
-            $this->dsConfig->getModules(),
-            $errors,
-        );
-    }
+    use ConversionPageHarness;
 
     private function sourceId(): int
     {
         return (int) $this->sourceRow($this->code)['id'];
     }
 
-    private function context(bool $admin = true): PageContext
+    private function context(): PageContext
     {
-        return new PageContext(
-            ConversionPage::PAGE_ID,
-            $this->db,
-            $this->config,
-            'cs',
-            $this->tables,
-            $this->dsConfig,
-            self::USER,
-            $admin,
-            null,
-            // Nový registr na každé sestavení jako v požadavku — akce plánu si stav pamatují.
-            ModuleUiExtensions::fromModules(self::$modules),
-        );
+        return $this->pageContext();
     }
 
-    private function page(?JobLog $jobs = null, ?ImportConnectors $connectors = null): ConversionPage
+    private function page(): ConversionPage
     {
-        return new class ($jobs, $connectors) extends ConversionPage {
-            public function __construct(private readonly ?JobLog $testJobs, private readonly ?ImportConnectors $registry)
-            {
-            }
-
-            protected function jobs(PageContext $ctx): JobLog
-            {
-                return $this->testJobs ?? parent::jobs($ctx);
-            }
-
-            protected function connectors(PageContext $ctx): ImportConnectors
-            {
-                return $this->registry ?? parent::connectors($ctx);
-            }
-        };
+        return $this->conversionPage();
     }
 
-    /** @return array<string, mixed> stránka, jak ji dostane klient (po kontrole kontraktu) */
-    private function build(?JobLog $jobs = null, ?ImportConnectors $connectors = null, bool $admin = true): array
+    /** @return array<string, mixed> stránka, jak ji dostane klient */
+    private function build(?JobLog $jobs = null, ?ImportConnectors $connectors = null): array
     {
-        return PageContract::result($this->page($jobs, $connectors)->build($this->context($admin)));
+        return $this->buildPage($jobs, $connectors);
     }
 
     /** @return list<array<string, mixed>> položky těla karty kroku */
     private function items(string $cardId): array
     {
-        $body = $this->page()->cardBody($this->context(), $cardId);
-        $this->assertNotNull($body, "tělo karty {$cardId}");
-        return PageContract::cardBody($body)['items'];
+        return array_values($this->pageItems($cardId));
     }
 
     /**
@@ -125,7 +69,7 @@ class ConversionPageTest extends ImportMapsTestCase
 
     private function ensureAreas(): void
     {
-        (new AreaStore($this->db))->ensure(ConversionPlan::fromConfig($this->config));
+        (new AreaStore($this->db))->ensure(ConversionPlan::fromConfig($this->pageConfig()));
     }
 
     private function setMode(string $areaId, AreaMode $mode): void
@@ -390,7 +334,7 @@ class ConversionPageTest extends ImportMapsTestCase
         // Nerozhodnutá oblast: Způsob je hlavní akce, název vede do detailu oblasti.
         $years = $items[self::FY];
         $this->assertSame('Fiskální roky', $years['title']);
-        $this->assertSame('Nerozhodnuto', $years['meta']);
+        $this->assertEmpty($years['meta'] ?? null, 'nerozhodnutý způsob říká štítek');
         $this->assertSame([['label' => 'Nerozhodnuto', 'style' => 'concept']], $years['badges']);
         $this->assertSame(
             ['kind' => 'open_viewer', 'target' => ['viewerId' => 'imports.core.areas', 'recordId' => (int) $this->area(self::FY)['id']]],
@@ -475,10 +419,11 @@ class ConversionPageTest extends ImportMapsTestCase
         $this->assertCount(1, $page['notices']);
         $this->assertSame(['imports.core.convertAll', 'primary'], [$page['actions'][0]['id'], $page['actions'][0]['variant']]);
 
-        // Mapy mezitím zastaraly: nejdřív Obnovit mapy, hotové oblasti k převedení připomene hláška.
+        // Mapy mezitím zastaraly: nejdřív Obnovit mapy — co je k převedení, se bez nich neví.
         $this->db->updateWhere(MapStore::MAPS, ['refreshed_at' => new \DateTimeImmutable('2000-01-01 00:00:00')], '[source] = %i', $this->sourceId());
         $page = $this->build();
         $this->assertSame('Další krok: obnovit mapy', $page['notices'][0]['title']);
+        $this->assertCount(1, $page['notices']);
     }
 
     // ── Úlohy ──────────────────────────────────────────────────────────────

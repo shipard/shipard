@@ -11,7 +11,6 @@ use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Ui\AreasViewer;
-use Shipard\Module\Imports\Core\Ui\SourcesViewer;
 use Shipard\Module\Test\ImportConnector\TestSystemConnector;
 use Shipard\Module\Test\ImportConnector\WithoutMaps;
 
@@ -23,6 +22,8 @@ use Shipard\Module\Test\ImportConnector\WithoutMaps;
  */
 class SettingsUiTest extends ImportMapsTestCase
 {
+    use ConversionPageHarness;
+
     private const USER = 7;
     private const MONTH = 'První měsíc fiskálního roku';
     private const CURRENCY = 'Domácí měna';
@@ -81,25 +82,16 @@ class SettingsUiTest extends ImportMapsTestCase
         return $viewer->renderDetail((int) $this->area(self::AREA_PARAMETERS)['id']);
     }
 
-    /** @return array<string, mixed> detail zdroje převodu */
-    private function sourceDetail(): array
+    /** @return array<string, mixed> stránka Převod dat nad konektorem testu */
+    private function page(): array
     {
-        $viewer = new class ($this->db, RawRegistry::SOURCES, $this->connectors()) extends SourcesViewer {
-            public function __construct($db, string $table, private readonly ImportConnectors $registry)
-            {
-                parent::__construct($db, $table);
-            }
+        return $this->buildPage(null, $this->connectors());
+    }
 
-            protected function connectors(): ImportConnectors
-            {
-                return $this->registry;
-            }
-        };
-        $viewer->setConfig($this->config);
-        $viewer->setDsConfig($this->dsConfig);
-        $viewer->setLanguage('cs');
-        $viewer->setTables($this->tables);
-        return $viewer->renderDetail((int) $this->sourceRow($this->code)['id']);
+    /** @return array<string, mixed> řádek oblasti Parametry zdroje dat na stránce */
+    private function pageItem(): array
+    {
+        return $this->pageItems('setup', $this->connectors())[self::AREA_PARAMETERS];
     }
 
     /**
@@ -161,14 +153,12 @@ class SettingsUiTest extends ImportMapsTestCase
         ], self::cells($plan[1]));
         $this->assertStringStartsWith('Parametr economy.homeCurrency je ve zdroji dat už rozhodnutý (czk), zdroj navrhuje eur.', $plan[2]['text']);
 
-        // Stav plánu návrhy nerozhodnuté oblasti nepočítá — záložka Kroky její tabulku parametrů nemá
-        // (Parametry osnovy v dalším kroku jsou plněné ručně a tabulku mají).
-        $hints = array_column(self::blocksOf($this->sourceDetail(), 'steps', 'hint'), 'text');
-        $this->assertNotContains('Parametry zdroje dat — parametry', $hints);
-        $this->assertContains('Parametry osnovy — parametry', $hints);
+        // Stav plánu návrhy nerozhodnuté oblasti nepočítá — řádek oblasti na stránce Převod dat je bez počtů.
+        $item = $this->pageItem();
+        $this->assertSame([null, [['label' => 'Nerozhodnuto', 'style' => 'concept']]], [$item['meta'] ?? null, $item['badges']]);
     }
 
-    public function testSourceModeTellsTheFindingsInTheAreaAndInTheSteps(): void
+    public function testSourceModeTellsTheFindingsInTheAreaAndOnThePage(): void
     {
         // Měsíc 13 neprojde validací Nastavení, měnu zdroj nenavrhuje.
         $this->prepare(['firstFiscalYearMonth' => 13, 'vatPayer' => false]);
@@ -191,16 +181,14 @@ class SettingsUiTest extends ImportMapsTestCase
             array_column(self::blocksOf($detail, 'overview', 'notice'), 'text'),
         );
 
-        // Záložka Kroky: pod krokem Úvodní nastavení tatáž tabulka parametrů.
-        $source = $this->sourceDetail();
-        $steps = self::blocksOf($source, 'steps');
-        $hints = array_column(array_filter($steps, static fn (array $block): bool => $block['type'] === 'hint'), 'text');
-        $this->assertSame(['Parametry zdroje dat — parametry', 'Parametry osnovy — parametry', 'Střediska — zdroj navrhuje: Ze zdroje — Doklady se střediskem v převáděném období: 5.'], array_values($hints));
-        $tables = array_values(array_filter($steps, static fn (array $block): bool => $block['type'] === 'table'));
-        $this->assertSame($rows, self::cells($tables[1]));
-
-        // Další krok mluví o parametrech, ne o rozhodnutích mapy.
-        $next = self::blocksOf($source, 'overview', 'notice')[0];
+        // Stránka Převod dat: počty v řádku oblasti a další krok, který mluví o parametrech,
+        // ne o rozhodnutích mapy.
+        $item = $this->pageItem();
+        $this->assertSame(
+            ['Ze zdroje · K rozhodnutí: 0 • k zápisu: 1 • nálezy: 2', [['label' => 'K převedení', 'style' => 'edit']]],
+            [$item['meta'], $item['badges']],
+        );
+        $next = $this->page()['notices'][0];
         $this->assertSame('Další krok: Úvodní nastavení — Parametry zdroje dat: Převést', $next['title']);
         $this->assertStringStartsWith('Parametry zdroje dat neodpovídají tomu, co navrhuje zdroj.', $next['text']);
     }
@@ -227,7 +215,7 @@ class SettingsUiTest extends ImportMapsTestCase
             array_column(self::blocksOf($detail, 'overview', 'notice'), 'text'),
         );
 
-        $next = self::blocksOf($this->sourceDetail(), 'overview', 'notice')[0];
+        $next = $this->page()['notices'][0];
         $this->assertSame('Další krok: Úvodní nastavení — Parametry zdroje dat: rozhodnout parametry (2)', $next['title']);
         $this->assertSame('Parametry zdroje dat čekají na rozhodnutí. Nastav je v Nastavení → Nastavení zdroje dat.', $next['text']);
 

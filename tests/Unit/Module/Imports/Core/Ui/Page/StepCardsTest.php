@@ -155,6 +155,13 @@ class StepCardsTest extends TestCase
         $this->assertSame($menu, $item->actions);
         $this->assertSame(['type' => 'composite', 'blocks' => $preview], $item->content);
         $this->assertNull(self::cards()->item($area, null, null, [], [])->content);
+
+        // Nerozhodnutý způsob říká štítek stavu — řádek pod názvem ho neopakuje;
+        // návrh zdroje (D82) v něm zůstává.
+        $undecided = PageFixture::area('centers', AreaState::Undecided, AreaMode::Undecided);
+        $this->assertNull(self::cards()->meta($undecided));
+        $proposed = PageFixture::area('centers', AreaState::Undecided, AreaMode::Undecided, row: ['id' => 7, 'proposed_mode' => 'source']);
+        $this->assertSame('the source proposes: From the source', self::cards()->meta($proposed));
     }
 
     public function testCardAndItemPassThePageContract(): void

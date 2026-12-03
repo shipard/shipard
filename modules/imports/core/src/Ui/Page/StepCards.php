@@ -146,7 +146,10 @@ final class StepCards
      */
     public function meta(AreaStatus $area): ?string
     {
-        $parts = [$this->telling->enumLabel(AreaTelling::AREA_MODES_CFG_ITEM, $area->mode->value)];
+        // Nerozhodnutý způsob říká už štítek stavu — řádek ho neopakuje.
+        $parts = $area->mode === AreaMode::Undecided
+            ? []
+            : [$this->telling->enumLabel(AreaTelling::AREA_MODES_CFG_ITEM, $area->mode->value)];
         if ($area->mode === AreaMode::Undecided && $area->proposedMode() !== null) {
             $parts[] = $this->texts->t('item.proposed', 'the source proposes: {mode}', [
                 'mode' => $this->telling->enumLabel(AreaTelling::AREA_MODES_CFG_ITEM, $area->proposedMode()->value),

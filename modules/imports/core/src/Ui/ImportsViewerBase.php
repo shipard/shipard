@@ -6,8 +6,6 @@ namespace Shipard\Module\Imports\Core\Ui;
 
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Viewer\TableViewer;
-use Shipard\Module\Imports\Core\Areas\AreaDiff;
-use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
@@ -181,35 +179,6 @@ abstract class ImportsViewerBase extends TableViewer
             MapStore::READ_ONLY_DERIVED => ['type' => 'notice', 'tone' => 'info', 'text' => EntryDecisions::derivedText($this->config)],
             default => null,
         };
-    }
-
-    /**
-     * Závislé záznamy plánu převodu jednou větou po tabulkách —
-     * „Fiskální měsíce: založit 34, aktualizovat 1“. Prázdný text, když
-     * plán žádné závislé řádky nemá.
-     */
-    protected function childSummary(AreaDiff $diff): string
-    {
-        $tables = [];
-        foreach ($diff->childCounts() as $table => $counts) {
-            $parts = [];
-            foreach (AreaDiffGroup::children() as $group) {
-                $count = $counts[$group->value] ?? 0;
-                if ($count === 0) {
-                    continue;
-                }
-                $params = ['count' => $this->count($count)];
-                $parts[] = match ($group) {
-                    AreaDiffGroup::ChildCreate => $this->text('children.create', 'create {count}', $params),
-                    AreaDiffGroup::ChildUpdate => $this->text('children.update', 'update {count}', $params),
-                    default => $this->text('children.gone', 'missing in the source {count}', $params),
-                };
-            }
-            if ($parts !== []) {
-                $tables[] = $this->text('children.table', '{table}: {parts}', ['table' => $this->tableName($table), 'parts' => implode(', ', $parts)]);
-            }
-        }
-        return implode('; ', $tables);
     }
 
     /**

@@ -24,12 +24,12 @@ use Shipard\Module\Test\ImportConnector\TestTransport;
 use Shipard\Module\Test\ImportConnector\TestSystemConnector;
 
 /**
- * Přehled převodu = detail zdroje převodu (#185 D40, task U2–U4, U7):
- * upozornění „Další krok“ v jednotlivých stavech, taby Roky a Mapy
- * s počty ze syntetického snímku a detail, který se nerozbije bez snímku,
- * bez konektoru ani při chybě konektoru. S plánem kroků (D67, task U9) říká
- * další krok oblast, na které převod stojí; tab Kroky a viewer oblastí
- * ukazují stav oblastí a plán převodu.
+ * Detail zdroje převodu a viewer oblastí (#185 D40, D67, D100): detail
+ * otevřeného zdroje odkazuje na stránku Převod dat a ukazuje evidenci —
+ * souhrn, taby Roky a Mapy s počty ze syntetického snímku, Snímky a Úlohy;
+ * nerozbije se bez snímku, bez konektoru ani při chybě konektoru. „Další
+ * krok“ v jednotlivých stavech čte test ze stránky; viewer oblastí ukazuje
+ * stav oblastí a plán převodu.
  */
 class ImportOverviewTest extends ImportMapsTestCase
 {
@@ -38,6 +38,8 @@ class ImportOverviewTest extends ImportMapsTestCase
     private const AC = 'accounts';
     private const FY = 'fiscalYears';
     private const USER = 7;
+
+    use ConversionPageHarness;
 
     private ConfigRuntime $config;
 
@@ -124,21 +126,6 @@ class ImportOverviewTest extends ImportMapsTestCase
         ));
     }
 
-    /**
-     * Tabulky oblastí tabu Kroky — bez tabulky parametrů, kterou má pod
-     * krokem oblast Parametry zdroje dat.
-     *
-     * @param array<string, mixed> $steps obsah tabu
-     * @return list<array<string, mixed>>
-     */
-    private function stepTables(array $steps): array
-    {
-        return array_values(array_filter(
-            $this->blocks($steps, 'table'),
-            static fn (array $table): bool => in_array('area', array_column($table['columns'], 'id'), true),
-        ));
-    }
-
     /** Viewer oblastí nad konektorem testu — nový na každé čtení (stav plánu si pamatuje). */
     private function areasViewer(): AreasViewer
     {
@@ -177,10 +164,10 @@ class ImportOverviewTest extends ImportMapsTestCase
         (new AreaStore($this->db))->setLocked($areaId, true, self::USER);
     }
 
-    /** @return array<string, mixed> upozornění „Další krok“ */
-    private function nextStep(?ImportConnectors $connectors = null): array
+    /** @return array<string, mixed> hláška „Další krok“ stránky Převod dat */
+    private function nextStep(?ImportConnectors $connectors = null, ?JobLog $jobs = null): array
     {
-        return $this->block($this->tab($this->detail($connectors), 'overview'), 'notice');
+        return $this->pageNextStep($jobs, $connectors);
     }
 
     private function chooseYear(string $year, string $from): void
@@ -196,161 +183,43 @@ class ImportOverviewTest extends ImportMapsTestCase
         }
     }
 
-    // ── Další krok ─────────────────────────────────────────────────────────
+    // ── Detail a stránka Převod dat ────────────────────────────────────────
 
-    public function testNextStepFollowsTheConversion(): void
+    public function testDetailPointsToTheConversionPage(): void
     {
         $this->targetCostCenter('A');
         $this->loadSnapshot();
-
-        // Bez roku: úvodní nastavení.
-        $step = $this->nextStep();
-        $this->assertSame(['info', 'Další krok: úvodní nastavení'], [$step['tone'], $step['title']]);
-        $this->assertSame([], $this->detail()['actions'] ?? []);
-
-        // Rok je zvolený, mapy ještě neexistují.
         $this->chooseYear('2023', '2023-01-01');
-        $this->assertSame('Další krok: obnovit mapy', $this->nextStep()['title']);
-
-        // Po obnově: nerozhodnuté úvodní nastavení umí zdroj dodat — rada ho
-        // převzít jednou akcí (hlavní tlačítko je pak ta akce, ne oblast).
         $this->refresher()->refresh($this->code);
         $this->ensureAreas();
-        $step = $this->nextStep();
-        $this->assertSame(['info', 'Další krok: Úvodní nastavení — převzít ze zdroje'], [$step['tone'], $step['title']]);
-        $this->assertStringContainsString('(1). Spusť akci Převzít úvodní nastavení ze zdroje', $step['text']);
-        $this->assertSame([], $this->detail()['actions'] ?? []);
 
-        // Konektor, který roky nedodá: další krok říká oblast plánu, na které
-        // převod stojí — a hlavní tlačítko detailu na ni vede.
-        $step = $this->nextStep($this->connectorsWithoutYears());
-        $this->assertSame(['info', 'Další krok: Úvodní nastavení — Fiskální roky: zvolit způsob'], [$step['tone'], $step['title']]);
+        // Otevřený zdroj: Přehled začíná odkazem na stránku a tlačítko ji otevře —
+        // Další krok ani tab Kroky detail nemá (D100).
+        $detail = $this->detail();
+        $this->assertSame(['overview', 'years', 'maps', 'snapshots', 'jobs'], array_column($detail['tabs'], 'id'));
         $this->assertSame(
-            [['openArea', 'Otevřít oblast Fiskální roky', 'primary', ['viewerId' => 'imports.core.areas', 'recordId' => (int) $this->area(self::FY)['id']]]],
-            array_map(static fn (array $action): array => [$action['id'], $action['label'], $action['variant'], $action['target']], $this->detail($this->connectorsWithoutYears())['actions']),
+            [['type' => 'notice', 'tone' => 'info', 'text' => 'Převod řídí stránka Převod dat — je na ní další krok, kroky plánu a jejich oblasti.']],
+            $this->blocks($this->tab($detail, 'overview'), 'notice'),
         );
-
-        // Způsob je zvolený: oblast bez mapy je rovnou připravená.
-        $this->setMode(self::FY, AreaMode::Manual);
-        $this->assertSame('Další krok: Úvodní nastavení — Fiskální roky: označit Hotovo', $this->nextStep()['title']);
-        $this->lockArea(self::FY);
-        $this->assertSame('Další krok: Účetní rozvrh — Účty: zvolit způsob', $this->nextStep()['title']);
-
-        // Účty ze zdroje: 395 a 799 jsou od roku 2023 nepoužité, čtyři použité v cíli chybí.
-        $this->setMode(self::AC, AreaMode::Source);
-        $this->assertSame('Další krok: Účetní rozvrh — Účty: rozhodnout položky (6)', $this->nextStep()['title']);
-        foreach ($this->entries(self::AC) as $key => $entry) {
-            $this->store->updateEntry((int) $entry['id'], in_array($key, ['395', '799'], true)
-                ? ['state' => 'approved', 'action' => 'skip', 'proposed_by' => 'user']
-                : ['state' => 'approved']);
-        }
-        $this->assertSame('Další krok: Účetní rozvrh — Účty: Převést', $this->nextStep()['title']);
-        $this->assertSame('Otevřít oblast Účty', $this->detail()['actions'][0]['label']);
-
-        // Nic k zápisu = oblast je připravená; hotový krok otevře další.
-        $this->updateEntries(self::AC, ['state' => 'approved', 'action' => 'skip', 'proposed_by' => 'user']);
-        $this->assertSame('Další krok: Účetní rozvrh — Účty: označit Hotovo', $this->nextStep()['title']);
-        $this->lockArea(self::AC);
-        $this->assertSame('Další krok: Číselníky — Bankovní účty: zvolit způsob', $this->nextStep()['title']);
-
-        // Položky map oblastí, které se nepřevádějí nebo plní ručně, rozhodnutí nepotřebují.
-        $this->setMode(self::BA, AreaMode::Manual);
-        $this->lockArea(self::BA);
-        // Nerozhodnutá oblast s návrhem zdroje (D82): rada návrh zmíní.
-        $step = $this->nextStep();
-        $this->assertSame('Další krok: Číselníky — Střediska: zvolit způsob', $step['title']);
         $this->assertSame(
-            'O způsobu plnění oblasti zatím nikdo nerozhodl. Otevři oblast a spusť akci Způsob — zdroj navrhuje: Ze zdroje.'
-            . ' Důvod: Doklady se střediskem v převáděném období: 5.',
-            $step['text'],
+            [['openConversion', 'Otevřít Převod dat', 'open_page', 'primary', ['pageId' => 'imports.core.conversion']]],
+            array_map(static fn (array $action): array => [$action['id'], $action['label'], $action['kind'], $action['variant'], $action['target']], $detail['actions']),
         );
-        $this->setMode(self::CC, AreaMode::Skip);
-        $this->assertSame('Další krok: Číselníky — Střediska: označit Hotovo', $this->nextStep()['title']);
-        $this->lockArea(self::CC);
-        $step = $this->nextStep();
-        $this->assertSame(['success', 'Plán převodu je hotový'], [$step['tone'], $step['title']]);
-        $this->assertSame([], $this->detail()['actions'] ?? []);
+        $this->assertStringNotContainsString('Další krok', (string) json_encode($detail, JSON_UNESCAPED_UNICODE));
+        // Co se má stát dál, říká stránka.
+        $this->assertSame('Další krok: Úvodní nastavení — převzít ze zdroje', $this->nextStep()['title']);
 
-        // Jiné období, nebo obnova starší než aktivní snímek = obnovit mapy.
-        $this->chooseYear('2024', '2024-01-01');
-        $this->assertSame('Další krok: obnovit mapy', $this->nextStep()['title']);
-        $this->chooseYear('2023', '2023-01-01');
-        $this->assertSame('Plán převodu je hotový', $this->nextStep()['title']);
-        $this->db->updateWhere(MapStore::MAPS, ['refreshed_at' => new \DateTimeImmutable('2000-01-01 00:00:00')], '[source] = %i', $this->sourceId());
-        $this->assertSame('Další krok: obnovit mapy', $this->nextStep()['title']);
-
-        // Zamčený zdroj převod ukončil: plán kroků se ho už netýká.
+        // Zamčený zdroj převod ukončil: detail je jen evidence.
         $this->lockSource($this->code);
         $detail = $this->detail();
-        $step = $this->block($this->tab($detail, 'overview'), 'notice');
-        $this->assertSame(['info', 'Zdroj převodu je zamčený'], [$step['tone'], $step['title']]);
-        $this->assertNotContains('steps', array_column($detail['tabs'], 'id'));
+        $this->assertSame([], $this->blocks($this->tab($detail, 'overview'), 'notice'));
         $this->assertSame([], $detail['actions'] ?? []);
+        $this->assertSame(['overview', 'years', 'maps', 'snapshots', 'jobs'], array_column($detail['tabs'], 'id'));
     }
 
-    // ── Kroky a oblasti ────────────────────────────────────────────────────
+    // ── Oblasti ────────────────────────────────────────────────────────────
 
-    public function testStepsTabShowsTheStepsWithTheirAreas(): void
-    {
-        $this->targetCostCenter('A');
-        $this->loadSnapshot();
-        $this->chooseYear('2023', '2023-01-01');
-        $this->refresher()->refresh($this->code);
-        $this->ensureAreas();
-
-        $steps = $this->tab($this->detail(), 'steps');
-        $this->assertSame(
-            ['Úvodní nastavení — Nerozhodnuto', 'Účetní rozvrh — Čeká na předchozí kroky', 'Číselníky — Čeká na předchozí kroky', 'Osoby — Čeká na předchozí kroky'],
-            array_column($this->blocks($steps, 'heading'), 'text'),
-        );
-        // Pod krokem Úvodní nastavení je i tabulka parametrů oblasti Parametry (ručně plněná, hotová),
-        // pod krokem Účetní rozvrh stejně Parametry osnovy;
-        // pod krokem Číselníky návrh způsobu nerozhodnuté oblasti (D82).
-        $this->assertSame(
-            ['Parametry zdroje dat — parametry', 'Parametry osnovy — parametry', 'Střediska — zdroj navrhuje: Ze zdroje — Doklady se střediskem v převáděném období: 5.'],
-            array_column($this->blocks($steps, 'hint'), 'text'),
-        );
-        $parameters = $this->blocks($steps, 'table')[1];
-        $this->assertSame(['Parametr', 'Hodnota ve zdroji dat', 'Co Převést udělá'], array_column($parameters['columns'], 'label'));
-        $this->assertCount(3, $parameters['rows']);
-        $tables = $this->stepTables($steps);
-        $this->assertSame(
-            [['Parametry zdroje dat', 'Fiskální roky', 'Vlastní firma', 'Registrace DPH'], ['Parametry osnovy', 'Účty', 'Saldokonta'], ['Bankovní účty', 'Střediska'], ['Osoby']],
-            array_map(static fn (array $table): array => array_column($table['rows'], 'area'), $tables),
-        );
-        $row = $tables[0]['rows'][1];
-        $this->assertSame(['Nerozhodnuto', 'Nerozhodnuto'], [$row['mode'], $row['state']]);
-        // Název oblasti je odkaz na její řádek ve vieweru oblastí.
-        $this->assertTrue($tables[0]['columns'][0]['link']);
-        $this->assertSame(
-            ['kind' => 'open_viewer', 'target' => ['viewerId' => 'imports.core.areas', 'recordId' => (int) $this->area(self::FY)['id']]],
-            ['kind' => $row['_action']['kind'], 'target' => $row['_action']['target']],
-        );
-
-        // Rozpracovaný rozvrh: způsob, stav a počty plánu převodu oblasti.
-        $this->setMode(self::FY, AreaMode::Manual);
-        $this->lockArea(self::FY);
-        $this->setMode(self::AC, AreaMode::Source);
-        foreach (['221', '321'] as $key) {
-            $this->store->updateEntry((int) $this->entries(self::AC)[$key]['id'], ['state' => 'approved']);
-        }
-        $steps = $this->tab($this->detail(), 'steps');
-        $this->assertSame(
-            ['Úvodní nastavení — Hotovo', 'Účetní rozvrh — K rozhodnutí', 'Číselníky — Čeká na předchozí kroky', 'Osoby — Čeká na předchozí kroky'],
-            array_column($this->blocks($steps, 'heading'), 'text'),
-        );
-        [$setup, $chart] = $this->stepTables($steps);
-        $this->assertSame(['Ručně', 'Hotovo'], [$setup['rows'][1]['mode'], $setup['rows'][1]['state']]);
-        $this->assertNotSame('', $setup['rows'][1]['locked']);
-        $accounts = $chart['rows'][1];
-        $this->assertSame(
-            ['Ze zdroje', 'K rozhodnutí', '4', '2', '0', '0', ''],
-            [$accounts['mode'], $accounts['state'], $accounts['toDecide'], $accounts['create'], $accounts['update'], $accounts['findings'], $accounts['children']],
-        );
-        $this->assertSame(['', ''], [$accounts['converted'], $accounts['locked']]);
-    }
-
-    /** Závislé záznamy a nálezy oblasti fiskálních roků (etapa 3b): tab Kroky a detail oblasti. */
+    /** Závislé záznamy a nálezy oblasti fiskálních roků (etapa 3b): stránka Převod dat a detail oblasti. */
     public function testFiscalYearsShowTheirMonthsAndFindings(): void
     {
         $this->loadSnapshot();
@@ -360,10 +229,11 @@ class ImportOverviewTest extends ImportMapsTestCase
         $this->setMode(self::FY, AreaMode::Source);
         $this->refresher()->refresh($this->code);
 
-        $row = $this->stepTables($this->tab($this->detail(), 'steps'))[0]['rows'][1];
+        // Stránka: závislé měsíce se počítají do zápisů, nález je v řádku oblasti.
+        $item = $this->pageItems('setup')[self::FY];
         $this->assertSame(
-            ['K převedení', '2', '1', 'Fiskální měsíce: založit 34'],
-            [$row['state'], $row['create'], $row['findings'], $row['children']],
+            ['Ze zdroje · K rozhodnutí: 0 • k zápisu: 36 • nálezy: 1', [['label' => 'K převedení', 'style' => 'edit']]],
+            [$item['meta'], $item['badges']],
         );
 
         $detail = $this->areasViewer()->renderDetail((int) $this->area(self::FY)['id']);
@@ -487,14 +357,12 @@ class ImportOverviewTest extends ImportMapsTestCase
         $this->setMode(self::AC, AreaMode::Source);
         $this->updateEntries(self::AC, ['state' => 'approved', 'action' => 'skip', 'proposed_by' => 'user']);
         $this->lockArea(self::AC);
-        $this->assertStringNotContainsString('nové hodnoty', (string) json_encode($this->detail(), JSON_UNESCAPED_UNICODE));
+        $this->assertStringNotContainsString('nové hodnoty', (string) json_encode($this->buildPage(), JSON_UNESCAPED_UNICODE));
 
-        // Nový snímek přinesl hodnotu, o které nikdo nerozhodl: oblast zůstává hotová, přehled na ni upozorní.
+        // Nový snímek přinesl hodnotu, o které nikdo nerozhodl: oblast zůstává hotová, stránka na ni upozorní.
         $this->store->updateEntry((int) $this->entries(self::AC)['501']['id'], ['state' => 'proposed', 'action' => 'create', 'proposed_by' => 'create']);
         $text = 'Snímek přinesl do oblasti Účty, která je označená jako hotová, nové hodnoty (1) — odemkni oblast a rozhodni je.';
-        $detail = $this->detail();
-        $this->assertContains($text, array_column($this->blocks($this->tab($detail, 'overview'), 'notice'), 'text'));
-        $this->assertContains($text, array_column($this->blocks($this->tab($detail, 'steps'), 'notice'), 'text'));
+        $this->assertContains($text, $this->pageNotices());
 
         $viewer = $this->areasViewer();
         $row = array_map($viewer->renderRow(...), $viewer->selectRows('účty', [], 0))[0];
@@ -521,10 +389,6 @@ class ImportOverviewTest extends ImportMapsTestCase
         $step = $this->nextStep();
         $this->assertSame(['info', 'Další krok: Účetní rozvrh — Účty: Převést'], [$step['tone'], $step['title']]);
         $this->assertStringContainsString('Oblast je označená jako hotová, ale její záznamy neodpovídají rozhodnutím.', $step['text']);
-        $detail = $this->detail();
-        $this->assertSame('Otevřít oblast Účty', $detail['actions'][0]['label']);
-        $advice = 'Oblasti označené jako hotové, jejichž záznamy neodpovídají rozhodnutím: Účty. Spusť akci Převést vše — navazující kroky do té doby čekají.';
-        $this->assertContains($advice, array_column($this->blocks($this->tab($detail, 'steps'), 'notice'), 'text'));
 
         // Viewer oblastí: stav varuje v seznamu i v detailu.
         $viewer = $this->areasViewer();
@@ -549,12 +413,6 @@ class ImportOverviewTest extends ImportMapsTestCase
         $step = $this->nextStep();
         $this->assertSame(['info', 'Další krok: Převést vše (oblastí: 2)'], [$step['tone'], $step['title']]);
         $this->assertStringContainsString('Spusť akci Převést vše', $step['text']);
-        $detail = $this->detail();
-        $this->assertSame([], $detail['actions'] ?? []);
-        $this->assertContains(
-            'Oblasti označené jako hotové, jejichž záznamy neodpovídají rozhodnutím: Účty, Bankovní účty. Spusť akci Převést vše — navazující kroky do té doby čekají.',
-            array_column($this->blocks($this->tab($detail, 'steps'), 'notice'), 'text'),
-        );
 
         // Neaktuální mapa zamčené oblasti má přednost: nejdřív Obnovit mapy, a oblast to říká také.
         $this->db->updateWhere(MapStore::MAPS, ['refreshed_at' => new \DateTimeImmutable('2000-01-01 00:00:00')], '[source] = %i', $this->sourceId());
@@ -584,12 +442,12 @@ class ImportOverviewTest extends ImportMapsTestCase
         $this->assertStringContainsString('testSystem', $step['text']);
 
         $this->db->updateWhere(RawRegistry::SNAPSHOTS, ['state' => 'dropped'], '[id] = %i', $snapshotId);
-        $detail = $this->detail(new ImportConnectors());
-        $step = $this->block($this->tab($detail, 'overview'), 'notice');
+        $step = $this->nextStep(new ImportConnectors());
         $this->assertSame(['warning', 'Další krok: načíst snímek'], [$step['tone'], $step['title']]);
         $this->assertStringContainsString('shpd-ds raw-load', $step['text']);
         // Bez snímku detail drží: taby jsou všechny, Roky a Mapy řeknou proč jsou prázdné.
-        $this->assertSame(['overview', 'steps', 'years', 'maps', 'snapshots', 'jobs'], array_column($detail['tabs'], 'id'));
+        $detail = $this->detail(new ImportConnectors());
+        $this->assertSame(['overview', 'years', 'maps', 'snapshots', 'jobs'], array_column($detail['tabs'], 'id'));
         $this->assertSame('notice', $this->tab($detail, 'years')['type']);
         $this->assertSame('empty', $this->tab($detail, 'maps')['type']);
         $this->assertSame('notice', $this->tab($this->detail(), 'years')['type']);
@@ -645,7 +503,7 @@ class ImportOverviewTest extends ImportMapsTestCase
         $this->assertSame(['notice', 'danger'], [$years['type'], $years['tone']]);
         $this->assertStringNotContainsString('fiscal years table is missing', (string) json_encode($detail));
         // Zbytek detailu se vykreslil.
-        $this->assertSame('Další krok: úvodní nastavení', $this->block($this->tab($detail, 'overview'), 'notice')['title']);
+        $this->assertNotSame([], $this->block($this->tab($detail, 'overview'), 'properties')['groups']);
         $this->assertSame('table', $this->tab($detail, 'snapshots')['type']);
         $this->assertStringContainsString('fiscal years table is missing', (string) file_get_contents($this->dsPath . '/shipard.log'));
     }
@@ -745,8 +603,8 @@ class ImportOverviewTest extends ImportMapsTestCase
     // ── Přenos ─────────────────────────────────────────────────────────────
 
     /**
-     * Skupina Přenos z Přehledu a upozornění „Další krok“ nad konfigurací
-     * s danou sekcí `importSources`.
+     * Skupina Přenos z Přehledu a hláška „Další krok“ stránky nad
+     * konfigurací s danou sekcí `importSources`.
      *
      * @param array<string, mixed> $pairing položka sekce pro zdroj testu
      * @return array{array<string, string>, array<string, mixed>}
@@ -758,10 +616,11 @@ class ImportOverviewTest extends ImportMapsTestCase
         $main['importSources'] = [$this->code->code() => $pairing];
         file_put_contents($this->dsPath . '/config/main.json', json_encode($main));
 
-        $overview = $this->tab($this->detail(null, new DataSourceConfig($this->dsPath)), 'overview');
+        $dsConfig = new DataSourceConfig($this->dsPath);
+        $overview = $this->tab($this->detail(null, $dsConfig), 'overview');
         foreach ($this->block($overview, 'properties')['groups'] as $group) {
             if ($group['title'] === 'Přenos') {
-                return [array_column($group['items'], 'value', 'label'), $this->block($overview, 'notice')];
+                return [array_column($group['items'], 'value', 'label'), $this->pageNextStep(dsConfig: $dsConfig)];
             }
         }
         $this->fail('Přehled nemá skupinu Přenos');
@@ -775,8 +634,10 @@ class ImportOverviewTest extends ImportMapsTestCase
         [$transfer, $step] = $this->transferOf(['transport' => TestTransport::TYPE, 'remote' => 'old']);
         $this->assertSame(['Druh přenosu' => TestTransport::TYPE, 'Vzdálený server' => 'old'], $transfer);
         $this->assertSame(['warning', 'Další krok: načíst snímek'], [$step['tone'], $step['title']]);
-        // Spárovaný zdroj se načítá akcí v detailu, ne z konzole (D57).
+        // Spárovaný zdroj se načítá akcí, ne z konzole (D57).
         $this->assertSame('Zdroj nemá aktivní snímek. Spusť akci Načíst nový snímek.', $step['text']);
+        $main = $this->buildPage(dsConfig: new DataSourceConfig($this->dsPath))['actions'][0];
+        $this->assertSame(['imports.core.fetchSnapshot', 'primary'], [$main['id'], $main['variant']]);
 
         // Párování, které nejde použít (přenos nastavení odmítne), je vidět —
         // akce se nenabízí a důvod vypíše příkaz správce serveru.
@@ -785,8 +646,7 @@ class ImportOverviewTest extends ImportMapsTestCase
             ['Druh přenosu' => TestTransport::TYPE, 'Vzdálený server' => 'OLD', 'Párování' => 'nejde použít — proč, vypíše shpd-ds raw-source list'],
             $transfer,
         );
-        $this->assertStringContainsString('napojení na vzdálený zdroj nejde použít', $step['text']);
-        $this->assertStringContainsString('shpd-ds raw-source list', $step['text']);
+        $this->assertStringContainsString('jeho napojení nejde použít (proč, vypíše shpd-ds raw-source list)', $step['text']);
         $this->assertStringNotContainsString('Načíst nový snímek', $step['text']);
 
         // Položka bez platného tvaru.
@@ -795,10 +655,9 @@ class ImportOverviewTest extends ImportMapsTestCase
         $this->assertSame('nejde použít — proč, vypíše shpd-ds raw-source list', $transfer['Párování']);
 
         // Bez párování zůstává ruční načtení; napojení nastavuje správce serveru (D54).
-        $overview = $this->tab($this->detail(), 'overview');
-        $text = $this->block($overview, 'notice')['text'];
+        $text = $this->nextStep()['text'];
         $this->assertStringContainsString('Napojení nastavuje správce serveru (shpd-ds raw-source set)', $text);
-        $this->assertStringContainsString('shpd-ds raw-load <balík>', $text);
+        $this->assertStringContainsString('ručně příkazem shpd-ds raw-load', $text);
     }
 
     // ── Úlohy (D61) ────────────────────────────────────────────────────────
@@ -853,14 +712,14 @@ class ImportOverviewTest extends ImportMapsTestCase
         $this->assertMatchesRegularExpression('/^\d+ s$/', $last['Trvání']);
         $this->assertMatchesRegularExpression('/^Snímek z \d{2}\.\d{2}\.\d{4} \d{2}:\d{2}, přílohy: kompletní$/', $last['Výsledek']);
         // Hotová úloha další krok nemění.
-        $this->assertSame('Další krok: obnovit mapy', $this->block($this->tab($detail, 'overview'), 'notice')['title']);
+        $this->assertSame('Další krok: obnovit mapy', $this->nextStep(null, $jobs)['title']);
 
         // Selhané načtení „jen příloh“ z aplikace: varování v dalším kroku s hláškou.
         $failed = $jobs->start(Job::KIND_FETCH, $this->sourceId(), Job::MODE_ATTACHMENTS, Job::ORIGIN_APP);
         $jobs->finish($failed->id, Job::STATE_FAILED, message: "The transport cannot run:\n- the source is not allowed", outputTail: 'tail');
 
         $detail = $this->detail(null, null, $jobs);
-        $step = $this->block($this->tab($detail, 'overview'), 'notice');
+        $step = $this->nextStep(null, $jobs);
         $this->assertSame(['warning', 'Další krok: načíst snímek znovu'], [$step['tone'], $step['title']]);
         $this->assertSame(
             'Poslední načtení snímku selhalo: The transport cannot run: - the source is not allowed Spusť znovu akci Načíst nový snímek.',
@@ -881,13 +740,13 @@ class ImportOverviewTest extends ImportMapsTestCase
 
         // Běžící úloha: informace s fází; výsledek ještě nemá.
         $running = $jobs->start(Job::KIND_FETCH, $this->sourceId(), Job::MODE_SNAPSHOT, Job::ORIGIN_CLI, osUser: 'jana', taken: true);
-        $step = $this->block($this->tab($this->detail(null, null, $jobs), 'overview'), 'notice');
+        $step = $this->nextStep(null, $jobs);
         $this->assertSame(['info', 'Běží úloha: Načtení snímku'], [$step['tone'], $step['title']]);
         $this->assertStringContainsString('(fáze: spouští se)', $step['text']);
 
         $jobs->phase($running->id, Job::PHASE_PACKAGE);
         $detail = $this->detail(null, null, $jobs);
-        $this->assertStringContainsString('(fáze: balení a stahování balíku)', $this->block($this->tab($detail, 'overview'), 'notice')['text']);
+        $this->assertStringContainsString('(fáze: balení a stahování balíku)', $this->nextStep(null, $jobs)['text']);
         $last = $this->lastJob($detail);
         $this->assertSame('Běží — balení a stahování balíku', $last['Stav']);
         $this->assertArrayNotHasKey('Výsledek', $last);
@@ -895,7 +754,7 @@ class ImportOverviewTest extends ImportMapsTestCase
 
         // Proces zmizel: po lhůtě je úloha přerušená a další krok to řekne.
         $detail = $this->detail(null, null, $this->jobLog('+1 hour'));
-        $step = $this->block($this->tab($detail, 'overview'), 'notice');
+        $step = $this->nextStep(null, $this->jobLog('+1 hour'));
         $this->assertSame(['warning', 'Další krok: načíst snímek znovu'], [$step['tone'], $step['title']]);
         $this->assertStringContainsString('bylo přerušeno', $step['text']);
         $last = $this->lastJob($detail);
@@ -905,7 +764,7 @@ class ImportOverviewTest extends ImportMapsTestCase
         // Další úspěšné načtení varování odklidí.
         $jobs->finish($running->id, Job::STATE_DONE, $snapshotId, 'incomplete', 'Attachments are incomplete: missing 2, size mismatch 0.');
         $detail = $this->detail(null, null, $jobs);
-        $this->assertSame('Další krok: obnovit mapy', $this->block($this->tab($detail, 'overview'), 'notice')['title']);
+        $this->assertSame('Další krok: obnovit mapy', $this->nextStep(null, $jobs)['title']);
         $this->assertStringEndsWith('přílohy: neúplné — Attachments are incomplete: missing 2, size mismatch 0.', $this->lastJob($detail)['Výsledek']);
         $this->assertCount(3, $this->tab($detail, 'jobs')['rows']);
     }
@@ -913,7 +772,7 @@ class ImportOverviewTest extends ImportMapsTestCase
     public function testRestartJobShowsInTheOverviewAndItsFailureIsTheNextStep(): void
     {
         // #185 D72, U8: úloha Začít znovu v Poslední úloze a v tabu Úlohy,
-        // běžící úloha a nedokončené Začít znovu v dalším kroku.
+        // běžící úloha a nedokončené Začít znovu v dalším kroku stránky.
         $this->loadSnapshot();
         $this->chooseYear('2024', '2024-01-01');
         $jobs = $this->jobLog();
@@ -922,7 +781,7 @@ class ImportOverviewTest extends ImportMapsTestCase
         $running = $jobs->start(Job::KIND_RESTART, $this->sourceId(), Job::MODE_ALL, Job::ORIGIN_APP, user: 1);
         $jobs->phase($running->id, Job::PHASE_RESET);
         $detail = $this->detail(null, null, $jobs);
-        $step = $this->block($this->tab($detail, 'overview'), 'notice');
+        $step = $this->nextStep(null, $jobs);
         $this->assertSame(['info', 'Běží úloha: Začít znovu'], [$step['tone'], $step['title']]);
         $this->assertStringContainsString('(fáze: mazání dat)', $step['text']);
         $last = $this->lastJob($detail);
@@ -932,29 +791,27 @@ class ImportOverviewTest extends ImportMapsTestCase
         // Selhalo: zdroj dat může být neúplný — varování před vším ostatním.
         $jobs->finish($running->id, Job::STATE_FAILED, message: 'ds-upgrade failed after the data were deleted. The data source may be incomplete — run Start over again, or shpd-ds ds-upgrade.', outputTail: 'tail');
         $detail = $this->detail(null, null, $jobs);
-        $step = $this->block($this->tab($detail, 'overview'), 'notice');
+        $step = $this->nextStep(null, $jobs);
         $this->assertSame(['warning', 'Další krok: spustit Začít znovu ještě jednou'], [$step['tone'], $step['title']]);
-        $this->assertSame('Začít znovu se nedokončilo — zdroj dat může být neúplný. Spusť akci znovu.', $step['text']);
+        $this->assertSame('Začít znovu se nedokončilo — zdroj dat může být neúplný. Spusť akci Začít znovu ještě jednou.', $step['text']);
         $this->assertStringStartsWith('ds-upgrade failed after the data were deleted.', $this->lastJob($detail)['Výsledek']);
 
         // Selhané načtení snímku mezitím varování o Začít znovu nepřebije.
         $fetch = $jobs->start(Job::KIND_FETCH, $this->sourceId(), Job::MODE_SNAPSHOT, Job::ORIGIN_APP, user: 1);
         $jobs->finish($fetch->id, Job::STATE_FAILED, message: 'x');
-        $step = $this->block($this->tab($this->detail(null, null, $jobs), 'overview'), 'notice');
-        $this->assertSame('Další krok: spustit Začít znovu ještě jednou', $step['title']);
+        $this->assertSame('Další krok: spustit Začít znovu ještě jednou', $this->nextStep(null, $jobs)['title']);
 
         // Přerušené Začít znovu (proces zmizel) je totéž.
         $second = $jobs->start(Job::KIND_RESTART, $this->sourceId(), Job::MODE_ALL, Job::ORIGIN_CLI, osUser: 'jana', taken: true);
         $detail = $this->detail(null, null, $this->jobLog('+1 hour'));
-        $step = $this->block($this->tab($detail, 'overview'), 'notice');
+        $step = $this->nextStep(null, $this->jobLog('+1 hour'));
         $this->assertSame(['warning', 'Další krok: spustit Začít znovu ještě jednou'], [$step['tone'], $step['title']]);
         $this->assertSame('Přerušeno', $this->lastJob($detail)['Stav']);
 
         // Hotové Začít znovu varování odklidí; výsledek je souhrn úlohy.
         $jobs->finish($second->id, Job::STATE_DONE, message: 'Dropped 142 table(s). Maps refreshed: 3 map(s), 0 new, 12 updated and 0 vanished entries.');
         $detail = $this->detail(null, null, $jobs);
-        $step = $this->block($this->tab($detail, 'overview'), 'notice');
-        $this->assertSame('Další krok: načíst snímek znovu', $step['title'], 'zbývá selhané načtení snímku');
+        $this->assertSame('Další krok: načíst snímek znovu', $this->nextStep(null, $jobs)['title'], 'zbývá selhané načtení snímku');
         $last = $this->lastJob($detail);
         $this->assertSame('Začít znovu', $last['Úloha']);
         $this->assertSame('Hotovo — Dropped 142 table(s). Maps refreshed: 3 map(s), 0 new, 12 updated and 0 vanished entries.', $last['Výsledek']);

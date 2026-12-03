@@ -7,26 +7,19 @@ namespace Shipard\Module\Imports\Core\Ui;
 use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Viewer\Detail\DetailHeader;
-use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
-use Shipard\Module\Imports\Core\Areas\AreaFocus;
-use Shipard\Module\Imports\Core\Areas\AreaMode;
-use Shipard\Module\Imports\Core\Areas\AreaState;
-use Shipard\Module\Imports\Core\Areas\AreaStatus;
-use Shipard\Module\Imports\Core\Areas\PlanStatus;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Maps\EntryProposer;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Maps\SourceYears;
-use Shipard\Module\Imports\Core\Overview\AreaAdvice;
 use Shipard\Module\Imports\Core\Overview\ConversionStatus;
 use Shipard\Module\Imports\Core\Overview\MapCounts;
-use Shipard\Module\Imports\Core\Overview\NextStep;
 use Shipard\Module\Imports\Core\Raw\ByteSize;
 use Shipard\Module\Imports\Core\Raw\Package\ConfigFile;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\SnapshotState;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
+use Shipard\Module\Imports\Core\Raw\SourceState;
 use Shipard\Module\Imports\Core\Raw\TableColumns;
 use Shipard\Module\Imports\Core\Transport\ImportSourceSettings;
 use Shipard\Module\Imports\Core\Transport\ImportTransports;
@@ -34,14 +27,12 @@ use Shipard\Module\Imports\Core\Transport\PairingResolver;
 use Shipard\Module\Imports\Core\Transport\ResolvedPairing;
 
 /**
- * Zdroje převodu (sekce Import dat, #185 D32, D33, D40): cizí systémy, ze
- * kterých se do zdroje dat převádí. Detail zdroje je **přehled převodu**:
+ * Zdroje převodu (sekce Import dat, #185 D32, D33, D40, D100): cizí
+ * systémy, ze kterých se do zdroje dat převádí. Převod řídí stránka
+ * {@see ConversionPage} — detail zdroje je jeho evidence:
  *
- * - *Přehled* — jedno upozornění „Další krok“ ({@see NextStep}) a souhrn
- *   stavu (snímek, přílohy, tajemství, konektor, přenos, období, mapy),
- * - *Kroky* — plán převodu (#185 D66): kroky v pořadí se stavem a jejich
- *   oblasti se způsobem, stavem a počty plánu převodu; jen u otevřeného
- *   zdroje,
+ * - *Přehled* — odkaz na stránku Převod dat a souhrn stavu (snímek,
+ *   přílohy, tajemství, konektor, přenos, poslední úloha, období, mapy),
  * - *Roky* — roky zdroje z konektoru s počty dokladů a vyznačením
  *   převáděných,
  * - *Mapy* — každá mapa s politikou a počty položek podle stavu a návrhu,
@@ -141,16 +132,13 @@ class SourcesViewer extends ImportsViewerBase
         $hasJobs = $jobs->available();
 
         $status = $this->statusOf($record);
-        $plan = $this->planStatus($record, $status);
         [$years, $yearsFailed] = $this->loadYears($record);
         $history = $hasJobs ? $jobs->recentOf($sourceId, self::JOBS_SHOWN) : [];
         $snapshots = (new RawRegistry($this->db))->snapshotsOf($sourceId);
         $told = new JobTelling($jobs, $this->userNames($history), array_column($snapshots, 'snapshot_at', 'id'));
 
         return [
-            $this->overviewTab($record, $status, $plan, $years, $history[0] ?? null, $told),
-            // Plán kroků se týká jen otevřeného zdroje — zamčený převod ukončil.
-            ...($plan === null ? [] : [['id' => 'steps', 'label' => $this->text('tab.steps', 'Steps'), 'content' => $this->stepsContent($plan)]]),
+            $this->overviewTab($record, $status, $years, $history[0] ?? null, $told),
             ['id' => 'years', 'label' => $this->text('tab.years', 'Years'), 'content' => $this->yearsContent($record, $years, $yearsFailed)],
             ['id' => 'maps', 'label' => $this->text('tab.maps', 'Maps'), 'content' => $this->mapsContent((string) $record['source_kind'], $status)],
             ['id' => 'snapshots', 'label' => $this->text('tab.snapshots', 'Snapshots'), 'content' => $this->snapshotsTable($snapshots)],
@@ -159,39 +147,32 @@ class SourcesViewer extends ImportsViewerBase
     }
 
     /**
-     * Hlavní tlačítko detailu vede na oblast, na které převod stojí —
-     * tam jsou její akce (Způsob, Převést, Hotovo).
+     * Převod řídí stránka Převod dat (#185 D100) — detail otevřeného zdroje
+     * na ni vede; co se má stát dál, říká ona. Akce záznamu zdroje přidává
+     * builder detailu.
      */
     protected function detailActions(array $record): array
     {
-        $status = $this->statusOf($record);
-        $plan = $this->planStatus($record, $status);
-        $focus = $plan?->focus();
-        if ($focus === null || $focus->recordId === null) {
+        if (!$this->isOpen($record)) {
             return [];
         }
-        $next = $status->nextStep($focus);
-        // Jen rada, která se provádí u oblasti — a jen když je to opravdu další krok
-        // (ne úloha na pozadí, obnova map nebo Převést vše).
-        $advice = AreaAdvice::of($focus->state, $focus->takeSetup);
-        if ($advice === null || $advice->onSource() || $advice->nextStep() !== $next) {
-            return [];
-        }
-        // Rozhodování položek mapy: rovnou k položkám, které čekají (D91). Oblast
-        // `settings` mapu nemá — její parametry se rozhodují v Nastavení.
-        $decide = $next === NextStep::DecideArea ? $this->decideEntriesAction($plan?->area($focus->areaId)) : null;
-        return [...($decide === null ? [] : [$decide]), [
-            'id'      => 'openArea',
-            'label'   => $this->text('action.openArea', 'Open the area {area}', ['area' => $focus->areaName]),
-            'kind'    => 'open_viewer',
-            'variant' => $decide === null ? 'primary' : 'secondary',
-            'target'  => ['viewerId' => self::AREAS_VIEWER, 'recordId' => $focus->recordId],
+        return [[
+            'id'      => 'openConversion',
+            'label'   => $this->text('action.openPage', 'Open Data conversion'),
+            'kind'    => 'open_page',
+            'variant' => 'primary',
+            'target'  => ['pageId' => ConversionPage::PAGE_ID],
         ]];
     }
 
+    /** @param array<string, mixed> $record */
+    private function isOpen(array $record): bool
+    {
+        return (string) ($record['state'] ?? '') === SourceState::Open->value;
+    }
+
     /**
-     * Stav převodu zdroje včetně úloh — jedno čtení na odpověď (taby
-     * i tlačítko detailu vycházejí z téhož „Dalšího kroku“).
+     * Stav převodu zdroje včetně úloh — jedno čtení na odpověď.
      *
      * @param array<string, mixed> $record
      */
@@ -221,7 +202,7 @@ class SourcesViewer extends ImportsViewerBase
      * @param Job|null $lastJob poslední úloha zdroje
      * @return array<string, mixed>
      */
-    private function overviewTab(array $record, ConversionStatus $status, ?PlanStatus $plan, ?SourceYears $years, ?Job $lastJob, JobTelling $told): array
+    private function overviewTab(array $record, ConversionStatus $status, ?SourceYears $years, ?Job $lastJob, JobTelling $told): array
     {
         $snapshots = RawRegistry::SNAPSHOTS;
         $active = $status->snapshot;
@@ -315,275 +296,17 @@ class SourcesViewer extends ImportsViewerBase
             ['title' => $this->text('group.maps', 'Maps'), 'items' => $maps],
             ['title' => $this->text('group.source', 'Source'), 'items' => $source],
         ]);
-        $overview['content'] = ['type' => 'composite', 'blocks' => [
-            $this->nextStepNotice($kind, $status, $plan?->focus(), $pairing),
-            ...($plan === null ? [] : $this->newValuesNotices($plan)),
-            $overview['content'],
-        ]];
+        if ($this->isOpen($record)) {
+            // Další krok, kroky plánu a oblasti ukazuje stránka — detail na ni jen odkáže.
+            $overview['content'] = ['type' => 'composite', 'blocks' => [
+                ['type' => 'notice', 'tone' => 'info', 'text' => $this->text(
+                    'overview.pageNotice',
+                    'The conversion is run from the page Data conversion — the next step, the steps of the plan and their areas are there.',
+                )],
+                $overview['content'],
+            ]];
+        }
         return $overview;
-    }
-
-    /**
-     * Upozornění „Další krok“ — jedno, podle první nesplněné podmínky.
-     *
-     * @param AreaFocus|null $focus oblast plánu, na které převod stojí
-     * @param ResolvedPairing|null $pairing párování zdroje se vzdáleným zdrojem v `main.json`
-     * @return array<string, mixed>
-     */
-    private function nextStepNotice(string $kind, ConversionStatus $status, ?AreaFocus $focus, ?ResolvedPairing $pairing): array
-    {
-        $step = $status->nextStep($focus);
-        $area = ['step' => (string) $focus?->stepName, 'area' => (string) $focus?->areaName];
-        // Oblast `settings` se nerozhoduje v mapě, ale v Nastavení (D73).
-        $settings = $focus !== null && $this->plan()->area($focus->areaId)?->isSettings() === true;
-        $notice = ['type' => 'notice', 'tone' => $step->tone()];
-
-        return $notice + match ($step) {
-            NextStep::JobRunning => [
-                'title' => $this->text('nextStep.jobRunning.title', 'A job is running: {kind}', [
-                    'kind' => $this->enumLabel(self::JOB_KINDS, (string) $status->runningJob?->kind),
-                ]),
-                'text'  => $this->text(
-                    'nextStep.jobRunning.text',
-                    'The job runs in the background (phase: {phase}). Its progress is in the status bar; the result will be here when it finishes.',
-                    ['phase' => $this->phaseName($status->runningJob?->phase)],
-                ),
-            ],
-            NextStep::RestartFailed => [
-                'title' => $this->text('nextStep.restartFailed.title', 'Next step: start over again'),
-                'text'  => $this->text('nextStep.restartFailed.text', 'Starting over did not finish — the data source may be incomplete. Run the action again.'),
-            ],
-            NextStep::FetchFailed => [
-                'title' => $this->text('nextStep.fetchFailed.title', 'Next step: fetch the snapshot again'),
-                'text'  => $status->lastFetchState === Job::STATE_INTERRUPTED
-                    ? $this->text('nextStep.fetchInterrupted.text', 'The last fetch of the snapshot was interrupted — its process ended before it finished. Run the action Fetch a new snapshot again.')
-                    : $this->text('nextStep.fetchFailed.text', 'The last fetch of the snapshot failed: {message} Run the action Fetch a new snapshot again.', [
-                        'message' => self::sentence($status->lastFetch?->message) ?? $this->text('job.noMessage', 'the reason was not recorded.'),
-                    ]),
-            ],
-            // Spárovaný zdroj si snímek načte akcí; napojení nastavuje jen správce serveru (D54).
-            NextStep::LoadSnapshot => [
-                'title' => $this->text('nextStep.loadSnapshot.title', 'Next step: load a snapshot'),
-                'text'  => match (true) {
-                    $pairing?->usable() === true => $this->text('nextStep.fetchSnapshot.text', 'The source has no active snapshot. Run the action Fetch a new snapshot.'),
-                    $pairing !== null => $this->text('nextStep.pairingUnusable.text', 'The source has no active snapshot and its pairing with the remote source cannot be used — shpd-ds raw-source list says why. The pairing is set by the server administrator.'),
-                    default => $this->text('nextStep.loadSnapshot.text', 'The source has no active snapshot and is not paired with a remote source. The pairing is set by the server administrator (shpd-ds raw-source set); until then a snapshot can be loaded by hand with shpd-ds raw-load <package>.'),
-                },
-            ],
-            NextStep::EnableConnector => [
-                'title' => $this->text('nextStep.enableConnector.title', 'Next step: enable the connector'),
-                'text'  => $this->text('nextStep.enableConnector.text', 'The source kind {kind} has no connector in this data source. Enable the module that declares the connector.', ['kind' => $kind]),
-            ],
-            NextStep::ReloadSnapshot => [
-                'title' => $this->text('nextStep.reloadSnapshot.title', 'Next step: load a new package'),
-                'text'  => $this->text('nextStep.reloadSnapshot.text', 'The snapshot was loaded before the load started to redact secret columns. Load a new package of the source.'),
-            ],
-            NextStep::Setup => [
-                'title' => $this->text('nextStep.setup.title', 'Next step: initial setup'),
-                'text'  => $this->text('nextStep.setup.text', 'The first converted year is not chosen. Run the action Initial setup.'),
-            ],
-            NextStep::SourceLocked => [
-                'title' => $this->text('nextStep.sourceLocked.title', 'The import source is locked'),
-                'text'  => $this->text('nextStep.sourceLocked.text', 'The source accepts no further snapshot and nothing is converted from it any more.'),
-            ],
-            NextStep::RefreshMaps => [
-                'title' => $this->text('nextStep.refreshMaps.title', 'Next step: refresh the maps'),
-                'text'  => $this->text('nextStep.refreshMaps.text', 'The maps are not refreshed for the active snapshot and the converted period. Run the action Refresh maps.'),
-            ],
-            NextStep::TakeSetup => [
-                'title' => $this->text('nextStep.takeSetup.title', 'Next step: {step} — take it from the source', $area),
-                'text'  => $this->text(
-                    'nextStep.takeSetup.text',
-                    'The source can fill areas of this step that nobody has decided yet ({count}). Run the action Take the initial setup from the source — or open the area and choose its mode yourself.',
-                    ['count' => $this->count((int) $focus?->takeSetup)],
-                ),
-            ],
-            NextStep::ChooseMode => [
-                'title' => $this->text('nextStep.chooseMode.title', 'Next step: {step} — {area}: choose the mode', $area),
-                'text'  => $focus?->proposedMode === null
-                    ? $this->text('nextStep.chooseMode.text', 'Nobody has decided how the area is filled. Open the area and run the action Mode.')
-                    : $this->text(
-                        'nextStep.chooseMode.proposed',
-                        'Nobody has decided how the area is filled. Open the area and run the action Mode — the source proposes: {mode}. Reason: {reason}',
-                        [
-                            'mode'   => $this->enumLabel(self::AREA_MODES_CFG_ITEM, $focus->proposedMode->value),
-                            'reason' => $focus->proposedReason,
-                        ],
-                    ),
-            ],
-            NextStep::RestartForMode => [
-                'title' => $this->text('nextStep.restartForMode.title', 'Next step: {step} — {area}: Start over', $area),
-                'text'  => $this->text('nextStep.restartForMode.text', 'The area holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with the action Start over — or open the area and return its mode to From the source.'),
-            ],
-            NextStep::DecideArea => $settings ? [
-                'title' => $this->text('nextStep.decideSettings.title', 'Next step: {step} — {area}: decide the parameters ({count})', $area + ['count' => $this->count((int) $focus?->toDecide)]),
-                'text'  => $this->text('nextStep.decideSettings.text', 'Parameters of the data source wait for a decision. Set them in Settings → Data source setup.'),
-            ] : [
-                'title' => $this->text('nextStep.decideArea.title', 'Next step: {step} — {area}: decide the entries ({count})', $area + ['count' => $this->count((int) $focus?->toDecide)]),
-                'text'  => $this->text('nextStep.decideArea.text', 'Entries of the map of the area wait for a decision. The button Decide entries shows them — approve the proposals, or choose the target or Do not convert.'),
-            ],
-            NextStep::ConvertArea => [
-                'title' => $this->text('nextStep.convertArea.title', 'Next step: {step} — {area}: Convert', $area),
-                'text'  => match (true) {
-                    $settings => $this->text('nextStep.convertSettings.text', 'The parameters of the data source do not match what the source proposes. Open the area and run the action Convert — it sets the undecided parameters. A parameter decided otherwise or one the source does not propose is a finding of the conversion plan.'),
-                    $focus?->state === AreaState::LockedToConvert => $this->text('nextStep.convertLocked.text', 'The area is marked as done, but its records do not match its decisions. Open the area and run the action Convert. If it reports a conflict, unlock the area and change the decisions.'),
-                    default => $this->text('nextStep.convertArea.text', 'The records of the area do not match the decisions of its map. Open the area and run the action Convert, or Convert all here.'),
-                },
-            ],
-            NextStep::ConvertAll => [
-                'title' => $this->text('nextStep.convertAll.title', 'Next step: Convert all ({count} areas)', ['count' => $this->count((int) $focus?->lockedToConvert)]),
-                'text'  => $this->text('nextStep.convertAll.text', 'The areas marked as done hold decisions, but their records are missing in the data source or do not match them. Run the action Convert all — it builds the records step by step from the decisions.'),
-            ],
-            NextStep::LockArea => [
-                'title' => $this->text('nextStep.lockArea.title', 'Next step: {step} — {area}: mark as Done', $area),
-                'text'  => $this->text('nextStep.lockArea.text', 'The area is ready. Open the area and run the action Done — the next step opens when every area of this step is done.'),
-            ],
-            NextStep::Done => [
-                'title' => $this->text('nextStep.done.title', 'The conversion plan is done'),
-                'text'  => $this->text('nextStep.done.text', 'Every area of every step is marked as done. Further steps of the conversion come with the next stages.'),
-            ],
-        };
-    }
-
-    /**
-     * Upozornění tabu Kroky: hotové oblasti, jejichž cíl neodpovídá
-     * rozhodnutím (po Začít znovu, D72), oblasti s daty z jiného způsobu
-     * (D89) a nový snímek, který přinesl hodnoty k rozhodnutí — oblast
-     * zůstává hotová, přehled na ně upozorní (U7).
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function newValuesNotices(PlanStatus $plan): array
-    {
-        $notices = [];
-        $toConvert = $plan->lockedToConvert();
-        if ($toConvert !== []) {
-            $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
-                'notice.lockedToConvert',
-                'Areas marked as done whose records do not match their decisions: {areas}. Run the action Convert all — the following steps wait until then.',
-                ['areas' => implode(', ', array_map(static fn (AreaStatus $area): string => $area->area->name, $toConvert))],
-            )];
-        }
-        $mismatch = array_values(array_filter($plan->areas(), static fn (AreaStatus $area): bool => $area->state === AreaState::Mismatch));
-        if ($mismatch !== []) {
-            $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
-                'notice.mismatch',
-                'Areas that hold records converted from the source, but are filled another way now: {areas}. The change of the mode reaches the data only with the action Start over.',
-                ['areas' => implode(', ', array_map(static fn (AreaStatus $area): string => $area->area->name, $mismatch))],
-            )];
-        }
-        foreach ($plan->areas() as $area) {
-            if ($area->hasNewValues()) {
-                $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
-                    'notice.newValues',
-                    'The snapshot brought new values to the area {area}, which is marked as done ({count}) — unlock the area and decide them.',
-                    ['area' => $area->area->name, 'count' => $this->count($area->toDecide())],
-                )];
-            }
-        }
-        return $notices;
-    }
-
-    // ── Kroky ──────────────────────────────────────────────────────────────
-
-    /**
-     * Plán kroků: každý krok nadpisem se stavem a tabulkou svých oblastí.
-     *
-     * @return array<string, mixed>
-     */
-    private function stepsContent(PlanStatus $plan): array
-    {
-        $lockers = $this->userNamesOf(array_map(static fn (AreaStatus $area): mixed => $area->row['locked_by'] ?? null, $plan->areas()));
-        $blocks = $this->newValuesNotices($plan);
-        foreach ($plan->steps as $step) {
-            $blocks[] = ['type' => 'heading', 'text' => $this->text('steps.heading', '{step} — {state}', [
-                'step'  => $step->step->name,
-                'state' => $this->enumLabel(self::STEP_STATES_CFG_ITEM, $step->state->value),
-            ])];
-            $rows = [];
-            foreach ($step->areas as $area) {
-                $diff = $area->diff;
-                $count = fn (AreaDiffGroup $group): string => $diff === null ? '' : $this->count($diff->count($group));
-                // Výchozí data Shipardu (D84) a položky mapy v oblasti, kterou převod nestaví (D86).
-                $standard = $area->standard;
-                $counted = $diff !== null || $standard !== null;
-                $lockedBy = (int) ($area->row['locked_by'] ?? 0);
-                $rows[] = [
-                    'area'      => $area->area->name,
-                    'mode'      => $this->enumLabel(self::AREA_MODES_CFG_ITEM, $area->mode->value),
-                    'state'     => $this->enumLabel(self::AREA_STATES_CFG_ITEM, $area->state->value),
-                    'toDecide'  => $diff === null && $area->mapPending === 0 ? '' : $this->count($area->toDecide() + $area->mapPending),
-                    'create'    => $count(AreaDiffGroup::Create),
-                    'update'    => $count(AreaDiffGroup::Update),
-                    'archive'   => $count(AreaDiffGroup::Archive),
-                    'restore'   => $count(AreaDiffGroup::Restore),
-                    // Nálezy: konflikty, blokované záznamy, závislé záznamy, které ve zdroji zmizely,
-                    // a co zbylo po posledním běhu Převést (zápis, který selhal).
-                    'standard'  => $standard === null || $standard->fills === [] ? '' : $this->count($standard->missingRows()),
-                    'findings'  => $counted ? $this->count($area->findings() + count($area->convertFindings())) : '',
-                    'children'  => $diff === null ? '' : $this->childSummary($diff),
-                    'converted' => (string) $this->formatDateTime($area->convertedAt()),
-                    'locked'    => $area->locked
-                        ? trim(($lockers[$lockedBy] ?? '') . ' ' . (string) $this->formatDateTime($area->row['locked_at'] ?? null))
-                        : '',
-                    '_action'   => isset($area->row['id']) ? [
-                        'id'     => 'openArea',
-                        'kind'   => 'open_viewer',
-                        'target' => ['viewerId' => self::AREAS_VIEWER, 'recordId' => (int) $area->row['id']],
-                    ] : null,
-                ];
-            }
-            $blocks[] = [
-                'type'    => 'table',
-                'columns' => [
-                    ['id' => 'area', 'label' => $this->text('steps.area', 'Area'), 'link' => true],
-                    ['id' => 'mode', 'label' => $this->text('steps.mode', 'Mode')],
-                    ['id' => 'state', 'label' => $this->text('steps.state', 'State')],
-                    ['id' => 'toDecide', 'label' => $this->text('steps.toDecide', 'To decide'), 'align' => 'right'],
-                    ['id' => 'create', 'label' => $this->text('steps.create', 'Create'), 'align' => 'right'],
-                    ['id' => 'update', 'label' => $this->text('steps.update', 'Update'), 'align' => 'right'],
-                    ['id' => 'archive', 'label' => $this->text('steps.archive', 'Archive'), 'align' => 'right'],
-                    ['id' => 'restore', 'label' => $this->text('steps.restore', 'Restore'), 'align' => 'right'],
-                    ['id' => 'standard', 'label' => $this->text('steps.standard', 'Default rows'), 'align' => 'right'],
-                    ['id' => 'findings', 'label' => $this->text('steps.findings', 'Findings'), 'align' => 'right'],
-                    ['id' => 'children', 'label' => $this->text('steps.children', 'Dependent records')],
-                    ['id' => 'converted', 'label' => $this->text('steps.converted', 'Converted at')],
-                    ['id' => 'locked', 'label' => $this->text('steps.locked', 'Marked as done')],
-                ],
-                'rows' => array_map(static fn (array $row): array => array_filter($row, static fn (mixed $cell): bool => $cell !== null), $rows),
-            ];
-            // Návrh způsobu od zdroje (D82) — dokud o oblasti nikdo nerozhodl.
-            foreach ($step->areas as $area) {
-                if ($area->mode === AreaMode::Undecided && $area->proposedMode() !== null) {
-                    $blocks[] = ['type' => 'hint', 'text' => $this->text(
-                        'steps.modeProposed',
-                        '{area} — the source proposes: {mode} — {reason}',
-                        [
-                            'area'   => $area->area->name,
-                            'mode'   => $this->enumLabel(self::AREA_MODES_CFG_ITEM, $area->proposedMode()->value),
-                            'reason' => $area->proposedReason(),
-                        ],
-                    )];
-                }
-            }
-            // Oblast `settings` (D73): pod krokem i její plán po parametrech.
-            foreach ($step->areas as $area) {
-                if ($area->settings?->diff === null) {
-                    continue;
-                }
-                $blocks[] = ['type' => 'hint', 'text' => $this->text('steps.parameters', '{area} — parameters', ['area' => $area->area->name])];
-                $blocks[] = $this->settingsTable($area->settings->diff);
-            }
-            // Parametry, které nastavuje způsob oblasti (`modeParameters`, D84).
-            foreach ($step->areas as $area) {
-                if ($area->standard?->parameters === null) {
-                    continue;
-                }
-                $blocks[] = ['type' => 'hint', 'text' => $this->text('steps.modeParameters', '{area} — parameters set by the mode', ['area' => $area->area->name])];
-                $blocks[] = $this->settingsTable($area->standard->parameters, true);
-            }
-        }
-        return ['type' => 'composite', 'blocks' => $blocks];
     }
 
     // ── Přenos ─────────────────────────────────────────────────────────────

@@ -212,14 +212,18 @@ class ImportUiTest extends ImportMapsTestCase
         ]);
         $this->assertSame([['text' => $this->prefix . 'C — Converted']], $created());
 
-        // Detail zdroje = přehled převodu: další krok je zapnout konektor
-        // (zkompilovaná konfigurace zdroje dat `testSystem` nezná).
+        // Detail zdroje: evidence s odkazem na stránku Převod dat (D100); že druh zdroje
+        // nemá konektor (zkompilovaná konfigurace zdroje dat `testSystem` nezná), řekne souhrn.
         $detail = $controller->detail('imports.core.sources', $sourceId, $admin, $registry, $this->tables, $this->db, $this->config, 'cs',
             DocumentLoader::load($this->dsConfig, $resolver), $this->dsConfig)->getPayload()['data'];
-        $this->assertSame(['overview', 'steps', 'years', 'maps', 'snapshots', 'jobs'], array_column($detail['detail']['tabs'], 'id'));
+        $this->assertSame(['overview', 'years', 'maps', 'snapshots', 'jobs'], array_column($detail['detail']['tabs'], 'id'));
         $overview = json_encode($detail, JSON_UNESCAPED_UNICODE);
-        $this->assertStringContainsString('Další krok: zapnout konektor', (string) $overview);
-        $this->assertStringContainsString('nemá v tomto zdroji dat konektor', (string) $overview);
+        $this->assertStringContainsString('Převod řídí stránka Převod dat', (string) $overview);
+        $this->assertStringContainsString('testSystem — chybí konektor', (string) $overview);
+        $this->assertContains(
+            ['kind' => 'open_page', 'target' => ['pageId' => 'imports.core.conversion']],
+            array_map(static fn (array $action): array => ['kind' => $action['kind'], 'target' => $action['target'] ?? null], $detail['detail']['actions'] ?? []),
+        );
     }
 
     public function testAreasViewerAndTheLockOfAnAreaOnItsMapAndEntries(): void

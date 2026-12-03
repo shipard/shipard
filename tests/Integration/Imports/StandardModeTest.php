@@ -38,7 +38,6 @@ use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Ui\AreasViewer;
 use Shipard\Module\Imports\Core\Ui\MapEntriesViewer;
 use Shipard\Module\Imports\Core\Ui\MapEntryForm;
-use Shipard\Module\Imports\Core\Ui\SourcesViewer;
 
 /**
  * **Výchozí data Shipardu** v převodu (#185 D84–D88, task U3): oblast Účty
@@ -53,6 +52,8 @@ use Shipard\Module\Imports\Core\Ui\SourcesViewer;
  */
 class StandardModeTest extends ImportMapsTestCase
 {
+    use ConversionPageHarness;
+
     private const ACC = 'accounts';
     private const USER = 7;
     private const KIND = 'economy.accountChart';
@@ -605,25 +606,26 @@ class StandardModeTest extends ImportMapsTestCase
             self::viewerActions($detail),
         );
         $this->assertSame(['viewerId' => 'imports.core.mapEntries', 'filters' => $filters], $detail['actions'][0]['target']);
-        // Další krok na zdroji převodu míří rovnou na položky; oblast zůstává druhou akcí.
-        $source = $this->sourceDetail();
+        // Další krok na stránce Převod dat míří rovnou na položky — hlavní akce nese název oblasti.
+        $page = $this->page();
         $this->assertSame(
-            [['decideEntries', 'Rozhodnout položky (6)', 'primary'], ['openArea', 'Otevřít oblast Účty', 'secondary']],
-            self::viewerActions($source),
+            ['decideEntries', 'Účty: Rozhodnout položky (6)', 'primary', ['viewerId' => 'imports.core.mapEntries', 'filters' => $filters]],
+            [$page['actions'][0]['id'], $page['actions'][0]['label'], $page['actions'][0]['variant'], $page['actions'][0]['target']],
         );
-        $this->assertSame(['viewerId' => 'imports.core.mapEntries', 'filters' => $filters], $source['actions'][0]['target']);
-        $step = self::blocks($source, 'overview')[0];
+        $step = $page['notices'][0];
         $this->assertSame(
             ['Další krok: Účetní rozvrh — Účty: rozhodnout položky (6)', 'Položky mapy oblasti čekají na rozhodnutí. Tlačítko Rozhodnout položky je ukáže — schval návrhy, nebo vyber cíl či Nepřevádět.'],
             [$step['title'], $step['text']],
         );
 
-        // Rozhodnuto: akce Rozhodnout položky není, tlačítko zdroje vede na oblast.
+        // Rozhodnuto: akce Rozhodnout položky není, další krok je Převést.
         $this->approveProposals(self::ACC);
         $this->assertSame([0, []], [$this->countedToDecide(), $this->pendingEntries()]);
         $this->assertSame($all, $this->pendingEntries('0'));
         $this->assertSame([['openEntries', 'Otevřít položky', 'secondary']], self::viewerActions($this->areaDetail(self::ACC)));
-        $this->assertSame([['openArea', 'Otevřít oblast Účty', 'primary']], self::viewerActions($this->sourceDetail()));
+        $page = $this->page();
+        $this->assertSame('Další krok: Účetní rozvrh — Účty: Převést', $page['notices'][0]['title']);
+        $this->assertNotContains('decideEntries', array_column($page['actions'], 'id'));
 
         // Ručně: schválená „založit“ se vrátila; i „založit“ schválené mimo změnu způsobu tu čeká (D86).
         $this->mode(self::ACC, AreaMode::Manual);
@@ -639,7 +641,7 @@ class StandardModeTest extends ImportMapsTestCase
         $standard = ['221', '321', '501'];
         $this->assertSame([AreaState::ToConvert, 3, $standard], [$this->state(self::ACC), $this->countedToDecide(), $this->pendingEntries()]);
         $this->assertSame(['decideEntries', 'Rozhodnout položky (3)', 'secondary'], self::viewerActions($this->areaDetail(self::ACC))[0]);
-        $this->assertSame([['openArea', 'Otevřít oblast Účty', 'primary']], self::viewerActions($this->sourceDetail()));
+        $this->assertSame('Další krok: Účetní rozvrh — Účty: Převést', $this->page()['notices'][0]['title']);
         // Po doplnění výchozích řádků oblast stojí na rozhodnutí.
         $this->convert(self::ACC);
         $this->assertSame([AreaState::ToDecide, 3, $standard], [$this->state(self::ACC), $this->countedToDecide(), $this->pendingEntries()]);
@@ -805,30 +807,10 @@ class StandardModeTest extends ImportMapsTestCase
         return $viewer->renderDetail((int) $this->area($areaId)['id']);
     }
 
-    /** @return array<string, mixed> detail zdroje převodu nad plniči testu */
-    private function sourceDetail(): array
+    /** @return array<string, mixed> stránka Převod dat nad konektorem a plniči testu */
+    private function page(): array
     {
-        $viewer = new class ($this->db, RawRegistry::SOURCES, $this->connectors(), $this->standardFills ??= $this->fills()) extends SourcesViewer {
-            public function __construct($db, string $table, private readonly ImportConnectors $registry, private readonly StandardFills $fills)
-            {
-                parent::__construct($db, $table);
-            }
-
-            protected function connectors(): ImportConnectors
-            {
-                return $this->registry;
-            }
-
-            protected function standardFills(): ?StandardFills
-            {
-                return $this->fills;
-            }
-        };
-        $viewer->setConfig($this->config);
-        $viewer->setDsConfig($this->dsConfig);
-        $viewer->setLanguage('cs');
-        $viewer->setTables($this->tables);
-        return $viewer->renderDetail((int) $this->sourceRow($this->code)['id']);
+        return $this->buildPage(null, $this->connectors(), true, $this->standardFills ??= $this->fills());
     }
 
     /**
@@ -907,21 +889,12 @@ class StandardModeTest extends ImportMapsTestCase
             self::tableAfter($plan, 'Parametry, které nastavuje způsob oblasti'),
         );
 
-        // Záložka Kroky: výchozí řádky ve sloupci, parametry způsobu pod krokem.
-        $steps = self::blocks($this->sourceDetail(), 'steps');
-        $row = null;
-        foreach ($steps as $block) {
-            foreach ($block['type'] === 'table' ? $block['rows'] : [] as $candidate) {
-                $row = ($candidate['area'] ?? null) === 'Účty' ? $candidate : $row;
-            }
-        }
+        // Stránka Převod dat: způsob, stav a počty oblasti v jejím řádku — výchozí řádky
+        // a parametr způsobu se počítají do zápisů.
+        $item = $this->pageItems('chart', $this->connectors(), $this->standardFills)[self::ACC];
         $this->assertSame(
-            ['Výchozí Shipardu', 'K převedení', (string) $pending, '2', '1'],
-            [$row['mode'] ?? null, $row['state'] ?? null, $row['toDecide'] ?? null, $row['standard'] ?? null, $row['findings'] ?? null],
-        );
-        $this->assertSame(
-            [['parameter' => 'Doplňovat výchozí osnovu', 'proposal' => 'Ano', 'current' => 'nerozhodnuto', 'group' => 'Nastavit']],
-            self::tableAfter($steps, 'Účty — parametry podle způsobu'),
+            ["Výchozí Shipardu · K rozhodnutí: {$pending} • k zápisu: 3 • nálezy: 1", [['label' => 'K převedení', 'style' => 'edit']]],
+            [$item['meta'], $item['badges']],
         );
 
         // Po doplnění čekají položky mapy na rozhodnutí — zmapovat, nepřevádět, nebo založit navíc (D91).
@@ -962,12 +935,12 @@ class StandardModeTest extends ImportMapsTestCase
             self::notices(self::blocks($detail, 'overview')),
         );
 
-        $source = $this->sourceDetail();
-        $step = self::blocks($source, 'overview')[0];
-        $this->assertSame(['warning', 'Další krok: Účetní rozvrh — Účty: Začít znovu'], [$step['tone'], $step['title']]);
-        $this->assertContains(
-            'Oblasti, které mají záznamy převedené ze zdroje, ale teď se plní jinak: Účty. Změna způsobu se do dat promítne až akcí Začít znovu.',
-            self::notices(self::blocks($source, 'steps')),
+        $page = $this->page();
+        $this->assertSame(['warning', 'Další krok: Účetní rozvrh — Účty: Začít znovu'], [$page['notices'][0]['tone'], $page['notices'][0]['title']]);
+        // Jedinou takovou oblast řeší Další krok sám — druhá hláška stránky není.
+        $this->assertSame(
+            ['Oblast má záznamy převedené ze zdroje, ale teď se plní jinak. Změna způsobu se do dat promítne až akcí Začít znovu — nebo oblasti vrať způsob Ze zdroje.'],
+            array_column($page['notices'], 'text'),
         );
     }
 
