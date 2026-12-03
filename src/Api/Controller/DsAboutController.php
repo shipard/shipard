@@ -9,6 +9,7 @@ use Shipard\Api\Response;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Core\Settings\AccountChartParameters;
 use Shipard\Core\Settings\SettingsStore;
 
 /**
@@ -34,8 +35,6 @@ final class DsAboutController
     private const TABLE_DOCS             = 'docs_core_heads';
     private const TABLE_INCOMING_MAIL    = 'core_mail_incoming_messages';
     private const TABLE_ATTACHMENT_FILES = 'core_attachments_files';
-
-    private const ACCOUNT_CHART_VARIANTS = ['default', 'npo', 'none'];
 
     /**
      * @param array<string, mixed> $tables registry TableDefinition podle
@@ -110,7 +109,7 @@ final class DsAboutController
         ];
     }
 
-    /** @return array{vatPayer: bool, taxpayerKind: ?int, taxpayerKindLabel: ?string, accountChart: ?string, dsId: string, created: string} */
+    /** @return array{vatPayer: bool, taxpayerKind: ?int, taxpayerKindLabel: ?string, accountChart: ?string, accountChartSeed: ?bool, dsId: string, created: string} */
     private function profile(SettingsStore $settings): array
     {
         $vatPayer     = false;
@@ -130,16 +129,17 @@ final class DsAboutController
             }
         }
 
-        $chart = $settings->get('economy.accountChart');
-        if (!is_string($chart) || !in_array($chart, self::ACCOUNT_CHART_VARIANTS, true)) {
-            $chart = null; // nerozhodnuto (nebo neznámá hodnota — panel ji nevymýšlí)
-        }
+        // Druh osnovy a doplňování výchozí osnovy jsou dva parametry (#185
+        // D90); null = nerozhodnuto (nebo neznámá hodnota — panel ji nevymýšlí).
+        $chart = AccountChartParameters::kind($settings);
+        $chartSeed = AccountChartParameters::seed($settings);
 
         return [
             'vatPayer'          => $vatPayer,
             'taxpayerKind'      => $taxpayerKind,
             'taxpayerKindLabel' => $taxpayerKind === null ? null : $this->taxpayerKindLabel($taxpayerKind),
             'accountChart'      => $chart,
+            'accountChartSeed'  => $chartSeed,
             'dsId'              => $this->dsConfig->getId(),
             'created'           => $this->dsConfig->getCreated(),
         ];

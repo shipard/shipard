@@ -82,9 +82,16 @@
 
   // Sdílené klíče se Setup panelem — stejný slovník pro tutéž věc.
   function chartLabel(variant) {
-    return variant === 'default' || variant === 'npo' || variant === 'none'
+    return variant === 'default' || variant === 'npo'
       ? t(`setup.chart.${variant}`)
       : t('setup.undecided');
+  }
+
+  // Doplňování výchozí osnovy je zvlášť od druhu (#185 D90).
+  function chartSeedLabel(seed) {
+    if (seed === true) return t('dsAbout.chartSeed.on');
+    if (seed === false) return t('dsAbout.chartSeed.off');
+    return t('setup.undecided');
   }
 </script>
 
@@ -142,6 +149,10 @@
           <div class="shpd-ds-about__row">
             <dt>{t('dsAbout.field.accountChart')}</dt>
             <dd>{chartLabel(profile.accountChart)}</dd>
+          </div>
+          <div class="shpd-ds-about__row">
+            <dt>{t('dsAbout.field.accountChartSeed')}</dt>
+            <dd>{chartSeedLabel(profile.accountChartSeed)}</dd>
           </div>
           <div class="shpd-ds-about__row">
             <dt>{t('dsAbout.field.dsId')}</dt>

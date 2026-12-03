@@ -146,7 +146,7 @@
     <div class="shpd-items-offer__notice"><Notice tone="danger">{loadError}</Notice></div>
   {:else if offer && !offer.available}
     <!-- Nedostupná nabídka se NEschovává — uživatel má vědět, že existuje
-         a proč teď nejde (chart_undecided / chart_none / accounting_inactive). -->
+         a proč teď nejde (chart_undecided / accounting_inactive). -->
     <p class="shpd-items-offer__state shpd-items-offer__state--muted">{unavailableText}</p>
   {:else if offer}
     {#if summary}

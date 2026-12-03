@@ -778,9 +778,10 @@ class SetupController
                 // checku putuje cronem do core_alerts_alerts a feed/viewer
                 // alertů umí jen open_form/open_viewer/open_panel.
                 'actions'   => $this->panelActions($item['checkId'], $finding->actions),
-                // U položek nad nerozhodnutým parametrem klíč vrstvy C —
-                // panel podle něj vykreslí ovládání. Mapování drží server.
-                'parameter' => SetupChecklist::PARAMETER_BY_CHECK[$item['checkId']] ?? null,
+                // U položek nad nerozhodnutým parametrem klíče vrstvy C —
+                // panel podle nich vykreslí ovládání (osnova má dva, #185
+                // D90). Mapování drží server; ostatní položky prázdný seznam.
+                'parameters' => SetupChecklist::PARAMETERS_BY_CHECK[$item['checkId']] ?? [],
             ];
         }
 
@@ -899,8 +900,9 @@ class SetupController
                 break;
             }
             $items[$i]['suggestion'] = [
-                'value'  => true,
-                'reason' => $this->language === 'cs'
+                'parameter' => 'economy.vatAgenda',
+                'value'     => true,
+                'reason'    => $this->language === 'cs'
                     ? "Vlastní Osoba má vyplněné DIČ {$vatId} — pravděpodobně jste plátce DPH."
                     : "The own Person has VAT ID {$vatId} filled in — you are probably a VAT payer.",
             ];

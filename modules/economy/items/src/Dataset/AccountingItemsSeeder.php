@@ -84,8 +84,6 @@ class AccountingItemsSeeder implements SectionSeeder
         return match ($e->reason) {
             AccountingItemsUnavailableException::CHART_UNDECIDED =>
                 'economy.accountChart není rozhodnuto — nabídka účetních položek není dostupná (doplň setup/settings.jsonc)',
-            AccountingItemsUnavailableException::CHART_NONE =>
-                "osnova 'none' nemá nabídku účetních položek",
             AccountingItemsUnavailableException::ACCOUNTING_INACTIVE =>
                 'modul economy.accounting není aktivní — položky nemají kam dostat účet',
             AccountingItemsUnavailableException::SEED_MISSING =>

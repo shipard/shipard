@@ -355,9 +355,9 @@ class SetupControllerTest extends TestCase
             ],
             array_column($data['items'], 'checkId'),
         );
-        // Parametrová položka nese klíč vrstvy C, řádkové null.
-        $this->assertNull($data['items'][0]['parameter']);
-        $this->assertSame('economy.homeCurrency', $data['items'][3]['parameter']);
+        // Parametrová položka nese klíče vrstvy C, řádkové prázdný seznam.
+        $this->assertSame([], $data['items'][0]['parameters']);
+        $this->assertSame(['economy.homeCurrency'], $data['items'][3]['parameters']);
 
         // parameters = VŠECHNY klíče LayerCParameters, včetně null.
         $this->assertSame(
@@ -622,6 +622,7 @@ class SetupControllerTest extends TestCase
 
         $item = $this->findItem($resp, 'economy.codebooks.undecided_vat_agenda');
         $this->assertTrue($item['suggestion']['value']);
+        $this->assertSame('economy.vatAgenda', $item['suggestion']['parameter']);
         // DIČ musí být v důvodu vidět — uživatel má vědět, z čeho návrh vychází.
         $this->assertStringContainsString('CZ12345678', $item['suggestion']['reason']);
 
@@ -936,10 +937,15 @@ class SetupControllerTest extends TestCase
         $this->assertSame('chart_undecided', $data['unavailableReason']);
         $this->assertSame([], $data['candidates']);
 
-        // Vlastní osnova (none) → chart_none, bez osnovy není na co účtovat.
-        $resp = $this->makeController($this->makeDb(['economy.accountChart' => 'none']))
-            ->accountingItemsOffer(self::auth());
-        $this->assertSame('chart_none', $resp->getPayload()['data']['unavailableReason']);
+        // Vlastní rozvrh (druh + doplňování Ne, #185 D90) nabídku nevypíná —
+        // řídí ji druh; neziskovka s vlastním rozvrhem dostane nabídku NNO.
+        $resp = $this->makeController($this->makeDb([
+            'economy.accountChart'     => 'npo',
+            'economy.accountChartSeed' => false,
+        ]))->accountingItemsOffer(self::auth());
+        $data = $resp->getPayload()['data'];
+        $this->assertTrue($data['available']);
+        $this->assertSame('npo', $data['chartVariant']);
 
         // Chybějící extension accounting_account (economy.accounting
         // neaktivní) → accounting_inactive i s rozhodnutou osnovou.

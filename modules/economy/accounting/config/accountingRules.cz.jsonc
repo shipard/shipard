@@ -204,7 +204,8 @@
     // Efektivní předpis vrací AccountingRules::resolve(), sekce se v něm už
     // neobjeví. Kategorie, kterou obecný předpis nezná, je chyba při načtení
     // (strážce AccountingRulesChartVariantsTest). Varianta bez přepisů
-    // (default, none, nerozhodnuto) dostane předpis beze změny.
+    // (default, nerozhodnuto) dostane předpis beze změny. Doplňování výchozí
+    // osnovy (economy.accountChartSeed) předpis neřídí (#185 D90).
     //
     // npo: 548 je v NNO Manka a škody a 648 Zúčtování fondů, finanční
     // účty 56x / 66x v NNO nejsou. Zaokrouhlení, DPH bez nároku a ostatní

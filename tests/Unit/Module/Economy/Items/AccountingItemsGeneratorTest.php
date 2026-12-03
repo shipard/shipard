@@ -105,7 +105,8 @@ class AccountingItemsGeneratorTest extends TestCase
     public function testUnavailableReasons(): void
     {
         $this->assertSame('chart_undecided', $this->generator(variant: null)->unavailableReason());
-        $this->assertSame('chart_none', $this->generator(variant: 'none')->unavailableReason());
+        // Doplňování výchozí osnovy nabídku neřídí (#185 D90) — jen druh.
+        $this->assertNull($this->generator(variant: 'npo')->unavailableReason());
         $this->assertSame('accounting_inactive', $this->generator(withAccountingColumn: false)->unavailableReason());
         $this->assertNull($this->generator()->unavailableReason());
     }

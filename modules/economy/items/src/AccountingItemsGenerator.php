@@ -37,16 +37,17 @@ class AccountingItemsGenerator
      * z economy.accounting — bez aktivního modulu neexistuje a položky
      * by neměly kam dostat účet.
      *
-     * @return 'chart_undecided'|'chart_none'|'accounting_inactive'|null
+     * Nabídka se řídí druhem osnovy bez ohledu na doplňování výchozí osnovy
+     * (#185 D90) — neziskovka s vlastním rozvrhem dostane nabídku NNO;
+     * položku, jejíž účet v rozvrhu není, generátor přeskočí.
+     *
+     * @return 'chart_undecided'|'accounting_inactive'|null
      */
     public function unavailableReason(): ?string
     {
         $variant = $this->offer->variant();
         if ($variant === null) {
             return AccountingItemsUnavailableException::CHART_UNDECIDED;
-        }
-        if ($variant === 'none') {
-            return AccountingItemsUnavailableException::CHART_NONE;
         }
 
         $def = $this->tables[self::ITEMS_TABLE] ?? null;

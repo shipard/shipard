@@ -1,7 +1,7 @@
 ---
 title: První nastavení zdroje dat
 summary: Jak čerstvý zdroj dat nastavit přes kartu Dokončit nastavení — vlastní firma, DPH, bankovní účet, účtová osnova, fiskální rok a domácí měna.
-keywords: [první nastavení, dokončit nastavení, průvodce nastavením, nastavení zdroje dat, vlastní firma, vlastní osoba, sídlo firmy, agenda DPH, plátce DPH, registrace DPH, bankovní účet, účtová osnova, fiskální rok, domácí měna, checklist nastavení, chybějící nastavení, klíč AI, nastavení AI]
+keywords: [první nastavení, dokončit nastavení, průvodce nastavením, nastavení zdroje dat, vlastní firma, vlastní osoba, sídlo firmy, agenda DPH, plátce DPH, registrace DPH, bankovní účet, účtová osnova, druh osnovy, doplňovat výchozí osnovu, vlastní osnova, účetní rozvrh, fiskální rok, domácí měna, checklist nastavení, chybějící nastavení, klíč AI, nastavení AI]
 related: [zaciname.md, o-zdroji-dat.md, osoby/zalozeni-osoby.md, nastaveni-ai.md]
 ---
 
@@ -45,9 +45,13 @@ k panelu, kde chybějící nastavení doplníš.
 7. **Chybí vlastní bankovní účet** — na vydanou fakturu jde účet
    z číselníku. **Převzít z vlastní Osoby** nabídne bankovní spojení
    firmy k zaškrtnutí; účty zveřejněné v Registru DPH jsou předvybrané.
-8. **Nezvolena účtová osnova** — **Podnikatelská**, **Nezisková
-   organizace**, nebo **Žádná (vlastní osnova)**. Po volbě se osnova
-   založí i s účty.
+8. **Nezvolena účtová osnova** — dvě rozhodnutí. **Účtová osnova** je
+   druh: **Podnikatelé**, nebo **Neziskové organizace**; řídí účetní
+   pravidla a nabídku účetních položek. **Doplňovat výchozí osnovu**:
+   **Ano** založí výchozí účty zvoleného druhu a s novými verzemi
+   Shipardu doplní i nové, **Ne** znamená, že si účetní rozvrh vedeš
+   sám (třeba převedený ze starého systému). Položka zmizí, až
+   rozhodneš obojí.
 9. **Nezvolen první měsíc fiskálního roku** a **Nezvolena domácí
    měna** — pro většinu firem leden a CZK. Po obou rozhodnutích se
    založí fiskální roky.
@@ -63,9 +67,15 @@ i karta z Dashboardu a panel hlásí, že je vše potřebné nastavené.
   vlastní firmou.
 - **Položky nejde odklikat ani odložit.** Karta i seznam zmizí jedině
   tím, že nastavení doplníš — jinak by ti chybějící věci tiše utekly.
-- **Účtová osnova se po založení nepřepíná** — účty už jsou ve zdroji
-  dat. Vybírej s rozmyslem; vrácení volby na **Nerozhodnuto** osnovu
-  nemaže.
+- **Druh osnovy se po doplnění výchozí osnovy nepřepíná** — účty už
+  jsou ve zdroji dat. Vybírej s rozmyslem; vrácení volby na
+  **Nerozhodnuto** osnovu nemaže.
+- **Doplňovat výchozí osnovu jde přepnout i později.** Přepnutí na
+  **Ano** doplní účty, které v rozvrhu chybí; přepnutí na **Ne** žádný
+  účet nemaže, jen se přestanou doplňovat nové.
+- **Vlastní osnova už není samostatná volba.** Vybereš druh a u
+  **Doplňovat výchozí osnovu** dáš **Ne** — nezisková organizace
+  s vlastním rozvrhem tak má pravidla pro neziskové organizace.
 - **Domácí měna platí jen pro nové záznamy** — existující doklady
   a fiskální roky mají měnu uloženou.
 - **Agenda DPH není totéž co plátcovství.** Volba řídí jen výchozí
@@ -75,7 +85,7 @@ i karta z Dashboardu a panel hlásí, že je vše potřebné nastavené.
   rozhodnuto** — a tam je můžeš i změnit.
 - Sekce **Volitelné** dole nabízí startovní obsah — třeba sadu
   **Účetních položek** pro účtování přímo z řádku dokladu, ušitou na
-  zvolenou účtovou osnovu. Nic z toho nechybí a nikde nesvítí, jen to
+  zvolený druh účtové osnovy. Nic z toho nechybí a nikde nesvítí, jen to
   šetří ruční práci.
 - **AI potřebuje klíč.** Vytěžení došlé pošty, štítky i asistent běží
   přes AI připojení, které má od založení zdroje dat kód **default**,

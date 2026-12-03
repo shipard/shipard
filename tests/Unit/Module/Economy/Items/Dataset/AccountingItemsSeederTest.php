@@ -134,7 +134,7 @@ class AccountingItemsSeederTest extends TestCase
 
     public function testDescribeCoversEveryReason(): void
     {
-        foreach (['chart_undecided', 'chart_none', 'accounting_inactive', 'seed_missing', 'item_kind_missing', 'unit_missing'] as $reason) {
+        foreach (['chart_undecided', 'accounting_inactive', 'seed_missing', 'item_kind_missing', 'unit_missing'] as $reason) {
             $text = AccountingItemsSeeder::describe(new AccountingItemsUnavailableException($reason, 'npo'));
             $this->assertNotSame('', $text);
             $this->assertStringNotContainsString('Accounting items offer is not available', $text, $reason);

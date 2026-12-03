@@ -13,8 +13,9 @@ use Shipard\Core\Utils\JsoncParser;
 /**
  * Nabídka účetních položek (accountingItemsDefault/Npo.jsonc) — sdílená
  * čtečka pro SetupController (generátor položek), materializaci položky
- * ze štítku a přehled štítků v Nastavení. Varianta osnovy se čte ze
- * settings klíče economy.accountChart.
+ * ze štítku a přehled štítků v Nastavení. Varianta osnovy = druh osnovy ze
+ * settings klíče economy.accountChart; doplňování výchozí osnovy
+ * (economy.accountChartSeed) nabídku neřídí (#185 D90).
  *
  * Nabídka je kurátorovaná: při více položkách se stejným štítkem vyhrává
  * první v pořadí souboru.

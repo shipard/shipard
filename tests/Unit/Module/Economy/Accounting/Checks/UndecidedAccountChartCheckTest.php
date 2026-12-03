@@ -40,14 +40,45 @@ class UndecidedAccountChartCheckTest extends TestCase
         $this->assertSame([], $findings[0]->actions);
     }
 
-    public function testDecidedDefaultIsSilent(): void
+    public function testDecidedKindAndSeedingIsSilent(): void
     {
-        $this->assertSame([], $this->makeCheck(['economy.accountChart' => 'default'])->run());
+        $this->assertSame([], $this->makeCheck([
+            'economy.accountChart'     => 'default',
+            'economy.accountChartSeed' => true,
+        ])->run());
     }
 
-    public function testDecidedNoneIsSilent(): void
+    public function testCustomChartIsADecision(): void
     {
-        // 'none' (vlastní osnova, neseedovat) je platné rozhodnutí.
-        $this->assertSame([], $this->makeCheck(['economy.accountChart' => 'none'])->run());
+        // Vlastní rozvrh = druh + doplňování Ne (#185 D90) — platné rozhodnutí.
+        $this->assertSame([], $this->makeCheck([
+            'economy.accountChart'     => 'npo',
+            'economy.accountChartSeed' => false,
+        ])->run());
+    }
+
+    public function testUndecidedSeedingFiresWithItsOwnText(): void
+    {
+        $findings = $this->makeCheck(['economy.accountChart' => 'default'])->run();
+
+        $this->assertCount(1, $findings);
+        $this->assertSame('', $findings[0]->findingKey);
+        $this->assertSame('Není rozhodnuto doplňování výchozí osnovy', $findings[0]->title);
+        $this->assertStringContainsString('výchozí osnova nezakládá', $findings[0]->message);
+    }
+
+    public function testUndecidedKindFiresEvenWithDecidedSeeding(): void
+    {
+        $findings = $this->makeCheck(['economy.accountChartSeed' => true])->run();
+
+        $this->assertCount(1, $findings);
+        $this->assertSame('Není zvolena účtová osnova', $findings[0]->title);
+    }
+
+    public function testLegacyNoneIsNotADecisionAnyMore(): void
+    {
+        // Hodnotu z doby před rozdělením převede ds-upgrade; do té doby
+        // není druhem osnovy a check ji hlásí.
+        $this->assertCount(1, $this->makeCheck(['economy.accountChart' => 'none'])->run());
     }
 }

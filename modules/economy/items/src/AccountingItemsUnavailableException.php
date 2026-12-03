@@ -13,7 +13,6 @@ namespace Shipard\Module\Economy\Items;
 final class AccountingItemsUnavailableException extends \RuntimeException
 {
     public const CHART_UNDECIDED = 'chart_undecided';
-    public const CHART_NONE = 'chart_none';
     public const ACCOUNTING_INACTIVE = 'accounting_inactive';
     public const SEED_MISSING = 'seed_missing';
     public const ITEM_KIND_MISSING = 'item_kind_missing';

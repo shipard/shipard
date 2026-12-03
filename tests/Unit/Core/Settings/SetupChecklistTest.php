@@ -138,15 +138,33 @@ class SetupChecklistTest extends TestCase
             if (str_contains($checkId, '.undecided_')) {
                 $this->assertArrayHasKey(
                     $checkId,
-                    SetupChecklist::PARAMETER_BY_CHECK,
+                    SetupChecklist::PARAMETERS_BY_CHECK,
                     "undecided check '{$checkId}' nemá mapovaný parametr",
                 );
             }
         }
-        foreach (SetupChecklist::PARAMETER_BY_CHECK as $checkId => $parameter) {
+        $mapped = [];
+        foreach (SetupChecklist::PARAMETERS_BY_CHECK as $checkId => $parameters) {
             $this->assertContains($checkId, SetupChecklist::ORDER);
-            $this->assertContains($parameter, \Shipard\Core\Settings\LayerCParameters::keys());
+            $this->assertNotSame([], $parameters);
+            foreach ($parameters as $parameter) {
+                $this->assertContains($parameter, \Shipard\Core\Settings\LayerCParameters::setupKeys());
+                $this->assertNotContains($parameter, $mapped, "parametr '{$parameter}' patří dvěma checkům");
+                $mapped[] = $parameter;
+            }
         }
+        // Každý klíč průvodce má check, který jeho nerozhodnutí ohlásí —
+        // jinak by parametr šel rozhodnout jen ve sbalené sekci, kde není.
+        $this->assertEqualsCanonicalizing(\Shipard\Core\Settings\LayerCParameters::setupKeys(), $mapped);
+    }
+
+    public function testAccountChartCheckCoversKindAndSeeding(): void
+    {
+        // #185 D90: druh osnovy a doplňování výchozí osnovy jsou dva parametry.
+        $this->assertSame(
+            ['economy.accountChart', 'economy.accountChartSeed'],
+            SetupChecklist::PARAMETERS_BY_CHECK['economy.accounting.undecided_account_chart'],
+        );
     }
 
     public function testDoesNotWriteToAlertsTable(): void

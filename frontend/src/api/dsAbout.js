@@ -7,7 +7,7 @@ import { get } from './client.js';
 /**
  * @returns {Promise<{success: boolean, data?: {
  *   identity: {dsName: string, ownPerson: ?{fullName: ?string, companyId: ?string, taxId: ?string}, mailAddress: ?string},
- *   profile: {vatPayer: boolean, taxpayerKind: ?number, taxpayerKindLabel: ?string, accountChart: ?string, dsId: string, created: string},
+ *   profile: {vatPayer: boolean, taxpayerKind: ?number, taxpayerKindLabel: ?string, accountChart: ?string, accountChartSeed: ?boolean, dsId: string, created: string},
  *   storage: {databaseBytes: number, attachments: {bytes: number, files: number, computedAt: string},
  *             counts: {documents: number, incomingMail: number, attachmentFiles: number}}
  * }, error?: object}>}

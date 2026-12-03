@@ -364,7 +364,10 @@ class SetupExporterTest extends TestCase
                 new Row(['key' => 'app.companyLogo', 'value' => '"logo.png"']),
                 new Row(['key' => 'app.icon', 'value' => '{"storedAs":"icon.svg"}']),
                 new Row(['key' => 'app.name', 'value' => '"Demo firma"']),
+                // Značka převodu hodnot osnovy (#185 D90) patří zdroji dat, ne sadě.
+                new Row(['key' => 'core.upgrade.accountChartSeed', 'value' => 'true']),
                 new Row(['key' => 'economy.accountChart', 'value' => '"default"']),
+                new Row(['key' => 'economy.accountChartSeed', 'value' => 'false']),
                 // Id řad dokladů (D42): na jiném zdroji dat neplatí, nastaví je provisionery.
                 new Row(['key' => 'economy.assets.accountingSeries', 'value' => '"6"']),
                 new Row(['key' => 'economy.fiscalYearStartMonth', 'value' => '1']),
@@ -381,9 +384,12 @@ class SetupExporterTest extends TestCase
         $this->assertSame([
             ['key' => 'app.name', 'value' => 'Demo firma'],
             ['key' => 'economy.accountChart', 'value' => 'default'],
+            // Doplňování výchozí osnovy nese sada i s hodnotou Ne (#185 D90).
+            ['key' => 'economy.accountChartSeed', 'value' => false],
             ['key' => 'economy.fiscalYearStartMonth', 'value' => 1],
             ['key' => 'economy.vatAgenda', 'value' => true],
         ], $records[0]->data['rows'], 'id řad dokladů se nepřenáší (D42)');
+        $this->assertFalse(SetupExporter::isPortableSetting(\Shipard\Core\Settings\AccountChartParameters::CONVERTED_MARKER));
         $this->assertFalse(SetupExporter::isPortableSetting('economy.assets.accountingSeries'));
     }
 

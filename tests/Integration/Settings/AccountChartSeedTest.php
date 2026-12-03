@@ -77,6 +77,23 @@ class AccountChartSeedTest extends IntegrationTestCase
         $this->assertFalse($this->accountExists($number), 'nerozhodnuté doplňování = neseedovat');
     }
 
+    public function testSetupCheckReportsTheMissingSeedingDecision(): void
+    {
+        $this->decide(null, null);
+
+        $data = $this->save(['economy.accountChart' => 'default']);
+
+        $item = $this->chartItem($data);
+        $this->assertNotNull($item, 'druh bez rozhodnutého doplňování je dál otevřená položka');
+        $this->assertSame(['economy.accountChart', 'economy.accountChartSeed'], $item['parameters']);
+        $this->assertSame('default', $data['parameters']['economy.accountChart']);
+        $this->assertNull($data['parameters']['economy.accountChartSeed']);
+
+        // Vlastní rozvrh je platné rozhodnutí — položka zmizí.
+        $data = $this->save(['economy.accountChartSeed' => false]);
+        $this->assertNull($this->chartItem($data));
+    }
+
     public function testSeedingOffAddsNothingAndTheKindStillDrivesTheRules(): void
     {
         $number = $this->removeSeedAccount('npo');
@@ -184,6 +201,22 @@ class AccountChartSeedTest extends IntegrationTestCase
 
         $this->assertTrue($payload['success'] ?? false, (string) json_encode($payload['error'] ?? null));
         return $payload['data'];
+    }
+
+    /**
+     * Položka průvodce nad nerozhodnutou osnovou, nebo null.
+     *
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>|null
+     */
+    private function chartItem(array $data): ?array
+    {
+        foreach ($data['items'] as $item) {
+            if ($item['checkId'] === 'economy.accounting.undecided_account_chart') {
+                return $item;
+            }
+        }
+        return null;
     }
 
     /** Nastaví výchozí stav obou parametrů (null = nerozhodnuto) a značky převodu. */

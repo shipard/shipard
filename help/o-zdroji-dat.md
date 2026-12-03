@@ -1,7 +1,7 @@
 ---
 title: Informace o zdroji dat
 summary: Kde zjistíš název a IČO vlastní firmy, adresu pro příjem pošty, plátcovství DPH, ID zdroje dat a kolik místa zabírají data a přílohy.
-keywords: [o zdroji dat, informace o zdroji dat, informace o firmě, ID zdroje dat, identifikátor zdroje dat, velikost databáze, velikost příloh, kolik místa zabírá, počet dokladů, počet příloh, plátce DPH, neplátce DPH, účtová osnova, podnikatelská, nezisková organizace, datum vytvoření, adresa pro příjem pošty, vlastní osoba, IČO, DIČ]
+keywords: [o zdroji dat, informace o zdroji dat, informace o firmě, ID zdroje dat, identifikátor zdroje dat, velikost databáze, velikost příloh, kolik místa zabírá, počet dokladů, počet příloh, plátce DPH, neplátce DPH, účtová osnova, výchozí osnova, podnikatelé, neziskové organizace, datum vytvoření, adresa pro příjem pošty, vlastní osoba, IČO, DIČ]
 related: [co-shipard-umi.md, slovnicek.md]
 ---
 
@@ -26,8 +26,9 @@ místě a jen ke čtení.
    - **Identita** — **Název zdroje dat**, **Vlastní osoba** s **IČO**
      a **DIČ**, **Adresa pro příjem pošty**.
    - **Charakteristika** — **DPH** (plátce nebo neplátce, u plátce
-     i druh plátce), **Účtová osnova** (podnikatelská, nezisková
-     organizace, nebo žádná), **ID zdroje dat**, **Vytvořeno**.
+     i druh plátce), **Účtová osnova** (**Podnikatelé**, nebo
+     **Neziskové organizace**), **Výchozí osnova** (doplňuje se, nebo
+     nedoplňuje se), **ID zdroje dat**, **Vytvořeno**.
    - **Velikosti a počty** — **Velikost databáze**, **Velikost příloh**
      s počtem souborů a počty v řádcích **Doklady**, **Došlá pošta**
      a **Přílohy**.

@@ -71,7 +71,7 @@ final class DsAboutControllerTest extends TestCase
     public function testFullDataSource(): void
     {
         $db = $this->makeDb(
-            settings: ['app.name' => 'Moje firma', 'economy.accountChart' => 'npo'],
+            settings: ['app.name' => 'Moje firma', 'economy.accountChart' => 'npo', 'economy.accountChartSeed' => false],
             ownPerson: ['id' => 1, 'full_name' => 'Firma s.r.o.', 'company_id' => '12345678', 'tax_id' => 'CZ12345678'],
             mailAddress: 'prijem@example.test',
             vatRegistration: ['taxpayer_kind' => 1],
@@ -93,6 +93,8 @@ final class DsAboutControllerTest extends TestCase
         $this->assertSame(1, $data['profile']['taxpayerKind']);
         $this->assertSame('OSS', $data['profile']['taxpayerKindLabel']);
         $this->assertSame('npo', $data['profile']['accountChart']);
+        // Vlastní rozvrh neziskovky: druh platí, výchozí osnova se nedoplňuje (#185 D90).
+        $this->assertFalse($data['profile']['accountChartSeed']);
         $this->assertSame('test-test-test-test', $data['profile']['dsId']);
         $this->assertSame('2026-01-01T00:00:00+00:00', $data['profile']['created']);
         $this->assertSame(2048, $data['storage']['databaseBytes']);
@@ -117,6 +119,7 @@ final class DsAboutControllerTest extends TestCase
         $this->assertNull($data['profile']['taxpayerKind']);
         $this->assertNull($data['profile']['taxpayerKindLabel']);
         $this->assertNull($data['profile']['accountChart']);
+        $this->assertNull($data['profile']['accountChartSeed']);
         $this->assertSame(0, $data['storage']['databaseBytes']);
     }
 

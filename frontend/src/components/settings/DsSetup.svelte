@@ -6,6 +6,9 @@
   // Ručně psaný panel místo generické settings stránky (D14): parametry
   // potřebují vysvětlující texty a vatAgenda je tříhodnotová. Žádný
   // progress se neukládá (D3) — prázdný checklist = hotovo.
+  //
+  // Položka checklistu nese seznam klíčů `parameters` — účtová osnova má
+  // dva (druh a doplňování výchozí osnovy, #185 D90), ostatní jeden.
   import { onMount } from 'svelte';
   import { t } from '../../i18n/index.js';
   import { translateError } from '../../i18n/errors.js';
@@ -52,6 +55,7 @@
   let bankModal = $state({ open: false, wasSaved: false });
 
   const CHART_KEY = 'economy.accountChart';
+  const CHART_SEED_KEY = 'economy.accountChartSeed';
   const VAT_KEY = 'economy.vatAgenda';
   const MONTH_KEY = 'economy.fiscalYearStartMonth';
   const CURRENCY_KEY = 'economy.homeCurrency';
@@ -59,8 +63,21 @@
   const chartOptions = $derived([
     { value: 'default', label: t('setup.chart.default') },
     { value: 'npo', label: t('setup.chart.npo') },
-    { value: 'none', label: t('setup.chart.none') },
   ]);
+
+  // Tři explicitní stavy jako u agendy DPH — nerozhodnuto nesmí vypadat
+  // jako Ne (vlastní rozvrh je rozhodnutí, #185 D90).
+  const chartSeedStates = $derived([
+    { value: null, label: t('setup.undecided') },
+    { value: true, label: t('setup.chartSeed.yes') },
+    { value: false, label: t('setup.chartSeed.no') },
+  ]);
+
+  const SEGMENTED_KEYS = [VAT_KEY, CHART_SEED_KEY];
+
+  function itemParameters(item) {
+    return Array.isArray(item.parameters) ? item.parameters : [];
+  }
 
   const monthOptions = (() => {
     const lang = document.documentElement.lang || 'cs';
@@ -81,7 +98,7 @@
   // (nerozhodnuté řeší checklist) a mají hodnotu.
   const decidedKeys = $derived(
     Object.keys(parameters).filter(
-      (key) => parameters[key] !== null && !items.some((it) => it.parameter === key),
+      (key) => parameters[key] !== null && !items.some((it) => itemParameters(it).includes(key)),
     ),
   );
 
@@ -94,8 +111,9 @@
     // na server se nic nepíše, dokud uživatel volbu nepotvrdí kliknutím
     // (D2: absence klíče = nerozhodnuto). Položka v checklistu zůstává.
     for (const item of items) {
-      if (item.parameter && item.suggestion && (parameters[item.parameter] ?? null) === null) {
-        draft[item.parameter] = item.suggestion.value;
+      const key = item.suggestion?.parameter;
+      if (key && (parameters[key] ?? null) === null) {
+        draft[key] = item.suggestion.value;
       }
     }
   }
@@ -103,7 +121,7 @@
   // Důvod návrhu k zobrazení u ovládání parametru.
   const suggestionByKey = $derived(
     Object.fromEntries(
-      items.filter((it) => it.parameter && it.suggestion).map((it) => [it.parameter, it.suggestion]),
+      items.filter((it) => it.suggestion?.parameter).map((it) => [it.suggestion.parameter, it.suggestion]),
     ),
   );
 
@@ -266,8 +284,12 @@
                 <p class="shpd-ds-setup__item-message">{item.message}</p>
               {/if}
 
-              {#if item.parameter}
-                {@render parameterControl(item.parameter)}
+              {#if itemParameters(item).length > 0}
+                <!-- Víc parametrů v jedné položce (osnova): každé ovládání
+                     dostane vlastní popisek, jinak stačí titulek položky. -->
+                {#each itemParameters(item) as key (key)}
+                  {@render parameterControl(key, itemParameters(item).length > 1)}
+                {/each}
               {:else if itemActions(item).length > 0}
                 <div class="shpd-ds-setup__item-actions">
                   {#each itemActions(item) as action (action.id)}
@@ -306,19 +328,25 @@
       <div class="shpd-ds-setup__optional">
         <SectionHeading level={3}>{t('setup.optional.title')}</SectionHeading>
         <p class="shpd-ds-setup__optional-intro">{t('setup.optional.intro')}</p>
-        <AccountingItemsOffer />
+        <!-- Nabídka se řídí druhem osnovy — po jeho změně se načte znovu. -->
+        {#key parameters[CHART_KEY]}
+          <AccountingItemsOffer />
+        {/key}
       </div>
     {/if}
   </Card>
 </div>
 
-{#snippet parameterControl(key)}
+{#snippet parameterControl(key, labelled = false)}
   <div class="shpd-ds-setup__control">
-    {#if key === VAT_KEY}
+    {#if labelled}
+      <p class="shpd-ds-setup__control-label">{t(`setup.param.${key}`)}</p>
+    {/if}
+    {#if SEGMENTED_KEYS.includes(key)}
       <!-- Tři explicitní stavy — nerozhodnuto je legitimní hodnota a nesmí
-           vypadat jako neplátce. -->
+           vypadat jako neplátce (ani jako vlastní rozvrh). -->
       <SegmentedControl
-        options={vatStates}
+        options={key === VAT_KEY ? vatStates : chartSeedStates}
         bind:value={draft[key]}
         label={t(`setup.param.${key}`)}
         disabled={savingKey !== null}
@@ -336,7 +364,7 @@
         />
       </div>
     {/if}
-    {#if key === VAT_KEY && fieldErrors[key]}
+    {#if SEGMENTED_KEYS.includes(key) && fieldErrors[key]}
       <!-- u selectů chybu renderuje Select sám -->
       <p class="shpd-ds-setup__field-error">{fieldErrors[key]}</p>
     {/if}
@@ -443,6 +471,13 @@
 
   .shpd-ds-setup__control {
     margin-top: var(--shpd-space-sm);
+  }
+
+  .shpd-ds-setup__control-label {
+    margin-bottom: var(--shpd-space-xs);
+    font-size: var(--shpd-font-size-sm);
+    font-weight: 600;
+    color: var(--shpd-color-text);
   }
 
   .shpd-ds-setup__select {

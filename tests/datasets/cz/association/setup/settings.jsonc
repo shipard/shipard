@@ -7,6 +7,10 @@
             "value": "npo"
         },
         {
+            "key": "economy.accountChartSeed",
+            "value": true
+        },
+        {
             "key": "economy.fiscalYearStartMonth",
             "value": 1
         },

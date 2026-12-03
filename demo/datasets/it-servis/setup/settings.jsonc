@@ -11,6 +11,10 @@
             "value": "default"
         },
         {
+            "key": "economy.accountChartSeed",
+            "value": true
+        },
+        {
             "key": "economy.accounting.dimension.asset",
             "value": "yes"
         },

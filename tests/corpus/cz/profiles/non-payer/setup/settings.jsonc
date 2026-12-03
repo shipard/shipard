@@ -4,6 +4,7 @@
 	"table": "settings",
 	"rows": [
 		{ "key": "economy.accountChart", "value": "default" },
+		{ "key": "economy.accountChartSeed", "value": true },
 		{ "key": "economy.fiscalYearStartMonth", "value": 1 },
 		{ "key": "economy.homeCurrency", "value": "czk" },
 		{ "key": "economy.vatAgenda", "value": false },

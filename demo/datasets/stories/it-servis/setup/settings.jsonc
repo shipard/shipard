@@ -11,6 +11,7 @@
 	"table": "settings",
 	"rows": [
 		{ "key": "economy.accountChart", "value": "default" },
+		{ "key": "economy.accountChartSeed", "value": true },
 		{ "key": "economy.accounting.dimension.asset", "value": "yes" },
 		{ "key": "economy.accounting.dimension.workOrder", "value": "yes" },
 		{ "key": "economy.assets.accPeriodicity", "value": "month" },

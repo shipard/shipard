@@ -25,7 +25,11 @@ use Shipard\Module\Docs\Core\OwnCompanyResolver;
  */
 final class AccountingRules
 {
-    /** Parametr vrstvy C s variantou osnovy (`default` / `npo` / `none`). */
+    /**
+     * Parametr vrstvy C s druhem osnovy (`default` / `npo`). Pravidla řídí
+     * jen druh — doplňování výchozí osnovy (`economy.accountChartSeed`) je
+     * zvlášť (#185 D90), neziskovka s vlastním rozvrhem má pravidla NNO.
+     */
     public const SETTING_CHART_VARIANT = 'economy.accountChart';
 
     /**

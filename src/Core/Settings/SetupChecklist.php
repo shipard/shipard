@@ -49,17 +49,21 @@ final class SetupChecklist
     ];
 
     /**
-     * Mapa check → klíč vrstvy C pro checky nad nerozhodnutým parametrem.
-     * Čte ji SetupController (`GET /_setup/checklist` pole `parameter`),
-     * aby panel věděl, jaké ovládání k položce vykreslit — mapování patří
-     * na server, ne do Svelte. Mění se spolu s ORDER; pokrytí všech
-     * `undecided_*` checků hlídá regresní test v SetupChecklistTest.
+     * Mapa check → klíče vrstvy C pro checky nad nerozhodnutým parametrem.
+     * Čte ji SetupController (`GET /_setup/checklist` pole `parameters`
+     * položky), aby panel věděl, jaké ovládání k položce vykreslit —
+     * mapování patří na server, ne do Svelte. Check nad účtovou osnovou
+     * hlídá dva parametry (druh a doplňování, #185 D90), ostatní jeden.
+     * Mění se spolu s ORDER; pokrytí všech `undecided_*` checků hlídá
+     * regresní test v SetupChecklistTest.
+     *
+     * @var array<string, list<string>>
      */
-    public const PARAMETER_BY_CHECK = [
-        'economy.codebooks.undecided_vat_agenda'        => 'economy.vatAgenda',
-        'economy.accounting.undecided_account_chart'    => 'economy.accountChart',
-        'economy.codebooks.undecided_fiscal_year_start' => 'economy.fiscalYearStartMonth',
-        'economy.codebooks.undecided_home_currency'     => 'economy.homeCurrency',
+    public const PARAMETERS_BY_CHECK = [
+        'economy.codebooks.undecided_vat_agenda'        => ['economy.vatAgenda'],
+        'economy.accounting.undecided_account_chart'    => [AccountChartParameters::KIND, AccountChartParameters::SEED],
+        'economy.codebooks.undecided_fiscal_year_start' => ['economy.fiscalYearStartMonth'],
+        'economy.codebooks.undecided_home_currency'     => ['economy.homeCurrency'],
     ];
 
     private const SETUP_TAG = 'setup';
