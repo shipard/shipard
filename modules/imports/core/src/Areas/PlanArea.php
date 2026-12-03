@@ -16,6 +16,13 @@ namespace Shipard\Module\Imports\Core\Areas;
  * - `settings` (D73) — oblast **bez tabulky a mapy**: vyjmenované parametry
  *   vrstvy C (`parameters`), které konektor navrhuje přes
  *   `Connector\SettingsSource` a Převést je zapíše cestou Nastavení.
+ *
+ * Výchozí data Shipardu (D84, D85): oblast `table` smí jmenovat plnič
+ * ({@see Standard\StandardFills}) — vlastní (`standard`, oblast pak má
+ * způsob „výchozí Shipardu“) a plniče, které Převést spustí po zápisu
+ * oblasti (`ensure`). `fromSource: false` je oblast, kterou zdroj převodu
+ * neplní vůbec — nemá mapu. `modeParameters` jsou parametry vrstvy C, které
+ * Převést nastaví podle způsobu oblasti.
  */
 final readonly class PlanArea
 {
@@ -44,6 +51,14 @@ final readonly class PlanArea
      * @param string $kind druh oblasti (`KIND_*`)
      * @param list<string> $parameters klíče vrstvy C oblasti `settings`
      *        v pořadí plánu
+     * @param string|null $standard `id` plniče výchozích dat oblasti; s ním
+     *        smí mít oblast způsob „výchozí Shipardu“
+     * @param list<string> $ensure `id` plničů, které Převést spustí po zápisu
+     *        oblasti ve způsobu „ze zdroje“ i „výchozí Shipardu“
+     * @param bool $fromSource `false` = oblast nemá způsob „ze zdroje“ ani mapu
+     * @param array<string, array<string, string|int|bool>> $modeParameters
+     *        způsob (`AreaMode`) → klíč vrstvy C → hodnota, kterou Převést
+     *        v tom způsobu nastaví
      */
     public function __construct(
         public string $id,
@@ -56,6 +71,10 @@ final readonly class PlanArea
         public ?string $decisions = null,
         public string $kind = self::KIND_TABLE,
         public array $parameters = [],
+        public ?string $standard = null,
+        public array $ensure = [],
+        public bool $fromSource = true,
+        public array $modeParameters = [],
     ) {
     }
 
@@ -74,6 +93,32 @@ final readonly class PlanArea
             }
         }
         return null;
+    }
+
+    /**
+     * Plniče výchozích dat, které Převést ve způsobu oblasti spustí —
+     * v pořadí: vlastní plnič (jen „výchozí Shipardu“), pak `ensure`
+     * („ze zdroje“ i „výchozí Shipardu“). Jiný způsob nedoplňuje nic.
+     *
+     * @return list<string> `id` plničů
+     */
+    public function fills(AreaMode $mode): array
+    {
+        return match ($mode) {
+            AreaMode::Standard => [...($this->standard !== null ? [$this->standard] : []), ...$this->ensure],
+            AreaMode::Source => $this->ensure,
+            default => [],
+        };
+    }
+
+    /**
+     * Parametry vrstvy C, které Převést nastaví ve způsobu oblasti.
+     *
+     * @return array<string, string|int|bool> klíč → hodnota
+     */
+    public function modeParametersOf(AreaMode $mode): array
+    {
+        return $this->modeParameters[$mode->value] ?? [];
     }
 
     /** Rozhodnutí položek neschvaluje člověk — jdou jen číst. */

@@ -329,7 +329,9 @@ class FirstYearDecisionsTest extends ImportMapsTestCase
         );
         $this->db->updateWhere(RawRegistry::SOURCES, ['first_fiscal_year' => '2023', 'convert_from' => '2023-01-01'], '[id] = %i', $sourceId);
 
-        // Po odemčení rok změnit jde a rozhodnutí se přepočítají.
+        // Po odemčení rok změnit jde a rozhodnutí se přepočítají. Odemyká se
+        // odzadu — hotové oblasti navazujícího kroku (základ testu) nejdřív.
+        $this->openAreas(self::AREA_CHART_PARAMETERS, self::AREA_BALANCES);
         $locks->unlock(self::FY, self::USER);
         $this->assertSame(RecordActionResult::SUCCESS, $this->chooseYear('2024')->level);
         $this->assertSame(

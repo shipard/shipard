@@ -42,6 +42,8 @@ final class AreaRuleTexts
             AreaRuleException::FIRST_YEAR_LOCKED => Texts::t($config, 'area.rule.firstYearLocked', 'The first converted year cannot be changed while the area {area} is marked as done — the year decides about its entries. Unlock the area first.', $params),
             AreaRuleException::NO_SETTINGS_SOURCE => Texts::t($config, 'area.rule.noSettingsSource', 'The import source does not propose the parameters of the area {area} — fill them manually in Settings.', $params),
             AreaRuleException::SETTINGS_UNAVAILABLE => Texts::t($config, 'area.rule.settingsUnavailable', 'The parameters of the area {area} cannot be read from the import source — load a new snapshot first.', $params),
+            AreaRuleException::NOT_FROM_SOURCE => Texts::t($config, 'area.rule.notFromSource', 'The area {area} cannot be filled from the import source.', $params),
+            AreaRuleException::NO_STANDARD => Texts::t($config, 'area.rule.noStandard', 'The area {area} has no Shipard defaults.', $params),
             AreaRuleException::NO_MAP => Texts::t($config, 'area.rule.noMap', 'The area {area} has no map of the import source.', $params),
             default => Texts::t($config, 'area.rule.unknownArea', 'The conversion plan has no area {area}.', $params),
         };

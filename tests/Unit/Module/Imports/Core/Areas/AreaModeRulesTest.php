@@ -50,6 +50,25 @@ class AreaModeRulesTest extends TestCase
         $this->assertSame([], AreaModeRules::available($settings, true, true));
     }
 
+    /** Výchozí data Shipardu (#185 D84) a oblast, kterou zdroj neplní (D85). */
+    public function testStandardNeedsAFillAndSourceNeedsAnAreaFilledFromTheSource(): void
+    {
+        $accounts = new PlanArea('accounts', 'Accounts', 'economy_accounting_accounts', 'chart', standard: 'accountChart');
+        $balances = new PlanArea('balances', 'Balances', 'economy_accbal_balances', 'chart', standard: 'balances', fromSource: false);
+        $manualOnly = new PlanArea('notes', 'Notes', 'economy_accbal_balances', 'chart', fromSource: false);
+
+        $this->assertSame(AreaRuleException::NO_STANDARD, AreaModeRules::violation(self::area(), false, AreaMode::Standard, true));
+        $this->assertNull(AreaModeRules::violation($accounts, false, AreaMode::Standard, false));
+        $this->assertNull(AreaModeRules::violation($accounts, false, AreaMode::Source, true));
+        $this->assertNull(AreaModeRules::violation($balances, false, AreaMode::Standard, false));
+        // Ani s mapou (kterou mít nesmí) oblast ze zdroje plnit nejde.
+        $this->assertSame(AreaRuleException::NOT_FROM_SOURCE, AreaModeRules::violation($balances, false, AreaMode::Source, true));
+        $this->assertSame(AreaRuleException::NOT_FROM_SOURCE, AreaModeRules::violation($manualOnly, false, AreaMode::Source, false));
+        $this->assertSame(AreaRuleException::NO_STANDARD, AreaModeRules::violation($manualOnly, false, AreaMode::Standard, false));
+        $this->assertNull(AreaModeRules::violation($manualOnly, false, AreaMode::Manual, false));
+        $this->assertSame(AreaRuleException::LOCKED, AreaModeRules::violation($accounts, true, AreaMode::Standard, true));
+    }
+
     public function testLockedAreaKeepsItsMode(): void
     {
         foreach (AreaMode::choices() as $mode) {

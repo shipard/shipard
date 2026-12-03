@@ -240,7 +240,7 @@ class AreaLocksTest extends ImportMapsTestCase
         $this->prepare();
         $areas = AreaStore::TABLE;
         $this->assertSame(
-            [self::AREA_PARAMETERS => 'done', self::FY => 'undecided', self::AREA_OWN_PERSON => 'done', self::AREA_VAT_REGISTRATIONS => 'done', self::ACC => 'undecided', self::BA => 'undecided', self::CC => 'undecided'],
+            [self::AREA_PARAMETERS => 'done', self::FY => 'undecided', self::AREA_OWN_PERSON => 'done', self::AREA_VAT_REGISTRATIONS => 'done', self::AREA_CHART_PARAMETERS => 'done', self::ACC => 'undecided', self::AREA_BALANCES => 'done', self::BA => 'undecided', self::CC => 'undecided'],
             $this->areaStates(),
         );
         $this->assertSame(['setup' => 'undecided', 'chart' => 'locked', 'codebooks' => 'locked'], $this->stepStates());
@@ -324,7 +324,7 @@ class AreaLocksTest extends ImportMapsTestCase
             'Oblast Účty nejde odemknout, dokud jsou hotové oblasti navazujících kroků — nejdřív odemkni: Bankovní účty, Střediska.',
             $this->refusal(UnlockAreaAction::class, $areas, self::ACC),
         );
-        $this->assertStringContainsString('Účty, Bankovní účty, Střediska', $this->refusal(UnlockAreaAction::class, $areas, self::FY));
+        $this->assertStringContainsString('Parametry osnovy, Účty, Saldokonta, Bankovní účty, Střediska', $this->refusal(UnlockAreaAction::class, $areas, self::FY));
         $this->assertSame(1, (int) $this->area(self::ACC)['locked']);
 
         // Oblast posledního kroku nikdo neblokuje; sousední oblast téhož kroku také ne.

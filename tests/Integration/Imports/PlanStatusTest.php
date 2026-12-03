@@ -215,7 +215,7 @@ class PlanStatusTest extends ImportMapsTestCase
         $modes->change(self::CC, AreaMode::Skip, self::USER);
         $modes->change(self::BA, AreaMode::Source, self::USER);
         $status = $this->planStatus();
-        $this->assertSame([self::AREA_PARAMETERS => 'done', 'fiscalYears' => 'done', self::AREA_OWN_PERSON => 'done', self::AREA_VAT_REGISTRATIONS => 'done', self::ACC => 'done', self::BA => 'toDecide', self::CC => 'ready'], self::areaStates($status));
+        $this->assertSame([self::AREA_PARAMETERS => 'done', 'fiscalYears' => 'done', self::AREA_OWN_PERSON => 'done', self::AREA_VAT_REGISTRATIONS => 'done', self::AREA_CHART_PARAMETERS => 'done', self::ACC => 'done', self::AREA_BALANCES => 'done', self::BA => 'toDecide', self::CC => 'ready'], self::areaStates($status));
         $this->assertSame('toDecide', self::stepStates($status)['codebooks']);
         $this->assertNull($status->area(self::CC)->diff);
         $this->assertSame('codebooks', $status->stepOf(self::BA)?->step->id);
@@ -234,7 +234,7 @@ class PlanStatusTest extends ImportMapsTestCase
         $this->loadSnapshot('converter-next.sql');
         $this->db->updateWhere(MapStore::MAPS, ['refreshed_at' => new \DateTimeImmutable('2000-01-01 00:00:00')], '[source] = %i', (int) $this->sourceRow($this->code)['id']);
         $status = $this->planStatus();
-        $this->assertSame([self::AREA_PARAMETERS => 'done', 'fiscalYears' => 'done', self::AREA_OWN_PERSON => 'done', self::AREA_VAT_REGISTRATIONS => 'done', self::ACC => 'stale', self::BA => 'done', self::CC => 'done'], self::areaStates($status));
+        $this->assertSame([self::AREA_PARAMETERS => 'done', 'fiscalYears' => 'done', self::AREA_OWN_PERSON => 'done', self::AREA_VAT_REGISTRATIONS => 'done', self::AREA_CHART_PARAMETERS => 'done', self::ACC => 'stale', self::AREA_BALANCES => 'done', self::BA => 'done', self::CC => 'done'], self::areaStates($status));
         $this->assertSame(['setup' => 'done', 'chart' => 'stale', 'codebooks' => 'locked'], self::stepStates($status));
         $store->setLocked(self::ACC, false, self::USER);
         $status = $this->planStatus();

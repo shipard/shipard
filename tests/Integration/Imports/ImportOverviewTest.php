@@ -303,10 +303,11 @@ class ImportOverviewTest extends ImportMapsTestCase
             ['Úvodní nastavení — Nerozhodnuto', 'Účetní rozvrh — Čeká na předchozí kroky', 'Číselníky — Čeká na předchozí kroky'],
             array_column($this->blocks($steps, 'heading'), 'text'),
         );
-        // Pod krokem Úvodní nastavení je i tabulka parametrů oblasti Parametry (ručně plněná, hotová);
+        // Pod krokem Úvodní nastavení je i tabulka parametrů oblasti Parametry (ručně plněná, hotová),
+        // pod krokem Účetní rozvrh stejně Parametry osnovy;
         // pod krokem Číselníky návrh způsobu nerozhodnuté oblasti (D82).
         $this->assertSame(
-            ['Parametry zdroje dat — parametry', 'Střediska — zdroj navrhuje: Ze zdroje — Doklady se střediskem v převáděném období: 5.'],
+            ['Parametry zdroje dat — parametry', 'Parametry osnovy — parametry', 'Střediska — zdroj navrhuje: Ze zdroje — Doklady se střediskem v převáděném období: 5.'],
             array_column($this->blocks($steps, 'hint'), 'text'),
         );
         $parameters = $this->blocks($steps, 'table')[1];
@@ -314,7 +315,7 @@ class ImportOverviewTest extends ImportMapsTestCase
         $this->assertCount(3, $parameters['rows']);
         $tables = $this->stepTables($steps);
         $this->assertSame(
-            [['Parametry zdroje dat', 'Fiskální roky', 'Vlastní firma', 'Registrace DPH'], ['Účty'], ['Bankovní účty', 'Střediska']],
+            [['Parametry zdroje dat', 'Fiskální roky', 'Vlastní firma', 'Registrace DPH'], ['Parametry osnovy', 'Účty', 'Saldokonta'], ['Bankovní účty', 'Střediska']],
             array_map(static fn (array $table): array => array_column($table['rows'], 'area'), $tables),
         );
         $row = $tables[0]['rows'][1];
@@ -341,7 +342,7 @@ class ImportOverviewTest extends ImportMapsTestCase
         [$setup, $chart] = $this->stepTables($steps);
         $this->assertSame(['Ručně', 'Hotovo'], [$setup['rows'][1]['mode'], $setup['rows'][1]['state']]);
         $this->assertNotSame('', $setup['rows'][1]['locked']);
-        $accounts = $chart['rows'][0];
+        $accounts = $chart['rows'][1];
         $this->assertSame(
             ['Ze zdroje', 'K rozhodnutí', '4', '2', '0', '0', ''],
             [$accounts['mode'], $accounts['state'], $accounts['toDecide'], $accounts['create'], $accounts['update'], $accounts['findings'], $accounts['children']],
@@ -408,10 +409,10 @@ class ImportOverviewTest extends ImportMapsTestCase
         // Seznam: oblasti v pořadí plánu, se způsobem, stavem a počty.
         $viewer = $this->areasViewer();
         $rows = array_map($viewer->renderRow(...), $viewer->selectRows(null, [], 0));
-        $this->assertSame(['Parametry zdroje dat', 'Fiskální roky', 'Vlastní firma', 'Registrace DPH', 'Účty', 'Bankovní účty', 'Střediska'], array_column($rows, 't1'));
-        $this->assertSame(['Účetní rozvrh', 'Ze zdroje', 'K rozhodnutí'], array_column($rows[4]['t2'], 'text'));
-        $this->assertSame('K rozhodnutí: 6 • k zápisu: 0 • nálezy: 0', $rows[4]['t3']);
-        $this->assertSame(['done', 'done', 'done', 'done', 'edit', 'concept'], array_column(array_slice($rows, 0, 6), 'stateStyle'));
+        $this->assertSame(['Parametry zdroje dat', 'Fiskální roky', 'Vlastní firma', 'Registrace DPH', 'Parametry osnovy', 'Účty', 'Saldokonta', 'Bankovní účty', 'Střediska'], array_column($rows, 't1'));
+        $this->assertSame(['Účetní rozvrh', 'Ze zdroje', 'K rozhodnutí'], array_column($rows[5]['t2'], 'text'));
+        $this->assertSame('K rozhodnutí: 6 • k zápisu: 0 • nálezy: 0', $rows[5]['t3']);
+        $this->assertSame(['done', 'done', 'done', 'done', 'done', 'edit', 'done', 'concept'], array_column(array_slice($rows, 0, 8), 'stateStyle'));
         $this->assertSame(['Střediska'], array_column(array_map($viewer->renderRow(...), $viewer->selectRows('střed', [], 0)), 't1'));
         $this->assertSame([], $viewer->selectRows(null, [], 1));
         $this->assertSame([], $viewer->getToolbarActions(null));

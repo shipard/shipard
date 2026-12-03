@@ -22,6 +22,7 @@ final class AreaModeNames
             AreaMode::Skip => 'Not converted',
             AreaMode::Source => 'From the source',
             AreaMode::Manual => 'Manually',
+            AreaMode::Standard => 'Shipard defaults',
         };
     }
 }

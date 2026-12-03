@@ -19,7 +19,8 @@ use Shipard\Module\Imports\Core\Maps\MapPolicy;
  * Mapa se připojuje k oblasti plánu převodu (D66, D67): oblast v plánu
  * existuje, má stejnou cílovou tabulku a konektor na ni má nejvýš jednu
  * mapu. Mapa volitelné oblasti nesmí mít výchozí politiku `skip` —
- * „nepřevádí se“ je rozhodnutí člověka, ne výchozí stav.
+ * „nepřevádí se“ je rozhodnutí člověka, ne výchozí stav. Oblast, kterou
+ * zdroj převodu neplní (`fromSource: false`, D85), mapu mít nesmí.
  * Konektor s obraty účtů ({@see AccountTurnoverSource}, D43) musí jako mapu
  * účtů jmenovat některou ze svých map — jinak by převodní můstek neměl
  * obraty k čemu přiřadit.
@@ -57,6 +58,8 @@ final class MapDefinitionRules
                 $areas[$area->id] = $map->id;
                 if ($area->isSettings()) {
                     $violations[] = "Import connector '{$kind}': map '{$map->id}' joins the settings area '{$area->id}' — its values come from SettingsSource, not from a map";
+                } elseif (!$area->fromSource) {
+                    $violations[] = "Import connector '{$kind}': map '{$map->id}' joins the area '{$area->id}', which is not filled from the source";
                 } elseif ($area->table !== $map->targetTable) {
                     $violations[] = "Import connector '{$kind}': map '{$map->id}' targets '{$map->targetTable}', but its area '{$area->id}' targets '{$area->table}'";
                 }

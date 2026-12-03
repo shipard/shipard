@@ -2,9 +2,11 @@
     // imports.core.areaModes — způsob plnění oblasti převodu (#185 D67),
     // sloupec `mode` tabulky imports_core_areas. Konstanty `Areas\AreaMode`.
     // Způsob volí člověk; `skip` jde jen u volitelné oblasti a `source` jen
-    // u oblasti, pro kterou má zdroj převodu mapu.
+    // u oblasti, pro kterou má zdroj převodu mapu; `standard` (D84) jen
+    // u oblasti s plničem výchozích dat (`standard` v plánu převodu).
     "undecided": { "name": "Undecided",       "name:cs": "Nerozhodnuto",   "name:en": "Undecided" },
     "skip":      { "name": "Not converted",   "name:cs": "Nepřevádí se",   "name:en": "Not converted" },
     "source":    { "name": "From the source", "name:cs": "Ze zdroje",      "name:en": "From the source" },
-    "manual":    { "name": "Manually",        "name:cs": "Ručně",          "name:en": "Manually" }
+    "manual":    { "name": "Manually",        "name:cs": "Ručně",          "name:en": "Manually" },
+    "standard":  { "name": "Shipard defaults", "name:cs": "Výchozí Shipardu", "name:en": "Shipard defaults" }
 }

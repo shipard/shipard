@@ -59,7 +59,7 @@ enum AreaState: string
         return match ($mode) {
             AreaMode::Undecided => self::Undecided,
             AreaMode::Skip => self::Ready,
-            AreaMode::Manual => $diff !== null && $diff->count(AreaDiffGroup::ToDecide) > 0 ? self::ToDecide : self::Ready,
+            AreaMode::Manual, AreaMode::Standard => $diff !== null && $diff->count(AreaDiffGroup::ToDecide) > 0 ? self::ToDecide : self::Ready,
             AreaMode::Source => match (true) {
                 !$hasMap || $stale || $diff === null => self::Stale,
                 $diff->count(AreaDiffGroup::ToDecide) > 0 => self::ToDecide,

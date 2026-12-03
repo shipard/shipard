@@ -307,6 +307,37 @@ class ImportConnectorsTest extends TestCase
         ], $violations);
     }
 
+    /** Oblast, kterou zdroj převodu neplní, mapu mít nesmí (#185 D85). */
+    public function testMapMustNotJoinAnAreaNotFilledFromTheSource(): void
+    {
+        $connector = new class implements ImportConnector {
+            public function fiscalYears(RawSnapshotReader $raw): array
+            {
+                return [];
+            }
+
+            public function maps(): array
+            {
+                return [new MapDefinition('costCenters', 'Cost centers', 'economy_codebooks_cost_centers')];
+            }
+
+            public function sourceValues(string $mapId, RawSnapshotReader $raw, ImportPeriod $period): iterable
+            {
+                return [];
+            }
+        };
+        $plan = ConversionPlan::fromArray(['steps' => [['id' => 'step', 'name' => 'Step', 'areas' => [
+            ['id' => 'costCenters', 'name' => 'Cost centers', 'table' => 'economy_codebooks_cost_centers', 'fromSource' => false],
+        ]]]]);
+
+        $this->assertSame(
+            ["Import connector 'testSystem': map 'costCenters' joins the area 'costCenters', which is not filled from the source"],
+            MapDefinitionRules::violations('testSystem', $connector, [
+                'economy_codebooks_cost_centers' => $this->table('economy/codebooks', 'economy_codebooks_cost_centers'),
+            ], $plan),
+        );
+    }
+
     public function testMapOfAnOptionalAreaMustNotDefaultToSkip(): void
     {
         $connector = new class implements ImportConnector {

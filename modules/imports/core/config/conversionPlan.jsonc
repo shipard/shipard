@@ -34,6 +34,21 @@
     //                     rozhodnutí se odvodí z prvního převáděného roku
     //                     (`Maps\FirstYearDecisions`) a položky jdou jen
     //                     číst. Nejvýš jedna oblast plánu
+    //   `standard`        `id` plniče výchozích dat (`Areas\Standard\
+    //                     StandardFills`, D84) — oblast smí mít způsob
+    //                     „výchozí Shipardu“: Převést doplní, co z výchozích
+    //                     dat Shipardu chybí, řádky bez původu
+    //   `ensure`          `id` plničů, které Převést spustí po zápisu oblasti
+    //                     ve způsobu „ze zdroje“ i „výchozí Shipardu“
+    //                     (systémové účty, bez kterých Shipard neúčtuje)
+    //   `fromSource`      `false` = oblast zdroj převodu neplní (D85): nemá
+    //                     způsob „ze zdroje“ ani mapu, tabulka nemusí mít
+    //                     `exchangeKey` ani původ záznamu
+    //   `modeParameters`  `{způsob: {klíč vrstvy C: hodnota}}` — parametry,
+    //                     které Převést v daném způsobu nastaví cestou
+    //                     Nastavení; rozhodnutý parametr s jinou hodnotou
+    //                     nepřepíše a hlásí nález. Klíč nesmí patřit oblasti
+    //                     `settings` ani jiné oblasti
     //
     // Pravidla hlídá `Areas\ConversionPlanRules` (test nad tímto souborem
     // i čtení plánu). Čte se jen přes `Areas\ConversionPlan`.
@@ -96,10 +111,38 @@
             "requires": ["setup"],
             "areas": [
                 {
+                    // Druh osnovy (D88, D90) — řídí účetní pravidla a říká,
+                    // kterou výchozí osnovu by oblast Účty doplňovala.
+                    "id": "chartParameters",
+                    "kind": "settings",
+                    "name": "Chart parameters", "name:cs": "Parametry osnovy", "name:en": "Chart parameters",
+                    "parameters": ["economy.accountChart"],
+                    "requiresModules": ["economy.accounting"]
+                },
+                {
+                    // Ze zdroje = rozvrh starého systému, výchozí osnova se
+                    // nedoplňuje; výchozí Shipardu = výchozí osnova druhu.
+                    // Systémové účty (261…, 756…, 799…) doplní obojí.
                     "id": "accounts",
                     "name": "Accounts", "name:cs": "Účty", "name:en": "Accounts",
                     "table": "economy_accounting_accounts",
+                    "standard": "accountChart",
+                    "ensure": ["systemAccounts"],
+                    "modeParameters": {
+                        "source": { "economy.accountChartSeed": false },
+                        "standard": { "economy.accountChartSeed": true }
+                    },
                     "requiresModules": ["economy.accounting"]
+                },
+                {
+                    // Saldokonta zdroj převodu neplní (D85) — výchozí
+                    // saldokonta Shipardu, nebo ručně.
+                    "id": "balances",
+                    "name": "Balances", "name:cs": "Saldokonta", "name:en": "Balances",
+                    "table": "economy_accbal_balances",
+                    "fromSource": false,
+                    "standard": "balances",
+                    "requiresModules": ["economy.accbal"]
                 }
             ]
         },

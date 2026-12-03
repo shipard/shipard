@@ -11,11 +11,13 @@ use Shipard\Core\Module\ModuleDefinition;
 use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Utils\JsoncParser;
+use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\ConversionPlanRules;
 use Shipard\Module\Imports\Core\Areas\PlanArea;
 use Shipard\Module\Imports\Core\Areas\PlanChild;
 use Shipard\Module\Imports\Core\Areas\PlanStep;
+use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
 
 /**
  * Plán kroků převodu (#185 D66, D67, tasks/import-areas.md U1): čtení
@@ -135,6 +137,12 @@ class ConversionPlanTest extends TestCase
             [['steps' => [self::step('setup', [], [self::settings('parameters', ['a' => 'economy.vatAgenda'])])]], "parameters of the area 'parameters' must be a list"],
             [['steps' => [self::step('setup', [], [self::settings('parameters', [''])])]], "parameters of the area 'parameters' must be non-empty strings"],
             [['steps' => [self::step('setup', [], [['id' => 'parameters', 'kind' => 'table', 'parameters' => ['economy.vatAgenda']]])]], "area 'parameters' has no table"],
+            [['steps' => [self::step('setup', [], [self::area('accounts', extra: ['standard' => ''])])]], "standard of the area 'accounts' must be a non-empty string"],
+            [['steps' => [self::step('setup', [], [self::area('accounts', extra: ['ensure' => 'systemAccounts'])])]], "ensure of the area 'accounts' must be a list"],
+            [['steps' => [self::step('setup', [], [self::area('accounts', extra: ['ensure' => [1]])])]], "ensure of the area 'accounts' must be non-empty strings"],
+            [['steps' => [self::step('setup', [], [self::area('accounts', extra: ['modeParameters' => ['source']])])]], "modeParameters of the area 'accounts' must be an object"],
+            [['steps' => [self::step('setup', [], [self::area('accounts', extra: ['modeParameters' => ['source' => []]])])]], "must name parameters for the mode 'source'"],
+            [['steps' => [self::step('setup', [], [self::area('accounts', extra: ['modeParameters' => ['source' => ['economy.accountChartSeed' => null]]])])]], "parameter 'economy.accountChartSeed' of the area 'accounts' (mode 'source') must be a text, a number or a boolean"],
         ] as [$data, $message]) {
             try {
                 ConversionPlan::fromArray($data);
@@ -404,6 +412,187 @@ class ConversionPlanTest extends TestCase
         );
     }
 
+    /** @return array<string, mixed> oblast Účty s plniči a parametry podle způsobu */
+    private static function accounts(array $extra = []): array
+    {
+        return self::area('accounts', 'economy_accounting_accounts', $extra + ['requiresModules' => ['economy.accounting']]);
+    }
+
+    public function testStandardFillsAndModeParametersAreRead(): void
+    {
+        $plan = ConversionPlan::fromArray(['steps' => [self::step('chart', [], [
+            self::accounts([
+                'standard' => 'accountChart',
+                'ensure' => ['systemAccounts'],
+                'modeParameters' => [
+                    'source' => ['economy.accountChartSeed' => false],
+                    'standard' => ['economy.accountChartSeed' => true],
+                ],
+            ]),
+            self::area('balances', 'economy_accbal_balances', ['fromSource' => false, 'standard' => 'balances', 'requiresModules' => ['economy.accbal']]),
+            self::area('costCenters'),
+        ])]]);
+
+        $accounts = $plan->area('accounts');
+        $this->assertSame('accountChart', $accounts?->standard);
+        $this->assertSame(['systemAccounts'], $accounts?->ensure);
+        $this->assertTrue($accounts?->fromSource);
+        $this->assertSame(['economy.accountChartSeed' => false], $accounts?->modeParametersOf(AreaMode::Source));
+        $this->assertSame(['economy.accountChartSeed' => true], $accounts?->modeParametersOf(AreaMode::Standard));
+        $this->assertSame([], $accounts?->modeParametersOf(AreaMode::Manual));
+        // Vlastní plnič jen ve způsobu „výchozí Shipardu“, `ensure` i „ze zdroje“.
+        $this->assertSame(['accountChart', 'systemAccounts'], $accounts?->fills(AreaMode::Standard));
+        $this->assertSame(['systemAccounts'], $accounts?->fills(AreaMode::Source));
+        foreach ([AreaMode::Manual, AreaMode::Skip, AreaMode::Undecided] as $mode) {
+            $this->assertSame([], $accounts?->fills($mode), $mode->value);
+        }
+
+        $balances = $plan->area('balances');
+        $this->assertFalse($balances?->fromSource);
+        $this->assertSame('balances', $balances?->standard);
+        $this->assertSame([], $balances?->ensure);
+        $this->assertSame(['balances'], $balances?->fills(AreaMode::Standard));
+
+        $plain = $plan->area('costCenters');
+        $this->assertNull($plain?->standard);
+        $this->assertSame([], $plain?->ensure);
+        $this->assertTrue($plain?->fromSource);
+        $this->assertSame([], $plain?->modeParameters);
+
+        // Vlastnosti přežijí filtr modulů a plán pravidla drží.
+        $this->assertSame('accountChart', $plan->visibleFor(['economy.accounting'])->area('accounts')?->standard);
+        $this->assertNull($plan->visibleFor(['economy.accounting'])->area('balances'));
+        $this->assertSame([], ConversionPlanRules::violations($plan, self::tables()));
+    }
+
+    public function testStandardFillRules(): void
+    {
+        $violationsOf = static fn (array ...$areas): array => ConversionPlanRules::structure(
+            ConversionPlan::fromArray(['steps' => [self::step('chart', [], $areas)]]),
+        );
+
+        $this->assertSame(
+            [
+                "Conversion plan: area 'accounts' names unknown standard fill 'chart'",
+                "Conversion plan: area 'accounts' names unknown standard fill 'transit'",
+            ],
+            $violationsOf(self::accounts(['standard' => 'chart', 'ensure' => ['transit']])),
+        );
+        $this->assertSame(
+            [
+                "Conversion plan: area 'accounts' names the standard fill 'accountChart' twice",
+                "Conversion plan: area 'accounts' names the standard fill 'systemAccounts' twice",
+            ],
+            $violationsOf(self::accounts(['standard' => 'accountChart', 'ensure' => ['accountChart', 'systemAccounts', 'systemAccounts']])),
+        );
+        $this->assertSame(
+            ["Conversion plan: standard fill 'balances' of the area 'accounts' needs the module 'economy.accbal', which the area does not require"],
+            $violationsOf(self::accounts(['ensure' => ['balances']])),
+        );
+        // Každý plnič registru má svůj modul.
+        $this->assertSame(StandardFills::IDS, array_keys(StandardFills::MODULES));
+
+        // Oblast, kterou zdroj neplní, nestojí na mapě — nemá závislé tabulky ani odvozená rozhodnutí.
+        $this->assertSame(
+            [
+                "Conversion plan: area 'years' is not filled from the source, so it must not have children",
+                "Conversion plan: area 'years' is not filled from the source, so it must not have decisions",
+            ],
+            $violationsOf(self::area('years', 'economy_codebooks_fiscal_years', [
+                'fromSource' => false,
+                'children' => [['table' => 'economy_codebooks_fiscal_months', 'foreignKey' => 'fiscal_year']],
+                'decisions' => 'firstYear',
+            ])),
+        );
+        $this->assertSame(
+            [
+                "Conversion plan: settings area 'parameters' must not have standard fills",
+                "Conversion plan: settings area 'parameters' must not have fromSource: false",
+                "Conversion plan: settings area 'parameters' must not have modeParameters",
+            ],
+            $violationsOf(self::settings('parameters', ['economy.vatAgenda'], [
+                'standard' => 'accountChart',
+                'fromSource' => false,
+                'modeParameters' => ['manual' => ['economy.homeCurrency' => 'czk']],
+            ])),
+        );
+    }
+
+    public function testAreaNotFilledFromTheSourceNeedsNoKeyOrLineage(): void
+    {
+        $tables = self::tables();
+        $area = static fn (array $extra): ConversionPlan => ConversionPlan::fromArray(['steps' => [self::step('chart', [], [
+            // Tabulka s přirozeným klíčem bez původu záznamu.
+            self::area('cashDesks', 'economy_codebooks_cash_desks', $extra),
+        ])]]);
+
+        $this->assertSame(
+            ["Conversion plan: target table 'economy_codebooks_cash_desks' of area 'cashDesks' has no record lineage (source_kind + source_ref)"],
+            ConversionPlanRules::violations($area([]), $tables),
+        );
+        $this->assertSame([], ConversionPlanRules::violations($area(['fromSource' => false]), $tables));
+        // Tabulka existovat musí i tak.
+        $this->assertSame(
+            ["Conversion plan: area 'nothing' targets unknown table 'economy_codebooks_nothing'"],
+            ConversionPlanRules::violations(ConversionPlan::fromArray(['steps' => [self::step('chart', [], [
+                self::area('nothing', 'economy_codebooks_nothing', ['fromSource' => false]),
+            ])]]), $tables),
+        );
+    }
+
+    public function testModeParameterRules(): void
+    {
+        $violationsOf = static fn (array ...$areas): array => ConversionPlanRules::structure(
+            ConversionPlan::fromArray(['steps' => [self::step('chart', [], $areas)]]),
+        );
+        $seed = static fn (mixed $value = true): array => ['economy.accountChartSeed' => $value];
+
+        // Způsob musí oblast umět: „ze zdroje“ ne bez zdroje, „výchozí“ jen s plničem, „nepřevádí se“ jen volitelná.
+        $this->assertSame(
+            [
+                "Conversion plan: area 'accounts' has modeParameters for the mode 'source', which it cannot have",
+                "Conversion plan: area 'accounts' has modeParameters for the mode 'standard', which it cannot have",
+                "Conversion plan: area 'accounts' has modeParameters for the mode 'skip', which it cannot have",
+                "Conversion plan: area 'accounts' has modeParameters for the unknown mode 'undecided'",
+                "Conversion plan: area 'accounts' has modeParameters for the unknown mode 'always'",
+            ],
+            $violationsOf(self::accounts(['fromSource' => false, 'modeParameters' => [
+                'source' => $seed(), 'standard' => $seed(), 'skip' => $seed(), 'manual' => $seed(), 'undecided' => $seed(), 'always' => $seed(),
+            ]])),
+        );
+        $this->assertSame([], $violationsOf(self::accounts(['optional' => true, 'standard' => 'accountChart', 'modeParameters' => [
+            'source' => $seed(false), 'standard' => $seed(), 'skip' => $seed(false), 'manual' => $seed(false),
+        ]])));
+
+        $this->assertSame(
+            ["Conversion plan: mode parameter 'economy.unknown' of the area 'accounts' is not a layer C parameter"],
+            $violationsOf(self::accounts(['modeParameters' => ['source' => ['economy.unknown' => 1]]])),
+        );
+        $this->assertSame(
+            ["Conversion plan: mode parameter 'economy.vatAgenda' of the area 'accounts' belongs to the module 'economy.codebooks', which the area does not require"],
+            $violationsOf(self::accounts(['modeParameters' => ['source' => ['economy.vatAgenda' => true]]])),
+        );
+        $invalid = $violationsOf(self::accounts(['modeParameters' => ['source' => $seed('maybe')]]));
+        $this->assertCount(1, $invalid);
+        $this->assertStringStartsWith("Conversion plan: mode parameter 'economy.accountChartSeed' of the area 'accounts' (mode 'source') has an invalid value — ", $invalid[0]);
+
+        // O parametru rozhoduje jedno místo plánu.
+        $this->assertSame(
+            ["Conversion plan: mode parameter 'economy.accountChartSeed' is set by two areas ('accounts' and 'more')"],
+            $violationsOf(
+                self::accounts(['modeParameters' => ['source' => $seed(false)]]),
+                self::area('more', 'economy_accounting_accounts', ['requiresModules' => ['economy.accounting'], 'modeParameters' => ['manual' => $seed(false)]]),
+            ),
+        );
+        $this->assertSame(
+            ["Conversion plan: parameter 'economy.accountChart' is set by the mode of the area 'accounts' and belongs to the settings area 'chartParameters' — one place decides a parameter"],
+            $violationsOf(
+                self::accounts(['modeParameters' => ['source' => ['economy.accountChart' => 'default']]]),
+                ['id' => 'chartParameters', 'name' => 'Chart', 'kind' => 'settings', 'parameters' => ['economy.accountChart'], 'requiresModules' => ['economy.accounting']],
+            ),
+        );
+    }
+
     private static function reference(TableDefinition $table, string $columnId): ?string
     {
         foreach ($table->columns as $column) {
@@ -429,7 +618,7 @@ class ConversionPlanTest extends TestCase
             array_map(static fn (PlanChild $c): array => [$c->table, $c->foreignKey], $years?->children ?? []),
         );
         $this->assertSame(PlanArea::DECISIONS_FIRST_YEAR, $years?->decisions);
-        foreach (['accounts', 'bankAccounts', 'costCenters'] as $id) {
+        foreach (['accounts', 'balances', 'bankAccounts', 'costCenters'] as $id) {
             $this->assertSame([], $plan->area($id)?->children, $id);
             $this->assertNull($plan->area($id)?->decisions, $id);
         }
@@ -453,7 +642,12 @@ class ConversionPlanTest extends TestCase
                 'ownPerson → base_persons_persons',
                 'vatRegistrations → economy_codebooks_vat_registrations',
             ]],
-            'chart' => ['requires' => ['setup'], 'areas' => ['accounts → economy_accounting_accounts']],
+            'chart' => ['requires' => ['setup'], 'areas' => [
+                // Druh osnovy před účty — výchozí osnova se doplňuje podle něj (D88).
+                'chartParameters → economy.accountChart',
+                'accounts → economy_accounting_accounts',
+                'balances → economy_accbal_balances',
+            ]],
             'codebooks' => ['requires' => ['chart'], 'areas' => [
                 'bankAccounts → economy_codebooks_bank_accounts',
                 'costCenters? → economy_codebooks_cost_centers',
@@ -462,7 +656,24 @@ class ConversionPlanTest extends TestCase
         $parameters = $plan->area('parameters');
         $this->assertTrue($parameters?->isSettings());
         $this->assertSame('Parametry zdroje dat', $parameters?->name);
-        $this->assertSame($parameters?->parameters, $plan->settingKeys());
+        $this->assertSame([...$parameters?->parameters ?? [], 'economy.accountChart'], $plan->settingKeys());
+
+        // Výchozí data Shipardu (etapa 3d): Účty s plniči a doplňováním osnovy podle způsobu, Saldokonta bez zdroje.
+        $accounts = $plan->area('accounts');
+        $this->assertSame(['accountChart', ['systemAccounts'], true], [$accounts?->standard, $accounts?->ensure, $accounts?->fromSource]);
+        $this->assertSame(
+            ['source' => ['economy.accountChartSeed' => false], 'standard' => ['economy.accountChartSeed' => true]],
+            $accounts?->modeParameters,
+        );
+        $balances = $plan->area('balances');
+        $this->assertSame(['balances', [], false, []], [$balances?->standard, $balances?->ensure, $balances?->fromSource, $balances?->modeParameters]);
+        $this->assertSame('Saldokonta', $balances?->name);
+        $this->assertSame('Parametry osnovy', $plan->area('chartParameters')?->name);
+        foreach ($plan->areas() as $area) {
+            if (!in_array($area->id, ['accounts', 'balances'], true)) {
+                $this->assertSame([null, [], true, []], [$area->standard, $area->ensure, $area->fromSource, $area->modeParameters], $area->id);
+            }
+        }
         $this->assertFalse($years?->isSettings());
         $this->assertSame('Úvodní nastavení', $plan->step('setup')?->name);
         $this->assertSame('Účty', $plan->area('accounts')?->name);

@@ -161,9 +161,11 @@ class SettingsUiTest extends ImportMapsTestCase
         ], self::cells($plan[1]));
         $this->assertStringStartsWith('Parametr economy.homeCurrency je ve zdroji dat už rozhodnutý (czk), zdroj navrhuje eur.', $plan[2]['text']);
 
-        // Stav plánu návrhy nerozhodnuté oblasti nepočítá — záložka Kroky tabulku parametrů nemá.
-        $steps = self::blocksOf($this->sourceDetail(), 'steps', 'table');
-        $this->assertNotContains('Parametr', array_merge(...array_map(static fn (array $table): array => array_column($table['columns'], 'label'), $steps)));
+        // Stav plánu návrhy nerozhodnuté oblasti nepočítá — záložka Kroky její tabulku parametrů nemá
+        // (Parametry osnovy v dalším kroku jsou plněné ručně a tabulku mají).
+        $hints = array_column(self::blocksOf($this->sourceDetail(), 'steps', 'hint'), 'text');
+        $this->assertNotContains('Parametry zdroje dat — parametry', $hints);
+        $this->assertContains('Parametry osnovy — parametry', $hints);
     }
 
     public function testSourceModeTellsTheFindingsInTheAreaAndInTheSteps(): void
@@ -193,7 +195,7 @@ class SettingsUiTest extends ImportMapsTestCase
         $source = $this->sourceDetail();
         $steps = self::blocksOf($source, 'steps');
         $hints = array_column(array_filter($steps, static fn (array $block): bool => $block['type'] === 'hint'), 'text');
-        $this->assertSame(['Parametry zdroje dat — parametry', 'Střediska — zdroj navrhuje: Ze zdroje — Doklady se střediskem v převáděném období: 5.'], array_values($hints));
+        $this->assertSame(['Parametry zdroje dat — parametry', 'Parametry osnovy — parametry', 'Střediska — zdroj navrhuje: Ze zdroje — Doklady se střediskem v převáděném období: 5.'], array_values($hints));
         $tables = array_values(array_filter($steps, static fn (array $block): bool => $block['type'] === 'table'));
         $this->assertSame($rows, self::cells($tables[1]));
 

@@ -84,6 +84,10 @@ final readonly class ConversionPlan
                     decisions: self::decisions($area['decisions'] ?? null, $areaId),
                     kind: $kind,
                     parameters: self::parameters($area['parameters'] ?? [], $areaId),
+                    standard: self::fill($area['standard'] ?? null, $areaId),
+                    ensure: self::fills($area['ensure'] ?? [], $areaId),
+                    fromSource: ($area['fromSource'] ?? true) !== false,
+                    modeParameters: self::modeParameters($area['modeParameters'] ?? [], $areaId),
                 );
             }
             $steps[] = new PlanStep(
@@ -328,6 +332,59 @@ final readonly class ConversionPlan
             }
         }
         return $value;
+    }
+
+    /** @throws \InvalidArgumentException `standard` není text */
+    private static function fill(mixed $value, string $areaId): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        if (!is_string($value) || $value === '') {
+            throw new \InvalidArgumentException("Conversion plan: standard of the area '{$areaId}' must be a non-empty string");
+        }
+        return $value;
+    }
+
+    /**
+     * @return list<string>
+     * @throws \InvalidArgumentException `ensure` není seznam neprázdných textů
+     */
+    private static function fills(mixed $value, string $areaId): array
+    {
+        if (!is_array($value) || !array_is_list($value)) {
+            throw new \InvalidArgumentException("Conversion plan: ensure of the area '{$areaId}' must be a list");
+        }
+        foreach ($value as $id) {
+            if (!is_string($id) || $id === '') {
+                throw new \InvalidArgumentException("Conversion plan: ensure of the area '{$areaId}' must be non-empty strings");
+            }
+        }
+        return $value;
+    }
+
+    /**
+     * @return array<string, array<string, string|int|bool>> způsob → klíč → hodnota
+     * @throws \InvalidArgumentException `modeParameters` není objekt objektů se skalárními hodnotami
+     */
+    private static function modeParameters(mixed $value, string $areaId): array
+    {
+        if (!is_array($value) || ($value !== [] && array_is_list($value))) {
+            throw new \InvalidArgumentException("Conversion plan: modeParameters of the area '{$areaId}' must be an object");
+        }
+        $modes = [];
+        foreach ($value as $mode => $parameters) {
+            if (!is_array($parameters) || $parameters === [] || array_is_list($parameters)) {
+                throw new \InvalidArgumentException("Conversion plan: modeParameters of the area '{$areaId}' must name parameters for the mode '{$mode}'");
+            }
+            foreach ($parameters as $key => $parameter) {
+                if (!is_string($parameter) && !is_int($parameter) && !is_bool($parameter)) {
+                    throw new \InvalidArgumentException("Conversion plan: parameter '{$key}' of the area '{$areaId}' (mode '{$mode}') must be a text, a number or a boolean");
+                }
+                $modes[(string) $mode][(string) $key] = $parameter;
+            }
+        }
+        return $modes;
     }
 
     /** @throws \InvalidArgumentException `decisions` není text */

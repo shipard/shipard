@@ -62,7 +62,7 @@ class SettingsSourceRulesTest extends TestCase
             ],
             SettingsSourceRules::violations('testSystem', [
                 ['key' => 'economy.homeCurrency', 'value' => 'eur'],
-                // Osnova do převodu parametrů nepatří (D73).
+                // Klíč mimo předané klíče plánu.
                 new SettingProposal('economy.accountChart', 'default', 'options.json'),
                 new SettingProposal('economy.homeCurrency', 'eur', 'options.json: currency'),
                 new SettingProposal('economy.homeCurrency', 'czk', "  \n"),
@@ -77,7 +77,7 @@ class SettingsSourceRulesTest extends TestCase
         $this->assertNotInstanceOf(SettingsSource::class, new WithoutMaps());
 
         $planKeys = ConversionPlan::fromConfig(null)->settingKeys();
-        $this->assertSame(['economy.fiscalYearStartMonth', 'economy.homeCurrency', 'economy.vatAgenda'], $planKeys);
+        $this->assertSame(['economy.fiscalYearStartMonth', 'economy.homeCurrency', 'economy.vatAgenda', 'economy.accountChart'], $planKeys);
         $this->assertSame([], array_values(array_diff(TestSystemConnector::OPTIONS, $planKeys)));
     }
 }

@@ -16,6 +16,10 @@ final class AreaRuleException extends \RuntimeException
     public const LOCKED = 'locked';
     public const NOT_OPTIONAL = 'notOptional';
     public const NO_MAP = 'noMap';
+    /** Způsob: oblast zdroj převodu neplní (`fromSource: false`). */
+    public const NOT_FROM_SOURCE = 'notFromSource';
+    /** Způsob: oblast nemá výchozí data Shipardu (plnič `standard`). */
+    public const NO_STANDARD = 'noStandard';
     /** Převést: oblast není ve způsobu „ze zdroje“. */
     public const NOT_SOURCE = 'notSource';
     /** Převést: mapa oblasti chybí nebo není aktuální. */

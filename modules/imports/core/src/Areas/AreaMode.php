@@ -18,6 +18,11 @@ enum AreaMode: string
     case Source = 'source';
     /** Cílovou tabulku plní lidé, převodník do ní nezapisuje. */
     case Manual = 'manual';
+    /**
+     * Cílovou tabulku plní výchozí data Shipardu (D84) — plnič oblasti
+     * (`standard` v plánu). Jen u oblasti, která plnič má.
+     */
+    case Standard = 'standard';
 
     /** Způsoby, které jde zvolit — `undecided` je jen výchozí stav. */
     public static function choices(): array

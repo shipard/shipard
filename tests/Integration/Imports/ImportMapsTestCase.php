@@ -52,6 +52,12 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
     protected const AREA_OWN_PERSON = 'ownPerson';
     protected const AREA_VAT_REGISTRATIONS = 'vatRegistrations';
 
+    /** Oblasti kroku Účetní rozvrh mimo Účty (#185 D85, D88). */
+    protected const AREA_CHART_PARAMETERS = 'chartParameters';
+    protected const AREA_BALANCES = 'balances';
+    /** Druh osnovy a doplňování výchozí osnovy — test, který je mění, je dostane zpět. */
+    protected const CHART_PARAMETER_KEYS = ['economy.accountChart', 'economy.accountChartSeed'];
+
     /** @var array<string, mixed>|null hodnoty parametrů před testem */
     private ?array $parameterValues = null;
 
@@ -76,11 +82,12 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
         // Krok Úvodní nastavení má i oblast Parametry. Testy map a oblastí
         // s tabulkou ji berou jako hotovou (plněná ručně, zamčená) — testy
         // parametrů si ji otevřou přes openParameters().
-        $this->parameterValues = (new SettingsStore($this->db))->getMany(self::PARAMETER_KEYS);
+        $this->parameterValues = (new SettingsStore($this->db))->getMany([...self::PARAMETER_KEYS, ...self::CHART_PARAMETER_KEYS]);
         $areas = new AreaStore($this->db);
         // Stejně vlastní firma a registrace DPH — jejich testy si je otevřou
-        // přes openAreas().
-        foreach ([self::AREA_PARAMETERS, self::AREA_OWN_PERSON, self::AREA_VAT_REGISTRATIONS] as $area) {
+        // přes openAreas() — a v kroku Účetní rozvrh Parametry osnovy
+        // a Saldokonta (testy výchozích dat Shipardu).
+        foreach ([self::AREA_PARAMETERS, self::AREA_OWN_PERSON, self::AREA_VAT_REGISTRATIONS, self::AREA_CHART_PARAMETERS, self::AREA_BALANCES] as $area) {
             $areas->setMode($area, AreaMode::Manual, null);
             $areas->setLocked($area, true, null);
         }

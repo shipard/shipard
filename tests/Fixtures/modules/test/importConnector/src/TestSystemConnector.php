@@ -69,6 +69,8 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
         'firstFiscalYearMonth' => 'economy.fiscalYearStartMonth',
         'currency' => 'economy.homeCurrency',
         'vatPayer' => 'economy.vatAgenda',
+        // Parametr oblasti Parametry osnovy (krok Účetní rozvrh, #185 D88).
+        'chartKind' => 'economy.accountChart',
     ];
 
     /** Volba souboru: začátek fiskálního roku navrhnout z prvního převáděného roku. */

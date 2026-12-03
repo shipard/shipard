@@ -18,6 +18,16 @@ final class StandardFills
     /** Plniče, které plán smí jmenovat. */
     public const IDS = [self::ACCOUNT_CHART, self::SYSTEM_ACCOUNTS, self::BALANCES];
 
+    /**
+     * Modul, bez kterého plnič nemá kam zapsat — oblast, která plnič
+     * jmenuje, ho musí mít v `requiresModules`.
+     */
+    public const MODULES = [
+        self::ACCOUNT_CHART => 'economy.accounting',
+        self::SYSTEM_ACCOUNTS => 'economy.accounting',
+        self::BALANCES => 'economy.accbal',
+    ];
+
     /** @param array<string, StandardFill> $fills */
     private function __construct(private readonly array $fills)
     {

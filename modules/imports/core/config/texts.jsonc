@@ -448,6 +448,16 @@
         "name:cs": "Oblast {area} nemá mapu zdroje převodu.",
         "name:en": "The area {area} has no map of the import source."
     },
+    "area.rule.notFromSource": {
+        "name": "The area {area} cannot be filled from the import source.",
+        "name:cs": "Oblast {area} ze zdroje převodu plnit nejde.",
+        "name:en": "The area {area} cannot be filled from the import source."
+    },
+    "area.rule.noStandard": {
+        "name": "The area {area} has no Shipard defaults.",
+        "name:cs": "Oblast {area} výchozí data Shipardu nemá.",
+        "name:en": "The area {area} has no Shipard defaults."
+    },
     "area.rule.noSettingsSource": {
         "name": "The import source does not propose the parameters of the area {area} — fill them manually in Settings.",
         "name:cs": "Zdroj převodu parametry oblasti {area} nenavrhuje — vyplň je ručně v Nastavení.",
