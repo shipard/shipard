@@ -1,0 +1,160 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Module\Imports\Core\Ui\Page;
+
+use Shipard\Core\Feed\FeedTexts;
+use Shipard\Module\Imports\Core\Areas\AreaStatus;
+use Shipard\Module\Imports\Core\Overview\AreaAdvice;
+use Shipard\Module\Imports\Core\Ui\AreaTelling;
+
+/**
+ * Akce stránky Převod dat (#185 D96–D98): stránka žádnou akci neprovádí —
+ * vybírá z akcí záznamu zdroje převodu a oblasti (`recordActions`, které
+ * jí dal kontext stránky) a z navigace. Tady je jediné místo, kde se rada
+ * pro oblast ({@see AreaAdvice}) mění na tlačítko.
+ */
+final class PageActions
+{
+    public const string FETCH = 'imports.core.fetchSnapshot';
+    public const string SETUP = 'imports.core.setup';
+    public const string CONVERT_ALL = 'imports.core.convertAll';
+
+    /** @param list<array<string, mixed>> $sourceActions akce záznamu zdroje převodu dostupné uživateli */
+    public function __construct(
+        private readonly array $sourceActions,
+        private readonly AreaTelling $telling,
+        private readonly FeedTexts $texts,
+    ) {
+    }
+
+    /**
+     * @param list<array<string, mixed>> $actions
+     * @return array<string, mixed>|null akce s daným id; nedostupná v seznamu není
+     */
+    public static function find(array $actions, string $id): ?array
+    {
+        foreach ($actions as $action) {
+            if (($action['id'] ?? null) === $id) {
+                return $action;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Akce jako hlavní tlačítko; nevratná akce si svou variantu drží.
+     *
+     * @param array<string, mixed>|null $action
+     * @return array<string, mixed>|null
+     */
+    public static function primary(?array $action): ?array
+    {
+        if ($action === null) {
+            return null;
+        }
+        return ['variant' => ($action['variant'] ?? null) === 'danger' ? 'danger' : 'primary'] + $action;
+    }
+
+    /** @return array<string, mixed>|null akce záznamu zdroje převodu jako hlavní tlačítko */
+    public function source(string $id): ?array
+    {
+        return self::primary(self::find($this->sourceActions, $id));
+    }
+
+    /**
+     * @param array<string, mixed>|null $main akce, která je už hlavním tlačítkem
+     * @return list<array<string, mixed>> ostatní akce záznamu zdroje převodu
+     */
+    public function sourceMenu(?array $main): array
+    {
+        $menu = [];
+        foreach ($this->sourceActions as $action) {
+            if (($action['id'] ?? null) !== ($main['id'] ?? null)) {
+                $menu[] = self::plain($action);
+            }
+        }
+        return $menu;
+    }
+
+    /**
+     * Akce jako položka menu — hlavní variantu nenese, nevratná zůstává nevratnou.
+     *
+     * @param array<string, mixed> $action
+     * @return array<string, mixed>
+     */
+    public static function plain(array $action): array
+    {
+        return ['variant' => ($action['variant'] ?? null) === 'danger' ? 'danger' : 'secondary'] + $action;
+    }
+
+    /** @return array<string, mixed>|null odkaz do detailu oblasti; oblast bez řádku evidence ho nemá */
+    public function openArea(AreaStatus $area): ?array
+    {
+        if (!isset($area->row['id'])) {
+            return null;
+        }
+        return [
+            'id'      => 'openArea',
+            'label'   => $this->texts->t('action.openArea', 'Open the area'),
+            'kind'    => 'open_viewer',
+            'variant' => 'secondary',
+            'target'  => ['viewerId' => AreaTelling::AREAS_VIEWER, 'recordId' => (int) $area->row['id']],
+        ];
+    }
+
+    /**
+     * Akce, která provede radu pro oblast: akce záznamu zdroje nebo oblasti,
+     * u rozhodování položky mapy, které čekají (D91). Oblast `settings` se
+     * rozhoduje v Nastavení — rada vede do detailu oblasti.
+     *
+     * @param list<array<string, mixed>> $areaActions akce záznamu oblasti dostupné uživateli
+     * @return array<string, mixed>|null `null` = radit není co, nebo akce uživateli dostupná není
+     */
+    public function forAdvice(?AreaAdvice $advice, AreaStatus $area, array $areaActions): ?array
+    {
+        if ($advice === null) {
+            return null;
+        }
+        $id = $advice->action();
+        return self::primary(match (true) {
+            $id === null => $this->telling->decideEntriesAction($area) ?? $this->openArea($area),
+            $advice->onSource() => self::find($this->sourceActions, $id),
+            default => self::find($areaActions, $id),
+        });
+    }
+
+    /**
+     * Menu oblasti: ostatní akce jejího záznamu, Rozhodnout položky,
+     * Otevřít položky a Otevřít oblast — bez akce, která je hlavním
+     * tlačítkem.
+     *
+     * @param list<array<string, mixed>> $areaActions
+     * @param array<string, mixed>|null $main
+     * @return list<array<string, mixed>>
+     */
+    public function areaMenu(AreaStatus $area, array $areaActions, ?array $main): array
+    {
+        $menu = [
+            ...$areaActions,
+            $this->telling->decideEntriesAction($area),
+            $this->telling->openEntriesAction($area),
+            $this->openArea($area),
+        ];
+        $seen = [(string) ($main['id'] ?? '') => true];
+        $out = [];
+        foreach ($menu as $action) {
+            if ($action === null) {
+                continue;
+            }
+            $id = (string) ($action['id'] ?? '');
+            if (isset($seen[$id])) {
+                continue;
+            }
+            $seen[$id] = true;
+            $out[] = self::plain($action);
+        }
+        return $out;
+    }
+}

@@ -1,0 +1,260 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Module\Imports\Core\Ui\Page;
+
+use Shipard\Core\Feed\FeedTexts;
+use Shipard\Core\Page\PageCard;
+use Shipard\Core\Page\PageItem;
+use Shipard\Module\Imports\Core\Areas\AreaMode;
+use Shipard\Module\Imports\Core\Areas\AreaState;
+use Shipard\Module\Imports\Core\Areas\AreaStatus;
+use Shipard\Module\Imports\Core\Areas\StepState;
+use Shipard\Module\Imports\Core\Areas\StepStatus;
+use Shipard\Module\Imports\Core\Overview\AreaAdvice;
+use Shipard\Module\Imports\Core\Ui\AreaTelling;
+
+/**
+ * Karty kroků a položky oblastí stránky Převod dat (#185 D97, D98) —
+ * skládání nad stavem plánu, bez databáze: co karta a položka ukáže, je
+ * vlastnost stavu kroku a oblasti; akce jim vybírá {@see PageActions}.
+ */
+final class StepCards
+{
+    /** Karta radí pro první nedokončenou oblast kroku. */
+    public const string ADVISE_AREA = 'area';
+    /** Karta radí zvolit první převáděný rok (krok Úvodní nastavení). */
+    public const string ADVISE_YEAR = 'year';
+    /** Karta neradí — převod stojí na něčem před plánem (snímek, mapy, běžící úloha). */
+    public const string ADVISE_NONE = 'none';
+
+    public function __construct(
+        private readonly FeedTexts $texts,
+        private readonly AreaTelling $telling,
+    ) {
+    }
+
+    /**
+     * Rada pro krok: rada pro jeho první nedokončenou oblast — stejná jako
+     * „Další krok“ pro oblast, na které převod stojí.
+     *
+     * @param int $takeSetup kolik nerozhodnutých oblastí kroku Úvodní
+     *        nastavení umí zdroj dodat; mimo ten krok 0
+     */
+    public static function advice(StepStatus $step, int $takeSetup = 0): ?AreaAdvice
+    {
+        $area = $step->firstOpenArea();
+        return $area === null ? null : AreaAdvice::of($area->state, $takeSetup);
+    }
+
+    /**
+     * Kroky, na které krok čeká: kroky z `requires`, které nejsou hotové.
+     *
+     * @param list<StepStatus> $steps všechny kroky plánu
+     * @return list<string> názvy kroků v pořadí plánu
+     */
+    public static function waitingFor(StepStatus $step, array $steps): array
+    {
+        $names = [];
+        foreach ($steps as $other) {
+            if ($other->state !== StepState::Done && in_array($other->step->id, $step->step->requires, true)) {
+                $names[] = $other->step->name;
+            }
+        }
+        return $names;
+    }
+
+    /**
+     * Karta kroku (D97). Tělo je vždy líné — čte cílová data.
+     *
+     * @param int $position pořadí kroku v plánu od jedné
+     * @param list<StepStatus> $steps všechny kroky plánu
+     * @param bool $open krok, na kterém převod stojí
+     * @param array<int, string> $users id uživatele → jméno
+     * @param array<string, mixed>|null $action hlavní akce karty — rada pro první nedokončenou oblast
+     * @param string $advise co karta radí ({@see ADVISE_AREA} / {@see ADVISE_YEAR} / {@see ADVISE_NONE})
+     */
+    public function card(
+        StepStatus $step,
+        int $position,
+        array $steps,
+        bool $open,
+        int $takeSetup,
+        array $users,
+        ?array $action,
+        string $advise = self::ADVISE_AREA,
+    ): PageCard {
+        $waiting = $step->state === StepState::Locked;
+        $done = $step->state === StepState::Done;
+
+        return new PageCard(
+            id: $step->step->id,
+            title: $position . ' · ' . $step->step->name,
+            subtitle: match (true) {
+                $waiting => null,
+                $done => $this->finished($step, $users),
+                $advise === self::ADVISE_NONE => null,
+                $advise === self::ADVISE_YEAR => $this->yearText(),
+                default => $this->adviceText($step, $takeSetup),
+            },
+            badges: [$this->stepBadge($step, $steps)],
+            tone: match ($step->state) {
+                StepState::Done => PageCard::TONE_SUCCESS,
+                StepState::Mismatch => PageCard::TONE_WARNING,
+                default => PageCard::TONE_NEUTRAL,
+            },
+            muted: $waiting,
+            open: $open,
+            // Čekající krok akce nemá; hotovému není co radit.
+            action: $waiting || $done ? null : $action,
+            lazy: true,
+        );
+    }
+
+    /**
+     * Položka oblasti v těle karty (D98).
+     *
+     * @param array<string, mixed>|null $link odkaz do detailu oblasti
+     * @param array<string, mixed>|null $action hlavní akce podle stavu oblasti
+     * @param list<array<string, mixed>> $menu ostatní akce oblasti
+     * @param list<array<string, mixed>> $preview bloky náhledu oblasti
+     */
+    public function item(AreaStatus $area, ?array $link, ?array $action, array $menu, array $preview): PageItem
+    {
+        $badges = [$this->areaBadge($area)];
+        $newValues = $this->telling->newValues($area);
+        if ($newValues !== null) {
+            $badges[] = ['label' => $newValues, 'style' => 'warning'];
+        }
+
+        return new PageItem(
+            id: $area->area->id,
+            title: $area->area->name,
+            link: $link,
+            meta: $this->meta($area),
+            badges: $badges,
+            action: $action,
+            actions: $menu,
+            content: $preview === [] ? null : ['type' => 'composite', 'blocks' => $preview],
+        );
+    }
+
+    /**
+     * Řádek pod názvem oblasti: způsob, u nerozhodnuté oblasti návrh
+     * zdroje, počty a čas posledního Převést.
+     */
+    public function meta(AreaStatus $area): ?string
+    {
+        $parts = [$this->telling->enumLabel(AreaTelling::AREA_MODES_CFG_ITEM, $area->mode->value)];
+        if ($area->mode === AreaMode::Undecided && $area->proposedMode() !== null) {
+            $parts[] = $this->texts->t('item.proposed', 'the source proposes: {mode}', [
+                'mode' => $this->telling->enumLabel(AreaTelling::AREA_MODES_CFG_ITEM, $area->proposedMode()->value),
+            ]);
+        }
+        $parts[] = (string) $this->telling->areaCounts($area);
+        $converted = $this->telling->dateTime($area->convertedAt());
+        if ($converted !== null && $converted !== '') {
+            $parts[] = $this->texts->t('item.converted', 'converted {when}', ['when' => $converted]);
+        }
+        $parts = array_values(array_filter($parts, static fn (string $part): bool => $part !== ''));
+        return $parts === [] ? null : implode(' · ', $parts);
+    }
+
+    /** @return array{label: string, style: string} */
+    private function areaBadge(AreaStatus $area): array
+    {
+        return [
+            'label' => $this->telling->enumLabel(AreaTelling::AREA_STATES_CFG_ITEM, $area->state->value),
+            // Hotová oblast k převedení a data z jiného způsobu varují jako v seznamu oblastí.
+            'style' => in_array($area->state, [AreaState::LockedToConvert, AreaState::Mismatch], true)
+                ? 'warning'
+                : $this->telling->enumStyle(AreaTelling::AREA_STATES_CFG_ITEM, $area->state->value),
+        ];
+    }
+
+    /**
+     * @param list<StepStatus> $steps
+     * @return array{label: string, style: string}
+     */
+    private function stepBadge(StepStatus $step, array $steps): array
+    {
+        $style = $this->telling->enumStyle(AreaTelling::STEP_STATES_CFG_ITEM, $step->state->value);
+        $waitingFor = $step->state === StepState::Locked ? self::waitingFor($step, $steps) : [];
+        if ($waitingFor !== []) {
+            return ['label' => $this->texts->t('card.waitingFor', 'Waiting for: {steps}', ['steps' => implode(', ', $waitingFor)]), 'style' => $style];
+        }
+        return [
+            'label' => $this->telling->enumLabel(AreaTelling::STEP_STATES_CFG_ITEM, $step->state->value),
+            'style' => in_array($step->state, [StepState::LockedToConvert, StepState::Mismatch], true) ? 'warning' : $style,
+        ];
+    }
+
+    /**
+     * Kdy a kdo krok dokončil — poslední Hotovo mezi jeho oblastmi.
+     *
+     * @param array<int, string> $users
+     */
+    private function finished(StepStatus $step, array $users): string
+    {
+        $last = null;
+        $lastAt = null;
+        foreach ($step->areas as $area) {
+            $at = self::stamp($area->row['locked_at'] ?? null);
+            if ($at !== null && ($lastAt === null || $at > $lastAt)) {
+                $lastAt = $at;
+                $last = $area;
+            }
+        }
+        $when = $this->telling->dateTime($last?->row['locked_at'] ?? null);
+        if ($when === null || $when === '') {
+            return $this->texts->t('card.done', 'Finished');
+        }
+        $who = $users[(int) ($last?->row['locked_by'] ?? 0)] ?? '';
+        return $who === ''
+            ? $this->texts->t('card.doneAt', 'Finished {when}', ['when' => $when])
+            : $this->texts->t('card.doneBy', 'Finished {when} — {who}', ['when' => $when, 'who' => $who]);
+    }
+
+    /** Věta o tom, na čem krok stojí — rada pro jeho první nedokončenou oblast. */
+    private function adviceText(StepStatus $step, int $takeSetup): string
+    {
+        $area = $step->firstOpenArea();
+        $advice = self::advice($step, $takeSetup);
+        if ($area === null || $advice === null) {
+            // Oblasti jsou hotové a krok ne: Úvodní nastavení bez prvního převáděného roku.
+            return $this->yearText();
+        }
+        $name = ['area' => $area->area->name];
+        $t = $this->texts;
+        return match ($advice) {
+            AreaAdvice::TakeSetup => $t->t('advice.takeSetup', '{area}: the source can supply the initial setup — take it from the source', $name),
+            AreaAdvice::ChooseMode => $area->proposedMode() === null
+                ? $t->t('advice.chooseMode', '{area}: choose the mode', $name)
+                : $t->t('advice.chooseModeProposed', '{area}: choose the mode — the source proposes: {mode}', $name + [
+                    'mode' => $this->telling->enumLabel(AreaTelling::AREA_MODES_CFG_ITEM, $area->proposedMode()->value),
+                ]),
+            AreaAdvice::RefreshMaps => $t->t('advice.refreshMaps', '{area}: the map is not current — refresh the maps', $name),
+            AreaAdvice::Restart => $t->t('advice.restart', '{area}: data from another mode — Start over', $name),
+            AreaAdvice::Decide => $area->area->isSettings()
+                ? $t->t('advice.decideSettings', '{area}: decide the parameters ({count, number})', $name + ['count' => $area->toDecide()])
+                : $t->t('advice.decide', '{area}: decide the entries ({count, number})', $name + ['count' => $area->toDecide() + $area->mapPending]),
+            AreaAdvice::Convert => $t->t('advice.convert', '{area}: the records do not match the decisions — Convert', $name),
+            AreaAdvice::Lock => $t->t('advice.lock', '{area}: ready — mark as Done', $name),
+        };
+    }
+
+    private function yearText(): string
+    {
+        return $this->texts->t('advice.setupYear', 'The first converted year is not chosen — Initial setup');
+    }
+
+    private static function stamp(mixed $value): ?int
+    {
+        if ($value instanceof \DateTimeInterface) {
+            return $value->getTimestamp();
+        }
+        $stamp = is_string($value) && $value !== '' ? strtotime($value) : false;
+        return $stamp === false ? null : $stamp;
+    }
+}

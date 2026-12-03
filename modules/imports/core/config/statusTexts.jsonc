@@ -28,11 +28,12 @@
         "text:en": "The administrator can start the data source over — only the users, the settings of the data source and the decisions of the conversion stay."
     },
 
-    "conversion.action.overview": {
-        "text": "Open conversion overview",
-        "text:cs": "Otevřít přehled převodu",
-        "text:en": "Open conversion overview"
+    "conversion.action.page": {
+        "text": "Open Data conversion",
+        "text:cs": "Otevřít Převod dat",
+        "text:en": "Open Data conversion"
     },
+    // Čte i položka běžící úlohy (víc zdrojů s úlohou).
     "conversion.action.sources": {
         "text": "Open import sources",
         "text:cs": "Otevřít zdroje převodu",

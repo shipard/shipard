@@ -65,17 +65,15 @@ class ConversionStatusItemTest extends RawLayerTestCase
         $this->assertSame(ConversionStatusProvider::ITEM_ID, $items[0]->id);
         if ($others === []) {
             $this->assertStringContainsString($code->code(), $items[0]->text);
-            $this->assertSame(
-                ['viewerId' => ConversionStatusProvider::SOURCES_VIEWER, 'recordId' => $sourceId],
-                $items[0]->actions[0]['target'],
-            );
+            $this->assertSame('open_page', $items[0]->actions[0]['kind']);
+            $this->assertSame(['pageId' => ConversionStatusProvider::PAGE], $items[0]->actions[0]['target']);
         }
         // Ne-správce vidí tutéž položku bez akce.
         $plain = $this->items(isAdmin: false);
         $this->assertSame([$items[0]->label, $items[0]->text], [$plain[0]->label, $plain[0]->text]);
         $this->assertSame([], $plain[0]->actions);
 
-        // Druhý zdroj: pořád jedna položka, v textu počet a akce do seznamu.
+        // Druhý zdroj: pořád jedna položka, v textu počet a akce na stránku Převod dat.
         // Dva otevřené zdroje dnes nevzniknou (D75) — první se na dobu načtení zamkne.
         $second = $this->newSource();
         $this->lockSource($code);
@@ -84,7 +82,7 @@ class ConversionStatusItemTest extends RawLayerTestCase
         $both = $this->items(isAdmin: true);
         $this->assertCount(1, $both);
         $this->assertStringContainsString((string) (count($others) + 2), $both[0]->text);
-        $this->assertSame(['viewerId' => ConversionStatusProvider::SOURCES_VIEWER], $both[0]->actions[0]['target']);
+        $this->assertSame(['pageId' => ConversionStatusProvider::PAGE], $both[0]->actions[0]['target']);
     }
 
     public function testLockedSourceDoesNotShowTheItem(): void

@@ -92,6 +92,18 @@
         { "id": "imports", "name": "Data import", "name:cs": "Import dat", "name:en": "Data import", "icon": "cloud-download", "order": 45 }
     ],
 
+    // Stránka Převod dat (#185 D95) — hlavní vstup do převodu, první v sekci.
+    "pages": [
+        {
+            "id": "conversion",
+            "name": "Data conversion", "name:cs": "Převod dat", "name:en": "Data conversion",
+            "icon": "cloud-download",
+            "navSection": "imports", "navOrder": 5,
+            "adminOnly": true,
+            "class": "Shipard\\Module\\Imports\\Core\\Ui\\ConversionPage"
+        }
+    ],
+
     "viewers": [
         {
             "id": "imports.core.sources",

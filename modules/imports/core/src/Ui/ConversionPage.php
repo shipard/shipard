@@ -1,0 +1,486 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Module\Imports\Core\Ui;
+
+use Shipard\Core\Feed\FeedTexts;
+use Shipard\Core\I18n\DisplayDate;
+use Shipard\Core\Page\ContentPage;
+use Shipard\Core\Page\PageCardBody;
+use Shipard\Core\Page\PageContext;
+use Shipard\Core\Page\PageResult;
+use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
+use Shipard\Module\Imports\Core\Areas\AreaState;
+use Shipard\Module\Imports\Core\Areas\AreaStatus;
+use Shipard\Module\Imports\Core\Areas\AreaStore;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\PlanStatus;
+use Shipard\Module\Imports\Core\Areas\SettingsDiffReader;
+use Shipard\Module\Imports\Core\Areas\SetupFromSource;
+use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
+use Shipard\Module\Imports\Core\Areas\Standard\StandardReader;
+use Shipard\Module\Imports\Core\Areas\StepState;
+use Shipard\Module\Imports\Core\Areas\StepStatus;
+use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Jobs\JobLog;
+use Shipard\Module\Imports\Core\Overview\AreaAdvice;
+use Shipard\Module\Imports\Core\Overview\ConversionStatus;
+use Shipard\Module\Imports\Core\Overview\NextStep;
+use Shipard\Module\Imports\Core\Raw\RawRegistry;
+use Shipard\Module\Imports\Core\Raw\SourceState;
+use Shipard\Module\Imports\Core\Status\ConversionStatusProvider;
+use Shipard\Module\Imports\Core\Ui\Page\NextStepNotice;
+use Shipard\Module\Imports\Core\Ui\Page\PageActions;
+use Shipard\Module\Imports\Core\Ui\Page\StepCards;
+use Shipard\Module\Imports\Core\Ui\Preview\AreaPreviews;
+use Shipard\Module\Imports\Core\Ui\Preview\PreviewContext;
+
+/**
+ * Stránka **Převod dat** (#185 D95–D99) — hlavní vstup do převodu: hlavička
+ * zdroje převodu, „Další krok“ s hlavní akcí, akce zdroje a karta na každý
+ * krok plánu; po rozbalení karty oblasti kroku se stavem, akcemi a náhledem
+ * toho, co převod v cíli postavil.
+ *
+ * Stránka jen čte. Co se má stát, provedou akce záznamu zdroje převodu
+ * a oblasti (`recordActions`) a navigace — po akci se stránka načte znovu,
+ * při běžící úloze se obnovuje sama. Týká se jediného otevřeného zdroje
+ * převodu (D75); bez něj ukáže jen hlášku.
+ *
+ * Kde se co rozhoduje: další krok {@see ConversionStatus::nextStep()}, rada
+ * pro oblast {@see AreaAdvice}, karty a položky {@see StepCards}, výběr
+ * akce {@see PageActions}, náhledy {@see AreaPreviews}.
+ */
+class ConversionPage implements ContentPage
+{
+    public const string PAGE_ID = ConversionStatusProvider::PAGE;
+    public const string TEXTS_ITEM = 'imports.core.pageTexts';
+    public const string SOURCES_VIEWER = ConversionStatusProvider::SOURCES_VIEWER;
+
+    /** Za kolik sekund se stránka načte znovu, dokud pro zdroj běží úloha. */
+    public const int REFRESH_SECONDS = 5;
+
+    /** Další kroky, které říká plán převodu — oblast, na které převod stojí. */
+    private const array PLAN_STEPS = [
+        NextStep::TakeSetup,
+        NextStep::ChooseMode,
+        NextStep::RestartForMode,
+        NextStep::DecideArea,
+        NextStep::ConvertArea,
+        NextStep::ConvertAll,
+        NextStep::LockArea,
+        NextStep::Done,
+    ];
+
+    public function build(PageContext $ctx): PageResult
+    {
+        $texts = $ctx->texts(self::TEXTS_ITEM);
+        $title = $texts->t('page.title', 'Data conversion');
+        $source = $this->openSource($ctx);
+        if ($source === null) {
+            return $this->withoutSource($ctx, $texts, $title);
+        }
+
+        $telling = new AreaTelling($ctx->config, $ctx->language);
+        $status = $this->status($ctx, $source);
+        $plan = $this->planStatus($ctx, $source, $status);
+        $sourceId = (int) $source['id'];
+        $actions = new PageActions($ctx->recordActions(RawRegistry::SOURCES, $source, $sourceId), $telling, $texts);
+        $cards = new StepCards($texts, $telling);
+
+        $focus = $plan->focus();
+        $next = $status->nextStep($focus);
+        $current = $plan->currentStep();
+        $takeSetup = count(SetupFromSource::candidates($plan));
+
+        $main = $this->mainAction($ctx, $next, $current, $takeSetup, $actions);
+        $openSource = [
+            'id'      => 'openSource',
+            'label'   => $texts->t('action.openSource', 'Import source {code}', ['code' => (string) $source['code']]),
+            'kind'    => 'open_viewer',
+            'variant' => 'secondary',
+            'target'  => ['viewerId' => self::SOURCES_VIEWER, 'recordId' => $sourceId],
+        ];
+        $menu = $actions->sourceMenu($main);
+
+        $users = $this->userNames($ctx, array_map(static fn (AreaStatus $area): mixed => $area->row['locked_by'] ?? null, $plan->areas()));
+        $stepCards = [];
+        foreach ($plan->steps as $index => $step) {
+            $stepTakeSetup = $step->step->id === ConversionPlan::STEP_SETUP ? $takeSetup : 0;
+            $advise = self::advise($next, $step);
+            $stepCards[] = $cards->card(
+                $step,
+                $index + 1,
+                $plan->steps,
+                $current !== null && $step->step->id === $current->step->id,
+                $stepTakeSetup,
+                $users,
+                match ($advise) {
+                    StepCards::ADVISE_AREA => $this->stepAction($ctx, $step, $stepTakeSetup, $actions),
+                    StepCards::ADVISE_YEAR => $actions->source(PageActions::SETUP),
+                    default => null,
+                },
+                $advise,
+            );
+        }
+
+        return new PageResult(
+            title: $title,
+            subtitle: $this->subtitle($ctx, $texts, $source, $status),
+            badges: $ctx->dsConfig?->isConversion() === true
+                ? [['label' => $texts->t('badge.conversionMode', 'Conversion mode'), 'style' => 'primary']]
+                : [],
+            // První akce je hlavní tlačítko: akce dalšího kroku, bez ní odkaz na zdroj převodu.
+            actions: $main === null ? [$openSource, ...$menu] : [$main, ...$menu, $openSource],
+            notices: [
+                (new NextStepNotice($texts, $telling))->of(
+                    $next,
+                    $status,
+                    $focus,
+                    $focus !== null && $plan->area($focus->areaId)?->area->isSettings() === true,
+                    PageActions::find($menu, PageActions::FETCH) !== null || ($main['id'] ?? null) === PageActions::FETCH,
+                    (string) $source['source_kind'],
+                ),
+                ...$this->planNotices($plan, $next, $texts),
+            ],
+            cards: $stepCards,
+            refreshSeconds: $status->runningJob !== null ? self::REFRESH_SECONDS : null,
+        );
+    }
+
+    public function cardBody(PageContext $ctx, string $cardId): ?PageCardBody
+    {
+        $source = $this->openSource($ctx);
+        if ($source === null) {
+            return null;
+        }
+        $status = $this->status($ctx, $source);
+        $plan = $this->planStatus($ctx, $source, $status);
+        $step = null;
+        foreach ($plan->steps as $candidate) {
+            if ($candidate->step->id === $cardId) {
+                $step = $candidate;
+            }
+        }
+        if ($step === null) {
+            return null;
+        }
+
+        $texts = $ctx->texts(self::TEXTS_ITEM);
+        $telling = new AreaTelling($ctx->config, $ctx->language);
+        $actions = new PageActions($ctx->recordActions(RawRegistry::SOURCES, $source, (int) $source['id']), $telling, $texts);
+        $cards = new StepCards($texts, $telling);
+        $previews = new AreaPreviews(new PreviewContext(
+            $ctx->db,
+            $ctx->tables,
+            $ctx->config,
+            $ctx->language,
+            $texts,
+            $telling,
+            (string) $source['source_kind'],
+        ));
+        // Čekající krok oblasti jen ukazuje — akce dostane, až se otevře.
+        $waiting = $step->state === StepState::Locked;
+
+        $items = [];
+        foreach ($step->areas as $area) {
+            $areaActions = $waiting ? [] : $this->areaActions($ctx, $area);
+            // U oblasti se radí akce nad ní samotnou — převzetí celého kroku ze zdroje nabízí karta.
+            $main = $waiting ? null : $actions->forAdvice(AreaAdvice::of($area->state), $area, $areaActions);
+            $link = $actions->openArea($area);
+            $items[] = $cards->item(
+                $area,
+                $link === null ? null : ['id' => $link['id'], 'kind' => $link['kind'], 'target' => $link['target']],
+                $main,
+                $waiting ? [] : $actions->areaMenu($area, $areaActions, $main),
+                $previews->blocks($area),
+            );
+        }
+        return new PageCardBody(items: $items);
+    }
+
+    // ── Co jde v testech nahradit ──────────────────────────────────────────
+
+    /** Konektory zdroje dat. */
+    protected function connectors(PageContext $ctx): ImportConnectors
+    {
+        return ImportConnectors::fromConfig($ctx->config);
+    }
+
+    /** Plán převodu s názvy v jazyce požadavku. */
+    protected function plan(PageContext $ctx): ConversionPlan
+    {
+        return $ctx->dsConfig === null
+            ? ConversionPlan::fromConfig($ctx->config)
+            : ConversionPlan::forDataSource($ctx->config, $ctx->dsConfig);
+    }
+
+    /** Evidence úloh se sondou zámku zdroje. */
+    protected function jobs(PageContext $ctx): JobLog
+    {
+        return JobLog::forDataSource($ctx->db, $ctx->dsConfig);
+    }
+
+    /** Plniče výchozích dat Shipardu; `null` = výchozí registr. */
+    protected function fills(PageContext $ctx): ?StandardFills
+    {
+        return null;
+    }
+
+    // ── Stav ───────────────────────────────────────────────────────────────
+
+    /** @return array<string, mixed>|null jediný otevřený zdroj převodu (D75) */
+    private function openSource(PageContext $ctx): ?array
+    {
+        if (!$ctx->hasTable(RawRegistry::SOURCES) || !$ctx->hasTable(RawRegistry::SNAPSHOTS) || !$ctx->hasTable(AreaStore::TABLE)) {
+            return null;
+        }
+        return (new RawRegistry($ctx->db))->singleOpenSource();
+    }
+
+    /** @param array<string, mixed> $source */
+    private function status(PageContext $ctx, array $source): ConversionStatus
+    {
+        $jobs = $this->jobs($ctx);
+        // Zdroj dat před `ds-upgrade` tabulku úloh ještě nemá — stránka se bez ní obejde.
+        return ConversionStatus::load($ctx->db, $this->connectors($ctx), $source, $jobs->available() ? $jobs : null);
+    }
+
+    /** @param array<string, mixed> $source */
+    private function planStatus(PageContext $ctx, array $source, ConversionStatus $status): PlanStatus
+    {
+        $connectors = $this->connectors($ctx);
+        return PlanStatus::load(
+            $ctx->db,
+            $this->plan($ctx),
+            $connectors,
+            new AreaDiffReader($ctx->db, $ctx->tables, $ctx->config),
+            $source,
+            $status,
+            $ctx->dsConfig === null ? null : new SettingsDiffReader($ctx->db, $ctx->dsConfig, $connectors, $ctx->config),
+            new StandardReader($ctx->db, $ctx->dsConfig, $this->fills($ctx)),
+        );
+    }
+
+    // ── Bez otevřeného zdroje ──────────────────────────────────────────────
+
+    /**
+     * Stránka bez otevřeného zdroje převodu: zdroj ještě není, převod je
+     * ukončený (zdroje jsou zamčené), nebo je jich z dřívějška otevřených
+     * víc. Karty se neukazují.
+     */
+    private function withoutSource(PageContext $ctx, FeedTexts $texts, string $title): PageResult
+    {
+        $sources = $ctx->hasTable(RawRegistry::SOURCES)
+            ? $ctx->db->fetchAll('SELECT [id], [code], [state] FROM %n ORDER BY [code]', RawRegistry::SOURCES)
+            : [];
+        $open = array_values(array_filter($sources, static fn (array $row): bool => (string) $row['state'] === SourceState::Open->value));
+
+        $notice = match (true) {
+            $sources === [] => ['tone' => 'info', 'text' => $texts->t(
+                'empty.noSource',
+                'There is no import source yet. The server administrator pairs the data source with a remote source (shpd-ds raw-source set); a snapshot can also be loaded by hand with shpd-ds raw-load.',
+            )],
+            $open === [] => ['tone' => 'success', 'text' => $texts->t(
+                'empty.finished',
+                'The conversion is finished — the import source is locked, accepts no further snapshot and nothing is converted from it any more.',
+            )],
+            default => ['tone' => 'warning', 'text' => $texts->t(
+                'empty.manyOpen',
+                'More than one import source is open ({count, number}) — it is not clear which one the conversion runs from. Lock the sources that are finished.',
+                ['count' => count($open)],
+            )],
+        };
+        $finished = $sources !== [] && $open === [];
+
+        return new PageResult(
+            title: $title,
+            subtitle: $finished && count($sources) === 1 ? (string) $sources[0]['code'] : null,
+            badges: $finished ? [['label' => $texts->t('badge.sourceLocked', 'Source locked'), 'style' => 'archive']] : [],
+            actions: $ctx->hasTable(RawRegistry::SOURCES) ? [[
+                'id'      => 'openSources',
+                'label'   => $texts->t('action.sources', 'Import sources'),
+                'kind'    => 'open_viewer',
+                'variant' => 'secondary',
+                'target'  => ['viewerId' => self::SOURCES_VIEWER],
+            ]] : [],
+            notices: [['type' => 'notice'] + $notice],
+        );
+    }
+
+    // ── Hlavička ───────────────────────────────────────────────────────────
+
+    /**
+     * Kód zdroje · čas aktivního snímku · převáděné období — bez snímku
+     * nebo prvního roku jen to, co je.
+     *
+     * @param array<string, mixed> $source
+     */
+    private function subtitle(PageContext $ctx, FeedTexts $texts, array $source, ConversionStatus $status): string
+    {
+        $parts = [(string) $source['code']];
+        $snapshotAt = $status->snapshot['snapshot_at'] ?? null;
+        $taken = DisplayDate::dateTime($snapshotAt, $ctx->language);
+        if ($taken !== null && $taken !== '') {
+            $parts[] = $texts->t('header.snapshot', 'snapshot {when}', ['when' => $taken]);
+        }
+        $from = DisplayDate::date($source['convert_from'] ?? null, $ctx->language);
+        $to = DisplayDate::date($snapshotAt, $ctx->language);
+        if ($from !== null && $from !== '') {
+            $parts[] = $to !== null && $to !== ''
+                ? $texts->t('header.period', 'period {from} → {to}', ['from' => $from, 'to' => $to])
+                : $texts->t('header.periodFrom', 'period from {from}', ['from' => $from]);
+        }
+        return implode(' · ', $parts);
+    }
+
+    // ── Akce ───────────────────────────────────────────────────────────────
+
+    /**
+     * Hlavní akce stránky = akce dalšího kroku: akce záznamu zdroje, nebo
+     * rada pro oblast, na které převod stojí (s názvem oblasti v popisku —
+     * v hlavičce stránky není vidět, které oblasti se týká).
+     *
+     * @return array<string, mixed>|null `null` = další krok akci nemá, nebo ji uživatel spustit nesmí
+     */
+    private function mainAction(PageContext $ctx, NextStep $next, ?StepStatus $current, int $takeSetup, PageActions $actions): ?array
+    {
+        // Kandidáti převzetí ze zdroje jsou jen v kroku Úvodní nastavení.
+        $stepTakeSetup = $current?->step->id === ConversionPlan::STEP_SETUP ? $takeSetup : 0;
+        return match ($next) {
+            NextStep::RestartFailed => $actions->source(AreaAdvice::ACTION_RESTART),
+            NextStep::FetchFailed, NextStep::LoadSnapshot, NextStep::ReloadSnapshot => $actions->source(PageActions::FETCH),
+            NextStep::Setup => $actions->source(PageActions::SETUP),
+            NextStep::RefreshMaps => $actions->source(AreaAdvice::ACTION_REFRESH_MAPS),
+            NextStep::ConvertAll => $actions->source(PageActions::CONVERT_ALL),
+            NextStep::TakeSetup, NextStep::ChooseMode, NextStep::RestartForMode, NextStep::DecideArea, NextStep::ConvertArea, NextStep::LockArea
+                => $current === null ? null : $this->named($this->stepAction($ctx, $current, $stepTakeSetup, $actions), $current, $stepTakeSetup),
+            default => null,
+        };
+    }
+
+    /**
+     * Co karta kroku radí. Dokud převod stojí na něčem před plánem (běžící
+     * úloha, snímek, konektor, mapy), karty neradí — říká to Další krok;
+     * bez prvního převáděného roku radí krok Úvodní nastavení rok zvolit.
+     */
+    private static function advise(NextStep $next, StepStatus $step): string
+    {
+        return match (true) {
+            in_array($next, self::PLAN_STEPS, true) => StepCards::ADVISE_AREA,
+            $next === NextStep::Setup && $step->step->id === ConversionPlan::STEP_SETUP => StepCards::ADVISE_YEAR,
+            default => StepCards::ADVISE_NONE,
+        };
+    }
+
+    /**
+     * Akce oblasti s názvem oblasti v popisku; akce zdroje převodu popisek
+     * nemění.
+     *
+     * @param array<string, mixed>|null $action
+     * @return array<string, mixed>|null
+     */
+    private function named(?array $action, StepStatus $step, int $takeSetup): ?array
+    {
+        $area = $step->firstOpenArea();
+        $advice = StepCards::advice($step, $takeSetup);
+        if ($action === null || $area === null || $advice === null || $advice->onSource()) {
+            return $action;
+        }
+        return ['label' => $area->area->name . ': ' . (string) $action['label']] + $action;
+    }
+
+    /**
+     * Hlavní akce karty kroku: rada pro jeho první nedokončenou oblast;
+     * Úvodní nastavení bez prvního převáděného roku radí Úvodní nastavení.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function stepAction(PageContext $ctx, StepStatus $step, int $takeSetup, PageActions $actions): ?array
+    {
+        if (in_array($step->state, [StepState::Locked, StepState::Done], true)) {
+            return null;
+        }
+        $area = $step->firstOpenArea();
+        if ($area === null) {
+            return $actions->source(PageActions::SETUP);
+        }
+        $advice = StepCards::advice($step, $takeSetup);
+        // Akce záznamu oblasti se čtou jen pro radu, která se u oblasti provádí.
+        $areaActions = $advice === null || $advice->onSource() || $advice->action() === null ? [] : $this->areaActions($ctx, $area);
+        return $actions->forAdvice($advice, $area, $areaActions);
+    }
+
+    /** @return list<array<string, mixed>> akce záznamu oblasti dostupné uživateli */
+    private function areaActions(PageContext $ctx, AreaStatus $area): array
+    {
+        return isset($area->row['id'])
+            ? $ctx->recordActions(AreaStore::TABLE, $area->row, (int) $area->row['id'])
+            : [];
+    }
+
+    // ── Hlášky ─────────────────────────────────────────────────────────────
+
+    /**
+     * Hlášky za Dalším krokem: hotové oblasti, jejichž cíl neodpovídá
+     * rozhodnutím (po Začít znovu, D72), oblasti s daty z jiného způsobu
+     * (D89) a nové hodnoty v hotových oblastech. Co už říká Další krok, se
+     * neopakuje.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function planNotices(PlanStatus $plan, NextStep $next, FeedTexts $texts): array
+    {
+        $names = static fn (array $areas): string => implode(', ', array_map(static fn (AreaStatus $area): string => $area->area->name, $areas));
+        $notices = [];
+
+        $toConvert = $plan->lockedToConvert();
+        // Jednu takovou oblast řeší Další krok „Převést“ u ní, víc „Převést vše“.
+        $said = $next === NextStep::ConvertAll || ($next === NextStep::ConvertArea && count($toConvert) === 1);
+        if ($toConvert !== [] && !$said) {
+            $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $texts->t(
+                'notice.lockedToConvert',
+                'Areas marked as done whose records do not match their decisions: {areas}. Run the action Convert all — the following steps wait until then.',
+                ['areas' => $names($toConvert)],
+            )];
+        }
+        $mismatch = array_values(array_filter($plan->areas(), static fn (AreaStatus $area): bool => $area->state === AreaState::Mismatch));
+        if ($mismatch !== [] && !($next === NextStep::RestartForMode && count($mismatch) === 1)) {
+            $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $texts->t(
+                'notice.mismatch',
+                'Areas that hold records converted from the source, but are filled another way now: {areas}. The change of the mode reaches the data only with the action Start over.',
+                ['areas' => $names($mismatch)],
+            )];
+        }
+        foreach ($plan->areas() as $area) {
+            if ($area->hasNewValues()) {
+                $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $texts->t(
+                    'notice.newValues',
+                    'The snapshot brought new values to the area {area}, which is marked as done ({count, number}) — unlock the area and decide them.',
+                    ['area' => $area->area->name, 'count' => $area->toDecide()],
+                )];
+            }
+        }
+        return $notices;
+    }
+
+    /**
+     * Jména uživatelů jedním dotazem.
+     *
+     * @param list<mixed> $ids
+     * @return array<int, string> id uživatele → jméno (bez jména přihlašovací jméno)
+     */
+    private function userNames(PageContext $ctx, array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map(static fn (mixed $id): int => (int) $id, $ids))));
+        if ($ids === [] || !$ctx->hasTable('core_system_users')) {
+            return [];
+        }
+        $names = [];
+        foreach ($ctx->db->fetchAll('SELECT [id], [full_name], [login] FROM [core_system_users] WHERE [id] IN %in', $ids) as $user) {
+            $name = trim((string) ($user['full_name'] ?? ''));
+            $names[(int) $user['id']] = $name !== '' ? $name : (string) ($user['login'] ?? '');
+        }
+        return array_filter($names, static fn (string $name): bool => $name !== '');
+    }
+}

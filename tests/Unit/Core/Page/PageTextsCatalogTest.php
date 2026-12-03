@@ -34,6 +34,10 @@ final class PageTextsCatalogTest extends TextsCatalogTestBase
                 'modules/imports/core/src/Ui/Preview/OwnPersonPreview.php',
                 'modules/imports/core/src/Ui/Preview/PersonsPreview.php',
                 'modules/imports/core/src/Ui/Preview/AccountsPreview.php',
+                'modules/imports/core/src/Ui/ConversionPage.php',
+                'modules/imports/core/src/Ui/Page/NextStepNotice.php',
+                'modules/imports/core/src/Ui/Page/PageActions.php',
+                'modules/imports/core/src/Ui/Page/StepCards.php',
             ],
         ];
     }

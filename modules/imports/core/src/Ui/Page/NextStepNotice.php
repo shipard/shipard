@@ -1,0 +1,160 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Module\Imports\Core\Ui\Page;
+
+use Shipard\Core\Feed\FeedTexts;
+use Shipard\Module\Imports\Core\Areas\AreaFocus;
+use Shipard\Module\Imports\Core\Areas\AreaState;
+use Shipard\Module\Imports\Core\Jobs\Job;
+use Shipard\Module\Imports\Core\Overview\ConversionStatus;
+use Shipard\Module\Imports\Core\Overview\NextStep;
+use Shipard\Module\Imports\Core\Ui\AreaTelling;
+
+/**
+ * Hláška „Další krok“ stránky Převod dat (#185 D96) — jedna, podle první
+ * nesplněné podmínky ({@see NextStep}). Text říká, co se má stát; akci,
+ * která to provede, nese hlavní tlačítko stránky a karta kroku.
+ */
+final class NextStepNotice
+{
+    private const string JOB_KINDS = 'imports.core.jobKinds';
+    private const string JOB_PHASES = 'imports.core.jobPhases';
+
+    public function __construct(
+        private readonly FeedTexts $texts,
+        private readonly AreaTelling $telling,
+    ) {
+    }
+
+    /**
+     * @param AreaFocus|null $focus oblast plánu, na které převod stojí
+     * @param bool $settingsArea ta oblast je oblast `settings` — rozhoduje se v Nastavení (D73)
+     * @param bool $canFetch snímek jde načíst akcí z aplikace (zdroj je spárovaný a párování jde použít)
+     * @return array<string, mixed> blok `notice`
+     */
+    public function of(NextStep $step, ConversionStatus $status, ?AreaFocus $focus, bool $settingsArea, bool $canFetch, string $sourceKind): array
+    {
+        $area = ['step' => (string) $focus?->stepName, 'area' => (string) $focus?->areaName];
+        $t = $this->texts;
+
+        return ['type' => 'notice', 'tone' => $step->tone()] + match ($step) {
+            NextStep::JobRunning => [
+                'title' => $t->t('next.jobRunning.title', 'A job is running: {kind}', [
+                    'kind' => $this->telling->enumLabel(self::JOB_KINDS, (string) $status->runningJob?->kind),
+                ]),
+                'text'  => $t->t(
+                    'next.jobRunning.text',
+                    'The job runs in the background (phase: {phase}). The page refreshes itself; the result will be here when the job finishes.',
+                    ['phase' => $this->phaseName($status->runningJob?->phase)],
+                ),
+            ],
+            NextStep::RestartFailed => [
+                'title' => $t->t('next.restartFailed.title', 'Next step: start over again'),
+                'text'  => $t->t('next.restartFailed.text', 'Starting over did not finish — the data source may be incomplete. Run the action Start over again.'),
+            ],
+            NextStep::FetchFailed => [
+                'title' => $t->t('next.fetchFailed.title', 'Next step: fetch the snapshot again'),
+                'text'  => $status->lastFetchState === Job::STATE_INTERRUPTED
+                    ? $t->t('next.fetchInterrupted.text', 'The last fetch of the snapshot was interrupted — its process ended before it finished. Run the action Fetch a new snapshot again.')
+                    : $t->t('next.fetchFailed.text', 'The last fetch of the snapshot failed: {message} Run the action Fetch a new snapshot again.', [
+                        'message' => self::sentence($status->lastFetch?->message) ?? $t->t('next.noMessage', 'the reason was not recorded.'),
+                    ]),
+            ],
+            // Spárovaný zdroj si snímek načte akcí; napojení nastavuje jen správce serveru (D54).
+            NextStep::LoadSnapshot => [
+                'title' => $t->t('next.loadSnapshot.title', 'Next step: load a snapshot'),
+                'text'  => $canFetch
+                    ? $t->t('next.fetchSnapshot.text', 'The source has no active snapshot. Run the action Fetch a new snapshot.')
+                    : $t->t('next.loadSnapshot.text', 'The source has no active snapshot and it cannot be fetched from the application — the source is not paired with a remote source, or its pairing cannot be used (shpd-ds raw-source list says why). The pairing is set by the server administrator (shpd-ds raw-source set); until then a snapshot can be loaded by hand with shpd-ds raw-load.'),
+            ],
+            NextStep::EnableConnector => [
+                'title' => $t->t('next.enableConnector.title', 'Next step: enable the connector'),
+                'text'  => $t->t('next.enableConnector.text', 'The source kind {kind} has no connector in this data source. Enable the module that declares the connector.', ['kind' => $sourceKind]),
+            ],
+            NextStep::ReloadSnapshot => [
+                'title' => $t->t('next.reloadSnapshot.title', 'Next step: load a new package'),
+                'text'  => $t->t('next.reloadSnapshot.text', 'The snapshot was loaded before the load started to redact secret columns. Load a new package of the source.'),
+            ],
+            NextStep::Setup => [
+                'title' => $t->t('next.setup.title', 'Next step: initial setup'),
+                'text'  => $t->t('next.setup.text', 'The first converted year is not chosen. Run the action Initial setup.'),
+            ],
+            NextStep::SourceLocked => [
+                'title' => $t->t('next.sourceLocked.title', 'The import source is locked'),
+                'text'  => $t->t('next.sourceLocked.text', 'The source accepts no further snapshot and nothing is converted from it any more.'),
+            ],
+            NextStep::RefreshMaps => [
+                'title' => $t->t('next.refreshMaps.title', 'Next step: refresh the maps'),
+                'text'  => $t->t('next.refreshMaps.text', 'The maps are not refreshed for the active snapshot and the converted period. Run the action Refresh maps.'),
+            ],
+            NextStep::TakeSetup => [
+                'title' => $t->t('next.takeSetup.title', 'Next step: {step} — take it from the source', $area),
+                'text'  => $t->t(
+                    'next.takeSetup.text',
+                    'The source can fill areas of this step that nobody has decided yet ({count, number}). Run the action Take the initial setup from the source — or choose the mode of each area yourself.',
+                    ['count' => (int) $focus?->takeSetup],
+                ),
+            ],
+            NextStep::ChooseMode => [
+                'title' => $t->t('next.chooseMode.title', 'Next step: {step} — {area}: choose the mode', $area),
+                'text'  => $focus?->proposedMode === null
+                    ? $t->t('next.chooseMode.text', 'Nobody has decided how the area is filled. Run the action Mode.')
+                    : $t->t(
+                        'next.chooseMode.proposed',
+                        'Nobody has decided how the area is filled. Run the action Mode — the source proposes: {mode}. Reason: {reason}',
+                        [
+                            'mode'   => $this->telling->enumLabel(AreaTelling::AREA_MODES_CFG_ITEM, $focus->proposedMode->value),
+                            'reason' => $focus->proposedReason,
+                        ],
+                    ),
+            ],
+            NextStep::RestartForMode => [
+                'title' => $t->t('next.restartForMode.title', 'Next step: {step} — {area}: Start over', $area),
+                'text'  => $t->t('next.restartForMode.text', 'The area holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with the action Start over — or return the mode of the area to From the source.'),
+            ],
+            NextStep::DecideArea => $settingsArea ? [
+                'title' => $t->t('next.decideSettings.title', 'Next step: {step} — {area}: decide the parameters ({count, number})', $area + ['count' => (int) $focus?->toDecide]),
+                'text'  => $t->t('next.decideSettings.text', 'Parameters of the data source wait for a decision. Set them in Settings → Data source setup.'),
+            ] : [
+                'title' => $t->t('next.decideArea.title', 'Next step: {step} — {area}: decide the entries ({count, number})', $area + ['count' => (int) $focus?->toDecide]),
+                'text'  => $t->t('next.decideArea.text', 'Entries of the map of the area wait for a decision. The button Decide entries shows them — approve the proposals, or choose the target or Do not convert.'),
+            ],
+            NextStep::ConvertArea => [
+                'title' => $t->t('next.convertArea.title', 'Next step: {step} — {area}: Convert', $area),
+                'text'  => match (true) {
+                    $settingsArea => $t->t('next.convertSettings.text', 'The parameters of the data source do not match what the source proposes. Run the action Convert — it sets the undecided parameters. A parameter decided otherwise or one the source does not propose is a finding of the conversion plan.'),
+                    $focus?->state === AreaState::LockedToConvert => $t->t('next.convertLocked.text', 'The area is marked as done, but its records do not match its decisions. Run the action Convert. If it reports a conflict, unlock the area and change the decisions.'),
+                    default => $t->t('next.convertArea.text', 'The records of the area do not match the decisions of its map. Run the action Convert.'),
+                },
+            ],
+            NextStep::ConvertAll => [
+                'title' => $t->t('next.convertAll.title', 'Next step: Convert all (areas: {count, number})', ['count' => (int) $focus?->lockedToConvert]),
+                'text'  => $t->t('next.convertAll.text', 'The areas marked as done hold decisions, but their records are missing in the data source or do not match them. Run the action Convert all — it builds the records step by step from the decisions.'),
+            ],
+            NextStep::LockArea => [
+                'title' => $t->t('next.lockArea.title', 'Next step: {step} — {area}: mark as Done', $area),
+                'text'  => $t->t('next.lockArea.text', 'The area is ready. Run the action Done — the next step opens when every area of this step is done.'),
+            ],
+            NextStep::Done => [
+                'title' => $t->t('next.done.title', 'The conversion plan is done'),
+                'text'  => $t->t('next.done.text', 'Every area of every step is marked as done. Further steps of the conversion come with the next stages.'),
+            ],
+        };
+    }
+
+    private function phaseName(?string $phase): string
+    {
+        return $phase === null
+            ? $this->texts->t('next.phaseStarting', 'starting')
+            : mb_strtolower($this->telling->enumLabel(self::JOB_PHASES, $phase));
+    }
+
+    /** Zpráva úlohy na jednom řádku; prázdná = `null`. */
+    private static function sentence(?string $message): ?string
+    {
+        $message = trim((string) preg_replace('/\s+/', ' ', (string) $message));
+        return $message === '' ? null : $message;
+    }
+}

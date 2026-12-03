@@ -32,6 +32,7 @@ use Shipard\Module\Imports\Core\Raw\SourceState;
 use Shipard\Module\Imports\Core\Status\ConversionStatusProvider;
 use Shipard\Module\Imports\Core\Status\ImportJobsStatusProvider;
 use Shipard\Module\Imports\Core\Texts;
+use Shipard\Module\Imports\Core\Ui\ConversionPage;
 
 /**
  * Deklarace doplňku imports.core nad skutečnými soubory (#185 D18, D26,
@@ -200,8 +201,14 @@ class ImportsCoreModuleTest extends TestCase
             ['id' => ConversionStatusProvider::TEXTS_ITEM, 'file' => 'config/statusTexts.jsonc'],
             $module['config'],
         );
-        // Akce vede na viewer zdrojů převodu, který doplněk deklaruje.
+        // Akce položky Převod dat vede na stránku, akce běžící úlohy na viewer zdrojů — obojí doplněk deklaruje.
         $this->assertContains(ConversionStatusProvider::SOURCES_VIEWER, array_column($module['viewers'], 'id'));
+        $pages = array_column($module['pages'], null, 'id');
+        $this->assertSame(ConversionStatusProvider::PAGE, 'imports.core.' . array_key_first($pages));
+        $this->assertSame(ConversionPage::class, $pages['conversion']['class']);
+        $this->assertSame(ConversionPage::PAGE_ID, ConversionStatusProvider::PAGE);
+        $this->assertTrue($pages['conversion']['adminOnly']);
+        $this->assertSame('imports', $pages['conversion']['navSection']);
     }
 
     public function testEnglishFallbacksInPhpMatchTheCatalog(): void

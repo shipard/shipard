@@ -138,5 +138,377 @@
         "text": "From the source",
         "text:cs": "Ze zdroje",
         "text:en": "From the source"
+    },
+
+    // --- Stránka Převod dat (Ui\ConversionPage, Ui\Page\*; #185 D95–D98) ---
+    "page.title": {
+        "text": "Data conversion",
+        "text:cs": "Převod dat",
+        "text:en": "Data conversion"
+    },
+    "action.openSource": {
+        "text": "Import source {code}",
+        "text:cs": "Zdroj převodu {code}",
+        "text:en": "Import source {code}"
+    },
+    "badge.conversionMode": {
+        "text": "Conversion mode",
+        "text:cs": "Režim převodu",
+        "text:en": "Conversion mode"
+    },
+    "empty.noSource": {
+        "text": "There is no import source yet. The server administrator pairs the data source with a remote source (shpd-ds raw-source set); a snapshot can also be loaded by hand with shpd-ds raw-load.",
+        "text:cs": "Zdroj převodu zatím není. Napojení zdroje dat na vzdálený zdroj nastavuje správce serveru (shpd-ds raw-source set); snímek jde načíst i ručně příkazem shpd-ds raw-load.",
+        "text:en": "There is no import source yet. The server administrator pairs the data source with a remote source (shpd-ds raw-source set); a snapshot can also be loaded by hand with shpd-ds raw-load."
+    },
+    "empty.finished": {
+        "text": "The conversion is finished — the import source is locked, accepts no further snapshot and nothing is converted from it any more.",
+        "text:cs": "Převod je ukončený — zdroj převodu je zamčený, nepřijme další snímek a nic se z něj nepřevádí.",
+        "text:en": "The conversion is finished — the import source is locked, accepts no further snapshot and nothing is converted from it any more."
+    },
+    "empty.manyOpen": {
+        "text": "More than one import source is open ({count, number}) — it is not clear which one the conversion runs from. Lock the sources that are finished.",
+        "text:cs": "Otevřených zdrojů převodu je víc ({count, number}) — není jasné, ze kterého se převádí. Zamkni zdroje, ze kterých je převod ukončený.",
+        "text:en": "More than one import source is open ({count, number}) — it is not clear which one the conversion runs from. Lock the sources that are finished."
+    },
+    "badge.sourceLocked": {
+        "text": "Source locked",
+        "text:cs": "Zdroj zamčený",
+        "text:en": "Source locked"
+    },
+    "action.sources": {
+        "text": "Import sources",
+        "text:cs": "Zdroje převodu",
+        "text:en": "Import sources"
+    },
+    "header.snapshot": {
+        "text": "snapshot {when}",
+        "text:cs": "snímek {when}",
+        "text:en": "snapshot {when}"
+    },
+    "header.period": {
+        "text": "period {from} → {to}",
+        "text:cs": "období {from} → {to}",
+        "text:en": "period {from} → {to}"
+    },
+    "header.periodFrom": {
+        "text": "period from {from}",
+        "text:cs": "období od {from}",
+        "text:en": "period from {from}"
+    },
+    "notice.lockedToConvert": {
+        "text": "Areas marked as done whose records do not match their decisions: {areas}. Run the action Convert all — the following steps wait until then.",
+        "text:cs": "Oblasti označené jako hotové, jejichž záznamy neodpovídají rozhodnutím: {areas}. Spusť akci Převést vše — navazující kroky do té doby čekají.",
+        "text:en": "Areas marked as done whose records do not match their decisions: {areas}. Run the action Convert all — the following steps wait until then."
+    },
+    "notice.mismatch": {
+        "text": "Areas that hold records converted from the source, but are filled another way now: {areas}. The change of the mode reaches the data only with the action Start over.",
+        "text:cs": "Oblasti, které mají záznamy převedené ze zdroje, ale teď se plní jinak: {areas}. Změna způsobu se do dat promítne až akcí Začít znovu.",
+        "text:en": "Areas that hold records converted from the source, but are filled another way now: {areas}. The change of the mode reaches the data only with the action Start over."
+    },
+    "notice.newValues": {
+        "text": "The snapshot brought new values to the area {area}, which is marked as done ({count, number}) — unlock the area and decide them.",
+        "text:cs": "Snímek přinesl do oblasti {area}, která je označená jako hotová, nové hodnoty ({count, number}) — odemkni oblast a rozhodni je.",
+        "text:en": "The snapshot brought new values to the area {area}, which is marked as done ({count, number}) — unlock the area and decide them."
+    },
+    "next.jobRunning.title": {
+        "text": "A job is running: {kind}",
+        "text:cs": "Běží úloha: {kind}",
+        "text:en": "A job is running: {kind}"
+    },
+    "next.jobRunning.text": {
+        "text": "The job runs in the background (phase: {phase}). The page refreshes itself; the result will be here when the job finishes.",
+        "text:cs": "Úloha běží na pozadí (fáze: {phase}). Stránka se obnovuje sama; výsledek tu bude, až úloha skončí.",
+        "text:en": "The job runs in the background (phase: {phase}). The page refreshes itself; the result will be here when the job finishes."
+    },
+    "next.restartFailed.title": {
+        "text": "Next step: start over again",
+        "text:cs": "Další krok: spustit Začít znovu ještě jednou",
+        "text:en": "Next step: start over again"
+    },
+    "next.restartFailed.text": {
+        "text": "Starting over did not finish — the data source may be incomplete. Run the action Start over again.",
+        "text:cs": "Začít znovu se nedokončilo — zdroj dat může být neúplný. Spusť akci Začít znovu ještě jednou.",
+        "text:en": "Starting over did not finish — the data source may be incomplete. Run the action Start over again."
+    },
+    "next.fetchFailed.title": {
+        "text": "Next step: fetch the snapshot again",
+        "text:cs": "Další krok: načíst snímek znovu",
+        "text:en": "Next step: fetch the snapshot again"
+    },
+    "next.fetchInterrupted.text": {
+        "text": "The last fetch of the snapshot was interrupted — its process ended before it finished. Run the action Fetch a new snapshot again.",
+        "text:cs": "Poslední načtení snímku bylo přerušeno — proces skončil dřív, než úlohu dokončil. Spusť znovu akci Načíst nový snímek.",
+        "text:en": "The last fetch of the snapshot was interrupted — its process ended before it finished. Run the action Fetch a new snapshot again."
+    },
+    "next.fetchFailed.text": {
+        "text": "The last fetch of the snapshot failed: {message} Run the action Fetch a new snapshot again.",
+        "text:cs": "Poslední načtení snímku selhalo: {message} Spusť znovu akci Načíst nový snímek.",
+        "text:en": "The last fetch of the snapshot failed: {message} Run the action Fetch a new snapshot again."
+    },
+    "next.noMessage": {
+        "text": "the reason was not recorded.",
+        "text:cs": "důvod se nezapsal.",
+        "text:en": "the reason was not recorded."
+    },
+    "next.loadSnapshot.title": {
+        "text": "Next step: load a snapshot",
+        "text:cs": "Další krok: načíst snímek",
+        "text:en": "Next step: load a snapshot"
+    },
+    "next.fetchSnapshot.text": {
+        "text": "The source has no active snapshot. Run the action Fetch a new snapshot.",
+        "text:cs": "Zdroj nemá aktivní snímek. Spusť akci Načíst nový snímek.",
+        "text:en": "The source has no active snapshot. Run the action Fetch a new snapshot."
+    },
+    "next.loadSnapshot.text": {
+        "text": "The source has no active snapshot and it cannot be fetched from the application — the source is not paired with a remote source, or its pairing cannot be used (shpd-ds raw-source list says why). The pairing is set by the server administrator (shpd-ds raw-source set); until then a snapshot can be loaded by hand with shpd-ds raw-load.",
+        "text:cs": "Zdroj nemá aktivní snímek a z aplikace ho načíst nejde — zdroj není napojený na vzdálený zdroj, nebo jeho napojení nejde použít (proč, vypíše shpd-ds raw-source list). Napojení nastavuje správce serveru (shpd-ds raw-source set); do té doby jde snímek načíst ručně příkazem shpd-ds raw-load.",
+        "text:en": "The source has no active snapshot and it cannot be fetched from the application — the source is not paired with a remote source, or its pairing cannot be used (shpd-ds raw-source list says why). The pairing is set by the server administrator (shpd-ds raw-source set); until then a snapshot can be loaded by hand with shpd-ds raw-load."
+    },
+    "next.enableConnector.title": {
+        "text": "Next step: enable the connector",
+        "text:cs": "Další krok: zapnout konektor",
+        "text:en": "Next step: enable the connector"
+    },
+    "next.enableConnector.text": {
+        "text": "The source kind {kind} has no connector in this data source. Enable the module that declares the connector.",
+        "text:cs": "Druh zdroje {kind} nemá v tomto zdroji dat konektor. Zapni modul, který konektor deklaruje.",
+        "text:en": "The source kind {kind} has no connector in this data source. Enable the module that declares the connector."
+    },
+    "next.reloadSnapshot.title": {
+        "text": "Next step: load a new package",
+        "text:cs": "Další krok: načíst nový balík",
+        "text:en": "Next step: load a new package"
+    },
+    "next.reloadSnapshot.text": {
+        "text": "The snapshot was loaded before the load started to redact secret columns. Load a new package of the source.",
+        "text:cs": "Snímek byl načtený dřív, než načtení začalo mazat sloupce s tajemstvím. Načti nový balík zdroje.",
+        "text:en": "The snapshot was loaded before the load started to redact secret columns. Load a new package of the source."
+    },
+    "next.setup.title": {
+        "text": "Next step: initial setup",
+        "text:cs": "Další krok: úvodní nastavení",
+        "text:en": "Next step: initial setup"
+    },
+    "next.setup.text": {
+        "text": "The first converted year is not chosen. Run the action Initial setup.",
+        "text:cs": "První převáděný rok není zvolený. Spusť akci Úvodní nastavení.",
+        "text:en": "The first converted year is not chosen. Run the action Initial setup."
+    },
+    "next.sourceLocked.title": {
+        "text": "The import source is locked",
+        "text:cs": "Zdroj převodu je zamčený",
+        "text:en": "The import source is locked"
+    },
+    "next.sourceLocked.text": {
+        "text": "The source accepts no further snapshot and nothing is converted from it any more.",
+        "text:cs": "Zdroj už nepřijme další snímek a nic se z něj nepřevádí.",
+        "text:en": "The source accepts no further snapshot and nothing is converted from it any more."
+    },
+    "next.refreshMaps.title": {
+        "text": "Next step: refresh the maps",
+        "text:cs": "Další krok: obnovit mapy",
+        "text:en": "Next step: refresh the maps"
+    },
+    "next.refreshMaps.text": {
+        "text": "The maps are not refreshed for the active snapshot and the converted period. Run the action Refresh maps.",
+        "text:cs": "Mapy nejsou obnovené pro aktivní snímek a převáděné období. Spusť akci Obnovit mapy.",
+        "text:en": "The maps are not refreshed for the active snapshot and the converted period. Run the action Refresh maps."
+    },
+    "next.takeSetup.title": {
+        "text": "Next step: {step} — take it from the source",
+        "text:cs": "Další krok: {step} — převzít ze zdroje",
+        "text:en": "Next step: {step} — take it from the source"
+    },
+    "next.takeSetup.text": {
+        "text": "The source can fill areas of this step that nobody has decided yet ({count, number}). Run the action Take the initial setup from the source — or choose the mode of each area yourself.",
+        "text:cs": "Zdroj umí dodat oblasti tohoto kroku, o kterých zatím nikdo nerozhodl ({count, number}). Spusť akci Převzít úvodní nastavení ze zdroje — nebo zvol způsob každé oblasti sám.",
+        "text:en": "The source can fill areas of this step that nobody has decided yet ({count, number}). Run the action Take the initial setup from the source — or choose the mode of each area yourself."
+    },
+    "next.chooseMode.title": {
+        "text": "Next step: {step} — {area}: choose the mode",
+        "text:cs": "Další krok: {step} — {area}: zvolit způsob",
+        "text:en": "Next step: {step} — {area}: choose the mode"
+    },
+    "next.chooseMode.text": {
+        "text": "Nobody has decided how the area is filled. Run the action Mode.",
+        "text:cs": "O způsobu plnění oblasti zatím nikdo nerozhodl. Spusť akci Způsob.",
+        "text:en": "Nobody has decided how the area is filled. Run the action Mode."
+    },
+    "next.chooseMode.proposed": {
+        "text": "Nobody has decided how the area is filled. Run the action Mode — the source proposes: {mode}. Reason: {reason}",
+        "text:cs": "O způsobu plnění oblasti zatím nikdo nerozhodl. Spusť akci Způsob — zdroj navrhuje: {mode}. Důvod: {reason}",
+        "text:en": "Nobody has decided how the area is filled. Run the action Mode — the source proposes: {mode}. Reason: {reason}"
+    },
+    "next.restartForMode.title": {
+        "text": "Next step: {step} — {area}: Start over",
+        "text:cs": "Další krok: {step} — {area}: Začít znovu",
+        "text:en": "Next step: {step} — {area}: Start over"
+    },
+    "next.restartForMode.text": {
+        "text": "The area holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with the action Start over — or return the mode of the area to From the source.",
+        "text:cs": "Oblast má záznamy převedené ze zdroje, ale teď se plní jinak. Změna způsobu se do dat promítne až akcí Začít znovu — nebo oblasti vrať způsob Ze zdroje.",
+        "text:en": "The area holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with the action Start over — or return the mode of the area to From the source."
+    },
+    "next.decideSettings.title": {
+        "text": "Next step: {step} — {area}: decide the parameters ({count, number})",
+        "text:cs": "Další krok: {step} — {area}: rozhodnout parametry ({count, number})",
+        "text:en": "Next step: {step} — {area}: decide the parameters ({count, number})"
+    },
+    "next.decideSettings.text": {
+        "text": "Parameters of the data source wait for a decision. Set them in Settings → Data source setup.",
+        "text:cs": "Parametry zdroje dat čekají na rozhodnutí. Nastav je v Nastavení → Nastavení zdroje dat.",
+        "text:en": "Parameters of the data source wait for a decision. Set them in Settings → Data source setup."
+    },
+    "next.decideArea.title": {
+        "text": "Next step: {step} — {area}: decide the entries ({count, number})",
+        "text:cs": "Další krok: {step} — {area}: rozhodnout položky ({count, number})",
+        "text:en": "Next step: {step} — {area}: decide the entries ({count, number})"
+    },
+    "next.decideArea.text": {
+        "text": "Entries of the map of the area wait for a decision. The button Decide entries shows them — approve the proposals, or choose the target or Do not convert.",
+        "text:cs": "Položky mapy oblasti čekají na rozhodnutí. Tlačítko Rozhodnout položky je ukáže — schval návrhy, nebo vyber cíl či Nepřevádět.",
+        "text:en": "Entries of the map of the area wait for a decision. The button Decide entries shows them — approve the proposals, or choose the target or Do not convert."
+    },
+    "next.convertArea.title": {
+        "text": "Next step: {step} — {area}: Convert",
+        "text:cs": "Další krok: {step} — {area}: Převést",
+        "text:en": "Next step: {step} — {area}: Convert"
+    },
+    "next.convertSettings.text": {
+        "text": "The parameters of the data source do not match what the source proposes. Run the action Convert — it sets the undecided parameters. A parameter decided otherwise or one the source does not propose is a finding of the conversion plan.",
+        "text:cs": "Parametry zdroje dat neodpovídají tomu, co navrhuje zdroj. Spusť akci Převést — nastaví nerozhodnuté parametry. Jinak rozhodnutý parametr a parametr, který zdroj nenavrhuje, jsou nálezy v plánu převodu.",
+        "text:en": "The parameters of the data source do not match what the source proposes. Run the action Convert — it sets the undecided parameters. A parameter decided otherwise or one the source does not propose is a finding of the conversion plan."
+    },
+    "next.convertLocked.text": {
+        "text": "The area is marked as done, but its records do not match its decisions. Run the action Convert. If it reports a conflict, unlock the area and change the decisions.",
+        "text:cs": "Oblast je označená jako hotová, ale její záznamy neodpovídají rozhodnutím. Spusť akci Převést. Ohlásí-li konflikt, oblast odemkni a změň rozhodnutí.",
+        "text:en": "The area is marked as done, but its records do not match its decisions. Run the action Convert. If it reports a conflict, unlock the area and change the decisions."
+    },
+    "next.convertArea.text": {
+        "text": "The records of the area do not match the decisions of its map. Run the action Convert.",
+        "text:cs": "Záznamy oblasti neodpovídají rozhodnutím její mapy. Spusť akci Převést.",
+        "text:en": "The records of the area do not match the decisions of its map. Run the action Convert."
+    },
+    "next.convertAll.title": {
+        "text": "Next step: Convert all (areas: {count, number})",
+        "text:cs": "Další krok: Převést vše (oblastí: {count, number})",
+        "text:en": "Next step: Convert all (areas: {count, number})"
+    },
+    "next.convertAll.text": {
+        "text": "The areas marked as done hold decisions, but their records are missing in the data source or do not match them. Run the action Convert all — it builds the records step by step from the decisions.",
+        "text:cs": "Oblasti označené jako hotové mají rozhodnutí, ale jejich záznamy ve zdroji dat chybí nebo jim neodpovídají. Spusť akci Převést vše — postaví záznamy z rozhodnutí krok za krokem.",
+        "text:en": "The areas marked as done hold decisions, but their records are missing in the data source or do not match them. Run the action Convert all — it builds the records step by step from the decisions."
+    },
+    "next.lockArea.title": {
+        "text": "Next step: {step} — {area}: mark as Done",
+        "text:cs": "Další krok: {step} — {area}: označit Hotovo",
+        "text:en": "Next step: {step} — {area}: mark as Done"
+    },
+    "next.lockArea.text": {
+        "text": "The area is ready. Run the action Done — the next step opens when every area of this step is done.",
+        "text:cs": "Oblast je připravená. Spusť akci Hotovo — další krok se otevře, až budou hotové všechny oblasti tohoto kroku.",
+        "text:en": "The area is ready. Run the action Done — the next step opens when every area of this step is done."
+    },
+    "next.done.title": {
+        "text": "The conversion plan is done",
+        "text:cs": "Plán převodu je hotový",
+        "text:en": "The conversion plan is done"
+    },
+    "next.done.text": {
+        "text": "Every area of every step is marked as done. Further steps of the conversion come with the next stages.",
+        "text:cs": "Všechny oblasti všech kroků jsou označené jako hotové. Další kroky převodu přijdou s dalšími etapami.",
+        "text:en": "Every area of every step is marked as done. Further steps of the conversion come with the next stages."
+    },
+    "next.phaseStarting": {
+        "text": "starting",
+        "text:cs": "spouští se",
+        "text:en": "starting"
+    },
+    "action.openArea": {
+        "text": "Open the area",
+        "text:cs": "Otevřít oblast",
+        "text:en": "Open the area"
+    },
+    "item.proposed": {
+        "text": "the source proposes: {mode}",
+        "text:cs": "zdroj navrhuje: {mode}",
+        "text:en": "the source proposes: {mode}"
+    },
+    "item.converted": {
+        "text": "converted {when}",
+        "text:cs": "převedeno {when}",
+        "text:en": "converted {when}"
+    },
+    "card.waitingFor": {
+        "text": "Waiting for: {steps}",
+        "text:cs": "Čeká na: {steps}",
+        "text:en": "Waiting for: {steps}"
+    },
+    "card.done": {
+        "text": "Finished",
+        "text:cs": "Dokončeno",
+        "text:en": "Finished"
+    },
+    "card.doneAt": {
+        "text": "Finished {when}",
+        "text:cs": "Dokončeno {when}",
+        "text:en": "Finished {when}"
+    },
+    "card.doneBy": {
+        "text": "Finished {when} — {who}",
+        "text:cs": "Dokončeno {when} — {who}",
+        "text:en": "Finished {when} — {who}"
+    },
+    "advice.setupYear": {
+        "text": "The first converted year is not chosen — Initial setup",
+        "text:cs": "Není zvolený první převáděný rok — Úvodní nastavení",
+        "text:en": "The first converted year is not chosen — Initial setup"
+    },
+    "advice.takeSetup": {
+        "text": "{area}: the source can supply the initial setup — take it from the source",
+        "text:cs": "{area}: zdroj umí úvodní nastavení dodat — převzít ze zdroje",
+        "text:en": "{area}: the source can supply the initial setup — take it from the source"
+    },
+    "advice.chooseMode": {
+        "text": "{area}: choose the mode",
+        "text:cs": "{area}: zvolit způsob",
+        "text:en": "{area}: choose the mode"
+    },
+    "advice.chooseModeProposed": {
+        "text": "{area}: choose the mode — the source proposes: {mode}",
+        "text:cs": "{area}: zvolit způsob — zdroj navrhuje: {mode}",
+        "text:en": "{area}: choose the mode — the source proposes: {mode}"
+    },
+    "advice.refreshMaps": {
+        "text": "{area}: the map is not current — refresh the maps",
+        "text:cs": "{area}: mapa není aktuální — obnovit mapy",
+        "text:en": "{area}: the map is not current — refresh the maps"
+    },
+    "advice.restart": {
+        "text": "{area}: data from another mode — Start over",
+        "text:cs": "{area}: data z jiného způsobu — Začít znovu",
+        "text:en": "{area}: data from another mode — Start over"
+    },
+    "advice.decideSettings": {
+        "text": "{area}: decide the parameters ({count, number})",
+        "text:cs": "{area}: rozhodnout parametry ({count, number})",
+        "text:en": "{area}: decide the parameters ({count, number})"
+    },
+    "advice.decide": {
+        "text": "{area}: decide the entries ({count, number})",
+        "text:cs": "{area}: rozhodnout položky ({count, number})",
+        "text:en": "{area}: decide the entries ({count, number})"
+    },
+    "advice.convert": {
+        "text": "{area}: the records do not match the decisions — Convert",
+        "text:cs": "{area}: záznamy neodpovídají rozhodnutím — Převést",
+        "text:en": "{area}: the records do not match the decisions — Convert"
+    },
+    "advice.lock": {
+        "text": "{area}: ready — mark as Done",
+        "text:cs": "{area}: připraveno — označit Hotovo",
+        "text:en": "{area}: ready — mark as Done"
     }
 }

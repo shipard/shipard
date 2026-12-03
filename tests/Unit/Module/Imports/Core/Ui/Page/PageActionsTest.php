@@ -1,0 +1,126 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Tests\Unit\Module\Imports\Core\Ui\Page;
+
+use PHPUnit\Framework\TestCase;
+use Shipard\Module\Imports\Core\Areas\AreaMode;
+use Shipard\Module\Imports\Core\Areas\AreaState;
+use Shipard\Module\Imports\Core\Overview\AreaAdvice;
+use Shipard\Module\Imports\Core\Raw\RawRegistry;
+use Shipard\Module\Imports\Core\Ui\Page\PageActions;
+
+/**
+ * Výběr akcí stránky Převod dat (#185 D96–D98): rada pro oblast se mění
+ * na tlačítko jen z akcí, které uživateli dal kontext stránky.
+ */
+class PageActionsTest extends TestCase
+{
+    /** @param list<array<string, mixed>> $sourceActions */
+    private static function actions(array $sourceActions = []): PageActions
+    {
+        return new PageActions($sourceActions, PageFixture::telling(), PageFixture::texts());
+    }
+
+    /** @return list<array<string, mixed>> */
+    private static function sourceActions(): array
+    {
+        return [
+            PageFixture::recordAction(PageActions::FETCH, 'Fetch a new snapshot', RawRegistry::SOURCES),
+            PageFixture::recordAction(AreaAdvice::ACTION_RESTART, 'Start over', RawRegistry::SOURCES, 'danger'),
+            PageFixture::recordAction(AreaAdvice::ACTION_REFRESH_MAPS, 'Refresh maps', RawRegistry::SOURCES),
+        ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private static function areaActions(): array
+    {
+        return [
+            PageFixture::recordAction(AreaAdvice::ACTION_MODE, 'Mode'),
+            PageFixture::recordAction(AreaAdvice::ACTION_CONVERT, 'Convert'),
+            PageFixture::recordAction(AreaAdvice::ACTION_LOCK, 'Done'),
+        ];
+    }
+
+    public function testSourceActionBecomesThePrimaryButtonAndLeavesTheMenu(): void
+    {
+        $actions = self::actions(self::sourceActions());
+
+        $fetch = $actions->source(PageActions::FETCH);
+        $this->assertSame('primary', $fetch['variant']);
+        $this->assertSame('Fetch a new snapshot', $fetch['label']);
+        // Nevratná akce zůstává nevratnou i jako hlavní tlačítko.
+        $this->assertSame('danger', $actions->source(AreaAdvice::ACTION_RESTART)['variant']);
+        // Akce, kterou uživatel nemá, se nenabízí.
+        $this->assertNull($actions->source(PageActions::SETUP));
+
+        $this->assertSame(
+            [AreaAdvice::ACTION_RESTART, AreaAdvice::ACTION_REFRESH_MAPS],
+            array_column($actions->sourceMenu($fetch), 'id'),
+        );
+        $this->assertCount(3, $actions->sourceMenu(null));
+    }
+
+    public function testAdviceBecomesTheActionOfTheAreaOrOfTheSource(): void
+    {
+        $actions = self::actions(self::sourceActions());
+        $area = PageFixture::area('centers', AreaState::ToConvert, groups: ['create' => 1], row: ['id' => 7]);
+
+        $convert = $actions->forAdvice(AreaAdvice::Convert, $area, self::areaActions());
+        $this->assertSame([AreaAdvice::ACTION_CONVERT, 'primary', 'record_action'], [$convert['id'], $convert['variant'], $convert['kind']]);
+        $this->assertSame(AreaAdvice::ACTION_LOCK, $actions->forAdvice(AreaAdvice::Lock, $area, self::areaActions())['id']);
+        $this->assertSame(AreaAdvice::ACTION_MODE, $actions->forAdvice(AreaAdvice::ChooseMode, $area, self::areaActions())['id']);
+
+        // Rada na zdroji převodu bere akci zdroje, ne oblasti.
+        $refresh = $actions->forAdvice(AreaAdvice::RefreshMaps, $area, self::areaActions());
+        $this->assertSame(RawRegistry::SOURCES, $refresh['target']['table']);
+        $this->assertSame('danger', $actions->forAdvice(AreaAdvice::Restart, $area, [])['variant']);
+
+        // Akce nedostupná uživateli a hotová oblast: tlačítko není.
+        $this->assertNull($actions->forAdvice(AreaAdvice::Convert, $area, []));
+        $this->assertNull($actions->forAdvice(AreaAdvice::TakeSetup, $area, self::areaActions()));
+        $this->assertNull($actions->forAdvice(null, $area, self::areaActions()));
+    }
+
+    public function testDecidingOpensTheEntriesThatWaitAndSettingsOpenTheArea(): void
+    {
+        $actions = self::actions();
+        $area = PageFixture::area('centers', AreaState::ToDecide, groups: ['toDecide' => 3], row: ['id' => 7]);
+
+        $decide = $actions->forAdvice(AreaAdvice::Decide, $area, self::areaActions());
+        $this->assertSame(['decideEntries', 'open_viewer', 'primary'], [$decide['id'], $decide['kind'], $decide['variant']]);
+        $this->assertSame(['map' => '31', 'pending' => '1'], $decide['target']['filters']);
+
+        // Parametry se rozhodují v Nastavení — rada vede do detailu oblasti.
+        $settings = PageFixture::area('parameters', AreaState::ToDecide, AreaMode::Manual, row: ['id' => 3], settings: true);
+        $open = $actions->forAdvice(AreaAdvice::Decide, $settings, []);
+        $this->assertSame(['openArea', 'primary'], [$open['id'], $open['variant']]);
+        $this->assertSame(['viewerId' => 'imports.core.areas', 'recordId' => 3], $open['target']);
+
+        // Oblast bez řádku evidence nemá kam vést.
+        $this->assertNull($actions->openArea(PageFixture::area('parameters', AreaState::ToDecide, settings: true)));
+    }
+
+    public function testAreaMenuHoldsTheOtherActionsOnce(): void
+    {
+        $actions = self::actions();
+        $area = PageFixture::area('centers', AreaState::ToDecide, groups: ['toDecide' => 3], row: ['id' => 7]);
+        $main = $actions->forAdvice(AreaAdvice::Decide, $area, self::areaActions());
+
+        $menu = $actions->areaMenu($area, [...self::areaActions(), PageFixture::recordAction('imports.core.resetArea', 'Reset', variant: 'danger')], $main);
+
+        $this->assertSame(
+            [AreaAdvice::ACTION_MODE, AreaAdvice::ACTION_CONVERT, AreaAdvice::ACTION_LOCK, 'imports.core.resetArea', 'openEntries', 'openArea'],
+            array_column($menu, 'id'),
+        );
+        $this->assertSame(['secondary', 'secondary', 'secondary', 'danger', 'secondary', 'secondary'], array_column($menu, 'variant'));
+
+        // Hlavní akce oblasti v menu není; bez mapy a řádku zbydou jen akce záznamu.
+        $convert = $actions->forAdvice(AreaAdvice::Convert, $area, self::areaActions());
+        $this->assertNotContains(AreaAdvice::ACTION_CONVERT, array_column($actions->areaMenu($area, self::areaActions(), $convert), 'id'));
+        $this->assertContains('decideEntries', array_column($actions->areaMenu($area, self::areaActions(), $convert), 'id'));
+        $bare = PageFixture::area('parameters', AreaState::Ready, settings: true);
+        $this->assertSame([AreaAdvice::ACTION_LOCK], array_column($actions->areaMenu($bare, [self::areaActions()[2]], null), 'id'));
+    }
+}

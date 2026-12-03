@@ -19,12 +19,15 @@ use Shipard\Module\Imports\Core\Raw\RawRegistry;
  * snímkem ({@see RawRegistry::convertingSources()}); zamčený zdroj převod
  * ukončil. Položka je jedna i při více zdrojích a je to **stav** — počty
  * položek map k rozhodnutí do ní nepatří, ty ukazuje přehled převodu.
- * Akci do přehledu dostane jen správce: sekce Import dat je jen jeho.
+ * Akci na stránku Převod dat dostane jen správce: sekce Import dat je jen jeho.
  */
 final class ConversionStatusProvider implements StatusItemProvider
 {
     public const ITEM_ID = 'imports.core.conversion';
     public const TEXTS_ITEM = 'imports.core.statusTexts';
+    /** Stránka Převod dat (`pages` doplňku) — cíl akce. */
+    public const PAGE = 'imports.core.conversion';
+    /** Viewer zdrojů převodu — vede na něj položka běžící úlohy. */
     public const SOURCES_VIEWER = 'imports.core.sources';
 
     /** Za stavy jádra ve skupině zdroje dat (jen ke čtení 10, cron 20). */
@@ -53,21 +56,15 @@ final class ConversionStatusProvider implements StatusItemProvider
             $text .= ' ' . $texts->t('conversion.text.restart', 'The administrator can start the data source over — only the users, the settings of the data source and the decisions of the conversion stay.');
         }
 
+        // Správce vede akce na stránku Převod dat (D95) — u jednoho i více zdrojů.
         $actions = [];
         if ($context->isAdmin) {
-            $actions[] = $single !== null
-                ? [
-                    'id' => 'openOverview',
-                    'label' => $texts->t('conversion.action.overview', 'Open conversion overview'),
-                    'kind' => 'open_viewer',
-                    'target' => ['viewerId' => self::SOURCES_VIEWER, 'recordId' => (int) $single['id']],
-                ]
-                : [
-                    'id' => 'openSources',
-                    'label' => $texts->t('conversion.action.sources', 'Open import sources'),
-                    'kind' => 'open_viewer',
-                    'target' => ['viewerId' => self::SOURCES_VIEWER],
-                ];
+            $actions[] = [
+                'id' => 'openConversion',
+                'label' => $texts->t('conversion.action.page', 'Open Data conversion'),
+                'kind' => 'open_page',
+                'target' => ['pageId' => self::PAGE],
+            ];
         }
 
         return [new StatusItem(

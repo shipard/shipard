@@ -111,37 +111,22 @@ final class ConversionStatusProviderTest extends TestCase
     {
         $one = [['id' => 7, 'code' => 'testSystem-a1']];
 
-        // Položku vidí každý přihlášený, akci do sekce Import dat jen správce.
+        // Položku vidí každý přihlášený, akci na stránku Převod dat jen správce.
         $this->assertSame([], $this->collect($this->db($one))[0]->actions);
         $this->assertSame([], $this->collect($this->db($one), userId: 5)[0]->actions);
 
-        $this->assertSame(
-            [[
-                'id' => 'openOverview',
-                'label' => 'Open conversion overview',
-                'kind' => 'open_viewer',
-                'target' => ['viewerId' => 'imports.core.sources', 'recordId' => 7],
-            ]],
-            $this->collect($this->db($one), userId: 1, isAdmin: true)[0]->actions,
-        );
+        $this->assertSame([$this->pageAction()], $this->collect($this->db($one), userId: 1, isAdmin: true)[0]->actions);
     }
 
-    public function testMoreSourcesOpenTheListInsteadOfOneOverview(): void
+    public function testMoreSourcesOpenThePageToo(): void
     {
+        // Stránka sama řekne, že otevřených zdrojů je víc (D75) — seznam zdrojů nabízí ona.
         $actions = $this->collect($this->db([
             ['id' => 7, 'code' => 'testSystem-a1'],
             ['id' => 9, 'code' => 'testSystem-b2'],
         ]), isAdmin: true)[0]->actions;
 
-        $this->assertSame(
-            [[
-                'id' => 'openSources',
-                'label' => 'Open import sources',
-                'kind' => 'open_viewer',
-                'target' => ['viewerId' => 'imports.core.sources'],
-            ]],
-            $actions,
-        );
+        $this->assertSame([$this->pageAction()], $actions);
     }
 
     public function testActionsPassTheCollectorRules(): void
@@ -158,14 +143,25 @@ final class ConversionStatusProviderTest extends TestCase
         $config = ConfigRuntimeFactory::fromItems([ConversionStatusProvider::TEXTS_ITEM => [
             'conversion.label' => ['text' => 'Převod dat'],
             'conversion.text.one' => ['text' => 'Probíhá převod (zdroj {code}).'],
-            'conversion.action.overview' => ['text' => 'Otevřít přehled převodu'],
+            'conversion.action.page' => ['text' => 'Otevřít Převod dat'],
         ]]);
 
         $item = $this->collect($this->db([['id' => 7, 'code' => 'testSystem-a1']]), isAdmin: true, config: $config)[0];
 
         $this->assertSame('Převod dat', $item->label);
         $this->assertSame('Probíhá převod (zdroj testSystem-a1).', $item->text);
-        $this->assertSame('Otevřít přehled převodu', $item->actions[0]['label']);
+        $this->assertSame('Otevřít Převod dat', $item->actions[0]['label']);
+    }
+
+    /** @return array<string, mixed> */
+    private function pageAction(): array
+    {
+        return [
+            'id' => 'openConversion',
+            'label' => 'Open Data conversion',
+            'kind' => 'open_page',
+            'target' => ['pageId' => 'imports.core.conversion'],
+        ];
     }
 
     /** @param list<array<string, mixed>> $sources řádky, které vrátí dotaz na zdroje s probíhajícím převodem */
