@@ -38,8 +38,13 @@ class AccountChartProvisioner
         'npo'     => 'accountChartNpo.jsonc',
     ];
 
-    /** @var list<array<string, mixed>>|null záznamy seedu s ořezaným číslem — soubor se čte jednou */
-    private ?array $seed = null;
+    /**
+     * Záznamy seedu s ořezaným číslem podle cesty souboru — soubor se čte
+     * jednou za proces (`plan()` se volá při každém čtení stavu převodu).
+     *
+     * @var array<string, list<array<string, mixed>>>
+     */
+    private static array $seeds = [];
 
     public function __construct(
         private readonly DataSourceConnection $db,
@@ -125,8 +130,8 @@ class AccountChartProvisioner
      */
     private function seed(): array
     {
-        if ($this->seed !== null) {
-            return $this->seed;
+        if (isset(self::$seeds[$this->seedFilePath])) {
+            return self::$seeds[$this->seedFilePath];
         }
         $seed = JsoncParser::parseFile($this->seedFilePath);
         if (!is_array($seed)) {
@@ -140,6 +145,6 @@ class AccountChartProvisioner
             $entry['number'] = trim((string) $entry['number']);
             $entries[] = $entry;
         }
-        return $this->seed = $entries;
+        return self::$seeds[$this->seedFilePath] = $entries;
     }
 }

@@ -24,7 +24,7 @@ class ConvertAreaAction extends PlanActionBase
 {
     public function available(string $table, array $record, RecordActionContext $context): bool
     {
-        return ($this->convertible($record, $context)?->diff?->operations() ?? 0) > 0;
+        return ($this->convertible($record, $context)?->operations() ?? 0) > 0;
     }
 
     public function describe(string $table, array $record, RecordActionContext $context): RecordActionDescriptor
@@ -35,11 +35,11 @@ class ConvertAreaAction extends PlanActionBase
                 ? self::text($context, 'convert.label', 'Convert')
                 : self::text($context, 'convert.labelAgain', 'Convert again'),
             RecordActionDescriptor::PRIMARY,
-            confirm: $area?->diff === null ? null : self::text(
+            confirm: $area === null ? null : self::text(
                 $context,
                 'convert.confirm',
                 'The data source will be changed: {plan}. Continue?',
-                ['plan' => ConvertTelling::plan($context->config, $area->diff, $area->area->isSettings())],
+                ['plan' => ConvertTelling::planOfArea($context->config, $area)],
             ),
         );
     }

@@ -14,6 +14,7 @@ use Shipard\Module\Imports\Core\Areas\ConvertTelling;
 use Shipard\Module\Imports\Core\Areas\PlanStatus;
 use Shipard\Module\Imports\Core\Areas\SettingsDiff;
 use Shipard\Module\Imports\Core\Areas\SettingsDiffReader;
+use Shipard\Module\Imports\Core\Areas\Standard\StandardReader;
 use Shipard\Module\Imports\Core\Areas\SettingsDiffRow;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
@@ -111,6 +112,7 @@ abstract class ImportsViewerBase extends TableViewer
             $source,
             $status ?? ConversionStatus::load($this->db, $this->connectors(), $source),
             $this->settingsReader(),
+            new StandardReader($this->db, $this->dsConfig),
         );
     }
 

@@ -35,7 +35,7 @@ final class AreaRuleTexts
             AreaRuleException::NOT_LOCKED => Texts::t($config, 'area.rule.notLocked', 'The area {area} is not marked as done.', $params),
             AreaRuleException::DEPENDENT_LOCKED => Texts::t($config, 'area.rule.dependentLocked', 'The area {area} cannot be unlocked while the areas of the following steps are done — unlock them first: {areas}.', $params),
             AreaRuleException::LOCKED => Texts::t($config, 'area.rule.locked', 'The area {area} is marked as done — unlock it first.', $params),
-            AreaRuleException::NOT_SOURCE => Texts::t($config, 'area.rule.notSource', 'The area {area} is not filled from the source.', $params),
+            AreaRuleException::NOT_SOURCE => Texts::t($config, 'area.rule.notSource', 'The area {area} is filled neither from the source nor from the Shipard defaults.', $params),
             AreaRuleException::STEP_LOCKED => Texts::t($config, 'area.rule.stepLocked', 'The step of the area {area} waits for the previous steps.', $params),
             AreaRuleException::STALE => Texts::t($config, 'area.rule.stale', 'The map of the area {area} is not up to date — refresh the maps first.', $params),
             AreaRuleException::NOT_OPTIONAL => Texts::t($config, 'area.rule.notOptional', 'The area {area} cannot be left out of the conversion.', $params),

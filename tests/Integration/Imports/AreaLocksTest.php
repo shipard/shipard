@@ -282,7 +282,7 @@ class AreaLocksTest extends ImportMapsTestCase
 
         // Účty ze zdroje: rozhodnout → Převést → Hotovo.
         $modes = $this->action(AreaModeAction::class)->describe($areas, $this->record($areas, self::ACC), $this->context($areas))->toArray()['dialog'];
-        $this->assertSame(['source', 'manual'], array_column($modes['fields'][0]['options'], 'value'));
+        $this->assertSame(['source', 'standard', 'manual'], array_column($modes['fields'][0]['options'], 'value'));
         $this->perform(AreaModeAction::class, $areas, self::ACC, ['mode' => 'source']);
         $this->assertSame('toDecide', $this->areaStates()[self::ACC]);
         $this->assertFalse($this->offered(LockAreaAction::class, $areas, self::ACC));

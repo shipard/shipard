@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Areas;
 
 use Shipard\Core\Config\ConfigRuntime;
+use Shipard\Module\Imports\Core\Areas\Standard\StandardMissing;
 use Shipard\Module\Imports\Core\Texts;
 
 /**
@@ -16,6 +17,8 @@ final class ConvertTelling
 {
     /** Kolik nálezů se vypíše do zprávy akce; zbytek zastoupí výpustka. */
     public const FINDINGS_SHOWN = 5;
+    /** Kolik klíčů chybějících výchozích řádků se vypíše; zbytek zastoupí počet. */
+    public const KEYS_SHOWN = 20;
 
     /**
      * Plán převodu: co se v cíli změní.
@@ -28,6 +31,51 @@ final class ConvertTelling
         if ($settings || ($plan instanceof AreaConvertResult && $plan->area->isSettings())) {
             return Texts::t($config, 'convert.settingsPlan', 'parameters to set: {set}', ['set' => $plan->count(AreaDiffGroup::Create)]);
         }
+        if ($plan instanceof AreaConvertResult && $plan->standardRows + $plan->parametersSet > 0) {
+            return self::withStandard(
+                $config,
+                $plan->operations() === $plan->standardRows + $plan->parametersSet ? null : self::mapPlan($config, $plan),
+                $plan->standardRows,
+                $plan->parametersSet,
+            );
+        }
+        return self::mapPlan($config, $plan);
+    }
+
+    /**
+     * Plán převodu oblasti ze stavu plánu: zápisy podle mapy, výchozí řádky
+     * k doplnění a parametry způsobu k nastavení (D84).
+     */
+    public static function planOfArea(?ConfigRuntime $config, AreaStatus $area): string
+    {
+        if ($area->area->isSettings() && $area->diff !== null) {
+            return self::plan($config, $area->diff, true);
+        }
+        return self::withStandard(
+            $config,
+            $area->diff === null || ($area->diff->operations() === 0 && $area->standard !== null && $area->standard->operations() > 0)
+                ? null
+                : self::mapPlan($config, $area->diff),
+            $area->standard?->missingRows() ?? 0,
+            count($area->standard?->parametersToSet() ?? []),
+        );
+    }
+
+    /** Plán podle mapy s připojenými výchozími řádky a parametry způsobu. */
+    private static function withStandard(?ConfigRuntime $config, ?string $mapPlan, int $rows, int $parameters): string
+    {
+        $parts = $mapPlan === null ? [] : [$mapPlan];
+        if ($rows > 0) {
+            $parts[] = Texts::t($config, 'convert.standardPlan', 'default rows to add: {rows}', ['rows' => $rows]);
+        }
+        if ($parameters > 0) {
+            $parts[] = Texts::t($config, 'convert.settingsPlan', 'parameters to set: {set}', ['set' => $parameters]);
+        }
+        return implode('; ', $parts);
+    }
+
+    private static function mapPlan(?ConfigRuntime $config, AreaDiff|AreaConvertResult $plan): string
+    {
         $text = Texts::t($config, 'convert.plan', 'create {create}, update {update}, archive {archive}, restore {restore}', [
             'create' => $plan->count(AreaDiffGroup::Create),
             'update' => $plan->count(AreaDiffGroup::Update),
@@ -125,6 +173,33 @@ final class ConvertTelling
         };
     }
 
+    /** Proč plnič výchozích dat nemůže doplnit (kód `StandardMissing::BLOCKED_*`). */
+    public static function standardBlocked(?ConfigRuntime $config, string $reason): string
+    {
+        return match ($reason) {
+            StandardMissing::BLOCKED_NO_CHART_KIND => Texts::t(
+                $config,
+                'standard.noChartKind',
+                'The default chart of accounts cannot be added — the chart kind is not decided. Decide it in the area Chart parameters first.',
+            ),
+            default => Texts::t($config, 'standard.noSeed', 'Shipard has no default data to add here.'),
+        };
+    }
+
+    /**
+     * Parametr, který způsob oblasti nastavuje (`modeParameters`), je ve
+     * zdroji dat rozhodnutý jinak — Převést ho nepřepíše.
+     */
+    public static function modeParameter(?ConfigRuntime $config, SettingsDiffRow $row): string
+    {
+        return Texts::t(
+            $config,
+            'convert.modeParameterDiffers',
+            'The parameter {key} is already decided in the data source ({current}), the mode of the area needs {value}. The conversion never overwrites a decided parameter — change it in Settings, or choose another mode of the area.',
+            ['key' => $row->key, 'current' => self::value($row->current), 'value' => self::value($row->value ?? $row->proposal)],
+        );
+    }
+
     /** Hodnota parametru pro člověka: ano / ne jako `true` / `false`, jinak jak je uložená. */
     public static function value(mixed $value): string
     {
@@ -179,6 +254,17 @@ final class ConvertTelling
         if ($result->operations() === 0) {
             return Texts::t($config, 'convert.nothing', '{area}: the data source already matches the decisions.', ['area' => $area]);
         }
+        $standard = [];
+        if ($result->standardRows > 0) {
+            $standard[] = Texts::t($config, 'convert.standardDone', 'Default rows added: {rows}.', ['rows' => $result->standardRows]);
+        }
+        if ($result->parametersSet > 0) {
+            $standard[] = Texts::t($config, 'convert.parametersDone', 'Parameters set: {set}.', ['set' => $result->parametersSet]);
+        }
+        if ($result->operations() === $result->standardRows + $result->parametersSet) {
+            // Podle mapy se nic neměnilo (nebo oblast mapu nečte) — jen výchozí data a parametry.
+            return $area . ': ' . implode(' ', $standard);
+        }
         $text = Texts::t($config, 'convert.done', '{area}: created {create}, updated {update}, archived {archive}, restored {restore}, unchanged {unchanged}.', [
             'area' => $area,
             'create' => $result->count(AreaDiffGroup::Create),
@@ -189,12 +275,13 @@ final class ConvertTelling
         ]);
         $childCreate = $result->count(AreaDiffGroup::ChildCreate);
         $childUpdate = $result->count(AreaDiffGroup::ChildUpdate);
-        return $childCreate + $childUpdate === 0
-            ? $text
-            : $text . ' ' . Texts::t($config, 'convert.doneChildren', 'Dependent records: created {create}, updated {update}.', [
+        if ($childCreate + $childUpdate > 0) {
+            $text .= ' ' . Texts::t($config, 'convert.doneChildren', 'Dependent records: created {create}, updated {update}.', [
                 'create' => $childCreate,
                 'update' => $childUpdate,
             ]);
+        }
+        return implode(' ', [$text, ...$standard]);
     }
 
     /** Nálezy výsledku za větou — prvních pár, zbytek výpustkou. */

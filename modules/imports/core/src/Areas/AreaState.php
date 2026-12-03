@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Imports\Core\Areas;
 
+use Shipard\Module\Imports\Core\Areas\Standard\StandardPlan;
+
 /**
  * Stav oblasti převodu (#185 D67, task U4) — **dopočítává se**, uložený je
  * jen způsob a zámek. Pořadí případů je pořadí „nejhoršího“ stavu kroku:
@@ -44,26 +46,34 @@ enum AreaState: string
      * @param AreaDiff|null $diff plán převodu oblasti ve způsobu `source`;
      *        ve způsobu `manual` ho má jen oblast `settings` — nerozhodnuté
      *        parametry čekají na člověka v Nastavení
+     * @param StandardPlan|null $standard co oblasti chybí mimo mapu: výchozí
+     *        data Shipardu a parametry podle způsobu (D84). Ve způsobu
+     *        „ze zdroje“ je oblast vyrovnaná až s nimi; ve způsobu „výchozí
+     *        Shipardu“ rozhodují samy
      */
-    public static function of(AreaMode $mode, bool $locked, bool $hasMap, bool $stale, ?AreaDiff $diff): self
+    public static function of(AreaMode $mode, bool $locked, bool $hasMap, bool $stale, ?AreaDiff $diff, ?StandardPlan $standard = null): self
     {
+        $filled = $standard === null || $standard->isSettled();
         if ($locked) {
             // Nové položky snímku (k rozhodnutí) zamčenou oblast neotevřou.
             return match (true) {
+                $mode === AreaMode::Standard => $filled ? self::Done : self::LockedToConvert,
                 $mode !== AreaMode::Source => self::Done,
                 !$hasMap || $stale || $diff === null => self::Stale,
-                !$diff->isSettled() => self::LockedToConvert,
+                !$diff->isSettled() || !$filled => self::LockedToConvert,
                 default => self::Done,
             };
         }
         return match ($mode) {
             AreaMode::Undecided => self::Undecided,
             AreaMode::Skip => self::Ready,
-            AreaMode::Manual, AreaMode::Standard => $diff !== null && $diff->count(AreaDiffGroup::ToDecide) > 0 ? self::ToDecide : self::Ready,
+            AreaMode::Manual => $diff !== null && $diff->count(AreaDiffGroup::ToDecide) > 0 ? self::ToDecide : self::Ready,
+            // Nejdřív Převést, pak rozhodovat: návrh „stejný kód“ potřebuje doplněné řádky.
+            AreaMode::Standard => $filled ? self::Ready : self::ToConvert,
             AreaMode::Source => match (true) {
                 !$hasMap || $stale || $diff === null => self::Stale,
                 $diff->count(AreaDiffGroup::ToDecide) > 0 => self::ToDecide,
-                !$diff->isSettled() => self::ToConvert,
+                !$diff->isSettled() || !$filled => self::ToConvert,
                 default => self::Ready,
             },
         };

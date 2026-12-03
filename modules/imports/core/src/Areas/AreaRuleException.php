@@ -20,7 +20,7 @@ final class AreaRuleException extends \RuntimeException
     public const NOT_FROM_SOURCE = 'notFromSource';
     /** Způsob: oblast nemá výchozí data Shipardu (plnič `standard`). */
     public const NO_STANDARD = 'noStandard';
-    /** Převést: oblast není ve způsobu „ze zdroje“. */
+    /** Převést: oblast není ve způsobu „ze zdroje“ ani „výchozí Shipardu“. */
     public const NOT_SOURCE = 'notSource';
     /** Převést: mapa oblasti chybí nebo není aktuální. */
     public const STALE = 'stale';

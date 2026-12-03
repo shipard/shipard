@@ -6,7 +6,8 @@ namespace Shipard\Module\Imports\Core\Areas;
 
 /**
  * Kdy jde oblast převést (#185 task U5) — čisté pravidlo nad stavem plánu:
- * způsob „ze zdroje“, mapa je aktuální a krok je odemčený. Neschválené
+ * způsob „ze zdroje“, mapa je aktuální a krok je odemčený; ve způsobu
+ * „výchozí Shipardu“ (D84) stačí odemčený krok. Neschválené
  * položky převod nezastaví — jen se nepřevádějí. U oblasti `settings` (D73)
  * je místo mapy potřeba, aby šly přečíst návrhy zdroje.
  *
@@ -19,8 +20,10 @@ final class AreaConvertRules
     public static function violation(AreaStatus $area, StepStatus $step): ?string
     {
         return match (true) {
-            $area->mode !== AreaMode::Source => AreaRuleException::NOT_SOURCE,
+            !in_array($area->mode, [AreaMode::Source, AreaMode::Standard], true) => AreaRuleException::NOT_SOURCE,
             $step->state === StepState::Locked => AreaRuleException::STEP_LOCKED,
+            // Výchozí data Shipardu mapu nepotřebují — plnič čte jen cíl.
+            $area->mode === AreaMode::Standard => null,
             !$area->hasSource() || $area->stale || $area->diff === null => $area->area->isSettings()
                 ? ($area->settings?->problem ?? AreaRuleException::NO_SETTINGS_SOURCE)
                 : AreaRuleException::STALE,

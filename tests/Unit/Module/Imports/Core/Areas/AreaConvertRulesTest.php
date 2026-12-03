@@ -20,6 +20,8 @@ use Shipard\Module\Imports\Core\Areas\PlanArea;
 use Shipard\Module\Imports\Core\Areas\PlanStep;
 use Shipard\Module\Imports\Core\Areas\SettingsDiff;
 use Shipard\Module\Imports\Core\Areas\SettingsRead;
+use Shipard\Module\Imports\Core\Areas\Standard\StandardMissing;
+use Shipard\Module\Imports\Core\Areas\Standard\StandardPlan;
 use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Areas\StepStatus;
 use Shipard\Module\Imports\Core\Connector\SettingProposal;
@@ -160,12 +162,105 @@ class AreaConvertRulesTest extends TestCase
         );
         $this->assertSame('Cost centers: nothing was written, the conversion failed.', ConvertTelling::result(null, $failed, withFindings: false));
         $this->assertSame(
-            ['area' => 'costCenters', 'dryRun' => false, 'written' => false, 'refused' => null, 'locked' => false, 'counts' => $counts],
+            [
+                'area' => 'costCenters', 'dryRun' => false, 'written' => false, 'refused' => null, 'locked' => false,
+                'counts' => $counts, 'standardRows' => 0, 'parametersSet' => 0,
+            ],
             array_diff_key($failed->toArray(), ['findings' => true]),
         );
         $this->assertSame(
             ['kind' => 'failed', 'sourceKey' => 'K1', 'label' => 'K1 — Name', 'message' => 'problem 1'],
             $failed->toArray()['findings'][0],
+        );
+    }
+
+    /** Výchozí data Shipardu (#185 D84): Převést stačí odemčený krok, mapa se nečte. */
+    public function testAreaFilledWithShipardDefaultsNeedsNoMap(): void
+    {
+        $standard = self::areaStatus(AreaMode::Standard, map: false, stale: true, diff: false);
+
+        $this->assertNull(AreaConvertRules::violation($standard, self::step()));
+        $this->assertNull(AreaConvertRules::violation(self::areaStatus(AreaMode::Standard, locked: true, map: false, diff: false), self::step()));
+        $this->assertSame(AreaRuleException::STEP_LOCKED, AreaConvertRules::violation($standard, self::step(StepState::Locked)));
+        $this->assertSame(
+            'The area Cost centers is filled neither from the source nor from the Shipard defaults.',
+            AreaRuleTexts::of(null, AreaRuleException::NOT_SOURCE, 'Cost centers'),
+        );
+    }
+
+    public function testDefaultRowsAndParametersAreToldWithTheResult(): void
+    {
+        $area = self::area();
+        $counts = [AreaDiffGroup::Create->value => 2, AreaDiffGroup::Unchanged->value => 4];
+
+        // Jen výchozí data — o mapě se nemluví.
+        $filled = new AreaConvertResult($area, written: true, standardRows: 12, parametersSet: 1);
+        $this->assertSame(13, $filled->operations());
+        $this->assertSame('Cost centers: Default rows added: 12. Parameters set: 1.', ConvertTelling::result(null, $filled));
+        $this->assertSame(
+            'Cost centers: Default rows added: 3.',
+            ConvertTelling::result(null, new AreaConvertResult($area, written: true, counts: [AreaDiffGroup::Unchanged->value => 4], standardRows: 3)),
+        );
+
+        // Mapa i výchozí data.
+        $both = new AreaConvertResult($area, written: true, counts: $counts, standardRows: 3, parametersSet: 1);
+        $this->assertSame(6, $both->operations());
+        $this->assertSame(
+            'Cost centers: created 2, updated 0, archived 0, restored 0, unchanged 4. Default rows added: 3. Parameters set: 1.',
+            ConvertTelling::result(null, $both),
+        );
+
+        // Suchý běh.
+        $this->assertSame(
+            'Cost centers: default rows to add: 12; parameters to set: 1.',
+            ConvertTelling::result(null, new AreaConvertResult($area, dryRun: true, standardRows: 12, parametersSet: 1)),
+        );
+        $this->assertSame(
+            'Cost centers: create 2, update 0, archive 0, restore 0; default rows to add: 3.',
+            ConvertTelling::result(null, new AreaConvertResult($area, dryRun: true, counts: $counts, standardRows: 3)),
+        );
+        $this->assertSame(['standardRows' => 3, 'parametersSet' => 1], array_intersect_key($both->toArray(), ['standardRows' => 1, 'parametersSet' => 1]));
+    }
+
+    public function testPlanOfAnAreaCountsTheDefaultsToo(): void
+    {
+        $missing = new StandardPlan(
+            ['accountChart' => StandardMissing::ofKeys(['211000', '261000']), 'systemAccounts' => StandardMissing::ofKeys(['261000', '799000'])],
+            SettingsDiff::fromSource(['economy.accountChartSeed'], [new SettingProposal('economy.accountChartSeed', true, 'plan')], []),
+        );
+        $status = static fn (AreaMode $mode, ?AreaDiff $diff, ?StandardPlan $standard): AreaStatus => new AreaStatus(
+            self::area(),
+            null,
+            $mode,
+            false,
+            null,
+            true,
+            false,
+            $diff,
+            AreaState::ToConvert,
+            standard: $standard,
+        );
+
+        $this->assertSame('default rows to add: 3; parameters to set: 1', ConvertTelling::planOfArea(null, $status(AreaMode::Standard, null, $missing)));
+        $this->assertSame(4, $status(AreaMode::Standard, null, $missing)->operations());
+        // Ze zdroje s vyrovnanou mapou: jen co doplní výchozí data.
+        $this->assertSame('default rows to add: 3; parameters to set: 1', ConvertTelling::planOfArea(null, $status(AreaMode::Source, self::diff(), $missing)));
+        $this->assertSame('create 0, update 0, archive 0, restore 0', ConvertTelling::planOfArea(null, $status(AreaMode::Source, self::diff(), null)));
+
+        $this->assertSame(
+            'The default chart of accounts cannot be added — the chart kind is not decided. Decide it in the area Chart parameters first.',
+            ConvertTelling::standardBlocked(null, StandardMissing::BLOCKED_NO_CHART_KIND),
+        );
+        $this->assertSame('Shipard has no default data to add here.', ConvertTelling::standardBlocked(null, StandardMissing::BLOCKED_NO_SEED));
+        $conflict = SettingsDiff::fromSource(
+            ['economy.accountChartSeed'],
+            [new SettingProposal('economy.accountChartSeed', false, 'plan')],
+            ['economy.accountChartSeed' => true],
+        );
+        $this->assertSame(
+            'The parameter economy.accountChartSeed is already decided in the data source (true), the mode of the area needs false. '
+            . 'The conversion never overwrites a decided parameter — change it in Settings, or choose another mode of the area.',
+            ConvertTelling::modeParameter(null, (new StandardPlan([], $conflict))->parameterConflicts()[0]),
         );
     }
 

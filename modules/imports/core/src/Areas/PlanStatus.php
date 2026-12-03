@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Areas;
 
 use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Module\Imports\Core\Areas\Standard\StandardReader;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Overview\ConversionStatus;
 
@@ -16,7 +17,9 @@ use Shipard\Module\Imports\Core\Overview\ConversionStatus;
  * dvakrát. Navíc jeden dotaz na evidenci oblastí a dva na každou oblast ve
  * způsobu „ze zdroje“ ({@see AreaDiffReader}). Oblast `settings` (D73) mapu
  * nemá — její plán čte {@see SettingsDiffReader} z návrhů konektoru
- * a nastavení zdroje dat.
+ * a nastavení zdroje dat. Co oblasti chybí mimo mapu — výchozí data
+ * Shipardu a parametry podle způsobu (D84) — čte {@see StandardReader}:
+ * jeden dotaz na plnič oblasti.
  */
 final readonly class PlanStatus
 {
@@ -28,6 +31,8 @@ final readonly class PlanStatus
     /**
      * @param array<string, mixed> $source řádek zdroje převodu
      * @param ConversionStatus $status stav zdroje z evidence
+     * @param StandardReader|null $standard čtečka výchozích dat a parametrů
+     *        způsobu; bez ní se stav počítá jen z mapy
      */
     public static function load(
         DataSourceConnection $db,
@@ -37,6 +42,7 @@ final readonly class PlanStatus
         array $source,
         ConversionStatus $status,
         ?SettingsDiffReader $settings = null,
+        ?StandardReader $standard = null,
     ): self {
         $kind = (string) $source['source_kind'];
         $rows = (new AreaStore($db))->rows();
@@ -65,6 +71,7 @@ final readonly class PlanStatus
                 $map = isset($defined[$area->id]) ? ($maps[$defined[$area->id]] ?? null) : null;
                 $stale = $map === null || $status->isStaleMap((int) $map['id']);
                 $diff = $mode === AreaMode::Source && $map !== null ? $reader->read($map, $kind, $area) : null;
+                $extra = $standard?->read($area, $mode);
                 $areas[] = new AreaStatus(
                     area: $area,
                     row: $row,
@@ -74,7 +81,8 @@ final readonly class PlanStatus
                     hasDefinition: isset($defined[$area->id]),
                     stale: $stale,
                     diff: $diff,
-                    state: AreaState::of($mode, $locked, $map !== null, $stale, $diff),
+                    state: AreaState::of($mode, $locked, $map !== null, $stale, $diff, $extra),
+                    standard: $extra,
                 );
             }
 

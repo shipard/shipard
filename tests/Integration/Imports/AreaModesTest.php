@@ -104,7 +104,7 @@ class AreaModesTest extends ImportMapsTestCase
         $withoutYears = $this->areaModes($this->connectorsWithoutYears());
         $this->assertSame([AreaMode::Manual], $withoutYears->available('fiscalYears'));
         $this->assertSame([AreaMode::Source, AreaMode::Manual], $modes->available('fiscalYears'));
-        $this->assertSame([AreaMode::Source, AreaMode::Manual], $modes->available('accounts'));
+        $this->assertSame([AreaMode::Source, AreaMode::Standard, AreaMode::Manual], $modes->available('accounts'));
         $this->assertSame([AreaMode::Source, AreaMode::Manual, AreaMode::Skip], $modes->available(self::CC));
         $this->assertSame([], $modes->available('unknownArea'));
 

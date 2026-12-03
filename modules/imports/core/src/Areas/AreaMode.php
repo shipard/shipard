@@ -27,6 +27,6 @@ enum AreaMode: string
     /** Způsoby, které jde zvolit — `undecided` je jen výchozí stav. */
     public static function choices(): array
     {
-        return [self::Source, self::Manual, self::Skip];
+        return [self::Source, self::Standard, self::Manual, self::Skip];
     }
 }

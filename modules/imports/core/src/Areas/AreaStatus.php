@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Imports\Core\Areas;
 
+use Shipard\Module\Imports\Core\Areas\Standard\StandardPlan;
+
 /**
  * Stav jedné oblasti převodu u zdroje převodu ({@see PlanStatus}).
  */
@@ -21,6 +23,9 @@ final readonly class AreaStatus
      *        u oblasti `settings` i ve způsobu `manual` (nerozhodnuté parametry)
      * @param SettingsRead|null $settings plán převodu oblasti `settings` po
      *        parametrech, nebo důvod, proč ho spočítat nejde
+     * @param StandardPlan|null $standard co oblasti chybí mimo mapu — výchozí
+     *        data Shipardu a parametry podle způsobu (D84); `null` = způsob
+     *        oblasti nic takového nemá
      */
     public function __construct(
         public PlanArea $area,
@@ -33,7 +38,20 @@ final readonly class AreaStatus
         public ?AreaDiff $diff,
         public AreaState $state,
         public ?SettingsRead $settings = null,
+        public ?StandardPlan $standard = null,
     ) {
+    }
+
+    /** Kolik zápisů by Převést udělal — podle mapy i z výchozích dat a parametrů způsobu. */
+    public function operations(): int
+    {
+        return ($this->diff?->operations() ?? 0) + ($this->standard?->operations() ?? 0);
+    }
+
+    /** Nálezy, které Převést nevyřeší — plánu převodu i výchozích dat. */
+    public function findings(): int
+    {
+        return ($this->diff?->findings() ?? 0) + ($this->standard?->findings() ?? 0);
     }
 
     /**

@@ -11,6 +11,8 @@ use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\PlanStatus;
 use Shipard\Module\Imports\Core\Areas\SettingsDiffReader;
+use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
+use Shipard\Module\Imports\Core\Areas\Standard\StandardReader;
 use Shipard\Module\Imports\Core\Areas\StepStatus;
 use Shipard\Module\Imports\Core\Overview\ConversionStatus;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
@@ -54,6 +56,7 @@ abstract class PlanActionBase extends ImportActionBase
             $context->dsConfig === null
                 ? null
                 : new SettingsDiffReader($context->db, $context->dsConfig, $connectors, $context->config),
+            new StandardReader($context->db, $context->dsConfig, $this->standardFills($context)),
         );
     }
 
@@ -122,6 +125,13 @@ abstract class PlanActionBase extends ImportActionBase
             $this->plan($context),
             $this->connectors($context),
             $context->dispatcher,
+            $this->standardFills($context),
         );
+    }
+
+    /** Plniče výchozích dat Shipardu; `null` = výchozí registr (test dává plniče nad vlastním seedem). */
+    protected function standardFills(RecordActionContext $context): ?StandardFills
+    {
+        return null;
     }
 }

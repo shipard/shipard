@@ -67,6 +67,12 @@ class AreaModeRulesTest extends TestCase
         $this->assertSame(AreaRuleException::NO_STANDARD, AreaModeRules::violation($manualOnly, false, AreaMode::Standard, false));
         $this->assertNull(AreaModeRules::violation($manualOnly, false, AreaMode::Manual, false));
         $this->assertSame(AreaRuleException::LOCKED, AreaModeRules::violation($accounts, true, AreaMode::Standard, true));
+
+        // Nabídka dialogu Způsob: výchozí data hned za zdrojem.
+        $this->assertSame([AreaMode::Source, AreaMode::Standard, AreaMode::Manual], AreaModeRules::available($accounts, false, true));
+        $this->assertSame([AreaMode::Standard, AreaMode::Manual], AreaModeRules::available($accounts, false, false));
+        $this->assertSame([AreaMode::Standard, AreaMode::Manual], AreaModeRules::available($balances, false, true));
+        $this->assertSame([AreaMode::Manual], AreaModeRules::available($manualOnly, false, true));
     }
 
     public function testLockedAreaKeepsItsMode(): void

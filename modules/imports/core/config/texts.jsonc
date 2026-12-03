@@ -424,9 +424,9 @@
         "name:en": "The area {area} is marked as done — unlock it first."
     },
     "area.rule.notSource": {
-        "name": "The area {area} is not filled from the source.",
-        "name:cs": "Oblast {area} se neplní ze zdroje.",
-        "name:en": "The area {area} is not filled from the source."
+        "name": "The area {area} is filled neither from the source nor from the Shipard defaults.",
+        "name:cs": "Oblast {area} se neplní ze zdroje ani výchozími daty Shipardu.",
+        "name:en": "The area {area} is filled neither from the source nor from the Shipard defaults."
     },
     "area.rule.stepLocked": {
         "name": "The step of the area {area} waits for the previous steps.",
@@ -447,6 +447,41 @@
         "name": "The area {area} has no map of the import source.",
         "name:cs": "Oblast {area} nemá mapu zdroje převodu.",
         "name:en": "The area {area} has no map of the import source."
+    },
+    "convert.standardPlan": {
+        "name": "default rows to add: {rows}",
+        "name:cs": "výchozí řádky k doplnění: {rows}",
+        "name:en": "default rows to add: {rows}"
+    },
+    "convert.standardDone": {
+        "name": "Default rows added: {rows}.",
+        "name:cs": "Doplněno výchozích řádků: {rows}.",
+        "name:en": "Default rows added: {rows}."
+    },
+    "convert.parametersDone": {
+        "name": "Parameters set: {set}.",
+        "name:cs": "Nastaveno parametrů: {set}.",
+        "name:en": "Parameters set: {set}."
+    },
+    "convert.standardUnsettled": {
+        "name": "Default rows are still missing after the conversion ({count}): {keys}",
+        "name:cs": "Výchozí řádky po převodu stále chybějí ({count}): {keys}",
+        "name:en": "Default rows are still missing after the conversion ({count}): {keys}"
+    },
+    "convert.modeParameterDiffers": {
+        "name": "The parameter {key} is already decided in the data source ({current}), the mode of the area needs {value}. The conversion never overwrites a decided parameter — change it in Settings, or choose another mode of the area.",
+        "name:cs": "Parametr {key} je ve zdroji dat už rozhodnutý ({current}), způsob oblasti potřebuje {value}. Převod rozhodnutý parametr nikdy nepřepisuje — změň ho v Nastavení, nebo zvol jiný způsob oblasti.",
+        "name:en": "The parameter {key} is already decided in the data source ({current}), the mode of the area needs {value}. The conversion never overwrites a decided parameter — change it in Settings, or choose another mode of the area."
+    },
+    "standard.noChartKind": {
+        "name": "The default chart of accounts cannot be added — the chart kind is not decided. Decide it in the area Chart parameters first.",
+        "name:cs": "Výchozí osnovu nejde doplnit — druh osnovy není rozhodnutý. Nejdřív ho rozhodni v oblasti Parametry osnovy.",
+        "name:en": "The default chart of accounts cannot be added — the chart kind is not decided. Decide it in the area Chart parameters first."
+    },
+    "standard.noSeed": {
+        "name": "Shipard has no default data to add here.",
+        "name:cs": "Shipard tu žádná výchozí data k doplnění nemá.",
+        "name:en": "Shipard has no default data to add here."
     },
     "area.rule.notFromSource": {
         "name": "The area {area} cannot be filled from the import source.",

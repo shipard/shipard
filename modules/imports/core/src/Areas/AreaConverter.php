@@ -14,10 +14,18 @@ use Shipard\Core\Document\DocStateConfig;
 use Shipard\Core\Document\DocumentEventDispatcher;
 use Shipard\Core\Document\DocumentRegistry;
 use Shipard\Core\Document\TableGateway;
+use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Settings\LayerCParameterWriter;
 use Shipard\Core\Settings\SettingsStore;
 use Shipard\Module\Core\Exchange\Common\TransactionlessTableGateway;
+use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
+use Shipard\Module\Imports\Core\Areas\Standard\StandardPlan;
+use Shipard\Module\Imports\Core\Areas\Standard\StandardReader;
+use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Maps\MapRefresher;
+use Shipard\Module\Imports\Core\Maps\TargetTables;
+use Shipard\Module\Imports\Core\Raw\RawSnapshotUnavailable;
 use Shipard\Module\Imports\Core\Overview\ConversionStatus;
 use Shipard\Module\Imports\Core\Texts;
 
@@ -41,6 +49,15 @@ use Shipard\Module\Imports\Core\Texts;
  *   původem. Řádek, který zdroj už nedodává, se nemaže — je to nález,
  *   stejně jako založení, které konektor zablokoval.
  *
+ * **Výchozí data Shipardu** (D84, D85): ve způsobu „výchozí Shipardu“
+ * místo mapy doplní řádky plnič oblasti, po zápisu oblasti (i „ze zdroje“)
+ * plniče `ensure` a nakonec se nastaví parametry způsobu (`modeParameters`)
+ * cestou Nastavení — rozhodnutý parametr s jinou hodnotou se nepřepíše
+ * a je nález. Řádky plničů nemají původ (patří lidem, D71) a zapisují je
+ * provisionery modulů přímo jako `ds-upgrade` — jediná výjimka z cesty
+ * dokumentu. Po doplnění řádků se obnoví mapa oblasti: návrh „stejný kód“
+ * potřebuje cílové řádky.
+ *
  * Oblast je **jedna transakce**: selže-li zápis kteréhokoli řádku, vrátí
  * se celá a výsledek nese nálezy všech řádků, které selhaly. Konflikt
  * oblast nevrací. Opakované spuštění nad srovnaným cílem nic nezapisuje.
@@ -52,9 +69,13 @@ final class AreaConverter
 
     private readonly AreaDiffReader $reader;
     private readonly SettingsDiffReader $settingsReader;
+    private readonly StandardReader $standardReader;
     private readonly AreaStore $areas;
 
-    /** @param array<string, TableDefinition> $tables aktivní tabulky zdroje dat */
+    /**
+     * @param array<string, TableDefinition> $tables aktivní tabulky zdroje dat
+     * @param StandardFills|null $fills registr plničů výchozích dat; `null` = výchozí
+     */
     public function __construct(
         private readonly DataSourceConnection $db,
         private readonly DocumentRegistry $documents,
@@ -64,9 +85,11 @@ final class AreaConverter
         private readonly ConversionPlan $plan,
         private readonly ImportConnectors $connectors,
         private readonly ?DocumentEventDispatcher $dispatcher = null,
+        ?StandardFills $fills = null,
     ) {
         $this->reader = new AreaDiffReader($db, $tables, $config);
         $this->settingsReader = new SettingsDiffReader($db, $dsConfig, $connectors, $config);
+        $this->standardReader = new StandardReader($db, $dsConfig, $fills);
         $this->areas = new AreaStore($db);
     }
 
@@ -81,6 +104,7 @@ final class AreaConverter
             $source,
             ConversionStatus::load($this->db, $this->connectors, $source),
             $this->settingsReader,
+            $this->standardReader,
         );
     }
 
@@ -103,8 +127,8 @@ final class AreaConverter
     }
 
     /**
-     * **Převést vše** (D72): oblasti ve způsobu „ze zdroje“ v odemčených
-     * krocích, zamčené i nezamčené, **krok za krokem** v pořadí plánu. Po
+     * **Převést vše** (D72): oblasti ve způsobu „ze zdroje“ a „výchozí
+     * Shipardu“ v odemčených krocích, zamčené i nezamčené, **krok za krokem** v pořadí plánu. Po
      * každém kroku, který se převáděl, se stav plánu čte znovu — převedený
      * zamčený krok tak odemkne navazující a jedno volání postaví celý plán
      * (Začít znovu).
@@ -194,43 +218,163 @@ final class AreaConverter
     }
 
     /**
-     * Převést u oblasti s tabulkou: plán převodu zapíše v jedné transakci.
+     * Převést u oblasti s tabulkou — v jedné transakci: ve způsobu „ze
+     * zdroje“ plán převodu podle mapy, pak výchozí data Shipardu a parametry
+     * způsobu ({@see applyStandard()}). Ve způsobu „výchozí Shipardu“ se
+     * mapa nečte vůbec.
      *
      * @param array<string, mixed> $source
      */
     private function convertTable(array $source, AreaStatus $area, bool $dryRun): AreaConvertResult
     {
-        $map = $area->map ?? throw new \LogicException('A convertible area has a map');
         $kind = (string) $source['source_kind'];
+        $map = $area->mode === AreaMode::Source
+            ? ($area->map ?? throw new \LogicException('An area converted from the source has a map'))
+            : null;
         if ($dryRun) {
-            $diff = $area->diff ?? $this->reader->read($map, $kind, $area->area);
-            return new AreaConvertResult($area->area, dryRun: true, counts: $diff->counts(), findings: $this->planFindings($diff), locked: $area->locked);
+            $diff = $map === null ? null : ($area->diff ?? $this->reader->read($map, $kind, $area->area));
+            $standard = $area->standard ?? $this->standardReader->read($area->area, $area->mode);
+            return new AreaConvertResult(
+                $area->area,
+                dryRun: true,
+                counts: $diff?->counts() ?? [],
+                findings: [...($diff === null ? [] : $this->planFindings($diff)), ...$this->standardFindings($standard)],
+                locked: $area->locked,
+                standardRows: $standard?->missingRows() ?? 0,
+                parametersSet: count($standard?->parametersToSet() ?? []),
+            );
         }
 
         $failed = null;
         try {
-            return NestedTransaction::run($this->db->getDibiConnection(), function () use ($area, $map, $kind, &$failed): AreaConvertResult {
-                // Plán se čte znovu uvnitř transakce — rozhoduje stav v okamžiku zápisu.
-                $diff = $this->reader->read($map, $kind, $area->area);
-                $findings = $this->apply($map, $kind, $diff, $area->area);
-                if ($findings !== []) {
-                    $failed = new AreaConvertResult($area->area, counts: $diff->counts(), findings: [...$findings, ...$this->planFindings($diff)], locked: $area->locked);
-                    throw new \RuntimeException('Area conversion rolled back');
+            $result = NestedTransaction::run($this->db->getDibiConnection(), function () use ($area, $map, $kind, &$failed): AreaConvertResult {
+                $findings = [];
+                $diff = null;
+                if ($map !== null) {
+                    // Plán se čte znovu uvnitř transakce — rozhoduje stav v okamžiku zápisu.
+                    $diff = $this->reader->read($map, $kind, $area->area);
+                    $findings = $this->apply($map, $kind, $diff, $area->area);
+                    if ($findings !== []) {
+                        $failed = new AreaConvertResult($area->area, counts: $diff->counts(), findings: [...$findings, ...$this->planFindings($diff)], locked: $area->locked);
+                        throw new \RuntimeException('Area conversion rolled back');
+                    }
+                    $findings = $this->planFindings($diff);
+                    if ($diff->operations() > 0) {
+                        // Dokument cíle mohl hodnotu při uložení přepsat (normalizace) —
+                        // pak by se stejný rozdíl hlásil při každém běhu.
+                        $findings = [...$findings, ...$this->unsettled($this->reader->read($map, $kind, $area->area))];
+                    }
                 }
-                $findings = $this->planFindings($diff);
-                if ($diff->operations() > 0) {
-                    // Dokument cíle mohl hodnotu při uložení přepsat (normalizace) —
-                    // pak by se stejný rozdíl hlásil při každém běhu.
-                    $findings = [...$findings, ...$this->unsettled($this->reader->read($map, $kind, $area->area))];
-                }
+                // Výchozí data až po zápisu podle mapy — účet, který přišel ze zdroje, se nedoplňuje.
+                [$rows, $set, $more] = $this->applyStandard($area->area, $area->mode);
                 $this->areas->markConverted($area->area->id);
-                return new AreaConvertResult($area->area, written: true, counts: $diff->counts(), findings: $findings, locked: $area->locked);
+                return new AreaConvertResult(
+                    $area->area,
+                    written: true,
+                    counts: $diff?->counts() ?? [],
+                    findings: [...$findings, ...$more],
+                    locked: $area->locked,
+                    standardRows: $rows,
+                    parametersSet: $set,
+                );
             });
         } catch (\RuntimeException $e) {
             if ($failed === null) {
                 throw $e;
             }
             return $failed;
+        }
+        if ($result->standardRows > 0 && $area->map !== null) {
+            $this->refreshMap($source, (string) $area->map['map_id']);
+        }
+        return $result;
+    }
+
+    /**
+     * Doplní výchozí data oblasti a nastaví parametry způsobu — uvnitř
+     * transakce oblasti. Stav se čte v okamžiku zápisu, ne z přehledu.
+     *
+     * @return array{0: int, 1: int, 2: list<AreaConvertFinding>} doplněné řádky, nastavené parametry, nálezy
+     */
+    private function applyStandard(PlanArea $area, AreaMode $mode): array
+    {
+        $before = $this->standardReader->read($area, $mode);
+        $context = $this->standardReader->context();
+        foreach ($before?->fills ?? [] as $id => $missing) {
+            // Plnič, který doplnit nemůže, nic nezapíše — nález ponese stav po zápisu.
+            if ($missing->count > 0 && $missing->blocked === null) {
+                $this->standardReader->fills()->get($id)->fill($context);
+            }
+        }
+
+        // Počítá se rozdíl plánu, ne součet plničů: řádek, který chtějí dva
+        // plniče, je jeden, a plán i výsledek mluví o stejných řádcích.
+        $after = $this->standardReader->read($area, $mode);
+        $rows = max(0, ($before?->missingRows() ?? 0) - ($after?->missingRows() ?? 0));
+        $findings = $this->standardFindings($after);
+        if ($after !== null && $after->missingRows() > 0 && $after->blocked() === []) {
+            $findings[] = new AreaConvertFinding(
+                AreaConvertFinding::UNSETTLED,
+                $area->id,
+                $area->name,
+                Texts::t(
+                    $this->config,
+                    'convert.standardUnsettled',
+                    'Default rows are still missing after the conversion ({count}): {keys}',
+                    ['count' => $after->missingRows(), 'keys' => implode(', ', array_slice($after->missingKeys(), 0, ConvertTelling::KEYS_SHOWN))],
+                ),
+            );
+        }
+
+        $values = [];
+        foreach ($after?->parametersToSet() ?? [] as $row) {
+            $values[$row->key] = $row->value;
+        }
+        if ($values !== []) {
+            (new LayerCParameterWriter(new SettingsStore($this->db)))->write($values);
+        }
+        return [$rows, count($values), $findings];
+    }
+
+    /**
+     * Nálezy výchozích dat slovy: plnič, který doplnit nemůže, a parametr
+     * rozhodnutý jinak, než způsob oblasti potřebuje. Převést je nevyřeší.
+     *
+     * @return list<AreaConvertFinding>
+     */
+    private function standardFindings(?StandardPlan $standard): array
+    {
+        $findings = [];
+        foreach ($standard?->blocked() ?? [] as $id => $reason) {
+            $findings[] = new AreaConvertFinding(AreaConvertFinding::BLOCKED, $id, $id, ConvertTelling::standardBlocked($this->config, $reason));
+        }
+        foreach ($standard?->parameterConflicts() ?? [] as $row) {
+            $findings[] = new AreaConvertFinding(AreaConvertFinding::CONFLICT, $row->key, $row->key, ConvertTelling::modeParameter($this->config, $row));
+        }
+        return $findings;
+    }
+
+    /**
+     * Obnova mapy oblasti po doplnění výchozích řádků — mimo transakci
+     * oblasti. Nepovede-li se (zdroj bez snímku), převod tím neselhal:
+     * mapa zůstane neaktuální a přehled poradí Obnovit mapy.
+     *
+     * @param array<string, mixed> $source
+     */
+    private function refreshMap(array $source, string $mapId): void
+    {
+        try {
+            (new MapRefresher(
+                $this->db,
+                $this->dsConfig,
+                $this->connectors,
+                TargetTables::forDataSource($this->db, $this->dsConfig, $this->tables),
+                $this->plan,
+            ))->refresh((string) $source['code'], $mapId);
+        } catch (RawSnapshotUnavailable | ConnectorMissing) {
+            // Bez snímku nebo konektoru není z čeho obnovit.
+        } catch (\Throwable $e) {
+            ErrorLogger::logException($e, 'Map refresh after the default data of an area');
         }
     }
 

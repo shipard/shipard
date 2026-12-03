@@ -19,7 +19,7 @@ use Shipard\Module\Imports\Core\Raw\SourceState;
 
 /**
  * Akce **Převést vše** na zdroji převodu (#185 task U5, D72): oblasti ve
- * způsobu „ze zdroje“ v odemčených krocích, zamčené i nezamčené, krok za
+ * způsobu „ze zdroje“ a „výchozí Shipardu“ v odemčených krocích, zamčené i nezamčené, krok za
  * krokem v pořadí plánu. Převedený zamčený krok odemkne navazující, takže
  * jedno provedení postaví celý plán. Každá oblast má vlastní transakci
  * a chyba jedné ostatní oblasti kroku nezastaví.
@@ -35,7 +35,7 @@ class ConvertAllAction extends PlanActionBase
     {
         $areas = [];
         foreach ($this->pending($record, $context) as $area) {
-            $areas[] = $area->area->name . ' (' . ConvertTelling::plan($context->config, $area->diff, $area->area->isSettings()) . ')';
+            $areas[] = $area->area->name . ' (' . ConvertTelling::planOfArea($context->config, $area) . ')';
         }
         $following = array_map(static fn (AreaStatus $area): string => $area->area->name, $this->following($record, $context));
         return new RecordActionDescriptor(
@@ -93,7 +93,7 @@ class ConvertAllAction extends PlanActionBase
         $pending = [];
         foreach ($this->planStatus($source, $context)->steps as $step) {
             foreach ($step->areas as $area) {
-                if (AreaConvertRules::violation($area, $step) === null && ($area->diff?->operations() ?? 0) > 0) {
+                if (AreaConvertRules::violation($area, $step) === null && $area->operations() > 0) {
                     $pending[] = $area;
                 }
             }
@@ -116,7 +116,8 @@ class ConvertAllAction extends PlanActionBase
                 continue;
             }
             foreach ($step->areas as $area) {
-                if ($area->mode === AreaMode::Source && !$area->stale && ($area->diff?->operations() ?? 0) > 0) {
+                $convertible = $area->mode === AreaMode::Standard || ($area->mode === AreaMode::Source && !$area->stale);
+                if ($convertible && $area->operations() > 0) {
                     $following[] = $area;
                 }
             }

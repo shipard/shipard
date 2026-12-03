@@ -13,7 +13,10 @@ namespace Shipard\Module\Imports\Core\Areas;
  * - `written = false` bez `dryRun` — zápis některého řádku selhal a celá
  *   oblast se vrátila; počty říkají, co se zapsat mělo,
  * - `locked` — oblast je zamčená (Hotovo): konflikt nevyřeší Převést, ale
- *   odemčení a změna rozhodnutí.
+ *   odemčení a změna rozhodnutí,
+ * - `standardRows`, `parametersSet` — výchozí data Shipardu a parametry
+ *   způsobu oblasti (D84): doplněné řádky a nastavené parametry, nanečisto
+ *   kolik by jich bylo.
  */
 final readonly class AreaConvertResult
 {
@@ -29,6 +32,8 @@ final readonly class AreaConvertResult
         public array $counts = [],
         public array $findings = [],
         public bool $locked = false,
+        public int $standardRows = 0,
+        public int $parametersSet = 0,
     ) {
     }
 
@@ -42,10 +47,10 @@ final readonly class AreaConvertResult
         return $this->counts[$group->value] ?? 0;
     }
 
-    /** Kolik zápisů do cíle plán převodu žádal. */
+    /** Kolik zápisů do cíle převod žádal — podle mapy, z výchozích dat i parametrů způsobu. */
     public function operations(): int
     {
-        $total = 0;
+        $total = $this->standardRows + $this->parametersSet;
         foreach (AreaDiffGroup::operations() as $group) {
             $total += $this->count($group);
         }
@@ -85,6 +90,8 @@ final readonly class AreaConvertResult
             'refused' => $this->refused,
             'locked' => $this->locked,
             'counts' => $this->counts,
+            'standardRows' => $this->standardRows,
+            'parametersSet' => $this->parametersSet,
             'findings' => array_map(static fn (AreaConvertFinding $finding): array => $finding->toArray(), $this->findings),
         ];
     }

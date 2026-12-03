@@ -83,6 +83,10 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
         // s tabulkou ji berou jako hotovou (plněná ručně, zamčená) — testy
         // parametrů si ji otevřou přes openParameters().
         $this->parameterValues = (new SettingsStore($this->db))->getMany([...self::PARAMETER_KEYS, ...self::CHART_PARAMETER_KEYS]);
+        // Oblast Účty ve způsobu „ze zdroje“ nastavuje „nedoplňovat výchozí
+        // osnovu“ (`modeParameters`); sdílený zdroj dat ji doplňuje — testy
+        // map a převodu proto začínají s hodnotou, kterou způsob potřebuje.
+        (new SettingsStore($this->db))->set('economy.accountChartSeed', false);
         $areas = new AreaStore($this->db);
         // Stejně vlastní firma a registrace DPH — jejich testy si je otevřou
         // přes openAreas() — a v kroku Účetní rozvrh Parametry osnovy
