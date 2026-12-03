@@ -397,7 +397,7 @@ documents       per docType seznam kroků — odkud vzít částku, na kterou st
                 jaká kategorie
 accounts        kategorie → maska účtu (případně s podmínkou query)
 categories      jen názvy kategorií pro dokumentaci/UI
-chartOverrides  přepisy accounts per varianta osnovy (economy.accountChart)
+chartOverrides  přepisy accounts per druh osnovy (economy.accountChart)
 ```
 
 ### Přepisy podle varianty osnovy (`chartOverrides`)
@@ -423,12 +423,17 @@ Předpis proto nese sekci (#122 D1):
   uvedená v přepisu **všechny** obecné záznamy téže kategorie v `accounts`
   (na místě prvního z nich). Kategorie s více záznamy (`costs` s `query`
   per pohyb) se v přepisu uvádí celá, jinak by varianty zmizely. Ostatní
-  kategorie zůstávají. Varianta bez přepisů (`default`, `none`,
-  nerozhodnuto) dostane předpis beze změny.
+  kategorie zůstávají. Varianta bez přepisů (`default`, nerozhodnuto)
+  dostane předpis beze změny.
 - **Kde:** `AccountingRules::resolve()` vrátí rovnou efektivní předpis
   (přepisy aplikované, sekce `chartOverrides` odebraná; čistá funkce
   `AccountingRules::effective($rules, $variant)`). Varianta osnovy se čte
-  z parametru vrstvy C `economy.accountChart` (`SettingsStore`). Všechny
+  z parametru vrstvy C `economy.accountChart` (`SettingsStore`) — ten nese
+  **jen druh osnovy** (`default` / `npo`, #185 D90). Zda se výchozí osnova
+  druhu do rozvrhu doplňuje, říká zvlášť `economy.accountChartSeed`
+  a pravidla na něm nezávisí: nezisková organizace s vlastním rozvrhem
+  (`npo` + doplňování `false`) má přepisy NNO také
+  ([ds-setup.md](ds-setup.md) §5.2). Všechny
   cesty k předpisu (dokladový i bankovní engine, contributoři deníku,
   zaúčtování přiznání DPH) jdou přes `resolve()` — nikdo nečte cfgItem
   `economy.accounting.rules.*` přímo.

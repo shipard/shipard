@@ -692,6 +692,9 @@ evaluaci).
 
 ### Základ profilu (`profiles/<profil>/`, ručně)
 
+Všechny tři profily mají `economy.accountChartSeed: true` — výchozí osnova
+druhu se po seedu doplní (#185 D90).
+
 | Profil | Sada | `economy.accountChart` | `economy.vatAgenda` | Registrace DPH | Vlastní účet |
 |--------|------|------------------------|---------------------|----------------|--------------|
 | `vat-payer` | `cz-vat-payer` | `default` | `true` | CZ, měsíční, od 1. 1. 2026, DIČ z identity | ano |

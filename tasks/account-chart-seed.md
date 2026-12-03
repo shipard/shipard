@@ -1,6 +1,6 @@
 # Task: Druh osnovy a doplňování výchozí osnovy jako dva parametry (#185 D90)
 
-**Stav:** naplánováno — #185 D90 (etapa 3d)
+**Stav:** hotovo — 2026-12-03, #185 D90 (etapa 3d); ověřeno na dev serveru (`ds-upgrade` dvakrát, `dataset-seed` sady spolku)
 
 **Issue:** #185 (D90; komentář „Etapa 3d — rozhodnutí D84–D90“), navazuje na ds-setup D2, D6 a #122
 
@@ -145,6 +145,25 @@ změnilo).
 - obecné dorovnávání výchozích dat po skončení režimu převodu (směr
   v #185)
 
+## Odchylky od zadání
+
+- **U3, druhý řádek tabulky jen jednou na zdroj dat.** „Druh rozhodnutý,
+  doplňování chybí → `true`“ nejde od nově nerozhodnutého doplňování
+  odlišit, proto ho `ds-upgrade` dělá jen při prvním běhu a zapíše značku
+  `core.upgrade.accountChartSeed`. Datová sada bez nového klíče se doplní
+  týmž pravidlem při `dataset-seed` (`SetupSeeder::withAccountChartSeed()`).
+- **Brána doplňování je už v kroku 1.** Jinak by zdroj dat s vlastní
+  osnovou mezi kroky 1 a 2 dostal výchozí osnovu. Krok 2 jen sjednotil
+  cestu k seed souboru (`AccountChartProvisioner::seedFile()` / `forKind()`).
+- **Položka průvodce nese seznam `parameters`** (dřív jedno pole
+  `parameter`), návrh hodnoty nese klíč (`suggestion.parameter`).
+- **Runner importu 1:1 ve starém Shipardu** posílá `economy.accountChart =
+  none` — po tomto tasku dostane 422. Oprava (druh `default` +
+  `economy.accountChartSeed = false`) je samostatný úkol v repu starého
+  Shipardu a nasazuje se po tomto tasku.
+- Cestou opravena cesta generátoru sad k `periodTexts.jsonc` (po #175
+  nešla sestavit demo sada) — samostatný commit.
+
 ## Kroky (commit strategie)
 
 1. Parametry, validace a převod hodnot v `ds-upgrade` (U1, U3) + testy.
@@ -174,8 +193,8 @@ změnilo).
 
 ## Hotovo když
 
-- [ ] `economy.accountChart` má jen `default` / `npo`, `none` je odmítnuté
-- [ ] `economy.accountChartSeed` řídí doplňování výchozí osnovy
-- [ ] `ds-upgrade` převede stávající hodnoty, druhý běh nic nemění
-- [ ] Nastavení zdroje dat, O zdroji dat a setup check znají oba parametry
-- [ ] datové sady, dokumentace, nápověda a hlavička tasku aktualizované
+- [x] `economy.accountChart` má jen `default` / `npo`, `none` je odmítnuté
+- [x] `economy.accountChartSeed` řídí doplňování výchozí osnovy
+- [x] `ds-upgrade` převede stávající hodnoty, druhý běh nic nemění
+- [x] Nastavení zdroje dat, O zdroji dat a setup check znají oba parametry
+- [x] datové sady, dokumentace, nápověda a hlavička tasku aktualizované

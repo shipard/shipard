@@ -61,6 +61,7 @@ dashboardu.
 | D7 | Hosting přispívá **výhradně vrstvou A** — dva sloupce na `hosting_core_data_sources`, pole ve formuláři, položky v queue payloadu, předání v `HostingSyncRunner`. Žádný ARES v provisioning agentovi, žádné business řádky. |
 | D8 | Setup alerty se ve feedu dashboardu agregují **podle tagu** (ne podle `check_id`) do jedné karty; její primární akce otevírá panel průvodce — nový druh akce `open_panel`. |
 | D9 | **Bez backfillu existujících DS.** Zdroje dat se přeimportují ze starého Shipardu a import si parametry vrstvy C zapisuje sám (§7.2). |
+| #185 D90 | **Druh osnovy a doplňování výchozí osnovy jsou dva parametry.** `economy.accountChart` nese jen druh (`default` podnikatelé / `npo` neziskové organizace) — řídí účetní pravidla, nabídku účetních položek a to, která výchozí osnova se doplňuje. Nový `economy.accountChartSeed` (boolean) říká, zda se výchozí osnova doplňuje. Hodnota `none` zanikla: vlastní rozvrh = druh + doplňování `false`, takže nezisková organizace s vlastním rozvrhem má pravidla NNO. Stávající hodnoty převádí `ds-upgrade` (§5.2). |
 
 ### Vědomě mimo scope
 
@@ -154,7 +155,8 @@ Kompletní seznam toho, co musí být nastaveno, než je DS použitelný. Sloupe
 | Plátcovství DPH | C | settings `economy.vatAgenda` | chybí klíč | uživatel |
 | Registrace DPH | C | `economy_codebooks_vat_registrations` | `vatAgenda = true` ∧ `COUNT(*) = 0` | registr plátců + doptání na frekvenci |
 | Vlastní bankovní účet | C | `economy_codebooks_bank_accounts` | `COUNT(*) = 0` nad aktivními | překlop z bank. spojení vlastní Osoby |
-| Účtová osnova | C | settings `economy.accountChart` | chybí klíč | uživatel |
+| Druh účtové osnovy | C | settings `economy.accountChart` | chybí klíč | uživatel |
+| Doplňování výchozí osnovy | C | settings `economy.accountChartSeed` | chybí klíč | uživatel |
 | První měsíc fisk. roku | C | settings `economy.fiscalYearStartMonth` | chybí klíč | uživatel |
 | Domácí měna | C | settings `economy.homeCurrency` | chybí klíč | uživatel |
 | Základní Položky | C | `economy_items` | **není check** — nabídka (§10) | generátor, opt-in |
@@ -254,11 +256,49 @@ stavu“ je součást existujícího API.
 
 | Klíč | Typ | Obsah | Čtenáři |
 |---|---|---|---|
-| `economy.accountChart` | `default` \| `npo` \| `none` | varianta účtové osnovy | `AccountChartProvisioner` |
+| `economy.accountChart` | `default` \| `npo` | **druh** účtové osnovy (podnikatelé / neziskové organizace) | `AccountingRules` (přepisy pravidel, #122), `AccountingItemsOffer` (nabídka účetních položek), `AccountChartProvisioner::forKind()` (která výchozí osnova) |
+| `economy.accountChartSeed` | bool | doplňovat výchozí osnovu zvoleného druhu | `DsUpgradeCommand::provisionAccountChart()`, `SetupController::runProvisioners()` |
 | `economy.homeCurrency` | string, ISO 4217 lower | domácí měna dokladů | `DocsHeadsFormBase`, `DocDocument`, `JournalLedgerHandler` → `LedgerGenerator`, `FiscalYearsForm`, `DsUpgradeCommand` (gate fiskálních roků) |
 | `economy.fiscalYearStartMonth` | int 1–12 | první měsíc fiskálního roku | `FiscalYearsProvisioner` |
 | `economy.vatAgenda` | bool | plátcovství DPH | formuláře dokladů (výchozí `vat_mode`), viditelnost DPH v UI |
 | `economy.vat.filingAccountingSeries` | int, id řady `cmnbkp` | řada účetního dokladu přiznání DPH (#55 F4b); **volitelný** — mimo průvodce i `[TODO]` výpis, bez něj se použije jediná aktivní řada typu, při více řadách zaúčtování skončí s pokynem klíč nastavit | `VatReturnAccountingService` |
+
+**Druh osnovy a doplňování výchozí osnovy** (#185 D90). Oba klíče čte
+a starší hodnoty převádí jediná třída `Core\Settings\AccountChartParameters`
+(`kind()`, `seed()`, `kindToSeed()`); nikdo jiný se na `economy.accountChart`
+neptá na „seedovat?“.
+
+- **Výchozí osnova se doplňuje, jen když je druh rozhodnutý a doplňování
+  `true`** — v `ds-upgrade` (mimo režim převodu a `skipProvisioning`) i hned
+  po uložení parametrů v Nastavení. Nerozhodnutý kterýkoli z nich =
+  neseedovat (D2, D6). Seed soubor druhu zná jen
+  `AccountChartProvisioner::seedFile()` / `forKind()`.
+- Přepnutí doplňování na `true` později doplní chybějící účty (provisioner
+  je idempotentní podle čísla účtu); přepnutí na `false` nic nemaže.
+- Druh řídí pravidla a nabídku účetních položek **bez ohledu na
+  doplňování** — vlastní (třeba převedený) rozvrh neziskové organizace je
+  `npo` + `false`.
+- Hodnotu `none` validace odmítá (`LayerCParameters::validate()` —
+  `ds-setting`, Nastavení i převod) s odkazem na parametr doplňování.
+
+**Převod hodnot z doby před rozdělením** dělá `ds-upgrade` jako první krok
+nad nastavením — vždy, i v režimu převodu a pod `skipProvisioning` (jsou to
+nastavení, ne výchozí data), a jen zapisuje (`AccountChartParameters::convertStored()`,
+řádek `[CONVERT] account chart settings: …` jen při změně):
+
+| Před | Po |
+|---|---|
+| `accountChart = none` | `accountChart = default`, `accountChartSeed = false` |
+| `accountChart = default` / `npo`, `accountChartSeed` chybí | `accountChartSeed = true` — **jen při prvním běhu na zdroji dat** |
+| `accountChart` chybí | beze změny (nerozhodnuto) |
+| `accountChartSeed` už existuje | beze změny |
+
+Druhý řádek hlídá značka `core.upgrade.accountChartSeed` v nastavení
+(mimo prefix `economy.`, datové sady ji nenesou): zdroj dat z doby před
+rozdělením osnovu doplňoval, takže dostane `true`; na zdroji, který už
+převodem prošel, je chybějící doplňování rozhodnutí, které ještě nepadlo,
+a `ds-upgrade` ho nedoplňuje. Datová sada bez nového klíče se při
+`dataset-seed` doplní týmž pravidlem (`SetupSeeder::withAccountChartSeed()`).
 
 `SettingsStore` bere v konstruktoru jen `DataSourceConnection` a je podle
 `app-settings.md` výslovně volatelný z HTTP i CLI — tentýž klíč tedy čte
@@ -304,12 +344,18 @@ ve feedu (D8) i pro sběr kroků průvodce (D4). Singleton checky, tedy
 | `economy.codebooks.missing_own_bank_account` | `economy.codebooks` | `COUNT(*) = 0` aktivních | `open_form` |
 | `economy.codebooks.undecided_fiscal_year_start` | `economy.codebooks` | chybí `economy.fiscalYearStartMonth` | `open_panel` |
 | `economy.codebooks.undecided_home_currency` | `economy.codebooks` | chybí `economy.homeCurrency` | `open_panel` |
-| `economy.accounting.undecided_account_chart` | `economy.accounting` | chybí `economy.accountChart` | `open_panel` |
+| `economy.accounting.undecided_account_chart` | `economy.accounting` | chybí `economy.accountChart` nebo `economy.accountChartSeed` | `open_panel` |
 
 **Podmíněnost se řeší sama.** Check vrátí prázdné pole, když položka není
-relevantní: `missing_vat_registration` mlčí u neplátce, checky nad osnovou
-mlčí při rozhodnutí `none`. Žádný nový mechanismus — check si sám přečte
-settings.
+relevantní: `missing_vat_registration` mlčí u neplátce. Žádný nový
+mechanismus — check si sám přečte settings.
+
+Check nad osnovou hlídá **dva parametry** (#185 D90): hlásí nerozhodnutý
+druh i nerozhodnuté doplňování výchozí osnovy (titulek říká, co chybí)
+a mlčí, až je rozhodnuté obojí — vlastní rozvrh (doplňování `false`) je
+platné rozhodnutí. Které parametry položka v panelu ovládá, říká
+`SetupChecklist::PARAMETERS_BY_CHECK` (seznam klíčů; osnova dva, ostatní
+jeden) a odpověď `/_setup/checklist` je nese v poli `parameters` položky.
 
 **Akce `open_panel` dodá až Task 06/07** (panel zatím neexistuje).
 Checky nad nerozhodnutým parametrem proto od Tasku 05 vracejí **prázdné
@@ -361,7 +407,7 @@ hlášení je ze zákona měsíční), dialog ho nabídne ke změně. Uložení 
 `VatRegistrationDocument` — hook `afterSave` hned dogeneruje období DPH.
 Přítomnost `vatId` se používá jako **návrh** hodnoty `economy.vatAgenda`
 — to dodal už Task 08: položka `undecided_vat_agenda` v odpovědi
-`GET /_setup/checklist` nese nepovinné pole `suggestion: {value, reason}`
+`GET /_setup/checklist` nese nepovinné pole `suggestion: {parameter, value, reason}`
 (zdroj: `vat_id` aktivní vlastní Osoby, DIČ je v lokalizovaném `reason`
 vidět; prázdné DIČ nebo žádná Osoba → pole chybí). Panel z něj jen
 předvybere draft — **předvolba v UI, ne uložená hodnota**; rozhodnutí
@@ -505,8 +551,9 @@ jen s tím, že bod 1 předpokládá Fázi 2 (§8).
 
 `core_system_settings` je v `keepOnReset` modulu `core.system` — **parametry
 vrstvy C reset přežijí**, business řádky ne. To je žádoucí chování: po resetu
-zůstává „osnova = npo“ a provisioner ji jen znovu naseeduje, zatímco vlastní
-Osoba a Registrace DPH se objeví v checklistu.
+zůstává „osnova = npo“ a provisioner ji jen znovu naseeduje (má-li zdroj dat
+doplňování výchozí osnovy zapnuté), zatímco vlastní Osoba a Registrace DPH
+se objeví v checklistu.
 
 Právě tohle je důvod, proč stav průvodce **nesmí** být příznak v settings
 (D3): takový příznak by po resetu tvrdil „hotovo“, i když data zmizela.
@@ -528,11 +575,13 @@ musí parametry zapsat sám** — jinak přeimportovaný zdroj přijde s komplet
 daty a současně s plným checklistem, protože „nerozhodnuto“ se pozná právě po
 absenci klíče.
 
-Import zapisuje: `economy.accountChart`, `economy.homeCurrency`,
+Import zapisuje: `economy.accountChart`, `economy.accountChartSeed`
+(vlastní rozvrh = druh + `false`; hodnotu `none` zápis od #185 D90
+odmítá), `economy.homeCurrency`,
 `economy.fiscalYearStartMonth`, `economy.vatAgenda`. Import už dnes běží pod
 `skipProvisioning: true`, takže se ta odpovědnost k němu logicky pojí.
 Zápisovou cestou je `POST /_setup/parameters` — jediná validovaná vzdálená
-cesta ke čtyřem klíčům. `runProvisioners` na DS se `skipProvisioning`
+cesta ke klíčům vrstvy C. `runProvisioners` na DS se `skipProvisioning`
 provisionery přeskakuje: parametry se uloží, seed dorovná `ds-upgrade` až
 po zapnutí provisioningu.
 
@@ -546,7 +595,9 @@ převod dat. Parametry vrstvy C rozhodne převod sám (D73): oblast
 `economy.fiscalYearStartMonth`, `economy.homeCurrency` a `economy.vatAgenda`
 ze zdroje a akce Převést je zapíše — nerozhodnuté, rozhodnutý parametr
 nepřepisuje ([import-converter.md](import-converter.md) § 6a).
-`economy.accountChart` převod nenavrhuje. Zápis jde **týmž kódem jako
+`economy.accountChart` ani `economy.accountChartSeed` převod zatím
+nenavrhuje (doplňování nastaví podle způsobu oblasti Účty —
+`tasks/import-standard-mode.md`). Zápis jde **týmž kódem jako
 panel**: validaci a uložení drží `Core\Settings\LayerCParameterWriter`
 (`normalize()` jedné hodnoty, `check()` celého payloadu, `write()`), volá
 ho `SetupController::saveParameters()` i převodník; provisionery spouští
@@ -586,7 +637,7 @@ plátcovství DPH → domácí měna → setup checky → tagová agregace → f
 | `core.alerts` | Bez změny jádra — nové checky jsou data. Nový druh akce `open_panel` je kontrakt mezi `AlertFinding` a frontendem |
 | `base.persons` | Zobecnění `MissingOwnPersonCheck`, nový check na sídlo |
 | `economy.codebooks` | Pět checků, čtení `economy.*` klíčů ve `FiscalYearsProvisioner` |
-| `economy.accounting` | Check nad osnovou, čtení `economy.accountChart` v `AccountChartProvisioner` |
+| `economy.accounting` | Check nad osnovou (druh i doplňování), seed soubor druhu v `AccountChartProvisioner`; čtení obou klíčů přes `AccountChartParameters` |
 | `economy.accbal` | `LedgerGenerator` — `home_currency` ze settings místo `main.json` |
 | `docs.core` / `docs.invoicesOut` / `docs.invoicesIn` | Odvozený default `vat_mode`, skrytí DPH u neplátce, `home_currency` ze settings |
 | `hosting.core` | Dva sloupce, formulář, queue payload (§5.6) |
@@ -627,7 +678,8 @@ Všechny body, které §0 nechávala otevřené, jsou rozhodnuté:
   Obsahové štítky), chování
   setup endpointu beze změny;
   nabídku servíruje `GET /_setup/accounting-items-offer` s gaty
-  `chart_undecided` / `chart_none` / `accounting_inactive` a příznakem
+  `chart_undecided` / `accounting_inactive` (`chart_none` zanikl s hodnotou
+  `none`, #185 D90 — nabídka se řídí druhem osnovy) a příznakem
   `exists` per kód — opakované generování je bezpečné.
   **D18-rev (Task 11):** sada rozšířena z původních sedmi finančních
   položek na 54 (podnikatelská) / 31 (NPO) ve skupinách — seed má tvar

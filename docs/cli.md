@@ -1151,7 +1151,10 @@ se skupinou Nespárované platby, tranzit 261100, podrozvahové účty
 756100/799100 s opravou povahy 75–79 (`OffBalanceAccountsProvisioner`,
 #79 D2), AI připojení, řádky AI funkcí a profil pošty, pravidla předzpracování pošty, vázané řady
 a doplnění kódů číselných řad dokladů a registrací DPH (#166 D17 — řádek
-`[FILL] … — filled: N` jen když se něco doplnilo).
+`[FILL] … — filled: N` jen když se něco doplnilo). Stejně tak převod
+nastavení účtové osnovy z doby před rozdělením na druh a doplňování
+(#185 D90, řádek `[CONVERT] account chart settings: …` jen při změně) —
+je to nastavení, ne výchozí data, běží i v režimu převodu.
 Určeno pro import dat
 z jiného systému, kde tyto údaje dodává sám import. Po dokončení importu
 nastav `skipProvisioning` zpět na `false` a spusť `ds-upgrade` znovu —
@@ -1294,6 +1297,7 @@ cd /opt/shipard/data-sources/<id>
 shpd-ds ds-setting list                                        # všechny uložené klíče
 shpd-ds ds-setting get economy.accountChart                    # hodnota, exit 1 když klíč není
 sudo shpd-ds ds-setting set economy.accountChart default       # nastavení
+sudo shpd-ds ds-setting set economy.accountChartSeed true      # doplňovat výchozí osnovu
 sudo shpd-ds ds-setting set economy.accountChart --unset       # smazání klíče
 ```
 
@@ -1304,13 +1308,17 @@ k parametrům vrstvy C ([docs/ds-setup.md](ds-setup.md) §5.2):
 
 | Klíč | Hodnoty | Význam |
 |------|---------|--------|
-| `economy.accountChart` | `default` \| `npo` \| `none` | varianta účtové osnovy k naseedování |
+| `economy.accountChart` | `default` \| `npo` | druh účtové osnovy (podnikatelé / neziskové organizace) — účetní pravidla, nabídka účetních položek a která výchozí osnova se doplňuje; `none` je od #185 D90 odmítnuté s odkazem na parametr níže |
+| `economy.accountChartSeed` | `true` \| `false` | doplňovat výchozí osnovu zvoleného druhu; `false` = vlastní rozvrh (druh dál řídí pravidla) |
 | `economy.fiscalYearStartMonth` | 1–12 | první měsíc fiskálního roku (1 = leden) |
 | `economy.vatAgenda` | `true` \| `false` | vede agendu DPH — předvolba (výchozí režim DPH nových dokladů, viditelnost agendy DPH v Nastavení), **ne** zdroj pravdy o plátcovství; tou jsou Registrace DPH |
 
 **Absence klíče = nerozhodnuto** (D2): `ds-upgrade` bez rozhodnutí osnovu
 ani fiskální roky neseeduje a na konci vypíše `[TODO]` blok s hotovými
-příkazy k nastavení. `set($key, --unset)` klíč maže — vrací parametr do
+příkazy k nastavení. Výchozí osnova se doplňuje jen s rozhodnutým druhem
+**a** `economy.accountChartSeed = true`. Hodnoty z doby před rozdělením
+(`none`, druh bez doplňování) převede `ds-upgrade` sám a vypíše řádek
+`[CONVERT] account chart settings: …` ([ds-setup.md](ds-setup.md) §5.2). `set($key, --unset)` klíč maže — vrací parametr do
 nerozhodnutého stavu (existující naseedované řádky se **nemažou**,
 provisionery neuklízí).
 
@@ -3916,7 +3924,8 @@ z konzole:
 ```bash
 cd /opt/shipard/data-sources/<id>
 sudo shpd-ds ds-upgrade                                       # → [TODO] blok
-sudo shpd-ds ds-setting set economy.accountChart default      # nebo npo / none
+sudo shpd-ds ds-setting set economy.accountChart default      # nebo npo
+sudo shpd-ds ds-setting set economy.accountChartSeed true     # vlastní rozvrh: false
 sudo shpd-ds ds-setting set economy.fiscalYearStartMonth 1
 sudo shpd-ds ds-setting set economy.homeCurrency czk
 sudo shpd-ds ds-setting set economy.vatAgenda true            # neplátce DPH: false

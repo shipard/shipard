@@ -119,6 +119,7 @@ class HelpCommand extends Command
         $output->writeln('  shpd-ds ds-reset --dry-run');
         $output->writeln('  shpd-ds ds-reset -y');
         $output->writeln('  shpd-ds ds-setting set economy.accountChart default');
+        $output->writeln('  shpd-ds ds-setting set economy.accountChartSeed true');
         $output->writeln('  shpd-ds ds-setting list');
         $output->writeln('  shpd-ds ds-state maintenance --on --reason=import');
         $output->writeln('  shpd-ds ds-state cron --off');

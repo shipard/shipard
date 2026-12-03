@@ -9,8 +9,11 @@ je věcí budoucího dokladového / účtovacího modulu, ne této tabulky.
 Modernizovaná obdoba staré tabulky `e10doc.debs.accounts` ze Starého Shipardu.
 
 > Standardní obsah (firemní nebo nezisková osnova) se sype přes
-> `AccountChartProvisioner` při `ds-upgrade`. Varianta se čte per-DS z
-> `config/main.json` polem `accountChart` (`"default"` | `"npo"`).
+> `AccountChartProvisioner` při `ds-upgrade` a po uložení parametrů
+> v Nastavení zdroje dat. Druh osnovy říká nastavení
+> `economy.accountChart` (`default` | `npo`), doplňování výchozí osnovy
+> `economy.accountChartSeed` — bez rozhodnutého druhu a doplňování `true`
+> se neseeduje (`docs/ds-setup.md` §5.2, #185 D90).
 > Naseedované záznamy mají `is_system = 1`.
 
 ## Sloupce

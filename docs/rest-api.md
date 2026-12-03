@@ -356,7 +356,7 @@ akce. Deklarace a rozhraní: [modules.md](modules.md) → Pole `recordActions`.
 poslední sekce Nastavení na profilu `install.base`). Read-only agregace
 `{identity: {dsName, ownPerson: {fullName, companyId, taxId} | null,
 mailAddress}, profile: {vatPayer, taxpayerKind, taxpayerKindLabel,
-accountChart, dsId, created}, storage: {databaseBytes, attachments:
+accountChart, accountChartSeed, dsId, created}, storage: {databaseBytes, attachments:
 {bytes, files, computedAt}, counts: {documents, incomingMail,
 attachmentFiles}}}`. Vidí každý přihlášený uživatel (401 pro anonyma,
 žádný admin gate). Existence tabulek cizích modulů se ověřuje přes
@@ -372,10 +372,13 @@ cache klíč.
 ([docs/ds-setup.md](ds-setup.md) D12/D14). `GET /_setup/checklist` spouští
 setup checky **naživo** přes `SetupChecklist` (ne z tabulky alertů) a vrací
 `{items, parameters, currencyOptions}` — položky v pořadí
-`SetupChecklist::ORDER`, u parametrových položek pole `parameter` s klíčem
-vrstvy C; `parameters` obsahuje hodnoty všech klíčů
-z `LayerCParameters::keys()` včetně `null` (nerozhodnuto). Položka může
-nést nepovinné pole `suggestion: {value, reason}` — serverový návrh hodnoty
+`SetupChecklist::ORDER`, každá s polem `parameters` = seznam klíčů
+vrstvy C, které položka ovládá (účtová osnova dva — druh a doplňování
+výchozí osnovy, #185 D90; ostatní parametrové položky jeden, položky nad
+chybějícím záznamem prázdný seznam); `parameters` na nejvyšší úrovni
+obsahuje hodnoty všech klíčů z `LayerCParameters::setupKeys()` včetně
+`null` (nerozhodnuto). Položka může nést nepovinné pole
+`suggestion: {parameter, value, reason}` — serverový návrh hodnoty
 parametru s lokalizovaným zdůvodněním (zatím jen `undecided_vat_agenda`
 podle DIČ vlastní Osoby); je to předvolba pro UI, ne uložená hodnota.
 `actions` položek jsou **panelová serializace** — controller předřazuje
@@ -413,9 +416,10 @@ se generují sekvenčně s posunem přes existující, měna se normalizuje,
 sekci „Volitelné" panelu (ds-setup D18/D19 — jednorázová akce, ne
 provisioner, ne alert): `{available, chartVariant, candidates: [{code,
 name, accountNumber, exists}], unavailableReason}`. Sada se vybírá podle
-varianty `economy.accountChart` (`default`/`npo` mají **stejná čísla pro
-jiné účty**, filtr podle existence čísla by byl chyba); nerozhodnuto →
-`unavailableReason: 'chart_undecided'`, `none` → `'chart_none'`, chybějící
+druhu osnovy `economy.accountChart` (`default`/`npo` mají **stejná čísla pro
+jiné účty**, filtr podle existence čísla by byl chyba) bez ohledu na
+doplňování výchozí osnovy (#185 D90); nerozhodnuto →
+`unavailableReason: 'chart_undecided'`, chybějící
 extension `accounting_account` (neaktivní `economy.accounting`) →
 `'accounting_inactive'`. **`POST /_setup/accounting-items`** s body
 `{"codes": ["UP-BANK", …]}` vybrané položky založí přes `ItemDocument`
@@ -428,7 +432,9 @@ nevznikne), nedostupná nabídka → `409 OFFER_UNAVAILABLE`. `POST
 zapíše parametry (`null` = smazání klíče, validace přes
 `LayerCParameters::validate()`, neznámý klíč / špatná hodnota → `422
 VALIDATION_ERROR` s `details[{field, code, message}]`), pak okamžitě spustí
-dotčené provisionery (osnova, fiskální roky — gate na oba klíče). Selhání
+dotčené provisionery (osnova — jen s rozhodnutým druhem
+a `economy.accountChartSeed = true`, #185 D90; fiskální roky — gate na oba
+klíče). Hodnota `none` u `economy.accountChart` je `422`. Selhání
 provisioneru parametr neodukládá — odpověď je 200 s neprázdným polem
 `warnings`. Na DS se `skipProvisioning: true` v `main.json` se provisionery
 přeskočí úplně — parametry se uloží a odpověď nese informativní varování,
