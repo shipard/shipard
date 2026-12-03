@@ -26,6 +26,8 @@ final readonly class AreaStatus
      * @param StandardPlan|null $standard co oblasti chybí mimo mapu — výchozí
      *        data Shipardu a parametry podle způsobu (D84); `null` = způsob
      *        oblasti nic takového nemá
+     * @param int $mapPending položky mapy ve snímku, které v oblasti
+     *        plněné ručně nebo výchozími daty čekají na rozhodnutí (D86)
      */
     public function __construct(
         public PlanArea $area,
@@ -39,6 +41,7 @@ final readonly class AreaStatus
         public AreaState $state,
         public ?SettingsRead $settings = null,
         public ?StandardPlan $standard = null,
+        public int $mapPending = 0,
     ) {
     }
 

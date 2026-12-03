@@ -145,6 +145,41 @@ final class MapStore
         };
     }
 
+    /**
+     * Staví cíl mapy převod z jejích položek ({@see \Shipard\Module\Imports\Core\Areas\PlanArea::createsFromMap()},
+     * #185 D86)? Mapa bez oblasti v plánu ano.
+     */
+    public function createsFromMap(int $mapId, ConversionPlan $plan): bool
+    {
+        $row = $this->db->fetchRow(
+            'SELECT m.[area], a.[mode] FROM [' . self::MAPS . '] m'
+            . ' LEFT JOIN [' . AreaStore::TABLE . '] a ON a.[area] = m.[area] WHERE m.[id] = %i',
+            $mapId,
+        );
+        $area = $row === null || !is_string($row['area'] ?? null) ? null : $plan->area($row['area']);
+        return $area === null || $area->createsFromMap(AreaStore::modeOf($row));
+    }
+
+    /**
+     * Vrátí schválená „založit“ mapy mezi nerozhodnuté — oblast přešla do
+     * způsobu, ve kterém převod cíl nestaví (D86). Ostatní rozhodnutí
+     * zůstávají; návrh platný v novém způsobu dá položkám obnova mapy.
+     *
+     * @return int počet vrácených položek
+     */
+    public function revertApprovedCreates(int $mapId): int
+    {
+        $this->db->execute(
+            'UPDATE %n SET %a WHERE [map] = %i AND [state] = %s AND [action] = %s',
+            self::ENTRIES,
+            Proposal::unmapped()->columns() + ['updated' => new \DateTimeImmutable()],
+            $mapId,
+            EntryState::Approved->value,
+            EntryAction::Create->value,
+        );
+        return $this->db->getAffectedRows();
+    }
+
     /** @return list<array<string, mixed>> */
     public function mapsOf(int $sourceId): array
     {

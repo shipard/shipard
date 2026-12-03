@@ -24,6 +24,8 @@ use Shipard\Module\Imports\Core\Actions\ApproveUnusedAction;
 use Shipard\Module\Imports\Core\Actions\RefreshMapsAction;
 use Shipard\Module\Imports\Core\Actions\ResetEntryAction;
 use Shipard\Module\Imports\Core\Actions\SkipEntryAction;
+use Shipard\Module\Imports\Core\Areas\AreaMode;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
@@ -243,6 +245,68 @@ class MapDecisionsTest extends ImportMapsTestCase
         $this->runAction(ApproveEntryAction::class, MapStore::ENTRIES, $this->entryId(self::CC, 'C'));
         $this->assertSame('approved/create/-/create', $this->decisions(self::CC)['C']);
         $this->assertSame(1, $this->countTargets(self::COST_CENTERS, 'C'));
+    }
+
+    /**
+     * Oblast plněná ručně nebo výchozími daty Shipardu (#185 D86): převod
+     * v ní cíl nestaví, takže „založit“ se nenavrhuje, neschválí a schválené
+     * se změnou způsobu vrací mezi nerozhodnuté.
+     */
+    public function testNothingIsCreatedInAnAreaTheConversionDoesNotBuild(): void
+    {
+        $this->prepare();
+        $this->runAction(ApproveEntryAction::class, MapStore::ENTRIES, $this->entryId(self::CC, 'A'));
+        $this->runAction(ApproveEntryAction::class, MapStore::ENTRIES, $this->entryId(self::CC, 'B'));
+        $this->assertSame(
+            ['A' => 'approved/map/@A/sameCode', 'B' => 'approved/create/-/create', 'C' => 'proposed/create/-/create', 'D' => 'proposed/skip/-/unused'],
+            $this->decisions(self::CC),
+        );
+
+        // Ručně: schválené „založit“ se vrací, návrh „založit“ mizí, ostatní rozhodnutí zůstávají.
+        $manual = ['A' => 'approved/map/@A/sameCode', 'B' => 'unmapped/-/-/-', 'C' => 'unmapped/-/-/-', 'D' => 'proposed/skip/-/unused'];
+        $change = $this->areaModes()->change(self::CC, AreaMode::Manual, self::USER);
+        $this->assertSame([$this->code->code() . ':' . self::CC], $change->refreshedMaps);
+        $this->assertSame($manual, $this->decisions(self::CC));
+        $this->assertNull($this->entries(self::CC)['B']['approved_by']);
+        // Obnova map ani zrušení rozhodnutí „založit“ nenavrhnou.
+        $this->refresher()->refresh($this->code);
+        $this->runAction(SkipEntryAction::class, MapStore::ENTRIES, $this->entryId(self::CC, 'C'));
+        $this->runAction(ResetEntryAction::class, MapStore::ENTRIES, $this->entryId(self::CC, 'C'));
+        $this->assertSame($manual, $this->decisions(self::CC));
+
+        // Návrh „založit“ z doby před změnou způsobu (mapa bez obnovy) schválit nejde…
+        $this->store->updateEntry($this->entryId(self::CC, 'B'), ['state' => 'proposed', 'action' => 'create', 'proposed_by' => 'create']);
+        try {
+            $this->runAction(ApproveEntryAction::class, MapStore::ENTRIES, $this->entryId(self::CC, 'B'));
+            $this->fail('„založit“ v ručně plněné oblasti');
+        } catch (RecordActionValidationException $e) {
+            $this->assertSame(
+                'V oblasti, kterou plní ručně nebo výchozí data, se nezakládá — zmapuj na existující záznam, nebo nepřeváděj.',
+                $e->fieldErrors()[RecordActionValidationException::FORM],
+            );
+        }
+        // …ani hromadně: schválí se jen návrhy, které tu platí.
+        $this->runAction(ApproveCreateAction::class, MapStore::MAPS, (int) $this->map(self::CC)['id']);
+        $this->assertSame('proposed/create/-/create', $this->decisions(self::CC)['B']);
+        // Ani formulář položky „založit“ neuloží.
+        $refused = $this->gateway(MapStore::ENTRIES)->saveDocument(['id' => $this->entryId(self::CC, 'C'), 'action' => 'create']);
+        $this->assertFalse($refused->isSuccess());
+        $error = $refused->getValidation()->getErrors()[0];
+        $this->assertSame(['action', 'create_not_built'], [$error->column, $error->code]);
+        $this->assertStringContainsString('se nezakládá', $error->message);
+        // Zmapovat na existující záznam jde dál.
+        $saved = $this->gateway(MapStore::ENTRIES)->saveDocument(['id' => $this->entryId(self::CC, 'C'), 'action' => 'map', 'target_ref' => '@' . $this->prefix . 'A']);
+        $this->assertTrue($saved->isSuccess(), (string) $saved->getErrorMessage());
+
+        // Výchozí Shipardu se chová stejně; zpět „ze zdroje“ se návrhy „založit“ vracejí.
+        $this->assertFalse($this->store->createsFromMap((int) $this->map(self::CC)['id'], ConversionPlan::fromConfig($this->config)));
+        $change = $this->areaModes()->change(self::CC, AreaMode::Source, self::USER);
+        $this->assertSame([$this->code->code() . ':' . self::CC], $change->refreshedMaps);
+        $this->assertSame(
+            ['A' => 'approved/map/@A/sameCode', 'B' => 'proposed/create/-/create', 'C' => 'approved/map/@A/user', 'D' => 'proposed/skip/-/unused'],
+            $this->decisions(self::CC),
+        );
+        $this->assertTrue($this->store->createsFromMap((int) $this->map(self::CC)['id'], ConversionPlan::fromConfig($this->config)));
     }
 
     public function testResetOfAConvertedEntryDoesNotProposeItsOwnRecord(): void

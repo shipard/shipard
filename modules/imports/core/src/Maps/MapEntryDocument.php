@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Maps;
 
 use Shipard\Core\Auth\CurrentUser;
+use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Document\ValidationResult;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 
 /**
  * Položka mapy uložená z formuláře (#185 D23, task U7): **ruční rozhodnutí
@@ -46,7 +48,14 @@ class MapEntryDocument extends MapsDocument
             $this->checkTarget($result, 'target_ref', (string) ($map['target_table'] ?? ''), $target);
         } elseif ($action === EntryAction::Create) {
             $problem = EntryDecisions::createProblem($stored);
-            if ($problem !== null) {
+            if (!$this->createsFromMap((int) $stored['map'])) {
+                // Oblast plněná ručně nebo výchozími daty Shipardu (#185 D86).
+                $result->addError(
+                    'action',
+                    'V oblasti, kterou plní ručně nebo výchozí data, se nezakládá — zmapuj na existující záznam, nebo nepřeváděj.',
+                    'create_not_built',
+                );
+            } elseif ($problem !== null) {
                 $result->addError(
                     'action',
                     $problem[0] === 'create.noValues'
@@ -77,6 +86,13 @@ class MapEntryDocument extends MapsDocument
         $data['state'] = EntryState::Approved->value;
         $data['approved_by'] = CurrentUser::id();
         $data['approved_at'] = self::now();
+    }
+
+    /** Staví cíl mapy převod z jejích položek ({@see MapStore::createsFromMap()})? */
+    private function createsFromMap(int $mapId): bool
+    {
+        return $this->db === null
+            || (new MapStore(new DataSourceConnection($this->db)))->createsFromMap($mapId, ConversionPlan::fromConfig(null));
     }
 
     /** Mění uložení akci nebo cíl položky? */

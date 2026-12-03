@@ -151,7 +151,13 @@ final class AreaModes
             throw new AreaRuleException($rule, "Area '{$areaId}' cannot be switched to the mode '{$mode->value}' ({$rule}).", ['area' => $area->name]);
         }
 
-        return NestedTransaction::run($this->db->getDibiConnection(), function () use ($areaId, $mode, $userId, $row, $maps): AreaModeChange {
+        // Staví cíl převod z položek mapy? Ve způsobech „ručně“ a „výchozí
+        // Shipardu“ ne (D86): schválená „založit“ se vracejí a návrhy mapy
+        // se přepočítají; opačným směrem se návrhy „založit“ vracejí obnovou.
+        $creates = $area->createsFromMap($mode);
+        $created = $area->createsFromMap(AreaStore::modeOf($row));
+
+        return NestedTransaction::run($this->db->getDibiConnection(), function () use ($areaId, $mode, $userId, $row, $maps, $creates, $created): AreaModeChange {
             $this->areas->setMode($areaId, $mode, $userId);
 
             $refreshed = [];
@@ -163,10 +169,13 @@ final class AreaModes
                 }
                 $current = MapPolicy::tryFrom((string) $map['policy']) ?? MapPolicy::Block;
                 $policy = self::policyFor($mode, $current, $definition->defaultPolicy);
-                if ($policy === $current) {
+                $reverted = $creates ? 0 : $this->maps->revertApprovedCreates((int) $map['id']);
+                if ($policy === $current && $creates === $created && $reverted === 0) {
                     continue;
                 }
-                $this->maps->setPolicy((int) $map['id'], $policy);
+                if ($policy !== $current) {
+                    $this->maps->setPolicy((int) $map['id'], $policy);
+                }
                 if ($this->refresh((string) $source['code'], $definition->id)) {
                     $refreshed[] = $source['code'] . ':' . $definition->id;
                 }

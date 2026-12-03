@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Ui;
 
 use Shipard\Core\Form\FormDefinition;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Maps\EntryAction;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
@@ -23,10 +24,13 @@ class MapEntryForm extends ImportsFormBase
         $source = $this->row(RawRegistry::SOURCES, (int) ($map['source'] ?? 0));
         $table = (string) ($map['target_table'] ?? '');
 
-        // „Založit v cíli“ jen tam, kde k tomu konektor dodal hodnoty.
+        // „Založit v cíli“ jen tam, kde k tomu konektor dodal hodnoty — a jen
+        // v oblasti, kterou staví převod (ne ručně a výchozími daty, D86).
         $createValues = $data['create_values'] ?? null;
         $createValues = is_string($createValues) ? json_decode($createValues, true) : $createValues;
-        $canCreate = is_array($createValues) && $createValues !== [];
+        $canCreate = is_array($createValues) && $createValues !== []
+            && ($this->db === null || $map === null
+                || (new MapStore($this->db))->createsFromMap((int) $map['id'], ConversionPlan::fromConfig($this->config)));
         $actions = array_values(array_filter(
             $this->enumOptions('imports.core.entryActions'),
             static fn (array $option): bool => $canCreate || $option['value'] !== EntryAction::Create->value,

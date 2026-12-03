@@ -9,6 +9,7 @@ use Shipard\Core\RecordAction\RecordActionDescriptor;
 use Shipard\Core\RecordAction\RecordActionInput;
 use Shipard\Core\RecordAction\RecordActionResult;
 use Shipard\Core\RecordAction\RecordActionValidationException;
+use Shipard\Module\Imports\Core\Maps\DecisionRefused;
 use Shipard\Module\Imports\Core\Maps\EntryAction;
 use Shipard\Module\Imports\Core\Maps\EntryState;
 
@@ -41,7 +42,11 @@ class SkipEntryAction extends ImportActionBase
         if ($entry === null) {
             throw RecordActionValidationException::form(self::text($context, 'entry.gone', 'The map entry no longer exists.'));
         }
-        $this->decisions($context)->skip($entry, $context->userId);
+        try {
+            $this->decisions($context)->skip($entry, $context->userId);
+        } catch (DecisionRefused $e) {
+            throw RecordActionValidationException::form($e->getMessage());
+        }
         return RecordActionResult::success(self::text($context, 'skip.done', 'The value will not be converted.'));
     }
 }

@@ -215,6 +215,10 @@ final class MapRefresher
         $existing = $this->store->entriesOf($mapId);
 
         $area = $this->plan->area($definition->areaId());
+        // V oblasti, kterou převod nestaví (ručně, výchozí Shipardu), se
+        // „založit“ nenavrhuje (D86).
+        $proposeCreate = $definition->proposeCreate
+            && ($area === null || $area->createsFromMap($this->areas->mode($area->id)));
         // O položkách oblasti rozhoduje první převáděný rok (etapa 3b):
         // obnova rozhodnutí zapisuje místo návrhu; zamčené oblasti je nechá.
         $derived = $area !== null && $area->decisions === PlanArea::DECISIONS_FIRST_YEAR;
@@ -263,7 +267,7 @@ final class MapRefresher
                 // Nová položka zamčené oblasti zůstává bez rozhodnutí.
                 $values += $decide !== null ? $decide($value->key) : ($entry === null ? Proposal::unmapped()->columns() : []);
             } elseif ($entry === null || !ProposalRules::isDecided($entry)) {
-                $values += $this->proposal($kind, $definition, $policy, $value, $values['create_values'] !== null)->columns();
+                $values += $this->proposal($kind, $definition, $policy, $value, $values['create_values'] !== null, $proposeCreate)->columns();
             }
 
             if ($entry === null) {
@@ -356,7 +360,15 @@ final class MapRefresher
         return $children === [] ? null : $children;
     }
 
-    private function proposal(string $kind, MapDefinition $definition, MapPolicy $policy, SourceValue $value, bool $hasCreateValues): Proposal
+    /** @param bool $proposeCreate mapa „založit“ navrhuje a způsob oblasti to dovoluje */
+    private function proposal(
+        string $kind,
+        MapDefinition $definition,
+        MapPolicy $policy,
+        SourceValue $value,
+        bool $hasCreateValues,
+        bool $proposeCreate,
+    ): Proposal
     {
         $used = $value->stats->usedInPeriod();
         $candidate = $value->sameCodeCandidate;
@@ -368,7 +380,7 @@ final class MapRefresher
 
         return ProposalRules::propose(
             $policy,
-            $definition->proposeCreate,
+            $proposeCreate,
             $used,
             $candidate,
             $exists,

@@ -50,9 +50,19 @@ enum AreaState: string
      *        data Shipardu a parametry podle způsobu (D84). Ve způsobu
      *        „ze zdroje“ je oblast vyrovnaná až s nimi; ve způsobu „výchozí
      *        Shipardu“ rozhodují samy
+     * @param int $mapPending položky mapy ve snímku, které v oblasti
+     *        plněné ručně nebo výchozími daty čekají na rozhodnutí (D86):
+     *        nerozhodnuté a ty se schváleným „založit“, které tam neplatí
      */
-    public static function of(AreaMode $mode, bool $locked, bool $hasMap, bool $stale, ?AreaDiff $diff, ?StandardPlan $standard = null): self
-    {
+    public static function of(
+        AreaMode $mode,
+        bool $locked,
+        bool $hasMap,
+        bool $stale,
+        ?AreaDiff $diff,
+        ?StandardPlan $standard = null,
+        int $mapPending = 0,
+    ): self {
         $filled = $standard === null || $standard->isSettled();
         if ($locked) {
             // Nové položky snímku (k rozhodnutí) zamčenou oblast neotevřou.
@@ -67,9 +77,15 @@ enum AreaState: string
         return match ($mode) {
             AreaMode::Undecided => self::Undecided,
             AreaMode::Skip => self::Ready,
-            AreaMode::Manual => $diff !== null && $diff->count(AreaDiffGroup::ToDecide) > 0 ? self::ToDecide : self::Ready,
+            AreaMode::Manual => $mapPending > 0 || ($diff !== null && $diff->count(AreaDiffGroup::ToDecide) > 0)
+                ? self::ToDecide
+                : self::Ready,
             // Nejdřív Převést, pak rozhodovat: návrh „stejný kód“ potřebuje doplněné řádky.
-            AreaMode::Standard => $filled ? self::Ready : self::ToConvert,
+            AreaMode::Standard => match (true) {
+                !$filled => self::ToConvert,
+                $mapPending > 0 => self::ToDecide,
+                default => self::Ready,
+            },
             AreaMode::Source => match (true) {
                 !$hasMap || $stale || $diff === null => self::Stale,
                 $diff->count(AreaDiffGroup::ToDecide) > 0 => self::ToDecide,

@@ -72,6 +72,10 @@ final readonly class PlanStatus
                 $stale = $map === null || $status->isStaleMap((int) $map['id']);
                 $diff = $mode === AreaMode::Source && $map !== null ? $reader->read($map, $kind, $area) : null;
                 $extra = $standard?->read($area, $mode);
+                // Oblast, kterou převod nestaví: položky mapy bez platného rozhodnutí (D86).
+                $pending = $map !== null && !$area->createsFromMap($mode)
+                    ? ($status->counts[(int) $map['id']] ?? null)?->toDecideWithoutCreate() ?? 0
+                    : 0;
                 $areas[] = new AreaStatus(
                     area: $area,
                     row: $row,
@@ -81,8 +85,9 @@ final readonly class PlanStatus
                     hasDefinition: isset($defined[$area->id]),
                     stale: $stale,
                     diff: $diff,
-                    state: AreaState::of($mode, $locked, $map !== null, $stale, $diff, $extra),
+                    state: AreaState::of($mode, $locked, $map !== null, $stale, $diff, $extra, $pending),
                     standard: $extra,
+                    mapPending: $pending,
                 );
             }
 

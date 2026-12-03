@@ -311,6 +311,15 @@ class AreaLocksTest extends ImportMapsTestCase
         $this->assertSame('Oblast Střediska se teď plní: Nepřevádí se.', $this->perform(AreaModeAction::class, $areas, self::CC, ['mode' => 'skip'])->message);
         $this->perform(AreaModeAction::class, $areas, self::BA, ['mode' => 'manual']);
         $this->assertFalse($this->planStatus()->isDone());
+        // Ručně plněná oblast s mapou: převod v ní nezakládá, hodnoty zdroje
+        // ale potřebují rozhodnutí — zmapovat, nebo nepřevádět (D86).
+        $this->assertSame('toDecide', $this->areaStates()[self::BA]);
+        $this->assertFalse($this->offered(LockAreaAction::class, $areas, self::BA));
+        $decisions = new EntryDecisions($this->db, $this->targets());
+        foreach ($this->entries(self::BA) as $entry) {
+            $decisions->skip($entry, self::USER);
+        }
+        $this->assertSame('ready', $this->areaStates()[self::BA]);
         $this->perform(LockAreaAction::class, $areas, self::CC);
         $this->perform(LockAreaAction::class, $areas, self::BA);
         $this->assertSame(['setup' => 'done', 'chart' => 'done', 'codebooks' => 'done'], $this->stepStates());

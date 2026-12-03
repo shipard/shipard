@@ -21,6 +21,7 @@ final readonly class MapCounts
      * @param int $absent položky, které v aktivním snímku chybí
      * @param array<string, int> $proposed druh návrhu → počet navržených položek
      * @param array<string, int> $pendingProposed totéž jen z položek ve snímku
+     * @param int $pendingCreate schválená „založit“ u položek ve snímku
      */
     public function __construct(
         public int $total = 0,
@@ -31,6 +32,7 @@ final readonly class MapCounts
         public array $proposed = [],
         public int $pendingUnmapped = 0,
         public array $pendingProposed = [],
+        public int $pendingCreate = 0,
     ) {
     }
 
@@ -41,7 +43,7 @@ final readonly class MapCounts
      */
     public static function fromRows(array $rows): self
     {
-        $total = $unmapped = $approved = $skipped = $absent = $pendingUnmapped = 0;
+        $total = $unmapped = $approved = $skipped = $absent = $pendingUnmapped = $pendingCreate = 0;
         $proposed = [];
         $pendingProposed = [];
         foreach ($rows as $row) {
@@ -57,6 +59,9 @@ final readonly class MapCounts
                         $skipped += $count;
                     } else {
                         $approved += $count;
+                        if ($present && (string) ($row['action'] ?? '') === EntryAction::Create->value) {
+                            $pendingCreate += $count;
+                        }
                     }
                     break;
                 case EntryState::Proposed->value:
@@ -73,7 +78,17 @@ final readonly class MapCounts
                     }
             }
         }
-        return new self($total, $unmapped, $approved, $skipped, $absent, $proposed, $pendingUnmapped, $pendingProposed);
+        return new self($total, $unmapped, $approved, $skipped, $absent, $proposed, $pendingUnmapped, $pendingProposed, $pendingCreate);
+    }
+
+    /**
+     * Kolik položek ve snímku čeká na rozhodnutí v oblasti, kterou převod
+     * nestaví (#185 D86): nerozhodnuté a ty se schváleným „založit“, které
+     * tam neplatí.
+     */
+    public function toDecideWithoutCreate(): int
+    {
+        return $this->pendingUnmapped + array_sum($this->pendingProposed) + $this->pendingCreate;
     }
 
     public function proposedTotal(): int

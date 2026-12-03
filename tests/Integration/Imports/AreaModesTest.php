@@ -74,7 +74,9 @@ class AreaModesTest extends ImportMapsTestCase
         // Jinou politiku, kterou mapě dal člověk, mění jen „nepřevádí se“.
         $this->db->updateWhere(MapStore::MAPS, ['policy' => 'same'], '[id] = %i', (int) $this->map(self::CC)['id']);
         $change = $this->areaModes()->change(self::CC, AreaMode::Manual, self::USER);
-        $this->assertSame([], $change->refreshedMaps);
+        // „Ručně“ cíl z mapy nestaví — mapa se obnoví bez návrhů „založit“ (D86).
+        $this->assertSame([$this->code->code() . ':' . self::CC], $change->refreshedMaps);
+        $this->assertNotContains('proposed/create/-/create', $this->decisions(self::CC));
         $this->assertSame('same', (string) $this->map(self::CC)['policy']);
         $this->areaModes()->change(self::CC, AreaMode::Skip, self::USER);
         $this->assertSame('skip', (string) $this->map(self::CC)['policy']);

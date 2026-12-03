@@ -10,11 +10,13 @@ use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Areas\AreaDiffItem;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaState;
+use Shipard\Module\Imports\Core\Areas\PlanArea;
 use Shipard\Module\Imports\Core\Areas\SettingsDiff;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardMissing;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardPlan;
 use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Connector\SettingProposal;
+use Shipard\Module\Imports\Core\Overview\MapCounts;
 
 /**
  * Dopočítané stavy oblastí a kroků plánu převodu (#185 D66, D67, task U4).
@@ -120,6 +122,64 @@ class AreaStateTest extends TestCase
             $this->assertSame(AreaState::ToDecide, AreaState::of(AreaMode::Source, false, true, false, self::diff(AreaDiffGroup::ToDecide), $standard), $name);
             $this->assertSame(AreaState::Stale, AreaState::of(AreaMode::Source, false, true, true, $settled, $standard), $name);
         }
+    }
+
+    /**
+     * Oblast, kterou převod nestaví (#185 D86): položky mapy bez platného
+     * rozhodnutí ji drží „k rozhodnutí“ — ve způsobu „výchozí Shipardu“ až
+     * po doplnění výchozích řádků, zamčenou oblast neotevřou.
+     */
+    public function testMapEntriesWithoutAValidDecisionKeepTheAreaToDecide(): void
+    {
+        $missing = new StandardPlan(['accountChart' => StandardMissing::ofKeys(['211000'])]);
+        $complete = new StandardPlan(['accountChart' => StandardMissing::none()]);
+
+        $this->assertSame(AreaState::ToDecide, AreaState::of(AreaMode::Manual, false, true, false, null, null, 3));
+        $this->assertSame(AreaState::Ready, AreaState::of(AreaMode::Manual, false, true, false, null, null, 0));
+        $this->assertSame(AreaState::ToDecide, AreaState::of(AreaMode::Standard, false, true, false, null, $complete, 1));
+        $this->assertSame(AreaState::Ready, AreaState::of(AreaMode::Standard, false, true, false, null, $complete, 0));
+        // Nejdřív Převést, pak rozhodovat — návrh „stejný kód“ potřebuje doplněné řádky.
+        $this->assertSame(AreaState::ToConvert, AreaState::of(AreaMode::Standard, false, true, false, null, $missing, 1));
+
+        // Zámek: nové hodnoty snímku oblast neotevřou.
+        $this->assertSame(AreaState::Done, AreaState::of(AreaMode::Manual, true, true, false, null, null, 3));
+        $this->assertSame(AreaState::Done, AreaState::of(AreaMode::Standard, true, true, false, null, $complete, 3));
+        $this->assertSame(AreaState::LockedToConvert, AreaState::of(AreaMode::Standard, true, true, false, null, $missing, 3));
+    }
+
+    public function testConversionBuildsTheTargetFromTheMapOnlyInSomeModes(): void
+    {
+        $area = new PlanArea('accounts', 'Accounts', 'economy_accounting_accounts', 'chart', standard: 'accountChart');
+        $derived = new PlanArea('fiscalYears', 'Fiscal years', 'economy_codebooks_fiscal_years', 'setup', decisions: PlanArea::DECISIONS_FIRST_YEAR);
+
+        foreach ([AreaMode::Source, AreaMode::Undecided, AreaMode::Skip] as $mode) {
+            $this->assertTrue($area->createsFromMap($mode), $mode->value);
+        }
+        foreach ([AreaMode::Manual, AreaMode::Standard] as $mode) {
+            $this->assertFalse($area->createsFromMap($mode), $mode->value);
+            // O položkách oblasti s odvozenými rozhodnutími člověk nerozhoduje — pravidlo se jí netýká.
+            $this->assertTrue($derived->createsFromMap($mode), $mode->value);
+        }
+    }
+
+    public function testEntriesToDecideWithoutCreateAreCountedFromTheSnapshotOnly(): void
+    {
+        $row = static fn (string $state, ?string $action, ?string $by, int $present, int $count): array
+            => ['state' => $state, 'action' => $action, 'proposed_by' => $by, 'present' => $present, 'cnt' => $count];
+        $counts = MapCounts::fromRows([
+            $row('unmapped', null, null, 1, 2),
+            $row('unmapped', null, null, 0, 8),
+            $row('proposed', 'map', 'sameCode', 1, 3),
+            $row('proposed', 'skip', 'unused', 0, 16),
+            $row('approved', 'create', 'create', 1, 4),
+            $row('approved', 'create', 'create', 0, 32),
+            $row('approved', 'map', 'user', 1, 64),
+            $row('approved', 'skip', 'user', 1, 128),
+        ]);
+
+        $this->assertSame(4, $counts->pendingCreate);
+        $this->assertSame(2 + 3 + 4, $counts->toDecideWithoutCreate());
+        $this->assertSame(0, (new MapCounts())->toDecideWithoutCreate());
     }
 
     public function testStandardPlanCountsEachMissingRowOnce(): void

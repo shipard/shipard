@@ -305,6 +305,8 @@ class StandardModeTest extends ImportMapsTestCase
         $this->prepare(null, null);
         $this->mode(self::ACC, AreaMode::Standard);
         $this->assertSame(AreaState::ToConvert, $this->state(self::ACC));
+        // Převod tu cíl nestaví — „založit“ se nenavrhuje (D86).
+        $this->assertSame([], array_filter($this->decisions(self::ACC), static fn (string $decision): bool => str_contains($decision, '/create/')));
 
         // Bez druhu osnovy: systémové účty a parametr ano, osnova ne — s nálezem.
         $plan = $this->convert(self::ACC, dryRun: true);
@@ -328,10 +330,21 @@ class StandardModeTest extends ImportMapsTestCase
             'Systémový účet testu',
             $this->db->fetchSingle('SELECT [name] FROM %n WHERE [number] = %s', self::ACCOUNTS, $this->account('261')),
         );
-        $this->assertSame(AreaState::Ready, $this->state(self::ACC));
 
-        // Po doplnění se mapa obnovila: účet zdroje se stejným číslem má návrh „stejný kód“.
+        // Po doplnění se mapa obnovila: účet zdroje se stejným číslem má návrh
+        // „stejný kód“, ostatní zůstávají bez návrhu — „založit“ tu není (D86).
         $this->assertSame('proposed/map/@501/sameCode', $this->decisions(self::ACC)['501']);
+        $this->assertSame('unmapped/-/-/-', $this->decisions(self::ACC)['518']);
+        // Hodnoty zdroje teď čekají na rozhodnutí: zmapovat, nebo nepřevádět.
+        $this->assertSame(AreaState::ToDecide, $this->state(self::ACC));
+        $this->approveProposals(self::ACC);
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config);
+        foreach ($this->entries(self::ACC) as $entry) {
+            if ((string) $entry['state'] !== 'approved') {
+                $decisions->skip($entry, self::USER);
+            }
+        }
+        $this->assertSame(AreaState::Ready, $this->state(self::ACC));
 
         // Druhý běh nic.
         $again = $this->convert(self::ACC);
@@ -427,7 +440,8 @@ class StandardModeTest extends ImportMapsTestCase
         }
         // Osnova 501 / 211 / 261 a systémový 799 (261 chtějí oba plniče — jeden řádek), jedna skupina saldokont.
         $this->assertSame([self::ACC => [4, 1], self::AREA_BALANCES => [1, 0]], array_intersect_key($results, [self::ACC => 1, self::AREA_BALANCES => 1]));
-        $this->assertSame(AreaState::Ready, $this->state(self::ACC));
+        // Účty mají mapu — po doplnění osnovy čekají hodnoty zdroje na rozhodnutí (D86).
+        $this->assertSame(AreaState::ToDecide, $this->state(self::ACC));
         $this->assertSame(AreaState::Ready, $this->state(self::AREA_BALANCES));
         $this->assertTrue($this->setting(self::SEED));
     }

@@ -61,6 +61,9 @@ final class EntryDecisions
         ];
 
         if ($action === EntryAction::Create) {
+            if (!$this->store->createsFromMap((int) ($entry['map'] ?? 0), $this->plan)) {
+                throw new DecisionRefused(self::notBuiltText($this->config));
+            }
             $problem = self::createProblem($entry);
             if ($problem !== null) {
                 throw new DecisionRefused(Texts::t($this->config, ...$problem));
@@ -112,6 +115,20 @@ final class EntryDecisions
         return Texts::t($config, 'entry.derived', 'The first converted year decides which years are converted (Initial setup).');
     }
 
+    /**
+     * Proč „založit“ nejde v oblasti, kterou převod nestaví (#185 D86) —
+     * jedna věta pro akce; formulář položky ji říká česky sám
+     * ({@see MapEntryDocument}).
+     */
+    public static function notBuiltText(?ConfigRuntime $config): string
+    {
+        return Texts::t(
+            $config,
+            'create.notBuilt',
+            'Nothing is created in an area filled manually or with the Shipard defaults — map the entry to an existing record, or do not convert it.',
+        );
+    }
+
     /** @param string $reason důvod z {@see MapStore::readOnlyReason()} */
     public static function readOnlyText(?ConfigRuntime $config, string $reason): string
     {
@@ -152,9 +169,10 @@ final class EntryDecisions
         $used = (int) ($entry['used_in_period'] ?? 0) === 1;
         $candidate = $entry['same_code_candidate'] ?? null;
         $candidate = is_string($candidate) && $candidate !== '' ? $candidate : null;
+        $proposeUnused = $definition?->proposeUnused ?? true;
         // Řádek, který převodník založil z téže položky, kandidát není —
         // návrh „převést na vlastní řádek“ by Převést vzápětí archivovalo.
-        $exists = $policy->proposes() && $used && $candidate !== null
+        $exists = $policy->proposes() && ($used || !$proposeUnused) && $candidate !== null
             && $this->targets->candidateExists(
                 (string) $map['target_table'],
                 $candidate,
@@ -164,11 +182,13 @@ final class EntryDecisions
 
         $proposal = ProposalRules::propose(
             $policy,
-            $definition?->proposeCreate ?? false,
+            // V oblasti, kterou převod nestaví, se „založit“ nenavrhuje (D86).
+            ($definition?->proposeCreate ?? false) && $this->store->createsFromMap((int) $map['id'], $this->plan),
             $used,
             $candidate,
             $exists,
             is_array($entry['create_values'] ?? null) && $entry['create_values'] !== [],
+            $proposeUnused,
         );
         $this->store->updateEntry((int) $entry['id'], $proposal->columns());
         return $proposal;

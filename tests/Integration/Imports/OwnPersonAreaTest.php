@@ -358,7 +358,12 @@ class OwnPersonAreaTest extends ImportMapsTestCase
         $this->areaModes()->change(self::OWN, AreaMode::Manual, self::USER);
         $this->assertNull($this->area(self::OWN)['convert_findings']);
         $this->assertSame([], $this->notices());
+        // „Ručně“ vrátilo schválené „založit“ (D86) — zpět ze zdroje je to znovu návrh.
+        $this->assertSame(['O' => 'unmapped/-/-/-'], $this->decisions(self::OWN));
         $this->areaModes()->change(self::OWN, AreaMode::Source, self::USER);
+        $this->assertSame(['O' => 'proposed/create/-/create'], $this->decisions(self::OWN));
+        $this->assertSame('toDecide', $this->state());
+        $this->approveProposals();
         $this->assertSame('toConvert', $this->state());
         $this->assertSame('0', $this->findingsOnSteps());
 

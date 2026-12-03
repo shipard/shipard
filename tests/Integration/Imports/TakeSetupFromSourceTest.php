@@ -177,6 +177,8 @@ class TakeSetupFromSourceTest extends ImportMapsTestCase
         $this->releaseOwnPerson();
         $this->openParameters();
         $this->openAreas(self::AREA_OWN_PERSON, self::AREA_VAT_REGISTRATIONS);
+        // Oblasti byly z přípravy testu „ručně“ — návrhy „založit“ dá až obnova map (D86).
+        $this->refresher()->refresh($this->code);
         $undecided = 'undecided/undecided';
         $this->assertSame(
             [self::AREA_PARAMETERS => $undecided, self::FY => $undecided, self::AREA_OWN_PERSON => $undecided, self::AREA_VAT_REGISTRATIONS => $undecided],
@@ -271,6 +273,8 @@ class TakeSetupFromSourceTest extends ImportMapsTestCase
         // Oblast, která způsob už má, akce nemění — ani neschvaluje návrhy její mapy.
         $this->openAreas(self::FY, self::AREA_VAT_REGISTRATIONS);
         $this->areaModes()->change(self::AREA_VAT_REGISTRATIONS, AreaMode::Source, self::USER);
+        // Registrace byly z přípravy testu „ručně“ — návrhy „založit“ dá až obnova map (D86).
+        $this->refresher()->refresh($this->code);
         $result = $this->action()->execute(RawRegistry::SOURCES, $this->source(), new RecordActionInput([]), $this->context(true));
         $this->assertStringStartsWith('Ze zdroje se plní: Fiskální roky. Fiskální roky:', $result->message);
         $this->assertSame(

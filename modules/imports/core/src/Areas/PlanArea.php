@@ -121,6 +121,18 @@ final readonly class PlanArea
         return $this->modeParameters[$mode->value] ?? [];
     }
 
+    /**
+     * Staví cíl oblasti v daném způsobu **převod z položek mapy**? Ve
+     * způsobech „ručně“ a „výchozí Shipardu“ ne (#185 D86): mapa tam jen
+     * převádí hodnoty zdroje na záznamy, které v cíli už jsou — „založit“
+     * se nenavrhuje ani neschvaluje. Oblast s odvozenými rozhodnutími je
+     * výjimka: o jejích položkách člověk nerozhoduje.
+     */
+    public function createsFromMap(AreaMode $mode): bool
+    {
+        return $this->hasDerivedDecisions() || !in_array($mode, [AreaMode::Manual, AreaMode::Standard], true);
+    }
+
     /** Rozhodnutí položek neschvaluje člověk — jdou jen číst. */
     public function hasDerivedDecisions(): bool
     {
