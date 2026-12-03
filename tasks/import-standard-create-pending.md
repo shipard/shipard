@@ -1,6 +1,6 @@
 # Task: Převod — vlastní záznamy k výchozím datům a akce Rozhodnout položky (D91)
 
-**Stav:** naplánováno — #185 D91 (etapa 3d, nálezy z ověření)
+**Stav:** částečně — implementováno 2026-12-03 (#185 D91, etapa 3d, nálezy z ověření), ověřeno testy nad volným zdrojem dat s konektorem `testSystem` (`vlm9-y…`); zbývá ověření na dev serveru se zdrojem `54dw-o…` (člověk)
 
 **Issue:** #185 (D84, D86, D89, D91; komentář „Etapa 3d hotová (D84–D90) a D91“)
 
@@ -191,10 +191,55 @@ Dělá člověk se zdrojem `54dw-o…` (`realCopy`):
 
 ## Hotovo když
 
-- [ ] „založit“ jde ve způsobu „výchozí Shipardu“ schválit a Převést
+- [x] „založit“ jde ve způsobu „výchozí Shipardu“ schválit a Převést
   záznam založí s původem
-- [ ] vstup do způsobu vrací jen „založit“ s klíčem výchozích dat
-- [ ] D89 nevidí řádky schválených „založit“
-- [ ] akce Rozhodnout položky v detailu oblasti a v Dalším kroku
-- [ ] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
+- [x] vstup do způsobu vrací jen „založit“ s klíčem výchozích dat
+- [x] D89 nevidí řádky schválených „založit“
+- [x] akce Rozhodnout položky v detailu oblasti a v Dalším kroku
+- [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
 - [ ] ověření na dev serveru (člověk)
+
+## Odchylky od zadání (implementace 2026-12-03)
+
+- **Zrušené „založit“ po Převést je `mismatch`** (U2 × U4, potvrzeno
+  v chatu). Položka přepnutá ze „založit“ na zmapovat nebo nepřevádět
+  nechá v cíli řádek s původem, který oblasti už nepatří — podle U4 jsou
+  to data z jiného způsobu a srovná je Začít znovu. Archivace ve způsobu
+  „výchozí Shipardu“ tak zbývá jen pro schválené „založit“ položky, která
+  zmizela ze snímku. S řádky `mismatch` se plán převodu oblasti nečte.
+- **Klíče výchozích dat = jen vlastní plnič oblasti** (U3, potvrzeno
+  v chatu). Plniče `ensure` (systémové účty) se neptá: běží až po plánu
+  z mapy, takže „založit“ na jejich klíč konflikt nedá — účet ze zdroje má
+  před systémovým přednost jako ve způsobu „ze zdroje“.
+- **Klíče jako volitelné rozhraní** (U3). Místo nové povinné metody
+  `StandardFill::keys()` má plnič volitelné rozhraní
+  `Standard\StandardKeys` — dnes jen `AccountChartFill` (nad novou
+  `AccountChartProvisioner::numbers()`). Plnič, který nikdy není vlastním
+  plničem oblasti s mapou, by vracel seznam, který nic neznamená. Čte je
+  `StandardReader::keysOf(PlanArea)`.
+- **Neaktuální mapa způsob „výchozí Shipardu“ nezastaví** (U2). Plán
+  z mapy se počítá z položek, jak jsou; stav `stale` zůstává jen způsobu
+  „ze zdroje“ (jako před D91).
+- **Zamčená oblast „výchozí Shipardu“ hlásí nové hodnoty snímku** (U2) —
+  důsledek toho, že má plán z mapy (`AreaStatus::hasNewValues()`).
+- **Pravidlo „čeká na rozhodnutí“ jako třída** (U5). `Maps\PendingEntries`
+  je predikát (počty `MapCounts::toDecide(bool)`, skupina `ToDecide` plánu)
+  i podmínka SQL filtru; `MapCounts::toDecideWithoutCreate()` zanikla.
+  Filtr navíc vynechává mapy s politikou `skip` — do rozhodnutí se
+  nepočítají.
+- **Rozhodnout položky je hlavní akcí jen ve stavu „K rozhodnutí“** (U5).
+  U zamčené oblasti (položky jdou jen číst) a u výchozích dat před
+  doplněním řádků (nejdřív Převést) je akce vedlejší. Na zdroji převodu
+  zůstává Otevřít oblast jako druhé tlačítko.
+- **Tab Kroky beze změny** (U5). Tabulka obsahu umí jednu akci na řádek
+  a ta vede na oblast.
+- **Třetí text upozornění** (U5). Ve způsobu „výchozí Shipardu“ po
+  doplnění řádků říká detail oblasti, že položku jde i založit
+  (`area.standardPending`); nápověda dialogu Způsob (`mode.standard`)
+  mluví o vlastním záznamu navíc.
+- **Testy, které počítaly se starým vstupem do způsobu** (`AreaLocksTest`,
+  `RestartJobTest`, `StandardModeTest`): přechod ze „ze zdroje“ na
+  „výchozí Shipardu“ už nedává `mismatch` u všech převedených účtů, jen
+  u těch s klíčem výchozích dat. „Začít znovu“ v testu zastupuje smazání
+  rozvrhu a Převést nad zamčenou oblastí (`StandardModeTest`), celou
+  úlohu `restart` s vlastními účty kryje `RestartJobTest`.

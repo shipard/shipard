@@ -48,7 +48,8 @@ převodem.
 
 **Založí se znovu samo:** záznamy oblastí plněných **Ze zdroje** — podle
 rozhodnutí v mapách — a výchozí data oblastí plněných způsobem **Výchozí
-Shipardu** (výchozí účtový rozvrh, saldokonta) i systémové účty, krok za
+Shipardu** (výchozí účtový rozvrh, saldokonta) i s vlastními záznamy,
+kterým jsi v mapě zvolil **Založit v cíli**, a systémové účty, krok za
 krokem, i v oblastech označených jako **Hotovo**. Je to totéž, co dělá
 akce **Převést vše**; odemykat kvůli tomu nic nemusíš.
 
@@ -103,7 +104,9 @@ jen tu, která hlásí konflikt. Viz
 na záznam, který převod nezaložil (středisko nebo účet, který jsi založil
 ručně), svůj cíl ztratila — seznam **Položky map** ho ukáže červeně. Takový
 záznam sám znovu nevznikne: založ ho, nebo položce vyber jiný cíl. Totéž
-platí pro oblasti plněné **Ručně**.
+platí pro oblasti plněné **Ručně**. Vlastní účet k výchozí osnově proto
+nezakládej ručně — ve způsobu **Výchozí Shipardu** dej jeho položce
+**Založit v cíli** a převod ho postaví znovu sám.
 
 **Další krok říká „spustit Začít znovu ještě jednou“.** Akce se nedokončila
 — selhala, nebo její proces zmizel (stav **Přerušeno**, například při

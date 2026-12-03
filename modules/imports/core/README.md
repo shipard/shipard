@@ -207,9 +207,11 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Areas\ConversionPlan`, `PlanStep`, `PlanArea`, `PlanChild`, `ConversionPlanRules` | **Plán převodu** — jediné čtení cfgItemu `imports.core.conversionPlan`, kroky s oblastmi, závislé tabulky oblasti (`children`), kdo rozhoduje o položkách (`decisions`) a jejich pravidla |
 | `Connector\SourceChildrenRules` | Kontrakt závislých záznamů hodnoty (`SourceValue::$createChildren`) proti plánu a definicím tabulek |
 | `Areas\AreaStore`, `AreasProvisioner` | Jediný zápis `imports_core_areas` — způsob, zámek, návrhy způsobu od zdroje (`setModeProposals()`) a nálezy posledního Převést (`setConvertFindings()`); řádky oblastí podle plánu při `ds-upgrade` |
-| `Areas\AreaMode`, `AreaModes`, `AreaModeRules` | Způsob plnění oblasti (ze zdroje / ručně / výchozí Shipardu / nepřevádí se); `skip` drží politiku mapy a obnoví ji; způsob, ve kterém převod z mapy nestaví („ručně“, „výchozí Shipardu“), vrací schválená „založit“ (D86) |
+| `Areas\AreaMode`, `AreaModes`, `AreaModeRules` | Způsob plnění oblasti (ze zdroje / ručně / výchozí Shipardu / nepřevádí se); `skip` drží politiku mapy a obnoví ji; vstup do způsobu „ručně“ vrací všechna schválená „založit“ (D86), vstup do „výchozí Shipardu“ jen ta s klíčem výchozích dat (D91) |
 | `Areas\Standard\StandardFill`, `StandardFills`, `AccountChartFill`, `SystemAccountsFill`, `BalancesFill`, `StandardContext`, `StandardMissing` | **Plniče výchozích dat Shipardu** (D84) — registr `id` → plnič nad provisionery modulů (`missing()` z jejich `plan()`, `fill()` z `provision()`); řádky bez původu, existující nemění |
-| `Areas\Standard\StandardPlan`, `StandardReader` | Co oblasti chybí mimo mapu: výchozí řádky plničů ve způsobu oblasti a parametry `modeParameters` proti nastavení |
+| `Areas\Standard\StandardPlan`, `StandardReader` | Co oblasti chybí mimo mapu: výchozí řádky plničů ve způsobu oblasti a parametry `modeParameters` proti nastavení; `keysOf()` = klíče výchozích dat vlastního plniče oblasti |
+| `Areas\Standard\StandardKeys` | Volitelné rozhraní plniče (D91): všechny klíče, které výchozí data mají — má ho `AccountChartFill` |
+| `Maps\PendingEntries` | **Která položka čeká na rozhodnutí** — jedno pravidlo jako predikát (stav oblasti) i podmínka SQL (filtr „K rozhodnutí“ agendy Položky map) |
 | `Areas\AreaReset`, `AreaResetRules`, `Actions\ResetAreaAction` | **Reset oblasti** (D88) — oblast a zamčené oblasti navazujících kroků zpět na „nerozhodnuto“ a odemčené, v jedné transakci; rozhodnutí map a data nemění |
 | `Areas\AreaDiff`, `AreaDiffReader`, `AreaDiffGroup`, `AreaDiffItem` | **Plán převodu oblasti** — čistý výpočet skupin (k rozhodnutí, založit, aktualizovat, archivovat, obnovit, konflikt, blokováno a závislé řádky: založit, aktualizovat, chybí ve zdroji) nad položkami mapy a řádky cíle spárovanými podle původu |
 | `Areas\PlanStatus`, `AreaStatus`, `StepStatus`, `AreaState`, `StepState`, `AreaFocus` | Dopočítaný stav oblastí a kroků jednoho zdroje; oblast, na které převod stojí |
@@ -288,12 +290,22 @@ co z výchozích dat chybí (řádky bez původu). Krok Účetní rozvrh má obl
 **Parametry osnovy** (druh osnovy), **Účty** (ze zdroje = rozvrh starého
 systému, výchozí Shipardu = výchozí osnova druhu; systémové účty doplní
 obojí a způsob nastaví `economy.accountChartSeed`) a **Saldokonta** (zdroj
-je neplní — výchozí, nebo ručně). V oblasti plněné ručně nebo výchozími
-daty se z mapy **nezakládá** (D86): mapa jen převádí staré hodnoty na
-záznamy v cíli. **Reset oblasti** vrátí oblast i hotové oblasti
+je neplní — výchozí, nebo ručně). V oblasti plněné ručně se z mapy
+**nezakládá** (D86): mapa jen převádí staré hodnoty na záznamy v cíli.
+Ve způsobu Výchozí Shipardu jde položce mapy **schválit „založit“**
+(D91) — vlastní záznam navíc k výchozím datům (analytický účet mimo
+výchozí osnovu): Převést ho založí s původem po výchozích řádcích, takže
+přežije Začít znovu; návrh „založit“ se tam nedělá a „založit“ na klíč
+výchozích dat je konflikt. **Reset oblasti** vrátí oblast i hotové oblasti
 navazujících kroků na „nerozhodnuto“. Oblast, která se ze zdroje neplní
 a má záznamy převedené z mapy, je ve stavu **Data z jiného způsobu**
-(`mismatch`) — Převést ani Hotovo nejdou, srovná ji Začít znovu.
+(`mismatch`) — Převést ani Hotovo nejdou, srovná ji Začít znovu; ve
+způsobu Výchozí Shipardu se nepočítají řádky schválených „založit“.
+
+**Rozhodnout položky** (D91). Detail oblasti s položkami mapy, které
+čekají na rozhodnutí, má první akci **Rozhodnout položky (N)** — otevře
+Položky map s filtrem mapy a „K rozhodnutí“. Tamtéž vede hlavní tlačítko
+zdroje převodu, když Další krok radí rozhodnout položky.
 
 **Parametry zdroje dat** (etapa 3c-1, D73). První oblast kroku Úvodní
 nastavení nemá tabulku ani mapu: nese parametry vrstvy C

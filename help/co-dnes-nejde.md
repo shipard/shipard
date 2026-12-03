@@ -351,11 +351,16 @@ výchozí osnovy v kroku **Účetní rozvrh**.
 která už má záznamy z původního systému, přepneš na **Výchozí Shipardu**,
 **Ručně** nebo **Nepřevádí se**, převod je nesmaže — oblast má stav
 **Data z jiného způsobu** a do dat se změna promítne až akcí **Začít
-znovu**, která smaže všechna data zdroje dat.
+znovu**, která smaže všechna data zdroje dat. Totéž platí ve způsobu
+**Výchozí Shipardu** pro vlastní účet, kterému **Založit v cíli** po
+převedení zrušíš.
 
-**V oblasti plněné ručně nebo výchozími daty se z mapy nezakládá.**
-Staré účty k výchozí osnově nepřidáš volbou **Založit v cíli** — účet,
-který výchozí osnova nemá, založ sám a položku na něj zmapuj.
+**V oblasti plněné ručně se z mapy nezakládá.** Volba **Založit v cíli**
+tam není — záznam založ sám a položku na něj zmapuj. Ve způsobu **Výchozí
+Shipardu** jde **Založit v cíli** zvolit (vlastní účet navíc k výchozí
+osnově), Shipard ho ale sám nenavrhuje a hromadně ho zvolit nejde —
+položku po položce. Účtu, jehož číslo výchozí osnova má, tak vlastní
+podobu z původního systému nedáš: **Převést** ohlásí konflikt.
 
 **Saldokonta se z původního systému nepřevádějí.** Oblast **Saldokonta**
 jde naplnit jen výchozími saldokonty Shipardu, nebo ručně.
@@ -410,8 +415,8 @@ oblastí plněných ze zdroje podle nich na konci samo znovu založí (viz
 [Začít převod znovu](import-dat/zacit-znovu.md)). Záznamy, které jsi
 založil ručně, a cíle, na které položky map jen ukazovaly, zpátky
 nevzniknou; seznam **Položky map** takový cíl ukazuje červeně. Výchozí
-účty a saldokonta se doplní znovu jen v oblastech plněných způsobem
-**Výchozí Shipardu**. Zdroj dat po akci nemá jednotky, druhy položek ani
+účty a saldokonta — a k nim vlastní záznamy z voleb **Založit v cíli** —
+se doplní znovu jen v oblastech plněných způsobem **Výchozí Shipardu**. Zdroj dat po akci nemá jednotky, druhy položek ani
 číselné řady; jejich založení převodem přijde později. Převod se nedá
 z aplikace ani ukončit — režim převodu zapíná a vypíná správce serveru.
 
