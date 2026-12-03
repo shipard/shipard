@@ -359,7 +359,7 @@ class OwnPersonAreaTest extends ImportMapsTestCase
         $this->assertNull($this->area(self::OWN)['convert_findings']);
         // „Ručně“ vrátilo schválené „založit“ (D86) — položka čeká na zmapování na existující firmu.
         $this->assertSame(
-            ['Položky mapy čekají na rozhodnutí (1). V této oblasti se z mapy nezakládá — každou položku zmapuj na existující záznam, nebo ji nepřeváděj.'],
+            ['Položky mapy čekají na rozhodnutí (1). V této oblasti se z mapy nezakládá — každou položku zmapuj na existující záznam, nebo ji nepřeváděj. Akce Rozhodnout položky je ukáže.'],
             $this->notices(),
         );
         // Zpět ze zdroje je to znovu návrh.

@@ -17,8 +17,6 @@ use Shipard\Module\Imports\Core\Raw\RawRegistry;
  */
 class MapsViewer extends ImportsViewerBase
 {
-    public const string ENTRIES_VIEWER = 'imports.core.mapEntries';
-
     private const string SELECT = 'SELECT m.*, s.`code` AS `source_code`, s.`name` AS `source_name`,'
         . ' s.`source_kind`, s.`convert_from`,'
         . ' (SELECT COUNT(*) FROM `' . MapStore::ENTRIES . '` e WHERE e.`map` = m.`id`) AS `cnt_total`,'

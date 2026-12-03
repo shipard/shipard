@@ -192,11 +192,12 @@ final class MapStore
     }
 
     /**
-     * Oblast plánu, které mapa patří, a její způsob.
+     * Oblast plánu, které mapa patří, a její způsob. Mapa bez oblasti
+     * v plánu dává `null`.
      *
      * @return array{0: PlanArea|null, 1: AreaMode}
      */
-    private function areaOf(int $mapId, ConversionPlan $plan): array
+    public function areaOf(int $mapId, ConversionPlan $plan): array
     {
         $row = $this->db->fetchRow(
             'SELECT m.[area], a.[mode] FROM [' . self::MAPS . '] m'

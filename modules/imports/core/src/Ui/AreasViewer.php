@@ -38,8 +38,6 @@ use Shipard\Module\Imports\Core\Maps\EntryDecisions;
  */
 class AreasViewer extends ImportsViewerBase
 {
-    public const string ENTRIES_VIEWER = 'imports.core.mapEntries';
-
     /** Kolik řádků každé skupiny plánu převodu detail vypíše. */
     public const int ROWS_SHOWN = 20;
     /** Kolik nálezů posledního běhu Převést se v upozornění vypíše slovy. */
@@ -209,11 +207,14 @@ class AreasViewer extends ImportsViewerBase
     /** Položky mapy oblasti — tam se rozhoduje. */
     protected function detailActions(array $record): array
     {
-        $map = $this->areaStatus((string) $record['area'])?->map;
+        $status = $this->areaStatus((string) $record['area']);
+        $map = $status?->map;
         if ($map === null) {
             return [];
         }
-        return [[
+        // Rozhodnout položky jen s nenulovým počtem — první; celá mapa zůstává druhá.
+        $decide = $this->decideEntriesAction($status);
+        return [...($decide === null ? [] : [$decide]), [
             'id'      => 'openEntries',
             'label'   => $this->text('action.openEntries', 'Open entries'),
             'kind'    => 'open_viewer',
@@ -330,17 +331,17 @@ class AreasViewer extends ImportsViewerBase
             $notices[] = ['type' => 'notice', 'tone' => 'info', 'text' => match (true) {
                 $status->state === AreaState::ToConvert => $this->text(
                     'area.mapPendingAfterConvert',
-                    'Entries of the map wait for a decision ({count}) — run Convert first: the proposals to map them come with the default rows.',
+                    'Entries of the map wait for a decision ({count}) — run Convert first: the proposals to map them come with the default rows. The action Decide entries shows them then.',
                     $count,
                 ),
                 $status->mode === AreaMode::Standard => $this->text(
                     'area.standardPending',
-                    'Entries of the map wait for a decision ({count}) — map each entry to an existing record, do not convert it, or approve creating it as a record of its own on top of the defaults.',
+                    'Entries of the map wait for a decision ({count}) — map each entry to an existing record, do not convert it, or approve creating it as a record of its own on top of the defaults. The action Decide entries shows them.',
                     $count,
                 ),
                 default => $this->text(
                     'area.mapPending',
-                    'Entries of the map wait for a decision ({count}). Nothing is created from the map in this area — map each entry to an existing record, or do not convert it.',
+                    'Entries of the map wait for a decision ({count}). Nothing is created from the map in this area — map each entry to an existing record, or do not convert it. The action Decide entries shows them.',
                     $count,
                 ),
             }];

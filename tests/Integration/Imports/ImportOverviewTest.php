@@ -430,9 +430,13 @@ class ImportOverviewTest extends ImportMapsTestCase
             array_column($this->blocks($plan, 'heading'), 'text'),
         );
         $this->assertCount(6, $this->block($plan, 'table')['rows']);
-        // Rozhoduje se v položkách mapy oblasti.
+        // Rozhoduje se v položkách mapy oblasti — první akce ukáže jen ty, které čekají (D91).
+        $mapFilter = ['map' => (string) (int) $this->map(self::AC)['id']];
         $this->assertSame(
-            [['openEntries', ['viewerId' => 'imports.core.mapEntries', 'filters' => ['map' => (string) (int) $this->map(self::AC)['id']]]]],
+            [
+                ['decideEntries', ['viewerId' => 'imports.core.mapEntries', 'filters' => $mapFilter + ['pending' => '1']]],
+                ['openEntries', ['viewerId' => 'imports.core.mapEntries', 'filters' => $mapFilter]],
+            ],
             array_map(static fn (array $action): array => [$action['id'], $action['target']], $detail['actions']),
         );
 

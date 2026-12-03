@@ -36,6 +36,8 @@ use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Ui\AreasViewer;
+use Shipard\Module\Imports\Core\Ui\MapEntriesViewer;
+use Shipard\Module\Imports\Core\Ui\MapEntryForm;
 use Shipard\Module\Imports\Core\Ui\SourcesViewer;
 
 /**
@@ -544,6 +546,170 @@ class StandardModeTest extends ImportMapsTestCase
         $this->assertSame([AreaState::Mismatch, 1], [$status?->state, $status?->lineageRows]);
     }
 
+    // ── Rozhodnout položky (D91) ────────────────────────────────────────────
+
+    /**
+     * Položky mapy účtů podle filtru „K rozhodnutí“ agendy Položky map.
+     *
+     * @return list<string> čísla účtů bez prefixu testu
+     */
+    private function pendingEntries(string $pending = '1'): array
+    {
+        $viewer = new MapEntriesViewer($this->db, MapStore::ENTRIES);
+        $viewer->setConfig($this->config);
+        $viewer->setDsConfig($this->dsConfig);
+        $viewer->setLanguage('cs');
+        $viewer->setTables($this->tables);
+        $this->assertContains('pending', array_column($viewer->getFilters(), 'id'));
+        $rows = $viewer->selectRows(null, [
+            ['id' => 'map', 'value' => (string) (int) $this->map(self::ACC)['id']],
+            ['id' => 'pending', 'value' => $pending],
+        ], 0);
+        $keys = array_map(fn (array $row): string => str_replace($this->prefix, '', (string) $row['source_key']), $rows);
+        sort($keys);
+        return $keys;
+    }
+
+    /** Kolik položek mapy účtů počítá stav oblasti jako „k rozhodnutí“. */
+    private function countedToDecide(): int
+    {
+        $status = $this->converter()->status($this->source())->area(self::ACC);
+        return (int) $status?->toDecide() + (int) $status?->mapPending;
+    }
+
+    /**
+     * @param array<string, mixed> $detail
+     * @return list<array{0: string, 1: string, 2: string}> akce detailu: id, popisek, varianta (jen akce vieweru)
+     */
+    private static function viewerActions(array $detail): array
+    {
+        return array_values(array_map(
+            static fn (array $action): array => [(string) $action['id'], (string) $action['label'], (string) ($action['variant'] ?? '')],
+            array_filter($detail['actions'] ?? [], static fn (array $action): bool => ($action['kind'] ?? '') === 'open_viewer'),
+        ));
+    }
+
+    public function testDecideEntriesShowsExactlyTheEntriesTheAreaCounts(): void
+    {
+        $this->prepare('default', null);
+        $all = ['221', '321', '395', '501', '518', '799'];
+
+        // Ze zdroje: na schválení čekají všechny návrhy.
+        $this->mode(self::ACC, AreaMode::Source);
+        $filters = ['map' => (string) (int) $this->map(self::ACC)['id'], 'pending' => '1'];
+        $this->assertSame([6, $all], [$this->countedToDecide(), $this->pendingEntries()]);
+        $this->assertSame([], $this->pendingEntries('0'));
+        $detail = $this->areaDetail(self::ACC);
+        $this->assertSame(
+            [['decideEntries', 'Rozhodnout položky (6)', 'primary'], ['openEntries', 'Otevřít položky', 'secondary']],
+            self::viewerActions($detail),
+        );
+        $this->assertSame(['viewerId' => 'imports.core.mapEntries', 'filters' => $filters], $detail['actions'][0]['target']);
+        // Další krok na zdroji převodu míří rovnou na položky; oblast zůstává druhou akcí.
+        $source = $this->sourceDetail();
+        $this->assertSame(
+            [['decideEntries', 'Rozhodnout položky (6)', 'primary'], ['openArea', 'Otevřít oblast Účty', 'secondary']],
+            self::viewerActions($source),
+        );
+        $this->assertSame(['viewerId' => 'imports.core.mapEntries', 'filters' => $filters], $source['actions'][0]['target']);
+        $step = self::blocks($source, 'overview')[0];
+        $this->assertSame(
+            ['Další krok: Účetní rozvrh — Účty: rozhodnout položky (6)', 'Položky mapy oblasti čekají na rozhodnutí. Tlačítko Rozhodnout položky je ukáže — schval návrhy, nebo vyber cíl či Nepřevádět.'],
+            [$step['title'], $step['text']],
+        );
+
+        // Rozhodnuto: akce Rozhodnout položky není, tlačítko zdroje vede na oblast.
+        $this->approveProposals(self::ACC);
+        $this->assertSame([0, []], [$this->countedToDecide(), $this->pendingEntries()]);
+        $this->assertSame($all, $this->pendingEntries('0'));
+        $this->assertSame([['openEntries', 'Otevřít položky', 'secondary']], self::viewerActions($this->areaDetail(self::ACC)));
+        $this->assertSame([['openArea', 'Otevřít oblast Účty', 'primary']], self::viewerActions($this->sourceDetail()));
+
+        // Ručně: schválená „založit“ se vrátila; i „založit“ schválené mimo změnu způsobu tu čeká (D86).
+        $this->mode(self::ACC, AreaMode::Manual);
+        $this->store->updateEntry((int) $this->entries(self::ACC)['518']['id'], ['state' => 'approved', 'action' => 'create']);
+        $manual = ['221', '321', '501', '518'];
+        $this->assertSame([4, $manual], [$this->countedToDecide(), $this->pendingEntries()]);
+        $this->assertSame(['395', '799'], $this->pendingEntries('0'));
+        $this->assertSame('Rozhodnout položky (4)', self::viewerActions($this->areaDetail(self::ACC))[0][1]);
+
+        // Výchozí Shipardu: schválené „založit“ je rozhodnuté (D91). Dokud chybí výchozí
+        // řádky, oblast stojí na Převést — Rozhodnout položky není hlavní akcí.
+        $this->mode(self::ACC, AreaMode::Standard);
+        $standard = ['221', '321', '501'];
+        $this->assertSame([AreaState::ToConvert, 3, $standard], [$this->state(self::ACC), $this->countedToDecide(), $this->pendingEntries()]);
+        $this->assertSame(['decideEntries', 'Rozhodnout položky (3)', 'secondary'], self::viewerActions($this->areaDetail(self::ACC))[0]);
+        $this->assertSame([['openArea', 'Otevřít oblast Účty', 'primary']], self::viewerActions($this->sourceDetail()));
+        // Po doplnění výchozích řádků oblast stojí na rozhodnutí.
+        $this->convert(self::ACC);
+        $this->assertSame([AreaState::ToDecide, 3, $standard], [$this->state(self::ACC), $this->countedToDecide(), $this->pendingEntries()]);
+        $this->assertSame(['decideEntries', 'Rozhodnout položky (3)', 'primary'], self::viewerActions($this->areaDetail(self::ACC))[0]);
+
+        // Zamčená oblast: nové hodnoty snímku jdou jen číst — akce není hlavní.
+        (new AreaStore($this->db))->setLocked(self::ACC, true, self::USER);
+        $this->assertSame(['decideEntries', 'Rozhodnout položky (3)', 'secondary'], self::viewerActions($this->areaDetail(self::ACC))[0]);
+    }
+
+    public function testEntryFormOffersCreateAndTellsTheKeysOfTheDefaults(): void
+    {
+        $this->prepare('default', null);
+        $this->mode(self::ACC, AreaMode::Standard);
+        $this->convert(self::ACC);
+
+        $fills = $this->standardFills ??= $this->fills();
+        $form = function (string $number) use ($fills): array {
+            $form = new class (MapStore::ENTRIES, $this->connectors(), $fills) extends MapEntryForm {
+                public function __construct(string $table, private readonly ImportConnectors $registry, private readonly StandardFills $fills)
+                {
+                    parent::__construct($table);
+                }
+
+                protected function connectors(): ImportConnectors
+                {
+                    return $this->registry;
+                }
+
+                protected function standardFills(): ?StandardFills
+                {
+                    return $this->fills;
+                }
+            };
+            $form->setConfig($this->config);
+            $form->setDb($this->db);
+            $form->setDsConfig($this->dsConfig);
+            $form->setTableDef($this->tables[MapStore::ENTRIES]);
+            $form->setTables($this->tables);
+            $form->setLanguage('cs');
+            $elements = [];
+            $tabs = $form->buildFormDefinition($this->entries(self::ACC)[$number], false)->toArray()['tabs'];
+            array_walk_recursive(
+                $tabs,
+                static function (mixed $value, mixed $key) use (&$elements): void {
+                    if (is_string($value)) {
+                        $elements[] = $value;
+                    }
+                },
+            );
+            return $elements;
+        };
+        $hint = 'Výchozí data tento klíč mají — zmapuj ho.';
+
+        // Účet mimo výchozí osnovu: „založit“ v nabídce, bez nápovědy.
+        $own = $form('518');
+        $this->assertContains('create', $own);
+        $this->assertNotContains($hint, $own);
+        // Účet, který výchozí osnova má: „založit“ jde vybrat, formulář ale radí zmapovat.
+        $default = $form('501');
+        $this->assertContains('create', $default);
+        $this->assertContains($hint, $default);
+
+        // Ručně se „založit“ nenabízí vůbec.
+        $this->mode(self::ACC, AreaMode::Manual);
+        $manual = $form('518');
+        $this->assertNotContains('create', $manual);
+        $this->assertNotContains($hint, $manual);
+    }
+
     // ── Saldokonta ──────────────────────────────────────────────────────────
 
     public function testBalancesAreFilledByTheConvertAction(): void
@@ -722,7 +888,7 @@ class StandardModeTest extends ImportMapsTestCase
         // Přehled: výchozí data doplnit nejdou celá a položky mapy počkají na Převést.
         $this->assertSame(
             [
-                "Položky mapy čekají na rozhodnutí ({$pending}) — nejdřív spusť Převést: návrhy, na co je zmapovat, přijdou s výchozími řádky.",
+                "Položky mapy čekají na rozhodnutí ({$pending}) — nejdřív spusť Převést: návrhy, na co je zmapovat, přijdou s výchozími řádky. Pak je ukáže akce Rozhodnout položky.",
                 'Oblast má nálezy (1), které Převést nevyřeší — dokud trvají, nejde označit Hotovo. Podívej se do plánu převodu.',
             ],
             self::notices(self::blocks($detail, 'overview')),
@@ -763,7 +929,7 @@ class StandardModeTest extends ImportMapsTestCase
         $this->convert(self::ACC);
         $detail = $this->areaDetail(self::ACC);
         $this->assertSame(
-            ["Položky mapy čekají na rozhodnutí ({$pending}) — každou položku zmapuj na existující záznam, nepřeváděj, nebo jí schval založení vlastního záznamu navíc k výchozím datům."],
+            ["Položky mapy čekají na rozhodnutí ({$pending}) — každou položku zmapuj na existující záznam, nepřeváděj, nebo jí schval založení vlastního záznamu navíc k výchozím datům. Akce Rozhodnout položky je ukáže."],
             self::notices(self::blocks($detail, 'overview')),
         );
         $this->assertSame(['0', '0'], array_column(self::tableAfter(self::blocks($detail, 'plan'), 'Výchozí data Shipardu'), 'missing'));

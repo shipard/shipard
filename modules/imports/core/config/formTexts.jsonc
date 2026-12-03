@@ -69,6 +69,11 @@
             "name": "Fill in with the action Map to the target: pick a record of the target table or type its key with the at sign. Saving a change approves the entry.",
             "name:cs": "Vyplň u akce Převést na cíl: vyber záznam cílové tabulky, nebo napiš jeho klíč se zavináčem. Uložení změny položku schválí.",
             "name:en": "Fill in with the action Map to the target: pick a record of the target table or type its key with the at sign. Saving a change approves the entry."
+        },
+        "entry.defaultKeyHint": {
+            "name": "The Shipard defaults have this key — map the entry to it.",
+            "name:cs": "Výchozí data tento klíč mají — zmapuj ho.",
+            "name:en": "The Shipard defaults have this key — map the entry to it."
         }
     }
 }

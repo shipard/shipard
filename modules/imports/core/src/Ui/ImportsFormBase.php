@@ -6,6 +6,7 @@ namespace Shipard\Module\Imports\Core\Ui;
 
 use Shipard\Core\Form\EnumOptionsHelper;
 use Shipard\Core\Form\TableForm;
+use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Maps\TargetTables;
 
@@ -24,6 +25,12 @@ abstract class ImportsFormBase extends TableForm
     protected function connectors(): ImportConnectors
     {
         return ImportConnectors::fromConfig($this->config);
+    }
+
+    /** Plniče výchozích dat Shipardu; `null` = výchozí registr (test dává plniče nad vlastním seedem). */
+    protected function standardFills(): ?StandardFills
+    {
+        return null;
     }
 
     /**

@@ -164,18 +164,23 @@ class SourcesViewer extends ImportsViewerBase
     protected function detailActions(array $record): array
     {
         $status = $this->statusOf($record);
-        $focus = $this->planStatus($record, $status)?->focus();
+        $plan = $this->planStatus($record, $status);
+        $focus = $plan?->focus();
         if ($focus === null || $focus->recordId === null) {
             return [];
         }
-        if (!in_array($status->nextStep($focus), [NextStep::ChooseMode, NextStep::DecideArea, NextStep::ConvertArea, NextStep::LockArea], true)) {
+        $next = $status->nextStep($focus);
+        if (!in_array($next, [NextStep::ChooseMode, NextStep::DecideArea, NextStep::ConvertArea, NextStep::LockArea], true)) {
             return [];
         }
-        return [[
+        // Rozhodování položek mapy: rovnou k položkám, které čekají (D91). Oblast
+        // `settings` mapu nemá — její parametry se rozhodují v Nastavení.
+        $decide = $next === NextStep::DecideArea ? $this->decideEntriesAction($plan?->area($focus->areaId)) : null;
+        return [...($decide === null ? [] : [$decide]), [
             'id'      => 'openArea',
             'label'   => $this->text('action.openArea', 'Open the area {area}', ['area' => $focus->areaName]),
             'kind'    => 'open_viewer',
-            'variant' => 'primary',
+            'variant' => $decide === null ? 'primary' : 'secondary',
             'target'  => ['viewerId' => self::AREAS_VIEWER, 'recordId' => $focus->recordId],
         ]];
     }
@@ -411,7 +416,7 @@ class SourcesViewer extends ImportsViewerBase
                 'text'  => $this->text('nextStep.decideSettings.text', 'Parameters of the data source wait for a decision. Set them in Settings → Data source setup.'),
             ] : [
                 'title' => $this->text('nextStep.decideArea.title', 'Next step: {step} — {area}: decide the entries ({count})', $area + ['count' => $this->count((int) $focus?->toDecide)]),
-                'text'  => $this->text('nextStep.decideArea.text', 'Entries of the map of the area wait for a decision. Approve the proposals or choose the target or Do not convert in Map entries.'),
+                'text'  => $this->text('nextStep.decideArea.text', 'Entries of the map of the area wait for a decision. The button Decide entries shows them — approve the proposals, or choose the target or Do not convert.'),
             ],
             NextStep::ConvertArea => [
                 'title' => $this->text('nextStep.convertArea.title', 'Next step: {step} — {area}: Convert', $area),

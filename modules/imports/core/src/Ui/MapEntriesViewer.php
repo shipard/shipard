@@ -10,7 +10,9 @@ use Shipard\Module\Imports\Core\Connector\SourceStats;
 use Shipard\Module\Imports\Core\Maps\EntryAction;
 use Shipard\Module\Imports\Core\Maps\EntryProposer;
 use Shipard\Module\Imports\Core\Maps\EntryState;
+use Shipard\Module\Imports\Core\Maps\MapPolicy;
 use Shipard\Module\Imports\Core\Maps\MapStore;
+use Shipard\Module\Imports\Core\Maps\PendingEntries;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 
 /**
@@ -51,6 +53,10 @@ class MapEntriesViewer extends ImportsViewerBase
             } elseif ($id === 'used_in_period' || $id === 'present') {
                 $conditions[] = 'e.`' . $id . '` = %i';
                 $params[] = $value === '1' ? 1 : 0;
+            } elseif ($id === 'pending') {
+                [$pendingSql, $pendingParams] = $this->pendingCondition();
+                $conditions[] = $value === '1' ? $pendingSql : 'NOT ' . $pendingSql;
+                $params = array_merge($params, $pendingParams);
             }
         }
         if ($search !== null && $search !== '') {
@@ -70,6 +76,20 @@ class MapEntriesViewer extends ImportsViewerBase
         $sql .= ' LIMIT ' . $offset . ', ' . $limit;
 
         return $this->withTargetLabels($this->db->fetchAll($sql, ...$params));
+    }
+
+    /**
+     * Podmínka filtru „K rozhodnutí“ — položky, které počítá stav oblasti
+     * (akce Rozhodnout položky): pravidlo {@see PendingEntries}, mapy, kde
+     * schválené „založit“ neplatí, z evidence oblastí. Mapa, která se
+     * nepřevádí, rozhodnutí nepotřebuje.
+     *
+     * @return array{0: string, 1: list<mixed>}
+     */
+    private function pendingCondition(): array
+    {
+        [$sql, $params] = PendingEntries::condition('e', (new MapStore($this->db))->mapsWithoutCreate($this->plan()));
+        return ['(' . $sql . ' AND m.`policy` <> %s)', [...$params, MapPolicy::Skip->value]];
     }
 
     public function renderRow(array $rowData): array
@@ -164,6 +184,7 @@ class MapEntriesViewer extends ImportsViewerBase
         }
         return [
             ['id' => 'map', 'label' => $this->columnLabel('map', 'Map'), 'type' => 'select', 'options' => $maps],
+            ['id' => 'pending', 'label' => $this->text('filter.pending', 'To decide'), 'type' => 'select', 'options' => $this->yesNoOptions()],
             ['id' => 'state', 'label' => $this->columnLabel('state', 'State'), 'type' => 'select', 'options' => $this->enumOptions(self::STATES)],
             ['id' => 'action', 'label' => $this->columnLabel('action', 'Action'), 'type' => 'select', 'options' => $this->enumOptions(self::ACTIONS)],
             ['id' => 'used_in_period', 'label' => $this->columnLabel('used_in_period', 'Used in the period'), 'type' => 'select', 'options' => $this->yesNoOptions()],

@@ -9,6 +9,8 @@ use Shipard\Module\Imports\Core\Areas\AreaDiff;
 use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Areas\AreaDiffItem;
 use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
+use Shipard\Module\Imports\Core\Areas\AreaState;
+use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
 use Shipard\Module\Imports\Core\Areas\PlanStatus;
@@ -40,6 +42,7 @@ abstract class ImportsViewerBase extends TableViewer
     public const string POLICIES_CFG_ITEM = 'imports.core.mapPolicies';
     /** Viewer oblastí převodu — cíl odkazů na oblast. */
     public const string AREAS_VIEWER = 'imports.core.areas';
+    public const string ENTRIES_VIEWER = 'imports.core.mapEntries';
     public const string AREA_MODES_CFG_ITEM = 'imports.core.areaModes';
     public const string AREA_STATES_CFG_ITEM = 'imports.core.areaStates';
     public const string STEP_STATES_CFG_ITEM = 'imports.core.stepStates';
@@ -116,6 +119,29 @@ abstract class ImportsViewerBase extends TableViewer
             $this->settingsReader(),
             new StandardReader($this->db, $this->dsConfig, $this->standardFills()),
         );
+    }
+
+    /**
+     * Akce **Rozhodnout položky** (#185 D91): položky mapy oblasti, které
+     * čekají na rozhodnutí — agenda Položky map s filtrem „K rozhodnutí“.
+     * `null`, když oblast mapu nemá nebo na rozhodnutí nic nečeká. Hlavní
+     * akcí je jen tam, kde oblast na rozhodnutí stojí.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function decideEntriesAction(?AreaStatus $status): ?array
+    {
+        $pending = $status === null ? 0 : $status->toDecide() + $status->mapPending;
+        if ($status?->map === null || $pending === 0) {
+            return null;
+        }
+        return [
+            'id'      => 'decideEntries',
+            'label'   => $this->text('action.decideEntries', 'Decide entries ({count})', ['count' => $this->count($pending)]),
+            'kind'    => 'open_viewer',
+            'variant' => $status->state === AreaState::ToDecide ? 'primary' : 'secondary',
+            'target'  => ['viewerId' => self::ENTRIES_VIEWER, 'filters' => ['map' => (string) (int) $status->map['id'], 'pending' => '1']],
+        ];
     }
 
     /** Plniče výchozích dat Shipardu; `null` = výchozí registr (test dává plniče nad vlastním seedem). */
