@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 532 tasků: **naplánováno** 4 · **částečně** 33 · **zrušeno** 1 · **hotovo** 494.
+Celkem 534 tasků: **naplánováno** 6 · **částečně** 33 · **zrušeno** 1 · **hotovo** 494.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -25,9 +25,11 @@ nevypisují — níže je jen to, co není dokončené.
 
 | Task | Stav | Poznámka |
 |------|------|----------|
+| `account-chart-seed.md` | naplánováno | #185 D90 (etapa 3d) |
 | `ai-profile-sync-in-ds-upgrade.md` | naplánováno | sync není v `DsUpgradeCommand` |
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
+| `import-standard-mode.md` | naplánováno | #185 D84–D89 (etapa 3d); po `tasks/account-chart-seed.md` (D90) |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
@@ -408,6 +410,8 @@ v deníku. Reference [`docs/raw-layer.md`](../docs/raw-layer.md).
 | `import-areas-locked-convert.md` | Oprava z ověření etapy 3a: Hotovo zamyká rozhodnutí, ne převod — zamčená oblast s nevyrovnaným cílem je `lockedToConvert` a jde převést, krok je hotový až zamčený a převedený, Převést vše po krocích, Začít znovu končí fází `convert` (#185 D67, D72) |
 | `import-lineage.md` | Etapa 2: jednotný původ záznamu `source_kind` + `source_ref` (kontrakt a test, nově v cílových tabulkách map a fiskálních měsících, sjednocení dokladů, osob a položek bez `source_imported_at`), Odeslaná pošta místo `import_ref`, Odchozí pošta `origin_*`; zápis původu při „založit v cíli“, štítek Převzato převodem; jednorázový krok `ds-upgrade` bez migrací dat (#185 D70, D77) |
 | `import-own-person-vat.md` | Etapa 3c-2: oblasti kroku 1 Vlastní firma (osoba se všemi adresami jako závislými záznamy) a Registrace DPH, sloupce původu u adres a registrací DPH, oblast páruje jen řádky s původem z vlastní mapy, `proposeUnused` u mapy, Převzít úvodní nastavení schvaluje návrhy, návrh způsobu volitelné oblasti od konektoru (`AreaModeSource`) (#185 D78–D83) |
+| `account-chart-seed.md` | Etapa 3d, D90: druh osnovy (`economy.accountChart` jen `default` / `npo`) a doplňování výchozí osnovy (`economy.accountChartSeed`) jako dva parametry vrstvy C, převod hodnoty `none` v `ds-upgrade`, Nastavení zdroje dat, O zdroji dat, setup check, datové sady (#185 D90) |
+| `import-standard-mode.md` | Etapa 3d: způsob oblasti „výchozí Shipardu“ (plniče výchozích dat nad provisionery s čtecím `plan()`), krok Účetní rozvrh (Parametry osnovy, Účty se systémovými účty a `modeParameters`, Saldokonta), mapa v oblasti, kterou nestaví převod, jen zmapovat / nepřevádět, Reset oblasti, stav „Data z jiného způsobu“ (#185 D84–D89) |
 
 ## Účetnictví
 
