@@ -1,6 +1,6 @@
 # Task: Převod — výchozí data Shipardu, krok Účetní rozvrh, saldokonta a Reset oblasti (etapa 3d)
 
-**Stav:** hotovo — 2026-12-03 (#185 D84–D89, etapa 3d); ověřeno testy nad volným zdrojem dat s konektorem `testSystem` (`vlm9-y…`) a naživo na jednorázovém zdroji dat v režimu převodu (viz „Výsledek ověření“); ověření na dev serveru se zdrojem `54dw-o…` zbývá člověku
+**Stav:** hotovo — 2026-12-03 (#185 D84–D89, etapa 3d); ověřeno testy, na jednorázovém zdroji dat v režimu převodu a na dev serveru se zdrojem `54dw-o…` (viz „Výsledek ověření“)
 
 **Issue:** #185 (D67, D71, D72, D73, D79, D84–D90; komentář „Etapa 3d — rozhodnutí D84–D90“)
 
@@ -278,7 +278,7 @@ a privátním tasku:
 - [x] mapa v oblasti, kterou nestaví převod, jen zmapovat / nepřevádět
 - [x] Reset oblasti a stav `mismatch`
 - [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
-- [ ] ověření na dev serveru (člověk)
+- [x] ověření na dev serveru (člověk, 2026-12-03)
 
 ## Výsledek ověření (2026-12-03)
 
@@ -307,6 +307,33 @@ modulů serveru, takže ověřovací zdroj byl bez konektoru (bez map; fázi
 `convert` proto Začít znovu přeskočilo a doběhlo ji `import-convert`).
 Tyhle cesty kryjí integrační testy. Detail oblasti a tab Kroky
 v prohlížeči neproklikané — obsah kryjí integrační testy viewerů.
+
+### Dev server, zdroj `54dw-o…` (2026-12-03)
+
+`realCopy`; způsoby, Reset, Začít znovu a Hotovo dělal člověk, kontrola
+čtením a `import-convert --dry-run`.
+
+- **Parametry osnovy** převzaté ze zdroje: druh `default` (návrh konektoru
+  podle deníku).
+- **Reset oblasti Účty** vrátil na nerozhodnuto i zamčené Bankovní účty
+  a Střediska, rozhodnutí map a data zůstala.
+- **Scénář nové osnovy:** Účty „výchozí Shipardu“ → Začít znovu →
+  677 účtů výchozí osnovy bez původu včetně systémových účtů (261100,
+  261200, 261300, 756100, 757100, 799100), `economy.accountChartSeed =
+  true`; Saldokonta 9. Mapa starých účtů: 67 použitých účtů dostalo návrh
+  „stejný kód“, 597 nepoužitých „nepřevádět“, dva použité účty bez
+  protějšku zmapoval člověk ručně na účty výchozí osnovy.
+- Všech devět oblastí je zamčených a suchý běh Převést vše nemá co zapsat.
+
+**Nálezy z ověření** (zapsané v #185):
+
+- Z detailu oblasti se nedá dostat k položkám mapy, které čekají na
+  rozhodnutí — řeší navazující task (akce Rozhodnout položky).
+- Položka bez protějšku ve výchozí osnově jde jen zmapovat nebo
+  nepřevádět; vlastní analytika založená ručně nepřežije Začít znovu —
+  D91, navazující task.
+- Převedený bankovní účet nemá účet v účetnictví (`accounting_account`);
+  konektor ho neposílá — k přípravě dokladů.
 
 ## Odchylky od zadání (implementace 2026-12-03)
 
