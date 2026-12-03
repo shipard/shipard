@@ -104,11 +104,29 @@ final readonly class PlanArea
      */
     public function fills(AreaMode $mode): array
     {
-        return match ($mode) {
-            AreaMode::Standard => [...($this->standard !== null ? [$this->standard] : []), ...$this->ensure],
-            AreaMode::Source => $this->ensure,
-            default => [],
-        };
+        return [...$this->ownFills($mode), ...$this->ensureFills($mode)];
+    }
+
+    /**
+     * Vlastní plnič oblasti — běží **před** plánem převodu z mapy (D91):
+     * „založit“ na klíč výchozích dat je pak konflikt, ne druhý řádek.
+     *
+     * @return list<string> `id` plničů
+     */
+    public function ownFills(AreaMode $mode): array
+    {
+        return $mode === AreaMode::Standard && $this->standard !== null ? [$this->standard] : [];
+    }
+
+    /**
+     * Plniče `ensure` — běží **po** plánu převodu z mapy: záznam, který
+     * přišel ze zdroje, se nedoplňuje.
+     *
+     * @return list<string> `id` plničů
+     */
+    public function ensureFills(AreaMode $mode): array
+    {
+        return in_array($mode, [AreaMode::Standard, AreaMode::Source], true) ? $this->ensure : [];
     }
 
     /**

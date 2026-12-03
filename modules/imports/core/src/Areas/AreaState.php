@@ -46,8 +46,9 @@ enum AreaState: string
 
     /**
      * Způsoby, ve kterých oblast převod z mapy nestaví — řádky s původem
-     * z její mapy do ní nepatří (D89). Nerozhodnutá oblast ne: nejdřív
-     * volba způsobu.
+     * z její mapy do ní nepatří (D89). Ve způsobu „výchozí Shipardu“ jsou
+     * výjimkou řádky schválených „založit“ (D91) — volající je nepočítá.
+     * Nerozhodnutá oblast ne: nejdřív volba způsobu.
      */
     public static function watchesLineage(AreaMode $mode): bool
     {
@@ -59,7 +60,8 @@ enum AreaState: string
      *        u oblasti `settings` konektor s návrhy parametrů
      * @param bool $stale mapa oblasti není aktuální; u oblasti `settings`
      *        nejdou přečíst návrhy zdroje
-     * @param AreaDiff|null $diff plán převodu oblasti ve způsobu `source`;
+     * @param AreaDiff|null $diff plán převodu oblasti ve způsobu `source`
+     *        a — nad schválenými „založit“ — ve způsobu `standard` (D91);
      *        ve způsobu `manual` ho má jen oblast `settings` — nerozhodnuté
      *        parametry čekají na člověka v Nastavení
      * @param StandardPlan|null $standard co oblasti chybí mimo mapu: výchozí
@@ -67,11 +69,12 @@ enum AreaState: string
      *        „ze zdroje“ je oblast vyrovnaná až s nimi; ve způsobu „výchozí
      *        Shipardu“ rozhodují samy
      * @param int $mapPending položky mapy ve snímku, které v oblasti
-     *        plněné ručně nebo výchozími daty čekají na rozhodnutí (D86):
-     *        nerozhodnuté a ty se schváleným „založit“, které tam neplatí
+     *        plněné ručně čekají na rozhodnutí (D86): nerozhodnuté a ty se
+     *        schváleným „založit“, které tam neplatí
      * @param int $lineageRows řádky cílové tabulky s původem z položek mapy
      *        oblasti (D89) — v oblasti, která se ze zdroje neplní, znamenají
-     *        stav `mismatch`, i když je zamčená
+     *        stav `mismatch`, i když je zamčená; ve způsobu `standard` bez
+     *        řádků schválených „založit“ (D91)
      */
     public static function of(
         AreaMode $mode,
@@ -90,7 +93,8 @@ enum AreaState: string
         if ($locked) {
             // Nové položky snímku (k rozhodnutí) zamčenou oblast neotevřou.
             return match (true) {
-                $mode === AreaMode::Standard => $filled ? self::Done : self::LockedToConvert,
+                // Výchozí data a vlastní záznamy ze schválených „založit“ (D91).
+                $mode === AreaMode::Standard => $filled && ($diff === null || $diff->isSettled()) ? self::Done : self::LockedToConvert,
                 $mode !== AreaMode::Source => self::Done,
                 !$hasMap || $stale || $diff === null => self::Stale,
                 !$diff->isSettled() || !$filled => self::LockedToConvert,
@@ -106,7 +110,9 @@ enum AreaState: string
             // Nejdřív Převést, pak rozhodovat: návrh „stejný kód“ potřebuje doplněné řádky.
             AreaMode::Standard => match (true) {
                 !$filled => self::ToConvert,
-                $mapPending > 0 => self::ToDecide,
+                $mapPending > 0 || ($diff !== null && $diff->count(AreaDiffGroup::ToDecide) > 0) => self::ToDecide,
+                // Vlastní záznamy navíc k výchozím datům ze schválených „založit“ (D91).
+                $diff !== null && !$diff->isSettled() => self::ToConvert,
                 default => self::Ready,
             },
             AreaMode::Source => match (true) {

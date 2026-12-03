@@ -9,6 +9,8 @@ use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\NestedTransaction;
 use Shipard\Core\Database\TableDefinition;
+use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
+use Shipard\Module\Imports\Core\Areas\Standard\StandardReader;
 use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
@@ -29,23 +31,32 @@ use Shipard\Module\Imports\Core\Raw\SourceState;
  * `skip`, jiný způsob vrátí mapě se `skip` výchozí politiku konektoru
  * ({@see policyFor()}). Mapa, které se politika změnila, hned projde
  * obnovou — návrhy položek na politice závisí. Všechno v jedné transakci.
+ *
+ * Způsob řídí i schválená „založit“ (D86, D91): vstup do způsobu „ručně“
+ * je vrací všechna, vstup do způsobu „výchozí Shipardu“ jen ta, jejichž
+ * klíč mají výchozí data oblasti ({@see StandardReader::keysOf()}) —
+ * vlastní záznamy navíc zůstávají schválené.
  */
 final class AreaModes
 {
     private readonly AreaStore $areas;
     private readonly MapStore $maps;
     private readonly RawRegistry $registry;
+    private readonly StandardReader $standard;
 
+    /** @param StandardFills|null $fills registr plničů výchozích dat; `null` = výchozí */
     public function __construct(
         private readonly DataSourceConnection $db,
         private readonly DataSourceConfig $dsConfig,
         private readonly ImportConnectors $connectors,
         private readonly TargetTables $targets,
         private readonly ConversionPlan $plan,
+        ?StandardFills $fills = null,
     ) {
         $this->areas = new AreaStore($db);
         $this->maps = new MapStore($db);
         $this->registry = new RawRegistry($db);
+        $this->standard = new StandardReader($db, $dsConfig, $fills);
     }
 
     /** @param array<string, TableDefinition>|null $tables */
@@ -54,6 +65,7 @@ final class AreaModes
         DataSourceConfig $dsConfig,
         ?ConfigRuntime $config,
         ?array $tables = null,
+        ?StandardFills $fills = null,
     ): self {
         return new self(
             $db,
@@ -61,6 +73,7 @@ final class AreaModes
             ImportConnectors::fromConfig($config),
             TargetTables::forDataSource($db, $dsConfig, $tables),
             ConversionPlan::forDataSource($config, $dsConfig),
+            $fills,
         );
     }
 
@@ -152,13 +165,20 @@ final class AreaModes
         }
 
         // Navrhuje se v novém způsobu „založit“? Ve způsobech „ručně“
-        // a „výchozí Shipardu“ ne (D86): schválená „založit“ se vracejí
-        // a návrhy mapy se přepočítají; opačným směrem se návrhy „založit“
-        // vracejí obnovou.
+        // a „výchozí Shipardu“ ne (D86) — návrhy mapy se přepočítají;
+        // opačným směrem se návrhy „založit“ vracejí obnovou.
         $creates = $area->proposesCreate($mode);
         $created = $area->proposesCreate(AreaStore::modeOf($row));
+        // Která schválená „založit“ nový způsob vrací mezi nerozhodnutá:
+        // „ručně“ všechna, „výchozí Shipardu“ jen ta s klíčem výchozích dat
+        // (D91) — po Převést by na něj byl konflikt.
+        $revertKeys = match (true) {
+            !$area->allowsCreate($mode) => null,
+            $mode === AreaMode::Standard && !$area->hasDerivedDecisions() => $this->standard->keysOf($area),
+            default => [],
+        };
 
-        return NestedTransaction::run($this->db->getDibiConnection(), function () use ($areaId, $mode, $userId, $row, $maps, $creates, $created): AreaModeChange {
+        return NestedTransaction::run($this->db->getDibiConnection(), function () use ($areaId, $mode, $userId, $row, $maps, $creates, $created, $revertKeys): AreaModeChange {
             $this->areas->setMode($areaId, $mode, $userId);
 
             $refreshed = [];
@@ -170,7 +190,11 @@ final class AreaModes
                 }
                 $current = MapPolicy::tryFrom((string) $map['policy']) ?? MapPolicy::Block;
                 $policy = self::policyFor($mode, $current, $definition->defaultPolicy);
-                $reverted = $creates ? 0 : $this->maps->revertApprovedCreates((int) $map['id']);
+                $reverted = $this->maps->revertApprovedCreates(
+                    (int) $map['id'],
+                    $this->targets->keyColumn((string) $map['target_table']),
+                    $revertKeys,
+                );
                 if ($policy === $current && $creates === $created && $reverted === 0) {
                     continue;
                 }

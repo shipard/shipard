@@ -141,10 +141,16 @@ final class AreaDiffReader
      * přesně, collation sloupce původu dává jen kandidáty. Tabulka, která
      * není aktivní nebo původ nenese, žádné takové řádky nemá.
      *
+     * Ve způsobu „výchozí Shipardu“ (D91) do oblasti patří řádky položek
+     * se **schváleným „založit“** — vlastní záznamy navíc k výchozím
+     * datům; o ně se stará plán převodu, ne tohle pravidlo.
+     *
      * @param array<string, mixed> $map řádek mapy oblasti
      * @param string $sourceKind druh zdroje převodu (id konektoru)
+     * @param bool $exceptApprovedCreates nepočítat řádky položek se
+     *        schváleným „založit“
      */
-    public function lineageRows(array $map, string $sourceKind): int
+    public function lineageRows(array $map, string $sourceKind, bool $exceptApprovedCreates = false): int
     {
         $table = (string) $map['target_table'];
         $definition = $this->tables[$table] ?? null;
@@ -152,8 +158,15 @@ final class AreaDiffReader
             return 0;
         }
         $refs = [];
-        foreach ($this->db->fetchAll('SELECT [source_key] FROM [' . MapStore::ENTRIES . '] WHERE [map] = %i', (int) $map['id']) as $row) {
-            $refs[(string) $row['source_key']] = true;
+        foreach ($this->db->fetchAll(
+            'SELECT [source_key], [state], [action] FROM [' . MapStore::ENTRIES . '] WHERE [map] = %i',
+            (int) $map['id'],
+        ) as $row) {
+            $create = (string) $row['state'] === EntryState::Approved->value
+                && (string) ($row['action'] ?? '') === EntryAction::Create->value;
+            if (!$exceptApprovedCreates || !$create) {
+                $refs[(string) $row['source_key']] = true;
+            }
         }
         if ($refs === []) {
             return 0;

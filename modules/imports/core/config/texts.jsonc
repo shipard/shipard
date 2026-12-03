@@ -374,9 +374,9 @@
     },
     // Dialog Způsob: co doplní výchozí data Shipardu (#185 D84).
     "mode.standard": {
-        "name": "Shipard defaults: Convert adds {defaults}. Nothing is created from the map then — its entries are only mapped to existing records, or not converted.",
-        "name:cs": "Výchozí Shipardu: Převést doplní {defaults}. Z mapy se pak nezakládá — její položky se jen mapují na existující záznamy, nebo nepřevádějí.",
-        "name:en": "Shipard defaults: Convert adds {defaults}. Nothing is created from the map then — its entries are only mapped to existing records, or not converted."
+        "name": "Shipard defaults: Convert adds {defaults}. The entries of the map are then mapped to existing records or not converted — and an entry may be approved to create a record of its own on top of the defaults.",
+        "name:cs": "Výchozí Shipardu: Převést doplní {defaults}. Položky mapy se pak mapují na existující záznamy, nebo nepřevádějí — a položce jde schválit založení vlastního záznamu navíc k výchozím datům.",
+        "name:en": "Shipard defaults: Convert adds {defaults}. The entries of the map are then mapped to existing records or not converted — and an entry may be approved to create a record of its own on top of the defaults."
     },
     "mode.standard.accountChart": {
         "name": "the default chart of accounts of the chosen chart kind",

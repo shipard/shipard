@@ -148,6 +148,33 @@ class AreaStateTest extends TestCase
         $this->assertSame(AreaState::LockedToConvert, AreaState::of(AreaMode::Standard, true, true, false, null, $missing, 3));
     }
 
+    /**
+     * Způsob „výchozí Shipardu“ s plánem z mapy (#185 D91): vlastní záznamy
+     * ze schválených „založit“ se převádějí jako ve způsobu „ze zdroje“,
+     * neaktuální mapa ale oblast nezastaví.
+     */
+    public function testStandardAreaFollowsThePlanOfItsOwnRecords(): void
+    {
+        $missing = new StandardPlan(['accountChart' => StandardMissing::ofKeys(['211000'])]);
+        $complete = new StandardPlan(['accountChart' => StandardMissing::none()]);
+        $state = static fn (bool $locked, ?AreaDiff $diff, StandardPlan $standard, bool $stale = false): AreaState
+            => AreaState::of(AreaMode::Standard, $locked, true, $stale, $diff, $standard);
+
+        // Nejdřív výchozí řádky, pak rozhodování, pak vlastní záznamy.
+        $this->assertSame(AreaState::ToConvert, $state(false, self::diff(AreaDiffGroup::ToDecide), $missing));
+        $this->assertSame(AreaState::ToDecide, $state(false, self::diff(AreaDiffGroup::ToDecide, AreaDiffGroup::Create), $complete));
+        $this->assertSame(AreaState::ToConvert, $state(false, self::diff(AreaDiffGroup::Create), $complete));
+        $this->assertSame(AreaState::ToConvert, $state(false, self::diff(AreaDiffGroup::Conflict), $complete));
+        $this->assertSame(AreaState::Ready, $state(false, self::diff(AreaDiffGroup::Unchanged), $complete));
+        $this->assertSame(AreaState::Ready, $state(false, self::diff(AreaDiffGroup::Unchanged), $complete, true), 'neaktuální mapa oblast nezastaví');
+
+        // Zámek: hotovo jen s výchozími daty i vlastními záznamy; nové hodnoty snímku ho neotevřou.
+        $this->assertSame(AreaState::Done, $state(true, self::diff(AreaDiffGroup::ToDecide), $complete));
+        $this->assertSame(AreaState::LockedToConvert, $state(true, self::diff(AreaDiffGroup::Create), $complete));
+        $this->assertSame(AreaState::LockedToConvert, $state(true, self::diff(), $missing));
+        $this->assertSame(AreaState::Done, $state(true, self::diff(), $complete, true));
+    }
+
     public function testCreateIsAllowedAndProposedOnlyInSomeModes(): void
     {
         $area = new PlanArea('accounts', 'Accounts', 'economy_accounting_accounts', 'chart', standard: 'accountChart');

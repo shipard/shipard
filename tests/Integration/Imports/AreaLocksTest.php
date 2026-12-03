@@ -293,7 +293,7 @@ class AreaLocksTest extends ImportMapsTestCase
         // Co doplní výchozí data Shipardu (D84) — nápověda pod výběrem.
         $this->assertSame(
             [
-                'standard' => 'Výchozí Shipardu: Převést doplní výchozí účtový rozvrh zvoleného druhu osnovy. Z mapy se pak nezakládá — její položky se jen mapují na existující záznamy, nebo nepřevádějí.',
+                'standard' => 'Výchozí Shipardu: Převést doplní výchozí účtový rozvrh zvoleného druhu osnovy. Položky mapy se pak mapují na existující záznamy, nebo nepřevádějí — a položce jde schválit založení vlastního záznamu navíc k výchozím datům.',
                 'ensure'   => 'Ze zdroje i s výchozími daty Shipardu doplní Převést také systémové účty, které Shipard potřebuje.',
             ],
             array_column(array_slice($modes['fields'], 1), 'text', 'id'),
@@ -447,8 +447,14 @@ class AreaLocksTest extends ImportMapsTestCase
         $converted = $this->convertedAccounts();
         $this->assertGreaterThan(0, $converted);
 
-        // Výchozí Shipardu: schválená „založit“ se vracejí, převedené účty ale v tabulce zůstávají.
+        // Výchozí Shipardu (D91): schválená „založit“ zůstávají — převedené účty jsou
+        // vlastní záznamy oblasti navíc k výchozím datům, ne data z jiného způsobu.
         $this->perform(AreaModeAction::class, $areas, self::ACC, ['mode' => 'standard']);
+        $status = $this->planStatus();
+        $this->assertSame(['ready', 0], [$status->area(self::ACC)?->state->value, $status->area(self::ACC)?->lineageRows]);
+
+        // Ručně: schválená „založit“ se vracejí, převedené účty ale v tabulce zůstávají.
+        $this->perform(AreaModeAction::class, $areas, self::ACC, ['mode' => 'manual']);
         $status = $this->planStatus();
         $this->assertSame(['mismatch', $converted], [$status->area(self::ACC)?->state->value, $status->area(self::ACC)?->lineageRows]);
         $this->assertSame(['setup' => 'done', 'chart' => 'mismatch', 'codebooks' => 'locked'], $this->stepStates());
@@ -466,8 +472,9 @@ class AreaLocksTest extends ImportMapsTestCase
             ConversionStatus::load($this->db, $this->connectors(), $source)->nextStep($status->focus()),
         );
 
-        // Ručně je to stejné; zpět ze zdroje jsou to zase řádky oblasti.
-        $this->perform(AreaModeAction::class, $areas, self::ACC, ['mode' => 'manual']);
+        // Výchozí Shipardu teď stejně — řádky už nepatří schválenému „založit“;
+        // zpět ze zdroje jsou to zase řádky oblasti.
+        $this->perform(AreaModeAction::class, $areas, self::ACC, ['mode' => 'standard']);
         $this->assertSame('mismatch', $this->areaStates()[self::ACC]);
         $this->perform(AreaModeAction::class, $areas, self::ACC, ['mode' => 'source']);
         $this->assertSame('toDecide', $this->areaStates()[self::ACC]);

@@ -116,7 +116,7 @@ class TakeSetupFromSourceAction extends PlanActionBase
             ));
         }
 
-        $modes = new AreaModes($context->db, $dsConfig, $this->connectors($context), $this->targets($context), $this->plan($context));
+        $modes = new AreaModes($context->db, $dsConfig, $this->connectors($context), $this->targets($context), $this->plan($context), $this->standardFills($context));
         try {
             $result = (new SetupFromSource(
                 $modes,

@@ -11,6 +11,7 @@ use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaModes;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Maps\MapRefresher;
 use Shipard\Module\Imports\Core\Maps\MapStore;
@@ -294,9 +295,9 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
     }
 
     /** Způsoby oblastí nad celým plánem doplňku a konektorem testu. */
-    protected function areaModes(?ImportConnectors $connectors = null): AreaModes
+    protected function areaModes(?ImportConnectors $connectors = null, ?StandardFills $fills = null): AreaModes
     {
-        return new AreaModes($this->db, $this->dsConfig, $connectors ?? $this->connectors(), $this->targets(), ConversionPlan::fromConfig(null));
+        return new AreaModes($this->db, $this->dsConfig, $connectors ?? $this->connectors(), $this->targets(), ConversionPlan::fromConfig(null), $fills);
     }
 
     // ── Čtení výsledku ─────────────────────────────────────────────────────

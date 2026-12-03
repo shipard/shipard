@@ -19,7 +19,8 @@ final readonly class AreaStatus
      *        mapu, u oblasti `settings` navrhuje parametry (`SettingsSource`)
      * @param bool $stale mapa oblasti není aktuální; u oblasti `settings` ve
      *        způsobu `source` nejdou přečíst návrhy zdroje
-     * @param AreaDiff|null $diff plán převodu — ve způsobu `source` s mapou;
+     * @param AreaDiff|null $diff plán převodu — ve způsobu `source` s mapou
+     *        a ve způsobu `standard` nad schválenými „založit“ (D91);
      *        u oblasti `settings` i ve způsobu `manual` (nerozhodnuté parametry)
      * @param SettingsRead|null $settings plán převodu oblasti `settings` po
      *        parametrech, nebo důvod, proč ho spočítat nejde
@@ -27,7 +28,7 @@ final readonly class AreaStatus
      *        data Shipardu a parametry podle způsobu (D84); `null` = způsob
      *        oblasti nic takového nemá
      * @param int $mapPending položky mapy ve snímku, které v oblasti
-     *        plněné ručně nebo výchozími daty čekají na rozhodnutí (D86)
+     *        plněné ručně čekají na rozhodnutí (D86)
      * @param int $lineageRows řádky cílové tabulky s původem z položek mapy
      *        v oblasti, která se ze zdroje neplní (D89) — stav `mismatch`
      */

@@ -103,7 +103,7 @@ class ResetAreaAction extends PlanActionBase
         return new AreaReset(
             $context->db,
             $plan,
-            new AreaModes($context->db, $dsConfig, $this->connectors($context), $this->targets($context), $plan),
+            new AreaModes($context->db, $dsConfig, $this->connectors($context), $this->targets($context), $plan, $this->standardFills($context)),
         );
     }
 

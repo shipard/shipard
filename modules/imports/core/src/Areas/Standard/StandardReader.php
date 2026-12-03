@@ -64,6 +64,21 @@ final class StandardReader
     }
 
     /**
+     * Klíče, které mají výchozí data oblasti (#185 D91) — klíče jejího
+     * **vlastního plniče**. Plniče `ensure` se neptá: běží až po plánu
+     * z mapy, takže „založit“ na jejich klíč konflikt nedá a záznam ze
+     * zdroje má přednost. Oblast bez plniče a plnič bez {@see StandardKeys}
+     * dávají prázdný seznam.
+     *
+     * @return list<string>
+     */
+    public function keysOf(PlanArea $area): array
+    {
+        $fill = $area->standard === null ? null : $this->fills->get($area->standard);
+        return $fill instanceof StandardKeys ? $fill->keys($this->context()) : [];
+    }
+
+    /**
      * Parametry způsobu proti současnému nastavení — hodnota plánu je
      * „návrh“, pravidla jsou tatáž jako u oblasti `settings`.
      *

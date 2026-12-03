@@ -99,7 +99,7 @@ class AreaModeAction extends PlanActionBase
         if ($mode === null || $mode === AreaMode::Undecided) {
             throw RecordActionValidationException::field(self::FIELD_MODE, self::text($context, 'mode.unknown', 'Choose one of the offered modes.'));
         }
-        $modes = new AreaModes($context->db, $dsConfig, $this->connectors($context), $this->targets($context), $this->plan($context));
+        $modes = new AreaModes($context->db, $dsConfig, $this->connectors($context), $this->targets($context), $this->plan($context), $this->standardFills($context));
         try {
             $modes->change((string) ($record['area'] ?? ''), $mode, $context->userId);
         } catch (AreaRuleException $e) {
@@ -127,7 +127,7 @@ class AreaModeAction extends PlanActionBase
             $notices[] = RecordActionField::notice('standard', self::text(
                 $context,
                 'mode.standard',
-                'Shipard defaults: Convert adds {defaults}. Nothing is created from the map then — its entries are only mapped to existing records, or not converted.',
+                'Shipard defaults: Convert adds {defaults}. The entries of the map are then mapped to existing records or not converted — and an entry may be approved to create a record of its own on top of the defaults.',
                 ['defaults' => match ($area->standard) {
                     StandardFills::ACCOUNT_CHART => self::text($context, 'mode.standard.accountChart', 'the default chart of accounts of the chosen chart kind'),
                     StandardFills::BALANCES => self::text($context, 'mode.standard.balances', 'the default balance definitions'),

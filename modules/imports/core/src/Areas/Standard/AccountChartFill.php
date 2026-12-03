@@ -14,7 +14,7 @@ use Shipard\Module\Economy\Accounting\AccountChartProvisioner;
  *
  * Který seed patří kterému druhu, ví jen `AccountChartProvisioner`.
  */
-final class AccountChartFill implements StandardFill
+final class AccountChartFill implements StandardFill, StandardKeys
 {
     /** @param string|null $seedFile seed místo výchozího podle druhu — pro testy nad vlastní osnovou */
     public function __construct(private readonly ?string $seedFile = null)
@@ -33,6 +33,12 @@ final class AccountChartFill implements StandardFill
     {
         $provisioner = $this->provisioner($context);
         return is_string($provisioner) ? 0 : $provisioner->provision()['accountChart']['created'];
+    }
+
+    public function keys(StandardContext $context): array
+    {
+        $provisioner = $this->provisioner($context);
+        return is_string($provisioner) ? [] : $provisioner->numbers();
     }
 
     /** @return AccountChartProvisioner|string provisioner, nebo kód důvodu, proč doplnit nejde */

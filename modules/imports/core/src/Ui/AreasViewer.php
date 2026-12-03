@@ -322,18 +322,28 @@ class AreasViewer extends ImportsViewerBase
                 ['count' => $this->count($status->lineageRows)],
             )];
         }
-        if (!$status->locked && $status->mapPending > 0 && $status->state !== AreaState::Mismatch) {
-            $notices[] = ['type' => 'notice', 'tone' => 'info', 'text' => $status->state === AreaState::ToConvert
-                ? $this->text(
+        // Položky k rozhodnutí v oblasti, kterou neplní zdroj: „ručně“ je počítá
+        // evidence mapy (D86), „výchozí Shipardu“ plán převodu (D91).
+        $pending = $status->toDecide() + $status->mapPending;
+        if (!$status->locked && $pending > 0 && $status->state !== AreaState::Mismatch && in_array($status->mode, [AreaMode::Manual, AreaMode::Standard], true)) {
+            $count = ['count' => $this->count($pending)];
+            $notices[] = ['type' => 'notice', 'tone' => 'info', 'text' => match (true) {
+                $status->state === AreaState::ToConvert => $this->text(
                     'area.mapPendingAfterConvert',
                     'Entries of the map wait for a decision ({count}) — run Convert first: the proposals to map them come with the default rows.',
-                    ['count' => $this->count($status->mapPending)],
-                )
-                : $this->text(
+                    $count,
+                ),
+                $status->mode === AreaMode::Standard => $this->text(
+                    'area.standardPending',
+                    'Entries of the map wait for a decision ({count}) — map each entry to an existing record, do not convert it, or approve creating it as a record of its own on top of the defaults.',
+                    $count,
+                ),
+                default => $this->text(
                     'area.mapPending',
                     'Entries of the map wait for a decision ({count}). Nothing is created from the map in this area — map each entry to an existing record, or do not convert it.',
-                    ['count' => $this->count($status->mapPending)],
-                )];
+                    $count,
+                ),
+            }];
         }
         if ($status->hasNewValues()) {
             $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(

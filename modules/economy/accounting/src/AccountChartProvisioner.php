@@ -83,6 +83,18 @@ class AccountChartProvisioner
     }
 
     /**
+     * Všechna čísla účtů seedu bez ohledu na rozvrh — jen čte soubor.
+     * Převod podle nich pozná „založit“, které by s výchozí osnovou
+     * kolidovalo (#185 D91).
+     *
+     * @return list<string> každé číslo jednou, v pořadí seedu
+     */
+    public function numbers(): array
+    {
+        return array_values(array_unique(array_column($this->seed(), 'number')));
+    }
+
+    /**
      * @return array{accountChart: array{created: int, existing: int}}
      */
     public function provision(): array

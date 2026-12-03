@@ -209,22 +209,57 @@ final class MapStore
 
     /**
      * Vrátí schválená „založit“ mapy mezi nerozhodnuté — oblast přešla do
-     * způsobu, ve kterém převod cíl nestaví (D86). Ostatní rozhodnutí
+     * způsobu, ve kterém „založit“ neplatí (D86). Ostatní rozhodnutí
      * zůstávají; návrh platný v novém způsobu dá položkám obnova mapy.
      *
+     * S klíči (D91, vstup do způsobu „výchozí Shipardu“) vrátí jen
+     * „založit“, jehož přirozený klíč z hodnot konektoru v seznamu je —
+     * záznam, který by kolidoval s výchozími daty. Ostatní „založit“
+     * (vlastní záznamy navíc) zůstávají schválená.
+     *
+     * @param string|null $keyColumn sloupec přirozeného klíče cílové tabulky
+     * @param list<string>|null $keys klíče, jejichž „založit“ se vrací;
+     *        `null` = všechna
      * @return int počet vrácených položek
      */
-    public function revertApprovedCreates(int $mapId): int
+    public function revertApprovedCreates(int $mapId, ?string $keyColumn = null, ?array $keys = null): int
     {
-        $this->db->execute(
-            'UPDATE %n SET %a WHERE [map] = %i AND [state] = %s AND [action] = %s',
+        $unmapped = Proposal::unmapped()->columns() + ['updated' => new \DateTimeImmutable()];
+        if ($keys === null) {
+            $this->db->execute(
+                'UPDATE %n SET %a WHERE [map] = %i AND [state] = %s AND [action] = %s',
+                self::ENTRIES,
+                $unmapped,
+                $mapId,
+                EntryState::Approved->value,
+                EntryAction::Create->value,
+            );
+            return $this->db->getAffectedRows();
+        }
+        if ($keys === [] || $keyColumn === null || $keyColumn === '') {
+            return 0;
+        }
+
+        $wanted = array_fill_keys(array_map(static fn (string $key): string => trim($key), $keys), true);
+        $ids = [];
+        foreach ($this->db->fetchAll(
+            'SELECT [id], [create_values] FROM %n WHERE [map] = %i AND [state] = %s AND [action] = %s',
             self::ENTRIES,
-            Proposal::unmapped()->columns() + ['updated' => new \DateTimeImmutable()],
             $mapId,
             EntryState::Approved->value,
             EntryAction::Create->value,
-        );
-        return $this->db->getAffectedRows();
+        ) as $row) {
+            $values = is_string($row['create_values'] ?? null) ? json_decode($row['create_values'], true) : null;
+            $key = is_array($values) ? trim((string) ($values[$keyColumn] ?? '')) : '';
+            if ($key !== '' && isset($wanted[$key])) {
+                $ids[] = (int) $row['id'];
+            }
+        }
+        if ($ids === []) {
+            return 0;
+        }
+        $this->db->execute('UPDATE %n SET %a WHERE [id] IN %in', self::ENTRIES, $unmapped, $ids);
+        return count($ids);
     }
 
     /** @return list<array<string, mixed>> */

@@ -435,9 +435,10 @@ class RestartJobTest extends ImportMapsTestCase
 
     /**
      * Změna způsobu oblasti, která už má převedené záznamy, se do dat
-     * promítne až Začít znovu (#185 D84, D88, D89): Reset oblasti, způsob
-     * „výchozí Shipardu“ → data z jiného způsobu → po Začít znovu výchozí
-     * osnova místo převedených účtů.
+     * promítne až Začít znovu (#185 D84, D88, D89, D91): Reset oblasti,
+     * způsob „výchozí Shipardu“ → účet, který mají i výchozí data, jsou data
+     * z jiného způsobu → po Začít znovu výchozí osnova a k ní vlastní účty
+     * ze schválených „založit“.
      */
     public function testRestartSettlesTheDataOfAnotherModeAndFillsTheDefaults(): void
     {
@@ -445,9 +446,10 @@ class RestartJobTest extends ImportMapsTestCase
         $this->convertedAndLocked();
         $this->assertSame([4, 2], $this->convertedCounts());
         $plan = ConversionPlan::fromConfig($this->runtime);
-        // Výchozí osnova testu: dva účty s prefixem testu, které zdroj nemá.
+        // Výchozí osnova testu: účet, který má i zdroj (501), a dva, které zdroj nemá.
         $seed = sys_get_temp_dir() . '/shpd_restart_' . $this->prefix . '.jsonc';
         file_put_contents($seed, (string) json_encode([
+            ['number' => $this->account('501'), 'name' => 'Výchozí spotřeba materiálu'],
             ['number' => $this->account('601'), 'name' => 'Výchozí tržby'],
             ['number' => $this->account('602'), 'name' => 'Výchozí tržby za služby'],
         ]));
@@ -457,13 +459,15 @@ class RestartJobTest extends ImportMapsTestCase
         $settings->set('economy.accountChartSeed', null);
 
         try {
-            // Reset vrátí Účty i hotové oblasti navazujícího kroku; nový způsob se s daty rozchází.
-            $modes = new AreaModes($this->db, $this->dsConfig, $this->connectors(), $this->targets(), $plan);
+            // Reset vrátí Účty i hotové oblasti navazujícího kroku. Vstup do způsobu vrací na
+            // návrh jen „založit“ s klíčem výchozích dat (D91) — jeho řádek se s novým
+            // způsobem rozchází, ostatní převedené účty zůstávají vlastními záznamy.
+            $modes = new AreaModes($this->db, $this->dsConfig, $this->connectors(), $this->targets(), $plan, $fills);
             $reset = (new AreaReset($this->db, $plan, $modes))->reset(self::ACC, self::USER);
             $this->assertSame([self::ACC, self::BA, self::CC], array_map(static fn ($area): string => $area->id, $reset));
             $modes->change(self::ACC, AreaMode::Standard, self::USER);
             $status = $this->converter($fills)->status($this->sourceRow($this->code));
-            $this->assertSame(AreaState::Mismatch, $status->area(self::ACC)?->state);
+            $this->assertSame([AreaState::Mismatch, 1], [$status->area(self::ACC)?->state, $status->area(self::ACC)?->lineageRows]);
             $this->assertSame([4, 2], $this->convertedCounts(), 'Reset ani změna způsobu data nemění');
             // Převést vše takovou oblast vynechá.
             $this->assertSame([], array_filter(
@@ -480,14 +484,15 @@ class RestartJobTest extends ImportMapsTestCase
 
             $area = $this->converter($fills)->status($this->sourceRow($this->code))->area(self::ACC);
             $this->assertSame([0, true], [$area?->lineageRows, $area?->standard?->isSettled()]);
-            // Výchozí řádky jsou doplněné — hodnoty zdroje teď čekají na zmapování (D86).
+            // Výchozí řádky jsou doplněné — hodnota zdroje s jejich klíčem čeká na zmapování.
             $this->assertSame(AreaState::ToDecide, $area?->state);
+            $this->assertSame('proposed/map/@501/sameCode', $this->decisions(self::ACC)['501']);
             $this->assertTrue((new SettingsStore($this->db))->get('economy.accountChartSeed'));
             $this->assertSame(
-                [null, null],
-                array_column($this->db->fetchAll('SELECT [source_kind] FROM %n WHERE [number] IN %in', self::ACCOUNTS, [$this->account('601'), $this->account('602')]), 'source_kind'),
+                [null, null, null],
+                array_column($this->db->fetchAll('SELECT [source_kind] FROM %n WHERE [number] IN %in', self::ACCOUNTS, [$this->account('501'), $this->account('601'), $this->account('602')]), 'source_kind'),
             );
-            $this->assertSame(0, $this->convertedCounts()[0], 'převedené účty se z rozhodnutí nezakládají');
+            $this->assertSame(3, $this->convertedCounts()[0], 'vlastní účty se ze schválených „založit“ postaví znovu (D91)');
         } finally {
             @unlink($seed);
         }

@@ -49,9 +49,12 @@ use Shipard\Module\Imports\Core\Texts;
  *   původem. Řádek, který zdroj už nedodává, se nemaže — je to nález,
  *   stejně jako založení, které konektor zablokoval.
  *
- * **Výchozí data Shipardu** (D84, D85): ve způsobu „výchozí Shipardu“
- * místo mapy doplní řádky plnič oblasti, po zápisu oblasti (i „ze zdroje“)
- * plniče `ensure` a nakonec se nastaví parametry způsobu (`modeParameters`)
+ * **Výchozí data Shipardu** (D84, D85, D91): ve způsobu „výchozí Shipardu“
+ * doplní řádky plnič oblasti a **po něm** se z mapy zapíšou vlastní
+ * záznamy navíc — položky se schváleným „založit“, týmž plánem převodu
+ * a s původem jako ve způsobu „ze zdroje“ („založit“ na klíč výchozích dat
+ * je proto konflikt). Po zápisu oblasti (i „ze zdroje“) běží plniče
+ * `ensure` a nakonec se nastaví parametry způsobu (`modeParameters`)
  * cestou Nastavení — rozhodnutý parametr s jinou hodnotou se nepřepíše
  * a je nález. Řádky plničů nemají původ (patří lidem, D71) a zapisují je
  * provisionery modulů přímo jako `ds-upgrade` — jediná výjimka z cesty
@@ -218,19 +221,28 @@ final class AreaConverter
     }
 
     /**
-     * Převést u oblasti s tabulkou — v jedné transakci: ve způsobu „ze
-     * zdroje“ plán převodu podle mapy, pak výchozí data Shipardu a parametry
-     * způsobu ({@see applyStandard()}). Ve způsobu „výchozí Shipardu“ se
-     * mapa nečte vůbec.
+     * Převést u oblasti s tabulkou — v jedné transakci:
+     *
+     * 1. vlastní plnič oblasti (jen způsob „výchozí Shipardu“),
+     * 2. plán převodu podle mapy — ve způsobu „ze zdroje“ celý cíl, ve
+     *    způsobu „výchozí Shipardu“ vlastní záznamy ze schválených
+     *    „založit“ (D91; oblast bez mapy u zdroje má jen výchozí data),
+     * 3. plniče `ensure` a parametry způsobu ({@see settleStandard()}).
+     *
+     * Nanečisto se plán z mapy počítá nad cílem, jak je — „založit“ na
+     * klíč výchozích dat, která teprve přibudou, ukáže jako založení;
+     * konflikt z něj udělá až zápis.
      *
      * @param array<string, mixed> $source
      */
     private function convertTable(array $source, AreaStatus $area, bool $dryRun): AreaConvertResult
     {
         $kind = (string) $source['source_kind'];
-        $map = $area->mode === AreaMode::Source
-            ? ($area->map ?? throw new \LogicException('An area converted from the source has a map'))
-            : null;
+        $map = match ($area->mode) {
+            AreaMode::Source => $area->map ?? throw new \LogicException('An area converted from the source has a map'),
+            AreaMode::Standard => $area->map,
+            default => null,
+        };
         if ($dryRun) {
             $diff = $map === null ? null : ($area->diff ?? $this->reader->read($map, $kind, $area->area));
             $standard = $area->standard ?? $this->standardReader->read($area->area, $area->mode);
@@ -250,6 +262,8 @@ final class AreaConverter
             $result = NestedTransaction::run($this->db->getDibiConnection(), function () use ($area, $map, $kind, &$failed): AreaConvertResult {
                 $findings = [];
                 $diff = null;
+                // Výchozí řádky dřív než plán z mapy: „založit“ na jejich klíč je konflikt (D91).
+                $rows = $this->fill($area->area, $area->mode, $area->area->ownFills($area->mode));
                 if ($map !== null) {
                     // Plán se čte znovu uvnitř transakce — rozhoduje stav v okamžiku zápisu.
                     $diff = $this->reader->read($map, $kind, $area->area);
@@ -265,8 +279,9 @@ final class AreaConverter
                         $findings = [...$findings, ...$this->unsettled($this->reader->read($map, $kind, $area->area))];
                     }
                 }
-                // Výchozí data až po zápisu podle mapy — účet, který přišel ze zdroje, se nedoplňuje.
-                [$rows, $set, $more] = $this->applyStandard($area->area, $area->mode);
+                // Plniče `ensure` až po zápisu podle mapy — účet, který přišel ze zdroje, se nedoplňuje.
+                $rows += $this->fill($area->area, $area->mode, $area->area->ensureFills($area->mode));
+                [$set, $more] = $this->settleStandard($area->area, $area->mode);
                 $this->areas->markConverted($area->area->id);
                 return new AreaConvertResult(
                     $area->area,
@@ -291,26 +306,43 @@ final class AreaConverter
     }
 
     /**
-     * Doplní výchozí data oblasti a nastaví parametry způsobu — uvnitř
-     * transakce oblasti. Stav se čte v okamžiku zápisu, ne z přehledu.
+     * Spustí vyjmenované plniče oblasti — uvnitř transakce oblasti. Stav
+     * se čte v okamžiku zápisu, ne z přehledu.
      *
-     * @return array{0: int, 1: int, 2: list<AreaConvertFinding>} doplněné řádky, nastavené parametry, nálezy
+     * @param list<string> $ids `id` plničů v pořadí spuštění
+     * @return int doplněné řádky
      */
-    private function applyStandard(PlanArea $area, AreaMode $mode): array
+    private function fill(PlanArea $area, AreaMode $mode, array $ids): int
     {
+        if ($ids === []) {
+            return 0;
+        }
         $before = $this->standardReader->read($area, $mode);
         $context = $this->standardReader->context();
-        foreach ($before?->fills ?? [] as $id => $missing) {
+        foreach ($ids as $id) {
+            $missing = $before?->fills[$id] ?? null;
             // Plnič, který doplnit nemůže, nic nezapíše — nález ponese stav po zápisu.
-            if ($missing->count > 0 && $missing->blocked === null) {
+            if ($missing !== null && $missing->count > 0 && $missing->blocked === null) {
                 $this->standardReader->fills()->get($id)->fill($context);
             }
         }
 
         // Počítá se rozdíl plánu, ne součet plničů: řádek, který chtějí dva
-        // plniče, je jeden, a plán i výsledek mluví o stejných řádcích.
+        // plniče, je jeden, a plán i výsledek mluví o stejných řádcích. Co
+        // mezi dvěma voláními založil plán z mapy, se do výchozích nepočítá.
         $after = $this->standardReader->read($area, $mode);
-        $rows = max(0, ($before?->missingRows() ?? 0) - ($after?->missingRows() ?? 0));
+        return max(0, ($before?->missingRows() ?? 0) - ($after?->missingRows() ?? 0));
+    }
+
+    /**
+     * Po plničích: co výchozím datům stále chybí, a parametry způsobu —
+     * uvnitř transakce oblasti.
+     *
+     * @return array{0: int, 1: list<AreaConvertFinding>} nastavené parametry, nálezy
+     */
+    private function settleStandard(PlanArea $area, AreaMode $mode): array
+    {
+        $after = $this->standardReader->read($area, $mode);
         $findings = $this->standardFindings($after);
         if ($after !== null && $after->missingRows() > 0 && $after->blocked() === []) {
             $findings[] = new AreaConvertFinding(
@@ -333,7 +365,7 @@ final class AreaConverter
         if ($values !== []) {
             (new LayerCParameterWriter(new SettingsStore($this->db)))->write($values);
         }
-        return [$rows, count($values), $findings];
+        return [count($values), $findings];
     }
 
     /**

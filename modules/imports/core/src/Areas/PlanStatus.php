@@ -15,8 +15,9 @@ use Shipard\Module\Imports\Core\Overview\ConversionStatus;
  *
  * Mapy a jejich aktuálnost bere z {@see ConversionStatus} — nečtou se
  * dvakrát. Navíc jeden dotaz na evidenci oblastí a dva na každou oblast ve
- * způsobu „ze zdroje“ ({@see AreaDiffReader}) — v ostatních způsobech dva
- * na počet řádků s původem z její mapy (D89). Oblast `settings` (D73) mapu
+ * způsobu „ze zdroje“ a „výchozí Shipardu“ ({@see AreaDiffReader}, D91) —
+ * mimo způsob „ze zdroje“ další dva na počet řádků s původem z její mapy
+ * (D89). Oblast `settings` (D73) mapu
  * nemá — její plán čte {@see SettingsDiffReader} z návrhů konektoru
  * a nastavení zdroje dat. Co oblasti chybí mimo mapu — výchozí data
  * Shipardu a parametry podle způsobu (D84) — čte {@see StandardReader}:
@@ -71,14 +72,22 @@ final readonly class PlanStatus
                 }
                 $map = isset($defined[$area->id]) ? ($maps[$defined[$area->id]] ?? null) : null;
                 $stale = $map === null || $status->isStaleMap((int) $map['id']);
-                $diff = $mode === AreaMode::Source && $map !== null ? $reader->read($map, $kind, $area) : null;
-                $extra = $standard?->read($area, $mode);
-                // Oblast, kterou převod z mapy nestaví: položky mapy bez platného rozhodnutí (D86).
-                $pending = $map !== null && !$area->proposesCreate($mode)
-                    ? ($status->counts[(int) $map['id']] ?? null)?->toDecide($area->allowsCreate($mode)) ?? 0
+                // Řádky převedené z mapy v oblasti, která se ze zdroje neplní (D89) — ve
+                // způsobu „výchozí Shipardu“ mimo řádky schválených „založit“ (D91).
+                $lineage = $map !== null && AreaState::watchesLineage($mode)
+                    ? $reader->lineageRows($map, $kind, $mode === AreaMode::Standard)
                     : 0;
-                // Řádky převedené z mapy v oblasti, která se ze zdroje neplní (D89).
-                $lineage = $map !== null && AreaState::watchesLineage($mode) ? $reader->lineageRows($map, $kind) : 0;
+                // Plán převodu z mapy: „ze zdroje“ celý cíl, „výchozí Shipardu“ vlastní
+                // záznamy navíc k výchozím datům (D91). S daty z jiného způsobu se
+                // nepočítá — oblast převést nejde.
+                $diff = $map !== null && ($mode === AreaMode::Source || ($mode === AreaMode::Standard && $lineage === 0))
+                    ? $reader->read($map, $kind, $area)
+                    : null;
+                $extra = $standard?->read($area, $mode);
+                // Oblast, kde se z mapy nezakládá: položky mapy bez platného rozhodnutí (D86).
+                $pending = $map !== null && !$area->allowsCreate($mode)
+                    ? ($status->counts[(int) $map['id']] ?? null)?->toDecide(false) ?? 0
+                    : 0;
                 $areas[] = new AreaStatus(
                     area: $area,
                     row: $row,

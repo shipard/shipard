@@ -6,7 +6,9 @@ namespace Shipard\Tests\Integration\Imports;
 
 use Shipard\Api\DocumentLoader;
 use Shipard\Core\Config\ConfigRuntime;
+use Shipard\Core\Document\DocumentResult;
 use Shipard\Core\Document\DocumentRegistry;
+use Shipard\Core\Document\TableGateway;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\RecordAction\RecordActionContext;
 use Shipard\Core\RecordAction\RecordActionInput;
@@ -17,7 +19,9 @@ use Shipard\Module\Imports\Core\Actions\ConvertAreaAction;
 use Shipard\Module\Imports\Core\Areas\AreaConverter;
 use Shipard\Module\Imports\Core\Areas\AreaConvertFinding;
 use Shipard\Module\Imports\Core\Areas\AreaConvertResult;
+use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
+use Shipard\Module\Imports\Core\Areas\AreaReset;
 use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
@@ -29,6 +33,7 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardMissing;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
+use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Ui\AreasViewer;
 use Shipard\Module\Imports\Core\Ui\SourcesViewer;
@@ -182,7 +187,8 @@ class StandardModeTest extends ImportMapsTestCase
 
     private function mode(string $areaId, AreaMode $mode): void
     {
-        $this->areaModes()->change($areaId, $mode, self::USER);
+        // Plniče testu: klíče výchozích dat rozhodují, která „založit“ vstup do způsobu vrací (D91).
+        $this->areaModes(null, $this->standardFills ??= $this->fills())->change($areaId, $mode, self::USER);
         $this->refresher()->refresh($this->code);
     }
 
@@ -307,7 +313,7 @@ class StandardModeTest extends ImportMapsTestCase
         $this->prepare(null, null);
         $this->mode(self::ACC, AreaMode::Standard);
         $this->assertSame(AreaState::ToConvert, $this->state(self::ACC));
-        // Převod tu cíl nestaví — „založit“ se nenavrhuje (D86).
+        // Cíl tu staví výchozí data — „založit“ se nenavrhuje (D91).
         $this->assertSame([], array_filter($this->decisions(self::ACC), static fn (string $decision): bool => str_contains($decision, '/create/')));
 
         // Bez druhu osnovy: systémové účty a parametr ano, osnova ne — s nálezem.
@@ -334,10 +340,10 @@ class StandardModeTest extends ImportMapsTestCase
         );
 
         // Po doplnění se mapa obnovila: účet zdroje se stejným číslem má návrh
-        // „stejný kód“, ostatní zůstávají bez návrhu — „založit“ tu není (D86).
+        // „stejný kód“, ostatní zůstávají bez návrhu — „založit“ se tu nenavrhuje (D91).
         $this->assertSame('proposed/map/@501/sameCode', $this->decisions(self::ACC)['501']);
         $this->assertSame('unmapped/-/-/-', $this->decisions(self::ACC)['518']);
-        // Hodnoty zdroje teď čekají na rozhodnutí: zmapovat, nebo nepřevádět.
+        // Hodnoty zdroje teď čekají na rozhodnutí: zmapovat, nepřevádět, nebo založit vlastní záznam.
         $this->assertSame(AreaState::ToDecide, $this->state(self::ACC));
         $this->approveProposals(self::ACC);
         $decisions = new EntryDecisions($this->db, $this->targets(), $this->config);
@@ -359,6 +365,183 @@ class StandardModeTest extends ImportMapsTestCase
         $this->assertSame(AreaState::LockedToConvert, $this->state(self::ACC));
         $this->assertSame(4, $this->convert(self::ACC)->standardRows);
         $this->assertSame(AreaState::Done, $this->state(self::ACC));
+    }
+
+    // ── Vlastní záznamy k výchozím datům (D91) ──────────────────────────────
+
+    /** Rozhodne položku mapy účtů jako formulář položky: akce a případně cíl. */
+    private function decide(string $number, string $action, ?string $target = null): DocumentResult
+    {
+        $gateway = new TableGateway(
+            MapStore::ENTRIES,
+            $this->db->getDibiConnection(),
+            $this->documents,
+            null,
+            $this->config,
+            $this->dsConfig,
+            tableDef: $this->tables[MapStore::ENTRIES],
+        );
+        return $gateway->saveDocument(
+            ['id' => (int) $this->entries(self::ACC)[$number]['id'], 'action' => $action] + ($target === null ? [] : ['target_ref' => $target]),
+        );
+    }
+
+    /** Schválí návrhy a zbylé nerozhodnuté položky mapy účtů nepřevádí. */
+    private function decideTheRest(): void
+    {
+        $this->approveProposals(self::ACC);
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config);
+        foreach ($this->entries(self::ACC) as $entry) {
+            if ((string) $entry['state'] !== 'approved') {
+                $decisions->skip($entry, self::USER);
+            }
+        }
+    }
+
+    public function testOwnRecordIsCreatedOnTopOfTheDefaultsAndIsBuiltAgainAfterTheRestart(): void
+    {
+        $this->prepare('default', null);
+        $this->mode(self::ACC, AreaMode::Standard);
+        $this->assertTrue($this->convert(self::ACC)->written);
+        $this->assertSame(['211' => null, '261' => null, '501' => null, '799' => null], $this->accounts());
+        $this->assertSame(AreaState::ToDecide, $this->state(self::ACC));
+
+        // Účet, který výchozí osnova nemá, dostane „založit“ — vlastní záznam navíc.
+        $saved = $this->decide('518', 'create');
+        $this->assertTrue($saved->isSuccess(), (string) $saved->getErrorMessage());
+        $this->assertStringStartsWith('approved/create/', $this->decisions(self::ACC)['518']);
+        $this->decideTheRest();
+        $this->assertSame(AreaState::ToConvert, $this->state(self::ACC));
+
+        $plan = $this->convert(self::ACC, dryRun: true);
+        $this->assertSame([1, 0, 0, []], [$plan->count(AreaDiffGroup::Create), $plan->standardRows, $plan->parametersSet, self::findings($plan)]);
+        $result = $this->convert(self::ACC);
+        $this->assertTrue($result->written && $result->isClean(), implode(' | ', self::findings($result)));
+        $this->assertSame([1, 0], [$result->count(AreaDiffGroup::Create), $result->standardRows]);
+        // Vlastní účet má původ záznamu, výchozí řádky ne (D71).
+        $built = ['211' => null, '261' => null, '501' => null, '518' => 'import.testSystem', '799' => null];
+        $this->assertSame($built, $this->accounts());
+        $status = $this->converter()->status($this->source())->area(self::ACC);
+        $this->assertSame([AreaState::Ready, 0], [$status?->state, $status?->lineageRows], 'řádek schváleného „založit“ nejsou data z jiného způsobu');
+
+        // Druhý běh nic nezapíše.
+        $again = $this->convert(self::ACC);
+        $this->assertSame([0, true], [$again->operations(), $again->isClean()]);
+
+        // Hotovo; po Začít znovu (rozvrh je prázdný) Převést postaví výchozí data i vlastní účet.
+        (new AreaStore($this->db))->setLocked(self::ACC, true, self::USER);
+        $this->assertSame(AreaState::Done, $this->state(self::ACC));
+        $this->db->deleteWhere(self::ACCOUNTS, '[number] LIKE %s', '___' . $this->prefix . '%');
+        $this->assertSame(AreaState::LockedToConvert, $this->state(self::ACC));
+        $rebuilt = $this->convert(self::ACC);
+        $this->assertTrue($rebuilt->written && $rebuilt->isClean(), implode(' | ', self::findings($rebuilt)));
+        $this->assertSame([1, 4], [$rebuilt->count(AreaDiffGroup::Create), $rebuilt->standardRows]);
+        $this->assertSame($built, $this->accounts());
+        $this->assertSame(AreaState::Done, $this->state(self::ACC));
+
+        // Vlastní účet, kterému chybí jen on sám (smazaný řádek), drží zamčenou oblast otevřenou k převodu.
+        $this->db->deleteWhere(self::ACCOUNTS, '[number] = %s', $this->account('518'));
+        $this->assertSame(AreaState::LockedToConvert, $this->state(self::ACC));
+        $this->assertSame([1, 0], [$this->convert(self::ACC)->count(AreaDiffGroup::Create), $this->convert(self::ACC)->standardRows]);
+        $this->assertSame(AreaState::Done, $this->state(self::ACC));
+    }
+
+    public function testCreateOnAKeyOfTheDefaultsIsAConflictAndTheDefaultRowStays(): void
+    {
+        $this->prepare('default', null);
+        $this->mode(self::ACC, AreaMode::Standard);
+        $this->assertTrue($this->convert(self::ACC)->written);
+        $name = fn (): mixed => $this->db->fetchSingle('SELECT [name] FROM %n WHERE [number] = %s', self::ACCOUNTS, $this->account('501'));
+        $this->assertSame('Výchozí spotřeba materiálu', $name());
+
+        // Člověk dá „založit“ účtu, který výchozí data mají — po Převést je to konflikt.
+        $this->assertTrue($this->decide('501', 'create')->isSuccess());
+        $this->decideTheRest();
+        $conflict = ['conflict ' . $this->account('501')];
+        $this->assertSame($conflict, self::findings($this->convert(self::ACC, dryRun: true)));
+        $result = $this->convert(self::ACC);
+        $this->assertSame($conflict, self::findings($result));
+        $this->assertStringContainsString('Převeď položku na něj', $result->findings[0]->message);
+        $this->assertSame(0, $result->count(AreaDiffGroup::Create));
+        // Výchozí řádek se nemění a původ nedostane; oblast s konfliktem není vyrovnaná.
+        $this->assertSame(['Výchozí spotřeba materiálu', null], [$name(), $this->accounts()['501']]);
+        $this->assertSame(AreaState::ToConvert, $this->state(self::ACC));
+
+        // Zmapování na výchozí řádek konflikt řeší.
+        $this->assertTrue($this->decide('501', 'map', '@' . $this->account('501'))->isSuccess());
+        $this->assertSame(AreaState::Ready, $this->state(self::ACC));
+    }
+
+    public function testEnteringTheModeReturnsOnlyTheCreatesTheDefaultsHave(): void
+    {
+        // Ze zdroje: schválená „založit“ všech použitých účtů (501, 518, 321, 221).
+        $this->prepare('default', null);
+        $this->mode(self::ACC, AreaMode::Source);
+        $this->approveProposals(self::ACC);
+        $creates = fn (): array => array_map(strval(...), array_keys(array_filter(
+            $this->decisions(self::ACC),
+            static fn (string $decision): bool => str_starts_with($decision, 'approved/create/'),
+        )));
+        $this->assertSame(['221', '321', '501', '518'], $creates());
+
+        // Výchozí Shipardu: na návrh se vrací jen „založit“ s klíčem výchozí osnovy (501).
+        $change = $this->areaModes(null, $this->standardFills ??= $this->fills())->change(self::ACC, AreaMode::Standard, self::USER);
+        $this->assertSame([$this->code->code() . ':' . self::ACC], $change->refreshedMaps);
+        $this->assertSame(['221', '321', '518'], $creates());
+        $this->assertSame('unmapped/-/-/-', $this->decisions(self::ACC)['501']);
+        // Obnova map tu „založit“ nenavrhne — ani vrácené položce.
+        $this->refresher()->refresh($this->code);
+        $this->assertSame('unmapped/-/-/-', $this->decisions(self::ACC)['501']);
+
+        // Po Resetu oblasti a novém vstupu vlastní „založit“ zůstávají.
+        $modes = $this->areaModes(null, $this->standardFills);
+        (new AreaReset($this->db, $this->plan(), $modes))->reset(self::ACC, self::USER);
+        $this->assertSame(AreaMode::Undecided, AreaStore::modeOf($this->area(self::ACC)));
+        $modes->change(self::ACC, AreaMode::Standard, self::USER);
+        $this->assertSame(['221', '321', '518'], $creates());
+
+        // Bez druhu osnovy plnič klíče nezná — nevrací se nic, kolizi ukáže až Převést.
+        $this->mode(self::ACC, AreaMode::Source);
+        $this->approveProposals(self::ACC);
+        $this->assertSame(['221', '321', '501', '518'], $creates());
+        (new SettingsStore($this->db))->set(self::KIND, null);
+        $this->mode(self::ACC, AreaMode::Standard);
+        $this->assertSame(['221', '321', '501', '518'], $creates());
+
+        // Ručně se vracejí všechna (D86).
+        $this->mode(self::ACC, AreaMode::Manual);
+        $this->assertSame([], $creates());
+    }
+
+    public function testRowsOfApprovedCreatesAreNotDataOfAnotherMode(): void
+    {
+        // #185 D89, D91: vlastní účet převedený ve způsobu „výchozí Shipardu“.
+        $this->prepare('default', null);
+        $this->mode(self::ACC, AreaMode::Standard);
+        $this->convert(self::ACC);
+        $this->assertTrue($this->decide('518', 'create')->isSuccess());
+        $this->decideTheRest();
+        $this->assertTrue($this->convert(self::ACC)->isClean());
+        $this->assertSame(AreaState::Ready, $this->state(self::ACC));
+
+        // Zrušené „založit“: řádek s původem zůstává a oblasti už nepatří — srovná ho Začít znovu.
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config);
+        $decisions->skip($this->entries(self::ACC)['518'], self::USER);
+        $status = $this->converter()->status($this->source())->area(self::ACC);
+        $this->assertSame([AreaState::Mismatch, 1, null], [$status?->state, $status?->lineageRows, $status?->diff]);
+        $this->assertSame('import.testSystem', $this->accounts()['518']);
+        $refused = $this->convert(self::ACC);
+        $this->assertFalse($refused->written);
+        $this->assertNotNull($refused->refused);
+
+        // Vrácené „založit“ řádek zase oblasti přiřadí.
+        $this->assertTrue($this->decide('518', 'create')->isSuccess());
+        $this->assertSame(AreaState::Ready, $this->state(self::ACC));
+
+        // Ve způsobu „ručně“ jsou daty z jiného způsobu všechny řádky s původem.
+        $this->mode(self::ACC, AreaMode::Manual);
+        $status = $this->converter()->status($this->source())->area(self::ACC);
+        $this->assertSame([AreaState::Mismatch, 1], [$status?->state, $status?->lineageRows]);
     }
 
     // ── Saldokonta ──────────────────────────────────────────────────────────
@@ -575,12 +758,12 @@ class StandardModeTest extends ImportMapsTestCase
             self::tableAfter($steps, 'Účty — parametry podle způsobu'),
         );
 
-        // Po doplnění čekají položky mapy na rozhodnutí — v oblasti se z mapy nezakládá.
+        // Po doplnění čekají položky mapy na rozhodnutí — zmapovat, nepřevádět, nebo založit navíc (D91).
         (new SettingsStore($this->db))->set(self::KIND, 'default');
         $this->convert(self::ACC);
         $detail = $this->areaDetail(self::ACC);
         $this->assertSame(
-            ["Položky mapy čekají na rozhodnutí ({$pending}). V této oblasti se z mapy nezakládá — každou položku zmapuj na existující záznam, nebo ji nepřeváděj."],
+            ["Položky mapy čekají na rozhodnutí ({$pending}) — každou položku zmapuj na existující záznam, nepřeváděj, nebo jí schval založení vlastního záznamu navíc k výchozím datům."],
             self::notices(self::blocks($detail, 'overview')),
         );
         $this->assertSame(['0', '0'], array_column(self::tableAfter(self::blocks($detail, 'plan'), 'Výchozí data Shipardu'), 'missing'));
@@ -592,16 +775,20 @@ class StandardModeTest extends ImportMapsTestCase
 
     public function testDataOfAnotherModeAreToldInTheDetailAndAsTheNextStep(): void
     {
-        // #185 D89: účty převedené ze zdroje, pak způsob „výchozí Shipardu“.
+        // #185 D89, D91: účty převedené ze zdroje, pak způsob „výchozí Shipardu“ — daty
+        // z jiného způsobu je jen účet, jehož klíč mají výchozí data (501): jeho „založit“
+        // se vstupem do způsobu vrátilo. Ostatní převedené účty jsou vlastní záznamy.
         $this->prepare('default', null);
         $this->mode(self::ACC, AreaMode::Source);
         $this->approveProposals(self::ACC);
         $this->assertTrue($this->convert(self::ACC)->written);
-        $converted = count(array_filter($this->accounts()));
-        $this->assertGreaterThan(0, $converted);
+        $this->assertGreaterThan(1, count(array_filter($this->accounts())));
+        $converted = 1;
 
         $this->mode(self::ACC, AreaMode::Standard);
         $this->assertSame(AreaState::Mismatch, $this->state(self::ACC));
+        $this->assertStringNotContainsString('/create/', $this->decisions(self::ACC)['501']);
+        $this->assertStringStartsWith('approved/create/', $this->decisions(self::ACC)['518']);
         $detail = $this->areaDetail(self::ACC);
         $this->assertSame('Data z jiného způsobu', $detail['badges'][0]['label'] ?? null);
         $this->assertSame(
