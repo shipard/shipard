@@ -1,6 +1,6 @@
 # Task: Převod — vlastní firma, registrace DPH a návrh způsobu oblastí (etapa 3c-2)
 
-**Stav:** částečně — kód, testy a dokumentace hotové 2026-12-02 (6 commitů, #185 D78–D82, etapa 3c-2; `ds-upgrade` jen na testovacím zdroji dat `vlm9-y…`); zbývá ověření na dev serveru se zdrojem `54dw-o…` spolu s privátním taskem konektoru (člověk)
+**Stav:** hotovo — 2026-12-03 (#185 D78–D82, etapa 3c-2); ověřeno na dev serveru se zdrojem `54dw-o…` spolu s privátním taskem konektoru (viz „Výsledek ověření“)
 
 **Issue:** #185 (D67, D70, D71, D73, D78–D83; komentář „Etapa 3c-2 — rozhodnutí D78–D83“)
 
@@ -319,7 +319,7 @@ Dělá člověk spolu s privátním taskem; zdroj `54dw-o…` je `realCopy`.
   a ukazuje v tabu Kroky, detailu oblasti a dialogu Způsob
 - [x] testy prochází, dokumentace, nápověda a hlavička tasku
   aktualizované
-- [ ] ověření na dev serveru (člověk)
+- [x] ověření na dev serveru (člověk, 2026-12-03)
 
 ## Odchylky od zadání (implementace 2026-12-02)
 
@@ -362,3 +362,31 @@ Dělá člověk spolu s privátním taskem; zdroj `54dw-o…` je `realCopy`.
   oblasti „ručně“ a zamčené, aby krok 1 zůstal hotový jako dřív.
 - **D83** (ověření vlastní firmy v registru) v zadání ani v kódu není —
   zůstává mimo rozsah.
+
+## Výsledek ověření (2026-12-03)
+
+Ověřeno na dev serveru se zdrojem dat převodu `54dw-o…` (`realCopy`);
+`ds-upgrade`, obnovu map a Převzít úvodní nastavení ze zdroje dělal
+člověk, kontrola čtením.
+
+- **Plán:** všech sedm oblastí je zamčených a převedených, žádná nemá
+  uložené nálezy. Mapy Vlastní firma a Registrace DPH mají po jedné
+  schválené položce, žádnou blokovanou.
+- **Vlastní firma:** jedna osoba typu Firma, `is_own`, V pořádku, původ
+  `import.oldShipard` + klíč osoby ve zdroji; IČO, DIČ, zápis
+  v obchodním rejstříku, e-mail, telefon i web vyplněné. Validací
+  dokumentu prošly bez nálezu.
+- **Adresa:** jedno sídlo, země `cz`, PSČ pět číslic, V pořádku, původ
+  s klíčem `pc-…`.
+- **Registrace DPH:** kód `cz`, region `eu`, plátce, DIČ, přiznání,
+  kontrolní i souhrnné hlášení měsíčně, platnost od 1. 9. 2021 bez konce,
+  původ; správce daně prázdný (doplní krok Osoby).
+- **Návrh způsobu:** oblast Střediska nese návrh „nepřevádí se“ s důvodem
+  konektoru (zdroj střediska nemá, volba je vypnutá).
+- **Instance daňových tvrzení:** obsluha uložení registrace založila
+  přiznání, kontrolní a souhrnné hlášení jen za aktuální měsíc. Za
+  převáděné období před ním chybějí — nález mimo rozsah zůstává (#185).
+- **Nález mimo #185:** převedená adresa nemá `display_line`
+  a `display_block`. Dokumentace tabulky adres slibuje sestavení
+  v `beforeSave`, ale kód ho nemá — týká se i adres uložených formulářem.
+  Detail osoby proto sídlo nevypíše. Řeší se samostatně.
