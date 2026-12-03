@@ -1,6 +1,6 @@
 # Task: Převod — krok Osoby (#185 D92–D94)
 
-**Stav:** naplánováno — #185 D92–D94
+**Stav:** částečně — #185 D92–D94; kód, testy a dokumentace hotové 2026-12-03, zbývá ověření na dev serveru (člověk, po privátním tasku konektoru)
 
 **Issue:** #185 (D70, D71, D79, D92–D94; komentář „Krok Osoby — rozhodnutí D92–D94“)
 
@@ -189,11 +189,32 @@ Dělá člověk se zdrojem `54dw-o…` (`realCopy`), po privátním tasku:
 
 ## Hotovo když
 
-- [ ] původ se zapisuje jen při založení (všichni zapisovatelé, kontrakt)
-- [ ] kolize klíčů mezi mapami je chyba obnovy
-- [ ] párování přes tabulku položek mapy
-- [ ] bankovní účty osob nesou původ
-- [ ] krok Osoby s oblastí osob, adresami a bankovními účty; vlastní firma
+- [x] původ se zapisuje jen při založení (všichni zapisovatelé, kontrakt)
+- [x] kolize klíčů mezi mapami je chyba obnovy
+- [x] párování přes tabulku položek mapy
+- [x] bankovní účty osob nesou původ
+- [x] krok Osoby s oblastí osob, adresami a bankovními účty; vlastní firma
   s bankovními účty
-- [ ] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
+- [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
 - [ ] ověření na dev serveru (člověk)
+
+## Upřesnění při implementaci
+
+- **D92 — výjimka.** Původ přepisuje jen přegenerování konceptu
+  (`applyOptions.replaceConcept`): doklad v místě nahrazuje ten, kdo ho
+  vygeneroval, a `source_ref` bere z payloadu. Ostatní zapisovatelé
+  (osoby, položky) původ při aktualizaci nechávají.
+- **D93 — co se porovnává.** Celá obnova map porovnává hodnoty, které
+  konektor právě dodal. Obnova jedné mapy (`--map`) porovnává její nové
+  hodnoty s uloženými položkami ostatních map nad toutéž tabulkou — i s těmi,
+  které ve zdroji už nejsou (`present = 0`), protože řádek cíle s jejich
+  původem dál existuje.
+- **U3 — poddotaz i u závislých záznamů.** Výběr nadřazených řádků pro
+  závislé tabulky jde stejným poddotazem nad položkami mapy; klíče
+  schválených „založit“ zůstávají seznamem (jsou z paměti, ne z tabulky).
+- **Bankovní účet v kanonickém tvaru.** Konektor dodává číslo účtu a IBAN
+  tak, jak je uloží adresář (IBAN v `iban`, tuzemské číslo v
+  `account_number` — tvar dá `PersonValues::normalizeBankAccount()`). Hodnota, kterou uložení převede jinam, se při dalším
+  Převést liší od zdroje a oblast se nevyrovná (`convert.unsettled`).
+- **Kód osoby delší než 10 znaků** je `createBlocked` — sloupec kódu víc
+  neunese a náhradní kód převod nevymýšlí.

@@ -35,6 +35,10 @@
   záznamy a registrace DPH; oblast páruje jen řádky s původem položek své
   mapy, takže víc oblastí smí sdílet jednu cílovou tabulku, a Převzít
   úvodní nastavení schválí i návrhy jejich map,
+- **krok Osoby** (D92–D94) — partneři zdroje s adresami a bankovními účty
+  týmž převodem osoby jako vlastní firma; „založit“ se navrhuje osobám
+  použitým v převáděném období, ostatním „nepoužito“. Stejný klíč ve dvou
+  mapách nad jednou tabulkou je chyba obnovy map,
 - **návrh způsobu oblasti** (D82) — konektor řekne, jestli se volitelná
   oblast ve zdroji používá; návrh ukládá obnova map a dialog Způsob ho
   nabídne jako výchozí hodnotu,
@@ -70,14 +74,15 @@ z prvního roku), `tasks/import-setup-params.md` (konfigurace zdroje
 v balíku a oblast Parametry), `tasks/import-own-person-vat.md` (vlastní
 firma, registrace DPH a návrh způsobu oblasti),
 `tasks/import-standard-mode.md` (výchozí data Shipardu, krok Účetní
-rozvrh, saldokonta a Reset oblasti).
+rozvrh, saldokonta a Reset oblasti), `tasks/import-persons.md` (krok
+Osoby, kolize klíčů mezi mapami, párování přes tabulku položek).
 Specifikace:
 [docs/raw-layer.md](../../../docs/raw-layer.md) a
 [docs/import-converter.md](../../../docs/import-converter.md). Postup jednoho
 snímku pro člověka: [scripts/raw-pack/README.md](../../../scripts/raw-pack/README.md).
 
-Převod dat samotný (osoby, doklady, počáteční stavy) sem zatím nepatří —
-bude mapy číst a je další etapou #185. Specifika konkrétního zdroje (profil
+Převod dokladů a počátečních stavů sem zatím nepatří — bude mapy číst
+a je další etapou #185. Specifika konkrétního zdroje (profil
 baliče, popis struktury, **konektor** starého Shipardu) žijí v privátním
 modulu (D26) a napojují se bodem rozšíření `importConnectors`. Další druh
 přenosu přidá modul bodem rozšíření `importTransports`.
@@ -199,6 +204,7 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Command\ImportRestartCommand`, `Actions\RestartAction` | **Začít znovu** (#185 D72): úloha `restart` — reset (`Core\DataSource\DataSourceReset`), `ds-upgrade`, obnova map a Převést vše (fáze `convert`); akce jen v režimu převodu |
 | `Maps\MapStore` | Jediný zápis map a položek mimo formulář |
 | `Maps\MapRefresher` | Obnova map: položky, statistika v období, návrhy, závislé záznamy a blokace z konektoru; rozhodnutí nepřepisuje — kromě map, o jejichž položkách rozhoduje první převáděný rok |
+| `Maps\MapKeyCollisions`, `MapKeyCollision` | Společné klíče map nad jednou cílovou tabulkou (D93): čistý výpočet a výjimka obnovy, která kolize řekne jazykem správce |
 | `Maps\FirstYearDecisions` | Rozhodnutí položek oblasti s `decisions: "firstYear"`: rok od začátku převáděného období se založí, dřívější a neznámý se nepřevádí (čistá funkce) |
 | `Maps\ProposalRules` | Co je rozhodnutí a jaký návrh dostane položka bez něj |
 | `Maps\TargetTables` | Cílové tabulky nad `ReferenceResolver`: existence kandidáta, kontrola cíle, popisky, názvy a nabídka |
@@ -324,10 +330,24 @@ oblasti kroku Úvodní nastavení: vlastní Osoba (`base_persons_persons`
 s adresami jako závislými záznamy) a registrace DPH. Jsou to běžné oblasti
 s tabulkou — konektor k nim dává mapy, mapa vlastní firmy nemá návrh
 „nepoužito“ (`proposeUnused: false`). Oblast páruje jen řádky, jejichž
-původ je položkou **její** mapy (D79), takže pozdější oblast osob vlastní
-firmu neuvidí. Zdroj dat, který vlastní firmu už má, založení druhé
+původ je položkou **její** mapy (D79), takže oblast osob vlastní
+firmu nevidí. Zdroj dat, který vlastní firmu už má, založení druhé
 odmítne: nález posledního Převést se ukládá u oblasti a detail radí zvolit
 způsob Ručně, nebo položku zmapovat na existující záznam.
+
+**Osoby** (D92–D94). Krok po Účetním rozvrhu, souběžný s Číselníky:
+oblast `persons` nad `base_persons_persons` s adresami a bankovními účty
+osob jako závislými záznamy (vlastní firma dostává bankovní účty týmž
+převodem). Mapa osob nenese vlastní firmu ani roboty a nemá kandidáta
+„stejný kód“ — kód, který v cíli drží jiná osoba, je konflikt a člověk
+položku zmapuje ručně. Návrh „založit“ dostane osoba použitá
+v převáděném období, ostatní „nepoužito“; osobu s neplatným kódem dodá
+konektor jako blokovanou. **Stejný klíč ve dvou mapách nad jednou
+tabulkou** (`Maps\MapKeyCollisions`, D93) je chyba obnovy map — nic se
+nezapíše a akce ji řekne správci. Řádky s původem položek mapy vybírá
+`AreaDiffReader` poddotazem nad tabulkou položek, ne seznamem klíčů.
+Původ se zapisuje jen při založení (D92), takže osoba později
+aktualizovaná výměnným formátem zůstává oblasti.
 
 **Návrh způsobu** (D82). Konektor s `Connector\AreaModeSource` řekne
 u volitelné oblasti, jestli se ve zdroji používá („nepřevádí se“
@@ -470,7 +490,8 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
   Shipardu nad plniči s vlastním seedem (`StandardModeTest`), závislé záznamy a rozhodnutí z prvního roku
   (`AreaChildrenTest`, `FirstYearDecisionsTest`), vlastní firma, registrace
   DPH a návrh způsobu (`OwnPersonAreaTest`, `VatRegistrationsAreaTest`,
-  `AreaModeProposalTest`, `TakeSetupFromSourceTest`), položka stavového řádku nad
+  `AreaModeProposalTest`, `TakeSetupFromSourceTest`), krok Osoby a kolize
+  klíčů mezi mapami (`PersonsAreaTest`, `MapRefreshTest`), položka stavového řádku nad
   skutečnou evidencí (`ConversionStatusItemTest`) a převodní můstek účtů
   přes `ReportRunner` včetně exportu (`AccountBridgeReportTest`).
   `RawSourceCommandTest` a `RawFetchCommandTest` běží nad kopií
@@ -496,8 +517,8 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
 
 ## Co přijde
 
-Převod dat (osoby, doklady, počáteční stavy) v dalších krocích plánu,
-kontrola kolize klíčů mezi mapami nad stejnou tabulkou (krok Osoby),
+Převod dat (doklady, počáteční stavy) v dalších krocích plánu, kontaktní
+osoby partnerů, odkaz z jedné mapy do druhé (osoby na dokladech),
 ověření vlastní firmy v registru (D83), návrh druhu osnovy konektorem
 starého Shipardu (privátní modul), stránka Převod dat (etapa 4), Dokončit převod a náhled
 převodu jako úlohy na pozadí, obraty účtů v konektoru starého Shipardu

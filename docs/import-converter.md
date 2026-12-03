@@ -12,7 +12,9 @@ kroků s oblastmi a akce Převést (D66–D68, D72, D75; zadání
 fiskálních roků z prvního převáděného roku (D67, D72; zadání
 `tasks/import-area-children.md`, § 2, § 5, § 6a), oblast plánu bez
 tabulky — **Parametry zdroje dat** — a akce Převzít úvodní nastavení ze
-zdroje (D73, D74; zadání `tasks/import-setup-params.md`, § 2, § 6a, § 7).
+zdroje (D73, D74; zadání `tasks/import-setup-params.md`, § 2, § 6a, § 7),
+krok **Osoby** s adresami a bankovními účty a kolize klíčů mezi mapami
+(D92–D94; zadání `tasks/import-persons.md`, § 5, § 6a).
 Žije v doplňku `imports.core` ([README](../modules/imports/core/README.md)).
 
 Surová vrstva drží snímek cizího systému. Převodník říká, **kam která hodnota
@@ -20,7 +22,7 @@ zdroje patří**: konektor popíše, co zdroj má, obnova z toho založí mapy
 a jejich položky s návrhy a člověk návrhy schválí nebo rozhodne jinak.
 Převod jde po **krocích s oblastmi** (§ 6a): oblast má způsob plnění, akce
 **Převést** srovná její cílovou tabulku s rozhodnutími mapy a zámek
-**Hotovo** ji uzavře. Dnes plán končí číselníky; převod osob, dokladů
+**Hotovo** ji uzavře. Dnes plán končí číselníky a osobami; převod dokladů
 a počátečních stavů a jeho náhled přijdou v dalších etapách.
 
 ## 1. Principy
@@ -323,7 +325,8 @@ zdroji převodu. Běží synchronně.
 
 1. Bez aktivního snímku skončí `RawSnapshotUnavailable`, bez konektoru
    `ConnectorMissing`, s porušenými pravidly definic map nebo návrhů
-   způsobu oblastí `LogicException` — dřív, než se cokoli zapíše.
+   způsobu oblastí `LogicException` a se společným klíčem dvou map nad
+   jednou tabulkou `MapKeyCollision` (níže) — dřív, než se cokoli zapíše.
 2. Pro každou mapu konektoru založí nebo srovná řádek mapy.
 3. Projde `sourceValues()`:
    - nová hodnota → nová položka s návrhem,
@@ -351,6 +354,35 @@ zamčené oblasti (§ 6a) — zapisuje mimo dokument a smí přinést nové polo
 Jednorázově obnova vrací položky, které schválení „založit“ před D68
 přepsalo na `map` s cílem (`MapStore::revertLegacyCreates()`), zpět na
 schválené `create` bez cíle. Po etapě 3a se volání smaže.
+
+### Stejný klíč ve dvou mapách (D93)
+
+Oblast páruje řádky cíle podle původu položek **své** mapy (§ 6a, D79).
+Stejný klíč ve dvou mapách nad jednou cílovou tabulkou by týž řádek
+přisoudil dvěma oblastem — konektor ho proto dodat nesmí (mapa osob nenese
+vlastní firmu) a obnova s takovou kolizí **nic nezapíše**:
+
+- **Celá obnova** načte hodnoty map, které sdílejí cílovou tabulku,
+  předem a porovná jejich klíče mezi sebou. Porovnávají se **hodnoty, které
+  konektor právě dodal** — uložené položky ne.
+- **Obnova jedné mapy** (`--map`) porovná její nové klíče s **uloženými
+  položkami** ostatních map nad stejnou tabulkou, včetně položek mimo
+  snímek (`present = 0` — mapa položky nemaže;
+  `MapStore::keysOfOtherMaps()`). Ostatní mapy se mezi sebou neporovnávají.
+  Rozdíl proti celé obnově: klíč, který v jiné mapě zůstal jen jako
+  zmizelá položka, celá obnova projde, obnova jedné mapy odmítne.
+- Mapy nad **různými** tabulkami stejný klíč mít smějí (středisko
+  i osoba se stejným kódem).
+- Klíče se porovnávají přesně jako sloupec `source_key` (binární
+  collation).
+
+Čistý výpočet je `Maps\MapKeyCollisions::find()` (dvojice map nad tabulkou,
+nejvýš pět klíčů a jejich počet), výjimka `Maps\MapKeyCollision`
+(`\LogicException`) nese kolize a umí je říct jazykem správce
+(`describe()`, text `refresh.keyCollision`): „Konektor dodal hodnotu … do
+map A i B nad stejnou tabulkou … — to je chyba konektoru.“ Akce **Obnovit
+mapy** a **Úvodní nastavení** ji ukážou jako chybu formuláře, příkaz
+skončí chybou.
 
 ### Rozhodnutí z prvního převáděného roku
 
@@ -506,9 +538,16 @@ konektoru, nebo (druh `settings`, D73) vyjmenované parametry zdroje dat.
 
 | Krok | Oblasti (tabulka) |
 |------|-------------------|
-| `setup` Úvodní nastavení | `parameters` (bez tabulky — parametry `economy.fiscalYearStartMonth`, `economy.homeCurrency`, `economy.vatAgenda`), `fiscalYears` (`economy_codebooks_fiscal_years`), `ownPerson` (`base_persons_persons` s adresami, D78), `vatRegistrations` (`economy_codebooks_vat_registrations`, D80) |
+| `setup` Úvodní nastavení | `parameters` (bez tabulky — parametry `economy.fiscalYearStartMonth`, `economy.homeCurrency`, `economy.vatAgenda`), `fiscalYears` (`economy_codebooks_fiscal_years`), `ownPerson` (`base_persons_persons` s adresami a bankovními účty, D78, D94), `vatRegistrations` (`economy_codebooks_vat_registrations`, D80) |
 | `chart` Účetní rozvrh | `chartParameters` (bez tabulky — parametr `economy.accountChart`, D88), `accounts` (`economy_accounting_accounts`; výchozí osnova, systémové účty a parametr `economy.accountChartSeed` podle způsobu), `balances` (`economy_accbal_balances` — zdroj ji neplní, D85) |
 | `codebooks` Číselníky | `bankAccounts` (`economy_codebooks_bank_accounts`), `costCenters` (`economy_codebooks_cost_centers`, `optional`) |
+| `persons` Osoby | `persons` (`base_persons_persons` s adresami a bankovními účty, D94) |
+
+Kroky `codebooks` a `persons` oba stojí na kroku `chart` a jsou
+**souběžné**: po hotovém účetním rozvrhu se otevřou oba, na sebe nečekají
+a oba drží oblasti rozvrhu zamčené (Odemknout jde odzadu, Reset oblasti
+vrací hotové oblasti obou). Rada „Další krok“ vede po pořadí plánu — nejdřív
+číselníky, pak osoby.
 
 - Oblast: `id`, `name` (+ `:cs`, `:en`), `table`, `optional` (smí mít
   způsob „nepřevádí se“), `requiresModules` (bez těchto modulů se oblast
@@ -523,8 +562,9 @@ konektoru, nebo (druh `settings`, D73) vyjmenované parametry zdroje dat.
 - **Závislé tabulky** oblasti (`children: [{table, foreignKey}]`,
   `Areas\PlanChild`, etapa 3b): řádky, které patří nadřazenému záznamu
   oblasti a zakládají se s ním. Dnes měsíce fiskálního roku
-  (`economy_codebooks_fiscal_months`, `fiscal_year`) a adresy vlastní firmy
-  (`base_persons_addresses`, `person`). Řádky dodává konektor
+  (`economy_codebooks_fiscal_months`, `fiscal_year`) a u obou oblastí nad
+  osobami adresy (`base_persons_addresses`, `person`) a bankovní účty osob
+  (`base_persons_bank_accounts`, `person`). Řádky dodává konektor
   (`SourceValue::$createChildren`, § 2).
 - **Vlastní firma a registrace DPH** (etapa 3c-2, D78, D80) jsou běžné
   oblasti s tabulkou — zvláštní kód v převodníku nemají. Vlastní firmu
@@ -534,6 +574,21 @@ konektoru, nebo (druh `settings`, D73) vyjmenované parametry zdroje dat.
   uloženým nálezem s radou (níže). Registrace DPH založená převodem projde
   stejnými obsluhami jako uložení formuláře, včetně založení instancí
   daňových tvrzení k dnešku (`VatRegistrationSeedHandler`).
+- **Osoby** (D94) jsou druhá oblast nad tabulkou osob a také běžná oblast
+  s tabulkou: převod osoby je **jeden** pro partnery i vlastní firmu — osoba
+  rovnou V pořádku, adresy a bankovní účty jako závislé záznamy cestou
+  svých dokumentů. Mapa osob nenese vlastní firmu (D79, D93 — § 5) ani
+  roboty; „založit“ navrhuje obnova osobám použitým v převáděném období,
+  ostatním „nepoužito“ (co je použití, určuje konektor). Kandidáta „stejný
+  kód“ mapa nemá — shoda kódu neříká, že jde o tutéž osobu; kód, který
+  v cíli drží jiná osoba (i vlastní firma), ohlásí Převést jako `keyTaken`
+  a člověk položku zmapuje ručně. Osobu, kterou konektor založit neumí
+  (neplatný kód), dodá jako blokovanou (`createBlocked`) — bez návrhu,
+  k rozhodnutí. Neplatné IČO, DIČ, PSČ nebo číslo účtu partnera převod
+  nezastaví: dokument cíle u partnera jen varuje, chyba je to u vlastní
+  firmy. Hodnoty závislých řádků posílá konektor **v kanonickém tvaru**,
+  v jakém je dokument uloží — jinak se řádek při každém Převést liší
+  a oblast se nesrovná (`convert.unsettled`).
 - **Kdo rozhoduje o položkách** (`decisions`): `"firstYear"` = první
   převáděný rok místo člověka (§ 5); bez pole člověk. Nejvýš jedna oblast
   plánu.
@@ -721,7 +776,13 @@ a `stepStates` (hlídané proti enumům).
 `Areas\AreaDiff` — čistý výpočet nad položkami mapy a řádky cílové tabulky
 (`AreaDiffReader`: jeden dotaz na položky, jeden na cíl — řádky s původem
 **položek mapy oblasti** a řádky, které drží klíč některého schváleného
-„založit“ — a jeden na každou závislou tabulku oblasti).
+„založit“ — a jeden na každou závislou tabulku oblasti). Řádky s původem
+položek mapy vybírá **poddotaz nad tabulkou položek** (`source_ref IN
+(SELECT source_key FROM imports_core_map_entries WHERE map = …)`), ne
+seznam klíčů v dotazu — mapa osob má tisíce položek. Stejně se vybírají
+nadřazené řádky závislých tabulek a počet řádků z jiného způsobu
+(`lineageRows()`, `COUNT(*)` v SQL). Seznamem zůstávají jen klíče
+schválených „založit“.
 
 | Skupina (`AreaDiffGroup`) | Kdy |
 |---------------------------|-----|
@@ -744,6 +805,9 @@ a `stepStates` (hlídané proti enumům).
   s původem z jiné mapy nad stejnou tabulkou (vlastní firma × osoby) pro
   ni není k archivaci — nanejvýš drží klíč (`keyTaken`). Stejně se filtrují
   nadřazené řádky závislých tabulek.
+- **Původ se po založení nemění** (D92, `docs/table-definitions.md` § 9):
+  řádek, který převod založil, zůstává oblasti, i když ho později
+  aktualizuje výměnný formát s jiným druhem zdroje.
 - **Klíč se nikdy nemění.** Řádek s původem a jiným klíčem je konflikt.
 - Řádek s původem **v koši** se bere jako archivovaný: jeho klíč dál drží
   unikátní index, takže se obnovuje, nezakládá znovu.
@@ -1514,7 +1578,9 @@ u ní nic nezapisuje (souhrn „<oblast>: set 0, unchanged N“).
   kombinacích (`Areas/AreaStateTest`) — a všechny skupiny plánu převodu
   včetně závislých řádků a blokace (`Areas/AreaDiffTest` a další),
   kontrakt závislých záznamů (`Connector/SourceValueTest`,
-  `SourceChildrenRulesTest`), rozhodnutí z prvního roku
+  `SourceChildrenRulesTest`), kolize klíčů mezi mapami
+  (`Maps/MapKeyCollisionsTest` — stejná a různá tabulka, přesné porovnání,
+  obnova jedné mapy, text výjimky), rozhodnutí z prvního roku
   (`Maps/FirstYearDecisionsTest`), pravidla Převést se zamčenou oblastí
   (`Areas/AreaConvertRulesTest`), pravidla Hotovo, Odemknout a rozsah
   Resetu oblasti (`Areas/AreaLockRulesTest`), plniče výchozích dat a jejich plán
@@ -1532,9 +1598,11 @@ u ní nic nezapisuje (souhrn „<oblast>: set 0, unchanged N“).
   (`Bridge/BridgeComposerTest` — všechny akce a stavy, skupiny, kontroly,
   zobrazení `issues`), deklarace doplňku a shoda katalogů textů
   s fallbacky v PHP.
-- `tests/Integration/Imports/MapRefreshTest`, `MapDecisionsTest`
-  (schválení „založit“ nic nezakládá, odmítnutý dlouhý klíč a štítek
-  Převzato převodem v detailu), `AreaModesTest` (způsob ↔ politika mapy
+- `tests/Integration/Imports/MapRefreshTest` (i D93: společný klíč map
+  vlastní firmy a osob odmítne celou obnovu i obnovu jedné mapy a mapy
+  nechá beze změny — konektor `WithOwnerAmongPersons`), `MapDecisionsTest`
+  (schválení „založit“ nic nezakládá, odmítnutý dlouhý klíč, štítek
+  Převzato převodem v detailu a kolize klíčů jako chyba akce Obnovit mapy), `AreaModesTest` (způsob ↔ politika mapy
   a návrhy), `PlanStatusTest` (stavy oblastí a kroků nad skutečnými mapami), `AreaConverterTest` (celý průchod, Převést znovu po novém
   snímku — aktualizace, archivace a obnova se stejným id — konflikt,
   vrácení oblasti při chybě validace, `--dry-run`, celý zamčený plán
@@ -1567,8 +1635,16 @@ u ní nic nezapisuje (souhrn „<oblast>: set 0, unchanged N“).
   `TakeSetupFromSourceTest` (krok jedním voláním včetně schválení návrhů
   map vlastní firmy a registrací DPH, položka bez návrhu zůstává
   k rozhodnutí, zamčené a jinak rozhodnuté oblasti beze změny, odmítnutí
-  bez prvního roku, nález jako varování), `OwnPersonAreaTest` (vlastní
-  firma s adresami a původem, druhý běh beze změny, cizí řádek s původem
+  bez prvního roku, nález jako varování), `PersonsAreaTest` (krok Osoby,
+  D92–D94: návrhy podle použití v období a blokovaná osoba bez návrhu,
+  krok otevřený po rozvrhu souběžně s číselníky, osoby s adresami,
+  bankovními účty a původem, druhý běh beze změny, změněný a zmizelý účet
+  v druhém snímku, partner s neplatnými údaji uložený, oblast osob
+  a vlastní firma každá jen se svými řádky, osoba aktualizovaná výměnným
+  formátem zůstává oblasti, kód obsazený ručně založenou osobou nebo
+  vlastní firmou jako konflikt, blokovaná osoba jako nález),
+  `OwnPersonAreaTest` (vlastní
+  firma s adresami, bankovním účtem a původem, druhý běh beze změny, cizí řádek s původem
   se nearchivuje, změněná a zmizelá adresa, vlastní firma už v cíli jako
   uložený nález s radou), `VatRegistrationsAreaTest` (založení, návrhy
   podle platnosti v období, registrace bez začátku platnosti bez návrhu,
@@ -1592,7 +1668,7 @@ u ní nic nezapisuje (souhrn „<oblast>: set 0, unchanged N“).
   rozhodnutí při změně způsobu),
   `AreaLocksTest` i pro Reset oblasti a stav `mismatch`, `RestartJobTest`
   i pro Začít znovu, které srovná data z jiného způsobu a doplní výchozí
-  osnovu i vlastní účty
+  osnovu i vlastní účty, a pro přestavbu osob s adresami a bankovními účty
   — nad syntetickým snímkem (`tests/Fixtures/raw/converter*.sql`)
   a konektorem `testSystem` z fixture modulu
   `tests/Fixtures/modules/test/importConnector`. Potřebují zdroj dat třídy

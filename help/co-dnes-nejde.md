@@ -333,11 +333,11 @@ v **Nastavení aplikace** pro to přepínač není.
 ## Import dat (doplněk)
 
 Doplněk **Importy — surová vrstva a převodník** zatím převádí jen
-**úvodní nastavení, účetní rozvrh a číselníky**: v sekci **Import dat**
+**úvodní nastavení, účetní rozvrh, číselníky a osoby**: v sekci **Import dat**
 rozhodneš, kam která hodnota zdroje patří, a akcí **Převést** nastavíš
 první měsíc fiskálního roku, domácí měnu a agendu DPH a založíš fiskální
 roky s měsíci, vlastní firmu s adresami, registrace DPH, účty, bankovní
-účty a střediska; účty a saldokonta umí místo původního systému naplnit
+účty, střediska a osoby s adresami a bankovními účty; účty a saldokonta umí místo původního systému naplnit
 výchozími daty Shipardu (viz
 [Kroky a oblasti převodu](import-dat/kroky-a-oblasti.md)).
 
@@ -365,9 +365,13 @@ podobu z původního systému nedáš: **Převést** ohlásí konflikt.
 **Saldokonta se z původního systému nepřevádějí.** Oblast **Saldokonta**
 jde naplnit jen výchozími saldokonty Shipardu, nebo ručně.
 
-**Osoby, doklady ani počáteční stavy se zatím nepřevádějí.** Z osob se
-převádí jen vlastní firma. Další kroky převodu přijdou později; plán kroků
-dnes končí číselníky.
+**Doklady ani počáteční stavy se zatím nepřevádějí.** Další kroky převodu
+přijdou později; plán kroků dnes končí číselníky a osobami.
+
+**Kontaktní osoby partnerů se nepřevádějí.** Krok **Osoby** převádí osobu
+s adresami a bankovními účty; kontakty u osoby doplníš sám. Osobě, jejíž
+kód Shipard neumí přijmout (prázdný nebo delší než 10 znaků), převod náhradní kód
+nevymyslí — založ ji sám a položku mapy převeď na ni.
 
 **Druhou vlastní firmu převod nezaloží.** Když zdroj dat vlastní firmu už
 má, akce **Převést** oblasti **Vlastní firma** skončí bez zápisu a detail
