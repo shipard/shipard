@@ -220,15 +220,14 @@ final class FormElement
                     sprintf('content.blocks[%d] must be array, got %s', $i, get_debug_type($block)),
                 );
             }
-            foreach (DetailContent::types($block) as $blockType) {
-                if (!in_array($blockType, DetailContent::SHARED_TYPES, true)) {
-                    throw new \InvalidArgumentException(sprintf(
-                        'content.blocks[%d] has type "%s"; allowed: %s',
-                        $i,
-                        $blockType,
-                        implode(', ', DetailContent::SHARED_TYPES),
-                    ));
-                }
+            $unshared = DetailContent::unsharedTypes($block);
+            if ($unshared !== []) {
+                throw new \InvalidArgumentException(sprintf(
+                    'content.blocks[%d] has type "%s"; allowed: %s',
+                    $i,
+                    $unshared[0],
+                    implode(', ', DetailContent::SHARED_TYPES),
+                ));
             }
         }
     }

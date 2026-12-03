@@ -283,6 +283,7 @@ class NavigationController
         $seenViewers = [];
         $seenTables  = [];
         $seenPanels  = [];
+        $seenPages   = [];
 
         foreach ($resolvedModules as $module) {
             $modulePath = $resolver->getPath($module->id);
@@ -381,6 +382,37 @@ class NavigationController
                 ];
                 if (isset($panel['icon'])) {
                     $item['icon'] = $panel['icon'];
+                }
+                $items[] = $item;
+            }
+
+            // Stránky modulů skládané serverem (`pages`, #194 D1) — položka
+            // `contentPage` v sekci stránky; typ `page` už nese stránka
+            // Nastavení. `adminOnly` tu jen uklízí navigaci, bariéra je
+            // v endpointu stránky.
+            foreach ($module->pages as $page) {
+                $pageId = $module->id . '.' . $page['id'];
+                if (isset($seenPages[$pageId])) {
+                    continue;
+                }
+                $seenPages[$pageId] = true;
+
+                if ($this->isItemForbidden(null, $page, $isAdmin, $tables)) {
+                    continue;
+                }
+
+                $item = [
+                    'id'       => 'page:' . $pageId,
+                    'label'    => $page['name:' . $language]
+                        ?? $page['name:en']
+                        ?? $page['name'],
+                    'type'     => 'contentPage',
+                    'pageId'   => $pageId,
+                    '_section' => (string) $page['navSection'],
+                    '_order'   => (int) $page['navOrder'],
+                ];
+                if (isset($page['icon'])) {
+                    $item['icon'] = $page['icon'];
                 }
                 $items[] = $item;
             }

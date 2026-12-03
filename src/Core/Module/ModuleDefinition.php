@@ -21,6 +21,9 @@ class ModuleDefinition
     /** Výchozí pořadí rozšíření UI (`detailExtensions` / `formTabs` / `rowDecorators` → `order`, #172 D19). */
     public const int UI_EXTENSION_DEFAULT_ORDER = 500;
 
+    /** Výchozí pořadí stránky modulu v sekci navigace (`pages[].navOrder`, #194 D1). */
+    public const int PAGE_DEFAULT_NAV_ORDER = 1000;
+
     /** Výchozí pořadí kontroly před vypnutím (`disableChecks[].order`, #178 D10). */
     public const int DISABLE_CHECK_DEFAULT_ORDER = 500;
 
@@ -71,6 +74,11 @@ class ModuleDefinition
         public readonly array $overviewBlocks = [],
         /** @var list<array{id: string, order: int, class: string}> poskytovatelé položek stavového řádku (#128 D6) */
         public readonly array $statusItems = [],
+        /**
+         * @var list<array<string, mixed>> stránky modulu skládané serverem (#194 D1):
+         *      `{id, name, name:<jazyk>…, icon?, navSection, navOrder, adminOnly, class}`
+         */
+        public readonly array $pages = [],
         /** Druh modulu (#170 D4): instalační podle skupiny, doplněk podle pole `kind`, jinak jádro. */
         public readonly ModuleKind $kind = ModuleKind::Core,
         /** @var list<array<string, mixed>> vlastní sekce hlavního sidebaru (#170 D13) */
@@ -834,6 +842,12 @@ class ModuleDefinition
             $statusItems = array_values($statusItems);
         }
 
+        // pages — stránky modulu skládané serverem (#194 D1): třída skládá
+        // obsah, jádro ji zařadí do navigace, vystaví endpoint a nakreslí
+        // jednou komponentou. ConfigCompiler je složí do cfgItem core.pages
+        // pod globálním id `<id modulu>.<id>`.
+        $pages = self::parsePages($data);
+
         // aiFunctions — AI funkce modulu (#85 D36): co modul volá na jazykovém
         // modelu (`mail.extraction`, `exchange.contentTags`, …). Deklarace nese
         // úroveň modelu (`tier`), výchozí ladění (`defaults`) a požadavky na
@@ -1111,6 +1125,7 @@ class ModuleDefinition
             aiFunctions: $aiFunctions,
             overviewBlocks: $overviewBlocks,
             statusItems: $statusItems,
+            pages: $pages,
             kind: $kind,
             navSections: $navSections,
             settingsSections: $settingsSections,
@@ -1149,6 +1164,104 @@ class ModuleDefinition
             }
         }
         return $variants;
+    }
+
+    /**
+     * Stránky modulu skládané serverem (`pages`, #194 D1): povinné `id`
+     * (`[a-z][a-zA-Z0-9]*` — globální id stránky je `<id modulu>.<id>`),
+     * `name` (+ varianty `name:<jazyk>`, lokalizuje až kompilace), `class`
+     * (třída s rozhraním `Core\Page\ContentPage`) a `navSection` (id sekce
+     * hlavní navigace nebo `_top`); volitelně `icon`, `navOrder` (výchozí
+     * {@see self::PAGE_DEFAULT_NAV_ORDER}) a `adminOnly` (výchozí `false`).
+     * Neznámý klíč je chyba, překlep by jinak tiše zmizel. Třída se tu
+     * nenačítá; duplicitu id napříč moduly hlídá `ConfigCompiler`.
+     *
+     * @param array<string, mixed> $data
+     * @return list<array<string, mixed>>
+     * @throws \InvalidArgumentException
+     */
+    private static function parsePages(array $data): array
+    {
+        if (!array_key_exists('pages', $data)) {
+            return [];
+        }
+        if (!is_array($data['pages']) || !array_is_list($data['pages'])) {
+            throw new \InvalidArgumentException("Module '{$data['id']}': pages must be a JSON array");
+        }
+
+        $allowed = ['id', 'name', 'icon', 'navSection', 'navOrder', 'adminOnly', 'class'];
+
+        $pages = [];
+        foreach ($data['pages'] as $idx => $raw) {
+            $where = "Module '{$data['id']}': pages[{$idx}]";
+            if (!is_array($raw) || ($raw !== [] && array_is_list($raw))) {
+                throw new \InvalidArgumentException("{$where} must be an object");
+            }
+
+            $page = [];
+            $names = [];
+            foreach ($raw as $key => $value) {
+                $key = (string) $key;
+                if (preg_match('/^name:[a-z]{2}$/', $key) === 1) {
+                    if (!is_string($value) || trim($value) === '') {
+                        throw new \InvalidArgumentException("{$where}.{$key} must be a non-empty string");
+                    }
+                    $names[$key] = $value;
+                } elseif (!in_array($key, $allowed, true)) {
+                    throw new \InvalidArgumentException("{$where} has unknown key '{$key}'");
+                }
+            }
+
+            $id = $raw['id'] ?? null;
+            if (!is_string($id) || preg_match('/^[a-z][a-zA-Z0-9]*$/', $id) !== 1) {
+                throw new \InvalidArgumentException("{$where}.id must match [a-z][a-zA-Z0-9]*");
+            }
+            if (isset($pages[$id])) {
+                throw new \InvalidArgumentException("Module '{$data['id']}': pages has duplicate id '{$id}'");
+            }
+            $page['id'] = $id;
+
+            $name = $raw['name'] ?? null;
+            if (!is_string($name) || trim($name) === '') {
+                throw new \InvalidArgumentException("{$where}.name must be a non-empty string");
+            }
+            $page['name'] = $name;
+            $page += $names;
+
+            if (array_key_exists('icon', $raw)) {
+                if (!is_string($raw['icon']) || preg_match('/^[a-z][a-z0-9-]*$/', $raw['icon']) !== 1) {
+                    throw new \InvalidArgumentException("{$where}.icon must be an icon name");
+                }
+                $page['icon'] = $raw['icon'];
+            }
+
+            $navSection = $raw['navSection'] ?? null;
+            if (!is_string($navSection) || preg_match('/^(_top|[a-z][a-zA-Z0-9_]*)$/', $navSection) !== 1) {
+                throw new \InvalidArgumentException("{$where}.navSection must be a navigation section id");
+            }
+            $page['navSection'] = $navSection;
+
+            $navOrder = $raw['navOrder'] ?? self::PAGE_DEFAULT_NAV_ORDER;
+            if (!is_int($navOrder)) {
+                throw new \InvalidArgumentException("{$where}.navOrder must be an integer");
+            }
+            $page['navOrder'] = $navOrder;
+
+            $adminOnly = $raw['adminOnly'] ?? false;
+            if (!is_bool($adminOnly)) {
+                throw new \InvalidArgumentException("{$where}.adminOnly must be a boolean");
+            }
+            $page['adminOnly'] = $adminOnly;
+
+            $class = $raw['class'] ?? null;
+            if (!is_string($class) || ltrim($class, '\\') === '') {
+                throw new \InvalidArgumentException("{$where}.class must be a non-empty class name");
+            }
+            $page['class'] = ltrim($class, '\\');
+
+            $pages[$id] = $page;
+        }
+        return array_values($pages);
     }
 
     /**

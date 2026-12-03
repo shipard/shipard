@@ -154,6 +154,23 @@ class DetailContractTest extends TestCase
         }
     }
 
+    /** Jediná kontrola „jen sdílené typy“ — rozšíření detailu, formulář i stránka modulu (#194). */
+    public function testUnsharedTypesAreFoundInNestedComposites(): void
+    {
+        $this->assertSame([], DetailContent::unsharedTypes(['type' => 'composite', 'blocks' => [
+            ['type' => 'text'],
+            ['type' => 'composite', 'blocks' => [['type' => 'tree']]],
+        ]]));
+        $this->assertSame(
+            ['attachments', '', 'document'],
+            DetailContent::unsharedTypes(['type' => 'composite', 'blocks' => [
+                ['type' => 'attachments'],
+                ['text' => 'bez typu'],
+                ['type' => 'composite', 'blocks' => [['type' => 'notice'], ['type' => 'document']]],
+            ]]),
+        );
+    }
+
     public function testNoPhpSourceEmitsHtmlContent(): void
     {
         $repo = realpath(__DIR__ . '/../../../..');

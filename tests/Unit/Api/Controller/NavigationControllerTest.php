@@ -576,6 +576,68 @@ class NavigationControllerTest extends TestCase
         $this->cleanupModuleRoot($modRoot, 'test/navpanel');
     }
 
+    public function testModulePagesEnterTheirSectionAsContentPageItems(): void
+    {
+        // Stránky modulu (#194 D1): položka `contentPage` v sekci stránky
+        // v pořadí navOrder; `_top` = kořenová položka.
+        $modRoot  = $this->makePageFixtureModule();
+        $resolver = new ModulePathResolver([$modRoot, dirname(__DIR__, 4) . '/modules']);
+
+        $tree = $this->treeWith(['install.base', 'test.navpage'], $resolver, $this->admin(), $this->defaultTables());
+
+        $top = $this->node($tree, 'page:test.navpage.board');
+        $this->assertSame(
+            ['id' => 'page:test.navpage.board', 'label' => 'Nástěnka', 'type' => 'contentPage', 'pageId' => 'test.navpage.board'],
+            $top,
+            '_top stránka bez ikony je kořenová položka',
+        );
+
+        $system = $this->node($tree, 'system');
+        $this->assertNotNull($system);
+        $first = $system['children'][0];
+        $this->assertSame(
+            [
+                'id' => 'page:test.navpage.conversion', 'label' => 'Převod dat', 'type' => 'contentPage',
+                'pageId' => 'test.navpage.conversion', 'icon' => 'cloud-download',
+            ],
+            $first,
+            'navOrder 1 řadí stránku na začátek sekce',
+        );
+
+        $this->cleanupModuleRoot($modRoot, 'test/navpage');
+    }
+
+    public function testAdminOnlyPageIsHiddenFromNonAdmin(): void
+    {
+        $modRoot  = $this->makePageFixtureModule();
+        $resolver = new ModulePathResolver([$modRoot, dirname(__DIR__, 4) . '/modules']);
+
+        $tree = $this->treeWith(['install.base', 'test.navpage'], $resolver, $this->nonAdmin(), $this->defaultTables());
+
+        $this->assertNotNull($this->node($tree, 'page:test.navpage.board'), 'stránka bez adminOnly zůstává');
+        $this->assertNotContains('page:test.navpage.conversion', $this->allItemIds($tree));
+
+        // Bez přihlášení fail-closed jako u viewerů.
+        $tree = $this->treeWith(['install.base', 'test.navpage'], $resolver, null, $this->defaultTables());
+        $this->assertNotContains('page:test.navpage.conversion', $this->allItemIds($tree));
+
+        $this->cleanupModuleRoot($modRoot, 'test/navpage');
+    }
+
+    public function testPageOfAModuleThatIsNotEnabledIsNotListed(): void
+    {
+        $modRoot  = $this->makePageFixtureModule();
+        $resolver = new ModulePathResolver([$modRoot, dirname(__DIR__, 4) . '/modules']);
+
+        $tree = $this->treeWith(['install.base'], $resolver, $this->admin(), $this->defaultTables());
+
+        $ids = $this->allItemIds($tree);
+        $this->assertNotContains('page:test.navpage.board', $ids);
+        $this->assertNotContains('page:test.navpage.conversion', $ids);
+
+        $this->cleanupModuleRoot($modRoot, 'test/navpage');
+    }
+
     public function testChatHiddenOnReadOnlyDs(): void
     {
         // #56 D5: read-only DS má chat vypnutý (routy 403) — leaf se neemituje
@@ -841,6 +903,54 @@ class NavigationControllerTest extends TestCase
             ],
         ]));
         return $root;
+    }
+
+    /** Fixture modul se stránkami (#194): kořenová bez ikony a správcovská v sekci Systém. */
+    private function makePageFixtureModule(): string
+    {
+        $root = sys_get_temp_dir() . '/shpd_navpage_' . uniqid('', true);
+        $dir  = $root . '/test/navpage';
+        mkdir($dir, 0755, true);
+        file_put_contents($dir . '/module.jsonc', json_encode([
+            'id'           => 'test.navpage',
+            'name'         => 'Page nav fixture',
+            'dependencies' => [],
+            'tables'       => [],
+            'pages'        => [
+                [
+                    'id'         => 'conversion',
+                    'name'       => 'Data conversion',
+                    'name:cs'    => 'Převod dat',
+                    'icon'       => 'cloud-download',
+                    'navSection' => 'system',
+                    'navOrder'   => 1,
+                    'adminOnly'  => true,
+                    'class'      => 'Shipard\\Module\\Test\\Navpage\\ConversionPage',
+                ],
+                [
+                    'id'         => 'board',
+                    'name'       => 'Board',
+                    'name:cs'    => 'Nástěnka',
+                    'navSection' => '_top',
+                    'navOrder'   => 15,
+                    'class'      => 'Shipard\\Module\\Test\\Navpage\\BoardPage',
+                ],
+            ],
+        ]));
+        return $root;
+    }
+
+    /** Id všech položek stromu (kořenové i v sekcích). @return string[] */
+    private function allItemIds(array $tree): array
+    {
+        $ids = [];
+        foreach ($tree as $node) {
+            $ids[] = $node['id'];
+            if (isset($node['children'])) {
+                $ids = [...$ids, ...$this->allItemIds($node['children'])];
+            }
+        }
+        return $ids;
     }
 
     private function cleanupModuleRoot(string $root, string $relDir): void

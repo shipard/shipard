@@ -81,6 +81,13 @@ class ConfigCompiler
     public const STATUS_PROVIDERS_ITEM = 'core.status.providers';
 
     /**
+     * cfgItem složený z `pages` aktivních modulů — stránky skládané serverem
+     * (#194 D1) pod globálním id `<id modulu>.<id>`. Čte ho `PageRegistry`;
+     * stránku tak vidí jen zdroj dat se zapnutým modulem.
+     */
+    public const PAGES_ITEM = 'core.pages';
+
+    /**
      * cfgItem se sekcemi hlavního sidebaru — dodává ho instalační modul
      * (`config/navSections.jsonc`), kompilace k němu připojí `navSections`
      * aktivních modulů (#170 D13). Čte ho NavigationController.
@@ -378,6 +385,32 @@ class ConfigCompiler
             );
         }
         $rawItems[self::STATUS_PROVIDERS_ITEM] = $statusProviders;
+
+        // Stránky modulů (`pages` v module.jsonc) aktivních modulů → jeden
+        // cfgItem pod globálním id `<id modulu>.<id>` (#194 D1). Varianty
+        // názvu `name:<jazyk>` zůstávají — lokalizuje je kompilace níž jako
+        // každý cfgItem. Id modulu je jedinečné, globální id se tak srazit
+        // nemůže; kontrola hlídá moduly načtené dvakrát.
+        $pages = [];
+        foreach ($modules as $module) {
+            foreach ($module->pages as $page) {
+                $pageId = $module->id . '.' . $page['id'];
+                if (isset($pages[$pageId])) {
+                    throw new \RuntimeException(
+                        "Page '{$pageId}' is declared by more than one module",
+                    );
+                }
+                unset($page['id']);
+                $pages[$pageId] = $page + ['module' => $module->id];
+            }
+        }
+        ksort($pages);
+        if (isset($rawItems[self::PAGES_ITEM])) {
+            throw new \RuntimeException(
+                "cfgItem '" . self::PAGES_ITEM . "' is reserved for pages",
+            );
+        }
+        $rawItems[self::PAGES_ITEM] = $pages;
 
         // AI funkce (`aiFunctions` v module.jsonc) aktivních modulů → jeden
         // cfgItem v pořadí deklarací. Resolver volání i tabulka nastavení

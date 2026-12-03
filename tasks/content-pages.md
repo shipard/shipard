@@ -1,6 +1,6 @@
 # Task: Stránky modulů skládané serverem a typ obsahu strom (#194)
 
-**Stav:** částečně — krok 1 (typ obsahu `tree`, U6) hotový 2026-12-03; zbývají kroky 2–6 (bod rozšíření `pages`, endpointy a fixtura, sdílený spouštěč akcí a `open_page`, `ContentPage.svelte`, dokumentace)
+**Stav:** částečně — kroky 1 (typ obsahu `tree`, U6) a 2 (bod rozšíření `pages`: deklarace, cfgItem `core.pages`, položka `contentPage` v navigaci, `src/Core/Page/` s kontrolou kontraktu; U1, U2) hotové 2026-12-03; zbývají kroky 3–6 (endpointy a fixtura, sdílený spouštěč akcí a `open_page`, `ContentPage.svelte`, dokumentace) — do kroku 5 stránku nejde otevřít, žádný modul ji proto zatím nedeklaruje
 
 **Issue:** #194 (D1–D6)
 

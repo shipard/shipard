@@ -57,4 +57,19 @@ final class DetailContent
         }
         return $types;
     }
+
+    /**
+     * Typy bloků obsahu (včetně vnořených), které nejsou sdílené — prázdný
+     * seznam = obsah smí nést rozšíření detailu, formulář i stránka modulu.
+     *
+     * @param array<string, mixed> $content
+     * @return list<string>
+     */
+    public static function unsharedTypes(array $content): array
+    {
+        return array_values(array_filter(
+            self::types($content),
+            static fn (string $type): bool => !in_array($type, self::SHARED_TYPES, true),
+        ));
+    }
 }

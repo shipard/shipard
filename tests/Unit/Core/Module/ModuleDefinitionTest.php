@@ -1002,6 +1002,72 @@ class ModuleDefinitionTest extends TestCase
         }
     }
 
+    // ── pages (#194 D1) ─────────────────────────────────────────────────────
+
+    public function testPagesParsed(): void
+    {
+        $def = ModuleDefinition::fromArray([
+            'id'   => 'imports.core',
+            'name' => 'Imports',
+            'pages' => [
+                [
+                    'id' => 'conversion', 'name' => 'Data conversion', 'name:cs' => 'Převod dat',
+                    'icon' => 'cloud-download', 'navSection' => 'imports', 'navOrder' => 5,
+                    'adminOnly' => true, 'class' => '\\Foo\\ConversionPage',
+                ],
+                ['id' => 'other', 'name' => 'Other', 'navSection' => '_top', 'class' => 'Foo\\OtherPage'],
+            ],
+        ]);
+
+        $this->assertSame(
+            [
+                [
+                    'id' => 'conversion', 'name' => 'Data conversion', 'name:cs' => 'Převod dat',
+                    'icon' => 'cloud-download', 'navSection' => 'imports', 'navOrder' => 5,
+                    'adminOnly' => true, 'class' => 'Foo\\ConversionPage',
+                ],
+                [
+                    'id' => 'other', 'name' => 'Other', 'navSection' => '_top',
+                    'navOrder' => ModuleDefinition::PAGE_DEFAULT_NAV_ORDER, 'adminOnly' => false, 'class' => 'Foo\\OtherPage',
+                ],
+            ],
+            $def->pages,
+        );
+        $this->assertSame(1000, ModuleDefinition::PAGE_DEFAULT_NAV_ORDER);
+        $this->assertSame([], ModuleDefinition::fromArray(['id' => 'base.persons', 'name' => 'Persons'])->pages);
+    }
+
+    public function testPagesValidation(): void
+    {
+        $ok = ['id' => 'ok', 'name' => 'Ok', 'navSection' => 'imports', 'class' => 'Foo\\Page'];
+
+        foreach ([
+            [['not' => 'a list'], 'must be a JSON array'],
+            [['x'], 'must be an object'],
+            [[array_diff_key($ok, ['id' => 1])], '.id must match'],
+            [[['id' => 'Bad'] + $ok], '.id must match'],
+            [[['id' => 'bad.id'] + $ok], '.id must match'],
+            [[array_diff_key($ok, ['name' => 1])], '.name must be a non-empty string'],
+            [[$ok + ['name:cs' => '']], '.name:cs must be a non-empty string'],
+            [[$ok + ['icon' => 'Bad Icon']], '.icon must be an icon name'],
+            [[array_diff_key($ok, ['navSection' => 1])], '.navSection must be a navigation section id'],
+            [[['navSection' => 'bad section'] + $ok], '.navSection must be a navigation section id'],
+            [[$ok + ['navOrder' => '5']], '.navOrder must be an integer'],
+            [[$ok + ['adminOnly' => 'yes']], '.adminOnly must be a boolean'],
+            [[array_diff_key($ok, ['class' => 1])], '.class must be a non-empty class name'],
+            [[$ok + ['table' => 'x']], "has unknown key 'table'"],
+            [[$ok, ['name' => 'Again'] + $ok], "duplicate id 'ok'"],
+        ] as [$pages, $message]) {
+            try {
+                ModuleDefinition::fromArray(['id' => 'imports.core', 'name' => 'Imports', 'pages' => $pages]);
+                $this->fail($message);
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('pages', $e->getMessage());
+                $this->assertStringContainsString($message, $e->getMessage());
+            }
+        }
+    }
+
     // ── statusItems (#128 D6) ───────────────────────────────────────────────
 
     public function testStatusItemsParsed(): void

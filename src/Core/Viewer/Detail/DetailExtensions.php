@@ -93,12 +93,11 @@ final class DetailExtensions
             if (!is_array($content)) {
                 throw new \UnexpectedValueException("{$where}.content must be a content block");
             }
-            foreach (DetailContent::types($content) as $type) {
-                if (!in_array($type, DetailContent::SHARED_TYPES, true)) {
-                    throw new \UnexpectedValueException(
-                        "{$where}.content uses type '{$type}' (allowed: " . implode(', ', DetailContent::SHARED_TYPES) . ')',
-                    );
-                }
+            $unshared = DetailContent::unsharedTypes($content);
+            if ($unshared !== []) {
+                throw new \UnexpectedValueException(
+                    "{$where}.content uses type '{$unshared[0]}' (allowed: " . implode(', ', DetailContent::SHARED_TYPES) . ')',
+                );
             }
 
             $checked[] = ['id' => $extension->moduleId . '.' . $id, 'label' => $label, 'content' => $content];

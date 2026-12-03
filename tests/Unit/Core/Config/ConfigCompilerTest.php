@@ -767,6 +767,92 @@ class ConfigCompilerTest extends TestCase
         $this->assertSame([], $this->compiledItems('en')[ConfigCompiler::OVERVIEW_BLOCKS_ITEM]);
     }
 
+    // ── pages (#194 D1) ─────────────────────────────────────────────────────
+
+    public function testPagesCompileUnderGlobalIdWithLocalizedName(): void
+    {
+        $this->stubModuleDir('imports.core');
+        $this->stubModuleDir('facility.buildings');
+        ConfigCompiler::compile(
+            [
+                ModuleDefinition::fromArray(['id' => 'imports.core', 'name' => 'Imports', 'pages' => [[
+                    'id' => 'conversion', 'name' => 'Data conversion', 'name:cs' => 'Převod dat',
+                    'icon' => 'cloud-download', 'navSection' => 'imports', 'navOrder' => 5,
+                    'adminOnly' => true, 'class' => 'Foo\\ConversionPage',
+                ]]]),
+                ModuleDefinition::fromArray(['id' => 'facility.buildings', 'name' => 'Buildings', 'pages' => [[
+                    'id' => 'occupancy', 'name' => 'Occupancy', 'navSection' => 'buildings', 'class' => 'Foo\\OccupancyPage',
+                ]]]),
+            ],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['cs', 'en'],
+            $this->tmpDir . '/output',
+        );
+
+        $this->assertSame([
+            'facility.buildings.occupancy' => [
+                'name' => 'Occupancy', 'navSection' => 'buildings', 'navOrder' => 1000,
+                'adminOnly' => false, 'class' => 'Foo\\OccupancyPage', 'module' => 'facility.buildings',
+            ],
+            'imports.core.conversion' => [
+                'name' => 'Převod dat', 'icon' => 'cloud-download', 'navSection' => 'imports', 'navOrder' => 5,
+                'adminOnly' => true, 'class' => 'Foo\\ConversionPage', 'module' => 'imports.core',
+            ],
+        ], $this->compiledItems('cs')[ConfigCompiler::PAGES_ITEM]);
+        $this->assertSame(
+            'Data conversion',
+            $this->compiledItems('en')[ConfigCompiler::PAGES_ITEM]['imports.core.conversion']['name'],
+        );
+    }
+
+    public function testSamePageOfAModuleLoadedTwiceIsAnError(): void
+    {
+        $this->stubModuleDir('imports.core');
+        $module = ['id' => 'imports.core', 'name' => 'Imports', 'pages' => [
+            ['id' => 'conversion', 'name' => 'Conversion', 'navSection' => 'imports', 'class' => 'A'],
+        ]];
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage("Page 'imports.core.conversion' is declared by more than one module");
+        ConfigCompiler::compile(
+            [ModuleDefinition::fromArray($module), ModuleDefinition::fromArray($module)],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['en'],
+            $this->tmpDir . '/output',
+        );
+    }
+
+    public function testPagesCfgItemIsReserved(): void
+    {
+        $modulePath = $this->tmpDir . '/modules/core/system';
+        $this->writeConfigFile($modulePath, 'config/pages.jsonc', ['x' => ['class' => 'X']]);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage("cfgItem 'core.pages' is reserved for pages");
+
+        ConfigCompiler::compile(
+            [$this->makeModule('core.system', [
+                ['id' => ConfigCompiler::PAGES_ITEM, 'file' => 'config/pages.jsonc'],
+            ])],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['en'],
+            $this->tmpDir . '/output',
+        );
+    }
+
+    public function testNoPagesCompileToEmptyItem(): void
+    {
+        $this->stubModuleDir('core.system');
+
+        ConfigCompiler::compile(
+            [$this->makeModule('core.system', [])],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['en'],
+            $this->tmpDir . '/output',
+        );
+
+        $this->assertSame([], $this->compiledItems('en')[ConfigCompiler::PAGES_ITEM]);
+    }
+
     // ── statusItems (#128 D6) ───────────────────────────────────────────────
 
     public function testStatusItemsOfAllModulesCompileIntoOneSortedCfgItem(): void
