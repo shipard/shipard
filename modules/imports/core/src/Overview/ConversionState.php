@@ -79,18 +79,10 @@ final readonly class ConversionState
             !$this->yearChosen => NextStep::Setup,
             !$this->mapsCurrent => NextStep::RefreshMaps,
             $this->focus === null => NextStep::Done,
-            default => match ($this->focus->state) {
-                // Úvodní nastavení, které zdroj umí dodat, jde převzít jednou akcí (D73).
-                AreaState::Undecided => $this->focus->takeSetup > 0 ? NextStep::TakeSetup : NextStep::ChooseMode,
-                // Oblast ze zdroje bez mapy nebo s neaktuální mapou.
-                AreaState::Stale => NextStep::RefreshMaps,
-                AreaState::Mismatch => NextStep::RestartForMode,
-                AreaState::ToDecide => NextStep::DecideArea,
-                AreaState::ToConvert => NextStep::ConvertArea,
-                // Po Začít znovu: jednu oblast převede Převést u ní, víc Převést vše.
-                AreaState::LockedToConvert => $this->focus->lockedToConvert > 1 ? NextStep::ConvertAll : NextStep::ConvertArea,
-                AreaState::Ready, AreaState::Done => NextStep::LockArea,
-            },
+            // Po Začít znovu: jednu hotovou oblast převede Převést u ní, víc Převést vše (D72).
+            $this->focus->state === AreaState::LockedToConvert && $this->focus->lockedToConvert > 1 => NextStep::ConvertAll,
+            // Co s oblastí, říká rada pro oblast — stejná jako na kartě kroku.
+            default => AreaAdvice::of($this->focus->state, $this->focus->takeSetup)?->nextStep() ?? NextStep::LockArea,
         };
     }
 }

@@ -18,6 +18,7 @@ use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Maps\EntryProposer;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Maps\SourceYears;
+use Shipard\Module\Imports\Core\Overview\AreaAdvice;
 use Shipard\Module\Imports\Core\Overview\ConversionStatus;
 use Shipard\Module\Imports\Core\Overview\MapCounts;
 use Shipard\Module\Imports\Core\Overview\NextStep;
@@ -170,7 +171,10 @@ class SourcesViewer extends ImportsViewerBase
             return [];
         }
         $next = $status->nextStep($focus);
-        if (!in_array($next, [NextStep::ChooseMode, NextStep::DecideArea, NextStep::ConvertArea, NextStep::LockArea], true)) {
+        // Jen rada, která se provádí u oblasti — a jen když je to opravdu další krok
+        // (ne úloha na pozadí, obnova map nebo Převést vše).
+        $advice = AreaAdvice::of($focus->state, $focus->takeSetup);
+        if ($advice === null || $advice->onSource() || $advice->nextStep() !== $next) {
             return [];
         }
         // Rozhodování položek mapy: rovnou k položkám, které čekají (D91). Oblast
