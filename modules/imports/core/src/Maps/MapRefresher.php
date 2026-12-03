@@ -216,9 +216,10 @@ final class MapRefresher
 
         $area = $this->plan->area($definition->areaId());
         // V oblasti, kterou převod nestaví (ručně, výchozí Shipardu), se
-        // „založit“ nenavrhuje (D86).
+        // „založit“ nenavrhuje (D86) — ve výchozích datech o vlastním
+        // záznamu rozhoduje člověk (D91).
         $proposeCreate = $definition->proposeCreate
-            && ($area === null || $area->createsFromMap($this->areas->mode($area->id)));
+            && ($area === null || $area->proposesCreate($this->areas->mode($area->id)));
         // O položkách oblasti rozhoduje první převáděný rok (etapa 3b):
         // obnova rozhodnutí zapisuje místo návrhu; zamčené oblasti je nechá.
         $derived = $area !== null && $area->decisions === PlanArea::DECISIONS_FIRST_YEAR;

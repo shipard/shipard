@@ -48,11 +48,11 @@ class MapEntryDocument extends MapsDocument
             $this->checkTarget($result, 'target_ref', (string) ($map['target_table'] ?? ''), $target);
         } elseif ($action === EntryAction::Create) {
             $problem = EntryDecisions::createProblem($stored);
-            if (!$this->createsFromMap((int) $stored['map'])) {
-                // Oblast plněná ručně nebo výchozími daty Shipardu (#185 D86).
+            if (!$this->allowsCreate((int) $stored['map'])) {
+                // Oblast plněná ručně (#185 D86, D91).
                 $result->addError(
                     'action',
-                    'V oblasti, kterou plní ručně nebo výchozí data, se nezakládá — zmapuj na existující záznam, nebo nepřeváděj.',
+                    'V oblasti plněné ručně se nezakládá — zmapuj na existující záznam, nebo nepřeváděj.',
                     'create_not_built',
                 );
             } elseif ($problem !== null) {
@@ -88,11 +88,11 @@ class MapEntryDocument extends MapsDocument
         $data['approved_at'] = self::now();
     }
 
-    /** Staví cíl mapy převod z jejích položek ({@see MapStore::createsFromMap()})? */
-    private function createsFromMap(int $mapId): bool
+    /** Smí položka mapy dostat schválené „založit“ ({@see MapStore::allowsCreate()})? */
+    private function allowsCreate(int $mapId): bool
     {
         return $this->db === null
-            || (new MapStore(new DataSourceConnection($this->db)))->createsFromMap($mapId, ConversionPlan::fromConfig(null));
+            || (new MapStore(new DataSourceConnection($this->db)))->allowsCreate($mapId, ConversionPlan::fromConfig(null));
     }
 
     /** Mění uložení akci nebo cíl položky? */

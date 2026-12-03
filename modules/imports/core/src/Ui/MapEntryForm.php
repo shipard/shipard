@@ -24,13 +24,13 @@ class MapEntryForm extends ImportsFormBase
         $source = $this->row(RawRegistry::SOURCES, (int) ($map['source'] ?? 0));
         $table = (string) ($map['target_table'] ?? '');
 
-        // „Založit v cíli“ jen tam, kde k tomu konektor dodal hodnoty — a jen
-        // v oblasti, kterou staví převod (ne ručně a výchozími daty, D86).
+        // „Založit v cíli“ jen tam, kde k tomu konektor dodal hodnoty — a ne
+        // v oblasti plněné ručně (D86, D91).
         $createValues = $data['create_values'] ?? null;
         $createValues = is_string($createValues) ? json_decode($createValues, true) : $createValues;
         $canCreate = is_array($createValues) && $createValues !== []
             && ($this->db === null || $map === null
-                || (new MapStore($this->db))->createsFromMap((int) $map['id'], ConversionPlan::fromConfig($this->config)));
+                || (new MapStore($this->db))->allowsCreate((int) $map['id'], ConversionPlan::fromConfig($this->config)));
         $actions = array_values(array_filter(
             $this->enumOptions('imports.core.entryActions'),
             static fn (array $option): bool => $canCreate || $option['value'] !== EntryAction::Create->value,

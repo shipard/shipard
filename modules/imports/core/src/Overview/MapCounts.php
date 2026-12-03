@@ -6,6 +6,7 @@ namespace Shipard\Module\Imports\Core\Overview;
 
 use Shipard\Module\Imports\Core\Maps\EntryAction;
 use Shipard\Module\Imports\Core\Maps\EntryState;
+use Shipard\Module\Imports\Core\Maps\PendingEntries;
 
 /**
  * Počty položek jedné mapy podle stavu a druhu návrhu (#185 D40, task U4).
@@ -22,6 +23,7 @@ final readonly class MapCounts
      * @param array<string, int> $proposed druh návrhu → počet navržených položek
      * @param array<string, int> $pendingProposed totéž jen z položek ve snímku
      * @param int $pendingCreate schválená „založit“ u položek ve snímku
+     * @param int $pending položky ve snímku bez schváleného rozhodnutí
      */
     public function __construct(
         public int $total = 0,
@@ -33,6 +35,7 @@ final readonly class MapCounts
         public int $pendingUnmapped = 0,
         public array $pendingProposed = [],
         public int $pendingCreate = 0,
+        public int $pending = 0,
     ) {
     }
 
@@ -43,7 +46,7 @@ final readonly class MapCounts
      */
     public static function fromRows(array $rows): self
     {
-        $total = $unmapped = $approved = $skipped = $absent = $pendingUnmapped = $pendingCreate = 0;
+        $total = $unmapped = $approved = $skipped = $absent = $pendingUnmapped = $pendingCreate = $pending = 0;
         $proposed = [];
         $pendingProposed = [];
         foreach ($rows as $row) {
@@ -53,13 +56,16 @@ final readonly class MapCounts
             if (!$present) {
                 $absent += $count;
             }
+            if (PendingEntries::isPending($row, true)) {
+                $pending += $count;
+            }
             switch ((string) $row['state']) {
                 case EntryState::Approved->value:
                     if ((string) ($row['action'] ?? '') === EntryAction::Skip->value) {
                         $skipped += $count;
                     } else {
                         $approved += $count;
-                        if ($present && (string) ($row['action'] ?? '') === EntryAction::Create->value) {
+                        if (PendingEntries::isPending($row, false)) {
                             $pendingCreate += $count;
                         }
                     }
@@ -78,17 +84,19 @@ final readonly class MapCounts
                     }
             }
         }
-        return new self($total, $unmapped, $approved, $skipped, $absent, $proposed, $pendingUnmapped, $pendingProposed, $pendingCreate);
+        return new self($total, $unmapped, $approved, $skipped, $absent, $proposed, $pendingUnmapped, $pendingProposed, $pendingCreate, $pending);
     }
 
     /**
-     * Kolik položek ve snímku čeká na rozhodnutí v oblasti, kterou převod
-     * nestaví (#185 D86): nerozhodnuté a ty se schváleným „založit“, které
-     * tam neplatí.
+     * Kolik položek ve snímku čeká na rozhodnutí ({@see PendingEntries},
+     * #185 D86, D91): nerozhodnuté a — v oblasti, kde se z mapy nezakládá —
+     * i ty se schváleným „založit“, které tam neplatí.
+     *
+     * @param bool $allowsCreate smí mít položka v oblasti mapy schválené „založit“
      */
-    public function toDecideWithoutCreate(): int
+    public function toDecide(bool $allowsCreate): int
     {
-        return $this->pendingUnmapped + array_sum($this->pendingProposed) + $this->pendingCreate;
+        return $this->pending + ($allowsCreate ? 0 : $this->pendingCreate);
     }
 
     public function proposedTotal(): int

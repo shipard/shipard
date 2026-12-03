@@ -61,7 +61,7 @@ final class EntryDecisions
         ];
 
         if ($action === EntryAction::Create) {
-            if (!$this->store->createsFromMap((int) ($entry['map'] ?? 0), $this->plan)) {
+            if (!$this->store->allowsCreate((int) ($entry['map'] ?? 0), $this->plan)) {
                 throw new DecisionRefused(self::notBuiltText($this->config));
             }
             $problem = self::createProblem($entry);
@@ -116,8 +116,8 @@ final class EntryDecisions
     }
 
     /**
-     * Proč „založit“ nejde v oblasti, kterou převod nestaví (#185 D86) —
-     * jedna věta pro akce; formulář položky ji říká česky sám
+     * Proč „založit“ nejde v oblasti plněné ručně (#185 D86, D91) — jedna
+     * věta pro akce; formulář položky ji říká česky sám
      * ({@see MapEntryDocument}).
      */
     public static function notBuiltText(?ConfigRuntime $config): string
@@ -125,7 +125,7 @@ final class EntryDecisions
         return Texts::t(
             $config,
             'create.notBuilt',
-            'Nothing is created in an area filled manually or with the Shipard defaults — map the entry to an existing record, or do not convert it.',
+            'Nothing is created in an area filled manually — map the entry to an existing record, or do not convert it.',
         );
     }
 
@@ -182,8 +182,8 @@ final class EntryDecisions
 
         $proposal = ProposalRules::propose(
             $policy,
-            // V oblasti, kterou převod nestaví, se „založit“ nenavrhuje (D86).
-            ($definition?->proposeCreate ?? false) && $this->store->createsFromMap((int) $map['id'], $this->plan),
+            // V oblasti, kterou převod nestaví, se „založit“ nenavrhuje (D86, D91).
+            ($definition?->proposeCreate ?? false) && $this->store->proposesCreate((int) $map['id'], $this->plan),
             $used,
             $candidate,
             $exists,

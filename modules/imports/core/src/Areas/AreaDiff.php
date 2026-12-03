@@ -7,6 +7,7 @@ namespace Shipard\Module\Imports\Core\Areas;
 use Shipard\Core\Database\RecordLineage;
 use Shipard\Module\Imports\Core\Maps\EntryAction;
 use Shipard\Module\Imports\Core\Maps\EntryState;
+use Shipard\Module\Imports\Core\Maps\PendingEntries;
 
 /**
  * Plán převodu oblasti (#185 D68, D70, D72, task U4): co by Převést udělalo
@@ -112,7 +113,8 @@ final readonly class AreaDiff
             $present = !empty($entry['present']);
             $approved = (string) ($entry['state'] ?? '') === EntryState::Approved->value;
 
-            if ($present && !$approved) {
+            // Plán se počítá tam, kde „založit“ platí — čeká jen položka bez rozhodnutí.
+            if (PendingEntries::isPending($entry, true)) {
                 $items[] = new AreaDiffItem(AreaDiffGroup::ToDecide, $sourceKey, $label, $entryId);
             }
             if (!$present || !$approved || (string) ($entry['action'] ?? '') !== EntryAction::Create->value) {

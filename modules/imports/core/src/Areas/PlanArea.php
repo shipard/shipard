@@ -122,13 +122,26 @@ final readonly class PlanArea
     }
 
     /**
-     * Staví cíl oblasti v daném způsobu **převod z položek mapy**? Ve
-     * způsobech „ručně“ a „výchozí Shipardu“ ne (#185 D86): mapa tam jen
-     * převádí hodnoty zdroje na záznamy, které v cíli už jsou — „založit“
-     * se nenavrhuje ani neschvaluje. Oblast s odvozenými rozhodnutími je
-     * výjimka: o jejích položkách člověk nerozhoduje.
+     * Smí položka mapy v daném způsobu dostat **schválené „založit“**
+     * (#185 D86, D91)? Ve způsobu „ručně“ ne: mapa tam jen převádí hodnoty
+     * zdroje na záznamy, které v cíli už jsou. Ve způsobu „výchozí
+     * Shipardu“ ano — vlastní záznam navíc k výchozím datům (analytický
+     * účet), který vznikne s původem a přežije Začít znovu. Oblast
+     * s odvozenými rozhodnutími je výjimka: o jejích položkách člověk
+     * nerozhoduje.
      */
-    public function createsFromMap(AreaMode $mode): bool
+    public function allowsCreate(AreaMode $mode): bool
+    {
+        return $this->hasDerivedDecisions() || $mode !== AreaMode::Manual;
+    }
+
+    /**
+     * **Navrhuje** obnova map v daném způsobu „založit“ (#185 D86, D91)?
+     * Jen tam, kde cíl oblasti staví převod z položek mapy — ve způsobech
+     * „ručně“ a „výchozí Shipardu“ ne: ve výchozích datech o vlastním
+     * záznamu rozhoduje člověk. Oblast s odvozenými rozhodnutími je výjimka.
+     */
+    public function proposesCreate(AreaMode $mode): bool
     {
         return $this->hasDerivedDecisions() || !in_array($mode, [AreaMode::Manual, AreaMode::Standard], true);
     }

@@ -77,9 +77,9 @@
 
     // --- „Založit“: co položka potřebuje (`Maps\EntryDecisions`, `Areas\AreaConverter`) ---
     "create.notBuilt": {
-        "name": "Nothing is created in an area filled manually or with the Shipard defaults — map the entry to an existing record, or do not convert it.",
-        "name:cs": "V oblasti, kterou plní ručně nebo výchozí data, se nezakládá — zmapuj na existující záznam, nebo nepřeváděj.",
-        "name:en": "Nothing is created in an area filled manually or with the Shipard defaults — map the entry to an existing record, or do not convert it."
+        "name": "Nothing is created in an area filled manually — map the entry to an existing record, or do not convert it.",
+        "name:cs": "V oblasti plněné ručně se nezakládá — zmapuj na existující záznam, nebo nepřeváděj.",
+        "name:en": "Nothing is created in an area filled manually — map the entry to an existing record, or do not convert it."
     },
     "create.noValues": {
         "name": "The connector gave no values to create the record from.",

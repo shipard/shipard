@@ -281,7 +281,7 @@ class MapDecisionsTest extends ImportMapsTestCase
             $this->fail('„založit“ v ručně plněné oblasti');
         } catch (RecordActionValidationException $e) {
             $this->assertSame(
-                'V oblasti, kterou plní ručně nebo výchozí data, se nezakládá — zmapuj na existující záznam, nebo nepřeváděj.',
+                'V oblasti plněné ručně se nezakládá — zmapuj na existující záznam, nebo nepřeváděj.',
                 $e->fieldErrors()[RecordActionValidationException::FORM],
             );
         }
@@ -298,15 +298,19 @@ class MapDecisionsTest extends ImportMapsTestCase
         $saved = $this->gateway(MapStore::ENTRIES)->saveDocument(['id' => $this->entryId(self::CC, 'C'), 'action' => 'map', 'target_ref' => '@' . $this->prefix . 'A']);
         $this->assertTrue($saved->isSuccess(), (string) $saved->getErrorMessage());
 
-        // Výchozí Shipardu se chová stejně; zpět „ze zdroje“ se návrhy „založit“ vracejí.
-        $this->assertFalse($this->store->createsFromMap((int) $this->map(self::CC)['id'], ConversionPlan::fromConfig($this->config)));
+        // Zpět „ze zdroje“ se návrhy „založit“ vracejí.
+        $plan = ConversionPlan::fromConfig($this->config);
+        $mapId = (int) $this->map(self::CC)['id'];
+        $this->assertSame([false, false], [$this->store->allowsCreate($mapId, $plan), $this->store->proposesCreate($mapId, $plan)]);
+        $this->assertContains($mapId, $this->store->mapsWithoutCreate($plan));
         $change = $this->areaModes()->change(self::CC, AreaMode::Source, self::USER);
         $this->assertSame([$this->code->code() . ':' . self::CC], $change->refreshedMaps);
         $this->assertSame(
             ['A' => 'approved/map/@A/sameCode', 'B' => 'proposed/create/-/create', 'C' => 'approved/map/@A/user', 'D' => 'proposed/skip/-/unused'],
             $this->decisions(self::CC),
         );
-        $this->assertTrue($this->store->createsFromMap((int) $this->map(self::CC)['id'], ConversionPlan::fromConfig($this->config)));
+        $this->assertSame([true, true], [$this->store->allowsCreate($mapId, $plan), $this->store->proposesCreate($mapId, $plan)]);
+        $this->assertNotContains($mapId, $this->store->mapsWithoutCreate($plan));
     }
 
     public function testResetOfAConvertedEntryDoesNotProposeItsOwnRecord(): void

@@ -16,6 +16,7 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardMissing;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardPlan;
 use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Connector\SettingProposal;
+use Shipard\Module\Imports\Core\Maps\PendingEntries;
 use Shipard\Module\Imports\Core\Overview\MapCounts;
 
 /**
@@ -147,22 +148,28 @@ class AreaStateTest extends TestCase
         $this->assertSame(AreaState::LockedToConvert, AreaState::of(AreaMode::Standard, true, true, false, null, $missing, 3));
     }
 
-    public function testConversionBuildsTheTargetFromTheMapOnlyInSomeModes(): void
+    public function testCreateIsAllowedAndProposedOnlyInSomeModes(): void
     {
         $area = new PlanArea('accounts', 'Accounts', 'economy_accounting_accounts', 'chart', standard: 'accountChart');
         $derived = new PlanArea('fiscalYears', 'Fiscal years', 'economy_codebooks_fiscal_years', 'setup', decisions: PlanArea::DECISIONS_FIRST_YEAR);
 
-        foreach ([AreaMode::Source, AreaMode::Undecided, AreaMode::Skip] as $mode) {
-            $this->assertTrue($area->createsFromMap($mode), $mode->value);
-        }
-        foreach ([AreaMode::Manual, AreaMode::Standard] as $mode) {
-            $this->assertFalse($area->createsFromMap($mode), $mode->value);
+        // [smí se schválit „založit“, navrhuje ho obnova map]
+        $expected = [
+            AreaMode::Source->value    => [true, true],
+            AreaMode::Undecided->value => [true, true],
+            AreaMode::Skip->value      => [true, true],
+            // Vlastní záznam navíc k výchozím datům schválit jde, návrh se nedělá (D91).
+            AreaMode::Standard->value  => [true, false],
+            AreaMode::Manual->value    => [false, false],
+        ];
+        foreach (AreaMode::cases() as $mode) {
+            $this->assertSame($expected[$mode->value], [$area->allowsCreate($mode), $area->proposesCreate($mode)], $mode->value);
             // O položkách oblasti s odvozenými rozhodnutími člověk nerozhoduje — pravidlo se jí netýká.
-            $this->assertTrue($derived->createsFromMap($mode), $mode->value);
+            $this->assertSame([true, true], [$derived->allowsCreate($mode), $derived->proposesCreate($mode)], $mode->value);
         }
     }
 
-    public function testEntriesToDecideWithoutCreateAreCountedFromTheSnapshotOnly(): void
+    public function testEntriesToDecideAreCountedFromTheSnapshotOnly(): void
     {
         $row = static fn (string $state, ?string $action, ?string $by, int $present, int $count): array
             => ['state' => $state, 'action' => $action, 'proposed_by' => $by, 'present' => $present, 'cnt' => $count];
@@ -177,9 +184,36 @@ class AreaStateTest extends TestCase
             $row('approved', 'skip', 'user', 1, 128),
         ]);
 
-        $this->assertSame(4, $counts->pendingCreate);
-        $this->assertSame(2 + 3 + 4, $counts->toDecideWithoutCreate());
-        $this->assertSame(0, (new MapCounts())->toDecideWithoutCreate());
+        $this->assertSame([4, 2 + 3], [$counts->pendingCreate, $counts->pending]);
+        // Schválené „založit“ čeká na rozhodnutí jen tam, kde se z mapy nezakládá (ručně).
+        $this->assertSame(2 + 3 + 4, $counts->toDecide(false));
+        $this->assertSame(2 + 3, $counts->toDecide(true));
+        $this->assertSame([0, 0], [(new MapCounts())->toDecide(false), (new MapCounts())->toDecide(true)]);
+    }
+
+    public function testPendingEntriesRuleAsAPredicateAndAsACondition(): void
+    {
+        $entry = static fn (int $present, string $state, ?string $action): array => ['present' => $present, 'state' => $state, 'action' => $action];
+        // [řádek, čeká tam, kde se zakládá, čeká tam, kde se nezakládá]
+        foreach ([
+            [$entry(1, 'unmapped', null), true, true],
+            [$entry(1, 'proposed', 'create'), true, true],
+            [$entry(1, 'approved', 'create'), false, true],
+            [$entry(1, 'approved', 'map'), false, false],
+            [$entry(1, 'approved', 'skip'), false, false],
+            [$entry(0, 'unmapped', null), false, false],
+            [$entry(0, 'approved', 'create'), false, false],
+        ] as [$row, $allowed, $refused]) {
+            $this->assertSame([$allowed, $refused], [PendingEntries::isPending($row, true), PendingEntries::isPending($row, false)], json_encode($row));
+        }
+
+        [$sql, $params] = PendingEntries::condition('e', []);
+        $this->assertSame(['(e.`present` = 1 AND e.`state` <> %s)', ['approved']], [$sql, $params]);
+        [$sql, $params] = PendingEntries::condition('e', [7, 9]);
+        $this->assertSame(
+            ['(e.`present` = 1 AND (e.`state` <> %s OR (e.`action` = %s AND e.`map` IN %in)))', ['approved', 'create', [7, 9]]],
+            [$sql, $params],
+        );
     }
 
     public function testStandardPlanCountsEachMissingRowOnce(): void

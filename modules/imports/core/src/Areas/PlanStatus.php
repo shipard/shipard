@@ -73,9 +73,9 @@ final readonly class PlanStatus
                 $stale = $map === null || $status->isStaleMap((int) $map['id']);
                 $diff = $mode === AreaMode::Source && $map !== null ? $reader->read($map, $kind, $area) : null;
                 $extra = $standard?->read($area, $mode);
-                // Oblast, kterou převod nestaví: položky mapy bez platného rozhodnutí (D86).
-                $pending = $map !== null && !$area->createsFromMap($mode)
-                    ? ($status->counts[(int) $map['id']] ?? null)?->toDecideWithoutCreate() ?? 0
+                // Oblast, kterou převod z mapy nestaví: položky mapy bez platného rozhodnutí (D86).
+                $pending = $map !== null && !$area->proposesCreate($mode)
+                    ? ($status->counts[(int) $map['id']] ?? null)?->toDecide($area->allowsCreate($mode)) ?? 0
                     : 0;
                 // Řádky převedené z mapy v oblasti, která se ze zdroje neplní (D89).
                 $lineage = $map !== null && AreaState::watchesLineage($mode) ? $reader->lineageRows($map, $kind) : 0;

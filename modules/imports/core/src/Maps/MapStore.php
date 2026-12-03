@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Maps;
 
 use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\PlanArea;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
 use Shipard\Module\Imports\Core\Overview\MapCounts;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
@@ -146,10 +148,55 @@ final class MapStore
     }
 
     /**
-     * Staví cíl mapy převod z jejích položek ({@see \Shipard\Module\Imports\Core\Areas\PlanArea::createsFromMap()},
-     * #185 D86)? Mapa bez oblasti v plánu ano.
+     * Smí položka mapy dostat schválené „založit“
+     * ({@see \Shipard\Module\Imports\Core\Areas\PlanArea::allowsCreate()},
+     * #185 D86, D91)? Mapa bez oblasti v plánu ano.
      */
-    public function createsFromMap(int $mapId, ConversionPlan $plan): bool
+    public function allowsCreate(int $mapId, ConversionPlan $plan): bool
+    {
+        [$area, $mode] = $this->areaOf($mapId, $plan);
+        return $area === null || $area->allowsCreate($mode);
+    }
+
+    /**
+     * Navrhuje se položkám mapy „založit“
+     * ({@see \Shipard\Module\Imports\Core\Areas\PlanArea::proposesCreate()},
+     * #185 D86, D91)? Mapa bez oblasti v plánu ano.
+     */
+    public function proposesCreate(int $mapId, ConversionPlan $plan): bool
+    {
+        [$area, $mode] = $this->areaOf($mapId, $plan);
+        return $area === null || $area->proposesCreate($mode);
+    }
+
+    /**
+     * Mapy oblastí, ve kterých se z mapy nezakládá (způsob „ručně“) —
+     * schválené „založit“ tam neplatí a položka čeká na rozhodnutí
+     * ({@see PendingEntries}). Jeden dotaz.
+     *
+     * @return list<int> id map
+     */
+    public function mapsWithoutCreate(ConversionPlan $plan): array
+    {
+        $maps = [];
+        foreach ($this->db->fetchAll(
+            'SELECT m.[id], m.[area], a.[mode] FROM [' . self::MAPS . '] m'
+            . ' LEFT JOIN [' . AreaStore::TABLE . '] a ON a.[area] = m.[area]',
+        ) as $row) {
+            $area = is_string($row['area'] ?? null) ? $plan->area($row['area']) : null;
+            if ($area !== null && !$area->allowsCreate(AreaStore::modeOf($row))) {
+                $maps[] = (int) $row['id'];
+            }
+        }
+        return $maps;
+    }
+
+    /**
+     * Oblast plánu, které mapa patří, a její způsob.
+     *
+     * @return array{0: PlanArea|null, 1: AreaMode}
+     */
+    private function areaOf(int $mapId, ConversionPlan $plan): array
     {
         $row = $this->db->fetchRow(
             'SELECT m.[area], a.[mode] FROM [' . self::MAPS . '] m'
@@ -157,7 +204,7 @@ final class MapStore
             $mapId,
         );
         $area = $row === null || !is_string($row['area'] ?? null) ? null : $plan->area($row['area']);
-        return $area === null || $area->createsFromMap(AreaStore::modeOf($row));
+        return [$area, AreaStore::modeOf($row)];
     }
 
     /**

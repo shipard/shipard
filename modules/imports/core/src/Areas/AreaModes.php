@@ -151,11 +151,12 @@ final class AreaModes
             throw new AreaRuleException($rule, "Area '{$areaId}' cannot be switched to the mode '{$mode->value}' ({$rule}).", ['area' => $area->name]);
         }
 
-        // Staví cíl převod z položek mapy? Ve způsobech „ručně“ a „výchozí
-        // Shipardu“ ne (D86): schválená „založit“ se vracejí a návrhy mapy
-        // se přepočítají; opačným směrem se návrhy „založit“ vracejí obnovou.
-        $creates = $area->createsFromMap($mode);
-        $created = $area->createsFromMap(AreaStore::modeOf($row));
+        // Navrhuje se v novém způsobu „založit“? Ve způsobech „ručně“
+        // a „výchozí Shipardu“ ne (D86): schválená „založit“ se vracejí
+        // a návrhy mapy se přepočítají; opačným směrem se návrhy „založit“
+        // vracejí obnovou.
+        $creates = $area->proposesCreate($mode);
+        $created = $area->proposesCreate(AreaStore::modeOf($row));
 
         return NestedTransaction::run($this->db->getDibiConnection(), function () use ($areaId, $mode, $userId, $row, $maps, $creates, $created): AreaModeChange {
             $this->areas->setMode($areaId, $mode, $userId);
