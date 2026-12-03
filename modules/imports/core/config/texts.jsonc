@@ -645,6 +645,12 @@
         "name:cs": "Druh zdroje {kind} nemá v tomto zdroji dat konektor.",
         "name:en": "The source kind {kind} has no connector in this data source."
     },
+    // Stejný klíč ve dvou mapách nad jednou tabulkou (`Maps\MapKeyCollision`, #185 D93).
+    "refresh.keyCollision": {
+        "name": "The connector put the value {keys} into both maps {first} and {second} over the same table {table} — that is a connector error.",
+        "name:cs": "Konektor dodal hodnotu {keys} do map {first} i {second} nad stejnou tabulkou {table} — to je chyba konektoru.",
+        "name:en": "The connector put the value {keys} into both maps {first} and {second} over the same table {table} — that is a connector error."
+    },
     "refresh.done": {
         "name": "Maps refreshed: {maps}. Entries new {created}, updated {updated}, missing in the snapshot {vanished}.",
         "name:cs": "Obnoveno map: {maps}. Položek nových {created}, aktualizovaných {updated}, chybějících ve snímku {vanished}.",

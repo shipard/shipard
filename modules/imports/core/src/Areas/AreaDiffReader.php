@@ -21,11 +21,19 @@ use Shipard\Module\Imports\Core\Maps\MapStore;
  * závislými tabulkami (etapa 3b) přidá **jeden dotaz na každou z nich**:
  * řádky s původem druhu zdroje pod řádky oblasti, které převodníku patří.
  * Výpočet dělá {@see AreaDiff}.
+ *
+ * **Cíl se s mapou páruje poddotazem nad tabulkou položek mapy**
+ * ({@see self::ENTRY_KEYS}), ne seznamem klíčů v dotazu — mapa osob má
+ * tisíce položek. Klíč položky má binární collation, takže se `source_ref`
+ * s ním porovnává přesně (`A1` není `a1`).
  */
 final class AreaDiffReader
 {
     /** Stavy sady `core.system.docStatesArchive` mimo živé — záloha bez konfigurace. */
     private const DEFAULT_ARCHIVED = [70, 90];
+
+    /** Klíče položek mapy — i položek mimo snímek, mapa položky nemaže. Parametr: id mapy. */
+    private const ENTRY_KEYS = '(SELECT [source_key] FROM [' . MapStore::ENTRIES . '] WHERE [map] = %i)';
 
     /** @param array<string, TableDefinition> $tables aktivní tabulky zdroje dat */
     public function __construct(
@@ -52,6 +60,7 @@ final class AreaDiffReader
             throw new \LogicException("Target table '{$table}' cannot be converted: it needs an exchangeKey and the record lineage.");
         }
         $kind = RecordLineage::importKind($sourceKind);
+        $mapId = (int) $map['id'];
 
         $entries = [];
         $keys = [];
@@ -65,7 +74,7 @@ final class AreaDiffReader
             'SELECT [id], [source_key], [source_label], [action], [state], [present], [create_values],'
             . ' [create_children], [create_blocked]'
             . ' FROM [' . MapStore::ENTRIES . '] WHERE [map] = %i ORDER BY [source_key]',
-            (int) $map['id'],
+            $mapId,
         ) as $row) {
             foreach (['create_values', 'create_children'] as $json) {
                 $values = is_string($row[$json] ?? null) ? json_decode($row[$json], true) : null;
@@ -104,12 +113,11 @@ final class AreaDiffReader
         // Řádky oblasti = původ druhu zdroje s klíčem některé položky mapy
         // (D79) — i položky mimo snímek, mapa položky nemaže. Mapa bez
         // položek žádné řádky s původem nemá.
-        $refs = array_map(static fn (array $entry): string => (string) $entry['source_key'], $entries);
         $where = [];
         $args = [];
-        if ($refs !== []) {
-            $where[] = '([' . RecordLineage::KIND_COLUMN . '] = %s AND [' . RecordLineage::REF_COLUMN . '] IN %in)';
-            array_push($args, $kind, $refs);
+        if ($entries !== []) {
+            $where[] = '([' . RecordLineage::KIND_COLUMN . '] = %s AND [' . RecordLineage::REF_COLUMN . '] IN ' . self::ENTRY_KEYS . ')';
+            array_push($args, $kind, $mapId);
         }
         if ($keys !== []) {
             $where[] = '%n IN %in';
@@ -121,6 +129,10 @@ final class AreaDiffReader
             $table,
             ...$args,
         );
+        $refs = [];
+        foreach ($entries as $entry) {
+            $refs[(string) $entry['source_key']] = true;
+        }
 
         return AreaDiff::compute(
             $entries,
@@ -130,16 +142,17 @@ final class AreaDiffReader
             $stateColumn,
             $this->archivedStates($definition),
             $children,
-            $this->childRows($children, $childColumns, $targetRows, $kind, array_fill_keys($refs, true)),
+            $this->childRows($children, $childColumns, $targetRows, $table, $mapId, $kind, $refs),
         );
     }
 
     /**
      * Kolik řádků cílové tabulky má původ z položek mapy (pravidlo párování
      * D79, v jakémkoli stavu řádku) — v oblasti, která se ze zdroje neplní,
-     * jsou to data z jiného způsobu (D89). Dva dotazy; klíče se porovnávají
-     * přesně, collation sloupce původu dává jen kandidáty. Tabulka, která
-     * není aktivní nebo původ nenese, žádné takové řádky nemá.
+     * jsou to data z jiného způsobu (D89). Jeden dotaz, počítá databáze;
+     * klíče se porovnávají přesně (binární collation klíče položky).
+     * Tabulka, která není aktivní nebo původ nenese, žádné takové řádky
+     * nemá.
      *
      * Ve způsobu „výchozí Shipardu“ (D91) do oblasti patří řádky položek
      * se **schváleným „založit“** — vlastní záznamy navíc k výchozím
@@ -157,54 +170,46 @@ final class AreaDiffReader
         if ($definition === null || !RecordLineage::has($table, $definition)) {
             return 0;
         }
-        $refs = [];
-        foreach ($this->db->fetchAll(
-            'SELECT [source_key], [state], [action] FROM [' . MapStore::ENTRIES . '] WHERE [map] = %i',
-            (int) $map['id'],
-        ) as $row) {
-            $create = (string) $row['state'] === EntryState::Approved->value
-                && (string) ($row['action'] ?? '') === EntryAction::Create->value;
-            if (!$exceptApprovedCreates || !$create) {
-                $refs[(string) $row['source_key']] = true;
-            }
+        $entry = 'SELECT 1 FROM [' . MapStore::ENTRIES . '] e WHERE e.[map] = %i'
+            . ' AND e.[source_key] = t.[' . RecordLineage::REF_COLUMN . ']';
+        $args = [(int) $map['id']];
+        if ($exceptApprovedCreates) {
+            $entry .= ' AND NOT (e.[state] = %s AND COALESCE(e.[action], %s) = %s)';
+            array_push($args, EntryState::Approved->value, '', EntryAction::Create->value);
         }
-        if ($refs === []) {
-            return 0;
-        }
-        $count = 0;
-        foreach ($this->db->fetchAll(
-            'SELECT %n FROM %n WHERE %n = %s',
-            RecordLineage::REF_COLUMN,
+        return (int) $this->db->fetchSingle(
+            'SELECT COUNT(*) FROM %n t WHERE t.[' . RecordLineage::KIND_COLUMN . '] = %s AND EXISTS (' . $entry . ')',
             $table,
-            RecordLineage::KIND_COLUMN,
             RecordLineage::importKind($sourceKind),
-        ) as $row) {
-            $count += isset($refs[(string) ($row[RecordLineage::REF_COLUMN] ?? '')]) ? 1 : 0;
-        }
-        return $count;
+            ...$args,
+        );
     }
 
     /**
      * Řádky závislých tabulek s původem druhu zdroje pod řádky oblasti,
-     * které převodníku patří — jeden dotaz na tabulku.
+     * které převodníku patří — jeden dotaz na tabulku. Nadřazené řádky
+     * vybírá poddotaz stejným pravidlem jako {@see read()}, ne seznam id.
      *
      * @param list<PlanChild> $children
      * @param array<string, array<string, true>> $childColumns tabulka → sloupce hodnot konektoru
      * @param list<array<string, mixed>> $targetRows řádky tabulky oblasti
+     * @param string $table tabulka oblasti
      * @param array<string, true> $refs klíče položek mapy — jen jejich řádky oblasti patří
      * @return array<string, list<array<string, mixed>>>
      * @throws \LogicException závislá tabulka není aktivní nebo nemá původ
      */
-    private function childRows(array $children, array $childColumns, array $targetRows, string $kind, array $refs): array
+    private function childRows(array $children, array $childColumns, array $targetRows, string $table, int $mapId, string $kind, array $refs): array
     {
         if ($children === []) {
             return [];
         }
-        $parents = [];
+        // Bez řádku oblasti s původem z mapy není na co se ptát.
+        $parents = false;
         foreach ($targetRows as $row) {
             if ((string) ($row[RecordLineage::KIND_COLUMN] ?? '') === $kind
                 && isset($refs[(string) ($row[RecordLineage::REF_COLUMN] ?? '')])) {
-                $parents[] = (int) $row['id'];
+                $parents = true;
+                break;
             }
         }
 
@@ -214,7 +219,7 @@ final class AreaDiffReader
             if ($definition === null || !RecordLineage::has($child->table, $definition)) {
                 throw new \LogicException("Child table '{$child->table}' cannot be converted: it needs the record lineage.");
             }
-            if ($parents === []) {
+            if (!$parents) {
                 continue;
             }
             $columns = ['id' => true, $child->foreignKey => true, RecordLineage::KIND_COLUMN => true, RecordLineage::REF_COLUMN => true];
@@ -224,12 +229,17 @@ final class AreaDiffReader
                 }
             }
             $rows[$child->table] = $this->db->fetchAll(
-                'SELECT %n FROM %n WHERE [' . RecordLineage::KIND_COLUMN . '] = %s AND %n IN %in ORDER BY [id]',
+                'SELECT %n FROM %n WHERE [' . RecordLineage::KIND_COLUMN . '] = %s AND %n IN ('
+                . 'SELECT [id] FROM %n WHERE [' . RecordLineage::KIND_COLUMN . '] = %s'
+                . ' AND [' . RecordLineage::REF_COLUMN . '] IN ' . self::ENTRY_KEYS
+                . ') ORDER BY [id]',
                 array_keys($columns),
                 $child->table,
                 $kind,
                 $child->foreignKey,
-                $parents,
+                $table,
+                $kind,
+                $mapId,
             );
         }
         return $rows;

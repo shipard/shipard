@@ -15,6 +15,7 @@ use Shipard\Core\RecordAction\RecordActionValidationException;
 use Shipard\Module\Imports\Core\Areas\AreaRuleException;
 use Shipard\Module\Imports\Core\Areas\AreaRuleTexts;
 use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
+use Shipard\Module\Imports\Core\Maps\MapKeyCollision;
 use Shipard\Module\Imports\Core\Maps\SourceSetup;
 use Shipard\Module\Imports\Core\Maps\SourceYears;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
@@ -113,6 +114,9 @@ class SetupAction extends ImportActionBase
             $result = $setup->apply($record, $year);
         } catch (RawSnapshotUnavailable) {
             throw $noSnapshot();
+        } catch (MapKeyCollision $e) {
+            // Chyba konektoru (D93) — rok ani mapy se nezapsaly.
+            throw RecordActionValidationException::form($e->describe($context->config));
         } catch (AreaRuleException $e) {
             // Rok rozhoduje o položkách zamčené oblasti — nejdřív ji odemknout.
             throw RecordActionValidationException::field(self::FIELD_YEAR, AreaRuleTexts::ofException($context->config, $e));

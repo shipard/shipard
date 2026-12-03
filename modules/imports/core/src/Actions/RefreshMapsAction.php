@@ -10,6 +10,7 @@ use Shipard\Core\RecordAction\RecordActionInput;
 use Shipard\Core\RecordAction\RecordActionResult;
 use Shipard\Core\RecordAction\RecordActionValidationException;
 use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
+use Shipard\Module\Imports\Core\Maps\MapKeyCollision;
 use Shipard\Module\Imports\Core\Maps\MapRefresher;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\RawSnapshotUnavailable;
@@ -48,6 +49,9 @@ class RefreshMapsAction extends ImportActionBase
             $result = $refresher->refresh((string) ($record['code'] ?? ''));
         } catch (RawSnapshotUnavailable $e) {
             throw RecordActionValidationException::form(self::text($context, 'refresh.noSnapshot', 'The source has no active snapshot.'));
+        } catch (MapKeyCollision $e) {
+            // Chyba konektoru (D93) — obnova nic nezapsala.
+            throw RecordActionValidationException::form($e->describe($context->config));
         } catch (ConnectorMissing $e) {
             throw RecordActionValidationException::form(self::text(
                 $context,

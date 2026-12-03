@@ -48,6 +48,11 @@ use Shipard\Module\Imports\Core\Raw\SourceCode;
  * - **Celá** obnova (bez `$onlyMap`) uloží i návrhy způsobu volitelných
  *   oblastí od konektoru ({@see AreaModeSource}, D82) — oblasti, které
  *   konektor nenavrhl, mají návrh vymazaný. Způsob oblasti se nemění.
+ * - **Stejný klíč ve dvou mapách nad jednou cílovou tabulkou je chyba
+ *   obnovy** (D93, {@see MapKeyCollision}) — hlídá se dřív, než se cokoli
+ *   zapíše: celá obnova porovná hodnoty, které konektor do takových map
+ *   dodal, obnova jedné mapy její hodnoty s uloženými položkami ostatních
+ *   map nad touž tabulkou (i s položkami mimo snímek).
  *
  * Každá mapa se zapisuje ve vlastní transakci; chyba jedné mapy obnovu
  * ukončí a její rozpracovaný zápis vrátí, dříve obnovené mapy zůstávají.
@@ -101,6 +106,7 @@ final class MapRefresher
      * @throws ConnectorMissing druh zdroje nemá ve zdroji dat konektor
      * @throws \InvalidArgumentException neznámá mapa nebo neplatný kód zdroje
      * @throws \LogicException konektor porušuje pravidla definic map nebo návrhů způsobu
+     * @throws MapKeyCollision stejný klíč ve dvou mapách nad jednou tabulkou (D93)
      */
     public function refresh(SourceCode|string $code, ?string $onlyMap = null): RefreshResult
     {
@@ -134,6 +140,8 @@ final class MapRefresher
             // Návrh způsobu oblastí (D82) patří jen k celé obnově; pravidla
             // se hlídají dřív, než se cokoli zapíše.
             $modeProposals = $onlyMap === null ? $this->areaModeProposals($kind, $connector, $reader, $period) : null;
+            // Kolize klíčů mezi mapami (D93) — také před jakýmkoli zápisem.
+            $loaded = $this->valuesOfSharedTables((int) $source['id'], $definitions, $onlyMap !== null, $connector, $reader, $period);
 
             $maps = [];
             foreach ($definitions as $definition) {
@@ -147,6 +155,7 @@ final class MapRefresher
                         $reader,
                         $period,
                         $period->from,
+                        $loaded[$definition->id] ?? null,
                     ),
                 );
             }
@@ -190,6 +199,78 @@ final class MapRefresher
         return $proposals;
     }
 
+    /**
+     * Hodnoty map, které sdílejí cílovou tabulku s jinou mapou — načtené
+     * předem kvůli kontrole společných klíčů (D93); obnova mapy je pak
+     * vezme odsud a konektor je nečte podruhé. Mapa s vlastní tabulkou se
+     * nenačítá a její hodnoty jdou proudem jako dřív.
+     *
+     * - celá obnova: mapy konektoru nad stejnou tabulkou mezi sebou,
+     * - obnova jedné mapy: její hodnoty proti uloženým položkám ostatních
+     *   map zdroje nad touž tabulkou — i položkám mimo snímek, mapa
+     *   položky nemaže.
+     *
+     * @param list<MapDefinition> $definitions obnovované mapy
+     * @return array<string, list<SourceValue>> id mapy → hodnoty
+     * @throws MapKeyCollision
+     */
+    private function valuesOfSharedTables(
+        int $sourceId,
+        array $definitions,
+        bool $single,
+        ImportConnector $connector,
+        RawSnapshotReader $reader,
+        ImportPeriod $period,
+    ): array {
+        $tables = [];
+        $keys = [];
+        $load = [];
+        if ($single) {
+            $definition = $definitions[0];
+            $stored = $this->store->keysOfOtherMaps($sourceId, $definition->targetTable, $definition->id);
+            if ($stored === []) {
+                return [];
+            }
+            $load[] = $definition;
+            foreach ($stored as $map => $mapKeys) {
+                $tables[$map] = $definition->targetTable;
+                $keys[$map] = $mapKeys;
+            }
+        } else {
+            $byTable = [];
+            foreach ($definitions as $definition) {
+                $byTable[$definition->targetTable][] = $definition;
+            }
+            foreach ($byTable as $shared) {
+                if (count($shared) > 1) {
+                    array_push($load, ...$shared);
+                }
+            }
+        }
+
+        $loaded = [];
+        foreach ($load as $definition) {
+            $values = [];
+            $tables[$definition->id] = $definition->targetTable;
+            $keys[$definition->id] = [];
+            foreach ($connector->sourceValues($definition->id, $reader, $period) as $value) {
+                if (!$value instanceof SourceValue) {
+                    throw new \LogicException("Map '{$definition->id}': sourceValues() must yield SourceValue objects");
+                }
+                $values[] = $value;
+                $keys[$definition->id][] = $value->key;
+            }
+            $loaded[$definition->id] = $values;
+        }
+
+        $collisions = MapKeyCollisions::find($tables, $keys, $single ? $definitions[0]->id : null);
+        if ($collisions !== []) {
+            throw new MapKeyCollision($collisions);
+        }
+        return $loaded;
+    }
+
+    /** @param list<SourceValue>|null $loaded hodnoty načtené předem ({@see valuesOfSharedTables()}) */
     private function refreshMap(
         int $sourceId,
         string $kind,
@@ -198,6 +279,7 @@ final class MapRefresher
         RawSnapshotReader $reader,
         ImportPeriod $period,
         ?string $convertFrom,
+        ?array $loaded = null,
     ): MapRefreshResult {
         $map = $this->store->ensureMap($sourceId, $definition);
         $mapId = (int) $map['id'];
@@ -236,7 +318,7 @@ final class MapRefresher
         $byState = [];
         $byAction = [];
 
-        foreach ($connector->sourceValues($definition->id, $reader, $period) as $value) {
+        foreach ($loaded ?? $connector->sourceValues($definition->id, $reader, $period) as $value) {
             if (!$value instanceof SourceValue) {
                 throw new \LogicException("Map '{$definition->id}': sourceValues() must yield SourceValue objects");
             }

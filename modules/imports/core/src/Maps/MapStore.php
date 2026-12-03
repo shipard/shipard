@@ -270,6 +270,33 @@ final class MapStore
     }
 
     /**
+     * Klíče uložených položek ostatních map zdroje nad stejnou cílovou
+     * tabulkou — podklad kontroly společných klíčů při obnově jedné mapy
+     * (#185 D93). I položky mimo snímek: mapa položky nemaže a oblast je
+     * dál páruje.
+     *
+     * @param string $exceptMapKey id mapy konektoru, která se obnovuje
+     * @return array<string, list<string>> id mapy konektoru → klíče;
+     *         jen mapy, které nějakou položku mají
+     */
+    public function keysOfOtherMaps(int $sourceId, string $targetTable, string $exceptMapKey): array
+    {
+        $keys = [];
+        foreach ($this->db->fetchAll(
+            'SELECT m.[map_id], e.[source_key] FROM [' . self::ENTRIES . '] e'
+            . ' JOIN [' . self::MAPS . '] m ON m.[id] = e.[map]'
+            . ' WHERE m.[source] = %i AND m.[target_table] = %s AND m.[map_id] <> %s'
+            . ' ORDER BY m.[id], e.[id]',
+            $sourceId,
+            $targetTable,
+            $exceptMapKey,
+        ) as $row) {
+            $keys[(string) $row['map_id']][] = (string) $row['source_key'];
+        }
+        return $keys;
+    }
+
+    /**
      * Založí řádek mapy s výchozí politikou konektoru, nebo existujícímu
      * srovná cílovou tabulku a oblast plánu převodu. Politiku a výchozí cíl
      * existující mapy nemění — to je rozhodnutí člověka.
