@@ -11,6 +11,15 @@
         "cfgItem": "core.system.docStatesArchive"
     },
 
+    "columnGroups": [
+        {
+            "id": "lineage",
+            "name": "Lineage",
+            "name:cs": "Původ záznamu",
+            "name:en": "Lineage"
+        }
+    ],
+
     "columns": [
         {
             "id": "id",
@@ -106,6 +115,39 @@
             "type": "date",
             "nullable": true
         },
+
+        // --- původ záznamu (#185 D70, D94) — kontrakt v docs/table-definitions.md
+        // → Původ záznamu. Plní převodník importu u účtů převzatých s osobou
+        // (`source_ref` = klíč účtu ve zdroji); řádek bez původu patří
+        // lidem (D71). Sloupec `source` výš je něco jiného — jak se účet
+        // do adresáře dostal (ručně, z výpisu, z registru). ---
+
+        {
+            "id": "source_kind",
+            "name": "Source kind",
+            "name:cs": "Druh zdroje",
+            "name:en": "Source kind",
+            "type": "enumString",
+            "length": 40,
+            "cfgItem": "core.system.sourceKinds",
+            "nullable": true,
+            "system": true,
+            "group": "lineage"
+        },
+        {
+            "id": "source_ref",
+            "name": "Source reference",
+            "name:cs": "Identifikátor ve zdroji",
+            "name:en": "Source reference",
+            "type": "varchar",
+            "length": 60,
+            "nullable": true,
+            "system": true,
+            "group": "lineage"
+        },
+
+        // --- doc state (systémové, bez skupiny) ---
+
         {
             "id": "docState",
             "name": "Document state",
@@ -126,6 +168,15 @@
         }
     ],
     "indexes": [
+        // Dohledání řádku podle původu (#185 D70).
+        {
+            "id": "idx_source",
+            "type": "index",
+            "columns": [
+                {"column": "source_kind"},
+                {"column": "source_ref"}
+            ]
+        },
         {
             "id": "idx_person",
             "type": "index",

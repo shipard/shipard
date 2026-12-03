@@ -20,6 +20,7 @@ class RecordLineageContractTest extends TestCase
     /** Tabulky, které původ nést musí — zmizet smí jen rozhodnutím. */
     private const WITH_LINEAGE = [
         'base_persons_addresses',
+        'base_persons_bank_accounts',
         'base_persons_persons',
         'docs_core_heads',
         'economy_accounting_accounts',

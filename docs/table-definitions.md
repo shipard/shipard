@@ -894,8 +894,9 @@ stejný:
   řádek bez původu lidem. Cílová tabulka mapy převodníku proto původ nést
   musí (`MapDefinitionRules`).
 - **Závislé řádky** původ nesou jen tam, kde je převodník páruje se
-  zdrojem samostatně — měsíce fiskálního roku a adresy osoby (závislé
-  tabulky oblastí převodu, `source_ref` = klíč řádku ve zdroji). Řádky
+  zdrojem samostatně — měsíce fiskálního roku, adresy a bankovní účty
+  osoby (závislé tabulky oblastí převodu, `source_ref` = klíč řádku ve
+  zdroji). Řádky
   dokladu původ nenesou — jdou se svým nadřazeným záznamem.
 
 **Jiný význam pod těmito jmény není dovolený.** Tabulka, která má
@@ -917,7 +918,7 @@ významem už před kontraktem a test je má jako vyjmenované výjimky:
 Nová tabulka mezi výjimky nepatří.
 
 Tabulky s původem: `docs_core_heads`, `base_persons_persons`,
-`base_persons_addresses`, `economy_items`, `core_mail_sent_messages`,
+`base_persons_addresses`, `base_persons_bank_accounts`, `economy_items`, `core_mail_sent_messages`,
 `economy_codebooks_fiscal_years`, `economy_codebooks_fiscal_months`,
 `economy_codebooks_cost_centers`, `economy_codebooks_bank_accounts`,
 `economy_codebooks_vat_registrations`, `economy_accounting_accounts`. Doklady

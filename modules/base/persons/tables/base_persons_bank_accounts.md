@@ -13,8 +13,8 @@ při párování bankovních transakcí v saldokontu a při ověřování
 
 ## Struktura
 
-Tabulka nemá skupiny sloupců — všechny sloupce jsou v jedné ploché
-struktuře.
+Sloupce jsou v jedné ploché struktuře; jedinou skupinu `lineage` tvoří
+sloupce původu záznamu.
 
 | Sloupec | Typ | Nullable | Popis |
 |---|---|---|---|
@@ -29,8 +29,26 @@ struktuře.
 | `order_pos` | smallint | ne (default 0) | Pořadí zobrazení — nižší hodnota = vyšší priorita |
 | `valid_from` | date | ano | Datum začátku platnosti účtu |
 | `valid_to` | date | ano | Datum konce platnosti — účet s vyplněným `valid_to` v minulosti se v UI přestane nabízet |
+| `source_kind` | enumString(40) → `core.system.sourceKinds`, `system` | ano | Druh zdroje — u účtu založeného převodníkem `import.<druh zdroje>` (skupina `lineage`) |
+| `source_ref` | varchar(60), `system` | ano | Klíč účtu ve zdroji (skupina `lineage`) |
 | `docState` | tinyint | ne (default 10) | Stav dokumentu — cfgItem `core.system.docStatesArchive` |
 | `docStateMain` | tinyint | ne (default 1) | Stav pro řazení a filtraci viewerů |
+
+### Původ záznamu (lineage)
+
+`source_kind` + `source_ref` jsou kontrakt původu záznamu (#185 D70,
+`docs/table-definitions.md` → Původ záznamu). Řádek s původem patří
+převodníku importu, řádek bez původu lidem (D71). Formulář ani generické
+CRUD sloupce nezapisují. Se sloupcem `source` (jak se účet do adresáře
+dostal — níž) nesouvisí.
+
+**Účty převzaté ze zdroje** (#185 D94, `docs/import-converter.md` § 6a):
+bankovní účty jsou závislá tabulka oblastí Osoby a Vlastní firma.
+Převodník je zakládá s osobou podle řádků konektoru — cestou
+`PersonBankAccountDocument`, rovnou V pořádku, `source_ref` = klíč účtu ve
+zdroji — a Převést znovu je srovná podle původu. Účet, který ve zdroji
+zmizel, převod nemaže — hlásí ho jako nález a smaže ho člověk. Účet
+založený ručně (bez původu) převod nevidí.
 
 ### Stavy dokumentů
 
@@ -81,6 +99,7 @@ párování bankovních transakcí.
 
 | Index | Typ | Sloupce | Účel |
 |---|---|---|---|
+| `idx_source` | index | `source_kind`, `source_ref` | Dohledání řádku podle původu (#185 D70) |
 | `idx_person` | index | `person`, `order_pos` ASC | Hlavní přístupová cesta — účty osoby seřazené podle priority |
 | `idx_account_number` | index | `account_number` | Zpětné vyhledání osoby podle čísla účtu (párování transakcí) |
 | `idx_iban` | index | `iban` | Vyhledání podle IBAN — např. při zpracování SEPA plateb |
