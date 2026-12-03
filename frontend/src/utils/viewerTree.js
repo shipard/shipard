@@ -61,9 +61,70 @@ export function ancestorIds(rows, id) {
   return chain.reverse();
 }
 
+/**
+ * Rozbalení do hloubky: uzly s dětmi a `depth < expandDepth` — vidět jsou
+ * úrovně 0 až `expandDepth`. Výchozí stav stromu v obsahu (blok `tree`,
+ * #194 D6), kde hloubku říká server; `0` = vše sbalené. Hodnota, která
+ * není nezáporné celé číslo, se bere jako 1.
+ *
+ * @param {Array<object>} rows
+ * @param {number} expandDepth
+ * @returns {Set<number>}
+ */
+export function expandedToDepth(rows, expandDepth) {
+  const depth = Number.isInteger(expandDepth) && expandDepth >= 0 ? expandDepth : 1;
+  return new Set((rows ?? []).filter(r => r.depth < depth && r.childCount > 0).map(r => r.id));
+}
+
+/**
+ * Rozbalení přenesené na nové řádky téhož stromu (blok `tree` po novém
+ * načtení stránky nebo detailu, #194): uzel, který šel rozbalit už dřív,
+ * drží, co s ním uživatel udělal; uzel, který je nový nebo dřív děti neměl,
+ * dostane výchozí stav podle hloubky. Strom jiného záznamu (jiná id) tak
+ * vyjde celý ve výchozím stavu.
+ *
+ * @param {Set<number>|null} expandedIds  rozbalení nad `prevRows`
+ * @param {Array<object>} prevRows
+ * @param {Array<object>} rows
+ * @param {number} expandDepth
+ * @returns {Set<number>}
+ */
+export function carryExpanded(expandedIds, prevRows, rows, expandDepth) {
+  const known = expandableIds(prevRows);
+  const defaults = expandedToDepth(rows, expandDepth);
+  return new Set(
+    (rows ?? [])
+      .filter(r => r.childCount > 0)
+      .filter(r => (known.has(r.id) ? (expandedIds?.has(r.id) ?? false) : defaults.has(r.id)))
+      .map(r => r.id),
+  );
+}
+
 /** Výchozí rozbalení bez uloženého stavu (D22): kořeny s dětmi — vidět je druhá úroveň. */
 export function defaultExpanded(rows) {
-  return new Set((rows ?? []).filter(r => r.depth === 0 && r.childCount > 0).map(r => r.id));
+  return expandedToDepth(rows, 1);
+}
+
+/**
+ * Šířka sloupce stromu v rem, `null` = sloupec bez šířky (rozdělí si
+ * zbytek). Strom vieweru posílá px jako sloupce gridu (číslo, do CSS jde
+ * px / 16, #133 D46), blok obsahu `tree` smí poslat i zápis v rem
+ * (`"8rem"`). Cokoli jiného je sloupec bez šířky.
+ *
+ * @param {{width?: number|string}|null|undefined} col
+ * @returns {number|null}
+ */
+export function treeColumnWidthRem(col) {
+  const width = col?.width;
+  if (typeof width === 'number') {
+    return Number.isFinite(width) && width > 0 ? width / 16 : null;
+  }
+  if (typeof width === 'string') {
+    const match = /^(\d+(?:\.\d+)?)rem$/.exec(width);
+    const rem = match ? Number(match[1]) : 0;
+    return rem > 0 ? rem : null;
+  }
+  return null;
 }
 
 /** Všechny uzly, které jde rozbalit (mají děti) — Rozbalit vše. */

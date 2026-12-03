@@ -3,9 +3,10 @@
   // kontraktu `DetailContent` pro detail záznamu (`ViewerDetail`) i prvek
   // formuláře `content` (`FormElement`): `properties`, `table`, `heading`,
   // `composite`, `notice`, `badges`, `empty`, `text`, `code`, `hint`,
-  // `markdown` (backend `DetailContent::SHARED_TYPES`). Všechny typy nesou
-  // čistý text, vzhled dávají sdílené komponenty — žádné `{@html}`; text
-  // v Markdownu převádí na DOM `ui/MarkdownView.svelte` (#192 D9).
+  // `markdown`, `tree` (backend `DetailContent::SHARED_TYPES`). Všechny typy
+  // nesou čistý text, vzhled dávají sdílené komponenty — žádné `{@html}`;
+  // text v Markdownu převádí na DOM `ui/MarkdownView.svelte` (#192 D9),
+  // strom jen pro čtení kreslí `ContentTree.svelte` (#194 D6).
   //
   // `composite` kreslí bloky rekurzivně touž komponentou; mezeru mezi bloky
   // dává obal bloku (D28), blok `heading` je nadpis bloku pod ním. Typ, který
@@ -15,6 +16,7 @@
   // `onAction(action)`: odkaz v buňce tabulky (`columns[].link` +
   // `rows[]._action`); bez něj (formulář, read-only náhled) prostý text.
   import ContentBlock from './ContentBlock.svelte';
+  import ContentTree from './ContentTree.svelte';
   import SectionHeading from '../ui/SectionHeading.svelte';
   import Badge from '../ui/Badge.svelte';
   import Notice from '../ui/Notice.svelte';
@@ -111,6 +113,11 @@
   <!-- Text v Markdownu (#192 D9) — vypadá stejně jako v poli editoru;
        `template` = šablona Twig, značky se zvýrazní. -->
   <MarkdownView text={block.text} template={block.template === true} />
+
+{:else if block?.type === 'tree'}
+  <!-- Strom jen pro čtení (#194 D6) — tvar stromu vieweru, rozbalení drží
+       komponenta lokálně. -->
+  <ContentTree {block} />
 
 {:else if block?.type === 'code'}
   <!-- Strojový výpis (JSON kontextu upozornění) — neproporcionální

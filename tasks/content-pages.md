@@ -1,6 +1,6 @@
 # Task: Stránky modulů skládané serverem a typ obsahu strom (#194)
 
-**Stav:** naplánováno — #194 D1–D6
+**Stav:** částečně — krok 1 (typ obsahu `tree`, U6) hotový 2026-12-03; zbývají kroky 2–6 (bod rozšíření `pages`, endpointy a fixtura, sdílený spouštěč akcí a `open_page`, `ContentPage.svelte`, dokumentace)
 
 **Issue:** #194 (D1–D6)
 
@@ -258,5 +258,5 @@ ji jde na dev serveru zapnout.
 - [ ] endpointy stránky a líného těla karty s izolací a kontrolou kontraktu
 - [ ] `ContentPage.svelte` kreslí hlavičku, hlášky, akce, karty a položky; líná těla a obnova
 - [ ] akce stránky a Vieweru jdou přes sdílený spouštěč; `open_page` funguje i v detailu a stavovém řádku
-- [ ] typ obsahu `tree` v detailu, formuláři i na stránce
+- [x] typ obsahu `tree` v detailu a formuláři (na stránce s krokem 5)
 - [ ] testy prochází, dokumentace a hlavička tasku aktualizované

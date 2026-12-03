@@ -40,6 +40,13 @@
         "state": { "name": "State", "name:cs": "Stav", "name:en": "State" },
         "person": { "name": "Person", "name:cs": "Osoba", "name:en": "Person" },
         "paymentReferenceShort": { "name": "Reference", "name:cs": "VS", "name:en": "Reference" },
+        // Hláška místo stromu v obsahu (blok `tree`, #194 D6) nad stropem
+        // řádků — `TreeContent`; strom se neořezává.
+        "treeTooMany": {
+            "name": "The tree has {count} rows — too many to display.",
+            "name:cs": "Strom má {count} řádků — příliš mnoho na zobrazení.",
+            "name:en": "The tree has {count} rows — too many to display."
+        },
         // Zástupné texty a volby.
         "untitled": { "name": "(untitled)", "name:cs": "(bez názvu)", "name:en": "(untitled)" },
         "all": { "name": "All", "name:cs": "Vše", "name:en": "All" },

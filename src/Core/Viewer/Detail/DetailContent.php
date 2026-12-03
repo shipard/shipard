@@ -11,7 +11,8 @@ namespace Shipard\Core\Viewer\Detail;
  * ze známých typů). Backend HTML se vzhledem neposílá: hláška je `notice`,
  * štítky `badges`, prázdný stav `empty`, prostý text `text`, nápověda
  * `hint` (#150 D84), strojový výpis `code`, formátovaný text `markdown`
- * (#192 D9 — posílá se zdroj v Markdownu, kreslí ho frontend); jediné HTML
+ * (#192 D9 — posílá se zdroj v Markdownu, kreslí ho frontend), strom jen
+ * pro čtení `tree` (#194 D6 — skládá ho `TreeContent`); jediné HTML
  * v kontraktu je `untrusted-html` (tělo e-mailu v sandboxu). Tvar
  * jednotlivých typů: docs/frontend.md → Formát detail panelu.
  */
@@ -19,7 +20,7 @@ final class DetailContent
 {
     public const TYPES = [
         'properties', 'table', 'heading', 'composite',
-        'notice', 'badges', 'empty', 'text', 'code', 'hint', 'markdown',
+        'notice', 'badges', 'empty', 'text', 'code', 'hint', 'markdown', 'tree',
         'untrusted-html', 'attachment-grid', 'attachments',
         'failure', 'proposal', 'document',
     ];
@@ -27,13 +28,13 @@ final class DetailContent
     /**
      * Jednoduché bloky, které kreslí sdílená komponenta frontendu
      * (`components/content/ContentBlock.svelte`, #150 D83) — smí je nést
-     * detail i prvek formuláře `content` (`FormElement`). Ostatní typy jsou
-     * vázané na viewer (přílohy, návrh, doklad, tělo e-mailu) a do formuláře
-     * nepatří.
+     * detail, prvek formuláře `content` (`FormElement`) i stránka modulu
+     * (#194). Ostatní typy jsou vázané na viewer (přílohy, návrh, doklad,
+     * tělo e-mailu) a jinam nepatří.
      */
     public const SHARED_TYPES = [
         'properties', 'table', 'heading', 'composite',
-        'notice', 'badges', 'empty', 'text', 'code', 'hint', 'markdown',
+        'notice', 'badges', 'empty', 'text', 'code', 'hint', 'markdown', 'tree',
     ];
 
     /**

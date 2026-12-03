@@ -165,7 +165,7 @@ Kontext je proto jádro stromu, ne kosmetika:
 
 | Soubor | Co nese |
 |---|---|
-| `utils/viewerTree.js` | `visibleTreeRows()` (jeden průchod, hloubka nejbližšího sbaleného předka), `isExpanded()`, `ancestorIds()`, `defaultExpanded()` (kořeny s dětmi), `expandableIds()`, `toggleExpanded()` / `withExpanded()` / `pruneExpanded()` (vždy nová sada), `isTemporaryView()` |
+| `utils/viewerTree.js` | `visibleTreeRows()` (jeden průchod, hloubka nejbližšího sbaleného předka), `isExpanded()`, `ancestorIds()`, `defaultExpanded()` (kořeny s dětmi), `expandedToDepth()` a `carryExpanded()` (strom v obsahu, § 5.5), `expandableIds()`, `toggleExpanded()` / `withExpanded()` / `pruneExpanded()` (vždy nová sada), `isTemporaryView()`, `treeColumnWidthRem()` (šířka sloupce: px / 16, nebo zápis v rem) |
 | `utils/viewerLayoutPick.js` | `availableLayouts()`, `effectiveLayoutOf()`, `nextLayout()` — který layout se kreslí a kam vede přepínač |
 | `utils/viewerTreeState.js` | paměť rozbalení v `localStorage` |
 
@@ -198,6 +198,9 @@ Dostává všechny řádky, sloupce, vybraný řádek a stav rozbalení
 - **telefon**: bez hlavičky, řádek nejmíň `2.75rem`, chevron a akce jako
   dotykové cíle `2.75rem`, druhý řádek = ostatní neprázdné buňky spojené ` · `
 - vybraný řádek se doroluje do zorného pole (výběr odjinud)
+- **`readOnly`** (strom v obsahu, § 5.5): bez výběru, dvojkliku a akcí
+  řádku, řádek není cíl kliknutí; výška podle obsahu (roluje stránka, strom
+  jen do strany); ikonu má jen řádek, který ji nese. Rozbalování zůstává
 
 Klávesová navigace šipkami a virtualizace řádků nejsou — strop D25 drží
 počet řádků v mezích.
@@ -258,6 +261,40 @@ Texty: `viewer.layout.showTree`, `viewer.tree.*` v `i18n/cs.js` a `en.js`.
 Počet podřízených a hláška D25 jsou obecné („3 položky“, „Záznamů je
 příliš mnoho na strom…“) — komponenta neví, co viewer ukazuje.
 
+### 5.5 Strom v obsahu — blok `tree` (#194 D6)
+
+Týž tvar řádků a tatáž komponenta slouží i mimo viewer: blok obsahu
+`tree` (`DetailContent::SHARED_TYPES`) smí nést detail záznamu, rozšíření
+detailu, prvek formuláře `content` i stránka modulu.
+
+```json
+{"type": "tree",
+ "columns": [{"id": "name", "label": "Účet", "tree": true}, {"id": "kind", "label": "Druh", "width": "8rem"}],
+ "rows": [{"id": 6, "parent": null, "depth": 0, "childCount": 3, "cells": {"name": [{"text": "6"}, {"text": "Výnosy"}], "kind": "…"}}],
+ "expandDepth": 1}
+```
+
+- **backend** — blok skládá jen `Core\Viewer\Detail\TreeContent::block()`:
+  řádky s kladným `id`, sloupec rodiče, sloupce, funkce na buňky řádku,
+  nepovinně komparátor sourozenců (výchozí podle `id`), `expandDepth`
+  a konfigurace kvůli textu hlášky. Dostává **celý strom** — předky
+  nedotahuje, řádek s rodičem mimo předané řádky je kořen. Stromový sloupec
+  (`tree: true`, jinak první) dá na první místo; buňky jen pro deklarované
+  sloupce, číslo převede na text, jiný tvar než text nebo spany je výjimka.
+  Řádky nenesou `match`, `icon` ani `rowAction`
+- **strop** `TreeContent::MAX_ROWS` = `TableViewer::TREE_MAX_NODES`: víc
+  řádků → blok `notice` (`warning`) s počtem místo stromu, buňky se
+  neskládají. Text `treeTooMany` v `core.system.viewerDetailLabels`
+- **frontend** — `content/ContentTree.svelte` kreslí `ViewerTree.svelte`
+  s `readOnly`. Rozbalení je lokální a nikam se neukládá: výchozí
+  `expandedToDepth(rows, expandDepth)` (uzly s dětmi a `depth <
+  expandDepth`; `0` = vše sbalené), po zásahu uživatele sada rozbalených
+  uzlů spolu s řádky, nad kterými vznikla. Přijdou-li nové řádky (nové
+  načtení stránky po akci), přenese ji `carryExpanded()`: uzel, který šel
+  rozbalit už dřív, drží stav, nový uzel dostane výchozí — strom jiného
+  záznamu tak vyjde celý ve výchozím stavu. Rozbalit vše / Sbalit vše jsou
+  dvě ikony nad stromem, jen když je co rozbalit
+
 ## 6. Jak dát vieweru strom
 
 1. `getTreeOptions()` — sloupec rodiče a sloupce (popisky přes `columnLabel()`)
@@ -297,6 +334,8 @@ paměť rozbalení; líné načítání větví.
 | `src/Api/Controller/ViewerController.php` | meta `tree`, `rows` s `layout=tree`, `tooMany`, volání dekorátorů řádků |
 | `src/Core/Viewer/RowDecorations.php` | štítky z modulů do stromové buňky (`applyToTreeCell()`) |
 | `frontend/src/components/viewer/ViewerTree.svelte` | strom |
+| `src/Core/Viewer/Detail/TreeContent.php` | blok obsahu `tree` (§ 5.5) |
+| `frontend/src/components/content/ContentTree.svelte` | strom v obsahu — lokální rozbalení nad `ViewerTree` |
 | `frontend/src/components/viewer/Viewer.svelte` | layout, rozbalení, akce řádku, přepínač |
 | `frontend/src/utils/viewerTree.js`, `viewerLayoutPick.js`, `viewerTreeState.js` | čisté funkce a paměť |
 | `modules/base/places/src/PlacesViewer.php` | pilot |

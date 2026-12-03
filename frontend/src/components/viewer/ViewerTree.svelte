@@ -9,11 +9,15 @@
   // Stav rozbalení komponenta nedrží — dostává ho (`expanded`, `expandAll`)
   // a jen hlásí klik na chevron. Paměť a dočasné rozbalení při hledání řeší
   // Viewer.svelte.
+  //
+  // `readOnly` = strom v obsahu (blok `tree`, `content/ContentTree.svelte`,
+  // #194 D6): bez výběru, akcí řádku a vlastního rolování do výšky; ikonu
+  // má jen řádek, který ji nese. Rozbalování zůstává.
   import { tick } from 'svelte';
   import Icon from '../ui/Icon.svelte';
   import SpanBadge from './SpanBadge.svelte';
   import { normalizeSpans } from './viewerSpans.js';
-  import { visibleTreeRows, isExpanded } from '../../utils/viewerTree.js';
+  import { visibleTreeRows, isExpanded, treeColumnWidthRem } from '../../utils/viewerTree.js';
   import { resolveIcon, iconChevronRight, iconChevronDown, iconAdd } from '../../icons.js';
   import { layoutStore } from '../../stores/layout.svelte.js';
   import { t } from '../../i18n/index.js';
@@ -29,6 +33,8 @@
     /** true = všechno rozbalené, `expanded` se nečte. */
     expandAll = false,
     loadingRows = false,
+    /** Strom jen pro čtení (obsah detailu, formuláře, stránky). */
+    readOnly = false,
     onSelect,
     onRowDblClick,
     onToggle,
@@ -41,24 +47,25 @@
   let treeColumn = $derived(columns[0] ?? null);
   let restColumns = $derived(columns.slice(1));
   // Sloupec akce se kreslí, jen když ho nějaký řádek potřebuje.
-  let hasActions = $derived(rows.some(r => r.rowAction != null));
+  let hasActions = $derived(!readOnly && rows.some(r => r.rowAction != null));
 
   // Šířky sloupců: tabulka má pevné rozvržení (`table-layout: fixed`), aby
   // sloupce s deklarovanou šířkou ji opravdu dostaly a nesmrskly se na
   // obsah vedle roztaženého názvu. Sloupec bez šířky (typicky stromový
-  // s `grow`) si rozdělí zbytek. Šířka přichází ze serveru v px, do CSS
-  // jde px / 16 jako u gridu (#133 D46).
+  // s `grow`) si rozdělí zbytek. Šířku v rem dává `treeColumnWidthRem()`
+  // (px ze stromu vieweru / 16 jako u gridu, #133 D46).
   const ACTION_COL_REM = 2.5;
   const FLEX_COL_MIN_REM = 14;
 
   function colStyle(col) {
-    return col.width ? `width: ${col.width / 16}rem;` : '';
+    const rem = treeColumnWidthRem(col);
+    return rem !== null ? `width: ${rem}rem;` : '';
   }
 
   // Nejmenší šířka tabulky — pod ní se strom roluje do strany, místo aby
   // se sloupec bez šířky smrskl na nulu.
   let tableMinWidth = $derived(
-    columns.reduce((sum, col) => sum + (col.width ? col.width / 16 : FLEX_COL_MIN_REM), 0)
+    columns.reduce((sum, col) => sum + (treeColumnWidthRem(col) ?? FLEX_COL_MIN_REM), 0)
       + (hasActions ? ACTION_COL_REM : 0)
   );
 
@@ -129,8 +136,38 @@
   {/if}
 {/snippet}
 
+<!-- Ikona řádku; strom jen pro čtení ji kreslí, jen když ji řádek nese. -->
+{#snippet rowIcon(row)}
+  {#if !readOnly || row.icon}
+    <span class="shpd-tree__icon">
+      <Icon icon={resolveIcon(row.icon)} />
+    </span>
+  {/if}
+{/snippet}
+
+<!-- Obsah řádku na telefonu: ikona, první buňka a pod ní ostatní. -->
+{#snippet itemMain(row, rest)}
+  {@render rowIcon(row)}
+  <span class="shpd-tree__item-text">
+    <span class="shpd-tree__item-line">
+      <span class="shpd-tree__label">{@render cellSpans(normalizeSpans(row.cells?.[treeColumn?.id]))}</span>
+      {@render childCount(row)}
+    </span>
+    {#if rest.length > 0}
+      <span class="shpd-tree__item-line shpd-tree__item-line--secondary">
+        {#each rest as cell, i (cell.id)}
+          <!-- Oddělovač výrazem (mezery kolem tečky v šabloně Svelte ořízne);
+               řádek je flex, takže mezery mezi prvky šablony nic nepřidají. -->
+          {#if i > 0}<span class="shpd-tree__sep">{' · '}</span>{/if}
+          <span class="shpd-tree__rest-cell">{@render cellSpans(cell.spans)}</span>
+        {/each}
+      </span>
+    {/if}
+  </span>
+{/snippet}
+
 {#snippet rowActionButton(row)}
-  {#if row.rowAction}
+  {#if !readOnly && row.rowAction}
     <button
       class="shpd-tree__action"
       type="button"
@@ -147,6 +184,7 @@
 <div
   class="shpd-tree"
   class:shpd-tree--mobile={layoutStore.isMobile}
+  class:shpd-tree--readonly={readOnly}
   data-testid="viewer-tree"
   bind:this={scrollEl}
 >
@@ -172,27 +210,13 @@
         style:padding-left="calc({row.depth} * var(--shpd-tree-indent))"
       >
         {@render chevron(row)}
-        <button class="shpd-tree__item-main" type="button" onclick={() => onSelect?.(row)}>
-          <span class="shpd-tree__icon">
-            <Icon icon={resolveIcon(row.icon)} />
-          </span>
-          <span class="shpd-tree__item-text">
-            <span class="shpd-tree__item-line">
-              <span class="shpd-tree__label">{@render cellSpans(normalizeSpans(row.cells?.[treeColumn?.id]))}</span>
-              {@render childCount(row)}
-            </span>
-            {#if rest.length > 0}
-              <span class="shpd-tree__item-line shpd-tree__item-line--secondary">
-                {#each rest as cell, i (cell.id)}
-                  <!-- Oddělovač výrazem (mezery kolem tečky v šabloně Svelte ořízne);
-                       řádek je flex, takže mezery mezi prvky šablony nic nepřidají. -->
-                  {#if i > 0}<span class="shpd-tree__sep">{' · '}</span>{/if}
-                  <span class="shpd-tree__rest-cell">{@render cellSpans(cell.spans)}</span>
-                {/each}
-              </span>
-            {/if}
-          </span>
-        </button>
+        {#if readOnly}
+          <div class="shpd-tree__item-main">{@render itemMain(row, rest)}</div>
+        {:else}
+          <button class="shpd-tree__item-main" type="button" onclick={() => onSelect?.(row)}>
+            {@render itemMain(row, rest)}
+          </button>
+        {/if}
         {@render rowActionButton(row)}
       </div>
     {/each}
@@ -224,15 +248,13 @@
             class:shpd-tree__tr--context={row.match === false}
             data-testid="viewer-tree-row"
             data-row-id={row.id}
-            onclick={() => onSelect?.(row)}
-            ondblclick={() => onRowDblClick?.(row)}
+            onclick={readOnly ? undefined : () => onSelect?.(row)}
+            ondblclick={readOnly ? undefined : () => onRowDblClick?.(row)}
           >
             <td class="shpd-tree__td shpd-tree__td--tree">
               <div class="shpd-tree__node" style:padding-left="calc({row.depth} * var(--shpd-tree-indent))">
                 {@render chevron(row)}
-                <span class="shpd-tree__icon">
-                  <Icon icon={resolveIcon(row.icon)} />
-                </span>
+                {@render rowIcon(row)}
                 <span class="shpd-tree__label">{@render cellSpans(normalizeSpans(row.cells?.[treeColumn?.id]))}</span>
                 {@render childCount(row)}
               </div>
@@ -432,6 +454,21 @@
   .shpd-tree__item--selected :global(.shpd-span-badge--success::before) {
     background: var(--shpd-color-success);
     box-shadow: 0 0 0 1px var(--shpd-color-text-on-fill);
+  }
+
+  /* Strom jen pro čtení (blok obsahu `tree`): výška podle obsahu — roluje
+     stránka, strom jen do strany — a řádek není cíl kliknutí. */
+  .shpd-tree--readonly {
+    flex: none;
+  }
+
+  .shpd-tree--readonly .shpd-tree__tr,
+  .shpd-tree--readonly .shpd-tree__item-main {
+    cursor: default;
+  }
+
+  .shpd-tree--readonly .shpd-tree__tr:hover > .shpd-tree__td {
+    background-color: var(--shpd-color-bg);
   }
 
   .shpd-tree__th--num,

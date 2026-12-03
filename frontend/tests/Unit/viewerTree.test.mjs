@@ -5,6 +5,9 @@ import {
   isExpanded,
   ancestorIds,
   defaultExpanded,
+  expandedToDepth,
+  carryExpanded,
+  treeColumnWidthRem,
   expandableIds,
   toggleExpanded,
   withExpanded,
@@ -138,4 +141,71 @@ test('isTemporaryView: filtr je vlastní, jen když se liší od výchozí hodno
   assert.equal(isTemporaryView({ ...base, filters: { year: 2026 }, defaultFilters: { year: '2026' } }), false);
   assert.equal(isTemporaryView({ ...base, filters: {}, defaultFilters: { year: '2026' } }), true);
   assert.equal(isTemporaryView({ ...base, filters: { kind: '' }, defaultFilters: {} }), false);
+});
+
+test('expandedToDepth: uzly s dětmi nad zadanou hloubkou', () => {
+  assert.deepEqual([...expandedToDepth(ROWS, 0)], []);
+  assert.deepEqual([...expandedToDepth(ROWS, 1)], [1]);
+  assert.deepEqual([...expandedToDepth(ROWS, 2)], [1, 10, 20]);
+  assert.deepEqual([...expandedToDepth(ROWS, 9)], [1, 10, 20]);
+});
+
+test('expandedToDepth: hloubka 1 je výchozí rozbalení vieweru', () => {
+  assert.deepEqual([...expandedToDepth(ROWS, 1)], [...defaultExpanded(ROWS)]);
+  assert.deepEqual(ids(visibleTreeRows(ROWS, expandedToDepth(ROWS, 1))), [1, 10, 20, 2]);
+});
+
+test('expandedToDepth: neplatná hloubka se bere jako 1, prázdné řádky nevadí', () => {
+  assert.deepEqual([...expandedToDepth(ROWS, undefined)], [1]);
+  assert.deepEqual([...expandedToDepth(ROWS, -2)], [1]);
+  assert.deepEqual([...expandedToDepth(ROWS, 1.5)], [1]);
+  assert.deepEqual([...expandedToDepth(null, 2)], []);
+});
+
+test('treeColumnWidthRem: px ze stromu vieweru i rem z bloku obsahu', () => {
+  assert.equal(treeColumnWidthRem({ width: 120 }), 7.5);
+  assert.equal(treeColumnWidthRem({ width: '8rem' }), 8);
+  assert.equal(treeColumnWidthRem({ width: '7.5rem' }), 7.5);
+});
+
+test('treeColumnWidthRem: bez šířky nebo v jiném zápisu je sloupec bez šířky', () => {
+  for (const col of [null, undefined, {}, { width: 0 }, { width: -5 }, { width: '120px' }, { width: '0rem' }, { width: 'auto' }, { width: NaN }]) {
+    assert.equal(treeColumnWidthRem(col), null);
+  }
+});
+
+test('carryExpanded: stejný strom drží, co uživatel rozbalil a sbalil', () => {
+  // Uživatel sbalil kořen 1 (výchozí rozbalený) a rozbalil podlaží 20.
+  assert.deepEqual([...carryExpanded(new Set([20]), ROWS, ROWS, 1)], [20]);
+  assert.deepEqual([...carryExpanded(new Set(), ROWS, ROWS, 1)], []);
+});
+
+test('carryExpanded: nový uzel a uzel, který dřív děti neměl, dostanou výchozí stav', () => {
+  const next = [
+    ...ROWS.slice(0, 6),
+    { id: 2, parent: null, depth: 0, childCount: 1 },   // dřív bez dětí
+    { id: 21, parent: 2, depth: 1, childCount: 0 },
+    { id: 3, parent: null, depth: 0, childCount: 1 },   // nový kořen
+    { id: 30, parent: 3, depth: 1, childCount: 1 },     // nový uzel pod výchozí hloubkou
+    { id: 301, parent: 30, depth: 2, childCount: 0 },
+  ];
+  assert.deepEqual([...carryExpanded(new Set([10]), ROWS, next, 1)], [10, 2, 3]);
+});
+
+test('carryExpanded: zmizelý uzel a uzel, který o děti přišel, v sadě nezůstanou', () => {
+  const next = [
+    { id: 1, parent: null, depth: 0, childCount: 1 },
+    { id: 10, parent: 1, depth: 1, childCount: 0 },
+  ];
+  assert.deepEqual([...carryExpanded(new Set([1, 10, 20]), ROWS, next, 1)], [1]);
+});
+
+test('carryExpanded: strom jiného záznamu vyjde ve výchozím stavu', () => {
+  const other = [
+    { id: 500, parent: null, depth: 0, childCount: 1 },
+    { id: 501, parent: 500, depth: 1, childCount: 1 },
+    { id: 502, parent: 501, depth: 2, childCount: 0 },
+  ];
+  assert.deepEqual([...carryExpanded(new Set([1, 10]), ROWS, other, 1)], [500]);
+  assert.deepEqual([...carryExpanded(null, null, other, 2)], [500, 501]);
 });
