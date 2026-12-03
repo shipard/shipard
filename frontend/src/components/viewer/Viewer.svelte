@@ -19,16 +19,11 @@
   import ViewerTree from './ViewerTree.svelte';
   import ViewerDetail from './ViewerDetail.svelte';
   import ViewerDetailDrawer from './ViewerDetailDrawer.svelte';
-  import ViewerDetailModal from './ViewerDetailModal.svelte';
   import ViewerToolbar from './ViewerToolbar.svelte';
   import ViewerFilters from './ViewerFilters.svelte';
   import SetPasswordPrompt from './SetPasswordPrompt.svelte';
-  import RecordActionDialog from './RecordActionDialog.svelte';
-  import ConfirmDialog from '../ui/ConfirmDialog.svelte';
-  import { runRecordAction } from '../../api/recordActions.js';
-  import { applyActionResult, isInvalid, requestBody, responseErrors } from './recordActionRequest.js';
+  import ActionHost from '../actions/ActionHost.svelte';
   import { noticeStore } from '../../stores/notice.svelte.js';
-  import { statusItemsStore } from '../../stores/statusItems.svelte.js';
   import AssetsDepreciationRunDialog from './AssetsDepreciationRunDialog.svelte';
   import PrintPreviewDialog from './PrintPreviewDialog.svelte';
   import PrintJobErrorDialog from '../native/PrintJobErrorDialog.svelte';
@@ -221,14 +216,14 @@
   let detailToolbar = $state([]);
   let detailLoading = $state(false);
   // Právě běžící akce detailu (id) — ViewerDetail jí zablokuje tlačítko,
-  // aby dvojklik nezaložil dva doklady (#92 task B U8). Zatím ji nastavuje
-  // jen Vystavit opravný doklad a akce záznamu z modulů.
+  // aby dvojklik nezaložil dva doklady (#92 task B U8). Nastavuje ji
+  // Vystavit opravný doklad, tisk na účtenkovou tiskárnu a — přes sdílený
+  // spouštěč — akce záznamu z modulů.
   let busyActionId = $state(null);
-  // Akce záznamu z modulu (`kind: "record_action"`, #172 D12): otevřený
-  // obecný dialog, resp. potvrzení akce bez dialogu. Drží popis akce
-  // z detailu, jak byl při kliknutí — obnovení detailu ho nemění.
-  let recordActionDialog = $state(null);
-  let recordActionConfirm = $state(null);
+  // Sdílený spouštěč akcí (#194 D4): navigační akce, read-only náhled
+  // záznamu a akce záznamu z modulů (`kind: "record_action"`, #172 D12)
+  // včetně jejich dialogu a potvrzení.
+  let actionHost = $state(null);
 
   // --- Form dialog state ---
   let formOpen = $state(false);
@@ -587,9 +582,6 @@
     }
   }
 
-  // --- Read-only detail jiného záznamu (akce kind `open_detail`) ---
-  // { viewerId, recordId, tabId } nebo null = zavřeno.
-  let detailModal = $state(null);
   // Náhled tisku záznamu (detail akce print) — { printId, recordId, languages } | null.
   let printPreview = $state(null);
   // Neúspěšný tisk na účtenkovou tiskárnu — otevírá dialog s důvodem.
@@ -1094,104 +1086,21 @@
         fetchDetail(target.recordId);
         return;
       }
-      if (!target.viewerId) return;
-      detailModal = { viewerId: target.viewerId, recordId: target.recordId, tabId: target.tabId ?? null };
+      actionHost?.openDetail(target);
       return;
     }
-    // Read-only náhled jiného záznamu v modalu (odkaz na doklad z tabulky
-    // detailu) — uživatel zůstává ve vieweru.
-    if (action.kind === 'open_detail') {
-      const target = action.target ?? {};
-      if (!target.viewerId || target.recordId == null) return;
-      detailModal = { viewerId: target.viewerId, recordId: target.recordId, tabId: target.tabId ?? null };
-      return;
-    }
-    if (action.kind === 'open_viewer') {
-      const targetViewerId = action.viewerId ?? action.target?.viewerId;
-      const targetRecordId = action.recordId ?? action.target?.recordId ?? null;
-      // Volitelný chip a custom filtry cílového vieweru (saldokonto →
-      // „Pohyby případu" otevře pohyby s partnerem / VS / SS).
-      const targetViewGroup = action.viewGroup ?? action.target?.viewGroup ?? null;
-      const targetFilters = action.filters ?? action.target?.filters ?? null;
-      if (!targetViewerId) return;
-      navigationStore.navigateToViewer(targetViewerId, targetRecordId, targetViewGroup, targetFilters);
-      return;
-    }
-
-    // Report s parametry (alert nesouladu evidence majetku → Kontrola
-    // evidence × deník za dotčený rok).
-    if (action.kind === 'open_report') {
-      const target = action.target ?? {};
-      if (!target.reportId) return;
-      navigationStore.navigateToReport(target.reportId, target.params ?? null);
-      return;
-    }
-
-    // Akce záznamu s obsluhou v modulu (#172 D12–D14) — jedna obsluha pro
-    // všechny akce z `recordActions`: s dialogem obecný RecordActionDialog,
-    // s potvrzením ConfirmDialog, jinak rovnou volání. Nové akce detailu
-    // jdou už jen touto cestou (D19); pevná id výše jsou uzavřený seznam.
-    if (action.kind === 'record_action') {
-      if (busyActionId !== null) return;
-      if (action.dialog) {
-        recordActionDialog = { action };
-      } else if (action.confirm) {
-        recordActionConfirm = { action };
-      } else {
-        await runPlainRecordAction(action);
-      }
-      return;
-    }
+    // Ostatní druhy provede sdílený spouštěč akcí (#194 D4):
+    //   - navigace: `open_viewer` (i s chipem a filtry cílového vieweru —
+    //     saldokonto → „Pohyby případu"), `open_report` s parametry (alert
+    //     nesouladu evidence majetku), `open_panel`, `open_page`,
+    //   - `open_detail`: read-only náhled jiného záznamu v modalu (odkaz na
+    //     doklad z tabulky detailu) — uživatel zůstává ve vieweru,
+    //   - `record_action`: akce záznamu s obsluhou v modulu (#172 D12–D14).
+    //     Nové akce detailu jdou už jen touto cestou (D19); pevná id výše
+    //     jsou uzavřený seznam.
+    if (await actionHost?.run(action)) return;
 
     console.warn('Unknown detail action', actionId, action);
-  }
-
-  // Akce záznamu bez dialogu: po dobu volání je tlačítko zablokované
-  // (busyActionId), aby ji dvojklik nespustil dvakrát.
-  async function runPlainRecordAction(action) {
-    if (busyActionId !== null) return;
-    busyActionId = action.id;
-    let result;
-    try {
-      result = await runRecordAction(action.target, action.id, requestBody([], {}));
-    } finally {
-      busyActionId = null;
-    }
-    recordActionConfirm = null;
-    if (result?.success) {
-      handleRecordActionDone(result.data);
-    } else {
-      handleRecordActionFailed(result);
-    }
-  }
-
-  // Úspěch: oznámení se zprávou akce, vždy obnovení detailu i seznamu (D14)
-  // a hned i stavového řádku (#185 D60) — akce mohla spustit úlohu na pozadí.
-  function handleRecordActionDone(data) {
-    recordActionDialog = null;
-    applyActionResult(data, {
-      notify: (message, options) => noticeStore.show(message, options),
-      refreshView: refreshAfterAction,
-      refreshStatus: () => statusItemsStore.refresh(),
-    });
-  }
-
-  // Chyba mimo chyby polí dialogu. Akce bez dialogu může dostat i 422
-  // (chyba vstupu z akce) — texty se ukážou v hlášce. Akce, která pro
-  // záznam už není (409) nebo záznam zmizel (404): dialog se zavře
-  // a detail se obnoví, ať tlačítko odpovídá stavu.
-  function handleRecordActionFailed(result) {
-    if (!result) return; // 401 — klient už odhlásil
-    if (isInvalid(result)) {
-      const messages = responseErrors(result, [], (code) => t(`recordAction.fieldError.${code}`)).form;
-      alert(messages.length > 0 ? messages.join('\n') : translateError(result.error));
-      return;
-    }
-    alert(translateError(result.error));
-    if (['RECORD_ACTION_NOT_AVAILABLE', 'RECORD_ACTION_NOT_FOUND', 'RECORD_NOT_FOUND'].includes(result.error?.code)) {
-      recordActionDialog = null;
-      refreshAfterAction();
-    }
   }
 
   function handleFormClose() {
@@ -1728,14 +1637,10 @@
   />
 {/if}
 
-<!-- Read-only detail jiného záznamu (akce open_detail z detailu). -->
-<ViewerDetailModal
-  open={detailModal !== null}
-  viewerId={detailModal?.viewerId ?? ''}
-  recordId={detailModal?.recordId ?? null}
-  tabId={detailModal?.tabId ?? null}
-  onClose={() => { detailModal = null; }}
-/>
+<!-- Sdílený spouštěč akcí (#194 D4): read-only náhled jiného záznamu
+     (open_detail), dialog a potvrzení akce záznamu z modulu (record_action,
+     #172 D12). Po akci se obnoví detail i seznam. -->
+<ActionHost bind:this={actionHost} bind:busyActionId onChanged={refreshAfterAction} />
 
 <!-- Náhled tisku záznamu (detail akce print). -->
 <PrintPreviewDialog
@@ -1791,26 +1696,6 @@
     />
   {/snippet}
 </Modal>
-
-<!-- Akce záznamu z modulu (kind record_action, #172 D12): obecný dialog
-     a potvrzení akce bez dialogu. -->
-<RecordActionDialog
-  open={recordActionDialog !== null}
-  action={recordActionDialog?.action ?? null}
-  onDone={handleRecordActionDone}
-  onFailed={handleRecordActionFailed}
-  onClose={() => { recordActionDialog = null; }}
-/>
-<ConfirmDialog
-  open={recordActionConfirm !== null}
-  title={recordActionConfirm?.action.label ?? ''}
-  message={recordActionConfirm?.action.confirm ?? ''}
-  variant={recordActionConfirm?.action.variant === 'danger' ? 'danger' : 'primary'}
-  busy={recordActionConfirm !== null && busyActionId === recordActionConfirm.action.id}
-  onConfirm={() => runPlainRecordAction(recordActionConfirm.action)}
-  onCancel={() => { recordActionConfirm = null; }}
-  testid="record-action-confirm"
-/>
 
 <!-- Nastavení hesla SMTP senderu (detail akce setPassword) -->
 <SetPasswordPrompt

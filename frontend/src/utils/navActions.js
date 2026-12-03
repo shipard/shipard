@@ -1,32 +1,23 @@
 // Navigační akce karet feedu (docs/alerts.md §9) mimo feed — bublina
-// položky stavového řádku (#128 U3). Jen tři druhy, které nikam nic
-// neukládají a neotevírají dialog: jsou to holá volání navigationStore,
-// stejná jako v `Dashboard.svelte` → handleCardAction.
+// položky stavového řádku (#128 U3), detail záznamu a stránka modulu přes
+// sdílený spouštěč akcí (#194 D4). Druhy, které nikam nic neukládají
+// a neotevírají dialog: jsou to holá volání navigationStore, stejná jako
+// v `Dashboard.svelte` → handleCardAction. Které volání akce znamená, říká
+// čistá `navCall()` (`navActionCall.js`).
 import { navigationStore } from '../stores/navigation.svelte.js';
+import { NAV_ACTION_KINDS, navCall } from './navActionCall.js';
 
-export const NAV_ACTION_KINDS = ['open_viewer', 'open_panel', 'open_report'];
+export { NAV_ACTION_KINDS };
 
 /**
- * Provede navigační akci. Vrací false pro jiný druh nebo cíl, který
- * v navigaci není (report mimo strom).
+ * Provede navigační akci. Vrací false pro jiný druh, pro akci bez cíle
+ * a pro cíl, který v navigaci není (report nebo stránka mimo strom).
  *
  * @param {{kind: string, label?: string, target?: object}} action
  * @returns {boolean}
  */
 export function runNavAction(action) {
-  const target = action?.target ?? {};
-  switch (action?.kind) {
-    case 'open_viewer':
-      navigationStore.navigateToViewer(
-        target.viewerId, target.recordId ?? null, target.viewGroup ?? null, target.filters ?? null,
-      );
-      return true;
-    case 'open_panel':
-      navigationStore.navigateToPanel(target.panelId, action.label ?? null);
-      return true;
-    case 'open_report':
-      return navigationStore.navigateToReport(target.reportId, target.params ?? null) !== false;
-    default:
-      return false;
-  }
+  const call = navCall(action);
+  if (call === null) return false;
+  return navigationStore[call.method](...call.args) !== false;
 }

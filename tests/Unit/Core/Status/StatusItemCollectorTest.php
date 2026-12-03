@@ -115,6 +115,8 @@ final class StatusItemCollectorTest extends TestCase
         $viewer = ['id' => 'v', 'label' => 'Viewer', 'kind' => 'open_viewer', 'target' => ['viewerId' => 'core.mail.sent', 'recordId' => 5]];
         $panel  = ['id' => 'p', 'label' => 'Panel', 'kind' => 'open_panel', 'target' => ['panelId' => 'addons']];
         $report = ['id' => 'r', 'label' => 'Report', 'kind' => 'open_report', 'target' => ['reportId' => 'economy.vat.returnLive'], 'primary' => true];
+        // Stránka modulu (#194 D4) — čtvrtý navigační druh.
+        $page   = ['id' => 'g', 'label' => 'Page', 'kind' => 'open_page', 'target' => ['pageId' => 'test.pages.demo']];
 
         $registry = new StatusItemRegistry();
         $registry->add('a.actions', 10, self::provider(fn () => [
@@ -126,6 +128,8 @@ final class StatusItemCollectorTest extends TestCase
                 ['id' => 'y', 'kind' => 'open_panel', 'target' => ['panelId' => 'addons']],
                 'not an action',
                 $report,
+                $page,
+                ['id' => 'z', 'label' => 'No page', 'kind' => 'open_page', 'target' => ['viewerId' => 'core.mail.sent']],
             ]),
         ]));
 
@@ -134,12 +138,13 @@ final class StatusItemCollectorTest extends TestCase
         // Položka zůstává, vypadnou jen akce mimo U3; klíče mimo kontrakt se neposílají.
         $this->assertSame(['a.one'], array_column($out, 'id'));
         unset($report['primary']);
-        $this->assertSame([$viewer, $panel, $report], $out[0]['actions']);
+        $this->assertSame([$viewer, $panel, $report, $page], $out[0]['actions']);
 
         $log = (string) file_get_contents($this->logPath);
-        $this->assertSame(4, substr_count($log, 'Status item action skipped'));
+        $this->assertSame(5, substr_count($log, 'Status item action skipped'));
         $this->assertStringContainsString('action kind is not a navigation kind', $log);
         $this->assertStringContainsString('action target has no viewerId', $log);
+        $this->assertStringContainsString('action target has no pageId', $log);
         $this->assertStringContainsString('action has no label', $log);
         $this->assertStringContainsString('action is not an object', $log);
     }

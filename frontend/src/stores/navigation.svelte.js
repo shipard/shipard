@@ -283,6 +283,24 @@ function navigateToReport(reportId, params = null) {
   return true;
 }
 
+/**
+ * Naviguj na stránku modulu (akce `open_page`, #194 D4) — položka
+ * `page:<globalId>` z app stromu, stejně jako klik v navigaci. Stránku,
+ * kterou uživatel v navigaci nemá (vypnutý modul, `adminOnly`), otevřít
+ * nejde.
+ *
+ * @returns {boolean} true když byla stránka otevřena
+ */
+function navigateToPage(pageId) {
+  const leaf = findLeafById(appNavTree, 'page:' + pageId);
+  if (!leaf) {
+    return false;
+  }
+  mode = 'app';
+  navigate(leaf);
+  return true;
+}
+
 /** Po loadu app navigace — viz komentář u `appNavTree`. */
 function setAppNavTree(tree) {
   appNavTree = tree;
@@ -424,6 +442,7 @@ export const navigationStore = {
   navigateToViewer,
   navigateToPanel,
   navigateToReport,
+  navigateToPage,
   setAppNavTree,
   loadAppNavTree,
   refreshAfterModulesChange,

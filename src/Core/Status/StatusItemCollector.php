@@ -27,6 +27,7 @@ final class StatusItemCollector
         'open_viewer' => 'viewerId',
         'open_panel'  => 'panelId',
         'open_report' => 'reportId',
+        'open_page'   => 'pageId',
     ];
 
     /** @return list<array<string, mixed>> položky ve tvaru `StatusItem::toArray()` */

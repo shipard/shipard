@@ -1,6 +1,6 @@
 # Task: Stránky modulů skládané serverem a typ obsahu strom (#194)
 
-**Stav:** částečně — kroky 1 (typ obsahu `tree`, U6), 2 (bod rozšíření `pages`: deklarace, cfgItem `core.pages`, položka `contentPage` v navigaci, `src/Core/Page/` s kontrolou kontraktu; U1, U2) a 3 (endpointy `GET /_ui/pages/{id}` a `…/cards/{karta}` s izolací `PageRunner`, katalog `core.system.pageTexts`, fixturní modul `test.pages`; U3, U7) hotové 2026-12-03; zbývají kroky 4–6 (sdílený spouštěč akcí a `open_page`, `ContentPage.svelte`, dokumentace) — do kroku 5 stránku nejde otevřít, žádný modul ji proto zatím nedeklaruje
+**Stav:** částečně — kroky 1 (typ obsahu `tree`, U6), 2 (bod rozšíření `pages`: deklarace, cfgItem `core.pages`, položka `contentPage` v navigaci, `src/Core/Page/` s kontrolou kontraktu; U1, U2), 3 (endpointy `GET /_ui/pages/{id}` a `…/cards/{karta}` s izolací `PageRunner`, katalog `core.system.pageTexts`, fixturní modul `test.pages`; U3, U7) a 4 (sdílený spouštěč akcí `components/actions/ActionHost.svelte` + `actionDispatch.js`, Viewer převedený beze změny chování, `open_page` v `navActions`, `navigationStore.navigateToPage()` a stavovém řádku; U5) hotové 2026-12-03; zbývají kroky 5–6 (`ContentPage.svelte`, dokumentace) — do kroku 5 stránku nejde otevřít, žádný modul ji proto zatím nedeklaruje
 
 **Issue:** #194 (D1–D6)
 
