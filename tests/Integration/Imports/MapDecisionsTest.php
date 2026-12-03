@@ -31,6 +31,8 @@ use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Texts;
 use Shipard\Module\Imports\Core\Ui\LineageDetailExtension;
+use Shipard\Module\Test\ImportConnector\TestSystemConnector;
+use Shipard\Module\Test\ImportConnector\WithOwnerAmongPersons;
 
 /**
  * Rozhodnutí o položkách map proti skutečné databázi (#185 task U7, U8,
@@ -675,7 +677,7 @@ class MapDecisionsTest extends ImportMapsTestCase
 
         $result = $this->runAction(RefreshMapsAction::class, RawRegistry::SOURCES, $sourceId());
         $this->assertSame(RecordActionResult::SUCCESS, $result->level);
-        $this->assertStringContainsString('map: 6.', $result->message);
+        $this->assertStringContainsString('map: 7.', $result->message);
         $this->assertCount(4, $this->entries(self::CC));
         $this->assertCount(3, $this->entries(self::BA));
 
@@ -683,5 +685,29 @@ class MapDecisionsTest extends ImportMapsTestCase
         $this->db->updateWhere(RawRegistry::SNAPSHOTS, ['state' => 'dropped'], '[source] = %i', $sourceId());
         $this->assertFalse($this->action(RefreshMapsAction::class)->available(RawRegistry::SOURCES, $record, $context));
         $this->db->updateWhere(RawRegistry::SNAPSHOTS, ['state' => 'active'], '[source] = %i', $sourceId());
+    }
+
+    /** Kolizi klíčů mezi mapami (#185 D93) řekne akce správci jeho jazykem a nic nezapíše. */
+    public function testRefreshActionTellsTheKeyCollisionOfTheConnector(): void
+    {
+        $this->loadSnapshot();
+        $sourceId = (int) $this->sourceRow($this->code)['id'];
+        $colliding = new ImportConnectors([TestSystemConnector::KIND => new WithOwnerAmongPersons()]);
+
+        try {
+            $this->action(RefreshMapsAction::class, $colliding)->execute(
+                RawRegistry::SOURCES,
+                $this->row(RawRegistry::SOURCES, $sourceId),
+                new RecordActionInput([]),
+                $this->executeContext(RawRegistry::SOURCES),
+            );
+            $this->fail('Akce měla kolizi klíčů odmítnout.');
+        } catch (RecordActionValidationException $e) {
+            $this->assertSame(
+                "Konektor dodal hodnotu {$this->prefix}O do map ownPerson i persons nad stejnou tabulkou base_persons_persons — to je chyba konektoru.",
+                $e->fieldErrors()[RecordActionValidationException::FORM],
+            );
+        }
+        $this->assertNull($this->store->findMap($sourceId, 'persons'));
     }
 }

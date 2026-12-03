@@ -83,14 +83,17 @@
                 },
                 {
                     // Vlastní firma (#185 D78): jediná hodnota mapy — vlastní
-                    // osoba zdroje — se všemi adresami jako závislými
-                    // záznamy. Krok Osoby přidá nad stejnou tabulkou další
-                    // oblast; řádky si nepletou, páruje se podle mapy (D79).
+                    // osoba zdroje — se všemi adresami a bankovními účty
+                    // jako závislými záznamy (převod osoby je jeden, D94).
+                    // Krok Osoby má nad stejnou tabulkou další oblast; řádky
+                    // si nepletou, páruje se podle mapy (D79) a společný
+                    // klíč obou map je chyba obnovy (D93).
                     "id": "ownPerson",
                     "name": "Own company", "name:cs": "Vlastní firma", "name:en": "Own company",
                     "table": "base_persons_persons",
                     "children": [
-                        { "table": "base_persons_addresses", "foreignKey": "person" }
+                        { "table": "base_persons_addresses", "foreignKey": "person" },
+                        { "table": "base_persons_bank_accounts", "foreignKey": "person" }
                     ],
                     "requiresModules": ["base.persons"]
                 },
@@ -164,6 +167,30 @@
                     "table": "economy_codebooks_cost_centers",
                     "optional": true,
                     "requiresModules": ["economy.codebooks"]
+                }
+            ]
+        },
+        {
+            // Osoby (#185 D94) — po Účetním rozvrhu, souběžně s Číselníky.
+            "id": "persons",
+            "order": 40,
+            "name": "Persons", "name:cs": "Osoby", "name:en": "Persons",
+            "requires": ["chart"],
+            "areas": [
+                {
+                    // Partneři zdroje bez vlastní firmy (ta má oblast
+                    // v úvodním nastavení) — s adresami a bankovními účty
+                    // jako závislými záznamy. Které osoby jsou v převáděném
+                    // období použité, a dostanou tedy návrh „založit“,
+                    // říká konektor.
+                    "id": "persons",
+                    "name": "Persons", "name:cs": "Osoby", "name:en": "Persons",
+                    "table": "base_persons_persons",
+                    "children": [
+                        { "table": "base_persons_addresses", "foreignKey": "person" },
+                        { "table": "base_persons_bank_accounts", "foreignKey": "person" }
+                    ],
+                    "requiresModules": ["base.persons"]
                 }
             ]
         }

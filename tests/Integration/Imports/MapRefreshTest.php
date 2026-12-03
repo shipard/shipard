@@ -7,10 +7,13 @@ namespace Shipard\Tests\Integration\Imports;
 use Shipard\Module\Imports\Core\Command\ImportMapsRefreshCommand;
 use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Maps\MapKeyCollision;
 use Shipard\Module\Imports\Core\Maps\MapRefresher;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\RawSnapshotUnavailable;
+use Shipard\Module\Test\ImportConnector\TestSystemConnector;
+use Shipard\Module\Test\ImportConnector\WithOwnerAmongPersons;
 
 /**
  * Obnova map zdroje převodu proti skutečné surové databázi (#185 task U5,
@@ -37,7 +40,7 @@ class MapRefreshTest extends ImportMapsTestCase
         // Bez zvoleného roku se počítá za celou historii.
         $this->assertNull($result->periodFrom);
         $this->assertSame('2026-11-29', $result->periodTo);
-        $this->assertSame([self::FY, 'ownPerson', 'vatRegistrations', self::CC, self::BA, 'accounts'], array_map(static fn ($map) => $map->mapId, $result->maps));
+        $this->assertSame([self::FY, 'ownPerson', 'vatRegistrations', self::CC, self::BA, 'accounts', 'persons'], array_map(static fn ($map) => $map->mapId, $result->maps));
         $this->assertSame([4, 0, 0], [$result->maps[3]->created, $result->maps[3]->updated, $result->maps[3]->vanished]);
         $this->assertSame(3, $result->maps[4]->created);
         $this->assertSame(['proposed' => 4], $result->maps[3]->byState);
@@ -255,6 +258,77 @@ class MapRefreshTest extends ImportMapsTestCase
             $map = $this->store->findMap((int) $source['id'], self::FY);
             $this->assertSame([], $map === null ? [] : $this->store->entriesOf((int) $map['id']));
         }
+    }
+
+    /**
+     * Stejný klíč ve dvou mapách nad jednou cílovou tabulkou je chyba obnovy
+     * a obnova nic nezapíše (#185 D93) — oblast páruje řádky cíle podle
+     * původu položek své mapy a týž řádek by patřil dvěma oblastem.
+     */
+    public function testKeySharedByTwoMapsOverOneTableFailsTheRefresh(): void
+    {
+        $this->loadSnapshot();
+        $sourceId = (int) $this->sourceRow($this->code)['id'];
+        $colliding = new ImportConnectors([TestSystemConnector::KIND => new WithOwnerAmongPersons()]);
+        $collision = [[
+            'table' => self::PERSONS,
+            'maps' => ['ownPerson', 'persons'],
+            'keys' => [$this->prefix . 'O'],
+            'total' => 1,
+        ]];
+
+        // První obnova: nevznikne žádná mapa — ani ta, které se kolize netýká.
+        try {
+            $this->refresher($colliding)->refresh($this->code);
+            $this->fail('Obnova měla společný klíč map odmítnout.');
+        } catch (MapKeyCollision $e) {
+            $this->assertSame($collision, $e->collisions);
+            $this->assertStringContainsString("the value {$this->prefix}O into both maps ownPerson and persons", $e->getMessage());
+        }
+        foreach ([self::FY, self::CC, 'ownPerson', 'persons'] as $mapId) {
+            $this->assertNull($this->store->findMap($sourceId, $mapId), $mapId);
+        }
+
+        // Mapy nad různými tabulkami stejný klíč mít smějí: středisko i osoba `<prefix>A`.
+        $this->refresher()->refresh($this->code);
+        $this->assertArrayHasKey('A', $this->entries(self::CC));
+        $this->assertSame(['A', 'B', 'C', 'D', 'LONG'], array_keys($this->entries('persons')));
+        $this->assertSame(['O'], array_keys($this->entries('ownPerson')));
+        $snapshot = fn (): array => array_map(
+            fn (string $mapId): array => [$this->map($mapId), $this->entries($mapId)],
+            [self::FY, 'ownPerson', 'persons', self::CC, self::BA],
+        );
+        $before = $snapshot();
+
+        // Celá obnova s kolizí existující mapy nezmění.
+        try {
+            $this->refresher($colliding)->refresh($this->code);
+            $this->fail('Obnova měla společný klíč map odmítnout.');
+        } catch (MapKeyCollision $e) {
+            $this->assertSame($collision, $e->collisions);
+        }
+        $this->assertEquals($before, $snapshot());
+
+        // Obnova jedné mapy porovnává její nové klíče s uloženými položkami ostatních map.
+        try {
+            $this->refresher($colliding)->refresh($this->code, 'persons');
+            $this->fail('Obnova mapy osob měla klíč vlastní firmy odmítnout.');
+        } catch (MapKeyCollision $e) {
+            $this->assertSame($collision, $e->collisions);
+        }
+        $this->assertEquals($before, $snapshot());
+
+        // Položka mimo snímek se počítá také — mapa položky nemaže.
+        $this->db->updateWhere(MapStore::ENTRIES, ['present' => 0], '[id] = %i', (int) $this->entries('ownPerson')['O']['id']);
+        try {
+            $this->refresher($colliding)->refresh($this->code, 'persons');
+            $this->fail('Obnova mapy osob měla klíč zmizelé položky vlastní firmy odmítnout.');
+        } catch (MapKeyCollision $e) {
+            $this->assertSame($collision, $e->collisions);
+        }
+        // Mapa, jejíž nové klíče s uloženými položkami ostatních nekolidují, se obnoví.
+        $this->refresher($colliding)->refresh($this->code, self::CC);
+        $this->assertSame(['A', 'B', 'C', 'D', 'LONG'], array_keys($this->entries('persons')));
     }
 
     public function testSkippedMapIsRefreshedWithoutProposals(): void

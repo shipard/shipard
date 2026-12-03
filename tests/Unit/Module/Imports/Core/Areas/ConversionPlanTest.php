@@ -157,7 +157,7 @@ class ConversionPlanTest extends TestCase
     {
         $plan = ConversionPlan::fromConfig(null);
 
-        $this->assertSame(['setup', 'chart', 'codebooks'], array_map(static fn (PlanStep $s): string => $s->id, $plan->steps()));
+        $this->assertSame(['setup', 'chart', 'codebooks', 'persons'], array_map(static fn (PlanStep $s): string => $s->id, $plan->steps()));
         $this->assertSame('Initial setup', $plan->step('setup')?->name);
         $this->assertSame([], ConversionPlan::fromArray(null)->steps());
         $this->assertSame([], ConversionPlan::empty()->areas());
@@ -651,6 +651,10 @@ class ConversionPlanTest extends TestCase
             'codebooks' => ['requires' => ['chart'], 'areas' => [
                 'bankAccounts → economy_codebooks_bank_accounts',
                 'costCenters? → economy_codebooks_cost_centers',
+            ]],
+            // Osoby po účetním rozvrhu, souběžně s číselníky (D94).
+            'persons' => ['requires' => ['chart'], 'areas' => [
+                'persons → base_persons_persons',
             ]],
         ], $shape);
         $parameters = $plan->area('parameters');

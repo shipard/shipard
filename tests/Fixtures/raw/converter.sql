@@ -26,8 +26,18 @@
 --                           zdroje se v tom roce nerovnají
 --                   799{p}  nikdy nepoužitý
 -- Vlastní firma:    osoba {p}O (příznak `is_owner`) se sídlem {p}O-1
---                   a provozovnou {p}O-2; identifikátory jsou vymyšlené
---                   (IČO jen s platným kontrolním součtem)
+--                   a provozovnou {p}O-2 a bankovním účtem {p}O-BA1;
+--                   identifikátory jsou vymyšlené (IČO jen s platným
+--                   kontrolním součtem)
+-- Osoby (partneři na dokladech, `docs.partner`):
+--                   {p}A     používaná od roku 2023; sídlo {p}A-1, účty
+--                            {p}A-BA1 (tuzemský) a {p}A-BA2 (jen IBAN)
+--                   {p}B     používaná od roku 2023; neplatné IČO, DIČ,
+--                            PSČ i číslo účtu — partnerovi jen varování
+--                   {p}C     používaná jen v roce 2022
+--                   {p}D     nikdy nepoužitá
+--                   {p}LONG  používaná v roce 2024, kód delší než 10 znaků
+--                            — osobu nejde založit
 -- Registrace DPH:   {p}-cz      měsíční plátce od roku 2020, bez konce
 --                   {p}-cz-old  čtvrtletní, ukončená v roce 2019
 DROP TABLE IF EXISTS `fiscal_years`;
@@ -108,7 +118,7 @@ INSERT INTO `fiscal_months` VALUES
 DROP TABLE IF EXISTS `cost_centers`;
 CREATE TABLE `cost_centers` (
     `id` int NOT NULL,
-    `code` varchar(10) NOT NULL,
+    `code` varchar(20) NOT NULL,
     `name` varchar(80) NOT NULL,
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -121,7 +131,7 @@ INSERT INTO `cost_centers` VALUES
 DROP TABLE IF EXISTS `bank_accounts`;
 CREATE TABLE `bank_accounts` (
     `id` int NOT NULL,
-    `code` varchar(10) NOT NULL,
+    `code` varchar(20) NOT NULL,
     `name` varchar(80) NOT NULL,
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -137,17 +147,18 @@ CREATE TABLE `docs` (
     `cost_center` int NULL,
     `bank_account` int NULL,
     `amount` decimal(12,2) NOT NULL DEFAULT 0,
+    `partner` int NULL,
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 INSERT INTO `docs` VALUES
-    (1,'2022-03-10',1,1,1000.00),
-    (2,'2022-06-20',3,3,200.00),
-    (3,'2022-11-05',3,1,300.50),
-    (4,'2023-02-14',1,1,1500.00),
-    (5,'2023-05-02',2,2,250.00),
-    (6,'2023-09-30',2,1,750.00),
-    (7,'2024-01-15',1,2,4000.00),
-    (8,'2024-04-01',2,1,125.25);
+    (1,'2022-03-10',1,1,1000.00,4),
+    (2,'2022-06-20',3,3,200.00,4),
+    (3,'2022-11-05',3,1,300.50,NULL),
+    (4,'2023-02-14',1,1,1500.00,2),
+    (5,'2023-05-02',2,2,250.00,3),
+    (6,'2023-09-30',2,1,750.00,2),
+    (7,'2024-01-15',1,2,4000.00,6),
+    (8,'2024-04-01',2,1,125.25,2);
 
 DROP TABLE IF EXISTS `accounts`;
 CREATE TABLE `accounts` (
@@ -193,7 +204,7 @@ INSERT INTO `journal` VALUES
 DROP TABLE IF EXISTS `persons`;
 CREATE TABLE `persons` (
     `id` int NOT NULL,
-    `code` varchar(10) NOT NULL,
+    `code` varchar(20) NOT NULL,
     `name` varchar(80) NOT NULL,
     `company_id` varchar(20) NULL,
     `vat_id` varchar(20) NULL,
@@ -201,7 +212,12 @@ CREATE TABLE `persons` (
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 INSERT INTO `persons` VALUES
-    (1,'{p}O','Zkušební firma {p} s.r.o.','52654150','CZ52654150',1);
+    (1,'{p}O','Zkušební firma {p} s.r.o.','52654150','CZ52654150',1),
+    (2,'{p}A','Odběratel {p} s.r.o.','90704118','CZ90704118',0),
+    (3,'{p}B','Dodavatel {p}','12345678','CZ12345678',0),
+    (4,'{p}C','Dřívější partner {p}',NULL,NULL,0),
+    (5,'{p}D','Nepoužitý partner {p}',NULL,NULL,0),
+    (6,'{p}LONG','Partner {p} s dlouhým kódem',NULL,NULL,0);
 
 DROP TABLE IF EXISTS `person_addresses`;
 CREATE TABLE `person_addresses` (
@@ -218,7 +234,26 @@ CREATE TABLE `person_addresses` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 INSERT INTO `person_addresses` VALUES
     (1,1,'{p}O-1',1,'Dlouhá 12','Zlín','76001','cz'),
-    (2,1,'{p}O-2',3,'Krátká 3','Brno','60200','cz');
+    (2,1,'{p}O-2',3,'Krátká 3','Brno','60200','cz'),
+    (3,2,'{p}A-1',1,'Hlavní 1','Praha','11000','cz'),
+    (4,3,'{p}B-1',1,'Vedlejší 2','Brno','6020','cz');
+
+DROP TABLE IF EXISTS `person_bank_accounts`;
+CREATE TABLE `person_bank_accounts` (
+    `id` int NOT NULL,
+    `person` int NOT NULL,
+    `code` varchar(20) NOT NULL,
+    `account_number` varchar(50) NOT NULL DEFAULT '',
+    `iban` varchar(34) NULL,
+    `order_pos` smallint NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_person` (`person`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO `person_bank_accounts` VALUES
+    (1,1,'{p}O-BA1','19-2000145399/0800','CZ6508000000192000145399',1),
+    (2,2,'{p}A-BA1','2000145399/0800',NULL,1),
+    (3,2,'{p}A-BA2','','DE89370400440532013000',2),
+    (4,3,'{p}B-BA1','123456/0100',NULL,1);
 
 DROP TABLE IF EXISTS `vat_registrations`;
 CREATE TABLE `vat_registrations` (

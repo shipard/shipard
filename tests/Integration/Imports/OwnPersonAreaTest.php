@@ -22,7 +22,7 @@ use Shipard\Module\Imports\Core\Ui\SourcesViewer;
 /**
  * Oblast **Vlastní firma** (#185 etapa 3c-2, tasks/import-own-person-vat.md
  * U3, U4, U7): osoba s `is_own` vzniká převodem rovnou V pořádku i s adresami
- * jako závislými záznamy, Převést znovu ji srovná podle původu a oblast bere
+ * a bankovními účty (D94) jako závislými záznamy, Převést znovu ji srovná podle původu a oblast bere
  * za své jen řádky ze své mapy. Vlastní firma, kterou zdroj dat už má
  * (založená lidmi), se nepřepisuje — zápis selže, nález si oblast pamatuje
  * a její detail poradí, co s ním.
@@ -105,6 +105,20 @@ class OwnPersonAreaTest extends ImportMapsTestCase
             $addresses[$row['source_ref'] === null ? '#' . $row['id'] : str_replace($this->prefix, '', (string) $row['source_ref'])] = $row;
         }
         return $addresses;
+    }
+
+    /**
+     * Bankovní účty osoby podle klíče ve zdroji bez prefixu (`O-BA1`).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private function bankAccounts(int $personId): array
+    {
+        $accounts = [];
+        foreach ($this->db->fetchAll('SELECT * FROM %n WHERE [person] = %i ORDER BY [id]', self::PERSON_BANK_ACCOUNTS, $personId) as $row) {
+            $accounts[$row['source_ref'] === null ? '#' . $row['id'] : str_replace($this->prefix, '', (string) $row['source_ref'])] = $row;
+        }
+        return $accounts;
     }
 
     /** @return array<string, int> nenulové počty skupin plánu převodu */
@@ -216,13 +230,13 @@ class OwnPersonAreaTest extends ImportMapsTestCase
         $this->assertSame('toConvert', $this->state());
 
         $plan = $converter->convert($this->source(), self::OWN, dryRun: true);
-        $this->assertSame(['create' => 1, 'childCreate' => 2], self::counts($plan));
+        $this->assertSame(['create' => 1, 'childCreate' => 3], self::counts($plan));
         $this->assertTrue($plan->isClean());
         $this->assertNull($this->person());
 
         $result = $converter->convert($this->source(), self::OWN);
         $this->assertSame([true, true], [$result->written, $result->isClean()], json_encode($this->findings($result)) ?: '');
-        $this->assertSame(['create' => 1, 'childCreate' => 2], self::counts($result));
+        $this->assertSame(['create' => 1, 'childCreate' => 3], self::counts($result));
 
         // Osoba rovnou V pořádku, s příznakem vlastní firmy a původem.
         $person = $this->person();
@@ -247,13 +261,24 @@ class OwnPersonAreaTest extends ImportMapsTestCase
         );
         $this->assertSame([3, 'Brno'], [(int) $addresses['O-2']['address_type'], $addresses['O-2']['city']]);
 
+        // Bankovní účet je druhá závislá tabulka téhož převodu osoby (#185 D94).
+        $accounts = $this->bankAccounts((int) $person['id']);
+        $this->assertSame(['O-BA1'], array_keys($accounts));
+        $this->assertSame(
+            [self::KIND, 40, '19-2000145399/0800', 'CZ6508000000192000145399', 1],
+            [
+                $accounts['O-BA1']['source_kind'], (int) $accounts['O-BA1']['docState'], $accounts['O-BA1']['account_number'],
+                $accounts['O-BA1']['iban'], (int) $accounts['O-BA1']['order_pos'],
+            ],
+        );
+
         // Oblast je převedená; druhý běh nic nezapíše.
         $this->assertSame('ready', $this->state());
-        $before = [$this->person(), $this->addresses((int) $person['id'])];
+        $before = [$this->person(), $this->addresses((int) $person['id']), $this->bankAccounts((int) $person['id'])];
         $again = $converter->convert($this->source(), self::OWN);
         $this->assertSame([true, true, 0], [$again->written, $again->isClean(), $again->operations()]);
         $this->assertSame(['unchanged' => 1], self::counts($again));
-        $this->assertEquals($before, [$this->person(), $this->addresses((int) $person['id'])]);
+        $this->assertEquals($before, [$this->person(), $this->addresses((int) $person['id']), $this->bankAccounts((int) $person['id'])]);
     }
 
     /** Řádek, který převedla jiná oblast nad osobami, vlastní firma nearchivuje (D79). */

@@ -25,8 +25,8 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
 /**
  * Konektor syntetického druhu zdroje `testSystem` (#185 task U11) — jen pro
  * testy. Čte databázi z `tests/Fixtures/raw/converter.sql`: fiskální roky,
- * vlastní firmu s adresami, registrace DPH, střediska, bankovní účty
- * a doklady, které je používají, účty a deník.
+ * vlastní firmu a osoby s adresami a bankovními účty, registrace DPH,
+ * střediska, bankovní účty a doklady, které je používají, účty a deník.
  *
  * Mapy:
  * - `fiscalYears` — fiskální roky s měsíci jako závislými záznamy
@@ -34,8 +34,14 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
  *   {@see fiscalYears()}. Rok, jehož běžné měsíce na sebe nenavazují nebo
  *   nepokrývají celý rok, je blokovaný (`createBlocked`),
  * - `ownPerson` — vlastní firma (#185 D78): jediná osoba s příznakem
- *   `is_owner`, adresy jako závislé záznamy. Návrh „nepoužito“ mapa nedělá
- *   (`proposeUnused: false`) — vlastní firma je použitá vždy,
+ *   `is_owner`, adresy a bankovní účty jako závislé záznamy. Návrh
+ *   „nepoužito“ mapa nedělá (`proposeUnused: false`) — vlastní firma je
+ *   použitá vždy,
+ * - `persons` — osoby bez vlastní firmy (#185 D94), týmž převodem osoby:
+ *   adresy a bankovní účty jako závislé záznamy. „Použitá“ je osoba, která
+ *   je v převáděném období partnerem dokladu; kandidáta „stejný kód“ mapa
+ *   nedává (shoda kódu nedokazuje tutéž osobu) a osobu s kódem delším než
+ *   10 znaků založit neumí (`createBlocked`),
  * - `vatRegistrations` — registrace DPH (D80); „použitá“ je registrace,
  *   jejíž platnost zasahuje do převáděného období. Registraci bez začátku
  *   platnosti konektor založit neumí (bez hodnot, tedy bez návrhu),
@@ -140,7 +146,10 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
     public const MONTHS_TABLE = 'economy_codebooks_fiscal_months';
     public const MONTHS_INCOMPLETE = 'Měsíce roku jsou ve zdroji neúplné.';
     public const MAP_OWN_PERSON = 'ownPerson';
+    public const MAP_PERSONS = 'persons';
     public const ADDRESSES_TABLE = 'base_persons_addresses';
+    public const PERSON_BANK_ACCOUNTS_TABLE = 'base_persons_bank_accounts';
+    public const PERSON_CODE_TOO_LONG = 'Kód osoby je delší než 10 znaků.';
     public const MAP_VAT_REGISTRATIONS = 'vatRegistrations';
     public const MAP_COST_CENTERS = 'costCenters';
     public const MAP_BANK_ACCOUNTS = 'bankAccounts';
@@ -231,6 +240,16 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
                 canCreate: true,
                 proposeCreate: true,
             ),
+            new MapDefinition(
+                id: self::MAP_PERSONS,
+                name: 'Persons',
+                targetTable: 'base_persons_persons',
+                names: ['cs' => 'Osoby', 'en' => 'Persons'],
+                order: 40,
+                defaultPolicy: MapPolicy::Block,
+                canCreate: true,
+                proposeCreate: true,
+            ),
         ];
     }
 
@@ -272,6 +291,10 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
         }
         if ($mapId === self::MAP_OWN_PERSON) {
             yield from $this->ownPersonValues($raw);
+            return;
+        }
+        if ($mapId === self::MAP_PERSONS) {
+            yield from $this->personValues($raw, $period);
             return;
         }
         if ($mapId === self::MAP_VAT_REGISTRATIONS) {
@@ -321,31 +344,16 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
     }
 
     /**
-     * Vlastní firma: osoba s příznakem `is_owner` a její adresy jako
-     * závislé záznamy (klíč `code` adresy). Hodnoty jsou v kanonickém tvaru,
-     * v jakém je cíl ukládá (IČO, DIČ, PSČ bez mezery, země malými).
+     * Vlastní firma: osoba s příznakem `is_owner`, její adresy a bankovní
+     * účty jako závislé záznamy (klíč `code` řádku). Hodnoty jsou
+     * v kanonickém tvaru, v jakém je cíl ukládá (IČO, DIČ, PSČ bez mezery,
+     * země malými).
      *
      * @return iterable<SourceValue>
      */
     private function ownPersonValues(RawSnapshotReader $raw): iterable
     {
-        $addresses = [];
-        foreach ($raw->connection()->query(
-            'SELECT [person], [code], [address_type], [street], [city], [zip], [country]'
-            . ' FROM [person_addresses] ORDER BY [person], [id]',
-        )->fetchAll() as $row) {
-            $addresses[(int) $row['person']][] = [
-                'key' => (string) $row['code'],
-                'values' => [
-                    'address_type' => (int) $row['address_type'],
-                    'street' => (string) $row['street'],
-                    'city' => (string) $row['city'],
-                    'zip' => (string) $row['zip'],
-                    'country' => (string) $row['country'],
-                ],
-            ];
-        }
-
+        $children = $this->personChildren($raw);
         $persons = $raw->connection()->query(
             'SELECT [id], [code], [name], [company_id], [vat_id] FROM [persons] WHERE [is_owner] = 1 ORDER BY [id]',
         )->fetchAll();
@@ -356,17 +364,120 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
                 label: $code . ' — ' . (string) $person['name'],
                 stats: new SourceStats(count: 0, countTotal: 0),
                 sameCodeCandidate: $code,
-                createValues: [
-                    'person_id' => $code,
-                    'person_type' => 2,
-                    'full_name' => (string) $person['name'],
-                    'company_id' => $person['company_id'] === null ? null : (string) $person['company_id'],
-                    'vat_id' => $person['vat_id'] === null ? null : (string) $person['vat_id'],
-                    'is_own' => 1,
-                ],
-                createChildren: [self::ADDRESSES_TABLE => $addresses[(int) $person['id']] ?? []],
+                createValues: self::personCreateValues($person) + ['is_own' => 1],
+                createChildren: $children[(int) $person['id']] ?? self::noPersonChildren(),
             );
         }
+    }
+
+    /**
+     * Osoby bez vlastní firmy (#185 D94) — týž převod osoby. V převáděném
+     * období je použitá osoba, která je partnerem dokladu. Bez kandidáta
+     * „stejný kód“; osoba s kódem delším než 10 znaků je blokovaná.
+     *
+     * @return iterable<SourceValue>
+     */
+    private function personValues(RawSnapshotReader $raw, ImportPeriod $period): iterable
+    {
+        $children = $this->personChildren($raw);
+        $from = $period->fromOrMin();
+        $to = $period->to;
+        $persons = $raw->connection()->query(
+            'SELECT p.[id], p.[code], p.[name], p.[company_id], p.[vat_id],'
+            . ' COUNT(d.[id]) AS [count_total],'
+            . ' COALESCE(SUM(d.[doc_date] BETWEEN %s AND %s), 0) AS [count_period],'
+            . ' MIN(IF(d.[doc_date] BETWEEN %s AND %s, d.[doc_date], NULL)) AS [first_use],'
+            . ' MAX(IF(d.[doc_date] BETWEEN %s AND %s, d.[doc_date], NULL)) AS [last_use],'
+            . ' MAX(d.[doc_date]) AS [last_use_total]'
+            . ' FROM [persons] p LEFT JOIN [docs] d ON d.[partner] = p.[id]'
+            . ' WHERE p.[is_owner] = 0'
+            . ' GROUP BY p.[id], p.[code], p.[name], p.[company_id], p.[vat_id] ORDER BY p.[code]',
+            $from, $to, $from, $to, $from, $to,
+        )->fetchAll();
+        foreach ($persons as $person) {
+            $code = (string) $person['code'];
+            // Blokovaná hodnota nenese hodnoty ani závislé záznamy.
+            $blocked = mb_strlen($code) > 10;
+            yield new SourceValue(
+                key: $code,
+                label: $code . ' — ' . (string) $person['name'],
+                stats: new SourceStats(
+                    count: (int) $person['count_period'],
+                    countTotal: (int) $person['count_total'],
+                    firstUse: self::date($person['first_use']),
+                    lastUse: self::date($person['last_use']),
+                    lastUseTotal: self::date($person['last_use_total']),
+                ),
+                createValues: $blocked ? null : self::personCreateValues($person),
+                createChildren: $blocked ? null : ($children[(int) $person['id']] ?? self::noPersonChildren()),
+                createBlocked: $blocked ? self::PERSON_CODE_TOO_LONG : null,
+            );
+        }
+    }
+
+    /**
+     * Hodnoty osoby cíle — společné vlastní firmě i ostatním osobám.
+     *
+     * @param \Dibi\Row|array<string, mixed> $person řádek tabulky `persons` zdroje
+     * @return array<string, mixed>
+     */
+    private static function personCreateValues(\Dibi\Row|array $person): array
+    {
+        return [
+            'person_id' => (string) $person['code'],
+            'person_type' => 2,
+            'full_name' => (string) $person['name'],
+            'company_id' => $person['company_id'] === null ? null : (string) $person['company_id'],
+            'vat_id' => $person['vat_id'] === null ? null : (string) $person['vat_id'],
+        ];
+    }
+
+    /** @return array<string, list<array{key: string, values: array<string, mixed>}>> */
+    private static function noPersonChildren(): array
+    {
+        return [self::ADDRESSES_TABLE => [], self::PERSON_BANK_ACCOUNTS_TABLE => []];
+    }
+
+    /**
+     * Adresy a bankovní účty všech osob zdroje jako závislé záznamy —
+     * dva dotazy pro celou mapu. Klíč řádku je jeho `code`.
+     *
+     * @return array<int, array<string, list<array{key: string, values: array<string, mixed>}>>> id osoby zdroje → tabulka → řádky
+     */
+    private function personChildren(RawSnapshotReader $raw): array
+    {
+        $children = [];
+        foreach ($raw->connection()->query(
+            'SELECT [person], [code], [address_type], [street], [city], [zip], [country]'
+            . ' FROM [person_addresses] ORDER BY [person], [id]',
+        )->fetchAll() as $row) {
+            $children[(int) $row['person']] ??= self::noPersonChildren();
+            $children[(int) $row['person']][self::ADDRESSES_TABLE][] = [
+                'key' => (string) $row['code'],
+                'values' => [
+                    'address_type' => (int) $row['address_type'],
+                    'street' => (string) $row['street'],
+                    'city' => (string) $row['city'],
+                    'zip' => (string) $row['zip'],
+                    'country' => (string) $row['country'],
+                ],
+            ];
+        }
+        foreach ($raw->connection()->query(
+            'SELECT [person], [code], [account_number], [iban], [order_pos]'
+            . ' FROM [person_bank_accounts] ORDER BY [person], [id]',
+        )->fetchAll() as $row) {
+            $children[(int) $row['person']] ??= self::noPersonChildren();
+            $children[(int) $row['person']][self::PERSON_BANK_ACCOUNTS_TABLE][] = [
+                'key' => (string) $row['code'],
+                'values' => [
+                    'account_number' => (string) $row['account_number'],
+                    'iban' => $row['iban'] === null ? null : (string) $row['iban'],
+                    'order_pos' => (int) $row['order_pos'],
+                ],
+            ];
+        }
+        return $children;
     }
 
     /**

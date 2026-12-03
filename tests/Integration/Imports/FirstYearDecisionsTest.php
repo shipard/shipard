@@ -331,7 +331,7 @@ class FirstYearDecisionsTest extends ImportMapsTestCase
 
         // Po odemčení rok změnit jde a rozhodnutí se přepočítají. Odemyká se
         // odzadu — hotové oblasti navazujícího kroku (základ testu) nejdřív.
-        $this->openAreas(self::AREA_CHART_PARAMETERS, self::AREA_BALANCES);
+        $this->openAreas(self::AREA_CHART_PARAMETERS, self::AREA_BALANCES, self::AREA_PERSONS);
         $locks->unlock(self::FY, self::USER);
         $this->assertSame(RecordActionResult::SUCCESS, $this->chooseYear('2024')->level);
         $this->assertSame(

@@ -32,8 +32,8 @@ class AreaModeProposalTest extends ImportMapsTestCase
 
     /** Doklady roku 2024 bez střediska — od roku 2024 se střediska nepoužívají. */
     private const NO_COST_CENTERS_IN_2024 = [
-        "(7,'2024-01-15',1,2,4000.00)" => "(7,'2024-01-15',NULL,2,4000.00)",
-        "(8,'2024-04-01',2,1,125.25)" => "(8,'2024-04-01',NULL,1,125.25)",
+        "(7,'2024-01-15',1,2,4000.00," => "(7,'2024-01-15',NULL,2,4000.00,",
+        "(8,'2024-04-01',2,1,125.25," => "(8,'2024-04-01',NULL,1,125.25,",
     ];
 
     private ConfigRuntime $config;
