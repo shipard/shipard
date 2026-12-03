@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 536 tasků: **naplánováno** 4 · **částečně** 33 · **zrušeno** 1 · **hotovo** 498.
+Celkem 538 tasků: **naplánováno** 6 · **částečně** 33 · **zrušeno** 1 · **hotovo** 498.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -27,7 +27,9 @@ nevypisují — níže je jen to, co není dokončené.
 |------|------|----------|
 | `ai-profile-sync-in-ds-upgrade.md` | naplánováno | sync není v `DsUpgradeCommand` |
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
+| `content-pages.md` | naplánováno | #194 D1–D6 |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
+| `import-conversion-page.md` | naplánováno | #185 D95–D101 |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
@@ -141,6 +143,7 @@ alokace `tableId` napříč rooty.
 | `sidebar-sections.md` | Sémantické sekce sidebaru (Nákup/Prodej/Účtárna) přes `navSection` |
 | `sidebar-collapsed-icons.md` | Ikony položek ve sbaleném sidebaru (48 px) |
 | `status-bar.md` | Stavový řádek dole přes celou šířku okna místo pruhů nad obsahem: položky z modulů (`statusItems` v `module.jsonc`, `GET /_ui/status-items`), čtyři stavy jádra, položky z klienta, indikátor na telefonu, konec `PageBanner` (#128 D1–D9) |
+| `content-pages.md` | Stránky modulů skládané serverem (#194): bod rozšíření `pages` (třída skládá stránku, položka navigace `contentPage`), kontrakt s hlavičkou, hláškami, akcemi a kartami s položkami, líná těla karet, sdílený spouštěč akcí s Viewerem a akce `open_page`, sdílený typ obsahu `tree` (strom jen pro čtení nad `ViewerTree`) |
 
 ## Frontend — i18n
 
@@ -412,6 +415,7 @@ v deníku. Reference [`docs/raw-layer.md`](../docs/raw-layer.md).
 | `import-standard-mode.md` | Etapa 3d: způsob oblasti „výchozí Shipardu“ (plniče výchozích dat nad provisionery s čtecím `plan()`), krok Účetní rozvrh (Parametry osnovy, Účty se systémovými účty a `modeParameters`, Saldokonta), mapa v oblasti, kterou nestaví převod, jen zmapovat / nepřevádět, Reset oblasti, stav „Data z jiného způsobu“ (#185 D84–D89) |
 | `import-standard-create-pending.md` | Nálezy z ověření 3d: ve způsobu „výchozí Shipardu“ smí položka mapy dostat „založit“ (vlastní analytiky s původem přežijí Začít znovu; `allowsCreate` / `proposesCreate`, vstup do způsobu vrací jen „založit“ s klíčem výchozích dat, D89 jen pro řádky bez „založit“), akce Rozhodnout položky s filtrem položek k rozhodnutí v detailu oblasti a Dalším kroku (#185 D91) |
 | `import-persons.md` | Krok Osoby: původ se zapisuje jen při založení (D92, všichni zapisovatelé), kolize klíčů mezi mapami nad stejnou tabulkou je chyba obnovy (D93), párování podle původu přes tabulku položek mapy, původ u bankovních účtů osob, krok a oblast Osoby s adresami a bankovními účty, bankovní účty i u vlastní firmy (#185 D92–D94) |
+| `import-conversion-page.md` | Stránka Převod dat nad #194 (D95–D101): hlavička zdroje a Další krok, karty kroků se stavem, radou a hlavní akcí, oblasti s počty, akcemi a náhledy cíle (tabulka, vlastnosti, souhrn), Účty jako strom se starými účty, rada pro oblast na jednom místě, detail zdroje bez tabu Kroky, stavový řádek s `open_page` |
 
 ## Účetnictví
 
