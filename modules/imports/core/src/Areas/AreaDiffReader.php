@@ -135,6 +135,43 @@ final class AreaDiffReader
     }
 
     /**
+     * Kolik řádků cílové tabulky má původ z položek mapy (pravidlo párování
+     * D79, v jakémkoli stavu řádku) — v oblasti, která se ze zdroje neplní,
+     * jsou to data z jiného způsobu (D89). Dva dotazy; klíče se porovnávají
+     * přesně, collation sloupce původu dává jen kandidáty. Tabulka, která
+     * není aktivní nebo původ nenese, žádné takové řádky nemá.
+     *
+     * @param array<string, mixed> $map řádek mapy oblasti
+     * @param string $sourceKind druh zdroje převodu (id konektoru)
+     */
+    public function lineageRows(array $map, string $sourceKind): int
+    {
+        $table = (string) $map['target_table'];
+        $definition = $this->tables[$table] ?? null;
+        if ($definition === null || !RecordLineage::has($table, $definition)) {
+            return 0;
+        }
+        $refs = [];
+        foreach ($this->db->fetchAll('SELECT [source_key] FROM [' . MapStore::ENTRIES . '] WHERE [map] = %i', (int) $map['id']) as $row) {
+            $refs[(string) $row['source_key']] = true;
+        }
+        if ($refs === []) {
+            return 0;
+        }
+        $count = 0;
+        foreach ($this->db->fetchAll(
+            'SELECT %n FROM %n WHERE %n = %s',
+            RecordLineage::REF_COLUMN,
+            $table,
+            RecordLineage::KIND_COLUMN,
+            RecordLineage::importKind($sourceKind),
+        ) as $row) {
+            $count += isset($refs[(string) ($row[RecordLineage::REF_COLUMN] ?? '')]) ? 1 : 0;
+        }
+        return $count;
+    }
+
+    /**
      * Řádky závislých tabulek s původem druhu zdroje pod řádky oblasti,
      * které převodníku patří — jeden dotaz na tabulku.
      *

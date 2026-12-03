@@ -43,6 +43,11 @@ enum NextStep: string
     case TakeSetup = 'takeSetup';
     /** Oblast, na které převod stojí, nemá zvolený způsob plnění. */
     case ChooseMode = 'chooseMode';
+    /**
+     * Oblast má data z jiného způsobu (D89): neplní se ze zdroje, ale drží
+     * řádky převedené z mapy — Začít znovu.
+     */
+    case RestartForMode = 'restartForMode';
     /** Položky mapy oblasti čekají na rozhodnutí. */
     case DecideArea = 'decideArea';
     /** Cíl oblasti neodpovídá rozhodnutím — Převést. */
@@ -58,7 +63,7 @@ enum NextStep: string
     public function tone(): string
     {
         return match ($this) {
-            self::RestartFailed, self::FetchFailed, self::LoadSnapshot, self::EnableConnector, self::ReloadSnapshot => 'warning',
+            self::RestartFailed, self::FetchFailed, self::LoadSnapshot, self::EnableConnector, self::ReloadSnapshot, self::RestartForMode => 'warning',
             self::Done => 'success',
             default => 'info',
         };

@@ -47,6 +47,7 @@ class AreaConvertRulesTest extends TestCase
         bool $map = true,
         bool $stale = false,
         bool $diff = true,
+        AreaState $state = AreaState::Ready,
     ): AreaStatus {
         return new AreaStatus(
             self::area(),
@@ -57,7 +58,7 @@ class AreaConvertRulesTest extends TestCase
             true,
             $stale,
             $diff ? self::diff() : null,
-            AreaState::Ready,
+            $state,
         );
     }
 
@@ -175,6 +176,22 @@ class AreaConvertRulesTest extends TestCase
     }
 
     /** Výchozí data Shipardu (#185 D84): Převést stačí odemčený krok, mapa se nečte. */
+    public function testAreaWithRecordsOfAnotherModeIsNotConverted(): void
+    {
+        // #185 D89: řádky převedené z mapy v oblasti, která se ze zdroje neplní, srovná jen Začít znovu.
+        foreach ([AreaMode::Standard, AreaMode::Manual, AreaMode::Skip] as $mode) {
+            $this->assertSame(
+                AreaRuleException::MISMATCH,
+                AreaConvertRules::violation(self::areaStatus($mode, state: AreaState::Mismatch), self::step(StepState::Mismatch)),
+                $mode->value,
+            );
+        }
+        $this->assertSame(
+            AreaRuleException::MISMATCH,
+            AreaConvertRules::violation(self::areaStatus(AreaMode::Standard, locked: true, state: AreaState::Mismatch), self::step(StepState::Locked)),
+        );
+    }
+
     public function testAreaFilledWithShipardDefaultsNeedsNoMap(): void
     {
         $standard = self::areaStatus(AreaMode::Standard, map: false, stale: true, diff: false);
@@ -294,6 +311,7 @@ class AreaConvertRulesTest extends TestCase
             AreaRuleException::LOCKED, AreaRuleException::NOT_SOURCE, AreaRuleException::STEP_LOCKED, AreaRuleException::STALE,
             AreaRuleException::NOT_OPTIONAL, AreaRuleException::NO_MAP, AreaRuleException::UNKNOWN_AREA,
             AreaRuleException::NOT_READY, AreaRuleException::NOT_LOCKED, AreaRuleException::DEPENDENT_LOCKED,
+            AreaRuleException::MISMATCH,
         ];
         $texts = array_map(static fn (string $rule): string => AreaRuleTexts::of(null, $rule, 'Accounts', ['areas' => 'Bank accounts']), $rules);
         $this->assertCount(count($rules), array_unique($texts));

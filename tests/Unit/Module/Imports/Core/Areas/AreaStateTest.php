@@ -204,10 +204,35 @@ class AreaStateTest extends TestCase
         $this->assertTrue((new StandardPlan())->isSettled());
     }
 
+    public function testRecordsConvertedFromTheMapDoNotBelongToAnAreaFilledAnotherWay(): void
+    {
+        // #185 D89: oblast se ze zdroje neplní, ale drží řádky převedené z její mapy.
+        foreach ([AreaMode::Skip, AreaMode::Manual, AreaMode::Standard] as $mode) {
+            $this->assertTrue(AreaState::watchesLineage($mode));
+            $this->assertSame(AreaState::Mismatch, AreaState::of($mode, false, true, false, null, lineageRows: 3), $mode->value);
+            // Zamčená hotová není.
+            $this->assertSame(AreaState::Mismatch, AreaState::of($mode, true, true, false, null, lineageRows: 1), $mode->value);
+            $this->assertNotSame(AreaState::Mismatch, AreaState::of($mode, false, true, false, null), $mode->value);
+        }
+        // Má přednost před rozhodováním i doplněním výchozích dat.
+        $missing = new StandardPlan(['accountChart' => new StandardMissing(2, ['501', '502'])]);
+        $this->assertSame(AreaState::Mismatch, AreaState::of(AreaMode::Standard, false, true, false, null, $missing, 4, 1));
+
+        // Ze zdroje jsou to její řádky; nerozhodnutá oblast nejdřív potřebuje způsob.
+        $settled = self::diff(AreaDiffGroup::Unchanged);
+        $this->assertFalse(AreaState::watchesLineage(AreaMode::Source));
+        $this->assertFalse(AreaState::watchesLineage(AreaMode::Undecided));
+        $this->assertSame(AreaState::Ready, AreaState::of(AreaMode::Source, false, true, false, $settled, lineageRows: 5));
+        $this->assertSame(AreaState::Undecided, AreaState::of(AreaMode::Undecided, false, true, false, null, lineageRows: 5));
+
+        // Krok s takovou oblastí hotový není.
+        $this->assertSame(StepState::Mismatch, StepState::of(true, [AreaState::Done, AreaState::Mismatch, AreaState::ToDecide]));
+    }
+
     public function testStateOfAStepIsTheWorstOfItsAreas(): void
     {
         // Pořadí „nejhoršího“ stavu.
-        $order = [AreaState::Undecided, AreaState::Stale, AreaState::ToDecide, AreaState::ToConvert, AreaState::LockedToConvert, AreaState::Ready, AreaState::Done];
+        $order = [AreaState::Undecided, AreaState::Stale, AreaState::Mismatch, AreaState::ToDecide, AreaState::ToConvert, AreaState::LockedToConvert, AreaState::Ready, AreaState::Done];
         $this->assertSame($order, AreaState::cases());
         foreach ($order as $index => $state) {
             $this->assertSame($index, $state->rank());

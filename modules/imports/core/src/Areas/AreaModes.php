@@ -132,15 +132,15 @@ final class AreaModes
     }
 
     /**
+     * Způsob „nerozhodnuto“ dává jen Reset oblasti ({@see AreaReset}, D88) —
+     * dialog Způsob ho nenabízí.
+     *
      * @throws AreaRuleException oblast není v plánu, je zamčená, není volitelná, nemá mapu
      *         nebo (oblast `settings`) zdroj její parametry nenavrhuje
      * @throws \LogicException konektor porušuje pravidla definic map (z obnovy mapy)
      */
     public function change(string $areaId, AreaMode $mode, ?int $userId): AreaModeChange
     {
-        if ($mode === AreaMode::Undecided) {
-            throw new \InvalidArgumentException('An area cannot be switched back to the undecided mode.');
-        }
         $area = $this->plan->area($areaId)
             ?? throw new AreaRuleException(AreaRuleException::UNKNOWN_AREA, "The conversion plan has no area '{$areaId}'.", ['area' => $areaId]);
         $row = $this->areas->row($areaId);

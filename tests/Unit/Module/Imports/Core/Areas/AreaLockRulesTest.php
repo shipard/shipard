@@ -7,6 +7,7 @@ namespace Shipard\Tests\Unit\Module\Imports\Core\Areas;
 use PHPUnit\Framework\TestCase;
 use Shipard\Module\Imports\Core\Areas\AreaLockRules;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
+use Shipard\Module\Imports\Core\Areas\AreaResetRules;
 use Shipard\Module\Imports\Core\Areas\AreaRuleException;
 use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
@@ -61,6 +62,11 @@ class AreaLockRulesTest extends TestCase
                 $state->value,
             );
         }
+        // Data z jiného způsobu (D89) zamknout nejde.
+        $this->assertSame(
+            AreaRuleException::MISMATCH,
+            AreaLockRules::lockViolation(self::areaStatus(AreaState::Mismatch), self::step(StepState::Mismatch)),
+        );
         $this->assertSame(
             AreaRuleException::LOCKED,
             AreaLockRules::lockViolation(self::areaStatus(AreaState::Done, locked: true), self::step(StepState::Done)),
@@ -91,5 +97,29 @@ class AreaLockRulesTest extends TestCase
         // Poslední krok nikdo neblokuje, neznámá oblast také ne.
         $this->assertSame([], AreaLockRules::unlockBlockers($plan, 'invoices', ['invoices', 'accounts']));
         $this->assertSame([], AreaLockRules::unlockBlockers($plan, 'nope', ['accounts']));
+    }
+
+    public function testResetReturnsTheAreaWithTheLockedAreasOfTheFollowingSteps(): void
+    {
+        // #185 D88.
+        $plan = self::plan();
+        $ids = static fn (array $areas): array => array_map(static fn (PlanArea $area): string => $area->id, $areas);
+
+        // Oblast sama, i když navazující zamčené nejsou; oblasti téhož a nezávislého kroku zůstávají.
+        $this->assertSame(['accounts'], $ids(AreaResetRules::scope($plan, 'accounts', ['fiscalYears', 'accounts', 'places'])));
+        $this->assertSame(['bankAccounts'], $ids(AreaResetRules::scope($plan, 'bankAccounts', ['bankAccounts', 'costCenters'])));
+        // Zamčené oblasti kroků, které na kroku oblasti přímo i nepřímo závisí — nezamčené ne.
+        $this->assertSame(
+            ['accounts', 'bankAccounts', 'invoices'],
+            $ids(AreaResetRules::scope($plan, 'accounts', ['invoices', 'bankAccounts', 'accounts', 'fiscalYears'])),
+        );
+        $this->assertSame([], AreaResetRules::scope($plan, 'nope', ['accounts']));
+
+        // Nabízí se u rozhodnuté nebo zamčené oblasti.
+        $this->assertFalse(AreaResetRules::available(AreaMode::Undecided, false));
+        $this->assertTrue(AreaResetRules::available(AreaMode::Undecided, true));
+        foreach ([AreaMode::Source, AreaMode::Manual, AreaMode::Standard, AreaMode::Skip] as $mode) {
+            $this->assertTrue(AreaResetRules::available($mode, false), $mode->value);
+        }
     }
 }

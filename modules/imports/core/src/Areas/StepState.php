@@ -13,6 +13,7 @@ enum StepState: string
     case Locked = 'locked';
     case Undecided = 'undecided';
     case Stale = 'stale';
+    case Mismatch = 'mismatch';
     case ToDecide = 'toDecide';
     case ToConvert = 'toConvert';
     case LockedToConvert = 'lockedToConvert';

@@ -327,6 +327,11 @@
         "name:cs": "Oblast {area} ještě není připravená — nejdřív zvol způsob, rozhodni položky a převeď ji.",
         "name:en": "The area {area} is not ready yet — choose its mode, decide its entries and convert it first."
     },
+    "area.rule.mismatch": {
+        "name": "The area {area} holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with Start over.",
+        "name:cs": "Oblast {area} má záznamy převedené ze zdroje, ale teď se plní jinak. Změna způsobu se do dat promítne až po Začít znovu.",
+        "name:en": "The area {area} holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with Start over."
+    },
     "area.rule.notLocked": {
         "name": "The area {area} is not marked as done.",
         "name:cs": "Oblast {area} není označená jako hotová.",
@@ -366,6 +371,27 @@
         "name": "The area {area} is unlocked.",
         "name:cs": "Oblast {area} je odemčená.",
         "name:en": "The area {area} is unlocked."
+    },
+    // Reset oblasti (#185 D88).
+    "reset.label": {
+        "name": "Reset the area",
+        "name:cs": "Reset oblasti",
+        "name:en": "Reset the area"
+    },
+    "reset.confirm": {
+        "name": "The area {area} returns to undecided and is unlocked. The decisions of the maps and the data do not change. Continue?",
+        "name:cs": "Oblast {area} se vrátí na nerozhodnuto a odemkne. Rozhodnutí map ani data se nemění. Pokračovat?",
+        "name:en": "The area {area} returns to undecided and is unlocked. The decisions of the maps and the data do not change. Continue?"
+    },
+    "reset.confirmDependent": {
+        "name": "The area {area} and the areas of the following steps marked as done ({areas}) return to undecided and are unlocked. The decisions of the maps and the data do not change. Continue?",
+        "name:cs": "Oblast {area} a hotové oblasti navazujících kroků ({areas}) se vrátí na nerozhodnuto a odemknou. Rozhodnutí map ani data se nemění. Pokračovat?",
+        "name:en": "The area {area} and the areas of the following steps marked as done ({areas}) return to undecided and are unlocked. The decisions of the maps and the data do not change. Continue?"
+    },
+    "reset.done": {
+        "name": "Undecided again: {areas}.",
+        "name:cs": "Znovu nerozhodnuto: {areas}.",
+        "name:en": "Undecided again: {areas}."
     },
     "mode.label": {
         "name": "Mode",

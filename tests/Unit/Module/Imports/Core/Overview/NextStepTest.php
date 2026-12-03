@@ -65,6 +65,8 @@ class NextStepTest extends TestCase
         // Rozhodnutá oblast má přednost — rada se týká oblasti, na které převod stojí.
         yield 'oblast k převedení vedle nerozhodnutých' => [['focus' => self::focus(AreaState::ToConvert, takeSetup: 1)], NextStep::ConvertArea];
         yield 'oblast s neaktuální mapou' => [['focus' => self::focus(AreaState::Stale)], NextStep::RefreshMaps];
+        // Data z jiného způsobu (D89): změnu způsobu promítne do dat jen Začít znovu.
+        yield 'oblast s daty z jiného způsobu' => [['focus' => self::focus(AreaState::Mismatch, 3)], NextStep::RestartForMode];
         yield 'oblast s položkami k rozhodnutí' => [['focus' => self::focus(AreaState::ToDecide, 3)], NextStep::DecideArea];
         yield 'oblast k převedení' => [['focus' => self::focus(AreaState::ToConvert)], NextStep::ConvertArea];
         // Hotová oblast, kterou je třeba znovu převést (D72): jedna = Převést u ní, víc = Převést vše.
@@ -173,7 +175,7 @@ class NextStepTest extends TestCase
     public function testBlockingStepsWarnAndTheLastOneIsASuccess(): void
     {
         $this->assertSame(
-            ['info', 'warning', 'warning', 'info', 'warning', 'warning', 'warning', 'info', 'info', 'info', 'info', 'info', 'info', 'info', 'info', 'success'],
+            ['info', 'warning', 'warning', 'info', 'warning', 'warning', 'warning', 'info', 'info', 'info', 'info', 'warning', 'info', 'info', 'info', 'info', 'success'],
             array_map(static fn (NextStep $step): string => $step->tone(), NextStep::cases()),
         );
     }

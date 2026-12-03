@@ -15,7 +15,8 @@ use Shipard\Module\Imports\Core\Overview\ConversionStatus;
  *
  * Mapy a jejich aktuálnost bere z {@see ConversionStatus} — nečtou se
  * dvakrát. Navíc jeden dotaz na evidenci oblastí a dva na každou oblast ve
- * způsobu „ze zdroje“ ({@see AreaDiffReader}). Oblast `settings` (D73) mapu
+ * způsobu „ze zdroje“ ({@see AreaDiffReader}) — v ostatních způsobech dva
+ * na počet řádků s původem z její mapy (D89). Oblast `settings` (D73) mapu
  * nemá — její plán čte {@see SettingsDiffReader} z návrhů konektoru
  * a nastavení zdroje dat. Co oblasti chybí mimo mapu — výchozí data
  * Shipardu a parametry podle způsobu (D84) — čte {@see StandardReader}:
@@ -76,6 +77,8 @@ final readonly class PlanStatus
                 $pending = $map !== null && !$area->createsFromMap($mode)
                     ? ($status->counts[(int) $map['id']] ?? null)?->toDecideWithoutCreate() ?? 0
                     : 0;
+                // Řádky převedené z mapy v oblasti, která se ze zdroje neplní (D89).
+                $lineage = $map !== null && AreaState::watchesLineage($mode) ? $reader->lineageRows($map, $kind) : 0;
                 $areas[] = new AreaStatus(
                     area: $area,
                     row: $row,
@@ -85,9 +88,10 @@ final readonly class PlanStatus
                     hasDefinition: isset($defined[$area->id]),
                     stale: $stale,
                     diff: $diff,
-                    state: AreaState::of($mode, $locked, $map !== null, $stale, $diff, $extra, $pending),
+                    state: AreaState::of($mode, $locked, $map !== null, $stale, $diff, $extra, $pending, $lineage),
                     standard: $extra,
                     mapPending: $pending,
+                    lineageRows: $lineage,
                 );
             }
 
@@ -202,7 +206,7 @@ final readonly class PlanStatus
             areaName: $area->area->name,
             state: $area->state,
             recordId: isset($area->row['id']) ? (int) $area->row['id'] : null,
-            toDecide: $area->toDecide(),
+            toDecide: $area->toDecide() + $area->mapPending,
             lockedToConvert: count($this->lockedToConvert()),
             takeSetup: $step->step->id === ConversionPlan::STEP_SETUP ? count(SetupFromSource::candidates($this)) : 0,
             proposedMode: $area->proposedMode(),

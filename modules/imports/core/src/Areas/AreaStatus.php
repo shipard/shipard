@@ -28,6 +28,8 @@ final readonly class AreaStatus
      *        oblasti nic takového nemá
      * @param int $mapPending položky mapy ve snímku, které v oblasti
      *        plněné ručně nebo výchozími daty čekají na rozhodnutí (D86)
+     * @param int $lineageRows řádky cílové tabulky s původem z položek mapy
+     *        v oblasti, která se ze zdroje neplní (D89) — stav `mismatch`
      */
     public function __construct(
         public PlanArea $area,
@@ -42,6 +44,7 @@ final readonly class AreaStatus
         public ?SettingsRead $settings = null,
         public ?StandardPlan $standard = null,
         public int $mapPending = 0,
+        public int $lineageRows = 0,
     ) {
     }
 

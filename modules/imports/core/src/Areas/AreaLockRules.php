@@ -21,6 +21,7 @@ final class AreaLockRules
         return match (true) {
             $area->locked => AreaRuleException::LOCKED,
             $step->state === StepState::Locked => AreaRuleException::STEP_LOCKED,
+            $area->state === AreaState::Mismatch => AreaRuleException::MISMATCH,
             $area->state !== AreaState::Ready => AreaRuleException::NOT_READY,
             default => null,
         };

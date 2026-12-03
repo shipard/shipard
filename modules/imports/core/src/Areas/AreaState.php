@@ -21,6 +21,12 @@ enum AreaState: string
     case Undecided = 'undecided';
     /** Mapa oblasti není aktuální — nejdřív Obnovit mapy. */
     case Stale = 'stale';
+    /**
+     * Data z jiného způsobu (D89): oblast se neplní ze zdroje, ale cílová
+     * tabulka má řádky převedené z položek její mapy — změna způsobu se
+     * do dat promítne až po Začít znovu.
+     */
+    case Mismatch = 'mismatch';
     /** Položky ve snímku čekají na rozhodnutí. */
     case ToDecide = 'toDecide';
     /** Cíl neodpovídá rozhodnutím, nebo má konflikty — Převést. */
@@ -39,6 +45,16 @@ enum AreaState: string
     }
 
     /**
+     * Způsoby, ve kterých oblast převod z mapy nestaví — řádky s původem
+     * z její mapy do ní nepatří (D89). Nerozhodnutá oblast ne: nejdřív
+     * volba způsobu.
+     */
+    public static function watchesLineage(AreaMode $mode): bool
+    {
+        return in_array($mode, [AreaMode::Skip, AreaMode::Manual, AreaMode::Standard], true);
+    }
+
+    /**
      * @param bool $hasMap oblast má řádek mapy u otevřeného zdroje převodu;
      *        u oblasti `settings` konektor s návrhy parametrů
      * @param bool $stale mapa oblasti není aktuální; u oblasti `settings`
@@ -53,6 +69,9 @@ enum AreaState: string
      * @param int $mapPending položky mapy ve snímku, které v oblasti
      *        plněné ručně nebo výchozími daty čekají na rozhodnutí (D86):
      *        nerozhodnuté a ty se schváleným „založit“, které tam neplatí
+     * @param int $lineageRows řádky cílové tabulky s původem z položek mapy
+     *        oblasti (D89) — v oblasti, která se ze zdroje neplní, znamenají
+     *        stav `mismatch`, i když je zamčená
      */
     public static function of(
         AreaMode $mode,
@@ -62,7 +81,11 @@ enum AreaState: string
         ?AreaDiff $diff,
         ?StandardPlan $standard = null,
         int $mapPending = 0,
+        int $lineageRows = 0,
     ): self {
+        if ($lineageRows > 0 && self::watchesLineage($mode)) {
+            return self::Mismatch;
+        }
         $filled = $standard === null || $standard->isSettled();
         if ($locked) {
             // Nové položky snímku (k rozhodnutí) zamčenou oblast neotevřou.

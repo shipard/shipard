@@ -22,6 +22,7 @@ use Shipard\Module\Imports\Core\Actions\ApproveEntryAction;
 use Shipard\Module\Imports\Core\Actions\AreaModeAction;
 use Shipard\Module\Imports\Core\Actions\ConvertAreaAction;
 use Shipard\Module\Imports\Core\Actions\LockAreaAction;
+use Shipard\Module\Imports\Core\Actions\ResetAreaAction;
 use Shipard\Module\Imports\Core\Actions\ResetEntryAction;
 use Shipard\Module\Imports\Core\Actions\SkipEntryAction;
 use Shipard\Module\Imports\Core\Actions\UnlockAreaAction;
@@ -31,7 +32,10 @@ use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\PlanStatus;
 use Shipard\Module\Imports\Core\Maps\DecisionRefused;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
+use Shipard\Module\Imports\Core\Jobs\Job;
+use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Maps\MapStore;
+use Shipard\Module\Imports\Core\Overview\NextStep;
 use Shipard\Module\Imports\Core\Overview\ConversionStatus;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 
@@ -95,6 +99,9 @@ class AreaLocksTest extends ImportMapsTestCase
                 use TestSystemActionWiring;
             },
             ResetEntryAction::class => new class (...$args) extends ResetEntryAction {
+                use TestSystemActionWiring;
+            },
+            ResetAreaAction::class => new class (...$args) extends ResetAreaAction {
                 use TestSystemActionWiring;
             },
             default => new $class(),
@@ -347,6 +354,121 @@ class AreaLocksTest extends ImportMapsTestCase
         // Odemčená oblast se podruhé neodemyká.
         $this->assertFalse($this->offered(UnlockAreaAction::class, $areas, self::ACC));
         $this->assertSame('Oblast Účty není označená jako hotová.', $this->refusal(UnlockAreaAction::class, $areas, self::ACC));
+    }
+
+    // ── Reset oblasti a data z jiného způsobu ──────────────────────────────
+
+    /** Počet účtů cíle, které převod založil. */
+    private function convertedAccounts(): int
+    {
+        return (int) $this->db->fetchSingle('SELECT COUNT(*) FROM %n WHERE [source_kind] = %s AND [number] LIKE %s', self::ACCOUNTS, 'import.testSystem', '___' . $this->prefix . '%');
+    }
+
+    public function testResetReturnsTheAreaAndTheDoneAreasOfTheFollowingStepsToUndecided(): void
+    {
+        // #185 D88.
+        $this->prepare();
+        $areas = AreaStore::TABLE;
+        // Nerozhodnutá odemčená oblast nemá co vracet.
+        $this->assertFalse($this->offered(ResetAreaAction::class, $areas, self::ACC));
+
+        $this->finishChart();
+        $this->perform(AreaModeAction::class, $areas, self::CC, ['mode' => 'skip']);
+        $this->perform(AreaModeAction::class, $areas, self::BA, ['mode' => 'manual']);
+        $decisions = new EntryDecisions($this->db, $this->targets());
+        foreach ($this->entries(self::BA) as $entry) {
+            $decisions->skip($entry, self::USER);
+        }
+        $this->perform(LockAreaAction::class, $areas, self::CC);
+        $this->perform(LockAreaAction::class, $areas, self::BA);
+        $this->assertTrue($this->planStatus()->isDone());
+        $this->assertSame('skip', $this->map(self::CC)['policy']);
+        $before = [$this->decisions(self::ACC), $this->decisions(self::BA), $this->convertedAccounts()];
+        $this->assertGreaterThan(0, $before[2]);
+
+        // Potvrzení vyjmenuje hotové oblasti navazujících kroků.
+        $this->assertTrue($this->offered(ResetAreaAction::class, $areas, self::ACC));
+        $reset = $this->action(ResetAreaAction::class)->describe($areas, $this->record($areas, self::ACC), $this->context($areas));
+        $this->assertSame(
+            ['Reset oblasti', 'Oblast Účty a hotové oblasti navazujících kroků (Bankovní účty, Střediska) se vrátí na nerozhodnuto a odemknou. Rozhodnutí map ani data se nemění. Pokračovat?'],
+            [$reset->label, $reset->toArray()['confirm']],
+        );
+        // Oblast posledního kroku se vrací sama.
+        $this->assertSame(
+            'Oblast Střediska se vrátí na nerozhodnuto a odemkne. Rozhodnutí map ani data se nemění. Pokračovat?',
+            $this->action(ResetAreaAction::class)->describe($areas, $this->record($areas, self::CC), $this->context($areas))->toArray()['confirm'],
+        );
+
+        // Dokud na zdroji běží úloha, Reset se nenabízí ani neprovede.
+        $jobs = JobLog::forDataSource($this->db, $this->dsConfig);
+        $job = $jobs->start(Job::KIND_FETCH, (int) $this->sourceRow($this->code)['id'], Job::MODE_SNAPSHOT, Job::ORIGIN_APP, user: self::USER);
+        $this->assertFalse($this->offered(ResetAreaAction::class, $areas, self::ACC));
+        $this->assertSame('Na zdroji převodu běží úloha — počkej, až skončí.', $this->refusal(ResetAreaAction::class, $areas, self::ACC));
+        $jobs->finish($job->id, Job::STATE_FAILED, message: 'test');
+        $this->assertSame(1, (int) $this->area(self::ACC)['locked']);
+
+        $result = $this->perform(ResetAreaAction::class, $areas, self::ACC);
+        $this->assertSame([RecordActionResult::SUCCESS, 'Znovu nerozhodnuto: Účty, Bankovní účty, Střediska.'], [$result->level, $result->message]);
+        foreach ([self::ACC, self::BA, self::CC] as $area) {
+            $row = $this->area($area);
+            $this->assertSame(['undecided', 0, null, self::USER], [$row['mode'], (int) $row['locked'], $row['locked_by'], (int) $row['mode_by']], $area);
+        }
+        $states = $this->areaStates();
+        $this->assertSame(['undecided', 'undecided', 'undecided'], [$states[self::ACC], $states[self::BA], $states[self::CC]]);
+        // Ostatní oblasti kroku oblasti a předchozí kroky zůstávají hotové.
+        $this->assertSame(['done', 'done', 'done'], [$states[self::FY], $states[self::AREA_CHART_PARAMETERS], $states[self::AREA_BALANCES]]);
+        $this->assertSame(['setup' => 'done', 'chart' => 'undecided', 'codebooks' => 'locked'], $this->stepStates());
+
+        // Rozhodnutí map ani data se nemění; mapě oblasti, která se nepřeváděla, se vrací politika konektoru.
+        $this->assertSame($before, [$this->decisions(self::ACC), $this->decisions(self::BA), $this->convertedAccounts()]);
+        $this->assertNotSame('skip', $this->map(self::CC)['policy']);
+
+        // Nerozhodnutá oblast s převedenými záznamy není „data z jiného způsobu“ — nejdřív volba způsobu.
+        $this->assertFalse($this->offered(ResetAreaAction::class, $areas, self::ACC));
+        $this->perform(AreaModeAction::class, $areas, self::ACC, ['mode' => 'source']);
+        $this->assertSame('ready', $this->areaStates()[self::ACC]);
+    }
+
+    public function testRecordsConvertedFromTheSourceAreDataOfAnotherModeOnceTheAreaIsFilledOtherwise(): void
+    {
+        // #185 D89.
+        $this->prepare();
+        $areas = AreaStore::TABLE;
+        $this->finishChart();
+        $this->perform(UnlockAreaAction::class, $areas, self::ACC);
+        $converted = $this->convertedAccounts();
+        $this->assertGreaterThan(0, $converted);
+
+        // Výchozí Shipardu: schválená „založit“ se vracejí, převedené účty ale v tabulce zůstávají.
+        $this->perform(AreaModeAction::class, $areas, self::ACC, ['mode' => 'standard']);
+        $status = $this->planStatus();
+        $this->assertSame(['mismatch', $converted], [$status->area(self::ACC)?->state->value, $status->area(self::ACC)?->lineageRows]);
+        $this->assertSame(['setup' => 'done', 'chart' => 'mismatch', 'codebooks' => 'locked'], $this->stepStates());
+        $this->assertSame($converted, $this->convertedAccounts());
+
+        // Převést ani Hotovo nejdou — změnu způsobu promítne do dat až Začít znovu.
+        $this->assertFalse($this->offered(ConvertAreaAction::class, $areas, self::ACC));
+        $this->assertFalse($this->offered(LockAreaAction::class, $areas, self::ACC));
+        $sentence = 'Oblast Účty má záznamy převedené ze zdroje, ale teď se plní jinak. Změna způsobu se do dat promítne až po Začít znovu.';
+        $this->assertSame($sentence, $this->refusal(ConvertAreaAction::class, $areas, self::ACC));
+        $this->assertSame($sentence, $this->refusal(LockAreaAction::class, $areas, self::ACC));
+        $source = $this->sourceRow($this->code);
+        $this->assertSame(
+            NextStep::RestartForMode,
+            ConversionStatus::load($this->db, $this->connectors(), $source)->nextStep($status->focus()),
+        );
+
+        // Ručně je to stejné; zpět ze zdroje jsou to zase řádky oblasti.
+        $this->perform(AreaModeAction::class, $areas, self::ACC, ['mode' => 'manual']);
+        $this->assertSame('mismatch', $this->areaStates()[self::ACC]);
+        $this->perform(AreaModeAction::class, $areas, self::ACC, ['mode' => 'source']);
+        $this->assertSame('toDecide', $this->areaStates()[self::ACC]);
+
+        // Po Začít znovu převedené řádky v cíli nejsou — oblast se plní novým způsobem.
+        $this->perform(AreaModeAction::class, $areas, self::ACC, ['mode' => 'manual']);
+        $this->db->deleteWhere(self::ACCOUNTS, '[source_kind] = %s AND [number] LIKE %s', 'import.testSystem', '___' . $this->prefix . '%');
+        $status = $this->planStatus();
+        $this->assertSame(['toDecide', 0], [$status->area(self::ACC)?->state->value, $status->area(self::ACC)?->lineageRows]);
     }
 
     // ── Položky mapy zamčené oblasti ───────────────────────────────────────

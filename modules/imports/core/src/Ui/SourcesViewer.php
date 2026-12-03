@@ -402,6 +402,10 @@ class SourcesViewer extends ImportsViewerBase
                         ],
                     ),
             ],
+            NextStep::RestartForMode => [
+                'title' => $this->text('nextStep.restartForMode.title', 'Next step: {step} — {area}: Start over', $area),
+                'text'  => $this->text('nextStep.restartForMode.text', 'The area holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with the action Start over — or open the area and return its mode to From the source.'),
+            ],
             NextStep::DecideArea => $settings ? [
                 'title' => $this->text('nextStep.decideSettings.title', 'Next step: {step} — {area}: decide the parameters ({count})', $area + ['count' => $this->count((int) $focus?->toDecide)]),
                 'text'  => $this->text('nextStep.decideSettings.text', 'Parameters of the data source wait for a decision. Set them in Settings → Data source setup.'),

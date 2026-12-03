@@ -211,6 +211,7 @@
         { "id": "convert", "table": "imports_core_areas", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ConvertAreaAction", "admin": true, "order": 100 },
         { "id": "lock", "table": "imports_core_areas", "class": "Shipard\\Module\\Imports\\Core\\Actions\\LockAreaAction", "admin": true, "order": 110 },
         { "id": "unlock", "table": "imports_core_areas", "class": "Shipard\\Module\\Imports\\Core\\Actions\\UnlockAreaAction", "admin": true, "order": 120 },
+        { "id": "resetArea", "table": "imports_core_areas", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ResetAreaAction", "admin": true, "order": 130 },
         { "id": "approve", "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveEntryAction", "admin": true, "order": 100 },
         { "id": "skip", "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Actions\\SkipEntryAction", "admin": true, "order": 110 },
         { "id": "reset", "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ResetEntryAction", "admin": true, "order": 120 }

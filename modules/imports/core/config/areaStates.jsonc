@@ -6,6 +6,8 @@
     // `lockedToConvert` — Hotovo zamyká rozhodnutí, ne převod (D72).
     "undecided": { "name": "Undecided",   "name:cs": "Nerozhodnuto",       "name:en": "Undecided",   "stateStyle": "concept" },
     "stale":     { "name": "Out of date", "name:cs": "Neaktuální mapa",    "name:en": "Out of date", "stateStyle": "cancelled" },
+    // Data z jiného způsobu (D89): oblast se neplní ze zdroje, ale má řádky převedené z mapy.
+    "mismatch":  { "name": "Data of another mode", "name:cs": "Data z jiného způsobu", "name:en": "Data of another mode", "stateStyle": "cancelled" },
     "toDecide":  { "name": "To decide",   "name:cs": "K rozhodnutí",       "name:en": "To decide",   "stateStyle": "edit" },
     "toConvert": { "name": "To convert",  "name:cs": "K převedení",        "name:en": "To convert",  "stateStyle": "edit" },
     "lockedToConvert": { "name": "Done, to convert", "name:cs": "Hotovo, k převedení", "name:en": "Done, to convert", "stateStyle": "edit" },

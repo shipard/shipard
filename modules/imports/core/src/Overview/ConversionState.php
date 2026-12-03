@@ -84,6 +84,7 @@ final readonly class ConversionState
                 AreaState::Undecided => $this->focus->takeSetup > 0 ? NextStep::TakeSetup : NextStep::ChooseMode,
                 // Oblast ze zdroje bez mapy nebo s neaktuální mapou.
                 AreaState::Stale => NextStep::RefreshMaps,
+                AreaState::Mismatch => NextStep::RestartForMode,
                 AreaState::ToDecide => NextStep::DecideArea,
                 AreaState::ToConvert => NextStep::ConvertArea,
                 // Po Začít znovu: jednu oblast převede Převést u ní, víc Převést vše.
