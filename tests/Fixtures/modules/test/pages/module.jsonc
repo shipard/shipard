@@ -1,0 +1,47 @@
+// Fixture pro testy stránek modulů skládaných serverem (#194 D1–D5, U7):
+// ukázková stránka se vším, co kontrakt umí (hlavička, hláška, akce záznamu
+// z `test.uiExtensions`, karta s tělem, líná karta se stromem, tlumená karta
+// a karta, jejíž tělo spadne), táž stránka jen pro správce a stránky, na
+// kterých se zkouší izolace — výjimka, obsah mimo kontrakt a chybějící třída.
+{
+    "id": "test.pages",
+    "name": "Test pages",
+    "description": "Fixture module: server-composed pages — a demo page and pages that fail in every way the endpoint isolates.",
+
+    "dependencies": ["test.uiExtensions"],
+
+    "pages": [
+        {
+            "id": "demo",
+            "name": "Demo page", "name:cs": "Ukázková stránka", "name:en": "Demo page",
+            "icon": "list-check",
+            "navSection": "_top", "navOrder": 900,
+            "class": "Shipard\\Module\\Test\\Pages\\DemoPage"
+        },
+        {
+            "id": "adminDemo",
+            "name": "Admin demo page", "name:cs": "Ukázková stránka správce", "name:en": "Admin demo page",
+            "navSection": "system", "navOrder": 900,
+            "adminOnly": true,
+            "class": "Shipard\\Module\\Test\\Pages\\DemoPage"
+        },
+        {
+            "id": "throwing",
+            "name": "Throwing page", "name:cs": "Stránka s výjimkou", "name:en": "Throwing page",
+            "navSection": "system", "navOrder": 910,
+            "class": "Shipard\\Module\\Test\\Pages\\ThrowingPage"
+        },
+        {
+            "id": "badContent",
+            "name": "Bad content page", "name:cs": "Stránka mimo kontrakt", "name:en": "Bad content page",
+            "navSection": "system", "navOrder": 920,
+            "class": "Shipard\\Module\\Test\\Pages\\BadContentPage"
+        },
+        {
+            "id": "missing",
+            "name": "Missing page", "name:cs": "Stránka bez třídy", "name:en": "Missing page",
+            "navSection": "system", "navOrder": 930,
+            "class": "Shipard\\Module\\Test\\Pages\\MissingPage"
+        }
+    ]
+}

@@ -160,6 +160,57 @@ class RouterTest extends TestCase
 		$this->assertInstanceOf(Response::class, $result);
 	}
 
+	// Stránky modulů (#194 D1, D3)
+	public function testModulePageGet(): void
+	{
+		$result = $this->router->resolve('/api/v1/_ui/pages/imports.core.conversion', 'GET');
+		$this->assertInstanceOf(Route::class, $result);
+		$this->assertRoute($result, 'pages', 'show');
+		$this->assertSame('imports.core.conversion', $result->key);
+		$this->assertNull($result->subKey);
+	}
+
+	public function testModulePageCardGet(): void
+	{
+		$result = $this->router->resolve('/api/v1/_ui/pages/imports.core.conversion/cards/step.chart-2', 'GET');
+		$this->assertInstanceOf(Route::class, $result);
+		$this->assertRoute($result, 'pages', 'card');
+		$this->assertSame('imports.core.conversion', $result->key);
+		$this->assertSame('step.chart-2', $result->subKey);
+	}
+
+	public function testModulePageIsReadOnly(): void
+	{
+		foreach (['POST', 'PUT', 'PATCH', 'DELETE'] as $method) {
+			foreach (['/_ui/pages/imports.core.conversion', '/_ui/pages/imports.core.conversion/cards/setup'] as $path) {
+				$result = $this->router->resolve('/api/v1' . $path, $method);
+				$this->assertInstanceOf(Response::class, $result, "{$method} {$path}");
+				$this->assertSame('METHOD_NOT_ALLOWED', $result->getPayload()['error']['code']);
+			}
+		}
+	}
+
+	public function testModulePageWithMalformedPathIsNotFound(): void
+	{
+		foreach ([
+			'/_ui/pages/',
+			'/_ui/pages/conversion',
+			'/_ui/pages/imports.core',
+			'/_ui/pages/Imports.core.conversion',
+			'/_ui/pages/imports.core.conversion.extra',
+			'/_ui/pages/imports.core.conversion/cards',
+			'/_ui/pages/imports.core.conversion/cards/',
+			'/_ui/pages/imports.core.conversion/items/setup',
+			'/_ui/pages/imports.core.conversion/cards/.hidden',
+			'/_ui/pages/imports.core.conversion/cards/a%20b',
+			'/_ui/pages/imports.core.conversion/cards/setup/more',
+		] as $path) {
+			$result = $this->router->resolve('/api/v1' . $path, 'GET');
+			$this->assertInstanceOf(Response::class, $result, $path);
+			$this->assertSame('NOT_FOUND', $result->getPayload()['error']['code'], $path);
+		}
+	}
+
 	// Settings pages
 	public function testSettingsPageGet(): void
 	{

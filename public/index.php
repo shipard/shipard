@@ -382,6 +382,7 @@ function dispatch(
 		'vat' => dispatchVat($route, $request, $db, $configRuntime, $resolved, $auth, $documentRegistry, $tables, $documentEventDispatcher),
 		'assets' => dispatchAssets($route, $request, $db, $configRuntime, $resolved, $documentRegistry, $tables, $documentEventDispatcher),
 		'docs'    => dispatchDocs($route, $request, $db, $configRuntime, $resolved, $documentRegistry, $tables, $documentEventDispatcher),
+		'pages' => dispatchPages($route, $auth, $db, $viewerRegistry, $configRuntime, $resolved->config, $serverConfig, resolveLanguage($request, $resolved->config), $tables),
 		'recordAction' => dispatchRecordAction($route, $request, $auth, $tables, $db, $viewerRegistry, $configRuntime, $resolved->config, $serverConfig, resolveLanguage($request, $resolved->config), $documentRegistry, $documentEventDispatcher),
 		'bank'    => dispatchBank($route, $request, $auth, $tables, $db, $resolved, $configRuntime, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), $documentEventDispatcher, $journalEventDispatcher, $openItemLookup, $journalContributors),
 		'personsRegistry' => dispatchPersonsRegistry($route, $request, $tables, $db, $configRuntime, $resolved, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), $serverConfig),
@@ -1258,6 +1259,50 @@ function dispatchOverview(
 	return match ($route->action) {
 		'index' => $ctrl->index($auth),
 		default => Response::error('INTERNAL_ERROR', "Unknown overview action: {$route->action}", 500),
+	};
+}
+
+/**
+ * Stránky modulů skládané serverem — GET /_ui/pages/{id}[/cards/{karta}]
+ * (tasks/content-pages.md, #194). Bez kompilované konfigurace registr žádnou
+ * stránku nezná a endpoint odpoví 404. Akce záznamu na stránce jdou z téhož
+ * registru rozšíření jako v detailu vieweru — jen aktivní moduly.
+ */
+function dispatchPages(
+	Route $route,
+	AuthContext $auth,
+	\Shipard\Core\Database\DataSourceConnection $db,
+	ViewerRegistry $viewerRegistry,
+	?\Shipard\Core\Config\ConfigRuntime $configRuntime,
+	\Shipard\Core\Config\DataSourceConfig $dsConfig,
+	?ServerConfig $serverConfig,
+	string $language,
+	array $tables = [],
+): Response {
+	// Kontext se staví až po kontrole práv v controlleru.
+	$contextFactory = static fn (string $pageId): \Shipard\Core\Page\PageContext => new \Shipard\Core\Page\PageContext(
+		$pageId,
+		$db,
+		$configRuntime,
+		$language,
+		$tables,
+		$dsConfig,
+		$auth->userId,
+		$auth->isAdmin,
+		$serverConfig,
+		$viewerRegistry->uiExtensions(),
+	);
+
+	$registry = \Shipard\Core\Page\PageRegistry::fromConfig($configRuntime);
+	$ctrl = new \Shipard\Api\Controller\PagesController(
+		$registry,
+		new \Shipard\Core\Page\PageRunner($registry),
+		$contextFactory,
+	);
+	return match ($route->action) {
+		'show'  => $ctrl->show($auth, (string) $route->key),
+		'card'  => $ctrl->card($auth, (string) $route->key, (string) $route->subKey),
+		default => Response::error('INTERNAL_ERROR', "Unknown pages action: {$route->action}", 500),
 	};
 }
 

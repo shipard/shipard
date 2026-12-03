@@ -51,6 +51,13 @@ final class ReadOnlyPolicy
 			'index' => ReadOnlyVerdict::Allow,
 		],
 
+		// Stránky modulů (#194) jen čtou — akce z nich jdou přes endpoint akcí
+		// záznamu, který zdroj dat jen ke čtení odmítá sám.
+		'pages' => [
+			'show' => ReadOnlyVerdict::Allow,
+			'card' => ReadOnlyVerdict::Allow,
+		],
+
 		'ui' => [
 			'navigation' => ReadOnlyVerdict::Allow,
 		],

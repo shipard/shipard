@@ -269,6 +269,11 @@
             // Texty položek stavového řádku, které dodává jádro (#128 U1, U2).
             "id": "core.system.statusTexts",
             "file": "config/statusTexts.jsonc"
+        },
+        {
+            // Texty jádra pro stránky modulů (#194 D5) — hlášky izolace.
+            "id": "core.system.pageTexts",
+            "file": "config/pageTexts.jsonc"
         }
     ],
     // Stavový řádek (#128 D6): stavy prostředí a zdroje dat dodává jádro

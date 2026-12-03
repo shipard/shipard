@@ -13,5 +13,7 @@ readonly class Route
 		public ?int $secondaryId = null,
 		/** Textový identifikátor v cestě (např. id tabu u /_ui/form/{table}/subtable/{tabId}/{id}). */
 		public ?string $key = null,
+		/** Druhý textový identifikátor v cestě (id karty u /_ui/pages/{pageId}/cards/{cardId}). */
+		public ?string $subKey = null,
 	) {}
 }

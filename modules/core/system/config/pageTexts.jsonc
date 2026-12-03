@@ -1,0 +1,19 @@
+{
+    // core.system.pageTexts — texty jádra pro stránky modulů skládané
+    // serverem (#194 D5): hlášky, kterými endpoint nahradí stránku nebo
+    // tělo karty, když třída stránky spadne nebo poruší kontrakt
+    // (`PageRunner`). Texty samotné stránky posílá její modul.
+    // Položka: {text, text:cs, text:en}; holé pole = anglický fallback shodný
+    // s voláním ->t() ve zdroji (PageTextsCatalogTest). ICU MessageFormat.
+
+    "buildFailed": {
+        "text": "The page could not be built.",
+        "text:cs": "Stránku se nepodařilo sestavit.",
+        "text:en": "The page could not be built."
+    },
+    "cardFailed": {
+        "text": "The card content could not be loaded.",
+        "text:cs": "Obsah karty se nepodařilo načíst.",
+        "text:en": "The card content could not be loaded."
+    }
+}

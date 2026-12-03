@@ -1,6 +1,6 @@
 # Task: Stránky modulů skládané serverem a typ obsahu strom (#194)
 
-**Stav:** částečně — kroky 1 (typ obsahu `tree`, U6) a 2 (bod rozšíření `pages`: deklarace, cfgItem `core.pages`, položka `contentPage` v navigaci, `src/Core/Page/` s kontrolou kontraktu; U1, U2) hotové 2026-12-03; zbývají kroky 3–6 (endpointy a fixtura, sdílený spouštěč akcí a `open_page`, `ContentPage.svelte`, dokumentace) — do kroku 5 stránku nejde otevřít, žádný modul ji proto zatím nedeklaruje
+**Stav:** částečně — kroky 1 (typ obsahu `tree`, U6), 2 (bod rozšíření `pages`: deklarace, cfgItem `core.pages`, položka `contentPage` v navigaci, `src/Core/Page/` s kontrolou kontraktu; U1, U2) a 3 (endpointy `GET /_ui/pages/{id}` a `…/cards/{karta}` s izolací `PageRunner`, katalog `core.system.pageTexts`, fixturní modul `test.pages`; U3, U7) hotové 2026-12-03; zbývají kroky 4–6 (sdílený spouštěč akcí a `open_page`, `ContentPage.svelte`, dokumentace) — do kroku 5 stránku nejde otevřít, žádný modul ji proto zatím nedeklaruje
 
 **Issue:** #194 (D1–D6)
 
@@ -255,7 +255,7 @@ ji jde na dev serveru zapnout.
 ## Hotovo když
 
 - [ ] modul deklaruje stránku v `pages`, je v navigaci své sekce, `adminOnly` platí
-- [ ] endpointy stránky a líného těla karty s izolací a kontrolou kontraktu
+- [x] endpointy stránky a líného těla karty s izolací a kontrolou kontraktu
 - [ ] `ContentPage.svelte` kreslí hlavičku, hlášky, akce, karty a položky; líná těla a obnova
 - [ ] akce stránky a Vieweru jdou přes sdílený spouštěč; `open_page` funguje i v detailu a stavovém řádku
 - [x] typ obsahu `tree` v detailu a formuláři (na stránce s krokem 5)

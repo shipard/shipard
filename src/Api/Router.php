@@ -190,6 +190,12 @@ class Router
 			return $this->resolveAddonsRoute($subpath, $method);
 		}
 
+		// GET /_ui/pages/{globalPageId}[/cards/{cardId}] — stránka modulu
+		// skládaná serverem a líné tělo její karty (#194 D1, D3).
+		if (str_starts_with($subpath, '/_ui/pages/')) {
+			return $this->resolvePagesRoute($subpath, $method);
+		}
+
 		// POST /_ui/record-action/{table}/{recordId}/{globalActionId} — akce
 		// záznamu s obsluhou v modulu (#172 D12).
 		if (str_starts_with($subpath, '/_ui/record-action/')) {
@@ -1481,6 +1487,39 @@ class Router
 		}
 
 		return new Route('lookup', $action, $table);
+	}
+
+	/**
+	 * Stránky modulů (#194 D1, D3):
+	 *
+	 *   GET /_ui/pages/{globalPageId}                 → show
+	 *   GET /_ui/pages/{globalPageId}/cards/{cardId}  → card
+	 *
+	 * Globální id stránky je `<id modulu>.<id>` (`economy.accounting.closing`)
+	 * a jde do `Route::$key`, id karty do `Route::$subKey`. Jen GET: stránka
+	 * čte, akce z ní jdou přes endpoint akcí záznamu.
+	 */
+	private function resolvePagesRoute(string $subpath, string $method): Route|Response
+	{
+		$parts = explode('/', substr($subpath, strlen('/_ui/pages/')));
+		$count = count($parts);
+		if (($count !== 1 && $count !== 3)
+			|| preg_match('/^[a-z][a-z0-9]*\.[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/', $parts[0]) !== 1
+		) {
+			return Response::error('NOT_FOUND', 'Not found', 404);
+		}
+		if ($count === 3
+			&& ($parts[1] !== 'cards' || preg_match(\Shipard\Core\Page\PageContract::CARD_ID_PATTERN, $parts[2]) !== 1)
+		) {
+			return Response::error('NOT_FOUND', 'Not found', 404);
+		}
+		if ($method !== 'GET') {
+			return Response::error('METHOD_NOT_ALLOWED', 'Method not allowed', 405);
+		}
+
+		return $count === 1
+			? new Route('pages', 'show', key: $parts[0])
+			: new Route('pages', 'card', key: $parts[0], subKey: $parts[2]);
 	}
 
 	/**

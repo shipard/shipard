@@ -33,6 +33,7 @@ class ReadOnlyPolicyTest extends TestCase
 			['meta', 'tables', $allow], ['meta', 'table', $allow], ['openapi', 'spec', $allow], ['dsAbout', 'about', $allow],
 			['overview', 'index', $allow],
 			['statusItems', 'index', $allow], ['statusItems', 'other', $d403],
+			['pages', 'show', $allow], ['pages', 'card', $allow], ['pages', 'other', $d403],
 			// ui / settings / dashboard
 			['ui', 'navigation', $allow],
 			['settings', 'navigation', $allow], ['settings', 'accountNavigation', $allow],

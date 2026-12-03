@@ -1,0 +1,32 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Tests\Unit\Core\Page;
+
+use Shipard\Tests\Unit\Core\Feed\TextsCatalogTestBase;
+
+/**
+ * Úplnost katalogů textů stránek modulů (#194 D5) — cfgItemy `*.pageTexts`;
+ * jádro má hlášky izolace, moduly texty svých stránek. Pravidla
+ * v {@see TextsCatalogTestBase}.
+ */
+final class PageTextsCatalogTest extends TextsCatalogTestBase
+{
+    protected static function suffix(): string
+    {
+        return '.pageTexts';
+    }
+
+    protected static function expected(): array
+    {
+        return ['core.system.pageTexts'];
+    }
+
+    protected static function sources(): array
+    {
+        return [
+            'core.system.pageTexts' => ['src/Core/Page/PageRunner.php'],
+        ];
+    }
+}
