@@ -1174,18 +1174,12 @@ class DsUpgradeCommand extends Command
             return;
         }
 
-        $file = match ($kind) {
-            'default' => 'accountChartDefault.jsonc',
-            'npo'     => 'accountChartNpo.jsonc',
-        };
-
-        $seedFile = $this->getModulePathResolver()->getPath('economy.accounting') . '/config/' . $file;
-        if (!is_file($seedFile)) {
-            $output->writeln("  <comment>[SKIP] Account chart seed file not found: {$file}</comment>");
+        // Který soubor patří kterému druhu, ví jen provisioner (#185 D90).
+        $provisioner = AccountChartProvisioner::forKind($dsConnection, $this->getModulePathResolver(), $kind);
+        if ($provisioner === null) {
+            $output->writeln("  <comment>[SKIP] Account chart seed file not found for the kind '{$kind}'.</comment>");
             return;
         }
-
-        $provisioner = new AccountChartProvisioner($dsConnection, $seedFile);
         $result = $provisioner->provision();
 
         $this->logProvisioningResult($output, 'account chart', $result['accountChart']);

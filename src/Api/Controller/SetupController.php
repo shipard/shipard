@@ -973,25 +973,20 @@ class SetupController
     {
         // Doplňuje se jen s rozhodnutým druhem a doplňováním Ano (#185 D90);
         // Ne = rozvrh vede uživatel sám, null = vráceno do nerozhodnuto.
-        $file = match (AccountChartParameters::kindToSeed($settings)) {
-            'default' => 'accountChartDefault.jsonc',
-            'npo'     => 'accountChartNpo.jsonc',
-            default   => null,
-        };
-        if ($file === null) {
+        $kind = AccountChartParameters::kindToSeed($settings);
+        if ($kind === null) {
             return [];
         }
 
-        // Stejná cesta k seed souboru jako DsUpgradeCommand::provisionAccountChart.
-        $modulePath = $this->modulePathResolver->getPath('economy.accounting');
-        $seedFile   = ($modulePath ?? '') . '/config/' . $file;
-        if ($modulePath === null || !is_file($seedFile)) {
-            ErrorLogger::error('SetupController: account chart seed file not found', ['file' => $file]);
+        // Stejná cesta k seed souboru jako ds-upgrade — drží ji provisioner.
+        $provisioner = AccountChartProvisioner::forKind($this->db, $this->modulePathResolver, $kind);
+        if ($provisioner === null) {
+            ErrorLogger::error('SetupController: account chart seed file not found', ['kind' => $kind]);
             return [$this->warnProvisionerFailed('accountChart')];
         }
 
         try {
-            (new AccountChartProvisioner($this->db, $seedFile))->provision();
+            $provisioner->provision();
         } catch (\Throwable $e) {
             ErrorLogger::error('SetupController: account chart provisioning failed', [
                 'exception' => $e::class,

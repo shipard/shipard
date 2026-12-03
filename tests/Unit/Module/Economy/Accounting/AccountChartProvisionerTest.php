@@ -6,6 +6,7 @@ namespace Shipard\Tests\Unit\Module\Economy\Accounting;
 
 use PHPUnit\Framework\TestCase;
 use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Module\Economy\Accounting\AccountChartProvisioner;
 
 class AccountChartProvisionerTest extends TestCase
@@ -21,6 +22,44 @@ class AccountChartProvisionerTest extends TestCase
     {
         if (is_file($this->seedFile)) {
             unlink($this->seedFile);
+        }
+    }
+
+    // ── seed soubor podle druhu osnovy (#185 D90) ──────────────────────────
+
+    public function testSeedFileOfBothKindsComesFromTheAccountingModule(): void
+    {
+        $modules = new ModulePathResolver([dirname(__DIR__, 5) . '/modules']);
+
+        $default = AccountChartProvisioner::seedFile($modules, 'default');
+        $npo = AccountChartProvisioner::seedFile($modules, 'npo');
+
+        $this->assertStringEndsWith('/economy/accounting/config/accountChartDefault.jsonc', (string) $default);
+        $this->assertStringEndsWith('/economy/accounting/config/accountChartNpo.jsonc', (string) $npo);
+        $this->assertInstanceOf(
+            AccountChartProvisioner::class,
+            AccountChartProvisioner::forKind($this->createMock(DataSourceConnection::class), $modules, 'npo'),
+        );
+    }
+
+    public function testUnknownKindAndMissingModuleHaveNoSeedFile(): void
+    {
+        $modules = new ModulePathResolver([dirname(__DIR__, 5) . '/modules']);
+        $db = $this->createMock(DataSourceConnection::class);
+
+        // Hodnota z doby před rozdělením už druh není.
+        $this->assertNull(AccountChartProvisioner::seedFile($modules, 'none'));
+        $this->assertNull(AccountChartProvisioner::forKind($db, $modules, 'none'));
+
+        // Kořen bez modulu economy.accounting (prázdný adresář).
+        $root = sys_get_temp_dir() . '/shpd_no_modules_' . uniqid();
+        mkdir($root);
+        try {
+            $empty = new ModulePathResolver([$root]);
+            $this->assertNull(AccountChartProvisioner::seedFile($empty, 'default'));
+            $this->assertNull(AccountChartProvisioner::forKind($db, $empty, 'default'));
+        } finally {
+            rmdir($root);
         }
     }
 

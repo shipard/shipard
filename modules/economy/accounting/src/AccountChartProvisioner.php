@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Economy\Accounting;
 
 use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Utils\JsoncParser;
 
 /**
@@ -20,14 +21,47 @@ use Shipard\Core\Utils\JsoncParser;
  * nemá závislost na pořadí kompilace. `account_level`/`g1`/`g2`/`g3` se
  * dopočítají z `number` přes `AccountDocument::deriveStructure()`.
  *
- * Volá se z `DsUpgradeCommand`. Vzor: `ItemKindsProvisioner`.
+ * Kdy se doplňuje, říkají dva parametry vrstvy C — druh osnovy a doplňování
+ * výchozí osnovy (`Core\Settings\AccountChartParameters`, #185 D90). Který
+ * soubor patří kterému druhu, ví jen {@see self::forKind()} — volá ho
+ * `DsUpgradeCommand` i `SetupController`. Vzor: `ItemKindsProvisioner`.
  */
 class AccountChartProvisioner
 {
+    public const MODULE = 'economy.accounting';
+
+    /** Seed soubor výchozí osnovy podle druhu (`economy.accountChart`). */
+    private const SEED_FILES = [
+        'default' => 'accountChartDefault.jsonc',
+        'npo'     => 'accountChartNpo.jsonc',
+    ];
+
     public function __construct(
         private readonly DataSourceConnection $db,
         private readonly string $seedFilePath,
     ) {}
+
+    /**
+     * Cesta k seed souboru výchozí osnovy daného druhu; null = neznámý
+     * druh, modul mimo kořeny, nebo soubor chybí.
+     */
+    public static function seedFile(ModulePathResolver $modules, string $kind): ?string
+    {
+        $file = self::SEED_FILES[$kind] ?? null;
+        $modulePath = $modules->getPath(self::MODULE);
+        if ($file === null || $modulePath === null) {
+            return null;
+        }
+        $path = $modulePath . '/config/' . $file;
+        return is_file($path) ? $path : null;
+    }
+
+    /** Provisioner výchozí osnovy daného druhu; null = seed soubor není ({@see self::seedFile()}). */
+    public static function forKind(DataSourceConnection $db, ModulePathResolver $modules, string $kind): ?self
+    {
+        $seedFile = self::seedFile($modules, $kind);
+        return $seedFile === null ? null : new self($db, $seedFile);
+    }
 
     /**
      * @return array{accountChart: array{created: int, existing: int}}
