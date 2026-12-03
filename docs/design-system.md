@@ -694,10 +694,14 @@ v obsahu je sdílená `Card.svelte`, mřížka karet `CardGrid.svelte` (obě
   `SectionHeading` (`title`, `headingLevel` 2–4, role a ikona podle místa
   karty níže; snippet `aside` sedí vpravo v řádku nadpisu — štítek stavu
   sekce v Přehledu firmy). Tón
-  `warning` / `danger` mění jen barvu rámečku (`--shpd-color-warning-text` /
+  `success` / `warning` / `danger` mění jen barvu rámečku
+  (`--shpd-color-success-text` / `--shpd-color-warning-text` /
   `--shpd-color-danger-text`), `info` dává tónované pozadí
   `--shpd-color-primary-soft` s rámečkem `--shpd-color-primary-soft-2`
-  (AI shrnutí). Kořen je flex sloupec: v roztaženém řádku mřížky zůstává
+  (AI shrnutí). `muted` je tlumená karta — pozadí
+  `--shpd-color-bg-secondary` a text `--shpd-color-text-secondary` pro to,
+  na co ještě nedošlo (krok stránky modulu, #194); s tónem se nekombinuje.
+  Kořen je flex sloupec: v roztaženém řádku mřížky zůstává
   obsah nahoře a patička může dostat `margin-top: auto`. Zbylé atributy
   (`data-testid`, `role`, `class` se stavovou třídou feedu) jdou na kořen;
   `as` volí značku (`section` výchozí, `div`, `article`, `li`). Vnitřní
@@ -749,7 +753,21 @@ v obsahu je sdílená `Card.svelte`, mřížka karet `CardGrid.svelte` (obě
   třída s kopií rámečku. Dnes na nich stojí Přehled firmy, feed dashboardu
   (karta feedu, AI shrnutí), čtyři karty Nastavení, strany dokladu
   v detailu i v náhledu importu, karta návrhu z pošty, karta selhání
-  a náhled v dialogu Přidat firmu z registru.
+  a náhled v dialogu Přidat firmu z registru a karty stránky modulu.
+- **Karta stránky modulu** (#194, `page/PageCard.svelte`): karty jdou pod
+  sebou na plnou šířku obsahu, ne v mřížce — stránka je postup nebo
+  přehled čtený shora dolů. Tón karty je **stav kroku** (`success` hotovo,
+  `warning` čeká na uživatele, `danger` chyba, `info` právě běží, bez tónu
+  klid), `muted` krok, na který ještě nedošlo. Hlavička karty je jeden
+  řádek: šipka rozbalení, název (heading), podtitul
+  (`--shpd-color-text-secondary`), štítky a vpravo nejvýš jedno tlačítko
+  `sm` a `KebabMenu`; celý název s šipkou je tlačítko rozbalení
+  (`aria-expanded`), fokus `--shpd-color-border-focus`. Šipka drží místo
+  i u karty bez těla, aby názvy karet stály pod sebou. Položky těla jsou
+  řádky oddělené `--shpd-color-border-subtle` — název (s odkazem jako
+  text-odkaz), štítky, doplňkový text šedě, akce vpravo; na úzké šířce se
+  řádek zalomí. Stejný stav neříká tón i štítek dvakrát jinak: štítek
+  nese slovo, tón barvu.
 
 ### Vložené panely
 
@@ -1077,8 +1095,8 @@ obsahem (`PageBanner`, D41) zanikl.
     `@container` — další breakpoint řádek nezavádí.
   - **Bublina:** klik na štítek otevře `Popover` nad řádkem — štítek, plný
     text, průběh a akce jako `Button` `secondary` `sm`; „+N“ otevře bublinu
-    se zbylými položkami. Akce jsou jen navigační druhy karet feedu
-    (`open_viewer`, `open_panel`, `open_report`). Štítky jsou dosažitelné
+    se zbylými položkami. Akce jsou jen navigační druhy
+    (`open_viewer`, `open_panel`, `open_report`, `open_page`). Štítky jsou dosažitelné
     Tabem, Esc bublinu zavře (dočasná vrstva, *Zavírání vrstev* níže).
   - **Ohlášení** (D9): skrytá oblast `role="status"` ohlásí jen položku,
     která přibyla nebo se zhoršila — ne každé obnovení a ne první

@@ -395,6 +395,7 @@ Podporované `kind` v MVP:
 | `open_viewer` | `{viewerId, recordId?, viewGroup?, filters?}` | Naviguj do daného vieweru (a předvyber záznam). Cíl patří do `target` — karta feedu čte jen `action.target`, ne klíče na úrovni akce. |
 | `open_panel` | `{panelId}` | Přepni do Nastavení a otevři panel (`navigationStore.navigateToPanel`). Používá agregovaná setup karta feedu (`ds-setup.md` D8). |
 | `open_report` | `{reportId, params?}` | Otevři report z navigace (`navigationStore.navigateToReport`); `params` = období a parametry reportu ve tvaru deep-linku (`{fiscalYear, monthFrom, monthTo, …}`). Obsluhuje karta feedu i detail upozornění; report, který uživatel v navigaci nemá, se neotevře. První uživatel: `economy.assets.journal_mismatch` → Kontrola evidence × deník za dotčený rok. |
+| `open_page` | `{pageId}` | Otevři stránku modulu z navigace (`navigationStore.navigateToPage`, #194; `pageId` = globální id `<id modulu>.<id stránky>`, `docs/modules.md` → Pole `pages`). Obsluhuje detail upozornění, stavový řádek a stránky modulů; karta feedu zatím ne. Stránka, kterou uživatel v navigaci nemá, se neotevře. |
 
 `primary: true` označuje hlavní akci — frontend ji vyrenderuje jako primary button.
 Maximálně **jedna** akce s `primary: true` per alert (validuje `AlertFinding` ctor).

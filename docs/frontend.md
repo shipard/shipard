@@ -114,6 +114,14 @@ frontend/
 │   │   │   ├── ViewerRow.svelte        # Jeden řádek seznamu (t1/t2/t3, stateStyle)
 │   │   │   ├── ViewerDetail.svelte     # Detail panel: hlavička + taby s content bloky
 │   │   │   └── ViewerToolbar.svelte    # Toolbar akcí (Přidat, Otevřít, …)
+│   │   ├── actions/
+│   │   │   ├── ActionHost.svelte       # Sdílený spouštěč akcí ze serveru — detail záznamu i stránka modulu (#194, viz Sdílený spouštěč akcí)
+│   │   │   └── actionDispatch.js       # Čisté: kterou cestou akce půjde, klíč běžící akce, výklad chyby
+│   │   ├── page/
+│   │   │   ├── ContentPage.svelte      # Stránka modulu skládaná serverem — jedna komponenta pro všechny stránky (#194, viz Stránka modulu)
+│   │   │   ├── PageCard.svelte         # Karta stránky: hlavička, rozbalení, líné tělo
+│   │   │   ├── PageItemRow.svelte      # Položka těla karty
+│   │   │   └── pageState.js            # Čisté: rozbalení, líná těla, rozdělení akcí, interval obnovy
 │   │   ├── native/
 │   │   │   ├── ReceiptPreview.svelte   # Proužek účtenky z decodeEscPos (sdílí ho i vývojářský dashboard)
 │   │   │   └── NativeMockPanel.svelte  # Pruh a panel simulace mostu (jen se simulací, dynamický import)
@@ -762,7 +770,13 @@ jako u dřívějšího prefix-groupingu — `NavTree` rozlišuje root-leaf
 (má `type`) vs skupinu (má `children`) a nemění se. Klik v sidebaru přímo
 nahradí obsah hlavní oblasti. `navigation.svelte.js` spravuje jedinou aktivní
 položku (`activeItem`). `ContentArea` renderuje obsah podle typu (`table` →
-`TableBrowser`, `viewer` → `Viewer`).
+`TableBrowser`, `viewer` → `Viewer`, `contentPage` → `ContentPage`).
+
+**Stránka modulu** (#194): modul s polem `pages` přidá do své sekce (nebo
+mezi položky `_top`) položku `{"id": "page:<globální id>", "label": "…",
+"type": "contentPage", "pageId": "<globální id>", "icon": "…"}`, řazenou
+mezi viewery podle `navOrder`; stránku `adminOnly` ne-správce nedostane.
+Viz Stránka modulu níže.
 
 ### Sidebar — badge stavů sekcí
 
@@ -839,8 +853,10 @@ patří: `docs/design-system.md` §8 → Hlášky a pruhy.
   `ui/StatusChip.svelte` (štítek = tlačítko s bublinou; sdílený i pro
   miniaplikace), `ui/StatusItemDetails.svelte` (obsah bubliny — sdílí ho
   štítek, „+N“ i seznam na telefonu). Akce bubliny provádí
-  `utils/navActions.js` → `runNavAction()` — tři navigační druhy karet
-  feedu jako holá volání `navigationStore`.
+  `utils/navActions.js` → `runNavAction()` — navigační druhy
+  (`open_viewer`, `open_panel`, `open_report`, `open_page`) jako holá
+  volání `navigationStore`; překlad akce na volání je čistá `navCall()`
+  (`utils/navActionCall.js`), sdílená se spouštěčem akcí.
 - **Fixní vrstvy:** `AppShell` nastaví na `<html>` vlastnost
   `--shpd-statusbar-offset` (výška řádku, jen když ho kreslí; výchozí
   hodnota tokenu je nula). `ChatPanel` a `ViewerDetailDrawer` podle ní
@@ -1524,6 +1540,10 @@ tlačítek nad taby (vzor `AlertsViewer::buildDetailActions`):
   (viewer případů → „Pohyby případu" otevře pohyby s chipem saldokonta,
   obdobím případu a filtry partner / VS / SS).
 
+- `kind: "open_page"` — přechod na stránku modulu (`target.pageId`,
+  #194); stejně jako `open_panel`, `open_report` a `open_detail` ho
+  provede sdílený spouštěč akcí (níže).
+
 - `kind: "record_action"` — **akce záznamu s obsluhou v modulu** (#172
   D12–D14; deklarace `recordActions` v `module.jsonc`, viz
   [modules.md](modules.md) kap. 5). Jedna obecná obsluha pro všechny akce
@@ -1556,9 +1576,11 @@ tlačítek nad taby (vzor `AlertsViewer::buildDetailActions`):
   z `available()` / `describe()` i popis mimo kontrakt = záznam v logu
   a vynechaná akce, detail se vykreslí (D19).
 
-  **Frontend.** `Viewer.svelte::handleDetailAction` má pro `record_action`
-  jednu větev — stejnou pro detail v panelu, v draweru i na telefonu
-  (read-only `ViewerDetailModal` akce nemá):
+  **Frontend.** Akci provádí sdílený spouštěč akcí
+  `components/actions/ActionHost.svelte` (níže), kterému
+  `Viewer.svelte::handleDetailAction` předá každou akci, již sám nezná —
+  stejná cesta pro detail v panelu, v draweru i na telefonu (read-only
+  `ViewerDetailModal` akce nemá) a pro stránku modulu:
   - s `dialog` otevře `viewer/RecordActionDialog.svelte` (nad `Modal`
     a vstupy z `components/ui/`: `password` s `autocomplete="new-password"`,
     `datetime` jako `Input type="datetime-local"`, `file` jako nativní
@@ -1590,6 +1612,97 @@ tlačítek nad taby (vzor `AlertsViewer::buildDetailActions`):
   detail. Obecné texty dialogu a kódy chyb polí jsou v `i18n/cs.js` /
   `en.js` (`recordAction.*`, `error.RECORD_ACTION_*`); texty akce posílá
   modul.
+
+### Sdílený spouštěč akcí
+
+Akce, které posílá server, provádí **jedna obsluha** pro detail záznamu
+(`Viewer.svelte`) i stránku modulu (`ContentPage.svelte`) —
+`components/actions/ActionHost.svelte` (#194 D4). Hostitel drží instanci
+(`bind:this`) a volá `run(action)`; `false` = spouštěč akci nezná
+a hostitel ji řeší sám (pevná id detailu, `open_form`, `select_row`).
+
+| `kind` | Co spouštěč udělá |
+|--------|-------------------|
+| `open_viewer`, `open_panel`, `open_report`, `open_page` | navigace — `utils/navActions.js` → `runNavAction()` |
+| `open_detail` | read-only náhled záznamu v `ViewerDetailModal` nad hostitelem (`target {viewerId, recordId, tabId?}`) |
+| `record_action` | akce záznamu z modulu: s `dialog` `RecordActionDialog`, s `confirm` `ConfirmDialog`, jinak rovnou volání |
+
+- **Kterou cestou akce půjde**, říká čistá `actionHandler()`
+  v `components/actions/actionDispatch.js`; tamtéž `actionKey()` (klíč
+  běžící akce `id|klíč=hodnota…` z primitivních hodnot cíle — tatáž akce
+  u víc záznamů na jedné stránce), `detailTarget()` a `actionFailure()`
+  (chyba → texty + příznak „pro záznam už neplatí“). Testy
+  `tests/Unit/actionDispatch.test.mjs`.
+- **Navigační druhy** překládá čistá `navCall()` v `utils/navActionCall.js`
+  na volání `navigationStore` (`NAV_ACTION_KINDS`): `open_viewer` čte cíl
+  z `target` i z plochých polí akce (akce detailu je nesou naplocho),
+  `open_page` volá `navigateToPage(pageId)` — položku `page:<pageId>` hledá
+  v navigačním stromu, takže stránka, kterou uživatel v navigaci nemá, se
+  neotevře (`false`). Stejnou funkcí jdou akce stavového řádku.
+- **Stav běžící akce:** prop `busyActionId` (bindable) nese klíč právě
+  volané akce — hostitel jím blokuje tlačítko a dokud něco běží, další
+  akce záznamu se nespustí. Klíč dává `keyOf` (výchozí `action.id`,
+  stránka modulu `actionKey`).
+- **Po akci:** oznámení (`noticeStore`), `onChanged()` — hostitel načte
+  svůj pohled znovu — a obnova stavového řádku
+  (`applyActionResult()`). Chyba mimo 422 → `alert(translateError(...))`;
+  u `RECORD_ACTION_NOT_AVAILABLE`, `RECORD_ACTION_NOT_FOUND`
+  a `RECORD_NOT_FOUND` se navíc zavře dialog a volá `onChanged()`.
+
+**Nový druh akce patří sem**, ne do hostitele — detail i stránka ho pak
+umí oba.
+
+### Stránka modulu (`ContentPage`)
+
+Stránku, kterou modul deklaruje polem `pages` ([modules.md](modules.md)
+kap. 5 → Pole `pages`, #194), kreslí **jedna komponenta pro všechny
+stránky** — `components/page/ContentPage.svelte`. Modul k ní nedodává
+komponentu, endpoint ani texty do slovníku frontendu; co na stránce je,
+říká odpověď serveru.
+
+- **Navigace:** položka stromu `{id: "page:<pageId>", type: "contentPage",
+  pageId, label, icon?}`; `ContentArea` ji kreslí větví `contentPage`
+  s `{#key activeItem.pageId}` (přechod mezi dvěma stránkami komponentu
+  založí znovu).
+- **Data:** `api/pages.js` — `fetchPage(pageId)` (`GET /_ui/pages/{id}`)
+  a `fetchPageCard(pageId, cardId)` (`GET …/cards/{karta}`); tvar
+  odpovědí [rest-api.md](rest-api.md).
+- **Rozložení:** `PageHeader` (titulek; vpravo první akce stránky jako
+  tlačítko, ostatní v `KebabMenu`), řádek s podtitulkem a štítky, hlášky
+  (`ContentBlock` nad bloky `notice`) a karty pod sebou na plnou šířku.
+  Stránka bez karet a hlášek ukáže `page.empty`.
+- **Karta** `page/PageCard.svelte` nad sdílenou `ui/Card` (tón → barva
+  rámečku, `muted` = tlumená karta bez akcí): hlavička je tlačítko
+  s `aria-expanded` — název, podtitul, štítky, vpravo hlavní akce
+  a `KebabMenu`; tělo = položky (`page/PageItemRow.svelte`: název —
+  s `link` jako odkaz —, štítky, `meta`, akce vpravo, obsah pod řádkem)
+  a pod nimi blok obsahu (`content/ContentBlock.svelte`, tytéž bloky jako
+  v detailu a formuláři včetně `tree`). Karta bez těla se nerozbaluje.
+- **Rozbalení:** výchozí stav dává `card.open`, volba uživatele má
+  přednost a přežije obnovu stránky i akci (mapa `userOpen`; volby
+  zmizelých karet se zahodí). **Líné tělo** (`lazy: true`) se načte, až je
+  karta rozbalená, a po každém novém načtení stránky znovu; chyba těla je
+  hláška v kartě s tlačítkem Zkusit znovu, zbytek stránky zůstává.
+- **Akce** provádí sdílený spouštěč (výše) — `keyOf={actionKey}`,
+  `onChanged` = nové načtení stránky. Akci, kterou spouštěč nezná,
+  stránka ignoruje (`console.warn`).
+- **Obnova:** `refreshSeconds` z odpovědi naplánuje další načtení
+  (`setTimeout`, nejméně 1 s; skrytá záložka prohlížeče nenačítá).
+  Selhání **prvního** načtení = hláška `danger` s tlačítkem Zkusit znovu;
+  selhání obnovy nechá obsah na místě, ukáže varování `page.refreshFailed`
+  a zkusí to znovu v dosavadním intervalu.
+- **Čisté funkce** `page/pageState.js` (`isExpandable`, `isOpen`,
+  `toggleOpen`, `mergeOpenState`, `cardsToLoad`, `splitActions`,
+  `cardTone`, `refreshDelayMs`) — testy `tests/Unit/pageState.test.mjs`.
+- **Texty:** stránka posílá vše přeložené; slovník frontendu má jen obecné
+  `page.*` (načítání, prázdná stránka a karta, chyby, Zkusit znovu)
+  a `error.PAGE_NOT_FOUND` / `error.PAGE_CARD_NOT_FOUND`.
+- **`data-testid`:** `content-page` (atribut `data-page-id`),
+  `page-main-action`, `page-menu`, `page-card` (`data-card-id`,
+  `data-open`), `page-card-toggle`, `page-card-body`, `page-item`
+  (`data-item-id`).
+- **Telefon:** hlavička karty i řádek položky se zalamují (akce pod
+  název), žádný zvláštní režim.
 
 ### Registrace vieweru
 
@@ -1698,6 +1811,8 @@ rovnou nad dashboardem a po close refetchují **jen pokud došlo k save**
 | `GET /_ui/viewer/{id}/meta` | Metadata vieweru (name, table, filters, toolbar, viewGroups, bottomTabs) |
 | `GET /_ui/viewer/{id}/rows` | Záznamy vieweru (page, search, filter) |
 | `GET /_ui/viewer/{id}/detail/{recordId}` | Detail panel záznamu (tabs) |
+| `GET /_ui/pages/{id}` | Stránka modulu skládaná serverem — hlavička, hlášky, akce a karty (#194, viz Stránka modulu) |
+| `GET /_ui/pages/{id}/cards/{cardId}` | Líné tělo karty stránky modulu |
 
 ### Budoucí
 

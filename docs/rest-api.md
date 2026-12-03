@@ -199,6 +199,8 @@ http://{ip-adresa}/{ds-id}/api/v1/{tabulka}
 | `POST` | `/api/v1/_accounting/reaccount` | Přeúčtování dokladu ve stavu 40 (auth) |
 | `POST` | `/api/v1/_docs/corrective` | Vystavit opravný doklad k potvrzené faktuře vydané — založí koncept (auth) |
 | `POST` | `/api/v1/_ui/record-action/{table}/{id}/{akce}` | Provést akci záznamu z modulu (`recordActions`, #172) — JSON nebo multipart (auth) |
+| `GET` | `/api/v1/_ui/pages/{id}` | Stránka modulu skládaná serverem (`pages`, #194) — hlavička, hlášky, akce a karty (auth) |
+| `GET` | `/api/v1/_ui/pages/{id}/cards/{karta}` | Líné tělo karty stránky modulu (auth) |
 | `GET` | `/api/v1/_ui/addons` | Doplňky zdroje dat se stavem, běžící změna a historie (#178) — jen admin |
 | `GET` | `/api/v1/_ui/addons/{id}/disable-check` | Nálezy kontrol před vypnutím doplňku a jejich otisk — jen admin |
 | `POST` | `/api/v1/_ui/addons/{id}/enable` | Zapnout doplněk na pozadí (202) — jen admin |
@@ -221,11 +223,63 @@ zdroji dat jen ke čtení. Sbírá poskytovatele aktivních modulů
 poskytovatel). Odpověď `{"items": [{id, group, tone, icon, label, text,
 order, actions, progress}]}` — `label`, `text` a popisky akcí už v jazyce
 požadavku, `actions` jen navigační druhy (`open_viewer`, `open_panel`,
-`open_report`), `progress` je `{done, total}` nebo `null`; klidný stav =
+`open_report`, `open_page`), `progress` je `{done, total}` nebo `null`; klidný stav =
 `{"items": []}`. Řazení dělá klient. Veřejné `/_app/info` nese hodnoty
 `dsState`, `cronEnabled`, `realCopy` a `mailSafety.mode` dál beze změny
 (přihlašovací a stavová obrazovka). Kontrakt položky
 [docs/modules.md](modules.md) → Pole `statusItems`.
+
+**`GET /_ui/pages/{globalPageId}`** — stránka modulu skládaná serverem
+(`pages` v `module.jsonc`, #194 D1–D5; `PagesController`). Jeden endpoint
+pro všechny stránky všech modulů; `globalPageId` je `<id modulu>.<id
+stránky>`, jak ho nese položka navigace (`pageId`). Jen přihlášený
+uživatel, povolené i ve zdroji dat jen ke čtení (stránka jen čte — co mění
+data, je akce záznamu přes `POST /_ui/record-action/…`).
+
+```json
+{"title": "Uzávěrka roku", "subtitle": "2026",
+ "badges": [{"label": "Otevřeno", "style": "warning"}],
+ "actions": [{"id": "…", "kind": "record_action", "label": "…", "target": {"table": "…", "recordId": 1}}],
+ "notices": [{"type": "notice", "tone": "info", "text": "…"}],
+ "cards": [
+   {"id": "inventory", "title": "Inventarizace", "subtitle": "12 účtů",
+    "badges": [], "tone": "warning", "muted": false, "open": true,
+    "action": null, "actions": [], "lazy": false,
+    "items": [{"id": "receivables", "title": "Pohledávky",
+               "link": {"id": "open", "kind": "open_viewer", "target": {"viewerId": "economy.accbal.cases"}},
+               "meta": "3 ke kontrole", "badges": [], "action": null, "actions": [], "content": null}],
+    "content": null},
+   {"id": "journal", "title": "Deník", "subtitle": null, "badges": [], "tone": "neutral",
+    "muted": false, "open": false, "action": null, "actions": [], "lazy": true}
+ ],
+ "refreshSeconds": null}
+```
+
+Všechny texty jsou už v jazyce požadavku. `tone` karty je `neutral` /
+`info` / `success` / `warning` / `danger`; karta s `lazy: true` klíče
+`items` a `content` nenese. Akce jsou druhů `record_action`,
+`open_viewer`, `open_detail`, `open_page` (odkaz položky `link` jen
+navigační a bez `label`), `content` je blok sdílených typů obsahu detailu.
+`refreshSeconds` (kladné číslo, nebo `null`) říká klientovi, za kolik
+sekund má stránku načíst znovu. Kontrakt po klíčích:
+[docs/modules.md](modules.md) → Pole `pages`.
+
+**`GET /_ui/pages/{globalPageId}/cards/{cardId}`** — tělo karty načítané
+líně (`lazy: true`): `{"items": [ … ], "content": { … } | null}` ve
+stejném tvaru jako u karty s tělem.
+
+| Stav | Kód | Kdy |
+|------|-----|-----|
+| 401 | `UNAUTHORIZED` | bez přihlášení |
+| 404 | `PAGE_NOT_FOUND` | stránku žádný aktivní modul zdroje dat nedeklaruje (i vypnutý modul) |
+| 403 | `FORBIDDEN` | stránka `adminOnly` pro ne-správce |
+| 404 | `PAGE_CARD_NOT_FOUND` | stránka kartu s tímto id nemá (jen `…/cards/…`) |
+
+**Selhání třídy stránky není chyba odpovědi** (izolace, D5): výjimka při
+skládání, chybějící třída i stránka mimo kontrakt se zapíšou do logu
+a odpověď je `200` — u stránky titulek z deklarace a jediná hláška
+`danger` bez karet, u těla karty `items: []` a `content` s hláškou
+`danger`. Podrobnosti chyby v odpovědi nejsou.
 
 **`POST /_accounting/reaccount`** — body `{"docId": N}`. Znovu spustí
 `AccountingEngine` pro doklad ve stavu 40 (po opravě účtového rozvrhu /

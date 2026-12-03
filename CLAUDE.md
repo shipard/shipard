@@ -32,7 +32,7 @@ správce do `docs/operations/`; specifikace zůstávají v kořeni `docs/`.
 | `docs/help-authoring.md` | **Uživatelská dokumentace** v `help/` — žánrová hranice proti `docs/`, front matter stránky, šablona, generovaný rozcestník. Přečti před psaním čehokoli do `help/` |
 | `docs/services.md` | **Standard samostatných komponent** — pravidla pro repozitáře mimo `shpd` (`mail-router`, generátor videa, vendorovaná infra, klientská aplikace `shipard-app` — kap. 11a, #177 D30; `ai-analyzer` zrušen #85 D24). Přečti před prací v kterémkoli z nich a před zavedením nové komponenty |
 | `docs/architecture.md` | Mapa tříd, vrstvy, závislosti, tok dat — přečti pokud potřebuješ pochopit jak komponenty spolupracují |
-| `docs/modules.md` | Modulový systém — druhy modulů (jádro / doplněk / privátní), struktura modulů, závislosti, JSONC formát, vícejazyčnost (i18n), kompilace konfigurace, sekce `server.json` z modulů (`serverConfig`, kap. 5), kontroly před vypnutím modulu (`disableChecks`, kap. 5), položky stavového řádku z modulů (`statusItems`, kap. 5, #128), doplňky, `ds-module` a stránka Doplňky se zámkem upgradu a evidencí změn (§9), CLI příkaz `ds-upgrade`; přehled modulů po druzích je v generovaném `modules/README.md` |
+| `docs/modules.md` | Modulový systém — druhy modulů (jádro / doplněk / privátní), struktura modulů, závislosti, JSONC formát, vícejazyčnost (i18n), kompilace konfigurace, sekce `server.json` z modulů (`serverConfig`, kap. 5), kontroly před vypnutím modulu (`disableChecks`, kap. 5), položky stavového řádku z modulů (`statusItems`, kap. 5, #128), stránky modulů skládané serverem (`pages`, kap. 5, #194), doplňky, `ds-module` a stránka Doplňky se zámkem upgradu a evidencí změn (§9), CLI příkaz `ds-upgrade`; přehled modulů po druzích je v generovaném `modules/README.md` |
 | `docs/table-definitions.md` | Formát definice databázových tabulek — datové typy, sloupce, indexy, extensions, validace, bezpečné změny; **přirozený klíč záznamu** `exchangeKey` + `exchangeLookupColumns` (§ 4, #166 D8); **původ záznamu** `source_kind` + `source_ref` (§ 9, #185 D70 — kontrakt `Core\Database\RecordLineage`, hlídá `RecordLineageContractTest`) |
 | `docs/document-system.md` | Dokumentový systém — Document třídy, hooky, validace, TableGateway, child tabulky, DocumentRegistry, **zámek záznamu** (`documentLockProviders`, §16), kdo plní `created_by` a **autor dokladu** (`DocAuthorResolver`, §13) |
 | `docs/alerts.md` | Systém upozornění — JSONC `alertChecks`, PHP `AlertCheck`, `AlertReconciler`, snooze/dismiss, CLI `alerts-run`; `AlertCheck` dostává volitelný 4. parametr `?DataSourceConfig` (země zdroje dat pro `world.<země>.*`, #121 task B) |
@@ -279,8 +279,9 @@ smí názvy nést — tam jsou potřeba k práci.
   `Core\RecordAction\RecordAction` (`available` / `describe` / `execute`).
   Jádro má jeden endpoint `POST /_ui/record-action/{table}/{id}/{akce}`
   (JSON nebo multipart; chyby polí 422 `RECORD_ACTION_INVALID`
-  s `details[]`), jednu větev `kind: "record_action"` ve `Viewer.svelte`
-  a jeden dialog `RecordActionDialog.svelte`. Pole dialogu jen továrnami
+  s `details[]`), jednu obsluhu `kind: "record_action"` ve sdíleném
+  spouštěči akcí (`components/actions/ActionHost.svelte`, #194 — detail
+  záznamu i stránka modulu) a jeden dialog `RecordActionDialog.svelte`. Pole dialogu jen továrnami
   `RecordActionField` (text, textarea, password, number, date, datetime,
   checkbox, select, file, notice); heslo a soubor jdou jen do `execute()`,
   nelogují se a nevracejí. Akce dostává **holý řádek tabulky** (v detailu
@@ -296,6 +297,37 @@ smí názvy nést — tam jsou potřeba k práci.
   `economy.periodicInvoicing`, deklarace u zdroje). Kontext akce nese
   nepovinně i `documents` / `tables` / `dispatcher` pro akce, které
   zakládají doklady (jen při provedení, ne při vykreslení detailu; #175 U3)
+- **Stránky modulů skládané serverem** (#194 D1–D6,
+  `tasks/content-pages.md`): **nová stránka = deklarace + třída v PHP** —
+  žádná komponenta frontendu, endpoint ani texty v i18n frontendu na míru
+  modulu. Modul ji deklaruje polem `pages` (`{id, name, icon?, navSection,
+  navOrder?, adminOnly?, class}`, globální id `<id modulu>.<id>`, cfgItem
+  `core.pages`) a třídou s rozhraním `Core\Page\ContentPage`
+  (`build(PageContext): PageResult`, `cardBody()` pro líné tělo karty).
+  Stránka má hlavičku, hlášky, akce a karty (`PageCard`: tón, `muted`,
+  `open`, tělo nebo `lazy`) s položkami (`PageItem`); obsah jen ze
+  sdílených typů `DetailContent::SHARED_TYPES` — mezi nimi nově strom jen
+  pro čtení `tree` (`TreeContent::block()`, `docs/viewer-tree.md` § 5.5).
+  **Stránka jen čte**: co se má stát, je akce (`record_action` z
+  `PageContext::recordActions()`, `open_viewer`, `open_detail`,
+  `open_page`), kterou provede **sdílený spouštěč akcí**
+  `components/actions/ActionHost.svelte` — společný s detailem záznamu;
+  nový druh akce patří do něj, ne do `Viewer.svelte` ani do stránky.
+  Navigační druh `open_page` (`{pageId}`) umí i detail a stavový řádek.
+  Co třída vrátí, hlídá `PageContract` (porušení = výjimka s cestou)
+  a **izoluje `PageRunner`**: výjimka, chybějící třída i stránka mimo
+  kontrakt = log a 200 s hláškou `danger` místo stránky nebo těla karty —
+  třída stránky chybu databáze nechytá. Jádro má dva endpointy
+  (`GET /_ui/pages/{id}`, `…/cards/{karta}`; 404 `PAGE_NOT_FOUND` i pro
+  vypnutý modul, `adminOnly` 403 — v navigaci je to jen úklid; v
+  `ReadOnlyPolicy` povolené) a jednu komponentu
+  `components/page/ContentPage.svelte` (rozbalení drží klient,
+  `refreshSeconds` = samoobnova). Texty stránky posílá server z katalogu
+  modulu (`PageContext::texts()` = `FeedTexts`). Fixtura
+  `tests/Fixtures/modules/test/pages`; první skutečná stránka je
+  `tasks/import-conversion-page.md`. Viz `docs/modules.md` kap. 5 → Pole
+  `pages`, `docs/rest-api.md`, `docs/frontend.md` → Stránka modulu /
+  Sdílený spouštěč akcí
 - **Výchozí data modulu** (#174 D28): seedové záznamy, bez kterých modul
   nejde používat (druhy číselníku), zakládá modul sám — pole `provisioners`
   v `module.jsonc` (`{class, order?}`) a třída s rozhraním

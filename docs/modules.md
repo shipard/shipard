@@ -469,6 +469,7 @@ ID modulu přímo odpovídá cestě v souborovém systému:
 | `formTabs` | object[] | Ne | Ne | Záložka formuláře cizí tabulky (#172 D17, viz níže): `{table, class, order?}`, třída dědí `Shipard\Core\Form\ModuleFormTab` |
 | `rowDecorators` | object[] | Ne | Ne | Štítky řádku seznamu a stromu cizí tabulky (#172 D18, #187, viz níže): `{table, class, order?}`, třída implementuje `Shipard\Core\Viewer\RowDecorator` |
 | `recordActions` | object[] | Ne | Ne | Akce záznamu s obsluhou v modulu (#172 D12–D15, viz níže): `{id, table, class, admin?, order?}`, třída implementuje `Shipard\Core\RecordAction\RecordAction` |
+| `pages` | object[] | Ne | Ano (`name`) | Stránky modulu skládané serverem (#194 D1–D5, viz níže): `{id, name, icon?, navSection, navOrder?, adminOnly?, class}`, třída implementuje `Shipard\Core\Page\ContentPage`. `ConfigCompiler` je skládá do cfgItem `core.pages` (klíč = globální id `<id modulu>.<id>`) |
 | `provisioners` | object[] | Ne | Ne | Výchozí data modulu zakládaná v `ds-upgrade` (#174 D28, viz níže): `{class, order?}`, třída implementuje `Shipard\Core\Module\ModuleProvisioner` |
 | `disableChecks` | object[] | Ne | Ne | Kontroly před vypnutím modulu (#178 D10, viz níže): `{class, order?}`, třída implementuje `Shipard\Core\Module\ModuleDisableCheck` |
 
@@ -759,6 +760,173 @@ záznam, výsledek; hodnoty polí nikdy.
 Endpoint a tvar chyb: [rest-api.md](rest-api.md) → `POST
 /_ui/record-action/…`; detail a frontend: [frontend.md](frontend.md) → Akce
 detailu.
+
+### Pole `pages`
+
+**Stránky modulu skládané serverem** (#194 D1–D5, `tasks/content-pages.md`):
+modul dodá stránku jen třídou v PHP — jádro ji zařadí do hlavní navigace,
+vystaví endpoint a nakreslí ji jednou obecnou komponentou. Stránka má
+hlavičku, hlášky, akce a karty na plnou šířku s položkami; obsah je ze
+sdílených typů obsahu detailu. **Nová stránka = deklarace + třída** —
+žádná komponenta frontendu, žádný endpoint ani texty v i18n frontendu na
+míru modulu. Stránka je přehled a rozcestník (stav, kroky, co čeká), ne
+agenda nad tabulkou (viewer), formulář ani stránka vlastností
+(`settingsPages`).
+
+```jsonc
+"pages": [
+    {
+        "id": "closing",
+        "name": "Year-end closing", "name:cs": "Uzávěrka roku", "name:en": "Year-end closing",
+        "icon": "list-check",
+        "navSection": "accounting", "navOrder": 300,
+        "adminOnly": true,
+        "class": "Shipard\\Module\\Economy\\Accounting\\Page\\ClosingPage"
+    }
+]
+```
+
+| Klíč | Povinný | Význam |
+|------|---------|--------|
+| `id` | ano | `[a-z][a-zA-Z0-9]*`, jedinečné v modulu; **globální id** stránky je `<id modulu>.<id>` (`economy.accounting.closing`) |
+| `name` | ano | název v navigaci (vícejazyčný — `name:cs`, `name:en`, …) |
+| `icon` | ne | klíč ikony z registru frontendu (`[a-z][a-z0-9-]*`) |
+| `navSection` | ano | sekce hlavní navigace, nebo `_top` (položka nad sekcemi) |
+| `navOrder` | ne | pořadí v sekci, výchozí 1000 |
+| `adminOnly` | ne | stránka jen pro správce (výchozí `false`) |
+| `class` | ano | FQCN třídy s rozhraním `Shipard\Core\Page\ContentPage`, konstruktor bez argumentů |
+
+Neznámý klíč deklarace je chyba načtení modulu (`ModuleDefinition`).
+`ConfigCompiler` deklarace aktivních modulů složí do cfgItem `core.pages`
+(klíč = globální id, hodnota `name`, `icon`, `navSection`, `navOrder`,
+`adminOnly`, `class`, `module`; duplicitní id i rezervovaný cfgItem = chyba
+kompilace) — po přidání stránky je potřeba `ds-upgrade`. Čte ho jen
+`PageRegistry::fromConfig()`.
+
+**Navigace.** `NavigationController` přidá stránku do její sekce jako
+položku `{id: "page:<globální id>", label, type: "contentPage", pageId,
+icon?}` a řadí ji mezi viewery podle `navOrder`. Stránku `adminOnly`
+ne-správce v navigaci nemá — to je úklid, bariéra je v endpointu (403).
+Stránka modulu, který ve zdroji dat není zapnutý, neexistuje (404).
+
+**Třída stránky** (`src/Core/Page/`) jen čte a skládá hodnotové objekty:
+
+```php
+final class ClosingPage implements ContentPage
+{
+    public function build(PageContext $ctx): PageResult
+    {
+        $texts = $ctx->texts('economy.accounting.pageTexts');
+
+        return new PageResult(
+            title: $texts->t('closing.title', 'Year-end closing'),
+            subtitle: '2026',
+            badges: [['label' => $texts->t('closing.open', 'Open'), 'style' => 'warning']],
+            notices: [['type' => 'notice', 'tone' => 'info', 'text' => $texts->t('closing.hint', 'Close the steps in order.')]],
+            cards: [
+                new PageCard(
+                    id: 'inventory',
+                    title: $texts->t('closing.inventory', 'Inventory'),
+                    subtitle: $texts->t('closing.inventoryCount', '{n, plural, one {# account} other {# accounts}}', ['n' => 12]),
+                    tone: PageCard::TONE_WARNING,
+                    open: true,
+                    body: new PageCardBody(items: [
+                        new PageItem(
+                            id: 'receivables',
+                            title: $texts->t('closing.receivables', 'Receivables'),
+                            link: ['id' => 'open', 'kind' => 'open_viewer', 'target' => ['viewerId' => 'economy.accbal.cases']],
+                            meta: $texts->t('closing.toCheck', '{n} to check', ['n' => 3]),
+                        ),
+                    ]),
+                ),
+                new PageCard(id: 'journal', title: $texts->t('closing.journal', 'Journal'), lazy: true),
+            ],
+        );
+    }
+
+    public function cardBody(PageContext $ctx, string $cardId): ?PageCardBody
+    {
+        return $cardId === 'journal' ? new PageCardBody(content: $this->journalTree($ctx)) : null;
+    }
+}
+```
+
+- **`PageContext`** nese globální id stránky, připojení, konfiguraci
+  v jazyce požadavku, definice tabulek zdroje dat (`hasTable()`),
+  konfiguraci zdroje dat a serveru a uživatele (`userId`, `isAdmin`).
+  `texts(<cfgItem>)` dává katalog textů modulu (`FeedTexts` — ICU vzory,
+  anglický fallback v PHP shodný s holým polem katalogu; texty stránky
+  posílá server už přeložené). `recordActions(tabulka, řádek, id)` vrací
+  akce záznamu z modulů dostupné uživateli pro daný záznam — tytéž
+  položky, které dostává detail (`RecordActions::forDetail()`); stránka si
+  z nich vybere podle `id` a rozdá je hlavičce, kartám a položkám.
+- **`PageResult`** — `title` (povinný), `subtitle`, `badges` (`{label,
+  style}`), `actions` (akce hlavičky: první je tlačítko, ostatní menu),
+  `notices` (bloky `notice` s tónem `info` / `success` / `warning` /
+  `danger`), `cards`, `refreshSeconds` (kladné číslo = stránka se sama
+  obnovuje, viz níže).
+- **`PageCard`** — `id` (jedinečné na stránce, `[A-Za-z0-9][A-Za-z0-9._-]*`
+  do 80 znaků — jde do adresy líného těla), `title`, `subtitle`, `badges`,
+  `tone` (`neutral` / `info` / `success` / `warning` / `danger` = barva
+  rámečku), `muted` (tlumená karta — krok, na který ještě nedošlo; akce
+  se na ní nekreslí), `open` (výchozí rozbalení), `action` (tlačítko
+  v hlavičce karty), `actions` (menu) a tělo: buď `body`, nebo
+  `lazy: true` — obojí najednou je chyba kontraktu.
+- **`PageCardBody`** — `items` a pod nimi `content` (jeden blok obsahu;
+  víc bloků = `composite`).
+- **`PageItem`** — `id` (jedinečné v těle), `title`, `link` (akce
+  navigace, kterou spustí klik na název; bez popisku), `meta` (doplňkový
+  text — počty, datum), `badges`, `action`, `actions`, `content` (blok pod
+  řádkem).
+
+**Obsah** (`content` těla i položky) je jen ze sdílených typů obsahu
+`DetailContent::SHARED_TYPES` — tytéž bloky jako rozšíření detailu
+a prvek `content` formuláře (`docs/frontend.md` → Formát detail panelu),
+včetně stromu jen pro čtení `tree` (`TreeContent::block()`,
+`docs/viewer-tree.md` § 5.5). HTML ani typy vázané na viewer stránka
+neposílá.
+
+**Akce** stránky jsou čtyř druhů (`PageContract::ACTION_KINDS`), každá
+`{id, kind, label, target, …}`:
+
+| `kind` | `target` | Význam |
+|--------|----------|--------|
+| `record_action` | `{table, recordId}` | akce záznamu z modulu (`recordActions` výše) — položka z `PageContext::recordActions()` včetně `confirm` / `dialog` |
+| `open_viewer` | `{viewerId, recordId?, viewGroup?, filters?}` | přechod do vieweru |
+| `open_detail` | `{viewerId, recordId, tabId?}` | detail záznamu v okně nad stránkou, jen ke čtení |
+| `open_page` | `{pageId}` | přechod na jinou stránku modulu (globální id) |
+
+Stránka **sama nic neprovádí** — co se má stát, je akce záznamu, a tu
+provede sdílený spouštěč akcí frontendu stejnou cestou jako v detailu
+(`POST /_ui/record-action/…`); po úspěchu se stránka načte znovu. Odkaz
+položky (`link`) smí být jen navigace (`open_viewer`, `open_detail`,
+`open_page`). `open_page` umí i detail záznamu a stavový řádek.
+
+**Líné tělo karty** (D3): karta s `lazy: true` tělo v `build()` nenese;
+frontend si ho vyžádá, až je karta rozbalená, voláním `cardBody()`. `null`
+= stránka takovou kartu nemá (404 `PAGE_CARD_NOT_FOUND`). Patří sem
+drahý obsah (strom, dlouhá tabulka), který většina návštěv nepotřebuje.
+
+**Obnova** (`refreshSeconds`): stránka, která ukazuje běžící práci, řekne
+frontendu, za kolik sekund se má načíst znovu; bez hodnoty se neobnovuje.
+Co uživatel rozbalil, zůstává rozbalené.
+
+**Kontrakt a izolace** (D5). Co třída vrátí, projde před odesláním
+`PageContract` — obsah mimo sdílené typy, akce jiného druhu nebo bez
+cíle, štítek bez `label` / `style`, duplicitní id karty nebo položky
+a líná karta s tělem jsou `UnexpectedValueException` s cestou k místu
+(`cards[1].items[0].content`); nic se neopravuje ani tiše nezahazuje.
+Výjimku třídy — z `build()`, z `cardBody()`, z konstruktoru i z kontroly
+kontraktu, stejně jako chybějící třídu — zachytí `PageRunner`: zapíše ji
+do logu a místo stránky pošle titulek z deklarace s jednou hláškou
+`danger`, místo těla karty tělo s jednou hláškou (texty jádra
+`core.system.pageTexts`). Odpověď je 200 a zbytek aplikace běží dál;
+třída stránky proto chybu databáze nechytá a nezakrývá.
+
+Vzor a fixtura pro testy: `tests/Fixtures/modules/test/pages` (stránka se
+vším, co kontrakt umí, a stránky, na kterých se zkouší izolace). Endpointy:
+[rest-api.md](rest-api.md) → `GET /_ui/pages/…`; komponenta a spouštěč
+akcí: [frontend.md](frontend.md) → Stránka modulu, Sdílený spouštěč akcí.
 
 ### Pole `sendPurposes`
 
@@ -1083,7 +1251,7 @@ správci), `tables` + `hasTable()`, `texts(cfgItem)`.
 | `label` | krátký štítek v řádku — pár slov |
 | `text` | plné vysvětlení v bublině |
 | `order` | celé číslo, výchozí 1000 |
-| `actions` | nepovinné akce v bublině `{id, label, kind, target}` — jen navigační druhy karet feedu `open_viewer`, `open_panel`, `open_report` (`docs/alerts.md` §9) |
+| `actions` | nepovinné akce v bublině `{id, label, kind, target}` — jen navigační druhy `open_viewer`, `open_panel`, `open_report`, `open_page` (`docs/alerts.md` §9; `open_page` = stránka modulu, pole `pages` výše) |
 | `progress` | nepovinný průběh `{done, total}` (úlohy na pozadí) |
 
 **Skupiny a pořadí v řádku:** vlevo `environment` → `dataSource` →

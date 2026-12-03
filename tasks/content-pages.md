@@ -1,6 +1,6 @@
 # Task: Stránky modulů skládané serverem a typ obsahu strom (#194)
 
-**Stav:** částečně — kroky 1 (typ obsahu `tree`, U6), 2 (bod rozšíření `pages`: deklarace, cfgItem `core.pages`, položka `contentPage` v navigaci, `src/Core/Page/` s kontrolou kontraktu; U1, U2), 3 (endpointy `GET /_ui/pages/{id}` a `…/cards/{karta}` s izolací `PageRunner`, katalog `core.system.pageTexts`, fixturní modul `test.pages`; U3, U7), 4 (sdílený spouštěč akcí `components/actions/ActionHost.svelte` + `actionDispatch.js`, Viewer převedený beze změny chování, `open_page` v `navActions`, `navigationStore.navigateToPage()` a stavovém řádku; U5) a 5 (`components/page/ContentPage.svelte` + `PageCard.svelte` + `PageItemRow.svelte`, čistý stav `pageState.js`, `api/pages.js`, větev `contentPage` v `ContentArea`, `Card` s tónem `success` a tlumeným stavem, texty `page.*`; U4) hotové 2026-12-03; zbývá krok 6 (dokumentace). Komponenta je ověřená v headless prohlížeči nad odpovědí fixturní stránky; průchod naostro přijde s první skutečnou stránkou (`tasks/import-conversion-page.md`) — žádný modul stránku zatím nedeklaruje
+**Stav:** hotovo — 2026-12-03; bod rozšíření `pages` (deklarace, cfgItem `core.pages`, položka `contentPage` v navigaci, `src/Core/Page/` s kontrolou kontraktu a izolací), endpointy `GET /_ui/pages/{id}` a `…/cards/{karta}`, sdílený spouštěč akcí (`components/actions/`) s navigačním druhem `open_page`, komponenta `components/page/ContentPage.svelte`, sdílený typ obsahu `tree` a dokumentace. Komponenta je ověřená v headless prohlížeči nad odpovědí fixturní stránky `test.pages`; průchod naostro s přihlášením přijde s první skutečnou stránkou (`tasks/import-conversion-page.md`) — žádný modul stránku zatím nedeklaruje
 
 **Issue:** #194 (D1–D6)
 
@@ -259,4 +259,4 @@ ji jde na dev serveru zapnout.
 - [x] `ContentPage.svelte` kreslí hlavičku, hlášky, akce, karty a položky; líná těla a obnova
 - [x] akce stránky a Vieweru jdou přes sdílený spouštěč; `open_page` funguje i v detailu a stavovém řádku
 - [x] typ obsahu `tree` v detailu a formuláři (na stránce s krokem 5)
-- [ ] testy prochází, dokumentace a hlavička tasku aktualizované
+- [x] testy prochází, dokumentace a hlavička tasku aktualizované
