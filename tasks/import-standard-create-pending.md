@@ -1,6 +1,6 @@
 # Task: Převod — vlastní záznamy k výchozím datům a akce Rozhodnout položky (D91)
 
-**Stav:** částečně — implementováno 2026-12-03 (#185 D91, etapa 3d, nálezy z ověření), ověřeno testy nad volným zdrojem dat s konektorem `testSystem` (`vlm9-y…`); zbývá ověření na dev serveru se zdrojem `54dw-o…` (člověk)
+**Stav:** hotovo — 2026-12-03 (#185 D91, etapa 3d, nálezy z ověření); ověřeno testy nad volným zdrojem dat s konektorem `testSystem` (`vlm9-y…`) a na dev serveru se zdrojem `54dw-o…` (viz „Výsledek ověření“)
 
 **Issue:** #185 (D84, D86, D89, D91; komentář „Etapa 3d hotová (D84–D90) a D91“)
 
@@ -197,7 +197,25 @@ Dělá člověk se zdrojem `54dw-o…` (`realCopy`):
 - [x] D89 nevidí řádky schválených „založit“
 - [x] akce Rozhodnout položky v detailu oblasti a v Dalším kroku
 - [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
-- [ ] ověření na dev serveru (člověk)
+- [x] ověření na dev serveru (člověk, 2026-12-03)
+
+## Výsledek ověření (2026-12-03)
+
+Dev server, zdroj dat převodu `54dw-o…` (`realCopy`); rozhodnutí, Převést,
+Začít znovu a zámky dělal člověk, kontrola čtením a `import-convert
+--dry-run`.
+
+- Položka `602102` (použitý účet bez protějšku ve výchozí osnově) dostala
+  ve způsobu „výchozí Shipardu“ rozhodnutí „založit“; Převést založil účet
+  s původem `import.oldShipard` + `602102`, V pořádku.
+- **Začít znovu** postavilo výchozí osnovu (677 účtů bez původu) i vlastní
+  účet `602102` — v cíli 678 účtů, jediný s původem. Oblast Účty není
+  `mismatch`.
+- Všech devět oblastí je zamčených, žádná mapa nemá položky k rozhodnutí
+  a suchý běh Převést vše nemá co zapsat.
+- Filtr „K rozhodnutí“ a akci Rozhodnout položky na dev serveru nikdo
+  nezkoušel (volitelný bod 5 — mapa neměla nerozhodnuté položky); kryjí je
+  integrační testy.
 
 ## Odchylky od zadání (implementace 2026-12-03)
 
