@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 535 tasků: **naplánováno** 4 · **částečně** 33 · **zrušeno** 1 · **hotovo** 497.
+Celkem 536 tasků: **naplánováno** 5 · **částečně** 33 · **zrušeno** 1 · **hotovo** 497.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -28,6 +28,7 @@ nevypisují — níže je jen to, co není dokončené.
 | `ai-profile-sync-in-ds-upgrade.md` | naplánováno | sync není v `DsUpgradeCommand` |
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
+| `import-persons.md` | naplánováno | #185 D92–D94 |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
@@ -411,6 +412,7 @@ v deníku. Reference [`docs/raw-layer.md`](../docs/raw-layer.md).
 | `account-chart-seed.md` | Etapa 3d, D90: druh osnovy (`economy.accountChart` jen `default` / `npo`) a doplňování výchozí osnovy (`economy.accountChartSeed`) jako dva parametry vrstvy C, převod hodnoty `none` v `ds-upgrade`, Nastavení zdroje dat, O zdroji dat, setup check, datové sady (#185 D90) |
 | `import-standard-mode.md` | Etapa 3d: způsob oblasti „výchozí Shipardu“ (plniče výchozích dat nad provisionery s čtecím `plan()`), krok Účetní rozvrh (Parametry osnovy, Účty se systémovými účty a `modeParameters`, Saldokonta), mapa v oblasti, kterou nestaví převod, jen zmapovat / nepřevádět, Reset oblasti, stav „Data z jiného způsobu“ (#185 D84–D89) |
 | `import-standard-create-pending.md` | Nálezy z ověření 3d: ve způsobu „výchozí Shipardu“ smí položka mapy dostat „založit“ (vlastní analytiky s původem přežijí Začít znovu; `allowsCreate` / `proposesCreate`, vstup do způsobu vrací jen „založit“ s klíčem výchozích dat, D89 jen pro řádky bez „založit“), akce Rozhodnout položky s filtrem položek k rozhodnutí v detailu oblasti a Dalším kroku (#185 D91) |
+| `import-persons.md` | Krok Osoby: původ se zapisuje jen při založení (D92, všichni zapisovatelé), kolize klíčů mezi mapami nad stejnou tabulkou je chyba obnovy (D93), párování podle původu přes tabulku položek mapy, původ u bankovních účtů osob, krok a oblast Osoby s adresami a bankovními účty, bankovní účty i u vlastní firmy (#185 D92–D94) |
 
 ## Účetnictví
 
