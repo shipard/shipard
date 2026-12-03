@@ -1,6 +1,6 @@
 # Task: Převod — krok Osoby (#185 D92–D94)
 
-**Stav:** částečně — #185 D92–D94; kód, testy a dokumentace hotové 2026-12-03, zbývá ověření na dev serveru (člověk, po privátním tasku konektoru)
+**Stav:** hotovo — 2026-12-03: původ jen při založení (D92), kolize klíčů mezi mapami (D93), párování přes položky mapy, původ u bankovních účtů osob, krok a oblast Osoby (D94); ověřeno na `54dw-o…` (Výsledek ověření). #185 D92–D94
 
 **Issue:** #185 (D70, D71, D79, D92–D94; komentář „Krok Osoby — rozhodnutí D92–D94“)
 
@@ -196,7 +196,7 @@ Dělá člověk se zdrojem `54dw-o…` (`realCopy`), po privátním tasku:
 - [x] krok Osoby s oblastí osob, adresami a bankovními účty; vlastní firma
   s bankovními účty
 - [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
-- [ ] ověření na dev serveru (člověk)
+- [x] ověření na dev serveru (člověk)
 
 ## Upřesnění při implementaci
 
@@ -218,3 +218,21 @@ Dělá člověk se zdrojem `54dw-o…` (`realCopy`), po privátním tasku:
   Převést liší od zdroje a oblast se nevyrovná (`convert.unsettled`).
 - **Kód osoby delší než 10 znaků** je `createBlocked` — sloupec kódu víc
   neunese a náhradní kód převod nevymýšlí.
+
+## Výsledek ověření (2026-12-03)
+
+Člověk na `54dw-o…` (obnova map, schválení návrhů, Převést), kontrola
+čtením; agregovaně, bez názvů a osobních údajů.
+
+- **Mapa osob:** 21 položek (bez vlastní firmy a robota) — 11 „založit“
+  (návrh podle použití, schválené), 10 „nepoužito“, žádná blokovaná;
+  vlastní firma v mapě osob není, kolize klíčů žádná.
+- **Osoby:** 11 založených s původem (10 Firma, 1 Člověk) + vlastní firma.
+  Adresy 13 (12 sídel, 1 provozovna) — přesně adresy převedených osob ve
+  zdroji.
+- **Bankovní účty:** 25 s původem `ba-<ndx>` — 24 u partnerů, 1 u vlastní
+  firmy; nadřazená osoba vždy odpovídá zdroji. 17 tuzemských, 5 tuzemských
+  IBAN s dopočteným číslem účtu, 3 zahraniční IBAN; měna prázdná.
+- **Oblasti:** všech 10 zamčených, 9 převedených (střediska se
+  nepřevádějí), bez nálezů. `import-convert --dry-run`: ve všech oblastech
+  nic k zápisu — hodnoty jsou kanonické.
