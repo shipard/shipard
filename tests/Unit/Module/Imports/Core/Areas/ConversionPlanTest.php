@@ -811,7 +811,7 @@ class ConversionPlanTest extends TestCase
         $this->assertSame(
             [
                 'parameters' => 'parameters', 'fiscalYears' => 'table', 'ownPerson' => 'ownPerson', 'vatRegistrations' => 'table',
-                'chartParameters' => 'parameters', 'accounts' => null, 'balances' => 'table',
+                'chartParameters' => 'parameters', 'accounts' => 'accounts', 'balances' => 'table',
                 'bankAccounts' => 'table', 'costCenters' => 'table', 'persons' => 'persons',
             ],
             array_combine(

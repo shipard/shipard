@@ -54,7 +54,8 @@
     //                     `Areas\Preview\PreviewKinds`: `parameters` (oblast
     //                     `settings`), `table` (řádky cílové tabulky ve
     //                     sloupcích `columns`), `ownPerson` a `persons` —
-    //                     poslední dva jen nad tabulkou osob.
+    //                     oba jen nad tabulkou osob — a `accounts` (strom
+    //                     účtové osnovy, jen nad tabulkou účtů).
     //                     Sloupec druhu `table` je jedno z:
     //                       `{column, fallback?, optional?, label?}` — sloupec
     //                         tabulky vypsaný podle definice; `fallback` se
@@ -183,6 +184,7 @@
                         "source": { "economy.accountChartSeed": false },
                         "standard": { "economy.accountChartSeed": true }
                     },
+                    "preview": { "kind": "accounts" },
                     "requiresModules": ["economy.accounting"]
                 },
                 {

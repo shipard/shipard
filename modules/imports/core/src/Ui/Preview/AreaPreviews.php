@@ -21,6 +21,7 @@ final class AreaPreviews
         PreviewKinds::TABLE      => TablePreview::class,
         PreviewKinds::OWN_PERSON => OwnPersonPreview::class,
         PreviewKinds::PERSONS    => PersonsPreview::class,
+        PreviewKinds::ACCOUNTS   => AccountsPreview::class,
     ];
 
     public function __construct(private readonly PreviewContext $context)

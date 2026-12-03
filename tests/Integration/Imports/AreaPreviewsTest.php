@@ -439,6 +439,122 @@ class AreaPreviewsTest extends ImportMapsTestCase
         $this->assertSame('Snapshot has no config file.', $failed[2]['text']);
     }
 
+    public function testAccountsAreATreeWithTheOldAccountsOfTheSource(): void
+    {
+        // #185 D101: účty testu pod syntetikou osnovy zdroje dat, mapa účtů zdroje.
+        $this->loadSnapshot();
+        $this->refresher()->refresh($this->code);
+        $map = $this->map(TestSystemConnector::MAP_ACCOUNTS);
+        $entries = $this->entries(TestSystemConnector::MAP_ACCOUNTS);
+
+        $target = $this->account('311');
+        $this->targetAccount($target, 'Odběratelé testu');
+        foreach (['501', '321', '221', '395'] as $key) {
+            $this->store->updateEntry((int) $entries[$key]['id'], ['state' => 'approved', 'action' => 'map', 'target_ref' => '@' . $target]);
+        }
+        // Návrh bez schválení mezi staré účty nepatří.
+        $this->store->updateEntry((int) $entries['799']['id'], ['state' => 'proposed', 'action' => 'map', 'target_ref' => '@' . $target]);
+        // Účet, který převod založil: starý účet je klíč, ze kterého vznikl.
+        $created = $this->account('518');
+        $createdId = $this->db->insertRow(self::ACCOUNTS, [
+            'number' => $created, 'name' => 'Ostatní služby', 'account_level' => 4,
+            'g1' => '5', 'g2' => '51', 'g3' => '518', 'account_kind' => 2, 'docState' => 40, 'docStateMain' => 3,
+            'source_kind' => self::KIND, 'source_ref' => $created,
+        ]);
+        // Archivovaný účet ve stromu není.
+        $this->db->insertRow(self::ACCOUNTS, [
+            'number' => $this->account('999'), 'name' => 'Archivovaný', 'account_level' => 4,
+            'g1' => '9', 'g2' => '99', 'g3' => '999', 'docState' => 70, 'docStateMain' => 5,
+        ]);
+
+        $area = $this->planArea('accounts');
+        $this->assertSame('accounts', $area->preview?->kind);
+        $status = new AreaStatus($area, null, AreaMode::Standard, false, $map, true, false, null, AreaState::Ready);
+
+        $queries = 0;
+        $connection = $this->db->getDibiConnection();
+        $previous = $connection->onEvent;
+        $previews = $this->previews();
+        $connection->onEvent[] = static function () use (&$queries): void {
+            $queries++;
+        };
+        try {
+            $blocks = $previews->blocks($status);
+        } finally {
+            $connection->onEvent = $previous;
+        }
+        // Počty, účty a položky mapy zmapované na cíl.
+        $this->assertSame(3, $queries);
+
+        $total = $this->liveRows(self::ACCOUNTS);
+        $lineage = $this->liveRows(self::ACCOUNTS, "[source_kind] = 'import.testSystem'");
+        $this->assertSame(
+            'Řádků v cíli: ' . $this->num($total) . ', z toho ze zdroje: ' . $this->num($lineage) . '. Převést nic nezapíše.',
+            $blocks[0]['text'],
+        );
+
+        $tree = $blocks[1];
+        $this->assertSame(['tree', 1], [$tree['type'], $tree['expandDepth']]);
+        $this->assertSame(
+            [['account', 'Účet', true], ['kind', 'Povaha účtu', null], ['origin', 'Původ', null], ['old', 'Staré účty', null]],
+            array_map(static fn (array $c): array => [$c['id'], $c['label'], $c['tree'] ?? null], $tree['columns']),
+        );
+        $this->assertCount($total, $tree['rows']);
+
+        $byNumber = [];
+        foreach ($tree['rows'] as $row) {
+            $byNumber[$row['cells']['account'][0]['text']] = $row;
+        }
+        $this->assertArrayNotHasKey($this->account('999'), $byNumber);
+
+        // Zmapovaný účet: rodič je syntetika osnovy, staré účty podle klíče, nejvýš tři.
+        $parentOf = fn (string $number): ?int => ((int) $this->db->fetchSingle(
+            'SELECT [id] FROM %n WHERE [number] = %s AND [docState] NOT IN (70, 90)',
+            self::ACCOUNTS,
+            $number,
+        )) ?: null;
+        $mapped = $byNumber[$target];
+        $this->assertSame($parentOf('311'), $mapped['parent']);
+        $this->assertSame(
+            [['text' => $target, 'class' => 'bold'], ['text' => 'Odběratelé testu']],
+            $mapped['cells']['account'],
+        );
+        $this->assertSame(
+            implode(', ', [$this->account('221'), $this->account('321'), $this->account('395')]) . ' +1',
+            $mapped['cells']['old'],
+        );
+        $this->assertArrayNotHasKey('origin', $mapped['cells']);
+
+        // Založený účet: štítek původu, druh názvem, starý účet = klíč zdroje.
+        $converted = $byNumber[$created];
+        $this->assertSame($createdId, $converted['id']);
+        $this->assertSame($parentOf('518'), $converted['parent']);
+        $this->assertSame([['text' => 'ze zdroje', 'badge' => 'primary']], $converted['cells']['origin']);
+        $this->assertSame('Náklady', $converted['cells']['kind']);
+        $this->assertSame($created, $converted['cells']['old']);
+
+        // Systémový účet výchozí osnovy má svůj štítek; kořeny jsou třídy.
+        $system = $this->db->fetchSingle('SELECT [number] FROM %n WHERE [is_system] = 1 AND [docState] NOT IN (70, 90) ORDER BY [number] LIMIT 1', self::ACCOUNTS);
+        if ($system !== null) {
+            $this->assertSame([['text' => 'systémový', 'badge' => 'neutral']], $byNumber[(string) $system]['cells']['origin']);
+        }
+        $this->assertSame(0, $tree['rows'][0]['depth']);
+    }
+
+    public function testAccountsWithoutAMapOfTheSourceHaveNoOldAccounts(): void
+    {
+        $number = $this->account('311');
+        $this->targetAccount($number);
+
+        $blocks = $this->previews()->blocks($this->areaStatus($this->planArea('accounts')));
+
+        $this->assertSame('tree', $blocks[1]['type']);
+        foreach ($blocks[1]['rows'] as $row) {
+            $this->assertArrayNotHasKey('old', $row['cells']);
+        }
+        $this->assertContains($number, array_map(static fn (array $row): string => $row['cells']['account'][0]['text'], $blocks[1]['rows']));
+    }
+
     public function testAreaWithoutADeclaredPreviewHasNone(): void
     {
         $area = new PlanArea('costCenters', 'Střediska', self::COST_CENTERS, 'codebooks');

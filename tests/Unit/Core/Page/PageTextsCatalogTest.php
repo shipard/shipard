@@ -33,6 +33,7 @@ final class PageTextsCatalogTest extends TextsCatalogTestBase
                 'modules/imports/core/src/Ui/Preview/TablePreview.php',
                 'modules/imports/core/src/Ui/Preview/OwnPersonPreview.php',
                 'modules/imports/core/src/Ui/Preview/PersonsPreview.php',
+                'modules/imports/core/src/Ui/Preview/AccountsPreview.php',
             ],
         ];
     }

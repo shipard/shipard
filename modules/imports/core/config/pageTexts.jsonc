@@ -94,6 +94,21 @@
         "text:cs": "Původ",
         "text:en": "Origin"
     },
+    "preview.account": {
+        "text": "Account",
+        "text:cs": "Účet",
+        "text:en": "Account"
+    },
+    "preview.systemAccount": {
+        "text": "system",
+        "text:cs": "systémový",
+        "text:en": "system"
+    },
+    "preview.oldAccounts": {
+        "text": "Old accounts",
+        "text:cs": "Staré účty",
+        "text:en": "Old accounts"
+    },
     "preview.more": {
         "text": "and {count, number} more",
         "text:cs": "a dalších {count, number}",
