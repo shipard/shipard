@@ -2102,6 +2102,10 @@ class DocumentApplier
      * replace mód musí explicitně vynulovat / vrátit na default — update
      * přes TableGateway zapisuje jen přítomné klíče a staré hodnoty by
      * přežily. Hodnota = to, co by měl čerstvý doklad z applieru.
+     *
+     * `source_*` mezi nimi je jediná výjimka z pravidla „původ se zapisuje
+     * jen při založení“ (#185 D92): přegenerovaný koncept je nový doklad
+     * v témže řádku a jeho původ dává payload generátoru.
      */
     private const REPLACE_RESET_HEAD = [
         'doc_text' => null, 'partner_doc_number' => null, 'partner' => null, 'partner_address' => null,

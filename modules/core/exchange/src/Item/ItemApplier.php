@@ -276,7 +276,11 @@ class ItemApplier
             $unitId = $this->resolveOrFallbackUnit($resolve);
             $savedItemId = $this->saveHeader($canonical, $resolve, $headerDecision, $kindId, $unitId, $accountingAccountId);
             $this->saveSupplierCodes($canonical, $resolve, $savedItemId, $clientResolve);
-            $this->writeLineage($canonical, $savedItemId);
+            // Původ jen při založení (#185 D92): aktualizace existující
+            // položky ho nemění, ani když payload nese `source.kind`.
+            if ($headerDecision['useExistingId'] === null) {
+                $this->writeLineage($canonical, $savedItemId);
+            }
             $this->db->commit();
         } catch (\Throwable $e) {
             $this->db->rollback();
@@ -659,9 +663,10 @@ class ItemApplier
     // ── Lineage ────────────────────────────────────────────────────────────
 
     /**
-     * Stamp source_kind / source_ref on the item
-     * row — but only when the payload carries `source.kind`. Manual UI
-     * edits which omit `source` therefore preserve the previous lineage.
+     * Stamp source_kind / source_ref on the item row the apply has just
+     * **created** — and only when the payload carries `source.kind`. The
+     * lineage says where the row came from, so no later apply changes it
+     * (#185 D92, `docs/table-definitions.md` § 9).
      *
      * @param array<string, mixed> $canonical
      */

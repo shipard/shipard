@@ -1970,7 +1970,10 @@ a apply skončí `replace_target_not_concept` (409), chybějící
 `replace_target_not_found` (422), jiný typ `replace_target_type_mismatch`
 (422). Idempotence podle `source.message` se při přegenerování přeskočí
 (zpráva už na doklad ukazuje); `writeLineageTargets` propíše stejné id.
-Provenience (`source_*`) sleduje payload — volající je autorita.
+Provenience (`source_*`) sleduje payload — volající je autorita. Je to
+jediná vyjmenovaná výjimka z pravidla „původ se zapisuje jen při založení“
+(#185 D92, `docs/table-definitions.md` → Původ záznamu): přegenerovaný
+koncept je nový doklad v témže řádku.
 Z dohledání podle `source.kind` + `source.ref` se **cílový koncept
 vylučuje** (nesmí se najít sám) a `source_ref` přebírá z payloadu — bez
 klíče v payloadu se sloupec vynuluje. Jiný živý doklad se stejnou dvojicí

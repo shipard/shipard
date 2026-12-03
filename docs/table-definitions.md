@@ -881,6 +881,15 @@ stejný:
 - **Kdo sloupce plní.** Jsou systémové: formulář ani generické CRUD je
   nezapíšou. Zapisuje je kód, který řádek převzal — applier výměnného
   formátu, import, převodník (akce Převést — `Areas\AreaConverter`).
+- **Původ se zapisuje při založení řádku a pak se nemění** (#185 D92) —
+  říká, odkud řádek pochází, ne kdo ho naposledy upravil. Platí pro
+  všechny cesty: applier, který existující záznam aktualizuje (shoda podle
+  identifikátoru, `useExisting`), jeho původ nechává, ani když payload
+  nese `source.kind`; ruční úprava a aktualizace převodem také. Jinak by
+  převodník osobu, kterou převedl a kterou pak doplnila analýza pošty nebo
+  registr, přestal poznávat. Jediná výjimka je přegenerování konceptu
+  dokladu v místě (`applyOptions.replaceConcept`): doklad v řádku je nový
+  a jeho původ jde z payloadu generátoru (`docs/exchange-format.md` § 10).
 - **Význam pro převod** (D71): řádek s původem z převodu patří převodníku,
   řádek bez původu lidem. Cílová tabulka mapy převodníku proto původ nést
   musí (`MapDefinitionRules`).

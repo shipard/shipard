@@ -402,6 +402,46 @@ class PersonApplierTest extends TestCase
         $this->assertSqlContains($applier->sqlCalls, 'source_kind');
     }
 
+    /** Původ se zapisuje jen při založení (#185 D92) — aktualizace ho nemění. */
+    public function testApplyKeepsLineageWhenUpdatingExistingPerson(): void
+    {
+        foreach ([null, 'useExisting:50'] as $userAction) {
+            $db = $this->createMock(Connection::class);
+            $resolver = $this->stubResolver(
+                header: $userAction === null
+                    ? ResolveResult::matched(50, 'companyId')
+                    : ResolveResult::canCreate(['person_type' => 2, 'full_name' => 'Acme']),
+            );
+            $db->method('fetch')->willReturn(new Row([
+                'id' => 50, 'person_type' => 2, 'full_name' => 'Old Name',
+                'company_id' => '12345678', 'email' => '',
+                'source_kind' => 'import.testSystem', 'source_ref' => '7',
+            ]));
+            $gateway = $this->createMock(TransactionlessTableGateway::class);
+            $gateway->method('saveDocument')->willReturn(DocumentResult::ok(['id' => 50]));
+
+            $applier = $this->buildApplier(db: $db, resolver: $resolver, gateway: $gateway);
+            $payload = $this->validCompanyPayload([
+                'applyOptions' => ['mergeStrategy' => 'updateHeader'],
+                'source' => ['kind' => 'aiExtraction', 'registryRef' => '12345678'],
+            ]);
+            if ($userAction !== null) {
+                $payload['_resolve'] = ['header' => ['userAction' => $userAction]];
+            }
+            $result = $applier->apply($payload);
+
+            $this->assertTrue($result->success, "Expected success; got {$result->errorCode}: {$result->errorMessage}");
+            $this->assertSame(50, $result->savedId);
+            foreach ($applier->sqlCalls as $call) {
+                $this->assertStringNotContainsString(
+                    'source_kind',
+                    (string) json_encode($call, JSON_PARTIAL_OUTPUT_ON_ERROR),
+                    'Lineage must not be rewritten on update (' . ($userAction ?? 'matched') . ')',
+                );
+            }
+        }
+    }
+
     public function testApplySkipsLineageWhenSourceKindMissing(): void
     {
         $db = $this->createMock(Connection::class);

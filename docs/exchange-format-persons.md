@@ -673,9 +673,10 @@ POST /api/v1/_exchange/persons/person/apply
   │      - closing (jen fullSync): UPDATE valid_to=today pro nepřítomné
   │           (docState zůstává — viz §4a)
   │
-  ├─ 8. Lineage update
+  ├─ 8. Lineage — jen když apply osobu založilo (#185 D92)
   │      - base_persons_persons.source_kind        = source.kind
   │      - base_persons_persons.source_ref         = source.registryRef
+  │      (aktualizace existující osoby původ nemění)
   │
   ├─ 9. COMMIT
   │
@@ -734,6 +735,14 @@ Dvojice je **kontrakt původu záznamu** (#185 D70, `docs/table-definitions.md`
 
 Reverse lookup z osoby → původ. Manuálně pořízené osoby mají `source_kind = NULL`
 (nebo `'manual'` podle preference; default `NULL`).
+
+**Původ se zapisuje při založení a pak se nemění** (#185 D92): applier ho
+zapíše jen osobě, kterou sám založil (hlavička `canCreate` nebo
+`userAction: create`). Aktualizace existující osoby — shoda podle
+identifikátoru i `useExisting:<id>`, v kterékoli `mergeStrategy` — původ
+nechává, ani když payload nese `source.kind`; stejně tak ruční editace
+v UI. Osoba založená převodem (`import.<druh zdroje>`) tak zůstává
+převodníku, i když ji později doplní analýza pošty nebo registr.
 
 ### cfgItem `base.persons.sourceKinds`
 

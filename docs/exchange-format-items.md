@@ -739,9 +739,10 @@ POST /api/v1/_exchange/items/item/apply
   │           → PersonApplier::apply($personCanonical, mergeStrategy=createOnly)
   │           → INSERT IGNORE mapping s novým personId
   │
-  ├─ 10. Lineage update
+  ├─ 10. Lineage — jen když apply položku založilo (#185 D92)
   │      - economy_items.source_kind        = source.kind
   │      - economy_items.source_ref         = source.registryRef
+  │      (aktualizace existující položky původ nemění)
   │
   ├─ 11. COMMIT
   │
@@ -824,6 +825,10 @@ Dvojice je **kontrakt původu záznamu** (#185 D70, `docs/table-definitions.md`
 
 Reverse lookup z položky → původ. Manuálně pořízené položky mají
 `source_kind = NULL` (nebo `'manual'` podle preference; default `NULL`).
+
+**Původ se zapisuje při založení a pak se nemění** (#185 D92): applier ho
+zapíše jen položce, kterou sám založil; aktualizace existující položky
+ho nechává, ani když payload nese `source.kind`.
 
 ### cfgItem `economy.items.sourceKinds`
 

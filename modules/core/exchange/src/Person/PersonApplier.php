@@ -260,7 +260,11 @@ class PersonApplier
         try {
             $savedPersonId = $this->saveHeader($canonical, $resolve, $headerDecision);
             $this->saveSubCollections($canonical, $resolve, $strategy, $savedPersonId);
-            $this->writeLineage($canonical, $savedPersonId);
+            // Původ jen při založení (#185 D92): aktualizace existující
+            // osoby ho nemění, ani když payload nese `source.kind`.
+            if ($headerDecision['useExistingId'] === null) {
+                $this->writeLineage($canonical, $savedPersonId);
+            }
             $this->db->commit();
         } catch (PersonIdConflictException $e) {
             $this->db->rollback();
@@ -994,10 +998,10 @@ class PersonApplier
     // ── Lineage ─────────────────────────────────────────────────────────────
 
     /**
-     * Stamp source_kind / source_ref on the person
-     * row — but only when the payload carries `source.kind`. Manual UI
-     * edits which omit `source` therefore preserve the previous lineage
-     * (spec "Otevřené body 7").
+     * Stamp source_kind / source_ref on the person row the apply has just
+     * **created** — and only when the payload carries `source.kind`. The
+     * lineage says where the row came from, so no later apply changes it
+     * (#185 D92, `docs/table-definitions.md` § 9).
      *
      * @param array<string, mixed> $canonical
      */

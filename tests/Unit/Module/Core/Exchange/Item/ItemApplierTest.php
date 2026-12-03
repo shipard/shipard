@@ -486,6 +486,33 @@ class ItemApplierTest extends TestCase
         $this->assertSqlContains($applier->sqlCalls, 'source_kind');
     }
 
+    /** Původ se zapisuje jen při založení (#185 D92) — aktualizace ho nemění. */
+    public function testApplyKeepsLineageWhenUpdatingExistingItem(): void
+    {
+        $db = $this->createMock(Connection::class);
+        $resolver = $this->stubResolver(
+            header: ResolveResult::matched(50, 'ourCode'),
+            kind:   ResolveResult::matched(5, 'system_code'),
+            unit:   ResolveResult::matched(3, 'alias'),
+        );
+        $db->method('fetch')->willReturn(new Row([
+            'id' => 50, 'name' => 'Old', 'description' => '', 'item_kind' => 5, 'unit' => 3,
+            'source_kind' => 'import.testSystem', 'source_ref' => '7',
+        ]));
+        $gateway = $this->createMock(TransactionlessTableGateway::class);
+        $gateway->method('saveDocument')->willReturn(DocumentResult::ok(['id' => 50]));
+
+        $applier = $this->buildApplier(db: $db, resolver: $resolver, itemsGateway: $gateway);
+        $result = $applier->apply($this->validPayload([
+            'applyOptions' => ['mergeStrategy' => 'updateHeader'],
+            'source' => ['kind' => 'import.oldShipard', 'registryRef' => '12345'],
+        ]));
+
+        $this->assertTrue($result->success, "Expected success; got {$result->errorCode}: {$result->errorMessage}");
+        $this->assertSame(50, $result->savedId);
+        $this->assertSqlAbsent($applier->sqlCalls, 'source_kind');
+    }
+
     public function testApplySkipsLineageWhenSourceKindMissing(): void
     {
         $db = $this->createMock(Connection::class);
