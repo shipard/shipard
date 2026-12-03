@@ -269,10 +269,11 @@ final readonly class ConversionPlan
 
     /**
      * Aktivní moduly zdroje dat — strom modulů se čte jednou za proces.
+     * Čtou je i plniče výchozích dat ({@see Standard\StandardContext}).
      *
-     * @return list<string>|null
+     * @return list<string>|null `null` = nelze určit
      */
-    private static function activeModules(string $dsDir): ?array
+    public static function activeModules(string $dsDir): ?array
     {
         /** @var array<string, list<string>|null> $known */
         static $known = [];

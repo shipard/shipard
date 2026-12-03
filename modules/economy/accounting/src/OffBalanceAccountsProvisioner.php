@@ -36,6 +36,10 @@ class OffBalanceAccountsProvisioner
     /** Povaha účtu 6 = Podrozvaha (cfgItem economy.accounting.accountKinds). */
     public const KIND_OFF_BALANCE = 6;
 
+    /** Skupiny podrozvahových účtů, kterým se opravuje povaha. */
+    private const GROUP_FROM = '75';
+    private const GROUP_TO = '79';
+
     /** @var list<array{number: string, name: string, short_name: string, account_kind: int}> */
     public const ACCOUNTS = [
         ['number' => '75',     'name' => 'Podrozvahové účty',              'short_name' => 'Podrozvahové účty',              'account_kind' => self::KIND_OFF_BALANCE],
@@ -52,41 +56,53 @@ class OffBalanceAccountsProvisioner
         private readonly DataSourceConnection $db,
     ) {}
 
-    /** @return array{created: int, existing: int, kindFixed: int} */
-    public function provision(): array
+    /**
+     * Co by {@see self::provision()} udělal — jen čte.
+     *
+     * @return array{missing: list<string>, kindFix: int} chybějící čísla
+     *         a počet účtů skupin 75–79 s povahou Aktiva, kterou běh opraví
+     */
+    public function plan(): array
     {
+        $row = $this->db->fetchRow(
+            'SELECT COUNT(*) AS cnt FROM economy_accounting_accounts
+             WHERE LEFT(number, 2) BETWEEN %s AND %s AND account_kind = 0',
+            self::GROUP_FROM,
+            self::GROUP_TO,
+        );
+        return ['missing' => $this->missing(), 'kindFix' => (int) ($row['cnt'] ?? 0)];
+    }
+
+    /**
+     * @param bool $fixKinds false = jen doplnit chybějící účty, povahu
+     *        existujících neopravovat — plnič převodu existující řádky
+     *        nemění (#185 D84), povahu převedeného účtu dává zdroj
+     * @return array{created: int, existing: int, kindFixed: int}
+     */
+    public function provision(bool $fixKinds = true): array
+    {
+        $missing = array_fill_keys($this->missing(), true);
         $created = 0;
         $existing = 0;
 
         foreach (self::ACCOUNTS as $entry) {
-            $number = $entry['number'];
-            $row = $this->db->fetchRow(
-                'SELECT id FROM economy_accounting_accounts WHERE number = %s',
-                $number,
-            );
-            if ($row !== null) {
+            if (!isset($missing[$entry['number']])) {
                 $existing++;
                 continue;
             }
-
-            $structure = AccountDocument::deriveStructure($number);
-            $this->db->insertRow('economy_accounting_accounts', [
-                'number'        => $number,
-                'name'          => $entry['name'],
-                'short_name'    => $entry['short_name'],
-                'account_level' => $structure['account_level'],
-                'g1'            => $structure['g1'],
-                'g2'            => $structure['g2'],
-                'g3'            => $structure['g3'],
-                'account_kind'  => $entry['account_kind'],
-                'is_system'     => 1,
-                'docState'      => 40,
-                'docStateMain'  => 3,
+            AccountProvisioning::insert($this->db, $entry['number'], $entry['name'], $entry['short_name'], [
+                'account_kind' => $entry['account_kind'],
             ]);
             $created++;
         }
 
-        return ['created' => $created, 'existing' => $existing, 'kindFixed' => $this->fixKinds()];
+        return ['created' => $created, 'existing' => $existing, 'kindFixed' => $fixKinds ? $this->fixKinds() : 0];
+    }
+
+    /** @return list<string> čísla podrozvahových účtů, která v rozvrhu chybí */
+    private function missing(): array
+    {
+        return AccountProvisioning::missingNumbers($this->db, array_column(self::ACCOUNTS, 'number'));
     }
 
     /**
@@ -100,8 +116,8 @@ class OffBalanceAccountsProvisioner
             'UPDATE economy_accounting_accounts SET account_kind = %i
              WHERE LEFT(number, 2) BETWEEN %s AND %s AND account_kind = 0',
             self::KIND_OFF_BALANCE,
-            '75',
-            '79',
+            self::GROUP_FROM,
+            self::GROUP_TO,
         );
         return $this->db->getAffectedRows();
     }

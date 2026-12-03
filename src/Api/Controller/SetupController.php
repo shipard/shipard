@@ -981,7 +981,7 @@ class SetupController
         }
 
         // Stejná cesta k seed souboru jako ds-upgrade — drží ji provisioner.
-        $provisioner = AccountChartProvisioner::forKind($this->db, $this->modulePathResolver, $kind);
+        $provisioner = AccountChartProvisioner::forKind($this->db, $kind);
         if ($provisioner === null) {
             ErrorLogger::error('SetupController: account chart seed file not found', ['kind' => $kind]);
             return [$this->warnProvisionerFailed('accountChart')];

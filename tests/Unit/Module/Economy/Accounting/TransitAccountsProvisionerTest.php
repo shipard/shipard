@@ -22,15 +22,15 @@ class TransitAccountsProvisionerTest extends TestCase
         $store->autoIncrement = count($existingAccounts);
 
         $db = $this->createMock(DataSourceConnection::class);
-        $db->method('fetchRow')->willReturnCallback(
-            function (string $sql, mixed ...$params) use ($store): ?array {
-                $needle = (string) ($params[0] ?? '');
-                foreach ($store->accounts as $row) {
-                    if ((string) ($row['number'] ?? '') === $needle) {
-                        return $row;
-                    }
-                }
-                return null;
+        // Existence účtů se čte jedním dotazem na všechna čísla.
+        $db->method('fetchAll')->willReturnCallback(
+            function (string $sql, mixed ...$params) use ($store): array {
+                $this->assertStringContainsString('economy_accounting_accounts', $sql);
+                $numbers = array_map('strval', (array) ($params[0] ?? []));
+                return array_values(array_filter(
+                    $store->accounts,
+                    static fn (array $row): bool => in_array((string) ($row['number'] ?? ''), $numbers, true),
+                ));
             }
         );
         $db->method('insertRow')->willReturnCallback(
@@ -74,7 +74,7 @@ class TransitAccountsProvisionerTest extends TestCase
 
     public function testMigratedChartWithSyntheticOnlyGetsTransferAnalytic(): void
     {
-        // msi: 261 + staré 261001/261002, žádné 261100
+        // migrovaný rozvrh: 261 + staré 261001/261002, žádné 261100
         $store = $this->recordingDb([
             ['id' => 1, 'number' => '261',    'name' => 'Peníze na cestě'],
             ['id' => 2, 'number' => '261001', 'name' => 'Peníze na cestě 1'],
@@ -105,5 +105,23 @@ class TransitAccountsProvisionerTest extends TestCase
         $this->assertCount(3, $store->accounts);
         $this->assertSame('Převody hotovosti (naše)', $store->accounts[1]['name'], 'uživatelský název ani archiv se nepřepisují');
         $this->assertSame('Terminál', $store->accounts[2]['name'], 'stará 261400 zůstává, provisioner ji neřeší');
+    }
+
+    // ── plan(): jen čte, co by provision() založil (#185 D84) ────────────────
+
+    public function testPlanMatchesWhatProvisionCreates(): void
+    {
+        foreach ([[], [['id' => 1, 'number' => '261']], [['id' => 1, 'number' => '261'], ['id' => 2, 'number' => '261100']]] as $existing) {
+            $store = $this->recordingDb($existing);
+            $provisioner = new TransitAccountsProvisioner($store->db);
+
+            $plan = $provisioner->plan();
+            $this->assertCount(count($existing), $store->accounts, 'plan() nic nezapisuje');
+
+            $result = $provisioner->provision();
+            $this->assertSame(count($plan), $result['created']);
+            $this->assertSame($plan, array_slice(array_column($store->accounts, 'number'), count($existing)));
+            $this->assertSame([], $provisioner->plan(), 'po běhu nic nechybí');
+        }
     }
 }

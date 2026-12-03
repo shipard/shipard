@@ -1175,7 +1175,7 @@ class DsUpgradeCommand extends Command
         }
 
         // Který soubor patří kterému druhu, ví jen provisioner (#185 D90).
-        $provisioner = AccountChartProvisioner::forKind($dsConnection, $this->getModulePathResolver(), $kind);
+        $provisioner = AccountChartProvisioner::forKind($dsConnection, $kind);
         if ($provisioner === null) {
             $output->writeln("  <comment>[SKIP] Account chart seed file not found for the kind '{$kind}'.</comment>");
             return;
@@ -1396,13 +1396,13 @@ class DsUpgradeCommand extends Command
             return;
         }
 
-        $seedFile = $this->getModulePathResolver()->getPath('economy.accbal') . '/config/balancesDefault.cz.jsonc';
-        if (!is_file($seedFile)) {
+        // Cestu k výchozímu seedu drží provisioner — stejnou bere plnič převodu.
+        $provisioner = BalancesProvisioner::forDefaultSeed($dsConnection);
+        if ($provisioner === null) {
             $output->writeln('  <comment>[SKIP] Balances seed file not found: balancesDefault.cz.jsonc</comment>');
             return;
         }
 
-        $provisioner = new BalancesProvisioner($dsConnection, $seedFile);
         $result = $provisioner->provision(legacy: $legacy);
 
         $this->logProvisioningResult($output, $legacy ? 'accbal balances (legacy)' : 'accbal balances', $result['balances']);

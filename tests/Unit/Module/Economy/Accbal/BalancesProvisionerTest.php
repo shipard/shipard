@@ -31,21 +31,16 @@ class BalancesProvisionerTest extends TestCase
         $store->autoIncrement = 1000;
 
         $db = $this->createMock(DataSourceConnection::class);
-        $db->method('fetchRow')->willReturnCallback(
-            static function (string $sql, mixed ...$params) use ($store): ?array {
-                $code = (string) ($params[0] ?? '');
-                foreach ($store->balances as $row) {
-                    if ((string) $row['code'] === $code) {
-                        return $row;
-                    }
-                }
-                return null;
-            },
-        );
+        // Dva dotazy bez ohledu na počet skupin: skupiny podle kódů, jejich řádky podle id.
         $db->method('fetchAll')->willReturnCallback(
             static function (string $sql, mixed ...$params) use ($store): array {
-                $balanceId = (int) ($params[0] ?? 0);
-                return array_values(array_filter($store->accounts, fn(array $a) => (int) $a['balance'] === $balanceId));
+                $wanted = (array) ($params[0] ?? []);
+                if (str_contains($sql, 'economy_accbal_balance_accounts')) {
+                    $ids = array_map('intval', $wanted);
+                    return array_values(array_filter($store->accounts, fn(array $a) => in_array((int) $a['balance'], $ids, true)));
+                }
+                $codes = array_map('strval', $wanted);
+                return array_values(array_filter($store->balances, fn(array $b) => in_array((string) $b['code'], $codes, true)));
             },
         );
         $db->method('insertRow')->willReturnCallback(
@@ -336,5 +331,58 @@ class BalancesProvisionerTest extends TestCase
         $result = (new BalancesProvisioner($store->db, self::SEED))->provision();
 
         $this->assertSame(0, $result['accounts']['added'], 'kompletní skupina → nic k doplnění');
+    }
+
+    // ── plan(): jen čte, co by provision() založil (#185 D84) ────────────────
+
+    public function testPlanMatchesWhatProvisionCreates(): void
+    {
+        $receivables = [
+            ['id' => 10, 'balance' => 1, 'account_number' => '311', 'acc_side' => 0, 'bal_side' => 0, 'modify_sign' => 0, 'sort_order' => 10],
+            ['id' => 11, 'balance' => 1, 'account_number' => '311', 'acc_side' => 1, 'bal_side' => 1, 'modify_sign' => 0, 'sort_order' => 20],
+        ];
+        $cases = [
+            [[], []],
+            [[['id' => 1, 'code' => 'receivables']], $receivables],
+        ];
+        foreach ($cases as [$balances, $accounts]) {
+            $store = $this->recordingDb($balances, $accounts);
+            $provisioner = new BalancesProvisioner($store->db, self::SEED);
+
+            $plan = $provisioner->plan();
+            $this->assertCount(count($balances), $store->balances, 'plan() nic nezapisuje');
+            $this->assertCount(count($accounts), $store->accounts);
+
+            $result = $provisioner->provision();
+            $this->assertSame(count($plan['groups']), $result['balances']['created']);
+            $this->assertSame(array_sum($plan['accounts']), $result['accounts']['added']);
+            $this->assertSame(
+                $plan['groups'],
+                array_slice(array_column($store->balances, 'code'), count($balances)),
+            );
+            $this->assertSame(['groups' => [], 'accounts' => []], $provisioner->plan(), 'po běhu nic nechybí');
+        }
+    }
+
+    public function testPlanOfExistingGroupNamesItsMissingRows(): void
+    {
+        $store = $this->recordingDb(
+            [['id' => 1, 'code' => 'receivables']],
+            [['id' => 10, 'balance' => 1, 'account_number' => '311', 'acc_side' => 0, 'bal_side' => 0, 'modify_sign' => 0, 'sort_order' => 10]],
+        );
+        $plan = (new BalancesProvisioner($store->db, self::SEED))->plan(createGroups: false);
+
+        $this->assertSame([], $plan['groups'], 'bez zakládání skupin žádná nechybí');
+        $this->assertSame(['receivables'], array_keys($plan['accounts']));
+        $this->assertGreaterThan(0, $plan['accounts']['receivables']);
+    }
+
+    public function testDefaultSeedLiesNextToTheProvisioner(): void
+    {
+        $this->assertSame(realpath(self::SEED), realpath((string) BalancesProvisioner::defaultSeedFile()));
+        $this->assertInstanceOf(
+            BalancesProvisioner::class,
+            BalancesProvisioner::forDefaultSeed($this->createMock(DataSourceConnection::class)),
+        );
     }
 }

@@ -26,15 +26,30 @@ class OffBalanceAccountsProvisionerTest extends TestCase
         $store->updates = [];
 
         $db = $this->createMock(DataSourceConnection::class);
+        // Existence účtů se čte jedním dotazem na všechna čísla.
+        $db->method('fetchAll')->willReturnCallback(
+            function (string $sql, mixed ...$params) use ($store): array {
+                $this->assertStringContainsString('economy_accounting_accounts', $sql);
+                $numbers = array_map('strval', (array) ($params[0] ?? []));
+                return array_values(array_filter(
+                    $store->accounts,
+                    static fn (array $row): bool => in_array((string) ($row['number'] ?? ''), $numbers, true),
+                ));
+            }
+        );
+        // plan(): kolik účtů skupin 75–79 má povahu Aktiva.
         $db->method('fetchRow')->willReturnCallback(
             function (string $sql, mixed ...$params) use ($store): ?array {
-                $needle = (string) ($params[0] ?? '');
+                $this->assertStringContainsString('COUNT(*)', $sql);
+                [$from, $to] = $params;
+                $count = 0;
                 foreach ($store->accounts as $row) {
-                    if ((string) ($row['number'] ?? '') === $needle) {
-                        return $row;
+                    $prefix = substr((string) $row['number'], 0, 2);
+                    if ($prefix >= $from && $prefix <= $to && isset($row['account_kind']) && (int) $row['account_kind'] === 0) {
+                        $count++;
                     }
                 }
-                return null;
+                return ['cnt' => $count];
             }
         );
         $db->method('insertRow')->willReturnCallback(
@@ -157,5 +172,32 @@ class OffBalanceAccountsProvisionerTest extends TestCase
         $this->assertCount(8, $store->accounts);
         $this->assertSame('Proformy (naše)', $store->accounts[1]['name'], 'uživatelský název ani archiv se nepřepisují');
         $this->assertCount(2, $store->updates, 'oprava povahy běží při každém provisionu, po prvním běhu je no-op');
+    }
+
+    // ── plan(): jen čte, co by provision() udělal (#185 D84) ─────────────────
+
+    public function testPlanMatchesWhatProvisionDoes(): void
+    {
+        $cases = [
+            [],
+            [['id' => 1, 'number' => '75', 'account_kind' => 0], ['id' => 2, 'number' => '79', 'account_kind' => 0]],
+            array_map(
+                static fn (array $entry): array => ['id' => 1, 'number' => $entry['number'], 'account_kind' => $entry['account_kind']],
+                OffBalanceAccountsProvisioner::ACCOUNTS,
+            ),
+        ];
+        foreach ($cases as $existing) {
+            $store = $this->recordingDb($existing);
+            $provisioner = new OffBalanceAccountsProvisioner($store->db);
+
+            $plan = $provisioner->plan();
+            $this->assertCount(count($existing), $store->accounts, 'plan() nic nezapisuje');
+            $this->assertSame([], $store->updates, 'plan() povahu neopravuje');
+
+            $result = $provisioner->provision();
+            $this->assertSame(count($plan['missing']), $result['created']);
+            $this->assertSame($plan['kindFix'], $result['kindFixed']);
+            $this->assertSame(['missing' => [], 'kindFix' => 0], $provisioner->plan(), 'po běhu nic nechybí');
+        }
     }
 }

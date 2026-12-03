@@ -1505,9 +1505,9 @@ class DsUpgradeCommandTest extends TestCase
         $display = $tester->getDisplay();
         $this->assertStringNotContainsString('není rozhodnuto', $display);
         $this->assertStringNotContainsString('[TODO]', $display);
-        // Seed soubor ve fixture modulu není — provisioner to hlásí, ale
-        // rozhodnutý klíč se jako nerozhodnutý objevit nesmí.
-        $this->assertStringContainsString('Account chart seed file not found', $display);
+        // Seed drží provisioner vedle sebe v modulu (#185 D84) — fixture modul
+        // ho mít nemusí a osnova se doplní.
+        $this->assertStringContainsString('[CREATE] account chart — created:', $display);
         // Zdroj dat z doby před rozdělením (#185 D90): druh bez doplňování
         // dostane doplňování Ano — chová se jako dosud.
         $this->assertStringContainsString('[CONVERT] account chart settings: economy.accountChartSeed = true', $display);

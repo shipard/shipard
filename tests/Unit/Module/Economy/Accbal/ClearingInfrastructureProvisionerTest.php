@@ -36,6 +36,14 @@ class ClearingInfrastructureProvisionerTest extends TestCase
 
         $db->method('fetchAll')->willReturnCallback(
             function (string $sql, mixed ...$params) use ($store): array {
+                // Existence účtů: jeden dotaz na všechna čísla.
+                if (str_contains($sql, 'economy_accounting_accounts')) {
+                    $numbers = array_map('strval', (array) ($params[0] ?? []));
+                    return array_values(array_filter(
+                        $store->tables['economy_accounting_accounts'],
+                        static fn (array $row): bool => in_array((string) ($row['number'] ?? ''), $numbers, true),
+                    ));
+                }
                 $this->assertStringContainsString('economy_accbal_balance_accounts', $sql);
                 $balanceId = (int) ($params[0] ?? 0);
                 return array_values(array_filter(
@@ -236,5 +244,39 @@ class ClearingInfrastructureProvisionerTest extends TestCase
             $this->assertSame((int) $seedRow['bal_side'], $row['bal_side'], "řádek {$i}: bal_side");
             $this->assertSame((bool) $seedRow['modify_sign'], $row['modify_sign'], "řádek {$i}: modify_sign");
         }
+    }
+
+    // ── obě části zvlášť a čtecí plan (#185 D84, D85, D87) ───────────────────
+
+    public function testAccountsAndGroupCanBeProvisionedSeparately(): void
+    {
+        $store = $this->recordingDb();
+        $provisioner = new ClearingInfrastructureProvisioner($store->db);
+
+        $this->assertSame(['261200', '261300'], $provisioner->planAccounts());
+        $this->assertSame(['group' => true, 'accounts' => 4], $provisioner->planGroup());
+        $this->assertSame([], $store->tables['economy_accounting_accounts'], 'plan nic nezapisuje');
+        $this->assertSame([], $store->tables['economy_accbal_balances']);
+
+        $this->assertSame(['created' => 2, 'existing' => 0], $provisioner->provisionAccounts());
+        $this->assertSame([], $store->tables['economy_accbal_balances'], 'účtová část skupinu nezakládá');
+        $this->assertSame([], $provisioner->planAccounts());
+
+        $this->assertSame(['created' => 1, 'existing' => 0, 'accountsAdded' => 4], $provisioner->provisionGroup());
+        $this->assertSame(['group' => false, 'accounts' => 0], $provisioner->planGroup());
+    }
+
+    public function testPlanOfExistingGroupCountsMissingRows(): void
+    {
+        $store = $this->recordingDb(
+            [['id' => 1, 'number' => '261200']],
+            [['id' => 3, 'code' => 'unmatched_payments']],
+            self::groupRows(2),
+        );
+        $provisioner = new ClearingInfrastructureProvisioner($store->db);
+
+        $this->assertSame(['261300'], $provisioner->planAccounts());
+        $this->assertSame(['group' => false, 'accounts' => 2], $provisioner->planGroup());
+        $this->assertSame(2, $provisioner->provisionGroup()['accountsAdded']);
     }
 }

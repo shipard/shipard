@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Shipard\Module\Economy\Accounting;
 
 use Shipard\Core\Database\DataSourceConnection;
-use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Utils\JsoncParser;
 
 /**
@@ -24,17 +23,23 @@ use Shipard\Core\Utils\JsoncParser;
  * Kdy se doplňuje, říkají dva parametry vrstvy C — druh osnovy a doplňování
  * výchozí osnovy (`Core\Settings\AccountChartParameters`, #185 D90). Který
  * soubor patří kterému druhu, ví jen {@see self::forKind()} — volá ho
- * `DsUpgradeCommand` i `SetupController`. Vzor: `ItemKindsProvisioner`.
+ * `DsUpgradeCommand`, `SetupController` i plnič převodu. Seed leží vedle
+ * třídy v modulu, proto cesta nepotřebuje resolver modulů (#185 D84).
+ *
+ * {@see self::plan()} jen čte, co by {@see self::provision()} založil —
+ * obě metody stojí na témže seznamu chybějících čísel. Vzor:
+ * `ItemKindsProvisioner`.
  */
 class AccountChartProvisioner
 {
-    public const MODULE = 'economy.accounting';
-
     /** Seed soubor výchozí osnovy podle druhu (`economy.accountChart`). */
     private const SEED_FILES = [
         'default' => 'accountChartDefault.jsonc',
         'npo'     => 'accountChartNpo.jsonc',
     ];
+
+    /** @var list<array<string, mixed>>|null záznamy seedu s ořezaným číslem — soubor se čte jednou */
+    private ?array $seed = null;
 
     public function __construct(
         private readonly DataSourceConnection $db,
@@ -43,24 +48,33 @@ class AccountChartProvisioner
 
     /**
      * Cesta k seed souboru výchozí osnovy daného druhu; null = neznámý
-     * druh, modul mimo kořeny, nebo soubor chybí.
+     * druh, nebo soubor chybí.
      */
-    public static function seedFile(ModulePathResolver $modules, string $kind): ?string
+    public static function seedFile(string $kind): ?string
     {
         $file = self::SEED_FILES[$kind] ?? null;
-        $modulePath = $modules->getPath(self::MODULE);
-        if ($file === null || $modulePath === null) {
+        if ($file === null) {
             return null;
         }
-        $path = $modulePath . '/config/' . $file;
+        $path = dirname(__DIR__) . '/config/' . $file;
         return is_file($path) ? $path : null;
     }
 
     /** Provisioner výchozí osnovy daného druhu; null = seed soubor není ({@see self::seedFile()}). */
-    public static function forKind(DataSourceConnection $db, ModulePathResolver $modules, string $kind): ?self
+    public static function forKind(DataSourceConnection $db, string $kind): ?self
     {
-        $seedFile = self::seedFile($modules, $kind);
+        $seedFile = self::seedFile($kind);
         return $seedFile === null ? null : new self($db, $seedFile);
+    }
+
+    /**
+     * Co by {@see self::provision()} založil — jen čte.
+     *
+     * @return list<string> čísla účtů seedu, která v rozvrhu chybí
+     */
+    public function plan(): array
+    {
+        return AccountProvisioning::missingNumbers($this->db, array_column($this->seed(), 'number'));
     }
 
     /**
@@ -68,62 +82,64 @@ class AccountChartProvisioner
      */
     public function provision(): array
     {
-        $seed = JsoncParser::parseFile($this->seedFilePath);
-        if (!is_array($seed)) {
-            throw new \RuntimeException('Account chart seed file must contain a JSON array: ' . $this->seedFilePath);
-        }
-
+        $missing = array_fill_keys($this->plan(), true);
         $created = 0;
         $existing = 0;
 
-        foreach ($seed as $entry) {
-            if (!is_array($entry) || !isset($entry['number']) || trim((string) $entry['number']) === '') {
-                throw new \RuntimeException('Invalid seed entry — missing number');
-            }
-
-            $number = trim((string) $entry['number']);
-            $row = $this->db->fetchRow(
-                'SELECT id FROM economy_accounting_accounts WHERE number = %s',
-                $number,
-            );
-            if ($row !== null) {
+        foreach ($this->seed() as $entry) {
+            $number = $entry['number'];
+            if (!isset($missing[$number])) {
                 $existing++;
                 continue;
             }
-
-            $structure = AccountDocument::deriveStructure($number);
-
-            $values = [
-                'number'        => $number,
-                'name'          => (string) ($entry['name'] ?? $number),
-                'short_name'    => isset($entry['short_name']) ? (string) $entry['short_name'] : null,
-                'account_level' => $structure['account_level'],
-                'g1'            => $structure['g1'],
-                'g2'            => $structure['g2'],
-                'g3'            => $structure['g3'],
-                'is_system'     => 1,
-                'docState'      => 40,
-                'docStateMain'  => 3,
-            ];
+            // Číslo, které je v seedu dvakrát, se zakládá jen jednou.
+            unset($missing[$number]);
 
             // Enumy se vkládají jen pokud je klíč v seed záznamu přítomen.
             // account_kind MŮŽE být 0 (= Aktiva) a v tom případě se 0 vkládá;
             // costs_type / results_type se hodnotou 0 (= ---) do seedu nepíšou,
             // takže chybějící klíč → sloupec zůstane NULL.
-            if (array_key_exists('account_kind', $entry)) {
-                $values['account_kind'] = (int) $entry['account_kind'];
-            }
-            if (array_key_exists('costs_type', $entry)) {
-                $values['costs_type'] = (int) $entry['costs_type'];
-            }
-            if (array_key_exists('results_type', $entry)) {
-                $values['results_type'] = (int) $entry['results_type'];
+            $enums = [];
+            foreach (['account_kind', 'costs_type', 'results_type'] as $column) {
+                if (array_key_exists($column, $entry)) {
+                    $enums[$column] = (int) $entry[$column];
+                }
             }
 
-            $this->db->insertRow('economy_accounting_accounts', $values);
+            AccountProvisioning::insert(
+                $this->db,
+                $number,
+                (string) ($entry['name'] ?? $number),
+                isset($entry['short_name']) ? (string) $entry['short_name'] : null,
+                $enums,
+            );
             $created++;
         }
 
         return ['accountChart' => ['created' => $created, 'existing' => $existing]];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     * @throws \RuntimeException seed není pole, nebo záznam nemá číslo
+     */
+    private function seed(): array
+    {
+        if ($this->seed !== null) {
+            return $this->seed;
+        }
+        $seed = JsoncParser::parseFile($this->seedFilePath);
+        if (!is_array($seed)) {
+            throw new \RuntimeException('Account chart seed file must contain a JSON array: ' . $this->seedFilePath);
+        }
+        $entries = [];
+        foreach ($seed as $entry) {
+            if (!is_array($entry) || !isset($entry['number']) || trim((string) $entry['number']) === '') {
+                throw new \RuntimeException('Invalid seed entry — missing number');
+            }
+            $entry['number'] = trim((string) $entry['number']);
+            $entries[] = $entry;
+        }
+        return $this->seed = $entries;
     }
 }

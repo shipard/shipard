@@ -6,7 +6,6 @@ namespace Shipard\Tests\Unit\Module\Economy\Accounting;
 
 use PHPUnit\Framework\TestCase;
 use Shipard\Core\Database\DataSourceConnection;
-use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Module\Economy\Accounting\AccountChartProvisioner;
 
 class AccountChartProvisionerTest extends TestCase
@@ -29,38 +28,22 @@ class AccountChartProvisionerTest extends TestCase
 
     public function testSeedFileOfBothKindsComesFromTheAccountingModule(): void
     {
-        $modules = new ModulePathResolver([dirname(__DIR__, 5) . '/modules']);
-
-        $default = AccountChartProvisioner::seedFile($modules, 'default');
-        $npo = AccountChartProvisioner::seedFile($modules, 'npo');
+        $default = AccountChartProvisioner::seedFile('default');
+        $npo = AccountChartProvisioner::seedFile('npo');
 
         $this->assertStringEndsWith('/economy/accounting/config/accountChartDefault.jsonc', (string) $default);
         $this->assertStringEndsWith('/economy/accounting/config/accountChartNpo.jsonc', (string) $npo);
         $this->assertInstanceOf(
             AccountChartProvisioner::class,
-            AccountChartProvisioner::forKind($this->createMock(DataSourceConnection::class), $modules, 'npo'),
+            AccountChartProvisioner::forKind($this->createMock(DataSourceConnection::class), 'npo'),
         );
     }
 
-    public function testUnknownKindAndMissingModuleHaveNoSeedFile(): void
+    public function testUnknownKindHasNoSeedFile(): void
     {
-        $modules = new ModulePathResolver([dirname(__DIR__, 5) . '/modules']);
-        $db = $this->createMock(DataSourceConnection::class);
-
         // Hodnota z doby před rozdělením už druh není.
-        $this->assertNull(AccountChartProvisioner::seedFile($modules, 'none'));
-        $this->assertNull(AccountChartProvisioner::forKind($db, $modules, 'none'));
-
-        // Kořen bez modulu economy.accounting (prázdný adresář).
-        $root = sys_get_temp_dir() . '/shpd_no_modules_' . uniqid();
-        mkdir($root);
-        try {
-            $empty = new ModulePathResolver([$root]);
-            $this->assertNull(AccountChartProvisioner::seedFile($empty, 'default'));
-            $this->assertNull(AccountChartProvisioner::forKind($db, $empty, 'default'));
-        } finally {
-            rmdir($root);
-        }
+        $this->assertNull(AccountChartProvisioner::seedFile('none'));
+        $this->assertNull(AccountChartProvisioner::forKind($this->createMock(DataSourceConnection::class), 'none'));
     }
 
     /** @param list<array<string, mixed>> $entries */
@@ -82,20 +65,15 @@ class AccountChartProvisionerTest extends TestCase
 
         $db = $this->createMock(DataSourceConnection::class);
 
-        $db->method('fetchRow')->willReturnCallback(
-            function (string $sql, mixed ...$params) use ($store): ?array {
-                if (str_contains($sql, 'economy_accounting_accounts')
-                    && str_contains($sql, 'number')
-                ) {
-                    $needle = (string) ($params[0] ?? '');
-                    foreach ($store->tables['economy_accounting_accounts'] as $row) {
-                        if ((string) ($row['number'] ?? '') === $needle) {
-                            return $row;
-                        }
-                    }
-                    return null;
-                }
-                return null;
+        // Existence účtů se čte jedním dotazem na všechna čísla seedu.
+        $db->method('fetchAll')->willReturnCallback(
+            function (string $sql, mixed ...$params) use ($store): array {
+                $this->assertStringContainsString('economy_accounting_accounts', $sql);
+                $numbers = array_map('strval', (array) ($params[0] ?? []));
+                return array_values(array_filter(
+                    $store->tables['economy_accounting_accounts'],
+                    static fn (array $row): bool => in_array((string) ($row['number'] ?? ''), $numbers, true),
+                ));
             }
         );
 
@@ -212,5 +190,49 @@ class AccountChartProvisionerTest extends TestCase
 
         $this->expectException(\RuntimeException::class);
         (new AccountChartProvisioner($store->db, $this->seedFile))->provision();
+    }
+
+    // ── plan(): jen čte, co by provision() založil (#185 D84) ────────────────
+
+    public function testPlanMatchesWhatProvisionCreates(): void
+    {
+        $this->writeSeed([
+            ['number' => '5', 'name' => 'Náklady', 'account_kind' => 2],
+            ['number' => '501', 'name' => 'Spotřeba materiálu', 'account_kind' => 2],
+            ['number' => '501100', 'name' => 'Spotřeba materiálu', 'account_kind' => 2, 'costs_type' => 1],
+        ]);
+        $cases = [
+            [],
+            [['id' => 1, 'number' => '501']],
+            [['id' => 1, 'number' => '5'], ['id' => 2, 'number' => '501'], ['id' => 3, 'number' => '501100']],
+        ];
+        foreach ($cases as $existing) {
+            $store = $this->recordingDb($existing);
+            $provisioner = new AccountChartProvisioner($store->db, $this->seedFile);
+
+            $plan = $provisioner->plan();
+            $this->assertCount(count($existing), $store->tables['economy_accounting_accounts'], 'plan() nic nezapisuje');
+
+            $result = $provisioner->provision();
+            $this->assertSame(count($plan), $result['accountChart']['created']);
+            $this->assertSame(
+                $plan,
+                array_slice(array_column($store->tables['economy_accounting_accounts'], 'number'), count($existing)),
+            );
+            $this->assertSame([], $provisioner->plan(), 'po běhu nic nechybí');
+        }
+    }
+
+    public function testNumberRepeatedInTheSeedIsCreatedOnce(): void
+    {
+        $this->writeSeed([
+            ['number' => '501100', 'name' => 'Spotřeba materiálu', 'account_kind' => 2],
+            ['number' => '501100', 'name' => 'Spotřeba materiálu podruhé', 'account_kind' => 2],
+        ]);
+        $store = $this->recordingDb();
+        $provisioner = new AccountChartProvisioner($store->db, $this->seedFile);
+
+        $this->assertSame(['501100'], $provisioner->plan());
+        $this->assertSame(['created' => 1, 'existing' => 1], $provisioner->provision()['accountChart']);
     }
 }

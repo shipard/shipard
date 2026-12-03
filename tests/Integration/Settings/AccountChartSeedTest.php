@@ -134,7 +134,7 @@ class AccountChartSeedTest extends IntegrationTestCase
         $this->assertSame(['economy.accountChartSeed' => true], AccountChartParameters::convertStored($settings));
         $kind = AccountChartParameters::kindToSeed($settings);
         $this->assertSame('default', $kind);
-        $result = AccountChartProvisioner::forKind($this->db, $this->modules, $kind)?->provision();
+        $result = AccountChartProvisioner::forKind($this->db, $kind)?->provision();
 
         $this->assertGreaterThanOrEqual(1, $result['accountChart']['created'] ?? 0);
         $this->assertTrue($this->accountExists($number));
@@ -143,7 +143,7 @@ class AccountChartSeedTest extends IntegrationTestCase
         $this->assertSame([], AccountChartParameters::convertStored($again));
         $this->assertSame(
             0,
-            AccountChartProvisioner::forKind($this->db, $this->modules, 'default')?->provision()['accountChart']['created'],
+            AccountChartProvisioner::forKind($this->db, 'default')?->provision()['accountChart']['created'],
         );
     }
 
@@ -231,7 +231,7 @@ class AccountChartSeedTest extends IntegrationTestCase
     /** Smaže z rozvrhu jeden analytický účet výchozí osnovy druhu a vrátí jeho číslo. */
     private function removeSeedAccount(string $kind): string
     {
-        $seedFile = AccountChartProvisioner::seedFile($this->modules, $kind);
+        $seedFile = AccountChartProvisioner::seedFile($kind);
         $this->assertNotNull($seedFile);
         $number = null;
         foreach (JsoncParser::parseFile($seedFile) as $entry) {

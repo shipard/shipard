@@ -38,36 +38,30 @@ class TransitAccountsProvisioner
         private readonly DataSourceConnection $db,
     ) {}
 
+    /**
+     * Co by {@see self::provision()} založil — jen čte.
+     *
+     * @return list<string> čísla tranzitních účtů, která v rozvrhu chybí
+     */
+    public function plan(): array
+    {
+        return AccountProvisioning::missingNumbers($this->db, array_column(self::ACCOUNTS, 'number'));
+    }
+
     /** @return array{created: int, existing: int} */
     public function provision(): array
     {
+        $missing = array_fill_keys($this->plan(), true);
         $created = 0;
         $existing = 0;
 
         foreach (self::ACCOUNTS as $entry) {
-            $number = $entry['number'];
-            $row = $this->db->fetchRow(
-                'SELECT id FROM economy_accounting_accounts WHERE number = %s',
-                $number,
-            );
-            if ($row !== null) {
+            if (!isset($missing[$entry['number']])) {
                 $existing++;
                 continue;
             }
-
-            $structure = AccountDocument::deriveStructure($number);
-            $this->db->insertRow('economy_accounting_accounts', [
-                'number'        => $number,
-                'name'          => $entry['name'],
-                'short_name'    => $entry['short_name'],
-                'account_level' => $structure['account_level'],
-                'g1'            => $structure['g1'],
-                'g2'            => $structure['g2'],
-                'g3'            => $structure['g3'],
-                'account_kind'  => $entry['account_kind'],
-                'is_system'     => 1,
-                'docState'      => 40,
-                'docStateMain'  => 3,
+            AccountProvisioning::insert($this->db, $entry['number'], $entry['name'], $entry['short_name'], [
+                'account_kind' => $entry['account_kind'],
             ]);
             $created++;
         }

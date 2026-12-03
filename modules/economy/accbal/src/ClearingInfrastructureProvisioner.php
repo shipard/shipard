@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Economy\Accbal;
 
 use Shipard\Core\Database\DataSourceConnection;
-use Shipard\Module\Economy\Accounting\AccountDocument;
+use Shipard\Module\Economy\Accounting\AccountProvisioning;
 
 /**
  * Bezpodmínečně zajistí clearing infrastrukturu modulů bank/accbal:
@@ -28,6 +28,10 @@ use Shipard\Module\Economy\Accounting\AccountDocument;
  * (ClearingRouter) najde nula kandidátů.
  *
  * Konstanty jsou public záměrně — jsou součást kontraktu a čte je drift test.
+ *
+ * Obě části jdou volat i samostatně a ke každé je čtecí `plan…()` nad
+ * stejnou logikou (#185 D84) — převod doplňuje účty v oblasti Účty
+ * a skupinu v oblasti Saldokonta.
  */
 class ClearingInfrastructureProvisioner
 {
@@ -67,36 +71,35 @@ class ClearingInfrastructureProvisioner
         ];
     }
 
-    /** @return array{created: int, existing: int} */
-    private function provisionAccounts(): array
+    /**
+     * Co by {@see self::provisionAccounts()} založil — jen čte.
+     *
+     * @return list<string> čísla clearingových účtů, která v rozvrhu chybí
+     */
+    public function planAccounts(): array
     {
+        return AccountProvisioning::missingNumbers($this->db, array_column(self::ACCOUNTS, 'number'));
+    }
+
+    /**
+     * Účtová část: clearingové účty 261200 / 261300. Samostatně ji volá
+     * plnič systémových účtů převodu (#185 D85).
+     *
+     * @return array{created: int, existing: int}
+     */
+    public function provisionAccounts(): array
+    {
+        $missing = array_fill_keys($this->planAccounts(), true);
         $created = 0;
         $existing = 0;
 
         foreach (self::ACCOUNTS as $entry) {
-            $number = $entry['number'];
-            $row = $this->db->fetchRow(
-                'SELECT id FROM economy_accounting_accounts WHERE number = %s',
-                $number,
-            );
-            if ($row !== null) {
+            if (!isset($missing[$entry['number']])) {
                 $existing++;
                 continue;
             }
-
-            $structure = AccountDocument::deriveStructure($number);
-            $this->db->insertRow('economy_accounting_accounts', [
-                'number'        => $number,
-                'name'          => $entry['name'],
-                'short_name'    => $entry['short_name'],
-                'account_level' => $structure['account_level'],
-                'g1'            => $structure['g1'],
-                'g2'            => $structure['g2'],
-                'g3'            => $structure['g3'],
-                'account_kind'  => $entry['account_kind'],
-                'is_system'     => 1,
-                'docState'      => 40,
-                'docStateMain'  => 3,
+            AccountProvisioning::insert($this->db, $entry['number'], $entry['name'], $entry['short_name'], [
+                'account_kind' => $entry['account_kind'],
             ]);
             $created++;
         }
@@ -104,15 +107,32 @@ class ClearingInfrastructureProvisioner
         return ['created' => $created, 'existing' => $existing];
     }
 
-    /** @return array{created: int, existing: int, accountsAdded: int} */
-    private function provisionGroup(): array
+    /**
+     * Co by {@see self::provisionGroup()} založil — jen čte.
+     *
+     * @return array{group: bool, accounts: int} chybí skupina; kolik řádků
+     *         by přibylo (u nové skupiny všechny)
+     */
+    public function planGroup(): array
     {
-        $row = $this->db->fetchRow(
-            'SELECT id FROM economy_accbal_balances WHERE code = %s',
-            self::GROUP['code'],
-        );
-        if ($row !== null) {
-            return ['created' => 0, 'existing' => 1, 'accountsAdded' => $this->addMissingAccounts((int) $row['id'])];
+        $balanceId = $this->groupId();
+        return [
+            'group'    => $balanceId === null,
+            'accounts' => count($this->missingRows($balanceId)['rows']),
+        ];
+    }
+
+    /**
+     * Saldo část: skupina `unmatched_payments` a její řádky. Samostatně ji
+     * volá plnič saldokont převodu (#185 D87).
+     *
+     * @return array{created: int, existing: int, accountsAdded: int}
+     */
+    public function provisionGroup(): array
+    {
+        $balanceId = $this->groupId();
+        if ($balanceId !== null) {
+            return ['created' => 0, 'existing' => 1, 'accountsAdded' => $this->addMissingAccounts($balanceId)];
         }
 
         $balanceId = $this->db->insertRow('economy_accbal_balances', [
@@ -127,17 +147,27 @@ class ClearingInfrastructureProvisioner
         return ['created' => 1, 'existing' => 0, 'accountsAdded' => $this->addMissingAccounts($balanceId)];
     }
 
+    /** Id skupiny `unmatched_payments` v jakémkoli stavu; null = chybí. */
+    private function groupId(): ?int
+    {
+        $row = $this->db->fetchRow(
+            'SELECT id FROM economy_accbal_balances WHERE code = %s',
+            self::GROUP['code'],
+        );
+        return $row === null ? null : (int) $row['id'];
+    }
+
     /**
-     * Doplní skupině řádky z GROUP, které v ní podle klíče chybí (nová skupina
-     * = všechny), s `sort_order` navazujícím na nejvyšší existující.
+     * Řádky z GROUP, které skupině podle klíče chybí (bez skupiny všechny),
+     * a nejvyšší `sort_order` existujících.
      *
-     * @return int počet doplněných řádků
+     * @return array{rows: list<array<string, mixed>>, maxSort: int}
      */
-    private function addMissingAccounts(int $balanceId): int
+    private function missingRows(?int $balanceId): array
     {
         $existingKeys = [];
         $maxSort = 0;
-        foreach ($this->db->fetchAll(
+        foreach ($balanceId === null ? [] : $this->db->fetchAll(
             'SELECT account_number, acc_side, bal_side, modify_sign, sort_order
              FROM economy_accbal_balance_accounts WHERE balance = %i',
             $balanceId,
@@ -146,11 +176,27 @@ class ClearingInfrastructureProvisioner
             $maxSort = max($maxSort, (int) ($row['sort_order'] ?? 0));
         }
 
-        $added = 0;
+        $rows = [];
         foreach (self::GROUP['accounts'] as $acc) {
             if (isset($existingKeys[self::accountKey($acc)])) {
                 continue;
             }
+            $existingKeys[self::accountKey($acc)] = true;
+            $rows[] = $acc;
+        }
+        return ['rows' => $rows, 'maxSort' => $maxSort];
+    }
+
+    /**
+     * Doplní skupině řádky z GROUP, které v ní podle klíče chybí (nová skupina
+     * = všechny), s `sort_order` navazujícím na nejvyšší existující.
+     *
+     * @return int počet doplněných řádků
+     */
+    private function addMissingAccounts(int $balanceId): int
+    {
+        ['rows' => $rows, 'maxSort' => $maxSort] = $this->missingRows($balanceId);
+        foreach ($rows as $acc) {
             $maxSort += 10;
             $this->db->insertRow('economy_accbal_balance_accounts', [
                 'balance'        => $balanceId,
@@ -164,10 +210,8 @@ class ClearingInfrastructureProvisioner
                 'docState'       => 40,
                 'docStateMain'   => 3,
             ]);
-            $existingKeys[self::accountKey($acc)] = true;
-            $added++;
         }
-        return $added;
+        return count($rows);
     }
 
     /** Klíč řádku skupiny — shodný s BalancesProvisioner::accountKey. */
