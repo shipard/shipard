@@ -19,6 +19,7 @@ use Shipard\Core\Document\TableGateway;
 use Shipard\Core\Form\EnumOptionsHelper;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Core\Settings\AccountChartParameters;
 use Shipard\Core\Settings\LayerCParameterWriter;
 use Shipard\Core\Settings\LayerCParameters;
 use Shipard\Core\Settings\SettingsStore;
@@ -938,7 +939,12 @@ class SetupController
         if ($this->dsConfig?->shouldSkipProvisioning() === true) {
             // Provisionery by běžely jen pro tyhle klíče — bez nich by varování
             // bylo šum (samotné vatAgenda žádný provisioner nespouští).
-            $triggering = ['economy.accountChart', 'economy.fiscalYearStartMonth', 'economy.homeCurrency'];
+            $triggering = [
+                AccountChartParameters::KIND,
+                AccountChartParameters::SEED,
+                'economy.fiscalYearStartMonth',
+                'economy.homeCurrency',
+            ];
             if (array_intersect($writtenKeys, $triggering) !== []) {
                 return [$this->warnProvisioningDisabled()];
             }
@@ -947,7 +953,10 @@ class SetupController
 
         $warnings = [];
 
-        if (in_array('economy.accountChart', $writtenKeys, true)) {
+        // Druh i doplňování (#185 D90): přepnutí doplňování na Ano později
+        // doplní chybějící účty hned, ne až při dalším ds-upgrade.
+        if (in_array(AccountChartParameters::KIND, $writtenKeys, true)
+            || in_array(AccountChartParameters::SEED, $writtenKeys, true)) {
             $warnings = [...$warnings, ...$this->provisionAccountChart($settings)];
         }
 
@@ -962,9 +971,9 @@ class SetupController
     /** @return list<string> */
     private function provisionAccountChart(SettingsStore $settings): array
     {
-        // none = vlastní osnova (neseeduje se), null = vráceno do nerozhodnuto.
-        $variant = $settings->get('economy.accountChart');
-        $file = match ($variant) {
+        // Doplňuje se jen s rozhodnutým druhem a doplňováním Ano (#185 D90);
+        // Ne = rozvrh vede uživatel sám, null = vráceno do nerozhodnuto.
+        $file = match (AccountChartParameters::kindToSeed($settings)) {
             'default' => 'accountChartDefault.jsonc',
             'npo'     => 'accountChartNpo.jsonc',
             default   => null,

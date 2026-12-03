@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Shipard\Tests\Unit\Command\DataSource;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Shipard\Command\DataSource\DsUpgradeCommand;
@@ -17,6 +18,7 @@ use Shipard\Core\Module\ModuleClassLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Security\DsSecretCipher;
 use Shipard\Core\Server\DataSourceUpgradeLock;
+use Shipard\Core\Settings\AccountChartParameters;
 use Shipard\Core\Utils\JsoncParser;
 use Shipard\Module\Test\Provisioners\FixtureKindsProvisioner;
 use Shipard\Module\Test\Provisioners\FixtureLateProvisioner;
@@ -115,6 +117,9 @@ class DsUpgradeCommandTest extends TestCase
     private MockObject $dsConnection;
     private string $modulesPath;
     private string $dsDir;
+
+    /** @var array<string, string> nastavení zdroje dat jako JSON (mockSettings) */
+    private array $settingsKv = [];
 
     protected function setUp(): void
     {
@@ -1330,6 +1335,9 @@ class DsUpgradeCommandTest extends TestCase
         $this->assertStringContainsString('economy.accountChart není rozhodnuto', $display);
         $this->assertStringContainsString('[TODO] Nerozhodnuté parametry', $display);
         $this->assertStringContainsString('ds-setting set economy.accountChart default', $display);
+        // Druh a doplňování jsou dva parametry (#185 D90) — ptá se na oba.
+        $this->assertStringContainsString('ds-setting set economy.accountChartSeed true', $display);
+        $this->assertStringNotContainsString('[CONVERT] account chart settings', $display);
         // economy.codebooks není aktivní — jeho parametr do [TODO] nepatří.
         $this->assertStringNotContainsString('economy.fiscalYearStartMonth', $display);
     }
@@ -1500,6 +1508,126 @@ class DsUpgradeCommandTest extends TestCase
         // Seed soubor ve fixture modulu není — provisioner to hlásí, ale
         // rozhodnutý klíč se jako nerozhodnutý objevit nesmí.
         $this->assertStringContainsString('Account chart seed file not found', $display);
+        // Zdroj dat z doby před rozdělením (#185 D90): druh bez doplňování
+        // dostane doplňování Ano — chová se jako dosud.
+        $this->assertStringContainsString('[CONVERT] account chart settings: economy.accountChartSeed = true', $display);
+    }
+
+    // ── Druh osnovy × doplňování výchozí osnovy (#185 D90) ──────────────────
+
+    /**
+     * Nastavení zdroje dat v paměti — čtení i zápis `SettingsStore`.
+     *
+     * @param array<string, mixed> $settings
+     */
+    private function mockSettings(array $settings): void
+    {
+        $this->settingsKv = array_map(static fn(mixed $value): string => (string) json_encode($value), $settings);
+        $this->dsConnection->method('fetchSingle')->willReturnCallback(
+            fn(mixed ...$args): mixed => str_contains((string) $args[0], 'core_system_settings')
+                ? ($this->settingsKv[(string) ($args[1] ?? '')] ?? null)
+                : null,
+        );
+        $this->dsConnection->method('execute')->willReturnCallback(function (mixed ...$args): void {
+            if (str_contains((string) $args[0], 'core_system_settings')) {
+                $this->settingsKv[(string) $args[1]] = (string) $args[2];
+            }
+        });
+    }
+
+    private function runUpgradeWithAccounting(array $settings, ?DataSourceConfig $dsConfig = null): string
+    {
+        $this->createEconomyAccountingFixtureModule();
+        $this->dsConfig = $dsConfig ?? $this->createProvisioningConfig(['test.unit', 'economy.accounting']);
+        $this->dsConnection->method('getTableColumns')->willReturn([]);
+        $this->dsConnection->method('getTableIndexes')->willReturn([]);
+        $this->dsConnection->method('executeSQL');
+        $this->mockSettings($settings);
+
+        $tester = $this->createCommandTester();
+        $this->assertSame(Command::SUCCESS, $tester->execute([], ['verbosity' => OutputInterface::VERBOSITY_VERBOSE]));
+        return $tester->getDisplay();
+    }
+
+    public function testLegacyNoneBecomesDefaultWithoutSeeding(): void
+    {
+        $display = $this->runUpgradeWithAccounting(['economy.accountChart' => 'none']);
+
+        $this->assertStringContainsString(
+            '[CONVERT] account chart settings: economy.accountChart = default, economy.accountChartSeed = false',
+            $display,
+        );
+        $this->assertSame('"default"', $this->settingsKv['economy.accountChart']);
+        $this->assertSame('false', $this->settingsKv['economy.accountChartSeed']);
+        // Vlastní rozvrh zůstává vlastní — výchozí osnova se nedoplní.
+        $this->assertStringContainsString('economy.accountChartSeed=false', $display);
+        $this->assertStringNotContainsString('Account chart seed file not found', $display);
+        $this->assertStringNotContainsString('[TODO]', $display);
+    }
+
+    public function testSeedingSwitchedOffSeedsNothing(): void
+    {
+        $display = $this->runUpgradeWithAccounting([
+            'economy.accountChart'     => 'npo',
+            'economy.accountChartSeed' => false,
+        ]);
+
+        $this->assertStringNotContainsString('[CONVERT] account chart settings', $display);
+        $this->assertStringContainsString('economy.accountChartSeed=false', $display);
+        $this->assertStringNotContainsString('Account chart seed file not found', $display);
+        $this->assertStringNotContainsString('[TODO]', $display);
+    }
+
+    public function testUndecidedSeedingOnAConvertedSourceSeedsNothingAndReportsTodo(): void
+    {
+        // Zdroj dat už převodem prošel (značka) a druh padl až potom:
+        // chybějící doplňování je nerozhodnuto, ne „ano“ (D2, D6).
+        $display = $this->runUpgradeWithAccounting([
+            'economy.accountChart'                   => 'default',
+            AccountChartParameters::CONVERTED_MARKER => true,
+        ]);
+
+        $this->assertStringNotContainsString('[CONVERT] account chart settings', $display);
+        $this->assertArrayNotHasKey('economy.accountChartSeed', $this->settingsKv);
+        $this->assertStringContainsString('economy.accountChartSeed není rozhodnuto', $display);
+        $this->assertStringNotContainsString('Account chart seed file not found', $display);
+        $this->assertStringContainsString('ds-setting set economy.accountChartSeed true', $display);
+        $this->assertStringNotContainsString('ds-setting set economy.accountChart default', $display);
+    }
+
+    public function testSecondRunConvertsNothing(): void
+    {
+        $this->runUpgradeWithAccounting(['economy.accountChart' => 'none']);
+        $stored = $this->settingsKv;
+
+        $tester = $this->createCommandTester();
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+
+        $this->assertStringNotContainsString('[CONVERT] account chart settings', $tester->getDisplay());
+        $this->assertSame($stored, $this->settingsKv);
+    }
+
+    /** @return array<string, array{ProvisioningMode}> */
+    public static function modesWithoutProvisioning(): array
+    {
+        return [
+            'skipProvisioning' => [ProvisioningMode::LegacyImport],
+            'režim převodu'    => [ProvisioningMode::Conversion],
+        ];
+    }
+
+    #[DataProvider('modesWithoutProvisioning')]
+    public function testAccountChartSettingsAreConvertedInEveryMode(ProvisioningMode $mode): void
+    {
+        // Jsou to nastavení, ne výchozí data — krok běží v každém režimu.
+        $display = $this->runUpgradeWithAccounting(
+            ['economy.accountChart' => 'none'],
+            $this->createSkipProvisioningConfig(['test.unit', 'economy.accounting'], $mode),
+        );
+
+        $this->assertStringContainsString('[CONVERT] account chart settings', $display);
+        $this->assertSame('"default"', $this->settingsKv['economy.accountChart']);
+        $this->assertSame('false', $this->settingsKv['economy.accountChartSeed']);
     }
 
     private function rmdirRecursive(string $dir): void

@@ -14,15 +14,16 @@ class LayerCParametersTest extends TestCase
         $keys = LayerCParameters::keys();
 
         $this->assertContains('economy.accountChart', $keys);
+        $this->assertContains('economy.accountChartSeed', $keys);
         $this->assertContains('economy.fiscalYearStartMonth', $keys);
         $this->assertContains('economy.vatAgenda', $keys);
         $this->assertContains('economy.homeCurrency', $keys);
     }
 
-    public function testAccountChartAcceptsWhitelistedVariants(): void
+    public function testAccountChartAcceptsBothKinds(): void
     {
-        foreach (['default', 'npo', 'none'] as $variant) {
-            $this->assertSame($variant, LayerCParameters::validate('economy.accountChart', $variant));
+        foreach (['default', 'npo'] as $kind) {
+            $this->assertSame($kind, LayerCParameters::validate('economy.accountChart', $kind));
         }
     }
 
@@ -30,6 +31,49 @@ class LayerCParametersTest extends TestCase
     {
         $this->expectException(\InvalidArgumentException::class);
         LayerCParameters::validate('economy.accountChart', 'foo');
+    }
+
+    public function testAccountChartRejectsLegacyNoneWithAHintToTheSeedParameter(): void
+    {
+        // #185 D90: vlastní osnova = druh + doplňování Ne, hodnota none zanikla.
+        try {
+            LayerCParameters::validate('economy.accountChart', 'none');
+            $this->fail("value 'none' should be rejected");
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString(
+                'Vlastní osnova se nastavuje parametrem Doplňovat výchozí osnovu = Ne',
+                $e->getMessage(),
+            );
+            $this->assertStringContainsString('economy.accountChartSeed', $e->getMessage());
+            $this->assertStringContainsString('default, npo', $e->getMessage());
+        }
+    }
+
+    public function testAccountChartSeedAcceptsBooleanShapes(): void
+    {
+        $this->assertTrue(LayerCParameters::validate('economy.accountChartSeed', 'true'));
+        $this->assertTrue(LayerCParameters::validate('economy.accountChartSeed', '1'));
+        $this->assertFalse(LayerCParameters::validate('economy.accountChartSeed', 'false'));
+        $this->assertFalse(LayerCParameters::validate('economy.accountChartSeed', '0'));
+    }
+
+    public function testAccountChartSeedRejectsAnythingElse(): void
+    {
+        foreach (['yes', 'ano', 'none', 'default', ''] as $invalid) {
+            try {
+                LayerCParameters::validate('economy.accountChartSeed', $invalid);
+                $this->fail("value '{$invalid}' should be rejected");
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function testBothAccountChartParametersBelongToTheSetupKeys(): void
+    {
+        $this->assertContains('economy.accountChart', LayerCParameters::setupKeys());
+        $this->assertContains('economy.accountChartSeed', LayerCParameters::setupKeys());
+        $this->assertSame('economy.accounting', LayerCParameters::SPECS['economy.accountChartSeed']['module']);
     }
 
     public function testFiscalYearStartMonthAcceptsRangeAsInt(): void

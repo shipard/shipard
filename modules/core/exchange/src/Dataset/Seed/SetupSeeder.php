@@ -6,6 +6,7 @@ namespace Shipard\Module\Core\Exchange\Dataset\Seed;
 
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Document\TableGateway;
+use Shipard\Core\Settings\AccountChartParameters;
 use Shipard\Core\Settings\SettingsStore;
 use Shipard\Module\Core\Exchange\Dataset\DatasetReader;
 use Shipard\Module\Core\Exchange\Dataset\DatasetException;
@@ -132,7 +133,7 @@ final class SetupSeeder implements SectionSeeder
     {
         $store = new SettingsStore($dsConnection);
         $n = 0;
-        foreach ($rows as $row) {
+        foreach (self::withAccountChartSeed($rows) as $row) {
             if (!is_array($row) || !is_string($row['key'] ?? null) || $row['key'] === '') {
                 continue;
             }
@@ -148,6 +149,42 @@ final class SetupSeeder implements SectionSeeder
             $n++;
         }
         return $n;
+    }
+
+    /**
+     * Sada z doby před rozdělením `economy.accountChart` na druh a doplňování
+     * (#185 D90): nese jen druh a počítá s tím, že se výchozí osnova založí
+     * (`none` = vlastní osnova). Řádky se doplní týmž převodem jako
+     * v `ds-upgrade` — bez ohledu na to, co má zdroj dat nastavené, sada je
+     * úplné zadání svého nastavení.
+     *
+     * @param array<int, mixed> $rows
+     * @return array<int, mixed>
+     */
+    public static function withAccountChartSeed(array $rows): array
+    {
+        $values = [];
+        foreach ($rows as $row) {
+            if (is_array($row) && is_string($row['key'] ?? null)) {
+                $values[$row['key']] = $row['value'] ?? null;
+            }
+        }
+        $changes = AccountChartParameters::convertLegacy(
+            $values[AccountChartParameters::KIND] ?? null,
+            $values[AccountChartParameters::SEED] ?? null,
+            true,
+        );
+        if ($changes === []) {
+            return $rows;
+        }
+        $rows = array_values(array_filter(
+            $rows,
+            static fn (mixed $row): bool => !is_array($row) || !array_key_exists((string) ($row['key'] ?? ''), $changes),
+        ));
+        foreach ($changes as $key => $value) {
+            $rows[] = ['key' => $key, 'value' => $value];
+        }
+        return $rows;
     }
 
     /**

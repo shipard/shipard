@@ -26,6 +26,9 @@ class LayerCParameterWriterTest extends TestCase
             'agenda DPH textem' => ['economy.vatAgenda', 'false', false],
             'agenda DPH číslem' => ['economy.vatAgenda', 1, true],
             'osnova' => ['economy.accountChart', 'npo', 'npo'],
+            'doplňování osnovy ano' => ['economy.accountChartSeed', true, true],
+            'doplňování osnovy ne' => ['economy.accountChartSeed', false, false],
+            'doplňování osnovy textem' => ['economy.accountChartSeed', 'true', true],
         ];
     }
 
@@ -43,6 +46,8 @@ class LayerCParameterWriterTest extends TestCase
             'měsíc 13' => ['economy.fiscalYearStartMonth', 13, 'Allowed: integer 1-12'],
             'měsíc 0' => ['economy.fiscalYearStartMonth', 0, 'Allowed: integer 1-12'],
             'měna velkými' => ['economy.homeCurrency', 'EUR', 'three-letter lower-case'],
+            'osnova none' => ['economy.accountChart', 'none', 'Doplňovat výchozí osnovu = Ne'],
+            'doplňování osnovy textem' => ['economy.accountChartSeed', 'ano', 'Allowed: true, false'],
             'agenda DPH slovem' => ['economy.vatAgenda', 'yes', 'Allowed: true, false'],
             'pole' => ['economy.homeCurrency', ['eur'], 'Value must be a scalar'],
             'null' => ['economy.homeCurrency', null, 'Value must be a scalar'],

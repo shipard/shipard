@@ -361,7 +361,7 @@ class SetupControllerTest extends TestCase
 
         // parameters = VŠECHNY klíče LayerCParameters, včetně null.
         $this->assertSame(
-            ['economy.accountChart', 'economy.fiscalYearStartMonth', 'economy.vatAgenda', 'economy.homeCurrency'],
+            ['economy.accountChart', 'economy.accountChartSeed', 'economy.fiscalYearStartMonth', 'economy.vatAgenda', 'economy.homeCurrency'],
             array_keys($data['parameters']),
         );
         $this->assertNull($data['parameters']['economy.accountChart']);
@@ -408,10 +408,13 @@ class SetupControllerTest extends TestCase
         $this->assertSame(['economy.vatAgenda'], $this->writes['deleteWhere'][0][2]);
     }
 
-    public function testSaveAccountChartRunsProvisioner(): void
+    public function testSaveAccountChartWithSeedRunsProvisioner(): void
     {
         $resp = $this->makeController($this->makeDb())
-            ->saveParameters(self::postRequest(['values' => ['economy.accountChart' => 'default']]), self::auth());
+            ->saveParameters(
+                self::postRequest(['values' => ['economy.accountChart' => 'default', 'economy.accountChartSeed' => true]]),
+                self::auth(),
+            );
 
         $this->assertSame(200, $this->getStatus($resp));
         $data = $resp->getPayload()['data'];
@@ -419,11 +422,60 @@ class SetupControllerTest extends TestCase
 
         // Osnova se naseedovala hned z requestu — reálný seed soubor
         // z modules/economy/accounting/config, inserty zachycené mockem.
-        $accountInserts = array_filter(
+        $this->assertNotEmpty($this->accountInserts());
+    }
+
+    public function testSaveAccountChartAloneDoesNotSeed(): void
+    {
+        // #185 D90: nerozhodnuté doplňování = neseedovat (D2, D6).
+        $resp = $this->makeController($this->makeDb())
+            ->saveParameters(self::postRequest(['values' => ['economy.accountChart' => 'default']]), self::auth());
+
+        $this->assertSame(200, $this->getStatus($resp));
+        $this->assertSame([], $resp->getPayload()['data']['warnings']);
+        $this->assertSame([], $this->accountInserts());
+    }
+
+    public function testSaveSeedOffDoesNotSeed(): void
+    {
+        $resp = $this->makeController($this->makeDb(['economy.accountChart' => 'npo']))
+            ->saveParameters(self::postRequest(['values' => ['economy.accountChartSeed' => false]]), self::auth());
+
+        $this->assertSame(200, $this->getStatus($resp));
+        $this->assertSame([], $this->accountInserts());
+    }
+
+    public function testSwitchingSeedOnLaterSeedsTheChartOfTheDecidedKind(): void
+    {
+        // Druh je rozhodnutý z dřívějška — přepnutí doplňování na Ano
+        // doplní účty hned, ne až při dalším ds-upgrade.
+        $resp = $this->makeController($this->makeDb(['economy.accountChart' => 'npo']))
+            ->saveParameters(self::postRequest(['values' => ['economy.accountChartSeed' => true]]), self::auth());
+
+        $this->assertSame(200, $this->getStatus($resp));
+        $this->assertSame([], $resp->getPayload()['data']['warnings']);
+        $this->assertNotEmpty($this->accountInserts());
+    }
+
+    public function testSaveLegacyNoneIsRejected(): void
+    {
+        $resp = $this->makeController($this->makeDb())
+            ->saveParameters(self::postRequest(['values' => ['economy.accountChart' => 'none']]), self::auth());
+
+        $this->assertSame(422, $this->getStatus($resp));
+        $detail = $resp->getPayload()['error']['details'][0];
+        $this->assertSame('economy.accountChart', $detail['field']);
+        $this->assertStringContainsString('Doplňovat výchozí osnovu = Ne', $detail['message']);
+        $this->assertSame([], $this->writes['execute']);
+    }
+
+    /** @return array<int, array<int, mixed>> inserty do rozvrhu zachycené mockem */
+    private function accountInserts(): array
+    {
+        return array_filter(
             $this->writes['insertRow'],
             static fn(array $w): bool => $w[0] === 'economy_accounting_accounts',
         );
-        $this->assertNotEmpty($accountInserts);
     }
 
     public function testSaveBothFiscalKeysSeedsFiscalYears(): void
@@ -458,7 +510,10 @@ class SetupControllerTest extends TestCase
     public function testProvisionerFailureKeepsParameterAndWarns(): void
     {
         $resp = $this->makeController($this->makeDb(insertRowThrows: true))
-            ->saveParameters(self::postRequest(['values' => ['economy.accountChart' => 'default']]), self::auth());
+            ->saveParameters(
+                self::postRequest(['values' => ['economy.accountChart' => 'default', 'economy.accountChartSeed' => true]]),
+                self::auth(),
+            );
 
         // Parametr zůstal uložený (execute proběhl), odpověď je 200 s warnings.
         $this->assertSame(200, $this->getStatus($resp));
@@ -468,12 +523,14 @@ class SetupControllerTest extends TestCase
 
     public function testSaveWithSkipProvisioningStoresKeysWithoutSeeding(): void
     {
-        // Tvar, který pošle importér ze starého Shipardu — všechny čtyři
-        // klíče vrstvy C najednou na DS se skipProvisioning: true.
+        // Tvar, který pošle importér ze starého Shipardu — klíče vrstvy C
+        // najednou na DS se skipProvisioning: true; vlastní rozvrh = druh
+        // + doplňování Ne (#185 D90).
         $resp = $this->makeController($this->makeDb(), $this->makeSkipProvisioningConfig())
             ->saveParameters(
                 self::postRequest(['values' => [
                     'economy.accountChart'         => 'default',
+                    'economy.accountChartSeed'     => false,
                     'economy.fiscalYearStartMonth' => 1,
                     'economy.homeCurrency'         => 'czk',
                     'economy.vatAgenda'            => true,

@@ -29,6 +29,7 @@ use Shipard\Core\Security\DsSecretCipher;
 use Shipard\Core\Server\DataSourceSecretsMigrator;
 use Shipard\Core\Server\DataSourceUpgradeLock;
 use Shipard\Core\Server\PermissionSpec;
+use Shipard\Core\Settings\AccountChartParameters;
 use Shipard\Core\Settings\LayerCParameters;
 use Shipard\Core\Settings\SettingsStore;
 use Shipard\Core\Utils\JsoncParser;
@@ -497,6 +498,12 @@ class DsUpgradeCommand extends Command
         // Parametry vrstvy C (docs/ds-setup.md §5.2) — jedna instance kvůli
         // request-level cache; provisionery jen čtou, žádný set se tu neděje.
         $settings = new SettingsStore($dsConnection);
+
+        // Druh osnovy a doplňování výchozí osnovy jako dva parametry (#185
+        // D90) — BEZPODMÍNEČNĚ, i v režimu převodu a pod skipProvisioning:
+        // jsou to nastavení, ne výchozí data. Před provisionerem osnovy, ať
+        // rozhoduje už podle převedených hodnot.
+        $this->convertAccountChartSettings($settings, $output);
 
         if ($conversion) {
             $output->writeln('');
@@ -1137,32 +1144,40 @@ class DsUpgradeCommand extends Command
 
         // Absence klíče = nerozhodnuto (D2) — bez rozhodnutí se neseeduje (D6).
         // Vypisuje se vždy (ne jen verbose): na čerstvém DS to chce vidět každý.
-        $variant = $settings->get('economy.accountChart');
-        if ($variant === null) {
+        // Druh a doplňování jsou dva parametry (#185 D90), chybět nesmí žádný.
+        $kind = AccountChartParameters::kind($settings);
+        if ($kind === null) {
+            $stored = $settings->get(AccountChartParameters::KIND);
+            if ($stored !== null) {
+                // Hodnotu validuje ds-setting při zápisu — neznámý druh je
+                // porucha, ne stav k tichému dorovnání na default.
+                $output->writeln('  <comment>[WARN] Unknown economy.accountChart value '
+                    . json_encode($stored) . ' — nothing seeded.</comment>');
+                return;
+            }
             $output->writeln('  <comment>[SKIP] economy.accountChart není rozhodnuto '
                 . '— osnova se neseeduje (docs/ds-setup.md D6).</comment>');
             return;
         }
 
-        if ($variant === 'none') {
+        $seed = AccountChartParameters::seed($settings);
+        if ($seed === null) {
+            $output->writeln('  <comment>[SKIP] economy.accountChartSeed není rozhodnuto '
+                . '— osnova se neseeduje (docs/ds-setup.md D6).</comment>');
+            return;
+        }
+        if ($seed === false) {
             $output->writeln(
-                "  <comment>[SKIP] accountChart='none' — standardní osnova se neseeduje.</comment>",
+                '  <comment>[SKIP] economy.accountChartSeed=false — výchozí osnova se nedoplňuje.</comment>',
                 OutputInterface::VERBOSITY_VERBOSE,
             );
             return;
         }
 
-        $file = match ($variant) {
+        $file = match ($kind) {
             'default' => 'accountChartDefault.jsonc',
             'npo'     => 'accountChartNpo.jsonc',
-            default   => null,
         };
-        if ($file === null) {
-            // Hodnotu validuje ds-setting při zápisu — neznámá varianta je
-            // porucha, ne stav k tichému dorovnání na default.
-            $output->writeln("  <comment>[WARN] Unknown economy.accountChart variant '{$variant}' — nothing seeded.</comment>");
-            return;
-        }
 
         $seedFile = $this->getModulePathResolver()->getPath('economy.accounting') . '/config/' . $file;
         if (!is_file($seedFile)) {
@@ -1174,6 +1189,23 @@ class DsUpgradeCommand extends Command
         $result = $provisioner->provision();
 
         $this->logProvisioningResult($output, 'account chart', $result['accountChart']);
+    }
+
+    /**
+     * Převod hodnot `economy.accountChart` z doby před rozdělením na druh
+     * a doplňování (#185 D90). Řádek jen tehdy, když se něco změnilo.
+     */
+    private function convertAccountChartSettings(SettingsStore $settings, OutputInterface $output): void
+    {
+        $changes = AccountChartParameters::convertStored($settings);
+        if ($changes === []) {
+            return;
+        }
+        $parts = [];
+        foreach ($changes as $key => $value) {
+            $parts[] = $key . ' = ' . (is_bool($value) ? ($value ? 'true' : 'false') : $value);
+        }
+        $output->writeln('  [CONVERT] account chart settings: ' . implode(', ', $parts));
     }
 
     /**

@@ -31,9 +31,15 @@ final class LayerCParameters
      * ]
      */
     public const SPECS = [
-        'economy.accountChart' => [
+        // Druh osnovy a doplňování výchozí osnovy jsou dva parametry
+        // (#185 D90) — čtení a převod starých hodnot drží AccountChartParameters.
+        AccountChartParameters::KIND => [
             'module'  => 'economy.accounting',
             'example' => 'default',
+        ],
+        AccountChartParameters::SEED => [
+            'module'  => 'economy.accounting',
+            'example' => 'true',
         ],
         'economy.fiscalYearStartMonth' => [
             'module'  => 'economy.codebooks',
@@ -88,14 +94,26 @@ final class LayerCParameters
     public static function validate(string $key, string $raw): string|int|bool
     {
         switch ($key) {
-            case 'economy.accountChart':
-                $allowed = ['default', 'npo', 'none'];
+            case AccountChartParameters::KIND:
+                $allowed = AccountChartParameters::KINDS;
+                if ($raw === AccountChartParameters::LEGACY_NONE) {
+                    // Hodnota z doby před rozdělením (#185 D90) — hláška
+                    // říká, kam se vlastní osnova přestěhovala.
+                    throw new \InvalidArgumentException(
+                        'Vlastní osnova se nastavuje parametrem Doplňovat výchozí osnovu = Ne ('
+                        . AccountChartParameters::SEED . " false). Povolené hodnoty {$key}: "
+                        . implode(', ', $allowed),
+                    );
+                }
                 if (!in_array($raw, $allowed, true)) {
                     throw new \InvalidArgumentException(
                         "Invalid value '{$raw}' for {$key}. Allowed: " . implode(', ', $allowed),
                     );
                 }
                 return $raw;
+
+            case AccountChartParameters::SEED:
+                return self::boolean($key, $raw);
 
             case 'economy.fiscalYearStartMonth':
                 if (!ctype_digit($raw) || (int) $raw < 1 || (int) $raw > 12) {
@@ -106,15 +124,7 @@ final class LayerCParameters
                 return (int) $raw;
 
             case 'economy.vatAgenda':
-                if (in_array($raw, ['true', '1'], true)) {
-                    return true;
-                }
-                if (in_array($raw, ['false', '0'], true)) {
-                    return false;
-                }
-                throw new \InvalidArgumentException(
-                    "Invalid value '{$raw}' for {$key}. Allowed: true, false",
-                );
+                return self::boolean($key, $raw);
 
             case 'economy.homeCurrency':
                 // Jen tvar (ISO 4217 lower-case) — ds-setting běží před
@@ -136,5 +146,19 @@ final class LayerCParameters
         }
 
         throw new \InvalidArgumentException("Unknown layer C parameter: {$key}");
+    }
+
+    /** Boolean parametr: `true` / `false` / `1` / `0`. */
+    private static function boolean(string $key, string $raw): bool
+    {
+        if (in_array($raw, ['true', '1'], true)) {
+            return true;
+        }
+        if (in_array($raw, ['false', '0'], true)) {
+            return false;
+        }
+        throw new \InvalidArgumentException(
+            "Invalid value '{$raw}' for {$key}. Allowed: true, false",
+        );
     }
 }

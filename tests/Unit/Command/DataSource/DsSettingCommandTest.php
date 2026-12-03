@@ -185,6 +185,29 @@ class DsSettingCommandTest extends TestCase
         $this->assertSame([], $this->kv);
     }
 
+    public function testLegacyNoneRejectedWithAHintToTheSeedParameter(): void
+    {
+        // #185 D90: vlastní osnova se nastavuje doplňováním, ne druhem.
+        $tester = $this->createCommandTester();
+
+        $exitCode = $tester->execute(['action' => 'set', 'key' => 'economy.accountChart', 'value' => 'none']);
+
+        $this->assertSame(1, $exitCode);
+        $this->assertStringContainsString('Doplňovat výchozí osnovu = Ne', $tester->getDisplay());
+        $this->assertSame([], $this->kv);
+    }
+
+    public function testAccountChartSeedStoredAsBoolean(): void
+    {
+        $tester = $this->createCommandTester();
+
+        $this->assertSame(0, $tester->execute(['action' => 'set', 'key' => 'economy.accountChartSeed', 'value' => 'false']));
+        $this->assertSame('false', $this->kv['economy.accountChartSeed']);
+
+        $this->assertSame(1, $tester->execute(['action' => 'set', 'key' => 'economy.accountChartSeed', 'value' => 'none']));
+        $this->assertSame('false', $this->kv['economy.accountChartSeed']);
+    }
+
     public function testFiscalYearStartMonthRangeValidated(): void
     {
         $tester = $this->createCommandTester();
