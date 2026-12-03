@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Imports\Core\Areas;
 
+use Shipard\Core\Database\ColumnDefinition;
 use Shipard\Core\Database\RecordLineage;
 use Shipard\Core\Database\TableDefinition;
 use Shipard\Core\Settings\LayerCParameters;
 use Shipard\Core\Settings\LayerCParameterWriter;
+use Shipard\Module\Imports\Core\Areas\Preview\PreviewColumn;
+use Shipard\Module\Imports\Core\Areas\Preview\PreviewKinds;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
 
 /**
@@ -36,7 +39,15 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
  *   u `fromSource: false`, `standard` jen s plničem, `skip` jen u volitelné),
  *   klíč je parametr vrstvy C, jeho modul je mezi `requiresModules`, hodnota
  *   projde validací Nastavení a klíč nepatří oblasti `settings` ani jiné
- *   oblasti — o parametru rozhoduje jedno místo plánu.
+ *   oblasti — o parametru rozhoduje jedno místo plánu,
+ * - náhled oblasti (`preview`, D99): druh je v registru ({@see PreviewKinds}),
+ *   oblast `settings` má druh `parameters` a oblast s tabulkou jiný; sloupce
+ *   má právě druh `table` — aspoň jeden, s jedinečným id, sloupce `count`
+ *   a `list` s popiskem. Druh psaný pro jednu tabulku smí jen oblast nad ní.
+ *   Sloupec cílové tabulky existuje (mimo `optional` — sloupec z rozšíření
+ *   modulu), závislá tabulka sloupců `count` a `list` existuje a její
+ *   `foreignKey` odkazuje na tabulku oblasti, sloupec `origin` chce tabulku
+ *   s původem záznamu.
  *
  * Pravidla bez tabulek hlídá čtení plánu ({@see ConversionPlan::fromConfig()}),
  * všechna test nad cfgItemem a obnova map.
@@ -73,6 +84,7 @@ final class ConversionPlanRules
                     $violations[] = "Conversion plan: area '{$area->id}' has parameters, but it is not a settings area";
                 }
                 array_push($violations, ...self::standardViolations($area));
+                array_push($violations, ...self::previewViolations($area));
                 foreach ($area->modeParameters as $mode => $values) {
                     array_push($violations, ...self::modeParameterViolations($area, (string) $mode, $values, $modeParameters));
                 }
@@ -150,6 +162,9 @@ final class ConversionPlanRules
             }
             foreach ($area->children as $child) {
                 array_push($violations, ...self::childViolations($area, $child, $tables, $documentTables));
+            }
+            if ($table !== null) {
+                array_push($violations, ...self::previewTableViolations($area, $table, $tables));
             }
         }
         return $violations;
@@ -239,6 +254,108 @@ final class ConversionPlanRules
             }
         }
         return $violations;
+    }
+
+    /**
+     * Náhled oblasti (D99) — pravidla, která nepotřebují definice tabulek.
+     *
+     * @return list<string>
+     */
+    private static function previewViolations(PlanArea $area): array
+    {
+        $preview = $area->preview;
+        if ($preview === null) {
+            return [];
+        }
+        if (!in_array($preview->kind, PreviewKinds::IDS, true)) {
+            return ["Conversion plan: area '{$area->id}' has an unknown preview kind '{$preview->kind}'"];
+        }
+        $violations = [];
+        if ($area->isSettings() !== ($preview->kind === PreviewKinds::PARAMETERS)) {
+            $violations[] = $area->isSettings()
+                ? "Conversion plan: settings area '{$area->id}' may only have the preview kind '" . PreviewKinds::PARAMETERS . "'"
+                : "Conversion plan: preview kind '{$preview->kind}' of the area '{$area->id}' is for settings areas only";
+        }
+        $forTable = PreviewKinds::TABLES[$preview->kind] ?? null;
+        if ($forTable !== null && $forTable !== $area->table) {
+            $violations[] = "Conversion plan: preview kind '{$preview->kind}' of the area '{$area->id}' is written for the table '{$forTable}'";
+        }
+        if ($preview->viewer !== null && $area->isSettings()) {
+            $violations[] = "Conversion plan: preview of the settings area '{$area->id}' must not name a viewer";
+        }
+        if ($preview->kind !== PreviewKinds::TABLE) {
+            if ($preview->columns !== []) {
+                $violations[] = "Conversion plan: preview kind '{$preview->kind}' of the area '{$area->id}' must not have columns";
+            }
+            return $violations;
+        }
+        if ($preview->columns === []) {
+            $violations[] = "Conversion plan: table preview of the area '{$area->id}' has no columns";
+        }
+        $ids = [];
+        foreach ($preview->columns as $column) {
+            if (isset($ids[$column->id()])) {
+                $violations[] = "Conversion plan: table preview of the area '{$area->id}' has the column '{$column->id()}' twice";
+            }
+            $ids[$column->id()] = true;
+            if ($column->label === null && in_array($column->kind, [PreviewColumn::KIND_COUNT, PreviewColumn::KIND_LIST], true)) {
+                $violations[] = "Conversion plan: preview column '{$column->id()}' of the area '{$area->id}' needs a label";
+            }
+        }
+        return $violations;
+    }
+
+    /**
+     * Sloupce náhledu druhu `table` proti definicím tabulek (D99).
+     *
+     * @param array<string, TableDefinition> $tables
+     * @return list<string>
+     */
+    private static function previewTableViolations(PlanArea $area, TableDefinition $table, array $tables): array
+    {
+        $violations = [];
+        foreach ($area->preview?->columns ?? [] as $column) {
+            if ($column->kind === PreviewColumn::KIND_ORIGIN) {
+                if (!RecordLineage::has((string) $area->table, $table)) {
+                    $violations[] = "Conversion plan: preview of the area '{$area->id}' has an origin column, but the table '{$area->table}' has no record lineage";
+                }
+                continue;
+            }
+            if ($column->kind === PreviewColumn::KIND_COLUMN) {
+                foreach (array_filter([$column->column, $column->fallback]) as $name) {
+                    // Sloupec `optional` přidává rozšíření modulu — v definici tabulky být nemusí.
+                    if (self::column($table, $name) === null && !($column->optional && $name === $column->column)) {
+                        $violations[] = "Conversion plan: preview of the area '{$area->id}' names the column '{$name}', which the table '{$area->table}' does not have";
+                    }
+                }
+                continue;
+            }
+            $child = $tables[(string) $column->table] ?? null;
+            if ($child === null) {
+                $violations[] = "Conversion plan: preview of the area '{$area->id}' names unknown table '{$column->table}'";
+                continue;
+            }
+            $foreignKey = self::column($child, (string) $column->foreignKey);
+            if ($foreignKey === null) {
+                $violations[] = "Conversion plan: table '{$column->table}' in the preview of the area '{$area->id}' has no column '{$column->foreignKey}'";
+            } elseif ($foreignKey->reference !== $area->table) {
+                $violations[] = "Conversion plan: column '{$column->foreignKey}' of the table '{$column->table}' does not reference '{$area->table}', the table of area '{$area->id}'";
+            }
+            if ($column->kind === PreviewColumn::KIND_LIST && self::column($child, (string) $column->column) === null) {
+                $violations[] = "Conversion plan: table '{$column->table}' in the preview of the area '{$area->id}' has no column '{$column->column}'";
+            }
+        }
+        return $violations;
+    }
+
+    private static function column(TableDefinition $table, string $id): ?ColumnDefinition
+    {
+        foreach ($table->columns as $column) {
+            if ($column->id === $id) {
+                return $column;
+            }
+        }
+        return null;
     }
 
     /**

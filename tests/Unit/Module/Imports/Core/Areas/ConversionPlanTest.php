@@ -17,6 +17,7 @@ use Shipard\Module\Imports\Core\Areas\ConversionPlanRules;
 use Shipard\Module\Imports\Core\Areas\PlanArea;
 use Shipard\Module\Imports\Core\Areas\PlanChild;
 use Shipard\Module\Imports\Core\Areas\PlanStep;
+use Shipard\Module\Imports\Core\Areas\Preview\PreviewColumn;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
 
 /**
@@ -143,6 +144,13 @@ class ConversionPlanTest extends TestCase
             [['steps' => [self::step('setup', [], [self::area('accounts', extra: ['modeParameters' => ['source']])])]], "modeParameters of the area 'accounts' must be an object"],
             [['steps' => [self::step('setup', [], [self::area('accounts', extra: ['modeParameters' => ['source' => []]])])]], "must name parameters for the mode 'source'"],
             [['steps' => [self::step('setup', [], [self::area('accounts', extra: ['modeParameters' => ['source' => ['economy.accountChartSeed' => null]]])])]], "parameter 'economy.accountChartSeed' of the area 'accounts' (mode 'source') must be a text, a number or a boolean"],
+            [['steps' => [self::step('setup', [], [self::area('years', extra: ['preview' => 'table'])])]], "preview of the area 'years' must be an object with a kind"],
+            [['steps' => [self::step('setup', [], [self::area('years', extra: ['preview' => ['kind' => 'table', 'columns' => ['a' => 1]]])])]], "preview columns of the area 'years' must be a list"],
+            [['steps' => [self::step('setup', [], [self::area('years', extra: ['preview' => ['kind' => 'table', 'columns' => ['name']]])])]], "a preview column of the area 'years' must be an object"],
+            [['steps' => [self::step('setup', [], [self::area('years', extra: ['preview' => ['kind' => 'table', 'columns' => [['label' => 'Name']]]])])]], "needs one of column, count, list or origin"],
+            [['steps' => [self::step('setup', [], [self::area('years', extra: ['preview' => ['kind' => 'table', 'columns' => [['count' => 'months']]]])])]], "a 'count' preview column of the area 'years' needs a table, a foreignKey"],
+            [['steps' => [self::step('setup', [], [self::area('years', extra: ['preview' => ['kind' => 'table', 'columns' => [['list' => 'months', 'foreignKey' => 'year']]]])])]], "a 'list' preview column of the area 'years' needs a table, a foreignKey and a column"],
+            [['steps' => [self::step('setup', [], [self::area('years', extra: ['preview' => ['kind' => 'table', 'viewer' => 1]])])]], "preview viewer of the area 'years' must be a non-empty string"],
         ] as [$data, $message]) {
             try {
                 ConversionPlan::fromArray($data);
@@ -540,6 +548,117 @@ class ConversionPlanTest extends TestCase
         );
     }
 
+    /** Náhled oblasti (D99): tvar deklarace a pravidla bez tabulek. */
+    public function testPreviewIsReadAndItsDeclarationFollowsTheRules(): void
+    {
+        $plan = ConversionPlan::fromArray(['steps' => [self::step('setup', [], [
+            self::area('years', 'economy_codebooks_fiscal_years', ['preview' => [
+                'kind' => 'table',
+                'viewer' => 'economy.codebooks.fiscalYears',
+                'columns' => [
+                    ['column' => 'name'],
+                    ['column' => 'date_begin', 'fallback' => 'date_end', 'optional' => true, 'label' => 'From'],
+                    ['count' => 'economy_codebooks_fiscal_months', 'foreignKey' => 'fiscal_year', 'label' => 'Months'],
+                    ['list' => 'economy_codebooks_fiscal_months', 'foreignKey' => 'fiscal_year', 'column' => 'calendar_month', 'label' => 'Months'],
+                    ['origin' => true],
+                ],
+            ]]),
+            self::area('centers'),
+        ])]]);
+
+        $preview = $plan->area('years')?->preview;
+        $this->assertSame(['table', 'economy.codebooks.fiscalYears'], [$preview?->kind, $preview?->viewer]);
+        $this->assertSame(
+            [
+                ['column', 'name', 'name', null, false, null],
+                ['column', 'date_begin', 'date_begin', 'date_end', true, 'From'],
+                ['count', '_count_economy_codebooks_fiscal_months', null, null, false, 'Months'],
+                ['list', '_list_economy_codebooks_fiscal_months', 'calendar_month', null, false, 'Months'],
+                ['origin', '_origin', null, null, false, null],
+            ],
+            array_map(
+                static fn (PreviewColumn $c): array => [$c->kind, $c->id(), $c->column, $c->fallback, $c->optional, $c->label],
+                $preview?->columns ?? [],
+            ),
+        );
+        $this->assertNull($plan->area('centers')?->preview);
+        $this->assertSame([], ConversionPlanRules::violations($plan, self::tables()));
+        // Deklarace přežije filtr modulů.
+        $this->assertSame('table', $plan->visibleFor(['economy.codebooks'])->area('years')?->preview?->kind);
+
+        $violationsOf = static fn (array ...$areas): array => ConversionPlanRules::structure(
+            ConversionPlan::fromArray(['steps' => [self::step('setup', [], $areas)]]),
+        );
+        $this->assertSame(
+            ["Conversion plan: area 'centers' has an unknown preview kind 'chart'"],
+            $violationsOf(self::area('centers', extra: ['preview' => ['kind' => 'chart']])),
+        );
+        $this->assertSame(
+            [
+                "Conversion plan: preview kind 'parameters' of the area 'centers' is for settings areas only",
+                "Conversion plan: settings area 'parameters' may only have the preview kind 'parameters'",
+                "Conversion plan: preview of the settings area 'parameters' must not name a viewer",
+                "Conversion plan: table preview of the area 'parameters' has no columns",
+            ],
+            $violationsOf(
+                self::area('centers', extra: ['preview' => ['kind' => 'parameters']]),
+                self::settings('parameters', ['economy.vatAgenda'], ['preview' => ['kind' => 'table', 'viewer' => 'x.y']]),
+            ),
+        );
+        $this->assertSame(
+            [
+                "Conversion plan: preview kind 'ownPerson' of the area 'centers' is written for the table 'base_persons_persons'",
+                "Conversion plan: preview kind 'ownPerson' of the area 'centers' must not have columns",
+            ],
+            $violationsOf(self::area('centers', extra: ['preview' => ['kind' => 'ownPerson', 'columns' => [['column' => 'name']]]])),
+        );
+        $this->assertSame(
+            [
+                "Conversion plan: table preview of the area 'centers' has the column 'name' twice",
+                "Conversion plan: preview column '_count_economy_codebooks_fiscal_months' of the area 'centers' needs a label",
+            ],
+            $violationsOf(self::area('centers', extra: ['preview' => ['kind' => 'table', 'columns' => [
+                ['column' => 'name'],
+                ['column' => 'name'],
+                ['count' => 'economy_codebooks_fiscal_months', 'foreignKey' => 'fiscal_year'],
+            ]]])),
+        );
+    }
+
+    /** Sloupce náhledu proti definicím tabulek (D99). */
+    public function testPreviewColumnsMustExistInTheTables(): void
+    {
+        $plan = static fn (string $table, array $columns): ConversionPlan => ConversionPlan::fromArray(['steps' => [self::step('setup', [], [
+            self::area('area', $table, ['fromSource' => false, 'preview' => ['kind' => 'table', 'columns' => $columns]]),
+        ])]]);
+
+        $this->assertSame(
+            [
+                "Conversion plan: preview of the area 'area' names the column 'title', which the table 'economy_codebooks_fiscal_years' does not have",
+                "Conversion plan: preview of the area 'area' names the column 'till', which the table 'economy_codebooks_fiscal_years' does not have",
+                "Conversion plan: preview of the area 'area' names unknown table 'economy_codebooks_nothing'",
+                "Conversion plan: table 'economy_codebooks_cost_centers' in the preview of the area 'area' has no column 'fiscal_year'",
+                "Conversion plan: column 'person' of the table 'base_persons_addresses' does not reference 'economy_codebooks_fiscal_years', the table of area 'area'",
+                "Conversion plan: table 'economy_codebooks_fiscal_months' in the preview of the area 'area' has no column 'title'",
+            ],
+            ConversionPlanRules::violations($plan('economy_codebooks_fiscal_years', [
+                ['column' => 'title'],
+                // Sloupec z rozšíření modulu v definici být nemusí, jeho náhradník ano.
+                ['column' => 'accounting_account', 'optional' => true, 'fallback' => 'till'],
+                ['count' => 'economy_codebooks_nothing', 'foreignKey' => 'fiscal_year', 'label' => 'A'],
+                ['count' => 'economy_codebooks_cost_centers', 'foreignKey' => 'fiscal_year', 'label' => 'B'],
+                ['count' => 'base_persons_addresses', 'foreignKey' => 'person', 'label' => 'C'],
+                ['list' => 'economy_codebooks_fiscal_months', 'foreignKey' => 'fiscal_year', 'column' => 'title', 'label' => 'D'],
+                ['origin' => true],
+            ]), self::tables()),
+        );
+        // Původ jen u tabulky, která ho nese.
+        $this->assertSame(
+            ["Conversion plan: preview of the area 'area' has an origin column, but the table 'economy_codebooks_cash_desks' has no record lineage"],
+            ConversionPlanRules::violations($plan('economy_codebooks_cash_desks', [['column' => 'name'], ['origin' => true]]), self::tables()),
+        );
+    }
+
     public function testModeParameterRules(): void
     {
         $violationsOf = static fn (array ...$areas): array => ConversionPlanRules::structure(
@@ -598,6 +717,16 @@ class ConversionPlanTest extends TestCase
         foreach ($table->columns as $column) {
             if ($column->id === $columnId) {
                 return $column->reference;
+            }
+        }
+        return null;
+    }
+
+    private static function columnLabel(?string $table, string $column): ?string
+    {
+        foreach (JsoncParser::parseFile(self::MODULES . '/economy/codebooks/tables/' . $table . '.jsonc')['columns'] as $definition) {
+            if ($definition['id'] === $column) {
+                return $definition['name:cs'];
             }
         }
         return null;
@@ -678,6 +807,25 @@ class ConversionPlanTest extends TestCase
                 $this->assertSame([null, [], true, []], [$area->standard, $area->ensure, $area->fromSource, $area->modeParameters], $area->id);
             }
         }
+        // Náhledy oblastí (D99): každá oblast plánu má svůj druh.
+        $this->assertSame(
+            [
+                'parameters' => 'parameters', 'fiscalYears' => 'table', 'ownPerson' => 'ownPerson', 'vatRegistrations' => 'table',
+                'chartParameters' => 'parameters', 'accounts' => null, 'balances' => 'table',
+                'bankAccounts' => 'table', 'costCenters' => 'table', 'persons' => 'persons',
+            ],
+            array_combine(
+                array_map(static fn (PlanArea $a): string => $a->id, $plan->areas()),
+                array_map(static fn (PlanArea $a): ?string => $a->preview?->kind, $plan->areas()),
+            ),
+        );
+        $this->assertSame(
+            ['Název', 'Začátek období', 'Konec období', 'Měsíců', null],
+            array_map(
+                fn (PreviewColumn $c): ?string => $c->label ?? ($c->column === null ? null : self::columnLabel($years?->table, $c->column)),
+                $years?->preview?->columns ?? [],
+            ),
+        );
         $this->assertFalse($years?->isSettings());
         $this->assertSame('Úvodní nastavení', $plan->step('setup')?->name);
         $this->assertSame('Účty', $plan->area('accounts')?->name);
@@ -697,6 +845,19 @@ class ConversionPlanTest extends TestCase
             $owners[basename($path, '.jsonc')] = $parts[0] . '.' . $parts[1];
         }
 
+        $viewers = [];
+        foreach (ModuleLoader::loadAllModules(new ModulePathResolver([self::MODULES])) as $module) {
+            foreach ($module->viewers as $viewer) {
+                $viewers[(string) $viewer['id']] = $module->id;
+            }
+        }
+        $extensionColumns = [];
+        foreach (glob(self::MODULES . '/*/*/extensions/*.jsonc') ?: [] as $path) {
+            foreach (JsoncParser::parseFile($path)['columns'] ?? [] as $column) {
+                $extensionColumns[basename($path, '.jsonc')][] = $column['id'];
+            }
+        }
+
         foreach (JsoncParser::parseFile(self::PLAN_FILE)['steps'] as $step) {
             $this->assertSame($step['name'], $step['name:en'], $step['id']);
             $this->assertNotSame('', $step['name:cs'], $step['id']);
@@ -714,6 +875,25 @@ class ConversionPlanTest extends TestCase
                 }
                 // Oblast se bez modulu své tabulky nezobrazí.
                 $this->assertContains($owners[$area['table']], $area['requiresModules'], $area['id']);
+                // Náhled (D99): viewer a závislé tabulky patří modulům oblasti,
+                // popisky jsou v obou jazycích a nepovinný sloupec přidává rozšíření.
+                $preview = $area['preview'] ?? [];
+                if (isset($preview['viewer'])) {
+                    $this->assertContains($viewers[$preview['viewer']] ?? null, $area['requiresModules'], $area['id']);
+                }
+                foreach ($preview['columns'] ?? [] as $column) {
+                    if (isset($column['label'])) {
+                        $this->assertSame($column['label'], $column['label:en'], $area['id']);
+                        $this->assertNotSame('', $column['label:cs'], $area['id']);
+                    }
+                    $child = $column['count'] ?? $column['list'] ?? null;
+                    if ($child !== null) {
+                        $this->assertContains($owners[$child], $area['requiresModules'], $area['id']);
+                    }
+                    if (($column['optional'] ?? false) === true) {
+                        $this->assertContains($column['column'], $extensionColumns[$area['table']] ?? [], $area['id']);
+                    }
+                }
                 foreach ($area['children'] ?? [] as $child) {
                     $this->assertContains($owners[$child['table']], $area['requiresModules'], $area['id']);
                 }

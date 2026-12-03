@@ -1,0 +1,127 @@
+{
+    // imports.core.pageTexts — texty stránky Převod dat (Ui\ConversionPage,
+    // #185 D95–D101) a náhledů oblastí (Ui\Preview\…). Čte se přes
+    // PageContext::texts() = FeedTexts: ICU MessageFormat, apostrof `''`,
+    // uvnitř plurálu `#`.
+    // Položka: {text, text:cs, text:en}; holé pole = anglický fallback shodný
+    // s voláním ->t() ve zdroji (PageTextsCatalogTest).
+
+    // ── Náhledy oblastí (D99) ───────────────────────────────────────────────
+    // Úvodní věta: řádky v cíli a co udělá Převést; `preview.convert` skládá
+    // části `preview.create` … `preview.parameters` oddělené čárkou.
+    "preview.rows": {
+        "text": "Rows in the target: {rows, number}.",
+        "text:cs": "Řádků v cíli: {rows, number}.",
+        "text:en": "Rows in the target: {rows, number}."
+    },
+    "preview.rowsLineage": {
+        "text": "Rows in the target: {rows, number}, from the source: {lineage, number}.",
+        "text:cs": "Řádků v cíli: {rows, number}, z toho ze zdroje: {lineage, number}.",
+        "text:en": "Rows in the target: {rows, number}, from the source: {lineage, number}."
+    },
+    "preview.undecided": {
+        "text": "The area has no mode yet.",
+        "text:cs": "Oblast zatím nemá způsob.",
+        "text:en": "The area has no mode yet."
+    },
+    "preview.mismatch": {
+        "text": "Convert is not available — the target holds data from another mode.",
+        "text:cs": "Převést nejde — v cíli jsou data z jiného způsobu.",
+        "text:en": "Convert is not available — the target holds data from another mode."
+    },
+    "preview.stale": {
+        "text": "What Convert does is not known yet.",
+        "text:cs": "Co Převést udělá, zatím není známo.",
+        "text:en": "What Convert does is not known yet."
+    },
+    "preview.skip": {
+        "text": "The area is not converted.",
+        "text:cs": "Oblast se nepřevádí.",
+        "text:en": "The area is not converted."
+    },
+    "preview.convertNothing": {
+        "text": "Convert writes nothing.",
+        "text:cs": "Převést nic nezapíše.",
+        "text:en": "Convert writes nothing."
+    },
+    "preview.convert": {
+        "text": "Convert {operations}.",
+        "text:cs": "Převést {operations}.",
+        "text:en": "Convert {operations}."
+    },
+    "preview.create": {
+        "text": "creates {count, number}",
+        "text:cs": "založí {count, number}",
+        "text:en": "creates {count, number}"
+    },
+    "preview.update": {
+        "text": "updates {count, number}",
+        "text:cs": "aktualizuje {count, number}",
+        "text:en": "updates {count, number}"
+    },
+    "preview.archive": {
+        "text": "archives {count, number}",
+        "text:cs": "archivuje {count, number}",
+        "text:en": "archives {count, number}"
+    },
+    "preview.restore": {
+        "text": "restores {count, number}",
+        "text:cs": "obnoví {count, number}",
+        "text:en": "restores {count, number}"
+    },
+    "preview.children": {
+        "text": "writes {count, number} dependent rows",
+        "text:cs": "zapíše závislých řádků: {count, number}",
+        "text:en": "writes {count, number} dependent rows"
+    },
+    "preview.standard": {
+        "text": "adds {count, number} missing default rows",
+        "text:cs": "doplní chybějících výchozích řádků: {count, number}",
+        "text:en": "adds {count, number} missing default rows"
+    },
+    "preview.parameters": {
+        "text": "sets {count, number} parameters",
+        "text:cs": "nastaví parametrů: {count, number}",
+        "text:en": "sets {count, number} parameters"
+    },
+    "preview.fromSource": {
+        "text": "from the source",
+        "text:cs": "ze zdroje",
+        "text:en": "from the source"
+    },
+    "preview.origin": {
+        "text": "Origin",
+        "text:cs": "Původ",
+        "text:en": "Origin"
+    },
+    "preview.more": {
+        "text": "and {count, number} more",
+        "text:cs": "a dalších {count, number}",
+        "text:en": "and {count, number} more"
+    },
+    "preview.registeredOffice": {
+        "text": "Registered office",
+        "text:cs": "Sídlo",
+        "text:en": "Registered office"
+    },
+    "preview.addresses": {
+        "text": "Addresses",
+        "text:cs": "Adresy",
+        "text:en": "Addresses"
+    },
+    "preview.bankAccounts": {
+        "text": "Bank accounts",
+        "text:cs": "Bankovní účty",
+        "text:en": "Bank accounts"
+    },
+    "preview.count": {
+        "text": "Count",
+        "text:cs": "Počet",
+        "text:en": "Count"
+    },
+    "preview.fromSourceCount": {
+        "text": "From the source",
+        "text:cs": "Ze zdroje",
+        "text:en": "From the source"
+    }
+}

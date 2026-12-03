@@ -9,6 +9,7 @@ use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\I18n\ConfigLocalizer;
 use Shipard\Core\Server\DataSourceModules;
 use Shipard\Core\Utils\JsoncParser;
+use Shipard\Module\Imports\Core\Areas\Preview\PlanPreview;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
 
 /**
@@ -88,6 +89,7 @@ final readonly class ConversionPlan
                     ensure: self::fills($area['ensure'] ?? [], $areaId),
                     fromSource: ($area['fromSource'] ?? true) !== false,
                     modeParameters: self::modeParameters($area['modeParameters'] ?? [], $areaId),
+                    preview: PlanPreview::fromArray($area['preview'] ?? null, $areaId),
                 );
             }
             $steps[] = new PlanStep(

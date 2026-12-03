@@ -246,6 +246,11 @@
             "file": "config/statusTexts.jsonc"
         },
         {
+            // Texty stránky Převod dat a náhledů oblastí (#185 D95–D101).
+            "id": "imports.core.pageTexts",
+            "file": "config/pageTexts.jsonc"
+        },
+        {
             // Stav zdroje převodu (sloupec `state`): open | locked.
             "id": "imports.core.sourceStates",
             "file": "config/sourceStates.jsonc"

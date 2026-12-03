@@ -20,13 +20,20 @@ final class PageTextsCatalogTest extends TextsCatalogTestBase
 
     protected static function expected(): array
     {
-        return ['core.system.pageTexts'];
+        return ['core.system.pageTexts', 'imports.core.pageTexts'];
     }
 
     protected static function sources(): array
     {
         return [
             'core.system.pageTexts' => ['src/Core/Page/PageRunner.php'],
+            'imports.core.pageTexts' => [
+                'modules/imports/core/src/Ui/Preview/PreviewContext.php',
+                'modules/imports/core/src/Ui/Preview/PreviewSentence.php',
+                'modules/imports/core/src/Ui/Preview/TablePreview.php',
+                'modules/imports/core/src/Ui/Preview/OwnPersonPreview.php',
+                'modules/imports/core/src/Ui/Preview/PersonsPreview.php',
+            ],
         ];
     }
 }

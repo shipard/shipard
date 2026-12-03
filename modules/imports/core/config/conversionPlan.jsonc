@@ -49,6 +49,25 @@
     //                     Nastavení; rozhodnutý parametr s jinou hodnotou
     //                     nepřepíše a hlásí nález. Klíč nesmí patřit oblasti
     //                     `settings` ani jiné oblasti
+    //   `preview`         náhled oblasti na stránce Převod dat (D99):
+    //                     `{kind, columns?, viewer?}`. Druh je z registru
+    //                     `Areas\Preview\PreviewKinds`: `parameters` (oblast
+    //                     `settings`), `table` (řádky cílové tabulky ve
+    //                     sloupcích `columns`), `ownPerson` a `persons` —
+    //                     poslední dva jen nad tabulkou osob.
+    //                     Sloupec druhu `table` je jedno z:
+    //                       `{column, fallback?, optional?, label?}` — sloupec
+    //                         tabulky vypsaný podle definice; `fallback` se
+    //                         vypíše místo prázdné hodnoty, `optional` je
+    //                         sloupec z rozšíření modulu (bez něj se vynechá)
+    //                       `{count, foreignKey, label}` — počet řádků
+    //                         závislé tabulky
+    //                       `{list, foreignKey, column, label}` — hodnoty
+    //                         sloupce závislé tabulky
+    //                       `{origin: true}` — „ze zdroje“ u řádku s původem
+    //                     `viewer` = viewer cílové tabulky: řádek s původem
+    //                     převodu je odkaz na detail záznamu. Oblast bez
+    //                     `preview` náhled nemá
     //
     // Pravidla hlídá `Areas\ConversionPlanRules` (test nad tímto souborem
     // i čtení plánu). Čte se jen přes `Areas\ConversionPlan`.
@@ -67,6 +86,7 @@
                     "kind": "settings",
                     "name": "Data source parameters", "name:cs": "Parametry zdroje dat", "name:en": "Data source parameters",
                     "parameters": ["economy.fiscalYearStartMonth", "economy.homeCurrency", "economy.vatAgenda"],
+                    "preview": { "kind": "parameters" },
                     "requiresModules": ["economy.codebooks"]
                 },
                 {
@@ -79,6 +99,20 @@
                         { "table": "economy_codebooks_fiscal_months", "foreignKey": "fiscal_year" }
                     ],
                     "decisions": "firstYear",
+                    "preview": {
+                        "kind": "table",
+                        "viewer": "economy.codebooks.fiscalYears",
+                        "columns": [
+                            { "column": "name" },
+                            { "column": "date_begin" },
+                            { "column": "date_end" },
+                            {
+                                "count": "economy_codebooks_fiscal_months", "foreignKey": "fiscal_year",
+                                "label": "Months", "label:cs": "Měsíců", "label:en": "Months"
+                            },
+                            { "origin": true }
+                        ]
+                    },
                     "requiresModules": ["economy.codebooks"]
                 },
                 {
@@ -95,6 +129,7 @@
                         { "table": "base_persons_addresses", "foreignKey": "person" },
                         { "table": "base_persons_bank_accounts", "foreignKey": "person" }
                     ],
+                    "preview": { "kind": "ownPerson" },
                     "requiresModules": ["base.persons"]
                 },
                 {
@@ -103,6 +138,18 @@
                     "id": "vatRegistrations",
                     "name": "VAT registrations", "name:cs": "Registrace DPH", "name:en": "VAT registrations",
                     "table": "economy_codebooks_vat_registrations",
+                    "preview": {
+                        "kind": "table",
+                        "viewer": "economy.codebooks.vatRegistrations",
+                        "columns": [
+                            { "column": "code" },
+                            { "column": "name" },
+                            { "column": "vat_id" },
+                            { "column": "tax_period_kind" },
+                            { "column": "valid_from" },
+                            { "column": "valid_to" }
+                        ]
+                    },
                     "requiresModules": ["economy.codebooks"]
                 }
             ]
@@ -120,6 +167,7 @@
                     "kind": "settings",
                     "name": "Chart parameters", "name:cs": "Parametry osnovy", "name:en": "Chart parameters",
                     "parameters": ["economy.accountChart"],
+                    "preview": { "kind": "parameters" },
                     "requiresModules": ["economy.accounting"]
                 },
                 {
@@ -145,6 +193,17 @@
                     "table": "economy_accbal_balances",
                     "fromSource": false,
                     "standard": "balances",
+                    "preview": {
+                        "kind": "table",
+                        "columns": [
+                            { "column": "name" },
+                            {
+                                "list": "economy_accbal_balance_accounts", "foreignKey": "balance", "column": "account_number",
+                                "label": "Accounts", "label:cs": "Účty", "label:en": "Accounts"
+                            },
+                            { "column": "payment_category" }
+                        ]
+                    },
                     "requiresModules": ["economy.accbal"]
                 }
             ]
@@ -159,6 +218,24 @@
                     "id": "bankAccounts",
                     "name": "Bank accounts", "name:cs": "Bankovní účty", "name:en": "Bank accounts",
                     "table": "economy_codebooks_bank_accounts",
+                    "preview": {
+                        "kind": "table",
+                        "viewer": "economy.codebooks.bankAccounts",
+                        "columns": [
+                            { "column": "name" },
+                            {
+                                "column": "account_number", "fallback": "iban",
+                                "label": "Account number / IBAN", "label:cs": "Číslo účtu / IBAN", "label:en": "Account number / IBAN"
+                            },
+                            { "column": "currency" },
+                            // Účet v účetnictví přidává rozšíření modulu
+                            // banky — bez něj sloupec v náhledu není.
+                            {
+                                "column": "accounting_account", "optional": true,
+                                "label": "Account in accounting", "label:cs": "Účet v účetnictví", "label:en": "Account in accounting"
+                            }
+                        ]
+                    },
                     "requiresModules": ["economy.codebooks"]
                 },
                 {
@@ -166,6 +243,14 @@
                     "name": "Cost centers", "name:cs": "Střediska", "name:en": "Cost centers",
                     "table": "economy_codebooks_cost_centers",
                     "optional": true,
+                    "preview": {
+                        "kind": "table",
+                        "viewer": "economy.codebooks.costCenters",
+                        "columns": [
+                            { "column": "code" },
+                            { "column": "name" }
+                        ]
+                    },
                     "requiresModules": ["economy.codebooks"]
                 }
             ]
@@ -190,6 +275,7 @@
                         { "table": "base_persons_addresses", "foreignKey": "person" },
                         { "table": "base_persons_bank_accounts", "foreignKey": "person" }
                     ],
+                    "preview": { "kind": "persons", "viewer": "base.persons" },
                     "requiresModules": ["base.persons"]
                 }
             ]

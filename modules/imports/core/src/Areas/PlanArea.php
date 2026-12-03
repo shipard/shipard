@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Imports\Core\Areas;
 
+use Shipard\Module\Imports\Core\Areas\Preview\PlanPreview;
+
 /**
  * Oblast plánu převodu (#185 D67, task U1) — jednotka převodu. Čistá data
  * z cfgItemu `imports.core.conversionPlan`; pravidla hlídá
@@ -59,6 +61,8 @@ final readonly class PlanArea
      * @param array<string, array<string, string|int|bool>> $modeParameters
      *        způsob (`AreaMode`) → klíč vrstvy C → hodnota, kterou Převést
      *        v tom způsobu nastaví
+     * @param PlanPreview|null $preview náhled oblasti na stránce Převod dat
+     *        (D99); `null` = oblast náhled nemá
      */
     public function __construct(
         public string $id,
@@ -75,6 +79,7 @@ final readonly class PlanArea
         public array $ensure = [],
         public bool $fromSource = true,
         public array $modeParameters = [],
+        public ?PlanPreview $preview = null,
     ) {
     }
 
