@@ -8,7 +8,7 @@ modules: [imports.core]
 
 # Začít převod znovu
 
-Tlačítko **Začít znovu** v detailu zdroje převodu vrátí zdroj dat, do
+Akce **Začít znovu** na stránce **Převod dat** (i v detailu zdroje převodu) vrátí zdroj dat, do
 kterého převádíš, do čistého stavu. **Smaže všechna jeho data** — doklady,
 osoby, položky, číselníky, účty i přílohy — a nechá jen to, co potřebuješ
 k novému začátku. Co jsi v mapách rozhodl, zůstává, a akce podle toho na
@@ -61,8 +61,9 @@ její mapy pak rozhodneš znovu proti novým záznamům.
 
 ## Postup
 
-1. Otevři **Import dat → Zdroje převodu** a vyber zdroj.
-2. Klikni na **Začít znovu**.
+1. Otevři **Import dat → Převod dat**.
+2. V nabídce pod třemi tečkami vpravo nahoře zvol **Začít znovu**. (Stejné
+   tlačítko má detail zdroje v **Import dat → Zdroje převodu**.)
 3. V okně **Začít převod znovu** si přečti, kolik tabulek a přibližně
    kolik řádků se smaže.
 4. Zaškrtni **Rozumím, že se data zdroje dat smažou** a potvrď tlačítkem
@@ -71,12 +72,14 @@ její mapy pak rozhodneš znovu proti novým záznamům.
    dole štítek **Začíná se znovu**. Kliknutím na něj uvidíš fázi —
    **mazání dat**, **zakládání schématu**, **obnova map** a **převod
    oblastí** — a kdo a kdy akci spustil.
-6. Až štítek zmizí, otevři detail zdroje znovu. V záložce **Přehled** je
-   skupina **Poslední úloha** s úlohou **Začít znovu** a stavem **Hotovo**.
-   Ve výsledku je počet smazaných tabulek, jak dopadla obnova map a kolik
-   záznamů se v které oblasti založilo.
-7. Zkontroluj záložku **Kroky**: oblasti, které byly hotové, mají být
-   znovu **Hotovo**.
+6. Stránka **Převod dat** se po dobu akce obnovuje sama a **Další krok**
+   píše **Běží úloha: Začít znovu**. Výsledek je v detailu zdroje:
+   v záložce **Přehled** je skupina **Poslední úloha** s úlohou **Začít
+   znovu** a stavem **Hotovo**. Ve výsledku je počet smazaných tabulek,
+   jak dopadla obnova map a kolik záznamů se v které oblasti založilo.
+7. Zkontroluj karty kroků na stránce **Převod dat**: kroky, které byly
+   hotové, mají být znovu **Hotovo**, a náhledy oblastí ukazují záznamy,
+   které akce založila.
 
 Akce trvá obvykle desítky sekund až minuty. **Zdroj dat je mezitím krátce
 nepoužitelný** — ostatním uživatelům můžou obrazovky hlásit chybu. Spouštěj
@@ -84,7 +87,7 @@ ji, když ve zdroji dat nikdo nepracuje.
 
 ## Na co narazíš
 
-**Tlačítko Začít znovu v detailu není.** Nabízí se jen ve zdroji dat
+**Akce Začít znovu se nenabízí.** Nabízí se jen ve zdroji dat
 v režimu převodu, u zdroje převodu, který není zamčený, a když pro něj
 neběží jiná úloha (například načítání snímku). Režim převodu zapíná
 správce serveru.
@@ -95,8 +98,8 @@ tomu, že se data zdroje dat smažou** a nic se nesmaže.
 **Oblasti jsou po akci Hotovo, k převedení.** Akce doběhla, ale záznamy
 některých oblastí se nezaložily — obnova map se nepovedla, nebo převod
 narazil na nález (výsledek úlohy to říká varováním). Navazující kroky do té
-doby čekají. **Další krok** radí **Převést vše**: spusť ji v detailu
-zdroje, případně nejdřív **Obnovit mapy**. Oblasti kvůli tomu neodemykej —
+doby čekají. **Další krok** radí **Převést vše**: spusť ji hlavním
+tlačítkem stránky, případně nejdřív **Obnovit mapy**. Oblasti kvůli tomu neodemykej —
 jen tu, která hlásí konflikt. Viz
 [Kroky a oblasti převodu](kroky-a-oblasti.md).
 

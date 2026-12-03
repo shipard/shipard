@@ -172,8 +172,9 @@ V režimu `--check` (volá pre-commit hook) skript zastaví commit, když:
   (výjimky drží `CATALOG_EXEMPT`),
 - **agenda z levého menu nemá v katalogu řádek** — nebo naopak katalog má
   řádek, který žádné agendě neodpovídá. Zdrojem pravdy jsou viewery
-  s `navSection` v `module.jsonc`; položky menu, které viewer nejsou
-  (Dashboard, Chat), drží `CATALOG_EXTRA_AGENDAS`.
+  a stránky modulů (`pages`, #194) s `navSection` v `module.jsonc`;
+  položky menu, které nejsou ani jedno (Dashboard, Chat, reporty), drží
+  `CATALOG_EXTRA_AGENDAS`.
 
 Nová stránka: vytvoř soubor s hlavičkou → doplň odkaz do sloupce *Návod*
 v katalogu → spusť generátor → `git add help/README.md`.

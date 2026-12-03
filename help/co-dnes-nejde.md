@@ -389,6 +389,12 @@ v okně **Způsob**; uložit ji musíš sám.
 jdou a které oblasti do nich patří, je dané — vlastní krok ani oblast
 nepřidáš a pořadí nepřeskočíš.
 
+**Náhled oblasti na stránce Převod dat je jen k nahlédnutí.** Tabulka
+ukazuje prvních dvacet řádků a zbytek počtem, osoby jen počty; hledat,
+řadit ani upravovat v náhledu nejde — na to je agenda, kam záznamy patří.
+Účtový rozvrh je ve stromu celý. Grafy ani přehled chyb převodu stránka
+nemá.
+
 **Fiskální roky se nepřevádějí samy, když je původní systém nedává.**
 Oblast, pro kterou převod nemá hodnoty zdroje, jde plnit jen **Ručně**.
 

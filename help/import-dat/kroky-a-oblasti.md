@@ -1,7 +1,7 @@
 ---
 title: Kroky a oblasti převodu
-summary: Jak projít převod z jiného systému krok za krokem — u každé oblasti zvolit způsob plnění, rozhodnout položky mapy, akcí Převést založit záznamy ve zdroji dat a oblast označit jako hotovou; jak jedním tlačítkem převzít úvodní nastavení ze zdroje včetně schválení návrhů a jak převod nastaví první měsíc fiskálního roku, domácí měnu a agendu DPH; jak převod založí vlastní firmu s adresami a bankovními účty a registrace DPH a co dělat, když zdroj dat vlastní firmu už má; jak převést osoby (odběratele a dodavatele) s adresami a bankovními účty, proč se navrhují jen osoby použité v převáděném období, jak návrhy schválit hromadně a co s osobou, kterou nejde založit; co znamená, že zdroj navrhuje způsob oblasti; proč se fiskální roky neschvalují po položkách a vznikají i s měsíci; co dělat s konfliktem, s nálezem (měsíc, který ve zdroji zmizel, rok, který nejde založit), s novými hodnotami po novém snímku a jak oblast odemknout; jak naplnit účetní rozvrh — převzít rozvrh z původního systému, nebo vzít výchozí osnovu Shipardu a staré účty na ni zmapovat —, jak vzniknou systémové účty a saldokonta, jak akcí Reset oblasti změnit způsob hotové oblasti a co znamená stav Data z jiného způsobu.
-keywords: [kroky převodu, oblasti převodu, plán převodu, další krok, způsob oblasti, zvolit způsob, ze zdroje, ručně, nepřevádí se, nerozhodnuto, převést, převést znovu, převést vše, hotovo, označit hotovo, odemknout oblast, zamčená oblast, oblast je označená jako hotová, položky jen ke čtení, k rozhodnutí, k převedení, hotovo k převedení, hotová oblast k převedení, záznamy neodpovídají rozhodnutím, připraveno, neaktuální mapa, čeká na předchozí kroky, založit, aktualizovat, archivovat, obnovit, konflikty, klíč drží jiný záznam, nové hodnoty ve snímku, nálezy, závislé záznamy, blokováno, záznam nejde založit, chybí ve zdroji, fiskální měsíce, měsíce roku, první převáděný rok, o převodu roků rozhoduje první převáděný rok, rok nejde změnit, úvodní nastavení, převzít úvodní nastavení ze zdroje, parametry zdroje dat, první měsíc fiskálního roku, začátek fiskálního roku, domácí měna, agenda DPH, vlastní firma, vlastní osoba, adresy vlastní firmy, sídlo, registrace DPH, schválených návrhů, schválí se návrhy jejich map, zdroj navrhuje způsob, návrh způsobu, poslední Převést nic nezapsal, záznam nejde založit, vlastní firma už existuje, hodnota ze zdroje, hodnota ve zdroji dat, nastavit, rozhodnout v nastavení, parametr je už rozhodnutý, neplatný návrh, zdroj nic nenavrhuje, účetní rozvrh, číselníky, fiskální roky, účty, bankovní účty, střediska, výchozí Shipardu, výchozí data Shipardu, výchozí osnova, výchozí účtový rozvrh, systémové účty, saldokonta, výchozí saldokonta, parametry osnovy, účtová osnova, druh osnovy, doplňovat výchozí osnovu, výchozí řádky, řádků k doplnění, parametry podle způsobu, hodnota podle způsobu, z mapy se nezakládá, zmapovat staré účty na nové, reset oblasti, znovu nerozhodnuto, změnit způsob hotové oblasti, data z jiného způsobu, záznamy převedené ze zdroje, založit v cíli, záznam se nezaložil, import dat, převod dat, převod z jiného systému, zdroje převodu, položky map, osoby, převod osob, partneři, odběratelé, dodavatelé, adresy osob, bankovní účty osob, osoba použitá v převáděném období, nepoužito v období, schválit návrhy založit, schválit návrhy nepoužito, kód osoby, osoba nejde založit, kód osoby drží jiná osoba, konektor dodal hodnotu do map]
+summary: Jak projít převod z jiného systému krok za krokem ze stránky Převod dat — co říká Další krok, karty kroků a náhledy oblastí včetně účtového rozvrhu jako stromu; jak u každé oblasti zvolit způsob plnění, rozhodnout položky mapy, akcí Převést založit záznamy ve zdroji dat a oblast označit jako hotovou; jak jedním tlačítkem převzít úvodní nastavení ze zdroje včetně schválení návrhů a jak převod nastaví první měsíc fiskálního roku, domácí měnu a agendu DPH; jak převod založí vlastní firmu s adresami a bankovními účty a registrace DPH a co dělat, když zdroj dat vlastní firmu už má; jak převést osoby (odběratele a dodavatele) s adresami a bankovními účty, proč se navrhují jen osoby použité v převáděném období, jak návrhy schválit hromadně a co s osobou, kterou nejde založit; co znamená, že zdroj navrhuje způsob oblasti; proč se fiskální roky neschvalují po položkách a vznikají i s měsíci; co dělat s konfliktem, s nálezem (měsíc, který ve zdroji zmizel, rok, který nejde založit), s novými hodnotami po novém snímku a jak oblast odemknout; jak naplnit účetní rozvrh — převzít rozvrh z původního systému, nebo vzít výchozí osnovu Shipardu a staré účty na ni zmapovat —, jak vzniknou systémové účty a saldokonta, jak akcí Reset oblasti změnit způsob hotové oblasti a co znamená stav Data z jiného způsobu.
+keywords: [stránka převod dat, převod dat, karta kroku, karty kroků, čeká na, dokončeno, náhled oblasti, řádků v cíli, strom účtů, staré účty, povaha účtu, otevřít převod dat, otevřít oblast, rozhodnout položky, kroky převodu, oblasti převodu, plán převodu, další krok, způsob oblasti, zvolit způsob, ze zdroje, ručně, nepřevádí se, nerozhodnuto, převést, převést znovu, převést vše, hotovo, označit hotovo, odemknout oblast, zamčená oblast, oblast je označená jako hotová, položky jen ke čtení, k rozhodnutí, k převedení, hotovo k převedení, hotová oblast k převedení, záznamy neodpovídají rozhodnutím, připraveno, neaktuální mapa, čeká na předchozí kroky, založit, aktualizovat, archivovat, obnovit, konflikty, klíč drží jiný záznam, nové hodnoty ve snímku, nálezy, závislé záznamy, blokováno, záznam nejde založit, chybí ve zdroji, fiskální měsíce, měsíce roku, první převáděný rok, o převodu roků rozhoduje první převáděný rok, rok nejde změnit, úvodní nastavení, převzít úvodní nastavení ze zdroje, parametry zdroje dat, první měsíc fiskálního roku, začátek fiskálního roku, domácí měna, agenda DPH, vlastní firma, vlastní osoba, adresy vlastní firmy, sídlo, registrace DPH, schválených návrhů, schválí se návrhy jejich map, zdroj navrhuje způsob, návrh způsobu, poslední Převést nic nezapsal, záznam nejde založit, vlastní firma už existuje, hodnota ze zdroje, hodnota ve zdroji dat, nastavit, rozhodnout v nastavení, parametr je už rozhodnutý, neplatný návrh, zdroj nic nenavrhuje, účetní rozvrh, číselníky, fiskální roky, účty, bankovní účty, střediska, výchozí Shipardu, výchozí data Shipardu, výchozí osnova, výchozí účtový rozvrh, systémové účty, saldokonta, výchozí saldokonta, parametry osnovy, účtová osnova, druh osnovy, doplňovat výchozí osnovu, výchozí řádky, řádků k doplnění, parametry podle způsobu, hodnota podle způsobu, z mapy se nezakládá, zmapovat staré účty na nové, reset oblasti, znovu nerozhodnuto, změnit způsob hotové oblasti, data z jiného způsobu, záznamy převedené ze zdroje, založit v cíli, záznam se nezaložil, import dat, převod dat, převod z jiného systému, zdroje převodu, položky map, osoby, převod osob, partneři, odběratelé, dodavatelé, adresy osob, bankovní účty osob, osoba použitá v převáděném období, nepoužito v období, schválit návrhy založit, schválit návrhy nepoužito, kód osoby, osoba nejde založit, kód osoby drží jiná osoba, konektor dodal hodnotu do map]
 related: [import-dat/nacteni-snimku.md, import-dat/prevodni-mustek.md, import-dat/zacit-znovu.md, co-shipard-umi.md, co-dnes-nejde.md, doplnky.md]
 modules: [imports.core]
 ---
@@ -21,9 +21,9 @@ v **Nastavení aplikace → Aplikace → Doplňky** (viz
 ## Kdy to potřebuješ
 
 Zdroj převodu má načtený snímek, zvolený první převáděný rok a obnovené
-mapy. Upozornění **Další krok** v detailu zdroje teď jmenuje krok a oblast,
-na které převod stojí — například **Další krok: Účetní rozvrh — Účty:
-rozhodnout položky (597)**.
+mapy. Upozornění **Další krok** na stránce **Import dat → Převod dat** teď
+jmenuje krok a oblast, na které převod stojí — například **Další krok:
+Účetní rozvrh — Účty: rozhodnout položky (597)**.
 
 ## Kroky a jejich oblasti
 
@@ -38,20 +38,59 @@ Kroky **Číselníky** a **Osoby** se otevřou oba, jakmile je hotový **Účetn
 rozvrh**, a na sebe nečekají — můžeš je dělat v libovolném pořadí. **Další
 krok** vede nejdřív číselníky, pak osoby.
 
-Kroky a stav jejich oblastí vidíš v detailu zdroje převodu v záložce
-**Kroky**; seznam oblastí je i v agendě **Import dat → Oblasti převodu**.
+Kroky a stav jejich oblastí vidíš na stránce **Import dat → Převod dat**;
+seznam oblastí je i v agendě **Import dat → Oblasti převodu**.
+
+## Stránka Převod dat
+
+Převod řídíš z jedné stránky — **Import dat → Převod dat**. Otevře ji
+i tlačítko **Otevřít Převod dat** u štítku **Převod dat** ve stavovém řádku
+a v detailu zdroje převodu.
+
+- **Hlavička** říká, ze kterého zdroje se převádí, z kdy je snímek a jaké
+  období se převádí.
+- **Další krok** je první upozornění: co udělat teď a proč. **Hlavní
+  tlačítko** vpravo nahoře ten krok provede — například **Úvodní
+  nastavení**, **Obnovit mapy**, **Účty: Převést** nebo **Rozhodnout
+  položky (597)**. Ostatní akce zdroje (**Načíst nový snímek**, **Převést
+  vše**, **Začít znovu**, hromadná schválení návrhů…) jsou v nabídce pod
+  třemi tečkami vedle něj; je tam i odkaz **Zdroj převodu …** do detailu
+  zdroje.
+- **Každý krok je karta.** Krok, na kterém převod stojí, je rozbalený
+  a pod názvem má radu pro svou první nedokončenou oblast (například
+  *Střediska: rozhodnout položky (5)*) s tlačítkem, které ji provede. Krok,
+  který čeká na předchozí, je šedý se štítkem **Čeká na: …**. Hotový krok
+  je sbalený a píše **Dokončeno** — kdy a kdo ho dokončil. Kteroukoli kartu
+  rozbalíš kliknutím.
+- **V kartě jsou oblasti kroku.** U každé vidíš stav, způsob plnění
+  a počty **K rozhodnutí • k zápisu • nálezy**, tlačítko pro to, co je
+  u oblasti na řadě (**Způsob**, **Rozhodnout položky**, **Převést**,
+  **Hotovo**), a pod třemi tečkami ostatní akce oblasti. Kliknutím na název
+  oblasti otevřeš její detail s plánem převodu.
+- **Pod oblastí je náhled** toho, co ve zdroji dat je: věta *Řádků v cíli:
+  12, z toho ze zdroje: 10. Převést založí 2.* a pod ní řádky — fiskální
+  roky, registrace DPH, bankovní účty, střediska a saldokonta jako tabulka
+  (prvních dvacet), vlastní firma jako přehled údajů, osoby jako počty
+  a **účty jako strom** (viz
+  [Účetní rozvrh](#účetní-rozvrh-starý-rozvrh-nebo-výchozí-osnova)).
+  Řádek, který převod založil, je odkaz — kliknutím otevřeš jeho detail;
+  u fiskálních roků a účtů to říká i sloupec **Původ** (*ze zdroje*).
+
+Po každé akci se stránka načte znovu. Dokud běží úloha na pozadí (načítání
+snímku, Začít znovu), **Další krok** píše **Běží úloha: …** a stránka se
+obnovuje sama.
 
 ## Postup
 
-1. Otevři **Import dat → Zdroje převodu**, vyber zdroj a přečti si **Další
-   krok**. Tlačítkem **Otevřít oblast …** přejdeš na oblast, na které
-   převod stojí. Radí-li **Další krok** rozhodnout položky, je hlavním
+1. Otevři **Import dat → Převod dat** a přečti si **Další krok**. Hlavní
+   tlačítko stránky ho provede; totéž tlačítko má i karta kroku a řádek
+   oblasti. Radí-li **Další krok** rozhodnout položky, je hlavním
    tlačítkem **Rozhodnout položky (N)** — otevře rovnou položky mapy,
    které na rozhodnutí čekají. U kroku **Úvodní nastavení** místo toho uvidíš tlačítko
    **Převzít úvodní nastavení ze zdroje** — vezme celý krok najednou (viz
    [Úvodní nastavení jedním tlačítkem](#úvodní-nastavení-jedním-tlačítkem)).
-2. **Zvol způsob.** V detailu oblasti klikni na **Způsob** a v okně **Jak
-   se plní oblast …** vyber:
+2. **Zvol způsob.** U oblasti v kartě kroku (nebo v detailu oblasti)
+   klikni na **Způsob** a v okně **Jak se plní oblast …** vyber:
    - **Ze zdroje** — tabulku naplní akce **Převést** podle rozhodnutí
      mapy,
    - **Ručně** — tabulku plníš sám a převod do ní nezapisuje,
@@ -84,11 +123,13 @@ Kroky a stav jejich oblastí vidíš v detailu zdroje převodu v záložce
    výchozích datech protějšek nemá, zvolit **Založit v cíli** — vznikne
    vlastní záznam navíc (viz
    [Účetní rozvrh](#účetní-rozvrh-starý-rozvrh-nebo-výchozí-osnova)).
-4. **Převeď.** Oblast ve stavu **K převedení** má v detailu tlačítko
-   **Převést**. Potvrzení řekne, co se ve zdroji dat změní — kolik záznamů
-   se založí, aktualizuje, archivuje a obnoví. Podrobnosti najdeš předem
-   v záložce **Plán převodu**: počty a prvních dvacet řádků každé skupiny.
-   Víc oblastí najednou převedeš v detailu zdroje akcí **Převést vše**.
+4. **Převeď.** Oblast ve stavu **K převedení** má u svého řádku
+   i v detailu tlačítko **Převést**. Potvrzení řekne, co se ve zdroji dat
+   změní — kolik záznamů se založí, aktualizuje, archivuje a obnoví.
+   Totéž píše předem věta náhledu pod oblastí; podrobnosti najdeš
+   v detailu oblasti v záložce **Plán převodu**: počty a prvních dvacet
+   řádků každé skupiny. Víc oblastí najednou převedeš akcí **Převést vše**
+   z nabídky stránky.
 5. **Označ oblast jako hotovou.** Oblast ve stavu **Připraveno** má
    tlačítko **Hotovo**. Zamkne způsob oblasti i rozhodnutí její mapy.
    Zamyká rozhodnutí, ne převod — záznamy podle nich jde založit znovu,
@@ -100,8 +141,8 @@ Kroky a stav jejich oblastí vidíš v detailu zdroje převodu v záložce
 
 Krok **Úvodní nastavení** nemusíš procházet oblast po oblasti. Dokud má
 oblasti, o kterých nikdo nerozhodl a které původní systém umí dodat,
-napíše **Další krok** **Úvodní nastavení — převzít ze zdroje** a v detailu
-zdroje je tlačítko **Převzít úvodní nastavení ze zdroje**.
+napíše **Další krok** **Úvodní nastavení — převzít ze zdroje** a hlavním
+tlačítkem stránky i karty kroku je **Převzít úvodní nastavení ze zdroje**.
 
 1. Nejdřív akcí **Úvodní nastavení** zvol **První převáděný rok** — bez
    něj tlačítko odpoví *Není zvolený první převáděný rok*.
@@ -121,8 +162,8 @@ oblast je po akci **K rozhodnutí** a položku rozhodneš v agendě **Položky
 map**.
 
 Oblasti, které už mají způsob nebo jsou hotové, tlačítko nechá být. Chceš-li
-některou plnit **Ručně**, otevři ji z tabulky v záložce **Kroky** a zvol
-způsob sám.
+některou plnit **Ručně**, zvol jí způsob sám tlačítkem **Způsob** u jejího
+řádku v kartě kroku.
 
 ## Parametry zdroje dat
 
@@ -131,9 +172,9 @@ nastavení, podle kterých se zakládá všechno další: **První měsíc
 fiskálního roku**, **Domácí měna** a **Agenda DPH**. Položky se u ní
 nerozhodují — tlačítko **Otevřít položky** nemá.
 
-Co původní systém navrhuje, vidíš v detailu oblasti v záložce **Plán
-převodu** — i dřív, než zvolíš způsob — a po zvolení způsobu také pod
-krokem v záložce **Kroky**:
+Co původní systém navrhuje, vidíš v náhledu pod oblastí na stránce
+**Převod dat** a v detailu oblasti v záložce **Plán převodu** — i dřív,
+než zvolíš způsob:
 
 | Sloupec | Co říká |
 |---|---|
@@ -178,7 +219,8 @@ Obě mají mapu jako každá jiná oblast: položky rozhodneš, nebo je za tebe
 schválí tlačítko **Převzít úvodní nastavení ze zdroje**.
 
 - Adresy a bankovní účty patří k vlastní firmě jako závislé záznamy —
-  v záložce **Kroky** je počítá sloupec **Závislé záznamy**. Adresu nebo
+  náhled oblasti píše jejich počet a kolik jich **Převést** zapíše
+  (*zapíše závislých řádků: 3*). Adresu nebo
   účet, které nový snímek už nemá, převod nemaže; najdeš je ve skupině
   **Závislé záznamy — chybí ve zdroji** a smažeš je sám.
 - Vlastní firma převedená dřív dostane bankovní účty dalším **Převést**.
@@ -206,10 +248,11 @@ roky** není označená jako **Hotovo**; jinak ji nejdřív **Odemkni**.
 
 Akce **Převést** založí rok **i s jeho měsíci** z původního systému —
 včetně otevření a uzavření roku a včetně roku, který netrvá dvanáct měsíců.
-Kolik měsíců se založí nebo aktualizuje, píše sloupec **Závislé záznamy**
-v záložce **Kroky** (například *Fiskální měsíce: založit 14*); v záložce
-**Plán převodu** jsou ve skupinách **Závislé záznamy — založit**
-a **Závislé záznamy — aktualizovat**. V detailu položky mapy najdeš počet
+Kolik měsíců se založí nebo aktualizuje, píše věta náhledu pod oblastí
+(například *Převést založí 2, zapíše závislých řádků: 14*); v detailu
+oblasti v záložce **Plán převodu** jsou ve skupinách **Závislé záznamy —
+založit** a **Závislé záznamy — aktualizovat**. Tabulka náhledu má u každého
+roku počet jeho měsíců. V detailu položky mapy najdeš počet
 měsíců ve skupině **Založení ve zdroji dat**.
 
 ## Účetní rozvrh: starý rozvrh, nebo výchozí osnova
@@ -262,7 +305,23 @@ Co se doplní, vidíš předem v detailu oblasti v záložce **Plán převodu**:
 tabulka **Výchozí data Shipardu** říká, kolik řádků chybí (sloupec
 **Řádků k doplnění**) a která čísla účtů to jsou, tabulka **Parametry,
 které nastavuje způsob oblasti** má sloupec **Hodnota podle způsobu**.
-V záložce **Kroky** je počítá sloupec **Výchozí řádky**.
+Na stránce **Převod dat** to říká věta náhledu pod oblastí (*Převést
+doplní chybějících výchozích řádků: 677, nastaví parametrů: 1.*).
+
+**Účty jako strom.** Náhled oblasti **Účty** ukazuje účtový rozvrh, jak ve
+zdroji dat je: třídy, pod nimi skupiny, syntetické a analytické účty.
+Třídy jsou rozbalené, hlouběji se dostaneš kliknutím. Sloupce:
+
+| Sloupec | Co říká |
+|---|---|
+| **Účet** | číslo a název účtu |
+| **Povaha účtu** | druh účtu z osnovy |
+| **Původ** | *ze zdroje* u účtu, který založil převod, *systémový* u systémového účtu; výchozí účet Shipardu a účet založený ručně nic |
+| **Staré účty** | účty původního systému, které na tenhle účet vedou — nejvýš tři, další jako *+N* |
+
+Sloupec **Staré účty** je rychlá kontrola mapy účtů: vidíš, co se na který
+nový účet sejde. Obraty k tomu dává
+[Převodní můstek účtů](prevodni-mustek.md).
 
 Oblast **Saldokonta** původní systém neplní. Zvol **Výchozí Shipardu** —
 **Převést** doplní výchozí saldokonta — nebo **Ručně** a saldokonta si
@@ -272,8 +331,10 @@ nastav sám.
 
 Krok **Osoby** převádí odběratele a dodavatele z původního systému —
 u každé osoby název, IČO, DIČ, **adresy** a **bankovní účty**. Adresy
-a účty jsou závislé záznamy osoby: vznikají s ní a v záložce **Kroky** je
-počítá sloupec **Závislé záznamy**. Tvoje vlastní firma v mapě osob není —
+a účty jsou závislé záznamy osoby: vznikají s ní. Náhled oblasti na
+stránce **Převod dat** osoby nevypisuje — píše počty podle typu osoby,
+kolik z nich je ze zdroje a kolik mají adres a bankovních účtů, s odkazem
+do adresáře. Tvoje vlastní firma v mapě osob není —
 tu převádí oblast **Vlastní firma** v kroku **Úvodní nastavení**.
 
 - **Návrh podle použití.** Osoba, kterou původní systém v převáděném
@@ -281,8 +342,8 @@ tu převádí oblast **Vlastní firma** v kroku **Úvodní nastavení**.
   **Založit v cíli**. Ostatní osoby mají návrh nepřevádět — důvod
   **Nepoužito v období**. Návrh je jen rada: osobu, kterou chceš i tak,
   si zvolíš sám.
-- **Schválení hromadně.** Osob bývají stovky až tisíce. V detailu zdroje
-  převodu nebo v detailu mapy **Osoby** schválíš návrhy najednou akcemi
+- **Schválení hromadně.** Osob bývají stovky až tisíce. V nabídce stránky
+  **Převod dat** nebo v detailu mapy **Osoby** schválíš návrhy najednou akcemi
   **Schválit návrhy „založit“** a **Schválit návrhy „nepoužito“** —
   potvrzení řekne, kolika položek se to týká.
 - **Osoba, kterou nejde založit.** Osoba s kódem, který Shipard neumí
@@ -309,11 +370,11 @@ patří dál — další **Převést** ji srovná podle původního systému.
 | Stav oblasti | Co s tím |
 |---|---|
 | **Nerozhodnuto** | Zvol způsob |
-| **Neaktuální mapa** | V detailu zdroje spusť **Obnovit mapy**. U oblasti **Parametry zdroje dat** to znamená, že návrhy původního systému nejdou přečíst — detail oblasti napíše proč |
-| **Data z jiného způsobu** | Oblast má záznamy převedené z původního systému, ale teď se plní jinak. Spusť v detailu zdroje **Začít znovu**, nebo oblasti vrať způsob **Ze zdroje** (viz [Na co narazíš](#na-co-narazíš)) |
+| **Neaktuální mapa** | Spusť **Obnovit mapy** — tlačítko stránky **Převod dat**, nebo v detailu zdroje. U oblasti **Parametry zdroje dat** to znamená, že návrhy původního systému nejdou přečíst — detail oblasti napíše proč |
+| **Data z jiného způsobu** | Oblast má záznamy převedené z původního systému, ale teď se plní jinak. Spusť **Začít znovu** (nabídka stránky **Převod dat**), nebo oblasti vrať způsob **Ze zdroje** (viz [Na co narazíš](#na-co-narazíš)) |
 | **K rozhodnutí** | Rozhodni položky mapy — tlačítko **Rozhodnout položky (N)** je ukáže; u oblasti **Parametry zdroje dat** plněné **Ručně** nastav chybějící parametry v **Nastavení zdroje dat** |
 | **K převedení** | Spusť **Převést** — založí záznamy podle mapy, nebo doplní výchozí data a vlastní záznamy k nim |
-| **Hotovo, k převedení** | Oblast je hotová, ale její záznamy ve zdroji dat chybí nebo neodpovídají rozhodnutím — spusť **Převést**, nebo v detailu zdroje **Převést vše** |
+| **Hotovo, k převedení** | Oblast je hotová, ale její záznamy ve zdroji dat chybí nebo neodpovídají rozhodnutím — spusť **Převést**, nebo **Převést vše** pro všechny takové oblasti |
 | **Připraveno** | Označ jako **Hotovo** |
 | **Hotovo** | Nic — rozhodnutí jsou zamčená a záznamy jim odpovídají |
 
@@ -337,8 +398,9 @@ položky, které převést nejde, a u každé je napsáno proč. Nejčastěji kl
 nezaložil: položku převeď na něj, nebo ten záznam smaž. Oblast zůstává
 **K převedení**, dokud konflikty nevyřešíš.
 
-**Nálezy.** Sloupec **Nálezy** v záložce **Kroky** počítá vedle konfliktů
-i to, co **Převést** samo nevyřeší. Dokud oblast nálezy má, zůstává
+**Nálezy.** Počet **nálezy** u oblasti na stránce **Převod dat** počítá
+vedle konfliktů i to, co **Převést** samo nevyřeší, a co nezapsal poslední
+**Převést**. Dokud oblast nálezy má, zůstává
 **K převedení** a nejde označit jako **Hotovo**; detail oblasti na ně
 upozorní a v záložce **Plán převodu** je u každého napsáno proč.
 
@@ -353,7 +415,7 @@ z **Ze zdroje** na **Výchozí Shipardu** (tam jde o účty, které mají
 i výchozí data, a o účty, kterým jsi **Založit v cíli** později zrušil).
 Převod takové záznamy sám nemaže; **Převést** ani **Hotovo** se do té doby nenabízejí. **Další
 krok** napíše **Začít znovu**: akce
-[Začít znovu](zacit-znovu.md) v detailu zdroje smaže data zdroje dat
+[Začít znovu](zacit-znovu.md) smaže data zdroje dat
 a oblast postaví v novém způsobu. Druhá cesta je vrátit oblasti způsob
 **Ze zdroje**.
 
@@ -374,9 +436,9 @@ dat má), nebo položku v agendě **Položky map** převeď na existující
 záznam. Upozornění zmizí, jakmile změníš způsob nebo převod proběhne bez
 chyby.
 
-**Zdroj navrhuje způsob.** U oblasti, o které ještě nikdo nerozhodl,
-a pod tabulkou kroku v záložce **Kroky** je napsáno, co navrhuje původní
-systém a proč — například *Střediska — zdroj navrhuje: Nepřevádí se*.
+**Zdroj navrhuje způsob.** U oblasti, o které ještě nikdo nerozhodl, je
+na stránce **Převod dat** pod jejím názvem napsáno, co navrhuje původní
+systém — *zdroj navrhuje: Nepřevádí se* —, a v jejím detailu i proč.
 Návrh se sám nezapíše; zvol způsob tlačítkem **Způsob**. Když zvolíš jiný
 způsob, detail oblasti návrh dál připomíná jako informaci.
 
@@ -431,8 +493,8 @@ zamčená, ale záznamy ve zdroji dat jim neodpovídají — typicky po
 [Začít znovu](zacit-znovu.md), které skončilo bez převodu, nebo po novém
 snímku, který změnil hodnoty zdroje. Spusť **Převést**; oblast kvůli tomu
 odemykat nemusíš a rozhodnutí se nezmění. Je-li takových oblastí víc,
-**Další krok** napíše **Převést vše** a akce **Převést vše** v detailu
-zdroje je postaví jednu po druhé, krok za krokem. Navazující kroky do té
+**Další krok** napíše **Převést vše** a hlavní tlačítko stránky je postaví
+jednu po druhé, krok za krokem. Navazující kroky do té
 doby čekají.
 
 **Hotová oblast má konflikt.** Převést ho nevyřeší a oblast zůstane
@@ -452,7 +514,7 @@ hotové oblasti navazujících kroků. Hláška je vyjmenuje — odemkni nejdř�
 je.
 
 **Snímek přinesl nové hodnoty do hotové oblasti.** Oblast zůstává
-**Hotovo**, ale přehled převodu i seznam oblastí na nové hodnoty upozorní.
+**Hotovo**, ale stránka **Převod dat** i seznam oblastí na nové hodnoty upozorní.
 Oblast odemkni, rozhodni je, spusť **Převést znovu** a označ ji znovu jako
 hotovou.
 
@@ -460,9 +522,18 @@ hotovou.
 nedává a Shipard pro ni nemá výchozí data, takže ji převod naplnit neumí.
 Záznamy založ sám a oblast označ jako hotovou.
 
-**Oblast nemá stav.** Zdroj dat nemá právě jeden otevřený zdroj převodu.
-Plán kroků patří vždy k jednomu otevřenému zdroji; zamčený zdroj převod
-ukončil.
+**Stránka Převod dat nemá karty kroků a oblast nemá stav.** Zdroj dat nemá
+právě jeden otevřený zdroj převodu — stránka místo karet napíše proč
+(zdroj převodu zatím není, nebo je převod ukončený). Plán kroků patří vždy
+k jednomu otevřenému zdroji; zamčený zdroj převod ukončil.
+
+**Karty kroků neradí a nemají tlačítko.** Převod stojí na něčem před
+plánem kroků — chybí snímek, mapy nejsou obnovené, běží úloha. Co to je,
+říká **Další krok** nahoře.
+
+**Krok je šedý.** Čeká na kroky, které jmenuje štítek **Čeká na: …**.
+Rozbalit ho jde a náhledy jeho oblastí uvidíš, akce ale dostane, až se
+otevře.
 
 ## Souvisí
 

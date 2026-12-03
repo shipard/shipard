@@ -1,6 +1,6 @@
 # Task: Převod — stránka Převod dat (#185 D95–D101)
 
-**Stav:** naplánováno — #185 D95–D101
+**Stav:** částečně — kód, testy, dokumentace a nápověda hotové 2026-12-03 (7 commitů, #185 D95–D101); stránka ověřená naostro s přihlášením na jednorázovém zdroji dat `free` v režimu převodu (viz „Výsledek ověření“); zbývá ověření člověkem na `54dw-o…` se skutečným konektorem (po `ds-upgrade`)
 
 **Issue:** #185 (D76, D95–D101; komentář „Stránka Převod dat — rozhodnutí D95–D101“), #194
 
@@ -248,10 +248,67 @@ Položka na oblast kroku v pořadí plánu:
 
 ## Hotovo když
 
-- [ ] stránka Převod dat v sekci Import dat se stavovým řádkem, prázdnými stavy a hlavičkou
-- [ ] karty kroků se stavem, radou, hlavní akcí, šedými čekajícími kroky a línými těly
-- [ ] oblasti s počty, akcemi a náhledy; Účty jako strom se starými účty
-- [ ] rada pro oblast na jednom místě pro Další krok i karty
-- [ ] detail zdroje bez tabu Kroky a Dalšího kroku
-- [ ] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
+- [x] stránka Převod dat v sekci Import dat se stavovým řádkem, prázdnými stavy a hlavičkou
+- [x] karty kroků se stavem, radou, hlavní akcí, šedými čekajícími kroky a línými těly
+- [x] oblasti s počty, akcemi a náhledy; Účty jako strom se starými účty
+- [x] rada pro oblast na jednom místě pro Další krok i karty
+- [x] detail zdroje bez tabu Kroky a Dalšího kroku
+- [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
 - [ ] ověření na dev serveru (člověk)
+
+## Výsledek ověření
+
+**Naostro s přihlášením** (2026-12-03, headless Chromium, jednorázový zdroj
+dat třídy `free` v režimu převodu se syntetickým snímkem, po ověření
+smazaný): položka stavového řádku „Převod dat“ → **Otevřít Převod dat**
+(`open_page`) → stránka; položka **Převod dat** první v sekci Import dat;
+hlavička (kód · snímek · období, štítek Režim převodu), Další krok, čtyři
+karty kroků (čekající tlumené s „Čeká na: …“), líná těla (`…/cards/<krok>`
+200), řádky oblastí se štítky, počty a náhledy; akce záznamu z karet přes
+sdílený dialog — Způsob, Převést (Účty výchozí Shipardu: 677 výchozích
+řádků a 1 parametr), Hotovo — a po každé nové načtení: karta i Další krok
+se mění, hotový krok se sbalí a další otevře; strom účtů (sloupce Účet /
+Povaha účtu / Původ / Staré účty, třídy rozbalené), tabulka parametrů;
+menu oblasti a stránky; detail zdroje s taby Přehled / Roky / Mapy / Snímky
+/ Úlohy, hláškou a tlačítkem Otevřít Převod dat, bez Dalšího kroku.
+
+**Co naostro ověřit nešlo:** testovací konektor je fixtura mimo kořeny
+modulů serveru, takže jednorázový zdroj dat konektor neměl — hlavní akce
+stránky a stavy závislé na mapách (ze zdroje, rozhodnout položky, Převést
+vše, data z jiného způsobu, načtení snímku) kryjí jen integrační testy
+(`ConversionPageTest`, `AreaPreviewsTest`, `ImportOverviewTest`). Zbývá
+bod „Ověření na dev serveru“ člověkem.
+
+**Cena stránky** (měřeno jen čtením na `54dw-o…`, hotový plán): stránka
+≈ 0,25–0,4 s a 155 dotazů, tělo karty ≈ 0,5–0,75 s a 240–270 dotazů
+(strom účtů ≈ 170 kB JSON); SQL je z toho pod 0,1 s, zbytek PHP — každá
+třída akce záznamu si načítá stav plánu (a definice tabulek z modulů)
+sama. Pro stránku správce to stačí; zrychlení je samostatná úprava (stav
+plánu a cílové tabulky sdílené mezi akcemi jednoho požadavku).
+
+## Odchylky od zadání
+
+- **Hlavní akce stránky u oblasti** (U2) není „Otevřít oblast“, ale akce,
+  která radu provede — akce záznamu oblasti s názvem oblasti v popisku
+  („Účty: Převést“), u rozhodování Rozhodnout položky; Otevřít oblast jen
+  u oblasti `settings`, která se rozhoduje v Nastavení.
+- **Bez hlavní akce** je prvním tlačítkem stránky odkaz „Zdroj převodu
+  <kód>“; štítek „Zdroj zamčený“ je jen v prázdném stavu po ukončení
+  převodu (zamčený zdroj není otevřený, stránka ho jako zdroj neukazuje).
+- **Karty neradí, dokud převod stojí před plánem** (běžící úloha, snímek,
+  konektor, mapy) — říká to Další krok; položka oblasti radí vždy akci nad
+  oblastí samotnou (převzetí celého kroku nabízí karta).
+- **Řádek oblasti neopakuje nerozhodnutý způsob** (říká ho štítek) a počet
+  nálezů zahrnuje i uložené nálezy posledního Převést — stejně teď počítá
+  seznam oblastí.
+- **Hláška v detailu zdroje nemá tlačítko** (blok hlášky akci nenese) —
+  `open_page` je hlavní tlačítko detailu.
+- **Položka stavového řádku s běžící úlohou** (`imports.core.jobs`) vede
+  dál na detail zdroje — výsledek úlohy je tam.
+- **Sloupec „druh“ stromu účtů** se jmenuje podle sloupce tabulky „Povaha
+  účtu“; Saldokonta mají sloupce název, účty (seznam čísel z tabulky účtů
+  saldokonta) a kategorii úhrady; bankovní účty mají účet v účetnictví jen
+  s modulem, který sloupec přidává.
+- **Rozcestník nápovědy** (`scripts/help-index.py`) bere jako agendu menu
+  i stránku modulu s `navSection` — jinak by řádek „Převod dat“ v katalogu
+  neprošel kontrolou.

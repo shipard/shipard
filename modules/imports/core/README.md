@@ -188,7 +188,7 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Transport\ImportTransports` | Registr přenosů z cfgItem `core.imports.transports` (druh přenosu → instance) |
 | `Connector\TransportOffering`, `TransportOffer` | **Volitelné rozhraní konektoru**: přenosy, které zdroj podporuje, a jejich parametry |
 | `Transport\ImportSourceSettings`, `ImportSourcePairing` | Jediný výklad sekce `importSources` v `main.json` a čisté transformace pro její zápis |
-| `Transport\PairingResolver`, `ResolvedPairing` | Jediné místo, kde se párování ověřuje proti konektoru a registru přenosů — sdílí ho `raw-source`, `raw-fetch` i přehled převodu |
+| `Transport\PairingResolver`, `ResolvedPairing` | Jediné místo, kde se párování ověřuje proti konektoru a registru přenosů — sdílí ho `raw-source`, `raw-fetch`, stránka Převod dat i detail zdroje |
 | `Transport\RawFetcher`, `FetchResult` | Orchestrátor `raw-fetch`: párování → zámek → kontrola → balík → načtení → přílohy → kontrola příloh → obnova map |
 | `Transport\FetchProgress`, `CallbackFetchProgress` | Průběh přenosu: řádky, fáze a stažené bajty — konzole vypisuje, úloha zapisuje do evidence |
 | `Transport\FetchWorkspace` | Privátní `tmp/raw-fetch/<kód>/` staženého balíku — zbytky po zabitém běhu pryč, po běhu nic nezůstane |
@@ -229,11 +229,17 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Maps\SourceYears` | Roky zdroje z konektoru a snímku pro výběr prvního převáděného roku |
 | `Maps\SourceSetup` | Úvodní nastavení v jedné transakci: první rok a obnova map |
 | `Overview\NextStep`, `ConversionState` | **Další krok převodu** — první nesplněná podmínka, nakonec oblast plánu, na které převod stojí; čisté rozhodování bez databáze |
+| `Overview\AreaAdvice` | **Rada pro oblast** podle jejího stavu a akce záznamu, která ji provede — jediné místo rozhodnutí pro Další krok, kartu kroku i položku oblasti |
 | `Overview\ConversionStatus`, `MapCounts` | Stav převodu zdroje z evidence: aktivní snímek, mapy, neaktuální mapy a počty položek jedním agregačním dotazem |
-| `Status\ConversionStatusProvider` | Položka stavového řádku **Převod dat** (`statusItems`): otevřený zdroj s aktivním snímkem, vidí ji každý přihlášený, akci do přehledu převodu jen správce |
+| `Status\ConversionStatusProvider` | Položka stavového řádku **Převod dat** (`statusItems`): otevřený zdroj s aktivním snímkem, vidí ji každý přihlášený, akci `open_page` na stránku Převod dat jen správce |
 | `Status\ImportJobsStatusProvider` | Položka stavového řádku s **běžící úlohou** (skupina `jobs`): zdroj, fáze, kdo a kdy, průběh stahování; jen správce |
 | `Actions\*` | Akce záznamu na položce, mapě a zdroji (`recordActions`, jen správce) |
 | `Actions\FetchSnapshotAction`, `CheckConnectionAction` | **Načíst nový snímek** (úloha na pozadí) a **Ověřit spojení** (synchronně) u spárovaného zdroje |
+| `Ui\ConversionPage` | **Stránka Převod dat** (`pages`, #194): hlavička zdroje, Další krok s hlavní akcí, akce zdroje, karty kroků a v jejich líných tělech oblasti s akcemi a náhledy — jen čte, nemá komponentu frontendu ani endpoint |
+| `Ui\Page\NextStepNotice`, `StepCards`, `PageActions` | Hláška Další krok; karty kroků a položky oblastí nad stavem plánu (bez databáze); výběr akce z akcí záznamu zdroje a oblasti — jediné místo, kde se rada mění na tlačítko |
+| `Areas\Preview\PlanPreview`, `PreviewColumn`, `PreviewKinds` | Deklarace **náhledu oblasti** v plánu převodu (`preview`) a registr druhů |
+| `Ui\Preview\AreaPreviews`, `PreviewSentence`, `*Preview`, `AccountTree` | Obsah náhledů: úvodní věta z plánu převodu oblasti a bloky druhu — tabulka, vlastnosti vlastní firmy, souhrn osob, parametry, **strom účtů** se starými účty zdroje; čte cíl hromadně |
+| `Ui\AreaTelling` | Texty a obsah oblastí, které říká stejně stránka i viewery (počty, štítky, tabulka parametrů, akce Rozhodnout položky) |
 | `Ui\*Viewer`, `Ui\*Form` | Viewery a formuláře sekce Import dat |
 | `Texts` | Texty mimo viewer a formulář z katalogu `imports.core.texts` |
 
@@ -261,18 +267,29 @@ Vzor konektoru je testovací `TestSystemConnector`
 
 ## Sekce Import dat
 
-Vlastní sekce postranního panelu (`navSections`), jen pro správce zdroje dat:
+Vlastní sekce postranního panelu (`navSections`), jen pro správce zdroje dat.
+První je stránka **Převod dat**, pod ní agendy s podrobnostmi:
 
 | Viewer | Akce záznamu |
 |--------|--------------|
 | Zdroje převodu | Načíst nový snímek, Začít znovu (jen v režimu převodu), Ověřit spojení, Úvodní nastavení (dialog), Převzít úvodní nastavení ze zdroje, Obnovit mapy, Převést vše, Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“ napříč mapami |
-| Oblasti převodu | Způsob (dialog), Převést / Převést znovu, Hotovo, Odemknout |
+| Oblasti převodu | Způsob (dialog), Převést / Převést znovu, Hotovo, Odemknout, Reset oblasti |
 | Mapy | Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“ |
 | Položky map | Schválit, Nepřevádět, Zrušit rozhodnutí |
 
-Detail zdroje převodu je **přehled převodu**: upozornění „Další krok“,
-souhrn stavu a taby Kroky, Roky, Mapy, Snímky a Úlohy —
-`docs/import-converter.md` § 7.
+**Stránka Převod dat** (#185 D95–D101) je první položka sekce a hlavní
+vstup do převodu: hlavička zdroje, hláška **Další krok** s hlavním
+tlačítkem, které krok provede, akce zdroje a **karta na každý krok** plánu
+— čekající kroky tlumeně s „Čeká na: …“, hotové sbalené, rozbalený krok,
+na kterém převod stojí. Po rozbalení jsou v kartě **oblasti** se stavem,
+počty, akcemi a **náhledem** toho, co převod v cíli postavil (druh náhledu
+deklaruje plán převodu; Účty jsou strom osnovy se starými účty zdroje).
+Stránku skládá server třídou `Ui\ConversionPage` — akce jsou akce záznamu
+zdroje a oblasti, po akci se stránka načte znovu a při běžící úloze se
+obnovuje sama. Týká se jediného otevřeného zdroje převodu; bez něj ukáže
+jen hlášku. Detail zdroje převodu popisuje zdroj (taby Přehled, Roky,
+Mapy, Snímky a Úlohy) a na stránku odkazuje tlačítkem **Otevřít Převod
+dat** — `docs/import-converter.md` § 7.
 
 **Kroky a oblasti** (#185 D66–D68, D72). Převod jde po krocích plánu
 (Úvodní nastavení → Účetní rozvrh → Číselníky), každý má oblasti. Oblast
@@ -311,7 +328,7 @@ způsobu Výchozí Shipardu se nepočítají řádky schválených „založit�
 **Rozhodnout položky** (D91). Detail oblasti s položkami mapy, které
 čekají na rozhodnutí, má první akci **Rozhodnout položky (N)** — otevře
 Položky map s filtrem mapy a „K rozhodnutí“. Tamtéž vede hlavní tlačítko
-zdroje převodu, když Další krok radí rozhodnout položky.
+stránky Převod dat a karty kroku, když rada říká rozhodnout položky.
 
 **Parametry zdroje dat** (etapa 3c-1, D73). První oblast kroku Úvodní
 nastavení nemá tabulku ani mapu: nese parametry vrstvy C
@@ -320,7 +337,7 @@ nastavení nemá tabulku ani mapu: nese parametry vrstvy C
 (`Connector\SettingsSource`), Převést zapíše jen ty, které nikdo
 nerozhodl — týmž `Core\Settings\LayerCParameterWriter` jako Nastavení —
 a rozhodnutý parametr nikdy nepřepíše (konflikt je nález). Detail oblasti
-a tab Kroky ukazují tabulku parametrů s důvodem konektoru; návrhy jsou
+a náhled na stránce Převod dat ukazují tabulku parametrů s důvodem konektoru; návrhy jsou
 vidět i před volbou způsobu. Akce **Převzít úvodní nastavení ze zdroje**
 dá nerozhodnutým oblastem kroku způsob „ze zdroje“, schválí návrhy jejich
 map a krok převede.
@@ -351,8 +368,8 @@ aktualizovaná výměnným formátem zůstává oblasti.
 
 **Návrh způsobu** (D82). Konektor s `Connector\AreaModeSource` řekne
 u volitelné oblasti, jestli se ve zdroji používá („nepřevádí se“
-u středisek bez dokladů). Návrh ukládá celá obnova map; ukazuje ho záložka
-Kroky, detail oblasti a rada Další krok a dialog Způsob ho má jako výchozí
+u středisek bez dokladů). Návrh ukládá celá obnova map; ukazuje ho řádek
+oblasti na stránce Převod dat, detail oblasti a rada Další krok a dialog Způsob ho má jako výchozí
 hodnotu. Sám se nezapíše nikdy.
 
 **Fiskální roky s měsíci** (etapa 3b). Které roky se převedou, říká
@@ -365,8 +382,8 @@ převod je nevyřeší a oblast s nimi nejde označit Hotovo.
 **Stavový řádek.** Dokud má zdroj dat otevřený zdroj převodu s aktivním
 snímkem, vidí každý přihlášený položku **Převod dat** (#185 D36, D42, D71):
 data zdroje dat se při převodu přestavují a ruční změny v nich se ztratí;
-v režimu převodu navíc, že správce může zdroj dat začít znovu. Akci do
-přehledu převodu má jen správce. Zamčený zdroj a zdroj po `raw-drop` položku nedrží
+v režimu převodu navíc, že správce může zdroj dat začít znovu. Akci
+**Otevřít Převod dat** (stránka) má jen správce. Zamčený zdroj a zdroj po `raw-drop` položku nedrží
 — `docs/import-converter.md` § 7 → Stavový řádek.
 
 **Režim převodu a Začít znovu** (#185 D65, D72). Cílový zdroj dat převodu
@@ -440,7 +457,8 @@ Mimo zdroj dat má doplněk **SSH identitu serveru** `/etc/shipard/ssh/`
 | `imports.core.entryActions` | Akce položky mapy (`Maps\EntryAction`) |
 | `imports.core.entryStates` | Stav položky mapy a jeho barva (`Maps\EntryState`) |
 | `imports.core.entryProposers` | Kdo položce navrhl akci (`Maps\EntryProposer`) |
-| `imports.core.viewerLabels` | Popisky viewerů sekce Import dat |
+| `imports.core.viewerLabels` | Popisky viewerů sekce Import dat a texty o oblasti sdílené se stránkou Převod dat (`Ui\AreaTelling`) |
+| `imports.core.pageTexts` | Texty stránky Převod dat (ICU jako texty feedu — Další krok, karty, položky, náhledy) |
 | `imports.core.formTexts` | Texty prvků formulářů |
 | `imports.core.texts` | Texty mimo viewer a formulář (akce záznamu, kontrola před vypnutím, převodní můstek účtů — klíče `bridge.*`) |
 | `imports.core.statusTexts` | Texty položky stavového řádku „Převod dat“ |
@@ -520,10 +538,10 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
 Převod dat (doklady, počáteční stavy) v dalších krocích plánu, kontaktní
 osoby partnerů, odkaz z jedné mapy do druhé (osoby na dokladech),
 ověření vlastní firmy v registru (D83), návrh druhu osnovy konektorem
-starého Shipardu (privátní modul), stránka Převod dat (etapa 4), Dokončit převod a náhled
-převodu jako úlohy na pozadí, obraty účtů v konektoru starého Shipardu
+starého Shipardu (privátní modul), Dokončit převod a náhled
+převodu dokladů jako úlohy na pozadí, obraty účtů v konektoru starého Shipardu
 (privátní modul), AI návrhy do map, pravidla
-a výjimky map, vlastní obrazovky přehledu, převzetí příloh hardlinkem do
+a výjimky map, grafy a diagnostika převodu, převzetí příloh hardlinkem do
 `att/`, stažení snímku podle plánu (etapa C z D56), zrušení běžící úlohy
 (D63), další druhy přenosu, odemčení zamčeného zdroje —
 další etapy #185.

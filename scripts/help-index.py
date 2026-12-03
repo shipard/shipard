@@ -250,23 +250,24 @@ def load_modules() -> tuple[list[dict], list[str]]:
 
 
 def nav_agendas() -> tuple[dict[str, str], list[str]]:
-    """Agendy levého menu: {český popisek: id vieweru}.
+    """Agendy levého menu: {český popisek: id vieweru nebo stránky}.
 
-    Zdroj pravdy je `navSection` u vieweru v module.jsonc — stejně jako
-    ho čte NavigationController.
+    Zdroj pravdy je `navSection` u vieweru a u stránky modulu (`pages`,
+    #194) v module.jsonc — stejně jako ho čte NavigationController.
     """
     agendas: dict[str, str] = {}
     modules, errors = load_modules()
     for data in modules:
-        for viewer in data.get("viewers", []):
-            if "navSection" not in viewer:
-                continue
-            label = (
-                viewer.get("name:cs")
-                or viewer.get("name")
-                or viewer.get("id", "?")
-            )
-            agendas[label] = viewer.get("id", "?")
+        for kind in ("viewers", "pages"):
+            for item in data.get(kind, []):
+                if "navSection" not in item:
+                    continue
+                label = (
+                    item.get("name:cs")
+                    or item.get("name")
+                    or item.get("id", "?")
+                )
+                agendas[label] = item.get("id", "?")
     return agendas, errors
 
 
@@ -344,7 +345,7 @@ def catalog_errors(all_pages: list[Page]) -> list[str]:
         if label not in rows:
             errors.append(
                 f"help/{CATALOG}: chybí řádek pro agendu „{label}“ "
-                f"(viewer {viewer_id}) — nová agenda v menu patří do katalogu"
+                f"({viewer_id}) — nová agenda v menu patří do katalogu"
             )
     for label in sorted(rows - set(agendas) - CATALOG_EXTRA_AGENDAS):
         errors.append(

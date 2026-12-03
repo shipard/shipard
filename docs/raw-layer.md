@@ -839,8 +839,8 @@ shpd-ds raw-source unset oldShipard-11111111111111
 ```
 
 `set` párování zapíše, jen když projde všech pět kontrol
-(`Transport\PairingResolver` — jediné místo pravidla, sdílí ho `raw-fetch`
-i přehled převodu):
+(`Transport\PairingResolver` — jediné místo pravidla, sdílí ho `raw-fetch`,
+stránka Převod dat i detail zdroje):
 
 1. druh zdroje má ve zdroji dat konektor,
 2. konektor tento druh přenosu nabízí,
@@ -849,7 +849,7 @@ i přehled převodu):
 5. nastavení přenosu vyhovuje (`checkSettings()`).
 
 Zamčený zdroj spárovat nejde. Zdroj převodu, který v evidenci chybí, `set`
-založí — přehled převodu ho pak ukáže už před prvním snímkem. `unset`
+založí — stránka Převod dat ho pak ukáže už před prvním snímkem. `unset`
 odebere jen párování; evidence, snímky ani přílohy se nemění.
 
 ### 13.4 Přenos `sshGateway`
