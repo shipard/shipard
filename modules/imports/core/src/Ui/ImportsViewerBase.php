@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Imports\Core\Ui;
 
+use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Viewer\TableViewer;
 use Shipard\Module\Imports\Core\Areas\AreaDiff;
 use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
-use Shipard\Module\Imports\Core\Areas\AreaDiffItem;
 use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
-use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
@@ -19,7 +18,6 @@ use Shipard\Module\Imports\Core\Areas\SettingsDiffReader;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardPlan;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardReader;
-use Shipard\Module\Imports\Core\Areas\SettingsDiffRow;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Maps\MapPolicy;
@@ -38,20 +36,23 @@ use Shipard\Module\Imports\Core\Maps\TargetTables;
  */
 abstract class ImportsViewerBase extends TableViewer
 {
-    public const string LABELS_CFG_ITEM = 'imports.core.viewerLabels';
+    public const string LABELS_CFG_ITEM = AreaTelling::LABELS_CFG_ITEM;
     public const string POLICIES_CFG_ITEM = 'imports.core.mapPolicies';
     /** Viewer oblastí převodu — cíl odkazů na oblast. */
-    public const string AREAS_VIEWER = 'imports.core.areas';
-    public const string ENTRIES_VIEWER = 'imports.core.mapEntries';
-    public const string AREA_MODES_CFG_ITEM = 'imports.core.areaModes';
-    public const string AREA_STATES_CFG_ITEM = 'imports.core.areaStates';
-    public const string STEP_STATES_CFG_ITEM = 'imports.core.stepStates';
+    public const string AREAS_VIEWER = AreaTelling::AREAS_VIEWER;
+    public const string ENTRIES_VIEWER = AreaTelling::ENTRIES_VIEWER;
+    public const string AREA_MODES_CFG_ITEM = AreaTelling::AREA_MODES_CFG_ITEM;
+    public const string AREA_STATES_CFG_ITEM = AreaTelling::AREA_STATES_CFG_ITEM;
+    public const string STEP_STATES_CFG_ITEM = AreaTelling::STEP_STATES_CFG_ITEM;
 
     protected ?string $docStatesCfgItem = null;
 
     private ?ImportConnectors $connectorRegistry = null;
     private ?TargetTables $targetTables = null;
     private ?ConversionPlan $conversionPlan = null;
+    private ?AreaTelling $areaTelling = null;
+    private ?ConfigRuntime $tellingConfig = null;
+    private ?string $tellingLanguage = null;
     /** @var array<int, PlanStatus> id zdroje převodu → stav plánu (jedno čtení na odpověď) */
     private array $planStatuses = [];
     /** @var array<int, string>|null id mapy → proč její položky jdou jen číst */
@@ -122,26 +123,29 @@ abstract class ImportsViewerBase extends TableViewer
     }
 
     /**
-     * Akce **Rozhodnout položky** (#185 D91): položky mapy oblasti, které
-     * čekají na rozhodnutí — agenda Položky map s filtrem „K rozhodnutí“.
-     * `null`, když oblast mapu nemá nebo na rozhodnutí nic nečeká. Hlavní
-     * akcí je jen tam, kde oblast na rozhodnutí stojí.
+     * Texty a obsah oblastí sdílené se stránkou Převod dat — viewer na ně
+     * jen deleguje ({@see AreaTelling}).
+     */
+    protected function telling(): AreaTelling
+    {
+        // Konfiguraci a jazyk viewer dostává až po vytvoření — sdílená třída se podle nich obnoví.
+        $language = $this->language ?? 'en';
+        if ($this->areaTelling === null || $this->tellingConfig !== $this->config || $this->tellingLanguage !== $language) {
+            $this->tellingConfig = $this->config;
+            $this->tellingLanguage = $language;
+            $this->areaTelling = new AreaTelling($this->config, $language);
+        }
+        return $this->areaTelling;
+    }
+
+    /**
+     * Akce **Rozhodnout položky** (#185 D91) — {@see AreaTelling::decideEntriesAction()}.
      *
      * @return array<string, mixed>|null
      */
     protected function decideEntriesAction(?AreaStatus $status): ?array
     {
-        $pending = $status === null ? 0 : $status->toDecide() + $status->mapPending;
-        if ($status?->map === null || $pending === 0) {
-            return null;
-        }
-        return [
-            'id'      => 'decideEntries',
-            'label'   => $this->text('action.decideEntries', 'Decide entries ({count})', ['count' => $this->count($pending)]),
-            'kind'    => 'open_viewer',
-            'variant' => $status->state === AreaState::ToDecide ? 'primary' : 'secondary',
-            'target'  => ['viewerId' => self::ENTRIES_VIEWER, 'filters' => ['map' => (string) (int) $status->map['id'], 'pending' => '1']],
-        ];
+        return $this->telling()->decideEntriesAction($status);
     }
 
     /** Plniče výchozích dat Shipardu; `null` = výchozí registr (test dává plniče nad vlastním seedem). */
@@ -209,43 +213,13 @@ abstract class ImportsViewerBase extends TableViewer
     }
 
     /**
-     * Plán převodu oblasti `settings` po parametrech (#185 D73, task U8):
-     * parametr — hodnota ze zdroje — hodnota ve zdroji dat — důvod — co
-     * Převést udělá. Plán bez návrhů zdroje (způsob „ručně“) sloupce
-     * návrhu a důvodu nemá.
+     * Plán převodu oblasti `settings` po parametrech — {@see AreaTelling::settingsTable()}.
      *
-     * @param bool $modeParameters parametry, které nastavuje způsob oblasti
-     *        (`modeParameters`, D84): hodnotu dává plán převodu, ne zdroj —
-     *        sloupec se jmenuje jinak a důvod se nevypisuje
      * @return array<string, mixed> blok `table`
      */
     protected function settingsTable(SettingsDiff $diff, bool $modeParameters = false): array
     {
-        $proposed = array_filter($diff->rows, static fn (SettingsDiffRow $row): bool => $row->proposed) !== [];
-        $columns = [['id' => 'parameter', 'label' => $this->text('settings.parameter', 'Parameter')]];
-        if ($proposed) {
-            $columns[] = ['id' => 'proposal', 'label' => $modeParameters
-                ? $this->text('settings.modeValue', 'Value the mode needs')
-                : $this->text('settings.proposal', 'Value from the source')];
-        }
-        $columns[] = ['id' => 'current', 'label' => $this->text('settings.current', 'Value in the data source')];
-        if ($proposed && !$modeParameters) {
-            $columns[] = ['id' => 'reason', 'label' => $this->text('settings.reason', 'Reason')];
-        }
-        $columns[] = ['id' => 'group', 'label' => $this->text('plan.summary', 'What Convert does')];
-
-        $rows = [];
-        foreach ($diff->rows as $row) {
-            $cells = [
-                'parameter' => $this->parameterName($row->key),
-                'proposal'  => $row->proposed ? $this->settingValue($row->proposal) : '—',
-                'current'   => $row->isDecided() ? $this->settingValue($row->current) : $this->text('settings.undecided', 'not decided'),
-                'reason'    => (string) $row->reason,
-                'group'     => $this->settingGroupLabel($row),
-            ];
-            $rows[] = array_intersect_key($cells, array_flip(array_column($columns, 'id')));
-        }
-        return ['type' => 'table', 'columns' => $columns, 'rows' => $rows];
+        return $this->telling()->settingsTable($diff, $modeParameters);
     }
 
     /**
@@ -326,33 +300,7 @@ abstract class ImportsViewerBase extends TableViewer
     /** Název parametru zdroje dat pro člověka; parametr, který doplněk nezná, se vypíše klíčem. */
     protected function parameterName(string $key): string
     {
-        return match ($key) {
-            'economy.fiscalYearStartMonth' => $this->text('param.economy.fiscalYearStartMonth', 'Fiscal year start month'),
-            'economy.homeCurrency' => $this->text('param.economy.homeCurrency', 'Home currency'),
-            'economy.vatAgenda' => $this->text('param.economy.vatAgenda', 'VAT agenda'),
-            'economy.accountChart' => $this->text('param.economy.accountChart', 'Account chart'),
-            'economy.accountChartSeed' => $this->text('param.economy.accountChartSeed', 'Seed the default chart'),
-            default => $key,
-        };
-    }
-
-    /** Hodnota parametru v buňce: ano / ne slovy, jinak jak je uložená. */
-    private function settingValue(mixed $value): string
-    {
-        return is_bool($value) ? $this->yesNoText($value) : ConvertTelling::value($value);
-    }
-
-    /** Co Převést s parametrem udělá — skupina plánu slovy parametrů. */
-    private function settingGroupLabel(SettingsDiffRow $row): string
-    {
-        return match (true) {
-            $row->group === AreaDiffGroup::Create => $this->text('settings.set', 'Set'),
-            $row->group === AreaDiffGroup::ToDecide => $this->text('settings.toDecide', 'Decide in Settings'),
-            $row->group === AreaDiffGroup::Conflict => $this->text('settings.conflict', 'Conflict — stays as it is'),
-            $row->finding === AreaDiffItem::REASON_SETTING_INVALID => $this->text('settings.invalid', 'Invalid proposal'),
-            $row->group === AreaDiffGroup::Blocked => $this->text('settings.missing', 'Missing — the source proposes nothing'),
-            default => $this->text('plan.unchanged', 'Unchanged'),
-        };
+        return $this->telling()->parameterName($key);
     }
 
     /** Název oblasti plánu; oblast mimo plán (vypnutý modul) se vypíše svým id. */
@@ -417,27 +365,23 @@ abstract class ImportsViewerBase extends TableViewer
     /** @param array<string, scalar> $params */
     protected function text(string $key, string $englishFallback, array $params = []): string
     {
-        return $this->labelText(self::LABELS_CFG_ITEM, $key, $englishFallback, $params);
+        return $this->telling()->text($key, $englishFallback, $params);
     }
 
     /** @return array<string, array<string, mixed>> */
     protected function enum(string $cfgItem): array
     {
-        $cfg = $this->config?->cfgItem($cfgItem);
-        return is_array($cfg) ? $cfg : [];
+        return $this->telling()->enum($cfgItem);
     }
 
     protected function enumLabel(string $cfgItem, ?string $value): string
     {
-        if ($value === null || $value === '') {
-            return '';
-        }
-        return (string) ($this->enum($cfgItem)[$value]['name'] ?? $value);
+        return $this->telling()->enumLabel($cfgItem, $value);
     }
 
     protected function enumStyle(string $cfgItem, ?string $value): string
     {
-        return (string) ($this->enum($cfgItem)[(string) $value]['stateStyle'] ?? 'concept');
+        return $this->telling()->enumStyle($cfgItem, $value);
     }
 
     /** @return list<array{value: string, label: string}> */
@@ -485,7 +429,7 @@ abstract class ImportsViewerBase extends TableViewer
 
     protected function count(int $value): string
     {
-        return number_format($value, 0, ',', ' ');
+        return $this->telling()->count($value);
     }
 
     /** @param array<int, array{label: string, value: string}> $items */

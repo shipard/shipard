@@ -97,17 +97,12 @@ class AreasViewer extends ImportsViewerBase
                 // Hotová oblast, kterou je třeba znovu převést, v seznamu varuje.
                 'class' => in_array($status->state, [AreaState::LockedToConvert, AreaState::Mismatch], true) ? 'warning' : $this->rowStateClass($stateStyle),
             ];
-            if ($status->hasNewValues()) {
-                $t2[] = ['text' => $this->text('area.newValues', 'new values: {count}', ['count' => $this->count($status->toDecide())]), 'class' => 'warning'];
+            $newValues = $this->telling()->newValues($status);
+            if ($newValues !== null) {
+                $t2[] = ['text' => $newValues, 'class' => 'warning'];
             }
             // Mapa, výchozí data Shipardu i položky, které v oblasti plněné jinak čekají na rozhodnutí.
-            if ($status->diff !== null || $status->standard !== null || $status->mapPending > 0) {
-                $t3 = $this->text('area.rowCounts', 'To decide: {toDecide} • to write: {operations} • findings: {findings}', [
-                    'toDecide'   => $this->count($status->toDecide() + $status->mapPending),
-                    'operations' => $this->count($status->operations()),
-                    'findings'   => $this->count($status->findings()),
-                ]);
-            }
+            $t3 = (string) $this->telling()->areaCounts($status);
         } elseif (AreaStore::isLocked($rowData)) {
             $stateStyle = $this->enumStyle(self::AREA_STATES_CFG_ITEM, 'done');
             $t2[] = ['text' => $this->enumLabel(self::AREA_STATES_CFG_ITEM, 'done'), 'class' => $this->rowStateClass($stateStyle)];
@@ -208,19 +203,11 @@ class AreasViewer extends ImportsViewerBase
     protected function detailActions(array $record): array
     {
         $status = $this->areaStatus((string) $record['area']);
-        $map = $status?->map;
-        if ($map === null) {
-            return [];
-        }
         // Rozhodnout položky jen s nenulovým počtem — první; celá mapa zůstává druhá.
-        $decide = $this->decideEntriesAction($status);
-        return [...($decide === null ? [] : [$decide]), [
-            'id'      => 'openEntries',
-            'label'   => $this->text('action.openEntries', 'Open entries'),
-            'kind'    => 'open_viewer',
-            'variant' => 'secondary',
-            'target'  => ['viewerId' => self::ENTRIES_VIEWER, 'filters' => ['map' => (string) (int) $map['id']]],
-        ]];
+        return array_values(array_filter([
+            $this->decideEntriesAction($status),
+            $this->telling()->openEntriesAction($status),
+        ]));
     }
 
     // ── Pomocníci ──────────────────────────────────────────────────────────
