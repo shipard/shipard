@@ -13,6 +13,7 @@
   import PortalContent from '../portal/PortalContent.svelte';
   import ReportsPage from '../reports/ReportsPage.svelte';
   import CompanyOverview from '../overview/CompanyOverview.svelte';
+  import ContentPage from '../page/ContentPage.svelte';
   import { t } from '../../i18n/index.js';
 
   let { activeItem = null, onOpenThemePanel } = $props();
@@ -47,6 +48,12 @@
     <TableBrowser tab={activeItem} />
   {:else if activeItem?.type === 'page'}
     <SettingsPage tab={activeItem} {onOpenThemePanel} />
+  {:else if activeItem?.type === 'contentPage'}
+    <!-- Stránka modulu skládaná serverem (#194): jedna komponenta pro
+         všechny stránky, pro každou stránku nová instance. -->
+    {#key activeItem.pageId}
+      <ContentPage item={activeItem} />
+    {/key}
   {:else if PanelComponent}
     <!-- item: panel s panelParams (reporty) — ostatní panely prop ignorují -->
     <PanelComponent item={activeItem} />

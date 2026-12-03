@@ -17,8 +17,10 @@
   // `spacious` lg). `icon` (D38) = ikona tématu před nadpisem, stejná jako
   // příslušný prohlížeč / report v menu nebo stránka v Nastavení — jen
   // u karty jako samostatné části stránky; mezinadpisy uvnitř karty jsou
-  // `SectionHeading` bez ikony. Tón `warning` / `danger` mění jen barvu
-  // rámečku, `info` dává tónované pozadí (AI shrnutí). Kořen je flex
+  // `SectionHeading` bez ikony. Tón `success` / `warning` / `danger` mění
+  // jen barvu rámečku, `info` dává tónované pozadí (AI shrnutí). `muted`
+  // = tlumená karta (krok stránky modulu, na který ještě nedošlo, #194):
+  // pozadí stránky a šedý text, rámeček zůstává. Kořen je flex
   // sloupec, aby v roztaženém řádku mřížky zůstal obsah nahoře a případná
   // patička mohla dostat `margin-top: auto`; `position: relative` nese
   // stavový proužek karty feedu. Vnitřní rozložení (řádek ikona + tělo)
@@ -35,6 +37,7 @@
     icon = undefined,
     aside = undefined,
     tone = 'default',
+    muted = false,
     spacious = false,
     as = 'section',
     class: extraClass = '',
@@ -42,7 +45,7 @@
     ...rest
   } = $props();
 
-  const TONES = ['default', 'warning', 'danger', 'info'];
+  const TONES = ['default', 'success', 'warning', 'danger', 'info'];
   let safeTone = $derived(TONES.includes(tone) ? tone : 'default');
   let safeTitleRole = $derived(titleRole === 'title' ? 'title' : 'heading');
   let titleSpacing = $derived(safeTitleRole === 'title' ? (spacious ? 'lg' : 'md') : 'xs');
@@ -52,6 +55,7 @@
   this={as}
   class="shpd-card shpd-card--{safeTone} {extraClass}"
   class:shpd-card--spacious={spacious}
+  class:shpd-card--muted={muted}
   {...rest}
 >
   {#if title}
@@ -80,8 +84,12 @@
     padding: var(--shpd-space-lg);
   }
 
-  /* Tón: warning / danger jen barva rámečku, info tónované pozadí. Jen
-     tokeny — tmavý vzhled je přebarví sám. */
+  /* Tón: success / warning / danger jen barva rámečku, info tónované
+     pozadí. Jen tokeny — tmavý vzhled je přebarví sám. */
+  .shpd-card--success {
+    border-color: var(--shpd-color-success-text);
+  }
+
   .shpd-card--warning {
     border-color: var(--shpd-color-warning-text);
   }
@@ -93,5 +101,12 @@
   .shpd-card--info {
     background: var(--shpd-color-primary-soft);
     border-color: var(--shpd-color-primary-soft-2);
+  }
+
+  /* Tlumená karta: splývá s pozadím stránky, text šedě. Za tónem — tlumený
+     stav má přednost před tónovaným pozadím `info`. */
+  .shpd-card--muted {
+    background: var(--shpd-color-bg-secondary);
+    color: var(--shpd-color-text-secondary);
   }
 </style>

@@ -408,6 +408,8 @@ export default {
   'error.CORRECTIVE_SOURCE_INVALID': 'Opravný doklad nejde vystavit: {message}',
   'error.CORRECTIVE_APPLY_FAILED': 'Opravný doklad se nepodařilo založit: {message}',
   'error.RECORD_ACTION_NOT_FOUND': 'Tato akce pro záznam neexistuje',
+  'error.PAGE_NOT_FOUND': 'Stránka neexistuje nebo její modul není zapnutý',
+  'error.PAGE_CARD_NOT_FOUND': 'Tato karta na stránce už není',
   'error.RECORD_ACTION_NOT_AVAILABLE': 'Akci už pro tento záznam nelze provést — záznam se mezitím změnil',
   'error.RECORD_ACTION_UNKNOWN_FIELD': 'Akci se nepodařilo odeslat: {message}',
   'error.RECORD_ACTION_INVALID': 'Zadané údaje nejsou v pořádku',
@@ -865,6 +867,17 @@ export default {
   'setup.vat.nonPayer': 'Nevede (neplátce)',
 
   // ── O zdroji dat (Nastavení → O zdroji dat, panel dsAbout) ──────────────
+  // ── Stránka modulu skládaná serverem (#194) ───────────────────────────
+  // Texty rozhraní; obsah stránky posílá server.
+  'page.loading': 'Načítám stránku…',
+  'page.error': 'Stránku se nepodařilo načíst',
+  'page.retry': 'Zkusit znovu',
+  'page.refreshFailed': 'Stránku se nepodařilo obnovit — zobrazený stav nemusí být aktuální.',
+  'page.empty': 'Stránka zatím nemá žádný obsah.',
+  'page.card.loading': 'Načítám obsah…',
+  'page.card.error': 'Obsah karty se nepodařilo načíst',
+  'page.card.empty': 'Karta nemá žádný obsah.',
+
   // ── Přehled firmy (#120) ──────────────────────────────────────────────
   'overview.title': 'Přehled firmy',
   'overview.asOf': 'Stav k {date}',

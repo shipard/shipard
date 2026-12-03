@@ -396,6 +396,8 @@ export default {
   'error.CORRECTIVE_SOURCE_INVALID': 'The corrective document cannot be issued: {message}',
   'error.CORRECTIVE_APPLY_FAILED': 'The corrective document could not be created: {message}',
   'error.RECORD_ACTION_NOT_FOUND': 'This action does not exist for the record',
+  'error.PAGE_NOT_FOUND': 'The page does not exist or its module is not enabled',
+  'error.PAGE_CARD_NOT_FOUND': 'This card is no longer on the page',
   'error.RECORD_ACTION_NOT_AVAILABLE': 'The action can no longer be run for this record — the record has changed',
   'error.RECORD_ACTION_UNKNOWN_FIELD': 'The action could not be sent: {message}',
   'error.RECORD_ACTION_INVALID': 'The entered values are not valid',
@@ -852,6 +854,17 @@ export default {
   'setup.vat.nonPayer': 'Does not (non-payer)',
 
   // ── About data source (Settings → About data source, panel dsAbout) ─────
+  // ── Module page composed by the server (#194) ─────────────────────────
+  // Interface texts; the page content comes from the server.
+  'page.loading': 'Loading page…',
+  'page.error': 'The page could not be loaded',
+  'page.retry': 'Retry',
+  'page.refreshFailed': 'The page could not be refreshed — the state shown may be out of date.',
+  'page.empty': 'The page has no content yet.',
+  'page.card.loading': 'Loading content…',
+  'page.card.error': 'The card content could not be loaded',
+  'page.card.empty': 'The card has no content.',
+
   // ── Company overview (#120) ───────────────────────────────────────────
   'overview.title': 'Company overview',
   'overview.asOf': 'As of {date}',
