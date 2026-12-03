@@ -437,9 +437,10 @@ class SourcesViewer extends ImportsViewerBase
     }
 
     /**
-     * Upozornění tabu Kroky k hotovým oblastem: cíl neodpovídá rozhodnutím
-     * (po Začít znovu, D72) a nový snímek přinesl hodnoty k rozhodnutí —
-     * oblast zůstává hotová, přehled na ně upozorní (U7).
+     * Upozornění tabu Kroky: hotové oblasti, jejichž cíl neodpovídá
+     * rozhodnutím (po Začít znovu, D72), oblasti s daty z jiného způsobu
+     * (D89) a nový snímek, který přinesl hodnoty k rozhodnutí — oblast
+     * zůstává hotová, přehled na ně upozorní (U7).
      *
      * @return list<array<string, mixed>>
      */
@@ -452,6 +453,14 @@ class SourcesViewer extends ImportsViewerBase
                 'notice.lockedToConvert',
                 'Areas marked as done whose records do not match their decisions: {areas}. Run the action Convert all — the following steps wait until then.',
                 ['areas' => implode(', ', array_map(static fn (AreaStatus $area): string => $area->area->name, $toConvert))],
+            )];
+        }
+        $mismatch = array_values(array_filter($plan->areas(), static fn (AreaStatus $area): bool => $area->state === AreaState::Mismatch));
+        if ($mismatch !== []) {
+            $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
+                'notice.mismatch',
+                'Areas that hold records converted from the source, but are filled another way now: {areas}. The change of the mode reaches the data only with the action Start over.',
+                ['areas' => implode(', ', array_map(static fn (AreaStatus $area): string => $area->area->name, $mismatch))],
             )];
         }
         foreach ($plan->areas() as $area) {
@@ -486,19 +495,23 @@ class SourcesViewer extends ImportsViewerBase
             foreach ($step->areas as $area) {
                 $diff = $area->diff;
                 $count = fn (AreaDiffGroup $group): string => $diff === null ? '' : $this->count($diff->count($group));
+                // Výchozí data Shipardu (D84) a položky mapy v oblasti, kterou převod nestaví (D86).
+                $standard = $area->standard;
+                $counted = $diff !== null || $standard !== null;
                 $lockedBy = (int) ($area->row['locked_by'] ?? 0);
                 $rows[] = [
                     'area'      => $area->area->name,
                     'mode'      => $this->enumLabel(self::AREA_MODES_CFG_ITEM, $area->mode->value),
                     'state'     => $this->enumLabel(self::AREA_STATES_CFG_ITEM, $area->state->value),
-                    'toDecide'  => $count(AreaDiffGroup::ToDecide),
+                    'toDecide'  => $diff === null && $area->mapPending === 0 ? '' : $this->count($area->toDecide() + $area->mapPending),
                     'create'    => $count(AreaDiffGroup::Create),
                     'update'    => $count(AreaDiffGroup::Update),
                     'archive'   => $count(AreaDiffGroup::Archive),
                     'restore'   => $count(AreaDiffGroup::Restore),
                     // Nálezy: konflikty, blokované záznamy, závislé záznamy, které ve zdroji zmizely,
                     // a co zbylo po posledním běhu Převést (zápis, který selhal).
-                    'findings'  => $diff === null ? '' : $this->count($diff->findings() + count($area->convertFindings())),
+                    'standard'  => $standard === null || $standard->fills === [] ? '' : $this->count($standard->missingRows()),
+                    'findings'  => $counted ? $this->count($area->findings() + count($area->convertFindings())) : '',
                     'children'  => $diff === null ? '' : $this->childSummary($diff),
                     'converted' => (string) $this->formatDateTime($area->convertedAt()),
                     'locked'    => $area->locked
@@ -522,6 +535,7 @@ class SourcesViewer extends ImportsViewerBase
                     ['id' => 'update', 'label' => $this->text('steps.update', 'Update'), 'align' => 'right'],
                     ['id' => 'archive', 'label' => $this->text('steps.archive', 'Archive'), 'align' => 'right'],
                     ['id' => 'restore', 'label' => $this->text('steps.restore', 'Restore'), 'align' => 'right'],
+                    ['id' => 'standard', 'label' => $this->text('steps.standard', 'Default rows'), 'align' => 'right'],
                     ['id' => 'findings', 'label' => $this->text('steps.findings', 'Findings'), 'align' => 'right'],
                     ['id' => 'children', 'label' => $this->text('steps.children', 'Dependent records')],
                     ['id' => 'converted', 'label' => $this->text('steps.converted', 'Converted at')],
@@ -550,6 +564,14 @@ class SourcesViewer extends ImportsViewerBase
                 }
                 $blocks[] = ['type' => 'hint', 'text' => $this->text('steps.parameters', '{area} — parameters', ['area' => $area->area->name])];
                 $blocks[] = $this->settingsTable($area->settings->diff);
+            }
+            // Parametry, které nastavuje způsob oblasti (`modeParameters`, D84).
+            foreach ($step->areas as $area) {
+                if ($area->standard?->parameters === null) {
+                    continue;
+                }
+                $blocks[] = ['type' => 'hint', 'text' => $this->text('steps.modeParameters', '{area} — parameters set by the mode', ['area' => $area->area->name])];
+                $blocks[] = $this->settingsTable($area->standard->parameters, true);
             }
         }
         return ['type' => 'composite', 'blocks' => $blocks];

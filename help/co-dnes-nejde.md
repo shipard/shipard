@@ -337,13 +337,28 @@ Doplněk **Importy — surová vrstva a převodník** zatím převádí jen
 rozhodneš, kam která hodnota zdroje patří, a akcí **Převést** nastavíš
 první měsíc fiskálního roku, domácí měnu a agendu DPH a založíš fiskální
 roky s měsíci, vlastní firmu s adresami, registrace DPH, účty, bankovní
-účty a střediska (viz
+účty a střediska; účty a saldokonta umí místo původního systému naplnit
+výchozími daty Shipardu (viz
 [Kroky a oblasti převodu](import-dat/kroky-a-oblasti.md)).
 
 **Rozhodnutý parametr převod nepřepíše.** Když je první měsíc fiskálního
 roku, domácí měna nebo agenda DPH už nastavená jinak, než navrhuje původní
 systém, převod ji nechá být a ohlásí konflikt — hodnotu změníš jen sám
-v **Nastavení zdroje dat**. **Účtovou osnovu** převod nenastavuje vůbec.
+v **Nastavení zdroje dat**. Totéž platí pro účtovou osnovu a doplňování
+výchozí osnovy v kroku **Účetní rozvrh**.
+
+**Změna způsobu oblasti převedená data sama nepředělá.** Když oblast,
+která už má záznamy z původního systému, přepneš na **Výchozí Shipardu**,
+**Ručně** nebo **Nepřevádí se**, převod je nesmaže — oblast má stav
+**Data z jiného způsobu** a do dat se změna promítne až akcí **Začít
+znovu**, která smaže všechna data zdroje dat.
+
+**V oblasti plněné ručně nebo výchozími daty se z mapy nezakládá.**
+Staré účty k výchozí osnově nepřidáš volbou **Založit v cíli** — účet,
+který výchozí osnova nemá, založ sám a položku na něj zmapuj.
+
+**Saldokonta se z původního systému nepřevádějí.** Oblast **Saldokonta**
+jde naplnit jen výchozími saldokonty Shipardu, nebo ručně.
 
 **Osoby, doklady ani počáteční stavy se zatím nepřevádějí.** Z osob se
 převádí jen vlastní firma. Další kroky převodu přijdou později; plán kroků
@@ -394,8 +409,10 @@ smaže data zdroje dat, rozhodnutí v mapách i stav oblastí nechá a záznamy
 oblastí plněných ze zdroje podle nich na konci samo znovu založí (viz
 [Začít převod znovu](import-dat/zacit-znovu.md)). Záznamy, které jsi
 založil ručně, a cíle, na které položky map jen ukazovaly, zpátky
-nevzniknou; seznam **Položky map** takový cíl ukazuje červeně. Zdroj dat po akci nemá ani jednotky, číselné řady
-a saldokonta; jejich založení převodem přijde později. Převod se nedá
+nevzniknou; seznam **Položky map** takový cíl ukazuje červeně. Výchozí
+účty a saldokonta se doplní znovu jen v oblastech plněných způsobem
+**Výchozí Shipardu**. Zdroj dat po akci nemá jednotky, druhy položek ani
+číselné řady; jejich založení převodem přijde později. Převod se nedá
 z aplikace ani ukončit — režim převodu zapíná a vypíná správce serveru.
 
 **Běžící načtení snímku nejde zrušit** a nejde ani naplánovat, aby se

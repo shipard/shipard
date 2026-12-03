@@ -1,6 +1,6 @@
 # Task: Převod — výchozí data Shipardu, krok Účetní rozvrh, saldokonta a Reset oblasti (etapa 3d)
 
-**Stav:** naplánováno — #185 D84–D89 (etapa 3d); po `tasks/account-chart-seed.md` (D90)
+**Stav:** hotovo — 2026-12-03 (#185 D84–D89, etapa 3d); ověřeno testy nad volným zdrojem dat s konektorem `testSystem` (`vlm9-y…`) a naživo na jednorázovém zdroji dat v režimu převodu (viz „Výsledek ověření“); ověření na dev serveru se zdrojem `54dw-o…` zbývá člověku
 
 **Issue:** #185 (D67, D71, D72, D73, D79, D84–D90; komentář „Etapa 3d — rozhodnutí D84–D90“)
 
@@ -271,11 +271,86 @@ a privátním tasku:
 
 ## Hotovo když
 
-- [ ] plniče výchozích dat s čtecím `plan()` provisionerů
-- [ ] způsob „výchozí Shipardu“ s Převést, stavem a `modeParameters`
-- [ ] krok Účetní rozvrh: Parametry osnovy, Účty se systémovými účty,
+- [x] plniče výchozích dat s čtecím `plan()` provisionerů
+- [x] způsob „výchozí Shipardu“ s Převést, stavem a `modeParameters`
+- [x] krok Účetní rozvrh: Parametry osnovy, Účty se systémovými účty,
   Saldokonta
-- [ ] mapa v oblasti, kterou nestaví převod, jen zmapovat / nepřevádět
-- [ ] Reset oblasti a stav `mismatch`
-- [ ] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
+- [x] mapa v oblasti, kterou nestaví převod, jen zmapovat / nepřevádět
+- [x] Reset oblasti a stav `mismatch`
+- [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
 - [ ] ověření na dev serveru (člověk)
+
+## Výsledek ověření (2026-12-03)
+
+Jednorázový volný zdroj dat v režimu převodu (`ds-create --conversion`,
+doplněk importu, syntetický snímek z `tests/Fixtures/raw/converter.sql`
+přes `raw-load`), po ověření smazaný. Způsoby a zámky nastavené skriptem
+nad službami doplňku (totéž co akce Způsob, Hotovo a Reset oblasti),
+převod příkazy `import-convert` a `import-restart` — tedy **skutečné
+seedy a skutečný reset**, které testy nad sdíleným zdrojem dat nekryjí:
+
+- Účty „výchozí Shipardu“ bez druhu osnovy: suchý běh hlásí 12 systémových
+  účtů k doplnění a nález „druh osnovy není rozhodnutý“.
+- S druhem `default`: Převést doplnilo 677 účtů (všechny V pořádku, žádný
+  s původem, 12 systémových mezi nimi) a nastavilo
+  `economy.accountChartSeed = true`; Saldokonta 9 včetně
+  `unmatched_payments`. Druhý běh nic nezapsal, oblasti „Připraveno“.
+- Reset oblasti Účty vrátil na nerozhodnuto i zamčené Bankovní účty;
+  data beze změny.
+- Začít znovu (skutečný reset): zamčené oblasti „Hotovo, k převedení“
+  s 677 + 9 řádky k doplnění, Převést vše je postavilo znovu a krok
+  Účetní rozvrh byl hotový.
+
+Naživo **neověřeno**: způsob „ze zdroje“ se systémovými účty, D86 a stav
+„Data z jiného způsobu“ — konektor `testSystem` je fixture mimo kořeny
+modulů serveru, takže ověřovací zdroj byl bez konektoru (bez map; fázi
+`convert` proto Začít znovu přeskočilo a doběhlo ji `import-convert`).
+Tyhle cesty kryjí integrační testy. Detail oblasti a tab Kroky
+v prohlížeči neproklikané — obsah kryjí integrační testy viewerů.
+
+## Odchylky od zadání (implementace 2026-12-03)
+
+- **Cesta k seedu bez `ModulePathResolver`** (U1). Plniče běží i ve
+  viewerech a akcích, kde resolver není. Seed si provisioner najde vedle
+  sebe: `AccountChartProvisioner::seedFile()` / `forKind($db, $kind)`
+  (změna API z D90) a nový `BalancesProvisioner::forDefaultSeed($db)`.
+- **Systémové účty podle kódu, ne podle tabulky v U1.** `261400` se dnes
+  nezakládá (`TransitAccountsProvisioner` má 261 a 261100), podrozvaha
+  zakládá i 757 a 757100. Plnič bere seznamy z provisionerů. **Povahu
+  existujících účtů 75–79 plnič neopravuje** (`provision(fixKinds: false)`)
+  — plnič existující řádek nemění; opravu dál dělá `ds-upgrade` mimo režim
+  převodu.
+- **Oblast s odvozenými rozhodnutími je z D86 vyjmutá** (U4). Položky
+  fiskálních roků schvaluje pravidlo prvního roku jako „založit“ a jsou
+  jen ke čtení — ve způsobu „ručně“ by oblast byla navždy `toDecide`.
+- **Nerozhodnutá oblast návrhy „založit“ dostává dál** (U4) — Převzít
+  úvodní nastavení a jeho počty se nemění.
+- **Změna způsobu řídí nový způsob, ne starý** (U4). Zadání: „ze zdroje“ →
+  jiný vrátí „založit“ na návrh, opačný směr nic. Implementace: vstup do
+  „ručně“ / „výchozí Shipardu“ odkudkoli (i po Resetu z „nerozhodnuto“)
+  vrátí schválená „založit“ mezi **nerozhodnuté** a mapu obnoví — položka
+  dostane návrh platný v novém způsobu (stejný kód, nepoužito, nebo nic);
+  opačný směr mapu obnoví také, aby se návrhy „založit“ vrátily. Jedno
+  pravidlo `PlanArea::createsFromMap()`.
+- **Výchozí Shipardu: nejdřív Převést, pak rozhodovat** (U3 × U4). Chybí-li
+  výchozí řádky, je oblast `toConvert` i s nerozhodnutými položkami mapy —
+  návrh „stejný kód“ přijde až s doplněnými řádky; teprve potom `toDecide`.
+- **`mismatch` jen pro „nepřevádí se“, „ručně“ a „výchozí Shipardu“** (U6).
+  Nerozhodnutá oblast se nehlídá (nejdřív volba způsobu). Počítají se
+  řádky s původem z položek mapy **v jakémkoli stavu** — archivovaný účet
+  dál drží číslo. Stav blokuje i Hotovo (pravidlo `mismatch`), ne jen
+  Převést.
+- **Reset oblasti rozhodnutí nemění, ale mapu může obnovit** (U5): byla-li
+  oblast ve způsobu, který z mapy nestaví, vrátí se nerozhodnutým položkám
+  návrhy „založit“. Schválená rozhodnutí a data zůstávají.
+- **Nová oblast `chartParameters` potřebuje návrh konektoru.** Testovací
+  konektor druh osnovy navrhuje; konektor starého Shipardu ho dodá
+  privátní task — do té doby jde oblast jen „ručně“ (osnova v Nastavení).
+- **Testy plničů běží nad vlastním seedem.** Sdílený integrační zdroj dat
+  výchozí osnovu i saldokonta má, takže by plniče neměly co doplnit;
+  registr plničů (`StandardFills::with()`) dostává v testu plnič nad
+  fixture seedem. Skutečné seedy kryjí unit testy `plan()` × `provision()`
+  a ověření člověkem.
+- **Položky mapy v zamčené oblasti plněné ručně** nedávají upozornění
+  „nové hodnoty v hotové oblasti“ — to dál počítá jen plán převodu oblasti
+  „ze zdroje“. Zamčená oblast zůstává `done`.

@@ -19,10 +19,12 @@ use Shipard\Module\Imports\Core\Areas\AreaRuleException;
 use Shipard\Module\Imports\Core\Areas\AreaRuleTexts;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\PlanArea;
+use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
 
 /**
  * Akce **Způsob** na oblasti převodu (#185 D67, task U3): dialog s volbou,
- * jak se oblast plní — ze zdroje, ručně, nebo se nepřevádí. Nabízí jen
+ * jak se oblast plní — ze zdroje, výchozími daty Shipardu (D84), ručně,
+ * nebo se nepřevádí. Nabízí jen
  * způsoby, které oblast smí mít ({@see AreaModeRules}); změnu provádí
  * {@see AreaModes} včetně politiky mapy a její obnovy. Způsob, který
  * navrhuje zdroj (D82), je u nerozhodnuté oblasti výchozí hodnotou výběru
@@ -73,6 +75,7 @@ class AreaModeAction extends PlanActionBase
                             'From the source: Convert fills the table by the decisions of the map. Manually: people fill the table and the converter does not write to it. Not converted: the area is left out.',
                         ),
                     ),
+                    ...$this->standardNotices($area, $offered, $context),
                     ...($proposed === null ? [] : [RecordActionField::notice('proposed', self::text(
                         $context,
                         'mode.proposed',
@@ -108,6 +111,38 @@ class AreaModeAction extends PlanActionBase
             'The area {area} is now filled: {mode}.',
             ['area' => $this->areaName($record, $context), 'mode' => AreaModeNames::of($context->config, $mode)],
         ));
+    }
+
+    /**
+     * Co doplní výchozí data Shipardu (#185 D84): nápověda ke způsobu
+     * „výchozí Shipardu“ a k plničům, které běží i ve způsobu „ze zdroje“.
+     *
+     * @param list<string> $offered nabízené způsoby
+     * @return list<RecordActionField>
+     */
+    private function standardNotices(?PlanArea $area, array $offered, RecordActionContext $context): array
+    {
+        $notices = [];
+        if ($area?->standard !== null && in_array(AreaMode::Standard->value, $offered, true)) {
+            $notices[] = RecordActionField::notice('standard', self::text(
+                $context,
+                'mode.standard',
+                'Shipard defaults: Convert adds {defaults}. Nothing is created from the map then — its entries are only mapped to existing records, or not converted.',
+                ['defaults' => match ($area->standard) {
+                    StandardFills::ACCOUNT_CHART => self::text($context, 'mode.standard.accountChart', 'the default chart of accounts of the chosen chart kind'),
+                    StandardFills::BALANCES => self::text($context, 'mode.standard.balances', 'the default balance definitions'),
+                    default => self::text($context, 'mode.standard.other', 'the default data of Shipard'),
+                }],
+            ));
+        }
+        if (in_array(StandardFills::SYSTEM_ACCOUNTS, $area?->ensure ?? [], true)) {
+            $notices[] = RecordActionField::notice('ensure', self::text(
+                $context,
+                'mode.ensure.systemAccounts',
+                'From the source as well as with the Shipard defaults, Convert also adds the system accounts Shipard needs.',
+            ));
+        }
+        return $notices;
     }
 
     /** @param array<string, mixed> $record */

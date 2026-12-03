@@ -357,8 +357,12 @@ class OwnPersonAreaTest extends ImportMapsTestCase
         // Změna způsobu nález zahodí — patřil k plnění ze zdroje.
         $this->areaModes()->change(self::OWN, AreaMode::Manual, self::USER);
         $this->assertNull($this->area(self::OWN)['convert_findings']);
-        $this->assertSame([], $this->notices());
-        // „Ručně“ vrátilo schválené „založit“ (D86) — zpět ze zdroje je to znovu návrh.
+        // „Ručně“ vrátilo schválené „založit“ (D86) — položka čeká na zmapování na existující firmu.
+        $this->assertSame(
+            ['Položky mapy čekají na rozhodnutí (1). V této oblasti se z mapy nezakládá — každou položku zmapuj na existující záznam, nebo ji nepřeváděj.'],
+            $this->notices(),
+        );
+        // Zpět ze zdroje je to znovu návrh.
         $this->assertSame(['O' => 'unmapped/-/-/-'], $this->decisions(self::OWN));
         $this->areaModes()->change(self::OWN, AreaMode::Source, self::USER);
         $this->assertSame(['O' => 'proposed/create/-/create'], $this->decisions(self::OWN));

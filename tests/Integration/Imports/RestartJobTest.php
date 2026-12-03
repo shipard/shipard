@@ -12,6 +12,7 @@ use Shipard\Core\Document\DocumentRegistry;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Server\DataSourceUpgradeLock;
+use Shipard\Core\Settings\SettingsStore;
 use Shipard\Core\Server\MainConfigFile;
 use Shipard\Core\Server\MainConfigPatcher;
 use Shipard\Core\RecordAction\RecordActionContext;
@@ -21,9 +22,13 @@ use Shipard\Core\RecordAction\RecordActionValidationException;
 use Shipard\Module\Imports\Core\Actions\RestartAction;
 use Shipard\Module\Imports\Core\Areas\AreaConverter;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
+use Shipard\Module\Imports\Core\Areas\AreaModes;
+use Shipard\Module\Imports\Core\Areas\AreaReset;
 use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\Standard\AccountChartFill;
+use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
 use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Command\ImportRestartCommand;
 use Shipard\Module\Imports\Core\Jobs\Job;
@@ -113,6 +118,7 @@ class RestartJobTest extends ImportMapsTestCase
         ?string $resetFails = null,
         int $upgradeExit = Command::SUCCESS,
         MapRefresher|\Throwable|null $refresher = null,
+        ?AreaConverter $converter = null,
     ): ImportRestartCommand {
         $record = function (string $step) use ($config): void {
             $job = $this->jobs($config)->lastOf($this->sourceId);
@@ -126,7 +132,7 @@ class RestartJobTest extends ImportMapsTestCase
         $refresher ??= $this->refresher();
         $runDir = $this->dsPath . '/run';
 
-        $converter = $this->converter();
+        $converter ??= $this->converter();
 
         $command = new class ($config, $this->db, $resetDb, $upgradeExit, $refresher, $record, $runDir, $converter) extends ImportRestartCommand {
             public function __construct(
@@ -200,9 +206,9 @@ class RestartJobTest extends ImportMapsTestCase
         return [$exit, $tester->getDisplay()];
     }
 
-    private function converter(): AreaConverter
+    private function converter(?StandardFills $fills = null): AreaConverter
     {
-        return new AreaConverter($this->db, $this->documents, $this->runtime, $this->dsConfig, $this->tables, ConversionPlan::fromConfig($this->runtime), $this->connectors());
+        return new AreaConverter($this->db, $this->documents, $this->runtime, $this->dsConfig, $this->tables, ConversionPlan::fromConfig($this->runtime), $this->connectors(), null, $fills);
     }
 
     /**
@@ -425,6 +431,66 @@ class RestartJobTest extends ImportMapsTestCase
         $this->assertStringContainsString('Converting the areas of source', $display);
         $this->assertSame([4, 2], $this->convertedCounts());
         $this->assertTrue($this->converter()->status($this->sourceRow($this->code))->isDone());
+    }
+
+    /**
+     * Změna způsobu oblasti, která už má převedené záznamy, se do dat
+     * promítne až Začít znovu (#185 D84, D88, D89): Reset oblasti, způsob
+     * „výchozí Shipardu“ → data z jiného způsobu → po Začít znovu výchozí
+     * osnova místo převedených účtů.
+     */
+    public function testRestartSettlesTheDataOfAnotherModeAndFillsTheDefaults(): void
+    {
+        $this->loadSnapshot();
+        $this->convertedAndLocked();
+        $this->assertSame([4, 2], $this->convertedCounts());
+        $plan = ConversionPlan::fromConfig($this->runtime);
+        // Výchozí osnova testu: dva účty s prefixem testu, které zdroj nemá.
+        $seed = sys_get_temp_dir() . '/shpd_restart_' . $this->prefix . '.jsonc';
+        file_put_contents($seed, (string) json_encode([
+            ['number' => $this->account('601'), 'name' => 'Výchozí tržby'],
+            ['number' => $this->account('602'), 'name' => 'Výchozí tržby za služby'],
+        ]));
+        $fills = StandardFills::default()->with(StandardFills::ACCOUNT_CHART, new AccountChartFill($seed));
+        $settings = new SettingsStore($this->db);
+        $settings->set('economy.accountChart', 'default');
+        $settings->set('economy.accountChartSeed', null);
+
+        try {
+            // Reset vrátí Účty i hotové oblasti navazujícího kroku; nový způsob se s daty rozchází.
+            $modes = new AreaModes($this->db, $this->dsConfig, $this->connectors(), $this->targets(), $plan);
+            $reset = (new AreaReset($this->db, $plan, $modes))->reset(self::ACC, self::USER);
+            $this->assertSame([self::ACC, self::BA, self::CC], array_map(static fn ($area): string => $area->id, $reset));
+            $modes->change(self::ACC, AreaMode::Standard, self::USER);
+            $status = $this->converter($fills)->status($this->sourceRow($this->code));
+            $this->assertSame(AreaState::Mismatch, $status->area(self::ACC)?->state);
+            $this->assertSame([4, 2], $this->convertedCounts(), 'Reset ani změna způsobu data nemění');
+            // Převést vše takovou oblast vynechá.
+            $this->assertSame([], array_filter(
+                $this->converter($fills)->convertAll($this->sourceRow($this->code)),
+                static fn ($result): bool => $result->area->id === self::ACC,
+            ));
+
+            // Začít znovu: reset cíl vyprázdní, Převést vše doplní výchozí osnovu a parametr způsobu.
+            $config = $this->config();
+            $this->dropConverted();
+            [$exit, $display] = $this->restart($this->command($config, converter: $this->converter($fills)));
+            $this->assertSame(Command::SUCCESS, $exit, $display);
+            $this->assertSame(Job::STATE_DONE, $this->jobs($config)->lastOf($this->sourceId)?->state);
+
+            $area = $this->converter($fills)->status($this->sourceRow($this->code))->area(self::ACC);
+            $this->assertSame([0, true], [$area?->lineageRows, $area?->standard?->isSettled()]);
+            // Výchozí řádky jsou doplněné — hodnoty zdroje teď čekají na zmapování (D86).
+            $this->assertSame(AreaState::ToDecide, $area?->state);
+            $this->assertTrue((new SettingsStore($this->db))->get('economy.accountChartSeed'));
+            $this->assertSame(
+                [null, null],
+                array_column($this->db->fetchAll('SELECT [source_kind] FROM %n WHERE [number] IN %in', self::ACCOUNTS, [$this->account('601'), $this->account('602')]), 'source_kind'),
+            );
+            $this->assertSame(0, $this->convertedCounts()[0], 'převedené účty se z rozhodnutí nezakládají');
+        } finally {
+            @unlink($seed);
+        }
     }
 
     /**

@@ -30,6 +30,8 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardMissing;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
+use Shipard\Module\Imports\Core\Ui\AreasViewer;
+use Shipard\Module\Imports\Core\Ui\SourcesViewer;
 
 /**
  * **Výchozí data Shipardu** v převodu (#185 D84–D88, task U3): oblast Účty
@@ -424,6 +426,196 @@ class StandardModeTest extends ImportMapsTestCase
 
         $this->assertSame(AreaState::Ready, $this->state(self::AREA_BALANCES));
         $this->assertFalse($action()->available(AreaStore::TABLE, $record(), $context()));
+    }
+
+    // ── Zobrazení ───────────────────────────────────────────────────────────
+
+    /** @return array<string, mixed> detail oblasti, jak ho staví viewer nad plniči testu */
+    private function areaDetail(string $areaId): array
+    {
+        $viewer = new class ($this->db, AreaStore::TABLE, $this->connectors(), $this->standardFills ??= $this->fills()) extends AreasViewer {
+            public function __construct($db, string $table, private readonly ImportConnectors $registry, private readonly StandardFills $fills)
+            {
+                parent::__construct($db, $table);
+            }
+
+            protected function connectors(): ImportConnectors
+            {
+                return $this->registry;
+            }
+
+            protected function standardFills(): ?StandardFills
+            {
+                return $this->fills;
+            }
+        };
+        $viewer->setConfig($this->config);
+        $viewer->setDsConfig($this->dsConfig);
+        $viewer->setLanguage('cs');
+        $viewer->setTables($this->tables);
+        return $viewer->renderDetail((int) $this->area($areaId)['id']);
+    }
+
+    /** @return array<string, mixed> detail zdroje převodu nad plniči testu */
+    private function sourceDetail(): array
+    {
+        $viewer = new class ($this->db, RawRegistry::SOURCES, $this->connectors(), $this->standardFills ??= $this->fills()) extends SourcesViewer {
+            public function __construct($db, string $table, private readonly ImportConnectors $registry, private readonly StandardFills $fills)
+            {
+                parent::__construct($db, $table);
+            }
+
+            protected function connectors(): ImportConnectors
+            {
+                return $this->registry;
+            }
+
+            protected function standardFills(): ?StandardFills
+            {
+                return $this->fills;
+            }
+        };
+        $viewer->setConfig($this->config);
+        $viewer->setDsConfig($this->dsConfig);
+        $viewer->setLanguage('cs');
+        $viewer->setTables($this->tables);
+        return $viewer->renderDetail((int) $this->sourceRow($this->code)['id']);
+    }
+
+    /**
+     * @param array<string, mixed> $detail
+     * @return list<array<string, mixed>> bloky tabu (obsah `composite`, jinak jediný blok)
+     */
+    private static function blocks(array $detail, string $tabId): array
+    {
+        foreach ($detail['tabs'] as $tab) {
+            if ($tab['id'] === $tabId) {
+                return $tab['content']['type'] === 'composite' ? $tab['content']['blocks'] : [$tab['content']];
+            }
+        }
+        return [];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $blocks
+     * @return list<string> texty upozornění
+     */
+    private static function notices(array $blocks): array
+    {
+        return array_values(array_map(
+            static fn (array $block): string => (string) $block['text'],
+            array_filter($blocks, static fn (array $block): bool => $block['type'] === 'notice'),
+        ));
+    }
+
+    /**
+     * @param list<array<string, mixed>> $blocks
+     * @return list<array<string, mixed>> řádky tabulky, která následuje za nadpisem nebo nápovědou s daným textem
+     */
+    private static function tableAfter(array $blocks, string $text): array
+    {
+        foreach ($blocks as $index => $block) {
+            if (in_array($block['type'], ['heading', 'hint'], true) && $block['text'] === $text) {
+                return $blocks[$index + 1]['rows'] ?? [];
+            }
+        }
+        return [];
+    }
+
+    public function testAreaDetailAndStepsShowTheDefaultsAndTheModeParameters(): void
+    {
+        $this->prepare(null, null);
+        $this->openAreas(self::AREA_BALANCES);
+        (new AreaStore($this->db))->ensure($this->plan());
+        // Oblast, kterou zdroj neplní: rada, čím ji plnit.
+        $this->assertSame(
+            ['Tuhle oblast zdroj převodu neplní — zvol výchozí data Shipardu, nebo ji plň ručně.'],
+            self::notices(self::blocks($this->areaDetail(self::AREA_BALANCES), 'overview')),
+        );
+
+        $this->mode(self::ACC, AreaMode::Standard);
+        $detail = $this->areaDetail(self::ACC);
+        $pending = count($this->entries(self::ACC));
+        // Přehled: výchozí data doplnit nejdou celá a položky mapy počkají na Převést.
+        $this->assertSame(
+            [
+                "Položky mapy čekají na rozhodnutí ({$pending}) — nejdřív spusť Převést: návrhy, na co je zmapovat, přijdou s výchozími řádky.",
+                'Oblast má nálezy (1), které Převést nevyřeší — dokud trvají, nejde označit Hotovo. Podívej se do plánu převodu.',
+            ],
+            self::notices(self::blocks($detail, 'overview')),
+        );
+        // Plán převodu: co plniče doplní (u malého počtu i klíče) a parametr způsobu.
+        $plan = self::blocks($detail, 'plan');
+        $this->assertSame(
+            [
+                ['fill' => 'Výchozí účtový rozvrh', 'missing' => '—', 'note' => 'Výchozí osnovu nejde doplnit — druh osnovy není rozhodnutý. Nejdřív ho rozhodni v oblasti Parametry osnovy.'],
+                ['fill' => 'Systémové účty', 'missing' => '2', 'note' => $this->account('261') . ', ' . $this->account('799')],
+            ],
+            self::tableAfter($plan, 'Výchozí data Shipardu'),
+        );
+        $this->assertSame(
+            [['parameter' => 'Doplňovat výchozí osnovu', 'proposal' => 'Ano', 'current' => 'nerozhodnuto', 'group' => 'Nastavit']],
+            self::tableAfter($plan, 'Parametry, které nastavuje způsob oblasti'),
+        );
+
+        // Záložka Kroky: výchozí řádky ve sloupci, parametry způsobu pod krokem.
+        $steps = self::blocks($this->sourceDetail(), 'steps');
+        $row = null;
+        foreach ($steps as $block) {
+            foreach ($block['type'] === 'table' ? $block['rows'] : [] as $candidate) {
+                $row = ($candidate['area'] ?? null) === 'Účty' ? $candidate : $row;
+            }
+        }
+        $this->assertSame(
+            ['Výchozí Shipardu', 'K převedení', (string) $pending, '2', '1'],
+            [$row['mode'] ?? null, $row['state'] ?? null, $row['toDecide'] ?? null, $row['standard'] ?? null, $row['findings'] ?? null],
+        );
+        $this->assertSame(
+            [['parameter' => 'Doplňovat výchozí osnovu', 'proposal' => 'Ano', 'current' => 'nerozhodnuto', 'group' => 'Nastavit']],
+            self::tableAfter($steps, 'Účty — parametry podle způsobu'),
+        );
+
+        // Po doplnění čekají položky mapy na rozhodnutí — v oblasti se z mapy nezakládá.
+        (new SettingsStore($this->db))->set(self::KIND, 'default');
+        $this->convert(self::ACC);
+        $detail = $this->areaDetail(self::ACC);
+        $this->assertSame(
+            ["Položky mapy čekají na rozhodnutí ({$pending}). V této oblasti se z mapy nezakládá — každou položku zmapuj na existující záznam, nebo ji nepřeváděj."],
+            self::notices(self::blocks($detail, 'overview')),
+        );
+        $this->assertSame(['0', '0'], array_column(self::tableAfter(self::blocks($detail, 'plan'), 'Výchozí data Shipardu'), 'missing'));
+        $this->assertSame(
+            [['parameter' => 'Doplňovat výchozí osnovu', 'proposal' => 'Ano', 'current' => 'Ano', 'group' => 'Beze změny']],
+            self::tableAfter(self::blocks($detail, 'plan'), 'Parametry, které nastavuje způsob oblasti'),
+        );
+    }
+
+    public function testDataOfAnotherModeAreToldInTheDetailAndAsTheNextStep(): void
+    {
+        // #185 D89: účty převedené ze zdroje, pak způsob „výchozí Shipardu“.
+        $this->prepare('default', null);
+        $this->mode(self::ACC, AreaMode::Source);
+        $this->approveProposals(self::ACC);
+        $this->assertTrue($this->convert(self::ACC)->written);
+        $converted = count(array_filter($this->accounts()));
+        $this->assertGreaterThan(0, $converted);
+
+        $this->mode(self::ACC, AreaMode::Standard);
+        $this->assertSame(AreaState::Mismatch, $this->state(self::ACC));
+        $detail = $this->areaDetail(self::ACC);
+        $this->assertSame('Data z jiného způsobu', $detail['badges'][0]['label'] ?? null);
+        $this->assertSame(
+            ["Oblast má záznamy převedené ze zdroje ({$converted}), ale teď se plní jinak. Změna způsobu se do dat promítne až akcí Začít znovu na zdroji převodu — nebo oblasti vrať způsob Ze zdroje."],
+            self::notices(self::blocks($detail, 'overview')),
+        );
+
+        $source = $this->sourceDetail();
+        $step = self::blocks($source, 'overview')[0];
+        $this->assertSame(['warning', 'Další krok: Účetní rozvrh — Účty: Začít znovu'], [$step['tone'], $step['title']]);
+        $this->assertContains(
+            'Oblasti, které mají záznamy převedené ze zdroje, ale teď se plní jinak: Účty. Změna způsobu se do dat promítne až akcí Začít znovu.',
+            self::notices(self::blocks($source, 'steps')),
+        );
     }
 
     public function testConvertAllFillsTheDefaultsOfTheWholeStep(): void

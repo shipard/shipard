@@ -424,7 +424,11 @@ class ImportOverviewTest extends ImportMapsTestCase
         $this->assertSame([['label' => 'K rozhodnutí', 'style' => 'edit']], $detail['badges']);
         $this->assertSame(['overview', 'plan'], array_column($detail['tabs'], 'id'));
         $plan = $this->tab($detail, 'plan');
-        $this->assertSame(['K rozhodnutí: 6'], array_column($this->blocks($plan, 'heading'), 'text'));
+        // Pod plánem mapy je, co oblast dostane mimo ni: systémové účty a parametr způsobu (D84).
+        $this->assertSame(
+            ['K rozhodnutí: 6', 'Výchozí data Shipardu', 'Parametry, které nastavuje způsob oblasti'],
+            array_column($this->blocks($plan, 'heading'), 'text'),
+        );
         $this->assertCount(6, $this->block($plan, 'table')['rows']);
         // Rozhoduje se v položkách mapy oblasti.
         $this->assertSame(
@@ -442,7 +446,10 @@ class ImportOverviewTest extends ImportMapsTestCase
         $detail = $this->areasViewer()->renderDetail($accountsId);
         $this->assertSame([['label' => 'K převedení', 'style' => 'edit']], $detail['badges']);
         $plan = $this->tab($detail, 'plan');
-        $this->assertSame(['Založit: 3', 'Konflikty: 1'], array_column($this->blocks($plan, 'heading'), 'text'));
+        $this->assertSame(
+            ['Založit: 3', 'Konflikty: 1', 'Výchozí data Shipardu', 'Parametry, které nastavuje způsob oblasti'],
+            array_column($this->blocks($plan, 'heading'), 'text'),
+        );
         [$create, $conflict] = $this->blocks($plan, 'table');
         $this->assertSame(
             [$this->account('221'), $this->account('321'), $this->account('518')],

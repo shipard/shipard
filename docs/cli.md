@@ -2535,7 +2535,8 @@ rozhodnutí už nechce, a obnoví z archivu ty, které chce zpět. Řádky páru
 podle původu záznamu; záznamů bez původu se nedotkne. Totéž dělají akce
 **Převést** na oblasti a **Převést vše** na zdroji převodu.
 
-Bez `--area` převede všechny oblasti ve způsobu „ze zdroje“ **po krocích**
+Bez `--area` převede všechny oblasti ve způsobu „ze zdroje“ a „výchozí
+Shipardu“ **po krocích**
 v pořadí plánu: po každém kroku přepočítá stav plánu, takže hotový krok
 otevře navazující a jeden běh postaví i celý zamčený plán (po Začít znovu
 bez fáze `convert`). Převádí i oblasti označené Hotovo — Hotovo zamyká
@@ -2551,6 +2552,16 @@ tabulku: Převést nastaví parametry, které ve zdroji dat nikdo nerozhodl
 a zdroj je navrhuje, stejnou validovanou cestou jako Nastavení. Výpis má
 tvar „nastaveno N, beze změny M“; rozhodnutý parametr s jinou hodnotou,
 parametr bez návrhu a neplatný návrh jsou nálezy (exit 1).
+
+**Výchozí data Shipardu** (#185 D84): oblast ve způsobu „výchozí Shipardu“
+(`--area=accounts`, `--area=balances`) Převést naplní výchozími daty —
+doplní jen chybějící řádky — a ve způsobu „ze zdroje“ i „výchozí Shipardu“
+doplní systémové účty a nastaví parametry podle způsobu oblasti
+(`economy.accountChartSeed`). Výpis přidá „doplněno výchozích řádků: N“,
+suchý běh „výchozí řádky k doplnění: N“. Nálezy (exit 1): výchozí osnovu
+nejde doplnit bez rozhodnutého druhu osnovy, parametr je rozhodnutý jinak.
+Oblast ve stavu „Data z jiného způsobu“ (má záznamy převedené ze zdroje,
+ale plní se jinak) se nepřevádí — srovná ji `import-restart`.
 
 | Opce | Význam |
 |------|--------|

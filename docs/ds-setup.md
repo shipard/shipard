@@ -126,6 +126,18 @@ daňových tvrzení a číselných řad; clearing infrastruktura, tranzitní a p
 (i pod `skipProvisioning`). Vrstva B je dobrý precedent hlavně tím, že je
 **idempotentní a spouští se opakovaně**, ne jednorázově při zakládání.
 
+**Provisionery umějí říct, co by založily** (#185 D84): `plan()`
+u `AccountChartProvisioner`, `TransitAccountsProvisioner`,
+`OffBalanceAccountsProvisioner`, `BalancesProvisioner`
+a `ClearingInfrastructureProvisioner` (`planAccounts()`, `planGroup()`)
+jen čte a vrací chybějící klíče — tutéž logiku „co chybí“ používá
+`provision()`. Stojí na tom **plniče výchozích dat převodu**
+(`imports.core`, `Areas\Standard\*`): v režimu převodu `ds-upgrade`
+vrstvu B nezakládá a výchozí osnovu, systémové účty a saldokonta doplňuje
+akce Převést podle způsobu oblasti
+([import-converter.md](import-converter.md) § 6a → Výchozí data Shipardu).
+Pravidlo párování proto patří do provisioneru, ne do plniče.
+
 **Proč jazyk a země patří do A.** Steerují to, co ostatní vrstvy vůbec smí
 nabídnout: který registr se dotazuje (ARES / RPO / Handelsregister — viz
 `base.persons.sourceKinds`), které varianty osnovy existují, jaké jsou sazby
@@ -595,15 +607,16 @@ převod dat. Parametry vrstvy C rozhodne převod sám (D73): oblast
 `economy.fiscalYearStartMonth`, `economy.homeCurrency` a `economy.vatAgenda`
 ze zdroje a akce Převést je zapíše — nerozhodnuté, rozhodnutý parametr
 nepřepisuje ([import-converter.md](import-converter.md) § 6a).
-`economy.accountChart` ani `economy.accountChartSeed` převod zatím
-nenavrhuje (doplňování nastaví podle způsobu oblasti Účty —
-`tasks/import-standard-mode.md`). Zápis jde **týmž kódem jako
+Druh osnovy `economy.accountChart` je parametr oblasti **Parametry osnovy**
+kroku Účetní rozvrh (navrhuje ho konektor, který to umí; jinak ho rozhodne
+člověk v Nastavení) a `economy.accountChartSeed` nastavuje **způsob oblasti
+Účty** — „ze zdroje“ `false`, „výchozí Shipardu“ `true` (D84, D88). Zápis jde **týmž kódem jako
 panel**: validaci a uložení drží `Core\Settings\LayerCParameterWriter`
 (`normalize()` jedné hodnoty, `check()` celého payloadu, `write()`), volá
 ho `SetupController::saveParameters()` i převodník; provisionery spouští
 jen controller. Po `ds-reset` i po akci
 Začít znovu parametry zůstávají (§ 7.1), referenční data se ale v režimu
-převodu znovu neseedují.
+převodu znovu neseedují — výchozí data oblastí doplní Převést.
 
 ---
 

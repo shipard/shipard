@@ -14,6 +14,8 @@ use Shipard\Module\Imports\Core\Areas\ConvertTelling;
 use Shipard\Module\Imports\Core\Areas\PlanStatus;
 use Shipard\Module\Imports\Core\Areas\SettingsDiff;
 use Shipard\Module\Imports\Core\Areas\SettingsDiffReader;
+use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
+use Shipard\Module\Imports\Core\Areas\Standard\StandardPlan;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardReader;
 use Shipard\Module\Imports\Core\Areas\SettingsDiffRow;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
@@ -112,8 +114,14 @@ abstract class ImportsViewerBase extends TableViewer
             $source,
             $status ?? ConversionStatus::load($this->db, $this->connectors(), $source),
             $this->settingsReader(),
-            new StandardReader($this->db, $this->dsConfig),
+            new StandardReader($this->db, $this->dsConfig, $this->standardFills()),
         );
+    }
+
+    /** Plniče výchozích dat Shipardu; `null` = výchozí registr (test dává plniče nad vlastním seedem). */
+    protected function standardFills(): ?StandardFills
+    {
+        return null;
     }
 
     /** Čtečka plánu převodu oblastí `settings` (D73); bez konfigurace zdroje dat není. */
@@ -180,17 +188,22 @@ abstract class ImportsViewerBase extends TableViewer
      * Převést udělá. Plán bez návrhů zdroje (způsob „ručně“) sloupce
      * návrhu a důvodu nemá.
      *
+     * @param bool $modeParameters parametry, které nastavuje způsob oblasti
+     *        (`modeParameters`, D84): hodnotu dává plán převodu, ne zdroj —
+     *        sloupec se jmenuje jinak a důvod se nevypisuje
      * @return array<string, mixed> blok `table`
      */
-    protected function settingsTable(SettingsDiff $diff): array
+    protected function settingsTable(SettingsDiff $diff, bool $modeParameters = false): array
     {
         $proposed = array_filter($diff->rows, static fn (SettingsDiffRow $row): bool => $row->proposed) !== [];
         $columns = [['id' => 'parameter', 'label' => $this->text('settings.parameter', 'Parameter')]];
         if ($proposed) {
-            $columns[] = ['id' => 'proposal', 'label' => $this->text('settings.proposal', 'Value from the source')];
+            $columns[] = ['id' => 'proposal', 'label' => $modeParameters
+                ? $this->text('settings.modeValue', 'Value the mode needs')
+                : $this->text('settings.proposal', 'Value from the source')];
         }
         $columns[] = ['id' => 'current', 'label' => $this->text('settings.current', 'Value in the data source')];
-        if ($proposed) {
+        if ($proposed && !$modeParameters) {
             $columns[] = ['id' => 'reason', 'label' => $this->text('settings.reason', 'Reason')];
         }
         $columns[] = ['id' => 'group', 'label' => $this->text('plan.summary', 'What Convert does')];
@@ -227,6 +240,63 @@ abstract class ImportsViewerBase extends TableViewer
         return $notices;
     }
 
+    /**
+     * Výchozí data Shipardu a parametry způsobu oblasti (#185 D84) — co
+     * plniče doplní (počet, u malého počtu i klíče), proč doplnit nemůžou
+     * a tabulka parametrů, které způsob nastavuje, s nálezy slovy.
+     *
+     * @return list<array<string, mixed>> bloky obsahu; prázdné = oblast nic takového nemá
+     */
+    protected function standardBlocks(StandardPlan $plan): array
+    {
+        $blocks = [];
+        if ($plan->fills !== []) {
+            $rows = [];
+            foreach ($plan->fills as $id => $missing) {
+                $keys = array_slice($missing->keys, 0, ConvertTelling::KEYS_SHOWN);
+                $more = $missing->count - count($keys);
+                $rows[] = [
+                    'fill'    => $this->fillName((string) $id),
+                    'missing' => $missing->blocked === null ? $this->count($missing->count) : '—',
+                    'note'    => $missing->blocked !== null
+                        ? ConvertTelling::standardBlocked($this->config, $missing->blocked)
+                        : trim(implode(', ', $keys) . ($keys !== [] && $more > 0
+                            ? ' ' . $this->text('plan.more', 'and {count} more', ['count' => $this->count($more)])
+                            : '')),
+                ];
+            }
+            $blocks[] = ['type' => 'heading', 'text' => $this->text('standard.heading', 'Shipard defaults')];
+            $blocks[] = [
+                'type'    => 'table',
+                'columns' => [
+                    ['id' => 'fill', 'label' => $this->text('standard.fill', 'Default data')],
+                    ['id' => 'missing', 'label' => $this->text('standard.missing', 'Rows to add'), 'align' => 'right'],
+                    ['id' => 'note', 'label' => $this->text('plan.note', 'Note')],
+                ],
+                'rows'    => $rows,
+            ];
+        }
+        if ($plan->parameters !== null) {
+            $blocks[] = ['type' => 'heading', 'text' => $this->text('standard.parameters', 'Parameters set by the mode of the area')];
+            $blocks[] = $this->settingsTable($plan->parameters, true);
+            foreach ($plan->parameterConflicts() as $row) {
+                $blocks[] = ['type' => 'notice', 'tone' => 'warning', 'text' => ConvertTelling::modeParameter($this->config, $row)];
+            }
+        }
+        return $blocks;
+    }
+
+    /** Název plniče výchozích dat pro člověka; plnič, který přehled nezná, se vypíše svým id. */
+    protected function fillName(string $id): string
+    {
+        return match ($id) {
+            StandardFills::ACCOUNT_CHART => $this->text('standard.fill.accountChart', 'Default chart of accounts'),
+            StandardFills::SYSTEM_ACCOUNTS => $this->text('standard.fill.systemAccounts', 'System accounts'),
+            StandardFills::BALANCES => $this->text('standard.fill.balances', 'Default balance definitions'),
+            default => $id,
+        };
+    }
+
     /** Název parametru zdroje dat pro člověka; parametr, který doplněk nezná, se vypíše klíčem. */
     protected function parameterName(string $key): string
     {
@@ -234,6 +304,8 @@ abstract class ImportsViewerBase extends TableViewer
             'economy.fiscalYearStartMonth' => $this->text('param.economy.fiscalYearStartMonth', 'Fiscal year start month'),
             'economy.homeCurrency' => $this->text('param.economy.homeCurrency', 'Home currency'),
             'economy.vatAgenda' => $this->text('param.economy.vatAgenda', 'VAT agenda'),
+            'economy.accountChart' => $this->text('param.economy.accountChart', 'Account chart'),
+            'economy.accountChartSeed' => $this->text('param.economy.accountChartSeed', 'Seed the default chart'),
             default => $key,
         };
     }

@@ -1,7 +1,7 @@
 ---
 title: Začít převod znovu
 summary: Jak tlačítkem Začít znovu vrátit zdroj dat, do kterého převádíš z jiného systému, do čistého stavu a nechat ho z rozhodnutí znovu postavit — co se smaže, co zůstane, co se založí samo, kde je vidět průběh a co dělat, když se akce nedokončí.
-keywords: [začít znovu, začít převod znovu, převod od začátku, začít od nuly, vyčistit zdroj dat, smazat převedená data, smazat data převodu, reset zdroje dat, resetovat zdroj dat, vymazat zdroj dat, čistý zdroj dat, opakovat převod, zkusit převod znovu, režim převodu, zdroj dat v režimu převodu, co zůstane po začít znovu, zůstanou rozhodnutí, zůstanou mapy, mapy po resetu, převod oblastí, záznamy se založí znovu, hotovo k převedení, převést vše po začít znovu, položky map červeně, cíl položky neexistuje, začíná se znovu, mazání dat, zakládání schématu, začít znovu se nedokončilo, zdroj dat může být neúplný, tlačítko začít znovu chybí, úloha na pozadí, úloha převodu, zdroje převodu, import dat, převod dat, převod z jiného systému]
+keywords: [začít znovu, začít převod znovu, převod od začátku, začít od nuly, vyčistit zdroj dat, smazat převedená data, smazat data převodu, reset zdroje dat, resetovat zdroj dat, vymazat zdroj dat, čistý zdroj dat, opakovat převod, zkusit převod znovu, režim převodu, zdroj dat v režimu převodu, co zůstane po začít znovu, zůstanou rozhodnutí, zůstanou mapy, mapy po resetu, převod oblastí, záznamy se založí znovu, hotovo k převedení, převést vše po začít znovu, položky map červeně, cíl položky neexistuje, začíná se znovu, mazání dat, zakládání schématu, začít znovu se nedokončilo, zdroj dat může být neúplný, tlačítko začít znovu chybí, data z jiného způsobu, změna způsobu oblasti, výchozí data se doplní znovu, výchozí Shipardu, úloha na pozadí, úloha převodu, zdroje převodu, import dat, převod dat, převod z jiného systému]
 related: [import-dat/kroky-a-oblasti.md, import-dat/nacteni-snimku.md, import-dat/prevodni-mustek.md, co-shipard-umi.md, co-dnes-nejde.md, doplnky.md]
 modules: [imports.core]
 ---
@@ -47,9 +47,16 @@ druhy položek, číselné řady, účty ani saldokonta. Ta mají vzniknout
 převodem.
 
 **Založí se znovu samo:** záznamy oblastí plněných **Ze zdroje** — podle
-rozhodnutí v mapách, krok za krokem, i v oblastech označených jako
-**Hotovo**. Je to totéž, co dělá akce **Převést vše**; odemykat kvůli tomu
-nic nemusíš.
+rozhodnutí v mapách — a výchozí data oblastí plněných způsobem **Výchozí
+Shipardu** (výchozí účtový rozvrh, saldokonta) i systémové účty, krok za
+krokem, i v oblastech označených jako **Hotovo**. Je to totéž, co dělá
+akce **Převést vše**; odemykat kvůli tomu nic nemusíš.
+
+**Tak se do dat promítne i změna způsobu oblasti.** Oblast ve stavu
+**Data z jiného způsobu** — má záznamy převedené z původního systému, ale
+teď se plní jinak — akce postaví v novém způsobu: staré záznamy zmizí
+s ostatními daty a oblast dostane to, co jí nový způsob dává. Položky
+její mapy pak rozhodneš znovu proti novým záznamům.
 
 ## Postup
 

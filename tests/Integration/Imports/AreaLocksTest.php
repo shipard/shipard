@@ -290,6 +290,14 @@ class AreaLocksTest extends ImportMapsTestCase
         // Účty ze zdroje: rozhodnout → Převést → Hotovo.
         $modes = $this->action(AreaModeAction::class)->describe($areas, $this->record($areas, self::ACC), $this->context($areas))->toArray()['dialog'];
         $this->assertSame(['source', 'standard', 'manual'], array_column($modes['fields'][0]['options'], 'value'));
+        // Co doplní výchozí data Shipardu (D84) — nápověda pod výběrem.
+        $this->assertSame(
+            [
+                'standard' => 'Výchozí Shipardu: Převést doplní výchozí účtový rozvrh zvoleného druhu osnovy. Z mapy se pak nezakládá — její položky se jen mapují na existující záznamy, nebo nepřevádějí.',
+                'ensure'   => 'Ze zdroje i s výchozími daty Shipardu doplní Převést také systémové účty, které Shipard potřebuje.',
+            ],
+            array_column(array_slice($modes['fields'], 1), 'text', 'id'),
+        );
         $this->perform(AreaModeAction::class, $areas, self::ACC, ['mode' => 'source']);
         $this->assertSame('toDecide', $this->areaStates()[self::ACC]);
         $this->assertFalse($this->offered(LockAreaAction::class, $areas, self::ACC));

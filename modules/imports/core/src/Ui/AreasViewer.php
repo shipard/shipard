@@ -97,16 +97,17 @@ class AreasViewer extends ImportsViewerBase
             $t2[] = [
                 'text'  => $this->enumLabel(self::AREA_STATES_CFG_ITEM, $status->state->value),
                 // Hotová oblast, kterou je třeba znovu převést, v seznamu varuje.
-                'class' => $status->state === AreaState::LockedToConvert ? 'warning' : $this->rowStateClass($stateStyle),
+                'class' => in_array($status->state, [AreaState::LockedToConvert, AreaState::Mismatch], true) ? 'warning' : $this->rowStateClass($stateStyle),
             ];
             if ($status->hasNewValues()) {
                 $t2[] = ['text' => $this->text('area.newValues', 'new values: {count}', ['count' => $this->count($status->toDecide())]), 'class' => 'warning'];
             }
-            if ($status->diff !== null) {
+            // Mapa, výchozí data Shipardu i položky, které v oblasti plněné jinak čekají na rozhodnutí.
+            if ($status->diff !== null || $status->standard !== null || $status->mapPending > 0) {
                 $t3 = $this->text('area.rowCounts', 'To decide: {toDecide} • to write: {operations} • findings: {findings}', [
-                    'toDecide'   => $this->count($status->diff->count(AreaDiffGroup::ToDecide)),
-                    'operations' => $this->count($status->diff->operations()),
-                    'findings'   => $this->count($status->diff->findings()),
+                    'toDecide'   => $this->count($status->toDecide() + $status->mapPending),
+                    'operations' => $this->count($status->operations()),
+                    'findings'   => $this->count($status->findings()),
                 ]);
             }
         } elseif (AreaStore::isLocked($rowData)) {
@@ -194,6 +195,11 @@ class AreasViewer extends ImportsViewerBase
             $status->diff !== null => $this->planContent($status->diff, $status->area),
             default => null,
         };
+        // Výchozí data Shipardu a parametry způsobu (D84) — pod plánem podle mapy, nebo samy.
+        $standard = $status?->standard === null ? [] : $this->standardBlocks($status->standard);
+        if ($standard !== []) {
+            $plan = ['type' => 'composite', 'blocks' => [...($plan['blocks'] ?? []), ...$standard]];
+        }
         if ($plan !== null) {
             $tabs[] = ['id' => 'plan', 'label' => $this->text('tab.plan', 'Conversion plan'), 'content' => $plan];
         }
@@ -309,6 +315,26 @@ class AreasViewer extends ImportsViewerBase
                 )
                 : $this->text('area.modeProposedOther', 'The source proposes the mode {mode}. Reason: {reason}', $proposal)];
         }
+        if ($status->state === AreaState::Mismatch) {
+            $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
+                'area.mismatch',
+                'The area holds records converted from the source ({count}), but it is filled another way now. The change of the mode reaches the data only with the action Start over on the import source — or return the mode From the source to the area.',
+                ['count' => $this->count($status->lineageRows)],
+            )];
+        }
+        if (!$status->locked && $status->mapPending > 0 && $status->state !== AreaState::Mismatch) {
+            $notices[] = ['type' => 'notice', 'tone' => 'info', 'text' => $status->state === AreaState::ToConvert
+                ? $this->text(
+                    'area.mapPendingAfterConvert',
+                    'Entries of the map wait for a decision ({count}) — run Convert first: the proposals to map them come with the default rows.',
+                    ['count' => $this->count($status->mapPending)],
+                )
+                : $this->text(
+                    'area.mapPending',
+                    'Entries of the map wait for a decision ({count}). Nothing is created from the map in this area — map each entry to an existing record, or do not convert it.',
+                    ['count' => $this->count($status->mapPending)],
+                )];
+        }
         if ($status->hasNewValues()) {
             $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
                 'notice.newValues',
@@ -343,11 +369,13 @@ class AreasViewer extends ImportsViewerBase
                 ),
             }];
         }
-        if (!$status->locked && $status->mode === AreaMode::Source) {
+        if (!$status->locked && in_array($status->mode, [AreaMode::Source, AreaMode::Standard], true) && $status->state !== AreaState::Mismatch) {
             // Blokované založení a závislý záznam, který ve zdroji zmizel: Převést je nevyřeší.
-            // U parametrů nevyřeší ani konflikt — rozhodnutý parametr se nepřepisuje.
+            // U parametrů nevyřeší ani konflikt — rozhodnutý parametr se nepřepisuje. Stejně
+            // výchozí data, která doplnit nejdou, a parametr způsobu rozhodnutý jinak (D84).
             $findings = ($status->diff?->findings() ?? 0)
-                - ($status->area->isSettings() ? 0 : ($status->diff?->count(AreaDiffGroup::Conflict) ?? 0));
+                - ($status->area->isSettings() ? 0 : ($status->diff?->count(AreaDiffGroup::Conflict) ?? 0))
+                + ($status->standard?->findings() ?? 0);
             if ($findings > 0) {
                 $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
                     'area.findings',
@@ -369,11 +397,22 @@ class AreasViewer extends ImportsViewerBase
                 'The map of the area is not refreshed for the active snapshot and the converted period — refresh the maps of the source.',
             )];
         }
-        if (!$status->hasDefinition && AreaStore::modeOf($record) === AreaMode::Undecided) {
+        if (AreaStore::modeOf($record) === AreaMode::Undecided && !$status->area->fromSource) {
+            // Oblast, kterou zdroj převodu neplní (D85): výchozí data Shipardu, nebo ručně.
             $notices[] = ['type' => 'notice', 'tone' => 'info', 'text' => $this->text(
-                'area.noMap',
-                'The connector of the source has no map for this area — it can only be filled manually.',
+                'area.notFromSource',
+                'The import source does not fill this area — choose the Shipard defaults, or fill it manually.',
             )];
+        } elseif (!$status->hasDefinition && AreaStore::modeOf($record) === AreaMode::Undecided) {
+            $notices[] = ['type' => 'notice', 'tone' => 'info', 'text' => $status->area->standard !== null
+                ? $this->text(
+                    'area.noMapStandard',
+                    'The connector of the source has no map for this area — choose the Shipard defaults, or fill it manually.',
+                )
+                : $this->text(
+                    'area.noMap',
+                    'The connector of the source has no map for this area — it can only be filled manually.',
+                )];
         }
         return $notices;
     }

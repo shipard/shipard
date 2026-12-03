@@ -68,7 +68,9 @@ pozadí), `tasks/import-lineage.md` (původ záznamu),
 `tasks/import-area-children.md` (závislé záznamy oblasti a fiskální roky
 z prvního roku), `tasks/import-setup-params.md` (konfigurace zdroje
 v balíku a oblast Parametry), `tasks/import-own-person-vat.md` (vlastní
-firma, registrace DPH a návrh způsobu oblasti).
+firma, registrace DPH a návrh způsobu oblasti),
+`tasks/import-standard-mode.md` (výchozí data Shipardu, krok Účetní
+rozvrh, saldokonta a Reset oblasti).
 Specifikace:
 [docs/raw-layer.md](../../../docs/raw-layer.md) a
 [docs/import-converter.md](../../../docs/import-converter.md). Postup jednoho
@@ -205,7 +207,10 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Areas\ConversionPlan`, `PlanStep`, `PlanArea`, `PlanChild`, `ConversionPlanRules` | **Plán převodu** — jediné čtení cfgItemu `imports.core.conversionPlan`, kroky s oblastmi, závislé tabulky oblasti (`children`), kdo rozhoduje o položkách (`decisions`) a jejich pravidla |
 | `Connector\SourceChildrenRules` | Kontrakt závislých záznamů hodnoty (`SourceValue::$createChildren`) proti plánu a definicím tabulek |
 | `Areas\AreaStore`, `AreasProvisioner` | Jediný zápis `imports_core_areas` — způsob, zámek, návrhy způsobu od zdroje (`setModeProposals()`) a nálezy posledního Převést (`setConvertFindings()`); řádky oblastí podle plánu při `ds-upgrade` |
-| `Areas\AreaMode`, `AreaModes`, `AreaModeRules` | Způsob plnění oblasti (ze zdroje / ručně / nepřevádí se); `skip` drží politiku mapy a obnoví ji |
+| `Areas\AreaMode`, `AreaModes`, `AreaModeRules` | Způsob plnění oblasti (ze zdroje / ručně / výchozí Shipardu / nepřevádí se); `skip` drží politiku mapy a obnoví ji; způsob, ve kterém převod z mapy nestaví („ručně“, „výchozí Shipardu“), vrací schválená „založit“ (D86) |
+| `Areas\Standard\StandardFill`, `StandardFills`, `AccountChartFill`, `SystemAccountsFill`, `BalancesFill`, `StandardContext`, `StandardMissing` | **Plniče výchozích dat Shipardu** (D84) — registr `id` → plnič nad provisionery modulů (`missing()` z jejich `plan()`, `fill()` z `provision()`); řádky bez původu, existující nemění |
+| `Areas\Standard\StandardPlan`, `StandardReader` | Co oblasti chybí mimo mapu: výchozí řádky plničů ve způsobu oblasti a parametry `modeParameters` proti nastavení |
+| `Areas\AreaReset`, `AreaResetRules`, `Actions\ResetAreaAction` | **Reset oblasti** (D88) — oblast a zamčené oblasti navazujících kroků zpět na „nerozhodnuto“ a odemčené, v jedné transakci; rozhodnutí map a data nemění |
 | `Areas\AreaDiff`, `AreaDiffReader`, `AreaDiffGroup`, `AreaDiffItem` | **Plán převodu oblasti** — čistý výpočet skupin (k rozhodnutí, založit, aktualizovat, archivovat, obnovit, konflikt, blokováno a závislé řádky: založit, aktualizovat, chybí ve zdroji) nad položkami mapy a řádky cíle spárovanými podle původu |
 | `Areas\PlanStatus`, `AreaStatus`, `StepStatus`, `AreaState`, `StepState`, `AreaFocus` | Dopočítaný stav oblastí a kroků jednoho zdroje; oblast, na které převod stojí |
 | `Areas\AreaConverter`, `AreaConvertRules`, `AreaConvertResult`, `StatePath`, `ConvertTelling` | **Převést** — jediný zápis převodníku do tabulek nastavení, cestou dokumentu cílové i závislé tabulky, oblast v jedné transakci; výsledek slovy |
@@ -274,6 +279,21 @@ postaví celý plán krok za krokem. Schválení návrhu „založit“ samo nic
 nezakládá. Viewer
 **Oblasti převodu** ukazuje plán převodu oblasti po skupinách —
 `docs/import-converter.md` § 6a.
+
+**Výchozí data Shipardu a krok Účetní rozvrh** (etapa 3d, D84–D89).
+Cílový zdroj dat v režimu převodu výchozí data od `ds-upgrade` nemá —
+doplňují je **plniče** nad provisionery modulů. Oblast s plničem
+(`standard` v plánu) smí mít způsob **Výchozí Shipardu**: Převést doplní,
+co z výchozích dat chybí (řádky bez původu). Krok Účetní rozvrh má oblasti
+**Parametry osnovy** (druh osnovy), **Účty** (ze zdroje = rozvrh starého
+systému, výchozí Shipardu = výchozí osnova druhu; systémové účty doplní
+obojí a způsob nastaví `economy.accountChartSeed`) a **Saldokonta** (zdroj
+je neplní — výchozí, nebo ručně). V oblasti plněné ručně nebo výchozími
+daty se z mapy **nezakládá** (D86): mapa jen převádí staré hodnoty na
+záznamy v cíli. **Reset oblasti** vrátí oblast i hotové oblasti
+navazujících kroků na „nerozhodnuto“. Oblast, která se ze zdroje neplní
+a má záznamy převedené z mapy, je ve stavu **Data z jiného způsobu**
+(`mismatch`) — Převést ani Hotovo nejdou, srovná ji Začít znovu.
 
 **Parametry zdroje dat** (etapa 3c-1, D73). První oblast kroku Úvodní
 nastavení nemá tabulku ani mapu: nese parametry vrstvy C
@@ -410,7 +430,8 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
   registr konektorů z dalšího kořene modulů, pravidla definic map, pravidla
   návrhů, pořadí dalšího kroku převodu; `Areas/` — pravidla plánu převodu,
   způsobů, stavů, plánu převodu oblasti (`AreaDiffTest`), cesty stavů
-  a zámků; kontrakt závislých záznamů (`SourceValueTest`,
+  a zámků, rozsah Resetu oblasti, plniče výchozích dat (`Areas/Standard/`);
+  kontrakt závislých záznamů (`SourceValueTest`,
   `SourceChildrenRulesTest`), pravidla návrhů způsobu oblasti
   (`AreaModeSourceRulesTest`) a rozhodnutí z prvního roku
   (`FirstYearDecisionsTest`); `Status/` — položky stavového řádku;
@@ -433,7 +454,8 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
   `ImportOverviewTest`, `SourceSetupTest`), oblasti převodu
   (`AreaModesTest`, `PlanStatusTest`, `AreaConverterTest`, `AreaLocksTest`
   — průchod plánem, Převést znovu, konflikt, zámky, zamčený plán postavený
-  jedním Převést vše), závislé záznamy a rozhodnutí z prvního roku
+  jedním Převést vše, Reset oblasti a data z jiného způsobu), výchozí data
+  Shipardu nad plniči s vlastním seedem (`StandardModeTest`), závislé záznamy a rozhodnutí z prvního roku
   (`AreaChildrenTest`, `FirstYearDecisionsTest`), vlastní firma, registrace
   DPH a návrh způsobu (`OwnPersonAreaTest`, `VatRegistrationsAreaTest`,
   `AreaModeProposalTest`, `TakeSetupFromSourceTest`), položka stavového řádku nad
@@ -464,7 +486,8 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
 
 Převod dat (osoby, doklady, počáteční stavy) v dalších krocích plánu,
 kontrola kolize klíčů mezi mapami nad stejnou tabulkou (krok Osoby),
-ověření vlastní firmy v registru (D83), Reset oblasti, stránka Převod dat (etapa 4), Dokončit převod a náhled
+ověření vlastní firmy v registru (D83), návrh druhu osnovy konektorem
+starého Shipardu (privátní modul), stránka Převod dat (etapa 4), Dokončit převod a náhled
 převodu jako úlohy na pozadí, obraty účtů v konektoru starého Shipardu
 (privátní modul), AI návrhy do map, pravidla
 a výjimky map, vlastní obrazovky přehledu, převzetí příloh hardlinkem do
