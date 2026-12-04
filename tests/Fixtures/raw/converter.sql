@@ -61,6 +61,23 @@
 --                          používaná v roce 2024, řadu nejde založit
 --                   {p}N6  výdejky (typ, který Nový Shipard nemá) — nikdy
 --                          nepoužitá
+-- Doklady pro oblast záznamů (`rec_docs` s řádky `rec_doc_rows`, #185 D113)
+-- — zvlášť od tabulky `docs`, která krmí statistiky použití map. Stav:
+-- `done` hotový, `confirmed` potvrzený (konektor ho převést neumí),
+-- `deleted` smazaný. `{yy}` je dvojčíslí roku, které cíl dosadí za `%y`
+-- vzorce čísla: popisek bere z názvu fiskálního roku, a ten rokem nezačíná.
+--                   {p}R0  faktura vydaná roku 2022 — před obdobím od 2023
+--                   {p}R1  faktura vydaná s DPH, řada {p}N1, partner {p}A,
+--                          vlastní účet {p}Y; číslo podle vzorce řady
+--                   {p}R2  účetní doklad bez řady: 501{p} MD / 321{p} D
+--                   {p}R3  faktura zrušené řady {p}N4 — řada se od roku
+--                          2023 nepřevádí, doklad také ne
+--                   {p}R4  potvrzená faktura — konektor ji blokuje
+--                   {p}R5  faktura partnera {p}LONG, kterého nejde založit
+--                   {p}R6  faktura přijatá se střediskem {p}B, řada {p}N3
+--                   {p}R7  faktura řady {p}N2 s číslem mimo vzorec řady
+--                   {p}R8  příjemka — typ, který Nový Shipard nemá
+--                   {p}R9  smazaná faktura
 DROP TABLE IF EXISTS `fiscal_years`;
 CREATE TABLE `fiscal_years` (
     `id` int NOT NULL,
@@ -362,3 +379,59 @@ INSERT INTO `doc_items` VALUES
     (5,8,4),
     (6,1,5),
     (7,2,5);
+
+DROP TABLE IF EXISTS `rec_docs`;
+CREATE TABLE `rec_docs` (
+    `id` int NOT NULL,
+    `ident` varchar(20) NOT NULL,
+    `doc_number` varchar(20) NOT NULL,
+    `doc_kind` varchar(10) NOT NULL,
+    `state` varchar(10) NOT NULL,
+    `series` int NULL,
+    `acc_date` date NOT NULL,
+    `partner` int NULL,
+    `cost_center` int NULL,
+    `bank_account` int NULL,
+    `with_vat` tinyint NOT NULL DEFAULT 0,
+    `title` varchar(80) NOT NULL,
+    PRIMARY KEY (`id`),
+    KEY `idx_date` (`acc_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO `rec_docs` VALUES
+    (1,'{p}R1','1{yy}0001','FV','done',1,'2023-02-14',2,NULL,2,1,'Konzultace únor'),
+    (2,'{p}R2','UD-23-1','UD','done',NULL,'2023-07-31',NULL,NULL,NULL,0,'Přeúčtování materiálu'),
+    (3,'{p}R3','9230007','FV','done',4,'2023-03-01',2,NULL,NULL,0,'Doklad zrušené řady'),
+    (4,'{p}R4','1{yy}0002','FV','confirmed',1,'2023-04-10',2,NULL,NULL,0,'Potvrzený doklad'),
+    (5,'{p}R5','1{yy}0003','FV','done',1,'2024-02-01',6,NULL,NULL,0,'Doklad partnera, kterého nejde založit'),
+    (6,'{p}R6','2{yy}0001','FP','done',3,'2023-06-15',3,2,NULL,0,'Nákup materiálu'),
+    (7,'{p}R7','F-2024/17','FV','done',2,'2024-04-01',2,1,NULL,0,'Faktura s číslem mimo vzorec'),
+    (8,'{p}R8','P-1','PRIJ','done',5,'2024-01-15',3,NULL,NULL,0,'Příjemka'),
+    (9,'{p}R9','1{yy}0004','FV','deleted',1,'2023-08-08',2,NULL,NULL,0,'Smazaný doklad'),
+    (10,'{p}R0','1220001','FV','done',1,'2022-05-05',4,NULL,NULL,0,'Doklad před převáděným obdobím');
+
+DROP TABLE IF EXISTS `rec_doc_rows`;
+CREATE TABLE `rec_doc_rows` (
+    `id` int NOT NULL,
+    `doc` int NOT NULL,
+    `item` int NULL,
+    `account` int NULL,
+    `side` char(1) NULL,
+    `text` varchar(80) NOT NULL,
+    `quantity` decimal(12,3) NOT NULL DEFAULT 1,
+    `unit_price` decimal(12,2) NOT NULL DEFAULT 0,
+    `vat_code` varchar(10) NULL,
+    PRIMARY KEY (`id`),
+    KEY `idx_doc` (`doc`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO `rec_doc_rows` VALUES
+    (1,1,1,NULL,NULL,'Konzultace únor',2.000,500.00,'cz-120'),
+    (2,2,NULL,1,'D','Spotřeba materiálu',1.000,500.00,NULL),
+    (3,2,NULL,3,'C','Dodavatelé',1.000,500.00,NULL),
+    (4,3,1,NULL,NULL,'Konzultace',1.000,100.00,NULL),
+    (5,4,1,NULL,NULL,'Konzultace',1.000,100.00,NULL),
+    (6,5,1,NULL,NULL,'Konzultace',1.000,100.00,NULL),
+    (7,6,2,NULL,NULL,'Materiál',3.000,250.00,NULL),
+    (8,7,4,NULL,NULL,'Ostatní služby',1.000,125.25,NULL),
+    (9,8,3,NULL,NULL,'Poštovné',1.000,50.00,NULL),
+    (10,9,1,NULL,NULL,'Konzultace',1.000,100.00,NULL),
+    (11,10,5,NULL,NULL,'Stará položka',1.000,100.00,NULL);

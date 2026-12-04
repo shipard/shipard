@@ -24,6 +24,8 @@ use Shipard\Module\Imports\Core\Maps\MapPolicy;
  * Konektor s obraty účtů ({@see AccountTurnoverSource}, D43) musí jako mapu
  * účtů jmenovat některou ze svých map — jinak by převodní můstek neměl
  * obraty k čemu přiřadit.
+ * Konektor se záznamy ({@see RecordSource}, D113) smí plnit jen oblast
+ * záznamů plánu ve formátu, který plán říká ({@see RecordSourceRules}).
  * Obnova map s porušeným pravidlem neproběhne; totéž volá test konektoru.
  */
 final class MapDefinitionRules
@@ -58,6 +60,8 @@ final class MapDefinitionRules
                 $areas[$area->id] = $map->id;
                 if ($area->isSettings()) {
                     $violations[] = "Import connector '{$kind}': map '{$map->id}' joins the settings area '{$area->id}' — its values come from SettingsSource, not from a map";
+                } elseif ($area->isRecords()) {
+                    $violations[] = "Import connector '{$kind}': map '{$map->id}' joins the records area '{$area->id}' — its records come from RecordSource, not from a map";
                 } elseif (!$area->fromSource) {
                     $violations[] = "Import connector '{$kind}': map '{$map->id}' joins the area '{$area->id}', which is not filled from the source";
                 } elseif ($area->table !== $map->targetTable) {
@@ -79,6 +83,9 @@ final class MapDefinitionRules
         }
         if ($connector instanceof AccountTurnoverSource && !isset($seen[$connector->accountsMapId()])) {
             $violations[] = "Import connector '{$kind}': accountsMapId() names the map '{$connector->accountsMapId()}', which the connector does not have";
+        }
+        if ($connector instanceof RecordSource) {
+            array_push($violations, ...RecordSourceRules::definitionViolations($kind, $connector->recordDefinitions(), $plan));
         }
         return $violations;
     }

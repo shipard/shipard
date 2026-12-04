@@ -11,6 +11,7 @@ use Shipard\Core\Settings\LayerCParameters;
 use Shipard\Core\Settings\LayerCParameterWriter;
 use Shipard\Module\Imports\Core\Areas\Preview\PreviewColumn;
 use Shipard\Module\Imports\Core\Areas\Preview\PreviewKinds;
+use Shipard\Module\Imports\Core\Areas\Records\RecordFormats;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
 
 /**
@@ -29,6 +30,14 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
  *   ({@see LayerCParameters}), jeho modul je mezi `requiresModules` oblasti
  *   a v plánu je nejvýš jednou; nemá tabulku, závislé tabulky ani
  *   `decisions` a není volitelná. Oblast `table` parametry nemá,
+ * - oblast `records` (D113) má tabulku hlavičky záznamu s původem záznamu
+ *   (přirozený klíč nepotřebuje — páruje se podle původu) a formát pokynu
+ *   z registru ({@see RecordFormats}); nemá závislé tabulky, `decisions`,
+ *   plniče, parametry ani `modeParameters`, není volitelná a plní ji jen
+ *   zdroj. `skipWhenNotConverted` je podmnožina `references`. Nad její
+ *   tabulkou nesmí být jiná oblast — „zmizelé“ záznamy poznává podle původu
+ *   druhu zdroje v celé tabulce. Jiná oblast `format` ani
+ *   `skipWhenNotConverted` nemá,
  * - výchozí data Shipardu (D84, D85): plnič v `standard` i `ensure` existuje
  *   ({@see StandardFills}), jeho modul je mezi `requiresModules` oblasti
  *   a oblast ho jmenuje nejvýš jednou; oblast `settings` plniče nemá,
@@ -41,7 +50,8 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
  *   projde validací Nastavení a klíč nepatří oblasti `settings` ani jiné
  *   oblasti — o parametru rozhoduje jedno místo plánu,
  * - náhled oblasti (`preview`, D99): druh je v registru ({@see PreviewKinds}),
- *   oblast `settings` má druh `parameters` a oblast s tabulkou jiný; sloupce
+ *   oblast `settings` má druh `parameters`, oblast `records` druh `records`
+ *   a oblast s tabulkou jiný; sloupce
  *   má právě druh `table` — aspoň jeden, s jedinečným id, sloupce `count`
  *   a `list` s popiskem. Druh psaný pro jednu tabulku smí jen oblast nad ní.
  *   Sloupec cílové tabulky existuje (mimo `optional` — sloupec z rozšíření
@@ -49,7 +59,8 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
  *   `foreignKey` odkazuje na tabulku oblasti, sloupec `origin` chce tabulku
  *   s původem záznamu,
  * - odkazované oblasti (`references`, D104): id je oblast plánu, ne oblast
- *   sama a ne oblast `settings`, v seznamu nejvýš jednou; odkazovaná oblast
+ *   sama, ne oblast `settings` a ne oblast `records` (ty nemají mapu),
+ *   v seznamu nejvýš jednou; odkazovaná oblast
  *   je v kroku, na kterém krok oblasti stojí (`requires`, i tranzitivně),
  *   nebo dřív ve stejném kroku — pořadí oblastí v kroku je pořadí Převést
  *   vše. Oblast `settings` na nic neodkazuje.
@@ -72,6 +83,12 @@ final class ConversionPlanRules
         $derived = null;
         $parameters = [];
         $modeParameters = [];
+        $tables = [];
+        foreach ($plan->areas() as $area) {
+            if ($area->table !== null) {
+                $tables[$area->table][] = $area;
+            }
+        }
         foreach ($plan->steps() as $step) {
             if (isset($steps[$step->id])) {
                 $violations[] = "Conversion plan: step '{$step->id}' is defined twice";
@@ -87,6 +104,11 @@ final class ConversionPlanRules
                     array_push($violations, ...self::settingsViolations($area, $parameters));
                 } elseif ($area->parameters !== []) {
                     $violations[] = "Conversion plan: area '{$area->id}' has parameters, but it is not a settings area";
+                }
+                if ($area->isRecords()) {
+                    array_push($violations, ...self::recordsViolations($area, $tables[(string) $area->table] ?? []));
+                } elseif ($area->format !== null || $area->skipWhenNotConverted !== []) {
+                    $violations[] = "Conversion plan: area '{$area->id}' has format or skipWhenNotConverted, but it is not a records area";
                 }
                 array_push($violations, ...self::standardViolations($area));
                 array_push($violations, ...self::previewViolations($area));
@@ -176,6 +198,8 @@ final class ConversionPlanRules
                 $violations[] = "Conversion plan: area '{$area->id}' references unknown area '{$id}'";
             } elseif ($target->isSettings()) {
                 $violations[] = "Conversion plan: area '{$area->id}' references the settings area '{$id}', which has no rows";
+            } elseif ($target->isRecords()) {
+                $violations[] = "Conversion plan: area '{$area->id}' references the records area '{$id}', which has no map";
             } elseif ($target->step === $step->id) {
                 $targetPosition = array_search($target, $step->areas, true);
                 if ($targetPosition === false || $targetPosition >= $position) {
@@ -210,6 +234,11 @@ final class ConversionPlanRules
                 $violations[] = "Conversion plan: area '{$area->id}' targets unknown table '{$area->table}'";
             } elseif (!$area->fromSource) {
                 // Oblast bez mapy: Převést v ní nic nepáruje, klíč ani původ nepotřebuje.
+            } elseif ($area->isRecords()) {
+                // Záznamy se párují jen podle původu — přirozený klíč tabulka mít nemusí.
+                if (!RecordLineage::has($area->table, $table)) {
+                    $violations[] = "Conversion plan: table '{$area->table}' of the records area '{$area->id}' has no record lineage (source_kind + source_ref)";
+                }
             } elseif ($table->exchangeKey === null || $table->exchangeKey === '') {
                 $violations[] = "Conversion plan: target table '{$area->table}' of area '{$area->id}' has no exchangeKey";
             } elseif (!RecordLineage::has($area->table, $table)) {
@@ -265,6 +294,56 @@ final class ConversionPlanRules
     }
 
     /**
+     * Oblast záznamů (D113).
+     *
+     * @param list<PlanArea> $sameTable oblasti plánu nad tabulkou oblasti (včetně jí samé)
+     * @return list<string>
+     */
+    private static function recordsViolations(PlanArea $area, array $sameTable): array
+    {
+        $violations = [];
+        if ($area->table === null) {
+            $violations[] = "Conversion plan: records area '{$area->id}' has no table";
+        }
+        if ($area->format === null) {
+            $violations[] = "Conversion plan: records area '{$area->id}' has no format";
+        } elseif (!RecordFormats::has($area->format)) {
+            $violations[] = "Conversion plan: records area '{$area->id}' has unknown format '{$area->format}'";
+        }
+        foreach ([
+            'children' => $area->children !== [],
+            'decisions' => $area->decisions !== null,
+            'standard fills' => $area->standard !== null || $area->ensure !== [],
+            'modeParameters' => $area->modeParameters !== [],
+            'fromSource: false' => !$area->fromSource,
+        ] as $what => $present) {
+            if ($present) {
+                $violations[] = "Conversion plan: records area '{$area->id}' must not have {$what}";
+            }
+        }
+        if ($area->optional) {
+            $violations[] = "Conversion plan: records area '{$area->id}' must not be optional";
+        }
+        $seen = [];
+        foreach ($area->skipWhenNotConverted as $id) {
+            if (isset($seen[$id])) {
+                $violations[] = "Conversion plan: records area '{$area->id}' names '{$id}' in skipWhenNotConverted twice";
+                continue;
+            }
+            $seen[$id] = true;
+            if (!in_array($id, $area->references, true)) {
+                $violations[] = "Conversion plan: records area '{$area->id}' names '{$id}' in skipWhenNotConverted, but not in references";
+            }
+        }
+        foreach ($sameTable as $other) {
+            if ($other->id !== $area->id) {
+                $violations[] = "Conversion plan: table '{$area->table}' of the records area '{$area->id}' is also the table of the area '{$other->id}'";
+            }
+        }
+        return $violations;
+    }
+
+    /**
      * Plniče výchozích dat a oblast bez zdroje (D84, D85).
      *
      * @return list<string>
@@ -284,6 +363,10 @@ final class ConversionPlanRules
                 $violations[] = "Conversion plan: settings area '{$area->id}' must not have modeParameters";
             }
             return $violations;
+        }
+        if ($area->isRecords()) {
+            // Hlásí recordsViolations().
+            return [];
         }
 
         $seen = [];
@@ -330,6 +413,11 @@ final class ConversionPlanRules
             $violations[] = $area->isSettings()
                 ? "Conversion plan: settings area '{$area->id}' may only have the preview kind '" . PreviewKinds::PARAMETERS . "'"
                 : "Conversion plan: preview kind '{$preview->kind}' of the area '{$area->id}' is for settings areas only";
+        }
+        if ($area->isRecords() !== ($preview->kind === PreviewKinds::RECORDS)) {
+            $violations[] = $area->isRecords()
+                ? "Conversion plan: records area '{$area->id}' may only have the preview kind '" . PreviewKinds::RECORDS . "'"
+                : "Conversion plan: preview kind '{$preview->kind}' of the area '{$area->id}' is for records areas only";
         }
         $forTable = PreviewKinds::TABLES[$preview->kind] ?? null;
         if ($forTable !== null && $forTable !== $area->table) {
@@ -420,8 +508,8 @@ final class ConversionPlanRules
      */
     private static function modeParameterViolations(PlanArea $area, string $mode, array $values, array &$owners): array
     {
-        if ($area->isSettings()) {
-            // Hlásí standardViolations().
+        if ($area->isSettings() || $area->isRecords()) {
+            // Hlásí standardViolations() a recordsViolations().
             return [];
         }
         $violations = [];

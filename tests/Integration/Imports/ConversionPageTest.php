@@ -194,9 +194,9 @@ class ConversionPageTest extends ImportMapsTestCase
         $this->assertArrayNotHasKey('refreshSeconds', array_filter($page, static fn (mixed $value): bool => $value !== null));
 
         $cards = self::cards($page);
-        $this->assertSame(['setup', 'chart', 'codebooks', 'persons', 'items', 'docsPrep'], array_keys($cards));
+        $this->assertSame(['setup', 'chart', 'codebooks', 'persons', 'items', 'docsPrep', 'documents'], array_keys($cards));
         $this->assertSame(
-            ['1 · Úvodní nastavení', '2 · Účetní rozvrh', '3 · Číselníky', '4 · Osoby', '5 · Položky', '6 · Příprava dokladů'],
+            ['1 · Úvodní nastavení', '2 · Účetní rozvrh', '3 · Číselníky', '4 · Osoby', '5 · Položky', '6 · Příprava dokladů', '7 · Doklady'],
             array_column($page['cards'], 'title'),
         );
         $this->assertSame('Není zvolený první převáděný rok — Úvodní nastavení', $cards['setup']['subtitle']);
@@ -303,17 +303,21 @@ class ConversionPageTest extends ImportMapsTestCase
         );
         $this->assertSame('Střediska: zvolit způsob — zdroj navrhuje: Ze zdroje', self::cards($page)['codebooks']['subtitle']);
 
-        // Hotový plán: úspěch, bez hlavní akce — první tlačítko vede do detailu zdroje.
+        // Kroky s mapami hotové: jsou sbalené a bez akce, převod vede ke kroku Doklady.
         $this->setMode(self::CC, AreaMode::Skip);
         $this->lockArea(self::CC);
         $page = $this->build();
-        $this->assertSame(['success', 'Plán převodu je hotový'], [$page['notices'][0]['tone'], $page['notices'][0]['title']]);
-        $this->assertSame('openSource', $page['actions'][0]['id']);
-        $this->assertSame(['success', 'success', 'success', 'success', 'success', 'success'], array_column($page['cards'], 'tone'));
-        foreach ($page['cards'] as $card) {
+        $this->assertSame(['info', 'Další krok: Doklady — Doklady: zvolit způsob'], [$page['notices'][0]['tone'], $page['notices'][0]['title']]);
+        foreach (array_slice($page['cards'], 0, 6) as $card) {
+            $this->assertSame('success', $card['tone']);
             $this->assertEmpty($card['action'] ?? null);
             $this->assertEmpty($card['open'] ?? false);
         }
+        // Oblast záznamů se plní jen ze zdroje — jiný způsob dialog nenabízí.
+        $documents = self::cards($page)['documents'];
+        $this->assertSame(['7 · Doklady', 'Doklady: zvolit způsob', 'neutral', true], [$documents['title'], $documents['subtitle'], $documents['tone'], $documents['open']]);
+        $this->assertSame('imports.core.mode', $page['actions'][0]['id']);
+        $this->assertSame(['source'], array_column($page['actions'][0]['dialog']['fields'][0]['options'], 'value'));
 
         // Obnova map starší než aktivní snímek: zase se stojí před plánem.
         $this->db->updateWhere(MapStore::MAPS, ['refreshed_at' => new \DateTimeImmutable('2000-01-01 00:00:00')], '[source] = %i', $this->sourceId());
@@ -551,7 +555,7 @@ class ConversionPageTest extends ImportMapsTestCase
         $page = $this->build(connectors: new ImportConnectors());
         $this->assertSame(['warning', 'Další krok: zapnout konektor'], [$page['notices'][0]['tone'], $page['notices'][0]['title']]);
         $this->assertStringContainsString('testSystem', $page['notices'][0]['text']);
-        $this->assertCount(6, $page['cards']);
+        $this->assertCount(7, $page['cards']);
 
         // Bez aktivního snímku a bez napojení: snímek načte jen správce serveru.
         $this->db->updateWhere(RawRegistry::SNAPSHOTS, ['state' => 'dropped'], '[id] = %i', $snapshotId);
@@ -562,7 +566,7 @@ class ConversionPageTest extends ImportMapsTestCase
             $this->assertSame($this->code->code(), $page['subtitle'], 'bez snímku jen kód zdroje');
             $this->assertSame('openSource', $page['actions'][0]['id']);
             // Karty drží i bez snímku — a jejich těla také.
-            $this->assertCount(6, $page['cards']);
+            $this->assertCount(7, $page['cards']);
             $this->assertNotSame([], $this->items('setup'));
         } finally {
             $this->db->updateWhere(RawRegistry::SNAPSHOTS, ['state' => 'active'], '[id] = %i', $snapshotId);

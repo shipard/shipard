@@ -255,7 +255,7 @@ class RestartJobTest extends ImportMapsTestCase
         $converter->convertAll($this->sourceRow($this->code));
         $areas->setLocked(self::CC, true, self::USER);
         $areas->setLocked(self::BA, true, self::USER);
-        $this->assertTrue($converter->status($this->sourceRow($this->code))->isDone());
+        $this->assertTrue(self::doneUpToRecords($converter->status($this->sourceRow($this->code))));
     }
 
     /** Řádky cíle s původem z převodu — to, co po sobě reset nenechá. */
@@ -444,7 +444,7 @@ class RestartJobTest extends ImportMapsTestCase
         $this->assertStringContainsString('and converts the areas filled from the source again', $display);
         $this->assertStringContainsString('Converting the areas of source', $display);
         $this->assertSame([4, 2], $this->convertedCounts());
-        $this->assertTrue($this->converter()->status($this->sourceRow($this->code))->isDone());
+        $this->assertTrue(self::doneUpToRecords($this->converter()->status($this->sourceRow($this->code))));
     }
 
     /**
@@ -478,7 +478,7 @@ class RestartJobTest extends ImportMapsTestCase
         [$rebuilt, $ofBankAccount] = $linked();
         $this->assertGreaterThan($account, $rebuilt);
         $this->assertSame($rebuilt, $ofBankAccount);
-        $this->assertTrue($this->converter()->status($this->sourceRow($this->code))->isDone());
+        $this->assertTrue(self::doneUpToRecords($this->converter()->status($this->sourceRow($this->code))));
     }
 
     /**
@@ -725,7 +725,7 @@ class RestartJobTest extends ImportMapsTestCase
         );
         $this->assertStringContainsString(': set 0, unchanged 3.', $display);
         $this->assertSame($parameters, $this->parameters());
-        $this->assertTrue($this->converter()->status($this->sourceRow($this->code))->isDone());
+        $this->assertTrue(self::doneUpToRecords($this->converter()->status($this->sourceRow($this->code))));
     }
 
     public function testFindingOfTheConversionFinishesTheJobWithAWarning(): void

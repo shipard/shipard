@@ -27,6 +27,16 @@ Všechno je syntetické — žádná data z reálného zdroje.
   provozovna `{p}O-2`; druhý snímek sídlo stěhuje a provozovnu ubírá)
   a `vat_registrations` (`{p}-cz` platná, `{p}-cz-old` ukončená v roce
   2019 — v převáděném období nepoužitá).
+  Doklady pro oblast záznamů (#185 D113, task import-records U10): tabulky
+  `rec_docs` a `rec_doc_rows` — vlastní, aby neměnily statistiky použití
+  počítané z `docs`. Deset dokladů `{p}R0`–`{p}R9`: faktura vydaná
+  a přijatá, účetní doklad bez řady, doklad z řady, která se nepřevádí,
+  doklad ve stavu, který konektor založit neumí, doklad s osobou, kterou
+  převod nevyřeší, číslo mimo vzorec řady, druh, který se nepřevádí,
+  smazaný doklad a doklad před převáděným obdobím. `{yy}` v čísle dokladu
+  test nahradí dvojčíslím dnešního roku (popisek roku řady se v testech
+  bere z dneška). Druhý snímek jednomu dokladu mění cenu řádku a jeden
+  ubírá — změna a záznam, který ze zdroje zmizel.
 - `profile.json` — profil baliče k té databázi (vynechání přesným názvem
   a vzorem `LIKE`).
 - `profile-redact.json` — týž profil se sloupci s tajemstvím

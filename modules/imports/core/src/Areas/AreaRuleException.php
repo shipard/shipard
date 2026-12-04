@@ -18,6 +18,8 @@ final class AreaRuleException extends \RuntimeException
     public const NO_MAP = 'noMap';
     /** Způsob: oblast zdroj převodu neplní (`fromSource: false`). */
     public const NOT_FROM_SOURCE = 'notFromSource';
+    /** Způsob: oblast záznamů plní jen zdroj převodu (D113). */
+    public const RECORDS_FROM_SOURCE_ONLY = 'recordsFromSourceOnly';
     /** Způsob: oblast nemá výchozí data Shipardu (plnič `standard`). */
     public const NO_STANDARD = 'noStandard';
     /** Převést: oblast není ve způsobu „ze zdroje“ ani „výchozí Shipardu“. */

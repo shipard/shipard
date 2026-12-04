@@ -13,7 +13,10 @@ namespace Shipard\Module\Imports\Core\Areas;
  *   `settings` (D73) když jeho konektor navrhuje parametry; nikdy u oblasti,
  *   kterou zdroj převodu neplní (`fromSource: false`, D85),
  * - `standard` jen u oblasti s plničem výchozích dat (D84),
- * - `manual` vždy.
+ * - `manual` vždy — kromě oblasti záznamů (D113): tu plní jen zdroj, takže
+ *   má jen „ze zdroje“ (a nerozhodnuto). „Ze zdroje“ jí jde zvolit i bez
+ *   konektoru, který záznamy dodává — že je převést nejde, řekne až Převést
+ *   a stav oblasti.
  */
 final class AreaModeRules
 {
@@ -27,6 +30,12 @@ final class AreaModeRules
     {
         if ($locked) {
             return AreaRuleException::LOCKED;
+        }
+        if ($area->isRecords()) {
+            return match ($mode) {
+                AreaMode::Source, AreaMode::Undecided => null,
+                default => AreaRuleException::RECORDS_FROM_SOURCE_ONLY,
+            };
         }
         return match ($mode) {
             AreaMode::Skip => $area->optional ? null : AreaRuleException::NOT_OPTIONAL,

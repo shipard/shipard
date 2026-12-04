@@ -24,9 +24,11 @@ final class PreviewKinds
     public const ACCOUNTS = 'accounts';
     /** Položky — souhrn počtů podle typu položky místo řádků. */
     public const ITEMS = 'items';
+    /** Oblast záznamů — skupiny záznamů zdroje s počty a výsledky převodu (D118). */
+    public const RECORDS = 'records';
 
     /** Druhy, které plán zná. */
-    public const IDS = [self::PARAMETERS, self::TABLE, self::OWN_PERSON, self::PERSONS, self::ACCOUNTS, self::ITEMS];
+    public const IDS = [self::PARAMETERS, self::TABLE, self::OWN_PERSON, self::PERSONS, self::ACCOUNTS, self::ITEMS, self::RECORDS];
 
     /** @var array<string, string> druh → cílová tabulka, pro kterou je napsaný */
     public const TABLES = [

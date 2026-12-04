@@ -12,9 +12,15 @@ use Shipard\Module\Imports\Core\Connector\AreaModeSource;
 use Shipard\Module\Imports\Core\Connector\ImportConnector;
 use Shipard\Module\Imports\Core\Connector\ImportPeriod;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
+use Shipard\Module\Imports\Core\Connector\RecordDefinition;
+use Shipard\Module\Imports\Core\Connector\RecordFilter;
+use Shipard\Module\Imports\Core\Connector\RecordGroup;
+use Shipard\Module\Imports\Core\Connector\RecordKey;
+use Shipard\Module\Imports\Core\Connector\RecordSource;
 use Shipard\Module\Imports\Core\Connector\SettingProposal;
 use Shipard\Module\Imports\Core\Connector\SettingsSource;
 use Shipard\Module\Imports\Core\Connector\SourceFiscalYear;
+use Shipard\Module\Imports\Core\Connector\SourceRecord;
 use Shipard\Module\Imports\Core\Connector\SourceStats;
 use Shipard\Module\Imports\Core\Connector\SourceValue;
 use Shipard\Module\Imports\Core\Connector\TransportOffer;
@@ -71,6 +77,17 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
  *   dokladu, který Nový Shipard nemá, konektor založit neumí
  *   (`createBlocked`).
  *
+ * Doklady pro oblast záznamů `documents` ({@see RecordSource}, #185 D113)
+ * čte z tabulek `rec_docs` a `rec_doc_rows` — zvlášť od tabulky `docs`,
+ * která krmí statistiky použití map. Skupiny jsou druhy dokladu zdroje:
+ * faktury vydané, faktury přijaté a účetní doklady se převádějí, druh,
+ * který Nový Shipard nemá, a smazané doklady ne. Pokyn je doklad výměnného
+ * formátu v importním módu a všechny odkazy nese jako položku mapy
+ * (`{map, key}`): řadu, partnera, registraci DPH, vlastní účet, středisko,
+ * položku a účet řádku. Potvrzený doklad konektor převést neumí
+ * (`blocked`). Volba `recordsGenerate` konfiguračního souboru přidá
+ * k dokladům fixtury generované účetní doklady — pro test paměti a času.
+ *
  * Nabízí i přenosy snímku ({@see TransportOffering}, #185 D51).
  *
  * Způsob volitelné oblasti středisek navrhuje podle použití
@@ -85,8 +102,349 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
  * převáděném roce: začátek fiskálního roku se pak navrhne z měsíce začátku
  * převáděného období, a bez zvoleného roku vůbec.
  */
-final class TestSystemConnector implements ImportConnector, AccountTurnoverSource, TransportOffering, SettingsSource, AreaModeSource
+final class TestSystemConnector implements ImportConnector, AccountTurnoverSource, TransportOffering, SettingsSource, AreaModeSource, RecordSource
 {
+    /** Oblast záznamů plánu převodu, kterou konektor plní. */
+    public const AREA_DOCUMENTS = 'documents';
+    public const DOCUMENT_FORMAT = 'shpd.docs.document.v1';
+    /** Druh dokladu zdroje → typ dokladu výměnného formátu. */
+    public const RECORD_DOC_TYPES = ['FV' => 'invoiceIssued', 'FP' => 'invoiceReceived', 'UD' => 'accountingDocument'];
+    public const RECORD_GROUP_NAMES = [
+        'FV' => ['Issued invoices', 'Faktury vydané'],
+        'FP' => ['Received invoices', 'Faktury přijaté'],
+        'UD' => ['Accounting documents', 'Účetní doklady'],
+    ];
+    /** Skupina smazaných dokladů — nepřevádí se. */
+    public const RECORD_GROUP_DELETED = 'deleted';
+    public const RECORD_KIND_UNKNOWN = 'Typ dokladu Nový Shipard nemá.';
+    public const RECORD_DELETED = 'Smazané doklady se nepřevádějí.';
+    public const RECORD_CONFIRMED = 'Doklad je ve zdroji jen potvrzený — nejdřív ho tam dokonči.';
+    /** Volba souboru: počet generovaných účetních dokladů navíc (test paměti a času). */
+    public const OPTION_RECORDS_GENERATE = 'recordsGenerate';
+    /** Volba souboru: prefix klíčů generovaných dokladů. */
+    public const OPTION_RECORDS_PREFIX = 'recordsPrefix';
+    /** Hlavičky dokladů se čtou po dávkách — řádky jedním dotazem na dávku. */
+    private const RECORDS_BATCH = 200;
+
+    public function recordDefinitions(): array
+    {
+        return [new RecordDefinition(self::AREA_DOCUMENTS, self::DOCUMENT_FORMAT)];
+    }
+
+    public function recordGroups(string $area, RawSnapshotReader $raw, ImportPeriod $period): array
+    {
+        $rows = $raw->connection()->query(
+            "SELECT IF([state] = 'deleted', %s, [doc_kind]) AS [grp], COUNT(*) AS [cnt] FROM [rec_docs]"
+            . ' WHERE [acc_date] BETWEEN %s AND %s GROUP BY [grp] ORDER BY [grp]',
+            self::RECORD_GROUP_DELETED,
+            $period->fromOrMin(),
+            $period->to,
+        )->fetchAll();
+
+        $counts = [];
+        foreach ($rows as $row) {
+            $counts[(string) $row['grp']] = (int) $row['cnt'];
+        }
+        $counts['UD'] = ($counts['UD'] ?? 0) + $this->generatedCount($raw);
+
+        $groups = [];
+        foreach ($counts as $id => $count) {
+            if ($count === 0) {
+                continue;
+            }
+            $groups[] = match (true) {
+                $id === self::RECORD_GROUP_DELETED => new RecordGroup(
+                    $id, 'Deleted documents', $count, ['cs' => 'Smazané doklady', 'en' => 'Deleted documents'], false, self::RECORD_DELETED,
+                ),
+                isset(self::RECORD_DOC_TYPES[$id]) => new RecordGroup(
+                    $id, self::RECORD_GROUP_NAMES[$id][0], $count, ['cs' => self::RECORD_GROUP_NAMES[$id][1], 'en' => self::RECORD_GROUP_NAMES[$id][0]],
+                ),
+                default => new RecordGroup($id, 'Documents ' . $id, $count, ['cs' => 'Doklady ' . $id], false, self::RECORD_KIND_UNKNOWN),
+            };
+        }
+        return $groups;
+    }
+
+    public function recordKeys(string $area, RawSnapshotReader $raw, ImportPeriod $period): iterable
+    {
+        $rows = $raw->connection()->query(
+            "SELECT [ident], [doc_kind] FROM [rec_docs] WHERE [state] <> 'deleted' AND [doc_kind] IN %in"
+            . ' AND [acc_date] BETWEEN %s AND %s ORDER BY [acc_date], [ident]',
+            array_keys(self::RECORD_DOC_TYPES),
+            $period->fromOrMin(),
+            $period->to,
+        );
+        foreach ($rows as $row) {
+            yield new RecordKey((string) $row['ident'], (string) $row['doc_kind']);
+        }
+        $prefix = $this->generatedPrefix($raw);
+        for ($n = 1, $count = $this->generatedCount($raw); $n <= $count; $n++) {
+            yield new RecordKey(self::generatedKey($prefix, $n), 'UD');
+        }
+    }
+
+    public function records(string $area, RawSnapshotReader $raw, ImportPeriod $period, RecordFilter $filter): iterable
+    {
+        $db = $raw->connection();
+        $lookup = static function (string $sql) use ($db): array {
+            $map = [];
+            foreach ($db->query($sql)->fetchAll() as $row) {
+                $map[(int) $row['id']] = $row;
+            }
+            return $map;
+        };
+        $persons = $lookup('SELECT [id], [code], [name], [company_id], [vat_id] FROM [persons]');
+        $series = $lookup('SELECT [id], [ident] FROM [number_series]');
+        $costCenters = $lookup('SELECT [id], [code] FROM [cost_centers]');
+        $bankAccounts = $lookup('SELECT [id], [code] FROM [bank_accounts]');
+        $items = $lookup('SELECT [id], [ident], [unit] FROM [items]');
+        $accounts = $lookup('SELECT [id], [number] FROM [accounts]');
+        $registrations = $db->query('SELECT [code], [valid_from], [valid_to] FROM [vat_registrations] ORDER BY [id]')->fetchAll();
+
+        $yielded = 0;
+        $offset = 0;
+        while (true) {
+            $docs = $db->query(
+                "SELECT * FROM [rec_docs] WHERE [state] <> 'deleted' AND [doc_kind] IN %in AND [acc_date] BETWEEN %s AND %s"
+                . ' ORDER BY [acc_date], [ident] %lmt %ofs',
+                array_keys(self::RECORD_DOC_TYPES),
+                $period->fromOrMin(),
+                $period->to,
+                self::RECORDS_BATCH,
+                $offset,
+            )->fetchAll();
+            if ($docs === []) {
+                break;
+            }
+            $offset += count($docs);
+
+            $rowsOf = [];
+            foreach ($db->query('SELECT * FROM [rec_doc_rows] WHERE [doc] IN %in ORDER BY [doc], [id]', array_map(static fn ($doc): int => (int) $doc['id'], $docs)) as $row) {
+                $rowsOf[(int) $row['doc']][] = $row;
+            }
+
+            foreach ($docs as $doc) {
+                $key = (string) $doc['ident'];
+                $kind = (string) $doc['doc_kind'];
+                $date = (string) self::date($doc['acc_date']);
+                if (!$filter->matches($key, $kind, $date)) {
+                    continue;
+                }
+                if ($filter->limit !== null && $yielded >= $filter->limit) {
+                    return;
+                }
+                $yielded++;
+                if ((string) $doc['state'] === 'confirmed') {
+                    yield new SourceRecord($key, $kind, (string) $doc['doc_number'], $date, blocked: self::RECORD_CONFIRMED);
+                    continue;
+                }
+                yield new SourceRecord($key, $kind, (string) $doc['doc_number'], $date, payload: self::documentPayload(
+                    $doc,
+                    $rowsOf[(int) $doc['id']] ?? [],
+                    $persons,
+                    $series,
+                    $costCenters,
+                    $bankAccounts,
+                    $items,
+                    $accounts,
+                    $registrations,
+                ));
+            }
+        }
+
+        // Generované doklady účtují na první dva účty zdroje — odkazem na mapu účtů.
+        $numbers = array_map(static fn ($account): string => (string) $account['number'], array_values($accounts));
+        $prefix = $this->generatedPrefix($raw);
+        for ($n = 1, $count = $this->generatedCount($raw); $n <= $count; $n++) {
+            $key = self::generatedKey($prefix, $n);
+            $date = self::generatedDate($period, $n);
+            if (!$filter->matches($key, 'UD', $date)) {
+                continue;
+            }
+            if ($filter->limit !== null && $yielded >= $filter->limit) {
+                return;
+            }
+            $yielded++;
+            yield new SourceRecord($key, 'UD', 'GEN-' . $n, $date, payload: [
+                'format' => 'shpd.docs.document',
+                'formatVersion' => '1.0',
+                'docType' => 'accountingDocument',
+                'docText' => 'Generovaný doklad ' . $n,
+                'dates' => ['issueDate' => $date, 'accountingDate' => $date],
+                'currency' => 'CZK',
+                'vat' => ['mode' => 'none'],
+                'rows' => [
+                    self::accountingRow(1, 'Generovaný řádek MD', (string) ($numbers[0] ?? ''), 'debit', 100.0 + $n),
+                    self::accountingRow(2, 'Generovaný řádek D', (string) ($numbers[1] ?? ''), 'credit', 100.0 + $n),
+                ],
+                'applyOptions' => [
+                    'targetDocState' => 40,
+                    'author' => null,
+                    'importNumber' => ['docNumber' => 'GEN-' . $n, 'sequenceNumber' => null],
+                ],
+            ]);
+        }
+    }
+
+    /**
+     * Pokyn dokladu fixtury. Odkazy nese jako položky map — id v cíli zná
+     * až převodník.
+     *
+     * @param \Dibi\Row|array<string, mixed> $doc
+     * @param list<\Dibi\Row|array<string, mixed>> $rows
+     * @return array<string, mixed>
+     */
+    private static function documentPayload(
+        \Dibi\Row|array $doc,
+        array $rows,
+        array $persons,
+        array $series,
+        array $costCenters,
+        array $bankAccounts,
+        array $items,
+        array $accounts,
+        array $registrations,
+    ): array {
+        $kind = (string) $doc['doc_kind'];
+        $date = (string) self::date($doc['acc_date']);
+        $number = (string) $doc['doc_number'];
+        $withVat = (int) $doc['with_vat'] === 1;
+
+        $payload = [
+            'format' => 'shpd.docs.document',
+            'formatVersion' => '1.0',
+            'docType' => self::RECORD_DOC_TYPES[$kind],
+            'docText' => (string) $doc['title'],
+        ];
+        if ($doc['series'] !== null && isset($series[(int) $doc['series']])) {
+            $payload['numberSeries'] = ['map' => self::MAP_NUMBER_SERIES, 'key' => (string) $series[(int) $doc['series']]['ident']];
+        }
+        $person = $doc['partner'] === null ? null : ($persons[(int) $doc['partner']] ?? null);
+        if ($person !== null && $kind !== 'UD') {
+            $payload['selfParty'] = $kind === 'FV' ? 'supplier' : 'customer';
+            $payload[$kind === 'FV' ? 'customer' : 'supplier'] = array_filter([
+                'ref' => ['map' => self::MAP_PERSONS, 'key' => (string) $person['code']],
+                'name' => (string) $person['name'],
+                'country' => 'cz',
+                'companyId' => $person['company_id'] === null ? null : (string) $person['company_id'],
+                'vatId' => $person['vat_id'] === null ? null : (string) $person['vat_id'],
+            ], static fn (mixed $value): bool => $value !== null);
+        }
+        if ($kind === 'FP') {
+            $payload['docNumber'] = 'D' . $number;
+        }
+        $payload['dates'] = ['issueDate' => $date, 'dueDate' => $date, 'accountingDate' => $date];
+        if ($withVat) {
+            $payload['dates'] += ['taxPointDate' => $date, 'vatObligationDate' => $date];
+        }
+        $payload['currency'] = 'CZK';
+        $payload['vat'] = ['mode' => 'none'];
+        if ($withVat) {
+            $payload['vat'] = ['mode' => 'fromBase', 'place' => 'domestic'];
+            foreach ($registrations as $registration) {
+                $from = self::date($registration['valid_from']);
+                $to = self::date($registration['valid_to']);
+                if (($from === null || $from <= $date) && ($to === null || $to >= $date)) {
+                    $payload['vat']['registration'] = ['map' => self::MAP_VAT_REGISTRATIONS, 'key' => (string) $registration['code']];
+                    break;
+                }
+            }
+        }
+        if ($kind !== 'UD') {
+            $payload['payment'] = ['method' => 'bankTransfer'];
+            if ($doc['bank_account'] !== null && isset($bankAccounts[(int) $doc['bank_account']])) {
+                $payload['payment']['ownBankAccount'] = ['map' => self::MAP_BANK_ACCOUNTS, 'key' => (string) $bankAccounts[(int) $doc['bank_account']]['code']];
+            }
+        }
+        if ($doc['cost_center'] !== null && isset($costCenters[(int) $doc['cost_center']])) {
+            $payload['dimensions'] = ['costCenter' => ['map' => self::MAP_COST_CENTERS, 'key' => (string) $costCenters[(int) $doc['cost_center']]['code']]];
+        }
+
+        $payload['rows'] = [];
+        foreach ($rows as $position => $row) {
+            $amount = round((float) $row['quantity'] * (float) $row['unit_price'], 2);
+            if ($row['account'] !== null) {
+                $payload['rows'][] = self::accountingRow(
+                    $position + 1,
+                    (string) $row['text'],
+                    (string) ($accounts[(int) $row['account']]['number'] ?? ''),
+                    (string) $row['side'] === 'D' ? 'debit' : 'credit',
+                    $amount,
+                );
+                continue;
+            }
+            $item = $items[(int) $row['item']] ?? null;
+            $payload['rows'][] = array_filter([
+                'rowKind' => 'item',
+                'orderPos' => $position + 1,
+                'item' => $item === null ? null : ['map' => self::MAP_ITEMS, 'key' => (string) $item['ident']],
+                'description' => (string) $row['text'],
+                'unit' => $item === null ? null : (string) $item['unit'],
+                'quantity' => (float) $row['quantity'],
+                'unitPrice' => (float) $row['unit_price'],
+                'priceCalcMode' => 'fromUnitPrice',
+                'vat' => $withVat ? ['code' => $row['vat_code'] === null ? null : (string) $row['vat_code']] : null,
+            ], static fn (mixed $value): bool => $value !== null);
+        }
+
+        // Pořadí čísla: koncové číslice čísla dokladu — jestli sedí do vzorce řady, ověří převodník (D111).
+        $sequence = preg_match('/(\d{1,4})$/', $number, $m) === 1 ? (int) $m[1] : null;
+        $payload['applyOptions'] = [
+            'targetDocState' => 40,
+            'author' => null,
+            'importNumber' => ['docNumber' => $number, 'sequenceNumber' => $sequence],
+        ];
+        return $payload;
+    }
+
+    /**
+     * Řádek účetního dokladu; účet odkazem na položku mapy účtů.
+     *
+     * @param string $account číslo účtu ve zdroji
+     * @return array<string, mixed>
+     */
+    private static function accountingRow(int $position, string $text, string $account, string $side, float $amount): array
+    {
+        return [
+            'rowKind' => 'item',
+            'operation' => 'acc.record',
+            'orderPos' => $position,
+            'description' => $text,
+            'unitPrice' => 0.0,
+            'totalPrice' => $amount,
+            'priceCalcMode' => 'fromTotal',
+            'account' => ['map' => self::MAP_ACCOUNTS, 'key' => $account],
+            'accSide' => $side,
+        ];
+    }
+
+    /** Počet generovaných dokladů navíc — jen s volbou v konfiguračním souboru snímku. */
+    private function generatedCount(RawSnapshotReader $raw): int
+    {
+        $count = ($raw->configJson(self::OPTIONS_FILE) ?? [])[self::OPTION_RECORDS_GENERATE] ?? 0;
+        return is_int($count) && $count > 0 ? $count : 0;
+    }
+
+    /** Prefix klíčů generovaných dokladů — test jím odliší svůj běh od ostatních. */
+    private function generatedPrefix(RawSnapshotReader $raw): string
+    {
+        $prefix = ($raw->configJson(self::OPTIONS_FILE) ?? [])[self::OPTION_RECORDS_PREFIX] ?? '';
+        return is_string($prefix) ? $prefix : '';
+    }
+
+    private static function generatedKey(string $prefix, int $n): string
+    {
+        return sprintf('%sGEN-%06d', $prefix, $n);
+    }
+
+    /** Datum generovaného dokladu: dny od začátku období, po roce znovu od začátku. */
+    private static function generatedDate(ImportPeriod $period, int $n): string
+    {
+        $begin = new \DateTimeImmutable($period->from ?? '2023-01-01');
+        $day = $begin->modify('+' . ($n % 365) . ' days')->format('Y-m-d');
+        return $day > $period->to ? $period->to : $day;
+    }
+
     /** Konfigurační soubor zdroje s parametry (`RawPackageBuilder::configFiles()`). */
     public const OPTIONS_FILE = 'config/options.json';
     /** Klíč v souboru → parametr vrstvy C. */

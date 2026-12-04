@@ -606,6 +606,11 @@
         "name:cs": "Oblast {area} ze zdroje převodu plnit nejde.",
         "name:en": "The area {area} cannot be filled from the import source."
     },
+    "area.rule.recordsFromSourceOnly": {
+        "name": "The area {area} is filled only from the import source.",
+        "name:cs": "Oblast {area} plní jen zdroj převodu.",
+        "name:en": "The area {area} is filled only from the import source."
+    },
     "area.rule.noStandard": {
         "name": "The area {area} has no Shipard defaults.",
         "name:cs": "Oblast {area} výchozí data Shipardu nemá.",

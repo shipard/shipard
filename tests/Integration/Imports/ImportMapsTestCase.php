@@ -11,7 +11,9 @@ use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaModes;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\PlanStatus;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
+use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Maps\MapRefresher;
 use Shipard\Module\Imports\Core\Maps\MapStore;
@@ -67,6 +69,8 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
 
     /** Oblast Číselné řady kroku Příprava dokladů (#185 D109, D110). */
     protected const AREA_NUMBER_SERIES = 'numberSeries';
+    /** Oblast záznamů kroku Doklady (#185 D113) — testy map ji nechávají nerozhodnutou. */
+    protected const AREA_DOCUMENTS = 'documents';
     protected const NUMBER_SERIES = 'docs_core_number_series';
 
     /** Oblasti kroku Účetní rozvrh mimo Účty (#185 D85, D88). */
@@ -116,6 +120,26 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
             $areas->setMode($area, AreaMode::Manual, null);
             $areas->setLocked($area, true, null);
         }
+    }
+
+    /**
+     * Plán hotový až po krok Doklady: kroky s mapami a nastavením jsou
+     * hotové a krok s oblastí záznamů čeká na způsob. Testy map a oblastí
+     * s tabulkou doklady nepřevádějí, `PlanStatus::isDone()` v nich proto
+     * neplatí nikdy.
+     */
+    protected static function doneUpToRecords(PlanStatus $status): bool
+    {
+        foreach ($status->steps as $step) {
+            $records = false;
+            foreach ($step->step->areas as $area) {
+                $records = $records || $area->isRecords();
+            }
+            if ($step->state !== ($records ? StepState::Undecided : StepState::Done)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Oblasti zpět na začátek: bez způsobu a odemčené. */
@@ -227,10 +251,12 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
      */
     protected function loadSnapshot(string $file = 'converter.sql', array $replace = [], ?array $configFiles = null, array $configReasons = []): void
     {
-        $sql = strtr((string) file_get_contents(dirname(__DIR__, 2) . '/Fixtures/raw/' . $file), $replace + ['{p}' => $this->prefix]);
+        // `{yy}` — dvojčíslí roku, které cíl dosadí za `%y` vzorce čísla dokladu
+        // (popisek z názvu fiskálního roku; název fixtury rokem nezačíná).
+        $sql = strtr((string) file_get_contents(dirname(__DIR__, 2) . '/Fixtures/raw/' . $file), $replace + ['{p}' => $this->prefix, '{yy}' => date('y')]);
         $builder = new RawPackageBuilder(
             $sql . RawPackageBuilder::DUMP_END,
-            ['fiscal_years', 'fiscal_months', 'cost_centers', 'bank_accounts', 'docs', 'accounts', 'journal', 'persons', 'person_addresses', 'person_bank_accounts', 'vat_registrations', 'item_types', 'items', 'doc_items', 'number_series'],
+            ['fiscal_years', 'fiscal_months', 'cost_centers', 'bank_accounts', 'docs', 'accounts', 'journal', 'persons', 'person_addresses', 'person_bank_accounts', 'vat_registrations', 'item_types', 'items', 'doc_items', 'number_series', 'rec_docs', 'rec_doc_rows'],
             $this->code->kind,
             $this->code->id,
         );

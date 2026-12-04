@@ -233,7 +233,7 @@ class PersonsAreaTest extends ImportMapsTestCase
         $modes = $this->areaModes();
         $areas = new AreaStore($this->db);
         $this->assertSame(
-            ['setup' => 'undecided', 'chart' => 'locked', 'codebooks' => 'locked', 'persons' => 'locked', 'items' => 'locked', 'docsPrep' => 'locked'],
+            ['setup' => 'undecided', 'chart' => 'locked', 'codebooks' => 'locked', 'persons' => 'locked', 'items' => 'locked', 'docsPrep' => 'locked', 'documents' => 'locked'],
             $this->stepStates(),
         );
         $modes->change(self::FY, AreaMode::Manual, self::USER);
@@ -245,7 +245,7 @@ class PersonsAreaTest extends ImportMapsTestCase
         $modes->change(self::ACC, AreaMode::Manual, self::USER);
         $areas->setLocked(self::ACC, true, self::USER);
         $this->assertSame(
-            ['setup' => 'done', 'chart' => 'done', 'codebooks' => 'undecided', 'persons' => 'undecided', 'items' => 'done', 'docsPrep' => 'locked'],
+            ['setup' => 'done', 'chart' => 'done', 'codebooks' => 'undecided', 'persons' => 'undecided', 'items' => 'done', 'docsPrep' => 'locked', 'documents' => 'locked'],
             $this->stepStates(),
         );
         $this->assertSame(['Číselníky', self::BA], [$this->planStatus()->focus()?->stepName, $this->planStatus()->focus()?->areaId]);
@@ -258,7 +258,7 @@ class PersonsAreaTest extends ImportMapsTestCase
         $this->assertSame([true, true], [$result->written, $result->isClean()], json_encode($this->findings($result)) ?: '');
         (new AreaLocks($this->db, ConversionPlan::fromConfig($this->config)))->lock($this->planStatus(), self::AREA, self::USER);
         $this->assertSame(['codebooks' => 'undecided', 'persons' => 'done'], array_slice($this->stepStates(), 2, 2));
-        $this->assertFalse($this->planStatus()->isDone());
+        $this->assertFalse(self::doneUpToRecords($this->planStatus()));
 
         // Hotové číselníky: převod stojí na osobách, dokud nejsou hotové i ony.
         $areas->setLocked(self::AREA, false, self::USER);
@@ -272,7 +272,7 @@ class PersonsAreaTest extends ImportMapsTestCase
         $this->assertSame(['codebooks' => 'done', 'persons' => 'ready'], array_slice($this->stepStates(), 2, 2));
         $this->assertSame(['Osoby', self::AREA], [$this->planStatus()->focus()?->stepName, $this->planStatus()->focus()?->areaId]);
         $areas->setLocked(self::AREA, true, self::USER);
-        $this->assertTrue($this->planStatus()->isDone());
+        $this->assertTrue(self::doneUpToRecords($this->planStatus()));
     }
 
     // ── Převést ────────────────────────────────────────────────────────────

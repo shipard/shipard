@@ -244,7 +244,7 @@ class ImportUiTest extends ImportMapsTestCase
 
         // Oblasti převodu jsou jen pro správce a jdou v pořadí plánu.
         $this->assertSame('FORBIDDEN_ADMIN_ONLY', $rows(new AuthContext(true, 2, 'session', 'shpd_st_test', isAdmin: false))['error']['code']);
-        $this->assertSame(['Parametry zdroje dat', 'Fiskální roky', 'Vlastní firma', 'Parametry osnovy', 'Účty', 'Saldokonta', 'Bankovní účty', 'Střediska', 'Osoby', 'Jednotky', 'Druhy položek', 'Položky', 'Číselné řady', 'Registrace DPH'], array_column($rows($admin)['data']['rows'], 't1'));
+        $this->assertSame(['Parametry zdroje dat', 'Fiskální roky', 'Vlastní firma', 'Parametry osnovy', 'Účty', 'Saldokonta', 'Bankovní účty', 'Střediska', 'Osoby', 'Jednotky', 'Druhy položek', 'Položky', 'Číselné řady', 'Registrace DPH', 'Doklady'], array_column($rows($admin)['data']['rows'], 't1'));
 
         // Detail oblasti nabízí akci Způsob z `recordActions`; formulář oblast nemá.
         $areaId = (int) $this->area(self::CC)['id'];

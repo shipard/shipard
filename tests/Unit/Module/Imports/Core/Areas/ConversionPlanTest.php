@@ -18,6 +18,7 @@ use Shipard\Module\Imports\Core\Areas\PlanArea;
 use Shipard\Module\Imports\Core\Areas\PlanChild;
 use Shipard\Module\Imports\Core\Areas\PlanStep;
 use Shipard\Module\Imports\Core\Areas\Preview\PreviewColumn;
+use Shipard\Module\Imports\Core\Areas\Records\RecordFormats;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
 
 /**
@@ -165,7 +166,7 @@ class ConversionPlanTest extends TestCase
     {
         $plan = ConversionPlan::fromConfig(null);
 
-        $this->assertSame(['setup', 'chart', 'codebooks', 'persons', 'items', 'docsPrep'], array_map(static fn (PlanStep $s): string => $s->id, $plan->steps()));
+        $this->assertSame(['setup', 'chart', 'codebooks', 'persons', 'items', 'docsPrep', 'documents'], array_map(static fn (PlanStep $s): string => $s->id, $plan->steps()));
         $this->assertSame('Initial setup', $plan->step('setup')?->name);
         $this->assertSame([], ConversionPlan::fromArray(null)->steps());
         $this->assertSame([], ConversionPlan::empty()->areas());
@@ -431,6 +432,164 @@ class ConversionPlanTest extends TestCase
             ["Conversion plan: child table 'economy_codebooks_fiscal_months' of area 'fiscalYears' has no Document class"],
             ConversionPlanRules::violations($single, $tables, ['economy_codebooks_fiscal_years']),
         );
+    }
+
+    /** @return array<string, mixed> oblast záznamů */
+    private static function records(string $id, array $extra = []): array
+    {
+        return $extra + ['id' => $id, 'name' => ucfirst($id), 'kind' => 'records', 'format' => RecordFormats::DOCUMENT, 'table' => 'docs_core_heads'];
+    }
+
+    public function testRecordsAreaHasATableWithLineageAndAFormat(): void
+    {
+        $plan = ConversionPlan::fromArray(['steps' => [
+            self::step('codebooks', [], [
+                self::area('series', 'docs_core_number_series', ['requiresModules' => ['docs.core']]),
+                self::area('costCenters', extra: ['optional' => true, 'requiresModules' => ['economy.codebooks']]),
+            ]),
+            self::step('documents', ['codebooks'], [self::records('documents', [
+                'references' => ['series', 'costCenters'],
+                'skipWhenNotConverted' => ['series'],
+                'preview' => ['kind' => 'records'],
+                'requiresModules' => ['docs.core'],
+            ])]),
+        ]]);
+
+        $area = $plan->area('documents');
+        $this->assertSame(PlanArea::KIND_RECORDS, $area?->kind);
+        $this->assertTrue($area?->isRecords());
+        $this->assertFalse($area?->isSettings());
+        $this->assertSame('docs_core_heads', $area?->table);
+        $this->assertSame(RecordFormats::DOCUMENT, $area?->format);
+        $this->assertSame(['series'], $area?->skipWhenNotConverted);
+        $this->assertFalse($plan->area('series')?->isRecords());
+
+        // Tabulka hlavičky nese původ záznamu; přirozený klíč oblast záznamů nepotřebuje.
+        $tables = self::tables();
+        $this->assertSame([], ConversionPlanRules::violations($plan, $tables));
+        $withoutLineage = ConversionPlan::fromArray(['steps' => [
+            self::step('documents', [], [self::records('documents', ['table' => 'economy_codebooks_fiscal_months'])]),
+        ]]);
+        $this->assertNull($tables['economy_codebooks_fiscal_months']->exchangeKey);
+        $this->assertSame([], ConversionPlanRules::violations($withoutLineage, $tables));
+        $noLineage = ConversionPlan::fromArray(['steps' => [
+            self::step('documents', [], [self::records('documents', ['table' => 'core_system_settings'])]),
+        ]]);
+        $this->assertSame(
+            ["Conversion plan: table 'core_system_settings' of the records area 'documents' has no record lineage (source_kind + source_ref)"],
+            ConversionPlanRules::violations($noLineage, $tables),
+        );
+
+        // Bez modulu odkazované oblasti zmizí odkaz i z `skipWhenNotConverted`.
+        $visible = $plan->visibleFor(['docs.core'])->area('documents');
+        $this->assertSame(['series'], $visible?->references);
+        $this->assertSame(['series'], $visible?->skipWhenNotConverted);
+        $this->assertSame(RecordFormats::DOCUMENT, $visible?->format);
+        $withoutSeries = ConversionPlan::fromArray(['steps' => [
+            self::step('codebooks', [], [
+                self::area('series', 'docs_core_number_series', ['requiresModules' => ['test.missing']]),
+            ]),
+            self::step('documents', ['codebooks'], [self::records('documents', [
+                'references' => ['series'],
+                'skipWhenNotConverted' => ['series'],
+            ])]),
+        ]])->visibleFor([])->area('documents');
+        $this->assertSame([[], []], [$withoutSeries?->references, $withoutSeries?->skipWhenNotConverted]);
+    }
+
+    public function testRecordsAreaRules(): void
+    {
+        $violationsOf = static fn (array ...$areas): array => ConversionPlanRules::structure(
+            ConversionPlan::fromArray(['steps' => [self::step('documents', [], $areas)]]),
+        );
+
+        $this->assertSame([], $violationsOf(self::records('documents')));
+        $this->assertSame(
+            ["Conversion plan: records area 'documents' has no format"],
+            $violationsOf(self::records('documents', ['format' => null])),
+        );
+        $this->assertSame(
+            ["Conversion plan: records area 'documents' has unknown format 'shpd.unknown.v1'"],
+            $violationsOf(self::records('documents', ['format' => 'shpd.unknown.v1'])),
+        );
+        $this->assertSame(
+            [
+                "Conversion plan: area 'documents' has parameters, but it is not a settings area",
+                "Conversion plan: records area 'documents' must not have children",
+                "Conversion plan: records area 'documents' must not have decisions",
+                "Conversion plan: records area 'documents' must not have standard fills",
+                "Conversion plan: records area 'documents' must not have modeParameters",
+                "Conversion plan: records area 'documents' must not have fromSource: false",
+                "Conversion plan: records area 'documents' must not be optional",
+            ],
+            $violationsOf(self::records('documents', [
+                'parameters' => ['economy.vatAgenda'],
+                'children' => [['table' => 'docs_core_rows', 'foreignKey' => 'head']],
+                'decisions' => 'firstYear',
+                'standard' => 'numberSeries',
+                'modeParameters' => ['source' => ['economy.vatAgenda' => true]],
+                'fromSource' => false,
+                'optional' => true,
+            ])),
+        );
+        $this->assertSame(
+            ["Conversion plan: records area 'documents' must not have standard fills"],
+            $violationsOf(self::records('documents', ['ensure' => ['systemAccounts']])),
+        );
+        $this->assertSame(
+            [
+                "Conversion plan: records area 'documents' names 'series' in skipWhenNotConverted, but not in references",
+                "Conversion plan: records area 'documents' names 'costCenters' in skipWhenNotConverted twice",
+            ],
+            $violationsOf(
+                self::area('costCenters'),
+                self::records('documents', ['references' => ['costCenters'], 'skipWhenNotConverted' => ['series', 'costCenters', 'costCenters']]),
+            ),
+        );
+        // Jiná oblast `format` ani `skipWhenNotConverted` nemá.
+        $this->assertSame(
+            ["Conversion plan: area 'costCenters' has format or skipWhenNotConverted, but it is not a records area"],
+            $violationsOf(self::area('costCenters', extra: ['format' => RecordFormats::DOCUMENT])),
+        );
+        $this->assertSame(
+            ["Conversion plan: area 'costCenters' has format or skipWhenNotConverted, but it is not a records area"],
+            $violationsOf(self::area('other', 'economy_codebooks_bank_accounts'), self::area('costCenters', extra: ['references' => ['other'], 'skipWhenNotConverted' => ['other']])),
+        );
+        // Nad tabulkou oblasti záznamů není jiná oblast — „zmizelé“ záznamy se poznávají v celé tabulce.
+        $this->assertSame(
+            ["Conversion plan: table 'docs_core_heads' of the records area 'documents' is also the table of the area 'drafts'"],
+            $violationsOf(self::area('drafts', 'docs_core_heads'), self::records('documents')),
+        );
+        // Náhled: oblast záznamů jen druh `records`, a ten nikdo jiný.
+        $this->assertSame(
+            ["Conversion plan: records area 'documents' may only have the preview kind 'records'"],
+            $violationsOf(self::records('documents', ['preview' => ['kind' => 'table', 'columns' => [['origin' => true]]]])),
+        );
+        $this->assertSame(
+            ["Conversion plan: preview kind 'records' of the area 'costCenters' is for records areas only"],
+            $violationsOf(self::area('costCenters', extra: ['preview' => ['kind' => 'records']])),
+        );
+        // Na oblast záznamů nejde odkazovat — nemá mapu.
+        $this->assertSame(
+            ["Conversion plan: area 'costCenters' references the records area 'documents', which has no map"],
+            $violationsOf(self::records('documents'), self::area('costCenters', extra: ['references' => ['documents']])),
+        );
+    }
+
+    public function testRecordsAreaIsRefusedWithoutATableOrWithABadFormat(): void
+    {
+        foreach ([
+            [['id' => 'documents', 'name' => 'Documents', 'kind' => 'records', 'format' => RecordFormats::DOCUMENT], "area 'documents' has no table"],
+            [self::records('documents', ['format' => 7]), "format of the area 'documents' must be a non-empty string"],
+            [self::records('documents', ['skipWhenNotConverted' => 'series']), "skipWhenNotConverted of the area 'documents' must be a list"],
+        ] as [$area, $message]) {
+            try {
+                ConversionPlan::fromArray(['steps' => [self::step('documents', [], [$area])]]);
+                $this->fail("plan should be refused: {$message}");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString($message, $e->getMessage());
+            }
+        }
     }
 
     /** @return array<string, mixed> oblast bez tabulky */
@@ -846,7 +1005,8 @@ class ConversionPlanTest extends TestCase
             $shape[$step->id] = [
                 'requires' => $step->requires,
                 'areas' => array_map(
-                    static fn (PlanArea $a): string => $a->id . ($a->optional ? '?' : '') . ' → ' . ($a->table ?? implode(' + ', $a->parameters)),
+                    static fn (PlanArea $a): string => $a->id . ($a->optional ? '?' : '') . ' → ' . ($a->table ?? implode(' + ', $a->parameters))
+                        . ($a->isRecords() ? ' (' . $a->format . ')' : ''),
                     $step->areas,
                 ),
             ];
@@ -884,6 +1044,10 @@ class ConversionPlanTest extends TestCase
                 'numberSeries → docs_core_number_series',
                 'vatRegistrations → economy_codebooks_vat_registrations',
             ]],
+            // Doklady po přípravě dokladů a položkách (D113) — oblast záznamů.
+            'documents' => ['requires' => ['docsPrep', 'items'], 'areas' => [
+                'documents → docs_core_heads (shpd.docs.document.v1)',
+            ]],
         ], $shape);
         $parameters = $plan->area('parameters');
         $this->assertTrue($parameters?->isSettings());
@@ -919,6 +1083,23 @@ class ConversionPlanTest extends TestCase
             ['code', 'name', 'vat_id', 'tax_period_kind', 'valid_from', 'valid_to', 'tax_office_person'],
             array_map(static fn ($column): ?string => $column->column, $vat?->preview?->columns ?? []),
         );
+        // Krok Doklady (D113): oblast záznamů s odkazy na vše, co doklad nese; doklad
+        // řady, která se nepřevádí, se nepřevádí také (D114).
+        $documents = $plan->area('documents');
+        $this->assertTrue($documents?->isRecords());
+        $this->assertSame(RecordFormats::DOCUMENT, $documents?->format);
+        $this->assertSame(
+            ['persons', 'items', 'accounts', 'numberSeries', 'vatRegistrations', 'bankAccounts', 'costCenters'],
+            $documents?->references,
+        );
+        $this->assertSame(['numberSeries'], $documents?->skipWhenNotConverted);
+        $this->assertSame([false, [], null, ['docs.core']], [$documents?->optional, $documents?->children, $documents?->decisions, $documents?->requiresModules]);
+        $this->assertSame(['Doklady', 'Doklady'], [$documents?->name, $plan->step('documents')?->name]);
+        foreach ($plan->areas() as $area) {
+            if (!$area->isRecords()) {
+                $this->assertSame([null, []], [$area->format, $area->skipWhenNotConverted], $area->id);
+            }
+        }
         foreach ($plan->areas() as $area) {
             if (!in_array($area->id, ['accounts', 'balances', 'units', 'itemKinds', 'numberSeries'], true)) {
                 $this->assertSame([null, [], true, []], [$area->standard, $area->ensure, $area->fromSource, $area->modeParameters], $area->id);
@@ -932,6 +1113,7 @@ class ConversionPlanTest extends TestCase
                 'bankAccounts' => 'table', 'costCenters' => 'table', 'persons' => 'persons',
                 'units' => 'table', 'itemKinds' => 'table', 'items' => 'items',
                 'numberSeries' => 'table', 'vatRegistrations' => 'table',
+                'documents' => 'records',
             ],
             array_combine(
                 array_map(static fn (PlanArea $a): string => $a->id, $plan->areas()),

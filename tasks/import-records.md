@@ -140,9 +140,14 @@ Pravidla (`Connector\RecordSourceRules`):
   souhlasí s plánem,
 - pokyn **nenese `source`** — `source.kind` a `source.ref` doplní převodník
   (`import.<druh zdroje>`, klíč záznamu),
-- odkazy v pokynu jsou kdekoli v podobě `ValueReference` (`{"ref": "@…"}`,
-  `{"map": …, "key": …}`); mapa odkazu patří oblasti z `references`
-  (D104), totéž jako `SourceReferenceRules` u map,
+- odkaz převodu je v pokynu kdekoli uzel **`{"map": …, "key": …}`**
+  (objekt právě s těmito dvěma klíči, `ValueReference`); mapa odkazu patří
+  oblasti z `references` (D104), totéž jako `SourceReferenceRules` u map.
+  **Upřesnění 2026-12-04:** forma `"@klíč"` a `{"ref": "@klíč", …}` je
+  nativní reference výměnného formátu (strana, položka, účet) — převodník
+  ji nechává být a vyhodnotí ji aplikátor. Tabulku takového odkazu ve
+  stromu pokynu nic neříká (u map ji dává sloupec cílové tabulky)
+  a objekt s `ref` je zároveň tvar strany a položky formátu,
 - porušení u jednoho záznamu je **chyba konektoru u záznamu** — výsledek
   `failed` s kódem `records.connectorError` a záznam v logu; běh pokračuje
   (u map obnova padá celá — u tisíců dokladů by jedna vada zastavila vše).
@@ -156,11 +161,14 @@ v paměti nedrží.
 `Areas\Records\RecordResolver` z pokynu konektoru udělá pokyn pro
 aplikátor:
 
-1. **Odkazy** projde celý strom pokynu a každý `ValueReference` nahradí
+1. **Odkazy** projde celý strom pokynu a každý odkaz `{map, key}` nahradí
    id záznamu cíle (`ValueReferences`, stejná pravidla a důvody jako
    u map, D102, D103). **Hromadně a s pamětí na běh**: odkazované mapy se
    načtou jednou (položky a řádky s původem), stejný odkaz se vyhodnocuje
-   jednou — počet dotazů nezávisí na počtu záznamů.
+   jednou — počet dotazů nezávisí na počtu záznamů. Nativní reference
+   formátu (`"@klíč"`, `{"ref": …}` — upřesnění u U2) se nevyhodnocují:
+   nenalezená skončí u aplikátoru jako `failed` s jeho kódem
+   (`reference_not_found`), ne jako `unresolved`.
 2. **Nepřevedená volitelná oblast** (D115): odkaz do oblasti, která je
    `optional` a má způsob „nepřevádí se“, nebo na položku „nepřevádět“
    v takové oblasti → `null`.

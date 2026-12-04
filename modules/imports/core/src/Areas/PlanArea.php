@@ -11,13 +11,18 @@ use Shipard\Module\Imports\Core\Areas\Preview\PlanPreview;
  * z cfgItemu `imports.core.conversionPlan`; pravidla hlídá
  * {@see ConversionPlanRules}.
  *
- * Dva druhy (`kind`):
+ * Tři druhy (`kind`):
  *
  * - `table` — jedna cílová tabulka se závislými tabulkami a nejvýš jedna
  *   mapa konektoru,
  * - `settings` (D73) — oblast **bez tabulky a mapy**: vyjmenované parametry
  *   vrstvy C (`parameters`), které konektor navrhuje přes
- *   `Connector\SettingsSource` a Převést je zapíše cestou Nastavení.
+ *   `Connector\SettingsSource` a Převést je zapíše cestou Nastavení,
+ * - `records` (D113) — oblast záznamů: tabulka hlavičky záznamu s původem,
+ *   **bez mapy a bez rozhodování o jednotlivých záznamech**. Konektor dodá
+ *   pokyn formátu `format` s odkazy (`Connector\RecordSource`), převodník
+ *   odkazy vyhodnotí a záznam uloží aplikátorem formátu. Způsoby jen
+ *   nerozhodnuto a „ze zdroje“.
  *
  * Výchozí data Shipardu (D84, D85): oblast `table` smí jmenovat plnič
  * ({@see Standard\StandardFills}) — vlastní (`standard`, oblast pak má
@@ -30,9 +35,10 @@ final readonly class PlanArea
 {
     public const KIND_TABLE = 'table';
     public const KIND_SETTINGS = 'settings';
+    public const KIND_RECORDS = 'records';
 
     /** Druhy oblastí, které plán zná. */
-    public const KINDS = [self::KIND_TABLE, self::KIND_SETTINGS];
+    public const KINDS = [self::KIND_TABLE, self::KIND_SETTINGS, self::KIND_RECORDS];
 
     /** Rozhodnutí položek se odvozují z prvního převáděného roku (etapa 3b). */
     public const DECISIONS_FIRST_YEAR = 'firstYear';
@@ -65,6 +71,12 @@ final readonly class PlanArea
      *        (D99); `null` = oblast náhled nemá
      * @param list<string> $references id oblastí, na jejichž řádky smějí
      *        hodnoty oblasti odkazovat (D104, `Connector\ValueReference`)
+     * @param string|null $format formát pokynu oblasti `records`
+     *        ({@see Records\RecordFormats}); jinde `null`
+     * @param list<string> $skipWhenNotConverted oblast `records`: podmnožina
+     *        `references` — odkaz do takové oblasti na položku „nepřevádět“
+     *        (nebo oblast „nepřevádí se“) znamená, že se záznam nepřevádí,
+     *        a není to nález (D114)
      */
     public function __construct(
         public string $id,
@@ -83,12 +95,15 @@ final readonly class PlanArea
         public array $modeParameters = [],
         public ?PlanPreview $preview = null,
         public array $references = [],
+        public ?string $format = null,
+        public array $skipWhenNotConverted = [],
     ) {
     }
 
     /**
      * Táž oblast s jiným seznamem odkazovaných oblastí — plán zdroje dat
      * vypouští oblasti, kterým chybí modul ({@see ConversionPlan::visibleFor()}).
+     * `skipWhenNotConverted` je podmnožina odkazovaných oblastí, zužuje se s nimi.
      *
      * @param list<string> $references
      */
@@ -111,6 +126,8 @@ final readonly class PlanArea
             modeParameters: $this->modeParameters,
             preview: $this->preview,
             references: $references,
+            format: $this->format,
+            skipWhenNotConverted: array_values(array_intersect($this->skipWhenNotConverted, $references)),
         );
     }
 
@@ -118,6 +135,12 @@ final readonly class PlanArea
     public function isSettings(): bool
     {
         return $this->kind === self::KIND_SETTINGS;
+    }
+
+    /** Oblast záznamů — pokyny konektoru ukládané aplikátorem formátu (D113). */
+    public function isRecords(): bool
+    {
+        return $this->kind === self::KIND_RECORDS;
     }
 
     /** Závislá tabulka oblasti podle názvu. */

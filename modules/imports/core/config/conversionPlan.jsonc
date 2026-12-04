@@ -15,12 +15,31 @@
     //                     parametry vrstvy C, které konektor navrhuje přes
     //                     `Connector\SettingsSource` a Převést je zapíše
     //                     cestou Nastavení. Má `parameters`, nemá `table`,
-    //                     `children` ani `decisions` a není volitelná
+    //                     `children` ani `decisions` a není volitelná;
+    //                     `records` (D113) = oblast záznamů (doklady): tabulka
+    //                     hlavičky s původem záznamu, **bez mapy a bez
+    //                     rozhodování o jednotlivých záznamech**. Konektor
+    //                     dodá pokyn formátu `format` s odkazy
+    //                     (`Connector\RecordSource`), Převést odkazy
+    //                     vyhodnotí a záznam uloží aplikátorem formátu.
+    //                     Způsoby jen nerozhodnuto a „ze zdroje“; nemá
+    //                     `children`, `decisions`, `standard`, `ensure`,
+    //                     `modeParameters`, `parameters`, `fromSource: false`
+    //                     ani `optional` a nad její tabulkou není jiná oblast
+    //   `format`          formát pokynu oblasti `records` — z registru
+    //                     `Areas\Records\RecordFormats`
+    //                     (`shpd.docs.document.v1`)
+    //   `skipWhenNotConverted`
+    //                     oblast `records`: podmnožina `references` — odkaz
+    //                     do takové oblasti na položku „nepřevádět“ znamená,
+    //                     že se záznam nepřevádí, a není to nález (doklady
+    //                     řady, která se nepřevádí, D114)
     //   `parameters`      klíče vrstvy C oblasti `settings`
     //                     (`LayerCParameters::SPECS`); klíč je v plánu
     //                     nejvýš jednou a jeho modul je v `requiresModules`
     //   `table`           cílová tabulka — musí mít `exchangeKey` a původ
-    //                     záznamu (`source_kind` + `source_ref`, D70)
+    //                     záznamu (`source_kind` + `source_ref`, D70);
+    //                     oblasti `records` stačí původ záznamu
     //   `optional`        smí mít způsob „nepřevádí se“ (výchozí false)
     //   `requiresModules` bez těchto modulů se oblast nezobrazí; krok bez
     //                     zobrazených oblastí také ne
@@ -49,8 +68,11 @@
     //                     (`Connector\ValueReference`: `{ref: "@klíč"}` nebo
     //                     `{map, key}`) a Převést ho vyhodnotí. Odkazovaná
     //                     oblast je v kroku z `requires` (i tranzitivně),
-    //                     nebo dřív ve stejném kroku; ne oblast `settings`.
-    //                     Odkaz konektoru mimo seznam je chyba obnovy map
+    //                     nebo dřív ve stejném kroku; ne oblast `settings`
+    //                     ani `records`. Odkaz konektoru mimo seznam je
+    //                     chyba obnovy map; u oblasti `records` nález
+    //                     záznamu a vyhodnocuje se jen tvar `{map, key}`
+    //                     (`"@klíč"` je reference formátu — řeší aplikátor)
     //   `modeParameters`  `{způsob: {klíč vrstvy C: hodnota}}` — parametry,
     //                     které Převést v daném způsobu nastaví cestou
     //                     Nastavení; rozhodnutý parametr s jinou hodnotou
@@ -64,7 +86,8 @@
     //                     oba jen nad tabulkou osob —, `accounts` (strom
     //                     účtové osnovy, jen nad tabulkou účtů) a `items`
     //                     (souhrn položek podle typu, jen nad tabulkou
-    //                     položek).
+    //                     položek) a `records` (skupiny záznamů s počty
+    //                     a výsledky převodu, jen oblast `records`).
     //                     Sloupec druhu `table` je jedno z:
     //                       `{column, fallback?, optional?, label?}` — sloupec
     //                         tabulky vypsaný podle definice; `fallback` se
@@ -397,6 +420,34 @@
                         ]
                     },
                     "requiresModules": ["economy.codebooks"]
+                }
+            ]
+        },
+        {
+            // Doklady (#185 D113) — po Přípravě dokladů a Položkách. Oblast
+            // záznamů: o jednotlivém dokladu se nerozhoduje, konektor dodá
+            // pokyn výměnného formátu s odkazy na mapy a Převést ho uloží
+            // v importním módu — každý doklad ve vlastní transakci, jako
+            // úloha na pozadí. Doklad řady, která se nepřevádí, se
+            // nepřevádí také (D114).
+            "id": "documents",
+            "order": 70,
+            "name": "Documents", "name:cs": "Doklady", "name:en": "Documents",
+            "requires": ["docsPrep", "items"],
+            "areas": [
+                {
+                    "id": "documents",
+                    "name": "Documents", "name:cs": "Doklady", "name:en": "Documents",
+                    "kind": "records",
+                    "format": "shpd.docs.document.v1",
+                    "table": "docs_core_heads",
+                    "references": [
+                        "persons", "items", "accounts", "numberSeries",
+                        "vatRegistrations", "bankAccounts", "costCenters"
+                    ],
+                    "skipWhenNotConverted": ["numberSeries"],
+                    "preview": { "kind": "records" },
+                    "requiresModules": ["docs.core"]
                 }
             ]
         }

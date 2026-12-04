@@ -14,6 +14,7 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardReader;
 use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
+use Shipard\Module\Imports\Core\Connector\RecordSourceRules;
 use Shipard\Module\Imports\Core\Connector\SettingsSource;
 use Shipard\Module\Imports\Core\Maps\MapPolicy;
 use Shipard\Module\Imports\Core\Maps\MapRefresher;
@@ -114,16 +115,20 @@ final class AreaModes
 
     /**
      * Umí oblast některý otevřený zdroj převodu dodat: má pro ni mapu,
-     * u oblasti `settings` (D73) jeho konektor navrhuje parametry?
+     * u oblasti `settings` (D73) jeho konektor navrhuje parametry, u oblasti
+     * `records` (D113) dodává její záznamy?
      */
     public function hasSource(PlanArea $area): bool
     {
-        if (!$area->isSettings()) {
+        if (!$area->isSettings() && !$area->isRecords()) {
             return $this->mapsOf($area->id) !== [];
         }
         foreach ($this->registry->sources() as $source) {
-            if ((string) $source['state'] === SourceState::Open->value
-                && $this->connectors->get((string) $source['source_kind']) instanceof SettingsSource) {
+            if ((string) $source['state'] !== SourceState::Open->value) {
+                continue;
+            }
+            $connector = $this->connectors->get((string) $source['source_kind']);
+            if ($area->isSettings() ? $connector instanceof SettingsSource : ($connector !== null && RecordSourceRules::definitionOf($connector, $area->id) !== null)) {
                 return true;
             }
         }

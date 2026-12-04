@@ -279,7 +279,7 @@ class ImportOverviewTest extends ImportMapsTestCase
         // Seznam: oblasti v pořadí plánu, se způsobem, stavem a počty.
         $viewer = $this->areasViewer();
         $rows = array_map($viewer->renderRow(...), $viewer->selectRows(null, [], 0));
-        $this->assertSame(['Parametry zdroje dat', 'Fiskální roky', 'Vlastní firma', 'Parametry osnovy', 'Účty', 'Saldokonta', 'Bankovní účty', 'Střediska', 'Osoby', 'Jednotky', 'Druhy položek', 'Položky', 'Číselné řady', 'Registrace DPH'], array_column($rows, 't1'));
+        $this->assertSame(['Parametry zdroje dat', 'Fiskální roky', 'Vlastní firma', 'Parametry osnovy', 'Účty', 'Saldokonta', 'Bankovní účty', 'Střediska', 'Osoby', 'Jednotky', 'Druhy položek', 'Položky', 'Číselné řady', 'Registrace DPH', 'Doklady'], array_column($rows, 't1'));
         $this->assertSame(['Účetní rozvrh', 'Ze zdroje', 'K rozhodnutí'], array_column($rows[4]['t2'], 'text'));
         $this->assertSame('K rozhodnutí: 6 • k zápisu: 0 • nálezy: 0', $rows[4]['t3']);
         $this->assertSame(['done', 'done', 'done', 'done', 'edit', 'done', 'concept'], array_column(array_slice($rows, 0, 7), 'stateStyle'));
@@ -583,7 +583,7 @@ class ImportOverviewTest extends ImportMapsTestCase
         $this->assertSame(['Snímek', 'Přílohy', 'Tajemství', 'Konektor', 'Přenos', 'Období', 'Mapy', 'Zdroj'], array_keys($groups));
         // Zdroj bez párování v main.json se načítá ručně.
         $this->assertSame(['Druh přenosu' => 'ruční načtení (shpd-ds raw-load)'], $groups['Přenos']);
-        $this->assertSame(['15', '122'], [$groups['Snímek']['Tabulek'], $groups['Snímek']['Řádků']]);
+        $this->assertSame(['17', '143'], [$groups['Snímek']['Tabulek'], $groups['Snímek']['Řádků']]);
         $this->assertSame('Nebylo co mazat', $groups['Tajemství']['Vymazání']);
         $this->assertSame('testSystem', $groups['Konektor']['Druh zdroje']);
         // První rok názvem z konektoru, ne klíčem.

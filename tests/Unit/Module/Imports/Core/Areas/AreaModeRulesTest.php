@@ -50,6 +50,23 @@ class AreaModeRulesTest extends TestCase
         $this->assertSame([], AreaModeRules::available($settings, true, true));
     }
 
+    /** Oblast záznamů (#185 D113) plní jen zdroj — i bez konektoru, který záznamy dodává. */
+    public function testRecordsAreaIsFilledOnlyFromTheSource(): void
+    {
+        $documents = new PlanArea('documents', 'Documents', 'docs_core_heads', 'documents', kind: PlanArea::KIND_RECORDS, format: 'shpd.docs.document.v1');
+
+        foreach ([true, false] as $hasSource) {
+            $this->assertNull(AreaModeRules::violation($documents, false, AreaMode::Source, $hasSource));
+            $this->assertNull(AreaModeRules::violation($documents, false, AreaMode::Undecided, $hasSource));
+            foreach ([AreaMode::Manual, AreaMode::Standard, AreaMode::Skip] as $mode) {
+                $this->assertSame(AreaRuleException::RECORDS_FROM_SOURCE_ONLY, AreaModeRules::violation($documents, false, $mode, $hasSource), $mode->value);
+            }
+            $this->assertSame([AreaMode::Source], AreaModeRules::available($documents, false, $hasSource));
+        }
+        $this->assertSame(AreaRuleException::LOCKED, AreaModeRules::violation($documents, true, AreaMode::Source, true));
+        $this->assertSame([], AreaModeRules::available($documents, true, true));
+    }
+
     /** Výchozí data Shipardu (#185 D84) a oblast, kterou zdroj neplní (D85). */
     public function testStandardNeedsAFillAndSourceNeedsAnAreaFilledFromTheSource(): void
     {

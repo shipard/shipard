@@ -71,7 +71,7 @@ final readonly class ConversionPlan
                 }
                 $table = $area['table'] ?? null;
                 $table = is_string($table) && $table !== '' ? $table : null;
-                if ($kind === PlanArea::KIND_TABLE && $table === null) {
+                if ($kind !== PlanArea::KIND_SETTINGS && $table === null) {
                     throw new \InvalidArgumentException("Conversion plan: area '{$areaId}' has no table");
                 }
                 $areas[] = new PlanArea(
@@ -91,6 +91,8 @@ final readonly class ConversionPlan
                     modeParameters: self::modeParameters($area['modeParameters'] ?? [], $areaId),
                     preview: PlanPreview::fromArray($area['preview'] ?? null, $areaId),
                     references: self::references($area['references'] ?? [], $areaId),
+                    format: self::format($area['format'] ?? null, $areaId),
+                    skipWhenNotConverted: self::references($area['skipWhenNotConverted'] ?? [], $areaId, 'skipWhenNotConverted'),
                 );
             }
             $steps[] = new PlanStep(
@@ -350,15 +352,27 @@ final readonly class ConversionPlan
      * @return list<string>
      * @throws \InvalidArgumentException `references` není seznam neprázdných textů
      */
-    private static function references(mixed $value, string $areaId): array
+    private static function references(mixed $value, string $areaId, string $key = 'references'): array
     {
         if (!is_array($value) || !array_is_list($value)) {
-            throw new \InvalidArgumentException("Conversion plan: references of the area '{$areaId}' must be a list");
+            throw new \InvalidArgumentException("Conversion plan: {$key} of the area '{$areaId}' must be a list");
         }
         foreach ($value as $id) {
             if (!is_string($id) || $id === '') {
-                throw new \InvalidArgumentException("Conversion plan: references of the area '{$areaId}' must be non-empty strings");
+                throw new \InvalidArgumentException("Conversion plan: {$key} of the area '{$areaId}' must be non-empty strings");
             }
+        }
+        return $value;
+    }
+
+    /** @throws \InvalidArgumentException `format` není text */
+    private static function format(mixed $value, string $areaId): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        if (!is_string($value) || $value === '') {
+            throw new \InvalidArgumentException("Conversion plan: format of the area '{$areaId}' must be a non-empty string");
         }
         return $value;
     }
