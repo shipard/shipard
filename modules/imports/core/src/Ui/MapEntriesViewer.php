@@ -6,6 +6,10 @@ namespace Shipard\Module\Imports\Core\Ui;
 
 use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Viewer\Detail\DetailHeader;
+use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
+use Shipard\Module\Imports\Core\Areas\ConvertTelling;
+use Shipard\Module\Imports\Core\Areas\UnresolvedReference;
+use Shipard\Module\Imports\Core\Areas\ValueReferences;
 use Shipard\Module\Imports\Core\Connector\SourceStats;
 use Shipard\Module\Imports\Core\Maps\EntryAction;
 use Shipard\Module\Imports\Core\Maps\EntryProposer;
@@ -253,9 +257,13 @@ class MapEntriesViewer extends ImportsViewerBase
         $this->addItem($map, $this->columnLabel('source', 'Import source', MapStore::MAPS), (string) $record['source_code']);
         $this->addItem($map, $this->columnLabel('target_table', 'Target table', MapStore::MAPS), $this->tableName((string) $record['target_table']));
 
-        // Co konektor dodal pro založení v cíli: závislé záznamy po tabulkách,
-        // nebo důvod, proč záznam založit nejde (etapa 3b).
+        // Co konektor dodal pro založení v cíli: na co hodnoty odkazují (D103),
+        // závislé záznamy po tabulkách, nebo důvod, proč záznam založit nejde
+        // (etapa 3b).
         $create = [];
+        foreach ($this->referenceItems($record) as [$label, $value]) {
+            $this->addItem($create, $label, $value);
+        }
         foreach (self::json($record['create_children'] ?? null) as $table => $rows) {
             $this->addItem($create, $this->tableName((string) $table), $this->count(is_array($rows) ? count($rows) : 0));
         }
@@ -320,6 +328,65 @@ class MapEntriesViewer extends ImportsViewerBase
         }
         unset($row);
         return $rows;
+    }
+
+    /**
+     * Odkazy v hodnotách položky (`create_values`, #185 D103): sloupec
+     * a na co odkazuje — vyřešený odkaz popiskem cílového záznamu,
+     * nevyřešený důvodem, „založit“ odkazované položky bez řádku klíčem
+     * s dovětkem „(založí se)“. Vyhodnocuje je táž služba jako plán převodu,
+     * tady bez ohledu na rozhodnutí položky.
+     *
+     * @param array<string, mixed> $record
+     * @return list<array{0: string, 1: string}> název sloupce a cíl
+     */
+    private function referenceItems(array $record): array
+    {
+        $values = self::json($record['create_values'] ?? null);
+        $table = (string) $record['target_table'];
+        $known = [];
+        foreach (($this->tables[$table] ?? null)?->columns ?? [] as $column) {
+            $known[$column->id] = true;
+        }
+        // Sloupec, který tabulka ve zdroji dat nemá, převod vynechává.
+        $references = array_intersect_key(ValueReferences::referencesIn($values), $known);
+        if ($references === []) {
+            return [];
+        }
+        $service = new ValueReferences($this->db, $this->tables, (new AreaDiffReader($this->db, $this->tables, $this->config))->archivedStates(...));
+        $sourceKey = (string) $record['source_key'];
+        [$resolved, $unresolved] = $service->resolve(
+            [['source_key' => $sourceKey, 'create_values' => array_intersect_key($values, $known), 'create_children' => null]],
+            $table,
+            [],
+            (int) $record['source_id'],
+            (string) $record['source_kind'],
+            onlyApprovedCreates: false,
+        );
+        $open = [];
+        foreach ($unresolved[$sourceKey]['values'] ?? [] as $reference) {
+            $open[$reference->column] = $reference;
+        }
+        $tables = $service->referenceColumns($table);
+        $language = $this->language ?? 'en';
+
+        $items = [];
+        foreach ($references as $column => $reference) {
+            $problem = $open[$column] ?? null;
+            if ($problem !== null) {
+                $target = $problem->reason === UnresolvedReference::NOT_CREATED
+                    ? $this->text('target.willBeCreated', '{target} (will be created)', ['target' => (string) $reference->key])
+                    : ConvertTelling::unresolvedReason($this->config, $problem, $this->plan(), $this->tables);
+            } else {
+                $id = (int) ($resolved[0]['create_values'][$column] ?? 0);
+                $key = $service->keyOf($tables[$column] ?? '', $id);
+                $target = $key === null
+                    ? $reference->describe()
+                    : ($this->targets()->labels($tables[$column], ['@' . $key], $language)['@' . $key] ?? $key);
+            }
+            $items[] = [ConvertTelling::columnName($this->tables, $table, $column), $target];
+        }
+        return $items;
     }
 
     /** @return array<mixed> sloupec JSON položky jako pole (prázdné, když hodnotu nemá) */

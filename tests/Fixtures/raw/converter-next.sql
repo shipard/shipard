@@ -18,9 +18,11 @@
 --                   {p}B  používané od roku 2023
 --                   {p}C  používané jen v roce 2022
 --                   {p}E  nové, používané v roce 2024
--- Bankovní účty:    {p}X  používaný ve všech letech
---                   {p}Y  používaný od roku 2023
---                   {p}Z  používaný jen v roce 2022
+-- Bankovní účty:    {p}X  používaný ve všech letech; bez měny, čísla i účtu
+--                           v účetnictví — cíl ho založit odmítne
+--                   {p}Y  používaný od roku 2023; měna, IBAN (vymyšlený,
+--                           platný kontrolní součet) a účet 221{p}
+--                   {p}Z  používaný jen v roce 2022; účet 799{p}, bez měny
 -- Účty a deník:    501{p}  používaný v letech 2022 a 2023 a nově 2024
 --                   518{p}  používaný od roku 2023
 --                   321{p}  používaný ve všech letech
@@ -127,12 +129,15 @@ CREATE TABLE `bank_accounts` (
     `id` int NOT NULL,
     `code` varchar(20) NOT NULL,
     `name` varchar(80) NOT NULL,
+    `currency` varchar(3) NULL,
+    `iban` varchar(34) NULL,
+    `account` varchar(20) NULL,
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 INSERT INTO `bank_accounts` VALUES
-    (1,'{p}X','Hlavní účet'),
-    (2,'{p}Y','Spořicí účet'),
-    (3,'{p}Z','Zrušený účet');
+    (1,'{p}X','Hlavní účet',NULL,NULL,NULL),
+    (2,'{p}Y','Spořicí účet','czk','CZ6508000000192000145399','221{p}'),
+    (3,'{p}Z','Zrušený účet',NULL,NULL,'799{p}');
 
 DROP TABLE IF EXISTS `docs`;
 CREATE TABLE `docs` (

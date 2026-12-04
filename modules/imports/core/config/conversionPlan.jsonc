@@ -227,6 +227,8 @@
                     "id": "bankAccounts",
                     "name": "Bank accounts", "name:cs": "Bankovní účty", "name:en": "Bank accounts",
                     "table": "economy_codebooks_bank_accounts",
+                    // Účet v účetnictví bere bankovní účet z mapy účtů (#185 D107).
+                    "references": ["accounts"],
                     "preview": {
                         "kind": "table",
                         "viewer": "economy.codebooks.bankAccounts",

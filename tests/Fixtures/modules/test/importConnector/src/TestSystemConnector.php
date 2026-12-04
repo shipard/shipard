@@ -48,7 +48,9 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
  * - `costCenters` — smí zakládat a „založit“ i navrhuje; je volitelná
  *   (dimenze, kterou jde v úvodním nastavení vypnout),
  * - `bankAccounts` — smí zakládat, ale nenavrhuje to (hodnota bez shody
- *   zůstane nezmapovaná),
+ *   zůstane nezmapovaná). Účet v účetnictví posílá odkazem na položku mapy
+ *   účtů (#185 D102, D107) — jen u bankovního účtu, který ho ve zdroji má;
+ *   měnu a IBAN, bez kterých cíl účet nezaloží, má ve zdroji jen jeden,
  * - `accounts` — účty deníku; smí zakládat a „založit“ navrhuje. Je to mapa
  *   převodního můstku účtů ({@see AccountTurnoverSource}).
  *
@@ -301,16 +303,17 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
             yield from $this->vatRegistrationValues($raw, $period);
             return;
         }
-        [$table, $docColumn] = match ($mapId) {
-            self::MAP_COST_CENTERS => ['cost_centers', 'cost_center'],
-            self::MAP_BANK_ACCOUNTS => ['bank_accounts', 'bank_account'],
+        // Bankovní účet nese navíc měnu, IBAN a číslo účtu v účetnictví; střediska ty sloupce nemají.
+        [$table, $docColumn, $extra] = match ($mapId) {
+            self::MAP_COST_CENTERS => ['cost_centers', 'cost_center', 'NULL AS `currency`, NULL AS `iban`, NULL AS `account`'],
+            self::MAP_BANK_ACCOUNTS => ['bank_accounts', 'bank_account', 'MAX(c.`currency`) AS `currency`, MAX(c.`iban`) AS `iban`, MAX(c.`account`) AS `account`'],
             default => throw new \InvalidArgumentException("Unknown map '{$mapId}'"),
         };
         $from = $period->fromOrMin();
         $to = $period->to;
 
         $rows = $raw->connection()->query(
-            'SELECT c.[code], c.[name],'
+            'SELECT c.[code], c.[name], %sql,'
             . ' COUNT(d.[id]) AS [count_total],'
             . ' COALESCE(SUM(d.[doc_date] BETWEEN %s AND %s), 0) AS [count_period],'
             . ' SUM(IF(d.[doc_date] BETWEEN %s AND %s, d.[amount], NULL)) AS [amount_period],'
@@ -319,13 +322,23 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
             . ' MAX(d.[doc_date]) AS [last_use_total]'
             . ' FROM %n c LEFT JOIN [docs] d ON d.%n = c.[id]'
             . ' GROUP BY c.[id], c.[code], c.[name] ORDER BY c.[code]',
-            $from, $to, $from, $to, $from, $to, $from, $to,
+            $extra, $from, $to, $from, $to, $from, $to, $from, $to,
             $table, $docColumn,
         )->fetchAll();
 
         foreach ($rows as $row) {
             $code = (string) $row['code'];
             $name = (string) $row['name'];
+            $createValues = ['code' => $code, 'name' => $name];
+            foreach (['currency', 'iban'] as $column) {
+                if ($row[$column] !== null) {
+                    $createValues[$column] = (string) $row[$column];
+                }
+            }
+            if ($row['account'] !== null) {
+                // Id účtu v cíli zná až převodník — konektor posílá odkaz na položku mapy účtů.
+                $createValues['accounting_account'] = ['map' => self::MAP_ACCOUNTS, 'key' => (string) $row['account']];
+            }
             yield new SourceValue(
                 key: $code,
                 label: $code . ' — ' . $name,
@@ -338,7 +351,7 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
                     lastUseTotal: self::date($row['last_use_total']),
                 ),
                 sameCodeCandidate: $code,
-                createValues: ['code' => $code, 'name' => $name],
+                createValues: $createValues,
             );
         }
     }

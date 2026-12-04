@@ -214,14 +214,18 @@ class RestartJobTest extends ImportMapsTestCase
     /**
      * Plán převedený a zamčený až po účty a střediska: roky ručně, účty
      * a střediska ze zdroje podle návrhů, bankovní účty ručně.
+     *
+     * @param string|null $bankAccount bankovní účet, který se založí ze zdroje
+     *                                 (ostatní se nepřevádějí); `null` = oblast ručně
      */
-    private function convertedAndLocked(): void
+    private function convertedAndLocked(?string $bankAccount = null): void
     {
         $areas = new AreaStore($this->db);
         $areas->ensure(ConversionPlan::fromConfig($this->runtime));
         $this->db->updateWhere(RawRegistry::SOURCES, ['first_fiscal_year' => '2023', 'convert_from' => '2023-01-01'], '[id] = %i', $this->sourceId);
         $modes = $this->areaModes();
-        foreach (['fiscalYears' => AreaMode::Manual, self::ACC => AreaMode::Source, self::CC => AreaMode::Source, self::BA => AreaMode::Manual] as $areaId => $mode) {
+        $bankMode = $bankAccount === null ? AreaMode::Manual : AreaMode::Source;
+        foreach (['fiscalYears' => AreaMode::Manual, self::ACC => AreaMode::Source, self::CC => AreaMode::Source, self::BA => $bankMode] as $areaId => $mode) {
             $modes->change($areaId, $mode, self::USER);
         }
         $this->refresher()->refresh($this->code);
@@ -231,6 +235,16 @@ class RestartJobTest extends ImportMapsTestCase
             foreach ($this->entries($mapId) as $entry) {
                 if ((string) $entry['state'] === 'proposed') {
                     $decisions->approve($entry, $map, self::USER);
+                }
+            }
+        }
+        if ($bankAccount !== null) {
+            // Hodnoty k založení — i odkaz na účet v účetnictví — jsou od konektoru.
+            foreach ($this->entries(self::BA) as $letter => $entry) {
+                if ((string) $letter === $bankAccount) {
+                    $this->store->updateEntry((int) $entry['id'], ['state' => 'approved', 'action' => 'create']);
+                } else {
+                    $decisions->skip($entry, self::USER);
                 }
             }
         }
@@ -430,6 +444,40 @@ class RestartJobTest extends ImportMapsTestCase
         $this->assertStringContainsString('and converts the areas filled from the source again', $display);
         $this->assertStringContainsString('Converting the areas of source', $display);
         $this->assertSame([4, 2], $this->convertedCounts());
+        $this->assertTrue($this->converter()->status($this->sourceRow($this->code))->isDone());
+    }
+
+    /**
+     * Bankovní účet nese účet v účetnictví odkazem do mapy účtů (#185 D102,
+     * D107): po Začít znovu vznikne znovu i s id nově založeného účtu —
+     * v rozhodnutích žádné id není.
+     */
+    public function testRestartRebuildsTheBankAccountWithItsAccountingAccount(): void
+    {
+        $this->loadSnapshot();
+        $this->convertedAndLocked(bankAccount: 'Y');
+        $linked = fn (): array => [
+            (int) $this->db->fetchSingle('SELECT [id] FROM %n WHERE [number] = %s AND [source_kind] IS NOT NULL', self::ACCOUNTS, $this->account('221')),
+            (int) $this->db->fetchSingle('SELECT [accounting_account] FROM %n WHERE [code] = %s AND [source_kind] IS NOT NULL', self::BANK_ACCOUNTS, $this->prefix . 'Y'),
+        ];
+        [$account, $ofBankAccount] = $linked();
+        $this->assertGreaterThan(0, $account);
+        $this->assertSame($account, $ofBankAccount);
+
+        // Reset cíl smaže; rozhodnutí, způsoby a zámky zůstávají.
+        $this->dropConverted();
+        $this->db->deleteWhere(self::BANK_ACCOUNTS, '[source_kind] = %s AND [source_ref] LIKE %s', 'import.testSystem', $this->prefix . '%');
+        $this->assertSame([0, 0], $linked());
+
+        $config = $this->config();
+        [$exit, $display] = $this->restart($this->command($config));
+        $this->assertSame(Command::SUCCESS, $exit, $display);
+        $job = $this->jobs($config)->lastOf($this->sourceId);
+        $this->assertSame([Job::STATE_DONE, Job::PHASE_CONVERT], [$job?->state, $job?->phase]);
+        $this->assertStringContainsString('bankAccounts: created 1, updated 0, archived 0, restored 0, findings 0', (string) $job->message);
+        [$rebuilt, $ofBankAccount] = $linked();
+        $this->assertGreaterThan($account, $rebuilt);
+        $this->assertSame($rebuilt, $ofBankAccount);
         $this->assertTrue($this->converter()->status($this->sourceRow($this->code))->isDone());
     }
 

@@ -67,7 +67,7 @@ class AreaConverterTest extends ImportMapsTestCase
         return new AreaConverter($this->db, $this->documents, $this->config, $this->dsConfig, $this->tables, $plan ?? $this->plan(), $this->connectors());
     }
 
-    /** Bankovní účet k založení — konektor testu měnu ani číslo nedává, dokument cíle je chce. */
+    /** Bankovní účet k založení — měnu a číslo dává konektor testu jen účtu Y, dokument cíle je chce. */
     private function decideBankAccount(string $letter): void
     {
         $this->decide(self::BA, $letter, ['action' => 'create', 'create_values' => [
@@ -368,7 +368,8 @@ class AreaConverterTest extends ImportMapsTestCase
         $this->fromSource(self::ACC, self::CC, self::BA);
         $this->approveProposals(self::ACC);
         $this->approveProposals(self::CC);
-        // Bankovní účty konektor testu nedává s měnou — dokument cíle je odmítne.
+        // Účet X konektor testu nedává s měnou — dokument cíle ho odmítne
+        // a oblast se vrátí celá, i s účtem Y, který založit jde.
         $this->decide(self::BA, 'X', ['action' => 'create']);
         $this->decide(self::BA, 'Y', ['action' => 'create']);
         $converter = $this->converter();
@@ -397,7 +398,7 @@ class AreaConverterTest extends ImportMapsTestCase
         $this->assertSame([self::ACC, self::BA, self::CC], array_map(static fn (AreaConvertResult $r): string => $r->area->id, $results));
         [$chart, $bank, $centers] = $results;
         $this->assertSame([true, true, 0], [$chart->written, $chart->locked, $chart->operations()]);
-        $this->assertSame([false, ['failed X', 'failed Y']], [$bank->written, $this->findings($bank)]);
+        $this->assertSame([false, ['failed X']], [$bank->written, $this->findings($bank)]);
         $this->assertStringContainsString('currency', $bank->findings[0]->message);
         $this->assertSame([], $this->rows(self::BANK_ACCOUNTS));
         $this->assertNull($this->area(self::BA)['converted_at']);
