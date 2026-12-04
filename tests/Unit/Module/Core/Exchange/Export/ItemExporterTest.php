@@ -85,6 +85,36 @@ class ItemExporterTest extends TestCase
         $this->assertSame([], $issues, 'exported canonical must validate against the items schema');
     }
 
+    public function testCustomKindIsExportedWithItsCode(): void
+    {
+        // Kód druhu = přirozený klíč `code` (#185 D108): vlastní druh ho nese
+        // taky, dřív šel do exportu jen systémový kód.
+        $row = $this->itemRow();
+        $row['kind_code'] = 'konzultace-it';
+        $row['kind_name'] = 'Konzultace IT';
+
+        $kind = (new ItemExporter($this->db()))->exportItem($row)->data['kind'];
+        $this->assertSame(['code' => 'konzultace-it', 'name' => 'Konzultace IT', 'itemType' => 0], $kind);
+    }
+
+    public function testKindCodeIsReadFromTheCodeOfTheKind(): void
+    {
+        $db = $this->createMock(Connection::class);
+        $db->method('fetch')->willReturn(null);
+        $db->expects($this->atLeastOnce())->method('fetchAll')->willReturnCallback(function (string $sql) {
+            if (str_contains($sql, 'FROM [economy_items] AS [i]')) {
+                // Systémový druh bez kódu (před doplněním při ds-upgrade) dá systémový kód.
+                $this->assertStringContainsString(
+                    "COALESCE(NULLIF([k.code], ''), [k.system_code]) AS [kind_code]",
+                    $sql,
+                );
+            }
+            return [];
+        });
+
+        $this->assertSame([], (new ItemExporter($db))->exportAll());
+    }
+
     public function testUnitFallsBackToShortcutAndPcs(): void
     {
         $row = $this->itemRow();

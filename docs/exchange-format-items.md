@@ -101,7 +101,7 @@ Zbytek pojmosloví (Canonical, Schema, Resolve, Apply, Lineage) viz
   // Druh — applier mapuje přes KindResolver na economy_items_kinds.id (viz §5).
   // Alespoň jeden ze tří hintů (code / name / itemType) musí být vyplněný.
   "kind": {
-    "code":     "service",                // match na economy_items_kinds.system_code
+    "code":     "service",                // kód druhu: match na economy_items_kinds.code, pak system_code
     "name":     "Konzultace IT",          // match na economy_items_kinds.name
     "itemType": 0                         // 0=Služba | 1=Zásoba | 2=Účetní | 3=Ostatní
                                           //   slouží i jako fallback (viz §5)
@@ -256,7 +256,8 @@ nese pouze trojici `(person, item, supplier_code)` + `supplier_name` (audit)
 
 ```jsonc
 "kind": {
-  "code":     "service",       // optional: match na economy_items_kinds.system_code
+  "code":     "service",       // optional: kód druhu — match na economy_items_kinds.code,
+                               //   pak na system_code
   "name":     "Konzultace IT", // optional: match na economy_items_kinds.name
   "itemType": 0                // 0=Služba | 1=Zásoba | 2=Účetní | 3=Ostatní
                                //   slouží jako fallback + jako item_type
@@ -267,53 +268,63 @@ nese pouze trojici `(person, item, supplier_code)` + `supplier_name` (audit)
 Validace: alespoň jeden ze tří klíčů musí být vyplněn (PHP `ItemValidator`
 vrací `error` issue `kind_required`). Schema povoluje všechny tři optional.
 
-**Kód druhu × `kind.code`** (#185 D105). Druh položky má vlastní sloupec
-`code` — přirozený klíč záznamu (`exchangeKey` tabulky
+**Kód druhu × `kind.code`** (#185 D105, D108). Druh položky má vlastní
+sloupec `code` — přirozený klíč záznamu (`exchangeKey` tabulky
 `economy_items_kinds`, unikátní; systémový druh ho má rovný
 `system_code`, ostatní ho dostanou z názvu, `ItemKindCodeGenerator`).
-`KindResolver` se tím **nemění**: `kind.code` formátu položky dál hledá
-jen v `system_code` a nový druh zakládá z `kind.name` — kód mu doplní
-`ItemKindDocument`. Podle kódu druh hledá `ReferenceResolver`
-(`"@konzultace-it"`) — dnes převodník importu; hledání druhu podle kódu
-ve formátu položky případně později.
+`kind.code` formátu položky je **tento kód**: `KindResolver` ho hledá
+nejdřív v `code` a teprve pak v `system_code` (zpětná kompatibilita —
+u systémového druhu jsou stejné) a `ItemExporter` vypisuje `code` druhu,
+tedy i kód vlastního druhu. Zdroj dat nemusí systémové druhy mít vůbec
+(druhy převedené ze zdroje — provisioner zakládá systémový druh jen typu
+bez druhu, `modules/economy/items/tables/economy_items_kinds.md`); formát
+proto na `system_code` nikde nespoléhá. Mimo formát položky druh podle
+kódu hledá `ReferenceResolver` (`"@konzultace-it"`) — převodník importu.
 
 ### 5.1 KindResolver — pořadí strategií
 
 Všechny SQL probes filtrují `docState IN (10, 40, 80)` (aktivní stavy).
 První hit vyhrává.
 
-1. **`kind.code` exact match** v `economy_items_kinds.system_code` (unique).
-   → `matched`, `matchedBy: "system_code"`.
+1. **`kind.code` exact match** — nejdřív v `economy_items_kinds.code`
+   (přirozený klíč druhu, unique) → `matched`, `matchedBy: "code"`; pak
+   v `system_code` (unique) → `matched`, `matchedBy: "system_code"`.
+   Systémový druh nese obě hodnoty stejné a hlásí `"code"`. Jeden dotaz
+   bez filtru stavu — živý držitel je shoda, držitel v archivu nebo v koši
+   shoda není, ale kód blokuje (viz bod 3).
 2. **`kind.name` exact match** v `economy_items_kinds.name`.
    - 1 match → `matched`, `matchedBy: "name"`.
    - Víc match → `ambiguous` se seznamem kandidátů (klient vyřeší `userAction: "useExisting:<id>"`).
 3. **`kind.name` vyplněný, žádný match** → `canCreate` s payloadem pro
-   `economy_items_kinds` insert. Nový kind dostane `name` z payloadu
-   a `item_type` z `kind.itemType ?? 3` (Ostatní jako safe default).
+   `economy_items_kinds` insert. Nový kind dostane `name` z payloadu,
+   `item_type` z `kind.itemType ?? 3` (Ostatní jako safe default)
+   a **`code` z `kind.code`**, když ho payload uvádí, má platný tvar
+   (`RecordCode`, nejvýš 25 znaků) a nedrží ho žádný druh v jakémkoli
+   stavu — export a seed vlastního druhu tak kód zachovají. Jinak kód
+   doplní `ItemKindDocument` z názvu.
    **canCreate vyhraje před itemTypeFallback** — explicit `kind.name` je
-   silnější signál než systémový pre-seeded druh. Klient pojmenoval
+   silnější signál než výchozí druh typu. Klient pojmenoval
    konkrétní druh; raději ho vytvoříme, než tiše vrátíme generic
    fallback.
 4. **Fallback per `kind.itemType`** — pouze pokud `kind.name` chybí.
-   Applier vyhledá systémový druh seedovaný `ItemKindsProvisioner` podle
-   mapování:
+   Applier vezme **výchozí druh typu položky**
+   (`ItemKinds::defaultFor()` v `economy.items`, #185 D108 — totéž místo
+   používají účetní položky a formulář položky):
 
-   | `itemType` | `system_code` |
-   |---|---|
-   | `0` | `service` |
-   | `1` | `stock` |
-   | `2` | `accounting` |
-   | `3` | `other` |
+   1. živý systémový druh typu — řádek typu se `system_code`, který typu
+      přiřazuje seed (`0` → `service`, `1` → `stock`, `2` → `accounting`,
+      `3` → `other`),
+   2. jinak živý druh typu s nejnižším id (zdroj dat s druhy na míru),
+   3. jinak nic → bod 5.
 
    → `matched`, `matchedBy: "itemTypeFallback"`. Emit warning
    `kind_inferred_from_itemType` do `_resolve.issues` (viz §5.3).
-5. **Žádný hint** — `notFound`, applier reject s `kind_unresolved`
-   (`422 validation_failed`).
+5. **Žádný hint** nebo typ bez živého druhu — `notFound`, applier reject
+   s `kind_unresolved` (`422 validation_failed`).
 
-> **Drift hlídání systémových kindů.** Fallback tabulka je PHP konstanta
-> v `KindResolver` (`FALLBACK_KIND_BY_ITEM_TYPE`), ne lookup do cfgItem.
-> Pokud `ItemKindsProvisioner` v budoucnu změní `system_code` naming,
-> KindResolver pojede stejnou tabulku — žádný drift, applier explode.
+> **Mapování typ → systémový kód je v seedu** (`itemKindsSeed.jsonc`,
+> čte `ItemKindsSeed`), ne v konstantě `KindResolver`. Živé stavy druhu
+> jsou jednou v `ItemKinds::LIVE_STATES`.
 
 ### 5.2 Side-create kind v apply pipeline
 
@@ -322,8 +333,9 @@ nastaví `"create"`:
 
 - ItemApplier vytvoří nový `economy_items_kinds` row přes `ItemKindDocument::saveDocument`
   s `name`, `item_type` (`kind.itemType ?? 3`), `docState = 40`,
-  `docStateMain = 2`. Žádný `system_code` (NULL — systémové druhy jsou
-  vyhrazeny pro Provisioner).
+  `docStateMain = 2` a s kódem z `kind.code`, je-li volný (§5.1 bod 3).
+  Žádný `system_code` (NULL — systémové druhy jsou vyhrazeny pro
+  Provisioner).
 - Resulting `kindId` se propíše do header insert/update.
 
 Pokud `userAction` zůstane `null`, apply selže s `422 validation_failed`
@@ -333,7 +345,9 @@ Side-create kind probíhá v rámci stejné transakce jako save itemu (viz §10)
 
 ### 5.3 Warning `kind_inferred_from_itemType`
 
-Když KindResolver matchne přes itemType fallback, applier emit warning
+Když KindResolver matchne přes itemType fallback (výchozí druh typu
+položky — systémový, nebo ve zdroji dat s druhy na míru první živý druh
+typu), applier emit warning
 issue do `_resolve.issues`:
 
 ```jsonc
@@ -341,7 +355,7 @@ issue do `_resolve.issues`:
   "severity": "warning",
   "path":     "kind",
   "code":     "kind_inferred_from_itemType",
-  "message":  "Druh nedohledán podle code/name; použit systémový druh 'service' (itemType=0)."
+  "message":  "Druh nedohledán podle code/name; použit výchozí druh typu položky podle itemType."
 }
 ```
 
@@ -573,7 +587,7 @@ v praxi tyto statusy:
   "kind": {
     "status":     "matched",
     "kindId":     5,
-    "matchedBy":  "system_code",           // system_code | name | itemTypeFallback
+    "matchedBy":  "code",                  // code | system_code | name | itemTypeFallback
     "userAction": null                     // pro canCreate: null | "create"
   },
 
@@ -610,7 +624,7 @@ v praxi tyto statusy:
       "severity": "warning",
       "path":     "kind",
       "code":     "kind_inferred_from_itemType",
-      "message":  "Druh nedohledán podle code/name; použit systémový druh 'service' (itemType=0)."
+      "message":  "Druh nedohledán podle code/name; použit výchozí druh typu položky podle itemType."
     },
     {
       "severity": "warning",
@@ -900,8 +914,9 @@ v rámci řádku faktury. Fáze 1 **nesahá do této code path**:
 
 - `ItemResolver` zůstává beze změny (současný `buildCreatePayload` vrací
   payload bez `item_kind` / `unit` — DocumentApplier si tyto defaulty
-  doplňuje sám: `item_kind` = systémový druh `service` přes `system_code`,
-  `unit` = resolved `row.unit` nebo `pcs`).
+  doplňuje sám: `item_kind` = první živý druh
+  (`PendingRecords::defaultItemKind()`), `unit` = resolved `row.unit`
+  nebo `pcs`).
 - ItemApplier (Fáze 1) si default `item_kind` a `unit` doplní sám přes
   KindResolver / UnitResolver — žádná code sharing s doc flow ohledně
   defaultů.

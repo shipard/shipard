@@ -12,19 +12,33 @@ use Shipard\Module\Core\Exchange\Resolve\ResolveStatus;
 
 class KindResolverTest extends TestCase
 {
-    // ── Strategy 1 — system_code ───────────────────────────────────────────
+    // ── Strategy 1 — code, then system_code (#185 D108) ───────────────────
 
-    public function testSystemCodeMatchWins(): void
+    /**
+     * Druhy, které kód drží — odpověď jediného dotazu strategie 1.
+     *
+     * @param list<array{id: int, code: ?string, docState: int}> $holders
+     */
+    private function dbWithCodeHolders(string $expectedCode, array $holders): Connection&\PHPUnit\Framework\MockObject\MockObject
     {
         $db = $this->createMock(Connection::class);
-        $db->expects($this->once())
-            ->method('fetch')
-            ->with(
-                $this->stringContains('system_code'),
-                'service',
-                10, 40, 80,
-            )
-            ->willReturn(new Row(['id' => 5]));
+        $db->expects($this->never())->method('fetch');
+        $db->method('fetchAll')->willReturnCallback(
+            function (string $sql, mixed ...$params) use ($expectedCode, $holders): array {
+                if (!str_contains($sql, '[code] = %s OR [system_code] = %s')) {
+                    return []; // strategie 2 — název
+                }
+                $this->assertSame([$expectedCode, $expectedCode], $params);
+                $this->assertStringNotContainsString('docState] IN', $sql, 'kód drží i druh v archivu a v koši');
+                return array_map(static fn (array $row): Row => new Row($row), $holders);
+            },
+        );
+        return $db;
+    }
+
+    public function testCodeOfASystemKindMatchesByCode(): void
+    {
+        $db = $this->dbWithCodeHolders('service', [['id' => 5, 'code' => 'service', 'docState' => 40]]);
 
         $r = (new KindResolver($db))->resolve([
             'code' => 'service',
@@ -34,17 +48,68 @@ class KindResolverTest extends TestCase
 
         $this->assertSame(ResolveStatus::Matched, $r->status);
         $this->assertSame(5, $r->matchedId);
+        $this->assertSame('code', $r->matchedBy);
+    }
+
+    public function testCodeOfACustomKindMatches(): void
+    {
+        // Vlastní druh nemá systémový kód — najde se podle přirozeného klíče.
+        $db = $this->dbWithCodeHolders('konzultace-it', [['id' => 14, 'code' => 'Konzultace-IT', 'docState' => 10]]);
+
+        $r = (new KindResolver($db))->resolve(['code' => 'konzultace-it']);
+
+        $this->assertSame(ResolveStatus::Matched, $r->status);
+        $this->assertSame(14, $r->matchedId);
+        $this->assertSame('code', $r->matchedBy);
+    }
+
+    public function testSystemCodeStillMatchesAKindWithAnotherCode(): void
+    {
+        // Zpětná kompatibilita: systémový druh, který kód (ještě) nemá.
+        $db = $this->dbWithCodeHolders('stock', [['id' => 6, 'code' => null, 'docState' => 40]]);
+
+        $r = (new KindResolver($db))->resolve(['code' => 'stock']);
+
+        $this->assertSame(6, $r->matchedId);
         $this->assertSame('system_code', $r->matchedBy);
     }
 
-    public function testSystemCodeMissFallsThroughToName(): void
+    public function testMatchInCodeWinsOverMatchInSystemCode(): void
+    {
+        $db = $this->dbWithCodeHolders('stock', [
+            ['id' => 6, 'code' => null, 'docState' => 40],     // system_code = stock
+            ['id' => 9, 'code' => 'stock', 'docState' => 40],  // code = stock
+        ]);
+
+        $r = (new KindResolver($db))->resolve(['code' => 'stock']);
+
+        $this->assertSame(9, $r->matchedId);
+        $this->assertSame('code', $r->matchedBy);
+    }
+
+    public function testDeletedOrArchivedKindIsNotMatchedByCode(): void
+    {
+        foreach ([90, 70] as $docState) {
+            $db = $this->dbWithCodeHolders('service', [['id' => 5, 'code' => 'service', 'docState' => $docState]]);
+
+            $this->assertSame(
+                ResolveStatus::NotFound,
+                (new KindResolver($db))->resolve(['code' => 'service'])->status,
+                "docState {$docState}",
+            );
+        }
+    }
+
+    public function testCodeMissFallsThroughToName(): void
     {
         $db = $this->createMock(Connection::class);
-        // Strategy 1 (system_code) uses fetch; strategy 2 (name) uses fetchAll.
-        $db->expects($this->once())->method('fetch')->willReturn(null);
-        $db->expects($this->once())
+        // Strategie 1 i 2 čtou přes fetchAll: kód nikdo nedrží, název sedí.
+        $db->expects($this->exactly(2))
             ->method('fetchAll')
-            ->willReturn([new Row(['id' => 7, 'name' => 'Konzultace', 'item_type' => 0, 'system_code' => null])]);
+            ->willReturnOnConsecutiveCalls(
+                [],
+                [new Row(['id' => 7, 'name' => 'Konzultace', 'item_type' => 0, 'system_code' => null])],
+            );
 
         $r = (new KindResolver($db))->resolve([
             'code' => 'nonexistent',
@@ -54,6 +119,39 @@ class KindResolverTest extends TestCase
         $this->assertSame(ResolveStatus::Matched, $r->status);
         $this->assertSame(7, $r->matchedId);
         $this->assertSame('name', $r->matchedBy);
+    }
+
+    // ── Strategy 3 — canCreate nese volný kód ─────────────────────────────
+
+    public function testNewKindTakesTheFreeCodeOfThePayload(): void
+    {
+        $db = $this->dbWithCodeHolders('konzultace-it', []);
+
+        $r = (new KindResolver($db))->resolve(['code' => 'konzultace-it', 'name' => 'Konzultace IT', 'itemType' => 0]);
+
+        $this->assertSame(ResolveStatus::CanCreate, $r->status);
+        $this->assertSame('konzultace-it', $r->createPayload['code']);
+        $this->assertSame('Konzultace IT', $r->createPayload['name']);
+    }
+
+    public function testNewKindLeavesATakenOrMalformedCodeToTheGenerator(): void
+    {
+        // Kód drží druh v koši — unikátní index by druhý řádek nedovolil.
+        $taken = $this->dbWithCodeHolders('sluzby', [['id' => 3, 'code' => 'sluzby', 'docState' => 90]]);
+        $r = (new KindResolver($taken))->resolve(['code' => 'sluzby', 'name' => 'Služby']);
+        $this->assertSame(ResolveStatus::CanCreate, $r->status);
+        $this->assertArrayNotHasKey('code', $r->createPayload);
+
+        foreach (['má mezeru', '@zavináč', str_repeat('x', 26)] as $code) {
+            $r = (new KindResolver($this->dbWithCodeHolders($code, [])))->resolve(['code' => $code, 'name' => 'Služby']);
+            $this->assertSame(ResolveStatus::CanCreate, $r->status);
+            $this->assertArrayNotHasKey('code', $r->createPayload, $code);
+        }
+
+        // Bez kódu v payloadu se na držitele neptá a kód neposílá.
+        $db = $this->createMock(Connection::class);
+        $db->expects($this->once())->method('fetchAll')->willReturn([]);
+        $this->assertArrayNotHasKey('code', (new KindResolver($db))->resolve(['name' => 'Služby'])->createPayload);
     }
 
     // ── Strategy 2 — name ─────────────────────────────────────────────────
@@ -162,11 +260,11 @@ class KindResolverTest extends TestCase
     public function testNameMissYieldsCanCreateBeforeItemTypeFallback(): void
     {
         $db = $this->createMock(Connection::class);
-        // Only strategy 1 (system_code='svc-typo') probe runs and misses.
-        // No fallback probe — strategy 3 (canCreate from name) wins because
-        // the caller's explicit name is a stronger signal than itemType.
-        $db->expects($this->once())->method('fetch')->willReturn(null);
-        $db->method('fetchAll')->willReturn([]); // strategy 2 miss
+        // Strategie 1 (kód 'svc-typo') i 2 (název) minou. Na výchozí druh
+        // typu se neptá — strategie 3 (canCreate z názvu) vyhrává, výslovný
+        // název je silnější signál než itemType.
+        $db->expects($this->never())->method('fetchSingle');
+        $db->method('fetchAll')->willReturn([]);
 
         $r = (new KindResolver($db))->resolve([
             'code'     => 'svc-typo',
@@ -289,20 +387,4 @@ class KindResolverTest extends TestCase
     }
 
     // ── docState filter ──────────────────────────────────────────────────
-
-    public function testFiltersArchivedAndDeletedKinds(): void
-    {
-        $db = $this->createMock(Connection::class);
-        $db->expects($this->once())
-            ->method('fetch')
-            ->with(
-                $this->stringContains('docState'),
-                'service',
-                10, 40, 80,
-            )
-            ->willReturn(new Row(['id' => 5]));
-
-        (new KindResolver($db))->resolve(['code' => 'service']);
-        // Assertion is in the mock expectation — docState IN (10,40,80) only.
-    }
 }

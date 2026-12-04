@@ -13,7 +13,8 @@ use Shipard\Module\Core\Exchange\Dataset\ValueNormalizer as V;
  * `economy_items` (+ druh, jednotka, dodavatelské kódy) → `shpd.items.item.v1`.
  * Zrcadlo `ItemApplier::transformHeaderForCreate` a `saveSupplierCodes`.
  *
- * Druh se referencuje `system_code` (fallback název), jednotka
+ * Druh se referencuje svým kódem `code` (přirozený klíč druhu, #185 D105,
+ * D108 — u systémového druhu rovný `system_code`; fallback název), jednotka
  * `system_code` → `shortcut` → název (pořadí probe v `UnitResolver`),
  * dodavatel identifikátory osoby. `accountingAccount` (číslo účtu) a
  * `contentTags` jsou rozšíření formátu z fáze 1 datasetů — bez účtu
@@ -81,7 +82,7 @@ final class ItemExporter implements RecordExporter
         $join = $this->hasAccounting()
             ? ' LEFT JOIN [economy_accounting_accounts] AS [a] ON [a.id] = [i.accounting_account]'
             : '';
-        return 'SELECT [i.*], [k.system_code] AS [kind_code], [k.name] AS [kind_name], [k.item_type] AS [kind_item_type],'
+        return 'SELECT [i.*], COALESCE(NULLIF([k.code], \'\'), [k.system_code]) AS [kind_code], [k.name] AS [kind_name], [k.item_type] AS [kind_item_type],'
             . ' [u.system_code] AS [unit_code], [u.shortcut] AS [unit_shortcut], [u.name] AS [unit_name]'
             . $account
             . ' FROM [economy_items] AS [i]'
