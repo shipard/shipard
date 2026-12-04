@@ -69,6 +69,12 @@ final class AreaDiffReader
         foreach ($definition->columns as $column) {
             $known[$column->id] = true;
         }
+        $childKnown = [];
+        foreach ($children as $child) {
+            foreach (($this->tables[$child->table] ?? null)?->columns ?? [] as $column) {
+                $childKnown[$child->table][$column->id] = true;
+            }
+        }
         $childColumns = [];
         foreach ($this->db->fetchAll(
             'SELECT [id], [source_key], [source_label], [action], [state], [present], [create_values],'
@@ -79,6 +85,21 @@ final class AreaDiffReader
             foreach (['create_values', 'create_children'] as $json) {
                 $values = is_string($row[$json] ?? null) ? json_decode($row[$json], true) : null;
                 $row[$json] = is_array($values) ? $values : null;
+            }
+            // Sloupec, který tabulka ve zdroji dat nemá (rozšíření vypnutého
+            // modulu), se vynechá už tady — plán i zápis pak vidí totéž.
+            if ($row['create_values'] !== null) {
+                $row['create_values'] = array_intersect_key($row['create_values'], $known);
+            }
+            foreach ($children as $child) {
+                if (!is_array($row['create_children'][$child->table] ?? null) || !isset($childKnown[$child->table])) {
+                    continue;
+                }
+                foreach ($row['create_children'][$child->table] as $position => $childRow) {
+                    if (is_array($childRow['values'] ?? null)) {
+                        $row['create_children'][$child->table][$position]['values'] = array_intersect_key($childRow['values'], $childKnown[$child->table]);
+                    }
+                }
             }
             $entries[] = $row;
 
@@ -96,15 +117,17 @@ final class AreaDiffReader
                 }
             }
             foreach (array_keys($row['create_values']) as $column) {
-                if (isset($known[$column])) {
-                    $columns[(string) $column] = true;
-                }
+                $columns[(string) $column] = true;
             }
-            $key = trim((string) ($row['create_values'][$keyColumn] ?? ''));
+            $key = is_scalar($row['create_values'][$keyColumn] ?? null) ? trim((string) $row['create_values'][$keyColumn]) : '';
             if ($key !== '') {
                 $keys[$key] = true;
             }
         }
+
+        // Odkazy v hodnotách → id záznamů cíle; co vyřešit nejde, je nález (D102, D103).
+        [$entries, $unresolved] = (new ValueReferences($this->db, $this->tables, $this->archivedStates(...)))
+            ->resolve($entries, $table, $children, (int) ($map['source'] ?? 0), $sourceKind);
 
         $stateColumn = $definition->docStates?->stateColumn;
         if ($stateColumn !== null) {
@@ -143,6 +166,7 @@ final class AreaDiffReader
             $this->archivedStates($definition),
             $children,
             $this->childRows($children, $childColumns, $targetRows, $table, $mapId, $kind, $refs),
+            $unresolved,
         );
     }
 

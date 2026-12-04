@@ -299,6 +299,67 @@
         "name:cs": "Závislý záznam {key} ({table}) ve zdroji už není. Převod ho nemaže — smaž ho ve zdroji dat ručně.",
         "name:en": "The dependent record {key} ({table}) is no longer in the source. The conversion does not delete it — delete it in the data source yourself."
     },
+    // Odkaz v hodnotě konektoru, který nejde vyřešit na záznam cíle (#185 D103).
+    "convert.unresolved": {
+        "name": "The record cannot be written — {problems}.",
+        "name:cs": "Záznam nejde zapsat — {problems}.",
+        "name:en": "The record cannot be written — {problems}."
+    },
+    "convert.childUnresolved": {
+        "name": "The dependent record {key} ({table}) cannot be written — {problems}.",
+        "name:cs": "Závislý záznam {key} ({table}) nejde zapsat — {problems}.",
+        "name:en": "The dependent record {key} ({table}) cannot be written — {problems}."
+    },
+    "unresolved.column": {
+        "name": "{column}: {reason}",
+        "name:cs": "{column}: {reason}",
+        "name:en": "{column}: {reason}"
+    },
+    "unresolved.missing": {
+        "name": "{key} is not in the map {map}",
+        "name:cs": "{key} v mapě {map} není",
+        "name:en": "{key} is not in the map {map}"
+    },
+    "unresolved.notInSnapshot": {
+        "name": "{key} of the map {map} is no longer in the snapshot",
+        "name:cs": "{key} v mapě {map} už ve snímku není",
+        "name:en": "{key} of the map {map} is no longer in the snapshot"
+    },
+    "unresolved.undecided": {
+        "name": "{key} waits for a decision in the map {map}",
+        "name:cs": "{key} je v mapě {map} k rozhodnutí",
+        "name:en": "{key} waits for a decision in the map {map}"
+    },
+    "unresolved.notConverted": {
+        "name": "{key} is not converted according to the map {map}",
+        "name:cs": "{key} se podle mapy {map} nepřevádí",
+        "name:en": "{key} is not converted according to the map {map}"
+    },
+    "unresolved.notCreated": {
+        "name": "{key} of the map {map} has not been created yet — convert the area {area}",
+        "name:cs": "{key} z mapy {map} ještě nevznikl — převeď oblast {area}",
+        "name:en": "{key} of the map {map} has not been created yet — convert the area {area}"
+    },
+    "unresolved.targetMissing": {
+        "name": "the target {target} of the entry {key} in the map {map} is not in the data",
+        "name:cs": "cíl {target} položky {key} v mapě {map} v datech není",
+        "name:en": "the target {target} of the entry {key} in the map {map} is not in the data"
+    },
+    "unresolved.notFound": {
+        "name": "{value} is not in the table {table}",
+        "name:cs": "{value} v tabulce {table} není",
+        "name:en": "{value} is not in the table {table}"
+    },
+    "unresolved.ambiguous": {
+        "name": "{value} matches more than one record of the table {table}",
+        "name:cs": "{value} v tabulce {table} odpovídá víc záznamům",
+        "name:en": "{value} matches more than one record of the table {table}"
+    },
+    "unresolved.invalid": {
+        "name": "{value} cannot be looked up: {detail}",
+        "name:cs": "{value} nejde dohledat: {detail}",
+        "name:en": "{value} cannot be looked up: {detail}"
+    },
     "convertAll.label": {
         "name": "Convert all",
         "name:cs": "Převést vše",

@@ -8,7 +8,7 @@ namespace Shipard\Module\Imports\Core\Areas;
  * Nález akce Převést u jedné položky (#185 task U5): konflikt, chyba
  * validace cílové tabulky, stav, do kterého záznam nejde převést, a nálezy
  * závislých záznamů (etapa 3b) — blokované založení a řádek, který ve
- * zdroji zmizel.
+ * zdroji zmizel — a odkaz, který nejde vyřešit na záznam cíle (D103).
  */
 final readonly class AreaConvertFinding
 {
@@ -22,6 +22,8 @@ final readonly class AreaConvertFinding
     public const BLOCKED = 'blocked';
     /** Závislý řádek, který zdroj už nedodává — převod ho nemaže. */
     public const CHILD_GONE = 'childGone';
+    /** Odkaz v hodnotě záznamu nebo závislého řádku nejde vyřešit na záznam cíle — řádek se nezapsal (D103). */
+    public const UNRESOLVED = 'unresolved';
 
     public function __construct(
         public string $kind,

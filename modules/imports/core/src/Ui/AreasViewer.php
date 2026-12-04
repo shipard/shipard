@@ -511,8 +511,8 @@ class AreasViewer extends ImportsViewerBase
     {
         $summary = [];
         foreach (AreaDiffGroup::cases() as $group) {
-            // Závislé řádky mají vlastní skupinu po tabulkách; blokace jen když nějaká je.
-            if ($group->isChild() || ($group === AreaDiffGroup::Blocked && $diff->count($group) === 0)) {
+            // Závislé řádky mají vlastní skupinu po tabulkách; blokace a nevyřešené odkazy jen když nějaké jsou.
+            if ($group->isChild() || (in_array($group, [AreaDiffGroup::Blocked, AreaDiffGroup::Unresolved], true) && $diff->count($group) === 0)) {
                 continue;
             }
             $this->addItem($summary, $this->groupLabel($group), $this->count($diff->count($group)));
@@ -522,7 +522,12 @@ class AreasViewer extends ImportsViewerBase
         foreach ($area?->children ?? [] as $child) {
             $items = [];
             foreach (AreaDiffGroup::children() as $group) {
-                $this->addItem($items, $this->groupLabel($group), $this->count($childCounts[$child->table][$group->value] ?? 0));
+                $count = $childCounts[$child->table][$group->value] ?? 0;
+                // Nevyřešené odkazy jako v souhrnu oblasti: jen když nějaké jsou.
+                if ($group === AreaDiffGroup::ChildUnresolved && $count === 0) {
+                    continue;
+                }
+                $this->addItem($items, $this->groupLabel($group), $this->count($count));
             }
             $groups[] = ['title' => $this->tableName($child->table), 'items' => $items];
         }
@@ -548,7 +553,7 @@ class AreasViewer extends ImportsViewerBase
                 'rows'    => array_map(fn (AreaDiffItem $item): array => [
                     'key'   => $item->sourceKey,
                     'label' => $item->label,
-                    'note'  => $this->note($item),
+                    'note'  => $this->note($item, (string) $area?->table),
                 ], array_slice($items, 0, self::ROWS_SHOWN)),
             ];
             if (count($items) > self::ROWS_SHOWN) {
@@ -572,11 +577,13 @@ class AreasViewer extends ImportsViewerBase
             AreaDiffGroup::ChildUpdate => $this->text('plan.childUpdate', 'Dependent records — update'),
             AreaDiffGroup::ChildGone => $this->text('plan.childGone', 'Dependent records — missing in the source'),
             AreaDiffGroup::Blocked => $this->text('plan.blocked', 'Blocked'),
+            AreaDiffGroup::Unresolved => $this->text('plan.unresolved', 'Unresolved references'),
+            AreaDiffGroup::ChildUnresolved => $this->text('plan.childUnresolved', 'Dependent records — unresolved references'),
         };
     }
 
-    /** Poznámka řádku plánu: důvod konfliktu nebo blokace, měněné sloupce, klíč v cíli, závislý řádek. */
-    private function note(AreaDiffItem $item): string
+    /** Poznámka řádku plánu: důvod konfliktu, blokace nebo nevyřešeného odkazu, měněné sloupce, klíč v cíli, závislý řádek. */
+    private function note(AreaDiffItem $item, string $areaTable = ''): string
     {
         $child = ['table' => $this->tableName((string) $item->childTable), 'key' => (string) $item->childKey];
         return match ($item->group) {
@@ -587,6 +594,7 @@ class AreasViewer extends ImportsViewerBase
                 'columns' => implode(', ', array_map(strval(...), array_keys($item->values))),
             ]),
             AreaDiffGroup::ChildGone => ConvertTelling::childGone($this->config, $item, $child['table']),
+            AreaDiffGroup::Unresolved, AreaDiffGroup::ChildUnresolved => ConvertTelling::unresolved($this->config, $item, $this->plan(), $this->tables, $areaTable),
             AreaDiffGroup::Update => $this->text('plan.changes', 'changes: {columns}', ['columns' => implode(', ', array_map(strval(...), array_keys($item->values)))]),
             AreaDiffGroup::Create, AreaDiffGroup::Archive, AreaDiffGroup::Restore => $item->key !== null && $item->key !== $item->sourceKey
                 ? $this->text('plan.targetKey', 'key in the data source: {key}', ['key' => $item->key])

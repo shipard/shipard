@@ -61,6 +61,11 @@ final readonly class AreaDiff
      * @param array<string, list<array<string, mixed>>> $childRows závislá
      *        tabulka → její řádky v cíli pod řádky oblasti; páruje se jen
      *        řádek s původem druhu zdroje, ostatní patří lidem
+     * @param array<string, array{values?: list<UnresolvedReference>, children?: array<string, array<string, list<UnresolvedReference>>>}> $unresolved
+     *        odkazy v hodnotách, které nejdou vyřešit na záznam cíle
+     *        ({@see ValueReferences}) — podle klíče položky; závislé řádky
+     *        podle tabulky a klíče řádku. Položka ani závislý řádek
+     *        s nevyřešeným odkazem se nezapisují (D103).
      */
     public static function compute(
         array $entries,
@@ -71,6 +76,7 @@ final readonly class AreaDiff
         array $archivedStates = [],
         array $children = [],
         array $childRows = [],
+        array $unresolved = [],
     ): self {
         $childIndex = self::childIndex($children, $childRows, $lineageKind);
         $archived = static fn (array $row): bool => $stateColumn !== null
@@ -139,6 +145,22 @@ final readonly class AreaDiff
                 );
                 continue;
             }
+            $open = $unresolved[$sourceKey] ?? [];
+            if (($open['values'] ?? []) !== []) {
+                // Odkaz bez záznamu v cíli: řádek se nezakládá a ten, který
+                // už v cíli je, zůstává, jak je — ani jeho závislé řádky.
+                $items[] = new AreaDiffItem(
+                    AreaDiffGroup::Unresolved,
+                    $sourceKey,
+                    $label,
+                    $entryId,
+                    $row === null ? null : (int) $row['id'],
+                    $key === '' ? null : $key,
+                    unresolved: array_values($open['values']),
+                );
+                continue;
+            }
+            $openChildren = is_array($open['children'] ?? null) ? $open['children'] : [];
             if ($key === '') {
                 $items[] = new AreaDiffItem(
                     AreaDiffGroup::Conflict,
@@ -169,7 +191,7 @@ final readonly class AreaDiff
                 }
                 $creating[$key] = true;
                 $items[] = new AreaDiffItem(AreaDiffGroup::Create, $sourceKey, $label, $entryId, null, $key, $values);
-                array_push($items, ...self::childItems($entry, $sourceKey, $label, $entryId, null, $key, $children, $childIndex));
+                array_push($items, ...self::childItems($entry, $sourceKey, $label, $entryId, null, $key, $children, $childIndex, $openChildren));
                 continue;
             }
 
@@ -196,7 +218,7 @@ final readonly class AreaDiff
                 default => AreaDiffGroup::Unchanged,
             };
             $items[] = new AreaDiffItem($group, $sourceKey, $label, $entryId, $targetId, $key, $changes, targetState: $state($row));
-            array_push($items, ...self::childItems($entry, $sourceKey, $label, $entryId, $targetId, $key, $children, $childIndex));
+            array_push($items, ...self::childItems($entry, $sourceKey, $label, $entryId, $targetId, $key, $children, $childIndex, $openChildren));
         }
 
         // Řádky převodníku, které už rozhodnutí nechce.
@@ -251,7 +273,7 @@ final readonly class AreaDiff
         return $count;
     }
 
-    /** Počet nálezů, které Převést nevyřeší: konflikty, zmizelé závislé řádky, blokace. */
+    /** Počet nálezů, které Převést nevyřeší: konflikty, zmizelé závislé řádky, blokace, nevyřešené odkazy. */
     public function findings(): int
     {
         $count = 0;
@@ -317,6 +339,8 @@ final readonly class AreaDiff
      * @param int|null $parentId řádek oblasti v cíli; `null` = teprve se zakládá
      * @param list<PlanChild> $children
      * @param array<string, array<int, array<string, array<string, mixed>>>> $childIndex
+     * @param array<string, array<string, list<UnresolvedReference>>> $unresolved
+     *        nevyřešené odkazy závislých řádků položky: tabulka → klíč řádku
      * @return list<AreaDiffItem>
      */
     private static function childItems(
@@ -328,6 +352,7 @@ final readonly class AreaDiff
         string $key,
         array $children,
         array $childIndex,
+        array $unresolved = [],
     ): array {
         $items = [];
         $wanted = is_array($entry['create_children'] ?? null) ? $entry['create_children'] : [];
@@ -342,6 +367,24 @@ final readonly class AreaDiff
                 }
                 $seen[$childKey] = true;
                 $current = $existing[$childKey] ?? null;
+                $open = $unresolved[$child->table][$childKey] ?? [];
+                if ($open !== []) {
+                    // Řádek s odkazem bez záznamu v cíli se nezapisuje;
+                    // ten, který už v cíli je, zůstává (a nezmizel).
+                    $items[] = new AreaDiffItem(
+                        AreaDiffGroup::ChildUnresolved,
+                        $sourceKey,
+                        $label,
+                        $entryId,
+                        $current === null ? null : (int) $current['id'],
+                        $key,
+                        childTable: $child->table,
+                        childKey: $childKey,
+                        parentId: $parentId,
+                        unresolved: array_values($open),
+                    );
+                    continue;
+                }
                 if ($current === null) {
                     $items[] = new AreaDiffItem(
                         AreaDiffGroup::ChildCreate,

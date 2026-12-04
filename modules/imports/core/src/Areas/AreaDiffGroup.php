@@ -32,6 +32,10 @@ enum AreaDiffGroup: string
     case ChildGone = 'childGone';
     /** Schválené „založit“, které konektor zablokoval — nález s jeho textem. */
     case Blocked = 'blocked';
+    /** Schválené „založit“ s odkazem, který nejde vyřešit na záznam cíle — nález, řádek se nezapisuje (D103). */
+    case Unresolved = 'unresolved';
+    /** Závislý řádek ze zdroje s odkazem, který nejde vyřešit — nález, řádek se nezapisuje. */
+    case ChildUnresolved = 'childUnresolved';
 
     /**
      * Skupiny, které Převést zapisuje — v pořadí zápisu.
@@ -50,7 +54,7 @@ enum AreaDiffGroup: string
      */
     public static function findings(): array
     {
-        return [self::Conflict, self::ChildGone, self::Blocked];
+        return [self::Conflict, self::ChildGone, self::Blocked, self::Unresolved, self::ChildUnresolved];
     }
 
     /**
@@ -60,7 +64,7 @@ enum AreaDiffGroup: string
      */
     public static function children(): array
     {
-        return [self::ChildCreate, self::ChildUpdate, self::ChildGone];
+        return [self::ChildCreate, self::ChildUpdate, self::ChildGone, self::ChildUnresolved];
     }
 
     public function isChild(): bool

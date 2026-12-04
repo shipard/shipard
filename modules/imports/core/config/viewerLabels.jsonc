@@ -209,6 +209,8 @@
     "plan.childUpdate": { "name": "Dependent records — update", "name:cs": "Závislé záznamy — aktualizovat", "name:en": "Dependent records — update" },
     "plan.childGone": { "name": "Dependent records — missing in the source", "name:cs": "Závislé záznamy — chybí ve zdroji", "name:en": "Dependent records — missing in the source" },
     "plan.blocked": { "name": "Blocked", "name:cs": "Blokováno", "name:en": "Blocked" },
+    "plan.unresolved": { "name": "Unresolved references", "name:cs": "Nevyřešené odkazy", "name:en": "Unresolved references" },
+    "plan.childUnresolved": { "name": "Dependent records — unresolved references", "name:cs": "Závislé záznamy — nevyřešené odkazy", "name:en": "Dependent records — unresolved references" },
     "plan.childRow": { "name": "{table}: {key}", "name:cs": "{table}: {key}", "name:en": "{table}: {key}" },
     "plan.childChanges": { "name": "{table}: {key} — changes: {columns}", "name:cs": "{table}: {key} — mění se: {columns}", "name:en": "{table}: {key} — changes: {columns}" }
 }

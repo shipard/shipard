@@ -1,0 +1,271 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Tests\Integration\Imports;
+
+use Shipard\Api\DocumentLoader;
+use Shipard\Core\Config\ConfigRuntime;
+use Shipard\Core\Database\TableDefinition;
+use Shipard\Core\Document\DocumentRegistry;
+use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Core\Utils\JsoncParser;
+use Shipard\Module\Imports\Core\Areas\AreaConverter;
+use Shipard\Module\Imports\Core\Areas\AreaConvertFinding;
+use Shipard\Module\Imports\Core\Areas\AreaConvertResult;
+use Shipard\Module\Imports\Core\Areas\AreaDiff;
+use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
+use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
+use Shipard\Module\Imports\Core\Areas\AreaMode;
+use Shipard\Module\Imports\Core\Areas\AreaStore;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\UnresolvedReference;
+use Shipard\Module\Imports\Core\Maps\EntryDecisions;
+use Shipard\Module\Imports\Core\Raw\RawRegistry;
+
+/**
+ * Odkazy v hodnotách konektoru v převodu (#185 D102–D104): bankovní účet
+ * nese účet v účetnictví odkazem do mapy účtů — id vzniká až při čtení
+ * plánu převodu, změna rozhodnutí v mapě účtů je aktualizace řádku
+ * a odkaz, který vyřešit nejde, je nález.
+ */
+class MapReferencesTest extends ImportMapsTestCase
+{
+    private const BA = 'bankAccounts';
+    private const ACC = 'accounts';
+    private const USER = 7;
+
+    private ConfigRuntime $config;
+    private DocumentRegistry $documents;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->config = ConfigRuntime::load($this->realDsPath, 'cs');
+        $this->documents = DocumentLoader::load($this->dsConfig, new ModulePathResolver([dirname(__DIR__, 3) . '/modules']));
+    }
+
+    private function plan(): ConversionPlan
+    {
+        return ConversionPlan::fromConfig($this->config);
+    }
+
+    private function converter(): AreaConverter
+    {
+        return new AreaConverter($this->db, $this->documents, $this->config, $this->dsConfig, $this->tables, $this->plan(), $this->connectors());
+    }
+
+    /** @return array<string, mixed> holý řádek zdroje převodu */
+    private function source(): array
+    {
+        $row = $this->db->fetchRow('SELECT * FROM %n WHERE [id] = %i', RawRegistry::SOURCES, (int) $this->sourceRow($this->code)['id']);
+        $this->assertNotNull($row);
+        return $row;
+    }
+
+    /**
+     * Snímek, úvodní nastavení hotové, účty a bankovní účty ze zdroje
+     * s obnovenými mapami; návrhy mapy účtů schválené (501, 518, 321 a 221
+     * založit, 395 a 799 se v převáděném období nepoužívají).
+     */
+    private function prepare(): void
+    {
+        $this->loadSnapshot();
+        $modes = $this->areaModes();
+        $modes->change('fiscalYears', AreaMode::Manual, self::USER);
+        (new AreaStore($this->db))->setLocked('fiscalYears', true, self::USER);
+        $this->db->updateWhere(RawRegistry::SOURCES, ['first_fiscal_year' => '2023', 'convert_from' => '2023-01-01'], '[id] = %i', (int) $this->sourceRow($this->code)['id']);
+        $modes->change(self::ACC, AreaMode::Source, self::USER);
+        $modes->change(self::BA, AreaMode::Source, self::USER);
+        $this->refresher()->refresh($this->code);
+
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config);
+        $map = $this->map(self::ACC);
+        foreach ($this->entries(self::ACC) as $entry) {
+            if ((string) $entry['state'] === 'proposed') {
+                $decisions->approve($entry, $map, self::USER);
+            }
+        }
+    }
+
+    /** Rozhodnutí položky mapy účtů zapsané napřímo — i v zamčené oblasti. */
+    private function decideAccount(string $account, string $action, ?string $target = null): void
+    {
+        $this->store->updateEntry((int) $this->entries(self::ACC)[$account]['id'], [
+            'state' => 'approved',
+            'action' => $action,
+            'target_ref' => $target === null ? null : '@' . $target,
+        ]);
+    }
+
+    /** Bankovní účet k založení s účtem v účetnictví odkazem do mapy účtů. */
+    private function decideBankAccount(string $letter, string $account): void
+    {
+        $this->store->updateEntry((int) $this->entries(self::BA)[$letter]['id'], [
+            'state' => 'approved',
+            'action' => 'create',
+            'create_values' => [
+                'code' => $this->prefix . $letter,
+                'name' => 'Účet ' . $letter,
+                'currency' => 'czk',
+                'iban' => 'CZ6508000000192000145399',
+                'accounting_account' => ['map' => self::ACC, 'key' => $this->account($account)],
+            ],
+        ]);
+    }
+
+    private function accountId(string $number): int
+    {
+        return (int) $this->db->fetchSingle('SELECT [id] FROM %n WHERE [number] = %s AND [docState] = 40', self::ACCOUNTS, $number);
+    }
+
+    /** @return array{id: int, account: ?int, state: int}|null bankovní účet v cíli */
+    private function bankAccount(string $letter): ?array
+    {
+        $row = $this->db->fetchRow('SELECT [id], [accounting_account], [docState] FROM %n WHERE [code] = %s', self::BANK_ACCOUNTS, $this->prefix . $letter);
+        return $row === null ? null : [
+            'id' => (int) $row['id'],
+            'account' => $row['accounting_account'] === null ? null : (int) $row['accounting_account'],
+            'state' => (int) $row['docState'],
+        ];
+    }
+
+    private function diff(): AreaDiff
+    {
+        $diff = $this->converter()->status($this->source())->area(self::BA)?->diff;
+        $this->assertNotNull($diff);
+        return $diff;
+    }
+
+    /**
+     * @param list<AreaConvertResult> $results
+     * @return AreaConvertResult výsledek oblasti Bankovní účty
+     */
+    private function ofBankAccounts(array $results): AreaConvertResult
+    {
+        foreach ($results as $result) {
+            if ($result->area->id === self::BA) {
+                return $result;
+            }
+        }
+        $this->fail('Převést vše oblast Bankovní účty nepřevedlo.');
+    }
+
+    /** @return array<string, int> nenulové počty skupin plánu převodu */
+    private static function counts(AreaConvertResult|AreaDiff $plan): array
+    {
+        return array_filter($plan instanceof AreaDiff ? $plan->counts() : $plan->counts);
+    }
+
+    public function testReferenceBecomesTheIdOfTheConvertedRecord(): void
+    {
+        $this->prepare();
+        $this->decideBankAccount('X', '221');
+        $converter = $this->converter();
+
+        // Účet 221 se teprve založí — bankovní účet na něj čeká.
+        $diff = $this->diff();
+        $this->assertSame(['toDecide' => 2, 'unresolved' => 1], self::counts($diff));
+        $open = $diff->items(AreaDiffGroup::Unresolved)[0]->unresolved[0];
+        $this->assertSame(
+            ['accounting_account', UnresolvedReference::NOT_CREATED, self::ACCOUNTS, self::ACC],
+            [$open->column, $open->reason, $open->table, $open->area],
+        );
+
+        // Převést vše jde po krocích: účty, pak bankovní účty s id účtu.
+        $converter->convert($this->source(), self::ACC);
+        (new AreaStore($this->db))->setLocked(self::ACC, true, self::USER);
+        $this->assertSame(['toDecide' => 2, 'create' => 1], self::counts($this->diff()));
+        $result = $converter->convert($this->source(), self::BA);
+        $this->assertTrue($result->written && $result->isClean(), json_encode($result->toArray(), JSON_UNESCAPED_UNICODE) ?: '');
+        $account = $this->accountId($this->account('221'));
+        $this->assertGreaterThan(0, $account);
+        $this->assertSame($account, $this->bankAccount('X')['account'] ?? null);
+
+        // Druhý běh nic nezapíše.
+        $again = $converter->convert($this->source(), self::BA);
+        $this->assertSame(['toDecide' => 2, 'unchanged' => 1], self::counts($again));
+        $this->assertTrue($again->isClean());
+    }
+
+    public function testChangedDecisionOfTheReferencedMapUpdatesTheRow(): void
+    {
+        $this->prepare();
+        $this->decideBankAccount('X', '221');
+        $converter = $this->converter();
+        $converter->convertAll($this->source());
+        (new AreaStore($this->db))->setLocked(self::ACC, true, self::USER);
+        $converter->convertAll($this->source());
+        $row = $this->bankAccount('X');
+        $this->assertSame($this->accountId($this->account('221')), $row['account'] ?? null);
+
+        // Účet 221 se nově mapuje na jiný účet zdroje dat.
+        $other = $this->account('221') . '9';
+        $this->targetAccount($other);
+        $this->decideAccount('221', 'map', $other);
+        $this->assertSame(['toDecide' => 2, 'update' => 1], self::counts($this->diff()));
+        $this->assertSame(['accounting_account' => $this->accountId($other)], $this->diff()->items(AreaDiffGroup::Update)[0]->values);
+
+        $result = $this->ofBankAccounts($converter->convertAll($this->source()));
+        $this->assertTrue($result->written && $result->isClean(), json_encode($result->toArray(), JSON_UNESCAPED_UNICODE) ?: '');
+        $this->assertSame(['id' => $row['id'], 'account' => $this->accountId($other), 'state' => 40], $this->bankAccount('X'));
+    }
+
+    public function testUnresolvedReferenceIsAFindingUntilTheReferencedMapIsDecided(): void
+    {
+        $this->prepare();
+        $this->decideBankAccount('X', '221');
+        $converter = $this->converter();
+        $converter->convertAll($this->source());
+        (new AreaStore($this->db))->setLocked(self::ACC, true, self::USER);
+        $converter->convertAll($this->source());
+        $before = $this->bankAccount('X');
+        $this->assertNotNull($before);
+
+        // Účet 221 se nepřevádí — bankovní účet nemá na co odkázat.
+        $this->decideAccount('221', 'skip');
+        $result = $this->ofBankAccounts($converter->convertAll($this->source()));
+        $this->assertSame(['toDecide' => 2, 'unresolved' => 1], self::counts($result));
+        $this->assertSame(
+            [[AreaConvertFinding::UNRESOLVED, $this->prefix . 'X']],
+            array_map(static fn (AreaConvertFinding $finding): array => [$finding->kind, $finding->sourceKey], $result->findings),
+        );
+        $this->assertSame(
+            'Záznam nejde zapsat — Účet: ' . $this->account('221') . ' se podle mapy Účty nepřevádí.',
+            $result->findings[0]->message,
+        );
+        // Řádek, který v cíli je, zůstává, jak je — a oblast není vyrovnaná.
+        $this->assertSame($before, $this->bankAccount('X'));
+        $status = $converter->status($this->source())->area(self::BA);
+        $this->assertSame([1, false], [$status?->findings(), $status?->diff?->isSettled()]);
+
+        // Rozhodnutí v odkazované mapě nález vyřeší — odkazující mapa se nemění.
+        $other = $this->account('221') . '9';
+        $this->targetAccount($other);
+        $this->decideAccount('221', 'map', $other);
+        $result = $this->ofBankAccounts($converter->convertAll($this->source()));
+        $this->assertTrue($result->isClean(), json_encode($result->toArray(), JSON_UNESCAPED_UNICODE) ?: '');
+        $this->assertSame($this->accountId($other), $this->bankAccount('X')['account'] ?? null);
+        $this->assertTrue($converter->status($this->source())->area(self::BA)?->diff?->isSettled());
+    }
+
+    /** Sloupec, který tabulka ve zdroji dat nemá, se z hodnot vynechá — i s odkazem. */
+    public function testColumnTheTableDoesNotHaveIsLeftOutWithItsReference(): void
+    {
+        $this->prepare();
+        $this->decideBankAccount('X', '799');
+
+        $read = fn (array $tables): AreaDiff => (new AreaDiffReader($this->db, $tables, $this->config))
+            ->read($this->map(self::BA), 'testSystem', $this->plan()->area(self::BA));
+
+        // S rozšířením modulu banky: účet 799 se nepřevádí — nález.
+        $this->assertSame(['toDecide' => 2, 'unresolved' => 1], self::counts($read($this->tables)));
+
+        // Bez něj sloupec není: záznam se založí bez účtu.
+        $root = dirname(__DIR__, 3);
+        $base = TableDefinition::fromArray(JsoncParser::parseFile($root . '/modules/economy/codebooks/tables/' . self::BANK_ACCOUNTS . '.jsonc'));
+        $diff = $read([self::BANK_ACCOUNTS => $base] + $this->tables);
+        $this->assertSame(['toDecide' => 2, 'create' => 1], self::counts($diff));
+        $this->assertSame(['code', 'name', 'currency', 'iban'], array_keys($diff->items(AreaDiffGroup::Create)[0]->values));
+    }
+}

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Areas;
 
 use Shipard\Core\Config\ConfigRuntime;
+use Shipard\Core\Database\TableDefinition;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardMissing;
 use Shipard\Module\Imports\Core\Texts;
 
@@ -112,6 +113,82 @@ final class ConvertTelling
             'The dependent record {key} ({table}) is no longer in the source. The conversion does not delete it — delete it in the data source yourself.',
             ['key' => (string) $item->childKey, 'table' => $table],
         );
+    }
+
+    /**
+     * Položka nebo závislý řádek s odkazem, který nejde vyřešit na záznam
+     * cíle (D103): sloupec a důvod za každý takový odkaz.
+     *
+     * @param array<string, TableDefinition> $tables tabulky zdroje dat
+     * @param string $table tabulka oblasti (sloupce položky); závislý řádek
+     *        nese tabulku sám
+     */
+    public static function unresolved(?ConfigRuntime $config, AreaDiffItem $item, ConversionPlan $plan, array $tables, string $table): string
+    {
+        $columnsOf = (string) ($item->childTable ?? $table);
+        $problems = [];
+        foreach ($item->unresolved as $reference) {
+            $problems[] = Texts::t($config, 'unresolved.column', '{column}: {reason}', [
+                'column' => self::columnName($tables, $columnsOf, $reference->column),
+                'reason' => self::unresolvedReason($config, $reference, $plan, $tables),
+            ]);
+        }
+        $problems = implode('; ', $problems);
+        return $item->childTable === null
+            ? Texts::t($config, 'convert.unresolved', 'The record cannot be written — {problems}.', ['problems' => $problems])
+            : Texts::t($config, 'convert.childUnresolved', 'The dependent record {key} ({table}) cannot be written — {problems}.', [
+                'key' => (string) $item->childKey,
+                'table' => (string) (($tables[$columnsOf] ?? null)?->name ?? $columnsOf),
+                'problems' => $problems,
+            ]);
+    }
+
+    /**
+     * Proč odkaz nejde vyřešit — jedny texty pro nález Převést, plán
+     * oblasti i detail položky mapy. Odkazovanou mapu jmenuje její oblast
+     * plánu (mapa bez oblasti svým id).
+     *
+     * @param array<string, TableDefinition> $tables tabulky zdroje dat
+     */
+    public static function unresolvedReason(?ConfigRuntime $config, UnresolvedReference $reference, ConversionPlan $plan, array $tables): string
+    {
+        $value = $reference->reference;
+        if (!$value->isMap()) {
+            $params = [
+                'value' => (string) $value->ref,
+                'table' => (string) (($tables[$reference->table] ?? null)?->name ?? $reference->table),
+            ];
+            return match (true) {
+                $reference->reason === UnresolvedReference::AMBIGUOUS => Texts::t($config, 'unresolved.ambiguous', '{value} matches more than one record of the table {table}', $params),
+                $reference->detail !== null => Texts::t($config, 'unresolved.invalid', '{value} cannot be looked up: {detail}', ['value' => $params['value'], 'detail' => $reference->detail]),
+                default => Texts::t($config, 'unresolved.notFound', '{value} is not in the table {table}', $params),
+            };
+        }
+        $area = $reference->area === null ? null : $plan->area($reference->area);
+        $params = ['key' => (string) $value->key, 'map' => $area?->name ?? (string) $value->map];
+        return match ($reference->reason) {
+            UnresolvedReference::NOT_IN_SNAPSHOT => Texts::t($config, 'unresolved.notInSnapshot', '{key} of the map {map} is no longer in the snapshot', $params),
+            UnresolvedReference::UNDECIDED => Texts::t($config, 'unresolved.undecided', '{key} waits for a decision in the map {map}', $params),
+            UnresolvedReference::NOT_CONVERTED => Texts::t($config, 'unresolved.notConverted', '{key} is not converted according to the map {map}', $params),
+            UnresolvedReference::NOT_CREATED => Texts::t($config, 'unresolved.notCreated', '{key} of the map {map} has not been created yet — convert the area {area}', $params + ['area' => $params['map']]),
+            UnresolvedReference::TARGET_MISSING => Texts::t($config, 'unresolved.targetMissing', 'the target {target} of the entry {key} in the map {map} is not in the data', $params + ['target' => (string) ($reference->target ?? '—')]),
+            default => Texts::t($config, 'unresolved.missing', '{key} is not in the map {map}', $params),
+        };
+    }
+
+    /**
+     * Název sloupce pro člověka — popisek formuláře, jinak název z definice.
+     *
+     * @param array<string, TableDefinition> $tables
+     */
+    public static function columnName(array $tables, string $table, string $column): string
+    {
+        foreach (($tables[$table] ?? null)?->columns ?? [] as $definition) {
+            if ($definition->id === $column) {
+                return $definition->formLabel ?? $definition->name;
+            }
+        }
+        return $column;
     }
 
     /**

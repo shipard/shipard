@@ -43,6 +43,8 @@ final readonly class AreaDiffItem
      * @param string|null $childKey klíč závislého řádku ve zdroji (= jeho `source_ref`)
      * @param int|null $parentId nadřazený řádek v cíli; `null`, když ho
      *        Převést teprve založí
+     * @param list<UnresolvedReference> $unresolved odkazy, které nejdou
+     *        vyřešit — u skupin `Unresolved` a `ChildUnresolved`
      */
     public function __construct(
         public AreaDiffGroup $group,
@@ -57,6 +59,7 @@ final readonly class AreaDiffItem
         public ?string $childTable = null,
         public ?string $childKey = null,
         public ?int $parentId = null,
+        public array $unresolved = [],
     ) {
     }
 }

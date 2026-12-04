@@ -250,7 +250,7 @@ final class AreaConverter
                 $area->area,
                 dryRun: true,
                 counts: $diff?->counts() ?? [],
-                findings: [...($diff === null ? [] : $this->planFindings($diff)), ...$this->standardFindings($standard)],
+                findings: [...($diff === null ? [] : $this->planFindings($diff, $area->area)), ...$this->standardFindings($standard)],
                 locked: $area->locked,
                 standardRows: $standard?->missingRows() ?? 0,
                 parametersSet: count($standard?->parametersToSet() ?? []),
@@ -269,10 +269,10 @@ final class AreaConverter
                     $diff = $this->reader->read($map, $kind, $area->area);
                     $findings = $this->apply($map, $kind, $diff, $area->area);
                     if ($findings !== []) {
-                        $failed = new AreaConvertResult($area->area, counts: $diff->counts(), findings: [...$findings, ...$this->planFindings($diff)], locked: $area->locked);
+                        $failed = new AreaConvertResult($area->area, counts: $diff->counts(), findings: [...$findings, ...$this->planFindings($diff, $area->area)], locked: $area->locked);
                         throw new \RuntimeException('Area conversion rolled back');
                     }
-                    $findings = $this->planFindings($diff);
+                    $findings = $this->planFindings($diff, $area->area);
                     if ($diff->operations() > 0) {
                         // Dokument cíle mohl hodnotu při uložení přepsat (normalizace) —
                         // pak by se stejný rozdíl hlásil při každém běhu.
@@ -718,13 +718,13 @@ final class AreaConverter
     }
 
     /**
-     * Nálezy plánu převodu slovy: konflikty, blokovaná založení a závislé
-     * řádky, které zdroj už nedodává. Převést je nevyřeší a oblast kvůli
-     * nim nevrací.
+     * Nálezy plánu převodu slovy: konflikty, blokovaná založení, závislé
+     * řádky, které zdroj už nedodává, a odkazy, které nejdou vyřešit na
+     * záznam cíle. Převést je nevyřeší a oblast kvůli nim nevrací.
      *
      * @return list<AreaConvertFinding>
      */
-    private function planFindings(AreaDiff $diff): array
+    private function planFindings(AreaDiff $diff, PlanArea $area): array
     {
         $findings = [];
         foreach ($diff->items(AreaDiffGroup::Conflict) as $item) {
@@ -735,6 +735,16 @@ final class AreaConverter
         }
         foreach ($diff->items(AreaDiffGroup::ChildGone) as $item) {
             $findings[] = new AreaConvertFinding(AreaConvertFinding::CHILD_GONE, $item->sourceKey, $item->label, ConvertTelling::childGone($this->config, $item, $this->tableName($item)));
+        }
+        foreach ([AreaDiffGroup::Unresolved, AreaDiffGroup::ChildUnresolved] as $group) {
+            foreach ($diff->items($group) as $item) {
+                $findings[] = new AreaConvertFinding(
+                    AreaConvertFinding::UNRESOLVED,
+                    $item->sourceKey,
+                    $item->label,
+                    ConvertTelling::unresolved($this->config, $item, $this->plan, $this->tables, (string) $area->table),
+                );
+            }
         }
         return $findings;
     }

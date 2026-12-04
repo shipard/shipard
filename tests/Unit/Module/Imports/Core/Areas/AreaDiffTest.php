@@ -9,6 +9,8 @@ use Shipard\Module\Imports\Core\Areas\AreaDiff;
 use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Areas\AreaDiffItem;
 use Shipard\Module\Imports\Core\Areas\PlanChild;
+use Shipard\Module\Imports\Core\Areas\UnresolvedReference;
+use Shipard\Module\Imports\Core\Connector\ValueReference;
 
 /**
  * Plán převodu oblasti (#185 D68, D70–D72, task U4): skupiny podle
@@ -105,7 +107,7 @@ class AreaDiffTest extends TestCase
         $this->assertSame(
             [
                 'toDecide' => 2, 'create' => 1, 'update' => 1, 'archive' => 2, 'restore' => 1, 'conflict' => 1, 'unchanged' => 1,
-                'childCreate' => 0, 'childUpdate' => 0, 'childGone' => 0, 'blocked' => 0,
+                'childCreate' => 0, 'childUpdate' => 0, 'childGone' => 0, 'blocked' => 0, 'unresolved' => 0, 'childUnresolved' => 0,
             ],
             $diff->counts(),
         );
@@ -289,6 +291,126 @@ class AreaDiffTest extends TestCase
         // Blokace není zápis ani konflikt, ale oblast s ní vyrovnaná není.
         $this->assertSame([0, 0, 2], [$diff->operations(), $diff->count(AreaDiffGroup::Conflict), $diff->findings()]);
         $this->assertFalse($diff->isSettled());
+    }
+
+    // ── Odkazy v hodnotách (#185 D102, D103) ────────────────────────────────
+
+    private static function open(string $column, string $key, string $reason = UnresolvedReference::NOT_CONVERTED): UnresolvedReference
+    {
+        return new UnresolvedReference($column, ValueReference::parse(['map' => 'accounts', 'key' => $key]), $reason, 'accounts', area: 'accounts');
+    }
+
+    /** Vyřešený odkaz je id: shodné s řádkem = beze změny, jiné = aktualizace. */
+    public function testResolvedReferenceIsComparedAsAnId(): void
+    {
+        $rows = [
+            $this->row(1, 'A', 'A') + ['account' => 7],
+            $this->row(2, 'B', 'B') + ['account' => '7'],
+            $this->row(3, 'C', 'C') + ['account' => 8],
+            $this->row(4, 'D', 'D') + ['account' => null],
+        ];
+        $entry = fn (string $key): array => $this->entry($key, ['code' => $key, 'name' => "Name {$key}", 'account' => 7]);
+        $diff = $this->diff([$entry('A'), $entry('B'), $entry('C'), $entry('D')], $rows);
+
+        $this->assertSame(['update' => ['C', 'D'], 'unchanged' => ['A', 'B']], self::keys($diff));
+        $this->assertSame(['account' => 7], $diff->items(AreaDiffGroup::Update)[0]->values);
+    }
+
+    /** Položka s nevyřešeným odkazem se nezakládá ani neaktualizuje a její řádek zůstává. */
+    public function testUnresolvedReferenceIsAFindingAndTheRowStays(): void
+    {
+        $reference = ['map' => 'accounts', 'key' => '799'];
+        $values = static fn (string $key, string $name): array => ['code' => $key, 'name' => $name, 'account' => $reference];
+        $diff = AreaDiff::compute(
+            [
+                $this->entry('A', $values('A', 'Name A')),      // v cíli ještě není
+                $this->entry('B', $values('B', 'New name')),    // v cíli je a liší se — zůstává
+                $this->entry('C', $values('C', 'Name C'), action: 'skip'),   // nepřevádí se — odkaz nevadí
+                $this->entry('D', $values('D', 'Name D'), state: 'proposed'),
+                $this->entry('E'),
+            ],
+            [$this->row(2, 'B', 'B', 'Old name') + ['account' => 5], $this->row(3, 'C', 'C')],
+            self::KIND,
+            'code',
+            'docState',
+            [70, 90],
+            unresolved: [
+                'A' => ['values' => [self::open('account', '799')], 'children' => []],
+                'B' => ['values' => [self::open('account', '799'), self::open('other', '800', UnresolvedReference::UNDECIDED)], 'children' => []],
+            ],
+        );
+
+        $this->assertSame(
+            ['toDecide' => ['D'], 'create' => ['E'], 'archive' => ['C'], 'unresolved' => ['A', 'B']],
+            self::keys($diff),
+        );
+        [$a, $b] = $diff->items(AreaDiffGroup::Unresolved);
+        $this->assertSame([null, 'A', 1], [$a->targetId, $a->key, count($a->unresolved)]);
+        $this->assertSame([2, 'B', ['account', 'other']], [$b->targetId, $b->key, array_map(static fn (UnresolvedReference $open): string => $open->column, $b->unresolved)]);
+        $this->assertSame([], $b->values);
+        // Nález není zápis ani konflikt, ale oblast s ním vyrovnaná není.
+        $this->assertSame([2, 0, 2], [$diff->operations(), $diff->count(AreaDiffGroup::Conflict), $diff->findings()]);
+        $this->assertFalse($diff->isSettled());
+    }
+
+    /** Závislý řádek s nevyřešeným odkazem se přeskočí, ostatní řádky položky se srovnají. */
+    public function testUnresolvedChildRowIsSkippedAndTheOthersAreCompared(): void
+    {
+        $children = [self::MONTHS => [
+            self::month('A-01', '2023-01-01', '2023-01-15'),   // v cíli je a liší se — zůstává
+            self::month('A-02', '2023-02-01', '2023-02-28'),   // v cíli není — nezakládá se
+            self::month('A-03', '2023-03-01', '2023-03-15'),   // bez odkazu → aktualizovat
+            self::month('A-04', '2023-04-01', '2023-04-30'),   // bez odkazu → založit
+        ]];
+        $open = [self::MONTHS => ['A-01' => [self::open('account', '799')], 'A-02' => [self::open('account', '799')]]];
+        $diff = AreaDiff::compute(
+            [$this->entry('A') + ['create_children' => $children], $this->entry('B') + ['create_children' => [self::MONTHS => [
+                self::month('B-01', '2024-01-01', '2024-01-31'),
+            ]]]],
+            [$this->row(2, 'A', 'A')],
+            self::KIND,
+            'code',
+            'docState',
+            [70, 90],
+            [new PlanChild(self::MONTHS, 'fiscal_year')],
+            [self::MONTHS => [
+                self::monthRow(10, 2, 'A-01', '2023-01-01', '2023-01-31'),
+                self::monthRow(11, 2, 'A-03', '2023-03-01', '2023-03-31'),
+            ]],
+            // Řádek nové položky: nadřazený záznam se založí, řádek s odkazem ne.
+            ['A' => ['values' => [], 'children' => $open], 'B' => ['children' => [self::MONTHS => ['B-01' => [self::open('account', '799')]]]]],
+        );
+
+        $this->assertSame([
+            'childCreate' => ['A/A-04'],
+            'childUpdate' => ['A/A-03'],
+            'childUnresolved' => ['A/A-01', 'A/A-02', 'B/B-01'],
+        ], self::childKeys($diff));
+        $this->assertSame(['create' => ['B'], 'unchanged' => ['A']], array_diff_key(self::keys($diff), self::childKeys($diff)));
+        [$first, $second, $third] = $diff->items(AreaDiffGroup::ChildUnresolved);
+        // Řádek, který v cíli je, není „zmizelý“ — jen se nesrovnává.
+        $this->assertSame([10, 2, self::MONTHS, 'A-01'], [$first->targetId, $first->parentId, $first->childTable, $first->childKey]);
+        $this->assertSame([null, 2], [$second->targetId, $second->parentId]);
+        $this->assertSame([null, null, 1], [$third->targetId, $third->parentId, count($third->unresolved)]);
+        $this->assertSame([3, 3], [$diff->operations(), $diff->findings()]);
+        $this->assertSame([self::MONTHS => ['childCreate' => 1, 'childUpdate' => 1, 'childUnresolved' => 3]], $diff->childCounts());
+    }
+
+    /** Blokace konektoru má přednost — nevyřešený odkaz blokované položky se nehlásí. */
+    public function testBlockedEntryDoesNotReportItsUnresolvedReferences(): void
+    {
+        $diff = AreaDiff::compute(
+            [array_merge($this->entry('A'), ['create_blocked' => 'Months are incomplete.'])],
+            [],
+            self::KIND,
+            'code',
+            'docState',
+            [70, 90],
+            unresolved: ['A' => ['values' => [self::open('account', '799')], 'children' => []]],
+        );
+
+        $this->assertSame(['blocked' => ['A']], self::keys($diff));
+        $this->assertSame(1, $diff->findings());
     }
 
     public function testSettledAreaHasNothingToWrite(): void
