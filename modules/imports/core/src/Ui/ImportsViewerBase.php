@@ -11,6 +11,7 @@ use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
 use Shipard\Module\Imports\Core\Areas\PlanStatus;
+use Shipard\Module\Imports\Core\Areas\Records\RecordsReader;
 use Shipard\Module\Imports\Core\Areas\SettingsDiff;
 use Shipard\Module\Imports\Core\Areas\SettingsDiffReader;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
@@ -117,6 +118,7 @@ abstract class ImportsViewerBase extends TableViewer
             $status ?? ConversionStatus::load($this->db, $this->connectors(), $source),
             $this->settingsReader(),
             new StandardReader($this->db, $this->dsConfig, $this->standardFills()),
+            $this->dsConfig === null ? null : new RecordsReader($this->db, $this->dsConfig, $this->connectors()),
         );
     }
 

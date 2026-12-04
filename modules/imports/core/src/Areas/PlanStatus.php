@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Areas;
 
 use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Module\Imports\Core\Areas\Records\RecordsReader;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardReader;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Overview\ConversionStatus;
@@ -21,7 +22,10 @@ use Shipard\Module\Imports\Core\Overview\ConversionStatus;
  * nemá — její plán čte {@see SettingsDiffReader} z návrhů konektoru
  * a nastavení zdroje dat. Co oblasti chybí mimo mapu — výchozí data
  * Shipardu a parametry podle způsobu (D84) — čte {@see StandardReader}:
- * jeden dotaz na plnič oblasti.
+ * jeden dotaz na plnič oblasti. Oblast `records` (D113) mapu ani plán
+ * převodu nemá: ve způsobu „ze zdroje“ čte {@see RecordsReader} skupiny
+ * záznamů zdroje a výsledky po záznamech; „aktuální“ znamená aktuální mapy
+ * oblastí, na které záznamy odkazují.
  */
 final readonly class PlanStatus
 {
@@ -35,6 +39,8 @@ final readonly class PlanStatus
      * @param ConversionStatus $status stav zdroje z evidence
      * @param StandardReader|null $standard čtečka výchozích dat a parametrů
      *        způsobu; bez ní se stav počítá jen z mapy
+     * @param RecordsReader|null $records čtečka oblastí záznamů; bez ní se
+     *        oblast záznamů bere jako bez zdroje
      */
     public static function load(
         DataSourceConnection $db,
@@ -45,6 +51,7 @@ final readonly class PlanStatus
         ConversionStatus $status,
         ?SettingsDiffReader $settings = null,
         ?StandardReader $standard = null,
+        ?RecordsReader $records = null,
     ): self {
         $kind = (string) $source['source_kind'];
         $rows = (new AreaStore($db))->rows();
@@ -68,6 +75,10 @@ final readonly class PlanStatus
                 $locked = AreaStore::isLocked($row);
                 if ($area->isSettings()) {
                     $areas[] = self::settingsArea($area, $row, $mode, $locked, $source, $settings);
+                    continue;
+                }
+                if ($area->isRecords()) {
+                    $areas[] = self::recordsArea($area, $row, $mode, $locked, $source, $status, $defined, $maps, $records);
                     continue;
                 }
                 $map = isset($defined[$area->id]) ? ($maps[$defined[$area->id]] ?? null) : null;
@@ -149,6 +160,58 @@ final readonly class PlanStatus
             diff: $diff,
             state: AreaState::of($mode, $locked, $hasSource, $stale, $diff),
             settings: $read,
+        );
+    }
+
+    /**
+     * Oblast záznamů: zdrojem je konektor s `RecordSource`, „aktuální“
+     * znamená aktuální mapy odkazovaných oblastí a čitelný snímek. Podklad
+     * se čte jen ve způsobu „ze zdroje“ a s aktuálními mapami — jinak stav
+     * nepotřebuje.
+     *
+     * @param array<string, mixed>|null $row
+     * @param array<string, mixed> $source
+     * @param array<string, string> $defined id oblasti → id mapy konektoru
+     * @param array<string, array<string, mixed>> $maps id mapy → řádek mapy zdroje
+     */
+    private static function recordsArea(
+        PlanArea $area,
+        ?array $row,
+        AreaMode $mode,
+        bool $locked,
+        array $source,
+        ConversionStatus $status,
+        array $defined,
+        array $maps,
+        ?RecordsReader $records,
+    ): AreaStatus {
+        $hasSource = $records?->hasSource((string) $source['source_kind'], $area->id) ?? false;
+        $stale = false;
+        foreach ($area->references as $referenced) {
+            if (!isset($defined[$referenced])) {
+                continue;
+            }
+            $map = $maps[$defined[$referenced]] ?? null;
+            if ($map === null || $status->isStaleMap((int) $map['id'])) {
+                $stale = true;
+                break;
+            }
+        }
+        $read = $mode === AreaMode::Source && $hasSource && !$stale
+            ? $records?->read($area, $source, $row, $status->snapshot)
+            : null;
+        $stale = $stale || ($read !== null && $read->problem !== null);
+        return new AreaStatus(
+            area: $area,
+            row: $row,
+            mode: $mode,
+            locked: $locked,
+            map: null,
+            hasDefinition: $hasSource,
+            stale: $stale,
+            diff: null,
+            state: AreaState::ofRecords($mode, $locked, $hasSource, $stale, $read),
+            records: $read,
         );
     }
 

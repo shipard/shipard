@@ -11,6 +11,7 @@ use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\PlanShare;
 use Shipard\Module\Imports\Core\Areas\PlanStatus;
+use Shipard\Module\Imports\Core\Areas\Records\RecordsReader;
 use Shipard\Module\Imports\Core\Areas\SettingsDiffReader;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardReader;
@@ -64,6 +65,7 @@ abstract class PlanActionBase extends ImportActionBase
                 ? null
                 : new SettingsDiffReader($context->db, $context->dsConfig, $connectors, $context->config),
             new StandardReader($context->db, $context->dsConfig, $this->standardFills($context)),
+            $context->dsConfig === null ? null : new RecordsReader($context->db, $context->dsConfig, $connectors),
         );
     }
 

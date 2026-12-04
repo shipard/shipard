@@ -86,7 +86,8 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
  * (`{map, key}`): řadu, partnera, registraci DPH, vlastní účet, středisko,
  * položku a účet řádku. Potvrzený doklad konektor převést neumí
  * (`blocked`). Volba `recordsGenerate` konfiguračního souboru přidá
- * k dokladům fixtury generované účetní doklady — pro test paměti a času.
+ * k dokladům fixtury generované účetní doklady — pro test paměti a času;
+ * volba `recordsBroken` záznam mimo pravidla a hodnotu, která záznamem není.
  *
  * Nabízí i přenosy snímku ({@see TransportOffering}, #185 D51).
  *
@@ -123,6 +124,12 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
     public const OPTION_RECORDS_GENERATE = 'recordsGenerate';
     /** Volba souboru: prefix klíčů generovaných dokladů. */
     public const OPTION_RECORDS_PREFIX = 'recordsPrefix';
+    /**
+     * Volba souboru: konektor s chybou — navíc dodá záznam `<prefix>BAD`
+     * mimo pravidla záznamů (pokyn nese `source`) a jednu hodnotu, která
+     * záznamem není.
+     */
+    public const OPTION_RECORDS_BROKEN = 'recordsBroken';
     /** Hlavičky dokladů se čtou po dávkách — řádky jedním dotazem na dávku. */
     private const RECORDS_BATCH = 200;
 
@@ -180,6 +187,9 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
         $prefix = $this->generatedPrefix($raw);
         for ($n = 1, $count = $this->generatedCount($raw); $n <= $count; $n++) {
             yield new RecordKey(self::generatedKey($prefix, $n), 'UD');
+        }
+        if ($this->broken($raw)) {
+            yield new RecordKey($prefix . 'BAD', 'UD');
         }
     }
 
@@ -250,6 +260,14 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
                     $registrations,
                 ));
             }
+        }
+
+        if ($this->broken($raw) && $filter->matches($this->generatedPrefix($raw) . 'BAD', 'UD', $period->to)) {
+            yield new SourceRecord($this->generatedPrefix($raw) . 'BAD', 'UD', 'BAD', $period->to, payload: [
+                'format' => 'shpd.docs.document',
+                'source' => ['kind' => 'api', 'ref' => 'x'],
+            ]);
+            yield 'not a record';
         }
 
         // Generované doklady účtují na první dva účty zdroje — odkazem na mapu účtů.
@@ -423,6 +441,11 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
     {
         $count = ($raw->configJson(self::OPTIONS_FILE) ?? [])[self::OPTION_RECORDS_GENERATE] ?? 0;
         return is_int($count) && $count > 0 ? $count : 0;
+    }
+
+    private function broken(RawSnapshotReader $raw): bool
+    {
+        return (($raw->configJson(self::OPTIONS_FILE) ?? [])[self::OPTION_RECORDS_BROKEN] ?? false) === true;
     }
 
     /** Prefix klíčů generovaných dokladů — test jím odliší svůj běh od ostatních. */

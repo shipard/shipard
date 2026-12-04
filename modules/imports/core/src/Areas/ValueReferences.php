@@ -45,6 +45,11 @@ use Shipard\Module\Imports\Core\Maps\MapStore;
  *
  * **Instance žije jedno čtení plánu oblasti** — výsledky si pamatuje a Převést
  * čte plán znovu po zápisech v téže transakci.
+ *
+ * **Oblast záznamů** (D113) odkazy nevyhodnocuje po položkách mapy, ale po
+ * záznamech z konektoru, jeden za druhým: odkazovanou mapu si proto načte
+ * **celou a jednou** ({@see mapOutcomes()}) a instance žije celý běh převodu
+ * — oblasti, na které záznamy odkazují, se během něj nemění.
  */
 final class ValueReferences
 {
@@ -55,6 +60,9 @@ final class ValueReferences
 
     /** @var array<string, array<string, int|array{0: string, 1: ?string}>> tabulka → reference → id | [důvod, text resolveru] */
     private array $refs = [];
+
+    /** @var array<string, array{table: string, area: ?string, keys: array<string, int|array{0: string, 1: ?string}>, labels: array<string, string>}> celé mapy podle zdroje a id mapy */
+    private array $wholeMaps = [];
 
     /**
      * @param array<string, TableDefinition> $tables aktivní tabulky zdroje dat
@@ -162,6 +170,20 @@ final class ValueReferences
     }
 
     /**
+     * Celá odkazovaná mapa — co je s každou její položkou. Čte se jednou na
+     * instanci (dva dotazy), další volání jdou z paměti.
+     *
+     * @return array{table: string, area: ?string, keys: array<string, int|array{0: string, 1: ?string}>, labels: array<string, string>}
+     *         cílová tabulka a oblast mapy; klíč → id záznamu | [důvod, cíl
+     *         „zmapovat“]; klíč → popis položky ve zdroji. Mapa, kterou
+     *         zdroj nemá, je bez položek.
+     */
+    public function mapOutcomes(string $mapId, int $sourceId, string $sourceKind): array
+    {
+        return $this->wholeMaps[$sourceId . ':' . $mapId] ??= $this->loadMap($mapId, null, $sourceId, $sourceKind);
+    }
+
+    /**
      * Přirozený klíč záznamu podle id — pro popisek vyřešeného odkazu.
      * `null` = záznam není, nemá klíč, nebo ho tabulka nemá.
      */
@@ -226,42 +248,47 @@ final class ValueReferences
     /**
      * Odkazovaná mapa: co je s položkami použitých klíčů.
      *
-     * @param list<string> $keys klíče položek, na které hodnoty odkazují
-     * @return array{table: string, area: ?string, keys: array<string, int|array{0: string, 1: ?string}>}
-     *         cílová tabulka a oblast mapy; klíč → id záznamu | [důvod, cíl „zmapovat“]
+     * @param list<string>|null $keys klíče položek, na které hodnoty odkazují;
+     *        `null` = všechny položky mapy
+     * @return array{table: string, area: ?string, keys: array<string, int|array{0: string, 1: ?string}>, labels: array<string, string>}
+     *         cílová tabulka a oblast mapy; klíč → id záznamu | [důvod, cíl
+     *         „zmapovat“]; klíč → popis položky ve zdroji
      */
-    private function loadMap(string $mapId, array $keys, int $sourceId, string $sourceKind): array
+    private function loadMap(string $mapId, ?array $keys, int $sourceId, string $sourceKind): array
     {
         // Mapa i její položky jedním dotazem; mapa bez položek dá jeden řádek bez klíče.
         $on = 'e.[map] = m.[id]';
         $args = [];
-        if (count($keys) <= self::KEYS_IN_QUERY) {
+        if ($keys !== null && count($keys) <= self::KEYS_IN_QUERY) {
             $on .= ' AND e.[source_key] IN %in';
             $args[] = $keys;
         }
         $rows = $this->db->fetchAll(
             'SELECT m.[id] AS [map], m.[policy], m.[area], m.[target_table],'
-            . ' e.[source_key], e.[state], e.[action], e.[present], e.[target_ref]'
+            . ' e.[source_key], e.[source_label], e.[state], e.[action], e.[present], e.[target_ref]'
             . ' FROM [' . MapStore::MAPS . '] m LEFT JOIN [' . MapStore::ENTRIES . '] e ON ' . $on
             . ' WHERE m.[source] = %i AND m.[map_id] = %s',
             ...[...$args, $sourceId, $mapId],
         );
         $outcomes = [];
         if ($rows === []) {
-            foreach ($keys as $key) {
+            foreach ($keys ?? [] as $key) {
                 $outcomes[$key] = [UnresolvedReference::MISSING, null];
             }
-            return ['table' => '', 'area' => null, 'keys' => $outcomes];
+            return ['table' => '', 'area' => null, 'keys' => $outcomes, 'labels' => []];
         }
         $map = $rows[0];
         $table = (string) $map['target_table'];
         $skipped = (string) $map['policy'] === MapPolicy::Skip->value;
         $entries = [];
+        $labels = [];
         foreach ($rows as $row) {
             if ($row['source_key'] !== null) {
                 $entries[(string) $row['source_key']] = $row;
+                $labels[(string) $row['source_key']] = (string) ($row['source_label'] ?? '');
             }
         }
+        $keys ??= array_map(strval(...), array_keys($entries));
 
         $creates = [];
         foreach ($keys as $key) {
@@ -288,7 +315,7 @@ final class ValueReferences
                 $outcomes[$key] = $id;
             }
         }
-        return ['table' => $table, 'area' => $map['area'] === null ? null : (string) $map['area'], 'keys' => $outcomes];
+        return ['table' => $table, 'area' => $map['area'] === null ? null : (string) $map['area'], 'keys' => $outcomes, 'labels' => $labels];
     }
 
     /**
@@ -340,7 +367,7 @@ final class ValueReferences
     }
 
     /**
-     * @param array{table: string, area: ?string, keys: array<string, int|array{0: string, 1: ?string}>} $map
+     * @param array{table: string, area: ?string, keys: array<string, int|array{0: string, 1: ?string}>, labels?: array<string, string>} $map
      */
     private function throughMap(string $column, ValueReference $reference, array $map): int|UnresolvedReference
     {

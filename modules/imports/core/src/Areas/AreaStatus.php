@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Imports\Core\Areas;
 
+use Shipard\Module\Imports\Core\Areas\Records\RecordsRead;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardPlan;
 
 /**
@@ -16,7 +17,8 @@ final readonly class AreaStatus
      * @param array<string, mixed>|null $map řádek mapy oblasti u zdroje převodu;
      *        oblast `settings` mapu nemá
      * @param bool $hasDefinition konektor zdroje oblast umí dodat: má pro ni
-     *        mapu, u oblasti `settings` navrhuje parametry (`SettingsSource`)
+     *        mapu, u oblasti `settings` navrhuje parametry (`SettingsSource`),
+     *        u oblasti `records` dodává záznamy (`RecordSource`)
      * @param bool $stale mapa oblasti není aktuální; u oblasti `settings` ve
      *        způsobu `source` nejdou přečíst návrhy zdroje
      * @param AreaDiff|null $diff plán převodu — ve způsobu `source` s mapou
@@ -31,6 +33,9 @@ final readonly class AreaStatus
      *        plněné ručně čekají na rozhodnutí (D86)
      * @param int $lineageRows řádky cílové tabulky s původem z položek mapy
      *        v oblasti, která se ze zdroje neplní (D89) — stav `mismatch`
+     * @param RecordsRead|null $records podklad stavu oblasti `records` ve
+     *        způsobu „ze zdroje“ — skupiny záznamů zdroje a výsledky po
+     *        záznamech, nebo důvod, proč ho přečíst nejde
      */
     public function __construct(
         public PlanArea $area,
@@ -46,28 +51,33 @@ final readonly class AreaStatus
         public ?StandardPlan $standard = null,
         public int $mapPending = 0,
         public int $lineageRows = 0,
+        public ?RecordsRead $records = null,
     ) {
     }
 
-    /** Kolik zápisů by Převést udělal — podle mapy i z výchozích dat a parametrů způsobu. */
+    /**
+     * Kolik zápisů by Převést udělal — podle mapy i z výchozích dat
+     * a parametrů způsobu; u oblasti záznamů kolik jich na převod čeká.
+     */
     public function operations(): int
     {
-        return ($this->diff?->operations() ?? 0) + ($this->standard?->operations() ?? 0);
+        return ($this->diff?->operations() ?? 0) + ($this->standard?->operations() ?? 0) + ($this->records?->toConvert() ?? 0);
     }
 
-    /** Nálezy, které Převést nevyřeší — plánu převodu i výchozích dat. */
+    /** Nálezy, které Převést nevyřeší — plánu převodu, výchozích dat i záznamů. */
     public function findings(): int
     {
-        return ($this->diff?->findings() ?? 0) + ($this->standard?->findings() ?? 0);
+        return ($this->diff?->findings() ?? 0) + ($this->standard?->findings() ?? 0) + ($this->records?->findings() ?? 0);
     }
 
     /**
      * Má oblast u zdroje převodu z čeho brát: řádek mapy, u oblasti
-     * `settings` konektor s návrhy parametrů?
+     * `settings` konektor s návrhy parametrů, u oblasti `records` konektor
+     * se záznamy?
      */
     public function hasSource(): bool
     {
-        return $this->area->isSettings() ? $this->hasDefinition : $this->map !== null;
+        return $this->area->isSettings() || $this->area->isRecords() ? $this->hasDefinition : $this->map !== null;
     }
 
     /** Čas posledního potvrzeného Převést. */

@@ -32,6 +32,12 @@ final class AreaRuleException extends \RuntimeException
     public const NO_SETTINGS_SOURCE = 'noSettingsSource';
     /** Převést: návrhy parametrů nejdou ze zdroje přečíst (= `SettingsRead::UNAVAILABLE`). */
     public const SETTINGS_UNAVAILABLE = 'settingsUnavailable';
+    /** Převést: konektor zdroje záznamy oblasti `records` nedodává (= `RecordsRead::NOT_SUPPORTED`). */
+    public const RECORDS_NOT_SUPPORTED = 'recordsNotSupported';
+    /** Převést: záznamy oblasti nejdou ze zdroje přečíst (= `RecordsRead::UNAVAILABLE`). */
+    public const RECORDS_UNAVAILABLE = 'recordsUnavailable';
+    /** Převést oblast a Převést vše: oblast záznamů převádí vlastní běh ({@see Records\RecordConverter}), ne převod oblastí. */
+    public const RECORDS_BY_JOB = 'recordsByJob';
     /** Převést a Hotovo: krok oblasti čeká na předchozí kroky. */
     public const STEP_LOCKED = 'stepLocked';
     /** Hotovo: oblast není připravená (čeká na způsob, rozhodnutí nebo Převést). */

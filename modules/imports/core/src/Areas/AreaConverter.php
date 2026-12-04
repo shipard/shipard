@@ -18,6 +18,7 @@ use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Settings\LayerCParameterWriter;
 use Shipard\Core\Settings\SettingsStore;
 use Shipard\Module\Core\Exchange\Common\TransactionlessTableGateway;
+use Shipard\Module\Imports\Core\Areas\Records\RecordsReader;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardPlan;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardReader;
@@ -73,6 +74,7 @@ final class AreaConverter
     private readonly AreaDiffReader $reader;
     private readonly SettingsDiffReader $settingsReader;
     private readonly StandardReader $standardReader;
+    private readonly RecordsReader $recordsReader;
     private readonly AreaStore $areas;
 
     /**
@@ -93,6 +95,7 @@ final class AreaConverter
         $this->reader = new AreaDiffReader($db, $tables, $config);
         $this->settingsReader = new SettingsDiffReader($db, $dsConfig, $connectors, $config);
         $this->standardReader = new StandardReader($db, $dsConfig, $fills);
+        $this->recordsReader = new RecordsReader($db, $dsConfig, $connectors);
         $this->areas = new AreaStore($db);
     }
 
@@ -108,6 +111,7 @@ final class AreaConverter
             ConversionStatus::load($this->db, $this->connectors, $source),
             $this->settingsReader,
             $this->standardReader,
+            $this->recordsReader,
         );
     }
 
@@ -187,7 +191,8 @@ final class AreaConverter
     {
         $results = [];
         foreach ($step->areas as $area) {
-            if (AreaConvertRules::violation($area, $step) === null) {
+            // Oblast záznamů převádí vlastní běh po záznamech (úloha), ne krok.
+            if (!$area->area->isRecords() && AreaConvertRules::violation($area, $step) === null) {
                 $results[] = $this->convertArea($source, $area, $step, $dryRun);
             }
         }
@@ -197,7 +202,7 @@ final class AreaConverter
     /** @param array<string, mixed> $source */
     private function convertArea(array $source, AreaStatus $area, StepStatus $step, bool $dryRun): AreaConvertResult
     {
-        $rule = AreaConvertRules::violation($area, $step);
+        $rule = $area->area->isRecords() ? AreaRuleException::RECORDS_BY_JOB : AreaConvertRules::violation($area, $step);
         if ($rule !== null) {
             return AreaConvertResult::refused($area->area, $rule, $dryRun);
         }

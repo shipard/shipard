@@ -17,6 +17,7 @@ use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\PlanShare;
 use Shipard\Module\Imports\Core\Areas\PlanStatus;
+use Shipard\Module\Imports\Core\Areas\Records\RecordsReader;
 use Shipard\Module\Imports\Core\Areas\SettingsDiffReader;
 use Shipard\Module\Imports\Core\Areas\SetupFromSource;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
@@ -284,6 +285,7 @@ class ConversionPage implements ContentPage
             $status,
             $ctx->dsConfig === null ? null : new SettingsDiffReader($ctx->db, $ctx->dsConfig, $connectors, $ctx->config),
             new StandardReader($ctx->db, $ctx->dsConfig, $this->fills($ctx)),
+            $ctx->dsConfig === null ? null : new RecordsReader($ctx->db, $ctx->dsConfig, $connectors),
         );
     }
 

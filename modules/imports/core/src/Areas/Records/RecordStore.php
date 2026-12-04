@@ -27,14 +27,18 @@ final class RecordStore
      * Co o záznamech oblasti víme z minulých běhů — podklad pro porovnání
      * otisku a pro úklid výsledků záznamů, které ze zdroje zmizely.
      *
-     * @return array<string, array{state: RecordState, fingerprint: ?string, targetId: ?int, label: string, group: string}>
-     *         klíč záznamu → poslední výsledek
+     * @return array<string, array{state: RecordState, fingerprint: ?string, targetId: ?int, label: string, group: string, findings: bool, digest: string}>
+     *         klíč záznamu → poslední výsledek (`findings` = nese nálezy,
+     *         `digest` = otisk uloženého výsledku, {@see digest()})
      */
     public function known(int $sourceId, string $areaId): array
     {
         $known = [];
         foreach ($this->db->fetchAll(
-            'SELECT [source_key], [state], [fingerprint], [target_id], [label], [record_group] FROM [' . self::TABLE . ']'
+            'SELECT [source_key], [state], [fingerprint], [target_id], [label], [record_group], [findings] IS NOT NULL AS [has_findings],'
+            . " SHA1(CONCAT_WS('|', [state], IFNULL([target_id], ''), IFNULL([fingerprint], ''), [record_group], [label],"
+            . " IFNULL([record_date], ''), IFNULL([findings], ''), IFNULL([notes], ''))) AS [digest]"
+            . ' FROM [' . self::TABLE . ']'
             . ' WHERE [source] = %i AND [area] = %s ORDER BY [id]',
             $sourceId,
             $areaId,
@@ -49,9 +53,30 @@ final class RecordStore
                 'targetId' => $row['target_id'] === null ? null : (int) $row['target_id'],
                 'label' => (string) $row['label'],
                 'group' => (string) $row['record_group'],
+                'findings' => (int) $row['has_findings'] === 1,
+                'digest' => (string) $row['digest'],
             ];
         }
         return $known;
+    }
+
+    /**
+     * Otisk výsledku, jak by se uložil — shodný s `digest` z {@see known()}
+     * znamená, že zápis nic nezmění (běh nad nezměněným zdrojem tabulku
+     * výsledků nepřepisuje).
+     */
+    public static function digest(RecordResult $result): string
+    {
+        return sha1(implode('|', [
+            $result->state->value,
+            $result->targetId === null ? '' : (string) $result->targetId,
+            $result->fingerprint ?? '',
+            mb_substr($result->group, 0, RecordResult::GROUP_MAX_LENGTH),
+            mb_substr($result->label, 0, RecordResult::LABEL_MAX_LENGTH),
+            $result->date ?? '',
+            self::json($result->findings) ?? '',
+            self::json($result->notes) ?? '',
+        ]));
     }
 
     /**

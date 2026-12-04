@@ -144,9 +144,13 @@ z `docs.core.docTypes.{type}.doc_number_pattern_default`).
 
 Vzorec vyhodnocuje a validuje jádro `Shipard\Core\Numbering\NumberPattern`
 (`src/Core/Numbering/`, #110 D17, `docs/architecture.md` §8): obecné
-placeholdery (`%C`, `%y` / `%Y`, `%3`–`%6`) zná jádro, `%D` dodává
-`DocDocument::resolvePattern` jako doménový placeholder; popisek roku dává
-`FiscalYearLookup` (`economy.codebooks`). Přidělení pořadí viz
+placeholdery (`%C`, `%y` / `%Y`, `%3`–`%6`) zná jádro, `%D` (kód typu
+dokladu) a popisek roku z `FiscalYearLookup` (`economy.codebooks`) dodává
+`Shipard\Module\Docs\Core\Numbering\DocNumberFormula` — **jeden výpočet
+čísla ze vzorce**: volá ho `DocDocument::resolvePattern` při přidělení čísla
+a `numberOfSeries()` odpoví každému, kdo potřebuje vědět, jaké číslo by řada
+dala dokladu s daným pořadím (převod dokladů přebírá pořadí čísla ze zdroje
+jen tehdy, když ho vzorec řady dá přesně, #185 D111). Přidělení pořadí viz
 [docs_core_number_counters](docs_core_number_counters.md).
 
 ## Validace

@@ -6,6 +6,7 @@ namespace Shipard\Module\Imports\Core\Command;
 
 use Shipard\Api\DocumentEventHandlerLoader;
 use Shipard\Api\DocumentLoader;
+use Shipard\Api\JournalEventHandlerLoader;
 use Shipard\Api\TableLoader;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Config\DataSourceConfig;
@@ -19,6 +20,11 @@ use Shipard\Module\Imports\Core\Areas\AreaConverter;
 use Shipard\Module\Imports\Core\Areas\AreaConvertResult;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
+use Shipard\Module\Imports\Core\Areas\PlanArea;
+use Shipard\Module\Imports\Core\Areas\Records\Format\RecordFormat;
+use Shipard\Module\Imports\Core\Areas\Records\Format\RecordFormatContext;
+use Shipard\Module\Imports\Core\Areas\Records\RecordConverter;
+use Shipard\Module\Imports\Core\Areas\Records\RecordFormats;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Raw\AttachmentCheckResult;
 use Shipard\Module\Imports\Core\Raw\ByteSize;
@@ -131,6 +137,40 @@ abstract class RawCommand extends Command
             ConversionPlan::forDataSource($runtime, $config),
             $this->connectors($config),
             DocumentEventHandlerLoader::load($config, $resolver, $db->getDibiConnection(), $runtime),
+        );
+    }
+
+    /**
+     * Převod záznamů oblasti `records` — produkční zapojení pro
+     * `import-convert --area=<oblast záznamů>` a fázi `records` úlohy Začít
+     * znovu (přepsatelné v testech). Aplikátor formátu dostává události
+     * dokumentů **s účtováním**: doklad uložený V pořádku se zaúčtuje
+     * a vznikne mu saldokonto, jako při uložení v aplikaci.
+     */
+    protected function createRecordConverter(DataSourceConfig $config, DataSourceConnection $db): RecordConverter
+    {
+        $runtime = $this->runtime($config);
+        $resolver = self::moduleRoots();
+        $tables = TableLoader::load($config, $resolver, $config->getDefaultLanguage());
+        $dibi = $db->getDibiConnection();
+        $context = new RecordFormatContext(
+            $db,
+            $runtime,
+            $config,
+            DocumentLoader::load($config, $resolver),
+            $tables,
+            DocumentEventHandlerLoader::load($config, $resolver, $dibi, $runtime, JournalEventHandlerLoader::load($config, $resolver, $dibi, $runtime)),
+        );
+
+        return new RecordConverter(
+            $db,
+            $runtime,
+            $config,
+            $tables,
+            ConversionPlan::forDataSource($runtime, $config),
+            $this->connectors($config),
+            $this->createConverter($config, $db),
+            static fn (PlanArea $area): RecordFormat => RecordFormats::create((string) $area->format, $context),
         );
     }
 

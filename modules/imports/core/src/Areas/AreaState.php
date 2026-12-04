@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Imports\Core\Areas;
 
+use Shipard\Module\Imports\Core\Areas\Records\RecordsRead;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardPlan;
 
 /**
@@ -122,5 +123,34 @@ enum AreaState: string
                 default => self::Ready,
             },
         };
+    }
+
+    /**
+     * Stav oblasti `records` (D119, task import-records U8) — bez mapy
+     * a rozhodování po položkách:
+     *
+     * | Stav | Kdy |
+     * |---|---|
+     * | `undecided` | způsob není „ze zdroje“ (jiný oblast záznamů nemá) |
+     * | `stale` | konektor záznamy nedodává, mapy odkazovaných oblastí nejsou aktuální, podklad nejde přečíst |
+     * | `toConvert` | převoditelné záznamy čekají na převod, nebo mají nález |
+     * | `ready` | všechny převoditelné záznamy jsou převedené nebo „nepřevádí se“ a žádný nemá nález |
+     * | `done` / `lockedToConvert` | totéž u zamčené oblasti |
+     *
+     * @param bool $hasSource konektor zdroje záznamy oblasti dodává
+     * @param bool $stale mapy odkazovaných oblastí nejsou aktuální, nebo podklad nejde přečíst
+     */
+    public static function ofRecords(AreaMode $mode, bool $locked, bool $hasSource, bool $stale, ?RecordsRead $records): self
+    {
+        if ($mode !== AreaMode::Source) {
+            return self::Undecided;
+        }
+        if (!$hasSource || $stale || $records === null) {
+            return self::Stale;
+        }
+        if ($locked) {
+            return $records->isSettled() ? self::Done : self::LockedToConvert;
+        }
+        return $records->isSettled() ? self::Ready : self::ToConvert;
     }
 }

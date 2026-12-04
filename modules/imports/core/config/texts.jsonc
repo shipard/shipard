@@ -310,6 +310,43 @@
         "name:cs": "Závislý záznam {key} ({table}) nejde zapsat — {problems}.",
         "name:en": "The dependent record {key} ({table}) cannot be written — {problems}."
     },
+    // Převod záznamů oblasti `records` (#185 D113–D119) — nálezy a poznámky
+    // u výsledku záznamu.
+    "records.numberOutsidePattern": {
+        "name": "The number {number} does not follow the pattern of its number series — it is kept as it is and the counter of the series does not move.",
+        "name:cs": "Číslo {number} neodpovídá vzorci své číselné řady — zůstává, jak je, a počítadlo řady se neposouvá.",
+        "name:en": "The number {number} does not follow the pattern of its number series — it is kept as it is and the counter of the series does not move."
+    },
+    "records.numberWithoutSeries": {
+        "name": "The number {number} cannot be checked against a number series — it is kept as it is and no counter moves.",
+        "name:cs": "Číslo {number} nejde ověřit proti číselné řadě — zůstává, jak je, a žádné počítadlo se neposouvá.",
+        "name:en": "The number {number} cannot be checked against a number series — it is kept as it is and no counter moves."
+    },
+    "records.accountingError": {
+        "name": "The document was saved, but its accounting failed.",
+        "name:cs": "Doklad se uložil, ale nezaúčtoval se.",
+        "name:en": "The document was saved, but its accounting failed."
+    },
+    "records.gone": {
+        "name": "The record is in the data source, but the import source does not deliver it any more.",
+        "name:cs": "Záznam ve zdroji dat je, ale zdroj převodu ho už nedodává.",
+        "name:en": "The record is in the data source, but the import source does not deliver it any more."
+    },
+    "records.notConverted": {
+        "name": "{area}: {entry} is not converted.",
+        "name:cs": "{area}: {entry} se nepřevádí.",
+        "name:en": "{area}: {entry} is not converted."
+    },
+    "records.changed": {
+        "name": "The record changed in the import source since it was converted — Convert only creates records, Start over rebuilds it.",
+        "name:cs": "Záznam se ve zdroji převodu od převedení změnil — Převést záznamy jen zakládá, znovu ho postaví Začít znovu.",
+        "name:en": "The record changed in the import source since it was converted — Convert only creates records, Start over rebuilds it."
+    },
+    "records.changedRefused": {
+        "name": "The record is in the data source, but the import source would not convert it now: {reason}",
+        "name:cs": "Záznam ve zdroji dat je, ale zdroj převodu by ho teď nepřevedl: {reason}",
+        "name:en": "The record is in the data source, but the import source would not convert it now: {reason}"
+    },
     "unresolved.column": {
         "name": "{column}: {reason}",
         "name:cs": "{column}: {reason}",
@@ -610,6 +647,21 @@
         "name": "The area {area} is filled only from the import source.",
         "name:cs": "Oblast {area} plní jen zdroj převodu.",
         "name:en": "The area {area} is filled only from the import source."
+    },
+    "area.rule.recordsNotSupported": {
+        "name": "The import source does not deliver the records of the area {area}.",
+        "name:cs": "Zdroj převodu záznamy oblasti {area} nedodává.",
+        "name:en": "The import source does not deliver the records of the area {area}."
+    },
+    "area.rule.recordsUnavailable": {
+        "name": "The records of the area {area} cannot be read from the import source — load a new snapshot first.",
+        "name:cs": "Záznamy oblasti {area} nejdou ze zdroje převodu přečíst — nejdřív načti nový snímek.",
+        "name:en": "The records of the area {area} cannot be read from the import source — load a new snapshot first."
+    },
+    "area.rule.recordsByJob": {
+        "name": "The area {area} is converted by a job of its own, not together with the other areas.",
+        "name:cs": "Oblast {area} převádí vlastní úloha, ne společný běh s ostatními oblastmi.",
+        "name:en": "The area {area} is converted by a job of its own, not together with the other areas."
     },
     "area.rule.noStandard": {
         "name": "The area {area} has no Shipard defaults.",

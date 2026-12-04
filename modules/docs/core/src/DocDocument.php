@@ -8,10 +8,9 @@ use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Document\Document;
 use Shipard\Core\Document\ValidationError;
 use Shipard\Core\Document\ValidationResult;
-use Shipard\Core\Numbering\NumberContext;
-use Shipard\Core\Numbering\NumberPattern;
 use Shipard\Core\Numbering\SequenceCounter;
 use Shipard\Core\Numbering\SequenceStorage;
+use Shipard\Module\Docs\Core\Numbering\DocNumberFormula;
 use Shipard\Module\Economy\Codebooks\FiscalMonthLookup;
 use Shipard\Module\Economy\Codebooks\FiscalYearLookup;
 use Shipard\Module\World\Vat\VatRateResolver;
@@ -2789,37 +2788,13 @@ abstract class DocDocument extends Document
      */
     protected function resolvePattern(string $pattern, array $data, array $series): string
     {
-        return NumberPattern::resolve($pattern, new NumberContext(
-            sequence:   (int) ($data['sequence_number'] ?? 0),
-            seriesCode: (string) ($series['doc_number_code'] ?? ''),
-            yearLabel:  fn(): string => $this->getFiscalYearLabel($data),
-            domain:     ['D' => $this->getDocIdCode((string) ($data['doc_type'] ?? ''))],
-        ));
-    }
-
-    private function getDocIdCode(string $docType): string
-    {
-        if ($docType === '' || $this->config === null) {
-            return '';
-        }
-        $cfg = $this->config->cfgItem('docs.core.docTypes');
-        return is_array($cfg) && isset($cfg[$docType]['doc_id_code'])
-            ? (string) $cfg[$docType]['doc_id_code']
-            : '';
-    }
-
-    /**
-     * Popisek roku pro `%y` / `%Y`: z fiskálního roku hlavičky, bez něj
-     * (nebo bez DB) rok účetního data, jinak aktuální rok.
-     *
-     * @param array<string, mixed> $data
-     */
-    private function getFiscalYearLabel(array $data): string
-    {
-        if (empty($data['fiscal_year']) || $this->db === null) {
-            return FiscalYearLookup::labelFromDate((string) ($data['accounting_date'] ?? ''));
-        }
-        return FiscalYearLookup::yearLabel($this->db, (int) $data['fiscal_year']);
+        return DocNumberFormula::number(
+            $pattern,
+            (string) ($series['doc_number_code'] ?? ''),
+            DocNumberFormula::docIdCode($this->config, (string) ($data['doc_type'] ?? '')),
+            fn (): string => DocNumberFormula::yearLabel($this->db, $data['fiscal_year'] ?? null, (string) ($data['accounting_date'] ?? '')),
+            (int) ($data['sequence_number'] ?? 0),
+        );
     }
 
     // ── Snapshots ───────────────────────────────────────────────────────────

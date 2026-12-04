@@ -384,8 +384,8 @@ INSERT INTO `rec_docs` VALUES
     (2,'{p}R2','UD-23-1','UD','done',NULL,'2023-07-31',NULL,NULL,NULL,0,'Přeúčtování materiálu'),
     (3,'{p}R3','9230007','FV','done',4,'2023-03-01',2,NULL,NULL,0,'Doklad zrušené řady'),
     (4,'{p}R4','1{yy}0002','FV','confirmed',1,'2023-04-10',2,NULL,NULL,0,'Potvrzený doklad'),
-    (5,'{p}R5','1{yy}0003','FV','done',1,'2024-02-01',6,NULL,NULL,0,'Doklad partnera, kterého nejde založit'),
-    (7,'{p}R7','F-2024/17','FV','done',2,'2024-04-01',2,1,NULL,0,'Faktura s číslem mimo vzorec'),
+    (5,'{p}R5','1{yy}0003','FV','done',1,'2024-02-01',6,NULL,2,0,'Doklad partnera, kterého nejde založit'),
+    (7,'{p}R7','F-2024/17','FV','done',2,'2024-04-01',2,1,2,0,'Faktura s číslem mimo vzorec'),
     (8,'{p}R8','P-1','PRIJ','done',5,'2024-01-15',3,NULL,NULL,0,'Příjemka'),
     (9,'{p}R9','1{yy}0004','FV','deleted',1,'2023-08-08',2,NULL,NULL,0,'Smazaný doklad'),
     (10,'{p}R0','1220001','FV','done',1,'2022-05-05',4,NULL,NULL,0,'Doklad před převáděným obdobím');
