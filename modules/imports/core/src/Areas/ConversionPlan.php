@@ -90,6 +90,7 @@ final readonly class ConversionPlan
                     fromSource: ($area['fromSource'] ?? true) !== false,
                     modeParameters: self::modeParameters($area['modeParameters'] ?? [], $areaId),
                     preview: PlanPreview::fromArray($area['preview'] ?? null, $areaId),
+                    references: self::references($area['references'] ?? [], $areaId),
                 );
             }
             $steps[] = new PlanStep(
@@ -245,7 +246,8 @@ final readonly class ConversionPlan
     /**
      * Plán bez oblastí, kterým chybí modul, a bez kroků, kterým žádná
      * oblast nezbyla (D66). Krok, který zmizel, už nikoho neblokuje —
-     * z `requires` ostatních kroků se vypustí.
+     * z `requires` ostatních kroků se vypustí; stejně tak oblast, která
+     * zmizela, z `references` ostatních oblastí (D104).
      *
      * @param list<string>|null $activeModules aktivní moduly zdroje dat;
      *        `null` = nelze určit, plán zůstává celý
@@ -256,6 +258,7 @@ final readonly class ConversionPlan
             return $this;
         }
         $kept = [];
+        $keptAreas = [];
         foreach ($this->steps as $step) {
             $areas = array_values(array_filter(
                 $step->areas,
@@ -263,12 +266,19 @@ final readonly class ConversionPlan
             ));
             if ($areas !== []) {
                 $kept[$step->id] = new PlanStep($step->id, $step->name, $step->order, $step->requires, $areas);
+                foreach ($areas as $area) {
+                    $keptAreas[$area->id] = true;
+                }
             }
         }
         $steps = [];
         foreach ($kept as $step) {
             $requires = array_values(array_filter($step->requires, static fn (string $id): bool => isset($kept[$id])));
-            $steps[] = new PlanStep($step->id, $step->name, $step->order, $requires, $step->areas);
+            $areas = array_map(static function (PlanArea $area) use ($keptAreas): PlanArea {
+                $references = array_values(array_filter($area->references, static fn (string $id): bool => isset($keptAreas[$id])));
+                return $references === $area->references ? $area : $area->withReferences($references);
+            }, $step->areas);
+            $steps[] = new PlanStep($step->id, $step->name, $step->order, $requires, $areas);
         }
         return new self($steps);
     }
@@ -331,6 +341,23 @@ final readonly class ConversionPlan
         foreach ($value as $key) {
             if (!is_string($key) || $key === '') {
                 throw new \InvalidArgumentException("Conversion plan: parameters of the area '{$areaId}' must be non-empty strings");
+            }
+        }
+        return $value;
+    }
+
+    /**
+     * @return list<string>
+     * @throws \InvalidArgumentException `references` není seznam neprázdných textů
+     */
+    private static function references(mixed $value, string $areaId): array
+    {
+        if (!is_array($value) || !array_is_list($value)) {
+            throw new \InvalidArgumentException("Conversion plan: references of the area '{$areaId}' must be a list");
+        }
+        foreach ($value as $id) {
+            if (!is_string($id) || $id === '') {
+                throw new \InvalidArgumentException("Conversion plan: references of the area '{$areaId}' must be non-empty strings");
             }
         }
         return $value;

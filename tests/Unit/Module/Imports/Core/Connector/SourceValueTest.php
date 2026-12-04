@@ -10,7 +10,8 @@ use Shipard\Module\Imports\Core\Connector\SourceValue;
 
 /**
  * Hodnota mapy ve zdroji (#185 etapa 3b, tasks/import-area-children.md U2):
- * tvar závislých záznamů a blokace založení.
+ * tvar závislých záznamů a blokace založení; odkazy v hodnotách (D102,
+ * tasks/import-map-references.md U1).
  */
 class SourceValueTest extends TestCase
 {
@@ -76,6 +77,54 @@ class SourceValueTest extends TestCase
                 $this->fail('blocked value should be refused: ' . json_encode($extra));
             } catch (\InvalidArgumentException $e) {
                 $this->assertStringContainsString("Source value '2023'", $e->getMessage());
+            }
+        }
+    }
+
+    public function testReferencesAreCarriedAsGiven(): void
+    {
+        $value = self::value([
+            'createValues' => ['code' => 'X', 'accounting_account' => ['map' => 'accounts', 'key' => '221100'], 'currency' => ['ref' => '@CZK']],
+            'createChildren' => [self::MONTHS => [
+                ['key' => 'm-1', 'values' => ['fiscal_year_kind' => ['ref' => '@code:std'], 'number' => 1]],
+            ]],
+        ]);
+
+        // Odkaz zůstává, jak ho dal konektor — vyřešené id se neukládá.
+        $this->assertSame(['map' => 'accounts', 'key' => '221100'], $value->createValues['accounting_account']);
+        $this->assertSame(['ref' => '@CZK'], $value->createValues['currency']);
+        $this->assertSame(['ref' => '@code:std'], $value->createChildren[self::MONTHS][0]['values']['fiscal_year_kind']);
+    }
+
+    public function testArrayThatIsNotAReferenceIsRefused(): void
+    {
+        foreach ([
+            'holé id v hodnotách' => [
+                ['createValues' => ['code' => 'X', 'accounting_account' => ['ref' => 42]]],
+                "Source value '2023': column 'accounting_account' — a reference needs 'ref'",
+            ],
+            'prázdný klíč v hodnotách' => [
+                ['createValues' => ['accounting_account' => ['map' => 'accounts', 'key' => '']]],
+                "Source value '2023': column 'accounting_account' — a reference needs 'key'",
+            ],
+            'jiné pole v hodnotách' => [
+                ['createValues' => ['tags' => ['a', 'b']]],
+                "Source value '2023': column 'tags' — an array value must be a reference",
+            ],
+            'neplatný odkaz v závislém řádku' => [
+                ['createChildren' => [self::MONTHS => [['key' => 'm-1', 'values' => ['fiscal_year_kind' => ['ref' => 'std']]]]]],
+                "Source value '2023': row 'm-1' of '" . self::MONTHS . "': column 'fiscal_year_kind' — a reference needs 'ref'",
+            ],
+            'neznámé klíče v závislém řádku' => [
+                ['createChildren' => [self::MONTHS => [['key' => 'm-1', 'values' => ['fiscal_year_kind' => ['map' => 'kinds']]]]]],
+                "row 'm-1' of '" . self::MONTHS . "': column 'fiscal_year_kind' — an array value must be a reference",
+            ],
+        ] as $case => [$extra, $message]) {
+            try {
+                self::value($extra);
+                $this->fail("value should be refused: {$case}");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString($message, $e->getMessage(), $case);
             }
         }
     }

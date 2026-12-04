@@ -25,14 +25,16 @@ final readonly class SourceValue
      *     kterou by měl stejný kód — podklad návrhu „stejný kód“
      * @param array<string, mixed>|null $createValues hodnoty sloupců cílové
      *     tabulky pro „založit v cíli“ (jen u map s `canCreate`); musí nést
-     *     i sloupec přirozeného klíče
+     *     i sloupec přirozeného klíče. Hodnota je skalár, nebo **odkaz**
+     *     na záznam cíle ({@see ValueReference}, D102) — jiné pole je chyba
      * @param array<string, list<array{key: string, values: array<string, mixed>}>>|null $createChildren
      *     závislé záznamy hodnoty: klíč pole = tabulka z `children` oblasti,
      *     `key` = klíč řádku ve zdroji (nejvýš 60 znaků, v tabulce jedinečný
      *     přes celou mapu — stane se z něj `source_ref`), `values` = sloupce
      *     bez `id`, bez sloupce odkazu na nadřazený záznam a bez sloupců
-     *     původu. Vynechaná tabulka = žádné závislé záznamy. Pravidla proti
-     *     plánu hlídá {@see SourceChildrenRules}
+     *     původu; hodnota smí být odkaz jako v `createValues`. Vynechaná
+     *     tabulka = žádné závislé záznamy. Pravidla proti plánu hlídají
+     *     {@see SourceChildrenRules} a {@see SourceReferenceRules}
      * @param string|null $createBlocked proč hodnota nejde založit, přestože
      *     by měla (měsíce roku jsou ve zdroji neúplné) — text pro člověka;
      *     `createValues` i `createChildren` jsou pak `null`
@@ -60,6 +62,7 @@ final readonly class SourceValue
                 throw new \InvalidArgumentException("Source value '{$key}': a blocked value carries neither createValues nor createChildren");
             }
         }
+        self::checkReferences($createValues ?? [], "Source value '{$key}'");
         foreach ($createChildren ?? [] as $table => $rows) {
             if (!is_string($table) || $table === '' || !is_array($rows) || !array_is_list($rows)) {
                 throw new \InvalidArgumentException("Source value '{$key}': createChildren must map a table name to a list of rows");
@@ -74,6 +77,24 @@ final readonly class SourceValue
                 if (!is_array($row['values'] ?? null) || ($row['values'] !== [] && array_is_list($row['values']))) {
                     throw new \InvalidArgumentException("Source value '{$key}': row '{$childKey}' of '{$table}' needs values keyed by column");
                 }
+                self::checkReferences($row['values'], "Source value '{$key}': row '{$childKey}' of '{$table}'");
+            }
+        }
+    }
+
+    /**
+     * Pole mezi hodnotami sloupců je odkaz v platném tvaru (D102).
+     *
+     * @param array<array-key, mixed> $values sloupec → hodnota
+     * @throws \InvalidArgumentException pole, které odkaz není
+     */
+    private static function checkReferences(array $values, string $where): void
+    {
+        foreach ($values as $column => $value) {
+            try {
+                ValueReference::parse($value);
+            } catch (\InvalidArgumentException $e) {
+                throw new \InvalidArgumentException("{$where}: column '{$column}' — {$e->getMessage()}", previous: $e);
             }
         }
     }

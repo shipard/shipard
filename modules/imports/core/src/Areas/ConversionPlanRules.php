@@ -47,7 +47,12 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
  *   Sloupec cílové tabulky existuje (mimo `optional` — sloupec z rozšíření
  *   modulu), závislá tabulka sloupců `count` a `list` existuje a její
  *   `foreignKey` odkazuje na tabulku oblasti, sloupec `origin` chce tabulku
- *   s původem záznamu.
+ *   s původem záznamu,
+ * - odkazované oblasti (`references`, D104): id je oblast plánu, ne oblast
+ *   sama a ne oblast `settings`, v seznamu nejvýš jednou; odkazovaná oblast
+ *   je v kroku, na kterém krok oblasti stojí (`requires`, i tranzitivně),
+ *   nebo dřív ve stejném kroku — pořadí oblastí v kroku je pořadí Převést
+ *   vše. Oblast `settings` na nic neodkazuje.
  *
  * Pravidla bez tabulek hlídá čtení plánu ({@see ConversionPlan::fromConfig()}),
  * všechna test nad cfgItemem a obnova map.
@@ -126,8 +131,58 @@ final class ConversionPlanRules
         }
 
         foreach (array_keys($steps) as $id) {
-            if (self::reachesItself($id, $steps)) {
+            if (self::reaches($id, $id, $steps)) {
                 $violations[] = "Conversion plan: step '{$id}' requires itself through a cycle";
+            }
+        }
+
+        foreach ($plan->steps() as $step) {
+            foreach ($step->areas as $position => $area) {
+                array_push($violations, ...self::referenceViolations($area, $position, $step, $plan, $steps));
+            }
+        }
+        return $violations;
+    }
+
+    /**
+     * Odkazované oblasti (D104).
+     *
+     * @param int $position pořadí oblasti v kroku
+     * @param array<string, PlanStep> $steps
+     * @return list<string>
+     */
+    private static function referenceViolations(PlanArea $area, int $position, PlanStep $step, ConversionPlan $plan, array $steps): array
+    {
+        if ($area->references === []) {
+            return [];
+        }
+        if ($area->isSettings()) {
+            return ["Conversion plan: settings area '{$area->id}' must not have references"];
+        }
+        $violations = [];
+        $seen = [];
+        foreach ($area->references as $id) {
+            if (isset($seen[$id])) {
+                $violations[] = "Conversion plan: area '{$area->id}' names the referenced area '{$id}' twice";
+                continue;
+            }
+            $seen[$id] = true;
+            if ($id === $area->id) {
+                $violations[] = "Conversion plan: area '{$area->id}' references itself";
+                continue;
+            }
+            $target = $plan->area($id);
+            if ($target === null) {
+                $violations[] = "Conversion plan: area '{$area->id}' references unknown area '{$id}'";
+            } elseif ($target->isSettings()) {
+                $violations[] = "Conversion plan: area '{$area->id}' references the settings area '{$id}', which has no rows";
+            } elseif ($target->step === $step->id) {
+                $targetPosition = array_search($target, $step->areas, true);
+                if ($targetPosition === false || $targetPosition >= $position) {
+                    $violations[] = "Conversion plan: area '{$area->id}' references the area '{$id}', which comes later in the same step";
+                }
+            } elseif (!self::reaches($step->id, $target->step, $steps)) {
+                $violations[] = "Conversion plan: area '{$area->id}' references the area '{$id}' of the step '{$target->step}', which the step '{$step->id}' does not require";
             }
         }
         return $violations;
@@ -439,14 +494,18 @@ final class ConversionPlanRules
         return $violations;
     }
 
-    /** @param array<string, PlanStep> $steps */
-    private static function reachesItself(string $start, array $steps): bool
+    /**
+     * Stojí krok `$start` — přímo nebo přes další kroky — na kroku `$wanted`?
+     *
+     * @param array<string, PlanStep> $steps
+     */
+    private static function reaches(string $start, string $wanted, array $steps): bool
     {
         $seen = [];
-        $queue = $steps[$start]->requires;
+        $queue = ($steps[$start] ?? null)?->requires ?? [];
         while ($queue !== []) {
             $id = array_shift($queue);
-            if ($id === $start) {
+            if ($id === $wanted) {
                 return true;
             }
             if (isset($seen[$id]) || !isset($steps[$id])) {

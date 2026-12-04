@@ -63,6 +63,8 @@ final readonly class PlanArea
      *        v tom způsobu nastaví
      * @param PlanPreview|null $preview náhled oblasti na stránce Převod dat
      *        (D99); `null` = oblast náhled nemá
+     * @param list<string> $references id oblastí, na jejichž řádky smějí
+     *        hodnoty oblasti odkazovat (D104, `Connector\ValueReference`)
      */
     public function __construct(
         public string $id,
@@ -80,7 +82,36 @@ final readonly class PlanArea
         public bool $fromSource = true,
         public array $modeParameters = [],
         public ?PlanPreview $preview = null,
+        public array $references = [],
     ) {
+    }
+
+    /**
+     * Táž oblast s jiným seznamem odkazovaných oblastí — plán zdroje dat
+     * vypouští oblasti, kterým chybí modul ({@see ConversionPlan::visibleFor()}).
+     *
+     * @param list<string> $references
+     */
+    public function withReferences(array $references): self
+    {
+        return new self(
+            id: $this->id,
+            name: $this->name,
+            table: $this->table,
+            step: $this->step,
+            optional: $this->optional,
+            requiresModules: $this->requiresModules,
+            children: $this->children,
+            decisions: $this->decisions,
+            kind: $this->kind,
+            parameters: $this->parameters,
+            standard: $this->standard,
+            ensure: $this->ensure,
+            fromSource: $this->fromSource,
+            modeParameters: $this->modeParameters,
+            preview: $this->preview,
+            references: $references,
+        );
     }
 
     /** Oblast bez tabulky — parametry zdroje dat. */

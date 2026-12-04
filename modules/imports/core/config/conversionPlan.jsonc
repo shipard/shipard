@@ -44,6 +44,13 @@
     //   `fromSource`      `false` = oblast zdroj převodu neplní (D85): nemá
     //                     způsob „ze zdroje“ ani mapu, tabulka nemusí mít
     //                     `exchangeKey` ani původ záznamu
+    //   `references`      id oblastí, na jejichž řádky smějí hodnoty oblasti
+    //                     odkazovat (D104) — konektor místo id pošle odkaz
+    //                     (`Connector\ValueReference`: `{ref: "@klíč"}` nebo
+    //                     `{map, key}`) a Převést ho vyhodnotí. Odkazovaná
+    //                     oblast je v kroku z `requires` (i tranzitivně),
+    //                     nebo dřív ve stejném kroku; ne oblast `settings`.
+    //                     Odkaz konektoru mimo seznam je chyba obnovy map
     //   `modeParameters`  `{způsob: {klíč vrstvy C: hodnota}}` — parametry,
     //                     které Převést v daném způsobu nastaví cestou
     //                     Nastavení; rozhodnutý parametr s jinou hodnotou

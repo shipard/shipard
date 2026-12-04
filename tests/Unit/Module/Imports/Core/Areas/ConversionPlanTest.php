@@ -211,6 +211,95 @@ class ConversionPlanTest extends TestCase
         $this->assertCount(3, $cycle->dependentSteps('a'));
     }
 
+    /** Odkazované oblasti (#185 D104, tasks/import-map-references.md U2). */
+    public function testReferencesAreReadAndSurviveTheModuleFilter(): void
+    {
+        $plan = ConversionPlan::fromArray(['steps' => [
+            self::step('chart', [], [
+                self::area('accounts', 'economy_accounting_accounts', ['requiresModules' => ['economy.accounting']]),
+                self::area('kinds', extra: ['requiresModules' => ['economy.codebooks']]),
+            ], 10),
+            self::step('codebooks', ['chart'], [
+                self::area('bankAccounts', extra: ['references' => ['accounts', 'kinds'], 'requiresModules' => ['economy.codebooks']]),
+            ], 20),
+        ]]);
+
+        $this->assertSame(['accounts', 'kinds'], $plan->area('bankAccounts')?->references);
+        $this->assertSame([], $plan->area('accounts')?->references);
+        $this->assertSame([], ConversionPlanRules::structure($plan));
+
+        // Oblast, která zmizela s modulem, z odkazů ostatních vypadne — jako krok z `requires`.
+        $visible = $plan->visibleFor(['economy.codebooks']);
+        $this->assertSame(['kinds'], $visible->area('bankAccounts')?->references);
+        $this->assertSame(['economy.codebooks'], $visible->area('bankAccounts')?->requiresModules);
+        $this->assertSame([], ConversionPlanRules::structure($visible));
+        // Nic nezmizelo → táž oblast.
+        $this->assertSame($plan->area('bankAccounts'), $plan->visibleFor(['economy.codebooks', 'economy.accounting'])->area('bankAccounts'));
+
+        foreach ([
+            [['references' => 'accounts'], "references of the area 'bankAccounts' must be a list"],
+            [['references' => ['a' => 'accounts']], "references of the area 'bankAccounts' must be a list"],
+            [['references' => ['']], "references of the area 'bankAccounts' must be non-empty strings"],
+            [['references' => [7]], "references of the area 'bankAccounts' must be non-empty strings"],
+        ] as [$extra, $message]) {
+            try {
+                ConversionPlan::fromArray(['steps' => [self::step('codebooks', [], [self::area('bankAccounts', extra: $extra)])]]);
+                $this->fail('references should be refused: ' . json_encode($extra));
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString($message, $e->getMessage());
+            }
+        }
+    }
+
+    public function testReferencedAreaIsConvertedEarlier(): void
+    {
+        $plan = static fn (array $references, string $area = 'bankAccounts'): ConversionPlan => ConversionPlan::fromArray(['steps' => [
+            self::step('setup', [], [
+                self::settings('parameters', ['economy.vatAgenda']),
+                self::area('fiscalYears', 'economy_codebooks_fiscal_years', $area === 'fiscalYears' ? ['references' => $references] : []),
+            ], 10),
+            self::step('chart', ['setup'], [self::area('accounts', 'economy_accounting_accounts')], 20),
+            self::step('codebooks', ['chart'], [
+                self::area('units'),
+                self::area('bankAccounts', extra: $area === 'bankAccounts' ? ['references' => $references] : []),
+                self::area('costCenters'),
+            ], 30),
+            self::step('persons', ['chart'], [self::area('persons', 'base_persons_persons')], 40),
+            self::step('items', ['codebooks'], [self::area('items', extra: $area === 'items' ? ['references' => $references] : [])], 50),
+        ]]);
+
+        // Krok z `requires`, krok jen tranzitivně a dřívější oblast téhož kroku.
+        $this->assertSame([], ConversionPlanRules::structure($plan(['accounts', 'fiscalYears', 'units'])));
+        $this->assertSame([], ConversionPlanRules::structure($plan(['accounts', 'units', 'fiscalYears', 'bankAccounts'], 'items')));
+
+        foreach ([
+            'neexistující oblast' => [['currencies'], "area 'bankAccounts' references unknown area 'currencies'"],
+            'sama na sebe' => [['bankAccounts'], "area 'bankAccounts' references itself"],
+            'oblast settings' => [['parameters'], "area 'bankAccounts' references the settings area 'parameters', which has no rows"],
+            'pozdější krok' => [['items'], "area 'bankAccounts' references the area 'items' of the step 'items', which the step 'codebooks' does not require"],
+            'souběžný krok' => [['persons'], "area 'bankAccounts' references the area 'persons' of the step 'persons', which the step 'codebooks' does not require"],
+            'pozdější oblast téhož kroku' => [['costCenters'], "area 'bankAccounts' references the area 'costCenters', which comes later in the same step"],
+            'dvakrát totéž' => [['accounts', 'accounts'], "area 'bankAccounts' names the referenced area 'accounts' twice"],
+        ] as $case => [$references, $violation]) {
+            $this->assertSame(["Conversion plan: {$violation}"], ConversionPlanRules::structure($plan($references)), $case);
+        }
+
+        // Krok bez `requires` neodkazuje ani na dřívější krok podle pořadí.
+        $this->assertSame(
+            ["Conversion plan: area 'fiscalYears' references the area 'accounts' of the step 'chart', which the step 'setup' does not require"],
+            ConversionPlanRules::structure($plan(['accounts'], 'fiscalYears')),
+        );
+
+        $settings = ConversionPlan::fromArray(['steps' => [self::step('setup', [], [
+            self::area('fiscalYears', 'economy_codebooks_fiscal_years'),
+            self::settings('parameters', ['economy.vatAgenda'], ['references' => ['fiscalYears']]),
+        ])]]);
+        $this->assertSame(
+            ["Conversion plan: settings area 'parameters' must not have references"],
+            ConversionPlanRules::structure($settings),
+        );
+    }
+
     public function testTargetTableMustExistWithAKeyAndLineage(): void
     {
         $tables = self::tables();
