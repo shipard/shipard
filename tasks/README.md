@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 542 tasků: **naplánováno** 4 · **částečně** 33 · **zrušeno** 1 · **hotovo** 504.
+Celkem 543 tasků: **naplánováno** 5 · **částečně** 33 · **zrušeno** 1 · **hotovo** 504.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -28,6 +28,7 @@ nevypisují — níže je jen to, co není dokončené.
 | `ai-profile-sync-in-ds-upgrade.md` | naplánováno | sync není v `DsUpgradeCommand` |
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
+| `import-records.md` | naplánováno | rozhodnutí schválena 2026-12-04 (#185 D111, D113–D120), čeká na implementaci; souběžně privátní `connector-documents.md` (po krocích 1–3) |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
@@ -418,6 +419,7 @@ v deníku. Reference [`docs/raw-layer.md`](../docs/raw-layer.md).
 | `import-items.md` | Krok Položky (D105, D106): kód druhu položky jako přirozený klíč (generátor, doplnění v `ds-upgrade`), původ u druhů, hledání jednotek podle `system_code`, plniče výchozích dat `units` a `itemKinds`, oblasti Jednotky, Druhy položek a Položky s odkazy, náhled `items` |
 | `item-kinds-default.md` | Nález z ověření kroku Položky (D108): systémový druh položky v `ds-upgrade` jen pro typ bez druhu (vzor číselných řad), plnič převodu podle kódu, výchozí druh typu položky na jednom místě (výměnný formát, účetní položky), `kind.code` i v přirozeném klíči `code` |
 | `import-docs-prep.md` | Krok Příprava dokladů (D109, D110, D112): původ u číselných řad, `plan()` provisioneru řad a plnič `numberSeries`, oblast Číselné řady (ze zdroje / výchozí Shipardu), Registrace DPH přesunuté z Úvodního nastavení se správcem daně odkazem přes mapu osob |
+| `import-records.md` | Oblast záznamů a krok Doklady (D111, D113–D119): druh oblasti `records` v plánu, rozhraní konektoru `RecordSource`, vyhodnocení pokynu (odkazy, nepřevedené volitelné oblasti, `skipWhenNotConverted`, pořadí čísla podle vzorce, otisk), výsledky po záznamech, Převést a Zkontrolovat jako úloha na pozadí s průběhem, Převést vše a Začít znovu s doklady, stav oblasti, náhled, viewer Doklady převodu |
 
 ## Účetnictví
 
