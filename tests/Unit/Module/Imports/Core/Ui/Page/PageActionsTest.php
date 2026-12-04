@@ -7,6 +7,7 @@ namespace Shipard\Tests\Unit\Module\Imports\Core\Ui\Page;
 use PHPUnit\Framework\TestCase;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaState;
+use Shipard\Module\Imports\Core\Areas\Records\RecordState;
 use Shipard\Module\Imports\Core\Overview\AreaAdvice;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Ui\Page\PageActions;
@@ -100,6 +101,49 @@ class PageActionsTest extends TestCase
 
         // Oblast bez řádku evidence nemá kam vést.
         $this->assertNull($actions->openArea(PageFixture::area('parameters', AreaState::ToDecide, settings: true)));
+    }
+
+    public function testRecordsAreaIsCheckedConvertedAndItsFindingsOpenTheRecords(): void
+    {
+        $actions = self::actions();
+        $areaActions = [
+            PageFixture::recordAction(AreaAdvice::ACTION_CHECK_RECORDS, 'Check'),
+            PageFixture::recordAction(AreaAdvice::ACTION_CONVERT, 'Convert'),
+        ];
+
+        $unchecked = PageFixture::recordsArea(PageFixture::records(), row: ['id' => 9]);
+        $this->assertSame(AreaAdvice::ACTION_CHECK_RECORDS, $actions->forAdvice(AreaAdvice::CheckRecords, $unchecked, $areaActions)['id']);
+        // Bez výsledků není co otevírat.
+        $this->assertSame(
+            [AreaAdvice::ACTION_CHECK_RECORDS, AreaAdvice::ACTION_CONVERT, 'openArea'],
+            array_column($actions->areaMenu($unchecked, $areaActions, null), 'id'),
+        );
+
+        $toConvert = PageFixture::recordsArea(
+            PageFixture::records([[RecordState::Ready, 'FV', 3], [RecordState::Unresolved, 'FP', 2]]),
+            row: ['id' => 9],
+        );
+        $convert = $actions->forAdvice(AreaAdvice::ConvertRecords, $toConvert, $areaActions);
+        $this->assertSame([AreaAdvice::ACTION_CONVERT, 'primary'], [$convert['id'], $convert['variant']]);
+        $this->assertSame(
+            [AreaAdvice::ACTION_CHECK_RECORDS, 'recordFindings', 'openRecords', 'openArea'],
+            array_column($actions->areaMenu($toConvert, $areaActions, $convert), 'id'),
+        );
+
+        // Zbývají jen nálezy: hlavní tlačítko vede do záznamů s nálezem.
+        $stuck = PageFixture::recordsArea(
+            PageFixture::records([[RecordState::Converted, 'FV', 3], [RecordState::Unresolved, 'FP', 2]]),
+            row: ['id' => 9],
+        );
+        $findings = $actions->forAdvice(AreaAdvice::ResolveRecords, $stuck, $areaActions);
+        $this->assertSame(['recordFindings', 'open_viewer', 'primary', 'Findings (2)'], [$findings['id'], $findings['kind'], $findings['variant'], $findings['label']]);
+        $this->assertSame(
+            ['viewerId' => 'imports.core.records', 'filters' => ['area' => 'documents', 'finding' => '1']],
+            $findings['target'],
+        );
+        $menu = $actions->areaMenu($stuck, $areaActions, $findings);
+        $this->assertSame([AreaAdvice::ACTION_CHECK_RECORDS, AreaAdvice::ACTION_CONVERT, 'openRecords', 'openArea'], array_column($menu, 'id'));
+        $this->assertSame(['viewerId' => 'imports.core.records', 'filters' => ['area' => 'documents']], $menu[2]['target']);
     }
 
     public function testAreaMenuHoldsTheOtherActionsOnce(): void

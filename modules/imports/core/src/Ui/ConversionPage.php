@@ -25,6 +25,7 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardReader;
 use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Areas\StepStatus;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Overview\AreaAdvice;
 use Shipard\Module\Imports\Core\Overview\ConversionStatus;
@@ -71,6 +72,9 @@ class ConversionPage implements ContentPage
         NextStep::ConvertArea,
         NextStep::ConvertAll,
         NextStep::LockArea,
+        NextStep::CheckRecords,
+        NextStep::ConvertRecords,
+        NextStep::ResolveRecords,
         NextStep::Done,
     ];
 
@@ -185,12 +189,15 @@ class ConversionPage implements ContentPage
             $source,
             $plan,
             $ctx->tables,
-            fn (): PageCardBody => $this->stepBody($ctx, $source, $step),
+            fn (): PageCardBody => $this->stepBody($ctx, $source, $step, $status->runningJob),
         );
     }
 
-    /** @param array<string, mixed> $source */
-    private function stepBody(PageContext $ctx, array $source, StepStatus $step): PageCardBody
+    /**
+     * @param array<string, mixed> $source
+     * @param Job|null $running běžící úloha zdroje převodu
+     */
+    private function stepBody(PageContext $ctx, array $source, StepStatus $step, ?Job $running): PageCardBody
     {
         $texts = $ctx->texts(self::TEXTS_ITEM);
         $telling = new AreaTelling($ctx->config, $ctx->language);
@@ -211,8 +218,12 @@ class ConversionPage implements ContentPage
         $items = [];
         foreach ($step->areas as $area) {
             $areaActions = $waiting ? [] : $this->areaActions($ctx, $area);
+            // Běžící úloha převodu záznamů oblasti: místo akce je vidět její průběh.
+            $job = $running?->isRecordsOf($area->area->id) === true ? $running : null;
             // U oblasti se radí akce nad ní samotnou — převzetí celého kroku ze zdroje nabízí karta.
-            $main = $waiting ? null : $actions->forAdvice(AreaAdvice::of($area->state), $area, $areaActions);
+            $main = $waiting || $job !== null
+                ? null
+                : $actions->forAdvice(AreaAdvice::of($area->state, 0, $area->records), $area, $areaActions);
             $link = $actions->openArea($area);
             $items[] = $cards->item(
                 $area,
@@ -220,6 +231,7 @@ class ConversionPage implements ContentPage
                 $main,
                 $waiting ? [] : $actions->areaMenu($area, $areaActions, $main),
                 $previews->blocks($area),
+                $job,
             );
         }
         return new PageCardBody(items: $items);
@@ -380,7 +392,8 @@ class ConversionPage implements ContentPage
             NextStep::Setup => $actions->source(PageActions::SETUP),
             NextStep::RefreshMaps => $actions->source(AreaAdvice::ACTION_REFRESH_MAPS),
             NextStep::ConvertAll => $actions->source(PageActions::CONVERT_ALL),
-            NextStep::TakeSetup, NextStep::ChooseMode, NextStep::RestartForMode, NextStep::DecideArea, NextStep::ConvertArea, NextStep::LockArea
+            NextStep::TakeSetup, NextStep::ChooseMode, NextStep::RestartForMode, NextStep::DecideArea, NextStep::ConvertArea, NextStep::LockArea,
+            NextStep::CheckRecords, NextStep::ConvertRecords, NextStep::ResolveRecords
                 => $current === null ? null : $this->named($this->stepAction($ctx, $current, $stepTakeSetup, $actions), $current, $stepTakeSetup),
             default => null,
         };
@@ -463,7 +476,8 @@ class ConversionPage implements ContentPage
 
         $toConvert = $plan->lockedToConvert();
         // Jednu takovou oblast řeší Další krok „Převést“ u ní, víc „Převést vše“.
-        $said = $next === NextStep::ConvertAll || ($next === NextStep::ConvertArea && count($toConvert) === 1);
+        $said = $next === NextStep::ConvertAll
+            || (in_array($next, [NextStep::ConvertArea, NextStep::ConvertRecords, NextStep::ResolveRecords], true) && count($toConvert) === 1);
         if ($toConvert !== [] && !$said) {
             $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $texts->t(
                 'notice.lockedToConvert',

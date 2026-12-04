@@ -107,7 +107,8 @@ final class PageActions
     /**
      * Akce, která provede radu pro oblast: akce záznamu zdroje nebo oblasti,
      * u rozhodování položky mapy, které čekají (D91). Oblast `settings` se
-     * rozhoduje v Nastavení — rada vede do detailu oblasti.
+     * rozhoduje v Nastavení — rada vede do detailu oblasti. Nálezy oblasti
+     * záznamů (D119) ukáže agenda Doklady převodu.
      *
      * @param list<array<string, mixed>> $areaActions akce záznamu oblasti dostupné uživateli
      * @return array<string, mixed>|null `null` = radit není co, nebo akce uživateli dostupná není
@@ -119,6 +120,7 @@ final class PageActions
         }
         $id = $advice->action();
         return self::primary(match (true) {
+            $advice === AreaAdvice::ResolveRecords => $this->telling->recordFindingsAction($area) ?? $this->openArea($area),
             $id === null => $this->telling->decideEntriesAction($area) ?? $this->openArea($area),
             $advice->onSource() => self::find($this->sourceActions, $id),
             default => self::find($areaActions, $id),
@@ -127,8 +129,8 @@ final class PageActions
 
     /**
      * Menu oblasti: ostatní akce jejího záznamu, Rozhodnout položky,
-     * Otevřít položky a Otevřít oblast — bez akce, která je hlavním
-     * tlačítkem.
+     * Otevřít položky, u oblasti záznamů Nálezy a Otevřít záznamy,
+     * a Otevřít oblast — bez akce, která je hlavním tlačítkem.
      *
      * @param list<array<string, mixed>> $areaActions
      * @param array<string, mixed>|null $main
@@ -140,6 +142,8 @@ final class PageActions
             ...$areaActions,
             $this->telling->decideEntriesAction($area),
             $this->telling->openEntriesAction($area),
+            $this->telling->recordFindingsAction($area),
+            $this->telling->openRecordsAction($area),
             $this->openArea($area),
         ];
         $seen = [(string) ($main['id'] ?? '') => true];

@@ -9,11 +9,13 @@ use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
+use Shipard\Module\Imports\Core\Areas\Records\RecordsRead;
 
 /**
  * Úvodní věta náhledu oblasti (#185 D99): kolik řádků oblasti je v cíli
  * (z toho s původem převodu) a co udělá Převést podle plánu převodu
- * oblasti. Čistá funkce nad stavem oblasti a počty, které náhled přečetl.
+ * oblasti; u oblasti záznamů kolik záznamů Převést založí a kolik má nález
+ * (D118). Čistá funkce nad stavem oblasti a počty, které náhled přečetl.
  */
 final class PreviewSentence
 {
@@ -52,11 +54,34 @@ final class PreviewSentence
         if ($status->mode === AreaMode::Skip) {
             return $texts->t('preview.skip', 'The area is not converted.');
         }
+        if ($status->records !== null) {
+            return self::records($status->records, $texts);
+        }
 
         $operations = self::operations($status, $texts);
         return $operations === []
             ? $texts->t('preview.convertNothing', 'Convert writes nothing.')
             : $texts->t('preview.convert', 'Convert {operations}.', ['operations' => implode(', ', $operations)]);
+    }
+
+    /**
+     * Věta oblasti záznamů (#185 D118): kolik záznamů Převést založí
+     * a kolik jich má nález — z výsledků posledního běhu; bez výsledků
+     * oblast ještě nikdo nezkontroloval.
+     */
+    private static function records(RecordsRead $records, FeedTexts $texts): string
+    {
+        if ($records->counts->total() === 0 && $records->convertible() > 0) {
+            return $texts->t('preview.recordsUnchecked', 'Not checked yet.');
+        }
+        if ($records->toConvert() === 0 && $records->findings() === 0) {
+            return $texts->t('preview.convertNothing', 'Convert writes nothing.');
+        }
+        return $texts->t(
+            'preview.recordsConvert',
+            'Convert creates {count, plural, one {# document} other {# documents}}; with a finding: {findings, number}.',
+            ['count' => $records->toConvert(), 'findings' => $records->findings()],
+        );
     }
 
     /**

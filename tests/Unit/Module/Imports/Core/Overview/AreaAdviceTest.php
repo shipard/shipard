@@ -9,9 +9,12 @@ use PHPUnit\Framework\TestCase;
 use Shipard\Core\Utils\JsoncParser;
 use Shipard\Module\Imports\Core\Areas\AreaFocus;
 use Shipard\Module\Imports\Core\Areas\AreaState;
+use Shipard\Module\Imports\Core\Areas\Records\RecordsRead;
+use Shipard\Module\Imports\Core\Areas\Records\RecordState;
 use Shipard\Module\Imports\Core\Overview\AreaAdvice;
 use Shipard\Module\Imports\Core\Overview\ConversionState;
 use Shipard\Module\Imports\Core\Overview\NextStep;
+use Shipard\Tests\Unit\Module\Imports\Core\Ui\Page\PageFixture;
 
 /**
  * Rada pro oblast převodu (#185 D97): každý stav oblasti má jednu radu
@@ -45,6 +48,63 @@ class AreaAdviceTest extends TestCase
         $this->assertSame($expected, AreaAdvice::of($state, $takeSetup));
     }
 
+    /** @return iterable<string, array{RecordsRead, bool, AreaAdvice}> */
+    public static function recordAreas(): iterable
+    {
+        // Pět převoditelných záznamů (FV 3, FP 2).
+        yield 'bez výsledků' => [PageFixture::records(), false, AreaAdvice::CheckRecords];
+        yield 'po kontrole' => [PageFixture::records([[RecordState::Ready, 'FV', 3], [RecordState::Ready, 'FP', 2]]), false, AreaAdvice::ConvertRecords];
+        yield 'část převedená' => [PageFixture::records([[RecordState::Converted, 'FV', 3]]), false, AreaAdvice::ConvertRecords];
+        yield 'nálezy vedle záznamů k převodu' => [
+            PageFixture::records([[RecordState::Ready, 'FV', 3], [RecordState::Unresolved, 'FP', 1]]),
+            false,
+            AreaAdvice::ConvertRecords,
+        ];
+        yield 'zbývají jen nálezy' => [
+            PageFixture::records([[RecordState::Converted, 'FV', 3], [RecordState::Converted, 'FP', 1], [RecordState::Failed, 'FP', 1]]),
+            false,
+            AreaAdvice::ResolveRecords,
+        ];
+        // Chyba účtování je nález převedeného záznamu.
+        yield 'převedeno s chybou účtování' => [
+            PageFixture::records([[RecordState::Converted, 'FV', 3, 1], [RecordState::Converted, 'FP', 2]]),
+            false,
+            AreaAdvice::ResolveRecords,
+        ];
+        // Vše převedené, ale ne úplným během nad aktivním snímkem.
+        yield 'výsledky ze staršího snímku' => [
+            PageFixture::records([[RecordState::Converted, 'FV', 3], [RecordState::Converted, 'FP', 2]], outdated: true),
+            false,
+            AreaAdvice::ConvertRecords,
+        ];
+        // Hotová oblast po Začít znovu se staví z rozhodnutí — kontrola se neradí.
+        yield 'hotová bez výsledků' => [PageFixture::records(), true, AreaAdvice::ConvertRecords];
+    }
+
+    #[DataProvider('recordAreas')]
+    public function testRecordsAreaIsAdvisedByItsResults(RecordsRead $records, bool $locked, AreaAdvice $expected): void
+    {
+        $area = PageFixture::recordsArea($records, $locked);
+        $this->assertSame($locked ? AreaState::LockedToConvert : AreaState::ToConvert, $area->state);
+        $this->assertSame($expected, AreaAdvice::of($area->state, 0, $area->records));
+
+        // Další krok oblasti, na které převod stojí, je táž rada.
+        $state = new ConversionState(hasSnapshot: true, hasConnector: true, redacted: true, yearChosen: true, mapsCurrent: true);
+        $focus = new AreaFocus('Documents', 'documents', 'Documents', $area->state, 7, lockedToConvert: $locked ? 1 : 0, records: $records);
+        $this->assertSame($expected->nextStep(), $state->withFocus($focus)->nextStep());
+    }
+
+    public function testResultsAdviseOnlyAnAreaThatWaitsForConvert(): void
+    {
+        // Vyrovnaná oblast se zamyká, ostatní stavy radí jako u každé oblasti.
+        $settled = PageFixture::records([[RecordState::Converted, 'FV', 3], [RecordState::Converted, 'FP', 1], [RecordState::Skipped, 'FP', 1]]);
+        $this->assertSame(AreaState::Ready, PageFixture::recordsArea($settled)->state);
+        $this->assertSame(AreaAdvice::Lock, AreaAdvice::of(AreaState::Ready, 0, $settled));
+        $this->assertNull(AreaAdvice::of(AreaState::Done, 0, $settled));
+        $this->assertSame(AreaAdvice::ChooseMode, AreaAdvice::of(AreaState::Undecided, 0, PageFixture::records()));
+        $this->assertSame(AreaAdvice::RefreshMaps, AreaAdvice::of(AreaState::Stale, 0, PageFixture::records()));
+    }
+
     public function testEveryStateIsCovered(): void
     {
         foreach (AreaState::cases() as $state) {
@@ -65,6 +125,10 @@ class AreaAdviceTest extends TestCase
                 'decide'      => [null, false],
                 'convert'     => [AreaAdvice::ACTION_CONVERT, false],
                 'lock'        => [AreaAdvice::ACTION_LOCK, false],
+                // Oblast záznamů: kontrola a převod jsou akce oblasti, nálezy se řeší jinde.
+                'checkRecords'   => [AreaAdvice::ACTION_CHECK_RECORDS, false],
+                'convertRecords' => [AreaAdvice::ACTION_CONVERT, false],
+                'resolveRecords' => [null, false],
             ],
             array_combine(
                 array_map(static fn (AreaAdvice $advice): string => $advice->value, AreaAdvice::cases()),
@@ -104,7 +168,10 @@ class AreaAdviceTest extends TestCase
         }
         // Rady oblastí pokrývají právě kroky plánu mimo Převést vše a hotový plán.
         $this->assertSame(
-            [NextStep::TakeSetup, NextStep::ChooseMode, NextStep::RefreshMaps, NextStep::RestartForMode, NextStep::DecideArea, NextStep::ConvertArea, NextStep::LockArea],
+            [
+                NextStep::TakeSetup, NextStep::ChooseMode, NextStep::RefreshMaps, NextStep::RestartForMode, NextStep::DecideArea, NextStep::ConvertArea, NextStep::LockArea,
+                NextStep::CheckRecords, NextStep::ConvertRecords, NextStep::ResolveRecords,
+            ],
             array_map(static fn (AreaAdvice $advice): NextStep => $advice->nextStep(), AreaAdvice::cases()),
         );
     }

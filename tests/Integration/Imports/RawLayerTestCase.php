@@ -12,6 +12,7 @@ use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Process\CapturedProcess;
 use Shipard\Core\Process\SystemPath;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
+use Shipard\Module\Imports\Core\Areas\Records\RecordStore;
 use Shipard\Module\Imports\Core\Command\RawLoadCommand;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Raw\RawPaths;
@@ -301,6 +302,10 @@ abstract class RawLayerTestCase extends IntegrationTestCase
                     (int) $source['id'],
                 );
                 $this->db->deleteWhere('imports_core_maps', '[source] = %i', (int) $source['id']);
+            }
+            // Výsledky převodu po záznamech (testy oblasti záznamů).
+            if (isset($this->tables[RecordStore::TABLE])) {
+                $this->db->deleteWhere(RecordStore::TABLE, '[source] = %i', (int) $source['id']);
             }
             // Úlohy převodu zdroje (běhy `raw-fetch`).
             if (isset($this->tables[JobLog::TABLE])) {

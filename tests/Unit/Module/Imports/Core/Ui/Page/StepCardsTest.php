@@ -11,7 +11,9 @@ use Shipard\Core\Page\PageContract;
 use Shipard\Core\Page\PageResult;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaState;
+use Shipard\Module\Imports\Core\Areas\Records\RecordState;
 use Shipard\Module\Imports\Core\Areas\StepState;
+use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Overview\AreaAdvice;
 use Shipard\Module\Imports\Core\Ui\Page\StepCards;
 
@@ -162,6 +164,57 @@ class StepCardsTest extends TestCase
         $this->assertNull(self::cards()->meta($undecided));
         $proposed = PageFixture::area('centers', AreaState::Undecided, AreaMode::Undecided, row: ['id' => 7, 'proposed_mode' => 'source']);
         $this->assertSame('the source proposes: From the source', self::cards()->meta($proposed));
+    }
+
+    public function testRecordsAreaIsAdvisedByItsResults(): void
+    {
+        $cards = self::cards();
+        $subtitle = static fn (array $rows): ?string => $cards->card(
+            PageFixture::step('documents', StepState::ToConvert, [PageFixture::recordsArea(PageFixture::records($rows))]),
+            7,
+            [],
+            true,
+            0,
+            [],
+            null,
+        )->subtitle;
+
+        $this->assertSame('Documents: not checked yet — Check', $subtitle([]));
+        $this->assertSame('Documents: to convert 4 — Convert', $subtitle([[RecordState::Ready, 'FV', 3], [RecordState::Converted, 'FP', 1]]));
+        $this->assertSame(
+            'Documents: findings (2) — resolve them',
+            $subtitle([[RecordState::Converted, 'FV', 3], [RecordState::Unresolved, 'FP', 1], [RecordState::Failed, 'FP', 1]]),
+        );
+    }
+
+    public function testRecordsItemCountsRecordsAndShowsTheRunningJob(): void
+    {
+        $cards = self::cards();
+        $area = PageFixture::recordsArea(
+            PageFixture::records([[RecordState::Converted, 'FV', 3, 1], [RecordState::Ready, 'FP', 1], [RecordState::Blocked, 'FP', 1]]),
+            row: ['id' => 9],
+        );
+
+        // Převedený doklad s nálezem účtování je nález, ne hotový doklad.
+        $counts = 'In the period: 5 • converted: 2 • to convert: 1 • findings: 2';
+        $this->assertSame("From the source · {$counts}", $cards->meta($area));
+
+        // Běžící úloha oblasti jde první: co běží a kolik je hotovo z celku.
+        $this->assertSame(
+            "Converting documents: 120 / 1,216 · From the source · {$counts}",
+            $cards->meta($area, PageFixture::recordsJob(phase: Job::PHASE_RECORDS, done: 120, total: 1216)),
+        );
+        $this->assertSame(
+            'Checking documents: 0 / 5',
+            $cards->jobProgress(PageFixture::recordsJob(Job::MODE_CHECK, Job::PHASE_RECORDS_CHECK, 0, 5)),
+        );
+        // Běh s filtrem celek nezná; úloha před první fází ani počet.
+        $this->assertSame('Converting documents: 40', $cards->jobProgress(PageFixture::recordsJob(phase: Job::PHASE_RECORDS, done: 40)));
+        $this->assertSame('Checking documents…', $cards->jobProgress(PageFixture::recordsJob(Job::MODE_CHECK)));
+
+        $item = $cards->item($area, null, null, [], [], PageFixture::recordsJob(phase: Job::PHASE_RECORDS, done: 1, total: 5));
+        $this->assertSame("Converting documents: 1 / 5 · From the source · {$counts}", $item->meta);
+        $this->assertNull($item->action);
     }
 
     public function testCardAndItemPassThePageContract(): void

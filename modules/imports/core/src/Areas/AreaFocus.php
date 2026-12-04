@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Imports\Core\Areas;
 
+use Shipard\Module\Imports\Core\Areas\Records\RecordsRead;
+
 /**
  * Oblast, na které převod právě stojí (#185 D66, task U9): první
  * nedokončená oblast prvního odemčeného nedokončeného kroku. Čistá data —
@@ -24,6 +26,8 @@ final readonly class AreaFocus
      * @param AreaMode|null $proposedMode způsob, který pro oblast navrhuje
      *        zdroj (D82) — rada u nerozhodnuté oblasti ho zmíní
      * @param string $proposedReason o co zdroj návrh opírá
+     * @param RecordsRead|null $records podklad stavu oblasti záznamů (D119)
+     *        — podle něj se radí Zkontrolovat, Převést nebo vyřešit nálezy
      */
     public function __construct(
         public string $stepName,
@@ -36,6 +40,7 @@ final readonly class AreaFocus
         public int $takeSetup = 0,
         public ?AreaMode $proposedMode = null,
         public string $proposedReason = '',
+        public ?RecordsRead $records = null,
     ) {
     }
 }

@@ -13,8 +13,13 @@ use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\PlanArea;
 use Shipard\Module\Imports\Core\Areas\PlanStep;
+use Shipard\Module\Imports\Core\Areas\Records\RecordCounts;
+use Shipard\Module\Imports\Core\Areas\Records\RecordsRead;
+use Shipard\Module\Imports\Core\Areas\Records\RecordState;
 use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Areas\StepStatus;
+use Shipard\Module\Imports\Core\Connector\RecordGroup;
+use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Ui\AreaTelling;
 use Shipard\Tests\Fixtures\Core\Config\ConfigRuntimeFactory;
 
@@ -86,6 +91,60 @@ final class PageFixture
             state: $state,
             mapPending: $mapPending,
         );
+    }
+
+    /**
+     * Podklad stavu oblasti záznamů: faktury vydané (3) a přijaté (2)
+     * se převádějí, pokladna (4) ne.
+     *
+     * @param list<array{0: RecordState, 1: string, 2: int, 3?: int}> $rows stav, skupina, počet, z toho s nálezem
+     */
+    public static function records(array $rows = [], bool $outdated = false): RecordsRead
+    {
+        return new RecordsRead(
+            groups: [
+                new RecordGroup('FV', 'Invoices issued', 3, ['cs' => 'Faktury vydané']),
+                new RecordGroup('FP', 'Invoices received', 2),
+                new RecordGroup('POK', 'Cash', 4, convertible: false, reason: 'Cash documents are not converted yet.'),
+            ],
+            counts: new RecordCounts(array_map(
+                static fn (array $row): array => ['state' => $row[0], 'group' => $row[1], 'count' => $row[2], 'withFindings' => $row[3] ?? 0],
+                $rows,
+            )),
+            checkedAt: $rows === [] ? null : new \DateTimeImmutable('2026-12-04 10:15:00'),
+            outdated: $outdated,
+        );
+    }
+
+    /**
+     * Oblast záznamů ve způsobu „ze zdroje“ — stav dává podklad.
+     *
+     * @param array<string, mixed> $row řádek evidence oblasti
+     */
+    public static function recordsArea(RecordsRead $records, bool $locked = false, array $row = []): AreaStatus
+    {
+        return new AreaStatus(
+            area: new PlanArea('documents', 'Documents', 'docs_core_heads', 'documents', kind: PlanArea::KIND_RECORDS, format: 'shpd.docs.document.v1'),
+            row: $row === [] ? null : $row,
+            mode: AreaMode::Source,
+            locked: $locked,
+            map: null,
+            hasDefinition: true,
+            stale: false,
+            diff: null,
+            state: AreaState::ofRecords(AreaMode::Source, $locked, true, false, $records),
+            records: $records,
+        );
+    }
+
+    /** Běžící úloha převodu (nebo kontroly) záznamů oblasti `documents`. */
+    public static function recordsJob(string $mode = Job::MODE_CONVERT, ?string $phase = null, ?int $done = null, ?int $total = null): Job
+    {
+        return Job::fromRow([
+            'id' => 5, 'kind' => Job::KIND_RECORDS, 'source' => 1, 'mode' => $mode, 'state' => Job::STATE_RUNNING,
+            'origin' => Job::ORIGIN_APP, 'started_at' => '2026-12-04 10:20:00', 'taken_at' => '2026-12-04 10:20:01',
+            'phase' => $phase, 'progress_done' => $done, 'progress_total' => $total, 'area' => 'documents',
+        ]);
     }
 
     /**

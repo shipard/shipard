@@ -12,7 +12,8 @@ namespace Shipard\Module\Imports\Core\Overview;
  * a selhané nebo přerušené poslední načtení snímku. Za obnovou map jde
  * plán kroků (D66, task U9): rada pro první nedokončenou oblast prvního
  * odemčeného kroku — u nerozhodnutých oblastí Úvodního nastavení, které
- * zdroj umí dodat, nejdřív rada převzít je ze zdroje (D73). Stojí-li
+ * zdroj umí dodat, nejdřív rada převzít je ze zdroje (D73); u oblasti
+ * záznamů Zkontrolovat, Převést a vyřešit nálezy (D118, D119). Stojí-li
  * převod na hotové oblasti, kterou je třeba znovu převést, a takových je
  * v plánu víc, radí Převést vše (D72).
  */
@@ -56,6 +57,12 @@ enum NextStep: string
     case ConvertAll = 'convertAll';
     /** Oblast je převedená — označit Hotovo. */
     case LockArea = 'lockArea';
+    /** Oblast záznamů ještě nikdo nezkontroloval — Zkontrolovat (D118). */
+    case CheckRecords = 'checkRecords';
+    /** Záznamy oblasti čekají na převod — Převést. */
+    case ConvertRecords = 'convertRecords';
+    /** V oblasti záznamů zbývají jen nálezy — řeší se tam, odkud pocházejí (D119). */
+    case ResolveRecords = 'resolveRecords';
     /** Všechny kroky plánu jsou hotové. */
     case Done = 'done';
 
@@ -63,7 +70,7 @@ enum NextStep: string
     public function tone(): string
     {
         return match ($this) {
-            self::RestartFailed, self::FetchFailed, self::LoadSnapshot, self::EnableConnector, self::ReloadSnapshot, self::RestartForMode => 'warning',
+            self::RestartFailed, self::FetchFailed, self::LoadSnapshot, self::EnableConnector, self::ReloadSnapshot, self::RestartForMode, self::ResolveRecords => 'warning',
             self::Done => 'success',
             default => 'info',
         };

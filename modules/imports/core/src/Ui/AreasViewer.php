@@ -16,6 +16,7 @@ use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
 use Shipard\Module\Imports\Core\Areas\PlanArea;
+use Shipard\Module\Imports\Core\Areas\Records\RecordStore;
 use Shipard\Module\Imports\Core\Areas\PlanStatus;
 use Shipard\Module\Imports\Core\Areas\SettingsRead;
 use Shipard\Module\Imports\Core\Areas\StepState;
@@ -165,6 +166,9 @@ class AreasViewer extends ImportsViewerBase
             $this->addItem($conversion, $this->text('area.mapRefreshed', 'Map refreshed at'), $this->formatDateTime($status->map['refreshed_at'] ?? null));
         }
         $this->addItem($conversion, $this->columnLabel('converted_at', 'Converted at'), $this->formatDateTime($record['converted_at'] ?? null));
+        // Oblast záznamů: výsledky zůstávají do dalšího běhu — kdy naposled proběhla kontrola a převod záznamu.
+        $this->addItem($conversion, $this->text('area.recordsCheckedAt', 'Last check'), $this->formatDateTime($status?->records?->checkedAt));
+        $this->addItem($conversion, $this->text('area.recordsConvertedAt', 'Last converted record'), $this->formatDateTime($status?->records?->convertedAt));
         if (AreaStore::isLocked($record)) {
             $this->addItem($conversion, $this->columnLabel('locked_at', 'Marked as done at'), $this->formatDateTime($record['locked_at'] ?? null));
             $this->addItem($conversion, $this->columnLabel('locked_by', 'Marked as done by'), $who($record['locked_by'] ?? null));
@@ -184,6 +188,9 @@ class AreasViewer extends ImportsViewerBase
         $tabs = [$overview];
         $plan = match (true) {
             $status === null => null,
+            $status->records !== null => $status->records->problem !== null
+                ? null
+                : ['type' => 'composite', 'blocks' => $this->telling()->recordsBlocks($status->records)],
             $status->area->isSettings() => $this->settingsPlanContent($status, $settings),
             $status->diff !== null => $this->planContent($status->diff, $status->area),
             default => null,
@@ -196,10 +203,14 @@ class AreasViewer extends ImportsViewerBase
         if ($plan !== null) {
             $tabs[] = ['id' => 'plan', 'label' => $this->text('tab.plan', 'Conversion plan'), 'content' => $plan];
         }
+        $findings = $status?->records === null ? null : $this->recordFindingsContent($record, $status);
+        if ($findings !== null) {
+            $tabs[] = ['id' => 'findings', 'label' => $this->text('tab.findings', 'Findings'), 'content' => $findings];
+        }
         return $tabs;
     }
 
-    /** Položky mapy oblasti — tam se rozhoduje. */
+    /** Položky mapy oblasti — tam se rozhoduje; u oblasti záznamů její výsledky po záznamech. */
     protected function detailActions(array $record): array
     {
         $status = $this->areaStatus((string) $record['area']);
@@ -207,10 +218,63 @@ class AreasViewer extends ImportsViewerBase
         return array_values(array_filter([
             $this->decideEntriesAction($status),
             $this->telling()->openEntriesAction($status),
+            $this->telling()->recordFindingsAction($status),
+            $this->telling()->openRecordsAction($status),
         ]));
     }
 
     // ── Pomocníci ──────────────────────────────────────────────────────────
+
+    /**
+     * Záložka Nálezy oblasti záznamů (#185 D119, task import-records U9):
+     * nálezy seskupené podle stavu, skupiny a kódu prvního nálezu — počet
+     * a jeden příklad. Jednotlivé záznamy ukáže agenda Doklady převodu
+     * (akce Nálezy). `null`, když oblast nález nemá.
+     *
+     * @param array<string, mixed> $record řádek evidence oblasti
+     * @return array<string, mixed>|null
+     */
+    private function recordFindingsContent(array $record, AreaStatus $status): ?array
+    {
+        $source = $this->openSource();
+        if ($source === null || $status->records === null || $status->records->findings() === 0) {
+            return null;
+        }
+        $groups = [];
+        foreach ($status->records->groups as $group) {
+            $groups[$group->id] = $group->nameIn($this->language ?? 'en');
+        }
+        $rows = [];
+        foreach ((new RecordStore($this->db))->findingSummary((int) $source['id'], (string) $record['area']) as $finding) {
+            $rows[] = [
+                'state'   => $this->enumLabel(RecordsViewer::STATES, $finding['state']->value),
+                'group'   => $groups[$finding['group']] ?? $finding['group'],
+                'code'    => $finding['code'],
+                'count'   => $this->count($finding['count']),
+                'example' => trim($finding['label'] . ($finding['message'] !== '' ? ': ' . $finding['message'] : '')),
+            ];
+        }
+        if ($rows === []) {
+            return null;
+        }
+        return ['type' => 'composite', 'blocks' => [
+            ['type' => 'hint', 'text' => $this->text(
+                'findings.hint',
+                'Findings of the last run, grouped by the state of the record, its group and the code of its first finding. The action Findings shows the records one by one.',
+            )],
+            [
+                'type'    => 'table',
+                'columns' => [
+                    ['id' => 'state', 'label' => $this->text('findings.state', 'State')],
+                    ['id' => 'group', 'label' => $this->text('records.group', 'Group')],
+                    ['id' => 'code', 'label' => $this->text('findings.code', 'Code')],
+                    ['id' => 'count', 'label' => $this->text('findings.count', 'Records'), 'align' => 'right'],
+                    ['id' => 'example', 'label' => $this->text('findings.example', 'Example')],
+                ],
+                'rows'    => $rows,
+            ],
+        ]];
+    }
 
     /** Stav plánu nad otevřeným zdrojem převodu — jedno čtení na odpověď. */
     private function planStatusOfOpenSource(): ?PlanStatus
@@ -389,6 +453,9 @@ class AreasViewer extends ImportsViewerBase
         if ($status->area->isSettings()) {
             return [...$notices, ...$this->settingsNotices($status, $settings)];
         }
+        if ($status->area->isRecords()) {
+            return [...$notices, ...$this->recordsNotices($status)];
+        }
         if ($status->mode === AreaMode::Source && $status->stale) {
             $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
                 'area.staleMap',
@@ -466,6 +533,60 @@ class AreasViewer extends ImportsViewerBase
                 'area.convertUnsettled',
                 'The records still differ from the source after the last Convert. {problems}',
                 ['problems' => $told($unsettled)],
+            )];
+        }
+        return $notices;
+    }
+
+    /**
+     * Upozornění oblasti záznamů (#185 D118, D119): proč její stav nejde
+     * přečíst (konektor záznamy nedodává, mapy odkazovaných oblastí nejsou
+     * aktuální, snímek nejde číst), že ji ještě nikdo nezkontroloval,
+     * a záznamy s nálezem, které Převést nevyřeší.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function recordsNotices(AreaStatus $status): array
+    {
+        if (!$status->hasDefinition) {
+            return [['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
+                'area.recordsNotSupported',
+                'The connector of the source does not supply the records of this area — the area cannot be converted.',
+            )]];
+        }
+        if ($status->mode !== AreaMode::Source) {
+            return [];
+        }
+        $records = $status->records;
+        if ($records === null) {
+            return [['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
+                'area.recordsStaleMaps',
+                'A map of an area the records refer to is not refreshed for the active snapshot and the converted period — refresh the maps of the source.',
+            )]];
+        }
+        if ($records->problem !== null) {
+            return [['type' => 'notice', 'tone' => 'warning', 'text' => trim($this->text(
+                'area.recordsUnavailable',
+                'The records of the source cannot be read — the source has no active snapshot, or the connector failed.',
+            ) . ' ' . (string) $records->detail)]];
+        }
+        $notices = [];
+        if ($records->counts->total() === 0 && $records->convertible() > 0) {
+            $notices[] = ['type' => 'notice', 'tone' => 'info', 'text' => $this->text(
+                'area.recordsUnchecked',
+                'Nothing is checked yet. The action Check goes through every record of the source without writing anything and says what Convert creates and what has a finding.',
+            )];
+        }
+        if ($records->findings() > 0) {
+            $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
+                'area.recordFindings',
+                'Records with a finding: {count}. Convert does not settle them and the area cannot be marked as done while they last — the tab Findings groups them, the action Findings shows them one by one.',
+                ['count' => $this->count($records->findings())],
+            )];
+        } elseif ($records->outdated && $records->counts->total() > 0 && $records->toConvert() === 0) {
+            $notices[] = ['type' => 'notice', 'tone' => 'info', 'text' => $this->text(
+                'area.recordsOutdated',
+                'The results are not from a full Convert over the active snapshot — run Convert: it goes through every record of the source, a converted record stays as it is.',
             )];
         }
         return $notices;

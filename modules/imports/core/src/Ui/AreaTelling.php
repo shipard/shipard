@@ -11,6 +11,8 @@ use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Areas\AreaDiffItem;
 use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
+use Shipard\Module\Imports\Core\Areas\Records\RecordsRead;
+use Shipard\Module\Imports\Core\Areas\Records\RecordState;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
 use Shipard\Module\Imports\Core\Areas\SettingsDiff;
 use Shipard\Module\Imports\Core\Areas\SettingsDiffRow;
@@ -29,6 +31,8 @@ final class AreaTelling
     public const string LABELS_CFG_ITEM = 'imports.core.viewerLabels';
     public const string AREAS_VIEWER = 'imports.core.areas';
     public const string ENTRIES_VIEWER = 'imports.core.mapEntries';
+    /** Viewer výsledků převodu po záznamech (Doklady převodu). */
+    public const string RECORDS_VIEWER = 'imports.core.records';
     public const string AREA_MODES_CFG_ITEM = 'imports.core.areaModes';
     public const string AREA_STATES_CFG_ITEM = 'imports.core.areaStates';
     public const string STEP_STATES_CFG_ITEM = 'imports.core.stepStates';
@@ -100,6 +104,19 @@ final class AreaTelling
      */
     public function areaCounts(AreaStatus $status): ?string
     {
+        if ($status->records !== null) {
+            // Oblast záznamů: počty z výsledků po záznamech; bez podkladu počítat není co.
+            return $status->records->problem !== null ? null : $this->text(
+                'area.recordCounts',
+                'In the period: {total} • converted: {converted} • to convert: {toConvert} • findings: {findings}',
+                [
+                    'total'     => $this->count($status->records->convertible()),
+                    'converted' => $this->count($status->records->counts->convertedClean()),
+                    'toConvert' => $this->count($status->records->toConvert()),
+                    'findings'  => $this->count($status->records->findings()),
+                ],
+            );
+        }
         if ($status->diff === null && $status->standard === null && $status->mapPending === 0) {
             return null;
         }
@@ -160,6 +177,116 @@ final class AreaTelling
             'variant' => 'secondary',
             'target'  => ['viewerId' => self::ENTRIES_VIEWER, 'filters' => ['map' => (string) (int) $status->map['id']]],
         ];
+    }
+
+    // ── Oblast záznamů ─────────────────────────────────────────────────────
+
+    /**
+     * Akce **Nálezy** (#185 D119): záznamy oblasti, které mají nález —
+     * agenda Doklady převodu s filtrem. `null`, když oblast nález nemá.
+     * Hlavní akcí je tam, kde už Převést nemá co převést.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function recordFindingsAction(?AreaStatus $status): ?array
+    {
+        $findings = $status?->records?->findings() ?? 0;
+        if ($status?->records === null || $findings === 0) {
+            return null;
+        }
+        return [
+            'id'      => 'recordFindings',
+            'label'   => $this->text('action.recordFindings', 'Findings ({count})', ['count' => $this->count($findings)]),
+            'kind'    => 'open_viewer',
+            'variant' => $status->records->toConvert() === 0 ? 'primary' : 'secondary',
+            'target'  => ['viewerId' => self::RECORDS_VIEWER, 'filters' => ['area' => $status->area->id, 'finding' => '1']],
+        ];
+    }
+
+    /**
+     * Akce **Otevřít záznamy** — všechny výsledky oblasti záznamů. `null`,
+     * dokud oblast žádný výsledek nemá.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function openRecordsAction(?AreaStatus $status): ?array
+    {
+        if ($status?->records === null || $status->records->counts->total() === 0) {
+            return null;
+        }
+        return [
+            'id'      => 'openRecords',
+            'label'   => $this->text('action.openRecords', 'Open records'),
+            'kind'    => 'open_viewer',
+            'variant' => 'secondary',
+            'target'  => ['viewerId' => self::RECORDS_VIEWER, 'filters' => ['area' => $status->area->id]],
+        ];
+    }
+
+    /**
+     * Skupiny záznamů oblasti (#185 D118, task import-records U9): tabulka
+     * převáděných skupin — v období, převedeno, nálezy (a „nepřevádí se“,
+     * když takové záznamy jsou) — a pod ní skupiny, které se nepřevádějí,
+     * s důvodem a počtem. Společné pro náhled na stránce Převod dat
+     * a detail oblasti.
+     *
+     * @return list<array<string, mixed>> bloky sdílených typů obsahu
+     */
+    public function recordsBlocks(RecordsRead $records): array
+    {
+        $counts = $records->counts;
+        $skipped = $counts->of(RecordState::Skipped) > 0;
+        $columns = [
+            ['id' => 'group', 'label' => $this->text('records.group', 'Group')],
+            ['id' => 'total', 'label' => $this->text('records.inPeriod', 'In the period'), 'align' => 'right'],
+            ['id' => 'converted', 'label' => $this->text('records.converted', 'Converted'), 'align' => 'right'],
+        ];
+        if ($skipped) {
+            $columns[] = ['id' => 'skipped', 'label' => $this->text('records.skipped', 'Not converted'), 'align' => 'right'];
+        }
+        $columns[] = ['id' => 'findings', 'label' => $this->text('records.findings', 'Findings'), 'align' => 'right'];
+
+        $rows = [];
+        $left = [];
+        foreach ($records->groups as $group) {
+            if (!$group->convertible) {
+                $left[] = [
+                    'group'  => $group->nameIn($this->language),
+                    'total'  => $this->count($group->count),
+                    'reason' => (string) $group->reason,
+                ];
+                continue;
+            }
+            $row = [
+                'group'     => $group->nameIn($this->language),
+                'total'     => $this->count($group->count),
+                'converted' => $this->count($counts->convertedClean($group->id)),
+                'skipped'   => $this->count($counts->of(RecordState::Skipped, $group->id)),
+                'findings'  => $this->count($counts->findings($group->id)),
+            ];
+            $rows[] = array_intersect_key($row, array_flip(array_column($columns, 'id')));
+        }
+
+        $blocks = [];
+        if ($rows !== []) {
+            $blocks[] = ['type' => 'table', 'columns' => $columns, 'rows' => $rows];
+        }
+        if ($left !== []) {
+            $blocks[] = ['type' => 'heading', 'text' => $this->text('records.notConverted', 'Not converted')];
+            $blocks[] = [
+                'type'    => 'table',
+                'columns' => [
+                    ['id' => 'group', 'label' => $this->text('records.group', 'Group')],
+                    ['id' => 'total', 'label' => $this->text('records.inPeriod', 'In the period'), 'align' => 'right'],
+                    ['id' => 'reason', 'label' => $this->text('records.reason', 'Why')],
+                ],
+                'rows'    => $left,
+            ];
+        }
+        if ($blocks === []) {
+            $blocks[] = ['type' => 'hint', 'text' => $this->text('records.none', 'The source has no records of this area in the converted period.')];
+        }
+        return $blocks;
     }
 
     // ── Parametry oblasti `settings` ───────────────────────────────────────

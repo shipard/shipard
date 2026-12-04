@@ -12,6 +12,7 @@ use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Areas\StepStatus;
+use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Overview\AreaAdvice;
 use Shipard\Module\Imports\Core\Ui\AreaTelling;
 
@@ -45,7 +46,7 @@ final class StepCards
     public static function advice(StepStatus $step, int $takeSetup = 0): ?AreaAdvice
     {
         $area = $step->firstOpenArea();
-        return $area === null ? null : AreaAdvice::of($area->state, $takeSetup);
+        return $area === null ? null : AreaAdvice::of($area->state, $takeSetup, $area->records);
     }
 
     /**
@@ -119,8 +120,10 @@ final class StepCards
      * @param array<string, mixed>|null $action hlavní akce podle stavu oblasti
      * @param list<array<string, mixed>> $menu ostatní akce oblasti
      * @param list<array<string, mixed>> $preview bloky náhledu oblasti
+     * @param Job|null $job běžící úloha převodu záznamů této oblasti — řádek
+     *        pod názvem ukáže její průběh (akci oblast po tu dobu nemá)
      */
-    public function item(AreaStatus $area, ?array $link, ?array $action, array $menu, array $preview): PageItem
+    public function item(AreaStatus $area, ?array $link, ?array $action, array $menu, array $preview, ?Job $job = null): PageItem
     {
         $badges = [$this->areaBadge($area)];
         $newValues = $this->telling->newValues($area);
@@ -132,7 +135,7 @@ final class StepCards
             id: $area->area->id,
             title: $area->area->name,
             link: $link,
-            meta: $this->meta($area),
+            meta: $this->meta($area, $job),
             badges: $badges,
             action: $action,
             actions: $menu,
@@ -141,15 +144,17 @@ final class StepCards
     }
 
     /**
-     * Řádek pod názvem oblasti: způsob, u nerozhodnuté oblasti návrh
-     * zdroje, počty a čas posledního Převést.
+     * Řádek pod názvem oblasti: průběh běžící úlohy převodu záznamů,
+     * způsob, u nerozhodnuté oblasti návrh zdroje, počty a čas posledního
+     * Převést.
      */
-    public function meta(AreaStatus $area): ?string
+    public function meta(AreaStatus $area, ?Job $job = null): ?string
     {
+        $parts = $job === null ? [] : [$this->jobProgress($job)];
         // Nerozhodnutý způsob říká už štítek stavu — řádek ho neopakuje.
-        $parts = $area->mode === AreaMode::Undecided
-            ? []
-            : [$this->telling->enumLabel(AreaTelling::AREA_MODES_CFG_ITEM, $area->mode->value)];
+        if ($area->mode !== AreaMode::Undecided) {
+            $parts[] = $this->telling->enumLabel(AreaTelling::AREA_MODES_CFG_ITEM, $area->mode->value);
+        }
         if ($area->mode === AreaMode::Undecided && $area->proposedMode() !== null) {
             $parts[] = $this->texts->t('item.proposed', 'the source proposes: {mode}', [
                 'mode' => $this->telling->enumLabel(AreaTelling::AREA_MODES_CFG_ITEM, $area->proposedMode()->value),
@@ -162,6 +167,30 @@ final class StepCards
         }
         $parts = array_values(array_filter($parts, static fn (string $part): bool => $part !== ''));
         return $parts === [] ? null : implode(' · ', $parts);
+    }
+
+    /**
+     * Průběh úlohy převodu záznamů: co běží a kolik záznamů je hotovo
+     * z celku — běh s filtrem celek nezná, úloha před prvním hlášením ani
+     * počet.
+     */
+    public function jobProgress(Job $job): string
+    {
+        $label = $job->mode === Job::MODE_CHECK
+            ? $this->texts->t('item.jobCheck', 'Checking documents')
+            : $this->texts->t('item.jobConvert', 'Converting documents');
+        $progress = $job->progress();
+        if ($progress !== null && $progress['unit'] === Job::UNIT_COUNT) {
+            return $this->texts->t('item.jobProgress', '{job}: {done, number} / {total, number}', [
+                'job'   => $label,
+                'done'  => $progress['done'],
+                'total' => $progress['total'],
+            ]);
+        }
+        // Běh s filtrem celek nezná — `progress()` ho bez celku nevrací.
+        return in_array($job->phase, Job::COUNT_PHASES, true) && $job->progressDone !== null
+            ? $this->texts->t('item.jobDone', '{job}: {done, number}', ['job' => $label, 'done' => $job->progressDone])
+            : $this->texts->t('item.jobStarting', '{job}…', ['job' => $label]);
     }
 
     /** @return array{label: string, style: string} */
@@ -244,6 +273,13 @@ final class StepCards
                 : $t->t('advice.decide', '{area}: decide the entries ({count, number})', $name + ['count' => $area->toDecide() + $area->mapPending]),
             AreaAdvice::Convert => $t->t('advice.convert', '{area}: the records do not match the decisions — Convert', $name),
             AreaAdvice::Lock => $t->t('advice.lock', '{area}: ready — mark as Done', $name),
+            AreaAdvice::CheckRecords => $t->t('advice.checkRecords', '{area}: not checked yet — Check', $name),
+            AreaAdvice::ConvertRecords => $t->t('advice.convertRecords', '{area}: to convert {count, number} — Convert', $name + [
+                'count' => (int) $area->records?->toConvert(),
+            ]),
+            AreaAdvice::ResolveRecords => $t->t('advice.resolveRecords', '{area}: findings ({count, number}) — resolve them', $name + [
+                'count' => (int) $area->records?->findings(),
+            ]),
         };
     }
 

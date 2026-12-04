@@ -283,6 +283,7 @@ final readonly class PlanStatus
             takeSetup: $step->step->id === ConversionPlan::STEP_SETUP ? count(SetupFromSource::candidates($this)) : 0,
             proposedMode: $area->proposedMode(),
             proposedReason: $area->proposedReason(),
+            records: $area->records,
         );
     }
 

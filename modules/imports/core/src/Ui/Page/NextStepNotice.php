@@ -44,11 +44,7 @@ final class NextStepNotice
                 'title' => $t->t('next.jobRunning.title', 'A job is running: {kind}', [
                     'kind' => $this->telling->enumLabel(self::JOB_KINDS, (string) $status->runningJob?->kind),
                 ]),
-                'text'  => $t->t(
-                    'next.jobRunning.text',
-                    'The job runs in the background (phase: {phase}). The page refreshes itself; the result will be here when the job finishes.',
-                    ['phase' => $this->phaseName($status->runningJob?->phase)],
-                ),
+                'text'  => $this->jobText($status->runningJob),
             ],
             NextStep::RestartFailed => [
                 'title' => $t->t('next.restartFailed.title', 'Next step: start over again'),
@@ -137,11 +133,49 @@ final class NextStepNotice
                 'title' => $t->t('next.lockArea.title', 'Next step: {step} — {area}: mark as Done', $area),
                 'text'  => $t->t('next.lockArea.text', 'The area is ready. Run the action Done — the next step opens when every area of this step is done.'),
             ],
+            NextStep::CheckRecords => [
+                'title' => $t->t('next.checkRecords.title', 'Next step: {step} — check the documents', $area),
+                'text'  => $t->t('next.checkRecords.text', 'Nothing of the area is checked yet. Run the action Check — it goes through every record of the source without writing anything and says what Convert creates and what has a finding.'),
+            ],
+            NextStep::ConvertRecords => [
+                'title' => $t->t('next.convertRecords.title', 'Next step: {step} — convert the documents', $area),
+                'text'  => match (true) {
+                    $focus?->state === AreaState::LockedToConvert => $t->t('next.convertRecordsLocked.text', 'The area is marked as done, but its records are missing in the data source. Run the action Convert — it runs in the background and builds them from the decisions again.'),
+                    (int) $focus?->records?->toConvert() === 0 => $t->t('next.convertRecordsOutdated.text', 'The results of the area are not from a full Convert over the active snapshot. Run the action Convert — it goes through every record of the source; a converted record stays as it is.'),
+                    default => $t->t(
+                        'next.convertRecords.text',
+                        'Records of the source wait for the conversion ({count, number}). Run the action Convert — it runs in the background and saves each record on its own; a record with a finding stays as it is.',
+                        ['count' => (int) $focus?->records?->toConvert()],
+                    ),
+                },
+            ],
+            NextStep::ResolveRecords => [
+                'title' => $t->t('next.resolveRecords.title', 'Next step: {step} — resolve the findings of the documents ({count, number})', $area + ['count' => (int) $focus?->records?->findings()]),
+                'text'  => $t->t('next.resolveRecords.text', 'Convert has nothing more to convert, but records with a finding remain — the area cannot be marked as done while they last. The button Findings shows them; each says where it is resolved. Then run Check or Convert again.'),
+            ],
             NextStep::Done => [
                 'title' => $t->t('next.done.title', 'The conversion plan is done'),
                 'text'  => $t->t('next.done.text', 'Every area of every step is marked as done. Further steps of the conversion come with the next stages.'),
             ],
         };
+    }
+
+    /** Co o běžící úloze říct: fáze a u převodu záznamů počet hotových z celku. */
+    private function jobText(?Job $job): string
+    {
+        $phase = ['phase' => $this->phaseName($job?->phase)];
+        $progress = $job?->progress();
+        return $progress !== null && $progress['unit'] === Job::UNIT_COUNT
+            ? $this->texts->t(
+                'next.jobRunning.count',
+                'The job runs in the background (phase: {phase}, {done, number} of {total, number}). The page refreshes itself; the result will be here when the job finishes.',
+                $phase + ['done' => $progress['done'], 'total' => $progress['total']],
+            )
+            : $this->texts->t(
+                'next.jobRunning.text',
+                'The job runs in the background (phase: {phase}). The page refreshes itself; the result will be here when the job finishes.',
+                $phase,
+            );
     }
 
     private function phaseName(?string $phase): string

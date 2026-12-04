@@ -157,6 +157,21 @@
             "navSection": "imports",
             "navOrder": 30,
             "adminOnly": true
+        },
+        {
+            // Doklady převodu (#185 D117, task import-records U9): výsledky
+            // převodu oblasti záznamů po jednotlivých záznamech zdroje — stav,
+            // nálezy a odkaz na záznam založený v cíli. Jen ke čtení.
+            "id": "imports.core.records",
+            "name": "Converted documents",
+            "name:cs": "Doklady převodu",
+            "name:en": "Converted documents",
+            "icon": "document",
+            "table": "imports_core_records",
+            "class": "Shipard\\Module\\Imports\\Core\\Ui\\RecordsViewer",
+            "navSection": "imports",
+            "navOrder": 40,
+            "adminOnly": true
         }
     ],
 

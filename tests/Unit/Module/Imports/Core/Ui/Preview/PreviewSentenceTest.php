@@ -13,6 +13,7 @@ use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\PlanArea;
+use Shipard\Module\Imports\Core\Areas\Records\RecordState;
 use Shipard\Module\Imports\Core\Areas\Preview\PreviewKinds;
 use Shipard\Module\Imports\Core\Areas\SettingsDiff;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardMissing;
@@ -22,6 +23,7 @@ use Shipard\Module\Imports\Core\Ui\Preview\AreaPreviews;
 use Shipard\Module\Imports\Core\Ui\Preview\PreviewResult;
 use Shipard\Module\Imports\Core\Ui\Preview\PreviewSentence;
 use Shipard\Module\Imports\Core\Ui\Preview\TablePreview;
+use Shipard\Tests\Unit\Module\Imports\Core\Ui\Page\PageFixture;
 
 /**
  * Úvodní věta náhledu oblasti (#185 D99): řádky v cíli a co udělá Převést
@@ -150,6 +152,28 @@ class PreviewSentenceTest extends TestCase
         $this->assertSame(
             'Rows in the target: 7, from the source: 0. Convert writes nothing.',
             self::sentence(self::areaStatus(AreaState::Ready, AreaMode::Manual), $rows),
+        );
+    }
+
+    public function testRecordsAreaSaysHowManyDocumentsConvertCreates(): void
+    {
+        $sentence = static fn (array $rows): string => self::sentence(
+            PageFixture::recordsArea(PageFixture::records($rows)),
+            new PreviewResult([], 7, 3),
+        );
+
+        $this->assertSame('Rows in the target: 7, from the source: 3. Not checked yet.', $sentence([]));
+        $this->assertSame(
+            'Rows in the target: 7, from the source: 3. Convert creates 1 document; with a finding: 2.',
+            $sentence([[RecordState::Converted, 'FV', 2], [RecordState::Ready, 'FV', 1], [RecordState::Unresolved, 'FP', 2]]),
+        );
+        $this->assertSame(
+            'Rows in the target: 7, from the source: 3. Convert creates 4 documents; with a finding: 0.',
+            $sentence([[RecordState::Ready, 'FV', 3], [RecordState::Converted, 'FP', 1]]),
+        );
+        $this->assertSame(
+            'Rows in the target: 7, from the source: 3. Convert writes nothing.',
+            $sentence([[RecordState::Converted, 'FV', 3], [RecordState::Skipped, 'FP', 2]]),
         );
     }
 

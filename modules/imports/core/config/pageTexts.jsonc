@@ -515,5 +515,113 @@
         "text": "{area}: ready — mark as Done",
         "text:cs": "{area}: připraveno — označit Hotovo",
         "text:en": "{area}: ready — mark as Done"
+    },
+
+    // ── Oblast záznamů (#185 D118, D119, task import-records U8, U9) ──────────
+    // Rada karty, průběh běžící úlohy u oblasti, Další krok a věta náhledu.
+    "advice.checkRecords": {
+        "text": "{area}: not checked yet — Check",
+        "text:cs": "{area}: zatím nezkontrolováno — Zkontrolovat",
+        "text:en": "{area}: not checked yet — Check"
+    },
+    "advice.convertRecords": {
+        "text": "{area}: to convert {count, number} — Convert",
+        "text:cs": "{area}: k převodu {count, number} — Převést",
+        "text:en": "{area}: to convert {count, number} — Convert"
+    },
+    "advice.resolveRecords": {
+        "text": "{area}: findings ({count, number}) — resolve them",
+        "text:cs": "{area}: nálezy ({count, number}) — vyřešit",
+        "text:en": "{area}: findings ({count, number}) — resolve them"
+    },
+    "item.jobCheck": {
+        "text": "Checking documents",
+        "text:cs": "Kontrola dokladů",
+        "text:en": "Checking documents"
+    },
+    "item.jobConvert": {
+        "text": "Converting documents",
+        "text:cs": "Převod dokladů",
+        "text:en": "Converting documents"
+    },
+    "item.jobStarting": {
+        "text": "{job}…",
+        "text:cs": "{job}…",
+        "text:en": "{job}…"
+    },
+    "item.jobDone": {
+        "text": "{job}: {done, number}",
+        "text:cs": "{job}: {done, number}",
+        "text:en": "{job}: {done, number}"
+    },
+    "item.jobProgress": {
+        "text": "{job}: {done, number} / {total, number}",
+        "text:cs": "{job}: {done, number} / {total, number}",
+        "text:en": "{job}: {done, number} / {total, number}"
+    },
+    "next.jobRunning.count": {
+        "text": "The job runs in the background (phase: {phase}, {done, number} of {total, number}). The page refreshes itself; the result will be here when the job finishes.",
+        "text:cs": "Úloha běží na pozadí (fáze: {phase}, {done, number} z {total, number}). Stránka se obnovuje sama; výsledek tu bude, až úloha doběhne.",
+        "text:en": "The job runs in the background (phase: {phase}, {done, number} of {total, number}). The page refreshes itself; the result will be here when the job finishes."
+    },
+    "next.checkRecords.title": {
+        "text": "Next step: {step} — check the documents",
+        "text:cs": "Další krok: {step} — zkontrolovat doklady",
+        "text:en": "Next step: {step} — check the documents"
+    },
+    "next.checkRecords.text": {
+        "text": "Nothing of the area is checked yet. Run the action Check — it goes through every record of the source without writing anything and says what Convert creates and what has a finding.",
+        "text:cs": "V oblasti zatím nic není zkontrolováno. Spusť akci Zkontrolovat — projde všechny záznamy zdroje bez zápisu a řekne, co Převést založí a co má nález.",
+        "text:en": "Nothing of the area is checked yet. Run the action Check — it goes through every record of the source without writing anything and says what Convert creates and what has a finding."
+    },
+    "next.convertRecords.title": {
+        "text": "Next step: {step} — convert the documents",
+        "text:cs": "Další krok: {step} — převést doklady",
+        "text:en": "Next step: {step} — convert the documents"
+    },
+    "next.convertRecords.text": {
+        "text": "Records of the source wait for the conversion ({count, number}). Run the action Convert — it runs in the background and saves each record on its own; a record with a finding stays as it is.",
+        "text:cs": "Záznamy zdroje čekají na převod ({count, number}). Spusť akci Převést — běží na pozadí a každý záznam ukládá samostatně; záznam s nálezem zůstane, jak je.",
+        "text:en": "Records of the source wait for the conversion ({count, number}). Run the action Convert — it runs in the background and saves each record on its own; a record with a finding stays as it is."
+    },
+    "next.convertRecordsLocked.text": {
+        "text": "The area is marked as done, but its records are missing in the data source. Run the action Convert — it runs in the background and builds them from the decisions again.",
+        "text:cs": "Oblast je označená Hotovo, ale její záznamy ve zdroji dat chybí. Spusť akci Převést — běží na pozadí a postaví je znovu z rozhodnutí.",
+        "text:en": "The area is marked as done, but its records are missing in the data source. Run the action Convert — it runs in the background and builds them from the decisions again."
+    },
+    "next.convertRecordsOutdated.text": {
+        "text": "The results of the area are not from a full Convert over the active snapshot. Run the action Convert — it goes through every record of the source; a converted record stays as it is.",
+        "text:cs": "Výsledky oblasti nejsou z úplného běhu Převést nad aktivním snímkem. Spusť akci Převést — projde všechny záznamy zdroje; převedený záznam nechá být.",
+        "text:en": "The results of the area are not from a full Convert over the active snapshot. Run the action Convert — it goes through every record of the source; a converted record stays as it is."
+    },
+    "next.resolveRecords.title": {
+        "text": "Next step: {step} — resolve the findings of the documents ({count, number})",
+        "text:cs": "Další krok: {step} — vyřešit nálezy dokladů ({count, number})",
+        "text:en": "Next step: {step} — resolve the findings of the documents ({count, number})"
+    },
+    "next.resolveRecords.text": {
+        "text": "Convert has nothing more to convert, but records with a finding remain — the area cannot be marked as done while they last. The button Findings shows them; each says where it is resolved. Then run Check or Convert again.",
+        "text:cs": "Převést už nemá co převést, ale zbývají záznamy s nálezem — oblast s nimi nejde označit Hotovo. Ukáže je tlačítko Nálezy; u každého je, kde se řeší. Pak znovu spusť Zkontrolovat nebo Převést.",
+        "text:en": "Convert has nothing more to convert, but records with a finding remain — the area cannot be marked as done while they last. The button Findings shows them; each says where it is resolved. Then run Check or Convert again."
+    },
+    "preview.recordsUnchecked": {
+        "text": "Not checked yet.",
+        "text:cs": "Zatím nezkontrolováno.",
+        "text:en": "Not checked yet."
+    },
+    "preview.recordsConvert": {
+        "text": "Convert creates {count, plural, one {# document} other {# documents}}; with a finding: {findings, number}.",
+        "text:cs": "Převést založí {count, plural, one {# doklad} few {# doklady} other {# dokladů}}; s nálezem: {findings, number}.",
+        "text:en": "Convert creates {count, plural, one {# document} other {# documents}}; with a finding: {findings, number}."
+    },
+    "preview.recordsChecked": {
+        "text": "last check {when}",
+        "text:cs": "poslední kontrola {when}",
+        "text:en": "last check {when}"
+    },
+    "preview.recordsConverted": {
+        "text": "last converted record {when}",
+        "text:cs": "poslední převedený záznam {when}",
+        "text:en": "last converted record {when}"
     }
 }

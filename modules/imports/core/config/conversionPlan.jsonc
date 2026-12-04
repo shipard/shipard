@@ -446,7 +446,9 @@
                         "vatRegistrations", "bankAccounts", "costCenters"
                     ],
                     "skipWhenNotConverted": ["numberSeries"],
-                    "preview": { "kind": "records" },
+                    // `viewer` = kam vede výsledek záznamu založeného v cíli
+                    // (agenda Doklady převodu).
+                    "preview": { "kind": "records", "viewer": "docs.core.heads" },
                     "requiresModules": ["docs.core"]
                 }
             ]

@@ -175,7 +175,12 @@ class NextStepTest extends TestCase
     public function testBlockingStepsWarnAndTheLastOneIsASuccess(): void
     {
         $this->assertSame(
-            ['info', 'warning', 'warning', 'info', 'warning', 'warning', 'warning', 'info', 'info', 'info', 'info', 'warning', 'info', 'info', 'info', 'info', 'success'],
+            [
+                'info', 'warning', 'warning', 'info', 'warning', 'warning', 'warning', 'info', 'info', 'info', 'info', 'warning', 'info', 'info', 'info', 'info',
+                // Oblast záznamů: kontrola a převod informují, nálezy, které Převést nevyřeší, varují.
+                'info', 'info', 'warning',
+                'success',
+            ],
             array_map(static fn (NextStep $step): string => $step->tone(), NextStep::cases()),
         );
     }
