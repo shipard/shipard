@@ -1,6 +1,6 @@
 # Task: Druhy položek — systémové druhy podle typu, výchozí druh typu (#185 D108)
 
-**Stav:** naplánováno — zadání 2026-12-04 podle #185 D108 (nález z ověření `tasks/import-items.md`)
+**Stav:** částečně — implementováno 2026-12-04 (kód, testy, dokumentace, nápověda); zbývá ověření na dev serveru (člověk)
 
 **Issue:** #185 (D84, D91, D105, D108; komentář „Krok Položky — ověřeno; D108“)
 
@@ -129,6 +129,38 @@ $itemType): ?int` nad spojením zdroje dat):
   způsoby a co se stane se systémovými druhy; pak
   `python3 scripts/help-index.py`.
 
+## Výsledek implementace (2026-12-04)
+
+Podle zadání, s třemi doplňky potvrzenými při plánování:
+
+- **Kód nového druhu z payloadu.** `KindResolver` při zakládání druhu
+  z `kind.name` převezme i `kind.code`, když má platný tvar a nedrží ho
+  žádný druh v jakémkoli stavu — export a seed vlastního druhu kód
+  zachovají. Jinak kód doplní generátor z názvu jako dřív.
+- **Předvyplněný druh nové položky** (`ItemsForm::applyNewRecordDefaults`)
+  jde přes `ItemKinds::defaultFor(3)` — dřív hledal `system_code = 'other'`
+  a ve zdroji dat s vlastním druhem typu Ostatní pole zůstalo prázdné.
+- **Systémový druh se změněným typem** není výchozím druhem typu, který mu
+  dává seed: `defaultFor()` vyžaduje i shodu `item_type` (účetní položka
+  v druhu jiného typu by se nezaúčtovala).
+
+Další poznámky:
+
+- Čtení seedu je v nové třídě `ItemKindsSeed` (provisioner i výchozí druh),
+  režim provisioneru je enum `ItemKindsRule` (`ByType` výchozí, `ByCode`).
+- `matchedBy` strategie 1 je nově `"code"` (shoda v `code`) nebo
+  `"system_code"` (jen zpětně kompatibilní shoda); systémový druh hlásí
+  `"code"`. Hodnotu nevyhodnocuje applier ani frontend.
+- `ItemFlowResolver::ACTIVE_STATES` se týká položek (kontrola
+  `code_conflict`), ne druhů — zůstal beze změny. Živé stavy druhu jsou
+  jednou v `ItemKinds::LIVE_STATES`.
+- Datové sady (`demo/datasets/it-servis`, generátor `invoicegen`) nesou jen
+  systémové druhy — očekávané výstupy ani snímky se nezměnily.
+- Integrační testy (`ItemsAreaTest`, zdroj dat `free` s převodníkem):
+  provisioning podle typu nad druhy „ze zdroje“ běží uvnitř transakce,
+  která se vrátí — sdílený zdroj dat testů systémové druhy má. Skutečný
+  `ds-conversion off` + `ds-upgrade` zůstává v ručním ověření (bod 2).
+
 ## Mimo rozsah
 
 - výslovný příznak „výchozí druh“ na druhu (podle praxe)
@@ -189,10 +221,10 @@ v něm neběží). Ověření dělá člověk na zdroji dat `free`:
 
 ## Hotovo když
 
-- [ ] provisioning druhů podle typu v `ds-upgrade`, plnič převodu podle
+- [x] provisioning druhů podle typu v `ds-upgrade`, plnič převodu podle
   kódu
-- [ ] výchozí druh typu na jednom místě, výměnný formát a účetní položky
+- [x] výchozí druh typu na jednom místě, výměnný formát a účetní položky
   ho používají
-- [ ] `kind.code` hledá i v `code`, export vypisuje `code`
-- [ ] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
+- [x] `kind.code` hledá i v `code`, export vypisuje `code`
+- [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
 - [ ] ověření na dev serveru (člověk)

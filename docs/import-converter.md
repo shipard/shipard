@@ -18,7 +18,9 @@ krok **Osoby** s adresami a bankovními účty a kolize klíčů mezi mapami
 dat** s kartami kroků a náhledy oblastí (D95–D101; zadání
 `tasks/import-conversion-page.md`, § 6a, § 7), krok **Položky**
 s jednotkami, druhy položek a položkami (D105, D106; zadání
-`tasks/import-items.md`, § 6a).
+`tasks/import-items.md`, § 6a), druhy položek „ze zdroje“ bez systémových
+druhů a výchozí druh typu položky (D108; zadání
+`tasks/item-kinds-default.md`, § 6a, § 8).
 Žije v doplňku `imports.core` ([README](../modules/imports/core/README.md)).
 
 Surová vrstva drží snímek cizího systému. Převodník říká, **kam která hodnota
@@ -715,9 +717,16 @@ doplňují plniče a odkazy řeší převodník (níže „Odkazy v hodnotách�
   [table-definitions.md](table-definitions.md) § 4) a původ záznamu,
   systémové druhy původ nemají. „Založit“ na kód systémového druhu je
   konflikt `keyTaken` (plnič dává klíče výchozích dat —
-  `Standard\StandardKeys`). Způsob „ze zdroje“ zakládá druhy jen z typů
-  zdroje — zdroj dat pak nemá druh se systémovým kódem `accounting`, který
-  hledá doplňování účetních položek z nabídek.
+  `Standard\StandardKeys`). Způsob **„ze zdroje“ je platný způsob**
+  (D108): zakládá druhy jen z typů zdroje — řada zdrojů má druhy na míru.
+  Zdroj dat pak systémové druhy nemá a mít nemusí: **po skončení režimu
+  převodu doplní `ds-upgrade` systémový druh jen typu položky, který
+  žádný druh mimo koš nemá** (`ItemKindsProvisioner`, režim podle typu),
+  takže se druhy stejného významu nezdvojí. Kód, který potřebuje „druh
+  pro typ“ — druh podle typu ve výměnném formátu, druh účetních položek
+  z nabídek —, se ptá na výchozí druh typu (`ItemKinds::defaultFor()`:
+  živý systémový druh typu, jinak živý druh typu s nejnižším id), ne na
+  systémový kód (`modules/economy/items/tables/economy_items_kinds.md`).
 - **Položky** (`items`) — `references: ["units", "itemKinds", "accounts"]`.
   Konektor posílá druh odkazem na položku mapy druhů, jednotku odkazem
   `@system_code:…` a účet účetní položky odkazem na položku mapy účtů;
@@ -1066,7 +1075,7 @@ pravidla plánu).
 | `systemAccounts` | účty, bez kterých Shipard neúčtuje — převodové, podrozvahové a se zapnutými saldokonty clearingové | `TransitAccountsProvisioner`, `OffBalanceAccountsProvisioner` (povahu existujících účtů neopravuje), `ClearingInfrastructureProvisioner::provisionAccounts()` |
 | `balances` | výchozí saldokonta a skupinu clearingu | `BalancesProvisioner::forDefaultSeed()`, `ClearingInfrastructureProvisioner::provisionGroup()` |
 | `units` | systémové jednotky (D105) | `UnitsProvisioner::forDefaultSeed()` — chybí ta, jejíž systémový kód v tabulce není |
-| `itemKinds` | systémové druhy položek (D105) | `ItemKindsProvisioner::forDefaultSeed()` — druh chybí, když v tabulce není řádek se stejným systémovým kódem **ani** kódem; dává klíče výchozích dat (`StandardKeys`) |
+| `itemKinds` | systémové druhy položek (D105) | `ItemKindsProvisioner::forDefaultSeed()` v režimu **podle kódu** (`ItemKindsRule::ByCode`, D108) — druh chybí, když v tabulce není řádek se stejným systémovým kódem **ani** kódem, i když jeho typ položky už druh má (`ds-upgrade` volá režim podle typu); dává klíče výchozích dat (`StandardKeys`) |
 
 - **Plnič volá provisioner modulu**, vlastní kopii jeho pravidel nemá:
   `missing()` stojí na čtecím `plan()` provisioneru, `fill()` na jeho
@@ -1848,6 +1857,13 @@ doplněk ho jen čte. `skipProvisioning` zůstává pro import 1:1 runnerem
 starého Shipardu. Režim končí příkazem `ds-conversion off`; akce Dokončit
 převod přijde v etapě 3.
 
+**Co doplní `ds-upgrade` po skončení režimu.** Provisionery referenčních
+dat pak běží jako ve standardním zdroji dat a každý doplní jen to, co podle
+svého pravidla chybí. U druhů položek je pravidlo **podle typu** (D108):
+systémový druh vznikne jen typu položky, který žádný druh mimo koš nemá —
+zdroj dat s druhy převedenými „ze zdroje“ nedostane „Službu“ podruhé
+(§ 6a → Krok Položky).
+
 ### Co přežije přestavbu (D71)
 
 Přežití přestavby je **vlastnost řádku**: řádek s původem patří převodníku,
@@ -2026,7 +2042,10 @@ u ní nic nezapisuje (souhrn „<oblast>: set 0, unchanged N“).
   podle druhu a účtem z mapy účtů, změněná položka v druhém snímku, účet,
   který se nepřevádí, jako nález, duplicitní kód jako konflikt do
   zmapování, kód držený ručně založenou položkou, postavení kroku znovu
-  po resetu cíle), `PersonsAreaTest` (krok Osoby,
+  po resetu cíle; D108: po druzích „ze zdroje“ doplní provisioning podle
+  typu jen systémový druh typu bez druhu a druhý běh nic, výchozí druh
+  typu je druh převedený ze zdroje, výměnný formát najde druh podle jeho
+  kódu a export položky kód vlastního druhu nese), `PersonsAreaTest` (krok Osoby,
   D92–D94: návrhy podle použití v období a blokovaná osoba bez návrhu,
   krok otevřený po rozvrhu souběžně s číselníky, osoby s adresami,
   bankovními účty a původem, druhý běh beze změny, změněný a zmizelý účet

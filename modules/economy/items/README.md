@@ -28,7 +28,9 @@ později spolu s VAT modulem a `economy.docs`.
 | [ItemKindDocument.php](src/ItemKindDocument.php) | Validace druhu — chrání před změnou `item_type` u použitého druhu |
 | [ItemKindsForm.php](src/ItemKindsForm.php) | Formulář pro druh položky |
 | [ItemKindsViewer.php](src/ItemKindsViewer.php) | Viewer druhů včetně tabu se seznamem položek |
-| [ItemKindsProvisioner.php](src/ItemKindsProvisioner.php) | Idempotentní seed 4 systémových druhů |
+| [ItemKindsProvisioner.php](src/ItemKindsProvisioner.php) | Idempotentní seed systémových druhů — podle typu položky (`ds-upgrade`) nebo podle kódu (plnič převodu), režim `ItemKindsRule` |
+| [ItemKindsSeed.php](src/ItemKindsSeed.php) | Jediné čtení seedu systémových druhů (kódy, typ → systémový kód) |
+| [ItemKinds.php](src/ItemKinds.php) | Výchozí druh typu položky `defaultFor()` a živé stavy druhu |
 | [ItemDocument.php](src/ItemDocument.php) | Validace položky + auto-gen kódu + denormalizace `item_type` |
 | [ItemsForm.php](src/ItemsForm.php) | Formulář pro položku, recalculate na změnu druhu |
 | [ItemsViewer.php](src/ItemsViewer.php) | Viewer položek s JOIN na druh a jednotku |
@@ -63,6 +65,13 @@ obě osnovy používají stejná čísla pro jiné účty, takže filtr podle
 existence čísla by byl chyba. Vygenerované položky nesou
 `source_kind = 'setup.accountingItems'` a `source_ref` s kódem ze seedu.
 
+**Druh účetních položek** je výchozí druh typu Účetní položka —
+`ItemKinds::defaultFor(2)` (#185 D108): systémový druh `accounting`,
+ve zdroji dat s druhy na míru živý druh typu s nejnižším id. Jde přes něj
+startovní sada, nabídka podle obsahových štítků i seeder datových sad
+(`AccountingItemMaterializer`). Zdroj dat bez živého druhu typu vrací
+chybu `ITEM_KIND_MISSING` — položka v druhu jiného typu by se nezaúčtovala.
+
 ## Obsahové štítky a místo plnění
 
 Sloupec `content_tags` (JSON list klíčů taxonomie
@@ -88,11 +97,21 @@ dokladu neukládá.
 
 ## Seedovaná data
 
-Provisioner při `ds-upgrade` naplní **4 systémové druhy**, jeden per
-`item_type`, podle [config/itemKindsSeed.jsonc](config/itemKindsSeed.jsonc):
-`service`, `stock`, `accounting`, `other`. Tytéž pravidla idempotence
-jako u [`core.units`](../../core/units/README.md): respektuje, pokud
-uživatel záznam zarchivoval.
+Seed [config/itemKindsSeed.jsonc](config/itemKindsSeed.jsonc) má **4
+systémové druhy**, jeden per `item_type`: `service`, `stock`,
+`accounting`, `other`. Provisioner při `ds-upgrade` založí systémový druh
+**jen typu položky, který žádný druh mimo koš nemá** (#185 D108) — zdroj
+dat s druhy na míru, typicky převedenými ze zdroje, nedostane vedle nich
+druh stejného významu. Čerstvý zdroj dat tak dostane všechny čtyři.
+Respektuje, pokud uživatel záznam zarchivoval nebo smazal (jako
+[`core.units`](../../core/units/README.md)). Plnič převodu „výchozí
+Shipardu“ volá totéž v režimu podle kódu — systémové druhy tam vzniknou
+vždy.
+
+Systémový druh proto není kotva, na kterou smí kód spoléhat: kdo
+potřebuje „druh pro typ“, ptá se `ItemKinds::defaultFor()`. Podrobně
+[tables/economy_items_kinds.md](tables/economy_items_kinds.md) →
+Systémové druhy, Výchozí druh typu položky.
 
 ## Vazby
 

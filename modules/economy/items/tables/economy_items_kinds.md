@@ -68,11 +68,9 @@ omezení obešel přímým API voláním.
 
 ## Systémové druhy
 
-Provisioner při `ds-upgrade` zajistí 4 systémové druhy — jeden per
-`item_type`, s kódem rovným `system_code`. Druh seedu bere jako existující,
-když ho drží řádek se stejným `system_code` **nebo se stejným kódem**
-(v jakémkoli stavu) — kód může držet druh převzatý převodem a druhý řádek
-s týmž kódem unikátní index nedovolí:
+Seed [config/itemKindsSeed.jsonc](../config/itemKindsSeed.jsonc) (čte ho
+jen `ItemKindsSeed`) má 4 systémové druhy — jeden per `item_type`,
+s kódem rovným `system_code`:
 
 | `system_code` | Název (cs) | `item_type` |
 |---|---|---|
@@ -81,9 +79,55 @@ s týmž kódem unikátní index nedovolí:
 | `accounting` | Účetní položka | 2 (Účetní) |
 | `other`      | Ostatní        | 3 (Ostatní) |
 
-Systémové druhy slouží jako fallback — uživatel může vytvořit vlastní
-druhy, ale ani po smazání systémového druhu se v UI neztratí cesta
-k položkám daného typu.
+Zakládá je `ItemKindsProvisioner` a **kdy druh seedu „chybí“, říká režim**
+`ItemKindsRule` (#185 D108):
+
+| Režim | Kdo ho volá | Systémový druh seedu chybí, když… |
+|---|---|---|
+| **podle typu** (výchozí) | `ds-upgrade` | v tabulce není řádek s jeho `system_code` ani kódem (v jakémkoli stavu) **a zároveň** tabulka nemá žádný druh jeho `item_type` mimo koš |
+| **podle kódu** | plnič `itemKinds` převodu (způsob „výchozí Shipardu“, `docs/import-converter.md` § 6a) | v tabulce není řádek s jeho `system_code` ani kódem |
+
+- **Proč podle typu.** Druhy převedené „ze zdroje“ jsou platný způsob
+  převodu — řada zdrojů má druhy na míru. Kdyby `ds-upgrade` po skončení
+  režimu převodu doplnil systémové druhy podle kódu, zdroj dat by měl druh
+  stejného významu dvakrát („Služba“ vedle převedených „Služeb“). Vzor je
+  provisioning číselných řad: řada jen pro typ dokladu, který žádnou nemá.
+- Archivovaný druh typ **obsazuje**, druh v koši ne. Systémový druh v koši
+  se znovu nezakládá (pravidlo kódu platí pro každý stav). Kód může držet
+  i druh převzatý převodem — druhý řádek s týmž kódem unikátní index
+  nedovolí.
+- `plan()` jen čte a hlásí přesně to, co `provision()` ve stejném režimu
+  založí: jeden dotaz na kódy, podle typu druhý na obsazené typy — a jen
+  když podle kódu něco chybí.
+- Výpis `ds-upgrade` počítá druh, který se nezakládá (existuje, nebo jeho
+  typ drží jiný druh), jako `existing`.
+
+Zdroj dat tedy **nemusí systémový druh typu mít**. Kód ho proto nesmí
+hledat přímo přes `system_code` — ptá se na výchozí druh typu.
+
+## Výchozí druh typu položky
+
+`ItemKinds::defaultFor(int $itemType): ?int` (#185 D108) je jediné místo,
+které říká, do jakého druhu patří položka, když ho nikdo nevybral:
+
+1. **živý systémový druh typu** — řádek daného typu se `system_code`,
+   který typu přiřazuje seed,
+2. jinak **živý druh typu s nejnižším id**,
+3. jinak `null`.
+
+**Živý** = stavy `ItemKinds::LIVE_STATES` (10, 40, 80) — archivovaný
+a smazaný druh výchozím není. Systémový druh se bere jen s typem, který mu
+dává seed: druh, kterému někdo typ změnil, výchozím druhem původního typu
+není (účetní položka v druhu jiného typu by se nezaúčtovala). Jeden dotaz
+na volání; kdo se ptá opakovaně, výsledek si pamatuje.
+
+Kdo ho používá:
+
+| Kde | Typ | Bez výchozího druhu |
+|---|---|---|
+| `KindResolver`, strategie 4 — druh podle `kind.itemType` ve výměnném formátu položky (`docs/exchange-format-items.md` § 5.1) | typ z payloadu | `notFound` → `kind_unresolved` |
+| `AccountingItemMaterializer` — startovní sada účetních položek, nabídka podle obsahových štítků, seeder datových sad | 2 (Účetní) | chyba `ITEM_KIND_MISSING` („Chybí druh pro účetní položky — spusť ds-upgrade“) |
+| `ItemsForm::applyNewRecordDefaults` — předvyplněný druh nové položky | 3 (Ostatní) | pole zůstane prázdné |
 
 ## Indexy
 

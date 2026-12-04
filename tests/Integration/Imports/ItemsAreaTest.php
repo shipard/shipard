@@ -10,6 +10,12 @@ use Shipard\Core\Document\DocumentRegistry;
 use Shipard\Core\Document\DocumentResult;
 use Shipard\Core\Document\TableGateway;
 use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Module\Core\Exchange\Export\ItemExporter;
+use Shipard\Module\Core\Exchange\Resolve\KindResolver;
+use Shipard\Module\Core\Exchange\Resolve\ResolveStatus;
+use Shipard\Module\Economy\Items\ItemKinds;
+use Shipard\Module\Economy\Items\ItemKindsProvisioner;
+use Shipard\Module\Economy\Items\ItemKindsRule;
 use Shipard\Module\Imports\Core\Areas\AreaConvertFinding;
 use Shipard\Module\Imports\Core\Areas\AreaConvertResult;
 use Shipard\Module\Imports\Core\Areas\AreaConverter;
@@ -464,6 +470,112 @@ class ItemsAreaTest extends ImportMapsTestCase
             ),
         );
         $this->assertSame(AreaState::Ready, $this->state(self::KINDS));
+    }
+
+    /**
+     * Konec režimu převodu (#185 D108): `ds-upgrade` pak pouští provisioning
+     * druhů podle typu — vedle druhů převedených ze zdroje vznikne systémový
+     * druh jen typu, který žádný druh nemá, a nic se nezdvojí.
+     *
+     * Sdílený zdroj dat testů systémové druhy má. Čistý zdroj dat převodu
+     * tu proto vzniká uvnitř transakce, která se vždy vrátí.
+     */
+    public function testEndOfConversionAddsASystemKindOnlyToTheTypeWithoutAKind(): void
+    {
+        $this->prepare();
+        $this->mode(self::KINDS, AreaMode::Source);
+        $this->approveProposals(self::KINDS);
+        $this->assertTrue($this->convert(self::KINDS)->written);
+        $own = $this->kinds();
+        $this->assertSame(['A' => 2, 'S' => 0, 'X' => 3], array_map(static fn (array $row): int => (int) $row['item_type'], $own));
+        $before = (int) $this->db->fetchSingle('SELECT COUNT(*) FROM %n', self::ITEM_KINDS);
+
+        $this->db->begin();
+        try {
+            $this->db->deleteWhere(self::ITEM_KINDS, '[code] IS NULL OR [code] NOT LIKE %s', $this->prefix . '%');
+            $provisioner = ItemKindsProvisioner::forDefaultSeed($this->db);
+            $this->assertNotNull($provisioner);
+
+            // Typy služba, účetní a ostatní druh mají — chybí jen zásoba.
+            $this->assertSame(['stock'], $provisioner->plan());
+            $this->assertSame(['created' => 1, 'existing' => 3], $provisioner->provision()['kinds']);
+            $this->assertSame([], $provisioner->plan(), 'druhý běh nic');
+            $this->assertSame(['created' => 0, 'existing' => 4], $provisioner->provision()['kinds']);
+            $this->assertSame(4, (int) $this->db->fetchSingle('SELECT COUNT(*) FROM %n', self::ITEM_KINDS));
+            $stock = $this->db->fetchRow('SELECT * FROM %n WHERE [system_code] = %s', self::ITEM_KINDS, 'stock');
+            $this->assertSame(['stock', 1, null, 40], [$stock['code'], (int) $stock['item_type'], $stock['source_kind'], (int) $stock['docState']]);
+            // Plnič „výchozí Shipardu“ by systémové druhy doplnil i tak.
+            $this->assertSame(['service', 'accounting', 'other'], $provisioner->plan(ItemKindsRule::ByCode));
+
+            // Výchozí druh typu: systémový, kde je, jinak druh převedený ze zdroje.
+            $kinds = new ItemKinds($this->db);
+            $this->assertSame(
+                [(int) $own['S']['id'], (int) $stock['id'], (int) $own['A']['id'], (int) $own['X']['id']],
+                [$kinds->defaultFor(0), $kinds->defaultFor(1), $kinds->defaultFor(2), $kinds->defaultFor(3)],
+            );
+            // Archivovaný druh výchozím není; systémový druh má před starším vlastním přednost.
+            $this->db->updateWhere(self::ITEM_KINDS, ['docState' => 70], '[id] = %i', (int) $own['A']['id']);
+            $this->assertNull($kinds->defaultFor(2));
+            $this->db->updateWhere(self::ITEM_KINDS, ['docState' => 40], '[id] = %i', (int) $own['A']['id']);
+            $this->db->updateWhere(self::ITEM_KINDS, ['item_type' => 1], '[id] = %i', (int) $own['X']['id']);
+            $this->assertSame((int) $stock['id'], $kinds->defaultFor(1), 'vlastní druh typu zásoba má nižší id');
+            $this->assertLessThan((int) $stock['id'], (int) $own['X']['id']);
+            $this->db->updateWhere(self::ITEM_KINDS, ['item_type' => 3], '[id] = %i', (int) $own['X']['id']);
+
+            // Výměnný formát: kód vlastního druhu, systémový kód i druh podle typu.
+            $resolver = new KindResolver($this->db->getDibiConnection());
+            $byCode = $resolver->resolve(['code' => $this->prefix . 'A']);
+            $this->assertSame([ResolveStatus::Matched, (int) $own['A']['id'], 'code'], [$byCode->status, $byCode->matchedId, $byCode->matchedBy]);
+            $system = $resolver->resolve(['code' => 'stock']);
+            $this->assertSame([(int) $stock['id'], 'code'], [$system->matchedId, $system->matchedBy]);
+            $byType = $resolver->resolve(['itemType' => 2]);
+            $this->assertSame([(int) $own['A']['id'], 'itemTypeFallback'], [$byType->matchedId, $byType->matchedBy]);
+            // Systémový kód, který zdroj dat nemá, se nenajde — a nový druh ho smí převzít.
+            $new = $resolver->resolve(['code' => 'accounting', 'name' => 'Účetní položka ' . $this->prefix, 'itemType' => 2]);
+            $this->assertSame([ResolveStatus::CanCreate, 'accounting'], [$new->status, $new->createPayload['code'] ?? null]);
+            // Druh v koši se podle kódu nenajde a jeho kód nový druh nedostane.
+            $this->db->updateWhere(self::ITEM_KINDS, ['docState' => 90], '[id] = %i', (int) $own['A']['id']);
+            $this->assertSame(ResolveStatus::NotFound, $resolver->resolve(['code' => $this->prefix . 'A'])->status);
+            $taken = $resolver->resolve(['code' => $this->prefix . 'A', 'name' => 'Jiný druh ' . $this->prefix]);
+            $this->assertSame(ResolveStatus::CanCreate, $taken->status);
+            $this->assertArrayNotHasKey('code', $taken->createPayload);
+        } finally {
+            $this->db->rollback();
+        }
+        $this->assertSame($before, (int) $this->db->fetchSingle('SELECT COUNT(*) FROM %n', self::ITEM_KINDS), 'transakce se vrátila');
+    }
+
+    /** Export položky nese kód druhu — i vlastního — a resolver podle něj druh najde. */
+    public function testExportedItemCarriesTheCodeOfItsKind(): void
+    {
+        $this->prepareItems();
+        $result = $this->convert();
+        $this->assertTrue($result->written && $result->isClean(), implode(' | ', self::findings($result)));
+        $items = $this->items();
+        $kinds = $this->kinds();
+
+        $exporter = new ItemExporter($this->db->getDibiConnection());
+        $exported = [];
+        foreach ($exporter->exportByIds([(int) $items['I1']['id'], (int) $items['I3']['id']]) as $record) {
+            $exported[$record->id] = $record->data['kind'];
+        }
+
+        // I1 je v systémovém druhu testu (kód = systémový kód), I3 ve vlastním druhu.
+        $this->assertSame(
+            ['code' => $this->prefix . 'S', 'name' => 'Služba testu', 'itemType' => 0],
+            $exported[(int) $items['I1']['id']],
+        );
+        $this->assertSame(
+            ['code' => $this->prefix . 'X', 'name' => 'Vlastní typ', 'itemType' => 3],
+            $exported[(int) $items['I3']['id']],
+        );
+        $this->assertNull($kinds['X']['system_code']);
+
+        $resolver = new KindResolver($this->db->getDibiConnection());
+        foreach (['I1' => 'S', 'I3' => 'X'] as $item => $kind) {
+            $resolved = $resolver->resolve(['code' => $exported[(int) $items[$item]['id']]['code']]);
+            $this->assertSame([(int) $kinds[$kind]['id'], 'code'], [$resolved->matchedId, $resolved->matchedBy], $item);
+        }
     }
 
     // ── Položky ────────────────────────────────────────────────────────────
