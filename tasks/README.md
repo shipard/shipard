@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 538 tasků: **naplánováno** 4 · **částečně** 33 · **zrušeno** 1 · **hotovo** 500.
+Celkem 540 tasků: **naplánováno** 6 · **částečně** 33 · **zrušeno** 1 · **hotovo** 500.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -28,6 +28,8 @@ nevypisují — níže je jen to, co není dokončené.
 | `ai-profile-sync-in-ds-upgrade.md` | naplánováno | sync není v `DsUpgradeCommand` |
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
+| `import-items.md` | naplánováno | zadání 2026-12-04 podle #185 D105 a D106; stojí na `tasks/import-map-references.md` |
+| `import-map-references.md` | naplánováno | zadání 2026-12-04 podle #185 D102–D104 a D107 (bankovní účty → účet v účetnictví); navazuje `tasks/import-items.md` |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
@@ -414,6 +416,8 @@ v deníku. Reference [`docs/raw-layer.md`](../docs/raw-layer.md).
 | `import-standard-create-pending.md` | Nálezy z ověření 3d: ve způsobu „výchozí Shipardu“ smí položka mapy dostat „založit“ (vlastní analytiky s původem přežijí Začít znovu; `allowsCreate` / `proposesCreate`, vstup do způsobu vrací jen „založit“ s klíčem výchozích dat, D89 jen pro řádky bez „založit“), akce Rozhodnout položky s filtrem položek k rozhodnutí v detailu oblasti a Dalším kroku (#185 D91) |
 | `import-persons.md` | Krok Osoby: původ se zapisuje jen při založení (D92, všichni zapisovatelé), kolize klíčů mezi mapami nad stejnou tabulkou je chyba obnovy (D93), párování podle původu přes tabulku položek mapy, původ u bankovních účtů osob, krok a oblast Osoby s adresami a bankovními účty, bankovní účty i u vlastní firmy (#185 D92–D94) |
 | `import-conversion-page.md` | Stránka Převod dat nad #194 (D95–D101): hlavička zdroje a Další krok, karty kroků se stavem, radou a hlavní akcí, oblasti s počty, akcemi a náhledy cíle (tabulka, vlastnosti, souhrn), Účty jako strom se starými účty, rada pro oblast na jednom místě, detail zdroje bez tabu Kroky, stavový řádek s `open_page` |
+| `import-map-references.md` | Odkazy v hodnotách konektoru (D102–D104): `{"ref": "@…"}` přes přirozený klíč a `{"map", "key"}` přes rozhodnutí jiné mapy, vyhodnocení při čtení plánu převodu, nevyřešený odkaz jako nález (`Unresolved`, `ChildUnresolved`), `references` v plánu s pravidly, odkaz čitelně v detailu položky mapy; Bankovní účty dostanou účet v účetnictví přes mapu účtů (D107) |
+| `import-items.md` | Krok Položky (D105, D106): kód druhu položky jako přirozený klíč (generátor, doplnění v `ds-upgrade`), původ u druhů, hledání jednotek podle `system_code`, plniče výchozích dat `units` a `itemKinds`, oblasti Jednotky, Druhy položek a Položky s odkazy, náhled `items` |
 
 ## Účetnictví
 
