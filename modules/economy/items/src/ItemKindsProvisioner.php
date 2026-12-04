@@ -5,31 +5,31 @@ declare(strict_types=1);
 namespace Shipard\Module\Economy\Items;
 
 use Shipard\Core\Database\DataSourceConnection;
-use Shipard\Core\Utils\JsoncParser;
 
 /**
  * Idempotentní seed systémových druhů položek do tabulky `economy_items_kinds`.
  * Stejný pattern jako `UnitsProvisioner` — `system_code` je marker systémového záznamu.
  *
  * Systémový druh vzniká i s kódem (přirozený klíč, #185 D105) rovným
- * systémovému kódu. Druh seedu se bere jako existující, když ho v tabulce
- * drží řádek se stejným `system_code` **nebo se stejným kódem** — v jakémkoli
- * stavu. Kód může držet druh převzatý převodem (typ zdroje `service`
- * založený ze zdroje): druhý řádek s týmž kódem unikátní index nedovolí
- * a existující řádek provisioner nemění.
+ * systémovému kódu. Kdy druh seedu v tabulce chybí, říká režim
+ * {@see ItemKindsRule} (#185 D108):
  *
- * Volá se z `DsUpgradeCommand` a z plniče výchozích dat převodu
- * (`ItemKindsFill`).
+ * - **podle kódu** — druh drží řádek se stejným `system_code` **nebo se
+ *   stejným kódem**, v jakémkoli stavu. Kód může držet druh převzatý
+ *   převodem (typ zdroje `service` založený ze zdroje): druhý řádek s týmž
+ *   kódem unikátní index nedovolí a existující řádek provisioner nemění.
+ * - **podle typu** (výchozí) — navíc druh nechybí, když jeho typ položky už
+ *   nějaký druh mimo koš má. Zdroj dat s druhy na míru tak nedostane vedle
+ *   nich systémový druh stejného významu (vzor číselných řad —
+ *   `NumberSeriesProvisioner`). Archivovaný druh typ obsazuje, druh v koši ne.
+ *
+ * Podle typu ho volá `DsUpgradeCommand`, podle kódu plnič výchozích dat
+ * převodu (`ItemKindsFill`).
  */
 class ItemKindsProvisioner
 {
-    /**
-     * Záznamy seedu podle cesty souboru — soubor se čte jednou za proces
-     * ({@see self::plan()} se volá při každém čtení stavu plánu převodu).
-     *
-     * @var array<string, list<array<string, mixed>>>
-     */
-    private static array $seeds = [];
+    private const TABLE = 'economy_items_kinds';
+    private const DELETED = 90;
 
     public function __construct(
         private readonly DataSourceConnection $db,
@@ -39,8 +39,7 @@ class ItemKindsProvisioner
     /** Cesta k seedu systémových druhů modulu; null = soubor chybí. */
     public static function defaultSeedFile(): ?string
     {
-        $path = dirname(__DIR__) . '/config/itemKindsSeed.jsonc';
-        return is_file($path) ? $path : null;
+        return ItemKindsSeed::defaultFile();
     }
 
     /** Provisioner nad seedem modulu; null = seed soubor není. */
@@ -51,35 +50,15 @@ class ItemKindsProvisioner
     }
 
     /**
-     * Co by {@see self::provision()} založil — jen čte (#185 D105), jedním
-     * dotazem. Druh, který tabulka má v jakémkoli stavu (i v archivu nebo
-     * v koši), nechybí; stejně tak druh, jehož kód drží jiný řádek.
+     * Co by {@see self::provision()} ve stejném režimu založil — jen čte
+     * (#185 D105). Jeden dotaz na kódy; podle typu druhý na obsazené typy,
+     * a jen když podle kódu něco chybí.
      *
      * @return list<string> systémové kódy seedu, které v tabulce chybí
      */
-    public function plan(): array
+    public function plan(ItemKindsRule $rule = ItemKindsRule::ByType): array
     {
-        $codes = $this->codes();
-        if ($codes === []) {
-            return [];
-        }
-        $existing = [];
-        $rows = $this->db->fetchAll(
-            'SELECT system_code, code FROM economy_items_kinds WHERE system_code IN %in OR code IN %in',
-            $codes,
-            $codes,
-        );
-        foreach ($rows as $row) {
-            foreach (['system_code', 'code'] as $column) {
-                if (($row[$column] ?? null) !== null && $row[$column] !== '') {
-                    $existing[strtolower((string) $row[$column])] = true;
-                }
-            }
-        }
-        return array_values(array_filter(
-            $codes,
-            static fn (string $code): bool => !isset($existing[strtolower($code)]),
-        ));
+        return array_column($this->toCreate($rule), 'system_code');
     }
 
     /**
@@ -91,61 +70,127 @@ class ItemKindsProvisioner
      */
     public function codes(): array
     {
-        return array_values(array_unique(array_column($this->seed(), 'system_code')));
+        return $this->seed()->codes();
     }
 
     /**
+     * Druh seedu, který se nezakládá — existuje, nebo jeho typ drží jiný
+     * druh —, se počítá jako `existing`.
+     *
      * @return array{kinds: array{created: int, existing: int}}
      */
-    public function provision(): array
+    public function provision(ItemKindsRule $rule = ItemKindsRule::ByType): array
     {
-        $missing = array_fill_keys($this->plan(), true);
         $created = 0;
-        $existing = 0;
-
-        foreach ($this->seed() as $entry) {
+        foreach ($this->toCreate($rule) as $entry) {
             $code = $entry['system_code'];
-            if (!isset($missing[$code])) {
-                $existing++;
-                continue;
-            }
-
-            $this->db->insertRow('economy_items_kinds', [
+            $this->db->insertRow(self::TABLE, [
                 'name'         => (string) ($entry['name:cs'] ?? $entry['name'] ?? $code),
-                'item_type'    => (int) ($entry['item_type'] ?? 3),
+                'item_type'    => $entry['item_type'],
                 'system_code'  => $code,
                 'code'         => $code,
                 'docState'     => 40,
                 'docStateMain' => 3,
             ]);
-            // Kód, který je v seedu dvakrát, se zakládá jen jednou.
-            unset($missing[$code]);
             $created++;
         }
 
-        return ['kinds' => ['created' => $created, 'existing' => $existing]];
+        return ['kinds' => [
+            'created'  => $created,
+            'existing' => count($this->seed()->entries()) - $created,
+        ]];
     }
 
     /**
-     * @return list<array<string, mixed>> záznamy seedu, `system_code` jako řetězec
-     * @throws \RuntimeException seed není pole, nebo záznam nemá systémový kód
+     * Záznamy seedu k založení v pořadí seedu — jediné místo pravidla,
+     * `plan()` i `provision()` čtou totéž.
+     *
+     * @return list<array<string, mixed>>
      */
-    private function seed(): array
+    private function toCreate(ItemKindsRule $rule): array
     {
-        if (isset(self::$seeds[$this->seedFilePath])) {
-            return self::$seeds[$this->seedFilePath];
+        $missing = $this->missingByCode();
+        if ($missing === []) {
+            return [];
         }
-        $seed = JsoncParser::parseFile($this->seedFilePath);
-        if (!is_array($seed)) {
-            throw new \RuntimeException('Item kinds seed file must contain a JSON array: ' . $this->seedFilePath);
-        }
+        $occupied = $rule === ItemKindsRule::ByType ? $this->occupiedTypes() : null;
+
         $entries = [];
-        foreach ($seed as $entry) {
-            if (!is_array($entry) || empty($entry['system_code'])) {
-                throw new \RuntimeException('Invalid seed entry — missing system_code');
+        foreach ($this->seed()->entries() as $entry) {
+            $code = $entry['system_code'];
+            if (!isset($missing[$code])) {
+                continue;
             }
-            $entries[] = ['system_code' => (string) $entry['system_code']] + $entry;
+            if ($occupied !== null) {
+                if (isset($occupied[$entry['item_type']])) {
+                    continue;
+                }
+                // Druh založený v tomto běhu typ obsadí pro další záznam seedu.
+                $occupied[$entry['item_type']] = true;
+            }
+            // Kód, který je v seedu dvakrát, se zakládá jen jednou.
+            unset($missing[$code]);
+            $entries[] = $entry;
         }
-        return self::$seeds[$this->seedFilePath] = $entries;
+        return $entries;
+    }
+
+    /**
+     * Systémové kódy seedu, které nedrží žádný řádek — `system_code` ani
+     * kódem, v jakémkoli stavu (i v archivu nebo v koši).
+     *
+     * @return array<string, true>
+     */
+    private function missingByCode(): array
+    {
+        $codes = $this->codes();
+        if ($codes === []) {
+            return [];
+        }
+        $existing = [];
+        $rows = $this->db->fetchAll(
+            'SELECT system_code, code FROM ' . self::TABLE . ' WHERE system_code IN %in OR code IN %in',
+            $codes,
+            $codes,
+        );
+        foreach ($rows as $row) {
+            foreach (['system_code', 'code'] as $column) {
+                if (($row[$column] ?? null) !== null && $row[$column] !== '') {
+                    $existing[strtolower((string) $row[$column])] = true;
+                }
+            }
+        }
+        $missing = [];
+        foreach ($codes as $code) {
+            if (!isset($existing[strtolower($code)])) {
+                $missing[$code] = true;
+            }
+        }
+        return $missing;
+    }
+
+    /**
+     * Typy položek, které mají druh mimo koš (archiv typ obsazuje).
+     *
+     * @return array<int, true>
+     */
+    private function occupiedTypes(): array
+    {
+        $types = [];
+        $rows = $this->db->fetchAll(
+            'SELECT DISTINCT item_type FROM ' . self::TABLE . ' WHERE docState != %i',
+            self::DELETED,
+        );
+        foreach ($rows as $row) {
+            if (($row['item_type'] ?? null) !== null) {
+                $types[(int) $row['item_type']] = true;
+            }
+        }
+        return $types;
+    }
+
+    private function seed(): ItemKindsSeed
+    {
+        return ItemKindsSeed::fromFile($this->seedFilePath);
     }
 }

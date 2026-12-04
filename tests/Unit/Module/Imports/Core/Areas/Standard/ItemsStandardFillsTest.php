@@ -91,6 +91,23 @@ final class ItemsStandardFillsTest extends TestCase
         }
     }
 
+    public function testItemKindsFillAddsSystemKindsNextToTheKindsOfTheSource(): void
+    {
+        // Režim podle kódu (#185 D108): druh téhož typu převedený ze zdroje
+        // systémový druh nenahrazuje — ve „výchozí Shipardu“ vzniknou vždy.
+        $store = $this->recordingDb(kinds: [
+            ['system_code' => null, 'code' => 'prace', 'name' => 'Práce', 'item_type' => 0, 'docState' => 40],
+            ['system_code' => null, 'code' => 'zbozi', 'name' => 'Zboží', 'item_type' => 1, 'docState' => 40],
+            ['system_code' => null, 'code' => 'ucetni', 'name' => 'Účetní', 'item_type' => 2, 'docState' => 40],
+        ]);
+        $fill = new ItemKindsFill();
+        $context = new StandardContext($store->db);
+
+        $this->assertSame(['service', 'stock', 'accounting', 'other'], $fill->missing($context)->keys);
+        $this->assertSame(4, $fill->fill($context));
+        $this->assertTrue($fill->missing($context)->isSettled());
+    }
+
     public function testItemKindsFillKeysAreTheCodesOfSystemKinds(): void
     {
         $fill = new ItemKindsFill();
