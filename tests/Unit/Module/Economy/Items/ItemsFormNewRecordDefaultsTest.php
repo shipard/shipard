@@ -10,7 +10,8 @@ use Shipard\Module\Economy\Items\ItemsForm;
 
 /**
  * Defaulty nové položky v applyNewRecordDefaults (issue #60): druh =
- * systémový `other` s odvozeným typem, jednotka = systémová `pcs`.
+ * výchozí druh typu Ostatní (`ItemKinds::defaultFor()`, #185 D108)
+ * s odvozeným typem, jednotka = systémová `pcs`.
  * Dřív stály v buildFormDefinition nad kopií dat a ke klientovi nedoletěly.
  */
 class ItemsFormNewRecordDefaultsTest extends TestCase
@@ -24,9 +25,6 @@ class ItemsFormNewRecordDefaultsTest extends TestCase
                 if ($queries !== null) {
                     $queries[] = $sql;
                 }
-                if (str_contains($sql, 'economy_items_kinds') && str_contains($sql, 'system_code')) {
-                    return $hasOtherKind ? ['id' => 4] : null;
-                }
                 if (str_contains($sql, 'economy_items_kinds') && str_contains($sql, 'item_type')) {
                     // typ podle id druhu: 4 = Ostatní (3), 2 = Služba (0)
                     return ['item_type' => (int) ($params[0] ?? 0) === 4 ? 3 : 0];
@@ -35,6 +33,17 @@ class ItemsFormNewRecordDefaultsTest extends TestCase
                     return $hasPcs ? ['id' => 1] : null;
                 }
                 return null;
+            },
+        );
+        // Výchozí druh typu položky — dotaz `ItemKinds::defaultFor()`.
+        $db->method('fetchSingle')->willReturnCallback(
+            static function (string $sql, mixed ...$params) use ($hasOtherKind, &$queries): mixed {
+                if ($queries !== null) {
+                    $queries[] = $sql;
+                }
+                self::assertStringContainsString('economy_items_kinds', $sql);
+                self::assertSame(3, $params[0], 'nová položka je podle schématu typu Ostatní');
+                return $hasOtherKind ? 4 : null;
             },
         );
         $db->method('fetchAll')->willReturn([]);

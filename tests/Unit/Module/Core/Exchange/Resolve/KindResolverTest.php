@@ -122,15 +122,22 @@ class KindResolverTest extends TestCase
 
     public function testItemTypeFallbackWhenOnlyItemTypeProvided(): void
     {
+        // Výchozí druh typu položky (#185 D108) — jediný dotaz
+        // `ItemKinds::defaultFor()`: systémový druh typu má přednost.
         $db = $this->createMock(Connection::class);
+        $db->expects($this->never())->method('fetch');
         $db->expects($this->once())
-            ->method('fetch')
+            ->method('fetchSingle')
             ->with(
-                $this->stringContains('system_code'),
-                'stock', // itemType=1 → stock
-                10, 40, 80,
+                $this->logicalAnd(
+                    $this->stringContains('economy_items_kinds'),
+                    $this->stringContains('item_type = %i'),
+                ),
+                1,
+                [10, 40, 80],
+                ['stock'], // itemType=1 → systémový kód ze seedu
             )
-            ->willReturn(new Row(['id' => 20]));
+            ->willReturn(20);
 
         $r = (new KindResolver($db))->resolve([
             'itemType' => 1,
@@ -139,6 +146,17 @@ class KindResolverTest extends TestCase
         $this->assertSame(ResolveStatus::Matched, $r->status);
         $this->assertSame(20, $r->matchedId);
         $this->assertSame('itemTypeFallback', $r->matchedBy);
+    }
+
+    public function testItemTypeFallbackWithoutALiveKindOfTheTypeIsNotFound(): void
+    {
+        // Zdroj dat bez živého druhu typu: Dibi vrací false, nic se nehádá.
+        $db = $this->createMock(Connection::class);
+        $db->expects($this->once())->method('fetchSingle')->willReturn(false);
+
+        $r = (new KindResolver($db))->resolve(['itemType' => 2]);
+
+        $this->assertSame(ResolveStatus::NotFound, $r->status);
     }
 
     public function testNameMissYieldsCanCreateBeforeItemTypeFallback(): void
@@ -161,19 +179,15 @@ class KindResolverTest extends TestCase
         $this->assertSame(0, $r->createPayload['item_type']);
     }
 
-    public function testItemTypeFallbackMapsAllFourValues(): void
+    public function testItemTypeFallbackAsksForTheDefaultKindOfEachType(): void
     {
         $expected = [0 => 'service', 1 => 'stock', 2 => 'accounting', 3 => 'other'];
         foreach ($expected as $type => $systemCode) {
             $db = $this->createMock(Connection::class);
             $db->expects($this->once())
-                ->method('fetch')
-                ->with(
-                    $this->stringContains('system_code'),
-                    $systemCode,
-                    10, 40, 80,
-                )
-                ->willReturn(new Row(['id' => 30 + $type]));
+                ->method('fetchSingle')
+                ->with($this->stringContains('system_code IN %in'), $type, [10, 40, 80], [$systemCode])
+                ->willReturn(30 + $type);
 
             $r = (new KindResolver($db))->resolve(['itemType' => $type]);
             $this->assertSame(ResolveStatus::Matched, $r->status, "itemType={$type} should resolve");
@@ -182,12 +196,13 @@ class KindResolverTest extends TestCase
         }
     }
 
-    public function testUnknownItemTypeIsIgnored(): void
+    public function testItemTypeTheSeedDoesNotKnowHasNoDefaultKind(): void
     {
         $db = $this->createMock(Connection::class);
-        // itemType=7 is not in the fallback table → no probe at all → notFound.
+        // itemType=7 žádný druh nemá — jeden dotaz na výchozí druh, pak notFound.
         $db->expects($this->never())->method('fetch');
         $db->expects($this->never())->method('fetchAll');
+        $db->expects($this->once())->method('fetchSingle')->with($this->anything(), 7, [10, 40, 80])->willReturn(false);
 
         $r = (new KindResolver($db))->resolve(['itemType' => 7]);
 

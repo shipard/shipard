@@ -89,7 +89,7 @@ class AccountingItemsSeeder implements SectionSeeder
             AccountingItemsUnavailableException::SEED_MISSING =>
                 "soubor nabídky pro osnovu '" . ($e->variant ?? '?') . "' nenalezen",
             AccountingItemsUnavailableException::ITEM_KIND_MISSING =>
-                "druh položky 'accounting' chybí — spusť ds-upgrade",
+                'chybí druh pro účetní položky — spusť ds-upgrade',
             AccountingItemsUnavailableException::UNIT_MISSING =>
                 "jednotka 'pcs' chybí — spusť ds-upgrade",
             default => $e->getMessage(),

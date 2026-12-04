@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Shipard\Module\Core\Exchange\Resolve;
 
 use Dibi\Connection;
+use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Module\Economy\Items\ItemKinds;
 
 /**
  * Resolves a canonical `kind` sub-object to an `economy_items_kinds.id`.
@@ -25,7 +27,9 @@ use Dibi\Connection;
  *      signal — the caller named a specific kind; we'd rather create
  *      it than silently fall through to a generic seeded kind.
  *
- *   4. Fallback per `kind.itemType` via {@see FALLBACK_KIND_BY_ITEM_TYPE}
+ *   4. Fallback per `kind.itemType` — the default kind of the item type
+ *      ({@see ItemKinds::defaultFor()}, #185 D108: the live system kind of
+ *      the type, otherwise the live kind of the type with the lowest id)
  *      → matched, matchedBy = "itemTypeFallback". ItemFlowResolver wraps
  *      this result with a `kind_inferred_from_itemType` warning so the
  *      user sees that the kind was guessed. Only reachable when
@@ -34,26 +38,13 @@ use Dibi\Connection;
  *   5. No hints at all → notFound. ItemApplier rejects with a
  *      `kind_unresolved` validation issue.
  *
- * Kind-table probes filter `docState IN (10, 40, 80)` — archived (70)
- * and deleted (90) kinds are not matched.
- *
- * The fallback table is a PHP constant so it can't drift from the seed
- * loaded by {@see \Shipard\Module\Economy\Items\ItemKindsProvisioner}.
- * If the provisioner ever renames a `system_code`, the lookup explodes
- * loudly instead of silently picking the wrong kind.
+ * Kind-table probes take live kinds only ({@see ItemKinds::LIVE_STATES}) —
+ * archived (70) and deleted (90) kinds are not matched.
  */
 class KindResolver
 {
-    private const ACTIVE_STATES = [10, 40, 80];
+    private const ACTIVE_STATES = ItemKinds::LIVE_STATES;
     private const AMBIGUOUS_LIMIT = 5;
-
-    /** Mapping `kind.itemType` → system_code seeded by ItemKindsProvisioner. */
-    private const FALLBACK_KIND_BY_ITEM_TYPE = [
-        0 => 'service',
-        1 => 'stock',
-        2 => 'accounting',
-        3 => 'other',
-    ];
 
     public function __construct(
         private readonly Connection $db,
@@ -90,13 +81,12 @@ class KindResolver
             return ResolveResult::canCreate($this->buildCreatePayload($name, $itemType));
         }
 
-        // Strategy 4 — itemType fallback to seeded system kind. Only
-        // reachable when `kind.name` is empty.
-        if ($itemType !== null && isset(self::FALLBACK_KIND_BY_ITEM_TYPE[$itemType])) {
-            $fallbackCode = self::FALLBACK_KIND_BY_ITEM_TYPE[$itemType];
-            $row = $this->fetchBySystemCode($fallbackCode);
-            if ($row !== null) {
-                return ResolveResult::matched((int) $row['id'], 'itemTypeFallback');
+        // Strategy 4 — itemType fallback to the default kind of the type.
+        // Only reachable when `kind.name` is empty.
+        if ($itemType !== null) {
+            $kindId = (new ItemKinds(new DataSourceConnection($this->db)))->defaultFor($itemType);
+            if ($kindId !== null) {
+                return ResolveResult::matched($kindId, 'itemTypeFallback');
             }
         }
 

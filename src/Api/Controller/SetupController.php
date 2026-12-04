@@ -421,7 +421,7 @@ class SetupController
                 ),
                 AccountingItemsUnavailableException::ITEM_KIND_MISSING => Response::error(
                     'ITEM_KIND_MISSING',
-                    "Item kind with system_code 'accounting' not found — run ds-upgrade first",
+                    'Item kind for accounting items is missing — run ds-upgrade first',
                     409,
                 ),
                 AccountingItemsUnavailableException::UNIT_MISSING => Response::error(

@@ -59,10 +59,13 @@ class AccountingItemMaterializer
         private readonly ?\Closure $saveItem = null,
     ) {}
 
+    /** Typ položky „účetní položka“ — jeho výchozí druh položky dostávají. */
+    private const ACCOUNTING_ITEM_TYPE = 2;
+
     /**
-     * Podmínky funkčnosti (druh 'accounting' + jednotka 'pcs') — chybějící
-     * je hlasitá chyba (409 u volajícího), žádný fallback: položka s jiným
-     * druhem by v resolveItemAccount() tiše nefungovala.
+     * Podmínky funkčnosti (živý druh typu účetní položka + jednotka 'pcs') —
+     * chybějící je hlasitá chyba (409 u volajícího), žádný fallback: položka
+     * s druhem jiného typu by v resolveItemAccount() tiše nefungovala.
      *
      * @return 'item_kind_missing'|'unit_missing'|null
      */
@@ -197,14 +200,14 @@ class AccountingItemMaterializer
         return ['status' => 'created', 'id' => (int) ($saved['id'] ?? 0), 'code' => $code, 'name' => $name];
     }
 
+    /**
+     * Výchozí druh typu účetní položka (#185 D108): systémový `accounting`,
+     * ve zdroji dat s druhy na míru živý druh typu s nejnižším id.
+     */
     private function itemKindId(): ?int
     {
         if ($this->itemKindIdCache === null) {
-            $id = $this->db->fetchSingle(
-                'SELECT id FROM economy_items_kinds WHERE system_code = %s',
-                'accounting',
-            );
-            $this->itemKindIdCache = $id ? (int) $id : false;
+            $this->itemKindIdCache = (new ItemKinds($this->db))->defaultFor(self::ACCOUNTING_ITEM_TYPE) ?? false;
         }
         return $this->itemKindIdCache === false ? null : $this->itemKindIdCache;
     }

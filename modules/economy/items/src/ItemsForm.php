@@ -12,13 +12,18 @@ use Shipard\Core\Form\TableForm;
 
 class ItemsForm extends TableForm
 {
+    /** Typ nové položky podle schématu (Ostatní) — jeho výchozí druh se předvyplní. */
+    private const DEFAULT_ITEM_TYPE = 3;
+
     /**
      * Defaulty nové položky (GET /meta bez id — mutace doletí ke klientovi;
      * dřív stály v buildFormDefinition nad kopií a byly mrtvé, issue #60):
-     *  - druh = systémový `other` (sedí se schéma defaultem item_type = 3),
+     *  - druh = výchozí druh typu Ostatní (sedí se schéma defaultem
+     *    item_type = 3; systémový `other`, ve zdroji dat s druhy na míru živý
+     *    druh typu s nejnižším id — `ItemKinds::defaultFor()`, #185 D108),
      *    typ položky odvozený stejnou cestou jako recalculate('item_kind'),
      *  - jednotka = systémová `pcs` (Kus).
-     * Bez systémových záznamů (DS před provisionerem) zůstává pole prázdné.
+     * Bez druhu typu a bez jednotky (DS před provisionerem) zůstává pole prázdné.
      * Explicitní prefill vyhrává.
      */
     public function applyNewRecordDefaults(array &$data): void
@@ -27,14 +32,9 @@ class ItemsForm extends TableForm
             return;
         }
         if (empty($data['item_kind'])) {
-            $row = $this->db->fetchRow(
-                'SELECT id FROM economy_items_kinds'
-                . ' WHERE system_code = %s AND docState IN (10, 40, 80)'
-                . ' ORDER BY id ASC LIMIT 1',
-                'other',
-            );
-            if ($row !== null) {
-                $data['item_kind'] = (int) $row['id'];
+            $kindId = (new ItemKinds($this->db))->defaultFor(self::DEFAULT_ITEM_TYPE);
+            if ($kindId !== null) {
+                $data['item_kind'] = $kindId;
             }
         }
         // I pro prefillnutý druh — typ se zadat přímo nedá, schéma default 3
@@ -247,8 +247,9 @@ class ItemsForm extends TableForm
         }
         $rows = $this->db->fetchAll(
             'SELECT id, name FROM economy_items_kinds'
-            . ' WHERE docState IN (10, 40, 80)'
+            . ' WHERE docState IN %in'
             . ' ORDER BY name ASC',
+            ItemKinds::LIVE_STATES,
         );
         $options = [];
         foreach ($rows as $row) {

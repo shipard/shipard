@@ -38,6 +38,10 @@ class AccountingItemMaterializerTest extends TestCase
             static function (mixed ...$args) use ($itemKindId, $unitId, $accountIdsByNumber): mixed {
                 $sql = (string) $args[0];
                 if (str_contains($sql, 'economy_items_kinds')) {
+                    // Výchozí druh typu účetní položka (`ItemKinds::defaultFor(2)`).
+                    self::assertSame(2, $args[1]);
+                    self::assertSame([10, 40, 80], $args[2], 'jen živý druh');
+                    self::assertSame(['accounting'], $args[3]);
                     return $itemKindId;
                 }
                 if (str_contains($sql, 'core_units')) {
@@ -181,6 +185,18 @@ class AccountingItemMaterializerTest extends TestCase
 
         $this->assertSame('failed', $result['status']);
         $this->assertSame('account_not_found', $result['reason']);
+    }
+
+    public function testItemGoesToTheDefaultKindOfTheAccountingType(): void
+    {
+        // Zdroj dat bez systémového druhu `accounting` (#185 D108): položka
+        // jde do vlastního druhu typu účetní, který výchozí druh vrátí.
+        $m = $this->materializer(accountIdsByNumber: ['503100' => 42], itemKindId: 31);
+
+        $this->assertNull($m->missingPrerequisite());
+        $result = $m->materializeForTag('vehicle.fuel');
+        $this->assertSame('created', $result['status']);
+        $this->assertSame(31, $this->savedItems[0]['item_kind']);
     }
 
     public function testMissingPrerequisiteFailsLoudly(): void

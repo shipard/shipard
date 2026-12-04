@@ -77,7 +77,7 @@ class ItemFlowResolver
                 'severity' => 'warning',
                 'path'     => 'kind',
                 'code'     => 'kind_inferred_from_itemType',
-                'message'  => 'Druh nedohledán podle code/name; použit systémový druh podle itemType.',
+                'message'  => 'Druh nedohledán podle code/name; použit výchozí druh typu položky podle itemType.',
             ];
         }
 

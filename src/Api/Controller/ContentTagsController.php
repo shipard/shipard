@@ -108,7 +108,7 @@ class ContentTagsController
             ),
             'item_kind_missing' => Response::error(
                 'ITEM_KIND_MISSING',
-                "Item kind with system_code 'accounting' not found — run ds-upgrade first",
+                'Item kind for accounting items is missing — run ds-upgrade first',
                 409,
             ),
             'unit_missing'      => Response::error(

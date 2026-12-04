@@ -477,10 +477,10 @@ doplňování výchozí osnovy (#185 D90); nerozhodnuto →
 extension `accounting_account` (neaktivní `economy.accounting`) →
 `'accounting_inactive'`. **`POST /_setup/accounting-items`** s body
 `{"codes": ["UP-BANK", …]}` vybrané položky založí přes `ItemDocument`
-(druh `accounting` → `item_type = 2`, jednotka `pcs`, `source_kind =
+(výchozí druh typu účetní položka — `ItemKinds::defaultFor(2)`, #185 D108 —, jednotka `pcs`, `source_kind =
 'setup.accountingItems'`); odpověď `{created, skipped: [{code, reason,
 accountNumber?}]}` — existující kód a účet chybějící v osnově se přeskočí
-s důvodem, chybějící druh `accounting` → `409 ITEM_KIND_MISSING` (nic
+s důvodem, zdroj dat bez živého druhu typu účetní položka → `409 ITEM_KIND_MISSING` (nic
 nevznikne), nedostupná nabídka → `409 OFFER_UNAVAILABLE`. `POST
 /_setup/parameters` s body `{"values": {"economy.accountChart": "npo"}}`
 zapíše parametry (`null` = smazání klíče, validace přes
