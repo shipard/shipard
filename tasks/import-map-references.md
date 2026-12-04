@@ -1,6 +1,6 @@
 # Task: Převod — odkazy v hodnotách konektoru (#185 D102–D104, D107)
 
-**Stav:** hotovo — 2026-12-04: odkazy v hodnotách konektoru (`ValueReference`, `references` v plánu, `SourceReferenceRules` při obnově map), vyhodnocení při čtení plánu převodu (`Areas\ValueReferences`), nález `unresolved` / `childUnresolved`, odkaz v detailu položky mapy, Bankovní účty → Účty; zbývá ověření člověkem na `54dw-o…` po privátním tasku konektoru. #185 D102–D104, D107; navazuje `tasks/import-items.md`
+**Stav:** hotovo — 2026-12-04: odkazy v hodnotách konektoru (`ValueReference`, `references` v plánu, `SourceReferenceRules` při obnově map), vyhodnocení při čtení plánu převodu (`Areas\ValueReferences`), nález `unresolved` / `childUnresolved`, odkaz v detailu položky mapy, Bankovní účty → Účty; ověřeno na `54dw-o…` (Výsledek ověření). #185 D102–D104, D107; navazuje `tasks/import-items.md`
 
 **Issue:** #185 (D68, D70, D79, D86, D91, D93, D102–D107; komentář „Krok Položky a odkazy mezi mapami — rozhodnutí D102–D107“)
 
@@ -334,4 +334,24 @@ Dělá člověk se zdrojem `54dw-o…` (`realCopy`), po privátním tasku
 - [x] nevyřešený odkaz je nález (`Unresolved`, `ChildUnresolved`)
 - [x] odkaz v detailu položky mapy čitelně
 - [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
-- [ ] ověření na dev serveru (člověk)
+- [x] ověření na dev serveru (člověk)
+
+## Výsledek ověření (2026-12-04)
+
+Člověk na `54dw-o…` po privátním tasku konektoru (`ds-upgrade`, obnova
+map, Převést), kontrola čtením a cílenými testy; agregovaně, bez názvů.
+
+- **Testy:** unit testy odkazů, pravidel, vyhodnocení a plánu
+  (`ValueReferenceTest`, `SourceReferenceRulesTest`, `ValueReferencesTest`,
+  `AreaDiffTest`, `ConversionPlanTest` a další, 159 testů) a integrační
+  `MapReferencesTest`, `MapRefreshTest`, `PersonsAreaTest`,
+  `PlanStatusTest`, `StandardModeTest` procházejí.
+- **Bankovní účty:** vlastní bankovní účet převedený dřív bez účtu
+  v účetnictví ho po obnově map a Převést má — účet řady 221, na který
+  vede rozhodnutí „zmapovat“ v mapě účtů. Oblast je zamčená a převedená,
+  bez nálezů.
+- **Odkazy položek** (`tasks/import-items.md`): účet všech převedených
+  účetních položek odpovídá cíli „zmapovat“ jejich starého účtu v mapě
+  účtů, jednotka odpovídá jednotce zdroje.
+- **Plán převodu:** všech 13 oblastí zamčených, převedené bez nálezů;
+  `import-convert --dry-run` nemá v žádné oblasti co zapsat.

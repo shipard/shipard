@@ -1,6 +1,6 @@
 # Task: Převod — krok Položky (#185 D105, D106)
 
-**Stav:** hotovo — 2026-12-04 (#185 D105, D106); zbývá ověření na dev serveru člověkem a položky v konektoru starého Shipardu (privátní modul)
+**Stav:** hotovo — 2026-12-04 (#185 D105, D106); ověřeno na `54dw-o…` ve způsobu Druhů „ze zdroje“ (Výsledek ověření) — nález: druhy převedené ze zdroje a systémové druhy z `ds-upgrade` po skončení převodu by se zdvojily, řeší D108 (`tasks/item-kinds-default.md`)
 
 **Issue:** #185 (D84–D91, D99, D102–D107; komentář „Krok Položky a odkazy mezi mapami — rozhodnutí D102–D107“)
 
@@ -265,4 +265,41 @@ Dělá člověk se zdrojem `54dw-o…` (`realCopy`), po privátním tasku:
 - [x] krok Položky s oblastmi Jednotky, Druhy položek a Položky, náhled
   `items`
 - [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
-- [ ] ověření na dev serveru (člověk)
+- [x] ověření na dev serveru (člověk)
+
+## Výsledek ověření (2026-12-04)
+
+Člověk na `54dw-o…` po privátním tasku konektoru (`ds-upgrade`, obnova
+map, Převést kroku Položky), kontrola čtením a cílenými testy;
+agregovaně, bez názvů.
+
+- **Testy:** unit testy kódu druhu, provisionerů a plničů
+  (`ItemKindCodeGeneratorTest`, `ItemKindDocumentTest`,
+  `ItemKindCodeBackfillTest`, `ItemKindsProvisionerTest`,
+  `UnitsProvisionerTest`, `ItemsStandardFillsTest`,
+  `RecordLineageContractTest`) a integrační `ItemsAreaTest`,
+  `AreaPreviewsTest` procházejí.
+- **Jednotky** „výchozí Shipardu“: 18 systémových jednotek, oblast
+  převedená.
+- **Druhy položek** byly převedené **„ze zdroje“**, ne hlavním scénářem
+  „výchozí Shipardu“: 3 druhy s kódy typů zdroje a původem, systémové
+  druhy v cíli nejsou.
+- **Položky:** mapa 90 položek — 16 „založit“ (použité od 1. 1. 2025),
+  74 „nepřevádět“ (návrh „nepoužito“), žádná blokovaná. V cíli 16 položek
+  s původem: 2 služby, 2 zásoby, 12 účetních; kód a druh odpovídají
+  zdroji, jednotka odpovídá jednotce zdroje (prázdná → kus), účet všech
+  12 účetních položek odpovídá cíli „zmapovat“ jejich starého účtu v mapě
+  účtů. Kódy bez duplicit.
+- **Plán převodu:** všech 13 oblastí zamčených, převedené bez nálezů;
+  `import-convert --dry-run` nemá v žádné oblasti co zapsat.
+
+**Nález:** způsob „ze zdroje“ u Druhů položek nechává cíl bez
+systémových druhů. Po skončení režimu převodu je `ds-upgrade` doplní
+(`ItemKindsProvisioner` hledá podle `system_code`), takže vedle druhů
+ze zdroje vzniknou systémové druhy stejného významu („Služba“ dvakrát).
+U Účtů tomu brání parametr `economy.accountChartSeed`, u druhů nic
+podobného není. Způsob „ze zdroje“ u Druhů povolilo až zadání tohoto
+tasku (U4), D105 počítal jen s „výchozí Shipardu“. Způsob „ze zdroje“
+zůstává (druhy na míru má řada zdrojů starého Shipardu); provisioning
+podle typu položky a výchozí druh typu řeší D108,
+`tasks/item-kinds-default.md`.
