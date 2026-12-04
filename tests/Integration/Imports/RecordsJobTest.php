@@ -528,8 +528,8 @@ class RecordsJobTest extends RecordsTestCase
         $all = $this->convertAllAction($this->recordingSpawner());
         $this->assertTrue($all->available(RawRegistry::SOURCES, $source, $this->context(RawRegistry::SOURCES)));
         $confirm = (string) $all->describe(RawRegistry::SOURCES, $source, $this->context(RawRegistry::SOURCES))->toArray()['confirm'];
-        $this->assertStringContainsString('Doklady (', $confirm);
-        $this->assertStringContainsString(' — k převodu 7, s nálezem 0)', $confirm);
+        // Skupiny nesou název v jazyce uživatele.
+        $this->assertStringContainsString('Doklady (Faktury přijaté 1, Faktury vydané 5, Účetní doklady 1 — k převodu 7, s nálezem 0)', $confirm);
 
         $result = $this->executeAction($this->convertAllAction($this->recordingSpawner()), $source, RawRegistry::SOURCES);
         $this->assertSame(RecordActionResult::SUCCESS, $result->level);

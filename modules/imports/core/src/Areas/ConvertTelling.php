@@ -48,10 +48,10 @@ final class ConvertTelling
      * Plán převodu oblasti ze stavu plánu: zápisy podle mapy, výchozí řádky
      * k doplnění a parametry způsobu k nastavení (D84).
      */
-    public static function planOfArea(?ConfigRuntime $config, AreaStatus $area): string
+    public static function planOfArea(?ConfigRuntime $config, AreaStatus $area, string $language = 'en'): string
     {
         if ($area->records !== null) {
-            return self::recordsPlan($config, $area->records);
+            return self::recordsPlan($config, $area->records, $language);
         }
         if ($area->area->isSettings() && $area->diff !== null) {
             return self::plan($config, $area->diff, true);
@@ -70,12 +70,12 @@ final class ConvertTelling
      * Co čeká oblast záznamů: skupiny záznamů zdroje s počty, kolik jich
      * čeká na převod a kolik má nález z posledního běhu.
      */
-    public static function recordsPlan(?ConfigRuntime $config, RecordsRead $records): string
+    public static function recordsPlan(?ConfigRuntime $config, RecordsRead $records, string $language = 'en'): string
     {
         $groups = [];
         foreach ($records->groups as $group) {
             if ($group->convertible) {
-                $groups[] = $group->name . ' ' . $group->count;
+                $groups[] = $group->nameIn($language) . ' ' . $group->count;
             }
         }
         return Texts::t($config, 'records.plan', '{groups} — to convert {toConvert}, with findings {findings}', [

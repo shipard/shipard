@@ -42,7 +42,7 @@ class CheckRecordsAction extends PlanActionBase
                 $context,
                 'records.check.confirm',
                 'The records of the source are checked without writing them to the data source: {plan}. The check runs in the background. Continue?',
-                ['plan' => ConvertTelling::planOfArea($context->config, $found['area'])],
+                ['plan' => ConvertTelling::planOfArea($context->config, $found['area'], $context->language)],
             ),
         );
     }

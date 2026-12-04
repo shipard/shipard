@@ -50,13 +50,13 @@ class ConvertAreaAction extends PlanActionBase
                     $context,
                     'records.convert.confirm',
                     'The records will be created in the data source: {plan}. The conversion runs in the background. Continue?',
-                    ['plan' => ConvertTelling::planOfArea($context->config, $area)],
+                    ['plan' => ConvertTelling::planOfArea($context->config, $area, $context->language)],
                 ),
                 default => self::text(
                     $context,
                     'convert.confirm',
                     'The data source will be changed: {plan}. Continue?',
-                    ['plan' => ConvertTelling::planOfArea($context->config, $area)],
+                    ['plan' => ConvertTelling::planOfArea($context->config, $area, $context->language)],
                 ),
             },
         );

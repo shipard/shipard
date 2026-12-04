@@ -40,7 +40,7 @@ class ConvertAllAction extends PlanActionBase
     {
         $areas = [];
         foreach ($this->pending($record, $context) as $area) {
-            $areas[] = $area->area->name . ' (' . ConvertTelling::planOfArea($context->config, $area) . ')';
+            $areas[] = $area->area->name . ' (' . ConvertTelling::planOfArea($context->config, $area, $context->language) . ')';
         }
         $following = array_map(static fn (AreaStatus $area): string => $area->area->name, $this->following($record, $context));
         return new RecordActionDescriptor(
