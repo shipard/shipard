@@ -335,7 +335,7 @@ class ConversionPageTest extends ImportMapsTestCase
         $this->assertNull($this->page()->cardBody($this->context(), 'unknown'));
 
         $items = self::byId($this->items('setup'));
-        $this->assertSame(['parameters', 'fiscalYears', 'ownPerson', 'vatRegistrations'], array_keys($items));
+        $this->assertSame(['parameters', 'fiscalYears', 'ownPerson'], array_keys($items));
 
         // Nerozhodnutá oblast: Způsob je hlavní akce, název vede do detailu oblasti.
         $years = $items[self::FY];

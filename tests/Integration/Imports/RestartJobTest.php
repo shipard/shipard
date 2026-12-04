@@ -512,7 +512,7 @@ class RestartJobTest extends ImportMapsTestCase
             // způsobem rozchází, ostatní převedené účty zůstávají vlastními záznamy.
             $modes = new AreaModes($this->db, $this->dsConfig, $this->connectors(), $this->targets(), $plan, $fills);
             $reset = (new AreaReset($this->db, $plan, $modes))->reset(self::ACC, self::USER);
-            $this->assertSame([self::ACC, self::BA, self::CC, self::AREA_PERSONS, self::AREA_UNITS, self::AREA_ITEM_KINDS, self::AREA_ITEMS, self::AREA_NUMBER_SERIES], array_map(static fn ($area): string => $area->id, $reset));
+            $this->assertSame([self::ACC, self::BA, self::CC, self::AREA_PERSONS, self::AREA_UNITS, self::AREA_ITEM_KINDS, self::AREA_ITEMS, self::AREA_NUMBER_SERIES, self::AREA_VAT_REGISTRATIONS], array_map(static fn ($area): string => $area->id, $reset));
             $modes->change(self::ACC, AreaMode::Standard, self::USER);
             $status = $this->converter($fills)->status($this->sourceRow($this->code));
             $this->assertSame([AreaState::Mismatch, 1], [$status->area(self::ACC)?->state, $status->area(self::ACC)?->lineageRows]);
@@ -547,47 +547,80 @@ class RestartJobTest extends ImportMapsTestCase
     }
 
     /**
-     * Krok Úvodní nastavení se z rozhodnutí postaví znovu i s vlastní firmou
-     * (s adresami a bankovním účtem) a registracemi DPH (#185 D78, D80, D94).
+     * Vlastní firma (s adresami a bankovním účtem) a registrace DPH se
+     * z rozhodnutí postaví znovu (#185 D78, D80, D94). Registrace jsou
+     * v Přípravě dokladů a správce daně berou z mapy osob (D112) — Převést
+     * vše proto jde po krocích: nejdřív osoby, pak registrace, která na
+     * založenou osobu odkazuje.
      */
     public function testRestartRebuildsTheOwnCompanyAndTheVatRegistrations(): void
     {
-        $this->loadSnapshot();
+        // Správcem daně registrace je osoba A zdroje.
+        $this->loadSnapshot('converter.sql', ["'CZ52654150',NULL,1," => "'CZ52654150',2,1,"]);
         $this->releaseOwnPerson();
-        $this->openAreas(self::AREA_OWN_PERSON, self::AREA_VAT_REGISTRATIONS);
+        $this->openAreas(self::AREA_OWN_PERSON, self::AREA_PERSONS, self::AREA_VAT_REGISTRATIONS);
         $areas = new AreaStore($this->db);
         $areas->ensure(ConversionPlan::fromConfig($this->runtime));
         $this->db->updateWhere(RawRegistry::SOURCES, ['first_fiscal_year' => '2023', 'convert_from' => '2023-01-01'], '[id] = %i', $this->sourceId);
         $modes = $this->areaModes();
-        foreach (['fiscalYears' => AreaMode::Manual, self::AREA_OWN_PERSON => AreaMode::Source, self::AREA_VAT_REGISTRATIONS => AreaMode::Source] as $areaId => $mode) {
-            $modes->change($areaId, $mode, self::USER);
+        $manual = ['fiscalYears', self::ACC, self::BA, self::CC];
+        $fromSource = [self::AREA_OWN_PERSON, self::AREA_PERSONS, self::AREA_VAT_REGISTRATIONS];
+        foreach ($manual as $areaId) {
+            $modes->change($areaId, AreaMode::Manual, self::USER);
+            $areas->setLocked($areaId, true, self::USER);
+        }
+        foreach ($fromSource as $areaId) {
+            $modes->change($areaId, AreaMode::Source, self::USER);
         }
         $this->refresher()->refresh($this->code);
         $decisions = new EntryDecisions($this->db, $this->targets(), $this->runtime);
-        foreach ([TestSystemConnector::MAP_OWN_PERSON, TestSystemConnector::MAP_VAT_REGISTRATIONS] as $mapId) {
+        foreach ([TestSystemConnector::MAP_OWN_PERSON, TestSystemConnector::MAP_PERSONS, TestSystemConnector::MAP_VAT_REGISTRATIONS] as $mapId) {
             $map = $this->map($mapId);
             foreach ($this->entries($mapId) as $entry) {
-                $decisions->approve($entry, $map, self::USER);
+                if ((string) $entry['state'] === 'proposed') {
+                    $decisions->approve($entry, $map, self::USER);
+                } else {
+                    // Osobu s příliš dlouhým kódem konektor založit neumí.
+                    $decisions->skip($entry, self::USER);
+                }
             }
         }
-        $this->converter()->convertAll($this->sourceRow($this->code));
-        foreach (['fiscalYears', self::AREA_OWN_PERSON, self::AREA_VAT_REGISTRATIONS] as $areaId) {
+        // Krok za krokem: Příprava dokladů se otevře, až jsou Osoby hotové.
+        foreach ($fromSource as $areaId) {
+            $result = $this->converter()->convert($this->sourceRow($this->code), $areaId);
+            $this->assertTrue($result->written && $result->isClean(), $areaId . ': ' . (json_encode($result->toArray(), JSON_UNESCAPED_UNICODE) ?: ''));
             $areas->setLocked($areaId, true, self::USER);
         }
-        $setup = fn (): array => [
-            $this->converter()->status($this->sourceRow($this->code))->steps[0]->state,
-            (int) $this->db->fetchSingle('SELECT COUNT(*) FROM %n WHERE [person_id] LIKE %s AND [is_own] = 1 AND [source_kind] IS NOT NULL', self::PERSONS, $this->prefix . '%'),
-            (int) $this->db->fetchSingle('SELECT COUNT(*) FROM %n WHERE [source_ref] LIKE %s', self::ADDRESSES, $this->prefix . '%'),
-            (int) $this->db->fetchSingle('SELECT COUNT(*) FROM %n WHERE [source_ref] LIKE %s', self::PERSON_BANK_ACCOUNTS, $this->prefix . '%'),
-            (int) $this->db->fetchSingle('SELECT COUNT(*) FROM %n WHERE [code] LIKE %s AND [source_kind] IS NOT NULL', self::VAT_REGISTRATIONS, $this->prefix . '%'),
-        ];
-        $this->assertSame([StepState::Done, 1, 2, 1, 1], $setup());
+        $built = function (): array {
+            $steps = [];
+            foreach ($this->converter()->status($this->sourceRow($this->code))->steps as $step) {
+                $steps[$step->step->id] = $step->state;
+            }
+            return [
+                [$steps['setup'], $steps['persons'], $steps['docsPrep']],
+                (int) $this->db->fetchSingle('SELECT COUNT(*) FROM %n WHERE [person_id] LIKE %s AND [is_own] = 1 AND [source_kind] IS NOT NULL', self::PERSONS, $this->prefix . '%'),
+                (int) $this->db->fetchSingle('SELECT COUNT(*) FROM %n WHERE [person_id] LIKE %s AND [is_own] = 0 AND [source_kind] IS NOT NULL', self::PERSONS, $this->prefix . '%'),
+                (int) $this->db->fetchSingle('SELECT COUNT(*) FROM %n WHERE [source_ref] LIKE %s', self::ADDRESSES, $this->prefix . '%'),
+                (int) $this->db->fetchSingle('SELECT COUNT(*) FROM %n WHERE [source_ref] LIKE %s', self::PERSON_BANK_ACCOUNTS, $this->prefix . '%'),
+                (int) $this->db->fetchSingle('SELECT COUNT(*) FROM %n WHERE [code] LIKE %s AND [source_kind] IS NOT NULL', self::VAT_REGISTRATIONS, $this->prefix . '%'),
+                // Správce daně registrace: původ osoby, na kterou registrace odkazuje.
+                $this->db->fetchSingle(
+                    'SELECT p.[source_ref] FROM %n r JOIN %n p ON p.[id] = r.[tax_office_person] WHERE r.[code] = %s',
+                    self::VAT_REGISTRATIONS, self::PERSONS, $this->prefix . '-cz',
+                ),
+            ];
+        };
+        $done = [StepState::Done, StepState::Done, StepState::Done];
+        // Vlastní firma a osoby A a B: 4 adresy a 4 bankovní účty.
+        $this->assertSame([$done, 1, 2, 4, 4, 1, $this->prefix . 'A'], $built());
 
         // Reset cíl smaže; rozhodnutí, způsoby a zámky zůstávají.
         foreach ([self::ADDRESSES, self::PERSON_BANK_ACCOUNTS, self::PERSONS, self::VAT_REGISTRATIONS] as $table) {
             $this->db->deleteWhere($table, '[source_kind] = %s AND [source_ref] LIKE %s', 'import.testSystem', $this->prefix . '%');
         }
-        $this->assertSame([StepState::LockedToConvert, 0, 0, 0, 0], $setup());
+        // Úvodní nastavení čeká na převod; kroky za ním se otevřou, až bude zase hotové.
+        $toConvert = [StepState::LockedToConvert, StepState::Locked, StepState::Locked];
+        $this->assertSame([$toConvert, 0, 0, 0, 0, 0, null], $built());
 
         $config = $this->config();
         [$exit, $display] = $this->restart($this->command($config));
@@ -595,8 +628,10 @@ class RestartJobTest extends ImportMapsTestCase
         $job = $this->jobs($config)->lastOf($this->sourceId);
         $this->assertSame([Job::STATE_DONE, Job::PHASE_CONVERT], [$job?->state, $job?->phase]);
         $this->assertStringContainsString('ownPerson: created 1, updated 0, archived 0, restored 0, findings 0', (string) $job->message);
+        $this->assertStringContainsString('persons: created 2, updated 0, archived 0, restored 0, findings 0', (string) $job->message);
         $this->assertStringContainsString('vatRegistrations: created 1, updated 0, archived 0, restored 0, findings 0', (string) $job->message);
-        $this->assertSame([StepState::Done, 1, 2, 1, 1], $setup());
+        // Vlastní firma a osoby A a B: 4 adresy a 4 bankovní účty.
+        $this->assertSame([$done, 1, 2, 4, 4, 1, $this->prefix . 'A'], $built());
     }
 
     /**

@@ -141,26 +141,6 @@
                     ],
                     "preview": { "kind": "ownPerson" },
                     "requiresModules": ["base.persons"]
-                },
-                {
-                    // Registrace DPH (#185 D80). Neplátce má mapu prázdnou
-                    // a oblast je po volbě způsobu „ze zdroje“ vyrovnaná.
-                    "id": "vatRegistrations",
-                    "name": "VAT registrations", "name:cs": "Registrace DPH", "name:en": "VAT registrations",
-                    "table": "economy_codebooks_vat_registrations",
-                    "preview": {
-                        "kind": "table",
-                        "viewer": "economy.codebooks.vatRegistrations",
-                        "columns": [
-                            { "column": "code" },
-                            { "column": "name" },
-                            { "column": "vat_id" },
-                            { "column": "tax_period_kind" },
-                            { "column": "valid_from" },
-                            { "column": "valid_to" }
-                        ]
-                    },
-                    "requiresModules": ["economy.codebooks"]
                 }
             ]
         },
@@ -357,7 +337,9 @@
         },
         {
             // Příprava dokladů (#185 D109) — po Číselnících a Osobách: co
-            // doklady potřebují mít připravené, než se začnou převádět.
+            // doklady potřebují mít připravené, než se začnou převádět —
+            // číselné řady a registrace DPH (přesunuté z úvodního
+            // nastavení, D112).
             "id": "docsPrep",
             "order": 60,
             "name": "Document preparation", "name:cs": "Příprava dokladů", "name:en": "Document preparation",
@@ -387,6 +369,34 @@
                         ]
                     },
                     "requiresModules": ["docs.core"]
+                },
+                {
+                    // Registrace DPH (#185 D80, D112) — v Přípravě dokladů,
+                    // protože správce daně je osoba: konektor ho posílá
+                    // odkazem na položku mapy osob. Neplátce má mapu
+                    // prázdnou a oblast je po volbě způsobu „ze zdroje“
+                    // vyrovnaná.
+                    "id": "vatRegistrations",
+                    "name": "VAT registrations", "name:cs": "Registrace DPH", "name:en": "VAT registrations",
+                    "table": "economy_codebooks_vat_registrations",
+                    "references": ["persons"],
+                    "preview": {
+                        "kind": "table",
+                        "viewer": "economy.codebooks.vatRegistrations",
+                        "columns": [
+                            { "column": "code" },
+                            { "column": "name" },
+                            { "column": "vat_id" },
+                            { "column": "tax_period_kind" },
+                            { "column": "valid_from" },
+                            { "column": "valid_to" },
+                            {
+                                "column": "tax_office_person",
+                                "label": "Tax office", "label:cs": "Správce daně", "label:en": "Tax office"
+                            }
+                        ]
+                    },
+                    "requiresModules": ["economy.codebooks"]
                 }
             ]
         }

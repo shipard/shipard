@@ -305,14 +305,15 @@ CREATE TABLE `vat_registrations` (
     `name` varchar(50) NOT NULL,
     `country` varchar(2) NOT NULL,
     `vat_id` varchar(20) NULL,
+    `tax_office` int NULL,
     `period_kind` tinyint NOT NULL,
     `valid_from` date NULL,
     `valid_to` date NULL,
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 INSERT INTO `vat_registrations` VALUES
-    (1,'{p}-cz','DPH CZ','cz','CZ52654150',1,'2020-01-01',NULL),
-    (2,'{p}-cz-old','DPH CZ do 2019','cz','CZ52654150',2,'2015-01-01','2019-12-31');
+    (1,'{p}-cz','DPH CZ','cz','CZ52654150',NULL,1,'2020-01-01',NULL),
+    (2,'{p}-cz-old','DPH CZ do 2019','cz','CZ52654150',NULL,2,'2015-01-01','2019-12-31');
 
 DROP TABLE IF EXISTS `item_types`;
 CREATE TABLE `item_types` (

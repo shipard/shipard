@@ -37,15 +37,18 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
  * - `ownPerson` — vlastní firma (#185 D78): jediná osoba s příznakem
  *   `is_owner`, adresy a bankovní účty jako závislé záznamy. Návrh
  *   „nepoužito“ mapa nedělá (`proposeUnused: false`) — vlastní firma je
- *   použitá vždy,
+ *   použitá vždy; s kódem delším než 10 znaků je blokovaná jako ostatní
+ *   osoby (`createBlocked`),
  * - `persons` — osoby bez vlastní firmy (#185 D94), týmž převodem osoby:
  *   adresy a bankovní účty jako závislé záznamy. „Použitá“ je osoba, která
  *   je v převáděném období partnerem dokladu; kandidáta „stejný kód“ mapa
  *   nedává (shoda kódu nedokazuje tutéž osobu) a osobu s kódem delším než
  *   10 znaků založit neumí (`createBlocked`),
- * - `vatRegistrations` — registrace DPH (D80); „použitá“ je registrace,
- *   jejíž platnost zasahuje do převáděného období. Registraci bez začátku
- *   platnosti konektor založit neumí (bez hodnot, tedy bez návrhu),
+ * - `vatRegistrations` — registrace DPH (D80, D112); „použitá“ je
+ *   registrace, jejíž platnost zasahuje do převáděného období. Registraci
+ *   bez začátku platnosti konektor založit neumí (bez hodnot, tedy bez
+ *   návrhu). Správce daně posílá odkazem na položku mapy osob — jen
+ *   u registrace, která ho ve zdroji má (`vat_registrations.tax_office`),
  * - `costCenters` — smí zakládat a „založit“ i navrhuje; je volitelná
  *   (dimenze, kterou jde v úvodním nastavení vypnout),
  * - `bankAccounts` — smí zakládat, ale nenavrhuje to (hodnota bez shody
@@ -227,7 +230,7 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
                 name: 'VAT registrations',
                 targetTable: 'economy_codebooks_vat_registrations',
                 names: ['cs' => 'Registrace DPH', 'en' => 'VAT registrations'],
-                order: 7,
+                order: 85,
                 defaultPolicy: MapPolicy::Block,
                 canCreate: true,
                 proposeCreate: true,
@@ -434,13 +437,16 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
         )->fetchAll();
         foreach ($persons as $person) {
             $code = (string) $person['code'];
+            // Týž převod osoby jako u ostatních: kód delší než 10 znaků založit neumí.
+            $blocked = mb_strlen($code) > 10;
             yield new SourceValue(
                 key: $code,
                 label: $code . ' — ' . (string) $person['name'],
                 stats: new SourceStats(count: 0, countTotal: 0),
                 sameCodeCandidate: $code,
-                createValues: self::personCreateValues($person) + ['is_own' => 1],
-                createChildren: $children[(int) $person['id']] ?? self::noPersonChildren(),
+                createValues: $blocked ? null : self::personCreateValues($person) + ['is_own' => 1],
+                createChildren: $blocked ? null : ($children[(int) $person['id']] ?? self::noPersonChildren()),
+                createBlocked: $blocked ? self::PERSON_CODE_TOO_LONG : null,
             );
         }
     }
@@ -558,6 +564,8 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
     /**
      * Registrace DPH. V převáděném období je použitá ta, jejíž platnost do
      * něj zasahuje; registrace bez začátku platnosti nemá hodnoty k založení.
+     * Správce daně je osoba zdroje — jde odkazem na položku mapy osob
+     * (#185 D112), id v cíli konektor nezná.
      *
      * @return iterable<SourceValue>
      */
@@ -565,32 +573,38 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
     {
         $from = $period->fromOrMin();
         $rows = $raw->connection()->query(
-            'SELECT [code], [name], [country], [vat_id], [period_kind], [valid_from], [valid_to]'
-            . ' FROM [vat_registrations] ORDER BY [id]',
+            'SELECT r.[code], r.[name], r.[country], r.[vat_id], r.[period_kind], r.[valid_from], r.[valid_to],'
+            . ' p.[code] AS [tax_office_code]'
+            . ' FROM [vat_registrations] r LEFT JOIN [persons] p ON p.[id] = r.[tax_office]'
+            . ' ORDER BY r.[id]',
         )->fetchAll();
         foreach ($rows as $row) {
             $code = (string) $row['code'];
             $validFrom = self::date($row['valid_from']);
             $validTo = self::date($row['valid_to']);
             $used = $validTo === null || $validTo >= $from;
+            $createValues = $validFrom === null ? null : [
+                'code' => $code,
+                'name' => (string) $row['name'],
+                'region' => 'eu',
+                'country' => (string) $row['country'],
+                'taxpayer_kind' => 0,
+                'vat_id' => $row['vat_id'] === null ? null : (string) $row['vat_id'],
+                'tax_period_kind' => (int) $row['period_kind'],
+                'cs_period_kind' => 1,
+                'rs_period_kind' => 1,
+                'valid_from' => $validFrom,
+                'valid_to' => $validTo,
+            ];
+            if ($createValues !== null && $row['tax_office_code'] !== null) {
+                $createValues['tax_office_person'] = ['map' => self::MAP_PERSONS, 'key' => (string) $row['tax_office_code']];
+            }
             yield new SourceValue(
                 key: $code,
                 label: $code . ' — ' . (string) $row['name'],
                 stats: new SourceStats(count: $used ? 1 : 0, countTotal: 1),
                 sameCodeCandidate: $code,
-                createValues: $validFrom === null ? null : [
-                    'code' => $code,
-                    'name' => (string) $row['name'],
-                    'region' => 'eu',
-                    'country' => (string) $row['country'],
-                    'taxpayer_kind' => 0,
-                    'vat_id' => $row['vat_id'] === null ? null : (string) $row['vat_id'],
-                    'tax_period_kind' => (int) $row['period_kind'],
-                    'cs_period_kind' => 1,
-                    'rs_period_kind' => 1,
-                    'valid_from' => $validFrom,
-                    'valid_to' => $validTo,
-                ],
+                createValues: $createValues,
             );
         }
     }

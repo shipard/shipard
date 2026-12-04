@@ -858,7 +858,6 @@ class ConversionPlanTest extends TestCase
                 'fiscalYears → economy_codebooks_fiscal_years',
                 // Identita firmy a registrace DPH (D78, D80) — navazující kroky na nich stojí.
                 'ownPerson → base_persons_persons',
-                'vatRegistrations → economy_codebooks_vat_registrations',
             ]],
             'chart' => ['requires' => ['setup'], 'areas' => [
                 // Druh osnovy před účty — výchozí osnova se doplňuje podle něj (D88).
@@ -883,6 +882,7 @@ class ConversionPlanTest extends TestCase
             // Příprava dokladů po číselnících a osobách (D109).
             'docsPrep' => ['requires' => ['codebooks', 'persons'], 'areas' => [
                 'numberSeries → docs_core_number_series',
+                'vatRegistrations → economy_codebooks_vat_registrations',
             ]],
         ], $shape);
         $parameters = $plan->area('parameters');
@@ -912,6 +912,13 @@ class ConversionPlanTest extends TestCase
         $series = $plan->area('numberSeries');
         $this->assertSame(['numberSeries', [], true, false], [$series?->standard, $series?->ensure, $series?->fromSource, $series?->optional]);
         $this->assertSame(['Číselné řady', 'Příprava dokladů'], [$series?->name, $plan->step('docsPrep')?->name]);
+        // Registrace DPH jsou v Přípravě dokladů a správce daně berou z mapy osob (D112).
+        $vat = $plan->area('vatRegistrations');
+        $this->assertSame(['docsPrep', ['persons']], [$plan->stepOf('vatRegistrations')?->id, $vat?->references]);
+        $this->assertSame(
+            ['code', 'name', 'vat_id', 'tax_period_kind', 'valid_from', 'valid_to', 'tax_office_person'],
+            array_map(static fn ($column): ?string => $column->column, $vat?->preview?->columns ?? []),
+        );
         foreach ($plan->areas() as $area) {
             if (!in_array($area->id, ['accounts', 'balances', 'units', 'itemKinds', 'numberSeries'], true)) {
                 $this->assertSame([null, [], true, []], [$area->standard, $area->ensure, $area->fromSource, $area->modeParameters], $area->id);
@@ -920,11 +927,11 @@ class ConversionPlanTest extends TestCase
         // Náhledy oblastí (D99): každá oblast plánu má svůj druh.
         $this->assertSame(
             [
-                'parameters' => 'parameters', 'fiscalYears' => 'table', 'ownPerson' => 'ownPerson', 'vatRegistrations' => 'table',
+                'parameters' => 'parameters', 'fiscalYears' => 'table', 'ownPerson' => 'ownPerson',
                 'chartParameters' => 'parameters', 'accounts' => 'accounts', 'balances' => 'table',
                 'bankAccounts' => 'table', 'costCenters' => 'table', 'persons' => 'persons',
                 'units' => 'table', 'itemKinds' => 'table', 'items' => 'items',
-                'numberSeries' => 'table',
+                'numberSeries' => 'table', 'vatRegistrations' => 'table',
             ],
             array_combine(
                 array_map(static fn (PlanArea $a): string => $a->id, $plan->areas()),

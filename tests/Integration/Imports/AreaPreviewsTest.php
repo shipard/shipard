@@ -257,22 +257,28 @@ class AreaPreviewsTest extends ImportMapsTestCase
 
     public function testVatRegistrationsShowThePeriodKindByName(): void
     {
+        // Správce daně je osoba — náhled ji vypíše slovy, ne číslem (D112).
+        $office = $this->db->insertRow(self::PERSONS, [
+            'person_id' => $this->prefix . 'Z', 'person_type' => 2, 'full_name' => 'Finanční úřad ' . $this->prefix,
+            'last_name' => 'Finanční úřad ' . $this->prefix, 'first_name' => '', 'is_own' => 0, 'docState' => 40, 'docStateMain' => 3,
+        ]);
         $this->db->insertRow(self::VAT_REGISTRATIONS, [
             'code' => $this->prefix . '-cz', 'name' => 'Registrace ' . $this->prefix, 'vat_id' => 'CZ12345678', 'country' => 'cz',
-            'tax_period_kind' => 2, 'valid_from' => '2023-01-01', 'docState' => 40, 'docStateMain' => 3,
+            'tax_period_kind' => 2, 'valid_from' => '2023-01-01', 'tax_office_person' => $office, 'docState' => 40, 'docStateMain' => 3,
         ]);
         $kinds = $this->config->cfgItem('economy.codebooks.vatPeriodKinds');
 
         $table = self::table($this->previews()->blocks($this->areaStatus($this->planArea('vatRegistrations'))));
 
         $this->assertSame(
-            ['Kód registrace', 'Název', 'DIČ', 'Frekvence přiznání DPH', 'Platí od', 'Platí do'],
+            ['Kód registrace', 'Název', 'DIČ', 'Frekvence přiznání DPH', 'Platí od', 'Platí do', 'Správce daně'],
             array_column($table['columns'], 'label'),
         );
         $this->assertSame(
             [
                 'code' => $this->prefix . '-cz', 'name' => 'Registrace ' . $this->prefix, 'vat_id' => 'CZ12345678',
                 'tax_period_kind' => (string) $kinds['2']['name'], 'valid_from' => '01.01.2023', 'valid_to' => '',
+                'tax_office_person' => $this->prefix . 'Z — Finanční úřad ' . $this->prefix,
             ],
             self::row($table, 'code', $this->prefix . '-cz'),
         );
