@@ -1,6 +1,6 @@
 # Task: Převod — oblast záznamů a krok Doklady (#185 D111, D113–D119)
 
-**Stav:** naplánováno — rozhodnutí schválena 2026-12-04 (#185 D111, D113–D120), čeká na implementaci; souběžně privátní `connector-documents.md` (po krocích 1–3)
+**Stav:** částečně — implementace hotová 2026-12-04 (#185 D111, D113–D119), ověřeno testy nad volným zdrojem dat s konektorem `testSystem` (`vlm9-y…`); zbývá ověření na dev serveru se zdrojem `54dw-o…` (člověk, po privátním `connector-documents.md`); odchylky v kap. Výsledek implementace
 
 **Issue:** #185 (D33, D70–D72, D102–D104, D109–D120; komentář „Příprava dokladů a doklady — rozhodnutí D109–D120“)
 
@@ -405,11 +405,53 @@ Dělá člověk se zdrojem `54dw-o…` (`realCopy`), po privátním
 
 ## Hotovo když
 
-- [ ] oblast záznamů v plánu, rozhraní `RecordSource`, výsledky po
+- [x] oblast záznamů v plánu, rozhraní `RecordSource`, výsledky po
   záznamech
-- [ ] Převést a Zkontrolovat jako úloha na pozadí s průběhem, konzole,
+- [x] Převést a Zkontrolovat jako úloha na pozadí s průběhem, konzole,
   Převést vše a Začít znovu s doklady
-- [ ] D111 — pořadí čísla podle shody vzorce
-- [ ] stav oblasti, stránka, náhled, viewer, Další krok
-- [ ] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
+- [x] D111 — pořadí čísla podle shody vzorce
+- [x] stav oblasti, stránka, náhled, viewer, Další krok
+- [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
 - [ ] ověření na dev serveru (člověk)
+
+## Výsledek implementace (2026-12-04)
+
+Šest commitů podle kroků a jedna drobná oprava textu potvrzení. Unit sada a integrační testy
+`tests/Integration/Imports/` (volný zdroj dat v režimu převodu, konektor
+`testSystem`) procházejí.
+
+**Čas a paměť** (integrační test s generovanými záznamy, 601 dokladů
+s řádky, DPH a zaúčtováním): 8,1–10,4 s, tedy 13,5–17,2 ms na doklad;
+paměť procesu po první dávce 48,4 MB, po poslední 48,5 MB (aplikátor se
+po 200 záznamech staví znovu), špička 56,5 MB.
+
+**Odchylky a upřesnění proti zadání:**
+
+- **Odkazy v pokynu** — převodník vyhodnocuje jen `{map, key}`; `"@klíč"`
+  a `{ref: "@klíč"}` jsou nativní reference formátu a řeší je aplikátor
+  (U2 / U3, upřesnění výše). Nenalezená nativní reference je proto
+  `failed` s kódem aplikátoru, ne `unresolved`.
+- **D111** — číslo dokladu se bere z `applyOptions.importNumber.docNumber`
+  (kořenové `docNumber` je číslo dokladu partnera). Výpočet čísla ze
+  vzorce je vytažený do `docs.core` (`Numbering\DocNumberFormula`),
+  `DocDocument` ho volá — chování číslování beze změny.
+- **Živý doklad** se počítá jako v aplikátoru (cokoli mimo koš), aby se
+  převod a idempotence pokynu nerozcházely.
+- **Chyba účtování** nemá vlastní stav: je to `converted` s nálezem
+  `records.accountingError`. Stav oblasti tak zůstává jedním agregačním
+  dotazem.
+- **Zúžený běh** (`--group`, `--from`, `--to`, `--key`, `--limit`) nehledá
+  zmizelé záznamy a zapisuje jen výsledky vybraných; oblast je vyrovnaná
+  až po úplném běhu Převést nad aktivním snímkem.
+- **Stav oblasti s nálezem** je „K převedení“ (rada Vyřešit nálezy), ne
+  zvláštní stav — Hotovo ji odmítne (D119).
+- **Běh z konzole** nad oblastí záznamů je vždy úloha v evidenci (původ
+  `cli`), i `--dry-run`; tím drží zámek zdroje a pravidlo jedné úlohy.
+- **Viewer** Doklady převodu je v sekci Import dat vedle Položek map —
+  skupina „Podrobnosti“ v navigaci není.
+- **Fixtura** — doklady testovacího konektoru mají vlastní tabulky
+  `rec_docs` / `rec_doc_rows`; tabulka `docs` dál krmí statistiky použití
+  ostatních testů.
+- Stránka Převod dat a viewer jsou ověřené integračními testy nad
+  serverem (stránka je skládaná serverem, frontend se neměnil);
+  v prohlížeči je neproklikal nikdo.

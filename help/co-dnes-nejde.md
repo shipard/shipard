@@ -333,7 +333,7 @@ v **Nastavení aplikace** pro to přepínač není.
 ## Import dat (doplněk)
 
 Doplněk **Importy — surová vrstva a převodník** zatím převádí jen
-**úvodní nastavení, účetní rozvrh, číselníky, osoby, položky a přípravu dokladů**: v sekci **Import dat**
+**úvodní nastavení, účetní rozvrh, číselníky, osoby, položky, přípravu dokladů a doklady**: v sekci **Import dat**
 rozhodneš, kam která hodnota zdroje patří, a akcí **Převést** nastavíš
 první měsíc fiskálního roku, domácí měnu a agendu DPH a založíš fiskální
 roky s měsíci, vlastní firmu s adresami, registrace DPH, účty, bankovní
@@ -365,9 +365,25 @@ podobu z původního systému nedáš: **Převést** ohlásí konflikt.
 **Saldokonta se z původního systému nepřevádějí.** Oblast **Saldokonta**
 jde naplnit jen výchozími saldokonty Shipardu, nebo ručně.
 
-**Doklady ani počáteční stavy se zatím nepřevádějí.** Další kroky převodu
-přijdou později; plán kroků dnes končí přípravou dokladů (číselné řady
-a registrace DPH).
+**Z dokladů se převádějí jen faktury vydané, faktury přijaté a účetní
+doklady.** Opravné daňové doklady, zálohové faktury, pokladní doklady
+a bankovní výpisy převod zatím nepřevádí — na stránce **Převod dat** jsou
+u oblasti **Doklady** ve skupině **Nepřevádí se** nebo mají nález
+**Blokováno** s důvodem. Nepřevádějí se ani **přílohy dokladů** a převedený
+doklad nemá vyplněné pole **Vystavil**. Počáteční stavy a párování úhrad
+z banky přijdou s dalšími kroky převodu; plán kroků dnes končí krokem
+**Doklady**.
+
+**Převedený doklad převod neopraví ani nesmaže.** Když se doklad po
+převodu změní v původním systému nebo změnou rozhodnutí v mapě, dostane
+v agendě **Doklady převodu** stav **Změněno ve zdroji**, doklad, který
+z původního systému zmizel, stav **Zmizelo ze zdroje** — doklad ve zdroji
+dat zůstává, jak vznikl. Oprav ho ručně, nebo použij **Začít znovu**
+(viz [Začít převod znovu](import-dat/zacit-znovu.md)).
+
+**Nálezy dokladů nejde přijmout.** Oblast **Doklady** jde označit jako
+**Hotovo**, až žádný doklad nemá nález — doklad, který převést nejde
+a nevadí ti to, zatím nejde odložit jako přijatou odchylku.
 
 **Číselné řady pokladen a skladů se nepřevádějí.** Oblast **Číselné
 řady** převádí jen řady, které nepatří k pokladně ani skladu; ani

@@ -146,6 +146,7 @@ a totéž; liší se **vstupní třída**, ne parametr volání.
 | REST `/_exchange/docs/document/*` (API klient, import ze starého Shipardu) | pokyn; s `applyOptions.interpret: true` návrh; `/interpret` vrátí hotový doklad bez uložení (§ 11) |
 | datové sady — sekce `docs/` (`DocumentSeeder`) | pokyn |
 | generátory dokladů — periodická fakturace, opravný doklad | pokyn |
+| převod dat — oblast záznamů doplňku `imports.core` (`DocumentRecordFormat`, [import-converter.md](import-converter.md) § 6b) | pokyn v importním módu; odkazy na položky map `{map, key}` nahradí převod id **před** předáním aplikátoru, `source` doplní sám |
 | pošta — náhled návrhu (`AnalysisController`) a jeho použití (`MessageProposalApplier`, MCP `mail_draft_document`), tedy i ISDOC z přílohy a `dataset-verify` | návrh (určuje kód; `interpret` z payloadu se nečte) |
 
 **Pokyn nedělá** (D19) — je to práce interpretace: místo plnění z DIČ; odvození ani náhrada kódu

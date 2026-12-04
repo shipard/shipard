@@ -22,7 +22,10 @@ s jednotkami, druhy položek a položkami (D105, D106; zadání
 druhů a výchozí druh typu položky (D108; zadání
 `tasks/item-kinds-default.md`, § 6a, § 8), krok **Příprava dokladů**
 s číselnými řadami a registracemi DPH se správcem daně (D109, D110, D112;
-zadání `tasks/import-docs-prep.md`, § 6a, § 8).
+zadání `tasks/import-docs-prep.md`, § 6a, § 8), **oblast záznamů** a krok
+**Doklady** — převod dokladů pokynem výměnného formátu, výsledky po
+záznamech, Zkontrolovat a úloha na pozadí (D111, D113–D119; zadání
+`tasks/import-records.md`, § 6b, § 7, § 8).
 Žije v doplňku `imports.core` ([README](../modules/imports/core/README.md)).
 
 Surová vrstva drží snímek cizího systému. Převodník říká, **kam která hodnota
@@ -32,9 +35,10 @@ Převod jde po **krocích s oblastmi** (§ 6a): oblast má způsob plnění, akc
 **Převést** srovná její cílovou tabulku s rozhodnutími mapy a zámek
 **Hotovo** ji uzavře. Převod se řídí ze stránky **Převod dat** (§ 7): říká
 další krok, ukazuje kroky plánu a po rozbalení oblasti s náhledem toho, co
-převod v cíli postavil. Dnes plán končí přípravou dokladů (číselné řady,
-registrace DPH); převod dokladů a počátečních stavů a jeho náhled přijdou
-v dalších etapách.
+převod v cíli postavil. Plán končí krokem **Doklady** (§ 6b): doklady se
+nepřevádějí po položkách mapy, ale po záznamech — pokynem výměnného
+formátu, úlohou na pozadí. Počáteční stavy, bankovní výpisy, pokladní,
+zálohové a opravné doklady a přílohy přijdou v dalších etapách.
 
 ## 1. Principy
 
@@ -592,6 +596,7 @@ konektoru, nebo (druh `settings`, D73) vyjmenované parametry zdroje dat.
 | `persons` Osoby | `persons` (`base_persons_persons` s adresami a bankovními účty, D94) |
 | `items` Položky | `units` (`core_units` — zdroj ji neplní), `itemKinds` (`economy_items_kinds`; systémové druhy jako výchozí data, typy položek zdroje jako mapa), `items` (`economy_items`; odkazuje na jednotky, druhy a účty) — D105 |
 | `docsPrep` Příprava dokladů | `numberSeries` (`docs_core_number_series`; řady zdroje, nebo výchozí řady Shipardu — D110), `vatRegistrations` (`economy_codebooks_vat_registrations`; odkazuje na osoby — správce daně, D80, D112) — D109 |
+| `documents` Doklady | `documents` (`docs_core_heads`; **oblast záznamů** — bez mapy, pokyny výměnného formátu, § 6b) — D113 |
 
 Kroky `codebooks`, `persons` a `items` stojí na kroku `chart` a jsou
 **souběžné**: po hotovém účetním rozvrhu se otevřou všechny, na sebe
@@ -599,7 +604,8 @@ nečekají a všechny drží oblasti rozvrhu zamčené (Odemknout jde odzadu,
 Reset oblasti vrací hotové oblasti všech). Rada „Další krok“ vede po pořadí
 plánu — číselníky, osoby, položky. Krok `docsPrep` stojí na krocích
 `codebooks` a `persons` (D109): otevře se, až jsou oba hotové, a jeho
-hotové oblasti drží zamčené oblasti obou i všeho před nimi.
+hotové oblasti drží zamčené oblasti obou i všeho před nimi. Krok
+`documents` stojí na krocích `docsPrep` a `items` (D113).
 
 - Oblast: `id`, `name` (+ `:cs`, `:en`), `table`, `optional` (smí mít
   způsob „nepřevádí se“), `requiresModules` (bez těchto modulů se oblast
@@ -761,8 +767,9 @@ jsou běžné oblasti s tabulkou.
   stran:
   - **„ze zdroje“** — řady zdroje se zakládají cestou dokumentu řady
     (kód, typ dokladu, název, kód v čísle, vzorec čísla, restart)
-    s původem — řady i vzorce čísel zůstávají, jak je firma zná (převod
-    dokladů, který na ně naváže, přijde v další etapě). Obnova map dá
+    s původem — řady i vzorce čísel zůstávají, jak je firma zná; doklady
+    kroku Doklady na ně navazují (pořadí čísla podle vzorce řady, D111,
+    § 6b). Obnova map dá
     návrh „založit“ řadě použité v převáděném období, „nepoužito“
     ostatním. Řadu typu dokladu, který Nový Shipard nemá, dodá konektor
     jako blokovanou (`createBlocked`): „založit“ u ní nejde, a je-li
@@ -1384,6 +1391,215 @@ předchozího. Plán čte otevřený zdroj přes
 `RawRegistry::singleOpenSource()`; víc otevřených zdrojů z dřívějška =
 žádný plán (akce oblastí to řeknou).
 
+## 6b. Oblast záznamů a krok Doklady (D111, D113–D119)
+
+Zadání `tasks/import-records.md`. Kód v
+`modules/imports/core/src/Areas/Records/` a `Connector/Record*`.
+
+Doklady nejsou mapa: o jednotlivém dokladu nikdo nerozhoduje, rozhoduje se
+o tom, **na co odkazuje** (osoba, řada, účet, položka). Konektor dodá
+doklad jako **pokyn výměnného formátu s odkazy** na položky svých map,
+převodník odkazy vyhodnotí podle rozhodnutí v těch mapách a pokyn uloží
+aplikátor formátu v importním módu — stejnou cestou jako `dataset-seed`
+a REST ([exchange-format.md](exchange-format.md) § 10). Výsledek se eviduje
+**po záznamech**, běh je **úloha na pozadí** a jde nejdřív **zkontrolovat
+bez zápisu**.
+
+### Druh oblasti `records` v plánu
+
+Oblast plánu s `kind: "records"` (`PlanArea::isRecords()`):
+
+| Klíč | Význam |
+|------|--------|
+| `format` | výměnný formát pokynů — id z `Records\RecordFormats::IDS` (dnes `shpd.docs.document.v1`) |
+| `table` | cílová tabulka záznamů (`docs_core_heads`); **musí nést původ záznamu**, přirozený klíč mít nemusí — záznam se páruje podle `source_ref` |
+| `references` | oblasti, na jejichž mapy smí pokyn odkazovat (D104) — jako u oblasti s tabulkou |
+| `skipWhenNotConverted` | podmnožina `references`: odkaz na položku „nepřevádět“ takové oblasti znamená, že se **nepřevádí ani záznam** (doklad řady, která se nepřevádí — D114) |
+| `preview` | druh náhledu `records` (jiný oblast záznamů mít nesmí a jiná oblast ho nesmí mít); `viewer` = viewer, kam vede odkaz ze záznamu založeného v cíli |
+
+Oblast záznamů nemá mapu, závislé tabulky, `decisions`, výchozí data ani
+parametry a není volitelná (`ConversionPlanRules::recordsViolations()`);
+mapa konektoru na ni cílit nesmí (`MapDefinitionRules`). **Způsob** má jen
+nerozhodnuto a „ze zdroje“ (`AreaModeRules`).
+
+Krok **Doklady** (`documents`, pořadí 70) stojí na krocích Příprava dokladů
+a Položky a má jedinou oblast `documents`: odkazuje na osoby, položky,
+účty, číselné řady, registrace DPH, bankovní účty a střediska;
+`skipWhenNotConverted` jsou číselné řady.
+
+### Konektor — `Connector\RecordSource`
+
+Volitelné rozhraní konektoru (detekce `instanceof`, jako `SettingsSource`):
+
+| Metoda | Co dává | Kdy se volá |
+|--------|---------|-------------|
+| `recordDefinitions()` | oblasti záznamů, které konektor plní (`RecordDefinition {area, format}`) — nezávisí na snímku | obnova map (pravidla), stav plánu |
+| `recordGroups()` | skupiny záznamů v převáděném období s počty (`RecordGroup`) — i ty, které se **nepřevádějí**, s důvodem | **každé čtení stavu plánu** — jen agregační dotazy |
+| `recordKeys()` | klíče všech převoditelných záznamů (`RecordKey`) | jednou na běh — podklad pro „zmizelé“ a pro průběh úlohy |
+| `records()` | záznamy v pořadí převodu (`SourceRecord`), zúžené filtrem `RecordFilter` | běh; **generátor** — konektor čte po dávkách, převodník seznam v paměti nedrží |
+
+`SourceRecord` nese klíč ve zdroji (1–60 znaků — stane se `source_ref`),
+skupinu, popis pro člověka (číslo dokladu, do 100 znaků), datum (u dokladu
+účetní) a **buď** pokyn formátu (`payload`), **nebo** větu, proč záznam
+převést nejde (`blocked`). Skupina, která se nepřevádí (typ dokladu bez
+protějšku, smazané doklady), není nález — stránka ji ukáže pod „Nepřevádí
+se“ s důvodem.
+
+Pravidla hlídá `Connector\RecordSourceRules`: definice (oblast druhu
+`records`, nejvýš jednou, formát podle plánu) při obnově map jako u map —
+porušení je chyba konektoru. Pravidla **záznamu** (délky, pokyn nebo
+blokace, pokyn bez `source`, odkaz jen na mapu z `references` oblasti) běh
+**nezastaví**: vadný záznam skončí nálezem `records.connectorError`
+a řádkem v logu — u tisíců dokladů by jedna vada zastavila vše.
+
+Konektor bez rozhraní oblast neplní: oblast je `stale` s hláškou a běh ji
+odmítne (`records.notSupported`).
+
+### Vyhodnocení pokynu (`RecordResolver`)
+
+1. **Odkazy** (`RecordReferences`): každý uzel `{"map": …, "key": …}`
+   kdekoli ve stromu pokynu se nahradí id záznamu v cíli podle rozhodnutí
+   odkazované mapy. Mapa se čte jednou a celá
+   (`ValueReferences::mapOutcomes()`) — počet dotazů nezávisí na počtu
+   záznamů.
+
+   | Odkaz vede na | Výsledek |
+   |---|---|
+   | záznam v cíli (schválené „zmapovat“, převedené „založit“) | id |
+   | položku „nepřevádět“ oblasti ze `skipWhenNotConverted` | záznam se nepřevádí (`skipped`, poznámka `records.notConverted`) |
+   | položku „nepřevádět“ volitelné oblasti, i celé oblasti ve způsobu „nepřevádí se“ (D115) | `null` — doklad vznikne bez střediska |
+   | cokoli jiného (nerozhodnuto, nepřevedeno, mimo snímek, mimo mapu) | nevyřešený odkaz — záznam nevznikne (`unresolved`) |
+
+   **Jen forma `{map, key}` je odkaz převodu.** Reference výměnného
+   formátu (`"@klíč"`, objekt s `ref`) jsou věc formátu a vyhodnotí je až
+   aplikátor — nenalezená je nález aplikátoru (`failed`), ne nevyřešený
+   odkaz.
+2. **Původ**: `source.kind` = `import.<druh zdroje>`, `source.ref` = klíč
+   záznamu — zároveň klíč idempotence pokynu.
+3. **Dokončení formátem** (`Records\Format\RecordFormat::finish()`). U
+   dokladů **pořadí čísla (D111)**: `applyOptions.importNumber.sequenceNumber`
+   zůstane, jen když vzorec cílové řady s kódem řady, kódem typu dokladu,
+   popiskem roku podle účetního data a tímto pořadím dá přesně
+   `importNumber.docNumber` (`docs.core` `Numbering\DocNumberFormula`).
+   Jinak je číslo mimo vzorec: doklad si číslo zdroje nechá, pořadí je
+   `null` (čítač řady se neposune) a záznam nese poznámku
+   `records.numberOutsidePattern`.
+4. **Otisk**: SHA-256 kanonického JSON vyhodnoceného pokynu
+   (`Schema\SchemaFingerprint`). Počítá se **po** vyhodnocení odkazů —
+   změna rozhodnutí v odkazované mapě změní id v pokynu, a tím i otisk.
+
+### Výsledky po záznamech (D117)
+
+Tabulka `imports_core_records` (`adminOnly`, `systemManaged`; **mimo
+`keepOnReset`** — po Začít znovu se výsledky staví znovu s doklady), jediný
+zápis `Records\RecordStore`. Řádek na záznam zdroje a oblast (unikát
+`source, area, source_key`): skupina, popis, datum, stav, `target_id`,
+otisk, nálezy a poznámky (JSON `[{code, message, path?}]`), časy kontroly
+a převodu.
+
+| Stav (`RecordState`) | Význam | Nález |
+|---|---|---|
+| `ready` | kontrola prošla, Převést záznam založí | ne |
+| `converted` | záznam je v cíli | jen s nálezem `records.accountingError` (doklad se nezaúčtoval) |
+| `skipped` | nepřevádí se (odkaz na „nepřevádět“ oblasti ze `skipWhenNotConverted`) | ne |
+| `failed` | aplikátor pokyn odmítl (nálezy aplikátoru), výjimka (`records.exception`), vada konektoru (`records.connectorError`) | ano |
+| `blocked` | konektor záznam převést neumí (věta konektoru) | ano |
+| `unresolved` | odkaz nejde vyřešit — řeší rozhodnutí v odkazované mapě | ano |
+| `changed` | záznam je v cíli, ale zdroj nebo rozhodnutí by dnes dalo jiný pokyn (jiný otisk), nebo by ho nepřevedlo | ano |
+| `gone` | záznam je v cíli, zdroj ho už nedodává | ano |
+
+Texty a styly stavů: cfgItem `imports.core.recordStates`. Počty pro stav
+oblasti jsou jedna agregace (`RecordStore::counts()` → `RecordCounts`),
+nálezy seskupené podle stavu, skupiny a kódu prvního nálezu druhá
+(`findingSummary()`).
+
+### Převést a Zkontrolovat (`RecordConverter`)
+
+Jeden běh nad oblastí, obojí:
+
+1. **Předpoklady** jako u Převést (`AreaConvertRules`): způsob „ze zdroje“,
+   otevřený krok, aktuální mapy odkazovaných oblastí, konektor
+   s `RecordSource`.
+2. **Zmizelé** — jen úplný běh: řádek cíle s původem z převodu, jehož klíč
+   zdroj nedodává, je `gone`. Převod ho nemaže.
+3. **Záznam za záznamem**: vada konektoru → `failed`; blokace → `blocked`;
+   vyhodnocení → `skipped` / `unresolved`; **záznam, který v cíli už je**
+   (živý řádek s původem — koš se nepočítá, stejně jako idempotence
+   pokynu): stejný otisk = `converted` beze změny, jiný = `changed`; jinak
+   **uložení** aplikátorem ve vlastní transakci → `converted`, odmítnutí →
+   `failed` s nálezy aplikátoru, výjimka → `failed`. **Jeden záznam běh
+   nezastaví.**
+4. Po úplném běhu Převést se oblasti zapíše čas převodu.
+
+**Převést jen zakládá** (D116): převedený záznam se nepřepisuje ani
+nemaže. `changed` a `gone` jsou nálezy pro člověka — oprava ručně v cíli,
+nebo Začít znovu.
+
+**Zkontrolovat** je tentýž běh s náhledem aplikátoru místo uložení: do cíle
+nic nezapíše (doklady, čítače řad, instance tvrzení), výsledky kontroly
+ano. Záznam, který v cíli není, skončí `ready` nebo nálezem; záznamů
+v cíli se kontrola nedotkne, jen jim zapíše čas kontroly.
+
+Výsledky se zapisují po dávkách (200 záznamů) a jen změněné — druhý běh
+nad nezměněným zdrojem a cílem nezapíše nic. Po dávce se aplikátor zahodí
+(drží cache dohledaných záznamů, i nenalezených), takže paměť neroste
+s počtem záznamů: 601 dokladů testovacího konektoru za 8–10 s (14–17 ms na
+doklad), paměť po první dávce 48,4 MB, po poslední 48,5 MB.
+
+Aplikátor běží s **produkčním zapojením událostí** — doklady se účtují
+a zakládají saldokonto jako při `dataset-seed`
+(`RawCommand::createRecordConverter()`).
+
+**Běh zúžený filtrem** (`RecordFilter`: skupiny, datum od–do, klíče, limit
+— jen z konzole) zapisuje výsledky vybraných záznamů a zmizelé nehledá.
+
+### Stav oblasti a Hotovo (D119)
+
+Podklad čte `Records\RecordsReader` → `RecordsRead` **bez stavby pokynů**:
+skupiny s počty z konektoru, počty výsledků a časy z evidence. Stav dává
+`AreaState::ofRecords()`:
+
+| Stav | Kdy |
+|---|---|
+| `undecided` | způsob není „ze zdroje“ |
+| `stale` | konektor záznamy nedodává, mapy odkazovaných oblastí nejsou aktuální, nebo podklad nejde přečíst |
+| `toConvert` | převoditelné záznamy čekají na převod, nebo mají nález |
+| `ready` | všechny převoditelné záznamy jsou `converted` nebo `skipped`, žádný nemá nález a výsledky jsou z **úplného běhu Převést nad aktivním snímkem** |
+| `done` / `lockedToConvert` | totéž u oblasti označené Hotovo |
+
+**Hotovo jde jen bez nálezů** — záznam s nálezem oblast drží v `toConvert`.
+Výsledky z doby před novým snímkem nebo z běhu s filtrem jsou **zastaralé**
+(`RecordsRead::$outdated`): nový snímek mohl záznamy přidat i ubrat, vyrovná
+je až úplný běh Převést. Zamčená oblast, jejíž doklady v cíli chybí (po
+Začít znovu bez fáze převodu), je `lockedToConvert` a převést ji jde.
+
+### Úloha na pozadí (D113, D118)
+
+Záznamy se **nikdy nepřevádějí v požadavku**. Druh úlohy `records` (režim
+`convert` nebo `check`, fáze `records` / `recordsCheck`) v evidenci úloh
+([raw-layer.md](raw-layer.md) kap. 13.7) nese oblast (`area`) a průběh
+**počtem záznamů** (`Job::progress()` s jednotkou `count`;
+`JobRun::count()` — první a poslední hlášení se zapíše vždy).
+
+- Akce záznamu oblasti **Převést** (`ConvertAreaAction`) a **Zkontrolovat**
+  (`CheckRecordsAction`, `imports.core.checkRecords`) úlohu založí a spustí
+  odpojený `shpd-ds import-convert <kód> --area=<id> --job=<id>
+  [--dry-run]` (`JobSpawner::spawnRecords()`); potvrzení jmenuje počty
+  skupin.
+- **Převést vše** převede tabulkové oblasti synchronně a pro oblast
+  záznamů, která je na řadě, úlohu založí — výsledek akce to řekne.
+  `AreaConverter` sám oblast záznamů nepřevádí nikdy
+  (`AreaRuleException::RECORDS_BY_JOB`).
+- **Konzole** `import-convert --area=documents` ([cli.md](cli.md)) si úlohu
+  zakládá sama s původem `cli`; `--dry-run` = Zkontrolovat, `--group`,
+  `--from`, `--to`, `--key`, `--limit` = běh s filtrem.
+- **Začít znovu** převádí záznamy jako svou poslední fázi `records` v témže
+  procesu (§ 8).
+
+Úloha drží zámek zdroje převodu — načtení snímku a mazání zdroje během ní
+neprojde — a končí `done` i s nálezy (souhrn začíná „Warning:“); `failed`
+je běh odmítnutý pravidly nebo spadlý.
+
 ## 7. Obrazovky
 
 Sekce **Import dat** (`navSections`, id `imports`) — jen se zapnutým
@@ -1461,7 +1677,7 @@ v `imports.core.viewerLabels`.
 
 | Pořadí | Podmínka | Krok | Úroveň |
 |--------|----------|------|--------|
-| 1 | pro zdroj běží úloha na pozadí (načtení snímku, Začít znovu) | „Běží úloha: <druh>“ s fází; průběh je ve stavovém řádku | `info` |
+| 1 | pro zdroj běží úloha na pozadí (načtení snímku, Začít znovu, převod záznamů) | „Běží úloha: <druh>“ s fází, u převodu záznamů i „N z M“; průběh je ve stavovém řádku | `info` |
 | 2 | poslední Začít znovu selhalo nebo bylo přerušeno | „Začít znovu se nedokončilo — zdroj dat může být neúplný. Spusť akci znovu.“ | `warning` |
 | 3 | poslední načtení snímku selhalo nebo bylo přerušeno | hláška chyby a „spusť znovu akci **Načíst nový snímek**“ | `warning` |
 | 4 | zdroj je zamčený | „Zdroj převodu je zamčený“ — další snímek nepřijme a nic se z něj nepřevádí | `info` |
@@ -1471,7 +1687,7 @@ v `imports.core.viewerLabels`.
 | 8 | není zvolený první rok | akce **Úvodní nastavení** | `info` |
 | 9 | mapy nejsou aktuální | akce **Obnovit mapy** | `info` |
 | 10 | krok Úvodní nastavení má nerozhodnuté oblasti, které zdroj umí dodat | „<krok> — převzít ze zdroje“: akce **Převzít úvodní nastavení ze zdroje** (`NextStep::TakeSetup`) | `info` |
-| 11 | plán má nedokončenou oblast | „<krok> — <oblast>: zvolit způsob / rozhodnout položky (N) / Převést / označit Hotovo“ podle stavu oblasti (níže); oblast s daty z jiného způsobu „<krok> — <oblast>: Začít znovu“ jako varování | `info` |
+| 11 | plán má nedokončenou oblast | „<krok> — <oblast>: zvolit způsob / rozhodnout položky (N) / Převést / označit Hotovo“ podle stavu oblasti (níže); oblast s daty z jiného způsobu „<krok> — <oblast>: Začít znovu“ jako varování; **oblast záznamů** „<krok> — zkontrolovat doklady / převést doklady / vyřešit nálezy dokladů (N)“ (poslední jako varování, níže) | `info` |
 | 12 | nic z toho | „Plán převodu je hotový“ | `success` |
 
 - **Hlavní tlačítko stránky** je akce dalšího kroku
@@ -1489,6 +1705,8 @@ v `imports.core.viewerLabels`.
   v kroku Úvodní nastavení s kandidáty převzetí `TakeSetup`), `stale` →
   obnovit mapy, `mismatch` → Začít znovu (D89), `toDecide` → rozhodnout,
   `toConvert` / `lockedToConvert` → Převést, `ready` → Hotovo, `done` nic.
+  **Oblast záznamů** radí podle výsledků (`AreaAdvice::of()` s
+  `RecordsRead`, níže → Oblast záznamů na stránce).
   `AreaAdvice::action()` říká akci záznamu, která radu provede (`null` =
   rozhoduje se v položkách mapy nebo v Nastavení), `onSource()`, jestli
   je to akce zdroje, a `nextStep()` krok, kterým se rada hlásí. Čte ji
@@ -1600,6 +1818,39 @@ položku na oblast kroku v pořadí plánu (`StepCards::item()`):
 Dostupnost a dialogy akcí řeší akce samy; stránka z nich jen vybírá
 (`PageContext::recordActions()`). Oblast čekajícího kroku akce nemá.
 
+#### Oblast záznamů na stránce (D117–D119)
+
+Oblast záznamů (§ 6b) nemá položky k rozhodnutí — rada pro ni plyne
+z **výsledků po záznamech** (`AreaAdvice::of(stav, 0, RecordsRead)`; jen ve
+stavech `toConvert` a `lockedToConvert`, ostatní stavy radí jako jinde):
+
+| Výsledky | Rada | Akce |
+|----------|------|------|
+| žádné (nic není zkontrolováno ani převedeno) | **Zkontrolovat** (`CheckRecords`) | akce záznamu `imports.core.checkRecords` |
+| záznamy čekají na převod; hotová oblast, jejíž doklady v cíli chybí; výsledky nejsou z úplného běhu nad aktivním snímkem | **Převést** (`ConvertRecords`) | akce záznamu Převést — založí úlohu |
+| Převést nemá co převést a zbývají záznamy s nálezem | **Vyřešit nálezy** (`ResolveRecords`, varování) | **Nálezy (N)** — `open_viewer` na Doklady převodu s filtry oblasti a „S nálezem“ (`AreaTelling::recordFindingsAction()`) |
+
+- **Řádek pod názvem** počítá záznamy: „V období • převedeno • k převodu
+  • nálezy“ (`AreaTelling::areaCounts()`; převedený doklad s nálezem
+  účtování je nález, ne hotový doklad).
+- **Běžící úloha oblasti** (`Job::isRecordsOf()`): položka nemá hlavní
+  akci a řádek pod názvem začíná průběhem — „Převod dokladů: 120 / 1 216“,
+  u kontroly „Kontrola dokladů: …“, před první fází „Převod dokladů…“, u
+  běhu bez známého celku jen počet (`StepCards::jobProgress()`). Stránka
+  se po dobu úlohy obnovuje sama.
+- **Menu oblasti** přidává **Nálezy (N)** a **Otevřít záznamy** (všechny
+  výsledky oblasti; až když nějaké jsou).
+- **Náhled** (`Ui\Preview\RecordsPreview`, druh `records`): úvodní věta —
+  řádky v cíli, z toho ze zdroje, a „Zatím nezkontrolováno.“ / „Převést
+  založí N dokladů; s nálezem: M.“ / „Převést nic nezapíše.“
+  (`PreviewSentence`) —, **tabulka skupin** (skupina, v období, převedeno,
+  nálezy; sloupec „Nepřevádí se“ jen když takové záznamy jsou), pod ní
+  skupiny, které se **nepřevádějí**, s počtem a důvodem konektoru, a čas
+  poslední kontroly a posledního převedeného záznamu. Tabulku skupin sdílí
+  s detailem oblasti (`AreaTelling::recordsBlocks()`). Bez podkladu
+  (způsob není zvolený, mapy nejsou aktuální, snímek chybí) má náhled jen
+  větu.
+
 #### Sdílený stav plánu
 
 Stránka se při jednom čtení ptá na akce záznamu zdroje i každé oblasti
@@ -1699,9 +1950,47 @@ nových hodnot.
   `ImportsViewerBase::parameterName()`); parametr, který katalog nezná, se
   vypíše klíčem.
 
+**Oblast záznamů** (§ 6b) má detail po záznamech:
+
+- Přehled přidává čas poslední kontroly a posledního převedeného záznamu
+  a upozornění: konektor záznamy nedodává, mapy odkazovaných oblastí
+  nejsou aktuální, záznamy zdroje nejde přečíst, nic není zkontrolováno,
+  počet záznamů s nálezem, výsledky nejsou z úplného běhu Převést.
+- Záložka **Plán převodu** je tabulka skupin (táž jako v náhledu na
+  stránce).
+- Záložka **Nálezy** seskupuje záznamy s nálezem podle stavu, skupiny
+  a kódu prvního nálezu — počet a příklad zprávy
+  (`RecordStore::findingSummary()`); u tisíců dokladů je vidět, že jde
+  o tři příčiny, ne o tři sta řádků.
+- Akce: **Zkontrolovat**, **Převést**, **Hotovo** (akce záznamu), **Nálezy
+  (N)** a **Otevřít záznamy**.
+
 Stav plánu čte viewer jednou na odpověď nad jediným otevřeným zdrojem
 (`ImportsViewerBase::planStatus()`); bez něj ukáže jen uložený způsob
 a zámek. Viewer nemá formulář ani akce nástrojové lišty.
+
+### Doklady převodu (D117)
+
+Viewer `imports.core.records` (`Ui\RecordsViewer`) nad
+`imports_core_records` — výsledky převodu po záznamech, jen pro správce,
+jen ke čtení (bez formuláře a akcí nástrojové lišty). Výchozí je tabulka:
+číslo (popis záznamu), datum, skupina, stav a první nález.
+
+- **Filtry:** stav, skupina, „S nálezem“ (stavy s nálezem a převedené
+  záznamy s nálezem účtování) a oblast; hledání podle klíče ve zdroji
+  a popisu. Tlačítko **Nálezy (N)** otevírá viewer s filtry oblasti
+  a „S nálezem“.
+- **Detail:** záznam zdroje (datum, klíč, zdroj, oblast), převod (časy,
+  záznam ve zdroji dat), tabulka **nálezů** a **poznámek** (zpráva, kde
+  v pokynu, kód) a u záznamu s nálezem věta, **kde se nález řeší**:
+  nevyřešený odkaz rozhodnutím v odkazované mapě, blokace a odmítnutí
+  podle nálezu, „změněno“ a „zmizelo“ ručně nebo Začít znovu, chyba
+  účtování v dokladu.
+- **Otevřít záznam ve zdroji dat** (`open_detail`) vede u záznamu
+  s `target_id` do vieweru, který oblast jmenuje v plánu
+  (`preview.viewer` — doklady `docs.core.heads`).
+- Surová vrstva prohlížeč nemá — o záznamu zdroje je vidět jen jeho klíč
+  a popis.
 
 ### Načtení snímku z aplikace (D57–D63)
 
@@ -1965,6 +2254,7 @@ pozadí druhu `restart` — odpojený `shpd-ds import-restart <kód> --job=<id>`
 | `upgrade` | `ds-upgrade` ve stejném procesu — v režimu převodu jen schéma |
 | `maps` | obnova map zdroje jako po novém snímku (D62); bez aktivního snímku nebo konektoru se přeskočí s poznámkou |
 | `convert` | Převést vše (`AreaConverter::convertAll()`, § 6a) — z rozhodnutí oblastí znovu založí, co převod spravuje, a doplní výchozí data a parametry způsobu (D84), krok za krokem a i v oblastech označených Hotovo. Bez obnovených map se přeskočí s větou v souhrnu; z konzole ji vynechá `--no-convert` |
+| `records` | převod záznamů (§ 6b) oblastí záznamů ve způsobu „ze zdroje“ — v témže procesu, s průběhem počtem záznamů; oblast, jejíž krok zůstal zavřený nálezem dřívější oblasti, běh odmítne a souhrn to řekne. Doklady vzniknou znovu z pokynů zdroje a z rozhodnutí map; výsledky po záznamech reset smazal (tabulka není v `keepOnReset`) a staví se s nimi. Nález záznamu ani výjimka úlohu neshodí — varování v souhrnu s radou `import-convert --area=<id>`. S `--no-convert` se vynechá také |
 
 - **Nabízí se** jen v režimu převodu, u otevřeného (nezamčeného) zdroje,
   pro který neběží úloha, a kde zdroj dat má evidenci úloh. Třída dat
@@ -2176,3 +2466,34 @@ u ní nic nezapisuje (souhrn „<oblast>: set 0, unchanged N“).
   a přenosem, čerstvé `ModuleUiExtensions` na volání).
 - Přežití `ds-reset` hlídá deklarace `keepOnReset` (`ImportsCoreModuleTest`)
   a `DsResetCommandTest` — skutečný reset by smazal sdílený zdroj dat testů.
+- **Oblast záznamů a Doklady** (D111, D113–D119, § 6b). Unit: pravidla
+  plánu pro `records` a tvar skutečného plánu (`Areas/ConversionPlanTest`),
+  způsoby oblasti záznamů (`Areas/AreaModeRulesTest`), pravidla definic,
+  skupin a záznamů konektoru (`Connector/RecordSourceRulesTest`), odkazy
+  v hloubce stromu pokynu, `null` u nepřevedené volitelné oblasti,
+  `skipWhenNotConverted` a nevyřešený odkaz
+  (`Areas/Records/RecordReferencesTest`), výsledek záznamu a jeho délky
+  (`RecordResultTest`), stav oblasti z počtů a výsledků
+  (`RecordsStateTest`), pořadí čísla podle vzorce řady
+  (`tests/Unit/Module/Docs/Core/Numbering/DocNumberFormulaTest`), druh
+  úlohy a průběh počtem (`Jobs/JobLogTest`,
+  `Status/ImportJobsStatusProviderTest`), rada pro oblast záznamů
+  (`Overview/AreaAdviceTest`), položka oblasti s průběhem úlohy, akce
+  Nálezy a věta náhledu (`Ui/Page/StepCardsTest`, `PageActionsTest`,
+  `Ui/Preview/PreviewSentenceTest`) a tabulka skupin
+  (`Ui/AreaTellingRecordsTest`). Integrační (`RecordsTestCase` projde plán
+  nad fixturou až ke kroku Doklady a převod pouští s produkčním zapojením
+  událostí): `RecordStoreTest`, `RecordConverterTest` — doklady s původem,
+  číslem a pořadím ze zdroje, zaúčtované; druhý běh nic nezapíše; doklad
+  řady „nepřevádět“ je `skipped`; středisko při Střediscích „nepřevádí se“
+  je prázdné; nerozhodnutá osoba `unresolved` a po rozhodnutí `converted`;
+  odmítnutý pokyn `failed` a ostatní doklady vzniknou; výjimka jednoho
+  záznamu běh nezastaví; změna rozhodnutí a nový snímek jsou `changed`
+  a `gone`, ne přepis; Zkontrolovat nic nezapíše do cíle; Hotovo až po
+  úplném běhu bez nálezů; zamčená oblast bez dokladů jde převést; tisíce
+  generovaných záznamů s plochou pamětí —, `RecordsJobTest` (úloha se
+  skutečným odpojeným procesem `tests/Fixtures/raw/import-records-job.php`,
+  průběh, zámek zdroje), `RestartJobTest` (Začít znovu postaví doklady
+  znovu) a `RecordsUiTest` (stránka vede přes Zkontrolovat a Převést
+  k nálezům, průběh běžící úlohy místo akce, viewer Doklady převodu
+  s filtry a odkazem na doklad, záložka Nálezy v detailu oblasti).

@@ -48,6 +48,13 @@
   (číslování zůstává, jak ho firma zná), nebo výchozí řady Shipardu, na
   které se řady zdroje zmapují; registrace DPH se správcem daně odkazem
   na položku mapy osob,
+- **krok Doklady a oblast záznamů** (D111, D113–D119) — doklady se
+  nepřevádějí po položkách mapy, ale **po záznamech**: konektor dodá
+  pokyn výměnného formátu s odkazy na své mapy, převod odkazy vyhodnotí
+  a doklad uloží aplikátor v importním módu, každý ve vlastní transakci.
+  Běží jako **úloha na pozadí**, jde nejdřív **zkontrolovat bez zápisu**
+  a výsledek se eviduje u každého záznamu; převedený doklad se nepřepisuje
+  ani nemaže,
 - **návrh způsobu oblasti** (D82) — konektor řekne, jestli se volitelná
   oblast ve zdroji používá; návrh ukládá obnova map a dialog Způsob ho
   nabídne jako výchozí hodnotu,
@@ -87,14 +94,16 @@ rozvrh, saldokonta a Reset oblasti), `tasks/import-persons.md` (krok
 Osoby, kolize klíčů mezi mapami, párování přes tabulku položek),
 `tasks/import-items.md` (krok Položky — jednotky, druhy položek
 a položky), `tasks/import-docs-prep.md` (krok Příprava dokladů — číselné
-řady a registrace DPH se správcem daně).
+řady a registrace DPH se správcem daně), `tasks/import-records.md` (oblast
+záznamů a krok Doklady).
 Specifikace:
 [docs/raw-layer.md](../../../docs/raw-layer.md) a
 [docs/import-converter.md](../../../docs/import-converter.md). Postup jednoho
 snímku pro člověka: [scripts/raw-pack/README.md](../../../scripts/raw-pack/README.md).
 
-Převod dokladů a počátečních stavů sem zatím nepatří — bude mapy číst
-a je další etapou #185. Specifika konkrétního zdroje (profil
+Převod počátečních stavů, bankovních výpisů, pokladních, zálohových
+a opravných dokladů a příloh sem zatím nepatří — jsou to další etapy
+#185. Specifika konkrétního zdroje (profil
 baliče, popis struktury, **konektor** starého Shipardu) žijí v privátním
 modulu (D26) a napojují se bodem rozšíření `importConnectors`. Další druh
 přenosu přidá modul bodem rozšíření `importTransports`.
@@ -121,12 +130,16 @@ tak je najde `ds-delete` i `ds-list`, i když evidence už neexistuje.
 | `imports_core_map_entries` | Položka mapy — hodnota zdroje, statistika, akce, cíl `@klíč`, stav, kdo navrhl |
 | `imports_core_jobs` | Úloha převodu na pozadí — druh, zdroj, režim, stav, kdo a odkud, fáze, průběh, výsledek |
 | `imports_core_areas` | Oblast plánu převodu — způsob plnění, zámek Hotovo, kdy byla převedená (#185 D67), způsob navržený zdrojem (D82) a nálezy posledního Převést |
+| `imports_core_records` | Výsledek převodu jednoho záznamu oblasti záznamů (dokladu) — klíč ve zdroji, skupina, popis, datum, stav, záznam v cíli, otisk pokynu, nálezy a poznámky, čas kontroly a převodu (#185 D117) |
 
-Všechny jsou `adminOnly`, `systemManaged` a v `keepOnReset`: evidence
+Všechny jsou `adminOnly` a `systemManaged`. Kromě `imports_core_records`
+jsou v `keepOnReset`: evidence
 přežívá `ds-reset` stejně jako surové databáze a adresář `raw/`, mapy
-a položky nesou rozhodnutí člověka (D23, D29). Zdroje a snímky zapisuje jen
+a položky nesou rozhodnutí člověka (D23, D29). **Výsledky po záznamech
+reset nepřežijí** — doklady po Začít znovu vznikají znovu a výsledky
+s nimi. Zdroje a snímky zapisuje jen
 `Raw\RawRegistry`, mapy a položky `Maps\MapStore`, oblasti
-`Areas\AreaStore`; z formuláře se mění jen
+`Areas\AreaStore`, výsledky záznamů `Areas\Records\RecordStore`; z formuláře se mění jen
 první převáděný rok zdroje, politika a výchozí cíl mapy a akce s cílem
 položky (dokumenty `Maps\SourceDocument`, `MapDocument`, `MapEntryDocument`).
 Řádky oblastí zakládá provisioner `Areas\AreasProvisioner` s každým
@@ -160,7 +173,8 @@ Všechny v `shpd-ds`, jen se zapnutým doplňkem. Popis v
 | `raw-remote-check <alias>` | `hello` na bráně zdrojového serveru: verze, jméno klienta, povolené zdroje a jejich povolené konfigurační soubory |
 | `import-maps-refresh <kód> [--map=<id>] [--json]` | Obnoví mapy zdroje z aktivního snímku a konektoru — položky, statistika, návrhy |
 | `import-convert <kód> [--area=<id>] [--dry-run] [--json]` | **Převést** — srovná cílové tabulky oblastí s rozhodnutími map (založit, aktualizovat, archivovat, obnovit); `--dry-run` jen plán (exit 0 / 1) |
-| `import-restart <kód> [--job=<id>] [--yes] [--no-convert]` | **Začít znovu** — jen v režimu převodu: reset zdroje dat, `ds-upgrade`, obnova map a převod oblastí z rozhodnutí jako úloha v evidenci; `--no-convert` převod vynechá (exit 0 / 1) |
+| `import-convert <kód> --area=documents [--dry-run] [--job=<id>] [--group] [--from] [--to] [--key] [--limit]` | **Převést doklady** jako úloha v evidenci — pokyn po pokynu, každý ve vlastní transakci; `--dry-run` = **Zkontrolovat** bez zápisu do cíle, filtry zúží běh (exit 1 i při jediném záznamu s nálezem) |
+| `import-restart <kód> [--job=<id>] [--yes] [--no-convert]` | **Začít znovu** — jen v režimu převodu: reset zdroje dat, `ds-upgrade`, obnova map, převod oblastí z rozhodnutí a převod dokladů jako úloha v evidenci; `--no-convert` převod vynechá (exit 0 / 1) |
 
 `raw-load`, `raw-drop` a `raw-fetch` (bez `--att` a `--dry-run`) potřebují
 admin přístup k databázi (`server.json`) — jsou to první příkazy `shpd-ds`
@@ -240,6 +254,13 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Areas\SetupFromSource`, `SetupFromSourceResult`, `Actions\TakeSetupFromSourceAction` | **Převzít úvodní nastavení ze zdroje**: nerozhodnuté oblasti kroku `setup`, které zdroj umí dodat, dostanou způsob „ze zdroje“, návrhy jejich map se schválí (D81) a krok se převede |
 | `Areas\AreaLocks`, `AreaLockRules` | **Hotovo** a **Odemknout** — zámek oblasti, odemykání odzadu; první převáděný rok nejde změnit, dokud je zamčená oblast, o které rozhoduje |
 | `Command\ImportConvertCommand`, `Actions\ConvertAreaAction`, `ConvertAllAction`, `AreaModeAction`, `LockAreaAction`, `UnlockAreaAction` | Příkaz `import-convert` a akce oblasti a zdroje nad společným `Actions\PlanActionBase` |
+| `Connector\RecordSource`, `RecordDefinition`, `RecordGroup`, `RecordKey`, `SourceRecord`, `RecordFilter`, `RecordSourceRules` | **Záznamy konektoru pro oblast záznamů** (D113): skupiny s počty (i ty, které se nepřevádějí, s důvodem), klíče a záznamy — pokyn formátu s odkazy `{map, key}`, nebo věta blokace; vadný záznam je nález, běh nezastaví |
+| `Areas\Records\RecordReferences`, `RecordResolver`, `ResolvedRecord` | **Vyhodnocení pokynu**: odkazy `{map, key}` na id podle rozhodnutí map (nepřevedená volitelná oblast `null`, oblast ze `skipWhenNotConverted` = záznam se nepřevádí), původ, dokončení formátem a otisk |
+| `Areas\Records\Format\RecordFormat`, `DocumentRecordFormat`, `RecordFormats` | Co o ukládání záznamu ví jen jeho formát: existující záznam v cíli, pořadí čísla podle vzorce řady (D111), uložení a kontrola `DocumentApplier`em v importním módu, nález účtování |
+| `Areas\Records\RecordConverter`, `RecordRunOptions`, `RecordRunResult` | **Převést a Zkontrolovat** oblasti záznamů — záznam za záznamem, každý ve vlastní transakci, zmizelé a změněné záznamy jako nálezy; jen zakládá |
+| `Areas\Records\RecordStore`, `RecordResult`, `RecordState`, `RecordCounts` | Jediný zápis `imports_core_records`; stavy výsledku, počty po stavech a skupinách jedním dotazem, souhrn nálezů |
+| `Areas\Records\RecordsReader`, `RecordsRead` | Podklad stavu oblasti záznamů bez stavby pokynů — skupiny z konektoru, počty a časy z evidence |
+| `Actions\CheckRecordsAction` | Akce **Zkontrolovat** — založí úlohu převodu záznamů v režimu kontroly |
 | `Maps\SourceYears` | Roky zdroje z konektoru a snímku pro výběr prvního převáděného roku |
 | `Maps\SourceSetup` | Úvodní nastavení v jedné transakci: první rok a obnova map |
 | `Overview\NextStep`, `ConversionState` | **Další krok převodu** — první nesplněná podmínka, nakonec oblast plánu, na které převod stojí; čisté rozhodování bez databáze |
@@ -288,7 +309,8 @@ První je stránka **Převod dat**, pod ní agendy s podrobnostmi:
 | Viewer | Akce záznamu |
 |--------|--------------|
 | Zdroje převodu | Načíst nový snímek, Začít znovu (jen v režimu převodu), Ověřit spojení, Úvodní nastavení (dialog), Převzít úvodní nastavení ze zdroje, Obnovit mapy, Převést vše, Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“ napříč mapami |
-| Oblasti převodu | Způsob (dialog), Převést / Převést znovu, Hotovo, Odemknout, Reset oblasti |
+| Oblasti převodu | Způsob (dialog), Převést / Převést znovu, Zkontrolovat (oblast záznamů), Hotovo, Odemknout, Reset oblasti |
+| Doklady převodu | — (jen ke čtení: výsledky převodu po záznamech, filtry stavu, skupiny a nálezů, odkaz na doklad) |
 | Mapy | Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“ |
 | Položky map | Schválit, Nepřevádět, Zrušit rozhodnutí |
 
@@ -412,6 +434,27 @@ sklad oblast nepřevádí. Po skončení režimu převodu doplní `ds-upgrade`
 položku mapy osob — oblast jmenuje `references: ["persons"]`; osoba bez
 rozhodnutí nebo nepřeváděná je nález, který řeší rozhodnutí v mapě osob.
 Převzít úvodní nastavení ze zdroje registrace nepřebírá.
+
+**Doklady** (D111, D113–D119). Poslední krok plánu má jedinou **oblast
+záznamů**: nemá mapu ani položky k rozhodnutí, jen způsob „ze zdroje“.
+Akce **Zkontrolovat** projde všechny doklady zdroje bez zápisu a řekne,
+co **Převést** založí a co má nález; obě běží jako úloha na pozadí
+s průběhem počtem dokladů ve stavovém řádku a u oblasti na stránce Převod
+dat. Náhled oblasti je tabulka skupin dokladů (v období, převedeno,
+nálezy) a skupin, které se nepřevádějí, s důvodem. Doklad odkazující na
+řadu „nepřevádět“ se nepřevádí, odkaz na nepřevedené středisko zůstane
+prázdný, nerozhodnutá osoba je nález — řeší ho rozhodnutí v mapě osob.
+Převedený doklad se nepřepisuje: změna ve zdroji nebo v rozhodnutí je
+nález „Změněno ve zdroji“, zmizelý doklad „Zmizelo ze zdroje“. **Hotovo**
+jde až po úplném běhu Převést bez nálezů. Výsledky po záznamech ukazuje
+agenda **Doklady převodu**, nálezy seskupené podle příčiny záložka Nálezy
+v detailu oblasti — `docs/import-converter.md` § 6b.
+
+**Čas a paměť převodu dokladů.** Změřeno 2026-12-04 na vývojovém serveru
+nad testovacím konektorem: 601 generovaných dokladů za 8–10 s (14–17 ms na
+doklad včetně zaúčtování), paměť procesu po první dávce 48,4 MB, po
+poslední 48,5 MB (aplikátor se po dávce 200 záznamů zahazuje). Na
+skutečném zdroji rozhoduje čtení konektoru v `records()`.
 
 **Návrh způsobu** (D82). Konektor s `Connector\AreaModeSource` řekne
 u volitelné oblasti, jestli se ve zdroji používá („nepřevádí se“
@@ -581,6 +624,12 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
   příkaz dostává švem `DataSourceReset` nad falešnou databází
   (`RecordingResetConnection`) a `ds-upgrade` jen zaznamená; fáze `convert`
   běží nad skutečným `AreaConverter` a cíl „po resetu“ test vyprázdní sám.
+  Oblast záznamů: `RecordConverterTest` (převod dokladů testovacího
+  konektoru s produkčním zapojením účtování — základ `RecordsTestCase`
+  projde plán až ke kroku Doklady), `RecordStoreTest`, `RecordsJobTest`
+  (úloha s odpojeným procesem, spouštěč
+  `tests/Fixtures/raw/import-records-job.php`) a `RecordsUiTest` (stránka,
+  viewer Doklady převodu, detail oblasti).
   Potřebují zdroj dat třídy `free` se zapnutým doplňkem a admin přístup
   k databázi (`tests/Integration/README.md`).
 - `scripts/raw-pack/tests/` — čisté funkce baliče a brána
@@ -589,11 +638,13 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
 
 ## Co přijde
 
-Převod dat (doklady, počáteční stavy) v dalších krocích plánu, kontaktní
+Doklady v konektoru starého Shipardu (privátní modul), počáteční stavy,
+bankovní výpisy, pokladní, zálohové a opravné doklady, přílohy a autor
+dokladu (D120), rozdílový převod dokladů — oprava a mazání převedených
+(D116), migrační protokol a přijetí odchylky (D119), kontaktní
 osoby partnerů, položky v konektoru starého Shipardu (privátní modul),
 ověření vlastní firmy v registru (D83), návrh druhu osnovy konektorem
-starého Shipardu (privátní modul), Dokončit převod a náhled
-převodu dokladů jako úlohy na pozadí, obraty účtů v konektoru starého Shipardu
+starého Shipardu (privátní modul), Dokončit převod, obraty účtů v konektoru starého Shipardu
 (privátní modul), AI návrhy do map, pravidla
 a výjimky map, grafy a diagnostika převodu, převzetí příloh hardlinkem do
 `att/`, stažení snímku podle plánu (etapa C z D56), zrušení běžící úlohy

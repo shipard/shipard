@@ -388,8 +388,10 @@ ne důvod tajemství číst.
 
 ## 6. Evidence a životní cyklus
 
-Tabulky doplňku jsou `systemManaged` a v `keepOnReset`. Zdroje a snímky
-zapisuje jen `Raw\RawRegistry`, úlohy jen `Jobs\JobLog` (kap. 13.7).
+Tabulky doplňku jsou `systemManaged` a v `keepOnReset` — kromě výsledků
+převodu po záznamech `imports_core_records`, které se po resetu staví
+znovu s doklady ([import-converter.md](import-converter.md) § 6b). Zdroje
+a snímky zapisuje jen `Raw\RawRegistry`, úlohy jen `Jobs\JobLog` (kap. 13.7).
 Evidenci ukazuje `raw-list` a v aplikaci viewer **Zdroje
 převodu** v sekci Import dat (snímky jsou tab jeho detailu) — viz
 [import-converter.md](import-converter.md). Jediné, co na zdroji mění
@@ -1049,7 +1051,8 @@ druhy úloh (`imports.core.jobKinds`, `Job::KINDS`):
 | Druh | Režimy | Fáze | Příkaz |
 |------|--------|------|--------|
 | `fetch` — Načtení snímku | `snapshot`, `attachments` | `check`, `package`, `load`, `attachments`, `attachmentsCheck`, `maps` | `raw-fetch <kód> --job=<id> [--att]` |
-| `restart` — Začít znovu (D72) | `all` | `reset`, `upgrade`, `maps`, `convert` | `import-restart <kód> --job=<id>` |
+| `restart` — Začít znovu (D72) | `all` | `reset`, `upgrade`, `maps`, `convert`, `records` | `import-restart <kód> --job=<id>` |
+| `records` — Převod záznamů (D113, D118) | `convert`, `check` | `records`, `recordsCheck` | `import-convert <kód> --area=<id> --job=<id> [--dry-run]` |
 
 Začít znovu resetuje zdroj dat v režimu převodu, pustí `ds-upgrade`,
 obnoví mapy a fází `convert` znovu založí z rozhodnutí oblastí, co převod
@@ -1058,15 +1061,27 @@ spravuje ([import-converter.md](import-converter.md) § 8). Výsledek
 a převod po oblastech — založeno, aktualizováno, archivováno, obnoveno,
 nálezy; nález převodu je varování, ne selhání úlohy). Z konzole fázi
 `convert` vynechá `--no-convert`;
-sloupce `snapshot` a `att_state` jsou jen pro načtení snímku. Další druhy
-přidá přestavba a náhled (D37).
+sloupce `snapshot` a `att_state` jsou jen pro načtení snímku.
+
+**Převod záznamů** převádí (režim `convert`) nebo kontroluje bez zápisu
+do cíle (režim `check`) doklady jedné oblasti záznamů
+([import-converter.md](import-converter.md) § 6b). Úloha nese oblast ve
+sloupci `area` — `takeOver()` ji porovnává jako druh, zdroj a režim —
+a průběh **počtem záznamů**: sloupce `progress_done` / `progress_total`
+jsou společné, jednotku říká fáze (`Job::progress()` vrací
+`{done, total, unit}` s `unit` = `bytes` ve fázích stahování a `count` ve
+fázích `records` / `recordsCheck`). `JobRun::count()` zapíše první
+a poslední hlášení vždy, ostatní nejvýš jednou za 5 s. Úloha končí `done`
+i se záznamy s nálezem (hláška pak začíná „Warning:“) — nálezy jsou ve
+výsledcích po záznamech, ne v úloze. Začít znovu převádí záznamy jako svou
+poslední fázi `records` v témže procesu.
 
 | Krok | Co dělá |
 |------|---------|
 | `start()` | založí `running`; že pro zdroj neběží jiná úloha, ověří v transakci se zámkem řádku zdroje (`JobConflict`) |
 | `takeOver()` | proces převezme řádek — jen `running`, dosud nepřevzatý, stejného druhu, zdroje a režimu; zápis je podmíněný |
 | `phase()` | fáze běhu; průběh předchozí fáze se zahodí |
-| `progress()` | stažené bajty a celek, nejvýš jednou za 5 s |
+| `progress()` | stažené bajty, nebo hotové záznamy, a celek — nejvýš jednou za 5 s |
 | `finish()` | `done` / `failed`, aktivní snímek, stav příloh, hláška a u chyby konec výpisu (4 kB) |
 
 - **Běh z konzole se eviduje také** (původ `cli`, uživatel systému):
@@ -1079,7 +1094,7 @@ přidá přestavba a náhled (D37).
   `done` je všechno ostatní — i neúplné přílohy nebo varování obnovy map,
   to říká `att_state` a hláška.
 - **Úloha drží zámek zdroje** od převzetí po zápis výsledku
-  (`Jobs\JobRun` — společný běh obou druhů; `RawFetcher` ho uvnitř bere
+  (`Jobs\JobRun` — společný běh všech druhů; `RawFetcher` ho uvnitř bere
   znovu). Jinak by mezi uvolněním zámku a zápisem výsledku vypadala jako
   přerušená. Zámek zároveň brání tomu, aby se během Začít znovu načítal
   snímek.

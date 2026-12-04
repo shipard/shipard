@@ -50,8 +50,10 @@ převodem.
 rozhodnutí v mapách — a výchozí data oblastí plněných způsobem **Výchozí
 Shipardu** (výchozí účtový rozvrh, saldokonta) i s vlastními záznamy,
 kterým jsi v mapě zvolil **Založit v cíli**, a systémové účty, krok za
-krokem, i v oblastech označených jako **Hotovo**. Je to totéž, co dělá
-akce **Převést vše**; odemykat kvůli tomu nic nemusíš.
+krokem, i v oblastech označených jako **Hotovo**. Nakonec se znovu
+převedou **doklady** — jeden po druhém, takže u většího zdroje to trvá
+nejdéle. Je to totéž, co dělá akce **Převést vše**; odemykat kvůli tomu
+nic nemusíš.
 
 **Tak se do dat promítne i změna způsobu oblasti.** Oblast ve stavu
 **Data z jiného způsobu** — má záznamy převedené z původního systému, ale
@@ -70,8 +72,9 @@ její mapy pak rozhodneš znovu proti novým záznamům.
    **Začít znovu**.
 5. Objeví se oznámení **Začít znovu běží na pozadí** a ve stavovém řádku
    dole štítek **Začíná se znovu**. Kliknutím na něj uvidíš fázi —
-   **mazání dat**, **zakládání schématu**, **obnova map** a **převod
-   oblastí** — a kdo a kdy akci spustil.
+   **mazání dat**, **zakládání schématu**, **obnova map**, **převod
+   oblastí** a **převod dokladů** (s počtem hotových dokladů) — a kdo
+   a kdy akci spustil.
 6. Stránka **Převod dat** se po dobu akce obnovuje sama a **Další krok**
    píše **Běží úloha: Začít znovu**. Výsledek je v detailu zdroje:
    v záložce **Přehled** je skupina **Poslední úloha** s úlohou **Začít
