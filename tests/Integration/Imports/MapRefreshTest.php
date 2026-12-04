@@ -13,6 +13,7 @@ use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\RawSnapshotUnavailable;
 use Shipard\Module\Test\ImportConnector\TestSystemConnector;
+use Shipard\Module\Test\ImportConnector\WithBadReferences;
 use Shipard\Module\Test\ImportConnector\WithOwnerAmongPersons;
 
 /**
@@ -329,6 +330,57 @@ class MapRefreshTest extends ImportMapsTestCase
         // Mapa, jejíž nové klíče s uloženými položkami ostatních nekolidují, se obnoví.
         $this->refresher($colliding)->refresh($this->code, self::CC);
         $this->assertSame(['A', 'B', 'C', 'D', 'LONG'], array_keys($this->entries('persons')));
+    }
+
+    /**
+     * Odkaz v hodnotě konektoru mimo `references` oblasti a objekt, který
+     * odkaz není, jsou chyba obnovy (#185 D102, D104) — zápis mapy se vrátí.
+     */
+    public function testBadReferenceOfAConnectorFailsTheRefresh(): void
+    {
+        $this->loadSnapshot();
+        $sourceId = (int) $this->sourceRow($this->code)['id'];
+        $outside = new ImportConnectors([TestSystemConnector::KIND => new WithBadReferences(WithBadReferences::OUTSIDE)]);
+        $shape = new ImportConnectors([TestSystemConnector::KIND => new WithBadReferences(WithBadReferences::SHAPE)]);
+        $violation = "Map 'bankAccounts': Source value '{$this->prefix}X': column 'accounting_account' refers to the map 'costCenters'"
+            . " of the area 'costCenters', which the area 'bankAccounts' does not name in references";
+
+        // První obnova: mapa bankovních účtů nevznikne, mapy před ní ano.
+        try {
+            $this->refresher($outside)->refresh($this->code);
+            $this->fail('Obnova měla odkaz mimo references odmítnout.');
+        } catch (\LogicException $e) {
+            $this->assertSame($violation, $e->getMessage());
+        }
+        $this->assertNull($this->store->findMap($sourceId, self::BA));
+        $this->assertNotNull($this->store->findMap($sourceId, self::CC));
+
+        $this->refresher()->refresh($this->code);
+        $maps = [self::FY, 'ownPerson', 'vatRegistrations', self::CC, self::BA, 'accounts', 'persons'];
+        $snapshot = fn (): array => [$this->map(self::BA), array_map(fn (string $mapId): array => $this->entries($mapId), $maps)];
+        $before = $snapshot();
+
+        foreach ([null, self::BA] as $onlyMap) {
+            try {
+                $this->refresher($outside)->refresh($this->code, $onlyMap);
+                $this->fail('Obnova měla odkaz mimo references odmítnout.');
+            } catch (\LogicException $e) {
+                $this->assertSame($violation, $e->getMessage());
+            }
+            $this->assertEquals($before, $snapshot());
+
+            try {
+                $this->refresher($shape)->refresh($this->code, $onlyMap);
+                $this->fail('Obnova měla neplatný tvar odkazu odmítnout.');
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString("column 'accounting_account' — an array value must be a reference", $e->getMessage());
+            }
+            $this->assertEquals($before, $snapshot());
+        }
+
+        // Mapa, které se chyba netýká, se obnoví.
+        $this->refresher($outside)->refresh($this->code, self::CC);
+        $this->assertEquals($before, $snapshot());
     }
 
     public function testSkippedMapIsRefreshedWithoutProposals(): void

@@ -24,6 +24,7 @@ use Shipard\Module\Imports\Core\Connector\ImportPeriod;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
 use Shipard\Module\Imports\Core\Connector\MapDefinitionRules;
 use Shipard\Module\Imports\Core\Connector\SourceChildrenRules;
+use Shipard\Module\Imports\Core\Connector\SourceReferenceRules;
 use Shipard\Module\Imports\Core\Connector\SourceValue;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
@@ -53,12 +54,19 @@ use Shipard\Module\Imports\Core\Raw\SourceCode;
  *   zapíše: celá obnova porovná hodnoty, které konektor do takových map
  *   dodal, obnova jedné mapy její hodnoty s uloženými položkami ostatních
  *   map nad touž tabulkou (i s položkami mimo snímek).
+ * - **Odkazy v hodnotách** (D102, D104) se ukládají, jak je konektor dal;
+ *   obnova jen hlídá jejich pravidla ({@see SourceReferenceRules}) — proti
+ *   všem mapám, které konektor deklaruje, i při obnově jedné mapy. Porušení
+ *   je chyba obnovy a zápis mapy se vrátí.
  *
  * Každá mapa se zapisuje ve vlastní transakci; chyba jedné mapy obnovu
  * ukončí a její rozpracovaný zápis vrátí, dříve obnovené mapy zůstávají.
  */
 final class MapRefresher
 {
+    /** Kolik porušení pravidel odkazů chyba obnovy vypíše. */
+    private const REFERENCE_VIOLATIONS_SHOWN = 5;
+
     private readonly RawRegistry $registry;
     private readonly MapStore $store;
     private readonly AreaStore $areas;
@@ -105,7 +113,8 @@ final class MapRefresher
      * @throws RawSnapshotUnavailable zdroj neexistuje nebo nemá aktivní snímek
      * @throws ConnectorMissing druh zdroje nemá ve zdroji dat konektor
      * @throws \InvalidArgumentException neznámá mapa nebo neplatný kód zdroje
-     * @throws \LogicException konektor porušuje pravidla definic map nebo návrhů způsobu
+     * @throws \LogicException konektor porušuje pravidla definic map, návrhů
+     *         způsobu, závislých záznamů nebo odkazů v hodnotách
      * @throws MapKeyCollision stejný klíč ve dvou mapách nad jednou tabulkou (D93)
      */
     public function refresh(SourceCode|string $code, ?string $onlyMap = null): RefreshResult
@@ -128,6 +137,12 @@ final class MapRefresher
             }
 
             $definitions = $connector->maps();
+            // Odkazy v hodnotách se hlídají proti všem mapám konektoru —
+            // i při obnově jedné mapy.
+            $allMaps = [];
+            foreach ($definitions as $definition) {
+                $allMaps[$definition->id] = $definition;
+            }
             usort($definitions, static fn (MapDefinition $a, MapDefinition $b): int => [$a->order, $a->id] <=> [$b->order, $b->id]);
             if ($onlyMap !== null) {
                 $definitions = array_values(array_filter($definitions, static fn (MapDefinition $map): bool => $map->id === $onlyMap));
@@ -155,6 +170,7 @@ final class MapRefresher
                         $reader,
                         $period,
                         $period->from,
+                        $allMaps,
                         $loaded[$definition->id] ?? null,
                     ),
                 );
@@ -270,7 +286,10 @@ final class MapRefresher
         return $loaded;
     }
 
-    /** @param list<SourceValue>|null $loaded hodnoty načtené předem ({@see valuesOfSharedTables()}) */
+    /**
+     * @param array<string, MapDefinition> $allMaps mapy konektoru podle id
+     * @param list<SourceValue>|null $loaded hodnoty načtené předem ({@see valuesOfSharedTables()})
+     */
     private function refreshMap(
         int $sourceId,
         string $kind,
@@ -279,6 +298,7 @@ final class MapRefresher
         RawSnapshotReader $reader,
         ImportPeriod $period,
         ?string $convertFrom,
+        array $allMaps,
         ?array $loaded = null,
     ): MapRefreshResult {
         $map = $this->store->ensureMap($sourceId, $definition);
@@ -327,6 +347,7 @@ final class MapRefresher
             }
             $seen[$value->key] = true;
             $this->checkChildren($definition, $value, $area, $childKeys);
+            $this->checkReferences($definition, $value, $area, $allMaps);
 
             $entry = $existing[$value->key] ?? null;
             $createValues = $definition->canCreate && $value->createValues !== null && $value->createValues !== []
@@ -420,6 +441,26 @@ final class MapRefresher
                 $childKeys[$table][$row['key']] = $value->key;
             }
         }
+    }
+
+    /**
+     * Odkazy v hodnotě proti plánu převodu a definicím tabulek (D104).
+     *
+     * @param array<string, MapDefinition> $allMaps
+     * @throws \LogicException konektor porušuje pravidla odkazů — se jménem
+     *         mapy a nejvýš {@see REFERENCE_VIOLATIONS_SHOWN} porušeními
+     */
+    private function checkReferences(MapDefinition $definition, SourceValue $value, ?PlanArea $area, array $allMaps): void
+    {
+        $violations = SourceReferenceRules::violations($value, $area, $this->targets->tables(), $allMaps, $this->plan);
+        if ($violations === []) {
+            return;
+        }
+        $more = count($violations) - self::REFERENCE_VIOLATIONS_SHOWN;
+        throw new \LogicException(
+            "Map '{$definition->id}': " . implode('; ', array_slice($violations, 0, self::REFERENCE_VIOLATIONS_SHOWN))
+            . ($more > 0 ? " (+{$more} more)" : ''),
+        );
     }
 
     /**
