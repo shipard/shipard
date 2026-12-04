@@ -233,7 +233,7 @@ class PersonsAreaTest extends ImportMapsTestCase
         $modes = $this->areaModes();
         $areas = new AreaStore($this->db);
         $this->assertSame(
-            ['setup' => 'undecided', 'chart' => 'locked', 'codebooks' => 'locked', 'persons' => 'locked', 'items' => 'locked'],
+            ['setup' => 'undecided', 'chart' => 'locked', 'codebooks' => 'locked', 'persons' => 'locked', 'items' => 'locked', 'docsPrep' => 'locked'],
             $this->stepStates(),
         );
         $modes->change(self::FY, AreaMode::Manual, self::USER);
@@ -245,7 +245,7 @@ class PersonsAreaTest extends ImportMapsTestCase
         $modes->change(self::ACC, AreaMode::Manual, self::USER);
         $areas->setLocked(self::ACC, true, self::USER);
         $this->assertSame(
-            ['setup' => 'done', 'chart' => 'done', 'codebooks' => 'undecided', 'persons' => 'undecided', 'items' => 'done'],
+            ['setup' => 'done', 'chart' => 'done', 'codebooks' => 'undecided', 'persons' => 'undecided', 'items' => 'done', 'docsPrep' => 'locked'],
             $this->stepStates(),
         );
         $this->assertSame(['Číselníky', self::BA], [$this->planStatus()->focus()?->stepName, $this->planStatus()->focus()?->areaId]);

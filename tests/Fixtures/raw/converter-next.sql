@@ -45,6 +45,17 @@
 --                   {p}I4  účetní položka s účtem 518{p}, v roce 2024
 --                   {p}I5  používaná jen v roce 2022
 --                   {p}I6  nikdy nepoužitá; kód má stejný jako {p}I1
+-- Číselné řady (na dokladech přes `docs.series`); druh dokladu zdroje
+-- `FV` = faktura vydaná, `FP` = faktura přijatá, ostatní Nový Shipard nemá:
+--                   {p}N1  faktury vydané, kód {p}fv — od roku 2022
+--                   {p}N2  druhá řada faktur vydaných, kód v čísle 2 —
+--                          používaná v roce 2024
+--                   {p}N3  faktury přijaté, kód {p}fp — v roce 2023
+--                   {p}N4  zrušená řada — jen v roce 2022
+--                   {p}N5  příjemky (typ, který Nový Shipard nemá) —
+--                          používaná v roce 2024, řadu nejde založit
+--                   {p}N6  výdejky (typ, který Nový Shipard nemá) — nikdy
+--                          nepoužitá
 DROP TABLE IF EXISTS `fiscal_years`;
 CREATE TABLE `fiscal_years` (
     `id` int NOT NULL,
@@ -156,18 +167,37 @@ CREATE TABLE `docs` (
     `bank_account` int NULL,
     `amount` decimal(12,2) NOT NULL DEFAULT 0,
     `partner` int NULL,
+    `series` int NULL,
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 INSERT INTO `docs` VALUES
-    (1,'2022-03-10',1,1,1000.00,4),
-    (2,'2022-06-20',3,3,200.00,4),
-    (3,'2022-11-05',3,1,300.50,NULL),
-    (4,'2023-02-14',1,1,1500.00,2),
-    (5,'2023-05-02',2,2,250.00,3),
-    (6,'2023-09-30',2,1,750.00,2),
-    (7,'2024-01-15',1,2,4000.00,6),
-    (8,'2024-04-01',2,1,125.25,2),
-    (9,'2024-06-10',5,1,990.00,3);
+    (1,'2022-03-10',1,1,1000.00,4,1),
+    (2,'2022-06-20',3,3,200.00,4,4),
+    (3,'2022-11-05',3,1,300.50,NULL,4),
+    (4,'2023-02-14',1,1,1500.00,2,1),
+    (5,'2023-05-02',2,2,250.00,3,3),
+    (6,'2023-09-30',2,1,750.00,2,1),
+    (7,'2024-01-15',1,2,4000.00,6,5),
+    (8,'2024-04-01',2,1,125.25,2,2),
+    (9,'2024-06-10',5,1,990.00,3,1);
+
+DROP TABLE IF EXISTS `number_series`;
+CREATE TABLE `number_series` (
+    `id` int NOT NULL,
+    `ident` varchar(20) NOT NULL,
+    `code` varchar(30) NOT NULL,
+    `name` varchar(80) NOT NULL,
+    `doc_kind` varchar(10) NOT NULL,
+    `number_code` varchar(10) NULL,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO `number_series` VALUES
+    (1,'{p}N1','{p}fv','Faktury vydané','FV',NULL),
+    (2,'{p}N2','{p}fv-2','Faktury vydané zahraničí','FV','2'),
+    (3,'{p}N3','{p}fp','Faktury přijaté','FP',NULL),
+    (4,'{p}N4','{p}old','Zrušená řada','FV','9'),
+    (5,'{p}N5','{p}wh','Skladové příjemky','PRIJ',NULL),
+    (6,'{p}N6','{p}wh-old','Staré výdejky','VYD',NULL);
 
 DROP TABLE IF EXISTS `accounts`;
 CREATE TABLE `accounts` (

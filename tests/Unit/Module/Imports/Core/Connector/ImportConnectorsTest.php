@@ -137,6 +137,7 @@ class ImportConnectorsTest extends TestCase
             'economy_accounting_accounts' => $this->table('economy/accounting', 'economy_accounting_accounts'),
             'economy_items_kinds' => $this->table('economy/items', 'economy_items_kinds'),
             'economy_items' => $this->table('economy/items', 'economy_items'),
+            'docs_core_number_series' => $this->table('docs/core', 'docs_core_number_series'),
         ], ConversionPlan::fromConfig(null)));
     }
 

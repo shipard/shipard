@@ -27,7 +27,7 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
  * testy. Čte databázi z `tests/Fixtures/raw/converter.sql`: fiskální roky,
  * vlastní firmu a osoby s adresami a bankovními účty, registrace DPH,
  * střediska, bankovní účty a doklady, které je používají, účty a deník,
- * typy položek a položky s jejich použitím na dokladech.
+ * typy položek a položky s jejich použitím na dokladech a číselné řady.
  *
  * Mapy:
  * - `fiscalYears` — fiskální roky s měsíci jako závislými záznamy
@@ -61,7 +61,12 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
  *   ostatní „nepoužito“, bez kandidáta „stejný kód“. Druh posílá odkazem na
  *   položku mapy druhů, jednotku odkazem `@system_code:…` a účet účetní
  *   položky odkazem na položku mapy účtů; typ položky neposílá — určuje ho
- *   druh. Klíč je `ident` zdroje, kód může mít dvě položky stejný.
+ *   druh. Klíč je `ident` zdroje, kód může mít dvě položky stejný,
+ * - `numberSeries` — číselné řady dokladů (#185 D110): klíč je `ident` řady
+ *   ve zdroji, kód řady v cíli jde z hodnot. „Použitá“ je řada s dokladem
+ *   v převáděném období; kandidát „stejný kód“ je kód řady. Řadu druhu
+ *   dokladu, který Nový Shipard nemá, konektor založit neumí
+ *   (`createBlocked`).
  *
  * Nabízí i přenosy snímku ({@see TransportOffering}, #185 D51).
  *
@@ -167,6 +172,10 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
     public const MAP_ACCOUNTS = 'accounts';
     public const MAP_ITEM_KINDS = 'itemKinds';
     public const MAP_ITEMS = 'items';
+    public const MAP_NUMBER_SERIES = 'numberSeries';
+    /** Druh dokladu zdroje → typ dokladu Nového Shipardu. */
+    public const SERIES_DOC_TYPES = ['FV' => 'invno', 'FP' => 'invni'];
+    public const SERIES_TYPE_UNKNOWN = 'Typ dokladu řady Nový Shipard nemá.';
 
     public function fiscalYears(RawSnapshotReader $raw): array
     {
@@ -283,6 +292,16 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
                 canCreate: true,
                 proposeCreate: true,
             ),
+            new MapDefinition(
+                id: self::MAP_NUMBER_SERIES,
+                name: 'Number series',
+                targetTable: 'docs_core_number_series',
+                names: ['cs' => 'Číselné řady', 'en' => 'Number series'],
+                order: 80,
+                defaultPolicy: MapPolicy::Block,
+                canCreate: true,
+                proposeCreate: true,
+            ),
         ];
     }
 
@@ -340,6 +359,10 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
         }
         if ($mapId === self::MAP_ITEMS) {
             yield from $this->itemValues($raw, $period);
+            return;
+        }
+        if ($mapId === self::MAP_NUMBER_SERIES) {
+            yield from $this->numberSeriesValues($raw, $period);
             return;
         }
         // Bankovní účet nese navíc měnu, IBAN a číslo účtu v účetnictví; střediska ty sloupce nemají.
@@ -729,6 +752,57 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
                     lastUseTotal: self::date($row['last_use_total']),
                 ),
                 createValues: $createValues,
+            );
+        }
+    }
+
+    /**
+     * Číselné řady dokladů (#185 D110). Klíč je `ident` řady ve zdroji, kód
+     * řady v cíli nese `code`; vzorec čísla má `%C` jen u řady s kódem
+     * v čísle. Řada druhu dokladu, který Nový Shipard nemá, je blokovaná.
+     *
+     * @return iterable<SourceValue>
+     */
+    private function numberSeriesValues(RawSnapshotReader $raw, ImportPeriod $period): iterable
+    {
+        $from = $period->fromOrMin();
+        $to = $period->to;
+        $rows = $raw->connection()->query(
+            'SELECT s.[ident], s.[code], s.[name], s.[doc_kind], s.[number_code],'
+            . ' COUNT(d.[id]) AS [count_total],'
+            . ' COALESCE(SUM(d.[doc_date] BETWEEN %s AND %s), 0) AS [count_period],'
+            . ' MIN(IF(d.[doc_date] BETWEEN %s AND %s, d.[doc_date], NULL)) AS [first_use],'
+            . ' MAX(IF(d.[doc_date] BETWEEN %s AND %s, d.[doc_date], NULL)) AS [last_use],'
+            . ' MAX(d.[doc_date]) AS [last_use_total]'
+            . ' FROM [number_series] s LEFT JOIN [docs] d ON d.[series] = s.[id]'
+            . ' GROUP BY s.[id], s.[ident], s.[code], s.[name], s.[doc_kind], s.[number_code] ORDER BY s.[ident]',
+            $from, $to, $from, $to, $from, $to,
+        )->fetchAll();
+        foreach ($rows as $row) {
+            $ident = (string) $row['ident'];
+            $code = (string) $row['code'];
+            $docType = self::SERIES_DOC_TYPES[(string) $row['doc_kind']] ?? null;
+            $numberCode = $row['number_code'] === null ? null : (string) $row['number_code'];
+            yield new SourceValue(
+                key: $ident,
+                label: $code . ' — ' . (string) $row['name'],
+                stats: new SourceStats(
+                    count: (int) $row['count_period'],
+                    countTotal: (int) $row['count_total'],
+                    firstUse: self::date($row['first_use']),
+                    lastUse: self::date($row['last_use']),
+                    lastUseTotal: self::date($row['last_use_total']),
+                ),
+                sameCodeCandidate: $code,
+                createValues: $docType === null ? null : [
+                    'code' => $code,
+                    'doc_type' => $docType,
+                    'name' => (string) $row['name'],
+                    'doc_number_code' => $numberCode,
+                    'doc_number_pattern' => $numberCode === null ? '%D%y%4' : '%D%y%C%4',
+                    'reset_scope' => 'fiscal_year',
+                ],
+                createBlocked: $docType === null ? self::SERIES_TYPE_UNKNOWN : null,
             );
         }
     }

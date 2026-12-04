@@ -194,9 +194,9 @@ class ConversionPageTest extends ImportMapsTestCase
         $this->assertArrayNotHasKey('refreshSeconds', array_filter($page, static fn (mixed $value): bool => $value !== null));
 
         $cards = self::cards($page);
-        $this->assertSame(['setup', 'chart', 'codebooks', 'persons', 'items'], array_keys($cards));
+        $this->assertSame(['setup', 'chart', 'codebooks', 'persons', 'items', 'docsPrep'], array_keys($cards));
         $this->assertSame(
-            ['1 · Úvodní nastavení', '2 · Účetní rozvrh', '3 · Číselníky', '4 · Osoby', '5 · Položky'],
+            ['1 · Úvodní nastavení', '2 · Účetní rozvrh', '3 · Číselníky', '4 · Osoby', '5 · Položky', '6 · Příprava dokladů'],
             array_column($page['cards'], 'title'),
         );
         $this->assertSame('Není zvolený první převáděný rok — Úvodní nastavení', $cards['setup']['subtitle']);
@@ -309,7 +309,7 @@ class ConversionPageTest extends ImportMapsTestCase
         $page = $this->build();
         $this->assertSame(['success', 'Plán převodu je hotový'], [$page['notices'][0]['tone'], $page['notices'][0]['title']]);
         $this->assertSame('openSource', $page['actions'][0]['id']);
-        $this->assertSame(['success', 'success', 'success', 'success', 'success'], array_column($page['cards'], 'tone'));
+        $this->assertSame(['success', 'success', 'success', 'success', 'success', 'success'], array_column($page['cards'], 'tone'));
         foreach ($page['cards'] as $card) {
             $this->assertEmpty($card['action'] ?? null);
             $this->assertEmpty($card['open'] ?? false);
@@ -551,7 +551,7 @@ class ConversionPageTest extends ImportMapsTestCase
         $page = $this->build(connectors: new ImportConnectors());
         $this->assertSame(['warning', 'Další krok: zapnout konektor'], [$page['notices'][0]['tone'], $page['notices'][0]['title']]);
         $this->assertStringContainsString('testSystem', $page['notices'][0]['text']);
-        $this->assertCount(5, $page['cards']);
+        $this->assertCount(6, $page['cards']);
 
         // Bez aktivního snímku a bez napojení: snímek načte jen správce serveru.
         $this->db->updateWhere(RawRegistry::SNAPSHOTS, ['state' => 'dropped'], '[id] = %i', $snapshotId);
@@ -562,7 +562,7 @@ class ConversionPageTest extends ImportMapsTestCase
             $this->assertSame($this->code->code(), $page['subtitle'], 'bez snímku jen kód zdroje');
             $this->assertSame('openSource', $page['actions'][0]['id']);
             // Karty drží i bez snímku — a jejich těla také.
-            $this->assertCount(5, $page['cards']);
+            $this->assertCount(6, $page['cards']);
             $this->assertNotSame([], $this->items('setup'));
         } finally {
             $this->db->updateWhere(RawRegistry::SNAPSHOTS, ['state' => 'active'], '[id] = %i', $snapshotId);

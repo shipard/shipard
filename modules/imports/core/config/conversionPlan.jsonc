@@ -354,6 +354,41 @@
                     "requiresModules": ["economy.items"]
                 }
             ]
+        },
+        {
+            // Příprava dokladů (#185 D109) — po Číselnících a Osobách: co
+            // doklady potřebují mít připravené, než se začnou převádět.
+            "id": "docsPrep",
+            "order": 60,
+            "name": "Document preparation", "name:cs": "Příprava dokladů", "name:en": "Document preparation",
+            "requires": ["codebooks", "persons"],
+            "areas": [
+                {
+                    // Číselné řady (D110). Ze zdroje = řady starého systému,
+                    // číslování pokračuje; výchozí Shipardu = výchozí řada
+                    // každého typu dokladu a řady zdroje zmapované na ně,
+                    // vlastní řada jde založit navíc (D91). Řady vázané na
+                    // pokladnu přijdou s oblastí pokladen.
+                    "id": "numberSeries",
+                    "name": "Number series", "name:cs": "Číselné řady", "name:en": "Number series",
+                    "table": "docs_core_number_series",
+                    "standard": "numberSeries",
+                    "preview": {
+                        "kind": "table",
+                        "viewer": "docs.core.numberSeries",
+                        "columns": [
+                            { "column": "code" },
+                            { "column": "name" },
+                            { "column": "doc_type" },
+                            { "column": "doc_number_pattern" },
+                            { "column": "doc_number_code" },
+                            { "column": "reset_scope" },
+                            { "origin": true }
+                        ]
+                    },
+                    "requiresModules": ["docs.core"]
+                }
+            ]
         }
     ]
 }

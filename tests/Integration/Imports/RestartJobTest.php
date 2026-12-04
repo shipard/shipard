@@ -512,7 +512,7 @@ class RestartJobTest extends ImportMapsTestCase
             // způsobem rozchází, ostatní převedené účty zůstávají vlastními záznamy.
             $modes = new AreaModes($this->db, $this->dsConfig, $this->connectors(), $this->targets(), $plan, $fills);
             $reset = (new AreaReset($this->db, $plan, $modes))->reset(self::ACC, self::USER);
-            $this->assertSame([self::ACC, self::BA, self::CC, self::AREA_PERSONS, self::AREA_UNITS, self::AREA_ITEM_KINDS, self::AREA_ITEMS], array_map(static fn ($area): string => $area->id, $reset));
+            $this->assertSame([self::ACC, self::BA, self::CC, self::AREA_PERSONS, self::AREA_UNITS, self::AREA_ITEM_KINDS, self::AREA_ITEMS, self::AREA_NUMBER_SERIES], array_map(static fn ($area): string => $area->id, $reset));
             $modes->change(self::ACC, AreaMode::Standard, self::USER);
             $status = $this->converter($fills)->status($this->sourceRow($this->code));
             $this->assertSame([AreaState::Mismatch, 1], [$status->area(self::ACC)?->state, $status->area(self::ACC)?->lineageRows]);
