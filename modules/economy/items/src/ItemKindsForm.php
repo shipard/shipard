@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Economy\Items;
 
 use Shipard\Core\Form\FormDefinition;
+use Shipard\Core\Form\RecalculateResult;
 use Shipard\Core\Form\TableForm;
 
 class ItemKindsForm extends TableForm
@@ -16,7 +17,10 @@ class ItemKindsForm extends TableForm
         $basic = $this->tab('basic', 'Základní údaje')
             ->section()
                 ->col()
-                    ->input('name', required: true)
+                    // Kód nového druhu se navrhuje z názvu (recalculate).
+                    ->input('name', required: true, triggers: $isNew ? 'reload' : null)
+                    // Systémový druh má kód pevný — rovný systémovému kódu.
+                    ->input('code', readOnly: $hasSystemCode)
                     ->select('item_type',
                         options: $this->resolveItemTypeOptions(),
                         required: true,
@@ -33,6 +37,25 @@ class ItemKindsForm extends TableForm
             titleNew: 'Nový druh položky',
             tabs: [$basic, $this->attachmentsTab()],
         );
+    }
+
+    /**
+     * Nový druh dostane návrh kódu, jakmile má název (#185 D105) — dokud
+     * je kód prázdný. Vyplněný kód se nepřepisuje; prázdný při uložení
+     * doplní `ItemKindDocument`.
+     */
+    public function recalculate(string $changedColumn, array $data): RecalculateResult
+    {
+        $isNew = empty($data['id']);
+        if ($isNew && $changedColumn === 'name'
+            && trim((string) ($data['code'] ?? '')) === ''
+            && trim((string) ($data['name'] ?? '')) !== ''
+            && $this->db !== null
+        ) {
+            $data['code'] = (new ItemKindCodeGenerator($this->db->getDibiConnection()))
+                ->generate(['id' => null] + $data);
+        }
+        return new RecalculateResult($this->buildFormDefinition($data, $isNew), $data);
     }
 
     /**

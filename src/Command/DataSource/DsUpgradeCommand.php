@@ -57,6 +57,7 @@ use Shipard\Module\Economy\Assets\Posting\AssetPostingSeries;
 use Shipard\Module\Economy\Assets\Posting\AssetPostingSeriesProvisioner;
 use Shipard\Module\Economy\Codebooks\FiscalYearsProvisioner;
 use Shipard\Module\Economy\Codebooks\VatRegistrationCodeBackfill;
+use Shipard\Module\Economy\Items\ItemKindCodeBackfill;
 use Shipard\Module\Economy\Items\ItemKindsProvisioner;
 use Shipard\Module\Economy\Vat\Accounting\VatReturnAccountingService;
 use Shipard\Module\Economy\Vat\ReportPeriodsProvisioner;
@@ -547,7 +548,8 @@ class DsUpgradeCommand extends Command
             $this->provisionMailRouter($resolvedModules, $dsConfig, $dsConnection, $output);
         }
 
-        // Kód číselných řad dokladů a registrací DPH (#166 D16, D17) —
+        // Kód číselných řad dokladů, registrací DPH (#166 D16, D17) a druhů
+        // položek (#185 D105) —
         // BEZPODMÍNEČNĚ, i pod skipProvisioning, a až po provisionerech řad:
         // přirozený klíč je infrastruktura jako vázané řady. Doplní ho řádkům
         // z doby před zavedením sloupce a řádkům z importu přes generické
@@ -1570,6 +1572,9 @@ class DsUpgradeCommand extends Command
         }
         if ($this->isModuleActive($resolvedModules, 'economy.codebooks')) {
             $filled['VAT registration codes'] = (new VatRegistrationCodeBackfill($db))->run();
+        }
+        if ($this->isModuleActive($resolvedModules, 'economy.items')) {
+            $filled['item kind codes'] = (new ItemKindCodeBackfill($db))->run();
         }
         foreach ($filled as $label => $count) {
             if ($count > 0) {

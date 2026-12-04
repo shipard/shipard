@@ -6,6 +6,18 @@
 
     "displayPattern": "{name}",
 
+    // Přirozený klíč záznamu (#185 D105) — kód druhu, viz economy_items_kinds.md.
+    "exchangeKey": "code",
+
+    "columnGroups": [
+        {
+            "id": "identity",
+            "name": "Identity",
+            "name:cs": "Identifikace",
+            "name:en": "Identity"
+        }
+    ],
+
     "docStates": {
         "stateColumn": "docState",
         "mainColumn": "docStateMain",
@@ -27,7 +39,21 @@
             "name:en": "Name",
             "type": "varchar",
             "length": 100,
-            "nullable": false
+            "nullable": false,
+            "group": "identity"
+        },
+        {
+            // Kód druhu — přirozený klíč (#185 D105). Nullable jen kvůli
+            // pořadí `ds-upgrade` (sloupec vzniká dřív, než ho doplnění
+            // naplní); povinnost a tvar hlídá `ItemKindDocument`.
+            "id": "code",
+            "name": "Code",
+            "name:cs": "Kód",
+            "name:en": "Code",
+            "type": "varchar",
+            "length": 25,
+            "nullable": true,
+            "group": "identity"
         },
         {
             "id": "item_type",
@@ -84,6 +110,13 @@
     ],
 
     "indexes": [
+        {
+            "id": "unq_code",
+            "type": "unique",
+            "columns": [
+                {"column": "code"}
+            ]
+        },
         {
             "id": "unq_system_code",
             "type": "unique",

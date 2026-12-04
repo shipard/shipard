@@ -11,10 +11,34 @@ patří do právě jednoho systémového **typu** (`item_type`).
 | Sloupec | Typ | Popis |
 |---|---|---|
 | `name` | varchar(100), NOT NULL | Název druhu (např. "Konzultace IT") |
+| `code` | varchar(25), UNIQUE | Kód druhu — přirozený klíč záznamu (`exchangeKey`), viz níže |
 | `item_type` | enumInt, default 3 | Typ — viz [`economy.items.itemTypes`](../config/itemTypes.jsonc): 0 Služba, 1 Zásoba, 2 Účetní, 3 Ostatní |
 | `valid_from` | date | Platnost od |
 | `valid_to` | date | Platnost do |
 | `system_code` | varchar(25), UNIQUE | NULL = uživatelský druh; NOT NULL = systémový (provisioner) |
+
+## Kód druhu
+
+`code` je přirozený klíč druhu (#185 D105): podle něj na druh odkazují
+mapy převodu a reference `"@kód"`. Tvar hlídá `RecordCode` (písmena bez
+diakritiky, číslice, tečka, pomlčka, podtržítko), nejvýš 25 znaků, unikátní
+bez ohledu na velikost písmen — i proti druhům v koši. Sloupec je
+`nullable` jen kvůli pořadí `ds-upgrade`; povinnost drží `ItemKindDocument`.
+
+Kód přiděluje `ItemKindCodeGenerator` — jedno pravidlo pro formulář,
+dokument i doplnění:
+
+- **systémový druh** má kód pevný, rovný `system_code`; dokument jiný kód
+  odmítne a formulář ho ukazuje jen ke čtení,
+- **ostatní druhy** dostanou kód z názvu: bez diakritiky, malými písmeny,
+  ostatní znaky jako pomlčka (`Konzultace IT` → `konzultace-it`); obsazený
+  kód dostane příponu (`-2`, `-3`, …), název bez použitelného znaku dá
+  `kind`. Obsazený je i systémový kód jiného druhu.
+
+Formulář kód nového druhu navrhne, jakmile má název; prázdný kód při
+uložení doplní dokument. Vyplněný kód se sám nepřepisuje a vymazat nejde.
+Druhům bez kódu (z doby před sloupcem, založeným mimo `Document`) ho při
+každém `ds-upgrade` doplní `ItemKindCodeBackfill` — živé druhy před košem.
 
 ## Pravidlo: změna `item_type`
 
@@ -35,7 +59,10 @@ omezení obešel přímým API voláním.
 ## Systémové druhy
 
 Provisioner při `ds-upgrade` zajistí 4 systémové druhy — jeden per
-`item_type`:
+`item_type`, s kódem rovným `system_code`. Druh seedu bere jako existující,
+když ho drží řádek se stejným `system_code` **nebo se stejným kódem**
+(v jakémkoli stavu) — kód může držet druh převzatý převodem a druhý řádek
+s týmž kódem unikátní index nedovolí:
 
 | `system_code` | Název (cs) | `item_type` |
 |---|---|---|
@@ -52,6 +79,7 @@ k položkám daného typu.
 
 | Index | Typ | Sloupce |
 |---|---|---|
+| `unq_code` | unique | `code` |
 | `unq_system_code` | unique | `system_code` |
 | `idx_item_type` | index | `item_type` |
 | `idx_doc_state` | index | `docStateMain` ASC, `name` ASC |

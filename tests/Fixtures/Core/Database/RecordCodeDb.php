@@ -56,6 +56,15 @@ trait RecordCodeDb
                 }
                 return null;
             }
+            if (str_contains($sql, 'WHERE [system_code] = %s')) {
+                // Systémový záznam, kterému kód patří jako systémový kód.
+                foreach ($store['rows'] as $row) {
+                    if ((int) $row['id'] !== (int) $args[2] && (string) ($row['system_code'] ?? '') === (string) $args[1]) {
+                        return new Row(['id' => $row['id'], 'name' => $row['name'] ?? '']);
+                    }
+                }
+                return null;
+            }
             if (str_contains($sql, 'SELECT * FROM')) {
                 foreach ($store['rows'] as $row) {
                     if ((int) $row['id'] === (int) $args[1]) {
@@ -85,6 +94,16 @@ trait RecordCodeDb
                 usort($rows, static fn(array $a, array $b): int => [(int) ($a['docState'] ?? 40) === (int) $args[1], (int) $a['id']]
                     <=> [(int) ($b['docState'] ?? 40) === (int) $args[1], (int) $b['id']]);
                 return array_map(static fn(array $row): Row => new Row($row + ['docState' => 40]), $rows);
+            }
+            if (str_contains($sql, 'SELECT [system_code]')) {
+                // Systémové kódy ostatních řádků.
+                $out = [];
+                foreach ($store['rows'] as $row) {
+                    if ((string) ($row['system_code'] ?? '') !== '' && (int) $row['id'] !== (int) $args[1]) {
+                        $out[] = new Row(['system_code' => $row['system_code']]);
+                    }
+                }
+                return $out;
             }
             // Obsazené kódy ostatních řádků.
             $out = [];

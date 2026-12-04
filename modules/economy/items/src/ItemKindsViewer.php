@@ -13,7 +13,7 @@ class ItemKindsViewer extends TableViewer
 
     public function selectRows(?string $search, array $filters, int $pageNumber): array
     {
-        $sql = 'SELECT `id`, `name`, `item_type`, `system_code`, `valid_from`, `valid_to`,'
+        $sql = 'SELECT `id`, `name`, `code`, `item_type`, `system_code`, `valid_from`, `valid_to`,'
             . ' `docState`, `docStateMain`'
             . ' FROM `' . $this->table . '`';
 
@@ -37,7 +37,7 @@ class ItemKindsViewer extends TableViewer
 
         if ($search !== null && $search !== '') {
             [$searchSql, $searchParams] = $this->buildSearchCondition(
-                ['name', 'system_code'],
+                ['name', 'code', 'system_code'],
                 $search,
             );
             if ($searchSql !== '') {
@@ -71,6 +71,9 @@ class ItemKindsViewer extends TableViewer
         ];
 
         $t2 = [];
+        if (!empty($rowData['code'])) {
+            $t2[] = ['text' => (string) $rowData['code']];
+        }
         if (!empty($rowData['system_code'])) {
             $t2[] = ['text' => $this->sharedText('statusSystem', 'system'), 'class' => 'muted'];
         }
@@ -89,6 +92,7 @@ class ItemKindsViewer extends TableViewer
         $recordId = (int) $record['id'];
 
         $items = [];
+        $this->addItem($items, $this->columnLabel('code', 'Code'), (string) ($record['code'] ?? ''));
         $this->addItem($items, $this->columnLabel('item_type', 'Item type'), $this->resolveItemTypeLabel((int) ($record['item_type'] ?? 3)));
         $this->addItem($items, $this->columnLabel('valid_from', 'Valid from'), $this->formatDate($record['valid_from'] ?? null));
         $this->addItem($items, $this->columnLabel('valid_to', 'Valid to'), $this->formatDate($record['valid_to'] ?? null));

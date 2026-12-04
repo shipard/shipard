@@ -10,6 +10,13 @@ use Shipard\Core\Utils\JsoncParser;
 /**
  * Idempotentní seed systémových druhů položek do tabulky `economy_items_kinds`.
  * Stejný pattern jako `UnitsProvisioner` — `system_code` je marker systémového záznamu.
+ *
+ * Systémový druh vzniká i s kódem (přirozený klíč, #185 D105) rovným
+ * systémovému kódu. Druh seedu se bere jako existující, když ho v tabulce
+ * drží řádek se stejným `system_code` **nebo se stejným kódem** — v jakémkoli
+ * stavu. Kód může držet druh převzatý převodem (typ zdroje `service`
+ * založený ze zdroje): druhý řádek s týmž kódem unikátní index nedovolí
+ * a existující řádek provisioner nemění.
  */
 class ItemKindsProvisioner
 {
@@ -38,7 +45,8 @@ class ItemKindsProvisioner
 
             $code = (string) $entry['system_code'];
             $row = $this->db->fetchRow(
-                'SELECT id FROM economy_items_kinds WHERE system_code = %s',
+                'SELECT id FROM economy_items_kinds WHERE system_code = %s OR code = %s LIMIT 1',
+                $code,
                 $code,
             );
             if ($row !== null) {
@@ -50,6 +58,7 @@ class ItemKindsProvisioner
                 'name'         => (string) ($entry['name:cs'] ?? $entry['name'] ?? $code),
                 'item_type'    => (int) ($entry['item_type'] ?? 3),
                 'system_code'  => $code,
+                'code'         => $code,
                 'docState'     => 40,
                 'docStateMain' => 3,
             ]);
