@@ -259,10 +259,11 @@ přirozený klíč** (#166 D8):
 
 - `exchangeKey` — jeden sloupec. Složené klíče se nezavádějí; tabulka,
   jejíž záznam jeden sloupec neurčí, dostane vlastní kód. Tak ho dostaly
-  číselná řada dokladů a registrace DPH (#166 D16, D17): sloupec `code`
+  číselná řada dokladů a registrace DPH (#166 D16, D17) a druh položky
+  (#185 D105): sloupec `code`
   s unikátním indexem, tvar podle `Shipard\Core\Database\RecordCode`,
   hodnota z generátoru tabulky (`NumberSeriesCodeGenerator`,
-  `VatRegistrationCodeGenerator`). Sloupec je `nullable` jen kvůli pořadí
+  `VatRegistrationCodeGenerator`, `ItemKindCodeGenerator`). Sloupec je `nullable` jen kvůli pořadí
   `ds-upgrade` — sloupec a index vzniknou dřív, než se kód stávajícím
   řádkům doplní (`RecordCodeBackfill`), a unikátní index víc `NULL` snese;
   povinnost hlídá Document třída.
@@ -272,6 +273,15 @@ přirozený klíč** (#166 D8):
 - `exchangeLookupColumns` — sloupce, přes které smí hledat jmenovaná
   reference. `exchangeKey` je povolený vždy a do seznamu se neuvádí. Seznam
   jde deklarovat i bez `exchangeKey`.
+
+Hledání bez přirozeného klíče mají měrné jednotky (#185 D105): na jednotku
+jde odkázat systémovým kódem (`"@system_code:pcs"`), holá reference `"@…"`
+ale u ní neexistuje — uživatelská jednotka systémový kód nemá:
+
+```jsonc
+// core_units — bez exchangeKey
+"exchangeLookupColumns": ["system_code"]
+```
 
 Hledá přes ně jediný obecný resolver (`ReferenceResolver`, gramatika hodnoty
 v `docs/exchange-format.md` § 8). Žádná jiná mapa přirozených klíčů v kódu
@@ -918,7 +928,8 @@ významem už před kontraktem a test je má jako vyjmenované výjimky:
 Nová tabulka mezi výjimky nepatří.
 
 Tabulky s původem: `docs_core_heads`, `base_persons_persons`,
-`base_persons_addresses`, `base_persons_bank_accounts`, `economy_items`, `core_mail_sent_messages`,
+`base_persons_addresses`, `base_persons_bank_accounts`, `economy_items`,
+`economy_items_kinds`, `core_mail_sent_messages`,
 `economy_codebooks_fiscal_years`, `economy_codebooks_fiscal_months`,
 `economy_codebooks_cost_centers`, `economy_codebooks_bank_accounts`,
 `economy_codebooks_vat_registrations`, `economy_accounting_accounts`. Doklady

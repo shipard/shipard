@@ -16,6 +16,8 @@ patří do právě jednoho systémového **typu** (`item_type`).
 | `valid_from` | date | Platnost od |
 | `valid_to` | date | Platnost do |
 | `system_code` | varchar(25), UNIQUE | NULL = uživatelský druh; NOT NULL = systémový (provisioner) |
+| `source_kind` | enumString(40), systémový | Původ záznamu — druh zdroje (`import.<druh zdroje>`), viz níže |
+| `source_ref` | varchar(60), systémový | Původ záznamu — klíč ve zdroji |
 
 ## Kód druhu
 
@@ -39,6 +41,14 @@ Formulář kód nového druhu navrhne, jakmile má název; prázdný kód při
 uložení doplní dokument. Vyplněný kód se sám nepřepisuje a vymazat nejde.
 Druhům bez kódu (z doby před sloupcem, založeným mimo `Document`) ho při
 každém `ds-upgrade` doplní `ItemKindCodeBackfill` — živé druhy před košem.
+
+## Původ záznamu
+
+Dvojice `source_kind` + `source_ref` podle kontraktu původu
+(`docs/table-definitions.md` § 9, #185 D70): druh založený převodem
+z jiného systému nese `import.<druh zdroje>` a klíč typu položky ve zdroji.
+Druh bez původu patří lidem — systémové druhy z provisioneru i druhy
+založené ručně původ nemají.
 
 ## Pravidlo: změna `item_type`
 
@@ -81,6 +91,7 @@ k položkám daného typu.
 |---|---|---|
 | `unq_code` | unique | `code` |
 | `unq_system_code` | unique | `system_code` |
+| `idx_source` | index | `source_kind`, `source_ref` |
 | `idx_item_type` | index | `item_type` |
 | `idx_doc_state` | index | `docStateMain` ASC, `name` ASC |
 | `ft_name` | fulltext | `name` |

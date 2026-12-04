@@ -156,6 +156,29 @@ class ReferenceResolverTest extends TestCase
         );
     }
 
+    /**
+     * Tabulka bez přirozeného klíče smí deklarovat hledání podle sloupce
+     * (#185 D105) — měrné jednotky se odkazují systémovým kódem.
+     */
+    public function testNamedColumnWorksWithoutNaturalKey(): void
+    {
+        $units = TableDefinition::fromArray(\Shipard\Core\Utils\JsoncParser::parseFile(
+            dirname(__DIR__, 6) . '/modules/core/units/tables/core_units.jsonc',
+        ));
+        $this->assertNull($units->exchangeKey);
+        $this->assertSame(['system_code'], $units->exchangeLookupColumns);
+
+        $resolver = new ReferenceResolver($this->db(
+            ['pcs' => [7]],
+            'SELECT [id] FROM [core_units] WHERE [system_code] = %s AND [docState] <> 90 ORDER BY [id]',
+        ), ['core_units' => $units]);
+
+        $this->assertSame(7, $resolver->resolve('core_units', '@system_code:pcs'));
+        $this->assertFails(ReferenceException::NOT_FOUND, fn() => $resolver->resolve('core_units', '@system_code:box'));
+        // Holá reference klíč potřebuje — jednotka ho nemá.
+        $this->assertFails(ReferenceException::NO_KEY, fn() => $resolver->resolve('core_units', '@pcs'));
+    }
+
     public function testUndeclaredColumnBeforeColonIsPartOfTheKey(): void
     {
         $resolver = new ReferenceResolver($this->db(

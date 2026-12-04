@@ -41,6 +41,13 @@ záznam zarchivoval). Hodnota `system_code` je v UI readOnly.
 
 `NULL` = uživatelská jednotka — provisioner se jí nedotýká.
 
+Podle systémového kódu jde jednotku **odkázat odjinud** — tabulka ho
+deklaruje v `exchangeLookupColumns`, takže reference `"@system_code:pcs"`
+najde kus (`ReferenceResolver`; převod z jiného systému tak posílá
+jednotku položky, #185 D102, D105). Přirozený klíč (`exchangeKey`)
+jednotka nemá: uživatelská jednotka systémový kód nenese a jiný sloupec ji
+jednoznačně neurčí.
+
 ## Význam `coefficient` a `is_base`
 
 Sloupec `coefficient` udává, kolik **základních** jednotek téže

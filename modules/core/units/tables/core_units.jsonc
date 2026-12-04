@@ -6,6 +6,10 @@
 
     "displayPattern": "{name} ({shortcut})",
 
+    // Hledání jmenovanou referencí `"@system_code:pcs"` (#185 D102, D105).
+    // Přirozený klíč jednotka nemá — uživatelská jednotka systémový kód nenese.
+    "exchangeLookupColumns": ["system_code"],
+
     "docStates": {
         "stateColumn": "docState",
         "mainColumn": "docStateMain",

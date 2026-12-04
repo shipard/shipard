@@ -15,6 +15,12 @@
             "name": "Identity",
             "name:cs": "Identifikace",
             "name:en": "Identity"
+        },
+        {
+            "id": "lineage",
+            "name": "Lineage",
+            "name:cs": "Původ záznamu",
+            "name:en": "Lineage"
         }
     ],
 
@@ -89,6 +95,33 @@
             "length": 25,
             "nullable": true
         },
+
+        // --- lineage (původ záznamu, #185 D70, D105) ---
+
+        {
+            "id": "source_kind",
+            "name": "Source kind",
+            "name:cs": "Druh zdroje",
+            "name:en": "Source kind",
+            "type": "enumString",
+            "length": 40,
+            "cfgItem": "core.system.sourceKinds",
+            "nullable": true,
+            "system": true,
+            "group": "lineage"
+        },
+        {
+            "id": "source_ref",
+            "name": "Source reference",
+            "name:cs": "Identifikátor ve zdroji",
+            "name:en": "Source reference",
+            "type": "varchar",
+            "length": 60,
+            "nullable": true,
+            "system": true,
+            "group": "lineage"
+        },
+
         {
             "id": "docState",
             "name": "Document state",
@@ -122,6 +155,14 @@
             "type": "unique",
             "columns": [
                 {"column": "system_code"}
+            ]
+        },
+        {
+            "id": "idx_source",
+            "type": "index",
+            "columns": [
+                {"column": "source_kind"},
+                {"column": "source_ref"}
             ]
         },
         {

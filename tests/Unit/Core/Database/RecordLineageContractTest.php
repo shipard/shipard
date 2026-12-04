@@ -30,6 +30,7 @@ class RecordLineageContractTest extends TestCase
         'economy_codebooks_fiscal_years',
         'economy_codebooks_vat_registrations',
         'economy_items',
+        'economy_items_kinds',
     ];
 
     /**
