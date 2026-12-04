@@ -1,6 +1,6 @@
 # Task: Převod — krok Položky (#185 D105, D106)
 
-**Stav:** naplánováno — zadání 2026-12-04 podle #185 D105 a D106; stojí na `tasks/import-map-references.md`
+**Stav:** hotovo — 2026-12-04 (#185 D105, D106); zbývá ověření na dev serveru člověkem a položky v konektoru starého Shipardu (privátní modul)
 
 **Issue:** #185 (D84–D91, D99, D102–D107; komentář „Krok Položky a odkazy mezi mapami — rozhodnutí D102–D107“)
 
@@ -259,10 +259,10 @@ Dělá člověk se zdrojem `54dw-o…` (`realCopy`), po privátním tasku:
 
 ## Hotovo když
 
-- [ ] druhy položek mají kód (přirozený klíč) a původ; jednotky hledání
+- [x] druhy položek mají kód (přirozený klíč) a původ; jednotky hledání
   podle systémového kódu
-- [ ] plniče `units` a `itemKinds` nad provisionery
-- [ ] krok Položky s oblastmi Jednotky, Druhy položek a Položky, náhled
+- [x] plniče `units` a `itemKinds` nad provisionery
+- [x] krok Položky s oblastmi Jednotky, Druhy položek a Položky, náhled
   `items`
-- [ ] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
+- [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
 - [ ] ověření na dev serveru (člověk)

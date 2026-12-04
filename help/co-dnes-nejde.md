@@ -333,12 +333,12 @@ v **Nastavení aplikace** pro to přepínač není.
 ## Import dat (doplněk)
 
 Doplněk **Importy — surová vrstva a převodník** zatím převádí jen
-**úvodní nastavení, účetní rozvrh, číselníky a osoby**: v sekci **Import dat**
+**úvodní nastavení, účetní rozvrh, číselníky, osoby a položky**: v sekci **Import dat**
 rozhodneš, kam která hodnota zdroje patří, a akcí **Převést** nastavíš
 první měsíc fiskálního roku, domácí měnu a agendu DPH a založíš fiskální
 roky s měsíci, vlastní firmu s adresami, registrace DPH, účty, bankovní
-účty, střediska a osoby s adresami a bankovními účty; účty a saldokonta umí místo původního systému naplnit
-výchozími daty Shipardu (viz
+účty, střediska, osoby s adresami a bankovními účty a položky s druhy; účty, saldokonta,
+jednotky a druhy položek umí naplnit výchozími daty Shipardu (viz
 [Kroky a oblasti převodu](import-dat/kroky-a-oblasti.md)).
 
 **Rozhodnutý parametr převod nepřepíše.** Když je první měsíc fiskálního
@@ -366,7 +366,13 @@ podobu z původního systému nedáš: **Převést** ohlásí konflikt.
 jde naplnit jen výchozími saldokonty Shipardu, nebo ručně.
 
 **Doklady ani počáteční stavy se zatím nepřevádějí.** Další kroky převodu
-přijdou později; plán kroků dnes končí číselníky a osobami.
+přijdou později; plán kroků dnes končí číselníky, osobami a položkami.
+
+**Sazba DPH, ceníky, sklad, kódy dodavatelů ani EAN se u položek
+nepřevádějí.** Položka vzniká s kódem, názvem, druhem, jednotkou
+a u účetní položky s účtem. Mají-li v původním systému dvě položky stejný kód, převod
+druhé náhradní kód nevymyslí — položku mapy převeď na první, nebo ji
+nepřeváděj.
 
 **Kontaktní osoby partnerů se nepřevádějí.** Krok **Osoby** převádí osobu
 s adresami a bankovními účty; kontakty u osoby doplníš sám. Osobě, jejíž

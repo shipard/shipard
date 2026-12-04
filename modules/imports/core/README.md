@@ -39,6 +39,10 @@
   týmž převodem osoby jako vlastní firma; „založit“ se navrhuje osobám
   použitým v převáděném období, ostatním „nepoužito“. Stejný klíč ve dvou
   mapách nad jednou tabulkou je chyba obnovy map,
+- **krok Položky** (D105, D106) — jednotky a systémové druhy položek jako
+  výchozí data Shipardu, typy položek zdroje jako mapa nad druhy
+  a položky s druhem, jednotkou a účtem odkazem; „založit“ se navrhuje
+  položkám použitým v převáděném období,
 - **návrh způsobu oblasti** (D82) — konektor řekne, jestli se volitelná
   oblast ve zdroji používá; návrh ukládá obnova map a dialog Způsob ho
   nabídne jako výchozí hodnotu,
@@ -75,7 +79,9 @@ v balíku a oblast Parametry), `tasks/import-own-person-vat.md` (vlastní
 firma, registrace DPH a návrh způsobu oblasti),
 `tasks/import-standard-mode.md` (výchozí data Shipardu, krok Účetní
 rozvrh, saldokonta a Reset oblasti), `tasks/import-persons.md` (krok
-Osoby, kolize klíčů mezi mapami, párování přes tabulku položek).
+Osoby, kolize klíčů mezi mapami, párování přes tabulku položek),
+`tasks/import-items.md` (krok Položky — jednotky, druhy položek
+a položky).
 Specifikace:
 [docs/raw-layer.md](../../../docs/raw-layer.md) a
 [docs/import-converter.md](../../../docs/import-converter.md). Postup jednoho
@@ -369,6 +375,23 @@ nezapíše a akce ji řekne správci. Řádky s původem položek mapy vybírá
 Původ se zapisuje jen při založení (D92), takže osoba později
 aktualizovaná výměnným formátem zůstává oblasti.
 
+**Položky** (D105, D106). Krok po Účetním rozvrhu, souběžný s Číselníky
+a Osobami, se třemi oblastmi. **Jednotky** (`core_units`) zdroj neplní
+(`fromSource: false`) — způsob „výchozí Shipardu“ doplní systémové
+jednotky plničem `units`. **Druhy položek** (`economy_items_kinds`) mají
+plnič `itemKinds` (čtyři systémové druhy) a mapu typů položek zdroje:
+typ se zmapuje na systémový druh, nebo se schválí „založit“ a vznikne
+vlastní druh s kódem (přirozený klíč druhu) a původem; „založit“ na kód
+systémového druhu je konflikt. **Položky** (`economy_items`) odkazují na
+jednotku (`@system_code:…`), druh (položka mapy druhů) a u účetní
+položky na účet (položka mapy účtů) — oblast proto jmenuje
+`references: ["units", "itemKinds", "accounts"]` a položka, jejíž odkaz
+vyřešit nejde, je nález, ne zápis. Mapa položek nemá kandidáta „stejný
+kód“; návrh „založit“ dostane položka použitá v převáděném období,
+ostatní „nepoužito“, a dvě položky se stejným kódem jsou konflikt
+`keyTaken`, dokud člověk jednu nezmapuje. Náhled oblasti (`items`) je
+souhrn podle typu položky s počtem účetních položek bez účtu.
+
 **Návrh způsobu** (D82). Konektor s `Connector\AreaModeSource` řekne
 u volitelné oblasti, jestli se ve zdroji používá („nepřevádí se“
 u středisek bez dokladů). Návrh ukládá celá obnova map; ukazuje ho řádek
@@ -515,7 +538,9 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
   `AreaModeProposalTest`, `TakeSetupFromSourceTest`), krok Osoby a kolize
   klíčů mezi mapami (`PersonsAreaTest`, `MapRefreshTest`), odkazy v hodnotách
   konektoru (`ValueReferencesTest`, `MapReferencesTest` — bankovní účet
-  s účtem z mapy účtů), položka stavového řádku nad
+  s účtem z mapy účtů), krok Položky (`ItemsAreaTest` — jednotky a druhy
+  z výchozích dat, vlastní druh z typu zdroje, položky s odkazy, nálezy
+  a konflikty kódu), položka stavového řádku nad
   skutečnou evidencí (`ConversionStatusItemTest`) a převodní můstek účtů
   přes `ReportRunner` včetně exportu (`AccountBridgeReportTest`).
   `RawSourceCommandTest` a `RawFetchCommandTest` běží nad kopií
@@ -542,7 +567,7 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
 ## Co přijde
 
 Převod dat (doklady, počáteční stavy) v dalších krocích plánu, kontaktní
-osoby partnerů, krok Položky nad odkazy v hodnotách (účet, druh a jednotka položky),
+osoby partnerů, položky v konektoru starého Shipardu (privátní modul),
 ověření vlastní firmy v registru (D83), návrh druhu osnovy konektorem
 starého Shipardu (privátní modul), Dokončit převod a náhled
 převodu dokladů jako úlohy na pozadí, obraty účtů v konektoru starého Shipardu

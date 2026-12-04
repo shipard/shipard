@@ -1,7 +1,7 @@
 ---
 title: Založení položky
 summary: Jak přidat položku do katalogu, co je povinné, co Shipard doplní sám a co na položce vědomě není.
-keywords: [položky, položka, nová položka, založit položku, přidat položku, katalog položek, druh položky, typ položky, jednotka, prodejní cena, cena položky, kód položky, SKU, EAN, ceník, sazba DPH u položky, účet u položky, účetní položka]
+keywords: [položky, položka, nová položka, založit položku, přidat položku, katalog položek, druh položky, typ položky, jednotka, prodejní cena, cena položky, kód položky, kód druhu položky, kód druhu, SKU, EAN, ceník, sazba DPH u položky, účet u položky, účetní položka]
 related: [posta/kontrola-vytezeni.md, co-shipard-umi.md, slovnicek.md]
 ---
 
@@ -56,6 +56,12 @@ jednu položku, typ mu přepsat můžeš. Jak ho jednou něco používá, Shipar
 změnu odmítne — typ ovlivňuje, jak se položka chová na dokladu, a měnit
 ho pod hotovými doklady by přepsalo historii. Potřebuješ-li jiný typ,
 založ nový druh.
+
+**Druh položky má kód.** Kód je krátké označení druhu, podle kterého ho
+poznají importy a převod z jiného systému. Vyplňovat ho nemusíš: u nového
+druhu ho Shipard navrhne z názvu (*Konzultace IT* → `konzultace-it`)
+a obsazenému přidá číslo. Vlastní kód musí být mezi druhy jedinečný
+a bez mezer. Čtyři připravené druhy mají kód pevný a změnit ho nejde.
 
 **Sazba DPH na položce není.** Zadává se na řádku dokladu, ne tady. Táž
 položka tak může jít na doklad v různých sazbách.

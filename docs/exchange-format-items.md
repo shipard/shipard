@@ -267,6 +267,16 @@ nese pouze trojici `(person, item, supplier_code)` + `supplier_name` (audit)
 Validace: alespoň jeden ze tří klíčů musí být vyplněn (PHP `ItemValidator`
 vrací `error` issue `kind_required`). Schema povoluje všechny tři optional.
 
+**Kód druhu × `kind.code`** (#185 D105). Druh položky má vlastní sloupec
+`code` — přirozený klíč záznamu (`exchangeKey` tabulky
+`economy_items_kinds`, unikátní; systémový druh ho má rovný
+`system_code`, ostatní ho dostanou z názvu, `ItemKindCodeGenerator`).
+`KindResolver` se tím **nemění**: `kind.code` formátu položky dál hledá
+jen v `system_code` a nový druh zakládá z `kind.name` — kód mu doplní
+`ItemKindDocument`. Podle kódu druh hledá `ReferenceResolver`
+(`"@konzultace-it"`) — dnes převodník importu; hledání druhu podle kódu
+ve formátu položky případně později.
+
 ### 5.1 KindResolver — pořadí strategií
 
 Všechny SQL probes filtrují `docState IN (10, 40, 80)` (aktivní stavy).

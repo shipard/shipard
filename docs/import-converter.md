@@ -16,7 +16,9 @@ zdroje (D73, D74; zadání `tasks/import-setup-params.md`, § 2, § 6a, § 7),
 krok **Osoby** s adresami a bankovními účty a kolize klíčů mezi mapami
 (D92–D94; zadání `tasks/import-persons.md`, § 5, § 6a), stránka **Převod
 dat** s kartami kroků a náhledy oblastí (D95–D101; zadání
-`tasks/import-conversion-page.md`, § 6a, § 7).
+`tasks/import-conversion-page.md`, § 6a, § 7), krok **Položky**
+s jednotkami, druhy položek a položkami (D105, D106; zadání
+`tasks/import-items.md`, § 6a).
 Žije v doplňku `imports.core` ([README](../modules/imports/core/README.md)).
 
 Surová vrstva drží snímek cizího systému. Převodník říká, **kam která hodnota
@@ -26,7 +28,7 @@ Převod jde po **krocích s oblastmi** (§ 6a): oblast má způsob plnění, akc
 **Převést** srovná její cílovou tabulku s rozhodnutími mapy a zámek
 **Hotovo** ji uzavře. Převod se řídí ze stránky **Převod dat** (§ 7): říká
 další krok, ukazuje kroky plánu a po rozbalení oblasti s náhledem toho, co
-převod v cíli postavil. Dnes plán končí číselníky a osobami; převod dokladů
+převod v cíli postavil. Dnes plán končí číselníky, osobami a položkami; převod dokladů
 a počátečních stavů a jeho náhled přijdou v dalších etapách.
 
 ## 1. Principy
@@ -582,12 +584,13 @@ konektoru, nebo (druh `settings`, D73) vyjmenované parametry zdroje dat.
 | `chart` Účetní rozvrh | `chartParameters` (bez tabulky — parametr `economy.accountChart`, D88), `accounts` (`economy_accounting_accounts`; výchozí osnova, systémové účty a parametr `economy.accountChartSeed` podle způsobu), `balances` (`economy_accbal_balances` — zdroj ji neplní, D85) |
 | `codebooks` Číselníky | `bankAccounts` (`economy_codebooks_bank_accounts`), `costCenters` (`economy_codebooks_cost_centers`, `optional`) |
 | `persons` Osoby | `persons` (`base_persons_persons` s adresami a bankovními účty, D94) |
+| `items` Položky | `units` (`core_units` — zdroj ji neplní), `itemKinds` (`economy_items_kinds`; systémové druhy jako výchozí data, typy položek zdroje jako mapa), `items` (`economy_items`; odkazuje na jednotky, druhy a účty) — D105 |
 
-Kroky `codebooks` a `persons` oba stojí na kroku `chart` a jsou
-**souběžné**: po hotovém účetním rozvrhu se otevřou oba, na sebe nečekají
-a oba drží oblasti rozvrhu zamčené (Odemknout jde odzadu, Reset oblasti
-vrací hotové oblasti obou). Rada „Další krok“ vede po pořadí plánu — nejdřív
-číselníky, pak osoby.
+Kroky `codebooks`, `persons` a `items` stojí na kroku `chart` a jsou
+**souběžné**: po hotovém účetním rozvrhu se otevřou všechny, na sebe
+nečekají a všechny drží oblasti rozvrhu zamčené (Odemknout jde odzadu,
+Reset oblasti vrací hotové oblasti všech). Rada „Další krok“ vede po pořadí
+plánu — číselníky, osoby, položky.
 
 - Oblast: `id`, `name` (+ `:cs`, `:en`), `table`, `optional` (smí mít
   způsob „nepřevádí se“), `requiresModules` (bez těchto modulů se oblast
@@ -688,6 +691,45 @@ vrací hotové oblasti obou). Rada „Další krok“ vede po pořadí plánu �
   s porušeným pravidlem se nenačte; všechna pravidla hlídá test nad
   cfgItemem.
 
+### Krok Položky (D105, D106)
+
+Cílový zdroj převodu jednotky ani druhy položek nemá — výchozí data
+v režimu převodu `ds-upgrade` nezakládá — a položka bez nich založit
+nejde. Proto mají v kroku vlastní oblasti **před** Položkami. Zvláštní kód
+v převodníku krok nemá: jsou to běžné oblasti s tabulkou, výchozí data
+doplňují plniče a odkazy řeší převodník (níže „Odkazy v hodnotách“).
+
+- **Jednotky** (`units`) — `fromSource: false`: zdroj převodu je neplní.
+  Způsob „výchozí Shipardu“ doplní systémové jednotky (plnič `units`),
+  nebo si je člověk založí ručně. Mapu oblast nemá. Tabulka jednotek nemá
+  přirozený klíč, jen hledání podle systémového kódu
+  (`exchangeLookupColumns`) — položka na jednotku odkazuje
+  `{"ref": "@system_code:pcs"}`.
+- **Druhy položek** (`itemKinds`) — hlavní scénář je „výchozí Shipardu“:
+  plnič `itemKinds` doplní systémové druhy (služba, zásoba, účetní
+  položka, ostatní) a **typy položek zdroje jsou mapa**. Po doplnění dá
+  obnova map typu se stejným kódem návrh „stejný kód“; typ, který systémový
+  druh nemá, jde k rozhodnutí — zmapovat na existující druh, nepřevádět,
+  nebo **založit** jako druh navíc (D91; „založit“ je tu dovolené, ne
+  navrhované). Založený druh má kód (přirozený klíč `code`,
+  [table-definitions.md](table-definitions.md) § 4) a původ záznamu,
+  systémové druhy původ nemají. „Založit“ na kód systémového druhu je
+  konflikt `keyTaken` (plnič dává klíče výchozích dat —
+  `Standard\StandardKeys`). Způsob „ze zdroje“ zakládá druhy jen z typů
+  zdroje — zdroj dat pak nemá druh se systémovým kódem `accounting`, který
+  hledá doplňování účetních položek z nabídek.
+- **Položky** (`items`) — `references: ["units", "itemKinds", "accounts"]`.
+  Konektor posílá druh odkazem na položku mapy druhů, jednotku odkazem
+  `@system_code:…` a účet účetní položky odkazem na položku mapy účtů;
+  **typ položky neposílá** — určuje ho druh (`ItemDocument::beforeSave`).
+  Mapa položek (D106): použitá v převáděném období = návrh „založit“,
+  ostatní „nepoužito“; kandidáta „stejný kód“ nemá. Dvě hodnoty zdroje se
+  stejným kódem, obě „založit“: druhá je konflikt `keyTaken` — člověk ji
+  zmapuje na první. Dokud Jednotky nejsou převedené, je odkaz na jednotku
+  nález `notFound`; typ bez rozhodnutí `undecided`; účet, který mapa účtů
+  nepřevádí, `notConverted`. Nálezy řeší rozhodnutí v odkazované oblasti,
+  mapa položek se nemění.
+
 ### Náhled oblasti (D99, D101)
 
 Deklarace `preview` jsou čistá data (`Areas\Preview\PlanPreview`,
@@ -699,10 +741,11 @@ sdílených typů obsahu).
 | Druh | Oblasti | Co ukáže |
 |------|---------|----------|
 | `parameters` | Parametry zdroje dat, Parametry osnovy | tabulka parametrů jako v detailu oblasti (`AreaTelling::settingsTable()`); nejde-li plán parametrů spočítat, důvod |
-| `table` | Fiskální roky, Registrace DPH, Saldokonta, Bankovní účty, Střediska | živé řádky cílové tabulky ve sloupcích z deklarace, nejvýš 20 (`PreviewContext::ROWS_SHOWN`), pak „a dalších N“ |
+| `table` | Fiskální roky, Registrace DPH, Saldokonta, Bankovní účty, Střediska, Jednotky, Druhy položek | živé řádky cílové tabulky ve sloupcích z deklarace, nejvýš 20 (`PreviewContext::ROWS_SHOWN`), pak „a dalších N“ |
 | `ownPerson` | Vlastní firma | vlastnosti osoby s příznakem vlastní firmy: název, kód, IČO, DIČ, sídlo, počet adres a bankovních účtů, původ |
 | `persons` | Osoby | souhrn místo řádků: počty podle typu, z toho s původem převodu, adresy a bankovní účty; vlastní firma se nepočítá; odkaz do agendy Osoby |
 | `accounts` | Účty | strom osnovy se starými účty (níže) |
+| `items` | Položky | souhrn místo řádků (`ItemsPreview`, jeden agregační dotaz): počty podle typu položky, z toho s původem převodu; počet účetních položek bez účtu v účetnictví, jen když nějaké jsou (sloupec účtu přidává rozšíření účetnictví — bez něj řádek chybí); odkaz do agendy Položky |
 
 - **Sloupec náhledu `table`** je jeden ze čtyř druhů: `{column}` — sloupec
   cílové tabulky vypsaný podle své definice (datum, číselník, odkaz na
@@ -1022,6 +1065,8 @@ pravidla plánu).
 | `accountChart` | výchozí osnovu druhu z `economy.accountChart` | `AccountChartProvisioner::forKind()`; bez rozhodnutého druhu nebo bez seedu doplnit nemůže (`StandardMissing::$blocked`) |
 | `systemAccounts` | účty, bez kterých Shipard neúčtuje — převodové, podrozvahové a se zapnutými saldokonty clearingové | `TransitAccountsProvisioner`, `OffBalanceAccountsProvisioner` (povahu existujících účtů neopravuje), `ClearingInfrastructureProvisioner::provisionAccounts()` |
 | `balances` | výchozí saldokonta a skupinu clearingu | `BalancesProvisioner::forDefaultSeed()`, `ClearingInfrastructureProvisioner::provisionGroup()` |
+| `units` | systémové jednotky (D105) | `UnitsProvisioner::forDefaultSeed()` — chybí ta, jejíž systémový kód v tabulce není |
+| `itemKinds` | systémové druhy položek (D105) | `ItemKindsProvisioner::forDefaultSeed()` — druh chybí, když v tabulce není řádek se stejným systémovým kódem **ani** kódem; dává klíče výchozích dat (`StandardKeys`) |
 
 - **Plnič volá provisioner modulu**, vlastní kopii jeho pravidel nemá:
   `missing()` stojí na čtecím `plan()` provisioneru, `fill()` na jeho
@@ -1972,7 +2017,16 @@ u ní nic nezapisuje (souhrn „<oblast>: set 0, unchanged N“).
   `TakeSetupFromSourceTest` (krok jedním voláním včetně schválení návrhů
   map vlastní firmy a registrací DPH, položka bez návrhu zůstává
   k rozhodnutí, zamčené a jinak rozhodnuté oblasti beze změny, odmítnutí
-  bez prvního roku, nález jako varování), `PersonsAreaTest` (krok Osoby,
+  bez prvního roku, nález jako varování), `ItemsAreaTest` (krok Položky,
+  D105, D106: jednotky výchozími daty a oblast bez způsobu „ze zdroje“,
+  systémové druhy s typy zdroje zmapovanými návrhem „stejný kód“ a vlastní
+  typ založený s kódem a původem, „založit“ na kód systémového druhu jako
+  konflikt, druhy ze zdroje, návrhy položek podle použití v období, položky
+  čekající na jednotku a druh a založené cestou svého dokumentu s typem
+  podle druhu a účtem z mapy účtů, změněná položka v druhém snímku, účet,
+  který se nepřevádí, jako nález, duplicitní kód jako konflikt do
+  zmapování, kód držený ručně založenou položkou, postavení kroku znovu
+  po resetu cíle), `PersonsAreaTest` (krok Osoby,
   D92–D94: návrhy podle použití v období a blokovaná osoba bez návrhu,
   krok otevřený po rozvrhu souběžně s číselníky, osoby s adresami,
   bankovními účty a původem, druhý běh beze změny, změněný a zmizelý účet
