@@ -417,6 +417,69 @@ class AreaPreviewsTest extends ImportMapsTestCase
         $this->assertStringEndsWith(' Převést nic nezapíše.', $after['sentence']);
     }
 
+    /** Položky (#185 D105): souhrn podle typu, z toho ze zdroje, a účetní položky bez účtu. */
+    public function testItemsAreSummedByTypeWithTheAccountingOnesWithoutAnAccount(): void
+    {
+        $types = $this->config->cfgItem('economy.items.itemTypes');
+        [$service, $accounting] = [(string) $types['0']['name'], (string) $types['2']['name']];
+        $int = static fn (mixed $value): int => (int) preg_replace('/\D+/u', '', (string) $value);
+        $summary = function (?array $tables = null) use ($int): array {
+            $blocks = $this->previews($tables)->blocks($this->areaStatus($this->planArea('items'), mode: AreaMode::Source));
+            $out = ['sentence' => $blocks[0]['text'], 'columns' => [], 'rows' => [], 'withoutAccount' => 0, 'blocks' => count($blocks)];
+            foreach ($blocks as $block) {
+                if ($block['type'] === 'table') {
+                    $out['columns'] = array_column($block['columns'], 'label');
+                    foreach ($block['rows'] as $row) {
+                        $out['rows'][$row['type']] = [$int($row['total']), $int($row['lineage']), $row['_action']['target'] ?? null];
+                    }
+                }
+                if ($block['type'] === 'properties') {
+                    $item = $block['groups'][0]['items'][0];
+                    $this->assertSame('Účetní položky bez účtu v účetnictví', $item['label']);
+                    $out['withoutAccount'] = $int($item['value']);
+                }
+            }
+            return $out;
+        };
+        $before = $summary();
+
+        $kind = fn (int $type): int => (int) $this->db->fetchSingle(
+            'SELECT [id] FROM %n WHERE [item_type] = %i ORDER BY [id] LIMIT 1', self::ITEM_KINDS, $type,
+        );
+        $unit = (int) $this->db->fetchSingle('SELECT [id] FROM %n ORDER BY [id] LIMIT 1', self::UNITS);
+        $item = fn (string $code, int $type, ?string $ref, int $state = 40): int => $this->db->insertRow(self::ITEMS, [
+            'code' => $this->prefix . $code, 'name' => 'Položka ' . $code, 'item_kind' => $kind($type), 'item_type' => $type,
+            'unit' => $unit, 'docState' => $state, 'docStateMain' => $state === 40 ? 3 : 5,
+            'source_kind' => $ref === null ? null : self::KIND, 'source_ref' => $ref,
+        ]);
+        $item('I1', 0, $this->prefix . 'I1');
+        $item('I2', 0, null);
+        // Dvě účetní položky bez účtu, jedna z nich ze zdroje; archivovaná položka se nepočítá.
+        $item('I3', 2, $this->prefix . 'I3');
+        $item('I4', 2, null);
+        $item('I5', 2, $this->prefix . 'I5', 70);
+
+        $after = $summary();
+
+        $this->assertSame(['Typ položky', 'Počet', 'Ze zdroje'], $after['columns']);
+        $this->assertSame(
+            [($before['rows'][$service][0] ?? 0) + 2, ($before['rows'][$service][1] ?? 0) + 1, ['viewerId' => 'economy.items']],
+            $after['rows'][$service],
+        );
+        $this->assertSame(
+            [($before['rows'][$accounting][0] ?? 0) + 2, ($before['rows'][$accounting][1] ?? 0) + 1, ['viewerId' => 'economy.items']],
+            $after['rows'][$accounting],
+        );
+        $this->assertSame($before['withoutAccount'] + 2, $after['withoutAccount']);
+        $this->assertStringStartsWith('Řádků v cíli: ', $after['sentence']);
+
+        // Bez rozšíření účetnictví sloupec účtu není — řádek o účtech chybí, počty zůstávají.
+        $root = dirname(__DIR__, 3);
+        $base = TableDefinition::fromArray(JsoncParser::parseFile($root . '/modules/economy/items/tables/' . self::ITEMS . '.jsonc'));
+        $plain = $summary([self::ITEMS => $base] + $this->tables);
+        $this->assertSame([$after['rows'], 0, 2], [$plain['rows'], $plain['withoutAccount'], $plain['blocks']]);
+    }
+
     public function testParametersAreShownAsTheTableOfTheAreaDetail(): void
     {
         $area = $this->planArea(self::AREA_PARAMETERS);

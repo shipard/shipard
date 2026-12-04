@@ -139,6 +139,11 @@
         "text:cs": "Ze zdroje",
         "text:en": "From the source"
     },
+    "preview.accountingWithoutAccount": {
+        "text": "Accounting items without an account in accounting",
+        "text:cs": "Účetní položky bez účtu v účetnictví",
+        "text:en": "Accounting items without an account in accounting"
+    },
 
     // --- Stránka Převod dat (Ui\ConversionPage, Ui\Page\*; #185 D95–D98) ---
     "page.title": {

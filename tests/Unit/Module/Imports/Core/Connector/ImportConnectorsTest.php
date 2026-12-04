@@ -135,6 +135,8 @@ class ImportConnectorsTest extends TestCase
             'economy_codebooks_cost_centers' => $this->table('economy/codebooks', 'economy_codebooks_cost_centers'),
             'economy_codebooks_bank_accounts' => $this->table('economy/codebooks', 'economy_codebooks_bank_accounts'),
             'economy_accounting_accounts' => $this->table('economy/accounting', 'economy_accounting_accounts'),
+            'economy_items_kinds' => $this->table('economy/items', 'economy_items_kinds'),
+            'economy_items' => $this->table('economy/items', 'economy_items'),
         ], ConversionPlan::fromConfig(null)));
     }
 

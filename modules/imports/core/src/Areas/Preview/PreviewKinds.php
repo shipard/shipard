@@ -22,14 +22,17 @@ final class PreviewKinds
     public const PERSONS = 'persons';
     /** Účty — strom osnovy se starými účty zdroje. */
     public const ACCOUNTS = 'accounts';
+    /** Položky — souhrn počtů podle typu položky místo řádků. */
+    public const ITEMS = 'items';
 
     /** Druhy, které plán zná. */
-    public const IDS = [self::PARAMETERS, self::TABLE, self::OWN_PERSON, self::PERSONS, self::ACCOUNTS];
+    public const IDS = [self::PARAMETERS, self::TABLE, self::OWN_PERSON, self::PERSONS, self::ACCOUNTS, self::ITEMS];
 
     /** @var array<string, string> druh → cílová tabulka, pro kterou je napsaný */
     public const TABLES = [
         self::OWN_PERSON => 'base_persons_persons',
         self::PERSONS    => 'base_persons_persons',
         self::ACCOUNTS   => 'economy_accounting_accounts',
+        self::ITEMS      => 'economy_items',
     ];
 }

@@ -57,6 +57,14 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
     /** Oblast kroku Osoby nad tabulkou osob vedle vlastní firmy (#185 D94). */
     protected const AREA_PERSONS = 'persons';
 
+    /** Oblasti kroku Položky (#185 D105). */
+    protected const AREA_UNITS = 'units';
+    protected const AREA_ITEM_KINDS = 'itemKinds';
+    protected const AREA_ITEMS = 'items';
+    protected const UNITS = 'core_units';
+    protected const ITEM_KINDS = 'economy_items_kinds';
+    protected const ITEMS = 'economy_items';
+
     /** Oblasti kroku Účetní rozvrh mimo Účty (#185 D85, D88). */
     protected const AREA_CHART_PARAMETERS = 'chartParameters';
     protected const AREA_BALANCES = 'balances';
@@ -95,8 +103,11 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
         $areas = new AreaStore($this->db);
         // Stejně vlastní firma a registrace DPH — jejich testy si je otevřou
         // přes openAreas() — a v kroku Účetní rozvrh Parametry osnovy
-        // a Saldokonta (testy výchozích dat Shipardu) a krok Osoby.
-        foreach ([self::AREA_PARAMETERS, self::AREA_OWN_PERSON, self::AREA_VAT_REGISTRATIONS, self::AREA_CHART_PARAMETERS, self::AREA_BALANCES, self::AREA_PERSONS] as $area) {
+        // a Saldokonta (testy výchozích dat Shipardu), krok Osoby a krok Položky.
+        foreach ([
+            self::AREA_PARAMETERS, self::AREA_OWN_PERSON, self::AREA_VAT_REGISTRATIONS, self::AREA_CHART_PARAMETERS, self::AREA_BALANCES,
+            self::AREA_PERSONS, self::AREA_UNITS, self::AREA_ITEM_KINDS, self::AREA_ITEMS,
+        ] as $area) {
             $areas->setMode($area, AreaMode::Manual, null);
             $areas->setLocked($area, true, null);
         }
@@ -173,6 +184,12 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
                 $this->db->deleteWhere(self::PERSON_BANK_ACCOUNTS, '[person] IN %in', $personIds);
                 $this->db->deleteWhere(self::PERSONS, '[id] IN %in', $personIds);
             }
+            // Položky, druhy položek a jednotky fixtury (`<prefix>I1`, `<prefix>S`, `<prefix>U`).
+            foreach ([self::ITEMS => 'code', self::ITEM_KINDS => 'code', self::UNITS => 'system_code'] as $table => $column) {
+                if (isset($this->tables[$table])) {
+                    $this->db->deleteWhere($table, '%n LIKE %s', $column, $this->prefix . '%');
+                }
+            }
             // Registrace DPH fixtury (`<prefix>-cz`) a instance tvrzení, které k nim vznikly.
             $registrations = $this->db->fetchAll('SELECT [id] FROM %n WHERE [code] LIKE %s', self::VAT_REGISTRATIONS, $this->prefix . '%');
             $registrationIds = array_map(static fn (array $row): int => (int) $row['id'], $registrations);
@@ -204,7 +221,7 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
         $sql = strtr((string) file_get_contents(dirname(__DIR__, 2) . '/Fixtures/raw/' . $file), $replace + ['{p}' => $this->prefix]);
         $builder = new RawPackageBuilder(
             $sql . RawPackageBuilder::DUMP_END,
-            ['fiscal_years', 'fiscal_months', 'cost_centers', 'bank_accounts', 'docs', 'accounts', 'journal', 'persons', 'person_addresses', 'person_bank_accounts', 'vat_registrations'],
+            ['fiscal_years', 'fiscal_months', 'cost_centers', 'bank_accounts', 'docs', 'accounts', 'journal', 'persons', 'person_addresses', 'person_bank_accounts', 'vat_registrations', 'item_types', 'items', 'doc_items'],
             $this->code->kind,
             $this->code->id,
         );

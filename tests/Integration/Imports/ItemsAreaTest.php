@@ -1,0 +1,719 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Tests\Integration\Imports;
+
+use Shipard\Api\DocumentLoader;
+use Shipard\Core\Config\ConfigRuntime;
+use Shipard\Core\Document\DocumentRegistry;
+use Shipard\Core\Document\DocumentResult;
+use Shipard\Core\Document\TableGateway;
+use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Module\Imports\Core\Areas\AreaConvertFinding;
+use Shipard\Module\Imports\Core\Areas\AreaConvertResult;
+use Shipard\Module\Imports\Core\Areas\AreaConverter;
+use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
+use Shipard\Module\Imports\Core\Areas\AreaDiffItem;
+use Shipard\Module\Imports\Core\Areas\AreaLocks;
+use Shipard\Module\Imports\Core\Areas\AreaMode;
+use Shipard\Module\Imports\Core\Areas\AreaRuleException;
+use Shipard\Module\Imports\Core\Areas\AreaState;
+use Shipard\Module\Imports\Core\Areas\AreaStore;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\Standard\ItemKindsFill;
+use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
+use Shipard\Module\Imports\Core\Areas\Standard\UnitsFill;
+use Shipard\Module\Imports\Core\Areas\StepState;
+use Shipard\Module\Imports\Core\Areas\UnresolvedReference;
+use Shipard\Module\Imports\Core\Maps\EntryDecisions;
+use Shipard\Module\Imports\Core\Maps\MapStore;
+use Shipard\Module\Imports\Core\Raw\RawRegistry;
+
+/**
+ * Krok **Položky** (#185 D105, D106, tasks/import-items.md U3–U4): Jednotky
+ * a Druhy položek jako výchozí data Shipardu, typy položek zdroje jako mapa
+ * druhů a položky, které na jednotku, druh a účet odkazují.
+ *
+ * Sdílený zdroj dat testů systémové jednotky i druhy má — plniče proto běží
+ * nad vlastním seedem s prefixem testu (jednotka `<prefix>U`, druhy
+ * `<prefix>S` a `<prefix>A`); skutečné seznamy kryjí unit testy provisionerů
+ * a plničů. Typ zdroje `<prefix>X` výchozí data nemají — vlastní druh navíc.
+ */
+class ItemsAreaTest extends ImportMapsTestCase
+{
+    private const AREA = self::AREA_ITEMS;
+    private const KINDS = self::AREA_ITEM_KINDS;
+    private const UNITS_AREA = self::AREA_UNITS;
+    private const FY = 'fiscalYears';
+    private const ACC = 'accounts';
+    private const KIND = 'import.testSystem';
+    private const USER = 7;
+
+    private ConfigRuntime $config;
+    private DocumentRegistry $documents;
+    private ?StandardFills $standardFills = null;
+    /** @var list<string> dočasné seed soubory */
+    private array $seedFiles = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        foreach ([self::UNITS, self::ITEM_KINDS, self::ITEMS] as $table) {
+            if (!isset($this->tables[$table])) {
+                $this->markTestSkipped("Zdroj dat nemá tabulku {$table}.");
+            }
+        }
+        $this->config = ConfigRuntime::load($this->realDsPath, 'cs');
+        $this->documents = DocumentLoader::load($this->dsConfig, new ModulePathResolver([dirname(__DIR__, 3) . '/modules']));
+    }
+
+    protected function onTearDown(): void
+    {
+        foreach ($this->seedFiles as $file) {
+            @unlink($file);
+        }
+        parent::onTearDown();
+    }
+
+    // ── fixture ─────────────────────────────────────────────────────────────
+
+    /** Plniče nad daty testu: jedna jednotka a dva systémové druhy. */
+    private function fills(): StandardFills
+    {
+        return $this->standardFills ??= StandardFills::default()
+            ->with(StandardFills::UNITS, new UnitsFill($this->seedFile([
+                ['system_code' => $this->prefix . 'U', 'name' => 'Jednotka testu', 'shortcut' => 'jt'],
+            ])))
+            ->with(StandardFills::ITEM_KINDS, new ItemKindsFill($this->seedFile([
+                ['system_code' => $this->prefix . 'S', 'name' => 'Služba testu', 'item_type' => 0],
+                ['system_code' => $this->prefix . 'A', 'name' => 'Účetní položka testu', 'item_type' => 2],
+            ])));
+    }
+
+    /** @param list<array<string, mixed>> $entries */
+    private function seedFile(array $entries): string
+    {
+        $file = sys_get_temp_dir() . '/shpd_items_' . $this->prefix . '_' . count($this->seedFiles) . '.jsonc';
+        file_put_contents($file, (string) json_encode($entries));
+        return $this->seedFiles[] = $file;
+    }
+
+    private function plan(): ConversionPlan
+    {
+        return ConversionPlan::fromConfig($this->config);
+    }
+
+    private function converter(): AreaConverter
+    {
+        return new AreaConverter($this->db, $this->documents, $this->config, $this->dsConfig, $this->tables, $this->plan(), $this->connectors(), null, $this->fills());
+    }
+
+    /** @return array<string, mixed> holý řádek zdroje převodu */
+    private function source(): array
+    {
+        $row = $this->db->fetchRow('SELECT * FROM %n WHERE [id] = %i', RawRegistry::SOURCES, (int) $this->sourceRow($this->code)['id']);
+        $this->assertNotNull($row);
+        return $row;
+    }
+
+    /**
+     * Snímek, hotové Úvodní nastavení a Účetní rozvrh (účty ručně: 501
+     * a 518 v cíli jsou a položky mapy účtů na ně vedou), období od roku
+     * 2023 a krok Položky otevřený a nerozhodnutý.
+     */
+    private function prepare(): void
+    {
+        $this->loadSnapshot();
+        $modes = $this->areaModes(null, $this->fills());
+        $areas = new AreaStore($this->db);
+        foreach ([self::FY, self::ACC] as $area) {
+            $modes->change($area, AreaMode::Manual, self::USER);
+            $areas->setLocked($area, true, self::USER);
+        }
+        $this->db->updateWhere(RawRegistry::SOURCES, ['first_fiscal_year' => '2023', 'convert_from' => '2023-01-01'], '[id] = %i', (int) $this->sourceRow($this->code)['id']);
+        $this->openAreas(self::UNITS_AREA, self::KINDS, self::AREA);
+        $this->refresher()->refresh($this->code);
+        foreach (['501', '518'] as $synthetic) {
+            $this->targetAccount($this->account($synthetic));
+            $this->decideAccount($synthetic, 'map', $this->account($synthetic));
+        }
+    }
+
+    private function mode(string $areaId, AreaMode $mode): void
+    {
+        $this->areaModes(null, $this->fills())->change($areaId, $mode, self::USER);
+        $this->refresher()->refresh($this->code);
+    }
+
+    /** Rozhodnutí položky mapy účtů zapsané napřímo — oblast Účty je zamčená. */
+    private function decideAccount(string $synthetic, string $action, ?string $target = null): void
+    {
+        $this->store->updateEntry((int) $this->entries(self::ACC)[$synthetic]['id'], [
+            'state' => 'approved',
+            'action' => $action,
+            'target_ref' => $target === null ? null : '@' . $target,
+        ]);
+    }
+
+    /** Rozhodne položku mapy jako formulář položky: akce a případně cíl. */
+    private function decide(string $mapId, string $key, string $action, ?string $target = null): DocumentResult
+    {
+        $gateway = new TableGateway(
+            MapStore::ENTRIES,
+            $this->db->getDibiConnection(),
+            $this->documents,
+            null,
+            $this->config,
+            $this->dsConfig,
+            tableDef: $this->tables[MapStore::ENTRIES],
+        );
+        return $gateway->saveDocument(
+            ['id' => (int) $this->entries($mapId)[$key]['id'], 'action' => $action] + ($target === null ? [] : ['target_ref' => $target]),
+        );
+    }
+
+    private function approveProposals(string $mapId): void
+    {
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config);
+        $map = $this->map($mapId);
+        foreach ($this->entries($mapId) as $entry) {
+            if ((string) $entry['state'] === 'proposed') {
+                $decisions->approve($entry, $map, self::USER);
+            }
+        }
+    }
+
+    private function state(string $areaId = self::AREA): ?AreaState
+    {
+        return $this->converter()->status($this->source())->area($areaId)?->state;
+    }
+
+    private function stepState(): ?StepState
+    {
+        foreach ($this->converter()->status($this->source())->steps as $step) {
+            if ($step->step->id === 'items') {
+                return $step->state;
+            }
+        }
+        return null;
+    }
+
+    private function convert(string $areaId = self::AREA, bool $dryRun = false): AreaConvertResult
+    {
+        return $this->converter()->convert($this->source(), $areaId, $dryRun);
+    }
+
+    /** Jednotky výchozími daty a převedené. */
+    private function convertUnits(): void
+    {
+        $this->mode(self::UNITS_AREA, AreaMode::Standard);
+        $result = $this->convert(self::UNITS_AREA);
+        $this->assertTrue($result->written && $result->isClean(), implode(' | ', self::findings($result)));
+    }
+
+    /**
+     * Druhy výchozími daty: systémové druhy testu doplněné, typy zdroje
+     * `S` a `A` zmapované na ně a vlastní typ `X` založený jako druh navíc.
+     */
+    private function convertKinds(): void
+    {
+        $this->mode(self::KINDS, AreaMode::Standard);
+        $this->convert(self::KINDS);
+        $this->refresher()->refresh($this->code);
+        $this->approveProposals(self::KINDS);
+        $saved = $this->decide(self::KINDS, 'X', 'create');
+        $this->assertTrue($saved->isSuccess(), (string) $saved->getErrorMessage());
+        $result = $this->convert(self::KINDS);
+        $this->assertTrue($result->written && $result->isClean(), implode(' | ', self::findings($result)));
+    }
+
+    /** Položky ze zdroje s návrhy schválenými. */
+    private function decideItems(): void
+    {
+        $this->mode(self::AREA, AreaMode::Source);
+        $this->approveProposals(self::AREA);
+    }
+
+    /** Celý krok až po rozhodnuté položky: jednotky a druhy převedené. */
+    private function prepareItems(): void
+    {
+        $this->prepare();
+        $this->convertUnits();
+        $this->convertKinds();
+        $this->decideItems();
+    }
+
+    /** @return array<string, mixed>|null jednotka testu v cíli */
+    private function unit(): ?array
+    {
+        return $this->db->fetchRow('SELECT * FROM %n WHERE [system_code] = %s', self::UNITS, $this->prefix . 'U');
+    }
+
+    /**
+     * Druhy testu v cíli podle kódu bez prefixu.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private function kinds(): array
+    {
+        $rows = [];
+        foreach ($this->db->fetchAll('SELECT * FROM %n WHERE [code] LIKE %s ORDER BY [code]', self::ITEM_KINDS, $this->prefix . '%') as $row) {
+            $rows[str_replace($this->prefix, '', (string) $row['code'])] = $row;
+        }
+        return $rows;
+    }
+
+    /**
+     * Položky testu v cíli podle klíče ve zdroji bez prefixu (řádek bez původu `#id`).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private function items(): array
+    {
+        $rows = [];
+        foreach ($this->db->fetchAll('SELECT * FROM %n WHERE [code] LIKE %s ORDER BY [id]', self::ITEMS, $this->prefix . '%') as $row) {
+            $rows[$row['source_ref'] === null ? '#' . $row['id'] : str_replace($this->prefix, '', (string) $row['source_ref'])] = $row;
+        }
+        ksort($rows);
+        return $rows;
+    }
+
+    private function accountId(string $synthetic): int
+    {
+        return (int) $this->db->fetchSingle('SELECT [id] FROM %n WHERE [number] = %s', self::ACCOUNTS, $this->account($synthetic));
+    }
+
+    /**
+     * Nevyřešené odkazy plánu oblasti Položky: klíč položky bez prefixu →
+     * sloupec → důvod.
+     *
+     * @return array<string, array<string, string>>
+     */
+    private function unresolved(): array
+    {
+        $out = [];
+        $diff = $this->converter()->status($this->source())->area(self::AREA)?->diff;
+        foreach ($diff?->items(AreaDiffGroup::Unresolved) ?? [] as $item) {
+            foreach ($item->unresolved as $reference) {
+                $out[str_replace($this->prefix, '', $item->sourceKey)][$reference->column] = $reference->reason;
+            }
+        }
+        ksort($out);
+        return $out;
+    }
+
+    /** @return array<string, int> nenulové počty skupin plánu převodu */
+    private static function counts(AreaConvertResult $result): array
+    {
+        return array_filter($result->counts);
+    }
+
+    /** @return list<string> nálezy zkráceně: `druh klíč` bez prefixu testu */
+    private function findingsOf(AreaConvertResult $result): array
+    {
+        return array_map(
+            fn (AreaConvertFinding $finding): string => $finding->kind . ' ' . str_replace($this->prefix, '', $finding->sourceKey),
+            $result->findings,
+        );
+    }
+
+    /** @return list<string> */
+    private static function findings(AreaConvertResult $result): array
+    {
+        return array_map(static fn (AreaConvertFinding $finding): string => $finding->kind . ' ' . $finding->sourceKey . ': ' . $finding->message, $result->findings);
+    }
+
+    // ── Jednotky ───────────────────────────────────────────────────────────
+
+    public function testUnitsAreFilledWithTheDefaultsOfShipard(): void
+    {
+        $this->prepare();
+        // Krok Položky se otevřel po Účetním rozvrhu; na číselníky ani osoby nečeká.
+        $this->assertSame(StepState::Undecided, $this->stepState());
+
+        // Jednotky zdroj převodu neplní — „ze zdroje“ oblast neumí.
+        try {
+            $this->areaModes(null, $this->fills())->change(self::UNITS_AREA, AreaMode::Source, self::USER);
+            $this->fail('Oblast Jednotky nemá jít plnit ze zdroje.');
+        } catch (AreaRuleException $e) {
+            $this->assertSame(AreaRuleException::NOT_FROM_SOURCE, $e->rule);
+        }
+
+        $this->mode(self::UNITS_AREA, AreaMode::Standard);
+        $this->assertSame(AreaState::ToConvert, $this->state(self::UNITS_AREA));
+        $plan = $this->convert(self::UNITS_AREA, dryRun: true);
+        $this->assertSame([1, []], [$plan->standardRows, self::findings($plan)]);
+        $this->assertNull($this->unit(), 'suchý běh nic nezapsal');
+
+        $result = $this->convert(self::UNITS_AREA);
+        $this->assertTrue($result->written && $result->isClean(), implode(' | ', self::findings($result)));
+        $this->assertSame(1, $result->standardRows);
+        $unit = $this->unit();
+        $this->assertSame(['Jednotka testu', 'jt', 40], [$unit['name'] ?? null, $unit['shortcut'] ?? null, (int) ($unit['docState'] ?? 0)]);
+        $this->assertSame(AreaState::Ready, $this->state(self::UNITS_AREA));
+
+        // Druhý běh nic nezapíše.
+        $again = $this->convert(self::UNITS_AREA);
+        $this->assertSame([0, 0, true], [$again->operations(), $again->standardRows, $again->isClean()]);
+
+        // Hotovo; po Začít znovu (jednotka zmizela) ji Převést doplní.
+        (new AreaStore($this->db))->setLocked(self::UNITS_AREA, true, self::USER);
+        $this->assertSame(AreaState::Done, $this->state(self::UNITS_AREA));
+        $this->db->deleteWhere(self::UNITS, '[id] = %i', (int) $unit['id']);
+        $this->assertSame(AreaState::LockedToConvert, $this->state(self::UNITS_AREA));
+        $this->assertSame(1, $this->convert(self::UNITS_AREA)->standardRows);
+        $this->assertSame(AreaState::Done, $this->state(self::UNITS_AREA));
+    }
+
+    // ── Druhy položek ──────────────────────────────────────────────────────
+
+    public function testItemKindsOfShipardGetTheTypesOfTheSourceMappedOnThem(): void
+    {
+        $this->prepare();
+        $this->mode(self::KINDS, AreaMode::Standard);
+        // Cíl tu staví výchozí data — „založit“ se nenavrhuje (D91) a systémové druhy ještě nejsou.
+        $this->assertSame(
+            ['A' => 'unmapped/-/-/-', 'S' => 'unmapped/-/-/-', 'X' => 'unmapped/-/-/-'],
+            $this->decisions(self::KINDS),
+        );
+        // Typ je použitý, když jeho položku nese doklad převáděného období.
+        $this->assertEquals(
+            [['count' => 2, 'countTotal' => 2], ['count' => 1, 'countTotal' => 3], ['count' => 1, 'countTotal' => 1]],
+            array_values(array_column($this->entries(self::KINDS), 'stats')),
+        );
+
+        $plan = $this->convert(self::KINDS, dryRun: true);
+        $this->assertSame(2, $plan->standardRows);
+        $this->assertSame([], $this->kinds(), 'suchý běh nic nezapsal');
+        $this->assertTrue($this->convert(self::KINDS)->written);
+
+        // Systémové druhy: kód je systémový kód, bez původu — patří lidem (D71).
+        $kinds = $this->kinds();
+        $this->assertSame(['A', 'S'], array_keys($kinds));
+        $this->assertSame(
+            [[$this->prefix . 'A', 2, null, 40], [$this->prefix . 'S', 0, null, 40]],
+            array_map(
+                static fn (array $row): array => [$row['system_code'], (int) $row['item_type'], $row['source_kind'], (int) $row['docState']],
+                array_values($kinds),
+            ),
+        );
+
+        // Po doplnění se mapa obnovila: typ se stejným kódem má návrh „stejný kód“, vlastní typ je k rozhodnutí.
+        $this->assertSame(
+            ['A' => 'proposed/map/@A/sameCode', 'S' => 'proposed/map/@S/sameCode', 'X' => 'unmapped/-/-/-'],
+            $this->decisions(self::KINDS),
+        );
+        $this->assertSame(AreaState::ToDecide, $this->state(self::KINDS));
+        $this->approveProposals(self::KINDS);
+
+        // Vlastní typ dostane „založit“ — druh navíc s kódem, názvem, typem a původem.
+        $saved = $this->decide(self::KINDS, 'X', 'create');
+        $this->assertTrue($saved->isSuccess(), (string) $saved->getErrorMessage());
+        $this->assertSame(AreaState::ToConvert, $this->state(self::KINDS));
+        $result = $this->convert(self::KINDS);
+        $this->assertTrue($result->written && $result->isClean(), implode(' | ', self::findings($result)));
+        $this->assertSame([1, 0], [$result->count(AreaDiffGroup::Create), $result->standardRows]);
+        $own = $this->kinds()['X'];
+        $this->assertSame(
+            [$this->prefix . 'X', 'Vlastní typ', 3, null, self::KIND, $this->prefix . 'X', 40],
+            [$own['code'], $own['name'], (int) $own['item_type'], $own['system_code'], $own['source_kind'], $own['source_ref'], (int) $own['docState']],
+        );
+        $status = $this->converter()->status($this->source())->area(self::KINDS);
+        $this->assertSame([AreaState::Ready, 0], [$status?->state, $status?->lineageRows], 'řádek schváleného „založit“ nejsou data z jiného způsobu');
+
+        // Druhý běh nic nezapíše.
+        $again = $this->convert(self::KINDS);
+        $this->assertSame([0, 0, true], [$again->operations(), $again->standardRows, $again->isClean()]);
+    }
+
+    /** „Založit“ na kód systémového druhu je konflikt — výchozí řádek zůstává. */
+    public function testCreateOnTheCodeOfASystemKindIsAConflict(): void
+    {
+        $this->prepare();
+        $this->mode(self::KINDS, AreaMode::Standard);
+        $this->convert(self::KINDS);
+        // Rozhodnutí zapsané napřímo — formulář „založit“ na klíč výchozích dat nenabídne.
+        $this->store->updateEntry((int) $this->entries(self::KINDS)['S']['id'], ['state' => 'approved', 'action' => 'create', 'target_ref' => null]);
+
+        $result = $this->convert(self::KINDS);
+
+        $this->assertSame(['conflict S'], $this->findingsOf($result));
+        $this->assertSame([null, 'Služba testu'], [$this->kinds()['S']['source_kind'], $this->kinds()['S']['name']]);
+    }
+
+    public function testItemKindsFromTheSourceAreCreatedFromItsTypes(): void
+    {
+        $this->prepare();
+        $this->mode(self::KINDS, AreaMode::Source);
+        $this->assertSame(
+            ['A' => 'proposed/create/-/create', 'S' => 'proposed/create/-/create', 'X' => 'proposed/create/-/create'],
+            $this->decisions(self::KINDS),
+        );
+        $this->approveProposals(self::KINDS);
+
+        $result = $this->convert(self::KINDS);
+
+        $this->assertTrue($result->written && $result->isClean(), implode(' | ', self::findings($result)));
+        // Druhy jen z typů zdroje: žádný není systémový a všechny mají původ.
+        $this->assertSame(
+            ['A' => ['Účetní položky', 2, null, self::KIND], 'S' => ['Služby', 0, null, self::KIND], 'X' => ['Vlastní typ', 3, null, self::KIND]],
+            array_map(
+                static fn (array $row): array => [$row['name'], (int) $row['item_type'], $row['system_code'], $row['source_kind']],
+                $this->kinds(),
+            ),
+        );
+        $this->assertSame(AreaState::Ready, $this->state(self::KINDS));
+    }
+
+    // ── Položky ────────────────────────────────────────────────────────────
+
+    public function testItemsUsedInThePeriodAreProposedToCreate(): void
+    {
+        $this->prepare();
+        $this->mode(self::AREA, AreaMode::Source);
+
+        // D106: použitá v převáděném období „založit“, ostatní „nepoužito“; kandidát „stejný kód“ není.
+        $this->assertSame(
+            [
+                'I1' => 'proposed/create/-/create',
+                'I2' => 'proposed/create/-/create',
+                'I3' => 'proposed/create/-/create',
+                'I4' => 'proposed/create/-/create',
+                'I5' => 'proposed/skip/-/unused',
+                'I6' => 'proposed/skip/-/unused',
+            ],
+            $this->decisions(self::AREA),
+        );
+        $entries = $this->entries(self::AREA);
+        $this->assertEquals(
+            ['count' => 2, 'countTotal' => 2, 'firstUse' => '2023-02-14', 'lastUse' => '2023-09-30', 'lastUseTotal' => '2023-09-30'],
+            $entries['I1']['stats'],
+        );
+        $this->assertEquals(['count' => 0, 'countTotal' => 2, 'lastUseTotal' => '2022-06-20'], $entries['I5']['stats']);
+        // Druh, jednotku a účet posílá konektor odkazem; typ položky neposílá — určuje ho druh.
+        $this->assertSame(
+            [
+                'code' => $this->prefix . 'I2',
+                'name' => 'Spotřeba materiálu',
+                'item_kind' => ['map' => 'itemKinds', 'key' => $this->prefix . 'A'],
+                'unit' => ['ref' => '@system_code:' . $this->prefix . 'U'],
+                'accounting_account' => ['map' => 'accounts', 'key' => $this->account('501')],
+            ],
+            $entries['I2']['create_values'],
+        );
+        $this->assertArrayNotHasKey('accounting_account', $entries['I1']['create_values']);
+    }
+
+    public function testItemsWaitForTheirUnitAndKindAndAreCreatedThroughTheirDocument(): void
+    {
+        $this->prepare();
+        $this->decideItems();
+
+        // Jednotky ani druhy v cíli nejsou — položky nemají na co odkázat.
+        $waiting = ['item_kind' => UnresolvedReference::UNDECIDED, 'unit' => UnresolvedReference::NOT_FOUND];
+        $this->assertSame(['I1' => $waiting, 'I2' => $waiting, 'I3' => $waiting, 'I4' => $waiting], $this->unresolved());
+        $result = $this->convert();
+        $this->assertSame(['unresolved' => 4], self::counts($result));
+        $this->assertSame(['unresolved I1', 'unresolved I2', 'unresolved I3', 'unresolved I4'], $this->findingsOf($result));
+        $this->assertSame([], $this->items());
+        $this->assertSame(AreaState::ToConvert, $this->state());
+
+        // Převedené Jednotky odkaz `@system_code:…` vyřeší.
+        $this->convertUnits();
+        $this->assertSame(['item_kind' => UnresolvedReference::UNDECIDED], $this->unresolved()['I1']);
+
+        // Druhy: typy zmapované na systémové druhy, vlastní typ založený.
+        $this->convertKinds();
+        $this->assertSame([], $this->unresolved());
+        $plan = $this->convert(dryRun: true);
+        $this->assertSame(['create' => 4], self::counts($plan));
+        $this->assertTrue($plan->isClean());
+        $this->assertSame([], $this->items());
+
+        $result = $this->convert();
+        $this->assertTrue($result->written && $result->isClean(), implode(' | ', self::findings($result)));
+        $this->assertSame(['create' => 4], self::counts($result));
+
+        // Položky V pořádku s původem; typ určil druh (konektor ho neposílá).
+        $kinds = $this->kinds();
+        $unitId = (int) $this->unit()['id'];
+        $expect = fn (string $kind, int $type, string $name, ?string $account): array => [
+            $name, (int) $kinds[$kind]['id'], $type, $unitId, $account === null ? null : $this->accountId($account), self::KIND, 40,
+        ];
+        $this->assertSame(
+            [
+                'I1' => $expect('S', 0, 'Konzultace', null),
+                'I2' => $expect('A', 2, 'Spotřeba materiálu', '501'),
+                'I3' => $expect('X', 3, 'Poštovné', null),
+                'I4' => $expect('A', 2, 'Ostatní služby', '518'),
+            ],
+            array_map(
+                static fn (array $row): array => [
+                    $row['name'], (int) $row['item_kind'], (int) $row['item_type'], (int) $row['unit'],
+                    $row['accounting_account'] === null ? null : (int) $row['accounting_account'], $row['source_kind'], (int) $row['docState'],
+                ],
+                $this->items(),
+            ),
+        );
+        $this->assertSame($this->prefix . 'I1', $this->items()['I1']['code']);
+        $this->assertSame(AreaState::Ready, $this->state());
+
+        // Druhý běh nic nezapíše.
+        $before = $this->items();
+        $again = $this->convert();
+        $this->assertSame([0, true, ['unchanged' => 4]], [$again->operations(), $again->isClean(), self::counts($again)]);
+        $this->assertEquals($before, $this->items());
+
+        // Krok je hotový, až jsou hotové všechny tři oblasti.
+        $locks = new AreaLocks($this->db, $this->plan());
+        foreach ([self::UNITS_AREA, self::KINDS, self::AREA] as $area) {
+            $this->assertNotSame(StepState::Done, $this->stepState());
+            $locks->lock($this->converter()->status($this->source()), $area, self::USER);
+        }
+        $this->assertSame(StepState::Done, $this->stepState());
+    }
+
+    public function testNewSnapshotUpdatesTheChangedItem(): void
+    {
+        $this->prepareItems();
+        $this->convert();
+        $id = (int) $this->items()['I1']['id'];
+
+        // Druhý snímek: položka I1 má jiný název.
+        $this->loadSnapshot('converter-next.sql');
+        $this->refresher()->refresh($this->code);
+        $this->assertSame(AreaState::ToConvert, $this->state());
+
+        $result = $this->convert();
+
+        $this->assertTrue($result->written && $result->isClean(), implode(' | ', self::findings($result)));
+        $this->assertSame(['update' => 1, 'unchanged' => 3], self::counts($result));
+        $this->assertSame([$id, 'Konzultace a poradenství'], [(int) $this->items()['I1']['id'], $this->items()['I1']['name']]);
+        $this->assertSame(AreaState::Ready, $this->state());
+    }
+
+    /** Účetní položka, jejíž účet mapa účtů nepřevádí, je nález — vyřeší ho rozhodnutí v mapě účtů. */
+    public function testItemWhoseAccountIsNotConvertedIsAFinding(): void
+    {
+        $this->prepareItems();
+        $this->decideAccount('518', 'skip');
+
+        $result = $this->convert();
+
+        $this->assertSame(['create' => 3, 'unresolved' => 1], self::counts($result));
+        $this->assertSame(['unresolved I4'], $this->findingsOf($result));
+        $this->assertSame(
+            'Záznam nejde zapsat — Účet: ' . $this->account('518') . ' se podle mapy Účty nepřevádí.',
+            $result->findings[0]->message,
+        );
+        $this->assertSame(['I4' => ['accounting_account' => UnresolvedReference::NOT_CONVERTED]], $this->unresolved());
+        $this->assertSame(['I1', 'I2', 'I3'], array_keys($this->items()));
+        $this->assertSame(AreaState::ToConvert, $this->state());
+        try {
+            (new AreaLocks($this->db, $this->plan()))->lock($this->converter()->status($this->source()), self::AREA, self::USER);
+            $this->fail('Oblast s nevyřešeným odkazem nemá jít označit za hotovou.');
+        } catch (AreaRuleException $e) {
+            $this->assertSame(AreaRuleException::NOT_READY, $e->rule);
+        }
+
+        // Rozhodnutí v mapě účtů nález vyřeší — mapa položek se nemění.
+        $this->decideAccount('518', 'map', $this->account('518'));
+        $result = $this->convert();
+        $this->assertTrue($result->isClean(), implode(' | ', self::findings($result)));
+        $this->assertSame($this->accountId('518'), (int) $this->items()['I4']['accounting_account']);
+        $this->assertSame(AreaState::Ready, $this->state());
+    }
+
+    /** Dvě položky zdroje se stejným kódem: druhé „založit“ je konflikt, dokud se nezmapuje na první. */
+    public function testSecondItemWithTheSameCodeIsAConflictUntilItIsMappedOnTheFirst(): void
+    {
+        $this->prepareItems();
+        // I6 se v období nepoužívá a má kód položky I1 — člověk ji přesto chce založit.
+        $saved = $this->decide(self::AREA, 'I6', 'create');
+        $this->assertTrue($saved->isSuccess(), (string) $saved->getErrorMessage());
+
+        $plan = $this->convert(dryRun: true);
+        $this->assertSame(['create' => 4, 'conflict' => 1], self::counts($plan));
+        $result = $this->convert();
+        $this->assertSame(['conflict I6'], $this->findingsOf($result));
+        $status = $this->converter()->status($this->source())->area(self::AREA);
+        $this->assertSame(
+            [AreaDiffItem::REASON_KEY_TAKEN],
+            array_map(static fn (AreaDiffItem $item): ?string => $item->reason, $status?->diff?->items(AreaDiffGroup::Conflict) ?? []),
+        );
+        $this->assertSame(['I1', 'I2', 'I3', 'I4'], array_keys($this->items()));
+        $this->assertSame(AreaState::ToConvert, $this->state());
+
+        // Zmapovaná na první položku nic nezakládá — oblast je vyrovnaná.
+        $saved = $this->decide(self::AREA, 'I6', 'map', '@' . $this->prefix . 'I1');
+        $this->assertTrue($saved->isSuccess(), (string) $saved->getErrorMessage());
+        $this->assertSame(AreaState::Ready, $this->state());
+        $this->assertSame(0, $this->convert()->operations());
+    }
+
+    /** Kód, který v cíli drží položka založená člověkem, je konflikt — převod ji nepřepíše. */
+    public function testCodeHeldByAnItemOfThePeopleIsAConflict(): void
+    {
+        $this->prepareItems();
+        $manualId = $this->db->insertRow(self::ITEMS, [
+            'code' => $this->prefix . 'I3',
+            'name' => 'Ručně založená položka',
+            'item_kind' => (int) $this->kinds()['S']['id'],
+            'item_type' => 0,
+            'unit' => (int) $this->unit()['id'],
+            'docState' => 40,
+            'docStateMain' => 3,
+        ]);
+
+        $result = $this->convert();
+
+        $this->assertSame(['create' => 3, 'conflict' => 1], self::counts($result));
+        $this->assertSame(['conflict I3'], $this->findingsOf($result));
+        $this->assertSame(
+            ['Ručně založená položka', null],
+            array_values((array) $this->db->fetchRow('SELECT [name], [source_kind] FROM %n WHERE [id] = %i', self::ITEMS, $manualId)),
+        );
+    }
+
+    // ── Začít znovu ────────────────────────────────────────────────────────
+
+    /** Po resetu cíle postaví Převést vše jednotky, druhy i položky znovu z rozhodnutí. */
+    public function testConvertAllRebuildsTheUnitsKindsAndItemsAfterTheReset(): void
+    {
+        $this->prepareItems();
+        $this->convert();
+        $areas = new AreaStore($this->db);
+        foreach ([self::UNITS_AREA, self::KINDS, self::AREA] as $area) {
+            $areas->setLocked($area, true, self::USER);
+        }
+        $this->assertSame(StepState::Done, $this->stepState());
+        $built = fn (): array => [
+            $this->unit() !== null,
+            array_map(static fn (array $row): ?string => $row['source_kind'], $this->kinds()),
+            array_map(static fn (array $row): array => [$row['name'], (int) $row['item_type'], $row['accounting_account'] !== null], $this->items()),
+        ];
+        $before = $built();
+        $this->assertSame([true, ['A' => null, 'S' => null, 'X' => self::KIND]], [$before[0], $before[1]]);
+        $this->assertCount(4, $before[2]);
+
+        // Reset zdroje dat: položky, druhy i jednotky jsou pryč; rozhodnutí, způsoby a zámky zůstávají.
+        foreach ([self::ITEMS => 'code', self::ITEM_KINDS => 'code', self::UNITS => 'system_code'] as $table => $column) {
+            $this->db->deleteWhere($table, '%n LIKE %s', $column, $this->prefix . '%');
+        }
+        $this->assertSame(StepState::LockedToConvert, $this->stepState());
+
+        $results = $this->converter()->convertAll($this->source());
+
+        $byArea = [];
+        foreach ($results as $result) {
+            $byArea[$result->area->id] = [$result->written, $result->isClean(), $result->standardRows, $result->count(AreaDiffGroup::Create)];
+        }
+        $this->assertSame(
+            [self::UNITS_AREA => [true, true, 1, 0], self::KINDS => [true, true, 2, 1], self::AREA => [true, true, 0, 4]],
+            array_intersect_key($byArea, [self::UNITS_AREA => 1, self::KINDS => 1, self::AREA => 1]),
+        );
+        $this->assertSame($before, $built());
+        $this->assertSame(StepState::Done, $this->stepState());
+    }
+}

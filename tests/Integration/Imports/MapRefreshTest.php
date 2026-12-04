@@ -41,7 +41,7 @@ class MapRefreshTest extends ImportMapsTestCase
         // Bez zvoleného roku se počítá za celou historii.
         $this->assertNull($result->periodFrom);
         $this->assertSame('2026-11-29', $result->periodTo);
-        $this->assertSame([self::FY, 'ownPerson', 'vatRegistrations', self::CC, self::BA, 'accounts', 'persons'], array_map(static fn ($map) => $map->mapId, $result->maps));
+        $this->assertSame([self::FY, 'ownPerson', 'vatRegistrations', self::CC, self::BA, 'accounts', 'persons', 'itemKinds', 'items'], array_map(static fn ($map) => $map->mapId, $result->maps));
         $this->assertSame([4, 0, 0], [$result->maps[3]->created, $result->maps[3]->updated, $result->maps[3]->vanished]);
         $this->assertSame(3, $result->maps[4]->created);
         $this->assertSame(['proposed' => 4], $result->maps[3]->byState);
@@ -356,7 +356,7 @@ class MapRefreshTest extends ImportMapsTestCase
         $this->assertNotNull($this->store->findMap($sourceId, self::CC));
 
         $this->refresher()->refresh($this->code);
-        $maps = [self::FY, 'ownPerson', 'vatRegistrations', self::CC, self::BA, 'accounts', 'persons'];
+        $maps = [self::FY, 'ownPerson', 'vatRegistrations', self::CC, self::BA, 'accounts', 'persons', 'itemKinds', 'items'];
         $snapshot = fn (): array => [$this->map(self::BA), array_map(fn (string $mapId): array => $this->entries($mapId), $maps)];
         $before = $snapshot();
 

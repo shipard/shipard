@@ -26,7 +26,8 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
  * Konektor syntetického druhu zdroje `testSystem` (#185 task U11) — jen pro
  * testy. Čte databázi z `tests/Fixtures/raw/converter.sql`: fiskální roky,
  * vlastní firmu a osoby s adresami a bankovními účty, registrace DPH,
- * střediska, bankovní účty a doklady, které je používají, účty a deník.
+ * střediska, bankovní účty a doklady, které je používají, účty a deník,
+ * typy položek a položky s jejich použitím na dokladech.
  *
  * Mapy:
  * - `fiscalYears` — fiskální roky s měsíci jako závislými záznamy
@@ -53,6 +54,14 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
  *   měnu a IBAN, bez kterých cíl účet nezaloží, má ve zdroji jen jeden,
  * - `accounts` — účty deníku; smí zakládat a „založit“ navrhuje. Je to mapa
  *   převodního můstku účtů ({@see AccountTurnoverSource}).
+ * - `itemKinds` — typy položek zdroje jako druhy položek (#185 D105);
+ *   kandidát „stejný kód“ je kód typu, „použitý“ je typ s položkou na
+ *   dokladu převáděného období,
+ * - `items` — položky (D106): použitá v převáděném období = „založit“,
+ *   ostatní „nepoužito“, bez kandidáta „stejný kód“. Druh posílá odkazem na
+ *   položku mapy druhů, jednotku odkazem `@system_code:…` a účet účetní
+ *   položky odkazem na položku mapy účtů; typ položky neposílá — určuje ho
+ *   druh. Klíč je `ident` zdroje, kód může mít dvě položky stejný.
  *
  * Nabízí i přenosy snímku ({@see TransportOffering}, #185 D51).
  *
@@ -156,6 +165,8 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
     public const MAP_COST_CENTERS = 'costCenters';
     public const MAP_BANK_ACCOUNTS = 'bankAccounts';
     public const MAP_ACCOUNTS = 'accounts';
+    public const MAP_ITEM_KINDS = 'itemKinds';
+    public const MAP_ITEMS = 'items';
 
     public function fiscalYears(RawSnapshotReader $raw): array
     {
@@ -252,6 +263,26 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
                 canCreate: true,
                 proposeCreate: true,
             ),
+            new MapDefinition(
+                id: self::MAP_ITEM_KINDS,
+                name: 'Item kinds',
+                targetTable: 'economy_items_kinds',
+                names: ['cs' => 'Druhy položek', 'en' => 'Item kinds'],
+                order: 50,
+                defaultPolicy: MapPolicy::Block,
+                canCreate: true,
+                proposeCreate: true,
+            ),
+            new MapDefinition(
+                id: self::MAP_ITEMS,
+                name: 'Items',
+                targetTable: 'economy_items',
+                names: ['cs' => 'Položky', 'en' => 'Items'],
+                order: 60,
+                defaultPolicy: MapPolicy::Block,
+                canCreate: true,
+                proposeCreate: true,
+            ),
         ];
     }
 
@@ -301,6 +332,14 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
         }
         if ($mapId === self::MAP_VAT_REGISTRATIONS) {
             yield from $this->vatRegistrationValues($raw, $period);
+            return;
+        }
+        if ($mapId === self::MAP_ITEM_KINDS) {
+            yield from $this->itemKindValues($raw, $period);
+            return;
+        }
+        if ($mapId === self::MAP_ITEMS) {
+            yield from $this->itemValues($raw, $period);
             return;
         }
         // Bankovní účet nese navíc měnu, IBAN a číslo účtu v účetnictví; střediska ty sloupce nemají.
@@ -613,6 +652,85 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
             $next = (new \DateTimeImmutable($last))->modify('+1 day')->format('Y-m-d');
         }
         return $last === $end;
+    }
+
+    /**
+     * Typy položek zdroje jako druhy položek. „Použitý“ je typ, jehož
+     * položka je na dokladu převáděného období.
+     *
+     * @return iterable<SourceValue>
+     */
+    private function itemKindValues(RawSnapshotReader $raw, ImportPeriod $period): iterable
+    {
+        $rows = $raw->connection()->query(
+            'SELECT t.[code], t.[name], t.[item_type],'
+            . ' COUNT(DISTINCT i.[id]) AS [count_total],'
+            . ' COUNT(DISTINCT IF(d.[doc_date] BETWEEN %s AND %s, i.[id], NULL)) AS [count_period]'
+            . ' FROM [item_types] t LEFT JOIN [items] i ON i.[type] = t.[id]'
+            . ' LEFT JOIN [doc_items] di ON di.[item] = i.[id] LEFT JOIN [docs] d ON d.[id] = di.[doc]'
+            . ' GROUP BY t.[id], t.[code], t.[name], t.[item_type] ORDER BY t.[code]',
+            $period->fromOrMin(),
+            $period->to,
+        )->fetchAll();
+        foreach ($rows as $row) {
+            $code = (string) $row['code'];
+            yield new SourceValue(
+                key: $code,
+                label: $code . ' — ' . (string) $row['name'],
+                stats: new SourceStats(count: (int) $row['count_period'], countTotal: (int) $row['count_total']),
+                sameCodeCandidate: $code,
+                createValues: ['code' => $code, 'name' => (string) $row['name'], 'item_type' => (int) $row['item_type']],
+            );
+        }
+    }
+
+    /**
+     * Položky (#185 D106). Id druhu, jednotky a účtu v cíli zná až
+     * převodník — konektor posílá odkazy.
+     *
+     * @return iterable<SourceValue>
+     */
+    private function itemValues(RawSnapshotReader $raw, ImportPeriod $period): iterable
+    {
+        $from = $period->fromOrMin();
+        $to = $period->to;
+        $rows = $raw->connection()->query(
+            'SELECT i.[ident], i.[code], i.[name], i.[unit], t.[code] AS [type_code], a.[number] AS [account_number],'
+            . ' COUNT(d.[id]) AS [count_total],'
+            . ' COALESCE(SUM(d.[doc_date] BETWEEN %s AND %s), 0) AS [count_period],'
+            . ' MIN(IF(d.[doc_date] BETWEEN %s AND %s, d.[doc_date], NULL)) AS [first_use],'
+            . ' MAX(IF(d.[doc_date] BETWEEN %s AND %s, d.[doc_date], NULL)) AS [last_use],'
+            . ' MAX(d.[doc_date]) AS [last_use_total]'
+            . ' FROM [items] i JOIN [item_types] t ON t.[id] = i.[type]'
+            . ' LEFT JOIN [accounts] a ON a.[id] = i.[account]'
+            . ' LEFT JOIN [doc_items] di ON di.[item] = i.[id] LEFT JOIN [docs] d ON d.[id] = di.[doc]'
+            . ' GROUP BY i.[id], i.[ident], i.[code], i.[name], i.[unit], t.[code], a.[number] ORDER BY i.[ident]',
+            $from, $to, $from, $to, $from, $to,
+        )->fetchAll();
+        foreach ($rows as $row) {
+            $ident = (string) $row['ident'];
+            $createValues = [
+                'code' => (string) $row['code'],
+                'name' => (string) $row['name'],
+                'item_kind' => ['map' => self::MAP_ITEM_KINDS, 'key' => (string) $row['type_code']],
+                'unit' => ['ref' => '@system_code:' . (string) $row['unit']],
+            ];
+            if ($row['account_number'] !== null) {
+                $createValues['accounting_account'] = ['map' => self::MAP_ACCOUNTS, 'key' => (string) $row['account_number']];
+            }
+            yield new SourceValue(
+                key: $ident,
+                label: $ident . ' — ' . (string) $row['name'],
+                stats: new SourceStats(
+                    count: (int) $row['count_period'],
+                    countTotal: (int) $row['count_total'],
+                    firstUse: self::date($row['first_use']),
+                    lastUse: self::date($row['last_use']),
+                    lastUseTotal: self::date($row['last_use_total']),
+                ),
+                createValues: $createValues,
+            );
+        }
     }
 
     /** @return iterable<SourceValue> účty se statistikou řádků deníku */

@@ -165,7 +165,7 @@ class ConversionPlanTest extends TestCase
     {
         $plan = ConversionPlan::fromConfig(null);
 
-        $this->assertSame(['setup', 'chart', 'codebooks', 'persons'], array_map(static fn (PlanStep $s): string => $s->id, $plan->steps()));
+        $this->assertSame(['setup', 'chart', 'codebooks', 'persons', 'items'], array_map(static fn (PlanStep $s): string => $s->id, $plan->steps()));
         $this->assertSame('Initial setup', $plan->step('setup')?->name);
         $this->assertSame([], ConversionPlan::fromArray(null)->steps());
         $this->assertSame([], ConversionPlan::empty()->areas());
@@ -874,6 +874,12 @@ class ConversionPlanTest extends TestCase
             'persons' => ['requires' => ['chart'], 'areas' => [
                 'persons → base_persons_persons',
             ]],
+            // Položky po účetním rozvrhu (D105): jednotky a druhy před položkami, které na ně odkazují.
+            'items' => ['requires' => ['chart'], 'areas' => [
+                'units → core_units',
+                'itemKinds → economy_items_kinds',
+                'items → economy_items',
+            ]],
         ], $shape);
         $parameters = $plan->area('parameters');
         $this->assertTrue($parameters?->isSettings());
@@ -891,8 +897,15 @@ class ConversionPlanTest extends TestCase
         $this->assertSame(['balances', [], false, []], [$balances?->standard, $balances?->ensure, $balances?->fromSource, $balances?->modeParameters]);
         $this->assertSame('Saldokonta', $balances?->name);
         $this->assertSame('Parametry osnovy', $plan->area('chartParameters')?->name);
+        // Krok Položky (D105): Jednotky bez zdroje, Druhy s výchozími daty i mapou, Položky s odkazy.
+        $units = $plan->area('units');
+        $this->assertSame(['units', [], false, []], [$units?->standard, $units?->ensure, $units?->fromSource, $units?->references]);
+        $kinds = $plan->area('itemKinds');
+        $this->assertSame(['itemKinds', [], true, []], [$kinds?->standard, $kinds?->ensure, $kinds?->fromSource, $kinds?->references]);
+        $this->assertSame(['units', 'itemKinds', 'accounts'], $plan->area('items')?->references);
+        $this->assertSame('Druhy položek', $kinds?->name);
         foreach ($plan->areas() as $area) {
-            if (!in_array($area->id, ['accounts', 'balances'], true)) {
+            if (!in_array($area->id, ['accounts', 'balances', 'units', 'itemKinds'], true)) {
                 $this->assertSame([null, [], true, []], [$area->standard, $area->ensure, $area->fromSource, $area->modeParameters], $area->id);
             }
         }
@@ -902,6 +915,7 @@ class ConversionPlanTest extends TestCase
                 'parameters' => 'parameters', 'fiscalYears' => 'table', 'ownPerson' => 'ownPerson', 'vatRegistrations' => 'table',
                 'chartParameters' => 'parameters', 'accounts' => 'accounts', 'balances' => 'table',
                 'bankAccounts' => 'table', 'costCenters' => 'table', 'persons' => 'persons',
+                'units' => 'table', 'itemKinds' => 'table', 'items' => 'items',
             ],
             array_combine(
                 array_map(static fn (PlanArea $a): string => $a->id, $plan->areas()),

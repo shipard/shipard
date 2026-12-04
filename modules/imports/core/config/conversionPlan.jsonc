@@ -61,8 +61,10 @@
     //                     `Areas\Preview\PreviewKinds`: `parameters` (oblast
     //                     `settings`), `table` (řádky cílové tabulky ve
     //                     sloupcích `columns`), `ownPerson` a `persons` —
-    //                     oba jen nad tabulkou osob — a `accounts` (strom
-    //                     účtové osnovy, jen nad tabulkou účtů).
+    //                     oba jen nad tabulkou osob —, `accounts` (strom
+    //                     účtové osnovy, jen nad tabulkou účtů) a `items`
+    //                     (souhrn položek podle typu, jen nad tabulkou
+    //                     položek).
     //                     Sloupec druhu `table` je jedno z:
     //                       `{column, fallback?, optional?, label?}` — sloupec
     //                         tabulky vypsaný podle definice; `fallback` se
@@ -288,6 +290,68 @@
                     ],
                     "preview": { "kind": "persons", "viewer": "base.persons" },
                     "requiresModules": ["base.persons"]
+                }
+            ]
+        },
+        {
+            // Položky (#185 D105) — po Účetním rozvrhu, souběžně s Číselníky
+            // a Osobami. Cílový zdroj převodu jednotky ani druhy nemá
+            // (provisioning v režimu převodu neběží) a položka bez nich
+            // založit nejde — proto mají vlastní oblasti před Položkami.
+            "id": "items",
+            "order": 50,
+            "name": "Items", "name:cs": "Položky", "name:en": "Items",
+            "requires": ["chart"],
+            "areas": [
+                {
+                    // Jednotky zdroj převodu neplní — systémové jednotky
+                    // Shipardu, nebo ručně. Položky na ně odkazují
+                    // systémovým kódem (`@system_code:pcs`).
+                    "id": "units",
+                    "name": "Units", "name:cs": "Jednotky", "name:en": "Units",
+                    "table": "core_units",
+                    "fromSource": false,
+                    "standard": "units",
+                    "preview": {
+                        "kind": "table",
+                        "columns": [
+                            { "column": "shortcut" },
+                            { "column": "name" },
+                            { "column": "quantity" }
+                        ]
+                    },
+                    "requiresModules": ["core.units"]
+                },
+                {
+                    // Hlavní scénář je „výchozí Shipardu“: systémové druhy
+                    // a typy položek zdroje zmapované na ně; vlastní typ jde
+                    // založit jako druh navíc (D91). Ze zdroje = druhy jen
+                    // z typů zdroje.
+                    "id": "itemKinds",
+                    "name": "Item kinds", "name:cs": "Druhy položek", "name:en": "Item kinds",
+                    "table": "economy_items_kinds",
+                    "standard": "itemKinds",
+                    "preview": {
+                        "kind": "table",
+                        "viewer": "economy.items.kinds",
+                        "columns": [
+                            { "column": "code" },
+                            { "column": "name" },
+                            { "column": "item_type" },
+                            { "origin": true }
+                        ]
+                    },
+                    "requiresModules": ["economy.items"]
+                },
+                {
+                    // Položka odkazuje na jednotku, druh a u účetní položky
+                    // na účet (D106) — id v cíli zná až převodník.
+                    "id": "items",
+                    "name": "Items", "name:cs": "Položky", "name:en": "Items",
+                    "table": "economy_items",
+                    "references": ["units", "itemKinds", "accounts"],
+                    "preview": { "kind": "items", "viewer": "economy.items" },
+                    "requiresModules": ["economy.items"]
                 }
             ]
         }

@@ -42,6 +42,14 @@
 --                            — osobu nejde založit
 -- Registrace DPH:   {p}-cz      měsíční plátce od roku 2020, bez konce
 --                   {p}-cz-old  čtvrtletní, ukončená v roce 2019
+-- Typy položek:     {p}S  služby, {p}A  účetní položky, {p}X  vlastní typ
+-- Položky (na dokladech přes `doc_items`), všechny v jednotce {p}U:
+--                   {p}I1  služba, používaná od roku 2023
+--                   {p}I2  účetní položka s účtem 501{p}, od roku 2023
+--                   {p}I3  vlastní typ, používaná v roce 2024
+--                   {p}I4  účetní položka s účtem 518{p}, v roce 2024
+--                   {p}I5  používaná jen v roce 2022
+--                   {p}I6  nikdy nepoužitá; kód má stejný jako {p}I1
 DROP TABLE IF EXISTS `fiscal_years`;
 CREATE TABLE `fiscal_years` (
     `id` int NOT NULL,
@@ -275,3 +283,51 @@ CREATE TABLE `vat_registrations` (
 INSERT INTO `vat_registrations` VALUES
     (1,'{p}-cz','DPH CZ','cz','CZ52654150',1,'2020-01-01',NULL),
     (2,'{p}-cz-old','DPH CZ do 2019','cz','CZ52654150',2,'2015-01-01','2019-12-31');
+
+DROP TABLE IF EXISTS `item_types`;
+CREATE TABLE `item_types` (
+    `id` int NOT NULL,
+    `code` varchar(20) NOT NULL,
+    `name` varchar(50) NOT NULL,
+    `item_type` tinyint NOT NULL,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO `item_types` VALUES
+    (1,'{p}S','Služby',0),
+    (2,'{p}A','Účetní položky',2),
+    (3,'{p}X','Vlastní typ',3);
+
+DROP TABLE IF EXISTS `items`;
+CREATE TABLE `items` (
+    `id` int NOT NULL,
+    `ident` varchar(20) NOT NULL,
+    `code` varchar(20) NOT NULL,
+    `name` varchar(80) NOT NULL,
+    `type` int NOT NULL,
+    `unit` varchar(20) NOT NULL,
+    `account` int NULL,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO `items` VALUES
+    (1,'{p}I1','{p}I1','Konzultace',1,'{p}U',NULL),
+    (2,'{p}I2','{p}I2','Spotřeba materiálu',2,'{p}U',1),
+    (3,'{p}I3','{p}I3','Poštovné',3,'{p}U',NULL),
+    (4,'{p}I4','{p}I4','Ostatní služby',2,'{p}U',2),
+    (5,'{p}I5','{p}I5','Stará položka',1,'{p}U',NULL),
+    (6,'{p}I6','{p}I1','Konzultace podruhé',1,'{p}U',NULL);
+
+DROP TABLE IF EXISTS `doc_items`;
+CREATE TABLE `doc_items` (
+    `id` int NOT NULL,
+    `doc` int NOT NULL,
+    `item` int NOT NULL,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO `doc_items` VALUES
+    (1,4,1),
+    (2,6,1),
+    (3,5,2),
+    (4,7,3),
+    (5,8,4),
+    (6,1,5),
+    (7,2,5);
