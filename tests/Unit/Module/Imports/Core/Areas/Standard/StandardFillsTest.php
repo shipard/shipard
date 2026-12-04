@@ -12,6 +12,7 @@ use Shipard\Module\Economy\Accounting\TransitAccountsProvisioner;
 use Shipard\Module\Imports\Core\Areas\Standard\AccountChartFill;
 use Shipard\Module\Imports\Core\Areas\Standard\BalancesFill;
 use Shipard\Module\Imports\Core\Areas\Standard\ItemKindsFill;
+use Shipard\Module\Imports\Core\Areas\Standard\NumberSeriesFill;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardContext;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardMissing;
@@ -309,6 +310,7 @@ final class StandardFillsTest extends TestCase
                     StandardFills::BALANCES => BalancesFill::class,
                     StandardFills::UNITS => UnitsFill::class,
                     StandardFills::ITEM_KINDS => ItemKindsFill::class,
+                    StandardFills::NUMBER_SERIES => NumberSeriesFill::class,
                 ], true),
             );
         }

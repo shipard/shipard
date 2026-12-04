@@ -66,32 +66,30 @@ class NumberSeriesProvisionerTest extends TestCase
         $store = new \stdClass();
         $store->tables = ['docs_core_number_series' => $existing];
         $store->autoIncrement = count($existing);
+        $store->reads = 0;
+        $store->writes = 0;
 
         $db = $this->createMock(DataSourceConnection::class);
 
-        $db->method('fetchRow')->willReturnCallback(
-            function (string $sql, mixed ...$params) use ($store): ?array {
-                if (str_contains($sql, 'docs_core_number_series')
-                    && str_contains($sql, 'doc_type')
-                ) {
-                    $needle = (string) ($params[0] ?? '');
-                    $excluded = (int) ($params[1] ?? 0);
-                    foreach ($store->tables['docs_core_number_series'] as $row) {
-                        if (($row['doc_type'] ?? '') === $needle
-                            && (int) ($row['docState'] ?? 0) !== $excluded
-                        ) {
-                            return $row;
-                        }
+        // Jediný dotaz provisioneru: typy, které řadu mimo Smazáno mají.
+        $db->method('fetchAll')->willReturnCallback(
+            function (string $sql, mixed ...$params) use ($store): array {
+                $store->reads++;
+                $excluded = (int) ($params[0] ?? 0);
+                $types = [];
+                foreach ($store->tables['docs_core_number_series'] as $row) {
+                    if ((int) ($row['docState'] ?? 0) !== $excluded) {
+                        $types[(string) ($row['doc_type'] ?? '')] = ['doc_type' => (string) ($row['doc_type'] ?? '')];
                     }
-                    return null;
                 }
-                return null;
+                return array_values($types);
             }
         );
 
         $db->method('insertRow')->willReturnCallback(
             function (string $table, array $data) use ($store): int {
                 $store->autoIncrement++;
+                $store->writes++;
                 $row = $data;
                 $row['id'] = $store->autoIncrement;
                 $store->tables[$table][] = $row;
@@ -227,6 +225,93 @@ class NumberSeriesProvisionerTest extends TestCase
         $this->assertSame('%D%y%4', $row['doc_number_pattern']);
     }
 
+    // ── plan() a kódy výchozích řad (#185 D110) ─────────────────────────────
+
+    /** Typy dokladů: dva nevázané, jeden vázaný na pokladnu, třetí nevázaný. */
+    private const DOC_TYPES = [
+        'invno'  => ['name' => 'Faktura vydaná', 'doc_number_pattern_default' => '%D%y%C%4'],
+        'invni'  => ['name' => 'Faktura přijatá', 'doc_number_pattern_default' => '%D%y%C%4'],
+        'cashb'  => ['name' => 'Pokladní doklad', 'series_binding' => 'cash_desk', 'doc_number_pattern_default' => '%D%C%y%5'],
+        'cmnbkp' => ['name' => 'Účetní doklad', 'doc_number_pattern_default' => '%D%y%C%4'],
+    ];
+
+    public function testPlanOfAnEmptyTableNamesEveryUnboundType(): void
+    {
+        $store = $this->recordingDb();
+        $provisioner = new NumberSeriesProvisioner($store->db, $this->buildConfig(self::DOC_TYPES));
+
+        $this->assertSame(['invno', 'invni', 'cmnbkp'], $provisioner->plan(), 'vázaný typ se nepočítá');
+        $this->assertSame([1, 0], [$store->reads, $store->writes], 'plan() jen čte, jedním dotazem');
+    }
+
+    public function testPlanLeavesOutTheTypeWithASeries(): void
+    {
+        $store = $this->recordingDb([
+            ['id' => 1, 'doc_type' => 'invno', 'docState' => 40],
+            // Archivovaná řada typ obsazuje, řada v koši ne.
+            ['id' => 2, 'doc_type' => 'invni', 'docState' => 70],
+            ['id' => 3, 'doc_type' => 'cmnbkp', 'docState' => 90],
+            // Řada vázaného typu plán nemění.
+            ['id' => 4, 'doc_type' => 'cashb', 'docState' => 40],
+        ]);
+        $provisioner = new NumberSeriesProvisioner($store->db, $this->buildConfig(self::DOC_TYPES));
+
+        $this->assertSame(['cmnbkp'], $provisioner->plan());
+    }
+
+    public function testSeriesOfTheConversionHoldsItsType(): void
+    {
+        // Řada převzatá ze zdroje (#185 D110) — s původem a vlastním kódem.
+        $store = $this->recordingDb([
+            ['id' => 1, 'doc_type' => 'cmnbkp', 'code' => 'cmnbkp-5', 'docState' => 40, 'source_kind' => 'import.testSystem', 'source_ref' => '31'],
+        ]);
+        $provisioner = new NumberSeriesProvisioner($store->db, $this->buildConfig(self::DOC_TYPES));
+
+        $this->assertSame(['invno', 'invni'], $provisioner->plan());
+    }
+
+    public function testPlanAndProvisionAgree(): void
+    {
+        $store = $this->recordingDb([['id' => 1, 'doc_type' => 'invni', 'docState' => 40]]);
+        $provisioner = new NumberSeriesProvisioner($store->db, $this->buildConfig(self::DOC_TYPES));
+
+        $plan = $provisioner->plan();
+        $this->assertSame(['invno', 'cmnbkp'], $plan);
+        $this->assertSame(['created' => 2, 'existing' => 1], $provisioner->provision()['numberSeries']);
+        $this->assertSame(
+            ['invni', ...$plan],
+            array_column($store->tables['docs_core_number_series'], 'doc_type'),
+        );
+        $this->assertSame([], $provisioner->plan(), 'po provision() nic nechybí');
+        $this->assertSame(['created' => 0, 'existing' => 3], $provisioner->provision()['numberSeries']);
+    }
+
+    public function testCodesAreTheCodesOfTheDefaultSeriesOfUnboundTypes(): void
+    {
+        $empty = new NumberSeriesProvisioner($this->recordingDb()->db, $this->buildConfig(self::DOC_TYPES));
+        $full = new NumberSeriesProvisioner(
+            $this->recordingDb([['id' => 1, 'doc_type' => 'invno', 'docState' => 40]])->db,
+            $this->buildConfig(self::DOC_TYPES),
+        );
+
+        // Kódy nezávisí na tom, co v tabulce je.
+        $this->assertSame(['invno', 'invni', 'cmnbkp'], $empty->codes());
+        $this->assertSame($empty->codes(), $full->codes());
+    }
+
+    public function testWithoutDocTypesThereIsNothingToPlan(): void
+    {
+        $store = $this->recordingDb();
+        file_put_contents(
+            $this->tmpDir . '/config/configuration/compiled.cs.json',
+            json_encode(['_meta' => ['language' => 'cs'], 'items' => []]),
+        );
+        $provisioner = new NumberSeriesProvisioner($store->db, ConfigRuntime::load($this->tmpDir, 'cs'));
+
+        $this->assertSame([[], []], [$provisioner->plan(), $provisioner->codes()]);
+        $this->assertSame(0, $store->reads, 'bez typů se do tabulky nesahá');
+    }
+
     // ── kód řady (#166 D17, U5) ─────────────────────────────────────────────
 
     /**
@@ -240,13 +325,14 @@ class NumberSeriesProvisionerTest extends TestCase
     {
         $dibi = $this->seriesDb($existing, [], $store);
         $db = $this->createMock(DataSourceConnection::class);
-        $db->method('fetchRow')->willReturnCallback(static function (string $sql, mixed ...$params) use ($store): ?array {
+        $db->method('fetchAll')->willReturnCallback(static function (string $sql, mixed ...$params) use ($store): array {
+            $types = [];
             foreach ($store['rows'] as $row) {
-                if ($row['doc_type'] === $params[0] && (int) $row['docState'] !== (int) $params[1]) {
-                    return $row;
+                if ((int) $row['docState'] !== (int) $params[0]) {
+                    $types[] = ['doc_type' => $row['doc_type']];
                 }
             }
-            return null;
+            return $types;
         });
         $db->method('insertRow')->willReturnCallback(static function (string $table, array $data) use ($store): int {
             $id = count($store['rows']) + 1;

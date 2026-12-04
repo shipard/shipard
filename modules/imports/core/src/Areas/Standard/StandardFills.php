@@ -16,9 +16,12 @@ final class StandardFills
     public const BALANCES = 'balances';
     public const UNITS = 'units';
     public const ITEM_KINDS = 'itemKinds';
+    public const NUMBER_SERIES = 'numberSeries';
 
     /** Plniče, které plán smí jmenovat. */
-    public const IDS = [self::ACCOUNT_CHART, self::SYSTEM_ACCOUNTS, self::BALANCES, self::UNITS, self::ITEM_KINDS];
+    public const IDS = [
+        self::ACCOUNT_CHART, self::SYSTEM_ACCOUNTS, self::BALANCES, self::UNITS, self::ITEM_KINDS, self::NUMBER_SERIES,
+    ];
 
     /**
      * Modul, bez kterého plnič nemá kam zapsat — oblast, která plnič
@@ -30,6 +33,7 @@ final class StandardFills
         self::BALANCES => 'economy.accbal',
         self::UNITS => 'core.units',
         self::ITEM_KINDS => 'economy.items',
+        self::NUMBER_SERIES => 'docs.core',
     ];
 
     /** @param array<string, StandardFill> $fills */
@@ -45,6 +49,7 @@ final class StandardFills
             self::BALANCES => new BalancesFill(),
             self::UNITS => new UnitsFill(),
             self::ITEM_KINDS => new ItemKindsFill(),
+            self::NUMBER_SERIES => new NumberSeriesFill(),
         ]);
     }
 

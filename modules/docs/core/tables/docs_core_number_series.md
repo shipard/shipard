@@ -181,6 +181,18 @@ jako `V pořádku` (40/3) s patternem z `doc_number_pattern_default`.
 Uživatel si může výchozí řadu zarchivovat a založit vlastní; provisioner
 pak nezasáhne. Typy se `series_binding` tento provisioner **přeskakuje**.
 
+Pravidlo je **„jen typ bez řady“**: typ, který řadu mimo Smazáno má — i
+řadu převzatou převodem ze zdroje (#185 D110) —, další nedostane. Po
+skončení režimu převodu tak `ds-upgrade` doplní jen typy, kterým zdroj
+řadu nedal, a nic nezdvojí.
+
+Co by `provision()` založil, řekne bez zápisu **`plan()`** (jeden dotaz —
+nevázané typy bez řady mimo Smazáno, v pořadí konfigurace); obě metody
+čtou totéž pravidlo. **`codes()`** vrací kódy výchozích řad všech
+nevázaných typů bez ohledu na tabulku. Na obou stojí plnič výchozích dat
+převodu `numberSeries` (`imports.core`, `Areas\Standard\NumberSeriesFill`
+— `docs/import-converter.md` § 6a).
+
 ### Vázané řady — `BoundNumberSeriesProvisioner`
 
 Pro každý typ se `series_binding` a každou entitu ve stavu `V pořádku`
