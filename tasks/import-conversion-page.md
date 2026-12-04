@@ -1,6 +1,6 @@
 # Task: Převod — stránka Převod dat (#185 D95–D101)
 
-**Stav:** částečně — kód, testy, dokumentace a nápověda hotové 2026-12-03 (7 commitů, #185 D95–D101); stránka ověřená naostro s přihlášením na jednorázovém zdroji dat `free` v režimu převodu (viz „Výsledek ověření“); zbývá ověření člověkem na `54dw-o…` se skutečným konektorem (po `ds-upgrade`)
+**Stav:** hotovo — 2026-12-04: stránka Převod dat nad #194 (hlavička a Další krok, karty kroků, oblasti s náhledy, Účty jako strom, `AreaAdvice`, detail zdroje bez tabu Kroky, sdílený stav plánu `PlanShare`); ověřeno naostro na jednorázovém zdroji dat a člověkem na `54dw-o…` (Výsledek ověření). #185 D95–D101
 
 **Issue:** #185 (D76, D95–D101; komentář „Stránka Převod dat — rozhodnutí D95–D101“), #194
 
@@ -254,7 +254,7 @@ Položka na oblast kroku v pořadí plánu:
 - [x] rada pro oblast na jednom místě pro Další krok i karty
 - [x] detail zdroje bez tabu Kroky a Dalšího kroku
 - [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
-- [ ] ověření na dev serveru (člověk)
+- [x] ověření na dev serveru (člověk)
 
 ## Výsledek ověření
 
@@ -275,9 +275,13 @@ menu oblasti a stránky; detail zdroje s taby Přehled / Roky / Mapy / Snímky
 **Co naostro ověřit nešlo:** testovací konektor je fixtura mimo kořeny
 modulů serveru, takže jednorázový zdroj dat konektor neměl — hlavní akce
 stránky a stavy závislé na mapách (ze zdroje, rozhodnout položky, Převést
-vše, data z jiného způsobu, načtení snímku) kryjí jen integrační testy
-(`ConversionPageTest`, `AreaPreviewsTest`, `ImportOverviewTest`). Zbývá
-bod „Ověření na dev serveru“ člověkem.
+vše, data z jiného způsobu, načtení snímku) kryjí integrační testy
+(`ConversionPageTest`, `AreaPreviewsTest`, `ImportOverviewTest`).
+
+**Člověk na `54dw-o…`** (2026-12-04, se skutečným konektorem po
+`ds-upgrade`): stránka funguje a vypadá dobře. Kontrola čtením: zkompilovaná
+konfigurace zdroje dat nese `core.pages`, plán převodu beze změny (deset
+oblastí zamčených, bez nálezů), `import-convert --dry-run` nemá co zapsat.
 
 **Cena stránky** (měřeno jen čtením na `54dw-o…`, hotový plán, deset
 oblastí): po první verzi stála stránka ≈ 0,25–0,4 s a 155 dotazů, tělo
