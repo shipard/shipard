@@ -190,6 +190,7 @@
         { "table": "base_persons_persons",            "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
         { "table": "economy_items",                   "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
         { "table": "economy_items_kinds",             "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
+        { "table": "docs_core_number_series",         "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
         { "table": "docs_core_heads",                 "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" }
     ],
 

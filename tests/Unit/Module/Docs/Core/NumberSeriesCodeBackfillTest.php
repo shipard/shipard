@@ -89,6 +89,26 @@ class NumberSeriesCodeBackfillTest extends TestCase
         $this->assertSame([1 => 'faktury', 2 => 'INVNO-2', 3 => 'invno-3'], self::codesOf($store));
     }
 
+    /**
+     * Řada převzatá převodem (#185 D110) má kód z hodnot konektoru — doplnění
+     * ho nepřepíše, i když by pravidlo generátoru dalo jiný (jediná živá řada
+     * typu by dostala kód typu).
+     */
+    public function testCodeOfAConvertedSeriesIsNotRewritten(): void
+    {
+        $store = new \ArrayObject();
+        $filled = (new NumberSeriesCodeBackfill($this->seriesDb([
+            ['id' => 1, 'doc_type' => 'cmnbkp', 'code' => 'cmnbkp-5', 'doc_number_code' => '5', 'docState' => 40,
+                'source_kind' => 'import.testSystem', 'source_ref' => '31'],
+            ['id' => 2, 'doc_type' => 'invno', 'code' => 'invno', 'doc_number_code' => null, 'docState' => 40,
+                'source_kind' => 'import.testSystem', 'source_ref' => '32'],
+        ], [], $store)))->run();
+
+        $this->assertSame(0, $filled);
+        $this->assertSame([1 => 'cmnbkp-5', 2 => 'invno'], self::codesOf($store));
+        $this->assertSame([], $store['updates'] ?? []);
+    }
+
     public function testConcurrentWriterTakingTheCodeIsNotAnError(): void
     {
         // Dvě apply zakládají řadu téže pokladny: kód mezitím obsadil

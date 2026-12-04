@@ -109,6 +109,22 @@ Pořadí řada → nastavení → bez autora drží `DocAuthorResolver`
 (`docs/document-system.md` → Autor dokladu). Neaktivní uživatel se
 nepoužije.
 
+### `lineage`
+
+Původ záznamu (#185 D70, D110; kontrakt v `docs/table-definitions.md` § 9)
+— obojí nullable a systémové, index `idx_source` nad dvojicí.
+
+| Sloupec | Typ | Popis |
+|---|---|---|
+| `source_kind` | enumString(40) → `core.system.sourceKinds`, nullable | Druh zdroje; převod zapisuje `import.<druh zdroje>` |
+| `source_ref` | varchar(60), nullable | Klíč ve zdroji — u převodu klíč položky mapy řad (id řady ve zdroji) |
+
+Řadu s původem z převodu založila oblast **Číselné řady** převodu dat
+(`docs/import-converter.md` § 6a) a převod ji podle původu páruje: nese
+kód z hodnot konektoru (`NumberSeriesDocument` ho validuje jako ruční —
+tvar a jedinečnost — a `NumberSeriesCodeBackfill` ho nepřepisuje). Řada
+bez původu patří lidem a provisionerům; původ se zapisuje jen při založení.
+
 ### Systémové
 
 `docState`, `docStateMain` (default 10/1).
@@ -149,6 +165,7 @@ mapuje na sloupce):
 ## Indexy
 
 - `idx_doc_type` — `(doc_type)`, lookup per typ
+- `idx_source` — `(source_kind, source_ref)`, párování řad převzatých převodem
 - `idx_binding_cash_desk` — `(doc_type, cash_desk)`, „řady pokladny X typu Y"
   (provisioner, denormalizace, import)
 - `idx_binding_warehouse` — `(doc_type, warehouse)`, totéž pro sklad

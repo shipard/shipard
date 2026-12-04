@@ -523,6 +523,36 @@ class NumberSeriesDocumentTest extends TestCase
         $this->assertSame([], $this->codeErrors($doc, ['id' => 5, 'name' => 'Faktury']), 'payload bez kódu ho nemaže');
     }
 
+    /**
+     * Řada založená převodem (#185 D110) nese kód z hodnot konektoru
+     * a původ záznamu — dokument ji bere jako řadu s ručním kódem.
+     */
+    public function testSeriesOfTheConversionKeepsTheCodeOfTheConnector(): void
+    {
+        $doc = $this->docWithSeries();
+        $converted = [
+            'code' => 'invno-5', 'name' => 'Faktury — export', 'doc_number_code' => '5',
+            'source_kind' => 'import.testSystem', 'source_ref' => '12',
+        ] + $this->validData();
+
+        // Generátor by řadě s kódem v čísle „5“ dal týž tvar, kód `invno` ne.
+        $data = $converted;
+        $this->assertTrue($doc->validate($data)->isValid());
+        $doc->beforeSave($data, null);
+        $this->assertSame(['invno-5', 'import.testSystem', '12'], [$data['code'], $data['source_kind'], $data['source_ref']]);
+
+        // První řada typu v cíli: kód konektoru zůstává, i když by generátor dal `invno`.
+        $first = $this->docWithSeries([]);
+        $data = $converted;
+        $this->assertTrue($first->validate($data)->isValid());
+        $first->beforeSave($data, null);
+        $this->assertSame('invno-5', $data['code']);
+
+        // Tvar a jedinečnost platí i pro kód z převodu.
+        $this->assertSame(['duplicate'], $this->codeErrors($doc, ['code' => 'invno'] + $converted));
+        $this->assertSame(['invalid_value'], $this->codeErrors($doc, ['code' => 'invno 5'] + $converted));
+    }
+
     public function testWithoutDbCodeIsNotGenerated(): void
     {
         $data = $this->validData();

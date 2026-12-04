@@ -46,6 +46,12 @@
             "name": "Automatically issued documents",
             "name:cs": "Automaticky vystavené doklady",
             "name:en": "Automatically issued documents"
+        },
+        {
+            "id": "lineage",
+            "name": "Lineage",
+            "name:cs": "Původ záznamu",
+            "name:en": "Lineage"
         }
     ],
 
@@ -232,6 +238,34 @@
             "group": "automation"
         },
 
+        // --- lineage (původ záznamu, #185 D70, D110) ---
+
+        // Řadu převzatou převodem (oblast Číselné řady) páruje převodník
+        // podle původu; řada bez původu patří lidem a provisionerům.
+        {
+            "id": "source_kind",
+            "name": "Source kind",
+            "name:cs": "Druh zdroje",
+            "name:en": "Source kind",
+            "type": "enumString",
+            "length": 40,
+            "cfgItem": "core.system.sourceKinds",
+            "nullable": true,
+            "system": true,
+            "group": "lineage"
+        },
+        {
+            "id": "source_ref",
+            "name": "Source reference",
+            "name:cs": "Identifikátor ve zdroji",
+            "name:en": "Source reference",
+            "type": "varchar",
+            "length": 60,
+            "nullable": true,
+            "system": true,
+            "group": "lineage"
+        },
+
         // --- doc state (system) ---
 
         {
@@ -264,6 +298,14 @@
             "id": "idx_doc_type",
             "type": "index",
             "columns": [{"column": "doc_type"}]
+        },
+        {
+            "id": "idx_source",
+            "type": "index",
+            "columns": [
+                {"column": "source_kind"},
+                {"column": "source_ref"}
+            ]
         },
         // lookup „řady pokladny X / skladu Y typu Z" (provisioner, denormalizace)
         {
