@@ -11,10 +11,12 @@ use Shipard\Module\Economy\Accounting\OffBalanceAccountsProvisioner;
 use Shipard\Module\Economy\Accounting\TransitAccountsProvisioner;
 use Shipard\Module\Imports\Core\Areas\Standard\AccountChartFill;
 use Shipard\Module\Imports\Core\Areas\Standard\BalancesFill;
+use Shipard\Module\Imports\Core\Areas\Standard\ItemKindsFill;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardContext;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardMissing;
 use Shipard\Module\Imports\Core\Areas\Standard\SystemAccountsFill;
+use Shipard\Module\Imports\Core\Areas\Standard\UnitsFill;
 
 /**
  * Plniče výchozích dat převodu (#185 D84, D85, D87): `missing()` jen čte
@@ -305,6 +307,8 @@ final class StandardFillsTest extends TestCase
                     StandardFills::ACCOUNT_CHART => AccountChartFill::class,
                     StandardFills::SYSTEM_ACCOUNTS => SystemAccountsFill::class,
                     StandardFills::BALANCES => BalancesFill::class,
+                    StandardFills::UNITS => UnitsFill::class,
+                    StandardFills::ITEM_KINDS => ItemKindsFill::class,
                 ], true),
             );
         }

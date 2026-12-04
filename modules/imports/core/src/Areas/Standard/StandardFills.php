@@ -14,9 +14,11 @@ final class StandardFills
     public const ACCOUNT_CHART = 'accountChart';
     public const SYSTEM_ACCOUNTS = 'systemAccounts';
     public const BALANCES = 'balances';
+    public const UNITS = 'units';
+    public const ITEM_KINDS = 'itemKinds';
 
     /** Plniče, které plán smí jmenovat. */
-    public const IDS = [self::ACCOUNT_CHART, self::SYSTEM_ACCOUNTS, self::BALANCES];
+    public const IDS = [self::ACCOUNT_CHART, self::SYSTEM_ACCOUNTS, self::BALANCES, self::UNITS, self::ITEM_KINDS];
 
     /**
      * Modul, bez kterého plnič nemá kam zapsat — oblast, která plnič
@@ -26,6 +28,8 @@ final class StandardFills
         self::ACCOUNT_CHART => 'economy.accounting',
         self::SYSTEM_ACCOUNTS => 'economy.accounting',
         self::BALANCES => 'economy.accbal',
+        self::UNITS => 'core.units',
+        self::ITEM_KINDS => 'economy.items',
     ];
 
     /** @param array<string, StandardFill> $fills */
@@ -39,6 +43,8 @@ final class StandardFills
             self::ACCOUNT_CHART => new AccountChartFill(),
             self::SYSTEM_ACCOUNTS => new SystemAccountsFill(),
             self::BALANCES => new BalancesFill(),
+            self::UNITS => new UnitsFill(),
+            self::ITEM_KINDS => new ItemKindsFill(),
         ]);
     }
 
