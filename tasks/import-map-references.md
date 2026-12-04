@@ -1,6 +1,6 @@
 # Task: Převod — odkazy v hodnotách konektoru (#185 D102–D104, D107)
 
-**Stav:** naplánováno — zadání 2026-12-04 podle #185 D102–D104 a D107 (bankovní účty → účet v účetnictví); navazuje `tasks/import-items.md`
+**Stav:** hotovo — 2026-12-04: odkazy v hodnotách konektoru (`ValueReference`, `references` v plánu, `SourceReferenceRules` při obnově map), vyhodnocení při čtení plánu převodu (`Areas\ValueReferences`), nález `unresolved` / `childUnresolved`, odkaz v detailu položky mapy, Bankovní účty → Účty; zbývá ověření člověkem na `54dw-o…` po privátním tasku konektoru. #185 D102–D104, D107; navazuje `tasks/import-items.md`
 
 **Issue:** #185 (D68, D70, D79, D86, D91, D93, D102–D107; komentář „Krok Položky a odkazy mezi mapami — rozhodnutí D102–D107“)
 
@@ -301,13 +301,37 @@ Dělá člověk se zdrojem `54dw-o…` (`realCopy`), po privátním tasku
    oblast vyrovnaná; `import-convert --dry-run` nemá co zapsat.
 4. Detail položky mapy bankovních účtů ukazuje účet čitelně.
 
+## Odchylky od zadání
+
+- **Porušení pravidel odkazů vrací zápis jen té mapy** (U3): kontrola běží
+  při obnově každé mapy vedle pravidel závislých řádků, mapy obnovené
+  před ní zůstávají. Kontrola před prvním zápisem čehokoli by znamenala
+  číst hodnoty všech map konektoru dvakrát.
+- **Mapa oblasti, která se nepřevádí** (politika `skip`), dává důvod
+  `notConverted`, ne `undecided` — nález jinak radí rozhodovat položky
+  mapy, která se nepřevádí. Nad rámec tabulky U4.
+- **Sloupec, který tabulka ve zdroji dat nemá, čtečka z hodnot vynechá
+  vždy**, nejen s odkazem — plán i zápis tak vidí totéž a „založit“
+  nespadne na SQL. Ověřeno nad definicí tabulky bez rozšíření modulu
+  banky (zdroj dat bez `economy.bank` integrační prostředí nemá).
+- **Odkazovanou mapu jmenují texty nálezu názvem její oblasti plánu** —
+  název mapy konektoru potřebuje jazyk, který převod nemá.
+- **`PlanShare` vyhodnocení odkazů nesdílí**: služba žije jedno čtení
+  plánu oblasti, aby výsledek „ještě nevznikl“ nepřežil do zápisu
+  navazující oblasti v témže běhu Převést vše.
+- **Fixtura testovacího konektoru**: bankovní účet Y má ve zdroji měnu,
+  IBAN a účet 221, účet Z účet 799 (nepoužitý), X zůstává bez nich —
+  jediný účet, který konektor umí založit celý, je Y.
+- **Nulové skupiny nevyřešených odkazů** se v souhrnu plánu oblasti
+  nevypisují (jako Blokováno).
+
 ## Hotovo když
 
-- [ ] odkazy v hodnotách konektoru (oba tvary) a jejich pravidla při
+- [x] odkazy v hodnotách konektoru (oba tvary) a jejich pravidla při
   obnově map
-- [ ] `references` v plánu s pravidly; Bankovní účty odkazují na Účty
-- [ ] vyhodnocení odkazů při čtení plánu, hromadně
-- [ ] nevyřešený odkaz je nález (`Unresolved`, `ChildUnresolved`)
-- [ ] odkaz v detailu položky mapy čitelně
-- [ ] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
+- [x] `references` v plánu s pravidly; Bankovní účty odkazují na Účty
+- [x] vyhodnocení odkazů při čtení plánu, hromadně
+- [x] nevyřešený odkaz je nález (`Unresolved`, `ChildUnresolved`)
+- [x] odkaz v detailu položky mapy čitelně
+- [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
 - [ ] ověření na dev serveru (člověk)

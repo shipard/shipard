@@ -137,6 +137,23 @@ a obnova map jedinečnost klíčů; porušení je `LogicException` obnovy:
   `Y-m-d`), jinak Převést skončí nálezem `convert.unsettled`,
 - pořadí řádků je pořadí založení.
 
+**Odkaz na jiný záznam** (D102, `Connector\ValueReference`). Hodnota
+sloupce v `createValues` i ve `values` závislého řádku smí být místo
+skaláru **odkaz** — pole v jednom ze dvou tvarů:
+
+| Tvar | Význam |
+|------|--------|
+| `{"ref": "@klíč"}` / `{"ref": "@sloupec:hodnota"}` | záznam podle přirozeného klíče cílové tabulky sloupce — gramatika `ReferenceValue`, hledá `ReferenceResolver` |
+| `{"map": "<id mapy>", "key": "<klíč položky>"}` | záznam, na který se **převedla položka jiné mapy** téhož zdroje převodu — podle rozhodnutí člověka v té mapě |
+
+Id v cíli konektor neposílá nikdy — nezná ho a Začít znovu ho změní.
+Odkaz se na id vyhodnotí až při čtení plánu převodu (§ 6a) a **nikam se
+neukládá**: změna rozhodnutí v odkazované mapě je při dalším Převést
+aktualizace řádku. Tvar hlídá konstruktor `SourceValue` — pole v jiném
+tvaru je `InvalidArgumentException` (jiné klíče, `ref` bez `@`, mapa mimo
+vzor id, prázdný nebo příliš dlouhý klíč). Co bez plánu a definic tabulek
+říct nejde, hlídá obnova map (`Connector\SourceReferenceRules`, § 5).
+
 **`ImportPeriod`** = od začátku prvního převáděného roku do data snímku;
 bez zvoleného roku celá historie (`from === null`).
 
@@ -350,6 +367,25 @@ zdroji převodu. Běží synchronně.
 6. Výsledek (`RefreshResult`) nese po mapách počty nových, aktualizovaných
    a zmizelých položek a rozpad všech položek podle stavu a akce, u celé
    obnovy i počet oblastí s návrhem způsobu (`areaModeProposals`).
+
+**Pravidla odkazů** (D104, `Connector\SourceReferenceRules`, čistá
+funkce): každou hodnotu mapy obnova zkontroluje proti plánu a definicím
+tabulek — pro `createValues` i řádky `createChildren`. Porušení je chyba
+konektoru: `LogicException` se jménem mapy a prvními pěti porušeními,
+zápis **té mapy** se vrátí (mapy obnovené před ní zůstávají, jako
+u `SourceChildrenRules`).
+
+- sloupec s odkazem má v definici tabulky `reference` a není to sloupec
+  přirozeného klíče,
+- tvar `ref`: tabulka, na kterou sloupec odkazuje, je tabulkou některé
+  oblasti z `references` oblasti mapy (§ 6a),
+- tvar `map`: mapa je mapou konektoru, její oblast je v `references`
+  oblasti mapy a její cílová tabulka je tabulkou, na kterou sloupec
+  odkazuje,
+- odkaz v hodnotě mapy, která do plánu nepatří, je porušení,
+- **sloupec, který tabulka ve zdroji dat nemá** (rozšíření vypnutého
+  modulu), porušení není — hodnota i s odkazem se při čtení plánu převodu
+  vynechá.
 
 Každá mapa se zapisuje ve vlastní transakci. Druhá obnova nad stejným
 snímkem nic nezapisuje (ani čas změny položek). Obnova běží i nad mapou
@@ -593,6 +629,14 @@ vrací hotové oblasti obou). Rada „Další krok“ vede po pořadí plánu �
   firmy. Hodnoty závislých řádků posílá konektor **v kanonickém tvaru**,
   v jakém je dokument uloží — jinak se řádek při každém Převést liší
   a oblast se nesrovná (`convert.unsettled`).
+- **Na které oblasti oblast odkazuje** (`references: [id oblasti]`,
+  D104): odkazy v hodnotách konektoru (§ 2) smějí mířit jen do tabulek
+  a map těchto oblastí. Odkazovaná oblast musí být **převedená dřív** —
+  v kroku dosažitelném přes `requires` (i tranzitivně), nebo ve stejném
+  kroku na dřívější pozici; oblast `settings` odkazovat nejde ani na ni.
+  Dnes Bankovní účty → Účty (D107: účet v účetnictví bankovního účtu jde
+  z mapy účtů). `ConversionPlan::visibleFor()` z `references` vypouští
+  oblasti, které zdroj dat nemá.
 - **Kdo rozhoduje o položkách** (`decisions`): `"firstYear"` = první
   převáděný rok místo člověka (§ 5); bez pole člověk. Nejvýš jedna oblast
   plánu.
@@ -617,7 +661,10 @@ vrací hotové oblasti obou). Rada „Další krok“ vede po pořadí plánu �
   nepřidávají. Další oblasti přibývají s etapami.
 - Pravidla `Areas\ConversionPlanRules`: jedinečná id kroků a oblastí,
   `requires` jen na existující kroky a bez cyklu, cílová tabulka existuje,
-  má `exchangeKey` a **umí nést původ záznamu** (D70). Závislá tabulka
+  má `exchangeKey` a **umí nést původ záznamu** (D70). `references` jmenují
+  existující oblast s tabulkou, ne sebe, každou nejvýš jednou, a jen
+  oblast převedenou dřív (krok z `requires`, nebo dřívější oblast téhož
+  kroku). Závislá tabulka
   je v oblasti nejvýš jednou a není tabulkou oblasti, existuje, **umí nést
   původ**, má Document třídu a její `foreignKey` je sloupec s referencí na
   tabulku oblasti. Oblast `settings` má aspoň jeden parametr, každý je klíč
@@ -853,6 +900,12 @@ nadřazené řádky závislých tabulek a počet řádků z jiného způsobu
 (`lineageRows()`, `COUNT(*)` v SQL). Seznamem zůstávají jen klíče
 schválených „založit“.
 
+**Před výpočtem** čtečka hodnoty konektoru ořízne na sloupce, které
+tabulka (i závislá) ve zdroji dat má — sloupec rozšíření vypnutého modulu
+se vynechá, plán i zápis vidí totéž — a **vyhodnotí odkazy** (D102,
+`Areas\ValueReferences`, níže → Odkazy v hodnotách): do výpočtu jdou
+hodnoty s id místo odkazů a seznam odkazů, které vyřešit nejdou.
+
 | Skupina (`AreaDiffGroup`) | Kdy |
 |---------------------------|-----|
 | `toDecide` | položka ve snímku bez schváleného rozhodnutí |
@@ -866,6 +919,8 @@ schválených „založit“.
 | `childCreate` | závislý řádek zdroje, který pod nadřazeným záznamem v cíli není |
 | `childUpdate` | závislý řádek v cíli je a liší se od hodnot konektoru |
 | `childGone` | závislý řádek v cíli s původem, který zdroj už nedodává — **nález**, převod ho nemaže |
+| `unresolved` | schválené „založit“ s odkazem, který nejde vyřešit na záznam cíle (D103) — **nález**; řádek se nezakládá ani neaktualizuje, existující zůstává, jak je, a jeho závislé řádky se nesrovnávají |
+| `childUnresolved` | závislý řádek zdroje s odkazem, který vyřešit nejde — **nález**; řádek se přeskočí (ten v cíli není „zmizelý“), ostatní řádky téže položky se srovnají |
 
 - Páruje se **podle původu**, nikdy podle klíče — řádek bez původu patří
   lidem a převodník ho nemění.
@@ -887,10 +942,51 @@ schválených „založit“.
   řádek bez původu (založený ručně) převod nevidí. Položka plánu nese klíč
   a název nadřazené hodnoty a k nim tabulku a klíč závislého řádku.
 - **Nálezy** (`AreaDiffGroup::findings()`): `conflict`, `blocked`,
-  `childGone`. Oblast nevracejí — zbytek se zapíše — ale drží ji mimo
-  `ready` / `done`.
+  `childGone`, `unresolved`, `childUnresolved`. Oblast nevracejí — zbytek
+  se zapíše — ale drží ji mimo `ready` / `done`. Blokace konektoru má
+  před nevyřešeným odkazem přednost.
 - `AreaDiff::isSettled()` = žádná operace ani nález;
   `AreaDiff::childCounts()` dává počty závislých skupin po tabulkách.
+
+#### Odkazy v hodnotách (D102, D103)
+
+`Areas\ValueReferences` z odkazu konektoru (§ 2) udělá id záznamu cíle,
+nebo řekne proč to nejde (`Areas\UnresolvedReference`: sloupec, odkaz,
+důvod). Vyhodnocují se jen položky se schváleným „založit“ ve snímku —
+nic jiného plán nezapisuje.
+
+**Tvar `map`** — podle položky `key` mapy `map` téhož zdroje převodu:
+
+| Stav odkazované položky | Výsledek |
+|---|---|
+| v mapě není (nebo mapa neexistuje) | `missing` |
+| už není ve snímku | `notInSnapshot` |
+| mapa oblasti, která se nepřevádí (politika `skip`) | `notConverted` |
+| bez schváleného rozhodnutí | `undecided` |
+| schválené „zmapovat“ | záznam podle `target_ref` v cílové tabulce mapy; nenalezený nebo nejednoznačný = `targetMissing` |
+| schválené „založit“ | živý řádek cílové tabulky mapy s původem položky; žádný, archivovaný nebo v koši = `notCreated` |
+| schválené „Nepřevádět“ | `notConverted` |
+
+**Tvar `ref`** — `ReferenceResolver` nad tabulkou, na kterou sloupec
+odkazuje: `notFound`, `ambiguous`; jiná chyba reference je `notFound`
+s textem resolveru.
+
+- **Hromadně.** Na odkazovanou mapu dva dotazy — její položky s použitými
+  klíči a živé řádky s původem jejích schválených „založit“ (poddotazem
+  nad položkami mapy) — a jedno hledání na rozlišnou referenci. Počet
+  dotazů nezávisí na počtu položek oblasti.
+- **Instance služby žije jedno čtení plánu oblasti.** Převést čte plán
+  znovu uvnitř transakce oblasti a v jednom kroku jde oblast za oblastí —
+  výsledek „ještě nevznikl“ nesmí přežít do zápisu navazující oblasti.
+  `PlanShare` vyhodnocení nesdílí.
+- **Nález nepotřebuje rozhodnutí v odkazující mapě**: vyřeší ho rozhodnutí
+  v odkazované mapě (případně Odemknout její oblasti) a nové Převést.
+  Slovy ho říká `ConvertTelling::unresolved()` / `unresolvedReason()`
+  (texty `convert.unresolved`, `unresolved.<důvod>` v `imports.core.texts`)
+  — odkazovanou mapu jmenuje její oblast plánu.
+- Co cíl odkazu **smí** být, hlídá dál dokument cílové tabulky: bankovní
+  účet chce živý analytický účet řady 221 — odkaz vyřešený na jiný účet
+  skončí nálezem `failed` z validace cíle, ne nevyřešeným odkazem.
 
 **Oblast `settings`** (D73) má plán po parametrech — `Areas\SettingsDiff`,
 čistý výpočet nad návrhy konektoru a hodnotami v `core_system_settings`
@@ -972,7 +1068,11 @@ Je to **jediné místo, kde převodník zapisuje do tabulek nastavení**
 - **Oblast je jedna transakce.** Selže-li zápis kteréhokoli řádku —
   i závislého —, vrátí se celá oblast a výsledek nese nálezy všech řádků,
   které selhaly. Nález plánu (konflikt, blokovaný záznam, zmizelý závislý
-  řádek) oblast nevrací — zapíše se zbytek a oblast zůstane `toConvert`.
+  řádek, nevyřešený odkaz — nález druhu `unresolved`, D103) oblast
+  nevrací — zapíše se zbytek a oblast zůstane `toConvert`.
+- **Odkazy se vyhodnocují v okamžiku zápisu**: plán se čte znovu uvnitř
+  transakce oblasti, takže řádek odkazované oblasti založený v témže běhu
+  Převést vše (dřívější krok, dřívější oblast kroku) už id má.
 - Po zápisu konvertor ověří, že je plán oblasti prázdný. Zbytek znamená, že
   Document třída hodnotu při uložení přepsala (normalizace): nález
   `convert.unsettled` — konektor má dodat hodnoty v kanonickém tvaru.
@@ -1185,6 +1285,14 @@ odmítnou. Oblast formulář nemá, pracuje se s ní akcemi.
 
 Detail mapy i položky vypisuje **oblast** a u zamčené oblasti upozornění,
 že položky jdou jen číst (`ImportsViewerBase::mapLocked()`).
+
+**Odkazy v detailu položky** (D103): skupina „Založení ve zdroji dat“ má
+řádek za každý sloupec `create_values` s odkazem (§ 2) — vyřešený popiskem
+cílového záznamu (u účtu číslo a název), nevyřešený důvodem
+(`ConvertTelling::unresolvedReason()`), a „založit“ odkazované položky,
+jejíž řádek ještě nevznikl, klíčem s dovětkem „(založí se)“. Vyhodnocuje
+je táž služba jako plán převodu (`Areas\ValueReferences`, bez ohledu na
+rozhodnutí položky). Seznam položek ani závislé řádky odkazy nevypisují.
 
 ### Stránka Převod dat (D95–D101)
 
@@ -1442,7 +1550,7 @@ nových hodnot.
 |--------------|-------|
 | hlavička | název oblasti, podtitul krok, štítek = stav oblasti |
 | Přehled | stav kroku, způsob a kdo a kdy ho zvolil, cílová tabulka, volitelnost, mapa a čas její obnovy, kdy byla oblast převedená, kdo a kdy ji označil Hotovo; upozornění (zdroj dat nemá právě jeden otevřený zdroj, krok čeká na předchozí, návrh způsobu od zdroje s důvodem — u nerozhodnuté oblasti s radou, u oblasti rozhodnuté jinak jen jako informace —, nové hodnoty v hotové oblasti, uložené nálezy posledního Převést s radou u založení, které selhalo, hotová oblast k převedení — s konfliktem rada odemknout —, nálezy, které Převést nevyřeší, o položkách rozhoduje první převáděný rok, neaktuální mapa i u zamčené oblasti, konektor nemá mapu — u oblasti s výchozími daty s radou zvolit Výchozí Shipardu nebo Ručně —, oblast zdroj neplní, **data z jiného způsobu** s počtem řádků a radou Začít znovu, položky mapy k rozhodnutí v oblasti plněné ručně nebo výchozími daty — před doplněním výchozích řádků s radou nejdřív Převést) |
-| Plán převodu | u oblasti ve způsobu `source` s aktuální mapou: souhrn počtů skupin, počty závislých záznamů po tabulkách a prvních 20 řádků každé neprázdné skupiny (klíč ve zdroji, název, poznámka — důvod konfliktu nebo blokace, měněné sloupce, klíč v cíli, u závislého řádku tabulka a klíč); řádky beze změny jen počtem. U oblasti s výchozími daty nebo parametry způsobu pod tím (ve způsobu `standard` samostatně) **Výchozí data Shipardu** — tabulka plničů: co doplňují, kolik řádků chybí a prvních 20 klíčů, nebo proč doplnit nejde — a **Parametry, které nastavuje způsob oblasti** — tabulka jako u oblasti `settings` se sloupcem „Hodnota podle způsobu“ a nálezy slovy (`ImportsViewerBase::standardBlocks()`) |
+| Plán převodu | u oblasti ve způsobu `source` s aktuální mapou: souhrn počtů skupin, počty závislých záznamů po tabulkách a prvních 20 řádků každé neprázdné skupiny (klíč ve zdroji, název, poznámka — důvod konfliktu nebo blokace, sloupec a důvod nevyřešeného odkazu, měněné sloupce, klíč v cíli, u závislého řádku tabulka a klíč); řádky beze změny jen počtem, blokace a nevyřešené odkazy v souhrnu jen když nějaké jsou. U oblasti s výchozími daty nebo parametry způsobu pod tím (ve způsobu `standard` samostatně) **Výchozí data Shipardu** — tabulka plničů: co doplňují, kolik řádků chybí a prvních 20 klíčů, nebo proč doplnit nejde — a **Parametry, které nastavuje způsob oblasti** — tabulka jako u oblasti `settings` se sloupcem „Hodnota podle způsobu“ a nálezy slovy (`ImportsViewerBase::standardBlocks()`) |
 | akce | **Rozhodnout položky (N)** — jen když položky mapy čekají na rozhodnutí: `open_viewer` na `imports.core.mapEntries` s filtry mapy a „K rozhodnutí“; hlavní akcí je ve stavu `toDecide`, jinak (zamčená oblast, výchozí data před doplněním) vedlejší —, **Otevřít položky** (celá mapa) a akce záznamu **Způsob**, **Převést**, **Hotovo**, **Odemknout**, **Reset oblasti** (§ 6a) |
 
 **Oblast `settings`** (D73) má detail po parametrech:
@@ -1776,9 +1884,12 @@ u ní nic nezapisuje (souhrn „<oblast>: set 0, unchanged N“).
   nad syntetickými plány i nad cfgItemem (`Areas/ConversionPlanTest`),
   pravidla způsobů, stavy oblastí a kroků — i zamčené oblasti ve všech
   kombinacích (`Areas/AreaStateTest`) — a všechny skupiny plánu převodu
-  včetně závislých řádků a blokace (`Areas/AreaDiffTest` a další),
+  včetně závislých řádků, blokace a nevyřešených odkazů
+  (`Areas/AreaDiffTest` a další),
   kontrakt závislých záznamů (`Connector/SourceValueTest`,
-  `SourceChildrenRulesTest`), kolize klíčů mezi mapami
+  `SourceChildrenRulesTest`), tvar odkazu a pravidla odkazů proti plánu
+  a tabulkám (`Connector/ValueReferenceTest`, `SourceReferenceRulesTest`),
+  kolize klíčů mezi mapami
   (`Maps/MapKeyCollisionsTest` — stejná a různá tabulka, přesné porovnání,
   obnova jedné mapy, text výjimky), rozhodnutí z prvního roku
   (`Maps/FirstYearDecisionsTest`), pravidla Převést se zamčenou oblastí
@@ -1807,7 +1918,18 @@ u ní nic nezapisuje (souhrn „<oblast>: set 0, unchanged N“).
   s fallbacky v PHP.
 - `tests/Integration/Imports/MapRefreshTest` (i D93: společný klíč map
   vlastní firmy a osob odmítne celou obnovu i obnovu jedné mapy a mapy
-  nechá beze změny — konektor `WithOwnerAmongPersons`), `MapDecisionsTest`
+  nechá beze změny — konektor `WithOwnerAmongPersons`; D104: odkaz mimo
+  `references` oblasti odmítne obnovu mapy — konektor `WithBadReferences`),
+  `ValueReferencesTest` (vyhodnocení odkazů: každý stav položky odkazované
+  mapy, reference přirozeným klíčem, závislé řádky a počet dotazů
+  nezávislý na počtu položek), `MapReferencesTest` (bankovní účet s účtem
+  z mapy účtů: založení s id účtu a druhý běh bez zápisu, změna cíle
+  „zmapovat“ jako aktualizace, nepřeváděný účet jako nález vyřešený
+  rozhodnutím v mapě účtů, odkaz v detailu položky, sloupec, který tabulka
+  nemá — hodnoty i odkaz dává konektor testu: účet Y s měnou, IBAN
+  a účtem 221, účet Z s účtem 799, který se nepřevádí; Začít znovu
+  postaví bankovní účet i s id nově založeného účtu v `RestartJobTest`),
+  `MapDecisionsTest`
   (schválení „založit“ nic nezakládá, odmítnutý dlouhý klíč, štítek
   Převzato převodem v detailu a kolize klíčů jako chyba akce Obnovit mapy), `AreaModesTest` (způsob ↔ politika mapy
   a návrhy), `PlanStatusTest` (stavy oblastí a kroků nad skutečnými mapami), `AreaConverterTest` (celý průchod, Převést znovu po novém

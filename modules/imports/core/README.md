@@ -210,8 +210,10 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Maps\TargetTables` | Cílové tabulky nad `ReferenceResolver`: existence kandidáta, kontrola cíle, popisky, názvy a nabídka |
 | `Maps\EntryDecisions` | Schválit / nepřevádět / zrušit rozhodnutí — schválení „založit“ nic nezakládá (D68); položky mapy jen ke čtení (zamčená oblast, rozhodnutí odvozená plánem) odmítne |
 | `Maps\MapEntryLockProvider` | Zámek formuláře položek mapy, jejíž oblast je Hotovo nebo o jejíchž položkách rozhoduje plán (`documentLockProviders`); důvod dává `MapStore::readOnlyReason()` |
-| `Areas\ConversionPlan`, `PlanStep`, `PlanArea`, `PlanChild`, `ConversionPlanRules` | **Plán převodu** — jediné čtení cfgItemu `imports.core.conversionPlan`, kroky s oblastmi, závislé tabulky oblasti (`children`), kdo rozhoduje o položkách (`decisions`) a jejich pravidla |
+| `Areas\ConversionPlan`, `PlanStep`, `PlanArea`, `PlanChild`, `ConversionPlanRules` | **Plán převodu** — jediné čtení cfgItemu `imports.core.conversionPlan`, kroky s oblastmi, závislé tabulky oblasti (`children`), oblasti, na které oblast odkazuje (`references`, D104), kdo rozhoduje o položkách (`decisions`) a jejich pravidla |
 | `Connector\SourceChildrenRules` | Kontrakt závislých záznamů hodnoty (`SourceValue::$createChildren`) proti plánu a definicím tabulek |
+| `Connector\ValueReference`, `SourceReferenceRules` | **Odkaz v hodnotě konektoru** (D102): tvar `{"ref": "@…"}` / `{"map", "key"}` místo skaláru v `createValues` a závislých řádcích; pravidla proti plánu (`references` oblasti) a definicím tabulek hlídá obnova map (D104) |
+| `Areas\ValueReferences`, `UnresolvedReference` | **Vyhodnocení odkazů** při čtení plánu převodu oblasti: id záznamu cíle podle rozhodnutí odkazované mapy nebo přirozeného klíče, hromadně (dva dotazy na odkazovanou mapu); co vyřešit nejde, je nález s důvodem (D103). Id se neukládá |
 | `Areas\AreaStore`, `AreasProvisioner` | Jediný zápis `imports_core_areas` — způsob, zámek, návrhy způsobu od zdroje (`setModeProposals()`) a nálezy posledního Převést (`setConvertFindings()`); řádky oblastí podle plánu při `ds-upgrade` |
 | `Areas\AreaMode`, `AreaModes`, `AreaModeRules` | Způsob plnění oblasti (ze zdroje / ručně / výchozí Shipardu / nepřevádí se); `skip` drží politiku mapy a obnoví ji; vstup do způsobu „ručně“ vrací všechna schválená „založit“ (D86), vstup do „výchozí Shipardu“ jen ta s klíčem výchozích dat (D91) |
 | `Areas\Standard\StandardFill`, `StandardFills`, `AccountChartFill`, `SystemAccountsFill`, `BalancesFill`, `StandardContext`, `StandardMissing` | **Plniče výchozích dat Shipardu** (D84) — registr `id` → plnič nad provisionery modulů (`missing()` z jejich `plan()`, `fill()` z `provision()`); řádky bez původu, existující nemění |
@@ -219,7 +221,7 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Areas\Standard\StandardKeys` | Volitelné rozhraní plniče (D91): všechny klíče, které výchozí data mají — má ho `AccountChartFill` |
 | `Maps\PendingEntries` | **Která položka čeká na rozhodnutí** — jedno pravidlo jako predikát (stav oblasti) i podmínka SQL (filtr „K rozhodnutí“ agendy Položky map) |
 | `Areas\AreaReset`, `AreaResetRules`, `Actions\ResetAreaAction` | **Reset oblasti** (D88) — oblast a zamčené oblasti navazujících kroků zpět na „nerozhodnuto“ a odemčené, v jedné transakci; rozhodnutí map a data nemění |
-| `Areas\AreaDiff`, `AreaDiffReader`, `AreaDiffGroup`, `AreaDiffItem` | **Plán převodu oblasti** — čistý výpočet skupin (k rozhodnutí, založit, aktualizovat, archivovat, obnovit, konflikt, blokováno a závislé řádky: založit, aktualizovat, chybí ve zdroji) nad položkami mapy a řádky cíle spárovanými podle původu |
+| `Areas\AreaDiff`, `AreaDiffReader`, `AreaDiffGroup`, `AreaDiffItem` | **Plán převodu oblasti** — čistý výpočet skupin (k rozhodnutí, založit, aktualizovat, archivovat, obnovit, konflikt, blokováno, nevyřešený odkaz a závislé řádky: založit, aktualizovat, chybí ve zdroji, nevyřešený odkaz) nad položkami mapy a řádky cíle spárovanými podle původu; čtečka hodnoty ořízne na sloupce tabulky a odkazy nahradí id |
 | `Areas\PlanStatus`, `AreaStatus`, `StepStatus`, `AreaState`, `StepState`, `AreaFocus` | Dopočítaný stav oblastí a kroků jednoho zdroje; oblast, na které převod stojí |
 | `Areas\AreaConverter`, `AreaConvertRules`, `AreaConvertResult`, `StatePath`, `ConvertTelling` | **Převést** — jediný zápis převodníku do tabulek nastavení, cestou dokumentu cílové i závislé tabulky, oblast v jedné transakci; výsledek slovy |
 | `Areas\SettingsDiff`, `SettingsDiffRow`, `SettingsDiffReader`, `SettingsRead` | **Plán převodu oblasti `settings`** po parametrech: nastavit, beze změny, konflikt (rozhodnutý parametr se nepřepisuje), chybí, neplatný návrh; ve způsobu „ručně“ k rozhodnutí. Vrací týž `AreaDiff` jako tabulková oblast |
@@ -483,7 +485,8 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
   způsobů, stavů, plánu převodu oblasti (`AreaDiffTest`), cesty stavů
   a zámků, rozsah Resetu oblasti, plniče výchozích dat (`Areas/Standard/`);
   kontrakt závislých záznamů (`SourceValueTest`,
-  `SourceChildrenRulesTest`), pravidla návrhů způsobu oblasti
+  `SourceChildrenRulesTest`), tvar a pravidla odkazů v hodnotách
+  (`ValueReferenceTest`, `SourceReferenceRulesTest`), pravidla návrhů způsobu oblasti
   (`AreaModeSourceRulesTest`) a rozhodnutí z prvního roku
   (`FirstYearDecisionsTest`); `Status/` — položky stavového řádku;
   `Bridge/` — složení převodního můstku účtů.
@@ -510,7 +513,9 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
   (`AreaChildrenTest`, `FirstYearDecisionsTest`), vlastní firma, registrace
   DPH a návrh způsobu (`OwnPersonAreaTest`, `VatRegistrationsAreaTest`,
   `AreaModeProposalTest`, `TakeSetupFromSourceTest`), krok Osoby a kolize
-  klíčů mezi mapami (`PersonsAreaTest`, `MapRefreshTest`), položka stavového řádku nad
+  klíčů mezi mapami (`PersonsAreaTest`, `MapRefreshTest`), odkazy v hodnotách
+  konektoru (`ValueReferencesTest`, `MapReferencesTest` — bankovní účet
+  s účtem z mapy účtů), položka stavového řádku nad
   skutečnou evidencí (`ConversionStatusItemTest`) a převodní můstek účtů
   přes `ReportRunner` včetně exportu (`AccountBridgeReportTest`).
   `RawSourceCommandTest` a `RawFetchCommandTest` běží nad kopií
@@ -537,7 +542,7 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
 ## Co přijde
 
 Převod dat (doklady, počáteční stavy) v dalších krocích plánu, kontaktní
-osoby partnerů, odkaz z jedné mapy do druhé (osoby na dokladech),
+osoby partnerů, krok Položky nad odkazy v hodnotách (účet, druh a jednotka položky),
 ověření vlastní firmy v registru (D83), návrh druhu osnovy konektorem
 starého Shipardu (privátní modul), Dokončit převod a náhled
 převodu dokladů jako úlohy na pozadí, obraty účtů v konektoru starého Shipardu
