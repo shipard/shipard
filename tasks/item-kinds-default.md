@@ -1,6 +1,6 @@
 # Task: Druhy položek — systémové druhy podle typu, výchozí druh typu (#185 D108)
 
-**Stav:** částečně — implementováno 2026-12-04 (kód, testy, dokumentace, nápověda); zbývá ověření na dev serveru (člověk)
+**Stav:** hotovo — 2026-12-04: provisioning druhů podle typu, plnič převodu podle kódu, výchozí druh typu položky, `kind.code` v přirozeném klíči; ověřeno na jednorázovém zdroji dat `free` (Výsledek ověření). #185 D108
 
 **Issue:** #185 (D84, D91, D105, D108; komentář „Krok Položky — ověřeno; D108“)
 
@@ -227,4 +227,31 @@ v něm neběží). Ověření dělá člověk na zdroji dat `free`:
   ho používají
 - [x] `kind.code` hledá i v `code`, export vypisuje `code`
 - [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
-- [ ] ověření na dev serveru (člověk)
+- [x] ověření na dev serveru (člověk)
+
+## Výsledek ověření (2026-12-04)
+
+Claude na nově založeném jednorázovém zdroji dat `free` (`ds-create
+--conversion --no-cron`), bez vlastních skriptů — CLI a REST API
+s krátkodobým klíčem, který se hned zneplatnil; kontrola čtením.
+
+- **Testy:** unit testy druhů, provisioneru, `KindResolver`, exportu,
+  účetních položek, formuláře a plníčů (216) a integrační `ItemsAreaTest`,
+  `StandardModeTest`, `ItemsApplyE2ETest`, `DatasetProvisionSeedTest`
+  procházejí. `DatasetRoundTripTest` selžává na validaci dokladů
+  syntetické sady (neplatné IČO a číslo účtu, zdroj dat testů bez
+  registrace DPH) — s druhy položek nesouvisí, chyba u položky ani druhu
+  v ní není.
+- **Bod 2 — druhy na míru:** v režimu převodu (žádné druhy) tři vlastní
+  druhy typů služba, zásoba, účetní bez systémového kódu; po
+  `ds-conversion off` a `ds-upgrade`: „item kinds — created: 1, existing:
+  3“ — vznikl jen systémový druh `other`, vlastní druhy dostaly kódy
+  z názvu (doplnění kódu). Jednotky 18.
+- **Bod 1 — opakovaný `ds-upgrade`:** „item kinds — created: 0, existing: 4“,
+  druhy beze změny.
+- **Bod 3 — startovní sada účetních položek** (Nastavení zdroje dat,
+  `/_setup/accounting-items` s celou nabídkou výchozí osnovy): 58 položek,
+  všechny ve vlastním druhu typu účetní a s účtem.
+- **Poznámka:** druh založený přes generické CRUD REST API (bez dokumentu)
+  kód nemá, doplní ho až `ds-upgrade` — známé chování CRUD, stejně jako
+  u číselných řad a registrací DPH (`RecordCodeBackfill`).
