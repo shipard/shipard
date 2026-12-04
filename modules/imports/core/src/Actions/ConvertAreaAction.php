@@ -19,12 +19,21 @@ use Shipard\Module\Imports\Core\Areas\ConvertTelling;
  * Akce **Převést** / **Převést znovu** na oblasti převodu (#185 D68, D72,
  * task U5): srovná cílovou tabulku oblasti s rozhodnutími položek mapy.
  * Nabízí se, jen když je co zapsat; potvrzení ukáže plán převodu.
+ *
+ * **Oblast záznamů** (D113, task import-records U7) se v požadavku
+ * nepřevádí: akce založí úlohu na pozadí a spustí ji. Nabízí se, dokud
+ * oblast není vyrovnaná — i když zbývají jen nálezy, protože ty přepíše až
+ * další běh.
  */
 class ConvertAreaAction extends PlanActionBase
 {
     public function available(string $table, array $record, RecordActionContext $context): bool
     {
-        return ($this->convertible($record, $context)?->operations() ?? 0) > 0;
+        $area = $this->convertible($record, $context);
+        if ($area === null) {
+            return false;
+        }
+        return $area->area->isRecords() ? $area->recordsPending() : $area->operations() > 0;
     }
 
     public function describe(string $table, array $record, RecordActionContext $context): RecordActionDescriptor
@@ -35,12 +44,21 @@ class ConvertAreaAction extends PlanActionBase
                 ? self::text($context, 'convert.label', 'Convert')
                 : self::text($context, 'convert.labelAgain', 'Convert again'),
             RecordActionDescriptor::PRIMARY,
-            confirm: $area === null ? null : self::text(
-                $context,
-                'convert.confirm',
-                'The data source will be changed: {plan}. Continue?',
-                ['plan' => ConvertTelling::planOfArea($context->config, $area)],
-            ),
+            confirm: match (true) {
+                $area === null => null,
+                $area->area->isRecords() => self::text(
+                    $context,
+                    'records.convert.confirm',
+                    'The records will be created in the data source: {plan}. The conversion runs in the background. Continue?',
+                    ['plan' => ConvertTelling::planOfArea($context->config, $area)],
+                ),
+                default => self::text(
+                    $context,
+                    'convert.confirm',
+                    'The data source will be changed: {plan}. Continue?',
+                    ['plan' => ConvertTelling::planOfArea($context->config, $area)],
+                ),
+            },
         );
     }
 
@@ -56,6 +74,20 @@ class ConvertAreaAction extends PlanActionBase
             throw RecordActionValidationException::form(self::text($context, 'area.noSource', 'The data source has no single open import source to convert from.'));
         }
         $this->refuseWhenBusy($source, $context);
+        $found = $this->areaOf($record, $context);
+        if ($found !== null && $found['area']->area->isRecords()) {
+            $rule = AreaConvertRules::violation($found['area'], $found['step']);
+            if ($rule !== null) {
+                throw RecordActionValidationException::form(AreaRuleTexts::of($context->config, $rule, $found['area']->area->name));
+            }
+            $this->startRecordsJob($source, $found['area']->area, false, $context);
+            return RecordActionResult::success(self::text(
+                $context,
+                'records.convert.started',
+                'The conversion of the area {area} runs in the background. The progress is in the status bar and on the page Data conversion.',
+                ['area' => $found['area']->area->name],
+            ));
+        }
         try {
             $result = $this->converter($context)->convert($source, $areaId);
         } catch (AreaRuleException $e) {

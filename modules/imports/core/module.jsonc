@@ -225,6 +225,7 @@
         { "id": "approveCreate", "table": "imports_core_maps", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveCreateAction", "admin": true, "order": 120 },
         // Oblast převodu (#185 D67): způsob plnění, Převést, zámek Hotovo a Odemknout.
         { "id": "mode", "table": "imports_core_areas", "class": "Shipard\\Module\\Imports\\Core\\Actions\\AreaModeAction", "admin": true, "order": 90 },
+        { "id": "checkRecords", "table": "imports_core_areas", "class": "Shipard\\Module\\Imports\\Core\\Actions\\CheckRecordsAction", "admin": true, "order": 95 },
         { "id": "convert", "table": "imports_core_areas", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ConvertAreaAction", "admin": true, "order": 100 },
         { "id": "lock", "table": "imports_core_areas", "class": "Shipard\\Module\\Imports\\Core\\Actions\\LockAreaAction", "admin": true, "order": 110 },
         { "id": "unlock", "table": "imports_core_areas", "class": "Shipard\\Module\\Imports\\Core\\Actions\\UnlockAreaAction", "admin": true, "order": 120 },

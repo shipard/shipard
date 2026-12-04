@@ -153,6 +153,79 @@ class JobLogTest extends TestCase
         }
     }
 
+    public function testRecordsJobCarriesItsAreaAndCountsRecords(): void
+    {
+        // #185 D118: převod záznamů — druh `records`, režimy `convert` a `check`, oblast plánu.
+        $job = $this->log->start(Job::KIND_RECORDS, 1, Job::MODE_CHECK, Job::ORIGIN_APP, user: 7, area: 'documents');
+        $this->assertSame([Job::KIND_RECORDS, Job::MODE_CHECK, 'documents'], [$job->kind, $job->mode, $job->area]);
+        $this->assertTrue($job->isRecordsOf('documents'));
+        $this->assertFalse($job->isRecordsOf('persons'));
+        $this->assertNull($this->startApp(2)->area);
+        $this->assertFalse($this->log->lastOf(2)?->isRecordsOf('documents'));
+
+        // Průběh fáze je počet záznamů, ne bajty.
+        $this->log->phase($job->id, Job::PHASE_RECORDS_CHECK);
+        $this->log->progress($job->id, 0, 216);
+        $this->assertSame(['done' => 0, 'total' => 216, 'unit' => Job::UNIT_COUNT], $this->log->get($job->id)?->progress());
+        $this->assertNull($this->log->get($job->id)?->downloadProgress(), 'počet záznamů není stahování');
+
+        $this->log->finish($job->id, Job::STATE_DONE, message: 'Checked 216 records of 216 (1.0 s).');
+        $convert = $this->log->start(Job::KIND_RECORDS, 1, Job::MODE_CONVERT, Job::ORIGIN_CLI, osUser: 'jana', taken: true, area: 'documents');
+        $this->log->phase($convert->id, Job::PHASE_RECORDS);
+        $this->log->progress($convert->id, 250, 216);
+        $this->assertSame(['done' => 216, 'total' => 216, 'unit' => Job::UNIT_COUNT], $this->log->get($convert->id)?->progress());
+    }
+
+    public function testAreaBelongsOnlyToARecordsJob(): void
+    {
+        foreach ([
+            [Job::KIND_RECORDS, Job::MODE_CONVERT, null, 'needs the area'],
+            [Job::KIND_RECORDS, Job::MODE_CONVERT, '', 'needs the area'],
+            [Job::KIND_FETCH, Job::MODE_SNAPSHOT, 'documents', 'has no area'],
+            [Job::KIND_RESTART, Job::MODE_ALL, 'documents', 'has no area'],
+            [Job::KIND_RECORDS, Job::MODE_ALL, 'documents', "Unknown mode 'all'"],
+            [Job::KIND_FETCH, Job::MODE_CHECK, null, "Unknown mode 'check'"],
+        ] as [$kind, $mode, $area, $expected]) {
+            try {
+                $this->log->start($kind, 1, $mode, Job::ORIGIN_APP, user: 7, area: $area);
+                $this->fail("expected InvalidArgumentException: {$expected}");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString($expected, $e->getMessage());
+            }
+        }
+        $this->assertNull($this->log->runningOf(1));
+    }
+
+    public function testTakeOverOfARecordsJobComparesTheArea(): void
+    {
+        $job = $this->log->start(Job::KIND_RECORDS, 1, Job::MODE_CONVERT, Job::ORIGIN_APP, user: 7, area: 'documents');
+
+        foreach ([
+            [Job::KIND_RECORDS, Job::MODE_CONVERT, 'persons'],
+            [Job::KIND_RECORDS, Job::MODE_CONVERT, null],
+            [Job::KIND_RECORDS, Job::MODE_CHECK, 'documents'],
+        ] as [$kind, $mode, $area]) {
+            try {
+                $this->log->takeOver($job->id, $kind, 1, $mode, $area);
+                $this->fail('expected RuntimeException');
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString('not to this run', $e->getMessage());
+            }
+        }
+        $this->assertNotNull($this->log->takeOver($job->id, Job::KIND_RECORDS, 1, Job::MODE_CONVERT, 'documents')->takenAt);
+    }
+
+    public function testForcedProgressIgnoresTheInterval(): void
+    {
+        $job = $this->log->start(Job::KIND_RECORDS, 1, Job::MODE_CONVERT, Job::ORIGIN_APP, user: 7, area: 'documents');
+        $this->log->phase($job->id, Job::PHASE_RECORDS);
+
+        $this->assertTrue($this->log->progress($job->id, 0, 400, force: true));
+        $this->assertFalse($this->log->progress($job->id, 200, 400));
+        $this->assertTrue($this->log->progress($job->id, 400, 400, force: true));
+        $this->assertSame(400, $this->log->get($job->id)?->progressDone);
+    }
+
     public function testRunningJobBlocksAJobOfAnyKind(): void
     {
         // Na zdroj nejvýš jedna běžící úloha bez ohledu na druh (D59).

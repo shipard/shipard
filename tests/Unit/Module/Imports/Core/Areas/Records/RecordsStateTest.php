@@ -201,6 +201,37 @@ class RecordsStateTest extends TestCase
         $this->assertSame([false, AreaRuleException::STEP_LOCKED, true], [$refused->isClean(), $refused->refused, $refused->check]);
     }
 
+    public function testSummaryIsTheSentenceOfTheJob(): void
+    {
+        // Věta do souhrnu úlohy a výpisu konzole (U7); nález = varování.
+        $clean = new RecordRunResult(self::area(), false, processed: 216, total: 216, counts: [
+            'converted' => ['FV' => 150, 'FP' => 60],
+            'skipped' => ['FV' => 6],
+        ], created: 210, seconds: 12.34);
+        $this->assertSame('Converted 216 records of 216 — converted 210, skipped 6; created 210 (12.3 s).', $clean->summary());
+
+        $findings = new RecordRunResult(self::area(), false, processed: 7, total: 7, counts: [
+            'blocked' => ['FV' => 1],
+            'converted' => ['FV' => 3, 'FP' => 1],
+            'failed' => ['FP' => 2],
+        ], created: 4, withFindings: 3, seconds: 0.14);
+        $this->assertSame(
+            'Warning: Converted 7 records of 7 — blocked 1, converted 4, failed 2; created 4; 3 with findings (0.1 s).',
+            $findings->summary(),
+        );
+
+        // Kontrola nic nezakládá; běh s filtrem nezná celek.
+        $check = new RecordRunResult(self::area(), true, processed: 1, total: null, counts: ['toConvert' => ['FV' => 1]], seconds: 0.04);
+        $this->assertSame('Checked 1 record (filtered run) — toConvert 1 (0.0 s).', $check->summary());
+        $this->assertSame('Checked 0 records of 0 (0.0 s).', (new RecordRunResult(self::area(), true, total: 0))->summary());
+
+        $this->assertSame(
+            'Warning: the records of the area documents were not converted: ' . AreaRuleException::STEP_LOCKED . '.',
+            RecordRunResult::refused(self::area(), AreaRuleException::STEP_LOCKED, false)->summary(),
+        );
+        $this->assertStringContainsString('were not checked', RecordRunResult::refused(self::area(), AreaRuleException::STEP_LOCKED, true)->summary());
+    }
+
     public function testDigestTellsWhetherAResultWouldChangeItsRow(): void
     {
         $result = static fn (RecordState $state = RecordState::Converted, ?string $fingerprint = 'f1', array $findings = [], string $label = 'FV-1'): RecordResult

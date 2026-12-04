@@ -60,6 +60,33 @@ final readonly class RecordRunResult
         return $this->refused === null && $this->withFindings === 0;
     }
 
+    /**
+     * Věta o běhu pro souhrn úlohy a výpis konzole — anglicky jako ostatní
+     * zprávy úloh; běh s nálezem začíná varováním.
+     */
+    public function summary(): string
+    {
+        if ($this->refused !== null) {
+            return "Warning: the records of the area {$this->area->id} were not " . ($this->check ? 'checked' : 'converted') . ": {$this->refused}.";
+        }
+        $states = [];
+        foreach ($this->counts as $state => $groups) {
+            $states[] = $state . ' ' . array_sum($groups);
+        }
+        return sprintf(
+            '%s%s %d %s%s%s%s%s (%s s).',
+            $this->withFindings > 0 ? 'Warning: ' : '',
+            $this->check ? 'Checked' : 'Converted',
+            $this->processed,
+            $this->processed === 1 ? 'record' : 'records',
+            $this->total === null ? ' (filtered run)' : " of {$this->total}",
+            $states === [] ? '' : ' — ' . implode(', ', $states),
+            $this->check ? '' : "; created {$this->created}",
+            $this->withFindings > 0 ? "; {$this->withFindings} with findings" : '',
+            number_format($this->seconds, 1, '.', ''),
+        );
+    }
+
     /** @return array<string, mixed> */
     public function toArray(): array
     {

@@ -7,8 +7,10 @@ namespace Shipard\Module\Imports\Core\Actions;
 use Shipard\Core\RecordAction\RecordActionContext;
 use Shipard\Core\RecordAction\RecordActionValidationException;
 use Shipard\Module\Imports\Core\Areas\AreaConverter;
+use Shipard\Module\Imports\Core\Areas\AreaConvertRules;
 use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
+use Shipard\Module\Imports\Core\Areas\PlanArea;
 use Shipard\Module\Imports\Core\Areas\PlanShare;
 use Shipard\Module\Imports\Core\Areas\PlanStatus;
 use Shipard\Module\Imports\Core\Areas\Records\RecordsReader;
@@ -16,8 +18,12 @@ use Shipard\Module\Imports\Core\Areas\SettingsDiffReader;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardReader;
 use Shipard\Module\Imports\Core\Areas\StepStatus;
+use Shipard\Module\Imports\Core\Jobs\Job;
+use Shipard\Module\Imports\Core\Jobs\JobConflict;
+use Shipard\Module\Imports\Core\Jobs\JobSpawner;
 use Shipard\Module\Imports\Core\Overview\ConversionStatus;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
+use Shipard\Module\Imports\Core\Raw\SourceCode;
 
 /**
  * Společný základ akcí nad plánem převodu (#185 task U5, U7): stav plánu
@@ -136,6 +142,59 @@ abstract class PlanActionBase extends ImportActionBase
             $context->dispatcher,
             $this->standardFills($context),
         );
+    }
+
+    /**
+     * Jde nad oblastí záznamů pustit běh — Převést nebo Zkontrolovat?
+     * Pravidla převodu a oblast, která není vyrovnaná.
+     */
+    protected static function recordsRunnable(AreaStatus $area, StepStatus $step): bool
+    {
+        return $area->recordsPending() && AreaConvertRules::violation($area, $step) === null;
+    }
+
+    /**
+     * Založí a spustí úlohu převodu záznamů oblasti (#185 D113, D118) —
+     * záznamy se v požadavku nepřevádějí nikdy.
+     *
+     * @param array<string, mixed> $source řádek zdroje převodu
+     * @throws RecordActionValidationException úlohu nejde založit nebo spustit
+     */
+    protected function startRecordsJob(array $source, PlanArea $area, bool $check, RecordActionContext $context): Job
+    {
+        $dsConfig = $context->dsConfig ?? throw new \RuntimeException('Import actions need the data source configuration');
+        $jobs = $this->jobs($context);
+        if (!$jobs->available()) {
+            throw RecordActionValidationException::form(self::text($context, 'records.noJobs', 'The job history is unavailable — run ds-upgrade of the data source.'));
+        }
+        try {
+            $job = $jobs->start(
+                Job::KIND_RECORDS,
+                (int) $source['id'],
+                $check ? Job::MODE_CHECK : Job::MODE_CONVERT,
+                Job::ORIGIN_APP,
+                user: $context->userId,
+                area: $area->id,
+            );
+        } catch (JobConflict) {
+            throw RecordActionValidationException::form(self::text($context, 'convert.jobRunning', 'A job of the import source is running — wait until it ends.'));
+        }
+        $code = SourceCode::parse((string) ($source['code'] ?? ''));
+        if (!$this->spawner($dsConfig->getDataSourceDir())->spawnRecords($code, $job->id, $area->id, $check)) {
+            $jobs->finish($job->id, Job::STATE_FAILED, message: 'The background process could not be started.');
+            throw RecordActionValidationException::form(self::text(
+                $context,
+                'fetch.spawnFailed',
+                'The background job could not be started. The detail is in the server log.',
+            ));
+        }
+        return $job;
+    }
+
+    /** Spuštění úlohy na pozadí (přepsatelné v testech). */
+    protected function spawner(string $dataSourceDir): JobSpawner
+    {
+        return new JobSpawner($dataSourceDir);
     }
 
     /** Plniče výchozích dat Shipardu; `null` = výchozí registr (test dává plniče nad vlastním seedem). */

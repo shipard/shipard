@@ -2,7 +2,8 @@
     // imports.core.jobPhases — fáze běžící úlohy převodu (#185 D60), sloupec
     // `phase` tabulky imports_core_jobs. Konstanty `Jobs\Job::PHASES`; fáze
     // načtení snímku jsou kroky `Transport\RawFetcher`, `reset`, `upgrade`
-    // a `convert` patří úloze Začít znovu (D72).
+    // a `convert` patří úloze Začít znovu (D72), `records` a `recordsCheck`
+    // převodu záznamů (D113, D118) — `records` je i poslední fáze Začít znovu.
     "check":            { "name": "Checking the connection",    "name:cs": "Kontrola spojení",           "name:en": "Checking the connection" },
     "package":          { "name": "Packing and downloading",    "name:cs": "Balení a stahování balíku",  "name:en": "Packing and downloading" },
     "load":             { "name": "Loading the snapshot",       "name:cs": "Načítání snímku",            "name:en": "Loading the snapshot" },
@@ -11,5 +12,7 @@
     "reset":            { "name": "Deleting data",              "name:cs": "Mazání dat",                 "name:en": "Deleting data" },
     "upgrade":          { "name": "Creating the schema",        "name:cs": "Zakládání schématu",         "name:en": "Creating the schema" },
     "maps":             { "name": "Refreshing maps",            "name:cs": "Obnova map",                 "name:en": "Refreshing maps" },
-    "convert":          { "name": "Converting the areas",       "name:cs": "Převod oblastí",             "name:en": "Converting the areas" }
+    "convert":          { "name": "Converting the areas",       "name:cs": "Převod oblastí",             "name:en": "Converting the areas" },
+    "records":          { "name": "Converting the documents",   "name:cs": "Převod dokladů",             "name:en": "Converting the documents" },
+    "recordsCheck":     { "name": "Checking the documents",     "name:cs": "Kontrola dokladů",           "name:en": "Checking the documents" }
 }

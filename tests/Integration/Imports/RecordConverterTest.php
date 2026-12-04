@@ -108,7 +108,8 @@ class RecordConverterTest extends RecordsTestCase
         });
         $this->assertNull($result->refused);
         $this->assertSame([7, 7, 4, 2], [$result->processed, $result->total, $result->created, $result->withFindings]);
-        $this->assertSame([[7, 7]], $progress);
+        // Celek je znát od začátku běhu, poslední hlášení nese konečný počet.
+        $this->assertSame([[0, 7], [7, 7]], $progress);
         $this->assertSame(
             ['R1' => 'converted', 'R2' => 'converted', 'R3' => 'skipped', 'R4' => 'blocked', 'R5' => 'unresolved', 'R6' => 'converted', 'R7' => 'converted'],
             $this->states(),

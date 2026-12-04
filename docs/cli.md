@@ -2526,6 +2526,9 @@ shpd-ds import-convert oldShipard-11111111111111 --dry-run          # plán pře
 shpd-ds import-convert oldShipard-11111111111111                    # Převést vše
 shpd-ds import-convert oldShipard-11111111111111 --area=accounts    # jedna oblast
 shpd-ds import-convert oldShipard-11111111111111 --json
+shpd-ds import-convert oldShipard-11111111111111 --area=documents --dry-run   # Zkontrolovat doklady
+shpd-ds import-convert oldShipard-11111111111111 --area=documents             # Převést doklady
+shpd-ds import-convert oldShipard-11111111111111 --area=documents --group=FV --from=2024-01-01 --limit=50
 ```
 
 **Převést** z konzole (#185 D68, D72, [import-converter.md](import-converter.md)
@@ -2563,15 +2566,44 @@ nejde doplnit bez rozhodnutého druhu osnovy, parametr je rozhodnutý jinak.
 Oblast ve stavu „Data z jiného způsobu“ (má záznamy převedené ze zdroje,
 ale plní se jinak) se nepřevádí — srovná ji `import-restart`.
 
+**Oblast záznamů** (`--area=documents`, #185 D113, D118) se převádí **jen
+s `--area`** a po záznamech: konektor dodá pokyn výměnného formátu, převod
+vyhodnotí odkazy a doklad uloží aplikátor v importním módu — každý ve
+vlastní transakci, takže nález jednoho záznamu běh nezastaví. Běh bez
+`--area` oblast záznamů jen jmenuje. `--dry-run` tu je **Zkontrolovat**:
+pokyn projde aplikátorem bez zápisu do cíle a **výsledky kontroly se
+uloží** (stav po záznamech, časy); převedených záznamů se kontrola
+nedotkne. Výpis: řádky průběhu `[čas] hotovo / celkem` po dávkách, věta
+souhrnu, počty po stavech a skupinách a prvních pět nálezů.
+
+Běh nad oblastí záznamů je **úloha v evidenci** (druh `records`, režim
+`convert` nebo `check`, [raw-layer.md](raw-layer.md) kap. 13.7): z konzole
+si ji založí sám s původem `cli`, `--job` převezme úlohu založenou akcí
+**Převést**, **Zkontrolovat** nebo **Převést vše**. Úloha drží zámek zdroje
+převodu a píše průběh počtem záznamů; běžící úloha zdroje běh odmítne
+a naopak. Úloha končí `done` i s nálezy — souhrn pak začíná „Warning:“ —
+a `failed`, když běh odmítnou pravidla převodu (krok čeká na předchozí,
+oblast se neplní ze zdroje, konektor záznamy nedodává) nebo spadne.
+
 | Opce | Význam |
 |------|--------|
 | `--area=<id>` | Jen jedna oblast plánu (`accounts`, `bankAccounts`, `costCenters`…); oblast, kterou převést nejde, končí chybou s důvodem |
 | `--dry-run` | Jen vypíše plán převodu (počty založit / aktualizovat / archivovat / obnovit / konflikty) a nic nezapíše — proto jen pro kroky otevřené teď; kroky, které otevře až převod předchozích, v něm nejsou |
-| `--json` | Výsledek po oblastech jako JSON |
+| `--json` | Výsledek po oblastech jako JSON; u oblasti záznamů objekt `records` (počty po stavech a skupinách, první nálezy, čas) bez řádků průběhu. Běh bez `--area` nese `recordAreas` — oblasti záznamů, které nepřevedl |
+| `--job=<id>` | Jen oblast záznamů: převezme úlohu založenou aplikací. Vždy úplný běh — s volbami níže se nekombinuje |
+| `--group=<id>` | Jen oblast záznamů: jen záznamy této skupiny (druh dokladu zdroje); jde opakovat |
+| `--from=<datum>`, `--to=<datum>` | Jen oblast záznamů: jen záznamy s datem v rozsahu (`YYYY-MM-DD`) |
+| `--key=<klíč>` | Jen oblast záznamů: jen záznam s tímto klíčem ve zdroji; jde opakovat |
+| `--limit=<N>` | Jen oblast záznamů: nejvýš tolik záznamů |
+
+Běh zúžený volbami `--group`, `--from`, `--to`, `--key` nebo `--limit`
+zapisuje výsledky jen vybraných záznamů a nehledá záznamy, které ze zdroje
+zmizely — to dělá jen úplný běh.
 
 Zdroj musí být jediný otevřený zdroj převodu zdroje dat a nesmí pro něj
 běžet úloha. Exit 0 = hotovo bez nálezů, exit 1 = nález, vrácená nebo
-odmítnutá oblast.
+odmítnutá oblast; u oblasti záznamů exit 1 i při jediném záznamu
+s nálezem.
 
 #### `import-restart <kód> [--job=<id>] [--yes] [--no-convert]`
 
@@ -2605,14 +2637,19 @@ režim končí exit 1 a úlohu nezaloží ani nepřevezme. Totéž spouští akc
    krokem a i v oblastech označených Hotovo. Bez obnovených map se
    přeskočí s větou v souhrnu. Nález převodu (konflikt, chyba validace)
    úlohu neshodí — souhrn ho ohlásí varováním a „Další krok“ ukáže, kde to
-   vázne.
+   vázne,
+5. **převod záznamů** (fáze `records`, #185 D113) — oblasti záznamů plněné
+   ze zdroje (doklady) v témže procesu, po záznamech a s průběhem počtem
+   záznamů. Krok, který nálezem dřívější oblasti zůstal zavřený, nález
+   záznamu ani chyba úlohu neshodí — věta v souhrnu začíná „Warning:“.
 
 Běh je **úloha v evidenci** (druh `restart`, [raw-layer.md](raw-layer.md)
 kap. 13.7): drží zámek zdroje převodu od převzetí po zápis výsledku, takže
 souběžně nejde načíst snímek; reset a upgrade běží navíc pod zámkem upgradu
 zdroje dat (cron rozpracovaný zdroj dat přeskočí). Výsledek `done` nese
-souhrn (počet smazaných tabulek, výsledek obnovy map a převod po oblastech:
-založeno, aktualizováno, archivováno, obnoveno, nálezy). Selhání při mazání
+souhrn (počet smazaných tabulek, výsledek obnovy map, převod po oblastech:
+založeno, aktualizováno, archivováno, obnoveno, nálezy, a věta o záznamech
+každé oblasti záznamů). Selhání při mazání
 nebo při upgradu nechá zdroj dat **neúplný** — úloha končí `failed`
 s hláškou a koncem výpisu; spusť Začít znovu ještě jednou, nebo `ds-upgrade`.
 
@@ -2620,7 +2657,7 @@ s hláškou a koncem výpisu; spusť Začít znovu ještě jednou, nebo `ds-upgr
 |------|--------|
 | `--job=<id>` | Převezme úlohu založenou akcí Začít znovu; bez dotazu (potvrdil ho dialog akce). Bez volby si běh založí vlastní úlohu s původem `cli` |
 | `--yes`, `-y` | Přeskočí potvrzovací dotaz běhu z konzole |
-| `--no-convert` | Vynechá fázi `convert` — cílové tabulky zůstanou prázdné, oblasti označené Hotovo ve stavu „Hotovo, k převedení“ a postaví je až Převést vše |
+| `--no-convert` | Vynechá fáze `convert` a `records` — cílové tabulky zůstanou prázdné, oblasti označené Hotovo ve stavu „Hotovo, k převedení“ a postaví je až Převést vše |
 
 Exit 0 = úloha `done` (i s varováním o mapách nebo o převodu), exit 1 jinak — mimo režim
 převodu, zamčený nebo neznámý zdroj, zdroj dat bez evidence úloh, běžící

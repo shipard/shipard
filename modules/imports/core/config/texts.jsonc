@@ -312,6 +312,51 @@
     },
     // Převod záznamů oblasti `records` (#185 D113–D119) — nálezy a poznámky
     // u výsledku záznamu.
+    "records.plan": {
+        "name": "{groups} — to convert {toConvert}, with findings {findings}",
+        "name:cs": "{groups} — k převodu {toConvert}, s nálezem {findings}",
+        "name:en": "{groups} — to convert {toConvert}, with findings {findings}"
+    },
+    "records.convert.confirm": {
+        "name": "The records will be created in the data source: {plan}. The conversion runs in the background. Continue?",
+        "name:cs": "Ve zdroji dat vzniknou záznamy: {plan}. Převod běží na pozadí. Pokračovat?",
+        "name:en": "The records will be created in the data source: {plan}. The conversion runs in the background. Continue?"
+    },
+    "records.convert.started": {
+        "name": "The conversion of the area {area} runs in the background. The progress is in the status bar and on the page Data conversion.",
+        "name:cs": "Převod oblasti {area} běží na pozadí. Průběh je ve stavovém řádku a na stránce Převod dat.",
+        "name:en": "The conversion of the area {area} runs in the background. The progress is in the status bar and on the page Data conversion."
+    },
+    "records.convert.notStarted": {
+        "name": "The conversion of the area {area} did not start: {reason}",
+        "name:cs": "Převod oblasti {area} se nespustil: {reason}",
+        "name:en": "The conversion of the area {area} did not start: {reason}"
+    },
+    "records.check.label": {
+        "name": "Check",
+        "name:cs": "Zkontrolovat",
+        "name:en": "Check"
+    },
+    "records.check.confirm": {
+        "name": "The records of the source are checked without writing them to the data source: {plan}. The check runs in the background. Continue?",
+        "name:cs": "Záznamy zdroje se zkontrolují bez zápisu do zdroje dat: {plan}. Kontrola běží na pozadí. Pokračovat?",
+        "name:en": "The records of the source are checked without writing them to the data source: {plan}. The check runs in the background. Continue?"
+    },
+    "records.check.started": {
+        "name": "The check of the area {area} runs in the background. The progress is in the status bar and on the page Data conversion.",
+        "name:cs": "Kontrola oblasti {area} běží na pozadí. Průběh je ve stavovém řádku a na stránce Převod dat.",
+        "name:en": "The check of the area {area} runs in the background. The progress is in the status bar and on the page Data conversion."
+    },
+    "records.check.notRecords": {
+        "name": "Only an area of records can be checked.",
+        "name:cs": "Zkontrolovat jde jen oblast záznamů.",
+        "name:en": "Only an area of records can be checked."
+    },
+    "records.noJobs": {
+        "name": "The job history is unavailable — run ds-upgrade of the data source.",
+        "name:cs": "Evidence úloh není k dispozici — spusť ds-upgrade zdroje dat.",
+        "name:en": "The job history is unavailable — run ds-upgrade of the data source."
+    },
     "records.numberOutsidePattern": {
         "name": "The number {number} does not follow the pattern of its number series — it is kept as it is and the counter of the series does not move.",
         "name:cs": "Číslo {number} neodpovídá vzorci své číselné řady — zůstává, jak je, a počítadlo řady se neposouvá.",

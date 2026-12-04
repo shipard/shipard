@@ -111,6 +111,7 @@ final class JobLog
      * v transakci se zámkem řádku zdroje.
      *
      * @param bool $taken proces, který řádek zakládá, úlohu rovnou dělá (konzole)
+     * @param string|null $area oblast plánu převodu — jen úloha převodu záznamů, a ta ji mít musí
      * @throws JobConflict pro zdroj už úloha běží
      * @throws \RuntimeException zdroj převodu neexistuje
      */
@@ -122,6 +123,7 @@ final class JobLog
         ?int $user = null,
         ?string $osUser = null,
         bool $taken = false,
+        ?string $area = null,
     ): Job {
         if (!in_array($kind, Job::KINDS, true)) {
             throw new \InvalidArgumentException("Unknown import job kind '{$kind}'");
@@ -132,8 +134,11 @@ final class JobLog
         if (!in_array($origin, Job::ORIGINS, true)) {
             throw new \InvalidArgumentException("Unknown import job origin '{$origin}'");
         }
+        if (($kind === Job::KIND_RECORDS) !== ($area !== null && $area !== '')) {
+            throw new \InvalidArgumentException("Import job kind '{$kind}' " . ($kind === Job::KIND_RECORDS ? 'needs the' : 'has no') . ' area of the conversion plan');
+        }
 
-        $id = ($this->transaction)(function () use ($kind, $sourceId, $mode, $origin, $user, $osUser, $taken): int {
+        $id = ($this->transaction)(function () use ($kind, $sourceId, $mode, $origin, $user, $osUser, $taken, $area): int {
             $source = $this->db->fetchRow('SELECT [id] FROM [' . RawRegistry::SOURCES . '] WHERE [id] = %i FOR UPDATE', $sourceId);
             if ($source === null) {
                 throw new \RuntimeException("Import source {$sourceId} does not exist");
@@ -147,6 +152,7 @@ final class JobLog
                 'kind' => $kind,
                 'source' => $sourceId,
                 'mode' => $mode,
+                'area' => $area,
                 'state' => Job::STATE_RUNNING,
                 'origin' => $origin,
                 'user' => $origin === Job::ORIGIN_APP ? $user : null,
@@ -161,12 +167,12 @@ final class JobLog
 
     /**
      * Převezme úlohu založenou aplikací — jen řádek ve stavu `running`,
-     * dosud nepřevzatý, stejného druhu, zdroje a režimu. Zápis je podmíněný,
-     * takže dva procesy jednu úlohu nepřevezmou.
+     * dosud nepřevzatý, stejného druhu, zdroje, režimu a oblasti. Zápis je
+     * podmíněný, takže dva procesy jednu úlohu nepřevezmou.
      *
      * @throws \RuntimeException úlohu převzít nejde
      */
-    public function takeOver(int $id, string $kind, int $sourceId, ?string $mode): Job
+    public function takeOver(int $id, string $kind, int $sourceId, ?string $mode, ?string $area = null): Job
     {
         $job = $this->get($id);
         if ($job === null) {
@@ -178,12 +184,13 @@ final class JobLog
         if ($job->takenAt !== null) {
             throw new \RuntimeException("Job {$id} has already been taken over by another process");
         }
-        if ($job->kind !== $kind || $job->sourceId !== $sourceId || $job->mode !== $mode) {
+        if ($job->kind !== $kind || $job->sourceId !== $sourceId || $job->mode !== $mode || $job->area !== $area) {
             throw new \RuntimeException(sprintf(
-                "Job %d belongs to '%s %s' of source %s, not to this run",
+                "Job %d belongs to '%s %s'%s of source %s, not to this run",
                 $id,
                 $job->kind,
                 $job->mode ?? '-',
+                $job->area === null ? '' : " of area '{$job->area}'",
                 $job->sourceCode ?? (string) $job->sourceId,
             ));
         }
@@ -217,16 +224,18 @@ final class JobLog
     }
 
     /**
-     * Průběh stahování v bajtech. Zapisuje nejvýš jednou za
-     * {@see PROGRESS_INTERVAL_SECONDS} — `rsync` hlásí několikrát za sekundu.
+     * Průběh fáze: bajty při stahování, počet záznamů při převodu záznamů
+     * ({@see Job::progress()}). Zapisuje nejvýš jednou za
+     * {@see PROGRESS_INTERVAL_SECONDS} — `rsync` hlásí několikrát za sekundu;
+     * `$force` zapíše vždy (první hlášení fáze má být vidět hned).
      *
      * @return bool zapsalo se
      */
-    public function progress(int $id, int $done, ?int $total): bool
+    public function progress(int $id, int $done, ?int $total, bool $force = false): bool
     {
         $now = $this->now();
         $last = $this->progressWritten[$id] ?? null;
-        if ($last !== null && $now->getTimestamp() - $last < self::PROGRESS_INTERVAL_SECONDS) {
+        if (!$force && $last !== null && $now->getTimestamp() - $last < self::PROGRESS_INTERVAL_SECONDS) {
             return false;
         }
         $this->progressWritten[$id] = $now->getTimestamp();

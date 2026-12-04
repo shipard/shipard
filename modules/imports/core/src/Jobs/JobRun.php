@@ -12,8 +12,8 @@ use Shipard\Module\Imports\Core\Raw\RawSourceLock;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
 
 /**
- * Jeden běh úlohy převodu v evidenci úloh (#185 D58, D72) — `raw-fetch`
- * i `import-restart`: řádek úlohy převezme (`--job=<id>` z aplikace) nebo
+ * Jeden běh úlohy převodu v evidenci úloh (#185 D58, D72, D113) —
+ * `raw-fetch`, `import-restart` i převod záznamů `import-convert --area`: řádek úlohy převezme (`--job=<id>` z aplikace) nebo
  * si ho založí (konzole), po celý běh zapisuje fázi a průběh a na konci
  * výsledek.
  *
@@ -42,6 +42,7 @@ final class JobRun
      * @param int $sourceId řádek zdroje převodu v evidenci
      * @param int|null $takeOverId úloha založená aplikací; `null` = založit vlastní s původem `cli`
      * @param string $ownerReference soubor, podle kterého dostane soubor zámku vlastníka
+     * @param string|null $area oblast plánu převodu — jen úloha převodu záznamů
      * @throws JobRunRefused úlohu nejde převzít ani založit, nebo zdroj dělá jiný proces
      */
     public static function begin(
@@ -54,11 +55,12 @@ final class JobRun
         RawPaths $paths,
         string $ownerReference,
         ?FileOwnership $ownership = null,
+        ?string $area = null,
     ): self {
         try {
             $job = $takeOverId !== null
-                ? $log->takeOver($takeOverId, $kind, $sourceId, $mode)
-                : $log->start($kind, $sourceId, $mode, Job::ORIGIN_CLI, osUser: OsUser::current(), taken: true);
+                ? $log->takeOver($takeOverId, $kind, $sourceId, $mode, $area)
+                : $log->start($kind, $sourceId, $mode, Job::ORIGIN_CLI, osUser: OsUser::current(), taken: true, area: $area);
         } catch (JobConflict $e) {
             throw new JobRunRefused("Source {$code} already has a running job ({$e->running->id}) — try again when it finishes.");
         } catch (\RuntimeException $e) {
@@ -95,6 +97,18 @@ final class JobRun
     public function bytes(int $done, ?int $total): void
     {
         $this->quietly(fn () => $this->log->progress($this->job->id, $done, $total), 'progress');
+    }
+
+    /**
+     * Průběh počtem záznamů (převod záznamů) — hotovo z celku; běh
+     * s filtrem celek nezná. První hlášení (nula hotových) a poslední (vše
+     * hotovo) se zapíšou vždy — celek je vidět od začátku fáze a ukončená
+     * úloha nese konečný počet.
+     */
+    public function count(int $done, ?int $total): void
+    {
+        $edge = $done === 0 || ($total !== null && $done >= $total);
+        $this->quietly(fn () => $this->log->progress($this->job->id, $done, $total, $edge), 'progress');
     }
 
     /**

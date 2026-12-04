@@ -13,8 +13,9 @@ use Shipard\Module\Imports\Core\Raw\SourceCode;
 /**
  * Spuštění úlohy převodu na pozadí z requestu (#185 D58, task U2; vzor
  * `Core\Module\AddonChangeSpawner`): odpojený
- * `shpd-ds raw-fetch <kód> --job=<id> [--att]`, nebo
- * `shpd-ds import-restart <kód> --job=<id>` v adresáři zdroje dat —
+ * `shpd-ds raw-fetch <kód> --job=<id> [--att]`,
+ * `shpd-ds import-restart <kód> --job=<id>`, nebo
+ * `shpd-ds import-convert <kód> --area=<id> --job=<id>` v adresáři zdroje dat —
  * stejný příkaz jako z konzole, uvnitř requestu neběží nic. Selhání spawnu
  * je provozní stav (false), volající úlohu uzavře jako neúspěšnou.
  *
@@ -55,6 +56,19 @@ final class JobSpawner
         return $this->spawn(
             ['import-restart', $code->code(), '--job=' . $jobId],
             ['source' => $code->code(), 'job' => $jobId, 'kind' => Job::KIND_RESTART],
+        );
+    }
+
+    /**
+     * Převod záznamů oblasti (#185 D113, D118):
+     * `shpd-ds import-convert <kód> --area=<id> --job=<id> [--dry-run]` —
+     * `--dry-run` je Zkontrolovat.
+     */
+    public function spawnRecords(SourceCode $code, int $jobId, string $areaId, bool $check): bool
+    {
+        return $this->spawn(
+            ['import-convert', $code->code(), '--area=' . $areaId, '--job=' . $jobId, ...($check ? ['--dry-run'] : [])],
+            ['source' => $code->code(), 'job' => $jobId, 'kind' => Job::KIND_RECORDS, 'area' => $areaId, 'check' => $check],
         );
     }
 

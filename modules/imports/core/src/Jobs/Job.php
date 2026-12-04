@@ -25,16 +25,23 @@ final readonly class Job
     public const string KIND_FETCH = 'fetch';
     /** Začít znovu (#185 D72): reset zdroje dat, `ds-upgrade` a obnova map. */
     public const string KIND_RESTART = 'restart';
-    public const array KINDS = [self::KIND_FETCH, self::KIND_RESTART];
+    /** Převod záznamů oblasti `records` (#185 D113, D118) — Převést a Zkontrolovat. */
+    public const string KIND_RECORDS = 'records';
+    public const array KINDS = [self::KIND_FETCH, self::KIND_RESTART, self::KIND_RECORDS];
 
     public const string MODE_SNAPSHOT = 'snapshot';
     public const string MODE_ATTACHMENTS = 'attachments';
     /** Jediný režim úlohy Začít znovu — reset se týká celého zdroje dat. */
     public const string MODE_ALL = 'all';
+    /** Převod záznamů: Převést. */
+    public const string MODE_CONVERT = 'convert';
+    /** Převod záznamů: Zkontrolovat — tentýž běh bez zápisu do cíle (D118). */
+    public const string MODE_CHECK = 'check';
     /** Režimy podle druhu úlohy. */
     public const array MODES = [
         self::KIND_FETCH => [self::MODE_SNAPSHOT, self::MODE_ATTACHMENTS],
         self::KIND_RESTART => [self::MODE_ALL],
+        self::KIND_RECORDS => [self::MODE_CONVERT, self::MODE_CHECK],
     ];
 
     public const string STATE_RUNNING = 'running';
@@ -60,13 +67,23 @@ final readonly class Job
     public const string PHASE_MAPS = 'maps';
     /** Převod oblastí z rozhodnutí — poslední fáze Začít znovu (D72). */
     public const string PHASE_CONVERT = 'convert';
+    /** Převod záznamů (D113) — fáze úlohy `records` v režimu `convert` a poslední fáze Začít znovu. */
+    public const string PHASE_RECORDS = 'records';
+    /** Kontrola záznamů bez zápisu (D118) — fáze úlohy `records` v režimu `check`. */
+    public const string PHASE_RECORDS_CHECK = 'recordsCheck';
     public const array PHASES = [
         self::PHASE_CHECK, self::PHASE_PACKAGE, self::PHASE_LOAD,
         self::PHASE_ATTACHMENTS, self::PHASE_ATTACHMENTS_CHECK,
         self::PHASE_RESET, self::PHASE_UPGRADE, self::PHASE_MAPS, self::PHASE_CONVERT,
+        self::PHASE_RECORDS, self::PHASE_RECORDS_CHECK,
     ];
     /** Fáze, ve kterých se stahuje a průběh v bajtech dává smysl. */
     public const array DOWNLOAD_PHASES = [self::PHASE_PACKAGE, self::PHASE_ATTACHMENTS];
+    /** Fáze, jejichž průběh je počet záznamů. */
+    public const array COUNT_PHASES = [self::PHASE_RECORDS, self::PHASE_RECORDS_CHECK];
+
+    public const string UNIT_BYTES = 'bytes';
+    public const string UNIT_COUNT = 'count';
 
     /** Lhůta na start a převzetí odpojeného procesu (sekundy). */
     public const int START_GRACE_SECONDS = 30;
@@ -92,6 +109,7 @@ final readonly class Job
         public ?string $attState,
         public ?string $message,
         public ?string $outputTail,
+        public ?string $area = null,
     ) {
     }
 
@@ -122,6 +140,7 @@ final readonly class Job
             attState: $string('att_state'),
             message: $string('message'),
             outputTail: $string('output_tail'),
+            area: $string('area'),
         );
     }
 
@@ -153,11 +172,39 @@ final readonly class Job
      */
     public function downloadProgress(): ?array
     {
-        if (!in_array($this->phase, self::DOWNLOAD_PHASES, true)
-            || $this->progressDone === null || $this->progressTotal === null || $this->progressTotal <= 0) {
+        $progress = $this->progress();
+        return $progress === null || $progress['unit'] !== self::UNIT_BYTES
+            ? null
+            : ['done' => $progress['done'], 'total' => $progress['total']];
+    }
+
+    /**
+     * Průběh fáze `{done, total, unit}` — bajty při stahování, počet
+     * záznamů při převodu záznamů; jen se známým celkem. `done` nepřeroste
+     * `total`.
+     *
+     * @return array{done: int, total: int, unit: string}|null
+     */
+    public function progress(): ?array
+    {
+        $unit = match (true) {
+            in_array($this->phase, self::DOWNLOAD_PHASES, true) => self::UNIT_BYTES,
+            in_array($this->phase, self::COUNT_PHASES, true) => self::UNIT_COUNT,
+            default => null,
+        };
+        if ($unit === null || $this->progressDone === null || $this->progressTotal === null || $this->progressTotal <= 0) {
             return null;
         }
-        return ['done' => max(0, min($this->progressDone, $this->progressTotal)), 'total' => $this->progressTotal];
+        return ['done' => max(0, min($this->progressDone, $this->progressTotal)), 'total' => $this->progressTotal, 'unit' => $unit];
+    }
+
+    /**
+     * Je to úloha převodu (nebo kontroly) záznamů této oblasti? Začít znovu
+     * oblast nenese — záznamy převádí jako svou poslední fázi po oblastech.
+     */
+    public function isRecordsOf(string $areaId): bool
+    {
+        return $this->kind === self::KIND_RECORDS && $this->area === $areaId;
     }
 
     /** Trvání v sekundách: do konce, u neukončené úlohy do `$now`. */

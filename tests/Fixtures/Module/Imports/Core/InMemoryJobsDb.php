@@ -68,7 +68,7 @@ final class InMemoryJobsDb extends DataSourceConnection
         $this->assertTable($table);
         $id = $this->nextId++;
         $this->rows[$id] = ['id' => $id] + $data + [
-            'mode' => null, 'user' => null, 'os_user' => null, 'taken_at' => null, 'finished_at' => null,
+            'mode' => null, 'area' => null, 'user' => null, 'os_user' => null, 'taken_at' => null, 'finished_at' => null,
             'phase' => null, 'progress_done' => null, 'progress_total' => null, 'progress_at' => null,
             'snapshot' => null, 'att_state' => null, 'message' => null, 'output_tail' => null,
         ];

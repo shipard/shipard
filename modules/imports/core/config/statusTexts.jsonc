@@ -59,6 +59,16 @@
         "text:cs": "Začíná se znovu",
         "text:en": "Starting over"
     },
+    "jobs.label.records": {
+        "text": "Converting documents",
+        "text:cs": "Převod dokladů",
+        "text:en": "Converting documents"
+    },
+    "jobs.label.recordsCheck": {
+        "text": "Checking documents",
+        "text:cs": "Kontrola dokladů",
+        "text:en": "Checking documents"
+    },
     "jobs.label.many": {
         "text": "Import jobs ({count})",
         "text:cs": "Úlohy převodu ({count})",
@@ -73,6 +83,12 @@
         "text": "Downloaded {done} of {total}.",
         "text:cs": "Staženo {done} z {total}.",
         "text:en": "Downloaded {done} of {total}."
+    },
+    // Průběh počtem záznamů (převod a kontrola dokladů, D113).
+    "jobs.text.progressCount": {
+        "text": "Done {done} of {total}.",
+        "text:cs": "Hotovo {done} z {total}.",
+        "text:en": "Done {done} of {total}."
     },
     "jobs.text.many": {
         "text": "Import jobs running in the background: {count} (sources: {codes}).",

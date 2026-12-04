@@ -65,7 +65,7 @@ final class ImportJobsStatusProvider implements StatusItemProvider
         }
 
         $job = $jobs[0];
-        $progress = $job->downloadProgress();
+        $progress = $job->progress();
 
         $text = $texts->t('jobs.text.one', 'Source {code} — {phase}. Started by {who} at {when}.', [
             'code' => (string) $job->sourceCode,
@@ -74,15 +74,22 @@ final class ImportJobsStatusProvider implements StatusItemProvider
             'when' => (string) DisplayDate::dateTime($job->startedAt, $context->language),
         ]);
         if ($progress !== null) {
-            $text .= ' ' . $texts->t('jobs.text.progress', 'Downloaded {done} of {total}.', [
-                'done' => ByteSize::format($progress['done']),
-                'total' => ByteSize::format($progress['total']),
-            ]);
+            $text .= ' ' . ($progress['unit'] === Job::UNIT_BYTES
+                ? $texts->t('jobs.text.progress', 'Downloaded {done} of {total}.', [
+                    'done' => ByteSize::format($progress['done']),
+                    'total' => ByteSize::format($progress['total']),
+                ])
+                : $texts->t('jobs.text.progressCount', 'Done {done} of {total}.', [
+                    'done' => $progress['done'],
+                    'total' => $progress['total'],
+                ]));
         }
 
         // Štítek a ikona podle druhu úlohy (a režimu načtení snímku).
         [$icon, $label] = match (true) {
             $job->kind === Job::KIND_RESTART => ['refresh', $texts->t('jobs.label.restart', 'Starting over')],
+            $job->kind === Job::KIND_RECORDS && $job->mode === Job::MODE_CHECK => ['list-check', $texts->t('jobs.label.recordsCheck', 'Checking documents')],
+            $job->kind === Job::KIND_RECORDS => ['refresh', $texts->t('jobs.label.records', 'Converting documents')],
             $job->mode === Job::MODE_ATTACHMENTS => ['cloud-download', $texts->t('jobs.label.attachments', 'Fetching attachments')],
             default => ['cloud-download', $texts->t('jobs.label.fetch', 'Fetching a snapshot')],
         };
@@ -101,7 +108,7 @@ final class ImportJobsStatusProvider implements StatusItemProvider
                 'kind' => 'open_viewer',
                 'target' => ['viewerId' => ConversionStatusProvider::SOURCES_VIEWER, 'recordId' => $job->sourceId],
             ]],
-            $progress,
+            $progress === null ? null : ['done' => $progress['done'], 'total' => $progress['total']],
         )];
     }
 

@@ -13,6 +13,8 @@ use Shipard\Core\Server\DataSourceUpgradeLock;
 use Shipard\Core\Server\FileOwnership;
 use Shipard\Module\Imports\Core\Areas\AreaConverter;
 use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
+use Shipard\Module\Imports\Core\Areas\AreaMode;
+use Shipard\Module\Imports\Core\Areas\Records\RecordRunOptions;
 use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
@@ -45,8 +47,9 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
  *    a systémové věci,
  * 3. obnova map zdroje jako po novém snímku (D62),
  * 4. **Převést vše** — z rozhodnutí map a zamčených oblastí se znovu založí,
- *    co převod spravuje ({@see AreaConverter::convertAll()}); `--no-convert`
- *    fázi vynechá.
+ *    co převod spravuje ({@see AreaConverter::convertAll()}), a po nich
+ *    v témže procesu záznamy oblastí záznamů (doklady, fáze `records`);
+ *    `--no-convert` obojí vynechá.
  *
  * **Jen v režimu převodu** (`conversion` v `main.json`) — a proto i na
  * produkčním serveru; mimo režim příkaz končí chybou a úlohu nezaloží ani
@@ -69,6 +72,9 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
  */
 class ImportRestartCommand extends RawCommand
 {
+    /** Konvertor oblastí tohoto běhu — fáze záznamů z něj čte stav plánu po převodu oblastí. */
+    private ?AreaConverter $areaConverter = null;
+
     private const string INCOMPLETE_HINT = 'The data source may be incomplete — run Start over again, or shpd-ds ds-upgrade.';
 
     protected function configure(): void
@@ -288,6 +294,9 @@ class ImportRestartCommand extends RawCommand
         if ($convert && $refreshed) {
             $run->phase(Job::PHASE_CONVERT);
             $summary .= ' ' . $this->convertAreas($config, $code, $output);
+            foreach ($this->convertRecords($config, $code, $run, $output) as $sentence) {
+                $summary .= ' ' . $sentence;
+            }
         } elseif ($convert) {
             // Bez aktuálních map by převod každou oblast odmítl.
             $summary .= ' The areas were not converted: the maps are not refreshed.';
@@ -341,7 +350,7 @@ class ImportRestartCommand extends RawCommand
             // Řádek zdroje se čte znovu — evidence převodu reset přežila.
             $source = $this->registry($config)->findSource($code)
                 ?? throw new \RuntimeException("import source {$code} is no longer registered");
-            $results = $this->createConverter($config, $this->connection($config))->convertAll($source);
+            $results = ($this->areaConverter = $this->createConverter($config, $this->connection($config)))->convertAll($source);
         } catch (\Throwable $e) {
             ErrorLogger::error('import restart failed', ['source' => $code->code(), 'step' => Job::PHASE_CONVERT, 'reason' => $e->getMessage()]);
             $output->writeln('<comment>Warning: the areas could not be converted: ' . OutputFormatter::escape($e->getMessage()) . '</comment>');
@@ -389,6 +398,74 @@ class ImportRestartCommand extends RawCommand
         return $clean
             ? 'Converted — ' . implode('; ', $areas) . '.'
             : 'Warning: the conversion has findings — ' . implode('; ', $areas) . ". Open the areas of the conversion, or run shpd-ds import-convert {$code} --dry-run.";
+    }
+
+    /**
+     * Fáze `records` (D113, task import-records U7): po tabulkových
+     * oblastech převede oblasti záznamů **v témže procesu** — doklady se
+     * postaví z rozhodnutí jako ostatní oblasti. Vrací věty do souhrnu
+     * úlohy; odmítnutý běh (krok zůstal zavřený nálezem dřívější oblasti),
+     * nález ani chyba úlohu neshodí. Oblast, která se ze zdroje neplní, se
+     * mlčky přeskočí.
+     *
+     * @return list<string>
+     */
+    private function convertRecords(DataSourceConfig $config, SourceCode $code, JobRun $run, OutputInterface $output): array
+    {
+        if ($this->areaConverter === null) {
+            // Převod oblastí se ani nepostavil — varování o tom už v souhrnu je.
+            return [];
+        }
+        $sentences = [];
+        try {
+            $source = $this->registry($config)->findSource($code)
+                ?? throw new \RuntimeException("import source {$code} is no longer registered");
+            // Stav plánu po převodu oblastí: jen oblasti záznamů plněné ze zdroje.
+            $areas = [];
+            foreach ($this->areaConverter->status($source)->steps as $step) {
+                foreach ($step->areas as $area) {
+                    if ($area->area->isRecords() && $area->mode === AreaMode::Source) {
+                        $areas[] = $area->area;
+                    }
+                }
+            }
+            if ($areas === []) {
+                return [];
+            }
+            $converter = $this->createRecordConverter($config, $this->connection($config));
+        } catch (\Throwable $e) {
+            ErrorLogger::error('import restart failed', ['source' => $code->code(), 'step' => Job::PHASE_RECORDS, 'reason' => $e->getMessage()]);
+            $output->writeln('<comment>Warning: the records could not be converted: ' . OutputFormatter::escape($e->getMessage()) . '</comment>');
+            return ["Warning: the records could not be converted: {$e->getMessage()}"];
+        }
+        foreach ($areas as $area) {
+            $started = false;
+            try {
+                $result = $converter->run(
+                    $source,
+                    $area->id,
+                    new RecordRunOptions(),
+                    static function (int $done, ?int $total) use (&$started, $run, $area, $output): void {
+                        // Fáze až s prvním hlášením — odmítnutý běh ji nezačne.
+                        if (!$started) {
+                            $started = true;
+                            $run->phase(Job::PHASE_RECORDS);
+                            $output->writeln("Converting the records of the area {$area->id}...");
+                        }
+                        $run->count($done, $total);
+                    },
+                );
+            } catch (\Throwable $e) {
+                ErrorLogger::error('import restart failed', ['source' => $code->code(), 'step' => Job::PHASE_RECORDS, 'area' => $area->id, 'reason' => $e->getMessage()]);
+                $output->writeln('<comment>Warning: the records of the area ' . $area->id . ' could not be converted: ' . OutputFormatter::escape($e->getMessage()) . '</comment>');
+                $sentences[] = "Warning: the records of the area {$area->id} could not be converted: {$e->getMessage()} Run shpd-ds import-convert {$code} --area={$area->id}.";
+                continue;
+            }
+            $sentence = ucfirst($area->id) . ': ' . $result->summary();
+            $output->writeln('  ' . OutputFormatter::escape($sentence));
+            $sentences[] = $sentence;
+        }
+        return $sentences;
     }
 
     private function failJob(JobRun $run, TailOutput $output, string $message): int

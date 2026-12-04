@@ -79,21 +79,7 @@ abstract class RecordsTestCase extends ImportMapsTestCase
             @unlink($file);
         }
         if (isset($this->prefix)) {
-            $heads = $this->db->fetchAll(
-                'SELECT [id] FROM %n WHERE [source_kind] = %s AND [source_ref] LIKE %s',
-                self::HEADS,
-                self::KIND,
-                $this->prefix . '%',
-            );
-            $ids = array_map(static fn (array $row): int => (int) $row['id'], $heads);
-            if ($ids !== []) {
-                foreach (['economy_accbal_ledger', 'economy_accounting_journal', 'docs_core_vat_recap', 'docs_core_rows'] as $table) {
-                    if (isset($this->tables[$table])) {
-                        $this->db->deleteWhere($table, '[doc_head] IN %in', $ids);
-                    }
-                }
-                $this->db->deleteWhere(self::HEADS, '[id] IN %in', $ids);
-            }
+            $this->dropDocuments();
             // Čítače řad testu — řady samy uklízí rodič.
             $series = $this->db->fetchAll('SELECT [id] FROM %n WHERE [code] LIKE %s', self::NUMBER_SERIES, $this->prefix . '%');
             if ($series !== [] && isset($this->tables['docs_core_number_counters'])) {
@@ -101,6 +87,27 @@ abstract class RecordsTestCase extends ImportMapsTestCase
             }
         }
         parent::onTearDown();
+    }
+
+    /** Smaže doklady, které test převedl — s řádky, rekapitulací DPH, deníkem a saldokontem. */
+    protected function dropDocuments(): void
+    {
+        $heads = $this->db->fetchAll(
+            'SELECT [id] FROM %n WHERE [source_kind] = %s AND [source_ref] LIKE %s',
+            self::HEADS,
+            self::KIND,
+            $this->prefix . '%',
+        );
+        $ids = array_map(static fn (array $row): int => (int) $row['id'], $heads);
+        if ($ids === []) {
+            return;
+        }
+        foreach (['economy_accbal_ledger', 'economy_accounting_journal', 'docs_core_vat_recap', 'docs_core_rows'] as $table) {
+            if (isset($this->tables[$table])) {
+                $this->db->deleteWhere($table, '[doc_head] IN %in', $ids);
+            }
+        }
+        $this->db->deleteWhere(self::HEADS, '[id] IN %in', $ids);
     }
 
     private static function modules(): ModulePathResolver
@@ -121,6 +128,18 @@ abstract class RecordsTestCase extends ImportMapsTestCase
                 ['system_code' => $this->prefix . 'S', 'name' => 'Služba testu', 'item_type' => 0],
                 ['system_code' => $this->prefix . 'A', 'name' => 'Účetní položka testu', 'item_type' => 2],
             ])));
+    }
+
+    /**
+     * Seed soubory plničů testu — pro proces mimo test (úloha na pozadí),
+     * který si plniče staví sám.
+     *
+     * @return array{units: string, itemKinds: string}
+     */
+    protected function fillSeeds(): array
+    {
+        $this->fills();
+        return ['units' => $this->seedFiles[0], 'itemKinds' => $this->seedFiles[1]];
     }
 
     /** @param list<array<string, mixed>> $entries */

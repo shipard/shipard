@@ -110,7 +110,7 @@ final class RecordConverter
      * @param array<string, mixed> $source řádek zdroje převodu
      * @param (\Closure(int, ?int): void)|null $progress kolik záznamů je
      *        hotovo a kolik jich běh čeká (`null` u běhu s filtrem) — volá
-     *        se po dávce a na konci
+     *        se po dávce a na konci, u úplného běhu i na začátku s nulou
      * @throws AreaRuleException oblast v plánu není, nebo není oblastí záznamů
      */
     public function run(array $source, string $areaId, RecordRunOptions $options = new RecordRunOptions(), ?\Closure $progress = null): RecordRunResult
@@ -164,6 +164,10 @@ final class RecordConverter
 
             if ($full) {
                 $total = $this->settleVanished($connector->recordKeys($areaId, $raw, $period), $existing, $known, $sourceId, $areaId, $options->check, $tally);
+                // Úplný běh zná celek dřív, než začne — průběh ho ukáže od začátku.
+                if ($progress !== null) {
+                    $progress(0, $total);
+                }
             }
 
             $batch = [];

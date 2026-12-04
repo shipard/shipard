@@ -80,6 +80,16 @@ final readonly class AreaStatus
         return $this->area->isSettings() || $this->area->isRecords() ? $this->hasDefinition : $this->map !== null;
     }
 
+    /**
+     * Oblast záznamů, která není vyrovnaná — běh Převést nebo Zkontrolovat
+     * má co dělat. Na rozdíl od {@see operations()} počítá i nálezy: ty jsou
+     * výsledky posledního běhu a po změně rozhodnutí je přepíše až další běh.
+     */
+    public function recordsPending(): bool
+    {
+        return $this->area->isRecords() && $this->records !== null && !$this->records->isSettled();
+    }
+
     /** Čas posledního potvrzeného Převést. */
     public function convertedAt(): mixed
     {

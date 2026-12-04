@@ -7,8 +7,8 @@
     // Evidence úloh převodu na pozadí (#185 D59, task U1). Jedna tabulka
     // nese historii i stav běžící úlohy: řádek vzniká před spuštěním
     // procesu (`running`), proces ho převezme, zapisuje fázi a průběh a na
-    // konci ho uzavře. První druh je `fetch` (načtení snímku z aplikace
-    // i z konzole); přestavba a náhled přidají další (D37).
+    // konci ho uzavře. Druhy: `fetch` (načtení snímku z aplikace i z konzole),
+    // `restart` (Začít znovu, D72) a `records` (převod záznamů oblasti, D113).
     //
     // Bez Document třídy — jediný zápis je `Jobs\JobLog`. Stav *Přerušeno*
     // se neukládá: odvozuje se při čtení (`Jobs\Job::effectiveState()`).
@@ -52,13 +52,26 @@
             "system": true
         },
         {
-            // U druhu `fetch`: snapshot | attachments — hodnoty hlídá `JobLog`.
+            // `fetch`: snapshot | attachments; `restart`: all; `records`:
+            // convert | check — hodnoty hlídá `JobLog`.
             "id": "mode",
             "name": "Mode",
             "name:cs": "Režim",
             "name:en": "Mode",
             "type": "varchar",
             "length": 12,
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Jen druh `records`: oblast plánu převodu, jejíž záznamy úloha
+            // převádí (`imports_core_areas.area`).
+            "id": "area",
+            "name": "Area",
+            "name:cs": "Oblast",
+            "name:en": "Area",
+            "type": "varchar",
+            "length": 40,
             "nullable": true,
             "system": true
         },
@@ -138,7 +151,7 @@
             "system": true
         },
         {
-            // check | package | load | attachments | attachmentsCheck | maps.
+            // Fáze běhu — číselník `imports.core.jobPhases`.
             "id": "phase",
             "name": "Phase",
             "name:cs": "Fáze",
@@ -150,7 +163,8 @@
             "system": true
         },
         {
-            // Bajty ve fázi stahování; mimo ni prázdné.
+            // Průběh fáze: bajty ve fázi stahování, počet záznamů ve fázi
+            // převodu záznamů (`Job::progress()` říká jednotku); jinde prázdné.
             "id": "progress_done",
             "name": "Progress done",
             "name:cs": "Průběh — hotovo",

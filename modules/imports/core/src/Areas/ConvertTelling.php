@@ -6,6 +6,7 @@ namespace Shipard\Module\Imports\Core\Areas;
 
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Database\TableDefinition;
+use Shipard\Module\Imports\Core\Areas\Records\RecordsRead;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardMissing;
 use Shipard\Module\Imports\Core\Texts;
 
@@ -49,6 +50,9 @@ final class ConvertTelling
      */
     public static function planOfArea(?ConfigRuntime $config, AreaStatus $area): string
     {
+        if ($area->records !== null) {
+            return self::recordsPlan($config, $area->records);
+        }
         if ($area->area->isSettings() && $area->diff !== null) {
             return self::plan($config, $area->diff, true);
         }
@@ -60,6 +64,25 @@ final class ConvertTelling
             $area->standard?->missingRows() ?? 0,
             count($area->standard?->parametersToSet() ?? []),
         );
+    }
+
+    /**
+     * Co čeká oblast záznamů: skupiny záznamů zdroje s počty, kolik jich
+     * čeká na převod a kolik má nález z posledního běhu.
+     */
+    public static function recordsPlan(?ConfigRuntime $config, RecordsRead $records): string
+    {
+        $groups = [];
+        foreach ($records->groups as $group) {
+            if ($group->convertible) {
+                $groups[] = $group->name . ' ' . $group->count;
+            }
+        }
+        return Texts::t($config, 'records.plan', '{groups} — to convert {toConvert}, with findings {findings}', [
+            'groups' => $groups === [] ? '0' : implode(', ', $groups),
+            'toConvert' => $records->toConvert(),
+            'findings' => $records->findings(),
+        ]);
     }
 
     /** Plán podle mapy s připojenými výchozími řádky a parametry způsobu. */

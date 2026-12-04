@@ -370,17 +370,21 @@ class FetchActionsTest extends TestCase
         $this->assertTrue($spawner->spawnFetch(SourceCode::parse(self::CODE), 12, false));
         $this->assertTrue($spawner->spawnFetch(SourceCode::parse(self::CODE), 13, true));
         $this->assertTrue($spawner->spawnRestart(SourceCode::parse(self::CODE), 15));
+        $this->assertTrue($spawner->spawnRecords(SourceCode::parse(self::CODE), 16, 'documents', false));
+        $this->assertTrue($spawner->spawnRecords(SourceCode::parse(self::CODE), 17, 'documents', true));
 
         // Proces je odpojený — výpis dorazí za okamžik.
         $deadline = microtime(true) + 5.0;
         do {
             usleep(50_000);
             $lines = array_filter(explode("\n", (string) @file_get_contents($log)));
-        } while (count($lines) < 3 && microtime(true) < $deadline);
+        } while (count($lines) < 5 && microtime(true) < $deadline);
         sort($lines);
 
         $dir = (string) realpath($this->dsDir);
         $this->assertSame([
+            "{$dir}|import-convert " . self::CODE . ' --area=documents --job=16 --no-ansi',
+            "{$dir}|import-convert " . self::CODE . ' --area=documents --job=17 --dry-run --no-ansi',
             "{$dir}|import-restart " . self::CODE . ' --job=15 --no-ansi',
             "{$dir}|raw-fetch " . self::CODE . ' --job=12 --no-ansi',
             "{$dir}|raw-fetch " . self::CODE . ' --job=13 --att --no-ansi',

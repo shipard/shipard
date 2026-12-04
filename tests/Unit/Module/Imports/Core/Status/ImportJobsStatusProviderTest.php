@@ -190,6 +190,37 @@ final class ImportJobsStatusProviderTest extends TestCase
         $this->assertStringContainsString('zakládání schématu', $item->text);
     }
 
+    public function testRecordsJobCountsRecordsInsteadOfBytes(): void
+    {
+        // #185 D118: převod záznamů — průběh počtem, ne velikostí.
+        $records = [
+            'kind' => Job::KIND_RECORDS, 'mode' => Job::MODE_CONVERT, 'area' => 'documents', 'phase' => Job::PHASE_RECORDS,
+            'progress_done' => 120, 'progress_total' => 216,
+        ];
+        $item = $this->collect($this->db([self::job($records)]))[0];
+
+        $this->assertSame(['refresh', 'Converting documents'], [$item->icon, $item->label]);
+        $this->assertStringStartsWith('Source testSystem-a1 — records. Started by Jana Nováková at ', $item->text);
+        $this->assertStringEndsWith('Done 120 of 216.', $item->text);
+        $this->assertSame(['done' => 120, 'total' => 216], $item->progress);
+
+        // Kontrola bez zápisu má vlastní štítek i fázi.
+        $item = $this->collect($this->db([self::job(['mode' => Job::MODE_CHECK, 'phase' => Job::PHASE_RECORDS_CHECK, 'progress_done' => 0] + $records)]))[0];
+        $this->assertSame(['list-check', 'Checking documents'], [$item->icon, $item->label]);
+        $this->assertStringEndsWith('Done 0 of 216.', $item->text);
+        $this->assertSame(['done' => 0, 'total' => 216], $item->progress);
+
+        // Před první fází nebo bez celku průběh není.
+        $item = $this->collect($this->db([self::job(['phase' => null, 'progress_done' => null, 'progress_total' => null] + $records)]))[0];
+        $this->assertNull($item->progress);
+        $this->assertStringNotContainsString('Done', $item->text);
+
+        // Začít znovu převádí záznamy jako svou poslední fázi — štítek zůstává jeho.
+        $item = $this->collect($this->db([self::job(['kind' => Job::KIND_RESTART, 'mode' => Job::MODE_ALL, 'area' => null] + $records)]))[0];
+        $this->assertSame('Starting over', $item->label);
+        $this->assertStringEndsWith('Done 120 of 216.', $item->text);
+    }
+
     public function testJobFromTheConsoleNamesTheSystemUser(): void
     {
         $db = $this->createMock(DataSourceConnection::class);
