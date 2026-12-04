@@ -236,6 +236,7 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Actions\*` | Akce záznamu na položce, mapě a zdroji (`recordActions`, jen správce) |
 | `Actions\FetchSnapshotAction`, `CheckConnectionAction` | **Načíst nový snímek** (úloha na pozadí) a **Ověřit spojení** (synchronně) u spárovaného zdroje |
 | `Ui\ConversionPage` | **Stránka Převod dat** (`pages`, #194): hlavička zdroje, Další krok s hlavní akcí, akce zdroje, karty kroků a v jejich líných tělech oblasti s akcemi a náhledy — jen čte, nemá komponentu frontendu ani endpoint |
+| `Areas\PlanShare` | Stav plánu a definice tabulek **sdílené po dobu jednoho čtení** stránky Převod dat — akce záznamu, kterých se stránka ptá, si je nenačítají každá znovu; jen uvnitř `during()`, čtení nesmí zapisovat |
 | `Ui\Page\NextStepNotice`, `StepCards`, `PageActions` | Hláška Další krok; karty kroků a položky oblastí nad stavem plánu (bez databáze); výběr akce z akcí záznamu zdroje a oblasti — jediné místo, kde se rada mění na tlačítko |
 | `Areas\Preview\PlanPreview`, `PreviewColumn`, `PreviewKinds` | Deklarace **náhledu oblasti** v plánu převodu (`preview`) a registr druhů |
 | `Ui\Preview\AreaPreviews`, `PreviewSentence`, `*Preview`, `AccountTree` | Obsah náhledů: úvodní věta z plánu převodu oblasti a bloky druhu — tabulka, vlastnosti vlastní firmy, souhrn osob, parametry, **strom účtů** se starými účty zdroje; čte cíl hromadně |

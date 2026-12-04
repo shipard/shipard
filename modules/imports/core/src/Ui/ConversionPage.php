@@ -15,6 +15,7 @@ use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\PlanShare;
 use Shipard\Module\Imports\Core\Areas\PlanStatus;
 use Shipard\Module\Imports\Core\Areas\SettingsDiffReader;
 use Shipard\Module\Imports\Core\Areas\SetupFromSource;
@@ -81,9 +82,22 @@ class ConversionPage implements ContentPage
             return $this->withoutSource($ctx, $texts, $title);
         }
 
-        $telling = new AreaTelling($ctx->config, $ctx->language);
         $status = $this->status($ctx, $source);
         $plan = $this->planStatus($ctx, $source, $status);
+        // Akce záznamu, kterých se stránka ptá, čtou stav plánu a definice tabulek odtud — nenačítají si je každá znovu.
+        return PlanShare::during(
+            $ctx->db,
+            $source,
+            $plan,
+            $ctx->tables,
+            fn (): PageResult => $this->page($ctx, $texts, $title, $source, $status, $plan),
+        );
+    }
+
+    /** @param array<string, mixed> $source */
+    private function page(PageContext $ctx, FeedTexts $texts, string $title, array $source, ConversionStatus $status, PlanStatus $plan): PageResult
+    {
+        $telling = new AreaTelling($ctx->config, $ctx->language);
         $sourceId = (int) $source['id'];
         $actions = new PageActions($ctx->recordActions(RawRegistry::SOURCES, $source, $sourceId), $telling, $texts);
         $cards = new StepCards($texts, $telling);
@@ -165,7 +179,18 @@ class ConversionPage implements ContentPage
         if ($step === null) {
             return null;
         }
+        return PlanShare::during(
+            $ctx->db,
+            $source,
+            $plan,
+            $ctx->tables,
+            fn (): PageCardBody => $this->stepBody($ctx, $source, $step),
+        );
+    }
 
+    /** @param array<string, mixed> $source */
+    private function stepBody(PageContext $ctx, array $source, StepStatus $step): PageCardBody
+    {
         $texts = $ctx->texts(self::TEXTS_ITEM);
         $telling = new AreaTelling($ctx->config, $ctx->language);
         $actions = new PageActions($ctx->recordActions(RawRegistry::SOURCES, $source, (int) $source['id']), $telling, $texts);

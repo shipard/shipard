@@ -1372,6 +1372,29 @@ položku na oblast kroku v pořadí plánu (`StepCards::item()`):
 Dostupnost a dialogy akcí řeší akce samy; stránka z nich jen vybírá
 (`PageContext::recordActions()`). Oblast čekajícího kroku akce nemá.
 
+#### Sdílený stav plánu
+
+Stránka se při jednom čtení ptá na akce záznamu zdroje i každé oblasti
+a každá třída akce nad plánem potřebuje stav plánu (`PlanActionBase`),
+některé i definice tabulek (`ImportActionBase::targets()` — kontext akce
+nese při vykreslení jen definici své tabulky). Aby je nenačítala každá
+znovu, stránka je po dobu čtení sdílí: `build()` i `cardBody()` skládají
+obsah uvnitř `Areas\PlanShare::during()` se stavem plánu, který právě
+načetly, a s definicemi tabulek z kontextu stránky; akce si je berou přes
+`PlanShare::statusOf()` / `tablesOf()`.
+
+- Sdílí se **jen uvnitř čtení** a jen pro totéž připojení (stav plánu i pro
+  týž zdroj převodu) — po skončení čtení, i výjimkou, sdílení mizí.
+- Čtení uvnitř **nesmí zapisovat** do evidence převodu ani do cíle: akce
+  by četly stav, který už neplatí. Provedení akce (`execute()`) běží mimo
+  sdílení a stav si čte samo.
+- Detail záznamu (viewer Oblasti převodu, Zdroje převodu) nesdílí — tam si
+  stav plánu načte každá třída akce jednou na požadavek
+  (`PlanActionBase::$statusMemo`) a definice tabulek jednou na instanci.
+
+Bez sdílení stálo tělo karty 0,5–0,75 s a 240–270 dotazů, se sdílením
+65–80 ms a 85–110 dotazů (zdroj dat s hotovým plánem, deset oblastí).
+
 ### Detail zdroje převodu (D40, D100)
 
 Detail zdroje (`Ui\SourcesViewer`) popisuje **zdroj**: snímek, období,
@@ -1807,7 +1830,7 @@ u ní nic nezapisuje (souhrn „<oblast>: set 0, unchanged N“).
   s plánem v průběhu — otevřený krok, čekající kroky tlumené —, hotový
   plán, těla karet s akcemi z `recordActions` a náhledy, hotové oblasti
   k převedení, běžící úloha → `refreshSeconds` a její selhání jako další
-  krok), `AreaPreviewsTest` (náhledy všech druhů nad cílovými daty,
+  krok, akce čtou stav plánu sdílený stránkou), `AreaPreviewsTest` (náhledy všech druhů nad cílovými daty,
   odkazy u řádků s původem, strop 20 řádků, pevný počet dotazů tabulky,
   strom účtů se starými účty), `ImportOverviewTest` (další krok
   v jednotlivých stavech

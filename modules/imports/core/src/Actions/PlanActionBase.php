@@ -9,6 +9,7 @@ use Shipard\Core\RecordAction\RecordActionValidationException;
 use Shipard\Module\Imports\Core\Areas\AreaConverter;
 use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
+use Shipard\Module\Imports\Core\Areas\PlanShare;
 use Shipard\Module\Imports\Core\Areas\PlanStatus;
 use Shipard\Module\Imports\Core\Areas\SettingsDiffReader;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
@@ -39,12 +40,18 @@ abstract class PlanActionBase extends ImportActionBase
 
     /**
      * Stav plánu převodu zdroje. Při vykreslení detailu kontext nenese
-     * definice tabulek — načtou se z modulů ({@see ImportActionBase::targets()}).
+     * definice tabulek — načtou se z modulů ({@see ImportActionBase::targets()});
+     * uvnitř sdíleného čtení ({@see PlanShare}) se stav nenačítá vůbec.
      *
      * @param array<string, mixed> $source
      */
     protected function planStatus(array $source, RecordActionContext $context): PlanStatus
     {
+        // Stránka Převod dat stav plánu už načetla — akce, kterých se ptá, ho sdílejí.
+        $shared = PlanShare::statusOf($context->db, $source);
+        if ($shared !== null) {
+            return $shared;
+        }
         $connectors = $this->connectors($context);
         return $this->statusMemo[(int) $source['id']] ??= PlanStatus::load(
             $context->db,

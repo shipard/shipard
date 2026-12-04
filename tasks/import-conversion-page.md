@@ -279,12 +279,17 @@ vše, data z jiného způsobu, načtení snímku) kryjí jen integrační testy
 (`ConversionPageTest`, `AreaPreviewsTest`, `ImportOverviewTest`). Zbývá
 bod „Ověření na dev serveru“ člověkem.
 
-**Cena stránky** (měřeno jen čtením na `54dw-o…`, hotový plán): stránka
-≈ 0,25–0,4 s a 155 dotazů, tělo karty ≈ 0,5–0,75 s a 240–270 dotazů
-(strom účtů ≈ 170 kB JSON); SQL je z toho pod 0,1 s, zbytek PHP — každá
-třída akce záznamu si načítá stav plánu (a definice tabulek z modulů)
-sama. Pro stránku správce to stačí; zrychlení je samostatná úprava (stav
-plánu a cílové tabulky sdílené mezi akcemi jednoho požadavku).
+**Cena stránky** (měřeno jen čtením na `54dw-o…`, hotový plán, deset
+oblastí): po první verzi stála stránka ≈ 0,25–0,4 s a 155 dotazů, tělo
+karty ≈ 0,5–0,75 s a 240–270 dotazů (strom účtů ≈ 170 kB JSON) — SQL bylo
+z toho pod 0,1 s, zbytek PHP: každá třída akce záznamu si načítala stav
+plánu sama a Reset oblasti u každé oblasti i definice tabulek z modulů.
+Od 2026-12-04 stránka stav plánu a definice tabulek akcím po dobu čtení
+sdílí (`Areas\PlanShare`, `docs/import-converter.md` § 7 → Sdílený stav
+plánu): stránka ≈ 60–110 ms a 75 dotazů, tělo karty ≈ 65–80 ms
+a 85–110 dotazů. Změna jádra potřeba nebyla — definice tabulek má kontext
+stránky. Detail oblasti a zdroje ve vieweru sdílení nemá (stav plánu tam
+čte každá třída akce jednou na požadavek).
 
 ## Odchylky od zadání
 

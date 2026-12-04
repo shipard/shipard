@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Imports\Core\Actions;
 
+use Shipard\Core\Database\TableDefinition;
 use Shipard\Core\RecordAction\RecordAction;
 use Shipard\Core\RecordAction\RecordActionContext;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\PlanShare;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
@@ -27,6 +29,9 @@ abstract class ImportActionBase implements RecordAction
 {
     /** @var array<int, bool> id mapy → položky jen ke čtení (jedno čtení na vykreslení detailu) */
     private array $lockedMemo = [];
+
+    /** @var array<string, TableDefinition>|null definice tabulek zdroje dat načtené z modulů */
+    private ?array $loadedTables = null;
 
     /** Konektory zdroje dat (přepsatelné v testech). */
     protected function connectors(RecordActionContext $context): ImportConnectors
@@ -53,10 +58,22 @@ abstract class ImportActionBase implements RecordAction
         return new MapStore($context->db);
     }
 
+    /**
+     * Cílové tabulky map. Definice tabulek nese kontext jen při provedení;
+     * při vykreslení je dá stránka Převod dat ({@see PlanShare}), jinak se
+     * načtou z modulů — jednou na instanci akce.
+     */
     protected function targets(RecordActionContext $context): TargetTables
     {
         $dsConfig = $context->dsConfig ?? throw new \RuntimeException('Import actions need the data source configuration');
-        return TargetTables::forDataSource($context->db, $dsConfig, $context->tables);
+        if ($context->tables !== []) {
+            return new TargetTables($context->db, $context->tables);
+        }
+        return new TargetTables(
+            $context->db,
+            PlanShare::tablesOf($context->db)
+                ?? ($this->loadedTables ??= TargetTables::forDataSource($context->db, $dsConfig)->tables()),
+        );
     }
 
     /**

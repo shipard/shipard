@@ -5,13 +5,19 @@ declare(strict_types=1);
 namespace Shipard\Tests\Integration\Imports;
 
 use Shipard\Core\Page\PageContext;
+use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\PlanShare;
+use Shipard\Module\Imports\Core\Areas\PlanStatus;
+use Shipard\Module\Imports\Core\Areas\SettingsDiffReader;
+use Shipard\Module\Imports\Core\Areas\Standard\StandardReader;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Maps\MapStore;
+use Shipard\Module\Imports\Core\Overview\ConversionStatus;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Ui\ConversionPage;
 
@@ -468,6 +474,70 @@ class ConversionPageTest extends ImportMapsTestCase
         $this->assertSame(['warning', 'Další krok: spustit Začít znovu ještě jednou'], [$page['notices'][0]['tone'], $page['notices'][0]['title']]);
         $this->assertEmpty($page['refreshSeconds'] ?? null);
         $jobs->finish($restart->id, Job::STATE_DONE, message: 'done');
+    }
+
+    // ── Sdílený stav plánu ─────────────────────────────────────────────────
+
+    public function testActionsAskedByThePageReadItsPlanStatus(): void
+    {
+        $this->targetCostCenter('A');
+        $this->loadSnapshot();
+        $this->chooseYear('2023', '2023-01-01');
+        $this->refresher()->refresh($this->code);
+        $this->ensureAreas();
+        $this->setMode(self::FY, AreaMode::Source);
+
+        $source = $this->sourceRow($this->code);
+        $areaId = (int) $this->area(self::FY)['id'];
+        // Nový registr akcí na každé čtení — jako v požadavku.
+        $ask = fn (): array => array_column(
+            $this->context()->recordActions(AreaStore::TABLE, (array) $this->area(self::FY), $areaId),
+            'id',
+        );
+        $share = fn (PlanStatus $status, array $source): array => PlanShare::during($this->db, $source, $status, $this->tables, $ask);
+
+        // Sdílený stav dává tytéž akce jako stav, který si akce načtou samy.
+        $own = $ask();
+        $this->assertContains('imports.core.convert', $own);
+        $converting = $this->planStatus($source);
+        $this->assertSame($own, $share($converting, $source));
+
+        // Akce čtou stav, který jim čtení dalo — ne evidenci: po změně způsobu
+        // Převést nabízí jen čtení se starým stavem.
+        $this->setMode(self::FY, AreaMode::Manual);
+        $this->assertNotContains('imports.core.convert', $ask());
+        $this->assertContains('imports.core.convert', $share($converting, $source));
+        // Jiný zdroj převodu sdílený stav nedostane a po čtení sdílení končí.
+        $this->assertNotContains('imports.core.convert', $share($converting, ['id' => 0] + $source));
+        $this->assertNotContains('imports.core.convert', $ask());
+
+        // Stránka sdílí svůj stav: tělo karty nabízí totéž, co akce samy.
+        $item = self::byId($this->items('setup'))[self::FY];
+        $offered = array_values(array_filter(
+            [$item['action']['id'] ?? null, ...array_column($item['actions'] ?? [], 'id')],
+            static fn (?string $id): bool => $id !== null && str_starts_with($id, 'imports.core.'),
+        ));
+        $own = $ask();
+        sort($offered);
+        sort($own);
+        $this->assertSame($own, $offered);
+    }
+
+    /** @param array<string, mixed> $source */
+    private function planStatus(array $source): PlanStatus
+    {
+        $config = $this->pageConfig();
+        $connectors = ImportConnectors::fromConfig($config);
+        return PlanStatus::load(
+            $this->db,
+            ConversionPlan::forDataSource($config, $this->dsConfig),
+            $connectors,
+            new AreaDiffReader($this->db, $this->tables, $config),
+            $source,
+            ConversionStatus::load($this->db, $connectors, $source),
+            new SettingsDiffReader($this->db, $this->dsConfig, $connectors, $config),
+            new StandardReader($this->db, $this->dsConfig, null),
+        );
     }
 
     // ── Co převod blokuje ──────────────────────────────────────────────────
