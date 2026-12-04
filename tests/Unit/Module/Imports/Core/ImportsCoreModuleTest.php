@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Tests\Unit\Module\Imports\Core;
 
 use PHPUnit\Framework\TestCase;
+use Shipard\Core\Database\RecordLineage;
 use Shipard\Core\Database\TableDefinition;
 use Shipard\Core\Module\ModuleDefinition;
 use Shipard\Core\Module\ModuleDisableCheck;
@@ -19,6 +20,9 @@ use Shipard\Core\Utils\JsoncParser;
 use Shipard\Module\Imports\Core\Addon\ActiveSnapshotDisableCheck;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreasProvisioner;
+use Shipard\Module\Imports\Core\Areas\Records\RecordResult;
+use Shipard\Module\Imports\Core\Areas\Records\RecordState;
+use Shipard\Module\Imports\Core\Areas\Records\RecordStore;
 use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Jobs\Job;
@@ -76,11 +80,17 @@ class ImportsCoreModuleTest extends TestCase
             'imports_core_map_entries' => 487,
             'imports_core_jobs' => 488,
             'imports_core_areas' => 489,
+            'imports_core_records' => 490,
         ], $ids);
 
         // Evidence přežívá `ds-reset` stejně jako surové databáze (D18);
         // mapy a položky nesou rozhodnutí člověka (D23, D29), oblasti způsob a zámek (D67).
-        $this->assertSame($module->tables, $module->keepOnReset);
+        // Výsledky převodu po záznamech ne (D117) — patří k dokladům cíle.
+        $this->assertSame(
+            array_values(array_diff($module->tables, [RecordStore::TABLE])),
+            $module->keepOnReset,
+        );
+        $this->assertContains(RecordStore::TABLE, $module->tables);
 
         // Řádky evidence oblastí zakládá provisioner modulu.
         $this->assertSame([AreasProvisioner::class], array_column(self::module()['provisioners'], 'class'));
@@ -119,6 +129,7 @@ class ImportsCoreModuleTest extends TestCase
         $this->assertSame($values(EntryState::cases()), $codebook('entryStates.jsonc'));
         $this->assertSame($values(EntryProposer::cases()), $codebook('entryProposers.jsonc'));
         $this->assertSame($values(AreaMode::cases()), $codebook('areaModes.jsonc'));
+        $this->assertSame($values(RecordState::cases()), $codebook('recordStates.jsonc'));
         // Stavy oblastí a kroků se neukládají — číselníky jim dávají jen název a styl.
         $this->assertSame($values(AreaState::cases()), $codebook('areaStates.jsonc'));
         $this->assertSame($values(StepState::cases()), $codebook('stepStates.jsonc'));
@@ -142,6 +153,14 @@ class ImportsCoreModuleTest extends TestCase
         $maps = array_column(self::table('imports_core_maps')['columns'], null, 'id');
         $entries = array_column(self::table('imports_core_map_entries')['columns'], null, 'id');
         $areas = array_column(self::table('imports_core_areas')['columns'], null, 'id');
+        $records = array_column(self::table('imports_core_records')['columns'], null, 'id');
+        // Stav záznamu nemá výchozí hodnotu — zapisuje ho vždy převod; sloupce pojmou meze výsledku.
+        $this->assertGreaterThanOrEqual(max(array_map('strlen', $values(RecordState::cases()))), $records['state']['length']);
+        $this->assertFalse($records['state']['nullable']);
+        $this->assertSame(RecordResult::KEY_MAX_LENGTH, $records['source_key']['length']);
+        $this->assertSame(RecordLineage::REF_LENGTH, $records['source_key']['length']);
+        $this->assertSame(RecordResult::GROUP_MAX_LENGTH, $records['record_group']['length']);
+        $this->assertSame(RecordResult::LABEL_MAX_LENGTH, $records['label']['length']);
         foreach ([
             [$areas['mode'], AreaMode::cases()],
             [$sources['state'], SourceState::cases()],

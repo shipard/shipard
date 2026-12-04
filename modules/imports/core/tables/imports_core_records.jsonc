@@ -1,0 +1,209 @@
+{
+    "tableId": 490,
+    "name": "Conversion records",
+    "name:cs": "Záznamy převodu",
+    "name:en": "Conversion records",
+
+    // Výsledek převodu po záznamech oblasti záznamů (#185 D117, task
+    // import-records U4): jeden řádek na záznam zdroje (doklad) — co s ním
+    // udělal poslední běh Převést nebo Zkontrolovat. Zapisuje jen
+    // `Areas\Records\RecordStore`.
+    //
+    // **Mimo `keepOnReset`**: výsledky patří k datům cíle. Začít znovu
+    // doklady smaže a postaví z rozhodnutí znovu — s nimi i výsledky.
+
+    "displayPattern": "{label}",
+    "adminOnly": true,
+    "systemManaged": true,
+    "hideFromNavigation": true,
+
+    "columns": [
+        {
+            "id": "id",
+            "name": "ID",
+            "type": "int",
+            "autoIncrement": true,
+            "primaryKey": true
+        },
+        {
+            "id": "source",
+            "name": "Source",
+            "name:cs": "Zdroj",
+            "name:en": "Source",
+            "type": "int",
+            "nullable": false,
+            "reference": "imports_core_sources",
+            "system": true
+        },
+        {
+            // Id oblasti záznamů v plánu převodu (`PlanArea::$id`), např. `documents`.
+            "id": "area",
+            "name": "Area",
+            "name:cs": "Oblast",
+            "name:en": "Area",
+            "type": "varchar",
+            "length": 40,
+            "collation": "utf8mb4_bin",
+            "nullable": false,
+            "system": true
+        },
+        {
+            // Klíč záznamu ve zdroji — stane se `source_ref` záznamu v cíli
+            // (původ záznamu, 60 znaků); binární porovnání.
+            "id": "source_key",
+            "name": "Source key",
+            "name:cs": "Klíč ve zdroji",
+            "name:en": "Source key",
+            "type": "varchar",
+            "length": 60,
+            "collation": "utf8mb4_bin",
+            "nullable": false,
+            "system": true
+        },
+        {
+            // Skupina záznamů konektoru (`Connector\RecordGroup::$id`); u záznamu
+            // přeskočeného podle `skipWhenNotConverted` skupina zdroje zůstává.
+            "id": "record_group",
+            "name": "Group",
+            "name:cs": "Skupina",
+            "name:en": "Group",
+            "type": "varchar",
+            "length": 40,
+            "collation": "utf8mb4_bin",
+            "nullable": false,
+            "default": "",
+            "system": true
+        },
+        {
+            // Popis záznamu pro člověka — u dokladu jeho číslo.
+            "id": "label",
+            "name": "Label",
+            "name:cs": "Popis",
+            "name:en": "Label",
+            "type": "varchar",
+            "length": 100,
+            "nullable": false,
+            "default": "",
+            "system": true
+        },
+        {
+            // Datum záznamu ve zdroji — u dokladu účetní datum.
+            "id": "record_date",
+            "name": "Date",
+            "name:cs": "Datum",
+            "name:en": "Date",
+            "type": "date",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // ready | converted | skipped | failed | blocked | unresolved |
+            // changed | gone — enum `Areas\Records\RecordState`.
+            "id": "state",
+            "name": "State",
+            "name:cs": "Stav",
+            "name:en": "State",
+            "type": "enumString",
+            "length": 10,
+            "cfgItem": "imports.core.recordStates",
+            "nullable": false,
+            "system": true
+        },
+        {
+            // Id záznamu v cíli (hlavička dokladu) u stavů converted, changed, gone.
+            "id": "target_id",
+            "name": "Record in the data source",
+            "name:cs": "Záznam ve zdroji dat",
+            "name:en": "Record in the data source",
+            "type": "int",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // SHA-256 kanonického JSON vyhodnoceného pokynu v okamžiku převodu
+            // (D116) — jiný otisk při dalším běhu = stav `changed`.
+            "id": "fingerprint",
+            "name": "Fingerprint",
+            "name:cs": "Otisk",
+            "name:en": "Fingerprint",
+            "type": "varchar",
+            "length": 64,
+            "collation": "utf8mb4_bin",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Nálezy — `[{code, path, message}]`, nejvýš 20: z `_resolve.issues`
+            // aplikátoru, z blokace konektoru, z nevyřešeného odkazu nebo
+            // z chyby účtování. NULL = žádné.
+            "id": "findings",
+            "name": "Findings",
+            "name:cs": "Nálezy",
+            "name:en": "Findings",
+            "type": "json",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Poznámky, které nálezem nejsou — `[{code, path, message}]`:
+            // číslo mimo vzorec řady, varování aplikátoru. NULL = žádné.
+            "id": "notes",
+            "name": "Notes",
+            "name:cs": "Poznámky",
+            "name:en": "Notes",
+            "type": "json",
+            "nullable": true,
+            "system": true
+        },
+        {
+            "id": "checked_at",
+            "name": "Checked at",
+            "name:cs": "Zkontrolováno",
+            "name:en": "Checked at",
+            "type": "datetime",
+            "nullable": true,
+            "system": true
+        },
+        {
+            "id": "converted_at",
+            "name": "Converted at",
+            "name:cs": "Převedeno",
+            "name:en": "Converted at",
+            "type": "datetime",
+            "nullable": true,
+            "system": true
+        },
+        {
+            "id": "created",
+            "name": "Created",
+            "name:cs": "Založeno",
+            "name:en": "Created",
+            "type": "datetime",
+            "nullable": false,
+            "system": true
+        },
+        {
+            "id": "updated",
+            "name": "Updated",
+            "name:cs": "Změněno",
+            "name:en": "Updated",
+            "type": "datetime",
+            "nullable": false,
+            "system": true
+        }
+    ],
+
+    "indexes": [
+        {
+            "id": "unq_record",
+            "type": "unique",
+            "columns": [{"column": "source"}, {"column": "area"}, {"column": "source_key"}]
+        },
+        {
+            // Stav oblasti (agregace) a seznam záznamů podle stavu.
+            "id": "idx_state",
+            "type": "index",
+            "columns": [{"column": "source"}, {"column": "area"}, {"column": "state"}]
+        }
+    ]
+}

@@ -1,0 +1,24 @@
+{
+    // imports.core.recordStates — výsledek převodu jednoho záznamu oblasti
+    // záznamů (#185 D116, D117), sloupec `state` tabulky imports_core_records.
+    // Enum `Areas\Records\RecordState`.
+    //
+    //   ready      kontrola prošla, záznam ještě v cíli není
+    //   converted  záznam je v cíli a odpovídá zdroji
+    //   skipped    nepřevádí se (řada „nepřevádět“) — není nález
+    //
+    // Nálezy — drží oblast mimo hotovo (D119):
+    //   failed     aplikátor záznam odmítl, nebo zápis selhal
+    //   blocked    konektor záznam převést neumí
+    //   unresolved povinný odkaz nejde vyřešit
+    //   changed    záznam v cíli je, ve zdroji se od převodu změnil
+    //   gone       záznam v cíli je, ve zdroji už ne
+    "ready":      { "name": "Ready",                "name:cs": "Připraveno",         "name:en": "Ready",                "stateStyle": "confirmed" },
+    "converted":  { "name": "Converted",            "name:cs": "Převedeno",          "name:en": "Converted",            "stateStyle": "done" },
+    "skipped":    { "name": "Not converted",        "name:cs": "Nepřevádí se",       "name:en": "Not converted",        "stateStyle": "concept" },
+    "failed":     { "name": "Failed",               "name:cs": "Selhalo",            "name:en": "Failed",               "stateStyle": "cancelled" },
+    "blocked":    { "name": "Blocked",              "name:cs": "Blokováno",          "name:en": "Blocked",              "stateStyle": "cancelled" },
+    "unresolved": { "name": "Unresolved reference", "name:cs": "Nevyřešený odkaz",   "name:en": "Unresolved reference", "stateStyle": "cancelled" },
+    "changed":    { "name": "Changed in the source", "name:cs": "Změněno ve zdroji", "name:en": "Changed in the source", "stateStyle": "edit" },
+    "gone":       { "name": "Gone from the source", "name:cs": "Zmizelo ze zdroje",  "name:en": "Gone from the source", "stateStyle": "edit" }
+}

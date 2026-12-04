@@ -36,13 +36,16 @@
         "imports_core_maps",
         "imports_core_map_entries",
         "imports_core_jobs",
-        "imports_core_areas"
+        "imports_core_areas",
+        "imports_core_records"
     ],
 
     // Evidence musí přežít `ds-reset` stejně jako surové databáze a `raw/`,
     // které popisuje (#185 D18) — opakovaný převod začíná resetem. Totéž
     // mapy a jejich položky: nesou rozhodnutí člověka (D23, D29), historie
     // úloh převodu (D59) a rozhodnutí o oblastech — způsob a zámek (D67).
+    // Výsledky převodu po záznamech (`imports_core_records`, D117) tu
+    // **nejsou**: patří k dokladům cíle a Začít znovu je staví s nimi.
     "keepOnReset": [
         "imports_core_sources",
         "imports_core_snapshots",
@@ -323,6 +326,12 @@
             // Stav oblasti převodu (dopočítaný): undecided | stale | toDecide | toConvert | ready | done.
             "id": "imports.core.areaStates",
             "file": "config/areaStates.jsonc"
+        },
+        {
+            // Výsledek převodu záznamu oblasti záznamů (#185 D117): ready | converted |
+            // skipped | failed | blocked | unresolved | changed | gone.
+            "id": "imports.core.recordStates",
+            "file": "config/recordStates.jsonc"
         },
         {
             // Stav kroku plánu (dopočítaný): locked + stavy oblasti.
