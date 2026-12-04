@@ -1,6 +1,6 @@
 # Task: Převod — krok Příprava dokladů: číselné řady a registrace DPH se správcem daně (#185 D109, D110, D112)
 
-**Stav:** naplánováno — rozhodnutí schválena 2026-12-04 (#185 D109–D112), čeká na implementaci; souběžně privátní `connector-number-series.md`
+**Stav:** částečně — kód, testy, dokumentace a nápověda hotové 2026-12-04 (#185 D109, D110, D112; odchylky v kap. Výsledek implementace); zbývá ověření na dev serveru se zdrojem `54dw-o…` (člověk, po privátním `connector-number-series.md`)
 
 **Issue:** #185 (D79–D81, D84–D91, D102–D104, D108–D112; komentář „Příprava dokladů a doklady — rozhodnutí D109–D120“)
 
@@ -246,10 +246,40 @@ Dělá člověk se zdrojem `54dw-o…` (`realCopy`), po privátním tasku:
 
 ## Hotovo když
 
-- [ ] číselné řady mají původ záznamu; provisioner řad má `plan()`,
+- [x] číselné řady mají původ záznamu; provisioner řad má `plan()`,
   plnič `numberSeries`
-- [ ] krok Příprava dokladů s oblastmi Číselné řady a Registrace DPH,
+- [x] krok Příprava dokladů s oblastmi Číselné řady a Registrace DPH,
   registrace se správcem daně odkazem přes mapu osob
-- [ ] po skončení režimu převodu se řady nezdvojí
-- [ ] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
+- [x] po skončení režimu převodu se řady nezdvojí
+- [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
 - [ ] ověření na dev serveru (člověk)
+
+## Výsledek implementace (2026-12-04)
+
+Hotovo v šesti commitech podle kap. Kroky. Testy: unit sada a
+`Integration\Imports` nad volným zdrojem dat `vlm9-y…`. Stránka Převod dat
+nebyla otevřená v prohlížeči — krok a náhledy oblastí pokrývají jen
+integrační testy stránky.
+
+Odchylky od zadání:
+
+- **`DsUpgradeCommand` se nemění** a `NumberSeriesProvisioner` nemá
+  továrnu pro zdroj dat: konfiguraci, kterou plnič potřebuje, dává
+  `StandardContext::configuration()`.
+- **Detail číselné řady** dostal štítek a záložku původu
+  (`detailExtensions` nad `docs_core_number_series`) — zadání ho
+  nejmenovalo, ostatní tabulky s původem z převodu ho mají.
+- **Fixtura** `tests/Fixtures/raw/converter*.sql` má u registrací DPH
+  sloupec správce daně prázdný; testy správce daně si ho zapínají
+  náhradou. Testovací konektor navíc blokuje vlastní firmu s kódem delším
+  než 10 znaků — test „položka bez návrhu“ u Převzít úvodní nastavení už
+  nemůže stát na registraci DPH.
+- **Odemykání odzadu**: registrace DPH je v posledním kroku, takže hotová
+  registrace drží zámky oblastí všech dřívějších kroků (Fiskální roky,
+  Účty, Osoby…). Pravidlo se neměnilo, změnil se dosah; popisuje to
+  nápověda a hlídá `AreaLocksTest`.
+
+Otevřený bod mimo rozsah: po skončení režimu převodu založí
+`AssetPostingSeriesProvisioner` řadu „Majetek“ a nastaví ji jako řadu
+účetních dokladů majetku, i když ze zdroje přišla jiná
+(`docs/import-converter.md` § 8).

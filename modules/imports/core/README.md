@@ -30,11 +30,12 @@
   tabulky **Parametry zdroje dat**) a Převést je zapíše stejnou cestou
   jako Nastavení; akce **Převzít úvodní nastavení ze zdroje** převezme
   celý krok jedním voláním,
-- **vlastní firma a registrace DPH** (D78–D81, etapa 3c-2) — dvě další
-  oblasti kroku Úvodní nastavení: vlastní Osoba s adresami jako závislými
-  záznamy a registrace DPH; oblast páruje jen řádky s původem položek své
-  mapy, takže víc oblastí smí sdílet jednu cílovou tabulku, a Převzít
-  úvodní nastavení schválí i návrhy jejich map,
+- **vlastní firma a registrace DPH** (D78–D81, etapa 3c-2) — vlastní
+  Osoba s adresami jako závislými záznamy (krok Úvodní nastavení)
+  a registrace DPH (od D112 v kroku Příprava dokladů); oblast páruje jen
+  řádky s původem položek své mapy, takže víc oblastí smí sdílet jednu
+  cílovou tabulku, a Převzít úvodní nastavení schválí i návrhy mapy
+  vlastní firmy,
 - **krok Osoby** (D92–D94) — partneři zdroje s adresami a bankovními účty
   týmž převodem osoby jako vlastní firma; „založit“ se navrhuje osobám
   použitým v převáděném období, ostatním „nepoužito“. Stejný klíč ve dvou
@@ -43,6 +44,10 @@
   výchozí data Shipardu, typy položek zdroje jako mapa nad druhy
   a položky s druhem, jednotkou a účtem odkazem; „založit“ se navrhuje
   položkám použitým v převáděném období,
+- **krok Příprava dokladů** (D109, D110, D112) — číselné řady ze zdroje
+  (číslování zůstává, jak ho firma zná), nebo výchozí řady Shipardu, na
+  které se řady zdroje zmapují; registrace DPH se správcem daně odkazem
+  na položku mapy osob,
 - **návrh způsobu oblasti** (D82) — konektor řekne, jestli se volitelná
   oblast ve zdroji používá; návrh ukládá obnova map a dialog Způsob ho
   nabídne jako výchozí hodnotu,
@@ -81,7 +86,8 @@ firma, registrace DPH a návrh způsobu oblasti),
 rozvrh, saldokonta a Reset oblasti), `tasks/import-persons.md` (krok
 Osoby, kolize klíčů mezi mapami, párování přes tabulku položek),
 `tasks/import-items.md` (krok Položky — jednotky, druhy položek
-a položky).
+a položky), `tasks/import-docs-prep.md` (krok Příprava dokladů — číselné
+řady a registrace DPH se správcem daně).
 Specifikace:
 [docs/raw-layer.md](../../../docs/raw-layer.md) a
 [docs/import-converter.md](../../../docs/import-converter.md). Postup jednoho
@@ -351,9 +357,9 @@ vidět i před volbou způsobu. Akce **Převzít úvodní nastavení ze zdroje**
 dá nerozhodnutým oblastem kroku způsob „ze zdroje“, schválí návrhy jejich
 map a krok převede.
 
-**Vlastní firma a registrace DPH** (etapa 3c-2, D78–D81). Další dvě
-oblasti kroku Úvodní nastavení: vlastní Osoba (`base_persons_persons`
-s adresami jako závislými záznamy) a registrace DPH. Jsou to běžné oblasti
+**Vlastní firma a registrace DPH** (etapa 3c-2, D78–D81). Vlastní Osoba
+(`base_persons_persons` s adresami jako závislými záznamy) v kroku Úvodní
+nastavení a registrace DPH (od D112 v kroku Příprava dokladů, níže). Jsou to běžné oblasti
 s tabulkou — konektor k nim dává mapy, mapa vlastní firmy nemá návrh
 „nepoužito“ (`proposeUnused: false`). Oblast páruje jen řádky, jejichž
 původ je položkou **její** mapy (D79), takže oblast osob vlastní
@@ -391,6 +397,21 @@ kód“; návrh „založit“ dostane položka použitá v převáděném obdob
 ostatní „nepoužito“, a dvě položky se stejným kódem jsou konflikt
 `keyTaken`, dokud člověk jednu nezmapuje. Náhled oblasti (`items`) je
 souhrn podle typu položky s počtem účetních položek bez účtu.
+
+**Příprava dokladů** (D109, D110, D112). Krok po Číselnících a Osobách
+se dvěma oblastmi. **Číselné řady** (`docs_core_number_series`) mají
+původ záznamu a mapu řad zdroje: „ze zdroje“ se řady zakládají cestou
+dokumentu řady (návrh „založit“ dostane řada použitá v převáděném období,
+řadu typu dokladu, který Nový Shipard nemá, dodá konektor jako
+blokovanou), „výchozí Shipardu“ doplní plnič `numberSeries` výchozí řadu
+každému nevázanému typu dokladu bez řady a řady zdroje se na ně mapují;
+„založit“ na kód výchozí řady je konflikt. Řady vázané na pokladnu nebo
+sklad oblast nepřevádí. Po skončení režimu převodu doplní `ds-upgrade`
+řadu jen typu, který žádnou nemá. **Registrace DPH**
+(`economy_codebooks_vat_registrations`) berou správce daně odkazem na
+položku mapy osob — oblast jmenuje `references: ["persons"]`; osoba bez
+rozhodnutí nebo nepřeváděná je nález, který řeší rozhodnutí v mapě osob.
+Převzít úvodní nastavení ze zdroje registrace nepřebírá.
 
 **Návrh způsobu** (D82). Konektor s `Connector\AreaModeSource` řekne
 u volitelné oblasti, jestli se ve zdroji používá („nepřevádí se“
@@ -540,7 +561,9 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
   konektoru (`ValueReferencesTest`, `MapReferencesTest` — bankovní účet
   s účtem z mapy účtů), krok Položky (`ItemsAreaTest` — jednotky a druhy
   z výchozích dat, vlastní druh z typu zdroje, položky s odkazy, nálezy
-  a konflikty kódu), položka stavového řádku nad
+  a konflikty kódu), krok Příprava dokladů (`NumberSeriesAreaTest` — řady
+  ze zdroje a výchozí řady Shipardu, doplnění řad po režimu převodu;
+  `VatRegistrationsAreaTest` — správce daně z mapy osob), položka stavového řádku nad
   skutečnou evidencí (`ConversionStatusItemTest`) a převodní můstek účtů
   přes `ReportRunner` včetně exportu (`AccountBridgeReportTest`).
   `RawSourceCommandTest` a `RawFetchCommandTest` běží nad kopií

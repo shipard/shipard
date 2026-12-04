@@ -20,7 +20,9 @@ dat** s kartami kroků a náhledy oblastí (D95–D101; zadání
 s jednotkami, druhy položek a položkami (D105, D106; zadání
 `tasks/import-items.md`, § 6a), druhy položek „ze zdroje“ bez systémových
 druhů a výchozí druh typu položky (D108; zadání
-`tasks/item-kinds-default.md`, § 6a, § 8).
+`tasks/item-kinds-default.md`, § 6a, § 8), krok **Příprava dokladů**
+s číselnými řadami a registracemi DPH se správcem daně (D109, D110, D112;
+zadání `tasks/import-docs-prep.md`, § 6a, § 8).
 Žije v doplňku `imports.core` ([README](../modules/imports/core/README.md)).
 
 Surová vrstva drží snímek cizího systému. Převodník říká, **kam která hodnota
@@ -30,8 +32,9 @@ Převod jde po **krocích s oblastmi** (§ 6a): oblast má způsob plnění, akc
 **Převést** srovná její cílovou tabulku s rozhodnutími mapy a zámek
 **Hotovo** ji uzavře. Převod se řídí ze stránky **Převod dat** (§ 7): říká
 další krok, ukazuje kroky plánu a po rozbalení oblasti s náhledem toho, co
-převod v cíli postavil. Dnes plán končí číselníky, osobami a položkami; převod dokladů
-a počátečních stavů a jeho náhled přijdou v dalších etapách.
+převod v cíli postavil. Dnes plán končí přípravou dokladů (číselné řady,
+registrace DPH); převod dokladů a počátečních stavů a jeho náhled přijdou
+v dalších etapách.
 
 ## 1. Principy
 
@@ -554,7 +557,8 @@ založí až akce **Převést** nad oblastí mapy (§ 6a) a s položkou ho spoju
 ### Původ v detailu záznamu (D70)
 
 `Ui\LineageDetailExtension` (`detailExtensions` nad fiskálními roky,
-středisky, vlastními účty, účty, osobami, položkami a doklady — fiskální
+středisky, vlastními účty, registracemi DPH, účty, osobami, položkami,
+druhy položek, číselnými řadami a doklady — fiskální
 měsíce detail nemají, Odeslaná pošta štítek nenese): záznam, jehož
 `source_kind` je `import.<druh>` některého zdroje převodu tohoto zdroje
 dat, má v hlavičce štítek **Převzato převodem** a záložku **Převod** se
@@ -582,17 +586,20 @@ konektoru, nebo (druh `settings`, D73) vyjmenované parametry zdroje dat.
 
 | Krok | Oblasti (tabulka) |
 |------|-------------------|
-| `setup` Úvodní nastavení | `parameters` (bez tabulky — parametry `economy.fiscalYearStartMonth`, `economy.homeCurrency`, `economy.vatAgenda`), `fiscalYears` (`economy_codebooks_fiscal_years`), `ownPerson` (`base_persons_persons` s adresami a bankovními účty, D78, D94), `vatRegistrations` (`economy_codebooks_vat_registrations`, D80) |
+| `setup` Úvodní nastavení | `parameters` (bez tabulky — parametry `economy.fiscalYearStartMonth`, `economy.homeCurrency`, `economy.vatAgenda`), `fiscalYears` (`economy_codebooks_fiscal_years`), `ownPerson` (`base_persons_persons` s adresami a bankovními účty, D78, D94) |
 | `chart` Účetní rozvrh | `chartParameters` (bez tabulky — parametr `economy.accountChart`, D88), `accounts` (`economy_accounting_accounts`; výchozí osnova, systémové účty a parametr `economy.accountChartSeed` podle způsobu), `balances` (`economy_accbal_balances` — zdroj ji neplní, D85) |
 | `codebooks` Číselníky | `bankAccounts` (`economy_codebooks_bank_accounts`), `costCenters` (`economy_codebooks_cost_centers`, `optional`) |
 | `persons` Osoby | `persons` (`base_persons_persons` s adresami a bankovními účty, D94) |
 | `items` Položky | `units` (`core_units` — zdroj ji neplní), `itemKinds` (`economy_items_kinds`; systémové druhy jako výchozí data, typy položek zdroje jako mapa), `items` (`economy_items`; odkazuje na jednotky, druhy a účty) — D105 |
+| `docsPrep` Příprava dokladů | `numberSeries` (`docs_core_number_series`; řady zdroje, nebo výchozí řady Shipardu — D110), `vatRegistrations` (`economy_codebooks_vat_registrations`; odkazuje na osoby — správce daně, D80, D112) — D109 |
 
 Kroky `codebooks`, `persons` a `items` stojí na kroku `chart` a jsou
 **souběžné**: po hotovém účetním rozvrhu se otevřou všechny, na sebe
 nečekají a všechny drží oblasti rozvrhu zamčené (Odemknout jde odzadu,
 Reset oblasti vrací hotové oblasti všech). Rada „Další krok“ vede po pořadí
-plánu — číselníky, osoby, položky.
+plánu — číselníky, osoby, položky. Krok `docsPrep` stojí na krocích
+`codebooks` a `persons` (D109): otevře se, až jsou oba hotové, a jeho
+hotové oblasti drží zamčené oblasti obou i všeho před nimi.
 
 - Oblast: `id`, `name` (+ `:cs`, `:en`), `table`, `optional` (smí mít
   způsob „nepřevádí se“), `requiresModules` (bez těchto modulů se oblast
@@ -612,7 +619,8 @@ plánu — číselníky, osoby, položky.
   (`base_persons_bank_accounts`, `person`). Řádky dodává konektor
   (`SourceValue::$createChildren`, § 2).
 - **Vlastní firma a registrace DPH** (etapa 3c-2, D78, D80) jsou běžné
-  oblasti s tabulkou — zvláštní kód v převodníku nemají. Vlastní firmu
+  oblasti s tabulkou — zvláštní kód v převodníku nemají. Registrace DPH
+  jsou od D112 v kroku Příprava dokladů (níže). Vlastní firmu
   dodává konektor jako osobu s `is_own` a adresami v závislých záznamech;
   její mapa má `proposeUnused: false`. Má-li zdroj dat vlastní firmu
   založenou ručně, založení druhé odmítne dokument osoby — Převést skončí
@@ -640,7 +648,8 @@ plánu — číselníky, osoby, položky.
   v kroku dosažitelném přes `requires` (i tranzitivně), nebo ve stejném
   kroku na dřívější pozici; oblast `settings` odkazovat nejde ani na ni.
   Dnes Bankovní účty → Účty (D107: účet v účetnictví bankovního účtu jde
-  z mapy účtů). `ConversionPlan::visibleFor()` z `references` vypouští
+  z mapy účtů), Položky → Jednotky, Druhy položek a Účty (D106)
+  a Registrace DPH → Osoby (D112: správce daně). `ConversionPlan::visibleFor()` z `references` vypouští
   oblasti, které zdroj dat nemá.
 - **Kdo rozhoduje o položkách** (`decisions`): `"firstYear"` = první
   převáděný rok místo člověka (§ 5); bez pole člověk. Nejvýš jedna oblast
@@ -739,6 +748,60 @@ doplňují plniče a odkazy řeší převodník (níže „Odkazy v hodnotách�
   nepřevádí, `notConverted`. Nálezy řeší rozhodnutí v odkazované oblasti,
   mapa položek se nemění.
 
+### Krok Příprava dokladů (D109, D110, D112)
+
+Co doklady potřebují mít připravené, než se začnou převádět. Krok stojí
+na Číselnících a Osobách; zvláštní kód v převodníku nemá — obě oblasti
+jsou běžné oblasti s tabulkou.
+
+- **Číselné řady** (`numberSeries`) — řada dokladů má od D110 původ
+  záznamu a přirozený klíč `code`
+  (`modules/docs/core/tables/docs_core_number_series.md`), takže jde
+  převést jako každý jiný číselník. Oblast má dva způsoby plnění ze dvou
+  stran:
+  - **„ze zdroje“** — řady zdroje se zakládají cestou dokumentu řady
+    (kód, typ dokladu, název, kód v čísle, vzorec čísla, restart)
+    s původem — řady i vzorce čísel zůstávají, jak je firma zná (převod
+    dokladů, který na ně naváže, přijde v další etapě). Obnova map dá
+    návrh „založit“ řadě použité v převáděném období, „nepoužito“
+    ostatním. Řadu typu dokladu, který Nový Shipard nemá, dodá konektor
+    jako blokovanou (`createBlocked`): „založit“ u ní nejde, a je-li
+    v období použitá, zůstane bez návrhu k rozhodnutí (typicky
+    „nepřevádět“),
+  - **„výchozí Shipardu“** — plnič `numberSeries` založí výchozí řadu
+    každému typu dokladu, který řadu nemá a jehož řada se neváže na
+    pokladnu ani sklad; **řady zdroje se na ně mapují** (D86). Vlastní
+    řadu navíc jde schválit jako „založit“ (D91); „založit“ na kód výchozí
+    řady je konflikt `keyTaken` (plnič dává klíče výchozích dat,
+    `Standard\StandardKeys`).
+
+  Řady vázané na pokladnu nebo sklad oblast nepřevádí ani nedoplňuje —
+  přijdou s oblastí pokladen (D120). Odesílatele e-mailu, autora dokladů
+  a platnost řady převod neplní.
+- **Registrace DPH** (`vatRegistrations`) — přesunuté z Úvodního
+  nastavení, protože **správce daně je osoba**: `references: ["persons"]`
+  a konektor posílá `tax_office_person` odkazem `{"map": "persons",
+  "key": …}` (§ 2 „Odkazy v hodnotách“). Převodník pro to nic zvláštního
+  nemá:
+  - osoba „založit“ → správce daně je osoba, kterou oblast Osoby
+    převedla; „zmapovat“ → osoba, na kterou položka mapy osob ukazuje,
+  - osoba bez rozhodnutí je nález `undecided`, osoba „nepřevádět“ nález
+    `notConverted` — registrace se nezaloží, už založená zůstane beze
+    změny a oblast není vyrovnaná. Řeší to rozhodnutí v **mapě osob**,
+    mapa registrací se nemění,
+  - registrace bez správce daně ve zdroji sloupec nenese — bez nálezu,
+  - sloupec je editovatelný i V pořádku, takže doplnění nebo změna
+    správce daně u registrace, kterou převod už založil, je běžná
+    aktualizace.
+
+  **Zdroj dat s registracemi převedenými ještě v Úvodním nastavení**:
+  evidence oblastí je po `id` oblasti, krok je jen v plánu — nic se
+  nemigruje. Po `ds-upgrade` jsou registrace vidět v Přípravě dokladů,
+  dál zamčené; nese-li konektor nově správce daně, je oblast
+  `lockedToConvert` a Převést ho doplní. Zamčená oblast teď patří
+  poslednímu kroku, takže podle pravidla „odemyká se odzadu“ drží
+  oblasti Číselníků, Osob a všeho před nimi.
+
 ### Náhled oblasti (D99, D101)
 
 Deklarace `preview` jsou čistá data (`Areas\Preview\PlanPreview`,
@@ -750,7 +813,7 @@ sdílených typů obsahu).
 | Druh | Oblasti | Co ukáže |
 |------|---------|----------|
 | `parameters` | Parametry zdroje dat, Parametry osnovy | tabulka parametrů jako v detailu oblasti (`AreaTelling::settingsTable()`); nejde-li plán parametrů spočítat, důvod |
-| `table` | Fiskální roky, Registrace DPH, Saldokonta, Bankovní účty, Střediska, Jednotky, Druhy položek | živé řádky cílové tabulky ve sloupcích z deklarace, nejvýš 20 (`PreviewContext::ROWS_SHOWN`), pak „a dalších N“ |
+| `table` | Fiskální roky, Saldokonta, Bankovní účty, Střediska, Jednotky, Druhy položek, Číselné řady, Registrace DPH | živé řádky cílové tabulky ve sloupcích z deklarace, nejvýš 20 (`PreviewContext::ROWS_SHOWN`), pak „a dalších N“ |
 | `ownPerson` | Vlastní firma | vlastnosti osoby s příznakem vlastní firmy: název, kód, IČO, DIČ, sídlo, počet adres a bankovních účtů, původ |
 | `persons` | Osoby | souhrn místo řádků: počty podle typu, z toho s původem převodu, adresy a bankovní účty; vlastní firma se nepočítá; odkaz do agendy Osoby |
 | `accounts` | Účty | strom osnovy se starými účty (níže) |
@@ -1076,6 +1139,7 @@ pravidla plánu).
 | `balances` | výchozí saldokonta a skupinu clearingu | `BalancesProvisioner::forDefaultSeed()`, `ClearingInfrastructureProvisioner::provisionGroup()` |
 | `units` | systémové jednotky (D105) | `UnitsProvisioner::forDefaultSeed()` — chybí ta, jejíž systémový kód v tabulce není |
 | `itemKinds` | systémové druhy položek (D105) | `ItemKindsProvisioner::forDefaultSeed()` v režimu **podle kódu** (`ItemKindsRule::ByCode`, D108) — druh chybí, když v tabulce není řádek se stejným systémovým kódem **ani** kódem, i když jeho typ položky už druh má (`ds-upgrade` volá režim podle typu); dává klíče výchozích dat (`StandardKeys`) |
+| `numberSeries` | výchozí číselné řady (D110) | `NumberSeriesProvisioner` — řada chybí nevázanému typu dokladu, který žádnou řadu mimo Smazáno nemá; typy dokladů čte ze zkompilované konfigurace zdroje dat (`StandardContext::configuration()`), bez ní doplnit nemůže; dává klíče výchozích dat (`StandardKeys` — kódy výchozích řad) |
 
 - **Plnič volá provisioner modulu**, vlastní kopii jeho pravidel nemá:
   `missing()` stojí na čtecím `plan()` provisioneru, `fill()` na jeho
@@ -1227,7 +1291,9 @@ Krok Úvodní nastavení jde převzít jedním voláním. Služba
 4. krok se převede (`AreaConverter::convertStep()`).
 
 Oblasti s jiným způsobem a zamčené oblasti nechává být — ani jejich
-návrhy neschvaluje. Potvrzení akce říká, kolik návrhů schválí
+návrhy neschvaluje. Pracuje jen nad krokem `setup`: registrace DPH, které
+jsou od D112 v Přípravě dokladů, nepřebírá a návrhy jejich mapy
+neschvaluje (D81 se tím zúžilo na vlastní firmu). Potvrzení akce říká, kolik návrhů schválí
 (`MapCounts::pendingProposed`), výsledek počet schválených. Akce záznamu
 `takeSetupFromSource` na zdroji převodu (jen správce) se nabízí
 u otevřeného zdroje bez běžící úlohy s aspoň jedním kandidátem; potvrzení
@@ -1862,7 +1928,18 @@ dat pak běží jako ve standardním zdroji dat a každý doplní jen to, co pod
 svého pravidla chybí. U druhů položek je pravidlo **podle typu** (D108):
 systémový druh vznikne jen typu položky, který žádný druh mimo koš nemá —
 zdroj dat s druhy převedenými „ze zdroje“ nedostane „Službu“ podruhé
-(§ 6a → Krok Položky).
+(§ 6a → Krok Položky). U číselných řad je pravidlo **podle typu dokladu**
+(D110): výchozí řadu dostane jen nevázaný typ, který žádnou řadu mimo
+Smazáno nemá — vedle řad převedených ze zdroje se doplní jen typy bez
+řady (např. zálohová faktura přijatá) a nic se nezdvojí (§ 6a → Krok
+Příprava dokladů).
+
+**Otevřený bod — řada majetku.** `AssetPostingSeriesProvisioner` po
+skončení režimu převodu založí řadu „Majetek“ (kód v čísle `MA`)
+a nastaví ji v `economy.assets.accountingSeries`, pokud nastavení řadu
+nemá — i když ze zdroje přišla řada majetku s jiným kódem v čísle.
+Nastavení řady majetku patří k převodu majetku; do té doby je potřeba
+řadu po skončení režimu zkontrolovat ručně.
 
 ### Co přežije přestavbu (D71)
 
@@ -2031,8 +2108,8 @@ u ní nic nezapisuje (souhrn „<oblast>: set 0, unchanged N“).
   a nečitelný soubor), `SettingsConvertTest` (Převést nastaví nerozhodnuté
   parametry, konflikt a neplatný návrh nechá být, druhý běh nic nezapíše),
   `TakeSetupFromSourceTest` (krok jedním voláním včetně schválení návrhů
-  map vlastní firmy a registrací DPH, položka bez návrhu zůstává
-  k rozhodnutí, zamčené a jinak rozhodnuté oblasti beze změny, odmítnutí
+  mapy vlastní firmy — registrace DPH v Přípravě dokladů nepřebírá,
+  D112 —, položka bez návrhu zůstává k rozhodnutí, zamčené a jinak rozhodnuté oblasti beze změny, odmítnutí
   bez prvního roku, nález jako varování), `ItemsAreaTest` (krok Položky,
   D105, D106: jednotky výchozími daty a oblast bez způsobu „ze zdroje“,
   systémové druhy s typy zdroje zmapovanými návrhem „stejný kód“ a vlastní
@@ -2058,7 +2135,16 @@ u ní nic nezapisuje (souhrn „<oblast>: set 0, unchanged N“).
   se nearchivuje, změněná a zmizelá adresa, vlastní firma už v cíli jako
   uložený nález s radou), `VatRegistrationsAreaTest` (založení, návrhy
   podle platnosti v období, registrace bez začátku platnosti bez návrhu,
-  instance tvrzení jako po uložení formuláře), `AreaModeProposalTest`
+  instance tvrzení jako po uložení formuláře; D112 — správce daně odkazem
+  na mapu osob: osoba bez rozhodnutí a nepřeváděná jako nález, zmapovaná
+  a založená osoba v registraci, změna rozhodnutí jako aktualizace,
+  zamčená registrace z doby před přesunem doplněná o správce daně),
+  `NumberSeriesAreaTest` (krok Příprava dokladů, D109, D110: návrhy řad
+  podle použití v období, řady ze zdroje založené cestou svého dokumentu
+  s původem, blokovaná řada, výchozí řady Shipardu s řadami zdroje
+  zmapovanými na ně a vlastní řadou navíc, „založit“ na kód výchozí řady
+  jako konflikt, postavení řad znovu po resetu cíle, po skončení režimu
+  převodu doplní provisioner řadu jen typu bez řady), `AreaModeProposalTest`
   (obnova uloží návrh způsobu a mění ho s obdobím, obnova jedné mapy ho
   nechává, konektor bez rozhraní ho vymaže, návrh proti pravidlům obnovu
   ukončí, dialog Způsob a detail oblasti), `SettingsUiTest` (tabulka parametrů v detailu oblasti
@@ -2078,7 +2164,8 @@ u ní nic nezapisuje (souhrn „<oblast>: set 0, unchanged N“).
   rozhodnutí při změně způsobu),
   `AreaLocksTest` i pro Reset oblasti a stav `mismatch`, `RestartJobTest`
   i pro Začít znovu, které srovná data z jiného způsobu a doplní výchozí
-  osnovu i vlastní účty, a pro přestavbu osob s adresami a bankovními účty
+  osnovu i vlastní účty, pro přestavbu osob s adresami a bankovními účty
+  a pro registraci DPH se správcem daně postavenou až po osobách
   — nad syntetickým snímkem (`tests/Fixtures/raw/converter*.sql`)
   a konektorem `testSystem` z fixture modulu
   `tests/Fixtures/modules/test/importConnector`. Potřebují zdroj dat třídy

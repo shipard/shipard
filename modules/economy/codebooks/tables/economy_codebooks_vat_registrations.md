@@ -3,8 +3,8 @@
 Registrace k DPH se stavy dokumentů (`core.system.docStatesArchive`).
 Firma může mít 0, 1, nebo více registrací (různé země, OSS, diskontinuity
 v plátcovství). Záznamy vznikají manuálně přes UI a převodem z cizího
-systému (oblast Registrace DPH převodníku importu, #185 D80); provisioner
-do nich nesahá.
+systému (oblast Registrace DPH převodníku importu v kroku Příprava
+dokladů, #185 D80, D112); provisioner do nich nesahá.
 
 ## Sloupce
 
@@ -62,9 +62,16 @@ nevstupuje. Sloupec je `nullable` jen kvůli pořadí `ds-upgrade`.
 Kontrakt původu záznamu (#185 D70, `docs/table-definitions.md` → Původ
 záznamu). Řádek s původem patří převodníku importu, řádek bez původu lidem
 (D71). Převodník registraci zakládá rovnou V pořádku cestou
-`VatRegistrationDocument` a Převést znovu ji srovná podle původu; správce
-daně (`tax_office_person`) a podací údaje (`filing_profile`) nepřevádí ani
-nemění (D80, `docs/import-converter.md` § 6a).
+`VatRegistrationDocument` a Převést znovu ji srovná podle původu.
+**Správce daně** (`tax_office_person`) převod plní, když ho zdroj nese:
+konektor ho posílá odkazem na položku mapy osob a převodník dosadí osobu,
+kterou mapa osob zakládá nebo na kterou mapuje (D112); osoba bez
+rozhodnutí nebo nepřeváděná je nález oblasti a registrace se nezapíše.
+Sloupec je editovatelný i V pořádku, takže doplnění správce daně
+k registraci, kterou převod už založil, je běžná aktualizace. Registrace
+bez správce daně ve zdroji sloupec nenese — hodnotu vyplněnou ručně pak
+převod nemění. Podací údaje (`filing_profile`) převod nepřevádí ani
+nemění (D80, `docs/import-converter.md` § 6a → Krok Příprava dokladů).
 
 ### Systémové (bez skupiny)
 

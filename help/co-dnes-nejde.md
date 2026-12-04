@@ -333,12 +333,12 @@ v **Nastavení aplikace** pro to přepínač není.
 ## Import dat (doplněk)
 
 Doplněk **Importy — surová vrstva a převodník** zatím převádí jen
-**úvodní nastavení, účetní rozvrh, číselníky, osoby a položky**: v sekci **Import dat**
+**úvodní nastavení, účetní rozvrh, číselníky, osoby, položky a přípravu dokladů**: v sekci **Import dat**
 rozhodneš, kam která hodnota zdroje patří, a akcí **Převést** nastavíš
 první měsíc fiskálního roku, domácí měnu a agendu DPH a založíš fiskální
 roky s měsíci, vlastní firmu s adresami, registrace DPH, účty, bankovní
-účty, střediska, osoby s adresami a bankovními účty a položky s druhy; účty, saldokonta,
-jednotky a druhy položek umí naplnit výchozími daty Shipardu (viz
+účty, střediska, osoby s adresami a bankovními účty, položky s druhy a číselné řady dokladů; účty, saldokonta,
+jednotky, druhy položek a číselné řady umí naplnit výchozími daty Shipardu (viz
 [Kroky a oblasti převodu](import-dat/kroky-a-oblasti.md)).
 
 **Rozhodnutý parametr převod nepřepíše.** Když je první měsíc fiskálního
@@ -366,7 +366,17 @@ podobu z původního systému nedáš: **Převést** ohlásí konflikt.
 jde naplnit jen výchozími saldokonty Shipardu, nebo ručně.
 
 **Doklady ani počáteční stavy se zatím nepřevádějí.** Další kroky převodu
-přijdou později; plán kroků dnes končí číselníky, osobami a položkami.
+přijdou později; plán kroků dnes končí přípravou dokladů (číselné řady
+a registrace DPH).
+
+**Číselné řady pokladen a skladů se nepřevádějí.** Oblast **Číselné
+řady** převádí jen řady, které nepatří k pokladně ani skladu; ani
+připravené řady Shipardu pro ně nevzniknou. U převedené řady převod
+nenastaví odesílatele e-mailu, autora automaticky vystavených dokladů ani
+platnost — doplň je sám. Řadu typu dokladu, který Shipard nemá, převod
+nezaloží. Řadu pro účetní doklady majetku převod nenastaví: po skončení
+převodu si Shipard založí vlastní řadu **Majetek**, i když jsi z původního
+systému převedl jinou — zkontroluj ji v nastavení majetku.
 
 **Sazba DPH, ceníky, sklad, kódy dodavatelů ani EAN se u položek
 nepřevádějí.** Položka vzniká s kódem, názvem, druhem, jednotkou
@@ -384,8 +394,10 @@ má, akce **Převést** oblasti **Vlastní firma** skončí bez zápisu a detail
 oblasti poradí, co dál — existující firmu převod nepřepíše ani nedoplní.
 Údaje vlastní firmy převod neověřuje v registru.
 
-**U registrace DPH převod nenastaví správce daně ani podací údaje.**
-Doplň je po převodu sám v **Nastavení aplikace**.
+**U registrace DPH převod nenastaví podací údaje.** Doplň je po převodu
+sám v **Nastavení aplikace**. Správce daně nastaví jen tehdy, když ho
+původní systém u registrace má jako osobu a ta je v mapě **Osoby**
+rozhodnutá; jinak ho doplň také sám.
 
 **Způsob oblasti se podle návrhu původního systému sám nezvolí.** Návrh
 (například **Nepřevádí se** u středisek) je jen předvybraná hodnota
@@ -432,8 +444,7 @@ oblastí plněných ze zdroje podle nich na konci samo znovu založí (viz
 založil ručně, a cíle, na které položky map jen ukazovaly, zpátky
 nevzniknou; seznam **Položky map** takový cíl ukazuje červeně. Výchozí
 účty a saldokonta — a k nim vlastní záznamy z voleb **Založit v cíli** —
-se doplní znovu jen v oblastech plněných způsobem **Výchozí Shipardu**. Zdroj dat po akci nemá jednotky, druhy položek ani
-číselné řady; jejich založení převodem přijde později. Převod se nedá
+se doplní znovu jen v oblastech plněných způsobem **Výchozí Shipardu**. Převod se nedá
 z aplikace ani ukončit — režim převodu zapíná a vypíná správce serveru.
 
 **Běžící načtení snímku nejde zrušit** a nejde ani naplánovat, aby se
