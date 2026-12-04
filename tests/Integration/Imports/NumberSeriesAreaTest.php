@@ -10,6 +10,7 @@ use Shipard\Core\Document\DocumentRegistry;
 use Shipard\Core\Document\DocumentResult;
 use Shipard\Core\Document\TableGateway;
 use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Module\Docs\Core\NumberSeriesProvisioner;
 use Shipard\Module\Imports\Core\Areas\AreaConvertFinding;
 use Shipard\Module\Imports\Core\Areas\AreaConvertResult;
 use Shipard\Module\Imports\Core\Areas\AreaConverter;
@@ -488,5 +489,67 @@ class NumberSeriesAreaTest extends ImportMapsTestCase
         $this->assertSame([true, true, 0, 3], $byArea[self::AREA] ?? null);
         $this->assertSame($before, $this->seriesBrief());
         $this->assertSame(AreaState::Done, $this->state());
+    }
+
+    // ── Konec režimu převodu ───────────────────────────────────────────────
+
+    /**
+     * Konec režimu převodu (#185 D110, tasks/import-docs-prep.md U5):
+     * `ds-upgrade` pak pouští provisioner řad — vedle řad převedených ze
+     * zdroje vznikne výchozí řada jen typu dokladu, který žádnou řadu nemá,
+     * a nic se nezdvojí.
+     *
+     * Sdílený zdroj dat testů má řadu každého typu. Čistý zdroj dat převodu
+     * tu proto vzniká uvnitř transakce, která se vždy vrátí.
+     */
+    public function testEndOfConversionAddsASeriesOnlyToTheTypeWithoutOne(): void
+    {
+        $this->convertFromTheSource();
+        // Ze zdroje: dvě řady faktur vydaných a jedna řada faktur přijatých.
+        $this->assertSame(
+            ['N1' => 'invno', 'N2' => 'invno', 'N3' => 'invni'],
+            array_map(static fn (array $row): string => (string) $row['doc_type'], $this->series()),
+        );
+        $before = (int) $this->db->fetchSingle('SELECT COUNT(*) FROM %n', self::NUMBER_SERIES);
+
+        $this->db->begin();
+        try {
+            $this->db->deleteWhere(self::NUMBER_SERIES, '[code] IS NULL OR [code] NOT LIKE %s', $this->prefix . '%');
+            // Provisioner jako v `ds-upgrade` — nad typy dokladů zdroje dat.
+            $provisioner = new NumberSeriesProvisioner($this->db, $this->config);
+            // Výchozí řada typu má kód typu dokladu: chybí všem nevázaným typům kromě faktur vydaných a přijatých.
+            $unbound = $provisioner->codes();
+            $missing = array_values(array_diff($unbound, ['invno', 'invni']));
+            $this->assertContains('invno', $unbound);
+            $this->assertContains('invni', $unbound);
+            $this->assertNotSame([], $missing, 'zdroj dat má i typy dokladů, kterým zdroj řadu nedal');
+
+            $this->assertSame($missing, $provisioner->plan());
+            $this->assertSame(
+                ['created' => count($missing), 'existing' => 2],
+                $provisioner->provision()['numberSeries'],
+            );
+            $this->assertSame([], $provisioner->plan(), 'druhý běh nic');
+            $this->assertSame(['created' => 0, 'existing' => count($unbound)], $provisioner->provision()['numberSeries']);
+
+            // Nic se nezdvojilo: typy s řadou ze zdroje mají jen ty své, ostatní po jedné výchozí bez původu.
+            $byType = [];
+            foreach ($this->db->fetchAll('SELECT [doc_type], [code], [source_kind], [docState] FROM %n ORDER BY [id]', self::NUMBER_SERIES) as $row) {
+                $byType[(string) $row['doc_type']][] = [(string) $row['code'], $row['source_kind'], (int) $row['docState']];
+            }
+            $expected = [
+                'invno' => [[$this->prefix . 'fv', self::KIND, 40], [$this->prefix . 'fv-2', self::KIND, 40]],
+                'invni' => [[$this->prefix . 'fp', self::KIND, 40]],
+            ];
+            foreach ($missing as $docType) {
+                $expected[$docType] = [[$docType, null, 40]];
+            }
+            ksort($expected);
+            ksort($byType);
+            $this->assertSame($expected, $byType);
+        } finally {
+            $this->db->rollback();
+        }
+        $this->assertSame($before, (int) $this->db->fetchSingle('SELECT COUNT(*) FROM %n', self::NUMBER_SERIES), 'transakce se vrátila');
     }
 }
