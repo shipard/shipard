@@ -1,6 +1,6 @@
 # Task: Převod — krok Příprava dokladů: číselné řady a registrace DPH se správcem daně (#185 D109, D110, D112)
 
-**Stav:** částečně — kód, testy, dokumentace a nápověda hotové 2026-12-04 (#185 D109, D110, D112; odchylky v kap. Výsledek implementace); zbývá ověření na dev serveru se zdrojem `54dw-o…` (člověk, po privátním `connector-number-series.md`)
+**Stav:** hotovo — 2026-12-04 (#185 D109, D110, D112); ověřeno na `54dw-o…` (kap. Výsledek ověření); odchylky v kap. Výsledek implementace
 
 **Issue:** #185 (D79–D81, D84–D91, D102–D104, D108–D112; komentář „Příprava dokladů a doklady — rozhodnutí D109–D120“)
 
@@ -252,7 +252,7 @@ Dělá člověk se zdrojem `54dw-o…` (`realCopy`), po privátním tasku:
   registrace se správcem daně odkazem přes mapu osob
 - [x] po skončení režimu převodu se řady nezdvojí
 - [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
-- [ ] ověření na dev serveru (člověk)
+- [x] ověření na dev serveru (člověk)
 
 ## Výsledek implementace (2026-12-04)
 
@@ -283,3 +283,27 @@ Otevřený bod mimo rozsah: po skončení režimu převodu založí
 `AssetPostingSeriesProvisioner` řadu „Majetek“ a nastaví ji jako řadu
 účetních dokladů majetku, i když ze zdroje přišla jiná
 (`docs/import-converter.md` § 8).
+
+## Výsledek ověření (2026-12-04)
+
+Člověk na `54dw-o…` po privátním `connector-number-series.md`
+(`ds-upgrade`, obnova map, Převést kroku Příprava dokladů); kontrola
+čtením a cílenými testy, agregovaně, bez názvů.
+
+- **Testy:** unit (`NumberSeriesProvisionerTest`, `NumberSeriesFillTest`,
+  `StandardFillsTest`, `ConversionPlanTest`, `RecordLineageContractTest`,
+  `NumberSeriesCodeBackfillTest`, `NumberSeriesDocumentTest`,
+  `ImportConnectorsTest`) a integrační (`NumberSeriesAreaTest`,
+  `VatRegistrationsAreaTest`, `TakeSetupFromSourceTest`, `AreaLocksTest`,
+  `PlanStatusTest`, `ConversionPageTest`) nad `vlm9-y…` procházejí.
+- **Číselné řady** „ze zdroje“: mapa 14 řad — 6 „založit“ (použité od
+  1. 1. 2025), 8 „nepřevádět“ (návrh „nepoužito“, z toho 4 blokované řady
+  typů bez protějšku). V cíli 6 řad s původem: faktury vydané (`invno`)
+  a přijaté (`invni`) a 4 řady účetních dokladů (`cmnbkp-2`, `cmnbkp-5`,
+  `cmnbkp-9`, `cmnbkp-X`); kód v čísle = kód řady ve zdroji, vzorec
+  `%D%y%C%4`, `reset_scope` `fiscal_year`, stav V pořádku.
+- **Registrace DPH** (v kroku Příprava dokladů, převedené a zamčené už
+  z Úvodního nastavení): Převést doplnil správce daně — osobu s původem
+  z mapy osob, V pořádku.
+- **Plán převodu:** všech 14 oblastí zamčených, bez nálezů;
+  `import-convert <kód> --dry-run` nemá v žádné oblasti co zapsat.
