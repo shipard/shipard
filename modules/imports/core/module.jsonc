@@ -24,10 +24,13 @@
     // `core.exchange` kvůli `ReferenceResolver` — cíl položky mapy je
     // reference přirozeným klíčem. `economy.codebooks` kvůli fiskálním
     // měsícům: převodní můstek účtů z nich bere první a poslední den období.
+    // `base.places` kvůli původu v detailu místa (#185 D122): rozšíření
+    // detailu smí mířit jen na tabulku modulu, na kterém doplněk závisí.
     "dependencies": [
         "core.system",
         "core.exchange",
-        "economy.codebooks"
+        "economy.codebooks",
+        "base.places"
     ],
 
     "tables": [
@@ -209,7 +212,8 @@
         { "table": "economy_items",                   "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
         { "table": "economy_items_kinds",             "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
         { "table": "docs_core_number_series",         "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
-        { "table": "docs_core_heads",                 "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" }
+        { "table": "docs_core_heads",                 "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
+        { "table": "base_places_places",              "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" }
     ],
 
     // Akce záznamu převodníku (#185 U5, U7; D40, D41, D57) — jen pro správce

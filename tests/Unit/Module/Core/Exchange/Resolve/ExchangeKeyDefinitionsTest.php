@@ -24,6 +24,8 @@ class ExchangeKeyDefinitionsTest extends TestCase
      * nebo zápis tady.
      */
     private const WITHOUT_UNIQUE_INDEX = [
+        // Kód místa je jedinečný jen mezi sourozenci (#169 D4, #185 D122).
+        'base_places_places',
         'base_registry_binders',
         'docs_core_heads',
         'economy_assets_type_groups',
@@ -120,5 +122,9 @@ class ExchangeKeyDefinitionsTest extends TestCase
         $this->assertSame('code', $tables['economy_items']->exchangeKey);
         $this->assertSame(['ean', 'sku'], $tables['economy_items']->exchangeLookupColumns);
         $this->assertSame('doc_number', $tables['docs_core_heads']->exchangeKey);
+        // #185 D122: místo má kód, druh místa jen hledání podle systémového kódu.
+        $this->assertSame('code', $tables['base_places_places']->exchangeKey);
+        $this->assertNull($tables['base_places_kinds']->exchangeKey);
+        $this->assertSame(['system_code'], $tables['base_places_kinds']->exchangeLookupColumns);
     }
 }

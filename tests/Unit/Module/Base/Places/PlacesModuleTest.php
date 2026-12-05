@@ -64,12 +64,13 @@ class PlacesModuleTest extends TestCase
         }
     }
 
-    public function testPlaceCodeIsNotUniqueAndTableHasNoExchangeKey(): void
+    public function testPlaceCodeIsTheNaturalKeyWithoutAUniqueIndex(): void
     {
         $places = self::table('base_places_places');
 
-        // D6: žádný přirozený klíč, žádná denormalizovaná cesta.
-        $this->assertArrayNotHasKey('exchangeKey', $places);
+        // #185 D122 (naplňuje #169 D6): přirozený klíč je kód; žádná
+        // denormalizovaná cesta.
+        $this->assertSame('code', $places['exchangeKey']);
         $columns = array_column($places['columns'], 'id');
         foreach (['path', 'level', 'full_name'] as $forbidden) {
             $this->assertNotContains($forbidden, $columns, $forbidden);
@@ -82,8 +83,10 @@ class PlacesModuleTest extends TestCase
             }
         }
 
+        // Druh místa klíč nemá — hledá se jen seedový druh podle systémového kódu.
         $kinds = self::table('base_places_kinds');
         $this->assertArrayNotHasKey('exchangeKey', $kinds);
+        $this->assertSame(['system_code'], $kinds['exchangeLookupColumns']);
         $unique = array_filter($kinds['indexes'], static fn (array $i): bool => $i['type'] === 'unique');
         $this->assertSame([['column' => 'system_code']], array_values($unique)[0]['columns']);
     }

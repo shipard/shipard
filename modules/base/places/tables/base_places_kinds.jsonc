@@ -11,6 +11,11 @@
 
     "displayPattern": "{name}",
 
+    // Hledání jmenovanou referencí `"@system_code:room"` (#185 D122) — tak
+    // na druh odkazuje převod míst. Přirozený klíč druh nemá: uživatelský
+    // druh systémový kód nenese a zdroj převodu druhy neplní.
+    "exchangeLookupColumns": ["system_code"],
+
     // Přechody stavu jdou přes PlaceKindDocument — jinak by tlačítko Smazat
     // minulo kontrolu, že druh nepoužívá žádné místo (D18).
     "stateTransitionsRunDocumentHooks": true,

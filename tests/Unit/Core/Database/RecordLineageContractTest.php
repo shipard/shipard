@@ -22,6 +22,7 @@ class RecordLineageContractTest extends TestCase
         'base_persons_addresses',
         'base_persons_bank_accounts',
         'base_persons_persons',
+        'base_places_places',
         'docs_core_heads',
         'docs_core_number_series',
         'economy_accounting_accounts',

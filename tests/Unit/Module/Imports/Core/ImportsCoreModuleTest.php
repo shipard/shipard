@@ -15,8 +15,11 @@ use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Module\ModuleProvisioner;
 use Shipard\Core\Module\ModuleResolver;
+use Shipard\Core\Module\ModuleUiExtension;
+use Shipard\Core\Module\ModuleUiExtensions;
 use Shipard\Core\Status\StatusItemProvider;
 use Shipard\Core\Utils\JsoncParser;
+use Shipard\Module\Facility\Buildings\PlaceContractsDetailExtension;
 use Shipard\Module\Imports\Core\Addon\ActiveSnapshotDisableCheck;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreasProvisioner;
@@ -37,6 +40,7 @@ use Shipard\Module\Imports\Core\Status\ConversionStatusProvider;
 use Shipard\Module\Imports\Core\Status\ImportJobsStatusProvider;
 use Shipard\Module\Imports\Core\Texts;
 use Shipard\Module\Imports\Core\Ui\ConversionPage;
+use Shipard\Module\Imports\Core\Ui\LineageDetailExtension;
 
 /**
  * Deklarace doplňku imports.core nad skutečnými soubory (#185 D18, D26,
@@ -67,7 +71,7 @@ class ImportsCoreModuleTest extends TestCase
 
         $this->assertSame('imports.core', $module->id);
         $this->assertSame(ModuleKind::Addon, $module->kind);
-        $this->assertSame(['core.system', 'core.exchange', 'economy.codebooks'], $module->dependencies);
+        $this->assertSame(['core.system', 'core.exchange', 'economy.codebooks', 'base.places'], $module->dependencies);
 
         $ids = [];
         foreach ($module->tables as $table) {
@@ -179,6 +183,22 @@ class ImportsCoreModuleTest extends TestCase
                 $this->assertTrue($column['nullable'], $column['id']);
             }
         }
+    }
+
+    public function testPlacesShowTheirLineageNextToTheTabOfTheBuildingsAddon(): void
+    {
+        // #185 D122: místo nese původ záznamu a jeho detail má rozšíření dvou
+        // doplňků — smlouvy (Budovy) a původ (převod). Obě musí být vidět.
+        $modules = [
+            ModuleDefinition::fromArray(JsoncParser::parseFile(self::MODULES . '/facility/buildings/module.jsonc')),
+            ModuleDefinition::fromArray(self::module()),
+        ];
+        $classes = array_map(
+            static fn (ModuleUiExtension $extension): string => $extension->class,
+            ModuleUiExtensions::fromModules($modules)->for(ModuleUiExtensions::DETAIL, 'base_places_places'),
+        );
+
+        $this->assertSame([PlaceContractsDetailExtension::class, LineageDetailExtension::class], $classes);
     }
 
     public function testCommandsAndDisableCheckAreDeclared(): void

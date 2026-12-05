@@ -3,18 +3,24 @@
     // dědí z druhu. Nadřazené místo musí mít nižší úroveň typu (D3), cyklus
     // se hlídá vždy — obojí PlaceDocument.
     //
+    // Přirozený klíč je `code` (#185 D122, naplňuje #169 D6) — **bez
+    // unikátního indexu**: kód je jedinečný jen mezi sourozenci (místnost
+    // 101 je v každé budově), hlídá ho dokument. Reference na kód, který
+    // nese víc živých míst, je `reference_ambiguous`. Převod bere kód jako
+    // klíč celé tabulky — konektor proto dodává kódy jedinečné v celé mapě.
+    //
     // Záměrně tu NENÍ:
-    //   - unikátní index na `code` — kód je jedinečný jen mezi sourozenci
-    //     (místnost 101 je v každé budově), hlídá ho dokument
+    //   - unikátní index na `code` (viz výše)
     //   - sloupec s cestou, úrovní ani plným názvem — cestu počítá PlaceTree
     //     při čtení (D6)
-    //   - `exchangeKey` — přirozený klíč až s prvním konzumentem (D6)
     "tableId": 467,
     "name": "Places",
     "name:cs": "Místa",
     "name:en": "Places",
 
     "displayPattern": "{name}",
+
+    "exchangeKey": "code",
 
     // Přechody stavu jdou přes PlaceDocument — jinak by tlačítka Smazat
     // a Ukončit platnost minula kontrolu podřízených míst (D7).
@@ -32,6 +38,12 @@
             "name": "Address",
             "name:cs": "Adresa",
             "name:en": "Address"
+        },
+        {
+            "id": "lineage",
+            "name": "Lineage",
+            "name:cs": "Původ záznamu",
+            "name:en": "Lineage"
         }
     ],
 
@@ -198,6 +210,32 @@
             "group": "address"
         },
 
+        // --- lineage (původ záznamu, #185 D70, D122) ---
+
+        {
+            "id": "source_kind",
+            "name": "Source kind",
+            "name:cs": "Druh zdroje",
+            "name:en": "Source kind",
+            "type": "enumString",
+            "length": 40,
+            "cfgItem": "core.system.sourceKinds",
+            "nullable": true,
+            "system": true,
+            "group": "lineage"
+        },
+        {
+            "id": "source_ref",
+            "name": "Source reference",
+            "name:cs": "Identifikátor ve zdroji",
+            "name:en": "Source reference",
+            "type": "varchar",
+            "length": 60,
+            "nullable": true,
+            "system": true,
+            "group": "lineage"
+        },
+
         // --- doc state (systémové) ---
 
         {
@@ -234,6 +272,14 @@
             "columns": [
                 {"column": "parent"},
                 {"column": "order_pos", "order": "ASC"}
+            ]
+        },
+        {
+            "id": "idx_source",
+            "type": "index",
+            "columns": [
+                {"column": "source_kind"},
+                {"column": "source_ref"}
             ]
         },
         {
