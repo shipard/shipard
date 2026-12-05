@@ -189,7 +189,11 @@ final class ConvertTelling
         }
         $area = $reference->area === null ? null : $plan->area($reference->area);
         $params = ['key' => (string) $value->key, 'map' => $area?->name ?? (string) $value->map];
+        // Důvody stromu (D123) jmenují nadřazenou položku jejím popiskem.
+        $parent = ['parent' => (string) ($reference->label ?? '') ?: (string) $value->key];
         return match ($reference->reason) {
+            UnresolvedReference::PARENT_NOT_CREATED => Texts::t($config, 'unresolved.parentNotCreated', 'the parent record {parent} will not be created in this conversion', $parent),
+            UnresolvedReference::CYCLE => Texts::t($config, 'unresolved.cycle', 'the parent record {parent} leads back to this record — the tree has a cycle', $parent),
             UnresolvedReference::NOT_IN_SNAPSHOT => Texts::t($config, 'unresolved.notInSnapshot', '{key} of the map {map} is no longer in the snapshot', $params),
             UnresolvedReference::UNDECIDED => Texts::t($config, 'unresolved.undecided', '{key} waits for a decision in the map {map}', $params),
             UnresolvedReference::NOT_CONVERTED => Texts::t($config, 'unresolved.notConverted', '{key} is not converted according to the map {map}', $params),

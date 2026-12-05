@@ -45,6 +45,11 @@ final readonly class AreaDiffItem
      *        Převést teprve založí
      * @param list<UnresolvedReference> $unresolved odkazy, které nejdou
      *        vyřešit — u skupin `Unresolved` a `ChildUnresolved`
+     * @param int|PendingReference|null $treeParent oblast se stromem (D123):
+     *        nadřazený řádek položky — chtěný (id, nebo čekající odkaz na
+     *        položku, která se teprve založí), u archivace uložený. Podle
+     *        něj se řadí zápis ({@see TreeOrder}); `null` = kořen nebo
+     *        oblast bez stromu
      */
     public function __construct(
         public AreaDiffGroup $group,
@@ -60,6 +65,7 @@ final readonly class AreaDiffItem
         public ?string $childKey = null,
         public ?int $parentId = null,
         public array $unresolved = [],
+        public int|PendingReference|null $treeParent = null,
     ) {
     }
 }

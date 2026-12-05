@@ -93,6 +93,7 @@ final readonly class ConversionPlan
                     references: self::references($area['references'] ?? [], $areaId),
                     format: self::format($area['format'] ?? null, $areaId),
                     skipWhenNotConverted: self::references($area['skipWhenNotConverted'] ?? [], $areaId, 'skipWhenNotConverted'),
+                    treeColumn: self::treeColumn($area['treeColumn'] ?? null, $areaId),
                 );
             }
             $steps[] = new PlanStep(
@@ -373,6 +374,18 @@ final readonly class ConversionPlan
         }
         if (!is_string($value) || $value === '') {
             throw new \InvalidArgumentException("Conversion plan: format of the area '{$areaId}' must be a non-empty string");
+        }
+        return $value;
+    }
+
+    /** @throws \InvalidArgumentException `treeColumn` není text */
+    private static function treeColumn(mixed $value, string $areaId): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        if (!is_string($value) || $value === '') {
+            throw new \InvalidArgumentException("Conversion plan: treeColumn of the area '{$areaId}' must be a non-empty string");
         }
         return $value;
     }

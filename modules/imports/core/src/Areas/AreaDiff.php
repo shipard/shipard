@@ -33,6 +33,21 @@ use Shipard\Module\Imports\Core\Maps\PendingEntries;
  * (`source_ref` = klíč závislého řádku). Řádek, který zdroj už nedodává,
  * a schválené „založit“, které konektor zablokoval, jsou nálezy: Převést je
  * nevyřeší a plán s nimi není vyrovnaný.
+ *
+ * **Oblast se stromem** (D123): sloupec stromu smí nést čekající odkaz
+ * ({@see PendingReference}) na položku vlastní mapy, která se teprve
+ * založí. Po spočítání skupin se čekající odkazy dořeší — opakovaně, dokud
+ * se něco mění, takže nález projde celým podstromem:
+ *
+ * | Nadřazená položka | Podřízená položka |
+ * |---|---|
+ * | `create` | čeká dál; id dosadí až zápis. U řádku, který v cíli je, je čekající odkaz vždy změna |
+ * | `restore` (i `update` / `unchanged`) | id řádku nadřazené položky — dál běžná hodnota |
+ * | `unresolved`, `blocked`, `conflict` | `unresolved` s důvodem `parentNotCreated` |
+ * | řetěz se vrací do sebe (i položka sama sobě) | `unresolved` s důvodem `cycle` |
+ *
+ * Nevyřešená položka se nezapisuje a její závislé řádky také ne; řádek,
+ * který už v cíli je, zůstává, jak je (D103).
  */
 final readonly class AreaDiff
 {
@@ -66,6 +81,8 @@ final readonly class AreaDiff
      *        ({@see ValueReferences}) — podle klíče položky; závislé řádky
      *        podle tabulky a klíče řádku. Položka ani závislý řádek
      *        s nevyřešeným odkazem se nezapisují (D103).
+     * @param string|null $treeColumn sloupec stromu oblasti (D123); řádky
+     *        cíle ho pak musí nést
      */
     public static function compute(
         array $entries,
@@ -77,6 +94,7 @@ final readonly class AreaDiff
         array $children = [],
         array $childRows = [],
         array $unresolved = [],
+        ?string $treeColumn = null,
     ): self {
         $childIndex = self::childIndex($children, $childRows, $lineageKind);
         $archived = static fn (array $row): bool => $stateColumn !== null
@@ -108,6 +126,8 @@ final readonly class AreaDiff
         }
 
         $items = [];
+        // Položky se schváleným „založit“: klíč položky → řádek oblasti a pod ním závislé řádky.
+        $chunks = [];
         $wanted = [];
         $known = [];
         $creating = [];
@@ -135,21 +155,21 @@ final readonly class AreaDiff
             if ($blocked !== '') {
                 // Konektor říká, že hodnotu založit nejde — řádek, který už
                 // v cíli je, zůstává, jak je.
-                $items[] = new AreaDiffItem(
+                $chunks[$sourceKey] = [new AreaDiffItem(
                     AreaDiffGroup::Blocked,
                     $sourceKey,
                     $label,
                     $entryId,
                     $row === null ? null : (int) $row['id'],
                     reason: $blocked,
-                );
+                )];
                 continue;
             }
             $open = $unresolved[$sourceKey] ?? [];
             if (($open['values'] ?? []) !== []) {
                 // Odkaz bez záznamu v cíli: řádek se nezakládá a ten, který
                 // už v cíli je, zůstává, jak je — ani jeho závislé řádky.
-                $items[] = new AreaDiffItem(
+                $chunks[$sourceKey] = [new AreaDiffItem(
                     AreaDiffGroup::Unresolved,
                     $sourceKey,
                     $label,
@@ -157,19 +177,19 @@ final readonly class AreaDiff
                     $row === null ? null : (int) $row['id'],
                     $key === '' ? null : $key,
                     unresolved: array_values($open['values']),
-                );
+                )];
                 continue;
             }
             $openChildren = is_array($open['children'] ?? null) ? $open['children'] : [];
             if ($key === '') {
-                $items[] = new AreaDiffItem(
+                $chunks[$sourceKey] = [new AreaDiffItem(
                     AreaDiffGroup::Conflict,
                     $sourceKey,
                     $label,
                     $entryId,
                     $row === null ? null : (int) $row['id'],
                     reason: AreaDiffItem::REASON_NO_VALUES,
-                );
+                )];
                 continue;
             }
 
@@ -177,7 +197,7 @@ final readonly class AreaDiff
                 $taken = $byKey[$key][0] ?? null;
                 // Klíč drží cizí řádek, nebo ho v tomtéž běhu zakládá jiná položka.
                 if ($taken !== null || isset($creating[$key])) {
-                    $items[] = new AreaDiffItem(
+                    $chunks[$sourceKey] = [new AreaDiffItem(
                         AreaDiffGroup::Conflict,
                         $sourceKey,
                         $label,
@@ -186,19 +206,21 @@ final readonly class AreaDiff
                         $key,
                         reason: AreaDiffItem::REASON_KEY_TAKEN,
                         targetState: $taken === null ? null : $state($taken),
-                    );
+                    )];
                     continue;
                 }
                 $creating[$key] = true;
-                $items[] = new AreaDiffItem(AreaDiffGroup::Create, $sourceKey, $label, $entryId, null, $key, $values);
-                array_push($items, ...self::childItems($entry, $sourceKey, $label, $entryId, null, $key, $children, $childIndex, $openChildren));
+                $chunks[$sourceKey] = [
+                    self::rowItem($entry, null, $values, $keyColumn, $treeColumn, $archived, $state),
+                    ...self::childItems($entry, $sourceKey, $label, $entryId, null, $key, $children, $childIndex, $openChildren),
+                ];
                 continue;
             }
 
             $targetId = (int) $row['id'];
             if (self::keyOf($row[$keyColumn] ?? null) !== $key) {
                 // Přirozený klíč převodník nikdy nepřepisuje.
-                $items[] = new AreaDiffItem(
+                $chunks[$sourceKey] = [new AreaDiffItem(
                     AreaDiffGroup::Conflict,
                     $sourceKey,
                     $label,
@@ -207,18 +229,20 @@ final readonly class AreaDiff
                     $key,
                     reason: AreaDiffItem::REASON_KEY_CHANGED,
                     targetState: $state($row),
-                );
+                )];
                 continue;
             }
 
-            $changes = self::changes($values, $row, $keyColumn);
-            $group = match (true) {
-                $archived($row) => AreaDiffGroup::Restore,
-                $changes !== [] => AreaDiffGroup::Update,
-                default => AreaDiffGroup::Unchanged,
-            };
-            $items[] = new AreaDiffItem($group, $sourceKey, $label, $entryId, $targetId, $key, $changes, targetState: $state($row));
-            array_push($items, ...self::childItems($entry, $sourceKey, $label, $entryId, $targetId, $key, $children, $childIndex, $openChildren));
+            $chunks[$sourceKey] = [
+                self::rowItem($entry, $row, $values, $keyColumn, $treeColumn, $archived, $state),
+                ...self::childItems($entry, $sourceKey, $label, $entryId, $targetId, $key, $children, $childIndex, $openChildren),
+            ];
+        }
+        if ($treeColumn !== null) {
+            $chunks = self::settleTree($chunks, $known, $owned, $keyColumn, $treeColumn, $archived, $state);
+        }
+        foreach ($chunks as $chunk) {
+            array_push($items, ...$chunk);
         }
 
         // Řádky převodníku, které už rozhodnutí nechce.
@@ -236,10 +260,158 @@ final readonly class AreaDiff
                 (int) $row['id'],
                 $key,
                 targetState: $state($row),
+                // Archivace jde od listů — rozhoduje uložený nadřazený řádek.
+                treeParent: self::treeParent($treeColumn, [], $row),
             );
         }
 
         return new self($items);
+    }
+
+    /**
+     * Řádek oblasti položky se schváleným „založit“, kterému nic nebrání:
+     * bez řádku v cíli „založit“, jinak obnovit / aktualizovat / beze změny.
+     *
+     * @param array<string, mixed> $entry
+     * @param array<string, mixed>|null $row řádek cíle s původem položky
+     * @param array<string, mixed> $values hodnoty konektoru (s vyřešenými odkazy)
+     * @param \Closure(array<string, mixed>): bool $archived
+     * @param \Closure(array<string, mixed>): ?int $state
+     */
+    private static function rowItem(
+        array $entry,
+        ?array $row,
+        array $values,
+        string $keyColumn,
+        ?string $treeColumn,
+        \Closure $archived,
+        \Closure $state,
+    ): AreaDiffItem {
+        $sourceKey = (string) $entry['source_key'];
+        $label = (string) ($entry['source_label'] ?? '') ?: $sourceKey;
+        $entryId = isset($entry['id']) ? (int) $entry['id'] : null;
+        $key = self::keyOf($values[$keyColumn] ?? null);
+        $treeParent = self::treeParent($treeColumn, $values, $row);
+        if ($row === null) {
+            return new AreaDiffItem(AreaDiffGroup::Create, $sourceKey, $label, $entryId, null, $key, $values, treeParent: $treeParent);
+        }
+        $changes = self::changes($values, $row, $keyColumn);
+        $group = match (true) {
+            $archived($row) => AreaDiffGroup::Restore,
+            $changes !== [] => AreaDiffGroup::Update,
+            default => AreaDiffGroup::Unchanged,
+        };
+        return new AreaDiffItem($group, $sourceKey, $label, $entryId, (int) $row['id'], $key, $changes, targetState: $state($row), treeParent: $treeParent);
+    }
+
+    /**
+     * Nadřazený řádek položky ve stromu: chtěný podle hodnot konektoru,
+     * bez hodnoty ten uložený.
+     *
+     * @param array<string, mixed> $values
+     * @param array<string, mixed>|null $row
+     */
+    private static function treeParent(?string $treeColumn, array $values, ?array $row): int|PendingReference|null
+    {
+        if ($treeColumn === null) {
+            return null;
+        }
+        $value = array_key_exists($treeColumn, $values) ? $values[$treeColumn] : ($row[$treeColumn] ?? null);
+        if ($value instanceof PendingReference) {
+            return $value;
+        }
+        return is_numeric($value) && (int) $value > 0 ? (int) $value : null;
+    }
+
+    /**
+     * Dořešení čekajících odkazů oblasti se stromem (D123) — tabulka
+     * v hlavičce třídy. Položka se rozhodne, až když je rozhodnutá její
+     * nadřazená; co po ustálení zbude, čeká na sebe navzájem: položka na
+     * cyklu je `cycle`, položka pod ním `parentNotCreated`.
+     *
+     * @param array<array-key, list<AreaDiffItem>> $chunks klíč položky → řádek oblasti a závislé řádky
+     * @param array<array-key, array<string, mixed>> $known položky mapy podle klíče
+     * @param array<array-key, array<string, mixed>> $owned řádky cíle podle klíče položky
+     * @param \Closure(array<string, mixed>): bool $archived
+     * @param \Closure(array<string, mixed>): ?int $state
+     * @return array<array-key, list<AreaDiffItem>>
+     */
+    private static function settleTree(
+        array $chunks,
+        array $known,
+        array $owned,
+        string $keyColumn,
+        string $treeColumn,
+        \Closure $archived,
+        \Closure $state,
+    ): array {
+        $waiting = [];
+        foreach ($chunks as $sourceKey => $chunk) {
+            if ($chunk[0]->treeParent instanceof PendingReference) {
+                $waiting[$sourceKey] = $chunk[0]->treeParent;
+            }
+        }
+        $refuse = static function (AreaDiffItem $item, PendingReference $pending, string $reason) use ($treeColumn): array {
+            // Závislé řádky se s nevyřešenou položkou nezapisují — jdou pryč s ní.
+            return [new AreaDiffItem(
+                AreaDiffGroup::Unresolved,
+                $item->sourceKey,
+                $item->label,
+                $item->entryId,
+                $item->targetId,
+                $item->key,
+                unresolved: [new UnresolvedReference(
+                    $treeColumn,
+                    $pending->reference,
+                    $reason,
+                    $pending->table,
+                    area: $pending->area,
+                    label: $pending->label,
+                )],
+            )];
+        };
+
+        do {
+            $settled = false;
+            foreach ($waiting as $sourceKey => $pending) {
+                if (isset($waiting[$pending->key])) {
+                    // Nadřazená položka sama čeká na rozhodnutí.
+                    continue;
+                }
+                $parent = $chunks[$pending->key][0] ?? null;
+                if ($parent?->group === AreaDiffGroup::Create) {
+                    // Čeká dál — id dosadí zápis, až nadřazený záznam založí.
+                } elseif ($parent?->targetId !== null
+                    && in_array($parent->group, [AreaDiffGroup::Restore, AreaDiffGroup::Update, AreaDiffGroup::Unchanged], true)
+                ) {
+                    // Nadřazený řádek v cíli je (obnovuje se) — odkaz je běžná hodnota.
+                    $entry = $known[$sourceKey];
+                    $values = is_array($entry['create_values'] ?? null) ? $entry['create_values'] : [];
+                    $values[$treeColumn] = $parent->targetId;
+                    $chunks[$sourceKey][0] = self::rowItem($entry, $owned[$sourceKey] ?? null, $values, $keyColumn, $treeColumn, $archived, $state);
+                } else {
+                    $chunks[$sourceKey] = $refuse($chunks[$sourceKey][0], $pending, UnresolvedReference::PARENT_NOT_CREATED);
+                }
+                unset($waiting[$sourceKey]);
+                $settled = true;
+            }
+        } while ($settled && $waiting !== []);
+
+        // Zbytek čeká sám na sebe: řetěz, který se k položce vrátí, je cyklus.
+        foreach ($waiting as $sourceKey => $pending) {
+            $at = $pending->key;
+            $seen = [];
+            while ((string) $at !== (string) $sourceKey && isset($waiting[$at]) && !isset($seen[$at])) {
+                $seen[$at] = true;
+                $at = $waiting[$at]->key;
+            }
+            $chunks[$sourceKey] = $refuse(
+                $chunks[$sourceKey][0],
+                $pending,
+                (string) $at === (string) $sourceKey ? UnresolvedReference::CYCLE : UnresolvedReference::PARENT_NOT_CREATED,
+            );
+        }
+        return $chunks;
     }
 
     /** @return list<AreaDiffItem> */
@@ -451,7 +623,8 @@ final readonly class AreaDiff
             if ($column === $keyColumn || $column === 'id' || !array_key_exists($column, $row)) {
                 continue;
             }
-            if (!self::same($value, $row[$column])) {
+            // Čekající odkaz (D123) je vždy změna — id nadřazeného řádku ještě není.
+            if ($value instanceof PendingReference || !self::same($value, $row[$column])) {
                 $changes[$column] = $value;
             }
         }

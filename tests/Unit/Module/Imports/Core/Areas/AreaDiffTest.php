@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use Shipard\Module\Imports\Core\Areas\AreaDiff;
 use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Areas\AreaDiffItem;
+use Shipard\Module\Imports\Core\Areas\PendingReference;
 use Shipard\Module\Imports\Core\Areas\PlanChild;
 use Shipard\Module\Imports\Core\Areas\UnresolvedReference;
 use Shipard\Module\Imports\Core\Connector\ValueReference;
@@ -560,5 +561,212 @@ class AreaDiffTest extends TestCase
                 'code',
             ),
         );
+    }
+
+    // ── Oblast se stromem (#185 D123) ───────────────────────────────────────
+
+    /** Čekající odkaz sloupce stromu na položku vlastní mapy, která se teprve založí. */
+    private static function pending(string $key): PendingReference
+    {
+        return new PendingReference(ValueReference::parse(['map' => 'places', 'key' => $key]), $key, "Label {$key}", 'places', 'places');
+    }
+
+    /** @return array<string, mixed> položka stromu se schváleným „založit“ */
+    private function node(string $key, int|PendingReference|null $parent = null, string $name = ''): array
+    {
+        return $this->entry($key, ['code' => $key, 'name' => $name === '' ? "Name {$key}" : $name, 'parent' => $parent]);
+    }
+
+    /** @return array<string, mixed> řádek stromu v cíli s původem položky */
+    private function nodeRow(int $id, string $key, ?int $parent = null, int $state = 40): array
+    {
+        return $this->row($id, $key, $key, state: $state) + ['parent' => $parent];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $entries
+     * @param list<array<string, mixed>> $rows
+     * @param array<string, array{values?: list<UnresolvedReference>}> $unresolved
+     */
+    private function tree(array $entries, array $rows = [], array $unresolved = []): AreaDiff
+    {
+        return AreaDiff::compute($entries, $rows, self::KIND, 'code', 'docState', [70, 90], unresolved: $unresolved, treeColumn: 'parent');
+    }
+
+    /** @return array<string, array{0: string, 1: string}> klíč položky → [důvod, popisek nadřazené] */
+    private static function treeFindings(AreaDiff $diff): array
+    {
+        $findings = [];
+        foreach ($diff->items(AreaDiffGroup::Unresolved) as $item) {
+            $findings[$item->sourceKey] = [$item->unresolved[0]->reason, (string) $item->unresolved[0]->label];
+        }
+        return $findings;
+    }
+
+    public function testChildOfARecordBeingCreatedKeepsWaitingForItsId(): void
+    {
+        $diff = $this->tree([$this->node('B'), $this->node('B1', self::pending('B')), $this->node('B1a', self::pending('B1'))]);
+
+        $this->assertSame(['create' => ['B', 'B1', 'B1a']], self::keys($diff));
+        [$root, $floor, $room] = $diff->items(AreaDiffGroup::Create);
+        $this->assertNull($root->treeParent);
+        $this->assertNull($root->values['parent']);
+        $this->assertInstanceOf(PendingReference::class, $floor->values['parent']);
+        $this->assertSame('B', $floor->treeParent?->key);
+        $this->assertSame('B1', $room->treeParent?->key);
+        $this->assertFalse($diff->isSettled());
+    }
+
+    public function testChildOfARestoredRecordGetsItsId(): void
+    {
+        $diff = $this->tree(
+            [
+                $this->node('B'),
+                $this->node('new', self::pending('B')),
+                $this->node('same', self::pending('B')),
+                $this->node('moved', self::pending('B'), 'Renamed'),
+                $this->node('alsoArchived', self::pending('B')),
+            ],
+            [
+                $this->nodeRow(5, 'B', state: 70),
+                $this->nodeRow(6, 'same', 5),
+                $this->nodeRow(7, 'moved', 9),
+                $this->nodeRow(8, 'alsoArchived', 5, 90),
+            ],
+        );
+
+        $this->assertSame(
+            ['create' => ['new'], 'update' => ['moved'], 'restore' => ['B', 'alsoArchived'], 'unchanged' => ['same']],
+            self::keys($diff),
+        );
+        // Čekající odkaz je pryč — id obnovovaného řádku je běžná hodnota.
+        $this->assertSame(5, $diff->items(AreaDiffGroup::Create)[0]->values['parent']);
+        $this->assertSame(5, $diff->items(AreaDiffGroup::Create)[0]->treeParent);
+        $this->assertSame(['name' => 'Renamed', 'parent' => 5], $diff->items(AreaDiffGroup::Update)[0]->values);
+        $this->assertSame([], $diff->items(AreaDiffGroup::Restore)[1]->values);
+        $this->assertSame(5, $diff->items(AreaDiffGroup::Unchanged)[0]->treeParent);
+        $this->assertSame([], self::treeFindings($diff));
+    }
+
+    public function testExistingRowMovedUnderARecordBeingCreatedIsAnUpdate(): void
+    {
+        $diff = $this->tree(
+            [$this->node('B'), $this->node('live', self::pending('B')), $this->node('archived', self::pending('B'))],
+            [$this->nodeRow(6, 'live'), $this->nodeRow(7, 'archived', state: 70)],
+        );
+
+        $this->assertSame(['create' => ['B'], 'update' => ['live'], 'restore' => ['archived']], self::keys($diff));
+        // Čekající odkaz je vždy změna — a jen ta.
+        $update = $diff->items(AreaDiffGroup::Update)[0];
+        $this->assertSame(['parent'], array_keys($update->values));
+        $this->assertSame('B', $update->treeParent?->key);
+        $this->assertSame('B', $diff->items(AreaDiffGroup::Restore)[0]->values['parent']->key);
+    }
+
+    public function testParentThatWillNotBeCreatedTakesItsWholeSubtree(): void
+    {
+        $account = static fn (string $key): array => ['values' => [self::open('kind', $key)]];
+        $diff = $this->tree(
+            [
+                ['create_blocked' => 'No.'] + $this->node('blocked'),
+                $this->node('open'),
+                $this->node('taken'),
+                $this->node('ok'),
+                $this->node('b1', self::pending('blocked')),
+                $this->node('b2', self::pending('b1')),
+                $this->node('b3', self::pending('b2')),
+                $this->node('o1', self::pending('open')),
+                $this->node('t1', self::pending('taken')),
+                $this->node('ok1', self::pending('ok')),
+            ],
+            [
+                // Klíč `taken` drží řádek lidí; `o1` v cíli už je a zůstává, jak je.
+                $this->row(1, 'taken') + ['parent' => null],
+                $this->nodeRow(2, 'o1', 9),
+            ],
+            ['open' => $account('x')],
+        );
+
+        $this->assertSame([
+            'create' => ['ok', 'ok1'],
+            'conflict' => ['taken'],
+            'blocked' => ['blocked'],
+            'unresolved' => ['open', 'b1', 'b2', 'b3', 'o1', 't1'],
+        ], self::keys($diff));
+        $this->assertSame([
+            'open' => [UnresolvedReference::NOT_CONVERTED, ''],
+            'b1' => [UnresolvedReference::PARENT_NOT_CREATED, 'Label blocked'],
+            'b2' => [UnresolvedReference::PARENT_NOT_CREATED, 'Label b1'],
+            'b3' => [UnresolvedReference::PARENT_NOT_CREATED, 'Label b2'],
+            'o1' => [UnresolvedReference::PARENT_NOT_CREATED, 'Label open'],
+            't1' => [UnresolvedReference::PARENT_NOT_CREATED, 'Label taken'],
+        ], self::treeFindings($diff));
+
+        $kept = $diff->items(AreaDiffGroup::Unresolved)[4];
+        $this->assertSame(['o1', 2, 'o1', 'parent'], [$kept->sourceKey, $kept->targetId, $kept->key, $kept->unresolved[0]->column]);
+        $this->assertSame(0, $diff->count(AreaDiffGroup::Archive), 'řádek nevyřešené položky se nearchivuje');
+    }
+
+    public function testChildRowsOfAnUnresolvedTreeItemAreNotWritten(): void
+    {
+        $months = static fn (array $entry, string $key): array => $entry + ['create_children' => [self::MONTHS => [self::month($key, '2024-01-01', '2024-01-31')]]];
+        $diff = AreaDiff::compute(
+            [
+                ['create_blocked' => 'No.'] + $this->node('blocked'),
+                $months($this->node('child', self::pending('blocked')), 'child/1'),
+                $months($this->node('ok'), 'ok/1'),
+            ],
+            [],
+            self::KIND,
+            'code',
+            'docState',
+            [70, 90],
+            [new PlanChild(self::MONTHS, 'fiscal_year')],
+            treeColumn: 'parent',
+        );
+
+        $this->assertSame(
+            ['create' => ['ok'], 'childCreate' => ['ok'], 'blocked' => ['blocked'], 'unresolved' => ['child']],
+            self::keys($diff),
+        );
+    }
+
+    public function testChainThatReturnsToItselfIsACycle(): void
+    {
+        $diff = $this->tree([
+            $this->node('A', self::pending('B')),
+            $this->node('B', self::pending('A')),
+            $this->node('self', self::pending('self')),
+            $this->node('tail', self::pending('A')),
+            $this->node('tail2', self::pending('tail')),
+            $this->node('ok'),
+        ]);
+
+        $this->assertSame(['create' => ['ok'], 'unresolved' => ['A', 'B', 'self', 'tail', 'tail2']], self::keys($diff));
+        $this->assertSame([
+            'A' => [UnresolvedReference::CYCLE, 'Label B'],
+            'B' => [UnresolvedReference::CYCLE, 'Label A'],
+            'self' => [UnresolvedReference::CYCLE, 'Label self'],
+            // Položka pod cyklem na něm není — její nadřazená jen nevznikne.
+            'tail' => [UnresolvedReference::PARENT_NOT_CREATED, 'Label A'],
+            'tail2' => [UnresolvedReference::PARENT_NOT_CREATED, 'Label tail'],
+        ], self::treeFindings($diff));
+    }
+
+    public function testArchivedRowRemembersItsStoredParent(): void
+    {
+        $diff = $this->tree(
+            [$this->node('B', null) , $this->entry('gone', action: 'skip'), $this->entry('gone1', action: 'skip')],
+            [$this->nodeRow(1, 'B'), $this->nodeRow(2, 'gone', 1), $this->nodeRow(3, 'gone1', 2)],
+        );
+
+        $this->assertSame(['archive' => ['gone', 'gone1'], 'unchanged' => ['B']], self::keys($diff));
+        $this->assertSame([1, 2], array_map(static fn (AreaDiffItem $item): mixed => $item->treeParent, $diff->items(AreaDiffGroup::Archive)));
+    }
+
+    public function testAreaWithoutATreeIgnoresTheTreeParent(): void
+    {
+        $diff = $this->diff([$this->entry('A')], [$this->row(1, 'A', 'A') + ['parent' => 5]]);
+        $this->assertNull($diff->items(AreaDiffGroup::Unchanged)[0]->treeParent);
     }
 }

@@ -434,6 +434,106 @@ class ConversionPlanTest extends TestCase
         );
     }
 
+    // ── Oblast se stromem (#185 D123) ───────────────────────────────────────
+
+    public function testTreeColumnIsReadAndSurvivesTheModuleFilter(): void
+    {
+        $plan = ConversionPlan::fromArray(['steps' => [
+            self::step('places', [], [
+                self::area('kinds', 'base_places_kinds', ['fromSource' => false, 'requiresModules' => ['economy.codebooks']]),
+                self::area('other', extra: ['requiresModules' => ['economy.accounting']]),
+                self::area('places', 'base_places_places', ['treeColumn' => 'parent', 'references' => ['kinds', 'other']]),
+            ], 10),
+        ]]);
+
+        $this->assertSame('parent', $plan->area('places')?->treeColumn);
+        $this->assertNull($plan->area('kinds')?->treeColumn);
+        $this->assertSame([], ConversionPlanRules::violations($plan, self::tables()));
+
+        // Filtr modulů staví oblast znovu (užší `references`) — sloupec stromu s ní zůstává.
+        $visible = $plan->visibleFor(['economy.codebooks']);
+        $this->assertSame(['kinds'], $visible->area('places')?->references);
+        $this->assertSame('parent', $visible->area('places')?->treeColumn);
+
+        foreach ([7, '', ['parent']] as $invalid) {
+            try {
+                ConversionPlan::fromArray(['steps' => [self::step('places', [], [self::area('places', 'base_places_places', ['treeColumn' => $invalid])])]]);
+                $this->fail('treeColumn must be a non-empty string');
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString("treeColumn of the area 'places' must be a non-empty string", $e->getMessage());
+            }
+        }
+    }
+
+    public function testTreeColumnIsANullableReferenceToTheTableOfTheArea(): void
+    {
+        $column = static fn (string $id, ?string $reference, bool $nullable = true): array => ['id' => $id, 'name' => $id, 'type' => 'int', 'nullable' => $nullable]
+            + ($reference === null ? [] : ['reference' => $reference]);
+        $table = static fn (string $key): TableDefinition => TableDefinition::fromArray([
+            'tableId' => 1,
+            'name' => 'Tree',
+            'exchangeKey' => $key,
+            'columns' => [
+                ['id' => 'id', 'name' => 'ID', 'type' => 'int', 'autoIncrement' => true, 'primaryKey' => true],
+                ['id' => 'code', 'name' => 'Code', 'type' => 'varchar', 'length' => 20],
+                $column('parent', 'test_tree'),
+                $column('owner', 'test_tree', false),
+                $column('kind', 'test_kinds'),
+                $column('level', null),
+            ],
+        ]);
+        // Jen pravidla sloupce stromu — původ záznamu pokusná tabulka nenese.
+        $violationsOf = static function (string $treeColumn, string $key = 'code') use ($table): array {
+            $plan = ConversionPlan::fromArray(['steps' => [self::step('tree', [], [self::area('tree', 'test_tree', ['treeColumn' => $treeColumn])])]]);
+            return array_values(array_filter(
+                ConversionPlanRules::violations($plan, ['test_tree' => $table($key)]),
+                static fn (string $violation): bool => str_contains($violation, 'treeColumn'),
+            ));
+        };
+        $where = "Conversion plan: treeColumn '%s' of the area 'tree'";
+
+        $this->assertSame([], $violationsOf('parent'));
+        $this->assertSame([sprintf($where, 'nope') . " is not a column of 'test_tree'"], $violationsOf('nope'));
+        $this->assertSame(
+            [sprintf($where, 'level') . ' references no table — the parent of a row is a row of the same table'],
+            $violationsOf('level'),
+        );
+        $this->assertSame(
+            [sprintf($where, 'kind') . " references 'test_kinds', not the table 'test_tree' of the area"],
+            $violationsOf('kind'),
+        );
+        $this->assertSame([sprintf($where, 'parent') . " is the natural key of 'test_tree'"], $violationsOf('parent', 'parent'));
+        $this->assertSame(
+            [sprintf($where, 'owner') . ' is not nullable — the root of a tree has no parent'],
+            $violationsOf('owner'),
+        );
+    }
+
+    public function testOnlyATableAreaFilledFromTheSourceMayBeATree(): void
+    {
+        $violation = static fn (string $id): string => "Conversion plan: area '{$id}' has treeColumn, but only a table area filled from the source may be a tree";
+        $violationsOf = static fn (array $area): array => ConversionPlanRules::structure(
+            ConversionPlan::fromArray(['steps' => [self::step('setup', [], [$area])]]),
+        );
+
+        $this->assertSame([], $violationsOf(self::area('places', 'base_places_places', ['treeColumn' => 'parent'])));
+        $this->assertContains(
+            $violation('kinds'),
+            $violationsOf(self::area('kinds', 'base_places_kinds', ['treeColumn' => 'parent', 'fromSource' => false])),
+        );
+        $this->assertContains(
+            $violation('parameters'),
+            $violationsOf(self::settings('parameters', ['economy.vatAgenda'], ['treeColumn' => 'parent'])),
+        );
+        $this->assertContains($violation('documents'), $violationsOf(self::records('documents', ['treeColumn' => 'parent'])));
+
+        // Sloupec stromu je jediný odkaz do vlastní oblasti — v `references` oblast sama sebe dál nejmenuje.
+        $this->assertSame(
+            ["Conversion plan: area 'places' references itself"],
+            $violationsOf(self::area('places', 'base_places_places', ['treeColumn' => 'parent', 'references' => ['places']])),
+        );
+    }
+
     /** @return array<string, mixed> oblast záznamů */
     private static function records(string $id, array $extra = []): array
     {

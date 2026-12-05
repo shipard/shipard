@@ -59,7 +59,8 @@ class SourceReferenceRulesTest extends TestCase
         ];
     }
 
-    private static function plan(): ConversionPlan
+    /** @param bool $tree oblast `items` je strom nad sloupcem `parent` (#185 D123) */
+    private static function plan(bool $tree = false): ConversionPlan
     {
         $area = static fn (string $id, string $table, array $extra = []): array => ['id' => $id, 'name' => $id, 'table' => $table] + $extra;
 
@@ -70,7 +71,7 @@ class SourceReferenceRulesTest extends TestCase
                 $area('items', self::ITEMS, [
                     'references' => ['accounts', 'kinds'],
                     'children' => [['table' => self::BARCODES, 'foreignKey' => 'item']],
-                ]),
+                ] + ($tree ? ['treeColumn' => 'parent'] : [])),
             ]],
         ]]);
     }
@@ -92,9 +93,9 @@ class SourceReferenceRulesTest extends TestCase
      * @param list<array{key: string, values: array<string, mixed>}> $barcodes
      * @return list<string>
      */
-    private static function violations(array $values, array $barcodes = [], bool $inPlan = true): array
+    private static function violations(array $values, array $barcodes = [], bool $inPlan = true, bool $tree = false): array
     {
-        $plan = self::plan();
+        $plan = self::plan($tree);
         $value = new SourceValue(
             'I1',
             'Item 1',
@@ -191,5 +192,47 @@ class SourceReferenceRulesTest extends TestCase
             ['key' => 'b-1', 'values' => ['code' => '859', 'unit' => ['ref' => '@ks']]],
             ['key' => 'b-2', 'values' => ['note' => ['ref' => '@x'], 'unit' => ['map' => 'units', 'key' => 'ks']]],
         ]));
+    }
+
+    /** Oblast se stromem (#185 D123): sloupec stromu smí odkazovat do vlastní oblasti. */
+    public function testTreeColumnMayReferToTheOwnArea(): void
+    {
+        $this->assertSame([], self::violations(['parent' => ['map' => 'items', 'key' => 'I0']], tree: true));
+        $this->assertSame([], self::violations(['parent' => ['ref' => '@I0']], tree: true));
+        $this->assertSame([], self::violations(['parent' => null, 'account' => ['map' => 'accounts', 'key' => '518100']], tree: true));
+
+        // Bez sloupce stromu v plánu je odkaz do vlastní mapy porušení jako dřív.
+        $this->assertSame(
+            ["Source value 'I1': column 'parent' refers to the map 'items' of the area 'items', which the area 'items' does not name in references"],
+            self::violations(['parent' => ['map' => 'items', 'key' => 'I0']]),
+        );
+    }
+
+    public function testOnlyTheTreeColumnMayReferToTheOwnArea(): void
+    {
+        // Jiný sloupec do vlastní mapy nesmí — ani když na vlastní tabulku odkazuje.
+        $tables = self::tables();
+        $plan = ConversionPlan::fromArray(['steps' => [['id' => 'items', 'order' => 10, 'areas' => [
+            ['id' => 'items', 'name' => 'items', 'table' => self::ITEMS, 'treeColumn' => 'parent', 'children' => [['table' => self::BARCODES, 'foreignKey' => 'item']]],
+        ]]]]);
+        $value = new SourceValue(
+            'I1',
+            'Item 1',
+            new SourceStats(),
+            createValues: ['code' => 'I1', 'kind' => ['map' => 'items', 'key' => 'I0']],
+            // Závislý řádek sloupec stromu nemá: odkaz na vlastní oblast je porušení.
+            createChildren: [self::BARCODES => [['key' => 'b-1', 'values' => ['item' => ['map' => 'items', 'key' => 'I0']]]]],
+        );
+
+        $this->assertSame([
+            "Source value 'I1': column 'kind' refers to the map 'items' of the area 'items', which the area 'items' does not name in references",
+            "Source value 'I1': row 'b-1' of '" . self::BARCODES . "': column 'item' refers to the map 'items' of the area 'items', which the area 'items' does not name in references",
+        ], SourceReferenceRules::violations($value, $plan->area('items'), $tables, self::maps(), $plan));
+
+        // Do cizí oblasti sloupec stromu smí jen podle `references` — jako každý jiný.
+        $this->assertSame(
+            ["Source value 'I1': column 'parent' refers to the map 'units' of the area 'units', which the area 'items' does not name in references"],
+            self::violations(['parent' => ['map' => 'units', 'key' => 'ks']], tree: true),
+        );
     }
 }

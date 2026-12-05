@@ -63,7 +63,13 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
  *   v seznamu nejvýš jednou; odkazovaná oblast
  *   je v kroku, na kterém krok oblasti stojí (`requires`, i tranzitivně),
  *   nebo dřív ve stejném kroku — pořadí oblastí v kroku je pořadí Převést
- *   vše. Oblast `settings` na nic neodkazuje.
+ *   vše. Oblast `settings` na nic neodkazuje,
+ * - oblast se stromem (`treeColumn`, D123): jen oblast s tabulkou plněná
+ *   ze zdroje (ne `settings`, ne `records`, ne `fromSource: false`);
+ *   sloupec v tabulce oblasti existuje, má `reference` na **tutéž**
+ *   tabulku, není přirozeným klíčem a je nullable (kořen stromu nadřazený
+ *   záznam nemá). Je to jediný odkaz do vlastní oblasti — v `references`
+ *   oblast sama sebe dál jmenovat nesmí.
  *
  * Pravidla bez tabulek hlídá čtení plánu ({@see ConversionPlan::fromConfig()}),
  * všechna test nad cfgItemem a obnova map.
@@ -109,6 +115,9 @@ final class ConversionPlanRules
                     array_push($violations, ...self::recordsViolations($area, $tables[(string) $area->table] ?? []));
                 } elseif ($area->format !== null || $area->skipWhenNotConverted !== []) {
                     $violations[] = "Conversion plan: area '{$area->id}' has format or skipWhenNotConverted, but it is not a records area";
+                }
+                if ($area->treeColumn !== null && ($area->kind !== PlanArea::KIND_TABLE || !$area->fromSource)) {
+                    $violations[] = "Conversion plan: area '{$area->id}' has treeColumn, but only a table area filled from the source may be a tree";
                 }
                 array_push($violations, ...self::standardViolations($area));
                 array_push($violations, ...self::previewViolations($area));
@@ -248,8 +257,39 @@ final class ConversionPlanRules
                 array_push($violations, ...self::childViolations($area, $child, $tables, $documentTables));
             }
             if ($table !== null) {
+                array_push($violations, ...self::treeViolations($area, $table));
                 array_push($violations, ...self::previewTableViolations($area, $table, $tables));
             }
+        }
+        return $violations;
+    }
+
+    /**
+     * Sloupec stromu oblasti (D123) proti definici její tabulky.
+     *
+     * @return list<string>
+     */
+    private static function treeViolations(PlanArea $area, TableDefinition $table): array
+    {
+        if ($area->treeColumn === null) {
+            return [];
+        }
+        $where = "Conversion plan: treeColumn '{$area->treeColumn}' of the area '{$area->id}'";
+        $column = self::column($table, $area->treeColumn);
+        if ($column === null) {
+            return ["{$where} is not a column of '{$area->table}'"];
+        }
+        $violations = [];
+        if ($column->reference !== $area->table) {
+            $violations[] = $column->reference === null || $column->reference === ''
+                ? "{$where} references no table — the parent of a row is a row of the same table"
+                : "{$where} references '{$column->reference}', not the table '{$area->table}' of the area";
+        }
+        if ($table->exchangeKey === $area->treeColumn) {
+            $violations[] = "{$where} is the natural key of '{$area->table}'";
+        }
+        if (!$column->nullable) {
+            $violations[] = "{$where} is not nullable — the root of a tree has no parent";
         }
         return $violations;
     }

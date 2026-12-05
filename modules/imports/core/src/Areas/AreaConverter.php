@@ -508,52 +508,88 @@ final class AreaConverter
             : DocStateConfig::fromCfgItem($this->config->cfgItem($definition->docStates->cfgItem));
         $stateColumn = $definition->docStates?->stateColumn;
 
+        $archive = $states?->getViewGroupStates('archive')[0] ?? null;
+        $treeColumn = $area->treeColumn;
+        $lineage = RecordLineage::importKind($kind);
+
         $findings = [];
         // Nově založené nadřazené záznamy: klíč položky → id řádku.
         $createdIds = [];
-        foreach ($diff->items(AreaDiffGroup::Create) as $item) {
-            $payload = $item->values;
-            unset($payload['id']);
-            $payload[$keyColumn] = $item->key;
-            // Původ dává převodník, ne hodnoty konektoru (D70).
-            $payload[RecordLineage::KIND_COLUMN] = RecordLineage::importKind($kind);
-            $payload[RecordLineage::REF_COLUMN] = $item->sourceKey;
-            if ($stateColumn !== null) {
-                $payload[$stateColumn] = self::STATE_OK;
+        $write = function (AreaDiffItem $item) use (&$findings, &$createdIds, $gateway, $table, $keyColumn, $stateColumn, $states, $archive, $treeColumn, $lineage): void {
+            $values = $item->values;
+            $pending = $treeColumn === null ? null : ($values[$treeColumn] ?? null);
+            if ($pending instanceof PendingReference) {
+                // Čekající odkaz (D123): nadřazený řádek založil tento běh.
+                $parentId = $createdIds[$pending->key] ?? null;
+                if ($parentId === null) {
+                    // Nadřazený záznam se založit nepodařilo — oblast se stejně vrací.
+                    return;
+                }
+                $values[$treeColumn] = $parentId;
             }
-            $savedId = null;
-            $problem = $this->save($gateway, $payload, $savedId);
-            if ($problem !== null) {
-                $findings[] = $this->failed($item, 'create.invalid', 'The record {key} cannot be created: {problems}', $problem);
-            } elseif ($savedId !== null) {
-                $createdIds[$item->sourceKey] = $savedId;
+            $noStates = $states === null || $stateColumn === null;
+            switch ($item->group) {
+                case AreaDiffGroup::Create:
+                    $payload = $values;
+                    unset($payload['id']);
+                    $payload[$keyColumn] = $item->key;
+                    // Původ dává převodník, ne hodnoty konektoru (D70).
+                    $payload[RecordLineage::KIND_COLUMN] = $lineage;
+                    $payload[RecordLineage::REF_COLUMN] = $item->sourceKey;
+                    if ($stateColumn !== null) {
+                        $payload[$stateColumn] = self::STATE_OK;
+                    }
+                    $savedId = null;
+                    $problem = $this->save($gateway, $payload, $savedId);
+                    if ($problem !== null) {
+                        $findings[] = $this->failed($item, 'create.invalid', 'The record {key} cannot be created: {problems}', $problem);
+                    } elseif ($savedId !== null) {
+                        $createdIds[$item->sourceKey] = $savedId;
+                    }
+                    return;
+                case AreaDiffGroup::Update:
+                    $problem = $this->saveRow($gateway, $table, (int) $item->targetId, $values);
+                    if ($problem !== null) {
+                        $findings[] = $this->failed($item, 'convert.invalidUpdate', 'The record {key} cannot be updated: {problems}', $problem);
+                    }
+                    return;
+                case AreaDiffGroup::Archive:
+                    $problem = $noStates || $archive === null
+                        ? Texts::t($this->config, 'convert.noArchive', 'the table {table} has no archive state', ['table' => $table])
+                        : $this->move($gateway, $table, $stateColumn, $states, $item, $archive, []);
+                    if ($problem !== null) {
+                        $findings[] = $this->failed($item, 'convert.invalidArchive', 'The record {key} cannot be archived: {problems}', $problem);
+                    }
+                    return;
+                case AreaDiffGroup::Restore:
+                    // Strom: dokument hlídá nadřazený řádek už při prvním
+                    // přechodu z archivu — nový nadřazený jde hned s ním.
+                    $first = $treeColumn === null ? [] : array_intersect_key($values, [$treeColumn => true]);
+                    $problem = $noStates
+                        ? Texts::t($this->config, 'convert.noArchive', 'the table {table} has no archive state', ['table' => $table])
+                        : $this->move($gateway, $table, $stateColumn, $states, $item, self::STATE_OK, $values, $first);
+                    if ($problem !== null) {
+                        $findings[] = $this->failed($item, 'convert.invalidRestore', 'The record {key} cannot be restored: {problems}', $problem);
+                    }
+                    return;
+                default:
+                    return;
             }
-        }
+        };
 
-        foreach ($diff->items(AreaDiffGroup::Update) as $item) {
-            $problem = $this->saveRow($gateway, $table, (int) $item->targetId, $item->values);
-            if ($problem !== null) {
-                $findings[] = $this->failed($item, 'convert.invalidUpdate', 'The record {key} cannot be updated: {problems}', $problem);
-            }
+        if ($treeColumn !== null) {
+            // Oblast se stromem (D123): nadřazené před podřízenými, archivace od listů.
+            $order = [...TreeOrder::write($diff), ...TreeOrder::archive($diff)];
+        } else {
+            $order = [
+                ...$diff->items(AreaDiffGroup::Create),
+                ...$diff->items(AreaDiffGroup::Update),
+                ...$diff->items(AreaDiffGroup::Archive),
+                ...$diff->items(AreaDiffGroup::Restore),
+            ];
         }
-
-        $archive = $states?->getViewGroupStates('archive')[0] ?? null;
-        foreach ($diff->items(AreaDiffGroup::Archive) as $item) {
-            $problem = $states === null || $stateColumn === null || $archive === null
-                ? Texts::t($this->config, 'convert.noArchive', 'the table {table} has no archive state', ['table' => $table])
-                : $this->move($gateway, $table, $stateColumn, $states, $item, $archive, []);
-            if ($problem !== null) {
-                $findings[] = $this->failed($item, 'convert.invalidArchive', 'The record {key} cannot be archived: {problems}', $problem);
-            }
-        }
-
-        foreach ($diff->items(AreaDiffGroup::Restore) as $item) {
-            $problem = $states === null || $stateColumn === null
-                ? Texts::t($this->config, 'convert.noArchive', 'the table {table} has no archive state', ['table' => $table])
-                : $this->move($gateway, $table, $stateColumn, $states, $item, self::STATE_OK, $item->values);
-            if ($problem !== null) {
-                $findings[] = $this->failed($item, 'convert.invalidRestore', 'The record {key} cannot be restored: {problems}', $problem);
-            }
+        foreach ($order as $item) {
+            $write($item);
         }
         return [...$findings, ...$this->applyChildren($kind, $diff, $area, $createdIds)];
     }
@@ -620,6 +656,8 @@ final class AreaConverter
      * s posledním přechodem.
      *
      * @param array<string, mixed> $values
+     * @param array<string, mixed> $first hodnoty, které musí jít už
+     *        s prvním přechodem (sloupec stromu, D123)
      * @return string|null proč to nejde
      */
     private function move(
@@ -630,6 +668,7 @@ final class AreaConverter
         AreaDiffItem $item,
         int $to,
         array $values,
+        array $first = [],
     ): ?string {
         $from = (int) $item->targetState;
         $path = StatePath::find($states, $from, $to);
@@ -646,7 +685,12 @@ final class AreaConverter
         }
         foreach ($path as $index => $state) {
             $last = $index === count($path) - 1;
-            $problem = $this->saveRow($gateway, $table, (int) $item->targetId, [$stateColumn => $state] + ($last ? $values : []));
+            $problem = $this->saveRow(
+                $gateway,
+                $table,
+                (int) $item->targetId,
+                [$stateColumn => $state] + ($last ? $values : []) + ($index === 0 ? $first : []),
+            );
             if ($problem !== null) {
                 return $problem;
             }

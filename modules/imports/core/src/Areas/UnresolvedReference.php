@@ -30,6 +30,10 @@ final readonly class UnresolvedReference
     public const NOT_FOUND = 'notFound';
     /** Odkaz přirozeným klíčem odpovídá víc záznamům. */
     public const AMBIGUOUS = 'ambiguous';
+    /** Oblast se stromem: nadřazená položka vlastní mapy v tomto převodu nevznikne (D123). */
+    public const PARENT_NOT_CREATED = 'parentNotCreated';
+    /** Oblast se stromem: řetěz nadřazených položek se vrací do sebe (D123). */
+    public const CYCLE = 'cycle';
 
     /**
      * @param string $column sloupec, který odkaz nese
@@ -38,6 +42,8 @@ final readonly class UnresolvedReference
      * @param string|null $target cíl schváleného „zmapovat“ odkazované položky (`TARGET_MISSING`)
      * @param string|null $area id oblasti odkazované mapy (tvar `map`)
      * @param string|null $detail text resolveru u chyby reference, kterou důvody nepojmenují
+     * @param string|null $label popisek odkazované položky — důvody stromu
+     *        (`PARENT_NOT_CREATED`, `CYCLE`) jí jmenují nadřazenou hodnotu
      */
     public function __construct(
         public string $column,
@@ -47,6 +53,7 @@ final readonly class UnresolvedReference
         public ?string $target = null,
         public ?string $area = null,
         public ?string $detail = null,
+        public ?string $label = null,
     ) {
     }
 }

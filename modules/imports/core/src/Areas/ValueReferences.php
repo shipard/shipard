@@ -38,6 +38,11 @@ use Shipard\Module\Imports\Core\Maps\MapStore;
  * odkazuje: `notFound`, `ambiguous`; jiná chyba reference = `notFound`
  * s textem resolveru.
  *
+ * **Oblast se stromem** (D123): odkaz ve sloupci stromu do **vlastní** mapy,
+ * který by byl `notCreated`, není nevyřešený, ale **čekající**
+ * ({@see PendingReference}) — nadřazený záznam může vzniknout v tomtéž
+ * běhu. Co s ním bude, rozhodne {@see AreaDiff}. Ostatní výsledky beze změny.
+ *
  * **Hromadně:** na odkazovanou mapu dva dotazy — její položky s použitými
  * klíči a živé řádky s původem jejích schválených „založit“ (poddotazem nad
  * položkami mapy). Reference přirozeným klíčem jedním dotazem na rozlišnou
@@ -80,7 +85,8 @@ final class ValueReferences
     /**
      * Položky mapy s id místo vyřešených odkazů a nevyřešené odkazy po
      * položce a závislém řádku. Nevyřešený odkaz v hodnotách zůstává, jak
-     * ho dal konektor — položka se s ním nezapisuje.
+     * ho dal konektor — položka se s ním nezapisuje. Čekající odkaz
+     * oblasti se stromem jde do hodnot jako {@see PendingReference}.
      *
      * @param list<array<string, mixed>> $entries položky mapy (`create_values`
      *        a `create_children` jako pole)
@@ -91,6 +97,9 @@ final class ValueReferences
      * @param bool $onlyApprovedCreates jen položky se schváleným „založit“
      *        ve snímku — ostatní plán převodu nezapisuje; detail položky
      *        mapy čte odkazy bez ohledu na rozhodnutí
+     * @param string|null $treeColumn sloupec stromu oblasti (D123)
+     * @param string|null $ownMap id mapy oblasti (`map_id`) — jen odkaz
+     *        sloupce stromu do ní smí čekat
      * @return array{0: list<array<string, mixed>>, 1: array<string, array{values: list<UnresolvedReference>, children: array<string, array<string, list<UnresolvedReference>>>}>}
      *         položky a nevyřešené odkazy podle klíče položky (závislé
      *         řádky podle tabulky a klíče řádku)
@@ -102,6 +111,8 @@ final class ValueReferences
         int $sourceId,
         string $sourceKind,
         bool $onlyApprovedCreates = true,
+        ?string $treeColumn = null,
+        ?string $ownMap = null,
     ): array {
         // 1. Sebrat odkazy: [položka, závislá tabulka, řádek, sloupec, odkaz].
         $found = [];
@@ -148,6 +159,22 @@ final class ValueReferences
                 ? $this->throughMap($column, $reference, $maps[(string) $reference->map])
                 : $this->byKey($column, $reference, $columns[$childTable ?? $table][$column] ?? null);
             $sourceKey = (string) $entries[$index]['source_key'];
+            if ($childTable === null
+                && $treeColumn !== null && $column === $treeColumn
+                && $reference->isMap() && (string) $reference->map === $ownMap
+                && $outcome instanceof UnresolvedReference && $outcome->reason === UnresolvedReference::NOT_CREATED
+            ) {
+                // Nadřazený záznam může vzniknout v tomtéž běhu — rozhodne plán převodu.
+                $key = (string) $reference->key;
+                $entries[$index]['create_values'][$column] = new PendingReference(
+                    $reference,
+                    $key,
+                    ($maps[$ownMap]['labels'][$key] ?? '') ?: $key,
+                    $outcome->table,
+                    $outcome->area,
+                );
+                continue;
+            }
             if ($childTable === null) {
                 if ($outcome instanceof UnresolvedReference) {
                     $unresolved[$sourceKey]['values'][] = $outcome;

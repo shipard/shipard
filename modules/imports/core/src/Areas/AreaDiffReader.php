@@ -126,8 +126,22 @@ final class AreaDiffReader
         }
 
         // Odkazy v hodnotách → id záznamů cíle; co vyřešit nejde, je nález (D102, D103).
+        // U oblasti se stromem smí odkaz sloupce stromu do vlastní mapy čekat (D123).
+        $treeColumn = $area?->treeColumn;
         [$entries, $unresolved] = (new ValueReferences($this->db, $this->tables, $this->archivedStates(...)))
-            ->resolve($entries, $table, $children, (int) ($map['source'] ?? 0), $sourceKind);
+            ->resolve(
+                $entries,
+                $table,
+                $children,
+                (int) ($map['source'] ?? 0),
+                $sourceKind,
+                treeColumn: $treeColumn,
+                ownMap: $treeColumn === null ? null : (string) ($map['map_id'] ?? ''),
+            );
+        if ($treeColumn !== null) {
+            // Pořadí zápisu potřebuje uložený nadřazený řádek i tam, kde ho konektor nedává.
+            $columns[$treeColumn] = true;
+        }
 
         $stateColumn = $definition->docStates?->stateColumn;
         if ($stateColumn !== null) {
@@ -167,6 +181,7 @@ final class AreaDiffReader
             $children,
             $this->childRows($children, $childColumns, $targetRows, $table, $mapId, $kind, $refs),
             $unresolved,
+            $treeColumn,
         );
     }
 

@@ -23,7 +23,11 @@ use Shipard\Module\Imports\Core\Areas\PlanArea;
  * - tvar `map`: mapa je mapou konektoru, její oblast je v `references`
  *   oblasti mapy a její cílová tabulka je tabulkou, na kterou sloupec
  *   odkazuje,
- * - odkaz v hodnotě mapy, která do plánu nepatří, je porušení.
+ * - odkaz v hodnotě mapy, která do plánu nepatří, je porušení,
+ * - **oblast se stromem** (`treeColumn`, D123): ve sloupci stromu smí
+ *   `createValues` odkazovat i do **vlastní** oblasti — tvarem `map` na
+ *   její mapu a tvarem `ref` do její tabulky. V jiném sloupci a v závislých
+ *   řádcích je odkaz do vlastní oblasti porušení jako jinde.
  *
  * **Sloupec, který tabulka ve zdroji dat nemá** (rozšíření modulu, který
  * není zapnutý), porušení není — hodnota i s odkazem se při čtení plánu
@@ -43,7 +47,7 @@ final class SourceReferenceRules
     {
         $violations = [];
         $where = "Source value '{$value->key}'";
-        array_push($violations, ...self::ofValues($value->createValues ?? [], $where, $area?->table, $area, $tables, $maps, $plan));
+        array_push($violations, ...self::ofValues($value->createValues ?? [], $where, $area?->table, $area, $tables, $maps, $plan, $area?->treeColumn));
         foreach ($value->createChildren ?? [] as $table => $rows) {
             foreach ($rows as $row) {
                 array_push($violations, ...self::ofValues(
@@ -65,10 +69,20 @@ final class SourceReferenceRules
      * @param string|null $tableId tabulka, které sloupce patří
      * @param array<string, TableDefinition> $tables
      * @param array<string, MapDefinition> $maps
+     * @param string|null $treeColumn sloupec stromu oblasti — jen u hodnot
+     *        položky (`createValues`); závislé řádky ho nemají
      * @return list<string>
      */
-    private static function ofValues(array $values, string $where, ?string $tableId, ?PlanArea $area, array $tables, array $maps, ConversionPlan $plan): array
-    {
+    private static function ofValues(
+        array $values,
+        string $where,
+        ?string $tableId,
+        ?PlanArea $area,
+        array $tables,
+        array $maps,
+        ConversionPlan $plan,
+        ?string $treeColumn = null,
+    ): array {
         $violations = [];
         foreach ($values as $column => $raw) {
             if (!is_array($raw)) {
@@ -98,18 +112,20 @@ final class SourceReferenceRules
                 $violations[] = "{$where}: column '{$column}' of '{$tableId}' references no table, so it must not carry a reference";
                 continue;
             }
+            // Sloupec stromu je jediný odkaz, který smí mířit do vlastní oblasti (D123).
+            $tree = $treeColumn !== null && $column === $treeColumn;
             if ($reference->isMap()) {
                 $map = $maps[(string) $reference->map] ?? null;
                 if ($map === null) {
                     $violations[] = "{$where}: column '{$column}' refers to the map '{$reference->map}', which the connector does not have";
-                } elseif (!in_array($map->areaId(), $area->references, true)) {
+                } elseif (!in_array($map->areaId(), $area->references, true) && !($tree && $map->areaId() === $area->id)) {
                     $violations[] = "{$where}: column '{$column}' refers to the map '{$map->id}' of the area '{$map->areaId()}', which the area '{$area->id}' does not name in references";
                 } elseif ($map->targetTable !== $target) {
                     $violations[] = "{$where}: column '{$column}' references '{$target}', but the map '{$map->id}' targets '{$map->targetTable}'";
                 }
                 continue;
             }
-            if (!in_array($target, self::referencedTables($area, $plan), true)) {
+            if (!in_array($target, self::referencedTables($area, $plan), true) && !($tree && $target === $area->table)) {
                 $violations[] = "{$where}: column '{$column}' references '{$target}', which is not the table of an area the area '{$area->id}' names in references";
             }
         }

@@ -30,6 +30,9 @@ use Shipard\Module\Imports\Core\Areas\Preview\PlanPreview;
  * oblasti (`ensure`). `fromSource: false` je oblast, kterou zdroj převodu
  * neplní vůbec — nemá mapu. `modeParameters` jsou parametry vrstvy C, které
  * Převést nastaví podle způsobu oblasti.
+ *
+ * Oblast se stromem (D123): `treeColumn` jmenuje sloupec nadřazeného
+ * záznamu téže tabulky — jediný odkaz, který smí mířit do vlastní oblasti.
  */
 final readonly class PlanArea
 {
@@ -77,6 +80,11 @@ final readonly class PlanArea
      *        `references` — odkaz do takové oblasti na položku „nepřevádět“
      *        (nebo oblast „nepřevádí se“) znamená, že se záznam nepřevádí,
      *        a není to nález (D114)
+     * @param string|null $treeColumn oblast se stromem (D123): sloupec
+     *        tabulky oblasti s referencí na tutéž tabulku (nadřazený
+     *        záznam). Jen v něm smí hodnota konektoru odkazovat do mapy
+     *        vlastní oblasti a Převést pak zapisuje nadřazené před
+     *        podřízenými ({@see TreeOrder})
      */
     public function __construct(
         public string $id,
@@ -97,6 +105,7 @@ final readonly class PlanArea
         public array $references = [],
         public ?string $format = null,
         public array $skipWhenNotConverted = [],
+        public ?string $treeColumn = null,
     ) {
     }
 
@@ -128,6 +137,7 @@ final readonly class PlanArea
             references: $references,
             format: $this->format,
             skipWhenNotConverted: array_values(array_intersect($this->skipWhenNotConverted, $references)),
+            treeColumn: $this->treeColumn,
         );
     }
 

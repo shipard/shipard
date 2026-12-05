@@ -442,6 +442,17 @@
         "name:cs": "{value} nejde dohledat: {detail}",
         "name:en": "{value} cannot be looked up: {detail}"
     },
+    // Oblast se stromem (#185 D123): nadřazená položka vlastní mapy.
+    "unresolved.parentNotCreated": {
+        "name": "the parent record {parent} will not be created in this conversion",
+        "name:cs": "nadřazený záznam {parent} v tomto převodu nevznikne",
+        "name:en": "the parent record {parent} will not be created in this conversion"
+    },
+    "unresolved.cycle": {
+        "name": "the parent record {parent} leads back to this record — the tree has a cycle",
+        "name:cs": "nadřazený záznam {parent} vede zpět k tomuto záznamu — strom má cyklus",
+        "name:en": "the parent record {parent} leads back to this record — the tree has a cycle"
+    },
     "convertAll.label": {
         "name": "Convert all",
         "name:cs": "Převést vše",
