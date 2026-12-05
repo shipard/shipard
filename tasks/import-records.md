@@ -1,6 +1,6 @@
 # Task: Převod — oblast záznamů a krok Doklady (#185 D111, D113–D119)
 
-**Stav:** částečně — implementace hotová 2026-12-04 (#185 D111, D113–D119), ověřeno testy nad volným zdrojem dat s konektorem `testSystem` (`vlm9-y…`); zbývá ověření na dev serveru se zdrojem `54dw-o…` (člověk, po privátním `connector-documents.md`); odchylky v kap. Výsledek implementace
+**Stav:** hotovo — 2026-12-05 (#185 D111, D113–D119); ověřeno na `54dw-o…` (kap. Výsledek ověření) — zamknutí oblasti Doklady (Hotovo) je na člověku; odchylky v kap. Výsledek implementace
 
 **Issue:** #185 (D33, D70–D72, D102–D104, D109–D120; komentář „Příprava dokladů a doklady — rozhodnutí D109–D120“)
 
@@ -414,7 +414,7 @@ Dělá člověk se zdrojem `54dw-o…` (`realCopy`), po privátním
 - [x] D111 — pořadí čísla podle shody vzorce
 - [x] stav oblasti, stránka, náhled, viewer, Další krok
 - [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
-- [ ] ověření na dev serveru (člověk)
+- [x] ověření na dev serveru (člověk)
 
 ## Výsledek implementace (2026-12-04)
 
@@ -457,3 +457,38 @@ po 200 záznamech staví znovu), špička 56,5 MB.
 - Stránka Převod dat a viewer jsou ověřené integračními testy nad
   serverem (stránka je skládaná serverem, frontend se neměnil);
   v prohlížeči je neproklikal nikdo.
+
+## Výsledek ověření (2026-12-05)
+
+Člověk na `54dw-o…` po privátním `connector-documents.md` (`ds-upgrade`,
+obnova map, Převést oblasti Doklady úlohou na pozadí); kontrola čtením
+a cílenými testy, agregovaně, bez názvů.
+
+- **Testy:** unit (`DocNumberFormulaTest`, `ConversionPlanTest`,
+  `RecordReferencesTest`, `RecordResultTest`, `RecordsStateTest`,
+  `RecordSourceRulesTest`, `AreaTellingRecordsTest`, `StepCardsTest`,
+  `PreviewSentenceTest`, `DocDocumentNumberingTest`,
+  `DocDocumentImportNumberTest`) a integrační (`RecordConverterTest`,
+  `RecordStoreTest`, `RecordsJobTest`, `RecordsUiTest`) nad `vlm9-y…`
+  procházejí; testy privátního konektoru (unit i integrační včetně
+  převodu fixtury jádrem) také.
+- **Úloha:** jeden běh převodu záznamů — 125 ze 125 převedeno za 2,5 s,
+  bez nálezu. Výsledky: faktury vydané 25, přijaté 59, účetní doklady 41,
+  všechny `converted`, žádný nález ani poznámka.
+- **Doklady v cíli:** 125 s původem a příznakem převzetí, všechny
+  V pořádku a zaúčtované bez chyby; 14 otevíracích a 5 uzávěrkových
+  účetních dokladů v měsících otevření a uzavření. Jiné doklady zdroj dat
+  nemá.
+- **Proti zdroji (po dokladech):** číslo a účetní datum shodné u všech;
+  u faktur celkem a základ shodné se zdrojem (celkem = `sumTotal +
+  rounding`); u účetních dokladů celkem = polovina staré hlavičky (stará
+  drží součet obou stran — konvence runneru).
+- **Pořadí čísla (D111):** všech 125 dokladů má pořadí; čítače řad jsou
+  srovnané na nejvyšší převzaté pořadí v každém roce.
+- **Deník:** 380 řádků, žádný chybový, MD = D. Součet strany MD každého
+  dokladu se rovná součtu MD jeho zápisů ve starém deníku — u všech 125.
+  Srovnání po účtech přes převodní můstek je etapa 3.
+- **Suchý běh** `import-convert <kód> --area=documents --dry-run` (pustil
+  člověk, úloha v evidenci): 125 ze 125 zkontrolováno, všechny
+  `converted`, nic k zápisu, 0,1 s.
+- **Zbývá člověku:** Hotovo na oblasti Doklady.
