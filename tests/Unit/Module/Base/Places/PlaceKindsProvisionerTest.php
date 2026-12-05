@@ -91,6 +91,43 @@ class PlaceKindsProvisionerTest extends TestCase
         $this->assertSame([40, 70, 90], array_column($store->rows, 'docState'));
     }
 
+    // ── plan() (#185 D121): co by provision() založil, jen čtením ───────────
+
+    public function testPlanOfAnEmptyTableNamesEveryTypeAndWritesNothing(): void
+    {
+        $store = new \stdClass();
+        $provisioner = new PlaceKindsProvisioner($this->db($store), self::TYPES);
+
+        $this->assertSame(['site', 'building', 'other'], $provisioner->plan());
+        $this->assertSame([], $store->rows, 'plan() jen čte');
+    }
+
+    public function testPlanNamesOnlyTheMissingKindsAndIsEmptyAfterTheSeed(): void
+    {
+        $store = new \stdClass();
+        $db = $this->db($store, [
+            ['id' => 1, 'name' => 'Budova', 'type' => 'building', 'system_code' => 'building', 'docState' => 40],
+        ]);
+        $provisioner = new PlaceKindsProvisioner($db, self::TYPES);
+
+        $this->assertSame(['site', 'other'], $provisioner->plan());
+        $this->assertSame(['kinds' => ['created' => 2, 'existing' => 1]], $provisioner->provision());
+        $this->assertSame([], $provisioner->plan());
+    }
+
+    public function testArchivedAndTrashedKindIsNotMissing(): void
+    {
+        $store = new \stdClass();
+        $db = $this->db($store, [
+            ['id' => 1, 'name' => 'Areál', 'type' => 'site', 'system_code' => 'site', 'docState' => 70],
+            ['id' => 2, 'name' => 'Budova', 'type' => 'building', 'system_code' => 'building', 'docState' => 90],
+            ['id' => 3, 'name' => 'Ostatní', 'type' => 'other', 'system_code' => null, 'docState' => 40],
+        ]);
+
+        // Druh bez systémového kódu je uživatelský — seedový `other` dál chybí.
+        $this->assertSame(['other'], new PlaceKindsProvisioner($db, self::TYPES)->plan());
+    }
+
     public function testUserKindWithoutSystemCodeDoesNotBlockTheSeed(): void
     {
         $store = new \stdClass();

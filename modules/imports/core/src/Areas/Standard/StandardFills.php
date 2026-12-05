@@ -17,10 +17,12 @@ final class StandardFills
     public const UNITS = 'units';
     public const ITEM_KINDS = 'itemKinds';
     public const NUMBER_SERIES = 'numberSeries';
+    public const PLACE_KINDS = 'placeKinds';
 
     /** Plniče, které plán smí jmenovat. */
     public const IDS = [
         self::ACCOUNT_CHART, self::SYSTEM_ACCOUNTS, self::BALANCES, self::UNITS, self::ITEM_KINDS, self::NUMBER_SERIES,
+        self::PLACE_KINDS,
     ];
 
     /**
@@ -34,6 +36,7 @@ final class StandardFills
         self::UNITS => 'core.units',
         self::ITEM_KINDS => 'economy.items',
         self::NUMBER_SERIES => 'docs.core',
+        self::PLACE_KINDS => 'base.places',
     ];
 
     /** @param array<string, StandardFill> $fills */
@@ -50,6 +53,7 @@ final class StandardFills
             self::UNITS => new UnitsFill(),
             self::ITEM_KINDS => new ItemKindsFill(),
             self::NUMBER_SERIES => new NumberSeriesFill(),
+            self::PLACE_KINDS => new PlaceKindsFill(),
         ]);
     }
 

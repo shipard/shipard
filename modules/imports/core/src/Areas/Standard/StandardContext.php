@@ -29,18 +29,22 @@ final readonly class StandardContext
     /**
      * @param list<string>|null $activeModules aktivní moduly zdroje dat; `null` = nelze určit
      * @param string|null $dataSourceDir adresář zdroje dat; `null` = kontext bez konfigurace (testy)
+     * @param string $dataSourceLanguage výchozí jazyk zdroje dat — v něm
+     *        `ds-upgrade` volá provisionery, jejichž řádky nesou název
+     *        z konfigurace (druhy míst)
      */
     public function __construct(
         public DataSourceConnection $db,
         public ?array $activeModules = null,
         public ?string $dataSourceDir = null,
+        public string $dataSourceLanguage = self::CONFIG_LANGUAGE,
     ) {
     }
 
     public static function forDataSource(DataSourceConnection $db, DataSourceConfig $dsConfig): self
     {
         $dir = $dsConfig->getDataSourceDir();
-        return new self($db, ConversionPlan::activeModules($dir), $dir);
+        return new self($db, ConversionPlan::activeModules($dir), $dir, $dsConfig->getDefaultLanguage());
     }
 
     /**
@@ -48,25 +52,30 @@ final readonly class StandardContext
      * a znovu až po další kompilaci (`ds-upgrade` uvnitř Začít znovu).
      * Plniče se ptají při každém čtení stavu plánu.
      *
+     * @param string|null $language jazyk konfigurace; `null` = {@see CONFIG_LANGUAGE}.
+     *        Plnič, jehož provisioner volá `ds-upgrade` v jazyce zdroje dat,
+     *        si řekne o {@see $dataSourceLanguage}
      * @return ConfigRuntime|null `null` = kontext bez adresáře, nebo konfigurace ještě není zkompilovaná
      */
-    public function configuration(): ?ConfigRuntime
+    public function configuration(?string $language = null): ?ConfigRuntime
     {
         if ($this->dataSourceDir === null) {
             return null;
         }
-        /** @var array<string, array{0: int, 1: ConfigRuntime}> $known adresář → [čas souboru, konfigurace] */
+        $language ??= self::CONFIG_LANGUAGE;
+        /** @var array<string, array{0: int, 1: ConfigRuntime}> $known adresář a jazyk → [čas souboru, konfigurace] */
         static $known = [];
-        $file = $this->dataSourceDir . '/config/configuration/compiled.' . self::CONFIG_LANGUAGE . '.json';
+        $file = $this->dataSourceDir . '/config/configuration/compiled.' . $language . '.json';
         clearstatcache(true, $file);
         $modified = @filemtime($file);
         if ($modified === false) {
             return null;
         }
-        if (($known[$this->dataSourceDir][0] ?? null) !== $modified) {
-            $known[$this->dataSourceDir] = [$modified, ConfigRuntime::load($this->dataSourceDir, self::CONFIG_LANGUAGE)];
+        $key = $this->dataSourceDir . '|' . $language;
+        if (($known[$key][0] ?? null) !== $modified) {
+            $known[$key] = [$modified, ConfigRuntime::load($this->dataSourceDir, $language)];
         }
-        return $known[$this->dataSourceDir][1];
+        return $known[$key][1];
     }
 
     /** Modul je aktivní; nejde-li to určit, bere se jako aktivní — stejně jako plán zůstává celý. */

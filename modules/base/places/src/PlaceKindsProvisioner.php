@@ -17,6 +17,8 @@ use Shipard\Core\Database\DataSourceConnection;
  *
  * Volá se z DsUpgradeCommand; typy dostává už lokalizované v jazyce zdroje
  * dat (zkompilovaný cfgItem `base.places.types`). Vzor: UnitsProvisioner.
+ * Co chybí, říká bez zápisu {@see plan()} — čte ho plnič výchozích dat
+ * převodu.
  */
 class PlaceKindsProvisioner
 {
@@ -31,29 +33,38 @@ class PlaceKindsProvisioner
     ) {
     }
 
+    /**
+     * Systémové kódy druhů, které by {@see provision()} založil — jen čte
+     * (#185 D121: plnič `placeKinds` převodu). Stejné pravidlo jako zápis:
+     * řádek se stejným `system_code` v jakémkoli stavu znamená, že druh je.
+     *
+     * @return list<string>
+     */
+    public function plan(): array
+    {
+        $missing = [];
+        foreach ($this->codes() as $code) {
+            if (!$this->exists($code)) {
+                $missing[] = $code;
+            }
+        }
+        return $missing;
+    }
+
     /** @return array{kinds: array{created: int, existing: int}} */
     public function provision(): array
     {
         $created = 0;
         $existing = 0;
 
-        foreach ($this->types as $typeId => $type) {
-            $code = (string) $typeId;
-            if ($code === '' || !is_array($type)) {
-                continue;
-            }
-
-            $row = $this->db->fetchRow(
-                'SELECT id FROM ' . self::TABLE . ' WHERE system_code = %s',
-                $code,
-            );
-            if ($row !== null) {
+        foreach ($this->codes() as $code) {
+            if ($this->exists($code)) {
                 $existing++;
                 continue;
             }
 
             $this->db->insertRow(self::TABLE, [
-                'name'         => (string) ($type['name'] ?? $code),
+                'name'         => (string) ($this->types[$code]['name'] ?? $code),
                 'type'         => $code,
                 'icon'         => null,
                 'system_code'  => $code,
@@ -64,5 +75,28 @@ class PlaceKindsProvisioner
         }
 
         return ['kinds' => ['created' => $created, 'existing' => $existing]];
+    }
+
+    /**
+     * Systémové kódy seedu — id typů s platnou definicí, v pořadí konfigurace.
+     *
+     * @return list<string>
+     */
+    private function codes(): array
+    {
+        $codes = [];
+        foreach ($this->types as $typeId => $type) {
+            $code = (string) $typeId;
+            if ($code !== '' && is_array($type)) {
+                $codes[] = $code;
+            }
+        }
+        return $codes;
+    }
+
+    /** Druh se systémovým kódem už je — v jakémkoli stavu, i v archivu nebo v koši. */
+    private function exists(string $code): bool
+    {
+        return $this->db->fetchRow('SELECT id FROM ' . self::TABLE . ' WHERE system_code = %s', $code) !== null;
     }
 }
