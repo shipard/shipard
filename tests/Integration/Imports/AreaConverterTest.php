@@ -428,7 +428,7 @@ class AreaConverterTest extends ImportMapsTestCase
         }
         $areas->setLocked(self::BA, true, self::USER);
         $areas->setLocked(self::CC, true, self::USER);
-        $done = [self::AREA_PARAMETERS => 'done', 'fiscalYears' => 'done', self::AREA_OWN_PERSON => 'done', self::AREA_CHART_PARAMETERS => 'done', self::ACC => 'done', self::AREA_BALANCES => 'done', self::BA => 'done', self::CC => 'done', self::AREA_PERSONS => 'done', self::AREA_UNITS => 'done', self::AREA_ITEM_KINDS => 'done', self::AREA_ITEMS => 'done', self::AREA_NUMBER_SERIES => 'done', self::AREA_VAT_REGISTRATIONS => 'done', self::AREA_DOCUMENTS => 'undecided'];
+        $done = [self::AREA_PARAMETERS => 'done', 'fiscalYears' => 'done', self::AREA_OWN_PERSON => 'done', self::AREA_CHART_PARAMETERS => 'done', self::ACC => 'done', self::AREA_BALANCES => 'done', self::BA => 'done', self::CC => 'done', self::AREA_PERSONS => 'done', self::AREA_UNITS => 'done', self::AREA_ITEM_KINDS => 'done', self::AREA_ITEMS => 'done', self::AREA_PLACE_KINDS => 'done', self::AREA_PLACES => 'done', self::AREA_NUMBER_SERIES => 'done', self::AREA_VAT_REGISTRATIONS => 'done', self::AREA_DOCUMENTS => 'undecided'];
         $this->assertSame($done, $this->areaStates());
         $this->assertTrue(self::doneUpToRecords($converter->status($this->source())));
         $before = [self::ACCOUNTS => $this->rows(self::ACCOUNTS), self::BANK_ACCOUNTS => $this->rows(self::BANK_ACCOUNTS), self::COST_CENTERS => $this->rows(self::COST_CENTERS)];
@@ -437,11 +437,11 @@ class AreaConverterTest extends ImportMapsTestCase
         // Začít znovu: cíl je prázdný, rozhodnutí, způsoby i zámky zůstaly.
         $this->dropConverted();
         $this->assertSame(
-            [self::AREA_PARAMETERS => 'done', 'fiscalYears' => 'done', self::AREA_OWN_PERSON => 'done', self::AREA_CHART_PARAMETERS => 'done', self::ACC => 'lockedToConvert', self::AREA_BALANCES => 'done', self::BA => 'lockedToConvert', self::CC => 'lockedToConvert', self::AREA_PERSONS => 'done', self::AREA_UNITS => 'done', self::AREA_ITEM_KINDS => 'done', self::AREA_ITEMS => 'done', self::AREA_NUMBER_SERIES => 'done', self::AREA_VAT_REGISTRATIONS => 'done', self::AREA_DOCUMENTS => 'undecided'],
+            [self::AREA_PARAMETERS => 'done', 'fiscalYears' => 'done', self::AREA_OWN_PERSON => 'done', self::AREA_CHART_PARAMETERS => 'done', self::ACC => 'lockedToConvert', self::AREA_BALANCES => 'done', self::BA => 'lockedToConvert', self::CC => 'lockedToConvert', self::AREA_PERSONS => 'done', self::AREA_UNITS => 'done', self::AREA_ITEM_KINDS => 'done', self::AREA_ITEMS => 'done', self::AREA_PLACE_KINDS => 'done', self::AREA_PLACES => 'done', self::AREA_NUMBER_SERIES => 'done', self::AREA_VAT_REGISTRATIONS => 'done', self::AREA_DOCUMENTS => 'undecided'],
             $this->areaStates(),
         );
         // Navazující krok čeká, dokud předchozí není znovu převedený.
-        $this->assertSame(['setup' => 'done', 'chart' => 'lockedToConvert', 'codebooks' => 'locked', 'persons' => 'locked', 'items' => 'locked', 'docsPrep' => 'locked', 'documents' => 'locked'], $this->stepStates());
+        $this->assertSame(['setup' => 'done', 'chart' => 'lockedToConvert', 'codebooks' => 'locked', 'persons' => 'locked', 'items' => 'locked', 'places' => 'done', 'docsPrep' => 'locked', 'documents' => 'locked'], $this->stepStates());
         $this->assertSame(AreaRuleException::STEP_LOCKED, $converter->convert($this->source(), self::CC)->refused);
 
         // Potvrzení akce řekne i to, co přijde s dalšími kroky.
@@ -466,7 +466,7 @@ class AreaConverterTest extends ImportMapsTestCase
         }
         $this->assertSame([4, 1, 2], array_map(static fn (AreaConvertResult $r): int => $r->count(AreaDiffGroup::Create), $results));
         $this->assertSame($done, $this->areaStates());
-        $this->assertSame(['setup' => 'done', 'chart' => 'done', 'codebooks' => 'done', 'persons' => 'done', 'items' => 'done', 'docsPrep' => 'done', 'documents' => 'undecided'], $this->stepStates());
+        $this->assertSame(['setup' => 'done', 'chart' => 'done', 'codebooks' => 'done', 'persons' => 'done', 'items' => 'done', 'places' => 'done', 'docsPrep' => 'done', 'documents' => 'undecided'], $this->stepStates());
 
         // Stejné klíče, názvy i původ — jen nová id.
         $strip = static fn (array $rows): array => array_map(static fn (array $row): array => array_diff_key($row, ['id' => true]), $rows);

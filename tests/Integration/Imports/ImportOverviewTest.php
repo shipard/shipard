@@ -279,7 +279,7 @@ class ImportOverviewTest extends ImportMapsTestCase
         // Seznam: oblasti v pořadí plánu, se způsobem, stavem a počty.
         $viewer = $this->areasViewer();
         $rows = array_map($viewer->renderRow(...), $viewer->selectRows(null, [], 0));
-        $this->assertSame(['Parametry zdroje dat', 'Fiskální roky', 'Vlastní firma', 'Parametry osnovy', 'Účty', 'Saldokonta', 'Bankovní účty', 'Střediska', 'Osoby', 'Jednotky', 'Druhy položek', 'Položky', 'Číselné řady', 'Registrace DPH', 'Doklady'], array_column($rows, 't1'));
+        $this->assertSame(['Parametry zdroje dat', 'Fiskální roky', 'Vlastní firma', 'Parametry osnovy', 'Účty', 'Saldokonta', 'Bankovní účty', 'Střediska', 'Osoby', 'Jednotky', 'Druhy položek', 'Položky', 'Druhy míst', 'Místa', 'Číselné řady', 'Registrace DPH', 'Doklady'], array_column($rows, 't1'));
         $this->assertSame(['Účetní rozvrh', 'Ze zdroje', 'K rozhodnutí'], array_column($rows[4]['t2'], 'text'));
         $this->assertSame('K rozhodnutí: 6 • k zápisu: 0 • nálezy: 0', $rows[4]['t3']);
         $this->assertSame(['done', 'done', 'done', 'done', 'edit', 'done', 'concept'], array_column(array_slice($rows, 0, 7), 'stateStyle'));
@@ -583,13 +583,13 @@ class ImportOverviewTest extends ImportMapsTestCase
         $this->assertSame(['Snímek', 'Přílohy', 'Tajemství', 'Konektor', 'Přenos', 'Období', 'Mapy', 'Zdroj'], array_keys($groups));
         // Zdroj bez párování v main.json se načítá ručně.
         $this->assertSame(['Druh přenosu' => 'ruční načtení (shpd-ds raw-load)'], $groups['Přenos']);
-        $this->assertSame(['17', '143'], [$groups['Snímek']['Tabulek'], $groups['Snímek']['Řádků']]);
+        $this->assertSame(['18', '152'], [$groups['Snímek']['Tabulek'], $groups['Snímek']['Řádků']]);
         $this->assertSame('Nebylo co mazat', $groups['Tajemství']['Vymazání']);
         $this->assertSame('testSystem', $groups['Konektor']['Druh zdroje']);
         // První rok názvem z konektoru, ne klíčem.
         $this->assertSame('Rok 2023', $groups['Období']['První převáděný rok']);
         $this->assertStringStartsWith('01.01.2023 → ', $groups['Období']['Převáděné období']);
-        $this->assertSame('10', $groups['Mapy']['Map']);
+        $this->assertSame('11', $groups['Mapy']['Map']);
         // Přehled neopakuje hlavičku.
         $values = array_merge(...array_values(array_map('array_values', $groups)));
         $this->assertNotContains($detail['title'], $values);

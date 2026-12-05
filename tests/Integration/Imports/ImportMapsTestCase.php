@@ -67,6 +67,12 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
     protected const ITEM_KINDS = 'economy_items_kinds';
     protected const ITEMS = 'economy_items';
 
+    /** Oblasti kroku Místa (#185 D121). */
+    protected const AREA_PLACE_KINDS = 'placeKinds';
+    protected const AREA_PLACES = 'places';
+    protected const PLACE_KINDS = 'base_places_kinds';
+    protected const PLACES = 'base_places_places';
+
     /** Oblast Číselné řady kroku Příprava dokladů (#185 D109, D110). */
     protected const AREA_NUMBER_SERIES = 'numberSeries';
     /** Oblast záznamů kroku Doklady (#185 D113) — testy map ji nechávají nerozhodnutou. */
@@ -111,11 +117,12 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
         $areas = new AreaStore($this->db);
         // Stejně vlastní firma a registrace DPH — jejich testy si je otevřou
         // přes openAreas() — a v kroku Účetní rozvrh Parametry osnovy
-        // a Saldokonta (testy výchozích dat Shipardu), krok Osoby, krok Položky
-        // a Číselné řady kroku Příprava dokladů.
+        // a Saldokonta (testy výchozích dat Shipardu), krok Osoby, krok Položky,
+        // krok Místa a Číselné řady kroku Příprava dokladů.
         foreach ([
             self::AREA_PARAMETERS, self::AREA_OWN_PERSON, self::AREA_VAT_REGISTRATIONS, self::AREA_CHART_PARAMETERS, self::AREA_BALANCES,
-            self::AREA_PERSONS, self::AREA_UNITS, self::AREA_ITEM_KINDS, self::AREA_ITEMS, self::AREA_NUMBER_SERIES,
+            self::AREA_PERSONS, self::AREA_UNITS, self::AREA_ITEM_KINDS, self::AREA_ITEMS, self::AREA_PLACE_KINDS, self::AREA_PLACES,
+            self::AREA_NUMBER_SERIES,
         ] as $area) {
             $areas->setMode($area, AreaMode::Manual, null);
             $areas->setLocked($area, true, null);
@@ -219,6 +226,12 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
                     $this->db->deleteWhere($table, '%n LIKE %s', $column, $this->prefix . '%');
                 }
             }
+            // Místa fixtury (`<prefix>B`, `<prefix>F1`…) a druhy míst testu (`<prefix>b`…).
+            foreach ([self::PLACES => 'code', self::PLACE_KINDS => 'system_code'] as $table => $column) {
+                if (isset($this->tables[$table])) {
+                    $this->db->deleteWhere($table, '%n LIKE %s', $column, $this->prefix . '%');
+                }
+            }
             // Číselné řady fixtury (`<prefix>fv`…) — i výchozí řady typů dokladů testu.
             if (isset($this->tables[self::NUMBER_SERIES])) {
                 $this->db->deleteWhere(self::NUMBER_SERIES, '[code] LIKE %s', $this->prefix . '%');
@@ -256,7 +269,7 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
         $sql = strtr((string) file_get_contents(dirname(__DIR__, 2) . '/Fixtures/raw/' . $file), $replace + ['{p}' => $this->prefix, '{yy}' => date('y')]);
         $builder = new RawPackageBuilder(
             $sql . RawPackageBuilder::DUMP_END,
-            ['fiscal_years', 'fiscal_months', 'cost_centers', 'bank_accounts', 'docs', 'accounts', 'journal', 'persons', 'person_addresses', 'person_bank_accounts', 'vat_registrations', 'item_types', 'items', 'doc_items', 'number_series', 'rec_docs', 'rec_doc_rows'],
+            ['fiscal_years', 'fiscal_months', 'cost_centers', 'bank_accounts', 'docs', 'accounts', 'journal', 'persons', 'person_addresses', 'person_bank_accounts', 'vat_registrations', 'item_types', 'items', 'doc_items', 'number_series', 'places', 'rec_docs', 'rec_doc_rows'],
             $this->code->kind,
             $this->code->id,
         );

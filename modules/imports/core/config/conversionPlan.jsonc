@@ -73,6 +73,16 @@
     //                     chyba obnovy map; u oblasti `records` nález
     //                     záznamu a vyhodnocuje se jen tvar `{map, key}`
     //                     (`"@klíč"` je reference formátu — řeší aplikátor)
+    //   `treeColumn`      oblast se stromem (D123): sloupec tabulky oblasti
+    //                     s referencí na **tutéž** tabulku (nadřazený
+    //                     záznam) — nullable, ne `exchangeKey`. Jen v něm
+    //                     smí hodnota konektoru odkazovat do mapy vlastní
+    //                     oblasti (`{map: <mapa oblasti>, key}`); položka,
+    //                     na kterou odkazuje, smí vzniknout v tomtéž běhu.
+    //                     Převést pak zapisuje nadřazené před podřízenými
+    //                     a archivuje od listů (`Areas\TreeOrder`). Jen
+    //                     oblast s tabulkou plněná ze zdroje; v `references`
+    //                     oblast sama sebe nejmenuje
     //   `modeParameters`  `{způsob: {klíč vrstvy C: hodnota}}` — parametry,
     //                     které Převést v daném způsobu nastaví cestou
     //                     Nastavení; rozhodnutý parametr s jinou hodnotou
@@ -355,6 +365,65 @@
                     "references": ["units", "itemKinds", "accounts"],
                     "preview": { "kind": "items", "viewer": "economy.items" },
                     "requiresModules": ["economy.items"]
+                }
+            ]
+        },
+        {
+            // Místa (#185 D121) — stojí jen na Úvodním nastavení: místa
+            // neodkazují na účty, osoby ani položky, takže se krok odemkne
+            // souběžně s Účetním rozvrhem a kroky za ním. V pořadí plánu je
+            // za Položkami — tam ho nabídne rada Další krok.
+            "id": "places",
+            "order": 55,
+            "name": "Places", "name:cs": "Místa", "name:en": "Places",
+            "requires": ["setup"],
+            "areas": [
+                {
+                    // Druhy míst zdroj převodu neplní — starý systém je
+                    // strukturovaně nemá. Seedové druhy (jeden na typ
+                    // místa) zakládá `ds-upgrade` i v režimu převodu, takže
+                    // plnič typicky nic nedoplní; oblast je tu, aby na ni
+                    // Místa směla odkazovat (`@system_code:room`). Jemnější
+                    // druhy se nastavují ručně až po skončení převodu.
+                    "id": "placeKinds",
+                    "name": "Place kinds", "name:cs": "Druhy míst", "name:en": "Place kinds",
+                    "table": "base_places_kinds",
+                    "fromSource": false,
+                    "standard": "placeKinds",
+                    "preview": {
+                        "kind": "table",
+                        "viewer": "base.places.kinds",
+                        "columns": [
+                            { "column": "name" },
+                            { "column": "type" }
+                        ]
+                    },
+                    "requiresModules": ["base.places"]
+                },
+                {
+                    // První oblast se stromem (D123): nadřazené místo je
+                    // odkaz do mapy téže oblasti — Převést postaví strom
+                    // v jednom běhu, nadřazené před podřízenými. Klíč místa
+                    // je kód (D122) — konektor dodává kódy jedinečné v celé
+                    // mapě, ne jen mezi sourozenci.
+                    "id": "places",
+                    "name": "Places", "name:cs": "Místa", "name:en": "Places",
+                    "table": "base_places_places",
+                    "optional": true,
+                    "treeColumn": "parent",
+                    "references": ["placeKinds"],
+                    "preview": {
+                        "kind": "table",
+                        "viewer": "base.places.places",
+                        "columns": [
+                            { "column": "code" },
+                            { "column": "name" },
+                            { "column": "kind" },
+                            { "column": "parent" },
+                            { "origin": true }
+                        ]
+                    },
+                    "requiresModules": ["base.places"]
                 }
             ]
         },

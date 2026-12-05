@@ -75,7 +75,12 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
  *   ve zdroji, kód řady v cíli jde z hodnot. „Použitá“ je řada s dokladem
  *   v převáděném období; kandidát „stejný kód“ je kód řady. Řadu druhu
  *   dokladu, který Nový Shipard nemá, konektor založit neumí
- *   (`createBlocked`).
+ *   (`createBlocked`),
+ * - `places` — místa (#185 D121, D123), první mapa se stromem: druh místa
+ *   posílá odkazem `@system_code:<typ>` a nadřazené místo odkazem na
+ *   položku **téže** mapy. Klíč je `ident` zdroje, kód může mít dvě místa
+ *   stejný. „Použité“ je místo, které zdroj nemá v archivu; kandidáta
+ *   „stejný kód“ mapa nedává (kód je jedinečný jen mezi sourozenci).
  *
  * Doklady pro oblast záznamů `documents` ({@see RecordSource}, #185 D113)
  * čte z tabulek `rec_docs` a `rec_doc_rows` — zvlášť od tabulky `docs`,
@@ -557,6 +562,7 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
     public const MAP_ITEM_KINDS = 'itemKinds';
     public const MAP_ITEMS = 'items';
     public const MAP_NUMBER_SERIES = 'numberSeries';
+    public const MAP_PLACES = 'places';
     /** Druh dokladu zdroje → typ dokladu Nového Shipardu. */
     public const SERIES_DOC_TYPES = ['FV' => 'invno', 'FP' => 'invni'];
     public const SERIES_TYPE_UNKNOWN = 'Typ dokladu řady Nový Shipard nemá.';
@@ -686,6 +692,16 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
                 canCreate: true,
                 proposeCreate: true,
             ),
+            new MapDefinition(
+                id: self::MAP_PLACES,
+                name: 'Places',
+                targetTable: 'base_places_places',
+                names: ['cs' => 'Místa', 'en' => 'Places'],
+                order: 70,
+                defaultPolicy: MapPolicy::Block,
+                canCreate: true,
+                proposeCreate: true,
+            ),
         ];
     }
 
@@ -747,6 +763,10 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
         }
         if ($mapId === self::MAP_NUMBER_SERIES) {
             yield from $this->numberSeriesValues($raw, $period);
+            return;
+        }
+        if ($mapId === self::MAP_PLACES) {
+            yield from $this->placeValues($raw);
             return;
         }
         // Bankovní účet nese navíc měnu, IBAN a číslo účtu v účetnictví; střediska ty sloupce nemají.
@@ -1146,6 +1166,38 @@ final class TestSystemConnector implements ImportConnector, AccountTurnoverSourc
                     lastUse: self::date($row['last_use']),
                     lastUseTotal: self::date($row['last_use_total']),
                 ),
+                createValues: $createValues,
+            );
+        }
+    }
+
+    /**
+     * Místa (#185 D121, D123). Id druhu a nadřazeného místa v cíli zná až
+     * převodník — konektor posílá odkazy; nadřazené místo je položka téže
+     * mapy. Místo v archivu zdroje je „nepoužité“.
+     *
+     * @return iterable<SourceValue>
+     */
+    private function placeValues(RawSnapshotReader $raw): iterable
+    {
+        $rows = $raw->connection()->query(
+            'SELECT p.[ident], p.[code], p.[name], p.[type], p.[archived], u.[ident] AS [parent_ident]'
+            . ' FROM [places] p LEFT JOIN [places] u ON u.[id] = p.[parent] ORDER BY p.[id]',
+        )->fetchAll();
+        foreach ($rows as $row) {
+            $ident = (string) $row['ident'];
+            $createValues = [
+                'code' => (string) $row['code'],
+                'name' => (string) $row['name'],
+                'kind' => ['ref' => '@system_code:' . (string) $row['type']],
+            ];
+            if ($row['parent_ident'] !== null) {
+                $createValues['parent'] = ['map' => self::MAP_PLACES, 'key' => (string) $row['parent_ident']];
+            }
+            yield new SourceValue(
+                key: $ident,
+                label: $ident . ' — ' . (string) $row['name'],
+                stats: new SourceStats(count: (int) $row['archived'] === 1 ? 0 : 1, countTotal: 1),
                 createValues: $createValues,
             );
         }

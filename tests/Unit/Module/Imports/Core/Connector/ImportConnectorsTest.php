@@ -138,6 +138,7 @@ class ImportConnectorsTest extends TestCase
             'economy_items_kinds' => $this->table('economy/items', 'economy_items_kinds'),
             'economy_items' => $this->table('economy/items', 'economy_items'),
             'docs_core_number_series' => $this->table('docs/core', 'docs_core_number_series'),
+            'base_places_places' => $this->table('base/places', 'base_places_places'),
         ], ConversionPlan::fromConfig(null)));
     }
 
@@ -374,13 +375,13 @@ class ImportConnectorsTest extends TestCase
 
         $this->assertCount(1, $violations);
         $this->assertStringContainsString("map 'costCenters' of the optional area 'costCenters' must not default to the policy 'skip'", $violations[0]);
-        // Volitelnost říká plán: v plánu doplňku jsou volitelná jen střediska.
+        // Volitelnost říká plán: v plánu doplňku jsou volitelná střediska a místa.
         $plan = ConversionPlan::fromConfig(null);
         $optional = array_filter(
             (new TestSystemConnector())->maps(),
             static fn (MapDefinition $map): bool => $plan->area($map->areaId())?->optional === true,
         );
-        $this->assertSame([TestSystemConnector::MAP_COST_CENTERS], array_column($optional, 'id'));
+        $this->assertSame([TestSystemConnector::MAP_COST_CENTERS, TestSystemConnector::MAP_PLACES], array_column($optional, 'id'));
     }
 
     public function testMapDefinitionValidatesItsShape(): void

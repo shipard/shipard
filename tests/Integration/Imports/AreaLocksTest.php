@@ -247,10 +247,10 @@ class AreaLocksTest extends ImportMapsTestCase
         $this->prepare();
         $areas = AreaStore::TABLE;
         $this->assertSame(
-            [self::AREA_PARAMETERS => 'done', self::FY => 'undecided', self::AREA_OWN_PERSON => 'done', self::AREA_CHART_PARAMETERS => 'done', self::ACC => 'undecided', self::AREA_BALANCES => 'done', self::BA => 'undecided', self::CC => 'undecided', self::AREA_PERSONS => 'done', self::AREA_UNITS => 'done', self::AREA_ITEM_KINDS => 'done', self::AREA_ITEMS => 'done', self::AREA_NUMBER_SERIES => 'done', self::AREA_VAT_REGISTRATIONS => 'done', self::AREA_DOCUMENTS => 'undecided'],
+            [self::AREA_PARAMETERS => 'done', self::FY => 'undecided', self::AREA_OWN_PERSON => 'done', self::AREA_CHART_PARAMETERS => 'done', self::ACC => 'undecided', self::AREA_BALANCES => 'done', self::BA => 'undecided', self::CC => 'undecided', self::AREA_PERSONS => 'done', self::AREA_UNITS => 'done', self::AREA_ITEM_KINDS => 'done', self::AREA_ITEMS => 'done', self::AREA_PLACE_KINDS => 'done', self::AREA_PLACES => 'done', self::AREA_NUMBER_SERIES => 'done', self::AREA_VAT_REGISTRATIONS => 'done', self::AREA_DOCUMENTS => 'undecided'],
             $this->areaStates(),
         );
-        $this->assertSame(['setup' => 'undecided', 'chart' => 'locked', 'codebooks' => 'locked', 'persons' => 'locked', 'items' => 'locked', 'docsPrep' => 'locked', 'documents' => 'locked'], $this->stepStates());
+        $this->assertSame(['setup' => 'undecided', 'chart' => 'locked', 'codebooks' => 'locked', 'persons' => 'locked', 'items' => 'locked', 'places' => 'locked', 'docsPrep' => 'locked', 'documents' => 'locked'], $this->stepStates());
 
         // Způsob: povinná oblast se nevynechává — jde ze zdroje, nebo ručně.
         $descriptor = $this->action(AreaModeAction::class)->describe($areas, $this->record($areas, self::FY), $this->context($areas));
@@ -282,7 +282,7 @@ class AreaLocksTest extends ImportMapsTestCase
         $this->assertFalse($this->offered(LockAreaAction::class, $areas, self::ACC));
         $this->assertSame('Oblast Fiskální roky je hotová.', $this->perform(LockAreaAction::class, $areas, self::FY)->message);
         $this->assertSame([1, self::USER], [(int) $this->area(self::FY)['locked'], (int) $this->area(self::FY)['locked_by']]);
-        $this->assertSame(['setup' => 'done', 'chart' => 'undecided', 'codebooks' => 'locked', 'persons' => 'locked', 'items' => 'locked', 'docsPrep' => 'locked', 'documents' => 'locked'], $this->stepStates());
+        $this->assertSame(['setup' => 'done', 'chart' => 'undecided', 'codebooks' => 'locked', 'persons' => 'locked', 'items' => 'locked', 'places' => 'done', 'docsPrep' => 'locked', 'documents' => 'locked'], $this->stepStates());
         // Zamčená oblast způsob nemění.
         $this->assertFalse($this->offered(AreaModeAction::class, $areas, self::FY));
         $this->assertStringContainsString('hotová', $this->refusal(AreaModeAction::class, $areas, self::FY, ['mode' => 'manual']));
@@ -314,7 +314,7 @@ class AreaLocksTest extends ImportMapsTestCase
         $this->assertSame(RecordActionResult::SUCCESS, $this->perform(ConvertAreaAction::class, $areas, self::ACC)->level);
         $this->assertSame('ready', $this->areaStates()[self::ACC]);
         $this->assertSame('Oblast Účty je hotová.', $this->perform(LockAreaAction::class, $areas, self::ACC)->message);
-        $this->assertSame(['setup' => 'done', 'chart' => 'done', 'codebooks' => 'undecided', 'persons' => 'done', 'items' => 'done', 'docsPrep' => 'locked', 'documents' => 'locked'], $this->stepStates());
+        $this->assertSame(['setup' => 'done', 'chart' => 'done', 'codebooks' => 'undecided', 'persons' => 'done', 'items' => 'done', 'places' => 'done', 'docsPrep' => 'locked', 'documents' => 'locked'], $this->stepStates());
         // Hotová oblast se nepřevádí ani podruhé nezamyká.
         $this->assertFalse($this->offered(ConvertAreaAction::class, $areas, self::ACC));
         $this->assertFalse($this->offered(LockAreaAction::class, $areas, self::ACC));
@@ -337,7 +337,7 @@ class AreaLocksTest extends ImportMapsTestCase
         $this->assertSame('ready', $this->areaStates()[self::BA]);
         $this->perform(LockAreaAction::class, $areas, self::CC);
         $this->perform(LockAreaAction::class, $areas, self::BA);
-        $this->assertSame(['setup' => 'done', 'chart' => 'done', 'codebooks' => 'done', 'persons' => 'done', 'items' => 'done', 'docsPrep' => 'done', 'documents' => 'undecided'], $this->stepStates());
+        $this->assertSame(['setup' => 'done', 'chart' => 'done', 'codebooks' => 'done', 'persons' => 'done', 'items' => 'done', 'places' => 'done', 'docsPrep' => 'done', 'documents' => 'undecided'], $this->stepStates());
         $this->assertTrue(self::doneUpToRecords($this->planStatus()));
 
         // Odemknout jde jen odzadu: oblast, na které stojí hotové oblasti dalších kroků, zůstává zamčená.
@@ -371,7 +371,7 @@ class AreaLocksTest extends ImportMapsTestCase
         }
         $this->perform(UnlockAreaAction::class, $areas, self::ACC);
         $this->assertSame('ready', $this->areaStates()[self::ACC]);
-        $this->assertSame(['setup' => 'done', 'chart' => 'ready', 'codebooks' => 'locked', 'persons' => 'locked', 'items' => 'locked', 'docsPrep' => 'locked', 'documents' => 'locked'], $this->stepStates());
+        $this->assertSame(['setup' => 'done', 'chart' => 'ready', 'codebooks' => 'locked', 'persons' => 'locked', 'items' => 'locked', 'places' => 'done', 'docsPrep' => 'locked', 'documents' => 'locked'], $this->stepStates());
         // Odemčená oblast se podruhé neodemyká.
         $this->assertFalse($this->offered(UnlockAreaAction::class, $areas, self::ACC));
         $this->assertSame('Oblast Účty není označená jako hotová.', $this->refusal(UnlockAreaAction::class, $areas, self::ACC));
@@ -438,7 +438,7 @@ class AreaLocksTest extends ImportMapsTestCase
         $this->assertSame(['undecided', 'undecided', 'undecided'], [$states[self::ACC], $states[self::BA], $states[self::CC]]);
         // Ostatní oblasti kroku oblasti a předchozí kroky zůstávají hotové.
         $this->assertSame(['done', 'done', 'done'], [$states[self::FY], $states[self::AREA_CHART_PARAMETERS], $states[self::AREA_BALANCES]]);
-        $this->assertSame(['setup' => 'done', 'chart' => 'undecided', 'codebooks' => 'locked', 'persons' => 'locked', 'items' => 'locked', 'docsPrep' => 'locked', 'documents' => 'locked'], $this->stepStates());
+        $this->assertSame(['setup' => 'done', 'chart' => 'undecided', 'codebooks' => 'locked', 'persons' => 'locked', 'items' => 'locked', 'places' => 'done', 'docsPrep' => 'locked', 'documents' => 'locked'], $this->stepStates());
 
         // Rozhodnutí map ani data se nemění; mapě oblasti, která se nepřeváděla, se vrací politika konektoru.
         $this->assertSame($before, [$this->decisions(self::ACC), $this->decisions(self::BA), $this->convertedAccounts()]);
@@ -472,7 +472,7 @@ class AreaLocksTest extends ImportMapsTestCase
         $this->perform(AreaModeAction::class, $areas, self::ACC, ['mode' => 'manual']);
         $status = $this->planStatus();
         $this->assertSame(['mismatch', $converted], [$status->area(self::ACC)?->state->value, $status->area(self::ACC)?->lineageRows]);
-        $this->assertSame(['setup' => 'done', 'chart' => 'mismatch', 'codebooks' => 'locked', 'persons' => 'locked', 'items' => 'locked', 'docsPrep' => 'locked', 'documents' => 'locked'], $this->stepStates());
+        $this->assertSame(['setup' => 'done', 'chart' => 'mismatch', 'codebooks' => 'locked', 'persons' => 'locked', 'items' => 'locked', 'places' => 'done', 'docsPrep' => 'locked', 'documents' => 'locked'], $this->stepStates());
         $this->assertSame($converted, $this->convertedAccounts());
 
         // Převést ani Hotovo nejdou — změnu způsobu promítne do dat až Začít znovu.

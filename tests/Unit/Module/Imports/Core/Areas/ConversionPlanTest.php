@@ -166,7 +166,7 @@ class ConversionPlanTest extends TestCase
     {
         $plan = ConversionPlan::fromConfig(null);
 
-        $this->assertSame(['setup', 'chart', 'codebooks', 'persons', 'items', 'docsPrep', 'documents'], array_map(static fn (PlanStep $s): string => $s->id, $plan->steps()));
+        $this->assertSame(['setup', 'chart', 'codebooks', 'persons', 'items', 'places', 'docsPrep', 'documents'], array_map(static fn (PlanStep $s): string => $s->id, $plan->steps()));
         $this->assertSame('Initial setup', $plan->step('setup')?->name);
         $this->assertSame([], ConversionPlan::fromArray(null)->steps());
         $this->assertSame([], ConversionPlan::empty()->areas());
@@ -1139,6 +1139,11 @@ class ConversionPlanTest extends TestCase
                 'itemKinds → economy_items_kinds',
                 'items → economy_items',
             ]],
+            // Místa jen po úvodním nastavení (D121): druhy před místy, která na ně odkazují.
+            'places' => ['requires' => ['setup'], 'areas' => [
+                'placeKinds → base_places_kinds',
+                'places? → base_places_places',
+            ]],
             // Příprava dokladů po číselnících a osobách (D109).
             'docsPrep' => ['requires' => ['codebooks', 'persons'], 'areas' => [
                 'numberSeries → docs_core_number_series',
@@ -1172,6 +1177,17 @@ class ConversionPlanTest extends TestCase
         $this->assertSame(['itemKinds', [], true, []], [$kinds?->standard, $kinds?->ensure, $kinds?->fromSource, $kinds?->references]);
         $this->assertSame(['units', 'itemKinds', 'accounts'], $plan->area('items')?->references);
         $this->assertSame('Druhy položek', $kinds?->name);
+        // Krok Místa (D121, D123): Druhy míst bez zdroje, Místa jako strom nad nadřazeným místem.
+        $placeKinds = $plan->area('placeKinds');
+        $this->assertSame(['placeKinds', [], false, []], [$placeKinds?->standard, $placeKinds?->ensure, $placeKinds?->fromSource, $placeKinds?->references]);
+        $places = $plan->area('places');
+        $this->assertSame(['parent', ['placeKinds'], true, null], [$places?->treeColumn, $places?->references, $places?->optional, $places?->standard]);
+        $this->assertSame(['Druhy míst', 'Místa', 'Místa'], [$placeKinds?->name, $places?->name, $plan->step('places')?->name]);
+        foreach ($plan->areas() as $area) {
+            if ($area->id !== 'places') {
+                $this->assertNull($area->treeColumn, $area->id);
+            }
+        }
         // Krok Příprava dokladů (D109, D110): Číselné řady s výchozími daty i mapou.
         $series = $plan->area('numberSeries');
         $this->assertSame(['numberSeries', [], true, false], [$series?->standard, $series?->ensure, $series?->fromSource, $series?->optional]);
@@ -1202,7 +1218,7 @@ class ConversionPlanTest extends TestCase
             }
         }
         foreach ($plan->areas() as $area) {
-            if (!in_array($area->id, ['accounts', 'balances', 'units', 'itemKinds', 'numberSeries'], true)) {
+            if (!in_array($area->id, ['accounts', 'balances', 'units', 'itemKinds', 'placeKinds', 'numberSeries'], true)) {
                 $this->assertSame([null, [], true, []], [$area->standard, $area->ensure, $area->fromSource, $area->modeParameters], $area->id);
             }
         }
@@ -1213,6 +1229,7 @@ class ConversionPlanTest extends TestCase
                 'chartParameters' => 'parameters', 'accounts' => 'accounts', 'balances' => 'table',
                 'bankAccounts' => 'table', 'costCenters' => 'table', 'persons' => 'persons',
                 'units' => 'table', 'itemKinds' => 'table', 'items' => 'items',
+                'placeKinds' => 'table', 'places' => 'table',
                 'numberSeries' => 'table', 'vatRegistrations' => 'table',
                 'documents' => 'records',
             ],

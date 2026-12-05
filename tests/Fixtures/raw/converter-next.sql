@@ -56,6 +56,8 @@
 --                          používaná v roce 2024, řadu nejde založit
 --                   {p}N6  výdejky (typ, který Nový Shipard nemá) — nikdy
 --                          nepoužitá
+-- Místa jako v prvním snímku; druhý snímek: přibylo 3. podlaží {p}F3
+-- budovy A a místnost {p}R9 se pod něj přestěhovala z 1. podlaží.
 -- Doklady pro oblast záznamů (`rec_docs`, `rec_doc_rows`) jako v prvním
 -- snímku; druhý snímek: faktura {p}R1 má jinou cenu řádku (změněný záznam)
 -- a faktura přijatá {p}R6 zmizela.
@@ -361,6 +363,29 @@ INSERT INTO `doc_items` VALUES
     (5,8,4),
     (6,1,5),
     (7,2,5);
+
+DROP TABLE IF EXISTS `places`;
+CREATE TABLE `places` (
+    `id` int NOT NULL,
+    `ident` varchar(20) NOT NULL,
+    `code` varchar(20) NOT NULL,
+    `name` varchar(80) NOT NULL,
+    `type` varchar(16) NOT NULL,
+    `parent` int NULL,
+    `archived` tinyint NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO `places` VALUES
+    (1,'{p}B','{p}B','Budova A','{p}b',NULL,0),
+    (2,'{p}F1','{p}F1','1. podlaží','{p}f',1,0),
+    (3,'{p}F2','{p}F2','2. podlaží','{p}f',1,0),
+    (4,'{p}R10','{p}R10','Místnost 10','{p}r',2,0),
+    (5,'{p}R9','{p}R9','Místnost 9','{p}r',10,0),
+    (6,'{p}R20','{p}R20','Místnost 20','{p}r',3,0),
+    (7,'{p}X','{p}X','Zrušený sklad','{p}r',1,1),
+    (8,'{p}C','{p}C','Budova B','{p}b',NULL,0),
+    (9,'{p}C1','{p}C1','Přízemí','{p}f',8,0),
+    (10,'{p}F3','{p}F3','3. podlaží','{p}f',1,0);
 
 DROP TABLE IF EXISTS `rec_docs`;
 CREATE TABLE `rec_docs` (
