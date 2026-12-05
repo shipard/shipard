@@ -18,7 +18,7 @@ Modul `modules/base/places/`, součást `install.base`. Dvě tabulky:
 | Tabulka | `tableId` | Co nese |
 |---|---|---|
 | `base_places_kinds` | 466 | **druh místa** — uživatelský číselník (Kancelář, Sklad…): název, typ, volitelná ikona, `system_code` jen u seedu |
-| `base_places_places` | 467 | **místo** — název, zkrácený název, kód, druh, nadřazené místo, pořadí, poznámka, adresa |
+| `base_places_places` | 467 | **místo** — název, zkrácený název, kód, druh, nadřazené místo, pořadí, poznámka, adresa, původ záznamu |
 
 Obě mají stavy `core.system.docStatesArchive` a `stateTransitionsRunDocumentHooks`
 — přechod stavu z formuláře tak jde přes dokument a kontroly koše a archivu
@@ -29,9 +29,19 @@ chování; **druh** je uživatelský a typ nese. Místo má druh povinně a typ
 z něj dědí — vlastní sloupec typu místo nemá. Pobočka není typ, ale druh.
 
 Co se záměrně **neukládá** (D6): cesta, úroveň ani plný název — počítá je
-`PlaceTree` při čtení. Kód nemá unikátní index (je jedinečný jen mezi
-sourozenci) a tabulky nemají `exchangeKey` — přirozený klíč přijde
-s prvním konzumentem.
+`PlaceTree` při čtení.
+
+**Přirozený klíč a původ** (#185 D122 — první konzument je převod, naplňuje
+D6). Přirozený klíč místa je `code` (`exchangeKey`), **bez unikátního
+indexu**: kód je jedinečný jen mezi sourozenci (místnost 101 je v každé
+budově), hlídá ho dokument. Reference `"@101"` na kód, který nese víc
+živých míst, je proto `reference_ambiguous` — nikdy první nalezené
+([table-definitions.md](table-definitions.md) § 4). Místo nese **původ
+záznamu** (`source_kind` + `source_ref`, index `idx_source`): místo
+převedené ze zdroje patří převodníku, místo bez původu lidem. Druh místa
+přirozený klíč ani původ nemá — seedový druh se hledá podle systémového
+kódu (`exchangeLookupColumns: ["system_code"]`, reference
+`"@system_code:room"`), vlastní druhy referencí najít nejde.
 
 ## 2. Typy a úrovně
 
@@ -240,12 +250,23 @@ z `PlaceTree` — návrh se nepočítá dotazem na řádek.
 druh na typ, `system_code` = id typu, název v jazyce zdroje dat
 (`getDefaultLanguage()`), stav V pořádku. Existující řádek se stejným
 `system_code` v jakémkoli stavu se nepřepisuje ani nevrací z archivu.
-Seed běží **bezpodmínečně, i pod `skipProvisioning`** (#169 D19): místa se
-ze starého Shipardu nepřevádějí, takže druhy nejsou migrovaná data, a bez
-druhu by na migrovaném zdroji dat nešlo založit žádné místo.
+Seed běží **bezpodmínečně, i pod `skipProvisioning`** a v režimu převodu
+(#169 D19): druhy míst nejsou migrovaná data a bez druhu by nešlo založit
+žádné místo. Co by seed založil, říká bez zápisu
+`PlaceKindsProvisioner::plan()`.
+
+**Převod z jiného systému** (#185 D121–D123,
+[import-converter.md](import-converter.md) § 6a → Krok Místa): místa se
+převádějí doplňkem `imports.core` — krok **Místa** s oblastmi Druhy míst
+(seedové druhy jako výchozí data Shipardu, plnič nad `plan()` /
+`provision()`) a Místa (strom ze zdroje, nadřazené místo jako položka
+téže mapy; zápis cestou `PlaceDocument` od kořene, archivace od listů).
+Převedené místo má v detailu štítek **Převzato převodem** a záložku
+**Převod** (`detailExtensions` doplňku). Modul míst o převodu neví — dává
+jen přirozený klíč, původ a `plan()`.
 
 ## 7. Mimo rozsah
 
 Přetahování myší (změna nadřazeného místa a pořadí, D12 — druhá fáze);
-výměnný formát, datové sady a `exchangeKey`; import ze starého Shipardu; vazby z jiných modulů
-(umístění majetku); plocha, kapacita a další údaje správy budovy.
+výměnný formát a datové sady míst; vazby z jiných modulů (umístění
+majetku); plocha, kapacita a další údaje správy budovy.

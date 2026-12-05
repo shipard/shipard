@@ -1,6 +1,6 @@
 # Task: Převod — krok Místa a oblast se stromem (#185 D121–D123)
 
-**Stav:** naplánováno — rozhodnutí D121–D124 schválená 2026-12-05, konektor v privátním `connector-places.md`
+**Stav:** hotovo — 2026-12-05 (#185 D121–D123); ověření na dev serveru se zdrojem `kb33-r…` a konektor (privátní `connector-places.md`) zůstávají na člověku — odchylky v kap. Výsledek implementace
 
 **Issue:** #185 (D70, D82, D84, D99, D102–D104, D121–D124; komentář „Místa — rozhodnutí D121–D124“), #169 (D4, D6, D19)
 
@@ -314,11 +314,45 @@ Dělá člověk se zdrojem `kb33-r…` (`realCopy`), po privátním tasku:
 
 ## Hotovo když
 
-- [ ] místa mají přirozený klíč `code` a původ záznamu, druhy míst
+- [x] místa mají přirozený klíč `code` a původ záznamu, druhy míst
   hledání podle systémového kódu, detail místa původ ukazuje
-- [ ] plnič `placeKinds` nad provisionerem s čtecím `plan()`
-- [ ] oblast se stromem: plán, pravidla, čekající odkaz, nálezy
+- [x] plnič `placeKinds` nad provisionerem s čtecím `plan()`
+- [x] oblast se stromem: plán, pravidla, čekající odkaz, nálezy
   `parentNotCreated` a `cycle`, pořadí zápisu
-- [ ] krok Místa s oblastmi Druhy míst a Místa, náhledy
-- [ ] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
+- [x] krok Místa s oblastmi Druhy míst a Místa, náhledy
+- [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
 - [ ] ověření na dev serveru (člověk)
+
+## Výsledek implementace (2026-12-05)
+
+Pět commitů podle kroků. Unit sada a integrační testy
+`tests/Integration/Imports/` (volný zdroj dat v režimu převodu, konektor
+`testSystem` s mapou míst) procházejí; nový `PlacesAreaTest` staví strom
+budova › podlaží › místnost nad vlastními typy míst testu.
+
+**Odchylky a upřesnění proti zadání:**
+
+- **Závislost doplňku na místech** — rozšíření detailu místa (původ
+  záznamu) smí deklarovat jen modul, který na modulu tabulky závisí
+  (`ModuleUiExtensionRules`). Doplněk `imports.core` proto nově závisí na
+  `base.places`; místa jsou součástí základní instalace, zdroj dat se tím
+  nemění.
+- **Co plán nepředvídá** (rozhodnuto při plánování) — zápis, který odmítne
+  až dokument místa, zůstává nález `failed` a oblast se vrátí celá:
+  archivace nadřazeného místa, jehož podřízená místa zůstávají „založit“,
+  a cyklus mezi už převedenými místy. Řeší ho rozhodnutí celého podstromu;
+  popsané v `docs/import-converter.md` § 6a a v nápovědě, pokryté testem.
+- **Obnova místa** jde přes dva přechody stavu a dokument místa při prvním
+  kontroluje uložené nadřazené místo — u oblasti se stromem jde proto
+  sloupec stromu už s prvním přechodem, ostatní hodnoty s posledním.
+- **Obnovované místo pod právě zakládaným** se zapisuje až za svým
+  nadřazeným místem, i když fáze obnovy běží před zakládáním
+  (`Areas\TreeOrder`).
+- **Přímé podřízené místa „nepřevádět“** má nález `notConverted` (odkaz
+  vede na položku, která se nepřevádí), `parentNotCreated` nesou až místa
+  hlouběji v podstromu.
+- **Jazyk druhů míst** — plnič zakládá druhy v jazyce zdroje dat jako
+  `ds-upgrade` (`StandardContext::$dataSourceLanguage`), ne vždy česky.
+- **`ds-upgrade` mimo režim převodu a datové sady** — beze změny chování
+  hlídají dosavadní unit testy provisioneru a sad; nový integrační test
+  k nim nevznikl.

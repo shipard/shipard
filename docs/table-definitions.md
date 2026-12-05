@@ -302,6 +302,11 @@ majetku, pořadač) ho nemá a mít nemusí: resolver hledá přesnou shodu a v�
 než jeden živý záznam je chyba `reference_ambiguous`, nikdy „první
 nalezený“. Test `ExchangeKeyDefinitionsTest` drží seznam tabulek, jejichž
 klíč unikátní index nemá — nová tabulka na něm je rozhodnutí, ne opomenutí.
+Příklad, kde unikátní index být **nemůže**: kód místa
+(`base_places_places`, #185 D122) je jedinečný jen mezi sourozenci —
+místnost 101 je v každé budově — a hlídá ho dokument. Reference na kód,
+který nese víc živých míst, je nejednoznačná; kdo potřebuje klíč celé
+tabulky (převod z jiného systému), dodává kódy jedinečné sám.
 
 Extension tato pole nastavit neumí (přidává jen sloupce, skupiny a indexy);
 klíč cizí tabulky patří do její definice.

@@ -1,8 +1,8 @@
 ---
 title: Místa a druhy míst
 summary: Jak založit strom míst od areálu po pracovní místo, jak se ve stromu pohybovat a přidat podřízené místo, co smí být pod čím, jak místo přesunout a kdy má místo adresu.
-keywords: [místa, místo, číselník míst, strom míst, hierarchie míst, rozbalit strom, sbalit strom, rozbalit vše, sbalit vše, přidat podřízené, podřízené místo, hledat místo, seznam míst, zobrazit jako seznam, zobrazit jako strom, areál, budova, budovy, podlaží, patro, místnost, místnosti, kancelář, zasedačka, sklad, parkoviště, pracovní místo, pobočka, pobočky, druh místa, druhy míst, typ místa, nadřazené místo, podřízená místa, přesun místa, přesunout místo, kód místa, číslo místnosti, pořadí míst, adresa budovy, adresa areálu, nejde smazat místo, místo má podřízená místa, nejde změnit typ druhu, nejde pod místnost]
-related: [budovy/mista.md, co-dnes-nejde.md, slovnicek.md]
+keywords: [místa, místo, číselník míst, strom míst, hierarchie míst, rozbalit strom, sbalit strom, rozbalit vše, sbalit vše, přidat podřízené, podřízené místo, hledat místo, seznam míst, zobrazit jako seznam, zobrazit jako strom, areál, budova, budovy, podlaží, patro, místnost, místnosti, kancelář, zasedačka, sklad, parkoviště, pracovní místo, pobočka, pobočky, druh místa, druhy míst, typ místa, nadřazené místo, podřízená místa, přesun místa, přesunout místo, kód místa, číslo místnosti, pořadí míst, adresa budovy, adresa areálu, nejde smazat místo, místo má podřízená místa, nejde změnit typ druhu, nejde pod místnost, převzato převodem, místo z původního systému, převod míst]
+related: [budovy/mista.md, import-dat/kroky-a-oblasti.md, co-dnes-nejde.md, slovnicek.md]
 ---
 
 # Místa a druhy míst
@@ -150,8 +150,17 @@ v **Konceptu**, jakmile ho má nějaké místo. Pro jiný typ založ nový druh.
 Druh, který nějaké místo používá, nejde smazat — dej mu **Ukončit
 platnost**; místa si ho ponechají, jen se přestane nabízet novým.
 
+**Místo se štítkem Převzato převodem.** Takové místo založil převod
+z původního systému (doplněk **Import dat**); v detailu má záložku
+**Převod** s odkazem na položku mapy, ze které vzniklo. Dokud převod běží,
+jeho název, druh i nadřazené místo patří převodu — co na něm změníš ručně,
+další **Převést** vrátí. Místa, která založíš sám, převod nemění. Jak se
+místa převádějí, popisuje
+[Kroky a oblasti převodu](../import-dat/kroky-a-oblasti.md#místa).
+
 ## Souvisí
 
 - [Místa a obsazenost](../budovy/mista.md)
+- [Kroky a oblasti převodu](../import-dat/kroky-a-oblasti.md)
 - [Co Shipard dnes neumí](../co-dnes-nejde.md)
 - [Slovníček](../slovnicek.md)

@@ -48,6 +48,9 @@
   (číslování zůstává, jak ho firma zná), nebo výchozí řady Shipardu, na
   které se řady zdroje zmapují; registrace DPH se správcem daně odkazem
   na položku mapy osob,
+- **krok Místa a oblast se stromem** (D121–D123) — seedové druhy míst
+  jako výchozí data Shipardu a místa ze zdroje i se stromem: nadřazené
+  místo je položka téže mapy a jeden Převést staví strom od kořene,
 - **krok Doklady a oblast záznamů** (D111, D113–D119) — doklady se
   nepřevádějí po položkách mapy, ale **po záznamech**: konektor dodá
   pokyn výměnného formátu s odkazy na své mapy, převod odkazy vyhodnotí
@@ -95,7 +98,8 @@ Osoby, kolize klíčů mezi mapami, párování přes tabulku položek),
 `tasks/import-items.md` (krok Položky — jednotky, druhy položek
 a položky), `tasks/import-docs-prep.md` (krok Příprava dokladů — číselné
 řady a registrace DPH se správcem daně), `tasks/import-records.md` (oblast
-záznamů a krok Doklady).
+záznamů a krok Doklady), `tasks/import-places.md` (krok Místa a oblast se
+stromem).
 Specifikace:
 [docs/raw-layer.md](../../../docs/raw-layer.md) a
 [docs/import-converter.md](../../../docs/import-converter.md). Postup jednoho
@@ -115,6 +119,9 @@ přenosu přidá modul bodem rozšíření `importTransports`.
   přirozeným klíčem
 - `economy.codebooks` — fiskální měsíce: převodní můstek účtů z nich bere
   první a poslední den zvoleného období
+- `base.places` — původ v detailu místa (#185 D122): rozšíření detailu
+  smí mířit jen na tabulku modulu, na kterém doplněk závisí; z modulu
+  bere i `PlaceKindsProvisioner` (plnič `placeKinds`)
 
 Jádro o doplňku neví (`ModuleKindRules`). Surové databáze zná jen podle
 vzoru názvu `<db zdroje dat>__raw_<n>` (`Core\Database\RawDatabaseNames`) —
@@ -248,6 +255,7 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Maps\PendingEntries` | **Která položka čeká na rozhodnutí** — jedno pravidlo jako predikát (stav oblasti) i podmínka SQL (filtr „K rozhodnutí“ agendy Položky map) |
 | `Areas\AreaReset`, `AreaResetRules`, `Actions\ResetAreaAction` | **Reset oblasti** (D88) — oblast a zamčené oblasti navazujících kroků zpět na „nerozhodnuto“ a odemčené, v jedné transakci; rozhodnutí map a data nemění |
 | `Areas\AreaDiff`, `AreaDiffReader`, `AreaDiffGroup`, `AreaDiffItem` | **Plán převodu oblasti** — čistý výpočet skupin (k rozhodnutí, založit, aktualizovat, archivovat, obnovit, konflikt, blokováno, nevyřešený odkaz a závislé řádky: založit, aktualizovat, chybí ve zdroji, nevyřešený odkaz) nad položkami mapy a řádky cíle spárovanými podle původu; čtečka hodnoty ořízne na sloupce tabulky a odkazy nahradí id |
+| `Areas\PendingReference`, `TreeOrder` | **Oblast se stromem** (D123, `treeColumn` v plánu): čekající odkaz na nadřazenou položku téže mapy, která se zakládá v tomtéž běhu, a pořadí zápisu — nadřazené před podřízenými, sourozenci v přirozeném pořadí klíče, archivace od listů |
 | `Areas\PlanStatus`, `AreaStatus`, `StepStatus`, `AreaState`, `StepState`, `AreaFocus` | Dopočítaný stav oblastí a kroků jednoho zdroje; oblast, na které převod stojí |
 | `Areas\AreaConverter`, `AreaConvertRules`, `AreaConvertResult`, `StatePath`, `ConvertTelling` | **Převést** — jediný zápis převodníku do tabulek nastavení, cestou dokumentu cílové i závislé tabulky, oblast v jedné transakci; výsledek slovy |
 | `Areas\SettingsDiff`, `SettingsDiffRow`, `SettingsDiffReader`, `SettingsRead` | **Plán převodu oblasti `settings`** po parametrech: nastavit, beze změny, konflikt (rozhodnutý parametr se nepřepisuje), chybí, neplatný návrh; ve způsobu „ručně“ k rozhodnutí. Vrací týž `AreaDiff` jako tabulková oblast |
@@ -435,6 +443,21 @@ položku mapy osob — oblast jmenuje `references: ["persons"]`; osoba bez
 rozhodnutí nebo nepřeváděná je nález, který řeší rozhodnutí v mapě osob.
 Převzít úvodní nastavení ze zdroje registrace nepřebírá.
 
+**Místa** (D121–D123). Krok hned po Úvodním nastavení, na účetní rozvrh
+nečeká a nic nečeká na něj. **Druhy míst** (`base_places_kinds`) zdroj
+neplní: seedové druhy (jeden na typ místa) zakládá `ds-upgrade` i v režimu
+převodu, plnič `placeKinds` doplní jen druh, který chybí. **Místa**
+(`base_places_places`, volitelná oblast) jsou první **oblast se stromem**
+(`treeColumn: "parent"`): konektor posílá druh odkazem
+`@system_code:<typ>` a nadřazené místo odkazem na položku **téže** mapy.
+Plán převodu takový odkaz nechá čekat, dokud nadřazené místo nevznikne,
+a Převést zapisuje nadřazené před podřízenými (sourozenci v přirozeném
+pořadí kódu, takže pořadí ve stromu odpovídá kódům) a archivuje od listů.
+Nadřazené místo, které nevznikne (nepřevádí se, konflikt, blokace), dělá
+z celého podstromu nález; cyklus ve zdroji také. Kód místa je pro převod
+klíč celé tabulky — druhé místo se stejným kódem je konflikt. Kvůli
+štítku původu v detailu místa doplněk závisí na `base.places`.
+
 **Doklady** (D111, D113–D119). Poslední krok plánu má jedinou **oblast
 záznamů**: nemá mapu ani položky k rozhodnutí, jen způsob „ze zdroje“.
 Akce **Zkontrolovat** projde všechny doklady zdroje bez zápisu a řekne,
@@ -495,7 +518,7 @@ hlavně dotaz konektoru v `sourceValues()`.
 
 **Původ záznamu v detailu.** `Ui\LineageDetailExtension` (`detailExtensions`)
 přidává do detailu fiskálních roků, středisek, vlastních účtů, účtů, osob,
-registrací DPH, položek a dokladů štítek **Převzato převodem** a záložku **Převod** (zdroj
+registrací DPH, položek, míst a dokladů štítek **Převzato převodem** a záložku **Převod** (zdroj
 převodu, klíč ve zdroji, odkaz na položku mapy) — jen u záznamu, jehož
 `source_kind` je `import.<druh>` některého zdroje převodu ve zdroji dat.
 Původ zapisuje akce Převést (`Areas\AreaConverter`); cílová tabulka
@@ -606,7 +629,10 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
   z výchozích dat, vlastní druh z typu zdroje, položky s odkazy, nálezy
   a konflikty kódu), krok Příprava dokladů (`NumberSeriesAreaTest` — řady
   ze zdroje a výchozí řady Shipardu, doplnění řad po režimu převodu;
-  `VatRegistrationsAreaTest` — správce daně z mapy osob), položka stavového řádku nad
+  `VatRegistrationsAreaTest` — správce daně z mapy osob), krok Místa
+  (`PlacesAreaTest` — druhy míst výchozími daty, strom postavený jedním
+  Převést, přesun pod místo založené v tomtéž běhu, podstrom místa, které
+  se nepřevádí, archivace od listů, cyklus a konflikt kódu), položka stavového řádku nad
   skutečnou evidencí (`ConversionStatusItemTest`) a převodní můstek účtů
   přes `ReportRunner` včetně exportu (`AccountBridgeReportTest`).
   `RawSourceCommandTest` a `RawFetchCommandTest` běží nad kopií

@@ -25,7 +25,9 @@ s číselnými řadami a registracemi DPH se správcem daně (D109, D110, D112;
 zadání `tasks/import-docs-prep.md`, § 6a, § 8), **oblast záznamů** a krok
 **Doklady** — převod dokladů pokynem výměnného formátu, výsledky po
 záznamech, Zkontrolovat a úloha na pozadí (D111, D113–D119; zadání
-`tasks/import-records.md`, § 6b, § 7, § 8).
+`tasks/import-records.md`, § 6b, § 7, § 8), krok **Místa** s druhy míst
+a **oblast se stromem** — nadřazený záznam jako položka téže mapy
+(D121–D123; zadání `tasks/import-places.md`, § 2, § 5, § 6a).
 Žije v doplňku `imports.core` ([README](../modules/imports/core/README.md)).
 
 Surová vrstva drží snímek cizího systému. Převodník říká, **kam která hodnota
@@ -164,6 +166,15 @@ aktualizace řádku. Tvar hlídá konstruktor `SourceValue` — pole v jiném
 tvaru je `InvalidArgumentException` (jiné klíče, `ref` bez `@`, mapa mimo
 vzor id, prázdný nebo příliš dlouhý klíč). Co bez plánu a definic tabulek
 říct nejde, hlídá obnova map (`Connector\SourceReferenceRules`, § 5).
+
+**Nadřazený záznam téže mapy** (D123). Ve **sloupci stromu** oblasti
+(`treeColumn` v plánu, § 6a → Oblast se stromem) smí odkaz mířit do
+**vlastní** mapy — `{"map": "places", "key": "<klíč nadřazené položky>"}` —
+nebo `{"ref": "@…"}` do vlastní tabulky. Kořen sloupec nenese. Klíče
+konektor dodává jedinečné v celé mapě, i když je v cíli kód jedinečný jen
+mezi sourozenci: přirozený klíč tabulky je pro převod klíč celé tabulky
+(místa — D122). Pořadí hodnot na stromu nezáleží, nadřazené před
+podřízenými seřadí Převést.
 
 **`ImportPeriod`** = od začátku prvního převáděného roku do data snímku;
 bez zvoleného roku celá historie (`from === null`).
@@ -393,6 +404,9 @@ u `SourceChildrenRules`).
 - tvar `map`: mapa je mapou konektoru, její oblast je v `references`
   oblasti mapy a její cílová tabulka je tabulkou, na kterou sloupec
   odkazuje,
+- **sloupec stromu** oblasti (`treeColumn`, D123) smí v `createValues`
+  odkazovat i do mapy a tabulky **vlastní** oblasti; v jiném sloupci a
+  v závislých řádcích je odkaz do vlastní oblasti porušení jako dřív,
 - odkaz v hodnotě mapy, která do plánu nepatří, je porušení,
 - **sloupec, který tabulka ve zdroji dat nemá** (rozšíření vypnutého
   modulu), porušení není — hodnota i s odkazem se při čtení plánu převodu
@@ -562,7 +576,7 @@ založí až akce **Převést** nad oblastí mapy (§ 6a) a s položkou ho spoju
 
 `Ui\LineageDetailExtension` (`detailExtensions` nad fiskálními roky,
 středisky, vlastními účty, registracemi DPH, účty, osobami, položkami,
-druhy položek, číselnými řadami a doklady — fiskální
+druhy položek, číselnými řadami, místy a doklady — fiskální
 měsíce detail nemají, Odeslaná pošta štítek nenese): záznam, jehož
 `source_kind` je `import.<druh>` některého zdroje převodu tohoto zdroje
 dat, má v hlavičce štítek **Převzato převodem** a záložku **Převod** se
@@ -595,6 +609,7 @@ konektoru, nebo (druh `settings`, D73) vyjmenované parametry zdroje dat.
 | `codebooks` Číselníky | `bankAccounts` (`economy_codebooks_bank_accounts`), `costCenters` (`economy_codebooks_cost_centers`, `optional`) |
 | `persons` Osoby | `persons` (`base_persons_persons` s adresami a bankovními účty, D94) |
 | `items` Položky | `units` (`core_units` — zdroj ji neplní), `itemKinds` (`economy_items_kinds`; systémové druhy jako výchozí data, typy položek zdroje jako mapa), `items` (`economy_items`; odkazuje na jednotky, druhy a účty) — D105 |
+| `places` Místa | `placeKinds` (`base_places_kinds` — zdroj ji neplní, seedové druhy jako výchozí data), `places` (`base_places_places`, `optional`; **oblast se stromem** — `treeColumn: "parent"`, odkazuje na druhy míst) — D121 |
 | `docsPrep` Příprava dokladů | `numberSeries` (`docs_core_number_series`; řady zdroje, nebo výchozí řady Shipardu — D110), `vatRegistrations` (`economy_codebooks_vat_registrations`; odkazuje na osoby — správce daně, D80, D112) — D109 |
 | `documents` Doklady | `documents` (`docs_core_heads`; **oblast záznamů** — bez mapy, pokyny výměnného formátu, § 6b) — D113 |
 
@@ -605,7 +620,10 @@ Reset oblasti vrací hotové oblasti všech). Rada „Další krok“ vede po po
 plánu — číselníky, osoby, položky. Krok `docsPrep` stojí na krocích
 `codebooks` a `persons` (D109): otevře se, až jsou oba hotové, a jeho
 hotové oblasti drží zamčené oblasti obou i všeho před nimi. Krok
-`documents` stojí na krocích `docsPrep` a `items` (D113).
+`documents` stojí na krocích `docsPrep` a `items` (D113). Krok `places`
+stojí jen na kroku `setup` (D121): otevře se hned po Úvodním nastavení,
+na účetní rozvrh nečeká a žádný krok nečeká na něj — doklady na místa
+neodkazují.
 
 - Oblast: `id`, `name` (+ `:cs`, `:en`), `table`, `optional` (smí mít
   způsob „nepřevádí se“), `requiresModules` (bez těchto modulů se oblast
@@ -654,9 +672,15 @@ hotové oblasti drží zamčené oblasti obou i všeho před nimi. Krok
   v kroku dosažitelném přes `requires` (i tranzitivně), nebo ve stejném
   kroku na dřívější pozici; oblast `settings` odkazovat nejde ani na ni.
   Dnes Bankovní účty → Účty (D107: účet v účetnictví bankovního účtu jde
-  z mapy účtů), Položky → Jednotky, Druhy položek a Účty (D106)
-  a Registrace DPH → Osoby (D112: správce daně). `ConversionPlan::visibleFor()` z `references` vypouští
+  z mapy účtů), Položky → Jednotky, Druhy položek a Účty (D106),
+  Registrace DPH → Osoby (D112: správce daně) a Místa → Druhy míst
+  (D121). `ConversionPlan::visibleFor()` z `references` vypouští
   oblasti, které zdroj dat nemá.
+- **Oblast se stromem** (`treeColumn: "<sloupec>"`, `PlanArea::$treeColumn`,
+  D123): sloupec cílové tabulky, který nese nadřazený řádek **téže**
+  tabulky. Je to jediný odkaz, který smí mířit do vlastní oblasti — do
+  `references` se oblast sama nepíše. Dnes Místa (`parent`). Podrobně níže
+  → Oblast se stromem.
 - **Kdo rozhoduje o položkách** (`decisions`): `"firstYear"` = první
   převáděný rok místo člověka (§ 5); bez pole člověk. Nejvýš jedna oblast
   plánu.
@@ -684,7 +708,11 @@ hotové oblasti drží zamčené oblasti obou i všeho před nimi. Krok
   má `exchangeKey` a **umí nést původ záznamu** (D70). `references` jmenují
   existující oblast s tabulkou, ne sebe, každou nejvýš jednou, a jen
   oblast převedenou dřív (krok z `requires`, nebo dřívější oblast téhož
-  kroku). Závislá tabulka
+  kroku). Sloupec stromu (`treeColumn`) smí mít jen oblast s tabulkou
+  plněná ze zdroje (ne `settings`, `records` ani `fromSource: false`):
+  sloupec je v **základní** definici tabulky, má `reference` na tutéž
+  tabulku, není přirozený klíč a je nullable (kořen nadřazený řádek
+  nemá). Závislá tabulka
   je v oblasti nejvýš jednou a není tabulkou oblasti, existuje, **umí nést
   původ**, má Document třídu a její `foreignKey` je sloupec s referencí na
   tabulku oblasti. Oblast `settings` má aspoň jeden parametr, každý je klíč
@@ -808,6 +836,40 @@ jsou běžné oblasti s tabulkou.
   `lockedToConvert` a Převést ho doplní. Zamčená oblast teď patří
   poslednímu kroku, takže podle pravidla „odemyká se odzadu“ drží
   oblasti Číselníků, Osob a všeho před nimi.
+
+### Krok Místa (D121–D123)
+
+Číselník míst ([places.md](places.md)) se převádí jako každý jiný
+číselník — s jedním rozdílem: místa tvoří **strom** a nadřazené místo je
+položka téže mapy. Krok stojí jen na Úvodním nastavení a nic na něj
+nečeká.
+
+- **Druhy míst** (`placeKinds`) — `fromSource: false`, plnič `placeKinds`.
+  Seed druhů (jeden na typ místa) zakládá `ds-upgrade` **bezpodmínečně**,
+  i v režimu převodu (`PlaceKindsProvisioner`, [places.md](places.md)
+  § 6), takže způsob „výchozí Shipardu“ typicky nic nedoplní a oblast je
+  hned vyrovnaná. Oblast je v plánu kvůli pravidlu odkazů — odkaz smí
+  mířit jen do tabulky oblasti z `references` — a aby zdroj dat se
+  smazaným seedovým druhem šel doplnit. Mapu oblast nemá; druhy nemají
+  přirozený klíč ani původ, jen hledání podle systémového kódu
+  (`exchangeLookupColumns`).
+- **Místa** (`places`) — volitelná oblast (`optional`: zdroj bez míst ji
+  nepřevádí; způsob smí navrhnout konektor, `AreaModeSource`),
+  `references: ["placeKinds"]`, `treeColumn: "parent"`. Konektor posílá
+  kód, název, druh odkazem `{"ref": "@system_code:<typ>"}` a nadřazené
+  místo odkazem `{"map": "places", "key": …}`; pořadí mezi sourozenci
+  neposílá — dá ho dokument místa v pořadí zápisu. Místo má od D122
+  přirozený klíč `code` **bez unikátního indexu** a původ záznamu. Kód je
+  v cíli jedinečný jen mezi sourozenci, pro převod ale klíč celé tabulky:
+  konektor dodává kódy jedinečné v celé mapě a druhé místo se stejným
+  kódem, i pod jiným nadřazeným, je konflikt `keyTaken`. Kandidáta
+  „stejný kód“ mapa nemá. Co je „použité“ místo, říká konektor —
+  typicky místo, které zdroj nemá v archivu (archivované dostane návrh
+  „nepoužito“).
+- **Jemnější druhy** (Kancelář, Byt, Sklad…) převod nezná — místa
+  dostávají seedový druh svého typu. Druh místa převedeného ze zdroje se
+  mění ručně **až po skončení převodu**: dřív ho další Převést vrátí na
+  hodnotu konektoru (řádek s původem patří převodníku, D71).
 
 ### Náhled oblasti (D99, D101)
 
@@ -1110,6 +1172,56 @@ s textem resolveru.
   účet chce živý analytický účet řady 221 — odkaz vyřešený na jiný účet
   skončí nálezem `failed` z validace cíle, ne nevyřešeným odkazem.
 
+#### Oblast se stromem (D123)
+
+Oblast s `treeColumn` převádí tabulku, jejíž řádek odkazuje na nadřazený
+řádek téže tabulky. Nadřazená položka se zakládá **v tomtéž běhu**, takže
+její id při čtení plánu ještě není — a obyčejný odkaz by skončil jako
+`notCreated`. Kód je obecný; dnes ho používají Místa.
+
+- **Čekající odkaz** (`Areas\PendingReference`). `ValueReferences::resolve()`
+  dostane sloupec stromu a id vlastní mapy. Odkaz **sloupce stromu do
+  vlastní mapy**, jehož položka má schválené „založit“, je ve snímku
+  a živý řádek s jejím původem zatím nemá, není nevyřešený: do hodnot jde
+  značka s klíčem a popiskem nadřazené položky, ne id. Ostatní výsledky
+  jsou beze změny (`undecided`, `notConverted`, `missing`… jsou
+  nevyřešené hned); čtení mimo oblast (detail položky mapy) čekající
+  odkaz nepočítá a ukazuje „založí se převodem“.
+- **Dořešení v plánu** (`AreaDiff::compute()` se sloupcem stromu). Po
+  běžném výpočtu skupin se čekající odkazy dořeší — opakovaně, dokud se
+  něco mění, takže nález projde celým podstromem:
+
+  | Nadřazená položka je ve skupině | Podřízená položka |
+  |---|---|
+  | `create` | zůstává ve své skupině s čekajícím odkazem; u existujícího řádku je čekající odkaz vždy změna (`update`) |
+  | `restore`, `update`, `unchanged` (řádek má id) | dostane id řádku a dál se počítá jako běžná hodnota (`update` / `unchanged`) |
+  | `unresolved`, `blocked`, `conflict` | `unresolved` s důvodem **`parentNotCreated`** — „nadřazený záznam v tomto převodu nevznikne“ |
+  | řetěz čekajících odkazů se vrací do sebe (i záznam sám sobě) | `unresolved` s důvodem **`cycle`** u záznamů cyklu; záznamy pod nimi `parentNotCreated` |
+
+  Položka plánu nese nadřazený řádek v `AreaDiffItem::$treeParent` (id,
+  čekající odkaz, nebo `null`; u archivace uložený) — podle něj se řadí
+  zápis. Sloupec stromu čtečka čte z cíle vždy, i když ho konektor
+  u položky neposlal.
+- **Pořadí zápisu** (`Areas\TreeOrder`, čistá funkce): **nadřazené před
+  podřízenými** napříč obnovou, založením i aktualizací — mezi záznamy,
+  které jsou na řadě současně, rozhoduje fáze (obnova → založení →
+  aktualizace) a pak **přirozené pořadí klíče** (`strnatcasecmp`, `9`
+  před `10`); **archivace jde nakonec a od listů**. Místa tak dostanou
+  pořadí mezi sourozenci v pořadí kódů. Čekající odkaz se při zápisu
+  dosadí z id právě založeného řádku; chybí-li (nadřazený zápis selhal),
+  řádek se přeskočí. Obnova posílá sloupec stromu **už s prvním přechodem
+  stavu** — dokument cíle validuje nadřazený řádek při každém uložení.
+- **Co plán nepředvídá**, odmítne dokument cílové tabulky a je to nález
+  `failed` s vrácenou oblastí jako každá jiná chyba validace: archivace
+  nadřazeného místa, jehož podřízená místa zůstávají „založit“ (podřízená
+  jsou `unresolved` a zůstávají, jak jsou, takže nadřazené archivovat
+  nejde), nebo cyklus mezi místy, která už v cíli jsou. Cesta je
+  **rozhodnout celý podstrom** — „nepřevádět“ nadřazené i podřízené, pak
+  se archivuje od listů.
+- Texty `unresolved.parentNotCreated` a `unresolved.cycle`
+  v `imports.core.texts`; `ConvertTelling` jmenuje nadřazenou položku
+  jejím popiskem. Nález řeší rozhodnutí u **nadřazené** položky téže mapy.
+
 **Oblast `settings`** (D73) má plán po parametrech — `Areas\SettingsDiff`,
 čistý výpočet nad návrhy konektoru a hodnotami v `core_system_settings`
 (čte `SettingsDiffReader`; výsledek nebo důvod, proč plán spočítat nejde,
@@ -1146,6 +1258,7 @@ pravidla plánu).
 | `balances` | výchozí saldokonta a skupinu clearingu | `BalancesProvisioner::forDefaultSeed()`, `ClearingInfrastructureProvisioner::provisionGroup()` |
 | `units` | systémové jednotky (D105) | `UnitsProvisioner::forDefaultSeed()` — chybí ta, jejíž systémový kód v tabulce není |
 | `itemKinds` | systémové druhy položek (D105) | `ItemKindsProvisioner::forDefaultSeed()` v režimu **podle kódu** (`ItemKindsRule::ByCode`, D108) — druh chybí, když v tabulce není řádek se stejným systémovým kódem **ani** kódem, i když jeho typ položky už druh má (`ds-upgrade` volá režim podle typu); dává klíče výchozích dat (`StandardKeys`) |
+| `placeKinds` | seedové druhy míst — jeden na typ místa (D121) | `PlaceKindsProvisioner` — druh chybí, když řádek se systémovým kódem typu v tabulce není v žádném stavu; typy míst čte ze zkompilované konfigurace **v jazyce zdroje dat** (`StandardContext::$dataSourceLanguage` — druh nese název typu a `ds-upgrade` ho zakládá v témže jazyce), bez ní doplnit nemůže; klíče výchozích dat nedává (oblast mapu nemá) |
 | `numberSeries` | výchozí číselné řady (D110) | `NumberSeriesProvisioner` — řada chybí nevázanému typu dokladu, který žádnou řadu mimo Smazáno nemá; typy dokladů čte ze zkompilované konfigurace zdroje dat (`StandardContext::configuration()`), bez ní doplnit nemůže; dává klíče výchozích dat (`StandardKeys` — kódy výchozích řad) |
 
 - **Plnič volá provisioner modulu**, vlastní kopii jeho pravidel nemá:
@@ -1190,6 +1303,10 @@ Je to **jediné místo, kde převodník zapisuje do tabulek nastavení**
   hodnoty konektoru nenesou, převod nenastavuje ani nemění (zámek měsíce).
   Závislý řádek, který ve zdroji zmizel, převod **nemaže** — je to nález
   a smaže ho člověk.
+- **Oblast se stromem** (D123) se zapisuje v pořadí `Areas\TreeOrder`
+  místo po skupinách: nadřazené před podřízenými, archivace od listů
+  (výše → Oblast se stromem). Ostatní oblasti jdou dál založení →
+  aktualizace → archivace → obnova.
 - **Oblast je jedna transakce.** Selže-li zápis kteréhokoli řádku —
   i závislého —, vrátí se celá oblast a výsledek nese nálezy všech řádků,
   které selhaly. Nález plánu (konflikt, blokovaný záznam, zmizelý závislý
@@ -2316,7 +2433,9 @@ u ní nic nezapisuje (souhrn „<oblast>: set 0, unchanged N“).
   pravidla způsobů, stavy oblastí a kroků — i zamčené oblasti ve všech
   kombinacích (`Areas/AreaStateTest`) — a všechny skupiny plánu převodu
   včetně závislých řádků, blokace a nevyřešených odkazů
-  (`Areas/AreaDiffTest` a další),
+  (`Areas/AreaDiffTest` a další) — i oblast se stromem (D123: čekající
+  odkaz, přenos nálezu podstromem, cyklus, obnova pod zakládanou
+  nadřazenou) a pořadí zápisu stromu (`Areas/TreeOrderTest`),
   kontrakt závislých záznamů (`Connector/SourceValueTest`,
   `SourceChildrenRulesTest`), tvar odkazu a pravidla odkazů proti plánu
   a tabulkám (`Connector/ValueReferenceTest`, `SourceReferenceRulesTest`),
@@ -2437,7 +2556,17 @@ u ní nic nezapisuje (souhrn „<oblast>: set 0, unchanged N“).
   s původem, blokovaná řada, výchozí řady Shipardu s řadami zdroje
   zmapovanými na ně a vlastní řadou navíc, „založit“ na kód výchozí řady
   jako konflikt, postavení řad znovu po resetu cíle, po skončení režimu
-  převodu doplní provisioner řadu jen typu bez řady), `AreaModeProposalTest`
+  převodu doplní provisioner řadu jen typu bez řady), `PlacesAreaTest`
+  (krok Místa, D121–D123: druhy míst výchozími daty a smazaný seedový
+  druh doplněný Převést, návrhy míst s druhem a nadřazeným místem jako
+  odkazy, strom o třech úrovních postavený jedním Převést s pořadím
+  podle kódů a původem v detailu, druhý běh beze změny, místnost
+  přestěhovaná pod podlaží založené v tomtéž běhu, podstrom místa
+  „nepřevádět“ jako nálezy `notConverted` a `parentNotCreated`, archivace
+  od listů a obnova od kořene, archivace nadřazeného s živými podřízenými
+  odmítnutá dokumentem a vrácená oblast, cyklus ve zdroji, druhé místo se
+  stejným kódem jako konflikt, postavení druhů i stromu znovu po resetu
+  cíle; plnič i dokument místa nad vlastními typy testu), `AreaModeProposalTest`
   (obnova uloží návrh způsobu a mění ho s obdobím, obnova jedné mapy ho
   nechává, konektor bez rozhraní ho vymaže, návrh proti pravidlům obnovu
   ukončí, dialog Způsob a detail oblasti), `SettingsUiTest` (tabulka parametrů v detailu oblasti

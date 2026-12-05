@@ -259,7 +259,9 @@ myší nebo tabulátorem a mezerníkem.
 
 **Místa používají jen smlouvy doplňku Budovy.** Kartě majetku, zakázce
 ani dokladu místo nepřiřadíš; rezervace místností, plocha a kapacita
-místa nejsou. Místa ze starého Shipardu se zatím nepřevádějí.
+místa nejsou. Místa z jiného systému převede jen krok **Místa** převodu
+dat ([Kroky a oblasti převodu](import-dat/kroky-a-oblasti.md#místa)) —
+a jen když je konektor původního systému umí předat.
 
 ---
 
