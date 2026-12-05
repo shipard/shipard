@@ -1423,9 +1423,12 @@ mapa konektoru na ni cílit nesmí (`MapDefinitionRules`). **Způsob** má jen
 nerozhodnuto a „ze zdroje“ (`AreaModeRules`).
 
 Krok **Doklady** (`documents`, pořadí 70) stojí na krocích Příprava dokladů
-a Položky a má jedinou oblast `documents`: odkazuje na osoby, položky,
-účty, číselné řady, registrace DPH, bankovní účty a střediska;
-`skipWhenNotConverted` jsou číselné řady.
+a Položky a má jedinou oblast `documents`: odkazuje na osoby, vlastní
+firmu, položky, účty, číselné řady, registrace DPH, bankovní účty
+a střediska; `skipWhenNotConverted` jsou číselné řady. **Vlastní firma**
+je osoba mimo mapu osob (D94) a doklad ji nést může — starý systém ji
+dává jako partnera na otevírací a uzávěrkové účetní doklady. Konektor na
+ni odkazuje mapou oblasti `ownPerson`; odkaz do mapy osob by nikam nevedl.
 
 ### Konektor — `Connector\RecordSource`
 

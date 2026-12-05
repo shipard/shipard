@@ -441,8 +441,11 @@
                     "kind": "records",
                     "format": "shpd.docs.document.v1",
                     "table": "docs_core_heads",
+                    // Vlastní firma je osoba mimo mapu osob (D94): doklad ji
+                    // nese jako partnera (otevírací a uzávěrkové účetní
+                    // doklady), odkaz na ni míří do její oblasti.
                     "references": [
-                        "persons", "items", "accounts", "numberSeries",
+                        "persons", "ownPerson", "items", "accounts", "numberSeries",
                         "vatRegistrations", "bankAccounts", "costCenters"
                     ],
                     "skipWhenNotConverted": ["numberSeries"],

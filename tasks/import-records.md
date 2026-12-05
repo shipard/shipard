@@ -108,8 +108,10 @@ Způsoby: nerozhodnuto a „ze zdroje“. Pravidla hlídá `ConversionPlanRules`
   `requires: ["docsPrep", "items"]`.
 - **Oblast `documents`** — „Doklady“ / „Documents“, `kind: records`,
   `format: shpd.docs.document.v1`, `table: docs_core_heads`,
-  `references: ["persons", "items", "accounts", "numberSeries",
-  "vatRegistrations", "bankAccounts", "costCenters"]`,
+  `references: ["persons", "ownPerson", "items", "accounts",
+  "numberSeries", "vatRegistrations", "bankAccounts", "costCenters"]`
+  (`ownPerson` doplněno 2026-12-05: vlastní firma je partnerem
+  otevíracích a uzávěrkových účetních dokladů a mapa osob ji nemá),
   `skipWhenNotConverted: ["numberSeries"]`, `preview: {kind: records}`,
   `requiresModules: ["docs.core"]`.
 

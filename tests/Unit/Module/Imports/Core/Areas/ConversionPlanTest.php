@@ -1089,7 +1089,8 @@ class ConversionPlanTest extends TestCase
         $this->assertTrue($documents?->isRecords());
         $this->assertSame(RecordFormats::DOCUMENT, $documents?->format);
         $this->assertSame(
-            ['persons', 'items', 'accounts', 'numberSeries', 'vatRegistrations', 'bankAccounts', 'costCenters'],
+            // Vlastní firma je osoba mimo mapu osob (D94) — partner dokladu na ni smí odkázat také.
+            ['persons', 'ownPerson', 'items', 'accounts', 'numberSeries', 'vatRegistrations', 'bankAccounts', 'costCenters'],
             $documents?->references,
         );
         $this->assertSame(['numberSeries'], $documents?->skipWhenNotConverted);
