@@ -1,6 +1,6 @@
 # Task: Převod — krok Místa a oblast se stromem (#185 D121–D123)
 
-**Stav:** hotovo — 2026-12-05 (#185 D121–D123); ověření na dev serveru se zdrojem `kb33-r…` a konektor (privátní `connector-places.md`) zůstávají na člověku — odchylky v kap. Výsledek implementace
+**Stav:** hotovo — 2026-12-05 (#185 D121–D123); ověřeno na `kb33-r…` s privátním `connector-places.md` (Výsledek ověření) — odchylky v kap. Výsledek implementace
 
 **Issue:** #185 (D70, D82, D84, D99, D102–D104, D121–D124; komentář „Místa — rozhodnutí D121–D124“), #169 (D4, D6, D19)
 
@@ -321,7 +321,7 @@ Dělá člověk se zdrojem `kb33-r…` (`realCopy`), po privátním tasku:
   `parentNotCreated` a `cycle`, pořadí zápisu
 - [x] krok Místa s oblastmi Druhy míst a Místa, náhledy
 - [x] testy prochází, dokumentace, nápověda a hlavička tasku aktualizované
-- [ ] ověření na dev serveru (člověk)
+- [x] ověření na dev serveru (člověk)
 
 ## Výsledek implementace (2026-12-05)
 
@@ -356,3 +356,38 @@ budova › podlaží › místnost nad vlastními typy míst testu.
 - **`ds-upgrade` mimo režim převodu a datové sady** — beze změny chování
   hlídají dosavadní unit testy provisioneru a sad; nový integrační test
   k nim nevznikl.
+
+## Výsledek ověření (2026-12-05)
+
+Člověk na `kb33-r…` po privátním tasku konektoru (`ds-upgrade`, obnova
+map, Převést oblasti Místa); kontrola čtením a cílenými testy,
+agregovaně, bez názvů.
+
+- **Testy:** cílené unit testy jádra (`TreeOrderTest`, `AreaDiffTest`,
+  `ConversionPlanTest`, `SourceReferenceRulesTest`,
+  `PlaceKindsProvisionerTest`, `PlaceKindsFillTest`,
+  `RecordLineageContractTest`, `ExchangeKeyDefinitionsTest`,
+  `PlaceDocumentTest`) a unit testy mapy míst konektoru procházejí.
+  Integrační testy (`PlacesAreaTest`, testy konektoru) pouštěl Claude Code
+  při implementaci.
+- **Mapa míst:** 257 položek — 255 schválené „založit“ (návrh „založit“),
+  2 schválené „nepřevádět“ (návrh „nepoužito“ — místa v archivu zdroje).
+  Žádná blokovaná ani nerozhodnutá. Oblast Místa měla návrh způsobu „ze
+  zdroje“.
+- **Cíl:** 255 míst v jednom běhu Převést, všechna V pořádku, s původem
+  `import.oldShipard`, bez adresy i poznámky. Proti snímku sedí u všech
+  kód, název, zkrácený název, druh podle typu (1 budova, 5 podlaží,
+  196 místností, 53 ostatních) i nadřazené místo. Druhy míst: jen 8
+  seedových, žádný nový.
+- **Strom:** 54 míst nejvyšší úrovně, 201 pod nadřazeným místem; ve všech
+  7 skupinách sourozenců jde `order_pos` v přirozeném pořadí kódů, bez
+  opakování.
+- **Plán převodu:** `import-convert --dry-run` nemá v oblasti Místa co
+  zapsat. Oblast Druhy míst je ve způsobu „ručně“ (seedové druhy už
+  zdroj dat má), takže ji Převést neplní — plnič `placeKinds` se nad
+  skutečným zdrojem dat nespouštěl. Úvodní nastavení zamčené, Druhy míst
+  a Místa v době ověření ještě bez Hotovo.
+
+**Pro praxi:** archivace nadřazeného místa, jehož podřízená místa
+zůstávají „založit“, skončí nálezem `failed` a vrátí celou oblast
+(Výsledek implementace) — rozhoduje se celý podstrom najednou.
