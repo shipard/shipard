@@ -20,8 +20,10 @@
     // Fáze 2 (#174 D29–D34): smlouvy jsou zdroj periodické fakturace —
     // předpis a řádky dědí ze společného základu enginu
     // economy.periodicInvoicing, řady dokladů a střediska jsou z docs.core
-    // a economy.codebooks.
-    "dependencies": ["core.system", "core.attachments", "base.persons", "base.places", "economy.codebooks", "docs.core", "economy.periodicInvoicing"],
+    // a economy.codebooks. Výměnný formát smlouvy (#185 D130) staví na
+    // schématech, gateway bez vlastní transakce a rozhraní formátu záznamů
+    // z core.exchange.
+    "dependencies": ["core.system", "core.attachments", "base.persons", "base.places", "economy.codebooks", "docs.core", "economy.periodicInvoicing", "core.exchange"],
 
     // Zdroj periodické fakturace (#174 D34): smlouvy V pořádku s periodicitou
     // a „fakturovat od“; evidence období facility_buildings_contract_periods.
@@ -185,6 +187,74 @@
     // Výchozí druhy smluv (#174 D19, D28) — jeden druh na typ se seedovým kódem.
     "provisioners": [
         { "class": "Shipard\\Module\\Facility\\Buildings\\ContractKindsProvisioner" }
+    ],
+
+    // Formát záznamů pro převod dat z cizího systému (#185 D126, D130):
+    // smlouva výměnného formátu `shpd.buildings.contract.v1` — existující
+    // smlouvu pozná podle původu záznamu a pokyn ukládá aplikátor doplňku.
+    "importRecordFormats": [
+        { "id": "shpd.buildings.contract.v1", "class": "Shipard\\Module\\Facility\\Buildings\\Import\\ContractRecordFormat" }
+    ],
+
+    // Krok plánu převodu (#185 D125, D128). Převodník ho připojí ke svým
+    // krokům jen ve zdroji dat, kde je doplněk zapnutý; bez převodníku se
+    // deklarace nečte.
+    "importPlanSteps": [
+        {
+            // Smlouvy — po Přípravě dokladů (řady dokladů, přes ni osoby,
+            // střediska a bankovní účty), Položkách a Místech. Na Doklady
+            // krok nečeká: smlouva na doklad neodkazuje, faktury za období
+            // vystavené ve starém systému jsou běžné doklady kroku Doklady.
+            "id": "contracts",
+            "order": 80,
+            "name": "Contracts", "name:cs": "Smlouvy", "name:en": "Contracts",
+            "requires": ["docsPrep", "items", "places"],
+            "areas": [
+                {
+                    // Druhy smluv: klíč je kód druhu (`number_code`). Oblast
+                    // je volitelná — bez ní zůstanou výchozí druhy doplňku
+                    // (jeden na typ smlouvy) a smlouvy se nepřevádějí.
+                    // Výchozí hodnoty fakturace druhu odkazují na řadu
+                    // dokladů a vlastní účet, výchozí místo na Místa.
+                    "id": "contractKinds",
+                    "name": "Contract kinds", "name:cs": "Druhy smluv", "name:en": "Contract kinds",
+                    "table": "facility_buildings_contract_kinds",
+                    "optional": true,
+                    "references": ["numberSeries", "bankAccounts", "places"],
+                    "preview": {
+                        "kind": "table",
+                        "viewer": "facility.buildings.contractKinds",
+                        "columns": [
+                            { "column": "name" },
+                            { "column": "type" },
+                            { "column": "number_code" },
+                            { "column": "default_place" },
+                            { "origin": true }
+                        ]
+                    }
+                },
+                {
+                    // Oblast záznamů: o jednotlivé smlouvě se nerozhoduje,
+                    // zdroj dodá pokyn výměnného formátu s odkazy na mapy
+                    // a Převést ho uloží — každou smlouvu ve vlastní
+                    // transakci. Číslo smlouva dostane podle druhu v cíli.
+                    // Smlouva druhu, který se nepřevádí, se nepřevádí také;
+                    // místo, které se nepřevádí, ze smlouvy vypadne.
+                    "id": "contracts",
+                    "name": "Contracts", "name:cs": "Smlouvy", "name:en": "Contracts",
+                    "kind": "records",
+                    "format": "shpd.buildings.contract.v1",
+                    "table": "facility_buildings_contracts",
+                    "references": [
+                        "persons", "items", "places", "costCenters",
+                        "bankAccounts", "numberSeries", "contractKinds"
+                    ],
+                    "skipWhenNotConverted": ["contractKinds"],
+                    // `viewer` = kam vede výsledek smlouvy založené v cíli.
+                    "preview": { "kind": "records", "viewer": "facility.buildings.contracts" }
+                }
+            ]
+        }
     ],
 
     // Kontrola před vypnutím doplňku (#178 D10): smlouvy s nastavenou

@@ -374,7 +374,14 @@ u oblasti **Doklady** ve skupině **Nepřevádí se** nebo mají nález
 **Blokováno** s důvodem. Nepřevádějí se ani **přílohy dokladů** a převedený
 doklad nemá vyplněné pole **Vystavil**. Počáteční stavy a párování úhrad
 z banky přijdou s dalšími kroky převodu; plán kroků dnes končí krokem
-**Doklady**.
+**Doklady** (se zapnutým doplňkem **Budovy** krokem **Smlouvy**).
+
+**Převedená smlouva nemá číslo z původního systému.** Krok **Smlouvy**
+(jen s doplňkem **Budovy**) dá smlouvě nové číslo podle jejího druhu
+a roku zahájení. Šablonu řádků na druhu převod nepřevádí a u smlouvy ani
+druhu není štítek **Převzato převodem**. Období vyfakturovaná v původním
+systému se nepřenášejí — pole **Fakturovat od** u převedené smlouvy musí
+být první období, které původní systém ještě nevyfakturoval.
 
 **Převedený doklad převod neopraví ani nesmaže.** Když se doklad po
 převodu změní v původním systému nebo změnou rozhodnutí v mapě, dostane
