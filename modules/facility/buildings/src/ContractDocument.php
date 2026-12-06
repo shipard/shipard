@@ -30,6 +30,9 @@ use Shipard\Module\Economy\PeriodicInvoicing\InvoicingSettingsResolver;
  *     ({@see ContractTypes}): typ bez míst žádná mít nesmí, jinak jen místa
  *     povolených typů, žádné dvakrát a žádné v koši. Chyba jde na
  *     `places.N.place` se jménem místa;
+ *   - výchozí místo druhu (#185 D129): smlouva bez míst ho dostane při
+ *     vložení a při změně druhu konceptu — doplňuje `validate()`, takže ho
+ *     pravidla míst i potvrzení vidí. Smlouva s místy se nemění;
  *   - potvrzení (přechod do V pořádku) navíc vyžaduje nájemce, zahájení
  *     a u typu s povinnými místy aspoň jedno místo;
  *   - překryv (D7): místo, které je v jiné smlouvě V pořádku nebo V opravě
@@ -159,6 +162,14 @@ class ContractDocument extends Document
 
         $this->validateInvoicing($data, $result, $id, $kind, $start, $end, $confirming);
 
+        // D129: výchozí místo druhu. Doplnění je tady, ne v beforeSave —
+        // pravidla typu a potvrzení níž musí doplněné místo vidět (stejný
+        // důvod jako u `inv_from`).
+        $kindChanged = $original === null || $kindId !== (int) ($original['kind'] ?? 0);
+        if ($kind !== null && $wasDraft && $kindChanged) {
+            $this->applyDefaultPlace($data, $id, $kind);
+        }
+
         // Místa: z dat, jinak uložená (uložení bez klíče na vazby nesahá,
         // pravidla ale platí pro smlouvu jako celek).
         $placeRows = array_key_exists(self::PLACES_KEY, $data) && is_array($data[self::PLACES_KEY])
@@ -272,6 +283,31 @@ class ContractDocument extends Document
                 $result->addError(ValidationError::FIELD_FORM, "Řádek „{$label}“: {$message}", 'row_outside_contract');
             }
         }
+    }
+
+    /**
+     * Výchozí místo druhu (#185 D129) — smlouva bez míst ho dostane při
+     * vložení a při změně druhu konceptu (volající), jako šablonu řádků
+     * (D32). Smlouva s místy se nemění; kdo místo smaže a smlouvu uloží,
+     * znovu ho nedostane — není to vložení ani změna druhu.
+     *
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $kind
+     */
+    private function applyDefaultPlace(array &$data, ?int $id, array $kind): void
+    {
+        $placeId = (int) ($kind['default_place'] ?? 0);
+        if ($placeId <= 0) {
+            return;
+        }
+        $given = $data[self::PLACES_KEY] ?? null;
+        if (is_array($given) && $given !== []) {
+            return;
+        }
+        if ($id !== null && $this->loadPlaceRows($id) !== []) {
+            return;
+        }
+        $data[self::PLACES_KEY] = [['place' => $placeId, 'order_pos' => 0]];
     }
 
     /**
@@ -550,8 +586,9 @@ class ContractDocument extends Document
     }
 
     /**
-     * Druh (id, type, number_code, number_pattern, reset_scope, docState
-     * a výchozí hodnoty fakturace `inv_*`), null = neexistuje.
+     * Druh (id, type, number_code, number_pattern, reset_scope,
+     * default_place, docState a výchozí hodnoty fakturace `inv_*`),
+     * null = neexistuje.
      */
     protected function loadKind(int $kindId): ?array
     {
@@ -559,7 +596,7 @@ class ContractDocument extends Document
             return null;
         }
         $row = $this->db->fetch(
-            'SELECT [id], [type], [number_code], [number_pattern], [reset_scope], [docState], '
+            'SELECT [id], [type], [number_code], [number_pattern], [reset_scope], [default_place], [docState], '
             . implode(', ', array_map(static fn (string $c): string => "[{$c}]", InvoicingSettings::COLUMNS))
             . ' FROM [' . ContractKindDocument::TABLE . '] WHERE [id] = %i',
             $kindId,

@@ -41,7 +41,7 @@ Doplněk tak předpokládá zdroj dat s účetními moduly (`install.base` je m�
 
 | Tabulka | Popis |
 |---|---|
-| [facility_buildings_contract_kinds](tables/facility_buildings_contract_kinds.jsonc) | Druhy smluv — typ, kód, vzorec čísla, restart čítače; archivní stavy |
+| [facility_buildings_contract_kinds](tables/facility_buildings_contract_kinds.jsonc) | Druhy smluv — typ, výchozí místo, kód, vzorec čísla, restart čítače; archivní stavy |
 | [facility_buildings_number_counters](tables/facility_buildings_number_counters.jsonc) | Čítače čísel smluv per druh a rok (rok `NULL` = průběžně) |
 | [facility_buildings_contracts](tables/facility_buildings_contracts.jsonc) | Smlouvy — druh, typ, číslo, název, nájemce, zahájení, ukončení; `exchangeKey` = `number` |
 | [facility_buildings_contract_places](tables/facility_buildings_contract_places.jsonc) | Místa smlouvy — child tabulka smlouvy (`dataKey` `places`), pořadí `order_pos` |
@@ -92,6 +92,14 @@ vzorec čísla a restart čítače (`continuous` / `yearly`).
   mimo koš.
 - Typ jde měnit jen v Konceptu a jen dokud druh nepoužívá žádná smlouva.
 - Druh, který má smlouvu mimo koš, nejde do koše; archivovat jde vždy.
+- **Výchozí místo** (`default_place`, #185 D129) je nepovinné: nová smlouva
+  bez míst ho dostane (viz Smlouva). Pravidla jsou stejná jako u místa na
+  smlouvě — místo mimo koš (`not_found`, `invalid_state`), typ místa mezi
+  povolenými typy typu druhu (`place_type`), typ s místy `none` ho mít
+  nesmí (`not_allowed`). Platí i při změně typu druhu: místo, které novému
+  typu nevyhovuje, je chyba — nezmizí potichu. Druh na cestě do koše se na
+  místo neptá. Formulář místo nabízí lookupem s filtrem typů podle typu
+  druhu, u typu `none` pole skrývá.
 - **Výchozí druhy** zakládá `ContractKindsProvisioner` přes bod rozšíření
   `provisioners` (#174 D28): jeden druh na typ se `seedCode`, vzorec
   `%C-%Y-%4`, restart ročně. Druh pozná podle `system_code` (= klíč typu)
@@ -121,6 +129,17 @@ dokument (`stateTransitionsRunDocumentHooks`).
 
 Chyby míst jdou na `places.<index>.place` se jménem místa — prvek
 `multilookup` je ukáže u pole Místa.
+
+**Výchozí místo druhu** (#185 D129): smlouva bez míst (klíč `places`
+chybí nebo je prázdný a u změny druhu nejsou ani uložená) dostane výchozí
+místo svého druhu při **vložení** a při **změně druhu konceptu** — stejná
+příležitost jako kopie šablony řádků (D32). Doplňuje `validate()`, ne
+`beforeSave()`: validace běží dřív a pravidla typu místa i potvrzení musí
+doplněné místo vidět (stejný důvod jako u `inv_from`). Smlouva s místy se
+nemění a kdo místo smaže a smlouvu uloží, znovu ho nedostane. Formulář
+po výběru druhu prázdná Místa předvyplní (`ContractsForm::recalculate()`).
+Výchozí místo, které mezitím skončilo v koši, ohlásí běžná chyba místa na
+smlouvě — opravuje se na druhu.
 
 **Překryv míst je varování, ne chyba** (`overlap`, D7): místo, které je
 v jiné smlouvě V pořádku nebo V opravě s překrývající se dobou. Prázdné
@@ -278,9 +297,9 @@ z tabulky míst v detailu smlouvy vede na Místa v sekci Budovy
 | Soubor | Popis |
 |---|---|
 | [ContractTypes.php](src/ContractTypes.php) | Jediné čtení cfgItem typů smluv — vlastnosti typu |
-| [ContractKindDocument.php](src/ContractKindDocument.php) | Druh smlouvy — vzorec čísla, zámek typu, koš použitého druhu |
+| [ContractKindDocument.php](src/ContractKindDocument.php) | Druh smlouvy — vzorec čísla, zámek typu, výchozí místo, koš použitého druhu |
 | [ContractKindsProvisioner.php](src/ContractKindsProvisioner.php) | Výchozí druhy (`ModuleProvisioner`) |
-| [ContractDocument.php](src/ContractDocument.php) | Smlouva — validace, místa podle typu, překryv, číslo, stavy; fakturační předpis a kopie šablony řádků |
+| [ContractDocument.php](src/ContractDocument.php) | Smlouva — validace, místa podle typu a výchozí místo druhu, překryv, číslo, stavy; fakturační předpis a kopie šablony řádků |
 | [ContractRowDocument.php](src/ContractRowDocument.php) / [ContractRowsForm.php](src/ContractRowsForm.php) | Řádek předpisu smlouvy — platnost uvnitř platnosti smlouvy; sub-formulář tabu Řádky |
 | [ContractKindRowDocument.php](src/ContractKindRowDocument.php) / [ContractKindRowsForm.php](src/ContractKindRowsForm.php) | Řádek šablony na druhu (bez platnosti); sub-formulář tabu Šablona řádků |
 | [ContractRowLockProvider.php](src/ContractRowLockProvider.php) / [ContractKindRowLockProvider.php](src/ContractKindRowLockProvider.php) | Zámek řádků podle stavu smlouvy / šablony podle stavu druhu |
@@ -290,7 +309,7 @@ z tabulky míst v detailu smlouvy vede na Místa v sekci Budovy
 | [PlaceOccupancyRowDecorator.php](src/PlaceOccupancyRowDecorator.php) | Štítek obsazenosti v řádku místa (`rowDecorators`) |
 | [PlaceContractsDetailExtension.php](src/PlaceContractsDetailExtension.php) | Štítek v hlavičce a záložka Smlouvy v detailu místa (`detailExtensions`) |
 | [ContractValidity.php](src/ContractValidity.php) | Text platnosti smlouvy pro seznam smluv i záložku |
-| [ContractKindsViewer.php](src/ContractKindsViewer.php) / [ContractKindsForm.php](src/ContractKindsForm.php) | Druhy smluv v Nastavení → Budovy; ukázka čísla podle vzorce; výchozí hodnoty fakturace a tab Šablona řádků |
+| [ContractKindsViewer.php](src/ContractKindsViewer.php) / [ContractKindsForm.php](src/ContractKindsForm.php) | Druhy smluv v Nastavení → Budovy; ukázka čísla podle vzorce; výchozí místo, výchozí hodnoty fakturace a tab Šablona řádků |
 | [ContractsViewer.php](src/ContractsViewer.php) | Smlouvy v sekci Budovy — filtry druh a typ, bez dolních tabů, detail s tabulkou míst a záložkou Fakturace |
 | [ContractsForm.php](src/ContractsForm.php) | Formulář smlouvy — pole Místa (`multilookup`) podle typu druhu, sekce Fakturace a přepisy hodnot druhu, tab Řádky |
 | [BuildingsViewerBase.php](src/BuildingsViewerBase.php) | Společný základ viewerů (texty z katalogu, typy, stavy) |

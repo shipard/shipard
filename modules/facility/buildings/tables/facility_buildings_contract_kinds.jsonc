@@ -72,6 +72,17 @@
             "nullable": true
         },
         {
+            // Výchozí místo druhu (#185 D129): nová smlouva bez míst ho
+            // dostane. Typ místa hlídá ContractKindDocument podle typu druhu.
+            "id": "default_place",
+            "name": "Default place",
+            "name:cs": "Výchozí místo",
+            "name:en": "Default place",
+            "type": "int",
+            "nullable": true,
+            "reference": "base_places_places"
+        },
+        {
             "id": "number_code",
             "name": "Kind code (%C)",
             "name:cs": "Kód druhu (%C)",

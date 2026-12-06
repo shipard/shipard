@@ -247,6 +247,13 @@ class ContractsForm extends TableForm
         if ($changedColumn === 'kind') {
             $kindId = (int) ($data['kind'] ?? 0);
             $data['type'] = $kindId > 0 ? $this->kindType($kindId) : null;
+
+            // D129: prázdná Místa předvyplní výchozí místo druhu (seznam id
+            // — tvar prvku multilookup). Vybraná místa zůstávají.
+            $defaultPlace = $kindId > 0 ? (int) ($this->loadKindRow($kindId)['default_place'] ?? 0) : 0;
+            if ($defaultPlace > 0 && empty($data[ContractDocument::PLACES_KEY])) {
+                $data[ContractDocument::PLACES_KEY] = [$defaultPlace];
+            }
         }
         if ($changedColumn === 'inv_doc_type') {
             // Řada patří typu dokladu — po změně typu se vybírá znovu.

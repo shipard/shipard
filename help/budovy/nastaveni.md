@@ -1,7 +1,7 @@
 ---
 title: Druhy smluv a číslování
-summary: Kde upravíš druhy smluv doplňku Budovy, jak napsat vzorec čísla smlouvy, co znamená roční restart, jak druhu nastavit výchozí hodnoty fakturace a šablonu řádků pro nové smlouvy a co se u druhu po potvrzení už nedá změnit.
-keywords: [druhy smluv, druh smlouvy, nový druh smlouvy, typ smlouvy, typ druhu, nastavení budov, nastavení smluv, číslování smluv, číslo smlouvy, vzorec čísla smlouvy, vzorec čísla, kód druhu, restart počítadla, ročně, průběžně, pořadové číslo smlouvy, "%C", "%y", "%Y", "%4", placeholder, ukázka čísla, nejde změnit typ druhu, nejde smazat druh smlouvy, druh používají smlouvy, ukončit platnost druhu, výchozí druhy smluv, kód už má jiný druh, výchozí hodnoty fakturace, typ dokladu druhu, řada dokladů druhu, splatnost, režim DPH, způsob platby, šablona řádků, řádky nové smlouvy, předvyplněné řádky smlouvy, kód DPH nájmu, DPH u bytu, nájem bytu osvobozený, nájem bez DPH, šablonu nejde upravit]
+summary: Kde upravíš druhy smluv doplňku Budovy, jak napsat vzorec čísla smlouvy, co znamená roční restart, jak druhu nastavit výchozí místo pro nové smlouvy, výchozí hodnoty fakturace a šablonu řádků pro nové smlouvy a co se u druhu po potvrzení už nedá změnit.
+keywords: [druhy smluv, druh smlouvy, nový druh smlouvy, typ smlouvy, typ druhu, nastavení budov, nastavení smluv, číslování smluv, číslo smlouvy, vzorec čísla smlouvy, vzorec čísla, kód druhu, restart počítadla, ročně, průběžně, pořadové číslo smlouvy, "%C", "%y", "%Y", "%4", placeholder, ukázka čísla, nejde změnit typ druhu, nejde smazat druh smlouvy, druh používají smlouvy, ukončit platnost druhu, výchozí druhy smluv, kód už má jiný druh, výchozí místo, výchozí místo druhu, předvyplněné místo smlouvy, místo nové smlouvy, výchozí místo nejde uložit, výchozí hodnoty fakturace, typ dokladu druhu, řada dokladů druhu, splatnost, režim DPH, způsob platby, šablona řádků, řádky nové smlouvy, předvyplněné řádky smlouvy, kód DPH nájmu, DPH u bytu, nájem bytu osvobozený, nájem bez DPH, šablonu nejde upravit]
 related: [budovy/smlouvy.md, zakazky/periodicka-fakturace.md, mista/mista-a-druhy-mist.md, co-shipard-umi.md, doplnky.md]
 modules: [facility.buildings]
 ---
@@ -47,13 +47,16 @@ na kancelář se zahájením v roce 2027 dostane číslo *KA-2027-0001*.
 1. V **Nastavení aplikace → Budovy → Druhy smluv** dej **Přidat**.
 2. Vyplň **Název** a vyber **Typ smlouvy**. Typ určuje, jaká místa smí
    smlouva tohoto druhu mít (viz [Smlouvy](smlouvy.md)).
-3. V části **Číslování** vyplň:
+3. Mají smlouvy tohoto druhu většinou stejné místo? Vyber ho v poli
+   **Výchozí místo** — nová smlouva bez míst ho dostane sama. Nabídka
+   ukazuje jen místa, která typ smlouvy povoluje. Pole je nepovinné.
+4. V části **Číslování** vyplň:
    - **Kód druhu (%C)** — krátký kód, který se dosadí do čísla. Dva druhy
      nesmí mít stejný.
    - **Vzorec čísla smlouvy** — viz tabulka níže.
    - **Restart počítadla** — **Ročně** počítá smlouvy každý rok zahájení
      znovu od jedné, **Průběžně** počítá pořád dál.
-4. Dej **V pořádku**.
+5. Dej **V pořádku**.
 
 **Vzorec čísla**
 
@@ -107,6 +110,15 @@ existující smlouvy ho mají dál.
 **Typ smlouvy nejde změnit.** Typ volíš jen u konceptu druhu, který ještě
 nemá žádnou smlouvu. Potvrzený druh ho má jen ke čtení — smlouvy druhu si
 podle typu hlídají povolená místa. Potřebuješ jiný typ? Založ nový druh.
+
+**Výchozí místo nejde uložit.** Místo musí být typu, který typ smlouvy
+povoluje, a nesmí být v koši — platí pro něj totéž co pro místa na
+smlouvě. Když u konceptu druhu změníš **Typ smlouvy**, vyber i jiné
+**Výchozí místo**, nebo pole vymaž.
+
+**Změna výchozího místa nezmění existující smlouvy.** Výchozí místo
+dostane jen nová smlouva bez míst (a koncept bez míst při změně jeho
+druhu). Smlouvám, které už místa mají, je uprav ručně.
 
 **Vzorec nejde uložit.** Vzorec musí obsahovat pořadí (`%3` až `%6`).
 Když obsahuje `%C`, musí mít druh vyplněný kód. A při restartu **Ročně**

@@ -9,6 +9,8 @@ use Shipard\Core\Form\FormDefinition;
 use Shipard\Core\Form\FormTab;
 use Shipard\Core\Form\RecalculateResult;
 use Shipard\Core\Form\TableForm;
+use Shipard\Module\Base\Places\PlaceDocument;
+use Shipard\Module\Base\Places\PlacesLookup;
 use Shipard\Module\Economy\PeriodicInvoicing\InvoicingFormOptions;
 use Shipard\Module\Economy\PeriodicInvoicing\InvoicingSettings;
 use Shipard\Module\Economy\PeriodicInvoicing\Rows\PrescriptionRowsSubtable;
@@ -20,6 +22,11 @@ use Shipard\Module\Economy\PeriodicInvoicing\Rows\PrescriptionRowsSubtable;
  * Typ jde zvolit jen u konceptu, který ještě nepoužívá žádná smlouva
  * (ContractKindDocument to hlídá i na serveru); potvrzený druh ho má jen ke
  * čtení. Nový druh dostane výchozí vzorec a roční restart.
+ *
+ * Výchozí místo (#185 D129): lookup míst s filtrem typů podle typu druhu —
+ * stejný jako pole Místa na smlouvě; u typu bez míst skryté. Změna typu
+ * formulář jen přestaví (filtr), hodnotu nemění — nesoulad řekne validace
+ * dokumentu.
  *
  * Fakturace (#174 D29, D32): sekce Výchozí hodnoty fakturace — typ dokladu,
  * řada, splatnost, okamžik fakturace, režim DPH, způsob platby a účet, které
@@ -54,6 +61,10 @@ class ContractKindsForm extends TableForm
         };
         $docType = (string) ($data['inv_doc_type'] ?? '');
 
+        $type = (string) ($data['type'] ?? '');
+        $placesMode = $type !== '' ? $types->places($type) : ContractTypes::PLACES_OPTIONAL;
+        $placesFilter = PlacesLookup::typesFilter($type !== '' ? $types->placeTypes($type) : null);
+
         $tab = $this->tab('basic', $this->defaultGeneralTabLabel())
             ->section()
                 ->col()
@@ -63,7 +74,15 @@ class ContractKindsForm extends TableForm
                         options: $types->options(),
                         required: true,
                         readOnly: $confirmed || $used,
+                        triggers: 'reload',
                         hint: $typeHint,
+                    )
+                    ->lookup(
+                        'default_place',
+                        table: PlaceDocument::TABLE,
+                        filter: $placesFilter !== null ? [PlacesLookup::FILTER_TYPES => $placesFilter] : null,
+                        hidden: $placesMode === ContractTypes::PLACES_NONE,
+                        hint: $this->formText('facility.buildings.formTexts', 'kind.defaultPlaceHint', 'A new contract without places gets it.'),
                     )
                     ->textarea('notice')
                     ->separator('Číslování')

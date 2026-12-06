@@ -1,6 +1,6 @@
 # Task: Doplněk Budovy — výchozí místo druhu, formát smlouvy a krok Smlouvy v převodu (#185 D128–D130)
 
-**Stav:** naplánováno — rozhodnutí D128–D130 schválená 2026-12-06; stojí na `tasks/import-module-areas.md` (D125–D127), konektor v privátním `connector-contracts.md`
+**Stav:** částečně — krok 1 (výchozí místo druhu, D129) hotový 2026-12-06; kroky 2–5 čekají, kroky 4–5 stojí na `tasks/import-module-areas.md` (D125–D127), konektor v privátním `connector-contracts.md`
 
 **Issue:** #185 (D70, D104, D113, D116, D125–D136; komentář „Smlouvy doplňku Budovy — rozhodnutí D125–D136“), #174 (D12, D13, D17, D32, D36), #188 bod 8
 
@@ -341,7 +341,7 @@ v plánu není.
 
 1. Výchozí místo druhu — sloupec, validace, formuláře, doplnění
    v `ContractDocument`, nápověda + testy (U1). Nezávisí na
-   `tasks/import-module-areas.md`.
+   `tasks/import-module-areas.md`. **Hotovo 2026-12-06.**
 2. Původ a přirozený klíč druhů a smluv + testy kontraktů (U2).
 3. Formát `shpd.buildings.contract.v1` — schéma, verifier, aplikátor,
    `IMPORT_KEY` v `ContractDocument` + testy (U3).
@@ -355,7 +355,7 @@ v plánu není.
 
 ## Hotovo když
 
-- [ ] druh smlouvy má výchozí místo s pravidly typu, formulář ho nabízí
+- [x] druh smlouvy má výchozí místo s pravidly typu, formulář ho nabízí
   podle typu a nová smlouva bez míst ho dostane (i přes formulář po výběru
   druhu)
 - [ ] druhy mají přirozený klíč `number_code` a původ, smlouvy původ

@@ -22,6 +22,11 @@
             "name:cs": "Typ určuje, jaká místa smí smlouva tohoto druhu mít. Po potvrzení druhu nebo jeho použití na smlouvě už ho nejde změnit.",
             "name:en": "The type decides which places a contract of this kind may have. It cannot be changed once the kind is confirmed or used by a contract."
         },
+        "kind.defaultPlaceHint": {
+            "name": "A new contract without places gets it.",
+            "name:cs": "Nová smlouva bez míst ho dostane.",
+            "name:en": "A new contract without places gets it."
+        },
         "kind.codeHint": {
             "name": "Short code used as %C in the number pattern, unique among kinds.",
             "name:cs": "Krátký kód, který se do vzorce čísla dosadí za %C; mezi druhy jedinečný.",

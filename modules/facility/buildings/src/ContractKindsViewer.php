@@ -7,6 +7,7 @@ namespace Shipard\Module\Facility\Buildings;
 use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Numbering\NumberContext;
 use Shipard\Core\Numbering\NumberPattern;
+use Shipard\Module\Base\Places\PlaceDocument;
 
 /**
  * Viewer druhů smluv (Nastavení → Budovy, #174 D18). Řádek: název, kód
@@ -77,12 +78,44 @@ class ContractKindsViewer extends BuildingsViewerBase
         return $row;
     }
 
+    /**
+     * Záznam detailu s názvem výchozího místa, null = neexistuje.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function loadDetailRecord(int $recordId): ?array
+    {
+        return $this->db->fetchRow(
+            'SELECT k.*, p.`name` AS `default_place_name`'
+            . ' FROM `' . $this->table . '` k'
+            . ' LEFT JOIN `' . PlaceDocument::TABLE . '` p ON p.`id` = k.`default_place`'
+            . ' WHERE k.`id` = %i',
+            $recordId,
+        );
+    }
+
+    /**
+     * Název výchozího místa druhu; null = druh ho nemá.
+     *
+     * @param array<string, mixed> $record
+     */
+    private function defaultPlaceLabel(array $record): ?string
+    {
+        $placeId = (int) ($record['default_place'] ?? 0);
+        if ($placeId <= 0) {
+            return null;
+        }
+        $name = trim((string) ($record['default_place_name'] ?? ''));
+        return $name !== '' ? $name : '#' . $placeId;
+    }
+
     protected function detailTabs(array $record): array
     {
         $type = (string) ($record['type'] ?? '');
 
         $identity = [];
         $this->addItem($identity, $this->columnLabel('type', 'Contract type'), $type !== '' ? $this->types()->label($type) : null);
+        $this->addItem($identity, $this->columnLabel('default_place', 'Default place'), $this->defaultPlaceLabel($record));
         $this->addItem($identity, $this->columnLabel('notice', 'Note'), $record['notice'] ?? null);
 
         $numbering = [];

@@ -403,4 +403,24 @@ class BuildingsViewersTest extends TestCase
             $groups['Číslování']['items'],
         );
     }
+
+    public function testKindDetailShowsTheDefaultPlace(): void
+    {
+        $viewer = $this->kinds(detail: [
+            'id' => 1, 'name' => 'Kancelář', 'type' => 'office', 'notice' => 'Běžné nájmy', 'number_code' => 'KA',
+            'number_pattern' => '%C-%Y-%4', 'reset_scope' => 'yearly', 'docState' => 40, 'docStateMain' => 3,
+            'default_place' => 201, 'default_place_name' => 'Kancelář 201',
+        ]);
+
+        $groups = array_column($viewer->renderDetail(1)['tabs'][0]['content']['groups'], null, 'title');
+
+        $this->assertSame(
+            [
+                ['label' => 'Typ smlouvy', 'value' => 'Kancelář'],
+                ['label' => 'Výchozí místo', 'value' => 'Kancelář 201'],
+                ['label' => 'Poznámka', 'value' => 'Běžné nájmy'],
+            ],
+            $groups['Identifikace']['items'],
+        );
+    }
 }

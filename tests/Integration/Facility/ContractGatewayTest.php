@@ -225,4 +225,36 @@ class ContractGatewayTest extends IntegrationTestCase
             'zamítnuté potvrzení čítač nečerpá',
         );
     }
+
+    /** Výchozí místo druhu (#185 D129): smlouva bez míst dostane vazbu z druhu. */
+    public function testContractWithoutPlacesGetsTheDefaultPlaceOfTheKind(): void
+    {
+        $this->db->getDibiConnection()->query(
+            'UPDATE [' . ContractKindDocument::TABLE . '] SET [default_place] = %i WHERE [id] = %i',
+            $this->placeIds[0],
+            $this->kindId,
+        );
+        $links = fn (int $contractId): array => array_map('intval', array_values($this->db->getDibiConnection()->fetchPairs(
+            'SELECT [id], [place] FROM [' . ContractDocument::PLACES_TABLE . '] WHERE [contract] = %i ORDER BY [order_pos], [id]',
+            $contractId,
+        )));
+
+        // Vložení bez klíče míst i s prázdným seznamem; potvrzení rovnou projde.
+        $draft = $this->draft('bez klíče míst', []);
+        unset($draft['places']);
+        $withoutKey = (int) $this->save($draft)['data']['id'];
+        $this->assertSame([$this->placeIds[0]], $links($withoutKey));
+
+        $confirmed = $this->draft('rovnou potvrzená', []);
+        $confirmed['docState'] = 40;
+        $confirmed['docStateMain'] = 3;
+        $this->assertSame([$this->placeIds[0]], $links((int) $this->save($confirmed)['data']['id']));
+
+        // Vlastní místa zůstávají a smazané místo se při další úpravě nevrací.
+        $own = (int) $this->save($this->draft('vlastní místo', [$this->placeIds[1]]))['data']['id'];
+        $this->assertSame([$this->placeIds[1]], $links($own));
+
+        $this->save(['id' => $withoutKey, 'places' => []] + $this->draft('bez klíče míst', []));
+        $this->assertSame([], $links($withoutKey));
+    }
 }

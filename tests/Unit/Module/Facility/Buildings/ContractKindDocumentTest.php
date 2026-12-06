@@ -17,6 +17,8 @@ class TestableContractKindDocument extends ContractKindDocument
     public array $used = [];
     /** @var array<string, int> kód → id druhu, který ho má */
     public array $codes = [];
+    /** @var array<int, array<string, mixed>> místa (id → docState, kind_type) */
+    public array $places = [];
 
     protected function loadKindRow(int $id): ?array
     {
@@ -33,11 +35,16 @@ class TestableContractKindDocument extends ContractKindDocument
         $owner = $this->codes[$code] ?? null;
         return $owner !== null && $owner !== $excludeId ? $owner : null;
     }
+
+    protected function loadPlace(int $placeId): ?array
+    {
+        return $this->places[$placeId] ?? null;
+    }
 }
 
 /**
  * Druh smlouvy (#174 D18): typ, vzorec čísla, zámek typu a koš použitého
- * druhu.
+ * druhu; výchozí místo podle typu druhu (#185 D129).
  */
 class ContractKindDocumentTest extends TestCase
 {
@@ -47,6 +54,11 @@ class ContractKindDocumentTest extends TestCase
     {
         $document = new TestableContractKindDocument();
         $document->setConfig($this->buildingsConfig());
+        $document->places = [
+            201 => ['id' => 201, 'docState' => 40, 'kind_type' => 'room'],
+            50 => ['id' => 50, 'docState' => 40, 'kind_type' => 'spot'],
+            60 => ['id' => 60, 'docState' => 90, 'kind_type' => 'room'],
+        ];
         return $document;
     }
 
@@ -178,6 +190,92 @@ class ContractKindDocumentTest extends TestCase
         $document->used[5] = 0;
         $data = self::kind(['id' => 5, 'docState' => 90]);
         $this->assertSame([], self::codes($document->validate($data)), 'nepoužitý druh do koše jde');
+    }
+
+    // ── Výchozí místo (#185 D129) ───────────────────────────────────────────
+
+    public function testDefaultPlaceMustBeOfATypeTheKindTypeAllows(): void
+    {
+        $data = self::kind(['default_place' => 201]);
+        $this->assertSame([], self::codes($this->document()->validate($data)));
+
+        $data = self::kind(['default_place' => 50]);
+        $result = $this->document()->validate($data);
+        $this->assertSame(['default_place:place_type'], self::codes($result));
+        $this->assertSame('Místo typu Místo druh typu Kancelář mít nemůže.', $result->getErrors()[0]->message);
+
+        // Typ s libovolnými místy bere každé.
+        $data = self::kind(['type' => 'other', 'default_place' => 50]);
+        $this->assertSame([], self::codes($this->document()->validate($data)));
+    }
+
+    public function testTrashedDefaultPlaceIsAnError(): void
+    {
+        $data = self::kind(['default_place' => 60]);
+        $this->assertSame(['default_place:invalid_state'], self::codes($this->document()->validate($data)));
+    }
+
+    public function testKindTypeWithoutPlacesCannotHaveADefaultPlace(): void
+    {
+        $document = new TestableContractKindDocument();
+        $document->setConfig($this->buildingsConfig([
+            \Shipard\Module\Facility\Buildings\ContractTypes::CFG_ITEM => [
+                'service' => ['name' => 'Služba', 'places' => 'none'],
+            ],
+        ]));
+        $document->places = [201 => ['id' => 201, 'docState' => 40, 'kind_type' => 'room']];
+
+        $data = self::kind(['type' => 'service', 'default_place' => 201]);
+        $result = $document->validate($data);
+        $this->assertSame(['default_place:not_allowed'], self::codes($result));
+        $this->assertStringContainsString('Druh typu Služba výchozí místo mít nemůže', $result->getErrors()[0]->message);
+
+        $data = self::kind(['type' => 'service', 'default_place' => null]);
+        $this->assertSame([], self::codes($document->validate($data)));
+    }
+
+    public function testChangingTheTypeChecksTheStoredDefaultPlace(): void
+    {
+        // Uložení bez klíče místa: pravidlo čte uložené — místo nezmizí potichu.
+        $document = $this->document();
+        $document->rows[5] = ['id' => 5, 'type' => 'office', 'default_place' => 201, 'docState' => 10];
+
+        $data = self::kind(['id' => 5, 'type' => 'parking']);
+        $this->assertSame(['default_place:place_type'], self::codes($document->validate($data)));
+        $this->assertArrayNotHasKey('default_place', $data, 'validace hodnotu nemění');
+
+        $data = self::kind(['id' => 5, 'type' => 'parking', 'default_place' => 50]);
+        $this->assertSame([], self::codes($document->validate($data)), 'se změnou místa typ změnit jde');
+
+        $data = self::kind(['id' => 5, 'type' => 'parking', 'default_place' => null]);
+        $this->assertSame([], self::codes($document->validate($data)), 'bez místa také');
+    }
+
+    public function testKindWithATrashedDefaultPlaceCanStillGoToTrash(): void
+    {
+        $document = $this->document();
+        $document->rows[5] = ['id' => 5, 'type' => 'office', 'default_place' => 60, 'docState' => 40];
+
+        $data = self::kind(['id' => 5, 'docState' => 40]);
+        $this->assertSame(['default_place:invalid_state'], self::codes($document->validate($data)));
+
+        $data = self::kind(['id' => 5, 'docState' => 90]);
+        $this->assertSame([], self::codes($document->validate($data)));
+    }
+
+    public function testBeforeSaveEmptiesTheDefaultPlace(): void
+    {
+        $data = self::kind(['default_place' => '']);
+        $this->document()->beforeSave($data);
+        $this->assertNull($data['default_place']);
+
+        $data = self::kind(['default_place' => '201']);
+        $this->document()->beforeSave($data);
+        $this->assertSame(201, $data['default_place']);
+
+        $data = self::kind();
+        $this->document()->beforeSave($data);
+        $this->assertArrayNotHasKey('default_place', $data, 'chybějící klíč zůstává chybějící');
     }
 
     public function testBeforeSaveTrimsAndEmptiesOptionalTexts(): void

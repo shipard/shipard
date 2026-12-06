@@ -348,6 +348,107 @@ class ContractDocumentTest extends TestCase
         $this->assertSame(['places.0.place:place_type'], self::errors($document->validate($data)));
     }
 
+    // ── Výchozí místo druhu (#185 D129) ─────────────────────────────────────
+
+    private function documentWithDefaultPlaces(): TestableContractDocument
+    {
+        $document = $this->document();
+        $document->kinds[self::KIND_OFFICE]['default_place'] = 201;
+        $document->kinds[self::KIND_PARKING]['default_place'] = 50;
+        return $document;
+    }
+
+    public function testNewContractWithoutPlacesGetsTheDefaultPlaceOfTheKind(): void
+    {
+        $document = $this->documentWithDefaultPlaces();
+
+        $data = self::contract([], []);
+        $this->assertSame([], self::errors($document->validate($data)));
+        $this->assertSame([['place' => 201, 'order_pos' => 0]], $data['places']);
+
+        // Klíč míst chybí úplně (vložení přes API).
+        $data = self::contract();
+        unset($data['places']);
+        $this->assertSame([], self::errors($document->validate($data)));
+        $this->assertSame([['place' => 201, 'order_pos' => 0]], $data['places']);
+    }
+
+    public function testNewContractWithPlacesKeepsThem(): void
+    {
+        $data = self::contract([], [202]);
+        $this->assertSame([], self::errors($this->documentWithDefaultPlaces()->validate($data)));
+        $this->assertSame([['place' => 202, 'order_pos' => 0]], $data['places']);
+    }
+
+    public function testKindWithoutADefaultPlaceAddsNothing(): void
+    {
+        $data = self::contract(['kind' => self::KIND_OTHER], []);
+        $this->assertSame([], self::errors($this->documentWithDefaultPlaces()->validate($data)));
+        $this->assertSame([], $data['places']);
+    }
+
+    public function testConfirmationOfARequiredTypePassesWithTheDefaultPlaceOnly(): void
+    {
+        $document = $this->documentWithDefaultPlaces();
+
+        $data = self::contract(['docState' => 40], []);
+        $this->assertSame([], self::errors($document->validate($data)), 'doplněné místo vidí i pravidlo potvrzení');
+        $this->assertSame([['place' => 201, 'order_pos' => 0]], $data['places']);
+    }
+
+    public function testChangingTheKindOfADraftWithoutPlacesTakesTheNewDefaultPlace(): void
+    {
+        $document = $this->documentWithDefaultPlaces();
+        $document->rows[5] = ['id' => 5, 'kind' => self::KIND_OTHER, 'type' => 'other', 'docState' => 10];
+
+        $data = self::contract(['id' => 5, 'kind' => self::KIND_PARKING], []);
+        $this->assertSame([], self::errors($document->validate($data)));
+        $this->assertSame([['place' => 50, 'order_pos' => 0]], $data['places']);
+
+        // Bez klíče a s uloženými místy se nic nedoplní — vazby zůstávají.
+        $document->placeRows[5] = [['id' => 1, 'place' => 50, 'order_pos' => 0]];
+        $data = self::contract(['id' => 5, 'kind' => self::KIND_PARKING]);
+        unset($data['places']);
+        $this->assertSame([], self::errors($document->validate($data)));
+        $this->assertArrayNotHasKey('places', $data);
+    }
+
+    public function testSavingADraftWithoutAKindChangeNeverAddsThePlaceAgain(): void
+    {
+        // Uživatel místo smazal a uložil — není to vložení ani změna druhu.
+        $document = $this->documentWithDefaultPlaces();
+        $document->rows[5] = ['id' => 5, 'kind' => self::KIND_OFFICE, 'type' => 'office', 'docState' => 10];
+
+        $data = self::contract(['id' => 5], []);
+        $this->assertSame([], self::errors($document->validate($data)));
+        $this->assertSame([], $data['places']);
+
+        $data = self::contract(['id' => 5]);
+        unset($data['places']);
+        $this->assertSame([], self::errors($document->validate($data)));
+        $this->assertArrayNotHasKey('places', $data, 'úprava bez klíče míst na vazby nesahá');
+    }
+
+    public function testKindChangeOutsideDraftAddsNoPlace(): void
+    {
+        $document = $this->documentWithDefaultPlaces();
+        $document->rows[5] = ['id' => 5, 'kind' => self::KIND_OTHER, 'type' => 'other', 'docState' => 80];
+
+        $data = self::contract(['id' => 5, 'kind' => self::KIND_PARKING, 'docState' => 80], []);
+        $this->assertSame(['kind:kindLocked'], self::errors($document->validate($data)));
+        $this->assertSame([], $data['places']);
+    }
+
+    public function testDefaultPlaceThatNoLongerFitsIsReportedOnTheContract(): void
+    {
+        // Místo druhu mezitím skončilo v koši — smlouva ho nedostane potichu.
+        $document = $this->documentWithDefaultPlaces();
+        $document->kinds[self::KIND_OFFICE]['default_place'] = 60;
+
+        $data = self::contract([], []);
+        $this->assertSame(['places.0.place:invalid_state'], self::errors($document->validate($data)));
+    }
+
     // ── Překryv (D7, D22) ───────────────────────────────────────────────────
 
     /** @param list<int> $places */

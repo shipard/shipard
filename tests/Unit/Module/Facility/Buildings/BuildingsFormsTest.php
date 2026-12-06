@@ -31,6 +31,12 @@ class BuildingsFormsTest extends TestCase
         ['id' => 4, 'name' => 'Služby', 'type' => 'service'],
     ];
 
+    /** Řádky druhů pro formulář smlouvy — druh 3 má výchozí místo. */
+    public const KIND_ROWS = [
+        1 => ['id' => 1, 'type' => 'office', 'default_place' => null],
+        3 => ['id' => 3, 'type' => 'parking', 'default_place' => 50],
+    ];
+
     private static function tableDef(string $table): TableDefinition
     {
         return TableDefinition::fromArray(
@@ -44,6 +50,11 @@ class BuildingsFormsTest extends TestCase
             protected function loadKinds(int $currentId): array
             {
                 return BuildingsFormsTest::KINDS;
+            }
+
+            protected function loadKindRow(int $kindId): ?array
+            {
+                return BuildingsFormsTest::KIND_ROWS[$kindId] ?? null;
             }
         };
         $types = self::czech('facility/buildings/config/contractTypes.jsonc')
@@ -59,7 +70,8 @@ class BuildingsFormsTest extends TestCase
         return $form;
     }
 
-    private function kindsForm(bool $used = false): ContractKindsForm
+    /** @param array<string, mixed> $extraConfig */
+    private function kindsForm(bool $used = false, array $extraConfig = []): ContractKindsForm
     {
         $form = new class('facility_buildings_contract_kinds', $used) extends ContractKindsForm {
             public function __construct(string $table, private readonly bool $used)
@@ -72,7 +84,7 @@ class BuildingsFormsTest extends TestCase
                 return $this->used;
             }
         };
-        $form->setConfig($this->buildingsConfig([
+        $form->setConfig($this->buildingsConfig($extraConfig + [
             'facility.buildings.formTexts' => self::czech('facility/buildings/config/formTexts.jsonc'),
             'facility.buildings.resetScopes' => self::czech('facility/buildings/config/resetScopes.jsonc'),
             'core.system.formDefaults' => ['generalTabLabel' => 'Obecné'],
@@ -175,6 +187,23 @@ class BuildingsFormsTest extends TestCase
         $this->assertNull($cleared->data['type']);
     }
 
+    public function testChoosingTheKindPrefillsEmptyPlacesWithItsDefaultPlace(): void
+    {
+        $form = $this->contractsForm();
+
+        $result = $form->recalculate('kind', ['kind' => 3, 'title' => 'Stání', 'places' => []]);
+        $this->assertSame([50], $result->data['places'], 'seznam id — tvar prvku multilookup');
+
+        $result = $form->recalculate('kind', ['kind' => 3, 'title' => 'Stání']);
+        $this->assertSame([50], $result->data['places']);
+
+        // Druh bez výchozího místa a jiný přepočet nic nedoplní.
+        $result = $form->recalculate('kind', ['kind' => 1, 'places' => []]);
+        $this->assertSame([], $result->data['places']);
+        $result = $form->recalculate('inv_doc_type', ['kind' => 3, 'places' => []]);
+        $this->assertSame([], $result->data['places']);
+    }
+
     public function testKindIsReadOnlyOutsideDraftAndTheStoredTypeDecides(): void
     {
         $form = $this->contractsForm();
@@ -239,6 +268,50 @@ class BuildingsFormsTest extends TestCase
         $this->assertSame(['Průběžně', 'Ročně'], array_column($this->element($def, 'reset_scope')->options, 'label'));
         $this->assertStringContainsString('%C kód druhu', (string) $this->element($def, 'number_pattern')->hint);
         $this->assertTrue($this->element($def, 'number_pattern')->required);
+    }
+
+    public function testDefaultPlaceLookupFollowsTheTypeOfTheKind(): void
+    {
+        $form = $this->kindsForm();
+
+        $office = $this->element($form->buildFormDefinition(['type' => 'office'], true), 'default_place');
+        $this->assertSame('lookup', $office->type);
+        $this->assertSame('base_places_places', $office->lookup['table']);
+        $this->assertSame(['types' => 'room,section'], $office->lookup['filter']);
+        $this->assertFalse($office->required);
+        $this->assertFalse($office->hidden);
+        $this->assertSame('Nová smlouva bez míst ho dostane.', $office->hint);
+
+        $other = $this->element($form->buildFormDefinition(['type' => 'other'], true), 'default_place');
+        $this->assertNull($other->lookup['filter'] ?? null, 'libovolný typ = bez filtru');
+
+        $new = $this->element($form->buildFormDefinition([], true), 'default_place');
+        $this->assertNull($new->lookup['filter'] ?? null, 'bez typu zatím bez filtru');
+        $this->assertFalse($new->hidden);
+    }
+
+    public function testDefaultPlaceIsHiddenForATypeWithoutPlaces(): void
+    {
+        $types = self::czech('facility/buildings/config/contractTypes.jsonc')
+            + ['service' => ['name' => 'Služba', 'places' => 'none', 'order' => 90]];
+        $form = $this->kindsForm(extraConfig: [ContractTypes::CFG_ITEM => $types]);
+
+        $this->assertTrue($this->element($form->buildFormDefinition(['type' => 'service'], true), 'default_place')->hidden);
+    }
+
+    public function testChangingTheTypeRebuildsTheFilterAndKeepsTheDefaultPlace(): void
+    {
+        $form = $this->kindsForm();
+        $def = $form->buildFormDefinition(['type' => 'office'], true);
+        $this->assertSame('reload', $this->element($def, 'type')->triggers);
+
+        $result = $form->recalculate('type', ['type' => 'parking', 'default_place' => 201]);
+
+        $this->assertSame(201, $result->data['default_place'], 'hodnotu přepočet nemění — nesoulad řekne validace');
+        $this->assertSame(
+            ['types' => 'spot,outdoor'],
+            $this->element($result->formDefinition, 'default_place')->lookup['filter'],
+        );
     }
 
     public function testTypeIsReadOnlyForAConfirmedOrUsedKind(): void

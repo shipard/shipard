@@ -8,6 +8,9 @@ use Shipard\Core\Document\Document;
 use Shipard\Core\Document\ValidationError;
 use Shipard\Core\Document\ValidationResult;
 use Shipard\Core\Numbering\NumberPattern;
+use Shipard\Module\Base\Places\PlaceDocument;
+use Shipard\Module\Base\Places\PlaceKindDocument;
+use Shipard\Module\Base\Places\PlaceTypes;
 use Shipard\Module\Economy\PeriodicInvoicing\InvoicingSettings;
 
 /**
@@ -21,6 +24,10 @@ use Shipard\Module\Economy\PeriodicInvoicing\InvoicingSettings;
  *     kód druhu), pořadí `%3`–`%6` je povinné, roční restart vyžaduje rok
  *     ve vzorci (jinak by se čísla po roce opakovala — číslo smlouvy je
  *     unikátní) a kód nesmí mít jiný druh mimo koš;
+ *   - výchozí místo (#185 D129) je nepovinné: místo mimo koš, jehož typ
+ *     typ druhu povoluje; typ bez míst ho mít nesmí. Pravidla platí i při
+ *     změně typu — místo, které novému typu nevyhovuje, je chyba, nezmizí
+ *     potichu. Nová smlouva bez míst ho dostane ({@see ContractDocument});
  *   - do koše jde jen druh, který nepoužívá žádná smlouva mimo koš;
  *     archivovat jde vždy.
  *
@@ -74,6 +81,16 @@ class ContractKindDocument extends Document
 
         $newState = (int) ($data['docState'] ?? $original['docState'] ?? self::STATE_DRAFT);
         $oldState = (int) ($original['docState'] ?? 0);
+
+        // Druh na cestě do koše se na výchozí místo neptá — vyhodit jde
+        // i druh, jehož místo mezitím skončilo v koši.
+        if ($newState !== self::STATE_DELETED && $type !== '' && !$types->isUnknown($type)) {
+            $placeId = (int) (array_key_exists('default_place', $data)
+                ? $data['default_place']
+                : ($original['default_place'] ?? 0));
+            $this->validateDefaultPlace($placeId, $type, $result);
+        }
+
         if ($id !== null
             && $newState === self::STATE_DELETED
             && $oldState !== self::STATE_DELETED
@@ -162,6 +179,44 @@ class ContractKindDocument extends Document
         }
     }
 
+    /**
+     * Výchozí místo druhu (#185 D129): existuje, není v koši a jeho typ
+     * typ druhu povoluje. Stejná pravidla má místo na smlouvě
+     * ({@see ContractDocument}) — druh je hlídá předem, aby smlouva výchozí
+     * místo dostala bez chyby.
+     */
+    private function validateDefaultPlace(int $placeId, string $type, ValidationResult $result): void
+    {
+        if ($placeId <= 0) {
+            return;
+        }
+        $types = $this->types();
+        $typeLabel = $types->label($type);
+
+        if ($types->places($type) === ContractTypes::PLACES_NONE) {
+            $result->addError('default_place', "Druh typu {$typeLabel} výchozí místo mít nemůže — smlouvy tohoto typu místa nemají.", 'not_allowed');
+            return;
+        }
+
+        $place = $this->loadPlace($placeId);
+        if ($place === null) {
+            if ($this->db !== null) {
+                $result->addError('default_place', 'Místo neexistuje.', 'not_found');
+            }
+            return;
+        }
+        if ((int) ($place['docState'] ?? 0) === PlaceDocument::STATE_DELETED) {
+            $result->addError('default_place', 'Místo je v koši.', 'invalid_state');
+            return;
+        }
+
+        $placeType = (string) ($place['kind_type'] ?? '');
+        if ($placeType !== '' && !$types->allowsPlaceType($type, $placeType)) {
+            $placeTypeLabel = new PlaceTypes($this->config)->label($placeType);
+            $result->addError('default_place', "Místo typu {$placeTypeLabel} druh typu {$typeLabel} mít nemůže.", 'place_type');
+        }
+    }
+
     /** Česká hláška k nálezu {@see NumberPattern::validate()}; neznámý kód nechá zprávu enginu. */
     private static function patternMessage(string $code, string $fallback): string
     {
@@ -186,6 +241,10 @@ class ContractKindDocument extends Document
                 $data[$col] = $trimmed === '' ? null : $trimmed;
             }
         }
+        if (array_key_exists('default_place', $data)) {
+            $placeId = (int) $data['default_place'];
+            $data['default_place'] = $placeId > 0 ? $placeId : null;
+        }
     }
 
     // ── DB přístup (přepsatelný v testech) ──────────────────────────────────
@@ -200,13 +259,32 @@ class ContractKindDocument extends Document
         return $row === null || $row === false ? null : iterator_to_array($row);
     }
 
-    /** Uložený řádek druhu (id, type, docState), null = neexistuje. */
+    /** Uložený řádek druhu (id, type, default_place, docState), null = neexistuje. */
     protected function loadKindRow(int $id): ?array
     {
         if ($this->db === null) {
             return null;
         }
-        $row = $this->db->fetch('SELECT [id], [type], [docState] FROM [' . self::TABLE . '] WHERE [id] = %i', $id);
+        $row = $this->db->fetch(
+            'SELECT [id], [type], [default_place], [docState] FROM [' . self::TABLE . '] WHERE [id] = %i',
+            $id,
+        );
+        return $row === null || $row === false ? null : iterator_to_array($row);
+    }
+
+    /** Místo (id, docState, kind_type = typ jeho druhu) i z koše, null = neexistuje. */
+    protected function loadPlace(int $placeId): ?array
+    {
+        if ($this->db === null) {
+            return null;
+        }
+        $row = $this->db->fetch(
+            'SELECT [p].[id], [p].[docState], [k].[type] AS [kind_type]'
+            . ' FROM [' . PlaceDocument::TABLE . '] [p]'
+            . ' LEFT JOIN [' . PlaceKindDocument::TABLE . '] [k] ON [k].[id] = [p].[kind]'
+            . ' WHERE [p].[id] = %i',
+            $placeId,
+        );
         return $row === null || $row === false ? null : iterator_to_array($row);
     }
 
