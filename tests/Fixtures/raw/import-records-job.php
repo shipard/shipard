@@ -29,8 +29,8 @@ use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Module\Imports\Core\Areas\AreaConverter;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\PlanArea;
-use Shipard\Module\Imports\Core\Areas\Records\Format\RecordFormat;
-use Shipard\Module\Imports\Core\Areas\Records\Format\RecordFormatContext;
+use Shipard\Module\Core\Exchange\Records\RecordFormat;
+use Shipard\Module\Core\Exchange\Records\RecordFormatContext;
 use Shipard\Module\Imports\Core\Areas\Records\RecordConverter;
 use Shipard\Module\Imports\Core\Areas\Records\RecordFormats;
 use Shipard\Module\Imports\Core\Areas\Standard\ItemKindsFill;
@@ -80,7 +80,7 @@ $records = new RecordConverter(
     $plan,
     $connectors,
     $areas,
-    static fn (PlanArea $area): RecordFormat => RecordFormats::create((string) $area->format, $context),
+    static fn (PlanArea $area): RecordFormat => (RecordFormats::fromConfig($runtime) ?? RecordFormats::empty())->create((string) $area->format, $context),
 );
 
 $command = new class ($real, $db, $areas, $records) extends ImportConvertCommand {

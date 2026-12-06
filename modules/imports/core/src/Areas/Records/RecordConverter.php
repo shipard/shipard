@@ -18,7 +18,7 @@ use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
 use Shipard\Module\Imports\Core\Areas\PlanArea;
-use Shipard\Module\Imports\Core\Areas\Records\Format\RecordFormat;
+use Shipard\Module\Core\Exchange\Records\RecordFormat;
 use Shipard\Module\Imports\Core\Areas\ValueReferences;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Connector\ImportPeriod;

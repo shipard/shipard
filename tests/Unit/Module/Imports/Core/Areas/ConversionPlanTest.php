@@ -20,6 +20,7 @@ use Shipard\Module\Imports\Core\Areas\PlanArea;
 use Shipard\Module\Imports\Core\Areas\PlanChild;
 use Shipard\Module\Imports\Core\Areas\PlanStep;
 use Shipard\Module\Imports\Core\Areas\Preview\PreviewColumn;
+use Shipard\Module\Imports\Core\Areas\Records\Format\DocumentRecordFormat;
 use Shipard\Module\Imports\Core\Areas\Records\RecordFormats;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
 use Shipard\Tests\Fixtures\Core\Config\ConfigRuntimeFactory;
@@ -178,14 +179,14 @@ class ConversionPlanTest extends TestCase
     // ── Kroky z modulů (`importPlanSteps`, #185 D125) ─────────────────────
 
     /** Konfigurace zdroje dat: plán převodníku a kroky přidané moduly. */
-    private static function configWith(array $moduleSteps, ?array $ownSteps = null): ConfigRuntime
+    private static function configWith(array $moduleSteps, ?array $ownSteps = null, ?array $recordFormats = null): ConfigRuntime
     {
         return ConfigRuntimeFactory::fromItems([
             ConversionPlan::CFG_ITEM => $ownSteps === null
                 ? ConfigLocalizer::localize(JsoncParser::parseFile(self::PLAN_FILE), 'cs')
                 : ['steps' => $ownSteps],
             ConversionPlan::PLAN_STEPS_ITEM => $moduleSteps,
-        ]);
+        ] + ($recordFormats === null ? [] : [RecordFormats::CFG_ITEM => $recordFormats]));
     }
 
     public function testRegistryOfModuleStepsIsTheCompilerItem(): void
@@ -203,16 +204,24 @@ class ConversionPlanTest extends TestCase
             $resolver = new ModulePathResolver([self::MODULES, self::ROOT . '/tests/Fixtures/modules']);
             $modules = [ModuleLoader::loadModule($resolver->getPath('test.importPlanSteps'))];
             ConfigCompiler::compile($modules, $resolver, ['cs'], $tmp . '/config/configuration');
-            $compiled = ConfigRuntime::load($tmp, 'cs')->cfgItem(ConversionPlan::PLAN_STEPS_ITEM);
+            $runtime = ConfigRuntime::load($tmp, 'cs');
+            $compiled = $runtime->cfgItem(ConversionPlan::PLAN_STEPS_ITEM);
+            $formats = $runtime->cfgItem(RecordFormats::CFG_ITEM);
         } finally {
             exec('rm -rf ' . escapeshellarg($tmp));
         }
         $this->assertIsArray($compiled);
-        $plan = ConversionPlan::fromConfig(self::configWith($compiled));
+        // Formát záznamů modulu jde stejnou cestou — vedle formátu převodníku.
+        $this->assertSame(['shpd.test.record.v1' => ['class' => 'Shipard\\Module\\Test\\ImportPlanSteps\\TestRecordFormat']], $formats);
+        $plan = ConversionPlan::fromConfig(self::configWith(
+            $compiled,
+            null,
+            $formats + [DocumentRecordFormat::FORMAT => ['class' => DocumentRecordFormat::class]],
+        ));
 
-        // Krok modulu je v plánu podle svého `order`, se jménem modulu a přeložený.
+        // Kroky modulu jsou v plánu podle svého `order`, se jménem modulu a přeložené.
         $ids = array_map(static fn (PlanStep $s): string => $s->id, $plan->steps());
-        $this->assertSame('testProjects', end($ids));
+        $this->assertSame(['testProjects', 'testRecords'], array_slice($ids, -2));
         $this->assertSame('setup', $ids[0]);
         $step = $plan->step('testProjects');
         $this->assertSame('test.importPlanSteps', $step?->module);
@@ -220,9 +229,12 @@ class ConversionPlanTest extends TestCase
         $this->assertSame(['setup'], $step?->requires);
         $this->assertSame('Testovací projekty', $plan->area('testProjects')?->name);
         $this->assertSame('testProjects', $plan->area('testProjects')?->step);
+        // Oblast záznamů kroku z modulu nese formát modulu.
+        $this->assertTrue($plan->area('testRecords')?->isRecords());
+        $this->assertSame('shpd.test.record.v1', $plan->area('testRecords')?->format);
         // Vlastní kroky převodníku modul nenesou.
         $this->assertNull($plan->step('setup')?->module);
-        $this->assertSame([], ConversionPlanRules::violations($plan, self::tables()));
+        $this->assertSame([], ConversionPlanRules::violations($plan, self::tables(), null, RecordFormats::fromConfig(self::configWith($compiled, null, $formats + [DocumentRecordFormat::FORMAT => ['class' => DocumentRecordFormat::class]]))));
     }
 
     public function testDataSourceBeforeUpgradeHasOnlyThePlanOfTheConverter(): void
@@ -312,6 +324,37 @@ class ConversionPlanTest extends TestCase
         } catch (\InvalidArgumentException $e) {
             $this->assertSame("Conversion plan: area 'contracts' has no table (a step of the module 'facility.buildings')", $e->getMessage());
         }
+    }
+
+    /** Formát oblasti záznamů registruje modul — bez registrace plán neplatí (#185 D126). */
+    public function testRecordsAreaOfAModuleNeedsItsFormatRegistered(): void
+    {
+        $own = [self::step('setup', [], [self::area('fiscalYears')], 10)];
+        $step = self::step('contracts', ['setup'], [
+            self::records('contracts', ['format' => 'shpd.buildings.contract.v1', 'table' => 'facility_buildings_contracts']),
+        ], 90) + ['module' => 'facility.buildings'];
+        $config = static fn (array $formats): ConfigRuntime => ConfigRuntimeFactory::fromItems([
+            ConversionPlan::CFG_ITEM => ['steps' => $own],
+            ConversionPlan::PLAN_STEPS_ITEM => [$step],
+            RecordFormats::CFG_ITEM => $formats,
+        ]);
+
+        $plan = ConversionPlan::fromConfig($config(['shpd.buildings.contract.v1' => ['class' => 'Any\\Format']]));
+        $this->assertSame('shpd.buildings.contract.v1', $plan->area('contracts')?->format);
+
+        try {
+            ConversionPlan::fromConfig($config([DocumentRecordFormat::FORMAT => ['class' => DocumentRecordFormat::class]]));
+            $this->fail('plan should be refused');
+        } catch (\LogicException $e) {
+            $this->assertSame(
+                "Conversion plan: records area 'contracts' has unknown format 'shpd.buildings.contract.v1' (step 'contracts' of module 'facility.buildings')",
+                $e->getMessage(),
+            );
+        }
+
+        // Zdroj dat před `ds-upgrade`: registr chybí, plán se kvůli němu nerozbije.
+        $before = ConfigRuntimeFactory::fromItems([ConversionPlan::CFG_ITEM => ['steps' => $own], ConversionPlan::PLAN_STEPS_ITEM => [$step]]);
+        $this->assertNotNull(ConversionPlan::fromConfig($before)->area('contracts'));
     }
 
     public function testModuleFilterKeepsTheModuleOfAStep(): void
@@ -696,7 +739,7 @@ class ConversionPlanTest extends TestCase
     /** @return array<string, mixed> oblast záznamů */
     private static function records(string $id, array $extra = []): array
     {
-        return $extra + ['id' => $id, 'name' => ucfirst($id), 'kind' => 'records', 'format' => RecordFormats::DOCUMENT, 'table' => 'docs_core_heads'];
+        return $extra + ['id' => $id, 'name' => ucfirst($id), 'kind' => 'records', 'format' => DocumentRecordFormat::FORMAT, 'table' => 'docs_core_heads'];
     }
 
     public function testRecordsAreaHasATableWithLineageAndAFormat(): void
@@ -719,7 +762,7 @@ class ConversionPlanTest extends TestCase
         $this->assertTrue($area?->isRecords());
         $this->assertFalse($area?->isSettings());
         $this->assertSame('docs_core_heads', $area?->table);
-        $this->assertSame(RecordFormats::DOCUMENT, $area?->format);
+        $this->assertSame(DocumentRecordFormat::FORMAT, $area?->format);
         $this->assertSame(['series'], $area?->skipWhenNotConverted);
         $this->assertFalse($plan->area('series')?->isRecords());
 
@@ -743,7 +786,7 @@ class ConversionPlanTest extends TestCase
         $visible = $plan->visibleFor(['docs.core'])->area('documents');
         $this->assertSame(['series'], $visible?->references);
         $this->assertSame(['series'], $visible?->skipWhenNotConverted);
-        $this->assertSame(RecordFormats::DOCUMENT, $visible?->format);
+        $this->assertSame(DocumentRecordFormat::FORMAT, $visible?->format);
         $withoutSeries = ConversionPlan::fromArray(['steps' => [
             self::step('codebooks', [], [
                 self::area('series', 'docs_core_number_series', ['requiresModules' => ['test.missing']]),
@@ -758,9 +801,16 @@ class ConversionPlanTest extends TestCase
 
     public function testRecordsAreaRules(): void
     {
+        // Formáty registrují moduly zdroje dat (`importRecordFormats`, D126).
+        $formats = new RecordFormats([DocumentRecordFormat::FORMAT => DocumentRecordFormat::class]);
         $violationsOf = static fn (array ...$areas): array => ConversionPlanRules::structure(
             ConversionPlan::fromArray(['steps' => [self::step('documents', [], $areas)]]),
+            $formats,
         );
+        // Bez registru (zdroj dat před `ds-upgrade`, plán ze souboru) se id formátu neověřuje.
+        $this->assertSame([], ConversionPlanRules::structure(
+            ConversionPlan::fromArray(['steps' => [self::step('documents', [], [self::records('documents', ['format' => 'shpd.unknown.v1'])])]]),
+        ));
 
         $this->assertSame([], $violationsOf(self::records('documents')));
         $this->assertSame(
@@ -808,7 +858,7 @@ class ConversionPlanTest extends TestCase
         // Jiná oblast `format` ani `skipWhenNotConverted` nemá.
         $this->assertSame(
             ["Conversion plan: area 'costCenters' has format or skipWhenNotConverted, but it is not a records area"],
-            $violationsOf(self::area('costCenters', extra: ['format' => RecordFormats::DOCUMENT])),
+            $violationsOf(self::area('costCenters', extra: ['format' => DocumentRecordFormat::FORMAT])),
         );
         $this->assertSame(
             ["Conversion plan: area 'costCenters' has format or skipWhenNotConverted, but it is not a records area"],
@@ -838,7 +888,7 @@ class ConversionPlanTest extends TestCase
     public function testRecordsAreaIsRefusedWithoutATableOrWithABadFormat(): void
     {
         foreach ([
-            [['id' => 'documents', 'name' => 'Documents', 'kind' => 'records', 'format' => RecordFormats::DOCUMENT], "area 'documents' has no table"],
+            [['id' => 'documents', 'name' => 'Documents', 'kind' => 'records', 'format' => DocumentRecordFormat::FORMAT], "area 'documents' has no table"],
             [self::records('documents', ['format' => 7]), "format of the area 'documents' must be a non-empty string"],
             [self::records('documents', ['skipWhenNotConverted' => 'series']), "skipWhenNotConverted of the area 'documents' must be a list"],
         ] as [$area, $message]) {
@@ -1245,7 +1295,13 @@ class ConversionPlanTest extends TestCase
         $raw = JsoncParser::parseFile(self::PLAN_FILE);
         $plan = ConversionPlan::fromArray(ConfigLocalizer::localize($raw, 'cs'));
 
-        $this->assertSame([], ConversionPlanRules::violations($plan, self::tables(), self::documentTables()));
+        // Formáty oblastí záznamů plánu registruje doplněk sám (`importRecordFormats`).
+        $formats = [];
+        foreach (ModuleLoader::loadModule(self::MODULES . '/imports/core')->importRecordFormats as $format) {
+            $formats[$format['id']] = $format['class'];
+        }
+        $this->assertSame([DocumentRecordFormat::FORMAT => DocumentRecordFormat::class], $formats);
+        $this->assertSame([], ConversionPlanRules::violations($plan, self::tables(), self::documentTables(), new RecordFormats($formats)));
 
         // Měsíce jdou s rokem a o převodu roků rozhoduje první rok (3b).
         $years = $plan->area('fiscalYears');
@@ -1362,7 +1418,7 @@ class ConversionPlanTest extends TestCase
         // řady, která se nepřevádí, se nepřevádí také (D114).
         $documents = $plan->area('documents');
         $this->assertTrue($documents?->isRecords());
-        $this->assertSame(RecordFormats::DOCUMENT, $documents?->format);
+        $this->assertSame(DocumentRecordFormat::FORMAT, $documents?->format);
         $this->assertSame(
             // Vlastní firma je osoba mimo mapu osob (D94) — partner dokladu na ni smí odkázat také.
             ['persons', 'ownPerson', 'items', 'accounts', 'numberSeries', 'vatRegistrations', 'bankAccounts', 'costCenters'],

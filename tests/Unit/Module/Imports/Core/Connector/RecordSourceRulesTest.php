@@ -9,7 +9,7 @@ use Shipard\Core\Module\ModuleClassLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\PlanArea;
-use Shipard\Module\Imports\Core\Areas\Records\RecordFormats;
+use Shipard\Module\Imports\Core\Areas\Records\Format\DocumentRecordFormat;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
 use Shipard\Module\Imports\Core\Connector\RecordDefinition;
 use Shipard\Module\Imports\Core\Connector\RecordFilter;
@@ -46,7 +46,7 @@ class RecordSourceRulesTest extends TestCase
             'documents',
             kind: PlanArea::KIND_RECORDS,
             references: ['persons', 'numberSeries'],
-            format: RecordFormats::DOCUMENT,
+            format: DocumentRecordFormat::FORMAT,
             skipWhenNotConverted: ['numberSeries'],
         );
     }
@@ -72,7 +72,7 @@ class RecordSourceRulesTest extends TestCase
         $plan = ConversionPlan::fromConfig(null);
 
         $this->assertSame([], RecordSourceRules::definitionViolations('testSystem', [], $plan));
-        $this->assertSame([], RecordSourceRules::definitionViolations('testSystem', [new RecordDefinition('documents', RecordFormats::DOCUMENT)], $plan));
+        $this->assertSame([], RecordSourceRules::definitionViolations('testSystem', [new RecordDefinition('documents', DocumentRecordFormat::FORMAT)], $plan));
         $this->assertSame(
             ["Import connector 'testSystem': recordDefinitions() must return a list"],
             RecordSourceRules::definitionViolations('testSystem', 'documents', $plan),
@@ -87,10 +87,10 @@ class RecordSourceRulesTest extends TestCase
             RecordSourceRules::definitionViolations('testSystem', [
                 'documents',
                 // Oblast mimo plán zdroje dat není porušení — záznamy nikdo nečte (D125).
-                new RecordDefinition('ghosts', RecordFormats::DOCUMENT),
-                new RecordDefinition('persons', RecordFormats::DOCUMENT),
+                new RecordDefinition('ghosts', DocumentRecordFormat::FORMAT),
+                new RecordDefinition('persons', DocumentRecordFormat::FORMAT),
                 new RecordDefinition('documents', 'shpd.other.v1'),
-                new RecordDefinition('documents', RecordFormats::DOCUMENT),
+                new RecordDefinition('documents', DocumentRecordFormat::FORMAT),
             ], $plan),
         );
     }
@@ -102,7 +102,7 @@ class RecordSourceRulesTest extends TestCase
 
         $this->assertInstanceOf(RecordSource::class, $connector);
         $this->assertSame([], RecordSourceRules::definitionViolations('testSystem', $connector->recordDefinitions(), $plan));
-        $this->assertSame(RecordFormats::DOCUMENT, RecordSourceRules::definitionOf($connector, 'documents')?->format);
+        $this->assertSame(DocumentRecordFormat::FORMAT, RecordSourceRules::definitionOf($connector, 'documents')?->format);
         $this->assertNull(RecordSourceRules::definitionOf($connector, 'persons'));
         // Konektor bez rozhraní oblast záznamů neplní.
         $this->assertNull(RecordSourceRules::definitionOf(new WithoutMaps(), 'documents'));

@@ -790,6 +790,79 @@ class ConfigCompilerTest extends TestCase
         );
     }
 
+    // ── importRecordFormats (#185 D126) ─────────────────────────────────────
+
+    public function testImportRecordFormatsOfAllModulesCompileIntoOneCfgItem(): void
+    {
+        $this->stubModuleDir('custacme.contracts');
+        $this->stubModuleDir('custacme.fleet');
+        ConfigCompiler::compile(
+            [
+                ModuleDefinition::fromArray(['id' => 'custacme.contracts', 'name' => 'Contracts', 'importRecordFormats' => [
+                    ['id' => 'shpd.contracts.contract.v1', 'class' => 'Custacme\\ContractFormat'],
+                ]]),
+                ModuleDefinition::fromArray(['id' => 'custacme.fleet', 'name' => 'Fleet', 'importRecordFormats' => [
+                    ['id' => 'shpd.fleet.vehicle.v1', 'class' => 'Custacme\\VehicleFormat'],
+                ]]),
+            ],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['en'],
+            $this->tmpDir . '/output',
+        );
+
+        $this->assertSame([
+            'shpd.contracts.contract.v1' => ['class' => 'Custacme\\ContractFormat'],
+            'shpd.fleet.vehicle.v1' => ['class' => 'Custacme\\VehicleFormat'],
+        ], $this->compiledItems('en')[ConfigCompiler::IMPORT_RECORD_FORMATS_ITEM]);
+    }
+
+    public function testNoImportRecordFormatsCompileToEmptyItem(): void
+    {
+        $this->stubModuleDir('core.system');
+        ConfigCompiler::compile(
+            [ModuleDefinition::fromArray(['id' => 'core.system', 'name' => 'System'])],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['en'],
+            $this->tmpDir . '/output',
+        );
+        $this->assertSame([], $this->compiledItems('en')[ConfigCompiler::IMPORT_RECORD_FORMATS_ITEM]);
+    }
+
+    public function testDuplicateImportRecordFormatAcrossModulesIsAnError(): void
+    {
+        $this->stubModuleDir('custacme.contracts');
+        $this->stubModuleDir('custacme.other');
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage("Import record format 'shpd.contracts.contract.v1' is declared by more than one module ('custacme.contracts' and 'custacme.other')");
+        ConfigCompiler::compile(
+            [
+                ModuleDefinition::fromArray(['id' => 'custacme.contracts', 'name' => 'Contracts', 'importRecordFormats' => [['id' => 'shpd.contracts.contract.v1', 'class' => 'A']]]),
+                ModuleDefinition::fromArray(['id' => 'custacme.other', 'name' => 'Other', 'importRecordFormats' => [['id' => 'shpd.contracts.contract.v1', 'class' => 'B']]]),
+            ],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['en'],
+            $this->tmpDir . '/output',
+        );
+    }
+
+    public function testImportRecordFormatsCfgItemIsReserved(): void
+    {
+        $modulePath = $this->tmpDir . '/modules/custacme/legacy';
+        $this->writeConfigFile($modulePath, 'config/formats.jsonc', ['shpd.a.b.v1' => ['class' => 'A']]);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage("cfgItem 'core.imports.recordFormats' is reserved for importRecordFormats");
+
+        ConfigCompiler::compile(
+            [$this->makeModule('custacme.legacy', [
+                ['id' => ConfigCompiler::IMPORT_RECORD_FORMATS_ITEM, 'file' => 'config/formats.jsonc'],
+            ])],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['en'],
+            $this->tmpDir . '/output',
+        );
+    }
+
     // ── overviewBlocks (#120 D2) ────────────────────────────────────────────
 
     public function testOverviewBlocksOfAllModulesCompileIntoOneSortedCfgItem(): void

@@ -19,8 +19,8 @@ use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\PlanArea;
-use Shipard\Module\Imports\Core\Areas\Records\Format\RecordFormat;
-use Shipard\Module\Imports\Core\Areas\Records\Format\RecordFormatContext;
+use Shipard\Module\Core\Exchange\Records\RecordFormat;
+use Shipard\Module\Core\Exchange\Records\RecordFormatContext;
 use Shipard\Module\Imports\Core\Areas\Records\RecordConverter;
 use Shipard\Module\Imports\Core\Areas\Records\RecordFormats;
 use Shipard\Module\Imports\Core\Areas\Records\RecordRunOptions;
@@ -175,6 +175,7 @@ abstract class RecordsTestCase extends ImportMapsTestCase
     protected function recordConverter(?ImportConnectors $connectors = null, ?\Closure $wrap = null): RecordConverter
     {
         $context = new RecordFormatContext($this->db, $this->config, $this->dsConfig, $this->documents, $this->tables, $this->dispatcher());
+        $formats = $this->recordFormats();
         return new RecordConverter(
             $this->db,
             $this->config,
@@ -183,11 +184,19 @@ abstract class RecordsTestCase extends ImportMapsTestCase
             $this->plan(),
             $connectors ?? $this->connectors(),
             $this->converter($connectors),
-            static function (PlanArea $area) use ($context, $wrap): RecordFormat {
-                $format = RecordFormats::create((string) $area->format, $context);
+            static function (PlanArea $area) use ($context, $wrap, $formats): RecordFormat {
+                $format = $formats->create((string) $area->format, $context);
                 return $wrap === null ? $format : $wrap($format);
             },
         );
+    }
+
+    /** Formáty záznamů zdroje dat — z jeho zkompilované konfigurace (přepsatelné v testech). */
+    protected function recordFormats(): RecordFormats
+    {
+        $formats = RecordFormats::fromConfig($this->config);
+        $this->assertNotNull($formats, 'zdroj dat nemá cfgItem formátů záznamů — pusť ds-upgrade');
+        return $formats;
     }
 
     /** @return array<string, mixed> holý řádek zdroje převodu */

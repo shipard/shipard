@@ -1,10 +1,11 @@
-// Fixture pro testy převodníku (#185 D125): modul, který do plánu převodu
-// přidává vlastní krok. Krok má stejný tvar jako kroky plánu převodníku;
-// modul převodník nejmenuje — bod rozšíření je `importPlanSteps`.
+// Fixture pro testy převodníku (#185 D125, D126): modul, který do plánu
+// převodu přidává vlastní kroky a registruje vlastní formát záznamů. Kroky
+// mají stejný tvar jako kroky plánu převodníku; modul převodník nejmenuje —
+// body rozšíření jsou `importPlanSteps` a `importRecordFormats`.
 {
     "id": "test.importPlanSteps",
     "name": "Test import plan steps",
-    "description": "Fixture module: a step of the conversion plan added by a module.",
+    "description": "Fixture module: steps of the conversion plan and a record format added by a module.",
 
     "dependencies": [],
 
@@ -24,6 +25,30 @@
                     "optional": true
                 }
             ]
+        },
+        // Oblast záznamů s formátem modulu. Krok na nic nečeká, aby ho test
+        // nemusel odemykat průchodem celého plánu; tabulka jen nese původ
+        // záznamu — formát testu do ní nezapisuje.
+        {
+            "id": "testRecords",
+            "order": 910,
+            "name": "Test records",
+            "name:cs": "Testovací záznamy",
+            "requires": [],
+            "areas": [
+                {
+                    "id": "testRecords",
+                    "name": "Test records",
+                    "name:cs": "Testovací záznamy",
+                    "kind": "records",
+                    "format": "shpd.test.record.v1",
+                    "table": "core_mail_sent_messages"
+                }
+            ]
         }
+    ],
+
+    "importRecordFormats": [
+        {"id": "shpd.test.record.v1", "class": "Shipard\\Module\\Test\\ImportPlanSteps\\TestRecordFormat"}
     ]
 }

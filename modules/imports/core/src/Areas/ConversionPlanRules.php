@@ -79,11 +79,15 @@ final class ConversionPlanRules
     /**
      * Pravidla, která nepotřebují definice tabulek.
      *
+     * @param RecordFormats|null $formats formáty záznamů registrované ve
+     *        zdroji dat (`importRecordFormats`, D126); `null` = registr není
+     *        k dispozici (zdroj dat před `ds-upgrade`, plán ze souboru)
+     *        a id formátu oblasti záznamů se neověřuje
      * @return list<string> porušení, prázdné = v pořádku
      */
-    public static function structure(ConversionPlan $plan): array
+    public static function structure(ConversionPlan $plan, ?RecordFormats $formats = null): array
     {
-        return self::namingModules(self::structureViolations($plan), $plan);
+        return self::namingModules(self::structureViolations($plan, $formats), $plan);
     }
 
     /**
@@ -125,7 +129,7 @@ final class ConversionPlanRules
     }
 
     /** @return list<string> */
-    private static function structureViolations(ConversionPlan $plan): array
+    private static function structureViolations(ConversionPlan $plan, ?RecordFormats $formats): array
     {
         $violations = [];
         $steps = [];
@@ -156,7 +160,7 @@ final class ConversionPlanRules
                     $violations[] = "Conversion plan: area '{$area->id}' has parameters, but it is not a settings area";
                 }
                 if ($area->isRecords()) {
-                    array_push($violations, ...self::recordsViolations($area, $tables[(string) $area->table] ?? []));
+                    array_push($violations, ...self::recordsViolations($area, $tables[(string) $area->table] ?? [], $formats));
                 } elseif ($area->format !== null || $area->skipWhenNotConverted !== []) {
                     $violations[] = "Conversion plan: area '{$area->id}' has format or skipWhenNotConverted, but it is not a records area";
                 }
@@ -272,11 +276,12 @@ final class ConversionPlanRules
      * @param list<string>|null $documentTables tabulky s registrovanou
      *        Document třídou; `null` = registrace nejsou po ruce a pravidlo
      *        se nehlídá (obnova map zná jen definice tabulek)
+     * @param RecordFormats|null $formats formáty záznamů zdroje dat ({@see structure()})
      * @return list<string> porušení, prázdné = v pořádku
      */
-    public static function violations(ConversionPlan $plan, array $tables, ?array $documentTables = null): array
+    public static function violations(ConversionPlan $plan, array $tables, ?array $documentTables = null, ?RecordFormats $formats = null): array
     {
-        $violations = self::structureViolations($plan);
+        $violations = self::structureViolations($plan, $formats);
         foreach ($plan->areas() as $area) {
             if ($area->table === null) {
                 // Oblast `settings` tabulku nemá — hlídá ji structure().
@@ -383,7 +388,7 @@ final class ConversionPlanRules
      * @param list<PlanArea> $sameTable oblasti plánu nad tabulkou oblasti (včetně jí samé)
      * @return list<string>
      */
-    private static function recordsViolations(PlanArea $area, array $sameTable): array
+    private static function recordsViolations(PlanArea $area, array $sameTable, ?RecordFormats $formats): array
     {
         $violations = [];
         if ($area->table === null) {
@@ -391,7 +396,8 @@ final class ConversionPlanRules
         }
         if ($area->format === null) {
             $violations[] = "Conversion plan: records area '{$area->id}' has no format";
-        } elseif (!RecordFormats::has($area->format)) {
+        } elseif ($formats !== null && !$formats->has($area->format)) {
+            // Formát registruje modul (`importRecordFormats`) — ve zdroji dat chybí.
             $violations[] = "Conversion plan: records area '{$area->id}' has unknown format '{$area->format}'";
         }
         foreach ([

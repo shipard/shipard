@@ -6,6 +6,9 @@ namespace Shipard\Module\Imports\Core\Areas\Records\Format;
 
 use Shipard\Module\Core\Exchange\Common\ApplyResult;
 use Shipard\Module\Core\Exchange\Document\DocumentApplier;
+use Shipard\Module\Core\Exchange\Records\RecordFormat;
+use Shipard\Module\Core\Exchange\Records\RecordFormatContext;
+use Shipard\Module\Core\Exchange\Records\RecordOutcome;
 use Shipard\Module\Docs\Core\AccountingDateRule;
 use Shipard\Module\Docs\Core\Numbering\DocNumberFormula;
 use Shipard\Module\Imports\Core\Areas\Records\RecordResult;
@@ -32,6 +35,9 @@ use Shipard\Module\Imports\Core\Texts;
  */
 final class DocumentRecordFormat implements RecordFormat
 {
+    /** Id výměnného formátu — pod ním se formát registruje (`importRecordFormats`, D126). */
+    public const FORMAT = 'shpd.docs.document.v1';
+
     public const NOTE_NUMBER_OUTSIDE_PATTERN = 'numberOutsidePattern';
     public const FINDING_ACCOUNTING_ERROR = 'records.accountingError';
 

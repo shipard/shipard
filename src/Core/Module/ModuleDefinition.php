@@ -33,6 +33,9 @@ class ModuleDefinition
     /** Cesta sekce `server.json` (`serverConfig[].key`, #172 D10): segmenty `[a-z][a-zA-Z0-9]*` oddělené tečkou. */
     public const string SERVER_CONFIG_KEY_PATTERN = '/^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)*$/';
 
+    /** Tvar id výměnného formátu záznamů v `importRecordFormats`: `shpd.<oblast>.<záznam>.v<N>` (#185 D126). */
+    public const string RECORD_FORMAT_ID_PATTERN = '/^shpd\.[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*\.v[1-9][0-9]*$/';
+
     public function __construct(
         public readonly string $id,
         public readonly string $name,
@@ -72,6 +75,8 @@ class ModuleDefinition
         public readonly array $importTransports = [],
         /** @var list<array<string, mixed>> kroky plánu převodu dat z modulu (#185 D125) — celé objekty kroků */
         public readonly array $importPlanSteps = [],
+        /** @var list<array{id: string, class: class-string}> formáty záznamů pro převod dat (#185 D126) */
+        public readonly array $importRecordFormats = [],
         public readonly array $aiFunctions = [],
         public readonly array $overviewBlocks = [],
         /** @var list<array{id: string, order: int, class: string}> poskytovatelé položek stavového řádku (#128 D6) */
@@ -786,6 +791,46 @@ class ModuleDefinition
             $importPlanSteps = array_values($importPlanSteps);
         }
 
+        // importRecordFormats — formáty záznamů, které modul umí při převodu
+        // dat uložit (#185 D126): {id, class}, id = id výměnného formátu
+        // (`shpd.<oblast>.<záznam>.v<N>`). ConfigCompiler je složí do cfgItem
+        // core.imports.recordFormats; rozhraní třídy je v core.exchange
+        // a registr instancí patří doplňku importu.
+        $importRecordFormats = [];
+        if (array_key_exists('importRecordFormats', $data)) {
+            if (!is_array($data['importRecordFormats']) || !array_is_list($data['importRecordFormats'])) {
+                throw new \InvalidArgumentException(
+                    "Module '{$data['id']}': importRecordFormats must be a JSON array",
+                );
+            }
+            foreach ($data['importRecordFormats'] as $idx => $format) {
+                if (!is_array($format)) {
+                    throw new \InvalidArgumentException(
+                        "Module '{$data['id']}': importRecordFormats[{$idx}] must be an object",
+                    );
+                }
+                $formatId = $format['id'] ?? null;
+                if (!is_string($formatId) || !preg_match(self::RECORD_FORMAT_ID_PATTERN, $formatId)) {
+                    throw new \InvalidArgumentException(
+                        "Module '{$data['id']}': importRecordFormats[{$idx}].id must be an id of an exchange format"
+                        . ' (shpd.<area>.<record>.v<N>)',
+                    );
+                }
+                if (!isset($format['class']) || !is_string($format['class']) || $format['class'] === '') {
+                    throw new \InvalidArgumentException(
+                        "Module '{$data['id']}': importRecordFormats[{$idx}] requires 'class'",
+                    );
+                }
+                if (isset($importRecordFormats[$formatId])) {
+                    throw new \InvalidArgumentException(
+                        "Module '{$data['id']}': importRecordFormats has duplicate id '{$formatId}'",
+                    );
+                }
+                $importRecordFormats[$formatId] = ['id' => $formatId, 'class' => $format['class']];
+            }
+            $importRecordFormats = array_values($importRecordFormats);
+        }
+
         // overviewBlocks — bloky Přehledu firmy (#120 D2): {id, section, order,
         // class}. ConfigCompiler je složí do cfgItem core.overview.blocks
         // (sekce z core.overview.sections), instance staví
@@ -1165,6 +1210,7 @@ class ModuleDefinition
             importConnectors: $importConnectors,
             importTransports: $importTransports,
             importPlanSteps: $importPlanSteps,
+            importRecordFormats: $importRecordFormats,
             aiFunctions: $aiFunctions,
             overviewBlocks: $overviewBlocks,
             statusItems: $statusItems,

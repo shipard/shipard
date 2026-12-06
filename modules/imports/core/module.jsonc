@@ -91,6 +91,14 @@
         { "id": "sshGateway", "class": "Shipard\\Module\\Imports\\Core\\Transport\\Ssh\\SshGatewayTransport" }
     ],
 
+    // Formáty záznamů, které oblast záznamů umí uložit (#185 D126): id
+    // výměnného formátu → třída s rozhraním `RecordFormat` z core.exchange.
+    // Doklady registruje převodník; formát vlastní tabulky registruje modul,
+    // kterému tabulka patří.
+    "importRecordFormats": [
+        { "id": "shpd.docs.document.v1", "class": "Shipard\\Module\\Imports\\Core\\Areas\\Records\\Format\\DocumentRecordFormat" }
+    ],
+
     // Sekce „Import dat“ v postranním panelu (#185 D32, U9) — jen se
     // zapnutým doplňkem a jen pro správce zdroje dat (tabulky jsou
     // `adminOnly`, viewery také).

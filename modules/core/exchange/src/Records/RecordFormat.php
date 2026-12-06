@@ -2,14 +2,22 @@
 
 declare(strict_types=1);
 
-namespace Shipard\Module\Imports\Core\Areas\Records\Format;
+namespace Shipard\Module\Core\Exchange\Records;
 
 /**
- * Formát záznamů oblasti `records` (#185 D113) — to, co o ukládání záznamu
- * ví jen jeho výměnný formát: jak se pozná záznam, který v cíli už je, co
- * se v pokynu dopočítá po vyhodnocení odkazů a kdo pokyn uloží nebo
- * zkontroluje. Převod záznamů ({@see \Shipard\Module\Imports\Core\Areas\Records\RecordConverter})
- * o konkrétním formátu neví.
+ * Formát záznamů pro převod dat z cizího systému (#185 D113, D126) — to,
+ * co o ukládání záznamu ví jen jeho výměnný formát: jak se pozná záznam,
+ * který v cíli už je, co se v pokynu dopočítá po vyhodnocení odkazů a kdo
+ * pokyn uloží nebo zkontroluje. Kdo záznamy převádí, o konkrétním formátu
+ * neví — drží jen toto rozhraní.
+ *
+ * **Kontrakt pro autora formátu.** Formát registruje modul, kterému patří
+ * tabulka záznamů, polem `importRecordFormats` v `module.jsonc`
+ * (`{id, class}`, id = id výměnného formátu, např. `shpd.docs.document.v1`).
+ * Třída implementuje toto rozhraní a má konstruktor s jediným argumentem
+ * {@see RecordFormatContext}. Pokyn, který dostává, je pokyn výměnného
+ * formátu s původem záznamu (`source.kind` + `source.ref`); formát ho
+ * ukládá cestou dokumentu své tabulky a původ zapisuje jen při založení.
  *
  * Instance žije jeden běh převodu a smí si držet paměť (číselné řady,
  * aplikátor); {@see release()} ji po dávce záznamů uvolní.

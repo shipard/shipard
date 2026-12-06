@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Shipard\Module\Imports\Core\Areas\Records\Format;
+namespace Shipard\Module\Core\Exchange\Records;
 
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Config\DataSourceConfig;
@@ -12,8 +12,9 @@ use Shipard\Core\Document\DocumentEventDispatcher;
 use Shipard\Core\Document\DocumentRegistry;
 
 /**
- * Z čeho se staví formát záznamů ({@see \Shipard\Module\Imports\Core\Areas\Records\RecordFormats::create()})
- * — zapojení zdroje dat, které potřebuje aplikátor formátu.
+ * Z čeho se staví formát záznamů ({@see RecordFormat}) — zapojení zdroje
+ * dat, které potřebuje aplikátor formátu. Jediný argument konstruktoru
+ * třídy formátu.
  */
 final readonly class RecordFormatContext
 {

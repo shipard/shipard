@@ -6,8 +6,8 @@ namespace Shipard\Tests\Unit\Module\Imports\Core\Areas\Records;
 
 use PHPUnit\Framework\TestCase;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
-use Shipard\Module\Imports\Core\Areas\Records\Format\RecordFormat;
-use Shipard\Module\Imports\Core\Areas\Records\Format\RecordOutcome;
+use Shipard\Module\Core\Exchange\Records\RecordFormat;
+use Shipard\Module\Core\Exchange\Records\RecordOutcome;
 use Shipard\Module\Imports\Core\Areas\Records\RecordReferences;
 use Shipard\Module\Imports\Core\Areas\Records\RecordResolver;
 use Shipard\Module\Imports\Core\Areas\UnresolvedReference;

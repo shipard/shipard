@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Shipard\Module\Imports\Core\Areas\Records\Format;
+namespace Shipard\Module\Core\Exchange\Records;
 
 /**
  * Co formát záznamů udělal s jedním pokynem ({@see RecordFormat::apply()},

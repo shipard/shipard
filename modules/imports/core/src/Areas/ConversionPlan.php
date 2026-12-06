@@ -10,6 +10,7 @@ use Shipard\Core\I18n\ConfigLocalizer;
 use Shipard\Core\Server\DataSourceModules;
 use Shipard\Core\Utils\JsoncParser;
 use Shipard\Module\Imports\Core\Areas\Preview\PlanPreview;
+use Shipard\Module\Imports\Core\Areas\Records\RecordFormats;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
 
 /**
@@ -160,7 +161,8 @@ final readonly class ConversionPlan
             $steps[] = $step;
         }
         $plan = self::fromArray(['steps' => $steps]);
-        $violations = ConversionPlanRules::structure($plan);
+        // Formát oblasti záznamů se ověřuje proti registru zdroje dat (D126).
+        $violations = ConversionPlanRules::structure($plan, RecordFormats::fromConfig($config));
         if ($violations !== []) {
             throw new \LogicException(implode('; ', $violations));
         }

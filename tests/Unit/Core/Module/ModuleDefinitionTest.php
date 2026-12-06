@@ -999,6 +999,53 @@ class ModuleDefinitionTest extends TestCase
             }
         }
     }
+
+    // ── importRecordFormats (#185 D126) ─────────────────────────────────────
+
+    public function testImportRecordFormatsKeepIdAndClass(): void
+    {
+        $def = ModuleDefinition::fromArray(['id' => 'custacme.contracts', 'name' => 'Contracts', 'importRecordFormats' => [
+            ['id' => 'shpd.contracts.contract.v1', 'class' => 'Custacme\\ContractFormat', 'note' => 'ignored'],
+            ['id' => 'shpd.docs.document.v12', 'class' => 'Custacme\\DocumentFormat'],
+        ]]);
+
+        $this->assertSame([
+            ['id' => 'shpd.contracts.contract.v1', 'class' => 'Custacme\\ContractFormat'],
+            ['id' => 'shpd.docs.document.v12', 'class' => 'Custacme\\DocumentFormat'],
+        ], $def->importRecordFormats);
+        $this->assertSame([], ModuleDefinition::fromArray(['id' => 'base.persons', 'name' => 'Persons'])->importRecordFormats);
+    }
+
+    public function testImportRecordFormatsValidation(): void
+    {
+        foreach ([
+            ['not a list', 'must be a JSON array'],
+            [['x'], 'must be an object'],
+            [[['class' => 'A']], '.id must be an id of an exchange format'],
+            [[['id' => 'contract', 'class' => 'A']], '.id must be an id of an exchange format'],
+            [[['id' => 'shpd.contracts.contract', 'class' => 'A']], '.id must be an id of an exchange format'],
+            [[['id' => 'shpd.contracts.contract.v0', 'class' => 'A']], '.id must be an id of an exchange format'],
+            [[['id' => 'acme.contracts.contract.v1', 'class' => 'A']], '.id must be an id of an exchange format'],
+            [[['id' => 'shpd.contracts.contract.v1']], "requires 'class'"],
+            [[['id' => 'shpd.contracts.contract.v1', 'class' => '']], "requires 'class'"],
+            [[['id' => 'shpd.a.b.v1', 'class' => 'A'], ['id' => 'shpd.a.b.v1', 'class' => 'B']], "duplicate id 'shpd.a.b.v1'"],
+        ] as [$formats, $message]) {
+            try {
+                ModuleDefinition::fromArray(['id' => 'custacme.contracts', 'name' => 'Contracts', 'importRecordFormats' => $formats]);
+                $this->fail($message);
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('importRecordFormats', $e->getMessage());
+                $this->assertStringContainsString($message, $e->getMessage());
+            }
+        }
+    }
+
+    public function testIdsOfKnownExchangeFormatsFitTheRecordFormatPattern(): void
+    {
+        foreach (['shpd.docs.document.v1', 'shpd.workOrders.workOrder.v1', 'shpd.assets.asset.v1', 'shpd.exchangeRates.list.v1'] as $id) {
+            $this->assertMatchesRegularExpression(ModuleDefinition::RECORD_FORMAT_ID_PATTERN, $id);
+        }
+    }
     // ── overviewBlocks (#120 D2) ────────────────────────────────────────────
 
     public function testOverviewBlocksParsed(): void

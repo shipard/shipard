@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Areas\Records;
 
 use Shipard\Module\Core\Exchange\Schema\SchemaFingerprint;
-use Shipard\Module\Imports\Core\Areas\Records\Format\RecordFormat;
+use Shipard\Module\Core\Exchange\Records\RecordFormat;
 
 /**
  * Z pokynu konektoru udělá pokyn pro aplikátor formátu (#185 D113, task

@@ -59,6 +59,14 @@ class ConfigCompiler
     public const IMPORT_PLAN_STEPS_ITEM = 'core.imports.planSteps';
 
     /**
+     * cfgItem složený z `importRecordFormats` aktivních modulů — formáty
+     * záznamů, které jde při převodu dat uložit (#185 D126): klíč = id
+     * výměnného formátu, hodnota třída. Čte ho doplněk importu; jádro třídy
+     * nezná.
+     */
+    public const IMPORT_RECORD_FORMATS_ITEM = 'core.imports.recordFormats';
+
+    /**
      * cfgItem složený z deklarací tisků (`prints`) aktivních modulů — klíč
      * = id tisku, hodnota název, tabulka, filtr a sloty textů (#90 D47).
      */
@@ -344,6 +352,31 @@ class ConfigCompiler
             );
         }
         $rawItems[self::IMPORT_PLAN_STEPS_ITEM] = $importPlanSteps;
+
+        // Formáty záznamů převodu (`importRecordFormats` v module.jsonc)
+        // aktivních modulů → jeden cfgItem (#185 D126). Formát smí
+        // deklarovat jen jeden modul.
+        $importRecordFormats = [];
+        $recordFormatModules = [];
+        foreach ($modules as $module) {
+            foreach ($module->importRecordFormats as $format) {
+                $formatId = (string) $format['id'];
+                if (isset($recordFormatModules[$formatId])) {
+                    throw new \RuntimeException(
+                        "Import record format '{$formatId}' is declared by more than one module"
+                        . " ('{$recordFormatModules[$formatId]}' and '{$module->id}')",
+                    );
+                }
+                $recordFormatModules[$formatId] = $module->id;
+                $importRecordFormats[$formatId] = ['class' => $format['class']];
+            }
+        }
+        if (isset($rawItems[self::IMPORT_RECORD_FORMATS_ITEM])) {
+            throw new \RuntimeException(
+                "cfgItem '" . self::IMPORT_RECORD_FORMATS_ITEM . "' is reserved for importRecordFormats",
+            );
+        }
+        $rawItems[self::IMPORT_RECORD_FORMATS_ITEM] = $importRecordFormats;
 
         // Přispěvatelé obsahu faktury (`periodicInvoicingContributors`
         // v module.jsonc) aktivních modulů → jeden cfgItem: nabídka řádku

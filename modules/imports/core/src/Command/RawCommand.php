@@ -21,8 +21,8 @@ use Shipard\Module\Imports\Core\Areas\AreaConvertResult;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
 use Shipard\Module\Imports\Core\Areas\PlanArea;
-use Shipard\Module\Imports\Core\Areas\Records\Format\RecordFormat;
-use Shipard\Module\Imports\Core\Areas\Records\Format\RecordFormatContext;
+use Shipard\Module\Core\Exchange\Records\RecordFormat;
+use Shipard\Module\Core\Exchange\Records\RecordFormatContext;
 use Shipard\Module\Imports\Core\Areas\Records\RecordConverter;
 use Shipard\Module\Imports\Core\Areas\Records\RecordFormats;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
@@ -153,6 +153,7 @@ abstract class RawCommand extends Command
         $resolver = self::moduleRoots();
         $tables = TableLoader::load($config, $resolver, $config->getDefaultLanguage());
         $dibi = $db->getDibiConnection();
+        $formats = RecordFormats::fromConfig($runtime) ?? RecordFormats::empty();
         $context = new RecordFormatContext(
             $db,
             $runtime,
@@ -170,7 +171,8 @@ abstract class RawCommand extends Command
             ConversionPlan::forDataSource($runtime, $config),
             $this->connectors($config),
             $this->createConverter($config, $db),
-            static fn (PlanArea $area): RecordFormat => RecordFormats::create((string) $area->format, $context),
+            // Formáty registrují moduly zdroje dat (`importRecordFormats`, D126).
+            static fn (PlanArea $area): RecordFormat => $formats->create((string) $area->format, $context),
         );
     }
 
