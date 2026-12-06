@@ -653,6 +653,48 @@ v `module.jsonc`) — tentýž jako pro `lookup`.
 
 ---
 
+## 23. Pole, které není sloupec — virtuální pole
+
+JSON sloupec, jehož klíče zná až formulář (ne schéma — to jsou
+strukturovaná pole), se edituje přes virtuální pole `_<název>`. Tři místa:
+
+**1. Formulář pole vyjmenuje** nad záznamem — všechna, i právě skrytá:
+
+```php
+public function virtualFields(array $data): array
+{
+    $extras = is_string($data['extras'] ?? null) ? (array) json_decode($data['extras'], true) : [];
+    return ['_extra_color' => $extras['color'] ?? null];
+}
+```
+
+**2. Prvek ve formuláři** — `column` = klíč pole:
+
+```php
+->select('_extra_color', label: 'Barva', options: $colors)
+```
+
+**3. Document třída je při uložení vyjme a zapíše** (gateway data
+nefiltruje — klíč, který zůstane v datech, shodí `UPDATE`):
+
+```php
+public function beforeSave(array &$data, ?array $originalData = null): void
+{
+    if (array_key_exists('_extra_color', $data)) {
+        $data['extras'] = json_encode(['color' => $data['_extra_color']]);
+        unset($data['_extra_color']);
+    }
+}
+```
+
+- Klíč **musí začínat podtržítkem** a nesmí být sloupcem tabulky.
+- Skutečný sloupec (`extras`) nech `system` — z klienta napřímo nepřijde.
+- Chybu validace dej na pole `_extra_color`, ukáže se u prvku.
+
+Reference: `edit-forms.md` kap. 28.
+
+---
+
 # Vzory v projektu
 
 Reálné formuláře, ze kterých můžeš vycházet:

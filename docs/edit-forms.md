@@ -2864,3 +2864,83 @@ class DocFormTab extends ModuleFormTab
   failed“ a formulář se vykreslí bez záložky (`ModuleFormTabs`).
 
 Frontend se nemění — záložka je běžný tab typu `fields`.
+
+---
+
+## 28. Virtuální pole formuláře
+
+Pole, které **není sloupec tabulky** ani pole strukturovaného sloupce
+(kap. 25), ale formulář ho edituje jako každý jiný prvek. Typický případ:
+JSON sloupec, jehož klíče nejsou dané schématem — zná je až formulář
+z jiného záznamu (vstupy založení položky mapy převodu podle definice mapy).
+Formulář takový sloupec rozloží na pole `_<název>` a Document třída je při
+uložení složí zpět.
+
+Strukturovaná pole mají přednost tam, kde klíče říká schéma — virtuální
+pole jsou pro případ, kdy schéma není.
+
+**Kontrakt.** Formulář přepíše jednu metodu:
+
+```php
+public function virtualFields(array $data): array
+{
+    $extras = is_string($data['extras'] ?? null) ? json_decode($data['extras'], true) : [];
+    return [
+        '_extra_color' => $extras['color'] ?? null,
+        '_extra_size'  => $extras['size'] ?? null,
+    ];
+}
+```
+
+- **Klíč začíná podtržítkem** a není sloupec tabulky; jiný klíč
+  `FormController` zahodí. Hodnota je skalár nebo `null`.
+- Metoda vrací **všechna** pole, i ta, jejichž prvek zrovna není vidět —
+  klient si hodnoty drží v datech formuláře a pole se smí objevit až po
+  přepočtu.
+- `column` prvku = klíč pole (`->select('_extra_color', …)`); pro klienta
+  je to obyčejný sloupec — `formData[column]`, `triggers`, validační chyba
+  s `field = "_extra_color"` fungují bez úprav frontendu.
+
+**Kdy se metoda volá** (`FormController`):
+
+| Endpoint | Co dostane `$data` | Co se s výsledkem stane |
+|---|---|---|
+| `GET meta` | uložený řádek (nový záznam: výchozí data) | přidá se do `data`; prefill klienta (`defaults[_x]`) má přednost; definice formuláře se staví už s poli v datech |
+| `save` — vstup | tělo požadavku, u existujícího záznamu s `id` | **jen klíče**: do dat gateway projdou z těla jen ty, které metoda vyjmenuje. Volá se, jen když tělo klíč s podtržítkem nese |
+| `save` — odpověď | uložený řádek | přidá se do `data` |
+| `recalculate` | data po přepočtu | přidají se jen pole, která klient neposlal — hodnota z klienta a z `recalculate()` formuláře má přednost |
+
+**Zápis je věc Document třídy.** `TableGateway` data nefiltruje — klíč,
+který není sloupec, by skončil v `UPDATE`. Document tabulky proto virtuální
+klíče v `beforeSave()` z dat **vždy vyjme** a hodnotu zapíše do skutečného
+sloupce (typicky `system`, takže přes `filterWritableFields()` z klienta
+napřímo nepřijde). Validace patří do `validate()` — chybu dej na pole
+`_<název>`, ukáže se u prvku.
+
+```php
+public function beforeSave(array &$data, ?array $originalData = null): void
+{
+    $extras = [];
+    foreach ($data as $key => $value) {
+        if (str_starts_with((string) $key, '_extra_')) {
+            $extras[substr($key, 7)] = $value;
+            unset($data[$key]);
+        }
+    }
+    if ($extras !== []) {
+        $data['extras'] = json_encode($extras + $this->storedExtras($originalData));
+    }
+}
+```
+
+**Meze.**
+
+- Formulář bez PHP třídy (JSONC, automatický) virtuální pole nemá.
+- Read-only stav dokumentu: virtuální klíč projde jen, když ho formulář
+  uvede v `getReadOnlyEditableColumns()` (kap. 26) — jinak
+  `422 DOCUMENT_READONLY` jako u sloupce.
+- Přechod stavu (tělo jen s `docState`) virtuální pole nenese.
+- Klíče s podtržítkem, které formulář nevyjmenuje (`_importNumber`,
+  `_forceUnlock`…), z klienta dál neprojdou.
+
+Testy: `FormControllerVirtualFieldsTest`.

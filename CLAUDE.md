@@ -37,7 +37,7 @@ správce do `docs/operations/`; specifikace zůstávají v kořeni `docs/`.
 | `docs/document-system.md` | Dokumentový systém — Document třídy, hooky, validace, TableGateway, child tabulky, DocumentRegistry, **zámek záznamu** (`documentLockProviders`, §16), kdo plní `created_by` a **autor dokladu** (`DocAuthorResolver`, §13) |
 | `docs/alerts.md` | Systém upozornění — JSONC `alertChecks`, PHP `AlertCheck`, `AlertReconciler`, snooze/dismiss, CLI `alerts-run`; `AlertCheck` dostává volitelný 4. parametr `?DataSourceConfig` (země zdroje dat pro `world.<země>.*`, #121 task B) |
 | `docs/frontend.md` | Frontend architektura — Svelte 5, komponenty, ikony (Font Awesome), API komunikace |
-| `docs/edit-forms.md` | Editační formuláře — FormDefinition, taby, sekce, sloupce, `TableForm`, JSONC formy, recalculate, doc states, **Sub-tabulky** (sekce 15: endpoint `/subtable`, `renderSubtable()`, read-only, ConfirmDialog), **HeaderInfo + živý pruh `live_summary`** (sekce 21), **Lookup pole** (sekce 22), **výběr více záznamů `multilookup`** (§4.7b) |
+| `docs/edit-forms.md` | Editační formuláře — FormDefinition, taby, sekce, sloupce, `TableForm`, JSONC formy, recalculate, doc states, **Sub-tabulky** (sekce 15: endpoint `/subtable`, `renderSubtable()`, read-only, ConfirmDialog), **HeaderInfo + živý pruh `live_summary`** (sekce 21), **Lookup pole** (sekce 22), **výběr více záznamů `multilookup`** (§4.7b), **virtuální pole formuláře** `TableForm::virtualFields()` (kap. 28) |
 | `docs/edit-forms-cookbook.md` | Editační formuláře — cookbook s izolovanými vzory pro psaní forem (JSONC i PHP `TableBuilder`); rychlý úvod, sekce/sloupce/inline/separator recepty, časté chyby. Pro hluboký referenční materiál viz `edit-forms.md`. |
 | `docs/operations/secrets.md` | Per-DS šifrování `encrypted_text` sloupců — `DsSecretCipher`, klíčový soubor, rotace, health check, threat model; **tajemství konfigurace zdroje dat** v `secrets/` (§5, #126 B1): `db.password`, `mail-relay.password`, `oidc-<id>.client-secret` — `DataSourceSecrets` + sloty, migrace krokem 0 `ds-upgrade` (`DataSourceSecretsMigrator`, odebírá z `main.json` podle `id` a hodnoty), `shpd-ds ds-secret`, sekce `doctor`; hodnota, která zůstala v `main.json`, se ignoruje a `doctor` ji hlásí chybou (B2) |
 | `docs/migration-guide.md` | Backup a přenos DS na jiný server — tarball, DB dump, perms, ověření |
@@ -490,6 +490,20 @@ na jednom místě, ostatní na něj odkazují):
   `MultiLookupInput.svelte`; deklaraci hlídá `FormContractTest`.
   Viz `docs/edit-forms.md` §4.7b a cookbook recept 22.
 - Detailně viz `docs/edit-forms.md` kapitola 22.
+
+### Editační formuláře — virtuální pole
+- Pole formuláře, které není sloupec tabulky ani pole strukturovaného
+  sloupce (JSON sloupec, jehož klíče zná až formulář), dává formulář
+  metodou `TableForm::virtualFields(array $data): array` — klíč **začíná
+  podtržítkem**, hodnota skalár nebo `null`, vrací se všechna pole i právě
+  skrytá. `FormController` je přidá do `data` v `meta`, odpovědi `save`
+  i `recalculate` (tam jen chybějící) a při `save` pustí do dat gateway
+  **jen klíče, které formulář vyjmenuje**. Frontend se nemění.
+- Zapsat je musí **Document třída** tabulky: v `beforeSave()` klíče z dat
+  vždy vyjme (gateway data nefiltruje) a hodnotu uloží do skutečného
+  sloupce; validační chyba jde na pole `_<název>`.
+- Kde klíče říká schéma, patří strukturovaná pole (`<sloupec>.<pole>`),
+  ne virtuální. Viz `docs/edit-forms.md` kap. 28, cookbook recept 23.
 
 ### Editační formuláře — obsah jen ke čtení (`content`, ne HTML)
 - Formulář **HTML neposílá** (#150 D82): prvek `html` a `TabBuilder::html()`

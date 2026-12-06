@@ -122,6 +122,10 @@ class FormController
         $structuredForm?->setTableDef($def);
         $data = $this->flattenStructuredColumns($data, $def, $config, $structuredForm, $isNew);
 
+        // Virtuální pole formuláře (TableForm::virtualFields) — před definicí,
+        // PHP formulář je při stavbě vidí v datech.
+        $data += $this->virtualFieldsOf($structuredForm, $data, $def);
+
         $formDefinition = $this->resolveFormDefinition(
             $table, $def, $data, $isNew, $formRegistry, $db, $config, $modulePathResolver, $language,
         );
@@ -235,6 +239,10 @@ class FormController
         // ── Běžné uložení přes TableGateway + Document lifecycle ──────────────
         $inputData = $this->filterWritableFields($body, $def);
 
+        // Virtuální pole formuláře: projdou jen klíče, které formulář
+        // vyjmenuje; z dat je vyjme a zapíše Document tabulky.
+        $inputData += $this->virtualInput($form, $body, $id, $def);
+
         // Prvky `multilookup` (#176 D3): seznam id → řádky child tabulky.
         // Klíč projde jen u formuláře, který prvek má — jinak by uložení
         // hlavičky jiným formulářem vazby smazalo (chybějící klíč ≠ `[]`).
@@ -323,13 +331,10 @@ class FormController
         if ($record !== null) {
             $record = TableAccessGuard::stripSensitive($record, $def);
             // Stejný tvar jako v meta — strukturované sloupce ploché (#74).
-            $record = $this->flattenStructuredColumns(
-                $record,
-                $def,
-                $config,
-                $formRegistry->createForm($table, $record, $db, $config),
-                false,
-            );
+            $savedForm = $formRegistry->createForm($table, $record, $db, $config);
+            $record = $this->flattenStructuredColumns($record, $def, $config, $savedForm, false);
+            // Stejně virtuální pole formuláře.
+            $record += $this->virtualFieldsOf($savedForm, $record, $def);
         }
 
         $httpStatus = ($id === null) ? 201 : 200;
@@ -943,6 +948,10 @@ class FormController
         // Sáhne se jen na sloupec, který form dopočítal jako celek (#74).
         $outData = $this->flattenStructuredColumns($result->data, $def, $config, $tableForm, $isNew);
 
+        // Virtuální pole formuláře, která klient neposlal (hodnoty z něj
+        // a z přepočtu mají přednost).
+        $outData += $this->virtualFieldsOf($tableForm, $outData, $def);
+
         // Prvek `multilookup`, který přepočet do formuláře teprve přidal
         // (#176): klient jeho seznam nemá, takže se doplní z databáze —
         // jinak by první výběr při uložení smazal vazby, které uživatel
@@ -1138,6 +1147,46 @@ class FormController
             $info['editable_columns'] = array_values($readOnlyEditable);
         }
         return $info;
+    }
+
+    /**
+     * Virtuální pole formuláře nad záznamem ({@see TableForm::virtualFields()})
+     * — jen klíče s podtržítkem na začátku, které nejsou sloupcem tabulky.
+     *
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    private function virtualFieldsOf(?TableForm $form, array $data, TableDefinition $def): array
+    {
+        if ($form === null) {
+            return [];
+        }
+        $fields = [];
+        foreach ($form->virtualFields($data) as $key => $value) {
+            $key = (string) $key;
+            if (str_starts_with($key, '_') && !$this->hasColumn($def, $key)) {
+                $fields[$key] = $value;
+            }
+        }
+        return $fields;
+    }
+
+    /**
+     * Virtuální pole z těla `save`: jen klíče, které formulář vyjmenuje.
+     * Formuláře se ptá, jen když tělo nějaký klíč s podtržítkem nese.
+     *
+     * @param array<string, mixed> $body
+     * @return array<string, mixed>
+     */
+    private function virtualInput(?TableForm $form, array $body, ?int $id, TableDefinition $def): array
+    {
+        $sent = array_filter($body, static fn (int|string $key): bool => str_starts_with((string) $key, '_'), ARRAY_FILTER_USE_KEY);
+        if ($form === null || $sent === []) {
+            return [];
+        }
+        $form->setTableDef($def);
+        $allowed = $this->virtualFieldsOf($form, $id === null ? $body : ['id' => $id] + $body, $def);
+        return array_intersect_key($sent, $allowed);
     }
 
     private function filterWritableFields(array $data, TableDefinition $def): array

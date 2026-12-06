@@ -272,6 +272,34 @@ abstract class TableForm
         return [];
     }
 
+    /**
+     * Virtuální pole formuláře: klíč → hodnota nad daným záznamem. Pole,
+     * které není sloupec tabulky ani pole strukturovaného sloupce, ale
+     * formulář ho edituje jako běžný prvek (`column` prvku = klíč) —
+     * typicky rozklad JSON sloupce, jehož klíče zná až formulář.
+     *
+     * - klíč **začíná podtržítkem** a není sloupec tabulky; jiný klíč
+     *   FormController zahodí,
+     * - `GET meta`, odpověď `save` i `recalculate` je přidají do `data`
+     *   (v přepočtu jen ty, které klient neposlal) — metoda proto vrací
+     *   **všechna** pole, i ta, jejichž prvek zrovna není vidět,
+     * - `save` pustí do dat gateway jen klíče, které tahle metoda
+     *   vyjmenuje (dostane tělo požadavku a u existujícího záznamu `id`;
+     *   na hodnotách tady nezáleží). Zapsat je musí **Document** tabulky —
+     *   v `beforeSave` je z dat vyjme, gateway data nefiltruje,
+     * - hodnota je skalár nebo `null`.
+     *
+     * Viz `docs/edit-forms.md` kap. 28.
+     *
+     * @param array<string, mixed> $data záznam (uložený řádek, výchozí data
+     *        nového záznamu, při uložení tělo požadavku)
+     * @return array<string, scalar|null>
+     */
+    public function virtualFields(array $data): array
+    {
+        return [];
+    }
+
     public function recalculate(string $changedColumn, array $data): RecalculateResult
     {
         $isNew = !isset($data['id']) || $data['id'] === null;
