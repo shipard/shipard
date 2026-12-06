@@ -98,6 +98,14 @@ class ContractDocument extends Document
     public const VALID_STATES = [self::STATE_CONFIRMED, self::STATE_EDIT];
 
     public const HOME_CURRENCY_SETTING = 'economy.homeCurrency';
+
+    /**
+     * Marker importu v datech uložení (#185 D130; do SQL nejde): smlouva
+     * zakládaná pokynem formátu `shpd.buildings.contract.v1` nese vlastní
+     * řádky předpisu, šablona řádků druhu (D32) se jí nekopíruje. Nic
+     * jiného nemění — validace, zámky i výchozí místo druhu platí dál.
+     */
+    public const IMPORT_KEY = '_import';
     public const DEFAULT_HOME_CURRENCY = 'czk';
 
     /** Jazyk hlášek validace — česká věta bez jazyka požadavku. */
@@ -436,6 +444,10 @@ class ContractDocument extends Document
     {
         $this->trackStateChange($data, $originalData);
 
+        // Marker importu je virtuální pole — ven z dat před SQL.
+        $import = !empty($data[self::IMPORT_KEY]);
+        unset($data[self::IMPORT_KEY]);
+
         foreach (['title', 'number', 'internal_note', 'payment_reference', 'inv_doc_text'] as $col) {
             if (array_key_exists($col, $data) && $data[$col] !== null) {
                 $trimmed = trim((string) $data[$col]);
@@ -451,11 +463,12 @@ class ContractDocument extends Document
 
         // D32: šablona řádků jen při vložení nebo změně druhu konceptu —
         // podmínka „smlouva nemá řádky“ sama nestačí (viz afterPersist).
+        // Import šablonu nekopíruje (řádky nese pokyn, #185 D130).
         $this->templateKind = null;
         $kindId = (int) ($data['kind'] ?? $originalData['kind'] ?? 0);
         $state = (int) ($data['docState'] ?? $originalData['docState'] ?? self::STATE_DRAFT);
         $kindChanged = $originalData === null || $kindId !== (int) ($originalData['kind'] ?? 0);
-        if ($kindId > 0 && $kindChanged && $state === self::STATE_DRAFT) {
+        if (!$import && $kindId > 0 && $kindChanged && $state === self::STATE_DRAFT) {
             $this->templateKind = $kindId;
         }
 

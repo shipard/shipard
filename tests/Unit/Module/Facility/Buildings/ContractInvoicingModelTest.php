@@ -237,6 +237,23 @@ final class ContractInvoicingModelTest extends TestCase
         $this->assertSame([], $document->copies);
     }
 
+    public function testImportedDraftDoesNotGetTheTemplateAndTheMarkerStaysOutOfTheRow(): void
+    {
+        // #185 D130: smlouva z pokynu výměnného formátu nese vlastní řádky;
+        // marker importu šablonu vypne a do SQL nejde.
+        $document = $this->document();
+        $data = self::contract([ContractDocument::IMPORT_KEY => true]);
+        $document->beforeSave($data, null);
+        $document->afterPersist(['id' => 34] + $data);
+
+        $this->assertSame([], $document->copies);
+        $this->assertArrayNotHasKey(ContractDocument::IMPORT_KEY, $data);
+
+        // Marker platí jen pro své uložení — další vložení šablonu dostane.
+        self::save($document, self::contract(), null, 35);
+        $this->assertSame([[35, self::KIND_INVOICED]], $document->copies);
+    }
+
     // ── Fakturovat od, měna (D29, D36) ──────────────────────────────────────
 
     public function testEmptyInvoiceFromIsFilledWithTheStartAndMayNotPrecedeIt(): void

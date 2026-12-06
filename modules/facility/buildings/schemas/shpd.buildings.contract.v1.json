@@ -1,0 +1,272 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://shipard.cz/schemas/shpd.buildings.contract.v1.json",
+    "title": "Shipard building contract v1",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+        "format",
+        "source",
+        "contract"
+    ],
+    "properties": {
+        "format": {
+            "const": "shpd.buildings.contract.v1"
+        },
+        "source": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "kind",
+                "ref"
+            ],
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "pattern": "^\\S+$"
+                },
+                "ref": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60,
+                    "pattern": "\\S"
+                }
+            }
+        },
+        "contract": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "kind",
+                "title",
+                "state"
+            ],
+            "properties": {
+                "kind": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "pattern": "\\S"
+                },
+                "state": {
+                    "enum": [
+                        "draft",
+                        "confirmed",
+                        "finished",
+                        "cancelled"
+                    ]
+                },
+                "customer": {
+                    "type": [
+                        "integer",
+                        "null"
+                    ],
+                    "minimum": 1
+                },
+                "dateStart": {
+                    "$ref": "#/$defs/dateOrNull"
+                },
+                "dateEnd": {
+                    "$ref": "#/$defs/dateOrNull"
+                },
+                "internalNote": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "costCenter": {
+                    "type": [
+                        "integer",
+                        "null"
+                    ],
+                    "minimum": 1
+                },
+                "currency": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "minLength": 3,
+                    "maxLength": 3
+                },
+                "paymentReference": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "maxLength": 35
+                },
+                "invoicing": {
+                    "type": [
+                        "object",
+                        "null"
+                    ],
+                    "additionalProperties": false,
+                    "required": [
+                        "periodicity"
+                    ],
+                    "properties": {
+                        "periodicity": {
+                            "enum": [
+                                "month",
+                                "quarter",
+                                "halfyear",
+                                "year"
+                            ]
+                        },
+                        "invoiceFrom": {
+                            "$ref": "#/$defs/dateOrNull"
+                        },
+                        "docText": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "maxLength": 200
+                        },
+                        "docType": {
+                            "enum": [
+                                "invno",
+                                "invpo",
+                                null
+                            ]
+                        },
+                        "numberSeries": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "minimum": 1
+                        },
+                        "dueDays": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "minimum": 0,
+                            "maximum": 999
+                        },
+                        "timing": {
+                            "enum": [
+                                "start",
+                                "end",
+                                null
+                            ]
+                        },
+                        "vatMode": {
+                            "enum": [
+                                "none",
+                                "fromBase",
+                                "fromTotal",
+                                null
+                            ]
+                        },
+                        "paymentMethod": {
+                            "enum": [
+                                "cash",
+                                "bankTransfer",
+                                "card",
+                                "cashOnDelivery",
+                                "setOff",
+                                "paymentGateway",
+                                null
+                            ]
+                        },
+                        "bankAccount": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "minimum": 1
+                        }
+                    }
+                }
+            }
+        },
+        "places": {
+            "type": "array",
+            "items": {
+                "type": "integer",
+                "minimum": 1
+            }
+        },
+        "rows": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "item": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 1
+                    },
+                    "description": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 500
+                    },
+                    "quantity": {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    "unit": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 20
+                    },
+                    "unitPrice": {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    "vatCode": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 20
+                    },
+                    "operation": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 40
+                    },
+                    "validFrom": {
+                        "$ref": "#/$defs/dateOrNull"
+                    },
+                    "validTo": {
+                        "$ref": "#/$defs/dateOrNull"
+                    }
+                }
+            }
+        }
+    },
+    "$defs": {
+        "dateOrNull": {
+            "type": [
+                "string",
+                "null"
+            ],
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        }
+    }
+}
