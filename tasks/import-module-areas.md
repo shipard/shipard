@@ -1,6 +1,6 @@
 # Task: Převod — kroky a formáty záznamů z modulů, vstupy založení (#185 D125–D127)
 
-**Stav:** naplánováno — rozhodnutí D125–D127 schválená 2026-12-06; navazuje `tasks/buildings-contracts-import.md` (D128–D130) a privátní `connector-contracts.md`
+**Stav:** hotovo — 2026-12-06 (#185 D125–D127): kroky plánu a formáty záznamů z modulů, vstupy založení včetně obrazovek; odchylky v kap. Odchylky od zadání; navazuje `tasks/buildings-contracts-import.md` (D128–D130) a privátní `connector-contracts.md`
 
 **Issue:** #185 (D66, D82, D102–D104, D113, D125–D127; komentář „Smlouvy doplňku Budovy — rozhodnutí D125–D136“), #174 D12, #188 bod 8
 
@@ -281,16 +281,55 @@ Převést) založí záznam se stejnými vstupy.
 
 ## Hotovo když
 
-- [ ] modul přidá krok do plánu převodu přes `importPlanSteps`, pravidla
+- [x] modul přidá krok do plánu převodu přes `importPlanSteps`, pravidla
   plánu platí nad složeným plánem a hlášky jmenují modul
-- [ ] mapa, záznamy a návrh způsobu konektoru pro oblast mimo plán zdroje
+- [x] mapa, záznamy a návrh způsobu konektoru pro oblast mimo plán zdroje
   dat se přeskočí se řádkem v souhrnu obnovy
-- [ ] rozhraní formátu záznamů je v `core.exchange`, formáty se registrují
+- [x] rozhraní formátu záznamů je v `core.exchange`, formáty se registrují
   `importRecordFormats`, formát dokladů jede přes registr beze změny chování
-- [ ] mapa umí vstupy založení — definice s pravidly, uložení v rozhodnutí,
+- [x] mapa umí vstupy založení — definice s pravidly, uložení v rozhodnutí,
   validace, hromadná schválení s přeskočením, Převést s aktualizací
-- [ ] formulář a seznam položek mapy vstupy ukazují a chybějící vstup se
+- [x] formulář a seznam položek mapy vstupy ukazují a chybějící vstup se
   počítá k rozhodnutí
-- [ ] cílené unit a integrační testy procházejí (testy obou
+- [x] cílené unit a integrační testy procházejí (testy obou
   `testCoreDoesNotNameTheAddon` také)
-- [ ] dokumentace, stav tasku a `tasks/README.md` aktualizované
+- [x] dokumentace, stav tasku a `tasks/README.md` aktualizované
+
+## Odchylky od zadání
+
+- **Virtuální pole formuláře jsou háček jádra** (`TableForm::virtualFields()`,
+  `docs/edit-forms.md` kap. 28) — formulář položky dřív pole mimo sloupce
+  tabulky neuměl načíst ani uložit. Samostatný commit jádra.
+- **Sloupec `create_inputs` je typu `json`**, ne `longtext` — tak jsou
+  deklarované ostatní JSON sloupce položky a podle typu je dekóduje
+  `FormController` i `MapStore`.
+- **Chybějící povinný vstup je konflikt plánu** s důvodem `inputMissing`
+  (`AreaDiffItem::REASON_INPUT_MISSING`), ne nová skupina plánu — chová se
+  jako ostatní konflikty (nález, řádek se nezakládá) a text je
+  `create.inputMissing`.
+- **Nevyplněný nepovinný vstup nullable sloupce je `null`** — vymazaný
+  vstup hodnotu v cíli smaže (zadání to neřešilo).
+- **„Založit“ potřebuje definici mapy od konektoru** i u mapy bez vstupů:
+  bez konektoru schválení ani uložení neprojde (`create.noConnector`).
+  Integrační testy, které „založit“ schvalují, proto dostávají konfiguraci
+  s konektorem testu.
+- **Plán je pro obnovu map povinný parametr** (`MapRefresher`,
+  `SourceSetup`) — záložní soubor doplňku kroky modulů nemá a jejich mapy
+  by se tiše přeskakovaly. `ConversionStatus::load()` plán dostává také:
+  mapu mimo plán nepočítá do aktuálnosti ani k rozhodnutí.
+- **Počty map (`MapCounts`) vstupy nepočítají**: čte je jen oblast, kde se
+  z mapy nezakládá (tam čeká každé schválené „založit“). Kde se zakládá,
+  jde stav oblasti z plánu převodu a filtr agendy z podmínky SQL s
+  povinnými vstupy — shodu hlídá `CreateInputsTest`.
+- **Seznam položek ukazuje vstupy u cíle** jedním textem (v tabulce ve
+  sloupci Cíl, v seznamu na druhém řádku); štítek „chybí vstup“ nese
+  i navržené „založit“, které hromadné schválení přeskočí.
+- **Názvy tabulek ve formulářích importu jsou v jazyce uživatele**
+  (`TargetTables::forDataSource()` s jazykem) — popisek vstupu by jinak
+  byl v jazyce zdroje dat.
+
+## Mez ověření
+
+Konektor `testSystem` je jen fixtura testů: formulář se vstupy v prohlížeči
+nad živým zdrojem dat ověří až první konektor, který vstupy deklaruje
+(`tasks/buildings-contracts-import.md` + privátní konektor).

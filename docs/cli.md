@@ -2507,10 +2507,15 @@ v evidenci jako nepřítomná. Celá obnova (bez `--map`) uloží i **návrhy
 způsobu volitelných oblastí** od konektoru (D82) — způsob oblasti nemění.
 Běží synchronně, totéž dělá akce **Obnovit mapy** na zdroji převodu.
 
+Mapu konektoru pro oblast, kterou plán převodu zdroje dat nemá (krok
+přidává modul, který je vypnutý — D125), obnova **přeskočí** a vypíše
+řádek „Přeskočeno: mapa … — oblast … plán zdroje dat nemá.“; chyba to
+není. `--map` takové mapy skončí jen tímto řádkem.
+
 | Opce | Význam |
 |------|--------|
 | `--map=<id>` | Jen jedna mapa konektoru; návrhy způsobu oblastí se nepočítají ani nemažou |
-| `--json` | Výsledek jako JSON: období, čas běhu a po mapách počty nových, aktualizovaných a zmizelých položek a rozpad podle stavu a akce; u celé obnovy i `areaModeProposals` (počet oblastí s návrhem způsobu) |
+| `--json` | Výsledek jako JSON: období, čas běhu a po mapách počty nových, aktualizovaných a zmizelých položek a rozpad podle stavu a akce; u celé obnovy i `areaModeProposals` (počet oblastí s návrhem způsobu); `skipped` = přeskočené mapy `{map, area}` |
 
 Exit 1 se zprávou: zdroj nemá aktivní snímek, druh zdroje nemá ve zdroji dat
 konektor (modul s konektorem není zapnutý), konektor nemá mapu z `--map`

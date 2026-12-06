@@ -123,7 +123,10 @@ obnovuje sama.
    **K rozhodnutí**: *Ano*); číslo říká, kolik jich je. Celou mapu oblasti
    otevře **Otevřít položky**. Návrhy schval, nebo vyber cíl, nebo zvol
    **Nepřevádět**. Schválení návrhu **Založit v cíli** jen rozhoduje —
-   záznam vznikne až akcí **Převést**. U oblasti **Fiskální roky** tenhle
+   záznam vznikne až akcí **Převést**. Některé mapy chtějí u **Založit
+   v cíli** doplnit údaj, který původní systém nemá (viz
+   [Na co narazíš](#na-co-narazíš) → Založit v cíli chce doplnit údaj).
+   U oblasti **Fiskální roky** tenhle
    krok odpadá — o jejích položkách rozhoduje první převáděný rok (viz
    [Fiskální roky a jejich měsíce](#fiskální-roky-a-jejich-měsíce)).
    Mapu rozhoduješ i u oblasti plněné **Ručně** nebo způsobem **Výchozí
@@ -715,6 +718,21 @@ existující záznam, nebo zvol **Nepřevádět**. Když oblast na **Ručně**
 přepneš, dříve schválená **Založit v cíli** se vrátí mezi nerozhodnuté
 položky. Při přepnutí na **Výchozí Shipardu** se vrátí jen ta, jejichž
 číslo výchozí data mají — ostatní zůstávají jako vlastní záznamy navíc.
+
+**Založit v cíli chce doplnit údaj.** U některých map původní systém
+nemá všechno, co nový záznam potřebuje. Formulář položky mapy má pak pod
+polem **Cíl** další pole pojmenovaná podle údaje záznamu — vyplňují se jen
+u akce **Založit v cíli**. Pole s hvězdičkou je povinné: bez něj uložení
+ani schválení neprojde a odpoví *Doplň u položky … — bez toho záznam
+založit nejde.* Hromadné **Schválit návrhy „založit“** takové položky
+přeskočí a napíše, kolik jich bylo a co jim chybí (*Přeskočeno 3 — chybí
+…*); doplň je po jedné ve formuláři. Položka, které povinný údaj chybí,
+má v agendě **Položky map** štítek **chybí vstup** a ukáže ji i filtr
+**K rozhodnutí**. Doplněné údaje jsou součást rozhodnutí: nový snímek je
+nemění a po [Začít znovu](zacit-znovu.md) se záznam založí se stejnými
+hodnotami. Když údaj později změníš, další **Převést** záznam aktualizuje;
+vymazaný nepovinný údaj se v záznamu vymaže také. **Nepřevádět** a
+**Zrušit rozhodnutí** doplněné údaje zahodí.
 
 **Poslední Převést nic nezapsal.** Detail oblasti píše *Poslední Převést
 nic nezapsal — celá oblast se vrátila* a jmenuje záznam, který nešel

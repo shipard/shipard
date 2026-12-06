@@ -110,7 +110,9 @@ a opravných dokladů a příloh sem zatím nepatří — jsou to další etapy
 #185. Specifika konkrétního zdroje (profil
 baliče, popis struktury, **konektor** starého Shipardu) žijí v privátním
 modulu (D26) a napojují se bodem rozšíření `importConnectors`. Další druh
-přenosu přidá modul bodem rozšíření `importTransports`.
+přenosu přidá modul bodem rozšíření `importTransports`, vlastní krok plánu
+převodu polem `importPlanSteps` a formát oblasti záznamů polem
+`importRecordFormats` (D125, D126 — `docs/import-converter.md` § 6a, § 6b).
 
 ## Závislosti
 
@@ -578,7 +580,9 @@ Mimo zdroj dat má doplněk **SSH identitu serveru** `/etc/shipard/ssh/`
 
 Konektory čte doplněk z cfgItem `core.imports.connectors`, který skládá
 jádro z pole `importConnectors` aktivních modulů; druhy přenosu stejně
-z cfgItem `core.imports.transports` (pole `importTransports`).
+z cfgItem `core.imports.transports` (pole `importTransports`), kroky plánu
+z modulů z `core.imports.planSteps` (pole `importPlanSteps`) a formáty
+oblastí záznamů z `core.imports.recordFormats` (pole `importRecordFormats`).
 
 Párování zdroje převodu se vzdáleným zdrojem je v sekci `importSources`
 v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).

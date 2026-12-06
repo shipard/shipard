@@ -104,7 +104,8 @@ Třída vzniká bez argumentů konstruktoru, surovou vrstvu **jen čte** přes
 `order`, `targetTable`, `defaultPolicy`, `canCreate`, `proposeCreate`
 (vyžaduje `canCreate`), `area`, `proposeUnused` (výchozí `true`; `false`
 u mapy, jejíž hodnoty jsou „použité“ vždy — vlastní firma, D78: návrh
-„nepoužito“ z ní nevzniká, § 5). Cílová tabulka musí existovat, mít
+„nepoužito“ z ní nevzniká, § 5), `createInputs` (vstupy založení, D127 —
+níže). Cílová tabulka musí existovat, mít
 `exchangeKey` a **umět nést původ záznamu** (`source_kind` + `source_ref`
 v kontraktním tvaru, D70 — `RecordLineage::has()`) — hlídá
 `MapDefinitionRules::violations()`, bez splnění obnova neproběhne. Totéž má
@@ -122,8 +123,35 @@ a později osoby): každá vidí jen řádky s původem položek **své** mapy
 (D79, § 6a). Mapa oblasti nesmí mít `skip` jako výchozí politiku — vynechání
 je rozhodnutí člověka (způsob oblasti „nepřevádí se“), ne výchozí stav.
 Příznak `optional` na mapě zanikl: volitelnost je vlastnost oblasti v plánu.
-Mapa bez oblasti v plánu (budoucí oblast, modul oblasti je vypnutý) se
-obnovuje a rozhoduje jako dřív, jen se nepřevádí.
+
+**Mapa pro oblast, kterou plán zdroje dat nemá** (D125): konektor neví,
+které moduly zdroj dat má — krok plánu může přidávat modul, který je
+vypnutý (§ 6a → Kroky z modulů). Taková mapa **není chyba konektoru**:
+pravidlo „oblast v plánu je“ se na ni nevztahuje (ostatní pravidla mapy
+platí dál) a obnova ji přeskočí se řádkem v souhrnu (§ 5). Totéž platí pro
+záznamy (`RecordSource`, § 6b) a návrh způsobu oblasti (`AreaModeSource`).
+Co do plánu zdroje dat patří, říká jen `Connector\PlanScope`. Překlep v id
+oblasti tak chybou není — hlídá ho test konektoru proti plánu se zapnutými
+moduly a řádek souhrnu obnovy.
+
+**Vstupy založení** (`createInputs`, D127): sloupce cílové tabulky, které
+zdroj **nemá** a při rozhodnutí „založit“ je doplní člověk — seznam
+`Connector\CreateInput(column, required)`. Hodnoty jsou součást rozhodnutí
+položky (§ 6 → Vstupy založení), ne hodnot konektoru. Pravidla
+(`Connector\CreateInputRules`, volá je `MapDefinitionRules`; porušení je
+chyba konektoru):
+
+- vstupy smí mít jen mapa s `canCreate`,
+- sloupec v cílové tabulce existuje, je vyjmenovaný nejvýš jednou a není
+  `id`, přirozený klíč, sloupec původu ani sloupec stromu oblasti,
+- sloupec je **enum** (`enumString` / `enumInt` s `cfgItem`), nebo
+  **odkaz** (`reference` na tabulku s `exchangeKey`); jiný typ je chyba,
+- tabulka odkazu patří oblasti z `references` oblasti mapy (D104) — stejné
+  pravidlo jako u odkazů v hodnotách.
+
+Sloupec vstupu konektor **dodat nesmí**: `createValues` s takovým sloupcem
+je porušení pravidel obnovy (`CreateInputRules::valueViolations()`, § 5).
+Návrh hodnoty vstupu konektorem zatím není.
 
 **`SourceValue`**:
 
@@ -323,6 +351,7 @@ formulář zapisuje jen `Maps\MapStore`, evidenci oblastí
 | `same_code_candidate`, `create_values` | podklady návrhů z poslední obnovy |
 | `create_children` | JSON závislých záznamů z poslední obnovy (`tabulka → [{key, values}]`); jen s `create_values`, tabulka bez řádků se neukládá |
 | `create_blocked` | text konektoru, proč hodnotu založit nejde (do 200 znaků) |
+| `create_inputs` | JSON vstupů založení (D127): objekt sloupec → hodnota, jen vyplněné — enum klíčem cfgItem sloupce, odkaz řetězcem `"@klíč"`. **Rozhodnutí člověka**: obnova map sloupec nečte ani nepíše; čte a skládá ho jen `Maps\CreateInputs` |
 | `approved_by`, `approved_at` | kdo a kdy schválil |
 
 Na zdroji převodu (`imports_core_sources`) přibyly `first_fiscal_year` (klíč
@@ -370,7 +399,12 @@ zdroji převodu. Běží synchronně.
    `ConnectorMissing`, s porušenými pravidly definic map nebo návrhů
    způsobu oblastí `LogicException` a se společným klíčem dvou map nad
    jednou tabulkou `MapKeyCollision` (níže) — dřív, než se cokoli zapíše.
-2. Pro každou mapu konektoru založí nebo srovná řádek mapy.
+2. Pro každou mapu konektoru, jejíž oblast plán zdroje dat má, založí nebo
+   srovná řádek mapy. **Mapu pro oblast mimo plán přeskočí** (D125,
+   `Connector\PlanScope`) — dřív než kontrolu společných klíčů a než by jí
+   založila řádek; uložené položky dříve obnovené mapy (modul se vypnul)
+   nemění ani nemaže. `--map <přeskočená>` skončí výsledkem jen
+   s přeskočením, ne chybou.
 3. Projde `sourceValues()`:
    - nová hodnota → nová položka s návrhem,
    - existující → aktualizuje popis, statistiku, `used_in_period`,
@@ -388,7 +422,17 @@ zdroji převodu. Běží synchronně.
    jedné mapy návrhy nepočítá ani nemaže.
 6. Výsledek (`RefreshResult`) nese po mapách počty nových, aktualizovaných
    a zmizelých položek a rozpad všech položek podle stavu a akce, u celé
-   obnovy i počet oblastí s návrhem způsobu (`areaModeProposals`).
+   obnovy i počet oblastí s návrhem způsobu (`areaModeProposals`),
+   a přeskočené mapy (`skipped`: `{map, area}`). Souhrn obnovy je vypíše
+   všude stejnou větou (`RefreshResult::skippedLines()`, text
+   `refresh.skipped`: „Přeskočeno: mapa … — oblast … plán zdroje dat
+   nemá.“) — příkaz `import-maps-refresh`, akce Obnovit mapy a Úvodní
+   nastavení, `raw-fetch` i `import-restart`.
+
+**Plán je povinný.** `MapRefresher` i `SourceSetup` dostávají plán převodu
+zdroje dat (`ConversionPlan::forDataSource()`, továrna
+`MapRefresher::forDataSource()`), nikdy záložní soubor doplňku — v něm
+kroky modulů nejsou a jejich mapy by se tiše přeskakovaly.
 
 **Pravidla odkazů** (D104, `Connector\SourceReferenceRules`, čistá
 funkce): každou hodnotu mapy obnova zkontroluje proti plánu a definicím
@@ -407,7 +451,10 @@ u `SourceChildrenRules`).
 - **sloupec stromu** oblasti (`treeColumn`, D123) smí v `createValues`
   odkazovat i do mapy a tabulky **vlastní** oblasti; v jiném sloupci a
   v závislých řádcích je odkaz do vlastní oblasti porušení jako dřív,
-- odkaz v hodnotě mapy, která do plánu nepatří, je porušení,
+- odkaz v hodnotě mapy, která do plánu nepatří, je porušení (obnova
+  takovou mapu přeskakuje dřív, D125 — pravidlo platí pro test konektoru),
+- **sloupec vstupu založení** (`createInputs`, D127) hodnota nést nesmí
+  — doplňuje ho člověk (`CreateInputRules::valueViolations()`),
 - **sloupec, který tabulka ve zdroji dat nemá** (rozšíření vypnutého
   modulu), porušení není — hodnota i s odkazem se při čtení plánu převodu
   vynechá.
@@ -545,6 +592,53 @@ resolverem a **id se nepřijímá**.
 Pole cíle je `select` s `allowCustom` — nabídka záznamů cílové tabulky jako
 `@klíč` s popiskem, hledání psaním, klíč jde napsat i ručně. Lookup jádra
 ukládá jen číselné id, proto tu není.
+
+### Vstupy založení (D127)
+
+Mapa smí jmenovat sloupce cílové tabulky, které zdroj nemá a při „založit“
+je doplní člověk (`MapDefinition::$createInputs`, § 2). Hodnoty jsou
+**součást rozhodnutí položky** — sloupec `create_inputs` (§ 3). Jediné
+místo, které ví, jak se ukládají, kontrolují a jak z nich vznikají hodnoty
+založení, je `Maps\CreateInputs`.
+
+- **Formulář položky** má pod cílem pole na každý vstup mapy — enum jako
+  výběr z číselníku sloupce, odkaz jako výběr záznamu odkazované tabulky
+  s `allowCustom` (hodnota `@klíč`, jako cíl). Popisek je popisek sloupce
+  cílové tabulky. Pole jsou **virtuální** (`_input_<sloupec>`,
+  `MapEntryForm::virtualFields()` — [edit-forms.md](edit-forms.md)
+  kap. 28): načtení formuláře sloupec rozloží, `MapEntryDocument` je
+  v `beforeSave()` z dat vyjme a složí zpět. Pole se nabízejí, jen když jde
+  položce „založit“ vybrat.
+- **Validace** (`MapEntryDocument`, u akce „založit“): chybějící povinný
+  vstup je chyba na jeho poli s kódem `input_required`, hodnota enumu mimo
+  cfgItem `input_invalid`, vstup, který mapa nemá, `input_unknown`; odkaz
+  se ověřuje resolverem jako cíl (`reference_not_found` …). Neposlané pole
+  zůstává, prázdné nepovinný vstup maže. **Změna vstupu je rozhodnutí**
+  (položku schválí, `proposed_by = user`). Jiná akce než „založit“ vstupy
+  zahodí.
+- **„Založit“ potřebuje definici mapy od konektoru**: bez konektoru vstupy
+  ověřit nejdou a schválení i uložení se odmítne (`create.noConnector`,
+  kód `create_unavailable`).
+- **Schválení** (`EntryDecisions::approve()`): chybějící povinný vstup
+  odmítne výjimkou `Maps\InputsMissing` (podtyp `DecisionRefused` se
+  sloupci; text `create.inputMissing` — „Doplň u položky Měna — bez toho
+  záznam založit nejde.“), hodnota, která přestala platit,
+  `create.inputInvalid`.
+- **Hromadná schválení** (na mapě, na zdroji i Převzít úvodní nastavení)
+  položku bez povinného vstupu **přeskočí** a souhrn řekne kolik a proč
+  (`Maps\SkippedInputs`, text `bulk.skippedInputs`: „Přeskočeno 1 — chybí
+  Měna.“). Výsledek akce je pak varování.
+- **Nepřevádět** a **Zrušit rozhodnutí** vstupy mažou. Změna způsobu
+  oblasti, která schválená „založit“ vrací na návrh
+  (`MapStore::revertApprovedCreates()`), je nechává.
+- **Obnova map** sloupec nečte ani nepíše. Položky map jsou v
+  `keepOnReset` — vstupy přežijí Začít znovu a Převést pak záznam založí
+  se stejnými hodnotami.
+- **Schválené „založit“ bez povinného vstupu** (definice mapy vstup
+  přidala později) **čeká na rozhodnutí** — pravidlo `Maps\PendingEntries`
+  (predikát s příznakem `INPUT_MISSING`, podmínka SQL s povinnými vstupy
+  podle map z `MapStore::requiredCreateInputs()`). Převést takový záznam
+  nezaloží (§ 6a → Plán převodu oblasti).
 
 ### Založit v cíli (D35, D68)
 
@@ -701,8 +795,10 @@ neodkazují.
   `viewer` (viewer cílové tabulky pro odkazy) a u druhu `table` sloupce
   `columns`. Oblast bez `preview` náhled nemá. Podrobně níže → Náhled
   oblasti.
-- **Plán deklaruje jádro převodníku**; moduly ani konektory kroky
-  nepřidávají. Další oblasti přibývají s etapami.
+- **Plán deklaruje jádro převodníku a moduly** (D125): vlastní kroky
+  převodníku jsou v jeho cfgItemu, další krok smí přidat modul bodem
+  rozšíření `importPlanSteps` (níže → Kroky z modulů). **Konektory kroky
+  nepřidávají.**
 - Pravidla `Areas\ConversionPlanRules`: jedinečná id kroků a oblastí,
   `requires` jen na existující kroky a bez cyklu, cílová tabulka existuje,
   má `exchangeKey` a **umí nést původ záznamu** (D70). `references` jmenují
@@ -735,6 +831,37 @@ neodkazují.
   s původem záznamu. Plán
   s porušeným pravidlem se nenačte; všechna pravidla hlídá test nad
   cfgItemem.
+
+### Kroky z modulů (`importPlanSteps`, D125)
+
+Modul přidá do plánu krok polem `importPlanSteps` v `module.jsonc`
+([modules.md](modules.md) kap. 5) — krok ve **stejném tvaru** jako kroky
+`conversionPlan.jsonc` (`id`, `order`, `name` s jazykovými variantami,
+`requires`, `areas`). Jádro zná jen obálku; kroky aktivních modulů složí
+`ConfigCompiler` do cfgItem `core.imports.planSteps` (neutrální id — jádro
+doplněk nejmenuje), každý krok s polem `module`.
+
+- `ConversionPlan::fromConfig()` připojí kroky modulů ke krokům převodníku
+  a **všechna pravidla plánu běží nad složeným plánem**. Porušení u kroku
+  nebo oblasti z modulu jmenuje modul („… [step 'contracts' of module
+  'x.y']“); kolize id kroku nebo oblasti s plánem převodníku je porušení
+  jako jakákoli jiná duplicita. `PlanStep::$module` je `null` u kroku
+  převodníku.
+- Krok z modulu smí v `requires` a `references` jmenovat kroky a oblasti
+  plánu převodníku; převodník kroky modulů nejmenuje. `requiresModules`
+  oblast kroku z modulu nepotřebuje — cfgItem nese jen kroky **aktivních**
+  modulů.
+- Plniče výchozích dat (`standard`, `ensure`) zůstávají registrem
+  převodníku (`StandardFills::IDS`); plnič z modulu zatím není.
+- **Záložní soubor** doplňku (plán bez zkompilované konfigurace) kroky
+  modulů nemá. Kód, který plán potřebuje ke čtení a zápisu map (obnova,
+  úvodní nastavení, formulář položky), proto plán bere z konfigurace
+  zdroje dat — § 5.
+- Zdroj dat před `ds-upgrade` cfgItem nemá: plán je pak jen plán
+  převodníku.
+- Mapy a záznamy konektoru pro oblast kroku, jehož modul je vypnutý, se
+  přeskakují (§ 2, § 5); `Overview\ConversionStatus` je do aktuálnosti map
+  ani do počtů k rozhodnutí nepočítá.
 
 ### Krok Položky (D105, D106)
 
@@ -1084,7 +1211,14 @@ nadřazené řádky závislých tabulek a počet řádků z jiného způsobu
 (`lineageRows()`, `COUNT(*)` v SQL). Seznamem zůstávají jen klíče
 schválených „založit“.
 
-**Před výpočtem** čtečka hodnoty konektoru ořízne na sloupce, které
+**Před výpočtem** čtečka k hodnotám konektoru přidá **vstupy založení**
+položky (D127, `CreateInputs::values()` — enum skalárem, odkaz jako
+`{"ref": "@klíč"}`; čtečka k tomu dostává definici mapy od konektoru),
+takže se dál chovají jako ostatní hodnoty: změněný vstup u převedeného
+záznamu je aktualizace, odkaz, který vyřešit nejde, nález `unresolved`.
+**Nevyplněný nepovinný vstup nullable sloupce je `null`** — prázdné pole je
+záměr člověka a hodnotu v cíli smaže; u sloupce, který `null` nést nemůže,
+se nevyplněný vstup vynechá. Pak hodnoty ořízne na sloupce, které
 tabulka (i závislá) ve zdroji dat má — sloupec rozšíření vypnutého modulu
 se vynechá, plán i zápis vidí totéž — a **vyhodnotí odkazy** (D102,
 `Areas\ValueReferences`, níže → Odkazy v hodnotách): do výpočtu jdou
@@ -1097,7 +1231,7 @@ hodnoty s id místo odkazů a seznam odkazů, které vyřešit nejdou.
 | `update` | řádek s původem existuje a liší se od hodnot konektoru (porovnání je volné: mezery, čísla, data, boolean) |
 | `archive` | řádek s původem, jehož položka už „založit“ není (nepřevádět, jiný cíl, zmizela ze snímku) |
 | `restore` | schválené „založit“, řádek s původem je v archivu nebo v koši |
-| `conflict` | klíč drží řádek bez původu této položky (`keyTaken`), řádek s původem má jiný klíč (`keyChanged`), konektor nedal hodnoty (`noValues`) |
+| `conflict` | klíč drží řádek bez původu této položky (`keyTaken`), řádek s původem má jiný klíč (`keyChanged`), konektor nedal hodnoty (`noValues`), schválenému „založit“ chybí povinný vstup založení (`inputMissing`, D127 — položka zároveň čeká na rozhodnutí; řádek se nezakládá ani neaktualizuje, text `create.inputMissing`) |
 | `unchanged` | řádek odpovídá |
 | `blocked` | schválené „založit“, kterému konektor dal `create_blocked` — nález s textem konektoru; existující řádek s původem se nemění |
 | `childCreate` | závislý řádek zdroje, který pod nadřazeným záznamem v cíli není |
@@ -1528,7 +1662,7 @@ Oblast plánu s `kind: "records"` (`PlanArea::isRecords()`):
 
 | Klíč | Význam |
 |------|--------|
-| `format` | výměnný formát pokynů — id z `Records\RecordFormats::IDS` (dnes `shpd.docs.document.v1`) |
+| `format` | výměnný formát pokynů — id registrované bodem rozšíření `importRecordFormats` (níže → Registr formátů; převodník registruje `shpd.docs.document.v1`) |
 | `table` | cílová tabulka záznamů (`docs_core_heads`); **musí nést původ záznamu**, přirozený klíč mít nemusí — záznam se páruje podle `source_ref` |
 | `references` | oblasti, na jejichž mapy smí pokyn odkazovat (D104) — jako u oblasti s tabulkou |
 | `skipWhenNotConverted` | podmnožina `references`: odkaz na položku „nepřevádět“ takové oblasti znamená, že se **nepřevádí ani záznam** (doklad řady, která se nepřevádí — D114) |
@@ -1546,6 +1680,29 @@ a střediska; `skipWhenNotConverted` jsou číselné řady. **Vlastní firma**
 je osoba mimo mapu osob (D94) a doklad ji nést může — starý systém ji
 dává jako partnera na otevírací a uzávěrkové účetní doklady. Konektor na
 ni odkazuje mapou oblasti `ownPerson`; odkaz do mapy osob by nikam nevedl.
+
+### Registr formátů (`importRecordFormats`, D126)
+
+Rozhraní formátu oblasti záznamů žije v jádře — `core.exchange`,
+`Shipard\Module\Core\Exchange\Records\` (`RecordFormat`,
+`RecordOutcome`, `RecordFormatContext`) — takže formát smí napsat modul,
+který převodník nejmenuje. Modul ho registruje polem `importRecordFormats`
+(`{id, class}`, [modules.md](modules.md) kap. 5); `ConfigCompiler` skládá
+registrace aktivních modulů do cfgItem `core.imports.recordFormats`.
+
+- `Records\RecordFormats::fromConfig()` (`null` = zdroj dat cfgItem nemá),
+  `has(format)`, `create(format, context)` — třída vzniká s jediným
+  argumentem `RecordFormatContext`; neznámé id je
+  `InvalidArgumentException`, chybějící třída nebo třída bez rozhraní
+  `LogicException`.
+- Formát dokladů `DocumentRecordFormat` zůstává v převodníku a registruje
+  se stejnou cestou (`module.jsonc` doplňku).
+- Pravidlo plánu „neznámý formát“ čte registr zdroje dat
+  (`ConversionPlanRules::structure($plan, $formats)`); plán bez
+  konfigurace formáty nekontroluje.
+- Kontrakt pro autora formátu (`existing()` podle původu, `finish()`,
+  `apply()` ve vlastní transakci, `check()` bez zápisu, `release()`, nálezy
+  a poznámky `{code, path, message}`) je v docblocku rozhraní.
 
 ### Konektor — `Connector\RecordSource`
 
@@ -1596,7 +1753,8 @@ odmítne (`records.notSupported`).
    odkaz.
 2. **Původ**: `source.kind` = `import.<druh zdroje>`, `source.ref` = klíč
    záznamu — zároveň klíč idempotence pokynu.
-3. **Dokončení formátem** (`Records\Format\RecordFormat::finish()`). U
+3. **Dokončení formátem** (`RecordFormat::finish()` — rozhraní z
+   `core.exchange`). U
    dokladů **pořadí čísla (D111)**: `applyOptions.importNumber.sequenceNumber`
    zůstane, jen když vzorec cílové řady s kódem řady, kódem typu dokladu,
    popiskem roku podle účetního data a tímto pořadím dá přesně
@@ -1736,8 +1894,8 @@ podrobnosti.
 | `imports.core.mapEntries` Položky map | výchozí layout tabulka: klíč, popis, použití, obrat, poslední použití, akce, cíl, stav, navrhl, důvod; filtry mapa / **k rozhodnutí** / stav / akce / použito v období / ve snímku |
 
 Formuláře: zdroj (první převáděný rok), mapa (politika, výchozí cíl),
-položka (akce, cíl). Řádky se z formuláře nezakládají — dokumenty to
-odmítnou. Oblast formulář nemá, pracuje se s ní akcemi.
+položka (akce, cíl a vstupy založení — § 6). Řádky se z formuláře
+nezakládají — dokumenty to odmítnou. Oblast formulář nemá, pracuje se s ní akcemi.
 
 Detail mapy i položky vypisuje **oblast** a u zamčené oblasti upozornění,
 že položky jdou jen číst (`ImportsViewerBase::mapLocked()`).
@@ -1749,6 +1907,18 @@ cílového záznamu (u účtu číslo a název), nevyřešený důvodem
 jejíž řádek ještě nevznikl, klíčem s dovětkem „(založí se)“. Vyhodnocuje
 je táž služba jako plán převodu (`Areas\ValueReferences`, bez ohledu na
 rozhodnutí položky). Seznam položek ani závislé řádky odkazy nevypisují.
+
+**Vstupy založení v položkách** (D127): táž skupina detailu vypisuje před
+odkazy vstupy mapy — enum názvem z číselníku sloupce, odkaz popiskem
+záznamu (zmizelý záznam „… — ve zdroji dat není“), nevyplněný povinný
+vstup u akce „založit“ slovem „nevyplněno“. Seznam položek je ukazuje
+u cíle („Měna: Euro · Účet: 221 …“ — popisky odkazů jedním dotazem na
+odkazovanou tabulku a stránku). Položka s akcí „založit“, které povinný
+vstup chybí (navržená i schválená), nese v seznamu štítek **chybí vstup**
+a v hlavičce detailu štítek **Chybí vstup**; schválenou ukáže i filtr
+**k rozhodnutí** (`PendingEntries::condition()` s povinnými vstupy podle
+map — tytéž položky počítá stav oblasti z plánu převodu). Bez konektoru
+vstupy známé nejsou a nevypisují se.
 
 ### Stránka Převod dat (D95–D101)
 
@@ -2465,7 +2635,15 @@ u ní nic nezapisuje (souhrn „<oblast>: set 0, unchanged N“).
   (`tests/Unit/Core/Settings/LayerCParameterWriterTest`), složení převodního můstku
   (`Bridge/BridgeComposerTest` — všechny akce a stavy, skupiny, kontroly,
   zobrazení `issues`), deklarace doplňku a shoda katalogů textů
-  s fallbacky v PHP.
+  s fallbacky v PHP. K D125–D127: složení plánu z kroků modulů a porušení
+  se jménem modulu (`Areas/ConversionPlanTest`), registr formátů záznamů
+  (`Areas/Records/RecordFormatsTest`), pravidla vstupů založení a jejich
+  hodnot (`Connector/CreateInputRulesTest`, `Maps/CreateInputsTest`),
+  chybějící vstup v plánu převodu a v pravidle „k rozhodnutí“ jako
+  predikát i podmínka SQL (`Areas/AreaDiffTest`, `AreaStateTest`); obálku
+  polí `importPlanSteps` a `importRecordFormats` a jejich kompilaci hlídají
+  `tests/Unit/Core/Module/ModuleDefinitionTest` a
+  `tests/Unit/Core/Config/ConfigCompilerTest`.
 - `tests/Integration/Imports/MapRefreshTest` (i D93: společný klíč map
   vlastní firmy a osob odmítne celou obnovu i obnovu jedné mapy a mapy
   nechá beze změny — konektor `WithOwnerAmongPersons`; D104: odkaz mimo
@@ -2629,3 +2807,21 @@ u ní nic nezapisuje (souhrn „<oblast>: set 0, unchanged N“).
   znovu) a `RecordsUiTest` (stránka vede přes Zkontrolovat a Převést
   k nálezům, průběh běžící úlohy místo akce, viewer Doklady převodu
   s filtry a odkazem na doklad, záložka Nálezy v detailu oblasti).
+- **Kroky a formáty z modulů, vstupy založení** (D125–D127). Integrační:
+  `MapRefreshTest` (mapa konektoru do oblasti mimo plán zdroje dat se
+  přeskočí se řádkem souhrnu, bez řádku mapy a položek; dříve obnovené
+  položky beze změny), `ModuleRecordFormatTest` (oblast záznamů s formátem
+  a krokem z fixturního modulu `tests/Fixtures/modules/test/importPlanSteps`),
+  `CreateInputsTest` nad konektorem `WithCreateInputs` (mapa bankovních
+  účtů se vstupy měna — povinný enum — a účet v účetnictví — nepovinný
+  odkaz): konektor sloupec vstupu dodat nesmí, obnova vstupy nemění,
+  schválení a hromadné schválení bez povinného vstupu, validace a uložení
+  formuláře položky cestou dokumentu i `FormController` (pole
+  `_input_<sloupec>` v načtení, chybě i odpovědi), Převést se vstupy —
+  založení, aktualizace, vymazání nepovinného vstupu, nevyřešený odkaz —,
+  schválené „založit“ bez povinného vstupu jako konflikt a položka
+  k rozhodnutí, a viewer položek (štítek, skupina detailu, shoda filtru
+  „k rozhodnutí“ se stavem oblasti). Testy, které schvalují „založit“,
+  dostávají konfiguraci s konektorem testu
+  (`ImportMapsTestCase::connectorConfig()`) — bez definice mapy „založit“
+  schválit nejde.
