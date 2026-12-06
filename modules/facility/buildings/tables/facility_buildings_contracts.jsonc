@@ -13,6 +13,10 @@
     // jsou sub-tabulka facility_buildings_contract_rows, ne child tabulka:
     // uložení hlavičky na ně nesahá.
     //
+    // Původ záznamu (#185 D128, D130): smlouva založená pokynem formátu
+    // shpd.buildings.contract.v1 nese `source_kind` + `source_ref` — podle
+    // dvojice se pozná, že smlouva v cíli už je. Zapisuje se jen při založení.
+    //
     // Vlastní sada stavů s Ukončená a Zrušená; přechody stavu jdou přes
     // Document lifecycle (číslo při potvrzení, datum ukončení).
     "tableId": 474,
@@ -53,6 +57,12 @@
             "name": "Invoicing",
             "name:cs": "Fakturace",
             "name:en": "Invoicing"
+        },
+        {
+            "id": "lineage",
+            "name": "Lineage",
+            "name:cs": "Původ záznamu",
+            "name:en": "Lineage"
         }
     ],
 
@@ -316,6 +326,32 @@
             "group": "invoicing"
         },
 
+        // --- lineage (původ záznamu, #185 D70, D128) ---
+
+        {
+            "id": "source_kind",
+            "name": "Source kind",
+            "name:cs": "Druh zdroje",
+            "name:en": "Source kind",
+            "type": "enumString",
+            "length": 40,
+            "cfgItem": "core.system.sourceKinds",
+            "nullable": true,
+            "system": true,
+            "group": "lineage"
+        },
+        {
+            "id": "source_ref",
+            "name": "Source reference",
+            "name:cs": "Identifikátor ve zdroji",
+            "name:en": "Source reference",
+            "type": "varchar",
+            "length": 60,
+            "nullable": true,
+            "system": true,
+            "group": "lineage"
+        },
+
         // --- doc state (systémové) ---
 
         {
@@ -358,6 +394,14 @@
             "id": "idx_customer",
             "type": "index",
             "columns": [{"column": "customer"}]
+        },
+        {
+            "id": "idx_source",
+            "type": "index",
+            "columns": [
+                {"column": "source_kind"},
+                {"column": "source_ref"}
+            ]
         },
         {
             "id": "idx_doc_state",

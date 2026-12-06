@@ -10,12 +10,20 @@
     // Fáze 2 (#174 D29, D32): výchozí hodnoty fakturace smluv druhu
     // (sloupce `inv_*` jako u druhu zakázky) a šablona řádků předpisu
     // v sub-tabulce facility_buildings_contract_kind_rows.
+    //
+    // Původ záznamu (#185 D128): druh založený převodem nese `source_kind`
+    // + `source_ref`; šablona řádků původ nemá.
     "tableId": 472,
     "name": "Contract kinds",
     "name:cs": "Druhy smluv",
     "name:en": "Contract kinds",
 
     "displayPattern": "{name}",
+
+    // Přirozený klíč druhu (#185 D128) je kód `number_code` — bez unikátního
+    // indexu: kód je jedinečný jen mezi druhy mimo koš (hlídá
+    // ContractKindDocument, #174 D18). Druh bez kódu klíč nemá.
+    "exchangeKey": "number_code",
 
     // Přechody stavu jdou přes ContractKindDocument — jinak by tlačítko
     // Smazat minulo kontrolu, že druh nepoužívá žádná smlouva (D18).
@@ -33,6 +41,12 @@
             "name": "Numbering",
             "name:cs": "Číslování",
             "name:en": "Numbering"
+        },
+        {
+            "id": "lineage",
+            "name": "Lineage",
+            "name:cs": "Původ záznamu",
+            "name:en": "Lineage"
         }
     ],
 
@@ -202,6 +216,32 @@
             "nullable": true
         },
 
+        // --- lineage (původ záznamu, #185 D70, D128) ---
+
+        {
+            "id": "source_kind",
+            "name": "Source kind",
+            "name:cs": "Druh zdroje",
+            "name:en": "Source kind",
+            "type": "enumString",
+            "length": 40,
+            "cfgItem": "core.system.sourceKinds",
+            "nullable": true,
+            "system": true,
+            "group": "lineage"
+        },
+        {
+            "id": "source_ref",
+            "name": "Source reference",
+            "name:cs": "Identifikátor ve zdroji",
+            "name:en": "Source reference",
+            "type": "varchar",
+            "length": 60,
+            "nullable": true,
+            "system": true,
+            "group": "lineage"
+        },
+
         // --- doc state (systémové) ---
 
         {
@@ -230,6 +270,14 @@
             "type": "unique",
             "columns": [
                 {"column": "system_code"}
+            ]
+        },
+        {
+            "id": "idx_source",
+            "type": "index",
+            "columns": [
+                {"column": "source_kind"},
+                {"column": "source_ref"}
             ]
         },
         {

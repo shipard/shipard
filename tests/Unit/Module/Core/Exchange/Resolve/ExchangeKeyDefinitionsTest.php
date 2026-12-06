@@ -32,6 +32,9 @@ class ExchangeKeyDefinitionsTest extends TestCase
         'economy_assets_types',
         'economy_work_orders_kinds',
         'economy_work_orders_number_series',
+        // Kód je jedinečný mezi druhy mimo koš — hlídá `ContractKindDocument`
+        // (#174 D18, #185 D128).
+        'facility_buildings_contract_kinds',
     ];
 
     /**

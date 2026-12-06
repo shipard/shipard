@@ -162,6 +162,22 @@ class ContractKindDocumentTest extends TestCase
         $this->assertSame([], self::codes($document->validate($data)), 'beze změny typu jde druh upravit');
     }
 
+    public function testTypeOfAKindCreatedByConversionIsLocked(): void
+    {
+        // #185 D128: převod zakládá druh rovnou V pořádku s původem záznamu.
+        // Změna vstupu Typ u převedeného druhu proto skončí nálezem převodu —
+        // dokument se kvůli tomu nemění, cesta je Reset oblasti nebo Začít znovu.
+        $document = $this->document();
+        $lineage = ['source_kind' => 'import.oldShipard', 'source_ref' => '12'];
+
+        $data = self::kind(['docState' => 40] + $lineage);
+        $this->assertSame([], self::codes($document->validate($data)), 'založení rovnou V pořádku projde');
+
+        $document->rows[7] = ['id' => 7, 'type' => 'office', 'docState' => 40];
+        $data = self::kind(['id' => 7, 'type' => 'parking', 'docState' => 40] + $lineage);
+        $this->assertSame(['type:typeLocked'], self::codes($document->validate($data)), 'ani druh bez smluv');
+    }
+
     public function testTypeOfADraftKindMayChangeUnlessAContractUsesIt(): void
     {
         $document = $this->document();

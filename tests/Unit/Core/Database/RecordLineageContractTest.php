@@ -33,6 +33,8 @@ class RecordLineageContractTest extends TestCase
         'economy_codebooks_vat_registrations',
         'economy_items',
         'economy_items_kinds',
+        'facility_buildings_contract_kinds',
+        'facility_buildings_contracts',
     ];
 
     /**
