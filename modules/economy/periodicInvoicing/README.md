@@ -106,6 +106,7 @@ Namespace `Rows\` (#174 D31) — zdroj z něj dědí a dodá jen rodiče:
 | `AbstractPrescriptionRowDocument` | tvarová validace, pořadí nového řádku | `rowsTable()`, `parentColumn()`, `parentRequiredMessage()`; volitelně `validateAgainstParent()` |
 | `AbstractPrescriptionRowLockProvider` | zámek řádků podle stavů rodiče s `readOnly` | tabulka a sloupec rodiče, cfgItem jeho stavů, předmět a texty důvodu |
 | `PrescriptionRowsSubtable` | `render()` pro `renderSubtable()` formuláře rodiče, `unitShortcuts()` | popisky sloupců (`subtableLabel()`) |
+| `PrescriptionRowImportChecks` | kontroly řádku předpisu při importu (#185 D130): jednotka přes `UnitResolver`, kódy DPH země výchozí registrace pro směr efektivního dokladu, pohyb povolený typu dokladu — sdílí import zakázek a smluv | nálezy a jejich texty skládá verifier zdroje |
 
 **Šablona řádků na druhu** se vejde do téhož základu: `hasValidity()` vrací
 `false` (formulář nestaví pole platnosti, dokument platnost nehlídá,

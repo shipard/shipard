@@ -5,16 +5,13 @@ declare(strict_types=1);
 namespace Shipard\Module\Economy\WorkOrders\Import;
 
 use Shipard\Core\Config\ConfigRuntime;
-use Shipard\Module\Core\Exchange\Resolve\UnitResolver;
-use Shipard\Module\Docs\Core\DocDocument;
-use Shipard\Module\Docs\Core\DocRowOperationRules;
 use Shipard\Module\Economy\Codebooks\FiscalYearLookup;
 use Shipard\Module\Economy\PeriodicInvoicing\InvoicingSettings;
 use Shipard\Module\Economy\PeriodicInvoicing\InvoicingSettingsResolver;
+use Shipard\Module\Economy\PeriodicInvoicing\Rows\PrescriptionRowImportChecks;
 use Shipard\Module\Economy\WorkOrders\KindDocument;
 use Shipard\Module\Economy\WorkOrders\WorkOrderDocument;
 use Shipard\Module\Economy\WorkOrders\WorkOrderTypes;
-use Shipard\Module\World\Vat\VatRateResolver;
 
 /**
  * Kontrola payloadu `shpd.workOrders.workOrder.v1` před zápisem
@@ -65,7 +62,7 @@ class WorkOrderImportVerifier
     public const CODE_NUMBER_REQUIRED = 'number_required';
 
     public const CURRENCIES_CFG_ITEM = 'world.base.currencies';
-    public const ROW_OPERATIONS_CFG_ITEM = 'docs.core.rowOperations';
+    public const ROW_OPERATIONS_CFG_ITEM = PrescriptionRowImportChecks::ROW_OPERATIONS_CFG_ITEM;
 
     /** Odkazy hlavičky podle id: klíč payloadu → [tabulka, kód chyby]. */
     private const HEAD_REFERENCES = [
@@ -264,11 +261,7 @@ class WorkOrderImportVerifier
      */
     public static function operationAllowed(string $operation, string $docType, array $operations): bool
     {
-        $entry = $operations[$operation] ?? null;
-        if (!is_array($entry) || !is_array($entry['docTypes'][$docType] ?? null)) {
-            return false;
-        }
-        return !DocRowOperationRules::isSystem($operation, $operations);
+        return PrescriptionRowImportChecks::operationAllowed($operation, $docType, $operations);
     }
 
     /** @return array{severity: string, path: string, code: string, message: string} */
@@ -332,10 +325,7 @@ class WorkOrderImportVerifier
     /** Id jednotky podle kódu (system_code, zkratka, název — UnitResolver), null = nenalezena. */
     protected function resolveUnit(string $unit): ?int
     {
-        if ($this->db === null) {
-            return null;
-        }
-        return (new UnitResolver($this->db))->resolve($unit)->matchedId;
+        return $this->rowChecks()->resolveUnit($unit);
     }
 
     /**
@@ -349,27 +339,13 @@ class WorkOrderImportVerifier
      */
     protected function vatCodes(?string $docType): array
     {
-        if ($this->db === null || $this->config === null || $docType === null) {
-            return [];
-        }
-        $direction = match (DocDocument::resolveTradeDir(['doc_type' => $docType], $this->config)) {
-            1 => 'output',
-            2 => 'input',
-            default => null,
-        };
-        $country = $this->db->fetchSingle(
-            'SELECT [country] FROM [economy_codebooks_vat_registrations]'
-            . ' WHERE [docState] IN (10, 40, 80) ORDER BY [country] ASC, [id] ASC LIMIT 1',
-        );
-        if ($direction === null || !is_string($country) || $country === '') {
-            return [];
-        }
-        try {
-            $codes = (new VatRateResolver($this->config))->getVatCodes($country, $direction, null, includeHidden: true);
-        } catch (\LogicException) {
-            return [];
-        }
-        return array_map('strval', array_keys($codes));
+        return $this->rowChecks()->vatCodes($docType);
+    }
+
+    /** Společné kontroly řádku předpisu (jednotka, kódy DPH, pohyb) — pravidlo patří enginu. */
+    private function rowChecks(): PrescriptionRowImportChecks
+    {
+        return new PrescriptionRowImportChecks($this->db, $this->config);
     }
 
     /** Zakázka podle čísla v libovolném stavu (id, docState), null = neexistuje. */
