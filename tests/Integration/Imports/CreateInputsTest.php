@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace Shipard\Tests\Integration\Imports;
 
+use Shipard\Api\AuthContext;
+use Shipard\Api\Controller\FormController;
 use Shipard\Api\DocumentLoader;
+use Shipard\Api\FormLoader;
+use Shipard\Api\Request;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Document\DocumentRegistry;
 use Shipard\Core\Document\DocumentResult;
 use Shipard\Core\Document\TableGateway;
+use Shipard\Core\Form\FormRegistry;
+use Shipard\Core\Form\Lookup\LookupRegistry;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\RecordAction\RecordActionContext;
 use Shipard\Core\RecordAction\RecordActionInput;
@@ -24,6 +30,7 @@ use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\ConvertTelling;
 use Shipard\Module\Imports\Core\Areas\UnresolvedReference;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Maps\CreateInputs;
@@ -32,6 +39,7 @@ use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Maps\InputsMissing;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
+use Shipard\Module\Imports\Core\Ui\MapEntriesViewer;
 use Shipard\Module\Test\ImportConnector\TestSystemConnector;
 use Shipard\Module\Test\ImportConnector\WithCreateInputs;
 
@@ -399,6 +407,282 @@ class CreateInputsTest extends ImportMapsTestCase
         $result = $converter->convert($this->source(), self::BA);
         $this->assertSame(['toDecide' => 2, 'create' => 1], self::counts($result));
         $this->assertSame('eur', $this->bankAccount('Y')['currency'] ?? null);
+    }
+
+    // ── Obrazovky ───────────────────────────────────────────────────────────
+
+    private function resolver(): ModulePathResolver
+    {
+        $root = dirname(__DIR__, 3);
+        return new ModulePathResolver([$root . '/modules', $root . '/tests/Fixtures/modules']);
+    }
+
+    /** Formuláře zdroje dat v jazyce uživatele — jako je dává požadavek. */
+    private function forms(): FormRegistry
+    {
+        $forms = FormLoader::load($this->dsConfig, $this->resolver());
+        $forms->setLanguage('cs');
+        return $forms;
+    }
+
+    private static function admin(): AuthContext
+    {
+        return new AuthContext(true, self::USER, 'session', null, true);
+    }
+
+    /** @return array<string, mixed> `data` odpovědi načtení formuláře položky */
+    private function formMeta(string $letter): array
+    {
+        $response = (new FormController())->meta(
+            MapStore::ENTRIES,
+            (int) $this->entry($letter)['id'],
+            $this->tables,
+            $this->db,
+            $this->forms(),
+            $this->config,
+            new LookupRegistry(),
+            $this->resolver(),
+            'cs',
+            [],
+            self::admin(),
+            $this->documents,
+        );
+        $this->assertSame(200, $response->getStatus(), (string) json_encode($response->getPayload(), JSON_UNESCAPED_UNICODE));
+        return $response->getPayload()['data'];
+    }
+
+    /**
+     * Uložení formuláře položky přes controller.
+     *
+     * @param array<string, mixed> $body
+     * @return array{0: int, 1: array<string, mixed>} stav a tělo odpovědi
+     */
+    private function formSave(string $letter, array $body): array
+    {
+        $request = Request::fromArray(
+            'PUT',
+            '/_ui/form/' . MapStore::ENTRIES . '/save',
+            [],
+            (string) json_encode($body),
+            ['Content-Type' => 'application/json'],
+        );
+        $response = (new FormController())->save(
+            MapStore::ENTRIES,
+            (int) $this->entry($letter)['id'],
+            $request,
+            $this->tables,
+            $this->db,
+            $this->config,
+            $this->forms(),
+            $this->resolver(),
+            new LookupRegistry(),
+            'cs',
+            $this->documents,
+            $this->dsConfig,
+            self::admin(),
+        );
+        return [$response->getStatus(), $response->getPayload()];
+    }
+
+    /**
+     * @param array<string, mixed> $data data formuláře
+     * @return array<string, mixed> jen pole vstupů
+     */
+    private static function inputFields(array $data): array
+    {
+        return self::sortedByKey(array_filter(
+            $data,
+            static fn (string $key): bool => str_starts_with($key, CreateInputs::FIELD_PREFIX),
+            ARRAY_FILTER_USE_KEY,
+        ));
+    }
+
+    /**
+     * @param array<mixed> $definition definice formuláře
+     * @return array<string, array<string, mixed>> pole vstupu → prvek formuláře
+     */
+    private static function inputElements(array $definition): array
+    {
+        $elements = [];
+        $walk = static function (array $node) use (&$walk, &$elements): void {
+            if (is_string($node['column'] ?? null) && str_starts_with($node['column'], CreateInputs::FIELD_PREFIX)) {
+                $elements[$node['column']] = $node;
+            }
+            foreach ($node as $child) {
+                if (is_array($child)) {
+                    $walk($child);
+                }
+            }
+        };
+        $walk($definition);
+        return $elements;
+    }
+
+    private function entriesViewer(): MapEntriesViewer
+    {
+        $viewer = new MapEntriesViewer($this->db, MapStore::ENTRIES);
+        $viewer->setConfig($this->config);
+        $viewer->setDsConfig($this->dsConfig);
+        $viewer->setLanguage('cs');
+        $viewer->setTables($this->tables);
+        return $viewer;
+    }
+
+    /** @return list<string> písmena položek mapy bankovních účtů ve filtru „K rozhodnutí“ */
+    private function pendingLetters(string $pending = '1'): array
+    {
+        $rows = $this->entriesViewer()->selectRows(null, [
+            ['id' => 'map', 'value' => (string) (int) $this->map(self::BA)['id']],
+            ['id' => 'pending', 'value' => $pending],
+        ], 0);
+        return self::sorted(array_map(fn (array $row): string => str_replace($this->prefix, '', (string) $row['source_key']), $rows));
+    }
+
+    /** @return array<string, mixed> řádek položky, jak ho čte viewer */
+    private function viewerRow(string $letter): array
+    {
+        foreach ($this->entriesViewer()->selectRows($this->prefix . $letter, [['id' => 'map', 'value' => (string) (int) $this->map(self::BA)['id']]], 0) as $row) {
+            if ((string) $row['source_key'] === $this->prefix . $letter) {
+                return $row;
+            }
+        }
+        $this->fail('Položka ' . $letter . ' ve vieweru není.');
+    }
+
+    /**
+     * @param array<mixed> $detail
+     * @return array<string, string> položky skupiny „Založení ve zdroji dat“
+     */
+    private static function createGroup(array $detail): array
+    {
+        $items = [];
+        $walk = static function (array $node) use (&$walk, &$items): void {
+            if (($node['title'] ?? null) === 'Založení ve zdroji dat' && is_array($node['items'] ?? null)) {
+                $items = array_column($node['items'], 'value', 'label');
+            }
+            foreach ($node as $child) {
+                if (is_array($child)) {
+                    $walk($child);
+                }
+            }
+        };
+        $walk($detail);
+        return $items;
+    }
+
+    private function columnName(string $column): string
+    {
+        return ConvertTelling::columnName($this->tables, self::BANK_ACCOUNTS, $column);
+    }
+
+    public function testEntryFormOffersInputsAndTheControllerStoresThem(): void
+    {
+        $this->prepare();
+
+        // Načtení: pole všech vstupů mapy, nevyplněná, a prvek pod cílem na každý.
+        $meta = $this->formMeta('Y');
+        $this->assertSame(['_input_accounting_account' => null, '_input_currency' => null], self::inputFields($meta['data']));
+        $elements = self::inputElements($meta['formDefinition']);
+        $this->assertSame(['_input_currency', '_input_accounting_account'], array_keys($elements));
+        $currency = $elements['_input_currency'];
+        $this->assertSame(
+            ['select', 'Měna', true, false, 'nevyplněno', 'Vyplň u akce Založit v cíli — zdroj tuhle hodnotu nemá.'],
+            [$currency['type'], $currency['label'], $currency['required'] ?? false, $currency['allow_custom'] ?? false, $currency['placeholder'] ?? null, $currency['hint'] ?? null],
+        );
+        $this->assertContains('eur', array_column($currency['options'], 'value'));
+        $account = $elements['_input_accounting_account'];
+        $this->assertSame(
+            ['select', $this->columnName('accounting_account'), false, true],
+            [$account['type'], $account['label'], $account['required'] ?? false, $account['allow_custom'] ?? false],
+        );
+        $this->assertNotSame([], $account['options']);
+        $this->assertStringStartsWith('@', (string) $account['options'][0]['value']);
+
+        // Uložení bez povinného vstupu: chyba u jeho pole, nic se nezapíše.
+        [$status, $payload] = $this->formSave('Y', ['action' => 'create', '_input_accounting_account' => $this->accountRef('221')]);
+        $this->assertSame(
+            [422, [['_input_currency', CreateInputs::REQUIRED]]],
+            [$status, array_map(static fn (array $error): array => [$error['field'], $error['code']], $payload['error']['details'] ?? [])],
+        );
+        $this->assertNull($this->entry('Y')[CreateInputs::COLUMN]);
+
+        // Uložení se vstupy: sloupec položky, odpověď i další načtení nesou pole vstupů.
+        $inputs = ['_input_accounting_account' => $this->accountRef('221'), '_input_currency' => 'eur'];
+        [$status, $payload] = $this->formSave('Y', ['action' => 'create'] + $inputs);
+        $this->assertSame(200, $status, (string) json_encode($payload, JSON_UNESCAPED_UNICODE));
+        $this->assertSame($inputs, self::inputFields($payload['data']['data']));
+        $this->assertSame(['accounting_account' => $this->accountRef('221'), 'currency' => 'eur'], CreateInputs::stored($this->entry('Y')));
+        $this->assertSame('approved/create/-/user', $this->decisionOf('Y'));
+        $this->assertSame($inputs, self::inputFields($this->formMeta('Y')['data']));
+
+        // Klíč s podtržítkem, který formulář nevyjmenuje, se k dokumentu nedostane.
+        [$status, $payload] = $this->formSave('Y', ['_input_name' => 'Jméno', '_input_currency' => 'usd']);
+        $this->assertSame(200, $status, (string) json_encode($payload, JSON_UNESCAPED_UNICODE));
+        $this->assertSame(['accounting_account' => $this->accountRef('221'), 'currency' => 'usd'], CreateInputs::stored($this->entry('Y')));
+
+        // V oblasti plněné ručně se „založit“ nenabízí — a vstupy s ním.
+        (new AreaStore($this->db))->setLocked(self::BA, false, self::USER);
+        $this->areaModes()->change(self::BA, AreaMode::Manual, self::USER);
+        $this->assertSame([], self::inputElements($this->formMeta('Y')['formDefinition']));
+    }
+
+    public function testEntriesViewerShowsInputsAndTheFilterCountsTheMissingOnes(): void
+    {
+        $this->prepare();
+        $toDecide = fn (): int => (int) $this->converter()->status($this->source())->area(self::BA)?->toDecide();
+        $undecided = self::sorted(array_keys(array_filter(
+            $this->decisions(self::BA),
+            static fn (string $decision): bool => !str_starts_with($decision, 'approved/'),
+        )));
+        $this->assertContains('Y', $undecided);
+        $this->assertSame([count($undecided), $undecided], [$toDecide(), $this->pendingLetters()]);
+
+        // Navržené „založit“ bez povinného vstupu: řádek to říká, detail vstup vypíše slovem.
+        $this->store->updateEntry((int) $this->entry('Y')['id'], ['state' => 'proposed', 'action' => 'create', 'proposed_by' => 'create']);
+        $viewer = $this->entriesViewer();
+        $spans = static fn (array $row): array => array_map(static fn (array $span): array => [$span['text'], $span['class'] ?? ''], $row);
+        $this->assertContains(['chybí vstup', 'warning'], $spans($viewer->renderRow($this->viewerRow('Y'))['t2']));
+        $this->assertContains(['chybí vstup', 'warning'], $spans($viewer->renderGridRow($this->viewerRow('Y'))['cells']['label']));
+        $detail = $viewer->renderDetail((int) $this->entry('Y')['id']);
+        $this->assertContains(['Chybí vstup', 'warning'], array_map(static fn (array $badge): array => [$badge['label'], $badge['style']], $detail['badges']));
+        $this->assertSame(['Měna' => 'nevyplněno'], array_intersect_key(self::createGroup($detail), ['Měna' => 1, $this->columnName('accounting_account') => 1]));
+
+        // Schválené „založit“ bez povinného vstupu (mapa vstup přidala později)
+        // čeká dál — filtr ukáže právě ty položky, které počítá stav oblasti.
+        $this->approveCreate('Y', null);
+        $this->assertSame([count($undecided), $undecided], [$toDecide(), $this->pendingLetters()]);
+        $this->assertNotContains('Y', $this->pendingLetters('0'));
+        $this->assertContains(['chybí vstup', 'warning'], $spans($this->entriesViewer()->renderRow($this->viewerRow('Y'))['t2']));
+
+        // Doplněné vstupy: položka je rozhodnutá, detail je vypíše názvem a popiskem.
+        $this->approveCreate('Y', ['currency' => 'eur', 'accounting_account' => $this->accountRef('221')]);
+        $rest = array_values(array_diff($undecided, ['Y']));
+        $this->assertSame([count($rest), $rest], [$toDecide(), $this->pendingLetters()]);
+        $this->assertContains('Y', $this->pendingLetters('0'));
+        $viewer = $this->entriesViewer();
+        $currencies = CreateInputs::enumOptions($this->tables[self::BANK_ACCOUNTS], 'currency', $this->config);
+        $accountLabel = $this->targets()->labels(self::ACCOUNTS, [$this->accountRef('221')], 'cs')[$this->accountRef('221')];
+        // Seznam i tabulka ukazují vstupy u cíle jedním textem; štítek zmizel.
+        $inputsText = 'Měna: ' . $currencies['eur']['name'] . ' · ' . $this->columnName('accounting_account') . ': ' . $accountLabel;
+        $t2 = $spans($viewer->renderRow($this->viewerRow('Y'))['t2']);
+        $this->assertContains([$inputsText, 'muted'], $t2);
+        $this->assertNotContains(['chybí vstup', 'warning'], $t2);
+        $this->assertContains([$inputsText, 'muted'], $spans($viewer->renderGridRow($this->viewerRow('Y'))['cells']['target']));
+        // Položka bez vstupů text nemá.
+        $this->assertArrayNotHasKey('inputs_text', $this->viewerRow($rest[0]));
+        $detail = $viewer->renderDetail((int) $this->entry('Y')['id']);
+        $this->assertNotContains('Chybí vstup', array_column($detail['badges'], 'label'));
+        $this->assertSame(
+            ['Měna' => (string) $currencies['eur']['name'], $this->columnName('accounting_account') => $accountLabel],
+            array_intersect_key(self::createGroup($detail), ['Měna' => 1, $this->columnName('accounting_account') => 1]),
+        );
+
+        // Vstup, jehož záznam z cíle zmizel, detail řekne.
+        $this->approveCreate('Y', ['currency' => 'eur', 'accounting_account' => '@' . $this->prefix . 'NONE']);
+        $this->assertSame(
+            '@' . $this->prefix . 'NONE — ve zdroji dat není',
+            self::createGroup($this->entriesViewer()->renderDetail((int) $this->entry('Y')['id']))[$this->columnName('accounting_account')],
+        );
     }
 
     private function decisionOf(string $letter): string

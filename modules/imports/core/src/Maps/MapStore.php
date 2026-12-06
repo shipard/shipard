@@ -9,6 +9,7 @@ use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\PlanArea;
+use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
 use Shipard\Module\Imports\Core\Overview\MapCounts;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
@@ -189,6 +190,34 @@ final class MapStore
             }
         }
         return $maps;
+    }
+
+    /**
+     * Povinné vstupy založení podle map (#185 D127) — pro podmínku
+     * {@see PendingEntries::condition()}. Vstupy říká definice mapy
+     * konektoru; mapa bez konektoru nebo bez povinného vstupu tu není.
+     * Jeden dotaz.
+     *
+     * @return array<int, list<string>> id mapy → sloupce
+     */
+    public function requiredCreateInputs(ImportConnectors $connectors): array
+    {
+        $required = [];
+        foreach ($this->db->fetchAll(
+            'SELECT m.[id], m.[map_id], s.[source_kind] FROM [' . self::MAPS . '] m'
+            . ' JOIN [' . RawRegistry::SOURCES . '] s ON s.[id] = m.[source]',
+        ) as $row) {
+            $columns = [];
+            foreach ($connectors->map((string) $row['source_kind'], (string) $row['map_id'])?->createInputs ?? [] as $input) {
+                if ($input->required) {
+                    $columns[] = $input->column;
+                }
+            }
+            if ($columns !== []) {
+                $required[(int) $row['id']] = $columns;
+            }
+        }
+        return $required;
     }
 
     /**

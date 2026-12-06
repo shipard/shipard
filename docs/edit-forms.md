@@ -2943,4 +2943,11 @@ public function beforeSave(array &$data, ?array $originalData = null): void
 - Klíče s podtržítkem, které formulář nevyjmenuje (`_importNumber`,
   `_forceUnlock`…), z klienta dál neprojdou.
 
-Testy: `FormControllerVirtualFieldsTest`.
+**Vzor:** formulář položky mapy převodu — `MapEntryForm::virtualFields()`
+rozkládá JSON sloupec `create_inputs` na pole `_input_<sloupec>` (jedno na
+vstup, který vyjmenuje mapa konektoru — klíče tedy zná až formulář),
+`MapEntryDocument` je validuje s chybou na poli a v `beforeSave()` skládá
+zpět ([import-converter.md](import-converter.md) § 6 → Vstupy založení).
+
+Testy: `FormControllerVirtualFieldsTest`; cesta přes controller nad
+skutečnou tabulkou `tests/Integration/Imports/CreateInputsTest`.

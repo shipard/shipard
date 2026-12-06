@@ -41,11 +41,13 @@ final class TargetTables
      * (akce záznamu při provedení), předá je; jinak se načtou z modulů.
      *
      * @param array<string, TableDefinition>|null $tables
+     * @param string|null $language jazyk názvů načtených definic (formulář
+     *        dává jazyk uživatele); `null` = výchozí jazyk zdroje dat
      */
-    public static function forDataSource(DataSourceConnection $db, DataSourceConfig $dsConfig, ?array $tables = null): self
+    public static function forDataSource(DataSourceConnection $db, DataSourceConfig $dsConfig, ?array $tables = null, ?string $language = null): self
     {
         if ($tables === null || $tables === []) {
-            $tables = TableLoader::load($dsConfig, self::moduleRoots(), $dsConfig->getDefaultLanguage());
+            $tables = TableLoader::load($dsConfig, self::moduleRoots(), $language ?? $dsConfig->getDefaultLanguage());
         }
         return new self($db, $tables);
     }

@@ -70,6 +70,16 @@
             "name:cs": "Vyplň u akce Převést na cíl: vyber záznam cílové tabulky, nebo napiš jeho klíč se zavináčem. Uložení změny položku schválí.",
             "name:en": "Fill in with the action Map to the target: pick a record of the target table or type its key with the at sign. Saving a change approves the entry."
         },
+        "entry.inputHint": {
+            "name": "Fill in with the action Create in the target — the source does not have this value.",
+            "name:cs": "Vyplň u akce Založit v cíli — zdroj tuhle hodnotu nemá.",
+            "name:en": "Fill in with the action Create in the target — the source does not have this value."
+        },
+        "entry.inputEmpty": {
+            "name": "not filled in",
+            "name:cs": "nevyplněno",
+            "name:en": "not filled in"
+        },
         "entry.defaultKeyHint": {
             "name": "The Shipard defaults have this key — map the entry to it.",
             "name:cs": "Výchozí data tento klíč mají — zmapuj ho.",

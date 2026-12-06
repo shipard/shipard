@@ -10,7 +10,9 @@ use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
 use Shipard\Module\Imports\Core\Areas\UnresolvedReference;
 use Shipard\Module\Imports\Core\Areas\ValueReferences;
+use Shipard\Module\Imports\Core\Connector\CreateInputRules;
 use Shipard\Module\Imports\Core\Connector\SourceStats;
+use Shipard\Module\Imports\Core\Maps\CreateInputs;
 use Shipard\Module\Imports\Core\Maps\EntryAction;
 use Shipard\Module\Imports\Core\Maps\EntryProposer;
 use Shipard\Module\Imports\Core\Maps\EntryState;
@@ -85,14 +87,20 @@ class MapEntriesViewer extends ImportsViewerBase
     /**
      * Podmínka filtru „K rozhodnutí“ — položky, které počítá stav oblasti
      * (akce Rozhodnout položky): pravidlo {@see PendingEntries}, mapy, kde
-     * schválené „založit“ neplatí, z evidence oblastí. Mapa, která se
-     * nepřevádí, rozhodnutí nepotřebuje.
+     * schválené „založit“ neplatí, z evidence oblastí, povinné vstupy
+     * založení z definic map konektoru (D127). Mapa, která se nepřevádí,
+     * rozhodnutí nepotřebuje.
      *
      * @return array{0: string, 1: list<mixed>}
      */
     private function pendingCondition(): array
     {
-        [$sql, $params] = PendingEntries::condition('e', (new MapStore($this->db))->mapsWithoutCreate($this->plan()));
+        $store = new MapStore($this->db);
+        [$sql, $params] = PendingEntries::condition(
+            'e',
+            $store->mapsWithoutCreate($this->plan()),
+            $store->requiredCreateInputs($this->connectors()),
+        );
         return ['(' . $sql . ' AND m.`policy` <> %s)', [...$params, MapPolicy::Skip->value]];
     }
 
@@ -108,6 +116,12 @@ class MapEntriesViewer extends ImportsViewerBase
         }
         if ((int) ($rowData['present'] ?? 1) === 0) {
             $t2[] = ['text' => $this->text('entry.absent', 'not in the snapshot'), 'class' => 'muted'];
+        }
+        if (is_string($rowData['inputs_text'] ?? null)) {
+            $t2[] = ['text' => $rowData['inputs_text'], 'class' => 'muted'];
+        }
+        if ($this->missingInputs($rowData) !== []) {
+            $t2[] = ['text' => $this->text('entry.inputMissing', 'input missing'), 'class' => 'warning'];
         }
 
         $t3 = [$this->mapName((string) $rowData['source_kind'], (string) $rowData['map_id'])];
@@ -155,6 +169,15 @@ class MapEntriesViewer extends ImportsViewerBase
         if ((int) ($rowData['present'] ?? 1) === 0) {
             $label[] = ['text' => $this->text('entry.absent', 'not in the snapshot'), 'class' => 'muted'];
         }
+        if ($this->missingInputs($rowData) !== []) {
+            $label[] = ['text' => $this->text('entry.inputMissing', 'input missing'), 'class' => 'warning'];
+        }
+
+        // Vstupy založení u cíle — doplnil je člověk a vzniknou s ním.
+        $target = $this->targetSpans($rowData);
+        if (is_string($rowData['inputs_text'] ?? null)) {
+            $target[] = ['text' => $rowData['inputs_text'], 'class' => 'muted'];
+        }
 
         return [
             'id'         => (int) $rowData['id'],
@@ -166,7 +189,7 @@ class MapEntriesViewer extends ImportsViewerBase
                 'amount'   => $stats->amount === null ? null : ['text' => $this->money($stats->amount), 'class' => 'amount'],
                 'last_use' => $this->formatDate($stats->lastUse ?? $stats->lastUseTotal),
                 'action'   => $this->enumLabel(self::ACTIONS, $rowData['action'] ?? null),
-                'target'   => $this->targetSpans($rowData),
+                'target'   => $target,
                 'state'    => $this->stateSpan($rowData),
                 'proposer' => $this->enumLabel(self::PROPOSERS, $rowData['proposed_by'] ?? null),
                 'reason'   => $this->reason($rowData, $stats),
@@ -212,7 +235,11 @@ class MapEntriesViewer extends ImportsViewerBase
     protected function detailBadges(array $record): array
     {
         $state = (string) $record['state'];
-        return [['label' => $this->enumLabel(self::STATES, $state), 'style' => $this->enumStyle(self::STATES, $state)]];
+        $badges = [['label' => $this->enumLabel(self::STATES, $state), 'style' => $this->enumStyle(self::STATES, $state)]];
+        if ($this->missingInputs($record) !== []) {
+            $badges[] = ['label' => $this->text('badge.inputMissing', 'Input missing'), 'style' => 'warning'];
+        }
+        return $badges;
     }
 
     protected function detailTabs(array $record): array
@@ -259,8 +286,11 @@ class MapEntriesViewer extends ImportsViewerBase
 
         // Co konektor dodal pro založení v cíli: na co hodnoty odkazují (D103),
         // závislé záznamy po tabulkách, nebo důvod, proč záznam založit nejde
-        // (etapa 3b).
+        // (etapa 3b). Před tím vstupy, které při „založit“ doplňuje člověk (D127).
         $create = [];
+        foreach ($this->inputItems($record) as [$label, $value]) {
+            $this->addItem($create, $label, $value);
+        }
         foreach ($this->referenceItems($record) as [$label, $value]) {
             $this->addItem($create, $label, $value);
         }
@@ -327,6 +357,58 @@ class MapEntriesViewer extends ImportsViewerBase
             }
         }
         unset($row);
+        return $this->withInputTexts($rows);
+    }
+
+    /**
+     * Doplní řádkům vyplněné vstupy založení jedním textem (`inputs_text`,
+     * #185 D127): „Měna: Euro · Účet: 221 …“ — enum názvem z číselníku
+     * sloupce, odkaz popiskem záznamu (jeden dotaz na odkazovanou tabulku
+     * za stránku), bez záznamu klíčem.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    private function withInputTexts(array $rows): array
+    {
+        $inputs = [];
+        $refs = [];
+        foreach ($rows as $index => $row) {
+            $stored = CreateInputs::stored($row);
+            $table = $this->tables[(string) $row['target_table']] ?? null;
+            $definition = $stored === [] || $table === null
+                ? null
+                : $this->connectors()->map((string) $row['source_kind'], (string) $row['map_id']);
+            foreach ($definition?->createInputs ?? [] as $input) {
+                $value = $stored[$input->column] ?? null;
+                $column = CreateInputRules::column($table, $input->column);
+                $kind = CreateInputs::kindOf($definition, $table, $this->tables, $input->column);
+                if ($value === null || $column === null || $kind === null) {
+                    continue;
+                }
+                $reference = $kind === CreateInputRules::KIND_REFERENCE ? (string) $column->reference : null;
+                $inputs[$index][] = [$input->column, $value, $reference];
+                if ($reference !== null) {
+                    $refs[$reference][] = $value;
+                }
+            }
+        }
+        $language = $this->language ?? 'en';
+        $labels = [];
+        foreach ($refs as $table => $values) {
+            $labels[$table] = $this->targets()->labels($table, array_values(array_unique($values)), $language);
+        }
+        foreach ($inputs as $index => $list) {
+            $table = (string) $rows[$index]['target_table'];
+            $parts = [];
+            foreach ($list as [$column, $value, $reference]) {
+                $text = $reference !== null
+                    ? ($labels[$reference][$value] ?? $value)
+                    : (string) (CreateInputs::enumOptions($this->tables[$table], $column, $this->config)[$value]['name'] ?? $value);
+                $parts[] = ConvertTelling::columnName($this->tables, $table, $column) . ': ' . $text;
+            }
+            $rows[$index]['inputs_text'] = implode(' · ', $parts);
+        }
         return $rows;
     }
 
@@ -385,6 +467,63 @@ class MapEntriesViewer extends ImportsViewerBase
                     : ($this->targets()->labels($tables[$column], ['@' . $key], $language)['@' . $key] ?? $key);
             }
             $items[] = [ConvertTelling::columnName($this->tables, $table, $column), $target];
+        }
+        return $items;
+    }
+
+    /**
+     * Povinné vstupy založení, které položce s akcí „založit“ chybí (#185
+     * D127) — navržená ji bez nich neschválí hromadné schválení, schválená
+     * čeká na rozhodnutí. Bez konektoru vstupy nejsou známé.
+     *
+     * @param array<string, mixed> $row
+     * @return list<string> sloupce
+     */
+    private function missingInputs(array $row): array
+    {
+        if ((string) ($row['action'] ?? '') !== EntryAction::Create->value || (int) ($row['present'] ?? 1) === 0) {
+            return [];
+        }
+        $definition = $this->connectors()->map((string) $row['source_kind'], (string) $row['map_id']);
+        return $definition === null ? [] : CreateInputs::missing($definition, CreateInputs::stored($row));
+    }
+
+    /**
+     * Vstupy založení položky pro detail: sloupec a hodnota — enum názvem
+     * z číselníku, odkaz popiskem záznamu. Nevyplněný povinný vstup je
+     * vidět slovem, nevyplněný nepovinný se nevypisuje.
+     *
+     * @param array<string, mixed> $record
+     * @return list<array{0: string, 1: string}> název sloupce a hodnota
+     */
+    private function inputItems(array $record): array
+    {
+        $definition = $this->connectors()->map((string) $record['source_kind'], (string) $record['map_id']);
+        $table = $this->tables[(string) $record['target_table']] ?? null;
+        if ($definition === null || $table === null || $definition->createInputs === []) {
+            return [];
+        }
+        $stored = CreateInputs::stored($record);
+        $create = (string) ($record['action'] ?? '') === EntryAction::Create->value;
+        $language = $this->language ?? 'en';
+
+        $items = [];
+        foreach ($definition->createInputs as $input) {
+            $column = CreateInputRules::column($table, $input->column);
+            $kind = CreateInputs::kindOf($definition, $table, $this->tables, $input->column);
+            if ($column === null || $kind === null) {
+                continue;
+            }
+            $value = $stored[$input->column] ?? null;
+            if ($value === null) {
+                $text = $input->required && $create ? $this->text('input.notFilled', 'not filled in') : '';
+            } elseif ($kind === CreateInputRules::KIND_REFERENCE) {
+                $text = $this->targets()->labels((string) $column->reference, [$value], $language)[$value]
+                    ?? $this->text('target.missing', '{target} — not in the data source', ['target' => $value]);
+            } else {
+                $text = (string) (CreateInputs::enumOptions($table, $input->column, $this->config)[$value]['name'] ?? $value);
+            }
+            $items[] = [ConvertTelling::columnName($this->tables, (string) $record['target_table'], $input->column), $text];
         }
         return $items;
     }

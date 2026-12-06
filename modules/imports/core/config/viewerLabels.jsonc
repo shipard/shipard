@@ -121,6 +121,9 @@
 
     // --- seznam a detail položek map (MapEntriesViewer) ---
     "entry.absent": { "name": "not in the snapshot", "name:cs": "není ve snímku", "name:en": "not in the snapshot" },
+    "entry.inputMissing": { "name": "input missing", "name:cs": "chybí vstup", "name:en": "input missing" },
+    "badge.inputMissing": { "name": "Input missing", "name:cs": "Chybí vstup", "name:en": "Input missing" },
+    "input.notFilled": { "name": "not filled in", "name:cs": "nevyplněno", "name:en": "not filled in" },
     "entry.usedTimes": { "name": "Used: {count}", "name:cs": "Použito: {count}", "name:en": "Used: {count}" },
     "column.count": { "name": "Uses", "name:cs": "Použití", "name:en": "Uses" },
     "column.amount": { "name": "Turnover", "name:cs": "Obrat", "name:en": "Turnover" },

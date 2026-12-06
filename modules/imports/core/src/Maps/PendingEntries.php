@@ -48,18 +48,42 @@ final class PendingEntries
      * @param string $alias alias tabulky položek v dotazu
      * @param list<int> $mapsWithoutCreate mapy oblastí, kde se z mapy
      *        nezakládá ({@see MapStore::mapsWithoutCreate()})
+     * @param array<int, list<string>> $requiredInputs id mapy → sloupce
+     *        povinných vstupů založení ({@see MapStore::requiredCreateInputs()})
      * @return array{0: string, 1: list<mixed>} podmínka pro Dibi a její parametry
      */
-    public static function condition(string $alias, array $mapsWithoutCreate): array
+    public static function condition(string $alias, array $mapsWithoutCreate, array $requiredInputs = []): array
     {
         $present = $alias . '.`present` = 1';
         $undecided = $alias . '.`state` <> %s';
-        if ($mapsWithoutCreate === []) {
+
+        // Schválené „založit“, které čeká dál: mapa, kde se nezakládá,
+        // nebo položka bez povinného vstupu (uložené jsou jen vyplněné).
+        $create = [];
+        $params = [];
+        if ($mapsWithoutCreate !== []) {
+            $create[] = $alias . '.`map` IN %in';
+            $params[] = array_values($mapsWithoutCreate);
+        }
+        foreach ($requiredInputs as $mapId => $columns) {
+            $missing = [];
+            $paths = [];
+            foreach ($columns as $column) {
+                $missing[] = 'COALESCE(JSON_VALUE(' . $alias . '.`' . CreateInputs::COLUMN . "`, %s), '') = ''";
+                $paths[] = '$.' . $column;
+            }
+            if ($missing !== []) {
+                $create[] = '(' . $alias . '.`map` = %i AND (' . implode(' OR ', $missing) . '))';
+                $params = [...$params, (int) $mapId, ...$paths];
+            }
+        }
+        if ($create === []) {
             return ['(' . $present . ' AND ' . $undecided . ')', [EntryState::Approved->value]];
         }
+        $creates = count($create) === 1 ? $create[0] : '(' . implode(' OR ', $create) . ')';
         return [
-            '(' . $present . ' AND (' . $undecided . ' OR (' . $alias . '.`action` = %s AND ' . $alias . '.`map` IN %in)))',
-            [EntryState::Approved->value, EntryAction::Create->value, array_values($mapsWithoutCreate)],
+            '(' . $present . ' AND (' . $undecided . ' OR (' . $alias . '.`action` = %s AND ' . $creates . ')))',
+            [EntryState::Approved->value, EntryAction::Create->value, ...$params],
         ];
     }
 }

@@ -246,6 +246,27 @@ class AreaStateTest extends TestCase
             ['(e.`present` = 1 AND (e.`state` <> %s OR (e.`action` = %s AND e.`map` IN %in)))', ['approved', 'create', [7, 9]]],
             [$sql, $params],
         );
+
+        // Povinné vstupy založení podle map (D127): chybí = ve sloupci není nebo je prázdný.
+        $missing = static fn (): string => "COALESCE(JSON_VALUE(e.`create_inputs`, %s), '') = ''";
+        [$sql, $params] = PendingEntries::condition('e', [], [4 => ['currency']]);
+        $this->assertSame(
+            [
+                '(e.`present` = 1 AND (e.`state` <> %s OR (e.`action` = %s AND (e.`map` = %i AND (' . $missing() . ')))))',
+                ['approved', 'create', 4, '$.currency'],
+            ],
+            [$sql, $params],
+        );
+        [$sql, $params] = PendingEntries::condition('e', [7], [4 => ['currency', 'kind'], 5 => [], 6 => ['unit']]);
+        $this->assertSame(
+            [
+                '(e.`present` = 1 AND (e.`state` <> %s OR (e.`action` = %s AND (e.`map` IN %in'
+                . ' OR (e.`map` = %i AND (' . $missing() . ' OR ' . $missing() . '))'
+                . ' OR (e.`map` = %i AND (' . $missing() . '))))))',
+                ['approved', 'create', [7], 4, '$.currency', '$.kind', 6, '$.unit'],
+            ],
+            [$sql, $params],
+        );
     }
 
     public function testStandardPlanCountsEachMissingRowOnce(): void

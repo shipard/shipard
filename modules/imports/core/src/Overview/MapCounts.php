@@ -13,6 +13,12 @@ use Shipard\Module\Imports\Core\Maps\PendingEntries;
  * Vedle všech položek drží zvlášť ty, které **čekají na rozhodnutí**:
  * položka, která v aktivním snímku chybí (`present = 0`), se nepřevádí
  * a rozhodnutí nepotřebuje.
+ *
+ * Počty jsou agregace bez vstupů založení (D127): schválené „založit“,
+ * kterému chybí povinný vstup, tu mezi čekajícími není. Čte je jen oblast,
+ * kde se z mapy nezakládá (tam čeká každé schválené „založit“); kde se
+ * zakládá, počítá stav oblasti plán převodu (`Areas\AreaDiff`) a agenda
+ * podmínku {@see PendingEntries::condition()} s povinnými vstupy.
  */
 final readonly class MapCounts
 {

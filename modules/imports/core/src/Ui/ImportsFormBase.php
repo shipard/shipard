@@ -50,13 +50,16 @@ abstract class ImportsFormBase extends TableForm
         return ($this->targets()?->tables()[$table] ?? null)?->name ?? $table;
     }
 
-    /** Cílové tabulky zdroje dat — formulář definice tabulek běžně nedostává, načtou se z modulů. */
+    /**
+     * Cílové tabulky zdroje dat — formulář definice tabulek běžně nedostává,
+     * načtou se z modulů s názvy v jazyce uživatele.
+     */
     protected function targets(): ?TargetTables
     {
         if ($this->db === null || $this->dsConfig === null) {
             return null;
         }
-        return $this->targetTables ??= TargetTables::forDataSource($this->db, $this->dsConfig, $this->tables);
+        return $this->targetTables ??= TargetTables::forDataSource($this->db, $this->dsConfig, $this->tables, $this->language);
     }
 
     /** @return list<array{value: int|string, label: string}> */
