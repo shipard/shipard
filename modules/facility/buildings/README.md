@@ -34,6 +34,8 @@ jejich faktury přestanou vznikat (podmínka sdílená se zdrojem fakturace,
   základ řádku předpisu (`Rows\*`), záložka Fakturace, akce záznamu
 - `docs.core`, `economy.codebooks` — řady dokladů, typy dokladů, střediska,
   bankovní účty
+- `core.exchange` — výměnný formát smlouvy: schémata, gateway bez vlastní
+  transakce, rozhraní formátu záznamů převodu
 
 Doplněk tak předpokládá zdroj dat s účetními moduly (`install.base` je má).
 
@@ -41,9 +43,9 @@ Doplněk tak předpokládá zdroj dat s účetními moduly (`install.base` je m�
 
 | Tabulka | Popis |
 |---|---|
-| [facility_buildings_contract_kinds](tables/facility_buildings_contract_kinds.jsonc) | Druhy smluv — typ, výchozí místo, kód, vzorec čísla, restart čítače; archivní stavy |
+| [facility_buildings_contract_kinds](tables/facility_buildings_contract_kinds.jsonc) | Druhy smluv — typ, výchozí místo, kód, vzorec čísla, restart čítače; archivní stavy; `exchangeKey` = `number_code`, původ záznamu |
 | [facility_buildings_number_counters](tables/facility_buildings_number_counters.jsonc) | Čítače čísel smluv per druh a rok (rok `NULL` = průběžně) |
-| [facility_buildings_contracts](tables/facility_buildings_contracts.jsonc) | Smlouvy — druh, typ, číslo, název, nájemce, zahájení, ukončení; `exchangeKey` = `number` |
+| [facility_buildings_contracts](tables/facility_buildings_contracts.jsonc) | Smlouvy — druh, typ, číslo, název, nájemce, zahájení, ukončení; `exchangeKey` = `number`, původ záznamu |
 | [facility_buildings_contract_places](tables/facility_buildings_contract_places.jsonc) | Místa smlouvy — child tabulka smlouvy (`dataKey` `places`), pořadí `order_pos` |
 | [facility_buildings_contract_rows](tables/facility_buildings_contract_rows.jsonc) | Řádky předpisu smlouvy (tvar #175 U2) — **sub-tabulka**, ne child tabulka |
 | [facility_buildings_contract_kind_rows](tables/facility_buildings_contract_kind_rows.jsonc) | Šablona řádků na druhu — tvar řádku předpisu bez platnosti |
@@ -55,6 +57,15 @@ Druh navíc nese výchozí hodnoty fakturace (`inv_doc_type`,
 `inv_from`, `inv_doc_text`, `currency`, `payment_reference`, `cost_center`
 a přepisy těch sedmi (prázdné = z druhu). Definice sloupců jsou shodné se
 Zakázkami — hlídá `ContractInvoicingModelTest`.
+
+**Přirozený klíč a původ** (#185 D128): druh se mimo zdroj dat určuje
+kódem `number_code` — bez unikátního indexu, kód je jedinečný mezi druhy
+mimo koš (`ContractKindDocument`); smlouva číslem. Druhy i smlouvy nesou
+**původ záznamu** (`source_kind` + `source_ref`, `docs/table-definitions.md`
+§ 9) — zapisuje se jen při založení, řádek s původem z převodu patří
+převodu. Šablona řádků druhu původ nemá (převod ji nenese). Druh založený
+převodem vzniká rovnou V pořádku, jeho typ proto měnit nejde
+(`typeLocked`).
 
 ## Typy smluv
 
@@ -292,6 +303,110 @@ vieweru se nic neptá; paměť rozbalení stromu je per viewer. Proklik
 z tabulky míst v detailu smlouvy vede na Místa v sekci Budovy
 (`ContractsViewer::PLACES_VIEWER`).
 
+## Import smluv a krok převodu (#185 D128–D130)
+
+Smlouvu z cizího systému ukládá výměnný formát **`shpd.buildings.contract.v1`**
+— jedna smlouva včetně míst, řádků předpisu a cílového stavu. Schéma leží
+v doplňku ([schemas/](schemas/), ruční pár `.jsonc` + `.json`, hlídá
+`SchemaDriftTest`), kontrakt je v `docs/exchange-format.md` § 14. REST
+endpoint ani datová sada zatím nejsou (#188) — formát volá převod dat.
+
+```jsonc
+{
+  "format": "shpd.buildings.contract.v1",
+  "source": { "kind": "import.oldShipard", "ref": "1234" },  // povinný — podle něj se páruje
+  "contract": {
+    "kind": 3, "title": "Pronájem kanceláře",
+    "state": "confirmed",            // draft | confirmed | finished | cancelled
+    "customer": 41, "dateStart": "2025-01-01", "dateEnd": null,
+    "costCenter": null, "currency": "czk",
+    "invoicing": {                   // null = smlouva se nefakturuje
+      "periodicity": "month", "invoiceFrom": "2027-01-01", "docText": "Pronájem kanceláře",
+      "docType": "invno", "numberSeries": 3, "dueDays": 14, "timing": "start",
+      "vatMode": "fromTotal", "paymentMethod": "bankTransfer", "bankAccount": null
+    }
+  },
+  "places": [12, 15],                // [] = výchozí místo druhu
+  "rows": [{ "item": 15, "description": "Nájemné", "quantity": 1, "unit": "mnth", "unitPrice": 4500, "vatCode": "cz-110" }]
+}
+```
+
+Reference (`kind`, `customer`, `places`, `item`, `costCenter`,
+`numberSeries`, `bankAccount`) jsou **id cíle**, kódy jako u zakázek
+a dokladů. **Číslo formát nenese** — smlouva ho dostane při potvrzení
+podle druhu v cíli a roku zahájení.
+
+**Průběh** (`ContractImportApplier`, `apply()` / `validate()`):
+
+1. Schéma → 400 `schema_invalid`.
+2. Smlouva se stejným původem mimo Smazanou → `skipped` s varováním
+   `contract_exists`, nic se nemění. Hledá se **před kontrolou** —
+   opakovaný pokyn se neposuzuje (jako `source.ref` u dokladů).
+3. Kontrola před zápisem (`ContractImportVerifier`) → 422
+   `validation_failed` s nálezy `{severity, path, code, message}`: druh
+   živý, nájemce, středisko, bankovní účet, místa a položky existují, řada
+   dokladů patří efektivnímu typu dokladu, měna, jednotka, kód DPH a pohyb
+   (společná `Rows\PrescriptionRowImportChecks` enginu fakturace — tatáž
+   pravidla jako import zakázek), pravidla cílového stavu (mimo `draft`
+   nájemce a zahájení; `finished` / `cancelled` ukončení ≥ zahájení;
+   s fakturací mimo `draft` aspoň jeden řádek).
+4. V jedné transakci cestou dokumentů: hlavička v **Konceptu** s místy
+   a původem → řádky předpisu v pořadí pokynu → **cílový stav** uložením
+   hlavičky (`finished` a `cancelled` přes V pořádku, bez klíče míst).
+
+Od formuláře se zápis liší dvěma věcmi:
+
+- **Šablona řádků druhu se nekopíruje** — marker `ContractDocument::IMPORT_KEY`
+  (`_import`) v `beforeSave()` vypne D32 a do SQL nejde. Zámky ani validace
+  marker nemění.
+- **Přepisy druhu jen odlišné** (`ContractImportApplier::overrides()`):
+  pokyn nese plné efektivní hodnoty sedmi sloupců s výchozí hodnotou na
+  druhu; shodná s druhem v cíli se uloží jako `null` (smlouva dědí),
+  odlišná jako přepis. Prázdnou hodnotu proti vyplněné hodnotě druhu
+  uložit nejde — platí hodnota druhu a výsledek nese poznámku
+  `kind_value_applies`.
+
+Co bez zápisu ověřit nejde (typ místa, řádek mimo platnost smlouvy),
+hlídá dokument; aplikátor jeho chyby překládá na cesty pokynu
+(`places.N.place` → `places.N`, `inv_periodicity` →
+`contract.invoicing.periodicity`, `_form` → `contract`, řádek →
+`rows.N.<pole>`) a transakci vrátí. Varování dokumentu (překryv míst)
+jsou poznámky a uložení nezastaví; prázdná místa s výchozím místem druhu
+dají poznámku `places_from_kind`.
+
+**Kontrola bez zápisu** (`validate()`) je tentýž průběh s vrácením
+transakce — pravidla potvrzení závisejí na uložené hlavičce a řádcích.
+Čítač čísel běží v téže transakci (`TransactionlessTableGateway`), vrácení
+ho nevyčerpá; odpověď nese číslo, které by smlouva dostala, a `contractId`
+`null`. Transakce je `NestedTransaction` — vlastní, nebo `SAVEPOINT` uvnitř
+transakce volajícího.
+
+Odpověď: `status` (`created` / `skipped`), `contractId`, `number`,
+`warnings` a `notes` (`{code, path, message}`).
+
+### Krok Smlouvy v plánu převodu
+
+Doplněk se do převodu dat zapojuje jen body rozšíření — převodník
+nejmenuje a ten nejmenuje doplněk (`docs/import-converter.md` § 6a, § 6b):
+
+- **`importRecordFormats`** — `ContractRecordFormat` pod id
+  `shpd.buildings.contract.v1`: `existing()` = smlouvy s původem z převodu
+  mimo Smazanou (popisek „číslo — název“, datum zahájení), `finish()`
+  vypustí místo, které vyhodnocení odkazů dalo `null` (místo se
+  nepřevádí), s poznámkou `places.notConverted`, `apply()` / `check()`
+  volají aplikátor a jeho varování i poznámky vracejí jako poznámky
+  záznamu.
+- **`importPlanSteps`** — krok **Smlouvy** (`contracts`, pořadí 80) po
+  Přípravě dokladů, Položkách a Místech; na Doklady nečeká. Oblasti:
+  **Druhy smluv** (`contractKinds`, volitelná, tabulka druhů s klíčem
+  `number_code`, odkazy na řady dokladů, bankovní účty a místa) a **Smlouvy**
+  (`contracts`, oblast záznamů s formátem doplňku; smlouva druhu, který se
+  nepřevádí, se nepřevádí také).
+
+Krok je v plánu jen ve zdroji dat se zapnutým doplňkem; složený plán
+(kroky převodníku + krok doplňku) proti pravidlům plánu ověřuje
+`BuildingsImportPlanTest`.
+
 ## Zdrojové soubory
 
 | Soubor | Popis |
@@ -313,6 +428,10 @@ z tabulky míst v detailu smlouvy vede na Místa v sekci Budovy
 | [ContractsViewer.php](src/ContractsViewer.php) | Smlouvy v sekci Budovy — filtry druh a typ, bez dolních tabů, detail s tabulkou míst a záložkou Fakturace |
 | [ContractsForm.php](src/ContractsForm.php) | Formulář smlouvy — pole Místa (`multilookup`) podle typu druhu, sekce Fakturace a přepisy hodnot druhu, tab Řádky |
 | [BuildingsViewerBase.php](src/BuildingsViewerBase.php) | Společný základ viewerů (texty z katalogu, typy, stavy) |
+| [Import/ContractImportVerifier.php](src/Import/ContractImportVerifier.php) / [ContractImportCheck.php](src/Import/ContractImportCheck.php) | Kontrola pokynu smlouvy před zápisem — reference, kódy, pravidla cílového stavu; nálezy s cestou |
+| [Import/ContractImportApplier.php](src/Import/ContractImportApplier.php) / [ContractImportResult.php](src/Import/ContractImportResult.php) | Zápis pokynu `shpd.buildings.contract.v1` — Koncept → řádky → cílový stav v jedné transakci, přepisy druhu, kontrola bez zápisu |
+| [Import/ContractRecordFormat.php](src/Import/ContractRecordFormat.php) | Formát záznamů převodu (`importRecordFormats`) nad aplikátorem |
+| [schemas/](schemas/) | Schéma formátu smlouvy (`.jsonc` + `.json`) |
 
 ## Konfigurace
 
@@ -348,11 +467,24 @@ a Majetkem — Smlouvy a Místa) a `settingsSections` `buildings`
   obsazenost, rozšíření detailu a dekorátor nad skutečným SQL. Běží jen
   nad volným zdrojem dat se zapnutým doplňkem
   (`SHIPARD_INTEGRATION_DS_PATH`), jinak se přeskočí.
+- Import (#185): `tests/Unit/Module/Facility/Buildings/Import/` —
+  `ContractImportVerifierTest` (reference, kódy, stavy, cesty),
+  `ContractImportApplierTest` (průběh nad pamětí, přepisy, cesty chyb),
+  `BuildingsImportPlanTest` (deklarace formátu záznamů, krok v plánu
+  složeném s převodníkem, `finish()`); integračně
+  `tests/Integration/Facility/ContractImportApplierTest.php` — potvrzená
+  smlouva s místy, řádky a číslem podle druhu, výchozí místo, šablona se
+  nekopíruje, koncové stavy, `skipped`, kontrola bez zápisu nechá tabulky
+  i čítač, formát záznamů.
 
 ## Co přijde
 
 - Mimo rozsah fáze 3 (#174 D39): časová osa rezervací, filtr „jen volná
   místa“, proměnná `{místa}` v textu faktury.
 - Později (#174 D38): přehled rezervací, jistota, zálohy na služby
-  a vyúčtování, měřiče, indexace nájmu, import smluv, demo data Budov.
+  a vyúčtování, měřiče, indexace nájmu, demo data Budov (s nimi REST
+  endpoint formátu smlouvy, datová sada a číslo ve formátu).
+- Převod (#185): štítek „Převzato převodem“ v detailu smlouvy a druhu —
+  registraci by musel udělat převodník nad tabulkami doplňku; šablona
+  řádků druhu se nepřevádí.
 - Odložené body jsou v #188 (Doplněk Budovy — další funkce, #174 D46).

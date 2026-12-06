@@ -2646,6 +2646,77 @@ nevyfakturované období (pravidlo runneru v `docs/work-orders.md` §6) —
 jinak by periodická fakturace vystavila období, která starý Shipard už
 fakturoval.
 
+---
+
+### Smlouvy Budov — `shpd.buildings.contract.v1`
+
+Smlouva doplňku Budovy včetně míst, řádků předpisu a cílového stavu (#185
+D128–D130, `tasks/buildings-contracts-import.md`). Schéma, kontrola
+i aplikátor jsou **v doplňku** (`modules/facility/buildings/schemas/`,
+`src/Import/`); podrobnosti v `modules/facility/buildings/README.md`
+→ Import smluv. Formát volá převod dat přes formát záznamů
+(`importRecordFormats`, `docs/import-converter.md` § 6b) — REST endpoint
+a datová sada přijdou s demo daty Budov (#188).
+
+```jsonc
+{
+  "format": "shpd.buildings.contract.v1",
+  "source": { "kind": "import.oldShipard", "ref": "1234" },   // povinný
+  "contract": {
+    "kind": 3, "title": "Pronájem kanceláře",
+    "state": "confirmed",           // draft | confirmed | finished | cancelled
+    "customer": 41, "dateStart": "2025-01-01", "dateEnd": null,
+    "internalNote": null, "costCenter": null, "currency": "czk", "paymentReference": null,
+    "invoicing": {                  // null = smlouva se nefakturuje
+      "periodicity": "month", "invoiceFrom": "2027-01-01", "docText": "Pronájem kanceláře",
+      // plné efektivní hodnoty — co je přepis druhu, rozhodne aplikátor
+      "docType": "invno", "numberSeries": 3, "dueDays": 14, "timing": "start",
+      "vatMode": "fromTotal", "paymentMethod": "bankTransfer", "bankAccount": null
+    }
+  },
+  "places": [12, 15],               // id míst v pořadí; [] = výchozí místo druhu
+  "rows": [
+    { "item": 15, "description": "Nájemné", "quantity": 1, "unit": "mnth",
+      "unitPrice": 4500, "vatCode": "cz-110", "operation": null,
+      "validFrom": null, "validTo": null }
+  ]
+}
+```
+
+Reference a kódy jako u zakázek: `kind`, `customer`, `places`, `item`,
+`costCenter`, `invoicing.numberSeries` a `invoicing.bankAccount` jsou id
+záznamů cíle, kódy měna, `vatCode`, `operation`, jednotka, `periodicity`,
+`timing`, `vatMode` a `paymentMethod`. Od zakázek se formát liší ve čtyřech
+věcech:
+
+- **Páruje se podle původu, ne podle čísla.** `source.kind` + `source.ref`
+  jsou povinné a zapisují se do `source_kind` + `source_ref` smlouvy;
+  smlouva se stejným původem mimo Smazanou = `skipped` s varováním
+  `contract_exists`. Hledá se před kontrolou — opakovaný pokyn se
+  neposuzuje.
+- **Číslo formát nenese.** Smlouva ho dostane při potvrzení podle druhu
+  v cíli a roku zahájení, jako ve formuláři; `number` v pokynu je chyba
+  schématu.
+- **`invoicing` nese plné efektivní hodnoty.** U sedmi hodnot s výchozí
+  hodnotou na druhu uloží aplikátor přepis jen tam, kde se pokyn liší od
+  druhu v cíli; shodná hodnota zůstane prázdná (smlouva dědí). Prázdná
+  hodnota pokynu proti vyplněné hodnotě druhu přepsat nejde — platí
+  hodnota druhu, poznámka `kind_value_applies`.
+- **Šablona řádků druhu se nekopíruje** — řádky nese pokyn. Prázdná
+  `places` dostanou výchozí místo druhu (poznámka `places_from_kind`).
+
+Průběh je jinak stejný: kontrola před zápisem (`ContractImportVerifier`,
+nálezy s cestou — `places.1`, `rows.2.vatCode`,
+`contract.invoicing.numberSeries`), pak v jedné transakci hlavička
+v Konceptu s místy → řádky → cílový stav přes V pořádku. Co hlídá až
+dokument (typ místa, řádek mimo platnost smlouvy), překládá aplikátor na
+cestu pokynu; varování dokumentu (překryv míst) jsou poznámky. Kontrola
+bez zápisu je tentýž průběh s vrácením transakce — ani čítač čísel se
+nevyčerpá. Výsledek: `status` (`created` / `skipped`), `contractId`,
+`number`, `warnings`, `notes` (`{code, path, message}`); chyby
+`schema_invalid` 400, `validation_failed` 422 s nálezy,
+`contracts_unavailable` 500 bez doplňku.
+
 ## 15. Reference
 
 - [docs/document-system.md](document-system.md) — Document/TableGateway

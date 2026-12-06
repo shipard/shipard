@@ -937,7 +937,9 @@ Tabulky s původem: `docs_core_heads`, `base_persons_persons`,
 `economy_items_kinds`, `core_mail_sent_messages`,
 `economy_codebooks_fiscal_years`, `economy_codebooks_fiscal_months`,
 `economy_codebooks_cost_centers`, `economy_codebooks_bank_accounts`,
-`economy_codebooks_vat_registrations`, `economy_accounting_accounts`. Doklady
+`economy_codebooks_vat_registrations`, `economy_accounting_accounts`,
+a v doplňku Budovy `facility_buildings_contract_kinds`
+a `facility_buildings_contracts` (#185 D128). Doklady
 vedle původu nesou i `imported` — to není původ, ale trvalý příznak
 dokladu převzatého v importním módu (`docs/document-system.md` § 8b).
 

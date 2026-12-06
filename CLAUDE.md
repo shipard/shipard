@@ -245,6 +245,16 @@ smí názvy nést — tam jsou potřeba k práci.
   periodická fakturace jako zdroj `buildingContracts` a napojení na Místa:
   štítek obsazenosti a záložka Smlouvy u místa přes `rowDecorators`
   a `detailExtensions`, viewer Místa v sekci Budovy nad třídou jádra, #174;
+  převod smluv z cizího systému — #185 D128–D130,
+  `tasks/buildings-contracts-import.md`: druhy s přirozeným klíčem
+  `number_code` a výchozím místem, druhy i smlouvy s původem záznamu,
+  výměnný formát `shpd.buildings.contract.v1` se schématem, kontrolou
+  a aplikátorem v doplňku (`src/Import/`, páruje se podle `source`, číslo
+  podle druhu v cíli, přepisy druhu jen odlišné, bez šablony řádků —
+  `ContractDocument::IMPORT_KEY`), formát záznamů `ContractRecordFormat`
+  přes `importRecordFormats` a krok Smlouvy v plánu převodu přes
+  `importPlanSteps`; kontroly řádku předpisu při importu sdílí se zakázkami
+  `Rows\PrescriptionRowImportChecks` enginu periodické fakturace;
   `modules/facility/buildings/README.md`) — vzor pro další: vlastní sekce,
   výchozí data přes `provisioners`, test, že jádro doplněk nejmenuje
   (`BuildingsModuleTest::testCoreDoesNotNameTheAddon`)

@@ -1223,6 +1223,12 @@ Krok smí v `requires` a `references` jmenovat kroky a oblasti plánu
 převodníku. Mapy a záznamy pro oblasti kroku dodává konektor zdroje; když
 je modul kroku ve zdroji dat vypnutý, obnova map je přeskočí.
 
+Skutečná deklarace: krok **Smlouvy** doplňku Budovy
+(`modules/facility/buildings/module.jsonc`, #185 D128) — volitelná oblast
+druhů smluv s tabulkou a oblast záznamů smluv s vlastním formátem;
+složený plán proti pravidlům ověřuje test doplňku
+(`BuildingsImportPlanTest`).
+
 ### Pole `importRecordFormats`
 
 Formáty **oblastí záznamů** převodu dat (#185 D126,
@@ -1251,6 +1257,9 @@ s jediným argumentem `RecordFormatContext`; registr
 rozhraní jako `LogicException`. Formát dokladů `shpd.docs.document.v1`
 registruje stejnou cestou sám doplněk `imports.core`. Oblast plánu, která
 jmenuje formát mimo registr zdroje dat, je porušení pravidel plánu.
+Skutečný formát modulu: `shpd.buildings.contract.v1` doplňku Budovy
+(`Import\ContractRecordFormat`, `modules/facility/buildings/README.md`
+→ Import smluv a krok převodu).
 
 ### Pole `overviewBlocks`
 

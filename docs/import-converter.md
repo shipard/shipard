@@ -863,6 +863,22 @@ doplněk nejmenuje), každý krok s polem `module`.
   přeskakují (§ 2, § 5); `Overview\ConversionStatus` je do aktuálnosti map
   ani do počtů k rozhodnutí nepočítá.
 
+**První krok z modulu — Smlouvy doplňku Budovy (D128).** Tabulka kroků
+výše je plán převodníku; ve zdroji dat se zapnutým doplňkem Budovy má plán
+navíc krok z jeho `module.jsonc`:
+
+| Krok | Oblasti (tabulka) |
+|------|-------------------|
+| `contracts` Smlouvy (pořadí 80, modul Budovy) | `contractKinds` (`facility_buildings_contract_kinds`, `optional`; klíč `number_code`; odkazuje na řady dokladů, bankovní účty a místa), `contracts` (`facility_buildings_contracts`; **oblast záznamů** s formátem `shpd.buildings.contract.v1`; smlouva druhu, který se nepřevádí, se přeskočí) |
+
+Krok stojí na krocích `docsPrep`, `items` a `places` — osoby, střediska
+a bankovní účty dosáhne přes `docsPrep`; na `documents` nečeká. Místo,
+které se nepřevádí (volitelná oblast Místa), ze smlouvy vypadne
+s poznámkou — dělá to formát záznamů doplňku. Že složený plán projde
+pravidly, hlídá test doplňku (`BuildingsImportPlanTest`), ne převodník.
+Podrobnosti: `modules/facility/buildings/README.md` → Import smluv a krok
+převodu.
+
 ### Krok Položky (D105, D106)
 
 Cílový zdroj převodu jednotky ani druhy položek nemá — výchozí data
@@ -1697,6 +1713,10 @@ registrace aktivních modulů do cfgItem `core.imports.recordFormats`.
   `LogicException`.
 - Formát dokladů `DocumentRecordFormat` zůstává v převodníku a registruje
   se stejnou cestou (`module.jsonc` doplňku).
+- První formát mimo převodník je smlouva doplňku Budovy
+  (`shpd.buildings.contract.v1`, D130): existující záznam pozná podle
+  původu, `finish()` vypouští nepřeváděná místa a pokyn ukládá aplikátor
+  doplňku — vzor pro formát vlastní tabulky modulu.
 - Pravidlo plánu „neznámý formát“ čte registr zdroje dat
   (`ConversionPlanRules::structure($plan, $formats)`); plán bez
   konfigurace formáty nekontroluje.

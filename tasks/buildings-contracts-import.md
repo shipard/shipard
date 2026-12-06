@@ -1,6 +1,6 @@
 # Task: Doplněk Budovy — výchozí místo druhu, formát smlouvy a krok Smlouvy v převodu (#185 D128–D130)
 
-**Stav:** částečně — krok 1 (výchozí místo druhu, D129) hotový 2026-12-06; kroky 2–5 čekají, kroky 4–5 stojí na `tasks/import-module-areas.md` (D125–D127), konektor v privátním `connector-contracts.md`
+**Stav:** hotovo — 2026-12-06 (#185 D128–D130): výchozí místo druhu, původ a přirozený klíč, formát `shpd.buildings.contract.v1` s kontrolou a aplikátorem, formát záznamů a krok Smlouvy v plánu převodu; odchylky v kap. Odchylky od zadání; navazuje konektor v privátním `connector-contracts.md`
 
 **Issue:** #185 (D70, D104, D113, D116, D125–D136; komentář „Smlouvy doplňku Budovy — rozhodnutí D125–D136“), #174 (D12, D13, D17, D32, D36), #188 bod 8
 
@@ -343,29 +343,73 @@ v plánu není.
    v `ContractDocument`, nápověda + testy (U1). Nezávisí na
    `tasks/import-module-areas.md`. **Hotovo 2026-12-06.**
 2. Původ a přirozený klíč druhů a smluv + testy kontraktů (U2).
+   **Hotovo 2026-12-06.**
 3. Formát `shpd.buildings.contract.v1` — schéma, verifier, aplikátor,
-   `IMPORT_KEY` v `ContractDocument` + testy (U3).
+   `IMPORT_KEY` v `ContractDocument` + testy (U3). **Hotovo 2026-12-06**
+   (předchází mu společná třída kontrol řádku předpisu, viz Odchylky).
 4. Formát záznamů, registrace `importRecordFormats` a krok v
-   `importPlanSteps` + testy (U3 formát záznamů, U4).
+   `importPlanSteps` + testy (U3 formát záznamů, U4). **Hotovo 2026-12-06**
+   — s nápovědou kroku (`help/import-dat/kroky-a-oblasti.md` → Smlouvy,
+   `help/co-dnes-nejde.md`).
 5. Dokumentace: README doplňku (výchozí místo, původ, formát, krok
    převodu, tabulka zdrojových souborů), `docs/exchange-format.md` § 14
    (nový oddíl Smlouvy Budov), `docs/import-converter.md` § 6a (tabulka
    kroků — krok Smlouvy z doplňku); stav tasku, `tasks/README.md`,
-   komentář do #185.
+   komentář do #185. **Hotovo 2026-12-06** (komentář do #185 odesílá
+   člověk).
 
 ## Hotovo když
 
 - [x] druh smlouvy má výchozí místo s pravidly typu, formulář ho nabízí
   podle typu a nová smlouva bez míst ho dostane (i přes formulář po výběru
   druhu)
-- [ ] druhy mají přirozený klíč `number_code` a původ, smlouvy původ
-- [ ] formát `shpd.buildings.contract.v1` se schématem, kontrolou
+- [x] druhy mají přirozený klíč `number_code` a původ, smlouvy původ
+- [x] formát `shpd.buildings.contract.v1` se schématem, kontrolou
   a aplikátorem: Koncept → místa a řádky → cílový stav, bez šablony
   řádků, přepisy jen odlišné od druhu, číslo podle druhu, kontrola bez
   zápisu
-- [ ] formát záznamů registrovaný `importRecordFormats` a krok Smlouvy
+- [x] formát záznamů registrovaný `importRecordFormats` a krok Smlouvy
   v plánu převodu přes `importPlanSteps`, složený plán projde pravidly
-- [ ] cílené unit a integrační testy procházejí, `testCoreDoesNotNameTheAddon`
+- [x] cílené unit a integrační testy procházejí, `testCoreDoesNotNameTheAddon`
   obou doplňků také
-- [ ] README doplňku, nápověda, dokumentace, stav tasku a
+- [x] README doplňku, nápověda, dokumentace, stav tasku a
   `tasks/README.md` aktualizované
+
+## Odchylky od zadání
+
+1. **Existující původ se hledá před kontrolou** (hned po schématu), ne až
+   v transakci zápisu: opakovaný pokyn skončí `skipped`, i když by mezitím
+   kontrolou neprošel (zmizelý odkazovaný záznam) — stejně jako
+   `source.ref` u dokladů.
+2. **Prázdná hodnota `invoicing` proti vyplněné hodnotě druhu** přepsat
+   nejde (sloupec `null` = dědí): platí hodnota druhu a výsledek nese
+   poznámku `kind_value_applies` s cestou. Zadání případ neřeší.
+3. **Kontroly řádku předpisu jsou ve společné třídě** enginu periodické
+   fakturace (`Rows\PrescriptionRowImportChecks`: jednotka, kódy DPH,
+   pohyb) — import zakázek je z ní bere také (`WorkOrderImportVerifier`
+   deleguje, chování beze změny). Zásah do modulu zakázek zadání nejmenuje;
+   pravidlo je tak na jednom místě místo kopie v doplňku.
+4. **Doplněk závisí výslovně na `core.exchange`** (dřív jen tranzitivně
+   přes engine fakturace) — používá jeho schémata, gateway bez vlastní
+   transakce a rozhraní formátu záznamů.
+5. **Test složeného plánu kompiluje konfiguraci celého zdroje dat**
+   (`install.base` + převodník + doplněk přes `ModuleResolver`), ne jen
+   doplněk a převodník: kompilace doplňku bez instalačního modulu neprojde
+   (vlastní sekce navigace).
+6. **Místo `null` vypouští formát záznamů, ne aplikátor** — schéma formátu
+   `null` mezi místy nepřipouští (pokyn mimo převod ho nést nemá).
+
+## Ověření
+
+- Unit: celá sada `tests/Unit` (15 916 testů) prochází.
+- Integračně nad volným zdrojem dat se zapnutým doplňkem (`4l3j-z`):
+  `tests/Integration/Facility` — 15 testů, z toho 7 nových
+  (`ContractImportApplierTest`).
+- Naživo na jednorázovém volném zdroji dat v režimu převodu s převodníkem
+  i doplňkem (po ověření smazaný): složený plán má krok `contracts`
+  s modulem doplňku za `documents`, pravidla plánu bez porušení, registr
+  formátů nese oba formáty, evidence oblastí má `contractKinds`
+  a `contracts` (nerozhodnuto) a formát záznamů se z registru postaví
+  a kontroluje pokyn.
+- Neověřeno: převod smluv konektorem (navazující práce) a krok Smlouvy na
+  stránce Převod dat — ta potřebuje otevřený zdroj převodu se snímkem.
