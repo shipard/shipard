@@ -127,8 +127,12 @@ Příznak `optional` na mapě zanikl: volitelnost je vlastnost oblasti v plánu.
 **Mapa pro oblast, kterou plán zdroje dat nemá** (D125): konektor neví,
 které moduly zdroj dat má — krok plánu může přidávat modul, který je
 vypnutý (§ 6a → Kroky z modulů). Taková mapa **není chyba konektoru**:
-pravidlo „oblast v plánu je“ se na ni nevztahuje (ostatní pravidla mapy
-platí dál) a obnova ji přeskočí se řádkem v souhrnu (§ 5). Totéž platí pro
+pravidlo „oblast v plánu je“ se na ni nevztahuje a obnova ji přeskočí se
+řádkem v souhrnu (§ 5). **Cílovou tabulku takové mapy zdroj dat mít
+nemusí** — typicky ji nese týž vypnutý modul jako krok plánu, takže
+„neznámá tabulka“ je porušení jen u mapy, jejíž oblast plán má. Ostatní
+pravidla mapy platí dál: jedinečné id, a pokud tabulka ve zdroji dat je,
+i přirozený klíč a původ záznamu. Totéž platí pro
 záznamy (`RecordSource`, § 6b) a návrh způsobu oblasti (`AreaModeSource`).
 Co do plánu zdroje dat patří, říká jen `Connector\PlanScope`. Překlep v id
 oblasti tak chybou není — hlídá ho test konektoru proti plánu se zapnutými

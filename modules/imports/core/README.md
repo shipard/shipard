@@ -213,7 +213,7 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Connector\ImportConnector` | **Rozhraní konektoru**: fiskální roky, definice map, hodnoty map se statistikou |
 | `Connector\ImportConnectors` | Registr konektorů z cfgItem `core.imports.connectors` (druh zdroje → konektor) |
 | `Connector\MapDefinition`, `SourceValue`, `SourceStats`, `SourceFiscalYear`, `ImportPeriod` | Datové třídy rozhraní |
-| `Connector\MapDefinitionRules` | Pravidla definic map — cílová tabulka s `exchangeKey` a původem záznamu, unikátní id, oblast mapy je v plánu a má stejnou tabulku, nejvýš jedna mapa na oblast, mapa oblasti bez výchozí politiky `skip`, mapa účtů konektoru s obraty je jednou z jeho map |
+| `Connector\MapDefinitionRules` | Pravidla definic map — cílová tabulka s `exchangeKey` a původem záznamu, unikátní id, oblast mapy je v plánu a má stejnou tabulku (mapa pro oblast mimo plán zdroje dat pravidla oblasti ani chybějící tabulkou neporušuje, D125), nejvýš jedna mapa na oblast, mapa oblasti bez výchozí politiky `skip`, mapa účtů konektoru s obraty je jednou z jeho map |
 | `Connector\AccountTurnoverSource`, `AccountTurnover` | **Volitelné rozhraní konektoru**: mapa účtů a obraty účtů zdroje v intervalu dat — podklad převodního můstku |
 | `Connector\SettingsSource`, `SettingProposal`, `SettingsSourceRules` | **Volitelné rozhraní konektoru**: návrhy parametrů zdroje dat (vrstva C) z aktivního snímku a pro převáděné období (`ImportPeriod::ofSource()`) pro oblasti `settings` plánu a jejich pravidla (D73) |
 | `Connector\AreaModeSource`, `AreaModeProposal`, `AreaModeSourceRules` | **Volitelné rozhraní konektoru**: návrh způsobu volitelné oblasti („ze zdroje“ / „nepřevádí se“) s důvodem; počítá ho celá obnova map a ukládá do evidence oblastí (D82) |

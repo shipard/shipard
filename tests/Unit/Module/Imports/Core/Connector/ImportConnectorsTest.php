@@ -259,15 +259,95 @@ class ImportConnectorsTest extends TestCase
         $violations = MapDefinitionRules::violations('testSystem', $connector, [
             'economy_codebooks_cost_centers' => $this->table('economy/codebooks', 'economy_codebooks_cost_centers'),
             'economy_codebooks_fiscal_months' => $this->table('economy/codebooks', 'economy_codebooks_fiscal_months'),
-        ], self::plan(['months' => 'economy_codebooks_fiscal_months']));
+        ], self::plan(['accounts' => 'economy_accounting_accounts', 'months' => 'economy_codebooks_fiscal_months']));
 
-        // Zdvojená mapa `accounts` v plánu oblast nemá — hlásí se jen jednou
-        // za každou definici.
-        $violations = array_values(array_filter($violations, static fn (string $v): bool => !str_contains($v, 'joins the area')));
+        // Zdvojená mapa `accounts` porušuje i pravidla oblasti (dvě mapy,
+        // jiná tabulka) — ta hlídá testMapMustJoinAnAreaOfThePlanWithTheSameTable.
+        $violations = array_values(array_filter($violations, static fn (string $v): bool => !str_contains($v, "area 'accounts'")));
         $this->assertCount(3, $violations);
         $this->assertStringContainsString("map 'accounts' targets unknown table 'economy_accounting_accounts'", $violations[0]);
         $this->assertStringContainsString("map 'accounts' is defined twice", $violations[1]);
         $this->assertStringContainsString("target table 'economy_codebooks_fiscal_months' of map 'months' has no exchangeKey", $violations[2]);
+    }
+
+    /**
+     * Mapa pro oblast, kterou plán zdroje dat nemá, míří do tabulky modulu,
+     * který ve zdroji dat není — obnova ji přeskočí, chybějící tabulka
+     * porušení není (#185 D125). S oblastí v plánu porušení zůstává.
+     */
+    public function testUnknownTableIsAViolationOnlyForAMapOfAnAreaInThePlan(): void
+    {
+        $connector = new class implements ImportConnector {
+            public function fiscalYears(RawSnapshotReader $raw): array
+            {
+                return [];
+            }
+
+            public function maps(): array
+            {
+                return [
+                    new MapDefinition('costCenters', 'Cost centers', 'economy_codebooks_cost_centers'),
+                    new MapDefinition('addonKinds', 'Addon kinds', 'test_addon_kinds'),
+                ];
+            }
+
+            public function sourceValues(string $mapId, RawSnapshotReader $raw, ImportPeriod $period): iterable
+            {
+                return [];
+            }
+        };
+        // Zdroj dat bez modulu: tabulku `test_addon_kinds` nemá.
+        $tables = ['economy_codebooks_cost_centers' => $this->table('economy/codebooks', 'economy_codebooks_cost_centers')];
+
+        // Plán bez kroku modulu: oblast `addonKinds` v něm není.
+        $this->assertSame([], MapDefinitionRules::violations(
+            'testSystem',
+            $connector,
+            $tables,
+            self::plan(['costCenters' => 'economy_codebooks_cost_centers']),
+        ));
+
+        // Oblast v plánu je a tabulka chybí — chyba konektoru jako dosud.
+        $this->assertSame(
+            ["Import connector 'testSystem': map 'addonKinds' targets unknown table 'test_addon_kinds'"],
+            MapDefinitionRules::violations(
+                'testSystem',
+                $connector,
+                $tables,
+                self::plan(['costCenters' => 'economy_codebooks_cost_centers', 'addonKinds' => 'test_addon_kinds']),
+            ),
+        );
+    }
+
+    /** Tabulku, která ve zdroji dat je, hlídají pravidla i u mapy mimo plán (#185 D125). */
+    public function testMapOutsideThePlanStillNeedsKeyAndLineageOfAnExistingTable(): void
+    {
+        $connector = new class implements ImportConnector {
+            public function fiscalYears(RawSnapshotReader $raw): array
+            {
+                return [];
+            }
+
+            public function maps(): array
+            {
+                return [new MapDefinition('cashDesks', 'Cash desks', 'economy_codebooks_cash_desks')];
+            }
+
+            public function sourceValues(string $mapId, RawSnapshotReader $raw, ImportPeriod $period): iterable
+            {
+                return [];
+            }
+        };
+
+        $violations = MapDefinitionRules::violations('testSystem', $connector, [
+            'economy_codebooks_cash_desks' => $this->table('economy/codebooks', 'economy_codebooks_cash_desks'),
+        ], self::plan([]));
+
+        $this->assertCount(1, $violations);
+        $this->assertStringContainsString(
+            "target table 'economy_codebooks_cash_desks' of map 'cashDesks' has no record lineage",
+            $violations[0],
+        );
     }
 
     /** Mapa se připojuje k oblasti plánu převodu (#185 D66, D67, U2). */

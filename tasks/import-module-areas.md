@@ -125,7 +125,8 @@ nemá, nejsou porušení pravidel:
 
 - `MapDefinitionRules::violations()`, `RecordSourceRules::definitionViolations()`
   a `AreaModeSourceRules::violations()` je vynechají (ostatní pravidla
-  takové mapy — id, tabulka — dál platí),
+  takové mapy — id, tabulka — dál platí; chybějící tabulka porušení není,
+  viz Odchylky od zadání),
 - `MapRefresher` a `SourceSetup` takovou mapu neobnovují a nezakládají;
   `RefreshResult` nese seznam přeskočených map a souhrn obnovy (konzole
   i akce) řekne „Přeskočeno: mapa <id> — oblast <id> plán zdroje dat nemá“,
@@ -324,6 +325,14 @@ Převést) založí záznam se stejnými vstupy.
 - **Seznam položek ukazuje vstupy u cíle** jedním textem (v tabulce ve
   sloupci Cíl, v seznamu na druhém řádku); štítek „chybí vstup“ nese
   i navržené „založit“, které hromadné schválení přeskočí.
+- **Mapa mimo plán nemusí mít cílovou tabulku** (oprava 2026-12-06):
+  zadání říkalo, že pravidlo tabulky platí i pro mapu, jejíž oblast plán
+  zdroje dat nemá. Tabulku ale nese týž vypnutý modul jako krok plánu, takže
+  obnova map zdroje dat bez modulu končila chybou „targets unknown table“
+  místo přeskočení. `MapDefinitionRules::violations()` chybějící tabulku
+  hlásí jen u mapy s oblastí v plánu; tabulku, která ve zdroji dat je,
+  hlídají pravidla klíče a původu dál. Testy jádra to nezachytily — mapa
+  fixtury míří do tabulky, která existuje vždy.
 - **Názvy tabulek ve formulářích importu jsou v jazyce uživatele**
   (`TargetTables::forDataSource()` s jazykem) — popisek vstupu by jinak
   byl v jazyce zdroje dat.

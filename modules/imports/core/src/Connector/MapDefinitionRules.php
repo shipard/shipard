@@ -18,7 +18,10 @@ use Shipard\Module\Imports\Core\Maps\MapPolicy;
  * odlišit od řádků lidí (D71).
  * Mapa se připojuje k oblasti plánu převodu (D66, D67): oblast v plánu
  * existuje, má stejnou cílovou tabulku a konektor na ni má nejvýš jednu
- * mapu. Mapa volitelné oblasti nesmí mít výchozí politiku `skip` —
+ * mapu. Mapa pro oblast, kterou plán zdroje dat nemá (krok vypnutého
+ * modulu, D125), pravidla oblasti ani chybějící cílovou tabulkou neporušuje
+ * — obnova ji přeskočí ({@see PlanScope}).
+ * Mapa volitelné oblasti nesmí mít výchozí politiku `skip` —
  * „nepřevádí se“ je rozhodnutí člověka, ne výchozí stav. Oblast, kterou
  * zdroj převodu neplní (`fromSource: false`, D85), mapu mít nesmí.
  * Konektor s obraty účtů ({@see AccountTurnoverSource}, D43) musí jako mapu
@@ -73,9 +76,15 @@ final class MapDefinitionRules
                 }
             }
 
+            // Tabulku mapy mimo plán nese typicky týž vypnutý modul jako její
+            // oblast — chybějící tabulka je porušení jen u mapy, kterou
+            // obnova nepřeskočí. Tabulku, která ve zdroji dat je, hlídají
+            // pravidla klíče a původu i u mapy mimo plán.
             $target = $tables[$map->targetTable] ?? null;
             if ($target === null) {
-                $violations[] = "Import connector '{$kind}': map '{$map->id}' targets unknown table '{$map->targetTable}'";
+                if ($area !== null) {
+                    $violations[] = "Import connector '{$kind}': map '{$map->id}' targets unknown table '{$map->targetTable}'";
+                }
             } elseif ($target->exchangeKey === null || $target->exchangeKey === '') {
                 $violations[] = "Import connector '{$kind}': target table '{$map->targetTable}' of map '{$map->id}' has no exchangeKey";
             } elseif (!RecordLineage::has($map->targetTable, $target)) {
