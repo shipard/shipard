@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 544 tasků: **naplánováno** 4 · **částečně** 33 · **zrušeno** 1 · **hotovo** 506.
+Celkem 546 tasků: **naplánováno** 6 · **částečně** 33 · **zrušeno** 1 · **hotovo** 506.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -27,7 +27,9 @@ nevypisují — níže je jen to, co není dokončené.
 |------|------|----------|
 | `ai-profile-sync-in-ds-upgrade.md` | naplánováno | sync není v `DsUpgradeCommand` |
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
+| `buildings-contracts-import.md` | naplánováno | rozhodnutí D128–D130 schválená 2026-12-06; stojí na `tasks/import-module-areas.md` (D125–D127), konektor v privátním `connector-contracts.md` |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
+| `import-module-areas.md` | naplánováno | rozhodnutí D125–D127 schválená 2026-12-06; navazuje `tasks/buildings-contracts-import.md` (D128–D130) a privátní `connector-contracts.md` |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
@@ -124,6 +126,7 @@ alokace `tableId` napříč rooty.
 | `addon-modules.md` | — | Doplňkové moduly (#170): druh modulu `kind: addon` a pravidla druhů, neplatné jméno v kořeni modulů je chyba, `shpd-ds ds-module`, generovaný rozcestník `modules/README.md`, vlastní sekce sidebaru a Nastavení z `module.jsonc` |
 | `buildings-phase1.md` | 1 | Doplněk Budovy (`facility.buildings`, #174): typy a druhy smluv, smlouva s místy (`multilookup`), číslování, stavy, varování překryvu míst, filtr `types` v `PlacesLookup`, ověření `ds-module` naostro (#174 D1–D27) |
 | `buildings-phase2.md` | 2 | Doplněk Budovy — fakturace smluv: nastavení fakturace na druhu a smlouvě, řádky předpisu a šablona řádků na druhu, zdroj `buildingContracts`, záložka Fakturace; společný základ řádku předpisu v enginu (#174 D29–D38) |
+| `buildings-contracts-import.md` | — | Doplněk Budovy — výchozí místo druhu smlouvy (nová smlouva bez míst ho dostane), původ záznamu a přirozený klíč druhu, výměnný formát `shpd.buildings.contract.v1` s aplikátorem (Koncept → místa a řádky → cílový stav, bez šablony řádků, přepisy jen odlišné od druhu), formát záznamů a krok Smlouvy v plánu převodu z `importPlanSteps` (#185 D128–D130) |
 | `help-inactive-modules.md` | — | Nápověda a moduly zdroje dat: hlavička `modules:` na stránkách nápovědy s kontrolou, lokalizované názvy modulů v `ModuleDefinition`, asistent označí stránky nezapnutých doplňků poznámkou místo skrytí (#178 D13, nahrazuje #170 D7 v části o asistentovi) |
 | `addons-settings-page.md` | — | Stránka Doplňky v Nastavení: zapnutí a vypnutí doplňku administrátorem na pozadí přes `ds-module`, pravidla ve službě, zámek upgradu zdroje dat, evidence změn, kontroly před vypnutím `disableChecks`, `ds-module finish` (#178 D1–D12) |
 
@@ -419,6 +422,7 @@ v deníku. Reference [`docs/raw-layer.md`](../docs/raw-layer.md).
 | `item-kinds-default.md` | Nález z ověření kroku Položky (D108): systémový druh položky v `ds-upgrade` jen pro typ bez druhu (vzor číselných řad), plnič převodu podle kódu, výchozí druh typu položky na jednom místě (výměnný formát, účetní položky), `kind.code` i v přirozeném klíči `code` |
 | `import-docs-prep.md` | Krok Příprava dokladů (D109, D110, D112): původ u číselných řad, `plan()` provisioneru řad a plnič `numberSeries`, oblast Číselné řady (ze zdroje / výchozí Shipardu), Registrace DPH přesunuté z Úvodního nastavení se správcem daně odkazem přes mapu osob |
 | `import-records.md` | Oblast záznamů a krok Doklady (D111, D113–D119): druh oblasti `records` v plánu, rozhraní konektoru `RecordSource`, vyhodnocení pokynu (odkazy, nepřevedené volitelné oblasti, `skipWhenNotConverted`, pořadí čísla podle vzorce, otisk), výsledky po záznamech, Převést a Zkontrolovat jako úloha na pozadí s průběhem, Převést vše a Začít znovu s doklady, stav oblasti, náhled, viewer Doklady převodu |
+| `import-module-areas.md` | Kroky plánu z modulů (`importPlanSteps`, mapy a záznamy konektoru pro oblast mimo plán se přeskočí), rozhraní formátu záznamů v `core.exchange` a registr `importRecordFormats`, vstupy založení v mapách (`createInputs` — enum nebo odkaz `@klíč`, součást rozhodnutí, schálení a Převést, formulář a seznam položek) (#185 D125–D127) |
 
 ## Účetnictví
 
