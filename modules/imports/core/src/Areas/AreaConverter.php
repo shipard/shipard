@@ -108,7 +108,7 @@ final class AreaConverter
             $this->connectors,
             $this->reader,
             $source,
-            ConversionStatus::load($this->db, $this->connectors, $source),
+            ConversionStatus::load($this->db, $this->connectors, $source, $this->plan),
             $this->settingsReader,
             $this->standardReader,
             $this->recordsReader,

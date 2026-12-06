@@ -50,10 +50,10 @@ final class MapDefinitionRules
             }
             $seen[$map->id] = true;
 
+            // Oblast, kterou plán zdroje dat nemá (krok vypnutého modulu),
+            // není porušení — obnova mapu přeskočí ({@see PlanScope}, D125).
             $area = $plan->area($map->areaId());
-            if ($area === null) {
-                $violations[] = "Import connector '{$kind}': map '{$map->id}' joins the area '{$map->areaId()}', which the conversion plan does not have";
-            } else {
+            if ($area !== null) {
                 if (isset($areas[$area->id])) {
                     $violations[] = "Import connector '{$kind}': area '{$area->id}' has two maps ('{$areas[$area->id]}' and '{$map->id}')";
                 }

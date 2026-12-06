@@ -44,7 +44,7 @@ class RefreshMapsAction extends ImportActionBase
         RecordActionContext $context,
     ): RecordActionResult {
         $dsConfig = $context->dsConfig ?? throw new \RuntimeException('Import actions need the data source configuration');
-        $refresher = new MapRefresher($context->db, $dsConfig, $this->connectors($context), $this->targets($context));
+        $refresher = new MapRefresher($context->db, $dsConfig, $this->connectors($context), $this->targets($context), $this->plan($context));
         try {
             $result = $refresher->refresh((string) ($record['code'] ?? ''));
         } catch (RawSnapshotUnavailable $e) {
@@ -61,7 +61,7 @@ class RefreshMapsAction extends ImportActionBase
             ));
         }
 
-        return RecordActionResult::success(self::text(
+        $message = self::text(
             $context,
             'refresh.done',
             'Maps refreshed: {maps}. Entries new {created}, updated {updated}, missing in the snapshot {vanished}.',
@@ -71,6 +71,8 @@ class RefreshMapsAction extends ImportActionBase
                 'updated' => $result->updated(),
                 'vanished' => $result->vanished(),
             ],
-        ));
+        );
+        // Mapy pro oblast mimo plán zdroje dat (D125) — věta na mapu.
+        return RecordActionResult::success(implode(' ', [$message, ...$result->skippedLines($context->config)]));
     }
 }

@@ -83,6 +83,50 @@ final class ConversionPlanRules
      */
     public static function structure(ConversionPlan $plan): array
     {
+        return self::namingModules(self::structureViolations($plan), $plan);
+    }
+
+    /**
+     * Hláška o kroku, který do plánu přidal modul (`importPlanSteps`, D125),
+     * nebo o jeho oblasti jmenuje modul — jedno místo pro všechna pravidla,
+     * jednotlivé hlášky modul neznají.
+     *
+     * @param list<string> $violations
+     * @return list<string>
+     */
+    private static function namingModules(array $violations, ConversionPlan $plan): array
+    {
+        $ofStep = [];
+        $ofArea = [];
+        foreach ($plan->steps() as $step) {
+            if ($step->module === null) {
+                continue;
+            }
+            $ofStep[$step->id][$step->module] = true;
+            foreach ($step->areas as $area) {
+                $ofArea[$area->id][$step->id][$step->module] = true;
+            }
+        }
+        if ($ofStep === []) {
+            return $violations;
+        }
+        return array_map(static function (string $violation) use ($ofStep, $ofArea): string {
+            $notes = [];
+            preg_match_all("/\\b(step|area) '([^']+)'/", $violation, $matches, PREG_SET_ORDER);
+            foreach ($matches as [, $what, $id]) {
+                foreach ($what === 'step' ? [$id => $ofStep[$id] ?? []] : ($ofArea[$id] ?? []) as $stepId => $modules) {
+                    foreach (array_keys($modules) as $module) {
+                        $notes["step '{$stepId}' of module '{$module}'"] = true;
+                    }
+                }
+            }
+            return $notes === [] ? $violation : $violation . ' (' . implode(', ', array_keys($notes)) . ')';
+        }, $violations);
+    }
+
+    /** @return list<string> */
+    private static function structureViolations(ConversionPlan $plan): array
+    {
         $violations = [];
         $steps = [];
         $areas = [];
@@ -232,7 +276,7 @@ final class ConversionPlanRules
      */
     public static function violations(ConversionPlan $plan, array $tables, ?array $documentTables = null): array
     {
-        $violations = self::structure($plan);
+        $violations = self::structureViolations($plan);
         foreach ($plan->areas() as $area) {
             if ($area->table === null) {
                 // Oblast `settings` tabulku nemá — hlídá ji structure().
@@ -261,7 +305,7 @@ final class ConversionPlanRules
                 array_push($violations, ...self::previewTableViolations($area, $table, $tables));
             }
         }
-        return $violations;
+        return self::namingModules($violations, $plan);
     }
 
     /**

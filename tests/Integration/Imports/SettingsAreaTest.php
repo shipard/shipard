@@ -55,7 +55,7 @@ class SettingsAreaTest extends ImportMapsTestCase
             $connectors,
             new AreaDiffReader($this->db, $this->tables, ConfigRuntime::load($this->realDsPath, 'cs')),
             $source,
-            ConversionStatus::load($this->db, $connectors, $source),
+            ConversionStatus::load($this->db, $connectors, $source, ConversionPlan::fromConfig(null)),
             new SettingsDiffReader($this->db, $this->dsConfig, $connectors),
         );
     }

@@ -830,6 +830,13 @@
         "name:cs": "Obnoveno map: {maps}. Položek nových {created}, aktualizovaných {updated}, chybějících ve snímku {vanished}.",
         "name:en": "Maps refreshed: {maps}. Entries new {created}, updated {updated}, missing in the snapshot {vanished}."
     },
+    // Mapa konektoru pro oblast, kterou plán zdroje dat nemá — krok přidává
+    // modul, který zdroj dat nemá zapnutý (`Maps\RefreshResult`, #185 D125).
+    "refresh.skipped": {
+        "name": "Skipped: map {map} — the plan of the data source has no area {area}.",
+        "name:cs": "Přeskočeno: mapa {map} — oblast {area} plán zdroje dat nemá.",
+        "name:en": "Skipped: map {map} — the plan of the data source has no area {area}."
+    },
 
     // --- Načtení snímku z aplikace (`Actions\FetchSnapshotAction`, #185 D57) ---
     "fetch.label": {

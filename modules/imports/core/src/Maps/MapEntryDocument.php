@@ -92,7 +92,7 @@ class MapEntryDocument extends MapsDocument
     private function allowsCreate(int $mapId): bool
     {
         return $this->db === null
-            || (new MapStore(new DataSourceConnection($this->db)))->allowsCreate($mapId, ConversionPlan::fromConfig(null));
+            || (new MapStore(new DataSourceConnection($this->db)))->allowsCreate($mapId, ConversionPlan::fromConfig($this->config));
     }
 
     /** Mění uložení akci nebo cíl položky? */

@@ -284,7 +284,8 @@ class ImportConnectorsTest extends TestCase
                 return [
                     // Výchozí oblast je id mapy.
                     new MapDefinition('costCenters', 'Cost centers', 'economy_codebooks_cost_centers'),
-                    // Oblast, kterou plán nemá.
+                    // Oblast, kterou plán zdroje dat nemá (krok vypnutého modulu) —
+                    // není porušení, obnova mapu přeskočí (D125).
                     new MapDefinition('projects', 'Projects', 'economy_codebooks_cost_centers'),
                     // Druhá mapa téže oblasti.
                     new MapDefinition('departments', 'Departments', 'economy_codebooks_cost_centers', area: 'costCenters'),
@@ -305,7 +306,6 @@ class ImportConnectorsTest extends TestCase
         ], self::plan(['costCenters' => 'economy_codebooks_cost_centers', 'accounts' => 'economy_accounting_accounts']));
 
         $this->assertSame([
-            "Import connector 'testSystem': map 'projects' joins the area 'projects', which the conversion plan does not have",
             "Import connector 'testSystem': area 'costCenters' has two maps ('costCenters' and 'departments')",
             "Import connector 'testSystem': map 'ledger' targets 'economy_codebooks_cost_centers', but its area 'accounts' targets 'economy_accounting_accounts'",
         ], $violations);

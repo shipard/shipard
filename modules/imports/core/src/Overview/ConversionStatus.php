@@ -6,7 +6,9 @@ namespace Shipard\Module\Imports\Core\Overview;
 
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Module\Imports\Core\Areas\AreaFocus;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Connector\PlanScope;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Maps\MapPolicy;
@@ -52,10 +54,18 @@ final readonly class ConversionStatus
 
     /**
      * @param array<string, mixed> $source řádek zdroje převodu
+     * @param ConversionPlan $plan plán převodu, jak ho vidí zdroj dat — mapa
+     *        pro oblast mimo něj (krok vypnutého modulu) se do stavu
+     *        nepočítá: obnova ji přeskakuje ({@see PlanScope}, D125)
      * @param JobLog|null $jobs evidence úloh; bez ní (a bez její tabulky) se úlohy do stavu nepočítají
      */
-    public static function load(DataSourceConnection $db, ImportConnectors $connectors, array $source, ?JobLog $jobs = null): self
-    {
+    public static function load(
+        DataSourceConnection $db,
+        ImportConnectors $connectors,
+        array $source,
+        ConversionPlan $plan,
+        ?JobLog $jobs = null,
+    ): self {
         $sourceId = (int) $source['id'];
         $kind = (string) $source['source_kind'];
         $store = new MapStore($db);
@@ -77,9 +87,11 @@ final readonly class ConversionStatus
 
         // Aktuální jsou mapy tehdy, když má řádek každá mapa konektoru
         // a žádná z nich není neaktuální. Mapy, které konektor už
-        // nedefinuje, obnovit nejdou a krok neblokují.
+        // nedefinuje, obnovit nejdou a krok neblokují — stejně jako mapy
+        // pro oblast mimo plán zdroje dat, které obnova přeskakuje.
         $mapsCurrent = true;
-        foreach ($connectors->get($kind)?->maps() ?? [] as $definition) {
+        $connector = $connectors->get($kind);
+        foreach ($connector === null ? [] : PlanScope::maps($connector, $plan) as $definition) {
             $map = $byKey[$definition->id] ?? null;
             if ($map === null || in_array((int) $map['id'], $stale, true)) {
                 $mapsCurrent = false;
@@ -91,6 +103,11 @@ final readonly class ConversionStatus
         $proposed = [];
         foreach ($maps as $map) {
             if ((string) $map['policy'] === MapPolicy::Skip->value) {
+                continue;
+            }
+            // Dříve obnovená mapa oblasti, kterou plán zdroje dat už nemá
+            // (vypnutý modul): položky zůstávají, rozhodovat je není kde.
+            if (is_string($map['area'] ?? null) && $map['area'] !== '' && !PlanScope::has($plan, $map['area'])) {
                 continue;
             }
             $mapCounts = $counts[(int) $map['id']] ?? null;

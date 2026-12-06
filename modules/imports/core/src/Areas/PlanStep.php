@@ -14,6 +14,8 @@ final readonly class PlanStep
      * @param string $name název v jazyce konfigurace
      * @param list<string> $requires id kroků, které musí být hotové dřív
      * @param list<PlanArea> $areas oblasti v pořadí plánu
+     * @param string|null $module id modulu, který krok do plánu přidal
+     *        (`importPlanSteps`, #185 D125); `null` = krok plánu převodníku
      */
     public function __construct(
         public string $id,
@@ -21,6 +23,7 @@ final readonly class PlanStep
         public int $order = 0,
         public array $requires = [],
         public array $areas = [],
+        public ?string $module = null,
     ) {
     }
 }

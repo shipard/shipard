@@ -66,7 +66,7 @@ abstract class PlanActionBase extends ImportActionBase
             $connectors,
             new AreaDiffReader($context->db, $this->targets($context)->tables(), $context->config),
             $source,
-            ConversionStatus::load($context->db, $connectors, $source),
+            ConversionStatus::load($context->db, $connectors, $source, $this->plan($context)),
             $context->dsConfig === null
                 ? null
                 : new SettingsDiffReader($context->db, $context->dsConfig, $connectors, $context->config),

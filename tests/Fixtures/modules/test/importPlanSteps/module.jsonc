@@ -1,0 +1,29 @@
+// Fixture pro testy převodníku (#185 D125): modul, který do plánu převodu
+// přidává vlastní krok. Krok má stejný tvar jako kroky plánu převodníku;
+// modul převodník nejmenuje — bod rozšíření je `importPlanSteps`.
+{
+    "id": "test.importPlanSteps",
+    "name": "Test import plan steps",
+    "description": "Fixture module: a step of the conversion plan added by a module.",
+
+    "dependencies": [],
+
+    "importPlanSteps": [
+        {
+            "id": "testProjects",
+            "order": 900,
+            "name": "Test projects",
+            "name:cs": "Testovací projekty",
+            "requires": ["setup"],
+            "areas": [
+                {
+                    "id": "testProjects",
+                    "name": "Test projects",
+                    "name:cs": "Testovací projekty",
+                    "table": "economy_codebooks_cost_centers",
+                    "optional": true
+                }
+            ]
+        }
+    ]
+}

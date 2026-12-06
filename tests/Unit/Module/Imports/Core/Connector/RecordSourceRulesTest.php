@@ -80,13 +80,13 @@ class RecordSourceRulesTest extends TestCase
         $this->assertSame(
             [
                 "Import connector 'testSystem': recordDefinitions() must return RecordDefinition objects",
-                "Import connector 'testSystem': records of the area 'ghosts', which the conversion plan does not have",
                 "Import connector 'testSystem': records of the area 'persons', which is not a records area",
                 "Import connector 'testSystem': records of the area 'documents' have the format 'shpd.other.v1', but the plan expects 'shpd.docs.document.v1'",
                 "Import connector 'testSystem': records of the area 'documents' are defined twice",
             ],
             RecordSourceRules::definitionViolations('testSystem', [
                 'documents',
+                // Oblast mimo plán zdroje dat není porušení — záznamy nikdo nečte (D125).
                 new RecordDefinition('ghosts', RecordFormats::DOCUMENT),
                 new RecordDefinition('persons', RecordFormats::DOCUMENT),
                 new RecordDefinition('documents', 'shpd.other.v1'),

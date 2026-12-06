@@ -25,6 +25,7 @@ use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Module\ModuleClassLoader;
 use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Command\RawFetchCommand;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Maps\MapRefresher;
@@ -115,6 +116,7 @@ $refresher = new MapRefresher(
     $real,
     new ImportConnectors([TestSystemConnector::KIND => new GatewaySourceConnector()]),
     TargetTables::forDataSource($db, $real),
+    ConversionPlan::forDataSource(null, $real),
 );
 
 $command = new class ($sandbox, $db, new DatabaseManager($serverConfig), $transport, $refresher) extends RawFetchCommand {

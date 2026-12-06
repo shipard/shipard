@@ -68,6 +68,7 @@ $refresher = new MapRefresher(
     $real,
     $connectors,
     TargetTables::forDataSource($db, $real),
+    ConversionPlan::forDataSource(null, $real),
 );
 
 // Převod oblastí nad skutečným zdrojem dat a konektorem testu.

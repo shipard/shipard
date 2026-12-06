@@ -538,7 +538,7 @@ class ConversionPageTest extends ImportMapsTestCase
             $connectors,
             new AreaDiffReader($this->db, $this->tables, $config),
             $source,
-            ConversionStatus::load($this->db, $connectors, $source),
+            ConversionStatus::load($this->db, $connectors, $source, ConversionPlan::forDataSource($config, $this->dsConfig)),
             new SettingsDiffReader($this->db, $this->dsConfig, $connectors, $config),
             new StandardReader($this->db, $this->dsConfig, null),
         );

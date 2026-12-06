@@ -281,7 +281,7 @@ class ConversionPage implements ContentPage
     {
         $jobs = $this->jobs($ctx);
         // Zdroj dat před `ds-upgrade` tabulku úloh ještě nemá — stránka se bez ní obejde.
-        return ConversionStatus::load($ctx->db, $this->connectors($ctx), $source, $jobs->available() ? $jobs : null);
+        return ConversionStatus::load($ctx->db, $this->connectors($ctx), $source, $this->plan($ctx), $jobs->available() ? $jobs : null);
     }
 
     /** @param array<string, mixed> $source */

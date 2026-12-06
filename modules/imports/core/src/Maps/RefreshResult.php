@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Imports\Core\Maps;
 
+use Shipard\Core\Config\ConfigRuntime;
+use Shipard\Module\Imports\Core\Texts;
+
 /**
  * Výsledek obnovy map zdroje převodu (#185 task U5): období, za které se
  * počítala statistika, výsledek po mapách, počet návrhů způsobu oblastí
- * a čas běhu.
+ * a čas běhu. Mapy konektoru pro oblast, kterou plán zdroje dat nemá
+ * (D125), obnova přeskakuje — nese je `skipped` a souhrn je vypíše
+ * ({@see skippedLines()}).
  */
 final readonly class RefreshResult
 {
@@ -15,6 +20,8 @@ final readonly class RefreshResult
      * @param list<MapRefreshResult> $maps
      * @param int|null $areaModeProposals kolik oblastí má od zdroje návrh
      *        způsobu (D82); `null` = obnova jedné mapy, návrhy se nepočítaly
+     * @param list<array{map: string, area: string}> $skipped mapy konektoru
+     *        mimo plán zdroje dat ({@see \Shipard\Module\Imports\Core\Connector\PlanScope})
      */
     public function __construct(
         public string $source,
@@ -24,7 +31,27 @@ final readonly class RefreshResult
         public array $maps,
         public float $seconds,
         public ?int $areaModeProposals = null,
+        public array $skipped = [],
     ) {
+    }
+
+    /**
+     * Řádky souhrnu o přeskočených mapách — jedna věta na mapu, stejná
+     * v konzoli i v odpovědi akce.
+     *
+     * @return list<string>
+     */
+    public function skippedLines(?ConfigRuntime $config): array
+    {
+        return array_map(
+            static fn (array $skipped): string => Texts::t(
+                $config,
+                'refresh.skipped',
+                'Skipped: map {map} — the plan of the data source has no area {area}.',
+                $skipped,
+            ),
+            $this->skipped,
+        );
     }
 
     public function created(): int
@@ -51,6 +78,7 @@ final readonly class RefreshResult
             'period' => ['from' => $this->periodFrom, 'to' => $this->periodTo],
             'seconds' => round($this->seconds, 3),
             'maps' => array_map(static fn (MapRefreshResult $map): array => $map->toArray(), $this->maps),
+            'skipped' => $this->skipped,
         ] + ($this->areaModeProposals === null ? [] : ['areaModeProposals' => $this->areaModeProposals]);
     }
 }

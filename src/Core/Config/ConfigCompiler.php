@@ -51,6 +51,14 @@ class ConfigCompiler
     public const IMPORT_TRANSPORTS_ITEM = 'core.imports.transports';
 
     /**
+     * cfgItem složený z `importPlanSteps` aktivních modulů — kroky, které
+     * moduly přidávají do plánu převodu dat (#185 D125): seznam kroků
+     * v pořadí modulů, každý s `module` = id modulu, ze kterého přišel.
+     * Čte ho doplněk importu; význam kroků a oblastí jádro nezná.
+     */
+    public const IMPORT_PLAN_STEPS_ITEM = 'core.imports.planSteps';
+
+    /**
      * cfgItem složený z deklarací tisků (`prints`) aktivních modulů — klíč
      * = id tisku, hodnota název, tabulka, filtr a sloty textů (#90 D47).
      */
@@ -309,6 +317,33 @@ class ConfigCompiler
             );
         }
         $rawItems[self::IMPORT_TRANSPORTS_ITEM] = $importTransports;
+
+        // Kroky plánu převodu (`importPlanSteps` v module.jsonc) aktivních
+        // modulů → jeden cfgItem (#185 D125): seznam v pořadí modulů, krok
+        // nese `module` kvůli hláškám. Jazykové varianty názvů zůstávají —
+        // lokalizuje je kompilace níž jako každý cfgItem. Stejné id kroku
+        // smí deklarovat jen jeden modul.
+        $importPlanSteps = [];
+        $planStepModules = [];
+        foreach ($modules as $module) {
+            foreach ($module->importPlanSteps as $step) {
+                $stepId = (string) $step['id'];
+                if (isset($planStepModules[$stepId])) {
+                    throw new \RuntimeException(
+                        "Import plan step '{$stepId}' is declared by more than one module"
+                        . " ('{$planStepModules[$stepId]}' and '{$module->id}')",
+                    );
+                }
+                $planStepModules[$stepId] = $module->id;
+                $importPlanSteps[] = ['module' => $module->id] + $step;
+            }
+        }
+        if (isset($rawItems[self::IMPORT_PLAN_STEPS_ITEM])) {
+            throw new \RuntimeException(
+                "cfgItem '" . self::IMPORT_PLAN_STEPS_ITEM . "' is reserved for importPlanSteps",
+            );
+        }
+        $rawItems[self::IMPORT_PLAN_STEPS_ITEM] = $importPlanSteps;
 
         // Přispěvatelé obsahu faktury (`periodicInvoicingContributors`
         // v module.jsonc) aktivních modulů → jeden cfgItem: nabídka řádku

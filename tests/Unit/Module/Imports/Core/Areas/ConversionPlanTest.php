@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Shipard\Tests\Unit\Module\Imports\Core\Areas;
 
 use PHPUnit\Framework\TestCase;
+use Shipard\Core\Config\ConfigCompiler;
+use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Database\TableDefinition;
 use Shipard\Core\I18n\ConfigLocalizer;
 use Shipard\Core\Module\ModuleDefinition;
@@ -20,6 +22,7 @@ use Shipard\Module\Imports\Core\Areas\PlanStep;
 use Shipard\Module\Imports\Core\Areas\Preview\PreviewColumn;
 use Shipard\Module\Imports\Core\Areas\Records\RecordFormats;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
+use Shipard\Tests\Fixtures\Core\Config\ConfigRuntimeFactory;
 
 /**
  * Plán kroků převodu (#185 D66, D67, tasks/import-areas.md U1): čtení
@@ -170,6 +173,162 @@ class ConversionPlanTest extends TestCase
         $this->assertSame('Initial setup', $plan->step('setup')?->name);
         $this->assertSame([], ConversionPlan::fromArray(null)->steps());
         $this->assertSame([], ConversionPlan::empty()->areas());
+    }
+
+    // ── Kroky z modulů (`importPlanSteps`, #185 D125) ─────────────────────
+
+    /** Konfigurace zdroje dat: plán převodníku a kroky přidané moduly. */
+    private static function configWith(array $moduleSteps, ?array $ownSteps = null): ConfigRuntime
+    {
+        return ConfigRuntimeFactory::fromItems([
+            ConversionPlan::CFG_ITEM => $ownSteps === null
+                ? ConfigLocalizer::localize(JsoncParser::parseFile(self::PLAN_FILE), 'cs')
+                : ['steps' => $ownSteps],
+            ConversionPlan::PLAN_STEPS_ITEM => $moduleSteps,
+        ]);
+    }
+
+    public function testRegistryOfModuleStepsIsTheCompilerItem(): void
+    {
+        $this->assertSame(ConfigCompiler::IMPORT_PLAN_STEPS_ITEM, ConversionPlan::PLAN_STEPS_ITEM);
+    }
+
+    public function testStepsOfModulesJoinThePlanOfTheConverter(): void
+    {
+        $tmp = sys_get_temp_dir() . '/shpd_plan_' . uniqid();
+        mkdir($tmp . '/config/configuration', 0755, true);
+        try {
+            // Krok projde kompilací konfigurace tak, jak ho uvidí zdroj dat
+            // (jméno modulu, překlad) — plán převodníku je vedle něj.
+            $resolver = new ModulePathResolver([self::MODULES, self::ROOT . '/tests/Fixtures/modules']);
+            $modules = [ModuleLoader::loadModule($resolver->getPath('test.importPlanSteps'))];
+            ConfigCompiler::compile($modules, $resolver, ['cs'], $tmp . '/config/configuration');
+            $compiled = ConfigRuntime::load($tmp, 'cs')->cfgItem(ConversionPlan::PLAN_STEPS_ITEM);
+        } finally {
+            exec('rm -rf ' . escapeshellarg($tmp));
+        }
+        $this->assertIsArray($compiled);
+        $plan = ConversionPlan::fromConfig(self::configWith($compiled));
+
+        // Krok modulu je v plánu podle svého `order`, se jménem modulu a přeložený.
+        $ids = array_map(static fn (PlanStep $s): string => $s->id, $plan->steps());
+        $this->assertSame('testProjects', end($ids));
+        $this->assertSame('setup', $ids[0]);
+        $step = $plan->step('testProjects');
+        $this->assertSame('test.importPlanSteps', $step?->module);
+        $this->assertSame('Testovací projekty', $step?->name);
+        $this->assertSame(['setup'], $step?->requires);
+        $this->assertSame('Testovací projekty', $plan->area('testProjects')?->name);
+        $this->assertSame('testProjects', $plan->area('testProjects')?->step);
+        // Vlastní kroky převodníku modul nenesou.
+        $this->assertNull($plan->step('setup')?->module);
+        $this->assertSame([], ConversionPlanRules::violations($plan, self::tables()));
+    }
+
+    public function testDataSourceBeforeUpgradeHasOnlyThePlanOfTheConverter(): void
+    {
+        // Zkompilovaná konfigurace bez cfgItemu kroků modulů (před `ds-upgrade`).
+        $config = ConfigRuntimeFactory::fromItems([
+            ConversionPlan::CFG_ITEM => ['steps' => [self::step('setup', [], [self::area('fiscalYears')], 10)]],
+        ]);
+        $this->assertSame(['setup'], array_map(static fn (PlanStep $s): string => $s->id, ConversionPlan::fromConfig($config)->steps()));
+
+        // Hodnota, která není seznam, se nečte — plán se kvůli ní nerozbije.
+        $config = ConfigRuntimeFactory::fromItems([
+            ConversionPlan::CFG_ITEM => ['steps' => [self::step('setup', [], [self::area('fiscalYears')], 10)]],
+            ConversionPlan::PLAN_STEPS_ITEM => 'contracts',
+        ]);
+        $this->assertCount(1, ConversionPlan::fromConfig($config)->steps());
+    }
+
+    public function testModuleKeyOfTheConvertersOwnStepIsIgnored(): void
+    {
+        $own = self::step('setup', [], [self::area('fiscalYears')], 10) + ['module' => 'facility.buildings'];
+        $plan = ConversionPlan::fromConfig(self::configWith([], [$own]));
+        $this->assertNull($plan->step('setup')?->module);
+    }
+
+    public function testViolationsOverAStepOfAModuleNameTheModule(): void
+    {
+        $own = [self::step('setup', [], [self::area('fiscalYears')], 10)];
+        $load = static fn (array $moduleSteps): ConversionPlan => ConversionPlan::fromConfig(self::configWith($moduleSteps, $own));
+        $refused = function (array $moduleSteps) use ($load): string {
+            try {
+                $load($moduleSteps);
+                $this->fail('plan should be refused');
+            } catch (\LogicException $e) {
+                return $e->getMessage();
+            }
+        };
+        $contracts = static fn (array $requires = ['setup'], array $areas = [], string $id = 'contracts'): array
+            => self::step($id, $requires, $areas, 90) + ['module' => 'facility.buildings'];
+
+        // Krok modulu, který pravidla splňuje.
+        $plan = $load([$contracts(areas: [self::area('contracts')])]);
+        $this->assertSame(['setup', 'contracts'], array_map(static fn (PlanStep $s): string => $s->id, $plan->steps()));
+        $this->assertSame('facility.buildings', $plan->step('contracts')?->module);
+
+        // `requires` na krok, který plán nemá.
+        $this->assertSame(
+            "Conversion plan: step 'contracts' requires unknown step 'places' (step 'contracts' of module 'facility.buildings')",
+            $refused([$contracts(['places'], [self::area('contracts')])]),
+        );
+        // Kolize id kroku s plánem převodníku.
+        $this->assertSame(
+            "Conversion plan: step 'setup' is defined twice (step 'setup' of module 'facility.buildings')",
+            $refused([$contracts([], [self::area('contracts')], 'setup')]),
+        );
+        // Kolize id oblasti s oblastí plánu převodníku.
+        $this->assertSame(
+            "Conversion plan: area 'fiscalYears' is defined twice (steps 'setup' and 'contracts') (step 'contracts' of module 'facility.buildings')",
+            $refused([$contracts(areas: [self::area('fiscalYears')])]),
+        );
+        // Dva moduly se stejným krokem (kompilátor to chytá dřív — tady pojistka pravidel).
+        $this->assertStringContainsString(
+            "step 'contracts' is defined twice (step 'contracts' of module 'facility.buildings')",
+            $refused([$contracts(areas: [self::area('contracts')]), $contracts(areas: [self::area('leases')])]),
+        );
+    }
+
+    public function testViolationsAgainstTablesNameTheModuleOfTheStep(): void
+    {
+        $plan = ConversionPlan::fromArray(['steps' => [
+            self::step('setup', [], [self::area('costCenters')], 10),
+            self::step('contracts', ['setup'], [self::area('contracts', 'facility_buildings_ghosts')], 90) + ['module' => 'facility.buildings'],
+        ]]);
+
+        $violations = ConversionPlanRules::violations($plan, self::tables());
+        $this->assertCount(1, $violations);
+        $this->assertStringContainsString("area 'contracts'", $violations[0]);
+        $this->assertStringEndsWith("(step 'contracts' of module 'facility.buildings')", $violations[0]);
+    }
+
+    public function testShapeErrorOfAStepOfAModuleNamesTheModule(): void
+    {
+        $bad = ['id' => 'contracts', 'module' => 'facility.buildings', 'areas' => [['id' => 'contracts']]];
+        try {
+            ConversionPlan::fromConfig(self::configWith([$bad], [self::step('setup', [], [self::area('fiscalYears')], 10)]));
+            $this->fail('plan should be refused');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertSame("Conversion plan: area 'contracts' has no table (a step of the module 'facility.buildings')", $e->getMessage());
+        }
+    }
+
+    public function testModuleFilterKeepsTheModuleOfAStep(): void
+    {
+        $plan = ConversionPlan::fromArray(['steps' => [
+            self::step('setup', [], [self::area('fiscalYears')], 10),
+            self::step('contracts', ['setup'], [
+                self::area('contracts', extra: ['requiresModules' => ['facility.buildings']]),
+                self::area('leases', extra: ['requiresModules' => ['facility.leases']]),
+            ], 90) + ['module' => 'facility.buildings'],
+        ]]);
+
+        $visible = $plan->visibleFor(['facility.buildings']);
+        $this->assertSame('facility.buildings', $visible->step('contracts')?->module);
+        $this->assertSame(['fiscalYears', 'contracts'], array_map(static fn (PlanArea $a): string => $a->id, $visible->areas()));
+        // Krok, kterému nezbyla oblast, zmizí i s modulem.
+        $this->assertNull($plan->visibleFor([])->step('contracts'));
     }
 
     public function testDuplicateIdsAreViolations(): void

@@ -4,15 +4,28 @@ declare(strict_types=1);
 
 namespace Shipard\Tests\Integration\Imports;
 
+use Shipard\Core\Config\ConfigRuntime;
+use Shipard\Core\I18n\ConfigLocalizer;
+use Shipard\Core\RecordAction\RecordActionContext;
+use Shipard\Core\RecordAction\RecordActionInput;
+use Shipard\Core\Utils\JsoncParser;
+use Shipard\Module\Imports\Core\Actions\RefreshMapsAction;
+use Shipard\Module\Imports\Core\Areas\AreaMode;
+use Shipard\Module\Imports\Core\Areas\AreaStore;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Command\ImportMapsRefreshCommand;
+use Shipard\Module\Imports\Core\Connector\AreaModeProposal;
 use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Maps\MapKeyCollision;
 use Shipard\Module\Imports\Core\Maps\MapRefresher;
+use Shipard\Module\Imports\Core\Maps\MapRefreshResult;
 use Shipard\Module\Imports\Core\Maps\MapStore;
+use Shipard\Module\Imports\Core\Overview\ConversionStatus;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\RawSnapshotUnavailable;
 use Shipard\Module\Test\ImportConnector\TestSystemConnector;
+use Shipard\Module\Test\ImportConnector\WithAreaModes;
 use Shipard\Module\Test\ImportConnector\WithBadReferences;
 use Shipard\Module\Test\ImportConnector\WithOwnerAmongPersons;
 
@@ -399,6 +412,168 @@ class MapRefreshTest extends ImportMapsTestCase
         $this->assertSame(['none' => 4], $result->maps[0]->byAction);
         // Statistika zůstává podkladem pro rozhodnutí.
         $this->assertSame(3, $this->entries(self::CC)['A']['stats']['count']);
+    }
+
+    /**
+     * Plán zdroje dat bez jedné oblasti — tak ho vidí zdroj dat, který nemá
+     * zapnutý modul s krokem (#185 D125).
+     */
+    private function planWithout(string $areaId): ConversionPlan
+    {
+        $data = ConfigLocalizer::localize(
+            JsoncParser::parseFile(__DIR__ . '/../../../modules/imports/core/config/conversionPlan.jsonc'),
+            'en',
+        );
+        foreach ($data['steps'] as &$step) {
+            $step['areas'] = array_values(array_filter(
+                $step['areas'] ?? [],
+                static fn (array $area): bool => $area['id'] !== $areaId,
+            ));
+        }
+        unset($step);
+        return ConversionPlan::fromArray($data)
+            ->visibleFor(ConversionPlan::activeModules($this->dsConfig->getDataSourceDir()));
+    }
+
+    /** Mapa konektoru pro oblast, kterou plán zdroje dat nemá, se přeskočí (#185 D125). */
+    public function testMapOfAnAreaOutsideThePlanIsSkipped(): void
+    {
+        $this->targetCostCenter('A');
+        $this->loadSnapshot();
+        $sourceId = (int) $this->sourceRow($this->code)['id'];
+        $without = $this->planWithout(self::CC);
+        $whole = ConversionPlan::forDataSource(null, $this->dsConfig);
+        $status = fn (ConversionPlan $plan): ConversionStatus
+            => ConversionStatus::load($this->db, $this->connectors(), $this->sourceRow($this->code), $plan);
+
+        // Mapa, která nikdy obnovená nebyla: žádný řádek mapy, žádné položky.
+        $result = $this->refresher(plan: $without)->refresh($this->code);
+        $this->assertSame([['map' => self::CC, 'area' => self::CC]], $result->skipped);
+        $this->assertNotContains(self::CC, array_map(static fn (MapRefreshResult $map): string => $map->mapId, $result->maps));
+        $this->assertContains(self::BA, array_map(static fn (MapRefreshResult $map): string => $map->mapId, $result->maps));
+        $this->assertSame(
+            ['Skipped: map costCenters — the plan of the data source has no area costCenters.'],
+            $result->skippedLines(null),
+        );
+        $this->assertSame([['map' => self::CC, 'area' => self::CC]], $result->toArray()['skipped']);
+        $this->assertNull($this->store->findMap($sourceId, self::CC));
+        // Stav převodu mapu mimo plán nečeká — s celým plánem by chyběla.
+        $this->assertTrue($status($without)->state->mapsCurrent);
+        $this->assertFalse($status($whole)->state->mapsCurrent);
+
+        // Obnova jen té mapy: není co obnovit, a není to chyba.
+        $only = $this->refresher(plan: $without)->refresh($this->code, self::CC);
+        $this->assertSame([], $only->maps);
+        $this->assertSame([['map' => self::CC, 'area' => self::CC]], $only->skipped);
+        $this->assertNull($this->store->findMap($sourceId, self::CC));
+        // Obnova jiné mapy přeskočenou nezmiňuje.
+        $this->assertSame([], $this->refresher(plan: $without)->refresh($this->code, self::BA)->skipped);
+
+        // Modul zapnutý: mapa se obnoví a člověk rozhodne.
+        $this->assertSame([], $this->refresher(plan: $whole)->refresh($this->code)->skipped);
+        $this->assertCount(4, $this->entries(self::CC));
+        $pendingWhole = $status($whole)->state->pending();
+        $this->assertGreaterThan($status($without)->state->pending(), $pendingWhole);
+
+        // Modul vypnutý: uložené položky se nemažou ani nemění.
+        $before = [$this->map(self::CC), $this->entries(self::CC)];
+        $result = $this->refresher(plan: $without)->refresh($this->code);
+        $this->assertSame([['map' => self::CC, 'area' => self::CC]], $result->skipped);
+        $this->assertEquals($before, [$this->map(self::CC), $this->entries(self::CC)]);
+        // … a k rozhodnutí se nepočítají: rozhodovat je není kde.
+        $this->assertTrue($status($without)->state->mapsCurrent);
+        $this->assertLessThan($pendingWhole, $status($without)->state->pending());
+    }
+
+    /** Souhrn obnovy přeskočenou mapu vypíše v konzoli i v odpovědi akce (#185 D125). */
+    public function testSummaryOfTheRefreshNamesTheSkippedMap(): void
+    {
+        $this->targetCostCenter('A');
+        $this->loadSnapshot();
+        $refresher = $this->refresher(plan: $this->planWithout(self::CC));
+        $command = new class ($refresher, $this->dsConfig, $this->db) extends ImportMapsRefreshCommand {
+            public function __construct(private readonly MapRefresher $refresher, mixed ...$args)
+            {
+                parent::__construct(...$args);
+            }
+
+            protected function createRefresher(\Shipard\Core\Config\DataSourceConfig $config, \Shipard\Core\Database\DataSourceConnection $db): MapRefresher
+            {
+                return $this->refresher;
+            }
+
+            protected function configureLogging(\Shipard\Core\Config\DataSourceConfig $config, string $context): void
+            {
+            }
+        };
+
+        [$exit, $display] = $this->runCommand($command, ['code' => $this->code->code()]);
+        $this->assertSame(0, $exit, $display);
+        $this->assertStringContainsString('Skipped: map costCenters — the plan of the data source has no area costCenters.', $display);
+        $this->assertStringNotContainsString('costCenters →', $display);
+
+        [$exit, $display] = $this->runCommand($command, ['code' => $this->code->code(), '--map' => self::CC, '--json' => true]);
+        $this->assertSame(0, $exit, $display);
+        $data = json_decode($display, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame([], $data['maps']);
+        $this->assertSame([['map' => self::CC, 'area' => self::CC]], $data['skipped']);
+
+        // Odpověď akce jazykem správce.
+        $plan = $this->planWithout(self::CC);
+        $action = new class ($this->connectors(), $plan) extends RefreshMapsAction {
+            public function __construct(private readonly ImportConnectors $registry, private readonly ConversionPlan $scoped)
+            {
+            }
+
+            protected function connectors(RecordActionContext $context): ImportConnectors
+            {
+                return $this->registry;
+            }
+
+            protected function plan(RecordActionContext $context): ConversionPlan
+            {
+                return $this->scoped;
+            }
+        };
+        $context = new RecordActionContext(
+            RawRegistry::SOURCES,
+            $this->db,
+            ConfigRuntime::load($this->realDsPath, 'cs'),
+            $this->dsConfig,
+            'cs',
+            userId: 1,
+            isAdmin: true,
+            tables: $this->tables,
+        );
+        $record = $this->db->fetchRow('SELECT * FROM %n WHERE [id] = %i', RawRegistry::SOURCES, (int) $this->sourceRow($this->code)['id']);
+        $this->assertNotNull($record);
+        $message = $action->execute(RawRegistry::SOURCES, $record, new RecordActionInput([]), $context)->message;
+        $this->assertStringStartsWith('Obnoveno map: ', $message);
+        $this->assertStringEndsWith('Přeskočeno: mapa costCenters — oblast costCenters plán zdroje dat nemá.', $message);
+    }
+
+    /** Návrh způsobu pro oblast mimo plán zdroje dat se zahodí a řádek oblasti nemění (#185 D125). */
+    public function testModeProposalOfAnAreaOutsideThePlanIsDropped(): void
+    {
+        $this->loadSnapshot();
+        $areas = new AreaStore($this->db);
+        $proposed = static function () use ($areas): array {
+            $row = $areas->row(self::CC);
+            return [$row['proposed_mode'] ?? null, $row['proposed_reason'] ?? null];
+        };
+        $connectors = new ImportConnectors([TestSystemConnector::KIND => new WithAreaModes([
+            new AreaModeProposal(self::CC, AreaMode::Skip, 'Doklady se střediskem: 0.'),
+        ])]);
+
+        // Modul zapnutý: návrh se uloží.
+        $result = $this->refresher($connectors)->refresh($this->code);
+        $this->assertSame(1, $result->areaModeProposals);
+        $this->assertSame(['skip', 'Doklady se střediskem: 0.'], $proposed());
+
+        // Modul vypnutý: návrh se zahodí, řádek oblasti si ten dřívější nechává.
+        $result = $this->refresher($connectors, $this->planWithout(self::CC))->refresh($this->code);
+        $this->assertSame(0, $result->areaModeProposals);
+        $this->assertSame(['skip', 'Doklady se střediskem: 0.'], $proposed());
     }
 
     public function testRefreshNeedsAnActiveSnapshotAConnectorAndAKnownMap(): void

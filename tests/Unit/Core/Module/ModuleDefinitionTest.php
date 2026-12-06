@@ -958,6 +958,47 @@ class ModuleDefinitionTest extends TestCase
         }
     }
 
+
+    // ── importPlanSteps (#185 D125) ─────────────────────────────────────────
+
+    public function testImportPlanStepsKeepTheWholeStep(): void
+    {
+        $step = [
+            'id' => 'contracts',
+            'order' => 80,
+            'name' => 'Contracts',
+            'name:cs' => 'Smlouvy',
+            'requires' => ['docsPrep'],
+            'areas' => [['id' => 'contractKinds', 'name' => 'Kinds', 'name:cs' => 'Druhy', 'table' => 'x_y_kinds']],
+        ];
+        $def = ModuleDefinition::fromArray(['id' => 'custacme.contracts', 'name' => 'Contracts', 'importPlanSteps' => [$step]]);
+
+        // Jádro krok nevykládá — nese ho celý, včetně jazykových variant.
+        $this->assertSame([$step], $def->importPlanSteps);
+        $this->assertSame([], ModuleDefinition::fromArray(['id' => 'base.persons', 'name' => 'Persons'])->importPlanSteps);
+    }
+
+    public function testImportPlanStepsValidation(): void
+    {
+        foreach ([
+            ['not a list', 'must be a JSON array'],
+            [['x'], 'must be an object'],
+            [[['x', 'y']], 'must be an object'],
+            [[['areas' => []]], '.id must be an identifier'],
+            [[['id' => 'my-step', 'areas' => []]], '.id must be an identifier'],
+            [[['id' => 'ok']], '.areas must be a JSON array'],
+            [[['id' => 'ok', 'areas' => ['a' => 1]]], '.areas must be a JSON array'],
+            [[['id' => 'ok', 'areas' => []], ['id' => 'ok', 'areas' => []]], "duplicate id 'ok'"],
+        ] as [$steps, $message]) {
+            try {
+                ModuleDefinition::fromArray(['id' => 'custacme.contracts', 'name' => 'Contracts', 'importPlanSteps' => $steps]);
+                $this->fail($message);
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('importPlanSteps', $e->getMessage());
+                $this->assertStringContainsString($message, $e->getMessage());
+            }
+        }
+    }
     // ── overviewBlocks (#120 D2) ────────────────────────────────────────────
 
     public function testOverviewBlocksParsed(): void

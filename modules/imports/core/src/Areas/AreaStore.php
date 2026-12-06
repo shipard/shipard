@@ -124,8 +124,11 @@ final class AreaStore
      * vymaže vše. Zapisuje jen řádky, které se mění; způsob oblasti nemění.
      *
      * @param list<AreaModeProposal> $proposals návrhy, které prošly `AreaModeSourceRules`
+     * @param list<string>|null $areaIds jen tyto oblasti — plán zdroje dat;
+     *        řádek oblasti mimo něj (krok vypnutého modulu) si návrh nechává,
+     *        jak byl (D125). `null` = všechny řádky
      */
-    public function setModeProposals(array $proposals): void
+    public function setModeProposals(array $proposals, ?array $areaIds = null): void
     {
         $wanted = [];
         foreach ($proposals as $proposal) {
@@ -134,6 +137,9 @@ final class AreaStore
         $rows = $this->rows();
         foreach (array_unique([...array_keys($rows), ...array_keys($wanted)]) as $areaId) {
             $areaId = (string) $areaId;
+            if ($areaIds !== null && !in_array($areaId, $areaIds, true)) {
+                continue;
+            }
             $row = $rows[$areaId] ?? null;
             $values = $wanted[$areaId] ?? ['proposed_mode' => null, 'proposed_reason' => null];
             $stored = ['proposed_mode' => $row['proposed_mode'] ?? null, 'proposed_reason' => $row['proposed_reason'] ?? null];

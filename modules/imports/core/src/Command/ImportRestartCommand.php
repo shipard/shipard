@@ -12,6 +12,7 @@ use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Server\DataSourceUpgradeLock;
 use Shipard\Core\Server\FileOwnership;
 use Shipard\Module\Imports\Core\Areas\AreaConverter;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\Records\RecordRunOptions;
@@ -217,7 +218,14 @@ class ImportRestartCommand extends RawCommand
     protected function createMapRefresher(DataSourceConfig $config): MapRefresher
     {
         $db = $this->connection($config);
-        return new MapRefresher($db, $config, $this->connectors($config), TargetTables::forDataSource($db, $config));
+        return new MapRefresher(
+            $db,
+            $config,
+            $this->connectors($config),
+            TargetTables::forDataSource($db, $config),
+            // Plán ze zkompilované konfigurace — nese i kroky modulů (D125).
+            ConversionPlan::forDataSource($this->runtime($config), $config),
+        );
     }
 
     // ── Běh ────────────────────────────────────────────────────────────────
@@ -328,13 +336,17 @@ class ImportRestartCommand extends RawCommand
             return [false, "Warning: the maps could not be refreshed: {$e->getMessage()} Run the action Refresh maps (shpd-ds import-maps-refresh {$code})."];
         }
 
-        return [true, sprintf(
-            'Maps refreshed: %d map(s), %d new, %d updated and %d vanished entries.',
-            count($result->maps),
-            $result->created(),
-            $result->updated(),
-            $result->vanished(),
-        )];
+        return [true, implode(' ', [
+            sprintf(
+                'Maps refreshed: %d map(s), %d new, %d updated and %d vanished entries.',
+                count($result->maps),
+                $result->created(),
+                $result->updated(),
+                $result->vanished(),
+            ),
+            // Mapy pro oblast mimo plán zdroje dat (D125).
+            ...$result->skippedLines(null),
+        ])];
     }
 
     /**

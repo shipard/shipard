@@ -24,6 +24,12 @@ use Shipard\Module\Imports\Core\Connector\MapDefinition;
 final readonly class ConversionPlan
 {
     public const CFG_ITEM = 'imports.core.conversionPlan';
+    /**
+     * Kroky, které do plánu přidávají moduly (`importPlanSteps`, #185 D125).
+     * Shodné s `ConfigCompiler::IMPORT_PLAN_STEPS_ITEM` — jádro je skládá
+     * z aktivních modulů zdroje dat.
+     */
+    public const PLAN_STEPS_ITEM = 'core.imports.planSteps';
     /** Krok úvodního nastavení — hotový až se zvoleným prvním převáděným rokem. */
     public const STEP_SETUP = 'setup';
     /** Soubor plánu v doplňku — záloha bez zkompilované konfigurace. */
@@ -58,67 +64,102 @@ final readonly class ConversionPlan
             if (!is_array($raw)) {
                 throw new \InvalidArgumentException('Conversion plan: a step must be an object');
             }
-            $stepId = self::identifier($raw['id'] ?? null, 'step');
-            $areas = [];
-            foreach (is_array($raw['areas'] ?? null) ? $raw['areas'] : [] as $area) {
-                if (!is_array($area)) {
-                    throw new \InvalidArgumentException("Conversion plan: an area of the step '{$stepId}' must be an object");
-                }
-                $areaId = self::identifier($area['id'] ?? null, 'area');
-                $kind = $area['kind'] ?? PlanArea::KIND_TABLE;
-                if (!is_string($kind) || !in_array($kind, PlanArea::KINDS, true)) {
-                    throw new \InvalidArgumentException("Conversion plan: area '{$areaId}' has an unknown kind");
-                }
-                $table = $area['table'] ?? null;
-                $table = is_string($table) && $table !== '' ? $table : null;
-                if ($kind !== PlanArea::KIND_SETTINGS && $table === null) {
-                    throw new \InvalidArgumentException("Conversion plan: area '{$areaId}' has no table");
-                }
-                $areas[] = new PlanArea(
-                    id: $areaId,
-                    name: self::name($area['name'] ?? null, $areaId),
-                    table: $table,
-                    step: $stepId,
-                    optional: ($area['optional'] ?? false) === true,
-                    requiresModules: self::strings($area['requiresModules'] ?? []),
-                    children: self::children($area['children'] ?? [], $areaId),
-                    decisions: self::decisions($area['decisions'] ?? null, $areaId),
-                    kind: $kind,
-                    parameters: self::parameters($area['parameters'] ?? [], $areaId),
-                    standard: self::fill($area['standard'] ?? null, $areaId),
-                    ensure: self::fills($area['ensure'] ?? [], $areaId),
-                    fromSource: ($area['fromSource'] ?? true) !== false,
-                    modeParameters: self::modeParameters($area['modeParameters'] ?? [], $areaId),
-                    preview: PlanPreview::fromArray($area['preview'] ?? null, $areaId),
-                    references: self::references($area['references'] ?? [], $areaId),
-                    format: self::format($area['format'] ?? null, $areaId),
-                    skipWhenNotConverted: self::references($area['skipWhenNotConverted'] ?? [], $areaId, 'skipWhenNotConverted'),
-                    treeColumn: self::treeColumn($area['treeColumn'] ?? null, $areaId),
+            $module = is_string($raw['module'] ?? null) && $raw['module'] !== '' ? $raw['module'] : null;
+            try {
+                $steps[] = self::stepFromArray($raw, $module);
+            } catch (\InvalidArgumentException $e) {
+                // Chyba tvaru kroku z modulu jmenuje modul (D125).
+                throw $module === null ? $e : new \InvalidArgumentException(
+                    $e->getMessage() . " (a step of the module '{$module}')",
+                    0,
+                    $e,
                 );
             }
-            $steps[] = new PlanStep(
-                id: $stepId,
-                name: self::name($raw['name'] ?? null, $stepId),
-                order: (int) ($raw['order'] ?? 0),
-                requires: self::strings($raw['requires'] ?? []),
-                areas: $areas,
-            );
         }
         return new self($steps);
     }
 
     /**
-     * Plán ze zkompilované konfigurace. Bez ní (zdroj dat před `ds-upgrade`,
-     * příkaz bez konfigurace) se čte soubor doplňku s anglickými názvy —
-     * plán deklaruje převodník sám, takže je k dispozici vždy.
+     * @param array<mixed> $raw krok, jak ho nese konfigurace
+     * @throws \InvalidArgumentException
+     */
+    private static function stepFromArray(array $raw, ?string $module): PlanStep
+    {
+        $stepId = self::identifier($raw['id'] ?? null, 'step');
+        $areas = [];
+        foreach (is_array($raw['areas'] ?? null) ? $raw['areas'] : [] as $area) {
+            if (!is_array($area)) {
+                throw new \InvalidArgumentException("Conversion plan: an area of the step '{$stepId}' must be an object");
+            }
+            $areaId = self::identifier($area['id'] ?? null, 'area');
+            $kind = $area['kind'] ?? PlanArea::KIND_TABLE;
+            if (!is_string($kind) || !in_array($kind, PlanArea::KINDS, true)) {
+                throw new \InvalidArgumentException("Conversion plan: area '{$areaId}' has an unknown kind");
+            }
+            $table = $area['table'] ?? null;
+            $table = is_string($table) && $table !== '' ? $table : null;
+            if ($kind !== PlanArea::KIND_SETTINGS && $table === null) {
+                throw new \InvalidArgumentException("Conversion plan: area '{$areaId}' has no table");
+            }
+            $areas[] = new PlanArea(
+                id: $areaId,
+                name: self::name($area['name'] ?? null, $areaId),
+                table: $table,
+                step: $stepId,
+                optional: ($area['optional'] ?? false) === true,
+                requiresModules: self::strings($area['requiresModules'] ?? []),
+                children: self::children($area['children'] ?? [], $areaId),
+                decisions: self::decisions($area['decisions'] ?? null, $areaId),
+                kind: $kind,
+                parameters: self::parameters($area['parameters'] ?? [], $areaId),
+                standard: self::fill($area['standard'] ?? null, $areaId),
+                ensure: self::fills($area['ensure'] ?? [], $areaId),
+                fromSource: ($area['fromSource'] ?? true) !== false,
+                modeParameters: self::modeParameters($area['modeParameters'] ?? [], $areaId),
+                preview: PlanPreview::fromArray($area['preview'] ?? null, $areaId),
+                references: self::references($area['references'] ?? [], $areaId),
+                format: self::format($area['format'] ?? null, $areaId),
+                skipWhenNotConverted: self::references($area['skipWhenNotConverted'] ?? [], $areaId, 'skipWhenNotConverted'),
+                treeColumn: self::treeColumn($area['treeColumn'] ?? null, $areaId),
+            );
+        }
+        return new PlanStep(
+            id: $stepId,
+            name: self::name($raw['name'] ?? null, $stepId),
+            order: (int) ($raw['order'] ?? 0),
+            requires: self::strings($raw['requires'] ?? []),
+            areas: $areas,
+            module: $module,
+        );
+    }
+
+    /**
+     * Plán ze zkompilované konfigurace: kroky převodníku a za nimi kroky,
+     * které přidaly aktivní moduly zdroje dat (`importPlanSteps`, D125) —
+     * pravidla platí nad složeným plánem. Bez konfigurace (zdroj dat před
+     * `ds-upgrade`, test) se čte soubor doplňku s anglickými názvy; kroky
+     * modulů taková záloha nemá, proto ji produkční cesty nepoužívají.
      *
+     * @throws \InvalidArgumentException krok nebo oblast nemá platný tvar
      * @throws \LogicException plán porušuje pravidla mezi kroky a oblastmi
      */
     public static function fromConfig(?ConfigRuntime $config): self
     {
         $data = $config?->cfgItem(self::CFG_ITEM)
             ?? ConfigLocalizer::localize(JsoncParser::parseFile(self::FILE), 'en');
-        $plan = self::fromArray($data);
+        $steps = [];
+        foreach (is_array($data) && is_array($data['steps'] ?? null) ? $data['steps'] : [] as $step) {
+            // Vlastní krok převodníku modul nenese, ani kdyby ho soubor psal.
+            if (is_array($step)) {
+                unset($step['module']);
+            }
+            $steps[] = $step;
+        }
+        $added = $config?->cfgItem(self::PLAN_STEPS_ITEM);
+        foreach (is_array($added) ? $added : [] as $step) {
+            $steps[] = $step;
+        }
+        $plan = self::fromArray(['steps' => $steps]);
         $violations = ConversionPlanRules::structure($plan);
         if ($violations !== []) {
             throw new \LogicException(implode('; ', $violations));
@@ -268,7 +309,7 @@ final readonly class ConversionPlan
                 static fn (PlanArea $area): bool => array_diff($area->requiresModules, $activeModules) === [],
             ));
             if ($areas !== []) {
-                $kept[$step->id] = new PlanStep($step->id, $step->name, $step->order, $step->requires, $areas);
+                $kept[$step->id] = new PlanStep($step->id, $step->name, $step->order, $step->requires, $areas, $step->module);
                 foreach ($areas as $area) {
                     $keptAreas[$area->id] = true;
                 }
@@ -281,7 +322,7 @@ final readonly class ConversionPlan
                 $references = array_values(array_filter($area->references, static fn (string $id): bool => isset($keptAreas[$id])));
                 return $references === $area->references ? $area : $area->withReferences($references);
             }, $step->areas);
-            $steps[] = new PlanStep($step->id, $step->name, $step->order, $requires, $areas);
+            $steps[] = new PlanStep($step->id, $step->name, $step->order, $requires, $areas, $step->module);
         }
         return new self($steps);
     }

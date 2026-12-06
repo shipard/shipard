@@ -23,6 +23,7 @@ use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Connector\ImportPeriod;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
 use Shipard\Module\Imports\Core\Connector\MapDefinitionRules;
+use Shipard\Module\Imports\Core\Connector\PlanScope;
 use Shipard\Module\Imports\Core\Connector\SourceChildrenRules;
 use Shipard\Module\Imports\Core\Connector\SourceReferenceRules;
 use Shipard\Module\Imports\Core\Connector\SourceValue;
@@ -70,21 +71,23 @@ final class MapRefresher
     private readonly RawRegistry $registry;
     private readonly MapStore $store;
     private readonly AreaStore $areas;
-    private readonly ConversionPlan $plan;
 
+    /**
+     * @param ConversionPlan $plan plán převodu, jak ho vidí zdroj dat — ze
+     *        zkompilované konfigurace ({@see ConversionPlan::forDataSource()}),
+     *        jinak v něm chybí kroky modulů a jejich mapy by obnova
+     *        přeskočila (D125)
+     */
     public function __construct(
         private readonly DataSourceConnection $db,
         private readonly DataSourceConfig $dsConfig,
         private readonly ImportConnectors $connectors,
         private readonly TargetTables $targets,
-        ?ConversionPlan $plan = null,
+        private readonly ConversionPlan $plan,
     ) {
         $this->registry = new RawRegistry($db);
         $this->store = new MapStore($db);
         $this->areas = new AreaStore($db);
-        // Pravidlům map stačí id a tabulky oblastí — bez předaného plánu
-        // se čte plán zdroje dat s anglickými názvy.
-        $this->plan = $plan ?? ConversionPlan::forDataSource(null, $dsConfig);
     }
 
     /**
@@ -136,22 +139,39 @@ final class MapRefresher
                 throw new \LogicException(implode('; ', $violations));
             }
 
-            $definitions = $connector->maps();
             // Odkazy v hodnotách se hlídají proti všem mapám konektoru —
             // i při obnově jedné mapy.
             $allMaps = [];
-            foreach ($definitions as $definition) {
+            foreach ($connector->maps() as $definition) {
                 $allMaps[$definition->id] = $definition;
             }
+            // Mapu pro oblast, kterou plán zdroje dat nemá, obnova přeskočí
+            // dřív, než cokoli čte nebo zapíše (D125): nezakládá její řádek,
+            // neporovnává její klíče a uložené položky nemění.
+            $definitions = PlanScope::maps($connector, $this->plan);
+            $skipped = PlanScope::skippedMaps($connector, $this->plan);
             usort($definitions, static fn (MapDefinition $a, MapDefinition $b): int => [$a->order, $a->id] <=> [$b->order, $b->id]);
             if ($onlyMap !== null) {
-                $definitions = array_values(array_filter($definitions, static fn (MapDefinition $map): bool => $map->id === $onlyMap));
-                if ($definitions === []) {
+                if (!isset($allMaps[$onlyMap])) {
                     throw new \InvalidArgumentException("Connector '{$kind}' has no map '{$onlyMap}'.");
                 }
+                $definitions = array_values(array_filter($definitions, static fn (MapDefinition $map): bool => $map->id === $onlyMap));
+                $skipped = array_values(array_filter($skipped, static fn (array $map): bool => $map['map'] === $onlyMap));
             }
 
             $period = ImportPeriod::ofSource($source, $reader->snapshotAt());
+            if ($definitions === [] && $onlyMap !== null) {
+                // Jediná žádaná mapa je mimo plán — není co obnovit.
+                return new RefreshResult(
+                    source: $code->code(),
+                    snapshotId: $reader->snapshotId(),
+                    periodFrom: $period->from,
+                    periodTo: $period->to,
+                    maps: [],
+                    seconds: microtime(true) - $started,
+                    skipped: $skipped,
+                );
+            }
             // Návrh způsobu oblastí (D82) patří jen k celé obnově; pravidla
             // se hlídají dřív, než se cokoli zapíše.
             $modeProposals = $onlyMap === null ? $this->areaModeProposals($kind, $connector, $reader, $period) : null;
@@ -177,7 +197,12 @@ final class MapRefresher
             }
 
             if ($modeProposals !== null) {
-                $this->areas->setModeProposals($modeProposals);
+                // Jen oblasti plánu zdroje dat — řádek oblasti vypnutého
+                // modulu si návrh nechává, jak byl.
+                $this->areas->setModeProposals(
+                    $modeProposals,
+                    array_map(static fn (PlanArea $area): string => $area->id, $this->plan->areas()),
+                );
             }
 
             return new RefreshResult(
@@ -188,6 +213,7 @@ final class MapRefresher
                 maps: $maps,
                 seconds: microtime(true) - $started,
                 areaModeProposals: $modeProposals === null ? null : count($modeProposals),
+                skipped: $skipped,
             );
         } finally {
             $reader->disconnect();
@@ -212,7 +238,8 @@ final class MapRefresher
         if ($violations !== []) {
             throw new \LogicException(implode('; ', $violations));
         }
-        return $proposals;
+        // Návrh pro oblast mimo plán zdroje dat se zahodí (D125).
+        return PlanScope::modeProposals($proposals, $this->plan);
     }
 
     /**

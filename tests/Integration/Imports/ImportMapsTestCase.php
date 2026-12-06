@@ -359,9 +359,15 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
         return new TargetTables($this->db, $this->tables);
     }
 
-    protected function refresher(?ImportConnectors $connectors = null): MapRefresher
+    protected function refresher(?ImportConnectors $connectors = null, ?ConversionPlan $plan = null): MapRefresher
     {
-        return new MapRefresher($this->db, $this->dsConfig, $connectors ?? $this->connectors(), $this->targets());
+        return new MapRefresher(
+            $this->db,
+            $this->dsConfig,
+            $connectors ?? $this->connectors(),
+            $this->targets(),
+            $plan ?? ConversionPlan::forDataSource(null, $this->dsConfig),
+        );
     }
 
     /** Způsoby oblastí nad celým plánem doplňku a konektorem testu. */

@@ -31,16 +31,14 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotUnavailable;
  */
 final class SourceSetup
 {
-    private readonly ConversionPlan $plan;
-
+    /** @param ConversionPlan $plan plán převodu, jak ho vidí zdroj dat ({@see MapRefresher}) */
     public function __construct(
         private readonly DataSourceConnection $db,
         private readonly DataSourceConfig $dsConfig,
         private readonly ImportConnectors $connectors,
         private readonly TargetTables $targets,
-        ?ConversionPlan $plan = null,
+        private readonly ConversionPlan $plan,
     ) {
-        $this->plan = $plan ?? ConversionPlan::forDataSource(null, $dsConfig);
     }
 
     /**

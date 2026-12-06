@@ -11,6 +11,7 @@ use Shipard\Core\Module\ModuleClassLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Process\CapturedProcess;
 use Shipard\Core\Server\MainConfigFile;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Command\RawFetchCommand;
 use Shipard\Module\Imports\Core\Connector\ImportConnector;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
@@ -73,6 +74,7 @@ class RawFetchCommandTest extends RawGatewayTestCase
             $this->dsConfig,
             new ImportConnectors([TestSystemConnector::KIND => $connector ?? new GatewaySourceConnector()]),
             new TargetTables($this->db, $this->tables),
+            ConversionPlan::forDataSource(null, $this->dsConfig),
         );
         $command = new class ($this->sandbox, $this->db, $this->admin, $transport ?? $this->transport(), $importer, $loaderFailure, $refresher, $offering ?? new TestSystemConnector()) extends RawFetchCommand {
             public function __construct(

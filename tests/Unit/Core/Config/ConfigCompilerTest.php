@@ -690,6 +690,106 @@ class ConfigCompilerTest extends TestCase
         );
     }
 
+    // ── importPlanSteps (#185 D125) ─────────────────────────────────────────
+
+    public function testImportPlanStepsOfAllModulesCompileIntoOneLocalizedList(): void
+    {
+        $this->stubModuleDir('core.system');
+        $this->stubModuleDir('custacme.contracts');
+        $this->stubModuleDir('custacme.fleet');
+        $area = ['id' => 'contractKinds', 'name' => 'Contract kinds', 'name:cs' => 'Druhy smluv', 'table' => 'x_y_kinds'];
+        ConfigCompiler::compile(
+            [
+                ModuleDefinition::fromArray(['id' => 'core.system', 'name' => 'System']),
+                ModuleDefinition::fromArray(['id' => 'custacme.contracts', 'name' => 'Contracts', 'importPlanSteps' => [
+                    ['id' => 'contracts', 'order' => 80, 'name' => 'Contracts', 'name:cs' => 'Smlouvy', 'requires' => ['docsPrep'], 'areas' => [$area]],
+                ]]),
+                ModuleDefinition::fromArray(['id' => 'custacme.fleet', 'name' => 'Fleet', 'importPlanSteps' => [
+                    ['id' => 'fleet', 'name' => 'Fleet', 'areas' => []],
+                ]]),
+            ],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['cs', 'en'],
+            $this->tmpDir . '/output',
+        );
+
+        $cs = $this->compiledItems('cs')[ConfigCompiler::IMPORT_PLAN_STEPS_ITEM];
+        $en = $this->compiledItems('en')[ConfigCompiler::IMPORT_PLAN_STEPS_ITEM];
+
+        // Seznam v pořadí modulů, krok nese modul, ze kterého přišel.
+        $this->assertSame(['contracts', 'fleet'], array_column($cs, 'id'));
+        $this->assertSame(['custacme.contracts', 'custacme.fleet'], array_column($cs, 'module'));
+        // Názvy kroku i oblastí lokalizuje kompilace jako každý cfgItem.
+        $this->assertSame('Smlouvy', $cs[0]['name']);
+        $this->assertSame('Contracts', $en[0]['name']);
+        $this->assertSame('Druhy smluv', $cs[0]['areas'][0]['name']);
+        $this->assertSame('Contract kinds', $en[0]['areas'][0]['name']);
+        $this->assertArrayNotHasKey('name:cs', $cs[0]);
+        $this->assertSame(['docsPrep'], $cs[0]['requires']);
+        $this->assertSame(80, $cs[0]['order']);
+    }
+
+    public function testNoImportPlanStepsCompileToEmptyItem(): void
+    {
+        $this->stubModuleDir('core.system');
+        ConfigCompiler::compile(
+            [ModuleDefinition::fromArray(['id' => 'core.system', 'name' => 'System'])],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['en'],
+            $this->tmpDir . '/output',
+        );
+        $this->assertSame([], $this->compiledItems('en')[ConfigCompiler::IMPORT_PLAN_STEPS_ITEM]);
+    }
+
+    public function testModuleKeyOfAStepCannotBeForged(): void
+    {
+        $this->stubModuleDir('custacme.contracts');
+        ConfigCompiler::compile(
+            [ModuleDefinition::fromArray(['id' => 'custacme.contracts', 'name' => 'Contracts', 'importPlanSteps' => [
+                ['id' => 'contracts', 'name' => 'Contracts', 'module' => 'core.system', 'areas' => []],
+            ]])],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['en'],
+            $this->tmpDir . '/output',
+        );
+        $this->assertSame('custacme.contracts', $this->compiledItems('en')[ConfigCompiler::IMPORT_PLAN_STEPS_ITEM][0]['module']);
+    }
+
+    public function testDuplicateImportPlanStepAcrossModulesIsAnError(): void
+    {
+        $this->stubModuleDir('custacme.contracts');
+        $this->stubModuleDir('custacme.other');
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage("Import plan step 'contracts' is declared by more than one module ('custacme.contracts' and 'custacme.other')");
+        ConfigCompiler::compile(
+            [
+                ModuleDefinition::fromArray(['id' => 'custacme.contracts', 'name' => 'Contracts', 'importPlanSteps' => [['id' => 'contracts', 'areas' => []]]]),
+                ModuleDefinition::fromArray(['id' => 'custacme.other', 'name' => 'Other', 'importPlanSteps' => [['id' => 'contracts', 'areas' => []]]]),
+            ],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['en'],
+            $this->tmpDir . '/output',
+        );
+    }
+
+    public function testImportPlanStepsCfgItemIsReserved(): void
+    {
+        $modulePath = $this->tmpDir . '/modules/custacme/legacy';
+        $this->writeConfigFile($modulePath, 'config/steps.jsonc', [['id' => 'x', 'areas' => []]]);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage("cfgItem 'core.imports.planSteps' is reserved for importPlanSteps");
+
+        ConfigCompiler::compile(
+            [$this->makeModule('custacme.legacy', [
+                ['id' => ConfigCompiler::IMPORT_PLAN_STEPS_ITEM, 'file' => 'config/steps.jsonc'],
+            ])],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['en'],
+            $this->tmpDir . '/output',
+        );
+    }
+
     // ── overviewBlocks (#120 D2) ────────────────────────────────────────────
 
     public function testOverviewBlocksOfAllModulesCompileIntoOneSortedCfgItem(): void

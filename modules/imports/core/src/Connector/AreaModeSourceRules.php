@@ -41,10 +41,12 @@ final class AreaModeSourceRules
                 $violations[] = "Import connector '{$kind}': areaModeProposals() must return AreaModeProposal objects";
                 continue;
             }
+            // Návrh pro oblast mimo plán zdroje dat obnova zahodí ({@see PlanScope}, D125).
             $area = $plan->area($proposal->area);
             if ($area === null) {
-                $violations[] = "Import connector '{$kind}': proposed mode of the area '{$proposal->area}', which the conversion plan does not have";
-            } elseif (!$area->optional) {
+                continue;
+            }
+            if (!$area->optional) {
                 $violations[] = "Import connector '{$kind}': proposed mode of the area '{$proposal->area}', which is not optional";
             }
             if (isset($seen[$proposal->area])) {

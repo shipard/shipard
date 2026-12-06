@@ -6,8 +6,12 @@
     // konektoru (`MapDefinition::$area`). Nad jednou tabulkou smí být víc
     // oblastí (D79): oblast páruje jen řádky s původem z vlastní mapy.
     //
-    // Plán deklaruje jádro převodníku, moduly kroky nepřidávají. Plán
-    // obsahuje jen oblasti, které už něco umějí; další přibývají s etapami.
+    // Tohle je plán převodníku. Další **kroky** přidávají moduly polem
+    // `importPlanSteps` ve svém `module.jsonc` (cfgItem
+    // `core.imports.planSteps`, #185 D125) — krok má stejný tvar jako tady,
+    // `ConversionPlan::fromConfig()` ho připojí a pravidla běží nad složeným
+    // plánem. Oblast do cizího kroku modul nepřidává. Plán obsahuje jen
+    // oblasti, které už něco umějí; další přibývají s etapami.
     //
     // Oblast:
     //   `kind`            `table` (výchozí) = cílová tabulka a mapa;

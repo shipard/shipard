@@ -129,7 +129,7 @@ class SetupAction extends ImportActionBase
             ));
         }
 
-        return RecordActionResult::success(self::text(
+        $message = self::text(
             $context,
             'setup.done',
             'The conversion starts with {year}. Maps refreshed: {maps}. Entries new {created}, updated {updated}, missing in the snapshot {vanished}.',
@@ -140,7 +140,9 @@ class SetupAction extends ImportActionBase
                 'updated' => $result->updated(),
                 'vanished' => $result->vanished(),
             ],
-        ));
+        );
+        // Mapy pro oblast mimo plán zdroje dat (D125) — věta na mapu.
+        return RecordActionResult::success(implode(' ', [$message, ...$result->skippedLines($context->config)]));
     }
 
     /** @param array<string, mixed> $record */

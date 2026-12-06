@@ -53,7 +53,7 @@ class PlanStatusTest extends ImportMapsTestCase
             $this->connectors(),
             $this->reader(),
             $source,
-            ConversionStatus::load($this->db, $this->connectors(), $source),
+            ConversionStatus::load($this->db, $this->connectors(), $source, ConversionPlan::fromConfig(null)),
         );
     }
 

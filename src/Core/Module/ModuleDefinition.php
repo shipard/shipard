@@ -70,6 +70,8 @@ class ModuleDefinition
         public readonly array $importConnectors = [],
         /** @var list<array{id: string, class: class-string}> druhy přenosu snímku do surové vrstvy (#185 D50) */
         public readonly array $importTransports = [],
+        /** @var list<array<string, mixed>> kroky plánu převodu dat z modulu (#185 D125) — celé objekty kroků */
+        public readonly array $importPlanSteps = [],
         public readonly array $aiFunctions = [],
         public readonly array $overviewBlocks = [],
         /** @var list<array{id: string, order: int, class: string}> poskytovatelé položek stavového řádku (#128 D6) */
@@ -744,6 +746,46 @@ class ModuleDefinition
             $importTransports = array_values($importTransports);
         }
 
+        // importPlanSteps — kroky plánu převodu dat, které modul přidává
+        // (#185 D125). Jádro hlídá jen obálku: seznam objektů, `id`
+        // identifikátor, `areas` pole. Význam polí kroku a jeho oblastí zná
+        // doplněk importu; ConfigCompiler kroky složí do cfgItem
+        // core.imports.planSteps. Krok se drží celý, včetně jazykových
+        // variant názvů.
+        $importPlanSteps = [];
+        if (array_key_exists('importPlanSteps', $data)) {
+            if (!is_array($data['importPlanSteps']) || !array_is_list($data['importPlanSteps'])) {
+                throw new \InvalidArgumentException(
+                    "Module '{$data['id']}': importPlanSteps must be a JSON array",
+                );
+            }
+            foreach ($data['importPlanSteps'] as $idx => $step) {
+                if (!is_array($step) || ($step !== [] && array_is_list($step))) {
+                    throw new \InvalidArgumentException(
+                        "Module '{$data['id']}': importPlanSteps[{$idx}] must be an object",
+                    );
+                }
+                $stepId = $step['id'] ?? null;
+                if (!is_string($stepId) || !preg_match('/^[a-z][a-zA-Z0-9]*$/', $stepId)) {
+                    throw new \InvalidArgumentException(
+                        "Module '{$data['id']}': importPlanSteps[{$idx}].id must be an identifier",
+                    );
+                }
+                if (!isset($step['areas']) || !is_array($step['areas']) || !array_is_list($step['areas'])) {
+                    throw new \InvalidArgumentException(
+                        "Module '{$data['id']}': importPlanSteps[{$idx}].areas must be a JSON array",
+                    );
+                }
+                if (isset($importPlanSteps[$stepId])) {
+                    throw new \InvalidArgumentException(
+                        "Module '{$data['id']}': importPlanSteps has duplicate id '{$stepId}'",
+                    );
+                }
+                $importPlanSteps[$stepId] = $step;
+            }
+            $importPlanSteps = array_values($importPlanSteps);
+        }
+
         // overviewBlocks — bloky Přehledu firmy (#120 D2): {id, section, order,
         // class}. ConfigCompiler je složí do cfgItem core.overview.blocks
         // (sekce z core.overview.sections), instance staví
@@ -1122,6 +1164,7 @@ class ModuleDefinition
             periodicInvoicingSources: $periodicInvoicingSources,
             importConnectors: $importConnectors,
             importTransports: $importTransports,
+            importPlanSteps: $importPlanSteps,
             aiFunctions: $aiFunctions,
             overviewBlocks: $overviewBlocks,
             statusItems: $statusItems,

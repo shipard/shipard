@@ -8,6 +8,7 @@ use Shipard\Cli\TailOutput;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Server\FileOwnership;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Jobs\JobRun;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
@@ -123,7 +124,14 @@ class RawFetchCommand extends RawCommand
     protected function createMapRefresher(DataSourceConfig $config): MapRefresher
     {
         $db = $this->connection($config);
-        return new MapRefresher($db, $config, $this->connectors($config), TargetTables::forDataSource($db, $config));
+        return new MapRefresher(
+            $db,
+            $config,
+            $this->connectors($config),
+            TargetTables::forDataSource($db, $config),
+            // Plán ze zkompilované konfigurace — nese i kroky modulů (D125).
+            ConversionPlan::forDataSource($this->runtime($config), $config),
+        );
     }
 
     /**
@@ -290,6 +298,9 @@ class RawFetchCommand extends RawCommand
                 $result->maps->updated(),
                 $result->maps->vanished(),
             ));
+            foreach ($result->maps->skippedLines(null) as $line) {
+                $output->writeln($line, OutputInterface::OUTPUT_RAW);
+            }
         } elseif ($result->mapsNote !== null) {
             $output->writeln('');
             $output->writeln($result->mapsNote, OutputInterface::OUTPUT_RAW);

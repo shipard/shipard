@@ -115,7 +115,7 @@ abstract class ImportsViewerBase extends TableViewer
             $this->connectors(),
             new AreaDiffReader($this->db, $this->tables, $this->config),
             $source,
-            $status ?? ConversionStatus::load($this->db, $this->connectors(), $source),
+            $status ?? ConversionStatus::load($this->db, $this->connectors(), $source, $this->plan()),
             $this->settingsReader(),
             new StandardReader($this->db, $this->dsConfig, $this->standardFills()),
             $this->dsConfig === null ? null : new RecordsReader($this->db, $this->dsConfig, $this->connectors()),

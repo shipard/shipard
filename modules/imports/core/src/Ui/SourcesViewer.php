@@ -184,6 +184,7 @@ class SourcesViewer extends ImportsViewerBase
             $this->db,
             $this->connectors(),
             $record,
+            $this->plan(),
             $jobs->available() ? $jobs : null,
         );
     }

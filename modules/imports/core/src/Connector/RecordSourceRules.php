@@ -54,10 +54,12 @@ final class RecordSourceRules
                 $violations[] = "Import connector '{$kind}': records of the area '{$definition->area}' are defined twice";
             }
             $seen[$definition->area] = true;
+            // Oblast mimo plán zdroje dat se přeskočí ({@see PlanScope}, D125).
             $area = $plan->area($definition->area);
             if ($area === null) {
-                $violations[] = "Import connector '{$kind}': records of the area '{$definition->area}', which the conversion plan does not have";
-            } elseif (!$area->isRecords()) {
+                continue;
+            }
+            if (!$area->isRecords()) {
                 $violations[] = "Import connector '{$kind}': records of the area '{$definition->area}', which is not a records area";
             } elseif ($area->format !== $definition->format) {
                 $violations[] = "Import connector '{$kind}': records of the area '{$definition->area}' have the format '{$definition->format}', but the plan expects '{$area->format}'";

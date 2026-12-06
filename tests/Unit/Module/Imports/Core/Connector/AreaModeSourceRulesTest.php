@@ -72,13 +72,13 @@ class AreaModeSourceRulesTest extends TestCase
         $this->assertSame(
             [
                 "Import connector 'testSystem': areaModeProposals() must return AreaModeProposal objects",
-                "Import connector 'testSystem': proposed mode of the area 'projects', which the conversion plan does not have",
                 "Import connector 'testSystem': proposed mode of the area 'fiscalYears', which is not optional",
                 "Import connector 'testSystem': mode of the area 'costCenters' is proposed twice",
                 "Import connector 'testSystem': proposed mode of the area 'costCenters' has no reason",
             ],
             AreaModeSourceRules::violations('testSystem', [
                 ['area' => 'costCenters', 'mode' => 'skip'],
+                // Oblast mimo plán zdroje dat není porušení — návrh se zahodí (D125).
                 new AreaModeProposal('projects', AreaMode::Skip, 'Projekty se nepoužívají.'),
                 new AreaModeProposal('fiscalYears', AreaMode::Source, 'Roky jsou potřeba vždy.'),
                 new AreaModeProposal('costCenters', AreaMode::Skip, 'Bez dokladů.'),

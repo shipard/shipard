@@ -174,7 +174,7 @@ class AreaLocksTest extends ImportMapsTestCase
             $this->connectors(),
             new AreaDiffReader($this->db, $this->tables, $this->config),
             $source,
-            ConversionStatus::load($this->db, $this->connectors(), $source),
+            ConversionStatus::load($this->db, $this->connectors(), $source, $this->plan()),
         );
     }
 
@@ -484,7 +484,7 @@ class AreaLocksTest extends ImportMapsTestCase
         $source = $this->sourceRow($this->code);
         $this->assertSame(
             NextStep::RestartForMode,
-            ConversionStatus::load($this->db, $this->connectors(), $source)->nextStep($status->focus()),
+            ConversionStatus::load($this->db, $this->connectors(), $source, $this->plan())->nextStep($status->focus()),
         );
 
         // Výchozí Shipardu teď stejně — řádky už nepatří schválenému „založit“;
