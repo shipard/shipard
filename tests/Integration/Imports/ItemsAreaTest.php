@@ -70,7 +70,7 @@ class ItemsAreaTest extends ImportMapsTestCase
                 $this->markTestSkipped("Zdroj dat nemá tabulku {$table}.");
             }
         }
-        $this->config = ConfigRuntime::load($this->realDsPath, 'cs');
+        $this->config = $this->connectorConfig();
         $this->documents = DocumentLoader::load($this->dsConfig, new ModulePathResolver([dirname(__DIR__, 3) . '/modules']));
     }
 
@@ -181,7 +181,7 @@ class ItemsAreaTest extends ImportMapsTestCase
 
     private function approveProposals(string $mapId): void
     {
-        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config);
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config, null, $this->connectors());
         $map = $this->map($mapId);
         foreach ($this->entries($mapId) as $entry) {
             if ((string) $entry['state'] === 'proposed') {

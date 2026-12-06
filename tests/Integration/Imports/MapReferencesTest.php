@@ -46,7 +46,7 @@ class MapReferencesTest extends ImportMapsTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->config = ConfigRuntime::load($this->realDsPath, 'cs');
+        $this->config = $this->connectorConfig();
         $this->documents = DocumentLoader::load($this->dsConfig, new ModulePathResolver([dirname(__DIR__, 3) . '/modules']));
     }
 
@@ -84,7 +84,7 @@ class MapReferencesTest extends ImportMapsTestCase
         $modes->change(self::BA, AreaMode::Source, self::USER);
         $this->refresher()->refresh($this->code);
 
-        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config);
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config, null, $this->connectors());
         $map = $this->map(self::ACC);
         foreach ($this->entries(self::ACC) as $entry) {
             if ((string) $entry['state'] === 'proposed') {

@@ -202,6 +202,20 @@
             "system": true
         },
         {
+            // Vstupy založení (#185 D127) — hodnoty sloupců cílové tabulky,
+            // které zdroj nenese a u „založit“ je doplnil člověk: objekt
+            // sloupec → hodnota (enum klíčem cfgItem, odkaz `"@klíč"`).
+            // Je to rozhodnutí — obnova map sloupec nemění, reset položky
+            // a jiná akce než „založit“ ho mažou.
+            "id": "create_inputs",
+            "name": "Inputs for the new record",
+            "name:cs": "Vstupy pro založení",
+            "name:en": "Inputs for the new record",
+            "type": "json",
+            "nullable": true,
+            "system": true
+        },
+        {
             "id": "approved_by",
             "name": "Approved by",
             "name:cs": "Schválil",

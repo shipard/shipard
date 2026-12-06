@@ -230,6 +230,11 @@ class AreaStateTest extends TestCase
             [$entry(1, 'approved', 'skip'), false, false],
             [$entry(0, 'unmapped', null), false, false],
             [$entry(0, 'approved', 'create'), false, false],
+            // Schválené „založit“ bez povinného vstupu čeká i tam, kde se zakládá (D127).
+            [$entry(1, 'approved', 'create') + [PendingEntries::INPUT_MISSING => ['currency']], true, true],
+            [$entry(1, 'approved', 'create') + [PendingEntries::INPUT_MISSING => []], false, true],
+            [$entry(1, 'approved', 'map') + [PendingEntries::INPUT_MISSING => ['currency']], false, false],
+            [$entry(0, 'approved', 'create') + [PendingEntries::INPUT_MISSING => ['currency']], false, false],
         ] as [$row, $allowed, $refused]) {
             $this->assertSame([$allowed, $refused], [PendingEntries::isPending($row, true), PendingEntries::isPending($row, false)], json_encode($row));
         }

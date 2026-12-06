@@ -27,10 +27,12 @@ use Shipard\Module\Imports\Core\Areas\Standard\PlaceKindsFill;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
 use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Areas\UnresolvedReference;
+use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Ui\LineageDetailExtension;
+use Shipard\Module\Test\ImportConnector\TestSystemConnector;
 
 /**
  * Krok **Místa** (#185 D121–D123, tasks/import-places.md U2–U4): Druhy míst
@@ -101,6 +103,9 @@ class PlacesAreaTest extends ImportMapsTestCase
             $this->prefix . 'f' => ['name' => 'Podlaží testu', 'level' => 30, 'order' => 20],
             $this->prefix . 'r' => ['name' => 'Místnost testu', 'level' => 40, 'order' => 30],
         ];
+        // Konektor testu — dokument položky si z konfigurace bere definici mapy (D127).
+        $compiled['items'][ImportConnectors::CFG_ITEM] = [TestSystemConnector::KIND => ['class' => TestSystemConnector::class]]
+            + (array) ($compiled['items'][ImportConnectors::CFG_ITEM] ?? []);
         $this->configDir = sys_get_temp_dir() . '/shpd_places_' . $this->prefix;
         mkdir($this->configDir . '/config/configuration', 0755, true);
         file_put_contents($this->configDir . '/config/configuration/compiled.cs.json', (string) json_encode($compiled));
@@ -174,7 +179,7 @@ class PlacesAreaTest extends ImportMapsTestCase
 
     private function approveProposals(): void
     {
-        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config);
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config, null, $this->connectors());
         $map = $this->map(self::AREA);
         foreach ($this->entries(self::AREA) as $entry) {
             if ((string) $entry['state'] === 'proposed') {

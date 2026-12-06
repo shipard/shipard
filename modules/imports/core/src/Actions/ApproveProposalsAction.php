@@ -9,6 +9,8 @@ use Shipard\Core\RecordAction\RecordActionDescriptor;
 use Shipard\Core\RecordAction\RecordActionInput;
 use Shipard\Core\RecordAction\RecordActionResult;
 use Shipard\Module\Imports\Core\Maps\DecisionRefused;
+use Shipard\Module\Imports\Core\Maps\InputsMissing;
+use Shipard\Module\Imports\Core\Maps\SkippedInputs;
 use Shipard\Module\Imports\Core\Maps\EntryProposer;
 use Shipard\Module\Imports\Core\Maps\MapPolicy;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
@@ -79,30 +81,36 @@ abstract class ApproveProposalsAction extends ImportActionBase
         $decisions = $this->decisions($context);
         $approved = 0;
         $errors = [];
+        $skipped = new SkippedInputs();
         foreach ($this->groups($table, $record, $context) as ['map' => $map, 'entries' => $entries, 'prefix' => $prefix]) {
             foreach ($entries as $entry) {
                 try {
                     $decisions->approve($entry, $map, $context->userId);
                     $approved++;
+                } catch (InputsMissing $e) {
+                    // Položka bez povinného vstupu založení se přeskočí (D127).
+                    $skipped->add($decisions, $map, $e);
                 } catch (DecisionRefused $e) {
                     $errors[] = $prefix . $entry['source_key'] . ': ' . $e->getMessage();
                 }
             }
         }
 
+        $skippedText = $skipped->sentence($context->config);
         if ($errors === []) {
-            return RecordActionResult::success(self::text($context, 'bulk.done', 'Approved entries: {count}.', ['count' => $approved]));
+            $done = self::text($context, 'bulk.done', 'Approved entries: {count}.', ['count' => $approved]);
+            return $skippedText === '' ? RecordActionResult::success($done) : RecordActionResult::warning($done . ' ' . $skippedText);
         }
         $shown = array_slice($errors, 0, self::ERRORS_SHOWN);
         if (count($errors) > self::ERRORS_SHOWN) {
             $shown[] = '…';
         }
-        return RecordActionResult::warning(self::text(
+        return RecordActionResult::warning(rtrim(self::text(
             $context,
             'bulk.partial',
             'Approved entries: {count}, failed: {failed}. {errors}',
             ['count' => $approved, 'failed' => count($errors), 'errors' => implode(' | ', $shown)],
-        ));
+        ) . ' ' . $skippedText));
     }
 
     private static function onSource(string $table): bool

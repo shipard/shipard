@@ -24,6 +24,7 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardPlan;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardReader;
 use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Connector\MapDefinition;
 use Shipard\Module\Imports\Core\Maps\MapRefresher;
 use Shipard\Module\Imports\Core\Maps\TargetTables;
 use Shipard\Module\Imports\Core\Raw\RawSnapshotUnavailable;
@@ -249,7 +250,7 @@ final class AreaConverter
             default => null,
         };
         if ($dryRun) {
-            $diff = $map === null ? null : ($area->diff ?? $this->reader->read($map, $kind, $area->area));
+            $diff = $map === null ? null : ($area->diff ?? $this->reader->read($map, $kind, $area->area, $this->definitionOf($kind, $map)));
             $standard = $area->standard ?? $this->standardReader->read($area->area, $area->mode);
             return new AreaConvertResult(
                 $area->area,
@@ -271,7 +272,7 @@ final class AreaConverter
                 $rows = $this->fill($area->area, $area->mode, $area->area->ownFills($area->mode));
                 if ($map !== null) {
                     // Plán se čte znovu uvnitř transakce — rozhoduje stav v okamžiku zápisu.
-                    $diff = $this->reader->read($map, $kind, $area->area);
+                    $diff = $this->reader->read($map, $kind, $area->area, $this->definitionOf($kind, $map));
                     $findings = $this->apply($map, $kind, $diff, $area->area);
                     if ($findings !== []) {
                         $failed = new AreaConvertResult($area->area, counts: $diff->counts(), findings: [...$findings, ...$this->planFindings($diff, $area->area)], locked: $area->locked);
@@ -281,7 +282,7 @@ final class AreaConverter
                     if ($diff->operations() > 0) {
                         // Dokument cíle mohl hodnotu při uložení přepsat (normalizace) —
                         // pak by se stejný rozdíl hlásil při každém běhu.
-                        $findings = [...$findings, ...$this->unsettled($this->reader->read($map, $kind, $area->area))];
+                        $findings = [...$findings, ...$this->unsettled($this->reader->read($map, $kind, $area->area, $this->definitionOf($kind, $map)))];
                     }
                 }
                 // Plniče `ensure` až po zápisu podle mapy — účet, který přišel ze zdroje, se nedoplňuje.
@@ -767,9 +768,20 @@ final class AreaConverter
     }
 
     /**
-     * Nálezy plánu převodu slovy: konflikty, blokovaná založení, závislé
-     * řádky, které zdroj už nedodává, a odkazy, které nejdou vyřešit na
-     * záznam cíle. Převést je nevyřeší a oblast kvůli nim nevrací.
+     * Definice mapy od konektoru — kvůli vstupům založení (D127).
+     *
+     * @param array<string, mixed> $map řádek mapy
+     */
+    private function definitionOf(string $kind, array $map): ?MapDefinition
+    {
+        return $this->connectors->map($kind, (string) ($map['map_id'] ?? ''));
+    }
+
+    /**
+     * Nálezy plánu převodu slovy: konflikty (i chybějící vstup založení),
+     * blokovaná založení, závislé řádky, které zdroj už nedodává, a odkazy,
+     * které nejdou vyřešit na záznam cíle. Převést je nevyřeší a oblast
+     * kvůli nim nevrací.
      *
      * @return list<AreaConvertFinding>
      */
@@ -777,7 +789,7 @@ final class AreaConverter
     {
         $findings = [];
         foreach ($diff->items(AreaDiffGroup::Conflict) as $item) {
-            $findings[] = new AreaConvertFinding(AreaConvertFinding::CONFLICT, $item->sourceKey, $item->label, ConvertTelling::conflict($this->config, $item));
+            $findings[] = new AreaConvertFinding(AreaConvertFinding::CONFLICT, $item->sourceKey, $item->label, ConvertTelling::conflict($this->config, $item, $this->tables, (string) $area->table));
         }
         foreach ($diff->items(AreaDiffGroup::Blocked) as $item) {
             $findings[] = new AreaConvertFinding(AreaConvertFinding::BLOCKED, $item->sourceKey, $item->label, ConvertTelling::blocked($this->config, $item));

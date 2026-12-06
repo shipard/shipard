@@ -18,7 +18,6 @@ use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
 use Shipard\Module\Imports\Core\Areas\PlanArea;
 use Shipard\Module\Imports\Core\Areas\SetupFromSource;
-use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\SourceState;
 
@@ -122,8 +121,9 @@ class TakeSetupFromSourceAction extends PlanActionBase
                 $modes,
                 $this->converter($context),
                 new MapStore($context->db),
-                new EntryDecisions($context->db, $this->targets($context), $context->config, $this->plan($context)),
+                $this->decisions($context),
                 $this->plan($context),
+                $context->config,
             ))->apply($record, $context->userId);
         } catch (AreaRuleException $e) {
             throw RecordActionValidationException::form(AreaRuleTexts::ofException($context->config, $e));

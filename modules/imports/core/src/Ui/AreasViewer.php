@@ -708,7 +708,7 @@ class AreasViewer extends ImportsViewerBase
     {
         $child = ['table' => $this->tableName((string) $item->childTable), 'key' => (string) $item->childKey];
         return match ($item->group) {
-            AreaDiffGroup::Conflict => ConvertTelling::conflict($this->config, $item),
+            AreaDiffGroup::Conflict => ConvertTelling::conflict($this->config, $item, $this->tables, $areaTable),
             AreaDiffGroup::Blocked => (string) $item->reason,
             AreaDiffGroup::ChildCreate => $this->text('plan.childRow', '{table}: {key}', $child),
             AreaDiffGroup::ChildUpdate => $this->text('plan.childChanges', '{table}: {key} — changes: {columns}', $child + [

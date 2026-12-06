@@ -9,9 +9,12 @@ use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\RecordLineage;
 use Shipard\Core\Database\TableDefinition;
 use Shipard\Core\Document\DocStateConfig;
+use Shipard\Module\Imports\Core\Connector\MapDefinition;
+use Shipard\Module\Imports\Core\Maps\CreateInputs;
 use Shipard\Module\Imports\Core\Maps\EntryAction;
 use Shipard\Module\Imports\Core\Maps\EntryState;
 use Shipard\Module\Imports\Core\Maps\MapStore;
+use Shipard\Module\Imports\Core\Maps\PendingEntries;
 
 /**
  * Čtení podkladů plánu převodu oblasti (#185 task U4): **jeden dotaz na
@@ -48,10 +51,15 @@ final class AreaDiffReader
      * @param string $sourceKind druh zdroje převodu (id konektoru)
      * @param PlanArea|null $area oblast mapy — kvůli závislým tabulkám;
      *        `null` = plán jen nad tabulkou oblasti
+     * @param MapDefinition|null $mapDefinition definice mapy od konektoru —
+     *        kvůli vstupům založení (D127): hodnoty, které k „založit“
+     *        doplnil člověk, se přidají k hodnotám konektoru a chybějící
+     *        povinný vstup položku označí ({@see PendingEntries::INPUT_MISSING})
      * @throws \LogicException cílová nebo závislá tabulka není aktivní, nemá klíč nebo původ
      */
-    public function read(array $map, string $sourceKind, ?PlanArea $area = null): AreaDiff
+    public function read(array $map, string $sourceKind, ?PlanArea $area = null, ?MapDefinition $mapDefinition = null): AreaDiff
     {
+        $withInputs = $mapDefinition !== null && $mapDefinition->createInputs !== [];
         $children = $area?->children ?? [];
         $table = (string) $map['target_table'];
         $definition = $this->tables[$table] ?? null;
@@ -78,7 +86,7 @@ final class AreaDiffReader
         $childColumns = [];
         foreach ($this->db->fetchAll(
             'SELECT [id], [source_key], [source_label], [action], [state], [present], [create_values],'
-            . ' [create_children], [create_blocked]'
+            . ' [create_children], [create_blocked]' . ($withInputs ? ', [' . CreateInputs::COLUMN . ']' : '')
             . ' FROM [' . MapStore::ENTRIES . '] WHERE [map] = %i ORDER BY [source_key]',
             $mapId,
         ) as $row) {
@@ -86,6 +94,14 @@ final class AreaDiffReader
                 $values = is_string($row[$json] ?? null) ? json_decode($row[$json], true) : null;
                 $row[$json] = is_array($values) ? $values : null;
             }
+            if ($withInputs && $row['create_values'] !== null) {
+                // Vstupy založení jdou dál jako hodnoty konektoru — odkaz se
+                // vyhodnotí s ostatními, změněný vstup je aktualizace řádku.
+                $inputs = CreateInputs::stored($row);
+                $row['create_values'] = CreateInputs::values($mapDefinition, $this->tables, $inputs) + $row['create_values'];
+                $row[PendingEntries::INPUT_MISSING] = CreateInputs::missing($mapDefinition, $inputs);
+            }
+            unset($row[CreateInputs::COLUMN]);
             // Sloupec, který tabulka ve zdroji dat nemá (rozšíření vypnutého
             // modulu), se vynechá už tady — plán i zápis pak vidí totéž.
             if ($row['create_values'] !== null) {

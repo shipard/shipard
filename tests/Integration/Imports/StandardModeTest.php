@@ -72,7 +72,7 @@ class StandardModeTest extends ImportMapsTestCase
         if (!isset($this->tables[self::BALANCES])) {
             $this->markTestSkipped('Zdroj dat nemá saldokonta (economy.accbal).');
         }
-        $this->config = ConfigRuntime::load($this->realDsPath, 'cs');
+        $this->config = $this->connectorConfig();
         $this->documents = DocumentLoader::load($this->dsConfig, new ModulePathResolver([dirname(__DIR__, 3) . '/modules']));
     }
 
@@ -197,7 +197,7 @@ class StandardModeTest extends ImportMapsTestCase
 
     private function approveProposals(string $mapId): void
     {
-        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config);
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config, null, $this->connectors());
         $map = $this->map($mapId);
         foreach ($this->entries($mapId) as $entry) {
             if ((string) $entry['state'] === 'proposed') {
@@ -349,7 +349,7 @@ class StandardModeTest extends ImportMapsTestCase
         // Hodnoty zdroje teď čekají na rozhodnutí: zmapovat, nepřevádět, nebo založit vlastní záznam.
         $this->assertSame(AreaState::ToDecide, $this->state(self::ACC));
         $this->approveProposals(self::ACC);
-        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config);
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config, null, $this->connectors());
         foreach ($this->entries(self::ACC) as $entry) {
             if ((string) $entry['state'] !== 'approved') {
                 $decisions->skip($entry, self::USER);
@@ -393,7 +393,7 @@ class StandardModeTest extends ImportMapsTestCase
     private function decideTheRest(): void
     {
         $this->approveProposals(self::ACC);
-        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config);
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config, null, $this->connectors());
         foreach ($this->entries(self::ACC) as $entry) {
             if ((string) $entry['state'] !== 'approved') {
                 $decisions->skip($entry, self::USER);
@@ -528,7 +528,7 @@ class StandardModeTest extends ImportMapsTestCase
         $this->assertSame(AreaState::Ready, $this->state(self::ACC));
 
         // Zrušené „založit“: řádek s původem zůstává a oblasti už nepatří — srovná ho Začít znovu.
-        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config);
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config, null, $this->connectors());
         $decisions->skip($this->entries(self::ACC)['518'], self::USER);
         $status = $this->converter()->status($this->source())->area(self::ACC);
         $this->assertSame([AreaState::Mismatch, 1, null], [$status?->state, $status?->lineageRows, $status?->diff]);

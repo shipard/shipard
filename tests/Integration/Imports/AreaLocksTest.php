@@ -59,7 +59,7 @@ class AreaLocksTest extends ImportMapsTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->config = ConfigRuntime::load($this->realDsPath, 'cs');
+        $this->config = $this->connectorConfig();
         $this->documents = DocumentLoader::load($this->dsConfig, new ModulePathResolver([dirname(__DIR__, 3) . '/modules']));
         CurrentUser::set(self::USER);
     }
@@ -330,7 +330,7 @@ class AreaLocksTest extends ImportMapsTestCase
         // ale potřebují rozhodnutí — zmapovat, nebo nepřevádět (D86).
         $this->assertSame('toDecide', $this->areaStates()[self::BA]);
         $this->assertFalse($this->offered(LockAreaAction::class, $areas, self::BA));
-        $decisions = new EntryDecisions($this->db, $this->targets());
+        $decisions = new EntryDecisions($this->db, $this->targets(), null, null, $this->connectors());
         foreach ($this->entries(self::BA) as $entry) {
             $decisions->skip($entry, self::USER);
         }
@@ -396,7 +396,7 @@ class AreaLocksTest extends ImportMapsTestCase
         $this->finishChart();
         $this->perform(AreaModeAction::class, $areas, self::CC, ['mode' => 'skip']);
         $this->perform(AreaModeAction::class, $areas, self::BA, ['mode' => 'manual']);
-        $decisions = new EntryDecisions($this->db, $this->targets());
+        $decisions = new EntryDecisions($this->db, $this->targets(), null, null, $this->connectors());
         foreach ($this->entries(self::BA) as $entry) {
             $decisions->skip($entry, self::USER);
         }
@@ -518,7 +518,7 @@ class AreaLocksTest extends ImportMapsTestCase
             $this->assertFalse($this->offered($class, $entries, $approved), $class);
         }
         // Služba rozhodnutí odmítne i volání mimo nabídku.
-        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config);
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config, null, $this->connectors());
         $entry = $this->record($entries, $approved);
         foreach ([
             'skip' => static fn () => $decisions->skip($entry, self::USER),
@@ -549,7 +549,7 @@ class AreaLocksTest extends ImportMapsTestCase
         $confirm = fn (): string => (string) $this->action(ApproveCreateAction::class)
             ->describe(RawRegistry::SOURCES, $this->record(RawRegistry::SOURCES, $sourceId), $this->context(RawRegistry::SOURCES))
             ->toArray()['confirm'];
-        $this->assertStringContainsString(': 2 (costCenters: 2).', $confirm());
+        $this->assertStringContainsString(': 2 (Střediska: 2).', $confirm());
         // Položka 501 má v cíli řádek a schválená už není — cíl zamčené
         // oblasti rozhodnutím neodpovídá, dokud ji někdo znovu nepřevede.
         $this->assertSame('lockedToConvert', $this->areaStates()[self::ACC]);
@@ -568,7 +568,7 @@ class AreaLocksTest extends ImportMapsTestCase
         $this->perform(UnlockAreaAction::class, AreaStore::TABLE, self::ACC);
         $this->assertTrue($this->offered(ApproveEntryAction::class, $entries, $approved));
         $this->assertTrue($this->offered(ApproveCreateAction::class, MapStore::MAPS, $mapId));
-        $this->assertStringContainsString(': 3 (costCenters: 2, accounts: 1).', $confirm());
+        $this->assertStringContainsString(': 3 (Střediska: 2, Účty: 1).', $confirm());
         $this->perform(ApproveEntryAction::class, $entries, $approved);
         $this->assertTrue($this->offered(SkipEntryAction::class, $entries, $approved));
         $this->assertTrue($this->gateway()->saveDocument(['id' => $approved, 'action' => 'skip', 'target_ref' => null])->isSuccess());

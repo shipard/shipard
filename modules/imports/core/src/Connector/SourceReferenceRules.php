@@ -133,7 +133,7 @@ final class SourceReferenceRules
     }
 
     /** @return list<string> tabulky oblastí, na které oblast smí odkazovat */
-    private static function referencedTables(PlanArea $area, ConversionPlan $plan): array
+    public static function referencedTables(PlanArea $area, ConversionPlan $plan): array
     {
         $tables = [];
         foreach ($area->references as $id) {

@@ -315,11 +315,25 @@ final class ConvertTelling
         };
     }
 
-    /** Proč položka plánu převodu nejde zapsat — konflikt slovy (převod i přehled oblasti). */
-    public static function conflict(?ConfigRuntime $config, AreaDiffItem $item): string
+    /**
+     * Proč položka plánu převodu nejde zapsat — konflikt slovy (převod i přehled oblasti).
+     *
+     * @param array<string, TableDefinition> $tables tabulky zdroje dat — kvůli názvům sloupců vstupů založení
+     * @param string $table cílová tabulka oblasti
+     */
+    public static function conflict(?ConfigRuntime $config, AreaDiffItem $item, array $tables = [], string $table = ''): string
     {
         $key = (string) ($item->key ?? '');
         return match ($item->reason) {
+            AreaDiffItem::REASON_INPUT_MISSING => Texts::t(
+                $config,
+                'create.inputMissing',
+                'Fill in {columns} in the entry — the record cannot be created without it.',
+                ['columns' => implode(', ', array_map(
+                    static fn (string $column): string => self::columnName($tables, $table, $column),
+                    array_map('strval', array_keys($item->values)),
+                ))],
+            ),
             AreaDiffItem::REASON_KEY_CHANGED => Texts::t(
                 $config,
                 'convert.keyChanged',

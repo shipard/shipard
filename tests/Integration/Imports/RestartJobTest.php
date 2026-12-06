@@ -229,7 +229,7 @@ class RestartJobTest extends ImportMapsTestCase
             $modes->change($areaId, $mode, self::USER);
         }
         $this->refresher()->refresh($this->code);
-        $decisions = new EntryDecisions($this->db, $this->targets(), $this->runtime);
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->runtime, null, $this->connectors());
         foreach ([self::ACC, self::CC] as $mapId) {
             $map = $this->map($mapId);
             foreach ($this->entries($mapId) as $entry) {
@@ -573,7 +573,7 @@ class RestartJobTest extends ImportMapsTestCase
             $modes->change($areaId, AreaMode::Source, self::USER);
         }
         $this->refresher()->refresh($this->code);
-        $decisions = new EntryDecisions($this->db, $this->targets(), $this->runtime);
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->runtime, null, $this->connectors());
         foreach ([TestSystemConnector::MAP_OWN_PERSON, TestSystemConnector::MAP_PERSONS, TestSystemConnector::MAP_VAT_REGISTRATIONS] as $mapId) {
             $map = $this->map($mapId);
             foreach ($this->entries($mapId) as $entry) {
@@ -651,7 +651,7 @@ class RestartJobTest extends ImportMapsTestCase
         }
         $this->refresher()->refresh($this->code);
         // Návrhy schválené, osoba, kterou konektor založit neumí, se nepřevádí.
-        $decisions = new EntryDecisions($this->db, $this->targets(), $this->runtime);
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->runtime, null, $this->connectors());
         $map = $this->map(TestSystemConnector::MAP_PERSONS);
         foreach ($this->entries(TestSystemConnector::MAP_PERSONS) as $entry) {
             if ((string) $entry['state'] === 'proposed') {

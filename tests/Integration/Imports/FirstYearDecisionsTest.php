@@ -50,7 +50,7 @@ class FirstYearDecisionsTest extends ImportMapsTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->config = ConfigRuntime::load($this->realDsPath, 'cs');
+        $this->config = $this->connectorConfig();
         $this->documents = DocumentLoader::load($this->dsConfig, new ModulePathResolver([dirname(__DIR__, 3) . '/modules']));
         CurrentUser::set(self::USER);
     }
@@ -357,7 +357,7 @@ class FirstYearDecisionsTest extends ImportMapsTestCase
         $this->assertTrue($this->offered(SkipEntryAction::class, $entries, (int) $this->entries(self::CC)['A']['id']));
 
         // Služba rozhodnutí odmítne i volání mimo nabídku.
-        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config);
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config, null, $this->connectors());
         $entry = $this->record($entries, $entryId);
         foreach ([
             'skip' => static fn () => $decisions->skip($entry, self::USER),

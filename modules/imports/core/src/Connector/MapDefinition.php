@@ -32,6 +32,9 @@ final readonly class MapDefinition
      *        v převáděném období nepoužily; `false` u mapy, jejíž hodnoty
      *        jsou „použité“ vždy (vlastní firma, D78) — statistika se dál
      *        ukládá, jen z ní návrh nevzniká
+     * @param list<CreateInput> $createInputs vstupy založení (D127) — sloupce
+     *        cílové tabulky, které zdroj nenese a u „založit“ je doplní
+     *        člověk; pravidla hlídá {@see CreateInputRules}
      */
     public function __construct(
         public string $id,
@@ -44,6 +47,7 @@ final readonly class MapDefinition
         public bool $proposeCreate = false,
         public ?string $area = null,
         public bool $proposeUnused = true,
+        public array $createInputs = [],
     ) {
         if (preg_match(self::ID_PATTERN, $id) !== 1 || strlen($id) > self::ID_MAX_LENGTH) {
             throw new \InvalidArgumentException("Map id '{$id}' must be an identifier of at most " . self::ID_MAX_LENGTH . ' characters');
@@ -60,6 +64,22 @@ final readonly class MapDefinition
         if ($area !== null && (preg_match(self::ID_PATTERN, $area) !== 1 || strlen($area) > self::ID_MAX_LENGTH)) {
             throw new \InvalidArgumentException("Map '{$id}': area '{$area}' must be an identifier of at most " . self::ID_MAX_LENGTH . ' characters');
         }
+        foreach ($createInputs as $input) {
+            if (!$input instanceof CreateInput) {
+                throw new \InvalidArgumentException("Map '{$id}': createInputs must be CreateInput objects");
+            }
+        }
+    }
+
+    /** Vstup založení pro sloupec, nebo `null`. */
+    public function createInput(string $column): ?CreateInput
+    {
+        foreach ($this->createInputs as $input) {
+            if ($input->column === $column) {
+                return $input;
+            }
+        }
+        return null;
     }
 
     /** Oblast plánu převodu, ke které mapa patří. */

@@ -24,6 +24,7 @@ use Shipard\Module\Imports\Core\Maps\MapPolicy;
  * Konektor s obraty účtů ({@see AccountTurnoverSource}, D43) musí jako mapu
  * účtů jmenovat některou ze svých map — jinak by převodní můstek neměl
  * obraty k čemu přiřadit.
+ * Vstupy založení mapy (D127) hlídá {@see CreateInputRules}.
  * Konektor se záznamy ({@see RecordSource}, D113) smí plnit jen oblast
  * záznamů plánu ve formátu, který plán říká ({@see RecordSourceRules}).
  * Obnova map s porušeným pravidlem neproběhne; totéž volá test konektoru.
@@ -80,6 +81,7 @@ final class MapDefinitionRules
             } elseif (!RecordLineage::has($map->targetTable, $target)) {
                 $violations[] = "Import connector '{$kind}': target table '{$map->targetTable}' of map '{$map->id}' has no record lineage (source_kind + source_ref)";
             }
+            array_push($violations, ...CreateInputRules::violations($kind, $map, $area, $tables, $plan));
         }
         if ($connector instanceof AccountTurnoverSource && !isset($seen[$connector->accountsMapId()])) {
             $violations[] = "Import connector '{$kind}': accountsMapId() names the map '{$connector->accountsMapId()}', which the connector does not have";

@@ -65,7 +65,7 @@ class NumberSeriesAreaTest extends ImportMapsTestCase
         if (!isset($this->tables[self::NUMBER_SERIES])) {
             $this->markTestSkipped('Zdroj dat nemá tabulku ' . self::NUMBER_SERIES . '.');
         }
-        $this->config = ConfigRuntime::load($this->realDsPath, 'cs');
+        $this->config = $this->connectorConfig();
         $this->documents = DocumentLoader::load($this->dsConfig, new ModulePathResolver([dirname(__DIR__, 3) . '/modules']));
     }
 
@@ -174,7 +174,7 @@ class NumberSeriesAreaTest extends ImportMapsTestCase
 
     private function approveProposals(): void
     {
-        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config);
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config, null, $this->connectors());
         $map = $this->map(self::AREA);
         foreach ($this->entries(self::AREA) as $entry) {
             if ((string) $entry['state'] === 'proposed') {
@@ -185,7 +185,7 @@ class NumberSeriesAreaTest extends ImportMapsTestCase
 
     private function skip(string $key): void
     {
-        (new EntryDecisions($this->db, $this->targets(), $this->config))->skip($this->entries(self::AREA)[$key], self::USER);
+        (new EntryDecisions($this->db, $this->targets(), $this->config, null, $this->connectors()))->skip($this->entries(self::AREA)[$key], self::USER);
     }
 
     private function state(): ?AreaState

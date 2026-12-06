@@ -10,6 +10,6 @@ namespace Shipard\Module\Imports\Core\Maps;
  * neprošlo validací. Zpráva je v jazyce uživatele a položka zůstává beze
  * změny.
  */
-final class DecisionRefused extends \RuntimeException
+class DecisionRefused extends \RuntimeException
 {
 }

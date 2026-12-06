@@ -37,7 +37,7 @@ class AreaPreviewsTest extends ImportMapsTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->config = ConfigRuntime::load($this->realDsPath, 'cs');
+        $this->config = $this->connectorConfig();
         if (!is_array($this->config->cfgItem('imports.core.pageTexts'))) {
             $this->markTestSkipped('Zdroj dat nemá katalog imports.core.pageTexts — spusť ds-upgrade.');
         }

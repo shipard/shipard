@@ -8,10 +8,12 @@ use PHPUnit\Framework\TestCase;
 use Shipard\Module\Imports\Core\Areas\AreaDiff;
 use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Areas\AreaDiffItem;
+use Shipard\Module\Imports\Core\Areas\ConvertTelling;
 use Shipard\Module\Imports\Core\Areas\PendingReference;
 use Shipard\Module\Imports\Core\Areas\PlanChild;
 use Shipard\Module\Imports\Core\Areas\UnresolvedReference;
 use Shipard\Module\Imports\Core\Connector\ValueReference;
+use Shipard\Module\Imports\Core\Maps\PendingEntries;
 
 /**
  * Plán převodu oblasti (#185 D68, D70–D72, task U4): skupiny podle
@@ -69,6 +71,35 @@ class AreaDiffTest extends TestCase
             }
         }
         return $keys;
+    }
+
+    public function testApprovedCreateWithoutRequiredInputIsAConflictAndWaits(): void
+    {
+        // Položky bez povinného vstupu založení (#185 D127): nová i už převedená.
+        $missing = [PendingEntries::INPUT_MISSING => ['currency', 'kind']];
+        $diff = $this->diff([
+            $this->entry('A') + $missing,
+            $this->entry('B', ['code' => 'B', 'name' => 'New name']) + $missing,
+            $this->entry('C') + [PendingEntries::INPUT_MISSING => []],
+            // Jiná akce vstupy nepotřebuje.
+            $this->entry('K', action: 'map') + $missing,
+        ], [
+            $this->row(2, 'B', 'B', 'Old name'),
+        ]);
+
+        $this->assertSame(['toDecide' => ['A', 'B'], 'create' => ['C'], 'conflict' => ['A', 'B']], self::keys($diff));
+        $conflicts = $diff->items(AreaDiffGroup::Conflict);
+        $this->assertSame(
+            [[AreaDiffItem::REASON_INPUT_MISSING, ['currency', 'kind'], null], [AreaDiffItem::REASON_INPUT_MISSING, ['currency', 'kind'], 2]],
+            array_map(static fn (AreaDiffItem $item): array => [$item->reason, array_keys($item->values), $item->targetId], $conflicts),
+        );
+        // Řádek, který už v cíli je, se bez vstupu nemění — ani nearchivuje.
+        $this->assertSame([0, 0], [$diff->count(AreaDiffGroup::Update), $diff->count(AreaDiffGroup::Archive)]);
+        $this->assertFalse($diff->isSettled());
+        $this->assertSame(
+            'Fill in currency, kind in the entry — the record cannot be created without it.',
+            ConvertTelling::conflict(null, $conflicts[0]),
+        );
     }
 
     public function testEveryGroupOfThePlan(): void

@@ -53,7 +53,7 @@ class AreaConverterTest extends ImportMapsTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->config = ConfigRuntime::load($this->realDsPath, 'cs');
+        $this->config = $this->connectorConfig();
         $this->documents = DocumentLoader::load($this->dsConfig, new ModulePathResolver([dirname(__DIR__, 3) . '/modules']));
     }
 
@@ -169,7 +169,7 @@ class AreaConverterTest extends ImportMapsTestCase
     /** Schválí návrhy všech položek mapy, které návrh mají. */
     private function approveProposals(string $mapId): void
     {
-        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config);
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config, null, $this->connectors());
         $map = $this->map($mapId);
         foreach ($this->entries($mapId) as $entry) {
             if ((string) $entry['state'] === 'proposed') {
@@ -487,7 +487,7 @@ class AreaConverterTest extends ImportMapsTestCase
             $this->assertSame(AreaRuleException::LOCKED, $e->rule);
         }
         $this->expectException(DecisionRefused::class);
-        (new EntryDecisions($this->db, $this->targets(), $this->config))->skip($this->entries(self::CC)['A'], self::USER);
+        (new EntryDecisions($this->db, $this->targets(), $this->config, null, $this->connectors()))->skip($this->entries(self::CC)['A'], self::USER);
     }
 
     public function testFailedAreaKeepsTheFollowingStepLocked(): void

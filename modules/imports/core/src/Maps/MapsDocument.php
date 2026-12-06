@@ -50,8 +50,7 @@ abstract class MapsDocument extends Document
             $result->addError($column, 'Cíl teď nejde ověřit.', 'target_unverified');
             return;
         }
-        $this->targets ??= TargetTables::forDataSource(new DataSourceConnection($this->db), $this->dsConfig);
-        $problem = $this->targets->refProblem($table, $ref);
+        $problem = $this->targets()?->refProblem($table, $ref);
         if ($problem === null) {
             return;
         }
@@ -61,6 +60,15 @@ abstract class MapsDocument extends Document
             default => 'Cíl se zadává přirozeným klíčem záznamu se zavináčem, například @518100.',
         };
         $result->addError($column, $message, $problem);
+    }
+
+    /** Cílové tabulky zdroje dat; `null` bez spojení nebo konfigurace zdroje dat. */
+    protected function targets(): ?TargetTables
+    {
+        if ($this->db === null || $this->dsConfig === null) {
+            return null;
+        }
+        return $this->targets ??= TargetTables::forDataSource(new DataSourceConnection($this->db), $this->dsConfig);
     }
 
     protected static function now(): string

@@ -15,6 +15,8 @@ final readonly class AreaDiffItem
     public const REASON_KEY_CHANGED = 'keyChanged';
     /** Konektor nedal hodnoty, ze kterých jde záznam založit. */
     public const REASON_NO_VALUES = 'noValues';
+    /** Položce chybí povinný vstup založení (D127) — sloupce nese `values`. */
+    public const REASON_INPUT_MISSING = 'inputMissing';
     /** Parametr zdroje dat je rozhodnutý jinak, než navrhuje zdroj — nepřepisuje se (D71, D73). */
     public const REASON_SETTING_DIFFERS = 'settingDiffers';
     /** Parametr není rozhodnutý a zdroj pro něj nic nenavrhuje. */

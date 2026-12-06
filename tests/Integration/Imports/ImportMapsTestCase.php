@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Shipard\Tests\Integration\Imports;
 
+use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Module\ModuleClassLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Settings\SettingsStore;
@@ -21,6 +22,7 @@ use Shipard\Module\Imports\Core\Maps\TargetTables;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
 use Shipard\Module\Test\ImportConnector\TestSystemConnector;
 use Shipard\Module\Test\ImportConnector\WithoutMaps;
+use Shipard\Tests\Fixtures\Core\Config\ConfigRuntimeFactory;
 use Shipard\Tests\Fixtures\Module\Imports\Core\RawPackageBuilder;
 
 /**
@@ -352,6 +354,28 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
     protected function connectorsWithoutYears(): ImportConnectors
     {
         return new ImportConnectors([TestSystemConnector::KIND => new WithoutMaps(TestSystemConnector::MAP_FISCAL_YEARS)]);
+    }
+
+    /** @var array<class-string, ConfigRuntime> */
+    private array $connectorConfigs = [];
+
+    /**
+     * Konfigurace zdroje dat, která zná konektor testu — sdílený zdroj dat
+     * fixture modul konektoru zapnutý nemá. Bere si z ní definici mapy
+     * dokument položky (vstupy založení, #185 D127).
+     *
+     * @param class-string $class třída konektoru bez povinných argumentů konstruktoru
+     */
+    protected function connectorConfig(string $class = TestSystemConnector::class): ConfigRuntime
+    {
+        if (!isset($this->connectorConfigs[$class])) {
+            $compiled = ConfigRuntime::load($this->realDsPath, 'cs');
+            $items = (new \ReflectionProperty(ConfigRuntime::class, 'items'))->getValue($compiled);
+            $items[ImportConnectors::CFG_ITEM] = [TestSystemConnector::KIND => ['class' => $class]]
+                + (array) ($items[ImportConnectors::CFG_ITEM] ?? []);
+            $this->connectorConfigs[$class] = ConfigRuntimeFactory::fromItems($items);
+        }
+        return $this->connectorConfigs[$class];
     }
 
     protected function targets(): TargetTables

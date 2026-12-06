@@ -18,6 +18,7 @@ use Shipard\Module\Imports\Core\Connector\AreaModeProposal;
 use Shipard\Module\Imports\Core\Connector\AreaModeSource;
 use Shipard\Module\Imports\Core\Connector\AreaModeSourceRules;
 use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
+use Shipard\Module\Imports\Core\Connector\CreateInputRules;
 use Shipard\Module\Imports\Core\Connector\ImportConnector;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Connector\ImportPeriod;
@@ -479,7 +480,11 @@ final class MapRefresher
      */
     private function checkReferences(MapDefinition $definition, SourceValue $value, ?PlanArea $area, array $allMaps): void
     {
-        $violations = SourceReferenceRules::violations($value, $area, $this->targets->tables(), $allMaps, $this->plan);
+        $violations = [
+            ...SourceReferenceRules::violations($value, $area, $this->targets->tables(), $allMaps, $this->plan),
+            // Sloupec vstupu založení dává člověk, ne konektor (D127).
+            ...CreateInputRules::valueViolations($value, $definition),
+        ];
         if ($violations === []) {
             return;
         }

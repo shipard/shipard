@@ -49,7 +49,7 @@ class PersonsAreaTest extends ImportMapsTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->config = ConfigRuntime::load($this->realDsPath, 'cs');
+        $this->config = $this->connectorConfig();
         $this->documents = DocumentLoader::load($this->dsConfig, new ModulePathResolver([dirname(__DIR__, 3) . '/modules']));
     }
 
@@ -108,7 +108,7 @@ class PersonsAreaTest extends ImportMapsTestCase
     /** Schválí návrhy mapy a osobu, kterou založit nejde, nepřevádí. */
     private function decide(string $mapId = self::AREA): void
     {
-        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config);
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config, null, $this->connectors());
         $map = $this->map($mapId);
         foreach ($this->entries($mapId) as $entry) {
             if ((string) $entry['state'] === 'proposed') {
@@ -264,7 +264,7 @@ class PersonsAreaTest extends ImportMapsTestCase
         $areas->setLocked(self::AREA, false, self::USER);
         $modes->change(self::BA, AreaMode::Manual, self::USER);
         foreach ($this->entries(self::BA) as $entry) {
-            (new EntryDecisions($this->db, $this->targets(), $this->config))->skip($entry, self::USER);
+            (new EntryDecisions($this->db, $this->targets(), $this->config, null, $this->connectors()))->skip($entry, self::USER);
         }
         $modes->change(self::CC, AreaMode::Skip, self::USER);
         $areas->setLocked(self::BA, true, self::USER);
@@ -510,7 +510,7 @@ class PersonsAreaTest extends ImportMapsTestCase
         }
 
         // Nepřevádět — oblast je vyrovnaná.
-        (new EntryDecisions($this->db, $this->targets(), $this->config))->skip($this->entries(self::AREA)['LONG'], self::USER);
+        (new EntryDecisions($this->db, $this->targets(), $this->config, null, $this->connectors()))->skip($this->entries(self::AREA)['LONG'], self::USER);
         $this->assertSame('ready', $this->state());
     }
 }

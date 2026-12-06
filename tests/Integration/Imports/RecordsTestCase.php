@@ -69,7 +69,7 @@ abstract class RecordsTestCase extends ImportMapsTestCase
                 $this->markTestSkipped("Zdroj dat nemá tabulku {$table} — spusť ds-upgrade.");
             }
         }
-        $this->config = ConfigRuntime::load($this->realDsPath, 'cs');
+        $this->config = $this->connectorConfig();
         $this->documents = DocumentLoader::load($this->dsConfig, self::modules());
     }
 
@@ -300,7 +300,7 @@ abstract class RecordsTestCase extends ImportMapsTestCase
     /** Schválí návrhy mapy; položku bez návrhu podle `$skipUnmapped` nepřevádí. */
     protected function approve(string $mapId, bool $skipUnmapped = false): void
     {
-        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config);
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config, null, $this->connectors());
         $map = $this->map($mapId);
         foreach ($this->entries($mapId) as $entry) {
             if ((string) $entry['state'] === 'proposed') {

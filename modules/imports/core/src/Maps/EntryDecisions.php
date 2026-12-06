@@ -8,6 +8,8 @@ use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\RecordLineage;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\ConvertTelling;
+use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
 use Shipard\Module\Imports\Core\Texts;
 
@@ -19,21 +21,29 @@ use Shipard\Module\Imports\Core\Texts;
  * **Rozhodnutí do cíle nezapisuje** (D68): schválené „založit“ zůstává
  * `action = create` bez `target_ref` a záznam v cíli vznikne až akcí
  * Převést ({@see \Shipard\Module\Imports\Core\Areas\AreaDiff}).
+ *
+ * **Vstupy založení** (D127): „založit“ na mapě se vstupy jde schválit, jen
+ * když položka má všechny povinné ({@see CreateInputs}) — definici mapy
+ * dává konektor zdroje. Bez konektoru vstupy ověřit nejdou a „založit“ se
+ * neschválí. „Nepřevádět“ a zrušení rozhodnutí vstupy mažou.
  */
 final class EntryDecisions
 {
     private readonly MapStore $store;
     private readonly ConversionPlan $plan;
+    private readonly ImportConnectors $connectors;
 
     public function __construct(
         private readonly DataSourceConnection $db,
         private readonly TargetTables $targets,
         private readonly ?ConfigRuntime $config = null,
         ?ConversionPlan $plan = null,
+        ?ImportConnectors $connectors = null,
     ) {
         $this->store = new MapStore($db);
         // Pravidlu „jen ke čtení“ stačí oblasti plánu podle id.
         $this->plan = $plan ?? ConversionPlan::fromConfig($config);
+        $this->connectors = $connectors ?? ImportConnectors::fromConfig($config);
     }
 
     /**
@@ -68,6 +78,7 @@ final class EntryDecisions
             if ($problem !== null) {
                 throw new DecisionRefused(Texts::t($this->config, ...$problem));
             }
+            $this->refuseInputs($entry, $map);
             $this->store->updateEntry((int) $entry['id'], $approved + ['target_ref' => null]);
             return ['action' => $action->value, 'target' => null];
         }
@@ -86,6 +97,83 @@ final class EntryDecisions
         }
         $this->store->updateEntry((int) $entry['id'], $approved);
         return ['action' => $action->value, 'target' => $ref];
+    }
+
+    /**
+     * Vstupy založení položky (D127): chybějící povinný vstup, hodnota,
+     * která neplatí, nebo konektor, bez kterého je nejde ověřit.
+     *
+     * @param array<string, mixed> $entry
+     * @param array<string, mixed> $map
+     * @throws DecisionRefused {@see InputsMissing} u chybějícího povinného vstupu
+     */
+    private function refuseInputs(array $entry, array $map): void
+    {
+        $definition = $this->definitionOf($map);
+        if ($definition === null) {
+            throw new DecisionRefused(self::noConnectorText($this->config));
+        }
+        if ($definition->createInputs === []) {
+            return;
+        }
+        $inputs = CreateInputs::stored($entry);
+        $missing = CreateInputs::missing($definition, $inputs);
+        if ($missing !== []) {
+            throw new InputsMissing(
+                Texts::t(
+                    $this->config,
+                    'create.inputMissing',
+                    'Fill in {columns} in the entry — the record cannot be created without it.',
+                    ['columns' => $this->columnNames($definition, $missing)],
+                ),
+                $missing,
+            );
+        }
+        $problems = CreateInputs::problems($definition, $inputs, $this->targets, $this->config);
+        if ($problems !== []) {
+            throw new DecisionRefused(Texts::t(
+                $this->config,
+                'create.inputInvalid',
+                'The value of {columns} is not valid any more — correct it in the entry.',
+                ['columns' => $this->columnNames($definition, array_keys($problems))],
+            ));
+        }
+    }
+
+    /**
+     * Definice mapy od konektoru zdroje; `null` = konektor není k dispozici
+     * nebo mapu už nemá.
+     *
+     * @param array<string, mixed> $map řádek mapy
+     */
+    public function definitionOf(array $map): ?MapDefinition
+    {
+        $kind = $this->store->sourceKindOf((int) ($map['id'] ?? 0));
+        return $kind === null ? null : $this->connectors->map($kind, (string) ($map['map_id'] ?? ''));
+    }
+
+    /**
+     * Sloupce cílové tabulky slovy — pro hlášku i souhrn hromadného schválení.
+     *
+     * @param list<string> $columns
+     */
+    public function columnNames(MapDefinition $definition, array $columns): string
+    {
+        $tables = $this->targets->tables();
+        return implode(', ', array_map(
+            static fn (string $column): string => ConvertTelling::columnName($tables, $definition->targetTable, $column),
+            $columns,
+        ));
+    }
+
+    /** Proč „založit“ nejde bez konektoru zdroje — jedna věta pro akce. */
+    public static function noConnectorText(?ConfigRuntime $config): string
+    {
+        return Texts::t(
+            $config,
+            'create.noConnector',
+            'The connector of the import source is not available, so the record cannot be created — map the entry to an existing record, or do not convert it.',
+        );
     }
 
     /**
@@ -146,6 +234,7 @@ final class EntryDecisions
         $this->store->updateEntry((int) $entry['id'], [
             'action' => EntryAction::Skip->value,
             'target_ref' => null,
+            CreateInputs::COLUMN => null,
             'state' => EntryState::Approved->value,
             'proposed_by' => EntryProposer::User->value,
             'reason' => null,
@@ -190,7 +279,8 @@ final class EntryDecisions
             is_array($entry['create_values'] ?? null) && $entry['create_values'] !== [],
             $proposeUnused,
         );
-        $this->store->updateEntry((int) $entry['id'], $proposal->columns());
+        // Vstupy založení patřily ke zrušenému rozhodnutí (D127).
+        $this->store->updateEntry((int) $entry['id'], $proposal->columns() + [CreateInputs::COLUMN => null]);
         return $proposal;
     }
 

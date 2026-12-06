@@ -88,7 +88,7 @@ abstract class ImportActionBase implements RecordAction
 
     protected function decisions(RecordActionContext $context): EntryDecisions
     {
-        return new EntryDecisions($context->db, $this->targets($context), $context->config, $this->plan($context));
+        return new EntryDecisions($context->db, $this->targets($context), $context->config, $this->plan($context), $this->connectors($context));
     }
 
     /** @param array<string, scalar> $params */

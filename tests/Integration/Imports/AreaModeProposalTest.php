@@ -41,7 +41,7 @@ class AreaModeProposalTest extends ImportMapsTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->config = ConfigRuntime::load($this->realDsPath, 'cs');
+        $this->config = $this->connectorConfig();
     }
 
     // ── Pomocníci ──────────────────────────────────────────────────────────

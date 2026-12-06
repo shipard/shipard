@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Imports\Core\Areas;
 
+use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Module\Imports\Core\Maps\DecisionRefused;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Maps\EntryState;
+use Shipard\Module\Imports\Core\Maps\InputsMissing;
 use Shipard\Module\Imports\Core\Maps\MapStore;
+use Shipard\Module\Imports\Core\Maps\SkippedInputs;
 
 /**
  * **Převzít úvodní nastavení ze zdroje** (#185 D73, D81): oblastem kroku
@@ -31,6 +34,7 @@ final class SetupFromSource
         private readonly MapStore $maps,
         private readonly EntryDecisions $decisions,
         private readonly ConversionPlan $plan,
+        private readonly ?ConfigRuntime $config = null,
     ) {
     }
 
@@ -91,6 +95,7 @@ final class SetupFromSource
         // Návrhy map převzatých oblastí (D81): jedna odmítnutá položka ostatní nezastaví.
         $approved = 0;
         $warnings = [];
+        $skipped = new SkippedInputs();
         $areaIds = array_map(static fn (PlanArea $area): string => $area->id, $taken);
         foreach (self::mapsToApprove($this->maps, $this->plan, $source, $areaIds) as $map) {
             foreach ($this->maps->entriesOf((int) $map['id']) as $entry) {
@@ -100,6 +105,9 @@ final class SetupFromSource
                 try {
                     $this->decisions->approve($entry, $map, $userId);
                     $approved++;
+                } catch (InputsMissing $e) {
+                    // Položka bez povinného vstupu založení se přeskočí (D127).
+                    $skipped->add($this->decisions, $map, $e);
                 } catch (DecisionRefused $e) {
                     $warnings[] = ((string) ($entry['source_label'] ?? '') ?: (string) $entry['source_key']) . ': ' . $e->getMessage();
                 }
@@ -110,7 +118,7 @@ final class SetupFromSource
             $taken,
             $this->converter->convertStep($source, ConversionPlan::STEP_SETUP),
             $approved,
-            $warnings,
+            [...$warnings, ...array_filter([$skipped->sentence($this->config)])],
         );
     }
 }

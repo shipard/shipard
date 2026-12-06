@@ -52,7 +52,7 @@ class VatRegistrationsAreaTest extends ImportMapsTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->config = ConfigRuntime::load($this->realDsPath, 'cs');
+        $this->config = $this->connectorConfig();
         $this->documents = DocumentLoader::load($this->dsConfig, new ModulePathResolver([dirname(__DIR__, 3) . '/modules']));
     }
 
@@ -418,7 +418,7 @@ class VatRegistrationsAreaTest extends ImportMapsTestCase
         $this->refresher()->refresh($this->code);
         $this->approveProposals();
         // Osoby: návrhy schválené, osoba, kterou konektor založit neumí, se nepřevádí.
-        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config);
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config, null, $this->connectors());
         foreach ($this->entries(self::PERSONS_AREA) as $entry) {
             if ((string) $entry['state'] === 'proposed') {
                 $decisions->approve($entry, $this->map(self::PERSONS_AREA), self::USER);

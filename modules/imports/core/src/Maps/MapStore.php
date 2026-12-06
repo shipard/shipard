@@ -22,7 +22,7 @@ use Shipard\Module\Imports\Core\Raw\RawRegistry;
 final class MapStore
 {
     /** Sloupce položky ukládané jako JSON. */
-    private const JSON_COLUMNS = ['stats', 'create_values', 'create_children'];
+    private const JSON_COLUMNS = ['stats', 'create_values', 'create_children', CreateInputs::COLUMN];
 
     public const MAPS = 'imports_core_maps';
     public const ENTRIES = 'imports_core_map_entries';

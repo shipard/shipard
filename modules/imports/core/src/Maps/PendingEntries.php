@@ -11,7 +11,9 @@ namespace Shipard\Module\Imports\Core\Maps;
  * - položka je v aktivním snímku (`present = 1`) — zmizelá hodnota se
  *   nepřevádí a rozhodnutí nepotřebuje,
  * - a nemá schválené rozhodnutí, nebo má schválené „založit“ v oblasti,
- *   kde se z mapy nezakládá (`PlanArea::allowsCreate()` — způsob „ručně“).
+ *   kde se z mapy nezakládá (`PlanArea::allowsCreate()` — způsob „ručně“),
+ *   nebo má schválené „založit“, kterému chybí povinný vstup založení
+ *   (D127 — definice mapy vstup přidala později).
  *
  * Podle predikátu počítá stav oblasti ({@see \Shipard\Module\Imports\Core\Overview\MapCounts},
  * `Areas\AreaDiff`), podle podmínky filtruje agenda Položky map — shodu
@@ -19,9 +21,13 @@ namespace Shipard\Module\Imports\Core\Maps;
  */
 final class PendingEntries
 {
+    /** Příznak řádku: schválenému „založit“ chybí povinný vstup založení. */
+    public const INPUT_MISSING = 'input_missing';
+
     /**
      * @param array<string, mixed> $row řádek položky nebo agregace se
-     *        sloupci `present`, `state`, `action`
+     *        sloupci `present`, `state`, `action` a příznakem
+     *        {@see INPUT_MISSING} (chybí = vstupy jsou úplné)
      * @param bool $allowsCreate smí mít položka v oblasti své mapy schválené „založit“
      */
     public static function isPending(array $row, bool $allowsCreate): bool
@@ -32,7 +38,8 @@ final class PendingEntries
         if ((string) ($row['state'] ?? '') !== EntryState::Approved->value) {
             return true;
         }
-        return !$allowsCreate && (string) ($row['action'] ?? '') === EntryAction::Create->value;
+        return (string) ($row['action'] ?? '') === EntryAction::Create->value
+            && (!$allowsCreate || !empty($row[self::INPUT_MISSING]));
     }
 
     /**

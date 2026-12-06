@@ -181,6 +181,22 @@ final readonly class AreaDiff
                 continue;
             }
             $openChildren = is_array($open['children'] ?? null) ? $open['children'] : [];
+            $missing = is_array($entry[PendingEntries::INPUT_MISSING] ?? null) ? $entry[PendingEntries::INPUT_MISSING] : [];
+            if ($missing !== []) {
+                // Bez povinného vstupu založení (D127) se nezakládá; řádek,
+                // který už v cíli je, zůstává, jak je. Položka čeká na rozhodnutí.
+                $chunks[$sourceKey] = [new AreaDiffItem(
+                    AreaDiffGroup::Conflict,
+                    $sourceKey,
+                    $label,
+                    $entryId,
+                    $row === null ? null : (int) $row['id'],
+                    $key === '' ? null : $key,
+                    array_fill_keys(array_map('strval', $missing), null),
+                    reason: AreaDiffItem::REASON_INPUT_MISSING,
+                )];
+                continue;
+            }
             if ($key === '') {
                 $chunks[$sourceKey] = [new AreaDiffItem(
                     AreaDiffGroup::Conflict,

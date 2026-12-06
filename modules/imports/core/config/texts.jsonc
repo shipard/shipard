@@ -122,6 +122,21 @@
         "name:cs": "Položka mapy",
         "name:en": "Map entry"
     },
+    "create.inputMissing": {
+        "name": "Fill in {columns} in the entry — the record cannot be created without it.",
+        "name:cs": "Doplň u položky {columns} — bez toho záznam založit nejde.",
+        "name:en": "Fill in {columns} in the entry — the record cannot be created without it."
+    },
+    "create.inputInvalid": {
+        "name": "The value of {columns} is not valid any more — correct it in the entry.",
+        "name:cs": "Hodnota pole {columns} už neplatí — oprav ji u položky.",
+        "name:en": "The value of {columns} is not valid any more — correct it in the entry."
+    },
+    "create.noConnector": {
+        "name": "The connector of the import source is not available, so the record cannot be created — map the entry to an existing record, or do not convert it.",
+        "name:cs": "Konektor zdroje převodu není dostupný, záznam proto založit nejde — zmapuj položku na existující záznam, nebo ji nepřeváděj.",
+        "name:en": "The connector of the import source is not available, so the record cannot be created — map the entry to an existing record, or do not convert it."
+    },
     "create.keyTooLong": {
         "name": "The source key {key} cannot be stored as the record lineage — it must have 1 to {max} characters.",
         "name:cs": "Klíč ve zdroji {key} nejde uložit jako původ záznamu — musí mít 1 až {max} znaků.",
@@ -801,6 +816,11 @@
         "name": "Approved entries: {count}, failed: {failed}. {errors}",
         "name:cs": "Schváleno položek: {count}, selhalo: {failed}. {errors}",
         "name:en": "Approved entries: {count}, failed: {failed}. {errors}"
+    },
+    "bulk.skippedInputs": {
+        "name": "Skipped {count} — missing {columns}.",
+        "name:cs": "Přeskočeno {count} — chybí {columns}.",
+        "name:en": "Skipped {count} — missing {columns}."
     },
 
     // --- Obnova map na zdroji převodu (`Actions\RefreshMapsAction`) ---

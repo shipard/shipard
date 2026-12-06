@@ -85,7 +85,7 @@ final class AccountBridgeReportTest extends ImportMapsTestCase
                 $this->markTestSkipped("Zdroj dat nemá tabulku {$table}.");
             }
         }
-        $this->config = ConfigRuntime::load($this->realDsPath, 'cs');
+        $this->config = $this->connectorConfig();
         AccountBridgeTestBuilder::$registry = null;
         AccountBridgeTestBuilder::$codes = [$this->code->code()];
     }
@@ -194,7 +194,7 @@ final class AccountBridgeReportTest extends ImportMapsTestCase
     private function approveEntry(string $account): void
     {
         $entry = $this->store->entry((int) $this->entries(self::AC)[$account]['id']);
-        (new EntryDecisions($this->db, $this->targets(), $this->config))->approve($entry, $this->map(self::AC), self::USER);
+        (new EntryDecisions($this->db, $this->targets(), $this->config, null, $this->connectors()))->approve($entry, $this->map(self::AC), self::USER);
     }
 
     // ── Testy ──────────────────────────────────────────────────────────────

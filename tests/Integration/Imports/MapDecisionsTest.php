@@ -51,7 +51,7 @@ class MapDecisionsTest extends ImportMapsTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->config = ConfigRuntime::load($this->realDsPath, 'cs');
+        $this->config = $this->connectorConfig();
         $this->documents = DocumentLoader::load($this->dsConfig, new ModulePathResolver([dirname(__DIR__, 3) . '/modules']));
         CurrentUser::set(self::USER);
     }
@@ -549,14 +549,14 @@ class MapDecisionsTest extends ImportMapsTestCase
         $confirm = fn (string $class): string => (string) (new $class())->describe(RawRegistry::SOURCES, $record, $context)->confirm;
 
         // Potvrzení ukazuje počet celkem a podle map.
-        $this->assertStringContainsString(': 2 (costCenters: 1, bankAccounts: 1).', $confirm(ApproveSameCodeAction::class));
-        $this->assertStringContainsString(': 2 (costCenters: 1, accounts: 1).', $confirm(ApproveUnusedAction::class));
+        $this->assertStringContainsString(': 2 (Střediska: 1, Bankovní účty: 1).', $confirm(ApproveSameCodeAction::class));
+        $this->assertStringContainsString(': 2 (Střediska: 1, Účty: 1).', $confirm(ApproveUnusedAction::class));
         // Rok 2022 má měsíce neúplné — založit ho nejde, takže se k založení nenavrhuje.
-        $this->assertStringContainsString(': 7 (costCenters: 2, accounts: 5).', $confirm(ApproveCreateAction::class));
+        $this->assertStringContainsString(': 7 (Střediska: 2, Účty: 5).', $confirm(ApproveCreateAction::class));
 
         // Mapa s politikou „nepoužívat“ se vynechá.
         $this->db->updateWhere(MapStore::MAPS, ['policy' => 'skip'], '[id] = %i', $bankMap);
-        $this->assertStringContainsString(': 1 (costCenters: 1).', $confirm(ApproveSameCodeAction::class));
+        $this->assertStringContainsString(': 1 (Střediska: 1).', $confirm(ApproveSameCodeAction::class));
         $this->assertSame(RecordActionResult::SUCCESS, $this->runAction(ApproveSameCodeAction::class, RawRegistry::SOURCES, $sourceId)->level);
         $this->assertSame('approved/map/@A/sameCode', $this->decisions(self::CC)['A']);
         $this->assertSame('proposed/map/@X/sameCode', $this->decisions(self::BA)['X']);
@@ -574,7 +574,7 @@ class MapDecisionsTest extends ImportMapsTestCase
         $this->db->updateWhere(MapStore::ENTRIES, ['create_values' => null], '[id] = %i', $this->entryId(self::CC, 'C'));
         $result = $this->runAction(ApproveCreateAction::class, RawRegistry::SOURCES, $sourceId);
         $this->assertSame(RecordActionResult::WARNING, $result->level);
-        $this->assertStringContainsString('costCenters / ' . $this->prefix . 'C', $result->message);
+        $this->assertStringContainsString('Střediska / ' . $this->prefix . 'C', $result->message);
         $this->assertStringContainsString('nedodal hodnoty', $result->message);
         $this->assertSame(0, $this->countTargets(self::COST_CENTERS, 'B'));
 
