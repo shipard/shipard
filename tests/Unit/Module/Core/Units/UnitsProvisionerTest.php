@@ -26,10 +26,13 @@ class UnitsProvisionerTest extends TestCase
             function (string $sql, mixed ...$params) use ($store): array {
                 $this->assertStringContainsString('core_units', $sql);
                 $store->queries++;
-                $codes = array_map('strval', (array) ($params[0] ?? []));
+                // Jednotka drží kód seedu systémovým kódem, nebo svým kódem;
+                // kolace sloupců nerozlišuje velikost písmen.
+                $codes = array_map('strtolower', array_map('strval', (array) ($params[0] ?? [])));
                 return array_values(array_filter(
                     $store->units,
-                    static fn (array $row): bool => in_array((string) ($row['system_code'] ?? ''), $codes, true),
+                    static fn (array $row): bool => in_array(strtolower((string) ($row['system_code'] ?? '')), $codes, true)
+                        || in_array(strtolower((string) ($row['code'] ?? '')), $codes, true),
                 ));
             }
         );
@@ -69,6 +72,11 @@ class UnitsProvisionerTest extends TestCase
         $this->assertSame('Kus', $piece['name']);
         $this->assertSame('ks', $piece['shortcut']);
         $this->assertSame(40, $piece['docState']);
+        $this->assertSame(
+            array_column($store->units, 'system_code'),
+            array_column($store->units, 'code'),
+            'systémová jednotka má kód rovný systémovému kódu (#185 D138)',
+        );
 
         $this->assertSame([], $provisioner->plan(), 'druhý běh nemá co založit');
         $this->assertSame(['created' => 0, 'existing' => count($plan)], $provisioner->provision()['units']);
@@ -100,5 +108,29 @@ class UnitsProvisionerTest extends TestCase
         $plan = $this->provisioner($store)->plan();
         $this->assertNotContains('pcs', $plan);
         $this->assertNotContains('hr', $plan);
+    }
+
+    /** Kód seedu obsazený vlastní jednotkou: druhý řádek by porušil unikátní index kódu. */
+    public function testSeedCodeHeldByTheCodeOfAnotherUnitIsNotMissing(): void
+    {
+        $store = $this->recordingDb([
+            ['system_code' => null, 'code' => 'T', 'name' => 'Tucet', 'docState' => 40],
+        ]);
+        $provisioner = $this->provisioner($store);
+
+        $this->assertNotContains('t', $provisioner->plan());
+        $provisioner->provision();
+        $this->assertNotContains('t', array_column($store->units, 'system_code'));
+    }
+
+    public function testCodesAreTheSystemCodesOfTheSeedWhateverTheTableHolds(): void
+    {
+        $store = $this->recordingDb([['system_code' => 'pcs', 'code' => 'pcs', 'name' => 'Kus', 'docState' => 40]]);
+        $codes = $this->provisioner($store)->codes();
+
+        $this->assertContains('pcs', $codes);
+        $this->assertContains('hr_2', $codes);
+        $this->assertSame(array_values(array_unique($codes)), $codes);
+        $this->assertSame(0, $store->queries, 'klíče výchozích dat nečtou tabulku');
     }
 }

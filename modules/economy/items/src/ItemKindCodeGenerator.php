@@ -65,7 +65,7 @@ final class ItemKindCodeGenerator
      */
     public static function compose(string $name, array $taken): string
     {
-        $slug = trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower(self::asciiFold($name))), '-');
+        $slug = trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower(RecordCode::asciiFold($name))), '-');
         $base = RecordCode::base($slug);
         if ($base === '') {
             $base = self::FALLBACK_BASE;
@@ -139,20 +139,5 @@ final class ItemKindCodeGenerator
             $taken[RecordCode::key((string) $row['system_code'])] = true;
         }
         return $taken;
-    }
-
-    /**
-     * Název bez diakritiky. Znaménka odstraní rozklad Unicode — nezávisle
-     * na locale procesu; `iconv` pak přepíše zbylá písmena mimo ASCII
-     * (`ß`, `ø`) a co přepsat nejde, zahodí.
-     */
-    private static function asciiFold(string $text): string
-    {
-        $decomposed = \Normalizer::normalize($text, \Normalizer::FORM_D);
-        if (is_string($decomposed)) {
-            $text = (string) preg_replace('/\p{Mn}+/u', '', $decomposed);
-        }
-        $folded = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $text);
-        return is_string($folded) ? $folded : $text;
     }
 }

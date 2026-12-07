@@ -6,8 +6,11 @@
 
     "displayPattern": "{name} ({shortcut})",
 
-    // Hledání jmenovanou referencí `"@system_code:pcs"` (#185 D102, D105).
-    // Přirozený klíč jednotka nemá — uživatelská jednotka systémový kód nenese.
+    // Přirozený klíč záznamu (#185 D138) — kód jednotky, viz core_units.md.
+    "exchangeKey": "code",
+
+    // Hledání jmenovanou referencí `"@system_code:pcs"` (#185 D102, D105) —
+    // platí dál vedle kódu.
     "exchangeLookupColumns": ["system_code"],
 
     "docStates": {
@@ -60,6 +63,19 @@
             "type": "varchar",
             "length": 20,
             "nullable": false,
+            "group": "identity"
+        },
+        {
+            // Kód jednotky — přirozený klíč (#185 D138). Nullable jen kvůli
+            // pořadí `ds-upgrade` (sloupec vzniká dřív, než ho doplnění
+            // naplní); povinnost a tvar hlídá `UnitDocument`.
+            "id": "code",
+            "name": "Code",
+            "name:cs": "Kód",
+            "name:en": "Code",
+            "type": "varchar",
+            "length": 25,
+            "nullable": true,
             "group": "identity"
         },
         {
@@ -130,6 +146,13 @@
     ],
 
     "indexes": [
+        {
+            "id": "unq_code",
+            "type": "unique",
+            "columns": [
+                {"column": "code"}
+            ]
+        },
         {
             "id": "unq_system_code",
             "type": "unique",

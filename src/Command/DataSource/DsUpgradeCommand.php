@@ -40,6 +40,7 @@ use Shipard\Module\Core\Ai\AiFunctionProvisioner;
 use Shipard\Module\Core\Mail\MailAiProvisioner;
 use Shipard\Module\Core\Mail\MailRouterProvisioner;
 use Shipard\Module\Core\Mail\Preprocess\PreprocessRulesProvisioner;
+use Shipard\Module\Core\Units\UnitCodeBackfill;
 use Shipard\Module\Core\Units\UnitsProvisioner;
 use Shipard\Module\Docs\Core\BoundNumberSeriesProvisioner;
 use Shipard\Module\Core\Prints\PrintTextDocument;
@@ -548,8 +549,8 @@ class DsUpgradeCommand extends Command
             $this->provisionMailRouter($resolvedModules, $dsConfig, $dsConnection, $output);
         }
 
-        // Kód číselných řad dokladů, registrací DPH (#166 D16, D17) a druhů
-        // položek (#185 D105) —
+        // Kód číselných řad dokladů, registrací DPH (#166 D16, D17), druhů
+        // položek (#185 D105) a jednotek (#185 D138) —
         // BEZPODMÍNEČNĚ, i pod skipProvisioning, a až po provisionerech řad:
         // přirozený klíč je infrastruktura jako vázané řady. Doplní ho řádkům
         // z doby před zavedením sloupce a řádkům z importu přes generické
@@ -1575,6 +1576,9 @@ class DsUpgradeCommand extends Command
         }
         if ($this->isModuleActive($resolvedModules, 'economy.items')) {
             $filled['item kind codes'] = (new ItemKindCodeBackfill($db))->run();
+        }
+        if ($this->isModuleActive($resolvedModules, 'core.units')) {
+            $filled['unit codes'] = (new UnitCodeBackfill($db))->run();
         }
         foreach ($filled as $label => $count) {
             if ($count > 0) {

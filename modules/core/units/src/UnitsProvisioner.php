@@ -13,8 +13,10 @@ use Shipard\Core\Utils\JsoncParser;
  * Pro každý záznam v `unitsSeed.jsonc`:
  *   - existuje-li v DB záznam se stejným `system_code` (libovolný stav,
  *     včetně `V archívu` / `Smazáno`), nic neděláme — uživatel si jednotku
- *     mohl zarchivovat a nechceme mu ji znovu obnovovat
- *   - jinak INSERT s docState = 40 (V pořádku), docStateMain = 3
+ *     mohl zarchivovat a nechceme mu ji znovu obnovovat; totéž, když kód
+ *     seedu drží jiná jednotka svým kódem `code` (unikátní index)
+ *   - jinak INSERT s docState = 40 (V pořádku), docStateMain = 3 a s kódem
+ *     `code` rovným systémovému kódu (#185 D138)
  *
  * Volá se z `DsUpgradeCommand` a z plniče výchozích dat převodu
  * (`UnitsFill`, #185 D105). Vzor: `MailRouterProvisioner`.
@@ -49,21 +51,44 @@ class UnitsProvisioner
     }
 
     /**
+     * Systémové kódy seedu bez ohledu na tabulku — jen čte soubor. Jsou to
+     * zároveň kódy (přirozené klíče) systémových jednotek; převod podle
+     * nich pozná „založit“, které by s výchozími jednotkami kolidovalo
+     * (#185 D91, D137).
+     *
+     * @return list<string> každý kód jednou, v pořadí seedu
+     */
+    public function codes(): array
+    {
+        return array_values(array_unique(array_column($this->seed(), 'system_code')));
+    }
+
+    /**
      * Co by {@see self::provision()} založil — jen čte (#185 D105), jedním
      * dotazem. Jednotka, kterou tabulka má v jakémkoli stavu (i v archivu
-     * nebo v koši), nechybí.
+     * nebo v koši), nechybí — ať kód seedu drží jako systémový kód, nebo
+     * jako svůj kód `code`.
      *
      * @return list<string> systémové kódy seedu, které v tabulce chybí
      */
     public function plan(): array
     {
-        $codes = array_column($this->seed(), 'system_code');
+        $codes = $this->codes();
         if ($codes === []) {
             return [];
         }
         $existing = [];
-        foreach ($this->db->fetchAll('SELECT system_code FROM core_units WHERE system_code IN %in', $codes) as $row) {
-            $existing[strtolower((string) $row['system_code'])] = true;
+        $rows = $this->db->fetchAll(
+            'SELECT system_code, code FROM core_units WHERE system_code IN %in OR code IN %in',
+            $codes,
+            $codes,
+        );
+        foreach ($rows as $row) {
+            foreach (['system_code', 'code'] as $column) {
+                if (($row[$column] ?? null) !== null && $row[$column] !== '') {
+                    $existing[strtolower((string) $row[$column])] = true;
+                }
+            }
         }
         return array_values(array_filter(
             $codes,
@@ -91,6 +116,7 @@ class UnitsProvisioner
                 'name'         => (string) ($entry['name:cs'] ?? $entry['name'] ?? $code),
                 'shortcut'     => (string) ($entry['shortcut'] ?? ''),
                 'system_code'  => $code,
+                'code'         => $code,
                 'quantity'     => (string) ($entry['quantity'] ?? 'other'),
                 'coefficient'  => $entry['coefficient'] ?? null,
                 'is_base'      => !empty($entry['is_base']) ? 1 : 0,

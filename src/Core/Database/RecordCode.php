@@ -7,7 +7,7 @@ namespace Shipard\Core\Database;
 /**
  * Kód záznamu jako přirozený klíč (`exchangeKey`, #166 D16, D17) — jediné
  * místo pravidla tvaru. Čte ho validace Document tříd i generátory kódů
- * (číselné řady dokladů, registrace DPH).
+ * (číselné řady dokladů, registrace DPH, druhy položek, jednotky).
  *
  * Tvar: písmena bez diakritiky, číslice, tečka, podtržítko a pomlčka,
  * první znak písmeno nebo číslice. Bez mezer, bez `@` a bez dvojtečky —
@@ -45,6 +45,22 @@ final class RecordCode
     public static function part(string $value): string
     {
         return (string) preg_replace('/[^A-Za-z0-9._-]/u', '-', trim($value));
+    }
+
+    /**
+     * Text bez diakritiky — vstup generátorů, které kód skládají z názvu
+     * nebo zkratky záznamu. Znaménka odstraní rozklad Unicode, nezávisle
+     * na locale procesu; `iconv` pak přepíše zbylé znaky mimo ASCII (`ß`,
+     * `ø`, `²`) a co přepsat nejde, zahodí.
+     */
+    public static function asciiFold(string $text): string
+    {
+        $decomposed = \Normalizer::normalize($text, \Normalizer::FORM_D);
+        if (is_string($decomposed)) {
+            $text = (string) preg_replace('/\p{Mn}+/u', '', $decomposed);
+        }
+        $folded = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $text);
+        return is_string($folded) ? $folded : $text;
     }
 
     /**

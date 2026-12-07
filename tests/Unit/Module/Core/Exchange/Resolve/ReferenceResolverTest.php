@@ -158,25 +158,51 @@ class ReferenceResolverTest extends TestCase
 
     /**
      * Tabulka bez přirozeného klíče smí deklarovat hledání podle sloupce
-     * (#185 D105) — měrné jednotky se odkazují systémovým kódem.
+     * (#185 D105, D122) — druhy míst se odkazují systémovým kódem.
      */
     public function testNamedColumnWorksWithoutNaturalKey(): void
+    {
+        $kinds = TableDefinition::fromArray(\Shipard\Core\Utils\JsoncParser::parseFile(
+            dirname(__DIR__, 6) . '/modules/base/places/tables/base_places_kinds.jsonc',
+        ));
+        $this->assertNull($kinds->exchangeKey);
+        $this->assertSame(['system_code'], $kinds->exchangeLookupColumns);
+
+        $resolver = new ReferenceResolver($this->db(
+            ['room' => [7]],
+            'SELECT [id] FROM [base_places_kinds] WHERE [system_code] = %s AND [docState] <> 90 ORDER BY [id]',
+        ), ['base_places_kinds' => $kinds]);
+
+        $this->assertSame(7, $resolver->resolve('base_places_kinds', '@system_code:room'));
+        $this->assertFails(ReferenceException::NOT_FOUND, fn() => $resolver->resolve('base_places_kinds', '@system_code:box'));
+        // Holá reference klíč potřebuje — druh místa ho nemá.
+        $this->assertFails(ReferenceException::NO_KEY, fn() => $resolver->resolve('base_places_kinds', '@room'));
+    }
+
+    /**
+     * Měrná jednotka má přirozený klíč `code` (#185 D138) a hledání
+     * systémovým kódem jí zůstává — obě reference vedou na týž záznam.
+     */
+    public function testUnitIsFoundByItsCodeAndByTheSystemCode(): void
     {
         $units = TableDefinition::fromArray(\Shipard\Core\Utils\JsoncParser::parseFile(
             dirname(__DIR__, 6) . '/modules/core/units/tables/core_units.jsonc',
         ));
-        $this->assertNull($units->exchangeKey);
+        $this->assertSame('code', $units->exchangeKey);
         $this->assertSame(['system_code'], $units->exchangeLookupColumns);
 
-        $resolver = new ReferenceResolver($this->db(
+        $bySystemCode = new ReferenceResolver($this->db(
             ['pcs' => [7]],
             'SELECT [id] FROM [core_units] WHERE [system_code] = %s AND [docState] <> 90 ORDER BY [id]',
         ), ['core_units' => $units]);
+        $this->assertSame(7, $bySystemCode->resolve('core_units', '@system_code:pcs'));
 
-        $this->assertSame(7, $resolver->resolve('core_units', '@system_code:pcs'));
-        $this->assertFails(ReferenceException::NOT_FOUND, fn() => $resolver->resolve('core_units', '@system_code:box'));
-        // Holá reference klíč potřebuje — jednotka ho nemá.
-        $this->assertFails(ReferenceException::NO_KEY, fn() => $resolver->resolve('core_units', '@pcs'));
+        $byCode = new ReferenceResolver($this->db(
+            ['bm' => [9]],
+            'SELECT [id] FROM [core_units] WHERE [code] = %s AND [docState] <> 90 ORDER BY [id]',
+        ), ['core_units' => $units]);
+        $this->assertSame(9, $byCode->resolve('core_units', '@bm'));
+        $this->assertFails(ReferenceException::NOT_FOUND, fn() => $byCode->resolve('core_units', '@box'));
     }
 
     public function testUndeclaredColumnBeforeColonIsPartOfTheKey(): void

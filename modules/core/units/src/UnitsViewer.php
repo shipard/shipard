@@ -15,7 +15,7 @@ class UnitsViewer extends TableViewer
 
     public function selectRows(?string $search, array $filters, int $pageNumber): array
     {
-        $sql = 'SELECT `id`, `name`, `shortcut`, `system_code`, `quantity`, `coefficient`, `is_base`,'
+        $sql = 'SELECT `id`, `name`, `shortcut`, `code`, `system_code`, `quantity`, `coefficient`, `is_base`,'
             . ' `docState`, `docStateMain`'
             . ' FROM `' . $this->table . '`';
 
@@ -39,7 +39,7 @@ class UnitsViewer extends TableViewer
 
         if ($search !== null && $search !== '') {
             [$searchSql, $searchParams] = $this->buildSearchCondition(
-                ['name', 'shortcut', 'system_code'],
+                ['name', 'shortcut', 'code', 'system_code'],
                 $search,
             );
             if ($searchSql !== '') {
@@ -73,6 +73,9 @@ class UnitsViewer extends TableViewer
         ];
 
         $t2 = [];
+        if (!empty($rowData['code'])) {
+            $t2[] = ['text' => (string) $rowData['code']];
+        }
         $quantityLabel = $this->resolveQuantityLabel((string) ($rowData['quantity'] ?? ''));
         if ($quantityLabel !== '') {
             $t2[] = ['text' => $quantityLabel, 'class' => 'muted'];
@@ -107,6 +110,7 @@ class UnitsViewer extends TableViewer
     protected function detailTabs(array $record): array
     {
         $items = [];
+        $this->addItem($items, $this->columnLabel('code', 'Code'), (string) ($record['code'] ?? ''));
         $this->addItem($items, $this->columnLabel('quantity', 'Quantity'), $this->resolveQuantityLabel((string) ($record['quantity'] ?? '')));
         $coefficient = $record['coefficient'] ?? null;
         if ($coefficient !== null && $coefficient !== '') {

@@ -90,4 +90,12 @@ class RecordCodeTest extends TestCase
         $this->assertTrue(RecordCode::isValid(RecordCode::unique('', [], 20)));
         $this->assertTrue(RecordCode::isValid(RecordCode::numbered('', [], 20)));
     }
+
+    public function testAsciiFoldStripsDiacriticsAndTransliteratesTheRest(): void
+    {
+        $this->assertSame('Zlutoucky kun', RecordCode::asciiFold('Žluťoučký kůň'));
+        $this->assertSame('m2', RecordCode::asciiFold('m²'));
+        $this->assertSame('strasse', RecordCode::asciiFold('straße'));
+        $this->assertSame('ks.', RecordCode::asciiFold('ks.'));
+    }
 }
