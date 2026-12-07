@@ -2585,8 +2585,10 @@ POST /api/v1/_exchange/workOrders/workOrder/apply
 `invoicing.numberSeries` a `invoicing.bankAccount` jsou **id záznamů nového
 Shipardu** — mapu starých na nová drží runner (jako `type` / `owner` u karty
 majetku). Kódy jen tam, kde jsou přirozené: měna (`world.base.currencies`),
-`vatCode`, `operation` (`docs.core.rowOperations`), jednotka (`system_code`,
-zkratka nebo název přes `UnitResolver`), `periodicity` (`month` / `quarter` /
+`vatCode`, `operation` (`docs.core.rowOperations`), jednotka (text =
+`system_code`, zkratka nebo název přes `UnitResolver`; **celé číslo = id
+aktivní jednotky** jako u dokladu — jednotka bez systémového kódu, #185
+D139; neexistující nebo neaktivní id je `unit_not_found`), `periodicity` (`month` / `quarter` /
 `halfyear` / `year`), `timing` (`start` / `end`), `vatMode` a `paymentMethod`
 ve stejných kódech jako `shpd.docs.document.v1` (`none` / `fromBase` /
 `fromTotal`, `cash` / `bankTransfer` / `card` / …).
@@ -2685,7 +2687,9 @@ a datová sada přijdou s demo daty Budov (#188).
 
 Reference a kódy jako u zakázek: `kind`, `customer`, `places`, `item`,
 `costCenter`, `invoicing.numberSeries` a `invoicing.bankAccount` jsou id
-záznamů cíle, kódy měna, `vatCode`, `operation`, jednotka, `periodicity`,
+záznamů cíle, kódy měna, `vatCode`, `operation`, jednotka (text, nebo
+celé číslo = id aktivní jednotky — tak ji převod posílá z mapy jednotek,
+#185 D139), `periodicity`,
 `timing`, `vatMode` a `paymentMethod`. Od zakázek se formát liší ve čtyřech
 věcech:
 

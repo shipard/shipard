@@ -414,14 +414,17 @@ Původ se zapisuje jen při založení (D92), takže osoba později
 aktualizovaná výměnným formátem zůstává oblasti.
 
 **Položky** (D105, D106). Krok po Účetním rozvrhu, souběžný s Číselníky
-a Osobami, se třemi oblastmi. **Jednotky** (`core_units`) zdroj neplní
-(`fromSource: false`) — způsob „výchozí Shipardu“ doplní systémové
-jednotky plničem `units`. **Druhy položek** (`economy_items_kinds`) mají
+a Osobami, se třemi oblastmi. **Jednotky** (`core_units`) nemají způsob
+„ze zdroje“ (`sourceMode: false`, D137) — způsob „výchozí Shipardu“
+doplní systémové jednotky plničem `units` a **vlastní jednotky zdroje
+jsou mapa oblasti**: zmapovat na existující jednotku, nepřevádět, nebo
+„založit“ jako jednotku navíc s kódem (přirozený klíč jednotky, D138)
+a původem; „založit“ na kód výchozí jednotky je konflikt. **Druhy položek** (`economy_items_kinds`) mají
 plnič `itemKinds` (čtyři systémové druhy) a mapu typů položek zdroje:
 typ se zmapuje na systémový druh, nebo se schválí „založit“ a vznikne
 vlastní druh s kódem (přirozený klíč druhu) a původem; „založit“ na kód
 systémového druhu je konflikt. **Položky** (`economy_items`) odkazují na
-jednotku (`@system_code:…`), druh (položka mapy druhů) a u účetní
+jednotku (`@system_code:…`, nebo položka mapy jednotek), druh (položka mapy druhů) a u účetní
 položky na účet (položka mapy účtů) — oblast proto jmenuje
 `references: ["units", "itemKinds", "accounts"]` a položka, jejíž odkaz
 vyřešit nejde, je nález, ne zápis. Mapa položek nemá kandidáta „stejný

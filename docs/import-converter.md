@@ -18,7 +18,9 @@ krok **Osoby** s adresami a bankovními účty a kolize klíčů mezi mapami
 dat** s kartami kroků a náhledy oblastí (D95–D101; zadání
 `tasks/import-conversion-page.md`, § 6a, § 7), krok **Položky**
 s jednotkami, druhy položek a položkami (D105, D106; zadání
-`tasks/import-items.md`, § 6a), druhy položek „ze zdroje“ bez systémových
+`tasks/import-items.md`, § 6a), **vlastní jednotky zdroje** — mapa
+v oblasti Jednotky bez způsobu „ze zdroje“ a jednotka z mapy v pokynech
+(D137–D139; zadání `tasks/import-units.md`, § 6a, § 6b), druhy položek „ze zdroje“ bez systémových
 druhů a výchozí druh typu položky (D108; zadání
 `tasks/item-kinds-default.md`, § 6a, § 8), krok **Příprava dokladů**
 s číselnými řadami a registracemi DPH se správcem daně (D109, D110, D112;
@@ -314,7 +316,8 @@ o co se návrh opírá — „V převáděném období nemá středisko žádný
   parametrů.
 - Pravidla `Connector\AreaModeSourceRules`: oblast je v plánu zdroje dat
   a je **volitelná**; způsob je `source`, nebo `skip`, a `source` jen
-  tehdy, když konektor má mapu oblasti; každá oblast nejvýš jednou; důvod
+  tehdy, když oblast způsob „ze zdroje“ má (`PlanArea::allowsSourceMode()`,
+  D137) a konektor má její mapu; každá oblast nejvýš jednou; důvod
   neprázdný, nejvýš 250 znaků. Porušení je `LogicException` obnovy map —
   dřív, než se cokoli zapíše.
 - Oblast, ke které zdroj nic říct neumí, konektor **nenavrhne**. Konektor
@@ -706,7 +709,7 @@ konektoru, nebo (druh `settings`, D73) vyjmenované parametry zdroje dat.
 | `chart` Účetní rozvrh | `chartParameters` (bez tabulky — parametr `economy.accountChart`, D88), `accounts` (`economy_accounting_accounts`; výchozí osnova, systémové účty a parametr `economy.accountChartSeed` podle způsobu), `balances` (`economy_accbal_balances` — zdroj ji neplní, D85) |
 | `codebooks` Číselníky | `bankAccounts` (`economy_codebooks_bank_accounts`), `costCenters` (`economy_codebooks_cost_centers`, `optional`) |
 | `persons` Osoby | `persons` (`base_persons_persons` s adresami a bankovními účty, D94) |
-| `items` Položky | `units` (`core_units` — zdroj ji neplní), `itemKinds` (`economy_items_kinds`; systémové druhy jako výchozí data, typy položek zdroje jako mapa), `items` (`economy_items`; odkazuje na jednotky, druhy a účty) — D105 |
+| `items` Položky | `units` (`core_units`; výchozí jednotky plničem, vlastní jednotky zdroje jako mapa — bez způsobu „ze zdroje“, D137), `itemKinds` (`economy_items_kinds`; systémové druhy jako výchozí data, typy položek zdroje jako mapa), `items` (`economy_items`; odkazuje na jednotky, druhy a účty) — D105 |
 | `places` Místa | `placeKinds` (`base_places_kinds` — zdroj ji neplní, seedové druhy jako výchozí data), `places` (`base_places_places`, `optional`; **oblast se stromem** — `treeColumn: "parent"`, odkazuje na druhy míst) — D121 |
 | `docsPrep` Příprava dokladů | `numberSeries` (`docs_core_number_series`; řady zdroje, nebo výchozí řady Shipardu — D110), `vatRegistrations` (`economy_codebooks_vat_registrations`; odkazuje na osoby — správce daně, D80, D112) — D109 |
 | `documents` Doklady | `documents` (`docs_core_heads`; **oblast záznamů** — bez mapy, pokyny výměnného formátu, § 6b) — D113 |
@@ -770,7 +773,9 @@ neodkazují.
   v kroku dosažitelném přes `requires` (i tranzitivně), nebo ve stejném
   kroku na dřívější pozici; oblast `settings` odkazovat nejde ani na ni.
   Dnes Bankovní účty → Účty (D107: účet v účetnictví bankovního účtu jde
-  z mapy účtů), Položky → Jednotky, Druhy položek a Účty (D106),
+  z mapy účtů), Položky → Jednotky, Druhy položek a Účty (D106), Doklady
+  a Smlouvy doplňku Budovy → Jednotky (D139: jednotka řádku z mapy
+  jednotek),
   Registrace DPH → Osoby (D112: správce daně) a Místa → Druhy míst
   (D121). `ConversionPlan::visibleFor()` z `references` vypouští
   oblasti, které zdroj dat nemá.
@@ -788,7 +793,14 @@ neodkazují.
   ve způsobu „ze zdroje“ i „výchozí Shipardu“ (systémové účty).
 - **Oblast, kterou zdroj neplní** (`fromSource: false`, D85): nemá způsob
   „ze zdroje“ ani mapu a její tabulka nemusí mít `exchangeKey` ani původ
-  záznamu. Dnes Saldokonta.
+  záznamu. Dnes Saldokonta a Druhy míst.
+- **Oblast bez způsobu „ze zdroje“** (`sourceMode: false`, D137): mapu
+  mít smí, ale **zdroj do ní dodává jen hodnoty navíc k výchozím datům** —
+  způsob „ze zdroje“ nejde zvolit (pravidlo `noSourceMode`) ani navrhnout
+  konektorem. Mapa žije ve způsobu „výchozí Shipardu“ (zmapovat,
+  nepřevádět a „založit“ podle D91) a „ručně“ (zmapovat, nepřevádět).
+  Jediné čtení je `PlanArea::allowsSourceMode()` (`fromSource`
+  a `sourceMode` zároveň). Dnes Jednotky.
 - **Parametry podle způsobu** (`modeParameters`: `{způsob: {klíč vrstvy C:
   hodnota}}`): co Převést v daném způsobu nastaví cestou Nastavení. Účty:
   „ze zdroje“ `economy.accountChartSeed = false` (výchozí osnova se k
@@ -809,7 +821,8 @@ neodkazují.
   existující oblast s tabulkou, ne sebe, každou nejvýš jednou, a jen
   oblast převedenou dřív (krok z `requires`, nebo dřívější oblast téhož
   kroku). Sloupec stromu (`treeColumn`) smí mít jen oblast s tabulkou
-  plněná ze zdroje (ne `settings`, `records` ani `fromSource: false`):
+  plněná ze zdroje (ne `settings`, `records`, `fromSource: false` ani
+  `sourceMode: false`):
   sloupec je v **základní** definici tabulky, má `reference` na tutéž
   tabulku, není přirozený klíč a je nullable (kořen nadřazený řádek
   nemá). Závislá tabulka
@@ -822,7 +835,9 @@ neodkazují.
   `standard` / `ensure` existuje (`StandardFills::IDS`), oblast ho jmenuje
   nejvýš jednou a má jeho modul v `requiresModules`; oblast
   `fromSource: false` má tabulku, není `settings` a mapa konektoru jí
-  patřit nesmí; `modeParameters` jen pro způsob, který oblast smí mít,
+  patřit nesmí; `sourceMode: false` smí mít jen oblast s tabulkou, kterou
+  zdroj plní (`fromSource` zůstává `true`) a která má plnič `standard` —
+  oblast `settings` ani `records` ho mít nesmí; `modeParameters` jen pro způsob, který oblast smí mít,
   s klíčem vrstvy C, jehož modul je v `requiresModules`, s hodnotou,
   která projde validací Nastavení, a klíč nesmí být parametrem oblasti
   `settings` ani jiné oblasti. Oblast `settings` nic z toho nemá. Náhled:
@@ -891,12 +906,26 @@ nejde. Proto mají v kroku vlastní oblasti **před** Položkami. Zvláštní k�
 v převodníku krok nemá: jsou to běžné oblasti s tabulkou, výchozí data
 doplňují plniče a odkazy řeší převodník (níže „Odkazy v hodnotách“).
 
-- **Jednotky** (`units`) — `fromSource: false`: zdroj převodu je neplní.
-  Způsob „výchozí Shipardu“ doplní systémové jednotky (plnič `units`),
-  nebo si je člověk založí ručně. Mapu oblast nemá. Tabulka jednotek nemá
-  přirozený klíč, jen hledání podle systémového kódu
-  (`exchangeLookupColumns`) — položka na jednotku odkazuje
-  `{"ref": "@system_code:pcs"}`.
+- **Jednotky** (`units`) — `sourceMode: false` (D137): způsob „výchozí
+  Shipardu“ doplní systémové jednotky (plnič `units`), nebo si je člověk
+  založí ručně; způsob „ze zdroje“ oblast nemá. **Vlastní jednotky zdroje
+  jsou mapa oblasti** — konektor do ní dává jen jednotky, které mezi
+  výchozími nemají protějšek; pevný překlad jednotek shodných s výchozími
+  (`ks` → `pcs`) je věc konektoru a do mapy nepatří. Položka mapy se
+  zmapuje na existující jednotku, nepřevádí, nebo ve způsobu „výchozí
+  Shipardu“ dostane **„založit“** (D91: dovolené, ne navrhované) —
+  vznikne jednotka navíc s kódem a původem záznamu. Jednotka má přirozený
+  klíč `code` (D138 — systémová jednotka ho má rovný systémovému kódu,
+  [table-definitions.md](table-definitions.md) § 4) a původ; plnič dává
+  klíče výchozích dat (`Standard\StandardKeys` — kódy systémových
+  jednotek), takže „založit“ na kód výchozí jednotky je konflikt
+  `keyTaken` a vstup do způsobu takové rozhodnutí vrací na návrh. Na
+  jednotku se odkazuje přirozeným klíčem (`{"ref": "@pcs"}`, dál i
+  `{"ref": "@system_code:pcs"}`), nebo položkou mapy jednotek
+  (`{"map": "units", "key": …}`). **Oblast převedená dřív, než zdroj mapu
+  jednotek dostal**, se nemění: po obnově map má položky k rozhodnutí,
+  zamčená zůstává hotová a Převést z nich nic nezakládá, dokud je člověk
+  nerozhodne (zamčenou oblast odemkne) — migrace stavu není potřeba.
 - **Druhy položek** (`itemKinds`) — hlavní scénář je „výchozí Shipardu“:
   plnič `itemKinds` doplní systémové druhy (služba, zásoba, účetní
   položka, ostatní) a **typy položek zdroje jsou mapa**. Po doplnění dá
@@ -919,13 +948,17 @@ doplňují plniče a odkazy řeší převodník (níže „Odkazy v hodnotách�
   systémový kód (`modules/economy/items/tables/economy_items_kinds.md`).
 - **Položky** (`items`) — `references: ["units", "itemKinds", "accounts"]`.
   Konektor posílá druh odkazem na položku mapy druhů, jednotku odkazem
-  `@system_code:…` a účet účetní položky odkazem na položku mapy účtů;
+  `@system_code:…` (jednotka shodná s výchozí), nebo položkou mapy
+  jednotek (vlastní jednotka zdroje, D139), a účet účetní položky odkazem
+  na položku mapy účtů;
   **typ položky neposílá** — určuje ho druh (`ItemDocument::beforeSave`).
   Mapa položek (D106): použitá v převáděném období = návrh „založit“,
   ostatní „nepoužito“; kandidáta „stejný kód“ nemá. Dvě hodnoty zdroje se
   stejným kódem, obě „založit“: druhá je konflikt `keyTaken` — člověk ji
   zmapuje na první. Dokud Jednotky nejsou převedené, je odkaz na jednotku
-  nález `notFound`; typ bez rozhodnutí `undecided`; účet, který mapa účtů
+  nález `notFound`; vlastní jednotka bez rozhodnutí v mapě jednotek
+  `undecided`, se schváleným „založit“ před převodem Jednotek
+  `notCreated`; typ bez rozhodnutí `undecided`; účet, který mapa účtů
   nepřevádí, `notConverted`. Nálezy řeší rozhodnutí v odkazované oblasti,
   mapa položek se nemění.
 
@@ -1097,7 +1130,7 @@ převodu (D75, níže).
 | Způsob | Význam | Kdy jde zvolit (`AreaModeRules`) |
 |--------|--------|----------------------------------|
 | `undecided` | nikdo nerozhodl | výchozí; zvolit nejde — vrací ho jen Reset oblasti (níže) |
-| `source` | tabulku plní Převést podle mapy; parametry oblasti `settings` nastaví Převést podle návrhů zdroje | otevřený zdroj má mapu oblasti; u oblasti `settings` jeho konektor navrhuje parametry (`SettingsSource`, jinak pravidlo `noSettingsSource`); ne u oblasti `fromSource: false` (pravidlo `notFromSource`) |
+| `source` | tabulku plní Převést podle mapy; parametry oblasti `settings` nastaví Převést podle návrhů zdroje | otevřený zdroj má mapu oblasti; u oblasti `settings` jeho konektor navrhuje parametry (`SettingsSource`, jinak pravidlo `noSettingsSource`); ne u oblasti `fromSource: false` (pravidlo `notFromSource`) ani `sourceMode: false` (pravidlo `noSourceMode`, D137) |
 | `manual` | tabulku plní lidé, převodník do ní nezapisuje; parametry rozhoduje člověk v Nastavení | vždy |
 | `standard` | tabulku plní **výchozí data Shipardu** — Převést doplní, co z nich chybí (D84), a založí **vlastní záznamy** položek se schváleným „založit“ (D91) | jen oblast s plničem `standard` (jinak pravidlo `noStandard`) |
 | `skip` | oblast se vynechá | jen `optional` oblast |
@@ -1410,7 +1443,7 @@ pravidla plánu).
 | `accountChart` | výchozí osnovu druhu z `economy.accountChart` | `AccountChartProvisioner::forKind()`; bez rozhodnutého druhu nebo bez seedu doplnit nemůže (`StandardMissing::$blocked`) |
 | `systemAccounts` | účty, bez kterých Shipard neúčtuje — převodové, podrozvahové a se zapnutými saldokonty clearingové | `TransitAccountsProvisioner`, `OffBalanceAccountsProvisioner` (povahu existujících účtů neopravuje), `ClearingInfrastructureProvisioner::provisionAccounts()` |
 | `balances` | výchozí saldokonta a skupinu clearingu | `BalancesProvisioner::forDefaultSeed()`, `ClearingInfrastructureProvisioner::provisionGroup()` |
-| `units` | systémové jednotky (D105) | `UnitsProvisioner::forDefaultSeed()` — chybí ta, jejíž systémový kód v tabulce není |
+| `units` | systémové jednotky (D105) | `UnitsProvisioner::forDefaultSeed()` — chybí ta, jejíž systémový kód v tabulce není jako systémový kód ani jako kód jiné jednotky; dává klíče výchozích dat (`StandardKeys` — kódy systémových jednotek, D137) |
 | `itemKinds` | systémové druhy položek (D105) | `ItemKindsProvisioner::forDefaultSeed()` v režimu **podle kódu** (`ItemKindsRule::ByCode`, D108) — druh chybí, když v tabulce není řádek se stejným systémovým kódem **ani** kódem, i když jeho typ položky už druh má (`ds-upgrade` volá režim podle typu); dává klíče výchozích dat (`StandardKeys`) |
 | `placeKinds` | seedové druhy míst — jeden na typ místa (D121) | `PlaceKindsProvisioner` — druh chybí, když řádek se systémovým kódem typu v tabulce není v žádném stavu; typy míst čte ze zkompilované konfigurace **v jazyce zdroje dat** (`StandardContext::$dataSourceLanguage` — druh nese název typu a `ds-upgrade` ho zakládá v témže jazyce), bez ní doplnit nemůže; klíče výchozích dat nedává (oblast mapu nemá) |
 | `numberSeries` | výchozí číselné řady (D110) | `NumberSeriesProvisioner` — řada chybí nevázanému typu dokladu, který žádnou řadu mimo Smazáno nemá; typy dokladů čte ze zkompilované konfigurace zdroje dat (`StandardContext::configuration()`), bez ní doplnit nemůže; dává klíče výchozích dat (`StandardKeys` — kódy výchozích řad) |
@@ -2747,7 +2780,12 @@ u ní nic nezapisuje (souhrn „<oblast>: set 0, unchanged N“).
   mapy vlastní firmy — registrace DPH v Přípravě dokladů nepřebírá,
   D112 —, položka bez návrhu zůstává k rozhodnutí, zamčené a jinak rozhodnuté oblasti beze změny, odmítnutí
   bez prvního roku, nález jako varování), `ItemsAreaTest` (krok Položky,
-  D105, D106: jednotky výchozími daty a oblast bez způsobu „ze zdroje“,
+  D105, D106: jednotky výchozími daty a oblast bez způsobu „ze zdroje“;
+  D137–D139 s konektorem `WithUnits`: vlastní jednotka „založit“ s kódem
+  a původem vedle výchozích, jednotka zdroje zmapovaná na výchozí,
+  „založit“ na kód výchozí jednotky jako konflikt, položka s jednotkou
+  z mapy jednotek a oblast převedená před mapou, která jen čeká na
+  rozhodnutí;
   systémové druhy s typy zdroje zmapovanými návrhem „stejný kód“ a vlastní
   typ založený s kódem a původem, „založit“ na kód systémového druhu jako
   konflikt, druhy ze zdroje, návrhy položek podle použití v období, položky

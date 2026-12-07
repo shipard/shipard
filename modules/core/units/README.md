@@ -24,8 +24,10 @@ nemají, protože převod mezi hodinou, dnem a měsícem není exaktní.
 
 | Soubor | Popis |
 |---|---|
-| [UnitDocument.php](src/UnitDocument.php) | Validace (povinná pole, kladný koeficient) |
-| [UnitsForm.php](src/UnitsForm.php) | Editační formulář |
+| [UnitDocument.php](src/UnitDocument.php) | Validace (povinná pole, kladný koeficient, kód jednotky) a doplnění kódu při uložení |
+| [UnitCodeGenerator.php](src/UnitCodeGenerator.php) | Návrh kódu jednotky ze zkratky a držitelé kódu (#185 D138) |
+| [UnitCodeBackfill.php](src/UnitCodeBackfill.php) | Doplnění kódu jednotkám bez kódu — volá `ds-upgrade` |
+| [UnitsForm.php](src/UnitsForm.php) | Editační formulář; nové jednotce kód předvyplní, u systémové je jen ke čtení |
 | [UnitsViewer.php](src/UnitsViewer.php) | Viewer s tabem aktivní/archív/koš |
 | [UnitsProvisioner.php](src/UnitsProvisioner.php) | Idempotentní seed systémových jednotek |
 
@@ -45,12 +47,26 @@ podle [config/unitsSeed.jsonc](config/unitsSeed.jsonc). Každý záznam má
 
 Pravidla provisioneru:
 
-- záznam je identifikován přes `system_code`
+- záznam je identifikován přes `system_code`; nová systémová jednotka
+  dostane kód (`code`) rovný systémovému kódu
+- jednotku seedu, jejíž kód už drží jiná jednotka jako svůj `code`,
+  provisioner nezakládá (viz [core_units.md](tables/core_units.md) → Kód
+  jednotky)
 - existuje-li v DB záznam se stejným `system_code` (i v archívu nebo koši),
   provisioner ho nechá být — uživatel si jednotku mohl odložit a nechceme
   mu ji znovu obnovovat
 - nově vložené záznamy dostanou `docState = 40` (V pořádku) a
   `docStateMain = 3`
+
+## Kód a původ jednotky
+
+Jednotka má **kód** (`code`) — přirozený klíč, podle kterého ji najde
+reference `"@<kód>"` ve výměnných formátech a mapa převodu z jiného
+systému — a **původ záznamu** (`source_kind` + `source_ref`). Systémová
+jednotka má kód rovný systémovému kódu a původ nemá; vlastní jednotku
+založenou převodem (#185 D137) poznáš podle štítku „Převzato převodem“
+v detailu. Pravidla kódu jsou v [core_units.md](tables/core_units.md) →
+Kód jednotky.
 
 ## Mechanika `is_base + coefficient`
 

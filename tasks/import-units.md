@@ -1,6 +1,6 @@
 # Task: Převod — vlastní jednotky: kód a původ jednotek, mapa v oblasti Jednotky (#185 D137–D139)
 
-**Stav:** naplánováno — rozhodnutí D137–D139 schválená 2026-12-07; konektor v privátním `connector-units.md` (D140)
+**Stav:** hotovo — 2026-12-07 (#185 D137–D139); odchylky v kap. Výsledek implementace; zbývá konektor v privátním `connector-units.md` (D140) a ověření na dev serveru s ním
 
 **Issue:** #185 (D85, D86, D91, D102–D106, D113, D125, D128, D137–D140; komentář „Vlastní jednotky — rozhodnutí D137–D140“), #166 D60
 
@@ -204,11 +204,47 @@ a nic nepřevádí sama.
 
 ## Hotovo když
 
-- [ ] jednotka má přirozený klíč `code` (generátor, systémová = systémový
+- [x] jednotka má přirozený klíč `code` (generátor, systémová = systémový
   kód, doplnění v `ds-upgrade`) a původ záznamu
-- [ ] oblast Jednotky má mapu bez způsobu „ze zdroje“, plnič `units` dává
+- [x] oblast Jednotky má mapu bez způsobu „ze zdroje“, plnič `units` dává
   klíče výchozích dat
-- [ ] Doklady a Smlouvy smějí odkazovat na Jednotky; formáty smlouvy
+- [x] Doklady a Smlouvy smějí odkazovat na Jednotky; formáty smlouvy
   a zakázky přijmou id jednotky
-- [ ] cílené unit a integrační testy procházejí
-- [ ] dokumentace, stav tasku a `tasks/README.md` aktualizované
+- [x] cílené unit a integrační testy procházejí
+- [x] dokumentace, stav tasku a `tasks/README.md` aktualizované
+
+## Výsledek implementace (2026-12-07)
+
+Pět commitů podle kroků. Unit sada a integrační testy
+`tests/Integration/Imports/` (volný zdroj dat v režimu převodu) procházejí;
+mapu jednotek dodává varianta testovacího konektoru `WithUnits` — statické
+jednotky navíc k jednotkám položek snímku, položky a řádky dokladů
+s jednotkou odkazem `{map: units}`.
+
+**Odchylky a upřesnění proti zadání:**
+
+- **Převod zkratky na kód** — `RecordCode::asciiFold()` je sdílená
+  s generátorem kódu druhu položky (místo třetí kopie). Kód jednotky navíc
+  ořezává okrajové oddělovače: `měs.` → `mes`, `Os / hod` → `os-hod`,
+  `m²` → `m2`; tečka a podtržítko uvnitř zůstávají (`bal.10`).
+- **Jedinečnost kódu i proti systémovým kódům** — vlastní jednotka nesmí
+  zabrat kód ani systémový kód jiné jednotky (včetně koše). Opačný případ
+  — seedová jednotka, jejíž kód už nese vlastní jednotka — provisioner
+  nezakládá a bere ji jako existující (`core_units.md` → Kód jednotky).
+- **Jedno čtení `sourceMode`** — `PlanArea::allowsSourceMode()`
+  (`fromSource` a `sourceMode` zároveň) čtou pravidla způsobu, pravidla
+  návrhů konektoru, `modeParameters` i `treeColumn`. Detail nerozhodnuté
+  oblasti k tomu píše hlášku, že zdroj dodává jen hodnoty navíc.
+- **Zamčená oblast po přibytí mapy** zůstává ve stavu Hotovo (nové
+  položky snímku zamčenou oblast neotevírají, jako u ostatních oblastí);
+  na rozhodnutí čeká po odemčení. Převést z nerozhodnutých položek nic
+  nezakládá ani v jednom stavu.
+- **Text nálezu `unit_not_found`** má pro id vlastní znění („Jednotka #N
+  v tomto zdroji dat neexistuje nebo není aktivní“) a je na jednom místě
+  (`PrescriptionRowImportChecks::unitNotFoundMessage()`); číslo zapsané
+  textem zůstává kódem.
+- **Beze změny** podle zadání: `shpd.dataset.workOrder.v1` (jednotka jen
+  textem) a `UnitResolver::resolve()`.
+
+**Neověřeno:** proklik stránky Převod dat a formuláře jednotky v prohlížeči;
+chování nad skutečným konektorem (čeká na `connector-units.md`).

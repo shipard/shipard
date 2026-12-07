@@ -259,11 +259,12 @@ přirozený klíč** (#166 D8):
 
 - `exchangeKey` — jeden sloupec. Složené klíče se nezavádějí; tabulka,
   jejíž záznam jeden sloupec neurčí, dostane vlastní kód. Tak ho dostaly
-  číselná řada dokladů a registrace DPH (#166 D16, D17) a druh položky
-  (#185 D105): sloupec `code`
+  číselná řada dokladů a registrace DPH (#166 D16, D17), druh položky
+  (#185 D105) a měrná jednotka (#185 D138): sloupec `code`
   s unikátním indexem, tvar podle `Shipard\Core\Database\RecordCode`,
   hodnota z generátoru tabulky (`NumberSeriesCodeGenerator`,
-  `VatRegistrationCodeGenerator`, `ItemKindCodeGenerator`). Sloupec je `nullable` jen kvůli pořadí
+  `VatRegistrationCodeGenerator`, `ItemKindCodeGenerator`,
+  `UnitCodeGenerator`). Sloupec je `nullable` jen kvůli pořadí
   `ds-upgrade` — sloupec a index vzniknou dřív, než se kód stávajícím
   řádkům doplní (`RecordCodeBackfill`), a unikátní index víc `NULL` snese;
   povinnost hlídá Document třída.
@@ -274,14 +275,19 @@ přirozený klíč** (#166 D8):
   reference. `exchangeKey` je povolený vždy a do seznamu se neuvádí. Seznam
   jde deklarovat i bez `exchangeKey`.
 
-Hledání bez přirozeného klíče mají měrné jednotky (#185 D105): na jednotku
-jde odkázat systémovým kódem (`"@system_code:pcs"`), holá reference `"@…"`
-ale u ní neexistuje — uživatelská jednotka systémový kód nemá:
+Měrná jednotka má přirozený klíč `code` a vedle něj hledání podle
+systémového kódu (#185 D105, D138): systémová jednotka má oba shodné
+(`"@pcs"` i `"@system_code:pcs"` najdou kus), vlastní jednotka systémový
+kód nenese a najde ji jen její kód:
 
 ```jsonc
-// core_units — bez exchangeKey
+// core_units
+"exchangeKey": "code",
 "exchangeLookupColumns": ["system_code"]
 ```
+
+Jmenované hledání **bez** přirozeného klíče mají druhy míst
+(`"@system_code:<typ>"`, `docs/places.md`).
 
 Hledá přes ně jediný obecný resolver (`ReferenceResolver`, gramatika hodnoty
 v `docs/exchange-format.md` § 8). Žádná jiná mapa přirozených klíčů v kódu

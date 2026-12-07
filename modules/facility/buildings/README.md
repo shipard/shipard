@@ -333,7 +333,8 @@ endpoint ani datová sada zatím nejsou (#188) — formát volá převod dat.
 
 Reference (`kind`, `customer`, `places`, `item`, `costCenter`,
 `numberSeries`, `bankAccount`) jsou **id cíle**, kódy jako u zakázek
-a dokladů. **Číslo formát nenese** — smlouva ho dostane při potvrzení
+a dokladů. Jednotka řádku je text (kód), nebo celé číslo — id aktivní
+jednotky (#185 D139). **Číslo formát nenese** — smlouva ho dostane při potvrzení
 podle druhu v cíli a roku zahájení.
 
 **Průběh** (`ContractImportApplier`, `apply()` / `validate()`):
@@ -401,7 +402,10 @@ nejmenuje a ten nejmenuje doplněk (`docs/import-converter.md` § 6a, § 6b):
   **Druhy smluv** (`contractKinds`, volitelná, tabulka druhů s klíčem
   `number_code`, odkazy na řady dokladů, bankovní účty a místa) a **Smlouvy**
   (`contracts`, oblast záznamů s formátem doplňku; smlouva druhu, který se
-  nepřevádí, se nepřevádí také).
+  nepřevádí, se nepřevádí také). Oblast Smlouvy odkazuje i na **Jednotky**
+  (`references` s `units`, #185 D139) — vlastní jednotku zdroje posílá
+  konektor na řádku položkou mapy jednotek a pokyn ji po vyhodnocení nese
+  jako id.
 
 Krok je v plánu jen ve zdroji dat se zapnutým doplňkem; složený plán
 (kroky převodníku + krok doplňku) proti pravidlům plánu ověřuje
