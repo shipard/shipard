@@ -14,7 +14,9 @@ use Shipard\Module\Imports\Core\Areas\ConversionPlan;
  * - oblast je v plánu převodu a je **volitelná** — u povinné oblasti není
  *   o čem rozhodovat,
  * - způsob je „ze zdroje“, nebo „nepřevádí se“; „ze zdroje“ jen tehdy, když
- *   konektor má mapu oblasti (jinak by návrh nešel zvolit),
+ *   konektor má mapu oblasti (jinak by návrh nešel zvolit) a oblast způsob
+ *   „ze zdroje“ má — ne oblast, které zdroj dodává jen hodnoty navíc
+ *   k výchozím datům (`sourceMode: false`, D137),
  * - oblast je navržená nejvýš jednou,
  * - důvod není prázdný a vejde se do evidence oblastí.
  *
@@ -55,6 +57,8 @@ final class AreaModeSourceRules
             $seen[$proposal->area] = true;
             if (!in_array($proposal->mode, [AreaMode::Source, AreaMode::Skip], true)) {
                 $violations[] = "Import connector '{$kind}': proposed mode '{$proposal->mode->value}' of the area '{$proposal->area}' is neither 'source' nor 'skip'";
+            } elseif ($proposal->mode === AreaMode::Source && !$area->allowsSourceMode()) {
+                $violations[] = "Import connector '{$kind}': proposed mode 'source' of the area '{$proposal->area}', which cannot be converted from the source";
             } elseif ($proposal->mode === AreaMode::Source && !in_array($proposal->area, $mapAreas, true)) {
                 $violations[] = "Import connector '{$kind}': proposed mode 'source' of the area '{$proposal->area}', for which the connector has no map";
             }

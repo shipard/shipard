@@ -32,9 +32,12 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
 use Shipard\Module\Imports\Core\Areas\Standard\UnitsFill;
 use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Areas\UnresolvedReference;
+use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
+use Shipard\Module\Test\ImportConnector\TestSystemConnector;
+use Shipard\Module\Test\ImportConnector\WithUnits;
 
 /**
  * Krok **Položky** (#185 D105, D106, tasks/import-items.md U3–U4): Jednotky
@@ -45,6 +48,9 @@ use Shipard\Module\Imports\Core\Raw\RawRegistry;
  * nad vlastním seedem s prefixem testu (jednotka `<prefix>U`, druhy
  * `<prefix>S` a `<prefix>A`); skutečné seznamy kryjí unit testy provisionerů
  * a plničů. Typ zdroje `<prefix>X` výchozí data nemají — vlastní druh navíc.
+ *
+ * Vlastní jednotky zdroje (#185 D137–D139, tasks/import-units.md U2) kryjí
+ * testy s konektorem {@see WithUnits} — mapa jednotek navíc k výchozím datům.
  */
 class ItemsAreaTest extends ImportMapsTestCase
 {
@@ -61,6 +67,8 @@ class ItemsAreaTest extends ImportMapsTestCase
     private ?StandardFills $standardFills = null;
     /** @var list<string> dočasné seed soubory */
     private array $seedFiles = [];
+    /** Konektor s mapou jednotek ({@see WithUnits}) místo konektoru testu. */
+    private bool $unitsMap = false;
 
     protected function setUp(): void
     {
@@ -80,6 +88,20 @@ class ItemsAreaTest extends ImportMapsTestCase
             @unlink($file);
         }
         parent::onTearDown();
+    }
+
+    protected function connectors(): ImportConnectors
+    {
+        return $this->unitsMap
+            ? new ImportConnectors([TestSystemConnector::KIND => new WithUnits()])
+            : parent::connectors();
+    }
+
+    /** Od teď má zdroj mapu jednotek — konektor i konfigurace, ze které si ho bere formulář položky. */
+    private function useUnitsMap(): void
+    {
+        $this->unitsMap = true;
+        $this->config = $this->connectorConfig(WithUnits::class);
     }
 
     // ── fixture ─────────────────────────────────────────────────────────────
@@ -127,10 +149,12 @@ class ItemsAreaTest extends ImportMapsTestCase
      * Snímek, hotové Úvodní nastavení a Účetní rozvrh (účty ručně: 501
      * a 518 v cíli jsou a položky mapy účtů na ně vedou), období od roku
      * 2023 a krok Položky otevřený a nerozhodnutý.
+     *
+     * @param array<string, string> $replace úpravy fixtury snímku
      */
-    private function prepare(): void
+    private function prepare(array $replace = []): void
     {
-        $this->loadSnapshot();
+        $this->loadSnapshot(replace: $replace);
         $modes = $this->areaModes(null, $this->fills());
         $areas = new AreaStore($this->db);
         foreach ([self::FY, self::ACC] as $area) {
@@ -338,12 +362,12 @@ class ItemsAreaTest extends ImportMapsTestCase
         // Krok Položky se otevřel po Účetním rozvrhu; na číselníky ani osoby nečeká.
         $this->assertSame(StepState::Undecided, $this->stepState());
 
-        // Jednotky zdroj převodu neplní — „ze zdroje“ oblast neumí.
+        // Zdroj do Jednotek dodává jen hodnoty navíc k výchozím datům — „ze zdroje“ oblast neumí (D137).
         try {
             $this->areaModes(null, $this->fills())->change(self::UNITS_AREA, AreaMode::Source, self::USER);
             $this->fail('Oblast Jednotky nemá jít plnit ze zdroje.');
         } catch (AreaRuleException $e) {
-            $this->assertSame(AreaRuleException::NOT_FROM_SOURCE, $e->rule);
+            $this->assertSame(AreaRuleException::NO_SOURCE_MODE, $e->rule);
         }
 
         $this->mode(self::UNITS_AREA, AreaMode::Standard);
@@ -370,6 +394,187 @@ class ItemsAreaTest extends ImportMapsTestCase
         $this->assertSame(AreaState::LockedToConvert, $this->state(self::UNITS_AREA));
         $this->assertSame(1, $this->convert(self::UNITS_AREA)->standardRows);
         $this->assertSame(AreaState::Done, $this->state(self::UNITS_AREA));
+    }
+
+    // ── Vlastní jednotky zdroje (mapa jednotek) ────────────────────────────
+
+    /** Snímek, ve kterém položka I3 nese vlastní jednotku zdroje `<prefix>os`. */
+    private function prepareWithOwnUnit(): void
+    {
+        $this->useUnitsMap();
+        $this->prepare([
+            "(3,'{p}I3','{p}I3','Poštovné',3,'{p}U',NULL)" => "(3,'{$this->prefix}I3','{$this->prefix}I3','Poštovné',3,'{$this->prefix}os',NULL)",
+        ]);
+    }
+
+    /**
+     * Jednotky testu v cíli podle kódu bez prefixu.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private function units(): array
+    {
+        $rows = [];
+        foreach ($this->db->fetchAll('SELECT * FROM %n WHERE [code] LIKE %s ORDER BY [code]', self::UNITS, $this->prefix . '%') as $row) {
+            $rows[str_replace($this->prefix, '', (string) $row['code'])] = $row;
+        }
+        ksort($rows);
+        return $rows;
+    }
+
+    /**
+     * Výchozí jednotky doplní plnič, jednotka zdroje se stejným kódem se na
+     * výchozí zmapuje a vlastní jednotka dostane „založit“ — jednotka navíc
+     * s kódem a původem (D137, D138).
+     */
+    public function testOwnUnitsOfTheSourceJoinTheDefaultsOfShipard(): void
+    {
+        $this->prepareWithOwnUnit();
+        // Mapa oblast ke způsobu „ze zdroje“ nepustí — ani návrhem „založit“.
+        try {
+            $this->areaModes(null, $this->fills())->change(self::UNITS_AREA, AreaMode::Source, self::USER);
+            $this->fail('Oblast Jednotky nemá jít plnit ze zdroje ani s mapou.');
+        } catch (AreaRuleException $e) {
+            $this->assertSame(AreaRuleException::NO_SOURCE_MODE, $e->rule);
+        }
+
+        $this->mode(self::UNITS_AREA, AreaMode::Standard);
+        // Cíl staví výchozí data — „založit“ se nenavrhuje (D91); nepoužitá jednotka má návrh „nepřevádět“.
+        $this->assertSame(
+            ['U' => 'unmapped/-/-/-', 'bal' => 'unmapped/-/-/-', 'old' => 'proposed/skip/-/unused', 'os' => 'unmapped/-/-/-'],
+            $this->decisions(self::UNITS_AREA),
+        );
+        $this->assertSame(AreaState::ToConvert, $this->state(self::UNITS_AREA));
+        $result = $this->convert(self::UNITS_AREA);
+        $this->assertTrue($result->written && $result->isClean(), implode(' | ', self::findings($result)));
+        $this->assertSame([1, 0], [$result->standardRows, $result->count(AreaDiffGroup::Create)]);
+        // Výchozí jednotka: kód = systémový kód, bez původu — patří lidem.
+        $this->assertSame(['U'], array_keys($this->units()));
+        $this->assertSame([$this->prefix . 'U', null], [$this->units()['U']['system_code'], $this->units()['U']['source_kind']]);
+
+        // Po doplnění se mapa obnovila: jednotka se stejným kódem má návrh „stejný kód“.
+        $this->refresher()->refresh($this->code);
+        $this->assertSame(
+            ['U' => 'proposed/map/@U/sameCode', 'bal' => 'unmapped/-/-/-', 'old' => 'proposed/skip/-/unused', 'os' => 'unmapped/-/-/-'],
+            $this->decisions(self::UNITS_AREA),
+        );
+        $this->assertSame(AreaState::ToDecide, $this->state(self::UNITS_AREA));
+        $this->approveProposals(self::UNITS_AREA);
+
+        // Vlastní jednotky: jedna „založit“, druhá zmapovaná na výchozí jednotku.
+        $saved = $this->decide(self::UNITS_AREA, 'os', 'create');
+        $this->assertTrue($saved->isSuccess(), (string) $saved->getErrorMessage());
+        $saved = $this->decide(self::UNITS_AREA, 'bal', 'map', '@' . $this->prefix . 'U');
+        $this->assertTrue($saved->isSuccess(), (string) $saved->getErrorMessage());
+        $this->assertSame(AreaState::ToConvert, $this->state(self::UNITS_AREA));
+
+        $result = $this->convert(self::UNITS_AREA);
+        $this->assertTrue($result->written && $result->isClean(), implode(' | ', self::findings($result)));
+        $this->assertSame([1, 0], [$result->count(AreaDiffGroup::Create), $result->standardRows]);
+        $this->assertSame(['U', 'os'], array_keys($this->units()));
+        $own = $this->units()['os'];
+        $this->assertSame(
+            [$this->prefix . 'os', 'Osobohodina', 'os/h', 'time', null, self::KIND, $this->prefix . 'os', 40],
+            [$own['code'], $own['name'], $own['shortcut'], $own['quantity'], $own['system_code'], $own['source_kind'], $own['source_ref'], (int) $own['docState']],
+        );
+        $status = $this->converter()->status($this->source())->area(self::UNITS_AREA);
+        $this->assertSame([AreaState::Ready, 0], [$status?->state, $status?->lineageRows], 'řádek schváleného „založit“ nejsou data z jiného způsobu');
+
+        // Druhý běh nic nezapíše.
+        $again = $this->convert(self::UNITS_AREA);
+        $this->assertSame([0, 0, true], [$again->operations(), $again->standardRows, $again->isClean()]);
+    }
+
+    /** „Založit“ na kód výchozí jednotky je konflikt — výchozí řádek zůstává (D91). */
+    public function testCreateOnTheCodeOfADefaultUnitIsAConflict(): void
+    {
+        $this->prepareWithOwnUnit();
+        $this->mode(self::UNITS_AREA, AreaMode::Standard);
+        $this->convert(self::UNITS_AREA);
+        // Rozhodnutí zapsané napřímo — formulář „založit“ na klíč výchozích dat nenabídne.
+        $this->store->updateEntry((int) $this->entries(self::UNITS_AREA)['U']['id'], ['state' => 'approved', 'action' => 'create', 'target_ref' => null]);
+
+        $result = $this->convert(self::UNITS_AREA);
+
+        $this->assertSame(['conflict U'], $this->findingsOf($result));
+        $this->assertSame([null, 'Jednotka testu'], [$this->units()['U']['source_kind'], $this->units()['U']['name']]);
+
+        // Vstup do způsobu „výchozí Shipardu“ takové „založit“ vrací na návrh.
+        $this->mode(self::UNITS_AREA, AreaMode::Manual);
+        $this->store->updateEntry((int) $this->entries(self::UNITS_AREA)['U']['id'], ['state' => 'approved', 'action' => 'create', 'target_ref' => null]);
+        $this->mode(self::UNITS_AREA, AreaMode::Standard);
+        $this->assertSame('proposed/map/@U/sameCode', $this->decisions(self::UNITS_AREA)['U']);
+    }
+
+    /** Položka bere jednotku z mapy jednotek: zmapovanou výchozí i vlastní založenou (D139). */
+    public function testItemTakesItsUnitFromTheMapOfUnits(): void
+    {
+        $this->prepareWithOwnUnit();
+        $this->mode(self::UNITS_AREA, AreaMode::Standard);
+        $this->convert(self::UNITS_AREA);
+        $this->refresher()->refresh($this->code);
+        $this->approveProposals(self::UNITS_AREA);
+        $this->convertKinds();
+        $this->decideItems();
+
+        // Jednotka položky I3 ještě není rozhodnutá — nález řeší mapa jednotek.
+        $this->assertSame(['I3' => ['unit' => UnresolvedReference::UNDECIDED]], $this->unresolved());
+        $saved = $this->decide(self::UNITS_AREA, 'os', 'create');
+        $this->assertTrue($saved->isSuccess(), (string) $saved->getErrorMessage());
+        $this->assertSame(['I3' => ['unit' => UnresolvedReference::NOT_CREATED]], $this->unresolved());
+        $saved = $this->decide(self::UNITS_AREA, 'bal', 'skip');
+        $this->assertTrue($saved->isSuccess(), (string) $saved->getErrorMessage());
+        $result = $this->convert(self::UNITS_AREA);
+        $this->assertTrue($result->written && $result->isClean(), implode(' | ', self::findings($result)));
+        $this->assertSame([], $this->unresolved());
+
+        $result = $this->convert();
+        $this->assertTrue($result->written && $result->isClean(), implode(' | ', self::findings($result)));
+        $units = $this->units();
+        $items = $this->items();
+        $this->assertSame(
+            ['I1' => (int) $units['U']['id'], 'I2' => (int) $units['U']['id'], 'I3' => (int) $units['os']['id']],
+            array_map(static fn (array $row): int => (int) $row['unit'], array_intersect_key($items, ['I1' => 1, 'I2' => 1, 'I3' => 1])),
+        );
+        $this->assertSame(AreaState::Ready, $this->state());
+
+        // Změna rozhodnutí v mapě jednotek je aktualizace položky.
+        $saved = $this->decide(self::UNITS_AREA, 'os', 'map', '@' . $this->prefix . 'U');
+        $this->assertTrue($saved->isSuccess(), (string) $saved->getErrorMessage());
+        $this->assertSame(AreaState::ToConvert, $this->state());
+        $this->assertTrue($this->convert()->isClean());
+        $this->assertSame((int) $units['U']['id'], (int) $this->items()['I3']['unit']);
+    }
+
+    /**
+     * Oblast převedená výchozími daty dřív, než zdroj dostal mapu jednotek:
+     * po přibytí mapy jen čeká na rozhodnutí a nic nepřevádí sama (U2).
+     */
+    public function testUnitsConvertedBeforeTheMapOnlyWaitForDecisions(): void
+    {
+        $this->prepare();
+        $this->convertUnits();
+        (new AreaStore($this->db))->setLocked(self::UNITS_AREA, true, self::USER);
+        $this->assertSame(AreaState::Done, $this->state(self::UNITS_AREA));
+
+        // Konektor dostal mapu jednotek — obnova map přidá položky.
+        $this->useUnitsMap();
+        $this->refresher()->refresh($this->code);
+        $this->assertSame(
+            ['U' => 'proposed/map/@U/sameCode', 'bal' => 'unmapped/-/-/-', 'old' => 'proposed/skip/-/unused'],
+            $this->decisions(self::UNITS_AREA),
+        );
+        // Zamčená oblast zůstává hotová a Převést nic nezapíše.
+        $this->assertSame(AreaState::Done, $this->state(self::UNITS_AREA));
+        $again = $this->convert(self::UNITS_AREA);
+        $this->assertSame([0, 0, true], [$again->operations(), $again->standardRows, $again->isClean()]);
+        $this->assertSame(['U'], array_keys($this->units()));
+
+        // Odemčená čeká na rozhodnutí položek mapy; ani teď se nic nezakládá samo.
+        (new AreaStore($this->db))->setLocked(self::UNITS_AREA, false, self::USER);
+        $this->assertSame(AreaState::ToDecide, $this->state(self::UNITS_AREA));
+        $this->assertSame(0, $this->convert(self::UNITS_AREA)->operations());
+        $this->assertSame(['U'], array_keys($this->units()));
     }
 
     // ── Druhy položek ──────────────────────────────────────────────────────

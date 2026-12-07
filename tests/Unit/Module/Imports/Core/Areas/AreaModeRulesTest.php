@@ -92,6 +92,29 @@ class AreaModeRulesTest extends TestCase
         $this->assertSame([AreaMode::Manual], AreaModeRules::available($manualOnly, false, true));
     }
 
+    /** Mapa bez způsobu „ze zdroje“ (#185 D137): zdroj dodává jen hodnoty navíc k výchozím datům. */
+    public function testAreaWithoutTheSourceModeKeepsItsMapForTheDefaultsAndManual(): void
+    {
+        $units = new PlanArea('units', 'Units', 'core_units', 'items', standard: 'units', sourceMode: false);
+
+        $this->assertFalse($units->allowsSourceMode());
+        $this->assertTrue($units->fromSource, 'mapu oblast má');
+        // S mapou i bez ní „ze zdroje“ nejde; jiný kód než u oblasti, kterou zdroj neplní vůbec.
+        foreach ([true, false] as $hasMap) {
+            $this->assertSame(AreaRuleException::NO_SOURCE_MODE, AreaModeRules::violation($units, false, AreaMode::Source, $hasMap));
+            $this->assertNull(AreaModeRules::violation($units, false, AreaMode::Standard, $hasMap));
+            $this->assertNull(AreaModeRules::violation($units, false, AreaMode::Manual, $hasMap));
+            // Dialog Způsob „ze zdroje“ nenabídne.
+            $this->assertSame([AreaMode::Standard, AreaMode::Manual], AreaModeRules::available($units, false, $hasMap));
+        }
+        $this->assertSame(AreaRuleException::LOCKED, AreaModeRules::violation($units, true, AreaMode::Source, true));
+
+        // Vlastnost přežije zúžení odkazů plánu zdroje dat.
+        $this->assertFalse($units->withReferences([])->sourceMode);
+        $this->assertTrue((new PlanArea('kinds', 'Kinds', 'economy_items_kinds', 'items'))->allowsSourceMode());
+        $this->assertFalse((new PlanArea('balances', 'Balances', 'economy_accbal_balances', 'chart', fromSource: false))->allowsSourceMode());
+    }
+
     public function testLockedAreaKeepsItsMode(): void
     {
         foreach (AreaMode::choices() as $mode) {

@@ -11,7 +11,9 @@ namespace Shipard\Module\Imports\Core\Areas;
  * - `skip` jen u volitelné oblasti,
  * - `source` jen když otevřený zdroj převodu má mapu oblasti — u oblasti
  *   `settings` (D73) když jeho konektor navrhuje parametry; nikdy u oblasti,
- *   kterou zdroj převodu neplní (`fromSource: false`, D85),
+ *   kterou zdroj převodu neplní (`fromSource: false`, D85), ani u oblasti,
+ *   které zdroj dodává jen hodnoty navíc k výchozím datům
+ *   (`sourceMode: false`, D137),
  * - `standard` jen u oblasti s plničem výchozích dat (D84),
  * - `manual` vždy — kromě oblasti záznamů (D113): tu plní jen zdroj, takže
  *   má jen „ze zdroje“ (a nerozhodnuto). „Ze zdroje“ jí jde zvolit i bez
@@ -41,6 +43,7 @@ final class AreaModeRules
             AreaMode::Skip => $area->optional ? null : AreaRuleException::NOT_OPTIONAL,
             AreaMode::Source => match (true) {
                 !$area->fromSource => AreaRuleException::NOT_FROM_SOURCE,
+                !$area->sourceMode => AreaRuleException::NO_SOURCE_MODE,
                 $hasMap => null,
                 $area->isSettings() => AreaRuleException::NO_SETTINGS_SOURCE,
                 default => AreaRuleException::NO_MAP,

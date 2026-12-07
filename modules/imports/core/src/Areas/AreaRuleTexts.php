@@ -43,6 +43,7 @@ final class AreaRuleTexts
             AreaRuleException::NO_SETTINGS_SOURCE => Texts::t($config, 'area.rule.noSettingsSource', 'The import source does not propose the parameters of the area {area} — fill them manually in Settings.', $params),
             AreaRuleException::SETTINGS_UNAVAILABLE => Texts::t($config, 'area.rule.settingsUnavailable', 'The parameters of the area {area} cannot be read from the import source — load a new snapshot first.', $params),
             AreaRuleException::NOT_FROM_SOURCE => Texts::t($config, 'area.rule.notFromSource', 'The area {area} cannot be filled from the import source.', $params),
+            AreaRuleException::NO_SOURCE_MODE => Texts::t($config, 'area.rule.noSourceMode', 'The area {area} cannot be converted from the source — the source only delivers values on top of the default data.', $params),
             AreaRuleException::RECORDS_FROM_SOURCE_ONLY => Texts::t($config, 'area.rule.recordsFromSourceOnly', 'The area {area} is filled only from the import source.', $params),
             AreaRuleException::RECORDS_NOT_SUPPORTED => Texts::t($config, 'area.rule.recordsNotSupported', 'The import source does not deliver the records of the area {area}.', $params),
             AreaRuleException::RECORDS_UNAVAILABLE => Texts::t($config, 'area.rule.recordsUnavailable', 'The records of the area {area} cannot be read from the import source — load a new snapshot first.', $params),

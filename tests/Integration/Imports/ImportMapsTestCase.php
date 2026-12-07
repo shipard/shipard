@@ -222,8 +222,9 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
                 $this->db->deleteWhere(self::PERSON_BANK_ACCOUNTS, '[person] IN %in', $personIds);
                 $this->db->deleteWhere(self::PERSONS, '[id] IN %in', $personIds);
             }
-            // Položky, druhy položek a jednotky fixtury (`<prefix>I1`, `<prefix>S`, `<prefix>U`).
-            foreach ([self::ITEMS => 'code', self::ITEM_KINDS => 'code', self::UNITS => 'system_code'] as $table => $column) {
+            // Položky, druhy položek a jednotky fixtury (`<prefix>I1`, `<prefix>S`, `<prefix>U`;
+            // kód výchozí jednotky je její systémový kód, vlastní jednotka má jen kód).
+            foreach ([self::ITEMS => 'code', self::ITEM_KINDS => 'code', self::UNITS => 'code'] as $table => $column) {
                 if (isset($this->tables[$table])) {
                     $this->db->deleteWhere($table, '%n LIKE %s', $column, $this->prefix . '%');
                 }

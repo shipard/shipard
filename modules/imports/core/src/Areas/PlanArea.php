@@ -31,6 +31,11 @@ use Shipard\Module\Imports\Core\Areas\Preview\PlanPreview;
  * neplní vůbec — nemá mapu. `modeParameters` jsou parametry vrstvy C, které
  * Převést nastaví podle způsobu oblasti.
  *
+ * Mapa bez způsobu „ze zdroje“ (D137): `sourceMode: false` je oblast, které
+ * zdroj dodává **jen hodnoty navíc k výchozím datům** (vlastní jednotky).
+ * Mapu má, způsob „ze zdroje“ ne — mapa žije ve způsobech „výchozí
+ * Shipardu“ (zmapovat, nepřevádět a „založit“ podle D91) a „ručně“.
+ *
  * Oblast se stromem (D123): `treeColumn` jmenuje sloupec nadřazeného
  * záznamu téže tabulky — jediný odkaz, který smí mířit do vlastní oblasti.
  */
@@ -85,6 +90,8 @@ final readonly class PlanArea
      *        záznam). Jen v něm smí hodnota konektoru odkazovat do mapy
      *        vlastní oblasti a Převést pak zapisuje nadřazené před
      *        podřízenými ({@see TreeOrder})
+     * @param bool $sourceMode `false` = oblast má mapu, ale nemá způsob
+     *        „ze zdroje“ (D137)
      */
     public function __construct(
         public string $id,
@@ -106,6 +113,7 @@ final readonly class PlanArea
         public ?string $format = null,
         public array $skipWhenNotConverted = [],
         public ?string $treeColumn = null,
+        public bool $sourceMode = true,
     ) {
     }
 
@@ -138,6 +146,7 @@ final readonly class PlanArea
             format: $this->format,
             skipWhenNotConverted: array_values(array_intersect($this->skipWhenNotConverted, $references)),
             treeColumn: $this->treeColumn,
+            sourceMode: $this->sourceMode,
         );
     }
 
@@ -151,6 +160,16 @@ final readonly class PlanArea
     public function isRecords(): bool
     {
         return $this->kind === self::KIND_RECORDS;
+    }
+
+    /**
+     * Smí oblast mít způsob „ze zdroje“? Ne oblast, kterou zdroj neplní
+     * vůbec (`fromSource: false`, D85), ani oblast, které dodává jen
+     * hodnoty navíc k výchozím datům (`sourceMode: false`, D137).
+     */
+    public function allowsSourceMode(): bool
+    {
+        return $this->fromSource && $this->sourceMode;
     }
 
     /** Závislá tabulka oblasti podle názvu. */

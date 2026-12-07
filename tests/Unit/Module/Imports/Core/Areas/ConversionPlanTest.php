@@ -1083,6 +1083,55 @@ class ConversionPlanTest extends TestCase
         );
     }
 
+    /** Mapa bez způsobu „ze zdroje“ (#185 D137): jen oblast s tabulkou, zdrojem a plničem. */
+    public function testAreaWithoutTheSourceModeNeedsATableTheSourceAndAStandardFill(): void
+    {
+        $violationsOf = static fn (array $area): array => ConversionPlanRules::structure(
+            ConversionPlan::fromArray(['steps' => [self::step('chart', [], [$area])]]),
+        );
+        $seed = ['economy.accountChartSeed' => true];
+
+        $this->assertSame([], $violationsOf(self::accounts(['standard' => 'accountChart', 'sourceMode' => false])));
+        $this->assertSame([], $violationsOf(self::accounts(['standard' => 'accountChart', 'sourceMode' => false, 'modeParameters' => [
+            'standard' => $seed, 'manual' => $seed,
+        ]])));
+        $this->assertSame(
+            ["Conversion plan: area 'accounts' has sourceMode: false, so it needs a standard fill"],
+            $violationsOf(self::accounts(['sourceMode' => false])),
+        );
+        $this->assertSame(
+            ["Conversion plan: area 'accounts' has sourceMode: false, but it is not filled from the source at all (fromSource: false)"],
+            $violationsOf(self::accounts(['standard' => 'accountChart', 'sourceMode' => false, 'fromSource' => false])),
+        );
+        // Způsob „ze zdroje“ oblast nemá — parametry pro něj ani strom mít nesmí.
+        $this->assertSame(
+            ["Conversion plan: area 'accounts' has modeParameters for the mode 'source', which it cannot have"],
+            $violationsOf(self::accounts(['standard' => 'accountChart', 'sourceMode' => false, 'modeParameters' => ['source' => $seed]])),
+        );
+        $this->assertContains(
+            "Conversion plan: area 'places' has treeColumn, but only a table area filled from the source may be a tree",
+            $violationsOf(self::area('places', 'base_places_places', ['treeColumn' => 'parent', 'sourceMode' => false])),
+        );
+        $this->assertContains(
+            "Conversion plan: settings area 'parameters' must not have sourceMode: false",
+            $violationsOf(self::settings('parameters', ['economy.vatAgenda'], ['sourceMode' => false])),
+        );
+        $this->assertContains(
+            "Conversion plan: records area 'documents' must not have sourceMode: false",
+            $violationsOf(self::records('documents', ['sourceMode' => false])),
+        );
+
+        // Výchozí hodnota: oblast způsob „ze zdroje“ má.
+        $plan = ConversionPlan::fromArray(['steps' => [self::step('chart', [], [
+            self::accounts(['standard' => 'accountChart']),
+            self::area('units', 'core_units', ['standard' => 'units', 'sourceMode' => false, 'requiresModules' => ['core.units']]),
+        ])]]);
+        $this->assertTrue($plan->area('accounts')?->sourceMode);
+        $this->assertFalse($plan->area('units')?->sourceMode);
+        // Tabulka takové oblasti klíč a původ potřebuje — má mapu.
+        $this->assertSame([], ConversionPlanRules::violations($plan, self::tables()));
+    }
+
     public function testAreaNotFilledFromTheSourceNeedsNoKeyOrLineage(): void
     {
         $tables = self::tables();
@@ -1385,11 +1434,14 @@ class ConversionPlanTest extends TestCase
         $this->assertSame(['balances', [], false, []], [$balances?->standard, $balances?->ensure, $balances?->fromSource, $balances?->modeParameters]);
         $this->assertSame('Saldokonta', $balances?->name);
         $this->assertSame('Parametry osnovy', $plan->area('chartParameters')?->name);
-        // Krok Položky (D105): Jednotky bez zdroje, Druhy s výchozími daty i mapou, Položky s odkazy.
+        // Krok Položky (D105): Jednotky s mapou bez způsobu „ze zdroje“ (D137), Druhy
+        // s výchozími daty i mapou, Položky s odkazy.
         $units = $plan->area('units');
-        $this->assertSame(['units', [], false, []], [$units?->standard, $units?->ensure, $units?->fromSource, $units?->references]);
+        $this->assertSame(['units', [], true, []], [$units?->standard, $units?->ensure, $units?->fromSource, $units?->references]);
+        $this->assertSame([false, false], [$units?->sourceMode, $units?->allowsSourceMode()]);
         $kinds = $plan->area('itemKinds');
         $this->assertSame(['itemKinds', [], true, []], [$kinds?->standard, $kinds?->ensure, $kinds?->fromSource, $kinds?->references]);
+        $this->assertTrue($kinds?->sourceMode);
         $this->assertSame(['units', 'itemKinds', 'accounts'], $plan->area('items')?->references);
         $this->assertSame('Druhy položek', $kinds?->name);
         // Krok Místa (D121, D123): Druhy míst bez zdroje, Místa jako strom nad nadřazeným místem.

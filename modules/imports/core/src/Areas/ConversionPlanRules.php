@@ -44,8 +44,13 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
  * - `fromSource: false` — oblast, kterou zdroj převodu neplní: jen oblast
  *   s tabulkou, bez závislých tabulek a bez `decisions` (obojí stojí na
  *   mapě). Její tabulka nemusí mít přirozený klíč ani původ záznamu,
+ * - `sourceMode: false` (D137) — mapa bez způsobu „ze zdroje“: jen oblast
+ *   s tabulkou, kterou zdroj plní (`fromSource: true`), a s vlastním
+ *   plničem `standard` — bez výchozích dat by mapa neměla k čemu dodávat
+ *   hodnoty navíc. Oblasti `settings` a `records` ho mít nesmějí,
  * - `modeParameters`: způsob je oblasti dostupný (`source` ne
- *   u `fromSource: false`, `standard` jen s plničem, `skip` jen u volitelné),
+ *   u `fromSource: false` ani `sourceMode: false`, `standard` jen
+ *   s plničem, `skip` jen u volitelné),
  *   klíč je parametr vrstvy C, jeho modul je mezi `requiresModules`, hodnota
  *   projde validací Nastavení a klíč nepatří oblasti `settings` ani jiné
  *   oblasti — o parametru rozhoduje jedno místo plánu,
@@ -65,7 +70,8 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
  *   nebo dřív ve stejném kroku — pořadí oblastí v kroku je pořadí Převést
  *   vše. Oblast `settings` na nic neodkazuje,
  * - oblast se stromem (`treeColumn`, D123): jen oblast s tabulkou plněná
- *   ze zdroje (ne `settings`, ne `records`, ne `fromSource: false`);
+ *   ze zdroje (ne `settings`, ne `records`, ne `fromSource: false`, ne
+ *   `sourceMode: false`);
  *   sloupec v tabulce oblasti existuje, má `reference` na **tutéž**
  *   tabulku, není přirozeným klíčem a je nullable (kořen stromu nadřazený
  *   záznam nemá). Je to jediný odkaz do vlastní oblasti — v `references`
@@ -164,7 +170,7 @@ final class ConversionPlanRules
                 } elseif ($area->format !== null || $area->skipWhenNotConverted !== []) {
                     $violations[] = "Conversion plan: area '{$area->id}' has format or skipWhenNotConverted, but it is not a records area";
                 }
-                if ($area->treeColumn !== null && ($area->kind !== PlanArea::KIND_TABLE || !$area->fromSource)) {
+                if ($area->treeColumn !== null && ($area->kind !== PlanArea::KIND_TABLE || !$area->allowsSourceMode())) {
                     $violations[] = "Conversion plan: area '{$area->id}' has treeColumn, but only a table area filled from the source may be a tree";
                 }
                 array_push($violations, ...self::standardViolations($area));
@@ -406,6 +412,7 @@ final class ConversionPlanRules
             'standard fills' => $area->standard !== null || $area->ensure !== [],
             'modeParameters' => $area->modeParameters !== [],
             'fromSource: false' => !$area->fromSource,
+            'sourceMode: false' => !$area->sourceMode,
         ] as $what => $present) {
             if ($present) {
                 $violations[] = "Conversion plan: records area '{$area->id}' must not have {$what}";
@@ -449,6 +456,9 @@ final class ConversionPlanRules
             if (!$area->fromSource) {
                 $violations[] = "Conversion plan: settings area '{$area->id}' must not have fromSource: false";
             }
+            if (!$area->sourceMode) {
+                $violations[] = "Conversion plan: settings area '{$area->id}' must not have sourceMode: false";
+            }
             if ($area->modeParameters !== []) {
                 $violations[] = "Conversion plan: settings area '{$area->id}' must not have modeParameters";
             }
@@ -471,6 +481,15 @@ final class ConversionPlanRules
                 $violations[] = "Conversion plan: area '{$area->id}' names unknown standard fill '{$id}'";
             } elseif (!in_array($module, $area->requiresModules, true)) {
                 $violations[] = "Conversion plan: standard fill '{$id}' of the area '{$area->id}' needs the module '{$module}', which the area does not require";
+            }
+        }
+        if (!$area->sourceMode) {
+            // Mapa bez způsobu „ze zdroje“ (D137): hodnoty navíc k výchozím datům.
+            if (!$area->fromSource) {
+                $violations[] = "Conversion plan: area '{$area->id}' has sourceMode: false, but it is not filled from the source at all (fromSource: false)";
+            }
+            if ($area->standard === null) {
+                $violations[] = "Conversion plan: area '{$area->id}' has sourceMode: false, so it needs a standard fill";
             }
         }
         if (!$area->fromSource) {
@@ -604,7 +623,7 @@ final class ConversionPlanRules
         }
         $violations = [];
         $allowed = match (AreaMode::tryFrom($mode)) {
-            AreaMode::Source => $area->fromSource,
+            AreaMode::Source => $area->allowsSourceMode(),
             AreaMode::Manual => true,
             AreaMode::Skip => $area->optional,
             AreaMode::Standard => $area->standard !== null,

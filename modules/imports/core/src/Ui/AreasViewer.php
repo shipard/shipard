@@ -468,6 +468,12 @@ class AreasViewer extends ImportsViewerBase
                 'area.notFromSource',
                 'The import source does not fill this area — choose the Shipard defaults, or fill it manually.',
             )];
+        } elseif (AreaStore::modeOf($record) === AreaMode::Undecided && !$status->area->sourceMode) {
+            // Mapa bez způsobu „ze zdroje“ (D137): zdroj dodává jen hodnoty navíc.
+            $notices[] = ['type' => 'notice', 'tone' => 'info', 'text' => $this->text(
+                'area.noSourceMode',
+                'The import source only delivers values on top of the default data — choose the Shipard defaults, or fill the area manually.',
+            )];
         } elseif (!$status->hasDefinition && AreaStore::modeOf($record) === AreaMode::Undecided) {
             $notices[] = ['type' => 'notice', 'tone' => 'info', 'text' => $status->area->standard !== null
                 ? $this->text(

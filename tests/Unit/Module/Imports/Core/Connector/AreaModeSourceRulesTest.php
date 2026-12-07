@@ -111,6 +111,32 @@ class AreaModeSourceRulesTest extends TestCase
         );
     }
 
+    /**
+     * Oblast, do které zdroj dodává jen hodnoty navíc k výchozím datům
+     * (`sourceMode: false`, D137), způsob „ze zdroje“ nemá — návrh by nešel
+     * zvolit, ani když na ni konektor mapu má.
+     */
+    public function testSourceIsNotProposedForAnAreaWithoutTheSourceMode(): void
+    {
+        $plan = self::plan();
+        $units = $plan->area('units');
+        $this->assertTrue($units?->fromSource);
+        $this->assertFalse($units?->allowsSourceMode());
+
+        $this->assertSame(
+            [
+                "Import connector 'testSystem': proposed mode of the area 'units', which is not optional",
+                "Import connector 'testSystem': proposed mode 'source' of the area 'units', which cannot be converted from the source",
+            ],
+            AreaModeSourceRules::violations(
+                'testSystem',
+                [new AreaModeProposal('units', AreaMode::Source, 'Zdroj má vlastní jednotky.')],
+                $plan,
+                [...self::MAP_AREAS, 'units'],
+            ),
+        );
+    }
+
     public function testTestConnectorProposesOnlyOptionalAreasItHasMapsFor(): void
     {
         $connector = new TestSystemConnector();

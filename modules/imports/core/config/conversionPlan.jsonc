@@ -67,6 +67,13 @@
     //   `fromSource`      `false` = oblast zdroj převodu neplní (D85): nemá
     //                     způsob „ze zdroje“ ani mapu, tabulka nemusí mít
     //                     `exchangeKey` ani původ záznamu
+    //   `sourceMode`      `false` = mapa bez způsobu „ze zdroje“ (D137):
+    //                     zdroj dodává jen hodnoty navíc k výchozím datům
+    //                     (vlastní jednotky). Mapa žije ve způsobech
+    //                     „výchozí Shipardu“ (zmapovat, nepřevádět,
+    //                     „založit“ podle D91) a „ručně“ (zmapovat,
+    //                     nepřevádět). Jen oblast s tabulkou, kterou zdroj
+    //                     plní, a s plničem `standard`
     //   `references`      id oblastí, na jejichž řádky smějí hodnoty oblasti
     //                     odkazovat (D104) — konektor místo id pošle odkaz
     //                     (`Connector\ValueReference`: `{ref: "@klíč"}` nebo
@@ -321,20 +328,26 @@
             "requires": ["chart"],
             "areas": [
                 {
-                    // Jednotky zdroj převodu neplní — systémové jednotky
-                    // Shipardu, nebo ručně. Položky na ně odkazují
-                    // systémovým kódem (`@system_code:pcs`).
+                    // Výchozí jednotky doplňuje plnič `units`; mapa nese
+                    // jen jednotky zdroje, které Shipard nemá (D137) —
+                    // „založit“ = vlastní jednotka s původem, „zmapovat“,
+                    // „nepřevádět“. Způsob „ze zdroje“ oblast nemá. Pevný
+                    // překlad jednotek, které Shipard má, je věc konektoru
+                    // (`@system_code:pcs`) — do mapy nepatří.
                     "id": "units",
                     "name": "Units", "name:cs": "Jednotky", "name:en": "Units",
                     "table": "core_units",
-                    "fromSource": false,
+                    "sourceMode": false,
                     "standard": "units",
                     "preview": {
                         "kind": "table",
+                        "viewer": "core.units",
                         "columns": [
+                            { "column": "code" },
                             { "column": "shortcut" },
                             { "column": "name" },
-                            { "column": "quantity" }
+                            { "column": "quantity" },
+                            { "origin": true }
                         ]
                     },
                     "requiresModules": ["core.units"]

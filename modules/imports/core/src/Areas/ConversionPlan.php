@@ -122,6 +122,7 @@ final readonly class ConversionPlan
                 format: self::format($area['format'] ?? null, $areaId),
                 skipWhenNotConverted: self::references($area['skipWhenNotConverted'] ?? [], $areaId, 'skipWhenNotConverted'),
                 treeColumn: self::treeColumn($area['treeColumn'] ?? null, $areaId),
+                sourceMode: ($area['sourceMode'] ?? true) !== false,
             );
         }
         return new PlanStep(

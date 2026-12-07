@@ -120,10 +120,19 @@ final class ItemsStandardFillsTest extends TestCase
         $this->assertSame($fill->keys($empty), $fill->keys($full));
     }
 
-    public function testUnitsFillGivesNoKeys(): void
+    public function testUnitsFillKeysAreTheCodesOfSystemUnits(): void
     {
-        // Jednotky nemají mapu ani přirozený klíč — „založit“ na ně mířit nemůže.
-        $this->assertNotInstanceOf(StandardKeys::class, new UnitsFill());
+        // Mapa jednotek (#185 D137): „založit“ na kód výchozí jednotky je konflikt.
+        $fill = new UnitsFill();
+        $this->assertInstanceOf(StandardKeys::class, $fill);
+
+        $empty = new StandardContext($this->recordingDb()->db);
+        $full = new StandardContext($this->recordingDb(units: [['system_code' => 'pcs', 'code' => 'pcs']])->db);
+        $keys = $fill->keys($empty);
+        $this->assertContains('pcs', $keys);
+        $this->assertContains('hr_2', $keys);
+        $this->assertSame($keys, $fill->keys($full), 'klíče výchozích dat nezávisí na tom, co už v cíli je');
+        $this->assertSame($keys, $fill->missing($empty)->keys, 'v prázdné tabulce chybí právě klíče výchozích dat');
     }
 
     public function testRegistryNamesBothFillsWithTheirModules(): void
