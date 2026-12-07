@@ -34,6 +34,7 @@ use Shipard\Module\Imports\Core\Connector\RecordFilter;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Test\ImportConnector\TestSystemConnector;
+use Shipard\Module\Test\ImportConnector\WithUnits;
 
 /**
  * Základ testů oblasti záznamů (#185 D113–D119): projde plán převodu nad
@@ -60,6 +61,22 @@ abstract class RecordsTestCase extends ImportMapsTestCase
     private ?DocumentEventDispatcher $dispatcher = null;
     /** @var list<string> dočasné seed soubory */
     private array $seedFiles = [];
+    /** Konektor s mapou jednotek ({@see WithUnits}, #185 D137) místo konektoru testu. */
+    private bool $unitsMap = false;
+
+    protected function connectors(): ImportConnectors
+    {
+        return $this->unitsMap
+            ? new ImportConnectors([TestSystemConnector::KIND => new WithUnits()])
+            : parent::connectors();
+    }
+
+    /** Od teď má zdroj mapu jednotek a řádky dokladů nesou jednotku odkazem na ni. */
+    protected function useUnitsMap(): void
+    {
+        $this->unitsMap = true;
+        $this->config = $this->connectorConfig(WithUnits::class);
+    }
 
     protected function setUp(): void
     {
@@ -264,6 +281,18 @@ abstract class RecordsTestCase extends ImportMapsTestCase
 
         // Položky: jednotky a druhy výchozími daty testu, položky ze zdroje.
         $this->mode(self::AREA_UNITS, AreaMode::Standard);
+        if ($this->unitsMap) {
+            // Mapa jednotek: jednotka se stejným kódem na výchozí, vlastní
+            // jednotka `os` založená, ostatní se nepřevádějí.
+            $this->convertClean(self::AREA_UNITS);
+            $this->refresh();
+            $this->approve(self::AREA_UNITS);
+            foreach ($this->entries(self::AREA_UNITS) as $key => $entry) {
+                if ((string) $entry['state'] === 'unmapped') {
+                    $this->decideEntry(self::AREA_UNITS, $entry, $key === 'os' ? 'create' : 'skip');
+                }
+            }
+        }
         $this->finish(self::AREA_UNITS);
         $this->mode(self::AREA_ITEM_KINDS, AreaMode::Standard);
         $this->convertClean(self::AREA_ITEM_KINDS);

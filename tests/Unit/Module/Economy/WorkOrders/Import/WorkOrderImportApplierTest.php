@@ -347,6 +347,35 @@ class WorkOrderImportApplierTest extends TestCase
         $this->assertCount(2, $this->applier->savedRows);
     }
 
+    /**
+     * Jednotka řádku číslem je id aktivní jednotky (#185 D139) — tvar pro
+     * jednotku bez systémového kódu; text se hledá dál podle kódu.
+     */
+    public function testRowUnitByIdPassesTheSchemaAndReachesTheRow(): void
+    {
+        $this->applier->spyVerifier->units[9] = 9;
+        $row = static fn (mixed $unit): array => [
+            'item' => 15, 'description' => 'Nájem', 'quantity' => 1, 'unit' => $unit, 'unitPrice' => 4500,
+            'vatCode' => 'cz-110', 'operation' => null, 'validFrom' => null, 'validTo' => null,
+        ];
+
+        $result = $this->applier->apply($this->payload([], [$row(9), $row('hr')]));
+        $this->assertTrue($result->success, (string) $result->errorMessage);
+        $this->assertSame([9, 8], array_column($this->applier->savedRows, 'unit'));
+
+        // Id, které zdroj dat nemá (nebo jednotka není aktivní), je nález řádku.
+        $result = $this->applier->apply($this->payload([], [$row(404)]));
+        $this->assertSame(['validation_failed', 422], [$result->errorCode, $result->statusCode]);
+        $this->assertSame(
+            [['rows.0.unit', 'unit_not_found', 'Jednotka #404 v tomto zdroji dat neexistuje nebo není aktivní.']],
+            array_map(static fn (array $i): array => [$i['path'], $i['code'], $i['message']], $result->issues),
+        );
+
+        // Nula ani záporné číslo id není.
+        $result = $this->applier->apply($this->payload([], [$row(0)]));
+        $this->assertSame(['schema_invalid', 'rows.0.unit'], [$result->errorCode, $result->issues[0]['path']]);
+    }
+
     public function testSchemaAndVerifierErrors(): void
     {
         $payload = $this->payload();

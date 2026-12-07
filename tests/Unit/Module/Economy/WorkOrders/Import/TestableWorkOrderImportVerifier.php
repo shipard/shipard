@@ -47,7 +47,7 @@ class TestableWorkOrderImportVerifier extends WorkOrderImportVerifier
         return in_array($id, $this->references[$table] ?? [], true);
     }
 
-    protected function resolveUnit(string $unit): ?int
+    protected function resolveUnit(string|int $unit): ?int
     {
         return $this->units[$unit] ?? null;
     }

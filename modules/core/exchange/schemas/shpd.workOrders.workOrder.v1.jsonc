@@ -82,7 +82,7 @@
                     "item":        { "type": ["integer", "null"], "minimum": 1 },
                     "description": { "type": ["string", "null"], "maxLength": 500 },
                     "quantity":    { "type": ["number", "null"] },
-                    "unit":        { "type": ["string", "null"], "maxLength": 20 },
+                    "unit":        { "type": ["string", "integer", "null"], "maxLength": 20, "minimum": 1 },
                     "unitPrice":   { "type": ["number", "null"] },
                     "vatCode":     { "type": ["string", "null"], "maxLength": 20 },
                     "operation":   { "type": ["string", "null"], "maxLength": 40 },

@@ -530,8 +530,11 @@
                     // Vlastní firma je osoba mimo mapu osob (D94): doklad ji
                     // nese jako partnera (otevírací a uzávěrkové účetní
                     // doklady), odkaz na ni míří do její oblasti.
+                    // Jednotka řádku: vlastní jednotku zdroje posílá
+                    // konektor položkou mapy jednotek (D139) — pokyn ji po
+                    // vyhodnocení nese jako id.
                     "references": [
-                        "persons", "ownPerson", "items", "accounts", "numberSeries",
+                        "persons", "ownPerson", "items", "units", "accounts", "numberSeries",
                         "vatRegistrations", "bankAccounts", "costCenters"
                     ],
                     "skipWhenNotConverted": ["numberSeries"],

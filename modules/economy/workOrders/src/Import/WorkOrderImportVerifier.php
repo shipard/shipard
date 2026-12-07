@@ -191,11 +191,12 @@ class WorkOrderImportVerifier
             if ($item !== null && !$this->referenceExists('economy_items', (int) $item)) {
                 $issues[] = $this->issue("rows.{$index}.item", 'item_not_found', "Položka #{$item} v tomto zdroji dat neexistuje.");
             }
-            $unit = trim((string) ($row['unit'] ?? ''));
-            if ($unit !== '') {
+            // Jednotka textem (kód), nebo číslem (id aktivní jednotky, #185 D139).
+            $unit = PrescriptionRowImportChecks::unitOf($row['unit'] ?? null);
+            if ($unit !== null) {
                 $unitId = $this->resolveUnit($unit);
                 if ($unitId === null) {
-                    $issues[] = $this->issue("rows.{$index}.unit", self::CODE_UNIT_NOT_FOUND, "Jednotka „{$unit}“ v tomto zdroji dat neexistuje (system_code, zkratka ani název).");
+                    $issues[] = $this->issue("rows.{$index}.unit", self::CODE_UNIT_NOT_FOUND, PrescriptionRowImportChecks::unitNotFoundMessage($unit));
                 } else {
                     $unitIds[$index] = $unitId;
                 }
@@ -322,8 +323,8 @@ class WorkOrderImportVerifier
         return $row !== null && $row !== false;
     }
 
-    /** Id jednotky podle kódu (system_code, zkratka, název — UnitResolver), null = nenalezena. */
-    protected function resolveUnit(string $unit): ?int
+    /** Id jednotky: text = kód (system_code, zkratka, název), číslo = id aktivní jednotky; null = nenalezena. */
+    protected function resolveUnit(string|int $unit): ?int
     {
         return $this->rowChecks()->resolveUnit($unit);
     }

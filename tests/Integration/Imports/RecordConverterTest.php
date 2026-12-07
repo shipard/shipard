@@ -567,4 +567,36 @@ class RecordConverterTest extends RecordsTestCase
         $again = $this->runRecords(filter: new RecordFilter(groups: ['UD']));
         $this->assertSame([$count + 1, 0], [$again->of(RecordState::Converted), $again->created]);
     }
+
+    // ── Jednotka z mapy jednotek (D139) ────────────────────────────────────
+
+    /**
+     * Řádek dokladu nese jednotku odkazem na mapu jednotek: převodník ho
+     * vyhodnotí na id — vlastní jednotky zdroje založené převodem i výchozí
+     * jednotky, na kterou je jednotka zdroje zmapovaná — a pokyn s id
+     * projde aplikátorem.
+     */
+    public function testDocumentRowTakesItsUnitFromTheMapOfUnits(): void
+    {
+        $this->useUnitsMap();
+        // Položka I1 (řádek faktury R1) je ve vlastní jednotce zdroje `os`.
+        $this->prepareDocuments(replace: [
+            "(1,'{p}I1','{p}I1','Konzultace',1,'{p}U',NULL)" => "(1,'{$this->prefix}I1','{$this->prefix}I1','Konzultace',1,'{$this->prefix}os',NULL)",
+        ]);
+        $own = $this->row(self::UNITS, 'code', $this->prefix . 'os');
+        $default = $this->row(self::UNITS, 'code', $this->prefix . 'U');
+        $this->assertSame([self::KIND, null], [$own['source_kind'] ?? null, $default['source_kind'] ?? null]);
+
+        $result = $this->runRecords();
+        $this->assertNull($result->refused);
+        $states = $this->states();
+        $this->assertSame(['converted', 'converted'], [$states['R1'], $states['R6']], implode(' | ', self::entriesOf($this->results()['R1'])));
+
+        $unitOf = fn (string $key): int => (int) $this->db->fetchSingle(
+            'SELECT [unit] FROM [docs_core_rows] WHERE [doc_head] = %i ORDER BY [id] LIMIT 1',
+            (int) $this->heads()[$key]['id'],
+        );
+        // R1: položka I1 ve vlastní jednotce; R6: položka I2 v jednotce zmapované na výchozí.
+        $this->assertSame([(int) $own['id'], (int) $default['id']], [$unitOf('R1'), $unitOf('R6')]);
+    }
 }

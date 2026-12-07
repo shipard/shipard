@@ -30,13 +30,41 @@ final class PrescriptionRowImportChecks
     ) {
     }
 
-    /** Id jednotky podle kódu (system_code, zkratka, název — `UnitResolver`), null = nenalezena. */
-    public function resolveUnit(string $unit): ?int
+    /**
+     * Id jednotky řádku: text = kód jednotky (system_code, zkratka, název —
+     * `UnitResolver::resolve()`), celé číslo = id aktivní jednotky
+     * (`resolveId()` — jednotka bez systémového kódu, typicky z mapy
+     * jednotek převodu, #185 D139). Null = nenalezena.
+     */
+    public function resolveUnit(string|int $unit): ?int
     {
         if ($this->db === null) {
             return null;
         }
-        return (new UnitResolver($this->db))->resolve($unit)->matchedId;
+        $resolver = new UnitResolver($this->db);
+        return is_int($unit) ? $resolver->resolveId($unit)->matchedId : $resolver->resolve($unit)->matchedId;
+    }
+
+    /**
+     * Jednotka řádku pokynu, jak ji formát nese: celé číslo (id), neprázdný
+     * text (kód), nebo `null` = řádek jednotku nemá. Jiný typ hodnoty
+     * schéma formátu nepustí.
+     */
+    public static function unitOf(mixed $value): string|int|null
+    {
+        if (is_int($value)) {
+            return $value;
+        }
+        $text = trim((string) ($value ?? ''));
+        return $text === '' ? null : $text;
+    }
+
+    /** Text nálezu `unit_not_found` — jedno znění pro všechny formáty s řádky předpisu. */
+    public static function unitNotFoundMessage(string|int $unit): string
+    {
+        return is_int($unit)
+            ? "Jednotka #{$unit} v tomto zdroji dat neexistuje nebo není aktivní."
+            : "Jednotka „{$unit}“ v tomto zdroji dat neexistuje (system_code, zkratka ani název).";
     }
 
     /**

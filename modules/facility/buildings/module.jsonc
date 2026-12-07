@@ -245,8 +245,10 @@
                     "kind": "records",
                     "format": "shpd.buildings.contract.v1",
                     "table": "facility_buildings_contracts",
+                    // `units`: jednotku řádku předpisu, kterou Shipard
+                    // nemá, posílá konektor položkou mapy jednotek (#185 D139).
                     "references": [
-                        "persons", "items", "places", "costCenters",
+                        "persons", "items", "units", "places", "costCenters",
                         "bankAccounts", "numberSeries", "contractKinds"
                     ],
                     "skipWhenNotConverted": ["contractKinds"],

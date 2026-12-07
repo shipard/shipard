@@ -344,6 +344,37 @@ class ContractImportApplierTest extends TestCase
         $this->assertSame(ContractImportApplier::STATUS_CREATED, $result->status);
     }
 
+    /**
+     * Jednotka řádku číslem je id aktivní jednotky (#185 D139) — tak ji
+     * převod posílá z mapy jednotek; text se hledá dál podle kódu.
+     */
+    public function testRowUnitByIdPassesTheSchemaAndReachesTheRow(): void
+    {
+        $row = static fn (mixed $unit): array => [
+            'item' => 15, 'description' => 'Nájemné', 'quantity' => 1, 'unit' => $unit, 'unitPrice' => 4500, 'vatCode' => 'cz-120',
+        ];
+
+        $applier = new RecordingContractImportApplier();
+        $applier->spyVerifier->units[9] = 9;
+        $result = $applier->apply($this->payload([], [], [12, 15], [$row(9), $row('mnth')]));
+        $this->assertTrue($result->success, (string) $result->errorMessage);
+        $this->assertSame([9, 7], array_column($applier->savedRows, 'unit'));
+
+        // Id, které zdroj dat nemá (nebo jednotka není aktivní), je nález řádku.
+        $applier = new RecordingContractImportApplier();
+        $result = $applier->apply($this->payload([], [], [12, 15], [$row(404)]));
+        $this->assertSame(['validation_failed', 422], [$result->errorCode, $result->statusCode]);
+        $this->assertSame(
+            [['rows.0.unit', 'unit_not_found', 'Jednotka #404 v tomto zdroji dat neexistuje nebo není aktivní.']],
+            array_map(static fn (array $i): array => [$i['path'], $i['code'], $i['message']], $result->issues),
+        );
+
+        // Nula ani záporné číslo id není.
+        $result = $applier->apply($this->payload([], [], [12, 15], [$row(0)]));
+        $this->assertSame(['schema_invalid', 'rows.0.unit'], [$result->errorCode, $result->issues[0]['path']]);
+        $this->assertSame([], $applier->savedHeads);
+    }
+
     public function testSchemaAndVerifierErrorsStopBeforeTheTransaction(): void
     {
         $applier = new RecordingContractImportApplier();

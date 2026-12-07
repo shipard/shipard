@@ -146,7 +146,8 @@ class BuildingsImportPlanTest extends TestCase
         $this->assertSame(ContractRecordFormat::FORMAT, $contracts?->format);
         $this->assertSame(ContractDocument::TABLE, $contracts?->table);
         $this->assertSame(
-            ['persons', 'items', 'places', 'costCenters', 'bankAccounts', 'numberSeries', 'contractKinds'],
+            // `units` — jednotka řádku předpisu z mapy jednotek (#185 D139).
+            ['persons', 'items', 'units', 'places', 'costCenters', 'bankAccounts', 'numberSeries', 'contractKinds'],
             $contracts?->references,
         );
         $this->assertSame(['contractKinds'], $contracts?->skipWhenNotConverted);

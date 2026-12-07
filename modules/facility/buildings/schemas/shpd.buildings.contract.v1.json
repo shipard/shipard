@@ -226,9 +226,11 @@
                     "unit": {
                         "type": [
                             "string",
+                            "integer",
                             "null"
                         ],
-                        "maxLength": 20
+                        "maxLength": 20,
+                        "minimum": 1
                     },
                     "unitPrice": {
                         "type": [
