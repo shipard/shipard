@@ -151,14 +151,15 @@ class AreaConvertRulesTest extends TestCase
         $this->assertFalse($refused->isClean());
         $this->assertSame('The map of the area Cost centers is not up to date — refresh the maps first.', ConvertTelling::result(null, $refused));
 
-        // Vrácená oblast: věta a první nálezy, zbytek výpustkou.
+        // Vrácená oblast: věta a první nálezy, zbytek výpustkou. Zpráva
+        // selhaného zápisu položku jmenuje sama — klíč zdroje se nepředřazuje.
         $findings = [];
         for ($i = 1; $i <= ConvertTelling::FINDINGS_SHOWN + 2; $i++) {
             $findings[] = new AreaConvertFinding(AreaConvertFinding::FAILED, 'K' . $i, 'K' . $i . ' — Name', 'problem ' . $i);
         }
         $failed = new AreaConvertResult($area, counts: $counts, findings: $findings);
         $this->assertSame(
-            'Cost centers: nothing was written, the conversion failed. Problems: 7. K1: problem 1 | K2: problem 2 | K3: problem 3 | K4: problem 4 | K5: problem 5 | …',
+            'Cost centers: nothing was written, the conversion failed. Problems: 7. problem 1 | problem 2 | problem 3 | problem 4 | problem 5 | …',
             ConvertTelling::result(null, $failed),
         );
         $this->assertSame('Cost centers: nothing was written, the conversion failed.', ConvertTelling::result(null, $failed, withFindings: false));

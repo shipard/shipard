@@ -6,6 +6,7 @@ namespace Shipard\Module\Imports\Core\Areas;
 
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Database\TableDefinition;
+use Shipard\Core\Document\ValidationError;
 use Shipard\Module\Imports\Core\Areas\Records\RecordsRead;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardMissing;
 use Shipard\Module\Imports\Core\Texts;
@@ -114,6 +115,105 @@ final class ConvertTelling
                 'create' => $childCreate,
                 'update' => $childUpdate,
             ]);
+    }
+
+    /**
+     * Položka plánu jménem, pod kterým ji člověk najde v mapě: popisek
+     * a klíč zdroje. Klíč v cíli se přidává, jen když se od klíče zdroje
+     * liší — cíl ho přiděluje jinak než zdroj.
+     *
+     * @param bool $targetKey `false` = klíč v cíli nikdy (nadřazená položka závislého řádku)
+     */
+    public static function itemName(?ConfigRuntime $config, AreaDiffItem $item, bool $targetKey = true): string
+    {
+        // Popisek jde poslední: text od konektoru nesmí být čten jako parametr.
+        $params = ['sourceKey' => $item->sourceKey, 'label' => $item->label !== '' ? $item->label : $item->sourceKey];
+        return $targetKey && $item->key !== null && $item->key !== '' && $item->key !== $item->sourceKey
+            ? Texts::t($config, 'convert.itemNameKey', '“{label}” (source {sourceKey}, target key {key})', ['key' => $item->key] + $params)
+            : Texts::t($config, 'convert.itemName', '“{label}” (source {sourceKey})', $params);
+    }
+
+    /**
+     * Zápis položky plánu, který cíl odmítl — celá oblast se vrátila.
+     * Závislý řádek jmenuje svůj klíč a nadřazenou položku.
+     *
+     * @param string $problems proč to nejde ({@see problems()}, nebo důvod převodníku)
+     */
+    public static function writeFailed(?ConfigRuntime $config, AreaDiffItem $item, string $problems): string
+    {
+        if ($item->group->isChild()) {
+            $params = ['key' => (string) $item->childKey, 'item' => self::itemName($config, $item, targetKey: false), 'problems' => $problems];
+            return $item->group === AreaDiffGroup::ChildUpdate
+                ? Texts::t($config, 'convert.invalidChildUpdate', 'The dependent record {key} of the entry {item} cannot be updated: {problems}', $params)
+                : Texts::t($config, 'convert.invalidChildCreate', 'The dependent record {key} of the entry {item} cannot be created: {problems}', $params);
+        }
+        $params = ['item' => self::itemName($config, $item), 'problems' => $problems];
+        return match ($item->group) {
+            AreaDiffGroup::Update => Texts::t($config, 'convert.invalidUpdate', 'The entry {item} cannot be updated: {problems}', $params),
+            AreaDiffGroup::Archive => Texts::t($config, 'convert.invalidArchive', 'The entry {item} cannot be archived: {problems}', $params),
+            AreaDiffGroup::Restore => Texts::t($config, 'convert.invalidRestore', 'The entry {item} cannot be restored: {problems}', $params),
+            default => Texts::t($config, 'create.invalid', 'The entry {item} cannot be created: {problems}', $params),
+        };
+    }
+
+    /**
+     * Položka plánu, která se po zápisu od zdroje stále liší — dokument
+     * cíle hodnotu při uložení přepsal.
+     *
+     * @param array<string, TableDefinition> $tables tabulky zdroje dat
+     * @param string $table tabulka oblasti (sloupce položky); závislý řádek
+     *        nese tabulku sám
+     */
+    public static function unsettled(?ConfigRuntime $config, AreaDiffItem $item, array $tables, string $table): string
+    {
+        $columnsOf = (string) ($item->childTable ?? $table);
+        $columns = implode(', ', array_map(
+            static fn (string $column): string => self::columnName($tables, $columnsOf, $column),
+            array_map('strval', array_keys($item->values)),
+        )) ?: $item->group->value;
+        return $item->group->isChild()
+            ? Texts::t(
+                $config,
+                'convert.childUnsettled',
+                'The dependent record {key} of the entry {item} still differs from the source after the conversion ({columns}) — the connector has to give the values in the form the data source stores.',
+                ['key' => (string) $item->childKey, 'item' => self::itemName($config, $item, targetKey: false), 'columns' => $columns],
+            )
+            : Texts::t(
+                $config,
+                'convert.unsettled',
+                'The entry {item} still differs from the source after the conversion ({columns}) — the connector has to give the values in the form the data source stores.',
+                ['item' => self::itemName($config, $item), 'columns' => $columns],
+            );
+    }
+
+    /**
+     * Chyby validace dokumentu cíle jedním textem: `<název sloupce>:
+     * <hláška>`. Chyba bez sloupce (celého formuláře) jde jen hláškou;
+     * sloupec, který definice tabulky nezná (řádek sub-tabulky, virtuální
+     * pole), zůstává svým id.
+     *
+     * @param iterable<ValidationError> $errors
+     * @param array<string, TableDefinition> $tables tabulky zdroje dat
+     */
+    public static function problems(iterable $errors, array $tables, string $table): string
+    {
+        $problems = [];
+        foreach ($errors as $error) {
+            $problems[] = $error->column === '' || $error->column === ValidationError::FIELD_FORM
+                ? $error->message
+                : self::columnName($tables, $table, $error->column) . ': ' . $error->message;
+        }
+        return implode('; ', $problems);
+    }
+
+    /**
+     * Nález jedním řádkem výpisu (zpráva akce i příkaz). Nález, jehož
+     * zpráva položku jmenuje sama, jde bez předřazeného klíče zdroje —
+     * výpis se nesmí zdvojit.
+     */
+    public static function findingLine(AreaConvertFinding $finding): string
+    {
+        return $finding->namesItem() ? $finding->message : $finding->sourceKey . ': ' . $finding->message;
     }
 
     /** Proč schválené „založit“ nejde provést — text konektoru. */
@@ -410,7 +510,7 @@ final class ConvertTelling
         }
         $shown = [];
         foreach (array_slice($result->findings, 0, self::FINDINGS_SHOWN) as $finding) {
-            $shown[] = $finding->sourceKey . ': ' . $finding->message;
+            $shown[] = self::findingLine($finding);
         }
         if (count($result->findings) > self::FINDINGS_SHOWN) {
             $shown[] = '…';

@@ -282,7 +282,7 @@ final class AreaConverter
                     if ($diff->operations() > 0) {
                         // Dokument cíle mohl hodnotu při uložení přepsat (normalizace) —
                         // pak by se stejný rozdíl hlásil při každém běhu.
-                        $findings = [...$findings, ...$this->unsettled($this->reader->read($map, $kind, $area->area, $this->definitionOf($kind, $map)))];
+                        $findings = [...$findings, ...$this->unsettled($this->reader->read($map, $kind, $area->area, $this->definitionOf($kind, $map)), (string) $area->area->table)];
                     }
                 }
                 // Plniče `ensure` až po zápisu podle mapy — účet, který přišel ze zdroje, se nedoplňuje.
@@ -541,9 +541,9 @@ final class AreaConverter
                         $payload[$stateColumn] = self::STATE_OK;
                     }
                     $savedId = null;
-                    $problem = $this->save($gateway, $payload, $savedId);
+                    $problem = $this->save($gateway, $table, $payload, $savedId);
                     if ($problem !== null) {
-                        $findings[] = $this->failed($item, 'create.invalid', 'The record {key} cannot be created: {problems}', $problem);
+                        $findings[] = $this->failed($item, $problem);
                     } elseif ($savedId !== null) {
                         $createdIds[$item->sourceKey] = $savedId;
                     }
@@ -551,7 +551,7 @@ final class AreaConverter
                 case AreaDiffGroup::Update:
                     $problem = $this->saveRow($gateway, $table, (int) $item->targetId, $values);
                     if ($problem !== null) {
-                        $findings[] = $this->failed($item, 'convert.invalidUpdate', 'The record {key} cannot be updated: {problems}', $problem);
+                        $findings[] = $this->failed($item, $problem);
                     }
                     return;
                 case AreaDiffGroup::Archive:
@@ -559,7 +559,7 @@ final class AreaConverter
                         ? Texts::t($this->config, 'convert.noArchive', 'the table {table} has no archive state', ['table' => $table])
                         : $this->move($gateway, $table, $stateColumn, $states, $item, $archive, []);
                     if ($problem !== null) {
-                        $findings[] = $this->failed($item, 'convert.invalidArchive', 'The record {key} cannot be archived: {problems}', $problem);
+                        $findings[] = $this->failed($item, $problem);
                     }
                     return;
                 case AreaDiffGroup::Restore:
@@ -570,7 +570,7 @@ final class AreaConverter
                         ? Texts::t($this->config, 'convert.noArchive', 'the table {table} has no archive state', ['table' => $table])
                         : $this->move($gateway, $table, $stateColumn, $states, $item, self::STATE_OK, $values, $first);
                     if ($problem !== null) {
-                        $findings[] = $this->failed($item, 'convert.invalidRestore', 'The record {key} cannot be restored: {problems}', $problem);
+                        $findings[] = $this->failed($item, $problem);
                     }
                     return;
                 default:
@@ -624,7 +624,7 @@ final class AreaConverter
             $table = (string) $item->childTable;
             $problem = $this->saveRow($gateway($table), $table, (int) $item->targetId, $item->values);
             if ($problem !== null) {
-                $findings[] = $this->failed($item, 'convert.invalidChildUpdate', 'The dependent record {key} cannot be updated: {problems}', $problem);
+                $findings[] = $this->failed($item, $problem);
             }
         }
 
@@ -644,9 +644,9 @@ final class AreaConverter
             if ($stateColumn !== null && !array_key_exists($stateColumn, $payload)) {
                 $payload[$stateColumn] = self::STATE_OK;
             }
-            $problem = $this->save($gateway($table), $payload);
+            $problem = $this->save($gateway($table), $table, $payload);
             if ($problem !== null) {
-                $findings[] = $this->failed($item, 'convert.invalidChildCreate', 'The dependent record {key} cannot be created: {problems}', $problem);
+                $findings[] = $this->failed($item, $problem);
             }
         }
         return $findings;
@@ -711,7 +711,7 @@ final class AreaConverter
         if ($row === null) {
             return Texts::t($this->config, 'convert.rowGone', 'the record no longer exists');
         }
-        return $this->save($gateway, $changes + $this->plain($table, $row));
+        return $this->save($gateway, $table, $changes + $this->plain($table, $row));
     }
 
     /**
@@ -734,11 +734,12 @@ final class AreaConverter
     }
 
     /**
+     * @param string $table ukládaná tabulka — problémy jmenují její sloupce názvem
      * @param array<string, mixed> $payload
      * @param int|null $savedId id uloženého řádku
      * @return string|null problémy uložení jedním textem
      */
-    private function save(TableGateway $gateway, array $payload, ?int &$savedId = null): ?string
+    private function save(TableGateway $gateway, string $table, array $payload, ?int &$savedId = null): ?string
     {
         try {
             $result = $gateway->saveDocument($payload);
@@ -750,20 +751,17 @@ final class AreaConverter
             $savedId = $id === null ? null : (int) $id;
             return null;
         }
-        $problems = [];
-        foreach ($result->getValidation()?->getErrors() ?? [] as $error) {
-            $problems[] = $error->column . ': ' . $error->message;
-        }
-        return $problems !== [] ? implode('; ', $problems) : (string) $result->getErrorMessage();
+        $problems = ConvertTelling::problems($result->getValidation()?->getErrors() ?? [], $this->tables, $table);
+        return $problems !== '' ? $problems : (string) $result->getErrorMessage();
     }
 
-    private function failed(AreaDiffItem $item, string $textKey, string $fallback, string $problems): AreaConvertFinding
+    private function failed(AreaDiffItem $item, string $problems): AreaConvertFinding
     {
         return new AreaConvertFinding(
             AreaConvertFinding::FAILED,
             $item->sourceKey,
             $item->label,
-            Texts::t($this->config, $textKey, $fallback, ['key' => $item->displayKey(), 'problems' => $problems]),
+            ConvertTelling::writeFailed($this->config, $item, $problems),
         );
     }
 
@@ -817,8 +815,11 @@ final class AreaConverter
         return (string) (($this->tables[$table] ?? null)?->name ?? $table);
     }
 
-    /** @return list<AreaConvertFinding> řádky, které se po zápisu stále liší */
-    private function unsettled(AreaDiff $after): array
+    /**
+     * @param string $table tabulka oblasti
+     * @return list<AreaConvertFinding> řádky, které se po zápisu stále liší
+     */
+    private function unsettled(AreaDiff $after, string $table): array
     {
         $findings = [];
         foreach (AreaDiffGroup::operations() as $group) {
@@ -827,12 +828,7 @@ final class AreaConverter
                     AreaConvertFinding::UNSETTLED,
                     $item->sourceKey,
                     $item->label,
-                    Texts::t(
-                        $this->config,
-                        'convert.unsettled',
-                        'The record {key} still differs from the source after the conversion ({columns}) — the connector has to give the values in the form the data source stores.',
-                        ['key' => $item->displayKey(), 'columns' => implode(', ', array_keys($item->values)) ?: $group->value],
-                    ),
+                    ConvertTelling::unsettled($this->config, $item, $this->tables, $table),
                 );
             }
         }

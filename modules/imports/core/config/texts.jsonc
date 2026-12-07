@@ -143,9 +143,9 @@
         "name:en": "The source key {key} cannot be stored as the record lineage — it must have 1 to {max} characters."
     },
     "create.invalid": {
-        "name": "The record {key} cannot be created: {problems}",
-        "name:cs": "Záznam {key} nejde založit: {problems}",
-        "name:en": "The record {key} cannot be created: {problems}"
+        "name": "The entry {item} cannot be created: {problems}",
+        "name:cs": "Položka {item} nejde založit: {problems}",
+        "name:en": "The entry {item} cannot be created: {problems}"
     },
 
     // --- Převést (`Areas\AreaConverter`, `Areas\ConvertTelling`, `Actions\Convert*Action`, #185 U5) ---
@@ -235,19 +235,19 @@
         "name:en": "A job of the import source is running — wait until it ends."
     },
     "convert.invalidUpdate": {
-        "name": "The record {key} cannot be updated: {problems}",
-        "name:cs": "Záznam {key} nejde aktualizovat: {problems}",
-        "name:en": "The record {key} cannot be updated: {problems}"
+        "name": "The entry {item} cannot be updated: {problems}",
+        "name:cs": "Položka {item} nejde aktualizovat: {problems}",
+        "name:en": "The entry {item} cannot be updated: {problems}"
     },
     "convert.invalidArchive": {
-        "name": "The record {key} cannot be archived: {problems}",
-        "name:cs": "Záznam {key} nejde archivovat: {problems}",
-        "name:en": "The record {key} cannot be archived: {problems}"
+        "name": "The entry {item} cannot be archived: {problems}",
+        "name:cs": "Položka {item} nejde archivovat: {problems}",
+        "name:en": "The entry {item} cannot be archived: {problems}"
     },
     "convert.invalidRestore": {
-        "name": "The record {key} cannot be restored: {problems}",
-        "name:cs": "Záznam {key} nejde obnovit: {problems}",
-        "name:en": "The record {key} cannot be restored: {problems}"
+        "name": "The entry {item} cannot be restored: {problems}",
+        "name:cs": "Položka {item} nejde obnovit: {problems}",
+        "name:en": "The entry {item} cannot be restored: {problems}"
     },
     "convert.noArchive": {
         "name": "the table {table} has no archive state",
@@ -280,9 +280,9 @@
         "name:en": "The key {key} is already taken by another record of the data source. Map the entry to that record, or delete the record."
     },
     "convert.unsettled": {
-        "name": "The record {key} still differs from the source after the conversion ({columns}) — the connector has to give the values in the form the data source stores.",
-        "name:cs": "Záznam {key} se po převodu od zdroje stále liší ({columns}) — konektor má dodat hodnoty ve tvaru, v jakém je zdroj dat ukládá.",
-        "name:en": "The record {key} still differs from the source after the conversion ({columns}) — the connector has to give the values in the form the data source stores."
+        "name": "The entry {item} still differs from the source after the conversion ({columns}) — the connector has to give the values in the form the data source stores.",
+        "name:cs": "Položka {item} se po převodu od zdroje stále liší ({columns}) — konektor má dodat hodnoty ve tvaru, v jakém je zdroj dat ukládá.",
+        "name:en": "The entry {item} still differs from the source after the conversion ({columns}) — the connector has to give the values in the form the data source stores."
     },
     "convert.planChildren": {
         "name": "dependent records: create {create}, update {update}",
@@ -295,14 +295,29 @@
         "name:en": "Dependent records: created {create}, updated {update}."
     },
     "convert.invalidChildCreate": {
-        "name": "The dependent record {key} cannot be created: {problems}",
-        "name:cs": "Závislý záznam {key} nejde založit: {problems}",
-        "name:en": "The dependent record {key} cannot be created: {problems}"
+        "name": "The dependent record {key} of the entry {item} cannot be created: {problems}",
+        "name:cs": "Závislý záznam {key} položky {item} nejde založit: {problems}",
+        "name:en": "The dependent record {key} of the entry {item} cannot be created: {problems}"
     },
     "convert.invalidChildUpdate": {
-        "name": "The dependent record {key} cannot be updated: {problems}",
-        "name:cs": "Závislý záznam {key} nejde aktualizovat: {problems}",
-        "name:en": "The dependent record {key} cannot be updated: {problems}"
+        "name": "The dependent record {key} of the entry {item} cannot be updated: {problems}",
+        "name:cs": "Závislý záznam {key} položky {item} nejde aktualizovat: {problems}",
+        "name:en": "The dependent record {key} of the entry {item} cannot be updated: {problems}"
+    },
+    "convert.childUnsettled": {
+        "name": "The dependent record {key} of the entry {item} still differs from the source after the conversion ({columns}) — the connector has to give the values in the form the data source stores.",
+        "name:cs": "Závislý záznam {key} položky {item} se po převodu od zdroje stále liší ({columns}) — konektor má dodat hodnoty ve tvaru, v jakém je zdroj dat ukládá.",
+        "name:en": "The dependent record {key} of the entry {item} still differs from the source after the conversion ({columns}) — the connector has to give the values in the form the data source stores."
+    },
+    "convert.itemName": {
+        "name": "“{label}” (source {sourceKey})",
+        "name:cs": "„{label}“ (zdroj {sourceKey})",
+        "name:en": "“{label}” (source {sourceKey})"
+    },
+    "convert.itemNameKey": {
+        "name": "“{label}” (source {sourceKey}, target key {key})",
+        "name:cs": "„{label}“ (zdroj {sourceKey}, klíč v cíli {key})",
+        "name:en": "“{label}” (source {sourceKey}, target key {key})"
     },
     "convert.blocked": {
         "name": "The record cannot be created: {reason}",

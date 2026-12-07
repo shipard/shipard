@@ -1,6 +1,6 @@
 # Task: Převod — nálezy zápisu jmenují položku, ne jen klíč v cíli
 
-**Stav:** naplánováno — nález z testování převodu 2026-12-06 (#185, oblast Bankovní účty)
+**Stav:** hotovo — 2026-12-07 (nález z testování převodu 2026-12-06, #185, oblast Bankovní účty)
 
 **Issue:** #185 (D68, D72; drobnost z ověření)
 
@@ -58,9 +58,25 @@ Nález (`AreaConvertFinding`) přitom popisek i klíč zdroje nese — konzole
 
 ## Hotovo když
 
-- [ ] nálezy zápisu jmenují položku popiskem a klíčem zdroje, klíč v cíli
+- [x] nálezy zápisu jmenují položku popiskem a klíčem zdroje, klíč v cíli
   jen při rozdílu
-- [ ] problémy nesou název sloupce místo id
-- [ ] konzole i detail oblasti ukazují totéž bez zdvojení
-- [ ] cílené testy procházejí, `docs/import-converter.md` (§ 6a Převést —
+- [x] problémy nesou název sloupce místo id
+- [x] konzole i detail oblasti ukazují totéž bez zdvojení
+- [x] cílené testy procházejí, `docs/import-converter.md` (§ 6a Převést —
   nálezy) a stav tasku aktualizované
+
+## Jak je to udělané (odchylky od zadání)
+
+- Jméno položky skládá `ConvertTelling::itemName()` ze dvou textů
+  (`convert.itemName`, `convert.itemNameKey`) a zprávy nesou `{item}` —
+  katalog nemá podmínky, dvě varianty každé zprávy by byly čtrnáct textů.
+- Klíč zdroje se nepředřazuje jen u nálezů `failed` a `unsettled`
+  (`AreaConvertFinding::namesItem()`, výpis `ConvertTelling::findingLine()`
+  — zpráva akce i `import-convert`). Nálezy plánu (konflikt, blokace,
+  zmizelý závislý řádek, nevyřešený odkaz) si ho nechávají: jejich texty
+  stojí i v tabulce plánu vedle položky a samy ji nejmenují.
+- Řádek, který se po zápisu stále liší, může být i závislý — má vlastní
+  text `convert.childUnsettled`; sloupce v `{columns}` jdou také názvem.
+- `AreaDiffItem::displayKey()` zanikla (nikdo ji nečte).
+- Texty jdou z kompilované konfigurace: zdroj dat je dostane až po
+  `ds-upgrade`.

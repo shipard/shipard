@@ -33,6 +33,17 @@ final readonly class AreaConvertFinding
     ) {
     }
 
+    /**
+     * Zpráva položku jmenuje sama (popiskem a klíčem zdroje, parametr
+     * a výchozí řádky klíčem) — výpis před ni klíč zdroje nepředřazuje.
+     * Nálezy plánu převodu položku ve zprávě nenesou: tytéž texty stojí
+     * v tabulce plánu vedle ní.
+     */
+    public function namesItem(): bool
+    {
+        return in_array($this->kind, [self::FAILED, self::UNSETTLED], true);
+    }
+
     /** @return array{kind: string, sourceKey: string, label: string, message: string} */
     public function toArray(): array
     {

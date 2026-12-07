@@ -337,7 +337,8 @@ class AreaConverterTest extends ImportMapsTestCase
 
         // Rozhodnutí opraveno; jiná položka má hodnoty, které dokument cíle odmítne.
         $this->decide(self::CC, 'A', ['action' => 'map', 'target_ref' => '@' . $this->prefix . 'A']);
-        $this->decide(self::CC, 'C', ['action' => 'create', 'create_values' => ['code' => $this->prefix . 'C', 'name' => '']]);
+        // Kód v cíli se od klíče zdroje liší — nález jmenuje oba.
+        $this->decide(self::CC, 'C', ['action' => 'create', 'create_values' => ['code' => $this->prefix . 'CX', 'name' => '']]);
         $this->decide(self::CC, 'D', ['action' => 'create']);
         $this->db->updateWhere(AreaStore::TABLE, ['converted_at' => new \DateTimeImmutable('2001-01-01 00:00:00')], '[area] = %s', self::CC);
 
@@ -345,8 +346,11 @@ class AreaConverterTest extends ImportMapsTestCase
         $this->assertSame([false, false, null], [$result->written, $result->isClean(), $result->refused]);
         $this->assertSame(['create' => 2, 'unchanged' => 1], self::counts($result));
         $this->assertSame(['failed C'], $this->findings($result));
-        $this->assertStringContainsString('nejde založit', $result->findings[0]->message);
-        $this->assertStringContainsString('name', $result->findings[0]->message);
+        // Položku jmenuje popisek a klíč zdroje, problém sloupec názvem (ne id).
+        $this->assertSame(
+            "Položka „{$this->prefix}C — Zrušená pobočka“ (zdroj {$this->prefix}C, klíč v cíli {$this->prefix}CX) nejde založit: Název: Název je povinný",
+            $result->findings[0]->message,
+        );
         // Celá oblast se vrátila: ani platné D nevzniklo, čas převodu se nezměnil.
         $this->assertSame(['A', 'B'], array_keys($this->rows(self::COST_CENTERS)));
         $convertedAt = $this->area(self::CC)['converted_at'];
@@ -399,7 +403,7 @@ class AreaConverterTest extends ImportMapsTestCase
         [$chart, $bank, $centers] = $results;
         $this->assertSame([true, true, 0], [$chart->written, $chart->locked, $chart->operations()]);
         $this->assertSame([false, ['failed X']], [$bank->written, $this->findings($bank)]);
-        $this->assertStringContainsString('currency', $bank->findings[0]->message);
+        $this->assertStringContainsString("(zdroj {$this->prefix}X) nejde založit: Měna: ", $bank->findings[0]->message);
         $this->assertSame([], $this->rows(self::BANK_ACCOUNTS));
         $this->assertNull($this->area(self::BA)['converted_at']);
         $this->assertTrue($centers->written && $centers->isClean());
@@ -714,7 +718,16 @@ class AreaConverterTest extends ImportMapsTestCase
         $this->decide(self::CC, 'A', ['action' => 'create', 'target_ref' => null]);
         [$exit, $display] = $this->runConvert(['--area' => self::CC]);
         $this->assertSame(1, $exit, $display);
-        $this->assertStringContainsString('conflict ' . $this->prefix . 'A', $display);
+        $this->assertStringContainsString('conflict ' . $this->prefix . 'A: ', $display);
+
+        // Selhaný zápis: zpráva položku jmenuje sama, klíč zdroje se před ni nepředřazuje.
+        $this->decide(self::CC, 'D', ['action' => 'create', 'create_values' => ['code' => $this->prefix . 'D', 'name' => '']]);
+        [$exit, $display] = $this->runConvert(['--area' => self::CC]);
+        $this->assertSame(1, $exit, $display);
+        $this->assertStringContainsString("failed Položka „{$this->prefix}D — ", $display);
+        $this->assertStringContainsString("(zdroj {$this->prefix}D) nejde založit: Název: ", $display);
+        $this->assertStringNotContainsString("failed {$this->prefix}D", $display);
+        $this->decide(self::CC, 'D', ['action' => 'skip']);
 
         // Oblast, kterou převést nejde, a oblast mimo plán.
         [$exit, $display] = $this->runConvert(['--area' => self::BA]);

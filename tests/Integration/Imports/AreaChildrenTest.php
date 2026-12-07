@@ -290,7 +290,11 @@ class AreaChildrenTest extends ImportMapsTestCase
 
         $this->assertFalse($result->written);
         $this->assertSame(['failed 2023'], self::findings($result));
-        $this->assertStringContainsString('Závislý záznam ' . $this->prefix . '2023-O nejde založit: date_end:', $result->findings[0]->message);
+        // Závislý řádek jmenuje svůj klíč a nadřazenou položku, problém sloupec názvem.
+        $this->assertStringContainsString(
+            'Závislý záznam ' . $this->prefix . '2023-O položky „2023 — Rok 2023“ (zdroj 2023) nejde založit: Konec období:',
+            $result->findings[0]->message,
+        );
         // Nevznikl ani rok, ani měsíce druhého roku.
         $this->assertSame([], $this->years());
         $this->assertSame(0, (int) $this->db->fetchSingle(

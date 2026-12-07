@@ -24,12 +24,6 @@ final readonly class AreaDiffItem
     /** Návrh zdroje neprošel validací Nastavení. */
     public const REASON_SETTING_INVALID = 'settingInvalid';
 
-    /** Čím položku pojmenovat: klíč závislého řádku, přirozený klíč, jinak klíč zdroje. */
-    public function displayKey(): string
-    {
-        return (string) ($this->childKey ?? $this->key ?? $this->sourceKey);
-    }
-
     /**
      * @param string $sourceKey klíč položky ve zdroji (= `source_ref` řádku)
      * @param string $label popisek položky, u řádku bez položky přirozený klíč

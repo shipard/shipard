@@ -357,7 +357,7 @@ abstract class RawCommand extends Command
         foreach ($results as $result) {
             $output->writeln('  ' . ConvertTelling::result($runtime, $result, withFindings: false));
             foreach ($result->findings as $finding) {
-                $output->writeln(sprintf('    <comment>%s</comment> %s: %s', $finding->kind, $finding->sourceKey, $finding->message));
+                $output->writeln(sprintf('    <comment>%s</comment> %s', $finding->kind, ConvertTelling::findingLine($finding)));
             }
             $hint = ConvertTelling::lockedHint($runtime, $result);
             if ($hint !== null) {

@@ -772,8 +772,11 @@ vymazaný nepovinný údaj se v záznamu vymaže také. **Nepřevádět** a
 **Zrušit rozhodnutí** doplněné údaje zahodí.
 
 **Poslední Převést nic nezapsal.** Detail oblasti píše *Poslední Převést
-nic nezapsal — celá oblast se vrátila* a jmenuje záznam, který nešel
-uložit. Nejčastěji je to **Vlastní firma** ve zdroji dat, který vlastní
+nic nezapsal — celá oblast se vrátila* a jmenuje položku, kterou nešlo
+uložit: jejím popiskem a klíčem ve zdroji (*zdroj 17*), pod kterými ji
+najdeš v agendě **Položky map**. Když záznam ve zdroji dat dostává jiný
+kód, je u ní i *klíč v cíli*. Za dvojtečkou stojí, které pole záznamu
+neprošlo a proč. Nejčastěji je to **Vlastní firma** ve zdroji dat, který vlastní
 firmu už má — druhou založit nejde. Záznam nevznikne ani dalším
 **Převést**: buď oblasti dej způsob **Ručně** (platí firma, kterou zdroj
 dat má), nebo položku v agendě **Položky map** převeď na existující

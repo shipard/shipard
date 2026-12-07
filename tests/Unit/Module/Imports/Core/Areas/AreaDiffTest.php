@@ -230,7 +230,7 @@ class AreaDiffTest extends TestCase
         $this->assertSame([self::MONTHS, 'A-01', null, null], [$create->childTable, $create->childKey, $create->parentId, $create->targetId]);
         $this->assertSame(['period_type' => 1, 'date_begin' => '2023-01-01', 'date_end' => '2023-01-31'], $create->values);
         // Položka plánu se jmenuje po nadřazeném záznamu — nález se ukáže u roku.
-        $this->assertSame(['Label A', 'A', 'A-01'], [$create->label, $create->key, $create->displayKey()]);
+        $this->assertSame(['Label A', 'A', 'A-01'], [$create->label, $create->key, $create->childKey]);
         $this->assertSame(3, $diff->operations());
         $this->assertSame([self::MONTHS => ['childCreate' => 2]], $diff->childCounts());
     }

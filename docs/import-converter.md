@@ -1485,6 +1485,28 @@ Je to **jediné místo, kde převodník zapisuje do tabulek nastavení**
   dál počítá jen z plánu. U založení, které selhalo, detail radí: záznam
   nevznikne ani dalším Převést — zvolit způsob Ručně, nebo položku zmapovat
   na existující záznam (typicky vlastní firma, kterou zdroj dat už má).
+- **Nálezy zápisu jmenují položku** (`tasks/import-convert-finding-labels.md`):
+  zpráva nálezu `failed` a `unsettled` nese **popisek a klíč zdroje**
+  položky mapy — „Položka „<popisek>“ (zdroj <klíč zdroje>) nejde založit:
+  …“ —, klíč v cíli přidá, jen když se od klíče zdroje liší („…, klíč
+  v cíli <klíč>“; cíl kód přiděluje jinak než zdroj). Závislý řádek jmenuje
+  svůj klíč a nadřazenou položku („Závislý záznam <klíč řádku> položky
+  „<popisek>“ (zdroj <klíč zdroje>) …“). Jméno skládá
+  `ConvertTelling::itemName()` ze dvou textů katalogu (`convert.itemName`,
+  `convert.itemNameKey`), zprávy `ConvertTelling::writeFailed()`
+  a `unsettled()`. **Problémy validace nesou název sloupce**, ne jeho id
+  (`ConvertTelling::problems()` nad `columnName()`, jazyk definic tabulek
+  zdroje dat); chyba bez sloupce (`_form`) jde jen hláškou a sloupec, který
+  definice tabulky nezná, zůstává svým id. Stejně jmenuje sloupce i nález
+  `unsettled`.
+- **Výpis nálezu** (zpráva akce i `import-convert`) skládá jen
+  `ConvertTelling::findingLine()`: nález, jehož zpráva položku jmenuje sama
+  (`AreaConvertFinding::namesItem()` — druhy `failed` a `unsettled`), jde
+  bez předřazeného klíče zdroje; nálezy plánu (konflikt, blokace, zmizelý
+  závislý řádek, nevyřešený odkaz) klíč zdroje před zprávou mají — jejich
+  texty stojí i v tabulce plánu vedle položky a samy ji nejmenují. Detail
+  oblasti ukazuje uložené zprávy, jak jsou. Nálezy uložené dřívějším během
+  se nepřepisují — nový text dostanou dalším Převést.
 - **Kdy jde převést** (`AreaConvertRules`): způsob `source` nebo
   `standard`, krok není `locked`, u způsobu `source` je mapa aktuální
   (u oblasti `settings` jdou přečíst návrhy zdroje) a oblast není ve stavu

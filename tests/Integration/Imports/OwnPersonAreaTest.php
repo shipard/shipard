@@ -334,7 +334,9 @@ class OwnPersonAreaTest extends ImportMapsTestCase
         // Dokument osoby druhou vlastní firmu nedovolí — oblast se vrátila celá.
         $this->assertFalse($result->written);
         $this->assertSame(['failed O'], $this->findings($result));
-        $this->assertStringContainsString('nejde založit: is_own: Vlastní firma už je nastavena na jiném záznamu', $result->findings[0]->message);
+        // Nález jmenuje položku popiskem a klíčem zdroje — i v detailu oblasti (níže).
+        $this->assertStringStartsWith("Položka „{$this->prefix}O — ", $result->findings[0]->message);
+        $this->assertStringContainsString("(zdroj {$this->prefix}O) nejde založit: Vlastní firma: Vlastní firma už je nastavena na jiném záznamu", $result->findings[0]->message);
         $this->assertNull($this->person());
         $manual = $this->db->fetchRow('SELECT * FROM %n WHERE [id] = %i', self::PERSONS, $manualId);
         $this->assertSame([1, 'Ručně založená firma', null], [(int) $manual['is_own'], $manual['full_name'], $manual['source_kind']]);
