@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 547 tasků: **naplánováno** 4 · **částečně** 33 · **zrušeno** 1 · **hotovo** 509.
+Celkem 548 tasků: **naplánováno** 5 · **částečně** 33 · **zrušeno** 1 · **hotovo** 509.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -28,6 +28,7 @@ nevypisují — níže je jen to, co není dokončené.
 | `ai-profile-sync-in-ds-upgrade.md` | naplánováno | sync není v `DsUpgradeCommand` |
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
+| `import-units.md` | naplánováno | rozhodnutí D137–D139 schválená 2026-12-07; konektor v privátním `connector-units.md` (D140) |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
@@ -422,6 +423,7 @@ v deníku. Reference [`docs/raw-layer.md`](../docs/raw-layer.md).
 | `import-records.md` | Oblast záznamů a krok Doklady (D111, D113–D119): druh oblasti `records` v plánu, rozhraní konektoru `RecordSource`, vyhodnocení pokynu (odkazy, nepřevedené volitelné oblasti, `skipWhenNotConverted`, pořadí čísla podle vzorce, otisk), výsledky po záznamech, Převést a Zkontrolovat jako úloha na pozadí s průběhem, Převést vše a Začít znovu s doklady, stav oblasti, náhled, viewer Doklady převodu |
 | `import-module-areas.md` | Kroky plánu z modulů (`importPlanSteps`, mapy a záznamy konektoru pro oblast mimo plán se přeskočí), rozhraní formátu záznamů v `core.exchange` a registr `importRecordFormats`, vstupy založení v mapách (`createInputs` — enum nebo odkaz `@klíč`, součást rozhodnutí, schálení a Převést, formulář a seznam položek) (#185 D125–D127) |
 | `import-convert-finding-labels.md` | Nález z testování: nálezy zápisu Převést (založit, aktualizovat, archivovat, obnovit, závislé řádky, stále se liší) jmenují položku popiskem a klíčem zdroje, klíč v cíli jen při rozdílu; problémy názvem sloupce; konzole bez zdvojení |
+| `import-units.md` | Vlastní jednotky (D137–D139): přirozený klíč jednotky `code` (generátor, doplnění v `ds-upgrade`) a původ záznamu, oblast Jednotky s mapou bez způsobu „ze zdroje“ (`sourceMode`), plnič `units` s klíči výchozích dat, Doklady a Smlouvy odkazují na Jednotky, formáty smlouvy a zakázky přijmou id jednotky |
 
 ## Účetnictví
 
