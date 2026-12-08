@@ -119,12 +119,16 @@
     "action.decideEntries": { "name": "Decide entries ({count})", "name:cs": "Rozhodnout položky ({count})", "name:en": "Decide entries ({count})" },
     "action.targetMissingEntries": { "name": "Entries without a target ({count})", "name:cs": "Položky bez cíle ({count})", "name:en": "Entries without a target ({count})" },
     "filter.pending": { "name": "To decide", "name:cs": "K rozhodnutí", "name:en": "To decide" },
+    "filter.targetMissing": { "name": "Target missing", "name:cs": "Cíl neexistuje", "name:en": "Target missing" },
     "action.openEntries": { "name": "Open entries", "name:cs": "Otevřít položky", "name:en": "Open entries" },
 
     // --- seznam a detail položek map (MapEntriesViewer) ---
     "entry.absent": { "name": "not in the snapshot", "name:cs": "není ve snímku", "name:en": "not in the snapshot" },
     "entry.inputMissing": { "name": "input missing", "name:cs": "chybí vstup", "name:en": "input missing" },
     "badge.inputMissing": { "name": "Input missing", "name:cs": "Chybí vstup", "name:en": "Input missing" },
+    // Schválené „zmapovat“ na cíl, který v cílové tabulce není (#195 D154).
+    "badge.targetMissing": { "name": "Target missing", "name:cs": "Cíl neexistuje", "name:en": "Target missing" },
+    "state.targetMissing": { "name": "Target missing", "name:cs": "Cíl neexistuje", "name:en": "Target missing" },
     "input.notFilled": { "name": "not filled in", "name:cs": "nevyplněno", "name:en": "not filled in" },
     "entry.usedTimes": { "name": "Used: {count}", "name:cs": "Použito: {count}", "name:en": "Used: {count}" },
     "column.count": { "name": "Uses", "name:cs": "Použití", "name:en": "Uses" },
