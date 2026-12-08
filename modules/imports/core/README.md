@@ -48,6 +48,11 @@
   (číslování zůstává, jak ho firma zná), nebo výchozí řady Shipardu, na
   které se řady zdroje zmapují; registrace DPH se správcem daně odkazem
   na položku mapy osob,
+- **oblast Pokladny a záznam založený v archivu** (D141–D144) — pokladny
+  v kroku Číselníky s účtem z mapy účtů; pokladnu, kterou zdroj vede
+  v archivu, Převést založí a drží v archivu (příznak hodnoty konektoru
+  `createArchived`); řady pokladního dokladu a prodejky vznikají
+  s pokladnou; faktura hotově nese pokladnu odkazem do mapy pokladen,
 - **krok Místa a oblast se stromem** (D121–D123) — seedové druhy míst
   jako výchozí data Shipardu a místa ze zdroje i se stromem: nadřazené
   místo je položka téže mapy a jeden Převést staví strom od kořene,
@@ -247,6 +252,7 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Maps\MapEntryLockProvider` | Zámek formuláře položek mapy, jejíž oblast je Hotovo nebo o jejíchž položkách rozhoduje plán (`documentLockProviders`); důvod dává `MapStore::readOnlyReason()` |
 | `Areas\ConversionPlan`, `PlanStep`, `PlanArea`, `PlanChild`, `ConversionPlanRules` | **Plán převodu** — jediné čtení cfgItemu `imports.core.conversionPlan`, kroky s oblastmi, závislé tabulky oblasti (`children`), oblasti, na které oblast odkazuje (`references`, D104), kdo rozhoduje o položkách (`decisions`) a jejich pravidla |
 | `Connector\SourceChildrenRules` | Kontrakt závislých záznamů hodnoty (`SourceValue::$createChildren`) proti plánu a definicím tabulek |
+| `Connector\SourceArchiveRules` | **Založit v archivu** (D142, `SourceValue::$createArchived`): hodnota s příznakem smí být jen v mapě nad tabulkou se stavem archivu — Převést záznam založí V pořádku, přesune do archivu a drží ho tam |
 | `Connector\ValueReference`, `SourceReferenceRules` | **Odkaz v hodnotě konektoru** (D102): tvar `{"ref": "@…"}` / `{"map", "key"}` místo skaláru v `createValues` a závislých řádcích; pravidla proti plánu (`references` oblasti) a definicím tabulek hlídá obnova map (D104) |
 | `Areas\ValueReferences`, `UnresolvedReference` | **Vyhodnocení odkazů** při čtení plánu převodu oblasti: id záznamu cíle podle rozhodnutí odkazované mapy nebo přirozeného klíče, hromadně (dva dotazy na odkazovanou mapu); co vyřešit nejde, je nález s důvodem (D103). Id se neukládá |
 | `Areas\AreaStore`, `AreasProvisioner` | Jediný zápis `imports_core_areas` — způsob, zámek, návrhy způsobu od zdroje (`setModeProposals()`) a nálezy posledního Převést (`setConvertFindings()`); řádky oblastí podle plánu při `ds-upgrade` |
@@ -265,7 +271,7 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Areas\AreaLocks`, `AreaLockRules` | **Hotovo** a **Odemknout** — zámek oblasti, odemykání odzadu; první převáděný rok nejde změnit, dokud je zamčená oblast, o které rozhoduje |
 | `Command\ImportConvertCommand`, `Actions\ConvertAreaAction`, `ConvertAllAction`, `AreaModeAction`, `LockAreaAction`, `UnlockAreaAction` | Příkaz `import-convert` a akce oblasti a zdroje nad společným `Actions\PlanActionBase` |
 | `Connector\RecordSource`, `RecordDefinition`, `RecordGroup`, `RecordKey`, `SourceRecord`, `RecordFilter`, `RecordSourceRules` | **Záznamy konektoru pro oblast záznamů** (D113): skupiny s počty (i ty, které se nepřevádějí, s důvodem), klíče a záznamy — pokyn formátu s odkazy `{map, key}`, nebo věta blokace; vadný záznam je nález, běh nezastaví |
-| `Areas\Records\RecordReferences`, `RecordResolver`, `ResolvedRecord` | **Vyhodnocení pokynu**: odkazy `{map, key}` na id podle rozhodnutí map (nepřevedená volitelná oblast `null`, oblast ze `skipWhenNotConverted` = záznam se nepřevádí), původ, dokončení formátem a otisk |
+| `Areas\Records\RecordReferences`, `RecordResolver`, `ResolvedRecord` | **Vyhodnocení pokynu**: odkazy `{map, key}` na id podle rozhodnutí map (nepřevedená volitelná oblast `null` — s výjimkou oblasti z `requiredReferences`, kde je to nevyřešený odkaz, D144; oblast ze `skipWhenNotConverted` = záznam se nepřevádí), původ, dokončení formátem a otisk |
 | `Areas\Records\Format\RecordFormat`, `DocumentRecordFormat`, `RecordFormats` | Co o ukládání záznamu ví jen jeho formát: existující záznam v cíli, pořadí čísla podle vzorce řady (D111), uložení a kontrola `DocumentApplier`em v importním módu, nález účtování |
 | `Areas\Records\RecordConverter`, `RecordRunOptions`, `RecordRunResult` | **Převést a Zkontrolovat** oblasti záznamů — záznam za záznamem, každý ve vlastní transakci, zmizelé a změněné záznamy jako nálezy; jen zakládá |
 | `Areas\Records\RecordStore`, `RecordResult`, `RecordState`, `RecordCounts` | Jediný zápis `imports_core_records`; stavy výsledku, počty po stavech a skupinách jedním dotazem, souhrn nálezů |
@@ -636,7 +642,10 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
   z výchozích dat, vlastní druh z typu zdroje, položky s odkazy, nálezy
   a konflikty kódu), krok Příprava dokladů (`NumberSeriesAreaTest` — řady
   ze zdroje a výchozí řady Shipardu, doplnění řad po režimu převodu;
-  `VatRegistrationsAreaTest` — správce daně z mapy osob), krok Místa
+  `VatRegistrationsAreaTest` — správce daně z mapy osob), oblast Pokladny
+  (`CashDesksAreaTest` — pokladna platná a v archivu, řady pokladen,
+  pokladna držená v archivu; faktura hotově v `RecordConverterTest`),
+  krok Místa
   (`PlacesAreaTest` — druhy míst výchozími daty, strom postavený jedním
   Převést, přesun pod místo založené v tomtéž běhu, podstrom místa, které
   se nepřevádí, archivace od listů, cyklus a konflikt kódu), položka stavového řádku nad

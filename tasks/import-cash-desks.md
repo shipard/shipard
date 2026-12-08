@@ -1,6 +1,6 @@
 # Task: Převod — oblast Pokladny, záznam založený v archivu, faktura hotově s pokladnou (#185 D141–D144)
 
-**Stav:** naplánováno — #185 D141–D144 (schválena 2026-12-08); konektor v privátním `shipard_old_import:tasks/connector-cash-desks.md`
+**Stav:** hotovo — 2026-12-08 (#185 D141–D144); odchylky v kap. Výsledek implementace; zbývá konektor v privátním `shipard_old_import:tasks/connector-cash-desks.md` a ověření na dev serveru s ním
 
 **Issue:** #185 (D70, D72, D89, D102–D107, D110, D111, D113–D115, D120, D141–D145; komentář „Pokladny — rozhodnutí D141–D145“), #59 (pokladny, řady vázané na pokladnu)
 
@@ -227,15 +227,63 @@ s platnou a archivní hodnotou, faktura hotově s odkazem
 
 ## Hotovo když
 
-- [ ] pokladny mají původ záznamu a štítek Převzato převodem
-- [ ] hodnota konektoru smí nést „založit v archivu“ — Převést záznam
+- [x] pokladny mají původ záznamu a štítek Převzato převodem
+- [x] hodnota konektoru smí nést „založit v archivu“ — Převést záznam
   založí v archivu a archivovaný neobnovuje
-- [ ] krok Číselníky má oblast Pokladny s účtem přes mapu účtů; Doklady
+- [x] krok Číselníky má oblast Pokladny s účtem přes mapu účtů; Doklady
   smějí odkazovat na pokladny
-- [ ] převedená pokladna (platná i archivní) má řady pokladního dokladu
+- [x] převedená pokladna (platná i archivní) má řady pokladního dokladu
   a prodejky
-- [ ] faktura hotově s pokladnou z mapy se převede a zaúčtuje na účet
+- [x] faktura hotově s pokladnou z mapy se převede a zaúčtuje na účet
   pokladny
-- [ ] cílené unit a integrační testy procházejí
-- [ ] dokumentace, uživatelská nápověda, stav tasku a `tasks/README.md`
+- [x] cílené unit a integrační testy procházejí
+- [x] dokumentace, uživatelská nápověda, stav tasku a `tasks/README.md`
   aktualizované
+
+## Výsledek implementace (2026-12-08)
+
+Čtyři commity podle kroků. Unit sada a integrační testy
+`tests/Integration/Imports/` (volný zdroj dat v režimu převodu) procházejí;
+mapu pokladen dodává varianta testovacího konektoru `WithCashDesks` — tři
+pokladny (platná výchozí, v archivu, nepoužitá) s účtem odkazem do mapy
+účtů a tři faktury fixtury přepsané na úhradu hotově s pokladnou odkazem
+`{map: cashDesks}`.
+
+**Odchylky a upřesnění proti zadání:**
+
+- **Nová vlastnost oblasti záznamů `requiredReferences`** (D144). Zadání
+  počítalo jen s odkazem v plánu. Pokladny jsou ale volitelná oblast
+  a odkaz na „nepřevádět“ položku volitelné oblasti je podle D115 `null`
+  — faktura hotově by vznikla bez pokladny a s chybou účtování. Oblast
+  Doklady proto Pokladny jmenuje v `requiredReferences`: u takové oblasti
+  je „nepřevádět“ (i celá oblast ve způsobu „nepřevádí se“) nevyřešený
+  odkaz. Pravidla v `ConversionPlanRules` (jen oblast záznamů, podmnožina
+  `references`, ne zároveň ve `skipWhenNotConverted`).
+- **Nepovedený přesun do archivu vrací celou oblast.** Věta zadání „záznam
+  už existuje a další Převést ho dorovná“ neplatí: oblast je jedna
+  transakce a selhaný zápis ji vrátí — v cíli nezůstane nic. Větev
+  „živý řádek → `Archive`“ platí pro řádek, který z archivu obnovil
+  člověk.
+- **Řádek držený v archivu, který je v koši**, se obnovuje **do archivu**
+  (`restore`), ne do stavu V pořádku — zadání koš nezmiňovalo.
+- **Odkaz na položku drženou v archivu** vyřeší `ValueReferences` i na
+  řádek v archivu (ne v koši); bez toho by faktura hotově ze staré
+  pokladny skončila nálezem `notCreated`.
+- **Pravidlo „tabulka bez archivu“** je vlastní třída
+  `Connector\SourceArchiveRules`; obnova map čte sadu stavů z konfigurace
+  zdroje dat jen u mapy, která hodnotu s příznakem má. Všechny tabulky
+  dnešního plánu archiv mají, chybu obnovy proto pokrývá jen unit test.
+- **Text detailu položky** je v katalogu `viewerLabels.jsonc`
+  (`create.archived`), kde jsou ostatní texty viewerů doplňku, ne
+  v `texts.jsonc`.
+- **Faktura vydaná hotově potřebuje vlastní bankovní účet** — validace
+  dokladu ho chce i při hotovosti a importní mód výjimky nemá. Fixtura ho
+  v pokynu nechává; totéž musí udělat konektor (`connector-cash-desks.md`).
+- **Zdroje dat s hotovým krokem Číselníky:** po `ds-upgrade` je oblast
+  Pokladny nerozhodnutá a krok Číselníky přestane být hotový — navazující
+  kroky, které hotové nejsou, čekají na její způsob a Hotovo. Rozhodnout,
+  převést a zamknout ji při zamčených navazujících krocích jde (test).
+
+**Neověřeno:** proklik stránky Převod dat a detailu položky mapy
+v prohlížeči; chování nad skutečným konektorem (čeká na
+`connector-cash-desks.md`).

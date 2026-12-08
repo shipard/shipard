@@ -29,7 +29,10 @@ zadání `tasks/import-docs-prep.md`, § 6a, § 8), **oblast záznamů** a krok
 záznamech, Zkontrolovat a úloha na pozadí (D111, D113–D119; zadání
 `tasks/import-records.md`, § 6b, § 7, § 8), krok **Místa** s druhy míst
 a **oblast se stromem** — nadřazený záznam jako položka téže mapy
-(D121–D123; zadání `tasks/import-places.md`, § 2, § 5, § 6a).
+(D121–D123; zadání `tasks/import-places.md`, § 2, § 5, § 6a), oblast
+**Pokladny**, **záznam založený v archivu** a faktura hotově s pokladnou
+z mapy (D141–D144; zadání `tasks/import-cash-desks.md`, § 2, § 5, § 6a,
+§ 6b).
 Žije v doplňku `imports.core` ([README](../modules/imports/core/README.md)).
 
 Surová vrstva drží snímek cizího systému. Převodník říká, **kam která hodnota
@@ -170,6 +173,7 @@ Návrh hodnoty vstupu konektorem zatím není.
 | `createValues` | hodnoty sloupců cílové tabulky pro „založit v cíli“ včetně sloupce přirozeného klíče; jen u map s `canCreate` |
 | `createChildren` | **závislé záznamy** hodnoty (etapa 3b): `tabulka → [{key, values}]` — řádky závislých tabulek oblasti, které se zakládají a srovnávají s nadřazeným záznamem (měsíce fiskálního roku). Jen s `createValues` |
 | `createBlocked` | text pro člověka, **proč hodnotu založit nejde**, přestože by měla (rok s neúplnými měsíci). Pak jsou `createValues` i `createChildren` `null` |
+| `createArchived` | **založit v archivu** (D142): zdroj hodnotu vede v archivu — Převést záznam založí, přesune do archivu a drží ho tam (§ 6a). Jen s `createValues`; s `createBlocked` je to `InvalidArgumentException`. Cílová tabulka mapy musí mít stav archivu (§ 5) |
 
 **Závislé záznamy** (`createChildren`, § 6a). Konstruktor `SourceValue`
 hlídá tvar, `Connector\SourceChildrenRules` proti plánu a definicím tabulek
@@ -358,6 +362,7 @@ formulář zapisuje jen `Maps\MapStore`, evidenci oblastí
 | `same_code_candidate`, `create_values` | podklady návrhů z poslední obnovy |
 | `create_children` | JSON závislých záznamů z poslední obnovy (`tabulka → [{key, values}]`); jen s `create_values`, tabulka bez řádků se neukládá |
 | `create_blocked` | text konektoru, proč hodnotu založit nejde (do 200 znaků) |
+| `create_archived` | příznak „založit v archivu“ z poslední obnovy (D142, `SourceValue::$createArchived`); výchozí 0 |
 | `create_inputs` | JSON vstupů založení (D127): objekt sloupec → hodnota, jen vyplněné — enum klíčem cfgItem sloupce, odkaz řetězcem `"@klíč"`. **Rozhodnutí člověka**: obnova map sloupec nečte ani nepíše; čte a skládá ho jen `Maps\CreateInputs` |
 | `approved_by`, `approved_at` | kdo a kdy schválil |
 
@@ -465,6 +470,15 @@ u `SourceChildrenRules`).
 - **sloupec, který tabulka ve zdroji dat nemá** (rozšíření vypnutého
   modulu), porušení není — hodnota i s odkazem se při čtení plánu převodu
   vynechá.
+
+**Pravidlo archivu** (D142, `Connector\SourceArchiveRules`): hodnota
+s `createArchived` smí být jen v mapě nad tabulkou, jejíž sada stavů má
+skupinu pohledů `archive` — jinak by ji Převést nemělo kam přesunout.
+Porušení je stejná chyba konektoru jako u odkazů (`LogicException`, zápis
+té mapy se vrátí). Sadu stavů čte obnova z konfigurace zdroje dat, a jen
+když mapa takovou hodnotu má. Změna příznaku mezi obnovami je změna
+hodnoty jako změna `create_values` — položku aktualizuje, rozhodnutí
+nemění.
 
 Každá mapa se zapisuje ve vlastní transakci. Druhá obnova nad stejným
 snímkem nic nezapisuje (ani čas změny položek). Obnova běží i nad mapou
@@ -707,7 +721,7 @@ konektoru, nebo (druh `settings`, D73) vyjmenované parametry zdroje dat.
 |------|-------------------|
 | `setup` Úvodní nastavení | `parameters` (bez tabulky — parametry `economy.fiscalYearStartMonth`, `economy.homeCurrency`, `economy.vatAgenda`), `fiscalYears` (`economy_codebooks_fiscal_years`), `ownPerson` (`base_persons_persons` s adresami a bankovními účty, D78, D94) |
 | `chart` Účetní rozvrh | `chartParameters` (bez tabulky — parametr `economy.accountChart`, D88), `accounts` (`economy_accounting_accounts`; výchozí osnova, systémové účty a parametr `economy.accountChartSeed` podle způsobu), `balances` (`economy_accbal_balances` — zdroj ji neplní, D85) |
-| `codebooks` Číselníky | `bankAccounts` (`economy_codebooks_bank_accounts`), `costCenters` (`economy_codebooks_cost_centers`, `optional`) |
+| `codebooks` Číselníky | `bankAccounts` (`economy_codebooks_bank_accounts`), `cashDesks` (`economy_codebooks_cash_desks`, `optional`; odkazuje na účty, řady pokladny vznikají s ní — D141, D143), `costCenters` (`economy_codebooks_cost_centers`, `optional`) |
 | `persons` Osoby | `persons` (`base_persons_persons` s adresami a bankovními účty, D94) |
 | `items` Položky | `units` (`core_units`; výchozí jednotky plničem, vlastní jednotky zdroje jako mapa — bez způsobu „ze zdroje“, D137), `itemKinds` (`economy_items_kinds`; systémové druhy jako výchozí data, typy položek zdroje jako mapa), `items` (`economy_items`; odkazuje na jednotky, druhy a účty) — D105 |
 | `places` Místa | `placeKinds` (`base_places_kinds` — zdroj ji neplní, seedové druhy jako výchozí data), `places` (`base_places_places`, `optional`; **oblast se stromem** — `treeColumn: "parent"`, odkazuje na druhy míst) — D121 |
@@ -772,10 +786,10 @@ neodkazují.
   a map těchto oblastí. Odkazovaná oblast musí být **převedená dřív** —
   v kroku dosažitelném přes `requires` (i tranzitivně), nebo ve stejném
   kroku na dřívější pozici; oblast `settings` odkazovat nejde ani na ni.
-  Dnes Bankovní účty → Účty (D107: účet v účetnictví bankovního účtu jde
-  z mapy účtů), Položky → Jednotky, Druhy položek a Účty (D106), Doklady
+  Dnes Bankovní účty a Pokladny → Účty (D107, D141: účet v účetnictví
+  bankovního účtu a pokladny jde z mapy účtů), Položky → Jednotky, Druhy položek a Účty (D106), Doklady
   a Smlouvy doplňku Budovy → Jednotky (D139: jednotka řádku z mapy
-  jednotek),
+  jednotek), Doklady → Pokladny (D144: pokladna faktury hotově),
   Registrace DPH → Osoby (D112: správce daně) a Místa → Druhy míst
   (D121). `ConversionPlan::visibleFor()` z `references` vypouští
   oblasti, které zdroj dat nemá.
@@ -898,6 +912,46 @@ pravidly, hlídá test doplňku (`BuildingsImportPlanTest`), ne převodník.
 Podrobnosti: `modules/facility/buildings/README.md` → Import smluv a krok
 převodu.
 
+### Pokladny a záznam založený v archivu (D141–D143)
+
+Oblast **Pokladny** (`cashDesks`) je v kroku Číselníky za Bankovními účty,
+volitelná, a je to běžná oblast s tabulkou — zvláštní kód v převodníku
+nemá. Pokladna má přirozený klíč `code` a původ záznamu
+(`modules/economy/codebooks/tables/economy_codebooks_cash_desks.md`).
+
+- **Účet v účetnictví** nese konektor odkazem do mapy účtů
+  (`references: ["accounts"]`, jako bankovní účty — D107). Dokument
+  pokladny hlídá totéž co formulář: měnu, účet v řadě 211 a jedinou
+  výchozí pokladnu měny.
+- **Pokladna v archivu** (D142). Zdroj vede vedle platných pokladen i ty,
+  které už nepoužívá, a doklady z historie na ně odkazují. Hodnota
+  konektoru nese příznak `createArchived` (§ 2) a položka mapy
+  `create_archived` — Převést takový záznam **založí V pořádku a hned
+  přesune do archivu** a dál ho tam **drží** (skupiny rozdílu níže →
+  Plán převodu oblasti). Je to obecná vlastnost hodnoty konektoru, dnes
+  ji používají jen Pokladny. Odkaz z jiné oblasti na položku drženou
+  v archivu se vyřeší i na řádek v archivu (ne v koši) — faktura hotově
+  ze staré pokladny se převede.
+- **Řady pokladny** (D143). Řady vázané na pokladnu se nepřevádějí mapou
+  řad: pokladna při založení dostane řadu pokladního dokladu a prodejky
+  stejnou obsluhou jako z formuláře (`CashDeskSeriesEventHandler` →
+  `BoundNumberSeriesProvisioner`; `AreaConverter` k tomu potřebuje
+  dispatcher událostí — má ho `import-convert`, akce Převést i fáze
+  `convert` Začít znovu). Řada má kód `<typ>-<kód pokladny>`, kód v čísle
+  = kód pokladny a výchozí vzorec typu dokladu `%D%C%y%5`; původ nemá
+  a oblast Číselné řady ji nepočítá (žádný rozdíl ani stav Data z jiného
+  způsobu). Řady vznikají i pokladně zakládané v archivu — založení jde
+  přes stav V pořádku — a zůstávají aktivní, jako když pokladnu
+  archivuje člověk v aplikaci.
+- **Zdroj dat, kde je krok Číselníky už hotový:** po `ds-upgrade` je
+  nová oblast nerozhodnutá, nic se nemigruje. Krok Číselníky tím přestane
+  být hotový — navazující kroky, které ještě hotové nejsou, čekají, až
+  oblast dostane způsob a Hotovo. Rozhodnout, převést a označit Hotovo ji
+  jde i při zamčených oblastech navazujících kroků (zamyká se rozhodnutí,
+  ne krok — `AreaLockRules`).
+
+Pokladní doklady a prodejky převod zatím nenese (D145).
+
 ### Krok Položky (D105, D106)
 
 Cílový zdroj převodu jednotky ani druhy položek nemá — výchozí data
@@ -990,9 +1044,10 @@ jsou běžné oblasti s tabulkou.
     řady je konflikt `keyTaken` (plnič dává klíče výchozích dat,
     `Standard\StandardKeys`).
 
-  Řady vázané na pokladnu nebo sklad oblast nepřevádí ani nedoplňuje —
-  přijdou s oblastí pokladen (D120). Odesílatele e-mailu, autora dokladů
-  a platnost řady převod neplní.
+  Řady vázané na pokladnu oblast nepřevádí ani nedoplňuje — vznikají
+  s pokladnou v oblasti Pokladny (D143, výše), původ nemají a oblast je
+  nevidí. Řady vázané na sklad převod zatím nenese. Odesílatele e-mailu,
+  autora dokladů a platnost řady převod neplní.
 - **Registrace DPH** (`vatRegistrations`) — přesunuté z Úvodního
   nastavení, protože **správce daně je osoba**: `references: ["persons"]`
   a konektor posílá `tax_office_person` odkazem `{"map": "persons",
@@ -1293,6 +1348,22 @@ hodnoty s id místo odkazů a seznam odkazů, které vyřešit nejdou.
 | `unresolved` | schválené „založit“ s odkazem, který nejde vyřešit na záznam cíle (D103) — **nález**; řádek se nezakládá ani neaktualizuje, existující zůstává, jak je, a jeho závislé řádky se nesrovnávají |
 | `childUnresolved` | závislý řádek zdroje s odkazem, který vyřešit nejde — **nález**; řádek se přeskočí (ten v cíli není „zmizelý“), ostatní řádky téže položky se srovnají |
 
+**Záznam držený v archivu** (D142, položka s `create_archived` a schváleným
+„založit“, kterému nic nebrání) má cílový stav archiv, ne V pořádku —
+`AreaDiffItem::$archived`:
+
+| Řádek s původem položky | Skupina |
+|-------------------------|---------|
+| není | `create` — Převést ho založí V pořádku a hned přesune do archivu |
+| v archivu | `update` / `unchanged` (**ne** `restore`) |
+| živý | `archive` — i se změnami hodnot |
+| v koši | `restore` — zpět do archivu |
+
+Archivovaný řádek s příznakem je tedy vyrovnaný: oblast jde označit
+Hotovo a Začít znovu ji postaví stejně. Bez příznaku beze změny —
+archivovaný řádek i řádek v koši se obnovuje do stavu V pořádku. Zmizí-li
+příznak ve zdroji, další Převést řádek obnoví; přibude-li, archivuje ho.
+
 - Páruje se **podle původu**, nikdy podle klíče — řádek bez původu patří
   lidem a převodník ho nemění.
 - **Oblast vidí jen řádky své mapy** (D79): řádek je „její“, když má původ
@@ -1335,7 +1406,7 @@ nic jiného plán nezapisuje.
 | mapa oblasti, která se nepřevádí (politika `skip`) | `notConverted` |
 | bez schváleného rozhodnutí | `undecided` |
 | schválené „zmapovat“ | záznam podle `target_ref` v cílové tabulce mapy; nenalezený nebo nejednoznačný = `targetMissing` |
-| schválené „založit“ | živý řádek cílové tabulky mapy s původem položky; žádný, archivovaný nebo v koši = `notCreated` |
+| schválené „založit“ | živý řádek cílové tabulky mapy s původem položky; žádný, archivovaný nebo v koši = `notCreated`. U položky **držené v archivu** (`create_archived`, D142) platí i řádek v archivu — jen ne v koši; živý řádek má přednost |
 | schválené „Nepřevádět“ | `notConverted` |
 
 **Tvar `ref`** — `ReferenceResolver` nad tabulkou, na kterou sloupec
@@ -1482,6 +1553,12 @@ Je to **jediné místo, kde převodník zapisuje do tabulek nastavení**
   (`DocStateConfig::isTransitionAllowed()`): archivace do stavu archivu,
   obnova typicky `70 → 80 → 40` (dvě uložení v téže transakci) a zároveň
   srovná hodnoty. Tabulka bez stavu archivu nebo bez cesty = nález.
+- **Záznam držený v archivu** (D142, položka plánu s `archived`):
+  „založit“ ho uloží V pořádku — obsluhy cílové tabulky běží jako u každého
+  založení (pokladna dostane řady) — a hned ho přesune do prvního stavu
+  skupiny `archive`; „archivovat“ zapíše s přechodem i změny hodnot
+  a „obnovit“ vrací řádek z koše do archivu. Nepovedený přesun je selhaný
+  zápis jako každý jiný: oblast se vrací a nic z ní v cíli nezůstane.
 - **Závislé záznamy** (etapa 3b) se zapisují po nadřazených, v téže
   transakci a cestou Document třídy závislé tabulky: nejdřív aktualizace,
   pak nové řádky v pořadí konektoru — sloupec vazby = id nadřazeného
@@ -1741,6 +1818,7 @@ Oblast plánu s `kind: "records"` (`PlanArea::isRecords()`):
 | `table` | cílová tabulka záznamů (`docs_core_heads`); **musí nést původ záznamu**, přirozený klíč mít nemusí — záznam se páruje podle `source_ref` |
 | `references` | oblasti, na jejichž mapy smí pokyn odkazovat (D104) — jako u oblasti s tabulkou |
 | `skipWhenNotConverted` | podmnožina `references`: odkaz na položku „nepřevádět“ takové oblasti znamená, že se **nepřevádí ani záznam** (doklad řady, která se nepřevádí — D114) |
+| `requiredReferences` | podmnožina `references`, jiná než `skipWhenNotConverted`: odkaz do takové oblasti je **povinný, i když je oblast volitelná** — položka „nepřevádět“ (i celá oblast ve způsobu „nepřevádí se“) je nevyřešený odkaz, ne prázdná hodnota (D144). Jen oblast záznamů (`PlanArea::$requiredReferences`) |
 | `preview` | druh náhledu `records` (jiný oblast záznamů mít nesmí a jiná oblast ho nesmí mít); `viewer` = viewer, kam vede odkaz ze záznamu založeného v cíli |
 
 Oblast záznamů nemá mapu, závislé tabulky, `decisions`, výchozí data ani
@@ -1750,11 +1828,24 @@ nerozhodnuto a „ze zdroje“ (`AreaModeRules`).
 
 Krok **Doklady** (`documents`, pořadí 70) stojí na krocích Příprava dokladů
 a Položky a má jedinou oblast `documents`: odkazuje na osoby, vlastní
-firmu, položky, účty, číselné řady, registrace DPH, bankovní účty
-a střediska; `skipWhenNotConverted` jsou číselné řady. **Vlastní firma**
+firmu, položky, jednotky, účty, číselné řady, registrace DPH, bankovní
+účty, pokladny a střediska; `skipWhenNotConverted` jsou číselné řady,
+`requiredReferences` pokladny. **Vlastní firma**
 je osoba mimo mapu osob (D94) a doklad ji nést může — starý systém ji
 dává jako partnera na otevírací a uzávěrkové účetní doklady. Konektor na
 ni odkazuje mapou oblasti `ownPerson`; odkaz do mapy osob by nikam nevedl.
+
+**Faktura hotově** (D144). Fakturu zaplacenou hotově pošle konektor
+s `payment.method: "cash"` a pokladnou odkazem `cashDesk: {"map": <mapa
+pokladen>, "key": …}`; formát ani aplikátor pro převod nic zvláštního
+nemají. Doklad se zaúčtuje na účet pokladny místo saldokontního účtu
+a saldokonto nevzniká. Pokladna držená v archivu odkaz vyřeší (§ 6a →
+Pokladny), aplikátor ji v importním módu přijme. Pokladna „nepřevádět“,
+bez rozhodnutí nebo celá oblast Pokladny ve způsobu „nepřevádí se“ je
+**nevyřešený odkaz** — proto jsou Pokladny v `requiredReferences`: bez
+pokladny by doklad vznikl s chybou účtování. Faktura vydaná chce vlastní
+bankovní účet i při hotovosti (`IssuedInvoiceDocument::validate()`,
+importní mód výjimky z validace nemá) — konektor ho v pokynu nechává.
 
 ### Registr formátů (`importRecordFormats`, D126)
 
@@ -1824,6 +1915,7 @@ odmítne (`records.notSupported`).
    | záznam v cíli (schválené „zmapovat“, převedené „založit“) | id |
    | položku „nepřevádět“ oblasti ze `skipWhenNotConverted` | záznam se nepřevádí (`skipped`, poznámka `records.notConverted`) |
    | položku „nepřevádět“ volitelné oblasti, i celé oblasti ve způsobu „nepřevádí se“ (D115) | `null` — doklad vznikne bez střediska |
+   | totéž u volitelné oblasti z `requiredReferences` (D144) | nevyřešený odkaz — faktura hotově bez pokladny nevznikne |
    | cokoli jiného (nerozhodnuto, nepřevedeno, mimo snímek, mimo mapu) | nevyřešený odkaz — záznam nevznikne (`unresolved`) |
 
    **Jen forma `{map, key}` je odkaz převodu.** Reference výměnného
@@ -2682,7 +2774,10 @@ u ní nic nezapisuje (souhrn „<oblast>: set 0, unchanged N“).
   pravidla způsobů, stavy oblastí a kroků — i zamčené oblasti ve všech
   kombinacích (`Areas/AreaStateTest`) — a všechny skupiny plánu převodu
   včetně závislých řádků, blokace a nevyřešených odkazů
-  (`Areas/AreaDiffTest` a další) — i oblast se stromem (D123: čekající
+  (`Areas/AreaDiffTest` a další; záznam držený v archivu — D142 —
+  v `AreaDiffTest`, `Connector/SourceValueTest`, `SourceArchiveRulesTest`
+  a `ValueReferencesTest`, vlastnost `requiredReferences` v
+  `Areas/ConversionPlanTest` a `Records/RecordReferencesTest`) — i oblast se stromem (D123: čekající
   odkaz, přenos nálezu podstromem, cyklus, obnova pod zakládanou
   nadřazenou) a pořadí zápisu stromu (`Areas/TreeOrderTest`),
   kontrakt závislých záznamů (`Connector/SourceValueTest`,
@@ -2818,7 +2913,15 @@ u ní nic nezapisuje (souhrn „<oblast>: set 0, unchanged N“).
   s původem, blokovaná řada, výchozí řady Shipardu s řadami zdroje
   zmapovanými na ně a vlastní řadou navíc, „založit“ na kód výchozí řady
   jako konflikt, postavení řad znovu po resetu cíle, po skončení režimu
-  převodu doplní provisioner řadu jen typu bez řady), `PlacesAreaTest`
+  převodu doplní provisioner řadu jen typu bez řady), `CashDesksAreaTest`
+  (oblast Pokladny, D141–D143, konektor `WithCashDesks`: návrhy pokladen
+  s příznakem archivu, pokladny založené V pořádku a v archivu s původem
+  a účtem z mapy účtů, řady pokladního dokladu a prodejky obou pokladen,
+  druhý běh beze změny, pokladna držená v archivu — obnovená člověkem
+  archivovaná znovu, z koše zpět do archivu —, příznak změněný ve zdroji,
+  postavení znovu po resetu cíle, řady pokladen mimo oblast Číselné řady
+  v obou způsobech, nová oblast dokončená při zamčených navazujících
+  krocích, oblast ve způsobu „nepřevádí se“), `PlacesAreaTest`
   (krok Místa, D121–D123: druhy míst výchozími daty a smazaný seedový
   druh doplněný Převést, návrhy míst s druhem a nadřazeným místem jako
   odkazy, strom o třech úrovních postavený jedním Převést s pořadím
@@ -2880,7 +2983,11 @@ u ní nic nezapisuje (souhrn „<oblast>: set 0, unchanged N“).
   událostí): `RecordStoreTest`, `RecordConverterTest` — doklady s původem,
   číslem a pořadím ze zdroje, zaúčtované; druhý běh nic nezapíše; doklad
   řady „nepřevádět“ je `skipped`; středisko při Střediscích „nepřevádí se“
-  je prázdné; nerozhodnutá osoba `unresolved` a po rozhodnutí `converted`;
+  je prázdné; faktura hotově s pokladnou z mapy pokladen (D144: vydaná
+  i přijatá, pokladna platná i v archivu, deník na účet pokladny, bez
+  saldokonta), pokladna „nepřevádět“, nerozhodnutá a oblast Pokladny ve
+  způsobu „nepřevádí se“ jako `unresolved` jen u faktury hotově;
+  nerozhodnutá osoba `unresolved` a po rozhodnutí `converted`;
   odmítnutý pokyn `failed` a ostatní doklady vzniknou; výjimka jednoho
   záznamu běh nezastaví; změna rozhodnutí a nový snímek jsou `changed`
   a `gone`, ne přepis; Zkontrolovat nic nezapíše do cíle; Hotovo až po

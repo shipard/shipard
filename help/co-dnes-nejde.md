@@ -394,9 +394,11 @@ dat zůstává, jak vznikl. Oprav ho ručně, nebo použij **Začít znovu**
 **Hotovo**, až žádný doklad nemá nález — doklad, který převést nejde
 a nevadí ti to, zatím nejde odložit jako přijatou odchylku.
 
-**Číselné řady pokladen a skladů se nepřevádějí.** Oblast **Číselné
-řady** převádí jen řady, které nepatří k pokladně ani skladu; ani
-připravené řady Shipardu pro ně nevzniknou. U převedené řady převod
+**Číselné řady skladů se nepřevádějí** a řady pokladen se nepřevádějí
+z původního systému: pokladna převedená v oblasti **Pokladny** dostane
+nové řady pokladních dokladů a prodejek se svým kódem, vzorec čísla
+z původního systému se nepřebírá. Oblast **Číselné řady** převádí jen
+řady, které nepatří k pokladně ani skladu. U převedené řady převod
 nenastaví odesílatele e-mailu, autora automaticky vystavených dokladů ani
 platnost — doplň je sám. Řadu typu dokladu, který Shipard nemá, převod
 nezaloží. Řadu pro účetní doklady majetku převod nenastaví: po skončení
