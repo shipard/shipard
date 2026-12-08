@@ -1,6 +1,6 @@
 # Task: Kontrola citlivých údajů v zadaných souborech — `check-sensitive.py <soubor>…`
 
-**Stav:** naplánováno — drobnost z #197 (texty pro issues a komentáře)
+**Stav:** hotovo — drobnost z #197 (texty pro issues a komentáře)
 
 **Cíl:** `scripts/check-sensitive.py` dnes kontroluje jen soubory
 připravené ke commitu (bez argumentu) nebo celý strom (`--all`). Cesty
@@ -44,10 +44,10 @@ Commit: `fix(scripts): check-sensitive kontroluje soubory zadané v argumentech`
 
 ## Hotovo když
 
-- [ ] `python3 scripts/check-sensitive.py /tmp/x.md` s ID zdroje dat skončí
+- [x] `python3 scripts/check-sensitive.py /tmp/x.md` s ID zdroje dat skončí
       kódem 1 a vypíše nález s cestou `/tmp/x.md`
-- [ ] neexistující cesta a kombinace s `--all` skončí kódem 2 s hláškou
-- [ ] `pre-commit` (bez argumentu) a `--all` fungují jako dřív
-- [ ] test v `scripts/tests/` projde
-- [ ] docstring, `tasks/README.md`, `docs/ai-workflow.md` § 4
-- [ ] `**Stav:**` a `python3 scripts/tasks-index.py`
+- [x] neexistující cesta a kombinace s `--all` skončí kódem 2 s hláškou
+- [x] `pre-commit` (bez argumentu) a `--all` fungují jako dřív
+- [x] test v `scripts/tests/` projde
+- [x] docstring, `tasks/README.md`, `docs/ai-workflow.md` § 4
+- [x] `**Stav:**` a `python3 scripts/tasks-index.py`

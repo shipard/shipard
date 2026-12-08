@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 551 tasků: **naplánováno** 5 · **částečně** 33 · **zrušeno** 1 · **hotovo** 512.
+Celkem 551 tasků: **naplánováno** 4 · **částečně** 33 · **zrušeno** 1 · **hotovo** 513.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -27,7 +27,6 @@ nevypisují — níže je jen to, co není dokončené.
 |------|------|----------|
 | `ai-profile-sync-in-ds-upgrade.md` | naplánováno | sync není v `DsUpgradeCommand` |
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
-| `check-sensitive-paths.md` | naplánováno | drobnost z #197 (texty pro issues a komentáře) |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
@@ -757,9 +756,16 @@ bez něj se kontrola názvů přeskakuje a skript to oznámí.
 Rozsah kontroly:
 
 ```bash
-python3 scripts/check-sensitive.py        # staged soubory (hook)
-python3 scripts/check-sensitive.py --all  # celý strom (audit)
+python3 scripts/check-sensitive.py             # staged soubory (hook)
+python3 scripts/check-sensitive.py --all       # celý strom (audit)
+python3 scripts/check-sensitive.py <soubor>…   # právě zadané soubory
 ```
+
+Zadaný soubor se kontroluje vždy — i mimo repozitář a bez ohledu na
+příponu. Tak se kontroluje text pro issue nebo komentář, který do veřejného
+repozitáře jde mimo commit (`gh … --body-file`, `docs/ai-workflow.md` § 4).
+Návratový kód: 0 bez nálezu, 1 nález, 2 chyba — neexistující nebo nečitelný
+zadaný soubor, zadané soubory spolu s `--all`, neznámý přepínač.
 
 Kontrola **nezachytí** názvy produktů, tarifů a předměty zpráv — ty nejdou
 odlišit od obecných pojmů. Ty hlídej očima při psaní diagnostiky.
