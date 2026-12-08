@@ -1,6 +1,6 @@
 # Task: Převod — schválené „zmapovat“ na cíl, který v datech není (#195 D151–D155)
 
-**Stav:** naplánováno — rozhodnutí D151–D155 potvrzená 2026-12-08 (#195)
+**Stav:** hotovo — implementace 2026-12-08 (rozhodnutí D151–D155 potvrzená 2026-12-08, #195)
 
 **Issue:** #195 (D151–D155), #185 (D34, D67, D68, D72, D84, D86, D91, D102, D103), #196 (předpoklad — hotovo)
 
@@ -285,20 +285,20 @@ Commit a push dělá člověk.
 
 ## Hotovo když
 
-- [ ] Schválené „zmapovat“ na cíl, který není, je nález plánu oblasti
+- [x] Schválené „zmapovat“ na cíl, který není, je nález plánu oblasti
       ve všech třech způsobech s mapou; oblast s ním nejde zamknout
       a Převést ho uvede v souhrnu.
-- [ ] Stavy podle tabulky U3, rada a Další krok `TargetMissing` vedou
+- [x] Stavy podle tabulky U3, rada a Další krok `TargetMissing` vedou
       na filtr položek, resp. na Odemknout.
-- [ ] Obnova map vrací schválené „stejný kód“ s chybějícím cílem jen
+- [x] Obnova map vrací schválené „stejný kód“ s chybějícím cílem jen
       v odemčené oblasti mimo výchozí Shipardu a mimo fázi `maps`
       přestavby; počet je v souhrnu obnovy.
-- [ ] Viewer položek mapy filtruje „Cíl neexistuje“, detail má odznak.
-- [ ] Pravidlo existence cíle je v kódu jednou (`TargetTables`)
+- [x] Viewer položek mapy filtruje „Cíl neexistuje“, detail má odznak.
+- [x] Pravidlo existence cíle je v kódu jednou (`TargetTables`)
       a shoduje se s `refProblem()`.
-- [ ] Testy výše zelené (úzké filtry), `tasks-index.py --check`,
+- [x] Testy výše zelené (úzké filtry), `tasks-index.py --check`,
       `help-index.py --check`, `check-sensitive.py` projdou.
-- [ ] Docs a nápověda odpovídají kódu; hlavička tasku aktualizovaná.
+- [x] Docs a nápověda odpovídají kódu; hlavička tasku aktualizovaná.
 
 ## Pasti
 

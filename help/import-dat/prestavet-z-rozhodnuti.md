@@ -1,7 +1,7 @@
 ---
 title: Přestavět převod z rozhodnutí
 summary: Jak akcí Přestavět z rozhodnutí smazat data zdroje dat, do kterého převádíš z jiného systému, a nechat ho z dosavadních rozhodnutí převodu znovu postavit — co zůstane, co se smaže, co se založí samo, kde je vidět průběh a co dělat, když se akce nedokončí.
-keywords: [přestavět z rozhodnutí, přestavět převod, přestavět převod z rozhodnutí, přestavba z rozhodnutí, přestavba převodu, přestavuji z rozhodnutí, postavit cíl znovu z rozhodnutí, začít znovu, začít převod znovu, převod od začátku, začít od nuly, vyčistit zdroj dat, smazat převedená data, smazat data převodu, reset zdroje dat, resetovat zdroj dat, vymazat zdroj dat, čistý zdroj dat, opakovat převod, zkusit převod znovu, převést znovu všechno, promítnout změnu rozhodnutí do dokladů, režim převodu, zdroj dat v režimu převodu, co zůstane po přestavbě, zůstanou rozhodnutí, zůstanou mapy, mapy po resetu, převod oblastí, záznamy se založí znovu, hotovo k převedení, převést vše po přestavbě, položky map červeně, cíl položky neexistuje, mazání dat, zakládání schématu, přestavět se nedokončilo, zdroj dat může být neúplný, tlačítko přestavět chybí, data z jiného způsobu, změna způsobu oblasti, výchozí data se doplní znovu, výchozí Shipardu, úloha na pozadí, úloha převodu, zdroje převodu, import dat, převod dat, převod z jiného systému]
+keywords: [přestavět z rozhodnutí, přestavět převod, přestavět převod z rozhodnutí, přestavba z rozhodnutí, přestavba převodu, přestavuji z rozhodnutí, postavit cíl znovu z rozhodnutí, začít znovu, začít převod znovu, převod od začátku, začít od nuly, vyčistit zdroj dat, smazat převedená data, smazat data převodu, reset zdroje dat, resetovat zdroj dat, vymazat zdroj dat, čistý zdroj dat, opakovat převod, zkusit převod znovu, převést znovu všechno, promítnout změnu rozhodnutí do dokladů, režim převodu, zdroj dat v režimu převodu, co zůstane po přestavbě, zůstanou rozhodnutí, zůstanou mapy, mapy po resetu, převod oblastí, záznamy se založí znovu, hotovo k převedení, převést vše po přestavbě, položky map červeně, cíl položky neexistuje, mazání dat, zakládání schématu, přestavět se nedokončilo, zdroj dat může být neúplný, tlačítko přestavět chybí, data z jiného způsobu, změna způsobu oblasti, výchozí data se doplní znovu, výchozí Shipardu, úloha na pozadí, úloha převodu, zdroje převodu, import dat, převod dat, převod z jiného systému, cíl neexistuje, položky bez cíle, položky map po přestavbě, červené položky map, položka ztratila cíl]
 related: [import-dat/zacit-od-zacatku.md, import-dat/kroky-a-oblasti.md, import-dat/nacteni-snimku.md, import-dat/prevodni-mustek.md, co-shipard-umi.md, co-dnes-nejde.md, doplnky.md]
 modules: [imports.core]
 ---
@@ -130,13 +130,19 @@ tlačítkem stránky, případně nejdřív **Obnovit mapy**. Oblasti kvůli tom
 neodemykej — jen tu, která hlásí konflikt. Viz
 [Kroky a oblasti převodu](kroky-a-oblasti.md).
 
-**Některé položky map jsou po akci červené.** Položka, která jen ukazovala
-na záznam, který převod nezaložil (středisko nebo účet, který jsi založil
-ručně), svůj cíl ztratila — seznam **Položky map** ho ukáže červeně. Takový
-záznam sám znovu nevznikne: založ ho, nebo položce vyber jiný cíl. Totéž
-platí pro oblasti plněné **Ručně**. Vlastní účet k výchozí osnově proto
-nezakládej ručně — ve způsobu **Výchozí Shipardu** dej jeho položce
-**Založit v cíli** a převod ho postaví znovu sám.
+**Oblast hlásí položky, které míří na cíl, který neexistuje.** Položka,
+která jen ukazovala na záznam, který převod nezaložil (středisko nebo účet,
+který jsi založil ručně), svůj cíl přestavbou ztratila — takový záznam sám
+znovu nevznikne. Oblast to po akci hlásí sama: je **Hotovo, k převedení**,
+**Další krok** radí oblast **Odemknout** a položky rozhodnout znovu
+a tlačítko **Položky bez cíle (N)** je ukáže (v agendě **Položky map** mají
+štítek **Cíl neexistuje**). Po odemčení spusť **Obnovit mapy** — položky
+schválené podle stejného kódu dostanou nový návrh —, zbylým vyber jiný
+cíl nebo **Nepřevádět**, dej **Převést** a oblast zamkni. Totéž platí pro
+oblasti plněné **Ručně**. Vlastní účet k výchozí osnově proto nezakládej
+ručně — ve způsobu **Výchozí Shipardu** dej jeho položce **Založit v cíli**
+a převod ho postaví znovu sám. Viz
+[Kroky a oblasti převodu](kroky-a-oblasti.md).
 
 **Čekal jsi, že se zahodí i rozhodnutí.** Přestavba je nechává — mapy,
 způsoby oblastí i Hotovo zůstávají a cíl se z nich postaví znovu. Když

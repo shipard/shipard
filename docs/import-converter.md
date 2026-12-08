@@ -34,7 +34,10 @@ a **oblast se stromem** — nadřazený záznam jako položka téže mapy
 (D121–D123; zadání `tasks/import-places.md`, § 2, § 5, § 6a), oblast
 **Pokladny**, **záznam založený v archivu** a faktura hotově s pokladnou
 z mapy (D141–D144; zadání `tasks/import-cash-desks.md`, § 2, § 5, § 6a,
-§ 6b).
+§ 6b) a **cíl, který neexistuje** — schválené „zmapovat“ na záznam, který
+v cílové tabulce není, jako nález plánu oblasti, stav a rada, obnova map
+a filtr položek (#195 D151–D155; zadání
+`tasks/import-map-target-missing.md`, § 5, § 6a, § 7).
 Žije v doplňku `imports.core` ([README](../modules/imports/core/README.md)).
 
 Surová vrstva drží snímek cizího systému. Převodník říká, **kam která hodnota
@@ -427,6 +430,25 @@ zdroji převodu. Běží synchronně.
      ve stavu `approved` a položka s `proposed_by` `user` nebo `ai` —
      s výjimkou map, o jejichž položkách rozhoduje první převáděný rok
      (níže),
+   - **schválené „stejný kód“ bez cíle se vrací** (#195 D153,
+     `ProposalRules::isStaleSameCode()`): položka `approved` / `map`
+     s `proposed_by` `sameCode`, jejíž cíl v cílové tabulce není —
+     jediné pravidlo `TargetTables::targetMissingCondition()` (§ 6a),
+     jeden dotaz na mapu (`MapStore::targetMissingIds()`) —, dostane
+     návrh znovu jako nerozhodnutá (`approved_by` a `approved_at` se
+     vymažou; „stejný kód“ na zmizelý cíl znovu nevznikne, kandidát se
+     hledá týmž pravidlem). **Čtyři výjimky:** mapa zamčené oblasti,
+     oblast ve způsobu „výchozí Shipardu“ (výchozí řádky vznikají až
+     Převést), mapa s rozhodnutími z prvního roku a fáze `maps`
+     přestavby (`MapRefresher::refresh(…, revertStaleSameCode: false)`
+     v `ImportRebuildCommand` — po resetu by cíl chyběl každé položce,
+     nález ukáže fáze `convert`, § 8). Rozhodnutí člověka (`user`) a AI
+     se bez cíle nevrací — hlásí je plán oblasti (§ 6a). Položka mimo
+     snímek se nepřepočítává, tedy ani nevrací. Počet nese výsledek
+     (`revertedSameCode`) a souhrn obnovy větou `refresh.revertedSameCode`
+     („Schválených „stejný kód“ vrácených k rozhodnutí: N — jejich cíl
+     v datech není.“, `RefreshResult::revertedLines()`) všude, kde je
+     `skippedLines()`,
    - položka, která ve snímku chybí → `present = 0`. Nemaže se.
 4. Mapa s politikou `skip` se obnovuje také, jen bez návrhů.
 5. **Celá** obnova (bez `--map`) uloží návrhy způsobu volitelných oblastí
@@ -1277,10 +1299,10 @@ dotazy na řádky s původem (`AreaDiffReader::lineageRows()`).
 | `ready` | způsob `skip`; `manual` bez položek mapy k rozhodnutí; `source` — plán převodu nemá co zapsat ani žádný nález a nic nechybí z výchozích dat a parametrů způsobu; `standard` — nic nechybí, položky mapy jsou rozhodnuté a plán vlastních záznamů nemá co zapsat ani žádný nález |
 | `stale` | `source` a mapa chybí nebo není aktuální (§ 7) — i u zamčené oblasti. Oblast `settings`: návrhy zdroje nejdou přečíst — konektor nemá `SettingsSource`, zdroj nemá aktivní snímek, konfigurační soubor není platný JSON |
 | `mismatch` | „Data z jiného způsobu“ (D89): oblast ve způsobu `skip`, `manual` nebo `standard` má v cílové tabulce řádky s původem z položek své mapy — ve způsobu `standard` mimo řádky schválených „založit“ (D91) — i zamčená (níže) |
-| `toDecide` | položky mapy čekají na rozhodnutí — ve způsobech `source` a `standard` (po doplnění výchozích řádků), ve způsobu `manual` včetně schválených „založit“, která tam neplatí (D86); oblast `settings` ve způsobu `manual` s parametrem, který nikdo nerozhodl |
+| `toDecide` | položky mapy čekají na rozhodnutí — ve způsobech `source` a `standard` (po doplnění výchozích řádků), ve způsobu `manual` včetně schválených „založit“, která tam neplatí (D86); **schválené „zmapovat“ na cíl, který v cílové tabulce není** (#195 D152, nález `targetMissing` níže) — ve všech třech způsobech s mapou, ve způsobech `source` a `standard` až když Převést nemá co zapsat; oblast `settings` ve způsobu `manual` s parametrem, který nikdo nerozhodl |
 | `toConvert` | `source`, rozhodnuto, ale cíl rozhodnutím neodpovídá — i nález (konflikt, blokovaný záznam, závislý záznam, který ve zdroji zmizel) — nebo chybí výchozí řádky `ensure` či parametr způsobu; `standard` — chybí výchozí řádky nebo parametr, i nález (plnič doplnit nemůže, parametr je rozhodnutý jinak), nebo rozhodnuto a plán vlastních záznamů má co zapsat či nález (konflikt `keyTaken`, D91) |
-| `lockedToConvert` | zamčená oblast ve způsobu `source` nebo `standard`, jejíž cíl neodpovídá — „Hotovo, k převedení“ |
-| `done` | zamčená oblast (Hotovo): způsob `manual` nebo `skip`, u `source` a `standard` cíl odpovídá — u `standard` výchozí data i vlastní záznamy |
+| `lockedToConvert` | zamčená oblast ve způsobu `source` nebo `standard`, jejíž cíl neodpovídá — „Hotovo, k převedení“; i zamčená oblast kteréhokoli způsobu s mapou, jejíž schválené položky míří na cíl, který neexistuje (#195 — Převést ji nezmění, řeší se odemčením a novým rozhodnutím) |
+| `done` | zamčená oblast (Hotovo): způsob `manual` nebo `skip`, u `source` a `standard` cíl odpovídá — u `standard` výchozí data i vlastní záznamy — a žádná schválená položka mapy nemíří na cíl, který neexistuje |
 
 Ve způsobu `standard` jde **nejdřív Převést, pak rozhodovat**: dokud
 chybí výchozí řádky, je oblast `toConvert` i s nerozhodnutými položkami
@@ -1290,6 +1312,25 @@ oblasti** se ve způsobu `standard` čte týž jako ve způsobu `source`
 (`AreaStatus::$diff`); neaktuální mapa ho nezastaví — stav `stale` patří
 jen způsobu `source`. Zamčená oblast s novými hodnotami snímku je hlásí
 jako oblast ze zdroje (`AreaStatus::hasNewValues()`).
+
+**Cíl, který neexistuje** (#195 D151, D152). Schválené „zmapovat“, jehož
+cíl v cílové tabulce není — smazaný řádek, řádek v koši, nebo klíč, který
+drží dva záznamy; totéž pravidlo jako `ReferenceResolver::findByColumn()`
+a `TargetTables::refProblem()`, v SQL `TargetTables::targetMissingCondition()`
+—, je nález plánu `targetMissing` (níže). Odemčená oblast s ním je
+`toDecide` ve všech třech způsobech s mapou — ve způsobu `manual`, který
+plán převodu nemá, dává počet jeden dotaz
+(`AreaDiffReader::targetMissingCount()`); zamčená je `lockedToConvert`
+i ve způsobu `manual`. **Nejdřív Převést** platí i tady: dokud má plán
+operace nebo chybí výchozí řádky či parametr způsobu, je oblast
+`toConvert` a nález k rozhodování nevede — po přestavbě by jinak Účty
+hlásily K rozhodnutí kvůli systémovým účtům, které fáze `convert`
+vzápětí založí. Jediné místo pravidla je
+`AreaStatus::targetMissingToDecide()` (`AreaState::of()` bere počet
+z plánu, bez plánu z parametru); čte ho rada (§ 7) a
+`PlanStatus::lockedToConvert()`, které zamčenou oblast drženou jen tímto
+nálezem nepočítá — Převést vše by ji neměnilo. Položka mimo snímek
+(`present = 0`) nález nedává.
 
 **Hotovo zamyká rozhodnutí, ne převod** (D67, D72). Zamčená oblast ve
 způsobu `source` je `done`, jen dokud plán převodu oblasti nemá co založit,
@@ -1311,7 +1352,9 @@ a `stepStates` (hlídané proti enumům).
 ### Plán převodu oblasti
 
 `Areas\AreaDiff` — čistý výpočet nad položkami mapy a řádky cílové tabulky
-(`AreaDiffReader`: jeden dotaz na položky, jeden na cíl — řádky s původem
+(`AreaDiffReader`: jeden dotaz na položky — s existencí cíle schválených
+„zmapovat“ jako sloupcem `target_missing` z `TargetTables::targetMissingCondition()`,
+poddotaz přes index klíče cílové tabulky (#195) —, jeden na cíl — řádky s původem
 **položek mapy oblasti** a řádky, které drží klíč některého schváleného
 „založit“ — a jeden na každou závislou tabulku oblasti). Řádky s původem
 položek mapy vybírá **poddotaz nad tabulkou položek** (`source_ref IN
@@ -1349,6 +1392,7 @@ hodnoty s id místo odkazů a seznam odkazů, které vyřešit nejdou.
 | `childGone` | závislý řádek v cíli s původem, který zdroj už nedodává — **nález**, převod ho nemaže |
 | `unresolved` | schválené „založit“ s odkazem, který nejde vyřešit na záznam cíle (D103) — **nález**; řádek se nezakládá ani neaktualizuje, existující zůstává, jak je, a jeho závislé řádky se nesrovnávají |
 | `childUnresolved` | závislý řádek zdroje s odkazem, který vyřešit nejde — **nález**; řádek se přeskočí (ten v cíli není „zmizelý“), ostatní řádky téže položky se srovnají |
+| `targetMissing` | schválené „zmapovat“ (`approved` / `map`) ve snímku, jehož cíl v cílové tabulce není (#195 D151) — **nález**; nic se nezapisuje, oblast není vyrovnaná a nejde zamknout, řeší ji nové rozhodnutí položky (`key` = klíč cíle bez `@`, u prázdného nebo neplatného `target_ref` `null`; text `convert.targetMissing` jmenuje cíl) |
 
 **Záznam držený v archivu** (D142, položka s `create_archived` a schváleným
 „založit“, kterému nic nebrání) má cílový stav archiv, ne V pořádku —
@@ -1386,9 +1430,9 @@ příznak ve zdroji, další Převést řádek obnoví; přibude-li, archivuje h
   řádek bez původu (založený ručně) převod nevidí. Položka plánu nese klíč
   a název nadřazené hodnoty a k nim tabulku a klíč závislého řádku.
 - **Nálezy** (`AreaDiffGroup::findings()`): `conflict`, `blocked`,
-  `childGone`, `unresolved`, `childUnresolved`. Oblast nevracejí — zbytek
-  se zapíše — ale drží ji mimo `ready` / `done`. Blokace konektoru má
-  před nevyřešeným odkazem přednost.
+  `childGone`, `unresolved`, `childUnresolved`, `targetMissing`. Oblast
+  nevracejí — zbytek se zapíše — ale drží ji mimo `ready` / `done`.
+  Blokace konektoru má před nevyřešeným odkazem přednost.
 - `AreaDiff::isSettled()` = žádná operace ani nález;
   `AreaDiff::childCounts()` dává počty závislých skupin po tabulkách.
 
@@ -1721,14 +1765,17 @@ Pravidla `Areas\AreaLockRules`, služba `Areas\AreaLocks`, akce
 
 - **Hotovo** jde jen u oblasti ve stavu `ready` v odemčeném kroku. Zapíše
   `locked`, kdo a kdy. Oblast s nálezem `ready` není — blokovaný rok nebo
-  měsíc, který ve zdroji zmizel, je třeba nejdřív vyřešit. Oblast ve stavu
+  měsíc, který ve zdroji zmizel, nebo položku, jejíž cíl neexistuje (#195),
+  je třeba nejdřív vyřešit. Oblast ve stavu
   `mismatch` odmítne vlastním pravidlem (`mismatch`).
 - **První převáděný rok** nejde změnit, dokud je zamčená oblast, o jejíchž
   položkách rozhoduje (`AreaLocks::guardFirstYearChange()`, pravidlo
   `firstYearLocked`) — Úvodní nastavení i formulář zdroje změnu odmítnou
   s radou oblast odemknout.
 - **Zamčená oblast** nemění způsob a položky její mapy jdou jen číst
-  (§ 6). Převést ji jde — zámek drží rozhodnutí, ne cíl (výše).
+  (§ 6). Převést ji jde — zámek drží rozhodnutí, ne cíl (výše). Položky,
+  jejichž cíl neexistuje, Převést nevyřeší: oblast je `lockedToConvert`
+  a rada vede na Odemknout a nové rozhodnutí (§ 7).
 - **Odemknout** jde jen tehdy, když žádná oblast v krocích, které na kroku
   oblasti přímo nebo nepřímo závisí, není zamčená — jinak chyba s jejich
   výčtem. Odemyká se tedy odzadu.
@@ -2150,7 +2197,7 @@ v `imports.core.viewerLabels`.
 | 8 | není zvolený první rok | akce **Úvodní nastavení** | `info` |
 | 9 | mapy nejsou aktuální | akce **Obnovit mapy** | `info` |
 | 10 | krok Úvodní nastavení má nerozhodnuté oblasti, které zdroj umí dodat | „<krok> — převzít ze zdroje“: akce **Převzít úvodní nastavení ze zdroje** (`NextStep::TakeSetup`) | `info` |
-| 11 | plán má nedokončenou oblast | „<krok> — <oblast>: zvolit způsob / rozhodnout položky (N) / Převést / označit Hotovo“ podle stavu oblasti (níže); oblast s daty z jiného způsobu „<krok> — <oblast>: Přestavět z rozhodnutí“ jako varování; **oblast záznamů** „<krok> — zkontrolovat doklady / převést doklady / vyřešit nálezy dokladů (N)“ (poslední jako varování, níže) | `info` |
+| 11 | plán má nedokončenou oblast | „<krok> — <oblast>: zvolit způsob / rozhodnout položky (N) / Převést / označit Hotovo“ podle stavu oblasti (níže); oblast s daty z jiného způsobu „<krok> — <oblast>: Přestavět z rozhodnutí“ jako varování; **oblast záznamů** „<krok> — zkontrolovat doklady / převést doklady / vyřešit nálezy dokladů (N)“ (poslední jako varování, níže); oblast, jejíž schválené položky míří na cíl, který neexistuje, „<krok> — <oblast>: položky míří na cíl, který neexistuje (N)“ jako varování — `NextStep::TargetMissing` u odemčené, `TargetMissingLocked` u zamčené (#195 D152) | `info` |
 | 12 | nic z toho | „Plán převodu je hotový“ | `success` |
 
 - **Hlavní tlačítko stránky** je akce dalšího kroku
@@ -2161,14 +2208,24 @@ v `imports.core.viewerLabels`.
   zdroje a krok 11 **akce, která radu provede** — akce záznamu oblasti
   (Způsob, Převést, Hotovo) s názvem oblasti v popisku („Účty: Převést“),
   u rozhodování **Rozhodnout položky** rovnou na položky mapy s filtrem
-  „K rozhodnutí“, u oblasti `settings` Otevřít oblast (parametry se
-  rozhodují v Nastavení). Akce, kterou uživatel spustit nesmí nebo která
+  „K rozhodnutí“, u položek bez cíle **Položky bez cíle** s filtrem „Cíl
+  neexistuje“ a u zamčené oblasti s nimi **Odemknout**, u oblasti
+  `settings` Otevřít oblast (parametry se rozhodují v Nastavení). Akce, kterou uživatel spustit nesmí nebo která
   není dostupná, hlavním tlačítkem není. Kroky 1, 4, 6 a 12 akci nemají.
 - **Rada pro oblast je na jednom místě** — `Overview\AreaAdvice::of(stav
   oblasti, kandidáti převzetí)`: `undecided` → zvolit způsob (`ChooseMode`,
   v kroku Úvodní nastavení s kandidáty převzetí `TakeSetup`), `stale` →
   obnovit mapy, `mismatch` → Přestavět z rozhodnutí (D89), `toDecide` → rozhodnout,
   `toConvert` / `lockedToConvert` → Převést, `ready` → Hotovo, `done` nic.
+  **Položky bez cíle** (`AreaStatus::targetMissingToDecide()` > 0, #195
+  D152) mají přednost: `toDecide` → `TargetMissing` (rozhodnout je znovu;
+  akce **Položky bez cíle (N)** = `open_viewer` na Položky map s filtry
+  mapy a „Cíl neexistuje“, `AreaTelling::targetMissingEntriesAction()`,
+  i v menu oblasti a v detailu oblasti), `lockedToConvert` →
+  `TargetMissingLocked` (akce **Odemknout**, `AreaAdvice::ACTION_UNLOCK`)
+  — u zamčené oblasti až když Převést nemá co dělat (nejdřív Převést,
+  § 6a). Převést vše má před oběma přednost, oblasti držené jen tímto
+  nálezem ale nepočítá (`PlanStatus::lockedToConvert()`).
   **Oblast záznamů** radí podle výsledků (`AreaAdvice::of()` s
   `RecordsRead`, níže → Oblast záznamů na stránce).
   `AreaAdvice::action()` říká akci záznamu, která radu provede (`null` =
@@ -2241,6 +2298,15 @@ v `imports.core.viewerLabels`.
   neplatí (`MapStore::mapsWithoutCreate()`), bez map s politikou `skip`.
   Otevírá ho akce **Rozhodnout položky** (`ImportsViewerBase::decideEntriesAction()`)
   v detailu oblasti a u Dalšího kroku `DecideArea`.
+- **Filtr „Cíl neexistuje“** (`targetMissing`, ano / ne, #195 D154):
+  schválené „zmapovat“, jejichž cíl v cílové tabulce není — podmínka
+  `TargetTables::targetMissingCondition()` pro každou cílovou tabulku map
+  ve výběru (s filtrem Mapa jen její), poddotaz přes index klíče. Řádek
+  seznamu i mřížky má za stavem štítek **Cíl neexistuje** a cíl červeně,
+  detail položky odznak; příznak počítá `MapEntriesViewer::withTargetLabels()`
+  týmž fragmentem jedním dotazem na cílovou tabulku a stránku — ne
+  `refProblem()` po položkách, a ne z chybějícího popisku cíle (ten
+  nejednoznačný klíč neodhalí). Otevírá ho akce **Položky bez cíle** (výše).
 
 #### Karty kroků (D97)
 
@@ -3120,3 +3186,24 @@ třída nemaže — to je věc úlohy.
   dostávají konfiguraci s konektorem testu
   (`ImportMapsTestCase::connectorConfig()`) — bez definice mapy „založit“
   schválit nejde.
+- **Cíl, který neexistuje** (#195 D151–D155). Unit: skupina plánu
+  a klíč položky (`Areas/AreaDiffTest`), tabulka stavů ve třech
+  způsobech, odemčená i zamčená, „nejdřív Převést“ (`AreaStateTest`),
+  rada a Další krok s přednostmi (`Overview/AreaAdviceTest`,
+  `NextStepTest`), karta kroku a hlavní tlačítko Položky bez cíle /
+  Odemknout (`Ui/Page/StepCardsTest`, `PageActionsTest`), text nálezu
+  (`Areas/ConvertTellingFindingsTest`), co je zastaralé „stejný kód“
+  (`Maps/ProposalRulesTest`), tvar SQL fragmentu s kolací a košem
+  (`Maps/TargetTablesConditionTest`). Integrační: fragment ⟺
+  `refProblem()` na týchž datech včetně dvou řádků s jedním klíčem
+  (`TargetTablesTest`), obnova vrací schválené „stejný kód“ bez cíle
+  a výjimky — zamčená oblast, výchozí Shipardu, ruční cíl, volba
+  `revertStaleSameCode: false`, druhá obnova nic (`MapRefreshTest`),
+  nález v plánu a v souhrnu Převést, oblast nevrácená
+  (`AreaConverterTest`), oblast s nálezem nejde zamknout, zamčená radí
+  odemknout (`AreaLocksTest`), ruční způsob s počtem z dotazu
+  (`PlanStatusTest`), scénář #195 — fáze `maps` přestavby schválení
+  nevrací, fáze `convert` ho hlásí, Převést vše oblast nepočítá, po
+  odemčení ji obnova vrátí (`RebuildJobTest`), schválené „stejný kód“
+  na výchozí data přestavbu přežije (`StandardModeTest`), filtr, štítek
+  a odznak ve vieweru položek napříč mapami (`ImportUiTest`).

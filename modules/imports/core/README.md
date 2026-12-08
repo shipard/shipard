@@ -250,12 +250,12 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Command\ConversionResetCommand`, `Actions\ConversionResetActionBase` | Společný základ nevratných akcí převodu (#196 D146): kontroly, potvrzení, úloha v evidenci, fáze `reset` + `upgrade` pod zámkem upgradu; kdy se akce nabízí a spuštění úlohy |
 | `Command\ImportRebuildCommand`, `Actions\RebuildAction` | **Přestavět z rozhodnutí** (#185 D72, #196 D146; do té doby „Začít znovu“): úloha `rebuild` — reset (`Core\DataSource\DataSourceReset`), `ds-upgrade`, obnova map, Převést vše (fáze `convert`) a převod záznamů; akce jen v režimu převodu, dialog nejdřív říká, co zůstane |
 | `Command\ImportStartOverCommand`, `Actions\StartOverAction` | **Začít od začátku** (#196 D146–D150): úloha `startOver` — zahození rozhodnutí (`Areas\ConversionDiscard`, fáze `discard`), reset, `ds-upgrade`; dialog s počty toho, co se zahodí |
-| `Maps\MapStore` | Jediný zápis map a položek mimo formulář |
-| `Maps\MapRefresher` | Obnova map: položky, statistika v období, návrhy, závislé záznamy a blokace z konektoru; rozhodnutí nepřepisuje — kromě map, o jejichž položkách rozhoduje první převáděný rok |
+| `Maps\MapStore` | Jediný zápis map a položek mimo formulář; `targetMissingIds()` — položky mapy bez cíle (#195) |
+| `Maps\MapRefresher` | Obnova map: položky, statistika v období, návrhy, závislé záznamy a blokace z konektoru; rozhodnutí nepřepisuje — kromě map, o jejichž položkách rozhoduje první převáděný rok; schválené „stejný kód“ bez cíle vrací k rozhodnutí (#195 D153, volba `revertStaleSameCode` — přestavba ve fázi `maps` nevrací) |
 | `Maps\MapKeyCollisions`, `MapKeyCollision` | Společné klíče map nad jednou cílovou tabulkou (D93): čistý výpočet a výjimka obnovy, která kolize řekne jazykem správce |
 | `Maps\FirstYearDecisions` | Rozhodnutí položek oblasti s `decisions: "firstYear"`: rok od začátku převáděného období se založí, dřívější a neznámý se nepřevádí (čistá funkce) |
-| `Maps\ProposalRules` | Co je rozhodnutí a jaký návrh dostane položka bez něj |
-| `Maps\TargetTables` | Cílové tabulky nad `ReferenceResolver`: existence kandidáta, kontrola cíle, popisky, názvy a nabídka |
+| `Maps\ProposalRules` | Co je rozhodnutí a jaký návrh dostane položka bez něj; `isStaleSameCode()` — schválené „stejný kód“, jehož cíl zmizel (#195 D153) |
+| `Maps\TargetTables` | Cílové tabulky nad `ReferenceResolver`: existence kandidáta, kontrola cíle, popisky, názvy a nabídka; **jediné pravidlo „cíl neexistuje“ v SQL** `targetMissingCondition()` — totéž co `refProblem()` (koš ne, archiv ano, dva řádky = neexistuje; #195 D151, D154), čte ho plán oblasti, obnova map i filtr vieweru |
 | `Maps\EntryDecisions` | Schválit / nepřevádět / zrušit rozhodnutí — schválení „založit“ nic nezakládá (D68); položky mapy jen ke čtení (zamčená oblast, rozhodnutí odvozená plánem) odmítne |
 | `Maps\MapEntryLockProvider` | Zámek formuláře položek mapy, jejíž oblast je Hotovo nebo o jejíchž položkách rozhoduje plán (`documentLockProviders`); důvod dává `MapStore::readOnlyReason()` |
 | `Areas\ConversionPlan`, `PlanStep`, `PlanArea`, `PlanChild`, `ConversionPlanRules` | **Plán převodu** — jediné čtení cfgItemu `imports.core.conversionPlan`, kroky s oblastmi, závislé tabulky oblasti (`children`), oblasti, na které oblast odkazuje (`references`, D104), kdo rozhoduje o položkách (`decisions`) a jejich pravidla |
@@ -271,9 +271,9 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Maps\PendingEntries` | **Která položka čeká na rozhodnutí** — jedno pravidlo jako predikát (stav oblasti) i podmínka SQL (filtr „K rozhodnutí“ agendy Položky map) |
 | `Areas\ConversionDiscard`, `DiscardPlan`, `DiscardResult` | **Zahození rozhodnutí převodu** (#196 D148, D149) — jediné místo, které ví, co rozhodnutí jsou: `plan()` jen čte počty, `execute()` v jedné transakci smaže mapy zdroje s položkami, vrátí oblasti na nerozhodnuto, zruší první rok a smaže parametry Nastavení z plánu; data zdroje dat nemaže |
 | `Areas\AreaReset`, `AreaResetRules`, `Actions\ResetAreaAction` | **Reset oblasti** (D88) — oblast a zamčené oblasti navazujících kroků zpět na „nerozhodnuto“ a odemčené, v jedné transakci; rozhodnutí map a data nemění |
-| `Areas\AreaDiff`, `AreaDiffReader`, `AreaDiffGroup`, `AreaDiffItem` | **Plán převodu oblasti** — čistý výpočet skupin (k rozhodnutí, založit, aktualizovat, archivovat, obnovit, konflikt, blokováno, nevyřešený odkaz a závislé řádky: založit, aktualizovat, chybí ve zdroji, nevyřešený odkaz) nad položkami mapy a řádky cíle spárovanými podle původu; čtečka hodnoty ořízne na sloupce tabulky a odkazy nahradí id |
+| `Areas\AreaDiff`, `AreaDiffReader`, `AreaDiffGroup`, `AreaDiffItem` | **Plán převodu oblasti** — čistý výpočet skupin (k rozhodnutí, založit, aktualizovat, archivovat, obnovit, konflikt, blokováno, nevyřešený odkaz, cíl neexistuje — #195 D151 — a závislé řádky: založit, aktualizovat, chybí ve zdroji, nevyřešený odkaz) nad položkami mapy a řádky cíle spárovanými podle původu; čtečka hodnoty ořízne na sloupce tabulky a odkazy nahradí id |
 | `Areas\PendingReference`, `TreeOrder` | **Oblast se stromem** (D123, `treeColumn` v plánu): čekající odkaz na nadřazenou položku téže mapy, která se zakládá v tomtéž běhu, a pořadí zápisu — nadřazené před podřízenými, sourozenci v přirozeném pořadí klíče, archivace od listů |
-| `Areas\PlanStatus`, `AreaStatus`, `StepStatus`, `AreaState`, `StepState`, `AreaFocus` | Dopočítaný stav oblastí a kroků jednoho zdroje; oblast, na které převod stojí |
+| `Areas\PlanStatus`, `AreaStatus`, `StepStatus`, `AreaState`, `StepState`, `AreaFocus` | Dopočítaný stav oblastí a kroků jednoho zdroje; oblast, na které převod stojí; `AreaStatus::targetMissingToDecide()` — položky bez cíle, které vedou k rozhodování (nejdřív Převést, #195 D152), `PlanStatus::lockedToConvert()` oblasti držené jen jimi nepočítá |
 | `Areas\AreaConverter`, `AreaConvertRules`, `AreaConvertResult`, `StatePath`, `ConvertTelling` | **Převést** — jediný zápis převodníku do tabulek nastavení, cestou dokumentu cílové i závislé tabulky, oblast v jedné transakci; výsledek slovy |
 | `Areas\SettingsDiff`, `SettingsDiffRow`, `SettingsDiffReader`, `SettingsRead` | **Plán převodu oblasti `settings`** po parametrech: nastavit, beze změny, konflikt (rozhodnutý parametr se nepřepisuje), chybí, neplatný návrh; ve způsobu „ručně“ k rozhodnutí. Vrací týž `AreaDiff` jako tabulková oblast |
 | `Areas\SetupFromSource`, `SetupFromSourceResult`, `Actions\TakeSetupFromSourceAction` | **Převzít úvodní nastavení ze zdroje**: nerozhodnuté oblasti kroku `setup`, které zdroj umí dodat, dostanou způsob „ze zdroje“, návrhy jejich map se schválí (D81) a krok se převede |
@@ -646,7 +646,10 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
   `ImportOverviewTest`, `SourceSetupTest`), oblasti převodu
   (`AreaModesTest`, `PlanStatusTest`, `AreaConverterTest`, `AreaLocksTest`
   — průchod plánem, Převést znovu, konflikt, zámky, zamčený plán postavený
-  jedním Převést vše, Reset oblasti a data z jiného způsobu), výchozí data
+  jedním Převést vše, Reset oblasti a data z jiného způsobu; cíl, který
+  neexistuje — nález plánu, stav, zámek, obnova map a scénář přestavby:
+  `TargetTablesTest`, `MapRefreshTest`, `RebuildJobTest`,
+  `StandardModeTest`, `ImportUiTest`, #195), výchozí data
   Shipardu nad plniči s vlastním seedem (`StandardModeTest`), závislé záznamy a rozhodnutí z prvního roku
   (`AreaChildrenTest`, `FirstYearDecisionsTest`), vlastní firma, registrace
   DPH a návrh způsobu (`OwnPersonAreaTest`, `VatRegistrationsAreaTest`,
