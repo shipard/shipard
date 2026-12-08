@@ -197,4 +197,66 @@ class DocHeadDefaultsTest extends TestCase
         $this->assertSame(['doc_currency', 'payment_method', 'vat_mode', 'issue_date', 'total_rounding_auto'], $filled);
         $this->assertSame('czk', $head['doc_currency']);
     }
+
+    // ── Druh dokladu (#197 D7, U2, U4) ──────────────────────────────────────
+
+    public function testFixedSeriesGivesItsKind(): void
+    {
+        $head = ['doc_type' => 'invno', 'number_series' => 1];
+        $filled = $this->defaults(series: ['doc_kind_mode' => 'fixed', 'doc_kind' => 11])->apply($head);
+
+        $this->assertSame(11, $head['doc_kind']);
+        $this->assertContains('doc_kind', $filled);
+    }
+
+    public function testChooseSeriesGivesDefaultKindOrNothing(): void
+    {
+        $head = ['doc_type' => 'invno', 'number_series' => 1];
+        $this->defaults(series: ['doc_kind_mode' => 'choose', 'doc_kind' => 12])->apply($head);
+        $this->assertSame(12, $head['doc_kind']);
+
+        $head = ['doc_type' => 'invno', 'number_series' => 1];
+        $filled = $this->defaults(series: ['doc_kind_mode' => 'choose', 'doc_kind' => null])->apply($head);
+        $this->assertArrayNotHasKey('doc_kind', $head, 'bez druhu se klíč nepřidává');
+        $this->assertNotContains('doc_kind', $filled);
+    }
+
+    public function testSeriesWithoutKindsGivesNoKind(): void
+    {
+        $head = ['doc_type' => 'invno', 'number_series' => 1];
+        $filled = $this->defaults(series: ['doc_kind_mode' => 'none', 'doc_kind' => 11])->apply($head);
+
+        $this->assertArrayNotHasKey('doc_kind', $head);
+        $this->assertNotContains('doc_kind', $filled);
+    }
+
+    /** D50: přítomný klíč vyhrává — jiný druh i výslovné „bez druhu“. */
+    public function testPresentKindKeyWins(): void
+    {
+        $series = ['doc_kind_mode' => 'fixed', 'doc_kind' => 11];
+
+        $head = ['doc_type' => 'invno', 'number_series' => 1, 'doc_kind' => null];
+        $filled = $this->defaults(series: $series)->apply($head);
+        $this->assertNull($head['doc_kind']);
+        $this->assertNotContains('doc_kind', $filled);
+
+        $head = ['doc_type' => 'invno', 'number_series' => 1, 'doc_kind' => 14];
+        $this->defaults(series: $series)->apply($head);
+        $this->assertSame(14, $head['doc_kind'], 'režim řady hodnotu nepřepisuje');
+    }
+
+    /** U4: opravný doklad přebírá druh původního dokladu, bez něj platí řada. */
+    public function testCorrectiveDocumentTakesKindOfTheOriginal(): void
+    {
+        $series = ['doc_kind_mode' => 'fixed', 'doc_kind' => 11];
+        $docs = [50 => ['doc_kind' => 14], 51 => ['doc_kind' => null]];
+
+        $head = ['doc_type' => 'invno', 'number_series' => 1, 'corrective' => 1, 'corrected_doc' => 50];
+        $this->defaults(series: $series, docs: $docs)->apply($head);
+        $this->assertSame(14, $head['doc_kind']);
+
+        $head = ['doc_type' => 'invno', 'number_series' => 1, 'corrective' => 1, 'corrected_doc' => 51];
+        $this->defaults(series: $series, docs: $docs)->apply($head);
+        $this->assertSame(11, $head['doc_kind']);
+    }
 }

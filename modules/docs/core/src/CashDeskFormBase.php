@@ -63,6 +63,8 @@ abstract class CashDeskFormBase extends DocsHeadsFormBase
             }
             // Měna pokladny → kurz k účetnímu datu (#121 D6).
             $this->applyExchangeRate($data);
+            // Druh dokladu podle řady (#197 U2).
+            $this->applySeriesDocKind($data);
         }
         $this->applyPartnerBalancePreview($data);
         // Způsob úhrady, směr i měna pokladny z řady mění mód automatiky (#73 U7).

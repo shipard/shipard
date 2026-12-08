@@ -67,7 +67,8 @@ class CashDocForm extends CashDeskFormBase
             ->section()
                 ->col();
         $this->addSeriesSelect($tab, $data, $isNew)
-                    ->input('doc_number', readOnly: true, hidden: true)
+                    ->input('doc_number', readOnly: true, hidden: true);
+        $this->addDocKindElement($tab, $data)
 
                     ->select(
                         'cash_dir',
@@ -220,6 +221,7 @@ class CashDocForm extends CashDeskFormBase
         if ($docNumber !== '') {
             $info[] = ['label' => 'Číslo', 'value' => $docNumber];
         }
+        $info = [...$info, ...$this->docKindHeaderInfo($data)];
 
         return new FormHeaderInfo(
             title: $partnerName !== '' ? $partnerName : $dirLabel,

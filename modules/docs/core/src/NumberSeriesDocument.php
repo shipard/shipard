@@ -57,6 +57,7 @@ class NumberSeriesDocument extends Document
 
         $this->validateBinding($effective, $result);
         $this->validateCode($data, $current, $result);
+        $this->validateDocKind($data, $effective, $result);
 
         if (empty($effective['name'])) {
             $result->addError('name', 'Název řady je povinný', 'required');
@@ -164,6 +165,58 @@ class NumberSeriesDocument extends Document
         }
     }
 
+    /**
+     * Druh dokladů řady (#197 D7, U1, U5): režim jen z číselníku, pevný
+     * režim vyžaduje výchozí druh, druh musí existovat, nebýt smazaný
+     * (archivovaný projde) a mít typ řady. V režimu bez druhu se výchozí
+     * druh nuluje — skrytá hodnota by jinak přežila přepnutí režimu.
+     *
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $effective data sloučená s uloženým řádkem
+     */
+    private function validateDocKind(array &$data, array $effective, ValidationResult $result): void
+    {
+        $rawMode = trim((string) ($effective['doc_kind_mode'] ?? ''));
+        if ($rawMode !== '' && !in_array($rawMode, DocKinds::MODES, true)) {
+            $result->addError('doc_kind_mode', 'Neplatný režim druhu dokladu', 'invalid_value');
+            return;
+        }
+        $mode = DocKinds::mode($rawMode);
+        $kindId = (int) ($effective['doc_kind'] ?? 0);
+
+        if ($mode === DocKinds::MODE_NONE) {
+            if ($kindId > 0 || array_key_exists('doc_kind', $data)) {
+                $data['doc_kind'] = null;
+            }
+            return;
+        }
+        if ($kindId <= 0) {
+            if (array_key_exists('doc_kind', $data)) {
+                $data['doc_kind'] = null;
+            }
+            if ($mode === DocKinds::MODE_FIXED) {
+                $result->addError('doc_kind', 'Řada s pevným druhem musí mít výchozí druh dokladu', 'required');
+            }
+            return;
+        }
+
+        $kind = $this->loadDocKind($kindId);
+        if ($kind === false) {
+            return;
+        }
+        if ($kind === null) {
+            $result->addError('doc_kind', 'Druh dokladu neexistuje', 'not_found');
+        } elseif ($kind['docState'] === DocKinds::STATE_DELETED) {
+            $result->addError('doc_kind', 'Druh dokladu je smazaný', 'invalid_state');
+        } elseif ($kind['doc_type'] !== (string) ($effective['doc_type'] ?? '')) {
+            $result->addError(
+                'doc_kind',
+                "Druh „{$kind['name']}“ patří k jinému typu dokladu než řada",
+                'doc_kind_type_mismatch',
+            );
+        }
+    }
+
     /** Datum v ISO tvaru — DB vrací DateTime, formulář řetězec; prázdné = null. */
     private static function isoDate(mixed $value): ?string
     {
@@ -186,6 +239,19 @@ class NumberSeriesDocument extends Document
         }
         $row = $this->db->fetch('SELECT * FROM %n WHERE [id] = %i', NumberSeriesCodeGenerator::TABLE, $id);
         return $row !== null ? $row->toArray() : null;
+    }
+
+    /**
+     * Druh dokladu podle id; null = neexistuje, false = nejde ověřit (bez DB).
+     *
+     * @return array{id: int, name: string, code: string, doc_type: string, docState: int}|null|false
+     */
+    protected function loadDocKind(int $id): array|null|false
+    {
+        if ($this->db === null) {
+            return false;
+        }
+        return DocKinds::find(new DataSourceConnection($this->db), $id);
     }
 
     /** Bez DB (unit test bez seamu) se kód negeneruje ani nehlídá unikátnost. */

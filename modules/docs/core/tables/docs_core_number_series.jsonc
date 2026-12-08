@@ -161,6 +161,21 @@
             "group": "docKind"
         },
 
+        // Režim druhu (#197 U2): bez druhu / pevný / na výběr. Pevný režim
+        // vyžaduje výchozí druh; v režimu bez druhu se výchozí druh nuluje.
+        {
+            "id": "doc_kind_mode",
+            "name": "Document kind mode",
+            "name:cs": "Režim druhu dokladu",
+            "name:en": "Document kind mode",
+            "type": "enumString",
+            "length": 10,
+            "cfgItem": "docs.core.docKindModes",
+            "default": "choose",
+            "nullable": false,
+            "group": "docKind"
+        },
+
         // --- numbering ---
 
         {

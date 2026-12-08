@@ -65,7 +65,8 @@ class CashRegisterForm extends CashDeskFormBase
             ->section()
                 ->col();
         $this->addSeriesSelect($tab, $data, $isNew)
-                    ->input('doc_number', readOnly: true, hidden: true)
+                    ->input('doc_number', readOnly: true, hidden: true);
+        $this->addDocKindElement($tab, $data)
 
                     ->select(
                         'payment_method',

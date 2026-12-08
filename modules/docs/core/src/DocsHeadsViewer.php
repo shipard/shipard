@@ -58,9 +58,10 @@ class DocsHeadsViewer extends TableViewer
             . ' h.`issue_date`, h.`due_date`,'
             . ' h.`total_amount`, h.`doc_currency`,'
             . ' h.`cash_dir`, h.`payment_method`, h.`corrective`,'
-            . ' p.`full_name` AS partner_name'
+            . ' p.`full_name` AS partner_name, k.`name` AS doc_kind_name'
             . ' FROM `' . $this->table . '` h'
-            . ' LEFT JOIN `base_persons_persons` p ON p.`id` = h.`partner`';
+            . ' LEFT JOIN `base_persons_persons` p ON p.`id` = h.`partner`'
+            . ' LEFT JOIN `' . DocKinds::TABLE . '` k ON k.`id` = h.`doc_kind`';
 
         $conditions = [];
         $params = [];
@@ -228,6 +229,11 @@ class DocsHeadsViewer extends TableViewer
         if ($docTypeLabel !== '') {
             $t2[] = ['text' => $docTypeLabel, 'class' => 'muted'];
         }
+        // Druh dokladu (#197 D7) — štítek jen u dokladu s druhem.
+        $kindName = trim((string) ($rowData['doc_kind_name'] ?? ''));
+        if ($kindName !== '') {
+            $t2[] = ['text' => $kindName, 'badge' => 'neutral'];
+        }
         // Opravný daňový doklad (#92 U10) — štítek jen u dokladu s příznakem,
         // ze sloupce v SELECTu (řádek je sdílený všemi typy, bez dalšího dotazu).
         if (!empty($rowData['corrective'])) {
@@ -290,24 +296,33 @@ class DocsHeadsViewer extends TableViewer
         return $this->db->fetchRow(
             'SELECT h.*, p.`full_name` AS partner_name, pb.`full_name` AS partner_balance_name,'
             . ' cd.`code` AS cash_desk_code, cd.`name` AS cash_desk_name,'
-            . ' co.`doc_type` AS corrected_doc_type'
+            . ' co.`doc_type` AS corrected_doc_type, k.`name` AS doc_kind_name'
             . ' FROM `' . $this->table . '` h'
             . ' LEFT JOIN `base_persons_persons` p ON p.`id` = h.`partner`'
             . ' LEFT JOIN `base_persons_persons` pb ON pb.`id` = h.`partner_balance`'
             . ' LEFT JOIN `economy_codebooks_cash_desks` cd ON cd.`id` = h.`cash_desk`'
             . ' LEFT JOIN `' . $this->table . '` co ON co.`id` = h.`corrected_doc`'
+            . ' LEFT JOIN `' . DocKinds::TABLE . '` k ON k.`id` = h.`doc_kind`'
             . ' WHERE h.`id` = %i',
             $recordId,
         );
     }
 
-    /** Štítek „Opravný doklad“ za štítkem stavu (#92 U10) — typ dokladu dál nese ikona. */
+    /**
+     * Štítky za štítkem stavu: druh dokladu (#197 D7, název z číselníku)
+     * a „Opravný doklad“ (#92 U10) — typ dokladu dál nese ikona.
+     */
     protected function detailBadges(array $record): array
     {
-        if (empty($record['corrective'])) {
-            return [];
+        $badges = [];
+        $kindName = trim((string) ($record['doc_kind_name'] ?? ''));
+        if ($kindName !== '') {
+            $badges[] = ['label' => $kindName, 'style' => 'neutral'];
         }
-        return [['label' => $this->text('badge.corrective', 'Corrective document'), 'style' => 'neutral']];
+        if (!empty($record['corrective'])) {
+            $badges[] = ['label' => $this->text('badge.corrective', 'Corrective document'), 'style' => 'neutral'];
+        }
+        return $badges;
     }
 
     protected function detailTabs(array $record): array

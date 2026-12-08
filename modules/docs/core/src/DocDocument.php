@@ -156,6 +156,7 @@ abstract class DocDocument extends Document
         $this->resolvePartnerBalance($data);
         $this->validatePaymentIntermediary($data, $result);
         $this->validateCorrective($data, $result);
+        $this->validateDocKind($data, $result);
 
         $newState = (int) ($data['docState'] ?? 10);
 
@@ -859,6 +860,55 @@ abstract class DocDocument extends Document
         foreach (['corrected_doc', 'corrected_doc_number', 'corrected_doc_date', 'correction_reason'] as $column) {
             $data[$column] = null;
         }
+    }
+
+    /**
+     * Druh dokladu (#197 D7, U2, U5): musí existovat, nebýt smazaný
+     * (archivovaný projde — historie, import) a patřit k typu dokladu.
+     * Režim druhu číselné řady se nevynucuje: řídí jen formulář a výchozí
+     * hodnotu, pokyn i převzatá historie smějí nést jiný druh. Platí i
+     * v importním módu. Běží po `denormalizeFromSeries()` — typ je z řady.
+     *
+     * @param array<string, mixed> $data
+     */
+    protected function validateDocKind(array &$data, ValidationResult $result): void
+    {
+        if (!array_key_exists('doc_kind', $data)) {
+            return;
+        }
+        $kindId = (int) ($data['doc_kind'] ?? 0);
+        if ($kindId <= 0) {
+            $data['doc_kind'] = null;
+            return;
+        }
+        $kind = $this->loadDocKind($kindId);
+        if ($kind === false) {
+            return;
+        }
+        if ($kind === null) {
+            $result->addError('doc_kind', 'Druh dokladu neexistuje', 'not_found');
+        } elseif ($kind['docState'] === DocKinds::STATE_DELETED) {
+            $result->addError('doc_kind', 'Druh dokladu je smazaný', 'invalid_state');
+        } elseif ($kind['doc_type'] !== (string) ($data['doc_type'] ?? '')) {
+            $result->addError(
+                'doc_kind',
+                "Druh „{$kind['name']}“ patří k jinému typu dokladu",
+                'doc_kind_type_mismatch',
+            );
+        }
+    }
+
+    /**
+     * Druh dokladu podle id; null = neexistuje, false = nejde ověřit (bez DB).
+     *
+     * @return array{id: int, name: string, code: string, doc_type: string, docState: int}|null|false
+     */
+    protected function loadDocKind(int $id): array|null|false
+    {
+        if ($this->db === null) {
+            return false;
+        }
+        return DocKinds::find(new DataSourceConnection($this->db), $id);
     }
 
     /**
