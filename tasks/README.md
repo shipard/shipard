@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 552 tasků: **naplánováno** 4 · **částečně** 33 · **zrušeno** 1 · **hotovo** 514.
+Celkem 553 tasků: **naplánováno** 5 · **částečně** 33 · **zrušeno** 1 · **hotovo** 514.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -25,6 +25,7 @@ nevypisují — níže je jen to, co není dokončené.
 
 | Task | Stav | Poznámka |
 |------|------|----------|
+| `accounting-rules-core.md` | naplánováno | #197 etapa 2a (D1–D6, D9, U9–U16) |
 | `ai-profile-sync-in-ds-upgrade.md` | naplánováno | sync není v `DsUpgradeCommand` |
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
@@ -448,6 +449,7 @@ Automatické účtování dokladů ([`docs/accounting.md`](../docs/accounting.md
 | `accounting-docs-phase4-import.md` | `cmnbkp` — exchange + applier (import ze starého Shipardu) |
 | `reports-export.md` | Export všech reportů do XLSX / CSV (OpenSpout): REST `format`, tlačítko Export, CLI `report-run --format` (#83 D72) |
 | `dimensions-core.md` | Standardní dimenze v jádru — majetek a středisko: sloupce v tabulkách jádra, deklarace v `economy.accounting`, nastavení „Dimenze na dokladech“, dimenze ve výměnném formátu (#110 D20, D21, D23) |
+| `accounting-rules-core.md` | Pravidla účtování (#197 etapa 2a): tabulka `economy_accounting_rules` (syntetika z předpisu, podmínky, cílový účet, platnost), podmínky deklarované `accountingRuleConditions`, výběr nejkonkrétnějšího pravidla v `AccountingEngine` u kroků s kategorií, sloupec `account_rule` v deníku, Zaúčtování a Nastavení → Pravidla účtování |
 
 ## Banka
 
