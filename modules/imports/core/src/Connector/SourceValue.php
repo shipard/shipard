@@ -38,6 +38,11 @@ final readonly class SourceValue
      * @param string|null $createBlocked proč hodnota nejde založit, přestože
      *     by měla (měsíce roku jsou ve zdroji neúplné) — text pro člověka;
      *     `createValues` i `createChildren` jsou pak `null`
+     * @param bool $createArchived zdroj vede hodnotu **v archivu** (D142):
+     *     Převést ji založí V pořádku — handlery cílové tabulky běží jako
+     *     u každého založení — a hned přesune do archivu; archivovaný řádek
+     *     pak neobnovuje a živý archivuje. Jen s `createValues` a jen u mapy
+     *     nad tabulkou se stavem archivu ({@see SourceArchiveRules})
      */
     public function __construct(
         public string $key,
@@ -47,6 +52,7 @@ final readonly class SourceValue
         public ?array $createValues = null,
         public ?array $createChildren = null,
         public ?string $createBlocked = null,
+        public bool $createArchived = false,
     ) {
         if ($key === '' || mb_strlen($key) > self::KEY_MAX_LENGTH) {
             throw new \InvalidArgumentException('Source value key must have 1–' . self::KEY_MAX_LENGTH . ' characters');
@@ -61,6 +67,9 @@ final readonly class SourceValue
             if ($createValues !== null || $createChildren !== null) {
                 throw new \InvalidArgumentException("Source value '{$key}': a blocked value carries neither createValues nor createChildren");
             }
+        }
+        if ($createArchived && ($createValues === null || $createValues === [])) {
+            throw new \InvalidArgumentException("Source value '{$key}': createArchived needs createValues");
         }
         self::checkReferences($createValues ?? [], "Source value '{$key}'");
         foreach ($createChildren ?? [] as $table => $rows) {

@@ -189,6 +189,19 @@
             "system": true
         },
         {
+            // Zdroj vede hodnotu v archivu (#185 D142) —
+            // `SourceValue::$createArchived` z poslední obnovy: Převést
+            // záznam založí a drží v archivu. Jen spolu s `create_values`.
+            "id": "create_archived",
+            "name": "Created in the archive",
+            "name:cs": "Založit v archivu",
+            "name:en": "Created in the archive",
+            "type": "boolean",
+            "default": 0,
+            "nullable": false,
+            "system": true
+        },
+        {
             // Proč hodnotu nejde založit, přestože by měla (etapa 3b) —
             // `SourceValue::$createBlocked` z poslední obnovy, text konektoru
             // pro člověka. `create_values` je pak prázdné.

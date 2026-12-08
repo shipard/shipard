@@ -44,6 +44,12 @@ use Shipard\Module\Imports\Core\Texts;
  * - **aktualizovat** — jen sloupce, které se liší; klíč nikdy,
  * - **archivovat / obnovit** — přechod stavu po povolené cestě sady stavů
  *   ({@see StatePath}); obnova zároveň srovná hodnoty,
+ * - **záznam držený v archivu** (D142, položka plánu s `archived`) —
+ *   „založit“ ho uloží V pořádku, takže handlery cílové tabulky běží jako
+ *   u každého založení (pokladna dostane číselné řady), a hned ho přesune
+ *   do prvního stavu archivu; „archivovat“ zapíše s přechodem i změny
+ *   hodnot a „obnovit“ vrací řádek z koše do archivu. Nepovedený přesun je
+ *   selhaný zápis jako každý jiný — oblast se vrací,
  * - **konflikt** — nic se nezapíše, nález řekne proč,
  * - **závislé záznamy** (etapa 3b) — po nadřazených záznamech, cestou
  *   Document třídy závislé tabulky: nejdřív aktualizace, pak nové řádky
@@ -542,10 +548,18 @@ final class AreaConverter
                     }
                     $savedId = null;
                     $problem = $this->save($gateway, $table, $payload, $savedId);
+                    if ($problem === null && $savedId !== null) {
+                        $createdIds[$item->sourceKey] = $savedId;
+                        if ($item->archived) {
+                            // Zdroj vede záznam v archivu (D142): založený
+                            // V pořádku jde hned tam.
+                            $problem = $noStates || $archive === null
+                                ? Texts::t($this->config, 'convert.noArchive', 'the table {table} has no archive state', ['table' => $table])
+                                : $this->move($gateway, $table, $stateColumn, $states, $savedId, self::STATE_OK, $archive, []);
+                        }
+                    }
                     if ($problem !== null) {
                         $findings[] = $this->failed($item, $problem);
-                    } elseif ($savedId !== null) {
-                        $createdIds[$item->sourceKey] = $savedId;
                     }
                     return;
                 case AreaDiffGroup::Update:
@@ -557,7 +571,8 @@ final class AreaConverter
                 case AreaDiffGroup::Archive:
                     $problem = $noStates || $archive === null
                         ? Texts::t($this->config, 'convert.noArchive', 'the table {table} has no archive state', ['table' => $table])
-                        : $this->move($gateway, $table, $stateColumn, $states, $item, $archive, []);
+                        // Řádek držený v archivu (D142) nese s přechodem i změny hodnot.
+                        : $this->move($gateway, $table, $stateColumn, $states, (int) $item->targetId, (int) $item->targetState, $archive, $values);
                     if ($problem !== null) {
                         $findings[] = $this->failed($item, $problem);
                     }
@@ -566,9 +581,11 @@ final class AreaConverter
                     // Strom: dokument hlídá nadřazený řádek už při prvním
                     // přechodu z archivu — nový nadřazený jde hned s ním.
                     $first = $treeColumn === null ? [] : array_intersect_key($values, [$treeColumn => true]);
-                    $problem = $noStates
+                    // Řádek držený v archivu (D142) se z koše vrací do archivu.
+                    $to = $item->archived ? $archive : self::STATE_OK;
+                    $problem = $noStates || $to === null
                         ? Texts::t($this->config, 'convert.noArchive', 'the table {table} has no archive state', ['table' => $table])
-                        : $this->move($gateway, $table, $stateColumn, $states, $item, self::STATE_OK, $values, $first);
+                        : $this->move($gateway, $table, $stateColumn, $states, (int) $item->targetId, (int) $item->targetState, $to, $values, $first);
                     if ($problem !== null) {
                         $findings[] = $this->failed($item, $problem);
                     }
@@ -656,6 +673,8 @@ final class AreaConverter
      * Převede řádek do stavu po povolené cestě; hodnoty se zapíšou
      * s posledním přechodem.
      *
+     * @param int $id řádek cílové tabulky
+     * @param int $from stav, ve kterém řádek je
      * @param array<string, mixed> $values
      * @param array<string, mixed> $first hodnoty, které musí jít už
      *        s prvním přechodem (sloupec stromu, D123)
@@ -666,12 +685,12 @@ final class AreaConverter
         string $table,
         string $stateColumn,
         DocStateConfig $states,
-        AreaDiffItem $item,
+        int $id,
+        int $from,
         int $to,
         array $values,
         array $first = [],
     ): ?string {
-        $from = (int) $item->targetState;
         $path = StatePath::find($states, $from, $to);
         if ($path === null) {
             return Texts::t(
@@ -682,14 +701,14 @@ final class AreaConverter
             );
         }
         if ($path === []) {
-            return $values === [] ? null : $this->saveRow($gateway, $table, (int) $item->targetId, $values);
+            return $values === [] ? null : $this->saveRow($gateway, $table, $id, $values);
         }
         foreach ($path as $index => $state) {
             $last = $index === count($path) - 1;
             $problem = $this->saveRow(
                 $gateway,
                 $table,
-                (int) $item->targetId,
+                $id,
                 [$stateColumn => $state] + ($last ? $values : []) + ($index === 0 ? $first : []),
             );
             if ($problem !== null) {

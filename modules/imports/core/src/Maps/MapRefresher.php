@@ -25,6 +25,7 @@ use Shipard\Module\Imports\Core\Connector\ImportPeriod;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
 use Shipard\Module\Imports\Core\Connector\MapDefinitionRules;
 use Shipard\Module\Imports\Core\Connector\PlanScope;
+use Shipard\Module\Imports\Core\Connector\SourceArchiveRules;
 use Shipard\Module\Imports\Core\Connector\SourceChildrenRules;
 use Shipard\Module\Imports\Core\Connector\SourceReferenceRules;
 use Shipard\Module\Imports\Core\Connector\SourceValue;
@@ -60,6 +61,10 @@ use Shipard\Module\Imports\Core\Raw\SourceCode;
  *   obnova jen hlídá jejich pravidla ({@see SourceReferenceRules}) — proti
  *   všem mapám, které konektor deklaruje, i při obnově jedné mapy. Porušení
  *   je chyba obnovy a zápis mapy se vrátí.
+ * - **Založit v archivu** (D142): příznak hodnoty se ukládá do položky
+ *   (`create_archived`) jako ostatní podklady založení — jeho změna je
+ *   změna hodnoty, rozhodnutí se nemění. Hodnota s příznakem v mapě nad
+ *   tabulkou bez stavu archivu je chyba obnovy ({@see SourceArchiveRules}).
  *
  * Každá mapa se zapisuje ve vlastní transakci; chyba jedné mapy obnovu
  * ukončí a její rozpracovaný zápis vrátí, dříve obnovené mapy zůstávají.
@@ -72,6 +77,12 @@ final class MapRefresher
     private readonly RawRegistry $registry;
     private readonly MapStore $store;
     private readonly AreaStore $areas;
+
+    /** Konfigurace zdroje dat — čte se, až když ji některá hodnota potřebuje. */
+    private ConfigRuntime|false|null $runtime = null;
+
+    /** @var array<string, bool> cílová tabulka → má stav archivu */
+    private array $archives = [];
 
     /**
      * @param ConversionPlan $plan plán převodu, jak ho vidí zdroj dat — ze
@@ -376,6 +387,7 @@ final class MapRefresher
             $seen[$value->key] = true;
             $this->checkChildren($definition, $value, $area, $childKeys);
             $this->checkReferences($definition, $value, $area, $allMaps);
+            $this->checkArchive($definition, $value);
 
             $entry = $existing[$value->key] ?? null;
             $createValues = $definition->canCreate && $value->createValues !== null && $value->createValues !== []
@@ -394,6 +406,8 @@ final class MapRefresher
                 'create_blocked' => $definition->canCreate && $value->createBlocked !== null
                     ? mb_substr(trim($value->createBlocked), 0, 200)
                     : null,
+                // Založit v archivu (D142) — jen s hodnotami pro založení.
+                'create_archived' => $createValues !== null && $value->createArchived ? 1 : 0,
             ];
             if ($derived) {
                 // Nová položka zamčené oblasti zůstává bez rozhodnutí.
@@ -493,6 +507,39 @@ final class MapRefresher
             "Map '{$definition->id}': " . implode('; ', array_slice($violations, 0, self::REFERENCE_VIOLATIONS_SHOWN))
             . ($more > 0 ? " (+{$more} more)" : ''),
         );
+    }
+
+    /**
+     * Hodnota „založit v archivu“ jen nad tabulkou se stavem archivu (D142).
+     * Sadu stavů říká konfigurace zdroje dat — čte se jednou a jen tehdy,
+     * když konektor takovou hodnotu dodá.
+     *
+     * @throws \LogicException tabulka mapy stav archivu nemá
+     */
+    private function checkArchive(MapDefinition $definition, SourceValue $value): void
+    {
+        if (!$value->createArchived) {
+            return;
+        }
+        $table = $definition->targetTable;
+        if (!isset($this->archives[$table])) {
+            if ($this->runtime === null) {
+                try {
+                    $this->runtime = ConfigRuntime::load($this->dsConfig->getDataSourceDir(), $this->dsConfig->getDefaultLanguage());
+                } catch (\Throwable) {
+                    // Bez zkompilované konfigurace jde říct jen, že tabulka stavy má.
+                    $this->runtime = false;
+                }
+            }
+            $this->archives[$table] = SourceArchiveRules::tableHasArchive(
+                $this->targets->tables()[$table] ?? null,
+                $this->runtime === false ? null : $this->runtime,
+            );
+        }
+        $violations = SourceArchiveRules::violations($value, $table, $this->archives[$table]);
+        if ($violations !== []) {
+            throw new \LogicException("Map '{$definition->id}': " . implode('; ', $violations));
+        }
     }
 
     /**

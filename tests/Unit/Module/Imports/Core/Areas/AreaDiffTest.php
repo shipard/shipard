@@ -555,6 +555,108 @@ class AreaDiffTest extends TestCase
         $this->assertSame(['name' => 'Renamed'], $diff->items(AreaDiffGroup::Restore)[0]->values);
     }
 
+    /**
+     * Položka držená v archivu (#185 D142) — zdroj hodnotu vede v archivu.
+     *
+     * @return array<string, mixed>
+     */
+    private function held(string $key, ?array $values = null): array
+    {
+        return ['create_archived' => 1] + $this->entry($key, $values);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $entries
+     * @param list<array<string, mixed>> $rows
+     */
+    private function diffWithTrash(array $entries, array $rows): AreaDiff
+    {
+        return AreaDiff::compute($entries, $rows, self::KIND, 'code', 'docState', [70, 90], trashStates: [90]);
+    }
+
+    public function testValueHeldInTheArchiveIsCreatedThere(): void
+    {
+        $diff = $this->diffWithTrash([$this->held('A'), $this->entry('B')], []);
+
+        $this->assertSame(['create' => ['A', 'B']], self::keys($diff));
+        [$a, $b] = $diff->items(AreaDiffGroup::Create);
+        $this->assertTrue($a->archived);
+        $this->assertFalse($b->archived);
+    }
+
+    public function testArchivedRowOfAHeldValueIsNotRestored(): void
+    {
+        $diff = $this->diffWithTrash(
+            [$this->held('A'), $this->held('B', ['code' => 'B', 'name' => 'Renamed'])],
+            [$this->row(1, 'A', 'A', state: 70), $this->row(2, 'B', 'B', state: 70)],
+        );
+
+        // V archivu je řádek doma: beze změny, nebo jen aktualizace hodnot.
+        $this->assertSame(['update' => ['B'], 'unchanged' => ['A']], self::keys($diff));
+        $this->assertSame(['name' => 'Renamed'], $diff->items(AreaDiffGroup::Update)[0]->values);
+        $this->assertSame(70, $diff->items(AreaDiffGroup::Update)[0]->targetState);
+        // Vyrovnaný je jen cíl bez aktualizace.
+        $this->assertTrue($this->diffWithTrash([$this->held('A')], [$this->row(1, 'A', 'A', state: 70)])->isSettled());
+    }
+
+    public function testLiveRowOfAHeldValueIsArchivedWithItsChanges(): void
+    {
+        $diff = $this->diffWithTrash(
+            [$this->held('A'), $this->held('B', ['code' => 'B', 'name' => 'Renamed'])],
+            [$this->row(1, 'A', 'A'), $this->row(2, 'B', 'B', state: 80)],
+        );
+
+        $this->assertSame(['archive' => ['A', 'B']], self::keys($diff));
+        [$a, $b] = $diff->items(AreaDiffGroup::Archive);
+        $this->assertSame([], $a->values);
+        $this->assertSame(40, $a->targetState);
+        $this->assertTrue($a->archived);
+        $this->assertSame(['name' => 'Renamed'], $b->values);
+        $this->assertSame(80, $b->targetState);
+        $this->assertFalse($diff->isSettled());
+    }
+
+    public function testTrashedRowOfAHeldValueGoesBackToTheArchive(): void
+    {
+        $diff = $this->diffWithTrash(
+            [$this->held('A', ['code' => 'A', 'name' => 'Renamed'])],
+            [$this->row(1, 'A', 'A', state: 90)],
+        );
+
+        $this->assertSame(['restore' => ['A']], self::keys($diff));
+        $item = $diff->items(AreaDiffGroup::Restore)[0];
+        $this->assertTrue($item->archived);
+        $this->assertSame(90, $item->targetState);
+        $this->assertSame(['name' => 'Renamed'], $item->values);
+    }
+
+    public function testValueNotHeldInTheArchiveBehavesAsBefore(): void
+    {
+        // Bez příznaku se archivovaný řádek i řádek v koši obnovuje a živý zůstává.
+        $diff = $this->diffWithTrash(
+            [$this->entry('A'), $this->entry('B'), $this->entry('C'), ['create_archived' => 0] + $this->entry('D')],
+            [$this->row(1, 'A', 'A', state: 70), $this->row(2, 'B', 'B', state: 90), $this->row(3, 'C', 'C'), $this->row(4, 'D', 'D', state: 70)],
+        );
+
+        $this->assertSame(['restore' => ['A', 'B', 'D'], 'unchanged' => ['C']], self::keys($diff));
+        foreach ($diff->items(AreaDiffGroup::Restore) as $item) {
+            $this->assertFalse($item->archived);
+        }
+    }
+
+    public function testHeldValueThatIsNoLongerWantedStaysInTheArchive(): void
+    {
+        // Rozhodnutí „nepřevádět“: živý řádek se archivuje, archivovaný je v klidu.
+        $skip = fn (string $key): array => ['create_archived' => 1] + $this->entry($key, action: 'skip');
+        $diff = $this->diffWithTrash(
+            [$skip('A'), $skip('B')],
+            [$this->row(1, 'A', 'A'), $this->row(2, 'B', 'B', state: 70)],
+        );
+
+        $this->assertSame(['archive' => ['A']], self::keys($diff));
+        $this->assertFalse($diff->items(AreaDiffGroup::Archive)[0]->archived);
+    }
+
     public function testTableWithoutStatesNeverArchivesTwice(): void
     {
         $diff = AreaDiff::compute([$this->entry('A', action: 'skip')], [$this->row(1, 'A', 'A')], self::KIND, 'code');

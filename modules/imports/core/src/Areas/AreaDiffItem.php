@@ -46,6 +46,9 @@ final readonly class AreaDiffItem
      *        položku, která se teprve založí), u archivace uložený. Podle
      *        něj se řadí zápis ({@see TreeOrder}); `null` = kořen nebo
      *        oblast bez stromu
+     * @param bool $archived záznam se drží **v archivu** (D142): „založit“
+     *        ho po uložení přesune do archivu, „obnovit“ ho z koše vrací do
+     *        archivu místo do V pořádku a „archivovat“ nese i změny hodnot
      */
     public function __construct(
         public AreaDiffGroup $group,
@@ -62,6 +65,7 @@ final readonly class AreaDiffItem
         public ?int $parentId = null,
         public array $unresolved = [],
         public int|PendingReference|null $treeParent = null,
+        public bool $archived = false,
     ) {
     }
 }

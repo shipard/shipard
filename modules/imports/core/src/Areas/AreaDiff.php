@@ -48,6 +48,18 @@ use Shipard\Module\Imports\Core\Maps\PendingEntries;
  *
  * Nevyřešená položka se nezapisuje a její závislé řádky také ne; řádek,
  * který už v cíli je, zůstává, jak je (D103).
+ *
+ * **Záznam držený v archivu** (D142): položka s příznakem `create_archived`
+ * — zdroj hodnotu vede v archivu — má cílový stav archiv, ne V pořádku:
+ *
+ * | Řádek s původem položky | Skupina |
+ * |---|---|
+ * | není | `create` — Převést ho založí V pořádku a hned přesune do archivu |
+ * | v archivu | `update` / `unchanged` (**ne** `restore`) |
+ * | živý | `archive` — i se změnami hodnot |
+ * | v koši | `restore` — zpět do archivu |
+ *
+ * Bez příznaku beze změny: archivovaný řádek i řádek v koši se obnovuje.
  */
 final readonly class AreaDiff
 {
@@ -83,6 +95,8 @@ final readonly class AreaDiff
      *        s nevyřešeným odkazem se nezapisují (D103).
      * @param string|null $treeColumn sloupec stromu oblasti (D123); řádky
      *        cíle ho pak musí nést
+     * @param list<int> $trashStates stavy koše — podmnožina `$archivedStates`;
+     *        rozlišuje je jen položka držená v archivu (D142)
      */
     public static function compute(
         array $entries,
@@ -95,10 +109,13 @@ final readonly class AreaDiff
         array $childRows = [],
         array $unresolved = [],
         ?string $treeColumn = null,
+        array $trashStates = [],
     ): self {
         $childIndex = self::childIndex($children, $childRows, $lineageKind);
         $archived = static fn (array $row): bool => $stateColumn !== null
             && in_array((int) ($row[$stateColumn] ?? 0), $archivedStates, true);
+        $trashed = static fn (array $row): bool => $stateColumn !== null
+            && in_array((int) ($row[$stateColumn] ?? 0), $trashStates, true);
         $state = static fn (array $row): ?int => $stateColumn === null ? null : (int) ($row[$stateColumn] ?? 0);
 
         // Oblasti patří jen řádky s původem, jehož klíč je položkou její mapy
@@ -227,7 +244,7 @@ final readonly class AreaDiff
                 }
                 $creating[$key] = true;
                 $chunks[$sourceKey] = [
-                    self::rowItem($entry, null, $values, $keyColumn, $treeColumn, $archived, $state),
+                    self::rowItem($entry, null, $values, $keyColumn, $treeColumn, $archived, $state, $trashed),
                     ...self::childItems($entry, $sourceKey, $label, $entryId, null, $key, $children, $childIndex, $openChildren),
                 ];
                 continue;
@@ -250,12 +267,12 @@ final readonly class AreaDiff
             }
 
             $chunks[$sourceKey] = [
-                self::rowItem($entry, $row, $values, $keyColumn, $treeColumn, $archived, $state),
+                self::rowItem($entry, $row, $values, $keyColumn, $treeColumn, $archived, $state, $trashed),
                 ...self::childItems($entry, $sourceKey, $label, $entryId, $targetId, $key, $children, $childIndex, $openChildren),
             ];
         }
         if ($treeColumn !== null) {
-            $chunks = self::settleTree($chunks, $known, $owned, $keyColumn, $treeColumn, $archived, $state);
+            $chunks = self::settleTree($chunks, $known, $owned, $keyColumn, $treeColumn, $archived, $state, $trashed);
         }
         foreach ($chunks as $chunk) {
             array_push($items, ...$chunk);
@@ -287,12 +304,15 @@ final readonly class AreaDiff
     /**
      * Řádek oblasti položky se schváleným „založit“, kterému nic nebrání:
      * bez řádku v cíli „založit“, jinak obnovit / aktualizovat / beze změny.
+     * Položka držená v archivu (D142) má cíl v archivu — tabulka v hlavičce
+     * třídy.
      *
      * @param array<string, mixed> $entry
      * @param array<string, mixed>|null $row řádek cíle s původem položky
      * @param array<string, mixed> $values hodnoty konektoru (s vyřešenými odkazy)
      * @param \Closure(array<string, mixed>): bool $archived
      * @param \Closure(array<string, mixed>): ?int $state
+     * @param \Closure(array<string, mixed>): bool $trashed
      */
     private static function rowItem(
         array $entry,
@@ -302,22 +322,27 @@ final readonly class AreaDiff
         ?string $treeColumn,
         \Closure $archived,
         \Closure $state,
+        \Closure $trashed,
     ): AreaDiffItem {
         $sourceKey = (string) $entry['source_key'];
         $label = (string) ($entry['source_label'] ?? '') ?: $sourceKey;
         $entryId = isset($entry['id']) ? (int) $entry['id'] : null;
         $key = self::keyOf($values[$keyColumn] ?? null);
         $treeParent = self::treeParent($treeColumn, $values, $row);
+        // Zdroj vede hodnotu v archivu (D142) — tam ji drží i převod.
+        $hold = !empty($entry['create_archived']);
         if ($row === null) {
-            return new AreaDiffItem(AreaDiffGroup::Create, $sourceKey, $label, $entryId, null, $key, $values, treeParent: $treeParent);
+            return new AreaDiffItem(AreaDiffGroup::Create, $sourceKey, $label, $entryId, null, $key, $values, treeParent: $treeParent, archived: $hold);
         }
         $changes = self::changes($values, $row, $keyColumn);
         $group = match (true) {
-            $archived($row) => AreaDiffGroup::Restore,
+            $hold && $trashed($row) => AreaDiffGroup::Restore,
+            $hold && !$archived($row) => AreaDiffGroup::Archive,
+            !$hold && $archived($row) => AreaDiffGroup::Restore,
             $changes !== [] => AreaDiffGroup::Update,
             default => AreaDiffGroup::Unchanged,
         };
-        return new AreaDiffItem($group, $sourceKey, $label, $entryId, (int) $row['id'], $key, $changes, targetState: $state($row), treeParent: $treeParent);
+        return new AreaDiffItem($group, $sourceKey, $label, $entryId, (int) $row['id'], $key, $changes, targetState: $state($row), treeParent: $treeParent, archived: $hold);
     }
 
     /**
@@ -350,6 +375,7 @@ final readonly class AreaDiff
      * @param array<array-key, array<string, mixed>> $owned řádky cíle podle klíče položky
      * @param \Closure(array<string, mixed>): bool $archived
      * @param \Closure(array<string, mixed>): ?int $state
+     * @param \Closure(array<string, mixed>): bool $trashed
      * @return array<array-key, list<AreaDiffItem>>
      */
     private static function settleTree(
@@ -360,6 +386,7 @@ final readonly class AreaDiff
         string $treeColumn,
         \Closure $archived,
         \Closure $state,
+        \Closure $trashed,
     ): array {
         $waiting = [];
         foreach ($chunks as $sourceKey => $chunk) {
@@ -398,13 +425,14 @@ final readonly class AreaDiff
                 if ($parent?->group === AreaDiffGroup::Create) {
                     // Čeká dál — id dosadí zápis, až nadřazený záznam založí.
                 } elseif ($parent?->targetId !== null
-                    && in_array($parent->group, [AreaDiffGroup::Restore, AreaDiffGroup::Update, AreaDiffGroup::Unchanged], true)
+                    // `Archive` je mezi položkami se „založit“ jen řádek držený v archivu (D142).
+                    && in_array($parent->group, [AreaDiffGroup::Restore, AreaDiffGroup::Update, AreaDiffGroup::Unchanged, AreaDiffGroup::Archive], true)
                 ) {
                     // Nadřazený řádek v cíli je (obnovuje se) — odkaz je běžná hodnota.
                     $entry = $known[$sourceKey];
                     $values = is_array($entry['create_values'] ?? null) ? $entry['create_values'] : [];
                     $values[$treeColumn] = $parent->targetId;
-                    $chunks[$sourceKey][0] = self::rowItem($entry, $owned[$sourceKey] ?? null, $values, $keyColumn, $treeColumn, $archived, $state);
+                    $chunks[$sourceKey][0] = self::rowItem($entry, $owned[$sourceKey] ?? null, $values, $keyColumn, $treeColumn, $archived, $state, $trashed);
                 } else {
                     $chunks[$sourceKey] = $refuse($chunks[$sourceKey][0], $pending, UnresolvedReference::PARENT_NOT_CREATED);
                 }

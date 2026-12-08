@@ -16,9 +16,17 @@ enum AreaDiffGroup: string
     case Create = 'create';
     /** Řádek s původem se liší v hodnotách konektoru. */
     case Update = 'update';
-    /** Řádek s původem, jehož položka už není schválené „založit“ nebo ve snímku chybí. */
+    /**
+     * Řádek s původem, jehož položka už není schválené „založit“ nebo ve
+     * snímku chybí — a živý řádek položky, kterou zdroj vede v archivu
+     * (D142; ten nese i změny hodnot).
+     */
     case Archive = 'archive';
-    /** Archivovaný řádek s původem, jehož položka je znovu schválené „založit“. */
+    /**
+     * Archivovaný řádek s původem, jehož položka je znovu schválené
+     * „založit“; u položky držené v archivu (D142) jen řádek v koši — vrací
+     * se do archivu.
+     */
     case Restore = 'restore';
     /** Schválené „založit“, které provést nejde — důvod nese položka plánu. */
     case Conflict = 'conflict';

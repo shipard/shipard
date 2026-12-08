@@ -35,6 +35,9 @@ final class AreaDiffReader
     /** Stavy sady `core.system.docStatesArchive` mimo živé — záloha bez konfigurace. */
     private const DEFAULT_ARCHIVED = [70, 90];
 
+    /** Stav koše téže sady — záloha bez konfigurace. */
+    private const DEFAULT_TRASH = [90];
+
     /** Klíče položek mapy — i položek mimo snímek, mapa položky nemaže. Parametr: id mapy. */
     private const ENTRY_KEYS = '(SELECT [source_key] FROM [' . MapStore::ENTRIES . '] WHERE [map] = %i)';
 
@@ -86,7 +89,7 @@ final class AreaDiffReader
         $childColumns = [];
         foreach ($this->db->fetchAll(
             'SELECT [id], [source_key], [source_label], [action], [state], [present], [create_values],'
-            . ' [create_children], [create_blocked]' . ($withInputs ? ', [' . CreateInputs::COLUMN . ']' : '')
+            . ' [create_children], [create_blocked], [create_archived]' . ($withInputs ? ', [' . CreateInputs::COLUMN . ']' : '')
             . ' FROM [' . MapStore::ENTRIES . '] WHERE [map] = %i ORDER BY [source_key]',
             $mapId,
         ) as $row) {
@@ -144,7 +147,7 @@ final class AreaDiffReader
         // Odkazy v hodnotách → id záznamů cíle; co vyřešit nejde, je nález (D102, D103).
         // U oblasti se stromem smí odkaz sloupce stromu do vlastní mapy čekat (D123).
         $treeColumn = $area?->treeColumn;
-        [$entries, $unresolved] = (new ValueReferences($this->db, $this->tables, $this->archivedStates(...)))
+        [$entries, $unresolved] = (new ValueReferences($this->db, $this->tables, $this->archivedStates(...), $this->trashStates(...)))
             ->resolve(
                 $entries,
                 $table,
@@ -198,6 +201,7 @@ final class AreaDiffReader
             $this->childRows($children, $childColumns, $targetRows, $table, $mapId, $kind, $refs),
             $unresolved,
             $treeColumn,
+            $this->trashStates($definition),
         );
     }
 
@@ -316,5 +320,24 @@ final class AreaDiffReader
         }
         $states = DocStateConfig::fromCfgItem($cfg);
         return array_values(array_merge($states->getViewGroupStates('archive'), $states->getViewGroupStates('trash')));
+    }
+
+    /**
+     * Stavy koše sady stavů tabulky — podmnožina {@see archivedStates()}.
+     * Záznam držený v archivu (D142) v koši být nemá: převod ho vrací do
+     * archivu a odkaz na něj do té doby vyřešit nejde.
+     *
+     * @return list<int>
+     */
+    public function trashStates(TableDefinition $definition): array
+    {
+        if ($definition->docStates === null) {
+            return [];
+        }
+        $cfg = $this->config?->cfgItem($definition->docStates->cfgItem);
+        if (!is_array($cfg)) {
+            return self::DEFAULT_TRASH;
+        }
+        return array_values(DocStateConfig::fromCfgItem($cfg)->getViewGroupStates('trash'));
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Imports\Core\Areas;
 
+use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\RecordLineage;
 use Shipard\Core\Database\TableDefinition;
@@ -31,7 +32,7 @@ use Shipard\Module\Imports\Core\Maps\MapStore;
  * | mapa oblasti, která se nepřevádí (politika `skip`) | `notConverted` |
  * | bez schváleného rozhodnutí | `undecided` |
  * | schválené „zmapovat“ | `target_ref` v cílové tabulce mapy; nenalezený nebo nejednoznačný = `targetMissing` |
- * | schválené „založit“ | živý řádek cílové tabulky mapy s původem položky; žádný, archivovaný nebo v koši = `notCreated` |
+ * | schválené „založit“ | živý řádek cílové tabulky mapy s původem položky; žádný, archivovaný nebo v koši = `notCreated`. U položky **držené v archivu** (`create_archived`, D142) platí i řádek v archivu — jen koš je `notCreated` |
  * | schválené „Nepřevádět“ | `notConverted` |
  *
  * **Tvar `ref`** — `ReferenceResolver` nad tabulkou, na kterou sloupec
@@ -73,13 +74,27 @@ final class ValueReferences
      * @param array<string, TableDefinition> $tables aktivní tabulky zdroje dat
      * @param \Closure(TableDefinition): list<int> $archivedStates stavy, ve
      *        kterých řádek tabulky není živý ({@see AreaDiffReader::archivedStates()})
+     * @param \Closure(TableDefinition): list<int> $trashStates stavy koše —
+     *        jejich podmnožina ({@see AreaDiffReader::trashStates()})
      */
     public function __construct(
         private readonly DataSourceConnection $db,
         private readonly array $tables,
         private readonly \Closure $archivedStates,
+        private readonly \Closure $trashStates,
     ) {
         $this->resolver = new ReferenceResolver($db->getDibiConnection(), $tables);
+    }
+
+    /**
+     * Služba se stavy archivu a koše podle sad stavů zdroje dat.
+     *
+     * @param array<string, TableDefinition> $tables aktivní tabulky zdroje dat
+     */
+    public static function forTables(DataSourceConnection $db, array $tables, ?ConfigRuntime $config): self
+    {
+        $reader = new AreaDiffReader($db, $tables, $config);
+        return new self($db, $tables, $reader->archivedStates(...), $reader->trashStates(...));
     }
 
     /**
@@ -292,7 +307,7 @@ final class ValueReferences
         }
         $rows = $this->db->fetchAll(
             'SELECT m.[id] AS [map], m.[policy], m.[area], m.[target_table],'
-            . ' e.[source_key], e.[source_label], e.[state], e.[action], e.[present], e.[target_ref]'
+            . ' e.[source_key], e.[source_label], e.[state], e.[action], e.[present], e.[target_ref], e.[create_archived]'
             . ' FROM [' . MapStore::MAPS . '] m LEFT JOIN [' . MapStore::ENTRIES . '] e ON ' . $on
             . ' WHERE m.[source] = %i AND m.[map_id] = %s',
             ...[...$args, $sourceId, $mapId],
@@ -318,6 +333,7 @@ final class ValueReferences
         $keys ??= array_map(strval(...), array_keys($entries));
 
         $creates = [];
+        $held = [];
         foreach ($keys as $key) {
             $entry = $entries[$key] ?? null;
             $action = (string) ($entry['action'] ?? '');
@@ -335,9 +351,12 @@ final class ValueReferences
             };
             if (isset($entry) && $outcomes[$key] === [UnresolvedReference::NOT_CREATED, null]) {
                 $creates[] = $key;
+                if (!empty($entry['create_archived'])) {
+                    $held[$key] = true;
+                }
             }
         }
-        foreach ($creates === [] ? [] : $this->liveRows($table, (int) $map['map'], $sourceKind, $creates) as $key => $id) {
+        foreach ($creates === [] ? [] : $this->liveRows($table, (int) $map['map'], $sourceKind, $creates, $held) as $key => $id) {
             if (isset($outcomes[$key])) {
                 $outcomes[$key] = $id;
             }
@@ -358,12 +377,15 @@ final class ValueReferences
 
     /**
      * Živé řádky cílové tabulky mapy s původem jejích schválených „založit“
-     * — jeden dotaz, poddotazem nad položkami mapy.
+     * — jeden dotaz, poddotazem nad položkami mapy. U položky držené
+     * v archivu (D142) platí i řádek v archivu, jen ne v koši; živý řádek
+     * má přednost.
      *
      * @param list<string> $keys klíče položek, které hodnoty potřebují
-     * @return array<string, int> klíč položky → id živého řádku
+     * @param array<string, true> $held klíče položek držených v archivu
+     * @return array<string, int> klíč položky → id použitelného řádku
      */
-    private function liveRows(string $table, int $mapId, string $sourceKind, array $keys): array
+    private function liveRows(string $table, int $mapId, string $sourceKind, array $keys, array $held = []): array
     {
         $definition = $this->tables[$table] ?? null;
         if ($definition === null || !RecordLineage::has($table, $definition)) {
@@ -382,15 +404,20 @@ final class ValueReferences
             $args[] = $keys;
         }
         $archived = $stateColumn === null ? [] : ($this->archivedStates)($definition);
+        $trash = $stateColumn === null || $held === [] ? [] : ($this->trashStates)($definition);
 
         $live = [];
+        $inArchive = [];
         foreach ($this->db->fetchAll($sql . ' ORDER BY [id]', ...$args) as $row) {
-            if ($stateColumn !== null && in_array((int) ($row[$stateColumn] ?? 0), $archived, true)) {
-                continue;
+            $ref = (string) $row[RecordLineage::REF_COLUMN];
+            $state = $stateColumn === null ? null : (int) ($row[$stateColumn] ?? 0);
+            if ($state === null || !in_array($state, $archived, true)) {
+                $live[$ref] ??= (int) $row['id'];
+            } elseif (isset($held[$ref]) && !in_array($state, $trash, true)) {
+                $inArchive[$ref] ??= (int) $row['id'];
             }
-            $live[(string) $row[RecordLineage::REF_COLUMN]] ??= (int) $row['id'];
         }
-        return $live;
+        return $live + $inArchive;
     }
 
     /**

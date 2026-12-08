@@ -6,7 +6,6 @@ namespace Shipard\Module\Imports\Core\Ui;
 
 use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Viewer\Detail\DetailHeader;
-use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
 use Shipard\Module\Imports\Core\Areas\UnresolvedReference;
 use Shipard\Module\Imports\Core\Areas\ValueReferences;
@@ -297,6 +296,14 @@ class MapEntriesViewer extends ImportsViewerBase
         foreach (self::json($record['create_children'] ?? null) as $table => $rows) {
             $this->addItem($create, $this->tableName((string) $table), $this->count(is_array($rows) ? count($rows) : 0));
         }
+        if (!empty($record['create_archived'])) {
+            // Zdroj vede hodnotu v archivu — Převést ji tam založí i drží (D142).
+            $this->addItem(
+                $create,
+                $this->columnLabel('create_archived', 'Created in the archive'),
+                $this->text('create.archived', 'Archived in the source — the conversion creates the record in the archive'),
+            );
+        }
         $this->addItem($create, $this->columnLabel('create_blocked', 'Why the record cannot be created'), trim((string) ($record['create_blocked'] ?? '')));
 
         $overview = $this->propertiesTab([
@@ -435,7 +442,7 @@ class MapEntriesViewer extends ImportsViewerBase
         if ($references === []) {
             return [];
         }
-        $service = new ValueReferences($this->db, $this->tables, (new AreaDiffReader($this->db, $this->tables, $this->config))->archivedStates(...));
+        $service = ValueReferences::forTables($this->db, $this->tables, $this->config);
         $sourceKey = (string) $record['source_key'];
         [$resolved, $unresolved] = $service->resolve(
             [['source_key' => $sourceKey, 'create_values' => array_intersect_key($values, $known), 'create_children' => null]],

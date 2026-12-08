@@ -81,6 +81,22 @@ class SourceValueTest extends TestCase
         }
     }
 
+    public function testArchivedValueNeedsValuesToCreate(): void
+    {
+        // Založit v archivu (#185 D142) jde jen to, co založit jde.
+        $this->assertFalse(self::value(['createValues' => ['name' => '2023']])->createArchived);
+        $this->assertTrue(self::value(['createValues' => ['name' => '2023'], 'createArchived' => true])->createArchived);
+
+        foreach ([[], ['createValues' => []], ['createBlocked' => 'Rok nemá měsíce.']] as $extra) {
+            try {
+                self::value($extra + ['createArchived' => true]);
+                $this->fail('An archived value without createValues must be refused');
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('createArchived needs createValues', $e->getMessage());
+            }
+        }
+    }
+
     public function testReferencesAreCarriedAsGiven(): void
     {
         $value = self::value([

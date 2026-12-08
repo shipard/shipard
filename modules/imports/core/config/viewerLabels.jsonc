@@ -110,6 +110,7 @@
     "count.skipped": { "name": "Not converted", "name:cs": "Nepřevádět", "name:en": "Not converted" },
     "count.absent": { "name": "Missing in the snapshot", "name:cs": "Chybí ve snímku", "name:en": "Missing in the snapshot" },
     "group.create": { "name": "Creating in the data source", "name:cs": "Založení ve zdroji dat", "name:en": "Creating in the data source" },
+    "create.archived": { "name": "Archived in the source — the conversion creates the record in the archive", "name:cs": "Ve zdroji v archivu — Převést záznam založí v archivu", "name:en": "Archived in the source — the conversion creates the record in the archive" },
     "group.map": { "name": "Map", "name:cs": "Mapa", "name:en": "Map" },
     "group.entries": { "name": "Entries", "name:cs": "Položky", "name:en": "Entries" },
     "group.refresh": { "name": "Refresh", "name:cs": "Obnova", "name:en": "Refresh" },

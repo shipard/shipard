@@ -12,7 +12,6 @@ use Shipard\Core\Database\TableDefinition;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Module\Imports\Core\Areas\AreaConverter;
 use Shipard\Module\Imports\Core\Areas\AreaConvertRules;
-use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
 use Shipard\Module\Imports\Core\Areas\AreaRuleException;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
@@ -143,7 +142,7 @@ final class RecordConverter
         $format = ($this->formats)($planArea);
         $resolver = new RecordResolver(
             RecordReferences::ofSource(
-                new ValueReferences($this->db, $this->tables, (new AreaDiffReader($this->db, $this->tables, $this->config))->archivedStates(...)),
+                ValueReferences::forTables($this->db, $this->tables, $this->config),
                 $this->plan,
                 $planArea,
                 $sourceId,

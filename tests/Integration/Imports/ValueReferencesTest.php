@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Shipard\Tests\Integration\Imports;
 
 use Shipard\Core\Config\ConfigRuntime;
-use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
 use Shipard\Module\Imports\Core\Areas\PlanChild;
 use Shipard\Module\Imports\Core\Areas\UnresolvedReference;
 use Shipard\Module\Imports\Core\Areas\ValueReferences;
@@ -36,7 +35,7 @@ class ValueReferencesTest extends ImportMapsTestCase
 
     private function service(): ValueReferences
     {
-        return new ValueReferences($this->db, $this->tables, (new AreaDiffReader($this->db, $this->tables, $this->config))->archivedStates(...));
+        return ValueReferences::forTables($this->db, $this->tables, $this->config);
     }
 
     /** @param array<string, mixed> $values rozhodnutí položky mapy účtů zapsané napřímo */
