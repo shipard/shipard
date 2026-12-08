@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 549 tasků: **naplánováno** 4 · **částečně** 33 · **zrušeno** 1 · **hotovo** 511.
+Celkem 551 tasků: **naplánováno** 6 · **částečně** 33 · **zrušeno** 1 · **hotovo** 511.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -27,7 +27,9 @@ nevypisují — níže je jen to, co není dokončené.
 |------|------|----------|
 | `ai-profile-sync-in-ds-upgrade.md` | naplánováno | sync není v `DsUpgradeCommand` |
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
+| `check-sensitive-paths.md` | naplánováno | drobnost z #197 (texty pro issues a komentáře) |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
+| `doc-kinds.md` | naplánováno | #197 etapa 1 (D7, upřesnění U1–U6) |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
@@ -295,6 +297,7 @@ Polymorfní jádro `docs.core` + per-typ faktury. Řídící dokument
 | `vat-rate-date-core.md` | Datum sazby DPH, task A: procento DPH odvozené z kódu a data sazby (needituje se), přepínač „Sazby DPH podle“ (automaticky DPPD / vlastní datum dokladu / vlastní datum na řádcích), nabídka kódů podle data s procentem, kontroly, stopa v sub-tabulce a detailu (#159 D1–D10, D13–D15) |
 | `vat-rate-date-exchange.md` | Datum sazby DPH, task B: přepínač a data sazby ve výměnném formátu (`vat.rateSource`, `dates.vatRateDate`, `rows[].vat.rateDate`, `vatRecap[].rateDate`), applier určuje kód, sazbu a předmět k datu sazby řádku, export a datové sady (#159 D11) |
 | `vat-codebook-revision.md` | Revize číselníku DPH: kód `cz-000` „Mimo DPH“ (mimo rekapitulaci, v částce dokladu), řádek bez kódu = nevyplněno (chyba při potvrzení), vstupní „Osvobozeno“ `cz-114` / `cz-214` / `cz-414`, zrušení `cz-112` / `cz-122` a kategorie `zero`, doklad od neplátce celý Bez DPH, nové kódy pro ř. 26, 30 a 31 přiznání (#164 D1–D10) |
+| `doc-kinds.md` | Druh dokladu (#197 etapa 1, D7): číselník `docs_core_kinds` v Nastavení → Účetnictví, výchozí druh a režim druhu na číselné řadě (bez druhu / pevný / uživatel vybírá), pole Druh na hlavičce (výchozí z řady, opravný doklad z původního), `kind` ve výměnném formátu, exportu a datových sadách |
 
 ## Tisky (doména print)
 
@@ -669,6 +672,7 @@ zaúčtování a evaluace AI.
 |------|---------|
 | `add-reference.md` | Přidání `reference` (FK) + `displayPattern` do schema |
 | `search-accent-insensitive.md` | Hledání bez ohledu na diakritiku — `SearchCondition`, `COLLATE utf8mb4_uca1400_ai_ci` (#18) |
+| `check-sensitive-paths.md` | `scripts/check-sensitive.py <soubor>…` kontroluje zadané soubory (i mimo repozitář) — texty pro issues a komentáře před `gh … --body-file`; dnes skript argumenty tiše ignoruje |
 
 ---
 
