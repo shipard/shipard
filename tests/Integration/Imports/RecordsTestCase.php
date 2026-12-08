@@ -34,6 +34,7 @@ use Shipard\Module\Imports\Core\Connector\RecordFilter;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Test\ImportConnector\TestSystemConnector;
+use Shipard\Module\Test\ImportConnector\WithCashDesks;
 use Shipard\Module\Test\ImportConnector\WithUnits;
 
 /**
@@ -63,12 +64,18 @@ abstract class RecordsTestCase extends ImportMapsTestCase
     private array $seedFiles = [];
     /** Konektor s mapou jednotek ({@see WithUnits}, #185 D137) místo konektoru testu. */
     private bool $unitsMap = false;
+    /** Konektor s mapou pokladen ({@see WithCashDesks}, #185 D141) místo konektoru testu. */
+    private bool $cashDesks = false;
+    /** Způsob oblasti Pokladny v {@see prepareDocuments()}: „ze zdroje“, nebo „nepřevádí se“. */
+    protected AreaMode $cashDesksMode = AreaMode::Source;
 
     protected function connectors(): ImportConnectors
     {
-        return $this->unitsMap
-            ? new ImportConnectors([TestSystemConnector::KIND => new WithUnits()])
-            : parent::connectors();
+        return match (true) {
+            $this->unitsMap => new ImportConnectors([TestSystemConnector::KIND => new WithUnits()]),
+            $this->cashDesks => new ImportConnectors([TestSystemConnector::KIND => new WithCashDesks()]),
+            default => parent::connectors(),
+        };
     }
 
     /** Od teď má zdroj mapu jednotek a řádky dokladů nesou jednotku odkazem na ni. */
@@ -76,6 +83,17 @@ abstract class RecordsTestCase extends ImportMapsTestCase
     {
         $this->unitsMap = true;
         $this->config = $this->connectorConfig(WithUnits::class);
+    }
+
+    /**
+     * Od teď má zdroj mapu pokladen a tři faktury fixtury jsou zaplacené
+     * hotově. Převod oblastí běží s událostmi dokumentů jako v produkci —
+     * řady pokladně zakládá handler při jejím uložení (D143).
+     */
+    protected function useCashDesks(): void
+    {
+        $this->cashDesks = true;
+        $this->config = $this->connectorConfig(WithCashDesks::class);
     }
 
     protected function setUp(): void
@@ -174,7 +192,17 @@ abstract class RecordsTestCase extends ImportMapsTestCase
 
     protected function converter(?ImportConnectors $connectors = null): AreaConverter
     {
-        return new AreaConverter($this->db, $this->documents, $this->config, $this->dsConfig, $this->tables, $this->plan(), $connectors ?? $this->connectors(), null, $this->fills());
+        return new AreaConverter(
+            $this->db,
+            $this->documents,
+            $this->config,
+            $this->dsConfig,
+            $this->tables,
+            $this->plan(),
+            $connectors ?? $this->connectors(),
+            $this->cashDesks ? $this->dispatcher() : null,
+            $this->fills(),
+        );
     }
 
     /** Události dokumentů s účtováním — jako produkční zapojení převodu záznamů. */
@@ -237,6 +265,9 @@ abstract class RecordsTestCase extends ImportMapsTestCase
      *
      * - účty: všech šest účtů zdroje založených,
      * - bankovní účty: `Y` založený, ostatní se nepřevádějí,
+     * - pokladny (jen s {@see useCashDesks()}): `K1` založená, `K2`
+     *   založená v archivu, `K3` se nepřevádí — nebo celá oblast
+     *   „nepřevádí se“ ({@see $cashDesksMode}),
      * - střediska podle `$costCenters`: „ze zdroje“ (`A`, `B` založená),
      *   nebo „nepřevádí se“,
      * - osoby: `A`, `B`, `C` podle návrhů; `LONG` založit nejde a nepřevádí se,
@@ -251,6 +282,9 @@ abstract class RecordsTestCase extends ImportMapsTestCase
         $this->loadSnapshot('converter.sql', $replace, $options === [] ? null : [TestSystemConnector::OPTIONS_FILE => (string) json_encode($options)]);
         $this->db->updateWhere(RawRegistry::SOURCES, ['first_fiscal_year' => '2023', 'convert_from' => '2023-01-01'], '[id] = %i', $this->sourceId());
         $this->openAreas(self::AREA_PERSONS, self::AREA_UNITS, self::AREA_ITEM_KINDS, self::AREA_ITEMS, self::AREA_NUMBER_SERIES, self::AREA_VAT_REGISTRATIONS);
+        if ($this->cashDesks) {
+            $this->openAreas(self::AREA_CASH_DESKS);
+        }
         $this->refresh();
 
         // Úvodní nastavení a Účetní rozvrh.
@@ -268,6 +302,15 @@ abstract class RecordsTestCase extends ImportMapsTestCase
             $this->decideEntry(self::BA, $entry, $key === 'Y' ? 'create' : 'skip');
         }
         $this->finish(self::BA);
+        if ($this->cashDesks) {
+            $this->mode(self::AREA_CASH_DESKS, $this->cashDesksMode);
+            if ($this->cashDesksMode === AreaMode::Source) {
+                $this->approve(self::AREA_CASH_DESKS);
+                $this->finish(self::AREA_CASH_DESKS);
+            } else {
+                (new AreaStore($this->db))->setLocked(self::AREA_CASH_DESKS, true, self::USER);
+            }
+        }
         $this->mode(self::CC, $costCenters);
         if ($costCenters === AreaMode::Source) {
             $this->approve(self::CC);

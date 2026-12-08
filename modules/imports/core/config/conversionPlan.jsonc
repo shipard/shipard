@@ -38,6 +38,15 @@
     //                     do takové oblasti na položku „nepřevádět“ znamená,
     //                     že se záznam nepřevádí, a není to nález (doklady
     //                     řady, která se nepřevádí, D114)
+    //   `requiredReferences`
+    //                     oblast `records`: podmnožina `references` — odkaz
+    //                     do takové oblasti je povinný, i když je oblast
+    //                     volitelná: položka „nepřevádět“ (nebo celá oblast,
+    //                     která se nepřevádí) je nevyřešený odkaz a záznam
+    //                     nevznikne (pokladna faktury hotově, D144). Bez toho
+    //                     je odkaz do volitelné oblasti prázdná hodnota
+    //                     (středisko, D115). Oblast nesmí být zároveň ve
+    //                     `skipWhenNotConverted`
     //   `parameters`      klíče vrstvy C oblasti `settings`
     //                     (`LayerCParameters::SPECS`); klíč je v plánu
     //                     nejvýš jednou a jeho modul je v `requiresModules`
@@ -276,6 +285,39 @@
                     "requiresModules": ["economy.codebooks"]
                 },
                 {
+                    // Pokladny (#185 D141). Platnou pokladnu Převést založí
+                    // V pořádku; pokladnu, kterou zdroj vede v archivu,
+                    // založí a hned přesune do archivu (hodnota konektoru
+                    // s `createArchived`, D142). Řady pokladního dokladu
+                    // a prodejky vznikají s pokladnou — zakládá je docs.core
+                    // při jejím uložení, mapa řad je nenese (D143). Účet
+                    // v účetnictví jde odkazem přes mapu účtů jako
+                    // u bankovních účtů (D107).
+                    "id": "cashDesks",
+                    "name": "Cash desks", "name:cs": "Pokladny", "name:en": "Cash desks",
+                    "table": "economy_codebooks_cash_desks",
+                    "optional": true,
+                    "references": ["accounts"],
+                    "preview": {
+                        "kind": "table",
+                        "viewer": "economy.codebooks.cashDesks",
+                        "columns": [
+                            { "column": "code" },
+                            { "column": "name" },
+                            { "column": "currency" },
+                            // Účet v účetnictví přidává rozšíření modulu
+                            // účetnictví — bez něj sloupec v náhledu není.
+                            {
+                                "column": "accounting_account", "optional": true,
+                                "label": "Account in accounting", "label:cs": "Účet v účetnictví", "label:en": "Account in accounting"
+                            },
+                            { "column": "is_default" },
+                            { "origin": true }
+                        ]
+                    },
+                    "requiresModules": ["economy.codebooks"]
+                },
+                {
                     "id": "costCenters",
                     "name": "Cost centers", "name:cs": "Střediska", "name:en": "Cost centers",
                     "table": "economy_codebooks_cost_centers",
@@ -459,7 +501,9 @@
                     // číslování pokračuje; výchozí Shipardu = výchozí řada
                     // každého typu dokladu a řady zdroje zmapované na ně,
                     // vlastní řada jde založit navíc (D91). Řady vázané na
-                    // pokladnu přijdou s oblastí pokladen.
+                    // pokladnu vznikají s pokladnou (oblast Pokladny, D143):
+                    // tahle oblast je nepřevádí ani nedoplňuje — původ
+                    // nemají a plnič typy vázané na pokladnu vynechává.
                     "id": "numberSeries",
                     "name": "Number series", "name:cs": "Číselné řady", "name:en": "Number series",
                     "table": "docs_core_number_series",
@@ -533,11 +577,17 @@
                     // Jednotka řádku: vlastní jednotku zdroje posílá
                     // konektor položkou mapy jednotek (D139) — pokyn ji po
                     // vyhodnocení nese jako id.
+                    // Pokladna: faktura placená hotově ji nese odkazem do
+                    // mapy pokladen (D144), později i pokladní doklady
+                    // a prodejky (D145).
                     "references": [
                         "persons", "ownPerson", "items", "units", "accounts", "numberSeries",
-                        "vatRegistrations", "bankAccounts", "costCenters"
+                        "vatRegistrations", "bankAccounts", "cashDesks", "costCenters"
                     ],
                     "skipWhenNotConverted": ["numberSeries"],
+                    // Faktura hotově bez pokladny by se zaúčtovat nedala —
+                    // pokladna „nepřevádět“ je nález, ne prázdná hodnota.
+                    "requiredReferences": ["cashDesks"],
                     // `viewer` = kam vede výsledek záznamu založeného v cíli
                     // (agenda Doklady převodu).
                     "preview": { "kind": "records", "viewer": "docs.core.heads" },

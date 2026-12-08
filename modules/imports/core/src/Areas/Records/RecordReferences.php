@@ -21,6 +21,7 @@ use Shipard\Module\Imports\Core\Connector\ValueReference;
  * | záznam v cíli (schválené „zmapovat“, převedené „založit“) | id |
  * | položku „nepřevádět“ oblasti ze `skipWhenNotConverted` | záznam se nepřevádí |
  * | položku „nepřevádět“ volitelné oblasti (i celé oblasti, která se nepřevádí) | `null` |
+ * | položku „nepřevádět“ volitelné oblasti z `requiredReferences` (D144) | nevyřešený odkaz — záznam nevznikne |
  * | cokoli jiného (nerozhodnuto, nepřevedeno, mimo snímek, mimo mapu) | nevyřešený odkaz — záznam nevznikne |
  *
  * Nativní reference výměnného formátu (`"@klíč"`, `{"ref": "@klíč", …}`)
@@ -118,7 +119,9 @@ final class RecordReferences
                 $skipped ??= ['area' => $areaId, 'key' => $key, 'label' => (string) ($map['labels'][$key] ?? '')];
                 return null;
             }
-            if ($this->plan->area($areaId)?->optional === true) {
+            // Volitelná oblast: hodnota zůstane prázdná — pokud ji záznam
+            // nepotřebuje povinně (pokladna faktury hotově, D144).
+            if ($this->plan->area($areaId)?->optional === true && !in_array($areaId, $this->area->requiredReferences, true)) {
                 return null;
             }
         }

@@ -37,6 +37,10 @@ class RecordReferencesTest extends TestCase
             'N4' => [UnresolvedReference::NOT_CONVERTED, null],
         ], 'labels' => ['N4' => 'old — Zrušená řada']],
         'items' => ['table' => 'economy_items', 'area' => 'items', 'keys' => ['I1' => 44, 'I2' => 45], 'labels' => []],
+        'cashDesks' => ['table' => 'economy_codebooks_cash_desks', 'area' => 'cashDesks', 'keys' => [
+            'K1' => 55,
+            'S' => [UnresolvedReference::NOT_CONVERTED, null],
+        ], 'labels' => []],
     ];
 
     /** @var list<string> mapy, které se četly */
@@ -103,6 +107,21 @@ class RecordReferencesTest extends TestCase
         // Nerozhodnutá položka volitelné oblasti nálezem zůstává.
         $resolved = $this->references()->resolve(['dimensions' => ['costCenter' => self::ref('costCenters', 'U')]]);
         $this->assertSame([UnresolvedReference::UNDECIDED], array_column($resolved->unresolved, 'reason'));
+    }
+
+    public function testNotConvertedEntryOfARequiredOptionalAreaIsUnresolved(): void
+    {
+        // D144: Pokladny jsou volitelná oblast, faktura hotově ale pokladnu potřebuje
+        // (`requiredReferences` oblasti Doklady) — „nepřevádět“ je nález, ne prázdná hodnota.
+        $resolved = $this->references()->resolve(['payment' => ['method' => 'cash'], 'cashDesk' => self::ref('cashDesks', 'S')]);
+        $this->assertNull($resolved->skipped);
+        $this->assertSame(
+            [['cashDesk', UnresolvedReference::NOT_CONVERTED, 'cashDesks']],
+            array_map(static fn (UnresolvedReference $u): array => [$u->column, $u->reason, $u->area], $resolved->unresolved),
+        );
+
+        $resolved = $this->references()->resolve(['cashDesk' => self::ref('cashDesks', 'K1')]);
+        $this->assertSame([[], ['cashDesk' => 55]], [$resolved->unresolved, $resolved->payload]);
     }
 
     public function testNotConvertedEntryOfASkipAreaSkipsTheRecord(): void

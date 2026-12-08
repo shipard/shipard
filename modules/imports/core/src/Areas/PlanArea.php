@@ -85,6 +85,11 @@ final readonly class PlanArea
      *        `references` — odkaz do takové oblasti na položku „nepřevádět“
      *        (nebo oblast „nepřevádí se“) znamená, že se záznam nepřevádí,
      *        a není to nález (D114)
+     * @param list<string> $requiredReferences oblast `records`: podmnožina
+     *        `references` — odkaz do takové oblasti je **povinný**, i když je
+     *        oblast volitelná: položka „nepřevádět“ (nebo oblast „nepřevádí
+     *        se“) je nevyřešený odkaz, ne prázdná hodnota (pokladna faktury
+     *        placené hotově, D144)
      * @param string|null $treeColumn oblast se stromem (D123): sloupec
      *        tabulky oblasti s referencí na tutéž tabulku (nadřazený
      *        záznam). Jen v něm smí hodnota konektoru odkazovat do mapy
@@ -114,13 +119,15 @@ final readonly class PlanArea
         public array $skipWhenNotConverted = [],
         public ?string $treeColumn = null,
         public bool $sourceMode = true,
+        public array $requiredReferences = [],
     ) {
     }
 
     /**
      * Táž oblast s jiným seznamem odkazovaných oblastí — plán zdroje dat
      * vypouští oblasti, kterým chybí modul ({@see ConversionPlan::visibleFor()}).
-     * `skipWhenNotConverted` je podmnožina odkazovaných oblastí, zužuje se s nimi.
+     * `skipWhenNotConverted` a `requiredReferences` jsou podmnožiny
+     * odkazovaných oblastí, zužují se s nimi.
      *
      * @param list<string> $references
      */
@@ -147,6 +154,7 @@ final readonly class PlanArea
             skipWhenNotConverted: array_values(array_intersect($this->skipWhenNotConverted, $references)),
             treeColumn: $this->treeColumn,
             sourceMode: $this->sourceMode,
+            requiredReferences: array_values(array_intersect($this->requiredReferences, $references)),
         );
     }
 

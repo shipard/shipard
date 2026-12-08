@@ -58,6 +58,10 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
     protected const AREA_OWN_PERSON = 'ownPerson';
     protected const AREA_VAT_REGISTRATIONS = 'vatRegistrations';
 
+    /** Oblast Pokladny kroku Číselníky (#185 D141) — pokladny testu mají kód `<prefix>K1`… */
+    protected const AREA_CASH_DESKS = 'cashDesks';
+    protected const CASH_DESKS = 'economy_codebooks_cash_desks';
+
     /** Oblast kroku Osoby nad tabulkou osob vedle vlastní firmy (#185 D94). */
     protected const AREA_PERSONS = 'persons';
 
@@ -120,11 +124,12 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
         // Stejně vlastní firma a registrace DPH — jejich testy si je otevřou
         // přes openAreas() — a v kroku Účetní rozvrh Parametry osnovy
         // a Saldokonta (testy výchozích dat Shipardu), krok Osoby, krok Položky,
-        // krok Místa a Číselné řady kroku Příprava dokladů.
+        // krok Místa, Číselné řady kroku Příprava dokladů a Pokladny kroku
+        // Číselníky (konektor testu mapu pokladen nemá — má ji `WithCashDesks`).
         foreach ([
             self::AREA_PARAMETERS, self::AREA_OWN_PERSON, self::AREA_VAT_REGISTRATIONS, self::AREA_CHART_PARAMETERS, self::AREA_BALANCES,
             self::AREA_PERSONS, self::AREA_UNITS, self::AREA_ITEM_KINDS, self::AREA_ITEMS, self::AREA_PLACE_KINDS, self::AREA_PLACES,
-            self::AREA_NUMBER_SERIES,
+            self::AREA_NUMBER_SERIES, self::AREA_CASH_DESKS,
         ] as $area) {
             $areas->setMode($area, AreaMode::Manual, null);
             $areas->setLocked($area, true, null);
@@ -205,6 +210,8 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
             foreach ([self::COST_CENTERS, self::BANK_ACCOUNTS] as $table) {
                 $this->db->deleteWhere($table, '[code] LIKE %s', $this->prefix . '_');
             }
+            // Pokladny testu a řady, které s nimi vznikly (`cash-<prefix>K1`, bez původu).
+            $this->dropCashDesks();
             // Účty fixtury: syntetika + prefix (+ volitelný znak).
             $this->db->deleteWhere(self::ACCOUNTS, '[number] LIKE %s', '___' . $this->prefix . '%');
             // Fiskální roky fixtury (`R22<prefix>`) a jejich měsíce.
@@ -255,6 +262,29 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
         }
         ModuleClassLoader::register(new ModulePathResolver([dirname(__DIR__, 3) . '/modules']));
         parent::onTearDown();
+    }
+
+    private function dropCashDesks(): void
+    {
+        if (!isset($this->tables[self::CASH_DESKS])) {
+            return;
+        }
+        $desks = $this->db->fetchAll('SELECT [id] FROM %n WHERE [code] LIKE %s', self::CASH_DESKS, $this->prefix . '%');
+        $deskIds = array_map(static fn (array $row): int => (int) $row['id'], $desks);
+        if ($deskIds === []) {
+            return;
+        }
+        if (isset($this->tables[self::NUMBER_SERIES])) {
+            $series = $this->db->fetchAll('SELECT [id] FROM %n WHERE [cash_desk] IN %in', self::NUMBER_SERIES, $deskIds);
+            $seriesIds = array_map(static fn (array $row): int => (int) $row['id'], $series);
+            if ($seriesIds !== []) {
+                if (isset($this->tables['docs_core_number_counters'])) {
+                    $this->db->deleteWhere('docs_core_number_counters', '[number_series] IN %in', $seriesIds);
+                }
+                $this->db->deleteWhere(self::NUMBER_SERIES, '[id] IN %in', $seriesIds);
+            }
+        }
+        $this->db->deleteWhere(self::CASH_DESKS, '[id] IN %in', $deskIds);
     }
 
     // ── Zdroj a cíl ────────────────────────────────────────────────────────

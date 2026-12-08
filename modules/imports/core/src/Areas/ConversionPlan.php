@@ -123,6 +123,7 @@ final readonly class ConversionPlan
                 skipWhenNotConverted: self::references($area['skipWhenNotConverted'] ?? [], $areaId, 'skipWhenNotConverted'),
                 treeColumn: self::treeColumn($area['treeColumn'] ?? null, $areaId),
                 sourceMode: ($area['sourceMode'] ?? true) !== false,
+                requiredReferences: self::references($area['requiredReferences'] ?? [], $areaId, 'requiredReferences'),
             );
         }
         return new PlanStep(

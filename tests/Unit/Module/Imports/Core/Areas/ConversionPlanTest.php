@@ -752,6 +752,7 @@ class ConversionPlanTest extends TestCase
             self::step('documents', ['codebooks'], [self::records('documents', [
                 'references' => ['series', 'costCenters'],
                 'skipWhenNotConverted' => ['series'],
+                'requiredReferences' => ['costCenters'],
                 'preview' => ['kind' => 'records'],
                 'requiresModules' => ['docs.core'],
             ])]),
@@ -764,6 +765,7 @@ class ConversionPlanTest extends TestCase
         $this->assertSame('docs_core_heads', $area?->table);
         $this->assertSame(DocumentRecordFormat::FORMAT, $area?->format);
         $this->assertSame(['series'], $area?->skipWhenNotConverted);
+        $this->assertSame(['costCenters'], $area?->requiredReferences);
         $this->assertFalse($plan->area('series')?->isRecords());
 
         // Tabulka hlavičky nese původ záznamu; přirozený klíč oblast záznamů nepotřebuje.
@@ -782,10 +784,11 @@ class ConversionPlanTest extends TestCase
             ConversionPlanRules::violations($noLineage, $tables),
         );
 
-        // Bez modulu odkazované oblasti zmizí odkaz i z `skipWhenNotConverted`.
+        // Bez modulu odkazované oblasti zmizí odkaz i z `skipWhenNotConverted` a `requiredReferences`.
         $visible = $plan->visibleFor(['docs.core'])->area('documents');
         $this->assertSame(['series'], $visible?->references);
         $this->assertSame(['series'], $visible?->skipWhenNotConverted);
+        $this->assertSame([], $visible?->requiredReferences);
         $this->assertSame(DocumentRecordFormat::FORMAT, $visible?->format);
         $withoutSeries = ConversionPlan::fromArray(['steps' => [
             self::step('codebooks', [], [
@@ -854,6 +857,26 @@ class ConversionPlanTest extends TestCase
                 self::area('costCenters'),
                 self::records('documents', ['references' => ['costCenters'], 'skipWhenNotConverted' => ['series', 'costCenters', 'costCenters']]),
             ),
+        );
+        // `requiredReferences` (D144): podmnožina `references`, bez opakování a mimo `skipWhenNotConverted`.
+        $this->assertSame(
+            [
+                "Conversion plan: records area 'documents' names 'series' in requiredReferences, but not in references",
+                "Conversion plan: records area 'documents' names 'costCenters' in both skipWhenNotConverted and requiredReferences",
+                "Conversion plan: records area 'documents' names 'costCenters' in requiredReferences twice",
+            ],
+            $violationsOf(
+                self::area('costCenters'),
+                self::records('documents', [
+                    'references' => ['costCenters'],
+                    'skipWhenNotConverted' => ['costCenters'],
+                    'requiredReferences' => ['series', 'costCenters', 'costCenters'],
+                ]),
+            ),
+        );
+        $this->assertSame(
+            ["Conversion plan: area 'costCenters' has requiredReferences, but it is not a records area"],
+            $violationsOf(self::area('other', 'economy_codebooks_bank_accounts'), self::area('costCenters', extra: ['references' => ['other'], 'requiredReferences' => ['other']])),
         );
         // Jiná oblast `format` ani `skipWhenNotConverted` nemá.
         $this->assertSame(
@@ -1391,6 +1414,8 @@ class ConversionPlanTest extends TestCase
             ]],
             'codebooks' => ['requires' => ['chart'], 'areas' => [
                 'bankAccounts → economy_codebooks_bank_accounts',
+                // Pokladny za bankovními účty, volitelné (D141).
+                'cashDesks? → economy_codebooks_cash_desks',
                 'costCenters? → economy_codebooks_cost_centers',
             ]],
             // Osoby po účetním rozvrhu, souběžně s číselníky (D94).
@@ -1434,6 +1459,21 @@ class ConversionPlanTest extends TestCase
         $this->assertSame(['balances', [], false, []], [$balances?->standard, $balances?->ensure, $balances?->fromSource, $balances?->modeParameters]);
         $this->assertSame('Saldokonta', $balances?->name);
         $this->assertSame('Parametry osnovy', $plan->area('chartParameters')?->name);
+        // Pokladny (D141): volitelný číselník s účtem z mapy účtů, bez závislých tabulek
+        // a bez výchozích dat — řady pokladen vznikají s pokladnou (D143).
+        $cashDesks = $plan->area('cashDesks');
+        $this->assertSame(
+            ['codebooks', 'Pokladny', true, ['accounts'], [], null, true],
+            [
+                $plan->stepOf('cashDesks')?->id, $cashDesks?->name, $cashDesks?->optional, $cashDesks?->references,
+                $cashDesks?->children, $cashDesks?->standard, $cashDesks?->allowsSourceMode(),
+            ],
+        );
+        $this->assertSame(
+            ['code', 'name', 'currency', 'accounting_account', 'is_default', null],
+            array_map(static fn (PreviewColumn $c): ?string => $c->column, $cashDesks?->preview?->columns ?? []),
+        );
+        $this->assertSame('economy.codebooks.cashDesks', $cashDesks?->preview?->viewer);
         // Krok Položky (D105): Jednotky s mapou bez způsobu „ze zdroje“ (D137), Druhy
         // s výchozími daty i mapou, Položky s odkazy.
         $units = $plan->area('units');
@@ -1473,16 +1513,18 @@ class ConversionPlanTest extends TestCase
         $this->assertSame(DocumentRecordFormat::FORMAT, $documents?->format);
         $this->assertSame(
             // Vlastní firma je osoba mimo mapu osob (D94) — partner dokladu na ni smí odkázat také.
-            // Jednotky: jednotka řádku z mapy jednotek (D139).
-            ['persons', 'ownPerson', 'items', 'units', 'accounts', 'numberSeries', 'vatRegistrations', 'bankAccounts', 'costCenters'],
+            // Jednotky: jednotka řádku z mapy jednotek (D139). Pokladny: faktura hotově (D144).
+            ['persons', 'ownPerson', 'items', 'units', 'accounts', 'numberSeries', 'vatRegistrations', 'bankAccounts', 'cashDesks', 'costCenters'],
             $documents?->references,
         );
         $this->assertSame(['numberSeries'], $documents?->skipWhenNotConverted);
+        // Pokladna faktury hotově je povinná, i když jsou Pokladny volitelné (D144).
+        $this->assertSame(['cashDesks'], $documents?->requiredReferences);
         $this->assertSame([false, [], null, ['docs.core']], [$documents?->optional, $documents?->children, $documents?->decisions, $documents?->requiresModules]);
         $this->assertSame(['Doklady', 'Doklady'], [$documents?->name, $plan->step('documents')?->name]);
         foreach ($plan->areas() as $area) {
             if (!$area->isRecords()) {
-                $this->assertSame([null, []], [$area->format, $area->skipWhenNotConverted], $area->id);
+                $this->assertSame([null, [], []], [$area->format, $area->skipWhenNotConverted, $area->requiredReferences], $area->id);
             }
         }
         foreach ($plan->areas() as $area) {
@@ -1495,7 +1537,7 @@ class ConversionPlanTest extends TestCase
             [
                 'parameters' => 'parameters', 'fiscalYears' => 'table', 'ownPerson' => 'ownPerson',
                 'chartParameters' => 'parameters', 'accounts' => 'accounts', 'balances' => 'table',
-                'bankAccounts' => 'table', 'costCenters' => 'table', 'persons' => 'persons',
+                'bankAccounts' => 'table', 'cashDesks' => 'table', 'costCenters' => 'table', 'persons' => 'persons',
                 'units' => 'table', 'itemKinds' => 'table', 'items' => 'items',
                 'placeKinds' => 'table', 'places' => 'table',
                 'numberSeries' => 'table', 'vatRegistrations' => 'table',

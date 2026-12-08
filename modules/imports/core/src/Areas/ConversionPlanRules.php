@@ -34,10 +34,12 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
  *   (přirozený klíč nepotřebuje — páruje se podle původu) a formát pokynu
  *   z registru ({@see RecordFormats}); nemá závislé tabulky, `decisions`,
  *   plniče, parametry ani `modeParameters`, není volitelná a plní ji jen
- *   zdroj. `skipWhenNotConverted` je podmnožina `references`. Nad její
- *   tabulkou nesmí být jiná oblast — „zmizelé“ záznamy poznává podle původu
- *   druhu zdroje v celé tabulce. Jiná oblast `format` ani
- *   `skipWhenNotConverted` nemá,
+ *   zdroj. `skipWhenNotConverted` i `requiredReferences` (D144) jsou
+ *   podmnožiny `references` a oblast nesmí být v obou — odkaz na položku
+ *   „nepřevádět“ buď záznam vyřadí, nebo je nález. Nad její tabulkou nesmí
+ *   být jiná oblast — „zmizelé“ záznamy poznává podle původu druhu zdroje
+ *   v celé tabulce. Jiná oblast `format`, `skipWhenNotConverted` ani
+ *   `requiredReferences` nemá,
  * - výchozí data Shipardu (D84, D85): plnič v `standard` i `ensure` existuje
  *   ({@see StandardFills}), jeho modul je mezi `requiresModules` oblasti
  *   a oblast ho jmenuje nejvýš jednou; oblast `settings` plniče nemá,
@@ -169,6 +171,8 @@ final class ConversionPlanRules
                     array_push($violations, ...self::recordsViolations($area, $tables[(string) $area->table] ?? [], $formats));
                 } elseif ($area->format !== null || $area->skipWhenNotConverted !== []) {
                     $violations[] = "Conversion plan: area '{$area->id}' has format or skipWhenNotConverted, but it is not a records area";
+                } elseif ($area->requiredReferences !== []) {
+                    $violations[] = "Conversion plan: area '{$area->id}' has requiredReferences, but it is not a records area";
                 }
                 if ($area->treeColumn !== null && ($area->kind !== PlanArea::KIND_TABLE || !$area->allowsSourceMode())) {
                     $violations[] = "Conversion plan: area '{$area->id}' has treeColumn, but only a table area filled from the source may be a tree";
@@ -430,6 +434,20 @@ final class ConversionPlanRules
             $seen[$id] = true;
             if (!in_array($id, $area->references, true)) {
                 $violations[] = "Conversion plan: records area '{$area->id}' names '{$id}' in skipWhenNotConverted, but not in references";
+            }
+        }
+        $required = [];
+        foreach ($area->requiredReferences as $id) {
+            if (isset($required[$id])) {
+                $violations[] = "Conversion plan: records area '{$area->id}' names '{$id}' in requiredReferences twice";
+                continue;
+            }
+            $required[$id] = true;
+            if (!in_array($id, $area->references, true)) {
+                $violations[] = "Conversion plan: records area '{$area->id}' names '{$id}' in requiredReferences, but not in references";
+            }
+            if (isset($seen[$id])) {
+                $violations[] = "Conversion plan: records area '{$area->id}' names '{$id}' in both skipWhenNotConverted and requiredReferences";
             }
         }
         foreach ($sameTable as $other) {

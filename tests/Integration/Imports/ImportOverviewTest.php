@@ -279,7 +279,7 @@ class ImportOverviewTest extends ImportMapsTestCase
         // Seznam: oblasti v pořadí plánu, se způsobem, stavem a počty.
         $viewer = $this->areasViewer();
         $rows = array_map($viewer->renderRow(...), $viewer->selectRows(null, [], 0));
-        $this->assertSame(['Parametry zdroje dat', 'Fiskální roky', 'Vlastní firma', 'Parametry osnovy', 'Účty', 'Saldokonta', 'Bankovní účty', 'Střediska', 'Osoby', 'Jednotky', 'Druhy položek', 'Položky', 'Druhy míst', 'Místa', 'Číselné řady', 'Registrace DPH', 'Doklady'], array_column($rows, 't1'));
+        $this->assertSame(['Parametry zdroje dat', 'Fiskální roky', 'Vlastní firma', 'Parametry osnovy', 'Účty', 'Saldokonta', 'Bankovní účty', 'Pokladny', 'Střediska', 'Osoby', 'Jednotky', 'Druhy položek', 'Položky', 'Druhy míst', 'Místa', 'Číselné řady', 'Registrace DPH', 'Doklady'], array_column($rows, 't1'));
         $this->assertSame(['Účetní rozvrh', 'Ze zdroje', 'K rozhodnutí'], array_column($rows[4]['t2'], 'text'));
         $this->assertSame('K rozhodnutí: 6 • k zápisu: 0 • nálezy: 0', $rows[4]['t3']);
         $this->assertSame(['done', 'done', 'done', 'done', 'edit', 'done', 'concept'], array_column(array_slice($rows, 0, 7), 'stateStyle'));

@@ -19,6 +19,7 @@ use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Connector\RecordFilter;
 use Shipard\Module\Test\ImportConnector\TestSystemConnector;
+use Shipard\Module\Test\ImportConnector\WithCashDesks;
 use Shipard\Module\Test\ImportConnector\WithoutMaps;
 
 /**
@@ -598,5 +599,116 @@ class RecordConverterTest extends RecordsTestCase
         );
         // R1: položka I1 ve vlastní jednotce; R6: položka I2 v jednotce zmapované na výchozí.
         $this->assertSame([(int) $own['id'], (int) $default['id']], [$unitOf('R1'), $unitOf('R6')]);
+    }
+
+    // ── Faktura hotově ──────────────────────────────────────────────────────
+
+    /**
+     * D144: faktura zaplacená hotově nese pokladnu odkazem do mapy pokladen —
+     * po vyhodnocení id pokladny, doklad se zaúčtuje na účet pokladny a do
+     * saldokonta nejde. Pokladna v archivu (import historie) projde také.
+     */
+    public function testCashInvoiceTakesItsDeskFromTheMapOfDesks(): void
+    {
+        $this->useCashDesks();
+        $this->prepareDocuments();
+        $desk = fn (string $code): int => (int) $this->row(self::CASH_DESKS, 'code', $this->prefix . $code)['id'];
+        $this->assertSame([40, 70], [(int) $this->row(self::CASH_DESKS, 'id', (string) $desk('K1'))['docState'], (int) $this->row(self::CASH_DESKS, 'id', (string) $desk('K2'))['docState']]);
+
+        $result = $this->runRecords();
+        $this->assertNull($result->refused);
+        $states = $this->states();
+        foreach (['R1', 'R6', 'R7'] as $key) {
+            $this->assertSame('converted', $states[$key], $key . ': ' . implode(' | ', self::entriesOf($this->results()[$key])));
+            $this->assertNull($this->results()[$key]['findings'], $key);
+        }
+
+        $heads = $this->heads();
+        $cashAccount = (int) $this->row(self::ACCOUNTS, 'number', $this->account(WithCashDesks::CASH_ACCOUNT))['id'];
+        // Hlavička: hotově (způsob úhrady 0) s pokladnou z mapy — R1 s pokladnou v archivu.
+        $this->assertSame(
+            ['R1' => [$desk('K2'), 0], 'R6' => [$desk('K1'), 0], 'R7' => [$desk('K1'), 0]],
+            array_map(
+                static fn (array $head): array => [(int) $head['cash_desk'], (int) $head['payment_method']],
+                array_intersect_key($heads, ['R1' => 1, 'R6' => 1, 'R7' => 1]),
+            ),
+        );
+        // Účetní doklad pokladnu nenese.
+        $this->assertNull($heads['R2']['cash_desk']);
+        foreach (['R1', 'R6', 'R7'] as $key) {
+            $id = (int) $heads[$key]['id'];
+            $this->assertSame(1, (int) $heads[$key]['accounting_state'], $key);
+            $accounts = array_map(static fn (array $row): int => (int) $row['account'], $this->journal($id));
+            // Protiúčet je účet pokladny — pohledávka ani závazek nevzniká.
+            $this->assertContains($cashAccount, $accounts, $key);
+            foreach ($this->journal($id) as $row) {
+                $this->assertDoesNotMatchRegularExpression('/^(311|321)/', (string) $row['account_number'], $key);
+            }
+            $this->assertSame(0, (int) $this->db->fetchSingle('SELECT COUNT(*) FROM [economy_accbal_ledger] WHERE [doc_head] = %i', $id), $key);
+        }
+    }
+
+    /**
+     * D144: Pokladny jsou volitelná oblast, faktura hotově ale pokladnu
+     * potřebuje — pokladna „nepřevádět“ i nerozhodnutá je nevyřešený odkaz
+     * a doklad nevznikne (bez pokladny by se nedal zaúčtovat).
+     */
+    public function testCashInvoiceOfADeskThatIsNotConvertedIsAFinding(): void
+    {
+        $this->useCashDesks();
+        $this->prepareDocuments();
+        $only = new RecordFilter(keys: [$this->prefix . 'R6']);
+        $entry = fn (): array => $this->entries(self::AREA_CASH_DESKS)['K1'];
+
+        // Pokladna se nepřevádí: Převést ji archivuje, odkaz faktury je nález.
+        $this->decideEntry(self::AREA_CASH_DESKS, $entry(), 'skip');
+        $this->convertClean(self::AREA_CASH_DESKS);
+        $result = $this->runRecords(filter: $only);
+        $this->assertNull($result->refused);
+        $this->assertSame(['R6' => 'unresolved'], $this->states());
+        $this->assertSame(
+            ['records.unresolved: ' . $this->prefix . 'K1 se podle mapy Pokladny nepřevádí'],
+            self::entriesOf($this->results()['R6']),
+        );
+        $this->assertSame('cashDesk', json_decode((string) $this->results()['R6']['findings'], true)[0]['path']);
+        $this->assertSame([], $this->heads());
+
+        // Pokladna čeká na rozhodnutí.
+        $this->decideEntry(self::AREA_CASH_DESKS, $entry(), null);
+        $this->runRecords(filter: $only);
+        $this->assertSame(['R6' => 'unresolved'], $this->states());
+        $this->assertSame(
+            ['records.unresolved: ' . $this->prefix . 'K1 je v mapě Pokladny k rozhodnutí'],
+            self::entriesOf($this->results()['R6']),
+        );
+        $this->assertSame([], $this->heads());
+
+        // Rozhodnutí v mapě pokladen nález vyřeší: pokladna zpět „založit“ → Převést ji obnoví.
+        $this->decideEntry(self::AREA_CASH_DESKS, $entry(), 'create');
+        $this->convertClean(self::AREA_CASH_DESKS);
+        $result = $this->runRecords(filter: $only);
+        $this->assertSame([1, 0], [$result->created, $result->withFindings]);
+        $this->assertSame(['R6' => 'converted'], $this->states());
+        $this->assertSame(
+            (int) $this->row(self::CASH_DESKS, 'code', $this->prefix . 'K1')['id'],
+            (int) $this->heads()['R6']['cash_desk'],
+        );
+    }
+
+    /** Celá oblast Pokladny „nepřevádí se“: faktura hotově je nález, faktura převodem projde. */
+    public function testSkippedCashDesksAreAFindingOfTheCashInvoiceOnly(): void
+    {
+        $this->useCashDesks();
+        $this->cashDesksMode = AreaMode::Skip;
+        $this->prepareDocuments();
+        $this->assertNull($this->row(self::CASH_DESKS, 'code', $this->prefix . 'K1'));
+
+        $result = $this->runRecords(filter: new RecordFilter(keys: [$this->prefix . 'R6', $this->prefix . 'R2']));
+        $this->assertNull($result->refused);
+        $this->assertSame(['R2' => 'converted', 'R6' => 'unresolved'], $this->states());
+        $this->assertSame(
+            ['records.unresolved: ' . $this->prefix . 'K1 se podle mapy Pokladny nepřevádí'],
+            self::entriesOf($this->results()['R6']),
+        );
     }
 }
