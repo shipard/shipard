@@ -155,7 +155,7 @@ class ImportConnectorsTest extends TestCase
             {
                 return [
                     new MapDefinition('costCenters', 'Cost centers', 'economy_codebooks_cost_centers'),
-                    new MapDefinition('cashDesks', 'Cash desks', 'economy_codebooks_cash_desks'),
+                    new MapDefinition('workOrderKinds', 'Work order kinds', 'economy_work_orders_kinds'),
                 ];
             }
 
@@ -167,12 +167,12 @@ class ImportConnectorsTest extends TestCase
 
         $violations = MapDefinitionRules::violations('testSystem', $connector, [
             'economy_codebooks_cost_centers' => $this->table('economy/codebooks', 'economy_codebooks_cost_centers'),
-            'economy_codebooks_cash_desks' => $this->table('economy/codebooks', 'economy_codebooks_cash_desks'),
-        ], self::plan(['costCenters' => 'economy_codebooks_cost_centers', 'cashDesks' => 'economy_codebooks_cash_desks']));
+            'economy_work_orders_kinds' => $this->table('economy/workOrders', 'economy_work_orders_kinds'),
+        ], self::plan(['costCenters' => 'economy_codebooks_cost_centers', 'workOrderKinds' => 'economy_work_orders_kinds']));
 
         $this->assertCount(1, $violations);
         $this->assertStringContainsString(
-            "target table 'economy_codebooks_cash_desks' of map 'cashDesks' has no record lineage",
+            "target table 'economy_work_orders_kinds' of map 'workOrderKinds' has no record lineage",
             $violations[0],
         );
     }
@@ -330,7 +330,7 @@ class ImportConnectorsTest extends TestCase
 
             public function maps(): array
             {
-                return [new MapDefinition('cashDesks', 'Cash desks', 'economy_codebooks_cash_desks')];
+                return [new MapDefinition('workOrderKinds', 'Work order kinds', 'economy_work_orders_kinds')];
             }
 
             public function sourceValues(string $mapId, RawSnapshotReader $raw, ImportPeriod $period): iterable
@@ -340,12 +340,12 @@ class ImportConnectorsTest extends TestCase
         };
 
         $violations = MapDefinitionRules::violations('testSystem', $connector, [
-            'economy_codebooks_cash_desks' => $this->table('economy/codebooks', 'economy_codebooks_cash_desks'),
+            'economy_work_orders_kinds' => $this->table('economy/workOrders', 'economy_work_orders_kinds'),
         ], self::plan([]));
 
         $this->assertCount(1, $violations);
         $this->assertStringContainsString(
-            "target table 'economy_codebooks_cash_desks' of map 'cashDesks' has no record lineage",
+            "target table 'economy_work_orders_kinds' of map 'workOrderKinds' has no record lineage",
             $violations[0],
         );
     }

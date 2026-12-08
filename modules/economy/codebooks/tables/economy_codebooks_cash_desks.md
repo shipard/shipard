@@ -35,6 +35,19 @@ dokladu — viz `modules/docs/core/tables/docs_core_number_series.md`.
 | `sort_order` | smallint default 0 | Pořadí pro řazení ve výpisu |
 | `accounting_account` | int NULL → `economy_accounting_accounts` | **Extension z `economy.accounting`** — analytický účet pokladny (211xxx), protiúčet hotovostních operací pro účtovací engine. Bez modulu sloupec ani pole ve formuláři neexistují. Lookup omezený na analytiky `211`, `CashDeskDocument` tvrdě validuje. |
 
+### Skupina `lineage` (původ záznamu)
+
+| Sloupec | Typ | Popis |
+|---|---|---|
+| `source_kind` | enumString(40), NULL | Odkud pokladna pochází (`import.<druh zdroje>`); NULL = založená člověkem |
+| `source_ref` | varchar(60), NULL | Klíč pokladny ve zdroji |
+
+Kontrakt dvojice je v [table-definitions.md](../../../../docs/table-definitions.md)
+§ 9 → Původ záznamu. Pokladnu s původem založil převod z jiného systému
+(oblast Pokladny, #185 D141) — i pokladnu, kterou zdroj vede v archivu:
+Převést ji založí V pořádku (dostane číselné řady) a hned přesune do
+archivu.
+
 ### Systémové (bez skupiny)
 
 | Sloupec | Typ | Popis |
@@ -45,6 +58,8 @@ dokladu — viz `modules/docs/core/tables/docs_core_number_series.md`.
 ## Indexy
 
 - `unq_code` UNIQUE na `code`
+- `idx_source` na `source_kind`, `source_ref` — párování řádku s položkou
+  mapy převodu
 - `idx_sort_order` na `sort_order ASC, name ASC` — výchozí řazení
   ve výpisu (uživatelské pořadí, abecedně podle názvu)
 - `idx_doc_state` na `docStateMain ASC, sort_order ASC` — viewer řadí

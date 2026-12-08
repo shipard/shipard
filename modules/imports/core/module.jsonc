@@ -214,6 +214,7 @@
         { "table": "economy_codebooks_fiscal_years",  "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
         { "table": "economy_codebooks_cost_centers",  "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
         { "table": "economy_codebooks_bank_accounts", "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
+        { "table": "economy_codebooks_cash_desks",    "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
         { "table": "economy_codebooks_vat_registrations", "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
         { "table": "economy_accounting_accounts",     "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
         { "table": "base_persons_persons",            "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },

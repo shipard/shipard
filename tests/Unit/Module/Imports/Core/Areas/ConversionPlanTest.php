@@ -510,16 +510,16 @@ class ConversionPlanTest extends TestCase
             self::area('costCenters', 'economy_codebooks_cost_centers'),
             self::area('unknown', 'economy_codebooks_nothing'),
             // Tabulka s přirozeným klíčem bez původu záznamu.
-            self::area('cashDesks', 'economy_codebooks_cash_desks'),
+            self::area('workOrderKinds', 'economy_work_orders_kinds'),
             // Tabulka bez přirozeného klíče.
             self::area('sources', 'imports_core_snapshots'),
         ])]]);
 
-        $this->assertNotNull($tables['economy_codebooks_cash_desks']->exchangeKey);
+        $this->assertNotNull($tables['economy_work_orders_kinds']->exchangeKey);
         $this->assertNull($tables['imports_core_snapshots']->exchangeKey);
         $this->assertSame([
             "Conversion plan: area 'unknown' targets unknown table 'economy_codebooks_nothing'",
-            "Conversion plan: target table 'economy_codebooks_cash_desks' of area 'cashDesks' has no record lineage (source_kind + source_ref)",
+            "Conversion plan: target table 'economy_work_orders_kinds' of area 'workOrderKinds' has no record lineage (source_kind + source_ref)",
             "Conversion plan: target table 'imports_core_snapshots' of area 'sources' has no exchangeKey",
         ], ConversionPlanRules::violations($plan, $tables));
     }
@@ -610,7 +610,7 @@ class ConversionPlanTest extends TestCase
                 // Sloupec bez reference a sloupec, který tabulka nemá.
                 ['table' => 'economy_codebooks_fiscal_months', 'foreignKey' => 'date_begin'],
                 // Tabulka bez původu záznamu.
-                ['table' => 'economy_codebooks_cash_desks', 'foreignKey' => 'account'],
+                ['table' => 'economy_work_orders_kinds', 'foreignKey' => 'account'],
             ]]),
         ])]]);
 
@@ -619,8 +619,8 @@ class ConversionPlanTest extends TestCase
             "Conversion plan: area 'fiscalYears' names unknown child table 'economy_codebooks_nothing'",
             "Conversion plan: column 'fiscal_year' of child table 'economy_codebooks_fiscal_months' does not reference 'economy_codebooks_cost_centers', the table of area 'costCenters'",
             "Conversion plan: column 'date_begin' of child table 'economy_codebooks_fiscal_months' does not reference 'economy_accounting_accounts', the table of area 'accounts'",
-            "Conversion plan: child table 'economy_codebooks_cash_desks' of area 'accounts' has no record lineage (source_kind + source_ref)",
-            "Conversion plan: child table 'economy_codebooks_cash_desks' of area 'accounts' has no column 'account'",
+            "Conversion plan: child table 'economy_work_orders_kinds' of area 'accounts' has no record lineage (source_kind + source_ref)",
+            "Conversion plan: child table 'economy_work_orders_kinds' of area 'accounts' has no column 'account'",
         ], ConversionPlanRules::violations($plan, $tables));
 
         // Document třídu jde hlídat jen tam, kde jsou registrace po ruce.
@@ -1137,11 +1137,11 @@ class ConversionPlanTest extends TestCase
         $tables = self::tables();
         $area = static fn (array $extra): ConversionPlan => ConversionPlan::fromArray(['steps' => [self::step('chart', [], [
             // Tabulka s přirozeným klíčem bez původu záznamu.
-            self::area('cashDesks', 'economy_codebooks_cash_desks', $extra),
+            self::area('workOrderKinds', 'economy_work_orders_kinds', $extra),
         ])]]);
 
         $this->assertSame(
-            ["Conversion plan: target table 'economy_codebooks_cash_desks' of area 'cashDesks' has no record lineage (source_kind + source_ref)"],
+            ["Conversion plan: target table 'economy_work_orders_kinds' of area 'workOrderKinds' has no record lineage (source_kind + source_ref)"],
             ConversionPlanRules::violations($area([]), $tables),
         );
         $this->assertSame([], ConversionPlanRules::violations($area(['fromSource' => false]), $tables));
@@ -1260,8 +1260,8 @@ class ConversionPlanTest extends TestCase
         );
         // Původ jen u tabulky, která ho nese.
         $this->assertSame(
-            ["Conversion plan: preview of the area 'area' has an origin column, but the table 'economy_codebooks_cash_desks' has no record lineage"],
-            ConversionPlanRules::violations($plan('economy_codebooks_cash_desks', [['column' => 'name'], ['origin' => true]]), self::tables()),
+            ["Conversion plan: preview of the area 'area' has an origin column, but the table 'economy_work_orders_kinds' has no record lineage"],
+            ConversionPlanRules::violations($plan('economy_work_orders_kinds', [['column' => 'name'], ['origin' => true]]), self::tables()),
         );
     }
 
