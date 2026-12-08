@@ -1,6 +1,6 @@
 # Task: Převod — „Začít znovu“ jako Přestavět z rozhodnutí a nová akce Začít od začátku (#196 D146–D150)
 
-**Stav:** hotovo — 2026-12-08 (commity kroků 1–4; rozhodnutí D146–D150 potvrzená 2026-12-08, #196)
+**Stav:** hotovo — 2026-12-08 (commity kroků 1–4; rozhodnutí D146–D150 potvrzená 2026-12-08, #196); ověřeno na dev serveru (kap. Výsledek ověření)
 
 **Issue:** #196 (D146–D150), #185 (D41, D67, D72, D73, D84, D88), #195 (důvod pořadí)
 
@@ -379,3 +379,38 @@ Commit a push dělá člověk.
   najít přestavbu i Začít od začátku — uživatelé budou hledat starý název.
 - Testy nikdy nad sdíleným zdrojem dat s reálnými daty; reset jen přes
   švy (`createReset()`), jako dnes `RestartJobTest`.
+
+## Výsledek ověření (2026-12-08)
+
+Ověřeno na dev serveru na zdroji dat v režimu převodu (reálná kopie,
+převod ze starého Shipardu — tentýž zdroj, na kterém vznikl #195):
+ruční proklikání správcem a kontrola dat čtením.
+
+- **Upgrade:** `imports_core_jobs.kind` rozšířený na 12 znaků, dřívější
+  úloha `restart` převedená na `rebuild` a v tabu Úlohy pojmenovaná
+  Přestavba z rozhodnutí.
+- **Bez změny dat:** stránka Převod dat i detail zdroje nabízejí
+  Přestavět z rozhodnutí a Začít od začátku, „Začít znovu“ nikde;
+  dialog přestavby začíná tím, co zůstane (počet rozhodnutí v mapách
+  a oblastí Hotovo); dialog Začít od začátku ukazuje, co se zahodí,
+  bez věty o AI (návrhy AI zdroj neměl) a bez zaškrtnutí akci odmítne;
+  text položky stavového řádku Převod dat zmiňuje obě akce.
+- **Začít od začátku z aplikace:** úloha `startOver` doběhla `done`
+  (fáze `discard` → `reset` → `upgrade`, necelých 20 s), stavový řádek
+  ukazoval průběh. Souhrn: zahozeno 13 map se 4 472 položkami (0 návrhů
+  AI), vráceno 20 oblastí, smazán první rok, 5 parametrů Nastavení,
+  80 tabulek. Zůstal snímek (nic se nestahovalo), párování zdroje
+  v `main.json`, historie úloh a systémový klíč upgradu v Nastavení.
+- **Pokračování:** „Další krok“ = Úvodní nastavení, všechny oblasti
+  nerozhodnuté bez Hotovo. Po Úvodním nastavení vznikly mapy znovu
+  s výchozí politikou konektoru (oblast, která se dřív nepřeváděla, má
+  zase `block` místo `skip`) a návrhy nad prázdným cílem — žádný
+  „stejný kód“. Účet, na kterém se ukázal #195, má návrh „založit v
+  cíli“.
+- **Nápověda:** oba články nesou klíčové slovo „začít znovu“, v úvodu
+  říkají, čím se liší, a odkazují na sebe; odkaz na starý článek nikde
+  nezůstal, `help-index.py --check` projde.
+
+#195 tím vyřešený není — Začít od začátku jen vyčistilo stav zdroje;
+schválené „zmapovat“ na cíl, který zmizí, dál projde plánem oblasti
+i zámkem Hotovo.
