@@ -1,6 +1,6 @@
 # Task: Převod — oblast Pokladny, záznam založený v archivu, faktura hotově s pokladnou (#185 D141–D144)
 
-**Stav:** hotovo — 2026-12-08 (#185 D141–D144); odchylky v kap. Výsledek implementace; zbývá konektor v privátním `shipard_old_import:tasks/connector-cash-desks.md` a ověření na dev serveru s ním
+**Stav:** hotovo — 2026-12-08 (#185 D141–D144); odchylky v kap. Výsledek implementace; ověřeno s konektorem (`shipard_old_import:tasks/connector-cash-desks.md`) a převodem pokladen na dev serveru (kap. Výsledek ověření); převod faktur hotově v datech čeká na Převést dokladů
 
 **Issue:** #185 (D70, D72, D89, D102–D107, D110, D111, D113–D115, D120, D141–D145; komentář „Pokladny — rozhodnutí D141–D145“), #59 (pokladny, řady vázané na pokladnu)
 
@@ -287,3 +287,26 @@ pokladny (platná výchozí, v archivu, nepoužitá) s účtem odkazem do mapy
 **Neověřeno:** proklik stránky Převod dat a detailu položky mapy
 v prohlížeči; chování nad skutečným konektorem (čeká na
 `connector-cash-desks.md`).
+
+## Výsledek ověření (2026-12-08)
+
+- **Kód:** čtyři commity proti zadání; odchylky výše (`requiredReferences`,
+  nepovedený přesun do archivu vrací oblast, koš → archiv, odkaz na
+  položku drženou v archivu) jsou věcně správné — bez `requiredReferences`
+  by faktura hotově s pokladnou „nepřevádět“ vznikla bez pokladny.
+- **Testy:** unit `AreaDiffTest`, `ConversionPlanTest`,
+  `SourceArchiveRulesTest`, `SourceValueTest`, `RecordReferencesTest`,
+  `RecordLineageContractTest`, `ImportConnectorsTest` (121 testů)
+  a integrační `CashDesksAreaTest` (8 testů, volný zdroj dat) procházejí;
+  volné zdroje dat testů po běhu nemají pokladnu s původem ani řadu bez
+  pokladny.
+- **Převod nad snímkem se třemi pokladnami** (obnova map a Převést dělal
+  člověk, kontrola čtením): oblast Pokladny ve způsobu „ze zdroje“
+  (návrh konektoru), Hotovo, bez nálezů. Dvě platné pokladny V pořádku,
+  pokladna v archivu V archívu; všechny s původem, účtem v řadě 211
+  přes mapu účtů, výchozí je jedna. Každá má řadu pokladního dokladu
+  i prodejky (`<typ>-<kód>`, kód v čísle = kód pokladny, vzorec
+  `%D%C%y%5`); řady archivní pokladny jsou aktivní (U4).
+- **Neověřeno v datech:** převod faktur hotově (D144) — oblast Doklady
+  v ověřovaném zdroji dat zatím není rozhodnutá; pokrývají ho integrační
+  testy a čtení konektoru nad snímky (privátní task).
