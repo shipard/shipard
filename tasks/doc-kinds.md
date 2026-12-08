@@ -1,6 +1,6 @@
 # Task: Druh dokladu — číselník, výchozí druh řady, pole na hlavičce, výměnný formát (#197 etapa 1)
 
-**Stav:** naplánováno — #197 etapa 1 (D7, upřesnění U1–U6)
+**Stav:** hotovo — #197 etapa 1 (D7, upřesnění U1–U6), 2026-12-08
 
 **Issue:** #197 (D7, upřesnění U1–U6), #166 (D17 kód jako přirozený klíč, D40–D50 výchozí hodnoty pokynu), #185 (D70 původ záznamu; převod druhů je #197 D11 v etapě 3)
 
@@ -210,6 +210,32 @@ Commit: `feat(exchange): druh dokladu ve výměnném formátu a datových sadác
 
 Commit: `docs(docs): druh dokladu (#197 D7)`
 
+## Poznámky z implementace (2026-12-08)
+
+- **Návrh z pošty a druh** (rozhodnuto 2026-12-08): doklad navržený
+  z pošty nebo ISDOC dostane druh **z řady** stejným pravidlem jako pokyn
+  bez pole `kind`. Hotový doklad interpretace klíč `kind` nepřidává
+  (uvedený nechá) — jediná výjimka z úplnosti hotového dokladu (#166 D52);
+  pokyn nad ním u řady s výchozím druhem vrací v `_resolve.defaults` právě
+  `kind`.
+- **Detail dokladu** ukazuje druh **štítkem v hlavičce** (vedle štítku
+  stavu), ne řádkem v Přehledu — bez změny frontendu a Přehled neopakuje
+  hlavičku (#140 D26). Seznam dokladů nese týž štítek v řádku.
+- **Řada pokynu:** výchozí druh potřebuje znát řadu dřív, než ji applier
+  vybere při uložení — `PayloadContext::instructionNumberSeries()`
+  (reference `numberSeries`, řada pokladny, výchozí řada typu); applier
+  na tytéž metody deleguje.
+- **Výchozí hodnota bez druhu klíč nepřidává** — `_resolve.defaults`
+  nenese `kind` u řady bez výchozího druhu a doklad zůstává bez druhu.
+- **Druh v koši:** číselník mazání použitého druhu nehlídá; doklad se
+  smazaným druhem odmítne až validace dokladu (`invalid_state`). Nápověda
+  radí archiv.
+- **Ověřeno:** pokyn bez `kind`, s `null` a s druhem jiného typu a round
+  trip `dataset-dump` → `dataset-seed` na zdrojích dat třídy `free`
+  (druhy i druh na dokladech zachované, režim řady se nepřenáší — U6).
+  Body 1–4 ručního ověření (formuláře v prohlížeči) pokrývají jen unit
+  testy formulářů — proklik zbývá.
+
 ## Mimo rozsah
 
 - pravidla účtování a podmínka Druh dokladu (#197 etapa 2), převod druhů
@@ -222,27 +248,27 @@ Commit: `docs(docs): druh dokladu (#197 D7)`
 
 ## Hotovo když
 
-- [ ] `ds-upgrade` založí tabulku a sloupce; existující řady mají `choose`
+- [x] `ds-upgrade` založí tabulku a sloupce; existující řady mají `choose`
       bez výchozího druhu, existující doklady jsou beze změny
-- [ ] Nastavení → Účetnictví → Druhy dokladů: založení, kód z názvu,
+- [x] Nastavení → Účetnictví → Druhy dokladů: založení, kód z názvu,
       archiv, změna typu použitého druhu odmítnutá
-- [ ] řada: tři režimy, `fixed` bez druhu a druh jiného typu odmítnuté,
+- [x] řada: tři režimy, `fixed` bez druhu a druh jiného typu odmítnuté,
       `none` druh vynuluje
-- [ ] formulář dokladu: viditelnost podle U1, výchozí druh z řady, pevný
+- [x] formulář dokladu: viditelnost podle U1, výchozí druh z řady, pevný
       druh jen ke čtení, opravný doklad přebírá druh původního
-- [ ] validace dokladu: druh jiného typu a smazaný druh odmítnuté,
+- [x] validace dokladu: druh jiného typu a smazaný druh odmítnuté,
       archivovaný projde
-- [ ] pokyn: `kind` reference; chybějící klíč = druh z řady
+- [x] pokyn: `kind` reference; chybějící klíč = druh z řady
       a `_resolve.defaults`; `null` = bez druhu; nenalezený =
       `reference_not_found`; jiný typ = 422 s cestou `kind`; návrh druh
       nedopočítává; papírová projekce `kind` nemá
-- [ ] export píše `kind` u každého dokladu, datová sada nese
+- [x] export píše `kind` u každého dokladu, datová sada nese
       `doc_kinds.jsonc` a round trip projde
-- [ ] testy: unit (dokument druhu a generátor kódu, řada, `DocHeadDefaults`,
+- [x] testy: unit (dokument druhu a generátor kódu, řada, `DocHeadDefaults`,
       validace dokladu, formulář dokladu i řady), integrační (pokyn, export,
       datová sada), `RecordLineageContractTest`; úzké filtry, celá sada
       na konci
-- [ ] dokumentace a nápověda podle kroku 4, `Stav:` a index
+- [x] dokumentace a nápověda podle kroku 4, `Stav:` a index
 
 ## Ověření (ručně, zdroj dat `free`)
 

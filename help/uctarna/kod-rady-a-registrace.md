@@ -2,7 +2,7 @@
 title: Kód číselné řady a registrace DPH
 summary: Co je kód řady dokladů a kód registrace DPH, kde ho najdeš, kdy ho měnit a proč se neplete s kódem v čísle dokladu.
 keywords: [kód řady, kód číselné řady, kód registrace, kód registrace DPH, číselné řady dokladů, registrace DPH, kód v čísle dokladu, jedinečný kód, kód už má řada, kód už má registrace, duplicitní kód, změnit kód řady, přejmenovat řadu, invno, cash, datová sada, import]
-related: [faktury-vydane/odesilatel-faktur.md, prvni-nastaveni.md, zakazky/nastaveni-zakazek.md]
+related: [faktury-vydane/odesilatel-faktur.md, prvni-nastaveni.md, zakazky/nastaveni-zakazek.md, uctarna/druhy-dokladu.md]
 ---
 
 # Kód číselné řady a registrace DPH

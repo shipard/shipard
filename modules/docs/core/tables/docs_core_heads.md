@@ -15,6 +15,7 @@ nastavuje se v `DocDocument::beforeSave` a má příznak `system: true`.
 |---|---|---|
 | `doc_type` | enumString(20), system | Typ dokladu, denormalizovaný z řady |
 | `number_series` | int → `docs_core_number_series` | Řada, ze které pochází číslo |
+| `doc_kind` | int, nullable → `docs_core_kinds` | Druh dokladu (#197 D7) — třídění uvnitř typu. Výchozí hodnotu dává `DocHeadDefaults` (opravný doklad druh původního dokladu, jinak výchozí druh řady); `DocDocument::validateDocKind()` odmítne neexistující druh, druh v koši a druh jiného typu dokladu, archivovaný projde. Režim řady validace nevynucuje. `docs/docs-mvp.md` § 5.9 |
 | `cash_dir` | enumInt → `docs.core.cashDirections`, default 0 | Směr pokladního dokladu: 0 nepoužito (faktury, cmnbkp), 1 příjem, 2 výdej. Typ s `trade_dir_column: cash_dir` z něj odvozuje směr obchodu (`DocDocument::resolveTradeDir`: 1 → my dodavatel, 2 → my odběratel); ostatní typy musí mít 0. |
 | `sequence_number` | int, nullable, system | Pořadové číslo v řadě, NULL pro Koncept |
 | `doc_number` | varchar(40), system | Resolvované číslo dokladu (`126A0001`) nebo placeholder `!{id_padded}` u Konceptu |

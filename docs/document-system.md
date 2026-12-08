@@ -805,6 +805,7 @@ a prázdný text.
 | `issue_date` | dnes (import ho nedoplňuje) |
 | `vat_registration` | první aktivní podle země a id, platná k datu dokladu (DUZP → datum vystavení → dnes; import bez ohledu na platnost); jen s DPH |
 | `bank_account` | `DefaultBankAccountResolver`; jen typ, který účet nese (`docTypes[].own_bank_account`) |
+| `doc_kind` | `DocKinds::defaultFor()` (#197 D7): opravný doklad druh původního dokladu, jinak výchozí druh řady (`doc_kind_mode` `fixed` / `choose`; `none` nic). Bez druhu se klíč **nepřidává** — doklad zůstane bez druhu a výčet doplněných polí ho nenese. Pokyn si řadu, do které doklad půjde, zjistí předem (`PayloadContext::instructionNumberSeries()`), formulář druh přenastaví při změně řady (`docs/docs-mvp.md` § 5.9) |
 | `total_rounding_auto` | `docTypes[].total_rounding_auto`; směr pokladního dokladu srovná `DocDocument` při uložení |
 
 `DocRowDefaults::apply()` — položkový řádek (`row_kind` 1):

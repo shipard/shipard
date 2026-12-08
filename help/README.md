@@ -136,6 +136,7 @@ Tyhle stránky slouží dvěma čtenářům: tobě a vestavěnému AI asistentov
 | [Datum sazby DPH](uctarna/datum-sazby-dph.md) | Jak dostat na doklad jinou sazbu DPH, než platí k jeho datu — DPPD u přijaté faktury přes změnu sazby, vlastní datum dokladu a data na řádcích u závěrečné faktury s odpočtem záloh. |
 | [Podání DPH](uctarna/dph-podani.md) | Jak z živého výpočtu udělat podání, vyrobit soubor pro daňový portál a mít trvalý záznam toho, co jsi za období odevzdal. |
 | [Živé výstupy DPH](uctarna/dph-zive-vystupy.md) | Jak si přečíst živé přiznání k DPH, kontrolní hlášení a souhrnné hlášení za zvolené období a co znamenají upozornění pod tabulkou. |
+| [Druhy dokladů](uctarna/druhy-dokladu.md) | Jak si doklady jednoho typu roztřídit na druhy, jak druh založit a jak nastavit číselnou řadu, aby ho doklady dostávaly samy. |
 | [Export reportu do Excelu nebo CSV](uctarna/export-reportu.md) | Jak stáhnout hlavní knihu, výsledovku, rozvahu nebo výstup DPH jako sešit pro Excel nebo jako CSV a co ve staženém souboru najdeš. |
 | [Když se doklad nezaúčtuje](uctarna/kdyz-se-doklad-nezauctuje.md) | Co znamenají hlášky u chyby účtování, kde se která spravuje a proč doklad nemusíš rozebírat. |
 | [Řádek mimo DPH a řádek bez kódu DPH](uctarna/kod-dph-radku.md) | Kdy dát řádku dokladu kód „Mimo DPH“, kdy „Osvobozeno“, co znamená upozornění, že řádek nemá kód DPH, a proč faktura od neplátce kódy nemá. |

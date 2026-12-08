@@ -972,6 +972,46 @@ i pod `skipProvisioning`). Číslování dokladů (`%C`, čítače) se kódu řa
 netýká. Podrobně `modules/docs/core/tables/docs_core_number_series.md`
 → Dva kódy řady.
 
+### 5.9 Druh dokladu (#197 D7)
+
+Doklad má vedle typu **druh** — uživatelské třídění uvnitř typu dokladu
+(typ přijatá faktura × druh „Zálohy na energie“), stejně jako položka má
+typ a druh. Druh je podklad pravidel účtování (#197 etapa 2: účet
+z hlavičky 311 → 315xxx určí pravidlo s podmínkou Druh dokladu); do té
+doby na zaúčtování vliv nemá. Zadání `tasks/doc-kinds.md`.
+
+- **Číselník** `docs_core_kinds` (Nastavení → Účetnictví → Druhy dokladů):
+  název, kód (`code`, přirozený klíč — `DocKindCodeGenerator` ho navrhne
+  z názvu), typ dokladu, původ záznamu. Druh patří právě jednomu typu
+  a typ použitého druhu nejde změnit (`DocKindDocument`). Žádné systémové
+  druhy ani provisioner. Podrobně
+  `modules/docs/core/tables/docs_core_kinds.md`.
+- **Řada** nese režim `doc_kind_mode` (cfgItem `docs.core.docKindModes`)
+  a výchozí druh `doc_kind`: `none` — doklady řady druh nemají (výchozí
+  druh se při uložení řady nuluje); `fixed` — doklad dostane výchozí druh
+  řady a formulář ho nedovolí změnit (druh je u režimu povinný); `choose`
+  — výchozí druh řady jako návrh, uživatel vybírá (výchozí režim, i pro
+  řady z doby před sloupcem). Druh řady musí být téhož typu dokladu
+  (`NumberSeriesDocument::validateDocKind()`).
+- **Hlavička** nese `doc_kind` (skupina `identity`). Pole **Druh** ve
+  formuláři je vidět, jen když typ dokladu má živý druh nebo doklad už
+  druh nese; v režimu `fixed` je jen ke čtení, v režimu `none` skryté.
+  Změna řady na novém dokladu druh přenastaví.
+- **Výchozí hodnota** je na jednom místě — `DocHeadDefaults` přes
+  `DocKinds::defaultFor()`: opravný doklad přebírá druh původního dokladu,
+  jinak platí výchozí druh řady (`docs/document-system.md` § 12c). Stejně
+  ho dostane pokyn výměnného formátu bez pole `kind`
+  (`docs/exchange-format.md` § 5).
+- **Validace dokladu** (`DocDocument::validateDocKind()`, chyba na poli
+  `doc_kind`): druh musí existovat (`not_found`), nesmí být v koši
+  (`invalid_state`) a musí patřit typu dokladu (`doc_kind_type_mismatch`).
+  Archivovaný druh projde — starý doklad o něj nepřijde. **Režim řady
+  validace nevynucuje**: řídí jen formulář a výchozí hodnotu, pokyn smí
+  uvést jiný druh i u řady s pevným druhem.
+- **Čtení** je jen přes `DocKinds` (nabídka selectu se živými druhy
+  a aktuální hodnotou záznamu, režim a výchozí druh řady, druh původního
+  dokladu). Seznam dokladů i hlavička detailu ukazují druh štítkem.
+
 ---
 
 ## 6. Hlavička `docs_core_heads`
@@ -980,7 +1020,7 @@ netýká. Podrobně `modules/docs/core/tables/docs_core_number_series.md`
 
 | Skupina | Účel | Sloupce |
 |---|---|---|
-| `identity` | Identifikace dokladu | `doc_type`, `number_series`, `cash_dir`, `sequence_number`, `doc_number`, `doc_text` |
+| `identity` | Identifikace dokladu | `doc_type`, `number_series`, `doc_kind` (druh dokladu, § 5.9), `cash_dir`, `sequence_number`, `doc_number`, `doc_text` |
 | `partner` | Partner a jeho údaje | `partner`, `partner_address`, `partner_bank` + 3 string sloupce |
 | `dates` | Datumy | `issue_date`, `due_date`, `accounting_date`, `vat_duzp`, `vat_dppd`, `vat_rate_date`, `period_from`, `period_to` |
 | `accounting` | Účetní mapování (system) | `fiscal_year`, `fiscal_month`, `vat_registration`, `vat_period` |

@@ -385,6 +385,9 @@ Top-level struktura:
                                   //   pokladna
   "cashDesk": null,              // pokladna ("@POK") — povinná u pokladního
                                   //   dokladu a prodejky (§ „Polymorfismus“)
+  "kind": "@zalohy-na-energie",  // druh dokladu (#197 D7); chybí = výchozí
+                                  //   druh řady (opravný doklad: druh
+                                  //   původního dokladu), null = bez druhu
 
   // ── Parties ──────────────────────────────────────────────────────────────
   "supplier":  { /* Party — viz sekce 6 */ },   // reference na osobu, nebo
@@ -649,11 +652,28 @@ nenalezeno i nejednoznačné je chyba — nikdy první nalezený.
 | `numberSeries` | řady dokladů | kód řady (D17) | `"@invno"` |
 | `payment.ownBankAccount` | vlastní bankovní účty | kód | `"@BU1"` |
 | `cashDesk` | pokladny | kód | `"@POK"` |
+| `kind` | druhy dokladů | kód druhu (#197 D7) | `"@zalohy-na-energie"` |
 | `dimensions.<id>`, `rows[].dimensions.<id>` | cílová tabulka dimenze | podle tabulky | `"@S01"` |
 | `rows[].account` | účty osnovy | číslo účtu | `"@518100"` |
 | `vat.registration` | registrace DPH | kód registrace (D17) | `"@cz"` |
 | `correction.originalDoc` | doklady | číslo dokladu | `"@FV26-00123"` |
 | `partner` — hlavička účetního dokladu a dokladu vázaného na pokladnu; `rows[].partner` — reference, nebo objekt s `ref` | osoby | jako strana | `"@F00042"`, `42` |
+
+**Druh dokladu — `kind`** (#197 D7, `docs/docs-mvp.md` § 5.9): reference
+na číselník druhů. **Chybějící klíč** doplní pokyn výchozí hodnotou jako
+formulář — druhem původního dokladu u opravného dokladu, jinak výchozím
+druhem řady, do které doklad půjde (řada z `numberSeries`, výchozí řada
+typu, řada pokladny); `_resolve.defaults` ho pak nese jako
+`{"path": "kind", "value": "@kód"}`. **`null`** = záměrně bez druhu.
+Uvedený druh vyhrává i u řady s pevným druhem (režim řady validace
+nevynucuje); druh jiného typu dokladu nebo druh v koši je 422
+`validation_failed` s nálezem na cestě `kind` (`doc_kind_type_mismatch`,
+`invalid_state`), nenalezený `reference_not_found`. **Návrh druh
+neodvozuje**: papírová podoba pole nemá a hotový doklad interpretace klíč
+nepřidává — doklad z pošty dostane druh z řady stejným pravidlem
+(`docs/document-interpretation.md` § 3). Export píše `kind` u každého
+dokladu, doklad bez druhu výslovným `null`; `replaceConcept` druh
+přegenerovaného konceptu bere z pokynu.
 
 - **Pokyn** hledá jen přes referenci a **nic nezakládá** (D31) — osoby,
   položky ani účty partnerů. Reference, která se nenajde, je nález
@@ -736,7 +756,7 @@ nejsou. Vynechat povinnou vlastnost nebo zapsat značku jinam než
 k vlastnosti je chyba.
 
 Označené je dnes: `source.ref`, `source.message`, `source.raw`, `cashDesk`,
-`numberSeries`, `fiscalPeriodType`, `balanceParty`, `partner`, `dimensions`,
+`kind`, `numberSeries`, `fiscalPeriodType`, `balanceParty`, `partner`, `dimensions`,
 `dates.vatRateDate`, `vat.registration`, `vat.recapSource`, `vat.calcSource`,
 `vat.controlStatementMode`, `vat.rateSource`, `vat.roundingMode`,
 `payment.ownBankAccount`, `correction.originalDoc`,
@@ -1581,6 +1601,7 @@ v `docs/document-interpretation.md` § 7.
   // Co pokyn doplnil výchozí hodnotou (§ 3) — /preview i /apply.
   "defaults": [
     { "path": "currency",         "value": "CZK" },
+    { "path": "kind",             "value": "@zalohy-na-energie" },  // výchozí druh řady
     { "path": "rows.0.vat.code",  "value": "cz-120" }
   ],
 
@@ -1684,7 +1705,7 @@ a z `/preview`.
 | `partner_doc_number_missing` | warning | Přijatá faktura cílí na stav ≥ 20 bez čísla dokladu dodavatele. |
 | `invalid_value` | error | `cashDirection` pokladního dokladu není 1 ani 2. |
 | `dimension_unknown` | error | Klíč objektu `dimensions` není id deklarované dimenze deníku, nebo cílová tabulka dimenze nemá `exchangeKey` (#110 T2, #166 D8). Path `dimensions.<id>` / `rows.N.dimensions.<id>`. Kontroluje `DocumentValidator` se znalostí sady dimenzí (apply, /validate); preflight sady bez DS ho nehlásí. |
-| `reference_not_found` / `reference_ambiguous` / `reference_invalid` / `reference_no_key` / `reference_column_not_allowed` / `reference_table_unknown` | error | Reference formátu dokladu (#166 D30, § 5 „Reference na záznamy“) se nenašla, není jednoznačná, nemá tvar reference, nebo cílová tabulka hledání neumí — kód resolveru (§ 8), path = pole s referencí (`supplier`, `rows.N.item`, `numberSeries`, `payment.ownBankAccount`, `cashDesk`, `dimensions.<id>`, `rows.N.account`, `vat.registration`, `correction.originalDoc`). Pokyn i návrh; odpověď 422 `validation_failed`, nic se neuloží. U dimenze nese zpráva její název. |
+| `reference_not_found` / `reference_ambiguous` / `reference_invalid` / `reference_no_key` / `reference_column_not_allowed` / `reference_table_unknown` | error | Reference formátu dokladu (#166 D30, § 5 „Reference na záznamy“) se nenašla, není jednoznačná, nemá tvar reference, nebo cílová tabulka hledání neumí — kód resolveru (§ 8), path = pole s referencí (`supplier`, `rows.N.item`, `numberSeries`, `payment.ownBankAccount`, `cashDesk`, `kind`, `dimensions.<id>`, `rows.N.account`, `vat.registration`, `correction.originalDoc`). Pokyn i návrh; odpověď 422 `validation_failed`, nic se neuloží. U dimenze nese zpráva její název. |
 | `reference_missing` | error | Strana, položka nebo partner (`partner`, `rows.N.partner`) jako objekt bez `ref`, ale s názvem / IČO / DIČ / kódem — pokyn podle údajů nehledá a nic nezakládá (#166 D31). Path `supplier` / `customer` / `balanceParty` / `rows.N.item` / `partner` / `rows.N.partner`. |
 | `partner_not_supported` | error | Pole `partner` na hlavičce typu, který ho nenese (faktury — partnerem je strana; #166 D30). Path `partner`. |
 | `partner_conflict` | error | Jen pokyn: u pokladního dokladu / prodejky určují pole `partner` a strana podle směru různé osoby. Path `partner`. |

@@ -99,6 +99,19 @@ nebo aktivní odesílatel pošty). Když odesílatel později přestane být
 aktivní, řada si adresu nechá a odeslání dokladu skončí chybou
 `SENDER_NOT_ALLOWED` — ne tichým přechodem na výchozí adresu.
 
+### `docKind` — druh dokladu (#197 D7)
+
+| Sloupec | Typ | Popis |
+|---|---|---|
+| `doc_kind_mode` | enumString(10) → `docs.core.docKindModes`, default `choose` | Jak nové doklady řady dostanou druh: `none` žádný, `fixed` vždy výchozí druh řady (formulář dokladu ho nedovolí změnit), `choose` výchozí druh jako návrh |
+| `doc_kind` | int, nullable → `docs_core_kinds` | Výchozí druh dokladů řady; v režimu `fixed` povinný, v režimu `none` se při uložení nuluje |
+
+Režim řídí formulář dokladu a výchozí hodnotu (`DocKinds::ofSeries()`),
+validace dokladu ho nevynucuje. Řady z provisionerů a řady z doby před
+sloupcem mají `choose` bez výchozího druhu — doklady jsou bez druhu, dokud
+ho uživatel nevybere. Datové sady režim ani výchozí druh nepřenášejí
+(řady sada nenese).
+
 ### `automation`
 
 | Sloupec | Typ | Popis |
@@ -165,6 +178,10 @@ mapuje na sloupce):
 - Vzorec smí obsahovat jen známé placeholdery (`D`, `C`, `y`, `Y`, `3`, `4`, `5`, `6`)
 - `reset_scope` je `none` nebo `fiscal_year`
 - `valid_from <= valid_to`
+- `doc_kind_mode` je hodnota číselníku; `fixed` vyžaduje `doc_kind`
+  (`required`); druh musí existovat (`not_found`), nesmí být v koši
+  (`invalid_state`) a musí patřit typu dokladu řady
+  (`doc_kind_type_mismatch`)
 
 ## Indexy
 

@@ -140,7 +140,12 @@ obě strany, drží sdílená vrstva v `Document\` (`PayloadContext`,
   nebo volba neplatí (`conflict`); doklad v této podobě uložit nejde.
 
 **Hotový doklad je úplný** (D52) — výchozí hodnoty pokynu se na doklad
-z papíru neuplatní, pokyn nad ním vrací prázdné `_resolve.defaults`:
+z papíru neuplatní, pokyn nad ním vrací prázdné `_resolve.defaults`.
+**Jediná výjimka je druh dokladu** (#197 D7): interpretace ho neodvozuje
+a klíč `kind` do hotového dokladu nepřidává (uvedený nechá beze změny),
+takže ho doplní pokyn — výchozím druhem řady, u opravného dokladu druhem
+původního. U řady s výchozím druhem proto `_resolve.defaults` nese právě
+`kind`. Hotový doklad jinak nese:
 
 - každý odkaz je reference číslem (id); strana nebo položka, která se
   teprve založí, zůstává objektem s daty bez `ref`. Účet partnera nese
