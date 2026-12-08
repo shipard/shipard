@@ -1,6 +1,6 @@
 # Task: Výchozí číselné řady jdou uložit (kolize čísel místo „%C vyžaduje kód“) a použitý druh dokladu nejde do koše (#197 U7, U8)
 
-**Stav:** hotovo — 2026-12-08; zbývá ruční ověření ve formuláři (zdroj dat `free`)
+**Stav:** hotovo — 2026-12-08; ověřeno (kap. Výsledek ověření)
 
 **Issue:** #197 (D7, U1–U8; komentář s výsledkem ověření etapy 1)
 
@@ -129,3 +129,24 @@ Commit: `docs(docs): kolize čísel řad a koš druhu dokladu (#197 U7, U8)`
    s kódem v čísle dokladu a vzorcem s `%C` projde.
 3. Druh použitý na řadě nebo dokladu → Smazat odmítne; nepoužitý druh
    smazat jde.
+
+## Výsledek ověření (2026-12-08, Claude v chatu)
+
+- **Testy:** unit 150 (číslování, řady dokladů, druhy dokladů, řady
+  zakázek, druhy smluv, řady pokladen) a integrační test koše druhu —
+  prošly.
+- **Formuláře přes API** (`/_ui/form`, zdroj dat `free`, krátkodobý klíč
+  systémového uživatele, po ověření zrušený):
+  1. výchozí řada Faktura vydaná (`%D%y%C%4`, prázdný kód) se uloží
+     s režimem Pevný druh a výchozím druhem; nová faktura v ní má druh
+     řady jen ke čtení s nápovědou,
+  2. nová řada téhož typu se vzorcem `%D%y%4` bez kódu i řada s kódem,
+     který už má jiná řada, jsou odmítnuté `number_collision` s názvem
+     kolidující řady,
+  3. Smazat u druhu použitého dokladem a řadou odmítne `in_use`
+     („Druh používají doklady (1) a číselné řady (1) — druh jen
+     archivuj.“), nepoužitý druh smazat jde.
+- Pozn. k API: uložení celého formuláře stav řady nemění — ze stavu
+  V opravě ji vrací až samostatný přechod stavu (jak to dělá tlačítko
+  ve formuláři).
+
