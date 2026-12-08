@@ -153,6 +153,33 @@ class JobLogTest extends TestCase
         }
     }
 
+    public function testStartOverJobHasItsOwnPhasesAndTheLastOfKindsIsTheNewest(): void
+    {
+        // #196 D146: Začít od začátku — druh `startOver`, fáze zahození před resetem.
+        $startOver = $this->log->start(Job::KIND_START_OVER, 1, Job::MODE_ALL, Job::ORIGIN_APP, user: 7);
+        $this->assertSame([Job::KIND_START_OVER, Job::MODE_ALL], [$startOver->kind, $startOver->mode]);
+        foreach ([Job::PHASE_DISCARD, Job::PHASE_RESET, Job::PHASE_UPGRADE] as $phase) {
+            $this->log->phase($startOver->id, $phase);
+            $this->assertSame($phase, $this->log->get($startOver->id)?->phase);
+        }
+        $this->log->finish($startOver->id, Job::STATE_FAILED, message: 'Discarding the decisions failed.');
+
+        // Z přestavby a Začít od začátku rozhoduje poslední — jedním dotazem.
+        $this->assertSame($startOver->id, $this->log->lastOfKinds(1, [Job::KIND_REBUILD, Job::KIND_START_OVER])?->id);
+        $rebuild = $this->log->start(Job::KIND_REBUILD, 1, Job::MODE_ALL, Job::ORIGIN_APP, user: 7);
+        $this->assertSame($rebuild->id, $this->log->lastOfKinds(1, [Job::KIND_REBUILD, Job::KIND_START_OVER])?->id);
+        $this->assertSame($startOver->id, $this->log->lastOfKinds(1, [Job::KIND_START_OVER])?->id);
+        $this->assertNull($this->log->lastOfKinds(1, [Job::KIND_FETCH]));
+        $this->assertNull($this->log->lastOfKinds(1, []));
+        $this->assertNull($this->log->lastOfKinds(2, [Job::KIND_REBUILD, Job::KIND_START_OVER]));
+
+        try {
+            $this->log->start(Job::KIND_START_OVER, 2, Job::MODE_SNAPSHOT, Job::ORIGIN_APP);
+            $this->fail('expected InvalidArgumentException');
+        } catch (\InvalidArgumentException) {
+        }
+    }
+
     public function testRecordsJobCarriesItsAreaAndCountsRecords(): void
     {
         // #185 D118: převod záznamů — druh `records`, režimy `convert` a `check`, oblast plánu.

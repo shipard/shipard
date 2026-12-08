@@ -8,9 +8,9 @@
     // nese historii i stav běžící úlohy: řádek vzniká před spuštěním
     // procesu (`running`), proces ho převezme, zapisuje fázi a průběh a na
     // konci ho uzavře. Druhy: `fetch` (načtení snímku z aplikace i z konzole),
-    // `rebuild` (Přestavět z rozhodnutí, D72, #196 D146) a `records` (převod
-    // záznamů oblasti, D113). Staré řádky druhu `restart` přejmenuje
-    // `ds-upgrade` (`Jobs\JobsProvisioner`).
+    // `rebuild` (Přestavět z rozhodnutí, D72, #196 D146), `records` (převod
+    // záznamů oblasti, D113) a `startOver` (Začít od začátku, #196 D148).
+    // Staré řádky druhu `restart` přejmenuje `ds-upgrade` (`Jobs\JobsProvisioner`).
     //
     // Bez Document třídy — jediný zápis je `Jobs\JobLog`. Stav *Přerušeno*
     // se neukládá: odvozuje se při čtení (`Jobs\Job::effectiveState()`).
@@ -37,7 +37,8 @@
             "name:cs": "Druh",
             "name:en": "Kind",
             "type": "enumString",
-            "length": 8,
+            // `startOver` má 9 znaků — rozšíření z 8 provede `ds-upgrade` (#196).
+            "length": 12,
             "cfgItem": "imports.core.jobKinds",
             "default": "fetch",
             "nullable": false,
@@ -54,8 +55,8 @@
             "system": true
         },
         {
-            // `fetch`: snapshot | attachments; `rebuild`: all; `records`:
-            // convert | check — hodnoty hlídá `JobLog`.
+            // `fetch`: snapshot | attachments; `rebuild` a `startOver`: all;
+            // `records`: convert | check — hodnoty hlídá `JobLog`.
             "id": "mode",
             "name": "Mode",
             "name:cs": "Režim",

@@ -8,8 +8,9 @@ namespace Shipard\Module\Imports\Core\Overview;
  * Další krok převodu (#185 D40, task U2) — co má člověk u zdroje převodu
  * udělat teď. Pořadí případů je pořadí podmínek: platí první nesplněná
  * ({@see ConversionState::nextStep()}). Před nimi stojí úlohy na pozadí
- * (D61, D72): běžící úloha jakéhokoli druhu, nedokončená přestavba
- * a selhané nebo přerušené poslední načtení snímku. Za obnovou map jde
+ * (D61, D72, #196 D146): běžící úloha jakéhokoli druhu, nedokončená
+ * přestavba nebo Začít od začátku a selhané nebo přerušené poslední načtení
+ * snímku. Za obnovou map jde
  * plán kroků (D66, task U9): rada pro první nedokončenou oblast prvního
  * odemčeného kroku — u nerozhodnutých oblastí Úvodního nastavení, které
  * zdroj umí dodat, nejdřív rada převzít je ze zdroje (D73); u oblasti
@@ -23,6 +24,8 @@ enum NextStep: string
     case JobRunning = 'jobRunning';
     /** Poslední Přestavět z rozhodnutí selhalo nebo bylo přerušeno — zdroj dat může být neúplný. */
     case RebuildFailed = 'rebuildFailed';
+    /** Poslední Začít od začátku selhalo nebo bylo přerušeno (#196 D146) — zdroj dat může být neúplný. */
+    case StartOverFailed = 'startOverFailed';
     /** Poslední načtení snímku selhalo nebo bylo přerušeno a od té doby žádné neproběhlo. */
     case FetchFailed = 'fetchFailed';
     /** Zdroj převodu je zamčený — převod z něj skončil, plán se ho netýká. */
@@ -70,7 +73,7 @@ enum NextStep: string
     public function tone(): string
     {
         return match ($this) {
-            self::RebuildFailed, self::FetchFailed, self::LoadSnapshot, self::EnableConnector, self::ReloadSnapshot, self::RebuildForMode, self::ResolveRecords => 'warning',
+            self::RebuildFailed, self::StartOverFailed, self::FetchFailed, self::LoadSnapshot, self::EnableConnector, self::ReloadSnapshot, self::RebuildForMode, self::ResolveRecords => 'warning',
             self::Done => 'success',
             default => 'info',
         };

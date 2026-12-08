@@ -25,6 +25,9 @@ final readonly class ConversionState
      * @param bool $rebuildFailed poslední Přestavět z rozhodnutí selhalo nebo bylo
      *        přerušeno (D72) — od té doby žádné nedoběhlo, zdroj dat může
      *        být neúplný
+     * @param bool $startOverFailed poslední Začít od začátku selhalo nebo
+     *        bylo přerušeno (#196 D146) — totéž; z přestavby a Začít od
+     *        začátku rozhoduje ta, která běžela naposled
      * @param bool $fetchFailed poslední načtení snímku selhalo nebo bylo
      *        přerušeno (D61) — od té doby žádné neproběhlo
      * @param bool $sourceLocked zdroj převodu je zamčený
@@ -42,6 +45,7 @@ final readonly class ConversionState
         public bool $jobRunning = false,
         public bool $fetchFailed = false,
         public bool $rebuildFailed = false,
+        public bool $startOverFailed = false,
         public bool $sourceLocked = false,
         public ?AreaFocus $focus = null,
     ) {
@@ -71,6 +75,7 @@ final readonly class ConversionState
         return match (true) {
             $this->jobRunning => NextStep::JobRunning,
             $this->rebuildFailed => NextStep::RebuildFailed,
+            $this->startOverFailed => NextStep::StartOverFailed,
             $this->fetchFailed => NextStep::FetchFailed,
             $this->sourceLocked => NextStep::SourceLocked,
             !$this->hasSnapshot => NextStep::LoadSnapshot,

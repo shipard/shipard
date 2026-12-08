@@ -88,6 +88,7 @@ final class ImportJobsStatusProvider implements StatusItemProvider
         // Štítek a ikona podle druhu úlohy (a režimu načtení snímku).
         [$icon, $label] = match (true) {
             $job->kind === Job::KIND_REBUILD => ['refresh', $texts->t('jobs.label.rebuild', 'Rebuilding from decisions')],
+            $job->kind === Job::KIND_START_OVER => ['refresh', $texts->t('jobs.label.startOver', 'Starting from the beginning')],
             $job->kind === Job::KIND_RECORDS && $job->mode === Job::MODE_CHECK => ['list-check', $texts->t('jobs.label.recordsCheck', 'Checking documents')],
             $job->kind === Job::KIND_RECORDS => ['refresh', $texts->t('jobs.label.records', 'Converting documents')],
             $job->mode === Job::MODE_ATTACHMENTS => ['cloud-download', $texts->t('jobs.label.attachments', 'Fetching attachments')],

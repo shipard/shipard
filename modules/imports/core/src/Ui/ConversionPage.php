@@ -388,6 +388,7 @@ class ConversionPage implements ContentPage
         $stepTakeSetup = $current?->step->id === ConversionPlan::STEP_SETUP ? $takeSetup : 0;
         return match ($next) {
             NextStep::RebuildFailed => $actions->source(AreaAdvice::ACTION_REBUILD),
+            NextStep::StartOverFailed => $actions->source(PageActions::START_OVER),
             NextStep::FetchFailed, NextStep::LoadSnapshot, NextStep::ReloadSnapshot => $actions->source(PageActions::FETCH),
             NextStep::Setup => $actions->source(PageActions::SETUP),
             NextStep::RefreshMaps => $actions->source(AreaAdvice::ACTION_REFRESH_MAPS),

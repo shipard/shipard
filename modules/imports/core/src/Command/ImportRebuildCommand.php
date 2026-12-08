@@ -9,8 +9,6 @@ use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\DataSource\DataSourceReset;
 use Shipard\Core\DataSource\ResetPlan;
 use Shipard\Core\Logging\ErrorLogger;
-use Shipard\Core\Server\DataSourceUpgradeLock;
-use Shipard\Core\Server\FileOwnership;
 use Shipard\Module\Imports\Core\Areas\AreaConverter;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
@@ -18,23 +16,16 @@ use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\Records\RecordRunOptions;
 use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
 use Shipard\Module\Imports\Core\Jobs\Job;
-use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Jobs\JobRun;
-use Shipard\Module\Imports\Core\Jobs\JobRunRefused;
 use Shipard\Module\Imports\Core\Maps\MapRefresher;
-use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Maps\TargetTables;
 use Shipard\Module\Imports\Core\Raw\RawSnapshotUnavailable;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
-use Shipard\Module\Imports\Core\Raw\SourceState;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Formatter\OutputFormatter;
-use Symfony\Component\Console\Input\ArrayInput;
-use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
-use Symfony\Component\Console\Question\ConfirmationQuestion;
 
 /**
  * `shpd-ds import-rebuild <kód> [--job=<id>] [--yes]` — **Přestavět
@@ -52,17 +43,10 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
  *    v témže procesu záznamy oblastí záznamů (doklady, fáze `records`);
  *    `--no-convert` obojí vynechá.
  *
- * **Jen v režimu převodu** (`conversion` v `main.json`) — a proto i na
- * produkčním serveru; mimo režim příkaz končí chybou a úlohu nezaloží ani
- * nepřevezme.
- *
- * **Běh je úloha v evidenci** ({@see JobRun}): akce Přestavět z rozhodnutí ji založí
- * a příkaz ji převezme (`--job=<id>`), běh z konzole si založí vlastní
- * s původem `cli` — a před tím se zeptá jako `ds-reset` (dotaz přeskočí
- * jen `--yes`). Evidence úloh reset přežije (`keepOnReset`), takže se do ní
- * zapisuje po celý běh. Zámek zdroje převodu drží úloha od převzetí po
- * zápis výsledku; reset a upgrade běží navíc pod zámkem upgradu zdroje dat
- * — cron rozpracovaný zdroj dat přeskočí a nepotká se s ním změna modulů.
+ * Kontroly, potvrzení, úloha v evidenci a fáze `reset` + `upgrade` pod
+ * zámkem upgradu jsou společné se Začít od začátku
+ * ({@see ConversionResetCommand}). Evidence úloh reset přežije
+ * (`keepOnReset`), takže se do ní zapisuje po celý běh.
  *
  * Selhání při mazání nebo při upgradu nechá zdroj dat neúplný: úloha končí
  * `failed` a hláška říká, co dál. Nepovedená obnova map úlohu neshodí —
@@ -71,145 +55,46 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
  * úlohu neshodí: skončí `done` s varováním a souhrn nese počty po
  * oblastech; kde převod vázne, ukáže „Další krok“.
  */
-class ImportRebuildCommand extends RawCommand
+class ImportRebuildCommand extends ConversionResetCommand
 {
     /** Konvertor oblastí tohoto běhu — fáze záznamů z něj čte stav plánu po převodu oblastí. */
     private ?AreaConverter $areaConverter = null;
 
-    private const string INCOMPLETE_HINT = 'The data source may be incomplete — run Rebuild from decisions again, or shpd-ds ds-upgrade.';
-
     protected function configure(): void
     {
-        $this->setName('import-rebuild')
-             ->setDescription('Rebuild the data conversion from the decisions: reset the data source (users, settings, AI and the conversion records with snapshots, maps and decisions stay), run ds-upgrade, refresh the maps of the import source and convert its areas from the decisions — only in the conversion mode (ds-conversion); --job takes over the job created by the application, --no-convert leaves the areas unconverted, --yes skips the confirmation')
-             ->addArgument('code', InputArgument::REQUIRED, 'Source code: <kind>-<id>')
-             ->addOption('job', null, InputOption::VALUE_REQUIRED, 'Take over the job record created by the application (id of a running job)')
-             ->addOption('no-convert', null, InputOption::VALUE_NONE, 'Do not convert the areas after the maps are refreshed')
-             ->addOption('yes', 'y', InputOption::VALUE_NONE, 'Skip the confirmation prompt');
+        $this->configureResetCommand(
+            'import-rebuild',
+            'Rebuild the data conversion from the decisions: reset the data source (users, settings, AI and the conversion records with snapshots, maps and decisions stay), run ds-upgrade, refresh the maps of the import source and convert its areas from the decisions — only in the conversion mode (ds-conversion); --job takes over the job created by the application, --no-convert leaves the areas unconverted, --yes skips the confirmation',
+        );
+        $this->addOption('no-convert', null, InputOption::VALUE_NONE, 'Do not convert the areas after the maps are refreshed');
     }
 
-    protected function execute(InputInterface $input, OutputInterface $output): int
+    protected function kind(): string
     {
-        $output = new TailOutput($output);
-        $config = $this->dataSource($output);
-        if ($config === null) {
-            return Command::FAILURE;
-        }
-        $code = $this->sourceCode((string) $input->getArgument('code'), $output);
-        if ($code === null) {
-            return Command::FAILURE;
-        }
+        return Job::KIND_REBUILD;
+    }
 
-        $jobId = null;
-        $jobOption = $input->getOption('job');
-        if ($jobOption !== null) {
-            if (!is_string($jobOption) || preg_match('/^[1-9]\d{0,9}\z/', $jobOption) !== 1) {
-                return $this->fail($output, '--job expects the id of a running job (a positive number).');
-            }
-            $jobId = (int) $jobOption;
-        }
-        $this->configureLogging($config, 'cli: import-rebuild');
+    protected function actionName(): string
+    {
+        return 'Rebuild from decisions';
+    }
 
-        // Režim převodu je jediné, co mazání dat povoluje — dřív, než se
-        // sáhne na evidenci úloh.
-        if (!$config->isConversion()) {
-            return $this->fail($output, 'Rebuilding from the decisions is possible only in the conversion mode of the data source (shpd-ds ds-conversion on).');
-        }
+    protected function reportPlan(DataSourceConfig $config, SourceCode $code, ResetPlan $plan, InputInterface $input, OutputInterface $output): void
+    {
+        $output->writeln("Rebuild from decisions of import source {$code}:");
+        self::writeResetPlan($plan, 'users, settings, AI and the conversion records (snapshots, maps with decisions, jobs)', $output);
+        $output->writeln('  then runs ds-upgrade (schema only in the conversion mode) and refreshes the maps');
+        $output->writeln(!$input->getOption('no-convert')
+            ? '  and converts the areas filled from the source again from the decisions of their maps'
+            : '  the areas are left unconverted (--no-convert)');
+    }
 
-        $log = $this->jobLog($config);
-        if (!$log->available()) {
-            return $this->fail($output, 'The job history is unavailable (table ' . JobLog::TABLE . ' is missing or the database cannot be reached) — run shpd-ds ds-upgrade.');
-        }
-        $source = $this->registry($config)->findSource($code);
-        if ($source === null) {
-            return $this->fail($output, "Import source {$code} is not registered in this data source.");
-        }
-        if ((string) ($source['state'] ?? '') === SourceState::Locked->value) {
-            return $this->fail($output, "Import source {$code} is locked — its conversion is closed.");
-        }
-
-        $reset = $this->createReset($config);
-        foreach ($reset->moduleErrors as $error) {
-            $output->writeln('<error>' . OutputFormatter::escape($error) . '</error>');
-        }
-        $plan = $reset->plan();
-        $convert = !$input->getOption('no-convert');
-        $this->report($config, $code, $plan, $convert, $output);
-
-        // Úlohu z aplikace potvrdil dialog akce; z konzole se ptáme tady,
-        // ještě před založením úlohy.
-        if ($jobId === null && !$input->getOption('yes')) {
-            $question = new ConfirmationQuestion(
-                ($config->isFree() ? '' : 'This data source is a REAL COPY (purpose: ' . ($config->getPurpose() ?? 'none') . '). ')
-                . 'Drop ' . count($plan->drop) . ' table(s) and rebuild the conversion from the decisions? [y/N] ',
-                false,
-            );
-            if (!$this->getHelper('question')->ask($input, $output, $question)) {
-                $output->writeln('Aborted.');
-                return Command::SUCCESS;
-            }
-        }
-
-        try {
-            $run = JobRun::begin(
-                $log,
-                Job::KIND_REBUILD,
-                (int) $source['id'],
-                $code,
-                Job::MODE_ALL,
-                $jobId,
-                $this->paths($config),
-                FileOwnership::dataSourceReference($config->getDataSourceDir()),
-                $this->fileOwnership(),
-            );
-        } catch (JobRunRefused $e) {
-            ErrorLogger::warn('import rebuild refused', ['source' => $code->code(), 'job' => $jobId, 'reason' => $e->getMessage()]);
-            return $this->fail($output, OutputFormatter::escape($e->getMessage()));
-        }
-
-        try {
-            return $this->rebuild($config, $code, $reset, $plan, $run, $convert, $output);
-        } catch (\Throwable $e) {
-            $run->failed('Unexpected error: ' . $e->getMessage() . ' ' . self::INCOMPLETE_HINT, $output->tail());
-            throw $e;
-        }
+    protected function confirmQuestion(ResetPlan $plan): string
+    {
+        return 'Drop ' . count($plan->drop) . ' table(s) and rebuild the conversion from the decisions?';
     }
 
     // ── Švy pro testy ──────────────────────────────────────────────────────
-
-    /** Evidence úloh převodu. */
-    protected function jobLog(DataSourceConfig $config): JobLog
-    {
-        return JobLog::forDataSource($this->connection($config), $config);
-    }
-
-    /** Plán a provedení resetu — testy nesmí sdílený zdroj dat smazat. */
-    protected function createReset(DataSourceConfig $config): DataSourceReset
-    {
-        return DataSourceReset::forDataSource($config, $this->connection($config));
-    }
-
-    /** `ds-upgrade` ve stejném procesu (vzor `ds-reset`). */
-    protected function runUpgrade(OutputInterface $output): int
-    {
-        $app = $this->getApplication();
-        if ($app === null) {
-            $output->writeln('<error>Cannot run ds-upgrade: no application context</error>');
-            return Command::FAILURE;
-        }
-        return $app->find('ds-upgrade')->run(new ArrayInput([]), $output);
-    }
-
-    /** Zámek upgradu zdroje dat — po dobu mazání a zakládání schématu. */
-    protected function createUpgradeLock(string $dsDir): DataSourceUpgradeLock
-    {
-        return DataSourceUpgradeLock::forDataSource($dsDir);
-    }
-
-    protected function lockTimeoutSeconds(): int
-    {
-        return DataSourceUpgradeLock::DEFAULT_TIMEOUT;
-    }
 
     /**
      * Obnova map — až po upgradu: konektory se čtou z konfigurace, kterou
@@ -230,70 +115,21 @@ class ImportRebuildCommand extends RawCommand
 
     // ── Běh ────────────────────────────────────────────────────────────────
 
-    private function report(DataSourceConfig $config, SourceCode $code, ResetPlan $plan, bool $convert, OutputInterface $output): void
-    {
-        $output->writeln('<info>Data source: ' . OutputFormatter::escape($config->getName()) . ' (' . $config->getId() . ')</info>');
-        $output->writeln($config->isFree()
-            ? 'Data class: free'
-            : '<comment>Data class: realCopy — ' . OutputFormatter::escape($config->getPurpose() ?? 'no purpose set') . '</comment>');
-        $output->writeln("Rebuild from decisions of import source {$code}:");
-        $output->writeln('  keeps ' . count($plan->keep) . ' table(s) — users, settings, AI and the conversion records (snapshots, maps with decisions, jobs)');
-        $output->writeln('  drops ' . count($plan->drop) . ' table(s) — all data of the data source');
-        if ($plan->clearSettings !== []) {
-            $output->writeln('  clears ' . count($plan->clearSettings) . ' setting(s) holding ids of rows in dropped tables');
-        }
-        if ($plan->cleansAttachments) {
-            $output->writeln('  clears att/ and cache/thumbnails/');
-        }
-        $output->writeln('  then runs ds-upgrade (schema only in the conversion mode) and refreshes the maps');
-        $output->writeln($convert
-            ? '  and converts the areas filled from the source again from the decisions of their maps'
-            : '  the areas are left unconverted (--no-convert)');
-    }
-
-    private function rebuild(
+    protected function runJob(
         DataSourceConfig $config,
         SourceCode $code,
+        int $sourceId,
         DataSourceReset $reset,
         ResetPlan $plan,
         JobRun $run,
-        bool $convert,
+        InputInterface $input,
         TailOutput $output,
     ): int {
-        $lock = $this->createUpgradeLock($config->getDataSourceDir());
-        try {
-            $acquired = $lock->acquire($this->lockTimeoutSeconds(), static function () use ($output): void {
-                $output->writeln('Waiting for another upgrade or module change of this data source to finish...');
-            });
-        } catch (\RuntimeException $e) {
-            return $this->failJob($run, $output, 'Cannot take the data source upgrade lock: ' . $e->getMessage() . ' Nothing was deleted.');
+        $exit = $this->resetAndUpgrade($run, $config, $code, $sourceId, $reset, $plan, $output);
+        if ($exit !== null) {
+            return $exit;
         }
-        if (!$acquired) {
-            return $this->failJob($run, $output, 'Another upgrade or module change of this data source is still running. Nothing was deleted — try again when it finishes.');
-        }
-
-        try {
-            $run->phase(Job::PHASE_RESET);
-            $output->writeln('Dropping ' . count($plan->drop) . ' table(s)...');
-            try {
-                $reset->execute($plan);
-                // Cíle rozhodnutých položek zanikly — mapy jsou neaktuální,
-                // dokud neprojdou obnovou (i když ta níže selže).
-                (new MapStore($this->connection($config)))->markStale();
-            } catch (\Throwable $e) {
-                ErrorLogger::error('import rebuild failed', ['source' => $code->code(), 'step' => Job::PHASE_RESET, 'reason' => $e->getMessage()]);
-                return $this->failJob($run, $output, 'Deleting the data failed: ' . $e->getMessage() . ' ' . self::INCOMPLETE_HINT);
-            }
-
-            $run->phase(Job::PHASE_UPGRADE);
-            $output->writeln('Running ds-upgrade to recreate the schema...');
-            if ($this->runUpgrade($output) !== Command::SUCCESS) {
-                ErrorLogger::error('import rebuild failed', ['source' => $code->code(), 'step' => Job::PHASE_UPGRADE]);
-                return $this->failJob($run, $output, 'ds-upgrade failed after the data were deleted. ' . self::INCOMPLETE_HINT);
-            }
-        } finally {
-            $lock->release();
-        }
+        $convert = !$input->getOption('no-convert');
 
         $run->phase(Job::PHASE_MAPS);
         [$refreshed, $maps] = $this->refreshMaps($config, $code, $output);
@@ -478,12 +314,5 @@ class ImportRebuildCommand extends RawCommand
             $sentences[] = $sentence;
         }
         return $sentences;
-    }
-
-    private function failJob(JobRun $run, TailOutput $output, string $message): int
-    {
-        $output->writeln('<error>Error: ' . OutputFormatter::escape($message) . '</error>');
-        $run->failed($message, $output->tail());
-        return Command::FAILURE;
     }
 }

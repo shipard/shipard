@@ -17,8 +17,9 @@ use Shipard\Module\Imports\Core\Overview\NextStep;
  * Další krok převodu (#185 D40, task U2): první nesplněná podmínka v pořadí
  * snímek → konektor → vymazání tajemství → první rok → obnova map → oblast
  * plánu kroků, na které převod stojí (D67). Před nimi stojí úlohy na pozadí
- * (D61, D72) — běžící úloha, nedokončené Přestavět z rozhodnutí a selhané nebo
- * přerušené poslední načtení — a zamčený zdroj, který převod ukončil.
+ * (D61, D72, #196 D146) — běžící úloha, nedokončené Přestavět z rozhodnutí
+ * nebo Začít od začátku a selhané nebo přerušené poslední načtení — a zamčený
+ * zdroj, který převod ukončil.
  */
 class NextStepTest extends TestCase
 {
@@ -47,6 +48,7 @@ class NextStepTest extends TestCase
     {
         yield 'běží úloha' => [['jobRunning' => true], NextStep::JobRunning];
         yield 'nedokončené Přestavět z rozhodnutí' => [['rebuildFailed' => true], NextStep::RebuildFailed];
+        yield 'nedokončené Začít od začátku' => [['startOverFailed' => true], NextStep::StartOverFailed];
         yield 'poslední načtení selhalo' => [['fetchFailed' => true], NextStep::FetchFailed];
         yield 'bez snímku' => [['hasSnapshot' => false], NextStep::LoadSnapshot];
         yield 'bez konektoru' => [['hasConnector' => false], NextStep::EnableConnector];
@@ -98,12 +100,13 @@ class NextStepTest extends TestCase
             'yearChosen' => NextStep::Setup,
             'mapsCurrent' => NextStep::RefreshMaps,
         ];
-        // Před podmínkami převodu stojí tři kroky úloh na pozadí a zamčený zdroj.
+        // Před podmínkami převodu stojí čtyři kroky úloh na pozadí a zamčený zdroj.
         $this->assertSame(
-            [NextStep::JobRunning, NextStep::RebuildFailed, NextStep::FetchFailed, NextStep::SourceLocked],
-            array_slice(NextStep::cases(), 0, 4),
+            [NextStep::JobRunning, NextStep::RebuildFailed, NextStep::StartOverFailed, NextStep::FetchFailed, NextStep::SourceLocked],
+            array_slice(NextStep::cases(), 0, 5),
         );
-        $this->assertSame(array_values($order), array_slice(NextStep::cases(), 4, count($order)));
+        $this->assertSame(['info', 'warning', 'warning', 'warning', 'info'], array_map(static fn (NextStep $step): string => $step->tone(), array_slice(NextStep::cases(), 0, 5)));
+        $this->assertSame(array_values($order), array_slice(NextStep::cases(), 5, count($order)));
 
         $state = ['hasSnapshot' => false] + $later;
         foreach ($order as $condition => $expected) {
@@ -170,13 +173,19 @@ class NextStepTest extends TestCase
         // Nová přestavba už běží: čeká se na ni.
         $this->assertSame(NextStep::JobRunning, self::state(['jobRunning' => true, 'rebuildFailed' => true])->nextStep());
         $this->assertSame('warning', NextStep::RebuildFailed->tone());
+
+        // Nedokončené Začít od začátku (#196 D146) je totéž — stav nese jen to z obou, které běželo naposled.
+        $this->assertSame(NextStep::StartOverFailed, self::state(['startOverFailed' => true] + $nothingElse)->nextStep());
+        $this->assertSame(NextStep::StartOverFailed, self::state(['startOverFailed' => true, 'fetchFailed' => true])->nextStep());
+        $this->assertSame(NextStep::JobRunning, self::state(['jobRunning' => true, 'startOverFailed' => true])->nextStep());
+        $this->assertSame('warning', NextStep::StartOverFailed->tone());
     }
 
     public function testBlockingStepsWarnAndTheLastOneIsASuccess(): void
     {
         $this->assertSame(
             [
-                'info', 'warning', 'warning', 'info', 'warning', 'warning', 'warning', 'info', 'info', 'info', 'info', 'warning', 'info', 'info', 'info', 'info',
+                'info', 'warning', 'warning', 'warning', 'info', 'warning', 'warning', 'warning', 'info', 'info', 'info', 'info', 'warning', 'info', 'info', 'info', 'info',
                 // Oblast záznamů: kontrola a převod informují, nálezy, které Převést nevyřeší, varují.
                 'info', 'info', 'warning',
                 'success',

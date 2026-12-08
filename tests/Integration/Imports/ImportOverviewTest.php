@@ -820,4 +820,48 @@ class ImportOverviewTest extends ImportMapsTestCase
             array_column($this->tab($detail, 'jobs')['rows'], 'job'),
         );
     }
+
+    public function testStartOverJobShowsInTheOverviewAndItsFailureIsTheNextStep(): void
+    {
+        // #196 D146: úloha Začít od začátku v Poslední úloze, běžící v dalším
+        // kroku s fází zahození; z přestavby a Začít od začátku rozhoduje
+        // o varování ta, která běžela naposled.
+        $this->loadSnapshot();
+        $this->chooseYear('2024', '2024-01-01');
+        $jobs = $this->jobLog();
+
+        $running = $jobs->start(Job::KIND_START_OVER, $this->sourceId(), Job::MODE_ALL, Job::ORIGIN_APP, user: 1);
+        $jobs->phase($running->id, Job::PHASE_DISCARD);
+        $detail = $this->detail(null, null, $jobs);
+        $step = $this->nextStep(null, $jobs);
+        $this->assertSame(['info', 'Běží úloha: Začít od začátku'], [$step['tone'], $step['title']]);
+        $this->assertStringContainsString('(fáze: zahození rozhodnutí)', $step['text']);
+        $last = $this->lastJob($detail);
+        $this->assertSame(['Začít od začátku', 'Běží — zahození rozhodnutí'], [$last['Úloha'], $last['Stav']]);
+
+        // Selhalo: zdroj dat může být neúplný — varování před vším ostatním.
+        $jobs->finish($running->id, Job::STATE_FAILED, message: 'ds-upgrade failed after the data were deleted. The data source may be incomplete — run Start from the beginning again, or shpd-ds ds-upgrade.', outputTail: 'tail');
+        $step = $this->nextStep(null, $jobs);
+        $this->assertSame(['warning', 'Další krok: spustit Začít od začátku ještě jednou'], [$step['tone'], $step['title']]);
+        $this->assertSame('Začít od začátku se nedokončilo — zdroj dat může být neúplný. Spusť akci Začít od začátku ještě jednou.', $step['text']);
+
+        // Pozdější selhaná přestavba varování o Začít od začátku nahradí — rozhoduje poslední z obou.
+        $rebuild = $jobs->start(Job::KIND_REBUILD, $this->sourceId(), Job::MODE_ALL, Job::ORIGIN_APP, user: 1);
+        $jobs->finish($rebuild->id, Job::STATE_FAILED, message: 'x');
+        $this->assertSame('Další krok: spustit Přestavět z rozhodnutí ještě jednou', $this->nextStep(null, $jobs)['title']);
+
+        // Hotové Začít od začátku odklidí i dřívější selhanou přestavbu; bez prvního roku je další krok Úvodní nastavení.
+        $second = $jobs->start(Job::KIND_START_OVER, $this->sourceId(), Job::MODE_ALL, Job::ORIGIN_CLI, osUser: 'jana', taken: true);
+        $jobs->finish($second->id, Job::STATE_DONE, message: 'Discarded: 3 map(s) with 12 entries (0 AI proposals), 9 area(s) reset, first year cleared, 2 setting(s) cleared. Dropped 142 table(s).');
+        $this->db->updateWhere(RawRegistry::SOURCES, ['first_fiscal_year' => null, 'convert_from' => null], '[id] = %i', $this->sourceId());
+        $detail = $this->detail(null, null, $jobs);
+        $this->assertSame('Další krok: úvodní nastavení', $this->nextStep(null, $jobs)['title']);
+        $last = $this->lastJob($detail);
+        $this->assertSame('Začít od začátku', $last['Úloha']);
+        $this->assertStringStartsWith('Hotovo — Discarded: 3 map(s)', $last['Výsledek']);
+        $this->assertSame(
+            ['Začít od začátku', 'Přestavba z rozhodnutí', 'Začít od začátku'],
+            array_column($this->tab($detail, 'jobs')['rows'], 'job'),
+        );
+    }
 }

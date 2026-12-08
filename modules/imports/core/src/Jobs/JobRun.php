@@ -12,10 +12,11 @@ use Shipard\Module\Imports\Core\Raw\RawSourceLock;
 use Shipard\Module\Imports\Core\Raw\SourceCode;
 
 /**
- * Jeden běh úlohy převodu v evidenci úloh (#185 D58, D72, D113) —
- * `raw-fetch`, `import-rebuild` i převod záznamů `import-convert --area`: řádek úlohy převezme (`--job=<id>` z aplikace) nebo
- * si ho založí (konzole), po celý běh zapisuje fázi a průběh a na konci
- * výsledek.
+ * Jeden běh úlohy převodu v evidenci úloh (#185 D58, D72, D113, #196 D146)
+ * — `raw-fetch`, `import-rebuild`, `import-start-over` i převod záznamů
+ * `import-convert --area`: řádek úlohy převezme (`--job=<id>` z aplikace)
+ * nebo si ho založí (konzole), po celý běh zapisuje fázi a průběh a na
+ * konci výsledek.
  *
  * **Drží zámek zdroje od převzetí po zápis výsledku.** `RawFetcher` ho
  * uvnitř bere znovu (zámek je v procesu znovu vstupitelný) a uvolní dřív,
@@ -113,7 +114,7 @@ final class JobRun
 
     /**
      * Běh doběhl: aktivní snímek a stav jeho příloh (jen načtení snímku)
-     * a zpráva — varování, u úlohy Přestavět z rozhodnutí souhrn.
+     * a zpráva — varování, u přestavby a Začít od začátku souhrn.
      */
     public function done(?int $snapshot = null, ?string $attState = null, ?string $message = null): void
     {

@@ -8,5 +8,9 @@
     "rebuild": { "name": "Rebuild from decisions", "name:cs": "Přestavba z rozhodnutí", "name:en": "Rebuild from decisions" },
     // Převod záznamů oblasti `records` (D113, D118): režim `convert` (Převést)
     // nebo `check` (Zkontrolovat — bez zápisu do cíle); oblast nese sloupec `area`.
-    "records": { "name": "Record conversion", "name:cs": "Převod záznamů", "name:en": "Record conversion" }
+    "records": { "name": "Record conversion", "name:cs": "Převod záznamů", "name:en": "Record conversion" },
+    // Začít od začátku (#196 D146–D148): zahození rozhodnutí převodu, reset
+    // zdroje dat v režimu převodu a ds-upgrade — zdroj je pak jako hned po
+    // načtení snímku.
+    "startOver": { "name": "Start from the beginning", "name:cs": "Začít od začátku", "name:en": "Start from the beginning" }
 }

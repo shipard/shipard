@@ -19,8 +19,9 @@ use Shipard\Module\Imports\Core\Raw\SourceState;
 /**
  * Stav převodu jednoho zdroje načtený z evidence (#185 D40, task U2, U4):
  * aktivní snímek, mapy s počty položek a z toho {@see ConversionState}.
- * Tři dotazy do zdroje dat a poslední úloha načtení snímku z evidence úloh
- * (D61); surovou vrstvu nečte.
+ * Tři dotazy do zdroje dat a z evidence úloh poslední úloha načtení snímku
+ * (D61) a poslední z přestavby a Začít od začátku (D72, #196 D146); surovou
+ * vrstvu nečte.
  *
  * Mapa je **neaktuální**, když nemá obnovu, její statistika je za jiné
  * období, než dává první převáděný rok, nebo byla obnovená dřív, než se
@@ -125,9 +126,12 @@ final readonly class ConversionStatus
         $runningJob = $hasJobs ? $jobs->runningOf($sourceId) : null;
         $lastFetch = $hasJobs ? $jobs->lastOf($sourceId, Job::KIND_FETCH) : null;
         $lastFetchState = $lastFetch === null ? null : $jobs->effectiveState($lastFetch);
-        $lastRebuild = $hasJobs ? $jobs->lastOf($sourceId, Job::KIND_REBUILD) : null;
-        $lastRebuildState = $lastRebuild === null ? null : $jobs->effectiveState($lastRebuild);
+        // Z přestavby a Začít od začátku rozhoduje ta, která běžela naposled
+        // (#196 D146) — starší selhaná úloha druhého druhu se nepočítá.
+        $lastReset = $hasJobs ? $jobs->lastOfKinds($sourceId, [Job::KIND_REBUILD, Job::KIND_START_OVER]) : null;
+        $lastResetState = $lastReset === null ? null : $jobs->effectiveState($lastReset);
         $unfinished = [Job::STATE_FAILED, Job::STATE_INTERRUPTED];
+        $resetFailed = in_array($lastResetState, $unfinished, true);
 
         return new self(
             snapshot: $snapshot,
@@ -146,7 +150,8 @@ final readonly class ConversionStatus
                 jobRunning: $runningJob !== null,
                 // Poslední úloha svého druhu — po ní tedy žádná úspěšná není.
                 fetchFailed: in_array($lastFetchState, $unfinished, true),
-                rebuildFailed: in_array($lastRebuildState, $unfinished, true),
+                rebuildFailed: $resetFailed && $lastReset?->kind === Job::KIND_REBUILD,
+                startOverFailed: $resetFailed && $lastReset?->kind === Job::KIND_START_OVER,
                 sourceLocked: (string) ($source['state'] ?? '') === SourceState::Locked->value,
             ),
             lastFetch: $lastFetch,

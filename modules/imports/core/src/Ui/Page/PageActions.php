@@ -20,6 +20,8 @@ final class PageActions
     public const string FETCH = 'imports.core.fetchSnapshot';
     public const string SETUP = 'imports.core.setup';
     public const string CONVERT_ALL = 'imports.core.convertAll';
+    /** Začít od začátku (#196 D146) — jen akce zdroje, žádná rada pro oblast na ni nevede. */
+    public const string START_OVER = 'imports.core.startOver';
 
     /** @param list<array<string, mixed>> $sourceActions akce záznamu zdroje převodu dostupné uživateli */
     public function __construct(

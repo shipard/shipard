@@ -236,6 +236,17 @@
         "text:cs": "Přestavět z rozhodnutí se nedokončilo — zdroj dat může být neúplný. Spusť akci Přestavět z rozhodnutí ještě jednou.",
         "text:en": "Rebuilding from the decisions did not finish — the data source may be incomplete. Run the action Rebuild from decisions again."
     },
+    // Nedokončené Začít od začátku (#196 D146) — stejná naléhavost jako přestavba.
+    "next.startOverFailed.title": {
+        "text": "Next step: start from the beginning again",
+        "text:cs": "Další krok: spustit Začít od začátku ještě jednou",
+        "text:en": "Next step: start from the beginning again"
+    },
+    "next.startOverFailed.text": {
+        "text": "Starting from the beginning did not finish — the data source may be incomplete. Run the action Start from the beginning again.",
+        "text:cs": "Začít od začátku se nedokončilo — zdroj dat může být neúplný. Spusť akci Začít od začátku ještě jednou.",
+        "text:en": "Starting from the beginning did not finish — the data source may be incomplete. Run the action Start from the beginning again."
+    },
     "next.fetchFailed.title": {
         "text": "Next step: fetch the snapshot again",
         "text:cs": "Další krok: načíst snímek znovu",

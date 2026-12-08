@@ -121,6 +121,15 @@ final class InMemoryJobsDb extends DataSourceConnection
             }
             return null;
         }
+        if (str_ends_with($sql, 'WHERE [j.source] = %i AND [j.kind] IN %in ORDER BY [j.id] DESC LIMIT 1')) {
+            // Poslední úloha z několika druhů (JobLog::lastOfKinds, #196 D146).
+            foreach (array_reverse($this->rows, true) as $row) {
+                if ($row['source'] === (int) $args[1] && in_array($row['kind'], (array) $args[2], true)) {
+                    return $this->withCode($row);
+                }
+            }
+            return null;
+        }
         throw new \LogicException("InMemoryJobsDb: unsupported query '{$sql}'");
     }
 

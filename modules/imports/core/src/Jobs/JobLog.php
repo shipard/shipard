@@ -320,6 +320,25 @@ final class JobLog
         return $row === null ? null : Job::fromRow($row);
     }
 
+    /**
+     * Poslední úloha zdroje z daných druhů — jedním dotazem; které z nich
+     * byla, říká `kind`.
+     *
+     * @param list<string> $kinds
+     */
+    public function lastOfKinds(int $sourceId, array $kinds): ?Job
+    {
+        if ($kinds === []) {
+            return null;
+        }
+        $row = $this->db->fetchRow(
+            self::SELECT . ' WHERE [j.source] = %i AND [j.kind] IN %in ORDER BY [j.id] DESC LIMIT 1',
+            $sourceId,
+            $kinds,
+        );
+        return $row === null ? null : Job::fromRow($row);
+    }
+
     /** Živá běžící úloha zdroje (nejvýš jedna) — přerušená se nepočítá. */
     public function runningOf(int $sourceId): ?Job
     {

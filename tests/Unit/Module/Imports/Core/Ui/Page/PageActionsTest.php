@@ -30,6 +30,7 @@ class PageActionsTest extends TestCase
         return [
             PageFixture::recordAction(PageActions::FETCH, 'Fetch a new snapshot', RawRegistry::SOURCES),
             PageFixture::recordAction(AreaAdvice::ACTION_REBUILD, 'Rebuild from decisions', RawRegistry::SOURCES, 'danger'),
+            PageFixture::recordAction(PageActions::START_OVER, 'Start from the beginning', RawRegistry::SOURCES, 'danger'),
             PageFixture::recordAction(AreaAdvice::ACTION_REFRESH_MAPS, 'Refresh maps', RawRegistry::SOURCES),
         ];
     }
@@ -51,16 +52,17 @@ class PageActionsTest extends TestCase
         $fetch = $actions->source(PageActions::FETCH);
         $this->assertSame('primary', $fetch['variant']);
         $this->assertSame('Fetch a new snapshot', $fetch['label']);
-        // Nevratná akce zůstává nevratnou i jako hlavní tlačítko.
+        // Nevratná akce zůstává nevratnou i jako hlavní tlačítko (#196 D146: i Začít od začátku).
         $this->assertSame('danger', $actions->source(AreaAdvice::ACTION_REBUILD)['variant']);
+        $this->assertSame(['danger', 'Start from the beginning'], [$actions->source(PageActions::START_OVER)['variant'], $actions->source(PageActions::START_OVER)['label']]);
         // Akce, kterou uživatel nemá, se nenabízí.
         $this->assertNull($actions->source(PageActions::SETUP));
 
         $this->assertSame(
-            [AreaAdvice::ACTION_REBUILD, AreaAdvice::ACTION_REFRESH_MAPS],
+            [AreaAdvice::ACTION_REBUILD, PageActions::START_OVER, AreaAdvice::ACTION_REFRESH_MAPS],
             array_column($actions->sourceMenu($fetch), 'id'),
         );
-        $this->assertCount(3, $actions->sourceMenu(null));
+        $this->assertCount(4, $actions->sourceMenu(null));
     }
 
     public function testAdviceBecomesTheActionOfTheAreaOrOfTheSource(): void

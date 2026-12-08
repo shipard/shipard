@@ -60,6 +60,11 @@
         "text:cs": "Přestavuji z rozhodnutí",
         "text:en": "Rebuilding from decisions"
     },
+    "jobs.label.startOver": {
+        "text": "Starting from the beginning",
+        "text:cs": "Začínám převod od začátku",
+        "text:en": "Starting from the beginning"
+    },
     "jobs.label.records": {
         "text": "Converting documents",
         "text:cs": "Převod dokladů",

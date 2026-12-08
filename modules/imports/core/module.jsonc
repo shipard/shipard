@@ -84,6 +84,8 @@
         "Shipard\\Module\\Imports\\Core\\Command\\ImportMapsRefreshCommand",
         // Přestavět z rozhodnutí — reset zdroje dat v režimu převodu, ds-upgrade, obnova map, převod (#185 D72, #196 D146).
         "Shipard\\Module\\Imports\\Core\\Command\\ImportRebuildCommand",
+        // Začít od začátku — zahození rozhodnutí převodu, reset zdroje dat a ds-upgrade (#196 D146–D148).
+        "Shipard\\Module\\Imports\\Core\\Command\\ImportStartOverCommand",
         "Shipard\\Module\\Imports\\Core\\Command\\ImportConvertCommand"
     ],
 
@@ -239,6 +241,8 @@
         { "id": "fetchSnapshot", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\FetchSnapshotAction", "admin": true, "order": 80 },
         // Přestavět z rozhodnutí (#185 D72, #196 D146): reset zdroje dat v režimu převodu a převod z rozhodnutí jako úloha na pozadí.
         { "id": "rebuild", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\RebuildAction", "admin": true, "order": 82 },
+        // Začít od začátku (#196 D146–D150): zahození rozhodnutí převodu, reset zdroje dat a ds-upgrade jako úloha na pozadí.
+        { "id": "startOver", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\StartOverAction", "admin": true, "order": 83 },
         { "id": "checkConnection", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\CheckConnectionAction", "admin": true, "order": 85 },
         { "id": "setup", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\SetupAction", "admin": true, "order": 90 },
         // Převzít úvodní nastavení ze zdroje (#185 D73): nerozhodnuté oblasti kroku

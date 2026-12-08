@@ -50,6 +50,10 @@ final class NextStepNotice
                 'title' => $t->t('next.rebuildFailed.title', 'Next step: rebuild from the decisions again'),
                 'text'  => $t->t('next.rebuildFailed.text', 'Rebuilding from the decisions did not finish — the data source may be incomplete. Run the action Rebuild from decisions again.'),
             ],
+            NextStep::StartOverFailed => [
+                'title' => $t->t('next.startOverFailed.title', 'Next step: start from the beginning again'),
+                'text'  => $t->t('next.startOverFailed.text', 'Starting from the beginning did not finish — the data source may be incomplete. Run the action Start from the beginning again.'),
+            ],
             NextStep::FetchFailed => [
                 'title' => $t->t('next.fetchFailed.title', 'Next step: fetch the snapshot again'),
                 'text'  => $status->lastFetchState === Job::STATE_INTERRUPTED

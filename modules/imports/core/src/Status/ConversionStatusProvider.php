@@ -12,8 +12,8 @@ use Shipard\Module\Imports\Core\Raw\RawRegistry;
 /**
  * Položka stavového řádku „Převod dat“ (#185 D36, D42): dokud ve zdroji dat
  * probíhá převod z jiného systému, vidí každý přihlášený, že data zdroje
- * dat nejsou trvalá (D71) — a v režimu převodu, že je správce smí začít
- * znovu (D72).
+ * dat nejsou trvalá (D71) — a v režimu převodu, že je správce smí
+ * přestavět z rozhodnutí, nebo začít od začátku (D72, #196 D146).
  *
  * Převod probíhá, když má zdroj dat otevřený zdroj převodu s aktivním
  * snímkem ({@see RawRegistry::convertingSources()}); zamčený zdroj převod

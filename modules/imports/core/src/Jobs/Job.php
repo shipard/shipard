@@ -27,11 +27,16 @@ final readonly class Job
     public const string KIND_REBUILD = 'rebuild';
     /** Převod záznamů oblasti `records` (#185 D113, D118) — Převést a Zkontrolovat. */
     public const string KIND_RECORDS = 'records';
-    public const array KINDS = [self::KIND_FETCH, self::KIND_REBUILD, self::KIND_RECORDS];
+    /**
+     * Začít od začátku (#196 D146–D148): zahození rozhodnutí převodu, reset
+     * zdroje dat a `ds-upgrade` — zdroj je pak jako hned po načtení snímku.
+     */
+    public const string KIND_START_OVER = 'startOver';
+    public const array KINDS = [self::KIND_FETCH, self::KIND_REBUILD, self::KIND_RECORDS, self::KIND_START_OVER];
 
     public const string MODE_SNAPSHOT = 'snapshot';
     public const string MODE_ATTACHMENTS = 'attachments';
-    /** Jediný režim úlohy Přestavět z rozhodnutí — reset se týká celého zdroje dat. */
+    /** Jediný režim úloh Přestavět z rozhodnutí a Začít od začátku — reset se týká celého zdroje dat. */
     public const string MODE_ALL = 'all';
     /** Převod záznamů: Převést. */
     public const string MODE_CONVERT = 'convert';
@@ -42,6 +47,7 @@ final readonly class Job
         self::KIND_FETCH => [self::MODE_SNAPSHOT, self::MODE_ATTACHMENTS],
         self::KIND_REBUILD => [self::MODE_ALL],
         self::KIND_RECORDS => [self::MODE_CONVERT, self::MODE_CHECK],
+        self::KIND_START_OVER => [self::MODE_ALL],
     ];
 
     public const string STATE_RUNNING = 'running';
@@ -61,7 +67,9 @@ final readonly class Job
     public const string PHASE_LOAD = 'load';
     public const string PHASE_ATTACHMENTS = 'attachments';
     public const string PHASE_ATTACHMENTS_CHECK = 'attachmentsCheck';
-    /** Fáze úlohy Přestavět z rozhodnutí: mazání dat a zakládání schématu; mapy sdílí s načtením snímku. */
+    /** Zahození rozhodnutí převodu (#196 D148) — první fáze úlohy Začít od začátku, před resetem. */
+    public const string PHASE_DISCARD = 'discard';
+    /** Fáze úloh Přestavět z rozhodnutí a Začít od začátku: mazání dat a zakládání schématu; mapy sdílí přestavba s načtením snímku. */
     public const string PHASE_RESET = 'reset';
     public const string PHASE_UPGRADE = 'upgrade';
     public const string PHASE_MAPS = 'maps';
@@ -74,7 +82,7 @@ final readonly class Job
     public const array PHASES = [
         self::PHASE_CHECK, self::PHASE_PACKAGE, self::PHASE_LOAD,
         self::PHASE_ATTACHMENTS, self::PHASE_ATTACHMENTS_CHECK,
-        self::PHASE_RESET, self::PHASE_UPGRADE, self::PHASE_MAPS, self::PHASE_CONVERT,
+        self::PHASE_DISCARD, self::PHASE_RESET, self::PHASE_UPGRADE, self::PHASE_MAPS, self::PHASE_CONVERT,
         self::PHASE_RECORDS, self::PHASE_RECORDS_CHECK,
     ];
     /** Fáze, ve kterých se stahuje a průběh v bajtech dává smysl. */
