@@ -6,12 +6,17 @@ namespace Shipard\Module\Docs\Core;
 
 use Shipard\Core\Database\RecordCode;
 use Shipard\Core\Document\Document;
+use Shipard\Core\Document\ValidationError;
 use Shipard\Core\Document\ValidationResult;
 
 /**
  * Druh dokladu (#197 D7, U3) — uživatelské třídění uvnitř typu dokladu.
  * Druh patří právě jednomu typu; typ druhu, který už nese doklad nebo
  * číselná řada, změnit nejde. Kód je přirozený klíč záznamu.
+ *
+ * Druh, který nese doklad nebo číselná řada mimo koš, nejde do koše (U8) —
+ * doklad ani řada se smazaným druhem by nešly uložit. Do archivu jít smí.
+ * Přechody stavu jdou přes dokument (`stateTransitionsRunDocumentHooks`).
  */
 class DocKindDocument extends Document
 {
@@ -49,6 +54,20 @@ class DocKindDocument extends Document
         }
 
         $this->validateCode($data, $current, $result);
+
+        $newState = (int) ($effective['docState'] ?? 0);
+        $oldState = (int) ($current['docState'] ?? 0);
+        if ($current !== null && $newState === DocKinds::STATE_DELETED && $oldState !== DocKinds::STATE_DELETED) {
+            $usage = $this->liveUsage($id);
+            if ($usage['docs'] > 0 || $usage['series'] > 0) {
+                $result->addError(
+                    ValidationError::FIELD_FORM,
+                    "Druh používají doklady ({$usage['docs']}) a číselné řady ({$usage['series']})"
+                    . ' — druh jen archivuj.',
+                    'in_use',
+                );
+            }
+        }
 
         return $result;
     }
@@ -140,6 +159,29 @@ class DocKindDocument extends Document
         $heads = $this->db->fetch('SELECT COUNT(*) AS [n] FROM [docs_core_heads] WHERE [doc_kind] = %i', $id);
         $series = $this->db->fetch('SELECT COUNT(*) AS [n] FROM [docs_core_number_series] WHERE [doc_kind] = %i', $id);
         return (int) ($heads['n'] ?? 0) + (int) ($series['n'] ?? 0);
+    }
+
+    /**
+     * Kdo druh nese mimo koš — hlavičky dokladů a číselné řady (U8).
+     *
+     * @return array{docs: int, series: int}
+     */
+    protected function liveUsage(int $id): array
+    {
+        if ($this->db === null) {
+            return ['docs' => 0, 'series' => 0];
+        }
+        $heads = $this->db->fetch(
+            'SELECT COUNT(*) AS [n] FROM [docs_core_heads] WHERE [doc_kind] = %i AND [docState] <> %i',
+            $id,
+            DocKinds::STATE_DELETED,
+        );
+        $series = $this->db->fetch(
+            'SELECT COUNT(*) AS [n] FROM [docs_core_number_series] WHERE [doc_kind] = %i AND [docState] <> %i',
+            $id,
+            DocKinds::STATE_DELETED,
+        );
+        return ['docs' => (int) ($heads['n'] ?? 0), 'series' => (int) ($series['n'] ?? 0)];
     }
 
     /** Bez DB (unit test bez seamu) se kód negeneruje ani nehlídá unikátnost. */

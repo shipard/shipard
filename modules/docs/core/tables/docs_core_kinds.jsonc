@@ -25,6 +25,11 @@
         }
     ],
 
+    // Přechody stavů jdou přes dokument (#197 U8): tlačítko Smazat by jinak
+    // šlo přímým UPDATE a minulo kontrolu použitého druhu
+    // (`DocKindDocument::validate()` — vzor druhů míst).
+    "stateTransitionsRunDocumentHooks": true,
+
     "docStates": {
         "stateColumn": "docState",
         "mainColumn": "docStateMain",
