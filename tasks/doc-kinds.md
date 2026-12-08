@@ -1,6 +1,6 @@
 # Task: Druh dokladu — číselník, výchozí druh řady, pole na hlavičce, výměnný formát (#197 etapa 1)
 
-**Stav:** hotovo — #197 etapa 1 (D7, upřesnění U1–U6), 2026-12-08
+**Stav:** hotovo — #197 etapa 1 (D7, upřesnění U1–U6), 2026-12-08; ověřeno (kap. Výsledek ověření), nálezy řeší `tasks/doc-kinds-fixes.md` (U7, U8)
 
 **Issue:** #197 (D7, upřesnění U1–U6), #166 (D17 kód jako přirozený klíč, D40–D50 výchozí hodnoty pokynu), #185 (D70 původ záznamu; převod druhů je #197 D11 v etapě 3)
 
@@ -281,3 +281,31 @@ Commit: `docs(docs): druh dokladu (#197 D7)`
 4. Opravný doklad k faktuře s druhem převezme druh.
 5. REST pokyn bez `kind`, s `kind: null` a s `"@kód"` druhu jiného typu.
 6. `dataset-dump` → `dataset-seed` zachová druhy i druh na dokladech.
+
+## Výsledek ověření (2026-12-08, Claude v chatu)
+
+- **Kód** proti zadání: pět commitů, odchylky v kap. Poznámky
+  z implementace odpovídají D7 a U1–U6.
+- **Testy:** unit 206 (filtry druhu, řady, výchozích hodnot, validace,
+  formulářů, instrukcí, interpretace, exportu, schématu a původu záznamu),
+  integrační 66 (pokyn, formulář × pokyn, řady v importu) a round trip
+  dokladů 22 — vše prošlo; zdroj dat bez registrace DPH integrační testy
+  dokladů přeskočí, proto jiný zdroj `free`. `scripts/tests` 10 testů.
+- **`ds-upgrade`:** tabulka a sloupce ve všech zdrojích dat s doklady,
+  stávající řady mají `choose` bez výchozího druhu, doklady bez druhu.
+- **Formuláře přes API** (`/_ui/form`, zdroj dat `free`, krátkodobý klíč
+  systémového uživatele, po ověření zrušený): neznámý typ druhu odmítnut;
+  kód z názvu; změna typu použitého druhu `in_use`; řada `fixed` bez druhu
+  `required`, druh jiného typu `doc_kind_type_mismatch`, `none` výchozí
+  druh vynuluje; nová faktura v řadě `fixed` má druh řady jen ke čtení
+  s nápovědou, v `choose` výchozí druh řady a pole editovatelné, v `none`
+  pole skryté; změna řady na novém dokladu druh přenastaví; opravný doklad
+  převezme druh původního; hlavička uloženého dokladu ukazuje Druh.
+  V prohlížeči neproklikáno (formulář vykresluje tutéž definici);
+  štítek v seznamu a detailu neviděn.
+- **Nálezy** → `tasks/doc-kinds-fixes.md`:
+  - výchozí řady s `%D%y%C%4` a prázdným kódem nejdou formulářem uložit
+    (`required_for_pattern`) — starší chyba, blokuje nastavení druhu na
+    výchozí řadě (U7),
+  - použitý druh jde do koše a doklady s ním pak nejdou uložit (U8).
+
