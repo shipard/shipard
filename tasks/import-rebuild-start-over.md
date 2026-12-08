@@ -1,6 +1,6 @@
 # Task: Převod — „Začít znovu“ jako Přestavět z rozhodnutí a nová akce Začít od začátku (#196 D146–D150)
 
-**Stav:** naplánováno — rozhodnutí D146–D150 potvrzená 2026-12-08 (#196)
+**Stav:** hotovo — 2026-12-08 (commity kroků 1–4; rozhodnutí D146–D150 potvrzená 2026-12-08, #196)
 
 **Issue:** #196 (D146–D150), #185 (D41, D67, D72, D73, D84, D88), #195 (důvod pořadí)
 
@@ -337,20 +337,20 @@ Commit a push dělá člověk.
 
 ## Hotovo když
 
-- [ ] V aplikaci, CLI, evidenci úloh, stavovém řádku a nápovědě není
+- [x] V aplikaci, CLI, evidenci úloh, stavovém řádku a nápovědě není
       „Začít znovu“ ve smyslu přestavby — jen Přestavět z rozhodnutí;
       `grep -rn -i "import-restart\|KIND_RESTART\|RestartAction"` nic
       nenajde (mimo historické tasky).
-- [ ] Staré úlohy `restart` jsou po `ds-upgrade` `rebuild`, opakovaný
+- [x] Staré úlohy `restart` jsou po `ds-upgrade` `rebuild`, opakovaný
       upgrade nic nemění.
-- [ ] Dialog přestavby začíná tím, co zůstane, s počty.
-- [ ] Začít od začátku z aplikace i z konzole vrátí zdroj do stavu po
+- [x] Dialog přestavby začíná tím, co zůstane, s počty.
+- [x] Začít od začátku z aplikace i z konzole vrátí zdroj do stavu po
       načtení snímku (D148) a „Další krok“ vede na Úvodní nastavení.
-- [ ] Dialog Začít od začátku ukazuje počty včetně návrhů AI.
-- [ ] Nedokončená úloha kteréhokoli druhu má svůj „Další krok“.
-- [ ] Testy výše zelené (úzké filtry), `tasks-index.py --check`,
+- [x] Dialog Začít od začátku ukazuje počty včetně návrhů AI.
+- [x] Nedokončená úloha kteréhokoli druhu má svůj „Další krok“.
+- [x] Testy výše zelené (úzké filtry), `tasks-index.py --check`,
       `help-index.py --check`, `check-sensitive.py` projdou.
-- [ ] `docs/import-converter.md` § 8, README modulu, `docs/cli.md`
+- [x] `docs/import-converter.md` § 8, README modulu, `docs/cli.md`
       a nápověda odpovídají kódu; hlavička tasku aktualizovaná.
 
 ## Pasti

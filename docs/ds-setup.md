@@ -615,8 +615,9 @@ panel**: validaci a uložení drží `Core\Settings\LayerCParameterWriter`
 (`normalize()` jedné hodnoty, `check()` celého payloadu, `write()`), volá
 ho `SetupController::saveParameters()` i převodník; provisionery spouští
 jen controller. Po `ds-reset` i po akci
-Začít znovu parametry zůstávají (§ 7.1), referenční data se ale v režimu
-převodu znovu neseedují — výchozí data oblastí doplní Převést.
+Přestavět z rozhodnutí parametry zůstávají (§ 7.1), referenční data se ale
+v režimu převodu znovu neseedují — výchozí data oblastí doplní Převést.
+Akce Začít od začátku parametry z plánu převodu smaže (#196 D147).
 
 ---
 
