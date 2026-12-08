@@ -27,8 +27,8 @@ Stavy: standardní `core.system.docStatesArchive` (Koncept → V pořádku
 | | `code` — Kód řady | `doc_number_code` — Kód v čísle dokladu |
 |---|---|---|
 | K čemu je | určuje řadu **mimo zdroj dat**: datové sady, importy, reference `"@invno"` | dosadí se do čísla dokladu za `%C` |
-| Jedinečnost | unikátní v celé tabulce, i proti řadám v koši; velikost písmen se nerozlišuje | žádná — dvě řady smí mít stejný |
-| Povinnost | každá řada ho má (prázdný doplní systém) | jen když vzorec obsahuje `%C` |
+| Jedinečnost | unikátní v celé tabulce, i proti řadám v koši; velikost písmen se nerozlišuje | sama žádná — hlídá se kolize čísel: dvě živé řady téhož typu nesmí dávat stejná čísla (viz Validace) |
+| Povinnost | každá řada ho má (prázdný doplní systém) | nepovinný i se vzorcem s `%C` — číslo ho vynechá |
 | Změna | kdykoli, i ve stavu V pořádku — v databázi se na řadu odkazuje přes id | mění čísla nově vydaných dokladů |
 
 Hodnotu `code` dává `NumberSeriesCodeGenerator`:
@@ -170,11 +170,20 @@ jen tehdy, když ho vzorec řady dá přesně, #185 D111). Přidělení pořadí
 
 Implementováno v `NumberSeriesDocument::validate`; vzorec a kód řady
 kontroluje `NumberPattern::validate` (texty a kódy chyb `required` /
-`required_for_pattern` / `unknown_placeholder` žijí tam, dokument je jen
-mapuje na sloupce):
+`unknown_placeholder` žijí tam, dokument je jen mapuje na sloupce).
+Pravidlo „`%C` vyžaduje kód“ (`required_for_pattern`) řady dokladů
+vypínají (`codeRequired: false`, #197 U7) — drží ho jen řady zakázek
+a druhy smluv:
 
 - `name`, `doc_type`, `doc_number_pattern` jsou povinné
-- Pokud vzorec obsahuje `%C`, `doc_number_code` je povinný
+- `%C` s prázdným `doc_number_code` je platné (výchozí řady z provisioneru)
+- **Kolize čísel** (`number_collision` u `doc_number_code`): řada, která
+  skončí v živém stavu (Koncept, V pořádku, V opravě), nesmí mít po
+  dosazení kódu za `%C` (`NumberPattern::withCode()`) stejný vzorec jako
+  jiná živá řada téhož `doc_type`; hláška jmenuje kolidující řadu.
+  Archivované a smazané řady se neporovnávají, řada ukládaná do archivu
+  nebo koše se nekontroluje. Přechod stavu tlačítkem jde mimo dokument
+  a kontrolu mine
 - Vzorec smí obsahovat jen známé placeholdery (`D`, `C`, `y`, `Y`, `3`, `4`, `5`, `6`)
 - `reset_scope` je `none` nebo `fiscal_year`
 - `valid_from <= valid_to`

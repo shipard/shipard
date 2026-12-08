@@ -1,6 +1,6 @@
 # Task: Výchozí číselné řady jdou uložit (kolize čísel místo „%C vyžaduje kód“) a použitý druh dokladu nejde do koše (#197 U7, U8)
 
-**Stav:** naplánováno — nálezy z ověření `tasks/doc-kinds.md` (#197 U7, U8)
+**Stav:** hotovo — 2026-12-08; zbývá ruční ověření ve formuláři (zdroj dat `free`)
 
 **Issue:** #197 (D7, U1–U8; komentář s výsledkem ověření etapy 1)
 
@@ -111,15 +111,15 @@ Commit: `docs(docs): kolize čísel řad a koš druhu dokladu (#197 U7, U8)`
 
 ## Hotovo když
 
-- [ ] výchozí řada `invno` zdroje dat s provisioningem jde ve formuláři
+- [x] výchozí řada `invno` zdroje dat s provisioningem jde ve formuláři
       uložit se změnou režimu a výchozího druhu (bez kódu v čísle dokladu)
-- [ ] druhá řada téhož typu, která by dávala stejná čísla, je odmítnutá
+- [x] druhá řada téhož typu, která by dávala stejná čísla, je odmítnutá
       chybou `number_collision` u Kódu v čísle dokladu
-- [ ] řady zakázek a druhy smluv `%C` bez kódu dál odmítají
-- [ ] použitý druh dokladu nejde do koše (tlačítko Smazat i uložení
+- [x] řady zakázek a druhy smluv `%C` bez kódu dál odmítají
+- [x] použitý druh dokladu nejde do koše (tlačítko Smazat i uložení
       formuláře), nepoužitý jde
-- [ ] testy podle kroků 1 a 2, úzké filtry, celá sada na konci
-- [ ] dokumentace a nápověda podle kroku 3, `Stav:` a index
+- [x] testy podle kroků 1 a 2, úzké filtry, celá sada na konci
+- [x] dokumentace a nápověda podle kroku 3, `Stav:` a index
 
 ## Ověření (zdroj dat `free`)
 

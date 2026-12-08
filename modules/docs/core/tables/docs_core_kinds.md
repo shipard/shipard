@@ -54,6 +54,14 @@ Na dokladu i na řadě je **smazaný** druh chyba, **archivovaný** projde
 (historie, import). Nabídky ve formuláři dokladu a řady ukazují jen živé
 druhy (Koncept, V pořádku, V opravě) plus aktuální hodnotu záznamu (U5).
 
+**Použitý druh nejde do koše** (#197 U8): přechod do stavu Smazáno
+odmítne `DocKindDocument::validate()` chybou formuláře `in_use`, když
+druh nese hlavička dokladu nebo číselná řada **mimo koš**; hláška uvádí
+počty a radí druh archivovat. Nepoužitý druh do koše jde, do archivu jde
+každý. Přechody stavů jdou přes dokument
+(`stateTransitionsRunDocumentHooks`) — jinak by tlačítko Smazat kontrolu
+minulo.
+
 ## Původ záznamu
 
 Dvojice `source_kind` + `source_ref` podle kontraktu původu

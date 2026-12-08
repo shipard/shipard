@@ -1,7 +1,7 @@
 ---
 title: Druhy dokladů
 summary: Jak si doklady jednoho typu roztřídit na druhy, jak druh založit a jak nastavit číselnou řadu, aby ho doklady dostávaly samy.
-keywords: [druh dokladu, druhy dokladů, třídění dokladů, zálohy na energie, členské příspěvky, výchozí druh, pevný druh, bez druhu, uživatel vybírá, režim druhu dokladu, číselná řada, pole Druh, druh na faktuře, kód druhu, druh opravného dokladu, archivovat druh]
+keywords: [druh dokladu, druhy dokladů, třídění dokladů, zálohy na energie, členské příspěvky, výchozí druh, pevný druh, bez druhu, uživatel vybírá, režim druhu dokladu, číselná řada, pole Druh, druh na faktuře, kód druhu, druh opravného dokladu, archivovat druh, smazat druh, druh nejde smazat]
 related: [uctarna/kod-rady-a-registrace.md, co-dnes-nejde.md, slovnicek.md]
 ---
 
@@ -75,10 +75,13 @@ určuje číselná řada.
 **Typ dokladu u druhu nejde změnit,** jakmile druh nese nějaký doklad
 nebo číselná řada. Založ nový druh.
 
-**Druh, který už nepotřebuješ,** převeď do **Archivu**, nemaž ho.
-V nabídce se přestane ukazovat a staré doklady o něj nepřijdou. Doklad se
-smazaným druhem nejde znovu uložit, dokud mu druh nezměníš nebo
-nevymažeš.
+**Druh, který už nepotřebuješ,** převeď do **Archivu**. V nabídce se
+přestane ukazovat a staré doklady o něj nepřijdou.
+
+**Použitý druh nejde smazat.** Když druh nese nějaký doklad nebo číselná
+řada, Shipard smazání odmítne a napíše, kolik dokladů a řad ho používá —
+druh archivuj. Smazat jde jen druh, který nikde použitý není; doklady
+a řady v koši se nepočítají.
 
 **Změna nastavení řady se starých dokladů netýká.** Režim a výchozí druh
 platí jen pro doklady, které teprve vzniknou.
