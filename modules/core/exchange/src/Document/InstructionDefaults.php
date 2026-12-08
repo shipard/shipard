@@ -11,6 +11,7 @@ use Shipard\Module\Core\Exchange\Resolve\ReferenceResolver;
 use Shipard\Module\Docs\Core\Defaults\DocHeadDefaults;
 use Shipard\Module\Docs\Core\Defaults\DocRowDefaults;
 use Shipard\Module\Docs\Core\DocHeadVatContext;
+use Shipard\Module\Docs\Core\DocKinds;
 use Shipard\Module\Docs\Core\DocTypes;
 use Shipard\Module\Docs\Core\VatRateDates;
 
@@ -31,7 +32,7 @@ use Shipard\Module\Docs\Core\VatRateDates;
  *     jako `{path, value}`.
  *
  * Reference, které pravidla potřebují (pokladna, řada, registrace DPH,
- * položky řádků), se dohledávají potichu: nenalezená reference výchozí
+ * druh dokladu, položky řádků), se dohledávají potichu: nenalezená reference výchozí
  * hodnotu jen nedostane, nález za ni hlásí applier na svém místě.
  *
  * Importní mód (D48, D49): datum vystavení se nedoplňuje a registrace DPH
@@ -49,6 +50,12 @@ final class InstructionDefaults
         private readonly ?ReferenceResolver $references,
         private readonly DataSourceConnection $db,
         private readonly ?ConfigRuntime $config,
+        /**
+         * Kontext payloadu: řada, kterou doklad skutečně dostane, a původní
+         * doklad opravného dokladu — obojí pro výchozí druh dokladu (#197
+         * D7). Null (testy adaptéru) = řada jen z reference `numberSeries`.
+         */
+        private readonly ?PayloadContext $payload = null,
     ) {
     }
 
@@ -76,6 +83,23 @@ final class InstructionDefaults
             if ($id !== null) {
                 $head[$column] = $id;
             }
+        }
+        // Druh dokladu (#197 D7, U2, U4) se bere z řady, kterou doklad
+        // skutečně dostane — i z výchozí řady typu, když ji pokyn neuvádí —
+        // a u opravného dokladu z původního dokladu.
+        if (!isset($head['number_series'])) {
+            $seriesId = $this->payload?->instructionNumberSeries($canonical);
+            if ($seriesId !== null) {
+                $head['number_series'] = $seriesId;
+            }
+        }
+        $correction = $this->payload?->correctionDecision($canonical);
+        if ($correction !== null && $correction['supported'] && $correction['originalId'] !== null) {
+            $head['corrective'] = 1;
+            $head['corrected_doc'] = $correction['originalId'];
+        }
+        if (self::present($canonical, 'kind')) {
+            $head['doc_kind'] = $this->find(DocKinds::TABLE, $canonical['kind']);
         }
         if (self::present($canonical, 'currency')) {
             $head['doc_currency'] = is_string($canonical['currency']) ? strtolower($canonical['currency']) : null;
@@ -108,6 +132,7 @@ final class InstructionDefaults
                 'doc_currency'   => strtoupper((string) $head[$column]),
                 'payment_method' => self::name(DocumentApplier::PAYMENT_METHOD_MAP, $head[$column]),
                 'vat_mode'       => self::name(DocumentApplier::VAT_MODE_MAP, $head[$column]),
+                'doc_kind'       => $this->kindReference((int) $head[$column]),
                 default          => $head[$column],
             };
             $path = DocumentIssuePaths::path($column, $canonical, []);
@@ -208,6 +233,13 @@ final class InstructionDefaults
         $columns[VatRateDates::COLUMN] = VatRateDates::dateString($vat['rateDate'] ?? null);
 
         return $columns;
+    }
+
+    /** Reference druhu dokladu přirozeným klíčem (`"@kód"`); druh bez kódu id. */
+    private function kindReference(int $kindId): string|int
+    {
+        $code = DocKinds::find($this->db, $kindId)['code'] ?? '';
+        return $code !== '' ? '@' . $code : $kindId;
     }
 
     /** Systémový kód jednotky; null u jednotky bez kódu. */

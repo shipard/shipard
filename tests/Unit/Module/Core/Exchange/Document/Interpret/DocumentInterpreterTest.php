@@ -85,6 +85,13 @@ final class DocumentInterpreterTest extends TestCase
         $this->assertSame([], array_values($errors));
     }
 
+    /** #197 D7: druh dokladu návrh neodvozuje — hotový doklad klíč nepřidává (doplní ho pokyn z řady), uvedený nechá. */
+    public function testFinishedDocumentDoesNotAddKind(): void
+    {
+        $this->assertArrayNotHasKey('kind', $this->interpret($this->happyPayload())->document);
+        $this->assertSame('@svc', $this->interpret(['kind' => '@svc'] + $this->happyPayload())->document['kind']);
+    }
+
     public function testReportCarriesProposalResolveBlocksAndIssues(): void
     {
         $result = $this->interpret($this->happyPayload());

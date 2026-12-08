@@ -22,6 +22,7 @@ trait ReferenceFixture
         'base_persons_persons'                => ['person_id', ['company_id', 'vat_id']],
         'economy_items'                       => ['code', ['ean', 'sku']],
         'docs_core_number_series'             => ['code', []],
+        'docs_core_kinds'                     => ['code', []],
         'docs_core_heads'                     => ['doc_number', []],
         'economy_codebooks_cash_desks'        => ['code', []],
         'economy_codebooks_bank_accounts'     => ['code', []],

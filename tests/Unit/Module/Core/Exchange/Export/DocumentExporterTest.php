@@ -702,6 +702,37 @@ class DocumentExporterTest extends TestCase
         $this->assertSame([], array_values($errors), 'prodejka s pokladnou musí projít DocumentValidator');
     }
 
+    // ── Druh dokladu (#197 D7, U6) ──────────────────────────────────────────
+
+    /** Druh jde kódem; doklad bez druhu ho nese výslovně jako `null`. */
+    public function testKindIsWrittenForEveryDocument(): void
+    {
+        $exporter = new DocumentExporter($this->db(rows: [$this->itemRowRow()]));
+
+        $withKind = $exporter->exportDocument($this->headRow(['doc_kind' => 11, 'doc_kind_code' => 'clenske']))->data;
+        $this->assertSame('@clenske', $withKind['kind']);
+
+        $without = $exporter->exportDocument($this->headRow())->data;
+        $this->assertArrayHasKey('kind', $without, 'bez klíče by seed vzal druh z řady');
+        $this->assertNull($without['kind']);
+        $this->assertSame($this->keyIndex($withKind, 'kind'), $this->keyIndex($without, 'kind'), 'klíč drží místo v hlavičce');
+        $this->assertSame([], $exporter->getWarnings());
+
+        $this->assertSame([], (new SchemaValidator(SchemaLoader::default()))->validate($withKind, 'shpd.docs.document', '1'));
+        $this->assertSame([], (new SchemaValidator(SchemaLoader::default()))->validate($without, 'shpd.docs.document', '1'));
+    }
+
+    /** Osiřelý odkaz na druh: varování a doklad bez druhu. */
+    public function testKindMissingInCodebookIsWarnedAndDropped(): void
+    {
+        $exporter = new DocumentExporter($this->db(rows: [$this->itemRowRow()]));
+        $c = $exporter->exportDocument($this->headRow(['doc_kind' => 99, 'doc_kind_code' => null]))->data;
+
+        $this->assertNull($c['kind']);
+        $this->assertCount(1, $exporter->getWarnings());
+        $this->assertStringContainsString('druh dokladu #99', $exporter->getWarnings()[0]);
+    }
+
     /** Výdajový pokladní doklad: směr 2, my odběratel, partner dodavatel vč. bankovního spojení (jako FPB). */
     public function testOutgoingCashDocumentPutsPartnerOnSupplierSide(): void
     {

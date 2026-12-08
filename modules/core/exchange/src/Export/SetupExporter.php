@@ -77,6 +77,10 @@ final class SetupExporter
         'cash_desks'        => ['table' => 'economy_codebooks_cash_desks'],
         // Dimenze Středisko na dokladech (#110 D20) — doklady v sadě nesou kód.
         'cost_centers'      => ['table' => 'economy_codebooks_cost_centers'],
+        // Druhy dokladů (#197 D7, U6) — doklady v sadě odkazují druh kódem.
+        // Nastavení druhu na řadě se nepřenáší (řady sada nenese), proto
+        // export píše `kind` u každého dokladu výslovně.
+        'doc_kinds'         => ['table' => 'docs_core_kinds'],
         // Registrace DPH kódem (`cz`, #166 D16, D17).
         'vat_registrations' => ['table' => 'economy_codebooks_vat_registrations'],
         'binders'           => ['table' => 'base_registry_binders'],

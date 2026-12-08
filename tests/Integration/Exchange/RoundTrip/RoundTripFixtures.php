@@ -71,6 +71,10 @@ final class RoundTripFixtures
     private array $counterSnapshot = [];
     /** @var array<string, array<int, string>> tabulka → id → označení pro popis rozdílu */
     private array $labels = [];
+    /** @var array<string, int> klíč druhu dokladu → id */
+    private array $kinds = [];
+    /** @var array<int, array<string, mixed>> řada → původní režim a výchozí druh */
+    private array $seriesKinds = [];
 
     public function __construct(
         private readonly DataSourceConnection $db,
@@ -575,9 +579,76 @@ final class RoundTripFixtures
             $this->db->execute('DELETE FROM [economy_codebooks_cost_centers] WHERE [code] LIKE %s', $like);
         }
 
+        $this->restoreSeriesKinds();
+        if ($this->tableExists('docs_core_kinds')) {
+            $kindIds = array_map('intval', array_column(
+                $this->db->fetchAll('SELECT [id] FROM [docs_core_kinds] WHERE [code] LIKE %s', $like),
+                'id',
+            ));
+            if ($kindIds !== []) {
+                // Zbytek po spadlém běhu: řada nesmí ukazovat na smazaný druh.
+                $this->db->execute(
+                    'UPDATE [docs_core_number_series] SET [doc_kind] = NULL, [doc_kind_mode] = %s WHERE [doc_kind] IN %in',
+                    'choose', $kindIds,
+                );
+                $this->db->execute('DELETE FROM [docs_core_kinds] WHERE [id] IN %in', $kindIds);
+            }
+        }
+
         $this->persons = [];
         $this->items = [];
         $this->labels = [];
+        $this->kinds = [];
+    }
+
+    // ── Druhy dokladů (#197 D7) ─────────────────────────────────────────────
+
+    /** Druh dokladu fixtur (V pořádku) s kódem `IT-RT-K-<klíč>`; zakládá ho jednou. */
+    public function docKind(string $key, string $docType): int
+    {
+        if (!$this->tableExists('docs_core_kinds')) {
+            throw new FixtureUnavailable('zdroj dat nemá číselník druhů dokladů');
+        }
+        if (!isset($this->kinds[$key])) {
+            $this->db->execute('INSERT INTO [docs_core_kinds] %v', [
+                'name' => self::PREFIX . ' druh ' . $key, 'code' => $this->docKindCode($key),
+                'doc_type' => $docType, 'docState' => 40, 'docStateMain' => 2,
+            ]);
+            $this->kinds[$key] = (int) $this->db->fetchSingle(
+                'SELECT [id] FROM [docs_core_kinds] WHERE [code] = %s', $this->docKindCode($key),
+            );
+        }
+        return $this->kinds[$key];
+    }
+
+    public function docKindCode(string $key): string
+    {
+        return self::PREFIX . '-K-' . $key;
+    }
+
+    /** Nastaví řadě režim a výchozí druh; původní hodnoty vrátí {@see purge()}. */
+    public function setSeriesKind(int $seriesId, string $mode, ?int $kindId): void
+    {
+        $this->seriesKinds[$seriesId] ??= $this->db->fetchRow(
+            'SELECT [doc_kind_mode], [doc_kind] FROM [docs_core_number_series] WHERE [id] = %i', $seriesId,
+        );
+        $this->db->execute(
+            'UPDATE [docs_core_number_series] SET [doc_kind_mode] = %s, [doc_kind] = %iN WHERE [id] = %i',
+            $mode, $kindId, $seriesId,
+        );
+    }
+
+    private function restoreSeriesKinds(): void
+    {
+        foreach ($this->seriesKinds as $seriesId => $original) {
+            $this->db->execute(
+                'UPDATE [docs_core_number_series] SET [doc_kind_mode] = %s, [doc_kind] = %iN WHERE [id] = %i',
+                (string) ($original['doc_kind_mode'] ?? 'choose'),
+                isset($original['doc_kind']) ? (int) $original['doc_kind'] : null,
+                $seriesId,
+            );
+        }
+        $this->seriesKinds = [];
     }
 
     private function tableExists(string $table): bool

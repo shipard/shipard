@@ -33,6 +33,15 @@ class InstructionDefaultsTest extends TestCase
         'economy_codebooks_vat_registrations' => ['code=cz' => 5],
         'economy_codebooks_bank_accounts'     => ['code=BU1' => 3],
         'economy_codebooks_cash_desks'        => ['code=EUR1' => 4],
+        'docs_core_number_series'             => ['code=invno' => 1],
+        'docs_core_kinds'                     => ['code=clenske' => 11, 'code=bezny' => 14],
+    ];
+
+    /** Druhy dokladů: 11 a 14 s kódem, 15 bez kódu (řádek vložený mimo dokument). */
+    private const KINDS = [
+        11 => ['name' => 'Členské příspěvky', 'code' => 'clenske', 'doc_type' => 'invno', 'docState' => 40],
+        14 => ['name' => 'Běžný prodej', 'code' => 'bezny', 'doc_type' => 'invno', 'docState' => 40],
+        15 => ['name' => 'Bez kódu', 'code' => null, 'doc_type' => 'invno', 'docState' => 40],
     ];
 
     private function defaults(mixed ...$db): InstructionDefaults
@@ -62,6 +71,70 @@ class InstructionDefaultsTest extends TestCase
     private static function byPath(array $defaults): array
     {
         return array_column($defaults, 'value', 'path');
+    }
+
+    // ── Druh dokladu (#197 D7) ──────────────────────────────────────────────
+
+    /** Chybějící `kind` = druh z řady dokladu, do výčtu jako reference kódem. */
+    public function testMissingKindComesFromTheSeriesAsReference(): void
+    {
+        $result = $this->defaults(series: ['doc_kind_mode' => 'fixed', 'doc_kind' => 11], kinds: self::KINDS)
+            ->head(['docType' => 'invoiceIssued', 'numberSeries' => '@invno'], 'invno', import: false);
+
+        $this->assertSame('@clenske', self::byPath($result['defaults'])['kind']);
+        $this->assertSame('@clenske', $result['canonical']['kind']);
+    }
+
+    public function testSeriesWithoutKindLeavesTheKeyOut(): void
+    {
+        $result = $this->defaults(series: ['doc_kind_mode' => 'choose', 'doc_kind' => null], kinds: self::KINDS)
+            ->head(['docType' => 'invoiceIssued', 'numberSeries' => '@invno'], 'invno', import: false);
+
+        $this->assertArrayNotHasKey('kind', self::byPath($result['defaults']));
+        $this->assertArrayNotHasKey('kind', $result['canonical']);
+    }
+
+    /** D50: `null` = záměrně bez druhu; uvedený druh vyhrává nad řadou. */
+    public function testKindFromPayloadWinsIncludingNull(): void
+    {
+        $series = ['doc_kind_mode' => 'fixed', 'doc_kind' => 11];
+
+        $result = $this->defaults(series: $series, kinds: self::KINDS)
+            ->head(['docType' => 'invoiceIssued', 'numberSeries' => '@invno', 'kind' => null], 'invno', import: false);
+        $this->assertArrayNotHasKey('kind', self::byPath($result['defaults']));
+        $this->assertNull($result['canonical']['kind']);
+
+        $result = $this->defaults(series: $series, kinds: self::KINDS)
+            ->head(['docType' => 'invoiceIssued', 'numberSeries' => '@invno', 'kind' => '@bezny'], 'invno', import: false);
+        $this->assertArrayNotHasKey('kind', self::byPath($result['defaults']));
+        $this->assertSame('@bezny', $result['canonical']['kind']);
+    }
+
+    /** Nenalezený druh se nenahrazuje druhem řady — nález za něj hlásí applier. */
+    public function testUnknownKindIsNotReplaced(): void
+    {
+        $result = $this->defaults(series: ['doc_kind_mode' => 'fixed', 'doc_kind' => 11], kinds: self::KINDS)
+            ->head(['docType' => 'invoiceIssued', 'numberSeries' => '@invno', 'kind' => '@neznamy'], 'invno', import: false);
+
+        $this->assertArrayNotHasKey('kind', self::byPath($result['defaults']));
+        $this->assertSame('@neznamy', $result['canonical']['kind']);
+    }
+
+    public function testKindWithoutCodeGoesAsId(): void
+    {
+        $result = $this->defaults(series: ['doc_kind_mode' => 'fixed', 'doc_kind' => 15], kinds: self::KINDS)
+            ->head(['docType' => 'invoiceIssued', 'numberSeries' => '@invno'], 'invno', import: false);
+
+        $this->assertSame(15, self::byPath($result['defaults'])['kind']);
+    }
+
+    /** Druh z řady se doplňuje i v importním módu — historie ho nese výslovně. */
+    public function testImportTakesKindFromTheSeriesToo(): void
+    {
+        $result = $this->defaults(series: ['doc_kind_mode' => 'fixed', 'doc_kind' => 11], kinds: self::KINDS)
+            ->head(['docType' => 'invoiceIssued', 'numberSeries' => '@invno'], 'invno', import: true);
+
+        $this->assertSame('@clenske', self::byPath($result['defaults'])['kind']);
     }
 
     // ── Hlavička ─────────────────────────────────────────────────────────────

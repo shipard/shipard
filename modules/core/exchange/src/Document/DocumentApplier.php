@@ -22,6 +22,7 @@ use Shipard\Module\Docs\Core\BoundNumberSeriesProvisioner;
 use Shipard\Module\Docs\Core\Defaults\DocHeadDefaults;
 use Shipard\Module\Docs\Core\Defaults\DocRowDefaults;
 use Shipard\Module\Docs\Core\DocDocument;
+use Shipard\Module\Docs\Core\DocKinds;
 use Shipard\Module\Docs\Core\DocTypes;
 use Shipard\Module\Docs\Core\OwnCompanyResolver;
 use Shipard\Module\Docs\Core\PersonSnapshotBuilder;
@@ -332,6 +333,7 @@ class DocumentApplier
             $this->references,
             new DataSourceConnection($this->db),
             $this->config,
+            $this->payload,
         );
         $import = PayloadContext::isImportMode($canonical);
 
@@ -980,6 +982,7 @@ class DocumentApplier
         }
         $plan['cashDeskId'] = $targets['cashDeskId'];
         $plan['ownBankAccountId'] = $targets['ownBankAccountId'];
+        $plan['docKindId'] = $targets['docKindId'] ?? null;
 
         try {
             $data = $this->transform($canonical, $plan, $targets['numberSeriesId']);
@@ -1183,6 +1186,7 @@ class DocumentApplier
         $numberSeriesId = $targets['numberSeriesId'];
         $plan['cashDeskId'] = $targets['cashDeskId'];
         $plan['ownBankAccountId'] = $targets['ownBankAccountId'];
+        $plan['docKindId'] = $targets['docKindId'] ?? null;
 
         // 6–9. Transactional save — NestedTransaction: vlastní transakce,
         //      nebo SAVEPOINT uvnitř cizí (periodická fakturace i vstup
@@ -1298,8 +1302,8 @@ class DocumentApplier
 
     /**
      * Cíle uložení, které apply dohledává před transakcí: pokladna, číselná
-     * řada a vlastní bankovní účet (kroky 5a–5c) — každý referencí (#166
-     * D30). Společné pro apply a pro náhled pokynu (U6), aby validace
+     * řada, vlastní bankovní účet (kroky 5a–5c) a druh dokladu (`kind`,
+     * #197 D7) — každý referencí (#166 D30). Společné pro apply a pro náhled pokynu (U6), aby validace
      * cílového stavu v náhledu dostala tutéž řadu a pokladnu jako uložení.
      *
      * Reference, která se nenajde, je **nález** (`$issues`, kód resolveru)
@@ -1313,7 +1317,7 @@ class DocumentApplier
      *
      * @param array<string, mixed> $canonical
      * @param array<int, array{severity: string, path: string, code: string, message: string}> $issues
-     * @return array{numberSeriesId: ?int, cashDeskId: ?int, ownBankAccountId: ?int,
+     * @return array{numberSeriesId: ?int, cashDeskId: ?int, ownBankAccountId: ?int, docKindId?: ?int,
      *     error: ?array{code: string, message: string, path: string, reported: bool}}
      */
     private function resolveSaveTargets(array $canonical, array &$issues, bool $provision): array
@@ -1349,6 +1353,9 @@ class DocumentApplier
             is_array($canonical['payment'] ?? null) ? ($canonical['payment']['ownBankAccount'] ?? null) : null,
             'payment.ownBankAccount',
         );
+        // Druh dokladu (#197 D7): jen reference — že patří k typu dokladu
+        // a není smazaný, hlídá validace dokladu (nález s cestou `kind`).
+        $docKindId = $find(DocKinds::TABLE, $canonical['kind'] ?? null, 'kind');
         if ($failed) {
             return [
                 'numberSeriesId' => null, 'cashDeskId' => null, 'ownBankAccountId' => null,
@@ -1441,6 +1448,7 @@ class DocumentApplier
             'numberSeriesId'   => $numberSeriesId,
             'cashDeskId'       => $cashDeskId,
             'ownBankAccountId' => $ownBankId,
+            'docKindId'        => $docKindId,
             'error'            => null,
         ];
     }
@@ -1525,6 +1533,10 @@ class DocumentApplier
         $data = [
             'doc_type'             => $docType,
             'number_series'        => $numberSeriesId,
+            // Druh dokladu (#197 D7): reference z payloadu; chybějící klíč
+            // doplnily výchozí hodnoty pokynu (z řady, u opravného dokladu
+            // z původního), `null` = záměrně bez druhu.
+            'doc_kind'             => $plan['docKindId'] ?? null,
             'doc_text'             => $canonical['docText'] ?? null,
             'partner_doc_number'   => $canonical['docNumber'] ?? null,
             'partner'              => $partnerId,
@@ -2065,14 +2077,7 @@ class DocumentApplier
      */
     private function resolveNumberSeriesFor(string $docType): ?int
     {
-        $row = $this->db->fetch(
-            'SELECT [id] FROM [docs_core_number_series]
-             WHERE [doc_type] = %s AND [docState] IN (%i, %i, %i)
-             ORDER BY [id] LIMIT 1',
-            $docType,
-            self::ACTIVE_STATES[0], self::ACTIVE_STATES[1], self::ACTIVE_STATES[2],
-        );
-        return $row !== null ? (int) $row['id'] : null;
+        return $this->payload->defaultNumberSeries($docType);
     }
 
     /**
@@ -2120,6 +2125,8 @@ class DocumentApplier
         // Opravný doklad (#92 task B): bez bloku `correction` běžný doklad.
         'corrective' => 0, 'corrected_doc' => null, 'corrected_doc_number' => null,
         'corrected_doc_date' => null, 'correction_reason' => null,
+        // Druh dokladu (#197 D7): bez `kind` v payloadu doklad bez druhu.
+        'doc_kind' => null,
     ];
 
     /** @param array<string, mixed> $applyOptions */
@@ -2240,15 +2247,7 @@ class DocumentApplier
      */
     private function resolveBoundNumberSeries(string $docType, int $cashDeskId, bool $importMode = false): ?int
     {
-        $states = $importMode ? [...self::ACTIVE_STATES, self::ARCHIVED_STATE] : self::ACTIVE_STATES;
-        $row = $this->db->fetch(
-            'SELECT [id] FROM [docs_core_number_series]
-             WHERE [doc_type] = %s AND [cash_desk] = %i AND [docState] IN %in
-             ORDER BY [id] LIMIT 1',
-            $docType, $cashDeskId,
-            $states,
-        );
-        return $row !== null ? (int) $row['id'] : null;
+        return $this->payload->boundNumberSeries($docType, $cashDeskId, $importMode);
     }
 
     /**

@@ -38,6 +38,7 @@ final class DocumentIssuePaths
         'partner_balance'      => 'balanceParty',
         'cash_desk'            => 'cashDesk',
         'number_series'        => 'numberSeries',
+        'doc_kind'             => 'kind',
         'bank_account'         => 'payment.ownBankAccount',
         'cash_dir'             => 'cashDirection',
         'vat_mode'             => 'vat.mode',

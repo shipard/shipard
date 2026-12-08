@@ -830,6 +830,119 @@ class DocumentInstructionPayloadTest extends IntegrationTestCase
         );
     }
 
+    // ── Druh dokladu (#197 D7) ──────────────────────────────────────────────
+
+    /** Bez pole `kind` dostane doklad výchozí druh řady a odpověď to říká; `null` = bez druhu. */
+    public function testKindDefaultsFromSeriesAndNullKeepsItEmpty(): void
+    {
+        $f = $this->fixtures;
+        $series = $f->seriesId('invno');
+        $kind = $f->docKind('a', 'invno');
+        $f->setSeriesKind($series, 'fixed', $kind);
+        $payload = $this->minimalIssuedPayload();
+
+        $preview = self::defaults($this->applier->preview($this->options($payload, 10)));
+        $result = $this->applier->apply($this->options($payload, 10));
+        $saved = $this->saved($result);
+
+        $this->assertSame($series, (int) $saved->head['number_series']);
+        $this->assertSame('@' . $f->docKindCode('a'), $preview['kind'] ?? null);
+        $this->assertSame($preview, self::defaults($result));
+        $this->assertSame($kind, (int) $saved->head['doc_kind']);
+        $this->assertArrayNotHasKey('kind', $result->canonical, 'odpověď vrací payload, jak přišel');
+
+        $empty = $this->applier->apply($this->options(['kind' => null] + $payload, 10));
+        $this->assertNull($this->saved($empty)->head['doc_kind'], 'výslovné null = záměrně bez druhu');
+        $this->assertArrayNotHasKey('kind', self::defaults($empty));
+
+        $f->setSeriesKind($series, 'none', $kind);
+        $none = $this->applier->apply($this->options($payload, 10));
+        $this->assertNull($this->saved($none)->head['doc_kind'], 'řada bez druhu nic nedoplní');
+        $this->assertArrayNotHasKey('kind', self::defaults($none));
+    }
+
+    /** Druh referencí: uvedený vyhrává nad řadou, nenalezený a druh jiného typu doklad neuloží. */
+    public function testKindByReference(): void
+    {
+        $f = $this->fixtures;
+        $series = $f->seriesId('invno');
+        $f->setSeriesKind($series, 'fixed', $f->docKind('a', 'invno'));
+        $other = $f->docKind('b', 'invno');
+        $received = $f->docKind('c', 'invni');
+        $payload = $this->minimalIssuedPayload();
+
+        $byCode = $this->applier->apply($this->options(['kind' => '@' . $f->docKindCode('b')] + $payload, 10));
+        $this->assertSame($other, (int) $this->saved($byCode)->head['doc_kind'], 'režim řady validace nevynucuje');
+        $this->assertArrayNotHasKey('kind', self::defaults($byCode));
+
+        $byId = $this->applier->apply($this->options(['kind' => $other] + $payload, 10));
+        $this->assertSame($other, (int) $this->saved($byId)->head['doc_kind']);
+
+        $before = $this->documentCount();
+        $missing = $this->applier->apply($this->options(['kind' => '@' . F::PREFIX . '-K-neni'] + $payload, 10));
+        $this->assertSame(['validation_failed', 422], [$missing->errorCode, $missing->statusCode]);
+        $this->assertSame([['error', 'kind']], self::findings($missing, 'reference_not_found'));
+
+        $mismatch = $this->applier->apply($this->options(['kind' => '@' . $f->docKindCode('c')] + $payload, 10));
+        $this->assertSame(['validation_failed', 422], [$mismatch->errorCode, $mismatch->statusCode]);
+        $this->assertSame([['error', 'kind']], self::findings($mismatch, 'doc_kind_type_mismatch'));
+        $this->assertSame($before, $this->documentCount());
+        $this->assertGreaterThan(0, $received);
+    }
+
+    /** Export nese druh referencí kódem a doklad bez druhu výslovným `null`; pokyn obojí vrátí. */
+    public function testKindSurvivesExportAndApply(): void
+    {
+        $f = $this->fixtures;
+        $kind = $f->docKind('a', 'invno');
+        $rows = ['rows' => [$f->row(true, 'práce', 1, 500.00, $f->vatCode('output', 'domestic', 'standard'))]];
+
+        $with = $this->payload($f->issuedHead('doklad s druhem', ['doc_kind' => $kind]) + $rows);
+        $without = $this->payload($f->issuedHead('doklad bez druhu') + $rows);
+        $this->assertSame('@' . $f->docKindCode('a'), $with['kind']);
+        $this->assertArrayHasKey('kind', $without);
+        $this->assertNull($without['kind']);
+
+        $f->setSeriesKind($f->seriesId('invno'), 'fixed', $f->docKind('b', 'invno'));
+        $this->assertSame($kind, (int) $this->saved($this->applier->apply($this->options($with, 10)))->head['doc_kind']);
+        $this->assertNull($this->saved($this->applier->apply($this->options($without, 10)))->head['doc_kind']);
+    }
+
+    /** U4: opravný doklad bez pole `kind` přebírá druh původního dokladu, ne řady. */
+    public function testCorrectiveDocumentTakesKindOfOriginal(): void
+    {
+        $f = $this->fixtures;
+        $code = $f->vatCode('output', 'domestic', 'standard');
+        $kind = $f->docKind('a', 'invno');
+        $originalId = $f->saveDocument(
+            $f->issuedHead('původní doklad s druhem', ['doc_kind' => $kind]) + ['rows' => [$f->row(true, 'práce', 1, 1000.00, $code)]],
+        );
+        $payload = $this->payload($f->issuedHead('opravný doklad — druh', [
+            'corrective' => 1, 'corrected_doc' => $originalId, 'correction_reason' => F::PREFIX . ' sleva',
+        ]) + ['rows' => [$f->row(true, 'sleva', -1, 200.00, $code)]]);
+        unset($payload['kind']);
+        $f->setSeriesKind($f->seriesId('invno'), 'fixed', $f->docKind('b', 'invno'));
+
+        $result = $this->applier->apply($this->options($payload, 10));
+
+        $this->assertSame($kind, (int) $this->saved($result)->head['doc_kind']);
+        $this->assertSame('@' . $f->docKindCode('a'), self::defaults($result)['kind'] ?? null);
+    }
+
+    /** Návrh druh neodvozuje — doklad z návrhu ho dostane z řady jako každý pokyn bez pole. */
+    public function testProposalGetsKindFromSeries(): void
+    {
+        $f = $this->fixtures;
+        $payload = $this->plainReceivedPayload();
+        unset($payload['kind']);
+        $kind = $f->docKind('c', 'invni');
+        $f->setSeriesKind($f->seriesId('invni'), 'fixed', $kind);
+
+        $saved = $this->saved($this->proposal->apply($this->options($payload, 10)));
+
+        $this->assertSame($kind, (int) $saved->head['doc_kind']);
+    }
+
     /** D50: výslovné `null` = záměrně prázdné — vlastní účet ani jednotka z karty se nedoplní. */
     public function testExplicitNullKeepsFieldsEmpty(): void
     {

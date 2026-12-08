@@ -102,6 +102,15 @@
         // na pokladnu řadu určuje pokladna. Řada musí být aktivní a typu
         // docType, jinak number_series_not_found.
         "numberSeries": { "$ref": "#/$defs/Reference", "x-paper": false },
+        // Druh dokladu (#197 D7) — reference na docs_core_kinds (přirozený
+        // klíč = kód druhu: "@clenske"). Chybí → druh podle číselné řady,
+        // kterou doklad dostane (výchozí druh řady; řada v režimu Bez druhu
+        // žádný), u opravného dokladu druh původního dokladu
+        // (`correction.originalDoc`). `null` = záměrně bez druhu. Druh musí
+        // patřit k typu dokladu (doc_kind_type_mismatch) a nesmí být smazaný;
+        // režim řady pokyn neomezuje. Papírová podoba pole nemá — analýza
+        // pošty druh nevyplňuje a návrh ho nedopočítává.
+        "kind": { "$ref": "#/$defs/Reference", "x-paper": false },
         // Směr pokladního dokladu: 1 příjem, 2 výdej. Jen cashDocument.
         "cashDirection": { "enum": [1, 2, null] },
         // Doklad otevíracího / uzávěrkového období (#69 D20): zařadí se do
