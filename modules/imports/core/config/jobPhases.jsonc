@@ -2,8 +2,9 @@
     // imports.core.jobPhases — fáze běžící úlohy převodu (#185 D60), sloupec
     // `phase` tabulky imports_core_jobs. Konstanty `Jobs\Job::PHASES`; fáze
     // načtení snímku jsou kroky `Transport\RawFetcher`, `reset`, `upgrade`
-    // a `convert` patří úloze Začít znovu (D72), `records` a `recordsCheck`
-    // převodu záznamů (D113, D118) — `records` je i poslední fáze Začít znovu.
+    // a `convert` patří úloze Přestavět z rozhodnutí (D72, #196 D146),
+    // `records` a `recordsCheck` převodu záznamů (D113, D118) — `records`
+    // je i poslední fáze přestavby.
     "check":            { "name": "Checking the connection",    "name:cs": "Kontrola spojení",           "name:en": "Checking the connection" },
     "package":          { "name": "Packing and downloading",    "name:cs": "Balení a stahování balíku",  "name:en": "Packing and downloading" },
     "load":             { "name": "Loading the snapshot",       "name:cs": "Načítání snímku",            "name:en": "Loading the snapshot" },

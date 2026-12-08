@@ -20,28 +20,29 @@ use Shipard\Module\Imports\Core\Raw\SourceCode;
 use Shipard\Module\Imports\Core\Raw\SourceState;
 
 /**
- * Akce **Začít znovu** (#185 D72, tasks/import-conversion-mode.md U7): vrátí
- * cílový zdroj dat převodu do čistého stavu — úloha na pozadí
- * `import-restart` smaže data zdroje dat, založí schéma znovu a obnoví mapy.
- * Zůstanou uživatelé, nastavení, AI a evidence převodu se snímky, mapami
- * a rozhodnutími.
+ * Akce **Přestavět z rozhodnutí** (#185 D72, #196 D146, D150): postaví
+ * cílový zdroj dat převodu znovu z dosavadních rozhodnutí — úloha na pozadí
+ * `import-rebuild` smaže data zdroje dat, založí schéma znovu, obnoví mapy
+ * a převede oblasti z rozhodnutí, i ty označené Hotovo. Zůstanou uživatelé,
+ * nastavení, AI a evidence převodu se snímky, mapami a rozhodnutími. Kdo
+ * chce zahodit i rozhodnutí, použije Začít od začátku.
  *
  * Nabízí se **jen v režimu převodu** (`conversion` v `main.json`) — a proto
  * i na produkčním serveru: třída dat ani režim serveru o mazání z aplikace
  * nerozhodují, režim převodu ano. Dál jen u otevřeného zdroje, pro který
  * neběží úloha, a tam, kde zdroj dat má evidenci úloh.
  *
- * Dialog říká, co se smaže a co zůstane (počty z plánu resetu), a chce
- * zaškrtnutí. To ověřuje až {@see execute()} — dialog akcí povinný
- * checkbox neumí.
+ * Dialog začíná tím, co zůstane (D150), pak říká, co se smaže (počty
+ * z plánu resetu), a chce zaškrtnutí. To ověřuje až {@see execute()} —
+ * dialog akcí povinný checkbox neumí.
  */
-class RestartAction extends ImportActionBase
+class RebuildAction extends ImportActionBase
 {
     public const string FIELD_CONFIRM = 'confirm';
 
     public function available(string $table, array $record, RecordActionContext $context): bool
     {
-        return $this->restartable($record, $context)
+        return $this->resettable($record, $context)
             && $this->jobs($context)->runningOf((int) ($record['id'] ?? 0)) === null;
     }
 
@@ -51,46 +52,51 @@ class RestartAction extends ImportActionBase
         $delete = match (true) {
             $counts === null => self::text(
                 $context,
-                'restart.notice.delete',
-                'All data of the data source will be deleted. The users, the settings of the data source, AI and the conversion records (snapshots, maps with decisions, jobs) stay.',
+                'rebuild.notice.delete',
+                'All data of the data source will be deleted. The users, the settings of the data source, AI and the snapshots stay.',
             ),
             $counts['rows'] === null => self::text(
                 $context,
-                'restart.notice.deleteTables',
-                'Tables to be deleted: {tables} — all data of the data source. The users, the settings of the data source, AI and the conversion records (snapshots, maps with decisions, jobs) stay.',
+                'rebuild.notice.deleteTables',
+                'Tables to be deleted: {tables} — all data of the data source. The users, the settings of the data source, AI and the snapshots stay.',
                 ['tables' => $counts['tables']],
             ),
             default => self::text(
                 $context,
-                'restart.notice.deleteRows',
-                'Tables to be deleted: {tables} (about {rows} rows) — all data of the data source. The users, the settings of the data source, AI and the conversion records (snapshots, maps with decisions, jobs) stay.',
+                'rebuild.notice.deleteRows',
+                'Tables to be deleted: {tables} (about {rows} rows) — all data of the data source. The users, the settings of the data source, AI and the snapshots stay.',
                 ['tables' => $counts['tables'], 'rows' => $counts['rows']],
             ),
         };
 
         return new RecordActionDescriptor(
-            self::text($context, 'restart.label', 'Start over'),
+            self::text($context, 'rebuild.label', 'Rebuild from decisions'),
             RecordActionDescriptor::DANGER,
             dialog: new RecordActionDialog(
-                self::text($context, 'restart.title', 'Start the conversion over'),
+                self::text($context, 'rebuild.title', 'Rebuild the conversion from the decisions'),
                 [
-                    RecordActionField::notice('delete', $delete),
-                    RecordActionField::notice('after', self::text(
+                    RecordActionField::notice('keeps', self::text(
                         $context,
-                        'restart.notice.after',
-                        'The schema is created again without default data and the maps are refreshed. Then everything the conversion manages is created again from the decisions of the areas — also in the areas marked as done.',
+                        'rebuild.notice.keepsPlain',
+                        'The decisions of the conversion stay — the decisions in the maps, the modes of the areas, the areas marked as done and the first converted year. The target is built from them again — also in the areas marked as done.',
+                    )),
+                    RecordActionField::notice('delete', $delete),
+                    RecordActionField::notice('startOver', self::text(
+                        $context,
+                        'rebuild.notice.startOver',
+                        'Do you want to discard the decisions too? Use Start from the beginning.',
                     )),
                     RecordActionField::notice('background', self::text(
                         $context,
-                        'restart.notice.background',
+                        'rebuild.notice.background',
                         'The action runs in the background and the data source cannot be used for a short while.',
                     )),
                     RecordActionField::checkbox(
                         self::FIELD_CONFIRM,
-                        self::text($context, 'restart.confirm', 'I understand that the data of the data source will be deleted'),
+                        self::text($context, 'rebuild.confirm', 'I understand that the data of the data source will be deleted'),
                     ),
                 ],
-                submitLabel: self::text($context, 'restart.submit', 'Start over'),
+                submitLabel: self::text($context, 'rebuild.submit', 'Rebuild'),
             ),
         );
     }
@@ -104,17 +110,17 @@ class RestartAction extends ImportActionBase
         $dsConfig = $context->dsConfig ?? throw new \RuntimeException('Import actions need the data source configuration');
 
         // Podmínky se mohly změnit, co se detail vykreslil.
-        if (!$this->restartable($record, $context)) {
+        if (!$this->resettable($record, $context)) {
             throw RecordActionValidationException::form(self::text(
                 $context,
-                'restart.notAvailable',
-                'Starting over is not possible now: the data source is not in the conversion mode or the source is locked.',
+                'rebuild.notAvailable',
+                'Rebuilding from the decisions is not possible now: the data source is not in the conversion mode or the source is locked.',
             ));
         }
         if (!$input->bool(self::FIELD_CONFIRM)) {
             throw RecordActionValidationException::form(self::text(
                 $context,
-                'restart.notConfirmed',
+                'rebuild.notConfirmed',
                 'Confirm that you understand that the data of the data source will be deleted.',
             ));
         }
@@ -122,13 +128,13 @@ class RestartAction extends ImportActionBase
         $sourceId = (int) ($record['id'] ?? 0);
         $jobs = $this->jobs($context);
         try {
-            $job = $jobs->start(Job::KIND_RESTART, $sourceId, Job::MODE_ALL, Job::ORIGIN_APP, user: $context->userId);
+            $job = $jobs->start(Job::KIND_REBUILD, $sourceId, Job::MODE_ALL, Job::ORIGIN_APP, user: $context->userId);
         } catch (JobConflict) {
             throw RecordActionValidationException::form(self::text($context, 'fetch.running', 'A job is already running for this source.'));
         }
 
         $code = SourceCode::parse((string) ($record['code'] ?? ''));
-        if (!$this->spawner($dsConfig->getDataSourceDir())->spawnRestart($code, $job->id)) {
+        if (!$this->spawner($dsConfig->getDataSourceDir())->spawnRebuild($code, $job->id)) {
             $jobs->finish($job->id, Job::STATE_FAILED, message: 'The background process could not be started.');
             throw RecordActionValidationException::form(self::text(
                 $context,
@@ -139,18 +145,18 @@ class RestartAction extends ImportActionBase
 
         return RecordActionResult::success(self::text(
             $context,
-            'restart.started',
-            'Starting over runs in the background. The progress is in the status bar, the result in the detail of the source.',
+            'rebuild.started',
+            'Rebuilding from the decisions runs in the background. The progress is in the status bar, the result in the detail of the source.',
         ));
     }
 
     /**
-     * Jde zdroj dat z tohoto zdroje převodu začít znovu? Režim převodu,
-     * otevřený zdroj a evidence úloh.
+     * Jde zdroj dat z tohoto zdroje převodu přestavět nebo začít od začátku?
+     * Režim převodu, otevřený zdroj a evidence úloh.
      *
      * @param array<string, mixed> $record
      */
-    protected function restartable(array $record, RecordActionContext $context): bool
+    protected function resettable(array $record, RecordActionContext $context): bool
     {
         if ($context->dsConfig?->isConversion() !== true) {
             return false;
@@ -178,7 +184,7 @@ class RestartAction extends ImportActionBase
             $plan = $reset->plan();
             return ['tables' => count($plan->drop), 'rows' => $reset->estimateRows($plan)];
         } catch (\Throwable $e) {
-            ErrorLogger::logException($e, 'Reset plan for the dialog of the action Start over');
+            ErrorLogger::logException($e, 'Reset plan for the dialog of the action Rebuild from decisions');
             return null;
         }
     }

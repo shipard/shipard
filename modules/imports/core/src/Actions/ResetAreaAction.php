@@ -22,7 +22,7 @@ use Shipard\Module\Imports\Core\Areas\PlanArea;
  * a odemkne ji — spolu se zamčenými oblastmi kroků, které na kroku oblasti
  * závisí. Potvrzení je vyjmenuje. Rozhodnutí map ani data se nemění;
  * změna způsobu oblasti, která už má převedené záznamy, se do dat promítne
- * až akcí Začít znovu.
+ * až akcí Přestavět z rozhodnutí.
  *
  * Nabízí se u oblasti se zvoleným způsobem nebo zamčené, dokud na zdroji
  * neběží úloha.

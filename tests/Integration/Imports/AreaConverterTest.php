@@ -78,7 +78,7 @@ class AreaConverterTest extends ImportMapsTestCase
         ]]);
     }
 
-    /** Smaže řádky cíle s původem z převodu — to, co po sobě nechá Začít znovu. */
+    /** Smaže řádky cíle s původem z převodu — to, co po sobě nechá Přestavět z rozhodnutí. */
     private function dropConverted(): void
     {
         foreach ([self::ACCOUNTS, self::COST_CENTERS, self::BANK_ACCOUNTS] as $table) {
@@ -411,7 +411,7 @@ class AreaConverterTest extends ImportMapsTestCase
         $this->assertSame($accounts, $this->rows(self::ACCOUNTS));
     }
 
-    // ── Zamčený plán po Začít znovu ────────────────────────────────────────
+    // ── Zamčený plán po Přestavět z rozhodnutí ────────────────────────────────────────
 
     public function testConvertAllRebuildsALockedPlanStepByStep(): void
     {
@@ -438,7 +438,7 @@ class AreaConverterTest extends ImportMapsTestCase
         $before = [self::ACCOUNTS => $this->rows(self::ACCOUNTS), self::BANK_ACCOUNTS => $this->rows(self::BANK_ACCOUNTS), self::COST_CENTERS => $this->rows(self::COST_CENTERS)];
         $this->assertSame([4, 1, 2], array_map(count(...), array_values($before)));
 
-        // Začít znovu: cíl je prázdný, rozhodnutí, způsoby i zámky zůstaly.
+        // Přestavět z rozhodnutí: cíl je prázdný, rozhodnutí, způsoby i zámky zůstaly.
         $this->dropConverted();
         $this->assertSame(
             [self::AREA_PARAMETERS => 'done', 'fiscalYears' => 'done', self::AREA_OWN_PERSON => 'done', self::AREA_CHART_PARAMETERS => 'done', self::ACC => 'lockedToConvert', self::AREA_BALANCES => 'done', self::BA => 'lockedToConvert', self::AREA_CASH_DESKS => 'done', self::CC => 'lockedToConvert', self::AREA_PERSONS => 'done', self::AREA_UNITS => 'done', self::AREA_ITEM_KINDS => 'done', self::AREA_ITEMS => 'done', self::AREA_PLACE_KINDS => 'done', self::AREA_PLACES => 'done', self::AREA_NUMBER_SERIES => 'done', self::AREA_VAT_REGISTRATIONS => 'done', self::AREA_DOCUMENTS => 'undecided'],

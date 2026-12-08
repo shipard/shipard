@@ -159,7 +159,7 @@ final class NumberSeriesFillTest extends TestCase
         $this->assertInstanceOf(ConfigRuntime::class, $first);
         $this->assertSame($first, (new StandardContext($this->db(new \ArrayObject()), null, $this->dsDir))->configuration());
 
-        // Nová kompilace (ds-upgrade uvnitř Začít znovu) se přečte znovu.
+        // Nová kompilace (ds-upgrade uvnitř Přestavět z rozhodnutí) se přečte znovu.
         $this->compile(['invni' => ['name' => 'Faktura přijatá']]);
         touch($this->compiledFile(), time() + 5);
         $this->assertSame(['invni'], (new NumberSeriesFill())->keys($context));

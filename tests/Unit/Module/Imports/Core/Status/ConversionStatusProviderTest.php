@@ -61,18 +61,19 @@ final class ConversionStatusProviderTest extends TestCase
             [$item->id, $item->group, $item->tone, $item->icon, $item->label],
         );
         $this->assertStringContainsString('(source testSystem-a1)', $item->text);
-        // D71: text neslibuje, že nastavení zůstává — a mimo režim převodu nemluví o Začít znovu.
+        // D71: text neslibuje, že nastavení zůstává — a mimo režim převodu nemluví o přestavbě ani o Začít od začátku.
         $this->assertStringContainsString('The data of the data source is rebuilt during the conversion — manual changes to it are lost.', $item->text);
         $this->assertStringNotContainsString('stay', $item->text);
-        $this->assertStringNotContainsString('start the data source over', $item->text);
+        $this->assertStringNotContainsString('rebuild the conversion', $item->text);
+        $this->assertStringNotContainsString('start from the beginning', $item->text);
         $this->assertNull($item->progress);
     }
 
-    public function testConversionModeAddsThatTheDataSourceCanBeStartedOver(): void
+    public function testConversionModeAddsThatTheDataSourceCanBeRebuiltOrStartedFromTheBeginning(): void
     {
-        // #185 D72: v režimu převodu smí správce zdroj dat začít znovu — pro
-        // jeden zdroj i pro více.
-        $restart = 'The administrator can start the data source over — only the users, the settings of the data source and the decisions of the conversion stay.';
+        // #185 D72, #196 D146: v režimu převodu smí správce převod přestavět
+        // z rozhodnutí nebo začít od začátku — pro jeden zdroj i pro více.
+        $restart = 'The administrator can rebuild the conversion from the decisions, or start from the beginning — the data of the data source is deleted either way.';
 
         $one = $this->collect($this->db([['id' => 7, 'code' => 'testSystem-a1']]), conversion: true)[0];
         $this->assertStringContainsString('(source testSystem-a1)', $one->text);
@@ -83,16 +84,16 @@ final class ConversionStatusProviderTest extends TestCase
         $this->assertStringEndsWith($restart, $many->text);
     }
 
-    public function testRestartSentenceComesFromTheCatalogToo(): void
+    public function testRebuildSentenceComesFromTheCatalogToo(): void
     {
         $config = ConfigRuntimeFactory::fromItems([ConversionStatusProvider::TEXTS_ITEM => [
             'conversion.text.one' => ['text' => 'Probíhá převod (zdroj {code}).'],
-            'conversion.text.restart' => ['text' => 'Správce může začít znovu.'],
+            'conversion.text.rebuild' => ['text' => 'Správce může převod přestavět.'],
         ]]);
 
         $item = $this->collect($this->db([['id' => 7, 'code' => 'testSystem-a1']]), config: $config, conversion: true)[0];
 
-        $this->assertSame('Probíhá převod (zdroj testSystem-a1). Správce může začít znovu.', $item->text);
+        $this->assertSame('Probíhá převod (zdroj testSystem-a1). Správce může převod přestavět.', $item->text);
     }
 
     public function testMoreSourcesGiveOneItemWithTheirCount(): void

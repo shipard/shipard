@@ -102,7 +102,7 @@ class StepCardsTest extends TestCase
 
         $this->assertSame(PageCard::TONE_WARNING, $card->tone);
         $this->assertSame([['label' => 'Data from another mode', 'style' => 'warning']], $card->badges);
-        $this->assertSame('Centers: data from another mode — Start over', $card->subtitle);
+        $this->assertSame('Centers: data from another mode — Rebuild from decisions', $card->subtitle);
     }
 
     public function testSetupStepAdvisesTakingTheSetupFromTheSourceOrTheFirstYear(): void

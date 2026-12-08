@@ -267,7 +267,7 @@ final class StepCards
                     'mode' => $this->telling->enumLabel(AreaTelling::AREA_MODES_CFG_ITEM, $area->proposedMode()->value),
                 ]),
             AreaAdvice::RefreshMaps => $t->t('advice.refreshMaps', '{area}: the map is not current — refresh the maps', $name),
-            AreaAdvice::Restart => $t->t('advice.restart', '{area}: data from another mode — Start over', $name),
+            AreaAdvice::Rebuild => $t->t('advice.rebuild', '{area}: data from another mode — Rebuild from decisions', $name),
             AreaAdvice::Decide => $area->area->isSettings()
                 ? $t->t('advice.decideSettings', '{area}: decide the parameters ({count, number})', $name + ['count' => $area->toDecide()])
                 : $t->t('advice.decide', '{area}: decide the entries ({count, number})', $name + ['count' => $area->toDecide() + $area->mapPending]),

@@ -370,7 +370,7 @@ class AreasViewer extends ImportsViewerBase
         if ($status->state === AreaState::Mismatch) {
             $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
                 'area.mismatch',
-                'The area holds records converted from the source ({count}), but it is filled another way now. The change of the mode reaches the data only with the action Start over on the import source — or return the mode From the source to the area.',
+                'The area holds records converted from the source ({count}), but it is filled another way now. The change of the mode reaches the data only with the action Rebuild from decisions on the import source — or return the mode From the source to the area.',
                 ['count' => $this->count($status->lineageRows)],
             )];
         }

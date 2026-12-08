@@ -13,7 +13,7 @@ use Shipard\Module\Imports\Core\Raw\SourceCode;
 
 /**
  * Jeden běh úlohy převodu v evidenci úloh (#185 D58, D72, D113) —
- * `raw-fetch`, `import-restart` i převod záznamů `import-convert --area`: řádek úlohy převezme (`--job=<id>` z aplikace) nebo
+ * `raw-fetch`, `import-rebuild` i převod záznamů `import-convert --area`: řádek úlohy převezme (`--job=<id>` z aplikace) nebo
  * si ho založí (konzole), po celý běh zapisuje fázi a průběh a na konci
  * výsledek.
  *
@@ -113,7 +113,7 @@ final class JobRun
 
     /**
      * Běh doběhl: aktivní snímek a stav jeho příloh (jen načtení snímku)
-     * a zpráva — varování, u úlohy Začít znovu souhrn.
+     * a zpráva — varování, u úlohy Přestavět z rozhodnutí souhrn.
      */
     public function done(?int $snapshot = null, ?string $attState = null, ?string $message = null): void
     {

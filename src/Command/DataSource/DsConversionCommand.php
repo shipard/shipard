@@ -26,7 +26,7 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
  *
  * V režimu převodu `ds-upgrade` zakládá jen schéma a systémové věci
  * (referenční data založí převod) a zdroj dat jde resetovat i na produkci —
- * `ds-reset` i akcí Začít znovu z aplikace. Proto se `on` na produkčním
+ * `ds-reset` i akcí Přestavět z rozhodnutí z aplikace. Proto se `on` na produkčním
  * serveru ptá: od té chvíle jde zdroj dat smazat z aplikace. Bez terminálu
  * projde jen s `--yes`.
  *
@@ -108,7 +108,7 @@ class DsConversionCommand extends Command
             default => 'refused (production server)',
         }));
         $output->writeln(sprintf('  %-22s %s', 'Reset from the app:', $conversion
-            ? '<comment>possible</comment> — action Start over of an import source'
+            ? '<comment>possible</comment> — action Rebuild from decisions of an import source'
             : 'not possible (the conversion mode is off)'));
 
         if ($conversion && $config->hasSkipProvisioningFlag()) {
@@ -131,7 +131,7 @@ class DsConversionCommand extends Command
                 return $this->fail($output, 'Switching the conversion mode on needs a confirmation on a production server — run the command in a terminal, or pass --yes.');
             }
             $question = new ConfirmationQuestion(sprintf(
-                "Data source '%s' (%s) is on a PRODUCTION server. In the conversion mode its data can be deleted with ds-reset and with the action Start over from the application. Switch the conversion mode on? [y/N] ",
+                "Data source '%s' (%s) is on a PRODUCTION server. In the conversion mode its data can be deleted with ds-reset and with the action Rebuild from decisions from the application. Switch the conversion mode on? [y/N] ",
                 $config->getName(),
                 $config->getId(),
             ), false);
@@ -149,7 +149,7 @@ class DsConversionCommand extends Command
 
         $output->writeln('Conversion mode switched <info>on</info>.');
         $output->writeln('  ds-upgrade now creates the schema and system things only; existing data are left as they are.');
-        $output->writeln('  The data source can be reset (shpd-ds ds-reset, action Start over of an import source) — also on a production server.');
+        $output->writeln('  The data source can be reset (shpd-ds ds-reset, action Rebuild from decisions of an import source) — also on a production server.');
         if ($config->hasSkipProvisioningFlag()) {
             $output->writeln('<comment>  [WARN] main.json also has skipProvisioning — it has no effect in the conversion mode</comment>');
         }

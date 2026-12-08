@@ -120,7 +120,7 @@ abstract class RawCommand extends Command
 
     /**
      * Konvertor oblastí převodu — produkční zapojení pro `import-convert`
-     * i fázi `convert` úlohy Začít znovu (přepsatelné v testech).
+     * i fázi `convert` úlohy Přestavět z rozhodnutí (přepsatelné v testech).
      */
     protected function createConverter(DataSourceConfig $config, DataSourceConnection $db): AreaConverter
     {

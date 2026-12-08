@@ -17,7 +17,7 @@ use Shipard\Module\Imports\Core\Overview\NextStep;
  * Další krok převodu (#185 D40, task U2): první nesplněná podmínka v pořadí
  * snímek → konektor → vymazání tajemství → první rok → obnova map → oblast
  * plánu kroků, na které převod stojí (D67). Před nimi stojí úlohy na pozadí
- * (D61, D72) — běžící úloha, nedokončené Začít znovu a selhané nebo
+ * (D61, D72) — běžící úloha, nedokončené Přestavět z rozhodnutí a selhané nebo
  * přerušené poslední načtení — a zamčený zdroj, který převod ukončil.
  */
 class NextStepTest extends TestCase
@@ -46,7 +46,7 @@ class NextStepTest extends TestCase
     public static function singleConditions(): iterable
     {
         yield 'běží úloha' => [['jobRunning' => true], NextStep::JobRunning];
-        yield 'nedokončené Začít znovu' => [['restartFailed' => true], NextStep::RestartFailed];
+        yield 'nedokončené Přestavět z rozhodnutí' => [['rebuildFailed' => true], NextStep::RebuildFailed];
         yield 'poslední načtení selhalo' => [['fetchFailed' => true], NextStep::FetchFailed];
         yield 'bez snímku' => [['hasSnapshot' => false], NextStep::LoadSnapshot];
         yield 'bez konektoru' => [['hasConnector' => false], NextStep::EnableConnector];
@@ -65,8 +65,8 @@ class NextStepTest extends TestCase
         // Rozhodnutá oblast má přednost — rada se týká oblasti, na které převod stojí.
         yield 'oblast k převedení vedle nerozhodnutých' => [['focus' => self::focus(AreaState::ToConvert, takeSetup: 1)], NextStep::ConvertArea];
         yield 'oblast s neaktuální mapou' => [['focus' => self::focus(AreaState::Stale)], NextStep::RefreshMaps];
-        // Data z jiného způsobu (D89): změnu způsobu promítne do dat jen Začít znovu.
-        yield 'oblast s daty z jiného způsobu' => [['focus' => self::focus(AreaState::Mismatch, 3)], NextStep::RestartForMode];
+        // Data z jiného způsobu (D89): změnu způsobu promítne do dat jen Přestavět z rozhodnutí.
+        yield 'oblast s daty z jiného způsobu' => [['focus' => self::focus(AreaState::Mismatch, 3)], NextStep::RebuildForMode];
         yield 'oblast s položkami k rozhodnutí' => [['focus' => self::focus(AreaState::ToDecide, 3)], NextStep::DecideArea];
         yield 'oblast k převedení' => [['focus' => self::focus(AreaState::ToConvert)], NextStep::ConvertArea];
         // Hotová oblast, kterou je třeba znovu převést (D72): jedna = Převést u ní, víc = Převést vše.
@@ -100,7 +100,7 @@ class NextStepTest extends TestCase
         ];
         // Před podmínkami převodu stojí tři kroky úloh na pozadí a zamčený zdroj.
         $this->assertSame(
-            [NextStep::JobRunning, NextStep::RestartFailed, NextStep::FetchFailed, NextStep::SourceLocked],
+            [NextStep::JobRunning, NextStep::RebuildFailed, NextStep::FetchFailed, NextStep::SourceLocked],
             array_slice(NextStep::cases(), 0, 4),
         );
         $this->assertSame(array_values($order), array_slice(NextStep::cases(), 4, count($order)));
@@ -165,11 +165,11 @@ class NextStepTest extends TestCase
         // cokoli z převodu i než selhané načtení snímku.
         $nothingElse = ['hasSnapshot' => false, 'hasConnector' => false, 'redacted' => false, 'yearChosen' => false, 'mapsCurrent' => false];
 
-        $this->assertSame(NextStep::RestartFailed, self::state(['restartFailed' => true] + $nothingElse)->nextStep());
-        $this->assertSame(NextStep::RestartFailed, self::state(['restartFailed' => true, 'fetchFailed' => true])->nextStep());
-        // Nové Začít znovu už běží: čeká se na něj.
-        $this->assertSame(NextStep::JobRunning, self::state(['jobRunning' => true, 'restartFailed' => true])->nextStep());
-        $this->assertSame('warning', NextStep::RestartFailed->tone());
+        $this->assertSame(NextStep::RebuildFailed, self::state(['rebuildFailed' => true] + $nothingElse)->nextStep());
+        $this->assertSame(NextStep::RebuildFailed, self::state(['rebuildFailed' => true, 'fetchFailed' => true])->nextStep());
+        // Nová přestavba už běží: čeká se na ni.
+        $this->assertSame(NextStep::JobRunning, self::state(['jobRunning' => true, 'rebuildFailed' => true])->nextStep());
+        $this->assertSame('warning', NextStep::RebuildFailed->tone());
     }
 
     public function testBlockingStepsWarnAndTheLastOneIsASuccess(): void

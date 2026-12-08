@@ -16,7 +16,7 @@
     // `Areas\AreaStore`; chybějící řádky doplní se způsobem `undecided`,
     // řádek oblasti, která z plánu zmizela, zůstává a jen se nezobrazuje.
     //
-    // V `keepOnReset`: rozhodnutí přežijí Začít znovu.
+    // V `keepOnReset`: rozhodnutí přežijí Přestavět z rozhodnutí.
 
     "displayPattern": "{area}",
     "adminOnly": true,

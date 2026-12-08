@@ -477,15 +477,15 @@ class AreaLocksTest extends ImportMapsTestCase
         $this->assertSame(['setup' => 'done', 'chart' => 'mismatch', 'codebooks' => 'locked', 'persons' => 'locked', 'items' => 'locked', 'places' => 'done', 'docsPrep' => 'locked', 'documents' => 'locked'], $this->stepStates());
         $this->assertSame($converted, $this->convertedAccounts());
 
-        // Převést ani Hotovo nejdou — změnu způsobu promítne do dat až Začít znovu.
+        // Převést ani Hotovo nejdou — změnu způsobu promítne do dat až Přestavět z rozhodnutí.
         $this->assertFalse($this->offered(ConvertAreaAction::class, $areas, self::ACC));
         $this->assertFalse($this->offered(LockAreaAction::class, $areas, self::ACC));
-        $sentence = 'Oblast Účty má záznamy převedené ze zdroje, ale teď se plní jinak. Změna způsobu se do dat promítne až po Začít znovu.';
+        $sentence = 'Oblast Účty má záznamy převedené ze zdroje, ale teď se plní jinak. Změna způsobu se do dat promítne až po Přestavět z rozhodnutí.';
         $this->assertSame($sentence, $this->refusal(ConvertAreaAction::class, $areas, self::ACC));
         $this->assertSame($sentence, $this->refusal(LockAreaAction::class, $areas, self::ACC));
         $source = $this->sourceRow($this->code);
         $this->assertSame(
-            NextStep::RestartForMode,
+            NextStep::RebuildForMode,
             ConversionStatus::load($this->db, $this->connectors(), $source, $this->plan())->nextStep($status->focus()),
         );
 
@@ -496,7 +496,7 @@ class AreaLocksTest extends ImportMapsTestCase
         $this->perform(AreaModeAction::class, $areas, self::ACC, ['mode' => 'source']);
         $this->assertSame('toDecide', $this->areaStates()[self::ACC]);
 
-        // Po Začít znovu převedené řádky v cíli nejsou — oblast se plní novým způsobem.
+        // Po Přestavět z rozhodnutí převedené řádky v cíli nejsou — oblast se plní novým způsobem.
         $this->perform(AreaModeAction::class, $areas, self::ACC, ['mode' => 'manual']);
         $this->db->deleteWhere(self::ACCOUNTS, '[source_kind] = %s AND [number] LIKE %s', 'import.testSystem', '___' . $this->prefix . '%');
         $status = $this->planStatus();

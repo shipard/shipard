@@ -465,7 +465,7 @@ class NumberSeriesAreaTest extends ImportMapsTestCase
         $this->assertSame([null, 'Faktura testu'], [$default['source_kind'], $default['name']]);
     }
 
-    // ── Začít znovu ────────────────────────────────────────────────────────
+    // ── Přestavět z rozhodnutí ────────────────────────────────────────────────────────
 
     /** Po resetu cíle postaví Převést vše řady znovu z rozhodnutí. */
     public function testConvertAllRebuildsTheSeriesAfterTheReset(): void

@@ -21,11 +21,12 @@
         "text:cs": "V tomto zdroji dat probíhá převod z jiných systémů (zdrojů: {count}). Data zdroje dat se při převodu přestavují — ruční změny v nich se ztratí.",
         "text:en": "Data is being converted into this data source from other systems (sources: {count}). The data of the data source is rebuilt during the conversion — manual changes to it are lost."
     },
-    // Dovětek v režimu převodu (#185 D72) — zdroj dat jde začít znovu.
-    "conversion.text.restart": {
-        "text": "The administrator can start the data source over — only the users, the settings of the data source and the decisions of the conversion stay.",
-        "text:cs": "Správce může zdroj dat začít znovu — zůstanou jen uživatelé, nastavení zdroje dat a rozhodnutí převodu.",
-        "text:en": "The administrator can start the data source over — only the users, the settings of the data source and the decisions of the conversion stay."
+    // Dovětek v režimu převodu (#185 D72, #196 D146) — převod jde přestavět
+    // z rozhodnutí, nebo začít od začátku; neslibuje, že nastavení zůstane (D71).
+    "conversion.text.rebuild": {
+        "text": "The administrator can rebuild the conversion from the decisions, or start from the beginning — the data of the data source is deleted either way.",
+        "text:cs": "Správce může převod přestavět z rozhodnutí, nebo začít od začátku — data zdroje dat se tím smažou.",
+        "text:en": "The administrator can rebuild the conversion from the decisions, or start from the beginning — the data of the data source is deleted either way."
     },
 
     "conversion.action.page": {
@@ -54,10 +55,10 @@
         "text:cs": "Načítání příloh",
         "text:en": "Fetching attachments"
     },
-    "jobs.label.restart": {
-        "text": "Starting over",
-        "text:cs": "Začíná se znovu",
-        "text:en": "Starting over"
+    "jobs.label.rebuild": {
+        "text": "Rebuilding from decisions",
+        "text:cs": "Přestavuji z rozhodnutí",
+        "text:en": "Rebuilding from decisions"
     },
     "jobs.label.records": {
         "text": "Converting documents",

@@ -2,8 +2,10 @@
     // imports.core.jobKinds — druh úlohy převodu (#185 D59), sloupec `kind`
     // tabulky imports_core_jobs. Konstanty `Jobs\Job::KINDS`.
     "fetch":   { "name": "Snapshot fetch", "name:cs": "Načtení snímku", "name:en": "Snapshot fetch" },
-    // Začít znovu (D72): reset zdroje dat v režimu převodu, ds-upgrade, obnova map.
-    "restart": { "name": "Start over",     "name:cs": "Začít znovu",    "name:en": "Start over" },
+    // Přestavět z rozhodnutí (D72, #196 D146): reset zdroje dat v režimu převodu,
+    // ds-upgrade, obnova map a převod z rozhodnutí. Staré řádky `restart`
+    // přejmenuje `ds-upgrade` (`Jobs\JobsProvisioner`).
+    "rebuild": { "name": "Rebuild from decisions", "name:cs": "Přestavba z rozhodnutí", "name:en": "Rebuild from decisions" },
     // Převod záznamů oblasti `records` (D113, D118): režim `convert` (Převést)
     // nebo `check` (Zkontrolovat — bez zápisu do cíle); oblast nese sloupec `area`.
     "records": { "name": "Record conversion", "name:cs": "Převod záznamů", "name:en": "Record conversion" }

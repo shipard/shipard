@@ -277,7 +277,7 @@ class StandardModeTest extends ImportMapsTestCase
         $this->assertSame([0, 0, 0, true], [$again->operations(), $again->standardRows, $again->parametersSet, $again->isClean()]);
         $this->assertSame($accounts, $this->accounts());
 
-        // Zamčená oblast, které systémový účet zmizel (Začít znovu), není hotová, dokud ho Převést nedoplní.
+        // Zamčená oblast, které systémový účet zmizel (Přestavět z rozhodnutí), není hotová, dokud ho Převést nedoplní.
         (new AreaStore($this->db))->setLocked(self::ACC, true, self::USER);
         $this->assertSame(AreaState::Done, $this->state(self::ACC));
         $this->db->deleteWhere(self::ACCOUNTS, '[number] = %s', $this->account('261'));
@@ -361,7 +361,7 @@ class StandardModeTest extends ImportMapsTestCase
         $again = $this->convert(self::ACC);
         $this->assertSame([0, true], [$again->operations(), $again->isClean()]);
 
-        // Zamčeno a po Začít znovu (rozvrh je prázdný) se oblast postaví znovu.
+        // Zamčeno a po Přestavět z rozhodnutí (rozvrh je prázdný) se oblast postaví znovu.
         (new AreaStore($this->db))->setLocked(self::ACC, true, self::USER);
         $this->assertSame(AreaState::Done, $this->state(self::ACC));
         $this->db->deleteWhere(self::ACCOUNTS, '[number] LIKE %s', '___' . $this->prefix . '%');
@@ -431,7 +431,7 @@ class StandardModeTest extends ImportMapsTestCase
         $again = $this->convert(self::ACC);
         $this->assertSame([0, true], [$again->operations(), $again->isClean()]);
 
-        // Hotovo; po Začít znovu (rozvrh je prázdný) Převést postaví výchozí data i vlastní účet.
+        // Hotovo; po Přestavět z rozhodnutí (rozvrh je prázdný) Převést postaví výchozí data i vlastní účet.
         (new AreaStore($this->db))->setLocked(self::ACC, true, self::USER);
         $this->assertSame(AreaState::Done, $this->state(self::ACC));
         $this->db->deleteWhere(self::ACCOUNTS, '[number] LIKE %s', '___' . $this->prefix . '%');
@@ -527,7 +527,7 @@ class StandardModeTest extends ImportMapsTestCase
         $this->assertTrue($this->convert(self::ACC)->isClean());
         $this->assertSame(AreaState::Ready, $this->state(self::ACC));
 
-        // Zrušené „založit“: řádek s původem zůstává a oblasti už nepatří — srovná ho Začít znovu.
+        // Zrušené „založit“: řádek s původem zůstává a oblasti už nepatří — srovná ho Přestavět z rozhodnutí.
         $decisions = new EntryDecisions($this->db, $this->targets(), $this->config, null, $this->connectors());
         $decisions->skip($this->entries(self::ACC)['518'], self::USER);
         $status = $this->converter()->status($this->source())->area(self::ACC);
@@ -931,15 +931,15 @@ class StandardModeTest extends ImportMapsTestCase
         $detail = $this->areaDetail(self::ACC);
         $this->assertSame('Data z jiného způsobu', $detail['badges'][0]['label'] ?? null);
         $this->assertSame(
-            ["Oblast má záznamy převedené ze zdroje ({$converted}), ale teď se plní jinak. Změna způsobu se do dat promítne až akcí Začít znovu na zdroji převodu — nebo oblasti vrať způsob Ze zdroje."],
+            ["Oblast má záznamy převedené ze zdroje ({$converted}), ale teď se plní jinak. Změna způsobu se do dat promítne až akcí Přestavět z rozhodnutí na zdroji převodu — nebo oblasti vrať způsob Ze zdroje."],
             self::notices(self::blocks($detail, 'overview')),
         );
 
         $page = $this->page();
-        $this->assertSame(['warning', 'Další krok: Účetní rozvrh — Účty: Začít znovu'], [$page['notices'][0]['tone'], $page['notices'][0]['title']]);
+        $this->assertSame(['warning', 'Další krok: Účetní rozvrh — Účty: Přestavět z rozhodnutí'], [$page['notices'][0]['tone'], $page['notices'][0]['title']]);
         // Jedinou takovou oblast řeší Další krok sám — druhá hláška stránky není.
         $this->assertSame(
-            ['Oblast má záznamy převedené ze zdroje, ale teď se plní jinak. Změna způsobu se do dat promítne až akcí Začít znovu — nebo oblasti vrať způsob Ze zdroje.'],
+            ['Oblast má záznamy převedené ze zdroje, ale teď se plní jinak. Změna způsobu se do dat promítne až akcí Přestavět z rozhodnutí — nebo oblasti vrať způsob Ze zdroje.'],
             array_column($page['notices'], 'text'),
         );
     }

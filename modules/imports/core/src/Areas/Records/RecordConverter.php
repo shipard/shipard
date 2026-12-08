@@ -49,7 +49,7 @@ use Shipard\Module\Imports\Core\Texts;
  *    - **záznam v cíli už je**: stejný otisk → `converted` beze změny, jiný
  *      → `changed`; i záznam, který by zdroj teď nepřevedl (blokovaný,
  *      přeskočený, nevyřešený), je `changed` — Převést jen zakládá, cesta
- *      zpět je Začít znovu (D116). Bez uloženého otisku se vezme jako
+ *      zpět je Přestavět z rozhodnutí (D116). Bez uloženého otisku se vezme jako
  *      převedený a otisk se zapíše,
  *    - jinak **uložení** aplikátorem formátu ve vlastní transakci → `converted`
  *      (s nálezem `records.accountingError`, když se doklad nezaúčtoval),
@@ -356,7 +356,7 @@ final class RecordConverter
                 return $this->counted($tally, $build(RecordState::Converted, $target['id'], $resolved->fingerprint));
             }
             $reason = $refusal === null
-                ? Texts::t($this->config, 'records.changed', 'The record changed in the import source since it was converted — Convert only creates records, Start over rebuilds it.')
+                ? Texts::t($this->config, 'records.changed', 'The record changed in the import source since it was converted — Convert only creates records, Rebuild from decisions rebuilds it.')
                 : Texts::t($this->config, 'records.changedRefused', 'The record is in the data source, but the import source would not convert it now: {reason}', [
                     'reason' => (string) (($refusal->findings[0] ?? $refusal->notes[0] ?? [])['message'] ?? ''),
                 ]);

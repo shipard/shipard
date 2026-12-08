@@ -49,7 +49,7 @@ final readonly class StandardContext
 
     /**
      * Zkompilovaná konfigurace zdroje dat — soubor se čte jednou za proces
-     * a znovu až po další kompilaci (`ds-upgrade` uvnitř Začít znovu).
+     * a znovu až po další kompilaci (`ds-upgrade` uvnitř přestavby).
      * Plniče se ptají při každém čtení stavu plánu.
      *
      * @param string|null $language jazyk konfigurace; `null` = {@see CONFIG_LANGUAGE}.

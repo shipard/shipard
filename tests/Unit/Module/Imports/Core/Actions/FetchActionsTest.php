@@ -369,7 +369,7 @@ class FetchActionsTest extends TestCase
 
         $this->assertTrue($spawner->spawnFetch(SourceCode::parse(self::CODE), 12, false));
         $this->assertTrue($spawner->spawnFetch(SourceCode::parse(self::CODE), 13, true));
-        $this->assertTrue($spawner->spawnRestart(SourceCode::parse(self::CODE), 15));
+        $this->assertTrue($spawner->spawnRebuild(SourceCode::parse(self::CODE), 15));
         $this->assertTrue($spawner->spawnRecords(SourceCode::parse(self::CODE), 16, 'documents', false));
         $this->assertTrue($spawner->spawnRecords(SourceCode::parse(self::CODE), 17, 'documents', true));
 
@@ -385,7 +385,7 @@ class FetchActionsTest extends TestCase
         $this->assertSame([
             "{$dir}|import-convert " . self::CODE . ' --area=documents --job=16 --no-ansi',
             "{$dir}|import-convert " . self::CODE . ' --area=documents --job=17 --dry-run --no-ansi',
-            "{$dir}|import-restart " . self::CODE . ' --job=15 --no-ansi',
+            "{$dir}|import-rebuild " . self::CODE . ' --job=15 --no-ansi',
             "{$dir}|raw-fetch " . self::CODE . ' --job=12 --no-ansi',
             "{$dir}|raw-fetch " . self::CODE . ' --job=13 --att --no-ansi',
         ], array_values($lines));

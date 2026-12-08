@@ -78,6 +78,17 @@ final class InMemoryJobsDb extends DataSourceConnection
     public function updateWhere(string $table, array $data, string $where, mixed ...$whereParams): void
     {
         $this->assertTable($table);
+        if ($where === '[kind] = %s') {
+            // Přejmenování druhu v celé evidenci (JobLog::renameKind, #196 D146).
+            $this->affected = 0;
+            foreach ($this->rows as $id => $row) {
+                if ($row['kind'] === $whereParams[0]) {
+                    $this->rows[$id] = array_merge($row, $data);
+                    $this->affected++;
+                }
+            }
+            return;
+        }
         $id = (int) $whereParams[0];
         $row = $this->rows[$id] ?? null;
         $matches = match ($where) {

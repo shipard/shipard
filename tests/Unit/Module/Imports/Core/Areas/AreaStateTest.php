@@ -70,7 +70,7 @@ class AreaStateTest extends TestCase
         $this->assertSame(AreaState::Stale, AreaState::of(AreaMode::Source, true, true, true, $settled));
         $this->assertSame(AreaState::Stale, AreaState::of(AreaMode::Source, true, true, false, null));
 
-        // Cíl neodpovídá zamrzlým rozhodnutím (po Začít znovu) — Převést.
+        // Cíl neodpovídá zamrzlým rozhodnutím (po Přestavět z rozhodnutí) — Převést.
         // Závislé záznamy k zápisu, zmizelý závislý řádek i blokované založení: oblast převedená není (etapa 3b).
         foreach ([...AreaDiffGroup::operations(), ...AreaDiffGroup::findings()] as $group) {
             $this->assertSame(AreaState::LockedToConvert, AreaState::of(AreaMode::Source, true, true, false, self::diff($group)), $group->value);

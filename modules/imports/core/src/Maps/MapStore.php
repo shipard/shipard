@@ -382,7 +382,7 @@ final class MapStore
 
     /**
      * Označí všechny mapy zdroje dat za neaktuální (`refreshed_at` = NULL) —
-     * podklad map se změnil mimo obnovu: po resetu zdroje dat (Začít znovu,
+     * podklad map se změnil mimo obnovu: po resetu zdroje dat (Přestavět z rozhodnutí,
      * #185 D72) návrhy a cíle položek neodpovídají cíli, dokud mapy
      * neprojdou obnovou. Reset se týká celého zdroje dat, proto mapy všech
      * zdrojů převodu. Položky ani rozhodnutí se nemění.

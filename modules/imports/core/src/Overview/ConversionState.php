@@ -22,7 +22,7 @@ final readonly class ConversionState
      * @param array<string, int> $proposed druh návrhu → počet položek
      *        s návrhem ke schválení
      * @param bool $jobRunning pro zdroj běží úloha na pozadí (jakéhokoli druhu)
-     * @param bool $restartFailed poslední Začít znovu selhalo nebo bylo
+     * @param bool $rebuildFailed poslední Přestavět z rozhodnutí selhalo nebo bylo
      *        přerušeno (D72) — od té doby žádné nedoběhlo, zdroj dat může
      *        být neúplný
      * @param bool $fetchFailed poslední načtení snímku selhalo nebo bylo
@@ -41,7 +41,7 @@ final readonly class ConversionState
         public array $proposed = [],
         public bool $jobRunning = false,
         public bool $fetchFailed = false,
-        public bool $restartFailed = false,
+        public bool $rebuildFailed = false,
         public bool $sourceLocked = false,
         public ?AreaFocus $focus = null,
     ) {
@@ -70,7 +70,7 @@ final readonly class ConversionState
     {
         return match (true) {
             $this->jobRunning => NextStep::JobRunning,
-            $this->restartFailed => NextStep::RestartFailed,
+            $this->rebuildFailed => NextStep::RebuildFailed,
             $this->fetchFailed => NextStep::FetchFailed,
             $this->sourceLocked => NextStep::SourceLocked,
             !$this->hasSnapshot => NextStep::LoadSnapshot,
@@ -79,7 +79,7 @@ final readonly class ConversionState
             !$this->yearChosen => NextStep::Setup,
             !$this->mapsCurrent => NextStep::RefreshMaps,
             $this->focus === null => NextStep::Done,
-            // Po Začít znovu: jednu hotovou oblast převede Převést u ní, víc Převést vše (D72).
+            // Po přestavbě: jednu hotovou oblast převede Převést u ní, víc Převést vše (D72).
             $this->focus->state === AreaState::LockedToConvert && $this->focus->lockedToConvert > 1 => NextStep::ConvertAll,
             // Co s oblastí, říká rada pro oblast — stejná jako na kartě kroku.
             default => AreaAdvice::of($this->focus->state, $this->focus->takeSetup, $this->focus->records)?->nextStep() ?? NextStep::LockArea,

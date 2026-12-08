@@ -13,7 +13,7 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardPlan;
  * čím dřív, tím dál je oblast od hotové.
  *
  * **Hotovo zamyká rozhodnutí, ne převod** (D72): zamčená oblast ze zdroje
- * je hotová, až když cíl odpovídá jejím rozhodnutím. Po Začít znovu je
+ * je hotová, až když cíl odpovídá jejím rozhodnutím. Po přestavbě je
  * proto `lockedToConvert`, dokud ji Převést nepostaví znovu.
  */
 enum AreaState: string
@@ -25,7 +25,7 @@ enum AreaState: string
     /**
      * Data z jiného způsobu (D89): oblast se neplní ze zdroje, ale cílová
      * tabulka má řádky převedené z položek její mapy — změna způsobu se
-     * do dat promítne až po Začít znovu.
+     * do dat promítne až po Přestavět z rozhodnutí.
      */
     case Mismatch = 'mismatch';
     /** Položky ve snímku čekají na rozhodnutí. */

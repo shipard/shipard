@@ -15,10 +15,10 @@ namespace Shipard\Module\Imports\Core\Areas;
  *
  * Oblast s daty z jiného způsobu (`mismatch`, D89) převést nejde — řádky
  * převedené z mapy v oblasti, která se ze zdroje už neplní, srovná jen
- * Začít znovu.
+ * Přestavět z rozhodnutí.
  *
  * **Zámek převodu nebrání** (D72): Hotovo zamyká rozhodnutí a Převést
- * aplikuje jen je — zamčenou oblast tak jde po Začít znovu postavit znovu.
+ * aplikuje jen je — zamčenou oblast tak jde po Přestavět z rozhodnutí postavit znovu.
  */
 final class AreaConvertRules
 {
@@ -26,7 +26,7 @@ final class AreaConvertRules
     public static function violation(AreaStatus $area, StepStatus $step): ?string
     {
         return match (true) {
-            // Data z jiného způsobu (D89) srovná jen Začít znovu.
+            // Data z jiného způsobu (D89) srovná jen Přestavět z rozhodnutí.
             $area->state === AreaState::Mismatch => AreaRuleException::MISMATCH,
             !in_array($area->mode, [AreaMode::Source, AreaMode::Standard], true) => AreaRuleException::NOT_SOURCE,
             $step->state === StepState::Locked => AreaRuleException::STEP_LOCKED,

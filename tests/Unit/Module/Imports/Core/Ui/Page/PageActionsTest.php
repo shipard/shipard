@@ -29,7 +29,7 @@ class PageActionsTest extends TestCase
     {
         return [
             PageFixture::recordAction(PageActions::FETCH, 'Fetch a new snapshot', RawRegistry::SOURCES),
-            PageFixture::recordAction(AreaAdvice::ACTION_RESTART, 'Start over', RawRegistry::SOURCES, 'danger'),
+            PageFixture::recordAction(AreaAdvice::ACTION_REBUILD, 'Rebuild from decisions', RawRegistry::SOURCES, 'danger'),
             PageFixture::recordAction(AreaAdvice::ACTION_REFRESH_MAPS, 'Refresh maps', RawRegistry::SOURCES),
         ];
     }
@@ -52,12 +52,12 @@ class PageActionsTest extends TestCase
         $this->assertSame('primary', $fetch['variant']);
         $this->assertSame('Fetch a new snapshot', $fetch['label']);
         // Nevratná akce zůstává nevratnou i jako hlavní tlačítko.
-        $this->assertSame('danger', $actions->source(AreaAdvice::ACTION_RESTART)['variant']);
+        $this->assertSame('danger', $actions->source(AreaAdvice::ACTION_REBUILD)['variant']);
         // Akce, kterou uživatel nemá, se nenabízí.
         $this->assertNull($actions->source(PageActions::SETUP));
 
         $this->assertSame(
-            [AreaAdvice::ACTION_RESTART, AreaAdvice::ACTION_REFRESH_MAPS],
+            [AreaAdvice::ACTION_REBUILD, AreaAdvice::ACTION_REFRESH_MAPS],
             array_column($actions->sourceMenu($fetch), 'id'),
         );
         $this->assertCount(3, $actions->sourceMenu(null));
@@ -76,7 +76,7 @@ class PageActionsTest extends TestCase
         // Rada na zdroji převodu bere akci zdroje, ne oblasti.
         $refresh = $actions->forAdvice(AreaAdvice::RefreshMaps, $area, self::areaActions());
         $this->assertSame(RawRegistry::SOURCES, $refresh['target']['table']);
-        $this->assertSame('danger', $actions->forAdvice(AreaAdvice::Restart, $area, [])['variant']);
+        $this->assertSame('danger', $actions->forAdvice(AreaAdvice::Rebuild, $area, [])['variant']);
 
         // Akce nedostupná uživateli a hotová oblast: tlačítko není.
         $this->assertNull($actions->forAdvice(AreaAdvice::Convert, $area, []));

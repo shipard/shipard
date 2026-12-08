@@ -37,8 +37,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Question\ConfirmationQuestion;
 
 /**
- * `shpd-ds import-restart <kód> [--job=<id>] [--yes]` — **Začít znovu**
- * (#185 D72, tasks/import-conversion-mode.md U6): vrátí cílový zdroj dat
+ * `shpd-ds import-rebuild <kód> [--job=<id>] [--yes]` — **Přestavět
+ * z rozhodnutí** (#185 D72, #196 D146): vrátí cílový zdroj dat
  * převodu do čistého stavu a nechá, co převod potřebuje k novému začátku.
  *
  * 1. reset zdroje dat ({@see DataSourceReset}) — zůstane, co moduly drží
@@ -56,7 +56,7 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
  * produkčním serveru; mimo režim příkaz končí chybou a úlohu nezaloží ani
  * nepřevezme.
  *
- * **Běh je úloha v evidenci** ({@see JobRun}): akce Začít znovu ji založí
+ * **Běh je úloha v evidenci** ({@see JobRun}): akce Přestavět z rozhodnutí ji založí
  * a příkaz ji převezme (`--job=<id>`), běh z konzole si založí vlastní
  * s původem `cli` — a před tím se zeptá jako `ds-reset` (dotaz přeskočí
  * jen `--yes`). Evidence úloh reset přežije (`keepOnReset`), takže se do ní
@@ -71,17 +71,17 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
  * úlohu neshodí: skončí `done` s varováním a souhrn nese počty po
  * oblastech; kde převod vázne, ukáže „Další krok“.
  */
-class ImportRestartCommand extends RawCommand
+class ImportRebuildCommand extends RawCommand
 {
     /** Konvertor oblastí tohoto běhu — fáze záznamů z něj čte stav plánu po převodu oblastí. */
     private ?AreaConverter $areaConverter = null;
 
-    private const string INCOMPLETE_HINT = 'The data source may be incomplete — run Start over again, or shpd-ds ds-upgrade.';
+    private const string INCOMPLETE_HINT = 'The data source may be incomplete — run Rebuild from decisions again, or shpd-ds ds-upgrade.';
 
     protected function configure(): void
     {
-        $this->setName('import-restart')
-             ->setDescription('Start the data conversion over: reset the data source (users, settings, AI and the conversion records with snapshots, maps and decisions stay), run ds-upgrade, refresh the maps of the import source and convert its areas from the decisions — only in the conversion mode (ds-conversion); --job takes over the job created by the application, --no-convert leaves the areas unconverted, --yes skips the confirmation')
+        $this->setName('import-rebuild')
+             ->setDescription('Rebuild the data conversion from the decisions: reset the data source (users, settings, AI and the conversion records with snapshots, maps and decisions stay), run ds-upgrade, refresh the maps of the import source and convert its areas from the decisions — only in the conversion mode (ds-conversion); --job takes over the job created by the application, --no-convert leaves the areas unconverted, --yes skips the confirmation')
              ->addArgument('code', InputArgument::REQUIRED, 'Source code: <kind>-<id>')
              ->addOption('job', null, InputOption::VALUE_REQUIRED, 'Take over the job record created by the application (id of a running job)')
              ->addOption('no-convert', null, InputOption::VALUE_NONE, 'Do not convert the areas after the maps are refreshed')
@@ -108,12 +108,12 @@ class ImportRestartCommand extends RawCommand
             }
             $jobId = (int) $jobOption;
         }
-        $this->configureLogging($config, 'cli: import-restart');
+        $this->configureLogging($config, 'cli: import-rebuild');
 
         // Režim převodu je jediné, co mazání dat povoluje — dřív, než se
         // sáhne na evidenci úloh.
         if (!$config->isConversion()) {
-            return $this->fail($output, 'Starting over is possible only in the conversion mode of the data source (shpd-ds ds-conversion on).');
+            return $this->fail($output, 'Rebuilding from the decisions is possible only in the conversion mode of the data source (shpd-ds ds-conversion on).');
         }
 
         $log = $this->jobLog($config);
@@ -141,7 +141,7 @@ class ImportRestartCommand extends RawCommand
         if ($jobId === null && !$input->getOption('yes')) {
             $question = new ConfirmationQuestion(
                 ($config->isFree() ? '' : 'This data source is a REAL COPY (purpose: ' . ($config->getPurpose() ?? 'none') . '). ')
-                . 'Drop ' . count($plan->drop) . ' table(s) and start the conversion over? [y/N] ',
+                . 'Drop ' . count($plan->drop) . ' table(s) and rebuild the conversion from the decisions? [y/N] ',
                 false,
             );
             if (!$this->getHelper('question')->ask($input, $output, $question)) {
@@ -153,7 +153,7 @@ class ImportRestartCommand extends RawCommand
         try {
             $run = JobRun::begin(
                 $log,
-                Job::KIND_RESTART,
+                Job::KIND_REBUILD,
                 (int) $source['id'],
                 $code,
                 Job::MODE_ALL,
@@ -163,12 +163,12 @@ class ImportRestartCommand extends RawCommand
                 $this->fileOwnership(),
             );
         } catch (JobRunRefused $e) {
-            ErrorLogger::warn('import restart refused', ['source' => $code->code(), 'job' => $jobId, 'reason' => $e->getMessage()]);
+            ErrorLogger::warn('import rebuild refused', ['source' => $code->code(), 'job' => $jobId, 'reason' => $e->getMessage()]);
             return $this->fail($output, OutputFormatter::escape($e->getMessage()));
         }
 
         try {
-            return $this->restart($config, $code, $reset, $plan, $run, $convert, $output);
+            return $this->rebuild($config, $code, $reset, $plan, $run, $convert, $output);
         } catch (\Throwable $e) {
             $run->failed('Unexpected error: ' . $e->getMessage() . ' ' . self::INCOMPLETE_HINT, $output->tail());
             throw $e;
@@ -236,7 +236,7 @@ class ImportRestartCommand extends RawCommand
         $output->writeln($config->isFree()
             ? 'Data class: free'
             : '<comment>Data class: realCopy — ' . OutputFormatter::escape($config->getPurpose() ?? 'no purpose set') . '</comment>');
-        $output->writeln("Start over from import source {$code}:");
+        $output->writeln("Rebuild from decisions of import source {$code}:");
         $output->writeln('  keeps ' . count($plan->keep) . ' table(s) — users, settings, AI and the conversion records (snapshots, maps with decisions, jobs)');
         $output->writeln('  drops ' . count($plan->drop) . ' table(s) — all data of the data source');
         if ($plan->clearSettings !== []) {
@@ -251,7 +251,7 @@ class ImportRestartCommand extends RawCommand
             : '  the areas are left unconverted (--no-convert)');
     }
 
-    private function restart(
+    private function rebuild(
         DataSourceConfig $config,
         SourceCode $code,
         DataSourceReset $reset,
@@ -281,14 +281,14 @@ class ImportRestartCommand extends RawCommand
                 // dokud neprojdou obnovou (i když ta níže selže).
                 (new MapStore($this->connection($config)))->markStale();
             } catch (\Throwable $e) {
-                ErrorLogger::error('import restart failed', ['source' => $code->code(), 'step' => Job::PHASE_RESET, 'reason' => $e->getMessage()]);
+                ErrorLogger::error('import rebuild failed', ['source' => $code->code(), 'step' => Job::PHASE_RESET, 'reason' => $e->getMessage()]);
                 return $this->failJob($run, $output, 'Deleting the data failed: ' . $e->getMessage() . ' ' . self::INCOMPLETE_HINT);
             }
 
             $run->phase(Job::PHASE_UPGRADE);
             $output->writeln('Running ds-upgrade to recreate the schema...');
             if ($this->runUpgrade($output) !== Command::SUCCESS) {
-                ErrorLogger::error('import restart failed', ['source' => $code->code(), 'step' => Job::PHASE_UPGRADE]);
+                ErrorLogger::error('import rebuild failed', ['source' => $code->code(), 'step' => Job::PHASE_UPGRADE]);
                 return $this->failJob($run, $output, 'ds-upgrade failed after the data were deleted. ' . self::INCOMPLETE_HINT);
             }
         } finally {
@@ -310,7 +310,7 @@ class ImportRestartCommand extends RawCommand
             $summary .= ' The areas were not converted: the maps are not refreshed.';
         }
         $run->done(message: $summary);
-        $output->writeln('<info>Start over complete.</info> ' . OutputFormatter::escape($summary));
+        $output->writeln('<info>Rebuild complete.</info> ' . OutputFormatter::escape($summary));
         return Command::SUCCESS;
     }
 
@@ -331,7 +331,7 @@ class ImportRestartCommand extends RawCommand
         } catch (ConnectorMissing) {
             return [false, "The maps were not refreshed: source kind '{$code->kind}' has no connector in this data source."];
         } catch (\Throwable $e) {
-            ErrorLogger::error('import restart failed', ['source' => $code->code(), 'step' => Job::PHASE_MAPS, 'reason' => $e->getMessage()]);
+            ErrorLogger::error('import rebuild failed', ['source' => $code->code(), 'step' => Job::PHASE_MAPS, 'reason' => $e->getMessage()]);
             $output->writeln('<comment>Warning: the maps could not be refreshed: ' . OutputFormatter::escape($e->getMessage()) . '</comment>');
             return [false, "Warning: the maps could not be refreshed: {$e->getMessage()} Run the action Refresh maps (shpd-ds import-maps-refresh {$code})."];
         }
@@ -364,7 +364,7 @@ class ImportRestartCommand extends RawCommand
                 ?? throw new \RuntimeException("import source {$code} is no longer registered");
             $results = ($this->areaConverter = $this->createConverter($config, $this->connection($config)))->convertAll($source);
         } catch (\Throwable $e) {
-            ErrorLogger::error('import restart failed', ['source' => $code->code(), 'step' => Job::PHASE_CONVERT, 'reason' => $e->getMessage()]);
+            ErrorLogger::error('import rebuild failed', ['source' => $code->code(), 'step' => Job::PHASE_CONVERT, 'reason' => $e->getMessage()]);
             $output->writeln('<comment>Warning: the areas could not be converted: ' . OutputFormatter::escape($e->getMessage()) . '</comment>');
             return "Warning: the areas could not be converted: {$e->getMessage()} Run the action Convert all (shpd-ds import-convert {$code}).";
         }
@@ -446,7 +446,7 @@ class ImportRestartCommand extends RawCommand
             }
             $converter = $this->createRecordConverter($config, $this->connection($config));
         } catch (\Throwable $e) {
-            ErrorLogger::error('import restart failed', ['source' => $code->code(), 'step' => Job::PHASE_RECORDS, 'reason' => $e->getMessage()]);
+            ErrorLogger::error('import rebuild failed', ['source' => $code->code(), 'step' => Job::PHASE_RECORDS, 'reason' => $e->getMessage()]);
             $output->writeln('<comment>Warning: the records could not be converted: ' . OutputFormatter::escape($e->getMessage()) . '</comment>');
             return ["Warning: the records could not be converted: {$e->getMessage()}"];
         }
@@ -468,7 +468,7 @@ class ImportRestartCommand extends RawCommand
                     },
                 );
             } catch (\Throwable $e) {
-                ErrorLogger::error('import restart failed', ['source' => $code->code(), 'step' => Job::PHASE_RECORDS, 'area' => $area->id, 'reason' => $e->getMessage()]);
+                ErrorLogger::error('import rebuild failed', ['source' => $code->code(), 'step' => Job::PHASE_RECORDS, 'area' => $area->id, 'reason' => $e->getMessage()]);
                 $output->writeln('<comment>Warning: the records of the area ' . $area->id . ' could not be converted: ' . OutputFormatter::escape($e->getMessage()) . '</comment>');
                 $sentences[] = "Warning: the records of the area {$area->id} could not be converted: {$e->getMessage()} Run shpd-ds import-convert {$code} --area={$area->id}.";
                 continue;

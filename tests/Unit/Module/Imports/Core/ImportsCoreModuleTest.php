@@ -29,6 +29,7 @@ use Shipard\Module\Imports\Core\Areas\Records\RecordStore;
 use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Jobs\Job;
+use Shipard\Module\Imports\Core\Jobs\JobsProvisioner;
 use Shipard\Module\Imports\Core\Maps\EntryAction;
 use Shipard\Module\Imports\Core\Maps\EntryProposer;
 use Shipard\Module\Imports\Core\Maps\EntryState;
@@ -96,9 +97,11 @@ class ImportsCoreModuleTest extends TestCase
         );
         $this->assertContains(RecordStore::TABLE, $module->tables);
 
-        // Řádky evidence oblastí zakládá provisioner modulu.
-        $this->assertSame([AreasProvisioner::class], array_column(self::module()['provisioners'], 'class'));
+        // Řádky evidence oblastí zakládá provisioner modulu; druhý přejmenuje
+        // staré úlohy `restart` na `rebuild` (#196 D146).
+        $this->assertSame([AreasProvisioner::class, JobsProvisioner::class], array_column(self::module()['provisioners'], 'class'));
         $this->assertInstanceOf(ModuleProvisioner::class, new AreasProvisioner());
+        $this->assertInstanceOf(ModuleProvisioner::class, new JobsProvisioner());
     }
 
     public function testTablesAreWrittenOnlyByTheApplication(): void
@@ -211,7 +214,7 @@ class ImportsCoreModuleTest extends TestCase
             $names[] = (new $class())->getName();
         }
         sort($names);
-        $this->assertSame(['import-convert', 'import-maps-refresh', 'import-restart', 'raw-att-check', 'raw-drop', 'raw-fetch', 'raw-list', 'raw-load', 'raw-lock', 'raw-remote-check', 'raw-source', 'raw-ssh-key'], $names);
+        $this->assertSame(['import-convert', 'import-maps-refresh', 'import-rebuild', 'raw-att-check', 'raw-drop', 'raw-fetch', 'raw-list', 'raw-load', 'raw-lock', 'raw-remote-check', 'raw-source', 'raw-ssh-key'], $names);
 
         $this->assertSame([ActiveSnapshotDisableCheck::class], array_column($module->disableChecks, 'class'));
         $this->assertInstanceOf(ModuleDisableCheck::class, new ActiveSnapshotDisableCheck());

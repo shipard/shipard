@@ -12,7 +12,7 @@ use Shipard\Core\RecordAction\RecordActionDescriptor;
 use Shipard\Core\RecordAction\RecordActionInput;
 use Shipard\Core\RecordAction\RecordActionResult;
 use Shipard\Core\RecordAction\RecordActionValidationException;
-use Shipard\Module\Imports\Core\Actions\RestartAction;
+use Shipard\Module\Imports\Core\Actions\RebuildAction;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Jobs\JobSpawner;
@@ -22,11 +22,12 @@ use Shipard\Tests\Fixtures\Module\Imports\Core\InMemoryJobsDb;
 use Shipard\Tests\Fixtures\Module\Imports\Core\RawPackageBuilder;
 
 /**
- * Akce **Začít znovu** (#185 D72, task U7): nabízí se jen v režimu převodu
- * u otevřeného zdroje bez běžící úlohy, dialog říká, co se smaže, a bez
- * zaškrtnutí se nic nespustí. Běh úlohy hlídá integrační `RestartJobTest`.
+ * Akce **Přestavět z rozhodnutí** (#185 D72, #196 D146, D150): nabízí se
+ * jen v režimu převodu u otevřeného zdroje bez běžící úlohy, dialog nejdřív
+ * říká, co zůstane, pak co se smaže, a bez zaškrtnutí se nic nespustí. Běh
+ * úlohy hlídá integrační `RebuildJobTest`.
  */
-class RestartActionTest extends TestCase
+class RebuildActionTest extends TestCase
 {
     private const CODE = 'testSystem-a1';
     private const SOURCE_ID = 1;
@@ -39,7 +40,7 @@ class RestartActionTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->dsDir = sys_get_temp_dir() . '/shpd_restartaction_' . bin2hex(random_bytes(6));
+        $this->dsDir = sys_get_temp_dir() . '/shpd_rebuildaction_' . bin2hex(random_bytes(6));
         mkdir($this->dsDir . '/config', 0750, true);
         $this->mainJson(['conversion' => true]);
         $this->jobsDb = InMemoryJobsDb::create([self::SOURCE_ID => self::CODE]);
@@ -91,9 +92,9 @@ class RestartActionTest extends TestCase
         return ['id' => self::SOURCE_ID, 'code' => self::CODE, 'source_kind' => 'testSystem', 'state' => $state];
     }
 
-    private function action(): RestartAction
+    private function action(): RebuildAction
     {
-        return new class ($this->jobs(), $this->spawnWorks, $this->counts) extends RestartAction {
+        return new class ($this->jobs(), $this->spawnWorks, $this->counts) extends RebuildAction {
             /** @param array{tables: int, rows: ?int}|null $testCounts */
             public function __construct(
                 private readonly JobLog $testJobs,
@@ -130,7 +131,7 @@ class RestartActionTest extends TestCase
         return $this->action()->execute(
             RawRegistry::SOURCES,
             $this->record($state),
-            new RecordActionInput([RestartAction::FIELD_CONFIRM => $confirmed]),
+            new RecordActionInput([RebuildAction::FIELD_CONFIRM => $confirmed]),
             $this->context(),
         );
     }
@@ -174,7 +175,7 @@ class RestartActionTest extends TestCase
         $this->assertFalse($this->available());
 
         $this->jobs()->finish($running->id, Job::STATE_FAILED, message: 'x');
-        $this->assertTrue($this->available(), 'selhaná úloha Začít znovu neblokuje');
+        $this->assertTrue($this->available(), 'selhaná úloha neblokuje');
     }
 
     public function testNotOfferedWithoutTheJobHistory(): void
@@ -189,45 +190,49 @@ class RestartActionTest extends TestCase
     {
         $described = $this->action()->describe(RawRegistry::SOURCES, $this->record(), $this->context());
 
-        $this->assertSame('Start over', $described->label);
+        $this->assertSame('Rebuild from decisions', $described->label);
         $this->assertSame(RecordActionDescriptor::DANGER, $described->variant);
+        $this->assertSame('Rebuild the conversion from the decisions', $described->dialog?->title);
+        $this->assertSame('Rebuild', $described->dialog->submitLabel);
 
         $fields = array_map(static fn ($field): array => $field->toArray(), $described->fields());
-        $this->assertSame(['delete', 'after', 'background', RestartAction::FIELD_CONFIRM], array_column($fields, 'id'));
-        $this->assertSame(['notice', 'notice', 'notice', 'checkbox'], array_column($fields, 'type'));
+        // #196 D150: dialog začíná tím, co zůstane; pak co se smaže; odkaz na Začít od začátku.
+        $this->assertSame(['keeps', 'delete', 'startOver', 'background', RebuildAction::FIELD_CONFIRM], array_column($fields, 'id'));
+        $this->assertSame(['notice', 'notice', 'notice', 'notice', 'checkbox'], array_column($fields, 'type'));
 
-        $this->assertStringStartsWith('Tables to be deleted: 142 (about 58300 rows) — all data of the data source.', $fields[0]['text']);
-        $this->assertStringContainsString('The users, the settings of the data source, AI and the conversion records (snapshots, maps with decisions, jobs) stay.', $fields[0]['text']);
-        $this->assertStringContainsString('created again without default data and the maps are refreshed', $fields[1]['text']);
-        // Cíl se pak postaví sám z rozhodnutí oblastí (D72).
-        $this->assertStringContainsString('created again from the decisions of the areas', $fields[1]['text']);
-        $this->assertStringContainsString('runs in the background', $fields[2]['text']);
-        $this->assertSame('I understand that the data of the data source will be deleted', $fields[3]['label']);
-        $this->assertFalse($fields[3]['default'] ?? false, 'zaškrtnutí není předvyplněné');
+        $this->assertStringStartsWith('The decisions of the conversion stay — the decisions in the maps, the modes of the areas, the areas marked as done and the first converted year.', $fields[0]['text']);
+        // Cíl se pak postaví sám z rozhodnutí oblastí (D72) — i v zamčených.
+        $this->assertStringContainsString('The target is built from them again — also in the areas marked as done.', $fields[0]['text']);
+        $this->assertStringStartsWith('Tables to be deleted: 142 (about 58300 rows) — all data of the data source.', $fields[1]['text']);
+        $this->assertStringContainsString('The users, the settings of the data source, AI and the snapshots stay.', $fields[1]['text']);
+        $this->assertSame('Do you want to discard the decisions too? Use Start from the beginning.', $fields[2]['text']);
+        $this->assertStringContainsString('runs in the background', $fields[3]['text']);
+        $this->assertSame('I understand that the data of the data source will be deleted', $fields[4]['label']);
+        $this->assertFalse($fields[4]['default'] ?? false, 'zaškrtnutí není předvyplněné');
     }
 
     public function testDialogWorksWithoutTheRowEstimateAndWithoutThePlan(): void
     {
         $this->counts = ['tables' => 142, 'rows' => null];
-        $text = $this->action()->describe(RawRegistry::SOURCES, $this->record(), $this->context())->fields()[0]->toArray()['text'];
+        $text = $this->action()->describe(RawRegistry::SOURCES, $this->record(), $this->context())->fields()[1]->toArray()['text'];
         $this->assertStringStartsWith('Tables to be deleted: 142 — all data of the data source.', $text);
 
         $this->counts = null;
-        $text = $this->action()->describe(RawRegistry::SOURCES, $this->record(), $this->context())->fields()[0]->toArray()['text'];
+        $text = $this->action()->describe(RawRegistry::SOURCES, $this->record(), $this->context())->fields()[1]->toArray()['text'];
         $this->assertStringStartsWith('All data of the data source will be deleted.', $text);
     }
 
     public function testTextsComeFromTheCatalog(): void
     {
         $config = ConfigRuntimeFactory::fromItems(['imports.core.texts' => [
-            'restart.label' => ['name' => 'Začít znovu'],
-            'restart.notice.deleteRows' => ['name' => 'Smaže se tabulek: {tables} (přibližně řádků: {rows}).'],
+            'rebuild.label' => ['name' => 'Přestavět z rozhodnutí'],
+            'rebuild.notice.deleteRows' => ['name' => 'Smaže se tabulek: {tables} (přibližně řádků: {rows}).'],
         ]]);
 
         $described = $this->action()->describe(RawRegistry::SOURCES, $this->record(), $this->context($config));
 
-        $this->assertSame('Začít znovu', $described->label);
-        $this->assertSame('Smaže se tabulek: 142 (přibližně řádků: 58300).', $described->fields()[0]->toArray()['text']);
+        $this->assertSame('Přestavět z rozhodnutí', $described->label);
+        $this->assertSame('Smaže se tabulek: 142 (přibližně řádků: 58300).', $described->fields()[1]->toArray()['text']);
     }
 
     // ── Provedení ──────────────────────────────────────────────────────────
@@ -237,10 +242,10 @@ class RestartActionTest extends TestCase
         $result = $this->execute();
 
         $this->assertSame(RecordActionResult::SUCCESS, $result->level);
-        $this->assertSame('Starting over runs in the background. The progress is in the status bar, the result in the detail of the source.', $result->message);
+        $this->assertSame('Rebuilding from the decisions runs in the background. The progress is in the status bar, the result in the detail of the source.', $result->message);
 
         $job = $this->jobs()->lastOf(self::SOURCE_ID);
-        $this->assertSame(Job::KIND_RESTART, $job?->kind);
+        $this->assertSame(Job::KIND_REBUILD, $job?->kind);
         $this->assertSame(Job::MODE_ALL, $job->mode);
         $this->assertSame(Job::ORIGIN_APP, $job->origin);
         $this->assertSame(7, $job->user);

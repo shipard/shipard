@@ -30,8 +30,8 @@ enum AreaAdvice: string
     case ChooseMode = 'chooseMode';
     /** Mapa oblasti není aktuální. */
     case RefreshMaps = 'refreshMaps';
-    /** Data z jiného způsobu (D89) — změnu způsobu promítne do dat jen Začít znovu. */
-    case Restart = 'restart';
+    /** Data z jiného způsobu (D89) — změnu způsobu promítne do dat jen Přestavět z rozhodnutí. */
+    case Rebuild = 'rebuild';
     /** Položky mapy nebo parametry oblasti čekají na rozhodnutí. */
     case Decide = 'decide';
     /** Cíl oblasti neodpovídá rozhodnutím. */
@@ -48,7 +48,7 @@ enum AreaAdvice: string
     /** Akce záznamu zdroje převodu (`recordActions` doplňku). */
     public const string ACTION_TAKE_SETUP = 'imports.core.takeSetupFromSource';
     public const string ACTION_REFRESH_MAPS = 'imports.core.refreshMaps';
-    public const string ACTION_RESTART = 'imports.core.restart';
+    public const string ACTION_REBUILD = 'imports.core.rebuild';
     /** Akce záznamu oblasti převodu. */
     public const string ACTION_MODE = 'imports.core.mode';
     public const string ACTION_CONVERT = 'imports.core.convert';
@@ -72,7 +72,7 @@ enum AreaAdvice: string
             AreaState::Undecided => $takeSetup > 0 ? self::TakeSetup : self::ChooseMode,
             // Oblast ze zdroje bez mapy nebo s neaktuální mapou.
             AreaState::Stale => self::RefreshMaps,
-            AreaState::Mismatch => self::Restart,
+            AreaState::Mismatch => self::Rebuild,
             AreaState::ToDecide => self::Decide,
             AreaState::ToConvert, AreaState::LockedToConvert => self::Convert,
             AreaState::Ready => self::Lock,
@@ -83,7 +83,7 @@ enum AreaAdvice: string
     /**
      * Rada pro oblast záznamů, která není vyrovnaná.
      *
-     * @param bool $locked oblast je označená Hotovo (po Začít znovu) —
+     * @param bool $locked oblast je označená Hotovo (po přestavbě) —
      *        záznamy se staví znovu z rozhodnutí, kontrola se neradí
      */
     private static function ofRecords(RecordsRead $records, bool $locked): self
@@ -104,7 +104,7 @@ enum AreaAdvice: string
             self::TakeSetup => NextStep::TakeSetup,
             self::ChooseMode => NextStep::ChooseMode,
             self::RefreshMaps => NextStep::RefreshMaps,
-            self::Restart => NextStep::RestartForMode,
+            self::Rebuild => NextStep::RebuildForMode,
             self::Decide => NextStep::DecideArea,
             self::Convert => NextStep::ConvertArea,
             self::Lock => NextStep::LockArea,
@@ -126,7 +126,7 @@ enum AreaAdvice: string
             self::TakeSetup => self::ACTION_TAKE_SETUP,
             self::ChooseMode => self::ACTION_MODE,
             self::RefreshMaps => self::ACTION_REFRESH_MAPS,
-            self::Restart => self::ACTION_RESTART,
+            self::Rebuild => self::ACTION_REBUILD,
             self::Decide => null,
             self::Convert => self::ACTION_CONVERT,
             self::Lock => self::ACTION_LOCK,
@@ -139,6 +139,6 @@ enum AreaAdvice: string
     /** Provádí se rada na zdroji převodu (ne na oblasti)? */
     public function onSource(): bool
     {
-        return in_array($this, [self::TakeSetup, self::RefreshMaps, self::Restart], true);
+        return in_array($this, [self::TakeSetup, self::RefreshMaps, self::Rebuild], true);
     }
 }

@@ -145,7 +145,7 @@ final class AreaConverter
      * Shipardu“ v odemčených krocích, zamčené i nezamčené, **krok za krokem** v pořadí plánu. Po
      * každém kroku, který se převáděl, se stav plánu čte znovu — převedený
      * zamčený krok tak odemkne navazující a jedno volání postaví celý plán
-     * (Začít znovu).
+     * (Přestavět z rozhodnutí).
      *
      * Každá oblast má vlastní transakci a chyba jedné ostatní oblasti kroku
      * nezastaví; navazující krok se ale neodemkne, protože oblast s chybou

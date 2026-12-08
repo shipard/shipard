@@ -207,9 +207,9 @@
         "text:en": "Areas marked as done whose records do not match their decisions: {areas}. Run the action Convert all — the following steps wait until then."
     },
     "notice.mismatch": {
-        "text": "Areas that hold records converted from the source, but are filled another way now: {areas}. The change of the mode reaches the data only with the action Start over.",
-        "text:cs": "Oblasti, které mají záznamy převedené ze zdroje, ale teď se plní jinak: {areas}. Změna způsobu se do dat promítne až akcí Začít znovu.",
-        "text:en": "Areas that hold records converted from the source, but are filled another way now: {areas}. The change of the mode reaches the data only with the action Start over."
+        "text": "Areas that hold records converted from the source, but are filled another way now: {areas}. The change of the mode reaches the data only with the action Rebuild from decisions.",
+        "text:cs": "Oblasti, které mají záznamy převedené ze zdroje, ale teď se plní jinak: {areas}. Změna způsobu se do dat promítne až akcí Přestavět z rozhodnutí.",
+        "text:en": "Areas that hold records converted from the source, but are filled another way now: {areas}. The change of the mode reaches the data only with the action Rebuild from decisions."
     },
     "notice.newValues": {
         "text": "The snapshot brought new values to the area {area}, which is marked as done ({count, number}) — unlock the area and decide them.",
@@ -226,15 +226,15 @@
         "text:cs": "Úloha běží na pozadí (fáze: {phase}). Stránka se obnovuje sama; výsledek tu bude, až úloha skončí.",
         "text:en": "The job runs in the background (phase: {phase}). The page refreshes itself; the result will be here when the job finishes."
     },
-    "next.restartFailed.title": {
-        "text": "Next step: start over again",
-        "text:cs": "Další krok: spustit Začít znovu ještě jednou",
-        "text:en": "Next step: start over again"
+    "next.rebuildFailed.title": {
+        "text": "Next step: rebuild from the decisions again",
+        "text:cs": "Další krok: spustit Přestavět z rozhodnutí ještě jednou",
+        "text:en": "Next step: rebuild from the decisions again"
     },
-    "next.restartFailed.text": {
-        "text": "Starting over did not finish — the data source may be incomplete. Run the action Start over again.",
-        "text:cs": "Začít znovu se nedokončilo — zdroj dat může být neúplný. Spusť akci Začít znovu ještě jednou.",
-        "text:en": "Starting over did not finish — the data source may be incomplete. Run the action Start over again."
+    "next.rebuildFailed.text": {
+        "text": "Rebuilding from the decisions did not finish — the data source may be incomplete. Run the action Rebuild from decisions again.",
+        "text:cs": "Přestavět z rozhodnutí se nedokončilo — zdroj dat může být neúplný. Spusť akci Přestavět z rozhodnutí ještě jednou.",
+        "text:en": "Rebuilding from the decisions did not finish — the data source may be incomplete. Run the action Rebuild from decisions again."
     },
     "next.fetchFailed.title": {
         "text": "Next step: fetch the snapshot again",
@@ -346,15 +346,15 @@
         "text:cs": "O způsobu plnění oblasti zatím nikdo nerozhodl. Spusť akci Způsob — zdroj navrhuje: {mode}. Důvod: {reason}",
         "text:en": "Nobody has decided how the area is filled. Run the action Mode — the source proposes: {mode}. Reason: {reason}"
     },
-    "next.restartForMode.title": {
-        "text": "Next step: {step} — {area}: Start over",
-        "text:cs": "Další krok: {step} — {area}: Začít znovu",
-        "text:en": "Next step: {step} — {area}: Start over"
+    "next.rebuildForMode.title": {
+        "text": "Next step: {step} — {area}: Rebuild from decisions",
+        "text:cs": "Další krok: {step} — {area}: Přestavět z rozhodnutí",
+        "text:en": "Next step: {step} — {area}: Rebuild from decisions"
     },
-    "next.restartForMode.text": {
-        "text": "The area holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with the action Start over — or return the mode of the area to From the source.",
-        "text:cs": "Oblast má záznamy převedené ze zdroje, ale teď se plní jinak. Změna způsobu se do dat promítne až akcí Začít znovu — nebo oblasti vrať způsob Ze zdroje.",
-        "text:en": "The area holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with the action Start over — or return the mode of the area to From the source."
+    "next.rebuildForMode.text": {
+        "text": "The area holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with the action Rebuild from decisions — or return the mode of the area to From the source.",
+        "text:cs": "Oblast má záznamy převedené ze zdroje, ale teď se plní jinak. Změna způsobu se do dat promítne až akcí Přestavět z rozhodnutí — nebo oblasti vrať způsob Ze zdroje.",
+        "text:en": "The area holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with the action Rebuild from decisions — or return the mode of the area to From the source."
     },
     "next.decideSettings.title": {
         "text": "Next step: {step} — {area}: decide the parameters ({count, number})",
@@ -491,10 +491,10 @@
         "text:cs": "{area}: mapa není aktuální — obnovit mapy",
         "text:en": "{area}: the map is not current — refresh the maps"
     },
-    "advice.restart": {
-        "text": "{area}: data from another mode — Start over",
-        "text:cs": "{area}: data z jiného způsobu — Začít znovu",
-        "text:en": "{area}: data from another mode — Start over"
+    "advice.rebuild": {
+        "text": "{area}: data from another mode — Rebuild from decisions",
+        "text:cs": "{area}: data z jiného způsobu — Přestavět z rozhodnutí",
+        "text:en": "{area}: data from another mode — Rebuild from decisions"
     },
     "advice.decideSettings": {
         "text": "{area}: decide the parameters ({count, number})",

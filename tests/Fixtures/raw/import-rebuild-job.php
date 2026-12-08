@@ -3,12 +3,12 @@
 declare(strict_types=1);
 
 /**
- * Spouštěč úlohy na pozadí pro integrační test `RestartJobTest` (#185 D72):
- * místo `shpd-ds` pustí **skutečný příkaz `import-restart`** jako samostatný
+ * Spouštěč úlohy na pozadí pro integrační test `RebuildJobTest` (#185 D72):
+ * místo `shpd-ds` pustí **skutečný příkaz `import-rebuild`** jako samostatný
  * odpojený proces — s falešným resetem a upgradem, protože skutečný reset
  * by smazal sdílený zdroj dat testů.
  *
- *     php import-restart-job.php <params.json> import-restart <kód> --job=<id> --no-ansi
+ *     php import-rebuild-job.php <params.json> import-rebuild <kód> --job=<id> --no-ansi
  *
  * `params.json`: `dsPath` (dočasný zdroj dat testu v režimu převodu),
  * `realDsPath` (skutečný zdroj dat — přístup k databázi), `marker` (soubor,
@@ -29,7 +29,7 @@ use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Server\DataSourceUpgradeLock;
 use Shipard\Module\Imports\Core\Areas\AreaConverter;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
-use Shipard\Module\Imports\Core\Command\ImportRestartCommand;
+use Shipard\Module\Imports\Core\Command\ImportRebuildCommand;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Maps\MapRefresher;
 use Shipard\Module\Imports\Core\Maps\TargetTables;
@@ -84,7 +84,7 @@ $converter = new AreaConverter(
     $connectors,
 );
 
-$command = new class ($sandbox, $db, $resetDb, $refresher, $converter) extends ImportRestartCommand {
+$command = new class ($sandbox, $db, $resetDb, $refresher, $converter) extends ImportRebuildCommand {
     public function __construct(
         DataSourceConfig $config,
         DataSourceConnection $db,
@@ -126,6 +126,6 @@ $command = new class ($sandbox, $db, $resetDb, $refresher, $converter) extends I
     }
 };
 
-$application = new Application('import-restart-job');
+$application = new Application('import-rebuild-job');
 $application->add($command);
 exit($application->run(new ArgvInput(array_merge([$argv[0]], array_slice($argv, 2)))));

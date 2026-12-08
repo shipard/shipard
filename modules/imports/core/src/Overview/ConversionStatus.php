@@ -125,8 +125,8 @@ final readonly class ConversionStatus
         $runningJob = $hasJobs ? $jobs->runningOf($sourceId) : null;
         $lastFetch = $hasJobs ? $jobs->lastOf($sourceId, Job::KIND_FETCH) : null;
         $lastFetchState = $lastFetch === null ? null : $jobs->effectiveState($lastFetch);
-        $lastRestart = $hasJobs ? $jobs->lastOf($sourceId, Job::KIND_RESTART) : null;
-        $lastRestartState = $lastRestart === null ? null : $jobs->effectiveState($lastRestart);
+        $lastRebuild = $hasJobs ? $jobs->lastOf($sourceId, Job::KIND_REBUILD) : null;
+        $lastRebuildState = $lastRebuild === null ? null : $jobs->effectiveState($lastRebuild);
         $unfinished = [Job::STATE_FAILED, Job::STATE_INTERRUPTED];
 
         return new self(
@@ -146,7 +146,7 @@ final readonly class ConversionStatus
                 jobRunning: $runningJob !== null,
                 // Poslední úloha svého druhu — po ní tedy žádná úspěšná není.
                 fetchFailed: in_array($lastFetchState, $unfinished, true),
-                restartFailed: in_array($lastRestartState, $unfinished, true),
+                rebuildFailed: in_array($lastRebuildState, $unfinished, true),
                 sourceLocked: (string) ($source['state'] ?? '') === SourceState::Locked->value,
             ),
             lastFetch: $lastFetch,

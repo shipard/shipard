@@ -271,7 +271,7 @@ class CashDesksAreaTest extends RecordsTestCase
         $this->assertSame(self::expectedSeries(), $this->deskSeries());
     }
 
-    // ── Začít znovu ────────────────────────────────────────────────────────
+    // ── Přestavět z rozhodnutí ────────────────────────────────────────────────────────
 
     /** Po resetu cíle postaví Převést vše pokladny i jejich řady znovu z rozhodnutí. */
     public function testConvertAllRebuildsTheDesksAfterTheReset(): void

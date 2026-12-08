@@ -31,7 +31,7 @@ class AreaAdviceTest extends TestCase
         // Úvodní nastavení, které zdroj umí dodat (D73).
         yield 'bez způsobu, zdroj umí dodat' => [AreaState::Undecided, 2, AreaAdvice::TakeSetup];
         yield 'neaktuální mapa' => [AreaState::Stale, 0, AreaAdvice::RefreshMaps];
-        yield 'data z jiného způsobu' => [AreaState::Mismatch, 0, AreaAdvice::Restart];
+        yield 'data z jiného způsobu' => [AreaState::Mismatch, 0, AreaAdvice::Rebuild];
         yield 'k rozhodnutí' => [AreaState::ToDecide, 0, AreaAdvice::Decide];
         yield 'k převedení' => [AreaState::ToConvert, 0, AreaAdvice::Convert];
         yield 'hotová k převedení' => [AreaState::LockedToConvert, 0, AreaAdvice::Convert];
@@ -77,7 +77,7 @@ class AreaAdviceTest extends TestCase
             false,
             AreaAdvice::ConvertRecords,
         ];
-        // Hotová oblast po Začít znovu se staví z rozhodnutí — kontrola se neradí.
+        // Hotová oblast po Přestavět z rozhodnutí se staví z rozhodnutí — kontrola se neradí.
         yield 'hotová bez výsledků' => [PageFixture::records(), true, AreaAdvice::ConvertRecords];
     }
 
@@ -120,7 +120,7 @@ class AreaAdviceTest extends TestCase
                 'takeSetup'   => [AreaAdvice::ACTION_TAKE_SETUP, true],
                 'chooseMode'  => [AreaAdvice::ACTION_MODE, false],
                 'refreshMaps' => [AreaAdvice::ACTION_REFRESH_MAPS, true],
-                'restart'     => [AreaAdvice::ACTION_RESTART, true],
+                'rebuild'     => [AreaAdvice::ACTION_REBUILD, true],
                 // Rozhoduje se v položkách mapy, ne akcí záznamu.
                 'decide'      => [null, false],
                 'convert'     => [AreaAdvice::ACTION_CONVERT, false],
@@ -169,7 +169,7 @@ class AreaAdviceTest extends TestCase
         // Rady oblastí pokrývají právě kroky plánu mimo Převést vše a hotový plán.
         $this->assertSame(
             [
-                NextStep::TakeSetup, NextStep::ChooseMode, NextStep::RefreshMaps, NextStep::RestartForMode, NextStep::DecideArea, NextStep::ConvertArea, NextStep::LockArea,
+                NextStep::TakeSetup, NextStep::ChooseMode, NextStep::RefreshMaps, NextStep::RebuildForMode, NextStep::DecideArea, NextStep::ConvertArea, NextStep::LockArea,
                 NextStep::CheckRecords, NextStep::ConvertRecords, NextStep::ResolveRecords,
             ],
             array_map(static fn (AreaAdvice $advice): NextStep => $advice->nextStep(), AreaAdvice::cases()),

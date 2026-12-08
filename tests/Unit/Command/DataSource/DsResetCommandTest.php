@@ -237,7 +237,7 @@ class DsResetCommandTest extends TestCase
 
     public function testProductionModeAllowedInTheConversionMode(): void
     {
-        // #185 D72: cíl převodu jde začít znovu i na produkci — bez enableReset.
+        // #185 D72: cíl převodu jde přestavět i na produkci — bez enableReset.
         $executed = [];
         $tester = $this->createCommandTester(['keep_me', 'drop_me'], $executed, 'production', conversion: true);
         $exitCode = $tester->execute(['--yes' => true]);

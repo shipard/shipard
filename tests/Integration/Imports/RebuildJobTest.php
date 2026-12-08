@@ -19,7 +19,7 @@ use Shipard\Core\RecordAction\RecordActionContext;
 use Shipard\Core\RecordAction\RecordActionInput;
 use Shipard\Core\RecordAction\RecordActionResult;
 use Shipard\Core\RecordAction\RecordActionValidationException;
-use Shipard\Module\Imports\Core\Actions\RestartAction;
+use Shipard\Module\Imports\Core\Actions\RebuildAction;
 use Shipard\Module\Imports\Core\Areas\AreaConverter;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaModes;
@@ -30,7 +30,7 @@ use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\Standard\AccountChartFill;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
 use Shipard\Module\Imports\Core\Areas\StepState;
-use Shipard\Module\Imports\Core\Command\ImportRestartCommand;
+use Shipard\Module\Imports\Core\Command\ImportRebuildCommand;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Jobs\JobSpawner;
@@ -48,7 +48,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
- * Začít znovu jako úloha převodu (#185 D72, task U6): příkaz `import-restart`
+ * Přestavět z rozhodnutí jako úloha převodu (#185 D72, #196 D146): příkaz `import-rebuild`
  * převezme nebo založí úlohu, drží zámek zdroje a projde fázemi reset →
  * upgrade → mapy → převod oblastí.
  *
@@ -58,9 +58,9 @@ use Symfony\Component\Console\Tester\CommandTester;
  * úloh, zámky, obnova map i převod oblastí jsou skutečné. Smazání cíle
  * resetem test nahrazuje smazáním řádků s původem z převodu.
  */
-class RestartJobTest extends ImportMapsTestCase
+class RebuildJobTest extends ImportMapsTestCase
 {
-    private const RUNNER = __DIR__ . '/../../Fixtures/raw/import-restart-job.php';
+    private const RUNNER = __DIR__ . '/../../Fixtures/raw/import-rebuild-job.php';
     private const CC = 'costCenters';
     private const BA = 'bankAccounts';
     private const ACC = 'accounts';
@@ -119,7 +119,7 @@ class RestartJobTest extends ImportMapsTestCase
         int $upgradeExit = Command::SUCCESS,
         MapRefresher|\Throwable|null $refresher = null,
         ?AreaConverter $converter = null,
-    ): ImportRestartCommand {
+    ): ImportRebuildCommand {
         $record = function (string $step) use ($config): void {
             $job = $this->jobs($config)->lastOf($this->sourceId);
             $this->events[] = $step . ':' . ($job?->phase ?? '-') . ':' . ($this->lockHeld() ? 'locked' : 'free');
@@ -134,7 +134,7 @@ class RestartJobTest extends ImportMapsTestCase
 
         $converter ??= $this->converter();
 
-        $command = new class ($config, $this->db, $resetDb, $upgradeExit, $refresher, $record, $runDir, $converter) extends ImportRestartCommand {
+        $command = new class ($config, $this->db, $resetDb, $upgradeExit, $refresher, $record, $runDir, $converter) extends ImportRebuildCommand {
             public function __construct(
                 DataSourceConfig $config,
                 DataSourceConnection $db,
@@ -198,7 +198,7 @@ class RestartJobTest extends ImportMapsTestCase
      * @param list<string> $inputs odpovědi na dotaz
      * @return array{int, string}
      */
-    private function restart(ImportRestartCommand $command, array $options = ['--yes' => true], array $inputs = []): array
+    private function restart(ImportRebuildCommand $command, array $options = ['--yes' => true], array $inputs = []): array
     {
         $tester = new CommandTester($command);
         $tester->setInputs($inputs);
@@ -301,7 +301,7 @@ class RestartJobTest extends ImportMapsTestCase
         $this->assertSame(['DROP TABLE IF EXISTS `base_persons_persons`, `docs_core_heads`'], $command->resetDb->executed);
 
         $job = $this->jobs($config)->lastOf($this->sourceId);
-        $this->assertSame(Job::KIND_RESTART, $job?->kind);
+        $this->assertSame(Job::KIND_REBUILD, $job?->kind);
         $this->assertSame(Job::MODE_ALL, $job->mode);
         $this->assertSame(Job::ORIGIN_CLI, $job->origin);
         $this->assertSame(Job::STATE_DONE, $job->state, (string) $job->message);
@@ -317,15 +317,15 @@ class RestartJobTest extends ImportMapsTestCase
         $this->assertNotSame([], $this->refreshedAt());
         $this->assertNotContains(null, $this->refreshedAt());
 
-        $this->assertStringContainsString("Start over from import source {$this->code}:", $display);
+        $this->assertStringContainsString("Rebuild from decisions of import source {$this->code}:", $display);
         $this->assertStringContainsString('drops 2 table(s)', $display);
-        $this->assertStringContainsString('Start over complete.', $display);
+        $this->assertStringContainsString('Rebuild complete.', $display);
     }
 
     public function testJobCreatedByTheApplicationIsTakenOverOnlyOnce(): void
     {
         $config = $this->config();
-        $started = $this->jobs($config)->start(Job::KIND_RESTART, $this->sourceId, Job::MODE_ALL, Job::ORIGIN_APP, user: 1);
+        $started = $this->jobs($config)->start(Job::KIND_REBUILD, $this->sourceId, Job::MODE_ALL, Job::ORIGIN_APP, user: 1);
 
         // S --job se příkaz neptá — potvrdil dialog akce.
         [$exit, $display] = $this->restart($this->command($config), ['--job' => (string) $started->id]);
@@ -361,7 +361,7 @@ class RestartJobTest extends ImportMapsTestCase
         $this->assertSame(Job::STATE_FAILED, $job?->state);
         $this->assertSame(Job::PHASE_RESET, $job->phase);
         $this->assertStringContainsString('Deleting the data failed: table is locked', (string) $job->message);
-        $this->assertStringContainsString('The data source may be incomplete — run Start over again, or shpd-ds ds-upgrade.', (string) $job->message);
+        $this->assertStringContainsString('The data source may be incomplete — run Rebuild from decisions again, or shpd-ds ds-upgrade.', (string) $job->message);
         $this->assertStringContainsString('Error: Deleting the data failed', (string) $job->outputTail);
         $this->assertFalse($this->lockHeld());
         $this->assertFalse(DataSourceUpgradeLock::forDataSource($this->dsPath, $this->dsPath . '/run')->isHeld());
@@ -429,7 +429,7 @@ class RestartJobTest extends ImportMapsTestCase
         $this->assertSame([AreaState::LockedToConvert, AreaState::LockedToConvert], [$status->area(self::ACC)?->state, $status->area(self::CC)?->state]);
         $this->assertSame(StepState::Locked, $status->stepOf(self::CC)?->state);
 
-        // Začít znovu: po obnově map se z rozhodnutí postaví celý plán.
+        // Přestavět z rozhodnutí: po obnově map se z rozhodnutí postaví celý plán.
         $this->events = [];
         [$exit, $display] = $this->restart($this->command($config));
         $this->assertSame(Command::SUCCESS, $exit, $display);
@@ -449,7 +449,7 @@ class RestartJobTest extends ImportMapsTestCase
 
     /**
      * Bankovní účet nese účet v účetnictví odkazem do mapy účtů (#185 D102,
-     * D107): po Začít znovu vznikne znovu i s id nově založeného účtu —
+     * D107): po přestavbě vznikne znovu i s id nově založeného účtu —
      * v rozhodnutích žádné id není.
      */
     public function testRestartRebuildsTheBankAccountWithItsAccountingAccount(): void
@@ -483,9 +483,9 @@ class RestartJobTest extends ImportMapsTestCase
 
     /**
      * Změna způsobu oblasti, která už má převedené záznamy, se do dat
-     * promítne až Začít znovu (#185 D84, D88, D89, D91): Reset oblasti,
+     * promítne až Přestavět z rozhodnutí (#185 D84, D88, D89, D91): Reset oblasti,
      * způsob „výchozí Shipardu“ → účet, který mají i výchozí data, jsou data
-     * z jiného způsobu → po Začít znovu výchozí osnova a k ní vlastní účty
+     * z jiného způsobu → po přestavbě výchozí osnova a k ní vlastní účty
      * ze schválených „založit“.
      */
     public function testRestartSettlesTheDataOfAnotherModeAndFillsTheDefaults(): void
@@ -523,7 +523,7 @@ class RestartJobTest extends ImportMapsTestCase
                 static fn ($result): bool => $result->area->id === self::ACC,
             ));
 
-            // Začít znovu: reset cíl vyprázdní, Převést vše doplní výchozí osnovu a parametr způsobu.
+            // Přestavět z rozhodnutí: reset cíl vyprázdní, Převést vše doplní výchozí osnovu a parametr způsobu.
             $config = $this->config();
             $this->dropConverted();
             [$exit, $display] = $this->restart($this->command($config, converter: $this->converter($fills)));
@@ -697,7 +697,7 @@ class RestartJobTest extends ImportMapsTestCase
         $this->assertSame([StepState::Done, 2, 2, 3], $persons());
     }
 
-    /** Parametry zdroje dat reset nemaže — oblast bez tabulky zůstane po Začít znovu vyrovnaná (D73). */
+    /** Parametry zdroje dat reset nemaže — oblast bez tabulky zůstane po přestavbě vyrovnaná (D73). */
     public function testRestartKeepsTheParametersOfTheDataSource(): void
     {
         $this->loadSnapshot(configFiles: [
@@ -768,7 +768,7 @@ class RestartJobTest extends ImportMapsTestCase
         $this->assertNull($this->jobs($config)->lastOf($this->sourceId), 'úloha se nezaloží');
 
         // Ani úlohu z aplikace mimo režim nepřevezme.
-        $started = $this->jobs($config)->start(Job::KIND_RESTART, $this->sourceId, Job::MODE_ALL, Job::ORIGIN_APP, user: 1);
+        $started = $this->jobs($config)->start(Job::KIND_REBUILD, $this->sourceId, Job::MODE_ALL, Job::ORIGIN_APP, user: 1);
         [$exit] = $this->restart($this->command($config), ['--job' => (string) $started->id]);
         $this->assertSame(Command::FAILURE, $exit);
         $this->assertNull($this->jobs($config)->get($started->id)?->takenAt);
@@ -783,7 +783,7 @@ class RestartJobTest extends ImportMapsTestCase
 
         [$exit, $display] = $this->restart($command, [], ['n']);
         $this->assertSame(Command::SUCCESS, $exit);
-        $this->assertStringContainsString('Drop 2 table(s) and start the conversion over? [y/N]', $display);
+        $this->assertStringContainsString('Drop 2 table(s) and rebuild the conversion from the decisions? [y/N]', $display);
         $this->assertStringContainsString('Aborted.', $display);
         $this->assertSame([], $command->resetDb->executed);
         $this->assertNull($this->jobs($config)->lastOf($this->sourceId));
@@ -792,7 +792,7 @@ class RestartJobTest extends ImportMapsTestCase
     // ── Akce z aplikace ────────────────────────────────────────────────────
 
     /** Akce se švem spouštěče: skutečný odpojený proces s falešným resetem. */
-    private function action(string $marker): RestartAction
+    private function action(string $marker): RebuildAction
     {
         $params = $this->dsPath . '/restart-params.json';
         file_put_contents($params, json_encode([
@@ -802,7 +802,7 @@ class RestartJobTest extends ImportMapsTestCase
         ], JSON_THROW_ON_ERROR));
         $spawner = new JobSpawner($this->dsPath, [PHP_BINARY, (string) realpath(self::RUNNER), $params], $this->dsPath . '/imports-jobs.log');
 
-        return new class ($spawner) extends RestartAction {
+        return new class ($spawner) extends RebuildAction {
             public function __construct(private readonly JobSpawner $testSpawner)
             {
             }
@@ -842,7 +842,7 @@ class RestartJobTest extends ImportMapsTestCase
             $result = $action->execute(
                 RawRegistry::SOURCES,
                 $record,
-                new RecordActionInput([RestartAction::FIELD_CONFIRM => true]),
+                new RecordActionInput([RebuildAction::FIELD_CONFIRM => true]),
                 $this->context($config),
             );
         } finally {
@@ -855,11 +855,11 @@ class RestartJobTest extends ImportMapsTestCase
         // Úloha běží: akce se nenabízí a druhé spuštění se odmítne.
         $jobs = $this->jobs($config);
         $started = $jobs->lastOf($this->sourceId);
-        $this->assertSame(Job::KIND_RESTART, $started?->kind);
+        $this->assertSame(Job::KIND_REBUILD, $started?->kind);
         $this->assertSame(Job::ORIGIN_APP, $started->origin);
         $this->assertFalse($action->available(RawRegistry::SOURCES, $record, $this->context($config)));
         try {
-            $action->execute(RawRegistry::SOURCES, $record, new RecordActionInput([RestartAction::FIELD_CONFIRM => true]), $this->context($config));
+            $action->execute(RawRegistry::SOURCES, $record, new RecordActionInput([RebuildAction::FIELD_CONFIRM => true]), $this->context($config));
             $this->fail('druhá akce během běhu měla být odmítnuta');
         } catch (RecordActionValidationException $e) {
             $this->assertSame([RecordActionValidationException::FORM => 'A job is already running for this source.'], $e->fieldErrors());
@@ -890,11 +890,11 @@ class RestartJobTest extends ImportMapsTestCase
         // Výpis procesu skončil v souboru vedle logu — poslední řádek proces
         // píše až po zápisu výsledku úlohy, proto se na něj chvíli čeká.
         $deadline = microtime(true) + 10.0;
-        while (!str_contains($log, 'Start over complete.') && microtime(true) < $deadline) {
+        while (!str_contains($log, 'Rebuild complete.') && microtime(true) < $deadline) {
             usleep(50_000);
             $log = (string) @file_get_contents($this->dsPath . '/imports-jobs.log');
         }
-        $this->assertStringContainsString('Start over complete.', $log);
+        $this->assertStringContainsString('Rebuild complete.', $log);
         // Po konci úlohy se akce nabízí znovu.
         $this->assertTrue($action->available(RawRegistry::SOURCES, $record, $this->context($config)));
     }

@@ -274,6 +274,23 @@ final class JobLog
         ], '[id] = %i', $id);
     }
 
+    /**
+     * Přejmenování druhu úlohy v celé evidenci (#196 D146): staré řádky
+     * `restart` na `rebuild`. Pro idempotentní krok `ds-upgrade`
+     * ({@see JobsProvisioner}); vrací počet přepsaných řádků — druhý běh 0.
+     */
+    public function renameKind(string $from, string $to): int
+    {
+        if (!in_array($to, Job::KINDS, true)) {
+            throw new \InvalidArgumentException("Unknown import job kind '{$to}'");
+        }
+        if ($from === $to) {
+            return 0;
+        }
+        $this->db->updateWhere(self::TABLE, ['kind' => $to], '[kind] = %s', $from);
+        return $this->db->getAffectedRows();
+    }
+
     // ── Čtení ──────────────────────────────────────────────────────────────
 
     public function get(int $id): ?Job

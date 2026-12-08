@@ -17,7 +17,7 @@ final readonly class AreaFocus
      * @param int|null $recordId id řádku evidence oblasti — cíl odkazu na oblast
      * @param int $toDecide kolik položek mapy oblasti čeká na rozhodnutí
      * @param int $lockedToConvert kolik oblastí celého plánu je zamčených
-     *        s cílem, který neodpovídá rozhodnutím (po Začít znovu) — víc
+     *        s cílem, který neodpovídá rozhodnutím (po přestavbě) — víc
      *        než jedna znamená radu Převést vše
      * @param int $takeSetup kolik nerozhodnutých oblastí kroku Úvodní
      *        nastavení umí zdroj dodat ({@see SetupFromSource::candidates()})

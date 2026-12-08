@@ -67,7 +67,7 @@ class ConversionPage implements ContentPage
     private const array PLAN_STEPS = [
         NextStep::TakeSetup,
         NextStep::ChooseMode,
-        NextStep::RestartForMode,
+        NextStep::RebuildForMode,
         NextStep::DecideArea,
         NextStep::ConvertArea,
         NextStep::ConvertAll,
@@ -387,12 +387,12 @@ class ConversionPage implements ContentPage
         // Kandidáti převzetí ze zdroje jsou jen v kroku Úvodní nastavení.
         $stepTakeSetup = $current?->step->id === ConversionPlan::STEP_SETUP ? $takeSetup : 0;
         return match ($next) {
-            NextStep::RestartFailed => $actions->source(AreaAdvice::ACTION_RESTART),
+            NextStep::RebuildFailed => $actions->source(AreaAdvice::ACTION_REBUILD),
             NextStep::FetchFailed, NextStep::LoadSnapshot, NextStep::ReloadSnapshot => $actions->source(PageActions::FETCH),
             NextStep::Setup => $actions->source(PageActions::SETUP),
             NextStep::RefreshMaps => $actions->source(AreaAdvice::ACTION_REFRESH_MAPS),
             NextStep::ConvertAll => $actions->source(PageActions::CONVERT_ALL),
-            NextStep::TakeSetup, NextStep::ChooseMode, NextStep::RestartForMode, NextStep::DecideArea, NextStep::ConvertArea, NextStep::LockArea,
+            NextStep::TakeSetup, NextStep::ChooseMode, NextStep::RebuildForMode, NextStep::DecideArea, NextStep::ConvertArea, NextStep::LockArea,
             NextStep::CheckRecords, NextStep::ConvertRecords, NextStep::ResolveRecords
                 => $current === null ? null : $this->named($this->stepAction($ctx, $current, $stepTakeSetup, $actions), $current, $stepTakeSetup),
             default => null,
@@ -463,7 +463,7 @@ class ConversionPage implements ContentPage
 
     /**
      * Hlášky za Dalším krokem: hotové oblasti, jejichž cíl neodpovídá
-     * rozhodnutím (po Začít znovu, D72), oblasti s daty z jiného způsobu
+     * rozhodnutím (po přestavbě, D72), oblasti s daty z jiného způsobu
      * (D89) a nové hodnoty v hotových oblastech. Co už říká Další krok, se
      * neopakuje.
      *
@@ -486,10 +486,10 @@ class ConversionPage implements ContentPage
             )];
         }
         $mismatch = array_values(array_filter($plan->areas(), static fn (AreaStatus $area): bool => $area->state === AreaState::Mismatch));
-        if ($mismatch !== [] && !($next === NextStep::RestartForMode && count($mismatch) === 1)) {
+        if ($mismatch !== [] && !($next === NextStep::RebuildForMode && count($mismatch) === 1)) {
             $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $texts->t(
                 'notice.mismatch',
-                'Areas that hold records converted from the source, but are filled another way now: {areas}. The change of the mode reaches the data only with the action Start over.',
+                'Areas that hold records converted from the source, but are filled another way now: {areas}. The change of the mode reaches the data only with the action Rebuild from decisions.',
                 ['areas' => $names($mismatch)],
             )];
         }

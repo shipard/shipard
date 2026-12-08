@@ -46,9 +46,9 @@ final class NextStepNotice
                 ]),
                 'text'  => $this->jobText($status->runningJob),
             ],
-            NextStep::RestartFailed => [
-                'title' => $t->t('next.restartFailed.title', 'Next step: start over again'),
-                'text'  => $t->t('next.restartFailed.text', 'Starting over did not finish — the data source may be incomplete. Run the action Start over again.'),
+            NextStep::RebuildFailed => [
+                'title' => $t->t('next.rebuildFailed.title', 'Next step: rebuild from the decisions again'),
+                'text'  => $t->t('next.rebuildFailed.text', 'Rebuilding from the decisions did not finish — the data source may be incomplete. Run the action Rebuild from decisions again.'),
             ],
             NextStep::FetchFailed => [
                 'title' => $t->t('next.fetchFailed.title', 'Next step: fetch the snapshot again'),
@@ -106,9 +106,9 @@ final class NextStepNotice
                         ],
                     ),
             ],
-            NextStep::RestartForMode => [
-                'title' => $t->t('next.restartForMode.title', 'Next step: {step} — {area}: Start over', $area),
-                'text'  => $t->t('next.restartForMode.text', 'The area holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with the action Start over — or return the mode of the area to From the source.'),
+            NextStep::RebuildForMode => [
+                'title' => $t->t('next.rebuildForMode.title', 'Next step: {step} — {area}: Rebuild from decisions', $area),
+                'text'  => $t->t('next.rebuildForMode.text', 'The area holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with the action Rebuild from decisions — or return the mode of the area to From the source.'),
             ],
             NextStep::DecideArea => $settingsArea ? [
                 'title' => $t->t('next.decideSettings.title', 'Next step: {step} — {area}: decide the parameters ({count, number})', $area + ['count' => (int) $focus?->toDecide]),

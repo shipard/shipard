@@ -51,9 +51,9 @@ final class ConversionStatusProvider implements StatusItemProvider
         $text = $single !== null
             ? $texts->t('conversion.text.one', 'Data is being converted into this data source from another system (source {code}). The data of the data source is rebuilt during the conversion — manual changes to it are lost.', ['code' => (string) $single['code']])
             : $texts->t('conversion.text.many', 'Data is being converted into this data source from other systems (sources: {count}). The data of the data source is rebuilt during the conversion — manual changes to it are lost.', ['count' => count($sources)]);
-        // Režim převodu (D72): správce smí zdroj dat začít znovu.
+        // Režim převodu (D72, #196 D146): správce smí převod přestavět z rozhodnutí, nebo začít od začátku.
         if ($context->dsConfig->isConversion()) {
-            $text .= ' ' . $texts->t('conversion.text.restart', 'The administrator can start the data source over — only the users, the settings of the data source and the decisions of the conversion stay.');
+            $text .= ' ' . $texts->t('conversion.text.rebuild', 'The administrator can rebuild the conversion from the decisions, or start from the beginning — the data of the data source is deleted either way.');
         }
 
         // Správce vede akce na stránku Převod dat (D95) — u jednoho i více zdrojů.

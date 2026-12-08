@@ -107,7 +107,7 @@ abstract class PlanActionBase extends ImportActionBase
     }
 
     /**
-     * Na zdroji běží úloha (načtení snímku, Začít znovu) — do cíle se
+     * Na zdroji běží úloha (načtení snímku, přestavba) — do cíle se
      * mezitím nezapisuje.
      *
      * @param array<string, mixed> $source
