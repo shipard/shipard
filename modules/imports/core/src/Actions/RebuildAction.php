@@ -13,6 +13,8 @@ use Shipard\Core\RecordAction\RecordActionField;
 use Shipard\Core\RecordAction\RecordActionInput;
 use Shipard\Core\RecordAction\RecordActionResult;
 use Shipard\Core\RecordAction\RecordActionValidationException;
+use Shipard\Module\Imports\Core\Areas\ConversionDiscard;
+use Shipard\Module\Imports\Core\Areas\DiscardPlan;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Jobs\JobConflict;
 use Shipard\Module\Imports\Core\Jobs\JobSpawner;
@@ -32,7 +34,9 @@ use Shipard\Module\Imports\Core\Raw\SourceState;
  * nerozhodují, režim převodu ano. Dál jen u otevřeného zdroje, pro který
  * neběží úloha, a tam, kde zdroj dat má evidenci úloh.
  *
- * Dialog začíná tím, co zůstane (D150), pak říká, co se smaže (počty
+ * Dialog začíná tím, co zůstane (D150) — s počty schválených rozhodnutí
+ * a oblastí Hotovo z plánu zahození ({@see ConversionDiscard::plan()},
+ * stejné čtení jako Začít od začátku), pak říká, co se smaže (počty
  * z plánu resetu), a chce zaškrtnutí. To ověřuje až {@see execute()} —
  * dialog akcí povinný checkbox neumí.
  */
@@ -48,6 +52,19 @@ class RebuildAction extends ImportActionBase
 
     public function describe(string $table, array $record, RecordActionContext $context): RecordActionDescriptor
     {
+        $discard = $this->discardPlan($record, $context);
+        $keeps = $discard === null
+            ? self::text(
+                $context,
+                'rebuild.notice.keepsPlain',
+                'The decisions of the conversion stay — the decisions in the maps, the modes of the areas, the areas marked as done and the first converted year. The target is built from them again — also in the areas marked as done.',
+            )
+            : self::text(
+                $context,
+                'rebuild.notice.keeps',
+                'The decisions of the conversion stay — decisions in the maps: {decisions}, the modes of the areas, areas marked as done: {locked}, and the first converted year. The target is built from them again — also in the areas marked as done.',
+                ['decisions' => $discard->approved, 'locked' => $discard->lockedAreas],
+            );
         $counts = $this->resetCounts($context);
         $delete = match (true) {
             $counts === null => self::text(
@@ -75,11 +92,7 @@ class RebuildAction extends ImportActionBase
             dialog: new RecordActionDialog(
                 self::text($context, 'rebuild.title', 'Rebuild the conversion from the decisions'),
                 [
-                    RecordActionField::notice('keeps', self::text(
-                        $context,
-                        'rebuild.notice.keepsPlain',
-                        'The decisions of the conversion stay — the decisions in the maps, the modes of the areas, the areas marked as done and the first converted year. The target is built from them again — also in the areas marked as done.',
-                    )),
+                    RecordActionField::notice('keeps', $keeps),
                     RecordActionField::notice('delete', $delete),
                     RecordActionField::notice('startOver', self::text(
                         $context,
@@ -165,6 +178,23 @@ class RebuildAction extends ImportActionBase
             return false;
         }
         return $this->jobs($context)->available();
+    }
+
+    /**
+     * Co by Začít od začátku zahodilo — pro počty v první poznámce dialogu
+     * (přepsatelné v testech). `null`, když plán nejde sestavit; dialog se
+     * pak obejde bez čísel.
+     *
+     * @param array<string, mixed> $record
+     */
+    protected function discardPlan(array $record, RecordActionContext $context): ?DiscardPlan
+    {
+        try {
+            return (new ConversionDiscard($context->db, $this->plan($context)))->plan((int) ($record['id'] ?? 0));
+        } catch (\Throwable $e) {
+            ErrorLogger::logException($e, 'Discard plan for the dialog of the action Rebuild from decisions');
+            return null;
+        }
     }
 
     /**

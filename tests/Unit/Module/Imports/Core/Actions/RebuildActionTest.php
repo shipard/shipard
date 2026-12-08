@@ -13,6 +13,7 @@ use Shipard\Core\RecordAction\RecordActionInput;
 use Shipard\Core\RecordAction\RecordActionResult;
 use Shipard\Core\RecordAction\RecordActionValidationException;
 use Shipard\Module\Imports\Core\Actions\RebuildAction;
+use Shipard\Module\Imports\Core\Areas\DiscardPlan;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Jobs\JobSpawner;
@@ -37,6 +38,8 @@ class RebuildActionTest extends TestCase
     private bool $spawnWorks = true;
     /** @var array{tables: int, rows: ?int}|null počty z plánu resetu */
     private ?array $counts = ['tables' => 142, 'rows' => 58300];
+    /** Plán zahození (#196 D148) — co dialog říká, že zůstane; `null` = nejde sestavit. */
+    private ?DiscardPlan $discard;
 
     protected function setUp(): void
     {
@@ -44,6 +47,7 @@ class RebuildActionTest extends TestCase
         mkdir($this->dsDir . '/config', 0750, true);
         $this->mainJson(['conversion' => true]);
         $this->jobsDb = InMemoryJobsDb::create([self::SOURCE_ID => self::CODE]);
+        $this->discard = new DiscardPlan(11, 48, 12, 5, 9, 3, '2023', ['economy.homeCurrency']);
     }
 
     protected function tearDown(): void
@@ -94,12 +98,13 @@ class RebuildActionTest extends TestCase
 
     private function action(): RebuildAction
     {
-        return new class ($this->jobs(), $this->spawnWorks, $this->counts) extends RebuildAction {
+        return new class ($this->jobs(), $this->spawnWorks, $this->counts, $this->discard) extends RebuildAction {
             /** @param array{tables: int, rows: ?int}|null $testCounts */
             public function __construct(
                 private readonly JobLog $testJobs,
                 private readonly bool $spawnWorks,
                 private readonly ?array $testCounts,
+                private readonly ?DiscardPlan $testDiscard,
             ) {
             }
 
@@ -111,6 +116,11 @@ class RebuildActionTest extends TestCase
             protected function resetCounts(RecordActionContext $context): ?array
             {
                 return $this->testCounts;
+            }
+
+            protected function discardPlan(array $record, RecordActionContext $context): ?DiscardPlan
+            {
+                return $this->testDiscard;
             }
 
             protected function spawner(string $dataSourceDir): JobSpawner
@@ -200,7 +210,8 @@ class RebuildActionTest extends TestCase
         $this->assertSame(['keeps', 'delete', 'startOver', 'background', RebuildAction::FIELD_CONFIRM], array_column($fields, 'id'));
         $this->assertSame(['notice', 'notice', 'notice', 'notice', 'checkbox'], array_column($fields, 'type'));
 
-        $this->assertStringStartsWith('The decisions of the conversion stay — the decisions in the maps, the modes of the areas, the areas marked as done and the first converted year.', $fields[0]['text']);
+        // Počty z plánu zahození (#196 D148): schválená rozhodnutí a oblasti Hotovo.
+        $this->assertStringStartsWith('The decisions of the conversion stay — decisions in the maps: 12, the modes of the areas, areas marked as done: 3, and the first converted year.', $fields[0]['text']);
         // Cíl se pak postaví sám z rozhodnutí oblastí (D72) — i v zamčených.
         $this->assertStringContainsString('The target is built from them again — also in the areas marked as done.', $fields[0]['text']);
         $this->assertStringStartsWith('Tables to be deleted: 142 (about 58300 rows) — all data of the data source.', $fields[1]['text']);
@@ -220,18 +231,28 @@ class RebuildActionTest extends TestCase
         $this->counts = null;
         $text = $this->action()->describe(RawRegistry::SOURCES, $this->record(), $this->context())->fields()[1]->toArray()['text'];
         $this->assertStringStartsWith('All data of the data source will be deleted.', $text);
+
+        // Bez plánu zahození říká první poznámka totéž bez čísel.
+        $this->discard = null;
+        $text = $this->action()->describe(RawRegistry::SOURCES, $this->record(), $this->context())->fields()[0]->toArray()['text'];
+        $this->assertSame(
+            'The decisions of the conversion stay — the decisions in the maps, the modes of the areas, the areas marked as done and the first converted year. The target is built from them again — also in the areas marked as done.',
+            $text,
+        );
     }
 
     public function testTextsComeFromTheCatalog(): void
     {
         $config = ConfigRuntimeFactory::fromItems(['imports.core.texts' => [
             'rebuild.label' => ['name' => 'Přestavět z rozhodnutí'],
+            'rebuild.notice.keeps' => ['name' => 'Zůstane rozhodnutí: {decisions}, oblastí Hotovo: {locked}.'],
             'rebuild.notice.deleteRows' => ['name' => 'Smaže se tabulek: {tables} (přibližně řádků: {rows}).'],
         ]]);
 
         $described = $this->action()->describe(RawRegistry::SOURCES, $this->record(), $this->context($config));
 
         $this->assertSame('Přestavět z rozhodnutí', $described->label);
+        $this->assertSame('Zůstane rozhodnutí: 12, oblastí Hotovo: 3.', $described->fields()[0]->toArray()['text']);
         $this->assertSame('Smaže se tabulek: 142 (přibližně řádků: 58300).', $described->fields()[1]->toArray()['text']);
     }
 

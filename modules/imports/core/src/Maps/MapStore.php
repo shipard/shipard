@@ -299,6 +299,49 @@ final class MapStore
     }
 
     /**
+     * Co by Začít od začátku zahodilo (#196 D148): mapy zdroje, jejich
+     * položky, schválená rozhodnutí a návrhy AI v jakémkoli stavu — dva
+     * dotazy pro dialog a výpis příkazu.
+     *
+     * @return array{maps: int, entries: int, approved: int, aiProposals: int}
+     */
+    public function discardCounts(int $sourceId): array
+    {
+        $maps = (int) $this->db->fetchSingle('SELECT COUNT(*) FROM [' . self::MAPS . '] WHERE [source] = %i', $sourceId);
+        $row = $this->db->fetchRow(
+            'SELECT COUNT(*) AS [entries],'
+            . ' SUM(CASE WHEN e.[state] = %s THEN 1 ELSE 0 END) AS [approved],'
+            . ' SUM(CASE WHEN e.[proposed_by] = %s THEN 1 ELSE 0 END) AS [ai]'
+            . ' FROM [' . self::ENTRIES . '] e JOIN [' . self::MAPS . '] m ON m.[id] = e.[map]'
+            . ' WHERE m.[source] = %i',
+            EntryState::Approved->value,
+            EntryProposer::Ai->value,
+            $sourceId,
+        );
+        return [
+            'maps' => $maps,
+            'entries' => (int) ($row['entries'] ?? 0),
+            'approved' => (int) ($row['approved'] ?? 0),
+            'aiProposals' => (int) ($row['ai'] ?? 0),
+        ];
+    }
+
+    /**
+     * Smaže mapy zdroje i s položkami — rozhodnutí člověka, návrhy, vstupy
+     * založení (#196 D148, jen {@see Areas\ConversionDiscard}). Mapy
+     * ostatních zdrojů převodu (zamčených) zůstávají.
+     *
+     * @return array{maps: int, entries: int} počty smazaných řádků
+     */
+    public function deleteMapsOf(int $sourceId): array
+    {
+        $this->db->deleteWhere(self::ENTRIES, '[map] IN (SELECT [id] FROM [' . self::MAPS . '] WHERE [source] = %i)', $sourceId);
+        $entries = $this->db->getAffectedRows();
+        $this->db->deleteWhere(self::MAPS, '[source] = %i', $sourceId);
+        return ['maps' => $this->db->getAffectedRows(), 'entries' => $entries];
+    }
+
+    /**
      * Klíče uložených položek ostatních map zdroje nad stejnou cílovou
      * tabulkou — podklad kontroly společných klíčů při obnově jedné mapy
      * (#185 D93). I položky mimo snímek: mapa položky nemaže a oblast je

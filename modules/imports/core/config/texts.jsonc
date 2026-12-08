@@ -951,8 +951,13 @@
         "name:cs": "Přestavět převod z rozhodnutí",
         "name:en": "Rebuild the conversion from the decisions"
     },
-    // Co zůstane — první poznámka dialogu (D150); bez počtů, když plán
-    // zahození nejde sestavit.
+    // Co zůstane — první poznámka dialogu (D150), s počty z plánu zahození
+    // (`Areas\ConversionDiscard::plan()`); bez počtů, když plán nejde sestavit.
+    "rebuild.notice.keeps": {
+        "name": "The decisions of the conversion stay — decisions in the maps: {decisions}, the modes of the areas, areas marked as done: {locked}, and the first converted year. The target is built from them again — also in the areas marked as done.",
+        "name:cs": "Zůstanou rozhodnutí převodu — rozhodnutí v mapách: {decisions}, způsoby oblastí, oblastí označených Hotovo: {locked}, a první převáděný rok. Z nich se cíl postaví znovu — i v oblastech označených Hotovo.",
+        "name:en": "The decisions of the conversion stay — decisions in the maps: {decisions}, the modes of the areas, areas marked as done: {locked}, and the first converted year. The target is built from them again — also in the areas marked as done."
+    },
     "rebuild.notice.keepsPlain": {
         "name": "The decisions of the conversion stay — the decisions in the maps, the modes of the areas, the areas marked as done and the first converted year. The target is built from them again — also in the areas marked as done.",
         "name:cs": "Zůstanou rozhodnutí převodu — rozhodnutí v mapách, způsoby oblastí, oblasti označené Hotovo a první převáděný rok. Z nich se cíl postaví znovu — i v oblastech označených Hotovo.",
