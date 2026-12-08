@@ -576,4 +576,61 @@ class AreaLocksTest extends ImportMapsTestCase
         $this->assertTrue($this->gateway()->saveDocument(['id' => $approved, 'action' => 'skip', 'target_ref' => null])->isSuccess());
         $this->assertSame('approved/skip/-/user', $this->decisions(self::ACC)['501']);
     }
+
+    // ── Cíl neexistuje ─────────────────────────────────────────────────────
+
+    /**
+     * Schválené „zmapovat“ na cíl, který z cílové tabulky zmizel (#195 D151,
+     * D152): oblast je k rozhodnutí a Hotovo nejde; zamčená je k převedení,
+     * ale Převést vše ji nepočítá — člověk ji odemkne a rozhodne znovu.
+     */
+    public function testAnAreaWhoseEntriesPointToAMissingTargetWaitsForANewDecision(): void
+    {
+        $this->targetCostCenter('A');   // řádek lidí se stejným kódem — návrh „stejný kód“
+        $this->prepare();
+        $this->finishChart();
+        $areas = AreaStore::TABLE;
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config, null, $this->connectors());
+        // Bankovní účty hotové ručně — převod pak stojí jen na střediscích.
+        $this->perform(AreaModeAction::class, $areas, self::BA, ['mode' => 'manual']);
+        foreach ($this->entries(self::BA) as $entry) {
+            $decisions->skip($entry, self::USER);
+        }
+        $this->perform(LockAreaAction::class, $areas, self::BA);
+        $this->perform(AreaModeAction::class, $areas, self::CC, ['mode' => 'source']);
+        $this->assertSame('proposed/map/@A/sameCode', $this->decisions(self::CC)['A']);
+        $map = $this->map(self::CC);
+        foreach ($this->entries(self::CC) as $key => $entry) {
+            in_array($key, ['A', 'B'], true) ? $decisions->approve($entry, $map, self::USER) : $decisions->skip($entry, self::USER);
+        }
+        $this->assertSame('approved/map/@A/sameCode', $this->decisions(self::CC)['A']);
+        $this->perform(ConvertAreaAction::class, $areas, self::CC);
+        $this->assertSame('ready', $this->areaStates()[self::CC]);
+        $this->assertTrue($this->offered(LockAreaAction::class, $areas, self::CC));
+
+        // Cíl zmizel: nález plánu, oblast k rozhodnutí, Hotovo ani Převést nejdou.
+        $this->db->deleteWhere(self::COST_CENTERS, '[code] = %s', $this->prefix . 'A');
+        $status = $this->planStatus();
+        $area = $status->area(self::CC);
+        $this->assertSame(['toDecide', 1, 1, 1, 0, 0], [$area->state->value, $area->targetMissing(), $area->targetMissingToDecide(), $area->findings(), $area->operations(), $area->toDecide()]);
+        $this->assertSame(['unchanged' => 1, 'targetMissing' => 1], array_filter($area->diff?->counts() ?? []));
+        $this->assertSame(NextStep::TargetMissing, ConversionStatus::load($this->db, $this->connectors(), $this->record(RawRegistry::SOURCES, (int) $this->sourceRow($this->code)['id']), $this->plan())->nextStep($status->focus()));
+        $this->assertFalse($this->offered(LockAreaAction::class, $areas, self::CC));
+        $this->assertStringContainsString('ještě není připravená', $this->refusal(LockAreaAction::class, $areas, self::CC));
+        $this->assertFalse($this->offered(ConvertAreaAction::class, $areas, self::CC));
+
+        // Zámek z doby, kdy cíl ještě byl: oblast je k převedení, Převést vše ji ale nepočítá — nejdřív Odemknout.
+        (new AreaStore($this->db))->setLocked(self::CC, true, self::USER);
+        $status = $this->planStatus();
+        $this->assertSame(['lockedToConvert', 1], [$status->area(self::CC)->state->value, $status->area(self::CC)->targetMissingToDecide()]);
+        $this->assertSame([], $status->lockedToConvert());
+        $this->assertSame(NextStep::TargetMissingLocked, ConversionStatus::load($this->db, $this->connectors(), $this->record(RawRegistry::SOURCES, (int) $this->sourceRow($this->code)['id']), $this->plan())->nextStep($status->focus()));
+        $this->assertTrue($this->offered(UnlockAreaAction::class, $areas, self::CC));
+        (new AreaStore($this->db))->setLocked(self::CC, false, self::USER);
+
+        // Nové rozhodnutí: nepřevádět → oblast je připravená a Hotovo jde.
+        $decisions->skip($this->entries(self::CC)['A'], self::USER);
+        $this->assertSame('ready', $this->areaStates()[self::CC]);
+        $this->assertTrue($this->offered(LockAreaAction::class, $areas, self::CC));
+    }
 }

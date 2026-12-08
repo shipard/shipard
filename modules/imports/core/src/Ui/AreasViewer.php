@@ -217,6 +217,7 @@ class AreasViewer extends ImportsViewerBase
         // Rozhodnout položky jen s nenulovým počtem — první; celá mapa zůstává druhá.
         return array_values(array_filter([
             $this->decideEntriesAction($status),
+            $this->telling()->targetMissingEntriesAction($status),
             $this->telling()->openEntriesAction($status),
             $this->telling()->recordFindingsAction($status),
             $this->telling()->openRecordsAction($status),
@@ -406,9 +407,17 @@ class AreasViewer extends ImportsViewerBase
         }
         if ($status->state === AreaState::LockedToConvert) {
             $conflicts = $status->diff?->count(AreaDiffGroup::Conflict) ?? 0;
+            // Schválené „zmapovat“ bez cíle (#195 D152) — až když Převést nemá co dělat; do té
+            // doby platí „spusť Převést“ (ve způsobu „výchozí Shipardu“ cíl doplní výchozí data).
+            $targetMissing = $status->targetMissingToDecide();
             // Nálezy závislých záznamů: blokované založení a řádek, který ve zdroji zmizel.
-            $findings = ($status->diff?->findings() ?? 0) - $conflicts;
+            $findings = ($status->diff?->findings() ?? 0) - $conflicts - ($status->diff?->count(AreaDiffGroup::TargetMissing) ?? 0);
             $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => match (true) {
+                $targetMissing > 0 => $this->text(
+                    'area.lockedTargetMissing',
+                    'The area is marked as done, but its entries point to a target that does not exist ({count}) — unlock the area and decide them again.',
+                    ['count' => $this->count($targetMissing)],
+                ),
                 // Rozhodnutí parametru se nemění odemčením oblasti, ale v Nastavení.
                 $conflicts > 0 && $status->area->isSettings() => $this->text(
                     'area.settingsLockedConflicts',
@@ -431,12 +440,23 @@ class AreasViewer extends ImportsViewerBase
                 ),
             }];
         }
+        // Schválené „zmapovat“ na cíl, který neexistuje (#195 D152) — i v oblasti plněné
+        // ručně; až když Převést nemá co dělat (výchozí data doplní cíl „stejného kódu“).
+        if (!$status->locked && $status->state !== AreaState::Mismatch && $status->targetMissingToDecide() > 0) {
+            $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
+                'area.targetMissing',
+                'Entries of the map point to a target that does not exist ({count}) — it was deleted, or two records hold its key. Decide them again; the action Entries without a target shows them.',
+                ['count' => $this->count($status->targetMissingToDecide())],
+            )];
+        }
         if (!$status->locked && in_array($status->mode, [AreaMode::Source, AreaMode::Standard], true) && $status->state !== AreaState::Mismatch) {
             // Blokované založení a závislý záznam, který ve zdroji zmizel: Převést je nevyřeší.
             // U parametrů nevyřeší ani konflikt — rozhodnutý parametr se nepřepisuje. Stejně
             // výchozí data, která doplnit nejdou, a parametr způsobu rozhodnutý jinak (D84).
+            // Položky bez cíle mají hlášku výše.
             $findings = ($status->diff?->findings() ?? 0)
                 - ($status->area->isSettings() ? 0 : ($status->diff?->count(AreaDiffGroup::Conflict) ?? 0))
+                - ($status->diff?->count(AreaDiffGroup::TargetMissing) ?? 0)
                 + ($status->standard?->findings() ?? 0);
             if ($findings > 0) {
                 $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
@@ -638,8 +658,8 @@ class AreasViewer extends ImportsViewerBase
     {
         $summary = [];
         foreach (AreaDiffGroup::cases() as $group) {
-            // Závislé řádky mají vlastní skupinu po tabulkách; blokace a nevyřešené odkazy jen když nějaké jsou.
-            if ($group->isChild() || (in_array($group, [AreaDiffGroup::Blocked, AreaDiffGroup::Unresolved], true) && $diff->count($group) === 0)) {
+            // Závislé řádky mají vlastní skupinu po tabulkách; blokace, nevyřešené odkazy a chybějící cíle jen když nějaké jsou.
+            if ($group->isChild() || (in_array($group, [AreaDiffGroup::Blocked, AreaDiffGroup::Unresolved, AreaDiffGroup::TargetMissing], true) && $diff->count($group) === 0)) {
                 continue;
             }
             $this->addItem($summary, $this->groupLabel($group), $this->count($diff->count($group)));
@@ -706,10 +726,11 @@ class AreasViewer extends ImportsViewerBase
             AreaDiffGroup::Blocked => $this->text('plan.blocked', 'Blocked'),
             AreaDiffGroup::Unresolved => $this->text('plan.unresolved', 'Unresolved references'),
             AreaDiffGroup::ChildUnresolved => $this->text('plan.childUnresolved', 'Dependent records — unresolved references'),
+            AreaDiffGroup::TargetMissing => $this->text('plan.targetMissing', 'Target missing'),
         };
     }
 
-    /** Poznámka řádku plánu: důvod konfliktu, blokace nebo nevyřešeného odkazu, měněné sloupce, klíč v cíli, závislý řádek. */
+    /** Poznámka řádku plánu: důvod konfliktu, blokace, nevyřešeného odkazu nebo chybějícího cíle, měněné sloupce, klíč v cíli, závislý řádek. */
     private function note(AreaDiffItem $item, string $areaTable = ''): string
     {
         $child = ['table' => $this->tableName((string) $item->childTable), 'key' => (string) $item->childKey];
@@ -722,6 +743,7 @@ class AreasViewer extends ImportsViewerBase
             ]),
             AreaDiffGroup::ChildGone => ConvertTelling::childGone($this->config, $item, $child['table']),
             AreaDiffGroup::Unresolved, AreaDiffGroup::ChildUnresolved => ConvertTelling::unresolved($this->config, $item, $this->plan(), $this->tables, $areaTable),
+            AreaDiffGroup::TargetMissing => ConvertTelling::targetMissing($this->config, $item),
             AreaDiffGroup::Update => $this->text('plan.changes', 'changes: {columns}', ['columns' => implode(', ', array_map(strval(...), array_keys($item->values)))]),
             AreaDiffGroup::Create, AreaDiffGroup::Archive, AreaDiffGroup::Restore => $item->key !== null && $item->key !== $item->sourceKey
                 ? $this->text('plan.targetKey', 'key in the data source: {key}', ['key' => $item->key])

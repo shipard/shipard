@@ -121,6 +121,15 @@ final class NextStepNotice
                 'title' => $t->t('next.decideArea.title', 'Next step: {step} — {area}: decide the entries ({count, number})', $area + ['count' => (int) $focus?->toDecide]),
                 'text'  => $t->t('next.decideArea.text', 'Entries of the map of the area wait for a decision. The button Decide entries shows them — approve the proposals, or choose the target or Do not convert.'),
             ],
+            // Schválené „zmapovat“ bez cíle (#195 D152): Převést je nevyřeší.
+            NextStep::TargetMissing => [
+                'title' => $t->t('next.targetMissing.title', 'Next step: {step} — {area}: entries point to a target that does not exist ({count, number})', $area + ['count' => (int) $focus?->targetMissing]),
+                'text'  => $t->t('next.targetMissing.text', 'Approved entries of the map point to a record that is not in the target table — it was deleted, or two records hold its key. The button Entries without a target shows them: approve the new proposal, choose another target, or Do not convert.'),
+            ],
+            NextStep::TargetMissingLocked => [
+                'title' => $t->t('next.targetMissingLocked.title', 'Next step: {step} — {area}: entries point to a target that does not exist ({count, number})', $area + ['count' => (int) $focus?->targetMissing]),
+                'text'  => $t->t('next.targetMissingLocked.text', 'The area is marked as done, but approved entries of its map point to a record that is not in the target table — it was deleted, or two records hold its key. Run the action Unlock (the areas of the later steps first) and decide the entries again.'),
+            ],
             NextStep::ConvertArea => [
                 'title' => $t->t('next.convertArea.title', 'Next step: {step} — {area}: Convert', $area),
                 'text'  => match (true) {

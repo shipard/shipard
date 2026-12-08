@@ -160,6 +160,31 @@ final class AreaTelling
     }
 
     /**
+     * Akce **Položky bez cíle** (#195 D152): položky mapy oblasti schválené
+     * „zmapovat“ na cíl, který v cílové tabulce není — agenda Položky map
+     * s filtrem „Cíl neexistuje“. `null`, když oblast mapu nemá, nebo
+     * takové položky ještě nečekají na rozhodnutí (nejdřív Převést,
+     * {@see AreaStatus::targetMissingToDecide()}). Hlavní akcí je tam, kde
+     * na nich oblast stojí.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function targetMissingEntriesAction(?AreaStatus $status): ?array
+    {
+        $count = $status?->targetMissingToDecide() ?? 0;
+        if ($status?->map === null || $count === 0) {
+            return null;
+        }
+        return [
+            'id'      => 'targetMissingEntries',
+            'label'   => $this->text('action.targetMissingEntries', 'Entries without a target ({count})', ['count' => $this->count($count)]),
+            'kind'    => 'open_viewer',
+            'variant' => $status->state === AreaState::ToDecide ? 'primary' : 'secondary',
+            'target'  => ['viewerId' => self::ENTRIES_VIEWER, 'filters' => ['map' => (string) (int) $status->map['id'], 'targetMissing' => '1']],
+        ];
+    }
+
+    /**
      * Akce **Otevřít položky** — celá mapa oblasti v agendě Položky map.
      * `null`, když oblast mapu nemá.
      *

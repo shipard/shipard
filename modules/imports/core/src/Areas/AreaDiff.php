@@ -160,6 +160,23 @@ final readonly class AreaDiff
             if (PendingEntries::isPending($entry, true)) {
                 $items[] = new AreaDiffItem(AreaDiffGroup::ToDecide, $sourceKey, $label, $entryId);
             }
+            // Schválené „zmapovat“ na cíl, který v cílové tabulce není (#195
+            // D151): nález — Převést ho nevyřeší, položka se rozhoduje znovu.
+            // Příznak `target_missing` dává čtečka v dotazu na položky; položka
+            // mimo snímek se nepřevádí a nález nedává.
+            if ($present && $approved && (string) ($entry['action'] ?? '') === EntryAction::Map->value) {
+                if (!empty($entry['target_missing'])) {
+                    $ref = (string) ($entry['target_ref'] ?? '');
+                    $items[] = new AreaDiffItem(
+                        AreaDiffGroup::TargetMissing,
+                        $sourceKey,
+                        $label,
+                        $entryId,
+                        key: str_starts_with($ref, '@') && strlen($ref) > 1 ? substr($ref, 1) : null,
+                    );
+                }
+                continue;
+            }
             if (!$present || !$approved || (string) ($entry['action'] ?? '') !== EntryAction::Create->value) {
                 continue;
             }

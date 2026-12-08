@@ -25,8 +25,12 @@ class AreaDiffTest extends TestCase
 
     private int $ids = 0;
 
-    /** @return array<string, mixed> položka mapy se schváleným „založit“ */
-    private function entry(string $key, ?array $values = null, string $state = 'approved', ?string $action = 'create', int $present = 1): array
+    /**
+     * @param string|null $targetRef cíl „zmapovat“ (`@klíč`)
+     * @param int $targetMissing příznak čtečky: cíl v cílové tabulce není (#195 D151)
+     * @return array<string, mixed> položka mapy se schváleným „založit“
+     */
+    private function entry(string $key, ?array $values = null, string $state = 'approved', ?string $action = 'create', int $present = 1, ?string $targetRef = null, int $targetMissing = 0): array
     {
         return [
             'id' => ++$this->ids,
@@ -35,6 +39,8 @@ class AreaDiffTest extends TestCase
             'state' => $state,
             'action' => $action,
             'present' => $present,
+            'target_ref' => $targetRef,
+            'target_missing' => $targetMissing,
             'create_values' => $values ?? ['code' => $key, 'name' => "Name {$key}"],
         ];
     }
@@ -139,7 +145,7 @@ class AreaDiffTest extends TestCase
         $this->assertSame(
             [
                 'toDecide' => 2, 'create' => 1, 'update' => 1, 'archive' => 2, 'restore' => 1, 'conflict' => 1, 'unchanged' => 1,
-                'childCreate' => 0, 'childUpdate' => 0, 'childGone' => 0, 'blocked' => 0, 'unresolved' => 0, 'childUnresolved' => 0,
+                'childCreate' => 0, 'childUpdate' => 0, 'childGone' => 0, 'blocked' => 0, 'unresolved' => 0, 'childUnresolved' => 0, 'targetMissing' => 0,
             ],
             $diff->counts(),
         );
@@ -901,5 +907,43 @@ class AreaDiffTest extends TestCase
     {
         $diff = $this->diff([$this->entry('A')], [$this->row(1, 'A', 'A') + ['parent' => 5]]);
         $this->assertNull($diff->items(AreaDiffGroup::Unchanged)[0]->treeParent);
+    }
+
+    // ── Cíl neexistuje (#195 D151) ──────────────────────────────────────────
+
+    /**
+     * Schválené „zmapovat“, jehož cíl v cílové tabulce není, je nález:
+     * Převést ho nevyřeší, oblast není vyrovnaná. Příznak dává čtečka;
+     * položka mimo snímek ani návrh nález nedávají.
+     */
+    public function testApprovedMapToAMissingTargetIsAFinding(): void
+    {
+        $diff = $this->diff([
+            $this->entry('K', action: 'map', targetRef: '@K', targetMissing: 1),             // cíl zmizel
+            $this->entry('L', action: 'map', targetRef: '@L'),                               // cíl existuje
+            $this->entry('M', action: 'map', targetRef: '@M', present: 0, targetMissing: 1), // mimo snímek — nepřevádí se
+            $this->entry('N', action: 'map', targetRef: '', targetMissing: 1),               // bez platného cíle
+            $this->entry('O', state: 'proposed', action: 'map', targetRef: '@O', targetMissing: 1), // jen návrh — k rozhodnutí
+            $this->entry('P'),                                                               // „založit“ příznak nemá
+        ], []);
+
+        $this->assertSame(['toDecide' => ['O'], 'create' => ['P'], 'targetMissing' => ['K', 'N']], self::keys($diff));
+        [$k, $n] = $diff->items(AreaDiffGroup::TargetMissing);
+        $this->assertSame(['K', 'Label K', 1, null], [$k->key, $k->label, $k->entryId, $k->targetId]);
+        $this->assertNull($n->key);
+        $this->assertSame([1, 2], [$diff->operations(), $diff->findings()]);
+        $this->assertFalse($diff->isSettled());
+        $this->assertContains(AreaDiffGroup::TargetMissing, AreaDiffGroup::findings());
+
+        // Text nálezu jmenuje cíl, ne položku (ta stojí v tabulce plánu vedle něj).
+        $this->assertSame(
+            'The target @K is not in the target table (or two records hold its key) — decide the entry again.',
+            ConvertTelling::targetMissing(null, $k),
+        );
+        $this->assertSame('The entry has no valid target — decide it again.', ConvertTelling::targetMissing(null, $n));
+
+        // Jen nálezy: oblast nemá co zapsat, vyrovnaná ale není.
+        $only = $this->diff([$this->entry('K', action: 'map', targetRef: '@K', targetMissing: 1)], []);
+        $this->assertSame([0, 1, false], [$only->operations(), $only->findings(), $only->isSettled()]);
     }
 }

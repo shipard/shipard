@@ -263,6 +263,51 @@ class PlanStatusTest extends ImportMapsTestCase
         $this->assertSame(StepState::Locked, $this->planStatus()->stepOf(self::CC)?->state);
     }
 
+    /**
+     * Ruční způsob nemá plán převodu — položky bez cíle (#195 D151, D152)
+     * počítá jeden dotaz nad mapou: oblast je k rozhodnutí, zamčená
+     * k převedení, ale Převést vše ji nepočítá.
+     */
+    public function testManuallyFilledAreaCountsEntriesWithoutATargetFromTheMap(): void
+    {
+        foreach (['A', 'B', 'C'] as $letter) {
+            $this->targetCostCenter($letter);
+        }
+        $this->loadSnapshot();
+        $this->refresher()->refresh($this->code);
+        $store = new AreaStore($this->db);
+        $this->areaModes()->change(self::CC, AreaMode::Manual, self::USER);
+        foreach (['A', 'B', 'C'] as $letter) {
+            $this->decide(self::CC, $letter, ['action' => 'map', 'target_ref' => '@' . $this->prefix . $letter]);
+        }
+        $this->decide(self::CC, 'D', ['action' => 'skip', 'target_ref' => null]);
+        $this->assertSame(0, $this->reader()->targetMissingCount($this->map(self::CC)));
+        $area = $this->planStatus()->area(self::CC);
+        $this->assertSame([AreaState::Ready, null, 0, 0], [$area->state, $area->diff, $area->targetMissing(), $area->findings()]);
+
+        // A smazané, B v archivu (existuje), C v koši (neexistuje).
+        $this->db->deleteWhere(self::COST_CENTERS, '[code] = %s', $this->prefix . 'A');
+        $this->db->updateWhere(self::COST_CENTERS, ['docState' => 70, 'docStateMain' => 5], '[code] = %s', $this->prefix . 'B');
+        $this->db->updateWhere(self::COST_CENTERS, ['docState' => 90, 'docStateMain' => 4], '[code] = %s', $this->prefix . 'C');
+        $this->assertSame(2, $this->reader()->targetMissingCount($this->map(self::CC)));
+        $area = $this->planStatus()->area(self::CC);
+        $this->assertSame([AreaState::ToDecide, null, 2, 2, 2, 0], [$area->state, $area->diff, $area->targetMissing(), $area->targetMissingToDecide(), $area->findings(), $area->toDecide()]);
+
+        // Položka mimo snímek se nepočítá.
+        $this->store->updateEntry((int) $this->entries(self::CC)['A']['id'], ['present' => 0]);
+        $this->assertSame(1, $this->reader()->targetMissingCount($this->map(self::CC)));
+        $this->store->updateEntry((int) $this->entries(self::CC)['A']['id'], ['present' => 1]);
+
+        // Zamčená: k převedení, Převést vše ji ale nepočítá; bez nálezu hotová.
+        $store->setLocked(self::CC, true, self::USER);
+        $status = $this->planStatus();
+        $this->assertSame(AreaState::LockedToConvert, $status->area(self::CC)->state);
+        $this->assertSame([], $status->lockedToConvert());
+        $this->targetCostCenter('A');
+        $this->db->updateWhere(self::COST_CENTERS, ['docState' => 40, 'docStateMain' => 3], '[code] = %s', $this->prefix . 'C');
+        $this->assertSame(AreaState::Done, $this->planStatus()->area(self::CC)->state);
+    }
+
     public function testReaderNeedsTwoQueriesForSevenHundredAccounts(): void
     {
         $this->loadSnapshot();

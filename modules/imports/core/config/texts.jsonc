@@ -329,6 +329,17 @@
         "name:cs": "Závislý záznam {key} ({table}) ve zdroji už není. Převod ho nemaže — smaž ho ve zdroji dat ručně.",
         "name:en": "The dependent record {key} ({table}) is no longer in the source. The conversion does not delete it — delete it in the data source yourself."
     },
+    // Schválené „zmapovat“ na cíl, který v cílové tabulce není (#195 D151).
+    "convert.targetMissing": {
+        "name": "The target {target} is not in the target table (or two records hold its key) — decide the entry again.",
+        "name:cs": "Cíl {target} v cílové tabulce není (nebo jeho klíč drží dva záznamy) — rozhodni položku znovu.",
+        "name:en": "The target {target} is not in the target table (or two records hold its key) — decide the entry again."
+    },
+    "convert.targetInvalid": {
+        "name": "The entry has no valid target — decide it again.",
+        "name:cs": "Položka nemá platný cíl — rozhodni ji znovu.",
+        "name:en": "The entry has no valid target — decide it again."
+    },
     // Odkaz v hodnotě konektoru, který nejde vyřešit na záznam cíle (#185 D103).
     "convert.unresolved": {
         "name": "The record cannot be written — {problems}.",

@@ -105,6 +105,31 @@ class PageActionsTest extends TestCase
         $this->assertNull($actions->openArea(PageFixture::area('parameters', AreaState::ToDecide, settings: true)));
     }
 
+    /** Položky bez cíle (#195 D152): tlačítko vede na položky s filtrem „Cíl neexistuje“, u hotové oblasti na Odemknout. */
+    public function testEntriesWithoutATargetOpenTheFilteredEntriesOrUnlockTheArea(): void
+    {
+        $actions = self::actions();
+        $area = PageFixture::area('centers', AreaState::ToDecide, groups: ['targetMissing' => 2, 'unchanged' => 1], row: ['id' => 7]);
+
+        $entries = $actions->forAdvice(AreaAdvice::TargetMissing, $area, self::areaActions());
+        $this->assertSame(['targetMissingEntries', 'open_viewer', 'primary', 'Entries without a target (2)'], [$entries['id'], $entries['kind'], $entries['variant'], $entries['label']]);
+        $this->assertSame(['viewerId' => 'imports.core.mapEntries', 'filters' => ['map' => '31', 'targetMissing' => '1']], $entries['target']);
+        $this->assertContains('targetMissingEntries', array_column($actions->areaMenu($area, self::areaActions(), null), 'id'));
+
+        $locked = PageFixture::area('centers', AreaState::LockedToConvert, groups: ['targetMissing' => 2], row: ['id' => 7]);
+        $unlock = PageFixture::recordAction(AreaAdvice::ACTION_UNLOCK, 'Unlock');
+        $unlockButton = $actions->forAdvice(AreaAdvice::TargetMissingLocked, $locked, [...self::areaActions(), $unlock]);
+        $this->assertSame([AreaAdvice::ACTION_UNLOCK, 'primary'], [$unlockButton['id'], $unlockButton['variant']]);
+        // Bez akce Odemknout tlačítko není; položky bez cíle jsou v menu jako vedlejší akce.
+        $this->assertNull($actions->forAdvice(AreaAdvice::TargetMissingLocked, $locked, self::areaActions()));
+        $this->assertSame('secondary', $actions->areaMenu($locked, [], null)[0]['variant']);
+        $this->assertSame('targetMissingEntries', $actions->areaMenu($locked, [], null)[0]['id']);
+
+        // Dokud má Převést co dělat, akce položek bez cíle není.
+        $busy = PageFixture::area('centers', AreaState::ToConvert, groups: ['targetMissing' => 2, 'create' => 1], row: ['id' => 7]);
+        $this->assertNotContains('targetMissingEntries', array_column($actions->areaMenu($busy, [], null), 'id'));
+    }
+
     public function testRecordsAreaIsCheckedConvertedAndItsFindingsOpenTheRecords(): void
     {
         $actions = self::actions();

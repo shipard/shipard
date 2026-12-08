@@ -47,11 +47,53 @@ class AreaStateTest extends TestCase
         $this->assertSame(AreaState::ToDecide, AreaState::of(AreaMode::Source, false, true, false, self::diff(AreaDiffGroup::ToDecide, AreaDiffGroup::Create)));
         // Závislé záznamy k zápisu, zmizelý závislý řádek i blokované založení: oblast převedená není (etapa 3b).
         foreach ([...AreaDiffGroup::operations(), ...AreaDiffGroup::findings()] as $group) {
+            if ($group === AreaDiffGroup::TargetMissing) {
+                continue;   // položky bez cíle se rozhodují znovu — níže
+            }
             $this->assertSame(AreaState::ToConvert, AreaState::of(AreaMode::Source, false, true, false, self::diff($group)), $group->value);
         }
         $this->assertSame(AreaState::Ready, AreaState::of(AreaMode::Source, false, true, false, $settled));
         $this->assertSame(AreaState::Ready, AreaState::of(AreaMode::Source, false, true, false, self::diff()));
+    }
 
+    /**
+     * Schválené „zmapovat“ na cíl, který v cílové tabulce není (#195 D151,
+     * D152): odemčená oblast je k rozhodnutí, zamčená k převedení — ale až
+     * když Převést nemá co dělat (nejdřív Převést, pak rozhodovat).
+     */
+    public function testEntriesWithoutATargetWaitForANewDecision(): void
+    {
+        $missing = self::diff(AreaDiffGroup::TargetMissing);
+        $complete = new StandardPlan(['accountChart' => StandardMissing::none()]);
+        $unfilled = new StandardPlan(['accountChart' => StandardMissing::ofKeys(['211000'])]);
+
+        // Ze zdroje: po zápisu podle mapy a doplnění výchozích dat.
+        $this->assertSame(AreaState::ToDecide, AreaState::of(AreaMode::Source, false, true, false, $missing));
+        $this->assertSame(AreaState::ToDecide, AreaState::of(AreaMode::Source, false, true, false, $missing, $complete));
+        $this->assertSame(AreaState::ToConvert, AreaState::of(AreaMode::Source, false, true, false, self::diff(AreaDiffGroup::TargetMissing, AreaDiffGroup::Create)));
+        $this->assertSame(AreaState::ToConvert, AreaState::of(AreaMode::Source, false, true, false, $missing, $unfilled));
+        // Jiný nález Převést také nevyřeší — rozhodování má přednost.
+        $this->assertSame(AreaState::ToDecide, AreaState::of(AreaMode::Source, false, true, false, self::diff(AreaDiffGroup::TargetMissing, AreaDiffGroup::Blocked)));
+        $this->assertSame(AreaState::ToDecide, AreaState::of(AreaMode::Source, false, true, false, self::diff(AreaDiffGroup::TargetMissing, AreaDiffGroup::ToDecide)));
+        $this->assertSame(AreaState::LockedToConvert, AreaState::of(AreaMode::Source, true, true, false, $missing));
+
+        // Výchozí Shipardu: cíl „stejného kódu“ doplní výchozí data — nejdřív Převést.
+        $this->assertSame(AreaState::ToDecide, AreaState::of(AreaMode::Standard, false, true, false, $missing, $complete));
+        $this->assertSame(AreaState::ToConvert, AreaState::of(AreaMode::Standard, false, true, false, $missing, $unfilled));
+        $this->assertSame(AreaState::ToConvert, AreaState::of(AreaMode::Standard, false, true, false, self::diff(AreaDiffGroup::TargetMissing, AreaDiffGroup::Create), $complete));
+        $this->assertSame(AreaState::LockedToConvert, AreaState::of(AreaMode::Standard, true, true, false, $missing, $complete));
+
+        // Ručně: oblast plán nemá, počet dává volající z evidence mapy.
+        $this->assertSame(AreaState::ToDecide, AreaState::of(AreaMode::Manual, false, true, false, null, null, 0, 0, 2));
+        $this->assertSame(AreaState::Ready, AreaState::of(AreaMode::Manual, false, true, false, null, null, 0, 0, 0));
+        $this->assertSame(AreaState::LockedToConvert, AreaState::of(AreaMode::Manual, true, true, false, null, null, 0, 0, 2));
+        $this->assertSame(AreaState::Done, AreaState::of(AreaMode::Manual, true, true, false, null, null, 0, 0, 0));
+
+        // S plánem je počet jen v něm; „nepřevádí se“ a nerozhodnutá oblast položky nemají.
+        $this->assertSame(AreaState::Ready, AreaState::of(AreaMode::Source, false, true, false, self::diff(AreaDiffGroup::Unchanged), null, 0, 0, 5));
+        $this->assertSame(AreaState::Ready, AreaState::of(AreaMode::Skip, false, true, false, null, null, 0, 0, 5));
+        $this->assertSame(AreaState::Done, AreaState::of(AreaMode::Skip, true, true, false, null, null, 0, 0, 5));
+        $this->assertSame(AreaState::Undecided, AreaState::of(AreaMode::Undecided, false, true, false, null, null, 0, 0, 5));
     }
 
     public function testLockedAreaIsDoneOnlyWhenItsTargetMatchesTheDecisions(): void

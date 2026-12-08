@@ -195,6 +195,24 @@ class ConvertTellingFindingsTest extends TestCase
         $this->assertSame('', ConvertTelling::problems([], $tables, self::ACCOUNTS));
     }
 
+    /** Cíl neexistuje (#195 D151): věta jmenuje cíl, ne položku — ta stojí v plánu vedle ní. */
+    public function testMissingTargetNamesTheTargetNotTheItem(): void
+    {
+        $cs = $this->czech();
+        $item = self::item(AreaDiffGroup::TargetMissing, '18');
+        $this->assertSame(
+            'Cíl @18 v cílové tabulce není (nebo jeho klíč drží dva záznamy) — rozhodni položku znovu.',
+            ConvertTelling::targetMissing($cs, $item),
+        );
+        $this->assertSame('Položka nemá platný cíl — rozhodni ji znovu.', ConvertTelling::targetMissing($cs, self::item(AreaDiffGroup::TargetMissing, null)));
+        $this->assertSame(
+            'The target @18 is not in the target table (or two records hold its key) — decide the entry again.',
+            ConvertTelling::targetMissing(null, $item),
+        );
+        $finding = new AreaConvertFinding(AreaConvertFinding::TARGET_MISSING, '17', '⏱ Banka', ConvertTelling::targetMissing(null, $item));
+        $this->assertSame('17: ' . $finding->message, ConvertTelling::findingLine($finding));
+    }
+
     public function testListingDoesNotRepeatTheSourceKey(): void
     {
         $item = self::item(AreaDiffGroup::Create);
@@ -204,7 +222,7 @@ class ConvertTellingFindingsTest extends TestCase
         $conflict = new AreaConvertFinding(AreaConvertFinding::CONFLICT, '19', 'Spořicí', ConvertTelling::conflict(null, self::item(AreaDiffGroup::Conflict, '20')));
 
         $this->assertSame([true, true, false], [$failed->namesItem(), $unsettled->namesItem(), $conflict->namesItem()]);
-        foreach ([AreaConvertFinding::BLOCKED, AreaConvertFinding::CHILD_GONE, AreaConvertFinding::UNRESOLVED] as $kind) {
+        foreach ([AreaConvertFinding::BLOCKED, AreaConvertFinding::CHILD_GONE, AreaConvertFinding::UNRESOLVED, AreaConvertFinding::TARGET_MISSING] as $kind) {
             $this->assertFalse((new AreaConvertFinding($kind, 'K', 'L', 'm'))->namesItem(), $kind);
         }
 

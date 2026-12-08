@@ -87,7 +87,7 @@ final readonly class ConversionState
             // Po přestavbě: jednu hotovou oblast převede Převést u ní, víc Převést vše (D72).
             $this->focus->state === AreaState::LockedToConvert && $this->focus->lockedToConvert > 1 => NextStep::ConvertAll,
             // Co s oblastí, říká rada pro oblast — stejná jako na kartě kroku.
-            default => AreaAdvice::of($this->focus->state, $this->focus->takeSetup, $this->focus->records)?->nextStep() ?? NextStep::LockArea,
+            default => AreaAdvice::of($this->focus->state, $this->focus->takeSetup, $this->focus->records, $this->focus->targetMissing)?->nextStep() ?? NextStep::LockArea,
         };
     }
 }

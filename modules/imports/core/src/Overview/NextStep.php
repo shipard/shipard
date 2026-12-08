@@ -54,6 +54,10 @@ enum NextStep: string
     case RebuildForMode = 'rebuildForMode';
     /** Položky mapy oblasti čekají na rozhodnutí. */
     case DecideArea = 'decideArea';
+    /** Schválené položky mapy oblasti míří na cíl, který neexistuje (#195 D152) — rozhodnout je znovu. */
+    case TargetMissing = 'targetMissing';
+    /** Totéž u hotové oblasti — odemknout ji a rozhodnout položky znovu. */
+    case TargetMissingLocked = 'targetMissingLocked';
     /** Cíl oblasti neodpovídá rozhodnutím — Převést. */
     case ConvertArea = 'convertArea';
     /** Víc hotových oblastí má cíl, který neodpovídá rozhodnutím (po přestavbě) — Převést vše. */
@@ -73,7 +77,8 @@ enum NextStep: string
     public function tone(): string
     {
         return match ($this) {
-            self::RebuildFailed, self::StartOverFailed, self::FetchFailed, self::LoadSnapshot, self::EnableConnector, self::ReloadSnapshot, self::RebuildForMode, self::ResolveRecords => 'warning',
+            self::RebuildFailed, self::StartOverFailed, self::FetchFailed, self::LoadSnapshot, self::EnableConnector, self::ReloadSnapshot, self::RebuildForMode,
+            self::TargetMissing, self::TargetMissingLocked, self::ResolveRecords => 'warning',
             self::Done => 'success',
             default => 'info',
         };

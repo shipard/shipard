@@ -15,6 +15,7 @@ use Shipard\Module\Imports\Core\Maps\EntryAction;
 use Shipard\Module\Imports\Core\Maps\EntryState;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Maps\PendingEntries;
+use Shipard\Module\Imports\Core\Maps\TargetTables;
 
 /**
  * Čtení podkladů plánu převodu oblasti (#185 task U4): **jeden dotaz na
@@ -87,11 +88,15 @@ final class AreaDiffReader
             }
         }
         $childColumns = [];
+        // Cíl schváleného „zmapovat“ se ověří v témže dotazu (#195 D151) —
+        // pravidlo existence je jednou v `TargetTables`, ne po položkách.
+        [$missingSql, $missingArgs] = (new TargetTables($this->db, $this->tables))->targetMissingCondition($table, 'e');
         foreach ($this->db->fetchAll(
-            'SELECT [id], [source_key], [source_label], [action], [state], [present], [create_values],'
-            . ' [create_children], [create_blocked], [create_archived]' . ($withInputs ? ', [' . CreateInputs::COLUMN . ']' : '')
-            . ' FROM [' . MapStore::ENTRIES . '] WHERE [map] = %i ORDER BY [source_key]',
-            $mapId,
+            'SELECT e.[id], e.[source_key], e.[source_label], e.[action], e.[state], e.[present], e.[target_ref], e.[create_values],'
+            . ' e.[create_children], e.[create_blocked], e.[create_archived]' . ($withInputs ? ', e.[' . CreateInputs::COLUMN . ']' : '')
+            . ', (' . $missingSql . ') AS [target_missing]'
+            . ' FROM [' . MapStore::ENTRIES . '] e WHERE e.[map] = %i ORDER BY e.[source_key]',
+            ...[...$missingArgs, $mapId],
         ) as $row) {
             foreach (['create_values', 'create_children'] as $json) {
                 $values = is_string($row[$json] ?? null) ? json_decode($row[$json], true) : null;
@@ -241,6 +246,23 @@ final class AreaDiffReader
             $table,
             RecordLineage::importKind($sourceKind),
             ...$args,
+        );
+    }
+
+    /**
+     * Kolik položek mapy ve snímku je schválené „zmapovat“ na cíl, který
+     * v cílové tabulce není (#195 D151) — pro oblast bez plánu převodu
+     * (způsob „ručně“), kde nález nejde z {@see read()}. Jeden dotaz,
+     * pravidlo dává {@see TargetTables::targetMissingCondition()}.
+     *
+     * @param array<string, mixed> $map řádek mapy oblasti
+     */
+    public function targetMissingCount(array $map): int
+    {
+        [$sql, $args] = (new TargetTables($this->db, $this->tables))->targetMissingCondition((string) $map['target_table'], 'e');
+        return (int) $this->db->fetchSingle(
+            'SELECT COUNT(*) FROM [' . MapStore::ENTRIES . '] e WHERE e.[map] = %i AND e.[present] = 1 AND ' . $sql,
+            ...[(int) $map['id'], ...$args],
         );
     }
 

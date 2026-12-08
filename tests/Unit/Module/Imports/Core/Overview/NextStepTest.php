@@ -38,9 +38,9 @@ class NextStepTest extends TestCase
     }
 
     /** Oblast, na které převod stojí, v daném stavu. */
-    private static function focus(AreaState $state, int $toDecide = 0, int $lockedToConvert = 0, int $takeSetup = 0): AreaFocus
+    private static function focus(AreaState $state, int $toDecide = 0, int $lockedToConvert = 0, int $takeSetup = 0, int $targetMissing = 0): AreaFocus
     {
-        return new AreaFocus('Chart of accounts', 'accounts', 'Accounts', $state, 7, $toDecide, $lockedToConvert, $takeSetup);
+        return new AreaFocus('Chart of accounts', 'accounts', 'Accounts', $state, 7, $toDecide, $lockedToConvert, $takeSetup, targetMissing: $targetMissing);
     }
 
     /** @return iterable<string, array{array<string, mixed>, NextStep}> */
@@ -77,6 +77,10 @@ class NextStepTest extends TestCase
         // Nezamčená oblast k převedení radí Převést u ní, i když jinde čekají hotové oblasti.
         yield 'oblast k převedení vedle hotových k převedení' => [['focus' => self::focus(AreaState::ToConvert, 0, 2)], NextStep::ConvertArea];
         yield 'připravená oblast' => [['focus' => self::focus(AreaState::Ready)], NextStep::LockArea];
+        // Položky bez cíle (#195 D152): rozhodnout znovu, u hotové oblasti nejdřív odemknout; Převést vše má přednost.
+        yield 'oblast s položkami bez cíle' => [['focus' => self::focus(AreaState::ToDecide, 3, targetMissing: 3)], NextStep::TargetMissing];
+        yield 'hotová oblast s položkami bez cíle' => [['focus' => self::focus(AreaState::LockedToConvert, 0, 1, targetMissing: 3)], NextStep::TargetMissingLocked];
+        yield 'víc hotových k převedení vedle položek bez cíle' => [['focus' => self::focus(AreaState::LockedToConvert, 0, 3, targetMissing: 2)], NextStep::ConvertAll];
         // Položky map samy další krok neurčují — říká ho oblast plánu.
         yield 'nezmapované položky bez oblasti' => [['unmapped' => 2], NextStep::Done];
         yield 'plán je hotový' => [[], NextStep::Done];
@@ -185,7 +189,10 @@ class NextStepTest extends TestCase
     {
         $this->assertSame(
             [
-                'info', 'warning', 'warning', 'warning', 'info', 'warning', 'warning', 'warning', 'info', 'info', 'info', 'info', 'warning', 'info', 'info', 'info', 'info',
+                'info', 'warning', 'warning', 'warning', 'info', 'warning', 'warning', 'warning', 'info', 'info', 'info', 'info', 'warning', 'info',
+                // Položky bez cíle (#195 D152): Převést je nevyřeší.
+                'warning', 'warning',
+                'info', 'info', 'info',
                 // Oblast záznamů: kontrola a převod informují, nálezy, které Převést nevyřeší, varují.
                 'info', 'info', 'warning',
                 'success',

@@ -46,7 +46,7 @@ final class StepCards
     public static function advice(StepStatus $step, int $takeSetup = 0): ?AreaAdvice
     {
         $area = $step->firstOpenArea();
-        return $area === null ? null : AreaAdvice::of($area->state, $takeSetup, $area->records);
+        return $area === null ? null : AreaAdvice::of($area->state, $takeSetup, $area->records, $area->targetMissingToDecide());
     }
 
     /**
@@ -271,6 +271,12 @@ final class StepCards
             AreaAdvice::Decide => $area->area->isSettings()
                 ? $t->t('advice.decideSettings', '{area}: decide the parameters ({count, number})', $name + ['count' => $area->toDecide()])
                 : $t->t('advice.decide', '{area}: decide the entries ({count, number})', $name + ['count' => $area->toDecide() + $area->mapPending]),
+            AreaAdvice::TargetMissing => $t->t('advice.targetMissing', '{area}: entries point to a target that does not exist ({count, number}) — decide them again', $name + [
+                'count' => $area->targetMissingToDecide(),
+            ]),
+            AreaAdvice::TargetMissingLocked => $t->t('advice.targetMissingLocked', '{area}: entries point to a target that does not exist ({count, number}) — unlock the area and decide them again', $name + [
+                'count' => $area->targetMissingToDecide(),
+            ]),
             AreaAdvice::Convert => $t->t('advice.convert', '{area}: the records do not match the decisions — Convert', $name),
             AreaAdvice::Lock => $t->t('advice.lock', '{area}: ready — mark as Done', $name),
             AreaAdvice::CheckRecords => $t->t('advice.checkRecords', '{area}: not checked yet — Check', $name),
