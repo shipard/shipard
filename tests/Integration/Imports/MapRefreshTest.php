@@ -17,6 +17,7 @@ use Shipard\Module\Imports\Core\Command\ImportMapsRefreshCommand;
 use Shipard\Module\Imports\Core\Connector\AreaModeProposal;
 use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Maps\MapKeyCollision;
 use Shipard\Module\Imports\Core\Maps\MapRefresher;
 use Shipard\Module\Imports\Core\Maps\MapRefreshResult;
@@ -40,6 +41,7 @@ class MapRefreshTest extends ImportMapsTestCase
     // načítá až po registraci kořene fixtur v setUp().
     private const CC = 'costCenters';
     private const BA = 'bankAccounts';
+    private const ACC = 'accounts';
     private const FY = 'fiscalYears';
     private const MONTHS = 'economy_codebooks_fiscal_months';
 
@@ -144,6 +146,96 @@ class MapRefreshTest extends ImportMapsTestCase
         $this->refresher()->refresh($this->code);
         $entry = $this->entries(self::CC)['C'];
         $this->assertSame(['ai', 'merged branch'], [$entry['proposed_by'], $entry['reason']]);
+    }
+
+    /**
+     * Schválené „stejný kód“, jehož cíl zmizel, vrací obnova k rozhodnutí
+     * (#195 D153): návrh se přepočítá jako u nerozhodnuté položky a stopy
+     * schválení se smažou. Cíl v archivu, ruční cíl, zamčená oblast,
+     * způsob „výchozí Shipardu“ a obnova bez volby nechávají schválení být.
+     */
+    public function testApprovedSameCodeWithoutATargetReturnsToDecision(): void
+    {
+        foreach (['A', 'B', 'C'] as $letter) {
+            $this->targetCostCenter($letter);
+        }
+        $this->targetAccount($this->account('501'));
+        $this->loadSnapshot();
+        $this->areaModes()->change(self::CC, AreaMode::Source, 7);
+        $this->areaModes()->change(self::ACC, AreaMode::Source, 7);
+        $this->refresher()->refresh($this->code);
+        $decisions = new EntryDecisions($this->db, $this->targets(), null, null, $this->connectors());
+        foreach (['A', 'B', 'C'] as $letter) {
+            $decisions->approve($this->entries(self::CC)[$letter], $this->map(self::CC), 7);
+        }
+        $decisions->approve($this->entries(self::ACC)['501'], $this->map(self::ACC), 7);
+        // D: ruční cíl A — zůstává i bez cíle.
+        $this->store->updateEntry((int) $this->entries(self::CC)['D']['id'], [
+            'state' => 'approved', 'action' => 'map', 'target_ref' => '@' . $this->prefix . 'A', 'proposed_by' => 'user',
+        ]);
+        $this->assertSame(
+            ['A' => 'approved/map/@A/sameCode', 'B' => 'approved/map/@B/sameCode', 'C' => 'approved/map/@C/sameCode', 'D' => 'approved/map/@A/user'],
+            $this->decisions(self::CC),
+        );
+        $this->assertSame('approved/map/@501/sameCode', str_replace($this->prefix, '', $this->decisions(self::ACC)['501']));
+
+        // Cíl A smazaný, B v archivu (existuje), C v koši (neexistuje); účet 501 smazaný.
+        $this->db->deleteWhere(self::COST_CENTERS, '[code] = %s', $this->prefix . 'A');
+        $this->db->updateWhere(self::COST_CENTERS, ['docState' => 70, 'docStateMain' => 5], '[code] = %s', $this->prefix . 'B');
+        $this->db->updateWhere(self::COST_CENTERS, ['docState' => 90, 'docStateMain' => 4], '[code] = %s', $this->prefix . 'C');
+        $this->db->deleteWhere(self::ACCOUNTS, '[number] = %s', $this->account('501'));
+
+        // Obnova bez volby (fáze `maps` přestavby) nechá všechno.
+        $before = [$this->entries(self::CC), $this->entries(self::ACC)];
+        $result = $this->refresher()->refresh($this->code, null, revertStaleSameCode: false);
+        $this->assertSame([0, []], [$result->revertedSameCode(), $result->revertedLines(null)]);
+        $this->assertEquals($before, [$this->entries(self::CC), $this->entries(self::ACC)]);
+
+        // Obnova vrátí A a C k rozhodnutí: návrh „založit“ (cíl stejného kódu už není), bez stop schválení.
+        $result = $this->refresher()->refresh($this->code);
+        $this->assertSame(3, $result->revertedSameCode());
+        $this->assertSame(['Approved “same code” entries returned to decision: 3 — their target is not in the data.'], $result->revertedLines(null));
+        $this->assertSame(
+            ['A' => 'proposed/create/-/create', 'B' => 'approved/map/@B/sameCode', 'C' => 'proposed/create/-/create', 'D' => 'approved/map/@A/user'],
+            $this->decisions(self::CC),
+        );
+        $this->assertSame('proposed/create/-/create', $this->decisions(self::ACC)['501']);
+        $entry = $this->entries(self::CC)['A'];
+        $this->assertSame([null, null], [$entry['approved_by'], $entry['approved_at']]);
+        $perMap = [];
+        foreach ($result->maps as $map) {
+            $perMap[$map->mapId] = $map->revertedSameCode;
+        }
+        $this->assertSame([self::CC => 2, self::ACC => 1], array_filter($perMap));
+        $this->assertSame(3, $result->toArray()['revertedSameCode']);
+
+        // Druhá obnova nic nezapíše.
+        $before = [$this->entries(self::CC), $this->entries(self::ACC)];
+        $result = $this->refresher()->refresh($this->code);
+        $this->assertSame(0, $result->revertedSameCode());
+        $this->assertEquals($before, [$this->entries(self::CC), $this->entries(self::ACC)]);
+
+        // Zamčená oblast: schválení zůstává i bez cíle.
+        $approveStale = fn (string $mapId, string $key, string $ref): mixed => $this->store->updateEntry((int) $this->entries($mapId)[$key]['id'], [
+            'state' => 'approved', 'action' => 'map', 'target_ref' => '@' . $ref, 'proposed_by' => 'sameCode', 'approved_by' => 7,
+        ]);
+        $approveStale(self::CC, 'A', $this->prefix . 'A');
+        $areas = new AreaStore($this->db);
+        $areas->setLocked(self::CC, true, 7);
+        $this->assertSame(0, $this->refresher()->refresh($this->code)->revertedSameCode());
+        $this->assertSame('approved/map/@A/sameCode', $this->decisions(self::CC)['A']);
+        $areas->setLocked(self::CC, false, 7);
+        $this->assertSame(1, $this->refresher()->refresh($this->code)->revertedSameCode());
+        $this->assertSame('proposed/create/-/create', $this->decisions(self::CC)['A']);
+
+        // Způsob „výchozí Shipardu“: cíl stejného kódu doplní až Převést — schválení zůstává;
+        // návrat ke způsobu „ze zdroje“ mapu obnoví a položku vrátí (scénář #195).
+        $approveStale(self::ACC, '501', $this->account('501'));
+        $this->areaModes()->change(self::ACC, AreaMode::Standard, 7);
+        $this->assertSame(0, $this->refresher()->refresh($this->code)->revertedSameCode());
+        $this->assertSame('approved/map/@501/sameCode', str_replace($this->prefix, '', $this->decisions(self::ACC)['501']));
+        $this->areaModes()->change(self::ACC, AreaMode::Source, 7);
+        $this->assertSame('proposed/create/-/create', $this->decisions(self::ACC)['501']);
     }
 
     public function testNewSnapshotAddsNewValuesAndKeepsVanishedOnes(): void

@@ -888,6 +888,13 @@
         "name:cs": "Přeskočeno: mapa {map} — oblast {area} plán zdroje dat nemá.",
         "name:en": "Skipped: map {map} — the plan of the data source has no area {area}."
     },
+    // Schválená „stejný kód“, jejichž cíl zmizel, vrátila obnova k rozhodnutí
+    // (`Maps\RefreshResult`, #195 D153).
+    "refresh.revertedSameCode": {
+        "name": "Approved “same code” entries returned to decision: {count} — their target is not in the data.",
+        "name:cs": "Schválených „stejný kód“ vrácených k rozhodnutí: {count} — jejich cíl v datech není.",
+        "name:en": "Approved “same code” entries returned to decision: {count} — their target is not in the data."
+    },
 
     // --- Načtení snímku z aplikace (`Actions\FetchSnapshotAction`, #185 D57) ---
     "fetch.label": {

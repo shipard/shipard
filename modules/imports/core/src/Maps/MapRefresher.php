@@ -47,6 +47,15 @@ use Shipard\Module\Imports\Core\Raw\SourceCode;
  *   rozhodnutí obnova sama podle prvního převáděného roku
  *   ({@see FirstYearDecisions}) — i položkám mimo snímek a přes dřívější
  *   rozhodnutí člověka. U **zamčené** oblasti se rozhodnutí nemění.
+ * - **Schválené „stejný kód“, jehož cíl v cílové tabulce už není, se vrací
+ *   k rozhodnutí** (#195 D153, {@see ProposalRules::isStaleSameCode()}):
+ *   souhlas platil pro záznam, který zmizel — položka dostane návrh jako
+ *   nerozhodnutá (sameCode na zmizelý cíl znovu nevznikne, kandidát se
+ *   hledá týmž pravidlem). Čtyři výjimky: zamčená oblast, oblast ve
+ *   způsobu „výchozí Shipardu“ (cíl doplní až Převést), odvozená rozhodnutí
+ *   a fáze `maps` přestavby (`$revertStaleSameCode = false` — po resetu
+ *   ještě nejsou výchozí data ani systémové účty; co zbude, ukáže nález
+ *   plánu D151). Položky mimo snímek se nevracejí.
  * - Položka, která ve snímku chybí, zůstává s `present = 0` — nemaže se.
  * - Mapa s politikou `skip` se obnovuje také, jen bez návrhů.
  * - **Celá** obnova (bez `$onlyMap`) uloží i návrhy způsobu volitelných
@@ -130,9 +139,11 @@ final class MapRefresher
      * @throws \InvalidArgumentException neznámá mapa nebo neplatný kód zdroje
      * @throws \LogicException konektor porušuje pravidla definic map, návrhů
      *         způsobu, závislých záznamů nebo odkazů v hodnotách
+     * @param bool $revertStaleSameCode vracet schválená „stejný kód“ bez cíle
+     *        k rozhodnutí (D153); fáze `maps` přestavby předá `false`
      * @throws MapKeyCollision stejný klíč ve dvou mapách nad jednou tabulkou (D93)
      */
-    public function refresh(SourceCode|string $code, ?string $onlyMap = null): RefreshResult
+    public function refresh(SourceCode|string $code, ?string $onlyMap = null, bool $revertStaleSameCode = true): RefreshResult
     {
         $started = microtime(true);
         $code = is_string($code) ? SourceCode::parse($code) : $code;
@@ -204,6 +215,7 @@ final class MapRefresher
                         $period->from,
                         $allMaps,
                         $loaded[$definition->id] ?? null,
+                        $revertStaleSameCode,
                     ),
                 );
             }
@@ -328,6 +340,7 @@ final class MapRefresher
     /**
      * @param array<string, MapDefinition> $allMaps mapy konektoru podle id
      * @param list<SourceValue>|null $loaded hodnoty načtené předem ({@see valuesOfSharedTables()})
+     * @param bool $revertStaleSameCode vracet schválená „stejný kód“ bez cíle k rozhodnutí (D153)
      */
     private function refreshMap(
         int $sourceId,
@@ -339,6 +352,7 @@ final class MapRefresher
         ?string $convertFrom,
         array $allMaps,
         ?array $loaded = null,
+        bool $revertStaleSameCode = true,
     ): MapRefreshResult {
         $map = $this->store->ensureMap($sourceId, $definition);
         $mapId = (int) $map['id'];
@@ -364,14 +378,24 @@ final class MapRefresher
         // O položkách oblasti rozhoduje první převáděný rok (etapa 3b):
         // obnova rozhodnutí zapisuje místo návrhu; zamčené oblasti je nechá.
         $derived = $area !== null && $area->decisions === PlanArea::DECISIONS_FIRST_YEAR;
+        $locked = $area !== null && AreaStore::isLocked($this->areas->row($area->id));
         $years = $derived ? array_values($connector->fiscalYears($reader)) : [];
-        $decide = $derived && !AreaStore::isLocked($this->areas->row($area->id))
+        $decide = $derived && !$locked
             ? static fn (string $key): array => ($policy->proposes()
                 ? FirstYearDecisions::decide($key, $years, $convertFrom)
                 : Proposal::unmapped())->columns()
             : null;
+        // Schválená „stejný kód“ bez cíle se vracejí k rozhodnutí (D153) —
+        // ne v zamčené oblasti, ne u odvozených rozhodnutí a ne ve způsobu
+        // „výchozí Shipardu“, kde cíl stejného kódu doplní až Převést.
+        // Jeden dotaz na mapu, než se cokoli zapíše.
+        $stale = $revertStaleSameCode && !$locked && !$derived
+            && ($area === null || $this->areas->mode($area->id) !== AreaMode::Standard)
+            ? $this->store->targetMissingIds($mapId, $this->targets->targetMissingCondition($definition->targetTable, 'e'), EntryProposer::SameCode)
+            : [];
         $created = 0;
         $updated = 0;
+        $reverted = 0;
         $seen = [];
         $childKeys = [];
         $byState = [];
@@ -412,8 +436,12 @@ final class MapRefresher
             if ($derived) {
                 // Nová položka zamčené oblasti zůstává bez rozhodnutí.
                 $values += $decide !== null ? $decide($value->key) : ($entry === null ? Proposal::unmapped()->columns() : []);
-            } elseif ($entry === null || !ProposalRules::isDecided($entry)) {
+            } elseif ($entry === null || !ProposalRules::isDecided($entry) || ProposalRules::isStaleSameCode($entry, isset($stale[(int) $entry['id']]))) {
+                // Návrh maže i stopy schválení (`approved_by`, `approved_at`).
                 $values += $this->proposal($kind, $definition, $policy, $value, $values['create_values'] !== null, $proposeCreate)->columns();
+                if ($entry !== null && isset($stale[(int) $entry['id']])) {
+                    $reverted++;
+                }
             }
 
             if ($entry === null) {
@@ -455,6 +483,7 @@ final class MapRefresher
             vanished: count($absent),
             byState: $byState,
             byAction: $byAction,
+            revertedSameCode: $reverted,
         );
     }
 

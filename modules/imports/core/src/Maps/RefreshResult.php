@@ -12,7 +12,9 @@ use Shipard\Module\Imports\Core\Texts;
  * počítala statistika, výsledek po mapách, počet návrhů způsobu oblastí
  * a čas běhu. Mapy konektoru pro oblast, kterou plán zdroje dat nemá
  * (D125), obnova přeskakuje — nese je `skipped` a souhrn je vypíše
- * ({@see skippedLines()}).
+ * ({@see skippedLines()}); schválená „stejný kód“ vrácená k rozhodnutí
+ * (#195 D153) sčítá {@see revertedSameCode()} a souhrn je ohlásí jednou
+ * větou ({@see revertedLines()}).
  */
 final readonly class RefreshResult
 {
@@ -54,6 +56,29 @@ final readonly class RefreshResult
         );
     }
 
+    /**
+     * Řádek souhrnu o schválených „stejný kód“, která obnova vrátila
+     * k rozhodnutí (#195 D153) — jedna věta, prázdné bez takových položek.
+     *
+     * @return list<string>
+     */
+    public function revertedLines(?ConfigRuntime $config): array
+    {
+        $count = $this->revertedSameCode();
+        return $count === 0 ? [] : [Texts::t(
+            $config,
+            'refresh.revertedSameCode',
+            'Approved “same code” entries returned to decision: {count} — their target is not in the data.',
+            ['count' => $count],
+        )];
+    }
+
+    /** Schválená „stejný kód“ vrácená k rozhodnutí přes všechny mapy (#195 D153). */
+    public function revertedSameCode(): int
+    {
+        return array_sum(array_map(static fn (MapRefreshResult $map): int => $map->revertedSameCode, $this->maps));
+    }
+
     public function created(): int
     {
         return array_sum(array_map(static fn (MapRefreshResult $map): int => $map->created, $this->maps));
@@ -79,6 +104,7 @@ final readonly class RefreshResult
             'seconds' => round($this->seconds, 3),
             'maps' => array_map(static fn (MapRefreshResult $map): array => $map->toArray(), $this->maps),
             'skipped' => $this->skipped,
+            'revertedSameCode' => $this->revertedSameCode(),
         ] + ($this->areaModeProposals === null ? [] : ['areaModeProposals' => $this->areaModeProposals]);
     }
 }

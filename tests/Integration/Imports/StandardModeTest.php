@@ -449,6 +449,45 @@ class StandardModeTest extends ImportMapsTestCase
         $this->assertSame(AreaState::Done, $this->state(self::ACC));
     }
 
+    /**
+     * Přestavba ve způsobu „výchozí Shipardu“ (#195 D151–D153): schválené
+     * „stejný kód“ na výchozí data přestavbu přežije. Po resetu je cíl
+     * prázdný, ale jde **nejdřív Převést, pak rozhodovat**: dokud chybí
+     * výchozí řádky, nález „cíl neexistuje“ k rozhodování nevede, obnova
+     * map schválení ve způsobu výchozí Shipardu nevrací a Převést výchozí
+     * řádky doplní bez nálezu.
+     */
+    public function testApprovedSameCodeOnTheDefaultsSurvivesTheRestart(): void
+    {
+        $this->prepare('default', null);
+        $this->mode(self::ACC, AreaMode::Standard);
+        $this->assertTrue($this->convert(self::ACC)->written);
+        $this->assertSame('proposed/map/@501/sameCode', $this->decisions(self::ACC)['501']);
+        $this->decideTheRest();
+        $this->assertSame('approved/map/@501/sameCode', $this->decisions(self::ACC)['501']);
+        $this->assertTrue($this->convert(self::ACC)->isClean());
+        (new AreaStore($this->db))->setLocked(self::ACC, true, self::USER);
+        $this->assertSame(AreaState::Done, $this->state(self::ACC));
+
+        // Reset: rozvrh je prázdný — cíl schváleného „stejný kód“ zmizel spolu s výchozími řádky.
+        $this->db->deleteWhere(self::ACCOUNTS, '[number] LIKE %s', '___' . $this->prefix . '%');
+        $status = $this->converter()->status($this->source());
+        $area = $status->area(self::ACC);
+        $this->assertSame([AreaState::LockedToConvert, 1, 0], [$area?->state, $area?->findings(), $area?->targetMissingToDecide()], 'dokud chybí výchozí řádky, položka bez cíle k rozhodování nevede');
+        $this->assertSame([self::ACC], array_map(static fn ($locked): string => $locked->area->id, $status->lockedToConvert()), 'Převést vše oblast počítá — Převést ji doplní');
+
+        // Obnova map ve způsobu „výchozí Shipardu“ schválení nevrací.
+        $this->assertSame(0, $this->refresher()->refresh($this->code)->revertedSameCode());
+        $this->assertSame('approved/map/@501/sameCode', $this->decisions(self::ACC)['501']);
+
+        // Převést doplní výchozí řádky: cíl je zpět, nález zmizel, schválení zůstalo.
+        $rebuilt = $this->convert(self::ACC);
+        $this->assertTrue($rebuilt->written && $rebuilt->isClean(), implode(' | ', self::findings($rebuilt)));
+        $this->assertSame(4, $rebuilt->standardRows);
+        $this->assertSame('approved/map/@501/sameCode', $this->decisions(self::ACC)['501']);
+        $this->assertSame(AreaState::Done, $this->state(self::ACC));
+    }
+
     public function testCreateOnAKeyOfTheDefaultsIsAConflictAndTheDefaultRowStays(): void
     {
         $this->prepare('default', null);

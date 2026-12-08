@@ -603,6 +603,30 @@ final class MapStore
     }
 
     /**
+     * Id položek mapy, jejichž schválený cíl „zmapovat“ v cílové tabulce
+     * není (#195 D151, D153) — jeden dotaz na mapu podmínkou
+     * {@see TargetTables::targetMissingCondition()} nad aliasem `e`.
+     *
+     * @param array{0: string, 1: list<mixed>} $condition SQL a parametry podmínky
+     * @param EntryProposer|null $proposedBy jen položky s tímto navrhovatelem
+     * @return array<int, true> id položky → true
+     */
+    public function targetMissingIds(int $mapId, array $condition, ?EntryProposer $proposedBy = null): array
+    {
+        [$sql, $args] = $condition;
+        $ids = [];
+        foreach ($this->db->fetchAll(
+            'SELECT e.[id] FROM [' . self::ENTRIES . '] e WHERE e.[map] = %i'
+            . ($proposedBy === null ? '' : ' AND e.[proposed_by] = %s')
+            . ' AND ' . $sql,
+            ...[$mapId, ...($proposedBy === null ? [] : [$proposedBy->value]), ...$args],
+        ) as $row) {
+            $ids[(int) $row['id']] = true;
+        }
+        return $ids;
+    }
+
+    /**
      * Položky, které v aktivním snímku chybí — zůstávají v evidenci (D23).
      *
      * @param list<int> $entryIds

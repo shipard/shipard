@@ -161,7 +161,10 @@ class ImportRebuildCommand extends ConversionResetCommand
     {
         $output->writeln("Refreshing the maps of source {$code}...");
         try {
-            $result = $this->createMapRefresher($config)->refresh($code);
+            // Po resetu ještě nejsou výchozí data ani systémové účty: schválená
+            // „stejný kód“ bez cíle se tu nevracejí (#195 D153) — co po fázi
+            // `convert` zbude bez cíle, ukáže nález plánu oblasti (D151).
+            $result = $this->createMapRefresher($config)->refresh($code, null, revertStaleSameCode: false);
         } catch (RawSnapshotUnavailable) {
             return [false, 'The maps were not refreshed: the source has no active snapshot.'];
         } catch (ConnectorMissing) {
@@ -180,8 +183,9 @@ class ImportRebuildCommand extends ConversionResetCommand
                 $result->updated(),
                 $result->vanished(),
             ),
-            // Mapy pro oblast mimo plán zdroje dat (D125).
+            // Mapy pro oblast mimo plán zdroje dat (D125); vrácená „stejný kód“ (D153) tu nejsou — pro úplnost.
             ...$result->skippedLines(null),
+            ...$result->revertedLines(null),
         ])];
     }
 

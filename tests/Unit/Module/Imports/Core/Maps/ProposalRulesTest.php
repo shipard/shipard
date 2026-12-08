@@ -128,4 +128,23 @@ class ProposalRulesTest extends TestCase
             $this->assertFalse(ProposalRules::isDecided(['state' => 'proposed', 'proposed_by' => $heuristic]));
         }
     }
+
+    /** Schválené „stejný kód“ bez cíle (#195 D153) — jediné rozhodnutí, které obnova vrací. */
+    public function testOnlyAnApprovedSameCodeWithoutATargetIsStale(): void
+    {
+        $stale = ['state' => 'approved', 'action' => 'map', 'target_ref' => '@100', 'proposed_by' => 'sameCode'];
+        $this->assertTrue(ProposalRules::isStaleSameCode($stale, true));
+        // Cíl existuje — rozhodnutí platí.
+        $this->assertFalse(ProposalRules::isStaleSameCode($stale, false));
+        // Ruční cíl, návrh AI, odvozené rozhodnutí, „založit“, „nepřevádět“ a neschválený návrh zůstávají.
+        foreach ([
+            ['proposed_by' => 'user'], ['proposed_by' => 'ai'], ['proposed_by' => 'firstYear'], ['proposed_by' => null],
+            ['action' => 'create', 'target_ref' => null], ['action' => 'skip', 'target_ref' => null],
+            ['state' => 'proposed'], ['state' => 'unmapped'],
+        ] as $change) {
+            $this->assertFalse(ProposalRules::isStaleSameCode($change + $stale, true), (string) json_encode($change));
+        }
+        // Dál je to rozhodnutí — obnova ho smí přepsat jen tímto pravidlem.
+        $this->assertTrue(ProposalRules::isDecided($stale));
+    }
 }

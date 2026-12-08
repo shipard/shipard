@@ -6,8 +6,9 @@ namespace Shipard\Module\Imports\Core\Maps;
 
 /**
  * Výsledek obnovy jedné mapy (#185 task U5): kolik položek přibylo, kolik
- * se aktualizovalo a kolik v aktivním snímku chybí, a rozpad všech položek
- * mapy po obnově podle stavu a akce.
+ * se aktualizovalo a kolik v aktivním snímku chybí, rozpad všech položek
+ * mapy po obnově podle stavu a akce a kolik schválených „stejný kód“ se
+ * vrátilo k rozhodnutí, protože jejich cíl zmizel (#195 D153).
  */
 final readonly class MapRefreshResult
 {
@@ -24,6 +25,7 @@ final readonly class MapRefreshResult
         public int $vanished,
         public array $byState,
         public array $byAction,
+        public int $revertedSameCode = 0,
     ) {
     }
 
@@ -45,6 +47,7 @@ final readonly class MapRefreshResult
             'vanished' => $this->vanished,
             'byState' => $this->byState,
             'byAction' => $this->byAction,
+            'revertedSameCode' => $this->revertedSameCode,
         ];
     }
 }

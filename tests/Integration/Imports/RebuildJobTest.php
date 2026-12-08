@@ -36,6 +36,8 @@ use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Jobs\JobSpawner;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Maps\MapRefresher;
+use Shipard\Module\Imports\Core\Overview\ConversionStatus;
+use Shipard\Module\Imports\Core\Overview\NextStep;
 use Shipard\Module\Imports\Core\Raw\RawPaths;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\RawSourceLock;
@@ -753,6 +755,58 @@ class RebuildJobTest extends ImportMapsTestCase
         $status = $this->converter()->status($this->sourceRow($this->code));
         $this->assertSame(AreaState::LockedToConvert, $status->area(self::ACC)?->state);
         $this->assertSame(StepState::Locked, $status->stepOf(self::CC)?->state);
+    }
+
+    /**
+     * Scénář #195 (D151–D153): schválené „stejný kód“ na záznam, který po
+     * resetu nevznikne (středisko založené člověkem). Fáze `maps` přestavby
+     * schválení nevrací — cíl by po resetu chyběl každé položce —, fáze
+     * `convert` ho hlásí jako nález „cíl neexistuje“ a oblast nechá
+     * zamčenou k převedení; Převést vše ji nepočítá (Převést ji nezmění),
+     * rada vede na Odemknout a obnova map po odemčení položku vrátí
+     * k rozhodnutí.
+     */
+    public function testApprovedSameCodeOnARowTheResetRemovesIsAFindingUntilDecidedAgain(): void
+    {
+        $this->targetCostCenter('A');
+        $this->loadSnapshot();
+        $this->convertedAndLocked();
+        $this->assertSame('approved/map/@A/sameCode', $this->decisions(self::CC)['A']);
+        $this->assertSame([4, 1], $this->convertedCounts(), 'A je zmapované na řádek lidí, založilo se jen B');
+        $config = $this->config();
+
+        // Reset smaže i řádek lidí, na který položka mířila.
+        $this->dropConverted();
+        $this->db->deleteWhere(self::COST_CENTERS, '[code] = %s', $this->prefix . 'A');
+        [$exit, $display] = $this->restart($this->command($config));
+        $this->assertSame(Command::SUCCESS, $exit, $display);
+        $job = $this->jobs($config)->lastOf($this->sourceId);
+        $this->assertSame([Job::STATE_DONE, Job::PHASE_CONVERT], [$job?->state, $job?->phase]);
+        $this->assertStringContainsString(
+            ' Warning: the conversion has findings — accounts: created 4, updated 0, archived 0, restored 0, findings 0;'
+            . ' costCenters: created 1, updated 0, archived 0, restored 0, findings 1.',
+            (string) $job->message,
+        );
+        $this->assertStringContainsString('@' . $this->prefix . 'A', $display, 'nález jmenuje cíl, který chybí');
+        $this->assertSame('approved/map/@A/sameCode', $this->decisions(self::CC)['A'], 'fáze maps schválení nevrací (D153)');
+        $this->assertSame([4, 1], $this->convertedCounts());
+
+        $status = $this->converter()->status($this->sourceRow($this->code));
+        $area = $status->area(self::CC);
+        $this->assertSame([AreaState::LockedToConvert, 1, 1], [$area?->state, $area?->findings(), $area?->targetMissingToDecide()]);
+        $this->assertSame([], $status->lockedToConvert(), 'oblast držená jen položkami bez cíle se do Převést vše nepočítá');
+        $this->assertSame(StepState::LockedToConvert, $status->stepOf(self::CC)?->state);
+        $this->assertSame(
+            NextStep::TargetMissingLocked,
+            ConversionStatus::load($this->db, $this->connectors(), $this->sourceRow($this->code), ConversionPlan::fromConfig($this->runtime))->nextStep($status->focus()),
+        );
+
+        // Po odemčení obnova map schválení vrátí a položka dostane nový návrh — konektor hodnoty dává, tedy „založit“.
+        (new AreaStore($this->db))->setLocked(self::CC, false, self::USER);
+        $result = $this->refresher()->refresh($this->code);
+        $this->assertSame(1, $result->revertedSameCode());
+        $this->assertSame('proposed/create/-/create', $this->decisions(self::CC)['A']);
+        $this->assertSame(AreaState::ToDecide, $this->converter()->status($this->sourceRow($this->code))->area(self::CC)?->state);
     }
 
     public function testOutsideTheConversionModeNothingHappens(): void
