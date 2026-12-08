@@ -28,6 +28,9 @@
     // Číselné řady — skupina Přehledu (Identifikace a Platnost jsou sdílené).
     "group.numbering": { "name": "Numbering", "name:cs": "Číslování", "name:en": "Numbering" },
 
+    // Druhy dokladů (#197 D7) — skupina Přehledu.
+    "group.docKind": { "name": "Document kind", "name:cs": "Druh dokladu", "name:en": "Document kind" },
+
     // Opravný daňový doklad (#92): štítek v řádku seznamu a hlavičce detailu,
     // skupina Oprava v Přehledu opravného dokladu, sekce Opravné doklady
     // v Přehledu původní faktury.

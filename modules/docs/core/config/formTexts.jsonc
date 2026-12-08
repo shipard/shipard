@@ -13,6 +13,13 @@
             "name:en": "Unique code of the series — data sets and imports refer to the series by it. It is independent of the code in the document number. Left empty, it is filled in on save."
         },
 
+        // Druh dokladu — nápověda pole Kód (#197 D7, U3).
+        "docKind.codeHint": {
+            "name": "Unique code of the kind — data sets, imports and scripts refer to the kind by it. Left empty, it is filled in from the name on save.",
+            "name:cs": "Jedinečný kód druhu — odkazují jím na druh datové sady, importy a skripty. Prázdné pole se při uložení doplní z názvu.",
+            "name:en": "Unique code of the kind — data sets, imports and scripts refer to the kind by it. Left empty, it is filled in from the name on save."
+        },
+
         // Pokladní doklady — sekce Pokladna, když číselná řada pokladnu nemá.
         "cashDesk.missing": {
             "name": "The number series has no cash desk — check the number series of the document.",
