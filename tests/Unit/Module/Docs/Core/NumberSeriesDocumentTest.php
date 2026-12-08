@@ -135,20 +135,14 @@ class NumberSeriesDocumentTest extends TestCase
         $this->assertNotEmpty($matched);
     }
 
-    public function testValidatePatternWithCcRequiresDocNumberCode(): void
+    /** #197 U7: `%C` s prázdným kódem je u řad dokladů platné (výchozí řady). */
+    public function testValidatePatternWithCcAllowsEmptyDocNumberCode(): void
     {
         $data = $this->validData();
         $data['doc_number_code'] = '';
         $data['doc_number_pattern'] = '%D%y%C%4';
 
-        $errors = $this->doc()->validate($data)->toArray();
-
-        $matched = array_filter(
-            $errors,
-            fn(array $e) => $e['column'] === 'doc_number_code'
-                && $e['code'] === 'required_for_pattern',
-        );
-        $this->assertNotEmpty($matched);
+        $this->assertTrue($this->doc()->validate($data)->isValid());
     }
 
     public function testValidatePatternWithoutCcAllowsEmptyDocNumberCode(): void

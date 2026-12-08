@@ -19,6 +19,9 @@ class NumberSeriesDocument extends Document
     private const DOMAIN_PLACEHOLDERS = ['D'];
     private const ALLOWED_RESET_SCOPES = ['none', 'fiscal_year'];
 
+    /** Živé stavy řady: Koncept, V pořádku, V opravě — jen ty přidělují čísla. */
+    public const LIVE_STATES = [10, 40, 80];
+
     /**
      * Vazby řady na entitu (docTypes[].series_binding → FK sloupec řady).
      * Sdílená mapa s BoundNumberSeriesProvisioner — přidání vazby = jeden
@@ -67,10 +70,13 @@ class NumberSeriesDocument extends Document
         }
         // Vzorec a kód v čísle dokladu validuje jádro číslování (#110 D17);
         // chyby s cílem „code“ patří ke kódu v čísle, ostatní ke vzorci.
+        // `%C` s prázdným kódem je u řad dokladů platné (#197 U7) — místo
+        // povinného kódu se hlídá kolize čísel.
         $patternErrors = NumberPattern::validate(
             (string) ($effective['doc_number_pattern'] ?? ''),
             (string) ($effective['doc_number_code'] ?? ''),
             self::DOMAIN_PLACEHOLDERS,
+            codeRequired: false,
         );
         foreach ($patternErrors as $error) {
             $result->addError(
@@ -78,6 +84,9 @@ class NumberSeriesDocument extends Document
                 $error['message'],
                 $error['code'],
             );
+        }
+        if ($patternErrors === []) {
+            $this->validateNumberCollision($effective, $result);
         }
 
         if (!empty($effective['reset_scope'])
@@ -217,6 +226,42 @@ class NumberSeriesDocument extends Document
         }
     }
 
+    /**
+     * Kolize čísel (#197 U7): řada, která skončí v živém stavu, nesmí po
+     * dosazení kódu za `%C` dávat stejný vzorec jako jiná živá řada téhož
+     * typu dokladu — obě by přidělovaly stejná čísla. Řada ukládaná do
+     * archivu nebo koše se nekontroluje.
+     *
+     * @param array<string, mixed> $effective data sloučená s uloženým řádkem
+     */
+    private function validateNumberCollision(array $effective, ValidationResult $result): void
+    {
+        $docType = (string) ($effective['doc_type'] ?? '');
+        $state   = (int) ($effective['docState'] ?? 10);
+        if ($docType === '' || !in_array($state, self::LIVE_STATES, true)) {
+            return;
+        }
+        $own = NumberPattern::withCode(
+            (string) ($effective['doc_number_pattern'] ?? ''),
+            (string) ($effective['doc_number_code'] ?? ''),
+        );
+        foreach ($this->loadLiveSeriesOfType($docType, (int) ($effective['id'] ?? 0)) as $other) {
+            $theirs = NumberPattern::withCode(
+                (string) ($other['doc_number_pattern'] ?? ''),
+                (string) ($other['doc_number_code'] ?? ''),
+            );
+            if ($theirs === $own) {
+                $result->addError(
+                    'doc_number_code',
+                    'Čísla dokladů by se kryla s řadou „' . (string) ($other['name'] ?? '') . '“'
+                    . ' — doplň nebo změň kód v čísle dokladu, nebo vzorec',
+                    'number_collision',
+                );
+                return;
+            }
+        }
+    }
+
     /** Datum v ISO tvaru — DB vrací DateTime, formulář řetězec; prázdné = null. */
     private static function isoDate(mixed $value): ?string
     {
@@ -239,6 +284,28 @@ class NumberSeriesDocument extends Document
         }
         $row = $this->db->fetch('SELECT * FROM %n WHERE [id] = %i', NumberSeriesCodeGenerator::TABLE, $id);
         return $row !== null ? $row->toArray() : null;
+    }
+
+    /**
+     * Ostatní živé řady typu dokladu (bez řady `$exceptId`) pro kontrolu
+     * kolize čísel; bez DB žádné.
+     *
+     * @return list<array<string, mixed>> řádky s `name`, `doc_number_code`, `doc_number_pattern`
+     */
+    protected function loadLiveSeriesOfType(string $docType, int $exceptId): array
+    {
+        if ($this->db === null) {
+            return [];
+        }
+        $rows = $this->db->fetchAll(
+            'SELECT [id], [name], [doc_number_code], [doc_number_pattern] FROM %n'
+            . ' WHERE [doc_type] = %s AND [id] <> %i AND [docState] IN %in ORDER BY [id]',
+            NumberSeriesCodeGenerator::TABLE,
+            $docType,
+            $exceptId,
+            self::LIVE_STATES,
+        );
+        return array_map(static fn($row): array => $row instanceof \Dibi\Row ? $row->toArray() : (array) $row, $rows);
     }
 
     /**

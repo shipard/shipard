@@ -26,11 +26,19 @@ final class NumberPattern
      * Prázdný vzorec, `%C` bez kódu řady, neznámý placeholder (jen první).
      * Kódy a texty chyb jsou kontrakt s formulářem řady — neměnit.
      *
+     * `$codeRequired = false` pravidlo „`%C` vyžaduje kód“ vypíná: číselné
+     * řady dokladů smějí mít `%C` s prázdným kódem (číslo ho vynechá)
+     * a místo toho hlídají kolizi čísel (#197 U7).
+     *
      * @param list<string> $domainPlaceholders
      * @return list<array{target: string, message: string, code: string}>
      */
-    public static function validate(string $pattern, ?string $seriesCode, array $domainPlaceholders = []): array
-    {
+    public static function validate(
+        string $pattern,
+        ?string $seriesCode,
+        array $domainPlaceholders = [],
+        bool $codeRequired = true,
+    ): array {
         $errors = [];
 
         if ($pattern === '') {
@@ -41,7 +49,7 @@ final class NumberPattern
             ];
         }
 
-        if (str_contains($pattern, '%C') && ($seriesCode === null || $seriesCode === '')) {
+        if ($codeRequired && str_contains($pattern, '%C') && ($seriesCode === null || $seriesCode === '')) {
             $errors[] = [
                 'target'  => self::TARGET_CODE,
                 'message' => 'Vzorec obsahuje %C — kód řady je povinný',
@@ -64,6 +72,16 @@ final class NumberPattern
         }
 
         return $errors;
+    }
+
+    /**
+     * Vzorec po dosazení kódu řady za `%C` (prázdný kód = prázdný řetězec).
+     * Dvě řady se stejným výsledkem dávají stejná čísla — jediné místo
+     * dosazení pro kontrolu kolize čísel (#197 U7).
+     */
+    public static function withCode(string $pattern, ?string $seriesCode): string
+    {
+        return str_replace('%C', (string) $seriesCode, $pattern);
     }
 
     public static function resolve(string $pattern, NumberContext $context): string
