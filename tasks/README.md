@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 548 tasků: **naplánováno** 4 · **částečně** 33 · **zrušeno** 1 · **hotovo** 510.
+Celkem 549 tasků: **naplánováno** 5 · **částečně** 33 · **zrušeno** 1 · **hotovo** 510.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -28,6 +28,7 @@ nevypisují — níže je jen to, co není dokončené.
 | `ai-profile-sync-in-ds-upgrade.md` | naplánováno | sync není v `DsUpgradeCommand` |
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
+| `import-cash-desks.md` | naplánováno | #185 D141–D144 (schválena 2026-12-08); konektor v privátním `shipard_old_import:tasks/connector-cash-desks.md` |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
@@ -423,6 +424,7 @@ v deníku. Reference [`docs/raw-layer.md`](../docs/raw-layer.md).
 | `import-module-areas.md` | Kroky plánu z modulů (`importPlanSteps`, mapy a záznamy konektoru pro oblast mimo plán se přeskočí), rozhraní formátu záznamů v `core.exchange` a registr `importRecordFormats`, vstupy založení v mapách (`createInputs` — enum nebo odkaz `@klíč`, součást rozhodnutí, schálení a Převést, formulář a seznam položek) (#185 D125–D127) |
 | `import-convert-finding-labels.md` | Nález z testování: nálezy zápisu Převést (založit, aktualizovat, archivovat, obnovit, závislé řádky, stále se liší) jmenují položku popiskem a klíčem zdroje, klíč v cíli jen při rozdílu; problémy názvem sloupce; konzole bez zdvojení |
 | `import-units.md` | Vlastní jednotky (D137–D139): přirozený klíč jednotky `code` (generátor, doplnění v `ds-upgrade`) a původ záznamu, oblast Jednotky s mapou bez způsobu „ze zdroje“ (`sourceMode`), plnič `units` s klíči výchozích dat, Doklady a Smlouvy odkazují na Jednotky, formáty smlouvy a zakázky přijmou id jednotky |
+| `import-cash-desks.md` | Pokladny (D141–D144): původ záznamu u pokladen, oblast Pokladny v kroku Číselníky s účtem přes mapu účtů, hodnota konektoru „založit v archivu“ (`SourceValue::$createArchived` — Převést založí v archivu a archivovaný neobnovuje), řady pokladen vznikají s pokladnou, Doklady odkazují na Pokladny (faktura hotově) |
 
 ## Účetnictví
 
