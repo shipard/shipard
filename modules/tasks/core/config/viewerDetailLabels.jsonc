@@ -1,20 +1,47 @@
 {
     // tasks.core.viewerDetailLabels
     //
-    // Texty `TasksViewer` (Úkoly) — řádek seznamu, hlavička a Přehled
-    // detailu. Jen sekce `texts` (čte `TableViewer::detailText()`); tab
-    // Přehled a zástupný titulek „(bez názvu)“ jsou sdílené
-    // v core.system.viewerDetailLabels. Holé `name` je anglická varianta
-    // a shoduje se s fallbackem v PHP.
+    // Texty Úkolů mimo formulář — seznam a detail (`TasksViewer`, čte
+    // `TableViewer::detailText()`), akce Přeřadit a časová osa (čtou přes
+    // `TaskTexts`). Jen sekce `texts`; tab Přehled a zástupný titulek
+    // „(bez názvu)“ jsou sdílené v core.system.viewerDetailLabels. Holé
+    // `name` je anglická varianta a shoduje se s fallbackem v PHP.
+    // Katalogy nemají ICU — počet komentářů má proto tři tvary a tvar
+    // vybírá `TaskTexts::commentsForm()`.
 
     "texts": {
-        // Řádek seznamu: kdo úkol vytvořil.
-        "rowCreatedBy": { "name": "Created by: {name}", "name:cs": "Vytvořil: {name}", "name:en": "Created by: {name}" },
+        // Záložky stavů seznamu (#199 D9); Vše přidává frontend.
+        "tabOpen": { "name": "Open", "name:cs": "Otevřené", "name:en": "Open" },
+        "tabClosed": { "name": "Closed", "name:cs": "Uzavřené", "name:en": "Closed" },
+
+        // Filtr Řešitel: přihlášený uživatel; filtr zakladatele.
+        "filterMe": { "name": "Me", "name:cs": "Já", "name:en": "Me" },
+        "filterCreatedByMe": { "name": "Created by me", "name:cs": "Vytvořené mnou", "name:en": "Created by me" },
+
+        // Úkol bez řešitele — řádek seznamu, filtr i volba akce Přeřadit.
+        "unassigned": { "name": "Unassigned", "name:cs": "Nepřiřazeno", "name:en": "Unassigned" },
+
+        // Počet komentářů: jeden / dva až čtyři / ostatní.
+        "commentsOne": { "name": "{count} comment", "name:cs": "{count} komentář", "name:en": "{count} comment" },
+        "commentsFew": { "name": "{count} comments", "name:cs": "{count} komentáře", "name:en": "{count} comments" },
+        "commentsMany": { "name": "{count} comments", "name:cs": "{count} komentářů", "name:en": "{count} comments" },
+
+        // Řádek seznamu: termín otevřeného úkolu, který už minul.
+        "rowOverdue": { "name": "Overdue {date}", "name:cs": "Po termínu {date}", "name:en": "Overdue {date}" },
         // Podtitul hlavičky detailu: termín úkolu.
         "headerDueDate": { "name": "Due date {date}", "name:cs": "Termín {date}", "name:en": "Due date {date}" },
-        // Štítek hlavičky: nedokončený úkol po termínu.
+        // Štítek hlavičky: otevřený úkol po termínu.
         "overdue": { "name": "Overdue", "name:cs": "Po termínu", "name:en": "Overdue" },
         // Skupina Přehledu s údaji o vzniku úkolu.
-        "groupTask": { "name": "Task", "name:cs": "Úkol", "name:en": "Task" }
+        "groupTask": { "name": "Task", "name:cs": "Úkol", "name:en": "Task" },
+
+        // Akce záznamu Přeřadit (#199 D17, U9).
+        "assign.label": { "name": "Reassign", "name:cs": "Přeřadit", "name:en": "Reassign" },
+        "assign.title": { "name": "Reassign task", "name:cs": "Přeřadit úkol", "name:en": "Reassign task" },
+        "assign.assignee": { "name": "Assignee", "name:cs": "Řešitel", "name:en": "Assignee" },
+        "assign.done": { "name": "The task has been reassigned.", "name:cs": "Úkol je přeřazený.", "name:en": "The task has been reassigned." },
+        "assign.unchanged": { "name": "The assignee has not changed.", "name:cs": "Řešitel se nezměnil.", "name:en": "The assignee has not changed." },
+        "assign.gone": { "name": "The task no longer exists.", "name:cs": "Úkol už neexistuje.", "name:en": "The task no longer exists." },
+        "assign.failed": { "name": "The task could not be saved.", "name:cs": "Úkol se nepodařilo uložit.", "name:en": "The task could not be saved." }
     }
 }

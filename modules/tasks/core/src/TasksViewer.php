@@ -4,61 +4,133 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Tasks\Core;
 
+use Shipard\Core\Auth\CurrentUser;
+use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Document\DocStateConfig;
 use Shipard\Core\Viewer\Detail\DetailHeader;
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Module\Core\System\ActiveUsersOptions;
 
+/**
+ * Seznam a detail úkolů (#199 U8, U10): záložky Otevřené / Uzavřené, filtr
+ * podle řešitele a zakladatele, řádek s číslem, řešitelem, počtem komentářů
+ * a termínem.
+ */
 class TasksViewer extends TableViewer
 {
-    private const LABELS_CFG_ITEM = 'tasks.core.viewerDetailLabels';
+    private const TIMELINE_TABLE = 'tasks_core_timeline';
+
+    /** Hodnoty filtru Řešitel mimo id uživatele. */
+    private const ASSIGNEE_ME = 'me';
+    private const ASSIGNEE_NONE = 'none';
 
     protected ?string $docStatesCfgItem = 'tasks.core.docStatesTasks';
 
+    /** Záložky stavů s vlastními popisky — Otevřené / Uzavřené; Vše přidává frontend. */
+    public function getViewGroups(): array
+    {
+        return [
+            ['id' => 'active', 'label' => $this->text('tabOpen', 'Open')],
+            ['id' => 'archive', 'label' => $this->text('tabClosed', 'Closed')],
+        ];
+    }
+
+    public function getFilters(): array
+    {
+        $assignees = [
+            ['value' => self::ASSIGNEE_ME, 'label' => $this->text('filterMe', 'Me')],
+            ['value' => self::ASSIGNEE_NONE, 'label' => $this->text('unassigned', 'Unassigned')],
+        ];
+        foreach ($this->userOptions() as $option) {
+            $assignees[] = ['value' => (string) $option['value'], 'label' => (string) $option['label']];
+        }
+
+        return [
+            [
+                'id'      => 'assignee',
+                'label'   => $this->columnLabel('assignee', 'Assignee'),
+                'type'    => 'select',
+                'options' => $assignees,
+            ],
+            [
+                'id'    => 'createdByMe',
+                'label' => $this->text('filterCreatedByMe', 'Created by me'),
+                'type'  => 'checkbox',
+            ],
+        ];
+    }
+
     public function selectRows(?string $search, array $filters, int $pageNumber): array
     {
-        $sql = 'SELECT t.`id`, t.`title`, t.`description`, t.`due_date`,'
-            . ' t.`created`, t.`docState`, t.`docStateMain`, t.`created_by`,'
-            . ' u.`full_name` AS `creator_name`, u.`login` AS `creator_login`'
+        $sql = 'SELECT t.`id`, t.`number`, t.`title`, t.`due_date`, t.`docState`, t.`assignee`,'
+            . ' u.`full_name` AS `assignee_name`, u.`login` AS `assignee_login`,'
+            . ' (SELECT COUNT(*) FROM `' . self::TIMELINE_TABLE . '` c'
+            . ' WHERE c.`task` = t.`id` AND c.`kind` = \'comment\') AS `comments`'
             . ' FROM `' . $this->table . '` t'
-            . ' LEFT JOIN `core_system_users` u ON u.`id` = t.`created_by`';
+            . ' LEFT JOIN `' . TaskUsers::TABLE . '` u ON u.`id` = t.`assignee`';
 
         $conditions = [];
         $params = [];
 
-        $viewGroup = 'active';
+        $viewGroup = $this->getDefaultViewGroup();
+        $assignee = '';
+        $createdByMe = false;
         foreach ($filters as $filter) {
-            if ($filter['id'] === 'viewGroup') {
-                $viewGroup = (string) $filter['value'];
-            }
+            $value = $filter['value'] ?? null;
+            match ($filter['id'] ?? null) {
+                'viewGroup'   => $viewGroup = (string) $value,
+                'assignee'    => $assignee = is_scalar($value) ? trim((string) $value) : '',
+                'createdByMe' => $createdByMe = (string) (is_scalar($value) ? $value : '') === '1',
+                default       => null,
+            };
         }
 
         if ($viewGroup !== 'all') {
             [$vgSql, $vgParams] = $this->buildViewGroupFilter($this->docStatesCfgItem, $viewGroup);
             if ($vgSql !== '') {
-                $conditions[] = $vgSql;
+                $conditions[] = str_replace('`docState`', 't.`docState`', $vgSql);
                 $params = array_merge($params, $vgParams);
             }
         }
 
-        if ($search !== null && $search !== '') {
-            [$searchSql, $searchParams] = $this->buildSearchCondition(
-                ['title', 'description'],
-                $search,
-            );
-            if ($searchSql !== '') {
-                $conditions[] = $searchSql;
-                $params = array_merge($params, $searchParams);
+        $me = CurrentUser::id();
+        if ($assignee === self::ASSIGNEE_NONE) {
+            $conditions[] = 't.`assignee` IS NULL';
+        } elseif ($assignee === self::ASSIGNEE_ME) {
+            // Bez přihlášeného uživatele (strojový kontext) nemá „já“ žádné úkoly.
+            $conditions[] = $me !== null ? 't.`assignee` = %i' : '1=0';
+            if ($me !== null) {
+                $params[] = $me;
             }
+        } elseif ($assignee !== '' && ctype_digit($assignee)) {
+            $conditions[] = 't.`assignee` = %i';
+            $params[] = (int) $assignee;
+        }
+
+        if ($createdByMe) {
+            $conditions[] = $me !== null ? 't.`created_by` = %i' : '1=0';
+            if ($me !== null) {
+                $params[] = $me;
+            }
+        }
+
+        $search = trim((string) $search);
+        if ($search !== '') {
+            [$searchSql, $searchParams] = SearchCondition::anyContains(['t.`title`', 't.`description`'], $search);
+            // „14“ i „#14“ najde úkol přesně podle čísla.
+            if (preg_match('/^#?(\d{1,9})$/', $search, $match) === 1) {
+                $searchSql = '(' . $searchSql . ' OR t.`number` = %i)';
+                $searchParams[] = (int) $match[1];
+            }
+            $conditions[] = $searchSql;
+            $params = array_merge($params, $searchParams);
         }
 
         if ($conditions !== []) {
             $sql .= ' WHERE ' . implode(' AND ', $conditions);
         }
 
-        // Pořadí: stav (Nový/V práci nahoru), pak termín (nejbližší první),
-        // pak id pro deterministické řazení.
-        $sql .= ' ORDER BY t.`docStateMain` ASC, t.`due_date` IS NULL ASC,'
-            . ' t.`due_date` ASC, t.`id` ASC';
+        $sql .= ' ORDER BY ' . $this->orderBy($viewGroup);
 
         [$offset, $limit] = $this->buildPaginationLimit($pageNumber);
         $sql .= ' LIMIT ' . $offset . ', ' . $limit;
@@ -66,27 +138,64 @@ class TasksViewer extends TableViewer
         return $this->db->fetchAll($sql, ...$params);
     }
 
+    /**
+     * Otevřené podle termínu (bez termínu na konec) a pak od nejnovějšího
+     * čísla, uzavřené od naposledy uzavřeného. Záložka Vše: nejdřív
+     * otevřené, pak uzavřené, každé svým pořadím.
+     */
+    private function orderBy(string $viewGroup): string
+    {
+        $open = 't.`due_date` IS NULL ASC, t.`due_date` ASC, t.`number` DESC, t.`id` DESC';
+        $closed = 't.`closed_at` DESC, t.`number` DESC, t.`id` DESC';
+
+        if ($viewGroup === 'archive') {
+            return $closed;
+        }
+        if ($viewGroup === 'all') {
+            $isOpen = 't.`docState` = ' . TaskDocument::STATE_OPEN;
+            return '(' . $isOpen . ') DESC,'
+                . ' (CASE WHEN ' . $isOpen . ' THEN t.`due_date` END) IS NULL ASC,'
+                . ' (CASE WHEN ' . $isOpen . ' THEN t.`due_date` END) ASC,'
+                . ' ' . $closed;
+        }
+        return $open;
+    }
+
     public function renderRow(array $rowData): array
     {
-        $docState = (int) ($rowData['docState'] ?? 10);
-        $stateStyle = $this->resolveStateStyle($docState);
+        $docState = (int) ($rowData['docState'] ?? TaskDocument::STATE_OPEN);
 
         $row = [
             'id'         => (int) $rowData['id'],
             't1'         => (string) ($rowData['title'] ?? ''),
-            'stateStyle' => $stateStyle,
+            'stateStyle' => $this->resolveStateStyle($docState),
         ];
 
         $t2 = [];
 
-        $dueDate = $rowData['due_date'] ?? null;
-        if ($dueDate !== null && $dueDate !== '') {
-            $formatted = ($this->formatDate($dueDate) ?? '');
-            $isOverdue = $this->isOverdue($dueDate, $docState);
-            $t2[] = [
-                'text'  => $formatted,
-                'class' => $isOverdue ? 'danger' : 'muted',
-            ];
+        $number = (int) ($rowData['number'] ?? 0);
+        if ($number > 0) {
+            $t2[] = ['text' => '#' . $number, 'class' => 'bold'];
+        }
+
+        $assignee = TaskUsers::label($rowData['assignee_name'] ?? null, $rowData['assignee_login'] ?? null);
+        if ($assignee !== '') {
+            $row['avatar'] = TaskUsers::initials($assignee);
+            $t2[] = ['text' => $assignee];
+        } else {
+            $t2[] = ['text' => $this->text('unassigned', 'Unassigned'), 'class' => 'muted'];
+        }
+
+        $comments = (int) ($rowData['comments'] ?? 0);
+        if ($comments > 0) {
+            $t2[] = ['text' => $this->commentsText($comments), 'class' => 'muted'];
+        }
+
+        $dueDate = $this->formatDate($rowData['due_date'] ?? null) ?? '';
+        if ($dueDate !== '') {
+            $t2[] = $this->isOverdue($rowData['due_date'], $docState)
+                ? ['text' => $this->text('rowOverdue', 'Overdue {date}', ['date' => $dueDate]), 'class' => 'danger']
+                : ['text' => $dueDate, 'class' => 'muted'];
         }
 
         $stateTag = $this->rowStateTag($docState);
@@ -94,10 +203,7 @@ class TasksViewer extends TableViewer
             $t2[] = $stateTag;
         }
 
-        $row['t2'] = $t2 !== [] ? $t2 : null;
-
-        $creator = $this->resolveCreatorLabel($rowData);
-        $row['t3'] = $creator !== '' ? $this->text('rowCreatedBy', 'Created by: {name}', ['name' => $creator]) : null;
+        $row['t2'] = $t2;
 
         return $row;
     }
@@ -107,7 +213,7 @@ class TasksViewer extends TableViewer
         return $this->db->fetchRow(
             'SELECT t.*, u.`full_name` AS `creator_name`, u.`login` AS `creator_login`'
             . ' FROM `' . $this->table . '` t'
-            . ' LEFT JOIN `core_system_users` u ON u.`id` = t.`created_by`'
+            . ' LEFT JOIN `' . TaskUsers::TABLE . '` u ON u.`id` = t.`created_by`'
             . ' WHERE t.`id` = %i',
             $recordId,
         );
@@ -120,7 +226,7 @@ class TasksViewer extends TableViewer
     protected function detailTabs(array $record): array
     {
         $items = [];
-        $this->addItem($items, $this->columnLabel('created_by', 'Created by'), $this->resolveCreatorLabel($record));
+        $this->addItem($items, $this->columnLabel('created_by', 'Created by'), TaskUsers::label($record['creator_name'] ?? null, $record['creator_login'] ?? null));
         $this->addItem($items, $this->columnLabel('created', 'Created'), ($this->formatDateTime($record['created'] ?? null) ?? ''));
 
         $description = trim((string) ($record['description'] ?? ''));
@@ -152,7 +258,7 @@ class TasksViewer extends TableViewer
     /** Štítek Po termínu u otevřeného úkolu. */
     protected function detailBadges(array $record): array
     {
-        $docState = (int) ($record['docState'] ?? 10);
+        $docState = (int) ($record['docState'] ?? TaskDocument::STATE_OPEN);
         $badges = [];
 
         if ($this->isOverdue($record['due_date'] ?? null, $docState)) {
@@ -162,10 +268,26 @@ class TasksViewer extends TableViewer
         return $badges;
     }
 
+    /**
+     * Aktivní uživatelé pro filtr Řešitel — šev pro testy.
+     *
+     * @return list<array{value: int, label: string}>
+     */
+    protected function userOptions(): array
+    {
+        return ActiveUsersOptions::forForm($this->db, null, $this->language ?? 'en');
+    }
+
     /** @param array<string, scalar> $params */
     private function text(string $key, string $englishFallback, array $params = []): string
     {
-        return $this->detailText(self::LABELS_CFG_ITEM, $key, $englishFallback, $params);
+        return $this->detailText(TaskTexts::CFG_ITEM, $key, $englishFallback, $params);
+    }
+
+    private function commentsText(int $count): string
+    {
+        [$key, $fallback] = TaskTexts::commentsForm($count);
+        return $this->text($key, $fallback, ['count' => $count]);
     }
 
     private function resolveStateStyle(int $docState): string
@@ -177,38 +299,14 @@ class TasksViewer extends TableViewer
         return $cfg->getState($docState)['stateStyle'] ?? 'concept';
     }
 
-    private function resolveCreatorLabel(array $row): string
-    {
-        $name = trim((string) ($row['creator_name'] ?? ''));
-        if ($name !== '') {
-            return $name;
-        }
-        return trim((string) ($row['creator_login'] ?? ''));
-    }
-
+    /** Po termínu je jen otevřený úkol s termínem před dneškem. */
     private function isOverdue(mixed $dueDate, int $docState): bool
     {
-        if (in_array($docState, [40, 70, 90], true)) {
+        if ($docState !== TaskDocument::STATE_OPEN) {
             return false;
         }
-        $ts = $this->parseDateTs($dueDate);
-        if ($ts === null) {
-            return false;
-        }
-        $today = (int) strtotime(date('Y-m-d') . ' 00:00:00');
-        return $ts < $today;
-    }
-
-    private function parseDateTs(mixed $value): ?int
-    {
-        if ($value === null || $value === '') {
-            return null;
-        }
-        if ($value instanceof \DateTimeInterface) {
-            return $value->getTimestamp();
-        }
-        $ts = is_int($value) ? $value : strtotime((string) $value);
-        return $ts !== false ? $ts : null;
+        $key = TaskDocument::dateKey($dueDate);
+        return $key !== null && $key < date('Y-m-d');
     }
 
     /** @param array<int, array{label: string, value: string}> $items */

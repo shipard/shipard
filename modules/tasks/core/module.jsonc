@@ -37,6 +37,17 @@
         }
     ],
 
+    // Akce záznamu v detailu úkolu (#199 D17): řešitele mění dokument úkolu,
+    // událost do osy zapíše on.
+    "recordActions": [
+        {
+            "id": "assign",
+            "table": "tasks_core_tasks",
+            "class": "Shipard\\Module\\Tasks\\Core\\Actions\\AssignAction",
+            "order": 100
+        }
+    ],
+
     "documentClasses": [
         {
             "table": "tasks_core_tasks",
