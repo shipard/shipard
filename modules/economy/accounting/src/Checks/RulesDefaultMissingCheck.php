@@ -12,12 +12,16 @@ use Shipard\Module\Economy\Accounting\AccountingRules;
 use Shipard\Module\Economy\Accounting\AccountMaskResolver;
 
 /**
- * Chybí výchozí pravidlo účtování (#197 D5, U22) — syntetika z předpisu
- * má víc než jednu aktivní analytiku a žádné pravidlo bez podmínek, takže
- * engine bere první analytiku podle masky. Jeden nález na syntetiku
- * (`findingKey` = číslo syntetiky), závažnost `info`.
+ * Chybí výchozí pravidlo účtování (#197 D5, U22, U25) — předpis používá
+ * syntetiku jako holou masku, ta najde víc než jednu aktivní analytiku
+ * a syntetika nemá pravidlo bez podmínek, takže engine bere první analytiku
+ * podle čísla. Jeden nález na syntetiku (`findingKey` = číslo syntetiky),
+ * závažnost `info`.
  *
- * Syntetiky dává {@see AccountingRules::ruleSynthetics()}; syntetika musí
+ * Masky dává {@see AccountingRules::ruleMasks()}: hlásí se jen syntetika
+ * s holou maskou (první maska záznamu); delší masky a přesné účty ne —
+ * výchozí pravidlo na ně nepůsobí (U26). Analytiky, které pokrývá delší
+ * maska téže syntetiky (3149 → 314900), se nepočítají. Syntetika musí
  * v rozvrhu existovat. Aktivní analytika = úroveň 4, stav Koncept /
  * V pořádku / V opravě, platná k dnešku. Výchozí pravidlo = živé pravidlo
  * bez hodnot všech podmínek, platné k dnešku.
@@ -33,39 +37,43 @@ class RulesDefaultMissingCheck extends AlertCheck
 
     public function run(): array
     {
-        $synthetics = AccountingRules::ruleSynthetics($this->resolvedRules());
-        if ($synthetics === []) {
+        $masks = array_filter(
+            AccountingRules::ruleMasks($this->resolvedRules()),
+            static fn (array $group): bool => $group['bare'] !== null,
+        );
+        if ($masks === []) {
             return [];
         }
-        $existing = $this->loadSynthetics(array_map('strval', array_keys($synthetics)));
+        $existing = $this->loadSynthetics(array_map('strval', array_keys($masks)));
         $columns = $this->conditionColumns();
         $today = $this->today();
 
         $findings = [];
-        foreach ($synthetics as $synthetic => $mask) {
+        foreach ($masks as $synthetic => $group) {
             $synthetic = (string) $synthetic;
             $syntheticId = $existing[$synthetic] ?? null;
             if ($syntheticId === null) {
                 continue;
             }
-            $analytics = $this->countActiveAnalytics($synthetic, $today);
+            $analytics = $this->countActiveAnalytics($synthetic, $group['longer'], $today);
             if ($analytics < 2 || $this->hasDefaultRule($synthetic, $columns, $today)) {
                 continue;
             }
-            $findings[] = $this->finding($synthetic, $syntheticId, $analytics, $this->currentAccount($mask, $today));
+            $mask = (string) $group['bare'];
+            $findings[] = $this->finding($synthetic, $syntheticId, $analytics, $mask, $this->currentAccount($mask, $today));
         }
         return $findings;
     }
 
-    private function finding(string $synthetic, int $syntheticId, int $analytics, ?string $current): AlertFinding
+    private function finding(string $synthetic, int $syntheticId, int $analytics, string $mask, ?string $current): AlertFinding
     {
         $cs = $this->language === 'cs';
         $title = $cs
             ? sprintf('Syntetický účet %s nemá výchozí pravidlo účtování', $synthetic)
             : sprintf('Synthetic account %s has no default accounting rule', $synthetic);
         $today = $current !== null
-            ? ($cs ? sprintf(' Doklady se dnes účtují na %s — první účet podle masky.', $current)
-                   : sprintf(' Documents are now posted to %s — the first account by the mask.', $current))
+            ? ($cs ? sprintf(' Maska %s dnes vede na %s — první aktivní analytiku podle čísla.', $mask, $current)
+                   : sprintf(' Mask %s now leads to %s — the first active analytic account by number.', $mask, $current))
             : '';
         $message = $cs
             ? sprintf('Účet %s má víc aktivních analytik (%d) a žádné pravidlo bez podmínek.%s '
@@ -92,7 +100,12 @@ class RulesDefaultMissingCheck extends AlertCheck
                     'preset' => ['synthetic' => $synthetic],
                 ],
             ]],
-            context: ['synthetic' => $synthetic, 'analytics' => $analytics, 'currentAccount' => $current],
+            context: [
+                'synthetic'      => $synthetic,
+                'mask'           => $mask,
+                'analytics'      => $analytics,
+                'currentAccount' => $current,
+            ],
         );
     }
 
@@ -140,9 +153,15 @@ class RulesDefaultMissingCheck extends AlertCheck
         return $out;
     }
 
-    protected function countActiveAnalytics(string $synthetic, string $today): int
+    /**
+     * Aktivní analytiky holé masky bez těch, které vybírá delší maska téže
+     * syntetiky (`$excluded` — předpony, např. 3149).
+     *
+     * @param list<string> $excluded
+     */
+    protected function countActiveAnalytics(string $synthetic, array $excluded, string $today): int
     {
-        return (int) $this->db->fetchSingle(
+        $args = [
             'SELECT COUNT(*) FROM [economy_accounting_accounts]
              WHERE [number] LIKE %like~ AND [account_level] = %i AND [docState] IN %in
                AND ([valid_from] IS NULL OR [valid_from] <= %s) AND ([valid_to] IS NULL OR [valid_to] >= %s)',
@@ -151,7 +170,12 @@ class RulesDefaultMissingCheck extends AlertCheck
             AccountingRuleDocument::LIVING_STATES,
             $today,
             $today,
-        );
+        ];
+        foreach ($excluded as $prefix) {
+            $args[] = 'AND [number] NOT LIKE %like~';
+            $args[] = $prefix;
+        }
+        return (int) $this->db->fetchSingle(...$args);
     }
 
     /** @param list<string> $columns */

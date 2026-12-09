@@ -1,6 +1,6 @@
 # Task: Pravidla účtování — výchozí pravidlo a upozornění podle masek předpisu (#197 U25, U26)
 
-**Stav:** naplánováno — #197 U25, U26 (nález N2 z ověření etapy 2b)
+**Stav:** hotovo — #197 U25, U26 (nález N2 z ověření etapy 2b)
 
 **Issue:** #197 (D5, U12, U22, U25, U26); nález N2 v
 `tasks/accounting-rules-surroundings.md` § Výsledek ověření
@@ -27,7 +27,7 @@ masky 3149 / 3249 (zálohy s DPH).
 - `modules/economy/accounting/src/AccountingEngine.php`
   (`resolveCategoryAccount()`), `AccountingRuleSet.php`,
   `AccountingRuleMatcher.php` (`select()`, `matchKey()`),
-  `AccountingRules.php` (`ruleSynthetics()`),
+  `AccountingRules.php` (`ruleSynthetics()`, nově `ruleMasks()`),
   `Checks/RulesDefaultMissingCheck.php`, `AccountMaskResolver.php`
 - `config/accountingRules.cz.jsonc` — `accounts` (`costs`, `advances.*`,
   `cash.transit`, `rounding.*`) a `chartOverrides`
@@ -88,11 +88,11 @@ Commit: `fix(accounting): výchozí pravidlo a upozornění podle masek předpis
 
 ## Hotovo když
 
-- [ ] výchozí pravidlo nepůsobí na delší masky a přesné účty, pravidla
+- [x] výchozí pravidlo nepůsobí na delší masky a přesné účty, pravidla
       s podmínkami ano
-- [ ] upozornění hlásí jen holé masky s víc analytikami podle U25
-- [ ] testy podle kroků 1–2, úzké filtry, celá sada na konci
-- [ ] dokumentace a nápověda podle kroku 3, `Stav:` a index
+- [x] upozornění hlásí jen holé masky s víc analytikami podle U25
+- [x] testy podle kroků 1–2, úzké filtry, celá sada na konci
+- [x] dokumentace a nápověda podle kroku 3, `Stav:` a index
 
 ## Ověření (zdroj dat `free`)
 
@@ -101,3 +101,17 @@ Commit: `fix(accounting): výchozí pravidlo a upozornění podle masek předpis
 2. Výchozí pravidlo 324 a faktura vydaná s odpočtem zálohy s DPH →
    řádek masky 3249 zůstane na 324900; odpočet zálohy bez DPH (maska 324)
    jde na cíl výchozího pravidla.
+
+## Výsledek ověření (2026-12-09, `8yft`)
+
+1. `alerts-run` hlásí 518 (11 analytik), 548 (4) a 648 (3); nálezy 261,
+   314 a 324 z dřívějšího běhu se vyřešily (314 a 324 mají mimo `3149…` /
+   `3249…` jedinou analytiku, 261 vede jen na přesný účet 261100).
+2. Integrační `AccountingRulesEngineTest::testDefaultRuleOnlyForBareSyntheticMask`:
+   výchozí pravidlo 324 → odpočet zálohy s DPH zůstává na 324900 bez
+   pravidla, odpočet bez DPH jde na cíl pravidla s `account_rule`. Bez
+   opravy v enginu test padá (řádek 324900 chybí).
+
+Holá maska, která je jen záložním prvkem řetězu (`324` v `["3249", "324"]`),
+se za holou nepočítá — výchozí pravidlo na takový řádek podle U26
+nepůsobí.

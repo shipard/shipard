@@ -134,16 +134,22 @@ final class AccountingRules
     }
 
     /**
-     * Syntetiky, na které míří pravidla účtování (#197 D5, U22): kroky
-     * předpisu `src: rows` / `head` s kategorií a bez `accountSrc` (D2) →
-     * všechny záznamy `accounts` té kategorie → první maska záznamu → první
-     * tři znaky. Klíč = syntetika, hodnota = první maska, která na ni vede
-     * (podle ní engine dnes vybírá analytiku). Řazeno podle syntetiky.
+     * Masky předpisu, na které míří pravidla účtování (#197 D5, U22, U25):
+     * kroky předpisu `src: rows` / `head` s kategorií a bez `accountSrc` (D2)
+     * → všechny záznamy `accounts` té kategorie → všechny masky záznamu
+     * (i prvky řetězů) seskupené podle syntetiky (první tři znaky).
+     *
+     * `bare` = syntetika je **první maskou** některého záznamu — jen tam
+     * engine bere první analytiku holé syntetiky a jen tam působí výchozí
+     * pravidlo (U26); holá maska jako záložní prvek řetězu (`324`
+     * v `["3249", "324"]`) se nepočítá. `longer` = delší masky a přesné účty
+     * téže syntetiky (`3149`, `261100`), které vybírají své analytiky samy.
+     * Řazeno podle syntetiky.
      *
      * @param array<string, mixed>|null $rules efektivní předpis
-     * @return array<string, string> syntetika → první maska
+     * @return array<string, array{bare: ?string, longer: list<string>}>
      */
-    public static function ruleSynthetics(?array $rules): array
+    public static function ruleMasks(?array $rules): array
     {
         $categories = [];
         foreach ($rules['documents'] ?? [] as $document) {
@@ -163,11 +169,21 @@ final class AccountingRules
             if (!is_array($entry) || !isset($categories[$entry['cat'] ?? null])) {
                 continue;
             }
-            $mask = $entry['accountMask'] ?? '';
-            $mask = (string) (is_array($mask) ? ($mask[0] ?? '') : $mask);
-            $synthetic = substr($mask, 0, 3);
-            if (strlen($synthetic) === 3 && ctype_digit($synthetic)) {
-                $out[$synthetic] ??= $mask;
+            $raw = $entry['accountMask'] ?? [];
+            foreach (array_values(is_array($raw) ? $raw : [$raw]) as $position => $mask) {
+                $mask = (string) $mask;
+                $synthetic = substr($mask, 0, 3);
+                if (strlen($synthetic) !== 3 || !ctype_digit($synthetic)) {
+                    continue;
+                }
+                $out[$synthetic] ??= ['bare' => null, 'longer' => []];
+                if (strlen($mask) === 3) {
+                    if ($position === 0) {
+                        $out[$synthetic]['bare'] = $mask;
+                    }
+                } elseif (!in_array($mask, $out[$synthetic]['longer'], true)) {
+                    $out[$synthetic]['longer'][] = $mask;
+                }
             }
         }
         ksort($out, SORT_STRING);

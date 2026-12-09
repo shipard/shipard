@@ -18,6 +18,11 @@ namespace Shipard\Module\Economy\Accounting;
  * priority vyplněných podmínek lexikograficky — vyšší priorita vyhrává, při
  * shodě rozhoduje další, při shodném začátku vyhrává delší seznam. Pravidlo
  * bez podmínek (výchozí účet syntetiky, D5) tak prohraje s každým jiným.
+ *
+ * Pravidlo bez podmínek se uplatní jen tam, kde by engine jinak vzal první
+ * analytiku holé syntetiky (U26): první maska řetězu je přímo syntetika.
+ * U delší masky (3149) a přesného účtu (261100) ho volající vypne
+ * parametrem `$defaultApplies` — pravidla s podmínkami platí dál.
  * Shodu seznamů vylučuje validace (D4); kdyby přesto nastala, rozhodne nižší
  * id, ať je výsledek stálý.
  */
@@ -34,15 +39,21 @@ final class AccountingRuleMatcher
 
     /**
      * @param list<array<string, mixed>> $rules pravidla jedné syntetiky
+     * @param bool $defaultApplies false = pravidlo bez podmínek se nevybere
+     *        (první maska řetězu není holá syntetika, U26)
      * @return array<string, mixed>|null vítězné pravidlo
      */
-    public function select(array $rules, AccountingRuleContext $context, string $accountingDate): ?array
-    {
+    public function select(
+        array $rules,
+        AccountingRuleContext $context,
+        string $accountingDate,
+        bool $defaultApplies = true,
+    ): ?array {
         $best = null;
         $bestKey = null;
         foreach ($rules as $rule) {
             $key = $this->matchKey($rule, $context, $accountingDate);
-            if ($key === null) {
+            if ($key === null || ($key === [] && !$defaultApplies)) {
                 continue;
             }
             if ($best === null || self::compare($key, $bestKey) > 0

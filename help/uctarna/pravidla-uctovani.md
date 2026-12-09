@@ -1,7 +1,7 @@
 ---
 title: Pravidla účtování
 summary: Jak určit, na kterou analytiku se účtuje podle druhu položky, druhu dokladu, osoby, pohybu nebo měny, jak se pravidla přebíjejí, kde je vidíš na kartě položky a druhu, na co tě Shipard upozorní a jak po změně pravidla přeúčtuješ doklady najednou.
-keywords: [pravidla účtování, pravidlo účtování, analytika, analytický účet, výchozí analytika, výchozí účet, účet podle druhu položky, účet podle druhu dokladu, účet podle osoby, účet podle měny, účet podle pohybu, tržby z ubytování, zálohy 315, zálohy 325, 602, 311, 321, syntetický účet, účetní skupiny, jiný účet, na jaký účet se účtuje, změnit účet zaúčtování, platnost pravidla, přednost pravidel, Pravidlo účtování v zaúčtování, účet z pravidla neplatí, záložka Účtování, přidat pravidlo z karty, Přeúčtovat doklady, hromadné přeúčtování, přeúčtovat po změně pravidla, Poslední přeúčtování, nemá výchozí pravidlo, neplatné pravidlo, pravidlo mimo saldokonto]
+keywords: [pravidla účtování, pravidlo účtování, analytika, analytický účet, výchozí analytika, výchozí účet, účet podle druhu položky, účet podle druhu dokladu, účet podle osoby, účet podle měny, účet podle pohybu, tržby z ubytování, zálohy 315, zálohy 325, 602, 311, 321, syntetický účet, účetní skupiny, jiný účet, na jaký účet se účtuje, změnit účet zaúčtování, platnost pravidla, přednost pravidel, Pravidlo účtování v zaúčtování, účet z pravidla neplatí, záložka Účtování, přidat pravidlo z karty, Přeúčtovat doklady, hromadné přeúčtování, přeúčtovat po změně pravidla, Poslední přeúčtování, nemá výchozí pravidlo, výchozí pravidlo, výchozí pravidlo neplatí, zálohy s DPH, neplatné pravidlo, pravidlo mimo saldokonto]
 related: [uctarna/druhy-dokladu.md, uctarna/kdyz-se-doklad-nezauctuje.md, uctarna/tisk-kontace.md, co-dnes-nejde.md, slovnicek.md]
 ---
 
@@ -100,10 +100,14 @@ nic se tím nepokazí.
 
 Na Dashboardu a u sekce Účetnictví tě Shipard upozorní:
 
-- **Syntetický účet … nemá výchozí pravidlo účtování** — účet má víc
+- **Syntetický účet … nemá výchozí pravidlo účtování** — doklady se na
+  tenhle syntetický účet účtují bez konkrétní analytiky, účet má víc
   aktivních analytik a žádné pravidlo bez podmínek, takže se účtuje na
-  první analytiku podle čísla. Tlačítko **Přidat výchozí pravidlo**
-  otevře pravidlo s vyplněným syntetickým účtem.
+  první analytiku podle čísla. Text řekne, na kterou analytiku to dnes
+  vede. Analytiky, na které se účtuje přesně (zálohy s DPH 314900,
+  324900), se nepočítají a účty, na které se účtuje vždy na pevnou
+  analytiku (261100 Peníze na cestě), se nehlásí. Tlačítko **Přidat
+  výchozí pravidlo** otevře pravidlo s vyplněným syntetickým účtem.
 - **Neplatné pravidlo účtování pro …** — pravidlo míří na účet, který je
   archivovaný, smazaný nebo už neplatí, nebo na smazanou položku, druh či
   osobu. Doklady, na které dopadne, by skončily s chybou zaúčtování.
@@ -137,6 +141,14 @@ položky**, **Pohyb**, **Druh dokladu**, **Osoba**, **Typ dokladu**,
 pravidlo s druhem položky nad pravidlem s pohybem a měnou dohromady. Při
 stejné nejdůležitější podmínce rozhoduje další v pořadí, pak to, které
 podmínek má víc. Pravidlo bez podmínek platí, jen když žádné jiné ne.
+
+**Výchozí pravidlo neplatí všude.** Pravidlo bez podmínek nahrazuje jen
+„první analytiku podle čísla“ — platí pro řádky, které by se jinak
+účtovaly na první analytiku syntetického účtu. Kde se podle účtování
+dokladu jde rovnou na konkrétní analytiku, zůstává: zálohy s DPH jdou
+dál na 314900 a 324900, i když má 314 nebo 324 výchozí pravidlo,
+a peníze na cestě dál na 261100. Pravidla s podmínkou (druh dokladu,
+osoba…) se na tyto řádky uplatní.
 
 **Stejné pravidlo už existuje.** Dvě pravidla se stejnou syntetikou,
 stejnými podmínkami a překrývající se platností mít nejde — Shipard by

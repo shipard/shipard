@@ -45,7 +45,9 @@ use Shipard\Core\Document\JournalEventDispatcher;
  * určí syntetiku (první tři znaky první masky vybraného záznamu `accounts`)
  * a vybere nejkonkrétnější platné pravidlo té syntetiky
  * ({@see AccountingRuleSet}); pravidlo vybráno → účet pravidla, jinak maska
- * jako dřív. DPH (`src: vat`), kroky s `accountSrc`, contributoři ani
+ * jako dřív. Pravidlo bez podmínek (výchozí) se uplatní jen u řádku, jehož
+ * první maska je holá syntetika (U26) — u delší masky (3149) a přesného
+ * účtu (261100) se účtuje maskou. DPH (`src: vat`), kroky s `accountSrc`, contributoři ani
  * bankovní engine pravidla nepoužívají (D2). Řádek deníku nese pravidlo
  * v `account_rule`.
  *
@@ -742,7 +744,8 @@ final class AccountingEngine
      * S kontextem řádku deníku (`src: rows` / `head`, ne DPH — D2) se mezi
      * kategorii a masku vloží pravidla účtování: syntetika = první tři znaky
      * první masky vybraného záznamu (U12, i když se maska v rozvrhu
-     * nedohledá), pravidlo vybráno → jeho účet, jinak maska.
+     * nedohledá), pravidlo vybráno → jeho účet, jinak maska. Pravidlo bez
+     * podmínek jen u první masky délky syntetiky (U26).
      *
      * @return array{id?: int, number: string, is_error?: bool, rule?: int}
      */
@@ -790,7 +793,12 @@ final class AccountingEngine
 
         $accountingDate = (string) ($this->normalizeDate($head['accounting_date'] ?? null) ?? '');
         if ($ruleContext !== null && !$this->ruleSet->isEmpty()) {
-            $rule = $this->ruleSet->select(substr($masks[0], 0, 3), $ruleContext, $accountingDate);
+            $rule = $this->ruleSet->select(
+                substr($masks[0], 0, 3),
+                $ruleContext,
+                $accountingDate,
+                defaultApplies: strlen($masks[0]) === 3,
+            );
             if ($rule !== null) {
                 return $this->ruleAccount($rule, $accountingDate, $rowId);
             }

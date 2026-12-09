@@ -90,6 +90,20 @@ class AccountingRuleMatcherTest extends TestCase
         $this->assertSame(1, $this->select([self::rule(1)], self::headContext(null)));
     }
 
+    public function testRuleWithoutConditionsOnlyWhereDefaultApplies(): void
+    {
+        $matcher = new AccountingRuleMatcher(self::CONDITIONS);
+        $default = self::rule(1);
+        $conditional = self::rule(2, ['currency' => 'czk']);
+
+        $this->assertNull($matcher->select([$default], self::rowContext(), '2026-06-15', defaultApplies: false));
+        $this->assertSame(2, (int) $matcher->select([$default, $conditional], self::rowContext(), '2026-06-15', defaultApplies: false)['id']);
+        $this->assertSame(1, (int) $matcher->select([$default], self::rowContext(), '2026-06-15')['id']);
+
+        $set = AccountingRuleSet::fromRows([$default], self::CONDITIONS);
+        $this->assertNull($set->select('602', self::rowContext(), '2026-06-15', defaultApplies: false));
+    }
+
     public function testHeadLineNeverMatchesRowCondition(): void
     {
         foreach ([['item' => 42], ['item_kind' => 5], ['operation' => 'sale.services']] as $conditions) {

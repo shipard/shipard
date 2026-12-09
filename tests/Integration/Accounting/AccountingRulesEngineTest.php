@@ -22,9 +22,10 @@ use Shipard\Module\Economy\Accbal\Checks\RulesOutsideBalanceCheck;
 use Shipard\Tests\Integration\IntegrationTestCase;
 
 /**
- * Pravidla účtování nad reálným zdrojem dat (#197 D5, D6, U12–U16):
+ * Pravidla účtování nad reálným zdrojem dat (#197 D5, D6, U12–U16, U26):
  * pravidlo podle druhu položky (zdroj `item.`), pravidlo hlavičky podle
- * osoby, neplatný účet pravidla a sloupec `account_rule` v deníku;
+ * osoby, neplatný účet pravidla, výchozí pravidlo jen u holé syntetiky
+ * a sloupec `account_rule` v deníku;
  * formulář a seznam v Nastavení, detail pravidla, Zaúčtování a detail
  * řádku deníku s větou pravidla.
  * Doklad, pravidla a dočasný účet se vkládají SQL a v úklidu mažou.
@@ -145,6 +146,48 @@ class AccountingRulesEngineTest extends IntegrationTestCase
         return $headId;
     }
 
+    /**
+     * Faktura vydaná se službou 1000 Kč + 21 %, odpočtem zálohy s DPH
+     * (−500 + DPH, maska 3249) a odpočtem zálohy bez DPH (−200, maska 324).
+     */
+    private function insertAdvanceDeductionInvoice(int $partner): int
+    {
+        $fy = $this->requireRow('SELECT id FROM economy_codebooks_fiscal_years WHERE date_begin <= %s AND date_end >= %s', self::ACC_DATE, self::ACC_DATE);
+        $fm = $this->requireRow('SELECT id FROM economy_codebooks_fiscal_months WHERE date_begin <= %s AND date_end >= %s AND period_type = 1', self::ACC_DATE, self::ACC_DATE);
+        $series = $this->requireRow("SELECT id FROM docs_core_number_series WHERE doc_type = 'invno'");
+        $dibi = $this->db->getDibiConnection();
+        $dibi->insert('docs_core_heads', [
+            'doc_type' => 'invno', 'number_series' => (int) $series['id'], 'doc_number' => 'IT-RULE-' . uniqid(),
+            'issue_date' => self::ACC_DATE, 'accounting_date' => self::ACC_DATE,
+            'fiscal_year' => (int) $fy['id'], 'fiscal_month' => (int) $fm['id'], 'partner' => $partner,
+            'doc_currency' => 'czk', 'home_currency' => 'czk', 'exchange_rate' => 1.0, 'doc_text' => 'IT zálohy',
+            'total_base' => 300.0, 'total_vat' => 105.0, 'total_amount' => 405.0,
+            'total_base_dom' => 300.0, 'total_vat_dom' => 105.0, 'total_amount_dom' => 405.0,
+            'docState' => 40, 'docStateMain' => 2,
+        ])->execute();
+        $headId = (int) $dibi->getInsertId();
+        $this->createdHeads[] = $headId;
+
+        foreach ([
+            ['sale.services', 'cz-101', 21.0, 1000.0, 210.0],
+            ['sale.advanceDeduction', 'cz-101', 21.0, -500.0, -105.0],
+            ['sale.advanceDeduction', 'cz-000', 0.0, -200.0, 0.0],
+        ] as $pos => [$operation, $vatCode, $pct, $base, $vat]) {
+            $dibi->insert('docs_core_rows', [
+                'doc_head' => $headId, 'row_kind' => 1, 'operation' => $operation, 'item' => null,
+                'description' => 'IT řádek', 'vat_code' => $vatCode, 'vat_pct' => $pct, 'order_pos' => $pos,
+                'vat_base' => $base, 'vat_amount' => $vat, 'vat_total' => $base + $vat,
+                'vat_base_dom' => $base, 'vat_amount_dom' => $vat, 'vat_total_dom' => $base + $vat,
+            ])->execute();
+        }
+        $dibi->insert('docs_core_vat_recap', [
+            'doc_head' => $headId, 'vat_code' => 'cz-101', 'vat_pct' => 21.0,
+            'base' => 500.0, 'tax' => 105.0, 'total' => 605.0, 'base_dom' => 500.0, 'tax_dom' => 105.0, 'total_dom' => 605.0,
+            'sum_base' => 1, 'sum_tax' => 1, 'sum_total' => 1, 'is_reverse_pair' => 0, 'order_pos' => 0,
+        ])->execute();
+        return $headId;
+    }
+
     /** @return list<array<string, mixed>> */
     private function journal(int $headId): array
     {
@@ -214,6 +257,29 @@ class AccountingRulesEngineTest extends IntegrationTestCase
         $this->assertSame(1, (int) $error['is_error']);
         $this->assertNull($error['account']);
         $this->assertSame($rule, (int) $error['account_rule']);
+    }
+
+    public function testDefaultRuleOnlyForBareSyntheticMask(): void
+    {
+        $partner = (int) $this->requireRow('SELECT id FROM base_persons_persons WHERE docState <> 90 ORDER BY id')['id'];
+        $withVatAccount = $this->requireRow("SELECT number FROM economy_accounting_accounts WHERE number LIKE '3249%' AND account_level = 4 AND docState IN (10, 40, 80) ORDER BY number");
+        $target = $this->requireRow("SELECT id, number FROM economy_accounting_accounts WHERE number LIKE '324%' AND number NOT LIKE '3249%' AND account_level = 4 AND docState IN (10, 40, 80) ORDER BY number");
+        $default = $this->insertRule(['synthetic' => '324', 'account' => (int) $target['id']]);
+
+        $headId = $this->insertAdvanceDeductionInvoice($partner);
+        $result = $this->engine()->accountDocument($headId);
+        $this->assertSame(1, $result['state'], json_encode($result['messages'], JSON_UNESCAPED_UNICODE));
+        $journal = $this->journal($headId);
+
+        // Záloha s DPH (maska 3249) zůstává na masce, výchozí pravidlo na ni nepůsobí (U26).
+        $withVat = self::lineOf($journal, (string) $withVatAccount['number']);
+        $this->assertEqualsWithDelta(500.0, (float) $withVat['money_dr'], 0.001);
+        $this->assertNull($withVat['account_rule']);
+
+        // Záloha bez DPH (holá maska 324) jde na cíl výchozího pravidla.
+        $withoutVat = self::lineOf($journal, (string) $target['number']);
+        $this->assertEqualsWithDelta(200.0, (float) $withoutVat['money_dr'], 0.001);
+        $this->assertSame($default, (int) $withoutVat['account_rule']);
     }
 
     // ── Nastavení a Zaúčtování (U15, U16) ───────────────────────────────────

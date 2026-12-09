@@ -75,17 +75,23 @@ final class AccountingRuleSet
 
     /**
      * Nejkonkrétnější platné pravidlo syntetiky pro řádek deníku, null =
-     * žádné (účtuje se maskou).
+     * žádné (účtuje se maskou). `$defaultApplies` = false vyřadí pravidlo
+     * bez podmínek (U26, {@see AccountingRuleMatcher}).
      *
      * @return array<string, mixed>|null
      */
-    public function select(string $synthetic, AccountingRuleContext $context, string $accountingDate): ?array
-    {
+    public function select(
+        string $synthetic,
+        AccountingRuleContext $context,
+        string $accountingDate,
+        bool $defaultApplies = true,
+    ): ?array {
         $rules = $this->bySynthetic[$synthetic] ?? [];
         if ($rules === []) {
             return null;
         }
-        return (new AccountingRuleMatcher($this->conditions))->select($rules, $context, $accountingDate);
+        return (new AccountingRuleMatcher($this->conditions))
+            ->select($rules, $context, $accountingDate, $defaultApplies);
     }
 
     /**

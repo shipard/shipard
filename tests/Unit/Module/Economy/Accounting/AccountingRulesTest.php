@@ -67,6 +67,43 @@ class AccountingRulesTest extends TestCase
         $this->assertSame('', AccountingRules::firstMaskForCategory([], 'offbalance.contra'));
     }
 
+    public function testRuleMasksGroupedBySyntheticFromRuleSteps(): void
+    {
+        $rules = [
+            'accounts' => [
+                ['cat' => 'revenue', 'accountMask' => '602', 'query' => ['operation' => 'sale.services']],
+                ['cat' => 'revenue', 'accountMask' => ['6040', '604']],
+                ['cat' => 'advances.received', 'accountMask' => '324', 'query' => ['vat_amount' => 0]],
+                ['cat' => 'advances.received', 'accountMask' => ['3249', '324']],
+                ['cat' => 'cash.transit', 'accountMask' => '261100'],
+                ['cat' => 'bank', 'accountMask' => '221'],
+                ['cat' => 'vat', 'accountMask' => '343'],
+                ['cat' => 'odd', 'accountMask' => '???'],
+                'not-an-entry',
+            ],
+            'documents' => [
+                ['docType' => 'invno', 'accounting' => [
+                    ['cat' => 'revenue', 'src' => 'rows'],
+                    ['cat' => 'advances.received', 'src' => 'rows'],
+                    ['cat' => 'vat', 'src' => 'vat'],
+                ]],
+                ['docType' => 'cash', 'accounting' => [['cat' => 'cash.transit', 'src' => 'head']]],
+                ['docType' => 'bank', 'accounting' => [
+                    ['cat' => 'bank', 'accountSrc' => 'row', 'src' => 'head'],
+                    ['cat' => 'odd', 'src' => 'rows'],
+                ]],
+            ],
+        ];
+
+        $this->assertSame([
+            '261' => ['bare' => null, 'longer' => ['261100']],
+            '324' => ['bare' => '324', 'longer' => ['3249']],
+            '602' => ['bare' => '602', 'longer' => []],
+            '604' => ['bare' => null, 'longer' => ['6040']],
+        ], AccountingRules::ruleMasks($rules));
+        $this->assertSame([], AccountingRules::ruleMasks(null));
+    }
+
     public function testResolveWithoutConfigIsNull(): void
     {
         $db = $this->createMock(\Dibi\Connection::class);

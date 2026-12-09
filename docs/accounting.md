@@ -1065,6 +1065,14 @@ cílového účtu a podle syntetiky je předává čistému
   Pravidlo s druhem položky tak přebije pravidlo s pohybem a měnou.
   Pravidlo **bez podmínek** je výchozí analytika syntetiky (D5) — nahrazuje
   „první analytiku podle čísla“ z masky.
+- **Výchozí pravidlo jen u holé syntetiky** (U26): pravidlo bez podmínek se
+  uplatní jen na řádek deníku, jehož **první maska řetězu** (tatáž, ze
+  které se bere syntetika) má tři znaky — tam by engine jinak vzal první
+  analytiku podle čísla. U delší masky (`["3249", "324"]` — zálohy s DPH)
+  a přesného účtu (`261100`) se pravidlo bez podmínek přeskočí a účtuje se
+  maskou; pravidla s podmínkami se uplatní dál podle U12. Engine to předá
+  výběru parametrem `defaultApplies` (`AccountingRuleSet::select()` →
+  `AccountingRuleMatcher::select()`).
 - **Cíl** (U14): účet pravidla v `LINKABLE_STATES` (archivní se dohledá
   kvůli přeúčtování starých dokladů) a platný k účetnímu datu. Jinak
   **chybový řádek** s číslem účtu pravidla, `is_error = 1` a zprávou
@@ -1133,11 +1141,11 @@ krok `src: head` s `partnerSrc: balance`, např. 311 u faktury vydané).
 **Účetní položka** (`item_type` 2) se účtuje na svůj účet, záložka u ní
 ukáže jen nápovědu. Texty z katalogu `economy.accounting.viewerDetailLabels`.
 
-### Upozornění na pravidla (#197 D5, D9, U22)
+### Upozornění na pravidla (#197 D5, D9, U22, U25)
 
 | id | úroveň | na co | kdy |
 |---|---|---|---|
-| `economy.accounting.rules_default_missing` | info | syntetika (`findingKey` = číslo) | syntetika z předpisu (`AccountingRules::ruleSynthetics()` — kroky `rows` / `head` s kategorií bez `accountSrc`, první maska) má v rozvrhu víc aktivních analytik platných k dnešku a žádné živé pravidlo bez podmínek platné k dnešku; text řekne, na který účet se dnes účtuje (`AccountMaskResolver`). Akce Přidat výchozí pravidlo |
+| `economy.accounting.rules_default_missing` | info | syntetika (`findingKey` = číslo) | předpis používá syntetiku jako **holou masku** (U25: `AccountingRules::ruleMasks()` — kroky `rows` / `head` s kategorií bez `accountSrc`, všechny masky záznamů `accounts` i prvky řetězů po syntetikách; holá = první maska záznamu, záložní prvek řetězu se nepočítá) a ta k dnešku najde víc než jednu aktivní analytiku — **bez analytik, které pokrývá delší maska téže syntetiky** z týchž kroků (314 bez `3149…`) — a syntetika nemá živé pravidlo bez podmínek platné k dnešku. Delší masky a přesné účty (`261100`) se nehlásí — výchozí pravidlo na ně nepůsobí (U26). Text jmenuje masku a účet, na který dnes vede (`AccountMaskResolver`). Akce Přidat výchozí pravidlo |
 | `economy.accounting.rules_invalid` | warning | pravidlo | živé pravidlo, u kterého `RuleReferenceCheck::problems()` něco najde (syntetika, cíl, druh účtu, hodnota podmínky), nebo jeho cíl k dnešku přestal platit, zatímco pravidlo platí dál (`targetExpired()`). Akce Otevřít pravidlo |
 | `economy.accbal.rules_outside_balance` | warning | pravidlo | syntetiku pravidla sleduje živé saldokonto (prefix účtu saldokonta platného k dnešku), ale cílový účet pod žádný prefix nepatří — doklady by z saldokonta zmizely (D9). Check je v `economy.accbal`, které na účetnictví závisí |
 
