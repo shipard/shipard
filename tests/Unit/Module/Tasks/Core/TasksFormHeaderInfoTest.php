@@ -82,4 +82,38 @@ class TasksFormHeaderInfoTest extends TestCase
         $this->assertNotNull($info);
         $this->assertSame([['label' => 'Termín', 'value' => 'not-a-date']], $info->info);
     }
+
+    public function testNumberPrefixesTitle(): void
+    {
+        $info = $this->form()->buildHeaderInfo(['title' => 'Zavolat účetní', 'number' => 14]);
+
+        $this->assertNotNull($info);
+        $this->assertSame('#14 Zavolat účetní', $info->title);
+    }
+
+    public function testDefinitionHasCreateLabelAndClosesOnCreate(): void
+    {
+        $definition = $this->form()->buildFormDefinition([], true)->toArray();
+
+        // Bez zkompilované konfigurace anglický fallback katalogu.
+        $this->assertSame('Create task', $definition['create_label']);
+        $this->assertTrue($definition['close_on_create']);
+        $this->assertSame(['basic', 'attachments'], array_column($definition['tabs'], 'id'));
+    }
+
+    public function testDefinitionFieldsAreTitleDescriptionAssigneeAndDueDate(): void
+    {
+        $definition = $this->form()->buildFormDefinition([], true);
+        $elements = $definition->tabs[0]->sections[0]->columns[0]->elements;
+
+        $this->assertSame(['input', 'input', 'inline'], array_map(static fn ($e): string => $e->type, $elements));
+        $this->assertSame('markdown', $elements[1]->inputType);
+        $this->assertSame(['title', 'description'], [$elements[0]->column, $elements[1]->column]);
+
+        $inline = $elements[2]->elements;
+        $this->assertSame(['assignee', 'due_date'], array_map(static fn ($e): ?string => $e->column, $inline));
+        $this->assertSame('select', $inline[0]->type);
+        $this->assertFalse($inline[0]->required, 'úkol bez řešitele je v pořádku');
+        $this->assertSame('Unassigned', $inline[0]->placeholder);
+    }
 }

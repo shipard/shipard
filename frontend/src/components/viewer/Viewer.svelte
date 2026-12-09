@@ -1117,7 +1117,14 @@
     formNotice = null;
   }
 
-  function handleFormSaved() {
+  function handleFormSaved(record, info) {
+    // Formulář, který se po založení zavírá (`close_on_create`, #199 U11):
+    // nový záznam tabulky vieweru se rovnou vybere a ukáže se jeho detail.
+    // Jiné formuláře otevřené z vieweru (formTable) výběr nemění.
+    if (info?.wasNew && info?.closeOnCreate && record?.id != null
+      && (formTable == null || formTable === meta?.table)) {
+      selectedRowId = record.id;
+    }
     pageNumber = 0;
     fetchRowsExplicit(tab.viewerId, activeSearch, activeViewGroup, activeBottomTab, activeFilters, 0, effectiveLayout, activeSort);
     if (selectedRowId != null) {

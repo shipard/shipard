@@ -20,6 +20,13 @@
      *  a pokračovat (tento callback). Bez něj (top-level dialogy) zůstává
      *  Uložit jako dnes. */
     onSaveAndContinue = undefined,
+    /** Popisek hlavního tlačítka nového záznamu z definice formuláře
+     *  (`create_label`, #199 U11) — hotový text ze serveru. Bez něj obecné
+     *  Uložit / Přidat. */
+    createLabel = null,
+    /** Formulář se po založení záznamu zavře (`close_on_create`) —
+     *  Přidat a pokračovat se u něj nenabízí. */
+    closeOnCreate = false,
   } = $props();
 
   // Read-only stav dokumentu schová Uložit — ledaže server povolil pár
@@ -30,8 +37,12 @@
       && (!docStates || !docStates.read_only || (docStates.editable_columns?.length ?? 0) > 0),
   );
   const transitions = $derived(readOnly ? [] : (docStates?.transitions ?? []));
-  const showContinue = $derived(showSave && isNew && typeof onSaveAndContinue === 'function');
-  const saveLabel = $derived(showContinue ? t('form.add') : t('common.save'));
+  const showContinue = $derived(
+    showSave && isNew && !closeOnCreate && typeof onSaveAndContinue === 'function',
+  );
+  const saveLabel = $derived(
+    isNew && createLabel ? createLabel : (showContinue ? t('form.add') : t('common.save')),
+  );
 
   const DESTRUCTIVE_STYLES = ['archive', 'trash', 'cancelled'];
   function isDestructive(stateStyle) {

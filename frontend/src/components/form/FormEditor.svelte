@@ -332,8 +332,20 @@
     // (kontrola návrhu → `useExisting`) a gettery props už nemají nad čím
     // běžet (#103 D101, TypeError „reading 'table'“).
     const tbl = table;
+    // Formulář, který se po založení zavírá (`close_on_create`, #199 U11).
+    // Čte se před uložením — po něm už může být definice jiná.
+    const closeOnCreate = currentId == null && formDef?.close_on_create === true;
     const record = await saveRecord();
     if (record !== null) {
+      // S varováním zůstává formulář otevřený, aby ho uživatel viděl —
+      // stejně jako přechod s `closeForm` (#180 D1).
+      if (closeOnCreate && closesAfterTransition(true, record.warnings)) {
+        onSaved?.(record, { closeOnCreate: true });
+        // Zavření obejde dirty check — data byla právě uložena.
+        onClose?.({ force: true });
+        saving = false;
+        return;
+      }
       onSaved?.(record);
       currentId = record.id ?? currentId;
       await loadForm(tbl, currentId);  // Reload bez zavření
@@ -771,6 +783,8 @@
       {saving}
       {readOnly}
       isNew={currentId == null}
+      createLabel={formDef.create_label ?? null}
+      closeOnCreate={formDef.close_on_create === true}
       onSave={handleSave}
       onSaveAndContinue={onSaveAndContinue ? handleSaveAndContinue : undefined}
       onTransition={handleTransition}

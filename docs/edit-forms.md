@@ -74,7 +74,7 @@ Server vrací `FormDefinition` z endpointu `/_ui/form/{table}/meta`. Klient ji r
 }
 ```
 
-**Poznámka:** Všechny klíče jsou snake_case — `title_new`, `doc_states`, `live_summary`, `read_only`, `close_form`, `foreign_key`, `form_id`, `input_type`, `table_id`, `component_name`.
+**Poznámka:** Všechny klíče jsou snake_case — `title_new`, `doc_states`, `live_summary`, `create_label`, `close_on_create`, `read_only`, `close_form`, `foreign_key`, `form_id`, `input_type`, `table_id`, `component_name`.
 
 | Pole | Typ | Popis |
 |------|-----|-------|
@@ -84,6 +84,8 @@ Server vrací `FormDefinition` z endpointu `/_ui/form/{table}/meta`. Klient ji r
 | `tabs` | Tab[] | Seznam tabů (min. 1) |
 | `doc_states` | DocStatesInfo \| null | Info o stavech; přítomno i pro nový záznam (výchozí stav 10) |
 | `live_summary` | `{label, value}[]` | Volitelný živý pruh součtů nad obsahem formuláře; **přítomno jen když neprázdné**. Sestavuje se z aktuálních dat při loadu i každém recalculate (kapitola 21) |
+| `create_label` | string | Volitelný popisek hlavního tlačítka **nového** záznamu místo obecného Uložit / Přidat — hotový text v jazyce formuláře; **přítomno jen když vyplněné** (#199 U11) |
+| `close_on_create` | bool | Volitelné: po úspěšném založení záznamu se formulář zavře a viewer nový záznam vybere; **přítomno jen když `true`** (#199 U11) |
 
 ### Tab — tři typy
 
@@ -559,6 +561,7 @@ zavření řeší `close_form` / `onClose`.
 ### Toolbar formuláře (FormStateBar)
 
 - **Tlačítko Uložit** — viditelné pokud `!read_only`. Uloží data, ale formulář nezavře.
+- **Vlastní popisek a zavření po založení** (#199 U11) — obecné rozšíření definice, ne kód na míru jednomu modulu. `FormDefinition` má nepovinné `createLabel` (→ `create_label`) a `closeOnCreate` (→ `close_on_create`); v JSONC formuláři klíče `createLabel` (lze `createLabel:cs`) a `closeOnCreate`. U **nového** záznamu s `create_label` nese hlavní tlačítko tento text (existující záznam má dál Uložit). S `close_on_create` se po úspěšném **založení** formulář zavře (`onClose({force: true})`, bez dotazu na neuložené změny) a `onSaved` dostane druhý argument `{closeOnCreate: true}`; `FormDialog` ho předá dál jako `info.closeOnCreate` vedle `hasDocStates` a `wasNew`. `Viewer.svelte` při `wasNew && closeOnCreate` nový záznam tabulky vieweru vybere a načte jeho detail. Vrátí-li založení varování (`warnings[]`), formulář zůstane otevřený, aby je uživatel viděl. „Přidat a pokračovat“ (sub-tabulka) se u formuláře s `close_on_create` nenabízí. První uživatel: formulář úkolu (`TasksForm` — „Založit úkol“).
 - **Přechodová tlačítka** — ze `transitions`. U existujících záznamů nejdříve uloží data, pak přepne stav. Pokud `close_form`, zavře formulář.
 - **ReadOnly formulář** — všechna pole disabled, tlačítko Uložit skryto, jen přechodová tlačítka.
 - **Mobilní footer (≤ 48rem)** — footer zobrazuje Uložit + **postupové** přechody (V pořádku, Opravit… — v daném stavu jich je max pár, takže se vejdou). Do kebab menu (⋮, sdílený `ui/KebabMenu`, placement `top` — otevírá se nad footerem) jdou: **destruktivní** přechody (`archive`/`trash`/`cancelled` — Archivovat, Stornovat, Smazat; bezpečnost, méně omylů palcem, v kebabu červeně), **`concept`** (Uložit jako koncept — návrat dokladu zpět na koncept, pomocná akce; v kebabu neutrálně) a přechody s příznakem **`mobileKebab`** v docStates (vedlejší akce, jejíž `stateStyle` na rozlišení nestačí — viz `docs/doc-states.md`). Kebab se nerenderuje, pokud není žádný takový přechod. Na desktopu (> 48rem) zůstávají všechny přechody jako tlačítka vedle sebe — beze změny. Strukturní přepnutí (tlačítka → kebab) řídí `layout.svelte.js` (`isMobile`), ne CSS. Kebab volá stejný `onTransition`, takže případný `confirm` u přechodu proběhne stejně jako u tlačítka.

@@ -1,0 +1,22 @@
+{
+    // tasks.core.formTexts
+    //
+    // Texty prvků formuláře úkolu (#150 D87, #199 U11) — čte
+    // `TableForm::formText()` ze sekce `texts`. Holé `name` je anglická
+    // varianta a shoduje se s fallbackem v PHP znak po znaku. Názvy tabů,
+    // sekcí a oddělovačů formulářů sem zatím nepatří (#154).
+    "texts": {
+        // Popisek hlavního tlačítka nového úkolu (`createLabel`, #199 D12).
+        "task.createLabel": {
+            "name": "Create task",
+            "name:cs": "Založit úkol",
+            "name:en": "Create task"
+        },
+        // Zástupný text selectu Řešitel — úkol bez řešitele.
+        "task.assigneePlaceholder": {
+            "name": "Unassigned",
+            "name:cs": "Nepřiřazeno",
+            "name:en": "Unassigned"
+        }
+    }
+}

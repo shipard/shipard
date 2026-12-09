@@ -54,6 +54,8 @@
         { "id": "tasks.core.timelineKinds",  "file": "config/timelineKinds.jsonc" },
         { "id": "tasks.core.timelineEvents", "file": "config/timelineEvents.jsonc" },
         // Texty vieweru úkolů (#133 D66).
-        { "id": "tasks.core.viewerDetailLabels", "file": "config/viewerDetailLabels.jsonc" }
+        { "id": "tasks.core.viewerDetailLabels", "file": "config/viewerDetailLabels.jsonc" },
+        // Texty prvků formuláře úkolu (#150 D87).
+        { "id": "tasks.core.formTexts", "file": "config/formTexts.jsonc" }
     ]
 }

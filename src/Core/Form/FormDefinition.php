@@ -16,6 +16,12 @@ class FormDefinition
      *        neuložený stav. Volitelné a generické; první uživatel
      *        `DocRowsForm` (Základ · DPH · Celkem řádku dokladu, #71).
      *        Prázdné = klient nic nerenderuje.
+     * @param ?string $createLabel Popisek hlavního tlačítka u **nového**
+     *        záznamu místo obecného Uložit / Přidat (#199 U11) — hotový
+     *        text v jazyce formuláře. `null` = obecný popisek.
+     * @param bool $closeOnCreate Po úspěšném založení záznamu se formulář
+     *        zavře a volající dostane nový záznam (viewer ho vybere);
+     *        „Přidat a pokračovat“ se u takového formuláře nenabízí.
      */
     public function __construct(
         public readonly string $table,
@@ -25,6 +31,8 @@ class FormDefinition
         public ?array $docStates = null,
         public ?FormHeaderInfo $headerInfo = null,
         public array $liveSummary = [],
+        public readonly ?string $createLabel = null,
+        public readonly bool $closeOnCreate = false,
     ) {}
 
     public function withDocStates(array $docStatesInfo): static
@@ -60,6 +68,8 @@ class FormDefinition
             $this->docStates,
             $this->headerInfo,
             $this->liveSummary,
+            $this->createLabel,
+            $this->closeOnCreate,
         );
     }
 
@@ -82,6 +92,12 @@ class FormDefinition
         // Jen když neprázdné — výstup ostatních formulářů se nemění.
         if ($this->liveSummary !== []) {
             $result['live_summary'] = $this->liveSummary;
+        }
+        if ($this->createLabel !== null && $this->createLabel !== '') {
+            $result['create_label'] = $this->createLabel;
+        }
+        if ($this->closeOnCreate) {
+            $result['close_on_create'] = true;
         }
 
         return $result;

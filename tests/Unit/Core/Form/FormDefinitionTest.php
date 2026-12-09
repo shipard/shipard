@@ -323,4 +323,40 @@ class FormDefinitionTest extends TestCase
         $this->assertSame(['currentState' => 10], $extended->docStates);
         $this->assertSame([['label' => 'A', 'value' => '1']], $extended->liveSummary);
     }
+
+    public function testCreateLabelAndCloseOnCreateOmittedByDefault(): void
+    {
+        $array = (new FormDefinition('test', 'Test', 'New', [$this->singleFieldTab()]))->toArray();
+
+        $this->assertArrayNotHasKey('create_label', $array);
+        $this->assertArrayNotHasKey('close_on_create', $array);
+    }
+
+    public function testCreateLabelAndCloseOnCreateSerializedAndKeptByAppendedTabs(): void
+    {
+        $section = [new FormSection([new FormColumn([new FormElement('separator')])])];
+        $definition = new FormDefinition(
+            table: 'test',
+            title: 'Test',
+            titleNew: 'New',
+            tabs: [$this->singleFieldTab()],
+            createLabel: 'Create task',
+            closeOnCreate: true,
+        );
+
+        $array = $definition->toArray();
+        $this->assertSame('Create task', $array['create_label']);
+        $this->assertTrue($array['close_on_create']);
+
+        $extended = $definition->withAppendedTabs([new FormTab('mod.one', 'One', $section)])->toArray();
+        $this->assertSame('Create task', $extended['create_label']);
+        $this->assertTrue($extended['close_on_create']);
+    }
+
+    public function testEmptyCreateLabelIsNotSerialized(): void
+    {
+        $array = (new FormDefinition('test', 'Test', 'New', [$this->singleFieldTab()], createLabel: ''))->toArray();
+
+        $this->assertArrayNotHasKey('create_label', $array);
+    }
 }
