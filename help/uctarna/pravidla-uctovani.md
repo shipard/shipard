@@ -105,7 +105,9 @@ Na Dashboardu a u sekce Účetnictví tě Shipard upozorní:
   aktivních analytik a žádné pravidlo bez podmínek, takže se účtuje na
   první analytiku podle čísla. Text řekne, na kterou analytiku to dnes
   vede. Analytiky, na které se účtuje přesně (zálohy s DPH 314900,
-  324900), se nepočítají a účty, na které se účtuje vždy na pevnou
+  324900), ani analytiky, které mají svou účetní položku (Nájemné,
+  Telefonní poplatky…), se nepočítají — řádek s účetní položkou jde vždy
+  na její účet. Účty, na které se účtuje vždy na pevnou
   analytiku (261100 Peníze na cestě), se nehlásí. Tlačítko **Přidat
   výchozí pravidlo** otevře pravidlo s vyplněným syntetickým účtem.
 - **Neplatné pravidlo účtování pro …** — pravidlo míří na účet, který je

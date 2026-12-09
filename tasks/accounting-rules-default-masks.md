@@ -112,6 +112,18 @@ Commit: `fix(accounting): výchozí pravidlo a upozornění podle masek předpis
    pravidla, odpočet bez DPH jde na cíl pravidla s `account_rule`. Bez
    opravy v enginu test padá (řádek 324900 chybí).
 
+## Doplnění: analytiky účetních položek (2026-12-09)
+
+Po ověření hlásilo upozornění na `8yft` 518, 548 a 648, ale všechny jejich
+analytiky jsou účtem některé účetní položky a řádek s účetní položkou jde
+krokem `accountSrc: item` přímo na účet položky — maskou 518 se tam
+neúčtovalo nic, maskou 548 / 648 jen zaokrouhlení na účet položky
+Zaokrouhlení. Upozornění proto nepočítá ani analytiky, které jsou účtem
+živé účetní položky (rozhodnutí doplnit do #197 k U25). Průzkum všech
+zdrojů dat na dev serveru: ukázkové sady bez nálezu, na kopiích zůstává
+hlavně 602 (prodej služeb maskou do víc analytik) a jednotlivě 311, 518,
+548, 648; zdroj bez účetních položek se nemění.
+
 Holá maska, která je jen záložním prvkem řetězu (`324` v `["3249", "324"]`),
 se za holou nepočítá — výchozí pravidlo na takový řádek podle U26
 nepůsobí.

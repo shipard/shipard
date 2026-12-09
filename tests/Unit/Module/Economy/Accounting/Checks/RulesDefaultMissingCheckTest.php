@@ -13,9 +13,10 @@ use Shipard\Tests\Fixtures\Core\Config\ConfigRuntimeFactory;
 /**
  * Chybí výchozí pravidlo účtování (#197 D5, U22, U25): syntetika, kterou
  * předpis používá jako holou masku, s víc aktivními analytikami (bez těch,
- * které vybírá delší maska téže syntetiky) a bez pravidla bez podmínek;
- * syntetika mimo rozvrh, s jedinou analytikou, s výchozím pravidlem, jen
- * s delší maskou, přesným účtem nebo holou maskou jen v řetězu nález nemá.
+ * které vybírá delší maska téže syntetiky, a bez analytik účetních
+ * položek) a bez pravidla bez podmínek; syntetika mimo rozvrh, s jedinou
+ * analytikou, s výchozím pravidlem, jen s delší maskou, přesným účtem nebo
+ * holou maskou jen v řetězu nález nemá.
  */
 class RulesDefaultMissingCheckTest extends TestCase
 {
@@ -51,21 +52,22 @@ class RulesDefaultMissingCheckTest extends TestCase
      * @param list<string> $chart aktivní analytiky rozvrhu
      * @param list<string> $withDefault syntetiky s výchozím pravidlem
      * @param list<string> $existing syntetiky v rozvrhu
+     * @param list<string> $onItems analytiky, které jsou účtem živé účetní položky
      */
-    private function check(array $chart, array $withDefault = [], array $existing = ['261', '311', '314', '518', '602', '604'], string $language = 'cs'): RulesDefaultMissingCheck
+    private function check(array $chart, array $withDefault = [], array $existing = ['261', '311', '314', '518', '602', '604'], string $language = 'cs', array $onItems = []): RulesDefaultMissingCheck
     {
         $config = ConfigRuntimeFactory::fromItems([ConfigCompiler::ACCOUNTING_RULE_CONDITIONS_ITEM => [
             'item' => ['ruleColumn' => 'item'],
             'docKind' => ['ruleColumn' => 'doc_kind'],
         ]]);
-        return new class ($this->createMock(DataSourceConnection::class), $config, $language, $chart, $withDefault, $existing) extends RulesDefaultMissingCheck {
+        return new class ($this->createMock(DataSourceConnection::class), $config, $language, $chart, $withDefault, $existing, $onItems) extends RulesDefaultMissingCheck {
             /** @var list<array{string, list<string>, string}> */
             public array $defaultQueries = [];
 
             /** @var array<string, list<string>> syntetika → vyloučené předpony */
             public array $excluded = [];
 
-            public function __construct($db, $config, $language, private array $chart, private array $withDefault, private array $existing)
+            public function __construct($db, $config, $language, private array $chart, private array $withDefault, private array $existing, private array $onItems)
             {
                 parent::__construct($db, $config, $language);
             }
@@ -91,10 +93,10 @@ class RulesDefaultMissingCheckTest extends TestCase
                 return $out;
             }
 
-            protected function countActiveAnalytics(string $synthetic, array $excluded, string $today): int
+            protected function countActiveAnalytics(string $synthetic, array $excluded, string $today): array
             {
                 $this->excluded[$synthetic] = $excluded;
-                return count(array_filter($this->chart, static function (string $number) use ($synthetic, $excluded): bool {
+                $active = array_filter($this->chart, static function (string $number) use ($synthetic, $excluded): bool {
                     if (!str_starts_with($number, $synthetic)) {
                         return false;
                     }
@@ -104,7 +106,9 @@ class RulesDefaultMissingCheckTest extends TestCase
                         }
                     }
                     return true;
-                }));
+                });
+                $onItems = count(array_intersect($active, $this->onItems));
+                return ['free' => count($active) - $onItems, 'onItems' => $onItems];
             }
 
             protected function hasDefaultRule(string $synthetic, array $columns, string $today): bool
@@ -170,6 +174,23 @@ class RulesDefaultMissingCheckTest extends TestCase
         $this->assertSame([], $check->run());
         $this->assertArrayNotHasKey('261', $check->excluded, 'přesný účet se ani nepočítá');
         $this->assertArrayNotHasKey('604', $check->excluded, 'holá maska jen v řetězu');
+    }
+
+    public function testAnalyticsOfAccountingItemsAreNotCounted(): void
+    {
+        // 518 jen přes účetní položky (jako ukázková sada) — nic.
+        $all518 = ['518100', '518201', '518202', '518205'];
+        $this->assertSame([], $this->check($all518, onItems: $all518)->run());
+        $this->assertSame([], $this->check($all518, onItems: ['518201', '518202', '518205'])->run(), 'zbývá jedna');
+
+        // Dvě analytiky bez položky → nález; text řekne, kolik se vynechalo.
+        $findings = $this->check($all518, onItems: ['518201', '518205'])->run();
+        $this->assertSame(['518'], self::keys($findings));
+        $this->assertStringContainsString('má víc aktivních analytik (2)', $findings[0]->message);
+        $this->assertStringContainsString('Analytiky účetních položek (2) se nepočítají', $findings[0]->message);
+        $this->assertSame(2, $findings[0]->context['itemAnalytics']);
+
+        $this->assertStringNotContainsString('účetních položek', $this->check(['602000', '602100'])->run()[0]->message);
     }
 
     public function testDefaultRuleRemovesFinding(): void
