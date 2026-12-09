@@ -24,12 +24,16 @@ use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Ui\MapEntriesViewer;
+use Shipard\Tests\Fixtures\Core\Config\ConfigRuntimeFactory;
 
 /**
  * Odkazy v hodnotách konektoru v převodu (#185 D102–D104, D107): bankovní
  * účet nese účet v účetnictví odkazem do mapy účtů — id vzniká až při čtení
  * plánu převodu, změna rozhodnutí v mapě účtů je aktualizace řádku
  * a odkaz, který vyřešit nejde, je nález.
+ *
+ * Odkaz do volitelné oblasti, která se nepřevádí, je prázdná hodnota, ne
+ * nález (D159) — test ho ukazuje na plánu, ve kterém jsou účty volitelné.
  *
  * Odkaz dodává konektor testu: účet Y (s měnou a IBAN) odkazuje na účet 221,
  * účet Z na účet 799, který se v převáděném období nepoužívá.
@@ -262,6 +266,52 @@ class MapReferencesTest extends ImportMapsTestCase
         $this->assertTrue($result->isClean(), json_encode($result->toArray(), JSON_UNESCAPED_UNICODE) ?: '');
         $this->assertSame($this->accountId($other), $this->bankAccount('Y')['account'] ?? null);
         $this->assertTrue($converter->status($this->source())->area(self::BA)?->diff?->isSettled());
+    }
+
+    /** Konfigurace, ve které je oblast Účty volitelná — jinak beze změny. */
+    private function withOptionalAccounts(): ConfigRuntime
+    {
+        $items = (new \ReflectionProperty(ConfigRuntime::class, 'items'))->getValue($this->config);
+        foreach ($items[ConversionPlan::CFG_ITEM]['steps'] as $s => $step) {
+            foreach ($step['areas'] as $a => $area) {
+                if ($area['id'] === self::ACC) {
+                    $items[ConversionPlan::CFG_ITEM]['steps'][$s]['areas'][$a]['optional'] = true;
+                }
+            }
+        }
+        return ConfigRuntimeFactory::fromItems($items);
+    }
+
+    public function testReferenceToAnOptionalAreaThatIsNotConvertedIsAnEmptyValue(): void
+    {
+        $this->config = $this->withOptionalAccounts();
+        $this->assertTrue($this->plan()->area(self::ACC)?->optional);
+        $this->prepare();
+        $this->createBankAccount('Y');
+        $converter = $this->converter();
+        $converter->convertAll($this->source());
+        (new AreaStore($this->db))->setLocked(self::ACC, true, self::USER);
+        $converter->convertAll($this->source());
+        $before = $this->bankAccount('Y');
+        $this->assertSame($this->accountId($this->account('221')), $before['account'] ?? null);
+
+        // Účet 221 se nepřevádí — účty jsou volitelné, bankovní účet zůstane bez účtu.
+        $this->decideAccount('221', 'skip');
+        $this->assertSame(['toDecide' => 2, 'update' => 1], self::counts($this->diff()));
+        $this->assertSame(['accounting_account' => null], $this->diff()->items(AreaDiffGroup::Update)[0]->values);
+        $result = $this->ofBankAccounts($converter->convertAll($this->source()));
+        $this->assertTrue($result->written && $result->isClean(), json_encode($result->toArray(), JSON_UNESCAPED_UNICODE) ?: '');
+        $this->assertSame(['id' => $before['id'] ?? 0, 'account' => null, 'state' => 40], $this->bankAccount('Y'));
+        $this->assertTrue($converter->status($this->source())->area(self::BA)?->diff?->isSettled());
+        $this->assertSame(
+            $this->account('221') . ' — nepřevádí se, hodnota zůstane prázdná',
+            $this->createGroup('Y')['Účet'] ?? null,
+        );
+
+        // Jiný výsledek než „nepřevádí se“ zůstává nálezem i u volitelné oblasti.
+        $this->store->updateEntry((int) $this->entries(self::ACC)['221']['id'], ['state' => 'proposed', 'action' => 'create']);
+        $open = $this->diff()->items(AreaDiffGroup::Unresolved)[0]->unresolved[0];
+        $this->assertSame(UnresolvedReference::UNDECIDED, $open->reason);
     }
 
     public function testDetailOfTheEntryTellsTheReferenceInWords(): void

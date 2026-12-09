@@ -139,6 +139,7 @@
     "group.period": { "name": "Use in the converted period", "name:cs": "Použití v převáděném období", "name:en": "Use in the converted period" },
     "group.history": { "name": "Whole history", "name:cs": "Celá historie", "name:en": "Whole history" },
     "target.willBeCreated": { "name": "{target} (will be created)", "name:cs": "{target} (založí se)", "name:en": "{target} (will be created)" },
+    "target.emptyNotConverted": { "name": "{target} — not converted, the value stays empty", "name:cs": "{target} — nepřevádí se, hodnota zůstane prázdná", "name:en": "{target} — not converted, the value stays empty" },
     "target.missing": { "name": "{target} — not in the data source", "name:cs": "{target} — ve zdroji dat není", "name:en": "{target} — not in the data source" },
     "reason.unusedSince": { "name": "Unused in the converted period (last used {date})", "name:cs": "Nepoužito v převáděném období (naposledy {date})", "name:en": "Unused in the converted period (last used {date})" },
     "reason.neverUsed": { "name": "Never used in the source", "name:cs": "Ve zdroji nikdy nepoužito", "name:en": "Never used in the source" },

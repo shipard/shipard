@@ -20,7 +20,7 @@ use Shipard\Module\Imports\Core\Connector\ValueReference;
  * |---|---|
  * | záznam v cíli (schválené „zmapovat“, převedené „založit“) | id |
  * | položku „nepřevádět“ oblasti ze `skipWhenNotConverted` | záznam se nepřevádí |
- * | položku „nepřevádět“ volitelné oblasti (i celé oblasti, která se nepřevádí) | `null` |
+ * | položku „nepřevádět“ volitelné oblasti (i celé oblasti, která se nepřevádí) | `null` — pravidlo {@see ValueReferences::emptiesValue()} |
  * | položku „nepřevádět“ volitelné oblasti z `requiredReferences` (D144) | nevyřešený odkaz — záznam nevznikne |
  * | cokoli jiného (nerozhodnuto, nepřevedeno, mimo snímek, mimo mapu) | nevyřešený odkaz — záznam nevznikne |
  *
@@ -114,17 +114,17 @@ final class RecordReferences
             return $found;
         }
         $areaId = $map['area'];
-        if ($found[0] === UnresolvedReference::NOT_CONVERTED && $areaId !== null) {
-            if (in_array($areaId, $this->area->skipWhenNotConverted, true)) {
-                $skipped ??= ['area' => $areaId, 'key' => $key, 'label' => (string) ($map['labels'][$key] ?? '')];
-                return null;
-            }
-            // Volitelná oblast: hodnota zůstane prázdná — pokud ji záznam
-            // nepotřebuje povinně (pokladna faktury hotově, D144).
-            if ($this->plan->area($areaId)?->optional === true && !in_array($areaId, $this->area->requiredReferences, true)) {
-                return null;
-            }
+        if ($found[0] === UnresolvedReference::NOT_CONVERTED && $areaId !== null && in_array($areaId, $this->area->skipWhenNotConverted, true)) {
+            $skipped ??= ['area' => $areaId, 'key' => $key, 'label' => (string) ($map['labels'][$key] ?? '')];
+            return null;
         }
-        return new UnresolvedReference($path, $reference, $found[0], $map['table'], target: $found[1], area: $areaId);
+        $unresolved = new UnresolvedReference($path, $reference, $found[0], $map['table'], target: $found[1], area: $areaId);
+        // Volitelná oblast, která se nepřevádí: hodnota zůstane prázdná — jedno
+        // pravidlo s oblastmi s tabulkou (D159) —, pokud ji záznam nepotřebuje
+        // povinně (pokladna faktury hotově, D144).
+        if (ValueReferences::emptiesValue($unresolved, $this->plan) && !in_array((string) $areaId, $this->area->requiredReferences, true)) {
+            return null;
+        }
+        return $unresolved;
     }
 }

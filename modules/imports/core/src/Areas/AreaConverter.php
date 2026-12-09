@@ -256,7 +256,7 @@ final class AreaConverter
             default => null,
         };
         if ($dryRun) {
-            $diff = $map === null ? null : ($area->diff ?? $this->reader->read($map, $kind, $area->area, $this->definitionOf($kind, $map)));
+            $diff = $map === null ? null : ($area->diff ?? $this->reader->read($map, $kind, $area->area, $this->definitionOf($kind, $map), $this->plan));
             $standard = $area->standard ?? $this->standardReader->read($area->area, $area->mode);
             return new AreaConvertResult(
                 $area->area,
@@ -278,7 +278,7 @@ final class AreaConverter
                 $rows = $this->fill($area->area, $area->mode, $area->area->ownFills($area->mode));
                 if ($map !== null) {
                     // Plán se čte znovu uvnitř transakce — rozhoduje stav v okamžiku zápisu.
-                    $diff = $this->reader->read($map, $kind, $area->area, $this->definitionOf($kind, $map));
+                    $diff = $this->reader->read($map, $kind, $area->area, $this->definitionOf($kind, $map), $this->plan);
                     $findings = $this->apply($map, $kind, $diff, $area->area);
                     if ($findings !== []) {
                         $failed = new AreaConvertResult($area->area, counts: $diff->counts(), findings: [...$findings, ...$this->planFindings($diff, $area->area)], locked: $area->locked);
@@ -288,7 +288,7 @@ final class AreaConverter
                     if ($diff->operations() > 0) {
                         // Dokument cíle mohl hodnotu při uložení přepsat (normalizace) —
                         // pak by se stejný rozdíl hlásil při každém běhu.
-                        $findings = [...$findings, ...$this->unsettled($this->reader->read($map, $kind, $area->area, $this->definitionOf($kind, $map)), (string) $area->area->table)];
+                        $findings = [...$findings, ...$this->unsettled($this->reader->read($map, $kind, $area->area, $this->definitionOf($kind, $map), $this->plan), (string) $area->area->table)];
                     }
                 }
                 // Plniče `ensure` až po zápisu podle mapy — účet, který přišel ze zdroje, se nedoplňuje.

@@ -39,6 +39,15 @@ use Shipard\Module\Imports\Core\Maps\MapStore;
  * odkazuje: `notFound`, `ambiguous`; jiná chyba reference = `notFound`
  * s textem resolveru.
  *
+ * **Volitelná oblast, která se nepřevádí** (D115, D159): odkaz do
+ * volitelné oblasti (`optional`) s výsledkem `notConverted` — oblast se
+ * nepřevádí, nebo položka „Nepřevádět“ — **není nález, ale prázdná
+ * hodnota** sloupce ({@see emptiesValue()}). Jedno pravidlo pro hodnoty
+ * map, závislé řádky i záznamy ({@see Records\RecordReferences}). Co prázdná
+ * hodnota znamená pro cíl, hlídá dokument cílové tabulky (řada s pevným
+ * druhem dokladu bez druhu neprojde). Výjimkou je sloupec stromu do vlastní
+ * mapy — nadřazené místo, které se nepřevádí, je dál nález (D123).
+ *
  * **Oblast se stromem** (D123): odkaz ve sloupci stromu do **vlastní** mapy,
  * který by byl `notCreated`, není nevyřešený, ale **čekající**
  * ({@see PendingReference}) — nadřazený záznam může vzniknout v tomtéž
@@ -115,6 +124,9 @@ final class ValueReferences
      * @param string|null $treeColumn sloupec stromu oblasti (D123)
      * @param string|null $ownMap id mapy oblasti (`map_id`) — jen odkaz
      *        sloupce stromu do ní smí čekat
+     * @param ConversionPlan|null $plan plán převodu — volitelnost
+     *        odkazovaných oblastí ({@see emptiesValue()}); `null` = každý
+     *        nevyřešený odkaz je nález
      * @return array{0: list<array<string, mixed>>, 1: array<string, array{values: list<UnresolvedReference>, children: array<string, array<string, list<UnresolvedReference>>>}>}
      *         položky a nevyřešené odkazy podle klíče položky (závislé
      *         řádky podle tabulky a klíče řádku)
@@ -128,6 +140,7 @@ final class ValueReferences
         bool $onlyApprovedCreates = true,
         ?string $treeColumn = null,
         ?string $ownMap = null,
+        ?ConversionPlan $plan = null,
     ): array {
         // 1. Sebrat odkazy: [položka, závislá tabulka, řádek, sloupec, odkaz].
         $found = [];
@@ -174,11 +187,14 @@ final class ValueReferences
                 ? $this->throughMap($column, $reference, $maps[(string) $reference->map])
                 : $this->byKey($column, $reference, $columns[$childTable ?? $table][$column] ?? null);
             $sourceKey = (string) $entries[$index]['source_key'];
-            if ($childTable === null
+            $ownTree = $childTable === null
                 && $treeColumn !== null && $column === $treeColumn
-                && $reference->isMap() && (string) $reference->map === $ownMap
-                && $outcome instanceof UnresolvedReference && $outcome->reason === UnresolvedReference::NOT_CREATED
-            ) {
+                && $reference->isMap() && (string) $reference->map === $ownMap;
+            if ($outcome instanceof UnresolvedReference && !$ownTree && $plan !== null && self::emptiesValue($outcome, $plan)) {
+                // Volitelná oblast, která se nepřevádí: prázdná hodnota, ne nález (D159).
+                $outcome = null;
+            }
+            if ($ownTree && $outcome instanceof UnresolvedReference && $outcome->reason === UnresolvedReference::NOT_CREATED) {
                 // Nadřazený záznam může vzniknout v tomtéž běhu — rozhodne plán převodu.
                 $key = (string) $reference->key;
                 $entries[$index]['create_values'][$column] = new PendingReference(
@@ -209,6 +225,21 @@ final class ValueReferences
             $unresolved[$sourceKey] = ['values' => $of['values'] ?? [], 'children' => $of['children'] ?? []];
         }
         return [$entries, $unresolved];
+    }
+
+    /**
+     * Je nevyřešený odkaz **prázdná hodnota** místo nálezu? Ano, když vede do
+     * volitelné oblasti plánu a jeho výsledek je `notConverted` — oblast se
+     * nepřevádí, nebo položka „Nepřevádět“ (D115, D159). Ostatní výsledky
+     * (`undecided`, `notCreated`, `missing`, …) zůstávají nálezem i u
+     * volitelné oblasti. Jediné místo pravidla pro oblasti s tabulkou
+     * i záznamy.
+     */
+    public static function emptiesValue(UnresolvedReference $reference, ConversionPlan $plan): bool
+    {
+        return $reference->reason === UnresolvedReference::NOT_CONVERTED
+            && $reference->area !== null
+            && $plan->area($reference->area)?->optional === true;
     }
 
     /**

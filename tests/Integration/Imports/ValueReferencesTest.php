@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Tests\Integration\Imports;
 
 use Shipard\Core\Config\ConfigRuntime;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\PlanChild;
 use Shipard\Module\Imports\Core\Areas\UnresolvedReference;
 use Shipard\Module\Imports\Core\Areas\ValueReferences;
@@ -247,6 +248,61 @@ class ValueReferencesTest extends ImportMapsTestCase
             [self::COLUMN, UnresolvedReference::NOT_CONVERTED, self::ACCOUNTS, self::ACC],
             [$open->column, $open->reason, $open->table, $open->area],
         );
+    }
+
+    /**
+     * Plán, ve kterém oblast Účty je (nebo není) volitelná.
+     */
+    private static function accountsPlan(bool $optional): ConversionPlan
+    {
+        return ConversionPlan::fromArray(['steps' => [[
+            'id' => 'chart',
+            'name' => 'Chart',
+            'areas' => [['id' => self::ACC, 'name' => 'Accounts', 'table' => self::ACCOUNTS, 'optional' => $optional]],
+        ]]]);
+    }
+
+    public function testNotConvertedEntryOfAnOptionalAreaIsAnEmptyValue(): void
+    {
+        $this->decide('799', ['state' => 'approved', 'action' => 'skip']);
+        $this->decide('501', ['state' => 'proposed', 'action' => 'create']);
+        $entry = $this->entry('P', $this->byMap('799'));
+        $entry['create_children'] = [self::BANK_ACCOUNTS => [
+            ['key' => 'P-1', 'values' => ['code' => 'P1', self::COLUMN => $this->byMap('799')]],
+            ['key' => 'P-2', 'values' => ['code' => 'P2', self::COLUMN => $this->byMap('501')]],
+        ]];
+        $resolve = fn (?ConversionPlan $plan): array => $this->service()->resolve(
+            [$entry],
+            self::COST_CENTERS,
+            [new PlanChild(self::BANK_ACCOUNTS, 'cost_center')],
+            $this->sourceId,
+            'testSystem',
+            plan: $plan,
+        );
+
+        // Volitelná oblast: „Nepřevádět“ je prázdná hodnota v položce i v závislém řádku.
+        [$resolved, $unresolved] = $resolve(self::accountsPlan(true));
+        $this->assertArrayHasKey(self::COLUMN, $resolved[0]['create_values']);
+        $this->assertNull($resolved[0]['create_values'][self::COLUMN]);
+        $this->assertNull($resolved[0]['create_children'][self::BANK_ACCOUNTS][0]['values'][self::COLUMN]);
+        // Nerozhodnutá položka zůstává nálezem i u volitelné oblasti.
+        $this->assertSame([], $unresolved['P']['values']);
+        $this->assertSame(['P-2'], array_keys($unresolved['P']['children'][self::BANK_ACCOUNTS]));
+        $this->assertSame(UnresolvedReference::UNDECIDED, $unresolved['P']['children'][self::BANK_ACCOUNTS]['P-2'][0]->reason);
+
+        // Povinná oblast i čtení bez plánu: nález.
+        foreach ([self::accountsPlan(false), null] as $plan) {
+            [, $unresolved] = $resolve($plan);
+            $this->assertSame(UnresolvedReference::NOT_CONVERTED, $unresolved['P']['values'][0]->reason ?? null);
+            $this->assertSame(['P-1', 'P-2'], array_keys($unresolved['P']['children'][self::BANK_ACCOUNTS]));
+        }
+
+        // Oblast, která se nepřevádí (politika `skip`): prázdná hodnota u každé položky.
+        $this->db->updateWhere(MapStore::MAPS, ['policy' => 'skip'], '[id] = %i', (int) $this->map(self::ACC)['id']);
+        [$resolved, $unresolved] = $resolve(self::accountsPlan(true));
+        $this->assertNull($resolved[0]['create_values'][self::COLUMN]);
+        $this->assertNull($resolved[0]['create_children'][self::BANK_ACCOUNTS][1]['values'][self::COLUMN]);
+        $this->assertSame([], $unresolved);
     }
 
     /** Hromadně: dva dotazy na odkazovanou mapu, ať odkazuje jedna položka nebo stovky. */

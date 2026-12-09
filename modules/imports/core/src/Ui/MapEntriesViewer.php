@@ -480,8 +480,9 @@ class MapEntriesViewer extends ImportsViewerBase
      * Odkazy v hodnotách položky (`create_values`, #185 D103): sloupec
      * a na co odkazuje — vyřešený odkaz popiskem cílového záznamu,
      * nevyřešený důvodem, „založit“ odkazované položky bez řádku klíčem
-     * s dovětkem „(založí se)“. Vyhodnocuje je táž služba jako plán převodu,
-     * tady bez ohledu na rozhodnutí položky.
+     * s dovětkem „(založí se)“, odkaz do volitelné oblasti, která se
+     * nepřevádí, dovětkem o prázdné hodnotě (D159). Vyhodnocuje je táž
+     * služba jako plán převodu, tady bez ohledu na rozhodnutí položky.
      *
      * @param array<string, mixed> $record
      * @return list<array{0: string, 1: string}> název sloupce a cíl
@@ -508,6 +509,7 @@ class MapEntriesViewer extends ImportsViewerBase
             (int) $record['source_id'],
             (string) $record['source_kind'],
             onlyApprovedCreates: false,
+            plan: $this->plan(),
         );
         $open = [];
         foreach ($unresolved[$sourceKey]['values'] ?? [] as $reference) {
@@ -523,6 +525,9 @@ class MapEntriesViewer extends ImportsViewerBase
                 $target = $problem->reason === UnresolvedReference::NOT_CREATED
                     ? $this->text('target.willBeCreated', '{target} (will be created)', ['target' => (string) $reference->key])
                     : ConvertTelling::unresolvedReason($this->config, $problem, $this->plan(), $this->tables);
+            } elseif (($resolved[0]['create_values'][$column] ?? null) === null) {
+                // Volitelná oblast, která se nepřevádí — hodnota zůstane prázdná (D159).
+                $target = $this->text('target.emptyNotConverted', '{target} — not converted, the value stays empty', ['target' => $reference->isMap() ? (string) $reference->key : $reference->describe()]);
             } else {
                 $id = (int) ($resolved[0]['create_values'][$column] ?? 0);
                 $key = $service->keyOf($tables[$column] ?? '', $id);

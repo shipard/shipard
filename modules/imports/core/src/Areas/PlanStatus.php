@@ -92,7 +92,7 @@ final readonly class PlanStatus
                 // záznamy navíc k výchozím datům (D91). S daty z jiného způsobu se
                 // nepočítá — oblast převést nejde.
                 $diff = $map !== null && ($mode === AreaMode::Source || ($mode === AreaMode::Standard && $lineage === 0))
-                    ? $reader->read($map, $kind, $area, $connectors->map($kind, (string) $map['map_id']))
+                    ? $reader->read($map, $kind, $area, $connectors->map($kind, (string) $map['map_id']), $plan)
                     : null;
                 $extra = $standard?->read($area, $mode);
                 // Oblast, kde se z mapy nezakládá: položky mapy bez platného rozhodnutí (D86).

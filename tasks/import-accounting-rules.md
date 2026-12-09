@@ -1,6 +1,6 @@
 # Task: Převod — oblast Druhy dokladů a pravidla účtování jako závislé záznamy druhů (#185 D156–D161, #197 etapa 3)
 
-**Stav:** částečně — #185 D156–D161 (#197 D11, etapa 3); krok 1 (U1, závislá tabulka s moduly) hotový 2026-12-09, zbývají kroky 2–4
+**Stav:** částečně — #185 D156–D161 (#197 D11, etapa 3); kroky 1–2 (U1 závislá tabulka s moduly, U5 odkaz do volitelné nepřevedené oblasti) hotové 2026-12-09, zbývají kroky 3–4
 
 **Issue:** #185 (D67, D79, D86, D91, D102–D104, D113–D115, D125, D142, D156–D161; komentář „Účetní skupiny a druhy dokladů — rozhodnutí D156–D161“), #197 (D1–D11, U9–U16 — pravidla účtování, druh dokladu)
 
@@ -259,8 +259,11 @@ přibude oblast `docKinds` → převést ji jde bez odemykání ostatních.
 - [ ] oblast `docKinds` v Přípravě dokladů před řadami, volitelná,
       s náhledem; `LineageDetailExtension` nad druhy dokladů a pravidly (U2, U3)
 - [ ] `numberSeries` a `documents` odkazují na `docKinds` (U4)
-- [ ] odkaz do volitelné nepřevedené oblasti je prázdná hodnota i v oblasti
-      s tabulkou, jedno pravidlo se záznamy (U5)
+- [x] odkaz do volitelné nepřevedené oblasti je prázdná hodnota i v oblasti
+      s tabulkou, jedno pravidlo se záznamy (U5) —
+      `ValueReferences::emptiesValue()`; výjimka je sloupec stromu do vlastní
+      mapy (místo s nadřazeným „Nepřevádět“ je dál nález, D123), detail
+      položky mapy říká „nepřevádí se, hodnota zůstane prázdná“
 - [ ] hotové kroky: novou oblast jde převést bez odemykání (U6)
 - [ ] testy podle kapitoly Testy, `php -l`, cílené PHPUnit, celá sada
 - [ ] dokumentace podle U7, stav tasku, `tasks/README.md`

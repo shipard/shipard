@@ -59,9 +59,12 @@ final class AreaDiffReader
      *        kvůli vstupům založení (D127): hodnoty, které k „založit“
      *        doplnil člověk, se přidají k hodnotám konektoru a chybějící
      *        povinný vstup položku označí ({@see PendingEntries::INPUT_MISSING})
+     * @param ConversionPlan|null $plan plán převodu — odkaz do volitelné
+     *        oblasti, která se nepřevádí, je prázdná hodnota, ne nález
+     *        ({@see ValueReferences::emptiesValue()}, D159)
      * @throws \LogicException cílová nebo závislá tabulka není aktivní, nemá klíč nebo původ
      */
-    public function read(array $map, string $sourceKind, ?PlanArea $area = null, ?MapDefinition $mapDefinition = null): AreaDiff
+    public function read(array $map, string $sourceKind, ?PlanArea $area = null, ?MapDefinition $mapDefinition = null, ?ConversionPlan $plan = null): AreaDiff
     {
         $withInputs = $mapDefinition !== null && $mapDefinition->createInputs !== [];
         $children = $area?->children ?? [];
@@ -149,7 +152,8 @@ final class AreaDiffReader
             }
         }
 
-        // Odkazy v hodnotách → id záznamů cíle; co vyřešit nejde, je nález (D102, D103).
+        // Odkazy v hodnotách → id záznamů cíle; co vyřešit nejde, je nález (D102, D103),
+        // kromě odkazu do volitelné oblasti, která se nepřevádí — prázdná hodnota (D159).
         // U oblasti se stromem smí odkaz sloupce stromu do vlastní mapy čekat (D123).
         $treeColumn = $area?->treeColumn;
         [$entries, $unresolved] = (new ValueReferences($this->db, $this->tables, $this->archivedStates(...), $this->trashStates(...)))
@@ -161,6 +165,7 @@ final class AreaDiffReader
                 $sourceKind,
                 treeColumn: $treeColumn,
                 ownMap: $treeColumn === null ? null : (string) ($map['map_id'] ?? ''),
+                plan: $plan,
             );
         if ($treeColumn !== null) {
             // Pořadí zápisu potřebuje uložený nadřazený řádek i tam, kde ho konektor nedává.
