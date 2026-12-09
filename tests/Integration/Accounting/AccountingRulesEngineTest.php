@@ -294,5 +294,16 @@ class AccountingRulesEngineTest extends IntegrationTestCase
         $groups = array_column($ruleDetail['tabs'][0]['content']['groups'], 'items', 'title');
         $this->assertSame([['label' => 'Druh položky', 'value' => $item['kind_name']]], $groups['Podmínky']);
         $this->assertSame([['label' => 'Řádky deníku', 'value' => '1'], ['label' => 'Doklady', 'value' => '1']], $groups['Použití']);
+
+        // Záložka Účtování na kartě druhu položky (#197 U20): věta pravidla
+        // bez platnosti, platnost zvlášť a Přidat pravidlo s druhem.
+        $kindDetail = $viewer->detail('economy.items.kinds', (int) $item['item_kind'], $admin, $registry, $this->tables, $this->db, $config, 'cs', $documents, $this->dsConfig)->getPayload()['data']['detail'];
+        $tab = array_values(array_filter($kindDetail['tabs'], static fn (array $t): bool => $t['id'] === 'economy.accounting.accounting'))[0] ?? null;
+        $this->assertNotNull($tab, (string) json_encode(array_column($kindDetail['tabs'], 'id')));
+        $this->assertSame('Účtování', $tab['label']);
+        $tabJson = (string) json_encode($tab, JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('Místo 602 → ' . self::TEMP_ACCOUNT . ' IT pravidla účtování, když druh položky = ' . $item['kind_name'] . '"', $tabJson);
+        $this->assertStringContainsString('platí od 01.01.2026', $tabJson);
+        $this->assertStringContainsString('"preset":{"item_kind":' . (int) $item['item_kind'] . '}', $tabJson);
     }
 }

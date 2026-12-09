@@ -156,4 +156,31 @@ class AccountingRulesTest extends TestCase
         $this->expectException(\LogicException::class);
         AccountingRules::effective($rules, 'npo');
     }
+
+    /** Syntetika saldokonta typu dokladu (#197 U20) — první krok `head` s osobou pro saldokonto. */
+    public function testBalanceSyntheticForDocType(): void
+    {
+        $rules = [
+            'accounts'  => [
+                ['cat' => 'receivables', 'accountMask' => ['311000', '311']],
+                ['cat' => 'payables', 'accountMask' => '321'],
+                ['cat' => 'short', 'accountMask' => '31'],
+            ],
+            'documents' => [
+                ['docType' => 'invno', 'accounting' => [
+                    ['cat' => 'revenue', 'src' => 'rows'],
+                    ['cat' => 'payables', 'src' => 'head'],
+                    ['cat' => 'receivables', 'partnerSrc' => 'balance', 'src' => 'head'],
+                    ['cat' => 'payables', 'partnerSrc' => 'balance', 'src' => 'head'],
+                ]],
+                ['docType' => 'cash', 'accounting' => [['accountSrc' => 'cashDesk', 'partnerSrc' => 'balance', 'src' => 'head']]],
+                ['docType' => 'odd', 'accounting' => [['cat' => 'short', 'partnerSrc' => 'balance', 'src' => 'head']]],
+            ],
+        ];
+        $this->assertSame('311', AccountingRules::balanceSyntheticFor($rules, 'invno'));
+        $this->assertNull(AccountingRules::balanceSyntheticFor($rules, 'cash'));
+        $this->assertNull(AccountingRules::balanceSyntheticFor($rules, 'odd'));
+        $this->assertNull(AccountingRules::balanceSyntheticFor($rules, 'missing'));
+        $this->assertNull(AccountingRules::balanceSyntheticFor(null, 'invno'));
+    }
 }

@@ -15,6 +15,14 @@
         "Shipard\\Module\\Economy\\Accounting\\Command\\DocReaccountCommand"
     ],
 
+    // Záložka Účtování na kartě položky, druhu položky a druhu dokladu
+    // (#197 D8, U20) — pravidla účtování záznamu a Přidat pravidlo.
+    "detailExtensions": [
+        {"table": "economy_items", "class": "Shipard\\Module\\Economy\\Accounting\\AccountingDetailExtension"},
+        {"table": "economy_items_kinds", "class": "Shipard\\Module\\Economy\\Accounting\\AccountingDetailExtension"},
+        {"table": "docs_core_kinds", "class": "Shipard\\Module\\Economy\\Accounting\\AccountingDetailExtension"}
+    ],
+
     "tables": [
         "economy_accounting_accounts",
         "economy_accounting_journal",

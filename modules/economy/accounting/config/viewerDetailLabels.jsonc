@@ -74,6 +74,17 @@
         "ruleNoAccount": { "name": "(no account)", "name:cs": "(bez účtu)", "name:en": "(no account)" },
         "ruleValidFromTo": { "name": "valid {from} – {to}", "name:cs": "platí {from} – {to}", "name:en": "valid {from} – {to}" },
         "ruleValidFrom": { "name": "valid from {from}", "name:cs": "platí od {from}", "name:en": "valid from {from}" },
-        "ruleValidTo": { "name": "valid until {to}", "name:cs": "platí do {to}", "name:en": "valid until {to}" }
+        "ruleValidTo": { "name": "valid until {to}", "name:cs": "platí do {to}", "name:en": "valid until {to}" },
+
+        // Záložka Účtování na kartě položky, druhu položky a druhu dokladu
+        // (#197 D8, U20) — AccountingDetailExtension.
+        "rulesTab": { "name": "Accounting", "name:cs": "Účtování", "name:en": "Accounting" },
+        "rulesColumnRule": { "name": "Rule", "name:cs": "Pravidlo", "name:en": "Rule" },
+        "rulesColumnState": { "name": "State", "name:cs": "Stav", "name:en": "State" },
+        "rulesEmpty": { "name": "No accounting rule applies to this record.", "name:cs": "Žádné pravidlo účtování se tohoto záznamu netýká.", "name:en": "No accounting rule applies to this record." },
+        "rulesItemKindHeading": { "name": "Rules of item kind {kind}", "name:cs": "Pravidla druhu položky {kind}", "name:en": "Rules of item kind {kind}" },
+        "rulesItemKindEmpty": { "name": "The item kind has no accounting rule.", "name:cs": "Druh položky nemá žádné pravidlo účtování.", "name:en": "The item kind has no accounting rule." },
+        "rulesAccountingItem": { "name": "An accounting item is posted to the item's account — accounting rules do not apply to it.", "name:cs": "Účetní položka se účtuje na účet položky — pravidla účtování se jí netýkají.", "name:en": "An accounting item is posted to the item's account — accounting rules do not apply to it." },
+        "rulesAdd": { "name": "Add rule", "name:cs": "Přidat pravidlo", "name:en": "Add rule" }
     }
 }

@@ -134,6 +134,35 @@ final class AccountingRules
     }
 
     /**
+     * Syntetika saldokonta typu dokladu (#197 U20) — první krok dokladu
+     * `src: head` s osobou pro saldokonto (`partnerSrc: balance`) a
+     * kategorií, první maska kategorie, první tři znaky (faktura vydaná
+     * 311, přijatá 321). Bez takového kroku null.
+     *
+     * @param array<string, mixed>|null $rules efektivní předpis
+     */
+    public static function balanceSyntheticFor(?array $rules, string $docType): ?string
+    {
+        foreach ($rules['documents'] ?? [] as $document) {
+            if (!is_array($document) || ($document['docType'] ?? null) !== $docType) {
+                continue;
+            }
+            foreach ($document['accounting'] ?? [] as $step) {
+                if (is_array($step)
+                    && ($step['src'] ?? null) === 'head'
+                    && ($step['partnerSrc'] ?? null) === 'balance'
+                    && is_string($step['cat'] ?? null)
+                ) {
+                    $mask = self::firstMaskForCategory($rules, $step['cat']);
+                    return strlen($mask) >= 3 ? substr($mask, 0, 3) : null;
+                }
+            }
+            return null;
+        }
+        return null;
+    }
+
+    /**
      * První maska v sekci `accounts` předpisu se shodnou kategorií. `query`
      * záznamu se tu nehodnotí (není řádek, nad kterým by se vyhodnotila);
      * řetěz masek (pole) dá první z nich. Chybějící kategorie → ''.
