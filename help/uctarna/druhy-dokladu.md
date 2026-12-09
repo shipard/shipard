@@ -88,7 +88,10 @@ platí jen pro doklady, které teprve vzniknou.
 
 **Druh sám zaúčtování nemění.** Doklad s druhem se účtuje stejně jako bez
 něj, dokud pro druh nezaložíš **pravidlo účtování** — třeba zálohy na
-energie na 315 místo 311. Viz [Pravidla účtování](pravidla-uctovani.md).
+energie na 315 místo 311. Pravidla druhu vidíš na kartě druhu na záložce
+**Účtování**; tlačítko **Přidat pravidlo** tam otevře pravidlo s vyplněným
+druhem i syntetickým účtem pohledávky nebo závazku. Viz [Pravidla
+účtování](pravidla-uctovani.md).
 
 ## Souvisí
 

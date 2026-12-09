@@ -1587,6 +1587,37 @@ s výčtem důvodů; `--force` zámek vědomě obejde a zapíše `warn` do
 derivát dokladu — force slouží k opravě rozvrhu nebo předpisu nad uzavřeným
 obdobím, obsah dokladu se nemění. Viz [accounting.md](accounting.md) §7.6.
 
+#### `accounting-reaccount [--from=YYYY-MM-DD] [--to=YYYY-MM-DD] [--synthetic=NNN | --rule=<id>] [--doc-type=<typ>]… [--series=<id>]… [--dry-run] [-v]`
+
+Modul: `economy.accounting`
+
+```bash
+cd /opt/shipard/data-sources/<id>
+shpd-ds accounting-reaccount --synthetic=602 --dry-run -v   # kandidáti a zamčené doklady
+shpd-ds accounting-reaccount --synthetic=602 --from=2026-01-01
+shpd-ds accounting-reaccount --rule=12                      # syntetika a platnost pravidla
+shpd-ds accounting-reaccount --doc-type=invni --series=4 --to=2026-06-30
+```
+
+Hromadné přeúčtování dokladů V pořádku (#197 U23). Aspoň jeden filtr je
+povinný; `--rule` a `--synthetic` spolu ne. `--rule` = syntetika pravidla
+a průnik jeho platnosti s `--from` / `--to`, v jakémkoli stavu pravidla.
+Se syntetikou se vyberou doklady, jejichž deník má řádek na účtu
+syntetiky, s pravidlem té syntetiky nebo na cílovém účtu jejího pravidla —
+i doklad, který z pravidla po jeho změně odchází. Zamčený doklad se
+přeskočí (bez `--force` — vědomé obejití jen u `doc-reaccount`), výjimka
+u jednoho dokladu se zaloguje a běh pokračuje.
+
+Na zdroj dat běží nejvýš jeden běh (pojmenovaný zámek databáze); druhý
+skončí chybou „Přeúčtování už běží“. Výstup: počet kandidátů,
+přeúčtovaných (z toho s chybou zaúčtování), přeskočených zamčených
+a selhaných; `-v` vypíše čísla dokladů; `--dry-run` jen kandidáty
+a zamčené, nic nezmění a zámek nebere. S `--rule` (bez `--dry-run`)
+zapíše začátek, konec a výsledek na pravidlo — tak ho spouští akce
+**Přeúčtovat doklady** na pozadí. Exit 0 = žádný doklad neselhal;
+1 = chyba vstupu, obsazený zámek nebo selhaný doklad (chyba zaúčtování
+je výsledek, ne selhání). Viz [accounting.md](accounting.md) § 5a.
+
 #### `assets-import-verify [--asset=<číslo>] [--json]`
 
 Modul: `economy.assets`

@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 557 tasků: **naplánováno** 5 · **částečně** 33 · **zrušeno** 1 · **hotovo** 518.
+Celkem 557 tasků: **naplánováno** 4 · **částečně** 33 · **zrušeno** 1 · **hotovo** 519.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -25,7 +25,6 @@ nevypisují — níže je jen to, co není dokončené.
 
 | Task | Stav | Poznámka |
 |------|------|----------|
-| `accounting-rules-surroundings.md` | naplánováno | #197 etapa 2b (D5, D8, D9, U17, U18, U20–U24) |
 | `ai-profile-sync-in-ds-upgrade.md` | naplánováno | sync není v `DsUpgradeCommand` |
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |

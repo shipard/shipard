@@ -971,14 +971,16 @@ podle `is_error`.
 
 ---
 
-## 5a. Pravidla účtování (#197 etapa 2a)
+## 5a. Pravidla účtování (#197 etapa 2a, 2b)
 
 Pravidla účtování dovolí uživateli zvolit **analytiku**, na kterou se
 účtuje, podle obsahu dokladu — bez zásahu do předpisu. Předpis dál určuje
 syntetiku (kategorie a maska, § 4–5); pravidlo říká „místo syntetiky 602
 → analytika 602006, když druh položky = Ubytování“. Pravidla nahrazují
 účetní skupiny starého Shipardu (`e10doc.debs.groups`, § 10).
-Zadání: `tasks/accounting-rules-core.md` (D1–D9, U9–U16).
+Zadání: `tasks/accounting-rules-core.md` (D1–D9, U9–U16), okolí pravidel
+— záložka Účtování na kartách, upozornění a hromadné přeúčtování —
+`tasks/accounting-rules-surroundings.md` (D5, D8, D9, U17, U20–U24).
 
 ### Tabulka `economy_accounting_rules`
 
@@ -987,11 +989,13 @@ Jedna tabulka na zdroj dat (D1), popis
 syntetika `synthetic` (účet úrovně 3, klíč) | sloupce podmínek (prázdný
 = libovolná hodnota) | cílová analytika `account` | platnost
 `valid_from` – `valid_to` | poznámka | původ záznamu (`source_kind` /
-`source_ref`, pro převod — etapa 3). Stavy `core.system.docStatesArchive`;
+`source_ref`, pro převod — etapa 3) | poslední přeúčtování
+(`reaccount_*`, níže). Stavy `core.system.docStatesArchive`;
 **platí pravidla v Konceptu, V pořádku a V opravě** (10, 40, 80),
 archivovaná a smazaná ne (U9).
 
-Validace (`AccountingRuleDocument`): syntetika existuje v rozvrhu jako
+Validace (`AccountingRuleDocument`; kontroly odkazů sdílí s upozorněním
+Neplatné pravidlo třída `RuleReferenceCheck`): syntetika existuje v rozvrhu jako
 účet úrovně 3 (`synthetic_not_found`); cíl je analytika (úroveň 4) v živém
 stavu se stejným druhem účtu (`account_kind`) jako syntetika
 (`account_kind_mismatch`, D9); hodnoty podmínek existují (tabulka,
@@ -1010,7 +1014,7 @@ pravidlo, `docState` se mění a syntetika, účet, sloupce podmínek
 prázdných hodnot shodují s uloženými — rozhoduje se podle hodnot, ne
 podle tvaru payloadu (přechod přes dokument předá celý uložený záznam).
 Živé pravidlo s archivovaným cílem dál účtuje na archivní účet;
-upozornění na ně je #197 U18.
+hlásí ho upozornění Neplatné pravidlo (níže).
 
 ### Podmínky a jejich deklarace
 
@@ -1078,8 +1082,9 @@ beze změny.
 Řádek deníku nese pravidlo, které určilo jeho účet, ve sloupci
 `account_rule` (§ 6); při sloučení řádků s různým pravidlem
 (`groupLines()`) zůstane prázdný. Změna pravidla se do deníku propíše až
-**přeúčtováním** dokladu (akce Přeúčtovat, `doc-reaccount`); hromadné
-přeúčtování po změně pravidla je etapa 2b (U17).
+**přeúčtováním** dokladu — jednoho (akce Přeúčtovat, `doc-reaccount`),
+nebo hromadně (akce Přeúčtovat doklady na pravidle, `accounting-reaccount`,
+níže). Automaticky po uložení pravidla se nepřeúčtovává nic (U17).
 
 ### Věta pravidla — `Core\Accounting\RuleDescription`
 
@@ -1101,19 +1106,85 @@ deníku a zpráva `rule_account_invalid`.
   syntetiky — Pohledávky a závazky (3xx), Náklady a výnosy (5xx, 6xx),
   Ostatní; filtry syntetiky a cílového účtu (jen hodnoty, které pravidla
   mají). Detail: titulek = věta, skupiny Pravidlo, Podmínky a Použití
-  (počet řádků deníku a dokladů s tímto pravidlem, U15).
+  (počet řádků deníku a dokladů s tímto pravidlem, U15) a Poslední
+  přeúčtování (níže).
 - **Formulář** `AccountingRuleForm`: věta pravidla nahoře (obnoví se po
   každé změně pole), syntetika (výběr z účtů úrovně 3), cílová analytika
   (`AccountsLookup`), pole podmínek **podle deklarací** — lookup
   u podmínky s `lookup: true` (položka, osoba), jinak select nad tabulkou
   (mimo koš) nebo cfgItemem —, platnost a poznámka. Nový záznam smí dostat
   výchozí hodnoty z odkazu (`defaults[synthetic]=602&defaults[item_kind]=5`)
-  — využijí je karty položky a druhů v etapě 2b.
+  nebo z akce `open_form` s `preset` — tak ho otevírá záložka Účtování.
 
-Mimo tuto etapu (2b a dál): sekce Účtování na kartách položky, druhu
-položky a druhu dokladu, upozornění na chybějící výchozí pravidlo
-a na cíl mimo saldokonto (U18), hromadné přeúčtování (U17), datové sady,
-výměnný formát a převod pravidel (etapa 3).
+### Záložka Účtování na kartách (#197 D8, U20)
+
+`AccountingDetailExtension` (`detailExtensions` pro `economy_items`,
+`economy_items_kinds` a `docs_core_kinds`) přidá do detailu karty tab
+`economy.accounting.accounting` „Účtování“: tabulka pravidel, jejichž
+podmínka ukazuje na záznam (sloupec `item`, `item_kind`, `doc_kind`) —
+věta pravidla bez platnosti (odkaz `open_form edit` na pravidlo),
+platnost a stav; živá pravidla i archivovaná (tlumeně), koš ne; řazení
+podle syntetiky a věty. Karta položky pod mezititulkem ukáže i pravidla
+jejího druhu. Pod tabulkou je blok `actions` (sdílený typ obsahu,
+`docs/frontend.md`) s tlačítkem **Přidat pravidlo** — `open_form create`
+s `preset` podmínky; u druhu dokladu i se syntetikou saldokonta typu
+dokladu podle předpisu (`AccountingRules::balanceSyntheticFor()`: první
+krok `src: head` s `partnerSrc: balance`, např. 311 u faktury vydané).
+**Účetní položka** (`item_type` 2) se účtuje na svůj účet, záložka u ní
+ukáže jen nápovědu. Texty z katalogu `economy.accounting.viewerDetailLabels`.
+
+### Upozornění na pravidla (#197 D5, D9, U22)
+
+| id | úroveň | na co | kdy |
+|---|---|---|---|
+| `economy.accounting.rules_default_missing` | info | syntetika (`findingKey` = číslo) | syntetika z předpisu (`AccountingRules::ruleSynthetics()` — kroky `rows` / `head` s kategorií bez `accountSrc`, první maska) má v rozvrhu víc aktivních analytik platných k dnešku a žádné živé pravidlo bez podmínek platné k dnešku; text řekne, na který účet se dnes účtuje (`AccountMaskResolver`). Akce Přidat výchozí pravidlo |
+| `economy.accounting.rules_invalid` | warning | pravidlo | živé pravidlo, u kterého `RuleReferenceCheck::problems()` něco najde (syntetika, cíl, druh účtu, hodnota podmínky), nebo jeho cíl k dnešku přestal platit, zatímco pravidlo platí dál (`targetExpired()`). Akce Otevřít pravidlo |
+| `economy.accbal.rules_outside_balance` | warning | pravidlo | syntetiku pravidla sleduje živé saldokonto (prefix účtu saldokonta platného k dnešku), ale cílový účet pod žádný prefix nepatří — doklady by z saldokonta zmizely (D9). Check je v `economy.accbal`, které na účetnictví závisí |
+
+### Hromadné přeúčtování (#197 U17, U23, U24)
+
+Jádro je v `modules/economy/accounting/src/Reaccount/`:
+
+- `Reaccounting` — zámky dokladu (`DocumentLockRegistry`) a `AccountingEngine`
+  s contributory a událostmi deníku na jednom místě; používá ho
+  `doc-reaccount` i `accounting-reaccount`.
+- `ReaccountFilter` — období účetního data, syntetika, pravidlo, typy
+  dokladů, číselné řady; aspoň jeden filtr povinný. Pravidlo = jeho
+  syntetika a průnik jeho platnosti s obdobím, v jakémkoli stavu pravidla.
+- `ReaccountCandidates` — doklady V pořádku podle filtru; se syntetikou
+  jen ty, jejichž deník má řádek na účtu syntetiky, s pravidlem té
+  syntetiky, nebo na cílovém účtu pravidla té syntetiky (pravidla
+  v jakémkoli stavu — výběr zachytí i doklad, který z pravidla odchází,
+  315 → 311).
+- `ReaccountRun` — zamčený doklad přeskočí, výjimka u jednoho dokladu se
+  zaloguje a běh pokračuje; výsledek `ReaccountResult` (kandidáti,
+  přeúčtované, z toho s chybou zaúčtování, přeskočené zamčené, selhané).
+- `ReaccountLock` — **jeden běh na zdroj dat**: pojmenovaný zámek
+  `GET_LOCK(CONCAT(DATABASE(), '.accounting-reaccount'), 0)`, obsazený =
+  `ReaccountBusy`; `isRunning()` (`IS_FREE_LOCK`) čte detail pravidla
+  a dostupnost akce.
+
+Příkaz `shpd-ds accounting-reaccount` (`docs/cli.md`). Akce **Přeúčtovat
+doklady** (`recordActions`, `economy.accounting.reaccount`,
+`Actions\ReaccountRuleAction`) je na pravidle ve všech stavech, ne když
+přeúčtování běží; potvrzení řekne počet dokladů, syntetiku a období,
+bez kandidátů že není co přeúčtovat. Provedení zapíše začátek na pravidlo
+a spustí `accounting-reaccount --rule=<id>` na pozadí
+(`Reaccount\ReaccountSpawner`, výpis do `accounting-reaccount.log` vedle
+logu aplikace); proces, který nevznikl, je varování a výsledek
+„nespuštěno“.
+
+Poslední běh pravidla nesou sloupce `reaccount_started_at`,
+`reaccount_finished_at` a `reaccount_result` (počty, nebo
+`{error: notStarted | busy | failed}`). Zapisuje je jen
+`Reaccount\RuleReaccountLog` přímým UPDATE — nejsou ve formuláři,
+kontrole duplicity ani U19. Detail pravidla je ukazuje ve skupině
+Poslední přeúčtování: běží (začátek bez konce a zámek obsazený),
+nedokončeno (začátek bez konce a zámek volný), nespuštěno / odmítnuto /
+selhalo, nebo dokončeno s počty (`RuleReaccountLog::state()`).
+
+Mimo etapu 2b: datové sady, výměnný formát a převod pravidel (etapa 3),
+pravidla pro MD / DAL zvlášť a zaúčtování DPH.
 
 ---
 
@@ -1542,7 +1613,9 @@ zaúčtovaný doklad), bez confirm (operace je idempotentní). Frontend
 `POST /_accounting/reaccount` `{docId}` a refreshne detail i seznam;
 endpoint vrací success i při výsledku „zaúčtováno s chybami" — refresh
 rovnou ukáže banner. Chybové odpovědi jdou přes `translateError`
-(klíč `error.INVALID_DOC_STATE`).
+(klíč `error.INVALID_DOC_STATE`). Hromadné přeúčtování podle období,
+syntetiky, pravidla, typu a řady je `shpd-ds accounting-reaccount`
+a akce Přeúčtovat doklady na pravidle (§ 5a).
 
 ### Viewer deníku — `economy.accounting.journal`
 

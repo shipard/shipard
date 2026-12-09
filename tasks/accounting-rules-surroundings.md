@@ -1,6 +1,6 @@
 # Task: Pravidla účtování — záložka Účtování na kartách, upozornění a hromadné přeúčtování (#197 etapa 2b)
 
-**Stav:** naplánováno — #197 etapa 2b (D5, D8, D9, U17, U18, U20–U24)
+**Stav:** hotovo — #197 etapa 2b (2026-12-09): sdílený typ obsahu `actions`, záložka Účtování na kartě položky, druhu položky a druhu dokladu, tři upozornění na pravidla, `accounting-reaccount` a akce Přeúčtovat doklady na pravidle s výsledkem v detailu, dokumentace a nápověda
 
 **Issue:** #197 (D5, D8, D9, U17–U24)
 
@@ -249,19 +249,19 @@ Commit: `docs(accounting): záložka Účtování, upozornění a hromadné pře
 
 ## Hotovo když
 
-- [ ] blok `actions` je ve sdílených typech, v detailu a na stránce modulu
+- [x] blok `actions` je ve sdílených typech, v detailu a na stránce modulu
       vykreslí tlačítka, bez hostitele nic; kontraktní testy prochází
-- [ ] karta položky, druhu položky a druhu dokladu má záložku Účtování
+- [x] karta položky, druhu položky a druhu dokladu má záložku Účtování
       s pravidly a tlačítkem Přidat pravidlo s předvyplněnou podmínkou
       (u druhu dokladu i se syntetikou); účetní položka ukáže nápovědu
-- [ ] tři upozornění hlásí podle U22 a mají akce
-- [ ] `accounting-reaccount` vybírá kandidáty podle filtrů, přeskočí
+- [x] tři upozornění hlásí podle U22 a mají akce
+- [x] `accounting-reaccount` vybírá kandidáty podle filtrů, přeskočí
       zamčené, běží jednou na zdroj dat, `--dry-run` nic nemění
-- [ ] akce Přeúčtovat doklady spustí běh na pozadí a výsledek je
+- [x] akce Přeúčtovat doklady spustí běh na pozadí a výsledek je
       v detailu pravidla
-- [ ] testy podle kroků 1–4, úzké filtry, celá sada na konci;
+- [x] testy podle kroků 1–4, úzké filtry, celá sada na konci;
       `npm run build` a frontendové kontroly
-- [ ] dokumentace a nápověda podle kroku 5, `Stav:` a index
+- [x] dokumentace a nápověda podle kroku 5, `Stav:` a index
 
 ## Ověření (zdroj dat `free`)
 

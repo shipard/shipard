@@ -1,7 +1,7 @@
 ---
 title: Pravidla účtování
-summary: Jak určit, na kterou analytiku se účtuje podle druhu položky, druhu dokladu, osoby, pohybu nebo měny, jak se pravidla přebíjejí a kdy se změna projeví v deníku.
-keywords: [pravidla účtování, pravidlo účtování, analytika, analytický účet, výchozí analytika, výchozí účet, účet podle druhu položky, účet podle druhu dokladu, účet podle osoby, účet podle měny, účet podle pohybu, tržby z ubytování, zálohy 315, zálohy 325, 602, 311, 321, syntetický účet, účetní skupiny, jiný účet, na jaký účet se účtuje, změnit účet zaúčtování, platnost pravidla, přednost pravidel, Pravidlo účtování v zaúčtování, účet z pravidla neplatí]
+summary: Jak určit, na kterou analytiku se účtuje podle druhu položky, druhu dokladu, osoby, pohybu nebo měny, jak se pravidla přebíjejí, kde je vidíš na kartě položky a druhu, na co tě Shipard upozorní a jak po změně pravidla přeúčtuješ doklady najednou.
+keywords: [pravidla účtování, pravidlo účtování, analytika, analytický účet, výchozí analytika, výchozí účet, účet podle druhu položky, účet podle druhu dokladu, účet podle osoby, účet podle měny, účet podle pohybu, tržby z ubytování, zálohy 315, zálohy 325, 602, 311, 321, syntetický účet, účetní skupiny, jiný účet, na jaký účet se účtuje, změnit účet zaúčtování, platnost pravidla, přednost pravidel, Pravidlo účtování v zaúčtování, účet z pravidla neplatí, záložka Účtování, přidat pravidlo z karty, Přeúčtovat doklady, hromadné přeúčtování, přeúčtovat po změně pravidla, Poslední přeúčtování, nemá výchozí pravidlo, neplatné pravidlo, pravidlo mimo saldokonto]
 related: [uctarna/druhy-dokladu.md, uctarna/kdyz-se-doklad-nezauctuje.md, uctarna/tisk-kontace.md, co-dnes-nejde.md, slovnicek.md]
 ---
 
@@ -51,6 +51,68 @@ Na dokladu najdeš na záložce **Zaúčtování** sloupec **Pravidlo
 účtování**: u každého zápisu, jehož účet určilo pravidlo, je jeho věta.
 Stejně tak v detailu řádku **Účetního deníku**.
 
+## Pravidla na kartě položky a druhu
+
+Karta **položky**, **druhu položky** a **druhu dokladu** má záložku
+**Účtování**. Vidíš na ní pravidla, která se záznamu týkají — větu
+pravidla, platnost a stav; archivovaná pravidla jsou tlumeně. Kliknutím
+na větu pravidlo otevřeš. Na kartě položky jsou pod mezititulkem i
+pravidla jejího druhu.
+
+Tlačítko **Přidat pravidlo** otevře nové pravidlo s vyplněnou podmínkou —
+položkou, druhem položky nebo druhem dokladu. U druhu dokladu je
+vyplněný i syntetický účet pohledávky nebo závazku (u faktury vydané
+311, u přijaté 321). Zbývá doplnit **Účet**. Po uložení je pravidlo
+hned na záložce.
+
+Položka s typem **Účetní položka** se účtuje na účet, který má na kartě;
+záložka u ní místo pravidel jen tohle připomene.
+
+## Přeúčtování po změně pravidla
+
+Změna pravidla už zaúčtované doklady sama nezmění. Když chceš, aby se
+podle nového nebo upraveného pravidla přepočítaly:
+
+1. Otevři pravidlo v **Nastavení → Účetnictví → Pravidla účtování**.
+2. Dej **Přeúčtovat doklady**. Shipard napíše, kolik dokladů **V pořádku**
+   se syntetickým účtem pravidla a v jeho platnosti přeúčtuje.
+3. Potvrď. Přeúčtování běží na pozadí — můžeš pracovat dál.
+4. Výsledek uvidíš v detailu pravidla ve skupině **Poslední přeúčtování**:
+   kolik dokladů se vybralo, kolik se přeúčtovalo, kolik skončilo
+   s chybou zaúčtování a kolik se přeskočilo jako zamčených.
+
+Přeúčtovat doklady jde i u archivovaného pravidla — tak z něj dostaneš
+doklady, které podle něj šly. Vyberou se i doklady, které na cílovém účtu
+pravidla zůstaly, takže se po archivaci vrátí na účet podle masky nebo
+podle jiného pravidla.
+
+**Zamčené doklady se přeskočí** — doklady v uzavřeném období DPH nebo
+v uzamčeném účetním měsíci. Přeúčtovat je jde až po odemknutí.
+
+**Tlačítko Přeúčtovat doklady chybí** — právě běží jiné hromadné
+přeúčtování. Počkej, až doběhne, a obnov detail.
+
+**V Posledním přeúčtování je *Nedokončeno*.** Přeúčtování se přerušilo.
+Spusť ho znovu — doklady, které už prošly, se přepočítají ještě jednou,
+nic se tím nepokazí.
+
+## Upozornění na pravidla
+
+Na Dashboardu a u sekce Účetnictví tě Shipard upozorní:
+
+- **Syntetický účet … nemá výchozí pravidlo účtování** — účet má víc
+  aktivních analytik a žádné pravidlo bez podmínek, takže se účtuje na
+  první analytiku podle čísla. Tlačítko **Přidat výchozí pravidlo**
+  otevře pravidlo s vyplněným syntetickým účtem.
+- **Neplatné pravidlo účtování pro …** — pravidlo míří na účet, který je
+  archivovaný, smazaný nebo už neplatí, nebo na smazanou položku, druh či
+  osobu. Doklady, na které dopadne, by skončily s chybou zaúčtování.
+  **Otevřít pravidlo** a oprav ho.
+- **Pravidlo účtování pro … vede mimo saldokonto** — syntetický účet
+  (311, 321…) se sleduje v saldokontu, ale cílový účet pravidla do žádného
+  saldokonta nepatří, takže se na něm pohledávky a závazky nebudou párovat.
+  Vyber účet ze saldokonta, nebo ho do saldokonta přidej.
+
 ## Příklady
 
 - **Tržby z ubytování.** Syntetický účet **602**, účet **602006 Tržby
@@ -81,8 +143,10 @@ stejnými podmínkami a překrývající se platností mít nejde — Shipard by
 nevěděl, které použít. Uprav to existující, nebo jednomu zkrať platnost.
 
 **Změna pravidla se starých zápisů sama netýká.** Nové pravidlo platí pro
-doklady, které se zaúčtují potom. Už zaúčtovaný doklad přepočítáš akcí
-**Přeúčtovat** u dokladu.
+doklady, které se zaúčtují potom. Už zaúčtované doklady přepočítáš
+najednou tlačítkem **Přeúčtovat doklady** u pravidla (viz
+[Přeúčtování po změně pravidla](#přeúčtování-po-změně-pravidla)), jeden
+doklad akcí **Přeúčtovat** u dokladu.
 
 **Pravidlo, které nechceš používat,** převeď do **Archivu**. Archivované
 pravidlo se při účtování nepoužije, ale v detailu zápisů zůstane vidět,
@@ -96,7 +160,7 @@ Shipard v tom případě nepoužije náhradní účet a zápis označí chybou. 
 
 **Účet pravidla se archivoval.** Pravidlo platí dál a zápisy jdou dál
 na archivní účet. Pravidlo dej **Opravit**, vyber nový účet, potvrď
-**V pořádku** a dotčené doklady **Přeúčtovat**. Archivovat nebo smazat
+**V pořádku** a dej **Přeúčtovat doklady**. Archivovat nebo smazat
 takové pravidlo jde i bez opravy, vrátit ho z **Archivu** nebo z koše
 ale jde, až když míří na platný účet. Stejně je to s pravidlem, jehož
 podmínka míří na smazanou položku, druh nebo osobu.

@@ -507,19 +507,17 @@ chybí:
 
 ## Pravidla účtování
 
-[Pravidla účtování](uctarna/pravidla-uctovani.md) se zakládají jen
-v **Nastavení → Účetnictví → Pravidla účtování**. Zatím ne:
+[Pravidla účtování](uctarna/pravidla-uctovani.md) zatím neumí:
 
-- **Pravidlo z karty.** Na kartě položky, druhu položky ani druhu dokladu
-  sekce Účtování není.
-- **Hromadné přeúčtování po změně pravidla.** Změna platí pro doklady
-  zaúčtované potom; už zaúčtované přepočítáš **Přeúčtovat** u každého
-  dokladu zvlášť.
-- **Upozornění** na syntetiku bez výchozího pravidla nebo na pravidlo,
-  které míří na účet mimo saldokonto.
+- **Přeúčtovat samo po uložení pravidla.** Už zaúčtované doklady
+  přepočítáš tlačítkem **Přeúčtovat doklady** u pravidla.
+- **Přeúčtovat zamčené doklady.** Doklady v uzavřeném období DPH nebo
+  uzamčeném účetním měsíci hromadné přeúčtování přeskočí.
 - **Pravidla v datových sadách a v převodu dat** — při převodu z jiného
   systému se pravidla nepřenášejí.
 - **Podmínka podle číselné řady, střediska nebo zakázky.**
+- **Zvlášť pro stranu MD a DAL** a **pro zaúčtování DPH** — účty DPH
+  určuje kód DPH řádku.
 
 ## Kde ještě nemusí souhlasit čísla
 
