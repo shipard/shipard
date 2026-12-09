@@ -1,6 +1,6 @@
 # Task: Úkoly — přestavba na úkoly s komentáři, řešitelem a časovou osou (#199, fáze 1)
 
-**Stav:** hotovo — implementováno 2026-12-09 v pěti krocích (odchylky na konci); ověření na vývojovém serveru čeká na člověka
+**Stav:** hotovo — implementováno 2026-12-09 v pěti krocích (odchylky na konci); ručně proklikáno 2026-12-09 (seznam, založení, osa, stavy, Přeřadit, telefon, tmavý vzhled); úpravy z prokliku v `tasks/tasks-rebuild-phase1-fixes.md` (#199 D19, D20)
 
 **Issue:** #199 (D1–D12 v popisu, D13–D18 v komentáři), návaznost #192 (editor
 a blok `markdown`), #172 (akce záznamu), #136 D21 (přílohy ve vlastním tabu)

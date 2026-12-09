@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 552 tasků: **naplánováno** 4 · **částečně** 33 · **zrušeno** 1 · **hotovo** 514.
+Celkem 553 tasků: **naplánováno** 5 · **částečně** 33 · **zrušeno** 1 · **hotovo** 514.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -29,6 +29,7 @@ nevypisují — níže je jen to, co není dokončené.
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
+| `tasks-rebuild-phase1-fixes.md` | naplánováno | rozhodnutí D19, D20 potvrzená 2026-12-09 (#199) po prokliku fáze 1 |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
 | `accbal-prefix-precedence.md` | částečně | generátor, testy a docs hotové 2026-09-22 (2 commity, bez změny schématu); lookup přednost neuplatňuje (skupinu nese `balance` v klíči, `docs/accbal.md` §5.1); zbývá `btpg-p`: přesun 325201/325202 do Přijatých záloh (nastavení, David) + `accbal-regenerate --all` + kontrola 13 / ≈86 a výsledek do #69 |
@@ -599,6 +600,7 @@ Home obrazovka + modul úkolů. Reference [`docs/dashboard.md`](../docs/dashboar
 |------|---------|
 | `01-module-tasks.md` | Modul `tasks.core` — Úkoly / To-Do list |
 | `tasks-rebuild-phase1.md` | Přestavba Úkolů na úkoly po vzoru GitHub issues: pořadové číslo, řešitel, stavy Otevřený / Vyřešený / Uzavřený bez řešení (bez konceptu a koše), časová osa s komentáři a událostmi v detailu (`task-timeline`), Přeřadit, Založit úkol (`createLabel` / `closeOnCreate` formuláře), převod v `ds-upgrade` (#199 D1–D18) |
+| `tasks-rebuild-phase1-fixes.md` | Úpravy po prokliku přestavěných Úkolů: přílohy ve formuláři nového záznamu se nahrají po založení (obecně v jádru), dělené tlačítko `ui/SplitButton` a Uzavřít bez řešení z detailu úkolu (#199 D19, D20) |
 | `dashboard-phase1.md` | Widget MVP (3 widgety, agregovaný endpoint `/_ui/dashboard`) |
 | `dashboard-phase2.md` | Přestavba na feed (kartový kontrakt, 2 zdroje, inline akce, undo) |
 | `dashboard-phase2b.md` | Generované AI shrnutí (SSE endpoint, cache dle hashe feedu) |
