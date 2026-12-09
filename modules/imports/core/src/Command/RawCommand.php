@@ -120,7 +120,7 @@ abstract class RawCommand extends Command
 
     /**
      * Konvertor oblastí převodu — produkční zapojení pro `import-convert`
-     * i fázi `convert` úlohy Začít znovu (přepsatelné v testech).
+     * i fázi `convert` úlohy Přestavět z rozhodnutí (přepsatelné v testech).
      */
     protected function createConverter(DataSourceConfig $config, DataSourceConnection $db): AreaConverter
     {
@@ -142,8 +142,8 @@ abstract class RawCommand extends Command
 
     /**
      * Převod záznamů oblasti `records` — produkční zapojení pro
-     * `import-convert --area=<oblast záznamů>` a fázi `records` úlohy Začít
-     * znovu (přepsatelné v testech). Aplikátor formátu dostává události
+     * `import-convert --area=<oblast záznamů>` a fázi `records` úlohy
+     * Přestavět z rozhodnutí (přepsatelné v testech). Aplikátor formátu dostává události
      * dokumentů **s účtováním**: doklad uložený V pořádku se zaúčtuje
      * a vznikne mu saldokonto, jako při uložení v aplikaci.
      */

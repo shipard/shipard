@@ -112,7 +112,7 @@ class DsResetCommand extends Command
         // 2. Production safety net — refuse hard unless the DS explicitly opts in:
         //    "enableReset": true in config/main.json (disposable testing DS), or
         //    the conversion mode (#185 D72 — the target of a conversion is
-        //    rebuilt from the source, so it may be started over).
+        //    rebuilt from the source, so it may be rebuilt from the decisions).
         $dsConfig = $this->dsConfig ?? new DataSourceConfig($dsDir);
         $isProduction = $this->getServerMode() === 'production';
         $resetReason = $dsConfig->productionResetReason();
@@ -131,7 +131,8 @@ class DsResetCommand extends Command
 
         // 3. Plan — the rules (keepOnReset, --keep, clearSettingsOnReset #131
         //    D42, attachment folders) live in DataSourceReset, shared with the
-        //    "start over" job of the data conversion (#185 U5).
+        //    jobs Rebuild from decisions and Start from the beginning of the data
+        //    conversion (#185 U5, #196).
         $dsConnection = $this->dsConnection ?? new DataSourceConnection($dsConfig);
         $reset = $this->createReset($dsConfig, $dsConnection, $dsDir);
         foreach ($reset->moduleErrors as $error) {

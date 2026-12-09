@@ -9,7 +9,7 @@
     // udělal poslední běh Převést nebo Zkontrolovat. Zapisuje jen
     // `Areas\Records\RecordStore`.
     //
-    // **Mimo `keepOnReset`**: výsledky patří k datům cíle. Začít znovu
+    // **Mimo `keepOnReset`**: výsledky patří k datům cíle. Přestavět z rozhodnutí
     // doklady smaže a postaví z rozhodnutí znovu — s nimi i výsledky.
 
     "displayPattern": "{label}",

@@ -387,7 +387,7 @@ class ItemsAreaTest extends ImportMapsTestCase
         $again = $this->convert(self::UNITS_AREA);
         $this->assertSame([0, 0, true], [$again->operations(), $again->standardRows, $again->isClean()]);
 
-        // Hotovo; po Začít znovu (jednotka zmizela) ji Převést doplní.
+        // Hotovo; po Přestavět z rozhodnutí (jednotka zmizela) ji Převést doplní.
         (new AreaStore($this->db))->setLocked(self::UNITS_AREA, true, self::USER);
         $this->assertSame(AreaState::Done, $this->state(self::UNITS_AREA));
         $this->db->deleteWhere(self::UNITS, '[id] = %i', (int) $unit['id']);
@@ -993,7 +993,7 @@ class ItemsAreaTest extends ImportMapsTestCase
         );
     }
 
-    // ── Začít znovu ────────────────────────────────────────────────────────
+    // ── Přestavět z rozhodnutí ────────────────────────────────────────────────────────
 
     /** Po resetu cíle postaví Převést vše jednotky, druhy i položky znovu z rozhodnutí. */
     public function testConvertAllRebuildsTheUnitsKindsAndItemsAfterTheReset(): void

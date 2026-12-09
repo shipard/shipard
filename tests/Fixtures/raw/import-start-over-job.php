@@ -3,12 +3,13 @@
 declare(strict_types=1);
 
 /**
- * Spouštěč úlohy na pozadí pro integrační test `RestartJobTest` (#185 D72):
- * místo `shpd-ds` pustí **skutečný příkaz `import-restart`** jako samostatný
- * odpojený proces — s falešným resetem a upgradem, protože skutečný reset
- * by smazal sdílený zdroj dat testů.
+ * Spouštěč úlohy na pozadí pro integrační test `StartOverJobTest` (#196
+ * D146): místo `shpd-ds` pustí **skutečný příkaz `import-start-over`** jako
+ * samostatný odpojený proces — s falešným resetem a upgradem, protože
+ * skutečný reset by smazal sdílený zdroj dat testů. Zahození rozhodnutí
+ * je skutečné.
  *
- *     php import-restart-job.php <params.json> import-restart <kód> --job=<id> --no-ansi
+ *     php import-start-over-job.php <params.json> import-start-over <kód> --job=<id> --no-ansi
  *
  * `params.json`: `dsPath` (dočasný zdroj dat testu v režimu převodu),
  * `realDsPath` (skutečný zdroj dat — přístup k databázi), `marker` (soubor,
@@ -17,9 +18,6 @@ declare(strict_types=1);
 
 require __DIR__ . '/../../bootstrap.php';
 
-use Shipard\Api\DocumentLoader;
-use Shipard\Api\TableLoader;
-use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\DataSource\DataSourceReset;
@@ -27,13 +25,9 @@ use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Module\ModuleClassLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Server\DataSourceUpgradeLock;
-use Shipard\Module\Imports\Core\Areas\AreaConverter;
+use Shipard\Module\Imports\Core\Areas\ConversionDiscard;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
-use Shipard\Module\Imports\Core\Command\ImportRestartCommand;
-use Shipard\Module\Imports\Core\Connector\ImportConnectors;
-use Shipard\Module\Imports\Core\Maps\MapRefresher;
-use Shipard\Module\Imports\Core\Maps\TargetTables;
-use Shipard\Module\Test\ImportConnector\TestSystemConnector;
+use Shipard\Module\Imports\Core\Command\ImportStartOverCommand;
 use Shipard\Tests\Fixtures\Module\Imports\Core\RecordingResetConnection;
 use Symfony\Component\Console\Application;
 use Symfony\Component\Console\Command\Command;
@@ -61,38 +55,20 @@ $resetDb = RecordingResetConnection::create(
     },
 );
 
-$connectors = new ImportConnectors([TestSystemConnector::KIND => new TestSystemConnector()]);
-$refresher = new MapRefresher(
-    $db,
-    // Čtení surové vrstvy potřebuje přístup k databázi — ten má jen skutečný zdroj dat.
-    $real,
-    $connectors,
-    TargetTables::forDataSource($db, $real),
-    ConversionPlan::forDataSource(null, $real),
-);
-
-// Převod oblastí nad skutečným zdrojem dat a konektorem testu.
-$resolver = new ModulePathResolver([$root . '/modules', $root . '/tests/Fixtures/modules']);
-$runtime = ConfigRuntime::load($params['realDsPath'], $real->getDefaultLanguage());
-$converter = new AreaConverter(
-    $db,
-    DocumentLoader::load($real, $resolver),
-    $runtime,
-    $real,
-    TableLoader::load($real, $resolver, $real->getDefaultLanguage()),
-    ConversionPlan::fromConfig($runtime),
-    $connectors,
-);
-
-$command = new class ($sandbox, $db, $resetDb, $refresher, $converter) extends ImportRestartCommand {
+$command = new class ($sandbox, $db, $resetDb, $real) extends ImportStartOverCommand {
     public function __construct(
         DataSourceConfig $config,
         DataSourceConnection $db,
         private readonly RecordingResetConnection $resetDb,
-        private readonly MapRefresher $testRefresher,
-        private readonly AreaConverter $testConverter,
+        private readonly DataSourceConfig $real,
     ) {
         parent::__construct($config, $db);
+    }
+
+    protected function createDiscard(DataSourceConfig $config): ConversionDiscard
+    {
+        // Plán převodu zná jen skutečný zdroj dat — dočasný adresář testu kompilát nemá.
+        return new ConversionDiscard($this->connection($config), ConversionPlan::forDataSource(null, $this->real));
     }
 
     protected function createReset(DataSourceConfig $config): DataSourceReset
@@ -111,21 +87,11 @@ $command = new class ($sandbox, $db, $resetDb, $refresher, $converter) extends I
         return DataSourceUpgradeLock::forDataSource($dsDir, $dsDir . '/run');
     }
 
-    protected function createMapRefresher(DataSourceConfig $config): MapRefresher
-    {
-        return $this->testRefresher;
-    }
-
-    protected function createConverter(DataSourceConfig $config, DataSourceConnection $db): AreaConverter
-    {
-        return $this->testConverter;
-    }
-
     protected function configureLogging(DataSourceConfig $config, string $context): void
     {
     }
 };
 
-$application = new Application('import-restart-job');
+$application = new Application('import-start-over-job');
 $application->add($command);
 exit($application->run(new ArgvInput(array_merge([$argv[0]], array_slice($argv, 2)))));

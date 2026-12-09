@@ -12,7 +12,7 @@ use Shipard\Core\Database\DataSourceConnection;
  * nerozhoduje: zapisuje, co mu dá převod záznamů, a čte agregace pro stav
  * oblasti a prohlížeč.
  *
- * Tabulka není v `keepOnReset` — po Začít znovu je prázdná a čtení se
+ * Tabulka není v `keepOnReset` — po přestavbě je prázdná a čtení se
  * chová jako u oblasti, která ještě neběžela.
  */
 final class RecordStore

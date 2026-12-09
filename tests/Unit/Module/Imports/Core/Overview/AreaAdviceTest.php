@@ -31,7 +31,7 @@ class AreaAdviceTest extends TestCase
         // Úvodní nastavení, které zdroj umí dodat (D73).
         yield 'bez způsobu, zdroj umí dodat' => [AreaState::Undecided, 2, AreaAdvice::TakeSetup];
         yield 'neaktuální mapa' => [AreaState::Stale, 0, AreaAdvice::RefreshMaps];
-        yield 'data z jiného způsobu' => [AreaState::Mismatch, 0, AreaAdvice::Restart];
+        yield 'data z jiného způsobu' => [AreaState::Mismatch, 0, AreaAdvice::Rebuild];
         yield 'k rozhodnutí' => [AreaState::ToDecide, 0, AreaAdvice::Decide];
         yield 'k převedení' => [AreaState::ToConvert, 0, AreaAdvice::Convert];
         yield 'hotová k převedení' => [AreaState::LockedToConvert, 0, AreaAdvice::Convert];
@@ -77,7 +77,7 @@ class AreaAdviceTest extends TestCase
             false,
             AreaAdvice::ConvertRecords,
         ];
-        // Hotová oblast po Začít znovu se staví z rozhodnutí — kontrola se neradí.
+        // Hotová oblast po Přestavět z rozhodnutí se staví z rozhodnutí — kontrola se neradí.
         yield 'hotová bez výsledků' => [PageFixture::records(), true, AreaAdvice::ConvertRecords];
     }
 
@@ -105,6 +105,33 @@ class AreaAdviceTest extends TestCase
         $this->assertSame(AreaAdvice::RefreshMaps, AreaAdvice::of(AreaState::Stale, 0, PageFixture::records()));
     }
 
+    /**
+     * Položky bez cíle (#195 D152): oblast k rozhodnutí radí rozhodnout je
+     * znovu, hotová oblast nejdřív odemknout; v ostatních stavech počet nic
+     * nemění (volající ho dává, až když Převést nemá co dělat).
+     */
+    public function testEntriesWithoutATargetAreDecidedAgainOrTheAreaIsUnlockedFirst(): void
+    {
+        $this->assertSame(AreaAdvice::TargetMissing, AreaAdvice::of(AreaState::ToDecide, 0, null, 3));
+        $this->assertSame(AreaAdvice::TargetMissingLocked, AreaAdvice::of(AreaState::LockedToConvert, 0, null, 3));
+        $this->assertSame(AreaAdvice::Decide, AreaAdvice::of(AreaState::ToDecide, 0, null, 0));
+        $this->assertSame(AreaAdvice::Convert, AreaAdvice::of(AreaState::ToConvert, 0, null, 3));
+        $this->assertSame(AreaAdvice::Convert, AreaAdvice::of(AreaState::LockedToConvert, 0, null, 0));
+        $this->assertSame(AreaAdvice::Lock, AreaAdvice::of(AreaState::Ready, 0, null, 3));
+        $this->assertSame(AreaAdvice::TakeSetup, AreaAdvice::of(AreaState::Undecided, 2, null, 3));
+        $this->assertNull(AreaAdvice::of(AreaState::Done, 0, null, 3));
+        $this->assertSame([NextStep::TargetMissing, NextStep::TargetMissingLocked], [AreaAdvice::TargetMissing->nextStep(), AreaAdvice::TargetMissingLocked->nextStep()]);
+
+        // Další krok: oblast, na které převod stojí; víc hotových oblastí k převedení má dál přednost.
+        $state = new ConversionState(hasSnapshot: true, hasConnector: true, redacted: true, yearChosen: true, mapsCurrent: true);
+        $focus = static fn (AreaState $areaState, int $lockedToConvert = 0): AreaFocus
+            => new AreaFocus('Codebooks', 'costCenters', 'Cost centers', $areaState, 7, lockedToConvert: $lockedToConvert, targetMissing: 3);
+        $this->assertSame(NextStep::TargetMissing, $state->withFocus($focus(AreaState::ToDecide))->nextStep());
+        $this->assertSame(NextStep::TargetMissingLocked, $state->withFocus($focus(AreaState::LockedToConvert, 1))->nextStep());
+        $this->assertSame(NextStep::ConvertAll, $state->withFocus($focus(AreaState::LockedToConvert, 2))->nextStep());
+        $this->assertSame(NextStep::ConvertArea, $state->withFocus($focus(AreaState::ToConvert))->nextStep());
+    }
+
     public function testEveryStateIsCovered(): void
     {
         foreach (AreaState::cases() as $state) {
@@ -120,9 +147,12 @@ class AreaAdviceTest extends TestCase
                 'takeSetup'   => [AreaAdvice::ACTION_TAKE_SETUP, true],
                 'chooseMode'  => [AreaAdvice::ACTION_MODE, false],
                 'refreshMaps' => [AreaAdvice::ACTION_REFRESH_MAPS, true],
-                'restart'     => [AreaAdvice::ACTION_RESTART, true],
+                'rebuild'     => [AreaAdvice::ACTION_REBUILD, true],
                 // Rozhoduje se v položkách mapy, ne akcí záznamu.
                 'decide'      => [null, false],
+                // Položky bez cíle (#195 D152): rozhodnout znovu, u hotové oblasti nejdřív odemknout.
+                'targetMissing'       => [null, false],
+                'targetMissingLocked' => [AreaAdvice::ACTION_UNLOCK, false],
                 'convert'     => [AreaAdvice::ACTION_CONVERT, false],
                 'lock'        => [AreaAdvice::ACTION_LOCK, false],
                 // Oblast záznamů: kontrola a převod jsou akce oblasti, nálezy se řeší jinde.
@@ -169,7 +199,8 @@ class AreaAdviceTest extends TestCase
         // Rady oblastí pokrývají právě kroky plánu mimo Převést vše a hotový plán.
         $this->assertSame(
             [
-                NextStep::TakeSetup, NextStep::ChooseMode, NextStep::RefreshMaps, NextStep::RestartForMode, NextStep::DecideArea, NextStep::ConvertArea, NextStep::LockArea,
+                NextStep::TakeSetup, NextStep::ChooseMode, NextStep::RefreshMaps, NextStep::RebuildForMode, NextStep::DecideArea,
+                NextStep::TargetMissing, NextStep::TargetMissingLocked, NextStep::ConvertArea, NextStep::LockArea,
                 NextStep::CheckRecords, NextStep::ConvertRecords, NextStep::ResolveRecords,
             ],
             array_map(static fn (AreaAdvice $advice): NextStep => $advice->nextStep(), AreaAdvice::cases()),

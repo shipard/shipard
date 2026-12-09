@@ -1051,10 +1051,11 @@ druhy úloh (`imports.core.jobKinds`, `Job::KINDS`):
 | Druh | Režimy | Fáze | Příkaz |
 |------|--------|------|--------|
 | `fetch` — Načtení snímku | `snapshot`, `attachments` | `check`, `package`, `load`, `attachments`, `attachmentsCheck`, `maps` | `raw-fetch <kód> --job=<id> [--att]` |
-| `restart` — Začít znovu (D72) | `all` | `reset`, `upgrade`, `maps`, `convert`, `records` | `import-restart <kód> --job=<id>` |
+| `rebuild` — Přestavět z rozhodnutí (D72, #196 D146; do té doby `restart`, přejmenuje `Jobs\JobsProvisioner`) | `all` | `reset`, `upgrade`, `maps`, `convert`, `records` | `import-rebuild <kód> --job=<id>` |
+| `startOver` — Začít od začátku (#196 D146–D150) | `all` | `discard`, `reset`, `upgrade` | `import-start-over <kód> --job=<id>` |
 | `records` — Převod záznamů (D113, D118) | `convert`, `check` | `records`, `recordsCheck` | `import-convert <kód> --area=<id> --job=<id> [--dry-run]` |
 
-Začít znovu resetuje zdroj dat v režimu převodu, pustí `ds-upgrade`,
+Přestavět z rozhodnutí resetuje zdroj dat v režimu převodu, pustí `ds-upgrade`,
 obnoví mapy a fází `convert` znovu založí z rozhodnutí oblastí, co převod
 spravuje ([import-converter.md](import-converter.md) § 8). Výsledek
 `done` nese souhrn v hlášce (počet smazaných tabulek, výsledek obnovy map
@@ -1062,6 +1063,9 @@ a převod po oblastech — založeno, aktualizováno, archivováno, obnoveno,
 nálezy; nález převodu je varování, ne selhání úlohy). Z konzole fázi
 `convert` vynechá `--no-convert`;
 sloupce `snapshot` a `att_state` jsou jen pro načtení snímku.
+Začít od začátku před resetem zahodí rozhodnutí převodu (fáze `discard`,
+`Areas\ConversionDiscard`) a mapy ani převod nemá — převod pak začíná
+Úvodním nastavením (tamtéž).
 
 **Převod záznamů** převádí (režim `convert`) nebo kontroluje bez zápisu
 do cíle (režim `check`) doklady jedné oblasti záznamů
@@ -1073,7 +1077,7 @@ jsou společné, jednotku říká fáze (`Job::progress()` vrací
 fázích `records` / `recordsCheck`). `JobRun::count()` zapíše první
 a poslední hlášení vždy, ostatní nejvýš jednou za 5 s. Úloha končí `done`
 i se záznamy s nálezem (hláška pak začíná „Warning:“) — nálezy jsou ve
-výsledcích po záznamech, ne v úloze. Začít znovu převádí záznamy jako svou
+výsledcích po záznamech, ne v úloze. Přestavět z rozhodnutí převádí záznamy jako svou
 poslední fázi `records` v témže procesu.
 
 | Krok | Co dělá |
@@ -1096,7 +1100,7 @@ poslední fázi `records` v témže procesu.
 - **Úloha drží zámek zdroje** od převzetí po zápis výsledku
   (`Jobs\JobRun` — společný běh všech druhů; `RawFetcher` ho uvnitř bere
   znovu). Jinak by mezi uvolněním zámku a zápisem výsledku vypadala jako
-  přerušená. Zámek zároveň brání tomu, aby se během Začít znovu načítal
+  přerušená. Zámek zároveň brání tomu, aby se během přestavby nebo Začít od začátku načítal
   snímek.
 - **Úlohu zatím nejde zrušit** (D63). Zbytky po zabitém procesu uklidí
   další běh.

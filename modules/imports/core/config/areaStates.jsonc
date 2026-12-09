@@ -2,7 +2,7 @@
     // imports.core.areaStates — stav oblasti převodu (#185 D67, task U4).
     // Stav se dopočítává (`Areas\AreaState`), ukládá se jen způsob a zámek.
     //   undecided ─▶ stale ─▶ toDecide ─▶ toConvert ─▶ ready ─▶ done
-    // Zamčená oblast, jejíž cíl neodpovídá rozhodnutím (po Začít znovu), je
+    // Zamčená oblast, jejíž cíl neodpovídá rozhodnutím (po přestavbě), je
     // `lockedToConvert` — Hotovo zamyká rozhodnutí, ne převod (D72).
     "undecided": { "name": "Undecided",   "name:cs": "Nerozhodnuto",       "name:en": "Undecided",   "stateStyle": "concept" },
     "stale":     { "name": "Out of date", "name:cs": "Neaktuální mapa",    "name:en": "Out of date", "stateStyle": "cancelled" },

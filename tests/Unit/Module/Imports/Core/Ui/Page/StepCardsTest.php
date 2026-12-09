@@ -102,7 +102,29 @@ class StepCardsTest extends TestCase
 
         $this->assertSame(PageCard::TONE_WARNING, $card->tone);
         $this->assertSame([['label' => 'Data from another mode', 'style' => 'warning']], $card->badges);
-        $this->assertSame('Centers: data from another mode — Start over', $card->subtitle);
+        $this->assertSame('Centers: data from another mode — Rebuild from decisions', $card->subtitle);
+    }
+
+    /** Položky bez cíle (#195 D152): rozhodnout znovu, u hotové oblasti nejdřív odemknout — až když Převést nemá co dělat. */
+    public function testStepWithEntriesWithoutATargetAdvisesDecidingThemAgain(): void
+    {
+        $decide = PageFixture::step('codebooks', StepState::ToDecide, [
+            PageFixture::area('centers', AreaState::ToDecide, groups: ['targetMissing' => 2, 'unchanged' => 3]),
+        ]);
+        $this->assertSame('Centers: entries point to a target that does not exist (2) — decide them again', self::cards()->card($decide, 2, [$decide], true, 0, [], null)->subtitle);
+
+        $locked = PageFixture::step('codebooks', StepState::LockedToConvert, [
+            PageFixture::area('centers', AreaState::LockedToConvert, groups: ['targetMissing' => 2]),
+        ]);
+        $this->assertSame('Centers: entries point to a target that does not exist (2) — unlock the area and decide them again', self::cards()->card($locked, 2, [$locked], true, 0, [], null)->subtitle);
+
+        // Nejdřív Převést: dokud má co zapsat, radí Převést a položky bez cíle nepočítá.
+        $convert = PageFixture::step('codebooks', StepState::ToConvert, [
+            PageFixture::area('centers', AreaState::ToConvert, groups: ['targetMissing' => 2, 'create' => 1]),
+        ]);
+        $this->assertSame('Centers: the records do not match the decisions — Convert', self::cards()->card($convert, 2, [$convert], true, 0, [], null)->subtitle);
+        $this->assertSame(0, $convert->areas[0]->targetMissingToDecide());
+        $this->assertSame(2, $convert->areas[0]->targetMissing());
     }
 
     public function testSetupStepAdvisesTakingTheSetupFromTheSourceOrTheFirstYear(): void

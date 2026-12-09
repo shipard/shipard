@@ -80,8 +80,9 @@ class ImportMapsRefreshCommand extends RawCommand
                 $output->writeln('    ' . $label . ': ' . ($parts === [] ? '–' : implode(', ', $parts)));
             }
         }
-        // Mapy pro oblast mimo plán zdroje dat (D125) — konzole mluví anglicky.
-        foreach ($result->skippedLines(null) as $line) {
+        // Mapy pro oblast mimo plán zdroje dat (D125) a schválená „stejný kód“
+        // vrácená k rozhodnutí (#195 D153) — konzole mluví anglicky.
+        foreach ([...$result->skippedLines(null), ...$result->revertedLines(null)] as $line) {
             $output->writeln('  ' . $line, OutputInterface::OUTPUT_RAW);
         }
         if ($result->areaModeProposals !== null) {

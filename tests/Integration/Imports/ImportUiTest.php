@@ -226,6 +226,70 @@ class ImportUiTest extends ImportMapsTestCase
         );
     }
 
+    /**
+     * Filtr, štítek a odznak „Cíl neexistuje“ (#195 D154): schválené
+     * „zmapovat“ na cíl, který v cílové tabulce není — napříč mapami
+     * s různými cílovými tabulkami, zúžené filtrem Mapa; cíl v archivu
+     * existuje.
+     */
+    public function testEntriesWhoseTargetDoesNotExistAreFilteredAndMarked(): void
+    {
+        $this->targetBankAccount('X');
+        $this->prepare();
+        $resolver = new ModulePathResolver([dirname(__DIR__, 3) . '/modules']);
+        $registry = ViewerLoader::load($this->dsConfig, $resolver, 'cs');
+        $registry->setTables($this->tables);
+        $controller = new ViewerController();
+        $admin = new AuthContext(true, 1, 'session', 'shpd_st_test', isAdmin: true);
+        $rows = function (array $query) use ($controller, $registry, $admin): array {
+            $request = Request::fromArray('GET', '/_ui/viewer/imports.core.mapEntries/rows', $query, '', []);
+            return $controller->rows('imports.core.mapEntries', $request, $admin, $registry, $this->tables, $this->db, $this->config, 'cs')->getPayload();
+        };
+        $ids = static fn (array $payload): array => array_map(static fn (array $row): int => (int) $row['id'], $payload['data']['rows']);
+        $filtered = static function (array $filter) use ($rows, $ids): array {
+            $found = $ids($rows(['layout' => 'grid', 'filter' => $filter]));
+            sort($found);
+            return $found;
+        };
+        $badges = fn (int $id): array => array_column($controller->detail('imports.core.mapEntries', $id, $admin, $registry, $this->tables, $this->db, $this->config, 'cs',
+            DocumentLoader::load($this->dsConfig, $resolver), $this->dsConfig)->getPayload()['data']['detail']['badges'], 'label');
+        $ccMap = (int) $this->map(self::CC)['id'];
+        $a = (int) $this->entries(self::CC)['A']['id'];
+        $b = (int) $this->entries(self::CC)['B']['id'];
+        $x = (int) $this->entries(self::BA)['X']['id'];
+        $missing = ['text' => 'Cíl neexistuje', 'class' => 'danger'];
+
+        // Schválené „stejný kód“ s cílem v datech: filtr nic nedá, řádek je bez štítku.
+        $this->store->updateEntry($a, ['state' => 'approved', 'action' => 'map', 'target_ref' => '@' . $this->prefix . 'A', 'proposed_by' => 'sameCode']);
+        $this->store->updateEntry($x, ['state' => 'approved', 'action' => 'map', 'target_ref' => '@' . $this->prefix . 'X', 'proposed_by' => 'sameCode']);
+        $this->assertSame([], array_values(array_intersect($filtered(['targetMissing' => '1']), [$a, $x])));
+        $this->assertSame(['Schváleno'], array_column([$this->rowById($rows(['layout' => 'grid', 'filter' => ['map' => (string) $ccMap]]), $a)['cells']['state']], 'text'));
+        $this->assertNotContains('Cíl neexistuje', $badges($a));
+
+        // Cíle zmizely: filtr je najde napříč mapami, s filtrem Mapa jen jednu; „ne“ je vynechá.
+        $this->db->deleteWhere(self::COST_CENTERS, '[code] = %s', $this->prefix . 'A');
+        $this->db->deleteWhere(self::BANK_ACCOUNTS, '[code] = %s', $this->prefix . 'X');
+        $this->assertSame([min($a, $x), max($a, $x)], array_values(array_intersect($filtered(['targetMissing' => '1']), [$a, $x])));
+        $this->assertSame([$a], $filtered(['targetMissing' => '1', 'map' => (string) $ccMap]));
+        $without = $filtered(['targetMissing' => '0', 'map' => (string) $ccMap]);
+        $this->assertNotContains($a, $without);
+        $this->assertContains($b, $without);
+
+        // Řádek v tabulce i v seznamu nese štítek ve stavu, cíl je červeně; detail má odznak.
+        $grid = $this->rowById($rows(['layout' => 'grid', 'filter' => ['map' => (string) $ccMap]]), $a)['cells'];
+        $this->assertSame([['text' => 'Schváleno', 'class' => 'success'], $missing], $grid['state']);
+        $this->assertSame([['text' => '@' . $this->prefix . 'A', 'class' => 'danger']], $grid['target']);
+        $this->assertContains($missing, $this->rowById($rows(['filter' => ['map' => (string) $ccMap]]), $a)['t2']);
+        $this->assertNotContains($missing, $this->rowById($rows(['filter' => ['map' => (string) $ccMap]]), $b)['t2']);
+        $this->assertSame(['Schváleno', 'Cíl neexistuje'], $badges($a));
+
+        // Cíl v archivu existuje — štítek i odznak zmizí.
+        $this->db->insertRow(self::COST_CENTERS, ['code' => $this->prefix . 'A', 'name' => 'Archived', 'docState' => 70, 'docStateMain' => 5]);
+        $this->assertSame([], $filtered(['targetMissing' => '1', 'map' => (string) $ccMap]));
+        $this->assertSame(['Schváleno'], $badges($a));
+        $this->assertSame([['text' => $this->prefix . 'A — Archived']], $this->rowById($rows(['layout' => 'grid', 'filter' => ['map' => (string) $ccMap]]), $a)['cells']['target']);
+    }
+
     public function testAreasViewerAndTheLockOfAnAreaOnItsMapAndEntries(): void
     {
         $this->prepare();

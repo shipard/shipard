@@ -99,6 +99,11 @@ final readonly class PlanStatus
                 $pending = $map !== null && !$area->allowsCreate($mode)
                     ? ($status->counts[(int) $map['id']] ?? null)?->toDecide(false) ?? 0
                     : 0;
+                // Schválené „zmapovat“ bez cíle (#195 D151): s plánem převodu je nález v něm,
+                // oblast plněná ručně plán nemá — jeden dotaz na její mapu.
+                $targetMissing = $diff === null && $map !== null && $mode === AreaMode::Manual
+                    ? $reader->targetMissingCount($map)
+                    : 0;
                 $areas[] = new AreaStatus(
                     area: $area,
                     row: $row,
@@ -108,10 +113,11 @@ final readonly class PlanStatus
                     hasDefinition: isset($defined[$area->id]),
                     stale: $stale,
                     diff: $diff,
-                    state: AreaState::of($mode, $locked, $map !== null, $stale, $diff, $extra, $pending, $lineage),
+                    state: AreaState::of($mode, $locked, $map !== null, $stale, $diff, $extra, $pending, $lineage, $targetMissing),
                     standard: $extra,
                     mapPending: $pending,
                     lineageRows: $lineage,
+                    targetMissingEntries: $targetMissing,
                 );
             }
 
@@ -284,12 +290,15 @@ final readonly class PlanStatus
             proposedMode: $area->proposedMode(),
             proposedReason: $area->proposedReason(),
             records: $area->records,
+            targetMissing: $area->targetMissingToDecide(),
         );
     }
 
     /**
      * Zamčené oblasti, jejichž cíl neodpovídá rozhodnutím — celý plán,
-     * i kroky, které na převod předchozích teprve čekají (D72).
+     * i kroky, které na převod předchozích teprve čekají (D72). Oblast,
+     * kterou drží mimo vyrovnání jen položky bez cíle (#195 D152), se
+     * nepočítá: Převést ji nezmění, řeší se odemčením a novým rozhodnutím.
      *
      * @return list<AreaStatus>
      */
@@ -297,7 +306,7 @@ final readonly class PlanStatus
     {
         return array_values(array_filter(
             $this->areas(),
-            static fn (AreaStatus $area): bool => $area->state === AreaState::LockedToConvert,
+            static fn (AreaStatus $area): bool => $area->state === AreaState::LockedToConvert && $area->targetMissingToDecide() === 0,
         ));
     }
 

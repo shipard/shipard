@@ -298,7 +298,7 @@ class RawFetchCommand extends RawCommand
                 $result->maps->updated(),
                 $result->maps->vanished(),
             ));
-            foreach ($result->maps->skippedLines(null) as $line) {
+            foreach ([...$result->maps->skippedLines(null), ...$result->maps->revertedLines(null)] as $line) {
                 $output->writeln($line, OutputInterface::OUTPUT_RAW);
             }
         } elseif ($result->mapsNote !== null) {

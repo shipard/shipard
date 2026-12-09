@@ -166,7 +166,7 @@ class ContractKindDocumentTest extends TestCase
     {
         // #185 D128: převod zakládá druh rovnou V pořádku s původem záznamu.
         // Změna vstupu Typ u převedeného druhu proto skončí nálezem převodu —
-        // dokument se kvůli tomu nemění, cesta je Reset oblasti nebo Začít znovu.
+        // dokument se kvůli tomu nemění, cesta je Reset oblasti nebo Přestavět z rozhodnutí.
         $document = $this->document();
         $lineage = ['source_kind' => 'import.oldShipard', 'source_ref' => '12'];
 

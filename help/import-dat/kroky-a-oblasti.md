@@ -1,8 +1,8 @@
 ---
 title: Kroky a oblasti převodu
-summary: Jak projít převod z jiného systému krok za krokem ze stránky Převod dat — co říká Další krok, karty kroků a náhledy oblastí včetně účtového rozvrhu jako stromu; jak u každé oblasti zvolit způsob plnění, rozhodnout položky mapy, akcí Převést založit záznamy ve zdroji dat a oblast označit jako hotovou; jak jedním tlačítkem převzít úvodní nastavení ze zdroje včetně schválení návrhů a jak převod nastaví první měsíc fiskálního roku, domácí měnu a agendu DPH; jak převod založí vlastní firmu s adresami a bankovními účty a registrace DPH a co dělat, když zdroj dat vlastní firmu už má; jak převést osoby (odběratele a dodavatele) s adresami a bankovními účty, proč se navrhují jen osoby použité v převáděném období, jak návrhy schválit hromadně a co s osobou, kterou nejde založit; co znamená, že zdroj navrhuje způsob oblasti; proč se fiskální roky neschvalují po položkách a vznikají i s měsíci; co dělat s konfliktem, s nálezem (měsíc, který ve zdroji zmizel, rok, který nejde založit), s novými hodnotami po novém snímku a jak oblast odemknout; jak naplnit účetní rozvrh — převzít rozvrh z původního systému, nebo vzít výchozí osnovu Shipardu a staré účty na ni zmapovat —, jak vzniknou systémové účty a saldokonta, jak akcí Reset oblasti změnit způsob hotové oblasti a co znamená stav Data z jiného způsobu; co dělat s nevyřešeným odkazem — bankovním účtem, jehož účet v účetnictví se podle mapy účtů nepřevádí nebo ještě není rozhodnutý; jak převést pokladny — platné i ty, které původní systém vede v archivu —, jak pokladna dostane číselné řady pokladního dokladu a prodejky a jak se převede faktura placená hotově; jak převést položky — jednotky a druhy položek z výchozích dat Shipardu, vlastní jednotky původního systému jako mapa jednotek, typy položek původního systému jako mapa druhů, co znamená převzít druhy položek ze zdroje a které připravené druhy se pak po skončení převodu doplní, položky podle použití v převáděném období a co s položkou, která čeká na jednotku, druh nebo účet, nebo má stejný kód jako jiná; jak převést místa — druhy míst z výchozích dat Shipardu a strom míst z původního systému jedním Převést, co s místem, jehož nadřazené místo se nepřevádí, a s cyklem ve stromu; jak v kroku Příprava dokladů převzít číselné řady dokladů z původního systému, nebo vzít výchozí řady Shipardu a staré řady na ně zmapovat, a jak registrace DPH dostane správce daně podle mapy osob; jak v kroku Doklady doklady původního systému nejdřív zkontrolovat a pak převést na pozadí, co znamenají stavy a nálezy jednotlivých dokladů, kde se řeší a proč převedený doklad nejde opravit dalším převodem; jak se zapnutým doplňkem Budovy převést druhy smluv a smlouvy a proč převedená smlouva dostane nové číslo.
-keywords: [pokladny, převod pokladen, pokladna v archivu, ve zdroji v archivu, řady pokladny, číselné řady pokladen, faktura hotově, faktura placená hotově, pokladna faktury, pokladna se nepřevádí, příprava dokladů, číselné řady, číselné řady dokladů, převod číselných řad, správce daně, finanční úřad u registrace, stránka převod dat, převod dat, karta kroku, karty kroků, čeká na, dokončeno, náhled oblasti, řádků v cíli, strom účtů, staré účty, povaha účtu, otevřít převod dat, otevřít oblast, rozhodnout položky, kroky převodu, oblasti převodu, plán převodu, další krok, způsob oblasti, zvolit způsob, ze zdroje, ručně, nepřevádí se, nerozhodnuto, převést, převést znovu, převést vše, hotovo, označit hotovo, odemknout oblast, zamčená oblast, oblast je označená jako hotová, položky jen ke čtení, k rozhodnutí, k převedení, hotovo k převedení, hotová oblast k převedení, záznamy neodpovídají rozhodnutím, připraveno, neaktuální mapa, čeká na předchozí kroky, založit, aktualizovat, archivovat, obnovit, konflikty, klíč drží jiný záznam, nové hodnoty ve snímku, nálezy, závislé záznamy, blokováno, záznam nejde založit, chybí ve zdroji, fiskální měsíce, měsíce roku, první převáděný rok, o převodu roků rozhoduje první převáděný rok, rok nejde změnit, úvodní nastavení, převzít úvodní nastavení ze zdroje, parametry zdroje dat, první měsíc fiskálního roku, začátek fiskálního roku, domácí měna, agenda DPH, vlastní firma, vlastní osoba, adresy vlastní firmy, sídlo, registrace DPH, schválených návrhů, schválí se návrhy jejich map, zdroj navrhuje způsob, návrh způsobu, poslední Převést nic nezapsal, záznam nejde založit, vlastní firma už existuje, hodnota ze zdroje, hodnota ve zdroji dat, nastavit, rozhodnout v nastavení, parametr je už rozhodnutý, neplatný návrh, zdroj nic nenavrhuje, účetní rozvrh, číselníky, fiskální roky, účty, bankovní účty, střediska, výchozí Shipardu, výchozí data Shipardu, výchozí osnova, výchozí účtový rozvrh, systémové účty, saldokonta, výchozí saldokonta, parametry osnovy, účtová osnova, druh osnovy, doplňovat výchozí osnovu, výchozí řádky, řádků k doplnění, parametry podle způsobu, hodnota podle způsobu, z mapy se nezakládá, zmapovat staré účty na nové, reset oblasti, znovu nerozhodnuto, změnit způsob hotové oblasti, data z jiného způsobu, záznamy převedené ze zdroje, založit v cíli, záznam se nezaložil, import dat, převod dat, převod z jiného systému, zdroje převodu, položky map, osoby, převod osob, partneři, odběratelé, dodavatelé, adresy osob, bankovní účty osob, osoba použitá v převáděném období, nepoužito v období, schválit návrhy založit, schválit návrhy nepoužito, kód osoby, osoba nejde založit, kód osoby drží jiná osoba, konektor dodal hodnotu do map, nevyřešené odkazy, nevyřešený odkaz, záznam nejde zapsat, se podle mapy nepřevádí, je v mapě k rozhodnutí, ještě nevznikl, účet bankovního účtu, účet v účetnictví u bankovního účtu, odkaz na účet, položky, převod položek, katalog položek, jednotky, převod jednotek, výchozí jednotky, vlastní jednotky, mapa jednotek, jednotka navíc, druhy položek, druh položky, typy položek, typ položky, vlastní druh položky, druhy položek ze zdroje, připravený druh se nedoplní, chybí druh pro účetní položky, druh položky dvakrát, účetní položka bez účtu, položka použitá v převáděném období, stejný kód v cíli, dvě položky se stejným kódem, kód položky drží jiná položka, položka čeká na jednotku, jednotka položky, účet položky, krok místa, převod míst, druhy míst, strom míst z původního systému, nadřazené místo se nepřevádí, nadřazený záznam v tomto převodu nevznikne, strom má cyklus, místo má podřízená místa, dvě místa se stejným kódem, kód místa drží jiné místo, krok doklady, převod dokladů, převést doklady, převod faktur, zkontrolovat doklady, kontrola dokladů, doklady převodu, nálezy dokladů, nevyřešený odkaz, doklad blokováno, doklad selhalo, změněno ve zdroji, zmizelo ze zdroje, doklad se nepřevedl, oprava převedeného dokladu, převzato převodem, krok smlouvy, převod smluv, převod nájemních smluv, druhy smluv, smlouva dostane nové číslo, místo smlouvy se nepřevádí]
-related: [import-dat/nacteni-snimku.md, import-dat/prevodni-mustek.md, import-dat/zacit-znovu.md, polozky/zalozeni-polozky.md, mista/mista-a-druhy-mist.md, budovy/smlouvy.md, co-shipard-umi.md, co-dnes-nejde.md, doplnky.md]
+summary: Jak projít převod z jiného systému krok za krokem ze stránky Převod dat — co říká Další krok, karty kroků a náhledy oblastí včetně účtového rozvrhu jako stromu; jak u každé oblasti zvolit způsob plnění, rozhodnout položky mapy, akcí Převést založit záznamy ve zdroji dat a oblast označit jako hotovou; jak jedním tlačítkem převzít úvodní nastavení ze zdroje včetně schválení návrhů a jak převod nastaví první měsíc fiskálního roku, domácí měnu a agendu DPH; jak převod založí vlastní firmu s adresami a bankovními účty a registrace DPH a co dělat, když zdroj dat vlastní firmu už má; jak převést osoby (odběratele a dodavatele) s adresami a bankovními účty, proč se navrhují jen osoby použité v převáděném období, jak návrhy schválit hromadně a co s osobou, kterou nejde založit; co znamená, že zdroj navrhuje způsob oblasti; proč se fiskální roky neschvalují po položkách a vznikají i s měsíci; co dělat s konfliktem, s nálezem (měsíc, který ve zdroji zmizel, rok, který nejde založit), s novými hodnotami po novém snímku a jak oblast odemknout; jak naplnit účetní rozvrh — převzít rozvrh z původního systému, nebo vzít výchozí osnovu Shipardu a staré účty na ni zmapovat —, jak vzniknou systémové účty a saldokonta, jak akcí Reset oblasti změnit způsob hotové oblasti a co znamená stav Data z jiného způsobu; co dělat s nevyřešeným odkazem — bankovním účtem, jehož účet v účetnictví se podle mapy účtů nepřevádí nebo ještě není rozhodnutý; jak převést pokladny — platné i ty, které původní systém vede v archivu —, jak pokladna dostane číselné řady pokladního dokladu a prodejky a jak se převede faktura placená hotově; jak převést položky — jednotky a druhy položek z výchozích dat Shipardu, vlastní jednotky původního systému jako mapa jednotek, typy položek původního systému jako mapa druhů, co znamená převzít druhy položek ze zdroje a které připravené druhy se pak po skončení převodu doplní, položky podle použití v převáděném období a co s položkou, která čeká na jednotku, druh nebo účet, nebo má stejný kód jako jiná; jak převést místa — druhy míst z výchozích dat Shipardu a strom míst z původního systému jedním Převést, co s místem, jehož nadřazené místo se nepřevádí, a s cyklem ve stromu; jak v kroku Příprava dokladů převzít číselné řady dokladů z původního systému, nebo vzít výchozí řady Shipardu a staré řady na ně zmapovat, a jak registrace DPH dostane správce daně podle mapy osob; jak v kroku Doklady doklady původního systému nejdřív zkontrolovat a pak převést na pozadí, co znamenají stavy a nálezy jednotlivých dokladů, kde se řeší a proč převedený doklad nejde opravit dalším převodem; jak se zapnutým doplňkem Budovy převést druhy smluv a smlouvy a proč převedená smlouva dostane nové číslo; co dělat, když schválená položka mapy míří na záznam, který ve zdroji dat už není.
+keywords: [pokladny, převod pokladen, pokladna v archivu, ve zdroji v archivu, řady pokladny, číselné řady pokladen, faktura hotově, faktura placená hotově, pokladna faktury, pokladna se nepřevádí, příprava dokladů, číselné řady, číselné řady dokladů, převod číselných řad, správce daně, finanční úřad u registrace, stránka převod dat, převod dat, karta kroku, karty kroků, čeká na, dokončeno, náhled oblasti, řádků v cíli, strom účtů, staré účty, povaha účtu, otevřít převod dat, otevřít oblast, rozhodnout položky, kroky převodu, oblasti převodu, plán převodu, další krok, způsob oblasti, zvolit způsob, ze zdroje, ručně, nepřevádí se, nerozhodnuto, převést, převést znovu, převést vše, hotovo, označit hotovo, odemknout oblast, zamčená oblast, oblast je označená jako hotová, položky jen ke čtení, k rozhodnutí, k převedení, hotovo k převedení, hotová oblast k převedení, záznamy neodpovídají rozhodnutím, připraveno, neaktuální mapa, čeká na předchozí kroky, založit, aktualizovat, archivovat, obnovit, konflikty, klíč drží jiný záznam, nové hodnoty ve snímku, nálezy, závislé záznamy, blokováno, záznam nejde založit, chybí ve zdroji, fiskální měsíce, měsíce roku, první převáděný rok, o převodu roků rozhoduje první převáděný rok, rok nejde změnit, úvodní nastavení, převzít úvodní nastavení ze zdroje, parametry zdroje dat, první měsíc fiskálního roku, začátek fiskálního roku, domácí měna, agenda DPH, vlastní firma, vlastní osoba, adresy vlastní firmy, sídlo, registrace DPH, schválených návrhů, schválí se návrhy jejich map, zdroj navrhuje způsob, návrh způsobu, poslední Převést nic nezapsal, záznam nejde založit, vlastní firma už existuje, hodnota ze zdroje, hodnota ve zdroji dat, nastavit, rozhodnout v nastavení, parametr je už rozhodnutý, neplatný návrh, zdroj nic nenavrhuje, účetní rozvrh, číselníky, fiskální roky, účty, bankovní účty, střediska, výchozí Shipardu, výchozí data Shipardu, výchozí osnova, výchozí účtový rozvrh, systémové účty, saldokonta, výchozí saldokonta, parametry osnovy, účtová osnova, druh osnovy, doplňovat výchozí osnovu, výchozí řádky, řádků k doplnění, parametry podle způsobu, hodnota podle způsobu, z mapy se nezakládá, zmapovat staré účty na nové, reset oblasti, znovu nerozhodnuto, změnit způsob hotové oblasti, data z jiného způsobu, záznamy převedené ze zdroje, založit v cíli, záznam se nezaložil, import dat, převod dat, převod z jiného systému, zdroje převodu, položky map, osoby, převod osob, partneři, odběratelé, dodavatelé, adresy osob, bankovní účty osob, osoba použitá v převáděném období, nepoužito v období, schválit návrhy založit, schválit návrhy nepoužito, kód osoby, osoba nejde založit, kód osoby drží jiná osoba, konektor dodal hodnotu do map, nevyřešené odkazy, nevyřešený odkaz, záznam nejde zapsat, se podle mapy nepřevádí, je v mapě k rozhodnutí, ještě nevznikl, účet bankovního účtu, účet v účetnictví u bankovního účtu, odkaz na účet, položky, převod položek, katalog položek, jednotky, převod jednotek, výchozí jednotky, vlastní jednotky, mapa jednotek, jednotka navíc, druhy položek, druh položky, typy položek, typ položky, vlastní druh položky, druhy položek ze zdroje, připravený druh se nedoplní, chybí druh pro účetní položky, druh položky dvakrát, účetní položka bez účtu, položka použitá v převáděném období, stejný kód v cíli, dvě položky se stejným kódem, kód položky drží jiná položka, položka čeká na jednotku, jednotka položky, účet položky, krok místa, převod míst, druhy míst, strom míst z původního systému, nadřazené místo se nepřevádí, nadřazený záznam v tomto převodu nevznikne, strom má cyklus, místo má podřízená místa, dvě místa se stejným kódem, kód místa drží jiné místo, krok doklady, převod dokladů, převést doklady, převod faktur, zkontrolovat doklady, kontrola dokladů, doklady převodu, nálezy dokladů, nevyřešený odkaz, doklad blokováno, doklad selhalo, změněno ve zdroji, zmizelo ze zdroje, doklad se nepřevedl, oprava převedeného dokladu, převzato převodem, krok smlouvy, převod smluv, převod nájemních smluv, druhy smluv, smlouva dostane nové číslo, místo smlouvy se nepřevádí, cíl neexistuje, položky bez cíle, cíl položky zmizel, položka míří na cíl který neexistuje, schválená položka bez cíle, smazaný cíl položky, cíl neexistuje po přestavbě]
+related: [import-dat/nacteni-snimku.md, import-dat/prevodni-mustek.md, import-dat/prestavet-z-rozhodnuti.md, import-dat/zacit-od-zacatku.md, polozky/zalozeni-polozky.md, mista/mista-a-druhy-mist.md, budovy/smlouvy.md, co-shipard-umi.md, co-dnes-nejde.md, doplnky.md]
 modules: [imports.core]
 ---
 
@@ -64,9 +64,9 @@ a v detailu zdroje převodu.
   tlačítko** vpravo nahoře ten krok provede — například **Úvodní
   nastavení**, **Obnovit mapy**, **Účty: Převést** nebo **Rozhodnout
   položky (597)**. Ostatní akce zdroje (**Načíst nový snímek**, **Převést
-  vše**, **Začít znovu**, hromadná schválení návrhů…) jsou v nabídce pod
-  třemi tečkami vedle něj; je tam i odkaz **Zdroj převodu …** do detailu
-  zdroje.
+  vše**, **Přestavět z rozhodnutí**, **Začít od začátku**, hromadná
+  schválení návrhů…) jsou v nabídce pod třemi tečkami vedle něj; je tam
+  i odkaz **Zdroj převodu …** do detailu zdroje.
 - **Každý krok je karta.** Krok, na kterém převod stojí, je rozbalený
   a pod názvem má radu pro svou první nedokončenou oblast (například
   *Střediska: rozhodnout položky (5)*) s tlačítkem, které ji provede. Krok,
@@ -88,8 +88,8 @@ a v detailu zdroje převodu.
   u fiskálních roků a účtů to říká i sloupec **Původ** (*ze zdroje*).
 
 Po každé akci se stránka načte znovu. Dokud běží úloha na pozadí (načítání
-snímku, Začít znovu), **Další krok** píše **Běží úloha: …** a stránka se
-obnovuje sama.
+snímku, Přestavět z rozhodnutí, Začít od začátku), **Další krok** píše
+**Běží úloha: …** a stránka se obnovuje sama.
 
 ## Postup
 
@@ -306,8 +306,9 @@ U oblasti **Účty** se rozhoduješ, jaký rozvrh ve zdroji dat bude:
   nemá — typicky vlastní analytický účet — nemusíš mapovat jinam. Otevři
   jeho položku mapy, v poli **Akce** zvol **Založit v cíli** a ulož.
   Další **Převést** účet založí. Patří převodu stejně jako účty ze
-  zdroje, takže ho po [Začít znovu](zacit-znovu.md) převod postaví znovu
-  — účet, který bys založil ručně, by Začít znovu smazalo. **Založit
+  zdroje, takže ho po [Přestavět z rozhodnutí](prestavet-z-rozhodnuti.md)
+  převod postaví znovu — účet, který bys založil ručně, by přestavba
+  smazala. **Založit
   v cíli** tu Shipard sám nenavrhuje, rozhoduješ ty.
 - Položce, jejíž číslo výchozí osnova má, **Založit v cíli** nedávej —
   formulář položky na to upozorní (*Výchozí data tento klíč mají — zmapuj
@@ -679,15 +680,15 @@ dostane to, co jsi rozhodl v jejich oblastech. Oblast se plní jen způsobem **Z
 | **Nevyřešený odkaz** | Doklad odkazuje na osobu, položku, účet nebo jiný záznam, jehož položka mapy čeká na rozhodnutí nebo má **Nepřevádět**. Rozhodni ji v oblasti, kam patří, a spusť **Převést** znovu |
 | **Blokováno** | Takový doklad převod zatím neumí — důvod je v nálezu. Pořiď ho ručně, nebo počkej na další etapu převodu |
 | **Selhalo** | Shipard doklad při uložení odmítl — proč, říká nález. Oprav to, na co ukazuje (rozhodnutí v mapě, nastavení zdroje dat), a spusť **Převést** znovu |
-| **Změněno ve zdroji** | Doklad se po převodu změnil — v původním systému, nebo změnou rozhodnutí v mapě. Převedený doklad se nepřepisuje: oprav ho ručně, nebo použij **Začít znovu** |
-| **Zmizelo ze zdroje** | Doklad ve zdroji dat je, ale původní systém ho už nemá. Převod ho nemaže: odstraň ho ručně, nebo použij **Začít znovu** |
+| **Změněno ve zdroji** | Doklad se po převodu změnil — v původním systému, nebo změnou rozhodnutí v mapě. Převedený doklad se nepřepisuje: oprav ho ručně, nebo použij **Přestavět z rozhodnutí** |
+| **Zmizelo ze zdroje** | Doklad ve zdroji dat je, ale původní systém ho už nemá. Převod ho nemaže: odstraň ho ručně, nebo použij **Přestavět z rozhodnutí** |
 
 **Proč doklad nejde opravit dalším převodem.** Převedený doklad je
 skutečný doklad — je zaúčtovaný, vstupuje do saldokonta a do výkazů DPH.
 Převod ho proto založí jednou a pak už na něj nesahá. Když se má po změně
 rozhodnutí nebo po novém snímku promítnout změna do dokladů už
-převedených, použij [Začít převod znovu](zacit-znovu.md): zdroj dat se
-vyčistí a doklady vzniknou znovu z aktuálních rozhodnutí.
+převedených, použij [Přestavět z rozhodnutí](prestavet-z-rozhodnuti.md):
+zdroj dat se vyčistí a doklady vzniknou znovu z aktuálních rozhodnutí.
 
 **Středisko, které se nepřevádí.** Když má oblast **Střediska** způsob
 **Nepřevádí se**, doklad vznikne bez střediska — není to nález.
@@ -704,7 +705,7 @@ akcí **Reset oblasti**), převeď ji a spusť **Převést** dokladů znovu.
 Ostatních dokladů se to netýká.
 
 Akce **Převést vše** převede nejdřív ostatní oblasti a převod dokladů
-spustí na pozadí jako poslední. Totéž udělá **Začít znovu**.
+spustí na pozadí jako poslední. Totéž udělá **Přestavět z rozhodnutí**.
 
 ## Smlouvy (doplněk Budovy)
 
@@ -736,7 +737,8 @@ co **Převést** založí a co má nález, a **Převést** smlouvy založí.
 - Šablona řádků druhu se do převedené smlouvy nekopíruje — řádky má
   z původního systému.
 - Převedenou smlouvu další **Převést** nemění; opravíš ji sám, nebo
-  spustíš **Začít znovu** (viz [Začít převod znovu](zacit-znovu.md)).
+  spustíš **Přestavět z rozhodnutí** (viz
+  [Přestavět převod z rozhodnutí](prestavet-z-rozhodnuti.md)).
 
 Co krok skutečně převede, záleží na zdroji převodu — zdroj, který smlouvy
 nedodává, má obě oblasti prázdné.
@@ -747,10 +749,10 @@ nedodává, má obě oblasti prázdné.
 |---|---|
 | **Nerozhodnuto** | Zvol způsob |
 | **Neaktuální mapa** | Spusť **Obnovit mapy** — tlačítko stránky **Převod dat**, nebo v detailu zdroje. U oblasti **Parametry zdroje dat** to znamená, že návrhy původního systému nejdou přečíst — detail oblasti napíše proč |
-| **Data z jiného způsobu** | Oblast má záznamy převedené z původního systému, ale teď se plní jinak. Spusť **Začít znovu** (nabídka stránky **Převod dat**), nebo oblasti vrať způsob **Ze zdroje** (viz [Na co narazíš](#na-co-narazíš)) |
-| **K rozhodnutí** | Rozhodni položky mapy — tlačítko **Rozhodnout položky (N)** je ukáže; u oblasti **Parametry zdroje dat** plněné **Ručně** nastav chybějící parametry v **Nastavení zdroje dat** |
+| **Data z jiného způsobu** | Oblast má záznamy převedené z původního systému, ale teď se plní jinak. Spusť **Přestavět z rozhodnutí** (nabídka stránky **Převod dat**), nebo oblasti vrať způsob **Ze zdroje** (viz [Na co narazíš](#na-co-narazíš)) |
+| **K rozhodnutí** | Rozhodni položky mapy — tlačítko **Rozhodnout položky (N)** je ukáže; položky, které míří na záznam, který ve zdroji dat už není, ukáže tlačítko **Položky bez cíle (N)** (viz [Na co narazíš](#na-co-narazíš)); u oblasti **Parametry zdroje dat** plněné **Ručně** nastav chybějící parametry v **Nastavení zdroje dat** |
 | **K převedení** | Spusť **Převést** — založí záznamy podle mapy, nebo doplní výchozí data a vlastní záznamy k nim |
-| **Hotovo, k převedení** | Oblast je hotová, ale její záznamy ve zdroji dat chybí nebo neodpovídají rozhodnutím — spusť **Převést**, nebo **Převést vše** pro všechny takové oblasti |
+| **Hotovo, k převedení** | Oblast je hotová, ale její záznamy ve zdroji dat chybí nebo neodpovídají rozhodnutím — spusť **Převést**, nebo **Převést vše** pro všechny takové oblasti. Hlásí-li oblast položky, které míří na záznam, který už není, **Převést** je nevyřeší — oblast **Odemkni** a rozhodni je znovu |
 | **Připraveno** | Označ jako **Hotovo** |
 | **Hotovo** | Nic — rozhodnutí jsou zamčená a záznamy jim odpovídají |
 
@@ -820,8 +822,8 @@ která už měla záznamy převedené z původního systému — například **�
 z **Ze zdroje** na **Výchozí Shipardu** (tam jde o účty, které mají
 i výchozí data, a o účty, kterým jsi **Založit v cíli** později zrušil).
 Převod takové záznamy sám nemaže; **Převést** ani **Hotovo** se do té doby nenabízejí. **Další
-krok** napíše **Začít znovu**: akce
-[Začít znovu](zacit-znovu.md) smaže data zdroje dat
+krok** napíše **Přestavět z rozhodnutí**: akce
+[Přestavět z rozhodnutí](prestavet-z-rozhodnuti.md) smaže data zdroje dat
 a oblast postaví v novém způsobu. Druhá cesta je vrátit oblasti způsob
 **Ze zdroje**.
 
@@ -843,9 +845,10 @@ přeskočí a napíše, kolik jich bylo a co jim chybí (*Přeskočeno 3 — chy
 …*); doplň je po jedné ve formuláři. Položka, které povinný údaj chybí,
 má v agendě **Položky map** štítek **chybí vstup** a ukáže ji i filtr
 **K rozhodnutí**. Doplněné údaje jsou součást rozhodnutí: nový snímek je
-nemění a po [Začít znovu](zacit-znovu.md) se záznam založí se stejnými
-hodnotami. Když údaj později změníš, další **Převést** záznam aktualizuje;
-vymazaný nepovinný údaj se v záznamu vymaže také. **Nepřevádět** a
+nemění a po [Přestavět z rozhodnutí](prestavet-z-rozhodnuti.md) se
+záznam založí se stejnými hodnotami. Když údaj později změníš, další
+**Převést** záznam aktualizuje; vymazaný nepovinný údaj se v záznamu
+vymaže také. **Nepřevádět** a
 **Zrušit rozhodnutí** doplněné údaje zahodí.
 
 **Poslední Převést nic nezapsal.** Detail oblasti píše *Poslední Převést
@@ -888,7 +891,10 @@ první převáděný rok — změň ho akcí **Úvodní nastavení**.
 
 **První převáděný rok nejde změnit.** Oblast **Fiskální roky** je označená
 jako **Hotovo** a rok rozhoduje o jejích položkách. Oblast **Odemkni**, rok
-změň, spusť **Převést** a označ ji znovu jako hotovou.
+změň, spusť **Převést** a označ ji znovu jako hotovou. Chceš-li místo toho
+začít celý převod od nuly — s jiným prvním rokem a bez dosavadních
+rozhodnutí — použij **Začít od začátku** (viz
+[Začít převod od začátku](zacit-od-zacatku.md)).
 
 **Parametry zdroje dat nejdou ze zdroje přečíst.** Detail oblasti píše
 *Parametry oblasti … nejdou ze zdroje převodu přečíst — nejdřív načti nový
@@ -910,11 +916,12 @@ na předchozí, mapa oblasti plněné ze zdroje je aktuální a oblast nemá sta
 **Data z jiného způsobu**.
 U oblasti označené jako hotová ho uvidíš jen ve stavu **Hotovo,
 k převedení**. Na zdroji převodu taky nesmí běžet úloha (načítání snímku,
-Začít znovu).
+Přestavět z rozhodnutí, Začít od začátku).
 
 **Hotová oblast má stav Hotovo, k převedení.** Rozhodnutí oblasti jsou
 zamčená, ale záznamy ve zdroji dat jim neodpovídají — typicky po
-[Začít znovu](zacit-znovu.md), které skončilo bez převodu, nebo po novém
+[Přestavět z rozhodnutí](prestavet-z-rozhodnuti.md), které skončilo bez
+převodu, nebo po novém
 snímku, který změnil hodnoty zdroje. Spusť **Převést**; oblast kvůli tomu
 odemykat nemusíš a rozhodnutí se nezmění. Je-li takových oblastí víc,
 **Další krok** napíše **Převést vše** a hlavní tlačítko stránky je postaví
@@ -932,6 +939,22 @@ nejdřív zvol způsob, rozhodni položky a převeď ji.
 **Položky mapy jdou jen číst.** Oblast je označená jako hotová. Chceš-li
 rozhodnutí změnit, oblast **Odemkni**. Položky oblasti **Fiskální roky**
 jdou jen číst vždy.
+
+**Oblast hlásí položky, které míří na cíl, který neexistuje.** Položka
+mapy byla schválená jako **Převést na cíl** na záznam ve zdroji dat, který
+mezitím zmizel — někdo ho smazal, je v koši, nebo jeho kód drží dva
+záznamy. Dokud oblast takovou položku má, je **K rozhodnutí** a nejde ji
+označit jako **Hotovo**; stránka **Převod dat** to říká v **Dalším kroku**
+a tlačítko **Položky bez cíle (N)** ukáže v agendě **Položky map** přesně
+tyhle položky (filtr **Cíl neexistuje**: *Ano*; v seznamu mají štítek
+**Cíl neexistuje** a cíl červeně, v detailu odznak). Každou rozhodni
+znovu: vyber jiný cíl, dej **Nepřevádět**, nebo schval nový návrh —
+položky schválené podle stejného kódu vrátí **Obnovit mapy** k rozhodnutí
+sama a navrhne je znovu. Je-li oblast už **Hotovo**, nejdřív ji
+**Odemkni** (odzadu, viz níže) — **Převést** takovou položku nevyřeší.
+Po přestavbě platí: nejdřív **Převést**, pak rozhodovat — dokud oblasti
+chybí výchozí data, hlásí **K převedení**, a položky, jejichž cíl výchozí
+data založí znovu, se nevracejí.
 
 **Odemknout nejde.** Odemyká se odzadu: oblast nejde odemknout, dokud jsou
 hotové oblasti navazujících kroků. Hláška je vyjmenuje — odemkni nejdřív
@@ -963,7 +986,8 @@ otevře.
 
 - [Načtení nového snímku zdroje](nacteni-snimku.md)
 - [Převodní můstek účtů](prevodni-mustek.md)
-- [Začít převod znovu](zacit-znovu.md)
+- [Přestavět převod z rozhodnutí](prestavet-z-rozhodnuti.md)
+- [Začít převod od začátku](zacit-od-zacatku.md)
 - [Založení položky](../polozky/zalozeni-polozky.md)
 - [Co Shipard umí](../co-shipard-umi.md)
 - [Co dnes nejde](../co-dnes-nejde.md)

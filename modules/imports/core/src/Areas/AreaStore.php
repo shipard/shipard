@@ -184,6 +184,49 @@ final class AreaStore
         ]);
     }
 
+    /**
+     * Co by Začít od začátku zahodilo (#196 D148): oblasti se zvoleným
+     * způsobem a oblasti označené Hotovo.
+     *
+     * @return array{decided: int, locked: int}
+     */
+    public function discardCounts(): array
+    {
+        $row = $this->db->fetchRow(
+            'SELECT SUM(CASE WHEN [mode] <> %s THEN 1 ELSE 0 END) AS [decided], SUM(CASE WHEN [locked] = 1 THEN 1 ELSE 0 END) AS [locked]'
+            . ' FROM [' . self::TABLE . ']',
+            AreaMode::Undecided->value,
+        );
+        return ['decided' => (int) ($row['decided'] ?? 0), 'locked' => (int) ($row['locked'] ?? 0)];
+    }
+
+    /**
+     * Všechny oblasti zpět na začátek (#196 D148, jen
+     * {@see ConversionDiscard}): nerozhodnuto, bez návrhu způsobu,
+     * odemčené, bez času převodu a nálezů. Řádky zůstávají — plán je
+     * nezakládá znovu. Všechny řádky: zdroj dat má nejvýš jeden otevřený
+     * zdroj převodu (D75).
+     *
+     * @return int počet řádků
+     */
+    public function resetAll(): int
+    {
+        $this->db->updateWhere(self::TABLE, [
+            'mode' => AreaMode::Undecided->value,
+            'proposed_mode' => null,
+            'proposed_reason' => null,
+            'mode_by' => null,
+            'mode_at' => null,
+            'locked' => 0,
+            'locked_by' => null,
+            'locked_at' => null,
+            'converted_at' => null,
+            'convert_findings' => null,
+            'updated' => new \DateTimeImmutable(),
+        ], '[id] > %i', 0);
+        return $this->db->getAffectedRows();
+    }
+
     /** Čas posledního potvrzeného Převést. */
     public function markConverted(string $areaId): void
     {

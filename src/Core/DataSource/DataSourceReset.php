@@ -15,7 +15,7 @@ use Shipard\Core\Settings\SettingsStore;
 
 /**
  * Reset zdroje dat: plán (co zůstane, co se smaže) a jeho provedení. Sdílí
- * ho `shpd-ds ds-reset` a úloha „Začít znovu“ převodu dat (#185 D72, U5) —
+ * ho `shpd-ds ds-reset` a úloha „Přestavět z rozhodnutí“ převodu dat (#185 D72, #196 D146) —
  * pravidla jsou tu jednou, výpis a potvrzení jsou věc volajícího.
  *
  * Zachovají se tabulky, které aktivní moduly deklarují v `keepOnReset`

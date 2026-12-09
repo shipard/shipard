@@ -44,6 +44,12 @@ enum AreaDiffGroup: string
     case Unresolved = 'unresolved';
     /** Závislý řádek ze zdroje s odkazem, který nejde vyřešit — nález, řádek se nezapisuje. */
     case ChildUnresolved = 'childUnresolved';
+    /**
+     * Schválené „zmapovat“, jehož cíl v cílové tabulce není (nebo není
+     * jednoznačný) — nález, Převést ho nevyřeší; položku je třeba rozhodnout
+     * znovu (#195 D151).
+     */
+    case TargetMissing = 'targetMissing';
 
     /**
      * Skupiny, které Převést zapisuje — v pořadí zápisu.
@@ -62,7 +68,7 @@ enum AreaDiffGroup: string
      */
     public static function findings(): array
     {
-        return [self::Conflict, self::ChildGone, self::Blocked, self::Unresolved, self::ChildUnresolved];
+        return [self::Conflict, self::ChildGone, self::Blocked, self::Unresolved, self::ChildUnresolved, self::TargetMissing];
     }
 
     /**

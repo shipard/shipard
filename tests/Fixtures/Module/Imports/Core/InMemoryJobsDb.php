@@ -78,6 +78,17 @@ final class InMemoryJobsDb extends DataSourceConnection
     public function updateWhere(string $table, array $data, string $where, mixed ...$whereParams): void
     {
         $this->assertTable($table);
+        if ($where === '[kind] = %s') {
+            // Přejmenování druhu v celé evidenci (JobLog::renameKind, #196 D146).
+            $this->affected = 0;
+            foreach ($this->rows as $id => $row) {
+                if ($row['kind'] === $whereParams[0]) {
+                    $this->rows[$id] = array_merge($row, $data);
+                    $this->affected++;
+                }
+            }
+            return;
+        }
         $id = (int) $whereParams[0];
         $row = $this->rows[$id] ?? null;
         $matches = match ($where) {
@@ -105,6 +116,15 @@ final class InMemoryJobsDb extends DataSourceConnection
         if (str_ends_with($sql, 'WHERE [j.source] = %i AND [j.kind] = %s ORDER BY [j.id] DESC LIMIT 1')) {
             foreach (array_reverse($this->rows, true) as $row) {
                 if ($row['source'] === (int) $args[1] && $row['kind'] === $args[2]) {
+                    return $this->withCode($row);
+                }
+            }
+            return null;
+        }
+        if (str_ends_with($sql, 'WHERE [j.source] = %i AND [j.kind] IN %in ORDER BY [j.id] DESC LIMIT 1')) {
+            // Poslední úloha z několika druhů (JobLog::lastOfKinds, #196 D146).
+            foreach (array_reverse($this->rows, true) as $row) {
+                if ($row['source'] === (int) $args[1] && in_array($row['kind'], (array) $args[2], true)) {
                     return $this->withCode($row);
                 }
             }

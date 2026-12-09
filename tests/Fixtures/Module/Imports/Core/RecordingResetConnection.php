@@ -7,7 +7,7 @@ namespace Shipard\Tests\Fixtures\Module\Imports\Core;
 use Shipard\Core\Database\DataSourceConnection;
 
 /**
- * Falešná databáze pro reset v testech úlohy Začít znovu (#185 D72): tváří
+ * Falešná databáze pro reset v testech úloh Přestavět z rozhodnutí a Začít od začátku (#185 D72, #196): tváří
  * se, že má dané tabulky, a `DROP TABLE` jen zaznamená. Skutečný reset by
  * sdílený zdroj dat testů smazal — `DataSourceReset` nad touto třídou
  * projde stejným kódem a na databázi nesáhne.

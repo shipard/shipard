@@ -179,7 +179,7 @@ class AreaConvertRulesTest extends TestCase
     /** Výchozí data Shipardu (#185 D84): Převést stačí odemčený krok, mapa se nečte. */
     public function testAreaWithRecordsOfAnotherModeIsNotConverted(): void
     {
-        // #185 D89: řádky převedené z mapy v oblasti, která se ze zdroje neplní, srovná jen Začít znovu.
+        // #185 D89: řádky převedené z mapy v oblasti, která se ze zdroje neplní, srovná jen Přestavět z rozhodnutí.
         foreach ([AreaMode::Standard, AreaMode::Manual, AreaMode::Skip] as $mode) {
             $this->assertSame(
                 AreaRuleException::MISMATCH,

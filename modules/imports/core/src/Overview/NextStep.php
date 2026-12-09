@@ -8,8 +8,9 @@ namespace Shipard\Module\Imports\Core\Overview;
  * Další krok převodu (#185 D40, task U2) — co má člověk u zdroje převodu
  * udělat teď. Pořadí případů je pořadí podmínek: platí první nesplněná
  * ({@see ConversionState::nextStep()}). Před nimi stojí úlohy na pozadí
- * (D61, D72): běžící úloha jakéhokoli druhu, nedokončené Začít znovu
- * a selhané nebo přerušené poslední načtení snímku. Za obnovou map jde
+ * (D61, D72, #196 D146): běžící úloha jakéhokoli druhu, nedokončená
+ * přestavba nebo Začít od začátku a selhané nebo přerušené poslední načtení
+ * snímku. Za obnovou map jde
  * plán kroků (D66, task U9): rada pro první nedokončenou oblast prvního
  * odemčeného kroku — u nerozhodnutých oblastí Úvodního nastavení, které
  * zdroj umí dodat, nejdřív rada převzít je ze zdroje (D73); u oblasti
@@ -19,10 +20,12 @@ namespace Shipard\Module\Imports\Core\Overview;
  */
 enum NextStep: string
 {
-    /** Pro zdroj právě běží úloha na pozadí — načtení snímku nebo Začít znovu. */
+    /** Pro zdroj právě běží úloha na pozadí — načtení snímku nebo přestavba. */
     case JobRunning = 'jobRunning';
-    /** Poslední Začít znovu selhalo nebo bylo přerušeno — zdroj dat může být neúplný. */
-    case RestartFailed = 'restartFailed';
+    /** Poslední Přestavět z rozhodnutí selhalo nebo bylo přerušeno — zdroj dat může být neúplný. */
+    case RebuildFailed = 'rebuildFailed';
+    /** Poslední Začít od začátku selhalo nebo bylo přerušeno (#196 D146) — zdroj dat může být neúplný. */
+    case StartOverFailed = 'startOverFailed';
     /** Poslední načtení snímku selhalo nebo bylo přerušeno a od té doby žádné neproběhlo. */
     case FetchFailed = 'fetchFailed';
     /** Zdroj převodu je zamčený — převod z něj skončil, plán se ho netýká. */
@@ -46,14 +49,18 @@ enum NextStep: string
     case ChooseMode = 'chooseMode';
     /**
      * Oblast má data z jiného způsobu (D89): neplní se ze zdroje, ale drží
-     * řádky převedené z mapy — Začít znovu.
+     * řádky převedené z mapy — Přestavět z rozhodnutí.
      */
-    case RestartForMode = 'restartForMode';
+    case RebuildForMode = 'rebuildForMode';
     /** Položky mapy oblasti čekají na rozhodnutí. */
     case DecideArea = 'decideArea';
+    /** Schválené položky mapy oblasti míří na cíl, který neexistuje (#195 D152) — rozhodnout je znovu. */
+    case TargetMissing = 'targetMissing';
+    /** Totéž u hotové oblasti — odemknout ji a rozhodnout položky znovu. */
+    case TargetMissingLocked = 'targetMissingLocked';
     /** Cíl oblasti neodpovídá rozhodnutím — Převést. */
     case ConvertArea = 'convertArea';
-    /** Víc hotových oblastí má cíl, který neodpovídá rozhodnutím (po Začít znovu) — Převést vše. */
+    /** Víc hotových oblastí má cíl, který neodpovídá rozhodnutím (po přestavbě) — Převést vše. */
     case ConvertAll = 'convertAll';
     /** Oblast je převedená — označit Hotovo. */
     case LockArea = 'lockArea';
@@ -70,7 +77,8 @@ enum NextStep: string
     public function tone(): string
     {
         return match ($this) {
-            self::RestartFailed, self::FetchFailed, self::LoadSnapshot, self::EnableConnector, self::ReloadSnapshot, self::RestartForMode, self::ResolveRecords => 'warning',
+            self::RebuildFailed, self::StartOverFailed, self::FetchFailed, self::LoadSnapshot, self::EnableConnector, self::ReloadSnapshot, self::RebuildForMode,
+            self::TargetMissing, self::TargetMissingLocked, self::ResolveRecords => 'warning',
             self::Done => 'success',
             default => 'info',
         };

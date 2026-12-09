@@ -141,8 +141,9 @@ class SetupAction extends ImportActionBase
                 'vanished' => $result->vanished(),
             ],
         );
-        // Mapy pro oblast mimo plán zdroje dat (D125) — věta na mapu.
-        return RecordActionResult::success(implode(' ', [$message, ...$result->skippedLines($context->config)]));
+        // Mapy pro oblast mimo plán zdroje dat (D125) — věta na mapu;
+        // schválená „stejný kód“ vrácená k rozhodnutí (#195 D153) — jedna věta.
+        return RecordActionResult::success(implode(' ', [$message, ...$result->skippedLines($context->config), ...$result->revertedLines($context->config)]));
     }
 
     /** @param array<string, mixed> $record */

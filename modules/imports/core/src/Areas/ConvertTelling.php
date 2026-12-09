@@ -239,6 +239,25 @@ final class ConvertTelling
     }
 
     /**
+     * Schválené „zmapovat“, jehož cíl v cílové tabulce není, nebo není
+     * jednoznačný (#195 D151): Převést ho nevyřeší, položka se rozhoduje
+     * znovu. Položku nejmenuje — v tabulce plánu stojí vedle ní, ve výpisu
+     * ji předřazuje {@see findingLine()}. Položka bez platného cíle (prázdný
+     * nebo neplatný `target_ref`) má vlastní větu.
+     */
+    public static function targetMissing(?ConfigRuntime $config, AreaDiffItem $item): string
+    {
+        return $item->key === null || $item->key === ''
+            ? Texts::t($config, 'convert.targetInvalid', 'The entry has no valid target — decide it again.')
+            : Texts::t(
+                $config,
+                'convert.targetMissing',
+                'The target {target} is not in the target table (or two records hold its key) — decide the entry again.',
+                ['target' => '@' . $item->key],
+            );
+    }
+
+    /**
      * Položka nebo závislý řádek s odkazem, který nejde vyřešit na záznam
      * cíle (D103): sloupec a důvod za každý takový odkaz.
      *

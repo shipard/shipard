@@ -24,7 +24,7 @@ use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\Records\RecordConverter;
 use Shipard\Module\Imports\Core\Areas\Records\RecordStore;
 use Shipard\Module\Imports\Core\Command\ImportConvertCommand;
-use Shipard\Module\Imports\Core\Command\ImportRestartCommand;
+use Shipard\Module\Imports\Core\Command\ImportRebuildCommand;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Jobs\JobConflict;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
@@ -563,7 +563,7 @@ class RecordsJobTest extends RecordsTestCase
         $this->assertNull($this->jobs()->runningOf($this->sourceId()));
     }
 
-    // ── Začít znovu ────────────────────────────────────────────────────────
+    // ── Přestavět z rozhodnutí ────────────────────────────────────────────────────────
 
     public function testRestartConvertsTheRecordsAsItsLastPhase(): void
     {
@@ -585,7 +585,7 @@ class RecordsJobTest extends RecordsTestCase
             $seen[] = $step . ':' . ($job?->phase ?? '-') . ':' . (RawSourceLock::isHeldAt($sandboxPaths->lockFile($this->code)) ? 'locked' : 'free');
         };
 
-        $command = new class ($config, $this->db, $this->refresher(), $this->converter(), $this->recordConverter(), $record, $this->dsPath . '/run') extends ImportRestartCommand {
+        $command = new class ($config, $this->db, $this->refresher(), $this->converter(), $this->recordConverter(), $record, $this->dsPath . '/run') extends ImportRebuildCommand {
             public function __construct(
                 DataSourceConfig $config,
                 DataSourceConnection $db,
@@ -646,12 +646,12 @@ class RecordsJobTest extends RecordsTestCase
         // Záznamy přišly na řadu po převodu oblastí, pod zámkem zdroje.
         $this->assertSame(['records:convert:locked'], $seen);
         $job = $this->jobs($config)->lastOf($this->sourceId());
-        $this->assertSame([Job::KIND_RESTART, Job::STATE_DONE, Job::PHASE_RECORDS], [$job?->kind, $job->state, $job->phase], (string) $job?->message);
+        $this->assertSame([Job::KIND_REBUILD, Job::STATE_DONE, Job::PHASE_RECORDS], [$job?->kind, $job->state, $job->phase], (string) $job?->message);
         $this->assertNull($job->area);
         $this->assertStringContainsString(' Documents: ' . self::WARNING_CONVERT, (string) $job->message);
         $this->assertSame(['done' => 7, 'total' => 7, 'unit' => Job::UNIT_COUNT], $job->progress());
         $this->assertStringContainsString('Converting the records of the area documents...', $display);
-        $this->assertStringContainsString('Start over complete.', $display);
+        $this->assertStringContainsString('Rebuild complete.', $display);
 
         // Doklady stojí znovu — z rozhodnutí, jako po prvním převodu.
         $this->assertEqualsCanonicalizing(['R1', 'R2', 'R6', 'R7'], array_keys($this->heads()));

@@ -23,15 +23,20 @@ namespace Shipard\Module\Imports\Core\Jobs;
 final readonly class Job
 {
     public const string KIND_FETCH = 'fetch';
-    /** Začít znovu (#185 D72): reset zdroje dat, `ds-upgrade` a obnova map. */
-    public const string KIND_RESTART = 'restart';
+    /** Přestavět z rozhodnutí (#185 D72, #196 D146): reset zdroje dat, `ds-upgrade`, obnova map a převod z rozhodnutí. */
+    public const string KIND_REBUILD = 'rebuild';
     /** Převod záznamů oblasti `records` (#185 D113, D118) — Převést a Zkontrolovat. */
     public const string KIND_RECORDS = 'records';
-    public const array KINDS = [self::KIND_FETCH, self::KIND_RESTART, self::KIND_RECORDS];
+    /**
+     * Začít od začátku (#196 D146–D148): zahození rozhodnutí převodu, reset
+     * zdroje dat a `ds-upgrade` — zdroj je pak jako hned po načtení snímku.
+     */
+    public const string KIND_START_OVER = 'startOver';
+    public const array KINDS = [self::KIND_FETCH, self::KIND_REBUILD, self::KIND_RECORDS, self::KIND_START_OVER];
 
     public const string MODE_SNAPSHOT = 'snapshot';
     public const string MODE_ATTACHMENTS = 'attachments';
-    /** Jediný režim úlohy Začít znovu — reset se týká celého zdroje dat. */
+    /** Jediný režim úloh Přestavět z rozhodnutí a Začít od začátku — reset se týká celého zdroje dat. */
     public const string MODE_ALL = 'all';
     /** Převod záznamů: Převést. */
     public const string MODE_CONVERT = 'convert';
@@ -40,8 +45,9 @@ final readonly class Job
     /** Režimy podle druhu úlohy. */
     public const array MODES = [
         self::KIND_FETCH => [self::MODE_SNAPSHOT, self::MODE_ATTACHMENTS],
-        self::KIND_RESTART => [self::MODE_ALL],
+        self::KIND_REBUILD => [self::MODE_ALL],
         self::KIND_RECORDS => [self::MODE_CONVERT, self::MODE_CHECK],
+        self::KIND_START_OVER => [self::MODE_ALL],
     ];
 
     public const string STATE_RUNNING = 'running';
@@ -61,20 +67,22 @@ final readonly class Job
     public const string PHASE_LOAD = 'load';
     public const string PHASE_ATTACHMENTS = 'attachments';
     public const string PHASE_ATTACHMENTS_CHECK = 'attachmentsCheck';
-    /** Fáze úlohy Začít znovu: mazání dat a zakládání schématu; mapy sdílí s načtením snímku. */
+    /** Zahození rozhodnutí převodu (#196 D148) — první fáze úlohy Začít od začátku, před resetem. */
+    public const string PHASE_DISCARD = 'discard';
+    /** Fáze úloh Přestavět z rozhodnutí a Začít od začátku: mazání dat a zakládání schématu; mapy sdílí přestavba s načtením snímku. */
     public const string PHASE_RESET = 'reset';
     public const string PHASE_UPGRADE = 'upgrade';
     public const string PHASE_MAPS = 'maps';
-    /** Převod oblastí z rozhodnutí — poslední fáze Začít znovu (D72). */
+    /** Převod oblastí z rozhodnutí — fáze přestavby (D72). */
     public const string PHASE_CONVERT = 'convert';
-    /** Převod záznamů (D113) — fáze úlohy `records` v režimu `convert` a poslední fáze Začít znovu. */
+    /** Převod záznamů (D113) — fáze úlohy `records` v režimu `convert` a poslední fáze přestavby. */
     public const string PHASE_RECORDS = 'records';
     /** Kontrola záznamů bez zápisu (D118) — fáze úlohy `records` v režimu `check`. */
     public const string PHASE_RECORDS_CHECK = 'recordsCheck';
     public const array PHASES = [
         self::PHASE_CHECK, self::PHASE_PACKAGE, self::PHASE_LOAD,
         self::PHASE_ATTACHMENTS, self::PHASE_ATTACHMENTS_CHECK,
-        self::PHASE_RESET, self::PHASE_UPGRADE, self::PHASE_MAPS, self::PHASE_CONVERT,
+        self::PHASE_DISCARD, self::PHASE_RESET, self::PHASE_UPGRADE, self::PHASE_MAPS, self::PHASE_CONVERT,
         self::PHASE_RECORDS, self::PHASE_RECORDS_CHECK,
     ];
     /** Fáze, ve kterých se stahuje a průběh v bajtech dává smysl. */
@@ -199,7 +207,7 @@ final readonly class Job
     }
 
     /**
-     * Je to úloha převodu (nebo kontroly) záznamů této oblasti? Začít znovu
+     * Je to úloha převodu (nebo kontroly) záznamů této oblasti? Přestavba
      * oblast nenese — záznamy převádí jako svou poslední fázi po oblastech.
      */
     public function isRecordsOf(string $areaId): bool

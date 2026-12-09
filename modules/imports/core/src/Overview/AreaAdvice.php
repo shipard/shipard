@@ -30,10 +30,14 @@ enum AreaAdvice: string
     case ChooseMode = 'chooseMode';
     /** Mapa oblasti není aktuální. */
     case RefreshMaps = 'refreshMaps';
-    /** Data z jiného způsobu (D89) — změnu způsobu promítne do dat jen Začít znovu. */
-    case Restart = 'restart';
+    /** Data z jiného způsobu (D89) — změnu způsobu promítne do dat jen Přestavět z rozhodnutí. */
+    case Rebuild = 'rebuild';
     /** Položky mapy nebo parametry oblasti čekají na rozhodnutí. */
     case Decide = 'decide';
+    /** Schválené položky mapy míří na cíl, který neexistuje (#195 D152) — rozhodnout je znovu. */
+    case TargetMissing = 'targetMissing';
+    /** Totéž u hotové oblasti — odemknout ji a rozhodnout položky znovu. */
+    case TargetMissingLocked = 'targetMissingLocked';
     /** Cíl oblasti neodpovídá rozhodnutím. */
     case Convert = 'convert';
     /** Oblast je převedená — označit Hotovo. */
@@ -48,11 +52,12 @@ enum AreaAdvice: string
     /** Akce záznamu zdroje převodu (`recordActions` doplňku). */
     public const string ACTION_TAKE_SETUP = 'imports.core.takeSetupFromSource';
     public const string ACTION_REFRESH_MAPS = 'imports.core.refreshMaps';
-    public const string ACTION_RESTART = 'imports.core.restart';
+    public const string ACTION_REBUILD = 'imports.core.rebuild';
     /** Akce záznamu oblasti převodu. */
     public const string ACTION_MODE = 'imports.core.mode';
     public const string ACTION_CONVERT = 'imports.core.convert';
     public const string ACTION_LOCK = 'imports.core.lock';
+    public const string ACTION_UNLOCK = 'imports.core.unlock';
     public const string ACTION_CHECK_RECORDS = 'imports.core.checkRecords';
 
     /**
@@ -60,19 +65,30 @@ enum AreaAdvice: string
      *        nastavení umí zdroj dodat; mimo ten krok 0
      * @param RecordsRead|null $records podklad stavu oblasti záznamů; jiná
      *        oblast ho nemá
+     * @param int $targetMissing položky bez cíle, které čekají na nové
+     *        rozhodnutí (#195 D152, {@see \Shipard\Module\Imports\Core\Areas\AreaStatus::targetMissingToDecide()})
+     *        — volající je dává, až když Převést nemá co dělat
      * @return self|null `null` = oblast je hotová, radit není co
      */
-    public static function of(AreaState $state, int $takeSetup = 0, ?RecordsRead $records = null): ?self
+    public static function of(AreaState $state, int $takeSetup = 0, ?RecordsRead $records = null, int $targetMissing = 0): ?self
     {
         if ($records !== null && in_array($state, [AreaState::ToConvert, AreaState::LockedToConvert], true)) {
             return self::ofRecords($records, $state === AreaState::LockedToConvert);
+        }
+        // Schválené „zmapovat“ bez cíle (#195 D152): Převést je nevyřeší — rozhodnout znovu,
+        // u hotové oblasti po odemčení. Jen ve stavech, které ten nález dává ({@see AreaState::of()}).
+        if ($targetMissing > 0 && $state === AreaState::ToDecide) {
+            return self::TargetMissing;
+        }
+        if ($targetMissing > 0 && $state === AreaState::LockedToConvert) {
+            return self::TargetMissingLocked;
         }
         return match ($state) {
             // Úvodní nastavení, které zdroj umí dodat, jde převzít jednou akcí (D73).
             AreaState::Undecided => $takeSetup > 0 ? self::TakeSetup : self::ChooseMode,
             // Oblast ze zdroje bez mapy nebo s neaktuální mapou.
             AreaState::Stale => self::RefreshMaps,
-            AreaState::Mismatch => self::Restart,
+            AreaState::Mismatch => self::Rebuild,
             AreaState::ToDecide => self::Decide,
             AreaState::ToConvert, AreaState::LockedToConvert => self::Convert,
             AreaState::Ready => self::Lock,
@@ -83,7 +99,7 @@ enum AreaAdvice: string
     /**
      * Rada pro oblast záznamů, která není vyrovnaná.
      *
-     * @param bool $locked oblast je označená Hotovo (po Začít znovu) —
+     * @param bool $locked oblast je označená Hotovo (po přestavbě) —
      *        záznamy se staví znovu z rozhodnutí, kontrola se neradí
      */
     private static function ofRecords(RecordsRead $records, bool $locked): self
@@ -104,8 +120,10 @@ enum AreaAdvice: string
             self::TakeSetup => NextStep::TakeSetup,
             self::ChooseMode => NextStep::ChooseMode,
             self::RefreshMaps => NextStep::RefreshMaps,
-            self::Restart => NextStep::RestartForMode,
+            self::Rebuild => NextStep::RebuildForMode,
             self::Decide => NextStep::DecideArea,
+            self::TargetMissing => NextStep::TargetMissing,
+            self::TargetMissingLocked => NextStep::TargetMissingLocked,
             self::Convert => NextStep::ConvertArea,
             self::Lock => NextStep::LockArea,
             self::CheckRecords => NextStep::CheckRecords,
@@ -118,7 +136,7 @@ enum AreaAdvice: string
      * Akce záznamu, která radu provede (globální id z `recordActions`).
      * `null` = rada se neprovádí akcí záznamu: rozhoduje se v položkách
      * mapy, parametry oblasti `settings` v Nastavení, nálezy záznamů tam,
-     * odkud pocházejí.
+     * odkud pocházejí. Položky bez cíle u hotové oblasti nejdřív odemknout.
      */
     public function action(): ?string
     {
@@ -126,8 +144,9 @@ enum AreaAdvice: string
             self::TakeSetup => self::ACTION_TAKE_SETUP,
             self::ChooseMode => self::ACTION_MODE,
             self::RefreshMaps => self::ACTION_REFRESH_MAPS,
-            self::Restart => self::ACTION_RESTART,
-            self::Decide => null,
+            self::Rebuild => self::ACTION_REBUILD,
+            self::Decide, self::TargetMissing => null,
+            self::TargetMissingLocked => self::ACTION_UNLOCK,
             self::Convert => self::ACTION_CONVERT,
             self::Lock => self::ACTION_LOCK,
             self::CheckRecords => self::ACTION_CHECK_RECORDS,
@@ -139,6 +158,6 @@ enum AreaAdvice: string
     /** Provádí se rada na zdroji převodu (ne na oblasti)? */
     public function onSource(): bool
     {
-        return in_array($this, [self::TakeSetup, self::RefreshMaps, self::Restart], true);
+        return in_array($this, [self::TakeSetup, self::RefreshMaps, self::Rebuild], true);
     }
 }

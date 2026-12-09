@@ -277,7 +277,7 @@ class StandardModeTest extends ImportMapsTestCase
         $this->assertSame([0, 0, 0, true], [$again->operations(), $again->standardRows, $again->parametersSet, $again->isClean()]);
         $this->assertSame($accounts, $this->accounts());
 
-        // Zamčená oblast, které systémový účet zmizel (Začít znovu), není hotová, dokud ho Převést nedoplní.
+        // Zamčená oblast, které systémový účet zmizel (Přestavět z rozhodnutí), není hotová, dokud ho Převést nedoplní.
         (new AreaStore($this->db))->setLocked(self::ACC, true, self::USER);
         $this->assertSame(AreaState::Done, $this->state(self::ACC));
         $this->db->deleteWhere(self::ACCOUNTS, '[number] = %s', $this->account('261'));
@@ -361,7 +361,7 @@ class StandardModeTest extends ImportMapsTestCase
         $again = $this->convert(self::ACC);
         $this->assertSame([0, true], [$again->operations(), $again->isClean()]);
 
-        // Zamčeno a po Začít znovu (rozvrh je prázdný) se oblast postaví znovu.
+        // Zamčeno a po Přestavět z rozhodnutí (rozvrh je prázdný) se oblast postaví znovu.
         (new AreaStore($this->db))->setLocked(self::ACC, true, self::USER);
         $this->assertSame(AreaState::Done, $this->state(self::ACC));
         $this->db->deleteWhere(self::ACCOUNTS, '[number] LIKE %s', '___' . $this->prefix . '%');
@@ -431,7 +431,7 @@ class StandardModeTest extends ImportMapsTestCase
         $again = $this->convert(self::ACC);
         $this->assertSame([0, true], [$again->operations(), $again->isClean()]);
 
-        // Hotovo; po Začít znovu (rozvrh je prázdný) Převést postaví výchozí data i vlastní účet.
+        // Hotovo; po Přestavět z rozhodnutí (rozvrh je prázdný) Převést postaví výchozí data i vlastní účet.
         (new AreaStore($this->db))->setLocked(self::ACC, true, self::USER);
         $this->assertSame(AreaState::Done, $this->state(self::ACC));
         $this->db->deleteWhere(self::ACCOUNTS, '[number] LIKE %s', '___' . $this->prefix . '%');
@@ -446,6 +446,45 @@ class StandardModeTest extends ImportMapsTestCase
         $this->db->deleteWhere(self::ACCOUNTS, '[number] = %s', $this->account('518'));
         $this->assertSame(AreaState::LockedToConvert, $this->state(self::ACC));
         $this->assertSame([1, 0], [$this->convert(self::ACC)->count(AreaDiffGroup::Create), $this->convert(self::ACC)->standardRows]);
+        $this->assertSame(AreaState::Done, $this->state(self::ACC));
+    }
+
+    /**
+     * Přestavba ve způsobu „výchozí Shipardu“ (#195 D151–D153): schválené
+     * „stejný kód“ na výchozí data přestavbu přežije. Po resetu je cíl
+     * prázdný, ale jde **nejdřív Převést, pak rozhodovat**: dokud chybí
+     * výchozí řádky, nález „cíl neexistuje“ k rozhodování nevede, obnova
+     * map schválení ve způsobu výchozí Shipardu nevrací a Převést výchozí
+     * řádky doplní bez nálezu.
+     */
+    public function testApprovedSameCodeOnTheDefaultsSurvivesTheRestart(): void
+    {
+        $this->prepare('default', null);
+        $this->mode(self::ACC, AreaMode::Standard);
+        $this->assertTrue($this->convert(self::ACC)->written);
+        $this->assertSame('proposed/map/@501/sameCode', $this->decisions(self::ACC)['501']);
+        $this->decideTheRest();
+        $this->assertSame('approved/map/@501/sameCode', $this->decisions(self::ACC)['501']);
+        $this->assertTrue($this->convert(self::ACC)->isClean());
+        (new AreaStore($this->db))->setLocked(self::ACC, true, self::USER);
+        $this->assertSame(AreaState::Done, $this->state(self::ACC));
+
+        // Reset: rozvrh je prázdný — cíl schváleného „stejný kód“ zmizel spolu s výchozími řádky.
+        $this->db->deleteWhere(self::ACCOUNTS, '[number] LIKE %s', '___' . $this->prefix . '%');
+        $status = $this->converter()->status($this->source());
+        $area = $status->area(self::ACC);
+        $this->assertSame([AreaState::LockedToConvert, 1, 0], [$area?->state, $area?->findings(), $area?->targetMissingToDecide()], 'dokud chybí výchozí řádky, položka bez cíle k rozhodování nevede');
+        $this->assertSame([self::ACC], array_map(static fn ($locked): string => $locked->area->id, $status->lockedToConvert()), 'Převést vše oblast počítá — Převést ji doplní');
+
+        // Obnova map ve způsobu „výchozí Shipardu“ schválení nevrací.
+        $this->assertSame(0, $this->refresher()->refresh($this->code)->revertedSameCode());
+        $this->assertSame('approved/map/@501/sameCode', $this->decisions(self::ACC)['501']);
+
+        // Převést doplní výchozí řádky: cíl je zpět, nález zmizel, schválení zůstalo.
+        $rebuilt = $this->convert(self::ACC);
+        $this->assertTrue($rebuilt->written && $rebuilt->isClean(), implode(' | ', self::findings($rebuilt)));
+        $this->assertSame(4, $rebuilt->standardRows);
+        $this->assertSame('approved/map/@501/sameCode', $this->decisions(self::ACC)['501']);
         $this->assertSame(AreaState::Done, $this->state(self::ACC));
     }
 
@@ -527,7 +566,7 @@ class StandardModeTest extends ImportMapsTestCase
         $this->assertTrue($this->convert(self::ACC)->isClean());
         $this->assertSame(AreaState::Ready, $this->state(self::ACC));
 
-        // Zrušené „založit“: řádek s původem zůstává a oblasti už nepatří — srovná ho Začít znovu.
+        // Zrušené „založit“: řádek s původem zůstává a oblasti už nepatří — srovná ho Přestavět z rozhodnutí.
         $decisions = new EntryDecisions($this->db, $this->targets(), $this->config, null, $this->connectors());
         $decisions->skip($this->entries(self::ACC)['518'], self::USER);
         $status = $this->converter()->status($this->source())->area(self::ACC);
@@ -931,15 +970,15 @@ class StandardModeTest extends ImportMapsTestCase
         $detail = $this->areaDetail(self::ACC);
         $this->assertSame('Data z jiného způsobu', $detail['badges'][0]['label'] ?? null);
         $this->assertSame(
-            ["Oblast má záznamy převedené ze zdroje ({$converted}), ale teď se plní jinak. Změna způsobu se do dat promítne až akcí Začít znovu na zdroji převodu — nebo oblasti vrať způsob Ze zdroje."],
+            ["Oblast má záznamy převedené ze zdroje ({$converted}), ale teď se plní jinak. Změna způsobu se do dat promítne až akcí Přestavět z rozhodnutí na zdroji převodu — nebo oblasti vrať způsob Ze zdroje."],
             self::notices(self::blocks($detail, 'overview')),
         );
 
         $page = $this->page();
-        $this->assertSame(['warning', 'Další krok: Účetní rozvrh — Účty: Začít znovu'], [$page['notices'][0]['tone'], $page['notices'][0]['title']]);
+        $this->assertSame(['warning', 'Další krok: Účetní rozvrh — Účty: Přestavět z rozhodnutí'], [$page['notices'][0]['tone'], $page['notices'][0]['title']]);
         // Jedinou takovou oblast řeší Další krok sám — druhá hláška stránky není.
         $this->assertSame(
-            ['Oblast má záznamy převedené ze zdroje, ale teď se plní jinak. Změna způsobu se do dat promítne až akcí Začít znovu — nebo oblasti vrať způsob Ze zdroje.'],
+            ['Oblast má záznamy převedené ze zdroje, ale teď se plní jinak. Změna způsobu se do dat promítne až akcí Přestavět z rozhodnutí — nebo oblasti vrať způsob Ze zdroje.'],
             array_column($page['notices'], 'text'),
         );
     }

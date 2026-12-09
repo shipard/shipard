@@ -13,7 +13,7 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardPlan;
  * čím dřív, tím dál je oblast od hotové.
  *
  * **Hotovo zamyká rozhodnutí, ne převod** (D72): zamčená oblast ze zdroje
- * je hotová, až když cíl odpovídá jejím rozhodnutím. Po Začít znovu je
+ * je hotová, až když cíl odpovídá jejím rozhodnutím. Po přestavbě je
  * proto `lockedToConvert`, dokud ji Převést nepostaví znovu.
  */
 enum AreaState: string
@@ -25,7 +25,7 @@ enum AreaState: string
     /**
      * Data z jiného způsobu (D89): oblast se neplní ze zdroje, ale cílová
      * tabulka má řádky převedené z položek její mapy — změna způsobu se
-     * do dat promítne až po Začít znovu.
+     * do dat promítne až po Přestavět z rozhodnutí.
      */
     case Mismatch = 'mismatch';
     /** Položky ve snímku čekají na rozhodnutí. */
@@ -76,6 +76,12 @@ enum AreaState: string
      *        oblasti (D89) — v oblasti, která se ze zdroje neplní, znamenají
      *        stav `mismatch`, i když je zamčená; ve způsobu `standard` bez
      *        řádků schválených „založit“ (D91)
+     * @param int $targetMissing položky mapy schválené „zmapovat“ na cíl,
+     *        který v cílové tabulce není (#195 D151, D152) — platí jen pro
+     *        oblast bez plánu převodu (způsob „ručně“), s plánem se počet
+     *        bere z něj. Oblast s nimi je k rozhodnutí a zamčená k převedení
+     *        — ale až když Převést nemá co dělat: ve způsobu „výchozí
+     *        Shipardu“ cíl „stejného kódu“ doplní výchozí data
      */
     public static function of(
         AreaMode $mode,
@@ -86,16 +92,21 @@ enum AreaState: string
         ?StandardPlan $standard = null,
         int $mapPending = 0,
         int $lineageRows = 0,
+        int $targetMissing = 0,
     ): self {
         if ($lineageRows > 0 && self::watchesLineage($mode)) {
             return self::Mismatch;
         }
         $filled = $standard === null || $standard->isSettled();
+        // Jediný zdroj počtu položek bez cíle: plán převodu, kde ho oblast má.
+        $targetMissing = $diff === null ? $targetMissing : $diff->count(AreaDiffGroup::TargetMissing);
         if ($locked) {
             // Nové položky snímku (k rozhodnutí) zamčenou oblast neotevřou.
             return match (true) {
                 // Výchozí data a vlastní záznamy ze schválených „založit“ (D91).
                 $mode === AreaMode::Standard => $filled && ($diff === null || $diff->isSettled()) ? self::Done : self::LockedToConvert,
+                // Ručně: cíl schváleného „zmapovat“ musí existovat (#195 D152).
+                $mode === AreaMode::Manual => $targetMissing > 0 ? self::LockedToConvert : self::Done,
                 $mode !== AreaMode::Source => self::Done,
                 !$hasMap || $stale || $diff === null => self::Stale,
                 !$diff->isSettled() || !$filled => self::LockedToConvert,
@@ -105,7 +116,7 @@ enum AreaState: string
         return match ($mode) {
             AreaMode::Undecided => self::Undecided,
             AreaMode::Skip => self::Ready,
-            AreaMode::Manual => $mapPending > 0 || ($diff !== null && $diff->count(AreaDiffGroup::ToDecide) > 0)
+            AreaMode::Manual => $mapPending > 0 || ($diff !== null && $diff->count(AreaDiffGroup::ToDecide) > 0) || $targetMissing > 0
                 ? self::ToDecide
                 : self::Ready,
             // Nejdřív Převést, pak rozhodovat: návrh „stejný kód“ potřebuje doplněné řádky.
@@ -113,13 +124,19 @@ enum AreaState: string
                 !$filled => self::ToConvert,
                 $mapPending > 0 || ($diff !== null && $diff->count(AreaDiffGroup::ToDecide) > 0) => self::ToDecide,
                 // Vlastní záznamy navíc k výchozím datům ze schválených „založit“ (D91).
+                $diff !== null && $diff->operations() > 0 => self::ToConvert,
+                // Cíl „stejného kódu“ nedoplnila ani výchozí data (#195 D152) — rozhodnout znovu.
+                $targetMissing > 0 => self::ToDecide,
                 $diff !== null && !$diff->isSettled() => self::ToConvert,
                 default => self::Ready,
             },
             AreaMode::Source => match (true) {
                 !$hasMap || $stale || $diff === null => self::Stale,
                 $diff->count(AreaDiffGroup::ToDecide) > 0 => self::ToDecide,
-                !$diff->isSettled() || !$filled => self::ToConvert,
+                $diff->operations() > 0 || !$filled => self::ToConvert,
+                // Schválené „zmapovat“ bez cíle (#195 D152): Převést už nemá co dělat — rozhodnout znovu.
+                $targetMissing > 0 => self::ToDecide,
+                !$diff->isSettled() => self::ToConvert,
                 default => self::Ready,
             },
         };

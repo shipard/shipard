@@ -14,7 +14,7 @@ use Shipard\Core\Module\ModulePathResolver;
 
 /**
  * Plán a provedení resetu zdroje dat (#185 U5) — pravidla sdílená příkazem
- * `ds-reset` a úlohou Začít znovu. Výpis a potvrzení hlídá
+ * `ds-reset` a úlohami Přestavět z rozhodnutí a Začít od začátku. Výpis a potvrzení hlídá
  * `DsResetCommandTest`.
  */
 class DataSourceResetTest extends TestCase

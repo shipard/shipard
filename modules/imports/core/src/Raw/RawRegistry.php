@@ -108,6 +108,20 @@ final class RawRegistry
         );
     }
 
+    /**
+     * Zruší první převáděný rok (#196 D148, Začít od začátku) — úvodní
+     * nastavení se dělá znovu.
+     */
+    public function clearFirstYear(int $sourceId): void
+    {
+        $this->db->updateWhere(
+            self::SOURCES,
+            ['first_fiscal_year' => null, 'convert_from' => null, 'updated' => new \DateTimeImmutable()],
+            '[id] = %i',
+            $sourceId,
+        );
+    }
+
     /** Zamkne otevřený zdroj; false = už zamčený byl. */
     public function lockSource(int $sourceId, string $lockedBy): bool
     {
@@ -120,6 +134,12 @@ final class RawRegistry
             SourceState::Open->value,
         );
         return $this->db->getAffectedRows() === 1;
+    }
+
+    /** @return array<string, mixed>|null řádek zdroje převodu podle id */
+    public function source(int $sourceId): ?array
+    {
+        return $this->db->fetchRow('SELECT * FROM [' . self::SOURCES . '] WHERE [id] = %i', $sourceId);
     }
 
     /** @return list<array<string, mixed>> */

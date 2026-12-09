@@ -29,7 +29,8 @@ class PageActionsTest extends TestCase
     {
         return [
             PageFixture::recordAction(PageActions::FETCH, 'Fetch a new snapshot', RawRegistry::SOURCES),
-            PageFixture::recordAction(AreaAdvice::ACTION_RESTART, 'Start over', RawRegistry::SOURCES, 'danger'),
+            PageFixture::recordAction(AreaAdvice::ACTION_REBUILD, 'Rebuild from decisions', RawRegistry::SOURCES, 'danger'),
+            PageFixture::recordAction(PageActions::START_OVER, 'Start from the beginning', RawRegistry::SOURCES, 'danger'),
             PageFixture::recordAction(AreaAdvice::ACTION_REFRESH_MAPS, 'Refresh maps', RawRegistry::SOURCES),
         ];
     }
@@ -51,16 +52,17 @@ class PageActionsTest extends TestCase
         $fetch = $actions->source(PageActions::FETCH);
         $this->assertSame('primary', $fetch['variant']);
         $this->assertSame('Fetch a new snapshot', $fetch['label']);
-        // Nevratná akce zůstává nevratnou i jako hlavní tlačítko.
-        $this->assertSame('danger', $actions->source(AreaAdvice::ACTION_RESTART)['variant']);
+        // Nevratná akce zůstává nevratnou i jako hlavní tlačítko (#196 D146: i Začít od začátku).
+        $this->assertSame('danger', $actions->source(AreaAdvice::ACTION_REBUILD)['variant']);
+        $this->assertSame(['danger', 'Start from the beginning'], [$actions->source(PageActions::START_OVER)['variant'], $actions->source(PageActions::START_OVER)['label']]);
         // Akce, kterou uživatel nemá, se nenabízí.
         $this->assertNull($actions->source(PageActions::SETUP));
 
         $this->assertSame(
-            [AreaAdvice::ACTION_RESTART, AreaAdvice::ACTION_REFRESH_MAPS],
+            [AreaAdvice::ACTION_REBUILD, PageActions::START_OVER, AreaAdvice::ACTION_REFRESH_MAPS],
             array_column($actions->sourceMenu($fetch), 'id'),
         );
-        $this->assertCount(3, $actions->sourceMenu(null));
+        $this->assertCount(4, $actions->sourceMenu(null));
     }
 
     public function testAdviceBecomesTheActionOfTheAreaOrOfTheSource(): void
@@ -76,7 +78,7 @@ class PageActionsTest extends TestCase
         // Rada na zdroji převodu bere akci zdroje, ne oblasti.
         $refresh = $actions->forAdvice(AreaAdvice::RefreshMaps, $area, self::areaActions());
         $this->assertSame(RawRegistry::SOURCES, $refresh['target']['table']);
-        $this->assertSame('danger', $actions->forAdvice(AreaAdvice::Restart, $area, [])['variant']);
+        $this->assertSame('danger', $actions->forAdvice(AreaAdvice::Rebuild, $area, [])['variant']);
 
         // Akce nedostupná uživateli a hotová oblast: tlačítko není.
         $this->assertNull($actions->forAdvice(AreaAdvice::Convert, $area, []));
@@ -101,6 +103,31 @@ class PageActionsTest extends TestCase
 
         // Oblast bez řádku evidence nemá kam vést.
         $this->assertNull($actions->openArea(PageFixture::area('parameters', AreaState::ToDecide, settings: true)));
+    }
+
+    /** Položky bez cíle (#195 D152): tlačítko vede na položky s filtrem „Cíl neexistuje“, u hotové oblasti na Odemknout. */
+    public function testEntriesWithoutATargetOpenTheFilteredEntriesOrUnlockTheArea(): void
+    {
+        $actions = self::actions();
+        $area = PageFixture::area('centers', AreaState::ToDecide, groups: ['targetMissing' => 2, 'unchanged' => 1], row: ['id' => 7]);
+
+        $entries = $actions->forAdvice(AreaAdvice::TargetMissing, $area, self::areaActions());
+        $this->assertSame(['targetMissingEntries', 'open_viewer', 'primary', 'Entries without a target (2)'], [$entries['id'], $entries['kind'], $entries['variant'], $entries['label']]);
+        $this->assertSame(['viewerId' => 'imports.core.mapEntries', 'filters' => ['map' => '31', 'targetMissing' => '1']], $entries['target']);
+        $this->assertContains('targetMissingEntries', array_column($actions->areaMenu($area, self::areaActions(), null), 'id'));
+
+        $locked = PageFixture::area('centers', AreaState::LockedToConvert, groups: ['targetMissing' => 2], row: ['id' => 7]);
+        $unlock = PageFixture::recordAction(AreaAdvice::ACTION_UNLOCK, 'Unlock');
+        $unlockButton = $actions->forAdvice(AreaAdvice::TargetMissingLocked, $locked, [...self::areaActions(), $unlock]);
+        $this->assertSame([AreaAdvice::ACTION_UNLOCK, 'primary'], [$unlockButton['id'], $unlockButton['variant']]);
+        // Bez akce Odemknout tlačítko není; položky bez cíle jsou v menu jako vedlejší akce.
+        $this->assertNull($actions->forAdvice(AreaAdvice::TargetMissingLocked, $locked, self::areaActions()));
+        $this->assertSame('secondary', $actions->areaMenu($locked, [], null)[0]['variant']);
+        $this->assertSame('targetMissingEntries', $actions->areaMenu($locked, [], null)[0]['id']);
+
+        // Dokud má Převést co dělat, akce položek bez cíle není.
+        $busy = PageFixture::area('centers', AreaState::ToConvert, groups: ['targetMissing' => 2, 'create' => 1], row: ['id' => 7]);
+        $this->assertNotContains('targetMissingEntries', array_column($actions->areaMenu($busy, [], null), 'id'));
     }
 
     public function testRecordsAreaIsCheckedConvertedAndItsFindingsOpenTheRecords(): void

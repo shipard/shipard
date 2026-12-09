@@ -78,7 +78,7 @@ class AreaConverterTest extends ImportMapsTestCase
         ]]);
     }
 
-    /** Smaže řádky cíle s původem z převodu — to, co po sobě nechá Začít znovu. */
+    /** Smaže řádky cíle s původem z převodu — to, co po sobě nechá Přestavět z rozhodnutí. */
     private function dropConverted(): void
     {
         foreach ([self::ACCOUNTS, self::COST_CENTERS, self::BANK_ACCOUNTS] as $table) {
@@ -365,6 +365,42 @@ class AreaConverterTest extends ImportMapsTestCase
         }
     }
 
+    /**
+     * Cíl neexistuje (#195 D151): schválené „zmapovat“ na smazaný cíl je
+     * nález plánu i převodu — Převést ho nevyřeší, oblast nevrací a zbytek
+     * zapíše; cíl, který se vrátil, nález zruší bez nového rozhodnutí.
+     */
+    public function testEntryPointingToAMissingTargetIsAFindingThatConvertDoesNotResolve(): void
+    {
+        $this->targetCostCenter('A');   // řádek lidí se stejným kódem — návrh „stejný kód“
+        $this->loadSnapshot();
+        $this->openSteps();
+        $this->fromSource(self::CC);
+        $this->approveProposals(self::CC);
+        $this->assertSame('approved/map/@A/sameCode', $this->decisions(self::CC)['A']);
+        $converter = $this->converter();
+        $this->assertSame(['create' => 1], self::counts($converter->convert($this->source(), self::CC)));
+        $this->assertSame('ready', $converter->status($this->source())->area(self::CC)?->state->value);
+
+        // Cíl zmizel: nález v plánu i při převodu, B zůstává, oblast není vyrovnaná.
+        $this->db->deleteWhere(self::COST_CENTERS, '[code] = %s', $this->prefix . 'A');
+        $plan = $converter->convert($this->source(), self::CC, dryRun: true);
+        $this->assertSame(['unchanged' => 1, 'targetMissing' => 1], self::counts($plan));
+        $this->assertSame(['targetMissing A'], $this->findings($plan));
+        $result = $converter->convert($this->source(), self::CC);
+        $this->assertSame([true, false, null, 0], [$result->written, $result->isClean(), $result->refused, $result->operations()]);
+        $this->assertSame(['targetMissing A'], $this->findings($result));
+        $this->assertStringContainsString('@' . $this->prefix . 'A', $result->findings[0]->message);
+        $this->assertSame(['B'], array_keys($this->rows(self::COST_CENTERS)));
+        $this->assertSame('toDecide', $converter->status($this->source())->area(self::CC)?->state->value);
+
+        // Cíl se vrátil (jiný řádek se stejným kódem): bez nálezu, bez nového rozhodnutí.
+        $this->targetCostCenter('A', 'Returned');
+        $again = $converter->convert($this->source(), self::CC);
+        $this->assertSame([true, ['unchanged' => 1]], [$again->isClean(), self::counts($again)]);
+        $this->assertSame('ready', $converter->status($this->source())->area(self::CC)?->state->value);
+    }
+
     public function testConvertAllGoesThroughTheUnlockedStepsOnly(): void
     {
         $this->loadSnapshot();
@@ -411,7 +447,7 @@ class AreaConverterTest extends ImportMapsTestCase
         $this->assertSame($accounts, $this->rows(self::ACCOUNTS));
     }
 
-    // ── Zamčený plán po Začít znovu ────────────────────────────────────────
+    // ── Zamčený plán po Přestavět z rozhodnutí ────────────────────────────────────────
 
     public function testConvertAllRebuildsALockedPlanStepByStep(): void
     {
@@ -438,7 +474,7 @@ class AreaConverterTest extends ImportMapsTestCase
         $before = [self::ACCOUNTS => $this->rows(self::ACCOUNTS), self::BANK_ACCOUNTS => $this->rows(self::BANK_ACCOUNTS), self::COST_CENTERS => $this->rows(self::COST_CENTERS)];
         $this->assertSame([4, 1, 2], array_map(count(...), array_values($before)));
 
-        // Začít znovu: cíl je prázdný, rozhodnutí, způsoby i zámky zůstaly.
+        // Přestavět z rozhodnutí: cíl je prázdný, rozhodnutí, způsoby i zámky zůstaly.
         $this->dropConverted();
         $this->assertSame(
             [self::AREA_PARAMETERS => 'done', 'fiscalYears' => 'done', self::AREA_OWN_PERSON => 'done', self::AREA_CHART_PARAMETERS => 'done', self::ACC => 'lockedToConvert', self::AREA_BALANCES => 'done', self::BA => 'lockedToConvert', self::AREA_CASH_DESKS => 'done', self::CC => 'lockedToConvert', self::AREA_PERSONS => 'done', self::AREA_UNITS => 'done', self::AREA_ITEM_KINDS => 'done', self::AREA_ITEMS => 'done', self::AREA_PLACE_KINDS => 'done', self::AREA_PLACES => 'done', self::AREA_NUMBER_SERIES => 'done', self::AREA_VAT_REGISTRATIONS => 'done', self::AREA_DOCUMENTS => 'undecided'],

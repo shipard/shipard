@@ -470,12 +470,12 @@ class ConversionPageTest extends ImportMapsTestCase
         );
         $this->assertNotContains('imports.core.fetchSnapshot', self::actionIds($page));
 
-        // Nedokončené Začít znovu má přednost; přerušená úloha je totéž co selhaná.
-        $restart = $jobs->start(Job::KIND_RESTART, $this->sourceId(), Job::MODE_ALL, Job::ORIGIN_CLI, osUser: 'jana', taken: true);
+        // Nedokončená přestavba má přednost; přerušená úloha je totéž co selhaná.
+        $restart = $jobs->start(Job::KIND_REBUILD, $this->sourceId(), Job::MODE_ALL, Job::ORIGIN_CLI, osUser: 'jana', taken: true);
         $page = $this->build($jobs);
-        $this->assertSame('Běží úloha: Začít znovu', $page['notices'][0]['title']);
+        $this->assertSame('Běží úloha: Přestavba z rozhodnutí', $page['notices'][0]['title']);
         $page = $this->build($this->jobLog('+1 hour'));
-        $this->assertSame(['warning', 'Další krok: spustit Začít znovu ještě jednou'], [$page['notices'][0]['tone'], $page['notices'][0]['title']]);
+        $this->assertSame(['warning', 'Další krok: spustit Přestavět z rozhodnutí ještě jednou'], [$page['notices'][0]['tone'], $page['notices'][0]['title']]);
         $this->assertEmpty($page['refreshSeconds'] ?? null);
         $jobs->finish($restart->id, Job::STATE_DONE, message: 'done');
     }

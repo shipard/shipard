@@ -17,7 +17,7 @@ final readonly class AreaFocus
      * @param int|null $recordId id řádku evidence oblasti — cíl odkazu na oblast
      * @param int $toDecide kolik položek mapy oblasti čeká na rozhodnutí
      * @param int $lockedToConvert kolik oblastí celého plánu je zamčených
-     *        s cílem, který neodpovídá rozhodnutím (po Začít znovu) — víc
+     *        s cílem, který neodpovídá rozhodnutím (po přestavbě) — víc
      *        než jedna znamená radu Převést vše
      * @param int $takeSetup kolik nerozhodnutých oblastí kroku Úvodní
      *        nastavení umí zdroj dodat ({@see SetupFromSource::candidates()})
@@ -28,6 +28,10 @@ final readonly class AreaFocus
      * @param string $proposedReason o co zdroj návrh opírá
      * @param RecordsRead|null $records podklad stavu oblasti záznamů (D119)
      *        — podle něj se radí Zkontrolovat, Převést nebo vyřešit nálezy
+     * @param int $targetMissing položky mapy schválené „zmapovat“ na cíl,
+     *        který neexistuje, které čekají na nové rozhodnutí (#195 D152,
+     *        {@see AreaStatus::targetMissingToDecide()}) — nenulové znamená
+     *        radu rozhodnout je znovu, u hotové oblasti odemknout
      */
     public function __construct(
         public string $stepName,
@@ -41,6 +45,7 @@ final readonly class AreaFocus
         public ?AreaMode $proposedMode = null,
         public string $proposedReason = '',
         public ?RecordsRead $records = null,
+        public int $targetMissing = 0,
     ) {
     }
 }

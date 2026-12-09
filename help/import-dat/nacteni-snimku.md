@@ -2,7 +2,7 @@
 title: Načtení nového snímku zdroje
 summary: Jak na stránce Převod dat nebo v detailu zdroje převodu načíst nový snímek původního systému tlačítkem — co se děje na pozadí, kde je vidět průběh a výsledek a co dělat, když načtení selže.
 keywords: [načtení snímku, načíst nový snímek, nový snímek zdroje, snímek zdroje převodu, stažení snímku, stáhnout snímek, aktualizovat snímek, obnovit data ze starého systému, načíst data z původního systému, jen přílohy, stažení příloh, přílohy snímku, ověřit spojení, kontrola spojení se zdrojem, úloha na pozadí, úloha převodu, úlohy převodu, průběh načítání, stavový řádek načítání snímku, načítání snímku běží, poslední úloha, úloha selhala, načtení selhalo, úloha přerušena, přerušeno, zrušit načítání, napojení na vzdálený zdroj, párování zdroje, tlačítko načíst nový snímek chybí, zdroje převodu, import dat, převod dat, převod z jiného systému]
-related: [import-dat/zacit-znovu.md, import-dat/prevodni-mustek.md, co-shipard-umi.md, co-dnes-nejde.md, doplnky.md]
+related: [import-dat/prestavet-z-rozhodnuti.md, import-dat/zacit-od-zacatku.md, import-dat/prevodni-mustek.md, co-shipard-umi.md, co-dnes-nejde.md, doplnky.md]
 modules: [imports.core]
 ---
 
@@ -53,7 +53,10 @@ v **Nastavení aplikace → Aplikace → Doplňky** (viz
 
 Po novém snímku se **mapy obnoví samy**, akci **Obnovit mapy** spouštět
 nemusíš. Co jsi v mapách už rozhodl, zůstává. U volby **Jen přílohy
-aktivního snímku** se mapy neobnovují — snímek se nemění.
+aktivního snímku** se mapy neobnovují — snímek se nemění. Chceš-li
+naopak rozhodnutí zahodit a rozhodovat znovu, slouží k tomu akce **Začít
+od začátku** — snímek i přílohy při ní zůstávají, znovu je načítat
+nemusíš (viz [Začít převod od začátku](zacit-od-zacatku.md)).
 
 Načtení může trvat **desítky minut**, podle velikosti zdroje a příloh.
 Stránku nemusíš nechávat otevřenou.
@@ -69,7 +72,9 @@ serveru ručně.
 **Dokud načtení běží, druhé nespustíš.** Pro jeden zdroj běží nejvýš
 jedna úloha. **Další krok** říká **Běží úloha: Načtení snímku**
 a akce se vrátí, až úloha skončí. Stejně načtení blokuje běžící akce
-**Začít znovu** (viz [Začít převod znovu](zacit-znovu.md)).
+**Přestavět z rozhodnutí** nebo **Začít od začátku** (viz
+[Přestavět převod z rozhodnutí](prestavet-z-rozhodnuti.md)
+a [Začít převod od začátku](zacit-od-zacatku.md)).
 
 **Načtení selhalo.** Štítek ze stavového řádku jen zmizí — chybu tam
 nehledej. Na stránce **Převod dat** říká **Další krok** **načíst snímek
@@ -99,7 +104,8 @@ stav, kdo to spustil, jak dlouho to trvalo a výsledek nebo chyba.
 
 ## Souvisí
 
-- [Začít převod znovu](zacit-znovu.md)
+- [Přestavět převod z rozhodnutí](prestavet-z-rozhodnuti.md)
+- [Začít převod od začátku](zacit-od-zacatku.md)
 - [Převodní můstek účtů](prevodni-mustek.md)
 - [Co Shipard umí](../co-shipard-umi.md)
 - [Co Shipard dnes neumí](../co-dnes-nejde.md)

@@ -28,6 +28,28 @@ final class ProposalRules
     }
 
     /**
+     * Schválený návrh „stejný kód“, jehož cíl v cílové tabulce už není
+     * (#195 D153): obnova map ho vrací k rozhodnutí jako jediné „rozhodnutí“,
+     * které smí přepsat — ten souhlas platil pro záznam, který zmizel
+     * (přestavba ve způsobu „ze zdroje“ smazala výchozí data). Ruční cíl
+     * (`user`), návrh AI, „založit“ i neschválený návrh zůstávají, jak jsou;
+     * existenci cíle zjišťuje volající ({@see TargetTables::targetMissingCondition()}).
+     * Kdy se pravidlo vůbec uplatní (zamčená oblast, způsob „výchozí
+     * Shipardu“, odvozená rozhodnutí, fáze `maps` přestavby), rozhoduje
+     * {@see MapRefresher}.
+     *
+     * @param array<string, mixed> $entry
+     * @param bool $targetMissing cíl položky v cílové tabulce není
+     */
+    public static function isStaleSameCode(array $entry, bool $targetMissing): bool
+    {
+        return $targetMissing
+            && (string) ($entry['state'] ?? '') === EntryState::Approved->value
+            && (string) ($entry['action'] ?? '') === EntryAction::Map->value
+            && (string) ($entry['proposed_by'] ?? '') === EntryProposer::SameCode->value;
+    }
+
+    /**
      * Návrh pro položku bez rozhodnutí, v pořadí U6: nepoužito v období →
      * stejný kód v cíli → založit v cíli → nezmapováno. U nepřeváděné mapy
      * se nenavrhuje nic — statistika zůstává podkladem pro rozhodnutí.

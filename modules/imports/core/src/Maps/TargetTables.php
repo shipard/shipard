@@ -181,6 +181,52 @@ final class TargetTables
     }
 
     /**
+     * Podmínka „schválené „zmapovat“, jehož cíl neexistuje“ nad aliasem
+     * tabulky položek mapy (#195 D151, U1) — poddotaz do cílové tabulky
+     * týmž pravidlem jako {@see ReferenceResolver::findByColumn()}
+     * a {@see refProblem()}: cíl existuje, když má v cílové tabulce **právě
+     * jeden** řádek s tímto klíčem mimo koš (archivovaný se počítá, koš ne,
+     * dva řádky = nejednoznačný = neexistuje). Prázdný nebo neplatný
+     * `target_ref` (ne `@…`) je také „neexistuje“; `@sloupec:hodnota`
+     * (hledání sloupcem) odmítá `refProblem()` jako neplatný a poddotaz
+     * hledá klíč `sloupec:hodnota` — výsledek je týž. Jeden dotaz na celou
+     * mapu: plán oblasti, obnova map i filtr vieweru si ho skládají do
+     * svého dotazu, nikdy `refProblem()` po položkách.
+     *
+     * Porovnání jde v collation sloupce klíče: `COLLATE` se přidá jen tam,
+     * kde má sloupec klíče v definici vlastní collation — jinak mají obě
+     * strany výchozí collation tabulky a index klíče zůstává použitelný.
+     * Tabulka bez `exchangeKey` nemá co hodnotit (mapa by neprošla
+     * `MapDefinitionRules`) — podmínka nikdy neplatí.
+     *
+     * @param string $entryAlias alias tabulky položek mapy v dotazu volajícího
+     * @return array{0: string, 1: list<mixed>} SQL (Dibi) a jeho parametry
+     */
+    public function targetMissingCondition(string $table, string $entryAlias): array
+    {
+        $definition = $this->tables[$table] ?? null;
+        $keyColumn = $definition?->exchangeKey;
+        if ($definition === null || $keyColumn === null || $keyColumn === '') {
+            return ['1 = 0', []];
+        }
+        $collation = null;
+        foreach ($definition->columns as $column) {
+            if ($column->id === $keyColumn) {
+                $collation = $column->collation;
+            }
+        }
+        $e = $entryAlias;
+        $key = 'SUBSTRING(' . $e . '.[target_ref], 2)' . ($collation === null ? '' : ' COLLATE ' . $collation);
+        $count = 'SELECT COUNT(*) FROM %n t WHERE t.[' . $keyColumn . '] = (' . $key . ')'
+            . ($definition->docStates === null ? '' : ' AND t.[' . $definition->docStates->stateColumn . '] <> 90');
+        return [
+            '(' . $e . '.[state] = %s AND ' . $e . '.[action] = %s AND (' . $e . '.[target_ref] IS NULL'
+            . ' OR ' . $e . '.[target_ref] NOT LIKE %s OR (' . $count . ') <> 1))',
+            [EntryState::Approved->value, EntryAction::Map->value, '@_%', $table],
+        ];
+    }
+
+    /**
      * Popisky záznamů cílové tabulky podle referencí `@klíč` — jeden dotaz
      * pro celou stránku seznamu. Reference, kterou tabulka nezná, ve
      * výsledku chybí.

@@ -14,8 +14,9 @@ use Shipard\Module\Imports\Core\Raw\SourceCode;
  * Spuštění úlohy převodu na pozadí z requestu (#185 D58, task U2; vzor
  * `Core\Module\AddonChangeSpawner`): odpojený
  * `shpd-ds raw-fetch <kód> --job=<id> [--att]`,
- * `shpd-ds import-restart <kód> --job=<id>`, nebo
- * `shpd-ds import-convert <kód> --area=<id> --job=<id>` v adresáři zdroje dat —
+ * `shpd-ds import-rebuild <kód> --job=<id>`, `shpd-ds import-start-over <kód>
+ * --job=<id>`, nebo `shpd-ds import-convert <kód> --area=<id> --job=<id>`
+ * v adresáři zdroje dat —
  * stejný příkaz jako z konzole, uvnitř requestu neběží nic. Selhání spawnu
  * je provozní stav (false), volající úlohu uzavře jako neúspěšnou.
  *
@@ -47,15 +48,27 @@ final class JobSpawner
     }
 
     /**
-     * Začít znovu (#185 D72): `shpd-ds import-restart <kód> --job=<id>`.
+     * Přestavět z rozhodnutí (#185 D72, #196 D146): `shpd-ds import-rebuild <kód> --job=<id>`.
      * Úlohu založila akce — potvrzení už proběhlo v jejím dialogu, příkaz
      * se s `--job` neptá.
      */
-    public function spawnRestart(SourceCode $code, int $jobId): bool
+    public function spawnRebuild(SourceCode $code, int $jobId): bool
     {
         return $this->spawn(
-            ['import-restart', $code->code(), '--job=' . $jobId],
-            ['source' => $code->code(), 'job' => $jobId, 'kind' => Job::KIND_RESTART],
+            ['import-rebuild', $code->code(), '--job=' . $jobId],
+            ['source' => $code->code(), 'job' => $jobId, 'kind' => Job::KIND_REBUILD],
+        );
+    }
+
+    /**
+     * Začít od začátku (#196 D146): `shpd-ds import-start-over <kód> --job=<id>`.
+     * Potvrzení proběhlo v dialogu akce — příkaz se s `--job` neptá.
+     */
+    public function spawnStartOver(SourceCode $code, int $jobId): bool
+    {
+        return $this->spawn(
+            ['import-start-over', $code->code(), '--job=' . $jobId],
+            ['source' => $code->code(), 'job' => $jobId, 'kind' => Job::KIND_START_OVER],
         );
     }
 

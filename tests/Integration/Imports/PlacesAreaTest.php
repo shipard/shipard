@@ -668,7 +668,7 @@ class PlacesAreaTest extends ImportMapsTestCase
         $this->assertSame(AreaState::ToConvert, $this->state());
     }
 
-    // ── Začít znovu ────────────────────────────────────────────────────────
+    // ── Přestavět z rozhodnutí ────────────────────────────────────────────────────────
 
     /** Po resetu cíle postaví Převést vše druhy míst i celý strom znovu z rozhodnutí. */
     public function testConvertAllRebuildsTheKindsAndTheTreeAfterTheReset(): void

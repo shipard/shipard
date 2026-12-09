@@ -27,6 +27,13 @@ use Shipard\Module\Imports\Core\Raw\RawRegistry;
  *
  * Důvod návrhu heuristiky se neukládá — skládá se tady z `proposed_by`
  * a statistiky v jazyce uživatele; uložený `reason` je volný text (AI).
+ *
+ * **Cíl neexistuje** (#195 D154): schválené „zmapovat“, jehož cíl
+ * v cílové tabulce není, má filtr „Cíl neexistuje“, štítek ve stavu řádku
+ * a odznak v detailu — všechno týmž pravidlem
+ * {@see TargetTables::targetMissingCondition()} jako plán oblasti
+ * (filtr podmínkou v dotazu, řádky a detail jedním dotazem na cílovou
+ * tabulku stránky — {@see withTargetLabels()}).
  */
 class MapEntriesViewer extends ImportsViewerBase
 {
@@ -45,7 +52,8 @@ class MapEntriesViewer extends ImportsViewerBase
     {
         $conditions = [];
         $params = [];
-        foreach (self::filterValues($filters) as $id => $value) {
+        $values = self::filterValues($filters);
+        foreach ($values as $id => $value) {
             if ($id === 'map') {
                 $conditions[] = 'e.`map` = %i';
                 $params[] = (int) $value;
@@ -62,6 +70,10 @@ class MapEntriesViewer extends ImportsViewerBase
                 [$pendingSql, $pendingParams] = $this->pendingCondition();
                 $conditions[] = $value === '1' ? $pendingSql : 'NOT ' . $pendingSql;
                 $params = array_merge($params, $pendingParams);
+            } elseif ($id === 'targetMissing') {
+                [$missingSql, $missingParams] = $this->targetMissingCondition(isset($values['map']) ? (int) $values['map'] : null);
+                $conditions[] = $value === '1' ? $missingSql : 'NOT ' . $missingSql;
+                $params = array_merge($params, $missingParams);
             }
         }
         if ($search !== null && $search !== '') {
@@ -103,12 +115,40 @@ class MapEntriesViewer extends ImportsViewerBase
         return ['(' . $sql . ' AND m.`policy` <> %s)', [...$params, MapPolicy::Skip->value]];
     }
 
+    /**
+     * Podmínka filtru „Cíl neexistuje“ (#195 D154): schválené „zmapovat“
+     * na cíl, který v cílové tabulce není — pravidlo
+     * {@see TargetTables::targetMissingCondition()} pro každou cílovou
+     * tabulku map (jen mapy zvolené filtrem Mapa), spojené `OR`.
+     *
+     * @return array{0: string, 1: list<mixed>}
+     */
+    private function targetMissingCondition(?int $mapId): array
+    {
+        $tables = $this->db->fetchAll(
+            'SELECT DISTINCT `target_table` FROM `' . MapStore::MAPS . '`' . ($mapId === null ? '' : ' WHERE `id` = %i'),
+            ...($mapId === null ? [] : [$mapId]),
+        );
+        $parts = [];
+        $params = [];
+        foreach ($tables as $row) {
+            $table = (string) $row['target_table'];
+            [$sql, $args] = $this->targets()->targetMissingCondition($table, 'e');
+            $parts[] = '(m.`target_table` = %s AND ' . $sql . ')';
+            $params = [...$params, $table, ...$args];
+        }
+        return $parts === [] ? ['(1 = 0)', []] : ['(' . implode(' OR ', $parts) . ')', $params];
+    }
+
     public function renderRow(array $rowData): array
     {
         $stats = self::stats($rowData);
         $stateStyle = $this->enumStyle(self::STATES, (string) $rowData['state']);
 
         $t2 = [['text' => (string) $rowData['source_key'], 'class' => 'muted'], $this->stateSpan($rowData)];
+        if (!empty($rowData['target_missing'])) {
+            $t2[] = $this->targetMissingSpan();
+        }
         $decision = $this->decisionText($rowData);
         if ($decision !== '') {
             $t2[] = ['text' => $decision];
@@ -189,7 +229,9 @@ class MapEntriesViewer extends ImportsViewerBase
                 'last_use' => $this->formatDate($stats->lastUse ?? $stats->lastUseTotal),
                 'action'   => $this->enumLabel(self::ACTIONS, $rowData['action'] ?? null),
                 'target'   => $target,
-                'state'    => $this->stateSpan($rowData),
+                'state'    => empty($rowData['target_missing'])
+                    ? $this->stateSpan($rowData)
+                    : [$this->stateSpan($rowData), $this->targetMissingSpan()],
                 'proposer' => $this->enumLabel(self::PROPOSERS, $rowData['proposed_by'] ?? null),
                 'reason'   => $this->reason($rowData, $stats),
             ],
@@ -211,6 +253,7 @@ class MapEntriesViewer extends ImportsViewerBase
         return [
             ['id' => 'map', 'label' => $this->columnLabel('map', 'Map'), 'type' => 'select', 'options' => $maps],
             ['id' => 'pending', 'label' => $this->text('filter.pending', 'To decide'), 'type' => 'select', 'options' => $this->yesNoOptions()],
+            ['id' => 'targetMissing', 'label' => $this->text('filter.targetMissing', 'Target missing'), 'type' => 'select', 'options' => $this->yesNoOptions()],
             ['id' => 'state', 'label' => $this->columnLabel('state', 'State'), 'type' => 'select', 'options' => $this->enumOptions(self::STATES)],
             ['id' => 'action', 'label' => $this->columnLabel('action', 'Action'), 'type' => 'select', 'options' => $this->enumOptions(self::ACTIONS)],
             ['id' => 'used_in_period', 'label' => $this->columnLabel('used_in_period', 'Used in the period'), 'type' => 'select', 'options' => $this->yesNoOptions()],
@@ -237,6 +280,9 @@ class MapEntriesViewer extends ImportsViewerBase
         $badges = [['label' => $this->enumLabel(self::STATES, $state), 'style' => $this->enumStyle(self::STATES, $state)]];
         if ($this->missingInputs($record) !== []) {
             $badges[] = ['label' => $this->text('badge.inputMissing', 'Input missing'), 'style' => 'warning'];
+        }
+        if (!empty($record['target_missing'])) {
+            $badges[] = ['label' => $this->text('badge.targetMissing', 'Target missing'), 'style' => 'danger'];
         }
         return $badges;
     }
@@ -354,9 +400,20 @@ class MapEntriesViewer extends ImportsViewerBase
                 $converted[$table][$kind] = $this->targets()->lineageRows($table, $kind, $sourceKeys, $language);
             }
         }
+        // Schválené „zmapovat“ bez cíle (#195 D154) — jeden dotaz na cílovou
+        // tabulku týmž pravidlem jako plán oblasti a filtr; popisek cíle
+        // (`labels()`) by nejednoznačný klíč nepoznal.
+        $missing = [];
+        foreach ($this->approvedMapIds($rows) as $table => $ids) {
+            [$sql, $args] = $this->targets()->targetMissingCondition($table, 'e');
+            foreach ($this->db->fetchAll('SELECT e.`id` FROM `' . MapStore::ENTRIES . '` e WHERE e.`id` IN %in AND ' . $sql, $ids, ...$args) as $hit) {
+                $missing[(int) $hit['id']] = true;
+            }
+        }
         foreach ($rows as &$row) {
             $table = (string) $row['target_table'];
             $row['target_label'] = $labels[$table][trim((string) ($row['target_ref'] ?? ''))] ?? null;
+            $row['target_missing'] = isset($missing[(int) $row['id']]);
             if (self::approvedCreate($row)) {
                 $target = $converted[$table][(string) $row['source_kind']][(string) $row['source_key']] ?? null;
                 $row['target_label'] = $target['label'] ?? null;
@@ -579,6 +636,30 @@ class MapEntriesViewer extends ImportsViewerBase
     {
         $state = (string) $row['state'];
         return ['text' => $this->enumLabel(self::STATES, $state), 'class' => $this->rowStateClass($this->enumStyle(self::STATES, $state))];
+    }
+
+    /** Štítek „Cíl neexistuje“ ve stavu řádku (#195 D154). */
+    private function targetMissingSpan(): array
+    {
+        return ['text' => $this->text('state.targetMissing', 'Target missing'), 'class' => 'danger'];
+    }
+
+    /**
+     * Id schválených „zmapovat“ po cílových tabulkách — jen ty má smysl
+     * ptát se na existenci cíle.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return array<string, list<int>> cílová tabulka → id položek
+     */
+    private static function approvedMapIds(array $rows): array
+    {
+        $ids = [];
+        foreach ($rows as $row) {
+            if ((string) $row['state'] === EntryState::Approved->value && (string) ($row['action'] ?? '') === EntryAction::Map->value) {
+                $ids[(string) $row['target_table']][] = (int) $row['id'];
+            }
+        }
+        return $ids;
     }
 
     /**

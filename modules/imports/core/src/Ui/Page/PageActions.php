@@ -20,6 +20,8 @@ final class PageActions
     public const string FETCH = 'imports.core.fetchSnapshot';
     public const string SETUP = 'imports.core.setup';
     public const string CONVERT_ALL = 'imports.core.convertAll';
+    /** Začít od začátku (#196 D146) — jen akce zdroje, žádná rada pro oblast na ni nevede. */
+    public const string START_OVER = 'imports.core.startOver';
 
     /** @param list<array<string, mixed>> $sourceActions akce záznamu zdroje převodu dostupné uživateli */
     public function __construct(
@@ -106,7 +108,8 @@ final class PageActions
 
     /**
      * Akce, která provede radu pro oblast: akce záznamu zdroje nebo oblasti,
-     * u rozhodování položky mapy, které čekají (D91). Oblast `settings` se
+     * u rozhodování položky mapy, které čekají (D91), u položek bez cíle
+     * (#195 D152) ty s filtrem „Cíl neexistuje“. Oblast `settings` se
      * rozhoduje v Nastavení — rada vede do detailu oblasti. Nálezy oblasti
      * záznamů (D119) ukáže agenda Doklady převodu.
      *
@@ -121,6 +124,7 @@ final class PageActions
         $id = $advice->action();
         return self::primary(match (true) {
             $advice === AreaAdvice::ResolveRecords => $this->telling->recordFindingsAction($area) ?? $this->openArea($area),
+            $advice === AreaAdvice::TargetMissing => $this->telling->targetMissingEntriesAction($area) ?? $this->openArea($area),
             $id === null => $this->telling->decideEntriesAction($area) ?? $this->openArea($area),
             $advice->onSource() => self::find($this->sourceActions, $id),
             default => self::find($areaActions, $id),
@@ -129,7 +133,7 @@ final class PageActions
 
     /**
      * Menu oblasti: ostatní akce jejího záznamu, Rozhodnout položky,
-     * Otevřít položky, u oblasti záznamů Nálezy a Otevřít záznamy,
+     * Položky bez cíle, Otevřít položky, u oblasti záznamů Nálezy a Otevřít záznamy,
      * a Otevřít oblast — bez akce, která je hlavním tlačítkem.
      *
      * @param list<array<string, mixed>> $areaActions
@@ -141,6 +145,7 @@ final class PageActions
         $menu = [
             ...$areaActions,
             $this->telling->decideEntriesAction($area),
+            $this->telling->targetMissingEntriesAction($area),
             $this->telling->openEntriesAction($area),
             $this->telling->recordFindingsAction($area),
             $this->telling->openRecordsAction($area),

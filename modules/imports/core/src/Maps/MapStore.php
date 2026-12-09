@@ -299,6 +299,49 @@ final class MapStore
     }
 
     /**
+     * Co by Začít od začátku zahodilo (#196 D148): mapy zdroje, jejich
+     * položky, schválená rozhodnutí a návrhy AI v jakémkoli stavu — dva
+     * dotazy pro dialog a výpis příkazu.
+     *
+     * @return array{maps: int, entries: int, approved: int, aiProposals: int}
+     */
+    public function discardCounts(int $sourceId): array
+    {
+        $maps = (int) $this->db->fetchSingle('SELECT COUNT(*) FROM [' . self::MAPS . '] WHERE [source] = %i', $sourceId);
+        $row = $this->db->fetchRow(
+            'SELECT COUNT(*) AS [entries],'
+            . ' SUM(CASE WHEN e.[state] = %s THEN 1 ELSE 0 END) AS [approved],'
+            . ' SUM(CASE WHEN e.[proposed_by] = %s THEN 1 ELSE 0 END) AS [ai]'
+            . ' FROM [' . self::ENTRIES . '] e JOIN [' . self::MAPS . '] m ON m.[id] = e.[map]'
+            . ' WHERE m.[source] = %i',
+            EntryState::Approved->value,
+            EntryProposer::Ai->value,
+            $sourceId,
+        );
+        return [
+            'maps' => $maps,
+            'entries' => (int) ($row['entries'] ?? 0),
+            'approved' => (int) ($row['approved'] ?? 0),
+            'aiProposals' => (int) ($row['ai'] ?? 0),
+        ];
+    }
+
+    /**
+     * Smaže mapy zdroje i s položkami — rozhodnutí člověka, návrhy, vstupy
+     * založení (#196 D148, jen {@see Areas\ConversionDiscard}). Mapy
+     * ostatních zdrojů převodu (zamčených) zůstávají.
+     *
+     * @return array{maps: int, entries: int} počty smazaných řádků
+     */
+    public function deleteMapsOf(int $sourceId): array
+    {
+        $this->db->deleteWhere(self::ENTRIES, '[map] IN (SELECT [id] FROM [' . self::MAPS . '] WHERE [source] = %i)', $sourceId);
+        $entries = $this->db->getAffectedRows();
+        $this->db->deleteWhere(self::MAPS, '[source] = %i', $sourceId);
+        return ['maps' => $this->db->getAffectedRows(), 'entries' => $entries];
+    }
+
+    /**
      * Klíče uložených položek ostatních map zdroje nad stejnou cílovou
      * tabulkou — podklad kontroly společných klíčů při obnově jedné mapy
      * (#185 D93). I položky mimo snímek: mapa položky nemaže a oblast je
@@ -382,7 +425,7 @@ final class MapStore
 
     /**
      * Označí všechny mapy zdroje dat za neaktuální (`refreshed_at` = NULL) —
-     * podklad map se změnil mimo obnovu: po resetu zdroje dat (Začít znovu,
+     * podklad map se změnil mimo obnovu: po resetu zdroje dat (Přestavět z rozhodnutí,
      * #185 D72) návrhy a cíle položek neodpovídají cíli, dokud mapy
      * neprojdou obnovou. Reset se týká celého zdroje dat, proto mapy všech
      * zdrojů převodu. Položky ani rozhodnutí se nemění.
@@ -557,6 +600,30 @@ final class MapStore
             '[id] = %i',
             $entryId,
         );
+    }
+
+    /**
+     * Id položek mapy, jejichž schválený cíl „zmapovat“ v cílové tabulce
+     * není (#195 D151, D153) — jeden dotaz na mapu podmínkou
+     * {@see TargetTables::targetMissingCondition()} nad aliasem `e`.
+     *
+     * @param array{0: string, 1: list<mixed>} $condition SQL a parametry podmínky
+     * @param EntryProposer|null $proposedBy jen položky s tímto navrhovatelem
+     * @return array<int, true> id položky → true
+     */
+    public function targetMissingIds(int $mapId, array $condition, ?EntryProposer $proposedBy = null): array
+    {
+        [$sql, $args] = $condition;
+        $ids = [];
+        foreach ($this->db->fetchAll(
+            'SELECT e.[id] FROM [' . self::ENTRIES . '] e WHERE e.[map] = %i'
+            . ($proposedBy === null ? '' : ' AND e.[proposed_by] = %s')
+            . ' AND ' . $sql,
+            ...[$mapId, ...($proposedBy === null ? [] : [$proposedBy->value]), ...$args],
+        ) as $row) {
+            $ids[(int) $row['id']] = true;
+        }
+        return $ids;
     }
 
     /**

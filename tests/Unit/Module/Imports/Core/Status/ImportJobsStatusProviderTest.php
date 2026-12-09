@@ -170,24 +170,48 @@ final class ImportJobsStatusProviderTest extends TestCase
     {
         // #185 D72: štítek podle druhu úlohy, fáze z číselníku.
         $item = $this->collect($this->db([self::job([
-            'kind' => Job::KIND_RESTART, 'mode' => Job::MODE_ALL, 'phase' => Job::PHASE_RESET,
+            'kind' => Job::KIND_REBUILD, 'mode' => Job::MODE_ALL, 'phase' => Job::PHASE_RESET,
             'progress_done' => null, 'progress_total' => null, 'progress_at' => null,
         ])]))[0];
 
-        $this->assertSame(['refresh', 'Starting over'], [$item->icon, $item->label]);
+        $this->assertSame(['refresh', 'Rebuilding from decisions'], [$item->icon, $item->label]);
         $this->assertStringStartsWith('Source testSystem-a1 — reset. Started by Jana Nováková at ', $item->text);
         $this->assertNull($item->progress);
 
         $config = ConfigRuntimeFactory::fromItems([
-            ImportJobsStatusProvider::TEXTS_ITEM => ['jobs.label.restart' => ['text' => 'Začíná se znovu']],
+            ImportJobsStatusProvider::TEXTS_ITEM => ['jobs.label.rebuild' => ['text' => 'Přestavuji z rozhodnutí']],
             ImportJobsStatusProvider::PHASES_ITEM => [Job::PHASE_UPGRADE => ['name' => 'Zakládání schématu']],
         ]);
         $item = $this->collect($this->db([self::job([
-            'kind' => Job::KIND_RESTART, 'mode' => Job::MODE_ALL, 'phase' => Job::PHASE_UPGRADE,
+            'kind' => Job::KIND_REBUILD, 'mode' => Job::MODE_ALL, 'phase' => Job::PHASE_UPGRADE,
             'progress_done' => null, 'progress_total' => null, 'progress_at' => null,
         ])]), config: $config, language: 'cs')[0];
-        $this->assertSame('Začíná se znovu', $item->label);
+        $this->assertSame('Přestavuji z rozhodnutí', $item->label);
         $this->assertStringContainsString('zakládání schématu', $item->text);
+    }
+
+    public function testStartOverJobHasItsOwnLabelAndPhase(): void
+    {
+        // #196 D146: Začít od začátku — vlastní štítek, fáze zahození z číselníku.
+        $item = $this->collect($this->db([self::job([
+            'kind' => Job::KIND_START_OVER, 'mode' => Job::MODE_ALL, 'phase' => Job::PHASE_DISCARD,
+            'progress_done' => null, 'progress_total' => null, 'progress_at' => null,
+        ])]))[0];
+
+        $this->assertSame(['refresh', 'Starting from the beginning'], [$item->icon, $item->label]);
+        $this->assertStringStartsWith('Source testSystem-a1 — discard. Started by Jana Nováková at ', $item->text);
+        $this->assertNull($item->progress);
+
+        $config = ConfigRuntimeFactory::fromItems([
+            ImportJobsStatusProvider::TEXTS_ITEM => ['jobs.label.startOver' => ['text' => 'Začínám převod od začátku']],
+            ImportJobsStatusProvider::PHASES_ITEM => [Job::PHASE_DISCARD => ['name' => 'Zahození rozhodnutí']],
+        ]);
+        $item = $this->collect($this->db([self::job([
+            'kind' => Job::KIND_START_OVER, 'mode' => Job::MODE_ALL, 'phase' => Job::PHASE_DISCARD,
+            'progress_done' => null, 'progress_total' => null, 'progress_at' => null,
+        ])]), config: $config, language: 'cs')[0];
+        $this->assertSame('Začínám převod od začátku', $item->label);
+        $this->assertStringContainsString('zahození rozhodnutí', $item->text);
     }
 
     public function testRecordsJobCountsRecordsInsteadOfBytes(): void
@@ -215,9 +239,9 @@ final class ImportJobsStatusProviderTest extends TestCase
         $this->assertNull($item->progress);
         $this->assertStringNotContainsString('Done', $item->text);
 
-        // Začít znovu převádí záznamy jako svou poslední fázi — štítek zůstává jeho.
-        $item = $this->collect($this->db([self::job(['kind' => Job::KIND_RESTART, 'mode' => Job::MODE_ALL, 'area' => null] + $records)]))[0];
-        $this->assertSame('Starting over', $item->label);
+        // Přestavět z rozhodnutí převádí záznamy jako svou poslední fázi — štítek zůstává jeho.
+        $item = $this->collect($this->db([self::job(['kind' => Job::KIND_REBUILD, 'mode' => Job::MODE_ALL, 'area' => null] + $records)]))[0];
+        $this->assertSame('Rebuilding from decisions', $item->label);
         $this->assertStringEndsWith('Done 120 of 216.', $item->text);
     }
 

@@ -345,7 +345,7 @@ class RecordConverterTest extends RecordsTestCase
         $this->assertSame('changed', $this->states()['R6']);
         $result = $this->results()['R6'];
         $this->assertSame(
-            ['records.changed: Záznam se ve zdroji převodu od převedení změnil — Převést záznamy jen zakládá, znovu ho postaví Začít znovu.'],
+            ['records.changed: Záznam se ve zdroji převodu od převedení změnil — Převést záznamy jen zakládá, znovu ho postaví Přestavět z rozhodnutí.'],
             self::entriesOf($result),
         );
         $this->assertSame((int) $heads['R6']['id'], (int) $result['target_id']);
@@ -478,7 +478,7 @@ class RecordConverterTest extends RecordsTestCase
         $this->assertSame(AreaState::Done, $status->area(self::AREA_DOCUMENTS)?->state);
         $this->assertTrue($status->isDone());
 
-        // Zamčená oblast, jejíž doklady v cíli chybí (Začít znovu), čeká na Převést — a převést ji jde.
+        // Zamčená oblast, jejíž doklady v cíli chybí (Přestavět z rozhodnutí), čeká na Převést — a převést ji jde.
         $ids = array_map(static fn (array $head): int => (int) $head['id'], $this->heads());
         foreach (['economy_accbal_ledger', self::JOURNAL, 'docs_core_vat_recap', 'docs_core_rows'] as $table) {
             $this->db->deleteWhere($table, '[doc_head] IN %in', $ids);

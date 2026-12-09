@@ -36,6 +36,10 @@ final readonly class AreaStatus
      * @param RecordsRead|null $records podklad stavu oblasti `records` ve
      *        způsobu „ze zdroje“ — skupiny záznamů zdroje a výsledky po
      *        záznamech, nebo důvod, proč ho přečíst nejde
+     * @param int $targetMissingEntries položky mapy schválené „zmapovat“ na
+     *        cíl, který v cílové tabulce není (#195 D151) — jen u oblasti
+     *        bez plánu převodu (způsob „ručně“); s plánem je počet v něm
+     *        ({@see targetMissing()})
      */
     public function __construct(
         public PlanArea $area,
@@ -52,6 +56,7 @@ final readonly class AreaStatus
         public int $mapPending = 0,
         public int $lineageRows = 0,
         public ?RecordsRead $records = null,
+        public int $targetMissingEntries = 0,
     ) {
     }
 
@@ -64,10 +69,37 @@ final readonly class AreaStatus
         return ($this->diff?->operations() ?? 0) + ($this->standard?->operations() ?? 0) + ($this->records?->toConvert() ?? 0);
     }
 
-    /** Nálezy, které Převést nevyřeší — plánu převodu, výchozích dat i záznamů. */
+    /** Nálezy, které Převést nevyřeší — plánu převodu, výchozích dat i záznamů; bez plánu i položky bez cíle. */
     public function findings(): int
     {
-        return ($this->diff?->findings() ?? 0) + ($this->standard?->findings() ?? 0) + ($this->records?->findings() ?? 0);
+        return ($this->diff?->findings() ?? 0) + ($this->standard?->findings() ?? 0) + ($this->records?->findings() ?? 0)
+            + ($this->diff === null ? $this->targetMissingEntries : 0);
+    }
+
+    /**
+     * Položky mapy schválené „zmapovat“ na cíl, který v cílové tabulce není
+     * (#195 D151): z plánu převodu, u oblasti bez plánu (způsob „ručně“)
+     * z evidence mapy.
+     */
+    public function targetMissing(): int
+    {
+        return $this->diff?->count(AreaDiffGroup::TargetMissing) ?? $this->targetMissingEntries;
+    }
+
+    /**
+     * Položky bez cíle, které čekají na nové rozhodnutí (#195 D152) — až
+     * když Převést nemá co dělat (žádný zápis podle mapy, výchozí data
+     * i parametry způsobu doplněné): ve způsobu „výchozí Shipardu“ cíl
+     * „stejného kódu“ doplní až výchozí data, po přestavbě je doplní fáze
+     * převodu. **Jediné místo pravidla „nejdřív Převést“** pro tento nález:
+     * stav, rada, hlášky i počet oblastí pro Převést vše jdou odsud, ne
+     * z {@see targetMissing()}.
+     */
+    public function targetMissingToDecide(): int
+    {
+        return $this->operations() === 0 && ($this->standard === null || $this->standard->isSettled())
+            ? $this->targetMissing()
+            : 0;
     }
 
     /**

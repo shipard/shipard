@@ -312,11 +312,11 @@ class RecordsViewer extends ImportsViewerBase
             ),
             $state === RecordState::Changed => $this->text(
                 'record.advice.changed',
-                'The record changed in the source after it was converted. The conversion does not rewrite a converted record — correct it by hand, or use Start over.',
+                'The record changed in the source after it was converted. The conversion does not rewrite a converted record — correct it by hand, or use Rebuild from decisions.',
             ),
             $state === RecordState::Gone => $this->text(
                 'record.advice.gone',
-                'The record is in the data source, but the source does not have it any more. The conversion does not delete it — remove it by hand, or use Start over.',
+                'The record is in the data source, but the source does not have it any more. The conversion does not delete it — remove it by hand, or use Rebuild from decisions.',
             ),
             $state === RecordState::Converted && RecordStore::decode($record['findings'] ?? null) !== [] => $this->text(
                 'record.advice.accounting',

@@ -207,9 +207,9 @@
         "text:en": "Areas marked as done whose records do not match their decisions: {areas}. Run the action Convert all — the following steps wait until then."
     },
     "notice.mismatch": {
-        "text": "Areas that hold records converted from the source, but are filled another way now: {areas}. The change of the mode reaches the data only with the action Start over.",
-        "text:cs": "Oblasti, které mají záznamy převedené ze zdroje, ale teď se plní jinak: {areas}. Změna způsobu se do dat promítne až akcí Začít znovu.",
-        "text:en": "Areas that hold records converted from the source, but are filled another way now: {areas}. The change of the mode reaches the data only with the action Start over."
+        "text": "Areas that hold records converted from the source, but are filled another way now: {areas}. The change of the mode reaches the data only with the action Rebuild from decisions.",
+        "text:cs": "Oblasti, které mají záznamy převedené ze zdroje, ale teď se plní jinak: {areas}. Změna způsobu se do dat promítne až akcí Přestavět z rozhodnutí.",
+        "text:en": "Areas that hold records converted from the source, but are filled another way now: {areas}. The change of the mode reaches the data only with the action Rebuild from decisions."
     },
     "notice.newValues": {
         "text": "The snapshot brought new values to the area {area}, which is marked as done ({count, number}) — unlock the area and decide them.",
@@ -226,15 +226,26 @@
         "text:cs": "Úloha běží na pozadí (fáze: {phase}). Stránka se obnovuje sama; výsledek tu bude, až úloha skončí.",
         "text:en": "The job runs in the background (phase: {phase}). The page refreshes itself; the result will be here when the job finishes."
     },
-    "next.restartFailed.title": {
-        "text": "Next step: start over again",
-        "text:cs": "Další krok: spustit Začít znovu ještě jednou",
-        "text:en": "Next step: start over again"
+    "next.rebuildFailed.title": {
+        "text": "Next step: rebuild from the decisions again",
+        "text:cs": "Další krok: spustit Přestavět z rozhodnutí ještě jednou",
+        "text:en": "Next step: rebuild from the decisions again"
     },
-    "next.restartFailed.text": {
-        "text": "Starting over did not finish — the data source may be incomplete. Run the action Start over again.",
-        "text:cs": "Začít znovu se nedokončilo — zdroj dat může být neúplný. Spusť akci Začít znovu ještě jednou.",
-        "text:en": "Starting over did not finish — the data source may be incomplete. Run the action Start over again."
+    "next.rebuildFailed.text": {
+        "text": "Rebuilding from the decisions did not finish — the data source may be incomplete. Run the action Rebuild from decisions again.",
+        "text:cs": "Přestavět z rozhodnutí se nedokončilo — zdroj dat může být neúplný. Spusť akci Přestavět z rozhodnutí ještě jednou.",
+        "text:en": "Rebuilding from the decisions did not finish — the data source may be incomplete. Run the action Rebuild from decisions again."
+    },
+    // Nedokončené Začít od začátku (#196 D146) — stejná naléhavost jako přestavba.
+    "next.startOverFailed.title": {
+        "text": "Next step: start from the beginning again",
+        "text:cs": "Další krok: spustit Začít od začátku ještě jednou",
+        "text:en": "Next step: start from the beginning again"
+    },
+    "next.startOverFailed.text": {
+        "text": "Starting from the beginning did not finish — the data source may be incomplete. Run the action Start from the beginning again.",
+        "text:cs": "Začít od začátku se nedokončilo — zdroj dat může být neúplný. Spusť akci Začít od začátku ještě jednou.",
+        "text:en": "Starting from the beginning did not finish — the data source may be incomplete. Run the action Start from the beginning again."
     },
     "next.fetchFailed.title": {
         "text": "Next step: fetch the snapshot again",
@@ -346,15 +357,15 @@
         "text:cs": "O způsobu plnění oblasti zatím nikdo nerozhodl. Spusť akci Způsob — zdroj navrhuje: {mode}. Důvod: {reason}",
         "text:en": "Nobody has decided how the area is filled. Run the action Mode — the source proposes: {mode}. Reason: {reason}"
     },
-    "next.restartForMode.title": {
-        "text": "Next step: {step} — {area}: Start over",
-        "text:cs": "Další krok: {step} — {area}: Začít znovu",
-        "text:en": "Next step: {step} — {area}: Start over"
+    "next.rebuildForMode.title": {
+        "text": "Next step: {step} — {area}: Rebuild from decisions",
+        "text:cs": "Další krok: {step} — {area}: Přestavět z rozhodnutí",
+        "text:en": "Next step: {step} — {area}: Rebuild from decisions"
     },
-    "next.restartForMode.text": {
-        "text": "The area holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with the action Start over — or return the mode of the area to From the source.",
-        "text:cs": "Oblast má záznamy převedené ze zdroje, ale teď se plní jinak. Změna způsobu se do dat promítne až akcí Začít znovu — nebo oblasti vrať způsob Ze zdroje.",
-        "text:en": "The area holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with the action Start over — or return the mode of the area to From the source."
+    "next.rebuildForMode.text": {
+        "text": "The area holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with the action Rebuild from decisions — or return the mode of the area to From the source.",
+        "text:cs": "Oblast má záznamy převedené ze zdroje, ale teď se plní jinak. Změna způsobu se do dat promítne až akcí Přestavět z rozhodnutí — nebo oblasti vrať způsob Ze zdroje.",
+        "text:en": "The area holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with the action Rebuild from decisions — or return the mode of the area to From the source."
     },
     "next.decideSettings.title": {
         "text": "Next step: {step} — {area}: decide the parameters ({count, number})",
@@ -375,6 +386,27 @@
         "text": "Entries of the map of the area wait for a decision. The button Decide entries shows them — approve the proposals, or choose the target or Do not convert.",
         "text:cs": "Položky mapy oblasti čekají na rozhodnutí. Tlačítko Rozhodnout položky je ukáže — schval návrhy, nebo vyber cíl či Nepřevádět.",
         "text:en": "Entries of the map of the area wait for a decision. The button Decide entries shows them — approve the proposals, or choose the target or Do not convert."
+    },
+    // Schválené „zmapovat“ na cíl, který neexistuje (#195 D152).
+    "next.targetMissing.title": {
+        "text": "Next step: {step} — {area}: entries point to a target that does not exist ({count, number})",
+        "text:cs": "Další krok: {step} — {area}: položky míří na cíl, který neexistuje ({count, number})",
+        "text:en": "Next step: {step} — {area}: entries point to a target that does not exist ({count, number})"
+    },
+    "next.targetMissing.text": {
+        "text": "Approved entries of the map point to a record that is not in the target table — it was deleted, or two records hold its key. The button Entries without a target shows them: approve the new proposal, choose another target, or Do not convert.",
+        "text:cs": "Schválené položky mapy míří na záznam, který v cílové tabulce není — byl smazaný, nebo jeho klíč drží dva záznamy. Tlačítko Položky bez cíle je ukáže: schval nový návrh, vyber jiný cíl, nebo Nepřevádět.",
+        "text:en": "Approved entries of the map point to a record that is not in the target table — it was deleted, or two records hold its key. The button Entries without a target shows them: approve the new proposal, choose another target, or Do not convert."
+    },
+    "next.targetMissingLocked.title": {
+        "text": "Next step: {step} — {area}: entries point to a target that does not exist ({count, number})",
+        "text:cs": "Další krok: {step} — {area}: položky míří na cíl, který neexistuje ({count, number})",
+        "text:en": "Next step: {step} — {area}: entries point to a target that does not exist ({count, number})"
+    },
+    "next.targetMissingLocked.text": {
+        "text": "The area is marked as done, but approved entries of its map point to a record that is not in the target table — it was deleted, or two records hold its key. Run the action Unlock (the areas of the later steps first) and decide the entries again.",
+        "text:cs": "Oblast je označená jako hotová, ale schválené položky její mapy míří na záznam, který v cílové tabulce není — byl smazaný, nebo jeho klíč drží dva záznamy. Spusť akci Odemknout (nejdřív u oblastí pozdějších kroků) a rozhodni položky znovu.",
+        "text:en": "The area is marked as done, but approved entries of its map point to a record that is not in the target table — it was deleted, or two records hold its key. Run the action Unlock (the areas of the later steps first) and decide the entries again."
     },
     "next.convertArea.title": {
         "text": "Next step: {step} — {area}: Convert",
@@ -491,10 +523,10 @@
         "text:cs": "{area}: mapa není aktuální — obnovit mapy",
         "text:en": "{area}: the map is not current — refresh the maps"
     },
-    "advice.restart": {
-        "text": "{area}: data from another mode — Start over",
-        "text:cs": "{area}: data z jiného způsobu — Začít znovu",
-        "text:en": "{area}: data from another mode — Start over"
+    "advice.rebuild": {
+        "text": "{area}: data from another mode — Rebuild from decisions",
+        "text:cs": "{area}: data z jiného způsobu — Přestavět z rozhodnutí",
+        "text:en": "{area}: data from another mode — Rebuild from decisions"
     },
     "advice.decideSettings": {
         "text": "{area}: decide the parameters ({count, number})",
@@ -505,6 +537,17 @@
         "text": "{area}: decide the entries ({count, number})",
         "text:cs": "{area}: rozhodnout položky ({count, number})",
         "text:en": "{area}: decide the entries ({count, number})"
+    },
+    // Schválené „zmapovat“ na cíl, který neexistuje (#195 D152).
+    "advice.targetMissing": {
+        "text": "{area}: entries point to a target that does not exist ({count, number}) — decide them again",
+        "text:cs": "{area}: položky míří na cíl, který neexistuje ({count, number}) — rozhodni je znovu",
+        "text:en": "{area}: entries point to a target that does not exist ({count, number}) — decide them again"
+    },
+    "advice.targetMissingLocked": {
+        "text": "{area}: entries point to a target that does not exist ({count, number}) — unlock the area and decide them again",
+        "text:cs": "{area}: položky míří na cíl, který neexistuje ({count, number}) — odemkni oblast a rozhodni je znovu",
+        "text:en": "{area}: entries point to a target that does not exist ({count, number}) — unlock the area and decide them again"
     },
     "advice.convert": {
         "text": "{area}: the records do not match the decisions — Convert",

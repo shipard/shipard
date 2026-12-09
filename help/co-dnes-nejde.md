@@ -387,8 +387,9 @@ být první období, které původní systém ještě nevyfakturoval.
 převodu změní v původním systému nebo změnou rozhodnutí v mapě, dostane
 v agendě **Doklady převodu** stav **Změněno ve zdroji**, doklad, který
 z původního systému zmizel, stav **Zmizelo ze zdroje** — doklad ve zdroji
-dat zůstává, jak vznikl. Oprav ho ručně, nebo použij **Začít znovu**
-(viz [Začít převod znovu](import-dat/zacit-znovu.md)).
+dat zůstává, jak vznikl. Oprav ho ručně, nebo použij **Přestavět
+z rozhodnutí** (viz
+[Přestavět převod z rozhodnutí](import-dat/prestavet-z-rozhodnuti.md)).
 
 **Nálezy dokladů nejde přijmout.** Oblast **Doklady** jde označit jako
 **Hotovo**, až žádný doklad nemá nález — doklad, který převést nejde
@@ -464,10 +465,12 @@ sám tlačítkem **Načíst nový snímek** (viz
 [Načtení nového snímku zdroje](import-dat/nacteni-snimku.md)); u zdroje bez
 napojení ho načítá správce serveru z příkazové řádky.
 
-**Po Začít znovu se nezaloží samo všechno.** Tlačítko **Začít znovu**
-smaže data zdroje dat, rozhodnutí v mapách i stav oblastí nechá a záznamy
-oblastí plněných ze zdroje podle nich na konci samo znovu založí (viz
-[Začít převod znovu](import-dat/zacit-znovu.md)). Záznamy, které jsi
+**Po Přestavět z rozhodnutí se nezaloží samo všechno.** Akce **Přestavět
+z rozhodnutí** smaže data zdroje dat, rozhodnutí v mapách i stav oblastí
+nechá a záznamy oblastí plněných ze zdroje podle nich na konci sama znovu
+založí (viz
+[Přestavět převod z rozhodnutí](import-dat/prestavet-z-rozhodnuti.md)).
+Záznamy, které jsi
 založil ručně, a cíle, na které položky map jen ukazovaly, zpátky
 nevzniknou; seznam **Položky map** takový cíl ukazuje červeně. Výchozí
 účty a saldokonta — a k nim vlastní záznamy z voleb **Založit v cíli** —

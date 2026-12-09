@@ -240,7 +240,7 @@ final readonly class PlanArea
      * (#185 D86, D91)? Ve způsobu „ručně“ ne: mapa tam jen převádí hodnoty
      * zdroje na záznamy, které v cíli už jsou. Ve způsobu „výchozí
      * Shipardu“ ano — vlastní záznam navíc k výchozím datům (analytický
-     * účet), který vznikne s původem a přežije Začít znovu. Oblast
+     * účet), který vznikne s původem a přežije přestavbu. Oblast
      * s odvozenými rozhodnutími je výjimka: o jejích položkách člověk
      * nerozhoduje.
      */

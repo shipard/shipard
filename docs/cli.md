@@ -1261,7 +1261,9 @@ záměrně destruktivní vývojový/testovací nástroj. Výjimku mají dva zdro
   v jeho `config/main.json`,
 - **v režimu převodu** (`conversion`, #185 D72) — cíl převodu se staví ze
   zdroje, takže ho jde začít znovu; tentýž reset spouští z aplikace akce
-  **Začít znovu** ([`import-restart`](#import-restart-kód---jobid---yes---no-convert)).
+  **Přestavět z rozhodnutí** ([`import-rebuild`](#import-rebuild-kód---jobid---yes---no-convert));
+  **Začít od začátku** ([`import-start-over`](#import-start-over-kód---jobid---yes))
+  před resetem zahodí i rozhodnutí převodu.
 
 Při uplatnění příkaz vypíše hlasitý warning s důvodem (`enableReset is set
 … resetting a PRODUCTION data source` / `Reset allowed by the conversion
@@ -1273,7 +1275,7 @@ příznaky nečtou.
 
 Plán (co zůstane, co se smaže, která nastavení a jestli přílohy)
 a provedení resetu drží služba `Core\DataSource\DataSourceReset` — sdílí ji
-`ds-reset` a úloha Začít znovu.
+`ds-reset` a úlohy Přestavět z rozhodnutí a Začít od začátku.
 
 **Třída dat v dotazu (#126 D11):** za řádkem `Data source: <název> (<id>)`
 příkaz vypíše `Data class: free`, nebo `Data class: realCopy — <účel |
@@ -1443,7 +1445,8 @@ Režim převodu zdroje dat — `conversion` v `config/main.json` (#185 D65,
 D72, [`tasks/import-conversion-mode.md`](../tasks/import-conversion-mode.md)).
 V režimu převodu `ds-upgrade` zakládá jen schéma a systémové věci
 ([`ds-upgrade`](#ds-upgrade)) a zdroj dat jde resetovat i na produkčním
-serveru — příkazem `ds-reset` i akcí **Začít znovu** z aplikace.
+serveru — příkazem `ds-reset` i akcemi **Přestavět z rozhodnutí** a **Začít
+od začátku** z aplikace.
 
 - **`show`** — stav režimu, co dělá `ds-upgrade` (`standard provisioning` /
   `provisioning off (skipProvisioning — 1:1 import)` / `schema and system
@@ -2546,7 +2549,7 @@ podle původu záznamu; záznamů bez původu se nedotkne. Totéž dělají akce
 Bez `--area` převede všechny oblasti ve způsobu „ze zdroje“ a „výchozí
 Shipardu“ **po krocích**
 v pořadí plánu: po každém kroku přepočítá stav plánu, takže hotový krok
-otevře navazující a jeden běh postaví i celý zamčený plán (po Začít znovu
+otevře navazující a jeden běh postaví i celý zamčený plán (po přestavbě
 bez fáze `convert`). Převádí i oblasti označené Hotovo — Hotovo zamyká
 rozhodnutí, ne převod; konflikt takové oblasti Převést nevyřeší a výpis
 poradí odemknout ji. Kroky za oblastí s nálezem zůstanou zamčené
@@ -2569,7 +2572,7 @@ doplní systémové účty a nastaví parametry podle způsobu oblasti
 suchý běh „výchozí řádky k doplnění: N“. Nálezy (exit 1): výchozí osnovu
 nejde doplnit bez rozhodnutého druhu osnovy, parametr je rozhodnutý jinak.
 Oblast ve stavu „Data z jiného způsobu“ (má záznamy převedené ze zdroje,
-ale plní se jinak) se nepřevádí — srovná ji `import-restart`.
+ale plní se jinak) se nepřevádí — srovná ji `import-rebuild`.
 
 **Oblast záznamů** (`--area=documents`, #185 D113, D118) se převádí **jen
 s `--area`** a po záznamech: konektor dodá pokyn výměnného formátu, převod
@@ -2610,21 +2613,24 @@ běžet úloha. Exit 0 = hotovo bez nálezů, exit 1 = nález, vrácená nebo
 odmítnutá oblast; u oblasti záznamů exit 1 i při jediném záznamu
 s nálezem.
 
-#### `import-restart <kód> [--job=<id>] [--yes] [--no-convert]`
+#### `import-rebuild <kód> [--job=<id>] [--yes] [--no-convert]`
 
 Modul: `imports.core` (doplněk)
 
 ```bash
-shpd-ds import-restart oldShipard-11111111111111               # vypíše plán a zeptá se [y/N]
-shpd-ds import-restart oldShipard-11111111111111 --yes         # bez dotazu
-shpd-ds import-restart oldShipard-11111111111111 --no-convert  # skončí obnovou map, cíl zůstane prázdný
+shpd-ds import-rebuild oldShipard-11111111111111               # vypíše plán a zeptá se [y/N]
+shpd-ds import-rebuild oldShipard-11111111111111 --yes         # bez dotazu
+shpd-ds import-rebuild oldShipard-11111111111111 --no-convert  # skončí obnovou map, cíl zůstane prázdný
 ```
 
-**Začít znovu** (#185 D72, [import-converter.md](import-converter.md) § 8):
-vrátí cílový zdroj dat převodu do čistého stavu. **Jen v režimu převodu**
-([`ds-conversion`](#ds-conversion)) — a proto i na produkčním serveru; mimo
-režim končí exit 1 a úlohu nezaloží ani nepřevezme. Totéž spouští akce
-**Začít znovu** na zdroji převodu.
+**Přestavět z rozhodnutí** (#185 D72, #196 D146 — do té doby „Začít
+znovu“; [import-converter.md](import-converter.md) § 8): smaže data
+cílového zdroje dat převodu a cíl postaví znovu z rozhodnutí převodu,
+která zůstávají. **Jen v režimu převodu** ([`ds-conversion`](#ds-conversion))
+— a proto i na produkčním serveru; mimo režim končí exit 1 a úlohu
+nezaloží ani nepřevezme. Totéž spouští akce **Přestavět z rozhodnutí** na
+zdroji převodu. Kdo chce zahodit i rozhodnutí, použije
+[`import-start-over`](#import-start-over-kód---jobid---yes).
 
 1. **reset** zdroje dat (`DataSourceReset`, stejná pravidla jako
    [`ds-reset`](#ds-reset)) — zůstane, co moduly drží v `keepOnReset`:
@@ -2648,7 +2654,7 @@ režim končí exit 1 a úlohu nezaloží ani nepřevezme. Totéž spouští akc
    záznamů. Krok, který nálezem dřívější oblasti zůstal zavřený, nález
    záznamu ani chyba úlohu neshodí — věta v souhrnu začíná „Warning:“.
 
-Běh je **úloha v evidenci** (druh `restart`, [raw-layer.md](raw-layer.md)
+Běh je **úloha v evidenci** (druh `rebuild`, [raw-layer.md](raw-layer.md)
 kap. 13.7): drží zámek zdroje převodu od převzetí po zápis výsledku, takže
 souběžně nejde načíst snímek; reset a upgrade běží navíc pod zámkem upgradu
 zdroje dat (cron rozpracovaný zdroj dat přeskočí). Výsledek `done` nese
@@ -2656,13 +2662,62 @@ souhrn (počet smazaných tabulek, výsledek obnovy map, převod po oblastech:
 založeno, aktualizováno, archivováno, obnoveno, nálezy, a věta o záznamech
 každé oblasti záznamů). Selhání při mazání
 nebo při upgradu nechá zdroj dat **neúplný** — úloha končí `failed`
-s hláškou a koncem výpisu; spusť Začít znovu ještě jednou, nebo `ds-upgrade`.
+s hláškou a koncem výpisu; spusť Přestavět z rozhodnutí ještě jednou, nebo
+`ds-upgrade`.
 
 | Opce | Význam |
 |------|--------|
-| `--job=<id>` | Převezme úlohu založenou akcí Začít znovu; bez dotazu (potvrdil ho dialog akce). Bez volby si běh založí vlastní úlohu s původem `cli` |
+| `--job=<id>` | Převezme úlohu založenou akcí Přestavět z rozhodnutí; bez dotazu (potvrdil ho dialog akce). Bez volby si běh založí vlastní úlohu s původem `cli` |
 | `--yes`, `-y` | Přeskočí potvrzovací dotaz běhu z konzole |
 | `--no-convert` | Vynechá fáze `convert` a `records` — cílové tabulky zůstanou prázdné, oblasti označené Hotovo ve stavu „Hotovo, k převedení“ a postaví je až Převést vše |
+
+#### `import-start-over <kód> [--job=<id>] [--yes]`
+
+Modul: `imports.core` (doplněk)
+
+```bash
+shpd-ds import-start-over oldShipard-11111111111111         # vypíše, co zahodí a smaže, a zeptá se [y/N]
+shpd-ds import-start-over oldShipard-11111111111111 --yes   # bez dotazu
+```
+
+**Začít od začátku** (#196 D146–D150, [import-converter.md](import-converter.md)
+§ 8): vrátí zdroj převodu do stavu hned po načtení snímku — pro toho, kdo
+chce rozhodovat znovu. **Jen v režimu převodu** ([`ds-conversion`](#ds-conversion));
+mimo režim končí exit 1 a úlohu nezaloží ani nepřevezme. Totéž spouští
+akce **Začít od začátku** na zdroji převodu.
+
+1. **zahození rozhodnutí převodu** (fáze `discard`, `Areas\ConversionDiscard`)
+   v jedné transakci: mapy zdroje s položkami a návrhy (i návrhy AI),
+   způsoby, návrhy způsobu a označení Hotovo oblastí, první převáděný rok
+   a parametry Nastavení z plánu převodu (klíče oblastí nastavení
+   a parametry podle způsobu, jen ty s hodnotou). Zůstanou snímky
+   a přílohy, párování zdroje, evidence zdrojů a historie úloh, mapy
+   zamčených zdrojů a ostatní nastavení. Když zahození selže, nic se
+   nesmazalo — rozhodnutí i data zůstávají,
+2. **reset** zdroje dat (`DataSourceReset`, stejná pravidla jako
+   [`ds-reset`](#ds-reset)) — zůstane, co moduly drží v `keepOnReset`:
+   uživatelé, nastavení, AI a evidence převodu,
+3. **`ds-upgrade`** ve stejném procesu — v režimu převodu jen schéma
+   a systémové věci.
+
+Obnovu map ani převod úloha nemá: po ní není zvolený první rok, takže
+„Další krok“ vede na **Úvodní nastavení** a mapy se založí znovu bez
+dřívějších rozhodnutí. Pořadí zahození → reset je záměr: selže-li reset
+nebo upgrade, opakované Začít od začátku doběhne bez ztráty.
+
+Běh je **úloha v evidenci** (druh `startOver`, fáze `discard`, `reset`,
+`upgrade`; [raw-layer.md](raw-layer.md) kap. 13.7): drží zámek zdroje
+převodu od převzetí po zápis výsledku; všechny tři fáze běží pod zámkem
+upgradu zdroje dat. Výsledek `done` nese souhrn („Discarded: N map(s) with
+M entries (K AI proposals), A area(s) reset, first year cleared, S setting(s)
+cleared. Dropped T table(s).“). Selhání při mazání nebo při upgradu nechá
+zdroj dat **neúplný** — úloha končí `failed`; spusť Začít od začátku ještě
+jednou, nebo `ds-upgrade`.
+
+| Opce | Význam |
+|------|--------|
+| `--job=<id>` | Převezme úlohu založenou akcí Začít od začátku; bez dotazu (potvrdil ho dialog akce). Bez volby si běh založí vlastní úlohu s původem `cli` |
+| `--yes`, `-y` | Přeskočí potvrzovací dotaz běhu z konzole |
 
 Exit 0 = úloha `done` (i s varováním o mapách nebo o převodu), exit 1 jinak — mimo režim
 převodu, zamčený nebo neznámý zdroj, zdroj dat bez evidence úloh, běžící
@@ -4032,8 +4087,10 @@ cd /opt/shipard/data-sources/<id>
 sudo shpd-ds ds-upgrade             # schéma a systémové věci; řádek [CONVERSION]
 sudo shpd-ds ds-module enable imports.core
 # 1. … spárovat zdroj, načíst snímek, rozhodnout mapy (import-converter.md) …
-# 2. začít znovu: z aplikace akcí Začít znovu na zdroji převodu, nebo
-sudo shpd-ds import-restart <kód>   # reset → ds-upgrade → obnova map → převod oblastí z rozhodnutí
+# 2. přestavět z rozhodnutí: z aplikace akcí Přestavět z rozhodnutí na zdroji převodu, nebo
+sudo shpd-ds import-rebuild <kód>     # reset → ds-upgrade → obnova map → převod oblastí z rozhodnutí
+#    začít úplně od začátku (zahodí i rozhodnutí): akce Začít od začátku, nebo
+sudo shpd-ds import-start-over <kód>  # zahození rozhodnutí → reset → ds-upgrade; pak Úvodní nastavení
 # 3. po dokončení převodu režim ukončit
 sudo shpd-ds ds-conversion off
 sudo shpd-ds ds-upgrade             # doplní výchozí data, která chybí

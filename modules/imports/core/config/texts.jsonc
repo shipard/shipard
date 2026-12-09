@@ -329,6 +329,17 @@
         "name:cs": "Závislý záznam {key} ({table}) ve zdroji už není. Převod ho nemaže — smaž ho ve zdroji dat ručně.",
         "name:en": "The dependent record {key} ({table}) is no longer in the source. The conversion does not delete it — delete it in the data source yourself."
     },
+    // Schválené „zmapovat“ na cíl, který v cílové tabulce není (#195 D151).
+    "convert.targetMissing": {
+        "name": "The target {target} is not in the target table (or two records hold its key) — decide the entry again.",
+        "name:cs": "Cíl {target} v cílové tabulce není (nebo jeho klíč drží dva záznamy) — rozhodni položku znovu.",
+        "name:en": "The target {target} is not in the target table (or two records hold its key) — decide the entry again."
+    },
+    "convert.targetInvalid": {
+        "name": "The entry has no valid target — decide it again.",
+        "name:cs": "Položka nemá platný cíl — rozhodni ji znovu.",
+        "name:en": "The entry has no valid target — decide it again."
+    },
     // Odkaz v hodnotě konektoru, který nejde vyřešit na záznam cíle (#185 D103).
     "convert.unresolved": {
         "name": "The record cannot be written — {problems}.",
@@ -413,9 +424,9 @@
         "name:en": "{area}: {entry} is not converted."
     },
     "records.changed": {
-        "name": "The record changed in the import source since it was converted — Convert only creates records, Start over rebuilds it.",
-        "name:cs": "Záznam se ve zdroji převodu od převedení změnil — Převést záznamy jen zakládá, znovu ho postaví Začít znovu.",
-        "name:en": "The record changed in the import source since it was converted — Convert only creates records, Start over rebuilds it."
+        "name": "The record changed in the import source since it was converted — Convert only creates records, Rebuild from decisions rebuilds it.",
+        "name:cs": "Záznam se ve zdroji převodu od převedení změnil — Převést záznamy jen zakládá, znovu ho postaví Přestavět z rozhodnutí.",
+        "name:en": "The record changed in the import source since it was converted — Convert only creates records, Rebuild from decisions rebuilds it."
     },
     "records.changedRefused": {
         "name": "The record is in the data source, but the import source would not convert it now: {reason}",
@@ -512,9 +523,9 @@
         "name:en": "The area {area} is not ready yet — choose its mode, decide its entries and convert it first."
     },
     "area.rule.mismatch": {
-        "name": "The area {area} holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with Start over.",
-        "name:cs": "Oblast {area} má záznamy převedené ze zdroje, ale teď se plní jinak. Změna způsobu se do dat promítne až po Začít znovu.",
-        "name:en": "The area {area} holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with Start over."
+        "name": "The area {area} holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with Rebuild from decisions.",
+        "name:cs": "Oblast {area} má záznamy převedené ze zdroje, ale teď se plní jinak. Změna způsobu se do dat promítne až po Přestavět z rozhodnutí.",
+        "name:en": "The area {area} holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with Rebuild from decisions."
     },
     "area.rule.notLocked": {
         "name": "The area {area} is not marked as done.",
@@ -877,6 +888,13 @@
         "name:cs": "Přeskočeno: mapa {map} — oblast {area} plán zdroje dat nemá.",
         "name:en": "Skipped: map {map} — the plan of the data source has no area {area}."
     },
+    // Schválená „stejný kód“, jejichž cíl zmizel, vrátila obnova k rozhodnutí
+    // (`Maps\RefreshResult`, #195 D153).
+    "refresh.revertedSameCode": {
+        "name": "Approved “same code” entries returned to decision: {count} — their target is not in the data.",
+        "name:cs": "Schválených „stejný kód“ vrácených k rozhodnutí: {count} — jejich cíl v datech není.",
+        "name:en": "Approved “same code” entries returned to decision: {count} — their target is not in the data."
+    },
 
     // --- Načtení snímku z aplikace (`Actions\FetchSnapshotAction`, #185 D57) ---
     "fetch.label": {
@@ -940,66 +958,158 @@
         "name:en": "The background job could not be started. The detail is in the server log."
     },
 
-    // --- Začít znovu (`Actions\RestartAction`, #185 D72) ---
-    "restart.label": {
-        "name": "Start over",
-        "name:cs": "Začít znovu",
-        "name:en": "Start over"
+    // --- Přestavět z rozhodnutí (`Actions\RebuildAction`, #185 D72, #196 D146, D150) ---
+    "rebuild.label": {
+        "name": "Rebuild from decisions",
+        "name:cs": "Přestavět z rozhodnutí",
+        "name:en": "Rebuild from decisions"
     },
-    "restart.title": {
-        "name": "Start the conversion over",
-        "name:cs": "Začít převod znovu",
-        "name:en": "Start the conversion over"
+    "rebuild.title": {
+        "name": "Rebuild the conversion from the decisions",
+        "name:cs": "Přestavět převod z rozhodnutí",
+        "name:en": "Rebuild the conversion from the decisions"
     },
-    "restart.notice.deleteRows": {
-        "name": "Tables to be deleted: {tables} (about {rows} rows) — all data of the data source. The users, the settings of the data source, AI and the conversion records (snapshots, maps with decisions, jobs) stay.",
-        "name:cs": "Smaže se tabulek: {tables} (přibližně řádků: {rows}) — všechna data zdroje dat. Zůstanou uživatelé, nastavení zdroje dat, AI a evidence převodu (snímky, mapy s rozhodnutími, úlohy).",
-        "name:en": "Tables to be deleted: {tables} (about {rows} rows) — all data of the data source. The users, the settings of the data source, AI and the conversion records (snapshots, maps with decisions, jobs) stay."
+    // Co zůstane — první poznámka dialogu (D150), s počty z plánu zahození
+    // (`Areas\ConversionDiscard::plan()`); bez počtů, když plán nejde sestavit.
+    "rebuild.notice.keeps": {
+        "name": "The decisions of the conversion stay — decisions in the maps: {decisions}, the modes of the areas, areas marked as done: {locked}, and the first converted year. The target is built from them again — also in the areas marked as done.",
+        "name:cs": "Zůstanou rozhodnutí převodu — rozhodnutí v mapách: {decisions}, způsoby oblastí, oblastí označených Hotovo: {locked}, a první převáděný rok. Z nich se cíl postaví znovu — i v oblastech označených Hotovo.",
+        "name:en": "The decisions of the conversion stay — decisions in the maps: {decisions}, the modes of the areas, areas marked as done: {locked}, and the first converted year. The target is built from them again — also in the areas marked as done."
     },
-    "restart.notice.deleteTables": {
-        "name": "Tables to be deleted: {tables} — all data of the data source. The users, the settings of the data source, AI and the conversion records (snapshots, maps with decisions, jobs) stay.",
-        "name:cs": "Smaže se tabulek: {tables} — všechna data zdroje dat. Zůstanou uživatelé, nastavení zdroje dat, AI a evidence převodu (snímky, mapy s rozhodnutími, úlohy).",
-        "name:en": "Tables to be deleted: {tables} — all data of the data source. The users, the settings of the data source, AI and the conversion records (snapshots, maps with decisions, jobs) stay."
+    "rebuild.notice.keepsPlain": {
+        "name": "The decisions of the conversion stay — the decisions in the maps, the modes of the areas, the areas marked as done and the first converted year. The target is built from them again — also in the areas marked as done.",
+        "name:cs": "Zůstanou rozhodnutí převodu — rozhodnutí v mapách, způsoby oblastí, oblasti označené Hotovo a první převáděný rok. Z nich se cíl postaví znovu — i v oblastech označených Hotovo.",
+        "name:en": "The decisions of the conversion stay — the decisions in the maps, the modes of the areas, the areas marked as done and the first converted year. The target is built from them again — also in the areas marked as done."
     },
-    "restart.notice.delete": {
-        "name": "All data of the data source will be deleted. The users, the settings of the data source, AI and the conversion records (snapshots, maps with decisions, jobs) stay.",
-        "name:cs": "Smažou se všechna data zdroje dat. Zůstanou uživatelé, nastavení zdroje dat, AI a evidence převodu (snímky, mapy s rozhodnutími, úlohy).",
-        "name:en": "All data of the data source will be deleted. The users, the settings of the data source, AI and the conversion records (snapshots, maps with decisions, jobs) stay."
+    "rebuild.notice.deleteRows": {
+        "name": "Tables to be deleted: {tables} (about {rows} rows) — all data of the data source. The users, the settings of the data source, AI and the snapshots stay.",
+        "name:cs": "Smaže se tabulek: {tables} (přibližně řádků: {rows}) — všechna data zdroje dat. Zůstanou uživatelé, nastavení zdroje dat, AI a snímky.",
+        "name:en": "Tables to be deleted: {tables} (about {rows} rows) — all data of the data source. The users, the settings of the data source, AI and the snapshots stay."
     },
-    "restart.notice.after": {
-        "name": "The schema is created again without default data and the maps are refreshed. Then everything the conversion manages is created again from the decisions of the areas — also in the areas marked as done.",
-        "name:cs": "Schéma se založí znovu bez výchozích dat a mapy se obnoví. Pak se z rozhodnutí oblastí znovu založí všechno, co převod spravuje — i v oblastech označených jako hotové.",
-        "name:en": "The schema is created again without default data and the maps are refreshed. Then everything the conversion manages is created again from the decisions of the areas — also in the areas marked as done."
+    "rebuild.notice.deleteTables": {
+        "name": "Tables to be deleted: {tables} — all data of the data source. The users, the settings of the data source, AI and the snapshots stay.",
+        "name:cs": "Smaže se tabulek: {tables} — všechna data zdroje dat. Zůstanou uživatelé, nastavení zdroje dat, AI a snímky.",
+        "name:en": "Tables to be deleted: {tables} — all data of the data source. The users, the settings of the data source, AI and the snapshots stay."
     },
-    "restart.notice.background": {
+    "rebuild.notice.delete": {
+        "name": "All data of the data source will be deleted. The users, the settings of the data source, AI and the snapshots stay.",
+        "name:cs": "Smažou se všechna data zdroje dat. Zůstanou uživatelé, nastavení zdroje dat, AI a snímky.",
+        "name:en": "All data of the data source will be deleted. The users, the settings of the data source, AI and the snapshots stay."
+    },
+    "rebuild.notice.startOver": {
+        "name": "Do you want to discard the decisions too? Use Start from the beginning.",
+        "name:cs": "Chceš zahodit i rozhodnutí? Použij Začít od začátku.",
+        "name:en": "Do you want to discard the decisions too? Use Start from the beginning."
+    },
+    "rebuild.notice.background": {
         "name": "The action runs in the background and the data source cannot be used for a short while.",
         "name:cs": "Akce běží na pozadí a zdroj dat je mezitím krátce nepoužitelný.",
         "name:en": "The action runs in the background and the data source cannot be used for a short while."
     },
-    "restart.confirm": {
+    "rebuild.confirm": {
         "name": "I understand that the data of the data source will be deleted",
         "name:cs": "Rozumím, že se data zdroje dat smažou",
         "name:en": "I understand that the data of the data source will be deleted"
     },
-    "restart.submit": {
-        "name": "Start over",
-        "name:cs": "Začít znovu",
-        "name:en": "Start over"
+    "rebuild.submit": {
+        "name": "Rebuild",
+        "name:cs": "Přestavět",
+        "name:en": "Rebuild"
     },
-    "restart.started": {
-        "name": "Starting over runs in the background. The progress is in the status bar, the result in the detail of the source.",
-        "name:cs": "Začít znovu běží na pozadí. Průběh je ve stavovém řádku, výsledek v detailu zdroje.",
-        "name:en": "Starting over runs in the background. The progress is in the status bar, the result in the detail of the source."
+    "rebuild.started": {
+        "name": "Rebuilding from the decisions runs in the background. The progress is in the status bar, the result in the detail of the source.",
+        "name:cs": "Přestavba z rozhodnutí běží na pozadí. Průběh je ve stavovém řádku, výsledek v detailu zdroje.",
+        "name:en": "Rebuilding from the decisions runs in the background. The progress is in the status bar, the result in the detail of the source."
     },
-    "restart.notConfirmed": {
+    "rebuild.notConfirmed": {
         "name": "Confirm that you understand that the data of the data source will be deleted.",
         "name:cs": "Potvrď, že rozumíš tomu, že se data zdroje dat smažou.",
         "name:en": "Confirm that you understand that the data of the data source will be deleted."
     },
-    "restart.notAvailable": {
-        "name": "Starting over is not possible now: the data source is not in the conversion mode or the source is locked.",
-        "name:cs": "Začít znovu teď nejde: zdroj dat není v režimu převodu nebo je zdroj zamčený.",
-        "name:en": "Starting over is not possible now: the data source is not in the conversion mode or the source is locked."
+    "rebuild.notAvailable": {
+        "name": "Rebuilding from the decisions is not possible now: the data source is not in the conversion mode or the source is locked.",
+        "name:cs": "Přestavět z rozhodnutí teď nejde: zdroj dat není v režimu převodu nebo je zdroj zamčený.",
+        "name:en": "Rebuilding from the decisions is not possible now: the data source is not in the conversion mode or the source is locked."
+    },
+
+    // --- Začít od začátku (`Actions\StartOverAction`, #196 D146, D147, D149, D150) ---
+    "startOver.label": {
+        "name": "Start from the beginning",
+        "name:cs": "Začít od začátku",
+        "name:en": "Start from the beginning"
+    },
+    "startOver.title": {
+        "name": "Start the conversion from the beginning",
+        "name:cs": "Začít převod od začátku",
+        "name:en": "Start the conversion from the beginning"
+    },
+    // Co se zahodí — první poznámka dialogu, s počty z plánu zahození
+    // (`Areas\ConversionDiscard::plan()`); bez počtů, když plán nejde sestavit.
+    "startOver.notice.discard": {
+        "name": "All decisions of the conversion will be discarded: approved entries of the maps: {approved}, AI proposals: {aiProposals}, modes of areas: {decidedAreas}, Done marks: {lockedAreas}, the first converted year and parameters of Settings from the settings areas: {settings}.",
+        "name:cs": "Zahodí se všechna rozhodnutí převodu: schválených položek map: {approved}, návrhů AI: {aiProposals}, způsobů oblastí: {decidedAreas}, označení Hotovo: {lockedAreas}, první převáděný rok a parametrů Nastavení z oblastí nastavení: {settings}.",
+        "name:en": "All decisions of the conversion will be discarded: approved entries of the maps: {approved}, AI proposals: {aiProposals}, modes of areas: {decidedAreas}, Done marks: {lockedAreas}, the first converted year and parameters of Settings from the settings areas: {settings}."
+    },
+    "startOver.notice.discardPlain": {
+        "name": "All decisions of the conversion will be discarded: the approved entries of the maps, the AI proposals, the modes of the areas, the Done marks, the first converted year and the parameters of Settings from the settings areas.",
+        "name:cs": "Zahodí se všechna rozhodnutí převodu: schválené položky map, návrhy AI, způsoby oblastí, označení Hotovo, první převáděný rok a parametry Nastavení z oblastí nastavení.",
+        "name:en": "All decisions of the conversion will be discarded: the approved entries of the maps, the AI proposals, the modes of the areas, the Done marks, the first converted year and the parameters of Settings from the settings areas."
+    },
+    // Jen když nějaké návrhy AI jsou (D149).
+    "startOver.notice.ai": {
+        "name": "The AI proposals are discarded too — creating them cost money.",
+        "name:cs": "Návrhy AI se zahodí také — jejich vytvoření stálo peníze.",
+        "name:en": "The AI proposals are discarded too — creating them cost money."
+    },
+    "startOver.notice.deleteRows": {
+        "name": "Tables to be deleted: {tables} (about {rows} rows) — all data of the data source.",
+        "name:cs": "Smaže se tabulek: {tables} (přibližně řádků: {rows}) — všechna data zdroje dat.",
+        "name:en": "Tables to be deleted: {tables} (about {rows} rows) — all data of the data source."
+    },
+    "startOver.notice.deleteTables": {
+        "name": "Tables to be deleted: {tables} — all data of the data source.",
+        "name:cs": "Smaže se tabulek: {tables} — všechna data zdroje dat.",
+        "name:en": "Tables to be deleted: {tables} — all data of the data source."
+    },
+    "startOver.notice.delete": {
+        "name": "All data of the data source will be deleted.",
+        "name:cs": "Smažou se všechna data zdroje dat.",
+        "name:en": "All data of the data source will be deleted."
+    },
+    "startOver.notice.keeps": {
+        "name": "The snapshots and the attachments stay (nothing is fetched again), as well as the pairing of the source, the job history, the users, the other settings of the data source and AI.",
+        "name:cs": "Zůstanou snímky a přílohy (nic se znovu nestahuje), párování zdroje, historie úloh, uživatelé, ostatní nastavení zdroje dat a AI.",
+        "name:en": "The snapshots and the attachments stay (nothing is fetched again), as well as the pairing of the source, the job history, the users, the other settings of the data source and AI."
+    },
+    "startOver.notice.after": {
+        "name": "The conversion then starts with the Initial setup. The action runs in the background and the data source cannot be used for a short while.",
+        "name:cs": "Převod pak začne Úvodním nastavením. Akce běží na pozadí a zdroj dat je mezitím krátce nepoužitelný.",
+        "name:en": "The conversion then starts with the Initial setup. The action runs in the background and the data source cannot be used for a short while."
+    },
+    "startOver.confirm": {
+        "name": "I understand that the data of the data source and the decisions of the conversion will be deleted",
+        "name:cs": "Rozumím, že se data zdroje dat i rozhodnutí převodu smažou",
+        "name:en": "I understand that the data of the data source and the decisions of the conversion will be deleted"
+    },
+    "startOver.submit": {
+        "name": "Start from the beginning",
+        "name:cs": "Začít od začátku",
+        "name:en": "Start from the beginning"
+    },
+    "startOver.started": {
+        "name": "Starting from the beginning runs in the background. The progress is in the status bar, the result in the detail of the source.",
+        "name:cs": "Začít od začátku běží na pozadí. Průběh je ve stavovém řádku, výsledek v detailu zdroje.",
+        "name:en": "Starting from the beginning runs in the background. The progress is in the status bar, the result in the detail of the source."
+    },
+    "startOver.notConfirmed": {
+        "name": "Confirm that you understand that the data of the data source and the decisions of the conversion will be deleted.",
+        "name:cs": "Potvrď, že rozumíš tomu, že se data zdroje dat i rozhodnutí převodu smažou.",
+        "name:en": "Confirm that you understand that the data of the data source and the decisions of the conversion will be deleted."
+    },
+    "startOver.notAvailable": {
+        "name": "Starting from the beginning is not possible now: the data source is not in the conversion mode or the source is locked.",
+        "name:cs": "Začít od začátku teď nejde: zdroj dat není v režimu převodu nebo je zdroj zamčený.",
+        "name:en": "Starting from the beginning is not possible now: the data source is not in the conversion mode or the source is locked."
     },
 
     // --- Ověření spojení se zdrojem (`Actions\CheckConnectionAction`, #185 D57) ---

@@ -48,7 +48,7 @@
     // mapy a jejich položky: nesou rozhodnutí člověka (D23, D29), historie
     // úloh převodu (D59) a rozhodnutí o oblastech — způsob a zámek (D67).
     // Výsledky převodu po záznamech (`imports_core_records`, D117) tu
-    // **nejsou**: patří k dokladům cíle a Začít znovu je staví s nimi.
+    // **nejsou**: patří k dokladům cíle a přestavba je staví s nimi.
     "keepOnReset": [
         "imports_core_sources",
         "imports_core_snapshots",
@@ -59,9 +59,11 @@
     ],
 
     // Řádky evidence oblastí převodu podle plánu (#185 D67) — každá oblast
-    // začíná jako nerozhodnutá.
+    // začíná jako nerozhodnutá. Evidence úloh: staré úlohy druhu `restart`
+    // na `rebuild` (#196 D146).
     "provisioners": [
-        { "class": "Shipard\\Module\\Imports\\Core\\Areas\\AreasProvisioner" }
+        { "class": "Shipard\\Module\\Imports\\Core\\Areas\\AreasProvisioner" },
+        { "class": "Shipard\\Module\\Imports\\Core\\Jobs\\JobsProvisioner" }
     ],
 
     // Příkazy `shpd-ds raw-*` (#185 task U5, U7–U10).
@@ -80,8 +82,10 @@
         "Shipard\\Module\\Imports\\Core\\Command\\RawRemoteCheckCommand",
         // Obnova map zdroje převodu (#185 U5).
         "Shipard\\Module\\Imports\\Core\\Command\\ImportMapsRefreshCommand",
-        // Začít znovu — reset zdroje dat v režimu převodu, ds-upgrade, obnova map (#185 D72).
-        "Shipard\\Module\\Imports\\Core\\Command\\ImportRestartCommand",
+        // Přestavět z rozhodnutí — reset zdroje dat v režimu převodu, ds-upgrade, obnova map, převod (#185 D72, #196 D146).
+        "Shipard\\Module\\Imports\\Core\\Command\\ImportRebuildCommand",
+        // Začít od začátku — zahození rozhodnutí převodu, reset zdroje dat a ds-upgrade (#196 D146–D148).
+        "Shipard\\Module\\Imports\\Core\\Command\\ImportStartOverCommand",
         "Shipard\\Module\\Imports\\Core\\Command\\ImportConvertCommand"
     ],
 
@@ -235,8 +239,10 @@
         // Načtení snímku spárovaného zdroje z aplikace (#185 D57): úloha na
         // pozadí a synchronní kontrola spojení.
         { "id": "fetchSnapshot", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\FetchSnapshotAction", "admin": true, "order": 80 },
-        // Začít znovu (#185 D72): reset zdroje dat v režimu převodu jako úloha na pozadí.
-        { "id": "restart", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\RestartAction", "admin": true, "order": 82 },
+        // Přestavět z rozhodnutí (#185 D72, #196 D146): reset zdroje dat v režimu převodu a převod z rozhodnutí jako úloha na pozadí.
+        { "id": "rebuild", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\RebuildAction", "admin": true, "order": 82 },
+        // Začít od začátku (#196 D146–D150): zahození rozhodnutí převodu, reset zdroje dat a ds-upgrade jako úloha na pozadí.
+        { "id": "startOver", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\StartOverAction", "admin": true, "order": 83 },
         { "id": "checkConnection", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\CheckConnectionAction", "admin": true, "order": 85 },
         { "id": "setup", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\SetupAction", "admin": true, "order": 90 },
         // Převzít úvodní nastavení ze zdroje (#185 D73): nerozhodnuté oblasti kroku
@@ -313,7 +319,7 @@
             "file": "config/attStates.jsonc"
         },
         {
-            // Druh úlohy převodu: fetch (další přidá přestavba a náhled).
+            // Druh úlohy převodu: fetch | rebuild | records.
             "id": "imports.core.jobKinds",
             "file": "config/jobKinds.jsonc"
         },

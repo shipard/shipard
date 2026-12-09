@@ -46,9 +46,13 @@ final class NextStepNotice
                 ]),
                 'text'  => $this->jobText($status->runningJob),
             ],
-            NextStep::RestartFailed => [
-                'title' => $t->t('next.restartFailed.title', 'Next step: start over again'),
-                'text'  => $t->t('next.restartFailed.text', 'Starting over did not finish — the data source may be incomplete. Run the action Start over again.'),
+            NextStep::RebuildFailed => [
+                'title' => $t->t('next.rebuildFailed.title', 'Next step: rebuild from the decisions again'),
+                'text'  => $t->t('next.rebuildFailed.text', 'Rebuilding from the decisions did not finish — the data source may be incomplete. Run the action Rebuild from decisions again.'),
+            ],
+            NextStep::StartOverFailed => [
+                'title' => $t->t('next.startOverFailed.title', 'Next step: start from the beginning again'),
+                'text'  => $t->t('next.startOverFailed.text', 'Starting from the beginning did not finish — the data source may be incomplete. Run the action Start from the beginning again.'),
             ],
             NextStep::FetchFailed => [
                 'title' => $t->t('next.fetchFailed.title', 'Next step: fetch the snapshot again'),
@@ -106,9 +110,9 @@ final class NextStepNotice
                         ],
                     ),
             ],
-            NextStep::RestartForMode => [
-                'title' => $t->t('next.restartForMode.title', 'Next step: {step} — {area}: Start over', $area),
-                'text'  => $t->t('next.restartForMode.text', 'The area holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with the action Start over — or return the mode of the area to From the source.'),
+            NextStep::RebuildForMode => [
+                'title' => $t->t('next.rebuildForMode.title', 'Next step: {step} — {area}: Rebuild from decisions', $area),
+                'text'  => $t->t('next.rebuildForMode.text', 'The area holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with the action Rebuild from decisions — or return the mode of the area to From the source.'),
             ],
             NextStep::DecideArea => $settingsArea ? [
                 'title' => $t->t('next.decideSettings.title', 'Next step: {step} — {area}: decide the parameters ({count, number})', $area + ['count' => (int) $focus?->toDecide]),
@@ -116,6 +120,15 @@ final class NextStepNotice
             ] : [
                 'title' => $t->t('next.decideArea.title', 'Next step: {step} — {area}: decide the entries ({count, number})', $area + ['count' => (int) $focus?->toDecide]),
                 'text'  => $t->t('next.decideArea.text', 'Entries of the map of the area wait for a decision. The button Decide entries shows them — approve the proposals, or choose the target or Do not convert.'),
+            ],
+            // Schválené „zmapovat“ bez cíle (#195 D152): Převést je nevyřeší.
+            NextStep::TargetMissing => [
+                'title' => $t->t('next.targetMissing.title', 'Next step: {step} — {area}: entries point to a target that does not exist ({count, number})', $area + ['count' => (int) $focus?->targetMissing]),
+                'text'  => $t->t('next.targetMissing.text', 'Approved entries of the map point to a record that is not in the target table — it was deleted, or two records hold its key. The button Entries without a target shows them: approve the new proposal, choose another target, or Do not convert.'),
+            ],
+            NextStep::TargetMissingLocked => [
+                'title' => $t->t('next.targetMissingLocked.title', 'Next step: {step} — {area}: entries point to a target that does not exist ({count, number})', $area + ['count' => (int) $focus?->targetMissing]),
+                'text'  => $t->t('next.targetMissingLocked.text', 'The area is marked as done, but approved entries of its map point to a record that is not in the target table — it was deleted, or two records hold its key. Run the action Unlock (the areas of the later steps first) and decide the entries again.'),
             ],
             NextStep::ConvertArea => [
                 'title' => $t->t('next.convertArea.title', 'Next step: {step} — {area}: Convert', $area),

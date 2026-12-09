@@ -49,7 +49,7 @@ final class AreaRuleTexts
             AreaRuleException::RECORDS_UNAVAILABLE => Texts::t($config, 'area.rule.recordsUnavailable', 'The records of the area {area} cannot be read from the import source — load a new snapshot first.', $params),
             AreaRuleException::RECORDS_BY_JOB => Texts::t($config, 'area.rule.recordsByJob', 'The area {area} is converted by a job of its own, not together with the other areas.', $params),
             AreaRuleException::NO_STANDARD => Texts::t($config, 'area.rule.noStandard', 'The area {area} has no Shipard defaults.', $params),
-            AreaRuleException::MISMATCH => Texts::t($config, 'area.rule.mismatch', 'The area {area} holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with Start over.', $params),
+            AreaRuleException::MISMATCH => Texts::t($config, 'area.rule.mismatch', 'The area {area} holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with Rebuild from decisions.', $params),
             AreaRuleException::NO_MAP => Texts::t($config, 'area.rule.noMap', 'The area {area} has no map of the import source.', $params),
             default => Texts::t($config, 'area.rule.unknownArea', 'The conversion plan has no area {area}.', $params),
         };

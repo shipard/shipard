@@ -145,7 +145,7 @@ final class AreaConverter
      * Shipardu“ v odemčených krocích, zamčené i nezamčené, **krok za krokem** v pořadí plánu. Po
      * každém kroku, který se převáděl, se stav plánu čte znovu — převedený
      * zamčený krok tak odemkne navazující a jedno volání postaví celý plán
-     * (Začít znovu).
+     * (Přestavět z rozhodnutí).
      *
      * Každá oblast má vlastní transakci a chyba jedné ostatní oblasti kroku
      * nezastaví; navazující krok se ale neodemkne, protože oblast s chybou
@@ -796,8 +796,9 @@ final class AreaConverter
 
     /**
      * Nálezy plánu převodu slovy: konflikty (i chybějící vstup založení),
-     * blokovaná založení, závislé řádky, které zdroj už nedodává, a odkazy,
-     * které nejdou vyřešit na záznam cíle. Převést je nevyřeší a oblast
+     * blokovaná založení, závislé řádky, které zdroj už nedodává, odkazy,
+     * které nejdou vyřešit na záznam cíle, a schválené „zmapovat“ na cíl,
+     * který v cílové tabulce není (#195 D151). Převést je nevyřeší a oblast
      * kvůli nim nevrací.
      *
      * @return list<AreaConvertFinding>
@@ -823,6 +824,9 @@ final class AreaConverter
                     ConvertTelling::unresolved($this->config, $item, $this->plan, $this->tables, (string) $area->table),
                 );
             }
+        }
+        foreach ($diff->items(AreaDiffGroup::TargetMissing) as $item) {
+            $findings[] = new AreaConvertFinding(AreaConvertFinding::TARGET_MISSING, $item->sourceKey, $item->label, ConvertTelling::targetMissing($this->config, $item));
         }
         return $findings;
     }

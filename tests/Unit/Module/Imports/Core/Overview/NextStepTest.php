@@ -17,8 +17,9 @@ use Shipard\Module\Imports\Core\Overview\NextStep;
  * Další krok převodu (#185 D40, task U2): první nesplněná podmínka v pořadí
  * snímek → konektor → vymazání tajemství → první rok → obnova map → oblast
  * plánu kroků, na které převod stojí (D67). Před nimi stojí úlohy na pozadí
- * (D61, D72) — běžící úloha, nedokončené Začít znovu a selhané nebo
- * přerušené poslední načtení — a zamčený zdroj, který převod ukončil.
+ * (D61, D72, #196 D146) — běžící úloha, nedokončené Přestavět z rozhodnutí
+ * nebo Začít od začátku a selhané nebo přerušené poslední načtení — a zamčený
+ * zdroj, který převod ukončil.
  */
 class NextStepTest extends TestCase
 {
@@ -37,16 +38,17 @@ class NextStepTest extends TestCase
     }
 
     /** Oblast, na které převod stojí, v daném stavu. */
-    private static function focus(AreaState $state, int $toDecide = 0, int $lockedToConvert = 0, int $takeSetup = 0): AreaFocus
+    private static function focus(AreaState $state, int $toDecide = 0, int $lockedToConvert = 0, int $takeSetup = 0, int $targetMissing = 0): AreaFocus
     {
-        return new AreaFocus('Chart of accounts', 'accounts', 'Accounts', $state, 7, $toDecide, $lockedToConvert, $takeSetup);
+        return new AreaFocus('Chart of accounts', 'accounts', 'Accounts', $state, 7, $toDecide, $lockedToConvert, $takeSetup, targetMissing: $targetMissing);
     }
 
     /** @return iterable<string, array{array<string, mixed>, NextStep}> */
     public static function singleConditions(): iterable
     {
         yield 'běží úloha' => [['jobRunning' => true], NextStep::JobRunning];
-        yield 'nedokončené Začít znovu' => [['restartFailed' => true], NextStep::RestartFailed];
+        yield 'nedokončené Přestavět z rozhodnutí' => [['rebuildFailed' => true], NextStep::RebuildFailed];
+        yield 'nedokončené Začít od začátku' => [['startOverFailed' => true], NextStep::StartOverFailed];
         yield 'poslední načtení selhalo' => [['fetchFailed' => true], NextStep::FetchFailed];
         yield 'bez snímku' => [['hasSnapshot' => false], NextStep::LoadSnapshot];
         yield 'bez konektoru' => [['hasConnector' => false], NextStep::EnableConnector];
@@ -65,8 +67,8 @@ class NextStepTest extends TestCase
         // Rozhodnutá oblast má přednost — rada se týká oblasti, na které převod stojí.
         yield 'oblast k převedení vedle nerozhodnutých' => [['focus' => self::focus(AreaState::ToConvert, takeSetup: 1)], NextStep::ConvertArea];
         yield 'oblast s neaktuální mapou' => [['focus' => self::focus(AreaState::Stale)], NextStep::RefreshMaps];
-        // Data z jiného způsobu (D89): změnu způsobu promítne do dat jen Začít znovu.
-        yield 'oblast s daty z jiného způsobu' => [['focus' => self::focus(AreaState::Mismatch, 3)], NextStep::RestartForMode];
+        // Data z jiného způsobu (D89): změnu způsobu promítne do dat jen Přestavět z rozhodnutí.
+        yield 'oblast s daty z jiného způsobu' => [['focus' => self::focus(AreaState::Mismatch, 3)], NextStep::RebuildForMode];
         yield 'oblast s položkami k rozhodnutí' => [['focus' => self::focus(AreaState::ToDecide, 3)], NextStep::DecideArea];
         yield 'oblast k převedení' => [['focus' => self::focus(AreaState::ToConvert)], NextStep::ConvertArea];
         // Hotová oblast, kterou je třeba znovu převést (D72): jedna = Převést u ní, víc = Převést vše.
@@ -75,6 +77,10 @@ class NextStepTest extends TestCase
         // Nezamčená oblast k převedení radí Převést u ní, i když jinde čekají hotové oblasti.
         yield 'oblast k převedení vedle hotových k převedení' => [['focus' => self::focus(AreaState::ToConvert, 0, 2)], NextStep::ConvertArea];
         yield 'připravená oblast' => [['focus' => self::focus(AreaState::Ready)], NextStep::LockArea];
+        // Položky bez cíle (#195 D152): rozhodnout znovu, u hotové oblasti nejdřív odemknout; Převést vše má přednost.
+        yield 'oblast s položkami bez cíle' => [['focus' => self::focus(AreaState::ToDecide, 3, targetMissing: 3)], NextStep::TargetMissing];
+        yield 'hotová oblast s položkami bez cíle' => [['focus' => self::focus(AreaState::LockedToConvert, 0, 1, targetMissing: 3)], NextStep::TargetMissingLocked];
+        yield 'víc hotových k převedení vedle položek bez cíle' => [['focus' => self::focus(AreaState::LockedToConvert, 0, 3, targetMissing: 2)], NextStep::ConvertAll];
         // Položky map samy další krok neurčují — říká ho oblast plánu.
         yield 'nezmapované položky bez oblasti' => [['unmapped' => 2], NextStep::Done];
         yield 'plán je hotový' => [[], NextStep::Done];
@@ -98,12 +104,13 @@ class NextStepTest extends TestCase
             'yearChosen' => NextStep::Setup,
             'mapsCurrent' => NextStep::RefreshMaps,
         ];
-        // Před podmínkami převodu stojí tři kroky úloh na pozadí a zamčený zdroj.
+        // Před podmínkami převodu stojí čtyři kroky úloh na pozadí a zamčený zdroj.
         $this->assertSame(
-            [NextStep::JobRunning, NextStep::RestartFailed, NextStep::FetchFailed, NextStep::SourceLocked],
-            array_slice(NextStep::cases(), 0, 4),
+            [NextStep::JobRunning, NextStep::RebuildFailed, NextStep::StartOverFailed, NextStep::FetchFailed, NextStep::SourceLocked],
+            array_slice(NextStep::cases(), 0, 5),
         );
-        $this->assertSame(array_values($order), array_slice(NextStep::cases(), 4, count($order)));
+        $this->assertSame(['info', 'warning', 'warning', 'warning', 'info'], array_map(static fn (NextStep $step): string => $step->tone(), array_slice(NextStep::cases(), 0, 5)));
+        $this->assertSame(array_values($order), array_slice(NextStep::cases(), 5, count($order)));
 
         $state = ['hasSnapshot' => false] + $later;
         foreach ($order as $condition => $expected) {
@@ -165,18 +172,27 @@ class NextStepTest extends TestCase
         // cokoli z převodu i než selhané načtení snímku.
         $nothingElse = ['hasSnapshot' => false, 'hasConnector' => false, 'redacted' => false, 'yearChosen' => false, 'mapsCurrent' => false];
 
-        $this->assertSame(NextStep::RestartFailed, self::state(['restartFailed' => true] + $nothingElse)->nextStep());
-        $this->assertSame(NextStep::RestartFailed, self::state(['restartFailed' => true, 'fetchFailed' => true])->nextStep());
-        // Nové Začít znovu už běží: čeká se na něj.
-        $this->assertSame(NextStep::JobRunning, self::state(['jobRunning' => true, 'restartFailed' => true])->nextStep());
-        $this->assertSame('warning', NextStep::RestartFailed->tone());
+        $this->assertSame(NextStep::RebuildFailed, self::state(['rebuildFailed' => true] + $nothingElse)->nextStep());
+        $this->assertSame(NextStep::RebuildFailed, self::state(['rebuildFailed' => true, 'fetchFailed' => true])->nextStep());
+        // Nová přestavba už běží: čeká se na ni.
+        $this->assertSame(NextStep::JobRunning, self::state(['jobRunning' => true, 'rebuildFailed' => true])->nextStep());
+        $this->assertSame('warning', NextStep::RebuildFailed->tone());
+
+        // Nedokončené Začít od začátku (#196 D146) je totéž — stav nese jen to z obou, které běželo naposled.
+        $this->assertSame(NextStep::StartOverFailed, self::state(['startOverFailed' => true] + $nothingElse)->nextStep());
+        $this->assertSame(NextStep::StartOverFailed, self::state(['startOverFailed' => true, 'fetchFailed' => true])->nextStep());
+        $this->assertSame(NextStep::JobRunning, self::state(['jobRunning' => true, 'startOverFailed' => true])->nextStep());
+        $this->assertSame('warning', NextStep::StartOverFailed->tone());
     }
 
     public function testBlockingStepsWarnAndTheLastOneIsASuccess(): void
     {
         $this->assertSame(
             [
-                'info', 'warning', 'warning', 'info', 'warning', 'warning', 'warning', 'info', 'info', 'info', 'info', 'warning', 'info', 'info', 'info', 'info',
+                'info', 'warning', 'warning', 'warning', 'info', 'warning', 'warning', 'warning', 'info', 'info', 'info', 'info', 'warning', 'info',
+                // Položky bez cíle (#195 D152): Převést je nevyřeší.
+                'warning', 'warning',
+                'info', 'info', 'info',
                 // Oblast záznamů: kontrola a převod informují, nálezy, které Převést nevyřeší, varují.
                 'info', 'info', 'warning',
                 'success',

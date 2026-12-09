@@ -88,7 +88,7 @@ class JobLogTest extends TestCase
     public function testStartRejectsUnknownValuesAndSource(): void
     {
         foreach ([
-            fn () => $this->log->start('rebuild', 1, null, Job::ORIGIN_APP),
+            fn () => $this->log->start('reindex', 1, null, Job::ORIGIN_APP),
             fn () => $this->log->start(Job::KIND_FETCH, 1, 'everything', Job::ORIGIN_APP),
             fn () => $this->log->start(Job::KIND_FETCH, 1, Job::MODE_SNAPSHOT, 'cron'),
         ] as $start) {
@@ -126,11 +126,11 @@ class JobLogTest extends TestCase
         $this->assertSame(3, $this->startApp()->id);
     }
 
-    public function testRestartJobHasItsOwnModeAndPhases(): void
+    public function testRebuildJobHasItsOwnModeAndPhases(): void
     {
-        // #185 D72: Začít znovu — druh `restart` s jediným režimem `all`.
-        $job = $this->log->start(Job::KIND_RESTART, 1, Job::MODE_ALL, Job::ORIGIN_APP, user: 7);
-        $this->assertSame(Job::KIND_RESTART, $job->kind);
+        // #185 D72, #196 D146: Přestavět z rozhodnutí — druh `rebuild` s jediným režimem `all`.
+        $job = $this->log->start(Job::KIND_REBUILD, 1, Job::MODE_ALL, Job::ORIGIN_APP, user: 7);
+        $this->assertSame(Job::KIND_REBUILD, $job->kind);
         $this->assertSame(Job::MODE_ALL, $job->mode);
 
         foreach ([Job::PHASE_RESET, Job::PHASE_UPGRADE, Job::PHASE_MAPS] as $phase) {
@@ -138,18 +138,45 @@ class JobLogTest extends TestCase
             $this->assertSame($phase, $this->log->get($job->id)?->phase);
         }
         $this->log->finish($job->id, Job::STATE_DONE, message: 'Dropped 12 table(s).');
-        $done = $this->log->lastOf(1, Job::KIND_RESTART);
+        $done = $this->log->lastOf(1, Job::KIND_REBUILD);
         $this->assertSame(Job::STATE_DONE, $done?->state);
         $this->assertSame('Dropped 12 table(s).', $done->message);
         $this->assertNull($this->log->lastOf(1, Job::KIND_FETCH));
 
         // Režimy se mezi druhy nepůjčují.
-        foreach ([[Job::KIND_RESTART, Job::MODE_SNAPSHOT], [Job::KIND_FETCH, Job::MODE_ALL]] as [$kind, $mode]) {
+        foreach ([[Job::KIND_REBUILD, Job::MODE_SNAPSHOT], [Job::KIND_FETCH, Job::MODE_ALL]] as [$kind, $mode]) {
             try {
                 $this->log->start($kind, 2, $mode, Job::ORIGIN_APP);
                 $this->fail('expected InvalidArgumentException');
             } catch (\InvalidArgumentException) {
             }
+        }
+    }
+
+    public function testStartOverJobHasItsOwnPhasesAndTheLastOfKindsIsTheNewest(): void
+    {
+        // #196 D146: Začít od začátku — druh `startOver`, fáze zahození před resetem.
+        $startOver = $this->log->start(Job::KIND_START_OVER, 1, Job::MODE_ALL, Job::ORIGIN_APP, user: 7);
+        $this->assertSame([Job::KIND_START_OVER, Job::MODE_ALL], [$startOver->kind, $startOver->mode]);
+        foreach ([Job::PHASE_DISCARD, Job::PHASE_RESET, Job::PHASE_UPGRADE] as $phase) {
+            $this->log->phase($startOver->id, $phase);
+            $this->assertSame($phase, $this->log->get($startOver->id)?->phase);
+        }
+        $this->log->finish($startOver->id, Job::STATE_FAILED, message: 'Discarding the decisions failed.');
+
+        // Z přestavby a Začít od začátku rozhoduje poslední — jedním dotazem.
+        $this->assertSame($startOver->id, $this->log->lastOfKinds(1, [Job::KIND_REBUILD, Job::KIND_START_OVER])?->id);
+        $rebuild = $this->log->start(Job::KIND_REBUILD, 1, Job::MODE_ALL, Job::ORIGIN_APP, user: 7);
+        $this->assertSame($rebuild->id, $this->log->lastOfKinds(1, [Job::KIND_REBUILD, Job::KIND_START_OVER])?->id);
+        $this->assertSame($startOver->id, $this->log->lastOfKinds(1, [Job::KIND_START_OVER])?->id);
+        $this->assertNull($this->log->lastOfKinds(1, [Job::KIND_FETCH]));
+        $this->assertNull($this->log->lastOfKinds(1, []));
+        $this->assertNull($this->log->lastOfKinds(2, [Job::KIND_REBUILD, Job::KIND_START_OVER]));
+
+        try {
+            $this->log->start(Job::KIND_START_OVER, 2, Job::MODE_SNAPSHOT, Job::ORIGIN_APP);
+            $this->fail('expected InvalidArgumentException');
+        } catch (\InvalidArgumentException) {
         }
     }
 
@@ -182,7 +209,7 @@ class JobLogTest extends TestCase
             [Job::KIND_RECORDS, Job::MODE_CONVERT, null, 'needs the area'],
             [Job::KIND_RECORDS, Job::MODE_CONVERT, '', 'needs the area'],
             [Job::KIND_FETCH, Job::MODE_SNAPSHOT, 'documents', 'has no area'],
-            [Job::KIND_RESTART, Job::MODE_ALL, 'documents', 'has no area'],
+            [Job::KIND_REBUILD, Job::MODE_ALL, 'documents', 'has no area'],
             [Job::KIND_RECORDS, Job::MODE_ALL, 'documents', "Unknown mode 'all'"],
             [Job::KIND_FETCH, Job::MODE_CHECK, null, "Unknown mode 'check'"],
         ] as [$kind, $mode, $area, $expected]) {
@@ -231,14 +258,14 @@ class JobLogTest extends TestCase
         // Na zdroj nejvýš jedna běžící úloha bez ohledu na druh (D59).
         $fetch = $this->startApp();
         try {
-            $this->log->start(Job::KIND_RESTART, 1, Job::MODE_ALL, Job::ORIGIN_APP, user: 7);
+            $this->log->start(Job::KIND_REBUILD, 1, Job::MODE_ALL, Job::ORIGIN_APP, user: 7);
             $this->fail('expected JobConflict');
         } catch (JobConflict $e) {
             $this->assertSame($fetch->id, $e->running->id);
         }
         $this->log->finish($fetch->id, Job::STATE_DONE);
 
-        $restart = $this->log->start(Job::KIND_RESTART, 1, Job::MODE_ALL, Job::ORIGIN_APP, user: 7);
+        $restart = $this->log->start(Job::KIND_REBUILD, 1, Job::MODE_ALL, Job::ORIGIN_APP, user: 7);
         $this->expectException(JobConflict::class);
         try {
             $this->startApp();
@@ -439,5 +466,25 @@ class JobLogTest extends TestCase
         $this->assertSame([$second->id, $first->id], array_map(static fn (Job $job): int => $job->id, $this->log->recentOf(1)));
         $this->assertCount(1, $this->log->recentOf(1, 1));
         $this->assertNull($this->log->lastOf(3));
+    }
+
+    public function testRenameKindRewritesTheLegacyKindAndTheSecondRunChangesNothing(): void
+    {
+        // #196 D146: úlohy druhu `restart` z doby před přejmenováním jsou `rebuild`.
+        $legacy = $this->log->start(Job::KIND_REBUILD, 1, Job::MODE_ALL, Job::ORIGIN_APP, user: 7);
+        $this->log->finish($legacy->id, Job::STATE_DONE);
+        $this->db->patch($legacy->id, ['kind' => 'restart']);
+        $fetch = $this->startApp();
+        $this->assertNull($this->log->lastOf(1, Job::KIND_REBUILD));
+
+        $this->assertSame(1, $this->log->renameKind('restart', Job::KIND_REBUILD));
+        $this->assertSame($legacy->id, $this->log->lastOf(1, Job::KIND_REBUILD)?->id);
+        $this->assertSame(Job::KIND_FETCH, $this->log->get($fetch->id)?->kind, 'jiné druhy se nemění');
+
+        $this->assertSame(0, $this->log->renameKind('restart', Job::KIND_REBUILD), 'druhý běh nic nepřepíše');
+        $this->assertSame(0, $this->log->renameKind(Job::KIND_REBUILD, Job::KIND_REBUILD));
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->log->renameKind('restart', 'whatever');
     }
 }
