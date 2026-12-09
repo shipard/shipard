@@ -28,6 +28,7 @@ class RecordLineageContractTest extends TestCase
         'docs_core_kinds',
         'docs_core_number_series',
         'economy_accounting_accounts',
+        'economy_accounting_rules',
         'economy_codebooks_bank_accounts',
         'economy_codebooks_cash_desks',
         'economy_codebooks_cost_centers',

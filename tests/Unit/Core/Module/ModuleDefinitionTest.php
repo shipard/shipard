@@ -885,6 +885,63 @@ class ModuleDefinitionTest extends TestCase
         }
     }
 
+    // ── accountingRuleConditions (#197 U10) ─────────────────────────────────
+
+    public function testAccountingRuleConditionsParsed(): void
+    {
+        $def = ModuleDefinition::fromArray([
+            'id'   => 'economy.accounting',
+            'name' => 'Accounting',
+            'accountingRuleConditions' => [
+                ['id' => 'itemKind', 'ruleColumn' => 'item_kind', 'source' => 'item.item_kind', 'priority' => 60,
+                 'table' => 'economy_items_kinds', 'name' => 'Item kind', 'name:cs' => 'Druh položky', 'extra' => 'ignored'],
+                ['id' => 'currency', 'ruleColumn' => 'currency', 'source' => 'head.doc_currency', 'priority' => 10,
+                 'cfgItem' => 'world.base.currencies', 'labelField' => 'alpha3', 'name' => 'Currency'],
+                ['id' => 'partner', 'ruleColumn' => 'partner', 'source' => 'line.partner', 'priority' => 30,
+                 'table' => 'base_persons_persons', 'name' => 'Person'],
+            ],
+        ]);
+
+        $this->assertSame([
+            ['id' => 'itemKind', 'ruleColumn' => 'item_kind', 'source' => 'item.item_kind', 'priority' => 60,
+             'table' => 'economy_items_kinds', 'name' => 'Item kind', 'name:cs' => 'Druh položky'],
+            ['id' => 'currency', 'ruleColumn' => 'currency', 'source' => 'head.doc_currency', 'priority' => 10,
+             'cfgItem' => 'world.base.currencies', 'labelField' => 'alpha3', 'name' => 'Currency'],
+            ['id' => 'partner', 'ruleColumn' => 'partner', 'source' => 'line.partner', 'priority' => 30,
+             'table' => 'base_persons_persons', 'name' => 'Person'],
+        ], $def->accountingRuleConditions);
+        $this->assertSame([], ModuleDefinition::fromArray(['id' => 'base.persons', 'name' => 'Persons'])->accountingRuleConditions);
+    }
+
+    public function testAccountingRuleConditionsValidation(): void
+    {
+        $valid = ['id' => 'docKind', 'ruleColumn' => 'doc_kind', 'source' => 'head.doc_kind', 'priority' => 40,
+                  'table' => 'docs_core_kinds', 'name' => 'Document kind'];
+        foreach ([
+            ['not a list', 'must be a JSON array'],
+            [['x'], 'must be an object'],
+            [[['id' => 'doc.kind'] + $valid], '.id must be an identifier'],
+            [[['ruleColumn' => 'DocKind'] + $valid], '.ruleColumn must be a column name'],
+            [[['source' => 'doc_kind'] + $valid], '.source must be row.<column>'],
+            [[['source' => 'line.amount'] + $valid], '.source must be row.<column>'],
+            [[['source' => 'person.name'] + $valid], '.source must be row.<column>'],
+            [[['priority' => 0] + $valid], '.priority must be a positive integer'],
+            [[['priority' => '40'] + $valid], '.priority must be a positive integer'],
+            [[['cfgItem' => 'docs.core.kinds'] + $valid], "exactly one of 'table' and 'cfgItem'"],
+            [[array_diff_key($valid, ['table' => 1])], "exactly one of 'table' and 'cfgItem'"],
+            [[['labelField' => 'code'] + $valid], 'labelField must be a field name and needs \'cfgItem\''],
+            [[array_diff_key($valid, ['name' => 1])], "requires 'name'"],
+            [[$valid, $valid], "duplicate id 'docKind'"],
+        ] as [$conditions, $message]) {
+            try {
+                ModuleDefinition::fromArray(['id' => 'economy.accounting', 'name' => 'Accounting', 'accountingRuleConditions' => $conditions]);
+                $this->fail($message);
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString($message, $e->getMessage());
+            }
+        }
+    }
+
     // ── importConnectors (#185 U1) ──────────────────────────────────────────
 
     public function testImportConnectorsParsed(): void

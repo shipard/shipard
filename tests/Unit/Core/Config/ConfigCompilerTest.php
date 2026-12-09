@@ -468,6 +468,150 @@ class ConfigCompilerTest extends TestCase
         );
     }
 
+    // ── accountingRuleConditions (#197 U10) ─────────────────────────────────
+
+    /** @param list<array<string, mixed>> $conditions */
+    private function conditionModule(string $moduleId, array $conditions): ModuleDefinition
+    {
+        $this->stubModuleDir($moduleId);
+        return ModuleDefinition::fromArray(['id' => $moduleId, 'name' => $moduleId, 'accountingRuleConditions' => $conditions]);
+    }
+
+    /** @return array<string, mixed> */
+    private static function condition(string $id, string $column, int $priority, array $extra = []): array
+    {
+        return ['id' => $id, 'ruleColumn' => $column, 'source' => 'head.' . $column, 'priority' => $priority,
+                'cfgItem' => 'x.values', 'name' => ucfirst($id), 'name:cs' => 'CS ' . $id] + $extra;
+    }
+
+    /** @param list<ModuleDefinition> $modules */
+    private function compileConditions(array $modules, ?array $tableColumns = null, ?array $displayPatterns = null): void
+    {
+        ConfigCompiler::compile(
+            $modules,
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['cs', 'en'],
+            $this->tmpDir . '/output',
+            [],
+            $displayPatterns,
+            $tableColumns,
+        );
+    }
+
+    public function testRuleConditionsOfAllModulesCompileByPriority(): void
+    {
+        $this->compileConditions([
+            $this->conditionModule('economy.accounting', [
+                self::condition('currency', 'currency', 10, ['labelField' => 'alpha3']),
+                self::condition('docKind', 'doc_kind', 40),
+            ]),
+            $this->conditionModule('economy.workOrders', [
+                self::condition('workOrderKind', 'work_order_kind', 45),
+            ]),
+        ]);
+
+        $cs = $this->compiledItems('cs')[ConfigCompiler::ACCOUNTING_RULE_CONDITIONS_ITEM];
+        $this->assertSame(['workOrderKind', 'docKind', 'currency'], array_keys($cs));
+        $this->assertSame([
+            'ruleColumn' => 'currency', 'source' => 'head.currency', 'priority' => 10, 'cfgItem' => 'x.values',
+            'labelField' => 'alpha3', 'name' => 'CS currency', 'module' => 'economy.accounting',
+        ], $cs['currency']);
+        $this->assertSame('WorkOrderKind', $this->compiledItems('en')[ConfigCompiler::ACCOUNTING_RULE_CONDITIONS_ITEM]['workOrderKind']['name']);
+    }
+
+    public function testNoRuleConditionsCompileToEmptyItem(): void
+    {
+        $this->compileConditions([$this->conditionModule('core.system', [])]);
+        $this->assertSame([], $this->compiledItems('en')[ConfigCompiler::ACCOUNTING_RULE_CONDITIONS_ITEM]);
+    }
+
+    public function testRuleConditionFromTableTakesItsDisplayPattern(): void
+    {
+        $this->compileConditions(
+            [$this->conditionModule('economy.accounting', [
+                ['id' => 'docKind', 'ruleColumn' => 'doc_kind', 'source' => 'head.doc_kind', 'priority' => 40,
+                 'table' => 'docs_core_kinds', 'name' => 'Document kind'],
+            ])],
+            ['economy_accounting_rules' => ['id', 'doc_kind']],
+            ['docs_core_kinds' => '{name}', 'economy_accounting_rules' => '{synthetic}'],
+        );
+        $this->assertSame('{name}', $this->compiledItems('en')[ConfigCompiler::ACCOUNTING_RULE_CONDITIONS_ITEM]['docKind']['displayPattern']);
+    }
+
+    public function testRuleConditionWithUnknownTableIsAnError(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage("Accounting rule condition 'docKind' (module 'economy.accounting') references unknown table 'docs_core_kinds'");
+        $this->compileConditions(
+            [$this->conditionModule('economy.accounting', [
+                ['id' => 'docKind', 'ruleColumn' => 'doc_kind', 'source' => 'head.doc_kind', 'priority' => 40,
+                 'table' => 'docs_core_kinds', 'name' => 'Document kind'],
+            ])],
+            null,
+            ['economy_accounting_rules' => '{synthetic}'],
+        );
+    }
+
+    public function testDuplicateRuleConditionAcrossModulesIsAnError(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage("Accounting rule condition 'kind' is declared by more than one module ('economy.accounting' and 'economy.workOrders')");
+        $this->compileConditions([
+            $this->conditionModule('economy.accounting', [self::condition('kind', 'doc_kind', 40)]),
+            $this->conditionModule('economy.workOrders', [self::condition('kind', 'work_order_kind', 45)]),
+        ]);
+    }
+
+    public function testSamePriorityAcrossModulesIsAnError(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage("Accounting rule conditions 'docKind' and 'workOrderKind' (module 'economy.workOrders') have the same priority 40");
+        $this->compileConditions([
+            $this->conditionModule('economy.accounting', [self::condition('docKind', 'doc_kind', 40)]),
+            $this->conditionModule('economy.workOrders', [self::condition('workOrderKind', 'work_order_kind', 40)]),
+        ]);
+    }
+
+    public function testRuleConditionColumnMustExistInRulesTable(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage("Accounting rule condition 'workOrderKind' (module 'economy.workOrders') references column 'work_order_kind' that table 'economy_accounting_rules' does not have");
+        $this->compileConditions(
+            [
+                $this->conditionModule('economy.accounting', [self::condition('docKind', 'doc_kind', 40)]),
+                $this->conditionModule('economy.workOrders', [self::condition('workOrderKind', 'work_order_kind', 45)]),
+            ],
+            ['economy_accounting_rules' => ['id', 'doc_kind']],
+        );
+    }
+
+    public function testRuleConditionsNeedRulesTable(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage("needs table 'economy_accounting_rules' — is economy.accounting active?");
+        $this->compileConditions(
+            [$this->conditionModule('economy.workOrders', [self::condition('workOrderKind', 'work_order_kind', 45)])],
+            ['economy_work_orders_heads' => ['id']],
+        );
+    }
+
+    public function testRuleConditionsCfgItemIsReserved(): void
+    {
+        $modulePath = $this->tmpDir . '/modules/economy/accounting';
+        $this->writeConfigFile($modulePath, 'config/conditions.jsonc', ['x' => []]);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage("cfgItem 'economy.accounting.ruleConditions' is reserved for accountingRuleConditions");
+        ConfigCompiler::compile(
+            [$this->makeModule('economy.accounting', [
+                ['id' => ConfigCompiler::ACCOUNTING_RULE_CONDITIONS_ITEM, 'file' => 'config/conditions.jsonc'],
+            ])],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['en'],
+            $this->tmpDir . '/output',
+        );
+    }
+
     // ── periodicInvoicingSources (#175 D3) ──────────────────────────────────
 
     public function testInvoicingSourcesOfAllModulesCompileIntoOneCfgItem(): void

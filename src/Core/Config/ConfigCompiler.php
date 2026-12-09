@@ -37,6 +37,18 @@ class ConfigCompiler
     public const INVOICING_SOURCES_ITEM = 'economy.periodicInvoicing.sources';
 
     /**
+     * cfgItem složený z `accountingRuleConditions` aktivních modulů —
+     * podmínky pravidel účtování (#197 U10): klíč = id podmínky, hodnota
+     * sloupec pravidla, zdroj hodnoty, priorita, nabídka hodnot (`table`
+     * nebo `cfgItem`), název a modul; seřazené podle priority sestupně.
+     * Čte ho engine účtování, formulář i věta pravidla.
+     */
+    public const ACCOUNTING_RULE_CONDITIONS_ITEM = 'economy.accounting.ruleConditions';
+
+    /** Tabulka pravidel účtování — sloupec každé podmínky v ní musí existovat. */
+    public const ACCOUNTING_RULES_TABLE = 'economy_accounting_rules';
+
+    /**
      * cfgItem složený z `importConnectors` aktivních modulů — konektory
      * cizích systémů pro převod dat (#185 U1): klíč = druh zdroje, hodnota
      * třída. Čte ho doplněk importu; jádro třídy nezná.
@@ -161,6 +173,10 @@ class ConfigCompiler
      *        převezme vzor popisku cílové tabulky; dimenze mířící na
      *        neznámou tabulku je chyba. Null = volající tabulky nezná
      *        (testy) — dimenze zůstanou bez vzoru a bez kontroly.
+     * @param array<string, list<string>>|null $tableColumns tabulka → sloupce
+     *        (včetně sloupců z extensions) všech tabulek DS. Podmínka pravidla
+     *        účtování se sloupcem, který tabulka pravidel nemá, je chyba.
+     *        Null = volající tabulky nezná (testy) — bez kontroly.
      * @throws \RuntimeException když schéma chybí nebo neprojde validací,
      *         dimenze deníku míří na neznámou tabulku, sekce modulu koliduje
      *         s jinou sekcí nebo nemá cfgItem instalačního modulu, nebo
@@ -173,6 +189,7 @@ class ConfigCompiler
         string $outputPath,
         array $structuredSchemas = [],
         ?array $tableDisplayPatterns = null,
+        ?array $tableColumns = null,
     ): void {
         $rawItems = [];
         $itemOrigins = [];
@@ -378,6 +395,17 @@ class ConfigCompiler
         }
         $rawItems[self::IMPORT_RECORD_FORMATS_ITEM] = $importRecordFormats;
 
+        // Podmínky pravidel účtování (`accountingRuleConditions`
+        // v module.jsonc) aktivních modulů → jeden cfgItem (#197 U10).
+        // Id i priorita musí být jedinečné napříč moduly — priorita určuje
+        // přednost pravidel a shoda by výběr nechala na náhodě.
+        $rawItems[self::ACCOUNTING_RULE_CONDITIONS_ITEM] = self::composeAccountingRuleConditions(
+            $modules,
+            $tableColumns,
+            $tableDisplayPatterns,
+            isset($rawItems[self::ACCOUNTING_RULE_CONDITIONS_ITEM]),
+        );
+
         // Přispěvatelé obsahu faktury (`periodicInvoicingContributors`
         // v module.jsonc) aktivních modulů → jeden cfgItem: nabídka řádku
         // předpisu, validace id a třídy pro InvoiceContributorRegistry.
@@ -575,6 +603,82 @@ class ConfigCompiler
                 json_encode($output, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE),
             );
         }
+    }
+
+    /**
+     * Podmínky pravidel účtování aktivních modulů jako cfgItem — klíč id,
+     * pořadí podle priority sestupně (U11: nejkonkrétnější podmínka první).
+     *
+     * Podmínka s nabídkou z tabulky si převezme `displayPattern` té tabulky
+     * (popisek hodnoty ve větě pravidla), jako dimenze deníku.
+     *
+     * @param ModuleDefinition[] $modules
+     * @param array<string, list<string>>|null $tableColumns
+     * @param array<string, ?string>|null $tableDisplayPatterns
+     * @return array<string, array<string, mixed>>
+     */
+    private static function composeAccountingRuleConditions(
+        array $modules,
+        ?array $tableColumns,
+        ?array $tableDisplayPatterns,
+        bool $reserved,
+    ): array
+    {
+        if ($reserved) {
+            throw new \RuntimeException(
+                "cfgItem '" . self::ACCOUNTING_RULE_CONDITIONS_ITEM . "' is reserved for accountingRuleConditions",
+            );
+        }
+        $conditions = [];
+        $priorities = [];
+        foreach ($modules as $module) {
+            foreach ($module->accountingRuleConditions as $condition) {
+                $id = (string) $condition['id'];
+                if (isset($conditions[$id])) {
+                    throw new \RuntimeException(
+                        "Accounting rule condition '{$id}' is declared by more than one module"
+                        . " ('{$conditions[$id]['module']}' and '{$module->id}')",
+                    );
+                }
+                $priority = (int) $condition['priority'];
+                if (isset($priorities[$priority])) {
+                    throw new \RuntimeException(
+                        "Accounting rule conditions '{$priorities[$priority]}' and '{$id}' (module '{$module->id}')"
+                        . " have the same priority {$priority}",
+                    );
+                }
+                if ($tableColumns !== null) {
+                    $columns = $tableColumns[self::ACCOUNTING_RULES_TABLE] ?? null;
+                    if ($columns === null) {
+                        throw new \RuntimeException(
+                            "Accounting rule condition '{$id}' (module '{$module->id}') needs table '"
+                            . self::ACCOUNTING_RULES_TABLE . "' — is economy.accounting active?",
+                        );
+                    }
+                    if (!in_array($condition['ruleColumn'], $columns, true)) {
+                        throw new \RuntimeException(
+                            "Accounting rule condition '{$id}' (module '{$module->id}') references column '"
+                            . $condition['ruleColumn'] . "' that table '" . self::ACCOUNTING_RULES_TABLE
+                            . "' does not have — add it by a table extension",
+                        );
+                    }
+                }
+                if ($tableDisplayPatterns !== null && isset($condition['table'])) {
+                    if (!array_key_exists($condition['table'], $tableDisplayPatterns)) {
+                        throw new \RuntimeException(
+                            "Accounting rule condition '{$id}' (module '{$module->id}') references unknown table '"
+                            . $condition['table'] . "'",
+                        );
+                    }
+                    $condition['displayPattern'] = $tableDisplayPatterns[$condition['table']];
+                }
+                $priorities[$priority] = $id;
+                unset($condition['id']);
+                $conditions[$id] = $condition + ['module' => $module->id];
+            }
+        }
+        uasort($conditions, static fn (array $a, array $b): int => $b['priority'] <=> $a['priority']);
+        return $conditions;
     }
 
     /**
