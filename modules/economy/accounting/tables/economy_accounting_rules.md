@@ -62,6 +62,19 @@ a deklarací.
 Kontrakt původu záznamu (#185 D70, `docs/table-definitions.md` → Původ
 záznamu).
 
+### Skupina `reaccount` — poslední přeúčtování (#197 U24)
+
+Stopa posledního běhu `accounting-reaccount --rule=<id>` (akce Přeúčtovat
+doklady). Zapisuje jen `Reaccount\RuleReaccountLog` přímým UPDATE — není to
+změna pravidla, takže ji neprochází validace, kontrola duplicity ani U19
+a formulář sloupce nemá.
+
+| Sloupec | Typ | Popis |
+|---|---|---|
+| `reaccount_started_at` | datetime NULL, `system` | Začátek běhu |
+| `reaccount_finished_at` | datetime NULL, `system` | Konec běhu; začátek bez konce = běží (zámek obsazený) nebo nedokončeno |
+| `reaccount_result` | json NULL, `system` | Počty `{candidates, reaccounted, accountingErrors, skippedLocked, failed}`, nebo `{error: notStarted \| busy \| failed}` |
+
 ### Systémové
 
 | Sloupec | Typ | Popis |

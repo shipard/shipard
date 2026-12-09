@@ -4,18 +4,14 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Economy\Accounting\Command;
 
-use Shipard\Api\DocumentLoader;
-use Shipard\Api\JournalContributorLoader;
-use Shipard\Api\JournalEventHandlerLoader;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Document\DocumentLockReason;
-use Shipard\Core\Document\DocumentLockRegistry;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Module\ModulePathResolver;
-use Shipard\Module\Economy\Accounting\AccountingEngine;
+use Shipard\Module\Economy\Accounting\Reaccount\Reaccounting;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -75,6 +71,15 @@ class DocReaccountCommand extends Command
         }
     }
 
+    protected function buildReaccounting(
+        DataSourceConfig $dsConfig,
+        DataSourceConnection $dsConnection,
+        ?ConfigRuntime $config,
+        ModulePathResolver $resolver,
+    ): Reaccounting {
+        return new Reaccounting($dsConfig, $dsConnection, $config, $resolver);
+    }
+
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $dsDir = $this->getDataSourceDir();
@@ -91,7 +96,6 @@ class DocReaccountCommand extends Command
 
         $dsConfig     = $this->dsConfig ?? new DataSourceConfig($dsDir);
         $dsConnection = $this->dsConnection ?? new DataSourceConnection($dsConfig);
-        $dibi         = $dsConnection->getDibiConnection();
         $config       = is_file($dsDir . '/config/configuration/compiled.cs.json')
             ? ConfigRuntime::load($dsDir, 'cs')
             : null;
@@ -107,11 +111,8 @@ class DocReaccountCommand extends Command
             return Command::FAILURE;
         }
 
-        $documents = DocumentLoader::load($dsConfig, $resolver);
-        $reasons = $documents->hasLockProviders('docs_core_heads')
-            ? DocumentLockRegistry::forDocuments($documents, $dibi, $config, $dsConfig)
-                ->reasons('docs_core_heads', (array) $head, (array) $head)
-            : [];
+        $reaccounting = $this->buildReaccounting($dsConfig, $dsConnection, $config, $resolver);
+        $reasons = $reaccounting->lockReasons($head);
         if ($reasons !== []) {
             foreach ($reasons as $reason) {
                 $output->writeln(($force ? '<comment>' : '<error>') . 'Zámek: ' . $reason->title . ($force ? '</comment>' : '</error>'));
@@ -134,9 +135,7 @@ class DocReaccountCommand extends Command
             $output->writeln('<comment>--force: zámek obejit, použití zalogováno.</comment>');
         }
 
-        $contributors  = JournalContributorLoader::load($dsConfig, $resolver, $dibi, $config);
-        $journalEvents = JournalEventHandlerLoader::load($dsConfig, $resolver, $dibi, $config, $contributors);
-        $result = (new AccountingEngine($dibi, $config, $journalEvents, $contributors))->accountDocument($docId);
+        $result = $reaccounting->account($docId);
 
         $output->writeln(sprintf('Doklad #%d (%s): accounting_state = %d', $docId, (string) ($head['doc_number'] ?? ''), $result['state']));
         foreach ($result['messages'] as $message) {

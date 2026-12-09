@@ -10,9 +10,16 @@
     "dependencies": ["core.system", "economy.items", "docs.core"],
 
     // Příkazy shpd-ds, které patří jen tomuto modulu (#172 D2) — třídy
-    // v src/Command/.
+    // v src/Command/. `accounting-reaccount` = hromadné přeúčtování (#197 U23).
     "commands": [
-        "Shipard\\Module\\Economy\\Accounting\\Command\\DocReaccountCommand"
+        "Shipard\\Module\\Economy\\Accounting\\Command\\DocReaccountCommand",
+        "Shipard\\Module\\Economy\\Accounting\\Command\\AccountingReaccountCommand"
+    ],
+
+    // Přeúčtovat doklady na pravidle účtování (#197 U24) — běh
+    // accounting-reaccount --rule na pozadí; id economy.accounting.reaccount.
+    "recordActions": [
+        {"id": "reaccount", "table": "economy_accounting_rules", "class": "Shipard\\Module\\Economy\\Accounting\\Actions\\ReaccountRuleAction", "order": 100}
     ],
 
     // Záložka Účtování na kartě položky, druhu položky a druhu dokladu

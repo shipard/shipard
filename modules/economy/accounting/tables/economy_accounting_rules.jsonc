@@ -33,6 +33,12 @@
             "name": "Lineage",
             "name:cs": "Původ záznamu",
             "name:en": "Lineage"
+        },
+        {
+            "id": "reaccount",
+            "name": "Last reaccounting",
+            "name:cs": "Poslední přeúčtování",
+            "name:en": "Last reaccounting"
         }
     ],
 
@@ -220,6 +226,41 @@
             "nullable": true,
             "system": true,
             "group": "lineage"
+        },
+
+        // --- poslední přeúčtování (#197 U24) — zapisuje jen RuleReaccountLog
+        // přímým UPDATE; mimo formulář, kontrolu duplicity i U19 ---
+
+        {
+            "id": "reaccount_started_at",
+            "name": "Reaccounting started",
+            "name:cs": "Začátek přeúčtování",
+            "name:en": "Reaccounting started",
+            "type": "datetime",
+            "nullable": true,
+            "system": true,
+            "group": "reaccount"
+        },
+        {
+            "id": "reaccount_finished_at",
+            "name": "Reaccounting finished",
+            "name:cs": "Konec přeúčtování",
+            "name:en": "Reaccounting finished",
+            "type": "datetime",
+            "nullable": true,
+            "system": true,
+            "group": "reaccount"
+        },
+        {
+            // Počty běhu (ReaccountResult::counts()), nebo {error: notStarted | busy | failed}.
+            "id": "reaccount_result",
+            "name": "Reaccounting result",
+            "name:cs": "Výsledek přeúčtování",
+            "name:en": "Reaccounting result",
+            "type": "json",
+            "nullable": true,
+            "system": true,
+            "group": "reaccount"
         },
 
         {

@@ -85,6 +85,34 @@
         "rulesItemKindHeading": { "name": "Rules of item kind {kind}", "name:cs": "Pravidla druhu položky {kind}", "name:en": "Rules of item kind {kind}" },
         "rulesItemKindEmpty": { "name": "The item kind has no accounting rule.", "name:cs": "Druh položky nemá žádné pravidlo účtování.", "name:en": "The item kind has no accounting rule." },
         "rulesAccountingItem": { "name": "An accounting item is posted to the item's account — accounting rules do not apply to it.", "name:cs": "Účetní položka se účtuje na účet položky — pravidla účtování se jí netýkají.", "name:en": "An accounting item is posted to the item's account — accounting rules do not apply to it." },
-        "rulesAdd": { "name": "Add rule", "name:cs": "Přidat pravidlo", "name:en": "Add rule" }
+        "rulesAdd": { "name": "Add rule", "name:cs": "Přidat pravidlo", "name:en": "Add rule" },
+
+        // Přeúčtovat doklady (#197 U24) — akce na pravidle ReaccountRuleAction
+        // a skupina Poslední přeúčtování v detailu pravidla (AccountingRulesViewer).
+        "reaccountAction": { "name": "Reaccount documents", "name:cs": "Přeúčtovat doklady", "name:en": "Reaccount documents" },
+        "reaccountConfirm": { "name": "Reaccount {count} confirmed documents with synthetic account {synthetic}{period}? Locked documents are skipped.", "name:cs": "Přeúčtovat doklady V pořádku se syntetikou {synthetic}{period} (dokladů: {count})? Zamčené doklady se přeskočí.", "name:en": "Reaccount {count} confirmed documents with synthetic account {synthetic}{period}? Locked documents are skipped." },
+        "reaccountNothing": { "name": "Nothing to reaccount — no confirmed document with synthetic account {synthetic}{period}.", "name:cs": "Není co přeúčtovat — žádný doklad V pořádku se syntetikou {synthetic}{period}.", "name:en": "Nothing to reaccount — no confirmed document with synthetic account {synthetic}{period}." },
+        "reaccountPeriodFromTo": { "name": "from {from} to {to}", "name:cs": "od {from} do {to}", "name:en": "from {from} to {to}" },
+        "reaccountPeriodFrom": { "name": "from {from}", "name:cs": "od {from}", "name:en": "from {from}" },
+        "reaccountPeriodTo": { "name": "until {to}", "name:cs": "do {to}", "name:en": "until {to}" },
+        "reaccountNone": { "name": "Nothing to reaccount.", "name:cs": "Není co přeúčtovat.", "name:en": "Nothing to reaccount." },
+        "reaccountBusy": { "name": "Reaccounting is already running — try again when it finishes.", "name:cs": "Přeúčtování už běží — zkus to po jeho skončení.", "name:en": "Reaccounting is already running — try again when it finishes." },
+        "reaccountNotStarted": { "name": "Reaccounting could not be started. Try again, or run accounting-reaccount from the console.", "name:cs": "Přeúčtování se nepodařilo spustit. Zkus to znovu, nebo spusť accounting-reaccount z konzole.", "name:en": "Reaccounting could not be started. Try again, or run accounting-reaccount from the console." },
+        "reaccountStarted": { "name": "Reaccounting runs in the background — you will see the result in the rule detail.", "name:cs": "Přeúčtování běží na pozadí, výsledek uvidíš v detailu pravidla.", "name:en": "Reaccounting runs in the background — you will see the result in the rule detail." },
+        "ruleGroupReaccount": { "name": "Last reaccounting", "name:cs": "Poslední přeúčtování", "name:en": "Last reaccounting" },
+        "reaccountStartedAt": { "name": "Started", "name:cs": "Začátek", "name:en": "Started" },
+        "reaccountFinishedAt": { "name": "Finished", "name:cs": "Konec", "name:en": "Finished" },
+        "reaccountState": { "name": "State", "name:cs": "Stav", "name:en": "State" },
+        "reaccountStateRunning": { "name": "Running", "name:cs": "Běží", "name:en": "Running" },
+        "reaccountStateUnfinished": { "name": "Unfinished", "name:cs": "Nedokončeno", "name:en": "Unfinished" },
+        "reaccountStateNotStarted": { "name": "Not started", "name:cs": "Nespuštěno", "name:en": "Not started" },
+        "reaccountStateBusy": { "name": "Rejected — another reaccounting was running", "name:cs": "Odmítnuto — běželo jiné přeúčtování", "name:en": "Rejected — another reaccounting was running" },
+        "reaccountStateFailed": { "name": "Failed", "name:cs": "Selhalo", "name:en": "Failed" },
+        "reaccountStateDone": { "name": "Finished", "name:cs": "Dokončeno", "name:en": "Finished" },
+        "reaccountCandidates": { "name": "Documents selected", "name:cs": "Vybráno dokladů", "name:en": "Documents selected" },
+        "reaccountReaccounted": { "name": "Reaccounted", "name:cs": "Přeúčtováno", "name:en": "Reaccounted" },
+        "reaccountErrors": { "name": "With accounting error", "name:cs": "S chybou zaúčtování", "name:en": "With accounting error" },
+        "reaccountLocked": { "name": "Skipped locked", "name:cs": "Přeskočeno zamčených", "name:en": "Skipped locked" },
+        "reaccountFailed": { "name": "Failed", "name:cs": "Selhalo", "name:en": "Failed" }
     }
 }

@@ -8,6 +8,8 @@ use Shipard\Core\Accounting\RuleDescription;
 use Shipard\Core\Document\DocStateConfig;
 use Shipard\Core\Viewer\Detail\DetailHeader;
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Module\Economy\Accounting\Reaccount\ReaccountLock;
+use Shipard\Module\Economy\Accounting\Reaccount\RuleReaccountLog;
 
 /**
  * Pravidla účtování (#197 U15, U16) — Nastavení → Účetnictví. Řádek je
@@ -247,7 +249,55 @@ class AccountingRulesViewer extends TableViewer
             ['title' => $this->text('ruleGroupRule', 'Rule'), 'items' => $ruleItems],
             ['title' => $this->text('ruleGroupConditions', 'Conditions'), 'items' => $conditionItems],
             ['title' => $this->text('ruleGroupUsage', 'Usage'), 'items' => $usageItems],
+            ['title' => $this->text('ruleGroupReaccount', 'Last reaccounting'), 'items' => $this->reaccountItems($record)],
         ])];
+    }
+
+    /**
+     * Poslední přeúčtování (#197 U24): stav, začátek a konec, po dokončeném
+     * běhu počty. Pravidlo bez přeúčtování skupinu nemá (prázdná zmizí).
+     *
+     * @param array<string, mixed> $record
+     * @return array<int, array{label: string, value: string}>
+     */
+    private function reaccountItems(array $record): array
+    {
+        $state = RuleReaccountLog::state($record, $this->reaccountRunning());
+        if ($state === null) {
+            return [];
+        }
+        $stateTexts = [
+            RuleReaccountLog::STATE_RUNNING      => ['reaccountStateRunning', 'Running'],
+            RuleReaccountLog::STATE_UNFINISHED   => ['reaccountStateUnfinished', 'Unfinished'],
+            RuleReaccountLog::STATE_DONE         => ['reaccountStateDone', 'Finished'],
+            RuleReaccountLog::ERROR_NOT_STARTED  => ['reaccountStateNotStarted', 'Not started'],
+            RuleReaccountLog::ERROR_BUSY         => ['reaccountStateBusy', 'Rejected — another reaccounting was running'],
+            RuleReaccountLog::ERROR_FAILED       => ['reaccountStateFailed', 'Failed'],
+        ];
+        $items = [];
+        $this->addItem($items, $this->text('reaccountState', 'State'), $this->text(...$stateTexts[$state]));
+        $this->addItem($items, $this->text('reaccountStartedAt', 'Started'), $this->formatDateTime($record['reaccount_started_at'] ?? null));
+        $this->addItem($items, $this->text('reaccountFinishedAt', 'Finished'), $this->formatDateTime($record['reaccount_finished_at'] ?? null));
+        if ($state !== RuleReaccountLog::STATE_DONE) {
+            return $items;
+        }
+        $result = RuleReaccountLog::result($record);
+        foreach ([
+            'candidates'       => ['reaccountCandidates', 'Documents selected'],
+            'reaccounted'      => ['reaccountReaccounted', 'Reaccounted'],
+            'accountingErrors' => ['reaccountErrors', 'With accounting error'],
+            'skippedLocked'    => ['reaccountLocked', 'Skipped locked'],
+            'failed'           => ['reaccountFailed', 'Failed'],
+        ] as $key => [$textKey, $fallback]) {
+            $this->addItem($items, $this->text($textKey, $fallback), (string) (int) ($result[$key] ?? 0));
+        }
+        return $items;
+    }
+
+    /** Drží zámek hromadného přeúčtování někdo? (šev pro testy) */
+    protected function reaccountRunning(): bool
+    {
+        return (new ReaccountLock($this->db))->isRunning();
     }
 
     private function description(): RuleDescription
