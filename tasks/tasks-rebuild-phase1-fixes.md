@@ -1,6 +1,6 @@
 # Task: Úkoly — přílohy v novém záznamu a Uzavřít bez řešení v detailu (#199 D19, D20)
 
-**Stav:** částečně — krok 1 (přílohy v novém záznamu, D19) hotový 2026-12-09; zbývá krok 2 (dělené tlačítko a Uzavřít bez řešení v detailu, D20)
+**Stav:** hotovo — implementováno 2026-12-09 ve dvou krocích (odchylky na konci); ověřeno v prohlížeči na volném zdroji dat (desktop, telefon, tmavý vzhled)
 
 **Issue:** #199 (komentář „Po prokliku fáze 1 — rozhodnutí D19, D20“)
 
@@ -248,3 +248,27 @@ Přílohy v poli komentáře / přetažení do osy; přílohy jako položka osy
   přechodem —, faktura přijatá, soubor 45 MB).
 - **Nápověda „nejdřív ulož, pak přílohy“ nikde nebyla** — upravená je jen
   stránka Úkolů.
+
+### Krok 2 — dělené tlačítko a uzavření bez řešení
+
+- **Položky nabídky jsou vytažené z kebabu** do `ui/MenuItems.svelte`
+  (U5 to připouštělo). Třídy `.shpd-kebab__menu` / `.shpd-kebab__item`
+  zanikly; mimo `KebabMenu` je nikdo nečetl (e2e ani video-runner ne —
+  položky hledají přes `data-testid` a roli `menuitem`), vzhled kebabu
+  se nezměnil.
+- **`SplitButton` má navíc `placement`** (`bottom` výchozí, osa úkolu
+  dává `top` — pole pro komentář bývá u spodního okraje panelu) a vlastní
+  text popisku šipky `splitButton.menu` („Další možnosti“) ve slovníku
+  frontendu; ostatní texty tlačítka dál posílá server.
+- **Testid šipky je `task-composer-close-menu`**, ne `task-composer-more`
+  — komponenta ho odvozuje z testidu hlavní části (`<testid>-menu`), aby
+  ho nemusel vymýšlet každý volající. Položka nese
+  `task-composer-closeNotPlanned`.
+- **Dělicí čára má u neaktivního tlačítka barvu rámečku** — neaktivní
+  prvek rámeček ovládacího prvku nemá (D109), obě části proto přejdou na
+  `--shpd-color-border` a čára s rámečkem splyne.
+- **Uzavřený úkol má dál obyčejné tlačítko** Znovu otevřít — `SplitButton`
+  bez položek kreslí `Button`, šablona osy se nevětví.
+- **Nový text katalogu chce `ds-upgrade`** — do té doby je položka
+  s rozepsaným textem anglicky („Comment and close as not planned“).
+

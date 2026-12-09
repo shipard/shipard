@@ -56,6 +56,7 @@
         "composerSubmit": { "name": "Comment", "name:cs": "Komentovat", "name:en": "Comment" },
         "composerPlaceholder": { "name": "Write a comment…", "name:cs": "Napište komentář…", "name:en": "Write a comment…" },
         "composerCloseWithText": { "name": "Comment and close", "name:cs": "Komentovat a uzavřít", "name:en": "Comment and close" },
+        "composerCloseNotPlannedWithText": { "name": "Comment and close as not planned", "name:cs": "Komentovat a uzavřít bez řešení", "name:en": "Comment and close as not planned" },
         "composerReopenWithText": { "name": "Comment and reopen", "name:cs": "Komentovat a znovu otevřít", "name:en": "Comment and reopen" },
 
         // Věty událostí (#199 D18) — za jménem autora, bez rodu: server

@@ -212,10 +212,17 @@ class TaskTimelineBuilderTest extends TestCase
 
         $this->assertSame([
             'canComment'  => true,
-            'actions'     => [[
-                'id' => 'close', 'close' => 'resolved',
-                'label' => 'Uzavřít jako vyřešené', 'labelWithText' => 'Komentovat a uzavřít',
-            ]],
+            // První akce je hlavní část děleného tlačítka, další jeho nabídka (D20).
+            'actions'     => [
+                [
+                    'id' => 'close', 'close' => 'resolved',
+                    'label' => 'Uzavřít jako vyřešené', 'labelWithText' => 'Komentovat a uzavřít',
+                ],
+                [
+                    'id' => 'closeNotPlanned', 'close' => 'notPlanned',
+                    'label' => 'Uzavřít bez řešení', 'labelWithText' => 'Komentovat a uzavřít bez řešení',
+                ],
+            ],
             'submitLabel' => 'Komentovat',
             'placeholder' => 'Napište komentář…',
         ], $composer);
@@ -244,6 +251,8 @@ class TaskTimelineBuilderTest extends TestCase
             $this->assertSame('task description', $block['items'][0]['label']);
             $this->assertSame('2026-12-02 10:14', $block['items'][0]['atText']);
             $this->assertSame('Close as resolved', $block['composer']['actions'][0]['label']);
+            $this->assertSame('Close as not planned', $block['composer']['actions'][1]['label']);
+            $this->assertSame('Comment and close as not planned', $block['composer']['actions'][1]['labelWithText']);
             $this->assertSame('Comment', $block['composer']['submitLabel']);
         }
     }

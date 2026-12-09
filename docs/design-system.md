@@ -1342,7 +1342,8 @@ hlavní akce a ostatní jdou do kebabu ⋮.
 
 - **Kebab je jedna komponenta** — `ui/KebabMenu` (D114): tlačítko ⋮
   (čtverec výšky ovládacího prvku s rámečkem, `flex: none`) a bublina
-  `Popover` s položkami `{key, label, danger?, disabled?, testid?, run}`.
+  `Popover` s položkami `{key, label, danger?, disabled?, testid?, run}`
+  (kreslí je `ui/MenuItems`, sdílené s děleným tlačítkem).
   Bez položek se nevykreslí. Klik na položku bublinu zavře a zavolá
   `run()`; druhé ťuknutí na ⋮ bublinu zavře. `placement` `top` (lišta
   dole, výchozí) nebo `bottom`; `variant="plain"` je tlačítko bez rámečku
@@ -1369,6 +1370,44 @@ hlavní akce a ostatní jdou do kebabu ⋮.
   a ve frontě **Přeskočit** — výčet v `exchange/reviewFooter.js`.
 - Vývojářský dashboard má vlastní `DevKebabMenu` (sdílí jen vybrané
   komponenty).
+
+### Dělené tlačítko
+
+Rozhodnutí D20 z #199. Akce, která má **hlavní variantu a jednu či dvě
+vzácnější varianty téhož**, je jedno tlačítko se šipkou — ne dvě tlačítka
+vedle sebe a ne kebab.
+
+- **Jedna komponenta** — `ui/SplitButton`: hlavní část s popiskem
+  (`label`, `onclick`) a šipka ▾, která otevře bublinu `Popover`
+  s položkami `{key, label, danger?, disabled?, testid?, run}`. Bez
+  položek se vykreslí obyčejný `Button`, takže volající nevětví šablonu.
+  Položky kreslí `ui/MenuItems` — tatáž nabídka jako u kebabu.
+- **Kdy dělené tlačítko, kdy kebab**: dělené tlačítko je pro varianty
+  **jedné akce** (Uzavřít jako vyřešené ▾ Uzavřít bez řešení) — hlavní
+  část udělá tu, kterou uživatel volí téměř vždy, bez otevírání nabídky.
+  Kebab je pro **nesouvisející** vedlejší akce (§8 Akce na telefonu).
+  Dvě rovnocenné akce zůstávají dvě tlačítka.
+- **Vzhled**: obě části mají výšku ovládacího prvku a písmo, odsazení
+  i rámeček jako `Button` téže varianty (`secondary` výchozí, `primary`);
+  zaoblené jsou jen vnější rohy a části dělí svislá čára
+  `--shpd-color-border`. Šipka je čtverec výšky prvku, na telefonu
+  (≤ 48rem) široká 44 px. Hlavní část se při nedostatku místa zkrátí
+  výpustkou, šipka nikdy.
+- **Chování**: klik na položku nabídku zavře a pak zavolá `run()`; druhé
+  ťuknutí na šipku, klik mimo a Escape nabídku zavřou (§8 Zavírání
+  vrstev — Escape zavře jen ji). `disabled` a `loading` vypnou obě části
+  a otevřenou nabídku zavřou. Šipka nese `aria-haspopup="menu"`,
+  `aria-expanded` a popisek „Další možnosti“ (`menuLabel`).
+- **Popisky položek jsou celé věty akce**, ne zkratky proti hlavní části
+  — nabídka se čte bez tlačítka („Uzavřít bez řešení“, ne „bez řešení“).
+  Mění-li hlavní část popisek podle stavu (rozepsaný komentář →
+  „Komentovat a uzavřít“), mění ho stejně i položky.
+- **Testidy**: hlavní část `testid`, šipka `<testid>-menu`, položky
+  vlastní `testid`.
+- **Vzor**: pole pro komentář v časové ose úkolu
+  (`tasks/TaskTimeline.svelte`) — první akce ze serveru je hlavní část,
+  další jdou do nabídky (`docs/frontend.md` → Formát detail panelu,
+  `task-timeline`).
 
 ### Responzivita
 
@@ -2522,6 +2561,8 @@ stejné roli meta; kontakty netiskne.
 | `frontend/src/styles/reset.css` | CSS reset |
 | `frontend/src/components/ui/Button.svelte` | Tlačítkový primitiv s variantami a velikostmi `md` / `sm` — výška z tokenu ovládacího prvku, bez popisku čtverec (§8 Výška ovládacího prvku). Popisek je vždy na jednom řádku (`nowrap`); prop `wrap` (opt-in) ho dovolí zalomit — text vlevo, výška prvku jako minimum, ikona u prvního řádku, nejvýš šířka rodiče, jednořádkové stejně vysoké jako bez `wrap`. Jen pro tlačítko s proměnným textem v úzkém místě (rychlé založení z registru s názvem firmy), ne jako obecný vzhled. Prop `dismiss` označí tlačítko, které dialog jen zavírá — na telefonu ho skryje `Modal` (#155 D116) |
 | `frontend/src/components/ui/KebabMenu.svelte` | Kebab (§8 Akce na telefonu, #155 D114) — tlačítko ⋮ a bublina s akcemi, `items`, `placement`, `variant` `control` / `plain`; jediná implementace pro stavovou lištu formuláře, horní lištu na telefonu a patičku náhledu dokladu |
+| `frontend/src/components/ui/MenuItems.svelte` | Položky nabídky v bublině — `items`, `onPick`; sdílí je `KebabMenu` a `SplitButton`, bublinu a její zavření drží volající |
+| `frontend/src/components/ui/SplitButton.svelte` | Dělené tlačítko (§8 Dělené tlačítko, #199 D20) — hlavní akce a šipka s nabídkou variant téže akce; `label`, `onclick`, `items`, `variant` `secondary` / `primary`, `placement`, bez položek obyčejný `Button` |
 | `frontend/src/components/ui/Modal.svelte` | Modální dialog (§8 Modální dialogy) — stack, fullscreen na telefonu, patička; na telefonu skrývá zavírací tlačítko `dismiss` a patičku, ve které nic jiného není (#155 D116) |
 | `frontend/src/components/ui/SectionHeading.svelte` | Nadpis sekce detailu (§12, D28) — heading bez linky, `level` 2–4, snippet `aside`; `role` title, `icon` tématu a `spacing` pro nadpis karty (§8 Karty, D36, D38) |
 | `frontend/src/components/ui/Card.svelte` | Karta v obsahu (§8 Karty, D33) — rámeček, odsazení md / `spacious` lg, nadpis `SectionHeading` + `aside`, `titleRole` a `icon` podle místa karty (D36, D38), tóny `warning` / `danger` / `info`, `as`, bez stínu a okraje |

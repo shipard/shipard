@@ -114,7 +114,14 @@ Tab **Úkol** nese jediný blok `task-timeline` (`docs/frontend.md` → Formát
 detail panelu): vlevo osa — popis úkolu jako první položka, pak komentáře
 a události od nejstarší — a pod ní pole pro komentář; vpravo údaje úkolu.
 Na úzkém panelu a na telefonu jsou údaje nad osou. Přílohy jsou ve vlastním
-tabu **Přílohy** (`detailAttachments: "tab"`), přidávají se ve formuláři.
+tabu **Přílohy** (`detailAttachments: "tab"`), přidávají se ve formuláři
+— i ve formuláři nového úkolu, soubory se nahrají po založení
+(`docs/attachments.md` § 7).
+
+Vedle **Komentovat** je u otevřeného úkolu dělené tlačítko: hlavní část
+uzavře úkol jako vyřešený, nabídka šipky bez řešení (#199 D20). Obě akce
+posílá server v `composer.actions` — první je hlavní, další jdou do
+nabídky; uzavřený úkol má jedinou akci Znovu otevřít.
 
 Texty bloku posílá server; komponenta frontendu žádný text úkolů ve
 slovníku nemá (jen hlášky chyb `error.TASK_*`).

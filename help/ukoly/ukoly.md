@@ -58,7 +58,10 @@ Svůj komentář opravíš přes nabídku se třemi tečkami u komentáře →
 - Hotový úkol uzavřeš v detailu tlačítkem **Uzavřít jako vyřešené**.
   Když máš v poli rozepsaný text, tlačítko se změní na **Komentovat
   a uzavřít** — komentář i uzavření se uloží najednou.
-- Úkol, který se dělat nebude (nebo byl založený omylem), uzavřeš ve
+- Úkol, který se dělat nebude (nebo byl založený omylem), uzavřeš taky
+  v detailu: šipka vedle tlačítka **Uzavřít jako vyřešené** → **Uzavřít
+  bez řešení**. S rozepsaným textem se položka jmenuje **Komentovat
+  a uzavřít bez řešení** — důvod tak zůstane u úkolu. Totéž jde i ve
   formuláři: **Otevřít** → **Uzavřít bez řešení**.
 - Uzavřený úkol vrátíš tlačítkem **Znovu otevřít** v detailu
   (s rozepsaným textem **Komentovat a znovu otevřít**).

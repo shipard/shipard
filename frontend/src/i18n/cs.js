@@ -348,6 +348,7 @@ export default {
   'form.selectEmpty': 'nevybráno',
   // Aria-label kebabu (⋮) v mobilním footeru — vedlejší přechody dokladu.
   'form.moreActions': 'Další akce',
+  'splitButton.menu': 'Další možnosti',
   // Neutrální nadpis — banner se ukazuje při Uložit i Potvrdit i Opravit.
   'form.validation.bannerTitle': 'Formulář obsahuje chyby:',
   'form.warnings.bannerTitle': 'Uloženo, ale zkontroluj:',

@@ -339,6 +339,7 @@ export default {
   'form.selectEmpty': 'not selected',
   // Mobile footer kebab (⋮) aria-label — secondary state transitions.
   'form.moreActions': 'More actions',
+  'splitButton.menu': 'More options',
   // Neutral title — banner shows for Save as well as Confirm / Repair.
   'form.validation.bannerTitle': 'The form contains errors:',
   'form.warnings.bannerTitle': 'Saved, but please check:',

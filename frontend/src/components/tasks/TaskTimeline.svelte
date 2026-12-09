@@ -22,6 +22,7 @@
   import MarkdownEditor from '../ui/MarkdownEditor.svelte';
   import KebabMenu from '../ui/KebabMenu.svelte';
   import Button from '../ui/Button.svelte';
+  import SplitButton from '../ui/SplitButton.svelte';
   import Icon from '../ui/Icon.svelte';
   import Notice from '../ui/Notice.svelte';
   import ContentBlock from '../content/ContentBlock.svelte';
@@ -40,6 +41,15 @@
   let busy = $state(false);
   let error = $state(null);
   let hasText = $derived((draft ?? '').trim() !== '');
+
+  // Akce vedle Komentovat (uzavřít / znovu otevřít): první je hlavní část
+  // děleného tlačítka, další jdou do jeho nabídky (#199 D20). S rozepsaným
+  // textem nesou obě popisek „Komentovat a …“.
+  let mainAction = $derived(composer?.actions?.[0] ?? null);
+  let moreActions = $derived((composer?.actions ?? []).slice(1));
+  function actionLabel(action) {
+    return hasText ? (action.labelWithText ?? action.label) : action.label;
+  }
 
   // ── Úprava vlastního komentáře ─────────────────────────────────────
   let editingId = $state(null);
@@ -198,15 +208,22 @@
           <div class="shpd-task-timeline__error"><Notice tone="danger">{error}</Notice></div>
         {/if}
         <div class="shpd-task-timeline__actions">
-          {#each composer.actions ?? [] as action (action.id)}
-            <Button
-              label={hasText ? (action.labelWithText ?? action.label) : action.label}
+          {#if mainAction}
+            <SplitButton
+              label={actionLabel(mainAction)}
               variant="secondary"
               disabled={busy}
-              onclick={() => submit(action)}
-              testid={`task-composer-${action.id}`}
+              onclick={() => submit(mainAction)}
+              items={moreActions.map((action) => ({
+                key: action.id,
+                label: actionLabel(action),
+                testid: `task-composer-${action.id}`,
+                run: () => submit(action),
+              }))}
+              placement="top"
+              testid={`task-composer-${mainAction.id}`}
             />
-          {/each}
+          {/if}
           <Button
             label={composer.submitLabel}
             variant="primary"

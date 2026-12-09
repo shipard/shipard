@@ -214,8 +214,11 @@ class TaskTimelineBuilder
     }
 
     /**
-     * Pole pro komentář: otevřený úkol jde uzavřít jako vyřešený, uzavřený
-     * znovu otevřít. Uzavření bez řešení je jen ve formuláři úkolu.
+     * Pole pro komentář: otevřený úkol jde uzavřít jako vyřešený nebo bez
+     * řešení (#199 D20), uzavřený znovu otevřít.
+     *
+     * `actions` je seznam: **první akce je hlavní, další jdou do nabídky
+     * děleného tlačítka** (`docs/frontend.md` → Formát detail panelu).
      *
      * @return array<string, mixed>
      */
@@ -225,23 +228,36 @@ class TaskTimelineBuilder
         $actionName = static fn (int $state, string $fallback): string
             => (string) ($states[(string) $state]['actionName'] ?? $fallback);
 
-        $action = $docState === TaskDocument::STATE_OPEN
+        $actions = $docState === TaskDocument::STATE_OPEN
             ? [
-                'id'            => 'close',
-                'close'         => TaskComments::CLOSE_RESOLVED,
-                'label'         => $actionName(TaskDocument::STATE_RESOLVED, 'Close as resolved'),
-                'labelWithText' => $this->text('composerCloseWithText', 'Comment and close'),
+                [
+                    'id'            => 'close',
+                    'close'         => TaskComments::CLOSE_RESOLVED,
+                    'label'         => $actionName(TaskDocument::STATE_RESOLVED, 'Close as resolved'),
+                    'labelWithText' => $this->text('composerCloseWithText', 'Comment and close'),
+                ],
+                [
+                    'id'            => 'closeNotPlanned',
+                    'close'         => TaskComments::CLOSE_NOT_PLANNED,
+                    'label'         => $actionName(TaskDocument::STATE_NOT_PLANNED, 'Close as not planned'),
+                    'labelWithText' => $this->text(
+                        'composerCloseNotPlannedWithText',
+                        'Comment and close as not planned',
+                    ),
+                ],
             ]
             : [
-                'id'            => 'reopen',
-                'reopen'        => true,
-                'label'         => $actionName(TaskDocument::STATE_OPEN, 'Reopen'),
-                'labelWithText' => $this->text('composerReopenWithText', 'Comment and reopen'),
+                [
+                    'id'            => 'reopen',
+                    'reopen'        => true,
+                    'label'         => $actionName(TaskDocument::STATE_OPEN, 'Reopen'),
+                    'labelWithText' => $this->text('composerReopenWithText', 'Comment and reopen'),
+                ],
             ];
 
         return [
             'canComment'  => $this->userId !== null,
-            'actions'     => [$action],
+            'actions'     => $actions,
             'submitLabel' => $this->text('composerSubmit', 'Comment'),
             'placeholder' => $this->text('composerPlaceholder', 'Write a comment…'),
         ];
