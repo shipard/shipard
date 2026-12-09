@@ -134,6 +134,47 @@ final class AccountingRules
     }
 
     /**
+     * Syntetiky, na které míří pravidla účtování (#197 D5, U22): kroky
+     * předpisu `src: rows` / `head` s kategorií a bez `accountSrc` (D2) →
+     * všechny záznamy `accounts` té kategorie → první maska záznamu → první
+     * tři znaky. Klíč = syntetika, hodnota = první maska, která na ni vede
+     * (podle ní engine dnes vybírá analytiku). Řazeno podle syntetiky.
+     *
+     * @param array<string, mixed>|null $rules efektivní předpis
+     * @return array<string, string> syntetika → první maska
+     */
+    public static function ruleSynthetics(?array $rules): array
+    {
+        $categories = [];
+        foreach ($rules['documents'] ?? [] as $document) {
+            foreach (is_array($document) ? ($document['accounting'] ?? []) : [] as $step) {
+                if (is_array($step)
+                    && in_array($step['src'] ?? null, ['rows', 'head'], true)
+                    && is_string($step['cat'] ?? null)
+                    && !isset($step['accountSrc'])
+                ) {
+                    $categories[$step['cat']] = true;
+                }
+            }
+        }
+
+        $out = [];
+        foreach ($rules['accounts'] ?? [] as $entry) {
+            if (!is_array($entry) || !isset($categories[$entry['cat'] ?? null])) {
+                continue;
+            }
+            $mask = $entry['accountMask'] ?? '';
+            $mask = (string) (is_array($mask) ? ($mask[0] ?? '') : $mask);
+            $synthetic = substr($mask, 0, 3);
+            if (strlen($synthetic) === 3 && ctype_digit($synthetic)) {
+                $out[$synthetic] ??= $mask;
+            }
+        }
+        ksort($out, SORT_STRING);
+        return $out;
+    }
+
+    /**
      * Syntetika saldokonta typu dokladu (#197 U20) — první krok dokladu
      * `src: head` s osobou pro saldokonto (`partnerSrc: balance`) a
      * kategorií, první maska kategorie, první tři znaky (faktura vydaná

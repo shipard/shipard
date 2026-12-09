@@ -6,9 +6,11 @@ namespace Shipard\Tests\Unit\Module\Economy\Accounting;
 
 use PHPUnit\Framework\TestCase;
 use Shipard\Core\Config\ConfigCompiler;
+use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Document\ValidationError;
 use Shipard\Core\Document\ValidationResult;
 use Shipard\Module\Economy\Accounting\AccountingRuleDocument;
+use Shipard\Module\Economy\Accounting\RuleReferenceCheck;
 use Shipard\Tests\Fixtures\Core\Config\ConfigRuntimeFactory;
 
 /**
@@ -17,8 +19,14 @@ use Shipard\Tests\Fixtures\Core\Config\ConfigRuntimeFactory;
  */
 class AccountingRuleDocumentTest extends TestCase
 {
+    public const CONDITIONS = [
+        'itemKind' => ['ruleColumn' => 'item_kind', 'source' => 'item.item_kind', 'priority' => 60, 'table' => 'economy_items_kinds', 'name' => 'Druh položky'],
+        'docKind'  => ['ruleColumn' => 'doc_kind', 'source' => 'head.doc_kind', 'priority' => 40, 'table' => 'docs_core_kinds', 'name' => 'Druh dokladu'],
+        'currency' => ['ruleColumn' => 'currency', 'source' => 'head.doc_currency', 'priority' => 10, 'cfgItem' => 'world.base.currencies', 'labelField' => 'alpha3', 'name' => 'Měna'],
+    ];
+
     /** Účty rozvrhu: číslo → řádek. */
-    private const ACCOUNTS = [
+    public const ACCOUNTS = [
         '602'    => ['id' => 1, 'number' => '602', 'account_level' => 3, 'account_kind' => 3, 'docState' => 40],
         '602006' => ['id' => 2, 'number' => '602006', 'account_level' => 4, 'account_kind' => 3, 'docState' => 40],
         '311'    => ['id' => 3, 'number' => '311', 'account_level' => 3, 'account_kind' => 0, 'docState' => 40],
@@ -34,18 +42,51 @@ class AccountingRuleDocumentTest extends TestCase
      */
     private function doc(array $living = [], array $missingRecords = [], ?array $current = null): AccountingRuleDocument
     {
-        $doc = new class ($living, $missingRecords, $current, self::ACCOUNTS) extends AccountingRuleDocument {
+        $doc = new class ($living, $current, self::referenceCheck($missingRecords)) extends AccountingRuleDocument {
             public function __construct(
                 private readonly array $living,
-                private readonly array $missingRecords,
                 private readonly ?array $current,
-                private readonly array $accounts,
+                private readonly RuleReferenceCheck $check,
             ) {
             }
 
             protected function loadCurrent(int $id): ?array
             {
                 return $this->current;
+            }
+
+            protected function referenceCheck(): RuleReferenceCheck
+            {
+                return $this->check;
+            }
+
+            protected function livingRules(string $synthetic, int $exceptId): array
+            {
+                return array_values(array_filter(
+                    $this->living,
+                    static fn (array $r): bool => $r['synthetic'] === $synthetic && (int) $r['id'] !== $exceptId,
+                ));
+            }
+        };
+        $doc->setConfig(self::config());
+        return $doc;
+    }
+
+    /**
+     * Kontrola odkazů nad účty {@see ACCOUNTS} — sdílí ji test upozornění.
+     *
+     * @param list<int> $missingRecords id záznamů tabulek podmínek, které neexistují
+     * @param array<string, array<string, mixed>> $accounts
+     */
+    public static function referenceCheck(array $missingRecords = [], array $accounts = self::ACCOUNTS): RuleReferenceCheck
+    {
+        return new class ($missingRecords, $accounts, self::config()) extends RuleReferenceCheck {
+            public function __construct(
+                private readonly array $missingRecords,
+                private readonly array $accounts,
+                ConfigRuntime $config,
+            ) {
+                parent::__construct(null, $config);
             }
 
             protected function loadAccountByNumber(string $number): ?array
@@ -67,24 +108,15 @@ class AccountingRuleDocumentTest extends TestCase
             {
                 return !in_array($id, $this->missingRecords, true);
             }
-
-            protected function livingRules(string $synthetic, int $exceptId): array
-            {
-                return array_values(array_filter(
-                    $this->living,
-                    static fn (array $r): bool => $r['synthetic'] === $synthetic && (int) $r['id'] !== $exceptId,
-                ));
-            }
         };
-        $doc->setConfig(ConfigRuntimeFactory::fromItems([
-            ConfigCompiler::ACCOUNTING_RULE_CONDITIONS_ITEM => [
-                'itemKind' => ['ruleColumn' => 'item_kind', 'source' => 'item.item_kind', 'priority' => 60, 'table' => 'economy_items_kinds', 'name' => 'Druh položky'],
-                'docKind'  => ['ruleColumn' => 'doc_kind', 'source' => 'head.doc_kind', 'priority' => 40, 'table' => 'docs_core_kinds', 'name' => 'Druh dokladu'],
-                'currency' => ['ruleColumn' => 'currency', 'source' => 'head.doc_currency', 'priority' => 10, 'cfgItem' => 'world.base.currencies', 'labelField' => 'alpha3', 'name' => 'Měna'],
-            ],
+    }
+
+    public static function config(): ConfigRuntime
+    {
+        return ConfigRuntimeFactory::fromItems([
+            ConfigCompiler::ACCOUNTING_RULE_CONDITIONS_ITEM => self::CONDITIONS,
             'world.base.currencies' => ['czk' => ['alpha3' => 'CZK', 'name' => 'Koruna'], 'eur' => ['alpha3' => 'EUR', 'name' => 'Euro']],
-        ]));
-        return $doc;
+        ]);
     }
 
     /** @return array<string, string> sloupec → kód chyby */

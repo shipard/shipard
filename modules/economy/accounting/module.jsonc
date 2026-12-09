@@ -294,6 +294,35 @@
             "navSection": "accounting",
             "tags": ["accounting"]
         },
+        // Pravidla účtování (#197 D5, D9, U22).
+        {
+            "id": "economy.accounting.rules_default_missing",
+            "name": "Default accounting rule missing",
+            "name:cs": "Chybí výchozí pravidlo účtování",
+            "name:en": "Default accounting rule missing",
+            "description": "A synthetic account from the accounting prescription has several active analytic accounts and no rule without conditions — documents are posted to the first account by the mask.",
+            "description:cs": "Syntetický účet z účtovacího předpisu má víc aktivních analytik a žádné pravidlo bez podmínek — doklady se účtují na první účet podle masky.",
+            "description:en": "A synthetic account from the accounting prescription has several active analytic accounts and no rule without conditions — documents are posted to the first account by the mask.",
+            "class": "Shipard\\Module\\Economy\\Accounting\\Checks\\RulesDefaultMissingCheck",
+            "severity": "info",
+            "interval": "1h",
+            "navSection": "accounting",
+            "tags": ["accounting"]
+        },
+        {
+            "id": "economy.accounting.rules_invalid",
+            "name": "Invalid accounting rule",
+            "name:cs": "Neplatné pravidlo účtování",
+            "name:en": "Invalid accounting rule",
+            "description": "A living accounting rule whose target account, synthetic account or condition value no longer exists or is no longer valid.",
+            "description:cs": "Živé pravidlo účtování, jehož cílový účet, syntetický účet nebo hodnota podmínky už neexistuje nebo neplatí.",
+            "description:en": "A living accounting rule whose target account, synthetic account or condition value no longer exists or is no longer valid.",
+            "class": "Shipard\\Module\\Economy\\Accounting\\Checks\\RulesInvalidCheck",
+            "severity": "warning",
+            "interval": "1h",
+            "navSection": "accounting",
+            "tags": ["accounting"]
+        },
         {
             "id": "economy.accounting.undecided_account_chart",
             "name": "Account chart not chosen",

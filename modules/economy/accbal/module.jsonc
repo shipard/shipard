@@ -16,6 +16,25 @@
         "Shipard\\Module\\Economy\\Accbal\\Command\\AccbalRegenerateCommand"
     ],
 
+    // Pravidlo účtování, jehož syntetiku saldokonto sleduje, ale cíl ne
+    // (#197 D5, U22).
+    "alertChecks": [
+        {
+            "id": "economy.accbal.rules_outside_balance",
+            "name": "Accounting rule outside receivables and payables",
+            "name:cs": "Pravidlo účtování mimo saldokonto",
+            "name:en": "Accounting rule outside receivables and payables",
+            "description": "An accounting rule for a synthetic account tracked in receivables and payables leads to an account that no balance covers.",
+            "description:cs": "Pravidlo účtování pro syntetický účet sledovaný v saldokontu vede na účet, který žádné saldokonto nepokrývá.",
+            "description:en": "An accounting rule for a synthetic account tracked in receivables and payables leads to an account that no balance covers.",
+            "class": "Shipard\\Module\\Economy\\Accbal\\Checks\\RulesOutsideBalanceCheck",
+            "severity": "warning",
+            "interval": "1h",
+            "navSection": "accounting",
+            "tags": ["accounting"]
+        }
+    ],
+
     "tables": [
         "economy_accbal_balances",
         "economy_accbal_balance_accounts",

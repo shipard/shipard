@@ -15,7 +15,8 @@ use Shipard\Core\Document\ValidationResult;
  * Pravidlo účtování (#197 D1, D4, D9, U9, U14) — upřesní účet, na který
  * vede maska předpisu: „místo syntetiky 602 účtuj na 602006, když …“.
  *
- * Validace:
+ * Validace (odkazy kontroluje {@see RuleReferenceCheck}, sdílená
+ * s upozorněním Neplatné pravidlo):
  * - syntetika existuje v rozvrhu jako účet úrovně 3 (`synthetic_not_found`),
  * - cíl je analytický účet (úroveň 4) v živém stavu (`account_invalid`) se
  *   stejnou povahou účtu jako syntetika (`account_kind_mismatch`); syntetika
@@ -44,12 +45,6 @@ class AccountingRuleDocument extends Document
     /** Stavy, ve kterých pravidlo platí (U9): Koncept, V pořádku, V opravě. */
     public const array LIVING_STATES = [10, 40, 80];
 
-    private const int STATE_DELETED = 90;
-
-    private const int LEVEL_SYNTHETIC = 3;
-
-    private const int LEVEL_ANALYTIC = 4;
-
     public function validate(array &$data): ValidationResult
     {
         $result = new ValidationResult();
@@ -67,9 +62,9 @@ class AccountingRuleDocument extends Document
             return $result;
         }
 
-        $synthetic = $this->validateSynthetic($effective, $result);
-        $this->validateAccount($effective, $synthetic, $result);
-        $this->validateConditions($effective, $conditions, $result);
+        foreach ($this->referenceCheck()->problems($effective, $conditions) as $problem) {
+            $result->addError($problem->column, $problem->message, $problem->code);
+        }
 
         $from = self::date($effective['valid_from'] ?? null);
         $to = self::date($effective['valid_to'] ?? null);
@@ -183,85 +178,6 @@ class AccountingRuleDocument extends Document
     }
 
     /**
-     * @param array<string, mixed> $rule
-     * @return ?array<string, mixed> řádek syntetiky, null = chyba
-     */
-    private function validateSynthetic(array $rule, ValidationResult $result): ?array
-    {
-        $synthetic = (string) ($rule['synthetic'] ?? '');
-        if ($synthetic === '') {
-            $result->addError('synthetic', 'Syntetický účet je povinný', 'required');
-            return null;
-        }
-        $account = $this->loadAccountByNumber($synthetic);
-        if ($account === null
-            || (int) ($account['account_level'] ?? 0) !== self::LEVEL_SYNTHETIC
-            || (int) ($account['docState'] ?? 0) === self::STATE_DELETED
-        ) {
-            $result->addError(
-                'synthetic',
-                "Syntetický účet {$synthetic} v účtovém rozvrhu není",
-                'synthetic_not_found',
-            );
-            return null;
-        }
-        return $account;
-    }
-
-    /**
-     * @param array<string, mixed> $rule
-     * @param ?array<string, mixed> $synthetic
-     */
-    private function validateAccount(array $rule, ?array $synthetic, ValidationResult $result): void
-    {
-        $accountId = (int) ($rule['account'] ?? 0);
-        if ($accountId === 0) {
-            $result->addError('account', 'Účet je povinný', 'required');
-            return;
-        }
-        $account = $this->loadAccount($accountId);
-        if ($account === null
-            || (int) ($account['account_level'] ?? 0) !== self::LEVEL_ANALYTIC
-            || !in_array((int) ($account['docState'] ?? 0), self::LIVING_STATES, true)
-        ) {
-            $result->addError('account', 'Účet musí být aktivní analytický účet rozvrhu', 'account_invalid');
-            return;
-        }
-        if ($synthetic !== null && self::kind($account) !== self::kind($synthetic)) {
-            $result->addError(
-                'account',
-                sprintf(
-                    'Účet %s má jinou povahu než syntetický účet %s',
-                    (string) $account['number'],
-                    (string) $synthetic['number'],
-                ),
-                'account_kind_mismatch',
-            );
-        }
-    }
-
-    /**
-     * @param array<string, mixed> $rule
-     * @param array<string, array<string, mixed>> $conditions
-     */
-    private function validateConditions(array $rule, array $conditions, ValidationResult $result): void
-    {
-        foreach ($conditions as $condition) {
-            $column = (string) $condition['ruleColumn'];
-            $value = $rule[$column] ?? null;
-            if ($value === null) {
-                continue;
-            }
-            $exists = isset($condition['table'])
-                ? $this->recordExists((string) $condition['table'], (int) $value)
-                : $this->cfgItemHasKey((string) $condition['cfgItem'], (string) $value);
-            if (!$exists) {
-                $result->addError($column, 'Neznámá hodnota podmínky', 'condition_value_invalid');
-            }
-        }
-    }
-
-    /**
      * Jiné živé pravidlo téže syntetiky se stejnými hodnotami všech podmínek
      * a překrývající se platností (D4).
      *
@@ -320,13 +236,6 @@ class AccountingRuleDocument extends Document
         return substr((string) $value, 0, 10);
     }
 
-    /** @param array<string, mixed> $account */
-    private static function kind(array $account): ?int
-    {
-        $kind = $account['account_kind'] ?? null;
-        return $kind === null || $kind === '' ? null : (int) $kind;
-    }
-
     // ── Konfigurace a DB přístup (přepsatelné v testech) ────────────────────
 
     /** @return array<string, array<string, mixed>> */
@@ -334,13 +243,6 @@ class AccountingRuleDocument extends Document
     {
         $conditions = $this->config?->cfgItem(ConfigCompiler::ACCOUNTING_RULE_CONDITIONS_ITEM);
         return is_array($conditions) ? $conditions : [];
-    }
-
-    protected function cfgItemHasKey(string $cfgItem, string $key): bool
-    {
-        $items = $this->config?->cfgItem($cfgItem);
-        // Bez konfigurace (unit test bez seamu) se hodnota nehlídá.
-        return !is_array($items) || is_array($items[$key] ?? null);
     }
 
     /** @return ?array<string, mixed> */
@@ -353,46 +255,10 @@ class AccountingRuleDocument extends Document
         return $row !== null ? $row->toArray() : null;
     }
 
-    /** @return ?array<string, mixed> */
-    protected function loadAccountByNumber(string $number): ?array
+    /** Kontrola odkazů pravidla — sdílená s upozorněním Neplatné pravidlo. */
+    protected function referenceCheck(): RuleReferenceCheck
     {
-        if ($this->db === null) {
-            return null;
-        }
-        $row = $this->db->fetch(
-            'SELECT [id], [number], [account_level], [account_kind], [docState]
-             FROM [economy_accounting_accounts] WHERE [number] = %s',
-            $number,
-        );
-        return $row !== null ? $row->toArray() : null;
-    }
-
-    /** @return ?array<string, mixed> */
-    protected function loadAccount(int $id): ?array
-    {
-        if ($this->db === null) {
-            return null;
-        }
-        $row = $this->db->fetch(
-            'SELECT [id], [number], [account_level], [account_kind], [docState]
-             FROM [economy_accounting_accounts] WHERE [id] = %i',
-            $id,
-        );
-        return $row !== null ? $row->toArray() : null;
-    }
-
-    /** Záznam tabulky podmínky existuje a není v koši. */
-    protected function recordExists(string $table, int $id): bool
-    {
-        if ($this->db === null) {
-            return true;
-        }
-        $row = $this->db->fetch('SELECT * FROM %n WHERE [id] = %i', $table, $id);
-        if ($row === null) {
-            return false;
-        }
-        $state = $row['docState'] ?? null;
-        return $state === null || (int) $state !== self::STATE_DELETED;
+        return new RuleReferenceCheck($this->db, $this->config);
     }
 
     /**

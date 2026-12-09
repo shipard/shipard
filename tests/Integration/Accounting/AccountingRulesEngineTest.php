@@ -16,6 +16,9 @@ use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Module\Economy\Accounting\AccountDocument;
 use Shipard\Module\Economy\Accounting\AccountingEngine;
+use Shipard\Module\Economy\Accounting\Checks\RulesDefaultMissingCheck;
+use Shipard\Module\Economy\Accounting\Checks\RulesInvalidCheck;
+use Shipard\Module\Economy\Accbal\Checks\RulesOutsideBalanceCheck;
 use Shipard\Tests\Integration\IntegrationTestCase;
 
 /**
@@ -305,5 +308,50 @@ class AccountingRulesEngineTest extends IntegrationTestCase
         $this->assertStringContainsString('Místo 602 → ' . self::TEMP_ACCOUNT . ' IT pravidla účtování, když druh položky = ' . $item['kind_name'] . '"', $tabJson);
         $this->assertStringContainsString('platí od 01.01.2026', $tabJson);
         $this->assertStringContainsString('"preset":{"item_kind":' . (int) $item['item_kind'] . '}', $tabJson);
+    }
+
+    /**
+     * Upozornění na pravidla (#197 D5, D9, U22) nad rozvrhem a saldokonty
+     * zdroje dat: výchozí pravidlo nález zruší, archivovaný cíl je Neplatné
+     * pravidlo, cíl mimo skupiny saldokonta je Pravidlo mimo saldokonto.
+     */
+    public function testRuleAlertChecks(): void
+    {
+        $config = ConfigRuntime::load($this->realDsPath, 'cs');
+        $keys = static fn (array $findings): array => array_map(static fn ($f): string => $f->findingKey, $findings);
+
+        // Chybí výchozí pravidlo → po přidání pravidla bez podmínek nález zmizí.
+        $missing = $keys((new RulesDefaultMissingCheck($this->db, $config, 'cs'))->run());
+        if ($missing === []) {
+            $this->markTestSkipped('Zdroj dat nemá syntetiku bez výchozího pravidla');
+        }
+        $synthetic = $missing[0];
+        $analytic = $this->requireRow(
+            'SELECT id FROM economy_accounting_accounts WHERE number LIKE %like~ AND account_level = 4 AND docState IN (10, 40, 80) ORDER BY number',
+            $synthetic,
+        );
+        $this->insertRule(['synthetic' => $synthetic, 'account' => (int) $analytic['id']]);
+        $this->assertNotContains($synthetic, $keys((new RulesDefaultMissingCheck($this->db, $config, 'cs'))->run()));
+
+        // Archivovaný cíl → Neplatné pravidlo.
+        $temp = $this->tempAccount();
+        $kind = (int) $this->requireRow('SELECT id FROM economy_items_kinds WHERE docState <> 90 ORDER BY id')['id'];
+        $archived = $this->insertRule(['synthetic' => '602', 'account' => $temp, 'item_kind' => $kind]);
+        $this->db->getDibiConnection()->update('economy_accounting_accounts', ['docState' => 70, 'docStateMain' => 5])->where('id = %i', $temp)->execute();
+        $invalid = array_values(array_filter(
+            (new RulesInvalidCheck($this->db, $config, 'cs'))->run(),
+            static fn ($f): bool => $f->findingKey === (string) $archived,
+        ));
+        $this->assertCount(1, $invalid);
+        $this->assertSame('account_invalid', $invalid[0]->context['code']);
+
+        // Cíl mimo saldokonto u syntetiky, kterou saldokonto sleduje.
+        $covered = $this->requireRow(
+            "SELECT a.account_number FROM economy_accbal_balance_accounts a JOIN economy_accbal_balances b ON b.id = a.balance
+             WHERE a.docState IN (10, 40, 80) AND b.docState IN (10, 40, 80) AND LENGTH(TRIM(a.account_number)) >= 3 ORDER BY a.id",
+        );
+        $balanceSynthetic = substr(trim((string) $covered['account_number']), 0, 3);
+        $outsideRule = $this->insertRule(['synthetic' => $balanceSynthetic, 'account' => $temp, 'doc_type' => 'invno']);
+        $this->assertContains((string) $outsideRule, $keys((new RulesOutsideBalanceCheck($this->db, $config, 'cs'))->run()));
     }
 }
