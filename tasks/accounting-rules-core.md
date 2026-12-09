@@ -269,3 +269,41 @@ Commit: `docs(accounting): pravidla účtování (#197 etapa 2a)`
 3. Pravidlo bez podmínek pro 602 → služby bez vlastního pravidla jdou na
    jeho účet.
 4. Duplicitní pravidlo a cíl jiného druhu účtu uložení odmítne.
+
+## Výsledek ověření (2026-12-09)
+
+**Testy:** unit `AccountingRule|RuleDescription|AccountingEngineRules|AccountingRulesViewer`
+(71), `ConfigCompilerTest|ModuleDefinitionTest|RecordLineageContractTest` (401),
+`tests/Unit/Module/Economy/Accounting` (214) a integrační `tests/Integration/Accounting`
+(87, jeden přeskočený test životního cyklu kvůli datům zdroje) — vše prošlo.
+
+**Funkčně** přes API formulářů na zdroji `8yft` (`free`), doklady vydané
+faktury se dvěma službami a se druhem dokladu, přeúčtování `doc-reaccount`:
+
+1. Pravidlo „602 + druh položky → analytika“: řádek se službou toho druhu
+   jde na účet pravidla (`account_rule` = pravidlo), služba jiného druhu
+   maskou na první analytiku 602; Zaúčtování ukáže větu pravidla. ✅
+2. Pravidlo „311 + druh dokladu → 315100“: pohledávka faktury se druhem
+   na 315100 s pravidlem, DPH na 343xxx beze změny. ✅
+3. Výchozí pravidlo 602: služba bez vlastního pravidla jde na jeho účet,
+   služba s pravidlem druhu položky zůstává na něm (přednost U11). ✅
+4. Duplicita (`duplicate_rule`), cíl jiné povahy (`account_kind_mismatch`),
+   chybějící syntetika (`synthetic_not_found`) a platnost do < od
+   (`invalid_range`) uložení odmítne. ✅
+
+Dále: dva řádky na stejný účet, jeden z pravidla a druhý z masky, se
+sloučí do jednoho řádku deníku s prázdným `account_rule` (U15); seznam
+pravidel ve spodních tabech, detail pravidla s počty řádků deníku
+a dokladů; oprava pravidla 40 → 80 → uložení → 40.
+
+**Nález N1 — pravidlo s archivním cílem nejde opravit ani ukončit.**
+Každý přechod stavu spouští celou validaci (`stateTransitionsRunDocumentHooks`)
+a ta cíl v archivu odmítne (`account_invalid`). Pravidlo pak nejde otevřít
+k opravě (40 → 80), archivovat ani dát do koše; engine přitom dál účtuje na
+archivní účet. Obejít to jde jen dočasnou obnovou účtu. Totéž hrozí po
+vyřazení hodnoty podmínky (`condition_value_invalid`). Oprava: viz #197.
+
+**Postřeh (chování masky, ne chyba 2a):** nová analytika s nižším číslem
+než dosavadní první (602006 před 602100) převezme účtování masky. Řeší to
+výchozí pravidlo (D5); upozornění na syntetiku bez výchozího pravidla je
+2b (U18).
