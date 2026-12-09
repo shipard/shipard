@@ -94,3 +94,18 @@ Commit: `fix(accounting): změna stavu pravidla účtování s neplatným cílem
    nový účet.
 2. Pravidlo s archivním cílem jde archivovat i dát do koše; obnova
    z archivu nebo z koše ho s archivním cílem odmítne.
+
+## Výsledek ověření (2026-12-09)
+
+**Testy:** `--filter 'AccountingRuleDocument'` (19), `tests/Unit/Module/Economy/Accounting`
+(220) a integrační testy pravidel z `AccountingRulesEngineTest` (3) prošly.
+
+**Funkčně** přes API formulářů na zdroji `8yft` (`free`):
+
+1. Cílový účet živého pravidla archivovaný → pravidlo jde otevřít
+   k opravě (40 → 80); uložení s archivním cílem odmítne `account_invalid`,
+   s živou analytikou projde; zpět do V pořádku, přeúčtovaný doklad jde na
+   nový účet. ✅
+2. Pravidla s archivním cílem jdou do koše (40 → 90) i do archivu
+   (40 → 70); obnova z koše i z archivu (→ 80) je odmítnutá
+   `account_invalid`. ✅
