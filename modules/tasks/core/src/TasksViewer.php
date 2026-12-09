@@ -14,13 +14,9 @@ class TasksViewer extends TableViewer
 
     protected ?string $docStatesCfgItem = 'tasks.core.docStatesTasks';
 
-    // Pozn.: `edit` (Pozastaveno) je záměrně mapováno na `muted`,
-    // aby se inline state badge v t2 vizuálně neslévalo s `concept`
-    // (Nový → `warning`). Levý pruh řádku a badge v hlavičce formuláře
-    // si vlastní barvu drží přes CSS proměnnou --shpd-color-state-edit-*.
     public function selectRows(?string $search, array $filters, int $pageNumber): array
     {
-        $sql = 'SELECT t.`id`, t.`title`, t.`description`, t.`priority`, t.`due_date`,'
+        $sql = 'SELECT t.`id`, t.`title`, t.`description`, t.`due_date`,'
             . ' t.`created`, t.`docState`, t.`docStateMain`, t.`created_by`,'
             . ' u.`full_name` AS `creator_name`, u.`login` AS `creator_login`'
             . ' FROM `' . $this->table . '` t'
@@ -83,17 +79,6 @@ class TasksViewer extends TableViewer
 
         $t2 = [];
 
-        $priority = (string) ($rowData['priority'] ?? '');
-        if ($priority !== '') {
-            $cfg = $this->config?->cfgItem('tasks.core.priorities');
-            if (is_array($cfg) && isset($cfg[$priority])) {
-                $t2[] = [
-                    'text'  => (string) ($cfg[$priority]['name'] ?? $priority),
-                    'class' => (string) ($cfg[$priority]['spanClass'] ?? 'muted'),
-                ];
-            }
-        }
-
         $dueDate = $rowData['due_date'] ?? null;
         if ($dueDate !== null && $dueDate !== '') {
             $formatted = ($this->formatDate($dueDate) ?? '');
@@ -129,8 +114,8 @@ class TasksViewer extends TableViewer
     }
 
     /**
-     * Přehled: údaje o vzniku úkolu a popis — název, priorita, termín
-     * a stav jsou v hlavičce detailu.
+     * Přehled: údaje o vzniku úkolu a popis — název, termín a stav jsou
+     * v hlavičce detailu.
      */
     protected function detailTabs(array $record): array
     {
@@ -140,16 +125,16 @@ class TasksViewer extends TableViewer
 
         $description = trim((string) ($record['description'] ?? ''));
 
-        $groups = [['title' => $this->text('groupTask', 'Task'), 'items' => $items]];
+        $tab = $this->propertiesTab([['title' => $this->text('groupTask', 'Task'), 'items' => $items]]);
         if ($description !== '') {
-            $groups[] = [
-                'title' => $this->columnLabel('description', 'Description'),
-                'items' => [['label' => '', 'value' => $description]],
-                'wide'  => true,
-            ];
+            // Popis je Markdown (#199 D3) — pod vlastnostmi jako blok `markdown`.
+            $tab['content'] = ['type' => 'composite', 'blocks' => [
+                $tab['content'],
+                ['type' => 'markdown', 'text' => $description],
+            ]];
         }
 
-        return [$this->propertiesTab($groups)];
+        return [$tab];
     }
 
     /** Titulek název úkolu, podtitul „Termín …"; štítek stavu přidává builder (#136 D20). */
@@ -164,23 +149,11 @@ class TasksViewer extends TableViewer
         );
     }
 
-    /** Priorita (badge styly detailu nemají `muted` — mapuje se na `neutral`) a Po termínu. */
+    /** Štítek Po termínu u otevřeného úkolu. */
     protected function detailBadges(array $record): array
     {
         $docState = (int) ($record['docState'] ?? 10);
         $badges = [];
-
-        $priority = (string) ($record['priority'] ?? '');
-        if ($priority !== '') {
-            $cfg = $this->config?->cfgItem('tasks.core.priorities');
-            if (is_array($cfg) && isset($cfg[$priority])) {
-                $spanClass = (string) ($cfg[$priority]['spanClass'] ?? 'muted');
-                $badges[] = [
-                    'label' => (string) ($cfg[$priority]['name'] ?? $priority),
-                    'style' => $spanClass === 'muted' ? 'neutral' : $spanClass,
-                ];
-            }
-        }
 
         if ($this->isOverdue($record['due_date'] ?? null, $docState)) {
             $badges[] = ['label' => $this->text('overdue', 'Overdue'), 'style' => 'danger'];
@@ -193,15 +166,6 @@ class TasksViewer extends TableViewer
     private function text(string $key, string $englishFallback, array $params = []): string
     {
         return $this->detailText(self::LABELS_CFG_ITEM, $key, $englishFallback, $params);
-    }
-
-    /**
-     * Styl `edit` je u úkolů Pozastaveno — klidný stav, ne rozpracovaná
-     * oprava: v řádku tlumeně, ne varovně.
-     */
-    protected function rowStateClass(string $stateStyle): string
-    {
-        return $stateStyle === 'edit' ? 'muted' : parent::rowStateClass($stateStyle);
     }
 
     private function resolveStateStyle(int $docState): string

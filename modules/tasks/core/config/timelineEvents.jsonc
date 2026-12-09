@@ -1,0 +1,52 @@
+{
+    // tasks.core.timelineEvents
+    //
+    // Události časové osy úkolu (`tasks_core_timeline.event`, #199 D14).
+    // Zapisuje je `TaskDocument` při uložení úkolu — změna řešitele, termínu
+    // a stavu. `icon` je klíč ikony ve frontendu; věta události se skládá až
+    // při čtení z katalogu `tasks.core.viewerDetailLabels` (klíč
+    // `event.<id>`) a z údajů v `data` (#199 D18).
+
+    "assigned": {
+        "name": "Assigned",
+        "name:cs": "Přiřazeno",
+        "name:en": "Assigned",
+        "icon": "user"
+    },
+    "unassigned": {
+        "name": "Unassigned",
+        "name:cs": "Řešitel odebrán",
+        "name:en": "Unassigned",
+        "icon": "user"
+    },
+    "dueDate": {
+        "name": "Due date set",
+        "name:cs": "Termín nastaven",
+        "name:en": "Due date set",
+        "icon": "calendar"
+    },
+    "dueDateCleared": {
+        "name": "Due date cleared",
+        "name:cs": "Termín odebrán",
+        "name:en": "Due date cleared",
+        "icon": "calendar"
+    },
+    "resolved": {
+        "name": "Closed as resolved",
+        "name:cs": "Uzavřeno jako vyřešené",
+        "name:en": "Closed as resolved",
+        "icon": "check"
+    },
+    "notPlanned": {
+        "name": "Closed as not planned",
+        "name:cs": "Uzavřeno bez řešení",
+        "name:en": "Closed as not planned",
+        "icon": "ban"
+    },
+    "reopened": {
+        "name": "Reopened",
+        "name:cs": "Znovu otevřeno",
+        "name:en": "Reopened",
+        "icon": "rotate"
+    }
+}

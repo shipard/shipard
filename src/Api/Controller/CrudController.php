@@ -211,6 +211,13 @@ class CrudController
 			return $stateErr;
 		}
 
+		if ($data === []) {
+			// Tělo nenese žádný zapisovatelný sloupec (tabulka jen se
+			// systémovými sloupci): není co uložit, vrací se uložený stav.
+			$row = $this->fetchById($table, $id, $this->allReadableColumns($def));
+			return Response::success($this->castRow($row ?? [], $def));
+		}
+
 		$lockErr = $this->guardLock($table, $def, $id, $data);
 		if ($lockErr !== null) {
 			return $lockErr;

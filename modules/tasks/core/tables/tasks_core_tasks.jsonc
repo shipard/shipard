@@ -4,7 +4,20 @@
     "name:cs": "Úkoly",
     "name:en": "Tasks",
 
-    "displayPattern": "{title}",
+    // Úkoly po vzoru issues (#199): pořadové číslo, řešitel, termín, popis
+    // v Markdownu; komentáře a události jsou v `tasks_core_timeline`.
+    //
+    // Přechody stavů jdou přes dokument — `TaskDocument` při nich nastavuje
+    // `closed_at` a zapisuje událost do osy; přímý UPDATE stavu by obojí
+    // minul.
+    //
+    // Sloupec `priority` z doby před přestavbou v definici není; v databázi
+    // starších zdrojů dat zůstává jako nepoužívaný (synchronizace schématu
+    // sloupce nemaže) a nic ho nečte.
+
+    "displayPattern": "#{number} {title}",
+
+    "stateTransitionsRunDocumentHooks": true,
 
     "docStates": {
         "stateColumn": "docState",
@@ -37,6 +50,19 @@
         },
 
         {
+            // Pořadové číslo v rámci zdroje dat (#199 D15). Přiděluje ho
+            // `TaskDocument` po vložení řádku (nejvyšší + 1), pak se nemění.
+            // NULL má jen řádek z doby před přestavbou do prvního
+            // `ds-upgrade` — podle něj převod pozná, co ještě převést.
+            "id": "number",
+            "name": "Number",
+            "name:cs": "Číslo",
+            "name:en": "Number",
+            "type": "int",
+            "nullable": true,
+            "system": true
+        },
+        {
             "id": "title",
             "name": "Title",
             "name:cs": "Název",
@@ -52,18 +78,18 @@
             "name:cs": "Popis",
             "name:en": "Description",
             "type": "text",
+            "format": "markdown",
             "nullable": true,
             "group": "main"
         },
         {
-            "id": "priority",
-            "name": "Priority",
-            "name:cs": "Priorita",
-            "name:en": "Priority",
-            "type": "enumString",
-            "length": 10,
+            "id": "assignee",
+            "name": "Assignee",
+            "name:cs": "Řešitel",
+            "name:en": "Assignee",
+            "type": "int",
             "nullable": true,
-            "cfgItem": "tasks.core.priorities",
+            "reference": "core_system_users",
             "group": "main"
         },
 
@@ -80,7 +106,7 @@
         {
             "id": "created_by",
             "name": "Created by",
-            "name:cs": "Vytvořil",
+            "name:cs": "Založil",
             "name:en": "Created by",
             "type": "int",
             "nullable": true,
@@ -99,8 +125,19 @@
         {
             "id": "modified",
             "name": "Modified",
-            "name:cs": "Upraveno",
+            "name:cs": "Změněno",
             "name:en": "Modified",
+            "type": "datetime",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Čas uzavření: nastaví se při přechodu do stavu Vyřešený nebo
+            // Uzavřený bez řešení, při znovuotevření se vymaže.
+            "id": "closed_at",
+            "name": "Closed",
+            "name:cs": "Uzavřeno",
+            "name:en": "Closed",
             "type": "datetime",
             "nullable": true,
             "system": true
@@ -128,12 +165,29 @@
 
     "indexes": [
         {
+            // Pojistka přidělování čísel: souběžné založení se stejným
+            // číslem skončí chybou duplicitního klíče a výpočet se zopakuje.
+            "id": "uq_number",
+            "type": "unique",
+            "columns": [
+                {"column": "number"}
+            ]
+        },
+        {
             "id": "idx_doc_state",
             "type": "index",
             "columns": [
                 {"column": "docStateMain", "order": "ASC"},
                 {"column": "due_date",     "order": "ASC"},
                 {"column": "id",           "order": "ASC"}
+            ]
+        },
+        {
+            "id": "idx_assignee",
+            "type": "index",
+            "columns": [
+                {"column": "assignee"},
+                {"column": "docStateMain"}
             ]
         },
         {
