@@ -6,7 +6,7 @@
  */
 
 import { API_BASE_URL } from './config.js';
-import { getBlob } from './client.js';
+import { getBlob, post } from './client.js';
 
 const TOKEN_KEY = 'shpd_token';
 
@@ -57,6 +57,19 @@ export async function uploadAttachment(tableId, recordId, file) {
     body: formData,
   });
   return res.json();
+}
+
+/**
+ * Oznámí serveru, že se obsah příloh záznamu změnil (`change_endpoint`
+ * záložky Přílohy — např. vytěžení textu ve Spisovně). Volá se po nahrání
+ * a smazání, na odpověď se nečeká a chyba se nehlásí. `{id}` v cestě je
+ * id záznamu.
+ * @param {string|null|undefined} endpoint
+ * @param {number|null|undefined} recordId
+ */
+export function notifyAttachmentChange(endpoint, recordId) {
+  if (!endpoint || recordId == null) return;
+  post(endpoint.replace('{id}', recordId), {}).catch(() => {});
 }
 
 /**

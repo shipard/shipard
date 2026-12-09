@@ -29,12 +29,19 @@ hledáš, na čem jste se u nějakého úkolu domluvili.
 3. Vyber **Řešitele**, nebo nech **Nepřiřazeno**. Nabízejí se aktivní
    uživatelé.
 4. Když má úkol **Termín**, vyplň ho.
-5. Dej **Založit úkol**. Formulář se zavře a úkol je rovnou vybraný
+5. Soubory k úkolu přidej na záložce **Přílohy** — tlačítkem **Nahrát
+   přílohu** nebo přetažením. Čekají v seznamu a k úkolu se nahrají, jakmile
+   ho založíš; soubor přidaný omylem vyřadíš tlačítkem **Odebrat**.
+6. Dej **Založit úkol**. Formulář se zavře a úkol je rovnou vybraný
    v seznamu.
 
 Každý úkol dostane **číslo** (`#14`). Čísla jdou po sobě a nemění se.
-Soubory k úkolu přidáš ve formuláři na záložce **Přílohy**; v detailu je
-pak uvidíš na vlastní záložce **Přílohy**.
+Přílohy uvidíš v detailu na vlastní záložce **Přílohy**; další přidáš
+kdykoli později ve formuláři úkolu (**Otevřít** → záložka **Přílohy**).
+
+Když se některý soubor při založení nenahraje (typicky je příliš velký),
+úkol přesto vznikne a Shipard vypíše, které přílohy chybí — přidej je
+potom ve formuláři úkolu.
 
 **Komentář**
 

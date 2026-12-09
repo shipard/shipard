@@ -152,6 +152,13 @@ Frontend vykreslí tabulku řádků s toolbarem (Přidat / Upravit / Smazat). Su
 
 Renderuje `AttachmentPanel` napojený na `core_attachments` filtrované podle `table_id` a `recordId` (= parentId).
 
+**Nový záznam — čekající přílohy** (#199 D19). Záložka je aktivní i ve
+formuláři záznamu, který ještě neexistuje: soubory vybrané tlačítkem nebo
+přetažením drží prohlížeč (`FormEditor` → `pendingAttachments`, panel je
+plní přes `bind:pending`) a nahrají se hned po založení záznamu. Průběh
+uložení je v kap. 5 → Toolbar formuláře, dirty stav v kap. 9, panel
+v `docs/attachments.md` § 7.
+
 Formulář má vždy alespoň jeden tab. Je-li tab jen jeden, tab bar se nezobrazí.
 
 ---
@@ -562,6 +569,12 @@ zavření řeší `close_form` / `onClose`.
 
 - **Tlačítko Uložit** — viditelné pokud `!read_only`. Uloží data, ale formulář nezavře.
 - **Vlastní popisek a zavření po založení** (#199 U11) — obecné rozšíření definice, ne kód na míru jednomu modulu. `FormDefinition` má nepovinné `createLabel` (→ `create_label`) a `closeOnCreate` (→ `close_on_create`); v JSONC formuláři klíče `createLabel` (lze `createLabel:cs`) a `closeOnCreate`. U **nového** záznamu s `create_label` nese hlavní tlačítko tento text (existující záznam má dál Uložit). S `close_on_create` se po úspěšném **založení** formulář zavře (`onClose({force: true})`, bez dotazu na neuložené změny) a `onSaved` dostane druhý argument `{closeOnCreate: true}`; `FormDialog` ho předá dál jako `info.closeOnCreate` vedle `hasDocStates` a `wasNew`. `Viewer.svelte` při `wasNew && closeOnCreate` nový záznam tabulky vieweru vybere a načte jeho detail. Vrátí-li založení varování (`warnings[]`), formulář zůstane otevřený, aby je uživatel viděl. „Přidat a pokračovat“ (sub-tabulka) se u formuláře s `close_on_create` nenabízí. První uživatel: formulář úkolu (`TasksForm` — „Založit úkol“).
+- **Uložení nového záznamu s čekajícími přílohami** (#199 D19) — po úspěšném **insertu** `FormEditor.uploadPendingAttachments(id)` nahraje frontu souborů k právě založenému záznamu a teprve pak pokračuje obvyklou cestou (`onSaved` → zavření u `close_on_create` a přechodu s `close_form`, jinak nové načtení formuláře). Platí pro všechny tři cesty, kterými nový záznam vzniká: Uložit (`handleSave`), přechod stavu nového záznamu (`handleTransition`) a Přidat a pokračovat (`handleSaveAndContinue`). Pravidla:
+  - soubory jdou **postupně** existujícím `uploadAttachment()` (multipart přes `fetch`), s `id` z odpovědi uložení — prop `recordId` zůstává `null` a `currentId` se nastaví až po nahrání, takže se mezi insertem a načtením nespustí druhý `loadForm` (kap. 19);
+  - nahrávání **nikdy nevyhodí výjimku** (`utils/pendingAttachments.js` → `uploadPending()`): soubor, který se nenahrál (chyba serveru, odpověď, která není JSON — třeba 413 pro příliš velký soubor), se zapíše a pokračuje se dalším. Záznam už existuje, proto se nic nevrací — globální oznámení (`noticeStore`, úroveň `warning`) soubory vyjmenuje textem `attachments.pendingFailed` a formulář se zavře nebo načte jako při úspěchu;
+  - po nahrání aspoň jednoho souboru se zavolá `change_endpoint` záložky s novým id, fronta se vyprázdní vždy;
+  - po dobu nahrávání drží formulář stav `saving` (tlačítka i panel neaktivní);
+  - **neúspěšné uložení** (validace) frontu nechá — uživatel chybu opraví a uloží znovu.
 - **Přechodová tlačítka** — ze `transitions`. U existujících záznamů nejdříve uloží data, pak přepne stav. Pokud `close_form`, zavře formulář.
 - **ReadOnly formulář** — všechna pole disabled, tlačítko Uložit skryto, jen přechodová tlačítka.
 - **Mobilní footer (≤ 48rem)** — footer zobrazuje Uložit + **postupové** přechody (V pořádku, Opravit… — v daném stavu jich je max pár, takže se vejdou). Do kebab menu (⋮, sdílený `ui/KebabMenu`, placement `top` — otevírá se nad footerem) jdou: **destruktivní** přechody (`archive`/`trash`/`cancelled` — Archivovat, Stornovat, Smazat; bezpečnost, méně omylů palcem, v kebabu červeně), **`concept`** (Uložit jako koncept — návrat dokladu zpět na koncept, pomocná akce; v kebabu neutrálně) a přechody s příznakem **`mobileKebab`** v docStates (vedlejší akce, jejíž `stateStyle` na rozlišení nestačí — viz `docs/doc-states.md`). Kebab se nerenderuje, pokud není žádný takový přechod. Na desktopu (> 48rem) zůstávají všechny přechody jako tlačítka vedle sebe — beze změny. Strukturní přepnutí (tlačítka → kebab) řídí `layout.svelte.js` (`isMobile`), ne CSS. Kebab volá stejný `onTransition`, takže případný `confirm` u přechodu proběhne stejně jako u tlačítka.
@@ -915,6 +928,7 @@ FormEditor sleduje změny dat oproti snapshotu pořízenému při posledním na�
 - **Recalculate NEaktualizuje snapshot** — recalculate neukládá do DB, takže přepočítaná data jsou stále neuložená změna. Po triggeru je formulář dirty (server typicky přepočítá hodnoty) a uživatel musí změnu explicitně uložit. Pokud zavře bez uložení, confirm dialog ho upozorní.
 - **`null` vs `''`** — porovnání tyto dvě hodnoty považuje za rovné (server vrací `null` u nullable polí, formulář je interně reprezentuje jako `''`).
 - **Seznamy** (`multilookup`, `multiselect`) se porovnávají **podle obsahu a pořadí**, ne podle reference (`utils/multiLookup.js` `sameList()`): přepočet i každý výběr dávají nové pole, takže návrat k původnímu výběru formulář zase vyčistí; změna pořadí je změna; prázdný seznam je totéž co nevyplněno.
+- **Čekající přílohy nového záznamu se počítají** (#199 D19) — `onDirtyChange` dostává `isDirty || fronta není prázdná`, takže zavření formuláře s vybranými soubory se zeptá Zahodit / Zůstat stejně jako u neuložených polí. Samotné `isDirty` se nemění: čte ho i tichý reload po změně sub-tabulky a přechod stavu, kde jde jen o neuložená pole.
 - **Subtables** — každá instance FormDialogu (Osoba, Kontakt v Osobě) má vlastní dirty check. Otevřený subdialog Kontaktu sleduje změny svých polí nezávisle na rodičovské Osobě.
 
 ### Force close — bypass dirty kontroly
@@ -1680,7 +1694,7 @@ v Document rodiče; `FormController` o tabulkách řádků nic neví.
 | `Modal.svelte` (ui/) | Generický modal: header s titulkem a `×`, tělo, overlay, body scroll lock, zápis do zásobníku vrstev (Esc, hloubka vnoření). Volitelný `headerExtra` snippet pro badge, `headerNav` (šipky navigace před `×`), `width` a `height` props, `fixedSize` (vyjme kartu z depth-shrinku — malé dialogy), `onKeydown` (klávesy jen pro kartu, která je naposledy otevřenou vrstvou). |
 | `ConfirmDialog.svelte` (ui/) | Potvrzovací dialog nad Modal (480 px, `fixedSize`): `title`, `message`, `confirmLabel`, `variant` primary/danger, `busy`, `onConfirm` / `onCancel`; Enter = potvrdit (fokus na tlačítku), Esc = zrušit. Náhrada `window.confirm` — kap. 15.3 |
 | `FormDialog.svelte` | Orchestrátor — Modal s škálující se velikostí (clamp 1200–1700 px), poskytuje header (titulek + badge + subtitle + summary + šipky navigace), drží dirty stav, `guardDirty()` s `ConfirmDialog` Zahodit / Zůstat při zavření i Předchozí / Další. Meta načítá FormEditor uvnitř. Props `readOnly`, `notice`, `navigation`, `onSaveAndContinue`; `onSaved` info nese `hasDocStates` + `wasNew` — kap. 15.4 |
-| `FormEditor.svelte` | Hlavní shell: tab bar, obsah, toolbar (header je v Modal). Sleduje dirty stav (snapshot vs aktuální data), propaguje titulek/doc_states/dirty zpět do FormDialog přes callbacky `onFormLoaded` a `onDirtyChange`. Prop `readOnly`; `isReadOnly` / `isDisabled` zvlášť pro sub-tabulky; `handleSubtableChanged()` tichý reload rodiče; `saveRecord()` + `handleSave()` / `handleSaveAndContinue()` (`resetToNew()`, fokus prvního pole) |
+| `FormEditor.svelte` | Hlavní shell: tab bar, obsah, toolbar (header je v Modal). Sleduje dirty stav (snapshot vs aktuální data), propaguje titulek/doc_states/dirty zpět do FormDialog přes callbacky `onFormLoaded` a `onDirtyChange`. Prop `readOnly`; `isReadOnly` / `isDisabled` zvlášť pro sub-tabulky; `handleSubtableChanged()` tichý reload rodiče; `saveRecord()` + `handleSave()` / `handleSaveAndContinue()` (`resetToNew()`, fokus prvního pole); fronta příloh nového záznamu `pendingAttachments` + `uploadPendingAttachments()` po insertu (kap. 5 → Toolbar formuláře) |
 | `FormTab.svelte` | Jeden tab — vykreslí sekce / subtable / attachments podle `tab.type`; sub-tabulce předává `tabId`, `parentTable`, `readOnly`, `onSubtableChanged` |
 | `FormSection.svelte` | Karta s pozadím a volitelným titulkem; horizontální grid pro N sloupců |
 | `FormColumn.svelte` | Sloupec se sdílenou auto-šířkou labelů (`fit-content(40%) minmax(0, 1fr)`, zarovnání nahoru); v úzké sekci jedna stopa — popisky nad pole |

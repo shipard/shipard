@@ -1,6 +1,6 @@
 # Task: Úkoly — přílohy v novém záznamu a Uzavřít bez řešení v detailu (#199 D19, D20)
 
-**Stav:** naplánováno — rozhodnutí D19, D20 potvrzená 2026-12-09 (#199) po prokliku fáze 1
+**Stav:** částečně — krok 1 (přílohy v novém záznamu, D19) hotový 2026-12-09; zbývá krok 2 (dělené tlačítko a Uzavřít bez řešení v detailu, D20)
 
 **Issue:** #199 (komentář „Po prokliku fáze 1 — rozhodnutí D19, D20“)
 
@@ -209,4 +209,42 @@ Přílohy v poli komentáře / přetažení do osy; přílohy jako položka osy
 
 ## Odchylky
 
-(doplní implementace)
+### Krok 1 — přílohy v novém záznamu
+
+- **Fronta se nahrává po každém insertu, ne jen v `handleSave`** (U2).
+  Nový záznam vzniká třemi cestami — Uložit, přechod stavu nového záznamu
+  (`handleTransition`, typicky „V pořádku“ u nového dokladu nebo osoby)
+  a Přidat a pokračovat. Všechny tři volají
+  `FormEditor.uploadPendingAttachments()`; jen `handleSave` by u dokladu
+  založeného přechodem přílohy tiše zahodil.
+- **`pending_upload: false` nevzniklo** (U4). Záložku Přílohy má 20
+  formulářů (osoby, místa, došlá pošta, jednotky, druhy položek a položky,
+  bankovní výpisy, podání DPH, majetek, zakázky, doklady včetně účetních,
+  číselné řady, spisovna, úkoly, smlouvy Budov a tři formuláře hostingu).
+  Žádný přílohu při uložení nečte ani nevyžaduje; guard nahrání mají jen
+  Odeslaná pošta (nemá formulář nového záznamu) a soubory podaného tvrzení
+  DPH (jen stav Podáno). `change_endpoint` Spisovny (vytěžení textu) se po
+  nahrání fronty volá s novým id. Frontu proto nabízí všechny; formulář,
+  kterému by pozdější nahrání vadilo, panelu nepředá vazbu `bind:pending`.
+- **Sub-tabulky záložku Přílohy nemají** (U3). Všech 20 formulářů je
+  top-level, takže „Přidat a pokračovat“ s frontou dnes nenastane.
+  `handleSaveAndContinue` frontu přesto nahrává (jeden řádek) — kdyby
+  pod-záznam přílohy dostal, patří právě založenému záznamu.
+- **Náhledy v čekajícím seznamu nejsou vůbec** (U1) — seznam je řádkový
+  s ikonou podle typu souboru (`File.type`); `AttachmentGrid` čte přílohy
+  ze serveru a pro soubor v prohlížeči se nehodí.
+- **Tentýž soubor se do fronty nezařadí dvakrát** (název + velikost + čas
+  změny) — zadání to neříká, druhé přetažení téhož souboru by jinak
+  založilo dvě stejné přílohy.
+- **Nahrání u existujícího záznamu hlásí selhání** (mimo zadání). Panel
+  používá tutéž funkci `uploadPending()`: dřív `uploadAttachment()` na
+  odpovědi, která není JSON (413 pro příliš velký soubor), vyhodil výjimku,
+  tlačítko zůstalo ve stavu nahrávání a další soubory se nenahrály. Teď
+  panel neúspěšné soubory vyjmenuje (`attachments.uploadFailed`) a ostatní
+  nahraje.
+- **Testy komponent repo nemá** — logika fronty je v čistých funkcích
+  `utils/pendingAttachments.js` (`pendingAttachments.test.mjs`), chování
+  ve formuláři ověřené v prohlížeči (úkol, osoba — Uložit i založení
+  přechodem —, faktura přijatá, soubor 45 MB).
+- **Nápověda „nejdřív ulož, pak přílohy“ nikde nebyla** — upravená je jen
+  stránka Úkolů.
