@@ -7,6 +7,7 @@ namespace Shipard\Module\Imports\Core\Areas;
 use Shipard\Core\Database\ColumnDefinition;
 use Shipard\Core\Database\RecordLineage;
 use Shipard\Core\Database\TableDefinition;
+use Shipard\Core\Module\ModuleDefinition;
 use Shipard\Core\Settings\LayerCParameters;
 use Shipard\Core\Settings\LayerCParameterWriter;
 use Shipard\Module\Imports\Core\Areas\Preview\PreviewColumn;
@@ -23,7 +24,8 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
  *   a umí nést původ záznamu (D70) — podle něj Převést páruje řádky,
  * - závislá tabulka (`children`, etapa 3b) je v oblasti nejvýš jednou,
  *   existuje, má Document třídu a původ záznamu a její `foreignKey` je
- *   sloupec s referencí na tabulku oblasti,
+ *   sloupec s referencí na tabulku oblasti; její `requiresModules` (D157)
+ *   jsou id modulů — kontroly tabulky běží nad plánem se všemi moduly,
  * - `decisions` má známou hodnotu a nese ho nejvýš jedna oblast — první
  *   převáděný rok je jeden,
  * - oblast `settings` (D73) má aspoň jeden parametr, každý je klíč vrstvy C
@@ -191,6 +193,11 @@ final class ConversionPlanRules
                     $children[$child->table] = true;
                     if ($child->table === $area->table) {
                         $violations[] = "Conversion plan: area '{$area->id}' names its own table '{$child->table}' as a child";
+                    }
+                    foreach ($child->requiresModules as $module) {
+                        if (preg_match(ModuleDefinition::ID_PATTERN, $module) !== 1) {
+                            $violations[] = "Conversion plan: child table '{$child->table}' of the area '{$area->id}' requires '{$module}', which is not a module id";
+                        }
                     }
                 }
                 if ($area->decisions !== null) {

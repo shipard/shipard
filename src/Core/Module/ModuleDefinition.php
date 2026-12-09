@@ -30,6 +30,13 @@ class ModuleDefinition
     /** Výchozí pořadí provisioneru modulu (`provisioners[].order`, #174 D28). */
     public const int PROVISIONER_DEFAULT_ORDER = 500;
 
+    /**
+     * Tvar id modulu `<skupina>.<modul>`: skupina malými písmeny a číslicemi
+     * (adresář skupiny), modul začíná malým písmenem, camelCase je dovolený
+     * (`docs.invoicesOut`).
+     */
+    public const string ID_PATTERN = '/^[a-z][a-z0-9]*\.[a-z][a-zA-Z0-9]*$/';
+
     /** Cesta sekce `server.json` (`serverConfig[].key`, #172 D10): segmenty `[a-z][a-zA-Z0-9]*` oddělené tečkou. */
     public const string SERVER_CONFIG_KEY_PATTERN = '/^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)*$/';
 
@@ -152,11 +159,8 @@ class ModuleDefinition
             throw new \InvalidArgumentException('Module definition missing required field: name');
         }
 
-        // Module id format: <group>.<module>
-        //   <group>  — lowercase alphanumeric (group directory name)
-        //   <module> — alphanumeric, must start lowercase. camelCase is allowed
-        //              for multi-word module names like `docs.invoicesOut`.
-        if (!preg_match('/^[a-z][a-z0-9]*\.[a-z][a-zA-Z0-9]*$/', $data['id'])) {
+        // Module id format: <group>.<module> (ID_PATTERN).
+        if (!preg_match(self::ID_PATTERN, $data['id'])) {
             throw new \InvalidArgumentException("Invalid module id format: '{$data['id']}'");
         }
 

@@ -409,7 +409,7 @@ final class MapRefresher
                 throw new \LogicException("Map '{$definition->id}': source key '{$value->key}' is not unique");
             }
             $seen[$value->key] = true;
-            $this->checkChildren($definition, $value, $area, $childKeys);
+            $value = $this->checkChildren($definition, $value, $area, $childKeys);
             $this->checkReferences($definition, $value, $area, $allMaps);
             $this->checkArchive($definition, $value);
 
@@ -490,13 +490,17 @@ final class MapRefresher
     /**
      * Závislé záznamy hodnoty proti plánu a jedinečnost jejich klíčů
      * v tabulce přes celou mapu — z klíče se stane `source_ref` řádku.
+     * Řádky tabulky, kterou plán zdroje dat vypustil kvůli modulu, se
+     * nejdřív zahodí ({@see PlanScope::children()}, D157).
      *
      * @param array<string, array<string, string>> $childKeys tabulka → klíč
      *        řádku → klíč hodnoty, která ho nese
+     * @return SourceValue hodnota bez zahozených řádků — s ní obnova pokračuje
      * @throws \LogicException konektor porušuje kontrakt závislých záznamů
      */
-    private function checkChildren(MapDefinition $definition, SourceValue $value, ?PlanArea $area, array &$childKeys): void
+    private function checkChildren(MapDefinition $definition, SourceValue $value, ?PlanArea $area, array &$childKeys): SourceValue
     {
+        $value = PlanScope::children($value, $area);
         $violations = SourceChildrenRules::violations($value, $area, $this->targets->tables());
         if ($violations !== []) {
             throw new \LogicException("Map '{$definition->id}': " . implode('; ', $violations));
@@ -512,6 +516,7 @@ final class MapRefresher
                 $childKeys[$table][$row['key']] = $value->key;
             }
         }
+        return $value;
     }
 
     /**

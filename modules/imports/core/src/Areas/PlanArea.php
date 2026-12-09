@@ -97,6 +97,11 @@ final readonly class PlanArea
      *        podřízenými ({@see TreeOrder})
      * @param bool $sourceMode `false` = oblast má mapu, ale nemá způsob
      *        „ze zdroje“ (D137)
+     * @param list<string> $hiddenChildren závislé tabulky, které plán zdroje
+     *        dat vypustil, protože mu chybí jejich modul (D157,
+     *        {@see ConversionPlan::visibleFor()}) — konfigurace je nenese,
+     *        jejich řádky od konektoru obnova map zahodí
+     *        ({@see \Shipard\Module\Imports\Core\Connector\PlanScope})
      */
     public function __construct(
         public string $id,
@@ -120,6 +125,7 @@ final readonly class PlanArea
         public ?string $treeColumn = null,
         public bool $sourceMode = true,
         public array $requiredReferences = [],
+        public array $hiddenChildren = [],
     ) {
     }
 
@@ -133,29 +139,44 @@ final readonly class PlanArea
      */
     public function withReferences(array $references): self
     {
-        return new self(
-            id: $this->id,
-            name: $this->name,
-            table: $this->table,
-            step: $this->step,
-            optional: $this->optional,
-            requiresModules: $this->requiresModules,
-            children: $this->children,
-            decisions: $this->decisions,
-            kind: $this->kind,
-            parameters: $this->parameters,
-            standard: $this->standard,
-            ensure: $this->ensure,
-            fromSource: $this->fromSource,
-            modeParameters: $this->modeParameters,
-            preview: $this->preview,
-            references: $references,
-            format: $this->format,
-            skipWhenNotConverted: array_values(array_intersect($this->skipWhenNotConverted, $references)),
-            treeColumn: $this->treeColumn,
-            sourceMode: $this->sourceMode,
-            requiredReferences: array_values(array_intersect($this->requiredReferences, $references)),
-        );
+        return $this->with([
+            'references' => $references,
+            'skipWhenNotConverted' => array_values(array_intersect($this->skipWhenNotConverted, $references)),
+            'requiredReferences' => array_values(array_intersect($this->requiredReferences, $references)),
+        ]);
+    }
+
+    /**
+     * Táž oblast bez závislých tabulek, kterým chybí modul (D157) — plán
+     * zdroje dat je vypouští ({@see ConversionPlan::visibleFor()}). Tabulka
+     * zmizí i ze sloupců náhledu a oblast si ji pamatuje mezi `hiddenChildren`.
+     *
+     * @param list<string> $tables
+     */
+    public function withoutChildren(array $tables): self
+    {
+        if ($tables === []) {
+            return $this;
+        }
+        return $this->with([
+            'children' => array_values(array_filter(
+                $this->children,
+                static fn (PlanChild $child): bool => !in_array($child->table, $tables, true),
+            )),
+            'preview' => $this->preview?->withoutTables($tables),
+            'hiddenChildren' => array_values(array_unique([...$this->hiddenChildren, ...$tables])),
+        ]);
+    }
+
+    /**
+     * Kopie oblasti se změněnými vlastnostmi — vlastnosti jsou parametry
+     * konstruktoru, takže kopie nese i ty, které přibydou.
+     *
+     * @param array<string, mixed> $changes vlastnost → nová hodnota
+     */
+    private function with(array $changes): self
+    {
+        return new self(...array_merge(get_object_vars($this), $changes));
     }
 
     /** Oblast bez tabulky — parametry zdroje dat. */

@@ -16,13 +16,17 @@ use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaRuleException;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
+use Shipard\Module\Imports\Core\Areas\Preview\PreviewColumn;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
+use Shipard\Tests\Fixtures\Core\Config\ConfigRuntimeFactory;
 
 /**
  * **Závislé záznamy oblasti** (#185 etapa 3b, tasks/import-area-children.md
  * U3, U4): fiskální rok se zakládá i s měsíci ze zdroje, Převést znovu je
  * srovná podle původu, měsíc, který ve zdroji zmizel, a rok s neúplnými
- * měsíci jsou nálezy a oblast s nimi nejde zamknout.
+ * měsíci jsou nálezy a oblast s nimi nejde zamknout. Závislá tabulka, které
+ * ve zdroji dat chybí modul, z plánu zmizí a obnova map její řádky zahodí
+ * (#185 D157, tasks/import-accounting-rules.md U1).
  */
 class AreaChildrenTest extends ImportMapsTestCase
 {
@@ -141,6 +145,81 @@ class AreaChildrenTest extends ImportMapsTestCase
             return $e->rule;
         }
         $this->fail('Oblast fiskálních roků se neměla dát zamknout.');
+    }
+
+    /**
+     * Plán zdroje dat z konfigurace, ve které měsíce fiskálního roku
+     * vyžadují modul `$module` — `null` = oblast měsíce vůbec nezná.
+     */
+    private function planWithMonths(?string $module): ConversionPlan
+    {
+        $items = (new \ReflectionProperty(ConfigRuntime::class, 'items'))->getValue($this->config);
+        foreach ($items[ConversionPlan::CFG_ITEM]['steps'] as $s => $step) {
+            foreach ($step['areas'] as $a => $area) {
+                if ($area['id'] === self::FY) {
+                    $items[ConversionPlan::CFG_ITEM]['steps'][$s]['areas'][$a]['children'] = $module === null
+                        ? []
+                        : [['table' => self::FISCAL_MONTHS, 'foreignKey' => 'fiscal_year', 'requiresModules' => [$module]]];
+                }
+            }
+        }
+        return ConversionPlan::forDataSource(ConfigRuntimeFactory::fromItems($items), $this->dsConfig);
+    }
+
+    /** @return array<string, list<string>> klíč roku → závislé tabulky uložené u položky mapy */
+    private function storedChildren(): array
+    {
+        return array_map(
+            static fn (array $entry): array => array_keys($entry['create_children'] ?? []),
+            $this->entries(self::FY),
+        );
+    }
+
+    public function testChildTableWithoutItsModuleIsLeftOutOfThePlanAndTheRefresh(): void
+    {
+        $this->loadSnapshot('converter.sql');
+        $this->areaModes()->change(self::FY, AreaMode::Source, self::USER);
+        $this->db->updateWhere(
+            RawRegistry::SOURCES,
+            ['first_fiscal_year' => '2023', 'convert_from' => '2023-01-01'],
+            '[id] = %i',
+            (int) $this->sourceRow($this->code)['id'],
+        );
+        $hidden = $this->planWithMonths('test.notInstalled');
+
+        // Plán zdroje dat tabulku vypustil i se sloupcem náhledu nad ní; oblast zůstává.
+        $area = $hidden->area(self::FY);
+        $this->assertNotNull($area);
+        $this->assertSame([], $area->children);
+        $this->assertSame([self::FISCAL_MONTHS], $area->hiddenChildren);
+        $columns = array_map(static fn (PreviewColumn $column): string => $column->id(), $area->preview?->columns ?? []);
+        $this->assertNotContains('_count_' . self::FISCAL_MONTHS, $columns);
+        $this->assertContains('_count_' . self::FISCAL_MONTHS, array_map(
+            static fn (PreviewColumn $column): string => $column->id(),
+            $this->plan()->area(self::FY)?->preview?->columns ?? [],
+        ));
+
+        // Konektor měsíce dodává dál — obnova je zahodí bez chyby.
+        $this->refresher(null, $hidden)->refresh($this->code);
+        $this->assertSame(['2022' => [], '2023' => [], '2024' => []], $this->storedChildren());
+
+        // Plán s modulem je uloží, další obnova bez modulu je zase zahodí.
+        $this->refresher(null, $this->plan())->refresh($this->code);
+        $this->assertSame([self::FISCAL_MONTHS], $this->storedChildren()['2023']);
+        $this->refresher(null, $hidden)->refresh($this->code);
+        $this->assertSame([], $this->storedChildren()['2023']);
+
+        // Převést zakládá roky bez měsíců.
+        $converter = new AreaConverter($this->db, $this->documents, $this->config, $this->dsConfig, $this->tables, $hidden, $this->connectors());
+        $this->assertSame(['create' => 2], self::counts($converter->convert($this->source(), self::FY, dryRun: true)));
+
+        // Tabulka, kterou oblast nezná ani s moduly, je dál chyba konektoru.
+        try {
+            $this->refresher(null, $this->planWithMonths(null))->refresh($this->code);
+            $this->fail('Měsíce mimo závislé tabulky oblasti měly být chyba konektoru.');
+        } catch (\LogicException $e) {
+            $this->assertStringContainsString("table '" . self::FISCAL_MONTHS . "' is not a child of the area 'fiscalYears'", $e->getMessage());
+        }
     }
 
     public function testConvertCreatesTheYearsWithTheirMonths(): void

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Connector;
 
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\PlanArea;
 
 /**
  * Co z konektoru patří do plánu **zdroje dat** (#185 D125) — jediné místo
@@ -12,6 +13,11 @@ use Shipard\Module\Imports\Core\Areas\ConversionPlan;
  * návrh způsobu pro oblast, kterou plán zdroje dat nemá (krok přidává
  * vypnutý modul), nejsou chyba konektoru. Obnova je přeskočí a řekne to
  * v souhrnu; uložené položky dříve obnovené mapy se nemění.
+ *
+ * Totéž platí pro závislé řádky (D157): tabulku, kterou plán se všemi
+ * moduly u oblasti má, ale plán zdroje dat ji vypustil, protože jí chybí
+ * modul ({@see PlanArea::$hiddenChildren}), obnova zahodí. Tabulka, kterou
+ * oblast nezná ani tak, zůstává porušením {@see SourceChildrenRules}.
  *
  * Překlep v id oblasti tak chybou není — hlídají ho testy konektoru proti
  * plánu se zapnutými moduly a řádek souhrnu obnovy.
@@ -22,6 +28,33 @@ final class PlanScope
     public static function has(ConversionPlan $plan, string $areaId): bool
     {
         return $plan->area($areaId) !== null;
+    }
+
+    /**
+     * Hodnota bez závislých řádků tabulek, které plán zdroje dat u oblasti
+     * vypustil kvůli modulu — ty se neukládají ani nekontrolují.
+     *
+     * @param PlanArea|null $area oblast mapy v plánu zdroje dat
+     */
+    public static function children(SourceValue $value, ?PlanArea $area): SourceValue
+    {
+        if ($value->createChildren === null || $area === null || $area->hiddenChildren === []) {
+            return $value;
+        }
+        $children = array_diff_key($value->createChildren, array_flip($area->hiddenChildren));
+        if (count($children) === count($value->createChildren)) {
+            return $value;
+        }
+        return new SourceValue(
+            key: $value->key,
+            label: $value->label,
+            stats: $value->stats,
+            sameCodeCandidate: $value->sameCodeCandidate,
+            createValues: $value->createValues,
+            createChildren: $children,
+            createBlocked: $value->createBlocked,
+            createArchived: $value->createArchived,
+        );
     }
 
     /**

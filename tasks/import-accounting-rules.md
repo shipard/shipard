@@ -1,6 +1,6 @@
 # Task: Převod — oblast Druhy dokladů a pravidla účtování jako závislé záznamy druhů (#185 D156–D161, #197 etapa 3)
 
-**Stav:** naplánováno — #185 D156–D161 (#197 D11, etapa 3)
+**Stav:** částečně — #185 D156–D161 (#197 D11, etapa 3); krok 1 (U1, závislá tabulka s moduly) hotový 2026-12-09, zbývají kroky 2–4
 
 **Issue:** #185 (D67, D79, D86, D91, D102–D104, D113–D115, D125, D142, D156–D161; komentář „Účetní skupiny a druhy dokladů — rozhodnutí D156–D161“), #197 (D1–D11, U9–U16 — pravidla účtování, druh dokladu)
 
@@ -250,8 +250,10 @@ přibude oblast `docKinds` → převést ji jde bez odemykání ostatních.
 
 ## Hotovo když
 
-- [ ] `children[].requiresModules` — plán, `visibleFor()`, náhled,
-      obnova map zahazuje řádky vypuštěné tabulky (U1)
+- [x] `children[].requiresModules` — plán, `visibleFor()`, náhled,
+      obnova map zahazuje řádky vypuštěné tabulky (U1) — vypuštěné tabulky
+      nese oblast plánu zdroje dat v `PlanArea::$hiddenChildren`, obnova map
+      proto druhý plán „se všemi moduly“ nepotřebuje
 - [ ] `itemKinds` a `docKinds` mají pravidla účtování jako závislou
       tabulku s modulem `economy.accounting` a odkaz na `accounts` (U2)
 - [ ] oblast `docKinds` v Přípravě dokladů před řadami, volitelná,

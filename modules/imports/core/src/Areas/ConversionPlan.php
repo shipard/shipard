@@ -295,7 +295,9 @@ final readonly class ConversionPlan
      * Plán bez oblastí, kterým chybí modul, a bez kroků, kterým žádná
      * oblast nezbyla (D66). Krok, který zmizel, už nikoho neblokuje —
      * z `requires` ostatních kroků se vypustí; stejně tak oblast, která
-     * zmizela, z `references` ostatních oblastí (D104).
+     * zmizela, z `references` ostatních oblastí (D104). Závislá tabulka,
+     * které chybí modul, z oblasti zmizí i se sloupci náhledu nad ní a oblast
+     * zůstává (D157, {@see PlanArea::withoutChildren()}).
      *
      * @param list<string>|null $activeModules aktivní moduly zdroje dat;
      *        `null` = nelze určit, plán zůstává celý
@@ -308,10 +310,19 @@ final readonly class ConversionPlan
         $kept = [];
         $keptAreas = [];
         foreach ($this->steps as $step) {
-            $areas = array_values(array_filter(
-                $step->areas,
-                static fn (PlanArea $area): bool => array_diff($area->requiresModules, $activeModules) === [],
-            ));
+            $areas = [];
+            foreach ($step->areas as $area) {
+                if (array_diff($area->requiresModules, $activeModules) !== []) {
+                    continue;
+                }
+                $hidden = [];
+                foreach ($area->children as $child) {
+                    if (array_diff($child->requiresModules, $activeModules) !== []) {
+                        $hidden[] = $child->table;
+                    }
+                }
+                $areas[] = $area->withoutChildren($hidden);
+            }
             if ($areas !== []) {
                 $kept[$step->id] = new PlanStep($step->id, $step->name, $step->order, $step->requires, $areas, $step->module);
                 foreach ($areas as $area) {
@@ -358,7 +369,8 @@ final readonly class ConversionPlan
 
     /**
      * @return list<PlanChild>
-     * @throws \InvalidArgumentException závislá tabulka nemá název nebo sloupec odkazu
+     * @throws \InvalidArgumentException závislá tabulka nemá název nebo sloupec
+     *         odkazu, nebo její `requiresModules` není seznam textů
      */
     private static function children(mixed $value, string $areaId): array
     {
@@ -372,7 +384,11 @@ final readonly class ConversionPlan
             if (!is_string($table) || $table === '' || !is_string($foreignKey) || $foreignKey === '') {
                 throw new \InvalidArgumentException("Conversion plan: a child of the area '{$areaId}' needs a table and a foreignKey");
             }
-            $children[] = new PlanChild($table, $foreignKey);
+            $modules = $child['requiresModules'] ?? [];
+            if (!is_array($modules) || !array_is_list($modules) || array_filter($modules, static fn (mixed $module): bool => !is_string($module)) !== []) {
+                throw new \InvalidArgumentException("Conversion plan: requiresModules of the child table '{$table}' of the area '{$areaId}' must be a list of module ids");
+            }
+            $children[] = new PlanChild($table, $foreignKey, $modules);
         }
         return $children;
     }

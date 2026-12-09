@@ -137,6 +137,8 @@ class ConversionPlanTest extends TestCase
             [['steps' => ['setup']], 'a step must be an object'],
             [['steps' => [self::step('setup', [], [self::area('years', extra: ['children' => 'months'])])]], "children of the area 'years' must be a list"],
             [['steps' => [self::step('setup', [], [self::area('years', extra: ['children' => [['table' => 'months']]])])]], "a child of the area 'years' needs a table and a foreignKey"],
+            [['steps' => [self::step('setup', [], [self::area('years', extra: ['children' => [['table' => 'months', 'foreignKey' => 'year', 'requiresModules' => 'economy.accounting']]])])]], "requiresModules of the child table 'months' of the area 'years' must be a list of module ids"],
+            [['steps' => [self::step('setup', [], [self::area('years', extra: ['children' => [['table' => 'months', 'foreignKey' => 'year', 'requiresModules' => [1]]]])])]], "requiresModules of the child table 'months' of the area 'years' must be a list of module ids"],
             [['steps' => [self::step('setup', [], [self::area('years', extra: ['decisions' => true])])]], "decisions of the area 'years' must be a non-empty string"],
             [['steps' => [self::step('setup', [], [self::area('years', extra: ['kind' => 'view'])])]], "area 'years' has an unknown kind"],
             [['steps' => [self::step('setup', [], [self::area('years', extra: ['kind' => 1])])]], "area 'years' has an unknown kind"],
@@ -634,6 +636,59 @@ class ConversionPlanTest extends TestCase
             ["Conversion plan: child table 'economy_codebooks_fiscal_months' of area 'fiscalYears' has no Document class"],
             ConversionPlanRules::violations($single, $tables, ['economy_codebooks_fiscal_years']),
         );
+    }
+
+    public function testChildTableWithoutItsModuleIsHiddenWithItsPreviewColumns(): void
+    {
+        $plan = ConversionPlan::fromArray(['steps' => [self::step('setup', [], [
+            self::area('fiscalYears', 'economy_codebooks_fiscal_years', [
+                'children' => [
+                    ['table' => 'economy_codebooks_fiscal_months', 'foreignKey' => 'fiscal_year', 'requiresModules' => ['economy.accounting']],
+                ],
+                'preview' => ['kind' => 'table', 'columns' => [
+                    ['column' => 'name'],
+                    ['count' => 'economy_codebooks_fiscal_months', 'foreignKey' => 'fiscal_year', 'label' => 'Months'],
+                    ['list' => 'economy_codebooks_fiscal_months', 'foreignKey' => 'fiscal_year', 'column' => 'date_begin', 'label' => 'Starts'],
+                ]],
+                'requiresModules' => ['economy.codebooks'],
+            ]),
+        ])]]);
+
+        $read = $plan->area('fiscalYears');
+        $this->assertSame(['economy.accounting'], $read?->children[0]->requiresModules);
+        $this->assertSame([], $read?->hiddenChildren);
+        $this->assertSame([], ConversionPlanRules::structure($plan));
+        $this->assertSame([], ConversionPlanRules::violations($plan, self::tables()));
+
+        // S modulem zůstává tabulka i sloupce náhledu.
+        $full = $plan->visibleFor(['economy.codebooks', 'economy.accounting'])->area('fiscalYears');
+        $this->assertNotNull($full?->child('economy_codebooks_fiscal_months'));
+        $this->assertCount(3, $full?->preview?->columns ?? []);
+        $this->assertSame([], $full?->hiddenChildren);
+
+        // Bez modulu tabulka zmizí i se sloupci náhledu nad ní; oblast zůstává.
+        $visible = $plan->visibleFor(['economy.codebooks']);
+        $area = $visible->area('fiscalYears');
+        $this->assertNotNull($area);
+        $this->assertSame([], $area->children);
+        $this->assertSame(['economy_codebooks_fiscal_months'], $area->hiddenChildren);
+        $this->assertSame(['name'], array_map(static fn (PreviewColumn $c): string => $c->id(), $area->preview?->columns ?? []));
+        $this->assertSame(['economy.codebooks'], $area->requiresModules);
+        $this->assertSame([], ConversionPlanRules::structure($visible));
+    }
+
+    public function testModulesOfAChildTableAreModuleIds(): void
+    {
+        $plan = ConversionPlan::fromArray(['steps' => [self::step('setup', [], [
+            self::area('fiscalYears', 'economy_codebooks_fiscal_years', ['children' => [
+                ['table' => 'economy_codebooks_fiscal_months', 'foreignKey' => 'fiscal_year', 'requiresModules' => ['economy.accounting', 'accounting', 'Economy.x']],
+            ]]),
+        ])]]);
+
+        $this->assertSame([
+            "Conversion plan: child table 'economy_codebooks_fiscal_months' of the area 'fiscalYears' requires 'accounting', which is not a module id",
+            "Conversion plan: child table 'economy_codebooks_fiscal_months' of the area 'fiscalYears' requires 'Economy.x', which is not a module id",
+        ], ConversionPlanRules::structure($plan));
     }
 
     // ── Oblast se stromem (#185 D123) ───────────────────────────────────────

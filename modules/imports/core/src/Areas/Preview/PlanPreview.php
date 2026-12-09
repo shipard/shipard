@@ -25,6 +25,21 @@ final readonly class PlanPreview
     }
 
     /**
+     * Týž náhled bez sloupců nad vyjmenovanými tabulkami (`count`, `list`)
+     * — závislá tabulka, kterou plán zdroje dat vypustil (D157).
+     *
+     * @param list<string> $tables
+     */
+    public function withoutTables(array $tables): self
+    {
+        $columns = array_values(array_filter(
+            $this->columns,
+            static fn (PreviewColumn $column): bool => $column->table === null || !in_array($column->table, $tables, true),
+        ));
+        return count($columns) === count($this->columns) ? $this : new self($this->kind, $columns, $this->viewer);
+    }
+
+    /**
      * @return self|null `null` = oblast náhled nedeklaruje
      * @throws \InvalidArgumentException `preview` není objekt s druhem
      */

@@ -12,6 +12,8 @@ use Shipard\Module\Imports\Core\Connector\ImportConnector;
 use Shipard\Module\Imports\Core\Connector\ImportPeriod;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
 use Shipard\Module\Imports\Core\Connector\PlanScope;
+use Shipard\Module\Imports\Core\Connector\SourceStats;
+use Shipard\Module\Imports\Core\Connector\SourceValue;
 use Shipard\Module\Imports\Core\Maps\RefreshResult;
 use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
 use Shipard\Tests\Fixtures\Core\Config\ConfigRuntimeFactory;
@@ -19,6 +21,8 @@ use Shipard\Tests\Fixtures\Core\Config\ConfigRuntimeFactory;
 /**
  * Co z konektoru patří do plánu zdroje dat (#185 D125): mapa a návrh
  * způsobu pro oblast, kterou plán nemá, se přeskočí a souhrn obnovy to řekne.
+ * Závislé řádky tabulky, kterou plán zdroje dat vypustil kvůli modulu, se
+ * zahodí (D157).
  */
 class PlanScopeTest extends TestCase
 {
@@ -108,5 +112,47 @@ class PlanScopeTest extends TestCase
         );
         $this->assertSame([], (new RefreshResult('testSystem-a', 3, null, '2026-11-29', [], 0.1))->skippedLines(null));
         $this->assertSame([], (new RefreshResult('testSystem-a', 3, null, '2026-11-29', [], 0.1))->toArray()['skipped']);
+    }
+
+    public function testChildRowsOfATableHiddenForAMissingModuleAreDropped(): void
+    {
+        $plan = ConversionPlan::fromArray(['steps' => [[
+            'id' => 'items',
+            'name' => 'Items',
+            'areas' => [[
+                'id' => 'itemKinds',
+                'name' => 'Item kinds',
+                'table' => 'economy_items_kinds',
+                'children' => [
+                    ['table' => 'economy_accounting_rules', 'foreignKey' => 'item_kind', 'requiresModules' => ['economy.accounting']],
+                    ['table' => 'economy_items_kind_notes', 'foreignKey' => 'item_kind'],
+                ],
+            ]],
+        ]]]);
+        $value = new SourceValue(
+            key: 'K1',
+            label: 'Kind',
+            stats: new SourceStats(),
+            createValues: ['code' => 'K1'],
+            createChildren: [
+                'economy_accounting_rules' => [['key' => 'K1-602', 'values' => ['synthetic' => '602']]],
+                'economy_items_kind_notes' => [['key' => 'K1-n', 'values' => ['note' => 'x']]],
+            ],
+            createArchived: true,
+        );
+
+        // Plán se všemi moduly řádky nechává.
+        $this->assertSame($value, PlanScope::children($value, $plan->visibleFor(['economy.accounting'])->area('itemKinds')));
+        $this->assertSame($value, PlanScope::children($value, $plan->area('itemKinds')));
+        $this->assertSame($value, PlanScope::children($value, null));
+
+        // Bez modulu zmizí jen řádky vypuštěné tabulky, zbytek hodnoty zůstává.
+        $kept = PlanScope::children($value, $plan->visibleFor([])->area('itemKinds'));
+        $this->assertSame(['economy_items_kind_notes'], array_keys($kept->createChildren ?? []));
+        $this->assertSame(['K1', 'Kind', ['code' => 'K1'], true], [$kept->key, $kept->label, $kept->createValues, $kept->createArchived]);
+
+        // Hodnota bez řádků vypuštěné tabulky se nemění.
+        $plain = new SourceValue('K2', 'Kind 2', new SourceStats(), createValues: ['code' => 'K2']);
+        $this->assertSame($plain, PlanScope::children($plain, $plan->visibleFor([])->area('itemKinds')));
     }
 }
