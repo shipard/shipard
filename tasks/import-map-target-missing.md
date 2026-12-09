@@ -1,6 +1,6 @@
 # Task: Převod — schválené „zmapovat“ na cíl, který v datech není (#195 D151–D155)
 
-**Stav:** hotovo — implementace 2026-12-08 (rozhodnutí D151–D155 potvrzená 2026-12-08, #195)
+**Stav:** hotovo — implementace 2026-12-08 (rozhodnutí D151–D155 potvrzená 2026-12-08, #195); ověřeno na dev serveru 2026-12-09 (kap. Výsledek ověření)
 
 **Issue:** #195 (D151–D155), #185 (D34, D67, D68, D72, D84, D86, D91, D102, D103), #196 (předpoklad — hotovo)
 
@@ -324,3 +324,35 @@ Commit a push dělá člověk.
   `LockedToConvert` jen s nálezem. Zkontroluj karty kroků a „Další krok“,
   ať pro ni nenabízejí Převést (rada `TargetMissing` má přednost).
 - Testy nikdy nad sdíleným zdrojem dat s reálnými daty.
+
+## Výsledek ověření (2026-12-09)
+
+Ověřeno na dev serveru na zdroji dat v režimu převodu (reálná kopie,
+převod ze starého Shipardu — tentýž zdroj, na kterém vznikl #195):
+ruční proklikání správcem a kontrola dat čtením. Cíle „stejného kódu“
+vznikly ručně založenými účty v rozvrhu (po Začít od začátku byl cíl
+prázdný).
+
+- **Příprava:** dva ručně založené účty → Obnovit mapy dala oběma
+  položkám mapy Účty návrh „stejný kód“; po schválení a Převést byla
+  oblast Připraveno.
+- **Odemčená oblast (D151–D154):** po přečíslování jednoho ručního účtu
+  je oblast K rozhodnutí, rada i Další krok říkají „1 položka míří na
+  cíl, který neexistuje“, Hotovo se nenabízí, náhled oblasti má skupinu
+  Cíl neexistuje; akce rady otevře položky s filtrem Cíl neexistuje
+  (jen ta položka, cíl červeně, stav i odznak v detailu). Obnovit mapy
+  ji vrátila na návrh „založit“ (souhrn obnovy to řekl), druhá schválená
+  položka s existujícím cílem zůstala schválená; po schválení a Převést
+  zase Připraveno.
+- **Scénář #195 přes přestavbu (zamčená oblast):** oblast Hotovo →
+  Přestavět z rozhodnutí smazala druhý ruční účet. Výsledek úlohy hlásí
+  u oblasti Účty 1 nález (varování „the conversion has findings“),
+  oblast je Zamčeno — k převedení s radou odemknout, položka zůstala
+  schválená (fáze `maps` přestavby nic nevracela). Po Odemknout
+  a Obnovit mapy se vrátila na „založit“; Převést a Hotovo prošly.
+- **Data po ověření:** obě položky schválené „založit“, jejich účty
+  s původem z převodu, žádné schválené „zmapovat“ na chybějící cíl,
+  oblast Účty převedená a zamčená bez nálezů.
+
+Nález z ověření mimo rozsah tasku: Obnovit mapy běží synchronně bez
+viditelného průběhu a souhrn po zmizení toastu nikde nezůstane → #198.
