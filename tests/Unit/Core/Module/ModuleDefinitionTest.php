@@ -898,7 +898,9 @@ class ModuleDefinitionTest extends TestCase
                 ['id' => 'currency', 'ruleColumn' => 'currency', 'source' => 'head.doc_currency', 'priority' => 10,
                  'cfgItem' => 'world.base.currencies', 'labelField' => 'alpha3', 'name' => 'Currency'],
                 ['id' => 'partner', 'ruleColumn' => 'partner', 'source' => 'line.partner', 'priority' => 30,
-                 'table' => 'base_persons_persons', 'name' => 'Person'],
+                 'table' => 'base_persons_persons', 'lookup' => true, 'name' => 'Person'],
+                ['id' => 'docKind', 'ruleColumn' => 'doc_kind', 'source' => 'head.doc_kind', 'priority' => 40,
+                 'table' => 'docs_core_kinds', 'lookup' => false, 'name' => 'Document kind'],
             ],
         ]);
 
@@ -908,7 +910,9 @@ class ModuleDefinitionTest extends TestCase
             ['id' => 'currency', 'ruleColumn' => 'currency', 'source' => 'head.doc_currency', 'priority' => 10,
              'cfgItem' => 'world.base.currencies', 'labelField' => 'alpha3', 'name' => 'Currency'],
             ['id' => 'partner', 'ruleColumn' => 'partner', 'source' => 'line.partner', 'priority' => 30,
-             'table' => 'base_persons_persons', 'name' => 'Person'],
+             'table' => 'base_persons_persons', 'lookup' => true, 'name' => 'Person'],
+            ['id' => 'docKind', 'ruleColumn' => 'doc_kind', 'source' => 'head.doc_kind', 'priority' => 40,
+             'table' => 'docs_core_kinds', 'name' => 'Document kind'],
         ], $def->accountingRuleConditions);
         $this->assertSame([], ModuleDefinition::fromArray(['id' => 'base.persons', 'name' => 'Persons'])->accountingRuleConditions);
     }
@@ -930,6 +934,8 @@ class ModuleDefinitionTest extends TestCase
             [[['cfgItem' => 'docs.core.kinds'] + $valid], "exactly one of 'table' and 'cfgItem'"],
             [[array_diff_key($valid, ['table' => 1])], "exactly one of 'table' and 'cfgItem'"],
             [[['labelField' => 'code'] + $valid], 'labelField must be a field name and needs \'cfgItem\''],
+            [[['lookup' => 'yes'] + $valid], "lookup must be a boolean and needs 'table'"],
+            [[['cfgItem' => 'world.base.currencies', 'lookup' => true] + array_diff_key($valid, ['table' => 1])], "lookup must be a boolean and needs 'table'"],
             [[array_diff_key($valid, ['name' => 1])], "requires 'name'"],
             [[$valid, $valid], "duplicate id 'docKind'"],
         ] as [$conditions, $message]) {

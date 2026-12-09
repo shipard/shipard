@@ -4,15 +4,26 @@ declare(strict_types=1);
 
 namespace Shipard\Tests\Integration\Accounting;
 
+use Shipard\Api\AuthContext;
+use Shipard\Api\Controller\FormController;
+use Shipard\Api\Controller\ViewerController;
+use Shipard\Api\DocumentLoader;
+use Shipard\Api\FormLoader;
+use Shipard\Api\LookupLoader;
+use Shipard\Api\Request;
+use Shipard\Api\ViewerLoader;
 use Shipard\Core\Config\ConfigRuntime;
+use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Module\Economy\Accounting\AccountDocument;
 use Shipard\Module\Economy\Accounting\AccountingEngine;
 use Shipard\Tests\Integration\IntegrationTestCase;
 
 /**
- * Pravidla účtování nad reálným zdrojem dat (#197 D5, D6, U12–U15):
+ * Pravidla účtování nad reálným zdrojem dat (#197 D5, D6, U12–U16):
  * pravidlo podle druhu položky (zdroj `item.`), pravidlo hlavičky podle
- * osoby, neplatný účet pravidla a sloupec `account_rule` v deníku.
+ * osoby, neplatný účet pravidla a sloupec `account_rule` v deníku;
+ * formulář a seznam v Nastavení, detail pravidla, Zaúčtování a detail
+ * řádku deníku s větou pravidla.
  * Doklad, pravidla a dočasný účet se vkládají SQL a v úklidu mažou.
  */
 class AccountingRulesEngineTest extends IntegrationTestCase
@@ -200,5 +211,88 @@ class AccountingRulesEngineTest extends IntegrationTestCase
         $this->assertSame(1, (int) $error['is_error']);
         $this->assertNull($error['account']);
         $this->assertSame($rule, (int) $error['account_rule']);
+    }
+
+    // ── Nastavení a Zaúčtování (U15, U16) ───────────────────────────────────
+
+    /** @return array{0: int, 1: array<string, mixed>} status a `data` / `error` odpovědi */
+    private function saveRule(array $body): array
+    {
+        $resolver = new ModulePathResolver([dirname(__DIR__, 3) . '/modules']);
+        $request = Request::fromArray('POST', '/_ui/form/economy_accounting_rules/save', [],
+            (string) json_encode($body), ['Content-Type' => 'application/json']);
+        $response = (new FormController())->save(
+            'economy_accounting_rules', null, $request, $this->tables, $this->db, ConfigRuntime::load($this->realDsPath, 'cs'),
+            FormLoader::load($this->dsConfig, $resolver), $resolver, LookupLoader::load($this->dsConfig, $resolver), 'cs',
+            DocumentLoader::load($this->dsConfig, $resolver), $this->dsConfig, new AuthContext(true, 1, 'session', null, true),
+        );
+        $payload = $response->getPayload();
+        if (isset($payload['data']['id'])) {
+            $this->createdRules[] = (int) $payload['data']['id'];
+        }
+        return [$response->getStatus(), $payload];
+    }
+
+    public function testSettingsFormViewerAndAccountingTab(): void
+    {
+        $item = $this->requireRow('SELECT i.id, i.item_kind, k.name AS kind_name FROM economy_items i JOIN economy_items_kinds k ON k.id = i.item_kind WHERE i.docState <> 90 ORDER BY i.id');
+        $partner = (int) $this->requireRow('SELECT id FROM base_persons_persons WHERE docState <> 90 ORDER BY id')['id'];
+        $temp = $this->tempAccount();
+        $resolver = new ModulePathResolver([dirname(__DIR__, 3) . '/modules']);
+        $config = ConfigRuntime::load($this->realDsPath, 'cs');
+        $admin = new AuthContext(true, 1, 'session', null, true);
+
+        // Nový záznam z odkazu: výchozí syntetika, věta ve formuláři.
+        $meta = (new FormController())->meta(
+            'economy_accounting_rules', null, $this->tables, $this->db, FormLoader::load($this->dsConfig, $resolver), $config,
+            LookupLoader::load($this->dsConfig, $resolver), $resolver, 'cs', ['synthetic' => '602'], $admin,
+        )->getPayload();
+        $this->assertSame('602', $meta['data']['data']['synthetic'] ?? $meta['data']['synthetic'] ?? null, json_encode($meta, JSON_UNESCAPED_UNICODE));
+        $this->assertStringContainsString('Výchozí účet pro 602', (string) json_encode($meta, JSON_UNESCAPED_UNICODE));
+
+        // Uložení formulářem; duplicita a cíl jiného druhu účtu odmítnuté.
+        $rule = ['synthetic' => '602', 'account' => $temp, 'item_kind' => (int) $item['item_kind'], 'valid_from' => '2026-01-01'];
+        [$status, $saved] = $this->saveRule($rule);
+        $this->assertContains($status, [200, 201], (string) json_encode($saved, JSON_UNESCAPED_UNICODE));
+        $ruleId = (int) $saved['data']['id'];
+        [$status, $duplicate] = $this->saveRule($rule + ['note' => 'znovu']);
+        $this->assertSame(422, $status);
+        $this->assertStringContainsString('duplicate_rule', (string) json_encode($duplicate));
+        [$status, $kind] = $this->saveRule(['synthetic' => '311', 'account' => $temp]);
+        $this->assertSame(422, $status);
+        $this->assertStringContainsString('account_kind_mismatch', (string) json_encode($kind));
+
+        // Seznam: věta pravidla ve spodním tabu Náklady a výnosy, ne v Pohledávkách.
+        $registry = ViewerLoader::load($this->dsConfig, $resolver, 'cs');
+        $registry->setTables($this->tables);
+        $viewer = new ViewerController();
+        $rows = fn (string $tab): array => $viewer->rows('economy.accounting.rules',
+            Request::fromArray('GET', '/_ui/viewer/economy.accounting.rules/rows', ['filter' => ['bottomTab' => $tab]], '', []),
+            $admin, $registry, $this->tables, $this->db, $config, 'cs')->getPayload()['data']['rows'];
+        $listed = array_values(array_filter($rows('result'), static fn (array $r): bool => $r['id'] === $ruleId));
+        $this->assertCount(1, $listed);
+        $sentence = 'Místo 602 → ' . self::TEMP_ACCOUNT . ' IT pravidla účtování, když druh položky = ' . $item['kind_name']
+            . ' (platí od 01.01.2026)';
+        $this->assertSame($sentence, $listed[0]['t1']);
+        $this->assertSame([], array_filter($rows('balance'), static fn (array $r): bool => $r['id'] === $ruleId));
+
+        // Zaúčtování dokladu a detail řádku deníku nesou větu pravidla.
+        $headId = $this->insertInvoice((int) $item['id'], $partner);
+        $this->engine()->accountDocument($headId);
+        $documents = DocumentLoader::load($this->dsConfig, $resolver);
+        $docDetail = (string) json_encode($viewer->detail('docs.core.heads', $headId, $admin, $registry, $this->tables, $this->db, $config, 'cs', $documents, $this->dsConfig)->getPayload(), JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('Pravidlo účtování', $docDetail);
+        $this->assertStringContainsString($sentence, $docDetail);
+
+        $line = self::lineOf($this->journal($headId), self::TEMP_ACCOUNT);
+        $lineDetail = (string) json_encode($viewer->detail('economy.accounting.journal', (int) $line['id'], $admin, $registry, $this->tables, $this->db, $config, 'cs', $documents, $this->dsConfig)->getPayload(), JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString($sentence, $lineDetail);
+
+        // Detail pravidla: podmínky a použití v deníku.
+        $ruleDetail = $viewer->detail('economy.accounting.rules', $ruleId, $admin, $registry, $this->tables, $this->db, $config, 'cs', $documents, $this->dsConfig)->getPayload()['data']['detail'];
+        $this->assertSame($sentence, $ruleDetail['header']['title'] ?? $ruleDetail['title'] ?? null, (string) json_encode($ruleDetail, JSON_UNESCAPED_UNICODE));
+        $groups = array_column($ruleDetail['tabs'][0]['content']['groups'], 'items', 'title');
+        $this->assertSame([['label' => 'Druh položky', 'value' => $item['kind_name']]], $groups['Podmínky']);
+        $this->assertSame([['label' => 'Řádky deníku', 'value' => '1'], ['label' => 'Doklady', 'value' => '1']], $groups['Použití']);
     }
 }

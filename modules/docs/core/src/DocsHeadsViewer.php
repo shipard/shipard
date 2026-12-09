@@ -7,6 +7,7 @@ namespace Shipard\Module\Docs\Core;
 use Shipard\Core\Accounting\AccountingStatusContent;
 use Shipard\Core\Accounting\JournalDimensionLabels;
 use Shipard\Core\Accounting\JournalDimensionSet;
+use Shipard\Core\Accounting\RuleDescription;
 use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Document\DocStateConfig;
 use Shipard\Core\Mail\IncomingMessageCode;
@@ -441,7 +442,7 @@ class DocsHeadsViewer extends TableViewer
         }
         $journalRows = $this->db->fetchAll(
             'SELECT `account_number`, `text`, `money_dr`, `money_cr`,'
-            . ' `money_dr_cur`, `money_cr_cur`, `is_error`' . $dimensionColumns
+            . ' `money_dr_cur`, `money_cr_cur`, `is_error`, `account_rule`' . $dimensionColumns
             . ' FROM `economy_accounting_journal`'
             . ' WHERE `doc_head` = %i'
             . ' ORDER BY `id` ASC',
@@ -495,6 +496,18 @@ class DocsHeadsViewer extends TableViewer
         foreach ($dimensionLabels as $dimensionId => $info) {
             $columns[] = ['id' => 'dim_' . $dimensionId, 'label' => $info['name']];
         }
+        // Pravidlo účtování, které určilo účet (#197 U15) — sloupec jen když
+        // ho některý řádek nese; věta z RuleDescription (jádro).
+        $ruleSentences = RuleDescription::fromConfig($this->config, $this->language ?? 'en')->describeIds(
+            array_column($journalRows, 'account_rule'),
+            $this->db->getDibiConnection(),
+        );
+        if ($ruleSentences !== []) {
+            $columns[] = [
+                'id'    => 'rule',
+                'label' => $this->columnLabel('account_rule', 'Accounting rule', 'economy_accounting_journal'),
+            ];
+        }
         $columns[] = ['id' => 'md',  'label' => $mdLabel,  'align' => 'right'];
         $columns[] = ['id' => 'dal', 'label' => $dalLabel, 'align' => 'right'];
         if ($foreign) {
@@ -513,6 +526,9 @@ class DocsHeadsViewer extends TableViewer
             ];
             foreach ($dimensionLabels as $dimensionId => $info) {
                 $row['dim_' . $dimensionId] = $info['labels'][(int) ($jr[$info['column']] ?? 0)] ?? '';
+            }
+            if ($ruleSentences !== []) {
+                $row['rule'] = $ruleSentences[(int) ($jr['account_rule'] ?? 0)] ?? '';
             }
             if ($foreign) {
                 $row['md_cur']  = $this->formatNonZeroMoney($jr['money_dr_cur'] ?? null);

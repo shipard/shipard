@@ -1527,6 +1527,18 @@ class ModuleDefinition
                 }
                 $entry['labelField'] = $labelField;
             }
+            // Hodnota podmínky ve formuláři pravidla lookupem (velká tabulka
+            // s registrovaným lookupem — položka, osoba); jinak select.
+            if (array_key_exists('lookup', $condition)) {
+                if ($table === null || !is_bool($condition['lookup'])) {
+                    throw new \InvalidArgumentException(
+                        "{$where}[{$idx}].lookup must be a boolean and needs 'table'",
+                    );
+                }
+                if ($condition['lookup']) {
+                    $entry['lookup'] = true;
+                }
+            }
             // Název vč. jazykových variant — lokalizuje až kompilace.
             foreach ($condition as $field => $value) {
                 if (($field === 'name' || str_starts_with((string) $field, 'name:')) && is_string($value)) {

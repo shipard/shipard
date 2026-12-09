@@ -29,6 +29,8 @@ final class RuleDescription
 {
     public const string TEXTS_ITEM = 'economy.accounting.viewerDetailLabels';
 
+    public const string RULES_TABLE = 'economy_accounting_rules';
+
     public const string ACCOUNTS_TABLE = 'economy_accounting_accounts';
 
     /**
@@ -79,6 +81,26 @@ final class RuleDescription
             $out[(int) ($rule['id'] ?? 0)] = $this->compose($rule, $labels);
         }
         return $out;
+    }
+
+    /**
+     * Věty pravidel podle id — řádek deníku nese jen id pravidla
+     * (`account_rule`). Pravidlo, které už neexistuje, ve výsledku chybí.
+     *
+     * @param list<int|string|null> $ruleIds
+     * @return array<int, string> id pravidla → věta
+     */
+    public function describeIds(array $ruleIds, \Dibi\Connection $db): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ruleIds), static fn (int $id): bool => $id > 0)));
+        if ($ids === []) {
+            return [];
+        }
+        $rules = array_map(
+            static fn ($row): array => $row->toArray(),
+            $db->fetchAll('SELECT * FROM %n WHERE [id] IN %in', self::RULES_TABLE, $ids),
+        );
+        return $this->describeAll($rules, $db);
     }
 
     /** @param array<string, mixed> $rule */

@@ -1,0 +1,22 @@
+{
+    // economy.accounting.formTexts
+    //
+    // Texty prvků formulářů účetnictví (#150 D87) — čte `TableForm::formText()`
+    // ze sekce `texts`. Holé `name` je anglická varianta a shoduje se
+    // s fallbackem v PHP znak po znaku. Názvy tabů a sekcí sem zatím
+    // nepatří (#154).
+    "texts": {
+        // Pravidlo účtování (#197 U14, U16) — nápověda cílového účtu.
+        "rule.accountHint": {
+            "name": "Active analytic account of the same account kind as the synthetic account; it may lie under another synthetic account (311 → 315xxx).",
+            "name:cs": "Aktivní analytický účet stejného druhu jako syntetický účet; smí ležet i pod jinou syntetikou (311 → 315xxx).",
+            "name:en": "Active analytic account of the same account kind as the synthetic account; it may lie under another synthetic account (311 → 315xxx)."
+        },
+        // Pravidlo účtování (#197 D4, D5, U11) — nápověda sekce Podmínky.
+        "rule.conditionsHint": {
+            "name": "Fill in only the conditions that must hold — an empty condition applies to any value. A rule without conditions is the default account of the synthetic account. When more rules apply, the more specific one wins: item › item kind › operation › document kind › person › document type › currency.",
+            "name:cs": "Vyplňte jen podmínky, které musí platit — prázdná podmínka platí pro jakoukoli hodnotu. Pravidlo bez podmínek je výchozí účet syntetiky. Když platí víc pravidel, vyhrává konkrétnější: položka › druh položky › pohyb › druh dokladu › osoba › typ dokladu › měna.",
+            "name:en": "Fill in only the conditions that must hold — an empty condition applies to any value. A rule without conditions is the default account of the synthetic account. When more rules apply, the more specific one wins: item › item kind › operation › document kind › person › document type › currency."
+        }
+    }
+}

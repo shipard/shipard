@@ -1,6 +1,6 @@
 # Task: Pravidla účtování — tabulka, výběr pravidla v enginu, deník, Zaúčtování a Nastavení (#197 etapa 2a)
 
-**Stav:** částečně — #197 etapa 2a: kroky 1–2 (tabulka pravidel, deklarace podmínek, validace, věta; výběr pravidla v enginu a `account_rule` v deníku) hotové; kroky 3–4 (Nastavení, Zaúčtování, dokumentace) zbývají
+**Stav:** částečně — #197 etapa 2a: kroky 1–3 (tabulka pravidel, deklarace podmínek, validace, věta; výběr pravidla v enginu a `account_rule` v deníku; Nastavení → Pravidla účtování, formulář, Zaúčtování a detail řádku deníku) hotové; krok 4 (dokumentace a nápověda) zbývá
 
 **Issue:** #197 (D1–D6, D9, U9–U16; 2b = D8, U17, U18), #185 (převod pravidel je #197 D11 v etapě 3)
 

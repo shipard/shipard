@@ -53,6 +53,19 @@
         "month": { "name": "Month", "name:cs": "Měsíc", "name:en": "Month" },
         "filterErrorsOnly": { "name": "Errors only", "name:cs": "Jen chyby", "name:en": "Errors only" },
 
+        // Pravidla účtování (#197 U15, U16) — AccountingRulesViewer: spodní taby
+        // podle třídy syntetiky, skupiny a položky Přehledu.
+        "ruleTabBalance": { "name": "Receivables and payables", "name:cs": "Pohledávky a závazky", "name:en": "Receivables and payables" },
+        "ruleTabResult": { "name": "Costs and revenues", "name:cs": "Náklady a výnosy", "name:en": "Costs and revenues" },
+        "ruleTabOther": { "name": "Other", "name:cs": "Ostatní", "name:en": "Other" },
+        "ruleGroupRule": { "name": "Rule", "name:cs": "Pravidlo", "name:en": "Rule" },
+        "ruleGroupConditions": { "name": "Conditions", "name:cs": "Podmínky", "name:en": "Conditions" },
+        "ruleGroupUsage": { "name": "Usage", "name:cs": "Použití", "name:en": "Usage" },
+        "ruleValidity": { "name": "Validity", "name:cs": "Platnost", "name:en": "Validity" },
+        "ruleValidAlways": { "name": "Always", "name:cs": "Vždy", "name:en": "Always" },
+        "ruleUsageLines": { "name": "Journal lines", "name:cs": "Řádky deníku", "name:en": "Journal lines" },
+        "ruleUsageDocs": { "name": "Documents", "name:cs": "Doklady", "name:en": "Documents" },
+
         // Věta pravidla účtování (#197 U16) — Shipard\Core\Accounting\RuleDescription;
         // čte ji viewer a formulář pravidel, detail řádku deníku i Zaúčtování.
         "ruleSentence": { "name": "Instead of {synthetic} → {account}, when {conditions}", "name:cs": "Místo {synthetic} → {account}, když {conditions}", "name:en": "Instead of {synthetic} → {account}, when {conditions}" },
