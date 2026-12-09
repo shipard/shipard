@@ -989,7 +989,7 @@ Jedna tabulka na zdroj dat (D1), popis
 syntetika `synthetic` (účet úrovně 3, klíč) | sloupce podmínek (prázdný
 = libovolná hodnota) | cílová analytika `account` | platnost
 `valid_from` – `valid_to` | poznámka | původ záznamu (`source_kind` /
-`source_ref`, pro převod — etapa 3) | poslední přeúčtování
+`source_ref` — pravidla převodu z jiného systému vznikají jako závislé záznamy druhů položek a druhů dokladů, #185 D157, `docs/import-converter.md` § 6a) | poslední přeúčtování
 (`reaccount_*`, níže). Stavy `core.system.docStatesArchive`;
 **platí pravidla v Konceptu, V pořádku a V opravě** (10, 40, 80),
 archivovaná a smazaná ne (U9).

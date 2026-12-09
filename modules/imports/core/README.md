@@ -44,10 +44,15 @@
   výchozí data Shipardu, typy položek zdroje jako mapa nad druhy
   a položky s druhem, jednotkou a účtem odkazem; „založit“ se navrhuje
   položkám použitým v převáděném období,
-- **krok Příprava dokladů** (D109, D110, D112) — číselné řady ze zdroje
+- **krok Příprava dokladů** (D109, D110, D112, D159, D160) — volitelné
+  druhy dokladů zdroje; číselné řady ze zdroje
   (číslování zůstává, jak ho firma zná), nebo výchozí řady Shipardu, na
-  které se řady zdroje zmapují; registrace DPH se správcem daně odkazem
-  na položku mapy osob,
+  které se řady zdroje zmapují, s výchozím druhem odkazem do mapy druhů;
+  registrace DPH se správcem daně odkazem na položku mapy osob,
+- **pravidla účtování jako závislé záznamy druhů** (D157) — druhy položek
+  a druhy dokladů, které převod zakládá, dostanou pravidla „syntetika →
+  analytika“ s cílem z mapy účtů; jen se zapnutým účetnictvím (závislá
+  tabulka s moduly),
 - **oblast Pokladny a záznam založený v archivu** (D141–D144) — pokladny
   v kroku Číselníky s účtem z mapy účtů; pokladnu, kterou zdroj vede
   v archivu, Převést založí a drží v archivu (příznak hodnoty konektoru
@@ -104,7 +109,8 @@ Osoby, kolize klíčů mezi mapami, párování přes tabulku položek),
 a položky), `tasks/import-docs-prep.md` (krok Příprava dokladů — číselné
 řady a registrace DPH se správcem daně), `tasks/import-records.md` (oblast
 záznamů a krok Doklady), `tasks/import-places.md` (krok Místa a oblast se
-stromem).
+stromem), `tasks/import-accounting-rules.md` (oblast Druhy dokladů
+a pravidla účtování jako závislé záznamy druhů).
 Specifikace:
 [docs/raw-layer.md](../../../docs/raw-layer.md) a
 [docs/import-converter.md](../../../docs/import-converter.md). Postup jednoho
@@ -260,9 +266,10 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Maps\MapEntryLockProvider` | Zámek formuláře položek mapy, jejíž oblast je Hotovo nebo o jejíchž položkách rozhoduje plán (`documentLockProviders`); důvod dává `MapStore::readOnlyReason()` |
 | `Areas\ConversionPlan`, `PlanStep`, `PlanArea`, `PlanChild`, `ConversionPlanRules` | **Plán převodu** — jediné čtení cfgItemu `imports.core.conversionPlan`, kroky s oblastmi, závislé tabulky oblasti (`children`), oblasti, na které oblast odkazuje (`references`, D104), kdo rozhoduje o položkách (`decisions`) a jejich pravidla |
 | `Connector\SourceChildrenRules` | Kontrakt závislých záznamů hodnoty (`SourceValue::$createChildren`) proti plánu a definicím tabulek |
+| `Connector\PlanScope` | **Co z konektoru patří do plánu zdroje dat**: mapy, návrhy způsobu a záznamy oblastí mimo plán (vypnutý modul) přeskočí bez chyby (D125); závislé řádky tabulky, kterou plán zdroje dat kvůli modulu vypustil (`PlanArea::$hiddenChildren`), obnova map zahodí (D157) |
 | `Connector\SourceArchiveRules` | **Založit v archivu** (D142, `SourceValue::$createArchived`): hodnota s příznakem smí být jen v mapě nad tabulkou se stavem archivu — Převést záznam založí V pořádku, přesune do archivu a drží ho tam |
 | `Connector\ValueReference`, `SourceReferenceRules` | **Odkaz v hodnotě konektoru** (D102): tvar `{"ref": "@…"}` / `{"map", "key"}` místo skaláru v `createValues` a závislých řádcích; pravidla proti plánu (`references` oblasti) a definicím tabulek hlídá obnova map (D104) |
-| `Areas\ValueReferences`, `UnresolvedReference` | **Vyhodnocení odkazů** při čtení plánu převodu oblasti: id záznamu cíle podle rozhodnutí odkazované mapy nebo přirozeného klíče, hromadně (dva dotazy na odkazovanou mapu); co vyřešit nejde, je nález s důvodem (D103). Id se neukládá |
+| `Areas\ValueReferences`, `UnresolvedReference` | **Vyhodnocení odkazů** při čtení plánu převodu oblasti: id záznamu cíle podle rozhodnutí odkazované mapy nebo přirozeného klíče, hromadně (dva dotazy na odkazovanou mapu); co vyřešit nejde, je nález s důvodem (D103). Id se neukládá. Jediné místo pravidla „odkaz do volitelné oblasti, která se nepřevádí, je prázdná hodnota“ (`emptiesValue()`, D159) — pro oblasti s tabulkou i záznamy |
 | `Areas\AreaStore`, `AreasProvisioner` | Jediný zápis `imports_core_areas` — způsob, zámek, návrhy způsobu od zdroje (`setModeProposals()`) a nálezy posledního Převést (`setConvertFindings()`); řádky oblastí podle plánu při `ds-upgrade` |
 | `Areas\AreaMode`, `AreaModes`, `AreaModeRules` | Způsob plnění oblasti (ze zdroje / ručně / výchozí Shipardu / nepřevádí se); `skip` drží politiku mapy a obnoví ji; vstup do způsobu „ručně“ vrací všechna schválená „založit“ (D86), vstup do „výchozí Shipardu“ jen ta s klíčem výchozích dat (D91) |
 | `Areas\Standard\StandardFill`, `StandardFills`, `AccountChartFill`, `SystemAccountsFill`, `BalancesFill`, `StandardContext`, `StandardMissing` | **Plniče výchozích dat Shipardu** (D84) — registr `id` → plnič nad provisionery modulů (`missing()` z jejich `plan()`, `fill()` z `provision()`); řádky bez původu, existující nemění |
@@ -448,8 +455,10 @@ ostatní „nepoužito“, a dvě položky se stejným kódem jsou konflikt
 `keyTaken`, dokud člověk jednu nezmapuje. Náhled oblasti (`items`) je
 souhrn podle typu položky s počtem účetních položek bez účtu.
 
-**Příprava dokladů** (D109, D110, D112). Krok po Číselnících a Osobách
-se dvěma oblastmi. **Číselné řady** (`docs_core_number_series`) mají
+**Příprava dokladů** (D109, D110, D112, D159, D160). Krok po Číselnících
+a Osobách se třemi oblastmi. **Druhy dokladů** (`docs_core_kinds`,
+volitelná) převádějí druhy zdroje 1:1 — druh v archivu vzniká v archivu —
+s pravidly účtování jako závislými záznamy (níže). **Číselné řady** (`docs_core_number_series`) mají
 původ záznamu a mapu řad zdroje: „ze zdroje“ se řady zakládají cestou
 dokumentu řady (návrh „založit“ dostane řada použitá v převáděném období,
 řadu typu dokladu, který Nový Shipard nemá, dodá konektor jako
@@ -461,7 +470,18 @@ sklad oblast nepřevádí. Po skončení režimu převodu doplní `ds-upgrade`
 (`economy_codebooks_vat_registrations`) berou správce daně odkazem na
 položku mapy osob — oblast jmenuje `references: ["persons"]`; osoba bez
 rozhodnutí nebo nepřeváděná je nález, který řeší rozhodnutí v mapě osob.
-Převzít úvodní nastavení ze zdroje registrace nepřebírá.
+Převzít úvodní nastavení ze zdroje registrace nepřebírá. Řady (D160)
+a doklady (D161) berou druh odkazem na položku mapy druhů; nepřevedený
+druh je prázdná hodnota (`ValueReferences::emptiesValue()`) a řadu
+s pevným druhem pak odmítne její dokument.
+
+**Pravidla účtování** (D157). Oblasti Druhy položek a Druhy dokladů mají
+závislou tabulku `economy_accounting_rules` s `requiresModules:
+["economy.accounting"]` — bez účetnictví ji plán zdroje dat vypustí
+a obnova map její řádky zahodí (`Connector\PlanScope`). Pravidlo dostane
+jen druh, který převod zakládá; cíl odkazem na položku mapy účtů, zápis
+cestou `AccountingRuleDocument`. Povahu účtu převod neodvozuje — pošle ji
+konektor u účtů z mapy, jinak pravidlo neprojde (`account_kind_mismatch`).
 
 **Místa** (D121–D123). Krok hned po Úvodním nastavení, na účetní rozvrh
 nečeká a nic nečeká na něj. **Druhy míst** (`base_places_kinds`) zdroj
@@ -544,7 +564,7 @@ hlavně dotaz konektoru v `sourceValues()`.
 
 **Původ záznamu v detailu.** `Ui\LineageDetailExtension` (`detailExtensions`)
 přidává do detailu fiskálních roků, středisek, vlastních účtů, účtů, osob,
-registrací DPH, položek, míst a dokladů štítek **Převzato převodem** a záložku **Převod** (zdroj
+registrací DPH, položek, míst, dokladů, druhů dokladů a pravidel účtování štítek **Převzato převodem** a záložku **Převod** (zdroj
 převodu, klíč ve zdroji, odkaz na položku mapy) — jen u záznamu, jehož
 `source_kind` je `import.<druh>` některého zdroje převodu ve zdroji dat.
 Původ zapisuje akce Převést (`Areas\AreaConverter`); cílová tabulka

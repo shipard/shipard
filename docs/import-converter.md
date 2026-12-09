@@ -747,9 +747,9 @@ konektoru, nebo (druh `settings`, D73) vyjmenované parametry zdroje dat.
 | `chart` Účetní rozvrh | `chartParameters` (bez tabulky — parametr `economy.accountChart`, D88), `accounts` (`economy_accounting_accounts`; výchozí osnova, systémové účty a parametr `economy.accountChartSeed` podle způsobu), `balances` (`economy_accbal_balances` — zdroj ji neplní, D85) |
 | `codebooks` Číselníky | `bankAccounts` (`economy_codebooks_bank_accounts`), `cashDesks` (`economy_codebooks_cash_desks`, `optional`; odkazuje na účty, řady pokladny vznikají s ní — D141, D143), `costCenters` (`economy_codebooks_cost_centers`, `optional`) |
 | `persons` Osoby | `persons` (`base_persons_persons` s adresami a bankovními účty, D94) |
-| `items` Položky | `units` (`core_units`; výchozí jednotky plničem, vlastní jednotky zdroje jako mapa — bez způsobu „ze zdroje“, D137), `itemKinds` (`economy_items_kinds`; systémové druhy jako výchozí data, typy položek zdroje jako mapa), `items` (`economy_items`; odkazuje na jednotky, druhy a účty) — D105 |
+| `items` Položky | `units` (`core_units`; výchozí jednotky plničem, vlastní jednotky zdroje jako mapa — bez způsobu „ze zdroje“, D137), `itemKinds` (`economy_items_kinds`; systémové druhy jako výchozí data, typy položek zdroje jako mapa, pravidla účtování jako závislé záznamy — D157), `items` (`economy_items`; odkazuje na jednotky, druhy a účty) — D105 |
 | `places` Místa | `placeKinds` (`base_places_kinds` — zdroj ji neplní, seedové druhy jako výchozí data), `places` (`base_places_places`, `optional`; **oblast se stromem** — `treeColumn: "parent"`, odkazuje na druhy míst) — D121 |
-| `docsPrep` Příprava dokladů | `numberSeries` (`docs_core_number_series`; řady zdroje, nebo výchozí řady Shipardu — D110), `vatRegistrations` (`economy_codebooks_vat_registrations`; odkazuje na osoby — správce daně, D80, D112) — D109 |
+| `docsPrep` Příprava dokladů | `docKinds` (`docs_core_kinds`, `optional`; druhy dokladů zdroje s pravidly účtování jako závislými záznamy — D159), `numberSeries` (`docs_core_number_series`; řady zdroje, nebo výchozí řady Shipardu — D110; výchozí druh odkazem na druhy dokladů — D160), `vatRegistrations` (`economy_codebooks_vat_registrations`; odkazuje na osoby — správce daně, D80, D112) — D109 |
 | `documents` Doklady | `documents` (`docs_core_heads`; **oblast záznamů** — bez mapy, pokyny výměnného formátu, § 6b) — D113 |
 
 Kroky `codebooks`, `persons` a `items` stojí na kroku `chart` a jsou
@@ -779,8 +779,20 @@ neodkazují.
   oblasti a zakládají se s ním. Dnes měsíce fiskálního roku
   (`economy_codebooks_fiscal_months`, `fiscal_year`) a u obou oblastí nad
   osobami adresy (`base_persons_addresses`, `person`) a bankovní účty osob
-  (`base_persons_bank_accounts`, `person`). Řádky dodává konektor
-  (`SourceValue::$createChildren`, § 2).
+  (`base_persons_bank_accounts`, `person`) a u druhů položek a druhů
+  dokladů pravidla účtování (`economy_accounting_rules`, `item_kind` /
+  `doc_kind`, D157 — níže Krok Položky a Krok Příprava dokladů). Řádky
+  dodává konektor (`SourceValue::$createChildren`, § 2).
+- **Závislá tabulka s moduly** (`children[].requiresModules`,
+  `PlanChild::$requiresModules`, D157): bez těchto modulů se tabulka
+  nepoužije. `ConversionPlan::visibleFor()` ji z oblasti vypustí — oblast
+  zůstává — spolu se sloupci náhledu `count` / `list` nad ní a vypuštěné
+  tabulky si oblast pamatuje v `PlanArea::$hiddenChildren`. Konektor
+  moduly zdroje dat nezná (vzor `PlanScope`, D125): závislé řádky
+  vypuštěné tabulky obnova map **zahodí** (`Connector\PlanScope`, volá ho
+  `MapRefresher` před kontrolou závislých řádků) — není to chyba
+  konektoru; tabulka, kterou oblast nezná ani s moduly, je dál porušení
+  `SourceChildrenRules`. Dnes pravidla účtování (`economy.accounting`).
 - **Vlastní firma a registrace DPH** (etapa 3c-2, D78, D80) jsou běžné
   oblasti s tabulkou — zvláštní kód v převodníku nemají. Registrace DPH
   jsou od D112 v kroku Příprava dokladů (níže). Vlastní firmu
@@ -814,8 +826,10 @@ neodkazují.
   bankovního účtu a pokladny jde z mapy účtů), Položky → Jednotky, Druhy položek a Účty (D106), Doklady
   a Smlouvy doplňku Budovy → Jednotky (D139: jednotka řádku z mapy
   jednotek), Doklady → Pokladny (D144: pokladna faktury hotově),
-  Registrace DPH → Osoby (D112: správce daně) a Místa → Druhy míst
-  (D121). `ConversionPlan::visibleFor()` z `references` vypouští
+  Registrace DPH → Osoby (D112: správce daně), Místa → Druhy míst
+  (D121), Druhy položek a Druhy dokladů → Účty (D157: cíl pravidla
+  účtování), Číselné řady → Druhy dokladů (D160: výchozí druh řady)
+  a Doklady → Druhy dokladů (D161: druh dokladu). `ConversionPlan::visibleFor()` z `references` vypouští
   oblasti, které zdroj dat nemá.
 - **Oblast se stromem** (`treeColumn: "<sloupec>"`, `PlanArea::$treeColumn`,
   D123): sloupec cílové tabulky, který nese nadřazený řádek **téže**
@@ -866,7 +880,8 @@ neodkazují.
   nemá). Závislá tabulka
   je v oblasti nejvýš jednou a není tabulkou oblasti, existuje, **umí nést
   původ**, má Document třídu a její `foreignKey` je sloupec s referencí na
-  tabulku oblasti. Oblast `settings` má aspoň jeden parametr, každý je klíč
+  tabulku oblasti; její `requiresModules` jsou id modulů (kontroly tabulky
+  běží nad plánem se všemi moduly). Oblast `settings` má aspoň jeden parametr, každý je klíč
   vrstvy C, je v plánu nejvýš jednou a jeho modul je v `requiresModules`
   oblasti; `parameters` u oblasti s tabulkou je chyba. Mapa konektoru
   oblasti `settings` patřit nesmí (`MapDefinitionRules`). Plnič v
@@ -1024,6 +1039,25 @@ doplňují plniče a odkazy řeší převodník (níže „Odkazy v hodnotách�
   z nabídek —, se ptá na výchozí druh typu (`ItemKinds::defaultFor()`:
   živý systémový druh typu, jinak živý druh typu s nejnižším id), ne na
   systémový kód (`modules/economy/items/tables/economy_items_kinds.md`).
+
+  **Pravidla účtování druhu** (D157) jsou závislé záznamy oblasti
+  (`economy_accounting_rules`, `foreignKey: "item_kind"`, jen s modulem
+  `economy.accounting`; `references: ["accounts"]`). Konektor je dává
+  k hodnotě mapy v `createChildren` — klíč řádku (unikátní v tabulce, např.
+  `<druh>-<syntetika>`), syntetika a cíl odkazem na položku mapy účtů
+  (`{"map": "accounts", "key": …}`); **co je dvojice syntetika → analytika,
+  říká konektor**. Pravidlo dostane jen druh, který převod **zakládá**
+  — zmapovaný druh pravidla nemá (závislé řádky patří jen ke schválenému
+  „založit“). Převodník pro pravidla nic zvláštního nemá: zakládají se
+  cestou `AccountingRuleDocument` (syntetika, cíl stejné povahy účtu,
+  podmínky, duplicita — jako uložení formuláře) s původem záznamu.
+  Nevyřešený účet je nález `ChildUnresolved` a druh vznikne bez pravidla;
+  pravidlo, které odmítne jeho dokument, je nález `failed` a oblast se
+  v transakci nezapíše. **Povahu účtu (`account_kind`) převod
+  neodvozuje** — analytika založená z mapy účtů ji má jen, když ji konektor
+  pošle; bez ní pravidlo neprojde (`account_kind_mismatch`). Náhled oblasti
+  ukazuje cíle pravidel sloupcem `list` nad `account` — sloupec s referencí
+  vypisuje odkazovaný záznam podle `displayPattern`, ne id.
 - **Položky** (`items`) — `references: ["units", "itemKinds", "accounts"]`.
   Konektor posílá druh odkazem na položku mapy druhů, jednotku odkazem
   `@system_code:…` (jednotka shodná s výchozí), nebo položkou mapy
@@ -1043,8 +1077,19 @@ doplňují plniče a odkazy řeší převodník (níže „Odkazy v hodnotách�
 ### Krok Příprava dokladů (D109, D110, D112)
 
 Co doklady potřebují mít připravené, než se začnou převádět. Krok stojí
-na Číselnících a Osobách; zvláštní kód v převodníku nemá — obě oblasti
-jsou běžné oblasti s tabulkou.
+na Číselnících a Osobách; zvláštní kód v převodníku nemá — všechny tři
+oblasti jsou běžné oblasti s tabulkou.
+
+- **Druhy dokladů** (`docKinds`, D159) — první oblast kroku, `optional`,
+  bez výchozích dat (Nový Shipard výchozí druhy nemá), `requiresModules:
+  ["docs.core"]`. Mapa druhů zdroje 1:1: druh se zakládá s kódem
+  (přirozený klíč `code`), názvem a typem dokladu a s původem záznamu;
+  druh, který zdroj vede v archivu, konektor dodá s `createArchived` a
+  vznikne v archivu (D142 — tabulka má stavy s archivem). **Pravidla
+  účtování** druhu jsou závislé záznamy jako u druhů položek (výše, D157;
+  `foreignKey: "doc_kind"`, `references: ["accounts"]`). Náhled: tabulka
+  s viewerem `docs.core.kinds` — kód, název, typ dokladu, účty
+  z pravidel, původ.
 
 - **Číselné řady** (`numberSeries`) — řada dokladů má od D110 původ
   záznamu a přirozený klíč `code`
@@ -1067,6 +1112,20 @@ jsou běžné oblasti s tabulkou.
     řadu navíc jde schválit jako „založit“ (D91); „založit“ na kód výchozí
     řady je konflikt `keyTaken` (plnič dává klíče výchozích dat,
     `Standard\StandardKeys`).
+
+  **Druh dokladu na řadě** (D160): `references: ["docKinds"]` — konektor
+  posílá `doc_kind_mode` a výchozí druh `doc_kind` odkazem na položku mapy
+  druhů. Když se druh nepřevádí (oblast „nepřevádí se“ nebo položka
+  „Nepřevádět“), je odkaz **prázdná hodnota** (U5, níže Odkazy
+  v hodnotách): řada s výběrem druhu vznikne bez výchozího druhu, řadu
+  s pevným druhem odmítne `NumberSeriesDocument` (pevný režim chce výchozí
+  druh) — nález `failed`, řeší ho převod druhu nebo „Nepřevádět“ u řady.
+
+  **Zdroj dat s hotovou Přípravou dokladů** (převedenou před D159): nic se
+  nemigruje. Oblast Druhy dokladů přibude nerozhodnutá a jde rozhodnout,
+  převést a zamknout při zamčených řadách — zamyká se rozhodnutí, ne krok.
+  Po obnově map nesou Druhy položek, Číselné řady a Doklady nové hodnoty;
+  zamčené oblasti jsou `lockedToConvert` a Převést je doplní.
 
   Řady vázané na pokladnu oblast nepřevádí ani nedoplňuje — vznikají
   s pokladnou v oblasti Pokladny (D143, výše), původ nemají a oblast je
@@ -1454,6 +1513,20 @@ nic jiného plán nezapisuje.
 | schválené „zmapovat“ | záznam podle `target_ref` v cílové tabulce mapy; nenalezený nebo nejednoznačný = `targetMissing` |
 | schválené „založit“ | živý řádek cílové tabulky mapy s původem položky; žádný, archivovaný nebo v koši = `notCreated`. U položky **držené v archivu** (`create_archived`, D142) platí i řádek v archivu — jen ne v koši; živý řádek má přednost |
 | schválené „Nepřevádět“ | `notConverted` |
+
+**Odkaz do volitelné oblasti, která se nepřevádí, je prázdná hodnota**
+(D159, D160): výsledek `notConverted` u oblasti s `optional` — oblast ve
+způsobu „nepřevádí se“, nebo položka „Nepřevádět“ — dá sloupci `null`,
+ne nález. Jediné místo pravidla je `ValueReferences::emptiesValue()`;
+používá ho plán oblasti s tabulkou i oblast záznamů (`RecordReferences`,
+§ 6b — tam navíc platí `requiredReferences` a `skipWhenNotConverted`).
+Výjimka je sloupec stromu do vlastní mapy (místo s nadřazeným
+„Nepřevádět“ je dál nález, D123). Ostatní výsledky (`undecided`,
+`notCreated`, `missing`, …) zůstávají nálezem i u volitelné oblasti. Co
+prázdná hodnota znamená pro cíl, hlídá dál jeho dokument (řada s pevným
+druhem). Detail položky mapy u takového odkazu píše „nepřevádí se,
+hodnota zůstane prázdná“ (`target.emptyNotConverted` ve
+`viewerLabels`).
 
 **Tvar `ref`** — `ReferenceResolver` nad tabulkou, na kterou sloupec
 odkazuje: `notFound`, `ambiguous`; jiná chyba reference je `notFound`
@@ -1941,6 +2014,12 @@ převést nejde (`blocked`). Skupina, která se nepřevádí (typ dokladu bez
 protějšku, smazané doklady), není nález — stránka ji ukáže pod „Nepřevádí
 se“ s důvodem.
 
+**Druh dokladu** (D161): pokyn nese pole `kind` odkazem na položku mapy
+druhů dokladů (`{"map": "docKinds", "key": …}`; oblast Doklady má
+`docKinds` v `references`). Nepřevedený druh je `null` — doklad vznikne
+bez druhu; pokyn bez pole `kind` dostane druh z řady (výchozí hodnota
+formátu, `_resolve.defaults`).
+
 Pravidla hlídá `Connector\RecordSourceRules`: definice (oblast druhu
 `records`, nejvýš jednou, formát podle plánu) při obnově map jako u map —
 porušení je chyba konektoru. Pravidla **záznamu** (délky, pokyn nebo
@@ -1963,7 +2042,7 @@ odmítne (`records.notSupported`).
    |---|---|
    | záznam v cíli (schválené „zmapovat“, převedené „založit“) | id |
    | položku „nepřevádět“ oblasti ze `skipWhenNotConverted` | záznam se nepřevádí (`skipped`, poznámka `records.notConverted`) |
-   | položku „nepřevádět“ volitelné oblasti, i celé oblasti ve způsobu „nepřevádí se“ (D115) | `null` — doklad vznikne bez střediska |
+   | položku „nepřevádět“ volitelné oblasti, i celé oblasti ve způsobu „nepřevádí se“ (D115; jedno pravidlo s oblastmi s tabulkou — `ValueReferences::emptiesValue()`) | `null` — doklad vznikne bez střediska nebo bez druhu dokladu (D161) |
    | totéž u volitelné oblasti z `requiredReferences` (D144) | nevyřešený odkaz — faktura hotově bez pokladny nevznikne |
    | cokoli jiného (nerozhodnuto, nepřevedeno, mimo snímek, mimo mapu) | nevyřešený odkaz — záznam nevznikne (`unresolved`) |
 
@@ -2938,7 +3017,10 @@ třída nemaže — to je věc úlohy.
   (`Areas/AreaDiffTest` a další; záznam držený v archivu — D142 —
   v `AreaDiffTest`, `Connector/SourceValueTest`, `SourceArchiveRulesTest`
   a `ValueReferencesTest`, vlastnost `requiredReferences` v
-  `Areas/ConversionPlanTest` a `Records/RecordReferencesTest`) — i oblast se stromem (D123: čekající
+  `Areas/ConversionPlanTest` a `Records/RecordReferencesTest`; závislá
+  tabulka s moduly — D157 — v `Areas/ConversionPlanTest` a
+  `Connector/PlanScopeTest`, odkaz do volitelné nepřevedené oblasti jako
+  prázdná hodnota — D159 — v `ValueReferencesTest`) — i oblast se stromem (D123: čekající
   odkaz, přenos nálezu podstromem, cyklus, obnova pod zakládanou
   nadřazenou) a pořadí zápisu stromu (`Areas/TreeOrderTest`),
   kontrakt závislých záznamů (`Connector/SourceValueTest`,
@@ -2990,7 +3072,9 @@ třída nemaže — to je věc úlohy.
   „zmapovat“ jako aktualizace, nepřeváděný účet jako nález vyřešený
   rozhodnutím v mapě účtů, odkaz v detailu položky, sloupec, který tabulka
   nemá — hodnoty i odkaz dává konektor testu: účet Y s měnou, IBAN
-  a účtem 221, účet Z s účtem 799, který se nepřevádí; přestavba
+  a účtem 221, účet Z s účtem 799, který se nepřevádí; odkaz do volitelné
+  oblasti, která se nepřevádí, jako prázdná hodnota s textem v detailu
+  položky — D159; přestavba
   postaví bankovní účet i s id nově založeného účtu v `RebuildJobTest`),
   `MapDecisionsTest`
   (schválení „založit“ nic nezakládá, odmítnutý dlouhý klíč, štítek
@@ -3002,7 +3086,9 @@ třída nemaže — to je věc úlohy.
   nechá navazující krok zamčený), `AreaChildrenTest` (roky s měsíci
   a původem, druhý snímek — změněný a přidaný měsíc se stejnými id,
   zmizelý jako nález —, blokovaný rok, vrácení oblasti při chybě měsíce,
-  zamčené roky bez měsíců doplněné Převést vše), `FirstYearDecisionsTest`
+  zamčené roky bez měsíců doplněné Převést vše; D157: závislá tabulka
+  s modulem, který zdroj dat nemá — plán a náhled ji vynechají, obnova
+  map její řádky zahodí bez chyby), `FirstYearDecisionsTest`
   (úvodní nastavení odvodí rozhodnutí, změna roku je přepočítá a přepíše
   rozhodnutí člověka, zamčená oblast rozhodnutí drží a jiný rok odmítne
   akce i formulář, položky roků jen ke čtení), `RebuildJobTest` (Přestavět z rozhodnutí s falešným
@@ -3091,7 +3177,16 @@ třída nemaže — to je věc úlohy.
   archivovaná znovu, z koše zpět do archivu —, příznak změněný ve zdroji,
   postavení znovu po resetu cíle, řady pokladen mimo oblast Číselné řady
   v obou způsobech, nová oblast dokončená při zamčených navazujících
-  krocích, oblast ve způsobu „nepřevádí se“), `PlacesAreaTest`
+  krocích, oblast ve způsobu „nepřevádí se“), `DocKindsAreaTest`
+  (oblast Druhy dokladů a pravidla účtování, D157, D159–D161, konektor
+  `WithDocKinds`: druhy V pořádku a v archivu s původem a pravidly s cílem
+  z mapy účtů, náhled s čísly účtů z pravidel, druhý běh beze změny,
+  nevyřešený účet pravidla jako nález se založeným druhem, duplicitní
+  pravidlo jako nález bez zápisu oblasti, pravidlo jen u založeného druhu
+  položky, řady s režimem a výchozím druhem, nepřevedený druh — oblast
+  i položka — jako prázdný druh řady a nález řady s pevným druhem, doklady
+  s druhem z pokynu i z řady a bez druhu, nová oblast nad hotovou
+  Přípravou dokladů převedená bez odemčení řad), `PlacesAreaTest`
   (krok Místa, D121–D123: druhy míst výchozími daty a smazaný seedový
   druh doplněný Převést, návrhy míst s druhem a nadřazeným místem jako
   odkazy, strom o třech úrovních postavený jedním Převést s pořadím

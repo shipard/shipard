@@ -1,6 +1,6 @@
 # Task: Převod — oblast Druhy dokladů a pravidla účtování jako závislé záznamy druhů (#185 D156–D161, #197 etapa 3)
 
-**Stav:** částečně — #185 D156–D161 (#197 D11, etapa 3); kroky 1–3 (U1 závislá tabulka s moduly, U5 odkaz do volitelné nepřevedené oblasti, U2–U4 a U6 oblast Druhy dokladů a pravidla účtování jako závislé záznamy druhů) hotové 2026-12-09, zbývá krok 4 (dokumentace U7)
+**Stav:** hotovo — #185 D156–D161 (#197 D11, etapa 3), hotové 2026-12-09: závislá tabulka s moduly (U1), oblast Druhy dokladů a pravidla účtování jako závislé záznamy druhů (U2–U4, U6), odkaz do volitelné nepřevedené oblasti jako prázdná hodnota (U5), dokumentace (U7)
 
 **Issue:** #185 (D67, D79, D86, D91, D102–D104, D113–D115, D125, D142, D156–D161; komentář „Účetní skupiny a druhy dokladů — rozhodnutí D156–D161“), #197 (D1–D11, U9–U16 — pravidla účtování, druh dokladu)
 
@@ -270,4 +270,5 @@ přibude oblast `docKinds` → převést ji jde bez odemykání ostatních.
 - [x] testy podle kapitoly Testy, `php -l`, cílené PHPUnit, celá sada —
       `DocKindsAreaTest` nad konektorem `WithDocKinds` (pravidlo, které odmítne
       dokument, je duplicita — oblast se pak nezapíše celá)
-- [ ] dokumentace podle U7, stav tasku, `tasks/README.md`
+- [x] dokumentace podle U7, stav tasku, `tasks/README.md` — navíc
+      `docs/accounting.md`, `CLAUDE.md` a `Connector\PlanScope` v tabulce tříd README

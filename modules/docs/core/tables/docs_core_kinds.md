@@ -69,6 +69,14 @@ Dvojice `source_kind` + `source_ref` podle kontraktu původu
 z jiného systému nese `import.<druh zdroje>` a klíč druhu ve zdroji. Druh
 bez původu patří lidem.
 
+Převod zakládá druhy oblastí **Druhy dokladů** (`docKinds`) kroku
+Příprava dokladů (#185 D159): mapa druhů zdroje 1:1, druh v archivu
+vzniká v archivu, pravidla účtování druhu jako závislé záznamy; řady
+a doklady pak druh berou z mapy druhů (D160, D161;
+`docs/import-converter.md` § 6a → Krok Příprava dokladů). Detail druhu
+s původem má štítek „Převzato převodem“ a záložku Převod
+(`LineageDetailExtension` doplňku `imports.core`).
+
 ## Indexy
 
 | Index | Typ | Sloupce |

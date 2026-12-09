@@ -14,8 +14,14 @@ a koše projde kontrolou duplicity.
 Pravidlo nemá název ani přirozený klíč — popisek záznamu je věta pravidla
 (`Shipard\Core\Accounting\RuleDescription`), kterou skládá viewer, formulář
 i Zaúčtování. `displayPattern` `{synthetic}` je jen záloha. Výměnný formát
-ani datové sady pravidla nenesou (mimo rozsah etapy 2); převod ze starého
-Shipardu je #197 D11 přes původ záznamu.
+ani datové sady pravidla nenesou (mimo rozsah etapy 2). **Převod z jiného
+systému** (#185 D157, #197 etapa 3) zakládá pravidla jako závislé záznamy
+druhů — oblastí Druhy položek (`item_kind`) a Druhy dokladů (`doc_kind`)
+plánu převodu, jen s modulem `economy.accounting`. Pravidlo dostane jen
+druh, který převod zakládá; cíl jde z mapy účtů a zápis cestou
+`AccountingRuleDocument` jako uložení formuláře
+(`docs/import-converter.md` § 6a → Krok Položky, Krok Příprava dokladů).
+Pravidlo bez druhu převod nenese.
 
 ## Sloupce
 
@@ -57,10 +63,11 @@ a deklarací.
 | Sloupec | Typ | Popis |
 |---|---|---|
 | `source_kind` | enumString(40) → `core.system.sourceKinds`, nullable, `system` | Druh zdroje — u pravidla založeného převodem `import.<druh zdroje>` |
-| `source_ref` | varchar(60), nullable, `system` | Klíč ve zdroji |
+| `source_ref` | varchar(60), nullable, `system` | Klíč ve zdroji — u převodu klíč závislého řádku od konektoru (např. `<druh>-<syntetika>`) |
 
 Kontrakt původu záznamu (#185 D70, `docs/table-definitions.md` → Původ
-záznamu).
+záznamu). Detail pravidla s původem má štítek „Převzato převodem“
+a záložku Převod (`LineageDetailExtension` doplňku `imports.core`).
 
 ### Skupina `reaccount` — poslední přeúčtování (#197 U24)
 
