@@ -45,6 +45,15 @@ final class TimelineWriter
         return (int) $db->getInsertId();
     }
 
+    /** Přepíše text komentáře a poznamená čas úpravy (#199 D13). Autor a čas vzniku se nemění. */
+    public static function editComment(Connection $db, int $commentId, string $text): void
+    {
+        $db->update(self::TABLE, [
+            'text'   => $text,
+            'edited' => date('Y-m-d H:i:s'),
+        ])->where('[id] = %i AND [kind] = %s', $commentId, self::KIND_COMMENT)->execute();
+    }
+
     /** @param array<string, int|string>|null $data údaje události — id a hodnoty */
     public static function event(Connection $db, int $taskId, string $event, ?array $data = null): void
     {

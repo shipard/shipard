@@ -10,6 +10,7 @@ use Shipard\Core\Document\DocStateConfig;
 use Shipard\Core\Viewer\Detail\DetailHeader;
 use Shipard\Core\Viewer\TableViewer;
 use Shipard\Module\Core\System\ActiveUsersOptions;
+use Shipard\Module\Tasks\Core\Timeline\TaskTimelineBuilder;
 
 /**
  * Seznam a detail úkolů (#199 U8, U10): záložky Otevřené / Uzavřené, filtr
@@ -211,47 +212,93 @@ class TasksViewer extends TableViewer
     protected function loadDetailRecord(int $recordId): ?array
     {
         return $this->db->fetchRow(
-            'SELECT t.*, u.`full_name` AS `creator_name`, u.`login` AS `creator_login`'
+            'SELECT t.*,'
+            . ' c.`full_name` AS `creator_name`, c.`login` AS `creator_login`,'
+            . ' a.`full_name` AS `assignee_name`, a.`login` AS `assignee_login`,'
+            . ' (SELECT COUNT(*) FROM `' . self::TIMELINE_TABLE . '` x'
+            . ' WHERE x.`task` = t.`id` AND x.`kind` = \'comment\') AS `comments`'
             . ' FROM `' . $this->table . '` t'
-            . ' LEFT JOIN `' . TaskUsers::TABLE . '` u ON u.`id` = t.`created_by`'
+            . ' LEFT JOIN `' . TaskUsers::TABLE . '` c ON c.`id` = t.`created_by`'
+            . ' LEFT JOIN `' . TaskUsers::TABLE . '` a ON a.`id` = t.`assignee`'
             . ' WHERE t.`id` = %i',
             $recordId,
         );
     }
 
     /**
-     * Přehled: údaje o vzniku úkolu a popis — název, termín a stav jsou
-     * v hlavičce detailu.
+     * Jediný vlastní tab **Úkol** s časovou osou (#199 U7, U8): popis,
+     * komentáře a události vlevo, údaje úkolu vpravo. Tab Přílohy přidává
+     * builder (`detailAttachments: "tab"`).
      */
     protected function detailTabs(array $record): array
     {
-        $items = [];
-        $this->addItem($items, $this->columnLabel('created_by', 'Created by'), TaskUsers::label($record['creator_name'] ?? null, $record['creator_login'] ?? null));
-        $this->addItem($items, $this->columnLabel('created', 'Created'), ($this->formatDateTime($record['created'] ?? null) ?? ''));
-
-        $description = trim((string) ($record['description'] ?? ''));
-
-        $tab = $this->propertiesTab([['title' => $this->text('groupTask', 'Task'), 'items' => $items]]);
-        if ($description !== '') {
-            // Popis je Markdown (#199 D3) — pod vlastnostmi jako blok `markdown`.
-            $tab['content'] = ['type' => 'composite', 'blocks' => [
-                $tab['content'],
-                ['type' => 'markdown', 'text' => $description],
-            ]];
-        }
-
-        return [$tab];
+        return [[
+            'id'      => 'task',
+            'label'   => $this->detailTabLabel(TaskTexts::CFG_ITEM, 'task', 'Task'),
+            'content' => $this->timelineBuilder()->block($record, $this->asideBlock($record)),
+        ]];
     }
 
-    /** Titulek název úkolu, podtitul „Termín …"; štítek stavu přidává builder (#136 D20). */
+    /**
+     * Údaje úkolu vedle osy: řešitel, termín, kdo a kdy úkol založil,
+     * poslední změna a čas uzavření.
+     *
+     * @param array<string, mixed> $record
+     * @return array<string, mixed>
+     */
+    private function asideBlock(array $record): array
+    {
+        $assignee = TaskUsers::label($record['assignee_name'] ?? null, $record['assignee_login'] ?? null);
+
+        $items = [];
+        $this->addItem(
+            $items,
+            $this->columnLabel('assignee', 'Assignee'),
+            $assignee !== '' ? $assignee : $this->text('unassigned', 'Unassigned'),
+        );
+        $this->addItem($items, $this->columnLabel('due_date', 'Due date'), $this->formatDate($record['due_date'] ?? null));
+        $this->addItem(
+            $items,
+            $this->columnLabel('created_by', 'Created by'),
+            TaskUsers::label($record['creator_name'] ?? null, $record['creator_login'] ?? null),
+        );
+        $this->addItem($items, $this->columnLabel('created', 'Created'), $this->formatDateTime($record['created'] ?? null));
+        $this->addItem($items, $this->columnLabel('modified', 'Modified'), $this->formatDateTime($record['modified'] ?? null));
+        $this->addItem($items, $this->columnLabel('closed_at', 'Closed'), $this->formatDateTime($record['closed_at'] ?? null));
+
+        return ['type' => 'properties', 'groups' => [['items' => $items]]];
+    }
+
+    /**
+     * Titulek název úkolu, podtitul „#14 · Založil Petr Svoboda 02.12.2026
+     * · 4 komentáře“; štítek stavu přidává builder (#136 D20).
+     */
     protected function detailHeader(array $record): DetailHeader
     {
-        $dueDate = ($this->formatDate($record['due_date'] ?? null) ?? '');
         $title = trim((string) ($record['title'] ?? ''));
+
+        $parts = [];
+        $number = (int) ($record['number'] ?? 0);
+        if ($number > 0) {
+            $parts[] = '#' . $number;
+        }
+
+        $creator = TaskUsers::label($record['creator_name'] ?? null, $record['creator_login'] ?? null);
+        $created = $this->formatDate($record['created'] ?? null) ?? '';
+        if ($creator !== '') {
+            $parts[] = trim($this->text('headerCreatedBy', 'Created by {name} {date}', ['name' => $creator, 'date' => $created]));
+        } elseif ($created !== '') {
+            $parts[] = $this->text('headerCreated', 'Created {date}', ['date' => $created]);
+        }
+
+        $comments = (int) ($record['comments'] ?? 0);
+        if ($comments > 0) {
+            $parts[] = $this->commentsText($comments);
+        }
 
         return new DetailHeader(
             $title !== '' ? $title : $this->sharedText('untitled', '(untitled)'),
-            $dueDate !== '' ? $this->text('headerDueDate', 'Due date {date}', ['date' => $dueDate]) : null,
+            $parts !== [] ? implode(' · ', $parts) : null,
         );
     }
 
@@ -266,6 +313,12 @@ class TasksViewer extends TableViewer
         }
 
         return $badges;
+    }
+
+    /** Builder časové osy pro přihlášeného uživatele — šev pro testy. */
+    protected function timelineBuilder(): TaskTimelineBuilder
+    {
+        return new TaskTimelineBuilder($this->db, $this->config, $this->language ?? 'en', CurrentUser::id());
     }
 
     /**

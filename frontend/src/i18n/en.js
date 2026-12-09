@@ -396,6 +396,13 @@ export default {
   'error.CORRECTIVE_SOURCE_INVALID': 'The corrective document cannot be issued: {message}',
   'error.CORRECTIVE_APPLY_FAILED': 'The corrective document could not be created: {message}',
   'error.RECORD_ACTION_NOT_FOUND': 'This action does not exist for the record',
+  // Komentáře úkolů (#199) — POST /_tasks/tasks/{id}/comments, PATCH /_tasks/comments/{id}
+  'error.TASK_NOT_FOUND': 'The task no longer exists',
+  'error.TASK_COMMENT_NOT_FOUND': 'The comment no longer exists',
+  'error.TASK_COMMENT_FORBIDDEN': 'Only the author can edit a comment',
+  'error.TASK_COMMENT_EMPTY': 'The comment is empty',
+  'error.TASK_TRANSITION_INVALID': 'The task has changed its state in the meantime. Try again',
+  'error.TASK_SAVE_FAILED': 'The task could not be saved: {message}',
   'error.PAGE_NOT_FOUND': 'The page does not exist or its module is not enabled',
   'error.PAGE_CARD_NOT_FOUND': 'This card is no longer on the page',
   'error.RECORD_ACTION_NOT_AVAILABLE': 'The action can no longer be run for this record — the record has changed',

@@ -61,6 +61,7 @@ import {
   faCircleNotch,
   faTriangleExclamation,
   faCircleInfo,
+  faBan,
   faCircleCheck,
   faCircleQuestion,
   faPaperclip,
@@ -278,6 +279,9 @@ export const iconPalette = faPalette;
 export const iconSpinner = faCircleNotch;
 export const iconWarning = faTriangleExclamation;
 export const iconInfo = faCircleInfo;
+// Časová osa úkolu (#199): uzavřeno bez řešení, znovu otevřeno.
+export const iconBan = faBan;
+export const iconReopen = faRotateLeft;
 export const iconSuccess = faCircleCheck;
 export const iconQuestion = faCircleQuestion;
 export const iconAlert = faBell;
@@ -457,6 +461,9 @@ export const iconMap = {
   'question': iconQuestion,
   'warning': iconWarning,
   'info': iconInfo,
+  // Události časové osy úkolu (tasks.core.timelineEvents)
+  'ban': iconBan,
+  'rotate': iconReopen,
   // vývojářský dashboard (#129 D5)
   'testing': iconTesting,
   'video': iconVideo,

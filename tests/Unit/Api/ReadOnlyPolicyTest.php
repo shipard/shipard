@@ -64,6 +64,8 @@ class ReadOnlyPolicyTest extends TestCase
 			// tiskové úlohy (#177 U38): číst jde, zakládat a hlásit výsledek ne
 			['printJobs', 'get', $allow], ['printJobs', 'create', $d403], ['printJobs', 'result', $d403],
 			['alerts', 'registry', $allow], ['alerts', 'runDue', $d403], ['alerts', 'runCheck', $d403],
+			// komentáře úkolů (#199 U6) jsou zápis — v politice chybí záměrně
+			['tasks', 'addComment', $d403], ['tasks', 'editComment', $d403],
 			['setup', 'checklist', $allow], ['setup', 'parameters', $d403],
 			['setup', 'generateAccountingItems', $d403], ['setup', 'bridgeBankAccounts', $d403],
 			['contentTags', 'overview', $allow], ['contentTags', 'tagItems', $allow], ['contentTags', 'materialize', $d403],

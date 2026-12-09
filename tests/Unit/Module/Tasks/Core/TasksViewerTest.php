@@ -11,6 +11,7 @@ use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Utils\JsoncParser;
 use Shipard\Module\Tasks\Core\TasksViewer;
 use Shipard\Module\Tasks\Core\TaskTexts;
+use Shipard\Module\Tasks\Core\Timeline\TaskTimelineBuilder;
 use Shipard\Module\Tasks\Core\TaskUsers;
 
 /**
@@ -24,6 +25,9 @@ class TasksViewerTest extends TestCase
 
     /** @var list<list<mixed>> */
     private array $queries = [];
+
+    /** @var array<string, mixed>|null záznam, který vrátí dotaz detailu */
+    private ?array $detailRecord = null;
 
     protected function setUp(): void
     {
@@ -45,8 +49,10 @@ class TasksViewerTest extends TestCase
         });
 
         $catalog = JsoncParser::parseFile(self::MODULE . '/config/viewerDetailLabels.jsonc');
-        foreach ($catalog['texts'] as $key => $entry) {
-            $catalog['texts'][$key] = ['name' => $entry['name:' . $language]];
+        foreach (['texts', 'tabs'] as $section) {
+            foreach ($catalog[$section] as $key => $entry) {
+                $catalog[$section][$key] = ['name' => $entry['name:' . $language]];
+            }
         }
         $states = JsoncParser::parseFile(self::MODULE . '/config/docStatesTasks.jsonc');
         foreach ($states as $id => $state) {
@@ -58,10 +64,28 @@ class TasksViewerTest extends TestCase
             ['tasks.core.docStatesTasks', $states],
         ]);
 
+        $this->detailRecord = null;
+        $db->method('fetchRow')->willReturnCallback(fn (): ?array => $this->detailRecord);
+
         $viewer = new class($db, 'tasks_core_tasks') extends TasksViewer {
             protected function userOptions(): array
             {
                 return [['value' => 5, 'label' => 'Anna Nová'], ['value' => 7, 'label' => 'Petr Svoboda']];
+            }
+
+            protected function timelineBuilder(): TaskTimelineBuilder
+            {
+                return new class($this->db, $this->config, $this->language ?? 'en', 5) extends TaskTimelineBuilder {
+                    protected function rows(int $taskId): array
+                    {
+                        return [];
+                    }
+
+                    protected function userNames(array $ids): array
+                    {
+                        return [7 => 'Petr Svoboda'];
+                    }
+                };
             }
         };
         $viewer->setConfig($config);
@@ -274,6 +298,79 @@ class TasksViewerTest extends TestCase
         $this->assertSame(
             ['#15', 'Unassigned', '2 comments', '2020-01-15', 'Closed — not planned'],
             array_column($row['t2'], 'text'),
+        );
+    }
+
+    /** @return array<string, mixed> */
+    private static function detailRecord(array $extra = []): array
+    {
+        return $extra + [
+            'id' => 3, 'number' => 14, 'title' => 'Zavolat účetní', 'description' => 'Popis', 'docState' => 10,
+            'assignee' => 5, 'assignee_name' => 'Anna Nová', 'assignee_login' => 'anna',
+            'created_by' => 7, 'creator_name' => 'Petr Svoboda', 'creator_login' => 'petr',
+            'created' => '2026-12-02 10:14:00', 'modified' => '2026-12-04 08:00:00',
+            'due_date' => '2999-12-31', 'closed_at' => null, 'comments' => 4,
+        ];
+    }
+
+    public function testDetailHeaderHasNumberCreatorAndCommentCount(): void
+    {
+        $viewer = $this->viewer();
+        $this->detailRecord = self::detailRecord();
+        $detail = $viewer->renderDetail(3);
+
+        $this->assertSame('Zavolat účetní', $detail['title']);
+        $this->assertSame('#14 · Založil Petr Svoboda 02.12.2026 · 4 komentáře', $detail['subtitle']);
+        // Otevřený úkol před termínem nemá štítek stavu ani Po termínu.
+        $this->assertSame([], $detail['badges']);
+    }
+
+    public function testDetailHeaderOfOverdueTaskWithoutCreatorAndComments(): void
+    {
+        $viewer = $this->viewer();
+        $this->detailRecord = self::detailRecord([
+            'created_by' => null, 'creator_name' => null, 'creator_login' => null,
+            'comments' => 0, 'due_date' => '2020-01-15',
+        ]);
+        $detail = $viewer->renderDetail(3);
+
+        $this->assertSame('#14 · Založeno 02.12.2026', $detail['subtitle']);
+        $this->assertSame(['Po termínu'], array_column($detail['badges'], 'label'));
+    }
+
+    public function testDetailHasTimelineTabWithTaskFactsAside(): void
+    {
+        $viewer = $this->viewer();
+        $this->detailRecord = self::detailRecord(['docState' => 40, 'closed_at' => '2026-12-05 12:00:00']);
+        $detail = $viewer->renderDetail(3);
+
+        $this->assertSame(['task'], array_column($detail['tabs'], 'id'));
+        $this->assertSame('Úkol', $detail['tabs'][0]['label']);
+        $content = $detail['tabs'][0]['content'];
+        $this->assertSame('task-timeline', $content['type']);
+        $this->assertSame('description', $content['items'][0]['kind']);
+        $this->assertSame('reopen', $content['composer']['actions'][0]['id']);
+
+        $this->assertSame('properties', $content['aside']['type']);
+        $items = $content['aside']['groups'][0]['items'];
+        $this->assertSame(
+            ['Anna Nová', '31.12.2999', 'Petr Svoboda', '02.12.2026 10:14', '04.12.2026 08:00', '05.12.2026 12:00'],
+            array_column($items, 'value'),
+        );
+        $this->assertSame(['Vyřešený'], array_column($detail['badges'], 'label'));
+    }
+
+    public function testAsideOfUnassignedOpenTask(): void
+    {
+        $viewer = $this->viewer();
+        $this->detailRecord = self::detailRecord([
+            'assignee' => null, 'assignee_name' => null, 'assignee_login' => null, 'due_date' => null,
+        ]);
+        $items = $viewer->renderDetail(3)['tabs'][0]['content']['aside']['groups'][0]['items'];
+
+        $this->assertSame(
+            ['Nepřiřazeno', 'Petr Svoboda', '02.12.2026 10:14', '04.12.2026 08:00'],
+            array_column($items, 'value'),
         );
     }
 

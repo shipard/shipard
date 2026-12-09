@@ -199,6 +199,8 @@ http://{ip-adresa}/{ds-id}/api/v1/{tabulka}
 | `POST` | `/api/v1/_accounting/reaccount` | Přeúčtování dokladu ve stavu 40 (auth) |
 | `POST` | `/api/v1/_docs/corrective` | Vystavit opravný doklad k potvrzené faktuře vydané — založí koncept (auth) |
 | `POST` | `/api/v1/_ui/record-action/{table}/{id}/{akce}` | Provést akci záznamu z modulu (`recordActions`, #172) — JSON nebo multipart (auth) |
+| `POST` | `/api/v1/_tasks/tasks/{id}/comments` | Komentář úkolu, i s uzavřením nebo znovuotevřením (#199) — `{text?, close?, reopen?}` (auth) |
+| `PATCH` | `/api/v1/_tasks/comments/{id}` | Úprava vlastního komentáře úkolu — `{text}` (auth, jen autor) |
 | `GET` | `/api/v1/_ui/pages/{id}` | Stránka modulu skládaná serverem (`pages`, #194) — hlavička, hlášky, akce a karty (auth) |
 | `GET` | `/api/v1/_ui/pages/{id}/cards/{karta}` | Líné tělo karty stránky modulu (auth) |
 | `GET` | `/api/v1/_ui/addons` | Doplňky zdroje dat se stavem, běžící změna a historie (#178) — jen admin |
@@ -349,6 +351,33 @@ UNAUTHORIZED`, ostatní (i API klíč) `403 FORBIDDEN`. `{id}` je ID modulu
 
 Ve stavu `read_only` projde jen čtení; změnové akce nejsou
 v `ReadOnlyPolicy` → `403 DS_READ_ONLY`.
+
+**`POST /_tasks/tasks/{id}/comments`**, **`PATCH /_tasks/comments/{commentId}`**
+— komentáře úkolů (modul `tasks.core`, #199 D13, D16; `TasksController`
+nad službou `TaskComments`). Časovou osu úkolu endpointy nevracejí — nese
+ji detail vieweru Úkolů (typ obsahu `task-timeline`, `docs/frontend.md` →
+Formát detail panelu); odpověď obou je `{ok: true}` a klient si detail
+načte znovu.
+
+- `POST` tělo `{text?: string, close?: "resolved" | "notPlanned", reopen?:
+  bool}`: `text` přidá komentář (Markdown), `close` úkol uzavře (stav
+  Vyřešený / Uzavřený bez řešení), `reopen` uzavřený úkol znovu otevře.
+  Komentář s přechodem je **jedno volání v jedné transakci** — úkol se
+  uloží přes svůj dokument, který zapíše komentář a po něm událost;
+  neplatný přechod nezapíše nic. Komentovat jde i uzavřený úkol.
+- `PATCH` tělo `{text}`: přepíše text komentáře a poznamená čas úpravy.
+  Smí jen autor; událost upravit nejde, komentáře se nemažou.
+- Chyby: `401`; `403` z `TableAccessGuard` nad tabulkou úkolů
+  a `TASK_COMMENT_FORBIDDEN` (cizí komentář); `404` `TASK_NOT_FOUND`,
+  `TASK_COMMENT_NOT_FOUND` (i pro událost) a `NOT_FOUND` ve zdroji dat bez
+  modulu; `422` `TASK_COMMENT_EMPTY` (prázdný text bez přechodu, prázdná
+  úprava), `TASK_COMMENT_INVALID` (neznámé `close`, `close` s `reopen`,
+  špatný typ pole), `TASK_TRANSITION_INVALID` (přechod, který stavy úkolu
+  nedovolují — typicky úkol mezitím uzavřel někdo jiný) a `TASK_SAVE_FAILED`
+  s `details[]` validace úkolu.
+- Zdroj dat jen pro čtení obě volání odmítne (`403 DS_READ_ONLY` — routy
+  v `ReadOnlyPolicy` nejsou). Do logu jde uživatel, úkol a druh volání,
+  nikdy text komentáře.
 
 **`POST /_ui/record-action/{table}/{recordId}/{globalActionId}`** — akce
 záznamu s obsluhou v modulu (`recordActions` v `module.jsonc`, #172

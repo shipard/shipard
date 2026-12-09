@@ -376,6 +376,10 @@ class Router
 			return $this->resolveAlertsRoute($subpath, $method);
 		}
 
+		if (str_starts_with($subpath, '/_tasks/')) {
+			return $this->resolveTasksRoute($subpath, $method);
+		}
+
 		// GET /_reports — katalog reportů
 		if ($subpath === '/_reports') {
 			if ($method !== 'GET') {
@@ -1128,6 +1132,36 @@ class Router
 				return Response::error('METHOD_NOT_ALLOWED', 'Method not allowed', 405);
 			}
 			return new Route('alerts', $m[2], null, $id);
+		}
+
+		return Response::error('NOT_FOUND', 'Not found', 404);
+	}
+
+	/** Komentáře úkolů (#199 U6) — obsluha v TasksController. */
+	private function resolveTasksRoute(string $subpath, string $method): Route|Response
+	{
+		$rest = substr($subpath, strlen('/_tasks'));
+
+		// POST /_tasks/tasks/{id}/comments
+		if (preg_match('#^/tasks/(\d{1,9})/comments$#', $rest, $m)) {
+			if ((int) $m[1] <= 0) {
+				return Response::error('NOT_FOUND', 'Not found', 404);
+			}
+			if ($method !== 'POST') {
+				return Response::error('METHOD_NOT_ALLOWED', 'Method not allowed', 405);
+			}
+			return new Route('tasks', 'addComment', null, (int) $m[1]);
+		}
+
+		// PATCH /_tasks/comments/{commentId}
+		if (preg_match('#^/comments/(\d{1,9})$#', $rest, $m)) {
+			if ((int) $m[1] <= 0) {
+				return Response::error('NOT_FOUND', 'Not found', 404);
+			}
+			if ($method !== 'PATCH') {
+				return Response::error('METHOD_NOT_ALLOWED', 'Method not allowed', 405);
+			}
+			return new Route('tasks', 'editComment', null, (int) $m[1]);
 		}
 
 		return Response::error('NOT_FOUND', 'Not found', 404);
