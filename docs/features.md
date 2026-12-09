@@ -13,7 +13,7 @@ Legenda: `[x]` hotovo · `[ ] 🟠` částečně · `[ ]` plánováno
 - [x] Dashboard — feed práce k vyřízení (nová pošta, upozornění, rozdělané doklady)
 - [x] Chat — AI asistent nad daty a nápovědou (jen čtení)
 - [x] Upozornění — automatické kontroly jako karty na Dashboardu
-- [x] Úkoly — samostatná evidence
+- [x] Úkoly — s řešitelem, termínem, komentáři a časovou osou; samostatná evidence
 - [ ] 🟠 Anglické rozhraní — existuje, nepřeložené popisky
 - [ ] Nativní aplikace pro macOS, iPadOS a iOS — Shipard v okně aplikace, tisk na POS tiskárny, čtečky, sdílená pracoviště s PINem (#177)
 

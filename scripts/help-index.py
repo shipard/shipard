@@ -43,6 +43,7 @@ SECTIONS: list[tuple[str, str]] = [
     ("osoby", "Osoby"),
     ("polozky", "Položky"),
     ("posta", "Pošta"),
+    ("ukoly", "Úkoly"),
     ("faktury-prijate", "Faktury přijaté"),
     ("faktury-vydane", "Faktury vydané"),
     ("pokladna", "Pokladna"),

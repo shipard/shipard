@@ -1,6 +1,6 @@
 # Task: Úkoly — přestavba na úkoly s komentáři, řešitelem a časovou osou (#199, fáze 1)
 
-**Stav:** naplánováno — rozhodnutí D1–D18 potvrzená 2026-12-09 (#199), upřesnění U1–U12 v tomto tasku
+**Stav:** hotovo — implementováno 2026-12-09 v pěti krocích (odchylky na konci); ověření na vývojovém serveru čeká na člověka
 
 **Issue:** #199 (D1–D12 v popisu, D13–D18 v komentáři), návaznost #192 (editor
 a blok `markdown`), #172 (akce záznamu), #136 D21 (přílohy ve vlastním tabu)
@@ -397,21 +397,26 @@ nové sloupce i `tasks_core_timeline`.
 
 ## Hotovo když
 
-- [ ] `ds-upgrade` na zdroji dat s pokusnými úkoly převede stavy, očísluje
+- [x] `ds-upgrade` na zdroji dat s pokusnými úkoly převede stavy, očísluje
       a druhý běh nic nezmění
-- [ ] nový úkol: Založit úkol → formulář se zavře, úkol je vybraný, v ose
+- [x] nový úkol: Založit úkol → formulář se zavře, úkol je vybraný, v ose
       popis (a událost řešitele, byl-li vyplněn)
-- [ ] komentář, úprava vlastního komentáře („upraveno“), cizí komentář
+- [x] komentář, úprava vlastního komentáře („upraveno“), cizí komentář
       bez Upravit
-- [ ] Uzavřít jako vyřešené / Komentovat a uzavřít / Uzavřít bez řešení
+- [x] Uzavřít jako vyřešené / Komentovat a uzavřít / Uzavřít bez řešení
       (formulář) / Znovu otevřít — stav, `closed_at` a události v ose
-- [ ] Přeřadit (včetně Nepřiřazeno) a změna termínu ve formuláři zapíší
+- [x] Přeřadit (včetně Nepřiřazeno) a změna termínu ve formuláři zapíší
       událost; oprava popisu ne
-- [ ] záložky Otevřené / Uzavřené / Vše, filtry Řešitel (Já, Nepřiřazeno,
+- [x] záložky Otevřené / Uzavřené / Vše, filtry Řešitel (Já, Nepřiřazeno,
       uživatel) a Vytvořené mnou, hledání podle čísla
-- [ ] telefon (osa nad / pod údaji, pole komentáře) a tmavý vzhled
-- [ ] `tasks-index.py --check`, `check-sensitive.py`, `help-index.py --check`
-- [ ] hlavička tasku aktualizovaná
+- [x] telefon (osa nad / pod údaji, pole komentáře) a tmavý vzhled
+- [x] `tasks-index.py --check`, `check-sensitive.py`, `help-index.py --check`
+- [x] hlavička tasku aktualizovaná
+
+Ověřeno na vlastním volném zdroji dat (převod, integrační testy, proklik
+v prohlížeči včetně telefonu a tmavého vzhledu). Jen testy, ne proklikem:
+cizí komentář bez **Upravit** (unit builderu, integrace 403) a zdroj dat
+jen pro čtení (unit `ReadOnlyPolicyTest` — routy v politice nejsou).
 
 ## Pasti
 
@@ -446,4 +451,71 @@ Vazba na záznam a „Související úkoly“ (D6), karty na dashboardu a odznak
 
 ## Odchylky
 
-(doplní implementace)
+**Uložení a schéma**
+
+- **Komentář s přechodem jde přes dokument, ne přes gateway s externí
+  transakcí (U6).** Gateway s externí transakcí žije v `core.exchange`;
+  služba proto volá běžné `saveDocument` s textem v klíči `_comment`
+  a `TaskDocument` ho zapíše v `afterPersist()` před událostí stavu. Jedna
+  transakce uložení, žádná závislost na `core.exchange`. Past „Externí
+  transakce“ tím odpadá.
+- **Přechody stavů jdou přes dokument** — tabulka úkolů má
+  `stateTransitionsRunDocumentHooks`. Bez toho by přechod z formuláře byl
+  přímý `UPDATE` a událost ani `closed_at` by nevznikly.
+- **`idx_doc_state` zůstal beze změny (U3)** — `ds-upgrade` index změnit
+  neumí; přibyly `uq_number` a `idx_assignee`.
+- **Osa je chráněná třemi vrstvami, ne jen `systemManaged`** — to blokuje
+  jen generické `POST` a `DELETE`. Všechny sloupce osy jsou `system`
+  a `TimelineDocument` zápis přes gateway odmítá.
+- **`TaskDocument` plní `modified` (vždy) a `created` (při založení)** —
+  jinak je plní jen controllery a akce Přeřadit, API komentářů ani přechod
+  stavu by `modified` neposunuly.
+- **Nový úkol je vždy otevřený**: dokument stav při založení vynutí
+  a novému záznamu nenabídne žádný přechod (formulář by jinak nabízel
+  „Uzavřít jako vyřešené“ na úkolu, který ještě neexistuje).
+- **Datové sady tabulku úkolů nenesou** (U12, poslední věta) — nic se
+  nepřenášelo.
+
+**Seznam a formulář**
+
+- **Otevřený nemá štítek stavu** v řádku ani v detailu (`detailBadge:
+  false`, jako „V pořádku“) — jinak by ho nesl každý řádek.
+- **Počet komentářů má tři klíče katalogu** (`commentsOne` / `Few` /
+  `Many`), tvar vybírá PHP — katalogy viewerů nemají ICU.
+- **`create_label` přebíjí popisek hlavního tlačítka nového záznamu vždy
+  (U11)** — „Přidat a pokračovat“ se ve formuláři otevřeném z vieweru
+  nenabízí vůbec, `close_on_create` ho skrývá jen v sub-tabulce.
+- **Formulář má záložku Přílohy** — tab Přílohy v detailu se ukáže, jen
+  když úkol přílohu má, a jinde ji přidat nejde.
+
+**Osa (U7)**
+
+- **Čas je ve tvaru `DisplayDate`** (`02.12.2026 10:14`), ne zkrácený
+  z ukázky — `DisplayDateUsageTest`.
+- **Blok `task-timeline` nese navíc** `labels` (upraveno, Upravit, Uložit,
+  Zrušit), `emptyText` u prázdného popisu a `labelWithText` i u akce
+  znovuotevření („Komentovat a znovu otevřít“).
+- **Neplatný přechod má vlastní kód `TASK_TRANSITION_INVALID`** — obecný
+  `INVALID_STATE_TRANSITION` nese jinde větu ze serveru a překlad ve
+  slovníku frontendu by ji přebil.
+- **Nový mechanismus: tiché načtení detailu.** `onRefresh({silent: true})`
+  načte detail bez vyprázdnění panelu — jinak by se osa po každém
+  komentáři odmontovala a editor načítal znovu. Ostatní detaily beze změny.
+- **Rozepsaný komentář hlídá jen přepnutí řádku a zavření draweru**
+  (nepovinná prop `onDirtyChange`). Přepnutí záložky stavů, filtr, hledání
+  a navigace jinam text zahodí bez dotazu — je to v nápovědě
+  (`help/co-dnes-nejde.md`).
+
+**Jádro**
+
+- Generické `PUT` nad tabulkou bez jediného zapisovatelného sloupce končilo
+  chybou SQL; nově nic nezapíše a vrátí uložený stav (našel ho test osy).
+
+**Zjištění mimo rozsah**
+
+- Generické CRUD API (`POST` / `PUT` / `PATCH /tasks_core_tasks`) zapisuje
+  mimo dokument: úkol založený touto cestou nemá číslo ani události
+  a změna řešitele se do osy nezapíše. Je to obecné chování generického
+  API u všech tabulek s logikou v dokumentu; rozhraní aplikace tu cestu
+  nepoužívá. Kdyby úkoly měly zakládat skripty, patří jim vlastní routa
+  nebo `systemManaged` na tabulce úkolů.

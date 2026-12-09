@@ -336,7 +336,7 @@ takže změna barvy stavu v jednom místě se projeví všude.
   `warning`, `confirmed` → `primary`, `done` → `success`, `cancelled` →
   `danger`, `archive` / `trash` → `muted`). Viewer si vlastní mapu ani
   podmínku na hodnotu stavu nepíše (`TableViewerRowStateTagTest`); přepsat
-  smí třídu jednoho stylu (Úkoly: `edit` = Pozastaveno → `muted`). Podání
+  smí třídu jednoho stylu přes `rowStateClass()`. Podání
   DPH tak v řádku nevypisuje Sestaveno, ale Podáno ano; koeficienty odpočtu
   a období DPH nevypisují Koncept.
 - **Klidný tón je tečka, ne zelený text** (D99). Span `success` i pilulka
@@ -619,13 +619,16 @@ Pokud `row.avatar` chybí, fallback na `row.icon` (emoji nebo unicode glyph).
 | Právnická osoba (firma) | `avatar`: iniciály z názvu (`"BG"` pro Beta Gastro) **nebo** `icon`: `"🏢"` |
 | Faktura, dokument | `icon` (emoji), bez avataru |
 | Došlá pošta | `icon` (emoji), bez avataru |
+| Úkol | `avatar`: iniciály řešitele; nepřiřazený úkol bez avataru (ikona vieweru) |
 
 ### Vzhled
 
 - 32×32 px kruh (stejná sloupcová šířka jako `__icon`, ať se řádky bez
   a s avatarem zarovnají)
-- Pozadí `--shpd-color-primary-soft`, text `--shpd-color-primary`
+- Pozadí `--shpd-color-primary-soft`, text `--shpd-color-primary-text`
 - `text-transform: uppercase` (z `"pb"` udělá `"PB"`)
+- Stejný avatar (týž rozměr a barvy) má autor popisu a komentáře v časové
+  ose úkolu (`components/tasks/TaskTimeline.svelte`)
 
 ---
 
