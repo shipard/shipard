@@ -277,3 +277,42 @@ Commit: `docs(accounting): záložka Účtování, upozornění a hromadné pře
    běh bez `--dry-run` přeúčtuje; druhý souběžný běh odmítne.
 4. Akce Přeúčtovat doklady na pravidle → potvrzení s počtem, běh na
    pozadí, v detailu pravidla výsledek.
+
+## Výsledek ověření (2026-12-09)
+
+**Testy:** `tests/Unit/Module/Economy/Accounting` (269), `tests/Unit/Module/Economy/Accbal`
+(206), `ActionsContentTest|DetailContractTest|TableViewerDetailExtensionsTest|TableViewerRecordActionsTest|ModuleUiExtension`
+(69), integrační `tests/Integration/Accounting` (90, jeden přeskočený test
+životního cyklu kvůli datům zdroje) a frontendové `contentActions`,
+`actionDispatch` (16) — vše prošlo.
+
+**Funkčně** přes API na zdroji `8yft` (`free`):
+
+1. Záložka Účtování: druh položky ukáže své pravidlo a tlačítko Přidat
+   pravidlo (`preset {item_kind}`); položka toho druhu prázdný stav
+   vlastních pravidel a pod mezititulkem pravidlo druhu (`preset {item}`);
+   účetní položka jen nápovědu; druh dokladu faktury vydané živé
+   i archivované (tlumené) pravidlo a `preset {doc_kind, synthetic: 311}`.
+   Formulář pravidla s těmito výchozími hodnotami ukáže větu. ✅
+   (Klik v prohlížeči neověřen — jen obsah detailu a formulář přes API.)
+2. Upozornění: pravidlo s archivovaným cílem → Neplatné pravidlo,
+   pravidlo 311 s cílem 335100 → Pravidlo mimo saldokonto, obě s akcí
+   Otevřít pravidlo; po přesunu pravidel do koše oba nálezy zmizí. ✅
+   Chybí výchozí pravidlo hlásí info s akcí Přidat výchozí pravidlo — viz
+   nález N2.
+3. `accounting-reaccount`: bez filtru a s `--rule` + `--synthetic`
+   odmítne; `--dry-run` vypíše kandidáty (syntetika, typ, období,
+   `--verbose` čísla); běh přeúčtuje; souběžný běh při obsazeném zámku
+   odmítne „Přeúčtování už běží“. ✅
+4. Akce Přeúčtovat doklady na pravidle 311: potvrzení s počtem dokladů,
+   běh na pozadí, za běhu se akce nenabízí, v detailu pravidla
+   Poslední přeúčtování s počty. ✅
+
+**Nález N2 — Chybí výchozí pravidlo počítá analytiky syntetiky, ne masky.**
+Na `8yft` hlásí 261, 314, 324, 518, 548 a 648. U 261 má předpis přesný účet
+(maska 261100), nic se nevybírá podle čísla. U 314 a 324 volí analytiku
+předpis sám (maska 3149 pro zálohy s DPH, jinak 314) a rada „přidej výchozí
+pravidlo“ je škodlivá: pravidlo 314 bez podmínek by podle U12 převzalo
+i řádky masky 3149 a zálohy s DPH by odešly z 314900. Oprava: viz #197.
+
+Testovací pravidla upozornění (neplatné, mimo saldokonto) jsou v koši.

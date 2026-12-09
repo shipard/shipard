@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 557 tasků: **naplánováno** 4 · **částečně** 33 · **zrušeno** 1 · **hotovo** 519.
+Celkem 558 tasků: **naplánováno** 5 · **částečně** 33 · **zrušeno** 1 · **hotovo** 519.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -25,6 +25,7 @@ nevypisují — níže je jen to, co není dokončené.
 
 | Task | Stav | Poznámka |
 |------|------|----------|
+| `accounting-rules-default-masks.md` | naplánováno | #197 U25, U26 (nález N2 z ověření etapy 2b) |
 | `ai-profile-sync-in-ds-upgrade.md` | naplánováno | sync není v `DsUpgradeCommand` |
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
@@ -453,6 +454,7 @@ Automatické účtování dokladů ([`docs/accounting.md`](../docs/accounting.md
 | `accounting-rules-core.md` | Pravidla účtování (#197 etapa 2a): tabulka `economy_accounting_rules` (syntetika z předpisu, podmínky, cílový účet, platnost), podmínky deklarované `accountingRuleConditions`, výběr nejkonkrétnějšího pravidla v `AccountingEngine` u kroků s kategorií, sloupec `account_rule` v deníku, Zaúčtování a Nastavení → Pravidla účtování |
 | `accounting-rules-fixes.md` | Pravidla účtování (#197 U19): přechod stavu pravidla bez validace odkazů — pravidlo s archivním cílem nebo vyřazenou hodnotou podmínky jde opravit, archivovat a dát do koše; změna dat a obnova z archivu nebo koše validují celé pravidlo |
 | `accounting-rules-surroundings.md` | Pravidla účtování (#197 etapa 2b): sdílený typ obsahu `actions` (tlačítka v obsahu), záložka Účtování na kartě položky, druhu položky a druhu dokladu, upozornění (chybí výchozí pravidlo, neplatné pravidlo, pravidlo mimo saldokonto), příkaz `accounting-reaccount` a akce Přeúčtovat doklady na pravidle |
+| `accounting-rules-default-masks.md` | Pravidla účtování (#197 U25, U26): výchozí pravidlo jen pro holou syntetiku z předpisu (ne pro delší masky a přesné účty), upozornění Chybí výchozí pravidlo podle masek předpisu |
 
 ## Banka
 

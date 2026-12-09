@@ -1,0 +1,103 @@
+# Task: Pravidla účtování — výchozí pravidlo a upozornění podle masek předpisu (#197 U25, U26)
+
+**Stav:** naplánováno — #197 U25, U26 (nález N2 z ověření etapy 2b)
+
+**Issue:** #197 (D5, U12, U22, U25, U26); nález N2 v
+`tasks/accounting-rules-surroundings.md` § Výsledek ověření
+
+**Cíl:** Výchozí pravidlo (pravidlo bez podmínek) a upozornění Chybí výchozí
+pravidlo se budou řídit maskou předpisu, ne celou syntetikou:
+
+- výchozí pravidlo se uplatní jen tam, kde předpis vede na holou syntetiku
+  a engine by jinak vybral první analytiku podle čísla (602, 311) — ne na
+  delší masky a přesné účty (3149, 261100),
+- upozornění hlásí jen takové syntetiky; přesný účet (261100) a analytiky,
+  které předpis vybírá delší maskou (3149 → 314900), nehlásí.
+
+Dnes upozornění na zdroji `8yft` hlásí 261, 314, 324, 518, 548, 648 a u 314
+a 324 radí založit výchozí pravidlo, které by podle U12 převzalo i řádky
+masky 3149 / 3249 (zálohy s DPH).
+
+**Předpoklad:** `tasks/accounting-rules-surroundings.md` (hotovo).
+
+## Před implementací přečti
+
+- #197 — D2, D5, U12, U22, U25, U26
+- `tasks/accounting-rules-surroundings.md` — § Výsledek ověření, nález N2
+- `modules/economy/accounting/src/AccountingEngine.php`
+  (`resolveCategoryAccount()`), `AccountingRuleSet.php`,
+  `AccountingRuleMatcher.php` (`select()`, `matchKey()`),
+  `AccountingRules.php` (`ruleSynthetics()`),
+  `Checks/RulesDefaultMissingCheck.php`, `AccountMaskResolver.php`
+- `config/accountingRules.cz.jsonc` — `accounts` (`costs`, `advances.*`,
+  `cash.transit`, `rounding.*`) a `chartOverrides`
+- testy: `AccountingRuleMatcherTest`, `AccountingEngineRulesTest`,
+  `Checks/RulesDefaultMissingCheckTest`, `AccountingRulesTest`,
+  integrační `AccountingRulesEngineTest`
+
+## Rozhodnutí (U25, U26, potvrzeno 2026-12-09)
+
+- **U26** — pravidlo bez podmínek se uplatní jen na řádek deníku, jehož
+  **první maska řetězu** (tatáž, ze které U12 bere syntetiku) je přímo
+  syntetika (tři znaky). U delší masky a přesného účtu se výchozí pravidlo
+  přeskočí a účtuje se maskou; pravidla s podmínkami se uplatní dál podle
+  U12 (i na 3149).
+- **U25** — upozornění Chybí výchozí pravidlo hlásí syntetiku, když ji
+  předpis v kroku, na který se pravidla uplatní (D2), používá jako holou
+  masku a ta k dnešku najde **víc než jednu** aktivní analytiku — bez
+  analytik, které pokrývá delší maska téže syntetiky z týchž kroků
+  předpisu. Jeden nález na syntetiku; text jmenuje masku a účet, na který
+  dnes vede. Delší masky a přesné účty se nehlásí (výchozí pravidlo na ně
+  podle U26 nepůsobí).
+
+## Co je potřeba udělat
+
+1. **Engine a výběr pravidla (U26):**
+   - `resolveCategoryAccount()` předá výběru, jestli je první maska řetězu
+     holá syntetika (`strlen === 3`); matcher pak pravidlo bez vyplněných
+     podmínek (prázdný seznam priorit) u jiné masky nevybere,
+   - docblock enginu, matcheru a § 5a `docs/accounting.md` (výchozí
+     pravidlo),
+   - testy: výchozí pravidlo 602 platí pro masku 602; výchozí pravidlo 324
+     nepůsobí na řádek masky `["3249", "324"]`, pravidlo 324 s podmínkou
+     ano; přesný účet (261100) výchozí pravidlo nepřebije.
+2. **Upozornění (U25):**
+   - `AccountingRules` vrátí pro kroky z D2 všechny masky předpisu
+     (i prvky řetězů) seskupené podle syntetiky, ne jen první masku,
+   - `RulesDefaultMissingCheck`: syntetika jen s holou maskou; počet
+     aktivních analytik masky (úroveň 4, živý stav, platnost k dnešku) bez
+     těch, které začínají delší maskou téže syntetiky; nález při > 1 a bez
+     výchozího pravidla; `currentAccount` z holé masky,
+   - testy: 518 s víc analytikami hlásí; 314 s maskami `314` a `3149`
+     a analytikami 314100, 314900 nehlásí; přesný účet 261100 nehlásí;
+     výchozí pravidlo nález ruší.
+3. **Dokumentace a nápověda:**
+   - `docs/accounting.md` § 5a — výchozí pravidlo (U26), upozornění (U25),
+   - `help/uctarna/pravidla-uctovani.md` — kde výchozí pravidlo platí
+     (jen tam, kde by se jinak účtovalo na první analytiku; zálohy s DPH
+     a pevné účty předpisu ne), text upozornění,
+   - `**Stav:**`, `python3 scripts/tasks-index.py`.
+
+Commit: `fix(accounting): výchozí pravidlo a upozornění podle masek předpisu (#197 U25, U26)`
+
+## Mimo rozsah
+
+- upozornění na delší masky, které najdou víc analytik (ve standardním
+  předpisu nejsou)
+- změna U12 pro pravidla s podmínkami
+
+## Hotovo když
+
+- [ ] výchozí pravidlo nepůsobí na delší masky a přesné účty, pravidla
+      s podmínkami ano
+- [ ] upozornění hlásí jen holé masky s víc analytikami podle U25
+- [ ] testy podle kroků 1–2, úzké filtry, celá sada na konci
+- [ ] dokumentace a nápověda podle kroku 3, `Stav:` a index
+
+## Ověření (zdroj dat `free`)
+
+1. `alerts-run --check=economy.accounting.rules_default_missing` na `8yft`
+   hlásí 518, 548, 648; 261, 314 a 324 ne.
+2. Výchozí pravidlo 324 a faktura vydaná s odpočtem zálohy s DPH →
+   řádek masky 3249 zůstane na 324900; odpočet zálohy bez DPH (maska 324)
+   jde na cíl výchozího pravidla.
