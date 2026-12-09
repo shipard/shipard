@@ -127,3 +127,25 @@ hlavně 602 (prodej služeb maskou do víc analytik) a jednotlivě 311, 518,
 Holá maska, která je jen záložním prvkem řetězu (`324` v `["3249", "324"]`),
 se za holou nepočítá — výchozí pravidlo na takový řádek podle U26
 nepůsobí.
+
+## Ověření v chatu (2026-12-09)
+
+Testy (`AccountingRuleMatcher|AccountingEngineRules|RulesDefaultMissingCheck|AccountingRulesTest`,
+`tests/Unit/Module/Economy/Accounting`, integrační `tests/Integration/Accounting`
+na `blkm`, `testRuleAlertChecks` a `testDefaultRuleOnlyForBareSyntheticMask`
+na `4l3j`) prošly; `alerts-run` na `8yft` bez nálezu. U26 v enginu
+odpovídá rozhodnutí.
+
+**Nález N3 — doplnění o účetní položky nesedí s výběrem masky.** Engine
+dál bere první analytiku masky podle čísla, i když je účtem účetní položky;
+upozornění ji ale do počtu nepočítá. Řádek se službou, která není účetní
+položkou (pohyb nákup služeb), proto jde na 518100, i když upozornění mlčí:
+když jsou všechny analytiky 518 na účetních položkách, i ve smíšeném
+případě (518100 na účetní položce, 518999 bez ní → počet 1, engine přesto
+účtuje na 518100).
+
+**Rozhodnutí (2026-12-09, #197):** doplnění o účetní položky zůstává
+(U25 — doplnění); N3 je otevřený problém se směrem řešení: upozornění
+podle skutečného účtování — řádek deníku ponese, že účet vybrala maska
+jako první analytiku z několika, a upozornění nahlásí syntetiku, jen když
+se tak v otevřeném období opravdu účtovalo.
