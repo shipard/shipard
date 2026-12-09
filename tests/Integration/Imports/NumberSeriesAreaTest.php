@@ -32,8 +32,10 @@ use Shipard\Module\Imports\Core\Raw\RawRegistry;
  * způsob „ze zdroje“ (řady vznikají cestou dokumentu řady s původem)
  * a „výchozí Shipardu“ (výchozí řady typů, řady zdroje se na ně mapují).
  *
- * Sdílený zdroj dat testů řadu každého typu má — plnič „výchozí Shipardu“
- * proto běží nad vlastními typy dokladů s prefixem testu (`<prefix>fv`,
+ * Sdílený zdroj dat testů řadu každého typu má. Řady faktur test po svou
+ * dobu odloží do archivu — cíl převodu výchozí řady nemá a řady zdroje bez
+ * kódu v čísle by se s nimi kryly (#197 U7). Plnič „výchozí Shipardu“ proto
+ * běží nad vlastními typy dokladů s prefixem testu (`<prefix>fv`,
  * `<prefix>fp` a vázaný `<prefix>cash`); skutečné typy kryjí unit testy
  * provisioneru a plniče.
  *
@@ -67,6 +69,7 @@ class NumberSeriesAreaTest extends ImportMapsTestCase
         }
         $this->config = $this->connectorConfig();
         $this->documents = DocumentLoader::load($this->dsConfig, new ModulePathResolver([dirname(__DIR__, 3) . '/modules']));
+        $this->setAsideDefaultSeries();
     }
 
     protected function onTearDown(): void

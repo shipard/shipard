@@ -94,6 +94,9 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
     /** @var array<string, mixed>|null hodnoty parametrů před testem */
     private ?array $parameterValues = null;
 
+    /** @var array<int, array{docState: int, docStateMain: int}> výchozí řady odložené do archivu po dobu testu */
+    private array $setAsideSeries = [];
+
     /** @var list<int> vlastní firmy zdroje dat, kterým test příznak dočasně sebral */
     private array $releasedOwnPersons = [];
 
@@ -198,8 +201,38 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
         return (new SettingsStore($this->db))->getMany(self::PARAMETER_KEYS);
     }
 
+    /**
+     * Odloží živé řady zdroje dat typů, do kterých konektor testu převádí
+     * řady (faktury vydané a přijaté), po dobu testu do archivu — cíl převodu
+     * výchozí řady nemá (`ds-upgrade` v režimu převodu je nezakládá), sdílený
+     * zdroj dat testů ano, a řada zdroje bez kódu v čísle by se s nimi kryla
+     * (`number_collision`, #197 U7). Po testu se vrací do původního stavu.
+     */
+    protected function setAsideDefaultSeries(): void
+    {
+        if (!isset($this->tables[self::NUMBER_SERIES])) {
+            return;
+        }
+        $rows = $this->db->fetchAll(
+            'SELECT [id], [docState], [docStateMain] FROM %n WHERE [doc_type] IN %in AND [docState] IN %in'
+            . ' AND [source_kind] IS NULL AND ([code] IS NULL OR [code] NOT LIKE %s)',
+            self::NUMBER_SERIES,
+            array_values(TestSystemConnector::SERIES_DOC_TYPES),
+            [10, 40, 80],
+            $this->prefix . '%',
+        );
+        foreach ($rows as $row) {
+            $this->setAsideSeries[(int) $row['id']] = ['docState' => (int) $row['docState'], 'docStateMain' => (int) $row['docStateMain']];
+            $this->db->updateWhere(self::NUMBER_SERIES, ['docState' => 70, 'docStateMain' => 4], '[id] = %i', (int) $row['id']);
+        }
+    }
+
     protected function onTearDown(): void
     {
+        foreach ($this->setAsideSeries as $id => $state) {
+            $this->db->updateWhere(self::NUMBER_SERIES, $state, '[id] = %i AND [docState] = 70', $id);
+        }
+        $this->setAsideSeries = [];
         if ($this->parameterValues !== null) {
             $settings = new SettingsStore($this->db);
             foreach ($this->parameterValues as $key => $value) {

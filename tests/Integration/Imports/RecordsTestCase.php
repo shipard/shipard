@@ -106,6 +106,7 @@ abstract class RecordsTestCase extends ImportMapsTestCase
         }
         $this->config = $this->connectorConfig();
         $this->documents = DocumentLoader::load($this->dsConfig, self::modules());
+        $this->setAsideDefaultSeries();
     }
 
     protected function onTearDown(): void
