@@ -1,6 +1,6 @@
 # Task: Pravidla účtování — změna stavu pravidla s neplatným cílem (#197 U19)
 
-**Stav:** naplánováno — #197 U19 (nález N1 z ověření etapy 2a)
+**Stav:** hotovo — #197 U19 (2026-12-09): `AccountingRuleDocument::validate()` validuje jen změnu dat a obnovu z archivu nebo koše, testy, dokumentace a nápověda; ruční ověření nad zdrojem `free` (§ Ověření) zbývá
 
 **Issue:** #197 (U9, U14, U19); nález N1 v `tasks/accounting-rules-core.md`
 § Výsledek ověření
@@ -81,11 +81,11 @@ Commit: `fix(accounting): změna stavu pravidla účtování s neplatným cílem
 
 ## Hotovo když
 
-- [ ] pravidlo s archivním cílem nebo vyřazenou hodnotou podmínky jde
+- [x] pravidlo s archivním cílem nebo vyřazenou hodnotou podmínky jde
       otevřít k opravě, vrátit do V pořádku, archivovat a dát do koše
-- [ ] uložení dat a obnova z archivu nebo koše validují celé pravidlo
-- [ ] testy podle kroku 2, `--filter 'AccountingRuleDocument'`, pak celá sada
-- [ ] dokumentace a nápověda podle kroku 3, `Stav:` a index
+- [x] uložení dat a obnova z archivu nebo koše validují celé pravidlo
+- [x] testy podle kroku 2, `--filter 'AccountingRuleDocument'`, pak celá sada
+- [x] dokumentace a nápověda podle kroku 3, `Stav:` a index
 
 ## Ověření (zdroj dat `free`)
 

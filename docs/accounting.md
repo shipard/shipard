@@ -999,6 +999,19 @@ cfgItem); `valid_from` ≤ `valid_to`; **jiné živé pravidlo téže syntetiky
 se stejnými hodnotami všech podmínek (i prázdných) a překrývající se
 platností** = `duplicate_rule` s větou toho pravidla (D4).
 
+Kdy validace běží (U19): nové pravidlo a uložení dat (i spolu se změnou
+stavu) validují celé pravidlo; návrat z archivu nebo koše (70, 90) do
+živého stavu (10, 40, 80) taky — odkazy i duplicita proti uloženým
+hodnotám. Ostatní přechody stavu (mezi živými stavy, do archivu, do koše)
+se nevalidují, aby pravidlo s archivovaným cílem nebo vyřazenou hodnotou
+podmínky šlo opravit, archivovat i smazat. Přechod stavu = existující
+pravidlo, `docState` se mění a syntetika, účet, sloupce podmínek
+(`economy.accounting.ruleConditions`) i platnost se po normalizaci
+prázdných hodnot shodují s uloženými — rozhoduje se podle hodnot, ne
+podle tvaru payloadu (přechod přes dokument předá celý uložený záznam).
+Živé pravidlo s archivovaným cílem dál účtuje na archivní účet;
+upozornění na ně je #197 U18.
+
 ### Podmínky a jejich deklarace
 
 Podmínky nejsou v kódu enginu — deklaruje je modul polem

@@ -28,9 +28,14 @@ use Shipard\Core\Document\ValidationResult;
  *   (i prázdných) a překrývající se platností = `duplicate_rule` (D4) —
  *   ruční pořadí pravidel není.
  *
+ * Kdy validace běží (U19): nové pravidlo, uložení dat (i spolu se změnou
+ * stavu) a návrat z archivu nebo koše do živého stavu validují celé
+ * pravidlo — obnova tak projde i kontrolou duplicity proti uloženým
+ * hodnotám. Ostatní přechody stavu (mezi živými stavy, do archivu, do koše)
+ * se nevalidují: pravidlo s archivovaným cílem nebo vyřazenou hodnotou
+ * podmínky jde otevřít k opravě, archivovat i smazat.
+ *
  * Že řádek deníku z hlavičky nesplní podmínku řádku, se nekontroluje (U12).
- * Přechody stavů jdou přes dokument — obnova z archivu a koše projde
- * kontrolou duplicity.
  */
 class AccountingRuleDocument extends Document
 {
@@ -58,6 +63,10 @@ class AccountingRuleDocument extends Document
         $this->normalizeEmpty($data, $conditions);
         $effective = array_merge($current ?? [], $data);
 
+        if ($current !== null && !$this->needsValidation($effective, $current, $conditions)) {
+            return $result;
+        }
+
         $synthetic = $this->validateSynthetic($effective, $result);
         $this->validateAccount($effective, $synthetic, $result);
         $this->validateConditions($effective, $conditions, $result);
@@ -81,6 +90,65 @@ class AccountingRuleDocument extends Document
         }
 
         return $result;
+    }
+
+    /**
+     * Uložení existujícího pravidla se validuje (U19), když mění data
+     * pravidla, nebo vrací pravidlo z archivu či koše do živého stavu. Jiný
+     * přechod stavu (mezi živými stavy, do archivu, do koše) se nevaliduje —
+     * pravidlo s archivovaným cílem nebo vyřazenou hodnotou podmínky tak jde
+     * opravit, archivovat i smazat.
+     *
+     * Přechod se pozná podle hodnot, ne podle tvaru payloadu: přechod přes
+     * dokument předá celý uložený záznam, volání z kódu může změnit stav
+     * i data najednou.
+     *
+     * @param array<string, mixed> $effective
+     * @param array<string, mixed> $current
+     * @param array<string, array<string, mixed>> $conditions
+     */
+    private function needsValidation(array $effective, array $current, array $conditions): bool
+    {
+        $oldState = (int) ($current['docState'] ?? 10);
+        $newState = (int) ($effective['docState'] ?? 10);
+        if ($oldState === $newState) {
+            return true;
+        }
+        if (!in_array($oldState, self::LIVING_STATES, true) && in_array($newState, self::LIVING_STATES, true)) {
+            return true;
+        }
+        return !$this->sameRuleValues($effective, $current, $conditions);
+    }
+
+    /**
+     * Syntetika, účet, hodnoty podmínek a platnost se shodují s uloženými —
+     * po normalizaci prázdných hodnot, data jako 'Y-m-d'.
+     *
+     * @param array<string, mixed> $effective
+     * @param array<string, mixed> $current
+     * @param array<string, array<string, mixed>> $conditions
+     */
+    private function sameRuleValues(array $effective, array $current, array $conditions): bool
+    {
+        $this->normalizeEmpty($current, $conditions);
+        if (trim((string) ($effective['synthetic'] ?? '')) !== (string) ($current['synthetic'] ?? '')) {
+            return false;
+        }
+        $columns = ['account'];
+        foreach ($conditions as $condition) {
+            $columns[] = (string) $condition['ruleColumn'];
+        }
+        foreach ($columns as $column) {
+            if (self::conditionValue($effective[$column] ?? null) !== self::conditionValue($current[$column] ?? null)) {
+                return false;
+            }
+        }
+        foreach (['valid_from', 'valid_to'] as $column) {
+            if (self::date($effective[$column] ?? null) !== self::date($current[$column] ?? null)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

@@ -94,6 +94,13 @@ Shipard v tom případě nepoužije náhradní účet a zápis označí chybou. 
 účet v pravidle nebo platnost účtu v **Účtovém rozvrhu** a dej
 **Přeúčtovat** — viz [Když se doklad nezaúčtuje](kdyz-se-doklad-nezauctuje.md).
 
+**Účet pravidla se archivoval.** Pravidlo platí dál a zápisy jdou dál
+na archivní účet. Pravidlo dej **Opravit**, vyber nový účet, potvrď
+**V pořádku** a dotčené doklady **Přeúčtovat**. Archivovat nebo smazat
+takové pravidlo jde i bez opravy, vrátit ho z **Archivu** nebo z koše
+ale jde, až když míří na platný účet. Stejně je to s pravidlem, jehož
+podmínka míří na smazanou položku, druh nebo osobu.
+
 **DPH se pravidly neřídí.** Účty DPH (343…) určuje kód DPH řádku. Stejně
 tak řádek s pohybem *Účetní položka* (účet je na položce), pokladna (účet
 pokladny) a bankovní výpisy.

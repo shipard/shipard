@@ -218,6 +218,114 @@ class AccountingRuleDocumentTest extends TestCase
         );
     }
 
+    /**
+     * Uložené pravidlo s archivovaným cílem (účet 6020) a druhem položky 5.
+     *
+     * @return array<string, mixed>
+     */
+    private static function stored(int $state, array $overrides = []): array
+    {
+        return array_merge([
+            'id' => 8, 'synthetic' => '602', 'account' => 5, 'item' => null, 'item_kind' => 5,
+            'operation' => null, 'doc_kind' => null, 'partner' => null, 'doc_type' => null,
+            'currency' => null, 'valid_from' => new \DateTimeImmutable('2026-01-01'), 'valid_to' => null,
+            'note' => 'Tržby', 'source_kind' => null, 'source_ref' => null,
+            'docState' => $state, 'docStateMain' => 3,
+        ], $overrides);
+    }
+
+    /**
+     * Přechod přes dokument: celý uložený záznam s novým stavem
+     * (FormController::applyStateTransitionViaDocument).
+     *
+     * @return array<string, mixed>
+     */
+    private static function transition(array $stored, int $newState): array
+    {
+        $data = $stored;
+        $data['docState'] = $newState;
+        $data['valid_from'] = $stored['valid_from'] instanceof \DateTimeInterface
+            ? $stored['valid_from']->format('Y-m-d')
+            : $stored['valid_from'];
+        return $data;
+    }
+
+    public function testStateChangeOfRuleWithArchivedTargetPasses(): void
+    {
+        foreach ([[40, 80], [80, 40], [40, 70], [40, 90], [10, 40]] as [$from, $to]) {
+            $stored = self::stored($from);
+            $data = self::transition($stored, $to);
+            $this->assertSame([], self::errors($this->doc(current: $stored)->validate($data)), "{$from} → {$to}");
+        }
+    }
+
+    public function testStateChangeOfRuleWithDeletedConditionValuePasses(): void
+    {
+        foreach ([[40, 80], [40, 70]] as [$from, $to]) {
+            $stored = self::stored($from, ['account' => 2]);
+            $data = self::transition($stored, $to);
+            $this->assertSame([], self::errors($this->doc(missingRecords: [5], current: $stored)->validate($data)), "{$from} → {$to}");
+        }
+    }
+
+    public function testStateChangeFromCodeWithStateOnlyPasses(): void
+    {
+        $stored = self::stored(40);
+        $data = ['id' => 8, 'docState' => 70];
+        $this->assertSame([], self::errors($this->doc(current: $stored)->validate($data)));
+    }
+
+    public function testSavingDataValidatesWholeRule(): void
+    {
+        $stored = self::stored(80);
+
+        $note = self::transition($stored, 80);
+        $note['note'] = 'Tržby — služby';
+        $this->assertSame(['account' => 'account_invalid'], self::errors($this->doc(current: $stored)->validate($note)));
+
+        $fixed = self::transition($stored, 80);
+        $fixed['account'] = 2;
+        $this->assertSame([], self::errors($this->doc(current: $stored)->validate($fixed)));
+
+        $condition = self::stored(80, ['account' => 2]);
+        $data = self::transition($condition, 80);
+        $this->assertSame(
+            ['item_kind' => 'condition_value_invalid'],
+            self::errors($this->doc(missingRecords: [5], current: $condition)->validate($data)),
+        );
+    }
+
+    public function testStateChangeTogetherWithDataChangeValidatesWholeRule(): void
+    {
+        $stored = self::stored(80, ['account' => 2]);
+        $data = self::transition($stored, 40);
+        $data['valid_to'] = '2025-12-31';
+        $this->assertSame(['valid_to' => 'invalid_range'], self::errors($this->doc(current: $stored)->validate($data)));
+
+        $archived = self::stored(80);
+        $data = self::transition($archived, 40);
+        $data['item_kind'] = 6;
+        $this->assertSame(['account' => 'account_invalid'], self::errors($this->doc(current: $archived)->validate($data)));
+    }
+
+    public function testRestoreFromArchiveOrTrashValidatesWholeRule(): void
+    {
+        foreach ([70, 90] as $from) {
+            $stored = self::stored($from);
+            $data = self::transition($stored, 80);
+            $this->assertSame(['account' => 'account_invalid'], self::errors($this->doc(current: $stored)->validate($data)), "{$from} → 80");
+        }
+
+        $stored = self::stored(90, ['account' => 2]);
+        $other = ['id' => 7] + $stored;
+        $other['docState'] = 40;
+        $data = self::transition($stored, 80);
+        $this->assertSame(
+            [ValidationError::FIELD_FORM => 'duplicate_rule'],
+            self::errors($this->doc([$other], current: $stored)->validate($data)),
+        );
+    }
+
     public function testOverlaps(): void
     {
         $this->assertTrue(AccountingRuleDocument::overlaps(null, null, null, null));

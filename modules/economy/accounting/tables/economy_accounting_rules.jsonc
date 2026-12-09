@@ -37,7 +37,9 @@
     ],
 
     // Přechody stavů jdou přes dokument — obnova z koše a archivu musí
-    // projít kontrolou duplicity (AccountingRuleDocument, D4).
+    // projít celou validací včetně duplicity (AccountingRuleDocument, D4).
+    // Ostatní přechody dokument nevaliduje (U19), aby pravidlo s archivovaným
+    // cílem šlo opravit, archivovat i smazat.
     "stateTransitionsRunDocumentHooks": true,
 
     // Platí pravidla v Konceptu, V pořádku a V opravě; archivovaná
