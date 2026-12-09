@@ -1490,6 +1490,8 @@ class ConversionPlanTest extends TestCase
             ]],
             // Příprava dokladů po číselnících a osobách (D109).
             'docsPrep' => ['requires' => ['codebooks', 'persons'], 'areas' => [
+                // Druhy dokladů před řadami, které na ně odkazují (D159, D160).
+                'docKinds? → docs_core_kinds',
                 'numberSeries → docs_core_number_series',
                 'vatRegistrations → economy_codebooks_vat_registrations',
             ]],
@@ -1514,6 +1516,34 @@ class ConversionPlanTest extends TestCase
         $this->assertSame(['balances', [], false, []], [$balances?->standard, $balances?->ensure, $balances?->fromSource, $balances?->modeParameters]);
         $this->assertSame('Saldokonta', $balances?->name);
         $this->assertSame('Parametry osnovy', $plan->area('chartParameters')?->name);
+        // Pravidla účtování jako závislé záznamy druhů (D157) — jen s účetnictvím, cíl přes mapu účtů.
+        foreach (['itemKinds' => 'item_kind', 'docKinds' => 'doc_kind'] as $id => $foreignKey) {
+            $area = $plan->area($id);
+            $this->assertSame(
+                [['economy_accounting_rules', $foreignKey, ['economy.accounting']]],
+                array_map(static fn (PlanChild $c): array => [$c->table, $c->foreignKey, $c->requiresModules], $area?->children ?? []),
+                $id,
+            );
+            $this->assertSame(['accounts'], $area?->references, $id);
+        }
+        $docKinds = $plan->area('docKinds');
+        $this->assertSame([null, ['docs.core']], [$docKinds?->standard, $docKinds?->requiresModules]);
+        $this->assertSame(['docKinds'], $plan->area('numberSeries')?->references);
+        $this->assertContains('docKinds', $plan->area('documents')?->references ?? []);
+        // Bez účetnictví druhy zůstávají, pravidla a jejich sloupec v náhledu ne.
+        $modules = [];
+        foreach ($plan->steps() as $step) {
+            foreach ($step->areas as $area) {
+                array_push($modules, ...$area->requiresModules);
+            }
+        }
+        $withoutAccounting = $plan->visibleFor(array_values(array_diff(array_unique($modules), ['economy.accounting'])));
+        $this->assertSame([], $withoutAccounting->area('docKinds')?->children);
+        $this->assertSame(
+            ['code', 'name', 'doc_type', null],
+            array_map(static fn (PreviewColumn $c): ?string => $c->column, $withoutAccounting->area('docKinds')?->preview?->columns ?? []),
+        );
+
         // Pokladny (D141): volitelný číselník s účtem z mapy účtů, bez závislých tabulek
         // a bez výchozích dat — řady pokladen vznikají s pokladnou (D143).
         $cashDesks = $plan->area('cashDesks');
@@ -1535,7 +1565,7 @@ class ConversionPlanTest extends TestCase
         $this->assertSame(['units', [], true, []], [$units?->standard, $units?->ensure, $units?->fromSource, $units?->references]);
         $this->assertSame([false, false], [$units?->sourceMode, $units?->allowsSourceMode()]);
         $kinds = $plan->area('itemKinds');
-        $this->assertSame(['itemKinds', [], true, []], [$kinds?->standard, $kinds?->ensure, $kinds?->fromSource, $kinds?->references]);
+        $this->assertSame(['itemKinds', [], true, ['accounts']], [$kinds?->standard, $kinds?->ensure, $kinds?->fromSource, $kinds?->references]);
         $this->assertTrue($kinds?->sourceMode);
         $this->assertSame(['units', 'itemKinds', 'accounts'], $plan->area('items')?->references);
         $this->assertSame('Druhy položek', $kinds?->name);
@@ -1569,7 +1599,8 @@ class ConversionPlanTest extends TestCase
         $this->assertSame(
             // Vlastní firma je osoba mimo mapu osob (D94) — partner dokladu na ni smí odkázat také.
             // Jednotky: jednotka řádku z mapy jednotek (D139). Pokladny: faktura hotově (D144).
-            ['persons', 'ownPerson', 'items', 'units', 'accounts', 'numberSeries', 'vatRegistrations', 'bankAccounts', 'cashDesks', 'costCenters'],
+            // Druhy dokladů: druh dokladu (D161).
+            ['persons', 'ownPerson', 'items', 'units', 'accounts', 'docKinds', 'numberSeries', 'vatRegistrations', 'bankAccounts', 'cashDesks', 'costCenters'],
             $documents?->references,
         );
         $this->assertSame(['numberSeries'], $documents?->skipWhenNotConverted);
@@ -1594,7 +1625,7 @@ class ConversionPlanTest extends TestCase
                 'chartParameters' => 'parameters', 'accounts' => 'accounts', 'balances' => 'table',
                 'bankAccounts' => 'table', 'cashDesks' => 'table', 'costCenters' => 'table', 'persons' => 'persons',
                 'units' => 'table', 'itemKinds' => 'table', 'items' => 'items',
-                'placeKinds' => 'table', 'places' => 'table',
+                'placeKinds' => 'table', 'places' => 'table', 'docKinds' => 'table',
                 'numberSeries' => 'table', 'vatRegistrations' => 'table',
                 'documents' => 'records',
             ],
@@ -1642,6 +1673,16 @@ class ConversionPlanTest extends TestCase
             }
         }
 
+        /** Moduly oblasti a moduly závislé tabulky, bez kterých se nepoužije. */
+        $childModules = static function (array $area, string $table): array {
+            $modules = $area['requiresModules'];
+            foreach ($area['children'] ?? [] as $child) {
+                if ($child['table'] === $table) {
+                    $modules = [...$modules, ...($child['requiresModules'] ?? [])];
+                }
+            }
+            return $modules;
+        };
         foreach (JsoncParser::parseFile(self::PLAN_FILE)['steps'] as $step) {
             $this->assertSame($step['name'], $step['name:en'], $step['id']);
             $this->assertNotSame('', $step['name:cs'], $step['id']);
@@ -1672,14 +1713,19 @@ class ConversionPlanTest extends TestCase
                     }
                     $child = $column['count'] ?? $column['list'] ?? null;
                     if ($child !== null) {
-                        $this->assertContains($owners[$child], $area['requiresModules'], $area['id']);
+                        $this->assertContains($owners[$child], $childModules($area, $child), $area['id']);
                     }
                     if (($column['optional'] ?? false) === true) {
                         $this->assertContains($column['column'], $extensionColumns[$area['table']] ?? [], $area['id']);
                     }
                 }
+                // Závislá tabulka patří modulu oblasti, nebo modulu, bez kterého
+                // se nepoužije (pravidla účtování druhů, D157).
                 foreach ($area['children'] ?? [] as $child) {
-                    $this->assertContains($owners[$child['table']], $area['requiresModules'], $area['id']);
+                    $this->assertContains($owners[$child['table']], $childModules($area, $child['table']), $area['id']);
+                    foreach ($child['requiresModules'] ?? [] as $module) {
+                        $this->assertContains($module, $modules, $area['id']);
+                    }
                 }
             }
         }

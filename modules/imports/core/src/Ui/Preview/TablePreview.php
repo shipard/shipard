@@ -177,6 +177,9 @@ final class TablePreview implements AreaPreview
     }
 
     /**
+     * Hodnoty sloupce závislých řádků; sloupec s referencí (účet pravidla
+     * účtování) ukazuje odkazovaný záznam podle jeho `displayPattern`, ne id.
+     *
      * @param list<int> $ids
      * @return array<int, string> id řádku → hodnoty závislých řádků, nejvýš tři a „+N“
      */
@@ -186,8 +189,8 @@ final class TablePreview implements AreaPreview
         if ($ids === [] || !isset($context->tables[$table])) {
             return [];
         }
-        $values = [];
-        foreach ($context->db->fetchAll(
+        $definition = $context->column($table, (string) $column->column);
+        $rows = $context->db->fetchAll(
             'SELECT %n AS [parent], %n AS [value] FROM %n WHERE %n IN %in AND ' . $context->live($table) . ' ORDER BY %n, %n',
             (string) $column->foreignKey,
             (string) $column->column,
@@ -196,9 +199,17 @@ final class TablePreview implements AreaPreview
             $ids,
             (string) $column->foreignKey,
             (string) $column->column,
-        ) as $row) {
-            if ((string) $row['value'] !== '') {
-                $values[(int) $row['parent']][(string) $row['value']] = true;
+        );
+        $references = $definition?->reference !== null
+            ? $context->references($definition->reference, array_map(static fn (array $row): int => (int) ($row['value'] ?? 0), $rows))
+            : [];
+        $values = [];
+        foreach ($rows as $row) {
+            $value = $definition?->reference !== null
+                ? $context->value($definition, $row['value'], $references)
+                : (string) $row['value'];
+            if ($value !== '') {
+                $values[(int) $row['parent']][$value] = true;
             }
         }
         $cells = [];

@@ -84,6 +84,10 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
     /** Oblast záznamů kroku Doklady (#185 D113) — testy map ji nechávají nerozhodnutou. */
     protected const AREA_DOCUMENTS = 'documents';
     protected const NUMBER_SERIES = 'docs_core_number_series';
+    /** Oblast Druhy dokladů kroku Příprava dokladů (#185 D159) — mapu má jen `WithDocKinds`. */
+    protected const AREA_DOC_KINDS = 'docKinds';
+    protected const DOC_KINDS = 'docs_core_kinds';
+    protected const ACCOUNTING_RULES = 'economy_accounting_rules';
 
     /** Oblasti kroku Účetní rozvrh mimo Účty (#185 D85, D88). */
     protected const AREA_CHART_PARAMETERS = 'chartParameters';
@@ -127,12 +131,13 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
         // Stejně vlastní firma a registrace DPH — jejich testy si je otevřou
         // přes openAreas() — a v kroku Účetní rozvrh Parametry osnovy
         // a Saldokonta (testy výchozích dat Shipardu), krok Osoby, krok Položky,
-        // krok Místa, Číselné řady kroku Příprava dokladů a Pokladny kroku
-        // Číselníky (konektor testu mapu pokladen nemá — má ji `WithCashDesks`).
+        // krok Místa, Druhy dokladů a Číselné řady kroku Příprava dokladů
+        // a Pokladny kroku Číselníky (konektor testu mapu pokladen ani druhů
+        // dokladů nemá — mají je `WithCashDesks` a `WithDocKinds`).
         foreach ([
             self::AREA_PARAMETERS, self::AREA_OWN_PERSON, self::AREA_VAT_REGISTRATIONS, self::AREA_CHART_PARAMETERS, self::AREA_BALANCES,
             self::AREA_PERSONS, self::AREA_UNITS, self::AREA_ITEM_KINDS, self::AREA_ITEMS, self::AREA_PLACE_KINDS, self::AREA_PLACES,
-            self::AREA_NUMBER_SERIES, self::AREA_CASH_DESKS,
+            self::AREA_DOC_KINDS, self::AREA_NUMBER_SERIES, self::AREA_CASH_DESKS,
         ] as $area) {
             $areas->setMode($area, AreaMode::Manual, null);
             $areas->setLocked($area, true, null);
@@ -278,6 +283,14 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
             // Číselné řady fixtury (`<prefix>fv`…) — i výchozí řady typů dokladů testu.
             if (isset($this->tables[self::NUMBER_SERIES])) {
                 $this->db->deleteWhere(self::NUMBER_SERIES, '[code] LIKE %s', $this->prefix . '%');
+            }
+            // Pravidla účtování fixtury (klíč `<prefix>DK1-311`, `<prefix>X-518`)
+            // a druhy dokladů (`<prefix>DK1`…).
+            if (isset($this->tables[self::ACCOUNTING_RULES])) {
+                $this->db->deleteWhere(self::ACCOUNTING_RULES, '[source_ref] LIKE %s', $this->prefix . '%');
+            }
+            if (isset($this->tables[self::DOC_KINDS])) {
+                $this->db->deleteWhere(self::DOC_KINDS, '[code] LIKE %s', $this->prefix . '%');
             }
             // Registrace DPH fixtury (`<prefix>-cz`) a instance tvrzení, které k nim vznikly.
             $registrations = $this->db->fetchAll('SELECT [id] FROM %n WHERE [code] LIKE %s', self::VAT_REGISTRATIONS, $this->prefix . '%');

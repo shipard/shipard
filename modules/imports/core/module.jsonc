@@ -225,6 +225,8 @@
         { "table": "economy_items",                   "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
         { "table": "economy_items_kinds",             "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
         { "table": "core_units",                      "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
+        { "table": "docs_core_kinds",                 "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
+        { "table": "economy_accounting_rules",        "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
         { "table": "docs_core_number_series",         "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
         { "table": "docs_core_heads",                 "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" },
         { "table": "base_places_places",              "class": "Shipard\\Module\\Imports\\Core\\Ui\\LineageDetailExtension" }

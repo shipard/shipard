@@ -35,6 +35,7 @@ use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Test\ImportConnector\TestSystemConnector;
 use Shipard\Module\Test\ImportConnector\WithCashDesks;
+use Shipard\Module\Test\ImportConnector\WithDocKinds;
 use Shipard\Module\Test\ImportConnector\WithUnits;
 
 /**
@@ -68,12 +69,17 @@ abstract class RecordsTestCase extends ImportMapsTestCase
     private bool $cashDesks = false;
     /** Způsob oblasti Pokladny v {@see prepareDocuments()}: „ze zdroje“, nebo „nepřevádí se“. */
     protected AreaMode $cashDesksMode = AreaMode::Source;
+    /** Konektor s mapou druhů dokladů ({@see WithDocKinds}, #185 D159) místo konektoru testu. */
+    private ?WithDocKinds $docKinds = null;
+    /** Způsob oblasti Druhy dokladů v {@see prepareDocuments()}: „ze zdroje“, nebo „nepřevádí se“. */
+    protected AreaMode $docKindsMode = AreaMode::Source;
 
     protected function connectors(): ImportConnectors
     {
         return match (true) {
             $this->unitsMap => new ImportConnectors([TestSystemConnector::KIND => new WithUnits()]),
             $this->cashDesks => new ImportConnectors([TestSystemConnector::KIND => new WithCashDesks()]),
+            $this->docKinds !== null => new ImportConnectors([TestSystemConnector::KIND => $this->docKinds]),
             default => parent::connectors(),
         };
     }
@@ -94,6 +100,26 @@ abstract class RecordsTestCase extends ImportMapsTestCase
     {
         $this->cashDesks = true;
         $this->config = $this->connectorConfig(WithCashDesks::class);
+    }
+
+    /**
+     * Od teď má zdroj mapu druhů dokladů s pravidly účtování, druh položky
+     * `X` pravidlo, řady druh odkazem a doklady řady `N1` druh (#185 D157,
+     * D159–D161).
+     */
+    protected function useDocKinds(?WithDocKinds $connector = null): void
+    {
+        $this->docKinds = $connector ?? new WithDocKinds();
+        $this->config = $this->connectorConfig(WithDocKinds::class);
+    }
+
+    /** Zpět na konektor testu — bez map jednotek, pokladen a druhů dokladů. */
+    protected function useTestConnector(): void
+    {
+        $this->unitsMap = false;
+        $this->cashDesks = false;
+        $this->docKinds = null;
+        $this->config = $this->connectorConfig();
     }
 
     protected function setUp(): void
@@ -272,6 +298,9 @@ abstract class RecordsTestCase extends ImportMapsTestCase
      * - střediska podle `$costCenters`: „ze zdroje“ (`A`, `B` založená),
      *   nebo „nepřevádí se“,
      * - osoby: `A`, `B`, `C` podle návrhů; `LONG` založit nejde a nepřevádí se,
+     * - druhy dokladů (jen s {@see useDocKinds()}): podle návrhů — `DK1`,
+     *   `DK3` s pravidlem, `DK2` v archivu —, nebo celá oblast „nepřevádí
+     *   se“ ({@see $docKindsMode}),
      * - řady: `N1`–`N3` založené, ostatní se nepřevádějí,
      * - registrace DPH podle návrhů.
      *
@@ -285,6 +314,9 @@ abstract class RecordsTestCase extends ImportMapsTestCase
         $this->openAreas(self::AREA_PERSONS, self::AREA_UNITS, self::AREA_ITEM_KINDS, self::AREA_ITEMS, self::AREA_NUMBER_SERIES, self::AREA_VAT_REGISTRATIONS);
         if ($this->cashDesks) {
             $this->openAreas(self::AREA_CASH_DESKS);
+        }
+        if ($this->docKinds !== null) {
+            $this->openAreas(self::AREA_DOC_KINDS);
         }
         $this->refresh();
 
@@ -349,6 +381,15 @@ abstract class RecordsTestCase extends ImportMapsTestCase
         $this->finish(self::AREA_ITEMS);
 
         // Příprava dokladů.
+        if ($this->docKinds !== null) {
+            $this->mode(self::AREA_DOC_KINDS, $this->docKindsMode);
+            if ($this->docKindsMode === AreaMode::Source) {
+                $this->approve(self::AREA_DOC_KINDS);
+                $this->finish(self::AREA_DOC_KINDS);
+            } else {
+                (new AreaStore($this->db))->setLocked(self::AREA_DOC_KINDS, true, self::USER);
+            }
+        }
         $this->mode(self::AREA_NUMBER_SERIES, AreaMode::Source);
         $this->approve(self::AREA_NUMBER_SERIES, skipUnmapped: true);
         $this->finish(self::AREA_NUMBER_SERIES);

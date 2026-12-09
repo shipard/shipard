@@ -399,10 +399,19 @@
                     // a typy položek zdroje zmapované na ně; vlastní typ jde
                     // založit jako druh navíc (D91). Ze zdroje = druhy jen
                     // z typů zdroje.
+                    // Pravidla účtování (#185 D157) jsou závislé záznamy
+                    // druhu, který převod zakládá — pravidlo s podmínkou
+                    // druh položky; zmapovaný druh pravidla nedostane. Cíl
+                    // pravidla jde odkazem přes mapu účtů. Bez účetnictví
+                    // se pravidla nepřevádějí.
                     "id": "itemKinds",
                     "name": "Item kinds", "name:cs": "Druhy položek", "name:en": "Item kinds",
                     "table": "economy_items_kinds",
                     "standard": "itemKinds",
+                    "children": [
+                        { "table": "economy_accounting_rules", "foreignKey": "item_kind", "requiresModules": ["economy.accounting"] }
+                    ],
+                    "references": ["accounts"],
                     "preview": {
                         "kind": "table",
                         "viewer": "economy.items.kinds",
@@ -410,6 +419,10 @@
                             { "column": "code" },
                             { "column": "name" },
                             { "column": "item_type" },
+                            {
+                                "list": "economy_accounting_rules", "foreignKey": "item_kind", "column": "account",
+                                "label": "Accounts from rules", "label:cs": "Účty z pravidel", "label:en": "Accounts from rules"
+                            },
                             { "origin": true }
                         ]
                     },
@@ -489,13 +502,44 @@
         {
             // Příprava dokladů (#185 D109) — po Číselnících a Osobách: co
             // doklady potřebují mít připravené, než se začnou převádět —
-            // číselné řady a registrace DPH (přesunuté z úvodního
-            // nastavení, D112).
+            // druhy dokladů (D159), číselné řady a registrace DPH
+            // (přesunuté z úvodního nastavení, D112).
             "id": "docsPrep",
             "order": 60,
             "name": "Document preparation", "name:cs": "Příprava dokladů", "name:en": "Document preparation",
             "requires": ["codebooks", "persons"],
             "areas": [
+                {
+                    // Druhy dokladů (#185 D159) — mapa druhů zdroje 1:1,
+                    // volitelná a bez výchozích dat (Shipard výchozí druhy
+                    // nemá). Druh, který zdroj vede v archivu, se zakládá
+                    // v archivu (D142). Pravidla účtování jsou závislé
+                    // záznamy druhu (D157) — pravidlo s podmínkou druh
+                    // dokladu jen u druhu s účtem; cíl přes mapu účtů.
+                    "id": "docKinds",
+                    "name": "Document kinds", "name:cs": "Druhy dokladů", "name:en": "Document kinds",
+                    "table": "docs_core_kinds",
+                    "optional": true,
+                    "children": [
+                        { "table": "economy_accounting_rules", "foreignKey": "doc_kind", "requiresModules": ["economy.accounting"] }
+                    ],
+                    "references": ["accounts"],
+                    "preview": {
+                        "kind": "table",
+                        "viewer": "docs.core.kinds",
+                        "columns": [
+                            { "column": "code" },
+                            { "column": "name" },
+                            { "column": "doc_type" },
+                            {
+                                "list": "economy_accounting_rules", "foreignKey": "doc_kind", "column": "account",
+                                "label": "Accounts from rules", "label:cs": "Účty z pravidel", "label:en": "Accounts from rules"
+                            },
+                            { "origin": true }
+                        ]
+                    },
+                    "requiresModules": ["docs.core"]
+                },
                 {
                     // Číselné řady (D110). Ze zdroje = řady starého systému,
                     // číslování pokračuje; výchozí Shipardu = výchozí řada
@@ -504,10 +548,15 @@
                     // pokladnu vznikají s pokladnou (oblast Pokladny, D143):
                     // tahle oblast je nepřevádí ani nedoplňuje — původ
                     // nemají a plnič typy vázané na pokladnu vynechává.
+                    // Režim druhu a výchozí druh nese řada odkazem do mapy
+                    // Druhy dokladů (D160); druh, který se nepřevádí, je
+                    // prázdná hodnota — řadu s pevným druhem bez druhu
+                    // odmítne dokument řady.
                     "id": "numberSeries",
                     "name": "Number series", "name:cs": "Číselné řady", "name:en": "Number series",
                     "table": "docs_core_number_series",
                     "standard": "numberSeries",
+                    "references": ["docKinds"],
                     "preview": {
                         "kind": "table",
                         "viewer": "docs.core.numberSeries",
@@ -518,6 +567,8 @@
                             { "column": "doc_number_pattern" },
                             { "column": "doc_number_code" },
                             { "column": "reset_scope" },
+                            { "column": "doc_kind_mode" },
+                            { "column": "doc_kind" },
                             { "origin": true }
                         ]
                     },
@@ -580,8 +631,10 @@
                     // Pokladna: faktura placená hotově ji nese odkazem do
                     // mapy pokladen (D144), později i pokladní doklady
                     // a prodejky (D145).
+                    // Druh dokladu: odkaz do mapy Druhy dokladů (D161);
+                    // druh, který se nepřevádí, = doklad bez druhu (D115).
                     "references": [
-                        "persons", "ownPerson", "items", "units", "accounts", "numberSeries",
+                        "persons", "ownPerson", "items", "units", "accounts", "docKinds", "numberSeries",
                         "vatRegistrations", "bankAccounts", "cashDesks", "costCenters"
                     ],
                     "skipWhenNotConverted": ["numberSeries"],

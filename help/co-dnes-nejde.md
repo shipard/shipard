@@ -339,7 +339,7 @@ Doplněk **Importy — surová vrstva a převodník** zatím převádí jen
 rozhodneš, kam která hodnota zdroje patří, a akcí **Převést** nastavíš
 první měsíc fiskálního roku, domácí měnu a agendu DPH a založíš fiskální
 roky s měsíci, vlastní firmu s adresami, registrace DPH, účty, bankovní
-účty, střediska, osoby s adresami a bankovními účty, položky s druhy a číselné řady dokladů; účty, saldokonta,
+účty, střediska, osoby s adresami a bankovními účty, položky s druhy, druhy dokladů s pravidly účtování a číselné řady dokladů; účty, saldokonta,
 jednotky, druhy položek a číselné řady umí naplnit výchozími daty Shipardu (viz
 [Kroky a oblasti převodu](import-dat/kroky-a-oblasti.md)).
 
@@ -513,8 +513,10 @@ chybí:
   přepočítáš tlačítkem **Přeúčtovat doklady** u pravidla.
 - **Přeúčtovat zamčené doklady.** Doklady v uzavřeném období DPH nebo
   uzamčeném účetním měsíci hromadné přeúčtování přeskočí.
-- **Pravidla v datových sadách a v převodu dat** — při převodu z jiného
-  systému se pravidla nepřenášejí.
+- **Pravidla v datových sadách.** Převod z jiného systému pravidla
+  přenese jen u druhů dokladů a druhů položek, které převod zakládá;
+  pravidlo bez druhu (jen podle položky, partnera nebo syntetiky)
+  nepřevádí.
 - **Podmínka podle číselné řady, střediska nebo zakázky.**
 - **Zvlášť pro stranu MD a DAL** a **pro zaúčtování DPH** — účty DPH
   určuje kód DPH řádku.
