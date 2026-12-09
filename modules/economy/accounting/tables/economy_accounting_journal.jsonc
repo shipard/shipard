@@ -131,6 +131,18 @@
             "default": 0
         },
         {
+            // Pravidlo účtování, které určilo účet řádku (#197 D6, U15) —
+            // zapisuje AccountingEngine; sloučené řádky s různými pravidly,
+            // řádky contributorů a bankovní engine ho nechávají prázdný.
+            "id": "account_rule",
+            "name": "Accounting rule",
+            "name:cs": "Pravidlo účtování",
+            "name:en": "Accounting rule",
+            "type": "int",
+            "nullable": true,
+            "reference": "economy_accounting_rules"
+        },
+        {
             "id": "operation",
             "name": "Operation",
             "name:cs": "Pohyb",
@@ -317,6 +329,11 @@
             "id": "idx_source",
             "type": "index",
             "columns": [{"column": "source_kind"}]
+        },
+        {
+            "id": "idx_account_rule",
+            "type": "index",
+            "columns": [{"column": "account_rule"}]
         },
         {
             "id": "idx_account_date",
