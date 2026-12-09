@@ -3,7 +3,7 @@
   // kontraktu `DetailContent` pro detail záznamu (`ViewerDetail`) i prvek
   // formuláře `content` (`FormElement`): `properties`, `table`, `heading`,
   // `composite`, `notice`, `badges`, `empty`, `text`, `code`, `hint`,
-  // `markdown`, `tree` (backend `DetailContent::SHARED_TYPES`). Všechny typy
+  // `markdown`, `tree`, `actions` (backend `DetailContent::SHARED_TYPES`). Všechny typy
   // nesou čistý text, vzhled dávají sdílené komponenty — žádné `{@html}`;
   // text v Markdownu převádí na DOM `ui/MarkdownView.svelte` (#192 D9),
   // strom jen pro čtení kreslí `ContentTree.svelte` (#194 D6).
@@ -14,7 +14,10 @@
   // přílohy…), předá snippetu `other(block)` hostitele, i uvnitř `composite`.
   //
   // `onAction(action)`: odkaz v buňce tabulky (`columns[].link` +
-  // `rows[]._action`); bez něj (formulář, read-only náhled) prostý text.
+  // `rows[]._action`) a tlačítka bloku `actions` (#197 U21); bez něj
+  // (formulář, read-only náhled) odkaz je prostý text a blok `actions` se
+  // nevykreslí. Potvrzení, běh a chyby řeší hostitel jako u tlačítek
+  // hlavičky detailu; `isBusy(action)` = tlačítko běžící akce je neaktivní.
   import ContentBlock from './ContentBlock.svelte';
   import ContentTree from './ContentTree.svelte';
   import SectionHeading from '../ui/SectionHeading.svelte';
@@ -23,9 +26,14 @@
   import PropertyGroups from '../ui/PropertyGroups.svelte';
   import TableScroll from '../ui/TableScroll.svelte';
   import MarkdownView from '../ui/MarkdownView.svelte';
+  import Button from '../ui/Button.svelte';
+  import { resolveIcon } from '../../icons.js';
   import { t } from '../../i18n/index.js';
+  import { contentActionButtons } from './contentActions.js';
 
-  let { block = null, onAction = null, other = undefined } = $props();
+  let { block = null, onAction = null, isBusy = null, other = undefined } = $props();
+
+  const actionButtons = $derived(contentActionButtons(block, typeof onAction === 'function'));
 </script>
 
 {#if block?.type === 'properties'}
@@ -127,13 +135,30 @@
 {:else if block?.type === 'heading'}
   <SectionHeading level={3}>{block.text}</SectionHeading>
 
+{:else if block?.type === 'actions'}
+  <!-- Řada tlačítek (#197 U21) — jen u hostitele s obsluhou akcí, na úzké
+       šířce se zalomí. -->
+  {#if actionButtons.length > 0}
+    <div class="shpd-content__actions">
+      {#each actionButtons as button (button.key)}
+        <Button
+          label={button.action.label}
+          variant={button.variant}
+          icon={button.icon ? resolveIcon(button.icon) : undefined}
+          disabled={isBusy?.(button.action) === true}
+          onclick={() => onAction(button.action)}
+        />
+      {/each}
+    </div>
+  {/if}
+
 {:else if block?.type === 'composite'}
   <!-- Composite = seznam bloků, každý blok je libovolný známý typ.
        Mezeru mezi bloky dává obal bloku (D28), blok `heading` je nadpis
        bloku pod ním. -->
   {#each block.blocks ?? [] as inner}
     <div class="shpd-content__block" class:shpd-content__block--heading={inner?.type === 'heading'}>
-      <ContentBlock block={inner} {onAction} {other} />
+      <ContentBlock block={inner} {onAction} {isBusy} {other} />
     </div>
   {/each}
 
@@ -229,7 +254,8 @@
   /* Obecné typy obsahu (#137 D30): hláška kreslí Notice, štítky Badge;
      prázdný stav, prostý text, nápověda a kód jsou odstavce v rolích
      body / meta. Backend HTML se vzhledem neposílá. */
-  .shpd-content__badges {
+  .shpd-content__badges,
+  .shpd-content__actions {
     display: flex;
     flex-wrap: wrap;
     gap: var(--shpd-space-sm);

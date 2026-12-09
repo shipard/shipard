@@ -456,7 +456,12 @@
 
     <!-- Tab content -->
     <div class="shpd-detail__content">
-      <ContentBlock block={activeContent} onAction={onAction ? handleAction : null} other={viewerBlock} />
+      <ContentBlock
+        block={activeContent}
+        onAction={onAction ? handleAction : null}
+        isBusy={(action) => busyActionId !== null && busyActionId === action.id}
+        other={viewerBlock}
+      />
 
       {#if isOverviewTab}
         <!-- Přílohy záznamu (#136 D21) — sdílená sekce na konci Přehledu

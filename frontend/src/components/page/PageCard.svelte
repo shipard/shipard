@@ -135,7 +135,7 @@
         {/if}
         {#if body.content}
           <div class="shpd-pcard__content">
-            <ContentBlock block={body.content} {onAction} />
+            <ContentBlock block={body.content} {onAction} isBusy={(action) => busyKey !== null && busyKey === actionKey(action)} />
           </div>
         {/if}
       {/if}

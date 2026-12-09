@@ -12,7 +12,8 @@ namespace Shipard\Core\Viewer\Detail;
  * štítky `badges`, prázdný stav `empty`, prostý text `text`, nápověda
  * `hint` (#150 D84), strojový výpis `code`, formátovaný text `markdown`
  * (#192 D9 — posílá se zdroj v Markdownu, kreslí ho frontend), strom jen
- * pro čtení `tree` (#194 D6 — skládá ho `TreeContent`); jediné HTML
+ * pro čtení `tree` (#194 D6 — skládá ho `TreeContent`), řada tlačítek
+ * `actions` (#197 U21 — skládá ho `ActionsContent`); jediné HTML
  * v kontraktu je `untrusted-html` (tělo e-mailu v sandboxu). Tvar
  * jednotlivých typů: docs/frontend.md → Formát detail panelu.
  */
@@ -20,7 +21,7 @@ final class DetailContent
 {
     public const TYPES = [
         'properties', 'table', 'heading', 'composite',
-        'notice', 'badges', 'empty', 'text', 'code', 'hint', 'markdown', 'tree',
+        'notice', 'badges', 'empty', 'text', 'code', 'hint', 'markdown', 'tree', 'actions',
         'untrusted-html', 'attachment-grid', 'attachments',
         'failure', 'proposal', 'document',
     ];
@@ -34,7 +35,7 @@ final class DetailContent
      */
     public const SHARED_TYPES = [
         'properties', 'table', 'heading', 'composite',
-        'notice', 'badges', 'empty', 'text', 'code', 'hint', 'markdown', 'tree',
+        'notice', 'badges', 'empty', 'text', 'code', 'hint', 'markdown', 'tree', 'actions',
     ];
 
     /**

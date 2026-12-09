@@ -64,7 +64,7 @@
   </div>
   {#if item.content}
     <div class="shpd-pitem__content">
-      <ContentBlock block={item.content} {onAction} />
+      <ContentBlock block={item.content} {onAction} isBusy={(action) => busyKey !== null && busyKey === actionKey(action)} />
     </div>
   {/if}
 </li>
