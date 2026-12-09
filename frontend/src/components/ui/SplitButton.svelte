@@ -91,7 +91,7 @@
   </span>
 
   {#if open}
-    <Popover open={true} {anchor} {placement} onClose={close}>
+    <Popover open={true} {anchor} {placement} flush onClose={close}>
       <MenuItems {items} onPick={runItem} />
     </Popover>
   {/if}

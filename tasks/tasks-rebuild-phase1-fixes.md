@@ -1,6 +1,6 @@
 # Task: Úkoly — přílohy v novém záznamu a Uzavřít bez řešení v detailu (#199 D19, D20)
 
-**Stav:** hotovo — implementováno 2026-12-09 ve dvou krocích (odchylky na konci); ověřeno v prohlížeči na volném zdroji dat (desktop, telefon, tmavý vzhled)
+**Stav:** hotovo — implementováno 2026-12-09 ve dvou krocích (odchylky na konci); ručně proklikáno 2026-12-09 (přílohy nového úkolu, osoby a faktury přijaté, dělené tlačítko, telefon, tmavý vzhled); po prokliku bublina nabídky bez vlastního odsazení (`Popover flush` v kebabu i děleném tlačítku)
 
 **Issue:** #199 (komentář „Po prokliku fáze 1 — rozhodnutí D19, D20“)
 

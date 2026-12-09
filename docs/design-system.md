@@ -1343,7 +1343,8 @@ hlavní akce a ostatní jdou do kebabu ⋮.
 - **Kebab je jedna komponenta** — `ui/KebabMenu` (D114): tlačítko ⋮
   (čtverec výšky ovládacího prvku s rámečkem, `flex: none`) a bublina
   `Popover` s položkami `{key, label, danger?, disabled?, testid?, run}`
-  (kreslí je `ui/MenuItems`, sdílené s děleným tlačítkem).
+  (kreslí je `ui/MenuItems`, sdílené s děleným tlačítkem; bublina je
+  `flush` — bez vlastního odsazení, odsazení dávají položky).
   Bez položek se nevykreslí. Klik na položku bublinu zavře a zavolá
   `run()`; druhé ťuknutí na ⋮ bublinu zavře. `placement` `top` (lišta
   dole, výchozí) nebo `bottom`; `variant="plain"` je tlačítko bez rámečku
