@@ -17,7 +17,8 @@
 
     "tables": [
         "economy_accounting_accounts",
-        "economy_accounting_journal"
+        "economy_accounting_journal",
+        "economy_accounting_rules"
     ],
 
     "extensions": [
@@ -107,7 +108,36 @@
         }
     ],
 
+    // Podmínky pravidel účtování (#197 U10, U11). `source` = odkud se pro
+    // řádek deníku bere hodnota: `row.` řádek dokladu, `head.` hlavička,
+    // `item.` položka řádku, `line.partner` osoba řádku deníku (U13 —
+    // u saldokontního kroku za plátcem osoba pro saldokonto). Podmínka
+    // `row.` / `item.` u řádku deníku z hlavičky nikdy neplatí (U12).
+    // Vyšší `priority` = konkrétnější podmínka; pořadí U11: položka › druh
+    // položky › pohyb › druh dokladu › osoba › typ dokladu › měna. Modul
+    // přidá podmínku extension tabulky `economy_accounting_rules`
+    // a deklarací — jádro ho nejmenuje. `lookup: true` = hodnota ve
+    // formuláři pravidla lookupem (tabulka s registrovaným lookupem),
+    // jinak select; `labelField` = pole položky cfgItemu pro větu pravidla.
+    "accountingRuleConditions": [
+        {"id": "item",      "ruleColumn": "item",      "source": "row.item",         "priority": 70, "table": "economy_items", "lookup": true,
+         "name": "Item", "name:cs": "Položka", "name:en": "Item"},
+        {"id": "itemKind",  "ruleColumn": "item_kind", "source": "item.item_kind",   "priority": 60, "table": "economy_items_kinds",
+         "name": "Item kind", "name:cs": "Druh položky", "name:en": "Item kind"},
+        {"id": "operation", "ruleColumn": "operation", "source": "row.operation",    "priority": 50, "cfgItem": "docs.core.rowOperations",
+         "name": "Operation", "name:cs": "Pohyb", "name:en": "Operation"},
+        {"id": "docKind",   "ruleColumn": "doc_kind",  "source": "head.doc_kind",    "priority": 40, "table": "docs_core_kinds",
+         "name": "Document kind", "name:cs": "Druh dokladu", "name:en": "Document kind"},
+        {"id": "partner",   "ruleColumn": "partner",   "source": "line.partner",     "priority": 30, "table": "base_persons_persons", "lookup": true,
+         "name": "Person", "name:cs": "Osoba", "name:en": "Person"},
+        {"id": "docType",   "ruleColumn": "doc_type",  "source": "head.doc_type",    "priority": 20, "cfgItem": "docs.core.docTypes",
+         "name": "Document type", "name:cs": "Typ dokladu", "name:en": "Document type"},
+        {"id": "currency",  "ruleColumn": "currency",  "source": "head.doc_currency", "priority": 10, "cfgItem": "world.base.currencies", "labelField": "alpha3",
+         "name": "Currency", "name:cs": "Měna", "name:en": "Currency"}
+    ],
+
     "settingsItems": [
+        { "viewer": "economy.accounting.rules", "section": "accounting" },
         { "page": "accountingDimensions", "section": "accounting" }
     ],
 
@@ -191,6 +221,16 @@
             "class": "Shipard\\Module\\Economy\\Accounting\\JournalViewer",
             "navSection": "accounting",
             "navOrder": 10
+        },
+        {
+            // Pravidla účtování (#197 U16) — jen v Nastavení → Účetnictví.
+            "id": "economy.accounting.rules",
+            "name": "Accounting rules",
+            "name:cs": "Pravidla účtování",
+            "name:en": "Accounting rules",
+            "icon": "list-check",
+            "table": "economy_accounting_rules",
+            "class": "Shipard\\Module\\Economy\\Accounting\\AccountingRulesViewer"
         }
     ],
 
@@ -198,6 +238,10 @@
         {
             "table": "economy_accounting_accounts",
             "id": "economy.accounting.accounts"
+        },
+        {
+            "table": "economy_accounting_rules",
+            "class": "Shipard\\Module\\Economy\\Accounting\\AccountingRuleForm"
         }
     ],
 
@@ -205,6 +249,10 @@
         {
             "table": "economy_accounting_accounts",
             "class": "Shipard\\Module\\Economy\\Accounting\\AccountDocument"
+        },
+        {
+            "table": "economy_accounting_rules",
+            "class": "Shipard\\Module\\Economy\\Accounting\\AccountingRuleDocument"
         }
     ],
 
@@ -289,6 +337,10 @@
         {
             "id": "economy.accounting.overviewTexts",
             "file": "config/overviewTexts.jsonc"
+        },
+        {
+            "id": "economy.accounting.formTexts",
+            "file": "config/formTexts.jsonc"
         }
     ],
 

@@ -13,6 +13,37 @@
             "name:en": "Unique code of the series — data sets and imports refer to the series by it. It is independent of the code in the document number. Left empty, it is filled in on save."
         },
 
+        // Číselná řada — režim a výchozí druh dokladů řady (#197 D7, U1, U2).
+        "numberSeries.docKindModeHint": {
+            "name": "How new documents of the series get their kind: none, always the default kind, or the default kind the user may change.",
+            "name:cs": "Jak nové doklady řady dostanou druh: žádný, vždy výchozí druh řady, nebo výchozí druh, který uživatel smí změnit.",
+            "name:en": "How new documents of the series get their kind: none, always the default kind, or the default kind the user may change."
+        },
+        "numberSeries.docKindNone": {
+            "name": "No kind",
+            "name:cs": "Bez druhu",
+            "name:en": "No kind"
+        },
+        // Formulář dokladu — pole Druh (#197 D7): prázdná volba a nápověda
+        // pevného druhu řady.
+        "docKind.none": {
+            "name": "No kind",
+            "name:cs": "Bez druhu",
+            "name:en": "No kind"
+        },
+        "docKind.fixedHint": {
+            "name": "The kind is given by the number series.",
+            "name:cs": "Druh určuje číselná řada.",
+            "name:en": "The kind is given by the number series."
+        },
+
+        // Druh dokladu — nápověda pole Kód (#197 D7, U3).
+        "docKind.codeHint": {
+            "name": "Unique code of the kind — data sets, imports and scripts refer to the kind by it. Left empty, it is filled in from the name on save.",
+            "name:cs": "Jedinečný kód druhu — odkazují jím na druh datové sady, importy a skripty. Prázdné pole se při uložení doplní z názvu.",
+            "name:en": "Unique code of the kind — data sets, imports and scripts refer to the kind by it. Left empty, it is filled in from the name on save."
+        },
+
         // Pokladní doklady — sekce Pokladna, když číselná řada pokladnu nemá.
         "cashDesk.missing": {
             "name": "The number series has no cash desk — check the number series of the document.",

@@ -291,7 +291,8 @@ abstract class DocsHeadsFormBase extends TableForm
     /**
      * Odstraní z dat nového dokladu hodnoty, které znamenají „nezadáno“, aby
      * je {@see DocHeadDefaults} doplnil (doplňuje jen chybějící klíč):
-     *  - prázdné pole (datum vystavení, registrace DPH, vlastní účet),
+     *  - prázdné pole (datum vystavení, registrace DPH, vlastní účet, druh
+     *    dokladu),
      *  - výchozí hodnotu sloupce ze schématu, kterou FormController vložil
      *    před hookem (`vat_mode` 1, `payment_method` 1, `doc_currency` czk,
      *    `total_rounding_auto` 0) — „když neprefillnuto“ na této cestě poznat
@@ -303,7 +304,7 @@ abstract class DocsHeadsFormBase extends TableForm
      */
     protected function dropUnspecifiedDefaults(array &$data): void
     {
-        foreach (['issue_date', 'vat_registration', 'bank_account', 'total_rounding_auto'] as $column) {
+        foreach (['issue_date', 'vat_registration', 'bank_account', 'total_rounding_auto', 'doc_kind'] as $column) {
             if (array_key_exists($column, $data) && empty($data[$column])) {
                 unset($data[$column]);
             }
@@ -519,6 +520,7 @@ abstract class DocsHeadsFormBase extends TableForm
         if ($payerName !== '') {
             $info[] = ['label' => 'Plátce', 'value' => $payerName];
         }
+        $info = [...$info, ...$this->docKindHeaderInfo($data)];
 
         return new FormHeaderInfo(
             title: $partnerName,
@@ -693,10 +695,12 @@ abstract class DocsHeadsFormBase extends TableForm
                         options: $this->resolveNumberSeriesOptions(
                             !empty($data['doc_type']) ? (string) $data['doc_type'] : null,
                         ),
+                        triggers: 'reload',
                         required: true,
                         readOnly: !$isNew,
                     )
-                    ->input('doc_number', readOnly: true)
+                    ->input('doc_number', readOnly: true);
+        $this->addDocKindElement($tab, $data)
                     ->input('doc_text')
 
                     ->separator('Partner')
@@ -1455,6 +1459,10 @@ abstract class DocsHeadsFormBase extends TableForm
             $this->applyCorrectedDoc($data);
         }
 
+        if ($changedColumn === 'number_series') {
+            $this->applySeriesDocKind($data);
+        }
+
         if ($changedColumn === 'payment_method') {
             if ((int) ($data['payment_method'] ?? 1) === 0) {
                 // Hotovost: předvyplnit výchozí pokladnu měny dokladu (is_default,
@@ -1749,7 +1757,7 @@ abstract class DocsHeadsFormBase extends TableForm
             return;
         }
         $original = $this->db->fetchRow(
-            'SELECT `doc_number`, `vat_duzp`, `issue_date`, `partner`, `doc_currency`, `exchange_rate`'
+            'SELECT `doc_number`, `vat_duzp`, `issue_date`, `partner`, `doc_currency`, `exchange_rate`, `doc_kind`'
             . ' FROM `docs_core_heads` WHERE `id` = %i',
             $id,
         );
@@ -1760,6 +1768,11 @@ abstract class DocsHeadsFormBase extends TableForm
         $data['corrected_doc_number'] = $number !== '' ? $number : null;
         $date = trim((string) ($original['vat_duzp'] ?? $original['issue_date'] ?? ''));
         $data['corrected_doc_date'] = $date !== '' ? substr($date, 0, 10) : null;
+        // Opravný doklad přebírá druh původního dokladu (#197 U4); původní
+        // doklad bez druhu nechává druh podle řady.
+        if ((int) ($original['doc_kind'] ?? 0) > 0) {
+            $data['doc_kind'] = (int) $original['doc_kind'];
+        }
 
         if (empty($data['partner']) && !empty($original['partner'])) {
             $data['partner'] = (int) $original['partner'];
@@ -1775,6 +1788,68 @@ abstract class DocsHeadsFormBase extends TableForm
         ) {
             $data['exchange_rate'] = (float) $rate;
         }
+    }
+
+    // ── Druh dokladu (#197 D7) ──────────────────────────────────────────────
+
+    /**
+     * Pole Druh za číselnou řadou — sdílené všemi stavbami hlavičky.
+     *
+     * Nabídka = živé druhy typu dokladu a aktuální hodnota dokladu (i
+     * archivovaná). Viditelnost (U1): doklad druh nese, nebo typ dokladu má
+     * aspoň jeden živý druh a řada není v režimu Bez druhu. Jen ke čtení
+     * v režimu Pevný druh a Bez druhu (tam je vidět jen s hodnotou). Režim
+     * řady řídí jen formulář — validace dokladu ho nevynucuje (U2).
+     *
+     * @param array<string, mixed> $data
+     */
+    protected function addDocKindElement(TabBuilder $tab, array $data): TabBuilder
+    {
+        $docType = (string) ($data['doc_type'] ?? '');
+        $current = (int) ($data['doc_kind'] ?? 0);
+        $mode = DocKinds::ofSeries($this->db, (int) ($data['number_series'] ?? 0))['mode'] ?? DocKinds::MODE_DEFAULT;
+        $visible = $current > 0
+            || ($mode !== DocKinds::MODE_NONE && DocKinds::hasLive($this->db, $docType));
+
+        return $tab->select(
+            'doc_kind',
+            options: DocKinds::options($this->db, $docType, $current),
+            readOnly: $mode !== DocKinds::MODE_CHOOSE,
+            hidden: !$visible,
+            placeholder: $this->formText('docs.core.formTexts', 'docKind.none', 'No kind'),
+            hint: $mode === DocKinds::MODE_FIXED
+                ? $this->formText('docs.core.formTexts', 'docKind.fixedHint', 'The kind is given by the number series.')
+                : null,
+        );
+    }
+
+    /**
+     * Druh nového dokladu podle právě vybrané řady (U2) — opravný doklad
+     * s původním dokladem drží jeho druh (U4). Řada je u uloženého dokladu
+     * jen ke čtení, týká se tedy nového dokladu.
+     *
+     * @param array<string, mixed> $data
+     */
+    protected function applySeriesDocKind(array &$data): void
+    {
+        if (!empty($data['id'])) {
+            return;
+        }
+        $data['doc_kind'] = DocKinds::defaultFor($this->db, $data);
+    }
+
+    /**
+     * Položka Druh do hlavičky formuláře, je-li druh vyplněný.
+     *
+     * @param array<string, mixed> $data
+     * @return list<array{label: string, value: string}>
+     */
+    protected function docKindHeaderInfo(array $data): array
+    {
+        $kind = DocKinds::find($this->db, (int) ($data['doc_kind'] ?? 0));
+        return $kind !== null && $kind['name'] !== ''
+            ? [['label' => 'Druh', 'value' => $kind['name']]]
+            : [];
     }
 
     /**

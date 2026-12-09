@@ -219,13 +219,15 @@ final class DocumentExporter implements RecordExporter
     {
         return 'SELECT [h.*], [ns.doc_number_code], [ns.code] AS [series_code], [ns.cash_desk] AS [series_cash_desk],'
             . ' [vr.code] AS [vat_reg_code], [ba.code] AS [own_bank_code],'
-            . ' [cd.code] AS [cash_desk_code], [od.doc_number] AS [corrected_ref_number]'
+            . ' [cd.code] AS [cash_desk_code], [od.doc_number] AS [corrected_ref_number],'
+            . ' [dk.code] AS [doc_kind_code]'
             . ' FROM [docs_core_heads] AS [h]'
             . ' LEFT JOIN [docs_core_number_series] AS [ns] ON [ns.id] = [h.number_series]'
             . ' LEFT JOIN [economy_codebooks_vat_registrations] AS [vr] ON [vr.id] = [h.vat_registration]'
             . ' LEFT JOIN [economy_codebooks_bank_accounts] AS [ba] ON [ba.id] = [h.bank_account]'
             . ' LEFT JOIN [economy_codebooks_cash_desks] AS [cd] ON [cd.id] = [h.cash_desk]'
-            . ' LEFT JOIN [docs_core_heads] AS [od] ON [od.id] = [h.corrected_doc]';
+            . ' LEFT JOIN [docs_core_heads] AS [od] ON [od.id] = [h.corrected_doc]'
+            . ' LEFT JOIN [docs_core_kinds] AS [dk] ON [dk.id] = [h.doc_kind]';
     }
 
     /**
@@ -357,6 +359,12 @@ final class DocumentExporter implements RecordExporter
         if ($vatRegistrationRef === null && V::int($h['vat_registration'] ?? null) !== null) {
             $this->warnings[] = "docs {$label}: registrace DPH #{$h['vat_registration']} nemá kód — nelze přenést (doplní ho ds-upgrade)";
         }
+        // Druh dokladu (#197 D7, U6) — kódem; doklad bez druhu ho nese
+        // výslovně jako `null` (viz níže), jinak by ho seed vzal z řady.
+        $kindRef = self::keyReference($h['doc_kind_code'] ?? null);
+        if ($kindRef === null && V::int($h['doc_kind'] ?? null) !== null) {
+            $this->warnings[] = "docs {$label}: druh dokladu #{$h['doc_kind']} není v číselníku nebo nemá kód — doklad se přenese bez druhu";
+        }
         // Původní doklad opravného dokladu — jen když odkaz existuje.
         $originalDocRef = self::keyReference($h['corrected_ref_number'] ?? null);
         if ($originalDocRef === null && V::int($h['corrected_doc'] ?? null) !== null) {
@@ -386,6 +394,8 @@ final class DocumentExporter implements RecordExporter
             // Směr jen u pokladního dokladu (1 příjem / 2 výdej); prodejka
             // má směr pevně a faktura žádný — tam `cash_dir` zůstává 0.
             'cashDirection' => $docTypeCode === 'cash' ? ($cashDir ?: null) : null,
+            // Druh dokladu (#197 D7) — u každého dokladu, i `null` (U6).
+            'kind'          => $kindRef,
             'supplier'      => $partnerSide === 'supplier' ? $partner : null,
             'customer'      => $partnerSide === 'customer' ? $partner : null,
             // Jen ruční plátce (#72): odvozený (terminál / dopravce / partner)
@@ -479,6 +489,21 @@ final class DocumentExporter implements RecordExporter
         $slug = $docNumber !== null ? $docNumber : "koncept {$docTypeCode}";
 
         $pruned = V::prune($canonical);
+        // Druh dokladu výslovně u každého dokladu (#197 U6): nastavení druhu
+        // na řadě sada nenese, takže chybějící klíč by při seedu znamenal
+        // „podle řady“ a round-trip by doklad změnil. Klíč drží místo
+        // v pořadí polí hlavičky.
+        if ($kindRef === null) {
+            $ordered = [];
+            foreach (array_keys($canonical) as $key) {
+                if ($key === 'kind') {
+                    $ordered['kind'] = null;
+                } elseif (array_key_exists($key, $pruned)) {
+                    $ordered[$key] = $pruned[$key];
+                }
+            }
+            $pruned = $ordered;
+        }
         // Explicitní `sequenceNumber: null` (číslo mimo vzorec řady) je ve
         // schématu povinný klíč — prune ho nesmí odstranit.
         if (isset($pruned['applyOptions']['importNumber']) && !array_key_exists('sequenceNumber', $pruned['applyOptions']['importNumber'])) {

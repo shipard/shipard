@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 553 tasků: **naplánováno** 4 · **částečně** 33 · **zrušeno** 1 · **hotovo** 515.
+Celkem 558 tasků: **naplánováno** 4 · **částečně** 33 · **zrušeno** 1 · **hotovo** 520.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -598,8 +598,6 @@ Home obrazovka + modul úkolů. Reference [`docs/dashboard.md`](../docs/dashboar
 | Task | Co řeší |
 |------|---------|
 | `01-module-tasks.md` | Modul `tasks.core` — Úkoly / To-Do list |
-| `tasks-rebuild-phase1.md` | Přestavba Úkolů na úkoly po vzoru GitHub issues: pořadové číslo, řešitel, stavy Otevřený / Vyřešený / Uzavřený bez řešení (bez konceptu a koše), časová osa s komentáři a událostmi v detailu (`task-timeline`), Přeřadit, Založit úkol (`createLabel` / `closeOnCreate` formuláře), převod v `ds-upgrade` (#199 D1–D18) |
-| `tasks-rebuild-phase1-fixes.md` | Úpravy po prokliku přestavěných Úkolů: přílohy ve formuláři nového záznamu se nahrají po založení (obecně v jádru), dělené tlačítko `ui/SplitButton` a Uzavřít bez řešení z detailu úkolu (#199 D19, D20) |
 | `dashboard-phase1.md` | Widget MVP (3 widgety, agregovaný endpoint `/_ui/dashboard`) |
 | `dashboard-phase2.md` | Přestavba na feed (kartový kontrakt, 2 zdroje, inline akce, undo) |
 | `dashboard-phase2b.md` | Generované AI shrnutí (SSE endpoint, cache dle hashe feedu) |

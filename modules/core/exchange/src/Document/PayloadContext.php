@@ -53,6 +53,77 @@ final class PayloadContext
     ) {
     }
 
+    /** Stavy aktivního záznamu číselníku: Koncept, V pořádku, V opravě. */
+    private const ACTIVE_STATES = [10, 40, 80];
+
+    /** Archivovaná entita (V archívu) — pokladna s historickými doklady (#59 Task E). */
+    private const ARCHIVED_STATE = 70;
+
+    /** Výchozí řada typu dokladu — první aktivní; payload bez `numberSeries`. */
+    public function defaultNumberSeries(string $docType): ?int
+    {
+        $row = $this->db->fetch(
+            'SELECT [id] FROM [docs_core_number_series]
+             WHERE [doc_type] = %s AND [docState] IN (%i, %i, %i)
+             ORDER BY [id] LIMIT 1',
+            $docType,
+            self::ACTIVE_STATES[0], self::ACTIVE_STATES[1], self::ACTIVE_STATES[2],
+        );
+        return $row !== null ? (int) $row['id'] : null;
+    }
+
+    /**
+     * Řada vázaného typu pro pokladnu (BoundNumberSeriesProvisioner ji zakládá
+     * per pokladna ve stavu 40/70). Archivní řadu (70) přijme jen import mód —
+     * živý doklad na archivovanou pokladnu založit nejde.
+     */
+    public function boundNumberSeries(string $docType, int $cashDeskId, bool $importMode = false): ?int
+    {
+        $states = $importMode ? [...self::ACTIVE_STATES, self::ARCHIVED_STATE] : self::ACTIVE_STATES;
+        $row = $this->db->fetch(
+            'SELECT [id] FROM [docs_core_number_series]
+             WHERE [doc_type] = %s AND [cash_desk] = %i AND [docState] IN %in
+             ORDER BY [id] LIMIT 1',
+            $docType, $cashDeskId,
+            $states,
+        );
+        return $row !== null ? (int) $row['id'] : null;
+    }
+
+    /**
+     * Řada, kterou doklad z pokynu skutečně dostane — pro výchozí hodnoty
+     * závislé na řadě (druh dokladu, #197 D7): u typu vázaného na pokladnu
+     * řada pokladny, jinak reference `numberSeries`, bez ní výchozí řada
+     * typu. Dohledává potichu: nenalezená reference dá null a nález za ni
+     * hlásí `DocumentApplier::resolveSaveTargets()`. Nic nezakládá — vázaná
+     * řada, kterou uložení teprve založí, tu ještě není.
+     *
+     * @param array<string, mixed> $canonical
+     */
+    public function instructionNumberSeries(array $canonical): ?int
+    {
+        $docType = $this->mapDocType($canonical);
+        $find = function (string $table, mixed $reference): ?int {
+            try {
+                return $this->references()->resolve($table, $reference);
+            } catch (ReferenceException) {
+                return null;
+            }
+        };
+        if ($this->isCashDeskBoundDocType($docType)) {
+            $cashDeskId = CanonicalReferences::isSet($canonical['cashDesk'] ?? null)
+                ? $find('economy_codebooks_cash_desks', $canonical['cashDesk'])
+                : null;
+            return $cashDeskId !== null
+                ? $this->boundNumberSeries($docType, $cashDeskId, self::isImportMode($canonical))
+                : null;
+        }
+        if (CanonicalReferences::isSet($canonical['numberSeries'] ?? null)) {
+            return $find('docs_core_number_series', $canonical['numberSeries']);
+        }
+        return $this->defaultNumberSeries($docType);
+    }
+
     public function references(): ReferenceResolver
     {
         return $this->references ??= new ReferenceResolver($this->db, []);

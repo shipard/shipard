@@ -22,6 +22,10 @@ use Shipard\Module\Docs\Core\VatRateDates;
  *    (měna, datum vystavení, úhrada, vlastní účet, registrace DPH, pohyb,
  *    text, cena, jednotka, množství a kód DPH řádku) — výchozí hodnoty
  *    pokynu se na doklad z papíru neuplatní;
+ *  - **druh dokladu je výjimka** z předchozího bodu (#197 D7): interpretace
+ *    ho nedopočítává a klíč `kind` nepřidává — uvedený `kind` projde beze
+ *    změny, bez něj doklad dostane druh jako každý pokyn (z číselné řady,
+ *    opravný doklad z původního dokladu);
  *  - `totals` nesou jen zaokrouhlení, **žádné částky** — pokyn by je bral
  *    jako kontrolní součet a doklad z papíru s haléřovým rozdílem odmítl;
  *  - převzatá rekapitulace jde s kódy DPH, přepočítaná se nepředává;

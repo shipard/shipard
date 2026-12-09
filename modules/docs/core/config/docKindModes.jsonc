@@ -1,0 +1,24 @@
+{
+    // docs.core.docKindModes
+    //
+    // Jak formulář dokladu zachází s druhem dokladu řady (#197 D7, U2):
+    //   "none"   — doklady řady druh nemají, pole se nenabízí
+    //   "fixed"  — doklad dostane výchozí druh řady a změnit ho nejde
+    //   "choose" — výchozí druh řady se předvyplní, uživatel vybírá (default)
+
+    "none": {
+        "name": "No kind",
+        "name:cs": "Bez druhu",
+        "name:en": "No kind"
+    },
+    "fixed": {
+        "name": "Fixed kind",
+        "name:cs": "Pevný druh",
+        "name:en": "Fixed kind"
+    },
+    "choose": {
+        "name": "User chooses",
+        "name:cs": "Uživatel vybírá",
+        "name:en": "User chooses"
+    }
+}

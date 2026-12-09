@@ -33,6 +33,9 @@ class ModuleDefinition
     /** Cesta sekce `server.json` (`serverConfig[].key`, #172 D10): segmenty `[a-z][a-zA-Z0-9]*` oddělené tečkou. */
     public const string SERVER_CONFIG_KEY_PATTERN = '/^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)*$/';
 
+    /** Zdroj hodnoty podmínky pravidla účtování (`accountingRuleConditions[].source`, #197 U10). */
+    public const string RULE_CONDITION_SOURCE_PATTERN = '/^((row|head|item)\.[a-z][a-z0-9_]*|line\.partner)$/';
+
     /** Tvar id výměnného formátu záznamů v `importRecordFormats`: `shpd.<oblast>.<záznam>.v<N>` (#185 D126). */
     public const string RECORD_FORMAT_ID_PATTERN = '/^shpd\.[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*\.v[1-9][0-9]*$/';
 
@@ -70,6 +73,11 @@ class ModuleDefinition
         public readonly array $recordSenderProviders = [],
         public readonly array $periodicInvoicingContributors = [],
         public readonly array $periodicInvoicingSources = [],
+        /**
+         * @var list<array<string, mixed>> podmínky pravidel účtování (#197 U10):
+         *      `{id, ruleColumn, source, priority, table?, cfgItem?, labelField?, name, name:<jazyk>…}`
+         */
+        public readonly array $accountingRuleConditions = [],
         public readonly array $importConnectors = [],
         /** @var list<array{id: string, class: class-string}> druhy přenosu snímku do surové vrstvy (#185 D50) */
         public readonly array $importTransports = [],
@@ -675,6 +683,10 @@ class ModuleDefinition
             $periodicInvoicingSources = array_values($periodicInvoicingSources);
         }
 
+        // accountingRuleConditions — podmínky pravidel účtování (#197 U10).
+        // ConfigCompiler je složí do cfgItem economy.accounting.ruleConditions.
+        $accountingRuleConditions = self::parseAccountingRuleConditions($data);
+
         // importConnectors — konektory cizích systémů pro převod dat (#185
         // U1): {id, class}; `id` je druh zdroje (`source.kind` balíku surové
         // vrstvy). ConfigCompiler je složí do cfgItem core.imports.connectors;
@@ -1207,6 +1219,7 @@ class ModuleDefinition
             recordSenderProviders: $recordSenderProviders,
             periodicInvoicingContributors: $periodicInvoicingContributors,
             periodicInvoicingSources: $periodicInvoicingSources,
+            accountingRuleConditions: $accountingRuleConditions,
             importConnectors: $importConnectors,
             importTransports: $importTransports,
             importPlanSteps: $importPlanSteps,
@@ -1431,6 +1444,111 @@ class ModuleDefinition
         return $extensions;
     }
 
+
+    /**
+     * `accountingRuleConditions` — podmínky pravidel účtování (#197 U10):
+     * `{id, ruleColumn, source, priority, table?, cfgItem?, labelField?, name[:lang]}`.
+     *
+     * `source` říká, odkud se pro řádek deníku bere hodnota podmínky:
+     * `row.<sloupec>` (řádek dokladu), `head.<sloupec>` (hlavička),
+     * `item.<sloupec>` (položka řádku) nebo `line.partner` (osoba řádku
+     * deníku). `table` / `cfgItem` = odkud formulář nabízí hodnoty — právě
+     * jedno z nich. Jedinečnost id a priority napříč moduly a existenci
+     * sloupce v tabulce pravidel hlídá ConfigCompiler.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function parseAccountingRuleConditions(array $data): array
+    {
+        $key = 'accountingRuleConditions';
+        if (!array_key_exists($key, $data)) {
+            return [];
+        }
+        $where = "Module '{$data['id']}': {$key}";
+        if (!is_array($data[$key]) || !array_is_list($data[$key])) {
+            throw new \InvalidArgumentException("{$where} must be a JSON array");
+        }
+        $conditions = [];
+        foreach ($data[$key] as $idx => $condition) {
+            if (!is_array($condition)) {
+                throw new \InvalidArgumentException("{$where}[{$idx}] must be an object");
+            }
+            $id = $condition['id'] ?? null;
+            if (!is_string($id) || !preg_match('/^[a-z][a-zA-Z0-9]*$/', $id)) {
+                throw new \InvalidArgumentException("{$where}[{$idx}].id must be an identifier");
+            }
+            $ruleColumn = $condition['ruleColumn'] ?? null;
+            if (!is_string($ruleColumn) || !preg_match('/^[a-z][a-z0-9_]*$/', $ruleColumn)) {
+                throw new \InvalidArgumentException("{$where}[{$idx}].ruleColumn must be a column name");
+            }
+            $source = $condition['source'] ?? null;
+            if (!is_string($source) || !preg_match(self::RULE_CONDITION_SOURCE_PATTERN, $source)) {
+                throw new \InvalidArgumentException(
+                    "{$where}[{$idx}].source must be row.<column>, head.<column>, item.<column> or line.partner",
+                );
+            }
+            $priority = $condition['priority'] ?? null;
+            if (!is_int($priority) || $priority < 1) {
+                throw new \InvalidArgumentException("{$where}[{$idx}].priority must be a positive integer");
+            }
+            $table = $condition['table'] ?? null;
+            $cfgItem = $condition['cfgItem'] ?? null;
+            if (($table === null) === ($cfgItem === null)
+                || ($table !== null && (!is_string($table) || $table === ''))
+                || ($cfgItem !== null && (!is_string($cfgItem) || $cfgItem === ''))
+            ) {
+                throw new \InvalidArgumentException("{$where}[{$idx}] requires exactly one of 'table' and 'cfgItem'");
+            }
+            if (!isset($condition['name']) || !is_string($condition['name']) || $condition['name'] === '') {
+                throw new \InvalidArgumentException("{$where}[{$idx}] requires 'name'");
+            }
+            if (isset($conditions[$id])) {
+                throw new \InvalidArgumentException("{$where} has duplicate id '{$id}'");
+            }
+            $entry = [
+                'id'         => $id,
+                'ruleColumn' => $ruleColumn,
+                'source'     => $source,
+                'priority'   => $priority,
+            ];
+            if ($table !== null) {
+                $entry['table'] = $table;
+            } else {
+                $entry['cfgItem'] = $cfgItem;
+            }
+            // Pole položky cfgItemu s popiskem hodnoty ve větě pravidla
+            // (výchozí `name`; měna `alpha3` → „EUR“).
+            if (array_key_exists('labelField', $condition)) {
+                $labelField = $condition['labelField'];
+                if ($cfgItem === null || !is_string($labelField) || !preg_match('/^[a-zA-Z][a-zA-Z0-9_]*$/', $labelField)) {
+                    throw new \InvalidArgumentException(
+                        "{$where}[{$idx}].labelField must be a field name and needs 'cfgItem'",
+                    );
+                }
+                $entry['labelField'] = $labelField;
+            }
+            // Hodnota podmínky ve formuláři pravidla lookupem (velká tabulka
+            // s registrovaným lookupem — položka, osoba); jinak select.
+            if (array_key_exists('lookup', $condition)) {
+                if ($table === null || !is_bool($condition['lookup'])) {
+                    throw new \InvalidArgumentException(
+                        "{$where}[{$idx}].lookup must be a boolean and needs 'table'",
+                    );
+                }
+                if ($condition['lookup']) {
+                    $entry['lookup'] = true;
+                }
+            }
+            // Název vč. jazykových variant — lokalizuje až kompilace.
+            foreach ($condition as $field => $value) {
+                if (($field === 'name' || str_starts_with((string) $field, 'name:')) && is_string($value)) {
+                    $entry[$field] = $value;
+                }
+            }
+            $conditions[$id] = $entry;
+        }
+        return array_values($conditions);
+    }
 
     /**
      * Seznam tříd modulu tvaru `{class, order?}` — `provisioners` (#174 D28,

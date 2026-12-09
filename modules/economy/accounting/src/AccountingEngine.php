@@ -9,6 +9,7 @@ use Shipard\Core\Accounting\JournalDimensionSet;
 use Shipard\Core\Accounting\JournalLineRequest;
 use Shipard\Core\Accounting\JournalLineView;
 use Shipard\Core\Accounting\JournalSourceContext;
+use Shipard\Core\Accounting\RuleDescription;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Database\NestedTransaction;
 use Shipard\Core\Document\JournalEventDispatcher;
@@ -38,6 +39,15 @@ use Shipard\Core\Document\JournalEventDispatcher;
  * `contributor_failed`, deník bez příspěvku.
  *
  * Algoritmus a sémantika kroků předpisu: docs/accounting.md sekce 4, 5, 7.3.
+ *
+ * Pravidla účtování (#197 D1–D6, U11–U15): u kroku s kategorií nad řádky
+ * a hlavičkou (`src: rows` / `head` bez `accountSrc`) engine z předpisu
+ * určí syntetiku (první tři znaky první masky vybraného záznamu `accounts`)
+ * a vybere nejkonkrétnější platné pravidlo té syntetiky
+ * ({@see AccountingRuleSet}); pravidlo vybráno → účet pravidla, jinak maska
+ * jako dřív. DPH (`src: vat`), kroky s `accountSrc`, contributoři ani
+ * bankovní engine pravidla nepoužívají (D2). Řádek deníku nese pravidlo
+ * v `account_rule`.
  *
  * Reverse charge: primární řádek rekapitulace nese odpočet (účtuje se na
  * stranu kroku), oddaňovací pár (`is_reverse_pair = 1`) na stranu opačnou —
@@ -71,6 +81,12 @@ final class AccountingEngine
     /** @var array<string, mixed>|null|false false = předpis ještě nenačten */
     private array|null|false $rulesCache = false;
 
+    /** Pravidla účtování běhu (#197) — prázdná, dokud je accountDocument nenačte. */
+    private AccountingRuleSet $ruleSet;
+
+    /** @var array<int, array<string, mixed>> položky řádků dokladu pro podmínky `item.` (id → sloupce) */
+    private array $items = [];
+
     public function __construct(
         private readonly \Dibi\Connection $db,
         private readonly ?ConfigRuntime $config,
@@ -80,6 +96,7 @@ final class AccountingEngine
         // DS bez přispívajícího modulu (nebo engine postavený bez sady) → beze změny.
         $this->contributors = $contributors ?? JournalContributorSet::empty();
         $this->dimensions = JournalDimensionSet::fromConfig($config);
+        $this->ruleSet = AccountingRuleSet::empty();
     }
 
     /**
@@ -123,6 +140,8 @@ final class AccountingEngine
 
         $rows = $this->loadRows($docHeadId);
         $recap = $this->loadVatRecap($docHeadId);
+        $this->ruleSet = AccountingRuleSet::load($this->db, $this->config);
+        $this->items = $this->loadItems($rows);
 
         $lines = [];
         foreach ($steps as $step) {
@@ -253,10 +272,18 @@ final class AccountingEngine
             }
 
             $rowId = (int) $row['id'];
+            // Identita před účtem — osoba podmínky pravidla je osoba řádku
+            // deníku (U13).
+            $identity = $this->resolveRowIdentity($row, $head, $operation);
             $account = match ($step['accountSrc'] ?? null) {
                 'row'   => $this->resolveRowAccount($row, $rowId),
                 'item'  => $this->resolveItemAccount($row, $rowId),
-                default => $this->resolveCategoryAccount($step, $row, $head, $rowId),
+                default => $this->resolveCategoryAccount($step, $row, $head, $rowId, new AccountingRuleContext(
+                    $row,
+                    $head,
+                    $this->items[(int) ($row['item'] ?? 0)] ?? null,
+                    $identity['partner'],
+                )),
             };
 
             // Strana z řádku (sideSrc:'row' → acc_side), jinak ze kroku.
@@ -274,7 +301,7 @@ final class AccountingEngine
                 text: (string) ($step['text'] ?? $row['description'] ?? ''),
                 operation: $operation !== '' ? $operation : null,
                 rowId: $rowId,
-                identity: $this->resolveRowIdentity($row, $head, $operation),
+                identity: $identity,
                 row: $row,
             );
         }
@@ -355,9 +382,18 @@ final class AccountingEngine
             return [];
         }
 
+        // Identita před účtem — u kroku za plátcem je osobou podmínky
+        // pravidla osoba pro saldokonto (U13).
+        $identity = $this->headStepIdentity($step, $head) ?? $this->headIdentity($head);
         $account = match ($step['accountSrc'] ?? null) {
             'cashDesk' => $this->resolveCashDeskAccount($head),
-            default    => $this->resolveCategoryAccount($step, $head, $head, null),
+            default    => $this->resolveCategoryAccount(
+                $step,
+                $head,
+                $head,
+                null,
+                new AccountingRuleContext(null, $head, null, $identity['partner']),
+            ),
         };
 
         return [$this->makeLine(
@@ -369,7 +405,7 @@ final class AccountingEngine
             text: (string) ($step['text'] ?? $head['doc_text'] ?? ''),
             operation: null,
             rowId: null,
-            identity: $this->headStepIdentity($step, $head),
+            identity: $identity,
         )];
     }
 
@@ -488,7 +524,8 @@ final class AccountingEngine
     }
 
     /**
-     * @param array{id: int, number: string, is_error?: bool}|array{number: string, is_error: bool} $account
+     * @param array{id?: int, number: string, is_error?: bool, rule?: int} $account
+     *        `rule` = id pravidla účtování, které účet určilo (#197 U15)
      * @param array{partner: int|null, payment_reference: ?string, specific_symbol: ?string, constant_symbol: ?string, due_date: ?string}|null $identity
      *        Per-řádková identita; null → odvodí se z hlavičky (vat/head zdroje).
      * @param array<string, mixed>|null $row Řádek dokladu — zdroj dimenzí deníku;
@@ -514,6 +551,7 @@ final class AccountingEngine
             'account'        => $account['id'] ?? null,
             'account_number' => $account['number'],
             'is_error'       => !empty($account['is_error']),
+            'rule'           => $account['rule'] ?? null,
             'operation'      => $operation,
             'partner'           => $identity['partner'],
             'payment_reference' => $identity['payment_reference'],
@@ -701,10 +739,20 @@ final class AccountingEngine
      * řadě, první dohledaná vyhrává (fallback pro rozvrhy bez jemnější
      * analytiky, např. 3249 → 324).
      *
-     * @return array{id?: int, number: string, is_error?: bool}
+     * S kontextem řádku deníku (`src: rows` / `head`, ne DPH — D2) se mezi
+     * kategorii a masku vloží pravidla účtování: syntetika = první tři znaky
+     * první masky vybraného záznamu (U12, i když se maska v rozvrhu
+     * nedohledá), pravidlo vybráno → jeho účet, jinak maska.
+     *
+     * @return array{id?: int, number: string, is_error?: bool, rule?: int}
      */
-    private function resolveCategoryAccount(array $step, array $record, array $head, ?int $rowId): array
-    {
+    private function resolveCategoryAccount(
+        array $step,
+        array $record,
+        array $head,
+        ?int $rowId,
+        ?AccountingRuleContext $ruleContext = null,
+    ): array {
         $cat = (string) ($step['cat'] ?? '');
         $rules = $this->resolveRules();
 
@@ -740,6 +788,14 @@ final class AccountingEngine
             ];
         }
 
+        $accountingDate = (string) ($this->normalizeDate($head['accounting_date'] ?? null) ?? '');
+        if ($ruleContext !== null && !$this->ruleSet->isEmpty()) {
+            $rule = $this->ruleSet->select(substr($masks[0], 0, 3), $ruleContext, $accountingDate);
+            if ($rule !== null) {
+                return $this->ruleAccount($rule, $accountingDate, $rowId);
+            }
+        }
+
         foreach ($masks as $mask) {
             $account = $this->maskResolver->resolve($mask, (string) ($head['accounting_date'] ?? ''));
             if ($account !== null) {
@@ -756,6 +812,46 @@ final class AccountingEngine
             'number'   => str_pad($masks[0], self::ACCOUNT_NUMBER_LENGTH, '?'),
             'is_error' => true,
         ];
+    }
+
+    /**
+     * Účet vybraného pravidla účtování. Odkazovatelný stav (archivní účet se
+     * dohledá kvůli přeúčtování starých dokladů, jako u účtu položky)
+     * a platnost účtu k účetnímu datu; jinak chybový řádek s číslem účtu
+     * pravidla a zprávou `rule_account_invalid` — bez návratu k masce (U14).
+     *
+     * @param array<string, mixed> $rule řádek pravidla s aliasy cílového účtu ({@see AccountingRuleSet})
+     * @return array{id?: int, number: string, is_error?: bool, rule: int}
+     */
+    private function ruleAccount(array $rule, string $accountingDate, ?int $rowId): array
+    {
+        $ruleId = (int) $rule['id'];
+        $number = (string) ($rule['_account_number'] ?? '');
+        $valid = $number !== ''
+            && in_array((int) ($rule['_account_state'] ?? 0), self::LINKABLE_STATES, true)
+            && AccountingRuleMatcher::validAt(
+                $rule['_account_valid_from'] ?? null,
+                $rule['_account_valid_to'] ?? null,
+                $accountingDate,
+            );
+        if ($valid) {
+            return ['id' => (int) $rule['account'], 'number' => $number, 'rule' => $ruleId];
+        }
+
+        $this->addMessage(
+            'rule_account_invalid',
+            sprintf(
+                'Účet %s z pravidla „%s“ k datu %s neplatí',
+                $number !== '' ? $number : '?',
+                RuleDescription::fromConfig($this->config, 'cs')->describe($rule, $this->db),
+                $accountingDate,
+            ),
+            $rowId,
+        );
+        $display = $number !== ''
+            ? $number
+            : str_pad((string) ($rule['synthetic'] ?? ''), self::ACCOUNT_NUMBER_LENGTH, '?');
+        return ['number' => $display, 'is_error' => true, 'rule' => $ruleId];
     }
 
     /**
@@ -874,6 +970,7 @@ final class AccountingEngine
             'account'           => $account['id'] ?? null,
             'account_number'    => $account['number'],
             'is_error'          => !empty($account['is_error']),
+            'rule'              => null,
             'operation'         => null,
             'partner'           => $request->partner,
             'payment_reference' => $request->paymentReference,
@@ -900,6 +997,8 @@ final class AccountingEngine
      * saldokontních řádků na stejný účet s různým VS/SS/KS/splatností
      * (zápočet, mzdy); u faktur je identita napříč řádky konstantní → klíč
      * beze změny. Dimenze (majetek, …) drží zvlášť řádky různých hodnot.
+     * Pravidlo účtování v klíči není — sloučený řádek s různými pravidly
+     * nese `rule` null.
      *
      * @param list<array<string, mixed>> $lines
      * @return list<array<string, mixed>>
@@ -928,6 +1027,10 @@ final class AccountingEngine
             $grouped[$key]['money_dr_cur'] = round($grouped[$key]['money_dr_cur'] + $line['money_dr_cur'], 2);
             $grouped[$key]['money_cr_cur'] = round($grouped[$key]['money_cr_cur'] + $line['money_cr_cur'], 2);
             $grouped[$key]['is_error']     = $grouped[$key]['is_error'] || $line['is_error'];
+            // Sloučené řádky s různým pravidlem nenesou žádné (U15).
+            if (($grouped[$key]['rule'] ?? null) !== ($line['rule'] ?? null)) {
+                $grouped[$key]['rule'] = null;
+            }
         }
         return array_values($grouped);
     }
@@ -961,6 +1064,7 @@ final class AccountingEngine
                     'account'         => $line['account'],
                     'account_number'  => $line['account_number'],
                     'is_error'        => $line['is_error'] ? 1 : 0,
+                    'account_rule'    => $line['rule'] ?? null,
                     'operation'       => $line['operation'],
                     'money_dr'        => $line['money_dr'],
                     'money_cr'        => $line['money_cr'],
@@ -1030,6 +1134,37 @@ final class AccountingEngine
             $docHeadId,
         );
         return array_map(fn($r) => $r->toArray(), $rows);
+    }
+
+    /**
+     * Položky řádků dokladu se sloupci, které čtou podmínky pravidel se
+     * zdrojem `item.` — jeden dotaz na doklad, jen když takové pravidlo je.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return array<int, array<string, mixed>>
+     */
+    private function loadItems(array $rows): array
+    {
+        $columns = $this->ruleSet->itemColumns();
+        $ids = [];
+        foreach ($rows as $row) {
+            $id = (int) ($row['item'] ?? 0);
+            if ($id > 0) {
+                $ids[$id] = true;
+            }
+        }
+        if ($columns === [] || $ids === []) {
+            return [];
+        }
+        $items = [];
+        foreach ($this->db->fetchAll(
+            'SELECT %n FROM [economy_items] WHERE [id] IN %in',
+            array_values(array_unique(['id', ...$columns])),
+            array_keys($ids),
+        ) as $item) {
+            $items[(int) $item['id']] = $item->toArray();
+        }
+        return $items;
     }
 
     /**

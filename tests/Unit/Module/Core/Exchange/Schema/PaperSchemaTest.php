@@ -54,7 +54,7 @@ final class PaperSchemaTest extends TestCase
     {
         return [
             'hlavička' => [[], [
-                'cashDesk', 'numberSeries', 'fiscalPeriodType', 'balanceParty', 'partner', 'dimensions',
+                'cashDesk', 'numberSeries', 'kind', 'fiscalPeriodType', 'balanceParty', 'partner', 'dimensions',
                 '_resolve', 'applyOptions', 'savedDocId',
             ]],
             'source' => [['properties', 'source'], ['ref', 'message', 'raw']],

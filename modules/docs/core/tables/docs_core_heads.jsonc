@@ -73,6 +73,23 @@
             "group": "identity"
         },
         {
+            // Druh dokladu (#197 D7) — uživatelské třídění uvnitř typu
+            // dokladu. Nepovinný: bez druhu = běžný doklad. Druh musí mít
+            // typ dokladu (DocDocument::validate); výchozí hodnotu dává řada
+            // (Defaults\DocHeadDefaults).
+            "id": "doc_kind",
+            "name": "Document kind",
+            "name:cs": "Druh dokladu",
+            "name:en": "Document kind",
+            "formLabel": "Kind",
+            "formLabel:cs": "Druh",
+            "formLabel:en": "Kind",
+            "type": "int",
+            "nullable": true,
+            "reference": "docs_core_kinds",
+            "group": "identity"
+        },
+        {
             // Směr pokladního dokladu: 0 nepoužito (faktury, cmnbkp), 1 příjem,
             // 2 výdej. Typ s docTypes[].trade_dir_column = "cash_dir" z něj
             // odvozuje trade_dir (DocDocument::resolveTradeDir); ostatní typy
@@ -934,6 +951,13 @@
                 {"column": "fiscal_year"},
                 {"column": "sequence_number", "order": "DESC"}
             ]
+        },
+
+        // doklady druhu (#197 D7) — použití druhu, později pravidla účtování
+        {
+            "id": "idx_doc_kind",
+            "type": "index",
+            "columns": [{"column": "doc_kind"}]
         },
 
         // safety net against duplicate doc numbers within a series

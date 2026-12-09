@@ -8,6 +8,7 @@ use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Settings\SettingsStore;
 use Shipard\Module\Docs\Core\DefaultBankAccountResolver;
+use Shipard\Module\Docs\Core\DocKinds;
 use Shipard\Module\Docs\Core\DocTypes;
 use Shipard\Module\Docs\Core\VatRateDates;
 
@@ -98,6 +99,16 @@ final class DocHeadDefaults
             if ($account !== null) {
                 $head['bank_account'] = $account;
                 $filled[] = 'bank_account';
+            }
+        }
+        // Druh dokladu (#197 D7, U2, U4): opravný doklad přebírá druh
+        // původního dokladu, jinak platí řada. Bez druhu se klíč nepřidává
+        // — doklad bez druhu je běžný doklad, ne doplněná hodnota.
+        if (!array_key_exists('doc_kind', $head)) {
+            $kind = DocKinds::defaultFor($this->db, $head);
+            if ($kind !== null) {
+                $head['doc_kind'] = $kind;
+                $filled[] = 'doc_kind';
             }
         }
         if (!array_key_exists('total_rounding_auto', $head)) {

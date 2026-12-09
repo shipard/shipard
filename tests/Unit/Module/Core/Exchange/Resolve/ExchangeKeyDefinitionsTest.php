@@ -47,6 +47,7 @@ class ExchangeKeyDefinitionsTest extends TestCase
         'economy_codebooks_bank_accounts'   => 'code',
         'economy_codebooks_cash_desks'      => 'code',
         'economy_codebooks_cost_centers'    => 'code',
+        'docs_core_kinds'                   => 'code',
         'economy_codebooks_vat_registrations' => 'code',
         'base_registry_binders'             => 'name',
         'core_mail_mailboxes'               => 'mailbox_id',

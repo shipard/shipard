@@ -27,7 +27,8 @@
         "docs_core_rows",
         "docs_core_vat_recap",
         "docs_core_number_series",
-        "docs_core_number_counters"
+        "docs_core_number_counters",
+        "docs_core_kinds"
     ],
 
     "extensions": [
@@ -36,6 +37,7 @@
 
     "settingsItems": [
         { "viewer": "docs.core.numberSeries", "section": "accounting" },
+        { "viewer": "docs.core.kinds",        "section": "accounting" },
         { "page":   "docsDocuments",          "section": "accounting" }
     ],
 
@@ -77,6 +79,16 @@
             "class": "Shipard\\Module\\Docs\\Core\\NumberSeriesViewer"
         },
         {
+            // Druhy dokladů (#197 D7) — třídění uvnitř typu dokladu.
+            "id": "docs.core.kinds",
+            "name": "Document kinds",
+            "name:cs": "Druhy dokladů",
+            "name:en": "Document kinds",
+            "icon": "tags",
+            "table": "docs_core_kinds",
+            "class": "Shipard\\Module\\Docs\\Core\\DocKindsViewer"
+        },
+        {
             "id": "docs.core.heads",
             "name": "Documents",
             "name:cs": "Doklady",
@@ -97,6 +109,10 @@
         {
             "table": "docs_core_number_series",
             "class": "Shipard\\Module\\Docs\\Core\\NumberSeriesForm"
+        },
+        {
+            "table": "docs_core_kinds",
+            "class": "Shipard\\Module\\Docs\\Core\\DocKindForm"
         },
         {
             // Polymorphic dispatch by `doc_type` column. The `classes` map is
@@ -134,6 +150,10 @@
         {
             "table": "docs_core_number_series",
             "class": "Shipard\\Module\\Docs\\Core\\NumberSeriesDocument"
+        },
+        {
+            "table": "docs_core_kinds",
+            "class": "Shipard\\Module\\Docs\\Core\\DocKindDocument"
         },
         {
             // Polymorphic dispatch by `doc_type` column. The `classes` map is
@@ -196,6 +216,7 @@
         { "id": "docs.core.paymentMethods",  "file": "config/paymentMethods.jsonc" },
         { "id": "docs.core.cashDirections",  "file": "config/cashDirections.jsonc" },
         { "id": "docs.core.resetScopes",     "file": "config/resetScopes.jsonc" },
+        { "id": "docs.core.docKindModes",    "file": "config/docKindModes.jsonc" },
         { "id": "docs.core.sourceKinds",     "file": "config/sourceKinds.jsonc" },
         { "id": "docs.core.viewerLabels",    "file": "config/viewerLabels.jsonc" },
         { "id": "docs.core.formTexts",       "file": "config/formTexts.jsonc" },

@@ -302,15 +302,19 @@ class DsUpgradeCommand extends Command
         }
 
         // Vzory popisků tabulek pro dimenze deníku (journalDimensions).
+        // Sloupce tabulek pro kontrolu podmínek pravidel účtování (#197 U10)
+        // — z už mergnutých definic, sloupec podmínky přidává extension.
         $tableDisplayPatterns = [];
+        $tableColumns = [];
         foreach ($tableDefs as $tableName => $tableDef) {
             $tableDisplayPatterns[$tableName] = $tableDef->displayPattern;
+            $tableColumns[$tableName] = array_map(static fn ($c) => $c->id, $tableDef->columns);
         }
 
         try {
             ConfigCompiler::compile(
                 $resolvedModules, $modulePathResolver, $languages, $outputPath, $structuredSchemas,
-                $tableDisplayPatterns,
+                $tableDisplayPatterns, $tableColumns,
             );
         } catch (\RuntimeException $e) {
             // Nevalidní schéma = upgrade se zastaví s cestou k chybě; bez

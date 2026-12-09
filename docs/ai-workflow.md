@@ -111,7 +111,11 @@ z jejího ověření.
 ## 4. Nástroje a návyky ověřené v praxi
 
 **GitHub** — přes `gh` CLI, vždy s `--repo shipard/shipard`. Víceřádkové texty přes
-`--body-file /tmp/soubor.md`, ne přes `--body` (uvozovky a diakritika). Přes vzdálený
+`--body-file /tmp/soubor.md`, ne přes `--body` (uvozovky a diakritika). Text pro issue
+nebo komentář jde do veřejného repozitáře mimo commit, proto se před `gh … --body-file`
+kontroluje `python3 scripts/check-sensitive.py /tmp/soubor.md` (kód 1 = nález, 2 = soubor
+nejde přečíst). Skript zachytí vzor ID zdroje dat a termíny z `.git/sensitive-terms`, ne
+názvy produktů a obecné pojmy — ty dál hlídat očima. Přes vzdálený
 most (bez TTY) volat `gh issue view` vždy s `--json number,title,body,comments` —
 bez `--json` vrátí prázdný výstup s exit 0, s `--comments` jen komentáře bez
 názvu a těla issue. Obojí je tiché selhání; druhé navíc vypadá jako úplný výstup.

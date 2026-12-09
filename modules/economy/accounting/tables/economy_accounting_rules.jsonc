@@ -1,0 +1,293 @@
+{
+    "tableId": 492,
+    "name": "Accounting rules",
+    "name:cs": "Pravidla účtování",
+    "name:en": "Accounting rules",
+
+    // Pravidlo nemá název ani přirozený klíč (#197 U9) — popisek záznamu je
+    // věta pravidla (RuleDescription), kterou skládá viewer, formulář
+    // a Zaúčtování. Vzor tady je jen záloha pro obecná místa.
+    "displayPattern": "{synthetic}",
+
+    "columnGroups": [
+        {
+            "id": "rule",
+            "name": "Rule",
+            "name:cs": "Pravidlo",
+            "name:en": "Rule"
+        },
+        {
+            "id": "conditions",
+            "name": "Conditions",
+            "name:cs": "Podmínky",
+            "name:en": "Conditions"
+        },
+        {
+            "id": "validity",
+            "name": "Validity",
+            "name:cs": "Platnost",
+            "name:en": "Validity"
+        },
+        {
+            "id": "lineage",
+            "name": "Lineage",
+            "name:cs": "Původ záznamu",
+            "name:en": "Lineage"
+        }
+    ],
+
+    // Přechody stavů jdou přes dokument — obnova z koše a archivu musí
+    // projít celou validací včetně duplicity (AccountingRuleDocument, D4).
+    // Ostatní přechody dokument nevaliduje (U19), aby pravidlo s archivovaným
+    // cílem šlo opravit, archivovat i smazat.
+    "stateTransitionsRunDocumentHooks": true,
+
+    // Platí pravidla v Konceptu, V pořádku a V opravě; archivovaná
+    // a smazaná se neuplatní (U9).
+    "docStates": {
+        "stateColumn": "docState",
+        "mainColumn": "docStateMain",
+        "cfgItem": "core.system.docStatesArchive"
+    },
+
+    "columns": [
+        {
+            "id": "id",
+            "name": "ID",
+            "type": "int",
+            "autoIncrement": true,
+            "primaryKey": true
+        },
+
+        // --- rule ---
+
+        {
+            // Klíč pravidla (D1, U12): číslo syntetiky (účet úrovně 3), na
+            // kterou vede maska předpisu — první tři znaky první masky.
+            "id": "synthetic",
+            "name": "Synthetic account",
+            "name:cs": "Syntetický účet",
+            "name:en": "Synthetic account",
+            "type": "varchar",
+            "length": 6,
+            "nullable": false,
+            "group": "rule"
+        },
+        {
+            // Cílový analytický účet (D9, U14) — stejného druhu jako syntetika.
+            "id": "account",
+            "name": "Account",
+            "name:cs": "Účet",
+            "name:en": "Account",
+            "type": "int",
+            "nullable": true,
+            "reference": "economy_accounting_accounts",
+            "group": "rule"
+        },
+
+        // --- conditions ---
+        // Prázdná podmínka = libovolná hodnota (U9). Které podmínky existují
+        // a jak se hodnota bere, deklaruje `accountingRuleConditions`
+        // v module.jsonc (U10); modul přidá podmínku extension této tabulky.
+
+        {
+            "id": "item",
+            "name": "Item",
+            "name:cs": "Položka",
+            "name:en": "Item",
+            "type": "int",
+            "nullable": true,
+            "reference": "economy_items",
+            "group": "conditions"
+        },
+        {
+            "id": "item_kind",
+            "name": "Item kind",
+            "name:cs": "Druh položky",
+            "name:en": "Item kind",
+            "type": "int",
+            "nullable": true,
+            "reference": "economy_items_kinds",
+            "group": "conditions"
+        },
+        {
+            "id": "operation",
+            "name": "Operation",
+            "name:cs": "Pohyb",
+            "name:en": "Operation",
+            "type": "enumString",
+            "length": 40,
+            "cfgItem": "docs.core.rowOperations",
+            "nullable": true,
+            "group": "conditions"
+        },
+        {
+            "id": "doc_kind",
+            "name": "Document kind",
+            "name:cs": "Druh dokladu",
+            "name:en": "Document kind",
+            "type": "int",
+            "nullable": true,
+            "reference": "docs_core_kinds",
+            "group": "conditions"
+        },
+        {
+            "id": "partner",
+            "name": "Person",
+            "name:cs": "Osoba",
+            "name:en": "Person",
+            "type": "int",
+            "nullable": true,
+            "reference": "base_persons_persons",
+            "group": "conditions"
+        },
+        {
+            "id": "doc_type",
+            "name": "Document type",
+            "name:cs": "Typ dokladu",
+            "name:en": "Document type",
+            "type": "enumString",
+            "length": 20,
+            "cfgItem": "docs.core.docTypes",
+            "nullable": true,
+            "group": "conditions"
+        },
+        {
+            "id": "currency",
+            "name": "Currency",
+            "name:cs": "Měna",
+            "name:en": "Currency",
+            "type": "enumString",
+            "length": 3,
+            "cfgItem": "world.base.currencies",
+            "nullable": true,
+            "group": "conditions"
+        },
+
+        // --- validity ---
+
+        {
+            // Platnost podle účetního data dokladu (D6); prázdné = bez omezení.
+            "id": "valid_from",
+            "name": "Valid from",
+            "name:cs": "Platnost od",
+            "name:en": "Valid from",
+            "type": "date",
+            "nullable": true,
+            "group": "validity"
+        },
+        {
+            "id": "valid_to",
+            "name": "Valid to",
+            "name:cs": "Platnost do",
+            "name:en": "Valid to",
+            "type": "date",
+            "nullable": true,
+            "group": "validity"
+        },
+        {
+            "id": "note",
+            "name": "Note",
+            "name:cs": "Poznámka",
+            "name:en": "Note",
+            "type": "varchar",
+            "length": 250,
+            "nullable": true,
+            "group": "validity"
+        },
+
+        // --- lineage (původ záznamu, #185 D70 — převod pravidel #197 D11) ---
+
+        {
+            "id": "source_kind",
+            "name": "Source kind",
+            "name:cs": "Druh zdroje",
+            "name:en": "Source kind",
+            "type": "enumString",
+            "length": 40,
+            "cfgItem": "core.system.sourceKinds",
+            "nullable": true,
+            "system": true,
+            "group": "lineage"
+        },
+        {
+            "id": "source_ref",
+            "name": "Source reference",
+            "name:cs": "Identifikátor ve zdroji",
+            "name:en": "Source reference",
+            "type": "varchar",
+            "length": 60,
+            "nullable": true,
+            "system": true,
+            "group": "lineage"
+        },
+
+        {
+            "id": "docState",
+            "name": "Document state",
+            "name:cs": "Stav dokumentu",
+            "name:en": "Document state",
+            "type": "tinyint",
+            "default": 10,
+            "system": true
+        },
+        {
+            "id": "docStateMain",
+            "name": "Document state (sort)",
+            "name:cs": "Stav dokumentu (řazení)",
+            "name:en": "Document state (sort)",
+            "type": "tinyint",
+            "default": 1,
+            "system": true
+        }
+    ],
+
+    "indexes": [
+        {
+            "id": "idx_synthetic",
+            "type": "index",
+            "columns": [{"column": "synthetic"}]
+        },
+        {
+            "id": "idx_account",
+            "type": "index",
+            "columns": [{"column": "account"}]
+        },
+        {
+            "id": "idx_item",
+            "type": "index",
+            "columns": [{"column": "item"}]
+        },
+        {
+            "id": "idx_item_kind",
+            "type": "index",
+            "columns": [{"column": "item_kind"}]
+        },
+        {
+            "id": "idx_doc_kind",
+            "type": "index",
+            "columns": [{"column": "doc_kind"}]
+        },
+        {
+            "id": "idx_partner",
+            "type": "index",
+            "columns": [{"column": "partner"}]
+        },
+        {
+            "id": "idx_source",
+            "type": "index",
+            "columns": [
+                {"column": "source_kind"},
+                {"column": "source_ref"}
+            ]
+        },
+        {
+            "id": "idx_doc_state",
+            "type": "index",
+            "columns": [
+                {"column": "docStateMain", "order": "ASC"},
+                {"column": "synthetic", "order": "ASC"}
+            ]
+        }
+    ]
+}

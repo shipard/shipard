@@ -23,6 +23,7 @@ final class DocumentIssuePathsTest extends TestCase
         $this->assertSame('vatRecap', DocumentIssuePaths::path('recap', $received, []));
         $this->assertSame('vat.registration', DocumentIssuePaths::path('vat_registration', $received, []));
         $this->assertSame('numberSeries', DocumentIssuePaths::path('number_series', $received, []));
+        $this->assertSame('kind', DocumentIssuePaths::path('doc_kind', $received, []), 'druh dokladu (#197 D7)');
         $this->assertSame('payment.ownBankAccount', DocumentIssuePaths::path('bank_account', $received, []));
         $this->assertSame('correction.originalDoc', DocumentIssuePaths::path('corrected_doc', $received, []));
         $this->assertSame('totals.totalRoundingMode', DocumentIssuePaths::path('total_rounding_mode', $received, []));

@@ -21,6 +21,8 @@ class NumberSeriesForm extends TableForm
 
         $docTypeOptions    = $this->resolveOptions('docs.core.docTypes');
         $resetScopeOptions = $this->resolveOptions('docs.core.resetScopes');
+        // Druh dokladů řady (#197 D7): výchozí druh jen mimo režim Bez druhu.
+        $kindMode = DocKinds::mode($data['doc_kind_mode'] ?? null);
 
         // Vazba na entitu: pole jen pro typ s odpovídajícím series_binding,
         // po založení řady jen ke čtení (změna pokladny pod doklady nedává
@@ -62,6 +64,25 @@ class NumberSeriesForm extends TableForm
                     ->input('doc_number_code')
                     ->input('doc_number_pattern', required: true, readOnly: !$isNew)
                     ->select('reset_scope', options: $resetScopeOptions, required: true)
+                    ->separator('Druh dokladu')
+                    ->select(
+                        'doc_kind_mode',
+                        options: $this->resolveOptions('docs.core.docKindModes'),
+                        triggers: 'reload',
+                        required: true,
+                        hint: $this->formText(
+                            'docs.core.formTexts',
+                            'numberSeries.docKindModeHint',
+                            'How new documents of the series get their kind: none, always the default kind, or the default kind the user may change.',
+                        ),
+                    )
+                    ->select(
+                        'doc_kind',
+                        options: DocKinds::options($this->db, (string) ($data['doc_type'] ?? ''), $data['doc_kind'] ?? null),
+                        required: $kindMode === DocKinds::MODE_FIXED,
+                        hidden: $kindMode === DocKinds::MODE_NONE,
+                        placeholder: $this->formText('docs.core.formTexts', 'numberSeries.docKindNone', 'No kind'),
+                    )
                     ->separator('Platnost')
                     ->date('valid_from')
                     ->date('valid_to')
@@ -147,6 +168,13 @@ class NumberSeriesForm extends TableForm
             // series_binding) — skrytá vyplněná hodnota by padla ve validaci.
             foreach (array_keys(NumberSeriesDocument::BINDINGS) as $column) {
                 $data[$column] = null;
+            }
+
+            // Výchozí druh patřil k předchozímu typu řady (#197 U3) — druh
+            // jiného typu by padl ve validaci.
+            $kind = DocKinds::find($this->db, (int) ($data['doc_kind'] ?? 0));
+            if ($kind === null || $kind['doc_type'] !== (string) $data['doc_type']) {
+                $data['doc_kind'] = null;
             }
         }
 

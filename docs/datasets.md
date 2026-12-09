@@ -110,6 +110,7 @@ které jsou uživatelská data. Sada proto nese (`SetupExporter::TABLES`):
 | `bank_accounts.jsonc` | `economy_codebooks_bank_accounts` | `code` | vlastní účty (vydané faktury ve 40 ho vyžadují); `accounting_account` = číslo analytiky 221 (bez něj bankovní engine hlásí `bank_account_not_found`) |
 | `cash_desks.jsonc` | `economy_codebooks_cash_desks` | `code` | pokladny; výchozí (`is_default`) dostane v apply doklad placený hotově bez `cashDesk` (#103 F3) |
 | `cost_centers.jsonc` | `economy_codebooks_cost_centers` | `code` | střediska — doklady v sadě na ně odkazují kódem v objektu `dimensions` (#110 T2) |
+| `doc_kinds.jsonc` | `docs_core_kinds` | `code` | druhy dokladů (#197 D7) — doklady v sadě na ně odkazují polem `kind: "@kód"`. Výchozí druh a režim **řady** se nepřenáší: řady sada nenese (zakládají je provisionery), proto export píše `kind` u každého dokladu výslovně, i `null` |
 | `vat_registrations.jsonc` | `economy_codebooks_vat_registrations` | `code` | `DocDocument` vyžaduje při `vat_mode != 0`; kód registrace = země (`cz`), druhá registrace téže země `cz-2` (#166 D17) |
 | `binders.jsonc` | `base_registry_binders` | `name` | šanony spisovny |
 | `mailboxes.jsonc` | `core_mail_mailboxes` | `mailbox_id` | `default` po resetu existuje, jen se aktualizuje |

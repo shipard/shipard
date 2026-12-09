@@ -38,6 +38,7 @@
         "selfParty": { "enum": ["supplier", "customer", null] },
         "cashDesk": { "$ref": "#/$defs/Reference", "x-paper": false },
         "numberSeries": { "$ref": "#/$defs/Reference", "x-paper": false },
+        "kind": { "$ref": "#/$defs/Reference", "x-paper": false },
         "cashDirection": { "enum": [1, 2, null] },
         "fiscalPeriodType": { "enum": ["opening", "closing", null], "x-paper": false },
         "supplier": { "$ref": "#/$defs/Party" },

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kontrola citlivých údajů ve staged souborech.
+"""Kontrola citlivých údajů ve staged souborech nebo v zadaných souborech.
 
 Konvence projektu (tasks/README.md → Citlivé údaje z reálných dat):
 commitované texty nesmí obsahovat identifikátory reálných datových zdrojů,
@@ -15,14 +15,23 @@ Co skript hlídá:
    nesmí objevit v commitu. Bez něj se kontrola termínů přeskočí.
 
 Použití:
-    python3 scripts/check-sensitive.py            # staged soubory
-    python3 scripts/check-sensitive.py --all      # celý pracovní strom
+    python3 scripts/check-sensitive.py               # staged soubory
+    python3 scripts/check-sensitive.py --all         # celý pracovní strom
+    python3 scripts/check-sensitive.py <soubor>…     # právě zadané soubory
 
-Volá se z `pre-commit` hooku. Exit 1 = nález.
+Zadaný soubor se kontroluje vždy — i mimo repozitář (text pro
+`gh issue create/comment --body-file`) a bez ohledu na příponu. Filtr
+přípon a adresářů platí jen pro staged soubory a `--all`.
+
+Volá se z `pre-commit` hooku (bez argumentu).
+
+Návratový kód: 0 = bez nálezu, 1 = nález, 2 = chyba použití nebo zadaný
+soubor nejde přečíst (neexistuje, není soubor, není UTF-8).
 """
 
 from __future__ import annotations
 
+import argparse
 import re
 import subprocess
 import sys
@@ -93,11 +102,11 @@ def all_files() -> list[Path]:
     return [REPO_ROOT / line for line in out.splitlines() if line]
 
 
-def load_terms() -> list[str]:
-    if not TERMS_FILE.exists():
+def load_terms(terms_file: Path = TERMS_FILE) -> list[str]:
+    if not terms_file.exists():
         return []
     terms = []
-    for line in TERMS_FILE.read_text(encoding="utf-8").splitlines():
+    for line in terms_file.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if line and not line.startswith("#"):
             terms.append(line)
@@ -110,23 +119,71 @@ def scannable(path: Path) -> bool:
     return not any(part in SKIP_DIRS for part in path.parts)
 
 
-def main() -> int:
-    paths = all_files() if "--all" in sys.argv else staged_files()
-    terms = load_terms()
+def parse_args(argv: list[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="check-sensitive.py",
+        description="Kontrola citliv\u00fdch \u00fadaj\u016f: bez argumentu staged "
+        "soubory, s --all cel\u00fd strom, se soubory pr\u00e1v\u011b zadan\u00e9 soubory.",
+    )
+    parser.add_argument(
+        "--all", action="store_true",
+        help="cel\u00fd pracovn\u00ed strom (soubory v gitu)",
+    )
+    parser.add_argument(
+        "paths", nargs="*", metavar="soubor",
+        help="soubory ke kontrole (i mimo repozit\u00e1\u0159, bez ohledu na p\u0159\u00edponu)",
+    )
+    args = parser.parse_args(argv)
+    if args.all and args.paths:
+        parser.error("--all nejde kombinovat se zadan\u00fdmi soubory")
+    return args
+
+
+def read_given(raw: str) -> tuple[str | None, str | None]:
+    """Text výslovně zadaného souboru, nebo důvod, proč ho nejde přečíst."""
+    path = Path(raw)
+    if not path.exists():
+        return None, "soubor neexistuje"
+    if not path.is_file():
+        return None, "nen\u00ed soubor"
+    try:
+        return path.read_text(encoding="utf-8"), None
+    except UnicodeDecodeError:
+        return None, "nen\u00ed text v UTF-8"
+    except OSError as e:
+        return None, f"nejde p\u0159e\u010d\u00edst ({e.strerror or e})"
+
+
+def main(argv: list[str] | None = None, terms_file: Path = TERMS_FILE) -> int:
+    args = parse_args(argv)
+    terms = load_terms(terms_file)
     term_res = [
         (t, re.compile(r"\b" + re.escape(t) + r"\b", re.IGNORECASE))
         for t in terms
     ]
 
+    # (cesta pro výpis, text)
+    sources: list[tuple[str, str]] = []
+    errors: list[str] = []
+    if args.paths:
+        for raw in args.paths:
+            text, error = read_given(raw)
+            if text is None:
+                errors.append(f"{raw}: {error}")
+            else:
+                sources.append((raw, text))
+    else:
+        for path in (all_files() if args.all else staged_files()):
+            if not scannable(path):
+                continue
+            try:
+                text = path.read_text(encoding="utf-8")
+            except (UnicodeDecodeError, OSError):
+                continue
+            sources.append((str(path.relative_to(REPO_ROOT)), text))
+
     findings: list[str] = []
-    for path in paths:
-        if not scannable(path):
-            continue
-        try:
-            text = path.read_text(encoding="utf-8")
-        except (UnicodeDecodeError, OSError):
-            continue
-        rel = path.relative_to(REPO_ROOT)
+    for rel, text in sources:
         for lineno, line in enumerate(text.splitlines(), 1):
             for match in DS_ID_RE.finditer(line):
                 if not is_synthetic(match.group(0)):
@@ -140,6 +197,13 @@ def main() -> int:
                         f"{rel}:{lineno}: citliv\u00fd termín \u2192 {term}"
                     )
 
+    if errors:
+        print("Zadan\u00e9 soubory nejde zkontrolovat:\n", file=sys.stderr)
+        for e in errors:
+            print(f"  {e}", file=sys.stderr)
+        if findings:
+            print("", file=sys.stderr)
+
     if findings:
         print("Nalezeny citliv\u00e9 \u00fadaje:\n", file=sys.stderr)
         for f in findings:
@@ -151,6 +215,10 @@ def main() -> int:
             "ve scripts/check-sensitive.py.",
             file=sys.stderr,
         )
+
+    if errors:
+        return 2
+    if findings:
         return 1
 
     if not terms:

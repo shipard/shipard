@@ -38,6 +38,9 @@ trait DefaultsFixtures
      * @param array<int, array<string, mixed>> $items id položky → řádek `economy_items`
      * @param array<string, mixed>|null $cashDesk řádek pokladny (z `cash_desk` i z řady)
      * @param array<int, ?string> $units id jednotky → systémový kód
+     * @param array<string, mixed>|null $series řádek číselné řady (režim a výchozí druh dokladu)
+     * @param array<int, array<string, mixed>> $docs id dokladu → řádek `docs_core_heads`
+     * @param array<int, array<string, mixed>> $kinds id druhu dokladu → řádek `docs_core_kinds`
      */
     protected function db(
         array $settings = [],
@@ -46,6 +49,9 @@ trait DefaultsFixtures
         array $items = [],
         ?array $cashDesk = null,
         array $units = [],
+        ?array $series = null,
+        array $docs = [],
+        array $kinds = [],
     ): DataSourceConnection {
         $this->queries = [];
         $db = $this->createMock(DataSourceConnection::class);
@@ -55,10 +61,17 @@ trait DefaultsFixtures
                 : null,
         );
         $db->method('fetchRow')->willReturnCallback(
-            function (string $sql, mixed ...$params) use ($registration, $bankAccount, $items, $cashDesk, $units): ?array {
+            function (string $sql, mixed ...$params) use ($registration, $bankAccount, $items, $cashDesk, $units, $series, $docs, $kinds): ?array {
                 $this->queries[] = ['sql' => $sql, 'params' => $params];
                 return match (true) {
                     str_contains($sql, 'economy_codebooks_cash_desks')        => $cashDesk,
+                    str_contains($sql, '`docs_core_number_series`')           => $series !== null
+                        ? ['id' => (int) ($params[0] ?? 0)] + $series
+                        : null,
+                    str_contains($sql, '`docs_core_heads`')                   => $docs[(int) ($params[0] ?? 0)] ?? null,
+                    str_contains($sql, '`docs_core_kinds`')                   => isset($kinds[(int) ($params[0] ?? 0)])
+                        ? ['id' => (int) $params[0]] + $kinds[(int) $params[0]]
+                        : null,
                     str_contains($sql, 'economy_codebooks_vat_registrations') => $registration,
                     str_contains($sql, 'economy_codebooks_bank_accounts')     => $bankAccount !== null ? ['id' => $bankAccount] : null,
                     str_contains($sql, 'economy_items')                       => $items[(int) ($params[0] ?? 0)] ?? null,

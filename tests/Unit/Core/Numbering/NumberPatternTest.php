@@ -104,6 +104,24 @@ final class NumberPatternTest extends TestCase
         $this->assertSame([], NumberPattern::validate('%y%4', ''));
     }
 
+    public function testCodeRequirementCanBeSwitchedOff(): void
+    {
+        $this->assertSame([], NumberPattern::validate('%D%y%C%4', '', ['D'], codeRequired: false));
+        $this->assertSame([], NumberPattern::validate('%D%y%C%4', null, ['D'], codeRequired: false));
+
+        // Ostatní pravidla platí dál.
+        $errors = NumberPattern::validate('%X%C%4', '', [], codeRequired: false);
+        $this->assertSame(['unknown_placeholder'], array_column($errors, 'code'));
+    }
+
+    public function testWithCodeSubstitutesSeriesCode(): void
+    {
+        $this->assertSame('%D%yA%4', NumberPattern::withCode('%D%y%C%4', 'A'));
+        $this->assertSame('%D%y%4', NumberPattern::withCode('%D%y%C%4', ''));
+        $this->assertSame('%D%y%4', NumberPattern::withCode('%D%y%C%4', null));
+        $this->assertSame('%D%y%4', NumberPattern::withCode('%D%y%4', 'A'));
+    }
+
     public function testUnknownPlaceholderReportsOnlyFirst(): void
     {
         $errors = NumberPattern::validate('%X%Z%4', 'A');

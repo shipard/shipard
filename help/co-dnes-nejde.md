@@ -1,7 +1,7 @@
 ---
 title: Co Shipard dnes neumí
 summary: Poctivý seznam chybějících funkcí a míst, kde ještě nemusí souhlasit čísla.
-keywords: [neumí, nejde, chybí, omezení, alfa, přehled firmy, stav firmy, přepočet měn, kurz, kurzovní lístek, kurz ČNB, hromadné odeslání faktur, automatické odesílání, odeslat upomínku, vlastní text e-mailu, doručenka, vzhled faktury, dobropis, opravný daňový doklad, ISDOC, přiznání k DPH, kontrolní hlášení, záloha, zálohová faktura přijatá, výzva k platbě, nefunguje, odpisy, majetek, odepisování, samovyměření, reverse charge, přenesení daňové povinnosti, dovoz zboží, celní doklad, identifikovaná osoba, neplátce DPH, pravidlo odesílatele, navrhne pravidlo, sklad, zásoby, příjemka, výdejka, zakázky, vyhodnocení zakázek, střediska, výsledovka po střediscích, účetní závěrka, uzávěrka roku, platební příkaz, napojení na banku, opakovaná fakturace, převod majetku, PDF na telefonu, náhled PDF, PDF se nezobrazí, jen první stránka, místa, strom míst, přetáhnout místo myší, umístění majetku, rezervace místností, obsazenost míst, volná místa, filtr volných míst, časová osa obsazenosti]
+keywords: [neumí, nejde, chybí, omezení, alfa, přehled firmy, stav firmy, přepočet měn, kurz, kurzovní lístek, kurz ČNB, hromadné odeslání faktur, automatické odesílání, odeslat upomínku, vlastní text e-mailu, doručenka, vzhled faktury, dobropis, opravný daňový doklad, druh dokladu, účtování podle druhu dokladu, filtr podle druhu, ISDOC, přiznání k DPH, kontrolní hlášení, záloha, zálohová faktura přijatá, výzva k platbě, nefunguje, odpisy, majetek, odepisování, samovyměření, reverse charge, přenesení daňové povinnosti, dovoz zboží, celní doklad, identifikovaná osoba, neplátce DPH, pravidlo odesílatele, navrhne pravidlo, sklad, zásoby, příjemka, výdejka, zakázky, vyhodnocení zakázek, střediska, výsledovka po střediscích, účetní závěrka, uzávěrka roku, platební příkaz, napojení na banku, opakovaná fakturace, převod majetku, PDF na telefonu, náhled PDF, PDF se nezobrazí, jen první stránka, místa, strom míst, přetáhnout místo myší, umístění majetku, rezervace místností, obsazenost míst, volná místa, filtr volných míst, časová osa obsazenosti]
 related: [slovnicek.md, uctarna/datum-sazby-dph.md]
 ---
 
@@ -511,6 +511,34 @@ počáteční stavy ani kontrolu rozvahy nedělá — a jeden starý účet pos�
 vždy na jeden nový: rozdělit účet podle obsahu pohybu zatím nejde.
 
 ---
+
+## Druhy dokladů
+
+[Druhy dokladů](uctarna/druhy-dokladu.md) slouží k třídění a jako
+podmínka [pravidel účtování](uctarna/pravidla-uctovani.md). Co zatím
+chybí:
+
+- **Podle druhu nejde filtrovat** seznam dokladů ani přehledy.
+- **AI vytěžení druh nenavrhuje.** Doklad z došlé pošty dostane druh jen
+  z číselné řady; jiný vybereš ručně.
+- **Zakázka ani smlouva druh dokladu neurčují** — faktura z periodické
+  fakturace dostane druh podle své číselné řady.
+
+## Pravidla účtování
+
+[Pravidla účtování](uctarna/pravidla-uctovani.md) se zakládají jen
+v **Nastavení → Účetnictví → Pravidla účtování**. Zatím ne:
+
+- **Pravidlo z karty.** Na kartě položky, druhu položky ani druhu dokladu
+  sekce Účtování není.
+- **Hromadné přeúčtování po změně pravidla.** Změna platí pro doklady
+  zaúčtované potom; už zaúčtované přepočítáš **Přeúčtovat** u každého
+  dokladu zvlášť.
+- **Upozornění** na syntetiku bez výchozího pravidla nebo na pravidlo,
+  které míří na účet mimo saldokonto.
+- **Pravidla v datových sadách a v převodu dat** — při převodu z jiného
+  systému se pravidla nepřenášejí.
+- **Podmínka podle číselné řady, střediska nebo zakázky.**
 
 ## Kde ještě nemusí souhlasit čísla
 

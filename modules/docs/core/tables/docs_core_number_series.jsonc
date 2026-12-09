@@ -24,6 +24,12 @@
             "name:en": "Identity"
         },
         {
+            "id": "docKind",
+            "name": "Document kind",
+            "name:cs": "Druh dokladu",
+            "name:en": "Document kind"
+        },
+        {
             "id": "numbering",
             "name": "Numbering",
             "name:cs": "Číslování",
@@ -137,6 +143,37 @@
             "length": 250,
             "nullable": true,
             "group": "identity"
+        },
+
+        // --- docKind (#197 D7, U1, U2) ---
+
+        // Výchozí druh dokladů řady. Musí mít typ řady
+        // (NumberSeriesDocument); jak s ním formulář dokladu zachází, říká
+        // `doc_kind_mode`.
+        {
+            "id": "doc_kind",
+            "name": "Default document kind",
+            "name:cs": "Výchozí druh dokladu",
+            "name:en": "Default document kind",
+            "type": "int",
+            "nullable": true,
+            "reference": "docs_core_kinds",
+            "group": "docKind"
+        },
+
+        // Režim druhu (#197 U2): bez druhu / pevný / na výběr. Pevný režim
+        // vyžaduje výchozí druh; v režimu bez druhu se výchozí druh nuluje.
+        {
+            "id": "doc_kind_mode",
+            "name": "Document kind mode",
+            "name:cs": "Režim druhu dokladu",
+            "name:en": "Document kind mode",
+            "type": "enumString",
+            "length": 10,
+            "cfgItem": "docs.core.docKindModes",
+            "default": "choose",
+            "nullable": false,
+            "group": "docKind"
         },
 
         // --- numbering ---

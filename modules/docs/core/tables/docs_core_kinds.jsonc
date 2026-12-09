@@ -1,0 +1,168 @@
+{
+    "tableId": 491,
+    "name": "Document kinds",
+    "name:cs": "Druhy dokladů",
+    "name:en": "Document kinds",
+
+    "displayPattern": "{name}",
+
+    // Přirozený klíč záznamu (#197 D7) — kód druhu; výměnný formát dokladu
+    // odkazuje druh jako `kind: "@kód"`, datové sady ho nesou v sekci setup.
+    "exchangeKey": "code",
+
+    "columnGroups": [
+        {
+            "id": "identity",
+            "name": "Identity",
+            "name:cs": "Identifikace",
+            "name:en": "Identity"
+        },
+        {
+            "id": "lineage",
+            "name": "Lineage",
+            "name:cs": "Původ záznamu",
+            "name:en": "Lineage"
+        }
+    ],
+
+    // Přechody stavů jdou přes dokument (#197 U8): tlačítko Smazat by jinak
+    // šlo přímým UPDATE a minulo kontrolu použitého druhu
+    // (`DocKindDocument::validate()` — vzor druhů míst).
+    "stateTransitionsRunDocumentHooks": true,
+
+    "docStates": {
+        "stateColumn": "docState",
+        "mainColumn": "docStateMain",
+        "cfgItem": "core.system.docStatesArchive"
+    },
+
+    "columns": [
+        {
+            "id": "id",
+            "name": "ID",
+            "type": "int",
+            "autoIncrement": true,
+            "primaryKey": true
+        },
+        {
+            "id": "name",
+            "name": "Name",
+            "name:cs": "Název",
+            "name:en": "Name",
+            "type": "varchar",
+            "length": 100,
+            "nullable": false,
+            "group": "identity"
+        },
+        {
+            // Kód druhu — přirozený klíč (#197 D7, U3). Nullable jen proto,
+            // že prázdný kód doplňuje až `DocKindDocument::beforeSave()`
+            // a unikátní index víc NULL snese; povinnost a tvar hlídá dokument.
+            "id": "code",
+            "name": "Code",
+            "name:cs": "Kód",
+            "name:en": "Code",
+            "type": "varchar",
+            "length": 40,
+            "nullable": true,
+            "group": "identity"
+        },
+        {
+            // Druh patří právě jednomu typu dokladu (U3); typ použitého
+            // druhu změnit nejde.
+            "id": "doc_type",
+            "name": "Document type",
+            "name:cs": "Typ dokladu",
+            "name:en": "Document type",
+            "type": "enumString",
+            "length": 20,
+            "cfgItem": "docs.core.docTypes",
+            "nullable": false,
+            "group": "identity"
+        },
+        {
+            "id": "notice",
+            "name": "Notice",
+            "name:cs": "Poznámka",
+            "name:en": "Notice",
+            "type": "varchar",
+            "length": 250,
+            "nullable": true,
+            "group": "identity"
+        },
+
+        // --- lineage (původ záznamu, #185 D70) ---
+
+        {
+            "id": "source_kind",
+            "name": "Source kind",
+            "name:cs": "Druh zdroje",
+            "name:en": "Source kind",
+            "type": "enumString",
+            "length": 40,
+            "cfgItem": "core.system.sourceKinds",
+            "nullable": true,
+            "system": true,
+            "group": "lineage"
+        },
+        {
+            "id": "source_ref",
+            "name": "Source reference",
+            "name:cs": "Identifikátor ve zdroji",
+            "name:en": "Source reference",
+            "type": "varchar",
+            "length": 60,
+            "nullable": true,
+            "system": true,
+            "group": "lineage"
+        },
+
+        {
+            "id": "docState",
+            "name": "Document state",
+            "name:cs": "Stav dokumentu",
+            "name:en": "Document state",
+            "type": "tinyint",
+            "default": 10,
+            "system": true
+        },
+        {
+            "id": "docStateMain",
+            "name": "Document state (sort)",
+            "name:cs": "Stav dokumentu (řazení)",
+            "name:en": "Document state (sort)",
+            "type": "tinyint",
+            "default": 1,
+            "system": true
+        }
+    ],
+
+    "indexes": [
+        {
+            "id": "unq_code",
+            "type": "unique",
+            "columns": [{"column": "code"}]
+        },
+        {
+            "id": "idx_doc_type",
+            "type": "index",
+            "columns": [{"column": "doc_type"}]
+        },
+        {
+            "id": "idx_source",
+            "type": "index",
+            "columns": [
+                {"column": "source_kind"},
+                {"column": "source_ref"}
+            ]
+        },
+        {
+            "id": "idx_doc_state",
+            "type": "index",
+            "columns": [
+                {"column": "docStateMain", "order": "ASC"},
+                {"column": "name", "order": "ASC"}
+            ]
+        }
+    ]
+}

@@ -69,11 +69,13 @@ abstract class IssuedInvoiceFormBase extends DocsHeadsFormBase
                 options: $this->resolveNumberSeriesOptions(
                     !empty($data['doc_type']) ? (string) $data['doc_type'] : null,
                 ),
+                triggers: 'reload',
                 required: true,
                 readOnly: !$isNew,
                 hidden: true,
             )
-            ->input('doc_number', readOnly: true, hidden: true)
+            ->input('doc_number', readOnly: true, hidden: true);
+        $this->addDocKindElement($tab, $data)
 
             ->lookup(
                 'partner',

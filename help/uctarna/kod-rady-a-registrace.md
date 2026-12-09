@@ -1,8 +1,8 @@
 ---
 title: Kód číselné řady a registrace DPH
 summary: Co je kód řady dokladů a kód registrace DPH, kde ho najdeš, kdy ho měnit a proč se neplete s kódem v čísle dokladu.
-keywords: [kód řady, kód číselné řady, kód registrace, kód registrace DPH, číselné řady dokladů, registrace DPH, kód v čísle dokladu, jedinečný kód, kód už má řada, kód už má registrace, duplicitní kód, změnit kód řady, přejmenovat řadu, invno, cash, datová sada, import]
-related: [faktury-vydane/odesilatel-faktur.md, prvni-nastaveni.md, zakazky/nastaveni-zakazek.md]
+keywords: [kód řady, kód číselné řady, kód registrace, kód registrace DPH, číselné řady dokladů, registrace DPH, kód v čísle dokladu, jedinečný kód, kód už má řada, kód už má registrace, duplicitní kód, změnit kód řady, přejmenovat řadu, invno, cash, datová sada, import, prázdný kód v čísle dokladu, čísla dokladů by se kryla, kolize čísel]
+related: [faktury-vydane/odesilatel-faktur.md, prvni-nastaveni.md, zakazky/nastaveni-zakazek.md, uctarna/druhy-dokladu.md]
 ---
 
 # Kód číselné řady a registrace DPH
@@ -56,6 +56,16 @@ kódu nepřijdou.
 se dosazuje do čísla dokladu a dvě řady ho smí mít stejný. **Kód řady** se
 do čísla dokladu nepropisuje a musí být v celém seznamu řad jedinečný.
 Změna kódu řady čísla dokladů nezmění.
+
+**Kód v čísle dokladu smí zůstat prázdný,** i když ho vzorec čísla
+obsahuje (`%C`) — číslo dokladu ho prostě vynechá. Tak jsou nastavené
+i řady, které Shipard založil sám.
+
+**„Čísla dokladů by se kryla s řadou …“** Dvě řady téhož typu dokladu by
+vydávaly stejná čísla. Doplň nebo změň **Kód v čísle dokladu (%C)**,
+případně vzorec čísla. Typicky to potkáš u druhé řady faktur: první má
+kód prázdný, druhé proto dej třeba `B`. Řady v archivu a v koši se
+neporovnávají.
 
 **„Kód už má řada …“** Kód musí být jedinečný a nezáleží na velikosti
 písmen — `FV` a `fv` je tentýž kód. Počítají se i řady a registrace

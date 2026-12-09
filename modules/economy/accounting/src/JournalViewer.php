@@ -6,6 +6,7 @@ namespace Shipard\Module\Economy\Accounting;
 
 use Shipard\Core\Accounting\JournalDimension;
 use Shipard\Core\Accounting\JournalDimensionSet;
+use Shipard\Core\Accounting\RuleDescription;
 use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Viewer\Detail\DetailHeader;
 use Shipard\Core\Viewer\TableViewer;
@@ -335,6 +336,16 @@ class JournalViewer extends TableViewer
             $this->text('operation', 'Operation'),
             $this->cfgItemName('docs.core.rowOperations', $record['operation'] ?? null),
         );
+        // Pravidlo účtování, které určilo účet řádku (#197 U15).
+        $ruleId = (int) ($record['account_rule'] ?? 0);
+        if ($ruleId > 0) {
+            $this->addItem(
+                $entryItems,
+                $this->columnLabel('account_rule', 'Accounting rule'),
+                RuleDescription::fromConfig($this->config, $this->language ?? 'en')
+                    ->describeIds([$ruleId], $this->db->getDibiConnection())[$ruleId] ?? '#' . $ruleId,
+            );
+        }
         $this->addItem($entryItems, $this->columnLabel('partner', 'Partner'), $record['partner_name'] ?? null);
         foreach ($this->dimensions() as $dimension) {
             $this->addItem($entryItems, $dimension->name, $this->dimensionLabel($dimension, $record));

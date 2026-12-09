@@ -19,6 +19,9 @@ class NumberSeriesDocument extends Document
     private const DOMAIN_PLACEHOLDERS = ['D'];
     private const ALLOWED_RESET_SCOPES = ['none', 'fiscal_year'];
 
+    /** Živé stavy řady: Koncept, V pořádku, V opravě — jen ty přidělují čísla. */
+    public const LIVE_STATES = [10, 40, 80];
+
     /**
      * Vazby řady na entitu (docTypes[].series_binding → FK sloupec řady).
      * Sdílená mapa s BoundNumberSeriesProvisioner — přidání vazby = jeden
@@ -57,6 +60,7 @@ class NumberSeriesDocument extends Document
 
         $this->validateBinding($effective, $result);
         $this->validateCode($data, $current, $result);
+        $this->validateDocKind($data, $effective, $result);
 
         if (empty($effective['name'])) {
             $result->addError('name', 'Název řady je povinný', 'required');
@@ -66,10 +70,13 @@ class NumberSeriesDocument extends Document
         }
         // Vzorec a kód v čísle dokladu validuje jádro číslování (#110 D17);
         // chyby s cílem „code“ patří ke kódu v čísle, ostatní ke vzorci.
+        // `%C` s prázdným kódem je u řad dokladů platné (#197 U7) — místo
+        // povinného kódu se hlídá kolize čísel.
         $patternErrors = NumberPattern::validate(
             (string) ($effective['doc_number_pattern'] ?? ''),
             (string) ($effective['doc_number_code'] ?? ''),
             self::DOMAIN_PLACEHOLDERS,
+            codeRequired: false,
         );
         foreach ($patternErrors as $error) {
             $result->addError(
@@ -77,6 +84,9 @@ class NumberSeriesDocument extends Document
                 $error['message'],
                 $error['code'],
             );
+        }
+        if ($patternErrors === []) {
+            $this->validateNumberCollision($effective, $result);
         }
 
         if (!empty($effective['reset_scope'])
@@ -164,6 +174,94 @@ class NumberSeriesDocument extends Document
         }
     }
 
+    /**
+     * Druh dokladů řady (#197 D7, U1, U5): režim jen z číselníku, pevný
+     * režim vyžaduje výchozí druh, druh musí existovat, nebýt smazaný
+     * (archivovaný projde) a mít typ řady. V režimu bez druhu se výchozí
+     * druh nuluje — skrytá hodnota by jinak přežila přepnutí režimu.
+     *
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $effective data sloučená s uloženým řádkem
+     */
+    private function validateDocKind(array &$data, array $effective, ValidationResult $result): void
+    {
+        $rawMode = trim((string) ($effective['doc_kind_mode'] ?? ''));
+        if ($rawMode !== '' && !in_array($rawMode, DocKinds::MODES, true)) {
+            $result->addError('doc_kind_mode', 'Neplatný režim druhu dokladu', 'invalid_value');
+            return;
+        }
+        $mode = DocKinds::mode($rawMode);
+        $kindId = (int) ($effective['doc_kind'] ?? 0);
+
+        if ($mode === DocKinds::MODE_NONE) {
+            if ($kindId > 0 || array_key_exists('doc_kind', $data)) {
+                $data['doc_kind'] = null;
+            }
+            return;
+        }
+        if ($kindId <= 0) {
+            if (array_key_exists('doc_kind', $data)) {
+                $data['doc_kind'] = null;
+            }
+            if ($mode === DocKinds::MODE_FIXED) {
+                $result->addError('doc_kind', 'Řada s pevným druhem musí mít výchozí druh dokladu', 'required');
+            }
+            return;
+        }
+
+        $kind = $this->loadDocKind($kindId);
+        if ($kind === false) {
+            return;
+        }
+        if ($kind === null) {
+            $result->addError('doc_kind', 'Druh dokladu neexistuje', 'not_found');
+        } elseif ($kind['docState'] === DocKinds::STATE_DELETED) {
+            $result->addError('doc_kind', 'Druh dokladu je smazaný', 'invalid_state');
+        } elseif ($kind['doc_type'] !== (string) ($effective['doc_type'] ?? '')) {
+            $result->addError(
+                'doc_kind',
+                "Druh „{$kind['name']}“ patří k jinému typu dokladu než řada",
+                'doc_kind_type_mismatch',
+            );
+        }
+    }
+
+    /**
+     * Kolize čísel (#197 U7): řada, která skončí v živém stavu, nesmí po
+     * dosazení kódu za `%C` dávat stejný vzorec jako jiná živá řada téhož
+     * typu dokladu — obě by přidělovaly stejná čísla. Řada ukládaná do
+     * archivu nebo koše se nekontroluje.
+     *
+     * @param array<string, mixed> $effective data sloučená s uloženým řádkem
+     */
+    private function validateNumberCollision(array $effective, ValidationResult $result): void
+    {
+        $docType = (string) ($effective['doc_type'] ?? '');
+        $state   = (int) ($effective['docState'] ?? 10);
+        if ($docType === '' || !in_array($state, self::LIVE_STATES, true)) {
+            return;
+        }
+        $own = NumberPattern::withCode(
+            (string) ($effective['doc_number_pattern'] ?? ''),
+            (string) ($effective['doc_number_code'] ?? ''),
+        );
+        foreach ($this->loadLiveSeriesOfType($docType, (int) ($effective['id'] ?? 0)) as $other) {
+            $theirs = NumberPattern::withCode(
+                (string) ($other['doc_number_pattern'] ?? ''),
+                (string) ($other['doc_number_code'] ?? ''),
+            );
+            if ($theirs === $own) {
+                $result->addError(
+                    'doc_number_code',
+                    'Čísla dokladů by se kryla s řadou „' . (string) ($other['name'] ?? '') . '“'
+                    . ' — doplň nebo změň kód v čísle dokladu, nebo vzorec',
+                    'number_collision',
+                );
+                return;
+            }
+        }
+    }
+
     /** Datum v ISO tvaru — DB vrací DateTime, formulář řetězec; prázdné = null. */
     private static function isoDate(mixed $value): ?string
     {
@@ -186,6 +284,41 @@ class NumberSeriesDocument extends Document
         }
         $row = $this->db->fetch('SELECT * FROM %n WHERE [id] = %i', NumberSeriesCodeGenerator::TABLE, $id);
         return $row !== null ? $row->toArray() : null;
+    }
+
+    /**
+     * Ostatní živé řady typu dokladu (bez řady `$exceptId`) pro kontrolu
+     * kolize čísel; bez DB žádné.
+     *
+     * @return list<array<string, mixed>> řádky s `name`, `doc_number_code`, `doc_number_pattern`
+     */
+    protected function loadLiveSeriesOfType(string $docType, int $exceptId): array
+    {
+        if ($this->db === null) {
+            return [];
+        }
+        $rows = $this->db->fetchAll(
+            'SELECT [id], [name], [doc_number_code], [doc_number_pattern] FROM %n'
+            . ' WHERE [doc_type] = %s AND [id] <> %i AND [docState] IN %in ORDER BY [id]',
+            NumberSeriesCodeGenerator::TABLE,
+            $docType,
+            $exceptId,
+            self::LIVE_STATES,
+        );
+        return array_map(static fn($row): array => $row instanceof \Dibi\Row ? $row->toArray() : (array) $row, $rows);
+    }
+
+    /**
+     * Druh dokladu podle id; null = neexistuje, false = nejde ověřit (bez DB).
+     *
+     * @return array{id: int, name: string, code: string, doc_type: string, docState: int}|null|false
+     */
+    protected function loadDocKind(int $id): array|null|false
+    {
+        if ($this->db === null) {
+            return false;
+        }
+        return DocKinds::find(new DataSourceConnection($this->db), $id);
     }
 
     /** Bez DB (unit test bez seamu) se kód negeneruje ani nehlídá unikátnost. */
