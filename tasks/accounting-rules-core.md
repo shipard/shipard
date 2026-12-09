@@ -1,6 +1,6 @@
 # Task: Pravidla účtování — tabulka, výběr pravidla v enginu, deník, Zaúčtování a Nastavení (#197 etapa 2a)
 
-**Stav:** částečně — #197 etapa 2a: kroky 1–3 (tabulka pravidel, deklarace podmínek, validace, věta; výběr pravidla v enginu a `account_rule` v deníku; Nastavení → Pravidla účtování, formulář, Zaúčtování a detail řádku deníku) hotové; krok 4 (dokumentace a nápověda) zbývá
+**Stav:** hotovo — #197 etapa 2a (2026-12-09): tabulka pravidel a deklarace podmínek, výběr pravidla v enginu a `account_rule` v deníku, Nastavení → Pravidla účtování, Zaúčtování a detail řádku deníku, dokumentace (`docs/accounting.md` § 5a) a nápověda; karty, upozornění a hromadné přeúčtování jsou etapa 2b
 
 **Issue:** #197 (D1–D6, D9, U9–U16; 2b = D8, U17, U18), #185 (převod pravidel je #197 D11 v etapě 3)
 
@@ -241,22 +241,22 @@ Commit: `docs(accounting): pravidla účtování (#197 etapa 2a)`
 
 ## Hotovo když
 
-- [ ] `ds-upgrade` založí tabulku pravidel a sloupec `account_rule`;
+- [x] `ds-upgrade` založí tabulku pravidel a sloupec `account_rule`;
       bez pravidel účtuje engine beze změny (stávající testy účtování
       prochází)
-- [ ] cfgItem `economy.accounting.ruleConditions` nese sedm podmínek jádra
+- [x] cfgItem `economy.accounting.ruleConditions` nese sedm podmínek jádra
       v pořadí U11; chybná deklarace shodí kompilaci
-- [ ] validace pravidla: syntetika, druh cílového účtu, hodnoty podmínek,
+- [x] validace pravidla: syntetika, druh cílového účtu, hodnoty podmínek,
       platnost, duplicita
-- [ ] engine: pravidlo druhu položky na 602, druhu dokladu na 311,
+- [x] engine: pravidlo druhu položky na 602, druhu dokladu na 311,
       osoby a výchozí pravidlo se uplatní; DPH, účetní položka, pokladna
       ne; nejkonkrétnější vyhrává; neplatný cíl = `rule_account_invalid`
-- [ ] deník nese `account_rule`, Zaúčtování a detail řádku deníku ukážou
+- [x] deník nese `account_rule`, Zaúčtování a detail řádku deníku ukážou
       větu pravidla, detail pravidla počty použití
-- [ ] Nastavení → Účetnictví → Pravidla účtování se spodními taby,
+- [x] Nastavení → Účetnictví → Pravidla účtování se spodními taby,
       formulář s podmínkami podle deklarací
-- [ ] testy podle kroků 1–3, úzké filtry, celá sada na konci
-- [ ] dokumentace a nápověda podle kroku 4, `Stav:` a index
+- [x] testy podle kroků 1–3, úzké filtry, celá sada na konci
+- [x] dokumentace a nápověda podle kroku 4, `Stav:` a index
 
 ## Ověření (zdroj dat `free`)
 

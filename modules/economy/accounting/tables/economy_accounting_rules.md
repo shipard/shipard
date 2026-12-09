@@ -97,4 +97,7 @@ záznamu).
 ## Související
 
 - `src/AccountingRuleDocument.php`; věta pravidla `src/Core/Accounting/RuleDescription.php` v jádře (čte ji i Zaúčtování v `docs.core`).
-- `docs/accounting.md` — výběr pravidla v enginu.
+- Výběr pravidla v enginu: `src/AccountingRuleSet.php` (načtení), `AccountingRuleMatcher.php` (čistý výběr), `AccountingRuleContext.php` (hodnoty zdrojů).
+- Nastavení → Účetnictví → Pravidla účtování: `src/AccountingRulesViewer.php`, `src/AccountingRuleForm.php`.
+- Deník nese pravidlo ve sloupci `economy_accounting_journal.account_rule`.
+- `docs/accounting.md` § 5a — pravidla účtování.

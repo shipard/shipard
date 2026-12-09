@@ -855,6 +855,10 @@ Pořadí:
    `["3249", "324"]` u zdaněných záloh — seed osnovy NNO analytiky 3149xx /
    3249xx nemá). Bez řádkového kontextu (`firstMaskForCategory`) dá řetěz
    první masku.
+2b. **Pravidlo účtování** (#197, § 5a) — jen u kroků `src: rows` a
+   `src: head` s kategorií: syntetika = první tři znaky první masky
+   vybraného záznamu `accounts`; najde-li se k ní platné pravidlo, účet
+   určí pravidlo a maska se nepoužije (ani při neplatném cíli pravidla).
 3. **Maska → účtový rozvrh** (`economy_accounting_accounts`):
 
 ```sql
@@ -967,6 +971,139 @@ podle `is_error`.
 
 ---
 
+## 5a. Pravidla účtování (#197 etapa 2a)
+
+Pravidla účtování dovolí uživateli zvolit **analytiku**, na kterou se
+účtuje, podle obsahu dokladu — bez zásahu do předpisu. Předpis dál určuje
+syntetiku (kategorie a maska, § 4–5); pravidlo říká „místo syntetiky 602
+→ analytika 602006, když druh položky = Ubytování“. Pravidla nahrazují
+účetní skupiny starého Shipardu (`e10doc.debs.groups`, § 10).
+Zadání: `tasks/accounting-rules-core.md` (D1–D9, U9–U16).
+
+### Tabulka `economy_accounting_rules`
+
+Jedna tabulka na zdroj dat (D1), popis
+`modules/economy/accounting/tables/economy_accounting_rules.md`:
+syntetika `synthetic` (účet úrovně 3, klíč) | sloupce podmínek (prázdný
+= libovolná hodnota) | cílová analytika `account` | platnost
+`valid_from` – `valid_to` | poznámka | původ záznamu (`source_kind` /
+`source_ref`, pro převod — etapa 3). Stavy `core.system.docStatesArchive`;
+**platí pravidla v Konceptu, V pořádku a V opravě** (10, 40, 80),
+archivovaná a smazaná ne (U9).
+
+Validace (`AccountingRuleDocument`): syntetika existuje v rozvrhu jako
+účet úrovně 3 (`synthetic_not_found`); cíl je analytika (úroveň 4) v živém
+stavu se stejným druhem účtu (`account_kind`) jako syntetika
+(`account_kind_mismatch`, D9); hodnoty podmínek existují (tabulka,
+cfgItem); `valid_from` ≤ `valid_to`; **jiné živé pravidlo téže syntetiky
+se stejnými hodnotami všech podmínek (i prázdných) a překrývající se
+platností** = `duplicate_rule` s větou toho pravidla (D4).
+
+### Podmínky a jejich deklarace
+
+Podmínky nejsou v kódu enginu — deklaruje je modul polem
+`accountingRuleConditions` v `module.jsonc` (U10, `docs/modules.md` kap. 5)
+a `ConfigCompiler` je skládá do cfgItem `economy.accounting.ruleConditions`
+seřazený podle priority sestupně. Jádro (`economy.accounting`) deklaruje
+sedm podmínek v pořadí přednosti (U11):
+
+| id | sloupec pravidla | zdroj hodnoty | priorita |
+|---|---|---|---|
+| `item` | `item` | `row.item` — položka řádku | 70 |
+| `itemKind` | `item_kind` | `item.item_kind` — druh položky řádku | 60 |
+| `operation` | `operation` | `row.operation` — pohyb řádku | 50 |
+| `docKind` | `doc_kind` | `head.doc_kind` — druh dokladu | 40 |
+| `partner` | `partner` | `line.partner` — osoba řádku deníku | 30 |
+| `docType` | `doc_type` | `head.doc_type` — typ dokladu | 20 |
+| `currency` | `currency` | `head.doc_currency` — měna dokladu | 10 |
+
+Zdroje: `row.<sloupec>` (řádek dokladu), `head.<sloupec>` (hlavička),
+`item.<sloupec>` (karta položky řádku; položky řádků načte engine jednou
+za běh), `line.partner` (osoba řádku deníku — U13). Řada podmínkou není
+(D3). Modul, který chce další podmínku, přidá sloupec do tabulky pravidel
+rozšířením (`extensions`) a deklaraci — engine, formulář, věta pravidla
+ani viewer se nemění.
+
+### Výběr pravidla
+
+Za běh enginu načte `AccountingRuleSet` jednou živá pravidla s aliasy
+cílového účtu a podle syntetiky je předává čistému
+`AccountingRuleMatcher` (bez databáze); hodnoty pro účtovaný řádek dává
+`AccountingRuleContext`.
+
+- **Syntetika** (U12) = první tři znaky **první** masky záznamu `accounts`,
+  který předpis pro řádek deníku vybral (`["3249", "324"]` → 324) — i když
+  se maska v rozvrhu nedohledá.
+- **Pravidlo odpovídá**, když platí k účetnímu datu dokladu
+  (`valid_from` / `valid_to`, D6) a každá jeho vyplněná podmínka se rovná
+  hodnotě zdroje. Podmínka se zdrojem `row.` / `item.` u řádku deníku
+  z hlavičky (`src: head`) **neodpovídá nikdy**.
+- **Osoba** (U13) = osoba řádku deníku: u kroku s `partnerSrc: balance`
+  osoba pro saldokonto (§ 4 Osoba pro saldokonto), u řádku s vlajkou
+  `rowPartner` partner řádku, jinak partner hlavičky. Identitu řádku proto
+  engine počítá před výběrem účtu.
+- **Vyhrává nejkonkrétnější** (D4 + U11): priority vyplněných podmínek se
+  seřadí sestupně a porovnají lexikograficky — vyšší priorita vyhrává,
+  při shodě rozhoduje další, delší seznam vyhrává při shodném začátku.
+  Pravidlo s druhem položky tak přebije pravidlo s pohybem a měnou.
+  Pravidlo **bez podmínek** je výchozí analytika syntetiky (D5) — nahrazuje
+  „první analytiku podle čísla“ z masky.
+- **Cíl** (U14): účet pravidla v `LINKABLE_STATES` (archivní se dohledá
+  kvůli přeúčtování starých dokladů) a platný k účetnímu datu. Jinak
+  **chybový řádek** s číslem účtu pravidla, `is_error = 1` a zprávou
+  `rule_account_invalid` („Účet … z pravidla „…“ k datu … neplatí“) —
+  **bez návratu k masce**.
+- Žádné pravidlo neodpovídá → maska jako dosud (§ 5).
+
+**Čeho se pravidla netýkají** (D2): kroky DPH (`src: vat`), kroky
+s `accountSrc` (účetní položka, přímý účet řádku, pokladna), bankovní
+engine a contributoři deníku. Ve zdroji dat bez pravidel účtuje engine
+beze změny.
+
+### Řádek deníku a změna pravidla
+
+Řádek deníku nese pravidlo, které určilo jeho účet, ve sloupci
+`account_rule` (§ 6); při sloučení řádků s různým pravidlem
+(`groupLines()`) zůstane prázdný. Změna pravidla se do deníku propíše až
+**přeúčtováním** dokladu (akce Přeúčtovat, `doc-reaccount`); hromadné
+přeúčtování po změně pravidla je etapa 2b (U17).
+
+### Věta pravidla — `Core\Accounting\RuleDescription`
+
+Jediné místo, které pravidlo popisuje slovy: „Místo 602 → 602006
+Ubytování, když druh položky = Ubytování a měna = EUR (platí od
+01.01.2026)“, pravidlo bez podmínek „Výchozí účet pro 602 → 602099 …“.
+Popisky hodnot podmínek bere z `displayPattern` tabulky podmínky nebo
+z cfgItemu (`labelField`, jinak `name`), jedním dotazem na tabulku pro
+celou stránku (`describeAll()`, `describeIds()` pro řádky deníku). Texty
+jsou v katalogu `economy.accounting.viewerDetailLabels`. Leží v jádře,
+protože ji čte i Zaúčtování v `docs.core`, které na `economy.accounting`
+nezávisí. Čtou ji viewer a formulář pravidel, Zaúčtování, detail řádku
+deníku a zpráva `rule_account_invalid`.
+
+### Nastavení → Účetnictví → Pravidla účtování
+
+- **Viewer** `economy.accounting.rules` (`AccountingRulesViewer`, U16):
+  řádek = věta pravidla a štítek stavu, poznámka; spodní taby podle třídy
+  syntetiky — Pohledávky a závazky (3xx), Náklady a výnosy (5xx, 6xx),
+  Ostatní; filtry syntetiky a cílového účtu (jen hodnoty, které pravidla
+  mají). Detail: titulek = věta, skupiny Pravidlo, Podmínky a Použití
+  (počet řádků deníku a dokladů s tímto pravidlem, U15).
+- **Formulář** `AccountingRuleForm`: věta pravidla nahoře (obnoví se po
+  každé změně pole), syntetika (výběr z účtů úrovně 3), cílová analytika
+  (`AccountsLookup`), pole podmínek **podle deklarací** — lookup
+  u podmínky s `lookup: true` (položka, osoba), jinak select nad tabulkou
+  (mimo koš) nebo cfgItemem —, platnost a poznámka. Nový záznam smí dostat
+  výchozí hodnoty z odkazu (`defaults[synthetic]=602&defaults[item_kind]=5`)
+  — využijí je karty položky a druhů v etapě 2b.
+
+Mimo tuto etapu (2b a dál): sekce Účtování na kartách položky, druhu
+položky a druhu dokladu, upozornění na chybějící výchozí pravidlo
+a na cíl mimo saldokonto (U18), hromadné přeúčtování (U17), datové sady,
+výměnný formát a převod pravidel (etapa 3).
+
+---
+
 ## 6. Účetní deník — `economy_accounting_journal`
 
 `modules/economy/accounting/tables/economy_accounting_journal.jsonc`,
@@ -1000,10 +1137,11 @@ podle `is_error`.
 | `cost_center` | int, FK `economy_codebooks_cost_centers`, nullable | dimenze deníku Středisko (#110 D20, § Dimenze deníku) |
 | `work_order` | int, FK `economy_work_orders_heads`, nullable | dimenze deníku Zakázka (#110 D20, § Dimenze deníku) |
 | `asset` | int, FK `economy_assets_assets`, nullable | dimenze deníku Majetek (#110 D20, § Dimenze deníku) |
+| `account_rule` | int, FK `economy_accounting_rules`, nullable | pravidlo účtování, které určilo účet (#197, § 5a); prázdné u kroků DPH, `accountSrc`, bankovního enginu, contributorů a sloučených řádků s různým pravidlem |
 
 Indexy: (`doc_head`), (`source_kind`), (`account_number`, `accounting_date`),
 (`fiscal_year`, `fiscal_month`), (`partner`), (`payment_reference`),
-(`cost_center`), (`asset`).
+(`cost_center`), (`asset`), (`account_rule`).
 
 Poznámky:
 
@@ -1377,6 +1515,8 @@ Zobrazí se, když `accounting_state != 0` nebo existují řádky deníku.
   dokladu (kód měny v labelu sloupce). Chybové řádky `_class: error`,
   součtový řádek `_class: total`, částky `align: right` (viz
   `docs/frontend.md` §7). Nulová strana zápisu se nechává prázdná.
+  Nese-li některý řádek pravidlo účtování (`account_rule`, § 5a), přibude
+  sloupec Pravidlo účtování s větou pravidla (`RuleDescription::describeIds()`).
   Prázdný deník při chybě (např. chybějící fiskální období) → štítek
   a hláška bez tabulky.
 
@@ -1408,7 +1548,8 @@ new/edit/delete (`getToolbarActions()` prázdné), bez docState tabů
   přes `parentFilter`), účet (prefix match), partner (contains na
   jméno), dimenze deníku (§6, contains na popisek), Jen chyby.
   **Fulltext**: text, doc_number, account_number.
-- **Detail**: properties (Zápis / Částky vč. obou měn / Doklad) + akce
+- **Detail**: properties (Zápis s větou pravidla účtování, když ho řádek
+  nese / Částky vč. obou měn / Doklad) + akce
   Otevřít doklad (`kind: open_viewer` → `docs.core.heads`, existující
   cross-viewer navigace).
 
@@ -1427,8 +1568,9 @@ Vědomě se teď neřeší (a předpis/schéma na to nic nepředpřipravuje):
   samostatný velký úkol, navržený od nuly a jinak než ve starém Shipardu.
   Ze starého enginu tím odpadá: `balanceRows`, `balancePayment`/
   `balanceRequest`, `paymentSymbols`, dohledávání účtu z deníku.
-- **Metody účtování** (`accMethod`, daňová evidence, `stockA`/`stockB`) a
-  **účetní skupiny** (`e10doc.debs.groups`).
+- **Metody účtování** (`accMethod`, daňová evidence, `stockA`/`stockB`).
+  **Účetní skupiny** (`e10doc.debs.groups`) nahrazují pravidla účtování
+  (§ 5a, #197).
 - **Sklad** — skladové pohyby, `invPriceAcc`, ocenění. Pohyby `sale.goods` /
   `purchase.goods` zatím účtují jen výnos/náklad bez vazby na sklad.
 - **Majetek** (property, odpisy), **accRing** (účetní okruhy), `accExts`,
@@ -1608,3 +1750,11 @@ Drobnosti zjištěné implementací:
     `level`, stav zůstává 1); jinou identitu než transakce bankovní
     engine odmítne. Sdílené `AccountingRules` + `JournalContributions`
     místo třetí kopie dohledání předpisu.
+23. Pravidla účtování (#197 etapa 2a, 2026-12-09,
+    `tasks/accounting-rules-core.md`): analytiku volí uživatel pravidlem
+    syntetika × podmínky → účet, ne předpis ani účetní skupiny; jedna
+    tabulka na zdroj dat, podmínky deklaruje modul
+    (`accountingRuleConditions`), vyhrává nejkonkrétnější podle priorit
+    podmínek, neplatný cíl je chyba bez návratu k masce, deník nese
+    `account_rule`. Jen kroky `src: rows` / `head` s kategorií — DPH,
+    `accountSrc`, banka a contributoři ne (§ 5a).

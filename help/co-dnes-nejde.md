@@ -492,16 +492,31 @@ vždy na jeden nový: rozdělit účet podle obsahu pohybu zatím nejde.
 
 ## Druhy dokladů
 
-[Druhy dokladů](uctarna/druhy-dokladu.md) zatím slouží jen k třídění:
+[Druhy dokladů](uctarna/druhy-dokladu.md) slouží k třídění a jako
+podmínka [pravidel účtování](uctarna/pravidla-uctovani.md). Co zatím
+chybí:
 
-- **Druh nemění zaúčtování.** Účet podle druhu dokladu (například zálohy
-  na jiný účet než běžné faktury) Shipard zatím neumí — doklad s druhem se
-  účtuje stejně jako bez něj.
 - **Podle druhu nejde filtrovat** seznam dokladů ani přehledy.
 - **AI vytěžení druh nenavrhuje.** Doklad z došlé pošty dostane druh jen
   z číselné řady; jiný vybereš ručně.
 - **Zakázka ani smlouva druh dokladu neurčují** — faktura z periodické
   fakturace dostane druh podle své číselné řady.
+
+## Pravidla účtování
+
+[Pravidla účtování](uctarna/pravidla-uctovani.md) se zakládají jen
+v **Nastavení → Účetnictví → Pravidla účtování**. Zatím ne:
+
+- **Pravidlo z karty.** Na kartě položky, druhu položky ani druhu dokladu
+  sekce Účtování není.
+- **Hromadné přeúčtování po změně pravidla.** Změna platí pro doklady
+  zaúčtované potom; už zaúčtované přepočítáš **Přeúčtovat** u každého
+  dokladu zvlášť.
+- **Upozornění** na syntetiku bez výchozího pravidla nebo na pravidlo,
+  které míří na účet mimo saldokonto.
+- **Pravidla v datových sadách a v převodu dat** — při převodu z jiného
+  systému se pravidla nepřenášejí.
+- **Podmínka podle číselné řady, střediska nebo zakázky.**
 
 ## Kde ještě nemusí souhlasit čísla
 

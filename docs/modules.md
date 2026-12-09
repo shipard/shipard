@@ -448,6 +448,7 @@ ID modulu přímo odpovídá cestě v souborovém systému:
 | `journalDimensions` | object[] | Ne | Ano (`name`) | Analytické dimenze deníku: `id`, `rowColumn`, `journalColumn`, `table`, `name` povinné, `headColumn`, `rowFlag`, `forms` volitelné (přirozený klíč pro výměnný formát říká `exchangeKey` v definici cílové tabulky, ne dimenze — #166 D8). Standardní dimenze jádra (#110 D20): sloupce leží v definicích `docs_core_heads`, `docs_core_rows` a `economy_accounting_journal`, deklaraci nese `economy.accounting`; `ConfigCompiler` je skládá do cfgItem `core.accounting.journalDimensions` (`docs/accounting.md` §6 Dimenze deníku) |
 | `sendPurposes` | object[] | Ne | Ano (`name`) | Účely odesílání: `id`, `name` povinné, `order` volitelné (default 1000). `ConfigCompiler` je skládá do cfgItem `base.persons.sendPurposes` (viz níže) |
 | `recordSenderProviders` | object[] | Ne | Ne | Odesílatel podle záznamu (#90 D39): `{table, class}`, třída implementuje `RecordSenderProvider`. Jeden poskytovatel na tabulku — druhá registrace téže tabulky je chyba. Čte `RecordSenderProviderLoader`, ptá se `SenderResolver` (`docs/mail/outbound.md`) |
+| `accountingRuleConditions` | object[] | Ne | Ano (`name`) | Podmínky pravidel účtování (#197 U10): `{id, ruleColumn, source, priority, table \| cfgItem, name}`, volitelně `lookup` (jen u `table`) a `labelField` (jen u `cfgItem`). `ConfigCompiler` je skládá do cfgItem `economy.accounting.ruleConditions` seřazený podle priority (viz níže, `docs/accounting.md` § 5a) |
 | `periodicInvoicingSources` | object[] | Ne | Ne | Zdroje periodické fakturace (#175 D3): `{id, class}`, třída implementuje `PeriodicInvoicingSource`. `ConfigCompiler` je skládá do cfgItem `economy.periodicInvoicing.sources`; instance staví `InvoicingSources::fromConfig` (viz níže) |
 | `periodicInvoicingContributors` | object[] | Ne | Ano (`name`) | Přispěvatelé obsahu faktury periodické fakturace, společní pro všechny zdroje (#110 D7, D10; #175 D5): `id`, `class`, `name` povinné. `ConfigCompiler` je skládá do cfgItem `economy.periodicInvoicing.contributors` (id → název, třída); instance staví `InvoiceContributorRegistry::fromConfig` (viz níže) |
 | `importConnectors` | object[] | Ne | Ne | Konektory cizích systémů pro převod dat (#185 U1): `{id, class}`, `id` = druh zdroje (`source.kind` balíku surové vrstvy), třída implementuje `ImportConnector` doplňku `imports.core`. `ConfigCompiler` je skládá do cfgItem `core.imports.connectors`; instance staví `ImportConnectors::fromConfig` (viz níže) |
@@ -1044,6 +1045,44 @@ typicky dědí z `AbstractDocumentLockProvider` (settery `db`/`config`/
 `economy.vat` → `VatPeriodLockProvider` (zamčená instance tvrzení),
 `economy.codebooks` → `FiscalMonthLockProvider` (zamčený fiskální měsíc).
 Detaily: `docs/document-system.md` sekce 16.
+
+### Pole `accountingRuleConditions`
+
+Podmínky pravidel účtování (#197 U10, `docs/accounting.md` § 5a): podle
+čeho smí pravidlo „místo syntetiky → analytika“ vybírat. Jádro
+(`economy.accounting`) deklaruje sedm podmínek (položka, druh položky,
+pohyb, druh dokladu, osoba, typ dokladu, měna); modul, který chce další,
+přidá rozšířením (`extensions`) sloupec do tabulky
+`economy_accounting_rules` a deklaraci:
+
+```jsonc
+"accountingRuleConditions": [
+    {"id": "itemKind", "ruleColumn": "item_kind", "source": "item.item_kind", "priority": 60,
+     "table": "economy_items_kinds", "name": "Item kind", "name:cs": "Druh položky", "name:en": "Item kind"},
+    {"id": "currency", "ruleColumn": "currency", "source": "head.doc_currency", "priority": 10,
+     "cfgItem": "world.base.currencies", "labelField": "alpha3", "name": "Currency", "name:cs": "Měna"}
+]
+```
+
+- `id` identifikátor (`[a-z][a-zA-Z0-9]*`), `ruleColumn` sloupec tabulky
+  pravidel, `priority` kladné celé číslo — vyšší vyhrává při výběru
+  nejkonkrétnějšího pravidla.
+- `source` odkud engine bere hodnotu pro účtovaný řádek deníku:
+  `row.<sloupec>` (řádek dokladu), `head.<sloupec>` (hlavička),
+  `item.<sloupec>` (karta položky řádku), `line.partner` (osoba řádku
+  deníku). Jiný tvar je chyba načtení; nový druh zdroje je změna enginu.
+- Právě jedno z `table` / `cfgItem` — odkud formulář nabízí hodnoty a věta
+  pravidla bere popisek (`displayPattern` tabulky, u cfgItemu
+  `labelField`, jinak `name`). `lookup: true` (jen u `table` s registrovaným
+  lookupem) = pole formuláře je lookup, jinak select.
+
+`ConfigCompiler` registrace aktivních modulů složí do cfgItem
+`economy.accounting.ruleConditions` (klíč = id, hodnota s `module`)
+seřazený podle priority sestupně. Chyba kompilace: stejné id ve dvou
+modulech, stejná priorita, `ruleColumn`, který tabulka pravidel nemá
+(ani z rozšíření), tabulka podmínky, kterou zdroj dat nezná, a cfgItem téhož
+id v `config[]`. Engine, formulář, viewer ani věta pravidla podmínky
+nejmenují — čtou cfgItem.
 
 ### Pole `periodicInvoicingSources`
 

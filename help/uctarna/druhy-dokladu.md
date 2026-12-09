@@ -2,7 +2,7 @@
 title: Druhy dokladů
 summary: Jak si doklady jednoho typu roztřídit na druhy, jak druh založit a jak nastavit číselnou řadu, aby ho doklady dostávaly samy.
 keywords: [druh dokladu, druhy dokladů, třídění dokladů, zálohy na energie, členské příspěvky, výchozí druh, pevný druh, bez druhu, uživatel vybírá, režim druhu dokladu, číselná řada, pole Druh, druh na faktuře, kód druhu, druh opravného dokladu, archivovat druh, smazat druh, druh nejde smazat]
-related: [uctarna/kod-rady-a-registrace.md, co-dnes-nejde.md, slovnicek.md]
+related: [uctarna/kod-rady-a-registrace.md, uctarna/pravidla-uctovani.md, co-dnes-nejde.md, slovnicek.md]
 ---
 
 # Druhy dokladů
@@ -86,10 +86,12 @@ a řady v koši se nepočítají.
 **Změna nastavení řady se starých dokladů netýká.** Režim a výchozí druh
 platí jen pro doklady, které teprve vzniknou.
 
-**Druh zatím nemění zaúčtování.** Doklad s druhem se účtuje stejně jako
-bez něj — viz [Co Shipard dnes neumí](../co-dnes-nejde.md).
+**Druh sám zaúčtování nemění.** Doklad s druhem se účtuje stejně jako bez
+něj, dokud pro druh nezaložíš **pravidlo účtování** — třeba zálohy na
+energie na 315 místo 311. Viz [Pravidla účtování](pravidla-uctovani.md).
 
 ## Souvisí
 
 - [Kód číselné řady a registrace DPH](kod-rady-a-registrace.md)
+- [Pravidla účtování](pravidla-uctovani.md)
 - [Co Shipard dnes neumí](../co-dnes-nejde.md)
