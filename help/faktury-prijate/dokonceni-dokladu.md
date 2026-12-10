@@ -1,7 +1,7 @@
 ---
 title: Dokončení dokladu
 summary: Co se děje po Vystavit koncept — od Konceptu k V pořádku a co se tím spustí.
-keywords: [dokončení, dokončit doklad, potvrdit doklad, koncept, v pořádku, vrátit do konceptu, uložit jako koncept, vystavit koncept, číslo faktury, číselná řada, zaúčtování, saldokonto, uzamčení dokladu]
+keywords: [dokončení, dokončit doklad, potvrdit doklad, koncept, v pořádku, vrátit do konceptu, uložit jako koncept, vystavit koncept, číslo faktury, číselná řada, zaúčtování, saldokonto, uzamčení dokladu, originál faktury, pdf faktury u dokladu, náhled přílohy, pdf vedle dokladu, skrýt náhled, zobrazit náhled, přílohy v detailu]
 related: [posta/kontrola-vytezeni.md, faktury-prijate/oprava-dokladu.md, uctarna/datum-sazby-dph.md, slovnicek.md]
 ---
 
@@ -137,6 +137,19 @@ z kódu a data sazby; když dodavatel danil jinou sazbou, oprav **DPPD**. Oprav 
 zápis se sám aktualizuje jen při změně stavu dokladu, ne při úpravě řádku
 nebo rekapitulace. Po opravě dej **Přeúčtovat** — stejně jako u chyby
 účtování.
+
+**Originál faktury máš u dokladu pořád po ruce.** V detailu faktury jsou
+přílohy zprávy, ze které doklad vznikl — na konci záložky **Přehled**, pod
+kódem zprávy; přepínač **Miniatury** / **Velké náhledy** mění jejich
+velikost. Na velkém monitoru, kde je detail dost široký, se PDF ukáže
+rovnou **vedle údajů** a zůstává vidět i na ostatních záložkách (třeba
+**Zaúčtování**); víc souborů má záložky s názvem, ostatní soubory (ISDOC)
+jsou pod náhledem. Když ti náhled překáží, dej **Skrýt náhled** — volba
+platí pro všechny doklady v tomhle prohlížeči — a zpět ho vrátíš tlačítkem
+**Zobrazit náhled** u nadpisu příloh. Na notebooku a v užším okně se náhled
+vedle údajů neukáže a přílohy zůstávají na konci **Přehledu**. Stejně se
+chová detail zprávy v **Došlé poště**. V editačním formuláři náhled vedle
+polí není — viz [Co Shipard dnes neumí](../co-dnes-nejde.md).
 
 ## Souvisí
 

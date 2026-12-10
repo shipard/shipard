@@ -708,6 +708,12 @@ o ISDOC dodavatele požádat.
   tabu **PDF** při kontrole dokladu z pošty, velkých náhledů příloh
   a náhledu tisku. Soubor si stáhni tlačítkem **Stáhnout** a otevři
   v telefonu, nebo kontrolu udělej na počítači.
+- **Při úpravě dokladu nemáš PDF vedle formuláře.** Náhled přílohy vedle
+  údajů se na velkém monitoru ukáže jen v detailu záznamu (viz
+  [Dokončení dokladu](faktury-prijate/dokonceni-dokladu.md)); v editačním
+  formuláři jsou na záložce **Přílohy** jen soubory přiložené přímo
+  k dokladu. Na notebooku a v užším okně se náhled vedle údajů neukáže
+  ani v detailu.
 - **Anglické rozhraní není úplné.** Čeština je hlavní jazyk; v angličtině
   můžeš narazit na nepřeložené popisky.
 - **Narazíš na nedodělané obrazovky.** Nic tím nerozbiješ tak, abychom to

@@ -700,7 +700,14 @@ na jednom místě, ostatní na něj odkazují):
   sdílí hlavička i Přehled jednou privátní metodou (`LedgerViewer::titleOf`).
   Hlídá `ViewerDetailContractTest::testOverviewDoesNotRepeatHeader` nad
   pěti nejnovějšími záznamy každého vieweru; výjimky
-  `OVERVIEW_REPEAT_ALLOWED` jen pro jiný údaj se stejnou hodnotou. Viz
+  `OVERVIEW_REPEAT_ALLOWED` jen pro jiný údaj se stejnou hodnotou.
+  **Široký detail** (#202 D162–D170): detail široký aspoň `70rem`
+  (`DETAIL_SPLIT_MIN`, měří `ViewerDetail.svelte`) s přílohou, kterou jde
+  zobrazit, kreslí náhled přílohy vedle údajů (`ui/AttachmentPreview.svelte`,
+  sdílená s review) a sekci Přílohy ani blok `attachment-grid` prvního tabu
+  pak nekreslí — nadpis příloh v obsahu proto nese blok sám v `title`, ne
+  samostatný `heading`; kontrakt detailu se nemění, rozhodují čisté funkce
+  `viewer/detailPreview.js`. Viz
   `docs/frontend.md` → Formát detail panelu, `docs/design-system.md` §12.
 
 ### Frontend — Navigace (sidebar)

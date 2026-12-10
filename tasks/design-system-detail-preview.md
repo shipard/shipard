@@ -1,6 +1,6 @@
 # Design system — široký detail s náhledem přílohy vedle údajů
 
-**Stav:** naplánováno — design schválen 2026-12-10 (#202 D162–D164, D167, D168, D170), neimplementováno
+**Stav:** částečně — kód, testy a dokumentace hotové 2026-12-10 (5 commitů, #202 D162–D164, D167, D168, D170); proklikáno Playwrightem v Chromiu na zdroji dat `free` (okno 1920 / 1700 / 1440 px, telefon, písmo 20 px, modal, review); zbývá ruční ověření na dev serveru: Firefox, skutečné vykreslení PDF, Odeslaná pošta, tmavý vzhled
 
 ## Kontext / Cíl
 
@@ -297,14 +297,14 @@ poštou a doklady; sidebar shell):
 
 ## Hotovo když
 
-- [ ] `detailPreview.js`, `isWideDetail`, unit testy
-- [ ] `AttachmentPreview` sdílený s review, `PdfViewerPanel` pryč, review beze změny vzhledu
-- [ ] rozdělený detail: hlavička přes celou šířku, náhled na všech tabech, pořadí D170, dlaždice ostatních souborů, odkaz na zprávu
-- [ ] sekce Přílohy a bloky `attachment-grid` se v rozděleném režimu nekreslí; bez rozdělení detail jako dnes
-- [ ] Skrýt / Zobrazit náhled s pamětí volby
-- [ ] Došlá a Odeslaná pošta: nadpis v bloku, rozdělení funguje
-- [ ] `DETAIL_SPLIT_MIN` v kontrole, dokumentace (§8, §12, §14, `frontend.md`, nápověda)
-- [ ] `**Stav:**` aktualizovaný, `tasks-index.py`
+- [x] `detailPreview.js`, `isWideDetail`, unit testy
+- [x] `AttachmentPreview` sdílený s review, `PdfViewerPanel` pryč, review beze změny vzhledu
+- [x] rozdělený detail: hlavička přes celou šířku, náhled na všech tabech, pořadí D170, dlaždice ostatních souborů, odkaz na zprávu
+- [x] sekce Přílohy a bloky `attachment-grid` se v rozděleném režimu nekreslí; bez rozdělení detail jako dnes
+- [x] Skrýt / Zobrazit náhled s pamětí volby
+- [x] Došlá a Odeslaná pošta: nadpis v bloku, rozdělení funguje
+- [x] `DETAIL_SPLIT_MIN` v kontrole, dokumentace (§8, §12, §14, `frontend.md`, nápověda)
+- [x] `**Stav:**` aktualizovaný, `tasks-index.py`
 
 ## Pasti
 

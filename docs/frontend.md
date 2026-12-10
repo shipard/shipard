@@ -611,6 +611,17 @@ akce detailu v hlavičce draweru. `effectiveLayout` se nemění (žádný
 refetch) a mobilní přepínání seznam / detail zůstává. Hodnotu konstanty
 hlídá tentýž skript.
 
+**Široký detail s náhledem přílohy** (#202 D162): třetí konstanta
+`DETAIL_SPLIT_MIN = '70rem'` — nejmenší šířka detailu záznamu, při které
+se vedle údajů kreslí náhled přílohy. `ViewerDetail.svelte` měří svůj
+kořen `.shpd-detail` stejným vzorem (`ResizeObserver`, první měření
+synchronně) a `isWideDetail()` z `utils/viewerSplit.js` šířku porovná
+s prahem; šířka rovná prahu je široká. Měří každý hostitel detailu (panel
+vedle seznamu, drawer, `ViewerDetailModal`) sám za sebe — drawer i telefon
+jsou pod prahem. Co se v rozděleném detailu kreslí, je v
+[`design-system.md`](design-system.md) §12 *Široký detail s náhledem
+přílohy*; hodnotu konstanty hlídá tentýž skript.
+
 ### Mode systém — App / Settings / Account
 
 Aplikace má tři navigační módy: `'app'` (běžná práce), `'settings'`
@@ -1455,7 +1466,7 @@ Typy obsahu:
 | `tree` | strom jen pro čtení `{columns, rows, expandDepth}` (#194 D6) — tvar stromu vieweru (`docs/viewer-tree.md` § 5.5): `columns[]` `{id, label, tree?, width?, align?}` se stromovým sloupcem na prvním místě (`width` = px jako u sloupců vieweru, nebo zápis v rem `"8rem"`), `rows[]` v pořadí průchodu do hloubky `{id, parent, depth, childCount, cells}`, buňka je text nebo spany `{text, class?}` / `{text, badge}`. Blok skládá jen `Core\Viewer\Detail\TreeContent::block()` nad `TreeRowsBuilder` (celý strom, chybějící rodič = kořen); nad 5 000 řádků vrací místo stromu blok `notice` — strom se neořezává. Kreslí ho `content/ContentTree.svelte` nad `ViewerTree.svelte` s `readOnly` (bez výběru a akcí řádku); rozbalení drží komponenta lokálně, výchozí = uzly s dětmi a `depth < expandDepth`, nad stromem Rozbalit vše / Sbalit vše |
 | `untrusted-html` | **jediné HTML v kontraktu** (#137 D30: typ `html` zanikl — backend HTML se vzhledem neposílá; seznam typů `Core\Viewer\Detail\DetailContent::TYPES` hlídají unit `DetailContractTest` a integrační `ViewerDetailContractTest`). HTML z nedůvěryhodného zdroje (tělo e-mailu); renderuje se v sandboxovaném `<iframe srcdoc>` bez `allow-scripts` (`SandboxedHtml.svelte`): izolace skriptů i CSS oběma směry, odkazy do nového tabu (`<base target="_blank">`, whitelist protokolů — `javascript:` apod. se zahazuje), odstranění `meta refresh`, auto-height dle obsahu. **Nikdy nerozšiřovat sandbox o `allow-scripts`** — s `allow-same-origin` by skript z e-mailu četl Bearer token z localStorage |
 | `heading` | mezititulek sekce (`text`) |
-| `attachment-grid` | plochý grid příloh (`attachments`: `id`, `name`, `mime_type`, `file_size` v bajtech); přepínání miniatury/velké náhledy přes sdílený store `attachmentView.svelte.js` |
+| `attachment-grid` | plochý grid příloh (`attachments`: `id`, `name`, `mime_type`, `file_size` v bajtech); volitelné `title` (text, ne HTML) = nadpis bloku, který si blok kreslí sám `SectionHeading` s přepínačem miniatury / velké náhledy v řádku nadpisu (bez `title` má přepínač vlastní lištu) — nadpis patří do bloku, ne do samostatného `heading` před ním: v širokém detailu s náhledem přílohy se blok z obsahu prvního tabu vyjímá celý (#202 U3); režim náhledů drží sdílený store `attachmentView.svelte.js` |
 | `composite` | seznam `blocks[]` — každý blok je libovolný z ostatních typů, renderuje se rekurzivně touž komponentou |
 | `attachments` | tab Přílohy záznamu (`{type: "attachments"}`, bez dalších polí) — frontend kreslí `detail.attachments.groups` sdílenou `DetailAttachments.svelte`; přidává ho builder u vieweru s `detailAttachments: "tab"`, jen má-li záznam přílohu |
 | `proposal`, `document` | doménové typy: dokumentový návrh zprávy (tab „Návrh" — jedna karta s typem, pásmem/verdiktem a akcemi Použít/Zamítnout/Zobrazit detail), textový detail dokladu (`DocumentDetail` — skládá sdílené části dokladu `PartyCard` / `PropertyGroups` / `DocRows` / `DocTotals` z `components/document/` přes adaptér `documentParts.js`, #139 D48; kontrakt obsahu beze změny, vzhled a složený řádek pod `36rem` v `docs/design-system.md` §12; hlavička dokladu je nad taby — titulek protistrana, číslo · text dokladu v podtitulku, štítek jen stav mimo V pořádku, typ nese ikona, #135 D13–D14, #136 D20; klíč `header` se v contentu neposílá, přílohy dokladu nese `detail.attachments`, ne content). Písmo detailu podle typografických rolí: `design-system.md` §11–§12. V `document` contentu je jméno partnera klikatelné (klíč `person_id` přidává backend jen na partnerské straně podle `trade_dir` — vlastní firma ho nedostane) a popis řádku s vazbou na Položku též (`item_id` se posílá jen když položka v DB existuje, včetně archivu a koše; tehdy má řádek i badge `item_state: {label, style}`). Klik volá `onAction` s generickou akcí `kind: open_form` — otevře `FormDialog` osoby (`base_persons_persons`) / položky (`economy_items`), po uložení se detail i seznam refreshnou. Opravný daňový doklad (#92 U10) nese volitelný klíč `correction` `{title, items: [{label, value, action?}]}` — `DocumentDetail` ho kreslí jako třetí skupinu `PropertyGroups` za Daty a Platbou, položka s `action` (původní doklad, `kind: open_detail`) je odkaz na read-only náhled; texty posílá server z `docs.core.viewerLabels`. Původní faktura s opravnými doklady má obsah `composite` [`document`, `heading`, `table` s odkazy `open_detail`] |
@@ -1507,6 +1518,15 @@ v deklaraci vieweru:
 - `content` — builder přílohy nenačítá, viewer si je kreslí ve svém obsahu
   (`attachment-grid` u Došlé a Odeslané pošty; Spisovna přešla na
   `overview`, #140 D27).
+
+**Široký detail** (#202): detail široký aspoň `70rem` s přílohou, kterou
+jde zobrazit (PDF, obrázek), kreslí přílohy ve sloupci náhledu vedle údajů
+místo sekce na konci Přehledu — u `overview` z `detail.attachments.groups`,
+u `content` z bloků `attachment-grid` prvního tabu; viewer s umístěním
+`tab` se nerozděluje. Kontrakt detailu se tím nemění, rozhoduje frontend
+(`components/viewer/detailPreview.js`); pravidla v
+[`design-system.md`](design-system.md) §12 *Široký detail s náhledem
+přílohy*.
 
 ### Akce detailu (`detail.actions`)
 
