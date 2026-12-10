@@ -1,6 +1,6 @@
 # Task: Třída dokumentu podle uloženého typu záznamu
 
-**Stav:** částečně — kód, testy a dokumentace hotové 2026-12-10 (3 commity, pořadí viz Poznámky); zbývá ruční ověření 1–5 a komentář do #200
+**Stav:** hotovo — kód, testy a dokumentace 2026-12-10 (3 commity, pořadí viz Poznámky); ručně ověřeno 2026-12-10 (viz Výsledek ručního ověření), zaúčtování majetku jen průchodem volajících a testy
 
 **Issue:** #200
 
@@ -188,6 +188,22 @@ srovnají při příštím uložení.
 5. Import / převod dokladů a zaúčtování majetku na zdroji dat `free`
    proběhne bez `document_type_mismatch`.
 
+## Výsledek ručního ověření (2026-12-10)
+
+1. Pokladní doklad bez partnera: V pořádku → Opravit → V pořádku prošel.
+2. Prodejka bez odběratele i účetní doklad bez partnera v hlavičce prošly,
+   bez změny i se změnou textu; částka účetního dokladu v Konceptu odpovídá
+   řádkům.
+3. Vydaná faktura i zálohová faktura vydaná ve stavu V opravě bez
+   bankovního účtu: chyba „Bankovní účet je povinný…“ už při uložení dat.
+4. Nový pokladní doklad uložený jako Koncept má splatnost = datum
+   vystavení.
+5. Nové doklady všech typů z formuláře (faktury vydané i přijaté, zálohové,
+   prodejka, účetní doklad) se uložily bez `document_type_mismatch`.
+   Import a převod pokryla integrační sada (viz Testy). Zaúčtování majetku
+   ručně neověřeno — `AssetPostingService` `doc_type` posílá (průchod
+   volajících výše).
+
 ## Poznámky k implementaci
 
 ### Pořadí commitů
@@ -252,7 +268,7 @@ přepíše číselná řada; obecná ochrana proti změně typu je mimo rozsah.
       (seznam v Poznámkách — žádný se nenašel).
 - [x] `vendor/bin/phpunit --filter 'TableGatewayTest|DocumentRegistryTest|FormController'`
       zelené, pak celá sada (unit 16 312 testů; integrační viz Poznámky).
-- [ ] Ruční ověření 1–5.
+- [x] Ruční ověření 1–5 (zaúčtování majetku jen průchodem kódu, viz Výsledek).
 - [x] Dokumentace (commit 3), `**Stav:**` tohoto tasku aktualizován,
       `python3 scripts/tasks-index.py`.
-- [ ] Komentář do #200.
+- [x] Komentář do #200.
