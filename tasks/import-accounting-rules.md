@@ -1,6 +1,6 @@
 # Task: Převod — oblast Druhy dokladů a pravidla účtování jako závislé záznamy druhů (#185 D156–D161, #197 etapa 3)
 
-**Stav:** hotovo — #185 D156–D161 (#197 D11, etapa 3), hotové 2026-12-09: závislá tabulka s moduly (U1), oblast Druhy dokladů a pravidla účtování jako závislé záznamy druhů (U2–U4, U6), odkaz do volitelné nepřevedené oblasti jako prázdná hodnota (U5), dokumentace (U7)
+**Stav:** částečně — implementace hotová 2026-12-09 (U1–U7); ověřeno 2026-12-10 kódem, cílenými testy a převodem v `kb33-r…` (kap. Výsledek ověření): od 2024 rozpad 602 po analytikách přesně, starší roky jen součty (známé omezení D11, varianta A); zbývá ověření na dalších zdrojích dat — #185 D156–D161 (#197 D11, etapa 3)
 
 **Issue:** #185 (D67, D79, D86, D91, D102–D104, D113–D115, D125, D142, D156–D161; komentář „Účetní skupiny a druhy dokladů — rozhodnutí D156–D161“), #197 (D1–D11, U9–U16 — pravidla účtování, druh dokladu)
 
@@ -272,3 +272,47 @@ přibude oblast `docKinds` → převést ji jde bez odemykání ostatních.
       dokument, je duplicita — oblast se pak nezapíše celá)
 - [x] dokumentace podle U7, stav tasku, `tasks/README.md` — navíc
       `docs/accounting.md`, `CLAUDE.md` a `Connector\PlanScope` v tabulce tříd README
+
+## Výsledek ověření (2026-12-10)
+
+**Kód a testy:** commity `0b88b222`…`26f8d6a3` prošlé read-only; cíleně
+`ConversionPlanTest`, `PlanScopeTest` (46 testů), integračně
+`DocKindsAreaTest` (10), `AreaChildrenTest`, `ValueReferencesTest`,
+`MapReferencesTest` (18) nad `vlm9` — vše prochází. Odchylky z kapitoly
+Hotovo když jsou v pořádku (vypuštěné závislé tabulky v
+`PlanArea::$hiddenChildren`, `ValueReferences::emptiesValue()` s výjimkou
+sloupce stromu do vlastní mapy).
+
+**Převod v `kb33-r…`** (člověk obnovil mapy a převedl, období od 2020;
+kontrola čtením, agregovaně):
+
+- pravidla s původem převodu: 14 dvojic na 602 (13 použitých v deníku),
+  1 dvojice zásob na 504 (nepoužitá), 2 druhy přijatých faktur na 321
+  (cíle 321… a 325…);
+- 13 druhů dokladů — 11 interních s kódem z činnosti, 2 přijaté faktury;
+  řady přijatých faktur s pevným druhem, interní s výběrem;
+- doklady s druhem: většina přijatých faktur a zhruba dvě třetiny
+  interních dokladů; každá přijatá faktura s řádkem saldokonta 321 / 325
+  jde přes pravidlo druhu;
+- **deník po účtech proti starému deníku** (převedené doklady): od 2024
+  se každá analytika 602 shoduje — rozpad tržeb podle skupin je přenesený.
+  V letech 2020–2023 sedí součet 602 v každém roce, rozpad na analytiky
+  ne: dnešní nastavení skupin neodpovídá tehdejšímu — archivovaná skupina
+  má dnes jinou analytiku, než na jakou se tehdy účtovalo (bez důkazu
+  v deníku pravidlo nevzniklo a řádky jdou na první analytiku), a část
+  analytik byla přečíslovaná. Sloučení v mapě účtů (D11) to nevyřeší,
+  protože původní analytiky dnes používají jiné skupiny.
+  **Rozhodnutí 2026-12-10 (#185): varianta A** — v historických
+  (zamčených) letech se přijímá shoda součtů po syntetikách, přesný
+  rozpad drží materializace starých výkazů; kde na rozpadu záleží,
+  převádět od roku, odkdy platí dnešní skupiny. Pravidla s platností
+  odvozenou z deníku ani explicitní účet řádku se zatím nedělají.
+- mimo tento task: několik vydaných faktur 2023–2025 s prodejem majetku
+  a ostatními výnosy jde na 604 místo 641 / 648 (převod pohybu řádku);
+  zápočty na interních dokladech jdou maskou 321 (#197 D10, úhrady mimo
+  banku); selhané a nevyřešené doklady mají jiné důvody (duplicitní
+  pořadí v řadě, položky a osoby „nepřevádět“).
+
+**Zbývá:** ověření na dalších zdrojích dat (`54dw-o…` po Začít znovu —
+faktury se službou dvojice na 602102; další snímky), pak kontrola deníku
+přes převodní můstek (etapa 3 dokladů, #185).
