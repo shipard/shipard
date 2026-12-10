@@ -67,6 +67,20 @@ final class FormPath
     }
 
     /**
+     * Data existujícího záznamu, jak je formulář dostane při otevření —
+     * a jak je pak celá pošle zpět při uložení.
+     *
+     * @return array<string, mixed>
+     */
+    public function edit(string $table, int $id): array
+    {
+        return self::data($this->controller->meta(
+            $table, $id, $this->tables, $this->db, $this->forms, $this->config, $this->lookups,
+            $this->resolver, 'cs', [], $this->auth, $this->documents,
+        ), "otevření záznamu {$table} #{$id}");
+    }
+
+    /**
      * Uživatel změnil pole — přepočet formuláře.
      *
      * @param array<string, mixed> $data

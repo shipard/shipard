@@ -151,6 +151,38 @@ class SingletonRegistry extends DocumentRegistry
 }
 
 // ---------------------------------------------------------------------------
+// Polymorfní registrace (#200) — třídy si zapíšou, že běžel jejich validate
+// ---------------------------------------------------------------------------
+
+abstract class TypeTrackingDocument extends Document
+{
+    /** @var list<class-string> třídy, jejichž validate běžel, v pořadí volání */
+    public static array $validated = [];
+
+    /** Typ, který validate dopíše do dat (doklady: denormalizace z řady). */
+    public static ?string $typeFromValidate = null;
+
+    public static function reset(): void
+    {
+        self::$validated = [];
+        self::$typeFromValidate = null;
+    }
+
+    public function validate(array &$data): ValidationResult
+    {
+        self::$validated[] = static::class;
+        if (self::$typeFromValidate !== null) {
+            $data['kind'] = self::$typeFromValidate;
+        }
+        return new ValidationResult();
+    }
+}
+
+class TypeADocument extends TypeTrackingDocument {}
+class TypeBDocument extends TypeTrackingDocument {}
+class TypeFallbackDocument extends TypeTrackingDocument {}
+
+// ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
 
@@ -159,6 +191,7 @@ class TableGatewayTest extends TestCase
     protected function tearDown(): void
     {
         CurrentUser::reset();
+        TypeTrackingDocument::reset();
     }
 
     private function makeDb(): \Dibi\Connection
@@ -735,6 +768,168 @@ class TableGatewayTest extends TestCase
         $gw->saveDocument(['title' => 'A']);
 
         $this->assertArrayNotHasKey('created_by', $gw->insertCalls[0]['data']);
+    }
+
+    // --- třída dokumentu podle uloženého typu (#200 D1–D3) --------------------
+
+    private function makeTypedGateway(): TestableTableGateway
+    {
+        return new TestableTableGateway('typed', $this->makeDb(), new DocumentRegistry([
+            [
+                'table'        => 'typed',
+                'typeColumn'   => 'kind',
+                'classes'      => ['a' => TypeADocument::class, 'b' => TypeBDocument::class],
+                'defaultClass' => TypeFallbackDocument::class,
+            ],
+        ]));
+    }
+
+    /** @return list<string> */
+    private function errorCodes(DocumentResult $result): array
+    {
+        return array_map(
+            static fn($error): string => $error->code,
+            $result->getValidation()?->getErrors() ?? [],
+        );
+    }
+
+    public function testUpdateWithoutTypeUsesClassOfStoredRecord(): void
+    {
+        $gw = $this->makeTypedGateway();
+        $gw->storedRows[5] = ['id' => 5, 'kind' => 'a', 'name' => 'old'];
+
+        $result = $gw->saveDocument(['id' => 5, 'name' => 'new']);
+
+        $this->assertTrue($result->isSuccess());
+        $this->assertSame([TypeADocument::class], TypeTrackingDocument::$validated);
+        $this->assertCount(1, $gw->updateCalls);
+        // Typ slouží jen k výběru třídy — do zapisovaných dat se nevkládá.
+        $this->assertArrayNotHasKey('kind', $gw->updateCalls[0]['data']);
+    }
+
+    public function testUpdateWithOtherTypeInPayloadKeepsStoredClassAndIsRejected(): void
+    {
+        $gw = $this->makeTypedGateway();
+        $gw->storedRows[5] = ['id' => 5, 'kind' => 'a', 'name' => 'old'];
+
+        $result = $gw->saveDocument(['id' => 5, 'kind' => 'b', 'name' => 'new']);
+
+        $this->assertSame([TypeADocument::class], TypeTrackingDocument::$validated);
+        $this->assertFalse($result->isSuccess());
+        $this->assertSame([TableGateway::TYPE_MISMATCH_CODE], $this->errorCodes($result));
+        $this->assertSame('_form', $result->getValidation()->getErrors()[0]->column);
+        $this->assertEmpty($gw->updateCalls);
+        $this->assertSame(0, $gw->beginCount);
+    }
+
+    public function testUpdateWithSameTypeInPayloadPasses(): void
+    {
+        $gw = $this->makeTypedGateway();
+        $gw->storedRows[5] = ['id' => 5, 'kind' => 'a', 'name' => 'old'];
+
+        $result = $gw->saveDocument(['id' => 5, 'kind' => 'a', 'name' => 'new']);
+
+        $this->assertTrue($result->isSuccess());
+        $this->assertSame([TypeADocument::class], TypeTrackingDocument::$validated);
+    }
+
+    public function testInsertUsesClassOfTypeInData(): void
+    {
+        $gw = $this->makeTypedGateway();
+
+        $result = $gw->saveDocument(['kind' => 'b', 'name' => 'new']);
+
+        $this->assertTrue($result->isSuccess());
+        $this->assertSame([TypeBDocument::class], TypeTrackingDocument::$validated);
+        $this->assertSame('b', $gw->insertCalls[0]['data']['kind']);
+    }
+
+    public function testInsertWithoutTypeUsesDefaultClass(): void
+    {
+        $gw = $this->makeTypedGateway();
+
+        $result = $gw->saveDocument(['name' => 'new']);
+
+        $this->assertTrue($result->isSuccess());
+        $this->assertSame([TypeFallbackDocument::class], TypeTrackingDocument::$validated);
+    }
+
+    public function testTypeChangedByValidateToOtherClassRejectsInsert(): void
+    {
+        $gw = $this->makeTypedGateway();
+        TypeTrackingDocument::$typeFromValidate = 'b';
+
+        $result = $gw->saveDocument(['kind' => 'a', 'name' => 'new']);
+
+        $this->assertFalse($result->isSuccess());
+        $this->assertSame([TableGateway::TYPE_MISMATCH_CODE], $this->errorCodes($result));
+        $this->assertStringContainsString('„a“', $result->getValidation()->getErrors()[0]->message);
+        $this->assertStringContainsString('„b“', $result->getValidation()->getErrors()[0]->message);
+        $this->assertEmpty($gw->insertCalls);
+        $this->assertSame(0, $gw->beginCount);
+    }
+
+    public function testTypeChangedByValidateToOtherClassRejectsUpdate(): void
+    {
+        $gw = $this->makeTypedGateway();
+        $gw->storedRows[5] = ['id' => 5, 'kind' => 'a', 'name' => 'old'];
+        TypeTrackingDocument::$typeFromValidate = 'b';
+
+        $result = $gw->saveDocument(['id' => 5, 'name' => 'new']);
+
+        $this->assertFalse($result->isSuccess());
+        $this->assertSame([TableGateway::TYPE_MISMATCH_CODE], $this->errorCodes($result));
+        $this->assertEmpty($gw->updateCalls);
+    }
+
+    public function testInsertWithoutTypeIsRejectedWhenValidateFillsTypeWithOwnClass(): void
+    {
+        // Volající typ neposlal, přestože pro něj existuje vlastní třída —
+        // validace té třídy neběžela, uložení se nesmí konat.
+        $gw = $this->makeTypedGateway();
+        TypeTrackingDocument::$typeFromValidate = 'a';
+
+        $result = $gw->saveDocument(['name' => 'new']);
+
+        $this->assertSame([TypeFallbackDocument::class], TypeTrackingDocument::$validated);
+        $this->assertFalse($result->isSuccess());
+        $this->assertSame([TableGateway::TYPE_MISMATCH_CODE], $this->errorCodes($result));
+        $this->assertEmpty($gw->insertCalls);
+    }
+
+    public function testInsertWithoutTypePassesWhenValidateFillsTypeWithoutOwnClass(): void
+    {
+        $gw = $this->makeTypedGateway();
+        TypeTrackingDocument::$typeFromValidate = 'other';
+
+        $result = $gw->saveDocument(['name' => 'new']);
+
+        $this->assertTrue($result->isSuccess());
+        $this->assertSame('other', $gw->insertCalls[0]['data']['kind']);
+    }
+
+    public function testUpdateOfMissingRecordFallsBackToTypeInPayload(): void
+    {
+        $gw = $this->makeTypedGateway();
+
+        $result = $gw->saveDocument(['id' => 99, 'kind' => 'b', 'name' => 'new']);
+
+        $this->assertTrue($result->isSuccess());
+        $this->assertSame([TypeBDocument::class], TypeTrackingDocument::$validated);
+    }
+
+    public function testTableWithoutTypeColumnIsNotChecked(): void
+    {
+        // Registrace `{table, class}`: sloupec `kind` je obyčejný sloupec.
+        $gw = new TestableTableGateway('plain', $this->makeDb(), new DocumentRegistry([
+            ['table' => 'plain', 'class' => TypeADocument::class],
+        ]));
+        TypeTrackingDocument::$typeFromValidate = 'b';
+
+        $result = $gw->saveDocument(['kind' => 'a', 'name' => 'new']);
+
+        $this->assertTrue($result->isSuccess());
+        $this->assertSame([TypeADocument::class], TypeTrackingDocument::$validated);
     }
 }
 

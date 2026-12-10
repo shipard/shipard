@@ -190,7 +190,56 @@ srovnají při příštím uložení.
 
 ## Poznámky k implementaci
 
-_(doplní Claude Code)_
+### Pořadí commitů
+
+Proti zadání jsou první dva commity přeskládané, aby byl každý sám
+zelený: pojistka D3 bez D2 odmítne **každý** nový doklad z formuláře
+(typ v datech chybí, řada ho doplní, třída je výchozí —
+`DocumentFormInstructionInvariantTest` to ukázal na všech čtyřech typech).
+
+1. registr (`typeColumn()`, `documentClass()`) + `FormController` (D2),
+2. gateway (D1, D3) + regresní test,
+3. dokumentace.
+
+### Průchod volajících, kteří zakládají doklady přes gateway
+
+Nikdo `doc_type` doplnit nepotřeboval:
+
+| Volající | Co ukládá | `doc_type` |
+|---|---|---|
+| `DocumentApplier` (pokyn, návrh, datové sady, generátory, import, převod záznamů) | nový doklad, `replaceConcept` | posílá (`transform()`) |
+| `AssetPostingService` → `AssetPostingDocuments::create()` | nový `cmnbkp` | posílá |
+| `AssetPostingDocuments::cancel()` | celý načtený doklad | z DB |
+| `VatReturnAccountingService` | nový `cmnbkp` | posílá (`headData()`) |
+| `MessageProposalApplier` (vrácení návrhu do koše) | celý načtený doklad | z DB |
+| `FormController::applyStateTransitionViaDocument()` | celý načtený doklad | z DB |
+| `FilingImportService`, seedery sad, `SetupSeeder`, `AreaConverter` | jiné tabulky než `docs_core_heads` | netýká se |
+
+Polymorfní registraci má dál jen `docs_core_heads`.
+
+### Co pojistka D3 nezachytí
+
+Podvržený typ, který dopadne na **stejnou** třídu jako typ uloženého
+záznamu (dva typy bez vlastní třídy → `defaultClass`). U dokladů typ
+přepíše číselná řada; obecná ochrana proti změně typu je mimo rozsah.
+
+### Testy
+
+- `TableGatewayTest` — testovací registr s `typeColumn` a třídami, které
+  si zapíšou běh `validate`. Update s jiným typem v payloadu: běžela třída
+  originálu **a** uložení skončilo `document_type_mismatch` (jinak by se typ
+  přepsal v DB).
+- `FormControllerDocumentTypeTest` — co dostane gateway u insertu a u úpravy.
+- `tests/Integration/Docs/DocumentClassByStoredTypeTest` — regrese #200 přes
+  skutečný `FormController` (`FormPath`, nově `edit()` = otevření
+  existujícího záznamu): pokladní a účetní doklad bez partnera V pořádku →
+  Opravit → uložit → V pořádku, bez změny i se změnou textu; splatnost
+  pokladního dokladu už v Konceptu; vydaná faktura ve stavu V opravě bez
+  bankovního účtu spadne už při uložení dat. Bez změny gatewaye padá přesně
+  na „Partner je povinný“. Mock DB potřeba nebyl.
+- Integrační sada běžela nad zdroji dat třídy `free` (`kdb4-4` doklady,
+  `rqhl-1` import): bez jediného `document_type_mismatch`. Na zdroji bez
+  třídy `free` se testy cesty formuláře přeskakují.
 
 ## Hotovo když
 
