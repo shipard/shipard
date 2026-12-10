@@ -151,7 +151,7 @@ class DetailContractTest extends TestCase
         $this->assertContains('tree', DetailContent::SHARED_TYPES);
         // Řada tlačítek (#197 U21) — kreslí ji jen hostitel s obsluhou akcí.
         $this->assertContains('actions', DetailContent::SHARED_TYPES);
-        foreach (['untrusted-html', 'attachment-grid', 'attachments', 'failure', 'proposal', 'document'] as $viewerType) {
+        foreach (['untrusted-html', 'attachment-grid', 'attachments', 'failure', 'proposal', 'document', 'task-timeline'] as $viewerType) {
             $this->assertNotContains($viewerType, DetailContent::SHARED_TYPES);
         }
     }

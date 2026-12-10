@@ -52,6 +52,29 @@ class JsoncFormLoaderTest extends TestCase
         ]);
     }
 
+    public function testLoadsCreateLabelAndCloseOnCreate(): void
+    {
+        $path = $this->writeJsonc(<<<JSON
+        {
+            "title": "Kontakt",
+            "createLabel": "Create contact",
+            "createLabel:cs": "Založit kontakt",
+            "closeOnCreate": true,
+            "tabs": [
+                {"id": "basic", "label": "Kontakt", "sections": [
+                    {"columns": [{"elements": [{"type": "input", "column": "name"}]}]}
+                ]}
+            ]
+        }
+        JSON);
+        $tableDef = $this->makeTableDef([['id' => 'name', 'name' => 'Name', 'type' => 'varchar', 'length' => 100]]);
+
+        $def = (new JsoncFormLoader())->load(jsonPath: $path, tableDef: $tableDef, tableId: 'test_table', language: 'cs');
+
+        $this->assertSame('Založit kontakt', $def->createLabel);
+        $this->assertTrue($def->closeOnCreate);
+    }
+
     public function testLoadsBasicForm(): void
     {
         $path = $this->writeJsonc(<<<JSON
@@ -88,6 +111,8 @@ class JsoncFormLoaderTest extends TestCase
 
         $this->assertSame('Kontakt', $def->title);
         $this->assertSame('Nový kontakt', $def->titleNew);
+        $this->assertNull($def->createLabel);
+        $this->assertFalse($def->closeOnCreate);
         $this->assertCount(1, $def->tabs);
 
         $tab = $def->tabs[0];

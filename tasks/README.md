@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 559 tasků: **naplánováno** 4 · **částečně** 34 · **zrušeno** 1 · **hotovo** 520.
+Celkem 561 tasků: **naplánováno** 4 · **částečně** 34 · **zrušeno** 1 · **hotovo** 522.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -296,8 +296,6 @@ Polymorfní jádro `docs.core` + per-typ faktury. Řídící dokument
 | `vat-rate-date-core.md` | Datum sazby DPH, task A: procento DPH odvozené z kódu a data sazby (needituje se), přepínač „Sazby DPH podle“ (automaticky DPPD / vlastní datum dokladu / vlastní datum na řádcích), nabídka kódů podle data s procentem, kontroly, stopa v sub-tabulce a detailu (#159 D1–D10, D13–D15) |
 | `vat-rate-date-exchange.md` | Datum sazby DPH, task B: přepínač a data sazby ve výměnném formátu (`vat.rateSource`, `dates.vatRateDate`, `rows[].vat.rateDate`, `vatRecap[].rateDate`), applier určuje kód, sazbu a předmět k datu sazby řádku, export a datové sady (#159 D11) |
 | `vat-codebook-revision.md` | Revize číselníku DPH: kód `cz-000` „Mimo DPH“ (mimo rekapitulaci, v částce dokladu), řádek bez kódu = nevyplněno (chyba při potvrzení), vstupní „Osvobozeno“ `cz-114` / `cz-214` / `cz-414`, zrušení `cz-112` / `cz-122` a kategorie `zero`, doklad od neplátce celý Bez DPH, nové kódy pro ř. 26, 30 a 31 přiznání (#164 D1–D10) |
-| `doc-kinds.md` | Druh dokladu (#197 etapa 1, D7): číselník `docs_core_kinds` v Nastavení → Účetnictví, výchozí druh a režim druhu na číselné řadě (bez druhu / pevný / uživatel vybírá), pole Druh na hlavičce (výchozí z řady, opravný doklad z původního), `kind` ve výměnném formátu, exportu a datových sadách |
-| `doc-kinds-fixes.md` | Nálezy z ověření druhu dokladu (#197 U7, U8): u číselných řad dokladů místo „`%C` vyžaduje kód“ kontrola, že se čísla nekryjí s jinou živou řadou téhož typu (výchozí řady s prázdným `%C` jdou uložit); použitý druh dokladu nejde do koše |
 
 ## Tisky (doména print)
 
@@ -451,10 +449,6 @@ Automatické účtování dokladů ([`docs/accounting.md`](../docs/accounting.md
 | `accounting-docs-phase4-import.md` | `cmnbkp` — exchange + applier (import ze starého Shipardu) |
 | `reports-export.md` | Export všech reportů do XLSX / CSV (OpenSpout): REST `format`, tlačítko Export, CLI `report-run --format` (#83 D72) |
 | `dimensions-core.md` | Standardní dimenze v jádru — majetek a středisko: sloupce v tabulkách jádra, deklarace v `economy.accounting`, nastavení „Dimenze na dokladech“, dimenze ve výměnném formátu (#110 D20, D21, D23) |
-| `accounting-rules-core.md` | Pravidla účtování (#197 etapa 2a): tabulka `economy_accounting_rules` (syntetika z předpisu, podmínky, cílový účet, platnost), podmínky deklarované `accountingRuleConditions`, výběr nejkonkrétnějšího pravidla v `AccountingEngine` u kroků s kategorií, sloupec `account_rule` v deníku, Zaúčtování a Nastavení → Pravidla účtování |
-| `accounting-rules-fixes.md` | Pravidla účtování (#197 U19): přechod stavu pravidla bez validace odkazů — pravidlo s archivním cílem nebo vyřazenou hodnotou podmínky jde opravit, archivovat a dát do koše; změna dat a obnova z archivu nebo koše validují celé pravidlo |
-| `accounting-rules-surroundings.md` | Pravidla účtování (#197 etapa 2b): sdílený typ obsahu `actions` (tlačítka v obsahu), záložka Účtování na kartě položky, druhu položky a druhu dokladu, upozornění (chybí výchozí pravidlo, neplatné pravidlo, pravidlo mimo saldokonto), příkaz `accounting-reaccount` a akce Přeúčtovat doklady na pravidle |
-| `accounting-rules-default-masks.md` | Pravidla účtování (#197 U25, U26): výchozí pravidlo jen pro holou syntetiku z předpisu (ne pro delší masky a přesné účty), upozornění Chybí výchozí pravidlo podle masek předpisu |
 
 ## Banka
 
@@ -678,7 +672,6 @@ zaúčtování a evaluace AI.
 |------|---------|
 | `add-reference.md` | Přidání `reference` (FK) + `displayPattern` do schema |
 | `search-accent-insensitive.md` | Hledání bez ohledu na diakritiku — `SearchCondition`, `COLLATE utf8mb4_uca1400_ai_ci` (#18) |
-| `check-sensitive-paths.md` | `scripts/check-sensitive.py <soubor>…` kontroluje zadané soubory (i mimo repozitář) — texty pro issues a komentáře před `gh … --body-file`; dnes skript argumenty tiše ignoruje |
 
 ---
 
@@ -764,16 +757,9 @@ bez něj se kontrola názvů přeskakuje a skript to oznámí.
 Rozsah kontroly:
 
 ```bash
-python3 scripts/check-sensitive.py             # staged soubory (hook)
-python3 scripts/check-sensitive.py --all       # celý strom (audit)
-python3 scripts/check-sensitive.py <soubor>…   # právě zadané soubory
+python3 scripts/check-sensitive.py        # staged soubory (hook)
+python3 scripts/check-sensitive.py --all  # celý strom (audit)
 ```
-
-Zadaný soubor se kontroluje vždy — i mimo repozitář a bez ohledu na
-příponu. Tak se kontroluje text pro issue nebo komentář, který do veřejného
-repozitáře jde mimo commit (`gh … --body-file`, `docs/ai-workflow.md` § 4).
-Návratový kód: 0 bez nálezu, 1 nález, 2 chyba — neexistující nebo nečitelný
-zadaný soubor, zadané soubory spolu s `--all`, neznámý přepínač.
 
 Kontrola **nezachytí** názvy produktů, tarifů a předměty zpráv — ty nejdou
 odlišit od obecných pojmů. Ty hlídej očima při psaní diagnostiky.

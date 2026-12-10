@@ -12,6 +12,9 @@
   //              zúží, i když má pevnou šířku
   //   onClose    () => void  — fires on Escape or outside click
   //   testid     volitelný `data-testid` kořene panelu (vzor Button / Modal)
+  //   flush      panel bez vnitřního odsazení — pro nabídku položek
+  //              (`MenuItems` v kebabu a děleném tlačítku), jejíž položky
+  //              mají odsazení vlastní (#199 D20)
   //   children   Svelte 5 children snippet
   //
   // Click-outside is portal-aware: if the outside target is inside a
@@ -29,6 +32,7 @@
     width = null,
     onClose = () => {},
     testid = null,
+    flush = false,
     children,
   } = $props();
 
@@ -178,6 +182,7 @@
   <div
     class="shpd-popover"
     class:shpd-popover--constrained={maxHeight !== null}
+    class:shpd-popover--flush={flush}
     bind:this={panelEl}
     style:top="{position.top}px"
     style:left="{position.left}px"
@@ -203,6 +208,11 @@
     box-shadow: var(--shpd-shadow-lg, 0 4px 12px rgba(0, 0, 0, 0.15));
     padding: var(--shpd-space-sm);
     box-sizing: border-box;
+  }
+
+  /* Nabídka položek: odsazení dávají položky (`MenuItems`), panel ne. */
+  .shpd-popover--flush {
+    padding: 0;
   }
 
   /* Panel omezený max-height (viz reposition()): flex sloupec, aby si

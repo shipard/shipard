@@ -63,6 +63,7 @@ use Shipard\Module\Economy\Items\ItemKindsProvisioner;
 use Shipard\Module\Economy\Vat\Accounting\VatReturnAccountingService;
 use Shipard\Module\Economy\Vat\ReportPeriodsProvisioner;
 use Shipard\Module\Economy\Vat\VatOutputsMapping;
+use Shipard\Module\Tasks\Core\Upgrade\TasksRebuildConversion;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -571,6 +572,11 @@ class DsUpgradeCommand extends Command
         // Markdown. BEZPODMÍNEČNĚ; převedené řádky značí sloupec text_format,
         // druhý běh nic nenajde.
         $this->convertPrintTextsToMarkdown($resolvedModules, $dsConnection, $output);
+
+        // Úkoly z doby před přestavbou na úkoly s časovou osou (#199 D11):
+        // očíslování, převod stavů a popisu na Markdown. BEZPODMÍNEČNĚ;
+        // nepřevedený řádek značí prázdné číslo, druhý běh nic nenajde.
+        $this->convertLegacyTasks($resolvedModules, $dsConnection, $output);
 
         $secretsWarnings = DsSecretCipher::healthCheck($dsConfig);
         foreach ($secretsWarnings as $warning) {
@@ -1637,6 +1643,31 @@ class DsUpgradeCommand extends Command
         $converted = (new PrintTextsMarkdownConversion($dsConnection->getDibiConnection()))->run();
         if ($converted > 0) {
             $output->writeln(sprintf('  [CONVERT] texts on prints: %d e-mail bodies converted to Markdown', $converted));
+        }
+    }
+
+    /**
+     * Převod úkolů z doby před přestavbou (#199 D11, D15) — viz komentář
+     * u volání v execute(). Řádek výpisu jen když se nějaký úkol převedl.
+     *
+     * @param list<\Shipard\Core\Module\ModuleDefinition> $resolvedModules
+     */
+    private function convertLegacyTasks(
+        array $resolvedModules,
+        DataSourceConnection $dsConnection,
+        OutputInterface $output,
+    ): void {
+        if (!$this->isModuleActive($resolvedModules, 'tasks.core')) {
+            return;
+        }
+        // Bez sloupce čísla není co převádět (tabulka zatím nevznikla).
+        $columns = $dsConnection->getTableColumns(TasksRebuildConversion::TABLE);
+        if (!isset($columns[TasksRebuildConversion::MARKER_COLUMN])) {
+            return;
+        }
+        $converted = (new TasksRebuildConversion($dsConnection->getDibiConnection()))->run();
+        if ($converted > 0) {
+            $output->writeln(sprintf('  [CONVERT] tasks: %d tasks numbered', $converted));
         }
     }
 

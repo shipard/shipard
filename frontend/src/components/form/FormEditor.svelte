@@ -11,6 +11,9 @@
   import { FORM_DATA_CONTEXT } from './formContext.js';
   import { multiLookupErrorColumn, joinFieldError, sameList } from '../../utils/multiLookup.js';
   import { mergeWarnings, closesAfterTransition, withWarnings } from '../../utils/formWarnings.js';
+  import { uploadAttachment, notifyAttachmentChange } from '../../api/attachments.js';
+  import { uploadPending } from '../../utils/pendingAttachments.js';
+  import { noticeStore } from '../../stores/notice.svelte.js';
 
   let {
     table,
@@ -71,6 +74,13 @@
   // Header info ze serveru — aktualizuje se jen v loadForm (z formDef.header_info),
   // NE v handleTrigger. Tím hlavička modalu odráží uložená data, ne neuložené změny.
   let savedHeaderInfo = $state(null);
+  // Čekající přílohy nového záznamu (#199 D19): soubory vybrané na záložce
+  // Přílohy dřív, než záznam existuje. Plní je AttachmentPanel přes
+  // `bind:pending`, nahrává `uploadPendingAttachments()` hned po insertu.
+  // Pole se nikdy nemění v místě — `File` je neměnný objekt a proxy Svelte
+  // by mutaci pole nemusela dát vědět vazbě.
+  let pendingAttachments = $state([]);
+  const hasPendingAttachments = $derived(pendingAttachments.length > 0);
 
   const formTitle = $derived(
     currentId != null
@@ -132,8 +142,11 @@
   }
 
   // Propagace dirty stavu do rodiče (FormDialog) — používá se při pokusu o zavření.
+  // Čekající přílohy se počítají taky (zavření by je zahodilo), ale jen
+  // tady: `isDirty` samotné čte i reload po změně sub-tabulky a přechod
+  // stavu, kde jde o neuložená pole.
   $effect(() => {
-    onDirtyChange?.(isDirty);
+    onDirtyChange?.(isDirty || hasPendingAttachments);
   });
 
   function shallowEqual(a, b) {
@@ -240,6 +253,8 @@
     // souběžný `loadForm(table, null)` přepíše data uloženého záznamu
     // prázdným formulářem. Viz docs/edit-forms.md sekce 19.
     untrack(() => {
+      // Jiný záznam: fronta příloh patřila tomu předchozímu.
+      if (pendingAttachments.length > 0) pendingAttachments = [];
       currentId = id;
       loadForm(tbl, id);
     });
@@ -326,14 +341,54 @@
     return null;
   }
 
+  // Nahraje čekající přílohy k právě založenému záznamu (#199 D19). Volá se
+  // po každém úspěšném insertu a PŘED `onSaved()` — formulář se zavře nebo
+  // znovu načte, až když jsou soubory na serveru.
+  //
+  // - `newId` je id z odpovědi uložení: prop `recordId` zůstává `null`
+  //   a `currentId` se nastavuje až po nahrání, takže se mezitím nespustí
+  //   druhý `loadForm` (docs/edit-forms.md kap. 19).
+  // - Nikdy nevyhodí výjimku. Soubor, který se nenahrál, záznam nevrací —
+  //   ten už existuje — a hláška ho vyjmenuje.
+  async function uploadPendingAttachments(newId) {
+    const files = pendingAttachments;
+    if (newId == null || files.length === 0) return;
+    const tab = (formDef?.tabs ?? []).find((item) => item.type === 'attachments');
+    if (!tab) return;
+
+    const result = await uploadPending(files, (file) => uploadAttachment(tab.table_id, newId, file));
+    pendingAttachments = [];
+    if (result.uploaded > 0) notifyAttachmentChange(tab.change_endpoint, newId);
+    if (result.failed.length > 0) {
+      noticeStore.show(
+        t('attachments.pendingFailed', { names: result.failed.join(', ') }),
+        { level: 'warning', timeoutMs: 15000 },
+      );
+    }
+  }
+
   async function handleSave() {
     saving = true;
     // Props po `onSaved()` nečíst: rodič v callbacku může dialog zavřít
     // (kontrola návrhu → `useExisting`) a gettery props už nemají nad čím
     // běžet (#103 D101, TypeError „reading 'table'“).
     const tbl = table;
+    const isNew = currentId == null;
+    // Formulář, který se po založení zavírá (`close_on_create`, #199 U11).
+    // Čte se před uložením — po něm už může být definice jiná.
+    const closeOnCreate = isNew && formDef?.close_on_create === true;
     const record = await saveRecord();
     if (record !== null) {
+      if (isNew) await uploadPendingAttachments(record.id);
+      // S varováním zůstává formulář otevřený, aby ho uživatel viděl —
+      // stejně jako přechod s `closeForm` (#180 D1).
+      if (closeOnCreate && closesAfterTransition(true, record.warnings)) {
+        onSaved?.(record, { closeOnCreate: true });
+        // Zavření obejde dirty check — data byla právě uložena.
+        onClose?.({ force: true });
+        saving = false;
+        return;
+      }
       onSaved?.(record);
       currentId = record.id ?? currentId;
       await loadForm(tbl, currentId);  // Reload bez zavření
@@ -348,8 +403,11 @@
   // zůstává formulář s chybami, nic se neresetuje.
   async function handleSaveAndContinue() {
     saving = true;
+    const isNew = currentId == null;
     const record = await saveRecord();
     if (record !== null) {
+      // Fronta patří právě založenému záznamu; další nový začíná s prázdnou.
+      if (isNew) await uploadPendingAttachments(record.id);
       await resetToNew();
       onSaveAndContinue?.(record);
     }
@@ -395,6 +453,7 @@
       const data = { ...sanitizeFormData(formData), docState: targetState };
       const res = await post(`/_ui/form/${tbl}/save`, data);
       if (res?.success) {
+        await uploadPendingAttachments(res.data?.id);
         await finishTransition(tbl, res.data, mergeWarnings(res.data?.warnings), closeForm);
       } else if (res?.error?.code === 'VALIDATION_ERROR' && res?.error?.details) {
         applyValidationErrors(res.error.details);
@@ -738,6 +797,7 @@
             <AttachmentPanel
               tableId={tab.table_id}
               recordId={currentId}
+              bind:pending={pendingAttachments}
               disabled={isDisabled}
               changeEndpoint={tab.change_endpoint}
               sendFlag={tab.send_flag ?? false}
@@ -771,6 +831,8 @@
       {saving}
       {readOnly}
       isNew={currentId == null}
+      createLabel={formDef.create_label ?? null}
+      closeOnCreate={formDef.close_on_create === true}
       onSave={handleSave}
       onSaveAndContinue={onSaveAndContinue ? handleSaveAndContinue : undefined}
       onTransition={handleTransition}

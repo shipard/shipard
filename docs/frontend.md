@@ -83,6 +83,8 @@ frontend/
 │   │   │   ├── Icon.svelte             # Univerzální ikona (inline SVG z FA definition)
 │   │   │   ├── Popover.svelte          # Plovoucí panel ukotvený k prvku (dočasná vrstva: klik mimo zavírá, Esc přes zásobník vrstev)
 │   │   │   ├── KebabMenu.svelte        # Tlačítko ⋮ s bublinou akcí (jediný kebab aplikace, #155 D114)
+│   │   │   ├── SplitButton.svelte      # Dělené tlačítko — hlavní akce a šipka s nabídkou variant téže akce (#199 D20)
+│   │   │   ├── MenuItems.svelte        # Položky nabídky v bublině — sdílí KebabMenu a SplitButton
 │   │   │   ├── AttachmentThumb.svelte  # Náhled přílohy — <img> z object URL, načítá se až poblíž viewportu
 │   │   │   ├── AttachmentFile.svelte   # Původní soubor přílohy jako object URL pro <iframe> / <img> (snippet children(url))
 │   │   │   └── Modal.svelte
@@ -1433,7 +1435,7 @@ obecné varianty (`neutral`, `primary`, `success`, `warning`,
 `components/content/ContentBlock.svelte`, tatáž pro detail i pro prvek
 formuláře `content` (`docs/edit-forms.md` §4.5). `ViewerDetail` jí snippetem
 `other` dodává typy vázané na viewer (`untrusted-html`, `failure`,
-`proposal`, `attachment-grid`, `attachments`, `document`), i když jsou
+`proposal`, `attachment-grid`, `attachments`, `document`, `task-timeline`), i když jsou
 vnořené v `composite`; ve formuláři tyto typy backend odmítne.
 
 Typy obsahu:
@@ -1457,6 +1459,20 @@ Typy obsahu:
 | `composite` | seznam `blocks[]` — každý blok je libovolný z ostatních typů, renderuje se rekurzivně touž komponentou |
 | `attachments` | tab Přílohy záznamu (`{type: "attachments"}`, bez dalších polí) — frontend kreslí `detail.attachments.groups` sdílenou `DetailAttachments.svelte`; přidává ho builder u vieweru s `detailAttachments: "tab"`, jen má-li záznam přílohu |
 | `proposal`, `document` | doménové typy: dokumentový návrh zprávy (tab „Návrh" — jedna karta s typem, pásmem/verdiktem a akcemi Použít/Zamítnout/Zobrazit detail), textový detail dokladu (`DocumentDetail` — skládá sdílené části dokladu `PartyCard` / `PropertyGroups` / `DocRows` / `DocTotals` z `components/document/` přes adaptér `documentParts.js`, #139 D48; kontrakt obsahu beze změny, vzhled a složený řádek pod `36rem` v `docs/design-system.md` §12; hlavička dokladu je nad taby — titulek protistrana, číslo · text dokladu v podtitulku, štítek jen stav mimo V pořádku, typ nese ikona, #135 D13–D14, #136 D20; klíč `header` se v contentu neposílá, přílohy dokladu nese `detail.attachments`, ne content). Písmo detailu podle typografických rolí: `design-system.md` §11–§12. V `document` contentu je jméno partnera klikatelné (klíč `person_id` přidává backend jen na partnerské straně podle `trade_dir` — vlastní firma ho nedostane) a popis řádku s vazbou na Položku též (`item_id` se posílá jen když položka v DB existuje, včetně archivu a koše; tehdy má řádek i badge `item_state: {label, style}`). Klik volá `onAction` s generickou akcí `kind: open_form` — otevře `FormDialog` osoby (`base_persons_persons`) / položky (`economy_items`), po uložení se detail i seznam refreshnou. Opravný daňový doklad (#92 U10) nese volitelný klíč `correction` `{title, items: [{label, value, action?}]}` — `DocumentDetail` ho kreslí jako třetí skupinu `PropertyGroups` za Daty a Platbou, položka s `action` (původní doklad, `kind: open_detail`) je odkaz na read-only náhled; texty posílá server z `docs.core.viewerLabels`. Původní faktura s opravnými doklady má obsah `composite` [`document`, `heading`, `table` s odkazy `open_detail`] |
+| `task-timeline` | časová osa úkolu (#199 U7, jen viewer Úkolů): `{taskId, items[], composer, labels, aside}`. `items[]` od nejstarší — první je vždy popis úkolu `{id: "description", kind: "description", author, initials, at, atText, text, label, emptyText?}`, pak komentáře `{id, kind: "comment", author, initials, at, atText, text, edited, canEdit}` a události `{id, kind: "event", icon, author, at, atText, text}`. `text` popisu a komentáře je Markdown, `text` události hotová věta bez rodu („řešitel: Petr Svoboda“); `at` je čas strojově, `atText` čas pro obrazovku. `composer` `{canComment, actions[] {id, close? \| reopen?, label, labelWithText}, submitLabel, placeholder}` popisuje pole pro komentář — otevřený úkol nabízí uzavření (`close` = `resolved`, druhá akce `closeNotPlanned` s `close` = `notPlanned`, #199 D20), uzavřený znovuotevření. **První akce `actions[]` je hlavní, další jdou do nabídky děleného tlačítka** (`ui/SplitButton`, `docs/design-system.md` §8 → Dělené tlačítko); jediná akce je obyčejné tlačítko. Popisek obou míst se s rozepsaným textem mění na `labelWithText`; `labels` `{edited, edit, save, cancel}`; `aside` je blok `properties` s údaji úkolu. **Všechny texty jsou ze serveru** (`TaskTimelineBuilder`, katalog `tasks.core.viewerDetailLabels`). Kreslí `components/tasks/TaskTimeline.svelte`: osa vlevo, `aside` vpravo, na úzkém panelu `aside` nad osou (`flex-wrap: wrap-reverse`); zapisuje přes `api/tasks.js` a po úspěchu volá `onRefresh({silent: true})`; bez `onRefresh` (modal jen ke čtení) pole pro komentář ani Upravit neukáže |
+
+**Tiché načtení detailu a rozepsaný text** (#199 U7): `ViewerDetail` volá
+`onRefresh(opts?)` — s `{silent: true}` hostitel (`Viewer.svelte`,
+`fetchDetail(id, {silent})`) detail načte znovu **bez vyprázdnění panelu**,
+takže obsah zůstane připojený a jen dostane nová data (osa úkolu po
+odeslání komentáře; pole pro komentář se neodmontuje). Odpověď pro mezitím
+opuštěný záznam se zahodí. Nepovinná prop `onDirtyChange(dirty)` (přes
+`ViewerDetail` i `ViewerDetailDrawer`) hlásí hostiteli rozepsaný text
+v obsahu detailu: `Viewer.svelte` se pak při kliku nebo dvojkliku na jiný
+řádek a při zavření draweru zeptá (`ConfirmDialog` Zahodit / Zůstat, texty
+`form.unsaved*`) a obnovu detailu po akci záznamu nebo po uložení formuláře
+téhož záznamu udělá potichu. Přepnutí záložky stavů, filtr, hledání
+a navigace jinam se nehlídají — rozepsaný text se při nich ztratí.
 
 ### Přílohy záznamu (`detail.attachments`)
 
@@ -1772,7 +1788,7 @@ Viz také `docs/doc-states.md` — sekce Viewer systém.
 |---|---|---|---|
 | `base.persons` | `base.persons` | `PersonsViewer` | Archivační docStates, fulltext search přes full_name/company_id/email/person_id |
 | `core.mail.incoming` | `core.mail` | `IncomingMessagesViewer` | Vlastní docStates (`core.mail.docStatesIncoming`), JOIN na schránku, relativní formátování received_at, 4 detail taby (Obsah / Analýzy / Návrh / Originál), přílohy kreslí Obsah (`detailAttachments: "content"`) |
-| `tasks.core` | `tasks.core` | `TasksViewer` | Vlastní docStates (`tasks.core.docStatesTasks`), JOIN na `core_system_users` kvůli zobrazení autora, indikace po termínu v t2 |
+| `tasks.core` | `tasks.core` | `TasksViewer` | Úkoly s časovou osou (#199): záložky Otevřené / Uzavřené s popisky ze serveru, filtry Řešitel (Já / Nepřiřazeno / uživatel) a Vytvořené mnou, hledání i podle čísla (`14`, `#14`), řádek s avatarem řešitele, číslem, počtem komentářů a termínem; detail = tab Úkol s obsahem `task-timeline` a tab Přílohy (`detailAttachments: "tab"`), akce záznamu Přeřadit |
 | `economy.accounting.journal` | `economy.accounting` | `JournalViewer` | Read-only (prázdný toolbar, bez docStates, bez formu), custom filtry přes `getFilters()` vč. závislého selectu a výchozího aktuálního roku (`default`), detail akce `open_viewer` na zdrojový doklad; filtr dimenze `dim_{id}` hledá text v popisku, hodnota `#123` = přesně záznam s tímto id (odkaz „Otevřít v deníku“ z karty majetku) |
 
 Nové viewery přidávají moduly přes `module.jsonc.viewers[]` — jakmile je viewer registrován, automaticky se objeví v navigaci (ikona z `iconMap`, fallback `iconTable`).
@@ -2001,7 +2017,8 @@ function handleAction() {
 }
 ```
 
-Menu nad sdíleným `ui/Popover` (kebab `ui/KebabMenu`) tuhle past nemá:
+Menu nad sdíleným `ui/Popover` (kebab `ui/KebabMenu`, dělené tlačítko
+`ui/SplitButton`) tuhle past nemá:
 `Popover` hlídá klik mimo ve fázi **capture**, tedy dřív, než doběhne
 handler položky — položka je v tu chvíli ještě v DOM a klik se počítá
 jako klik uvnitř. `KebabMenu` proto bublinu zavře a akci zavolá hned

@@ -1,90 +1,62 @@
 {
     // tasks.core.docStatesTasks
     //
-    // Stavový automat pro úkoly. Pipeline:
-    //   Nový → V práci → Hotovo
-    //   ↘ Pozastaveno (libovolně tam a zpět mezi aktivními stavy) ↗
-    //   Hotovo → V práci (opětovné otevření)
-    //   Cokoli aktivního → Smazáno; zpět přes „V práci"
+    // Stavy úkolu (#199 D4): Otevřený → Vyřešený / Uzavřený bez řešení,
+    // z obou uzavřených zpět do Otevřený. Bez konceptu a bez koše — úkol
+    // vzniká rovnou otevřený a omylem založený se uzavře bez řešení.
+    // Kdo má úkol na stole, říká řešitel, ne stav.
     //
-    // Hotovo má viewGroup=archive — splněné úkoly automaticky mizí z tabu
-    // Aktivní a najdou se v tabu Archív. Samostatný „V archívu" stav by
-    // u to-do listu byl redundantní (konvence to-do aplikací: hotovo = z
-    // očí pryč; explicitní archivace nedokončeného nemá v doméně smysl).
+    // Otevřený má styl `confirmed` záměrně: je to běžný stav, řádek bez
+    // proužku. `detailBadge: false` z téhož důvodu — štítek stavu v řádku
+    // i v detailu mají jen uzavřené úkoly (jako „V pořádku“ u dokladů).
+    //
+    // Uzavřený úkol je jen ke čtení (název, popis, termín), komentovat ho
+    // jde dál — komentáře nejdou přes formulář.
 
     "10": {
-        "stateName": "Nový",
-        "stateName:cs": "Nový",
-        "stateName:en": "New",
-        "actionName": "Vrátit jako nový",
-        "actionName:cs": "Vrátit jako nový",
-        "actionName:en": "Mark as new",
-        "stateStyle": "concept",
+        "stateName": "Open",
+        "stateName:cs": "Otevřený",
+        "stateName:en": "Open",
+        "actionName": "Reopen",
+        "actionName:cs": "Znovu otevřít",
+        "actionName:en": "Reopen",
+        "stateStyle": "confirmed",
         "mainState": 1,
         "viewGroup": "active",
-        "closeForm": 0,
-        "goto": [20, 30, 40, 90]
-    },
-
-    "20": {
-        "stateName": "V práci",
-        "stateName:cs": "V práci",
-        "stateName:en": "In progress",
-        "actionName": "V práci",
-        "actionName:cs": "V práci",
-        "actionName:en": "Start",
-        "stateStyle": "confirmed",
-        "mainState": 2,
-        "viewGroup": "active",
+        "detailBadge": false,
         "closeForm": 1,
-        "goto": [10, 30, 40, 90]
-    },
-
-    "30": {
-        "stateName": "Pozastaveno",
-        "stateName:cs": "Pozastaveno",
-        "stateName:en": "On hold",
-        "actionName": "Pozastavit",
-        "actionName:cs": "Pozastavit",
-        "actionName:en": "Pause",
-        "stateStyle": "edit",
-        "mainState": 3,
-        "viewGroup": "active",
-        "closeForm": 1,
-        // Vedlejší akce (ne hlavní postup) — na mobilu do kebabu, ať
-        // nezabírá místo ve footeru. stateStyle 'edit' tu nestačí, protože
-        // u faktur 'edit' = "Opravit", které má zůstat viditelné.
-        "mobileKebab": 1,
-        "goto": [10, 20, 40, 90]
+        "goto": [40, 70]
     },
 
     "40": {
-        "stateName": "Hotovo",
-        "stateName:cs": "Hotovo",
-        "stateName:en": "Done",
-        "actionName": "Hotovo",
-        "actionName:cs": "Hotovo",
-        "actionName:en": "Mark done",
+        "stateName": "Resolved",
+        "stateName:cs": "Vyřešený",
+        "stateName:en": "Resolved",
+        "actionName": "Close as resolved",
+        "actionName:cs": "Uzavřít jako vyřešené",
+        "actionName:en": "Close as resolved",
         "stateStyle": "done",
         "mainState": 4,
         "viewGroup": "archive",
         "readOnly": 1,
         "closeForm": 1,
-        "goto": [20, 90]
+        "goto": [10]
     },
 
-    "90": {
-        "stateName": "Smazáno",
-        "stateName:cs": "Smazáno",
-        "stateName:en": "Deleted",
-        "actionName": "Smazat",
-        "actionName:cs": "Smazat",
-        "actionName:en": "Delete",
-        "stateStyle": "trash",
-        "mainState": 6,
-        "viewGroup": "trash",
+    "70": {
+        "stateName": "Closed — not planned",
+        "stateName:cs": "Uzavřený bez řešení",
+        "stateName:en": "Closed — not planned",
+        "actionName": "Close as not planned",
+        "actionName:cs": "Uzavřít bez řešení",
+        "actionName:en": "Close as not planned",
+        "stateStyle": "archive",
+        "mainState": 5,
+        "viewGroup": "archive",
         "readOnly": 1,
         "closeForm": 1,
-        "goto": [20]
+        // Vedlejší akce — na telefonu do nabídky, ať nezabírá místo v patičce.
+        "mobileKebab": 1,
+        "goto": [10]
     }
 }

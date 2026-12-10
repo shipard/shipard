@@ -30,7 +30,10 @@
     open: boolean;
     onClose: () => void;
     /** `wasNew` = záznam byl při uložení nový (dialog otevřený bez recordId). */
-    onSaved?: (record: Record<string, unknown>, info?: { hasDocStates: boolean; wasNew: boolean }) => void;
+    onSaved?: (
+      record: Record<string, unknown>,
+      info?: { hasDocStates: boolean; wasNew: boolean; closeOnCreate: boolean },
+    ) => void;
     defaultData?: Record<string, unknown>;
     /** Nenápadná informační notice nad formulářem (neutrální, ne error). */
     notice?: string | null;
@@ -122,7 +125,7 @@
     });
   }
 
-  function handleSaved(record: Record<string, unknown>) {
+  function handleSaved(record: Record<string, unknown>, editorInfo?: { closeOnCreate?: boolean }) {
     // Druhý argument informuje konzumenta (např. FormSubTable), zda má
     // formulář doc states a zda byl záznam nový. Formuláře bez doc states
     // mají jedinou akci Uložit (žádné přechody s close_form), takže subtable
@@ -131,7 +134,13 @@
     // close_form / onClose, stejně jako u hlavních modalů. currentDocStates
     // je v okamžiku save spolehlivě naplněný (onFormLoaded proběhl při loadu).
     // `recordId` (prop) zůstává null po celou dobu dialogu nového záznamu.
-    onSaved?.(record, { hasDocStates: currentDocStates != null, wasNew: recordId == null });
+    // `closeOnCreate` = formulář se po tomto založení sám zavírá
+    // (`close_on_create` definice, #199 U11) — viewer nový záznam vybere.
+    onSaved?.(record, {
+      hasDocStates: currentDocStates != null,
+      wasNew: recordId == null,
+      closeOnCreate: editorInfo?.closeOnCreate === true,
+    });
     // Nezavíráme formulář zde — o zavření rozhoduje FormEditor sám
     // na základě closeForm flagu nebo akce uživatele
   }

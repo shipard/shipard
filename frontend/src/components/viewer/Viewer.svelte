@@ -33,6 +33,7 @@
   import FormDialog from '../form/FormDialog.svelte';
   import RegistryImportWizard from '../registry/RegistryImportWizard.svelte';
   import Modal from '../ui/Modal.svelte';
+  import ConfirmDialog from '../ui/ConfirmDialog.svelte';
   import Button from '../ui/Button.svelte';
   import { t } from '../../i18n/index.js';
   import { translateError } from '../../i18n/errors.js';
@@ -342,19 +343,47 @@
     fetchRowsExplicit(tab.viewerId, activeSearch, activeViewGroup, activeBottomTab, activeFilters, pageNumber, effectiveLayout, activeSort, append);
   }
 
-  async function fetchDetail(id) {
-    detailLoading = true;
-    detail = null;
-    detailToolbar = meta?.toolbar ?? [];
+  // `silent`: detail se načte znovu bez vyprázdnění panelu — obsah
+  // (časová osa úkolu s polem pro komentář, #199 U7) zůstane připojený
+  // a jen dostane nová data. Odpověď pro mezitím opuštěný záznam se zahodí.
+  async function fetchDetail(id, { silent = false } = {}) {
+    if (!silent) {
+      detailLoading = true;
+      detail = null;
+      detailToolbar = meta?.toolbar ?? [];
+    }
 
     const result = await get(`/_ui/viewer/${tab.viewerId}/detail/${id}`);
+
+    if (silent && selectedRowId !== id) return;
 
     if (result?.success) {
       detail = result.data.detail;
       detailToolbar = result.data.toolbar ?? [];
     }
 
-    detailLoading = false;
+    if (!silent) detailLoading = false;
+  }
+
+  // Rozepsaný text v detailu (komentář úkolu, #199 U7) — hlásí ho obsah
+  // detailu přes `onDirtyChange`. Přepnutí na jiný řádek a zavření draweru
+  // se pak ptá (Zahodit / Zůstat); záložky, filtry a hledání se nehlídají.
+  let detailDirty = $state(false);
+  let pendingLeave = $state(null);
+
+  function leaveDetail(action) {
+    if (!detailDirty) {
+      action();
+      return;
+    }
+    pendingLeave = action;
+  }
+
+  function confirmLeave() {
+    const action = pendingLeave;
+    pendingLeave = null;
+    detailDirty = false;
+    action?.();
   }
 
   // --- Handlers ---
@@ -425,19 +454,26 @@
   }
 
   function handleRowClick(row) {
-    selectedRowId = row.id;
-    fetchDetail(row.id);
+    // Klik na už vybraný řádek by detail načetl znovu a rozepsaný text zahodil.
+    if (detailDirty && row.id === selectedRowId) return;
+    leaveDetail(() => {
+      selectedRowId = row.id;
+      fetchDetail(row.id);
+    });
   }
 
   // Dvojklik na grid řádek → edit akce, jen pokud ji detail toolbar nabízí
   // (u read-only viewerů jako deník je toolbar prázdný — nic se nestane).
-  async function handleRowDblClick(row) {
-    selectedRowId = row.id;
-    await fetchDetail(row.id);
-    if ((detailToolbar ?? []).some(a => a.id === 'edit')) {
-      editRecordId = row.id;
-      formOpen = true;
-    }
+  function handleRowDblClick(row) {
+    if (detailDirty && row.id === selectedRowId) return;
+    leaveDetail(async () => {
+      selectedRowId = row.id;
+      await fetchDetail(row.id);
+      if ((detailToolbar ?? []).some(a => a.id === 'edit')) {
+        editRecordId = row.id;
+        formOpen = true;
+      }
+    });
   }
 
   // Infinite scroll gridu — scroll detekci má ViewerGrid uvnitř, sem jde
@@ -569,8 +605,10 @@
   }
 
   function handleDrawerClose() {
-    selectedRowId = null;
-    detail = null;
+    leaveDetail(() => {
+      selectedRowId = null;
+      detail = null;
+    });
   }
 
   function handleScroll() {
@@ -811,9 +849,9 @@
     }
   }
 
-  function handleDetailRefresh() {
+  function handleDetailRefresh(opts = undefined) {
     if (selectedRowId != null) {
-      fetchDetail(selectedRowId);
+      fetchDetail(selectedRowId, { silent: opts?.silent === true });
       // Také refresh list — apply/reject mohlo přepnout stav zprávy 30→40
       pageNumber = 0;
       fetchRowsExplicit(tab.viewerId, activeSearch, activeViewGroup, activeBottomTab, activeFilters, 0, effectiveLayout, activeSort);
@@ -824,7 +862,8 @@
     pageNumber = 0;
     fetchRowsExplicit(tab.viewerId, activeSearch, activeViewGroup, activeBottomTab, activeFilters, 0, effectiveLayout, activeSort);
     if (selectedRowId != null) {
-      fetchDetail(selectedRowId);
+      // Akce záznamu (Přeřadit) nesmí zahodit rozepsaný komentář.
+      fetchDetail(selectedRowId, { silent: detailDirty });
     }
   }
 
@@ -1117,11 +1156,20 @@
     formNotice = null;
   }
 
-  function handleFormSaved() {
+  function handleFormSaved(record, info) {
+    // Formulář, který se po založení zavírá (`close_on_create`, #199 U11):
+    // nový záznam tabulky vieweru se rovnou vybere a ukáže se jeho detail.
+    // Jiné formuláře otevřené z vieweru (formTable) výběr nemění.
+    const previousRowId = selectedRowId;
+    if (info?.wasNew && info?.closeOnCreate && record?.id != null
+      && (formTable == null || formTable === meta?.table)) {
+      selectedRowId = record.id;
+    }
     pageNumber = 0;
     fetchRowsExplicit(tab.viewerId, activeSearch, activeViewGroup, activeBottomTab, activeFilters, 0, effectiveLayout, activeSort);
     if (selectedRowId != null) {
-      fetchDetail(selectedRowId);
+      // Rozepsaný text v detailu téhož záznamu přežije jen tiché načtení.
+      fetchDetail(selectedRowId, { silent: detailDirty && selectedRowId === previousRowId });
     }
     // formTable/formDefaultData se NEresetují tady. Formulář může po Uložit
     // zůstat otevřený a tyto props ho parametrizují — přepisování `formDefaultData = {}`
@@ -1608,6 +1656,7 @@
             onRefresh={handleDetailRefresh}
             onAction={handleDetailAction}
             {busyActionId}
+            onDirtyChange={(dirty) => { detailDirty = dirty; }}
           />
         {:else}
           <div class="shpd-viewer__detail-empty">
@@ -1633,9 +1682,24 @@
     onAction={handleDetailAction}
     {busyActionId}
     onRefresh={handleDetailRefresh}
+    onDirtyChange={(dirty) => { detailDirty = dirty; }}
     onClose={handleDrawerClose}
   />
 {/if}
+
+<!-- Rozepsaný text v detailu (komentář úkolu): přepnutí na jiný záznam
+     ho zahodí — nejdřív se zeptat. -->
+<ConfirmDialog
+  open={pendingLeave != null}
+  title={t('form.unsavedTitle')}
+  message={t('form.unsavedChanges')}
+  confirmLabel={t('form.unsavedDiscard')}
+  cancelLabel={t('form.unsavedStay')}
+  variant="danger"
+  onConfirm={confirmLeave}
+  onCancel={() => { pendingLeave = null; }}
+  testid="viewer-detail-leave-confirm"
+/>
 
 <!-- Sdílený spouštěč akcí (#194 D4): read-only náhled jiného záznamu
      (open_detail), dialog a potvrzení akce záznamu z modulu (record_action,

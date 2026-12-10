@@ -7,7 +7,13 @@ namespace Shipard\Module\Tasks\Core;
 use Shipard\Core\Form\FormDefinition;
 use Shipard\Core\Form\FormHeaderInfo;
 use Shipard\Core\Form\TableForm;
+use Shipard\Module\Core\System\ActiveUsersOptions;
 
+/**
+ * Formulář úkolu (#199 U10, U11): název, popis v Markdownu, řešitel
+ * a termín, přílohy. Nový úkol má na hlavním tlačítku „Založit úkol“ a po
+ * založení se formulář zavře — viewer úkol vybere a ukáže jeho osu.
+ */
 class TasksForm extends TableForm
 {
     public function buildFormDefinition(array $data, bool $isNew): FormDefinition
@@ -16,31 +22,45 @@ class TasksForm extends TableForm
             ->section()
                 ->col()
                     ->input('title', required: true)
-                    ->textarea('description')
-                    ->select('priority', options: $this->resolvePriorityOptions())
-                    ->date('due_date')
+                    ->markdown('description')
+                    ->inline()
+                        ->select(
+                            'assignee',
+                            options: $this->assigneeOptions($data),
+                            required: false,
+                            placeholder: $this->formText('tasks.core.formTexts', 'task.assigneePlaceholder', 'Unassigned'),
+                        )
+                        ->date('due_date')
+                    ->endInline()
             ->build();
 
         return new FormDefinition(
-            table:    $this->table,
-            title:    'Úkol',
-            titleNew: 'Nový úkol',
-            tabs:     [$basic],
+            table:         $this->table,
+            title:         'Úkol',
+            titleNew:      'Nový úkol',
+            tabs:          [$basic, $this->attachmentsTab()],
+            createLabel:   $this->formText('tasks.core.formTexts', 'task.createLabel', 'Create task'),
+            closeOnCreate: true,
         );
     }
 
     /**
-     * Strukturovaná hlavička úkolu.
+     * Nabídka řešitelů: aktivní uživatelé a uložený řešitel, i kdyby už
+     * aktivní nebyl (jinak by ho select při uložení tiše vyprázdnil).
      *
-     *   ┌──┐ Zavolat účetní o uzávěrce
-     *   │☑ │ [Nový] Priorita Vysoká · Termín 15.05.2024
-     *   └──┘
-     *
-     *   - title  = title úkolu, fallback na formDef.title („Úkol")
-     *   - info[] = priorita (pokud je vyplalněná a známá v cfgItem) +
-     *              termín (pokud je vypělněný)
-     *   - icon   = stejná jako u vieweru úkolů
-     *   - summary = prázdný (úkoly nemají totals)
+     * @param array<string, mixed> $data
+     * @return list<array{value: int, label: string}>
+     */
+    private function assigneeOptions(array $data): array
+    {
+        if ($this->db === null) {
+            return [];
+        }
+        return ActiveUsersOptions::forForm($this->db, $data['assignee'] ?? null, $this->language);
+    }
+
+    /**
+     * Strukturovaná hlavička úkolu: číslo a název, v údajích termín.
      *
      * @param array<string, mixed> $data
      */
@@ -51,12 +71,12 @@ class TasksForm extends TableForm
             return null;
         }
 
-        $info = [];
-
-        $priority = $this->resolvePriorityLabel((string) ($data['priority'] ?? ''));
-        if ($priority !== '') {
-            $info[] = ['label' => 'Priorita', 'value' => $priority];
+        $number = (int) ($data['number'] ?? 0);
+        if ($number > 0) {
+            $title = '#' . $number . ' ' . $title;
         }
+
+        $info = [];
 
         $dueDate = $this->formatDate($data['due_date'] ?? null) ?? '';
         if ($dueDate !== '') {
@@ -67,56 +87,6 @@ class TasksForm extends TableForm
             title: $title,
             info: $info,
             icon: 'list-check',
-        );
-    }
-
-    /**
-     * Resolvuje lokalizovaný název priority z cfgItem. Neznámý klíč nebo
-     * chybějící config → prázdný string (volající pak položku v info vynechá
-     * — radši nic než ukazovat surový enum klíč „high").
-     */
-    protected function resolvePriorityLabel(string $key): string
-    {
-        if ($key === '' || $this->config === null) {
-            return '';
-        }
-        $cfg = $this->config->cfgItem('tasks.core.priorities');
-        if (is_array($cfg) && isset($cfg[$key]['name'])) {
-            return (string) $cfg[$key]['name'];
-        }
-        return '';
-    }
-
-    /**
-     * @return list<array{value: string, label: string}>
-     */
-    private function resolvePriorityOptions(): array
-    {
-        if ($this->config === null) {
-            return [];
-        }
-
-        $cfgData = $this->config->cfgItem('tasks.core.priorities');
-        if (!is_array($cfgData)) {
-            return [];
-        }
-
-        $entries = [];
-        foreach ($cfgData as $key => $entry) {
-            if (!is_array($entry) || !isset($entry['name'])) {
-                continue;
-            }
-            $entries[] = [
-                'key'   => (string) $key,
-                'name'  => (string) $entry['name'],
-                'order' => (int) ($entry['order'] ?? 999),
-            ];
-        }
-        usort($entries, fn(array $a, array $b) => $a['order'] <=> $b['order']);
-
-        return array_map(
-            fn(array $e) => ['value' => $e['key'], 'label' => $e['name']],
-            $entries,
         );
     }
 }

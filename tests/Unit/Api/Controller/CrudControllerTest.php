@@ -81,8 +81,12 @@ class TestableCrudController extends CrudController
 		return $id;
 	}
 
+	/** Počet zápisů existujícího záznamu. */
+	public int $updates = 0;
+
 	protected function updateRecord(string $tableName, int $id, array $data): void
 	{
+		$this->updates++;
 		if (isset($this->store[$tableName][$id])) {
 			$this->store[$tableName][$id] = array_merge($this->store[$tableName][$id], $data);
 		}
@@ -501,6 +505,27 @@ class CrudControllerTest extends TestCase
 		$this->assertSame(405, $this->getStatus($resp));
 		$this->assertSame('TABLE_SYSTEM_MANAGED', $resp->getPayload()['error']['code']);
 		$this->assertSame(200, $this->getStatus($ctrl->show('sent', 1, $this->req())));
+	}
+
+	public function testUpdateWithoutWritableColumnWritesNothing(): void
+	{
+		// Tabulka jen se systémovými sloupci (osa úkolů): PUT nemá co uložit.
+		$def = TableDefinition::fromArray([
+			'tableId'       => 491,
+			'name'          => 'Timeline',
+			'systemManaged' => true,
+			'columns'       => [
+				['id' => 'id', 'name' => 'ID', 'type' => 'int', 'autoIncrement' => true, 'primaryKey' => true],
+				['id' => 'text', 'name' => 'Text', 'type' => 'text', 'nullable' => true, 'system' => true],
+			],
+		]);
+		$ctrl = $this->ctrl(['timeline' => $def], ['timeline' => [['id' => 1, 'text' => 'Původní']]]);
+
+		$resp = $ctrl->update('timeline', 1, $this->req('PUT', '/api/v1/timeline/1', [], json_encode(['text' => 'Přepsáno'])));
+
+		$this->assertSame(200, $this->getStatus($resp));
+		$this->assertSame('Původní', $resp->getPayload()['data']['text']);
+		$this->assertSame(0, $ctrl->updates);
 	}
 
 	public function testSystemManagedTableStillListsAndShows(): void

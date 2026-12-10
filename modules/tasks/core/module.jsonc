@@ -3,16 +3,17 @@
     "name": "Tasks",
     "name:cs": "Úkoly",
     "name:en": "Tasks",
-    "description": "Personal and shared to-do list with priorities, due dates and a simple lifecycle",
-    "description:cs": "Osobní i sdílený seznam úkolů s prioritami, termíny a jednoduchým životním cyklem",
-    "description:en": "Personal and shared to-do list with priorities, due dates and a simple lifecycle",
+    "description": "Tasks with an assignee, a due date and a timeline of comments and events",
+    "description:cs": "Úkoly s řešitelem, termínem a časovou osou komentářů a událostí",
+    "description:en": "Tasks with an assignee, a due date and a timeline of comments and events",
 
     "dependencies": [
         "core.system"
     ],
 
     "tables": [
-        "tasks_core_tasks"
+        "tasks_core_tasks",
+        "tasks_core_timeline"
     ],
 
     "viewers": [
@@ -25,7 +26,9 @@
             "table": "tasks_core_tasks",
             "class": "Shipard\\Module\\Tasks\\Core\\TasksViewer",
             "navSection": "_top",
-            "navOrder": 40
+            "navOrder": 40,
+            // Přílohy mají vlastní tab — první tab je časová osa (#199 U8).
+            "detailAttachments": "tab"
         }
     ],
 
@@ -36,17 +39,36 @@
         }
     ],
 
+    // Akce záznamu v detailu úkolu (#199 D17): řešitele mění dokument úkolu,
+    // událost do osy zapíše on.
+    "recordActions": [
+        {
+            "id": "assign",
+            "table": "tasks_core_tasks",
+            "class": "Shipard\\Module\\Tasks\\Core\\Actions\\AssignAction",
+            "order": 100
+        }
+    ],
+
     "documentClasses": [
         {
             "table": "tasks_core_tasks",
             "class": "Shipard\\Module\\Tasks\\Core\\TaskDocument"
+        },
+        {
+            // Osu zapisuje jen TimelineWriter — dokument uložení přes gateway odmítá.
+            "table": "tasks_core_timeline",
+            "class": "Shipard\\Module\\Tasks\\Core\\TimelineDocument"
         }
     ],
 
     "config": [
         { "id": "tasks.core.docStatesTasks", "file": "config/docStatesTasks.jsonc" },
-        { "id": "tasks.core.priorities",     "file": "config/priorities.jsonc" },
+        { "id": "tasks.core.timelineKinds",  "file": "config/timelineKinds.jsonc" },
+        { "id": "tasks.core.timelineEvents", "file": "config/timelineEvents.jsonc" },
         // Texty vieweru úkolů (#133 D66).
-        { "id": "tasks.core.viewerDetailLabels", "file": "config/viewerDetailLabels.jsonc" }
+        { "id": "tasks.core.viewerDetailLabels", "file": "config/viewerDetailLabels.jsonc" },
+        // Texty prvků formuláře úkolu (#150 D87).
+        { "id": "tasks.core.formTexts", "file": "config/formTexts.jsonc" }
     ]
 }

@@ -1,0 +1,16 @@
+{
+    // tasks.core.timelineKinds
+    //
+    // Druh položky časové osy úkolu (`tasks_core_timeline.kind`).
+
+    "comment": {
+        "name": "Comment",
+        "name:cs": "Komentář",
+        "name:en": "Comment"
+    },
+    "event": {
+        "name": "Event",
+        "name:cs": "Událost",
+        "name:en": "Event"
+    }
+}

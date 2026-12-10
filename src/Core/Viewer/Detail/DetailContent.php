@@ -14,7 +14,8 @@ namespace Shipard\Core\Viewer\Detail;
  * (#192 D9 — posílá se zdroj v Markdownu, kreslí ho frontend), strom jen
  * pro čtení `tree` (#194 D6 — skládá ho `TreeContent`), řada tlačítek
  * `actions` (#197 U21 — skládá ho `ActionsContent`); jediné HTML
- * v kontraktu je `untrusted-html` (tělo e-mailu v sandboxu). Tvar
+ * v kontraktu je `untrusted-html` (tělo e-mailu v sandboxu). Časová osa
+ * úkolu `task-timeline` (#199 U7) je vázaná na viewer Úkolů. Tvar
  * jednotlivých typů: docs/frontend.md → Formát detail panelu.
  */
 final class DetailContent
@@ -23,7 +24,7 @@ final class DetailContent
         'properties', 'table', 'heading', 'composite',
         'notice', 'badges', 'empty', 'text', 'code', 'hint', 'markdown', 'tree', 'actions',
         'untrusted-html', 'attachment-grid', 'attachments',
-        'failure', 'proposal', 'document',
+        'failure', 'proposal', 'document', 'task-timeline',
     ];
 
     /**

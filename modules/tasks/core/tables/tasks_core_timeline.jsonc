@@ -1,0 +1,126 @@
+{
+    "tableId": 493,
+    "name": "Task timeline",
+    "name:cs": "Časová osa úkolů",
+    "name:en": "Task timeline",
+
+    // Časová osa úkolu (#199 D5, D13, D14): komentáře a systémové události
+    // v jedné tabulce. Zapisuje jen `TimelineWriter` — komentáře ze služby
+    // `TaskComments`, události z `TaskDocument` při uložení úkolu. Položky
+    // se nemažou; komentář smí upravit jen jeho autor.
+    //
+    // Generický zápis tabulku nemění: `systemManaged` odmítá založení
+    // a smazání přes CRUD, všechny sloupce jsou `system` (zápis z CRUD
+    // i z formuláře je zahodí) a `TimelineDocument` odmítá uložení přes
+    // gateway. `ds-reset` tabulku zahazuje spolu s úkoly.
+
+    "hideFromNavigation": true,
+    "systemManaged": true,
+
+    "columns": [
+        {
+            "id": "id",
+            "name": "ID",
+            "type": "int",
+            "autoIncrement": true,
+            "primaryKey": true
+        },
+        {
+            "id": "task",
+            "name": "Task",
+            "name:cs": "Úkol",
+            "name:en": "Task",
+            "type": "int",
+            "nullable": false,
+            "reference": "tasks_core_tasks",
+            "system": true
+        },
+        {
+            "id": "kind",
+            "name": "Kind",
+            "name:cs": "Druh",
+            "name:en": "Kind",
+            "type": "enumString",
+            "length": 10,
+            "nullable": false,
+            "cfgItem": "tasks.core.timelineKinds",
+            "system": true
+        },
+        {
+            // Jen u položky druhu `event`.
+            "id": "event",
+            "name": "Event",
+            "name:cs": "Událost",
+            "name:en": "Event",
+            "type": "enumString",
+            "length": 20,
+            "nullable": true,
+            "cfgItem": "tasks.core.timelineEvents",
+            "system": true
+        },
+        {
+            // Kdo položku zapsal; strojový kontext (CLI, cron) nechává NULL.
+            "id": "author",
+            "name": "Author",
+            "name:cs": "Autor",
+            "name:en": "Author",
+            "type": "int",
+            "nullable": true,
+            "reference": "core_system_users",
+            "system": true
+        },
+        {
+            "id": "created",
+            "name": "Created",
+            "name:cs": "Vytvořeno",
+            "name:en": "Created",
+            "type": "datetime",
+            "nullable": false,
+            "system": true
+        },
+        {
+            // Jen u komentáře.
+            "id": "text",
+            "name": "Text",
+            "name:cs": "Text",
+            "name:en": "Text",
+            "type": "text",
+            "format": "markdown",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Čas poslední úpravy komentáře; NULL = neupravený.
+            "id": "edited",
+            "name": "Edited",
+            "name:cs": "Upraveno",
+            "name:en": "Edited",
+            "type": "datetime",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Údaje události — id a hodnoty, nikdy texty: {"assignee": 12},
+            // {"dueDate": "2026-12-12"}. Větu skládá server až při čtení.
+            "id": "data",
+            "name": "Data",
+            "name:cs": "Údaje",
+            "name:en": "Data",
+            "type": "json",
+            "nullable": true,
+            "system": true
+        }
+    ],
+
+    "indexes": [
+        {
+            "id": "idx_task_created",
+            "type": "index",
+            "columns": [
+                {"column": "task"},
+                {"column": "created"},
+                {"column": "id"}
+            ]
+        }
+    ]
+}

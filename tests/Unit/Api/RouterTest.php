@@ -1582,6 +1582,33 @@ class RouterTest extends TestCase
 		$this->assertRoute($result, 'alerts', 'unsnooze', null, 3);
 	}
 
+	public function testTaskCommentRoutes(): void
+	{
+		$add = $this->router->resolve('/api/v1/_tasks/tasks/14/comments', 'POST');
+		$this->assertInstanceOf(Route::class, $add);
+		$this->assertRoute($add, 'tasks', 'addComment', null, 14);
+
+		$edit = $this->router->resolve('/api/v1/_tasks/comments/51', 'PATCH');
+		$this->assertInstanceOf(Route::class, $edit);
+		$this->assertRoute($edit, 'tasks', 'editComment', null, 51);
+	}
+
+	public function testTaskCommentRoutesRejectOtherMethodsAndPaths(): void
+	{
+		foreach ([
+			['/api/v1/_tasks/tasks/14/comments', 'GET', 'METHOD_NOT_ALLOWED'],
+			['/api/v1/_tasks/comments/51', 'POST', 'METHOD_NOT_ALLOWED'],
+			['/api/v1/_tasks/comments/51', 'DELETE', 'METHOD_NOT_ALLOWED'],
+			['/api/v1/_tasks/tasks/0/comments', 'POST', 'NOT_FOUND'],
+			['/api/v1/_tasks/tasks/14', 'POST', 'NOT_FOUND'],
+			['/api/v1/_tasks/comments/abc', 'PATCH', 'NOT_FOUND'],
+		] as [$path, $method, $code]) {
+			$result = $this->router->resolve($path, $method);
+			$this->assertInstanceOf(Response::class, $result, "{$method} {$path}");
+			$this->assertSame($code, $result->getPayload()['error']['code'], "{$method} {$path}");
+		}
+	}
+
 	public function testAlertsUnknownActionIs404(): void
 	{
 		$result = $this->router->resolve('/api/v1/_alerts/alerts/3/explode', 'POST');

@@ -57,6 +57,12 @@ Tyhle stránky slouží dvěma čtenářům: tobě a vestavěnému AI asistentov
 | [Odeslaná pošta](posta/odeslana-posta.md) | Kde najdeš všechno, co z Shipardu odešlo e-mailem — komu, kdy, s jakými přílohami a jak odeslání dopadlo; jak zprávu odeslat znovu, archivovat nebo smazat. |
 | [Příjem pošty](posta/prijem-posty.md) | Jak dostat fakturu do Shipardu, co se s ní pak děje a jak si poradit s poštou, ve které není doklad ani dokument. |
 
+### Úkoly
+
+| Stránka | Co v ní najdeš |
+|---------|----------------|
+| [Úkoly](ukoly/ukoly.md) | Jak založit úkol a dát mu řešitele a termín, jak k úkolu psát komentáře, jak ho uzavřít nebo znovu otevřít, jak ho přeřadit jinému řešiteli a jak v úkolech hledat. |
+
 ### Faktury přijaté
 
 | Stránka | Co v ní najdeš |

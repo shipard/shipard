@@ -27,6 +27,8 @@
     /** Právě běžící akce detailu — ViewerDetail jí zablokuje tlačítko. */
     busyActionId = null,
     onRefresh,
+    /** Obsah detailu hlásí rozepsaný text (komentář úkolu) — jen se předává dál. */
+    onDirtyChange = null,
     onClose,
   } = $props();
 
@@ -62,7 +64,7 @@
     <button class="shpd-drawer__close" onclick={() => onClose?.()} aria-label={t('viewer.drawer.close')}>×</button>
   </div>
   <div class="shpd-drawer__body">
-    <ViewerDetail {detail} {loading} {onRefresh} {onAction} {busyActionId} />
+    <ViewerDetail {detail} {loading} {onRefresh} {onAction} {busyActionId} {onDirtyChange} />
   </div>
 </div>
 

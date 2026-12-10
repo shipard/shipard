@@ -1,5 +1,6 @@
 <script>
-  // Sdílený kebab (#155 D114): tlačítko ⋮ a bublina s akcemi. Jediná
+  // Sdílený kebab (#155 D114): tlačítko ⋮ a bublina s akcemi (položky kreslí
+  // sdílená `MenuItems`, stejně jako u děleného tlačítka). Jediná
   // implementace v aplikaci — stavová lišta formuláře, patička náhledu
   // dokladu a horní lišta na telefonu; co do kebabu patří, rozhoduje
   // volající (docs/design-system.md → Akce na telefonu).
@@ -18,6 +19,7 @@
   //   testid     `data-testid` tlačítka ⋮; položky nesou `item.testid`
   import Icon from './Icon.svelte';
   import Popover from './Popover.svelte';
+  import MenuItems from './MenuItems.svelte';
   import { iconMore } from '../../icons.js';
   import { t } from '../../i18n/index.js';
 
@@ -64,22 +66,8 @@
   </button>
 
   {#if open}
-    <Popover open={true} {anchor} {placement} onClose={close}>
-      <div class="shpd-kebab__menu" role="menu">
-        {#each items as item (item.key)}
-          <button
-            type="button"
-            role="menuitem"
-            class="shpd-kebab__item"
-            class:shpd-kebab__item--danger={item.danger}
-            disabled={item.disabled}
-            data-testid={item.testid}
-            onclick={() => runItem(item)}
-          >
-            {item.label}
-          </button>
-        {/each}
-      </div>
+    <Popover open={true} {anchor} {placement} flush onClose={close}>
+      <MenuItems {items} onPick={runItem} />
     </Popover>
   {/if}
 {/if}
@@ -127,39 +115,5 @@
 
   button.shpd-kebab--plain:hover:not(:disabled) {
     background-color: var(--shpd-kebab-hover-bg, var(--shpd-color-bg-hover));
-  }
-
-  /* Položky v bublině (světlé pozadí Popoveru — i u kebabu v barevné
-     liště). */
-  .shpd-kebab__menu {
-    display: flex;
-    flex-direction: column;
-    min-width: 11.25rem;
-    padding: var(--shpd-space-xs) 0;
-  }
-
-  .shpd-kebab__item {
-    text-align: left;
-    padding: 0.625rem 0.875rem;
-    border: none;
-    background: none;
-    font-family: inherit;
-    font-size: var(--shpd-font-size-sm);
-    color: var(--shpd-color-text);
-    cursor: pointer;
-  }
-
-  .shpd-kebab__item:hover:not(:disabled) {
-    background-color: var(--shpd-color-bg-hover);
-  }
-
-  .shpd-kebab__item:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  /* Destruktivní akce červeně — závažnost je vidět i bez velkého tlačítka. */
-  .shpd-kebab__item--danger {
-    color: var(--shpd-color-danger-text);
   }
 </style>

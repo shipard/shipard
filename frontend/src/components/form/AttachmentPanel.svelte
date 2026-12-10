@@ -6,7 +6,9 @@
     renameAttachment,
     setAttachmentSendFlag,
     formatFileSize,
+    notifyAttachmentChange,
   } from '../../api/attachments.js';
+  import { addPending, removePending, uploadPending } from '../../utils/pendingAttachments.js';
   import { downloadAttachment } from '../../utils/attachmentObjects.js';
   import AttachmentThumb from '../ui/AttachmentThumb.svelte';
   import Button from '../ui/Button.svelte';
@@ -15,7 +17,6 @@
   import { iconUpload, iconDownload, iconDelete, iconEdit, iconFile, iconFilePdf, iconFileImage, iconSpinner, iconSendWith } from '../../icons.js';
   import { t } from '../../i18n/index.js';
   import { translateError } from '../../i18n/errors.js';
-  import { post } from '../../api/client.js';
 
   let {
     tableId,
@@ -30,11 +31,17 @@
     // `disabled`; proto má vlastní vypínač.
     sendFlag = false,
     sendFlagDisabled = false,
+    // Čekající soubory nového záznamu (#199 D19): pole `File`, které drží
+    // formulář a nahraje ho hned po založení záznamu. Jen s touto vazbou
+    // (`bind:pending`) je panel bez `recordId` aktivní — jinak ukáže
+    // hlášku „nejprve uložte“ (přílohy pod-záznamu ve FormTab).
+    pending = $bindable(null),
   } = $props();
 
+  const pendingMode = $derived(recordId == null && Array.isArray(pending));
+
   function notifyContentChange() {
-    if (!changeEndpoint || recordId == null) return;
-    post(changeEndpoint.replace('{id}', recordId), {}).catch(() => {});
+    notifyAttachmentChange(changeEndpoint, recordId);
   }
 
   let attachments = $state([]);
@@ -45,6 +52,8 @@
   let renameValue = $state('');
   let sendFlagBusyId = $state(null);
   let sendFlagError = $state(null);
+  // Názvy souborů, které se při posledním nahrání nepodařilo uložit.
+  let uploadFailed = $state([]);
 
   // ── Load attachments ────────────────────────────────────────────────────────
 
@@ -68,13 +77,26 @@
 
   async function handleFiles(files) {
     if (!files || files.length === 0 || disabled) return;
-    uploading = true;
-    for (const file of files) {
-      await uploadAttachment(tableId, recordId, file);
+    // Nový záznam: soubory jen zařadit, nahraje je formulář po založení.
+    if (pendingMode) {
+      pending = addPending(pending, files);
+      return;
     }
+    if (recordId == null) return;
+    // `FileList` z inputu se po vymazání jeho hodnoty vyprázdní — kopie.
+    const list = Array.from(files);
+    uploading = true;
+    uploadFailed = [];
+    const result = await uploadPending(list, (file) => uploadAttachment(tableId, recordId, file));
     uploading = false;
+    uploadFailed = result.failed;
     await fetchAttachments(tableId, recordId);
-    notifyContentChange();
+    if (result.uploaded > 0) notifyContentChange();
+  }
+
+  function removePendingFile(index) {
+    if (disabled) return;
+    pending = removePending(pending, index);
   }
 
   function handleFileInput(e) {
@@ -164,8 +186,9 @@
     return mime.startsWith('image/') || mime === 'application/pdf';
   }
 
+  // Příloha ze serveru nese `mime_type`, čekající soubor (`File`) `type`.
   function fileIcon(att) {
-    const mime = att.mime_type ?? '';
+    const mime = att.mime_type ?? att.type ?? '';
     if (mime === 'application/pdf') return iconFilePdf;
     if (mime.startsWith('image/')) return iconFileImage;
     return iconFile;
@@ -184,7 +207,61 @@
   role="region"
   aria-label={t('attachments.title')}
 >
-  {#if recordId == null}
+  {#if pendingMode}
+    <!-- Nový záznam: soubory čekají v prohlížeči, nahrají se po založení. -->
+    <div class="shpd-attachments__toolbar">
+      <Button
+        label={t('attachments.upload')}
+        icon={iconUpload}
+        variant="secondary"
+        size="sm"
+        {disabled}
+        onclick={() => fileInput.click()}
+        testid="attachments-pending-add"
+      />
+      <input
+        bind:this={fileInput}
+        type="file"
+        multiple
+        class="shpd-attachments__file-input"
+        onchange={handleFileInput}
+        data-testid="attachments-pending-input"
+      />
+      <span class="shpd-attachments__count">
+        {t('attachments.count', { count: pending.length })}
+      </span>
+    </div>
+
+    <div class="shpd-attachments__pending-hint">{t('attachments.pendingHint')}</div>
+
+    {#if pending.length === 0}
+      <div class="shpd-attachments__empty">
+        <div class="shpd-attachments__drop-hint">
+          {t('attachments.dropHint')}
+        </div>
+      </div>
+    {:else}
+      <ul class="shpd-attachments__pending" data-testid="attachments-pending-list">
+        {#each pending as file, i (`${file.name}:${file.size}:${file.lastModified}`)}
+          <li class="shpd-attachments__pending-item" data-testid="attachments-pending-item">
+            <span class="shpd-attachments__pending-icon">
+              <Icon icon={fileIcon(file)} size="md" />
+            </span>
+            <span class="shpd-attachments__pending-name" title={file.name}>{file.name}</span>
+            <span class="shpd-attachments__size">{formatFileSize(file.size)}</span>
+            <Button
+              label={t('attachments.pendingRemove')}
+              variant="secondary"
+              size="sm"
+              {disabled}
+              onclick={() => removePendingFile(i)}
+              testid="attachments-pending-remove"
+            />
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  {:else if recordId == null}
     <div class="shpd-attachments__info">
       {t('attachments.saveFirst')}
     </div>
@@ -214,6 +291,12 @@
 
     {#if sendFlagError}
       <div class="shpd-attachments__notice"><Notice tone="danger">{sendFlagError}</Notice></div>
+    {/if}
+
+    {#if uploadFailed.length > 0}
+      <div class="shpd-attachments__notice">
+        <Notice tone="danger">{t('attachments.uploadFailed', { names: uploadFailed.join(', ') })}</Notice>
+      </div>
     {/if}
 
     <!-- Content -->
@@ -378,6 +461,58 @@
     color: var(--shpd-color-text-secondary);
     font-size: var(--shpd-font-size-sm);
     text-align: center;
+  }
+
+  /* Čekající soubory nového záznamu (#199 D19): nápověda a řádkový seznam —
+     náhledy nejsou, soubor ještě není na serveru. */
+  .shpd-attachments__pending-hint {
+    margin-bottom: var(--shpd-space-md);
+    font-size: var(--shpd-font-size-sm);
+    color: var(--shpd-color-text-secondary);
+  }
+
+  .shpd-attachments__pending {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border: 1px solid var(--shpd-color-border);
+    border-radius: var(--shpd-radius-md);
+    background: var(--shpd-color-bg);
+  }
+
+  .shpd-attachments__pending-item {
+    display: flex;
+    align-items: center;
+    gap: var(--shpd-space-md);
+    min-width: 0;
+    padding: var(--shpd-space-sm) var(--shpd-space-md);
+  }
+
+  .shpd-attachments__pending-item + .shpd-attachments__pending-item {
+    border-top: 1px solid var(--shpd-color-border);
+  }
+
+  .shpd-attachments__pending-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    color: var(--shpd-color-text-secondary);
+  }
+
+  .shpd-attachments__pending-name {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--shpd-font-size-sm);
+    font-weight: 500;
+    color: var(--shpd-color-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .shpd-attachments__pending-item .shpd-attachments__size {
+    flex-shrink: 0;
   }
 
   /* Grid of cards */

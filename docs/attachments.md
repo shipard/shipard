@@ -503,6 +503,36 @@ Formuláře pro záznamy, které podporují přílohy, zobrazí tab „Přílohy
   prohlížení (`readOnly` prop formuláře, pak se ukazuje jen značka)
   a během ukládání.
 
+**Čekající soubory nového záznamu** (#199 D19). Formulář záznamu, který
+ještě neexistuje, přílohy přijímá hned: panel dostane `recordId == null`
+a vazbu `bind:pending` (pole `File`, drží ho `FormEditor`) a přepne se do
+režimu fronty —
+
+- tlačítko „Nahrát přílohu“ a přetažení soubory **nenahrávají**, jen je
+  zařadí do fronty (`utils/pendingAttachments.js` → `addPending()`; tentýž
+  soubor podle názvu, velikosti a času změny se nezařadí dvakrát);
+- nad seznamem je nápověda „Soubory se nahrají po založení záznamu.“
+  (`attachments.pendingHint`), seznam je řádkový — ikona podle typu
+  souboru, název, velikost a **Odebrat**. Náhledy nejsou (soubor není na
+  serveru); přejmenování, „Odeslat s dokladem“ a pořadí se nabídnou až
+  u nahrané přílohy;
+- frontu nahraje formulář hned po založení záznamu, soubor po souboru,
+  a teprve pak se zavře nebo znovu načte (`docs/edit-forms.md` kap. 5 →
+  Toolbar formuláře). Soubor, který se nenahrál, vyjmenuje oznámení —
+  záznam už existuje a přílohu jde přidat v jeho formuláři nebo přetažením
+  na řádek;
+- zavření formuláře s neprázdnou frontou se ptá Zahodit / Zůstat.
+
+Bez vazby `bind:pending` zůstává u nového záznamu hláška „Nejprve uložte
+záznam…“ (`attachments.saveFirst`). Frontu dnes nabízí každý formulář
+nového záznamu se záložkou Přílohy — žádný z nich přílohu při uložení
+nečte ani nevyžaduje. Formulář, kterému by vadilo, že soubor dorazí až po
+insertu, vazbu nepředá.
+
+Nahrání z panelu u existujícího záznamu jde stejnou funkcí
+(`uploadPending()`): soubory, které se nepodařilo nahrát, panel vyjmenuje
+hláškou `attachments.uploadFailed` a ostatní nahraje.
+
 Read-only grid (`AttachmentGrid` — detail dokladu, náhledy vedle formuláře)
 ukazuje u příloh s příznakem značku „Odeslat s dokladem", bez přepínání.
 

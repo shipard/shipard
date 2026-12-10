@@ -247,6 +247,25 @@ začneš karty zakládat ručně.
 na kartě vybereš, ale Shipard se podle něj ještě nechová — žádné množství,
 žádné části souboru.
 
+## Úkoly
+
+**Úkoly žijí jen ve své agendě.** Na Dashboard nechodí, k dokladu, zprávě
+ani jinému záznamu úkol nepřipojíš a AI asistent je nevidí ani nezakládá.
+
+**O úkolu se nikdo nedozví sám.** Přiřazení, komentář ani blížící se
+termín nepošlou e-mail ani upozornění — řešitel se musí podívat do Úkolů.
+
+**Úkol ani komentář nejde smazat.** Omylem založený úkol uzavři bez
+řešení; vlastní komentář jde jen přepsat a historie úprav se nevede.
+
+**Úkoly nemají prioritu, štítky ani práva.** Každý přihlášený uživatel
+vidí všechny úkoly a může kterýkoli upravit, přeřadit i uzavřít.
+
+**Rozepsaný komentář se neukládá** a Shipard se na něj zeptá jen při
+kliknutí na jiný úkol a při zavření detailu — přepnutí záložky, filtr,
+hledání a odchod do jiné agendy ho zahodí bez dotazu. Hledání nečte text
+komentářů. Viz [Úkoly](ukoly/ukoly.md).
+
 ## Místa
 
 **Místo nepřetáhneš myší.** Ve stromu v **Nastavení aplikace → Místa**

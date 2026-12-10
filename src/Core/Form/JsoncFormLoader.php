@@ -63,6 +63,8 @@ class JsoncFormLoader
             title: $data['title'] ?? $tableDef->name,
             titleNew: $data['titleNew'] ?? $data['title'] ?? $tableDef->name,
             tabs: $tabs,
+            createLabel: isset($data['createLabel']) && is_string($data['createLabel']) ? $data['createLabel'] : null,
+            closeOnCreate: ($data['closeOnCreate'] ?? false) === true,
         );
     }
 

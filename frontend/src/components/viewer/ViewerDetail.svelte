@@ -16,6 +16,7 @@
   import DocumentLockBanner from '../ui/DocumentLockBanner.svelte';
   import SectionHeading from '../ui/SectionHeading.svelte';
   import SpanBadge from './SpanBadge.svelte';
+  import TaskTimeline from '../tasks/TaskTimeline.svelte';
   import { resolveIcon } from '../../icons.js';
   import { t } from '../../i18n/index.js';
   import { translateError } from '../../i18n/errors.js';
@@ -30,7 +31,19 @@
   // busyActionId: id akce detailu, která právě běží — její tlačítko je
   // zablokované (dvojklik na Vystavit opravný doklad by založil dva
   // koncepty, #92 task B U8). Nastavuje hostitel (Viewer.svelte).
-  let { detail = null, loading = false, onRefresh, onAction = null, hideSingleTabBar = false, busyActionId = null } = $props();
+  let {
+    detail = null,
+    loading = false,
+    // `onRefresh(opts?)` — `{silent: true}` = načíst detail znovu bez
+    // vyprázdnění panelu (časová osa úkolu po odeslání komentáře).
+    onRefresh,
+    onAction = null,
+    hideSingleTabBar = false,
+    busyActionId = null,
+    // Nepovinné: obsah detailu hlásí rozepsaný text (komentář úkolu) —
+    // hostitel pak hlídá přepnutí na jiný záznam.
+    onDirtyChange = null,
+  } = $props();
 
   // Akce k vykreslení: Tisk na účtenkovou tiskárnu (`printPos`, #177 U40)
   // posílá server vždy, ale vidět je jen na registrovaném zařízení, jehož
@@ -451,6 +464,20 @@
 
       {:else if content?.type === 'document'}
         <DocumentDetail content={content} onAction={onAction} />
+
+      {:else if content?.type === 'task-timeline'}
+        <!-- Časová osa úkolu (#199 U7). Po zápisu se detail načte znovu
+             potichu (`silent`), ať se osa ani pole pro komentář
+             neodmontují; bez `onRefresh` (modal jen ke čtení) je osa bez
+             pole pro komentář. Klíč = úkol: rozepsaný text nepřechází na
+             jiný záznam. -->
+        {#key content.taskId}
+          <TaskTimeline
+            block={content}
+            onChanged={onRefresh ? () => onRefresh({ silent: true }) : null}
+            onDirtyChange={onDirtyChange}
+          />
+        {/key}
       {/if}
     {/snippet}
 

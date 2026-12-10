@@ -348,6 +348,7 @@ export default {
   'form.selectEmpty': 'nevybráno',
   // Aria-label kebabu (⋮) v mobilním footeru — vedlejší přechody dokladu.
   'form.moreActions': 'Další akce',
+  'splitButton.menu': 'Další možnosti',
   // Neutrální nadpis — banner se ukazuje při Uložit i Potvrdit i Opravit.
   'form.validation.bannerTitle': 'Formulář obsahuje chyby:',
   'form.warnings.bannerTitle': 'Uloženo, ale zkontroluj:',
@@ -367,6 +368,10 @@ export default {
   'attachments.title': 'Přílohy',
   'attachments.generated': 'Vygenerováno',
   'attachments.saveFirst': 'Nejprve uložte záznam, poté budete moci přidávat přílohy.',
+  'attachments.pendingHint': 'Soubory se nahrají po založení záznamu.',
+  'attachments.pendingRemove': 'Odebrat',
+  'attachments.pendingFailed': 'Záznam se založil, ale tyto přílohy se nenahrály: {names}. Přidejte je v detailu nebo přetažením na řádek.',
+  'attachments.uploadFailed': 'Tyto soubory se nepodařilo nahrát: {names}.',
   'attachments.upload': 'Nahrát přílohu',
   'attachments.count': '{count, plural, one {# příloha} few {# přílohy} many {# příloh} other {# příloh}}',
   'attachments.loading': 'Načítám přílohy…',
@@ -408,6 +413,13 @@ export default {
   'error.CORRECTIVE_SOURCE_INVALID': 'Opravný doklad nejde vystavit: {message}',
   'error.CORRECTIVE_APPLY_FAILED': 'Opravný doklad se nepodařilo založit: {message}',
   'error.RECORD_ACTION_NOT_FOUND': 'Tato akce pro záznam neexistuje',
+  // Komentáře úkolů (#199) — POST /_tasks/tasks/{id}/comments, PATCH /_tasks/comments/{id}
+  'error.TASK_NOT_FOUND': 'Úkol už neexistuje',
+  'error.TASK_COMMENT_NOT_FOUND': 'Komentář už neexistuje',
+  'error.TASK_COMMENT_FORBIDDEN': 'Komentář smí upravit jen jeho autor',
+  'error.TASK_COMMENT_EMPTY': 'Komentář je prázdný',
+  'error.TASK_TRANSITION_INVALID': 'Úkol mezitím změnil stav. Zkuste to znovu',
+  'error.TASK_SAVE_FAILED': 'Úkol se nepodařilo uložit: {message}',
   'error.PAGE_NOT_FOUND': 'Stránka neexistuje nebo její modul není zapnutý',
   'error.PAGE_CARD_NOT_FOUND': 'Tato karta na stránce už není',
   'error.RECORD_ACTION_NOT_AVAILABLE': 'Akci už pro tento záznam nelze provést — záznam se mezitím změnil',

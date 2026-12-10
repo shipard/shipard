@@ -379,6 +379,7 @@ function dispatch(
 		'statusItems' => dispatchStatusItems($route, $auth, $db, $configRuntime, $resolved->config, $serverConfig, resolveLanguage($request, $resolved->config), $tables, $resolved->state->getEffectiveState(), $resolved->state->isCronEnabled()),
 		'accbal'  => dispatchAccbal($route, $request, $db, $configRuntime, $journalEventDispatcher, $openItemLookup, $journalContributors),
 		'accounting' => dispatchAccounting($route, $request, $db, $configRuntime, $journalEventDispatcher, $documentRegistry, $resolved->config, $journalContributors),
+		'tasks' => dispatchTasks($route, $request, $auth, $db, $tables, $configRuntime, $resolved->config, $documentRegistry, $documentEventDispatcher),
 		'vat' => dispatchVat($route, $request, $db, $configRuntime, $resolved, $auth, $documentRegistry, $tables, $documentEventDispatcher),
 		'assets' => dispatchAssets($route, $request, $db, $configRuntime, $resolved, $documentRegistry, $tables, $documentEventDispatcher),
 		'docs'    => dispatchDocs($route, $request, $db, $configRuntime, $resolved, $documentRegistry, $tables, $documentEventDispatcher),
@@ -526,6 +527,25 @@ function dispatchAccounting(
 	return match ($route->action) {
 		'reaccount' => $ctrl->reaccount($request),
 		default     => Response::error('INTERNAL_ERROR', "Unknown accounting action: {$route->action}", 500),
+	};
+}
+
+function dispatchTasks(
+	Route $route,
+	Request $request,
+	AuthContext $auth,
+	\Shipard\Core\Database\DataSourceConnection $db,
+	array $tables,
+	?\Shipard\Core\Config\ConfigRuntime $configRuntime,
+	\Shipard\Core\Config\DataSourceConfig $dsConfig,
+	?\Shipard\Core\Document\DocumentRegistry $documentRegistry = null,
+	?\Shipard\Core\Document\DocumentEventDispatcher $documentEventDispatcher = null,
+): Response {
+	$ctrl = new \Shipard\Api\Controller\TasksController($db, $tables, $configRuntime, $dsConfig, $documentRegistry, $documentEventDispatcher);
+	return match ($route->action) {
+		'addComment'  => $ctrl->addComment((int) $route->id, $request, $auth),
+		'editComment' => $ctrl->editComment((int) $route->id, $request, $auth),
+		default       => Response::error('INTERNAL_ERROR', "Unknown tasks action: {$route->action}", 500),
 	};
 }
 

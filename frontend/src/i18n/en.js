@@ -339,6 +339,7 @@ export default {
   'form.selectEmpty': 'not selected',
   // Mobile footer kebab (⋮) aria-label — secondary state transitions.
   'form.moreActions': 'More actions',
+  'splitButton.menu': 'More options',
   // Neutral title — banner shows for Save as well as Confirm / Repair.
   'form.validation.bannerTitle': 'The form contains errors:',
   'form.warnings.bannerTitle': 'Saved, but please check:',
@@ -358,6 +359,10 @@ export default {
   'attachments.title': 'Attachments',
   'attachments.generated': 'Generated',
   'attachments.saveFirst': 'Save the record first, then you can add attachments.',
+  'attachments.pendingHint': 'The files will be uploaded once the record is created.',
+  'attachments.pendingRemove': 'Remove',
+  'attachments.pendingFailed': 'The record was created, but these attachments were not uploaded: {names}. Add them in the detail or by dropping them on the row.',
+  'attachments.uploadFailed': 'These files could not be uploaded: {names}.',
   'attachments.upload': 'Upload attachment',
   'attachments.count': '{count, plural, one {# attachment} other {# attachments}}',
   'attachments.loading': 'Loading attachments…',
@@ -396,6 +401,13 @@ export default {
   'error.CORRECTIVE_SOURCE_INVALID': 'The corrective document cannot be issued: {message}',
   'error.CORRECTIVE_APPLY_FAILED': 'The corrective document could not be created: {message}',
   'error.RECORD_ACTION_NOT_FOUND': 'This action does not exist for the record',
+  // Komentáře úkolů (#199) — POST /_tasks/tasks/{id}/comments, PATCH /_tasks/comments/{id}
+  'error.TASK_NOT_FOUND': 'The task no longer exists',
+  'error.TASK_COMMENT_NOT_FOUND': 'The comment no longer exists',
+  'error.TASK_COMMENT_FORBIDDEN': 'Only the author can edit a comment',
+  'error.TASK_COMMENT_EMPTY': 'The comment is empty',
+  'error.TASK_TRANSITION_INVALID': 'The task has changed its state in the meantime. Try again',
+  'error.TASK_SAVE_FAILED': 'The task could not be saved: {message}',
   'error.PAGE_NOT_FOUND': 'The page does not exist or its module is not enabled',
   'error.PAGE_CARD_NOT_FOUND': 'This card is no longer on the page',
   'error.RECORD_ACTION_NOT_AVAILABLE': 'The action can no longer be run for this record — the record has changed',

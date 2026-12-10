@@ -125,7 +125,7 @@ Odkaz u ID vede na `README.md` modulu; modul bez něj odkazuje na svůj
 
 | Modul | Název | Popis |
 |-------|-------|-------|
-| [`tasks.core`](tasks/core/README.md) | Úkoly | Osobní i sdílený seznam úkolů s prioritami, termíny a jednoduchým životním cyklem |
+| [`tasks.core`](tasks/core/README.md) | Úkoly | Úkoly s řešitelem, termínem a časovou osou komentářů a událostí |
 
 ### `world`
 
