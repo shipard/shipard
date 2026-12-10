@@ -178,11 +178,13 @@ class SentMessagesViewer extends TableViewer
 
         $attachments = $this->attachments((int) $record['id']);
         if ($attachments !== []) {
+            // Nadpis nese blok sám (`title`, #202 U3) — v širokém detailu
+            // s náhledem přílohy vedle údajů blok zmizí celý i s nadpisem.
             $blocks[] = [
-                'type' => 'heading',
-                'text' => $this->detailTabLabel(self::LABELS_CFG_ITEM, 'attachments', 'Attachments'),
+                'type'        => 'attachment-grid',
+                'title'       => $this->detailTabLabel(self::LABELS_CFG_ITEM, 'attachments', 'Attachments'),
+                'attachments' => $attachments,
             ];
-            $blocks[] = ['type' => 'attachment-grid', 'attachments' => $attachments];
         }
 
         $from = trim((string) ($record['email_from_name'] ?? '')) !== ''

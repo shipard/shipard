@@ -319,6 +319,19 @@
          včetně `composite`; bloky vázané na viewer (stav, akce, přílohy
          detailu) jí hostitel dodává tímto snippetem — volá ho pro každý
          typ, který sama nezná, i uvnitř `composite`. -->
+    {#snippet attachmentGridAside()}
+      <!-- Přepínač Miniatury / Velké náhledy bloku `attachment-grid`. -->
+      <button
+        type="button"
+        class="shpd-detail__att-toggle"
+        onclick={() => attachmentViewStore.toggle()}
+      >
+        {attachmentViewStore.mode === 'full'
+          ? t('viewer.attachments.viewGrid')
+          : t('viewer.attachments.viewFull')}
+      </button>
+    {/snippet}
+
     {#snippet viewerBlock(content)}
       {#if content?.type === 'untrusted-html'}
         <SandboxedHtml html={content.html} title={t('viewer.detail.mailBody')} />
@@ -443,18 +456,16 @@
 
       {:else if content?.type === 'attachment-grid'}
         <!-- Plochý grid příloh (bez per-message skupin) - blok composite
-             obsahu, např. sekce Přílohy v tabu Obsah došlé pošty. -->
-        <div class="shpd-detail__att-toolbar">
-          <button
-            type="button"
-            class="shpd-detail__att-toggle"
-            onclick={() => attachmentViewStore.toggle()}
-          >
-            {attachmentViewStore.mode === 'full'
-              ? t('viewer.attachments.viewGrid')
-              : t('viewer.attachments.viewFull')}
-          </button>
-        </div>
+             obsahu, např. sekce Přílohy v tabu Obsah došlé pošty. Nadpis
+             nese blok sám (`title`, #202 U3) a přepínač režimu sedí v jeho
+             řádku; blok bez nadpisu má přepínač v samostatné liště. -->
+        {#if content.title}
+          <SectionHeading level={3} aside={attachmentGridAside}>{content.title}</SectionHeading>
+        {:else}
+          <div class="shpd-detail__att-toolbar">
+            {@render attachmentGridAside()}
+          </div>
+        {/if}
         <AttachmentGrid attachments={content.attachments ?? []} mode={attachmentViewStore.mode} />
 
       {:else if content?.type === 'attachments'}
@@ -903,6 +914,7 @@
     padding: 0.125rem 0.625rem;
     font: inherit;
     font-size: var(--shpd-font-size-meta);
+    white-space: nowrap;
     cursor: pointer;
   }
 
