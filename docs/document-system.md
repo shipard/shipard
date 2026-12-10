@@ -494,8 +494,50 @@ class DocumentRegistry
     {
         // ...
     }
+
+    /** Název třídy pro $data bez instancování — táž logika jako getDocument(). */
+    public function documentClass(string $tableId, array $data = []): string
+    {
+        // ...
+    }
+
+    /** Sloupec typu polymorfní registrace, nebo null. */
+    public function typeColumn(string $tableId): ?string
+    {
+        // ...
+    }
 }
 ```
+
+Výběr třídy je na jednom místě — `documentClass()`; `getDocument()` z něj
+jen vyrobí instanci.
+
+### Výběr třídy při uložení (#200 D1–D3)
+
+U tabulky s `typeColumn` rozhoduje `TableGateway::saveDocument()` o třídě
+takto:
+
+- **Nový záznam** — podle typu v datech volajícího. Formulář sloupec typu
+  běžným uložením neposílá (bývá `system`), proto ho `FormController`
+  u insertu předá z těla požadavku sám (`docs/edit-forms.md` kap. 23).
+  Volající mimo formulář (applier, služby) typ do dat dává vždy.
+- **Existující záznam** — podle typu **uloženého záznamu** (originál z DB).
+  Typ v payloadu se pro výběr třídy nečte: formulář ho při úpravě neposílá
+  a klient ho nepodvrhne. Typ se do ukládaných dat nevkládá — validace nad
+  částečným payloadem se tím nemění.
+- **Kontrola po `validate()`** — třída instance musí odpovídat třídě pro
+  **efektivní typ**: neprázdná hodnota sloupce typu v datech po validaci
+  (doklady si `doc_type` doplňují z číselné řady), jinak typ, podle kterého
+  se vybíralo. Nesoulad je chyba validace `document_type_mismatch` na
+  `_form` a nic se neuloží; třída se tiše nepřepíná. Zachytí podvržený typ
+  i volajícího, který typ neposlal, přestože pro něj existuje vlastní třída.
+
+Validace a `beforeSave` třídy podle typu tak běží při **každém** uložení,
+ne až při přechodu stavu. Kontrola se týká jen registrace s `typeColumn`;
+neregistrovaná tabulka a registrace `{table, class}` jsou beze změny.
+`createDocument($data)` (výpočty bez uložení) vybírá třídu dál podle
+předaných dat. Změna typu existujícího záznamu není podporovaná — typ,
+který by dopadl na jinou třídu, kontrola odmítne.
 
 ---
 
@@ -838,13 +880,20 @@ DUZP, DPPD, splatnost, autor): dokument nepozná „uživatel pole vymazal“ od
 ```
 API volání: saveDocument({customer_id: 42, rows: [...]})
 │
-├─ 1. DocumentRegistry.getDocument('economy_docs_heads', data)
-│     → IssuedInvoiceDocument (podle doc_type)
+├─ 0. update: načtení originálu (hlavička + child tabulky)
+│
+├─ 1. DocumentRegistry.getDocument('economy_docs_heads', …)
+│     → IssuedInvoiceDocument — insert podle doc_type v datech,
+│       update podle doc_type ORIGINÁLU (sekce 8)
 │
 ├─ 1b. `created_by` (jen insert, viz níže „Kdo plní `created_by`“)
 │
 ├─ 2. document.validate(data)
 │     → ValidationResult
+│
+├─ 2a. kontrola typu (jen tabulka s typeColumn): třída instance ×
+│      třída pro efektivní typ v datech — nesoulad = chyba `_form`
+│      s kódem `document_type_mismatch`
 │
 ├─ 2b. zámek záznamu (documentLockProviders, sekce 16): providery tabulky
 │      nad (data, originál) — každý důvod = chyba `_form` s kódem `locked`;

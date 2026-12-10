@@ -2601,6 +2601,8 @@ Formulářová polymorfizace zrcadlí `DocumentRegistry` 1:1. Když přidáváš
 
 Symetrie není povinná, ale pro nový typ dokladu je defaultní cesta.
 
+**Typ nového záznamu jde i do Document vrstvy** (#200 D2). Sloupec typu bývá `system`, takže ho běžné uložení z těla požadavku nepustí. U **insertu** na tabulce, která má v `documentClasses` registraci s `typeColumn`, ho proto `FormController` předá gatewayi sám — hodnotou z těla, podle které `createForm()` už vybral třídu formuláře. Gateway tak novému dokladu vybere třídu dokumentu jeho typu hned při prvním uložení. U úpravy se tělo pro typ nečte: třídu určuje typ uloženého záznamu a nesoulad typu po validaci je chyba `document_type_mismatch` (`docs/document-system.md` § 8 → Výběr třídy při uložení).
+
 ### Invariant: `doc_type` per-záznam fixní po vzniku
 
 `recalculate` v `FormController` předává `$data` do `createForm($table, $data, ...)`, ale `$data` obsahuje aktuální stav formuláře z requestu. Teoreticky by uživatel změnou `doc_type` za běhu mohl forcenout změnu `TableForm` mid-flight. V praxi je `doc_type` v UI **neměnitelné po vytvoření záznamu** (řídí ho výběr číselné řady při kliku „Přidat" v per-typ vieweru). Implicitní invariant: hodnota diskriminačního sloupce je per-záznam fixní.

@@ -1,6 +1,6 @@
 # Task: Třída dokumentu podle uloženého typu záznamu
 
-**Stav:** naplánováno — rozhodnutí #200 D1–D3 zamčená 2026-12-10
+**Stav:** částečně — kód, testy a dokumentace hotové 2026-12-10 (3 commity, pořadí viz Poznámky); zbývá ruční ověření 1–5 a komentář do #200
 
 **Issue:** #200
 
@@ -243,15 +243,16 @@ přepíše číselná řada; obecná ochrana proti změně typu je mimo rozsah.
 
 ## Hotovo když
 
-- [ ] Uložení existujícího záznamu polymorfní tabulky používá třídu podle
+- [x] Uložení existujícího záznamu polymorfní tabulky používá třídu podle
       uloženého typu (D1), nový záznam z formuláře třídu podle typu
       z těla požadavku (D2).
-- [ ] Nesoulad třídy a efektivního typu po validaci = `document_type_mismatch`,
+- [x] Nesoulad třídy a efektivního typu po validaci = `document_type_mismatch`,
       nic se neuloží (D3).
-- [ ] Volající, kteří zakládají doklady bez `doc_type`, jsou opravení
-      (seznam v Poznámkách).
-- [ ] `vendor/bin/phpunit --filter 'TableGatewayTest|DocumentRegistryTest|FormController'`
-      zelené, pak celá sada.
+- [x] Volající, kteří zakládají doklady bez `doc_type`, jsou opravení
+      (seznam v Poznámkách — žádný se nenašel).
+- [x] `vendor/bin/phpunit --filter 'TableGatewayTest|DocumentRegistryTest|FormController'`
+      zelené, pak celá sada (unit 16 312 testů; integrační viz Poznámky).
 - [ ] Ruční ověření 1–5.
-- [ ] Dokumentace (commit 3), `**Stav:**` tohoto tasku aktualizován,
-      `python3 scripts/tasks-index.py`, komentář do #200.
+- [x] Dokumentace (commit 3), `**Stav:**` tohoto tasku aktualizován,
+      `python3 scripts/tasks-index.py`.
+- [ ] Komentář do #200.
