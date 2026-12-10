@@ -277,6 +277,8 @@ export default {
   'viewer.attachments.record': 'Attachments',
   'viewer.attachments.viewGrid': 'Thumbnails',
   'viewer.attachments.viewFull': 'Large previews',
+  'viewer.attachments.hidePreview': 'Hide preview',
+  'viewer.attachments.showPreview': 'Show preview',
 
   // ── Shared document parts (components/document/, detail and review) ────────────────────
   'document.section.supplier': 'Supplier',

@@ -286,6 +286,8 @@ export default {
   'viewer.attachments.record': 'Přílohy',
   'viewer.attachments.viewGrid': 'Miniatury',
   'viewer.attachments.viewFull': 'Velké náhledy',
+  'viewer.attachments.hidePreview': 'Skrýt náhled',
+  'viewer.attachments.showPreview': 'Zobrazit náhled',
 
   // ── Sdílené části dokladu (components/document/, detail i review) ─────────────────────
   'document.section.supplier': 'Dodavatel',

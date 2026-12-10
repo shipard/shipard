@@ -1,7 +1,9 @@
-// Úzký viewer se seznamem (#133 D58) — čisté funkce pro měření šířky ve
-// Viewer.svelte. Práh (`VIEWER_SPLIT_MIN` ve stores/layout.svelte.js) je
-// v rem kvůli většímu písmu prohlížeče; na px se přepočítává vždy
-// z aktuální velikosti písma kořene, nikdy z konstanty 16.
+// Úzký viewer se seznamem (#133 D58) a široký detail s náhledem přílohy
+// (#202 D162) — čisté funkce pro měření šířky ve Viewer.svelte
+// a ViewerDetail.svelte. Prahy (`VIEWER_SPLIT_MIN`, `DETAIL_SPLIT_MIN` ve
+// stores/layout.svelte.js) jsou v rem kvůli většímu písmu prohlížeče; na px
+// se přepočítávají vždy z aktuální velikosti písma kořene, nikdy
+// z konstanty 16.
 //
 // Práh se předává parametrem — store s runami nejde načíst v unit testu.
 
@@ -37,4 +39,23 @@ export function isNarrowViewer(widthPx, minWidth, rootFontSizePx) {
     return false;
   }
   return widthPx < min;
+}
+
+/**
+ * Je detail záznamu dost široký na náhled přílohy vedle údajů (#202 D162)?
+ * Rozhoduje vlastní šířka detailu, ne okna. Šířka rovná prahu široká je —
+ * stejná hrana jako u vieweru (přesně na prahu úzký není). Nespočitatelný
+ * práh nebo šířka → false (detail jako bez rozdělení).
+ *
+ * @param {number} widthPx          šířka kořene detailu v px
+ * @param {string} minWidth         práh v rem (DETAIL_SPLIT_MIN)
+ * @param {number} rootFontSizePx   computed font-size kořene v px
+ * @returns {boolean}
+ */
+export function isWideDetail(widthPx, minWidth, rootFontSizePx) {
+  const min = remToPx(minWidth, rootFontSizePx);
+  if (!Number.isFinite(min) || !Number.isFinite(widthPx)) {
+    return false;
+  }
+  return widthPx >= min;
 }

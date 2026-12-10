@@ -5,12 +5,17 @@
   import DocumentExchangePreviewModal from '../exchange/DocumentExchangePreviewModal.svelte';
   import RejectReasonPrompt from '../dashboard/RejectReasonPrompt.svelte';
   import AttachmentGrid from './AttachmentGrid.svelte';
+  import AttachmentGroupTitle from './AttachmentGroupTitle.svelte';
+  import AttachmentPreview from '../ui/AttachmentPreview.svelte';
   import FailureCard from './FailureCard.svelte';
   import Card from '../ui/Card.svelte';
   import { attachmentViewStore } from '../../stores/attachmentView.svelte.js';
   import DocumentDetail from './DocumentDetail.svelte';
   import DetailAttachments from './DetailAttachments.svelte';
   import { contentHasAttachments } from './detailContent.js';
+  import { previewGroups, previewModel, withoutAttachmentGrids } from './detailPreview.js';
+  import { DETAIL_SPLIT_MIN } from '../../stores/layout.svelte.js';
+  import { isWideDetail } from '../../utils/viewerSplit.js';
   import DetailHeader from '../ui/DetailHeader.svelte';
   import SandboxedHtml from '../ui/SandboxedHtml.svelte';
   import DocumentLockBanner from '../ui/DocumentLockBanner.svelte';
@@ -106,10 +111,6 @@
     }
   });
 
-  let activeContent = $derived(
-    detail?.tabs?.find(t => t.id === activeTabId)?.content ?? null
-  );
-
   // Sdílená sekce příloh (#136 D21) a Odeslaná pošta (D22) se kreslí jen
   // pod prvním tabem (Přehled); detail bez tabů je nemá kam jinam dát.
   let isOverviewTab = $derived(
@@ -125,6 +126,76 @@
   let overviewAttachmentGroups = $derived(
     hasAttachmentsTab ? [] : (detail?.attachments?.groups ?? [])
   );
+
+  // --- Široký detail s náhledem přílohy vedle údajů (#202 D162–D164) ---
+  //
+  // Detail měří SVOU šířku (ne okno): od DETAIL_SPLIT_MIN se rozdělí —
+  // lišta akcí a hlavička přes celou šířku, pod nimi vlevo taby a obsah,
+  // vpravo náhled přílohy, který je vidět na všech tabech a s obsahem
+  // neroluje (D163). Měří se v JS, ne `@container`: rozdělení mění, co se
+  // kreslí (náhled se bez něj nesmí načíst, sekce Přílohy se skryje), a to
+  // CSS dotaz neumí (U1). Vzor měření je úzký viewer (D58, Viewer.svelte):
+  // první měření synchronně v efektu, takže se opačný režim nemihne; práh
+  // se z rem přepočítává při každém měření podle písma kořene; šířka 0
+  // (prvek bez rozměru) se ignoruje. Rozdělení mění jen vnitřek kořene,
+  // jeho šířku ne — na hraně nic nekmitá a hystereze není potřeba.
+  //
+  // Drawer tabulkového seznamu (`35rem`) i telefon jsou pod prahem, takže
+  // se tam detail nerozdělí sám; read-only modal se řídí svou šířkou (U6).
+  let rootEl = $state(null);
+  let isWide = $state(false);
+
+  $effect(() => {
+    const el = rootEl;
+    if (el == null || typeof ResizeObserver === 'undefined') {
+      isWide = false;
+      return;
+    }
+    const measure = () => {
+      const width = el.getBoundingClientRect().width;
+      if (width <= 0) return;
+      const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      isWide = isWideDetail(width, DETAIL_SPLIT_MIN, rootFontSize);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  });
+
+  // Co jde do sloupce náhledu (D164, D170): přílohy, které jdou zobrazit,
+  // v pořadí zdrojová zpráva → vlastní přílohy; ostatní soubory jako
+  // dlaždice pod náhledem. Bez náhledovatelné přílohy se detail nerozdělí.
+  let preview = $derived(previewModel(previewGroups(detail)));
+  let canPreview = $derived(isWide && preview.items.length > 0);
+
+  // Skrytý náhled (D167) = detail jako bez rozdělení; sekce příloh pak
+  // nabízí „Zobrazit náhled“ (U5).
+  let split = $derived(canPreview && !attachmentViewStore.previewHidden);
+  let offerPreview = $derived(canPreview && attachmentViewStore.previewHidden);
+
+  // Vybraná příloha náhledu — `null` = první. Výběr, který v seznamu není
+  // (jiný záznam), se zahazuje, ať se k němu návrat na původní záznam
+  // nevrátí; nadpis sloupce ukazuje skupinu vybrané přílohy.
+  let previewSelectedId = $state(null);
+
+  $effect(() => {
+    if (previewSelectedId !== null && !preview.items.some((item) => item.id === previewSelectedId)) {
+      previewSelectedId = null;
+    }
+  });
+
+  let previewSelected = $derived(
+    preview.items.find((item) => item.id === previewSelectedId) ?? preview.items[0] ?? null
+  );
+
+  // Obsah aktivního tabu. V rozděleném detailu jsou přílohy ve sloupci
+  // náhledu — bloky `attachment-grid` prvního tabu (Došlá a Odeslaná
+  // pošta) se proto z obsahu vyjímají celé, žádné dvě kopie naráz.
+  let activeContent = $derived.by(() => {
+    const content = detail?.tabs?.find(t => t.id === activeTabId)?.content ?? null;
+    return split && isOverviewTab ? withoutAttachmentGrids(content) : content;
+  });
 
   // --- Návrh (message-centric) — Exchange preview modal ---
   // Visual split-view (PDF + canonical); drží messageNdx zprávy s návrhem.
@@ -246,7 +317,7 @@
   }
 </script>
 
-<div class="shpd-detail">
+<div class="shpd-detail" bind:this={rootEl}>
   {#if loading}
     <div class="shpd-detail__loading">
       <span class="shpd-detail__spinner"></span>
@@ -299,36 +370,47 @@
          posílá v detail.lock; toolbar Otevřít už vyřadil. -->
     <DocumentLockBanner lock={detail.lock ?? null} />
 
-    <!-- Tab bar -->
-    {#if !(hideSingleTabBar && detail.tabs.length <= 1)}
-      <div class="shpd-detail__tabs">
-        {#each detail.tabs as tab (tab.id)}
-          <button
-            class="shpd-detail__tab"
-            class:shpd-detail__tab--active={activeTabId === tab.id}
-            onclick={() => activeTabId = tab.id}
-            type="button"
-          >
-            {tab.label}
-          </button>
-        {/each}
-      </div>
-    {/if}
 
     <!-- Jednoduché bloky obsahu kreslí sdílená `ContentBlock` (#150 D83),
          včetně `composite`; bloky vázané na viewer (stav, akce, přílohy
          detailu) jí hostitel dodává tímto snippetem — volá ho pro každý
          typ, který sama nezná, i uvnitř `composite`. -->
     {#snippet attachmentGridAside()}
-      <!-- Přepínač Miniatury / Velké náhledy bloku `attachment-grid`. -->
+      <!-- Přepínač Miniatury / Velké náhledy bloku `attachment-grid`; vedle
+           něj cesta zpět ke skrytému náhledu vedle údajů (#202 U5). -->
+      <span class="shpd-detail__att-aside">
+        {#if offerPreview && isOverviewTab}
+          <button
+            type="button"
+            class="shpd-detail__att-toggle"
+            data-testid="detail-preview-show"
+            onclick={() => attachmentViewStore.togglePreview()}
+          >
+            {t('viewer.attachments.showPreview')}
+          </button>
+        {/if}
+        <button
+          type="button"
+          class="shpd-detail__att-toggle"
+          onclick={() => attachmentViewStore.toggle()}
+        >
+          {attachmentViewStore.mode === 'full'
+            ? t('viewer.attachments.viewGrid')
+            : t('viewer.attachments.viewFull')}
+        </button>
+      </span>
+    {/snippet}
+
+    {#snippet hidePreviewAside()}
+      <!-- „Skrýt náhled“ v hlavičce sloupce náhledu (D167) — vzhled
+           přepínače Miniatury / Velké náhledy, volba se pamatuje stejně. -->
       <button
         type="button"
         class="shpd-detail__att-toggle"
-        onclick={() => attachmentViewStore.toggle()}
+        data-testid="detail-preview-hide"
+        onclick={() => attachmentViewStore.togglePreview()}
       >
-        {attachmentViewStore.mode === 'full'
-          ? t('viewer.attachments.viewGrid')
-          : t('viewer.attachments.viewFull')}
+        {t('viewer.attachments.hidePreview')}
       </button>
     {/snippet}
 
@@ -492,52 +574,105 @@
       {/if}
     {/snippet}
 
-    <!-- Tab content -->
-    <div class="shpd-detail__content">
-      <ContentBlock
-        block={activeContent}
-        onAction={onAction ? handleAction : null}
-        isBusy={(action) => busyActionId !== null && busyActionId === action.id}
-        other={viewerBlock}
-      />
-
-      {#if isOverviewTab}
-        <!-- Přílohy záznamu (#136 D21) — sdílená sekce na konci Přehledu
-             (roluje s obsahem), pokud je viewer nedal do vlastního tabu. -->
-        {#if overviewAttachmentGroups.length > 0}
-          <div class="shpd-detail__attachments">
-            <DetailAttachments groups={overviewAttachmentGroups} onAction={onAction} />
+    <!-- Tělo detailu pod lištou akcí a hlavičkou (#202 D163): hlavní
+         sloupec s taby a obsahem, v širokém detailu vedle něj náhled
+         přílohy. Bez rozdělení je hlavní sloupec jediný a detail vypadá
+         jako dřív. -->
+    <div class="shpd-detail__body" class:shpd-detail__body--split={split}>
+      <div class="shpd-detail__main">
+        <!-- Tab bar -->
+        {#if !(hideSingleTabBar && detail.tabs.length <= 1)}
+          <div class="shpd-detail__tabs">
+            {#each detail.tabs as tab (tab.id)}
+              <button
+                class="shpd-detail__tab"
+                class:shpd-detail__tab--active={activeTabId === tab.id}
+                onclick={() => activeTabId = tab.id}
+                type="button"
+              >
+                {tab.label}
+              </button>
+            {/each}
           </div>
         {/if}
 
-        <!-- Odeslaná pošta u záznamu (#90 D45) — zprávy, které na záznam
-             ukazují; jen na konci Přehledu, za přílohami (#136 D22). Server
-             je posílá u libovolné tabulky. -->
-        {#if (detail.sentMessages ?? []).length > 0}
-          <section class="shpd-detail__sent" data-testid="detail-sent-messages">
-            <SectionHeading level={4}>{t('sentMessage.sectionTitle')}</SectionHeading>
-            {#each detail.sentMessages as message (message.id)}
-              <div class="shpd-detail__sent-message">
-                <button
-                  type="button"
-                  class="shpd-detail__sent-head"
-                  title={t('sentMessage.open')}
-                  onclick={() => openSentMessage(message.id)}
-                >
-                  <span class="shpd-detail__sent-date">{message.createdAt}</span>
-                  <span class="shpd-detail__sent-to">{(message.to ?? []).length > 0 ? message.to.join(', ') : '—'}</span>
-                  <SpanBadge style={message.transport?.stateStyle ?? 'neutral'} text={message.transport?.stateLabel ?? ''} />
-                  {#if message.transport?.safety}
-                    <SpanBadge style={message.transport.safety.style} text={message.transport.safety.label} />
-                  {/if}
-                </button>
-                {#if (message.attachments ?? []).length > 0}
-                  <AttachmentGrid attachments={message.attachments} />
-                {/if}
+        <!-- Tab content -->
+        <div class="shpd-detail__content">
+          <ContentBlock
+            block={activeContent}
+            onAction={onAction ? handleAction : null}
+            isBusy={(action) => busyActionId !== null && busyActionId === action.id}
+            other={viewerBlock}
+          />
+
+          {#if isOverviewTab}
+            <!-- Přílohy záznamu (#136 D21) — sdílená sekce na konci Přehledu
+                 (roluje s obsahem), pokud je viewer nedal do vlastního tabu.
+                 V rozděleném detailu jsou přílohy ve sloupci náhledu a sekce se
+                 nekreslí (#202 D164); se skrytým náhledem nabízí cestu zpět. -->
+            {#if overviewAttachmentGroups.length > 0 && !split}
+              <div class="shpd-detail__attachments">
+                <DetailAttachments
+                  groups={overviewAttachmentGroups}
+                  onAction={onAction}
+                  onShowPreview={offerPreview ? () => attachmentViewStore.togglePreview() : null}
+                />
               </div>
-            {/each}
-          </section>
-        {/if}
+            {/if}
+
+            <!-- Odeslaná pošta u záznamu (#90 D45) — zprávy, které na záznam
+                 ukazují; jen na konci Přehledu, za přílohami (#136 D22). Server
+                 je posílá u libovolné tabulky. -->
+            {#if (detail.sentMessages ?? []).length > 0}
+              <section class="shpd-detail__sent" data-testid="detail-sent-messages">
+                <SectionHeading level={4}>{t('sentMessage.sectionTitle')}</SectionHeading>
+                {#each detail.sentMessages as message (message.id)}
+                  <div class="shpd-detail__sent-message">
+                    <button
+                      type="button"
+                      class="shpd-detail__sent-head"
+                      title={t('sentMessage.open')}
+                      onclick={() => openSentMessage(message.id)}
+                    >
+                      <span class="shpd-detail__sent-date">{message.createdAt}</span>
+                      <span class="shpd-detail__sent-to">{(message.to ?? []).length > 0 ? message.to.join(', ') : '—'}</span>
+                      <SpanBadge style={message.transport?.stateStyle ?? 'neutral'} text={message.transport?.stateLabel ?? ''} />
+                      {#if message.transport?.safety}
+                        <SpanBadge style={message.transport.safety.style} text={message.transport.safety.label} />
+                      {/if}
+                    </button>
+                    {#if (message.attachments ?? []).length > 0}
+                      <AttachmentGrid attachments={message.attachments} />
+                    {/if}
+                  </div>
+                {/each}
+              </section>
+            {/if}
+          {/if}
+        </div>
+      </div>
+
+      {#if split}
+        <!-- Sloupec náhledu (#202 D163, D164): vlastní výška, s obsahem
+             neroluje a zůstává na všech tabech. Kreslí se jen v rozděleném
+             detailu — schovaný přes CSS by soubor stejně stáhl. Nadpis =
+             skupina vybrané přílohy (kód zdrojové zprávy jako odkaz, nebo
+             „Přílohy“); ostatní soubory (ISDOC, eml…) jako dlaždice dole. -->
+        <aside class="shpd-detail__preview" data-testid="detail-preview">
+          <div class="shpd-detail__preview-head">
+            <SectionHeading level={3} aside={hidePreviewAside}>
+              <AttachmentGroupTitle group={previewSelected?.group ?? null} onAction={onAction} />
+            </SectionHeading>
+          </div>
+          <div class="shpd-detail__preview-file">
+            <AttachmentPreview attachments={preview.items} bind:selectedId={previewSelectedId} />
+          </div>
+          {#if preview.others.length > 0}
+            <div class="shpd-detail__preview-others" data-testid="detail-preview-others">
+              <AttachmentGrid attachments={preview.others} />
+            </div>
+          {/if}
+        </aside>
       {/if}
     </div>
 
@@ -762,6 +897,73 @@
     background-color: var(--shpd-color-bg-hover);
   }
 
+  /* Tělo detailu pod hlavičkou (#202 D163). Řetěz výšky (§8): kořen má
+     `height: 100%; overflow: hidden`, pod ním jen flex — tělo proto bere
+     zbytek výšky a `min-height: 0` pouští rolování až do obsahu tabu. Bez
+     rozdělení je hlavní sloupec jediný a rozložení je stejné jako dřív. */
+  .shpd-detail__body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Rozdělený detail: údaje aspoň 36rem (řádky dokladu zůstávají tabulkou,
+     D43), náhled aspoň 30rem (stránka A4); nad minimy rostou oba stejně.
+     Minima vycházejí z D162 — dohromady se vejdou pod práh 70rem. */
+  .shpd-detail__body--split {
+    display: grid;
+    grid-template-columns: minmax(36rem, 1fr) minmax(30rem, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  /* `min-width: 0` — tabulky a řádky dokladu uvnitř by sloupec jinak
+     roztáhly přes náhled (D44). */
+  .shpd-detail__main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* Sloupec náhledu: nadpis, náhled přes zbytek výšky, dlaždice ostatních
+     souborů dole s vlastním rolováním. */
+  .shpd-detail__preview {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    border-left: 1px solid var(--shpd-color-border);
+  }
+
+  .shpd-detail__preview-head {
+    flex-shrink: 0;
+    padding: var(--shpd-space-sm) var(--shpd-space-md) var(--shpd-space-xs);
+    border-bottom: 1px solid var(--shpd-color-border);
+  }
+
+  .shpd-detail__preview-file {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .shpd-detail__preview-others {
+    flex-shrink: 0;
+    max-height: 12rem;
+    overflow-y: auto;
+    padding: var(--shpd-space-sm) var(--shpd-space-md);
+    border-top: 1px solid var(--shpd-color-border);
+  }
+
+  /* Ostatní soubory jsou pod náhledem malé dlaždice: sloupce nerostou přes
+     nejmenší šířku karty, takže se celá řada vejde do výšky pruhu a roluje
+     až druhá. Horní mezeru mřížky nahrazuje odsazení pruhu. */
+  .shpd-detail__preview-others :global(.shpd-attgrid) {
+    grid-template-columns: repeat(auto-fill, minmax(7rem, 8.75rem));
+    margin-top: 0;
+  }
+
   /* Tabs */
   .shpd-detail__tabs {
     display: flex;
@@ -904,6 +1106,14 @@
     display: flex;
     justify-content: flex-end;
     margin-bottom: var(--shpd-space-sm);
+  }
+
+  /* Tlačítka vpravo v řádku nadpisu drží pohromadě jeden obal — řádek
+     nadpisu je `space-between`. */
+  .shpd-detail__att-aside {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: var(--shpd-space-xs);
   }
 
   .shpd-detail__att-toggle {
