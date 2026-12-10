@@ -112,6 +112,11 @@ v jazyce komponenty — spouští se i ve stavu, kdy venv ještě neexistuje neb
 rozbitý. Interpretované podpříkazy (admin operace nad daty) volá přes
 `venv/bin/…`.
 
+Jméno CLI smí být kratší než jméno komponenty, když se lépe pamatuje
+(`mail-router` → `shpd-mail`, #208 D2). Repo, cesty na stroji, systemd unity
+i systémový uživatel se jmenují dál podle komponenty. CLI se pod uživatele
+služby přepíná samo (`runuser`), správce píše jen `sudo shpd-<name> <verb>`.
+
 ### Povinné verby
 
 | Verb | Chování | Root | Mutuje |
@@ -385,7 +390,7 @@ Komponenta je v souladu se standardem, když:
 | Komponenta | Kategorie | Stav |
 |---|---|---|
 | `ai-analyzer` | runtime služba | **zrušena** (#85 D24, 2026-10-10) — repozitář archivován, analýzu pošty dělá `shpd` v procesu |
-| `mail-router` | runtime služba | nesouladná — chybí `CLAUDE.md`, CLI, prázdné `tasks/` |
+| `mail-router` | runtime služba | nesouladná — chybí `CLAUDE.md`, CLI, prázdné `tasks/`; uvedení do souladu a CLI `shpd-mail` řeší #208 (`mail_router:tasks/standard-compliance.md`) |
 | generátor videa (#48) | nástroj | nevzniklo — píše se přímo podle standardu |
 | `shipard-app` (#177) | klientská aplikace | vzniká podle standardu — kostra repa a task 5a (`shipard_app:tasks/apple-phase1.md`); kontrakt [`native-bridge.md`](native-bridge.md) verze 1 je zapsaný předem |
 | Gotenberg (#34) | vendorovaná infra | dle standardu — pin + unit template `docs/render/shpd-render.service`, provoz `docs/operations/render-service.md`, klient `src/Core/Render/` (`docs/render.md`); rollout na alfě zbývá |
