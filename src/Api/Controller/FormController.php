@@ -303,6 +303,24 @@ class FormController
         }
 
         $registry = $documentRegistry ?? new DocumentRegistry();
+
+        // Typ nového záznamu polymorfní tabulky (#200 D2): sloupec typu bývá
+        // `system`, takže ho filterWritableFields vyhodil — gateway by pak
+        // vybrala výchozí třídu dokumentu místo třídy typu. Formulář podle
+        // téže hodnoty z těla už vybral svou třídu (createForm výše). Jen
+        // insert: u existujícího záznamu rozhoduje typ uloženého záznamu
+        // (TableGateway, D1) a tělo se pro něj nečte.
+        if ($id === null) {
+            $typeColumn = $registry->typeColumn($table);
+            $typeValue  = $typeColumn !== null ? ($body[$typeColumn] ?? null) : null;
+            if ($typeColumn !== null
+                && $this->hasColumn($def, $typeColumn)
+                && ((is_string($typeValue) && $typeValue !== '') || is_int($typeValue))
+            ) {
+                $inputData[$typeColumn] = $typeValue;
+            }
+        }
+
         $gateway  = $this->buildGateway($table, $def, $db, $registry, $config, $dsConfig, $eventDispatcher);
         $result   = $gateway->saveDocument($inputData);
 
