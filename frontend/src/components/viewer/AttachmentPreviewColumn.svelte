@@ -15,6 +15,9 @@
   //  - `onAction` — obsluha akcí hostitele (klik na kód zdrojové zprávy);
   //  - `linkable` — `false` ve formuláři: kód zprávy je jen text, odkaz by
   //    odešel z rozepsaného formuláře;
+  //  - `headEnd`  — snippet na konci lišty za „Skrýt náhled“: formulář
+  //    s náhledem přes celou výšku modalu tam kreslí křížek modalu
+  //    (#209 D172); detail ho nepředává;
   //  - `testid`   — základ `data-testid` (`detail-preview` / `form-preview`).
   import AttachmentGrid from './AttachmentGrid.svelte';
   import AttachmentGroupTitle from './AttachmentGroupTitle.svelte';
@@ -28,6 +31,7 @@
     onHide,
     onAction = null,
     linkable = true,
+    headEnd = null,
     testid = 'detail-preview',
   } = $props();
 
@@ -47,7 +51,7 @@
   );
 </script>
 
-{#snippet hidePreviewAside()}
+{#snippet hidePreview()}
   <!-- „Skrýt náhled“ (D167) — volbu si pamatuje hostitel, zvlášť pro
        detail a zvlášť pro formulář (U14). -->
   <ViewToggle
@@ -55,6 +59,17 @@
     testid={`${testid}-hide`}
     onclick={() => onHide()}
   />
+{/snippet}
+
+{#snippet hidePreviewAside()}
+  {#if headEnd}
+    <span class="shpd-att-preview__head-end">
+      {@render hidePreview()}
+      {@render headEnd()}
+    </span>
+  {:else}
+    {@render hidePreview()}
+  {/if}
 {/snippet}
 
 <aside class="shpd-att-preview" data-testid={testid}>
@@ -89,6 +104,14 @@
     flex-shrink: 0;
     padding: var(--shpd-space-sm) var(--shpd-space-md) var(--shpd-space-xs);
     border-bottom: 1px solid var(--shpd-color-border);
+  }
+
+  /* „Skrýt náhled“ a prvek hostitele (křížek modalu) drží pohromadě jako
+     jeden konec lišty. */
+  .shpd-att-preview__head-end {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--shpd-space-sm);
   }
 
   .shpd-att-preview__file {

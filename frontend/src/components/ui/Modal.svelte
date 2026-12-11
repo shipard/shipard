@@ -60,6 +60,24 @@
      *  kterým je otevřená bublina nebo nabídka pole. Esc obsluha neřeší —
      *  zavírá ho zásobník vrstev. */
     onKeydown?: (e: KeyboardEvent) => void;
+    /** Pravý sloupec přes celou výšku karty (#209 D172): karta je pak
+     *  mřížka o dvou sloupcích — vlevo hlavička, tělo a patička jako bez
+     *  něj, vpravo tento snippet. Hlavička pak nemá křížek: Modal ho předá
+     *  snippetu jako argument (`side(closeButton)`), aby ho hostitel
+     *  vykreslil v pravém horním rohu karty (lišta náhledu přílohy) a
+     *  zavírání zůstalo tady. Hlavička, tělo a patička jsou v obou
+     *  případech tytéž prvky — zapnutí a vypnutí sloupce obsah modalu
+     *  nevytváří znovu (formulář by přišel o rozepsaná data). Bez `side`
+     *  je karta beze změny. */
+    side?: Snippet<[Snippet]>;
+    /** `grid-template-columns` karty se `side`. Výchozí dva stejné sloupce. */
+    sideColumns?: string;
+    /** Strop výšky karty s `height` (výraz pro `calc()`, bez závorek).
+     *  Výchozí `90vh`; hloubka vnořených modalů se odečítá jako u výšky. */
+    maxHeight?: string;
+    /** Šířka karty v px (`bind:cardWidth`) — hostitel podle ní rozhoduje
+     *  o rozložení obsahu (formulář s náhledem přílohy, #209 U3). */
+    cardWidth?: number;
   }
 
   let {
@@ -79,6 +97,10 @@
     flush = false,
     headerNav,
     onKeydown,
+    side,
+    sideColumns = 'minmax(0, 1fr) minmax(0, 1fr)',
+    maxHeight = '90vh',
+    cardWidth = $bindable(),
   }: Props = $props();
 
   // Vrstva v zásobníku (utils/layerStack.js) po dobu otevření. Esc zavírá
@@ -129,22 +151,37 @@
   // stejnou hodnotu a depth-shrink by nebyl vidět.
   const cardStyle = $derived.by(() => {
     const off = fixedSize ? 0 : depth * 30;
+    // Sloupce karty se `side` (#209 D172) — jen šablona sloupců, zbytek
+    // mřížky je v CSS.
+    const columns = side ? ` grid-template-columns: ${sideColumns};` : '';
     if (width === 'full') {
-      return `width: calc(95vw - ${off * 2}px); max-width: calc(95vw - ${off * 2}px); height: calc(95vh - ${off * 2}px); max-height: calc(95vh - ${off * 2}px);`;
+      return `width: calc(95vw - ${off * 2}px); max-width: calc(95vw - ${off * 2}px); height: calc(95vh - ${off * 2}px); max-height: calc(95vh - ${off * 2}px);${columns}`;
     }
     if (height) {
-      return `width: calc(${width} - ${off * 2}px); max-width: calc(100vw - var(--shpd-space-lg) * 2 - ${off * 2}px); height: calc(${height} - ${off * 2}px); max-height: calc(90vh - ${off * 2}px);`;
+      return `width: calc(${width} - ${off * 2}px); max-width: calc(100vw - var(--shpd-space-lg) * 2 - ${off * 2}px); height: calc(${height} - ${off * 2}px); max-height: calc(${maxHeight} - ${off * 2}px);${columns}`;
     }
-    return `width: calc(${width} - ${off * 2}px); max-width: calc(100vw - var(--shpd-space-lg) * 2 - ${off * 2}px);`;
+    return `width: calc(${width} - ${off * 2}px); max-width: calc(100vw - var(--shpd-space-lg) * 2 - ${off * 2}px);${columns}`;
   });
 </script>
 
 <svelte:window onkeydown={open && onKeydown ? handleKeydown : undefined} />
 
+<!-- Křížek: v hlavičce, se `side` ho kreslí hostitel ve svém sloupci
+     (dostane ho jako argument snippetu) — vždy pravý horní roh karty. -->
+{#snippet closeButton()}
+  <button class="shpd-modal__close" onclick={onClose} aria-label={t('common.close')}>×</button>
+{/snippet}
+
 {#if open}
   <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
   <div class="shpd-modal" onclick={handleOverlayClick} role="dialog" aria-modal="true" aria-label={title} tabindex="-1">
-    <div class="shpd-modal__card" style={cardStyle} data-testid={testid}>
+    <div
+      class="shpd-modal__card"
+      class:shpd-modal__card--side={!!side}
+      style={cardStyle}
+      data-testid={testid}
+      bind:clientWidth={cardWidth}
+    >
       <div class="shpd-modal__header">
         {#if iconSlot}
           <div class="shpd-modal__header-icon">
@@ -179,7 +216,9 @@
             {@render headerNav()}
           </div>
         {/if}
-        <button class="shpd-modal__close" onclick={onClose} aria-label={t('common.close')}>×</button>
+        {#if !side}
+          {@render closeButton()}
+        {/if}
       </div>
       <div class="shpd-modal__body" class:shpd-modal__body--padded={!flush}>
         {@render children()}
@@ -187,6 +226,11 @@
       {#if footer}
         <div class="shpd-modal__footer">
           {@render footer()}
+        </div>
+      {/if}
+      {#if side}
+        <div class="shpd-modal__side">
+          {@render side(closeButton)}
         </div>
       {/if}
     </div>
@@ -223,6 +267,46 @@
        FormEditor / FormStateBar přetéká přes spodní zaoblení. */
     overflow: hidden;
     /* min-height needed for flex children to overflow correctly */
+    min-height: 0;
+  }
+
+  /* Karta se sloupcem přes celou výšku (#209 D172): mřížka o dvou
+     sloupcích (šablonu sloupců dává inline styl z `sideColumns`). Hlavička,
+     tělo a patička zůstávají přímými dětmi karty v prvním sloupci — řádky
+     `auto / zbytek / auto` dávají totéž co flex sloupec bez `side` — a
+     `side` zabírá druhý sloupec přes všechny řádky. Selektory s `>`:
+     vnořený modal je v DOM potomkem těla rodiče a nesmí je zdědit. */
+  .shpd-modal__card--side {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  .shpd-modal__card--side > .shpd-modal__header {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+  }
+
+  .shpd-modal__card--side > .shpd-modal__body {
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
+  }
+
+  .shpd-modal__card--side > .shpd-modal__footer {
+    grid-column: 1;
+    grid-row: 3;
+    min-width: 0;
+  }
+
+  /* Obsah sloupce (cizí komponenta) se roztáhne na celou buňku a výšku
+     si rozdělí sám; `min-*: 0` — sloupec nesmí kartu roztáhnout. */
+  .shpd-modal__side {
+    grid-column: 2;
+    grid-row: 1 / 4;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    min-width: 0;
     min-height: 0;
   }
 
