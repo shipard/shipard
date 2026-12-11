@@ -39,9 +39,9 @@ class AuthMiddleware
 		// na řádek serveru, ne uživatele — validuje je HostingServerController
 		// sám (AuthContext ne-uživatelské principály nenese).
 		'hostingServer' => ['reconcile', 'queue', 'confirm', 'stats'],
-		// Lookup pro mail-routery (D4): klíče shpd_hk_ vázané na řádek
-		// routeru validuje HostingMailController sám (stejný princip).
-		'hostingMail' => ['lookup'],
+		// Lookup a report mail-routerů (D4, #208 D9): klíče shpd_hk_ vázané
+		// na řádek routeru validuje HostingMailController sám (stejný princip).
+		'hostingMail' => ['lookup', 'report'],
 		// AI gateway (D5): gateway tokeny shpd_gw_ validuje
 		// HostingAiGatewayController sám; bez výjimky by klient posílající
 		// Authorization header dostal Shipard 401 ještě před controllerem.

@@ -19,7 +19,7 @@ class HostingModuleDefinitionTest extends TestCase
 {
     private const MODULE_PATH = '/modules/hosting/core';
 
-    public function testModuleDeclaresNineTables(): void
+    public function testModuleDeclaresItsTables(): void
     {
         $module = ModuleLoader::loadModule(dirname(__DIR__, 5) . self::MODULE_PATH);
 
@@ -34,6 +34,8 @@ class HostingModuleDefinitionTest extends TestCase
                 'hosting_core_ai_tokens',
                 'hosting_core_ai_usage',
                 'hosting_core_ds_stats',
+                'hosting_core_mail_router_days',
+                'hosting_core_mail_router_refusals',
             ],
             $module->tables,
         );

@@ -104,6 +104,29 @@
             "group": "status"
         },
 
+        // --- snímek posledního reportu (#208 D9, docs/hosting.md §5.3a) —
+        // zapisuje jen RouterReportStore, čte jen RouterSnapshot ---
+
+        {
+            "id": "last_report_at",
+            "name": "Last report",
+            "name:cs": "Poslední report",
+            "name:en": "Last report",
+            "type": "datetime",
+            "nullable": true,
+            "group": "status"
+        },
+        {
+            "id": "last_report",
+            "name": "Last report snapshot",
+            "name:cs": "Snímek posledního reportu",
+            "name:en": "Last report snapshot",
+            "type": "json",
+            "nullable": true,
+            "system": true,
+            "group": "status"
+        },
+
         // --- audit ---
 
         {

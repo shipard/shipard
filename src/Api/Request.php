@@ -14,6 +14,7 @@ class Request
 		private string $host,
 		private ?string $clientIp,
 		private string $scheme = 'http',
+		private int $rawBodyLength = 0,
 	) {}
 
 	public static function fromGlobals(): self
@@ -59,7 +60,7 @@ class Request
 		$host = $server['HTTP_HOST'] ?? $server['SERVER_NAME'] ?? '';
 		$clientIp = $server['REMOTE_ADDR'] ?? null;
 
-		return new self($method, $path, $queryParams, $body, $headers, $host, $clientIp, self::schemeFrom($server));
+		return new self($method, $path, $queryParams, $body, $headers, $host, $clientIp, self::schemeFrom($server), strlen($rawBody));
 	}
 
 	/**
@@ -107,6 +108,15 @@ class Request
 	public function getBody(): ?array
 	{
 		return $this->body;
+	}
+
+	/**
+	 * Délka surového těla v bajtech — i bez `Content-Length` (chunked
+	 * přenos); endpointy s limitem těla berou větší z obou hodnot.
+	 */
+	public function getRawBodyLength(): int
+	{
+		return $this->rawBodyLength;
 	}
 
 	public function getHeader(string $name): ?string

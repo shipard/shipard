@@ -248,6 +248,7 @@ class AuthMiddlewareTest extends TestCase
 			'devices.self',
 			'hostingAiGateway.messages',
 			'hostingMail.lookup',
+			'hostingMail.report',
 			'hostingOidc.authorize',
 			'hostingOidc.discovery',
 			'hostingOidc.jwks',

@@ -881,6 +881,7 @@ function dispatchHostingMail(
 	$ctrl = new \Shipard\Api\Controller\HostingMailController($resolved->config);
 	return match ($route->action) {
 		'lookup' => $ctrl->lookup($request, $db, $tables),
+		'report' => $ctrl->report($request, $db, $tables),
 		default  => Response::error('INTERNAL_ERROR', "Unknown hostingMail action: {$route->action}", 500),
 	};
 }

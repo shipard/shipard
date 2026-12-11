@@ -26,7 +26,9 @@ ne-adminovi 403.
 |---|---|---|
 | `api_key_prefix` | varchar(12) | Prefix API klíče routeru (`shpd_hk_` + první znaky) pro rychlý lookup |
 | `api_key_hash` | varchar(64), sensitive | SHA-256 hash celého tokenu; plaintext se neukládá, plní CLI `hosting-router-key` |
-| `last_seen` | datetime | Čas posledního autentizovaného dotazu na lookup endpoint |
+| `last_seen` | datetime | Čas posledního autentizovaného dotazu na lookup nebo report endpoint |
+| `last_report_at` | datetime | Čas hostingu, kdy přišel poslední platný report (`POST /_hosting/mail/report`, #208 D9) — ne `generatedAt` routeru |
+| `last_report` | json, system | Snímek posledního reportu: `generatedAt`, `router`, `services`, `queue`, `lookup` (jen známé klíče). Zapisuje jen `RouterReportStore`, čte jen `RouterSnapshot` |
 | `created` | datetime, NOT NULL | Čas vytvoření záznamu |
 | `modified` | datetime, NOT NULL | Čas poslední změny |
 
@@ -40,4 +42,6 @@ ne-adminovi 403.
 
 | Tabulka | Vazba | Popis |
 |---|---|---|
+| [hosting_core_mail_router_days](hosting_core_mail_router_days.md) | `router` | Denní počty příjmu po zdrojích dat z reportu |
+| [hosting_core_mail_router_refusals](hosting_core_mail_router_refusals.md) | `router` | Denní počty odmítnutí z reportu |
 | [hosting_core_data_sources](hosting_core_data_sources.md) | — (bez FK) | Lookup endpoint servíruje aktivní DS s vyplněným `mail_token`; router k DS není vázán řádkem, obsluhuje všechny |

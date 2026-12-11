@@ -55,6 +55,7 @@ ořezává.
 | `hostingOidc.discovery`, `jwks`, `authorize`, `token` | `/_hosting/oidc/*` | protokolové endpointy OIDC OP; `approve` výjimkou **není** (session uživatele) |
 | `hostingServer.reconcile`, `queue`, `confirm`, `stats` | `/_hosting/server/*` | klíč serveru `shpd_hk_` ověřuje `HostingServerController` |
 | `hostingMail.lookup` | `/_hosting/mail/lookup` | klíč routeru `shpd_hk_` ověřuje `HostingMailController` |
+| `hostingMail.report` | `/_hosting/mail/report` | klíč routeru `shpd_hk_` ověřuje `HostingMailController` (#208 D9) |
 | `hostingAiGateway.messages` | `/_hosting/ai-gw/*` | token gateway `shpd_gw_` ověřuje `HostingAiGatewayController` |
 
 **Nepovinné přihlášení** má jediná routa: `devices.challenge`

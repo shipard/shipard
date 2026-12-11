@@ -33,7 +33,9 @@
         "hosting_core_mail_routers",
         "hosting_core_ai_tokens",
         "hosting_core_ai_usage",
-        "hosting_core_ds_stats"
+        "hosting_core_ds_stats",
+        "hosting_core_mail_router_days",
+        "hosting_core_mail_router_refusals"
     ],
 
     "documentClasses": [
@@ -217,6 +219,11 @@
         {
             "id": "hosting.core.dsUserRoles",
             "file": "config/dsUserRoles.jsonc"
+        },
+        {
+            // Verdikty odmítnutí v reportu mail-routeru (#208 D11).
+            "id": "hosting.core.routerVerdicts",
+            "file": "config/routerVerdicts.jsonc"
         },
         {
             // Texty viewerů hostingu (#133 D66) — zatím jen Spotřeba AI.

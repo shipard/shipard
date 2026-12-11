@@ -12,6 +12,7 @@ use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\TableDefinition;
 use Shipard\Core\Security\DsSecretCipher;
 use Shipard\Tests\Fixtures\Module\Hosting\InMemoryHostingMailDb;
+use Shipard\Tests\Fixtures\Module\Hosting\RouterReportPayload;
 
 class HostingMailControllerTest extends TestCase
 {
@@ -266,5 +267,160 @@ class HostingMailControllerTest extends TestCase
             $this->tables(),
         );
         $this->assertSame(304, $this->getStatus($conditional));
+    }
+
+    // -------------------------------------------------------------------------
+    // Report (#208 D9, §5.3a)
+    // -------------------------------------------------------------------------
+
+    /** @return array<string, TableDefinition> */
+    private function reportTables(): array
+    {
+        $make = fn (string $name, int $tableId) => TableDefinition::fromArray([
+            'tableId' => $tableId,
+            'name' => $name,
+            'columns' => [
+                ['id' => 'id', 'name' => 'ID', 'type' => 'int', 'autoIncrement' => true, 'primaryKey' => true],
+            ],
+        ]);
+        return $this->tables() + [
+            'hosting_core_mail_router_days' => $make('hosting_core_mail_router_days', 494),
+            'hosting_core_mail_router_refusals' => $make('hosting_core_mail_router_refusals', 495),
+        ];
+    }
+
+    /** @param array<mixed>|string $body */
+    private function reportReq(array|string $body, string|false $token = self::TOKEN, ?int $contentLength = null): Request
+    {
+        $raw = is_string($body) ? $body : (string) json_encode($body);
+        $server = ['HTTP_HOST' => '127.0.0.1', 'CONTENT_TYPE' => 'application/json'];
+        if ($token !== false) {
+            $server['HTTP_AUTHORIZATION'] = 'Bearer ' . $token;
+        }
+        if ($contentLength !== null) {
+            $server['CONTENT_LENGTH'] = (string) $contentLength;
+        }
+        return Request::fromArray('POST', '/api/v1/_hosting/mail/report', [], $raw, $server);
+    }
+
+    private function report(Request $request): Response
+    {
+        return $this->ctrl->report($request, $this->db, $this->reportTables(), new \DateTimeImmutable('2026-12-11 13:00:00'));
+    }
+
+    private function assertNothingWritten(): void
+    {
+        $this->assertArrayNotHasKey('last_report_at', $this->db->routers[1]);
+        $this->assertSame([], $this->db->days);
+        $this->assertSame([], $this->db->refusals);
+    }
+
+    public function testReportMissingTablesReturns404(): void
+    {
+        $resp = $this->ctrl->report($this->reportReq(RouterReportPayload::valid()), $this->db, $this->tables());
+        $this->assertSame(404, $this->getStatus($resp));
+    }
+
+    public function testReportMissingTokenReturns401(): void
+    {
+        $resp = $this->report($this->reportReq(RouterReportPayload::valid(), token: false));
+        $this->assertSame(401, $this->getStatus($resp));
+        $this->assertSame('Router key required', $resp->getPayload()['error']['message']);
+        $this->assertNothingWritten();
+    }
+
+    public function testReportInvalidTokenReturns401(): void
+    {
+        $resp = $this->report($this->reportReq(RouterReportPayload::valid(), token: 'shpd_hk_' . str_repeat('X', 43)));
+        $this->assertSame(401, $this->getStatus($resp));
+        $this->assertNothingWritten();
+    }
+
+    public function testReportRevokedKeyReturns401(): void
+    {
+        $this->db->routers[1]['api_key_prefix'] = null;
+        $this->db->routers[1]['api_key_hash'] = null;
+
+        $resp = $this->report($this->reportReq(RouterReportPayload::valid()));
+        $this->assertSame(401, $this->getStatus($resp));
+        $this->assertNothingWritten();
+    }
+
+    public function testReportArchivedRouterReturns401(): void
+    {
+        $this->db->routers[1]['docState'] = 90;
+
+        $resp = $this->report($this->reportReq(RouterReportPayload::valid()));
+        $this->assertSame(401, $this->getStatus($resp));
+        $this->assertNothingWritten();
+    }
+
+    public function testReportTooLargeByContentLengthReturns413(): void
+    {
+        $resp = $this->report($this->reportReq(RouterReportPayload::valid(), contentLength: HostingMailController::REPORT_MAX_BYTES + 1));
+        $this->assertSame(413, $this->getStatus($resp));
+        $this->assertSame('PAYLOAD_TOO_LARGE', $resp->getPayload()['error']['code']);
+        $this->assertNothingWritten();
+    }
+
+    public function testReportTooLargeWithoutContentLengthReturns413(): void
+    {
+        $payload = RouterReportPayload::valid();
+        $payload['padding'] = str_repeat('x', HostingMailController::REPORT_MAX_BYTES);
+
+        $resp = $this->report($this->reportReq($payload));
+        $this->assertSame(413, $this->getStatus($resp));
+        $this->assertNothingWritten();
+    }
+
+    public function testReportUnknownFormatReturns422(): void
+    {
+        $payload = RouterReportPayload::valid();
+        $payload['format'] = 'shpd.mailRouter.report.v9';
+
+        $resp = $this->report($this->reportReq($payload));
+        $this->assertSame(422, $this->getStatus($resp));
+        $this->assertSame('REPORT_FORMAT_UNSUPPORTED', $resp->getPayload()['error']['code']);
+        $this->assertNothingWritten();
+    }
+
+    public function testReportInvalidPayloadReturns422WithPaths(): void
+    {
+        $payload = RouterReportPayload::valid();
+        $payload['dataSources'][0]['day'] = '2026-11-01';
+        $payload['refusals'][0]['count'] = -1;
+
+        $resp = $this->report($this->reportReq($payload));
+        $this->assertSame(422, $this->getStatus($resp));
+        $error = $resp->getPayload()['error'];
+        $this->assertSame('VALIDATION_ERROR', $error['code']);
+        $this->assertSame(['dataSources.0.day', 'refusals.0.count'], array_column($error['details'], 'path'));
+        $this->assertNothingWritten();
+    }
+
+    public function testReportNonJsonBodyReturns422(): void
+    {
+        $resp = $this->report($this->reportReq('not json'));
+        $this->assertSame(422, $this->getStatus($resp));
+        $this->assertSame('VALIDATION_ERROR', $resp->getPayload()['error']['code']);
+        $this->assertNothingWritten();
+    }
+
+    public function testReportIsStoredAndAnswered(): void
+    {
+        $this->db->addDataSource(['ds_id' => 'abcd-efgh-ijkl-mnop']);
+        $payload = RouterReportPayload::valid();
+        $payload['dataSources'][] = ['day' => '2026-12-11', 'key' => 'unknown-ds', 'accepted' => 1, 'delivered' => 1, 'deadLetter' => 0];
+
+        $resp = $this->report($this->reportReq($payload));
+
+        $this->assertSame(200, $this->getStatus($resp));
+        $this->assertSame(
+            ['ok' => true, 'accepted' => ['dataSources' => 1, 'refusals' => 1], 'unknownKeys' => 1],
+            $resp->getPayload()['data'],
+        );
+        $this->assertSame('2026-12-11 13:00:00', $this->db->routers[1]['last_report_at']);
+        $this->assertCount(1, $this->db->days);
+        $this->assertCount(1, $this->db->refusals);
     }
 }

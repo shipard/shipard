@@ -1073,6 +1073,20 @@ class RouterTest extends TestCase
 		$this->assertSame('METHOD_NOT_ALLOWED', $result->getPayload()['error']['code']);
 	}
 
+	public function testHostingMailReportPost(): void
+	{
+		$result = $this->router->resolve('/api/v1/_hosting/mail/report', 'POST');
+		$this->assertInstanceOf(Route::class, $result);
+		$this->assertRoute($result, 'hostingMail', 'report');
+	}
+
+	public function testHostingMailReportGetNotAllowed(): void
+	{
+		$result = $this->router->resolve('/api/v1/_hosting/mail/report', 'GET');
+		$this->assertInstanceOf(Response::class, $result);
+		$this->assertSame('METHOD_NOT_ALLOWED', $result->getPayload()['error']['code']);
+	}
+
 	public function testHostingMailUnknownPathIs404(): void
 	{
 		$result = $this->router->resolve('/api/v1/_hosting/mail/unknown', 'GET');

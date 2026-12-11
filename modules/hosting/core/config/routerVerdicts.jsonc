@@ -1,0 +1,9 @@
+{
+    // hosting.core.routerVerdicts
+    //
+    // Verdikty odmítnutí v reportu mail-routeru (`enumString` sloupec
+    // `hosting_core_mail_router_refusals.verdict`, #208 D11, §5.3a).
+
+    "reject": {"name": "Rejected", "name:cs": "Odmítnuto", "name:en": "Rejected"},
+    "defer":  {"name": "Deferred", "name:cs": "Odloženo",  "name:en": "Deferred"}
+}

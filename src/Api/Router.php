@@ -335,6 +335,13 @@ class Router
 			}
 			return new Route('hostingMail', 'lookup');
 		}
+		// Report mail-routeru (#208 D9) — auth stejně jako lookup.
+		if ($subpath === '/_hosting/mail/report') {
+			if ($method !== 'POST') {
+				return Response::error('METHOD_NOT_ALLOWED', 'Method not allowed', 405);
+			}
+			return new Route('hostingMail', 'report');
+		}
 
 		if (str_starts_with($subpath, '/_registry/')) {
 			return $this->resolveRegistryRoute($subpath, $method);

@@ -7,9 +7,10 @@ namespace Shipard\Tests\Fixtures\Module\Hosting;
 use Shipard\Core\Database\DataSourceConnection;
 
 /**
- * In-memory náhrada DataSourceConnection pro testy lookup API mail-routerů
- * (HostingMailController). Interpretuje jen SQL, které kontroler skutečně
- * posílá (match podle podřetězců). Instancuje se přes
+ * In-memory náhrada DataSourceConnection pro testy lookup a report API
+ * mail-routerů (HostingMailController, RouterReportStore). Interpretuje jen
+ * SQL, které kontroler a store skutečně posílají (match podle podřetězců).
+ * Transakci simuluje snímkem stavu: rollback ho vrátí. Instancuje se přes
  * ReflectionClass::newInstanceWithoutConstructor(). Záměrně nesdílí
  * InMemoryHostingServerDb — jiná sada dotazů (konvence per-controller).
  */
@@ -19,7 +20,17 @@ class InMemoryHostingMailDb extends DataSourceConnection
     public array $routers = [];
     /** @var array<int, array> */
     public array $dataSources = [];
+    /** @var array<int, array> hosting_core_mail_router_days */
+    public array $days = [];
+    /** @var array<int, array> hosting_core_mail_router_refusals */
+    public array $refusals = [];
+    /** Insert do této tabulky hodí výjimku (test rollbacku). */
+    public ?string $failInsertInto = null;
+    public int $commits = 0;
+    public int $rollbacks = 0;
     private int $nextId = 1;
+    /** @var array<string, mixed>|null */
+    private ?array $txSnapshot = null;
 
     public static function create(): self
     {
@@ -86,6 +97,18 @@ class InMemoryHostingMailDb extends DataSourceConnection
             return $out;
         }
 
+        // report: překlad klíčů DS — WHERE ds_id IN %in OR web_id IN %in
+        if (str_contains($sql, 'hosting_core_data_sources') && str_contains($sql, 'ds_id IN %in OR web_id IN %in')) {
+            $keys = (array) $args[1];
+            $out = [];
+            foreach ($this->dataSources as $row) {
+                if (in_array($row['ds_id'] ?? null, $keys, true) || in_array($row['web_id'] ?? null, $keys, true)) {
+                    $out[] = $row;
+                }
+            }
+            return $out;
+        }
+
         throw new \LogicException("InMemoryHostingMailDb: unexpected fetchAll: {$sql}");
     }
 
@@ -98,6 +121,84 @@ class InMemoryHostingMailDb extends DataSourceConnection
         if (isset($this->routers[$id])) {
             $this->routers[$id] = array_merge($this->routers[$id], $data);
         }
+    }
+
+    public function insertRow(string $table, array $data): int
+    {
+        if ($this->failInsertInto === $table) {
+            throw new \RuntimeException("InMemoryHostingMailDb: insert into {$table} failed");
+        }
+        return match ($table) {
+            'hosting_core_mail_router_days' => $this->insert($this->days, $data),
+            'hosting_core_mail_router_refusals' => $this->insert($this->refusals, $data),
+            default => throw new \LogicException("InMemoryHostingMailDb: unexpected insert into {$table}"),
+        };
+    }
+
+    public function deleteWhere(string $table, string $where, mixed ...$whereParams): void
+    {
+        $storage = match ($table) {
+            'hosting_core_mail_router_days' => 'days',
+            'hosting_core_mail_router_refusals' => 'refusals',
+            default => throw new \LogicException("InMemoryHostingMailDb: unexpected delete from {$table}"),
+        };
+        $router = (int) $whereParams[0];
+        if ($where === 'router = %i AND day >= %s AND day <= %s') {
+            $match = static fn (array $r): bool => (int) $r['router'] === $router
+                && $r['day'] >= $whereParams[1] && $r['day'] <= $whereParams[2];
+        } elseif ($where === 'router = %i AND day < %s') {
+            $match = static fn (array $r): bool => (int) $r['router'] === $router && $r['day'] < $whereParams[1];
+        } else {
+            throw new \LogicException("InMemoryHostingMailDb: unexpected delete where {$where}");
+        }
+        $this->{$storage} = array_filter($this->{$storage}, static fn (array $r): bool => !$match($r));
+    }
+
+    public function begin(): void
+    {
+        $this->txSnapshot = [$this->routers, $this->days, $this->refusals, $this->nextId];
+    }
+
+    public function commit(): void
+    {
+        $this->txSnapshot = null;
+        $this->commits++;
+    }
+
+    public function rollback(): void
+    {
+        if ($this->txSnapshot !== null) {
+            [$this->routers, $this->days, $this->refusals, $this->nextId] = $this->txSnapshot;
+        }
+        $this->txSnapshot = null;
+        $this->rollbacks++;
+    }
+
+    /**
+     * Řádky dní bez id, seřazené — pro porovnání stavu v testech.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function dayRows(): array
+    {
+        return $this->sorted($this->days);
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function refusalRows(): array
+    {
+        return $this->sorted($this->refusals);
+    }
+
+    /** @param array<int, array> $rows @return list<array<string, mixed>> */
+    private function sorted(array $rows): array
+    {
+        $out = array_map(static function (array $r): array {
+            unset($r['id']);
+            return $r;
+        }, array_values($rows));
+        usort($out, static fn (array $a, array $b): int => strcmp(json_encode($a), json_encode($b)));
+        return $out;
     }
 
     private function insert(array &$storage, array $data): int
