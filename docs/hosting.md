@@ -51,6 +51,10 @@ vynechává fakturaci, helpdesk a HW evidenci.
 > install moduly, web_id validace + blocklist, portálové endpointy
 > create-meta/check-web-id/create-datasource, pending karty s pollingem
 > (task `hosting-08-self-service-ds`, sekce 6.1).
+> **Report mail-routeru** (2026-12-11): endpoint `/_hosting/mail/report`,
+> denní počty příjmu a odmítnutí, pět upozornění `hosting.core.router_*`,
+> taby Stav a Příjem v detailu routeru a Pošta v detailu DS
+> (task `hosting-mail-router-report`, §5.3a).
 
 ---
 
@@ -291,13 +295,19 @@ systemd timer à 2 min): validace před zápisem → atomický zápis (temp +
 rename) → existující mtime-watch reload. Hosting down ⇒ jede se na stale
 lookup, pošta se neztrácí.
 
-### 5.3a Report mail-routeru (#208 D9–D14) — navrženo
+### 5.3a Report mail-routeru (#208 D9–D14) — hotovo (hosting)
 
 Router hostingu hlásí svůj stav a denní počty příjmu. Hosting z nich
 hlídá provoz upozorněními a ukazuje je adminovi. Směr zůstává **push od
 klienta**, hosting router nikdy nevolá. Tasky:
-`tasks/hosting-mail-router-report.md` (hosting) a v repu `mail-router`
-`tasks/hosting-report.md` (klient).
+`tasks/hosting-mail-router-report.md` (hosting, hotovo 2026-12-11) a v repu
+`mail-router` `tasks/hosting-report.md` (klient).
+
+Kód hostingu: `modules/hosting/core/src/MailRouter/` — `RouterReport`
+(validace a normalizace payloadu, nálezy s cestou), `RouterReportStore`
+(jediný zápis), `RouterSnapshot` (jediné čtení `last_report`),
+`RouterIntakeReader` (počty pro viewery); endpoint
+`HostingMailController::report()`, upozornění `src/Alerts/Router*Check`.
 
 **Kdo a kdy.** Oneshot `shipard-mail-router-report` s timerem à 5 min
 posílá report klíčem routeru `shpd_hk_`. Je to tentýž klíč jako pro
@@ -372,8 +382,12 @@ Význam a pravidla:
 
 1. Ověří klíč (401) a payload. Neznámý `format` → 422
    `REPORT_FORMAT_UNSUPPORTED`. Neplatný payload → 422 `VALIDATION_ERROR`
-   s cestami nálezů v `details`. Tělo nad 256 KB → 413. Při chybě se
-   nezapíše nic, ani `last_report_at`.
+   s cestami nálezů v `details`. Tělo nad 256 KB → 413
+   `PAYLOAD_TOO_LARGE` (rozhoduje větší z `Content-Length` a skutečné
+   délky těla). Při chybě se z reportu nezapíše nic, ani
+   `last_report_at`. `last_seen` routeru zapíše už ověření klíče (sdílený
+   `HostingApiKeyAuthenticator`), takže říká „router se ozval“, ne „report
+   prošel“.
 2. Na řádek routeru zapíše `last_report_at` = **čas hostingu** (ne
    `generatedAt`, kvůli rozjetým hodinám) a `last_report` = `generatedAt`,
    `router`, `services`, `queue` a `lookup` z reportu.
@@ -387,24 +401,31 @@ Odpověď: `{"ok": true, "accepted": {"dataSources": N, "refusals": N},
 "unknownKeys": N}`.
 
 **Upozornění hostingu** (D12, `alertChecks` modulu `hosting.core`,
-interval 5 min, jen živé routery):
+interval 5 min, jen živé routery; bez `navSection` — viewer routerů je
+v Nastavení, ne v hlavní navigaci, nálezy jsou na dashboardu v sekci
+upozornění; akce nálezu otevře detail routeru na tabu Stav):
 
 | Id | Nález | Závažnost |
 |---|---|---|
-| `hosting.core.router_silent` | `last_report_at` je starší než 15 min. Bez reportu se počítá od založení řádku. | danger |
-| `hosting.core.router_dead_letter` | `queue.deadLetter` > 0 | danger |
+| `hosting.core.router_silent` | `last_report_at` je starší než 15 min. Bez reportu se počítá od založení řádku. | error |
+| `hosting.core.router_dead_letter` | `queue.deadLetter` > 0 | error |
 | `hosting.core.router_queue_stuck` | `queue.oldestPendingAge` > 30 min | warning |
-| `hosting.core.router_service_down` | služba ze `services` není `active` (nález na službu) | danger |
+| `hosting.core.router_service_down` | služba ze `services` není `active` (nález na službu) | error |
 | `hosting.core.router_lookup_stale` | `lookup.syncConfigured` a `lookup.lastSyncOkAt` je starší než 1 h nebo chybí | warning |
 
 Poslední čtyři hodnotí snímek z posledního reportu. To, že je snímek
 starý, hlásí `router_silent`. Snímek čte jen jedna třída (hodnotový
 objekt nad `last_report`), nikdy přímo pole JSON.
 
-**Kde je to vidět** (D13, jen admin hostingu): detail routeru (stav
-z posledního reportu a příjem za 7 dní po DS) a detail DS (počty za
-7 dní ze všech routerů). Vlastník DS na portálu zatím nevidí nic. Dny
-jsou dny UTC.
+Systém upozornění zná závažnosti `info`, `warning` a `error`; „danger“
+z původního návrhu je `error`.
+
+**Kde je to vidět** (D13, jen admin hostingu): řádek routeru nese štítek
+stáří reportu (zelený do 15 min, jinak oranžový), detail routeru má taby
+**Stav** (stav z posledního reportu: report, router, fronta, lookup,
+služby) a **Příjem** (příjem za 7 dní po DS a odmítnutí) a detail DS tab
+**Pošta** (počty za 7 dní ze všech routerů). Vlastník DS na portálu zatím
+nevidí nic. Dny jsou dny UTC.
 
 **Záloha** (D14): e-mailová upozornění routeru zůstávají. Platí pro
 případ, kdy nejde report nebo hosting.

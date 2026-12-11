@@ -1,6 +1,18 @@
 # Hosting — report mail-routeru: stav, denní počty, upozornění (#208 etapa 3)
 
-**Stav:** naplánováno — #208 D9–D14, kontrakt `docs/hosting.md` §5.3a
+**Stav:** hotovo — 2026-12-11, #208 D9–D14, kontrakt `docs/hosting.md` §5.3a (klient v repu `mail-router` ještě ne)
+
+> **Výsledek (2026-12-11).** Endpoint, tabulky, pět upozornění a taby
+> Stav / Příjem / Pošta jsou hotové; E2E na `gn5c-m` prošlo (200,
+> idempotentní opakování, 422 a 413 bez zápisu, nálezy
+> `router_dead_letter` a `router_service_down`, taby v cs i en).
+> Odchylky od kontraktu, zapsané do §5.3a: závažnost „danger“ je `error`
+> (systém upozornění jiné nezná); checky nemají `navSection` (viewer
+> routerů je v Nastavení); limit 256 KB bere větší z `Content-Length`
+> a délky těla; `last_seen` zapíše už ověření klíče, i u reportu, který
+> pak neprojde validací. Cestou opravená starší chyba: detail záznamu ve
+> zdroji dat bez `core.attachments` (hosting) padal na chybějící tabulku
+> příloh, takže by se taby ani akce upozornění neotevřely.
 
 > Zadání pro jednu session Claude Code. Design: issue #208 (D9–D14),
 > kontrakt `docs/hosting.md` §5.3a — **ten je zdroj pravdy**. Když se
@@ -212,14 +224,14 @@ Push dělá člověk.
 
 ## Hotovo když
 
-- [ ] `POST /_hosting/mail/report` odpovídá §5.3a včetně chyb,
+- [x] `POST /_hosting/mail/report` odpovídá §5.3a včetně chyb,
       opakovaný report je idempotentní, úklid 90 dní funguje
-- [ ] Tvar reportu zná jen `RouterReport`, snímek čte jen
+- [x] Tvar reportu zná jen `RouterReport`, snímek čte jen
       `RouterSnapshot`
-- [ ] Pět upozornění hlásí nálezy na hranicích prahů, archivovaný
+- [x] Pět upozornění hlásí nálezy na hranicích prahů, archivovaný
       router se nehlídá
-- [ ] Admin vidí stav a příjem v detailu routeru a poštu v detailu DS
-- [ ] Do hostingu nejde a v hostingu se neukládá nic víc než čísla,
+- [x] Admin vidí stav a příjem v detailu routeru a poštu v detailu DS
+- [x] Do hostingu nejde a v hostingu se neukládá nic víc než čísla,
       verze a stavy (žádné adresy, Message-ID, klíče cizích DS)
-- [ ] Testy s úzkým filtrem projdou, E2E na `gn5c-m` proběhlo
-- [ ] Dokumentace a `**Stav:**` aktualizované
+- [x] Testy s úzkým filtrem projdou, E2E na `gn5c-m` proběhlo
+- [x] Dokumentace a `**Stav:**` aktualizované

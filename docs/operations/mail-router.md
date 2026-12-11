@@ -118,3 +118,53 @@ curl -sS -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $KEY" -H "If
 
 Endpoint je jediné místo (vedle queue payloadu provisioningu), kde
 secret opouští hosting dešifrovaný — provozovat výhradně přes https.
+
+## 7. Report routeru a upozornění (#208)
+
+Router posílá každých 5 minut report stavu a denních počtů na
+`POST /_hosting/mail/report` týmž klíčem jako lookup (kontrakt
+`docs/hosting.md` §5.3a). Hosting z něj počítá pět upozornění
+a ukazuje ho adminovi:
+
+- **Nastavení → Hosting → Mail routery**: štítek u routeru říká, jak starý
+  je poslední report (zelený do 15 minut, jinak oranžový, „bez reportu“).
+- Detail routeru, tab **Stav**: čas reportu, verze a commit routeru,
+  fronta, lookup a stav služeb.
+- Detail routeru, tab **Příjem**: přijato / doručeno / nedoručitelné po
+  dnech a zdrojích dat za 7 dní a odmítnutí po důvodech.
+- Detail zdroje dat, tab **Pošta**: totéž pro jeden DS, sečtené přes
+  všechny routery.
+
+Dny jsou dny UTC. Počty se drží 90 dní, žádné adresy ani předměty.
+
+### Runbook upozornění
+
+Akce upozornění otevře detail routeru na tabu Stav. Na routeru:
+
+| Upozornění | Co dělat |
+|---|---|
+| `router_silent` — router 15 min neposlal report | `sudo shpd-mail status` (běží timer reportu?), `sudo shpd-mail logs -n 200`, `sudo shpd-mail doctor`. Na hostingu ověřit klíč curl-em níže. Bez reportu jsou ostatní čtyři upozornění slepá. |
+| `router_dead_letter` — zprávy v dead letter | `sudo shpd-mail dlq`, detail `sudo shpd-mail queue show <id>`; po opravě příčiny `queue retry <id>` (nebo `--ds <id>`), neopravitelné `queue drop <id>`. Upozornění zmizí s dalším reportem. |
+| `router_queue_stuck` — nejstarší čekající zpráva přes 30 min | `sudo shpd-mail queue list --state pending`, `sudo shpd-mail logs -n 200` — typicky nedostupný DS server nebo neplatný `mail_token` (shpd vrací 401, worker retryuje). |
+| `router_service_down` — služba není `active` (nález na službu) | `sudo shpd-mail status`, `sudo shpd-mail logs -n 200`, pak `sudo systemctl restart shipard-mail-router.target` (časovače `systemctl enable --now shipard-mail-router-<název>.timer`). |
+| `router_lookup_stale` — lookup se přes hodinu nestáhl | `sudo shpd-mail lookup-sync` (výpis z journalu), `sudo shpd-mail doctor` (dosažitelnost URL a klíč). Router mezitím routuje podle posledního `lookup.json`. |
+
+### Diagnostika reportu (curl)
+
+Report sestaví router; ruční odeslání je jen pro ověření klíče a cesty:
+
+```bash
+URL='https://portal.example.com/api/v1/_hosting/mail/report'
+read -rs KEY            # klíč routeru shpd_hk_…, ne do historie shellu
+
+curl -sS -o /dev/null -w '%{http_code}\n' -X POST \
+  -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  --data '{}' "$URL"
+```
+
+- `422` (`VALIDATION_ERROR`, cesty nálezů v `details`) — klíč i cesta
+  jsou v pořádku, prázdný report jen neprošel validací; nic se nezapsalo.
+- `401` — špatný nebo revokovaný klíč (`hosting-router-key --generate`).
+- `404` — DS nemá aktivní modul `hosting.core`.
+- `413` — tělo nad 256 KB.
+- `405` — jiná metoda než `POST`.
