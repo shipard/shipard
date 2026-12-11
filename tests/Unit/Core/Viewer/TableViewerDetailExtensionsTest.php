@@ -13,6 +13,7 @@ use Shipard\Core\Viewer\ViewerDefinition;
 use Shipard\Core\Viewer\ViewerRegistry;
 use Shipard\Tests\Fixtures\Core\Config\ConfigRuntimeFactory;
 use Shipard\Tests\Unit\Core\Module\UiExtensionFixtures;
+use Shipard\Tests\Fixtures\Core\Viewer\ViewerTexts;
 
 /**
  * Taby a štítky detailu z modulů (`detailExtensions`, #172 D16, D19):
@@ -68,7 +69,7 @@ class TableViewerDetailExtensionsTest extends TestCase
             'core.system.viewerDetailLabels' => ['tabs' => ['attachments' => ['name' => 'Přílohy']]],
         ]));
         $viewer->setLanguage('cs');
-        $viewer->setTables($this->uiTables());
+        $viewer->setTables(ViewerTexts::tables(['core_attachments_files']) + $this->uiTables());
         if ($extensions !== null) {
             $viewer->setUiExtensions($extensions);
         }

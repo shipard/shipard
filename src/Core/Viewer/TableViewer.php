@@ -813,7 +813,8 @@ abstract class TableViewer
     /**
      * Skupiny příloh detailu: vlastní skupiny vieweru, pak přílohy záznamu
      * (`RecordAttachments` podle `tableId` definice tabulky — bez definic
-     * tabulek se nenačítají). Prázdné skupiny se nevracejí.
+     * tabulek se nenačítají, stejně tak ve zdroji dat bez tabulky příloh,
+     * např. hosting bez `core.attachments`). Prázdné skupiny se nevracejí.
      *
      * @param array<string, mixed> $record
      * @return list<array<string, mixed>>
@@ -827,7 +828,7 @@ abstract class TableViewer
 
         $tableId = ($this->tables[$this->table] ?? null)?->tableId;
         $recordId = (int) ($record['id'] ?? 0);
-        if ($tableId !== null && $recordId > 0) {
+        if ($tableId !== null && $recordId > 0 && isset($this->tables[RecordAttachments::TABLE])) {
             $attachments = (new RecordAttachments($this->db))->forRecord($tableId, $recordId);
             if ($attachments !== []) {
                 $groups[] = ['kind' => 'record', 'attachments' => $attachments];

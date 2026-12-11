@@ -17,6 +17,7 @@ use Shipard\Module\Economy\Assets\AssetJournalCheck;
 use Shipard\Module\Economy\Assets\AssetJournalService;
 use Shipard\Module\Economy\Assets\AssetPlanService;
 use Shipard\Module\Economy\Assets\AssetsViewer;
+use Shipard\Tests\Fixtures\Core\Viewer\ViewerTexts;
 
 /**
  * Spodní taby vieweru karet (druhy z cfgItem + Cizí) a jejich promítnutí
@@ -181,7 +182,7 @@ class AssetsViewerTest extends TestCase
         };
         $viewer->setConfig($config);
         $viewer->setDefinition(self::definition());
-        $viewer->setTables(['economy_assets_assets' => self::assetsTable()]);
+        $viewer->setTables(ViewerTexts::tables(['core_attachments_files']) + ['economy_assets_assets' => self::assetsTable()]);
         return $viewer;
     }
 
