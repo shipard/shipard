@@ -6,6 +6,8 @@ namespace Shipard\Module\Hosting\Core;
 
 use Shipard\Core\Document\DocStateConfig;
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Module\Hosting\Core\MailRouter\RouterIntakeReader;
+use Shipard\Module\Hosting\Core\MailRouter\RouterReportStore;
 
 /**
  * Hosting — zdroje dat (hosting_core_data_sources). Settings viewer,
@@ -13,10 +15,15 @@ use Shipard\Core\Viewer\TableViewer;
  * badge (labely z cfgItem hosting.core.dsLifecycle). Názvy serverů se
  * dotahují druhým dotazem — buildViewGroupFilter/buildSearchCondition
  * neumí aliasy, JOIN by způsobil ambiguitu `docState`.
+ *
+ * Tab Pošta (#208 U22): příjem zdroje dat za 7 dní ze všech mail-routerů
+ * (součet), čte `RouterIntakeReader`.
  */
 class DataSourcesViewer extends TableViewer
 {
     protected ?string $docStatesCfgItem = 'core.system.docStatesArchive';
+
+    private const LABELS_CFG_ITEM = 'hosting.core.viewerDetailLabels';
 
     private const LIFECYCLE_BADGE_CLASS = [
         'request'   => 'warning',
@@ -175,7 +182,7 @@ class DataSourcesViewer extends TableViewer
             ];
         }
 
-        return [[
+        $tabs = [[
             'id'      => 'overview',
             'label'   => $this->defaultOverviewLabel(),
             'content' => [
@@ -183,10 +190,67 @@ class DataSourcesViewer extends TableViewer
                 'groups' => [
                     ['title' => $this->sharedText('groupIdentity', 'Identity'), 'items' => $identity],
                     [
-                        'title' => $this->detailText('hosting.core.viewerDetailLabels', 'groupPlacement', 'Placement'),
+                        'title' => $this->detailText(self::LABELS_CFG_ITEM, 'groupPlacement', 'Placement'),
                         'items' => $placement,
                     ],
                 ],
+            ],
+        ]];
+        if (isset($this->tables[RouterReportStore::DAYS])) {
+            $tabs[] = [
+                'id'      => 'mail',
+                'label'   => $this->detailTabLabel(self::LABELS_CFG_ITEM, 'dataSourceMail', 'Mail'),
+                'content' => $this->mailContent((int) $record['id']),
+            ];
+        }
+        return $tabs;
+    }
+
+    /** Čas „teď“ pro okno 7 dní (přepisuje test). */
+    protected function now(): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable();
+    }
+
+    /**
+     * Tab Pošta — příjem zdroje dat po dnech, součet ze všech routerů.
+     *
+     * @return array<string, mixed>
+     */
+    private function mailContent(int $dataSourceId): array
+    {
+        $days = (new RouterIntakeReader($this->db))->dataSourceDays($dataSourceId, RouterIntakeReader::window($this->now()));
+        if ($days === []) {
+            return [
+                'type' => 'empty',
+                'text' => $this->detailText(self::LABELS_CFG_ITEM, 'mailEmpty', 'No mail went through the mail routers to this data source in the last 7 days.'),
+            ];
+        }
+
+        $table = RouterReportStore::DAYS;
+        return ['type' => 'composite', 'blocks' => [
+            [
+                'type'    => 'table',
+                'columns' => [
+                    ['id' => 'day', 'label' => $this->columnLabel('day', 'Day', $table)],
+                    ['id' => 'accepted', 'label' => $this->columnLabel('accepted', 'Accepted', $table), 'align' => 'right'],
+                    ['id' => 'delivered', 'label' => $this->columnLabel('delivered', 'Delivered', $table), 'align' => 'right'],
+                    ['id' => 'deadLetter', 'label' => $this->columnLabel('dead_letter', 'Dead letter', $table), 'align' => 'right'],
+                ],
+                'rows'    => array_map(fn (array $r): array => [
+                    'day'        => $this->formatDate($r['day']) ?? $r['day'],
+                    'accepted'   => (string) $r['accepted'],
+                    'delivered'  => (string) $r['delivered'],
+                    'deadLetter' => (string) $r['deadLetter'],
+                ] + ($r['deadLetter'] > 0 ? ['_class' => 'error'] : []), $days),
+            ],
+            [
+                'type' => 'hint',
+                'text' => $this->detailText(
+                    self::LABELS_CFG_ITEM,
+                    'intakeHint',
+                    'Days are UTC days. Delivered and dead letter count the messages received that day by their current state.',
+                ),
             ],
         ]];
     }

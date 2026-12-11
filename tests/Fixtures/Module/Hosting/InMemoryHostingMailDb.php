@@ -108,6 +108,47 @@ class InMemoryHostingMailDb extends DataSourceConnection
             return $out;
         }
 
+        // viewery: příjem routeru po dnech a DS (RouterIntakeReader::routerDays)
+        if (str_contains($sql, 'FROM hosting_core_mail_router_days d')) {
+            [$router, $from, $to] = [(int) $args[1], $args[2], $args[3]];
+            $out = [];
+            foreach ($this->days as $row) {
+                if ((int) $row['router'] === $router && $row['day'] >= $from && $row['day'] <= $to) {
+                    $ds = $this->dataSources[(int) $row['data_source']] ?? [];
+                    $out[] = $row + ['ds_name' => $ds['name'] ?? null, 'ds_id' => $ds['ds_id'] ?? null];
+                }
+            }
+            usort($out, static fn (array $a, array $b): int => [$b['day'], (string) $a['ds_name']] <=> [$a['day'], (string) $b['ds_name']]);
+            return $out;
+        }
+
+        // viewery: odmítnutí routeru (RouterIntakeReader::routerRefusals)
+        if (str_contains($sql, 'FROM hosting_core_mail_router_refusals WHERE router = %i')) {
+            [$router, $from, $to] = [(int) $args[1], $args[2], $args[3]];
+            $out = array_values(array_filter(
+                $this->refusals,
+                static fn (array $r): bool => (int) $r['router'] === $router && $r['day'] >= $from && $r['day'] <= $to,
+            ));
+            usort($out, static fn (array $a, array $b): int => [$b['day'], $a['verdict'], $a['reason']] <=> [$a['day'], $b['verdict'], $b['reason']]);
+            return $out;
+        }
+
+        // viewery: pošta DS ze všech routerů (RouterIntakeReader::dataSourceDays)
+        if (str_contains($sql, 'SUM(accepted)')) {
+            [$ds, $from, $to] = [(int) $args[1], $args[2], $args[3]];
+            $byDay = [];
+            foreach ($this->days as $row) {
+                if ((int) $row['data_source'] === $ds && $row['day'] >= $from && $row['day'] <= $to) {
+                    $byDay[$row['day']] ??= ['day' => $row['day'], 'accepted' => 0, 'delivered' => 0, 'dead_letter' => 0];
+                    foreach (['accepted', 'delivered', 'dead_letter'] as $col) {
+                        $byDay[$row['day']][$col] += (int) $row[$col];
+                    }
+                }
+            }
+            krsort($byDay);
+            return array_values($byDay);
+        }
+
         // report: překlad klíčů DS — WHERE ds_id IN %in OR web_id IN %in
         if (str_contains($sql, 'hosting_core_data_sources') && str_contains($sql, 'ds_id IN %in OR web_id IN %in')) {
             $keys = (array) $args[1];

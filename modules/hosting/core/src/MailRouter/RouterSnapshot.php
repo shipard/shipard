@@ -85,6 +85,18 @@ final class RouterSnapshot
         );
     }
 
+    /**
+     * Stáří posledního reportu jen z `last_report_at` (řádek seznamu, který
+     * snímek nenačítá); bez reportu `null`.
+     *
+     * @param array<string, mixed> $row
+     */
+    public static function reportAge(array $row, \DateTimeImmutable $now): ?int
+    {
+        $reportedAt = self::localTime($row['last_report_at'] ?? null);
+        return $reportedAt === null ? null : $now->getTimestamp() - $reportedAt->getTimestamp();
+    }
+
     public static function empty(): self
     {
         return new self(null, null, null, null, null, [], 0, 0, 0, 0, null, false, 0, 0, false, null, null);
