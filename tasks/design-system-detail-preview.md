@@ -1,6 +1,6 @@
 # Design system — široký detail s náhledem přílohy vedle údajů
 
-**Stav:** částečně — kód, testy a dokumentace hotové 2026-12-10 (5 commitů, #202 D162–D164, D167, D168, D170); proklikáno Playwrightem v Chromiu na zdroji dat `free` (okno 1920 / 1700 / 1440 px, telefon, písmo 20 px, modal, review); zbývá ruční ověření na dev serveru: Firefox, skutečné vykreslení PDF, Odeslaná pošta, tmavý vzhled
+**Stav:** hotovo — 2026-12-11 (5 commitů, #202 D162–D164, D167, D168, D170); ručně proklikáno ve Firefoxu na velkém monitoru (výsledek níže); Odeslaná pošta ověřená jen testy — na vývojových zdrojích dat se nic neodesílá
 
 ## Kontext / Cíl
 
@@ -305,6 +305,25 @@ poštou a doklady; sidebar shell):
 - [x] Došlá a Odeslaná pošta: nadpis v bloku, rozdělení funguje
 - [x] `DETAIL_SPLIT_MIN` v kontrole, dokumentace (§8, §12, §14, `frontend.md`, nápověda)
 - [x] `**Stav:**` aktualizovaný, `tasks-index.py`
+
+## Ruční ověření (2026-12-11)
+
+Firefox, monitor 32″, vývojový zdroj dat `free`; všechno prošlo:
+
+- přijaté faktury: PDF vpravo na všech tabech, neroluje s obsahem, sekce
+  Přílohy v Přehledu není, ISDOC jako dlaždice pod PDF, dvě PDF dají
+  záložky;
+- Skrýt / Zobrazit náhled: přepínání i paměť volby;
+- vydaná faktura a Spisovna rozdělené; záznam bez přílohy jako dřív;
+  Majetek a Úkoly beze změny (tab Přílohy); Došlá pošta: text vlevo, PDF
+  vpravo i na tabech Návrh a Analýzy, bez druhé mřížky příloh v obsahu;
+- zúžení okna bez poskakování na hraně, sbalení sidebaru detail rozdělí;
+- „Otevřít“ z dashboardu: read-only modal s přílohou rozdělený i na
+  notebooku (U6); review přijaté faktury jako dřív; tmavý vzhled; telefon.
+
+Neověřeno ručně: **Odeslaná pošta** (viewer i sekce na konci Přehledu) —
+na vývojových zdrojích dat se nic neodesílá; stejná cesta jako Došlá pošta,
+pokrývá `SentMessagesViewerTest`.
 
 ## Pasti
 
