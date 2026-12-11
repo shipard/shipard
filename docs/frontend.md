@@ -631,7 +631,9 @@ k zobrazení kreslí vedle polí sdílený sloupec
 s `linkable={false}` (kód zdrojové zprávy bez odkazu). Rozhodují čisté
 funkce `wantsFormPreview()` a `previewState()` z `viewer/detailPreview.js`;
 `AttachmentPanel` hlásí změnu příloh přes `onChanged` a se skrytým náhledem
-nabízí „Zobrazit náhled“ (`onShowPreview`). Přepínače zobrazení příloh
+nabízí „Zobrazit náhled“ (`onShowPreview`). Volba Skrýt náhled je vlastní
+formuláři (`attachmentViewStore.formPreviewHidden`, U14) — sloupec ji
+hostiteli hlásí propem `onHide`, detail má svou. Přepínače zobrazení příloh
 (Miniatury / Velké náhledy, Skrýt / Zobrazit náhled) kreslí
 `ui/ViewToggle.svelte`. Kontrakt v [`edit-forms.md`](edit-forms.md) kap. 29,
 vzhled v [`design-system.md`](design-system.md) §12 *Formulář s náhledem

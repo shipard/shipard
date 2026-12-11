@@ -2433,7 +2433,8 @@ když má záznam přílohu, kterou jde zobrazit:
   vzhled přepínače Miniatury / Velké náhledy (oba kreslí sdílená
   `ui/ViewToggle.svelte`); volba se pamatuje stejně
   jako on (`attachmentViewStore.previewHidden`, `localStorage`) a platí
-  pro všechny detaily i formuláře. Skrytý náhled = detail jako bez rozdělení; cesta
+  pro všechny detaily — panel vieweru, drawer i read-only modal. Formulář
+  má vlastní volbu (U14, níže). Skrytý náhled = detail jako bez rozdělení; cesta
   zpět je **Zobrazit náhled** vedle přepínače Miniatury / Velké náhledy
   v řádku nadpisu sekce příloh a bloku `attachment-grid` — jen když je
   detail dost široký a má co ukázat (U5).
@@ -2456,7 +2457,7 @@ Editační formulář má náhled přílohy **vedle polí** stejně jako širok�
 detail vedle údajů (#202 D165, D166) — fakturu jde doplnit s PDF před
 očima. Kreslí ho tatáž `AttachmentPreviewColumn.svelte`, rozhodují tytéž
 čisté funkce (`previewModel()`, `previewState()` ve
-`viewer/detailPreview.js`) a platí tatáž volba Skrýt náhled.
+`viewer/detailPreview.js`). Volbu Skrýt náhled má formulář vlastní (U14).
 
 ```text
 ┌ hlavička formuláře (FormDialog) ───────────────────────┐
@@ -2492,9 +2493,14 @@ očima. Kreslí ho tatáž `AttachmentPreviewColumn.svelte`, rozhodují tytéž
 - **Nadpis bez odkazu** (U11): kód zdrojové zprávy je ve formuláři jen
   text (`AttachmentGroupTitle` s `linkable={false}`) — nic v panelu nesmí
   odejít z rozepsaného formuláře. Stažení a otevření souboru zůstává.
-- **Skrýt / Zobrazit náhled** (U12): společná volba s detailem. Cesta zpět
-  je **Zobrazit náhled** na pravém konci lišty tabu Přílohy; formulář bez
-  tabu Přílohy (Odeslaná pošta) ho kreslí nad obsahem (U13).
+- **Skrýt / Zobrazit náhled** (U12, U14): **samostatná volba formuláře**,
+  oddělená od detailu — `attachmentViewStore.formPreviewHidden` /
+  `toggleFormPreview()` pod vlastním klíčem `localStorage`. Skrytí ve
+  formuláři detail neovlivní a naopak: kdo náhled při prohlížení schová,
+  chce ho při opisování údajů dál vidět. Sloupec proto do store nesahá —
+  „Skrýt náhled“ volá prop hostitele `onHide`. Cesta zpět je **Zobrazit
+  náhled** na pravém konci lišty tabu Přílohy; formulář bez tabu Přílohy
+  (Odeslaná pošta) ho kreslí nad obsahem (U13).
 - **Žádný sloupec s náhledy v prvním tabu.** Spisovna, Došlá a Odeslaná
   pošta měly náhledy příloh jako pravý sloupec prvního tabu (komponenta
   `attachmentsView`) — zanikla, pole prvního tabu jsou v jednom sloupci
@@ -2748,7 +2754,8 @@ stejné roli meta; kontakty netiskne.
 | `frontend/src/components/viewer/ViewerRow.svelte` | Řádek seznamu se stavovým pruhem |
 | `frontend/src/components/viewer/ViewerDetail.svelte` | Detail s hlavičkou (`DetailHeader`), taby, štítky (`Badge`); obecné typy obsahu kreslí sdílená `ContentBlock` (§12), bloky vázané na viewer (návrh, přílohy, doklad) jí dodává snippetem; HTML jen `untrusted-html` v sandboxu (D30); měří svou šířku a od `70rem` kreslí náhled přílohy vedle údajů (§12 Široký detail s náhledem přílohy, #202) |
 | `frontend/src/components/viewer/detailPreview.js` | Čisté funkce náhledu přílohy v širokém detailu a ve formuláři (#202 U2, D170): `isPreviewable`, `previewGroups` (zdroj náhledu), `previewModel` (pořadí, náhled × ostatní soubory), `previewState` (rozdělit × nabídnout „Zobrazit náhled“), `wantsFormPreview` (má se formulář ptát na přílohy), `canSplit`, `withoutAttachmentGrids` |
-| `frontend/src/components/viewer/AttachmentPreviewColumn.svelte` | Sloupec náhledu přílohy (#202 D163–D165): nadpis skupiny vybrané přílohy se Skrýt náhled, `AttachmentPreview` přes zbytek výšky, dlaždice ostatních souborů; sdílí ho široký detail (`ViewerDetail`) a editační formulář (`FormEditor`, `linkable={false}`) |
+| `frontend/src/components/viewer/AttachmentPreviewColumn.svelte` | Sloupec náhledu přílohy (#202 D163–D165): nadpis skupiny vybrané přílohy se Skrýt náhled (prop `onHide` — volbu drží hostitel, U14), `AttachmentPreview` přes zbytek výšky, dlaždice ostatních souborů; sdílí ho široký detail (`ViewerDetail`) a editační formulář (`FormEditor`, `linkable={false}`) |
+| `frontend/src/utils/storedFlag.js` | Příznak volby v `localStorage` (`readStoredFlag()`, `writeStoredFlag()`; nedostupné úložiště nepadá) — skrytý náhled přílohy v detailu a ve formuláři pod dvěma klíči (#202 U14) |
 | `frontend/src/components/ui/ViewToggle.svelte` | Tichý přepínač zobrazení — malé tlačítko s rámečkem (Miniatury / Velké náhledy, Skrýt / Zobrazit náhled) v sekci příloh, sloupci náhledu a liště tabu Přílohy |
 | `frontend/src/components/viewer/AttachmentGroupTitle.svelte` | Nadpis skupiny příloh — kód zdrojové zprávy jako odkaz a datum, nebo „Přílohy“; sdílí ho sekce příloh `DetailAttachments` a sloupec náhledu `AttachmentPreviewColumn`; ve formuláři (`linkable={false}`) je kód zprávy jen text |
 | `frontend/src/components/ui/AttachmentPreview.svelte` | Náhled příloh, které jdou zobrazit (PDF, obrázek), se záložkami — `attachments` (`{id, name, mime_type}`), bindable `selectedId`; sdílí ho review modal a sloupec náhledu širokého detailu (#202 D164) |

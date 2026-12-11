@@ -156,8 +156,10 @@ které doklad vznikl — a zůstává vidět na všech záložkách formuláře 
 **Rekapitulace DPH**…). Formulář je dost široký i na notebooku; v úzkém okně
 a na telefonu se náhled neukáže a přílohy najdeš na záložce **Přílohy**.
 Soubor, který na záložce **Přílohy** nahraješ nebo smažeš, se v náhledu
-projeví hned. **Skrýt náhled** platí společně pro detail i formulář; zpět ho
-ve formuláři vrátíš tlačítkem **Zobrazit náhled** na záložce **Přílohy**.
+projeví hned. **Skrýt náhled** ve formuláři platí jen pro formuláře — detail
+dokladu má svou volbu, takže náhled schovaný při prohlížení ti při úpravě
+zůstane a naopak. Zpět ho ve formuláři vrátíš tlačítkem **Zobrazit náhled**
+na záložce **Přílohy**.
 U nového dokladu se náhled objeví až po prvním uložení.
 
 ## Souvisí

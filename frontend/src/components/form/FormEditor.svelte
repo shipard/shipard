@@ -249,10 +249,11 @@
   }
 
   let preview = $derived(previewModel(attachmentGroups));
-  // Skrytý náhled (U12) = formulář jako bez rozdělení; volba je společná
-  // s detailem záznamu. „Zobrazit náhled“ je pak v liště tabu Přílohy,
-  // u formuláře bez něj (Odeslaná pošta) nad obsahem (U13).
-  let previewMode = $derived(previewState(isWide, preview, attachmentViewStore.previewHidden));
+  // Skrytý náhled (U12) = formulář jako bez rozdělení. Volba je vlastní
+  // formuláři, oddělená od detailu záznamu (U14). „Zobrazit náhled“ je pak
+  // v liště tabu Přílohy, u formuláře bez něj (Odeslaná pošta) nad obsahem
+  // (U13).
+  let previewMode = $derived(previewState(isWide, preview, attachmentViewStore.formPreviewHidden));
   let split = $derived(previewMode.split);
   let offerPreview = $derived(previewMode.offer);
   let hasAttachmentsTab = $derived((formDef?.tabs ?? []).some((tab) => tab.type === 'attachments'));
@@ -880,7 +881,7 @@
           <ViewToggle
             label={t('viewer.attachments.showPreview')}
             testid="form-preview-show"
-            onclick={() => attachmentViewStore.togglePreview()}
+            onclick={() => attachmentViewStore.toggleFormPreview()}
           />
         </div>
       {/if}
@@ -910,7 +911,7 @@
                   sendFlag={tab.send_flag ?? false}
                   sendFlagDisabled={readOnly || saving}
                   onChanged={handleAttachmentsChanged}
-                  onShowPreview={offerPreview ? () => attachmentViewStore.togglePreview() : null}
+                  onShowPreview={offerPreview ? () => attachmentViewStore.toggleFormPreview() : null}
                 />
               {:else}
                 <FormTab
@@ -940,7 +941,12 @@
            Kreslí se jen v rozděleném formuláři — schovaný přes CSS by soubor
            stejně stáhl. Kód zdrojové zprávy je tu jen text: odkaz by odešel
            z rozepsaného formuláře. -->
-      <AttachmentPreviewColumn {preview} linkable={false} testid="form-preview" />
+      <AttachmentPreviewColumn
+        {preview}
+        linkable={false}
+        testid="form-preview"
+        onHide={() => attachmentViewStore.toggleFormPreview()}
+      />
     {/if}
   </div>
 

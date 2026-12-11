@@ -1,6 +1,6 @@
 # Design system — editační formulář s náhledem přílohy vedle polí
 
-**Stav:** částečně — kód, testy a dokumentace hotové 2026-12-11 (5 commitů, #202 D165, D166, U7–U13), ručně proklikáno ve Firefoxu 2026-12-11 (výsledek níže); zbývá doplnění U14 (oddělená volba Skrýt náhled pro formulář); Odeslaná pošta ověřená jen testy
+**Stav:** hotovo — 2026-12-11 (6 commitů, #202 D165, D166, U7–U14), ručně proklikáno ve Firefoxu 2026-12-11 (výsledek níže); doplnění U14 (oddělená volba Skrýt náhled pro formulář) ověřené automatickým proklikem v Chromiu; Odeslaná pošta ověřená jen testy
 
 ## Kontext / Cíl
 
@@ -406,6 +406,35 @@ stránky; „Zobrazit náhled“ v tabu Přílohy vrací jen náhled formuláře
 
 Commit: `fix(frontend): samostatná volba náhledu přílohy ve formuláři (#202, U14)`
 — s `**Stav:** hotovo` a výsledkem ověření.
+
+### Provedeno (2026-12-11)
+
+- Store má druhou volbu `formPreviewHidden` / `toggleFormPreview()` pod
+  klíčem `shpd_att_form_preview_hidden`; čtení a zápis příznaku obou voleb
+  jsou v čistém `utils/storedFlag.js` (store s runami v testech frontendu
+  importovat nejde) s testem `storedFlag.test.mjs` — nezávislost dvou klíčů
+  a nedostupné úložiště.
+- `AttachmentPreviewColumn` do store nesahá, „Skrýt náhled“ volá prop
+  `onHide`; `ViewerDetail` předává volbu detailu, `FormEditor` volbu
+  formuláře (i „Zobrazit náhled“ v liště tabu Přílohy a v řádku U13).
+- Dokumentace: `docs/design-system.md` §12 a §14, `docs/edit-forms.md`
+  kap. 29, `docs/frontend.md`; nápověda
+  `help/faktury-prijate/dokonceni-dokladu.md`.
+
+Ověření — `npm test` (709), build, `check:i18n`, kontroly CSS; proklik
+v headless Chromiu na volném zdroji dat s demo sadou `zey0-g…` (přijatá
+faktura z došlé pošty, okno 2560 px, aby byl široký i detail), 18 kontrol:
+
+- skrýt ve formuláři → uložený jen klíč formuláře, detail téže faktury
+  náhled má; po obnovení stránky stejně;
+- „Zobrazit náhled“ v tabu Přílohy vrací náhled formuláře a klíče detailu
+  se nedotkne;
+- skrýt v detailu → uložený jen klíč detailu, formulář náhled má; po
+  obnovení stránky stejně; „Zobrazit náhled“ v detailu vrací jen detail.
+
+Ve Firefoxu U14 ručně ověřené není; řádek „Zobrazit náhled“ u Odeslané
+pošty (U13) přepíná tutéž volbu formuláře, v prohlížeči neověřeno (demo
+sada odeslanou zprávu nemá).
 
 ## Pasti
 

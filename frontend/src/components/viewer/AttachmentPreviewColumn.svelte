@@ -10,6 +10,8 @@
   // sloupec s obsahem neroluje.
   //
   //  - `preview`  — `{items, others}` z `previewModel()` (detailPreview.js);
+  //  - `onHide`   — „Skrýt náhled“: volbu drží hostitel, detail a formulář
+  //    mají každý svou (U14), sloupec proto do store nesahá;
   //  - `onAction` — obsluha akcí hostitele (klik na kód zdrojové zprávy);
   //  - `linkable` — `false` ve formuláři: kód zprávy je jen text, odkaz by
   //    odešel z rozepsaného formuláře;
@@ -19,11 +21,11 @@
   import AttachmentPreview from '../ui/AttachmentPreview.svelte';
   import SectionHeading from '../ui/SectionHeading.svelte';
   import ViewToggle from '../ui/ViewToggle.svelte';
-  import { attachmentViewStore } from '../../stores/attachmentView.svelte.js';
   import { t } from '../../i18n/index.js';
 
   let {
     preview,
+    onHide,
     onAction = null,
     linkable = true,
     testid = 'detail-preview',
@@ -46,12 +48,12 @@
 </script>
 
 {#snippet hidePreviewAside()}
-  <!-- „Skrýt náhled“ (D167) — volba se pamatuje stejně jako přepínač
-       Miniatury / Velké náhledy a platí pro detail i formulář (U12). -->
+  <!-- „Skrýt náhled“ (D167) — volbu si pamatuje hostitel, zvlášť pro
+       detail a zvlášť pro formulář (U14). -->
   <ViewToggle
     label={t('viewer.attachments.hidePreview')}
     testid={`${testid}-hide`}
-    onclick={() => attachmentViewStore.togglePreview()}
+    onclick={() => onHide()}
   />
 {/snippet}
 

@@ -3014,10 +3014,10 @@ Všechny podmínky naráz:
   modal formuláře má aspoň `75rem`, takže se rozdělí i na notebooku, v úzkém
   okně a na telefonu ne;
 - záznam má přílohu, kterou jde zobrazit (PDF, obrázek);
-- uživatel náhled neskryl — volba **Skrýt náhled** je společná s detailem
-  záznamu (`attachmentViewStore.previewHidden`). Cestu zpět dává **Zobrazit
-  náhled** v liště tabu Přílohy; formulář bez tabu Přílohy (Odeslaná pošta)
-  ho kreslí nad obsahem.
+- uživatel náhled neskryl — volba **Skrýt náhled** je vlastní formuláři
+  (`attachmentViewStore.formPreviewHidden`, #202 U14) a s volbou detailu
+  záznamu se neovlivňují. Cestu zpět dává **Zobrazit náhled** v liště tabu
+  Přílohy; formulář bez tabu Přílohy (Odeslaná pošta) ho kreslí nad obsahem.
 
 Bez kterékoli z nich je formulář stejný jako dřív — jeden sloupec přes celou
 šířku.

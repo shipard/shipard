@@ -625,7 +625,11 @@
              komponenta s formulářem (U11): nadpis = skupina vybrané
              přílohy (kód zdrojové zprávy jako odkaz, nebo „Přílohy“),
              ostatní soubory (ISDOC, eml…) jako dlaždice dole. -->
-        <AttachmentPreviewColumn {preview} {onAction} />
+        <AttachmentPreviewColumn
+          {preview}
+          {onAction}
+          onHide={() => attachmentViewStore.togglePreview()}
+        />
       {/if}
     </div>
 
