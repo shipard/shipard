@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 563 tasků: **naplánováno** 4 · **částečně** 34 · **zrušeno** 1 · **hotovo** 524.
+Celkem 564 tasků: **naplánováno** 5 · **částečně** 34 · **zrušeno** 1 · **hotovo** 524.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -28,6 +28,7 @@ nevypisují — níže je jen to, co není dokončené.
 | `ai-profile-sync-in-ds-upgrade.md` | naplánováno | sync není v `DsUpgradeCommand` |
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
+| `design-system-form-preview.md` | naplánováno | design schválen 2026-12-10 (#202 D165, D166), upřesnění U7–U12 schválená 2026-12-11, neimplementováno |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
@@ -242,6 +243,7 @@ v [`docs/design-system.md`](../docs/design-system.md).
 | `design-system-escape-layers.md` | Jeden zásobník vrstev pro Esc (modal, bubliny, nabídky polí, drawer, panely, menu, paleta, boční chat), klik mimo jen u dočasných vrstev, boční chat se zavírá Esc (#160, D121–D123) |
 | `design-system-iframe-layers.md` | Klepnutí do vloženého dokumentu (PDF, text e-mailu, náhled tisku) zavře otevřenou dočasnou vrstvu; dočasnost vrstvy výslovně v zásobníku (#160, D124) |
 | `design-system-detail-preview.md` | Široký detail s náhledem přílohy vedle údajů: rozdělení od šířky detailu `70rem` (měření v JS, `DETAIL_SPLIT_MIN`), náhled na všech tabech, pořadí příloh z pošty první, Skrýt / Zobrazit náhled, sdílený `AttachmentPreview` s review, nadpis v bloku `attachment-grid` (Došlá a Odeslaná pošta) (#202, D162–D164, D167, D168, D170) |
+| `design-system-form-preview.md` | Editační formulář s náhledem přílohy vedle polí: bod rozšíření `attachmentGroups` a služba `RecordAttachmentSection` pro detail i formulář (přílohy došlé pošty u dokladu), endpoint `attachment-preview`, panel nad všemi taby 60 : 40, Spisovna a pošta místo prvku `attachmentsView` (#202, D165, D166) |
 
 ## Mobilní (responzivní) UI
 
