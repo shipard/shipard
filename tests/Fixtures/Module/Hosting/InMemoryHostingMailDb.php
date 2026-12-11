@@ -97,6 +97,17 @@ class InMemoryHostingMailDb extends DataSourceConnection
             return $out;
         }
 
+        // upozornění: živé routery (RouterCheck::routers)
+        if (str_contains($sql, 'FROM hosting_core_mail_routers WHERE docState IN %in')) {
+            $out = [];
+            foreach ($this->routers as $row) {
+                if (in_array((int) $row['docState'], (array) $args[1], true)) {
+                    $out[] = $row + ['created' => null, 'last_report_at' => null, 'last_report' => null];
+                }
+            }
+            return $out;
+        }
+
         // report: překlad klíčů DS — WHERE ds_id IN %in OR web_id IN %in
         if (str_contains($sql, 'hosting_core_data_sources') && str_contains($sql, 'ds_id IN %in OR web_id IN %in')) {
             $keys = (array) $args[1];

@@ -188,6 +188,78 @@
         }
     ],
 
+    // Upozornění na stav mail-routeru z jeho reportu (#208 D12, U21,
+    // docs/hosting.md §5.3a). Běží tam, kde je aktivní core.alerts
+    // (install.hosting) — hosting.core na něm nezávisí. Bez navSection:
+    // viewer routerů je v Nastavení, ne v hlavní navigaci.
+    "alertChecks": [
+        {
+            "id": "hosting.core.router_silent",
+            "name": "Mail router not reporting",
+            "name:cs": "Mail-router neposílá report",
+            "name:en": "Mail router not reporting",
+            "description": "The last report of a mail router is older than 15 minutes; a router without a report counts from when it was added.",
+            "description:cs": "Poslední report mail-routeru je starší než 15 minut; router bez reportu se počítá od založení.",
+            "description:en": "The last report of a mail router is older than 15 minutes; a router without a report counts from when it was added.",
+            "class": "Shipard\\Module\\Hosting\\Core\\Alerts\\RouterSilentCheck",
+            "severity": "error",
+            "interval": "5m",
+            "tags": ["hosting", "mail"]
+        },
+        {
+            "id": "hosting.core.router_dead_letter",
+            "name": "Mail router dead letter",
+            "name:cs": "Nedoručitelná pošta na mail-routeru",
+            "name:en": "Mail router dead letter",
+            "description": "The last report of a mail router shows messages in dead letter.",
+            "description:cs": "Poslední report mail-routeru hlásí zprávy v dead letter.",
+            "description:en": "The last report of a mail router shows messages in dead letter.",
+            "class": "Shipard\\Module\\Hosting\\Core\\Alerts\\RouterDeadLetterCheck",
+            "severity": "error",
+            "interval": "5m",
+            "tags": ["hosting", "mail"]
+        },
+        {
+            "id": "hosting.core.router_queue_stuck",
+            "name": "Mail router queue stuck",
+            "name:cs": "Fronta mail-routeru stojí",
+            "name:en": "Mail router queue stuck",
+            "description": "The oldest pending message of a mail router has been waiting longer than 30 minutes.",
+            "description:cs": "Nejstarší čekající zpráva mail-routeru čeká déle než 30 minut.",
+            "description:en": "The oldest pending message of a mail router has been waiting longer than 30 minutes.",
+            "class": "Shipard\\Module\\Hosting\\Core\\Alerts\\RouterQueueStuckCheck",
+            "severity": "warning",
+            "interval": "5m",
+            "tags": ["hosting", "mail"]
+        },
+        {
+            "id": "hosting.core.router_service_down",
+            "name": "Mail router service down",
+            "name:cs": "Služba mail-routeru neběží",
+            "name:en": "Mail router service down",
+            "description": "A service in the last report of a mail router is not active; one finding per service.",
+            "description:cs": "Služba v posledním reportu mail-routeru není aktivní; nález na každou službu.",
+            "description:en": "A service in the last report of a mail router is not active; one finding per service.",
+            "class": "Shipard\\Module\\Hosting\\Core\\Alerts\\RouterServiceDownCheck",
+            "severity": "error",
+            "interval": "5m",
+            "tags": ["hosting", "mail"]
+        },
+        {
+            "id": "hosting.core.router_lookup_stale",
+            "name": "Mail router lookup out of date",
+            "name:cs": "Lookup mail-routeru je zastaralý",
+            "name:en": "Mail router lookup out of date",
+            "description": "A mail router has lookup sync configured and its last successful sync is older than 1 hour or missing.",
+            "description:cs": "Mail-router má nastavenou synchronizaci lookupu a poslední úspěšná je starší než hodina nebo chybí.",
+            "description:en": "A mail router has lookup sync configured and its last successful sync is older than 1 hour or missing.",
+            "class": "Shipard\\Module\\Hosting\\Core\\Alerts\\RouterLookupStaleCheck",
+            "severity": "warning",
+            "interval": "5m",
+            "tags": ["hosting", "mail"]
+        }
+    ],
+
     "forms": [
         {
             "table": "hosting_core_servers",
@@ -224,6 +296,11 @@
             // Verdikty odmítnutí v reportu mail-routeru (#208 D11).
             "id": "hosting.core.routerVerdicts",
             "file": "config/routerVerdicts.jsonc"
+        },
+        {
+            // Texty mimo viewery a formuláře — nálezy upozornění (#208 U21).
+            "id": "hosting.core.texts",
+            "file": "config/texts.jsonc"
         },
         {
             // Texty viewerů hostingu (#133 D66) — zatím jen Spotřeba AI.
