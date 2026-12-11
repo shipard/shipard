@@ -474,11 +474,20 @@ class FormController
         );
 
         $rendered = $ctx['form']->renderSubtable($ctx['tab'], $rows, $ctx['data']);
+        $columns = array_values($rendered['columns'] ?? []);
+
+        // Sloupec názvu řádku (#209 D174) jen když ho renderer mezi sloupci
+        // opravdu posílá — jinak by frontend skládal řádek kolem prázdna.
+        $titleColumn = $rendered['title_column'] ?? null;
+        if (!is_string($titleColumn) || !in_array($titleColumn, array_column($columns, 'id'), true)) {
+            $titleColumn = null;
+        }
 
         return Response::success([
-            'columns'      => array_values($rendered['columns'] ?? []),
+            'columns'      => $columns,
             'rows'         => array_values($rendered['rows'] ?? []),
             'order_column' => $ctx['orderColumn'],
+            'title_column' => $titleColumn,
         ]);
     }
 

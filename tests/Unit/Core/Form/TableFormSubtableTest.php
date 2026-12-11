@@ -86,6 +86,8 @@ class TableFormSubtableTest extends TestCase
         $this->assertSame(['name', 'amount', 'active', 'kind', 'valid_from', 'note'], $ids);
         $this->assertCount(TableForm::SUBTABLE_DEFAULT_MAX_COLUMNS, $result['columns']);
         $this->assertNull($result['order_column']);
+        // výchozí renderer sloupec názvu řádku nemá (#209 D174)
+        $this->assertNull($result['title_column']);
         $this->assertSame([], $result['rows']);
     }
 
@@ -110,7 +112,7 @@ class TableFormSubtableTest extends TestCase
     {
         $form = new StubSubtableParentForm('parent_tbl');
         $result = $form->renderSubtable($this->itemsTab($form), [['id' => 1]], ['id' => 1]);
-        $this->assertSame(['columns' => [], 'rows' => [], 'order_column' => null], $result);
+        $this->assertSame(['columns' => [], 'rows' => [], 'order_column' => null, 'title_column' => null], $result);
     }
 
     // ── Cells ────────────────────────────────────────────────────────────────

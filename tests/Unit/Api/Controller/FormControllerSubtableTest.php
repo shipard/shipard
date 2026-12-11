@@ -11,6 +11,7 @@ use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\TableDefinition;
 use Shipard\Core\Form\FormRegistry;
 use Shipard\Tests\Fixtures\Core\Form\StubSubtableParentForm;
+use Shipard\Tests\Fixtures\Core\Form\StubSubtableTitleForm;
 
 /**
  * GET /_ui/form/{table}/subtable/{tabId}/{parentId} — načtení rodiče,
@@ -110,6 +111,7 @@ class FormControllerSubtableTest extends TestCase
 		$data = $res->getPayload()['data'];
 		$this->assertSame(['name', 'amount'], array_column($data['columns'], 'id'));
 		$this->assertNull($data['order_column']);
+		$this->assertNull($data['title_column']);
 		$this->assertCount(2, $data['rows']);
 		$this->assertSame(11, $data['rows'][0]['id']);
 		$this->assertSame(['name' => 'Beta', 'amount' => '20,00'], $data['rows'][0]['cells']);
@@ -119,6 +121,38 @@ class FormControllerSubtableTest extends TestCase
 
 		$this->assertStringContainsString('FROM `child_tbl` WHERE `parent` = %i', $sql);
 		$this->assertStringContainsString('ORDER BY `name` DESC, `id` ASC', $sql);
+	}
+
+	// ── Sloupec názvu řádku (#209 D174) ──────────────────────────────────────
+
+	public function testTitleColumnOfRendererReachesResponse(): void
+	{
+		$registry = new FormRegistry([
+			['table' => 'parent_tbl', 'class' => StubSubtableTitleForm::class],
+		]);
+		$db = $this->db(['id' => 5, 'name' => 'Rodič'], [['id' => 10, 'parent' => 5, 'name' => 'Alfa']]);
+
+		$res = $this->ctrl->subtable('parent_tbl', 'items', 5, $this->tables(), $db, $registry, null, $this->admin());
+
+		$this->assertSame(200, $this->httpStatus($res));
+		$data = $res->getPayload()['data'];
+		$this->assertContains('name', array_column($data['columns'], 'id'));
+		$this->assertSame('name', $data['title_column']);
+	}
+
+	public function testTitleColumnOutsideColumnsIsDropped(): void
+	{
+		$registry = new FormRegistry([
+			['table' => 'parent_tbl', 'class' => StubSubtableTitleForm::class],
+		]);
+		$db = $this->db(['id' => 5, 'name' => 'Rodič'], [['id' => 10, 'parent' => 5, 'name' => 'Alfa', 'order_pos' => 1]]);
+
+		$res = $this->ctrl->subtable('parent_tbl', 'ordered', 5, $this->tables(), $db, $registry, null, $this->admin());
+
+		$this->assertSame(200, $this->httpStatus($res));
+		$data = $res->getPayload()['data'];
+		$this->assertNotContains('nope', array_column($data['columns'], 'id'));
+		$this->assertNull($data['title_column']);
 	}
 
 	// ── 404 branches ─────────────────────────────────────────────────────────
