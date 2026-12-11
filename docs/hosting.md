@@ -330,7 +330,8 @@ Content-Type: application/json
         "revision": "5efde15",                    // commit instalace, null = neznámý
         "schemaVersion": 3                         // user_version databází routeru
     },
-    // stav jednotek podle `systemctl is-active`; hosting neznámá jména ignoruje
+    // stav jednotek podle `systemctl is-active`; seznam je otevřený — hosting
+    // hlídá každé jméno, nové služby přidává router bez změny hostingu (#208 D20)
     "services": {
         "policy": "active", "receiver": "active", "worker": "active",
         "lookup-sync.timer": "active", "prune.timer": "active"
