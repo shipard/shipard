@@ -5,7 +5,8 @@ per-DS `shpd_ak_` tokeny (`mail_token`, `encrypted_text`) a servíruje
 lookup endpointem; na routeru je oneshot `lookup-sync` (systemd timer),
 který atomicky přepisuje `lookup.json`. Design: `docs/hosting.md` §5.3,
 zadání `tasks/hosting-04-mail-router.md`. Deployment routeru samotného:
-`deploy/README.md` v repu `mail_router`.
+`mail_router:deploy/README.md` (`shpd-mail install`); CLI routeru je
+`shpd-mail` (#208).
 
 ## 1. Řádek routeru + klíč (na hostingu)
 
@@ -41,13 +42,17 @@ Bez sekce `lookup_sync` proces odmítne běžet (exit 2, jasná hláška) —
 ## 3. Timer + ověření
 
 ```bash
+sudo shpd-mail config-check     # sekce lookup_sync je platná
 sudo systemctl enable --now shipard-mail-router-lookup-sync.timer
 
 # ruční první běh + kontrola:
-sudo -u shipard-mail-router /opt/shipard-mail-router/venv/bin/shipard-mail-router-lookup-sync
-cat /etc/shipard-mail-router/lookup.json
-journalctl -u shipard-mail-router-lookup-sync -n 10
+sudo shpd-mail lookup-sync      # běh přes systemd + výpis z journalu
+sudo shpd-mail status           # počet DS, hosts, ETag, poslední běh timeru
+sudo shpd-mail lookup show firma-xyz@shipard.email   # token jen prefixem
 ```
+
+`sudo shpd-mail doctor` ověří i dosažitelnost URL (jeden GET s klíčem,
+nic nezapíše): `401` = špatný klíč routeru.
 
 Timer běží à 2 minuty (`OnUnitActiveSec=2min`, `OnBootSec=30s`).
 ETag cache (`lookup.json.etag`) drží nezměněné běhy na 304. Eventy
