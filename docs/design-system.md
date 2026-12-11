@@ -1435,7 +1435,7 @@ používají `@container`, ne `@media`.
 | `30rem` (480 px) | `@container` | úzký obsah: sloupce pod sebe, popisky nad pole a skupina `inline` pod sebe (Popisky a pole výše, #157 D117, D119), strany dokladu pod sebe, patička dialogu zalomená, obsah vpravo volitelného řádku pod popis (`option-row`, #149 D81) |
 | `36rem` (576 px) | `@container` | složené řádky dokladu (`DocRows`, pojmenovaný kontejner `doc-rows`, #139 D45) |
 | `55rem` (880 px) | JS, šířka vieweru (`VIEWER_SPLIT_MIN`) | viewer se seznamem: užší viewer má seznam přes celou šířku a detail v draweru (D58) |
-| `70rem` (1120 px) | JS, šířka detailu (`DETAIL_SPLIT_MIN`) | detail záznamu: širší detail s přílohou, kterou jde zobrazit, má náhled přílohy vedle údajů (#202 D162, §12 *Široký detail s náhledem přílohy*) |
+| `70rem` (1120 px) | JS, šířka detailu a formuláře (`DETAIL_SPLIT_MIN`) | detail záznamu i editační formulář: širší detail / formulář s přílohou, kterou jde zobrazit, má náhled přílohy vedle údajů / polí (#202 D162, D165, §12 *Široký detail s náhledem přílohy* a *Formulář s náhledem přílohy*) |
 
 Px v závorce platí při výchozím písmu prohlížeče 16 px.
 
@@ -1458,10 +1458,10 @@ písmo se **nenastavuje** i kvůli tomu.
 - Nepojmenovaný `@container` se ptá nejbližšího předka s `container-type`.
   Když se dva prvky musí přepnout ve stejný okamžik, pojmenuj kontejner
   a ptej se ho jménem — vzor `form-section`: sekce formuláře
-  (`FormSection`) má `container-name: form-section` a náhled příloh uvnitř
-  jejího sloupce (`FormAttachmentsView`) píše
-  `@container form-section (max-width: 30rem)`, takže se přepne spolu se
-  sloupci, ne podle nejbližšího kontejneru. Stejně `DocRows` (#139): kořen
+  (`FormSection`) má `container-name: form-section` a komponenta uvnitř
+  jejího sloupce, která se má přepnout spolu se sloupci, píše
+  `@container form-section (max-width: 30rem)` — ne dotaz na nejbližší
+  kontejner. Stejně `DocRows` (#139): kořen
   má `container-name: doc-rows` a dotaz `@container doc-rows (max-width:
   36rem)`, protože uvnitř detailu je kontejnerem i `.shpd-docdetail`
   (strany pod sebe) a nepojmenovaný dotaz by se ptal jeho. A `OptionRow`
@@ -1549,7 +1549,10 @@ JS a ne `@container`:** rozdělení mění, co se kreslí — náhled se bez ně
 nesmí načíst (`<iframe>` schovaný přes CSS by PDF stejně stáhl) a sekce
 Přílohy se v něm nekreslí; to CSS dotaz neumí. Rozdělení mění jen vnitřek
 kořene, jeho šířku ne, takže na hraně nic nekmitá. Co se kreslí a kde,
-je v §12.
+je v §12. **Editační formulář** se dělí týmž prahem a týmž měřením
+(`FormEditor.svelte` měří svůj kořen `.shpd-form-editor`, #202 D165, U10):
+modal formuláře má aspoň `75rem`, takže se rozdělí i na notebooku —
+§12 *Formulář s náhledem přílohy*.
 
 **Stránka ani panel nerolují do strany — posune se tabulka ve svém obalu**
 (D44, D57). Tabulky jsou dvojího druhu: **tabulka v toku obsahu** (detail,
@@ -2392,8 +2395,9 @@ když má záznam přílohu, kterou jde zobrazit:
 
 - **Rozvržení** (D163): lišta akcí, hlavička a pruh zámku zůstávají přes
   celou šířku. Pod nimi je `.shpd-detail__body` se dvěma sloupci —
-  `.shpd-detail__main` (taby a obsah, roluje jako dřív) a
-  `aside.shpd-detail__preview` oddělený čarou `--shpd-color-border`. Náhled
+  `.shpd-detail__main` (taby a obsah, roluje jako dřív) a sloupec náhledu
+  `aside.shpd-att-preview` (sdílená `AttachmentPreviewColumn.svelte`,
+  i ve formuláři) oddělený čarou `--shpd-color-border`. Náhled
   je vidět **na všech tabech**, má vlastní výšku a s obsahem neroluje.
   Sloupce `minmax(36rem, 1fr) minmax(30rem, 1fr)`: údaje nikdy pod `36rem`
   (řádky dokladu zůstávají tabulkou, *Úzká šířka* výše), náhled nikdy pod
@@ -2426,9 +2430,10 @@ když má záznam přílohu, kterou jde zobrazit:
   ne v samostatném bloku `heading`, který by zůstal viset. Odeslaná pošta
   na konci Přehledu zůstává (jiné soubory, D22).
 - **Skrýt náhled** (D167): textové tlačítko v řádku nadpisu sloupce,
-  vzhled přepínače Miniatury / Velké náhledy; volba se pamatuje stejně
+  vzhled přepínače Miniatury / Velké náhledy (oba kreslí sdílená
+  `ui/ViewToggle.svelte`); volba se pamatuje stejně
   jako on (`attachmentViewStore.previewHidden`, `localStorage`) a platí
-  pro všechny detaily. Skrytý náhled = detail jako bez rozdělení; cesta
+  pro všechny detaily i formuláře. Skrytý náhled = detail jako bez rozdělení; cesta
   zpět je **Zobrazit náhled** vedle přepínače Miniatury / Velké náhledy
   v řádku nadpisu sekce příloh a bloku `attachment-grid` — jen když je
   detail dost široký a má co ukázat (U5).
@@ -2443,8 +2448,60 @@ když má záznam přílohu, kterou jde zobrazit:
   zprávu v něm přechází do vieweru Došlá pošta (hostitel bez obsluhy
   akcí), v panelu vedle seznamu otevře zprávu v modalu.
 
-Mimo rozsah: editační formulář (#202 D165, D166) a tabulkové seznamy
-(D169).
+Mimo rozsah: tabulkové seznamy (D169).
+
+### Formulář s náhledem přílohy
+
+Editační formulář má náhled přílohy **vedle polí** stejně jako široký
+detail vedle údajů (#202 D165, D166) — fakturu jde doplnit s PDF před
+očima. Kreslí ho tatáž `AttachmentPreviewColumn.svelte`, rozhodují tytéž
+čisté funkce (`previewModel()`, `previewState()` ve
+`viewer/detailPreview.js`) a platí tatáž volba Skrýt náhled.
+
+```text
+┌ hlavička formuláře (FormDialog) ───────────────────────┐
+├ taby ─────────────────────┬ #kód zprávy · datum  [Skrýt náhled] ┤
+│ živý pruh, pruh zámku,    │ záložky příloh (2 a víc)   │
+│ hlášky                    │ náhled PDF / obrázku       │
+│ obsah tabu (roluje)       ├ dlaždice ostatních souborů ┤
+├ patička se stavy ─────────┴────────────────────────────┤
+```
+
+- **Rozvržení** (D166): `.shpd-form-editor__body` se dvěma sloupci —
+  `.shpd-form-editor__main` (taby, živý pruh součtů, pruh zámku, hlášky
+  a obsah tabu) a sloupec náhledu. Náhled je **nad všemi taby** a s poli
+  neroluje; patička se stavy (`FormStateBar`) je přes celou šířku pod oběma.
+  Sloupce `minmax(36rem, 3fr) minmax(30rem, 2fr)`: nad minimy se dělí
+  60 : 40 — pole dostávají víc než v detailu, formulář se vyplňuje.
+  Hlavní sloupec má `min-width: 0` (sub-tabulka ho jinak roztáhne přes
+  náhled) a tělo `flex: 1; min-height: 0` — modal formuláře má pevnou
+  výšku a bez toho by náhled natáhl modal nebo zmizela patička.
+- **Práh** (U10): `DETAIL_SPLIT_MIN` (`70rem`), formulář měří svou šířku.
+  Modal formuláře má `clamp(75rem, 80vw, 106.25rem)`, takže se rozdělí i na
+  notebooku s oknem 1440 px (pole `45rem`, náhled `30rem`); v užším okně
+  (modal přes celou šířku pod prahem) a na telefonu je formulář jako dřív.
+- **Kdy má formulář náhled** (U9): když má tab Přílohy — nic se
+  nedeklaruje. Výjimky v definici formuláře: Majetek a Úkoly ho vypínají
+  (přílohy nejsou předloha, D168), Odeslaná pošta zapíná (přílohy ukazuje,
+  tab Přílohy nemá). Nový záznam náhled nemá, objeví se po prvním uložení.
+- **Co je vpravo** (U8): tytéž skupiny jako v detailu — u dokladu z došlé
+  pošty nejdřív přílohy zdrojové zprávy, pak vlastní přílohy záznamu
+  (D170). Formulář si je načte zvlášť; nahrání, smazání a přejmenování
+  v tabu Přílohy panel potichu obnoví, přechod na jiný záznam ho hned
+  vyprázdní.
+- **Nadpis bez odkazu** (U11): kód zdrojové zprávy je ve formuláři jen
+  text (`AttachmentGroupTitle` s `linkable={false}`) — nic v panelu nesmí
+  odejít z rozepsaného formuláře. Stažení a otevření souboru zůstává.
+- **Skrýt / Zobrazit náhled** (U12): společná volba s detailem. Cesta zpět
+  je **Zobrazit náhled** na pravém konci lišty tabu Přílohy; formulář bez
+  tabu Přílohy (Odeslaná pošta) ho kreslí nad obsahem (U13).
+- **Žádný sloupec s náhledy v prvním tabu.** Spisovna, Došlá a Odeslaná
+  pošta měly náhledy příloh jako pravý sloupec prvního tabu (komponenta
+  `attachmentsView`) — zanikla, pole prvního tabu jsou v jednom sloupci
+  a náhled je vedle všech tabů.
+
+Kontrakt (vlastnost definice `attachment_preview`, endpoint se skupinami)
+je v [`edit-forms.md`](edit-forms.md) kap. 29.
 
 ### Review dokladu a náhled Spisovny
 
@@ -2690,8 +2747,10 @@ stejné roli meta; kontakty netiskne.
 | `frontend/src/utils/statusItems.js` | Čisté funkce stavového řádku — sloučení položek serveru a klienta, řazení, nejhorší tón, rozdíl pro ohlášení, `pickLayout` / `splitOverflow` |
 | `frontend/src/components/viewer/ViewerRow.svelte` | Řádek seznamu se stavovým pruhem |
 | `frontend/src/components/viewer/ViewerDetail.svelte` | Detail s hlavičkou (`DetailHeader`), taby, štítky (`Badge`); obecné typy obsahu kreslí sdílená `ContentBlock` (§12), bloky vázané na viewer (návrh, přílohy, doklad) jí dodává snippetem; HTML jen `untrusted-html` v sandboxu (D30); měří svou šířku a od `70rem` kreslí náhled přílohy vedle údajů (§12 Široký detail s náhledem přílohy, #202) |
-| `frontend/src/components/viewer/detailPreview.js` | Čisté funkce širokého detailu (#202 U2, D170): `isPreviewable`, `previewGroups` (zdroj náhledu), `previewModel` (pořadí, náhled × ostatní soubory), `canSplit`, `withoutAttachmentGrids` |
-| `frontend/src/components/viewer/AttachmentGroupTitle.svelte` | Nadpis skupiny příloh — kód zdrojové zprávy jako odkaz a datum, nebo „Přílohy“; sdílí ho sekce příloh `DetailAttachments` a sloupec náhledu širokého detailu |
+| `frontend/src/components/viewer/detailPreview.js` | Čisté funkce náhledu přílohy v širokém detailu a ve formuláři (#202 U2, D170): `isPreviewable`, `previewGroups` (zdroj náhledu), `previewModel` (pořadí, náhled × ostatní soubory), `previewState` (rozdělit × nabídnout „Zobrazit náhled“), `wantsFormPreview` (má se formulář ptát na přílohy), `canSplit`, `withoutAttachmentGrids` |
+| `frontend/src/components/viewer/AttachmentPreviewColumn.svelte` | Sloupec náhledu přílohy (#202 D163–D165): nadpis skupiny vybrané přílohy se Skrýt náhled, `AttachmentPreview` přes zbytek výšky, dlaždice ostatních souborů; sdílí ho široký detail (`ViewerDetail`) a editační formulář (`FormEditor`, `linkable={false}`) |
+| `frontend/src/components/ui/ViewToggle.svelte` | Tichý přepínač zobrazení — malé tlačítko s rámečkem (Miniatury / Velké náhledy, Skrýt / Zobrazit náhled) v sekci příloh, sloupci náhledu a liště tabu Přílohy |
+| `frontend/src/components/viewer/AttachmentGroupTitle.svelte` | Nadpis skupiny příloh — kód zdrojové zprávy jako odkaz a datum, nebo „Přílohy“; sdílí ho sekce příloh `DetailAttachments` a sloupec náhledu `AttachmentPreviewColumn`; ve formuláři (`linkable={false}`) je kód zprávy jen text |
 | `frontend/src/components/ui/AttachmentPreview.svelte` | Náhled příloh, které jdou zobrazit (PDF, obrázek), se záložkami — `attachments` (`{id, name, mime_type}`), bindable `selectedId`; sdílí ho review modal a sloupec náhledu širokého detailu (#202 D164) |
 | `frontend/src/components/viewer/DocumentDetail.svelte` | Detail dokladu — referenční implementace §12: skládá sdílené části dokladu (`PartyCard`, `PropertyGroups`, `DocRows`, `DocTotals`) přes adaptér `documentParts.js`; vlastní jen kořen (container query stran), mřížka stran a odkazy na záznamy |
 | `frontend/src/components/exchange/reviewParts.js` | Adaptér review dokladu a náhledu Spisovny (§12 Review, #139 D49–D53): `counterparty`, `reviewHeader`, `registryHeader`, `reviewParty`, `reviewRows`, `reviewTotals`, `issueNotice`, formátování peněz / data / adresy — canonical → tvar sdílených částí |

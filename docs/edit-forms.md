@@ -74,7 +74,7 @@ Server vrací `FormDefinition` z endpointu `/_ui/form/{table}/meta`. Klient ji r
 }
 ```
 
-**Poznámka:** Všechny klíče jsou snake_case — `title_new`, `doc_states`, `live_summary`, `create_label`, `close_on_create`, `read_only`, `close_form`, `foreign_key`, `form_id`, `input_type`, `table_id`, `component_name`.
+**Poznámka:** Všechny klíče jsou snake_case — `title_new`, `doc_states`, `live_summary`, `create_label`, `close_on_create`, `attachment_preview`, `read_only`, `close_form`, `foreign_key`, `form_id`, `input_type`, `table_id`, `component_name`.
 
 | Pole | Typ | Popis |
 |------|-----|-------|
@@ -86,6 +86,7 @@ Server vrací `FormDefinition` z endpointu `/_ui/form/{table}/meta`. Klient ji r
 | `live_summary` | `{label, value}[]` | Volitelný živý pruh součtů nad obsahem formuláře; **přítomno jen když neprázdné**. Sestavuje se z aktuálních dat při loadu i každém recalculate (kapitola 21) |
 | `create_label` | string | Volitelný popisek hlavního tlačítka **nového** záznamu místo obecného Uložit / Přidat — hotový text v jazyce formuláře; **přítomno jen když vyplněné** (#199 U11) |
 | `close_on_create` | bool | Volitelné: po úspěšném založení záznamu se formulář zavře a viewer nový záznam vybere; **přítomno jen když `true`** (#199 U11) |
+| `attachment_preview` | bool | Volitelné: formulář smí vedle polí kreslit náhled přílohy záznamu; **přítomno jen když `true`** (#202 U9, kapitola 29) |
 
 ### Tab — tři typy
 
@@ -358,7 +359,7 @@ a `modules/` nevolá `->html(`, žádná jsonc definice nemá `"type": "html"`).
 ### 4.6 `component`
 
 ```json
-{ "type": "component", "component_name": "attachmentsView", "params": {"table_id": 303} }
+{ "type": "component", "component_name": "sentMessageTransport", "params": {"transport": null} }
 ```
 
 Pojmenovaná Svelte komponenta. Rendruje se přes obě kolony. Frontend
@@ -371,13 +372,19 @@ Registrované komponenty:
 
 | `component_name` | Komponenta | Params | Použití |
 |---|---|---|---|
-| `attachmentsView` | `FormAttachmentsView` | `table_id` (číselné ID tabulky) | Read-only velké náhledy příloh záznamu (AttachmentGrid `mode="full"`); PDF a obrázky řadí před nenáhledovatelné typy, scrolluje uvnitř (výšku udává fill mechanismus, viz Layout). Např. došlá pošta — pravý sloupec tabu Zpráva. |
+| `sentMessageTransport` | `SentMessageTransport` | `transport` (stav transportu z `SentMessageTransportInfo::describe()`, `null` u nového záznamu) | Stav odeslání zprávy s historií pokusů a akcí Odeslat znovu — formulář Odeslané pošty ([mail/sent.md](mail/sent.md)). |
 | `docVatRecap` | `FormDocVatRecap` | `currency`, `homeCurrency` (jen u cizí měny, jinak `null`), `rows[] {label, pct, base, tax, total, sum: {base, tax, total}, dom: {base, tax, total} \| null}`, `totals {base, tax, total, rate, dom}` — hodnoty hotové texty, `sum` booleany | Rekapitulace DPH v tabu formuláře dokladu (#150 D86): sdílená `VatRecapTable` v rozšířené podobě — Sazba / % / Měna / Základ / DPH / Celkem, u cizí měny řádek v domácí měně, šedě jen nesčítané hodnoty, patička Celkem s kurzem. Params skládá `DocsHeadsFormBase::buildRecapParams()`; prázdná rekapitulace je prvek `content` s blokem `empty`. Vzhled `docs/design-system.md` §12 Součty. |
 | `docParties` | `FormDocParties` | `supplier`, `customer` — zmrazené snapshoty stran ve tvaru obsahu `document` detailu (bez `person_id`), chybějící strana `null` | Fakturační údaje v tabu formuláře dokladu (#150 D85): dvě `PartyCard` přes adaptér `detailParty()` jako v detailu, pod 30 rem pod sebou. |
 
-`docVatRecap` a `docParties` mají výšku podle vlastního obsahu — jsou
-v `flowFormComponents` (`formComponents.js`) a sloupec složený jen z nich se
-neroztahuje na výšku tabu (viz Fill sloupce v kapitole 6).
+`docVatRecap`, `docParties` a `sentMessageTransport` mají výšku podle
+vlastního obsahu — jsou v `flowFormComponents` (`formComponents.js`) a sloupec
+složený jen z nich se neroztahuje na výšku tabu (viz Fill sloupce
+v kapitole 6).
+
+**Náhled příloh mezi komponentami není.** Někdejší `attachmentsView`
+(sloupec s náhledy příloh v prvním tabu Spisovny, Došlé a Odeslané pošty)
+zanikl (#202 D165) — náhled přílohy kreslí formulář sám vedle polí na všech
+tabech, definice k tomu žádný prvek nepotřebuje (kapitola 29).
 
 ### 4.7 `lookup`
 
@@ -637,12 +644,13 @@ Sloupec složený **výhradně z `component` elementů** dostane modifikátor
 `.shpd-form-column--fill` (detekce ve `FormColumn`). Výjimka: komponenty
 s výškou podle vlastního obsahu — tabulka, karty — vyjmenované
 ve `flowFormComponents` (`formComponents.js`: `docVatRecap`, `docParties`,
-#150) sloupec neroztahují; fill je pro komponenty s vlastním rolovacím oknem.
+`sentMessageTransport`) sloupec neroztahují; fill je pro komponenty
+s vlastním rolovacím oknem.
 Fill sloupec se chová jinak než běžný sloupec:
 
-- **Nediktuje výšku řádku sekce** — komponenta uvnitř (např.
-  `FormAttachmentsView`) má scroll container `position: absolute`, takže do
-  intrinsické výšky nepřispívá a jen se roztáhne podle dostupné výšky.
+- **Nediktuje výšku řádku sekce** — komponenta uvnitř má scroll container
+  `position: absolute`, takže do intrinsické výšky nepřispívá a jen se
+  roztáhne podle dostupné výšky.
 - **Tab se roztáhne na celou výšku těla formuláře** — přítomnost
   `--fill` sloupce aktivuje přes `:has()` řetěz
   `.shpd-form-editor__tab-content` → `.shpd-form-tab` →
@@ -653,12 +661,13 @@ Fill sloupec se chová jinak než běžný sloupec:
 - Sousedící běžné sloupce drží pole nahoře (`align-content: start`).
 - V úzké sekci (kontejner `form-section` ≤ 30rem, sloupce pod sebou) se
   výška od souseda odvodit nedá — komponenta si řeší pevné scroll okno
-  sama (např. `max-height: 60vh` u příloh) přes
+  sama (pevná `max-height`) přes
   `@container form-section (max-width: 30rem)`, tedy ve stejný okamžik,
   kdy `FormSection` skládá sloupce pod sebe.
 
 Formuláře bez fill sloupců zůstávají tímto mechanismem nedotčené.
-Použití: `IncomingMessagesForm` — tab Zpráva, pravý sloupec s náhledy příloh.
+Mechanismus vznikl pro sloupec s náhledy příloh; ten od #202 kreslí
+formulář sám (kapitola 29) a žádný formulář jádra dnes fill sloupec nemá.
 
 ### Vizuál sekce
 
@@ -950,6 +959,7 @@ Modal komponenta (Esc, klik na overlay, `×`) volá `onClose()` bez parametru �
 | `/_ui/form/{table}/save` | POST | Uložení nového záznamu; smí nést vnořené řádky sub-tabulek z whitelistu `getNestedRowKeys()` — kap. 15.7 |
 | `/_ui/form/{table}/save/{id}` | PUT | Uložení existujícího záznamu |
 | `/_ui/form/{table}/recalculate` | POST | Přepočítání bez uložení |
+| `/_ui/form/{table}/attachment-preview/{id}` | GET | Skupiny příloh záznamu pro náhled vedle polí — kap. 29 |
 | `/_ui/form/{table}/subtable/{tabId}/{parentId}` | GET | Sloupce + vyrenderované řádky sub-tabulky (tab typu `subtable`) — kap. 15 |
 | `/_ui/form/{table}/subtable/{tabId}/{parentId}/move` | POST | Přesun řádku sub-tabulky o jednu pozici (`{id, direction: up\|down}`), přečíslování skupiny 1..N — kap. 15.5 |
 
@@ -2970,3 +2980,125 @@ zpět ([import-converter.md](import-converter.md) § 6 → Vstupy založení).
 
 Testy: `FormControllerVirtualFieldsTest`; cesta přes controller nad
 skutečnou tabulkou `tests/Integration/Imports/CreateInputsTest`.
+
+---
+
+## 29. Náhled přílohy vedle polí
+
+Široký formulář kreslí **vedle polí náhled přílohy záznamu** (#202 D165,
+D166) — fakturu jde doplnit s PDF před očima, bez přepínání na tab Přílohy.
+Náhled je vidět na všech tabech, s poli neroluje a patička se stavy zůstává
+přes celou šířku. Definice formuláře k tomu žádný prvek nenese: formulář
+s tabem Přílohy náhled má sám.
+
+```
+┌ hlavička formuláře ──────────────────────────────────────────┐
+├ taby ───────────────────────────┬ #kód zprávy · datum  [Skrýt]┤
+│ pole (aspoň 36rem, 3 díly)      │ náhled (aspoň 30rem, 2 díly)│
+│  …roluje obsah tabu             │  PDF / obrázek, záložky     │
+│                                 │  ostatní soubory jako dlaždice│
+├ patička se stavy ───────────────┴─────────────────────────────┤
+```
+
+### Kdy se náhled kreslí
+
+Všechny podmínky naráz:
+
+- definice nese `attachment_preview: true` (níže);
+- záznam existuje — nový záznam přílohy na serveru nemá, panel se objeví po
+  prvním uložení (čekající přílohy se nahrají dřív, než se formulář na
+  přílohy zeptá);
+- formulář je široký aspoň `DETAIL_SPLIT_MIN` (`70rem`) — tentýž práh jako
+  široký detail záznamu ([design-system.md](design-system.md) §8, §12).
+  Formulář měří **svou** šířku (`ResizeObserver` ve `FormEditor`), ne okno:
+  modal formuláře má aspoň `75rem`, takže se rozdělí i na notebooku, v úzkém
+  okně a na telefonu ne;
+- záznam má přílohu, kterou jde zobrazit (PDF, obrázek);
+- uživatel náhled neskryl — volba **Skrýt náhled** je společná s detailem
+  záznamu (`attachmentViewStore.previewHidden`). Cestu zpět dává **Zobrazit
+  náhled** v liště tabu Přílohy; formulář bez tabu Přílohy (Odeslaná pošta)
+  ho kreslí nad obsahem.
+
+Bez kterékoli z nich je formulář stejný jako dřív — jeden sloupec přes celou
+šířku.
+
+### `attachment_preview` v definici
+
+`FormDefinition` má nepovinný parametr `attachmentPreview` (`?bool`):
+
+| Hodnota | Význam |
+|---|---|
+| `null` (výchozí) | náhled má formulář, který má tab typu `attachments` |
+| `true` | náhled i bez tabu Přílohy — formulář přílohy ukazuje, ale nespravuje (`SentMessagesForm`) |
+| `false` | náhled ne, i když tab Přílohy je — přílohy nejsou předloha, podle které se formulář vyplňuje (`AssetsForm`, `TasksForm`; stejně jako jejich detail, D168) |
+
+Rozhoduje `FormDefinition::hasAttachmentPreview()`; do JSON jde klíč
+`attachment_preview` jen s hodnotou `true`. Formulář v JSONC a automatický
+formulář se řídí výchozím pravidlem.
+
+```php
+return new FormDefinition(
+    table: $this->table,
+    title: 'Odeslaná zpráva',
+    titleNew: 'Odeslaná zpráva',
+    tabs: [$basic],
+    attachmentPreview: true,
+);
+```
+
+### Odkud jsou přílohy
+
+**`GET /_ui/form/{table}/attachment-preview/{id}`** → `{groups: [...]}` ve
+tvaru `detail.attachments.groups` ([frontend.md](frontend.md) → Formát
+detail panelu). Skupiny skládá tatáž služba jako v detailu záznamu —
+`Core\Viewer\Detail\RecordAttachmentSection`: nejdřív skupiny poskytovatelů
+`attachmentGroups` z aktivních modulů (přílohy zdrojové zprávy u dokladu
+z došlé pošty), pak vlastní přílohy záznamu ([modules.md](modules.md) kap. 5
+→ Pole `attachmentGroups`). Formulář a detail tak ukazují totéž a nový zdroj
+příloh se přidává na jednom místě.
+
+- Přístup jako u `meta`: neznámá tabulka `404 TABLE_NOT_FOUND`, tabulka
+  mimo oprávnění uživatele odmítnutí `TableAccessGuard`, neexistující záznam
+  `404 RECORD_NOT_FOUND`.
+- Ve zdroji dat jen pro čtení je endpoint povolený (`ReadOnlyPolicy`).
+- Frontend se ptá jen tehdy, když by panel mohl kreslit (definice, existující
+  záznam, široký formulář) — `wantsFormPreview()` v
+  `components/viewer/detailPreview.js`.
+
+### Chování ve `FormEditor`
+
+- **Jiný záznam** (šipky Předchozí / Další v dialogu) staré skupiny zahodí
+  **hned** a odpověď dotazu, který mezitím zastaral, se nepoužije — panel
+  nikdy neukáže přílohu cizího záznamu.
+- **Změna příloh** v tabu Přílohy (nahrání, smazání, přejmenování) —
+  `AttachmentPanel` ji hlásí přes `onChanged` a formulář skupiny načte
+  znovu potichu: dosavadní náhled zůstává, dokud nepřijdou nové.
+- **Přepočet formuláře** (`recalculate`) dotaz na přílohy neopakuje.
+- Chyba načtení = formulář bez panelu, bez hlášky.
+- Rozložení (`split`) a nabídku „Zobrazit náhled“ (`offer`) počítá čistá
+  funkce `previewState()` sdílená s detailem.
+
+### Sloupec náhledu
+
+Kreslí ho sdílená `components/viewer/AttachmentPreviewColumn.svelte` — stejná
+komponenta jako v širokém detailu: nadpis skupiny vybrané přílohy, náhled
+přes zbytek výšky (`ui/AttachmentPreview`, záložky při více souborech) a pod
+ním dlaždice souborů, které zobrazit nejdou (ISDOC, eml…).
+
+Ve formuláři má `linkable={false}`: kód zdrojové zprávy v nadpisu je jen
+text. Odkaz by odešel z rozepsaného formuláře — nic v panelu nesmí navigovat
+pryč; stažení a otevření souboru v nové záložce zůstává.
+
+### Meze
+
+- Sloupce jsou `minmax(36rem, 3fr) minmax(30rem, 2fr)` — na hraně prahu má
+  hlavní sloupec 36rem a sekce o dvou sloupcích polí je těsná; pod prahem se
+  formulář nedělí vůbec.
+- Formulář v pravém panelu vieweru (ne v modalu) bývá užší než práh a náhled
+  nemá.
+- Úprava přílohy v panelu není — spravuje se v tabu Přílohy.
+
+Testy: `FormDefinitionTest`, `FormControllerAttachmentPreviewTest`,
+`RouterTest`, `ReadOnlyPolicyTest`, frontend `detailPreview.test.mjs`
+(`previewState`, `wantsFormPreview`).
+

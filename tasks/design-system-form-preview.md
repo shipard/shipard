@@ -1,6 +1,6 @@
 # Design system — editační formulář s náhledem přílohy vedle polí
 
-**Stav:** naplánováno — design schválen 2026-12-10 (#202 D165, D166), upřesnění U7–U12 schválená 2026-12-11, neimplementováno
+**Stav:** hotovo — 2026-12-11 (5 commitů, #202 D165, D166, U7–U13); proklikáno automaticky v Chromiu na volném zdroji dat (výsledek níže); ruční ověření ve Firefoxu zbývá a Odeslaná pošta je ověřená jen testy — na vývojových zdrojích dat se nic neodesílá
 
 ## Kontext / Cíl
 
@@ -131,6 +131,10 @@ panel a prvek `attachmentsView` zanikne.
   Skrytý náhled = formulář jako dnes; „Zobrazit náhled“ je v liště tabu
   Přílohy (`AttachmentPanel`), jen když je formulář dost široký a má co
   ukázat.
+- **U13 Formulář bez tabu Přílohy** (doplněno při implementaci,
+  2026-12-11). Odeslaná pošta tab Přílohy nemá, takže by skrytý náhled
+  neměl cestu zpět. Formulář bez tabu typu `attachments` kreslí „Zobrazit
+  náhled“ sám — řádek nad obsahem, za stejných podmínek jako U12.
 
 ## 1. Bod rozšíření a sdílená služba (U7)
 
@@ -288,13 +292,63 @@ a doklady):
 
 ## Hotovo když
 
-- [ ] bod rozšíření `attachmentGroups`, služba `RecordAttachmentSection`, poskytovatelé `docs.core` a `core.mail`, háček `detailAttachmentGroups` pryč, detail beze změny
-- [ ] endpoint `attachment-preview`, `attachment_preview` v definici (výchozí podle tabu Přílohy, Majetek a Úkoly vypnuté, Odeslaná pošta zapnutá)
-- [ ] panel ve formuláři nad všemi taby, 60 : 40, obnova po změně příloh a po prvním uložení, žádné přílohy cizího záznamu při navigaci
-- [ ] sdílený `AttachmentPreviewColumn`, v formuláři nadpis bez odkazu; Skrýt / Zobrazit náhled společné s detailem
-- [ ] Spisovna, Došlá a Odeslaná pošta na panelu, `FormAttachmentsView` a `attachmentsView` pryč
-- [ ] dokumentace a nápověda (`co-dnes-nejde.md` bez odstavce o formuláři)
-- [ ] `**Stav:**` aktualizovaný, `tasks-index.py`
+- [x] bod rozšíření `attachmentGroups`, služba `RecordAttachmentSection`, poskytovatelé `docs.core` a `core.mail`, háček `detailAttachmentGroups` pryč, detail beze změny
+- [x] endpoint `attachment-preview`, `attachment_preview` v definici (výchozí podle tabu Přílohy, Majetek a Úkoly vypnuté, Odeslaná pošta zapnutá)
+- [x] panel ve formuláři nad všemi taby, 60 : 40, obnova po změně příloh a po prvním uložení, žádné přílohy cizího záznamu při navigaci
+- [x] sdílený `AttachmentPreviewColumn`, v formuláři nadpis bez odkazu; Skrýt / Zobrazit náhled společné s detailem
+- [x] Spisovna, Došlá a Odeslaná pošta na panelu, `FormAttachmentsView` a `attachmentsView` pryč
+- [x] dokumentace a nápověda (`co-dnes-nejde.md` bez odstavce o formuláři)
+- [x] `**Stav:**` aktualizovaný, `tasks-index.py`
+
+## Odchylky od zadání (2026-12-11)
+
+- **U13** — „Zobrazit náhled“ u formuláře bez tabu Přílohy (výše).
+- **U8, obnova po změně příloh.** `AttachmentPanel` akci obnovení přílohy
+  nemá; změnu hlásí po nahrání, smazání a přejmenování.
+- **U9, `attachment_preview` v JSON.** Klíč je v definici jen s hodnotou
+  `true` (jako `close_on_create`) — výstup formulářů bez náhledu se nemění.
+- **`ReadOnlyPolicy`.** Routa `form` / `attachmentPreview` je ve zdroji dat
+  jen pro čtení povolená (čte, nic nemění); zadání ji nezmiňovalo.
+- **Služba.** `new RecordAttachmentSection(ModuleUiExtensions,
+  ModuleExtensionContext)` + `forRecord(int $recordId)` — tabulku a její
+  definici nese kontext.
+- **Stav transportu odeslané zprávy** je v `flowFormComponents`: po odchodu
+  náhledů příloh zůstal ve sloupci sám a fill mechanismus by ho roztáhl na
+  výšku tabu. Fill sloupec dnes žádný formulář jádra nemá.
+- **Přepínače zobrazení příloh** (Miniatury / Velké náhledy, Skrýt /
+  Zobrazit náhled) sjednocené do `ui/ViewToggle.svelte` — stejný vzhled
+  byl na čtyřech místech, formulář by přidal páté.
+
+## Automatický proklik (2026-12-11)
+
+Headless Chromium (Playwright), volný zdroj dat s demo sadou `zey0-g…`;
+vložený náhled PDF headless prohlížeč nekreslí, ověřené je rozložení
+a chování, ne obraz PDF:
+
+- **1920 px**, přijatá faktura z došlé pošty: formulář 1536 px = pole 922
+  + náhled 614 (60 : 40), patička přes celou šířku pod oběma, nadpis
+  „#kód · datum“ bez odkazu, jeden dotaz na přílohy; na všech sedmi tabech
+  zůstává tentýž prvek náhledu a další dotaz neodchází;
+- Skrýt náhled → pole přes celou šířku, „Zobrazit náhled“ jen v liště tabu
+  Přílohy, klik náhled vrátí;
+- **1440 px**: formulář 1200 px = pole 720 + náhled 480, nic nepřetéká;
+  **1000 px**: bez rozdělení a bez dotazu na přílohy; nový záznam bez
+  náhledu a bez dotazu;
+- Došlá pošta a Spisovna: první tab jeden sloupec polí, náhled vpravo nad
+  všemi taby, u došlé zprávy bez `.eml`; zpráva bez přílohy jako dřív;
+- nahrání obrázku v tabu Přílohy → objeví se v náhledu jako druhá záložka
+  (panel zůstává tentýž prvek), smazání → zmizí.
+
+Šipky Předchozí / Další v prohlížeči ověřit nešly: má je jen formulář
+řádku sub-tabulky (`FormSubTable`) a žádný takový formulář dnes tab
+Přílohy nemá. Zahození starých skupin při změně záznamu a zastaralé
+odpovědi je ve `FormEditor` obecně (efekt nad klíčem záznamu, pořadí
+dotazů).
+
+Neověřeno: **Firefox**, obraz PDF, telefon, faktura s ISDOC / dvěma PDF /
+vlastní přílohou vedle PDF z pošty (sdílený sloupec z části 1), první
+uložení nového dokladu s přiloženým PDF a **Odeslaná pošta** (U13) —
+demo sada žádnou odeslanou zprávu nemá; pokrývá ji `SentMessagesViewerTest`.
 
 ## Pasti
 

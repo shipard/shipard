@@ -471,6 +471,7 @@ ID modulu přímo odpovídá cestě v souborovém systému:
 | `detailExtensions` | object[] | Ne | Ne | Taby a štítky detailu záznamu cizí tabulky (#172 D16, viz níže): `{table, class, order?}`, třída implementuje `Shipard\Core\Viewer\DetailExtension` |
 | `formTabs` | object[] | Ne | Ne | Záložka formuláře cizí tabulky (#172 D17, viz níže): `{table, class, order?}`, třída dědí `Shipard\Core\Form\ModuleFormTab` |
 | `rowDecorators` | object[] | Ne | Ne | Štítky řádku seznamu a stromu cizí tabulky (#172 D18, #187, viz níže): `{table, class, order?}`, třída implementuje `Shipard\Core\Viewer\RowDecorator` |
+| `attachmentGroups` | object[] | Ne | Ne | Skupiny příloh záznamu pro detail a náhled ve formuláři (#202 U7, viz níže): `{table, class, order?}`, třída implementuje `Shipard\Core\Viewer\Detail\AttachmentGroupProvider` |
 | `recordActions` | object[] | Ne | Ne | Akce záznamu s obsluhou v modulu (#172 D12–D15, viz níže): `{id, table, class, admin?, order?}`, třída implementuje `Shipard\Core\RecordAction\RecordAction` |
 | `pages` | object[] | Ne | Ano (`name`) | Stránky modulu skládané serverem (#194 D1–D5, viz níže): `{id, name, icon?, navSection, navOrder?, adminOnly?, class}`, třída implementuje `Shipard\Core\Page\ContentPage`. `ConfigCompiler` je skládá do cfgItem `core.pages` (klíč = globální id `<id modulu>.<id>`) |
 | `provisioners` | object[] | Ne | Ne | Výchozí data modulu zakládaná v `ds-upgrade` (#174 D28, viz níže): `{class, order?}`, třída implementuje `Shipard\Core\Module\ModuleProvisioner` |
@@ -661,6 +662,53 @@ testem nad celým stromem `modules/`:
 - tabulka je vlastní tabulka modulu nebo tabulka modulu, na kterém modul
   tranzitivně závisí;
 - tatáž třída není pro tabulku v jednom druhu registrovaná dvakrát.
+
+### Pole `attachmentGroups`
+
+Přílohy, které k záznamu patří, ale nejsou jeho vlastní — a vlastní
+přílohy, které se ukazovat nemají (#202 D165, U7). Pátý druh rozšíření UI:
+položka `{table, class, order?}`, kontext, aktivní moduly, izolace
+poskytovatele i pravidla nad stromem jsou stejné jako u `detailExtensions`
+(předchozí sekce).
+
+```jsonc
+"attachmentGroups": [
+    {"table": "docs_core_heads", "class": "Shipard\\Module\\Docs\\Core\\DocSourceMailAttachmentGroups"}
+]
+```
+
+Třída implementuje `Shipard\Core\Viewer\Detail\AttachmentGroupProvider`:
+
+| Metoda | Vrací |
+|--------|-------|
+| `groups(string $table, int $recordId, ModuleExtensionContext $context)` | skupiny **před** vlastními přílohami záznamu, v pořadí kreslení — `kind` (neprázdný text, např. `mail`), `attachments` (položky jako `RecordAttachments::item()`) a údaje nadpisu podle druhu; tvar v [frontend.md](frontend.md) → `detail.attachments` |
+| `excludedAttachmentIds(…)` | id vlastních příloh záznamu, které do skupiny `record` nepatří |
+
+**Skládá je jedna služba** —
+`Core\Viewer\Detail\RecordAttachmentSection::forRecord()`: skupiny
+poskytovatelů v pořadí registru (`order` → id modulu → deklarace), pak
+skupina `record` s vlastními přílohami bez vyloučených; prázdná skupina se
+nevrací. Volají ji builder detailu (`detail.attachments.groups`)
+i endpoint náhledu ve formuláři (`GET /_ui/form/{table}/attachment-preview/{id}`,
+[edit-forms.md](edit-forms.md) kap. 29) — detail a formulář proto ukazují
+tytéž přílohy a nový zdroj příloh se přidává jen registrací.
+
+Registrace je per tabulka; jestli se záznamu týká, rozhoduje poskytovatel
+sám a vrátí `[]`. Výsledek mimo kontrakt (skupina bez `kind`, příloha bez
+celočíselného `id`, vyloučené id jiného typu) je selhání poskytovatele jako
+výjimka: zaloguje se a poskytovatel se přeskočí **celý** — skupiny i jeho
+vyloučení; ostatní skupiny a vlastní přílohy se ukážou.
+
+Dnešní poskytovatelé:
+
+| Modul | Tabulka | Co dává |
+|-------|---------|---------|
+| `docs.core` | `docs_core_heads` | `DocSourceMailAttachmentGroups` — přílohy zdrojové zprávy došlé pošty u dokladu, který z ní vznikl (skupina `mail` s kódem zprávy a datem přijetí; bez původního `.eml`) |
+| `core.mail` | `core_mail_incoming_messages` | `IncomingMessageAttachmentGroups` — žádnou skupinu, jen vyloučí původní `.eml` zprávy z jejích vlastních příloh |
+
+Viewer háček na skupiny příloh nemá (někdejší
+`TableViewer::detailAttachmentGroups()` zanikl) — kdo chce k záznamu přidat
+přílohy odjinud, registruje poskytovatele.
 
 ### Pole `recordActions`
 
@@ -2156,7 +2204,7 @@ Příkaz zapíše `modules` v `config/main.json` a ve stejném procesu spustí `
 - **Nedokončeno** — selže-li upgrade, `main.json` zůstává změněný a změna je `incomplete` s koncem výpisu (D6). Stránka nabídne **Dokončit** = `ds-module finish <id>` (upgrade pod zámkem, změna `upgrade`). Úspěšný `ds-upgrade` — jakkoli spuštěný, i při nasazení — nedokončené změny uzavře (`completed_later`, U3).
 - **Kontroly před vypnutím** — pole `disableChecks` (kapitola 5): blok vypnutí v aplikaci nepustí, varování uživatel potvrdí (D10).
 
-**Jádro o doplňku neví.** Doplněk se napojuje jen přes body rozšíření — `extensions`, `documentEventHandlers`, `overviewBlocks`, `statusItems`, `periodicInvoicingSources`, `periodicInvoicingContributors`, `importConnectors`, `importTransports`, `importPlanSteps`, `importRecordFormats`, položky do existujících sekcí přes `navSection`, vlastní sekce přes `navSections` / `settingsSections`, vlastní příkazy CLI přes `commands` / `serverCommands`, vlastní úlohy cronu přes `cronJobs`, vlastní sekci `server.json` přes `serverConfig`, taby a štítky detailu cizí tabulky přes `detailExtensions`, záložku jejího formuláře přes `formTabs`, štítky řádku jejího seznamu přes `rowDecorators`, akce jejího záznamu přes `recordActions` (#172), výchozí data přes `provisioners` (#174 D28) a další pole z kapitoly 5. Příkaz i úlohu doplňku tak vidí jen zdroj dat, který ho má zapnutý — factory CLI ani dispatcher cronu se kvůli doplňku nemění. Stejně tak `ServerConfig`: nastavení doplňku na úrovni serveru čte třída doplňku ze své sekce, jádro pro ni getter nemá. Chybějící bod rozšíření je **změna jádra s vlastní issue**, řešená obecně, ne na míru jednomu doplňku. Formulář jádra proto sloupce doplňku nejmenuje; do formuláře a detailu cizí tabulky se doplněk napojuje celou vlastní záložkou — `formTabs` a `detailExtensions` (kapitola 5 → Pole `detailExtensions`, `formTabs` a `rowDecorators`, #172 D16–D19). Viewer ani formulář jádra se kvůli doplňku nemění a poskytovatel doplňku, který spadne, cizí detail, formulář ani seznam nerozbije.
+**Jádro o doplňku neví.** Doplněk se napojuje jen přes body rozšíření — `extensions`, `documentEventHandlers`, `overviewBlocks`, `statusItems`, `periodicInvoicingSources`, `periodicInvoicingContributors`, `importConnectors`, `importTransports`, `importPlanSteps`, `importRecordFormats`, položky do existujících sekcí přes `navSection`, vlastní sekce přes `navSections` / `settingsSections`, vlastní příkazy CLI přes `commands` / `serverCommands`, vlastní úlohy cronu přes `cronJobs`, vlastní sekci `server.json` přes `serverConfig`, taby a štítky detailu cizí tabulky přes `detailExtensions`, záložku jejího formuláře přes `formTabs`, štítky řádku jejího seznamu přes `rowDecorators`, akce jejího záznamu přes `recordActions` (#172), skupiny příloh jejího záznamu přes `attachmentGroups` (#202), výchozí data přes `provisioners` (#174 D28) a další pole z kapitoly 5. Příkaz i úlohu doplňku tak vidí jen zdroj dat, který ho má zapnutý — factory CLI ani dispatcher cronu se kvůli doplňku nemění. Stejně tak `ServerConfig`: nastavení doplňku na úrovni serveru čte třída doplňku ze své sekce, jádro pro ni getter nemá. Chybějící bod rozšíření je **změna jádra s vlastní issue**, řešená obecně, ne na míru jednomu doplňku. Formulář jádra proto sloupce doplňku nejmenuje; do formuláře a detailu cizí tabulky se doplněk napojuje celou vlastní záložkou — `formTabs` a `detailExtensions` (kapitola 5 → Pole `detailExtensions`, `formTabs` a `rowDecorators`, #172 D16–D19). Viewer ani formulář jádra se kvůli doplňku nemění a poskytovatel doplňku, který spadne, cizí detail, formulář ani seznam nerozbije.
 
 **Dokumentace doplňku** žije u modulu: `README.md` podle [documentation.md](documentation.md) a specifikace v `modules/{skupina}/{modul}/docs/` (vzor `modules/core/mail/docs/`) — do kořenového `docs/` patří jen obecná pravidla. Uživatelská dokumentace zůstává v `help/`, zadání v `tasks/`. Stránka nápovědy, která popisuje jen funkci doplňku, nese hlavičku `modules: [<id doplňku>]` (`scripts/help-index.py --check` hlídá, že modul existuje): asistent ji najde ve všech zdrojích dat a tam, kde doplněk zapnutý není, ji označí poznámkou, kdo a kde ho zapne — neskrývá ji, protože návod na zapnutí je právě na ní (#178 D13, [help-authoring.md](help-authoring.md) §3 a §7). Přehled všech modulů po druzích je v generovaném rozcestníku [`modules/README.md`](../modules/README.md) (`php scripts/modules-index.php`, `--check` běží v pre-commit hooku).
 

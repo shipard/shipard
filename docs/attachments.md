@@ -533,7 +533,7 @@ Nahrání z panelu u existujícího záznamu jde stejnou funkcí
 (`uploadPending()`): soubory, které se nepodařilo nahrát, panel vyjmenuje
 hláškou `attachments.uploadFailed` a ostatní nahraje.
 
-Read-only grid (`AttachmentGrid` — detail dokladu, náhledy vedle formuláře)
+Read-only grid (`AttachmentGrid` — detail dokladu)
 ukazuje u příloh s příznakem značku „Odeslat s dokladem", bez přepínání.
 
 ### Detail prohlížeče

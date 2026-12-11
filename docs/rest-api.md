@@ -198,6 +198,7 @@ http://{ip-adresa}/{ds-id}/api/v1/{tabulka}
 | `DELETE` | `/api/v1/_app/branding/{slot}` | Smazání obrázku slotu — auth |
 | `POST` | `/api/v1/_accounting/reaccount` | Přeúčtování dokladu ve stavu 40 (auth) |
 | `POST` | `/api/v1/_docs/corrective` | Vystavit opravný doklad k potvrzené faktuře vydané — založí koncept (auth) |
+| `GET` | `/api/v1/_ui/form/{table}/attachment-preview/{id}` | Skupiny příloh záznamu pro náhled vedle polí formuláře (#202) — `{groups}` ve tvaru `detail.attachments.groups`; [edit-forms.md](edit-forms.md) kap. 29 (auth) |
 | `POST` | `/api/v1/_ui/record-action/{table}/{id}/{akce}` | Provést akci záznamu z modulu (`recordActions`, #172) — JSON nebo multipart (auth) |
 | `POST` | `/api/v1/_tasks/tasks/{id}/comments` | Komentář úkolu, i s uzavřením nebo znovuotevřením (#199) — `{text?, close?, reopen?}` (auth) |
 | `PATCH` | `/api/v1/_tasks/comments/{id}` | Úprava vlastního komentáře úkolu — `{text}` (auth, jen autor) |

@@ -622,6 +622,21 @@ jsou pod prahem. Co se v rozděleném detailu kreslí, je v
 [`design-system.md`](design-system.md) §12 *Široký detail s náhledem
 přílohy*; hodnotu konstanty hlídá tentýž skript.
 
+**Formulář s náhledem přílohy** (#202 D165, D166): týž práh a totéž měření
+má `FormEditor.svelte` nad svým kořenem `.shpd-form-editor`. Široký formulář
+existujícího záznamu, jehož definice nese `attachment_preview`, si načte
+skupiny příloh (`GET /_ui/form/{table}/attachment-preview/{id}`) a s přílohou
+k zobrazení kreslí vedle polí sdílený sloupec
+`viewer/AttachmentPreviewColumn.svelte` — tentýž jako široký detail, jen
+s `linkable={false}` (kód zdrojové zprávy bez odkazu). Rozhodují čisté
+funkce `wantsFormPreview()` a `previewState()` z `viewer/detailPreview.js`;
+`AttachmentPanel` hlásí změnu příloh přes `onChanged` a se skrytým náhledem
+nabízí „Zobrazit náhled“ (`onShowPreview`). Přepínače zobrazení příloh
+(Miniatury / Velké náhledy, Skrýt / Zobrazit náhled) kreslí
+`ui/ViewToggle.svelte`. Kontrakt v [`edit-forms.md`](edit-forms.md) kap. 29,
+vzhled v [`design-system.md`](design-system.md) §12 *Formulář s náhledem
+přílohy*.
+
 ### Mode systém — App / Settings / Account
 
 Aplikace má tři navigační módy: `'app'` (běžná práce), `'settings'`
@@ -1529,7 +1544,8 @@ u `content` z bloků `attachment-grid` prvního tabu; viewer s umístěním
 `tab` se nerozděluje. Kontrakt detailu se tím nemění, rozhoduje frontend
 (`components/viewer/detailPreview.js`); pravidla v
 [`design-system.md`](design-system.md) §12 *Široký detail s náhledem
-přílohy*.
+přílohy*. Sloupec náhledu je sdílená `AttachmentPreviewColumn.svelte` —
+kreslí ho i editační formulář (Layout → Formulář s náhledem přílohy).
 
 ### Akce detailu (`detail.actions`)
 

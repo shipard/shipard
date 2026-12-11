@@ -37,7 +37,7 @@ správce do `docs/operations/`; specifikace zůstávají v kořeni `docs/`.
 | `docs/document-system.md` | Dokumentový systém — Document třídy, hooky, validace, TableGateway, child tabulky, DocumentRegistry, **zámek záznamu** (`documentLockProviders`, §16), kdo plní `created_by` a **autor dokladu** (`DocAuthorResolver`, §13) |
 | `docs/alerts.md` | Systém upozornění — JSONC `alertChecks`, PHP `AlertCheck`, `AlertReconciler`, snooze/dismiss, CLI `alerts-run`; `AlertCheck` dostává volitelný 4. parametr `?DataSourceConfig` (země zdroje dat pro `world.<země>.*`, #121 task B) |
 | `docs/frontend.md` | Frontend architektura — Svelte 5, komponenty, ikony (Font Awesome), API komunikace |
-| `docs/edit-forms.md` | Editační formuláře — FormDefinition, taby, sekce, sloupce, `TableForm`, JSONC formy, recalculate, doc states, **Sub-tabulky** (sekce 15: endpoint `/subtable`, `renderSubtable()`, read-only, ConfirmDialog), **HeaderInfo + živý pruh `live_summary`** (sekce 21), **Lookup pole** (sekce 22), **výběr více záznamů `multilookup`** (§4.7b), **virtuální pole formuláře** `TableForm::virtualFields()` (kap. 28) |
+| `docs/edit-forms.md` | Editační formuláře — FormDefinition, taby, sekce, sloupce, `TableForm`, JSONC formy, recalculate, doc states, **Sub-tabulky** (sekce 15: endpoint `/subtable`, `renderSubtable()`, read-only, ConfirmDialog), **HeaderInfo + živý pruh `live_summary`** (sekce 21), **Lookup pole** (sekce 22), **výběr více záznamů `multilookup`** (§4.7b), **virtuální pole formuláře** `TableForm::virtualFields()` (kap. 28), **náhled přílohy vedle polí** (kap. 29: `attachment_preview`, endpoint `/attachment-preview`, #202) |
 | `docs/edit-forms-cookbook.md` | Editační formuláře — cookbook s izolovanými vzory pro psaní forem (JSONC i PHP `TableBuilder`); rychlý úvod, sekce/sloupce/inline/separator recepty, časté chyby. Pro hluboký referenční materiál viz `edit-forms.md`. |
 | `docs/operations/secrets.md` | Per-DS šifrování `encrypted_text` sloupců — `DsSecretCipher`, klíčový soubor, rotace, health check, threat model; **tajemství konfigurace zdroje dat** v `secrets/` (§5, #126 B1): `db.password`, `mail-relay.password`, `oidc-<id>.client-secret` — `DataSourceSecrets` + sloty, migrace krokem 0 `ds-upgrade` (`DataSourceSecretsMigrator`, odebírá z `main.json` podle `id` a hodnoty), `shpd-ds ds-secret`, sekce `doctor`; hodnota, která zůstala v `main.json`, se ignoruje a `doctor` ji hlásí chybou (B2) |
 | `docs/migration-guide.md` | Backup a přenos DS na jiný server — tarball, DB dump, perms, ověření |
@@ -710,8 +710,17 @@ na jednom místě, ostatní na něj odkazují):
   sdílená s review) a sekci Přílohy ani blok `attachment-grid` prvního tabu
   pak nekreslí — nadpis příloh v obsahu proto nese blok sám v `title`, ne
   samostatný `heading`; kontrakt detailu se nemění, rozhodují čisté funkce
-  `viewer/detailPreview.js`. Viz
-  `docs/frontend.md` → Formát detail panelu, `docs/design-system.md` §12.
+  `viewer/detailPreview.js`. **Editační formulář** má týž náhled vedle polí
+  (#202 D165, D166): `FormEditor` měří svou šířku týmž prahem, formulář
+  s tabem Přílohy ho má sám (`FormDefinition::$attachmentPreview` to
+  přepíše — Majetek a Úkoly `false`, Odeslaná pošta `true`), skupiny bere
+  z `GET /_ui/form/{table}/attachment-preview/{id}` (tatáž
+  `RecordAttachmentSection`) a kreslí sdílený
+  `viewer/AttachmentPreviewColumn.svelte`; komponenta formuláře
+  `attachmentsView` zanikla — náhled příloh se do definice formuláře
+  nepíše. Viz
+  `docs/frontend.md` → Formát detail panelu, `docs/design-system.md` §12,
+  `docs/edit-forms.md` kap. 29.
 
 ### Frontend — Navigace (sidebar)
 

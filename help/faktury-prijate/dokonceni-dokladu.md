@@ -148,8 +148,17 @@ jsou pod náhledem. Když ti náhled překáží, dej **Skrýt náhled** — vol
 platí pro všechny doklady v tomhle prohlížeči — a zpět ho vrátíš tlačítkem
 **Zobrazit náhled** u nadpisu příloh. Na notebooku a v užším okně se náhled
 vedle údajů neukáže a přílohy zůstávají na konci **Přehledu**. Stejně se
-chová detail zprávy v **Došlé poště**. V editačním formuláři náhled vedle
-polí není — viz [Co Shipard dnes neumí](../co-dnes-nejde.md).
+chová detail zprávy v **Došlé poště**.
+
+**PDF máš před očima i při úpravě.** Když fakturu otevřeš ve formuláři
+(tlačítko **Otevřít**), je originál vpravo vedle polí — i PDF ze zprávy, ze
+které doklad vznikl — a zůstává vidět na všech záložkách formuláře (**Řádky**,
+**Rekapitulace DPH**…). Formulář je dost široký i na notebooku; v úzkém okně
+a na telefonu se náhled neukáže a přílohy najdeš na záložce **Přílohy**.
+Soubor, který na záložce **Přílohy** nahraješ nebo smažeš, se v náhledu
+projeví hned. **Skrýt náhled** platí společně pro detail i formulář; zpět ho
+ve formuláři vrátíš tlačítkem **Zobrazit náhled** na záložce **Přílohy**.
+U nového dokladu se náhled objeví až po prvním uložení.
 
 ## Souvisí
 

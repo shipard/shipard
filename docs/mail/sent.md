@@ -166,8 +166,11 @@ Práva: `guardTable()` na tabulku Odeslané pošty a zápis přes
   parametry komponenty (`SentMessageTransportInfo::describe()`), takže se
   blok po odeslání jen přepíše. U importované zprávy (`describe()` →
   `imported: true`, `canResend: false`) tlačítko není a místo něj je
-  poznámka, že nové odeslání je Odeslat u záznamu. Vedle jsou náhledy
-  příloh (`attachmentsView`).
+  poznámka, že nové odeslání je Odeslat u záznamu. Náhled příloh zprávy
+  kreslí široký formulář vedle polí — formulář nemá tab Přílohy, proto ho
+  definice zapíná výslovně (`attachmentPreview: true`,
+  [`../edit-forms.md`](../edit-forms.md) kap. 29, #202 D165); skrytý náhled
+  vrací „Zobrazit náhled“ nad obsahem formuláře.
 - **Prázdné „Komu“** (importovaná zpráva bez zaznamenané adresy) se
   v řádku agendy, detailu, hlavičce formuláře i sekci u záznamu ukazuje
   jako „—“; stav transportu `unknown` „Nezjištěno“ jde z číselníku
