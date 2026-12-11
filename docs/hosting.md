@@ -130,7 +130,7 @@ v cílovém DS.
                        │  OIDC OP   /_hosting/oidc/*  (D2)        │
                        │  Portál API /_hosting/portal/* (D10)     │
                        │  Server API /_hosting/server/* (D3, D7)  │
-                       │  Mail API  /_hosting/mail/lookup (D4)    │
+                       │  Mail API  /_hosting/mail/lookup|report  │
                        │  AI gateway /_hosting/ai-gw/v1/messages  │
                        └───▲──────────▲──────────▲────────────────┘
                            │          │          │
@@ -163,7 +163,7 @@ funkční jen když je na DS aktivní `hosting.core`. Auth režimy:
 | `/_hosting/oidc/*` (discovery, jwks, authorize, token) | exempt v `AuthMiddleware` (vzor `/_auth/oidc/*`); authorize vyžaduje session uživatele na hostingu (redirect na login portálu) |
 | `/_hosting/portal/*` (my-datasources, my-summary) | session uživatele hostingu; server vrací **jen řádky daného uživatele** (D10) |
 | `/_hosting/server/*` | `shpd_hk_` klíč serveru (vlastní prefix; prefix + SHA-256 hash na `hosting_core_servers`, validuje `HostingServerController` sám — `core_system_api_keys` jsou vázané na uživatele a `AuthContext` identitu klíče nenese) |
-| `/_hosting/mail/lookup` | `shpd_hk_` klíč routeru (stejné schéma jako klíče serverů; prefix + SHA-256 hash na `hosting_core_mail_routers`, sdílená validace `HostingApiKeyAuthenticator`) |
+| `/_hosting/mail/lookup`, `/_hosting/mail/report` | `shpd_hk_` klíč routeru (stejné schéma jako klíče serverů; prefix + SHA-256 hash na `hosting_core_mail_routers`, sdílená validace `HostingApiKeyAuthenticator`) |
 | `/_hosting/ai-gw/*` | gateway token (vlastní tabulka, ne `core_system_api_keys` — jiná audience) |
 
 ## 4. Datový model (náčrt — tableId přidělí `next-table-id` v PRD)
@@ -179,7 +179,9 @@ výhradně přes `/_hosting/portal/*`.
 | `hosting_core_servers` | DS servery: název, FQDN, stav, příznaky „smí zakládat DS", hash API klíče serveru, last_seen, verze (shpd, OS) z rekonciliace |
 | `hosting_core_data_sources` | Evidence DS: ds_id (`xxxx-xxxx-…`), název, web-id slug, server (FK), doména/URL aplikace, install modul, lifecycle stav (požadavek → zakládá se → aktivní → …), mail token (`encrypted_text`, D4), časy |
 | `hosting_core_ds_users` | Vazba uživatel (FK `core_system_users` hostingu) ↔ DS + role (admin/člen). Zdroj pro portálový seznam „moje DS" |
-| `hosting_core_mail_routers` | Mail-routery: název, obsluhované domény, hash API klíče, last_seen |
+| `hosting_core_mail_routers` | Mail-routery: název, obsluhované domény, hash API klíče, last_seen; snímek posledního reportu `last_report` + `last_report_at` (§5.3a) |
+| `hosting_core_mail_router_days` | Denní počty příjmu router × DS × den (UTC): přijato, doručeno, dead letter. Bez docStates, 90 dní, bez osobních údajů (§5.3a) |
+| `hosting_core_mail_router_refusals` | Denní počty odmítnutí router × den × verdikt × důvod, bez DS (§5.3a, #208 D11) |
 | `hosting_core_ds_stats` | Push agregáty per DS (D7): `alerts_count` + `mail_count` (NULL = modul na DS neaktivní), `collected_at`. Snapshot — jeden řádek per DS (unique `data_source`, upsert, bez historie). Malé, bez osobních dat |
 | `hosting_core_ai_tokens` | Gateway tokeny: DS (FK), hash tokenu, aktivní, expirace |
 | `hosting_core_ai_usage` | Metering: DS, model, input/output tokeny, timestamp, (rezerva: cache-read tokeny). Schéma připravené na limity v2 |
@@ -288,6 +290,124 @@ Na mail-router stroji oneshot **`lookup-sync`** (repo `mail_router`,
 systemd timer à 2 min): validace před zápisem → atomický zápis (temp +
 rename) → existující mtime-watch reload. Hosting down ⇒ jede se na stale
 lookup, pošta se neztrácí.
+
+### 5.3a Report mail-routeru (#208 D9–D14) — navrženo
+
+Router hostingu hlásí svůj stav a denní počty příjmu. Hosting z nich
+hlídá provoz upozorněními a ukazuje je adminovi. Směr zůstává **push od
+klienta**, hosting router nikdy nevolá. Tasky:
+`tasks/hosting-mail-router-report.md` (hosting) a v repu `mail-router`
+`tasks/hosting-report.md` (klient).
+
+**Kdo a kdy.** Oneshot `shipard-mail-router-report` s timerem à 5 min
+posílá report klíčem routeru `shpd_hk_`. Je to tentýž klíč jako pro
+lookup a ověřuje ho `HostingApiKeyAuthenticator` nad
+`hosting_core_mail_routers`.
+
+```
+POST /_hosting/mail/report
+Authorization: Bearer shpd_hk_…
+Content-Type: application/json
+```
+
+```jsonc
+{
+    "format": "shpd.mailRouter.report.v1",
+    "generatedAt": "2026-12-11T12:00:03Z",      // čas routeru, jen informativně
+    "router": {
+        "version": "0.3.0",                       // mail_router.__version__
+        "revision": "5efde15",                    // commit instalace, null = neznámý
+        "schemaVersion": 3                         // user_version databází routeru
+    },
+    // stav jednotek podle `systemctl is-active`; hosting neznámá jména ignoruje
+    "services": {
+        "policy": "active", "receiver": "active", "worker": "active",
+        "lookup-sync.timer": "active", "prune.timer": "active"
+    },
+    "queue": {
+        "pending": 0, "inFlight": 0, "inFlightStale": 0, "deadLetter": 0,
+        "oldestPendingAge": null                   // sekundy, null = nic nečeká
+    },
+    "lookup": {
+        "valid": true, "hosts": 1, "dataSources": 4,
+        "syncConfigured": true,
+        "lastSyncOkAt": "2026-12-11T11:58:40Z",   // poslední 200 nebo 304, null = nikdy
+        "changedAt": "2026-12-10T08:12:00Z"       // mtime lookup.json
+    },
+    // dny UTC včetně dneška; hosting v tomto okně řádky routeru nahrazuje celé
+    "window": { "from": "2026-12-05", "to": "2026-12-11" },
+    "dataSources": [
+        { "day": "2026-12-11", "key": "abcd-efgh-ijkl-mnop",
+          "accepted": 12, "delivered": 12, "deadLetter": 0 }
+    ],
+    "refusals": [
+        { "day": "2026-12-11", "verdict": "reject", "reason": "unknown_domain", "count": 31 }
+    ]
+}
+```
+
+Význam a pravidla:
+
+- **Klíč DS** (`key`) je klíč z `lookup.json`, tedy `ds_id` nebo web-id
+  (lookup nese oba). Hosting ho překládá na řádek
+  `hosting_core_data_sources` přes `ds_id` i `web_id` bez ohledu na stav.
+  Dva klíče téhož DS v jednom dni se sečtou. Neznámý klíč hosting
+  přeskočí a vrátí jejich počet.
+- **Počty po DS**: `accepted` = příjemci, které policy přijala (verdikt
+  `ok`, podle času verdiktu). `delivered` a `deadLetter` = zprávy přijaté
+  ten den podle jejich **současného** stavu. Dead letter, který se později
+  doručí, se proto přesune do `delivered`. Řádek s nulami se nemusí
+  posílat.
+- **Odmítnutí** (D11) jsou jen počty po dnech, verdiktu (`reject`,
+  `defer`) a důvodu (`unknown_domain`, `malformed`, `unknown_data_source`,
+  `empty_recipient`, `error`). Jdou mimo DS, protože u
+  `unknown_data_source` je klíč cizí řetězec z adresy. Neznámý důvod
+  hosting uloží, jak přišel (nejvýš 40 znaků).
+- **Žádné osobní údaje**: report nenese adresy, Message-ID, předměty ani
+  klíč cizího DS.
+- **Okno** má nejvýš 14 dní, `from` ≤ `to` a všechny dny v řádcích leží
+  v něm. Router posílá 7 dní.
+
+**Co hosting udělá** (jedna transakce):
+
+1. Ověří klíč (401) a payload. Neznámý `format` → 422
+   `REPORT_FORMAT_UNSUPPORTED`. Neplatný payload → 422 `VALIDATION_ERROR`
+   s cestami nálezů v `details`. Tělo nad 256 KB → 413. Při chybě se
+   nezapíše nic, ani `last_report_at`.
+2. Na řádek routeru zapíše `last_report_at` = **čas hostingu** (ne
+   `generatedAt`, kvůli rozjetým hodinám) a `last_report` = `generatedAt`,
+   `router`, `services`, `queue` a `lookup` z reportu.
+3. Smaže řádky routeru v `hosting_core_mail_router_days`
+   a `hosting_core_mail_router_refusals` pro dny okna a vloží nové.
+   Opakovaný report je tak idempotentní a den, který z reportu zmizel, má
+   nuly.
+4. Smaže řádky routeru starší než 90 dní (D10).
+
+Odpověď: `{"ok": true, "accepted": {"dataSources": N, "refusals": N},
+"unknownKeys": N}`.
+
+**Upozornění hostingu** (D12, `alertChecks` modulu `hosting.core`,
+interval 5 min, jen živé routery):
+
+| Id | Nález | Závažnost |
+|---|---|---|
+| `hosting.core.router_silent` | `last_report_at` je starší než 15 min. Bez reportu se počítá od založení řádku. | danger |
+| `hosting.core.router_dead_letter` | `queue.deadLetter` > 0 | danger |
+| `hosting.core.router_queue_stuck` | `queue.oldestPendingAge` > 30 min | warning |
+| `hosting.core.router_service_down` | služba ze `services` není `active` (nález na službu) | danger |
+| `hosting.core.router_lookup_stale` | `lookup.syncConfigured` a `lookup.lastSyncOkAt` je starší než 1 h nebo chybí | warning |
+
+Poslední čtyři hodnotí snímek z posledního reportu. To, že je snímek
+starý, hlásí `router_silent`. Snímek čte jen jedna třída (hodnotový
+objekt nad `last_report`), nikdy přímo pole JSON.
+
+**Kde je to vidět** (D13, jen admin hostingu): detail routeru (stav
+z posledního reportu a příjem za 7 dní po DS) a detail DS (počty za
+7 dní ze všech routerů). Vlastník DS na portálu zatím nevidí nic. Dny
+jsou dny UTC.
+
+**Záloha** (D14): e-mailová upozornění routeru zůstávají. Platí pro
+případ, kdy nejde report nebo hosting.
 
 ### 5.3b AI analyzer lookup — zrušeno (#85 D22)
 
