@@ -133,8 +133,8 @@ class DataSourcesViewer extends TableViewer
 
     protected function detailTabs(array $record): array
     {
+        // Název je titulek hlavičky — Přehled ho neopakuje (#140 D26).
         $identity = [
-            ['label' => $this->columnLabel('name', 'Name'), 'value' => (string) $record['name']],
             ['label' => $this->columnLabel('ds_id', 'Data source ID'), 'value' => (string) $record['ds_id']],
         ];
         if (!empty($record['web_id'])) {

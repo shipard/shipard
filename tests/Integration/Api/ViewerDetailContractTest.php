@@ -15,6 +15,7 @@ use Shipard\Core\Document\DocumentRegistry;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Prints\PrintRegistry;
 use Shipard\Core\Viewer\Detail\DetailContent;
+use Shipard\Core\Viewer\Detail\RecordAttachments;
 use Shipard\Core\Viewer\ViewerDefinition;
 use Shipard\Core\Viewer\ViewerRegistry;
 use Shipard\Tests\Integration\IntegrationTestCase;
@@ -339,6 +340,9 @@ class ViewerDetailContractTest extends IntegrationTestCase
 
     public function testRecordAttachmentsAppearInDetail(): void
     {
+        if (!isset($this->tables[RecordAttachments::TABLE])) {
+            $this->markTestSkipped('Zdroj dat nemá modul příloh (např. hosting) — detail přílohy nenačítá.');
+        }
         $checked = 0;
         foreach ($this->tableViewers() as $def) {
             if ($def->detailAttachments === ViewerDefinition::ATTACHMENTS_CONTENT) {

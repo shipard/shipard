@@ -211,6 +211,7 @@ class AiUsageViewer extends TableViewer
         );
     }
 
+    /** Model a čas nese hlavička (titulek a podtitulek) — Přehled je neopakuje (#140 D26). */
     protected function detailTabs(array $record): array
     {
         $items = [
@@ -218,8 +219,6 @@ class AiUsageViewer extends TableViewer
                 'label' => $this->columnLabel('data_source', 'Data source'),
                 'value' => trim((string) ($record['ds_name'] ?? '')) . ' (' . $record['ds_ds_id'] . ')',
             ],
-            ['label' => $this->columnLabel('model', 'Model'), 'value' => (string) $record['model']],
-            ['label' => $this->text('time', 'Time'), 'value' => ($this->formatDateTime($record['created']) ?? '')],
             ['label' => $this->columnLabel('http_status', 'HTTP status'), 'value' => (string) $record['http_status']],
             ['label' => $this->columnLabel('stream', 'Stream'), 'value' => (int) ($record['stream'] ?? 0) === 1 ? $this->text('valueYes', 'yes') : $this->text('valueNo', 'no')],
         ];

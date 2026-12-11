@@ -155,6 +155,7 @@ class DsUsersViewer extends TableViewer
         );
     }
 
+    /** Zdroj dat je v podtitulku hlavičky — Přehled ho neopakuje (#140 D26). */
     protected function detailTabs(array $record): array
     {
         $items = [
@@ -163,7 +164,6 @@ class DsUsersViewer extends TableViewer
                 'value' => (string) ($record['user_name'] ?? '')
                     . (!empty($record['user_login']) ? ' (' . $record['user_login'] . ')' : ''),
             ],
-            ['label' => $this->columnLabel('data_source', 'Data source'), 'value' => (string) ($record['ds_name'] ?? '')],
             ['label' => $this->columnLabel('role', 'Role'), 'value' => $this->resolveRoleLabel((string) ($record['role'] ?? 'member'))],
         ];
         if (!empty($record['last_entered'])) {

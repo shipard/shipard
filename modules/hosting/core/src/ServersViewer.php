@@ -89,8 +89,8 @@ class ServersViewer extends TableViewer
 
     protected function detailTabs(array $record): array
     {
+        // Název je titulek hlavičky — Přehled ho neopakuje (#140 D26).
         $items = [
-            ['label' => $this->columnLabel('name', 'Name'), 'value' => (string) $record['name']],
             ['label' => $this->columnLabel('fqdn', 'FQDN'), 'value' => (string) $record['fqdn']],
         ];
         if (!empty($record['note'])) {
