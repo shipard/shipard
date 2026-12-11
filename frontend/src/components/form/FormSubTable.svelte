@@ -31,6 +31,15 @@
    * formuláře s náhledem přílohy ukazuje přílohy rodiče (`previewSource`,
    * #209 D175) — řádky se opisují z PDF dokladu.
    *
+   * Dvě linky (#209 D174, U6): když server pošle `title_column` (řádky
+   * dokladu → popis) a sub-tabulka je užší než `SUBTABLE_STACK_BELOW`,
+   * kreslí se každý záznam jako vlastní `<tbody>` se dvěma řádky — nahoře
+   * pořadí, název přes celou šířku a akce, pod tím ostatní sloupce pod
+   * hlavičkou se stejnými dvěma linkami. Rozhoduje šířka sub-tabulky, ne
+   * okna (formulář s náhledem přílohy je úzký i na velkém monitoru);
+   * rozdělení sloupců dávají čisté funkce `subtableStack.js`. Nad prahem
+   * a bez `title_column` je tabulka na jedné lince jako dřív.
+   *
    * Pořadí (fáze 3): když server pošle `order_column`, řádky mají šipky
    * ▲ ▼ → `POST …/move`, server skupinu přečísluje 1..N a prohodí sousedy;
    * poté jen refetch (mění se i sloupec #). Šipky chybí u read-only rodiče
@@ -52,6 +61,9 @@
   import SpanBadge from '../viewer/SpanBadge.svelte';
   import TableScroll from '../ui/TableScroll.svelte';
   import { foldDiacritics } from '../../utils/paletteMatch.js';
+  import { isNarrowViewer } from '../../utils/viewerSplit.js';
+  import { SUBTABLE_STACK_BELOW } from '../../stores/layout.svelte.js';
+  import { stackColumns, hasBottomLine } from './subtableStack.js';
   import { t } from '../../i18n/index.js';
   import { translateError } from '../../i18n/errors.js';
 
@@ -87,6 +99,8 @@
   // Pořadový sloupec z deklarace tabu (`subtableTab(..., orderColumn:)`);
   // null = tabulka pořadí neřeší, šipky se nerenderují.
   let orderColumn = $state(null);
+  // Sloupec názvu řádku (`title_column`, #209 D174); null = vždy jedna linka.
+  let titleColumn = $state(null);
   // Probíhá přesun — obě šipky vypnuté proti dvojkliku.
   let moving = $state(false);
   let loading = $state(false);
@@ -110,6 +124,7 @@
       columns = res.data?.columns ?? [];
       rows = res.data?.rows ?? [];
       orderColumn = res.data?.order_column ?? null;
+      titleColumn = res.data?.title_column ?? null;
     } else {
       loadError = res?.error ? translateError(res.error) : t('subtable.loadFailed');
     }
@@ -179,6 +194,44 @@
   function colStyle(col) {
     if (col.width) return `width: ${col.width / 16}rem;`;
     return '';
+  }
+
+  // Šířka sloupce akcí v rem — se šipkami přesunu širší.
+  const actionsWidth = $derived(canReorder ? 9.25 : 4.5);
+
+  // ── Dvě linky (#209 D174, U6) ──────────────────────────────────────────────
+
+  // Měří se šířka kořene sub-tabulky (vzor ViewerDetail): první měření
+  // synchronně, aby se tabulka nenakreslila nejdřív na jedné lince, pak
+  // ResizeObserver. Šířka 0 = skrytý tab — poslední známý stav zůstává.
+  // Dvě linky mění jen vnitřek kořene, jeho šířku ne — na hraně nic nekmitá.
+  let rootEl = $state(null);
+  let narrow = $state(false);
+
+  $effect(() => {
+    const el = rootEl;
+    if (el == null || typeof ResizeObserver === 'undefined') {
+      narrow = false;
+      return;
+    }
+    const measure = () => {
+      const width = el.getBoundingClientRect().width;
+      if (width <= 0) return;
+      const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      narrow = isNarrowViewer(width, SUBTABLE_STACK_BELOW, rootFontSize);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  });
+
+  /** Rozdělení sloupců pro dvě linky; null = server název řádku neposlal. */
+  const stack = $derived(stackColumns(columns, titleColumn));
+  const stacked = $derived(stack != null && narrow);
+
+  function stateClass(row) {
+    return row.stateStyle ? `docState_${row.stateStyle}` : '';
   }
 
   // ── Akce ───────────────────────────────────────────────────────────────────
@@ -292,7 +345,85 @@
   });
 </script>
 
-<div class="shpd-form-subtable" data-testid="subtable">
+{#snippet cell(row, col)}
+  {#each normalizeSpans(row.cells?.[col.id]) ?? [] as span}
+    {#if span.badge}
+      <span class="shpd-form-subtable__badge"><SpanBadge style={span.badge} text={span.text} /></span>
+    {:else}
+      <span class={span.class ? `shpd-form-subtable__span--${span.class}` : ''}>{span.text}</span>
+    {/if}
+  {/each}
+{/snippet}
+
+{#snippet rowActions(row, i)}
+  {#if canReorder}
+    <Button
+      icon={iconMoveUp}
+      iconOnly
+      size="sm"
+      variant="ghost"
+      label={t('subtable.moveUp')}
+      disabled={disabled || moving || i === 0}
+      onclick={() => moveRow(row.id, 'up')}
+      testid="subtable-row-up"
+    />
+    <Button
+      icon={iconMoveDown}
+      iconOnly
+      size="sm"
+      variant="ghost"
+      label={t('subtable.moveDown')}
+      disabled={disabled || moving || i === visibleRows.length - 1}
+      onclick={() => moveRow(row.id, 'down')}
+      testid="subtable-row-down"
+    />
+  {/if}
+  {#if dialogReadOnly}
+    <Button
+      icon={iconPreview}
+      iconOnly
+      size="sm"
+      variant="ghost"
+      label={t('common.view')}
+      onclick={() => openRow(row.id)}
+      testid="subtable-row-view"
+    />
+  {:else if independentRows}
+    <Button
+      icon={iconEdit}
+      iconOnly
+      size="sm"
+      variant="ghost"
+      label={t('common.open')}
+      {disabled}
+      onclick={() => openRow(row.id)}
+      testid="subtable-row-edit"
+    />
+  {:else}
+    <Button
+      icon={iconEdit}
+      iconOnly
+      size="sm"
+      variant="ghost"
+      label={t('common.edit')}
+      {disabled}
+      onclick={() => openRow(row.id)}
+      testid="subtable-row-edit"
+    />
+    <Button
+      icon={iconDelete}
+      iconOnly
+      size="sm"
+      variant="ghost"
+      label={t('common.delete')}
+      {disabled}
+      onclick={() => requestDelete(row.id)}
+      testid="subtable-row-delete"
+    />
+  {/if}
+{/snippet}
+
+<div class="shpd-form-subtable" data-testid="subtable" bind:this={rootEl}>
   {#if parentId == null}
     <div class="shpd-form-subtable__info">
       {t('subtable.saveFirst')}
@@ -335,117 +466,122 @@
       <div class="shpd-form-subtable__status">{t('subtable.noMatch')}</div>
     {:else}
       <TableScroll fill>
-        <table class="shpd-form-subtable__table">
-          <colgroup>
-            {#each columns as col (col.id)}
-              <col style={colStyle(col)} />
-            {/each}
-            <col style="width: {canReorder ? 9.25 : 4.5}rem;" />
-          </colgroup>
-          <thead>
-            <tr>
-              {#each columns as col (col.id)}
-                <th
-                  class="shpd-form-subtable__th"
-                  class:shpd-form-subtable__th--num={col.align === 'right'}
-                >{col.label}</th>
+        {#if stacked}
+          <!-- Dvě linky (#209 D174): záznam = vlastní <tbody>, název nad
+               ostatními sloupci; poslední sloupec dolní linky zabírá i místo
+               pod akcemi. -->
+          <table class="shpd-form-subtable__table shpd-form-subtable__table--stacked">
+            <colgroup>
+              <col style={colStyle(stack.first)} />
+              {#each stack.rest as col (col.id)}
+                <col />
               {/each}
-              <th class="shpd-form-subtable__th shpd-form-subtable__th--actions"></th>
-            </tr>
-          </thead>
-          <tbody>
+              <col style="width: {actionsWidth}rem;" />
+            </colgroup>
+            <thead class="shpd-form-subtable__head">
+              <tr>
+                <th
+                  class="shpd-form-subtable__th shpd-form-subtable__th--top"
+                  class:shpd-form-subtable__th--num={stack.first.align === 'right'}
+                >{stack.first.label}</th>
+                <th
+                  class="shpd-form-subtable__th shpd-form-subtable__th--top"
+                  colspan={stack.rest.length}
+                >{stack.title.label}</th>
+                <th class="shpd-form-subtable__th shpd-form-subtable__th--top shpd-form-subtable__th--actions"></th>
+              </tr>
+              <tr>
+                <th class="shpd-form-subtable__th shpd-form-subtable__th--bottom"></th>
+                {#each stack.rest as col, c (col.id)}
+                  <th
+                    class="shpd-form-subtable__th shpd-form-subtable__th--bottom"
+                    class:shpd-form-subtable__th--num={col.align === 'right'}
+                    colspan={c === stack.rest.length - 1 ? 2 : undefined}
+                  >{col.label}</th>
+                {/each}
+              </tr>
+            </thead>
             {#each visibleRows as row, i (row.id)}
-              <tr
-                class="shpd-form-subtable__tr {row.stateStyle ? `docState_${row.stateStyle}` : ''}"
+              <tbody
+                class="shpd-form-subtable__record"
                 data-testid="subtable-row"
                 data-row-id={row.id}
                 ondblclick={() => openRow(row.id)}
               >
-                {#each columns as col (col.id)}
+                <tr class="shpd-form-subtable__line {stateClass(row)}">
                   <td
                     class="shpd-form-subtable__td"
-                    class:shpd-form-subtable__td--num={col.align === 'right'}
+                    class:shpd-form-subtable__td--num={stack.first.align === 'right'}
                   >
-                    {#each normalizeSpans(row.cells?.[col.id]) ?? [] as span}
-                      {#if span.badge}
-                        <span class="shpd-form-subtable__badge"><SpanBadge style={span.badge} text={span.text} /></span>
-                      {:else}
-                        <span class={span.class ? `shpd-form-subtable__span--${span.class}` : ''}>{span.text}</span>
-                      {/if}
-                    {/each}
+                    {@render cell(row, stack.first)}
                   </td>
-                {/each}
-                <td class="shpd-form-subtable__td shpd-form-subtable__actions">
-                  {#if canReorder}
-                    <Button
-                      icon={iconMoveUp}
-                      iconOnly
-                      size="sm"
-                      variant="ghost"
-                      label={t('subtable.moveUp')}
-                      disabled={disabled || moving || i === 0}
-                      onclick={() => moveRow(row.id, 'up')}
-                      testid="subtable-row-up"
-                    />
-                    <Button
-                      icon={iconMoveDown}
-                      iconOnly
-                      size="sm"
-                      variant="ghost"
-                      label={t('subtable.moveDown')}
-                      disabled={disabled || moving || i === visibleRows.length - 1}
-                      onclick={() => moveRow(row.id, 'down')}
-                      testid="subtable-row-down"
-                    />
-                  {/if}
-                  {#if dialogReadOnly}
-                    <Button
-                      icon={iconPreview}
-                      iconOnly
-                      size="sm"
-                      variant="ghost"
-                      label={t('common.view')}
-                      onclick={() => openRow(row.id)}
-                      testid="subtable-row-view"
-                    />
-                  {:else if independentRows}
-                    <Button
-                      icon={iconEdit}
-                      iconOnly
-                      size="sm"
-                      variant="ghost"
-                      label={t('common.open')}
-                      {disabled}
-                      onclick={() => openRow(row.id)}
-                      testid="subtable-row-edit"
-                    />
-                  {:else}
-                    <Button
-                      icon={iconEdit}
-                      iconOnly
-                      size="sm"
-                      variant="ghost"
-                      label={t('common.edit')}
-                      {disabled}
-                      onclick={() => openRow(row.id)}
-                      testid="subtable-row-edit"
-                    />
-                    <Button
-                      icon={iconDelete}
-                      iconOnly
-                      size="sm"
-                      variant="ghost"
-                      label={t('common.delete')}
-                      {disabled}
-                      onclick={() => requestDelete(row.id)}
-                      testid="subtable-row-delete"
-                    />
-                  {/if}
-                </td>
-              </tr>
+                  <td class="shpd-form-subtable__td shpd-form-subtable__td--title" colspan={stack.rest.length}>
+                    {@render cell(row, stack.title)}
+                  </td>
+                  <td class="shpd-form-subtable__td shpd-form-subtable__actions">
+                    {@render rowActions(row, i)}
+                  </td>
+                </tr>
+                {#if hasBottomLine(row, stack.rest)}
+                  <tr class="shpd-form-subtable__line {stateClass(row)}">
+                    <td class="shpd-form-subtable__td"></td>
+                    {#each stack.rest as col, c (col.id)}
+                      <td
+                        class="shpd-form-subtable__td"
+                        class:shpd-form-subtable__td--num={col.align === 'right'}
+                        colspan={c === stack.rest.length - 1 ? 2 : undefined}
+                      >
+                        {@render cell(row, col)}
+                      </td>
+                    {/each}
+                  </tr>
+                {/if}
+              </tbody>
             {/each}
-          </tbody>
-        </table>
+          </table>
+        {:else}
+          <table class="shpd-form-subtable__table">
+            <colgroup>
+              {#each columns as col (col.id)}
+                <col style={colStyle(col)} />
+              {/each}
+              <col style="width: {actionsWidth}rem;" />
+            </colgroup>
+            <thead>
+              <tr>
+                {#each columns as col (col.id)}
+                  <th
+                    class="shpd-form-subtable__th"
+                    class:shpd-form-subtable__th--num={col.align === 'right'}
+                  >{col.label}</th>
+                {/each}
+                <th class="shpd-form-subtable__th shpd-form-subtable__th--actions"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each visibleRows as row, i (row.id)}
+                <tr
+                  class="shpd-form-subtable__tr {stateClass(row)}"
+                  data-testid="subtable-row"
+                  data-row-id={row.id}
+                  ondblclick={() => openRow(row.id)}
+                >
+                  {#each columns as col (col.id)}
+                    <td
+                      class="shpd-form-subtable__td"
+                      class:shpd-form-subtable__td--num={col.align === 'right'}
+                    >
+                      {@render cell(row, col)}
+                    </td>
+                  {/each}
+                  <td class="shpd-form-subtable__td shpd-form-subtable__actions">
+                    {@render rowActions(row, i)}
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        {/if}
       </TableScroll>
     {/if}
   {/if}
@@ -573,6 +709,70 @@
     text-align: right;
     padding-top: 0;
     padding-bottom: 0;
+  }
+
+  /* ── Dvě linky (#209 D174, U6) ──────────────────────────────────────────
+     Úzká sub-tabulka s názvem řádku: záznam je vlastní <tbody> se dvěma
+     řádky, hlavička má tytéž dvě linky. */
+
+  /* Hlavička drží jako celek: sticky `th` po řádcích by oba řádky přilepilo
+     na `top: 0` a druhý by překryl první. */
+  .shpd-form-subtable__head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+
+  .shpd-form-subtable__table--stacked .shpd-form-subtable__th {
+    position: static;
+  }
+
+  /* Užší mezery mezi sloupci: na dolní lince je sedm čísel vedle sebe
+     a ve sloupci polí o šířce `36rem` (nejužší rozdělený formulář) by se
+     s mezerami jedné linky nevešla. Širší tabulka si zbytek rozdělí sama. */
+  .shpd-form-subtable__table--stacked .shpd-form-subtable__th,
+  .shpd-form-subtable__table--stacked .shpd-form-subtable__td {
+    padding-left: var(--shpd-space-xs);
+    padding-right: var(--shpd-space-xs);
+  }
+
+  /* Čára jen pod dolní linkou hlavičky i záznamu. */
+  .shpd-form-subtable__table--stacked .shpd-form-subtable__th--top {
+    padding-bottom: 0;
+    border-bottom: none;
+  }
+
+  /* Popisky čísel se smí zalomit — sloupce jsou užší než jejich názvy. */
+  .shpd-form-subtable__table--stacked .shpd-form-subtable__th--bottom {
+    padding-top: 0;
+    font-weight: 400;
+    white-space: normal;
+    vertical-align: bottom;
+  }
+
+  /* Číselné sloupce si šířku rozdělí (bez `width: 1%` jedné linky) — na
+     dolní lince není textový sloupec, který by zbytek šířky zabral. */
+  .shpd-form-subtable__table--stacked .shpd-form-subtable__th--num,
+  .shpd-form-subtable__table--stacked .shpd-form-subtable__td--num {
+    width: auto;
+  }
+
+  .shpd-form-subtable__line:not(:last-child) > .shpd-form-subtable__td {
+    padding-bottom: 0;
+    border-bottom: none;
+  }
+
+  .shpd-form-subtable__line + .shpd-form-subtable__line > .shpd-form-subtable__td {
+    padding-top: 0;
+  }
+
+  /* Dlouhé slovo v názvu nesmí tabulku roztáhnout do strany. */
+  .shpd-form-subtable__td--title {
+    overflow-wrap: anywhere;
+  }
+
+  .shpd-form-subtable__record:hover > .shpd-form-subtable__line > .shpd-form-subtable__td {
+    background: var(--shpd-color-bg-hover);
   }
 
   /* Styled span variants — stejný slovník jako ViewerGrid; `muted` navíc

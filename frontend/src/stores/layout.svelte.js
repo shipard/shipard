@@ -38,6 +38,14 @@ export const DETAIL_SPLIT_MIN = '70rem';
 export const FORM_PREVIEW_MAX_WIDTH = '120rem';
 export const FORM_PREVIEW_MAX_HEIGHT = '80rem';
 
+// Šířka sub-tabulky formuláře, pod kterou se řádek s názvem (`title_column`
+// z odpovědi serveru — řádky dokladu) kreslí na dvou linkách: název nad
+// ostatními sloupci (#209 D174, U6). Měří se šířka sub-tabulky, ne okna —
+// formulář s náhledem přílohy má sloupec polí úzký i na velkém monitoru
+// (notebook 696 px, okno 1920 px 936 px), se skrytým náhledem je nad
+// prahem. Měří FormSubTable.svelte; hodnotu hlídá check-css-units.py.
+export const SUBTABLE_STACK_BELOW = '64rem';
+
 let isMobile   = $state(false);
 let drawerOpen = $state(false);
 
