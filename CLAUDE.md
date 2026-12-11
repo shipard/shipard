@@ -538,6 +538,14 @@ na jednom místě, ostatní na něj odkazují):
   **rodičovském** formu. Default z `TableDefinition` dětské tabulky (`setTables()`),
   overridy: `DocsHeadsFormBase` (řádky dokladu), `AccountingDocsForm` (kontace),
   `PersonsForm` (kontakty / adresy / účty).
+- **Řádek na dvou linkách** (#209 D174): renderer smí vrátit nepovinné
+  `title_column` (id sloupce s názvem řádku — řádky dokladu a kontace
+  `description`; controller neznámé id zahodí). Sub-tabulka užší než
+  `SUBTABLE_STACK_BELOW` (`64rem`, měří `FormSubTable.svelte` svou šířku,
+  ne okno) pak kreslí záznam jako vlastní `<tbody>`: název nad ostatními
+  sloupci, čísla dál ve sloupcích pod hlavičkou. Rozdělení sloupců jen
+  čistými funkcemi `form/subtableStack.js`; `data-testid="subtable-row"`
+  je ve dvou linkách na `<tbody>`.
 - Formát čísel, částek a dat v buňkách **jen** přes `SubtableCellFormatter` — nepřidávat
   další privátní `formatMoney()`; datum bere jazyk formuláře (`$this->language`, #133 D73). Boolean labely z cfgItem `core.system.formDefaults`.
 - Read-only rodič → `FormDialog readOnly` (jen Zobrazit); mazání přes `ui/ConfirmDialog`
@@ -711,12 +719,21 @@ na jednom místě, ostatní na něj odkazují):
   pak nekreslí — nadpis příloh v obsahu proto nese blok sám v `title`, ne
   samostatný `heading`; kontrakt detailu se nemění, rozhodují čisté funkce
   `viewer/detailPreview.js`. **Editační formulář** má týž náhled vedle polí
-  (#202 D165, D166): `FormEditor` měří svou šířku týmž prahem, formulář
-  s tabem Přílohy ho má sám (`FormDefinition::$attachmentPreview` to
-  přepíše — Majetek a Úkoly `false`, Odeslaná pošta `true`), skupiny bere
-  z `GET /_ui/form/{table}/attachment-preview/{id}` (tatáž
+  (#202 D165, D166; #209 D171–D175): formulář s tabem Přílohy ho má sám
+  (`FormDefinition::$attachmentPreview` to přepíše — Majetek a Úkoly
+  `false`, Odeslaná pošta `true`), skupiny bere z
+  `GET /_ui/form/{table}/attachment-preview/{id}` (tatáž
   `RecordAttachmentSection`) a kreslí sdílený
-  `viewer/AttachmentPreviewColumn.svelte`; komponenta formuláře
+  `viewer/AttachmentPreviewColumn.svelte`. Formulář se zdrojem náhledu
+  (existující záznam, nebo dialog řádku — rodič mu zdroj předá propem
+  `previewSource`, lookup ne) má **velký modal** (`min(100vw − 3rem,
+  120rem)` × `min(100dvh − 3rem, 80rem)`, i bez PDF) a náhled je **sloupec
+  modalu přes celou výšku** (`Modal` snippet `side`, × v liště náhledu,
+  sloupce 1 : 1): o velikosti rozhoduje šířka okna (`fitsWideModal()`),
+  o rozdělení šířka karty modalu (`bind:cardWidth`) — **`FormEditor` svou
+  šířku neměří** a sloupec nekreslí, hostiteli jen hlásí `onPreviewChange`;
+  `Modal` hlavičku, tělo a patičku do obalu nedává (podmíněný obal by
+  rozepsaný formulář vytvořil znovu). Komponenta formuláře
   `attachmentsView` zanikla — náhled příloh se do definice formuláře
   nepíše. Viz
   `docs/frontend.md` → Formát detail panelu, `docs/design-system.md` §12,

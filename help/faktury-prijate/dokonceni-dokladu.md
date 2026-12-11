@@ -1,7 +1,7 @@
 ---
 title: Dokončení dokladu
 summary: Co se děje po Vystavit koncept — od Konceptu k V pořádku a co se tím spustí.
-keywords: [dokončení, dokončit doklad, potvrdit doklad, koncept, v pořádku, vrátit do konceptu, uložit jako koncept, vystavit koncept, číslo faktury, číselná řada, zaúčtování, saldokonto, uzamčení dokladu, originál faktury, pdf faktury u dokladu, náhled přílohy, pdf vedle dokladu, skrýt náhled, zobrazit náhled, přílohy v detailu]
+keywords: [dokončení, dokončit doklad, potvrdit doklad, koncept, v pořádku, vrátit do konceptu, uložit jako koncept, vystavit koncept, číslo faktury, číselná řada, zaúčtování, saldokonto, uzamčení dokladu, originál faktury, pdf faktury u dokladu, náhled přílohy, pdf vedle dokladu, skrýt náhled, zobrazit náhled, přílohy v detailu, pdf při úpravě řádku, náhled u řádku dokladu, popis nad čísly]
 related: [posta/kontrola-vytezeni.md, faktury-prijate/oprava-dokladu.md, uctarna/datum-sazby-dph.md, slovnicek.md]
 ---
 
@@ -151,16 +151,30 @@ vedle údajů neukáže a přílohy zůstávají na konci **Přehledu**. Stejně
 chová detail zprávy v **Došlé poště**.
 
 **PDF máš před očima i při úpravě.** Když fakturu otevřeš ve formuláři
-(tlačítko **Otevřít**), je originál vpravo vedle polí — i PDF ze zprávy, ze
-které doklad vznikl — a zůstává vidět na všech záložkách formuláře (**Řádky**,
-**Rekapitulace DPH**…). Formulář je dost široký i na notebooku; v úzkém okně
-a na telefonu se náhled neukáže a přílohy najdeš na záložce **Přílohy**.
+(tlačítko **Otevřít**), zabere formulář skoro celé okno: vlevo jsou pole,
+vpravo přes celou výšku originál — i PDF ze zprávy, ze které doklad vznikl.
+Náhled zůstává vidět na všech záložkách formuláře (**Řádky**,
+**Rekapitulace DPH**…) a křížek pro zavření formuláře najdeš v pravém horním
+rohu nad ním. Stačí na to i notebook; v úzkém okně a na telefonu se náhled
+neukáže a přílohy najdeš na záložce **Přílohy**.
 Soubor, který na záložce **Přílohy** nahraješ nebo smažeš, se v náhledu
 projeví hned. **Skrýt náhled** ve formuláři platí jen pro formuláře — detail
 dokladu má svou volbu, takže náhled schovaný při prohlížení ti při úpravě
 zůstane a naopak. Zpět ho ve formuláři vrátíš tlačítkem **Zobrazit náhled**
 na záložce **Přílohy**.
-U nového dokladu se náhled objeví až po prvním uložení.
+U nového dokladu se náhled objeví až po prvním uložení — tehdy se formulář
+i zvětší.
+
+**Fakturu vidíš i při úpravě řádku.** Když na záložce **Řádky** otevřeš
+řádek dokladu, má jeho okno vpravo tentýž náhled, takže množství a ceny
+opisuješ přímo z PDF. Šipkami nahoře přejdeš na další řádek a náhled
+zůstane. Skrytí náhledu je společné s formulářem dokladu; zpět ho v okně
+řádku vrátíš tlačítkem **Zobrazit náhled** nad poli.
+
+**Vedle náhledu mají řádky popis nad čísly.** Na záložce **Řádky** je pak
+každý řádek na dvou linkách: nahoře pořadí, popis a tlačítka řádku, pod tím
+množství, ceny a DPH ve sloupcích pod záhlavím. Když náhled skryješ, jsou
+řádky zase na jedné lince.
 
 ## Souvisí
 

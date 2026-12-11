@@ -1,6 +1,6 @@
 # Design system — formulář s přílohou: velký modal, náhled přes celou výšku, řádky dokladu
 
-**Stav:** naplánováno — design a upřesnění schválené 2026-12-11 (#209 D171–D175, D177, U1–U6), čeká na implementaci
+**Stav:** hotovo — 2026-12-11 (6 commitů, #209 D171–D175, D177, U1–U6), proklikáno automaticky v Chromiu na volném zdroji dat (výsledek níže); ruční proklik ve Firefoxu a s vykresleným PDF zbývá
 
 ## Kontext / Cíl
 
@@ -421,12 +421,76 @@ V prohlížeči (Chromium i Firefox, volný zdroj dat s doklady z došlé pošty
 
 ## Hotovo když
 
-- [ ] `Modal` se `side` (sloupec přes celou výšku, × v něm), bez `side` beze změny
-- [ ] formulář s náhledem: velký modal podle definice a šířky okna, rozdělení podle šířky karty, sloupce 1 : 1, × v liště náhledu, bez přílohy / se skrytým náhledem jeden sloupec
-- [ ] dialog řádku s náhledem příloh dokladu, zdroj zděděný jen přes sub-tabulku
-- [ ] `title_column` v odpovědi sub-tabulky, řádky dokladu pod `64rem` s popisem nad čísly, nad prahem jako dnes
-- [ ] testy čistých funkcí a endpointu, kontroly CSS konstant
-- [ ] dokumentace a nápověda, řádek v `tasks/README.md`
+- [x] `Modal` se `side` (sloupec přes celou výšku, × v něm), bez `side` beze změny
+- [x] formulář s náhledem: velký modal podle definice a šířky okna, rozdělení podle šířky karty, sloupce 1 : 1, × v liště náhledu, bez přílohy / se skrytým náhledem jeden sloupec
+- [x] dialog řádku s náhledem příloh dokladu, zdroj zděděný jen přes sub-tabulku
+- [x] `title_column` v odpovědi sub-tabulky, řádky dokladu pod `64rem` s popisem nad čísly, nad prahem jako dnes
+- [x] testy čistých funkcí a endpointu, kontroly CSS konstant
+- [x] dokumentace a nápověda, řádek v `tasks/README.md`
+
+## Výsledek implementace (2026-12-11)
+
+Šest commitů podle seznamu výše. Odchylky a důsledky proti zadání:
+
+- **`Modal` nemá obal levého sloupce** (U1 mluví o „dvou sloupcích karty“).
+  Hlavička, tělo a patička zůstávají přímé děti karty a do prvního sloupce
+  je umístí mřížka (`grid-column` / `grid-row`), sloupec `side` zabírá
+  všechny tři řádky. Obal vkládaný podmínkou `{#if side}` by při každém
+  skrytí a zobrazení náhledu znovu vytvořil `FormEditor` — rozepsaný
+  formulář by přišel o data a měření by se zacyklilo.
+- **Dvě linky i v úzkém okně a na telefonu.** U6 měří šířku sub-tabulky,
+  ne okna, takže řádky dokladu mají popis nad čísly všude, kde je
+  sub-tabulka užší než `64rem` — i v okně pod prahem velkého modalu a na
+  telefonu (D177 mluví o náhledu a velikosti modalu, ty se tam nemění).
+- **Modal nového dokladu se zvětší po prvním uložení** (D171: zdroj náhledu
+  má jen existující záznam).
+- **Užší mezery mezi sloupci ve dvou linkách** (`--shpd-space-xs`): se
+  standardními mezerami se sedm čísel do nejužšího sloupce polí (`36rem`,
+  okno ~1170 px) nevešlo o 17 px a tabulka se posouvala do strany.
+- **Popisky čísel v hlavičce netučně** — tučně zůstává horní linka
+  („# Popis“), jinak dvě tučné linky splývaly.
+- Textový řádek pozná `hasBottomLine()` podle prázdných buněk dolní linky
+  (ne podle `row_kind` — ten frontend nezná).
+
+Automatický proklik (Playwright, Chromium, volný zdroj dat se sadou
+it-servis, přijaté faktury s PDF ze zprávy):
+
+- 1440 × 800: modal 1392 × 752 vycentrovaný, sloupce 696 + 696, náhled přes
+  celou výšku karty, hlavička a patička jen vlevo, jediný × v liště náhledu;
+  jeden dotaz na přílohy; skrytí a zobrazení náhledu nechává tentýž prvek
+  formuláře (žádné nové vytvoření); se skrytým náhledem jeden sloupec, ×
+  v hlavičce;
+- 1920 px: 1872 × 1032, 2560 px: 1920 × 1252 vycentrovaný (strop `120rem`);
+- 1170 a 1168 px: velký modal rozdělený na 576 + 546 / 544, nic nepřetéká;
+  1167 a 1100 px: dnešní modal bez náhledu a bez dotazu na přílohy;
+- doklad bez přílohy: velký modal, jeden sloupec; nový doklad: 1200 × 720;
+  telefon 390 px: přes celou obrazovku bez náhledu;
+- dialog řádku: o 60 px menší než doklad, 666 + 666, tytéž přílohy, dotaz
+  na `attachment-preview` dokladu, skrytí platí pro oba, × zavře jen řádek;
+  při 1170 px velký bez náhledu;
+- řádky: 1440 a 1920 px s náhledem dvě linky bez posuvníku (sub-tabulka
+  664 / 904 px), se skrytým náhledem a na 2560 px jedna linka; hlavička
+  drží jako celek; dvojklik na dolní linku otevře řádek; koncept
+  s akcemi ▲ ▼ ✎ 🗑 na horní lince;
+- rozepsaný formulář (doklad v prohlížeči podaný jako upravitelný, zápis
+  na server zablokovaný): hodnota pole přežije Skrýt i Zobrazit náhled,
+  × v liště náhledu i Esc se ptají na neuložené změny, Zůstat hodnotu
+  nechá, Zahodit zavře;
+- úprava partnera přes lookup: formulář osoby se ptá na přílohy osoby,
+  ne dokladu, a sloupec s PDF dokladu nemá;
+- sub-tabulka s podvrženou odpovědí (13 řádků, sloupce Datum sazby
+  a Předmět plnění navíc, textový řádek, dlouhý popis), 1440 a 1170 px:
+  textový řádek jen horní linka, dlouhý popis se zalomí, filtr od
+  11 řádků, ▲ prvního a ▼ posledního řádku neaktivní, hlavička obou linek
+  drží při rolování, filtr přesun skryje; s devíti sloupci na dolní lince
+  se tabulka posouvá do strany ve svém obalu (nic se nepřekrývá);
+- účetní doklad (okno 1000 px): popis nad Pohyb / Účet / Strana / Částka;
+- tmavý vzhled: snímek rozděleného formuláře s řádky zkontrolovaný okem.
+
+Automaticky **neověřeno** (zbývá ruční proklik): Firefox, skutečné
+vykreslení PDF (headless Chromium vložené PDF nezobrazí), uložení řádku
+a Přidat a pokračovat v dialogu řádku s náhledem, ‹ › mezi řádky
+s náhledem, přesun řádku proti serveru ve dvou linkách.
 
 ## Pasti
 
