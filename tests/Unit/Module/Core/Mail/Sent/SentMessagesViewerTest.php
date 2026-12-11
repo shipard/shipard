@@ -288,6 +288,10 @@ class SentMessagesViewerTest extends TestCase
 
         $components = array_values(array_filter($elements, static fn (FormElement $e): bool => $e->type === 'component'));
         $this->assertSame(['sentMessageTransport', 'attachmentsView'], array_column($components, 'componentName'));
+        $this->assertTrue(
+            $form->buildFormDefinition($this->record(), false)->toArray()['attachment_preview'],
+            'formulář bez tabu Přílohy zapíná panel náhledu výslovně (#202 U9)',
+        );
 
         $transport = $components[0]->params['transport'];
         $this->assertSame('failed', $transport['state']);

@@ -359,4 +359,50 @@ class FormDefinitionTest extends TestCase
 
         $this->assertArrayNotHasKey('create_label', $array);
     }
+
+    // ── Náhled přílohy vedle polí (#202 U9) ─────────────────────────────
+
+    private function attachmentsTab(): FormTab
+    {
+        return new FormTab(id: 'attachments', label: 'Attachments', type: 'attachments', tableId: 999);
+    }
+
+    public function testAttachmentPreviewFollowsAttachmentsTabByDefault(): void
+    {
+        $without = new FormDefinition('test', 'Test', 'New', [$this->singleFieldTab()]);
+        $with = new FormDefinition('test', 'Test', 'New', [$this->singleFieldTab(), $this->attachmentsTab()]);
+
+        $this->assertFalse($without->hasAttachmentPreview());
+        $this->assertArrayNotHasKey('attachment_preview', $without->toArray(), 'formulář bez náhledu klíč nenese');
+        $this->assertTrue($with->hasAttachmentPreview());
+        $this->assertTrue($with->toArray()['attachment_preview']);
+    }
+
+    public function testFormMayTurnAttachmentPreviewOffOrOn(): void
+    {
+        $off = new FormDefinition('test', 'Test', 'New', [$this->singleFieldTab(), $this->attachmentsTab()], attachmentPreview: false);
+        $on = new FormDefinition('test', 'Test', 'New', [$this->singleFieldTab()], attachmentPreview: true);
+
+        $this->assertFalse($off->hasAttachmentPreview());
+        $this->assertArrayNotHasKey('attachment_preview', $off->toArray());
+        $this->assertTrue($on->hasAttachmentPreview());
+        $this->assertTrue($on->toArray()['attachment_preview']);
+    }
+
+    public function testAttachmentPreviewChoiceIsKeptByAppendedTabsAndDocStates(): void
+    {
+        $section = [new FormSection([new FormColumn([new FormElement('separator')])])];
+        $moduleTab = new FormTab('mod.one', 'One', $section);
+
+        $off = new FormDefinition('test', 'Test', 'New', [$this->singleFieldTab(), $this->attachmentsTab()], attachmentPreview: false);
+        $this->assertArrayNotHasKey('attachment_preview', $off->withAppendedTabs([$moduleTab])->toArray());
+        $this->assertArrayNotHasKey('attachment_preview', $off->withDocStates(['currentState' => 10])->toArray());
+
+        $on = new FormDefinition('test', 'Test', 'New', [$this->singleFieldTab()], attachmentPreview: true);
+        $this->assertTrue($on->withAppendedTabs([$moduleTab])->toArray()['attachment_preview']);
+
+        // Bez výslovné volby rozhodují záložky výsledné definice.
+        $default = new FormDefinition('test', 'Test', 'New', [$this->singleFieldTab(), $this->attachmentsTab()]);
+        $this->assertTrue($default->withAppendedTabs([$moduleTab])->toArray()['attachment_preview']);
+    }
 }

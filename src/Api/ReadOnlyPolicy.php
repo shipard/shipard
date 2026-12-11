@@ -85,6 +85,8 @@ final class ReadOnlyPolicy
 			// Sloupce + řádky sub-tabulky (issue #53) — čtení, bez ní by tab
 			// Řádky / Adresy na read-only DS zůstal prázdný.
 			'subtable' => ReadOnlyVerdict::Allow,
+			// Skupiny příloh pro panel náhledu ve formuláři (#202 U8) — čtení.
+			'attachmentPreview' => ReadOnlyVerdict::Allow,
 			// save, recalculate, subtableMove, subtableDelete → 403
 		],
 		'lookup' => [self::ANY => ReadOnlyVerdict::Allow],

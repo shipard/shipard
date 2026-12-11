@@ -140,6 +140,9 @@ class AssetsForm extends TableForm
             title: 'Karta majetku',
             titleNew: 'Nová karta majetku',
             tabs: $tabs,
+            // Přílohy karty jsou fotky a protokoly, ne předloha k opisování —
+            // náhled vedle polí formulář nemá, stejně jako detail (#202 D168).
+            attachmentPreview: false,
         );
     }
 

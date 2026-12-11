@@ -490,6 +490,29 @@ class RouterTest extends TestCase
 		$this->assertRoute($result, 'form', 'meta', 'base_persons_persons', 42);
 	}
 
+	public function testFormAttachmentPreview(): void
+	{
+		$result = $this->router->resolve('/api/v1/_ui/form/docs_core_heads/attachment-preview/42', 'GET');
+		$this->assertInstanceOf(Route::class, $result);
+		$this->assertRoute($result, 'form', 'attachmentPreview', 'docs_core_heads', 42);
+	}
+
+	public function testFormAttachmentPreviewIsGetOnly(): void
+	{
+		$result = $this->router->resolve('/api/v1/_ui/form/docs_core_heads/attachment-preview/42', 'POST');
+		$this->assertInstanceOf(Response::class, $result);
+		$this->assertSame('METHOD_NOT_ALLOWED', $result->getPayload()['error']['code']);
+	}
+
+	public function testFormAttachmentPreviewNeedsRecordId(): void
+	{
+		foreach (['attachment-preview', 'attachment-preview/0', 'attachment-preview/abc', 'attachment-preview/42/extra'] as $path) {
+			$result = $this->router->resolve('/api/v1/_ui/form/docs_core_heads/' . $path, 'GET');
+			$this->assertInstanceOf(Response::class, $result, $path);
+			$this->assertSame('NOT_FOUND', $result->getPayload()['error']['code'], $path);
+		}
+	}
+
 	public function testFormSubtable(): void
 	{
 		$result = $this->router->resolve('/api/v1/_ui/form/docs_core_heads/subtable/rows/42', 'GET');

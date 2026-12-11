@@ -59,6 +59,9 @@ class SentMessagesForm extends TableForm
             title: 'Odeslaná zpráva',
             titleNew: 'Odeslaná zpráva',
             tabs: [$basic],
+            // Formulář nemá tab Přílohy, přílohy zprávy ale ukazuje — panel
+            // náhledu vedle polí se zapíná výslovně (#202 U9).
+            attachmentPreview: true,
         );
     }
 

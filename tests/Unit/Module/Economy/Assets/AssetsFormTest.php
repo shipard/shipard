@@ -98,6 +98,14 @@ class AssetsFormTest extends TestCase
         $this->assertNull($result->data['acc_months']);
     }
 
+    public function testCardHasAttachmentsTabButNoPreviewBesideFields(): void
+    {
+        $definition = $this->form()->buildFormDefinition(['id' => 7, 'category' => 'tangible'], false)->toArray();
+
+        $this->assertContains('attachments', array_column($definition['tabs'], 'type'));
+        $this->assertArrayNotHasKey('attachment_preview', $definition, 'karta majetku se nerozděluje (#202 D168)');
+    }
+
     public function testStoredLongTermCardHasEventsSubtableWithIndependentRows(): void
     {
         $def = $this->form()->buildFormDefinition(['id' => 7, 'category' => 'tangible', 'tax_method' => 'straight'], false);

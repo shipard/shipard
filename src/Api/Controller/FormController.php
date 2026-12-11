@@ -34,9 +34,51 @@ use Shipard\Core\Document\TableGateway;
 use Shipard\Core\StructuredFields\StructuredFieldResolver;
 use Shipard\Core\StructuredFields\StructuredFieldValues;
 use Shipard\Core\StructuredFields\StructuredSchema;
+use Shipard\Core\Viewer\Detail\RecordAttachmentSection;
 
 class FormController
 {
+    /**
+     * Skupiny příloh záznamu pro panel náhledu vedle polí formuláře
+     * (#202 D165, U8) — `{groups}` ve tvaru `detail.attachments.groups`
+     * z téže služby jako detail (`RecordAttachmentSection`): skupiny
+     * poskytovatelů `attachmentGroups` a vlastní přílohy záznamu. Přístup
+     * k tabulce jako `meta`; nenalezený záznam 404. Jen čte.
+     *
+     * @param array<string, TableDefinition> $tables
+     */
+    public function attachmentPreview(
+        string $table,
+        int $id,
+        array $tables,
+        DataSourceConnection $db,
+        FormRegistry $formRegistry,
+        ?ConfigRuntime $config,
+        string $language = 'en',
+        ?AuthContext $auth = null,
+    ): Response {
+        $def = $tables[$table] ?? null;
+        if ($def === null) {
+            return Response::error('TABLE_NOT_FOUND', "Table '{$table}' not found", 404);
+        }
+
+        $guardErr = TableAccessGuard::guardTable($table, $auth ?? new AuthContext(false), $def);
+        if ($guardErr !== null) {
+            return $guardErr;
+        }
+
+        if ($db->fetchRow("SELECT `id` FROM `{$table}` WHERE `id` = %i", $id) === null) {
+            return Response::error('RECORD_NOT_FOUND', "Record {$id} not found", 404);
+        }
+
+        $section = new RecordAttachmentSection(
+            $formRegistry->uiExtensions(),
+            new ModuleExtensionContext($table, $db, $config, $formRegistry->getDsConfig(), $language, $def),
+        );
+
+        return Response::success(['groups' => $section->forRecord($id)]);
+    }
+
     /**
      * @param array<string, TableDefinition> $tables
      */

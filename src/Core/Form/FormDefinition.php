@@ -22,6 +22,10 @@ class FormDefinition
      * @param bool $closeOnCreate Po úspěšném založení záznamu se formulář
      *        zavře a volající dostane nový záznam (viewer ho vybere);
      *        „Přidat a pokračovat“ se u takového formuláře nenabízí.
+     * @param ?bool $attachmentPreview Náhled přílohy vedle polí formuláře
+     *        (#202 D165, U9): `null` = podle toho, jestli definice má tab
+     *        Přílohy; `false` ho vypne i s tabem (Majetek, Úkoly), `true`
+     *        zapne i bez tabu (Odeslaná pošta).
      */
     public function __construct(
         public readonly string $table,
@@ -33,7 +37,26 @@ class FormDefinition
         public array $liveSummary = [],
         public readonly ?string $createLabel = null,
         public readonly bool $closeOnCreate = false,
+        public readonly ?bool $attachmentPreview = null,
     ) {}
+
+    /**
+     * Má formulář vedle polí ukazovat náhled přílohy záznamu (#202 U9)?
+     * Výslovná volba formuláře, jinak podle tabu Přílohy — i toho, který
+     * přibyl až mezi záložkami z modulů.
+     */
+    public function hasAttachmentPreview(): bool
+    {
+        if ($this->attachmentPreview !== null) {
+            return $this->attachmentPreview;
+        }
+        foreach ($this->tabs as $tab) {
+            if ($tab->type === 'attachments') {
+                return true;
+            }
+        }
+        return false;
+    }
 
     public function withDocStates(array $docStatesInfo): static
     {
@@ -70,6 +93,7 @@ class FormDefinition
             $this->liveSummary,
             $this->createLabel,
             $this->closeOnCreate,
+            $this->attachmentPreview,
         );
     }
 
@@ -98,6 +122,10 @@ class FormDefinition
         }
         if ($this->closeOnCreate) {
             $result['close_on_create'] = true;
+        }
+        // Jen `true` — formulář bez náhledu klíč nenese (#202 U9).
+        if ($this->hasAttachmentPreview()) {
+            $result['attachment_preview'] = true;
         }
 
         return $result;

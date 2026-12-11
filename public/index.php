@@ -2045,6 +2045,7 @@ function dispatchForm(
 	$lookupReg = $lookupRegistry ?? new LookupRegistry();
 	return match ($route->action) {
 		'meta'        => $ctrl->meta($table, $route->id, $tables, $db, $formRegistry, $configRuntime, $lookupReg, $modulePathResolver, $language, $queryDefaults, $auth, $documentRegistry),
+		'attachmentPreview' => $ctrl->attachmentPreview($table, (int) $route->id, $tables, $db, $formRegistry, $configRuntime, $language, $auth),
 		'save'        => $ctrl->save($table, $route->id, $request, $tables, $db, $configRuntime, $formRegistry, $modulePathResolver, $lookupReg, $language, $documentRegistry, $dsConfig, $auth, $eventDispatcher),
 		'recalculate' => $ctrl->recalculate($table, $request, $tables, $db, $formRegistry, $configRuntime, $lookupReg, $modulePathResolver, $language, $auth, $documentRegistry),
 		'subtable'     => $ctrl->subtable($table, $route->key, $route->id, $tables, $db, $formRegistry, $configRuntime, $auth),
