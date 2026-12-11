@@ -925,6 +925,7 @@
                   onResolveChange={handleResolveChange}
                   parentId={currentId}
                   parentTable={table}
+                  previewSource={source}
                   onSubtableChanged={handleSubtableChanged}
                 />
               {/if}

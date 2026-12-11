@@ -21,6 +21,10 @@
     parentTable = null,
     /** Sub-tabulka změnila řádek → rodič si přenačte odvozené hodnoty. */
     onSubtableChanged,
+    /** Zdroj náhledu přílohy formuláře `{table, id}` (#209 D175, U5) —
+     *  dostane ho jen sub-tabulka pro dialog řádku. Pole (lookup) ho
+     *  nedostávají: otevírají formulář jiného záznamu. */
+    previewSource = null,
   } = $props();
 </script>
 
@@ -33,6 +37,7 @@
       {parentId}
       {disabled}
       {readOnly}
+      {previewSource}
       onChanged={onSubtableChanged}
     />
   {:else if tab.type === 'attachments'}

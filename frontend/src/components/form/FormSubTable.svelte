@@ -27,7 +27,9 @@
    *
    * Dialog řádku (fáze 2): nový záznam má Přidat (uloží a zavře) a Přidat
    * a pokračovat (uloží, reset na další nový); existující záznam listuje
-   * šipkami ‹ › přes `navigation` (i v read-only režimu).
+   * šipkami ‹ › přes `navigation` (i v read-only režimu). Dialog řádku
+   * formuláře s náhledem přílohy ukazuje přílohy rodiče (`previewSource`,
+   * #209 D175) — řádky se opisují z PDF dokladu.
    *
    * Pořadí (fáze 3): když server pošle `order_column`, řádky mají šipky
    * ▲ ▼ → `POST …/move`, server skupinu přečísluje 1..N a prohodí sousedy;
@@ -65,6 +67,10 @@
     readOnly = false,
     /** Po uložení / smazání řádku — rodič si přenačte odvozené hodnoty (součty). */
     onChanged,
+    /** Zdroj náhledu přílohy rodiče `{table, id}` (#209 D175, U5), `null` =
+     *  rodič náhled nemá. Dialog řádku ho dědí beze změny — i řádek řádku
+     *  ukazuje přílohy dokladu. */
+    previewSource = null,
   } = $props();
 
   const independentRows = $derived(!!element?.independent_rows);
@@ -456,6 +462,7 @@
   defaultData={{ [element.foreign_key]: parentId }}
   readOnly={dialogReadOnly}
   notice={dialogReadOnly ? t('subtable.readOnlyNotice') : null}
+  {previewSource}
 />
 
 <ConfirmDialog
