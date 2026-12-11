@@ -146,6 +146,12 @@
         }
     ],
 
+    // Přílohy zdrojových zpráv došlé pošty u dokladu — skupiny `mail` před
+    // vlastními přílohami, v detailu i v panelu náhledu formuláře (#202 U7).
+    "attachmentGroups": [
+        {"table": "docs_core_heads", "class": "Shipard\\Module\\Docs\\Core\\DocSourceMailAttachmentGroups"}
+    ],
+
     "documentClasses": [
         {
             "table": "docs_core_number_series",

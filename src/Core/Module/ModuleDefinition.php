@@ -123,6 +123,8 @@ class ModuleDefinition
         public readonly array $rowDecorators = [],
         /** @var list<array{id: string, table: string, class: class-string, admin: bool, order: int}> akce záznamu s obsluhou v modulu (#172 D12) */
         public readonly array $recordActions = [],
+        /** @var list<array{table: string, class: class-string, order: int}> skupiny příloh záznamu pro detail a formulář (#202 U7) */
+        public readonly array $attachmentGroups = [],
         /** @var list<array{class: class-string, order: int}> provisionery výchozích dat modulu (#174 D28) */
         public readonly array $provisioners = [],
         /** @var list<array{class: class-string, order: int}> kontroly před vypnutím modulu (#178 D10) */
@@ -1180,6 +1182,10 @@ class ModuleDefinition
         // recordActions — akce záznamu s obsluhou v modulu (#172 D12): totéž
         // a navíc `id` akce a příznak `admin`.
         $recordActions = self::parseUiExtensions($data, 'recordActions', withAction: true);
+        // attachmentGroups — skupiny příloh záznamu před jeho vlastními
+        // přílohami a přílohy, které do náhledu nepatří (#202 U7); tvar jako
+        // ostatní rozšíření UI.
+        $attachmentGroups = self::parseUiExtensions($data, 'attachmentGroups');
 
         // provisioners — výchozí data modulu zakládaná v `ds-upgrade`
         // (#174 D28). Tady jen tvar; třídu, rozhraní a namespace hlídá
@@ -1243,6 +1249,7 @@ class ModuleDefinition
             formTabs: $formTabs,
             rowDecorators: $rowDecorators,
             recordActions: $recordActions,
+            attachmentGroups: $attachmentGroups,
             provisioners: $provisioners,
             disableChecks: $disableChecks,
             names: self::parseLanguageVariants($data, 'name'),
@@ -1372,7 +1379,7 @@ class ModuleDefinition
 
     /**
      * Rozšíření UI cizí tabulky (`detailExtensions`, `formTabs`,
-     * `rowDecorators`, #172 D16–D19): seznam `{table, class, order?}` —
+     * `rowDecorators`, #172 D16–D19, `attachmentGroups`, #202 U7): seznam `{table, class, order?}` —
      * `table` je tabulka, do jejíhož detailu / formuláře / seznamu modul
      * přispívá (vlastní i cizí), `class` třída poskytovatele, `order` celé
      * číslo (výchozí {@see self::UI_EXTENSION_DEFAULT_ORDER}). Neznámý klíč

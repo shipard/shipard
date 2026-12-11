@@ -181,8 +181,8 @@ Vazba je obousměrná (D6 z `tasks/mail-message-centric.md`): forward lookup
 (zpráva → výsledný doklad) je v `core_mail_incoming_messages.target_table_id`
 / `target_row` — obě strany zapisuje apply atomicky
 (`DocumentApplier::writeLineageTargets`). Přes `source_message` skládá
-`DocsHeadsViewer::sourceAttachmentGroups` skupinu „mail" příloh v detailu
-dokladu.
+`DocSourceMailAttachmentGroups` (poskytovatel `attachmentGroups`, #202 U7)
+skupinu „mail" příloh v detailu dokladu i v panelu náhledu formuláře.
 
 ### `snapshots` — system
 

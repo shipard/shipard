@@ -1930,7 +1930,7 @@ class ModuleDefinitionTest extends TestCase
         ];
     }
 
-    // ── detailExtensions / formTabs / rowDecorators (#172 D16–D19) ──────────
+    // ── detailExtensions / formTabs / rowDecorators (#172 D16–D19), attachmentGroups (#202 U7) ──
 
     public function testUiExtensionsDefaultToEmpty(): void
     {
@@ -1939,6 +1939,7 @@ class ModuleDefinitionTest extends TestCase
         $this->assertSame([], $def->detailExtensions);
         $this->assertSame([], $def->formTabs);
         $this->assertSame([], $def->rowDecorators);
+        $this->assertSame([], $def->attachmentGroups);
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('uiExtensionKeys')]
@@ -1966,6 +1967,7 @@ class ModuleDefinitionTest extends TestCase
             'detailExtensions' => ['detailExtensions'],
             'formTabs' => ['formTabs'],
             'rowDecorators' => ['rowDecorators'],
+            'attachmentGroups' => ['attachmentGroups'],
         ];
     }
 
@@ -1984,7 +1986,7 @@ class ModuleDefinitionTest extends TestCase
         $valid = ['table' => 'docs_core_heads', 'class' => 'A\\B'];
 
         $cases = [];
-        foreach (['detailExtensions', 'formTabs', 'rowDecorators'] as $key) {
+        foreach (['detailExtensions', 'formTabs', 'rowDecorators', 'attachmentGroups'] as $key) {
             $cases += [
                 "{$key}: objekt místo pole"     => [$key, $valid, ' must be a JSON array'],
                 "{$key}: řetězec místo položky" => [$key, ['A\\B'], '[0] must be an object'],

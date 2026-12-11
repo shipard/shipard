@@ -11,6 +11,7 @@ use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Module\ModuleUiExtensionRules;
 use Shipard\Core\RecordAction\RecordAction;
+use Shipard\Core\Viewer\Detail\AttachmentGroupProvider;
 use Shipard\Core\Viewer\DetailExtension;
 use Shipard\Core\Viewer\RowDecorator;
 
@@ -26,6 +27,7 @@ class ModuleUiExtensionRulesTest extends TestCase
     private const DETAIL = self::UI_NAMESPACE . 'FixtureDetailExtension';
     private const FORM_TAB = self::UI_NAMESPACE . 'FixtureFormTab';
     private const ROW = self::UI_NAMESPACE . 'FixtureRowDecorator';
+    private const ATTACHMENTS = self::UI_NAMESPACE . 'FixtureAttachmentGroups';
     private const ACTION = self::UI_NAMESPACE . 'FixturePingAction';
     private const OTHER_ACTION = self::UI_NAMESPACE . 'FixtureConfirmAction';
 
@@ -69,6 +71,7 @@ class ModuleUiExtensionRulesTest extends TestCase
                 'detailExtensions' => [$this->reg(self::DETAIL)],
                 'formTabs' => [$this->reg(self::FORM_TAB)],
                 'rowDecorators' => [$this->reg(self::ROW)],
+                'attachmentGroups' => [$this->reg(self::ATTACHMENTS)],
                 'recordActions' => [
                     ['id' => 'ping'] + $this->reg(self::ACTION),
                     ['id' => 'confirm', 'admin' => true] + $this->reg(self::OTHER_ACTION),
@@ -118,10 +121,13 @@ class ModuleUiExtensionRulesTest extends TestCase
                 'detailExtensions' => [$this->reg(self::UI_NAMESPACE . 'NotAnExtension'), $this->reg(self::ROW)],
                 'formTabs' => [$this->reg(self::DETAIL)],
                 'rowDecorators' => [$this->reg(self::FORM_TAB)],
+                'attachmentGroups' => [$this->reg(self::DETAIL)],
             ]),
         ]);
 
-        $this->assertCount(4, $violations);
+        $this->assertCount(5, $violations);
+        $this->assertStringContainsString('attachmentGroups[0]', $violations[4]);
+        $this->assertStringContainsString('does not implement ' . AttachmentGroupProvider::class, $violations[4]);
         $this->assertStringContainsString('detailExtensions[0]', $violations[0]);
         $this->assertStringContainsString('does not implement ' . DetailExtension::class, $violations[0]);
         $this->assertStringContainsString('detailExtensions[1]', $violations[1]);

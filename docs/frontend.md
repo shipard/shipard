@@ -1365,7 +1365,6 @@ viewer `renderDetail()` nepřepisuje, dodává části přes chráněné háčky
 | `detailBadges(array $record): array` | `[]` | štítky za štítkem stavu (`{label, style}`) |
 | `detailTabs(array $record): array` | `[]` | vždy — první tab je Přehled (`propertiesTab($groups)` nad skupinami vlastností, nebo vlastní obsah); co nese hlavička (titulek, části podtitulku, štítky), Přehled neopakuje (#140 D26, `docs/design-system.md` §12) |
 | `detailActions(array $record): array` | `[]` | per-record akce (viz Akce detailu); prázdné = klíč `actions` chybí |
-| `detailAttachmentGroups(array $record): array` | `[]` | vlastní skupiny příloh před přílohami záznamu (doklad: zdrojová pošta) |
 
 Builder sám přidá **štítek stavu** ze sady stavů tabulky
 (`docStates.cfgItem`, fallback `$docStatesCfgItem`) — stav s `detailBadge:
@@ -1501,10 +1500,14 @@ Přílohy záznamu dodává builder obecně podle `tableId` tabulky vieweru
 ]}
 ```
 
-Skupiny vieweru (`detailAttachmentGroups()`, dnes zdrojová pošta dokladu,
-`kind: "mail"`) jdou před skupinou `record` s přílohami záznamu;
-`send_with_record: true` jen u přílohy se značkou „Odeslat s dokladem“
-(#94 D6). Bez příloh klíč chybí. Umístění řídí `detailAttachments`
+Skupiny skládá služba jádra `RecordAttachmentSection` (#202 U7) — tatáž
+pro detail i pro panel náhledu v editačním formuláři
+(`docs/edit-forms.md` kap. 29): nejdřív skupiny poskytovatelů
+`attachmentGroups` z modulů (dnes zdrojová pošta dokladu, `kind: "mail"` —
+`docs/modules.md` kap. 5), pak skupina `record` s vlastními přílohami
+záznamu bez těch, které poskytovatel vyloučil. Viewer vlastní háček na
+skupiny nemá. `send_with_record: true` jen u přílohy se značkou „Odeslat
+s dokladem“ (#94 D6). Bez příloh klíč chybí. Umístění řídí `detailAttachments`
 v deklaraci vieweru:
 
 - `overview` (výchozí) — `ViewerDetail.svelte` kreslí `DetailAttachments`

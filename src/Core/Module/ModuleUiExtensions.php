@@ -7,14 +7,16 @@ namespace Shipard\Core\Module;
 use Shipard\Core\Form\ModuleFormTab;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\RecordAction\RecordAction;
+use Shipard\Core\Viewer\Detail\AttachmentGroupProvider;
 use Shipard\Core\Viewer\DetailExtension;
 use Shipard\Core\Viewer\RowDecorator;
 
 /**
  * Rozšíření UI cizích tabulek z modulů zdroje dat (#172 D16–D19): taby
  * a štítky detailu (`detailExtensions`), záložky formuláře (`formTabs`),
- * štítky řádku seznamu a stromu (`rowDecorators`) a akce záznamu s obsluhou
- * v modulu (`recordActions`, #172 D12).
+ * štítky řádku seznamu a stromu (`rowDecorators`), akce záznamu s obsluhou
+ * v modulu (`recordActions`, #172 D12) a skupiny příloh záznamu pro detail
+ * i formulář (`attachmentGroups`, #202 U7).
  *
  * Staví se z **resolvovaných** modulů — tedy jen z modulů aktivních ve
  * zdroji dat (stejný `ModuleResolver::resolve` jako viewery a formuláře).
@@ -31,6 +33,7 @@ final class ModuleUiExtensions
     public const string FORM_TABS = 'formTabs';
     public const string ROW_DECORATORS = 'rowDecorators';
     public const string RECORD_ACTIONS = 'recordActions';
+    public const string ATTACHMENT_GROUPS = 'attachmentGroups';
 
     /** Druh (= pole `module.jsonc`) → rozhraní, které poskytovatel implementuje. */
     public const array KINDS = [
@@ -38,6 +41,7 @@ final class ModuleUiExtensions
         self::FORM_TABS => ModuleFormTab::class,
         self::ROW_DECORATORS => RowDecorator::class,
         self::RECORD_ACTIONS => RecordAction::class,
+        self::ATTACHMENT_GROUPS => AttachmentGroupProvider::class,
     ];
 
     /** @var array<string, array<string, list<ModuleUiExtension>>> druh → tabulka → seřazené registrace */

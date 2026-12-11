@@ -7,18 +7,24 @@ namespace Shipard\Tests\Unit\Core\Viewer;
 use PHPUnit\Framework\TestCase;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\TableDefinition;
+use Shipard\Core\Module\ModuleDefinition;
+use Shipard\Core\Module\ModuleUiExtensions;
 use Shipard\Core\Viewer\Detail\DetailHeader;
 use Shipard\Core\Viewer\TableViewer;
 use Shipard\Core\Viewer\ViewerDefinition;
 use Shipard\Tests\Fixtures\Core\Config\ConfigRuntimeFactory;
+use Shipard\Tests\Unit\Core\Module\UiExtensionFixtures;
 
 /**
  * Builder detailu v `TableViewer` (#136 D18–D21): výchozí hlavička,
  * štítek stavu s příznakem `detailBadge`, pořadí štítků, přílohy záznamu
- * podle `detailAttachments`, akce jen neprázdné.
+ * podle `detailAttachments` (skupiny ze služby `RecordAttachmentSection`,
+ * #202 U7), akce jen neprázdné.
  */
 class TableViewerDetailBuilderTest extends TestCase
 {
+    use UiExtensionFixtures;
+
     private const DOC_STATES = [
         '10' => ['stateName' => 'Koncept', 'stateStyle' => 'concept', 'mainState' => 1, 'viewGroup' => 'active', 'goto' => [40]],
         '40' => ['stateName' => 'V pořádku', 'stateStyle' => 'done', 'mainState' => 3, 'viewGroup' => 'active', 'detailBadge' => false, 'goto' => []],
@@ -31,6 +37,16 @@ class TableViewerDetailBuilderTest extends TestCase
 
     /** @var list<array<int, mixed>> parametry dotazů fetchAll */
     private array $queries = [];
+
+    protected function setUp(): void
+    {
+        $this->setUpUiExtensionFixtures();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tearDownUiExtensionFixtures();
+    }
 
     /**
      * @param array<string, mixed>|null $record
@@ -52,8 +68,6 @@ class TableViewerDetailBuilderTest extends TestCase
             public array $actions = [];
             /** @var list<array{label: string, style: string}> */
             public array $badges = [];
-            /** @var list<array<string, mixed>> */
-            public array $groups = [];
             public ?DetailHeader $header = null;
 
             public function useDocStatesCfgItem(?string $id): void
@@ -95,11 +109,6 @@ class TableViewerDetailBuilderTest extends TestCase
             {
                 return $this->actions;
             }
-
-            protected function detailAttachmentGroups(array $record): array
-            {
-                return $this->groups;
-            }
         };
 
         if ($withConfig) {
@@ -133,6 +142,16 @@ class TableViewerDetailBuilderTest extends TestCase
             $data['docStates'] = ['cfgItem' => 'test.docStates'];
         }
         return TableDefinition::fromArray($data);
+    }
+
+    /** Fixturový poskytovatel skupin příloh nad testovací tabulkou (#202 U7). */
+    private function attachmentProviders(): ModuleUiExtensions
+    {
+        return ModuleUiExtensions::fromModules([ModuleDefinition::fromArray([
+            'id' => 'test.uiExtensions',
+            'name' => 'addon',
+            'attachmentGroups' => [['table' => 'test_table', 'class' => self::UI_NAMESPACE . 'FixtureAttachmentGroups']],
+        ])]);
     }
 
     private function definition(?array $detailHeader = null, string $attachments = 'overview', ?string $icon = 'box'): ViewerDefinition
@@ -368,7 +387,7 @@ class TableViewerDetailBuilderTest extends TestCase
         $viewer = $this->viewer(files: [self::FILE]);
         $viewer->setTables(['test_table' => $this->table()]);
         $viewer->setDefinition($this->definition(attachments: 'content'));
-        $viewer->groups = [['kind' => 'mail', 'attachments' => [['id' => 5]]]];
+        $viewer->setUiExtensions($this->attachmentProviders());
 
         $detail = $viewer->renderDetail(7);
 
@@ -376,19 +395,20 @@ class TableViewerDetailBuilderTest extends TestCase
         $this->assertSame([], $this->queries, 'builder se na přílohy neptá');
     }
 
-    public function testViewerGroupsComeBeforeRecordGroupAndEmptyOnesAreDropped(): void
+    public function testGroupsComeFromSharedSectionWithModuleProviders(): void
     {
+        // Skládání skupin hlídá RecordAttachmentSectionTest; tady jen to, že
+        // builder službu volá s rozšířeními vieweru (#202 U7).
         $viewer = $this->viewer(files: [self::FILE]);
         $viewer->setTables(['test_table' => $this->table()]);
-        $viewer->groups = [
-            ['kind' => 'mail', 'message_ndx' => 11, 'attachments' => [['id' => 5, 'name' => 'scan.pdf', 'mime_type' => 'application/pdf', 'file_size' => 1]]],
-            ['kind' => 'mail', 'message_ndx' => 12, 'attachments' => []],
-        ];
+        $viewer->setLanguage('cs');
+        $viewer->setUiExtensions($this->attachmentProviders());
 
         $groups = $viewer->renderDetail(7)['attachments']['groups'];
 
         $this->assertSame(['mail', 'record'], array_column($groups, 'kind'));
-        $this->assertSame(11, $groups[0]['message_ndx']);
+        $this->assertSame(107, $groups[0]['message_ndx']);
+        $this->assertSame('test_table/cs', $groups[0]['received_at'], 'kontext nese tabulku a jazyk vieweru');
     }
 
     public function testNoAttachmentsMeansNoKeyAndNoTab(): void

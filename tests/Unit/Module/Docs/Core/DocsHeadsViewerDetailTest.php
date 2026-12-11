@@ -10,6 +10,8 @@ use PHPUnit\Framework\TestCase;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\TableDefinition;
+use Shipard\Core\Module\ModuleLoader;
+use Shipard\Core\Module\ModuleUiExtensions;
 use Shipard\Core\Utils\JsoncParser;
 use Shipard\Module\Docs\Core\DocsHeadsViewer;
 
@@ -19,7 +21,9 @@ use Shipard\Module\Docs\Core\DocsHeadsViewer;
  * a jen štítkem stavu mimo V pořádku (#133 D13, D14, #136 D20), strany
  * ze snapshotů / živě, řádky, DPH rekapitulace, součty (zaokrouhlení,
  * cizí měna) a skupiny příloh v `detail.attachments` (mailové zdrojové
- * od vieweru + vlastní přílohy dokladu od builderu, #136 D21).
+ * od poskytovatele `attachmentGroups` modulu dokladů — deklarace se bere
+ * ze skutečného `module.jsonc`, #202 U7 — + vlastní přílohy dokladu od
+ * builderu, #136 D21).
  */
 class DocsHeadsViewerDetailTest extends TestCase
 {
@@ -30,7 +34,19 @@ class DocsHeadsViewerDetailTest extends TestCase
 
     private const HEADS_TABLE = __DIR__ . '/../../../../../modules/docs/core/tables/docs_core_heads.jsonc';
 
+    private const DOCS_CORE_MODULE = __DIR__ . '/../../../../../modules/docs/core';
+
     private static ?TableDefinition $headsTable = null;
+
+    private static ?ModuleUiExtensions $docsCoreExtensions = null;
+
+    /** Rozšíření UI modulu dokladů podle jeho skutečné deklarace — zdrojová pošta dokladu (#202 U7). */
+    private static function docsCoreExtensions(): ModuleUiExtensions
+    {
+        return self::$docsCoreExtensions ??= ModuleUiExtensions::fromModules(
+            [ModuleLoader::loadModule(self::DOCS_CORE_MODULE)],
+        );
+    }
 
     /** Reálná definice docs_core_heads (tableId 401) — builder podle ní načítá vlastní přílohy. */
     private static function headsTable(): TableDefinition
@@ -197,6 +213,7 @@ class DocsHeadsViewerDetailTest extends TestCase
         $viewer = new DocsHeadsViewer($db, 'docs_core_heads');
         $viewer->setConfig($config);
         $viewer->setTables(['docs_core_heads' => self::headsTable()]);
+        $viewer->setUiExtensions(self::docsCoreExtensions());
         return $viewer;
     }
 

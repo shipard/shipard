@@ -1,6 +1,7 @@
 // Fixture pro testy rozšíření UI z modulů (#172 D16–D19): modul, který
 // cizí tabulce přidá sloupec (`extensions`) a přispívá do jejího detailu
-// (`detailExtensions`), formuláře (`formTabs`) a seznamu (`rowDecorators`)
+// (`detailExtensions`), formuláře (`formTabs`) a seznamu (`rowDecorators`),
+// dává jejímu záznamu skupinu příloh (`attachmentGroups`, #202 U7)
 // a přidává jejímu záznamu akce s obsluhou v modulu (`recordActions`,
 // #172 D12–D15): bez dialogu, s potvrzením, s dialogem se všemi typy polí
 // a jednu jen pro správce.
@@ -23,6 +24,9 @@
     ],
     "rowDecorators": [
         {"table": "test_uihost_records", "class": "Shipard\\Module\\Test\\UiExtensions\\FixtureRowDecorator"}
+    ],
+    "attachmentGroups": [
+        {"table": "test_uihost_records", "class": "Shipard\\Module\\Test\\UiExtensions\\FixtureAttachmentGroups"}
     ],
     "recordActions": [
         {"id": "ping", "table": "test_uihost_records", "class": "Shipard\\Module\\Test\\UiExtensions\\FixturePingAction"},
