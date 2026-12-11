@@ -5,21 +5,21 @@
   import DocumentExchangePreviewModal from '../exchange/DocumentExchangePreviewModal.svelte';
   import RejectReasonPrompt from '../dashboard/RejectReasonPrompt.svelte';
   import AttachmentGrid from './AttachmentGrid.svelte';
-  import AttachmentGroupTitle from './AttachmentGroupTitle.svelte';
-  import AttachmentPreview from '../ui/AttachmentPreview.svelte';
+  import AttachmentPreviewColumn from './AttachmentPreviewColumn.svelte';
   import FailureCard from './FailureCard.svelte';
   import Card from '../ui/Card.svelte';
   import { attachmentViewStore } from '../../stores/attachmentView.svelte.js';
   import DocumentDetail from './DocumentDetail.svelte';
   import DetailAttachments from './DetailAttachments.svelte';
   import { contentHasAttachments } from './detailContent.js';
-  import { previewGroups, previewModel, withoutAttachmentGrids } from './detailPreview.js';
+  import { previewGroups, previewModel, previewState, withoutAttachmentGrids } from './detailPreview.js';
   import { DETAIL_SPLIT_MIN } from '../../stores/layout.svelte.js';
   import { isWideDetail } from '../../utils/viewerSplit.js';
   import DetailHeader from '../ui/DetailHeader.svelte';
   import SandboxedHtml from '../ui/SandboxedHtml.svelte';
   import DocumentLockBanner from '../ui/DocumentLockBanner.svelte';
   import SectionHeading from '../ui/SectionHeading.svelte';
+  import ViewToggle from '../ui/ViewToggle.svelte';
   import SpanBadge from './SpanBadge.svelte';
   import TaskTimeline from '../tasks/TaskTimeline.svelte';
   import { resolveIcon } from '../../icons.js';
@@ -167,27 +167,12 @@
   // v pořadí zdrojová zpráva → vlastní přílohy; ostatní soubory jako
   // dlaždice pod náhledem. Bez náhledovatelné přílohy se detail nerozdělí.
   let preview = $derived(previewModel(previewGroups(detail)));
-  let canPreview = $derived(isWide && preview.items.length > 0);
 
   // Skrytý náhled (D167) = detail jako bez rozdělení; sekce příloh pak
-  // nabízí „Zobrazit náhled“ (U5).
-  let split = $derived(canPreview && !attachmentViewStore.previewHidden);
-  let offerPreview = $derived(canPreview && attachmentViewStore.previewHidden);
-
-  // Vybraná příloha náhledu — `null` = první. Výběr, který v seznamu není
-  // (jiný záznam), se zahazuje, ať se k němu návrat na původní záznam
-  // nevrátí; nadpis sloupce ukazuje skupinu vybrané přílohy.
-  let previewSelectedId = $state(null);
-
-  $effect(() => {
-    if (previewSelectedId !== null && !preview.items.some((item) => item.id === previewSelectedId)) {
-      previewSelectedId = null;
-    }
-  });
-
-  let previewSelected = $derived(
-    preview.items.find((item) => item.id === previewSelectedId) ?? preview.items[0] ?? null
-  );
+  // nabízí „Zobrazit náhled“ (U5). Pravidlo sdílí s formulářem (D165).
+  let previewMode = $derived(previewState(isWide, preview, attachmentViewStore.previewHidden));
+  let split = $derived(previewMode.split);
+  let offerPreview = $derived(previewMode.offer);
 
   // Obsah aktivního tabu. V rozděleném detailu jsou přílohy ve sloupci
   // náhledu — bloky `attachment-grid` prvního tabu (Došlá a Odeslaná
@@ -380,38 +365,19 @@
            něj cesta zpět ke skrytému náhledu vedle údajů (#202 U5). -->
       <span class="shpd-detail__att-aside">
         {#if offerPreview && isOverviewTab}
-          <button
-            type="button"
-            class="shpd-detail__att-toggle"
-            data-testid="detail-preview-show"
+          <ViewToggle
+            label={t('viewer.attachments.showPreview')}
+            testid="detail-preview-show"
             onclick={() => attachmentViewStore.togglePreview()}
-          >
-            {t('viewer.attachments.showPreview')}
-          </button>
+          />
         {/if}
-        <button
-          type="button"
-          class="shpd-detail__att-toggle"
-          onclick={() => attachmentViewStore.toggle()}
-        >
-          {attachmentViewStore.mode === 'full'
+        <ViewToggle
+          label={attachmentViewStore.mode === 'full'
             ? t('viewer.attachments.viewGrid')
             : t('viewer.attachments.viewFull')}
-        </button>
+          onclick={() => attachmentViewStore.toggle()}
+        />
       </span>
-    {/snippet}
-
-    {#snippet hidePreviewAside()}
-      <!-- „Skrýt náhled“ v hlavičce sloupce náhledu (D167) — vzhled
-           přepínače Miniatury / Velké náhledy, volba se pamatuje stejně. -->
-      <button
-        type="button"
-        class="shpd-detail__att-toggle"
-        data-testid="detail-preview-hide"
-        onclick={() => attachmentViewStore.togglePreview()}
-      >
-        {t('viewer.attachments.hidePreview')}
-      </button>
     {/snippet}
 
     {#snippet viewerBlock(content)}
@@ -655,24 +621,11 @@
       {#if split}
         <!-- Sloupec náhledu (#202 D163, D164): vlastní výška, s obsahem
              neroluje a zůstává na všech tabech. Kreslí se jen v rozděleném
-             detailu — schovaný přes CSS by soubor stejně stáhl. Nadpis =
-             skupina vybrané přílohy (kód zdrojové zprávy jako odkaz, nebo
-             „Přílohy“); ostatní soubory (ISDOC, eml…) jako dlaždice dole. -->
-        <aside class="shpd-detail__preview" data-testid="detail-preview">
-          <div class="shpd-detail__preview-head">
-            <SectionHeading level={3} aside={hidePreviewAside}>
-              <AttachmentGroupTitle group={previewSelected?.group ?? null} onAction={onAction} />
-            </SectionHeading>
-          </div>
-          <div class="shpd-detail__preview-file">
-            <AttachmentPreview attachments={preview.items} bind:selectedId={previewSelectedId} />
-          </div>
-          {#if preview.others.length > 0}
-            <div class="shpd-detail__preview-others" data-testid="detail-preview-others">
-              <AttachmentGrid attachments={preview.others} />
-            </div>
-          {/if}
-        </aside>
+             detailu — schovaný přes CSS by soubor stejně stáhl. Sdílená
+             komponenta s formulářem (U11): nadpis = skupina vybrané
+             přílohy (kód zdrojové zprávy jako odkaz, nebo „Přílohy“),
+             ostatní soubory (ISDOC, eml…) jako dlaždice dole. -->
+        <AttachmentPreviewColumn {preview} {onAction} />
       {/if}
     </div>
 
@@ -927,42 +880,7 @@
     min-height: 0;
   }
 
-  /* Sloupec náhledu: nadpis, náhled přes zbytek výšky, dlaždice ostatních
-     souborů dole s vlastním rolováním. */
-  .shpd-detail__preview {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-    border-left: 1px solid var(--shpd-color-border);
-  }
-
-  .shpd-detail__preview-head {
-    flex-shrink: 0;
-    padding: var(--shpd-space-sm) var(--shpd-space-md) var(--shpd-space-xs);
-    border-bottom: 1px solid var(--shpd-color-border);
-  }
-
-  .shpd-detail__preview-file {
-    flex: 1;
-    min-height: 0;
-  }
-
-  .shpd-detail__preview-others {
-    flex-shrink: 0;
-    max-height: 12rem;
-    overflow-y: auto;
-    padding: var(--shpd-space-sm) var(--shpd-space-md);
-    border-top: 1px solid var(--shpd-color-border);
-  }
-
-  /* Ostatní soubory jsou pod náhledem malé dlaždice: sloupce nerostou přes
-     nejmenší šířku karty, takže se celá řada vejde do výšky pruhu a roluje
-     až druhá. Horní mezeru mřížky nahrazuje odsazení pruhu. */
-  .shpd-detail__preview-others :global(.shpd-attgrid) {
-    grid-template-columns: repeat(auto-fill, minmax(7rem, 8.75rem));
-    margin-top: 0;
-  }
+  /* Sloupec náhledu je sdílená `AttachmentPreviewColumn` (i ve formuláři). */
 
   /* Tabs */
   .shpd-detail__tabs {
@@ -1114,23 +1032,6 @@
     display: inline-flex;
     flex-wrap: wrap;
     gap: var(--shpd-space-xs);
-  }
-
-  .shpd-detail__att-toggle {
-    border: 1px solid var(--shpd-color-border);
-    background: var(--shpd-color-bg);
-    color: var(--shpd-color-text-secondary);
-    border-radius: var(--shpd-radius-md);
-    padding: 0.125rem 0.625rem;
-    font: inherit;
-    font-size: var(--shpd-font-size-meta);
-    white-space: nowrap;
-    cursor: pointer;
-  }
-
-  .shpd-detail__att-toggle:hover {
-    color: var(--shpd-color-text);
-    border-color: var(--shpd-color-text-secondary);
   }
 
   /* Grid náhledů (karty s thumbnail/ikonou) je ve sdílené AttachmentGrid

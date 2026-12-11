@@ -1,14 +1,17 @@
 <script>
   // Nadpis skupiny příloh detailu — obsah nadpisu (do `SectionHeading`),
-  // sdílený sekcí příloh `DetailAttachments` a sloupcem náhledu širokého
-  // detailu (`ViewerDetail`, #202 D164):
+  // sdílený sekcí příloh `DetailAttachments` a sloupcem náhledu
+  // (`AttachmentPreviewColumn`, #202 D164):
   //  - `mail` — přílohy zdrojové zprávy došlé pošty: krátký kód zprávy jako
   //    odkaz (plný kód v tooltipu) a datum přijetí;
   //  - `record` (a cokoli jiného) — vlastní přílohy záznamu, „Přílohy“.
+  //
+  // `linkable: false` (sloupec náhledu ve formuláři, U11) kreslí kód zprávy
+  // jako text — odkaz by odešel z rozepsaného formuláře.
   import { t } from '../../i18n/index.js';
   import { navigationStore } from '../../stores/navigation.svelte.js';
 
-  let { group = null, onAction = null } = $props();
+  let { group = null, onAction = null, linkable = true } = $props();
 
   // Klik na kód zdrojové zprávy (tasks/mail-source-message-link.md D6, D10):
   // s hostitelem, který obsluhuje akce (Viewer.svelte), otevře read-only
@@ -32,7 +35,7 @@
 
 {#if group?.kind === 'mail'}
   <!-- Krátký kód zprávy, plný v tooltipu (D9). -->
-  {#if group.sourceViewerId}
+  {#if group.sourceViewerId && linkable}
     <button
       type="button"
       class="shpd-att-group-title__msglink"

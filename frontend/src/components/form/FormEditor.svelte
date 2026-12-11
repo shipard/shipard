@@ -3,6 +3,9 @@
   import { get, post, put } from '../../api/client.js';
   import FormTab from './FormTab.svelte';
   import AttachmentPanel from './AttachmentPanel.svelte';
+  import AttachmentPreviewColumn from '../viewer/AttachmentPreviewColumn.svelte';
+  import { previewModel, previewState, wantsFormPreview } from '../viewer/detailPreview.js';
+  import ViewToggle from '../ui/ViewToggle.svelte';
   import FormStateBar from './FormStateBar.svelte';
   import DocumentLockBanner from '../ui/DocumentLockBanner.svelte';
   import Notice from '../ui/Notice.svelte';
@@ -14,6 +17,9 @@
   import { uploadAttachment, notifyAttachmentChange } from '../../api/attachments.js';
   import { uploadPending } from '../../utils/pendingAttachments.js';
   import { noticeStore } from '../../stores/notice.svelte.js';
+  import { attachmentViewStore } from '../../stores/attachmentView.svelte.js';
+  import { DETAIL_SPLIT_MIN } from '../../stores/layout.svelte.js';
+  import { isWideDetail } from '../../utils/viewerSplit.js';
 
   let {
     table,
@@ -31,7 +37,8 @@
     onSaveAndContinue,
   } = $props();
 
-  // Kořenový element — fokus prvního pole po Přidat a pokračovat.
+  // Kořenový element — fokus prvního pole po Přidat a pokračovat a měření
+  // šířky pro panel náhledu přílohy.
   let rootEl = $state(null);
 
   let formDef = $state(null);
@@ -168,6 +175,87 @@
     }
     return true;
   }
+
+  // ── Náhled přílohy vedle polí (#202 D165, D166) ────────────────────────────
+  //
+  // Formulář měří SVOU šířku stejně jako detail záznamu (ViewerDetail,
+  // D162): od DETAIL_SPLIT_MIN se rozdělí — vlevo taby a pole, vpravo náhled
+  // přílohy, který je vidět na všech tabech a s poli neroluje; patička se
+  // stavy zůstává přes celou šířku. Práh je tentýž jako v detailu (U10):
+  // modal formuláře má aspoň 75rem, takže se rozdělí i na notebooku. První
+  // měření běží synchronně v efektu, šířka 0 (prvek bez rozměru) se
+  // ignoruje a práh se z rem přepočítává podle písma kořene. Rozdělení mění
+  // jen vnitřek kořene, jeho šířku ne — na hraně nic nekmitá.
+  let isWide = $state(false);
+
+  $effect(() => {
+    const el = rootEl;
+    if (el == null || typeof ResizeObserver === 'undefined') {
+      isWide = false;
+      return;
+    }
+    const measure = () => {
+      const width = el.getBoundingClientRect().width;
+      if (width <= 0) return;
+      const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      isWide = isWideDetail(width, DETAIL_SPLIT_MIN, rootFontSize);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  });
+
+  // Skupiny příloh záznamu ze serveru (U8) — tytéž jako v detailu, včetně
+  // příloh zdrojové zprávy u dokladu z pošty. Formulář se ptá, jen když je
+  // dost široký, definice náhled dovoluje a záznam existuje.
+  let attachmentGroups = $state([]);
+  // Pořadí dotazů: odpověď staršího dotazu (jiný záznam, mezitím obnova)
+  // se zahodí.
+  let previewRequest = 0;
+
+  async function loadAttachmentGroups(tbl, id) {
+    const request = ++previewRequest;
+    let groups = [];
+    try {
+      const res = await get(`/_ui/form/${tbl}/attachment-preview/${id}`);
+      if (res?.success) groups = res.data?.groups ?? [];
+    } catch {
+      // Chyba načtení = formulář bez panelu, bez hlášky.
+    }
+    if (request === previewRequest) attachmentGroups = groups;
+  }
+
+  // Klíč záznamu, pro který se má náhled načíst; `null` = nenačítat.
+  // Derivace nad primitivem: přepočet formuláře mění `formDef` celý, ale
+  // dotaz na přílohy se kvůli tomu neopakuje.
+  let previewKey = $derived(wantsFormPreview(formDef, currentId, isWide) ? `${table}:${currentId}` : null);
+
+  $effect(() => {
+    const key = previewKey;
+    untrack(() => {
+      // Jiný záznam (šipky v dialogu), nový záznam nebo zúžení: staré
+      // skupiny pryč hned — žádné PDF cizího záznamu, ani na okamžik.
+      previewRequest++;
+      attachmentGroups = [];
+      if (key !== null) loadAttachmentGroups(table, currentId);
+    });
+  });
+
+  // Tab Přílohy nahlásil změnu (nahrání, smazání, přejmenování): skupiny
+  // se obnoví potichu — dosavadní náhled zůstává, dokud nepřijdou nové.
+  function handleAttachmentsChanged() {
+    if (previewKey !== null) loadAttachmentGroups(table, currentId);
+  }
+
+  let preview = $derived(previewModel(attachmentGroups));
+  // Skrytý náhled (U12) = formulář jako bez rozdělení; volba je společná
+  // s detailem záznamu. „Zobrazit náhled“ je pak v liště tabu Přílohy,
+  // u formuláře bez něj (Odeslaná pošta) nad obsahem (U13).
+  let previewMode = $derived(previewState(isWide, preview, attachmentViewStore.previewHidden));
+  let split = $derived(previewMode.split);
+  let offerPreview = $derived(previewMode.offer);
+  let hasAttachmentsTab = $derived((formDef?.tabs ?? []).some((tab) => tab.type === 'attachments'));
 
   // ── Load ────────────────────────────────────────────────────────────────────
 
@@ -709,122 +797,154 @@
 
 <div class="shpd-form-editor" bind:this={rootEl}>
 
-  <!-- Tab bar -->
-  {#if formDef && formDef.tabs.length > 1}
-    <div class="shpd-form-editor__tab-bar">
-      {#each formDef.tabs as tab (tab.id)}
-        <button
-          class="shpd-form-editor__tab"
-          class:shpd-form-editor__tab--active={activeTabId === tab.id}
-          class:shpd-form-editor__tab--error={tabHasError(tab.id)}
-          onclick={() => activeTabId = tab.id}
-        >
-          {tab.label}
-          {#if tabHasError(tab.id)}
-            <span class="shpd-form-editor__tab-error-dot" aria-hidden="true"></span>
-          {/if}
-        </button>
-      {/each}
-    </div>
-  {/if}
+  <!-- Tělo formuláře (#202 D165): hlavní sloupec s taby a poli, v širokém
+       formuláři s přílohou vedle něj sloupec náhledu. Bez rozdělení je
+       hlavní sloupec jediný a rozložení je stejné jako dřív. -->
+  <div class="shpd-form-editor__body" class:shpd-form-editor__body--split={split}>
+    <div class="shpd-form-editor__main">
 
-  <!-- Živý pruh součtů (formDef.live_summary) — na rozdíl od header_info se
-       na serveru sestavuje z aktuálních dat při každém load i recalculate,
-       takže odráží neuložený stav. formDef se po recalculate nahrazuje celý,
-       pruh se překreslí sám; savedHeaderInfo se nedotýká. -->
-  {#if formDef?.live_summary?.length}
-    <div
-      class="shpd-form-editor__live-summary"
-      class:shpd-form-editor__live-summary--busy={recalculating}
-      data-testid="form-live-summary"
-    >
-      {#each formDef.live_summary as item (item.label)}
-        <span class="shpd-form-editor__live-summary-label">{item.label}</span>
-        <span class="shpd-form-editor__live-summary-value">{item.value}</span>
-      {/each}
-    </div>
-  {/if}
-
-  <!-- Banner zámku záznamu — doklad v uzamčeném období (DPH / fiskální
-       měsíc). Formulář je read-only, přechody server nenabízí. -->
-  <DocumentLockBanner lock={documentLock} />
-
-  <!-- Validační banner — form-level i field-level chyby z VALIDATION_ERROR.
-       Žije nad tab-content (mimo scrollovaný obsah) — je globální o formuláři,
-       ne o aktuálním tabu. Form-level chyby holé, field-level s labelem pole. -->
-  {#if formErrors.length > 0 || Object.keys(fieldErrors).length > 0}
-    <div class="shpd-form-editor__banner">
-      <Notice
-        tone="danger"
-        title={t('form.validation.bannerTitle')}
-        items={[
-          ...formErrors.map((err) => err.message),
-          ...fieldEntriesForBanner().map(({ label, message }) => ({ label, text: message })),
-        ]}
-      />
-    </div>
-  {/if}
-
-  <!-- Banner neblokujících doporučení — záznam je uložený, jen něco nesedí.
-       Žije vedle validačního banneru (taky nad tab-contentem), ale žlutě
-       a bez tabových teček: warningy nebrání uložení ani přechodu stavu. -->
-  {#if warnings.length > 0}
-    <div class="shpd-form-editor__banner">
-      <Notice
-        tone="warning"
-        title={t('form.warnings.bannerTitle')}
-        items={warningEntriesForBanner().map(({ label, message }) => ({ label, text: message }))}
-      />
-    </div>
-  {/if}
-
-  <!-- Content -->
-  <div class="shpd-form-editor__content">
-    {#if loadError}
-      <div class="shpd-form-editor__banner"><Notice tone="danger">{loadError}</Notice></div>
-    {/if}
-
-    {#if !formDef}
-      <div class="shpd-form-editor__loading">{t('common.loading')}</div>
-    {:else}
-      {#each formDef.tabs as tab (tab.id)}
-        <div
-          class="shpd-form-editor__tab-content"
-          class:shpd-form-editor__tab-content--grid={tab.type === 'subtable'}
-          hidden={tab.id !== activeTabId}
-        >
-          {#if tab.type === 'attachments'}
-            <AttachmentPanel
-              tableId={tab.table_id}
-              recordId={currentId}
-              bind:pending={pendingAttachments}
-              disabled={isDisabled}
-              changeEndpoint={tab.change_endpoint}
-              sendFlag={tab.send_flag ?? false}
-              sendFlagDisabled={readOnly || saving}
-            />
-          {:else}
-            <FormTab
-              {tab}
-              bind:formData
-              {fieldErrors}
-              {dataResolved}
-              disabled={isDisabled}
-              readOnly={isReadOnly}
-              {unlockedColumns}
-              onTrigger={handleTrigger}
-              onResolveChange={handleResolveChange}
-              parentId={currentId}
-              parentTable={table}
-              onSubtableChanged={handleSubtableChanged}
-            />
-          {/if}
+      <!-- Tab bar -->
+      {#if formDef && formDef.tabs.length > 1}
+        <div class="shpd-form-editor__tab-bar">
+          {#each formDef.tabs as tab (tab.id)}
+            <button
+              class="shpd-form-editor__tab"
+              class:shpd-form-editor__tab--active={activeTabId === tab.id}
+              class:shpd-form-editor__tab--error={tabHasError(tab.id)}
+              onclick={() => activeTabId = tab.id}
+            >
+              {tab.label}
+              {#if tabHasError(tab.id)}
+                <span class="shpd-form-editor__tab-error-dot" aria-hidden="true"></span>
+              {/if}
+            </button>
+          {/each}
         </div>
-      {/each}
+      {/if}
+
+      <!-- Živý pruh součtů (formDef.live_summary) — na rozdíl od header_info se
+           na serveru sestavuje z aktuálních dat při každém load i recalculate,
+           takže odráží neuložený stav. formDef se po recalculate nahrazuje celý,
+           pruh se překreslí sám; savedHeaderInfo se nedotýká. -->
+      {#if formDef?.live_summary?.length}
+        <div
+          class="shpd-form-editor__live-summary"
+          class:shpd-form-editor__live-summary--busy={recalculating}
+          data-testid="form-live-summary"
+        >
+          {#each formDef.live_summary as item (item.label)}
+            <span class="shpd-form-editor__live-summary-label">{item.label}</span>
+            <span class="shpd-form-editor__live-summary-value">{item.value}</span>
+          {/each}
+        </div>
+      {/if}
+
+      <!-- Banner zámku záznamu — doklad v uzamčeném období (DPH / fiskální
+           měsíc). Formulář je read-only, přechody server nenabízí. -->
+      <DocumentLockBanner lock={documentLock} />
+
+      <!-- Validační banner — form-level i field-level chyby z VALIDATION_ERROR.
+           Žije nad tab-content (mimo scrollovaný obsah) — je globální o formuláři,
+           ne o aktuálním tabu. Form-level chyby holé, field-level s labelem pole. -->
+      {#if formErrors.length > 0 || Object.keys(fieldErrors).length > 0}
+        <div class="shpd-form-editor__banner">
+          <Notice
+            tone="danger"
+            title={t('form.validation.bannerTitle')}
+            items={[
+              ...formErrors.map((err) => err.message),
+              ...fieldEntriesForBanner().map(({ label, message }) => ({ label, text: message })),
+            ]}
+          />
+        </div>
+      {/if}
+
+      <!-- Banner neblokujících doporučení — záznam je uložený, jen něco nesedí.
+           Žije vedle validačního banneru (taky nad tab-contentem), ale žlutě
+           a bez tabových teček: warningy nebrání uložení ani přechodu stavu. -->
+      {#if warnings.length > 0}
+        <div class="shpd-form-editor__banner">
+          <Notice
+            tone="warning"
+            title={t('form.warnings.bannerTitle')}
+            items={warningEntriesForBanner().map(({ label, message }) => ({ label, text: message }))}
+          />
+        </div>
+      {/if}
+
+      <!-- Skrytý náhled u formuláře bez tabu Přílohy (Odeslaná pošta): cesta
+           zpět k náhledu nad obsahem (#202 U13); formulář s tabem Přílohy ji
+           má v jeho liště (U12). -->
+      {#if offerPreview && !hasAttachmentsTab}
+        <div class="shpd-form-editor__preview-offer">
+          <ViewToggle
+            label={t('viewer.attachments.showPreview')}
+            testid="form-preview-show"
+            onclick={() => attachmentViewStore.togglePreview()}
+          />
+        </div>
+      {/if}
+
+      <!-- Content -->
+      <div class="shpd-form-editor__content">
+        {#if loadError}
+          <div class="shpd-form-editor__banner"><Notice tone="danger">{loadError}</Notice></div>
+        {/if}
+
+        {#if !formDef}
+          <div class="shpd-form-editor__loading">{t('common.loading')}</div>
+        {:else}
+          {#each formDef.tabs as tab (tab.id)}
+            <div
+              class="shpd-form-editor__tab-content"
+              class:shpd-form-editor__tab-content--grid={tab.type === 'subtable'}
+              hidden={tab.id !== activeTabId}
+            >
+              {#if tab.type === 'attachments'}
+                <AttachmentPanel
+                  tableId={tab.table_id}
+                  recordId={currentId}
+                  bind:pending={pendingAttachments}
+                  disabled={isDisabled}
+                  changeEndpoint={tab.change_endpoint}
+                  sendFlag={tab.send_flag ?? false}
+                  sendFlagDisabled={readOnly || saving}
+                  onChanged={handleAttachmentsChanged}
+                  onShowPreview={offerPreview ? () => attachmentViewStore.togglePreview() : null}
+                />
+              {:else}
+                <FormTab
+                  {tab}
+                  bind:formData
+                  {fieldErrors}
+                  {dataResolved}
+                  disabled={isDisabled}
+                  readOnly={isReadOnly}
+                  {unlockedColumns}
+                  onTrigger={handleTrigger}
+                  onResolveChange={handleResolveChange}
+                  parentId={currentId}
+                  parentTable={table}
+                  onSubtableChanged={handleSubtableChanged}
+                />
+              {/if}
+            </div>
+          {/each}
+        {/if}
+      </div>
+
+    </div>
+
+    {#if split}
+      <!-- Sloupec náhledu (#202 D165, U11): tatáž komponenta jako v detailu.
+           Kreslí se jen v rozděleném formuláři — schovaný přes CSS by soubor
+           stejně stáhl. Kód zdrojové zprávy je tu jen text: odkaz by odešel
+           z rozepsaného formuláře. -->
+      <AttachmentPreviewColumn {preview} linkable={false} testid="form-preview" />
     {/if}
   </div>
 
-  <!-- Bottom toolbar -->
+  <!-- Bottom toolbar — přes celou šířku, pod poli i náhledem. -->
   {#if formDef}
     <FormStateBar
       docStates={formDef.doc_states ?? null}
@@ -851,6 +971,44 @@
     min-height: 0;
     overflow: hidden;
     background: var(--shpd-color-bg);
+  }
+
+  /* Tělo nad patičkou (#202 D165). Řetěz výšky: kořen má `overflow:
+     hidden`, pod ním jen flex — tělo bere zbytek výšky a `min-height: 0`
+     pouští rolování až do obsahu tabu. Bez rozdělení je hlavní sloupec
+     jediný a rozložení je stejné jako dřív. */
+  .shpd-form-editor__body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Rozdělený formulář (D166, U10): pole aspoň 36rem, náhled aspoň 30rem
+     (stránka A4) — dohromady se vejdou pod práh 70rem; nad minimy se dělí
+     60 : 40, pole dostávají víc. */
+  .shpd-form-editor__body--split {
+    display: grid;
+    grid-template-columns: minmax(36rem, 3fr) minmax(30rem, 2fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  /* `min-width: 0` — sub-tabulky a široké sekce by sloupec jinak roztáhly
+     přes náhled. */
+  .shpd-form-editor__main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* „Zobrazit náhled“ nad obsahem formuláře bez tabu Přílohy (U13). */
+  .shpd-form-editor__preview-offer {
+    display: flex;
+    justify-content: flex-end;
+    flex-shrink: 0;
+    padding: var(--shpd-space-xs) var(--shpd-space-md) 0;
   }
 
   /* Tab bar */

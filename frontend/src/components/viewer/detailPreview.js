@@ -72,6 +72,40 @@ export function previewModel(groups) {
   return { items, others };
 }
 
+/**
+ * Rozložení podle šířky, obsahu náhledu a volby uživatele (D163, D167) —
+ * sdílí ho detail záznamu i editační formulář (D165, U12):
+ *  - `split` — náhled se kreslí vedle údajů;
+ *  - `offer` — náhled je skrytý, ale šel by ukázat: nabídnout „Zobrazit
+ *    náhled“.
+ * Úzký hostitel nebo nic k zobrazení = ani jedno, tedy rozložení jako bez
+ * náhledu.
+ *
+ * @param {boolean} isWide   hostitel je aspoň DETAIL_SPLIT_MIN široký
+ * @param {{items: Array}} model  výsledek `previewModel()`
+ * @param {boolean} hidden   uživatel náhled skryl
+ * @returns {{split: boolean, offer: boolean}}
+ */
+export function previewState(isWide, model, hidden) {
+  const can = isWide === true && (model?.items?.length ?? 0) > 0;
+  return { split: can && hidden !== true, offer: can && hidden === true };
+}
+
+/**
+ * Má si formulář načíst skupiny příloh pro panel náhledu (#202 U8, U10)?
+ * Jen když to definice formuláře dovoluje (`attachment_preview`), záznam
+ * už existuje a formulář je dost široký — úzký formulář se na přílohy
+ * neptá, panel by stejně nekreslil.
+ *
+ * @param {object|null} formDef  definice formuláře ze serveru
+ * @param {number|null} recordId id záznamu, `null` = nový
+ * @param {boolean} isWide
+ * @returns {boolean}
+ */
+export function wantsFormPreview(formDef, recordId, isWide) {
+  return formDef?.attachment_preview === true && recordId != null && isWide === true;
+}
+
 /** Má detail přílohu, kterou jde ukázat vedle údajů? */
 export function canSplit(detail) {
   return previewModel(previewGroups(detail)).items.length > 0;

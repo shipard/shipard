@@ -4,6 +4,8 @@ import {
   isPreviewable,
   previewGroups,
   previewModel,
+  previewState,
+  wantsFormPreview,
   canSplit,
   withoutAttachmentGrids,
 } from '../../src/components/viewer/detailPreview.js';
@@ -160,4 +162,42 @@ test('withoutAttachmentGrids: obsah bez mřížky příloh se vrací tentýž', 
   assert.equal(withoutAttachmentGrids({ type: 'attachments' }).type, 'attachments');
   assert.equal(withoutAttachmentGrids(null), null);
   assert.equal(withoutAttachmentGrids(undefined), undefined);
+});
+
+// --- Rozložení a formulář (#202 D165, U8, U10, U12) -------------------------
+
+test('previewState: rozdělí se jen široký hostitel s přílohou k zobrazení', () => {
+  const model = previewModel([{ kind: 'record', attachments: [pdf(1)] }]);
+  assert.deepEqual(previewState(true, model, false), { split: true, offer: false });
+  assert.deepEqual(previewState(false, model, false), { split: false, offer: false });
+  assert.deepEqual(previewState(true, previewModel([]), false), { split: false, offer: false });
+  // Jen soubory, které zobrazit nejdou — rozložení jako bez náhledu.
+  const onlyOthers = previewModel([{ kind: 'record', attachments: [xml(2)] }]);
+  assert.deepEqual(previewState(true, onlyOthers, false), { split: false, offer: false });
+});
+
+test('previewState: skrytý náhled se nabízí zpět, jen když by šel ukázat', () => {
+  const model = previewModel([{ kind: 'mail', attachments: [png(1)] }]);
+  assert.deepEqual(previewState(true, model, true), { split: false, offer: true });
+  assert.deepEqual(previewState(false, model, true), { split: false, offer: false });
+  assert.deepEqual(previewState(true, previewModel([]), true), { split: false, offer: false });
+});
+
+test('previewState: chybějící model ani šířka nejsou chyba', () => {
+  assert.deepEqual(previewState(true, null, false), { split: false, offer: false });
+  assert.deepEqual(previewState(undefined, { items: [pdf(1)] }, false), { split: false, offer: false });
+});
+
+test('wantsFormPreview: definice s náhledem, existující záznam a široký formulář', () => {
+  const def = { attachment_preview: true };
+  assert.equal(wantsFormPreview(def, 7, true), true);
+  assert.equal(wantsFormPreview(def, 7, false), false, 'úzký formulář se na přílohy neptá');
+  assert.equal(wantsFormPreview(def, null, true), false, 'nový záznam přílohy na serveru nemá');
+  assert.equal(wantsFormPreview(def, undefined, true), false);
+});
+
+test('wantsFormPreview: formulář bez klíče náhled nemá', () => {
+  assert.equal(wantsFormPreview({}, 7, true), false);
+  assert.equal(wantsFormPreview({ attachment_preview: false }, 7, true), false);
+  assert.equal(wantsFormPreview(null, 7, true), false, 'definice ještě není načtená');
 });

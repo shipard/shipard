@@ -27,6 +27,7 @@
   import AttachmentGrid from './AttachmentGrid.svelte';
   import AttachmentGroupTitle from './AttachmentGroupTitle.svelte';
   import SectionHeading from '../ui/SectionHeading.svelte';
+  import ViewToggle from '../ui/ViewToggle.svelte';
 
   let { groups = [], onAction = null, onShowPreview = null } = $props();
 
@@ -43,24 +44,18 @@
        skrytému náhledu vedle údajů (#202 U5). -->
   <span class="shpd-detail-att__aside">
     {#if onShowPreview}
-      <button
-        type="button"
-        class="shpd-detail-att__toggle"
-        data-testid="detail-preview-show"
+      <ViewToggle
+        label={t('viewer.attachments.showPreview')}
+        testid="detail-preview-show"
         onclick={() => onShowPreview()}
-      >
-        {t('viewer.attachments.showPreview')}
-      </button>
+      />
     {/if}
-    <button
-      type="button"
-      class="shpd-detail-att__toggle"
-      onclick={() => attachmentViewStore.toggle()}
-    >
-      {attachmentViewStore.mode === 'full'
+    <ViewToggle
+      label={attachmentViewStore.mode === 'full'
         ? t('viewer.attachments.viewGrid')
         : t('viewer.attachments.viewFull')}
-    </button>
+      onclick={() => attachmentViewStore.toggle()}
+    />
   </span>
 {/snippet}
 
@@ -94,22 +89,5 @@
     display: inline-flex;
     flex-wrap: wrap;
     gap: var(--shpd-space-xs);
-  }
-
-  .shpd-detail-att__toggle {
-    border: 1px solid var(--shpd-color-border);
-    background: var(--shpd-color-bg);
-    color: var(--shpd-color-text-secondary);
-    border-radius: var(--shpd-radius-md);
-    padding: 0.125rem 0.625rem;
-    font: inherit;
-    font-size: var(--shpd-font-size-meta);
-    white-space: nowrap;
-    cursor: pointer;
-  }
-
-  .shpd-detail-att__toggle:hover {
-    color: var(--shpd-color-text);
-    border-color: var(--shpd-color-text-secondary);
   }
 </style>
