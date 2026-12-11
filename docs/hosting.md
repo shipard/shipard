@@ -295,13 +295,14 @@ systemd timer à 2 min): validace před zápisem → atomický zápis (temp +
 rename) → existující mtime-watch reload. Hosting down ⇒ jede se na stale
 lookup, pošta se neztrácí.
 
-### 5.3a Report mail-routeru (#208 D9–D14) — hotovo (hosting)
+### 5.3a Report mail-routeru (#208 D9–D14) — hotovo
 
 Router hostingu hlásí svůj stav a denní počty příjmu. Hosting z nich
 hlídá provoz upozorněními a ukazuje je adminovi. Směr zůstává **push od
 klienta**, hosting router nikdy nevolá. Tasky:
 `tasks/hosting-mail-router-report.md` (hosting, hotovo 2026-12-11) a v repu
-`mail-router` `tasks/hosting-report.md` (klient).
+`mail-router` `tasks/hosting-report.md` (klient, hotovo 2026-12-11, verze
+routeru 0.3.0).
 
 Kód hostingu: `modules/hosting/core/src/MailRouter/` — `RouterReport`
 (validace a normalizace payloadu, nálezy s cestou), `RouterReportStore`
@@ -397,8 +398,9 @@ Význam a pravidla:
    nuly.
 4. Smaže řádky routeru starší než 90 dní (D10).
 
-Odpověď: `{"ok": true, "accepted": {"dataSources": N, "refusals": N},
-"unknownKeys": N}`.
+Odpověď je v běžné obálce API (`Response::success`, na rozdíl od lookupu):
+`{"success": true, "data": {"ok": true, "accepted": {"dataSources": N,
+"refusals": N}, "unknownKeys": N}}`. Klient čte `data`.
 
 **Upozornění hostingu** (D12, `alertChecks` modulu `hosting.core`,
 interval 5 min, jen živé routery; bez `navSection` — viewer routerů je
