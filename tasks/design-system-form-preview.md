@@ -1,6 +1,6 @@
 # Design system — editační formulář s náhledem přílohy vedle polí
 
-**Stav:** hotovo — 2026-12-11 (5 commitů, #202 D165, D166, U7–U13); proklikáno automaticky v Chromiu na volném zdroji dat (výsledek níže); ruční ověření ve Firefoxu zbývá a Odeslaná pošta je ověřená jen testy — na vývojových zdrojích dat se nic neodesílá
+**Stav:** částečně — kód, testy a dokumentace hotové 2026-12-11 (5 commitů, #202 D165, D166, U7–U13), ručně proklikáno ve Firefoxu 2026-12-11 (výsledek níže); zbývá doplnění U14 (oddělená volba Skrýt náhled pro formulář); Odeslaná pošta ověřená jen testy
 
 ## Kontext / Cíl
 
@@ -349,6 +349,63 @@ Neověřeno: **Firefox**, obraz PDF, telefon, faktura s ISDOC / dvěma PDF /
 vlastní přílohou vedle PDF z pošty (sdílený sloupec z části 1), první
 uložení nového dokladu s přiloženým PDF a **Odeslaná pošta** (U13) —
 demo sada žádnou odeslanou zprávu nemá; pokrývá ji `SentMessagesViewerTest`.
+
+## Ruční ověření (2026-12-11)
+
+Firefox, velký monitor a notebook, vývojový zdroj dat `free`; prošlo:
+
+- přijatá faktura z došlé pošty: PDF vpravo nad všemi taby, víc PDF dá
+  záložky, ISDOC jako dlaždice; nahrání, přejmenování a smazání přílohy
+  v tabu Přílohy se v náhledu projeví; detail téže faktury dál ukazuje
+  PDF z pošty (U7);
+- Skrýt / Zobrazit náhled funguje (zatím společné s detailem — viz
+  Doplnění);
+- nový doklad bez náhledu, po prvním uložení s přiloženým PDF se objeví;
+- Spisovna (náhled i na tabu Metadata), Došlá zpráva bez .eml, zpráva bez
+  přílohy jako dřív; Majetek, Úkoly, osoba a položka bez přílohy beze
+  změny;
+- notebook: formulář rozdělený, Hlavička faktury čitelná; tmavý vzhled
+  a telefon v pořádku.
+
+Poznámky k rozvržení formuláře na notebooku (malý náhled, natěsnaná pole,
+řádky dokladu) jsou mimo #202 — samostatná issue #209.
+
+## Doplnění po ručním ověření (2026-12-11)
+
+Drobnost z ověření podle `docs/ai-workflow.md` §2, řeší se v tomto tasku.
+
+- **U14** (nahrazuje část U12 „volba je společná s detailem“): **Skrýt /
+  Zobrazit náhled ve formuláři je samostatná volba**, oddělená od detailu
+  záznamu. Detail (panel vieweru, drawer, read-only modal) má dál jednu
+  společnou volbu (D167); formulář svou. Skrytí ve formuláři detail
+  neovlivní a naopak.
+
+Úprava:
+
+- `attachmentViewStore`: druhá volba pro formulář — getter
+  `formPreviewHidden` a `toggleFormPreview()`, vlastní klíč
+  v `localStorage` (vedle `shpd_att_preview_hidden`), výchozí náhled
+  zobrazený, stejné ošetření nedostupného `localStorage`. Detail beze
+  změny (`previewHidden`).
+- `AttachmentPreviewColumn`: „Skrýt náhled“ nevolá store přímo, ale
+  prop hostitele (`onHide`) — `ViewerDetail` předá
+  `attachmentViewStore.togglePreview`, `FormEditor`
+  `attachmentViewStore.toggleFormPreview`.
+- `FormEditor`: `previewState(…, attachmentViewStore.formPreviewHidden)`,
+  „Zobrazit náhled“ v liště tabu Přílohy i v řádku nad obsahem (U13)
+  přepíná `toggleFormPreview()`.
+- Unit test volby, pokud store testovatelný je; jinak test čisté funkce
+  nebo ověření ručně.
+- Dokumentace: `docs/design-system.md` §12 (formulář — vlastní volba,
+  U14), nápověda `help/faktury-prijate/dokonceni-dokladu.md`, pokud
+  popisuje společnou volbu.
+
+Ověření: skrýt náhled ve formuláři → zavřít → detail téže faktury má
+náhled; skrýt v detailu → formulář má náhled; obě volby přežijí obnovení
+stránky; „Zobrazit náhled“ v tabu Přílohy vrací jen náhled formuláře.
+
+Commit: `fix(frontend): samostatná volba náhledu přílohy ve formuláři (#202, U14)`
+— s `**Stav:** hotovo` a výsledkem ověření.
 
 ## Pasti
 
