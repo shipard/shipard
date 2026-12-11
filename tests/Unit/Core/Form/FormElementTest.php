@@ -366,7 +366,7 @@ class FormElementTest extends TestCase
 
     public function testComponentParamsSerialization(): void
     {
-        $el = new FormElement(type: 'component', componentName: 'attachmentsView', params: ['table_id' => 303]);
+        $el = new FormElement(type: 'component', componentName: 'printTextVariables', params: ['table_id' => 303]);
         $arr = $el->toArray();
 
         $this->assertSame(['table_id' => 303], $arr['params']);

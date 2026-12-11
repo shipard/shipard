@@ -374,8 +374,6 @@ export default {
   'attachments.action.rename': 'Rename',
   'attachments.preview.empty': 'No PDF preview available',
   'attachments.preview.unsupported': 'Unsupported attachment type',
-  'attachments.view.empty': 'No attachments',
-  'attachments.view.newRecord': 'Attachment previews will be available after saving the record.',
   'attachments.confirmDelete': 'Really delete attachment "{name}"?',
   'attachments.sendWith': 'Send with document',
   'attachments.sendWith.turnOn': 'Not sent with the document — click to include it',

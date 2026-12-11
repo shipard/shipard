@@ -14,14 +14,13 @@ use Shipard\Core\Mail\AddressList;
  * Formulář odeslané zprávy (#90 D41, D45). Obsah je pevný — všechna pole
  * jsou jen pro čtení, uživatel mění jen stav (Archivovat / Smazat /
  * Obnovit ve stavové liště). Vpravo stav transportu s historií pokusů
- * a akcí Odeslat znovu (komponenta `sentMessageTransport`) a náhledy příloh.
+ * a akcí Odeslat znovu (komponenta `sentMessageTransport`); náhled příloh
+ * kreslí formulář sám vedle polí (#202 D165, `attachmentPreview`).
  */
 class SentMessagesForm extends TableForm
 {
     public function buildFormDefinition(array $data, bool $isNew): FormDefinition
     {
-        $tableId = $this->tableDef?->tableId ?? SentMessageStore::TABLE_ID;
-
         $transport = $this->db !== null && !$isNew && !empty($data['id'])
             ? (new SentMessageTransportInfo($this->db, $this->config, $this->language))->describe($data)
             : null;
@@ -51,7 +50,6 @@ class SentMessagesForm extends TableForm
                     ->input('target_label', readOnly: true)
                 ->col()
                     ->component('sentMessageTransport', params: ['transport' => $transport])
-                    ->component('attachmentsView', params: ['table_id' => $tableId])
             ->build();
 
         return new FormDefinition(

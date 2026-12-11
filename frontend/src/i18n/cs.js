@@ -383,8 +383,6 @@ export default {
   'attachments.action.rename': 'Přejmenovat',
   'attachments.preview.empty': 'K dispozici není PDF náhled',
   'attachments.preview.unsupported': 'Nepodporovaný typ přílohy',
-  'attachments.view.empty': 'Žádné přílohy',
-  'attachments.view.newRecord': 'Náhledy příloh budou dostupné po uložení záznamu.',
   'attachments.confirmDelete': 'Opravdu smazat přílohu „{name}"?',
   'attachments.sendWith': 'Odeslat s dokladem',
   'attachments.sendWith.turnOn': 'Příloha se s dokladem neposílá — kliknutím ji k odeslání přidáš',

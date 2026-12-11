@@ -287,7 +287,7 @@ class SentMessagesViewerTest extends TestCase
         $this->assertSame([], $form->getReadOnlyEditableColumns(), 'formulář nepouští žádný sloupec');
 
         $components = array_values(array_filter($elements, static fn (FormElement $e): bool => $e->type === 'component'));
-        $this->assertSame(['sentMessageTransport', 'attachmentsView'], array_column($components, 'componentName'));
+        $this->assertSame(['sentMessageTransport'], array_column($components, 'componentName'));
         $this->assertTrue(
             $form->buildFormDefinition($this->record(), false)->toArray()['attachment_preview'],
             'formulář bez tabu Přílohy zapíná panel náhledu výslovně (#202 U9)',
