@@ -1,6 +1,6 @@
 # Design system — editační formulář s náhledem přílohy vedle polí
 
-**Stav:** hotovo — 2026-12-11 (6 commitů, #202 D165, D166, U7–U14), ručně proklikáno ve Firefoxu 2026-12-11 (výsledek níže); doplnění U14 (oddělená volba Skrýt náhled pro formulář) ověřené automatickým proklikem v Chromiu; Odeslaná pošta ověřená jen testy
+**Stav:** hotovo — 2026-12-11 (6 commitů, #202 D165, D166, U7–U14), ručně proklikáno ve Firefoxu 2026-12-11 včetně doplnění U14 (výsledek níže); Odeslaná pošta ověřená jen testy — na vývojových zdrojích dat se nic neodesílá
 
 ## Kontext / Cíl
 
@@ -435,6 +435,10 @@ faktura z došlé pošty, okno 2560 px, aby byl široký i detail), 18 kontrol:
 Ve Firefoxu U14 ručně ověřené není; řádek „Zobrazit náhled“ u Odeslané
 pošty (U13) přepíná tutéž volbu formuláře, v prohlížeči neověřeno (demo
 sada odeslanou zprávu nemá).
+
+**Ruční ověření U14 (2026-12-11, Firefox):** skrytý náhled ve formuláři
+nechá náhled v detailu téže faktury vidět a skrytý v detailu nechá náhled
+ve formuláři; obě volby přežijí obnovení stránky.
 
 ## Pasti
 
