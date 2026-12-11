@@ -1,12 +1,21 @@
 <script lang="ts">
+  import { type Snippet } from 'svelte';
   import Modal from '../ui/Modal.svelte';
   import Icon from '../ui/Icon.svelte';
   import Button from '../ui/Button.svelte';
   import ConfirmDialog from '../ui/ConfirmDialog.svelte';
   import FormEditor from './FormEditor.svelte';
   import FormStateBadge from './FormStateBadge.svelte';
+  import AttachmentPreviewColumn from '../viewer/AttachmentPreviewColumn.svelte';
   import { resolveIcon, iconChevronLeft, iconChevronRight } from '../../icons.js';
   import { t } from '../../i18n/index.js';
+  import { attachmentViewStore } from '../../stores/attachmentView.svelte.js';
+  import {
+    DETAIL_SPLIT_MIN,
+    FORM_PREVIEW_MAX_WIDTH,
+    FORM_PREVIEW_MAX_HEIGHT,
+  } from '../../stores/layout.svelte.js';
+  import { isWideDetail, fitsWideModal } from '../../utils/viewerSplit.js';
 
   type HeaderInfoItem = { label: string; value: string };
   type HeaderInfo = {
@@ -22,6 +31,15 @@
     count: number;
     onPrev: () => void;
     onNext: () => void;
+  };
+
+  /** Zdroj náhledu přílohy — záznam, jehož přílohy se ukazují vedle polí. */
+  type PreviewSource = { table: string; id: number };
+  /** Stav náhledu hlášený formulářem (FormEditor `onPreviewChange`). */
+  type PreviewInfo = {
+    eligible: boolean;
+    split: boolean;
+    preview: { items: unknown[]; others: unknown[] };
   };
 
   interface Props {
@@ -49,6 +67,11 @@
      *  formulář resetuje na další nový záznam a zavolá se tento callback
      *  (nikoli onSaved, které by dialog zavřelo). */
     onSaveAndContinue?: (record: Record<string, unknown>) => void;
+    /** Zděděný zdroj náhledu přílohy (#209 D175, U5): dialog řádku otevřený
+     *  ze sub-tabulky formuláře s náhledem ukazuje přílohy záznamu rodiče.
+     *  Předává jen FormSubTable — lookup otevírá jiný záznam a zdroj
+     *  nedostává. */
+    previewSource?: PreviewSource | null;
   }
 
   let {
@@ -62,6 +85,7 @@
     readOnly = false,
     navigation = null,
     onSaveAndContinue,
+    previewSource = null,
   }: Props = $props();
 
   // Aktuální titulek a doc_states z formuláře — aktualizuje se přes onFormLoaded
@@ -82,8 +106,57 @@
       currentDocStates = null;
       savedHeaderInfo = null;
       isDirty = false;
+      previewInfo = NO_PREVIEW;
     }
   });
+
+  // ── Velký modal a náhled přílohy přes celou výšku (#209 D171–D173) ─────────
+  //
+  // Velikost modalu a rozdělení jsou dvě otázky a žádná nezávisí na
+  // rozdělení samém (U3) — jinak by se rozložení na hraně samo rušilo:
+  //  - VELKÝ MODAL: formulář má zdroj náhledu (definice + existující
+  //    záznam, nebo zdroj zděděný od rodiče) a OKNO je dost široké na kartu
+  //    o šířce prahu s okrajem. Rozhoduje okno, protože šířka formuláře
+  //    závisí na velikosti modalu. Formulář záznamu zná zdroj až po načtení
+  //    definice — „Načítání…“ je v běžné velikosti a modal se zvětší jednou,
+  //    s obsahem; dialog řádku zná zdroj předem a je velký hned.
+  //  - ROZDĚLENÍ: měřená šířka KARTY modalu je aspoň práh. Neměří se
+  //    formulář — ten je po rozdělení jen levý sloupec a pod práh by spadl
+  //    vždy. Vnořený dialog (o hloubku užší) se proto těsně nad prahem
+  //    nerozdělí a zůstane bez náhledu; nic nepřeteče.
+  // Pod prahem (telefon, úzké okno) není velký modal ani náhled (D177).
+
+  const NO_PREVIEW: PreviewInfo = { eligible: false, split: false, preview: { items: [], others: [] } };
+  let previewInfo = $state<PreviewInfo>(NO_PREVIEW);
+
+  let innerWidth = $state(0);
+  let cardWidth = $state<number | undefined>(undefined);
+
+  // Okraj kolem velkého modalu: `--shpd-space-lg` z každé strany — tolik
+  // nechává i `max-width` karty v Modal. V rem pro výpočet prahu okna.
+  const BIG_EDGE = 'var(--shpd-space-lg) * 2';
+  const BIG_EDGE_REM = '3rem';
+  const BIG_WIDTH = `min(100vw - ${BIG_EDGE}, ${FORM_PREVIEW_MAX_WIDTH})`;
+  const BIG_HEIGHT = `min(100dvh - ${BIG_EDGE}, ${FORM_PREVIEW_MAX_HEIGHT})`;
+  const BIG_MAX_HEIGHT = `100dvh - ${BIG_EDGE}`;
+  // Sloupce 1 : 1 nad minimy polí a stránky A4 (D173); minima se vejdou
+  // pod práh rozdělení.
+  const SIDE_COLUMNS = 'minmax(36rem, 1fr) minmax(30rem, 1fr)';
+
+  // Písmo kořene se čte při každém přepočtu — prahy jsou v rem.
+  function rootFontSize(): number {
+    return parseFloat(getComputedStyle(document.documentElement).fontSize);
+  }
+
+  const eligible = $derived(previewSource != null || previewInfo.eligible);
+  const big = $derived(
+    eligible && fitsWideModal(innerWidth, DETAIL_SPLIT_MIN, BIG_EDGE_REM, rootFontSize()),
+  );
+  const wide = $derived(isWideDetail(cardWidth ?? NaN, DETAIL_SPLIT_MIN, rootFontSize()));
+
+  function handlePreviewChange(info: PreviewInfo) {
+    previewInfo = info;
+  }
 
   // Akce čekající na potvrzení „Neuložené změny" (zavření nebo Předchozí/
   // Další). Non-null = ConfirmDialog otevřený; Zahodit ji spustí, Zůstat zruší.
@@ -279,13 +352,32 @@
   {/if}
 {/snippet}
 
+<!-- Sloupec náhledu přes celou výšku modalu (#209 D172): tatáž komponenta
+     jako v detailu, křížek modalu v její liště. Kód zdrojové zprávy je tu
+     jen text — odkaz by odešel z rozepsaného formuláře. -->
+{#snippet previewSide(closeButton: Snippet)}
+  <AttachmentPreviewColumn
+    preview={previewInfo.preview}
+    linkable={false}
+    testid="form-preview"
+    onHide={() => attachmentViewStore.toggleFormPreview()}
+    headEnd={closeButton}
+  />
+{/snippet}
+
+<svelte:window bind:innerWidth />
+
 {#if open}
   <Modal
     title={headerTitle}
     open={true}
     onClose={handleClose}
-    width="clamp(75rem, 80vw, 106.25rem)"
-    height="clamp(45rem, 88vh, 68.75rem)"
+    width={big ? BIG_WIDTH : 'clamp(75rem, 80vw, 106.25rem)'}
+    height={big ? BIG_HEIGHT : 'clamp(45rem, 88vh, 68.75rem)'}
+    maxHeight={big ? BIG_MAX_HEIGHT : undefined}
+    side={previewInfo.split ? previewSide : undefined}
+    sideColumns={SIDE_COLUMNS}
+    bind:cardWidth
     subtitle={hasHeaderInfo ? subtitleSnippet : undefined}
     iconSlot={hasIcon ? iconSnippet : undefined}
     summary={hasSummary ? summarySnippet : undefined}
@@ -308,6 +400,9 @@
       {defaultData}
       {readOnly}
       {onSaveAndContinue}
+      {wide}
+      {previewSource}
+      onPreviewChange={handlePreviewChange}
     />
   </Modal>
 

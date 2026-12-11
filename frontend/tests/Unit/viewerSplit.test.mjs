@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { remToPx, isNarrowViewer, isWideDetail } from '../../src/utils/viewerSplit.js';
+import { remToPx, isNarrowViewer, isWideDetail, fitsWideModal } from '../../src/utils/viewerSplit.js';
 
 test('remToPx: rem podle písma kořene', () => {
   assert.equal(remToPx('55rem', 16), 880);
@@ -69,4 +69,27 @@ test('isWideDetail: nespočitatelný vstup → ne široký', () => {
   assert.equal(isWideDetail(2000, '1120px', 16), false);
   assert.equal(isWideDetail(2000, '70rem', 0), false);
   assert.equal(isWideDetail(NaN, '70rem', 16), false);
+});
+
+test('fitsWideModal: okno aspoň o okraj širší než nejmenší karta', () => {
+  // písmo 16 px: karta 1120 px + okraj 48 px = 1168 px
+  assert.equal(fitsWideModal(1440, '70rem', '3rem', 16), true);
+  assert.equal(fitsWideModal(1168, '70rem', '3rem', 16), true, 'přesně na hraně se vejde');
+  assert.equal(fitsWideModal(1167.5, '70rem', '3rem', 16), false);
+  assert.equal(fitsWideModal(1100, '70rem', '3rem', 16), false);
+  assert.equal(fitsWideModal(375, '70rem', '3rem', 16), false, 'telefon');
+});
+
+test('fitsWideModal: větší písmo posouvá práh i okraj', () => {
+  // písmo 20 px: 1400 + 60 = 1460 px
+  assert.equal(fitsWideModal(1440, '70rem', '3rem', 20), false);
+  assert.equal(fitsWideModal(1460, '70rem', '3rem', 20), true);
+});
+
+test('fitsWideModal: nespočitatelný vstup → nevejde se', () => {
+  assert.equal(fitsWideModal(2000, '1120px', '3rem', 16), false);
+  assert.equal(fitsWideModal(2000, '70rem', '48px', 16), false);
+  assert.equal(fitsWideModal(2000, '70rem', '3rem', 0), false);
+  assert.equal(fitsWideModal(NaN, '70rem', '3rem', 16), false);
+  assert.equal(fitsWideModal(undefined, '70rem', '3rem', 16), false);
 });

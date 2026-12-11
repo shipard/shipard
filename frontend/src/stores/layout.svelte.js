@@ -30,6 +30,14 @@ export const VIEWER_SPLIT_MIN = '55rem';
 // CSS dotaz neumí. Hodnotu hlídá check-css-units.py.
 export const DETAIL_SPLIT_MIN = '70rem';
 
+// Stropy velkého modalu formuláře s náhledem přílohy (#209 D171, U2):
+// modal je `min(100vw − 3rem, 120rem)` × `min(100dvh − 3rem, 80rem)` —
+// skoro přes celé okno, na velkém monitoru nejvýš tolik. Okraj kolem
+// (`--shpd-space-lg` z každé strany) odpovídá `max-width` karty modalu.
+// Velikost skládá FormDialog.svelte; hodnoty hlídá check-css-units.py.
+export const FORM_PREVIEW_MAX_WIDTH = '120rem';
+export const FORM_PREVIEW_MAX_HEIGHT = '80rem';
+
 let isMobile   = $state(false);
 let drawerOpen = $state(false);
 
