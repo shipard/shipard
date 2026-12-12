@@ -283,6 +283,18 @@ envelope): `hosts` = domény z řádku routeru, `data_sources` = aktivní DS
 (dešifrovaný do `api_token`; ds_id i web-id slug → `api_url` z `url_app`).
 ETag = sha256 kanonizovaného obsahu, `If-None-Match` shoda → 304 bez body.
 
+**Druh cíle doručení (#208 D26).** Záznam v `data_sources` smí nést
+`target`: `"shpd"` (Nový Shipard, `POST <api_url>/api/v1/_mail/incoming`,
+`docs/mail/api-contract.md`) nebo `"legacy"` (starý Shipard, surové `.eml`
+na `POST <api_url>/papi/mailRouter`, kontrakt v repu `shipard-old`
+`modules/wkf/core/docs/mail-router.md`). Chybějící pole = `"shpd"`, takže
+dosavadní lookupy platí beze změny. `api_url` je u `legacy` adresa zdroje
+dat starého systému a `api_token` jeho poštovní klíč. Jiná hodnota `target`
+je chyba celého lookupu (router ho nenačte a jede na posledním platném).
+Záznamy `legacy` posílá hosting až z evidence starých zdrojů dat (#191 D5,
+D11, D16) a až routerům, které `target` znají (#208 D28, D29) — do té doby
+se `legacy` zkouší ručním `lookup.json`.
+
 Token mintuje agent v kroku f. provisioningu (`mail-router-setup --json`,
 jen s aktivním `core.mail`; retry po pádu rotuje s `--force`) a hlásí ho
 v confirm body (`mail_token`) — hosting ho ukládá šifrovaně
