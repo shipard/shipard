@@ -181,7 +181,7 @@ výhradně přes `/_hosting/portal/*`.
 | Tabulka | Obsah |
 |---|---|
 | `hosting_core_servers` | DS servery: název, FQDN, stav, příznaky „smí zakládat DS", hash API klíče serveru, last_seen, verze (shpd, OS) z rekonciliace |
-| `hosting_core_data_sources` | Evidence DS: ds_id (`xxxx-xxxx-…`), název, web-id slug, server (FK), doména/URL aplikace, install modul, lifecycle stav (požadavek → zakládá se → aktivní → …), mail token (`encrypted_text`, D4), časy |
+| `hosting_core_data_sources` | Evidence DS: ds_id (`xxxx-xxxx-…`), název, web-id slug, server (FK), doména/URL aplikace, install modul, lifecycle stav (požadavek → zakládá se → aktivní → …), mail token (`encrypted_text`, D4), časy. Systém zdroje dat (`system`) — řádky jiného systému s `source_id`, aliasy, správcem a stavem poštovního klíče (§5.3c, #191 D19–D27) |
 | `hosting_core_ds_users` | Vazba uživatel (FK `core_system_users` hostingu) ↔ DS + role (admin/člen). Zdroj pro portálový seznam „moje DS" |
 | `hosting_core_mail_routers` | Mail-routery: název, obsluhované domény, hash API klíče, last_seen; snímek posledního reportu `last_report` + `last_report_at` (§5.3a) |
 | `hosting_core_mail_router_days` | Denní počty příjmu router × DS × den (UTC): přijato, doručeno, dead letter. Bez docStates, 90 dní, bez osobních údajů (§5.3a) |
@@ -291,9 +291,8 @@ na `POST <api_url>/papi/mailRouter`, kontrakt v repu `shipard-old`
 dosavadní lookupy platí beze změny. `api_url` je u `legacy` adresa zdroje
 dat starého systému a `api_token` jeho poštovní klíč. Jiná hodnota `target`
 je chyba celého lookupu (router ho nenačte a jede na posledním platném).
-Záznamy `legacy` posílá hosting až z evidence starých zdrojů dat (#191 D5,
-D11, D16) a až routerům, které `target` znají (#208 D28, D29) — do té doby
-se `legacy` zkouší ručním `lookup.json`.
+Záznamy `legacy` skládá hosting z evidence zdrojů dat jiného systému
+(§5.3c, #191 D19–D27) a posílá je všem routerům (#191 D24).
 
 Token mintuje agent v kroku f. provisioningu (`mail-router-setup --json`,
 jen s aktivním `core.mail`; retry po pádu rotuje s `--force`) a hlásí ho
@@ -455,6 +454,151 @@ volání modelu AI gateway (§5.5). Osiřelá tabulka a sloupec v databázích
 hostingů zůstávají, `ds-upgrade` je nemaže — servisní výmaz je položka
 roadmapy M5. Potvrzení provisioningu od staršího agenta s polem
 `analyzer_token` hosting přijme a pole ignoruje.
+
+### 5.3c Zdroje dat jiného systému (#191 D19–D27) — návrh
+
+Hosting eviduje i zdroje dat, které běží v jiném systému (dnes starý
+Shipard). Jsou v téže tabulce `hosting_core_data_sources`, takže sdílejí
+jmenný prostor `web_id`, vazby uživatelů a portál. Hosting je nezakládá,
+nespravuje ani se jich neptá: zná je jen z importu (D22) a jejich poštu
+router doručuje do jiného systému (§5.3, `target: "legacy"`). Task:
+`tasks/hosting-foreign-data-sources.md`. Druhá strana v repu
+`shipard-old` (`modules/wkf/core/tasks/02-mail-router-key-hashes.md`).
+
+#### Systém a sloupce (D19, D20, D21, D27)
+
+- `system` — klíč cfgItem `hosting.core.systems`, výchozí `shpd`.
+  Položka nese `name` a `mailTarget` (`shpd` | `legacy` | chybí). Klíče
+  cizích systémů jsou totožné s id konektorů převodníku (#191 D16).
+
+  ```jsonc
+  "shpd":       {"name": "Shipard", "mailTarget": "shpd"},
+  "oldShipard": {"name": "Old Shipard", "name:cs": "Starý Shipard", "mailTarget": "legacy"}
+  ```
+
+- `source_id` — ID zdroje dat v jiném systému, `[A-Za-z0-9-]{1,40}` (tvar
+  ID v kódu zdroje převodu, `docs/raw-layer.md` kap. 2). Unikátní dvojice
+  (`system`, `source_id`). U řádku `shpd` prázdné.
+- `ds_id` — povinné jen u `shpd`. Řádek jiného systému ho nemá, není
+  klientem OIDC, nemá `server`, `owner` ani `install_module`, má vždy
+  `lifecycle = active` a neúčastní se rekonciliace ani provisioningu.
+- `mail_aliases` — další adresní klíče, malá písmena, číslice a pomlčka,
+  nejvýš 40 znaků, oddělené čárkou. U starého Shipardu `dsId2` a údaje,
+  které nesplní pravidla `web_id`.
+- `source_server` — jméno zdrojového serveru, jak ho zná ssh config Nového
+  Shipardu (`remote` přenosu `sshGateway`). Jen evidence, párování z něj
+  sestaví až #191 D8.
+- `admin_email`, `admin_name` — technický správce v jiném systému (D26).
+- `mail_key_deployed_at` — čas potvrzení, že jiný systém zná hash
+  aktuálního poštovního klíče (`mail_token`). Nový klíč ho vynuluje.
+
+**Živý stav.** Řádek `shpd` je živý v dnešních stavech (10, 40, 80).
+Řádek jiného systému jen ve stavu V pořádku (40): Koncept je výsledek
+importu, který se teprve čistí, a není na portálu ani v lookupu.
+
+**Adresní klíče** (D21). Řádek `shpd`: `ds_id`, `web_id`. Řádek jiného
+systému: `source_id`, `web_id`, `mail_aliases`. Klíče se porovnávají
+malými písmeny a žádný klíč nesmí patřit dvěma řádkům mimo koš (stav 90)
+— hlídá to validace dokumentu, import i generátor `ds_id`. Nový `web_id`
+nesmí být jen z číslic. Rezervovaná jsou navíc jména `hq` a `old`
+a předpony `new-` a `old-` (#191 D9, D14). Klíče skládá a kolize hlídá
+jediná třída. Používá ji lookup (§5.3) i překlad klíčů reportu (§5.3a).
+
+#### Import (D22)
+
+`shpd-ds hosting-ds-import <soubor> [--dry-run] [--json]` na hosting DS.
+
+```jsonc
+{
+    "format": "shpd.hosting.dataSourcesImport.v1",
+    "system": "oldShipard",                  // klíč hosting.core.systems, ne "shpd"
+    "exportedAt": "2026-12-12T20:00:00Z",
+    "dataSources": [
+        {
+            "sourceId": "12345678901234",
+            "name": "Example s.r.o.",
+            "webId": "example",               // nepovinné, null = bez web id
+            "aliases": ["example-old"],       // nepovinné
+            "url": "https://example.shipard.app",
+            "server": "srv3",                 // nepovinné → source_server
+            "admin": {"email": "admin@example.com", "name": "Jana Example"}  // nepovinné
+        }
+    ]
+}
+```
+
+- Celý soubor se ověří dřív, než se cokoli zapíše. Jakákoli chyba (tvar,
+  neznámý systém, duplicitní `sourceId`, kolize klíčů v souboru nebo
+  s evidencí, neplatná adresa nebo e-mail) = nic se nezapíše a výpis
+  nese cestu (`dataSources.12.url`). Zápis v jedné transakci.
+- `webId`, který nesplní pravidla `web_id`, se uloží mezi aliasy
+  a výpis to ohlásí varováním. Aliasy se normalizují na malá písmena
+  a odstraní se duplicity.
+- Páruje se podle (`system`, `sourceId`). Nový řádek vznikne v Konceptu.
+  Existující se aktualizuje (název, adresa, server, `web_id`, aliasy,
+  správce) a stav si nechá. Řádek v koši se přeskočí a vypíše.
+- Řádky systému, které v souboru nejsou, se jen vypíší.
+- Soubor nenese tajemství. Nese jména a e-maily správců, proto patří jen
+  do hostingu, který smí reálná data (ne do zdroje dat `free`).
+
+#### Poštovní klíče (D23, D25)
+
+`shpd-ds hosting-mail-keys <akce>` na hosting DS, jen pro systémy
+s `mailTarget: legacy`:
+
+- `generate [--system=<id>]` — řádkům ve stavu V pořádku bez klíče vyrobí
+  klíč `shpd_mr_` + 64 hex znaků (`random_bytes(32)`) a uloží ho šifrovaně
+  do `mail_token`. Klíč nikam nevypisuje.
+- `export --output=<soubor> [--all]` — soubor hashů klíčů, které ještě
+  nejsou nasazené (s `--all` všech). Jeden soubor pro všechny servery
+  jiného systému. Práva `0600`.
+- `confirm <potvrzení>…` — nahraje potvrzení ze serverů a nastaví
+  `mail_key_deployed_at` řádkům, u kterých hash sedí s aktuálním klíčem.
+  Nesouhlasný hash nebo neznámé `sourceId` vypíše.
+- `status [--json]` — počty po stavech a seznam řádků, jejichž poštu by
+  router po přidání domény odmítl: Koncept, bez klíče, klíč nenasazený
+  (D25). Exit 1, když takový řádek existuje.
+
+Hash: `sha256:` + hex SHA-256 celého klíče (shodně se starým Shipardem,
+`config/mailRouter.json`).
+
+```jsonc
+// hosting → servery jiného systému
+{
+    "format": "shpd.hosting.mailKeyHashes.v1",
+    "system": "oldShipard",
+    "createdAt": "2026-12-12T20:00:00Z",
+    "keys": [{"sourceId": "12345678901234", "keyHash": "sha256:<hex>"}]
+}
+
+// server jiného systému → hosting
+{
+    "format": "shpd.hosting.mailKeyReceipt.v1",
+    "system": "oldShipard",
+    "server": "srv3",
+    "createdAt": "2026-12-12T20:10:00Z",
+    "deployed": [{"sourceId": "12345678901234", "keyHash": "sha256:<hex>", "result": "written"}],  // written | unchanged
+    "notHere": 158                           // položky, jejichž zdroj dat na serveru není
+}
+```
+
+#### Lookup a report (D24)
+
+Řádek s `mailTarget: legacy` jde do lookupu, když je ve stavu V pořádku,
+`lifecycle = active` a má nasazený klíč. Každý jeho adresní klíč dostane
+záznam `{api_url: url_app, api_token: <klíč>, target: "legacy"}`.
+Záznamy `shpd` zůstávají beze změny (bez pole `target`). Report routeru
+překládá klíče týmiž adresními klíči.
+
+#### Portál a správce (D26)
+
+Řádek jiného systému ve stavu V pořádku s vazbou uživatele je na portálu
+karta se štítkem systému (`name` z číselníku), která otevře `url_app`
+v novém tabu, bez SSO a bez statistik. Akce záznamu **Pozvat správce**
+pošle na `admin_email` pozvánku na hosting (existující účet pozvánku
+nedostane) a přidá vazbu s rolí `admin` na všechny řádky jiného systému
+ve stavu V pořádku se stejným e-mailem. Vazby k řádkům jiného systému jsou
+výjimkou z #44 D5 — agent pro ně není.
 
 ### 5.4 OIDC OP (D2, D12)
 
