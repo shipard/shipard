@@ -7,7 +7,7 @@ namespace Shipard\Core\Module;
 /**
  * Pravidla pro rozšíření UI deklarovaná v `module.jsonc`
  * (`detailExtensions`, `formTabs`, `rowDecorators`, #172 D16–D19,
- * a `recordActions`, #172 D12) jako čistá
+ * `recordActions`, #172 D12, a `attachmentGroups`, #202 U7) jako čistá
  * funkce nad definicemi — test je pouští nad skutečným stromem `modules/`
  * i nad syntetickými moduly. Tvar deklarace hlídá už
  * `ModuleDefinition::fromArray`; tady je to, co potřebuje načíst třídy nebo

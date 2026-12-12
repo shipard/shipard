@@ -438,11 +438,13 @@ class IncomingMessagesViewer extends TableViewer
             $blocks[] = $bodyContent;
         }
         if ($attachments !== []) {
+            // Nadpis nese blok sám (`title`, #202 U3) — v širokém detailu
+            // s náhledem přílohy vedle údajů blok zmizí celý i s nadpisem.
             $blocks[] = [
-                'type' => 'heading',
-                'text' => $this->detailTabLabel('core.mail.viewerDetailLabels', 'attachments', 'Attachments'),
+                'type'        => 'attachment-grid',
+                'title'       => $this->detailTabLabel('core.mail.viewerDetailLabels', 'attachments', 'Attachments'),
+                'attachments' => $attachments,
             ];
-            $blocks[] = ['type' => 'attachment-grid', 'attachments' => $attachments];
         }
         // Selhané předzpracování nejdřív lidsky (karta, tasks/mail-preprocess-
         // error-messages.md D3a), technický blok „Předzpracování" zůstává pod ní.

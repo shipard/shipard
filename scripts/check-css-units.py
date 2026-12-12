@@ -50,9 +50,12 @@ shellu — `48rem` v aplikaci, `68.75rem` ve vývojářském dashboardu
 hodnotě shellu, bez další jednotky za dosazením. Tamtéž `VIEWER_SPLIT_MIN`
 (#133 D58) — nejmenší šířka vieweru se seznamem, při které je detail ještě
 vedle seznamu; měří ji JavaScript nad šířkou vieweru, není to media query,
-ale hodnota je stejně rozhodnutí: musí být řetězec `55rem`. Povolené
-hodnoty jsou konstanty nahoře v tomto skriptu; jiná hodnota znamená nové
-rozhodnutí v #133 — značka `px-ok` tu neplatí.
+ale hodnota je stejně rozhodnutí: musí být řetězec `55rem`. Stejně
+`DETAIL_SPLIT_MIN` (#202 D162) — nejmenší šířka detailu záznamu, při které
+se vedle údajů kreslí náhled přílohy; měří ji JavaScript nad šířkou detailu
+a musí být řetězec `70rem`. Povolené hodnoty jsou konstanty nahoře v tomto
+skriptu; jiná hodnota znamená nové rozhodnutí v #133 (u širokého detailu
+v #202) — značka `px-ok` tu neplatí.
 
 Použití:
     python3 scripts/check-css-units.py
@@ -85,6 +88,10 @@ CONTAINER_THRESHOLDS = ("30rem", "36rem")  # D43: úzký obsah, složené řádk
 # D58: úzký viewer se seznamem — pod touto šířkou vieweru (25rem seznam +
 # 30rem nejužší detail) jde detail do draweru; totéž VIEWER_SPLIT_MIN v JS.
 VIEWER_SPLIT_MIN = "55rem"
+# #202 D162: široký detail s náhledem přílohy — od této šířky detailu (údaje
+# aspoň 36rem, náhled A4 zhruba 30rem) se detail rozdělí; totéž
+# DETAIL_SPLIT_MIN v JS.
+DETAIL_SPLIT_MIN = "70rem"
 DEV_DIR = "dev"
 LAYOUT_STORE = FRONTEND_SRC / "stores" / "layout.svelte.js"
 VARIABLES_CSS = FRONTEND_SRC / "styles" / "variables.css"
@@ -126,10 +133,12 @@ WIDTH_FEATURE_RE = re.compile(
 LENGTH_RE = re.compile(
     r"(?<![\w.-])(?P<number>\d*\.?\d+)(?P<unit>px|rem|em|vw|vh|ch)(?![\w-])", re.IGNORECASE
 )
-# JS konstanty layout storu: (název, očekávaná hodnota, rozhodnutí v #133).
+# JS konstanty layout storu: (název, očekávaná hodnota, rozhodnutí — bez
+# čísla issue v #133).
 LAYOUT_STORE_CONSTANTS = (
     ("MOBILE_BREAKPOINT", SHELL_BREAKPOINT, "D42"),
     ("VIEWER_SPLIT_MIN", VIEWER_SPLIT_MIN, "D58"),
+    ("DETAIL_SPLIT_MIN", DETAIL_SPLIT_MIN, "#202 D162"),
 )
 
 
@@ -347,8 +356,9 @@ def check_breakpoints(path: Path, text: str) -> list[tuple[int, str]]:
 
 
 def check_layout_store(text: str | None = None) -> list[str]:
-    """Hlášky k JS konstantám layout storu: breakpoint shellu (D42) a práh
-    úzkého vieweru (D58) musí být řetězce rovné konstantám nahoře."""
+    """Hlášky k JS konstantám layout storu: breakpoint shellu (D42), práh
+    úzkého vieweru (D58) a práh širokého detailu (#202 D162) musí být
+    řetězce rovné konstantám nahoře."""
     rel = LAYOUT_STORE.relative_to(REPO_ROOT)
     if text is None:
         if not LAYOUT_STORE.is_file():
@@ -399,16 +409,18 @@ def main() -> int:
             file=sys.stderr,
         )
     if breakpoint_problems:
-        print("Breakpointy mimo rozhodnutí #133 (D42, D43, D47, D58):\n", file=sys.stderr)
+        print("Breakpointy mimo rozhodnutí #133 (D42, D43, D47, D58) a #202 (D162):\n", file=sys.stderr)
         print("\n".join(breakpoint_problems), file=sys.stderr)
         print(
             f"\n@media s rysem šířky jen pro shell: {SHELL_BREAKPOINT} v aplikaci,"
             f" {DEV_SHELL_BREAKPOINT} ve frontend/src/{DEV_DIR}/; @container jen prahy"
             f" {' / '.join(CONTAINER_THRESHOLDS)}; MOBILE_BREAKPOINT v"
             f" {LAYOUT_STORE.relative_to(FRONTEND_SRC)} musí být řetězec '{SHELL_BREAKPOINT}',"
-            f" VIEWER_SPLIT_MIN tamtéž '{VIEWER_SPLIT_MIN}' (práh úzkého vieweru, D58)."
-            " Jiná hodnota = nové rozhodnutí v #133 (docs/design-system.md →"
-            " Responzivita); značka px-ok tu neplatí.",
+            f" VIEWER_SPLIT_MIN tamtéž '{VIEWER_SPLIT_MIN}' (práh úzkého vieweru, D58)"
+            f" a DETAIL_SPLIT_MIN '{DETAIL_SPLIT_MIN}' (práh širokého detailu s náhledem"
+            " přílohy, #202 D162)."
+            " Jiná hodnota = nové rozhodnutí v #133, u širokého detailu v #202"
+            " (docs/design-system.md → Responzivita); značka px-ok tu neplatí.",
             file=sys.stderr,
         )
     if px_problems or breakpoint_problems:

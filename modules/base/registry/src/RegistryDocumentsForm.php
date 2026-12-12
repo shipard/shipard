@@ -13,22 +13,22 @@ use Shipard\Core\Form\TableForm;
  * Formulář dokumentu Spisovny (design §6.3).
  *
  * Taby:
- *   1) „Dokument" — vlevo title, druh (trigger reload — mění hint metadata),
- *      šanon, partner, číslo/značka, platnosti, poznámka; vpravo read-only
- *      náhledy příloh (attachmentsView)
+ *   1) „Dokument" — title, druh (trigger reload — mění hint metadata),
+ *      šanon, partner, číslo/značka, platnosti, poznámka
  *   2) „Přílohy" — standardní AttachmentPanel (tableId 428)
  *   3) „Metadata" — generický JSON editor (textarea); dynamický formulář
  *      dle docKinds.fields je mimo rozsah fáze 1 (design §11 bod 3)
  *
  * Promoted sloupce (ref_number, valid_from, valid_to) edituje formulář
  * přímo — sync do metadata řeší RegistryDocumentDocument::beforeSave.
+ *
+ * Náhled příloh je vedle polí na všech tabech — kreslí ho formulář sám
+ * podle tabu Přílohy (#202 D165), žádný prvek v definici.
  */
 class RegistryDocumentsForm extends TableForm
 {
     public function buildFormDefinition(array $data, bool $isNew): FormDefinition
     {
-        $tableId = $this->tableDef?->tableId ?? 0;
-
         $basic = $this->tab('basic', 'Dokument')
             ->section()
                 ->col()
@@ -46,8 +46,6 @@ class RegistryDocumentsForm extends TableForm
                     ->date('valid_to')
                     ->separator()
                     ->textarea('notice')
-                ->col()
-                    ->component('attachmentsView', params: ['table_id' => $tableId])
             ->build();
 
         $metadata = $this->tab('metadata', 'Metadata')

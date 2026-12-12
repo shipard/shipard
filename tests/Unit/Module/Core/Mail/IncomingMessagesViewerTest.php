@@ -444,6 +444,34 @@ final class IncomingMessagesViewerTest extends TestCase
         ];
     }
 
+    /**
+     * Nadpis příloh nese blok `attachment-grid` sám (#202 U3) — samostatný
+     * blok `heading` před ním není, takže v širokém detailu s náhledem
+     * přílohy nezůstane viset.
+     */
+    public function testContentAttachmentsBlockCarriesItsTitle(): void
+    {
+        $record = $this->row();
+        $db = $this->createMock(DataSourceConnection::class);
+        $db->method('fetchRow')->willReturnCallback(
+            static fn(mixed ...$args): ?array => str_contains((string) $args[0], 'core_mail_mailboxes') ? $record : null,
+        );
+        $db->method('fetchAll')->willReturnCallback(
+            static fn(mixed ...$args): array => str_contains((string) $args[0], 'core_attachments_files')
+                ? [['id' => 5, 'name' => 'faktura.pdf', 'file_name' => 'faktura.pdf', 'file_size' => 1200, 'mime_type' => 'application/pdf', 'metadata' => null]]
+                : [],
+        );
+
+        $content = $this->tabContent(new IncomingMessagesViewer($db, 'core_mail_incoming_messages'), 'content');
+
+        $this->assertSame('composite', $content['type']);
+        $types = array_column($content['blocks'], 'type');
+        $this->assertNotContains('heading', $types);
+        $grid = $content['blocks'][array_search('attachment-grid', $types, true)];
+        $this->assertSame('Attachments', $grid['title']);
+        $this->assertSame('faktura.pdf', $grid['attachments'][0]['name']);
+    }
+
     public function testPreprocessFailureCardPrecedesTechnicalBlockInContent(): void
     {
         $content = $this->tabContent(

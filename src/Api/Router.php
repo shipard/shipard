@@ -1433,6 +1433,19 @@ class Router
 			return new Route('form', 'meta', $table, (int) $rawId);
 		}
 
+		// GET /_ui/form/{table}/attachment-preview/{id}
+		// Skupiny příloh záznamu pro panel náhledu ve formuláři (#202 U8).
+		if ($count === 3 && $action === 'attachment-preview') {
+			if ($method !== 'GET') {
+				return Response::error('METHOD_NOT_ALLOWED', 'Method not allowed', 405);
+			}
+			$rawId = $parts[2];
+			if (!ctype_digit($rawId) || (int) $rawId <= 0) {
+				return Response::error('NOT_FOUND', 'Not found', 404);
+			}
+			return new Route('form', 'attachmentPreview', $table, (int) $rawId);
+		}
+
 		// POST /_ui/form/{table}/save
 		if ($count === 2 && $action === 'save') {
 			if ($method !== 'POST') {

@@ -1823,7 +1823,7 @@ chybějících záznamů → pokyn → učení (`docs/document-interpretation.md
 
 Přílohy dokladu z pošty se nekopírují: zůstávají na zdrojové zprávě
 a detail dokladu je zobrazuje jako skupinu „mail“ přes lineage
-(`DocsHeadsViewer::sourceAttachmentGroups`, `heads.source_message`
+(`DocSourceMailAttachmentGroups`, `heads.source_message`
 + reverzní `message.target_*`).
 
 ### Náhled pokynu (`/preview`)

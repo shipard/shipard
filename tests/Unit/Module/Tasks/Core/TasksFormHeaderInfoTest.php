@@ -99,6 +99,7 @@ class TasksFormHeaderInfoTest extends TestCase
         $this->assertSame('Create task', $definition['create_label']);
         $this->assertTrue($definition['close_on_create']);
         $this->assertSame(['basic', 'attachments'], array_column($definition['tabs'], 'id'));
+        $this->assertArrayNotHasKey('attachment_preview', $definition, 'úkol náhled přílohy vedle polí nemá (#202 D168)');
     }
 
     public function testDefinitionFieldsAreTitleDescriptionAssigneeAndDueDate(): void

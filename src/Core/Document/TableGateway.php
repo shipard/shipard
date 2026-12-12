@@ -26,6 +26,12 @@ class TableGateway
      */
     public const FORCE_UNLOCK_KEY = '_forceUnlock';
 
+    /**
+     * Kód chyby validace: třída dokumentu neodpovídá typu záznamu v datech
+     * (#200 D3, {@see checkDocumentType()}).
+     */
+    public const TYPE_MISMATCH_CODE = 'document_type_mismatch';
+
     /** Lazy, sdílený všemi dokumenty gatewaye — viz injectDocServices(). */
     private ?SettingsStore $settings = null;
 
@@ -161,6 +167,49 @@ class TableGateway
     }
 
     /**
+     * Kontrola typu záznamu polymorfní tabulky (#200 D3). Efektivní typ =
+     * neprázdná hodnota sloupce typu v datech po `validate()`, jinak typ,
+     * podle kterého se třída vybírala. Zachytí podvržený typ i volajícího,
+     * který typ neposlal, přestože pro něj existuje vlastní třída.
+     *
+     * @param array<string, mixed> $classData data, podle kterých se třída vybírala
+     * @param array<string, mixed> $data      data po `Document::validate()`
+     */
+    private function checkDocumentType(
+        Document $doc,
+        string $typeColumn,
+        array $classData,
+        array $data,
+        ValidationResult $validation,
+    ): void {
+        $selectedType  = self::typeValue($classData[$typeColumn] ?? null);
+        $effectiveType = self::typeValue($data[$typeColumn] ?? null);
+        if ($effectiveType === '') {
+            $effectiveType = $selectedType;
+        }
+
+        $expected = $this->registry->documentClass($this->tableId, [$typeColumn => $effectiveType]);
+        if ($expected === $doc::class) {
+            return;
+        }
+
+        $validation->addError(
+            ValidationError::FIELD_FORM,
+            sprintf(
+                'Typ záznamu neodpovídá (ukládá se jako „%s“, data jsou „%s“) — uložení se nekonalo.',
+                $selectedType !== '' ? $selectedType : '—',
+                $effectiveType,
+            ),
+            self::TYPE_MISMATCH_CODE,
+        );
+    }
+
+    private static function typeValue(mixed $value): string
+    {
+        return is_string($value) || is_int($value) ? (string) $value : '';
+    }
+
+    /**
      * True = transakci vlastní volající gatewaye (TransactionlessTableGateway),
      * dokumenty si nesmí otevírat vlastní — viz Document::$externalTransaction.
      */
@@ -193,7 +242,6 @@ class TableGateway
 
     public function saveDocument(array $inputData): DocumentResult
     {
-        $doc = $this->createDocument($inputData);
         $data = $inputData;
 
         // Force marker ven z dat hned — nikdy nesmí dojít do SQL. Rozhoduje
@@ -207,6 +255,18 @@ class TableGateway
         if (isset($data['id']) && (int) $data['id'] > 0) {
             $originalData = $this->loadDocument((int) $data['id']);
         }
+
+        // Třída dokumentu (#200 D1): u existujícího záznamu polymorfní
+        // tabulky rozhoduje typ ULOŽENÉHO záznamu, ne payload — formulář
+        // systémový sloupec typu neposílá a klient ho nepodvrhne. Typ se bere
+        // jen pro výběr třídy; do `$data` se nevkládá, validace nad částečným
+        // payloadem se tím nemění. Nový záznam: třída podle dat volajícího.
+        $typeColumn = $this->registry->typeColumn($this->tableId);
+        $classData  = $data;
+        if ($typeColumn !== null && $originalData !== null) {
+            $classData[$typeColumn] = $originalData[$typeColumn] ?? '';
+        }
+        $doc = $this->createDocument($classData);
 
         // `created_by` (#93 D10) — kdo záznam založil. Jen insert, jen tabulka
         // se sloupcem, jen když volající klíč neposlal: přítomný klíč (i null)
@@ -249,6 +309,14 @@ class TableGateway
         $validation = $doc->validate($data);
         foreach ($structuredErrors as $error) {
             $validation->addError($error->column, $error->message, $error->code);
+        }
+
+        // Pojistka typu (#200 D3): po validate musí třída instance odpovídat
+        // třídě pro efektivní typ v datech (dokument si typ smí doplnit —
+        // doklady ho berou z číselné řady). Nesoulad = chyba, nic se neuloží;
+        // třída se tiše nepřepíná.
+        if ($typeColumn !== null) {
+            $this->checkDocumentType($doc, $typeColumn, $classData, $data, $validation);
         }
 
         // Zámek záznamu (documentLockProviders, #55 D24) — po validate, před

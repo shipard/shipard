@@ -22,6 +22,14 @@ const MOBILE_BREAKPOINT = '48rem'; // breakpoint shellu (#133 D42), hlídá chec
 // check-css-units.py.
 export const VIEWER_SPLIT_MIN = '55rem';
 
+// Nejmenší šířka detailu záznamu, při které se vedle údajů vejde náhled
+// přílohy (#202 D162): údaje aspoň `36rem` (řádky dokladu zůstávají
+// tabulkou, práh D43) a náhled stránky A4 zhruba `30rem`. Řídí se šířkou
+// detailu, ne okna — měří ji ViewerDetail.svelte (utils/viewerSplit.js),
+// protože rozdělení mění, co se kreslí (náhled se bez něj nenačítá), a to
+// CSS dotaz neumí. Hodnotu hlídá check-css-units.py.
+export const DETAIL_SPLIT_MIN = '70rem';
+
 let isMobile   = $state(false);
 let drawerOpen = $state(false);
 

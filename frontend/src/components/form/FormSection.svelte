@@ -48,10 +48,10 @@
   /* Kořen je Panel — třídu rozsahu této komponenty nenese, proto `:global`. */
   :global(.shpd-form-section) {
     /* Pojmenovaný kontejner pro @container (#133 D43): sekce reaguje na
-       svou šířku (formulář bývá v modalu i v panelu), ne na okno. Jméno
-       `form-section` sdílí FormAttachmentsView — náhled příloh uvnitř
-       sloupce se musí přepnout ve stejný okamžik jako sloupce samotné,
-       proto se ptá tohoto kontejneru, ne nejbližšího předka. */
+       svou šířku (formulář bývá v modalu i v panelu), ne na okno.
+       Komponenta uvnitř sloupce, která se má přepnout ve stejný okamžik
+       jako sloupce samotné, se ptá tohoto kontejneru jménem, ne
+       nejbližšího předka. */
     container-type: inline-size;
     container-name: form-section;
   }
@@ -71,7 +71,7 @@
     gap: var(--shpd-space-xl);
   }
 
-  /* Sekce s fill sloupcem (např. náhledy příloh) roste na celou výšku
+  /* Sekce s fill sloupcem (komponenta s vlastním rolováním) roste na celou výšku
      tabu; grid se sloupci vyplní zbytek karty a jeho řádek se natáhne
      (align-content default stretch) — levý sloupec drží pole nahoře
      (align-content: start), fill sloupec dostane celou výšku. */

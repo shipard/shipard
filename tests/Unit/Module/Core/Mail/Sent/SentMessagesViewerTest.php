@@ -195,11 +195,13 @@ class SentMessagesViewerTest extends TestCase
         );
 
         $types = array_column($content['blocks'], 'type');
-        $this->assertSame(['text', 'heading', 'attachment-grid', 'properties'], $types);
+        // Nadpis příloh nese blok sám (#202 U3) — samostatný `heading` není.
+        $this->assertSame(['text', 'attachment-grid', 'properties'], $types);
+        $this->assertSame('Přílohy', $content['blocks'][1]['title']);
         // Tělo je prostý text — blok `text` ho nese beze změny, frontend ho vkládá jako text (#137 D30).
         $this->assertStringContainsString('<b>v příloze</b>', $content['blocks'][0]['text']);
         $this->assertSame(['type' => 'text', 'text' => "Dobrý den,\n<b>v příloze</b> posíláme fakturu."], $content['blocks'][0]);
-        $this->assertSame('faktura-2260011.pdf', $content['blocks'][2]['attachments'][0]['name']);
+        $this->assertSame('faktura-2260011.pdf', $content['blocks'][1]['attachments'][0]['name']);
 
         $this->assertSame([
             'table' => 'docs_core_heads', 'mode' => 'edit', 'id' => 55,
@@ -285,7 +287,11 @@ class SentMessagesViewerTest extends TestCase
         $this->assertSame([], $form->getReadOnlyEditableColumns(), 'formulář nepouští žádný sloupec');
 
         $components = array_values(array_filter($elements, static fn (FormElement $e): bool => $e->type === 'component'));
-        $this->assertSame(['sentMessageTransport', 'attachmentsView'], array_column($components, 'componentName'));
+        $this->assertSame(['sentMessageTransport'], array_column($components, 'componentName'));
+        $this->assertTrue(
+            $form->buildFormDefinition($this->record(), false)->toArray()['attachment_preview'],
+            'formulář bez tabu Přílohy zapíná panel náhledu výslovně (#202 U9)',
+        );
 
         $transport = $components[0]->params['transport'];
         $this->assertSame('failed', $transport['state']);

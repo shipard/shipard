@@ -10,9 +10,7 @@ use Shipard\Core\Accounting\JournalDimensionSet;
 use Shipard\Core\Accounting\RuleDescription;
 use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Document\DocStateConfig;
-use Shipard\Core\Mail\IncomingMessageCode;
 use Shipard\Core\Viewer\Detail\DetailHeader;
-use Shipard\Core\Viewer\Detail\RecordAttachments;
 use Shipard\Core\Viewer\TableViewer;
 
 /**
@@ -284,8 +282,9 @@ class DocsHeadsViewer extends TableViewer
      * Oprava s odkazem na původní doklad, řádky, DPH rekapitulace, součty;
      * původní faktura s opravnými doklady má obsah `composite` s nadpisem
      * a tabulkou Opravné doklady) a tab Zaúčtování (`detailTabs`),
-     * akce (`detailActions`) a skupiny příloh zdrojové pošty
-     * (`detailAttachmentGroups`); vlastní přílohy dokladu načte builder.
+     * a akce (`detailActions`). Přílohy načte builder: skupiny zdrojové
+     * pošty dává poskytovatel `DocSourceMailAttachmentGroups`
+     * (`attachmentGroups`, #202 U7), vlastní přílohy dokladu služba jádra.
      *
      * Server formátuje hodnoty (datumy `j. n. Y`, částky `1 234,56`);
      * frontend (DocumentDetail.svelte) jen skládá layout.
@@ -371,12 +370,6 @@ class DocsHeadsViewer extends TableViewer
         }
 
         return $tabs;
-    }
-
-    /** Přílohy zdrojových zpráv před vlastními přílohami dokladu (skupina `record` od builderu). */
-    protected function detailAttachmentGroups(array $record): array
-    {
-        return $this->sourceAttachmentGroups((int) $record['id']);
     }
 
     /**
@@ -1038,83 +1031,6 @@ class DocsHeadsViewer extends TableViewer
         }
 
         return $totals;
-    }
-
-    /**
-     * Zprávy došlé pošty, ze kterých tento doklad vznikl. Primární cesta je
-     * FK `heads.source_message` (AI apply flow, D6 z mail-message-centric);
-     * doplněná o reverzní vazbu `message.target_table_id + target_row`
-     * (importy old_shipard, které FK na heads nemají). Trash (90) vynechán.
-     *
-     * @return list<array{id:int, message_id:string, received_at:?string, raw_source_attachment:?int}>
-     */
-    private function sourceMessages(int $docId): array
-    {
-        $sourceMessage = (int) ($this->db->fetchSingle(
-            'SELECT `source_message` FROM `docs_core_heads` WHERE `id` = %i',
-            $docId,
-        ) ?? 0);
-
-        return $this->db->fetchAll(
-            'SELECT `id`, `message_id`, `received_at`, `raw_source_attachment`'
-            . ' FROM `core_mail_incoming_messages`'
-            . ' WHERE ((`target_table_id` = %s AND `target_row` = %i) OR `id` = %i)'
-            . ' AND `docState` != %i'
-            . ' ORDER BY `received_at` ASC, `id` ASC',
-            'docs_core_heads', $docId, $sourceMessage, 90,
-        );
-    }
-
-    /**
-     * Přílohy zdrojových zpráv seskupené per zpráva. Skupiny bez obsahových
-     * příloh se vynechávají. Raw .eml originál (raw_source_attachment) je
-     * vyloučen — patří zprávě zvlášť a není to obsahová příloha.
-     *
-     * Přílohy zprávy = core_attachments_files s table_id = 303 (tableId
-     * core_mail_incoming_messages), record_id = message.id.
-     *
-     * `message_code_short` = krátký tvar kódu pro nadpis skupiny
-     * (tasks/mail-source-message-link.md D9); plný `message_id` zůstává
-     * pro tooltip.
-     *
-     * @return list<array{kind:string, sourceViewerId:string, message_id:string, message_code_short:string, received_at:?string, message_ndx:int, attachments:list<array{id:int, name:string, mime_type:string, file_size:int}>}>
-     */
-    private function sourceAttachmentGroups(int $docId): array
-    {
-        $groups = [];
-        foreach ($this->sourceMessages($docId) as $msg) {
-            $rawId = $msg['raw_source_attachment'] !== null ? (int) $msg['raw_source_attachment'] : null;
-
-            $sql = 'SELECT `id`, `name`, `file_name`, `file_size`, `mime_type`'
-                . ' FROM `core_attachments_files`'
-                . ' WHERE `table_id` = %i AND `record_id` = %i AND `is_deleted` = 0';
-            $params = [303, (int) $msg['id']];
-            if ($rawId !== null) {
-                $sql .= ' AND `id` != %i';
-                $params[] = $rawId;
-            }
-            $sql .= ' ORDER BY `att_order` ASC, `name` ASC';
-
-            $files = $this->db->fetchAll($sql, ...$params);
-            if ($files === []) {
-                continue;
-            }
-
-            $attachments = array_map([RecordAttachments::class, 'item'], $files);
-
-            $messageCode = (string) $msg['message_id'];
-            $groups[] = [
-                'kind'               => 'mail',
-                'sourceViewerId'     => 'core.mail.incoming',
-                'message_id'         => $messageCode,
-                'message_code_short' => IncomingMessageCode::short($messageCode),
-                'received_at'        => $this->formatDate($msg['received_at'] ?? null),
-                'message_ndx'        => (int) $msg['id'],
-                'attachments'        => $attachments,
-            ];
-        }
-
-        return $groups;
     }
 
     private function resolveStateStyle(int $docState): string

@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 562 tasků: **naplánováno** 4 · **částečně** 34 · **zrušeno** 1 · **hotovo** 523.
+Celkem 565 tasků: **naplánováno** 4 · **částečně** 34 · **zrušeno** 1 · **hotovo** 526.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -93,7 +93,6 @@ Nasazení, oprávnění, správa datových zdrojů, dev workflow, logování,
 | `cron-ds-switch.md` | Přepínač periodických úloh per zdroj dat: klíč `cron` v `state.json`, `ds-state cron`, `ds-create --no-cron`, `cron --ds`, `shpd-server ds-cron`, `doctor`, pruh v aplikaci (#115 fáze 1) |
 | `ds-state-file-ownership.md` | `state.json` zapsaný pod rootem patří vlastníkovi zdroje dat (`DataSourceState::save`), soubor v kontraktu práv (`PermissionSpec`) — jinak se zdroj dat fail-closed zavře (#56, #115) |
 | `cron-module-aware.md` | Dispatcher periodických úloh pouští úlohu jen na zdroji dat s aktivním modulem (mapa úloha → modul v `CronCommand`), výpis vynechaných úloh u `cron --ds` (#115 D15) |
-| `hosting-mail-router-report.md` | Report mail-routeru do hostingu: `POST /_hosting/mail/report`, snímek stavu a denní počty po DS (90 dní), pět upozornění `hosting.core.router_*`, stav a příjem v detailu routeru a DS (#208 D9–D14) |
 | `hosting-sync-main-json-owner.md` | `main.json` přepsaný agentem `hosting-sync` pod rootem patří vlastníkovi zdroje dat (`HostingSyncRunner::patchAuthProvider`, `FileOwnership`) |
 | `cron-dev-install.md` | Cron ve vývojové instalaci: první `cron-install` mimo produkci vypne cron existujícím zdrojům dat, `cron-install --check`, `doctor` mimo produkci, `dev-bootstrap.sh`, `dev-update.sh`, rotace logů, návody (#115 fáze 2) |
 | `ds-data-class.md` | Třída dat zdroje dat (`free` / `realCopy`, účel, původ) v `main.json`, `shpd-ds ds-class`, `shpd-server ds-list`, serverové AI podle třídy, třída v dotazu `ds-reset` a pruh „Kopie reálných dat“ (#126 D6–D12) |
@@ -242,6 +241,8 @@ v [`docs/design-system.md`](../docs/design-system.md).
 | `design-system-form-labels.md` | Popisky nad pole pod 30rem šířky sekce, sloupec popisků nejvýš 40 % se zalomením a zarovnáním nahoru, skupina `inline` podle šířky sekce; Nastavení, změna hesla a dialogy (#157, D117–D119) |
 | `design-system-escape-layers.md` | Jeden zásobník vrstev pro Esc (modal, bubliny, nabídky polí, drawer, panely, menu, paleta, boční chat), klik mimo jen u dočasných vrstev, boční chat se zavírá Esc (#160, D121–D123) |
 | `design-system-iframe-layers.md` | Klepnutí do vloženého dokumentu (PDF, text e-mailu, náhled tisku) zavře otevřenou dočasnou vrstvu; dočasnost vrstvy výslovně v zásobníku (#160, D124) |
+| `design-system-detail-preview.md` | Široký detail s náhledem přílohy vedle údajů: rozdělení od šířky detailu `70rem` (měření v JS, `DETAIL_SPLIT_MIN`), náhled na všech tabech, pořadí příloh z pošty první, Skrýt / Zobrazit náhled, sdílený `AttachmentPreview` s review, nadpis v bloku `attachment-grid` (Došlá a Odeslaná pošta) (#202, D162–D164, D167, D168, D170) |
+| `design-system-form-preview.md` | Editační formulář s náhledem přílohy vedle polí: bod rozšíření `attachmentGroups` a služba `RecordAttachmentSection` pro detail i formulář (přílohy došlé pošty u dokladu), endpoint `attachment-preview`, panel nad všemi taby 60 : 40, Spisovna a pošta místo prvku `attachmentsView` (#202, D165, D166) |
 
 ## Mobilní (responzivní) UI
 
@@ -288,6 +289,7 @@ Polymorfní jádro `docs.core` + per-typ faktury. Řídící dokument
 | `docs-source-mail-attachments.md` | Přílohy navázaných došlých zpráv v detailu dokladu |
 | `docs-payment-reference-rename.md` | `variable_symbol` → `payment_reference` |
 | `doc-states-main-persistence.md` | Centralizace dopočtu `docStateMain` do persistenční vrstvy |
+| `document-class-by-stored-type.md` | Třída dokumentu při uložení: update podle uloženého `typeColumn`, nový záznam z formuláře s typem z těla požadavku, nesoulad typu po validaci = `document_type_mismatch` — falešné „Partner je povinný“ ve stavu V opravě (#200 D1–D3) |
 | `doc-author-users.md` | Autor dokladu („Vystavil“), `created_by` v gateway, uživatel ↔ Osoba, import uživatelů (#93 D1–D13) |
 | `number-series-engine.md` | Společný engine čísel (`src/Core/Numbering/`) vytažený z číselných řad dokladů — vzorec, čítač, import, uvolnění; předpoklad číselných řad zakázek (#110 D17, N1–N3) |
 | `exchange-rates-core.md` | Kurzy cizích měn, task A: typy lístků `world.cz`, formát `shpd.exchangeRates.list.v1`, modul `economy.exchangeRates` (lístky, importer, resolver), CLI, kurz v dokladech, applieru a bance, datové sady (#121 D1, D4–D7, D10) |

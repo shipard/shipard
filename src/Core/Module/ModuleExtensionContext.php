@@ -11,7 +11,8 @@ use Shipard\Core\Database\TableDefinition;
 
 /**
  * Kontext poskytovatele rozšíření UI (`detailExtensions`, `formTabs`,
- * `rowDecorators`, #172 D19) — jeden objekt pro všechny tři druhy.
+ * `rowDecorators`, #172 D19, `attachmentGroups`, #202 U7) — jeden objekt
+ * pro všechny druhy.
  * Poskytovatel vzniká bez argumentů konstruktoru a všechno, co k práci
  * potřebuje, dostane tady: tabulku, do které přispívá (jméno a definici
  * včetně sloupců z rozšíření), připojení zdroje dat, zkompilovanou

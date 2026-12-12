@@ -386,6 +386,59 @@ class ViewerDetailContractTest extends IntegrationTestCase
     }
 
     /**
+     * Doklad z došlé pošty má v detailu přílohy zdrojové zprávy (#202 U7):
+     * skupiny `mail` dává poskytovatel `attachmentGroups` modulu dokladů
+     * přes sdílenou službu, před vlastními přílohami a bez původního .eml.
+     */
+    public function testDocumentFromIncomingMailCarriesMessageAttachments(): void
+    {
+        if (!isset($this->tables['docs_core_heads'], $this->tables['core_mail_incoming_messages'])
+            || $this->registry->get('docs.core.heads') === null
+        ) {
+            $this->markTestSkipped('Zdroj dat nemá doklady nebo došlou poštu.');
+        }
+
+        $source = $this->db->fetchRow(
+            'SELECT h.`id` AS doc_id, m.`id` AS message_id, m.`raw_source_attachment`'
+            . ' FROM `docs_core_heads` h'
+            . ' JOIN `core_mail_incoming_messages` m ON m.`id` = h.`source_message` AND m.`docState` != 90'
+            . ' WHERE EXISTS (SELECT 1 FROM `core_attachments_files` f'
+            . '   WHERE f.`table_id` = %i AND f.`record_id` = m.`id` AND f.`is_deleted` = 0'
+            . '   AND (m.`raw_source_attachment` IS NULL OR f.`id` != m.`raw_source_attachment`))'
+            . ' ORDER BY h.`id` DESC LIMIT 1',
+            $this->tables['core_mail_incoming_messages']->tableId,
+        );
+        if ($source === null) {
+            $this->markTestSkipped('Žádný doklad se zdrojovou zprávou s přílohou.');
+        }
+
+        $response = $this->detail('docs.core.heads', (int) $source['doc_id']);
+        $this->assertSame(200, self::responseStatus($response));
+        $groups = $response->getPayload()['data']['detail']['attachments']['groups'] ?? [];
+
+        $kinds = array_column($groups, 'kind');
+        $this->assertContains('mail', $kinds, 'skupina zdrojové zprávy chybí');
+        $recordAt = array_search('record', $kinds, true);
+        if ($recordAt !== false) {
+            $this->assertSame(count($kinds) - 1, $recordAt, 'vlastní přílohy jsou poslední skupina');
+        }
+
+        $ofMessage = array_values(array_filter(
+            $groups,
+            static fn (array $group): bool => $group['kind'] === 'mail' && (int) $group['message_ndx'] === (int) $source['message_id'],
+        ));
+        $this->assertCount(1, $ofMessage, 'zdrojová zpráva má právě jednu skupinu');
+        $this->assertSame('core.mail.incoming', $ofMessage[0]['sourceViewerId']);
+        $this->assertNotSame('', (string) $ofMessage[0]['message_code_short']);
+
+        $ids = array_map('intval', array_column($ofMessage[0]['attachments'], 'id'));
+        $this->assertNotSame([], $ids);
+        if ($source['raw_source_attachment'] !== null) {
+            $this->assertNotContains((int) $source['raw_source_attachment'], $ids, 'původní .eml mezi přílohy nepatří');
+        }
+    }
+
+    /**
      * Přehled neopakuje hlavičku (#140 D26): pět nejnovějších záznamů každého
      * vieweru; chyba je jen soustavná shoda (viz `systematicRepeats()`).
      * Hláška nese viewer, popisek a druh části hlavičky — nikdy hodnoty,

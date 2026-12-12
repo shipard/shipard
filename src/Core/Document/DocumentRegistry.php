@@ -46,25 +46,44 @@ class DocumentRegistry
         return isset($this->lockTables[$tableId]);
     }
 
-    public function getDocument(string $tableId, array $data = []): Document
+    /**
+     * Sloupec typu polymorfní registrace (`typeColumn`), nebo `null` —
+     * registrace `{table, class}` a neregistrovaná tabulka typ nemají.
+     */
+    public function typeColumn(string $tableId): ?string
     {
-        if (!isset($this->registrations[$tableId])) {
-            return new DefaultDocument();
-        }
+        $column = $this->registrations[$tableId]['typeColumn'] ?? null;
+        return is_string($column) && $column !== '' ? $column : null;
+    }
 
-        $reg = $this->registrations[$tableId];
+    /**
+     * Název třídy dokumentu pro `$data` bez instancování — jediné místo
+     * výběru třídy (čte ho `getDocument()` i kontrola typu v
+     * `TableGateway::saveDocument()`, #200 D3).
+     *
+     * @return class-string<Document>
+     */
+    public function documentClass(string $tableId, array $data = []): string
+    {
+        $reg = $this->registrations[$tableId] ?? null;
+        if ($reg === null) {
+            return DefaultDocument::class;
+        }
 
         if (isset($reg['typeColumn'])) {
             $typeValue = $data[$reg['typeColumn']] ?? '';
-            $className = $reg['classes'][$typeValue] ?? $reg['defaultClass'] ?? null;
-            return $className ? new $className() : new DefaultDocument();
+            $className = is_string($typeValue) || is_int($typeValue)
+                ? ($reg['classes'][$typeValue] ?? null)
+                : null;
+            return ($className ?? $reg['defaultClass'] ?? null) ?: DefaultDocument::class;
         }
 
-        if (isset($reg['class'])) {
-            $className = $reg['class'];
-            return new $className();
-        }
+        return ($reg['class'] ?? null) ?: DefaultDocument::class;
+    }
 
-        return new DefaultDocument();
+    public function getDocument(string $tableId, array $data = []): Document
+    {
+        $className = $this->documentClass($tableId, $data);
+        return new $className();
     }
 }

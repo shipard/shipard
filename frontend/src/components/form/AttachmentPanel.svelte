@@ -14,6 +14,7 @@
   import Button from '../ui/Button.svelte';
   import Icon from '../ui/Icon.svelte';
   import Notice from '../ui/Notice.svelte';
+  import ViewToggle from '../ui/ViewToggle.svelte';
   import { iconUpload, iconDownload, iconDelete, iconEdit, iconFile, iconFilePdf, iconFileImage, iconSpinner, iconSendWith } from '../../icons.js';
   import { t } from '../../i18n/index.js';
   import { translateError } from '../../i18n/errors.js';
@@ -36,6 +37,12 @@
     // (`bind:pending`) je panel bez `recordId` aktivní — jinak ukáže
     // hlášku „nejprve uložte“ (přílohy pod-záznamu ve FormTab).
     pending = $bindable(null),
+    // Přílohy záznamu se změnily (nahrání, smazání, přejmenování) —
+    // formulář podle toho obnoví panel náhledu vedle polí (#202 U8).
+    onChanged = null,
+    // „Zobrazit náhled“ v liště (#202 U12): formulář ho dává, jen když je
+    // dost široký, má co ukázat a uživatel náhled skryl.
+    onShowPreview = null,
   } = $props();
 
   const pendingMode = $derived(recordId == null && Array.isArray(pending));
@@ -91,7 +98,10 @@
     uploading = false;
     uploadFailed = result.failed;
     await fetchAttachments(tableId, recordId);
-    if (result.uploaded > 0) notifyContentChange();
+    if (result.uploaded > 0) {
+      notifyContentChange();
+      onChanged?.();
+    }
   }
 
   function removePendingFile(index) {
@@ -134,6 +144,7 @@
     await deleteAttachment(att.id);
     await fetchAttachments(tableId, recordId);
     notifyContentChange();
+    onChanged?.();
   }
 
   async function toggleSendFlag(att) {
@@ -161,6 +172,7 @@
     renamingId = null;
     renameValue = '';
     await fetchAttachments(tableId, recordId);
+    onChanged?.();
   }
 
   function cancelRename() {
@@ -287,6 +299,15 @@
       <span class="shpd-attachments__count">
         {t('attachments.count', { count: attachments.length })}
       </span>
+      {#if onShowPreview}
+        <span class="shpd-attachments__toolbar-end">
+          <ViewToggle
+            label={t('viewer.attachments.showPreview')}
+            testid="form-preview-show"
+            onclick={() => onShowPreview()}
+          />
+        </span>
+      {/if}
     </div>
 
     {#if sendFlagError}
@@ -431,6 +452,11 @@
   .shpd-attachments__count {
     font-size: var(--shpd-font-size-sm);
     color: var(--shpd-color-text-secondary);
+  }
+
+  /* „Zobrazit náhled“ na pravém konci lišty. */
+  .shpd-attachments__toolbar-end {
+    margin-left: auto;
   }
 
   .shpd-attachments__info {

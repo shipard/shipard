@@ -37,7 +37,7 @@ správce do `docs/operations/`; specifikace zůstávají v kořeni `docs/`.
 | `docs/document-system.md` | Dokumentový systém — Document třídy, hooky, validace, TableGateway, child tabulky, DocumentRegistry, **zámek záznamu** (`documentLockProviders`, §16), kdo plní `created_by` a **autor dokladu** (`DocAuthorResolver`, §13) |
 | `docs/alerts.md` | Systém upozornění — JSONC `alertChecks`, PHP `AlertCheck`, `AlertReconciler`, snooze/dismiss, CLI `alerts-run`; `AlertCheck` dostává volitelný 4. parametr `?DataSourceConfig` (země zdroje dat pro `world.<země>.*`, #121 task B) |
 | `docs/frontend.md` | Frontend architektura — Svelte 5, komponenty, ikony (Font Awesome), API komunikace |
-| `docs/edit-forms.md` | Editační formuláře — FormDefinition, taby, sekce, sloupce, `TableForm`, JSONC formy, recalculate, doc states, **Sub-tabulky** (sekce 15: endpoint `/subtable`, `renderSubtable()`, read-only, ConfirmDialog), **HeaderInfo + živý pruh `live_summary`** (sekce 21), **Lookup pole** (sekce 22), **výběr více záznamů `multilookup`** (§4.7b), **virtuální pole formuláře** `TableForm::virtualFields()` (kap. 28) |
+| `docs/edit-forms.md` | Editační formuláře — FormDefinition, taby, sekce, sloupce, `TableForm`, JSONC formy, recalculate, doc states, **Sub-tabulky** (sekce 15: endpoint `/subtable`, `renderSubtable()`, read-only, ConfirmDialog), **HeaderInfo + živý pruh `live_summary`** (sekce 21), **Lookup pole** (sekce 22), **výběr více záznamů `multilookup`** (§4.7b), **virtuální pole formuláře** `TableForm::virtualFields()` (kap. 28), **náhled přílohy vedle polí** (kap. 29: `attachment_preview`, endpoint `/attachment-preview`, #202) |
 | `docs/edit-forms-cookbook.md` | Editační formuláře — cookbook s izolovanými vzory pro psaní forem (JSONC i PHP `TableBuilder`); rychlý úvod, sekce/sloupce/inline/separator recepty, časté chyby. Pro hluboký referenční materiál viz `edit-forms.md`. |
 | `docs/operations/secrets.md` | Per-DS šifrování `encrypted_text` sloupců — `DsSecretCipher`, klíčový soubor, rotace, health check, threat model; **tajemství konfigurace zdroje dat** v `secrets/` (§5, #126 B1): `db.password`, `mail-relay.password`, `oidc-<id>.client-secret` — `DataSourceSecrets` + sloty, migrace krokem 0 `ds-upgrade` (`DataSourceSecretsMigrator`, odebírá z `main.json` podle `id` a hodnoty), `shpd-ds ds-secret`, sekce `doctor`; hodnota, která zůstala v `main.json`, se ignoruje a `doctor` ji hlásí chybou (B2) |
 | `docs/migration-guide.md` | Backup a přenos DS na jiný server — tarball, DB dump, perms, ověření |
@@ -469,7 +469,7 @@ na jednom místě, ostatní na něj odkazují):
 - Child tabulky sync: bez `id` = INSERT, s `id` = UPDATE, chybějící = DELETE
 - **Zámek záznamu** (`documentLockProviders: [{table, class}]` v `module.jsonc`, #55 D24): providery jedou na `DocumentRegistry` (plní `DocumentLoader`), vynucuje `TableGateway` po `validate()` (chyba `_form` kód `locked`), `deleteDocument` (`DOCUMENT_LOCKED`), generické CRUD, `DocStateTransitionFilter` (žádné přechody) i `reaccount`. Import mód (`Document::isLockExempt`, `_importNumber`) providery nevolá; `_forceUnlock` jen CLI + log. UI dostává `lock {locked, reasons[]}` v `doc_states` / `detail`. Zamykatelná entita = `locked` + `locked_at` + `locked_by` (`LockStamp`, `CurrentUser`). Viz `docs/document-system.md` §16
 - **`created_by` a autor dokladu** (#93): auditní `created_by` plní `TableGateway::saveDocument` z `CurrentUser` — jen insert, jen tabulka se sloupcem (gateway k tomu potřebuje `tableDef`), a **přítomný klíč (i `null`) se nepřepisuje**; strojový kontext nechává NULL. Doklady `created_by` nemají — nesou editovatelný `author` („Vystavil“ na tisku), jehož výchozí hodnotu při vzniku určuje `DocAuthorResolver` (docs.core): explicitní klíč → přihlášený ne-systémový uživatel → `auto_author` číselné řady → nastavení `docs.autoAuthor` → NULL. Exchange: `applyOptions.author`. Viz `docs/document-system.md` → Kdo plní `created_by` / Autor dokladu
-- Document třídy: registrace v `module.jsonc` (`documentClasses`), polymorfismus přes `typeColumn`
+- Document třídy: registrace v `module.jsonc` (`documentClasses`), polymorfismus přes `typeColumn`. **Třídu při uložení vybírá jen `TableGateway`** (#200 D1–D3): u nového záznamu podle typu v datech (formulář ho u insertu předá z těla požadavku, i když je sloupec `system`), u existujícího podle typu **uloženého záznamu** — payload se pro výběr nečte; po `validate()` musí třída odpovídat efektivnímu typu v datech, jinak chyba `document_type_mismatch` na `_form` a nic se neuloží (výběr bez instancování `DocumentRegistry::documentClass()`). Volající, který zakládá záznam polymorfní tabulky, proto typ do dat dává vždy. Viz `docs/document-system.md` § 8
 - **Kód DPH řádku** (#164, `tasks/vat-codebook-revision.md`): položkový řádek dokladu s DPH má tři stavy — kód **v rekapitulaci** (i osvobozený s nulovou daní), kód **„Mimo DPH“** `cz-000` (kategorie `outOfScope`: řádek není plněním, je mimo rekapitulaci a v částce dokladu vždy, i u převzaté rekapitulace) a **bez kódu = nevyplněno** (`vat_code_missing`: varování v rozpracovaném dokladu a při uložení řádku, chyba při potvrzení — i v importním módu, #166 D22; doklad Bez DPH kódy nenese). Jediné místo pravidla je `VatLineScope` (docs.core) — `empty($row['vat_code'])` znamená jen „řádek nemá kód“, otázka „patří do rekapitulace“ jde vždy přes `VatLineScope::inRecap()`; jediný znak „mimo rekapitulaci“ je kategorie kódu (`VatRateResolver::isOutOfScopeCode()`). Kódy „Bez daně“ zanikly: přijatý doklad od neplátce v tuzemsku vzniká v návrhu celý Bez DPH s řádky bez kódu (interpretace `VatInterpretation`, druh `supplierNonPayer`), 0 % v tuzemsku se v návrhu odvodí jako `cz-114` „Osvobozeno“, `cz-000` se neodvozuje; pokyn kód neodvozuje vůbec (#166). Viz `docs/vat-calculation.md` § 1.1, `docs/document-interpretation.md` § 6
 - **Datum sazby DPH** (#159 task A, `tasks/vat-rate-date-core.md`): procento DPH řádku dokladu a řádku rekapitulace se **nezadává** — vždy se odvodí z kódu DPH a data sazby (`vat_pct` je jen uložená hodnota; žádné pole procenta ve formuláři). Datum sazby dává přepínač hlavičky `vat_rate_source` (`docs.core.vatRateSources`): 0 automaticky (opravný doklad k datu původního plnění, jinak DPPD → DUZP → datum vystavení), 1 vlastní datum dokladu (`vat_rate_date` hlavičky), 2 vlastní datum na řádcích (`vat_rate_date` řádku dokladu i rekapitulace); data mimo svůj režim se při uložení mažou, nedaňový doklad a doklad bez DPH má vždy 0. Jediné místo pravidel je `VatRateDates` (docs.core) — nikdy vlastní `vat_dppd ?? vat_duzp`. Procento se odvozuje v `DocDocument::computeAmounts()`, `takeOverVatRecapitulation()` a při uložení řádku ze sub-formuláře; `persistRowComputedColumns()` ho propíše i při uložení hlavičky bez řádků. Kód bez sazby k datu (`vat_rate_missing`) je chyba při potvrzení, v importním módu a při uložení řádku, v rozpracovaném dokladu varování. Nabídka kódů (`DocHeadVatContext::vatCodeOptions()`) je k datu sazby řádku s procentem v popisku; kontext hlavičky dává `effective_rate_date`. DPPD dokladu směru prodej následuje změnu DUZP (`VatRateDates::followObligationDate()`). Období DPH, KH a zámky datum sazby nečtou. **Výměnný formát** (task B, `tasks/vat-rate-date-exchange.md`): `vat.rateSource` (`auto` | `document` | `rows`), `dates.vatRateDate`, `rows[].vat.rateDate`, `vatRecap[].rateDate`; `DocumentApplier` skládá hlavičku pro `VatRateDates` (`vatRateHead()`) a kód DPH, sazbu i předmět plnění hledá k datu sazby **řádku** (`lineRateDate()`), místo plnění, registrace k datu a období zůstávají u DUZP (`taxPointDate`); datum mimo režim = info `vat_rate_date_ignored`; exporter vypisuje přepínač jen mimo automatiku a data jen vyplněná. Viz `docs/vat-calculation.md` § 5.2, `docs/exchange-format.md` § 5 „Datum sazby DPH“
 - **Druh dokladu** (#197 D7, `tasks/doc-kinds.md`): uživatelské třídění uvnitř typu dokladu — číselník `docs_core_kinds` (přirozený klíč `code`, druh patří jednomu typu), na řadě režim `doc_kind_mode` (`none` / `fixed` / `choose`, cfgItem `docs.core.docKindModes`) a výchozí druh, na hlavičce `doc_kind`. Čte jen `DocKinds` (docs.core) — nabídka, režim řady, výchozí druh; výchozí hodnota je v `DocHeadDefaults` (opravný doklad druh původního dokladu, jinak řada; bez druhu se klíč nepřidává). Režim řady řídí formulář a výchozí hodnotu, **validace dokladu ho nevynucuje** — hlídá jen existenci, koš a typ dokladu (`doc_kind_type_mismatch`). Výměnný formát: pole `kind` (reference, mimo papírovou podobu), chybějící klíč = druh z řady a `_resolve.defaults`, `null` = bez druhu; **návrh druh neodvozuje** a hotový doklad interpretace klíč nepřidává (jediná výjimka z úplnosti hotového dokladu). Druhy nese sekce `setup/` datových sad (`doc_kinds.jsonc`), režim a výchozí druh řady ne. Na zaúčtování druh zatím vliv nemá (pravidla účtování — #197 etapa 2). **Použitý druh nejde do koše** (#197 U8, `tasks/doc-kinds-fixes.md`): přechod do Smazáno odmítne `DocKindDocument` (`in_use`), když druh nese doklad nebo řada mimo koš — archivuj ho; přechody stavů druhů jdou přes dokument. **Číselná řada dokladů smí mít `%C` s prázdným kódem** (#197 U7) — místo pravidla „`%C` vyžaduje kód“ (`NumberPattern::validate(…, codeRequired: false)`; zakázky a druhy smluv ho drží) hlídá `NumberSeriesDocument` kolizi čísel: živá řada nesmí po dosazení kódu (`NumberPattern::withCode()`) dávat stejný vzorec jako jiná živá řada téhož typu (`number_collision`). Viz `docs/docs-mvp.md` § 5.9, `docs/exchange-format.md` § 5
@@ -680,10 +680,13 @@ na jednom místě, ostatní na něj odkazují):
   viewer dodává háčky `loadDetailRecord()`, `detailHeader()` (výchozí
   z deklarace `detailHeader` ve `viewers[]` nebo z `displayPattern` tabulky
   přes `RecordPattern`, D19), `detailBadges()`, `detailTabs()`
-  (`propertiesTab()` = Přehled nad vlastnostmi), `detailActions()`,
-  `detailAttachmentGroups()`. Štítek stavu přidává builder sám — stav
+  (`propertiesTab()` = Přehled nad vlastnostmi), `detailActions()`.
+  Štítek stavu přidává builder sám — stav
   s `detailBadge: false` („V pořádku“) ho nemá (D20). Přílohy záznamu
-  načítá builder (`RecordAttachments`) jako `detail.attachments`: konec
+  načítá builder jako `detail.attachments` ze sdílené služby
+  `RecordAttachmentSection` (#202 U7: skupiny poskytovatelů
+  `attachmentGroups` z modulů — zdrojová pošta dokladu — a vlastní přílohy
+  záznamu; viewer háček na skupiny nemá): konec
   Přehledu (výchozí), tab Přílohy (`detailAttachments: "tab"`) nebo nic
   (`content`, D21); frontend je kreslí sdílenou `DetailAttachments.svelte`,
   Odeslaná pošta jen pod prvním tabem (D22). **`renderDetail()` je
@@ -700,8 +703,24 @@ na jednom místě, ostatní na něj odkazují):
   sdílí hlavička i Přehled jednou privátní metodou (`LedgerViewer::titleOf`).
   Hlídá `ViewerDetailContractTest::testOverviewDoesNotRepeatHeader` nad
   pěti nejnovějšími záznamy každého vieweru; výjimky
-  `OVERVIEW_REPEAT_ALLOWED` jen pro jiný údaj se stejnou hodnotou. Viz
-  `docs/frontend.md` → Formát detail panelu, `docs/design-system.md` §12.
+  `OVERVIEW_REPEAT_ALLOWED` jen pro jiný údaj se stejnou hodnotou.
+  **Široký detail** (#202 D162–D170): detail široký aspoň `70rem`
+  (`DETAIL_SPLIT_MIN`, měří `ViewerDetail.svelte`) s přílohou, kterou jde
+  zobrazit, kreslí náhled přílohy vedle údajů (`ui/AttachmentPreview.svelte`,
+  sdílená s review) a sekci Přílohy ani blok `attachment-grid` prvního tabu
+  pak nekreslí — nadpis příloh v obsahu proto nese blok sám v `title`, ne
+  samostatný `heading`; kontrakt detailu se nemění, rozhodují čisté funkce
+  `viewer/detailPreview.js`. **Editační formulář** má týž náhled vedle polí
+  (#202 D165, D166): `FormEditor` měří svou šířku týmž prahem, formulář
+  s tabem Přílohy ho má sám (`FormDefinition::$attachmentPreview` to
+  přepíše — Majetek a Úkoly `false`, Odeslaná pošta `true`), skupiny bere
+  z `GET /_ui/form/{table}/attachment-preview/{id}` (tatáž
+  `RecordAttachmentSection`) a kreslí sdílený
+  `viewer/AttachmentPreviewColumn.svelte`; komponenta formuláře
+  `attachmentsView` zanikla — náhled příloh se do definice formuláře
+  nepíše. Viz
+  `docs/frontend.md` → Formát detail panelu, `docs/design-system.md` §12,
+  `docs/edit-forms.md` kap. 29.
 
 ### Frontend — Navigace (sidebar)
 

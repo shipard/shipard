@@ -262,6 +262,12 @@
     ],
 
     // Přílohy odeslané zprávy jsou součást jejího pevného obsahu (#90 D41).
+    // Původní .eml došlé zprávy mezi přílohy v panelu náhledu formuláře
+    // nepatří (#202 U7).
+    "attachmentGroups": [
+        {"table": "core_mail_incoming_messages", "class": "Shipard\\Module\\Core\\Mail\\IncomingMessageAttachmentGroups"}
+    ],
+
     "attachmentGuards": [
         {
             "table": "core_mail_sent_messages",

@@ -41,6 +41,8 @@ class TasksForm extends TableForm
             tabs:          [$basic, $this->attachmentsTab()],
             createLabel:   $this->formText('tasks.core.formTexts', 'task.createLabel', 'Create task'),
             closeOnCreate: true,
+            // Bez náhledu přílohy vedle polí, stejně jako detail (#202 D168).
+            attachmentPreview: false,
         );
     }
 

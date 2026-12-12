@@ -22,6 +22,7 @@ use Shipard\Core\StructuredFields\StructuredFieldRenderer;
 use Shipard\Core\StructuredFields\StructuredFieldResolver;
 use Shipard\Core\Viewer\Detail\DetailExtensions;
 use Shipard\Core\Viewer\Detail\DetailHeader;
+use Shipard\Core\Viewer\Detail\RecordAttachmentSection;
 use Shipard\Core\Viewer\Detail\RecordAttachments;
 
 abstract class TableViewer
@@ -134,7 +135,8 @@ abstract class TableViewer
     /** Inject the viewer declaration — called by ViewerRegistry after construction. */
     /**
      * Rozšíření UI z aktivních modulů (#172 D16) — předává `ViewerRegistry`
-     * jen vieweru nad tabulkou; builder detailu z nich bere taby a štítky.
+     * jen vieweru nad tabulkou; builder detailu z nich bere taby, štítky
+     * a skupiny příloh (`attachmentGroups`, #202 U7).
      */
     public function setUiExtensions(ModuleUiExtensions $uiExtensions): void
     {
@@ -510,10 +512,11 @@ abstract class TableViewer
     /**
      * Detail záznamu pro pravý panel vieweru — builder (#136 D18): viewer
      * dodá části přes háčky (`loadDetailRecord()`, `detailHeader()`,
-     * `detailBadges()`, `detailTabs()`, `detailActions()`,
-     * `detailAttachmentGroups()`), celek skládá tahle metoda: hlavička →
-     * štítky (stav z konfigurace stavů, pak `detailBadges()`) → taby →
-     * přílohy záznamu podle `detailAttachments` deklarace → akce.
+     * `detailBadges()`, `detailTabs()`, `detailActions()`), celek skládá
+     * tahle metoda: hlavička → štítky (stav z konfigurace stavů, pak
+     * `detailBadges()`) → taby → přílohy záznamu podle `detailAttachments`
+     * deklarace (skupiny ze služby `RecordAttachmentSection`, #202 U7) →
+     * akce.
      *
      * Za štítky a taby vieweru přidá štítky a taby z modulů
      * (`detailExtensions` v `module.jsonc`, #172 D16 — sběr a kontrola
@@ -602,18 +605,7 @@ abstract class TableViewer
             return ['tabs' => [], 'badges' => []];
         }
 
-        return DetailExtensions::collect(
-            $this->uiExtensions,
-            new ModuleExtensionContext(
-                $this->table,
-                $this->db,
-                $this->config,
-                $this->dsConfig,
-                $this->language ?? 'en',
-                $this->tables[$this->table] ?? null,
-            ),
-            $record,
-        );
+        return DetailExtensions::collect($this->uiExtensions, $this->extensionContext(), $record);
     }
 
     /**
@@ -744,19 +736,6 @@ abstract class TableViewer
     }
 
     /**
-     * Vlastní skupiny příloh vieweru (přílohy zdrojové pošty dokladu),
-     * kreslí se před skupinou `record` s přílohami záznamu. Tvar skupiny
-     * viz docs/frontend.md → `detail.attachments`.
-     *
-     * @param array<string, mixed> $record
-     * @return list<array<string, mixed>>
-     */
-    protected function detailAttachmentGroups(array $record): array
-    {
-        return [];
-    }
-
-    /**
      * Tab Přehled nad skupinami vlastností (`properties`); prázdné skupiny
      * vynechá. Nahrazuje dřívější `overviewDetail()` viewerů.
      *
@@ -811,31 +790,38 @@ abstract class TableViewer
     }
 
     /**
-     * Skupiny příloh detailu: vlastní skupiny vieweru, pak přílohy záznamu
-     * (`RecordAttachments` podle `tableId` definice tabulky — bez definic
-     * tabulek se nenačítají, stejně tak ve zdroji dat bez tabulky příloh,
-     * např. hosting bez `core.attachments`). Prázdné skupiny se nevracejí.
+     * Skupiny příloh detailu — skládá je sdílená služba
+     * `RecordAttachmentSection` (#202 U7): skupiny poskytovatelů
+     * `attachmentGroups` z modulů (přílohy zdrojové pošty dokladu), pak
+     * vlastní přílohy záznamu podle `tableId` definice tabulky (bez definic
+     * tabulek ani ve zdroji dat bez tabulky příloh, např. hosting bez
+     * `core.attachments`, se nenačítají). Tutéž službu volá panel náhledu ve formuláři,
+     * takže detail i formulář ukazují stejné přílohy. Prázdné skupiny se
+     * nevracejí.
      *
      * @param array<string, mixed> $record
      * @return list<array<string, mixed>>
      */
     private function detailAttachmentSection(array $record): array
     {
-        $groups = array_values(array_filter(
-            $this->detailAttachmentGroups($record),
-            static fn(array $g): bool => ($g['attachments'] ?? []) !== [],
-        ));
+        return (new RecordAttachmentSection(
+            $this->uiExtensions ?? ModuleUiExtensions::none(),
+            $this->extensionContext(),
+            isset($this->tables[RecordAttachments::TABLE]),
+        ))->forRecord((int) ($record['id'] ?? 0));
+    }
 
-        $tableId = ($this->tables[$this->table] ?? null)?->tableId;
-        $recordId = (int) ($record['id'] ?? 0);
-        if ($tableId !== null && $recordId > 0 && isset($this->tables[RecordAttachments::TABLE])) {
-            $attachments = (new RecordAttachments($this->db))->forRecord($tableId, $recordId);
-            if ($attachments !== []) {
-                $groups[] = ['kind' => 'record', 'attachments' => $attachments];
-            }
-        }
-
-        return $groups;
+    /** Kontext poskytovatelů rozšíření UI pro tabulku vieweru. */
+    private function extensionContext(): ModuleExtensionContext
+    {
+        return new ModuleExtensionContext(
+            $this->table,
+            $this->db,
+            $this->config,
+            $this->dsConfig,
+            $this->language ?? 'en',
+            $this->tables[$this->table] ?? null,
+        );
     }
 
     /**

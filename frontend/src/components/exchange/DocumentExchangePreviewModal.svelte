@@ -4,7 +4,8 @@
   // Message-centric UX flow (tasks/mail-message-centric.md):
   //   - User clicks "Detail" / "Zkontrolovat" on the message's proposal
   //   - This modal opens, calls previewMessage(messageNdx)
-  //   - Left: PDF / image attachments via PdfViewerPanel — all content
+  //   - Left: PDF / image attachments via the shared AttachmentPreview
+  //     (ui/, shared with the wide record detail, #202 D164) — all content
   //     attachments of the message (D10)
   //   - Right: canonical visualization via DocumentExchangePreview
   //   - Footer: Zavřít / Zamítnout / Vystavit koncept / Vystavit a uzavřít
@@ -87,7 +88,7 @@
   import KebabMenu from '../ui/KebabMenu.svelte';
   import DocumentExchangePreview from './DocumentExchangePreview.svelte';
   import RegistryExtractedPreview from './RegistryExtractedPreview.svelte';
-  import PdfViewerPanel from './PdfViewerPanel.svelte';
+  import AttachmentPreview from '../ui/AttachmentPreview.svelte';
   import { previewMessage, saveDecisions } from '../../api/exchange.js';
   import { pendingPaths } from './reviewGate.js';
   import { mobileKebabActions } from './reviewFooter.js';
@@ -269,6 +270,12 @@
   // (registry canonical žádné `_resolve` nenese).
   let isRegistry = $derived(data?.target === 'registry');
 
+  // Přílohy zprávy v tvaru sdíleného náhledu (`{id, name, mime_type}`) —
+  // review je posílá jako `ndx` / `filename` (#202 U4).
+  let previewAttachments = $derived(
+    (data?.attachments ?? []).map((a) => ({ id: a.ndx, name: a.filename, mime_type: a.mime_type })),
+  );
+
   let canApply = $derived(data !== null && !data.aiFailed && pending.length === 0);
 
   function handleApplyClick(applyOptions = null) {
@@ -386,7 +393,7 @@
       data-mobile-tab={mobileTab}
     >
       <div class="shpd-exchange-modal__pdf">
-        <PdfViewerPanel attachments={data.attachments ?? []} />
+        <AttachmentPreview attachments={previewAttachments} />
       </div>
       <div class="shpd-exchange-modal__preview" data-testid="review-preview">
         {#if isRegistry && !data.aiFailed}

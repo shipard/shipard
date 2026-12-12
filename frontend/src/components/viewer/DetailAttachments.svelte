@@ -4,7 +4,14 @@
   // Hostitel je ViewerDetail: na konci Přehledu (první tab) nebo ve
   // vlastním tabu s obsahem typu `attachments`.
   //
-  // Skupiny:
+  // V širokém detailu s náhledem přílohy vedle údajů (#202 D163, D164) se
+  // sekce na konci Přehledu nekreslí — přílohy jsou ve sloupci náhledu
+  // a dvě kopie naráz být nesmí. Se skrytým náhledem (D167) je sekce zpět
+  // a v řádku nadpisu první skupiny nabízí „Zobrazit náhled“
+  // (`onShowPreview`, U5) — jen když je detail dost široký a má co ukázat,
+  // o tom rozhoduje hostitel.
+  //
+  // Skupiny (nadpis kreslí sdílený AttachmentGroupTitle):
   //  - `mail` — přílohy zdrojové zprávy došlé pošty: nadpis je krátký kód
   //    zprávy jako odkaz (plný kód v tooltipu) a datum přijetí;
   //  - `record` (a cokoli jiného) — vlastní přílohy záznamu, nadpis „Přílohy“.
@@ -16,51 +23,40 @@
   // příloh DocumentDetail; písmo přes typografické role
   // (--shpd-font-size-heading / body / meta, #135 D15, D16).
   import { t } from '../../i18n/index.js';
-  import { navigationStore } from '../../stores/navigation.svelte.js';
   import { attachmentViewStore } from '../../stores/attachmentView.svelte.js';
   import AttachmentGrid from './AttachmentGrid.svelte';
+  import AttachmentGroupTitle from './AttachmentGroupTitle.svelte';
   import SectionHeading from '../ui/SectionHeading.svelte';
+  import ViewToggle from '../ui/ViewToggle.svelte';
 
-  let { groups = [], onAction = null } = $props();
+  let { groups = [], onAction = null, onShowPreview = null } = $props();
 
   let visibleGroups = $derived((groups ?? []).filter((group) => group));
 
   function groupKey(group, i) {
     return group.kind === 'mail' ? `mail-${group.message_ndx ?? i}` : `${group.kind ?? 'record'}-${i}`;
   }
-
-  // Klik na kód zdrojové zprávy (tasks/mail-source-message-link.md D6, D10):
-  // s hostitelem, který obsluhuje akce (Viewer.svelte), otevře read-only
-  // detail zprávy v modalu a viewer se nepřepne. Akční id 'openSourceMessage'
-  // není ve sdíleném slovníku vestavěných akcí, propadne na obsluhu podle
-  // kind. Bez onAction (uvnitř read-only ViewerDetailModal) zůstává přechod
-  // do vieweru Došlá pošta.
-  function openSourceMessage(group) {
-    if (!group.sourceViewerId) return;
-    if (onAction) {
-      onAction('openSourceMessage', {
-        id: 'openSourceMessage',
-        kind: 'open_detail',
-        target: { viewerId: group.sourceViewerId, recordId: group.message_ndx, tabId: 'content' },
-      });
-      return;
-    }
-    navigationStore.navigateToViewer(group.sourceViewerId, group.message_ndx);
-  }
 </script>
 
 {#snippet viewToggle()}
   <!-- Přepínač režimu náhledů — v řádku nadpisu první skupiny vpravo,
-       platí pro všechny skupiny (sdílený store). -->
-  <button
-    type="button"
-    class="shpd-detail-att__toggle"
-    onclick={() => attachmentViewStore.toggle()}
-  >
-    {attachmentViewStore.mode === 'full'
-      ? t('viewer.attachments.viewGrid')
-      : t('viewer.attachments.viewFull')}
-  </button>
+       platí pro všechny skupiny (sdílený store). Vedle něj cesta zpět ke
+       skrytému náhledu vedle údajů (#202 U5). -->
+  <span class="shpd-detail-att__aside">
+    {#if onShowPreview}
+      <ViewToggle
+        label={t('viewer.attachments.showPreview')}
+        testid="detail-preview-show"
+        onclick={() => onShowPreview()}
+      />
+    {/if}
+    <ViewToggle
+      label={attachmentViewStore.mode === 'full'
+        ? t('viewer.attachments.viewGrid')
+        : t('viewer.attachments.viewFull')}
+      onclick={() => attachmentViewStore.toggle()}
+    />
+  </span>
 {/snippet}
 
 {#if visibleGroups.length > 0}
@@ -68,26 +64,7 @@
     {#each visibleGroups as group, i (groupKey(group, i))}
       <div>
         <SectionHeading level={3} aside={i === 0 ? viewToggle : undefined}>
-          {#if group.kind === 'mail'}
-            <!-- Krátký kód zprávy, plný v tooltipu (D9). -->
-            {#if group.sourceViewerId}
-              <button
-                type="button"
-                class="shpd-detail-att__msglink"
-                title={group.message_id}
-                onclick={() => openSourceMessage(group)}
-              >
-                #{group.message_code_short ?? group.message_id}
-              </button>
-            {:else}
-              <span title={group.message_id}>#{group.message_code_short ?? group.message_id}</span>
-            {/if}
-            {#if group.received_at}
-              <span class="shpd-detail-att__msgdate">· {group.received_at}</span>
-            {/if}
-          {:else}
-            {t('viewer.attachments.record')}
-          {/if}
+          <AttachmentGroupTitle {group} {onAction} />
         </SectionHeading>
         <AttachmentGrid attachments={group.attachments ?? []} mode={attachmentViewStore.mode} />
       </div>
@@ -106,39 +83,11 @@
   }
 
   /* Nadpis skupiny a řádek s přepínačem kreslí sdílený SectionHeading
-     (#137 D28); mezeru pod nadpisem dává on. */
-  .shpd-detail-att__msglink {
-    border: none;
-    background: none;
-    padding: 0;
-    font: inherit;
-    font-weight: var(--shpd-font-weight-strong);
-    color: var(--shpd-color-primary-text);
-    cursor: pointer;
-  }
-
-  .shpd-detail-att__msglink:hover {
-    text-decoration: underline;
-  }
-
-  .shpd-detail-att__msgdate {
-    font-weight: var(--shpd-font-weight-normal);
-  }
-
-  .shpd-detail-att__toggle {
-    border: 1px solid var(--shpd-color-border);
-    background: var(--shpd-color-bg);
-    color: var(--shpd-color-text-secondary);
-    border-radius: var(--shpd-radius-md);
-    padding: 0.125rem 0.625rem;
-    font: inherit;
-    font-size: var(--shpd-font-size-meta);
-    white-space: nowrap;
-    cursor: pointer;
-  }
-
-  .shpd-detail-att__toggle:hover {
-    color: var(--shpd-color-text);
-    border-color: var(--shpd-color-text-secondary);
+     (#137 D28); mezeru pod nadpisem dává on. Tlačítka vpravo drží
+     pohromadě jeden obal — řádek nadpisu je `space-between`. */
+  .shpd-detail-att__aside {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: var(--shpd-space-xs);
   }
 </style>
