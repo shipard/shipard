@@ -95,8 +95,9 @@ třeba nahlásit hostingu ručně:
    (nebo curl-em endpoint, viz níže).
 
 Během okna mezi krokem 1 a stažením nového lookupu router doručuje
-starým tokenem → shpd vrací 401 → worker zprávu **retryuje** (backoff),
-pošta se neztrácí.
+starým tokenem → shpd vrací 401 → zpráva skončí v **dead letter**
+(401 router neopakuje). Pošta se neztrácí: po stažení nového lookupu
+`sudo shpd-mail dlq` a `sudo shpd-mail queue retry --ds <id>`.
 
 ## 6. Diagnostika endpointu (curl)
 
@@ -145,7 +146,7 @@ Akce upozornění otevře detail routeru na tabu Stav. Na routeru:
 |---|---|
 | `router_silent` — router 15 min neposlal report | `sudo shpd-mail status` (běží timer reportu?), `sudo shpd-mail logs -n 200`, `sudo shpd-mail doctor`. Na hostingu ověřit klíč curl-em níže. Bez reportu jsou ostatní čtyři upozornění slepá. |
 | `router_dead_letter` — zprávy v dead letter | `sudo shpd-mail dlq`, detail `sudo shpd-mail queue show <id>`; po opravě příčiny `queue retry <id>` (nebo `--ds <id>`), neopravitelné `queue drop <id>`. Upozornění zmizí s dalším reportem. |
-| `router_queue_stuck` — nejstarší čekající zpráva přes 30 min | `sudo shpd-mail queue list --state pending`, `sudo shpd-mail logs -n 200` — typicky nedostupný DS server nebo neplatný `mail_token` (shpd vrací 401, worker retryuje). |
+| `router_queue_stuck` — nejstarší čekající zpráva přes 30 min | `sudo shpd-mail queue list --state pending`, `sudo shpd-mail logs -n 200` — typicky nedostupný DS server (5xx, timeout — worker opakuje). Neplatný `mail_token` (401) skončí v dead letter, ne ve frontě — `router_dead_letter`. |
 | `router_service_down` — služba není `active` (nález na službu) | `sudo shpd-mail status`, `sudo shpd-mail logs -n 200`, pak `sudo systemctl restart shipard-mail-router.target` (časovače `systemctl enable --now shipard-mail-router-<název>.timer`). |
 | `router_lookup_stale` — lookup se přes hodinu nestáhl | `sudo shpd-mail lookup-sync` (výpis z journalu), `sudo shpd-mail doctor` (dosažitelnost URL a klíč). Router mezitím routuje podle posledního `lookup.json`. |
 
