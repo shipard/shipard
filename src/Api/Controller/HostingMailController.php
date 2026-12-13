@@ -128,9 +128,10 @@ class HostingMailController
 
         // Zdroje záznamů z doplňků (#191 D30). Pořadí podle id zdroje —
         // deterministické, stabilní ETag.
-        foreach (($this->sources ?? MailLookupSources::none())->all() as $source) {
+        $sources = $this->sources ?? MailLookupSources::none();
+        foreach ($sources->all() as $source) {
             try {
-                $entries = $source->entries($db, $cipher);
+                $entries = $source->entries($db, $cipher, $sources->config());
             } catch (\Throwable $e) {
                 ErrorLogger::logException($e, 'hosting mail lookup: zdroj záznamů selhal — lookup se nevydá (' . $source->id() . ')');
                 return Response::error('LOOKUP_SOURCE_FAILED', 'Lookup source failed: ' . $source->id(), 503);

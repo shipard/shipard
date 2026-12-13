@@ -21,10 +21,16 @@ final class MailLookupSources
     private array $instances = [];
 
     /** @param array<string, class-string<MailLookupSource>> $classes */
-    private function __construct(array $classes)
+    private function __construct(array $classes, private readonly ?ConfigRuntime $config = null)
     {
         ksort($classes, SORT_STRING);
         $this->classes = $classes;
+    }
+
+    /** Konfigurace zdroje dat, ze které registr vznikl — zdroje ji dostávají do `entries()`. */
+    public function config(): ?ConfigRuntime
+    {
+        return $this->config;
     }
 
     public static function fromConfig(?ConfigRuntime $config): self
@@ -39,7 +45,7 @@ final class MailLookupSources
                 }
             }
         }
-        return new self($classes);
+        return new self($classes, $config);
     }
 
     public static function none(): self
@@ -48,9 +54,9 @@ final class MailLookupSources
     }
 
     /** @param list<MailLookupSource> $sources */
-    public static function of(array $sources): self
+    public static function of(array $sources, ?ConfigRuntime $config = null): self
     {
-        $self = new self([]);
+        $self = new self([], $config);
         foreach ($sources as $source) {
             $self->classes[$source->id()] = $source::class;
             $self->instances[$source->id()] = $source;

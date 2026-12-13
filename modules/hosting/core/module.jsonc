@@ -299,7 +299,7 @@
 
     // Registr adresních klíčů (#191 D29, docs/hosting.md §5.3c): provisioner
     // převezme klíče existujících zdrojů dat a rezervovaná jména; vlastníci
-    // jádra `dataSources` a `reserved` (doplněk hosting.legacy přidá svého).
+    // jádra `dataSources` a `reserved` (doplněk přidá svého).
     "provisioners": [
         { "class": "Shipard\\Module\\Hosting\\Core\\AddressKeys\\AddressKeysProvisioner" }
     ],

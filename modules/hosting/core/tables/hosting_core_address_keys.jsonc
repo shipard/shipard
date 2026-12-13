@@ -7,7 +7,7 @@
     // Registr adresních klíčů (#191 D29, docs/hosting.md §5.3c): každý
     // obsazený řetězec, podle kterého se hledá zdroj dat v adrese pošty
     // a v subdoméně — `ds_id` a `web_id` vlastních zdrojů dat, klíče
-    // cizích evidencí (doplněk hosting.legacy) a rezervovaná jména.
+    // cizích evidencí (doplňky přes `hostingAddressKeyOwners`) a rezervovaná jména.
     // Jediný zápis je `AddressKeys\AddressKeyRegistry`, volaný dokumentem
     // vlastníka v transakci uložení; koš klíče uvolní, archiv drží.
     // Bez Document třídy a bez formuláře — viewer je jen ke čtení.

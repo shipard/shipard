@@ -1,0 +1,87 @@
+{
+    // Staré zdroje dat (#191 D22–D31, docs/hosting.md §5.3c): evidence zdrojů
+    // dat, které běží ve starém systému (dnes starý Shipard), aby jejich
+    // poštu mohl doručovat mail-router (`target: "legacy"`). Doplněk
+    // hostingu: zapíná se jen na hostingovém zdroji dat
+    // (`shpd-ds ds-module enable hosting.legacy`) a po dokončení převodů se
+    // vypne. Jádro hostingu o něm neví — napojuje se přes registr adresních
+    // klíčů (`hostingAddressKeyOwners`) a zdroje záznamů lookupu
+    // (`hostingMailLookupSources`).
+    "id": "hosting.legacy",
+    "name": "Legacy data sources",
+    "name:cs": "Staré zdroje dat",
+    "name:en": "Legacy data sources",
+    "description": "Data sources running in a legacy system (old Shipard): import, mail keys for the mail router, lookup entries with target legacy",
+    "description:cs": "Zdroje dat běžící ve starém systému (starý Shipard): import, poštovní klíče pro mail-router, záznamy lookupu s cílem legacy",
+    "description:en": "Data sources running in a legacy system (old Shipard): import, mail keys for the mail router, lookup entries with target legacy",
+
+    "kind": "addon",
+
+    "dependencies": ["hosting.core"],
+
+    "tables": [
+        "hosting_legacy_data_sources"
+    ],
+
+    "documentClasses": [
+        {
+            "table": "hosting_legacy_data_sources",
+            "class": "Shipard\\Module\\Hosting\\Legacy\\LegacyDataSourceDocument"
+        }
+    ],
+
+    // Adresní klíče řádku (`source_id`, `web_id`, aliasy) v registru
+    // hosting.core — vlastník `legacyDataSources` (D29).
+    "hostingAddressKeyOwners": [
+        { "id": "legacyDataSources", "class": "Shipard\\Module\\Hosting\\Legacy\\LegacyKeyOwner" }
+    ],
+
+    // Záznamy lookupu mail-routeru s `target: "legacy"` (D24, D30).
+    "hostingMailLookupSources": [
+        { "id": "legacyDataSources", "class": "Shipard\\Module\\Hosting\\Legacy\\LegacyMailLookupSource" }
+    ],
+
+    "commands": [
+        "Shipard\\Module\\Hosting\\Legacy\\Command\\HostingLegacyImportCommand",
+        "Shipard\\Module\\Hosting\\Legacy\\Command\\HostingLegacyMailKeysCommand"
+    ],
+
+    "viewers": [
+        {
+            "id": "hosting.legacy.dataSources",
+            "name": "Legacy data sources",
+            "name:cs": "Staré zdroje dat",
+            "name:en": "Legacy data sources",
+            "icon": "database",
+            "table": "hosting_legacy_data_sources",
+            "class": "Shipard\\Module\\Hosting\\Legacy\\Ui\\LegacyDataSourcesViewer",
+            "adminOnly": true
+        }
+    ],
+
+    // Nastavení → Hosting, hned za Zdroji dat (order 20) a před registrem
+    // adresních klíčů (23).
+    "settingsItems": [
+        { "viewer": "hosting.legacy.dataSources", "section": "other", "subsection": "other.hosting", "order": 22 }
+    ],
+
+    "forms": [
+        {
+            "table": "hosting_legacy_data_sources",
+            "class": "Shipard\\Module\\Hosting\\Legacy\\Ui\\LegacyDataSourcesForm"
+        }
+    ],
+
+    "config": [
+        {
+            // Systémy, ve kterých staré zdroje dat běží (D27) — klíče shodné
+            // s id konektorů převodníku (#191 D16).
+            "id": "hosting.legacy.systems",
+            "file": "config/systems.jsonc"
+        },
+        {
+            "id": "hosting.legacy.viewerDetailLabels",
+            "file": "config/viewerDetailLabels.jsonc"
+        }
+    ]
+}

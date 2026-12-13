@@ -113,7 +113,8 @@ final class AddressKeyRegistry
         }
         foreach ($wanted as $key => $kind) {
             if (!isset($current[$key])) {
-                $this->insert($owner, $ownerId, $kind, $key);
+                // Klíč z číslic (gid starého systému) je jako klíč pole int.
+                $this->insert($owner, $ownerId, $kind, (string) $key);
             }
         }
     }

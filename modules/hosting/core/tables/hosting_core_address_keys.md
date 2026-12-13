@@ -4,7 +4,7 @@ Registr adresních klíčů hostingu (#191 D29, `docs/hosting.md` §5.3c):
 každý obsazený řetězec, podle kterého mail-router a subdomény hledají
 zdroj dat — `ds_id` a `web_id` vlastních zdrojů dat (vlastník
 `dataSources`), rezervovaná jména (`reserved`) a klíče cizích evidencí
-(doplněk `hosting.legacy`, vlastník `legacyDataSources`). Jedinečnost
+(doplněk se starými zdroji dat, vlastník `legacyDataSources`). Jedinečnost
 klíčů napříč tabulkami drží tahle tabulka, ne indexy tabulek vlastníků
 (`unq_web_id` v tabulce DS je proto obyčejný index).
 

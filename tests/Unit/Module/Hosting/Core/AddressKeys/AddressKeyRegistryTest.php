@@ -68,6 +68,15 @@ class AddressKeyRegistryTest extends TestCase
         $this->assertSame('alias', $this->db->keyRows()[1]['kind']);
     }
 
+    public function testReplaceKeepsNumericKeysAsStrings(): void
+    {
+        // gid starého systému z číslic je jako klíč pole int — do registru jde řetězec.
+        $this->registry->replace('legacyDataSources', 3, [['kind' => 'sourceId', 'key' => '12345678901234'], ['kind' => 'alias', 'key' => '777']]);
+
+        $rows = array_values(array_filter($this->db->keyRows(), static fn (array $r): bool => $r['owner'] === 'legacyDataSources'));
+        $this->assertSame(['12345678901234', '777'], array_column($rows, 'key'));
+    }
+
     public function testReplaceWithTakenKeyThrows(): void
     {
         $this->expectException(KeyTakenException::class);

@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Hosting\Core\MailRouter;
 
+use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Security\DsSecretCipher;
 
 /**
  * Zdroj záznamů lookupu mail-routeru (#191 D30, docs/hosting.md §5.3c):
  * modul dodá do `GET /_hosting/mail/lookup` záznamy zdrojů dat, které
- * hosting sám nevede (doplněk `hosting.legacy`). Deklaruje se polem
+ * hosting sám nevede (doplněk se starými zdroji dat). Deklaruje se polem
  * `hostingMailLookupSources` v `module.jsonc` (`{id, class}` → cfgItem
  * `hosting.core.mailLookupSources`); třída bez argumentů konstruktoru.
  *
@@ -31,5 +32,5 @@ interface MailLookupSource
      *
      * @return array<string, array{api_url: string, api_token: string, target: string}>
      */
-    public function entries(DataSourceConnection $db, DsSecretCipher $cipher): array;
+    public function entries(DataSourceConnection $db, DsSecretCipher $cipher, ?ConfigRuntime $config): array;
 }

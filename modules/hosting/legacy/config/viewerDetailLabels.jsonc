@@ -1,0 +1,24 @@
+{
+    // hosting.legacy.viewerDetailLabels
+    //
+    // Texty vieweru Staré zdroje dat (`Ui\LegacyDataSourcesViewer`) — jen
+    // sekce `texts` (čte `TableViewer::detailText()`); tab Přehled je
+    // sdílený v core.system.viewerDetailLabels. Holé `name` je anglická
+    // varianta a shoduje se s fallbackem v PHP.
+
+    "texts": {
+        // Řádek seznamu i detail: stav poštovního klíče. Hodnota klíče se
+        // nikde neukazuje.
+        "keyNone": { "name": "no mail key", "name:cs": "bez poštovního klíče", "name:en": "no mail key" },
+        "keyPending": { "name": "mail key not deployed", "name:cs": "poštovní klíč nenasazený", "name:en": "mail key not deployed" },
+        "keyDeployed": { "name": "mail key deployed", "name:cs": "poštovní klíč nasazený", "name:en": "mail key deployed" },
+        "keyDeployedAt": { "name": "deployed {date}", "name:cs": "nasazený {date}", "name:en": "deployed {date}" },
+        // Detail: nadpisy skupin vlastností.
+        "groupPlacement": { "name": "Placement", "name:cs": "Umístění", "name:en": "Placement" },
+        "groupAdmin": { "name": "Administrator in the legacy system", "name:cs": "Správce ve starém systému", "name:en": "Administrator in the legacy system" },
+        "groupMailKey": { "name": "Mail key", "name:cs": "Poštovní klíč", "name:en": "Mail key" },
+        "mailKeyState": { "name": "State", "name:cs": "Stav", "name:en": "State" },
+        // Filtr seznamu podle systému.
+        "filterSystem": { "name": "System", "name:cs": "Systém", "name:en": "System" }
+    }
+}

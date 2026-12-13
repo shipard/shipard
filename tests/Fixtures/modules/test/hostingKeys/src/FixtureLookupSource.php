@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Test\HostingKeys;
 
+use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Security\DsSecretCipher;
 use Shipard\Module\Hosting\Core\MailRouter\MailLookupSource;
@@ -20,7 +21,7 @@ class FixtureLookupSource implements MailLookupSource
         return 'fixture';
     }
 
-    public function entries(DataSourceConnection $db, DsSecretCipher $cipher): array
+    public function entries(DataSourceConnection $db, DsSecretCipher $cipher, ?ConfigRuntime $config): array
     {
         if (self::$fail) {
             throw new \RuntimeException('fixture lookup source failed');

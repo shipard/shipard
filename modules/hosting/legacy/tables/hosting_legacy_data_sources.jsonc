@@ -1,0 +1,237 @@
+{
+    "tableId": 497,
+    "name": "Legacy data sources",
+    "name:cs": "Hosting — staré zdroje dat",
+    "name:en": "Legacy data sources",
+
+    "adminOnly": true,
+
+    // Přechody stavů jdou přes dokument (#191 D29): koš uvolní adresní
+    // klíče řádku, obnova z koše je znovu získává — obsazený klíč obnovu
+    // zastaví.
+    "stateTransitionsRunDocumentHooks": true,
+
+    "displayPattern": "{name}",
+
+    "docStates": {
+        "stateColumn": "docState",
+        "mainColumn": "docStateMain",
+        "cfgItem": "core.system.docStatesArchive"
+    },
+
+    "columnGroups": [
+        { "id": "identity", "name": "Identity", "name:cs": "Identifikace", "name:en": "Identity" },
+        { "id": "placement", "name": "Placement", "name:cs": "Umístění", "name:en": "Placement" },
+        { "id": "admin", "name": "Administrator", "name:cs": "Správce", "name:en": "Administrator" },
+        { "id": "mail", "name": "Mail", "name:cs": "Pošta", "name:en": "Mail" },
+        { "id": "status", "name": "Status", "name:cs": "Stav", "name:en": "Status" }
+    ],
+
+    "columns": [
+        {
+            "id": "id",
+            "name": "ID",
+            "type": "int",
+            "autoIncrement": true,
+            "primaryKey": true
+        },
+
+        // --- identifikace ---
+
+        {
+            // Klíč cfgItem hosting.legacy.systems; po založení se nemění.
+            "id": "system",
+            "name": "System",
+            "name:cs": "Systém",
+            "name:en": "System",
+            "type": "enumString",
+            "length": 30,
+            "cfgItem": "hosting.legacy.systems",
+            "nullable": false,
+            "group": "identity"
+        },
+        {
+            // ID zdroje dat ve starém systému ([A-Za-z0-9-]{1,40}); u starého
+            // Shipardu gid. Po založení se nemění.
+            "id": "source_id",
+            "name": "Source ID",
+            "name:cs": "ID ve zdrojovém systému",
+            "name:en": "Source ID",
+            "type": "varchar",
+            "length": 40,
+            "nullable": false,
+            "group": "identity"
+        },
+        {
+            "id": "name",
+            "name": "Name",
+            "name:cs": "Název",
+            "name:en": "Name",
+            "type": "varchar",
+            "length": 200,
+            "nullable": false,
+            "group": "identity"
+        },
+        {
+            // Pravidla registru adresních klíčů; NULL = bez web id.
+            "id": "web_id",
+            "name": "Web ID",
+            "name:cs": "Web ID",
+            "name:en": "Web ID",
+            "type": "varchar",
+            "length": 50,
+            "nullable": true,
+            "group": "identity"
+        },
+        {
+            // Další adresní klíče oddělené čárkou, malými písmeny.
+            "id": "aliases",
+            "name": "Aliases",
+            "name:cs": "Aliasy",
+            "name:en": "Aliases",
+            "type": "varchar",
+            "length": 250,
+            "nullable": true,
+            "group": "identity"
+        },
+
+        // --- umístění ---
+
+        {
+            "id": "url_app",
+            "name": "Application URL",
+            "name:cs": "URL aplikace",
+            "name:en": "Application URL",
+            "type": "varchar",
+            "length": 200,
+            "nullable": false,
+            "group": "placement"
+        },
+        {
+            // Jméno zdrojového serveru, jak ho zná ssh config Nového Shipardu.
+            "id": "source_server",
+            "name": "Source server",
+            "name:cs": "Zdrojový server",
+            "name:en": "Source server",
+            "type": "varchar",
+            "length": 100,
+            "nullable": true,
+            "group": "placement"
+        },
+
+        // --- správce ve starém systému (D31: jen evidence) ---
+
+        {
+            "id": "admin_email",
+            "name": "Administrator e-mail",
+            "name:cs": "E-mail správce",
+            "name:en": "Administrator e-mail",
+            "type": "varchar",
+            "length": 200,
+            "nullable": true,
+            "group": "admin"
+        },
+        {
+            "id": "admin_name",
+            "name": "Administrator name",
+            "name:cs": "Jméno správce",
+            "name:en": "Administrator name",
+            "type": "varchar",
+            "length": 200,
+            "nullable": true,
+            "group": "admin"
+        },
+
+        // --- pošta ---
+
+        {
+            // Poštovní klíč shpd_mr_… (D23); šifruje LegacyDataSourceDocument.
+            "id": "mail_token",
+            "name": "Mail key",
+            "name:cs": "Poštovní klíč",
+            "name:en": "Mail key",
+            "type": "encrypted_text",
+            "nullable": true,
+            "sensitive": true,
+            "group": "mail"
+        },
+        {
+            // Čas potvrzení, že starý systém zná hash aktuálního klíče (D25).
+            // Nový klíč ho vynuluje; nastavuje jen hosting-legacy-mail-keys confirm.
+            "id": "mail_key_deployed_at",
+            "name": "Mail key deployed at",
+            "name:cs": "Poštovní klíč nasazen",
+            "name:en": "Mail key deployed at",
+            "type": "datetime",
+            "nullable": true,
+            "system": true,
+            "group": "mail"
+        },
+
+        // --- stav ---
+
+        {
+            "id": "created",
+            "name": "Created",
+            "name:cs": "Vytvořeno",
+            "name:en": "Created",
+            "type": "datetime",
+            "nullable": false,
+            "group": "status"
+        },
+        {
+            "id": "modified",
+            "name": "Modified",
+            "name:cs": "Změněno",
+            "name:en": "Modified",
+            "type": "datetime",
+            "nullable": false,
+            "group": "status"
+        },
+
+        // --- doc state (systémové) ---
+
+        {
+            "id": "docState",
+            "name": "Document state",
+            "name:cs": "Stav dokumentu",
+            "name:en": "Document state",
+            "type": "smallint",
+            "nullable": false,
+            "default": 10,
+            "system": true,
+            "group": "status"
+        },
+        {
+            "id": "docStateMain",
+            "name": "Main state",
+            "name:cs": "Hlavní stav",
+            "name:en": "Main state",
+            "type": "smallint",
+            "nullable": false,
+            "default": 0,
+            "system": true,
+            "group": "status"
+        }
+    ],
+
+    "indexes": [
+        {
+            // Jedinečná dvojice systém × id ve zdrojovém systému.
+            "id": "unq_system_source",
+            "type": "unique",
+            "columns": [
+                {"column": "system"},
+                {"column": "source_id"}
+            ]
+        },
+        {
+            "id": "idx_doc_state",
+            "type": "index",
+            "columns": [
+                {"column": "docStateMain"},
+                {"column": "docState"}
+            ]
+        }
+    ]
+}
