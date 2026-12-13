@@ -14,6 +14,8 @@ use Shipard\Core\Document\DocumentRegistry;
 use Shipard\Core\Document\TableGateway;
 use Shipard\Core\Module\InstallModuleRegistry;
 use Shipard\Core\Settings\SettingsStore;
+use Shipard\Module\Hosting\Core\AddressKeys\AddressKeyRegistry;
+use Shipard\Module\Hosting\Core\AddressKeys\DataSourcesKeyOwner;
 use Shipard\Module\Hosting\Core\HostingDataSourceDocument;
 
 /**
@@ -184,17 +186,16 @@ class HostingPortalController
             return Response::success(['available' => false, 'reason' => $ruleError]);
         }
 
-        // Pokrývá i hodnoty obsazené pending požadavky — unq_web_id je
-        // globální přes všechny lifecycle stavy.
-        $taken = $db->fetchSingle(
-            'SELECT `id` FROM `hosting_core_data_sources` WHERE `web_id` = %s',
-            $value,
-        );
-        $isTaken = $taken !== null && $taken !== false;
-
+        // Obsazenost říká registr adresních klíčů (#191 D29): zdroje dat
+        // v každém lifecycle stavu mimo koš, cizí evidence i rezervovaná
+        // jména založená provisionerem nebo doplňkem.
+        $collision = (new AddressKeyRegistry($db))->collisions(DataSourcesKeyOwner::ID, 0, [$value])[0] ?? null;
+        if ($collision === null) {
+            return Response::success(['available' => true, 'reason' => null]);
+        }
         return Response::success([
-            'available' => !$isTaken,
-            'reason'    => $isTaken ? 'taken' : null,
+            'available' => false,
+            'reason'    => $collision->isReserved() ? 'reserved' : 'taken',
         ]);
     }
 

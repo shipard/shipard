@@ -2,7 +2,7 @@
     // hosting.core.viewerDetailLabels
     //
     // Texty viewerů hostingu — seznamy a detaily: `AiUsageViewer` (Spotřeba
-    // AI), `AiTokensViewer`, `DataSourcesViewer`, `DsUsersViewer`,
+    // AI), `AiTokensViewer`, `AddressKeysViewer`, `DataSourcesViewer`, `DsUsersViewer`,
     // `MailRoutersViewer`, `ServersViewer`. Jen sekce `texts` (čte
     // `TableViewer::detailText()`) a sekce `tabs` s taby nad report
     // mail-routeru (#208 U22, čte `detailTabLabel()`); tab Přehled je sdílený
@@ -56,6 +56,12 @@
         // ── DataSourcesViewer (Zdroje dat) ──────────────────────────────
         // Detail: skupina vlastností s adresou, serverem a vlastníkem.
         "groupPlacement": { "name": "Placement", "name:cs": "Umístění", "name:en": "Placement" },
+
+        // ── AddressKeysViewer (Adresní klíče, #191 D29) ─────────────────
+        // Řádek i detail: vlastník klíče s id jeho řádku (rezervovaná jména
+        // řádek nemají); nadpis skupiny vlastností.
+        "ownerRow": { "name": "{owner}, row {id}", "name:cs": "{owner}, řádek {id}", "name:en": "{owner}, row {id}" },
+        "groupAddressKey": { "name": "Address key", "name:cs": "Adresní klíč", "name:en": "Address key" },
 
         // ── DsUsersViewer (Uživatelé zdrojů dat) ────────────────────────
         // Detail: nadpis skupiny vlastností vazby uživatel ↔ zdroj dat.

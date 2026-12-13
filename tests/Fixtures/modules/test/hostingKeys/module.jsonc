@@ -1,0 +1,17 @@
+// Fixture pro testy bodů rozšíření hostingu (#191 D29, D30): vlastník
+// adresních klíčů a zdroj záznamů lookupu deklarované v module.jsonc.
+{
+    "id": "test.hostingKeys",
+    "name": "Test hosting keys",
+    "description": "Fixture module: hostingAddressKeyOwners and hostingMailLookupSources declared in module.jsonc.",
+
+    "dependencies": [],
+
+    "hostingAddressKeyOwners": [
+        {"id": "fixture", "class": "Shipard\\Module\\Test\\HostingKeys\\FixtureKeyOwner"}
+    ],
+
+    "hostingMailLookupSources": [
+        {"id": "fixture", "class": "Shipard\\Module\\Test\\HostingKeys\\FixtureLookupSource"}
+    ]
+}

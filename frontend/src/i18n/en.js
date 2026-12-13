@@ -1099,7 +1099,7 @@ export default {
   'portal.create.name': 'Name',
   'portal.create.webId': 'Web address',
   'portal.create.webIdPlaceholder': 'my-company',
-  'portal.create.webIdHint': '3–50 characters: lowercase a–z, digits and hyphen; must not start or end with a hyphen.',
+  'portal.create.webIdHint': '3–50 characters: lowercase a–z, digits and hyphen; must not start or end with a hyphen or be digits only.',
   'portal.create.webIdChecking': 'Checking availability…',
   'portal.create.webIdAvailable': 'The address is available.',
   'portal.create.webIdFormat': 'The address does not match the required format.',

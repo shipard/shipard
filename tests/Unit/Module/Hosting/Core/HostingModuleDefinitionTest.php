@@ -36,6 +36,7 @@ class HostingModuleDefinitionTest extends TestCase
                 'hosting_core_ds_stats',
                 'hosting_core_mail_router_days',
                 'hosting_core_mail_router_refusals',
+                'hosting_core_address_keys',
             ],
             $module->tables,
         );
@@ -111,14 +112,15 @@ class HostingModuleDefinitionTest extends TestCase
             }
         }
 
-        $uniqueIndexes = [];
+        $indexTypes = [];
         foreach ($def->indexes as $index) {
-            if ($index->type === 'unique') {
-                $uniqueIndexes[] = $index->id;
-            }
+            $indexTypes[$index->id] = $index->type;
         }
-        $this->assertContains('unq_ds_id', $uniqueIndexes);
-        $this->assertContains('unq_web_id', $uniqueIndexes);
+        $this->assertSame('unique', $indexTypes['unq_ds_id']);
+        // Jedinečnost web_id drží registr adresních klíčů (#191 D29) —
+        // unikátní index by koši nedovolil klíč uvolnit.
+        $this->assertSame('index', $indexTypes['unq_web_id']);
+        $this->assertTrue($def->stateTransitionsRunDocumentHooks, 'koš a obnova musí projít dokumentem (#191 D29)');
     }
 
     public function testMailRoutersTableShape(): void

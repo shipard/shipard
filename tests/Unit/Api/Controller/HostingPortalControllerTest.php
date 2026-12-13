@@ -368,6 +368,10 @@ class HostingPortalControllerTest extends TestCase
             ['ab', false, 'format'],
             ['nova_firma', false, 'format'],
             ['www', false, 'reserved'],
+            ['hq', false, 'reserved'],
+            ['12345', false, 'format'],
+            ['new-firma', false, 'reserved'],
+            ['rezervovane-doplnkem', false, 'reserved'],
             ['obsazene', false, 'taken'],
             ['volne-jmeno', true, null],
             // Normalizace před kontrolou — velká písmena a mezery projdou.
@@ -546,12 +550,25 @@ class HostingPortalControllerTest extends TestCase
     ): DataSourceConnection {
         $db = $this->createMock(DataSourceConnection::class);
         $db->method('fetchAll')->willReturnCallback(
-            function (string $sql, ...$args) use ($linkedRows, $pendingRows): array {
+            function (string $sql, ...$args) use ($linkedRows, $pendingRows, $takenWebIds): array {
                 if (str_contains($sql, 'hosting_core_ds_users')) {
                     return $linkedRows;
                 }
                 if (str_contains($sql, '`owner` = %i')) {
                     return $pendingRows;
+                }
+                // Registr adresních klíčů (#191 D29): obsazené web_id drží
+                // jiný zdroj dat, `rezervovane-doplnkem` rezervoval doplněk.
+                if (str_contains($sql, 'hosting_core_address_keys')) {
+                    $rows = [];
+                    foreach ((array) $args[0] as $key) {
+                        if (in_array($key, $takenWebIds, true)) {
+                            $rows[] = ['key' => $key, 'kind' => 'webId', 'owner' => 'dataSources', 'owner_id' => 7];
+                        } elseif ($key === 'rezervovane-doplnkem') {
+                            $rows[] = ['key' => $key, 'kind' => 'reserved', 'owner' => 'reserved', 'owner_id' => 0];
+                        }
+                    }
+                    return $rows;
                 }
                 return [];
             },

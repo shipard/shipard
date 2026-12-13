@@ -1112,7 +1112,7 @@ export default {
   'portal.create.name': 'Název',
   'portal.create.webId': 'Webová adresa',
   'portal.create.webIdPlaceholder': 'moje-firma',
-  'portal.create.webIdHint': '3–50 znaků: malá písmena a–z, číslice a pomlčka; nesmí začínat ani končit pomlčkou.',
+  'portal.create.webIdHint': '3–50 znaků: malá písmena a–z, číslice a pomlčka; nesmí začínat ani končit pomlčkou ani být jen z číslic.',
   'portal.create.webIdChecking': 'Kontroluji dostupnost…',
   'portal.create.webIdAvailable': 'Adresa je volná.',
   'portal.create.webIdFormat': 'Adresa nevyhovuje formátu.',

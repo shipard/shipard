@@ -22,7 +22,8 @@
         "Shipard\\Module\\Hosting\\Core\\Command\\HostingServerKeyCommand",
         "Shipard\\Module\\Hosting\\Core\\Command\\HostingRouterKeyCommand",
         "Shipard\\Module\\Hosting\\Core\\Command\\HostingAiGwInitCommand",
-        "Shipard\\Module\\Hosting\\Core\\Command\\HostingAiTokenCommand"
+        "Shipard\\Module\\Hosting\\Core\\Command\\HostingAiTokenCommand",
+        "Shipard\\Module\\Hosting\\Core\\Command\\HostingAddressKeysCommand"
     ],
 
     "tables": [
@@ -35,7 +36,8 @@
         "hosting_core_ai_usage",
         "hosting_core_ds_stats",
         "hosting_core_mail_router_days",
-        "hosting_core_mail_router_refusals"
+        "hosting_core_mail_router_refusals",
+        "hosting_core_address_keys"
     ],
 
     "documentClasses": [
@@ -60,6 +62,7 @@
     "settingsItems": [
         { "viewer": "hosting.core.servers",     "section": "other", "subsection": "other.hosting", "order": 10 },
         { "viewer": "hosting.core.dataSources", "section": "other", "subsection": "other.hosting", "order": 20 },
+        { "viewer": "hosting.core.addressKeys", "section": "other", "subsection": "other.hosting", "order": 23 },
         { "viewer": "hosting.core.mailRouters", "section": "other", "subsection": "other.hosting", "order": 25 },
         { "viewer": "hosting.core.dsUsers",     "section": "other", "subsection": "other.hosting", "order": 30 },
         { "page": "hostingOidc",                "section": "other", "subsection": "other.hosting", "order": 40 },
@@ -146,6 +149,17 @@
             "icon": "database",
             "table": "hosting_core_data_sources",
             "class": "Shipard\\Module\\Hosting\\Core\\DataSourcesViewer"
+        },
+        {
+            // Registr adresních klíčů (#191 D29) — jen ke čtení.
+            "id": "hosting.core.addressKeys",
+            "name": "Address keys",
+            "name:cs": "Adresní klíče",
+            "name:en": "Address keys",
+            "icon": "hash",
+            "table": "hosting_core_address_keys",
+            "class": "Shipard\\Module\\Hosting\\Core\\AddressKeysViewer",
+            "adminOnly": true
         },
         {
             "id": "hosting.core.dsUsers",
@@ -283,10 +297,27 @@
         }
     ],
 
+    // Registr adresních klíčů (#191 D29, docs/hosting.md §5.3c): provisioner
+    // převezme klíče existujících zdrojů dat a rezervovaná jména; vlastníci
+    // jádra `dataSources` a `reserved` (doplněk hosting.legacy přidá svého).
+    "provisioners": [
+        { "class": "Shipard\\Module\\Hosting\\Core\\AddressKeys\\AddressKeysProvisioner" }
+    ],
+
+    "hostingAddressKeyOwners": [
+        { "id": "dataSources", "class": "Shipard\\Module\\Hosting\\Core\\AddressKeys\\DataSourcesKeyOwner" },
+        { "id": "reserved",    "class": "Shipard\\Module\\Hosting\\Core\\AddressKeys\\ReservedKeyOwner" }
+    ],
+
     "config": [
         {
             "id": "hosting.core.dsLifecycle",
             "file": "config/dsLifecycle.jsonc"
+        },
+        {
+            // Druhy adresních klíčů registru (#191 D29).
+            "id": "hosting.core.addressKeyKinds",
+            "file": "config/addressKeyKinds.jsonc"
         },
         {
             "id": "hosting.core.dsUserRoles",
@@ -303,7 +334,7 @@
             "file": "config/texts.jsonc"
         },
         {
-            // Texty viewerů hostingu (#133 D66) — zatím jen Spotřeba AI.
+            // Texty viewerů hostingu (#133 D66).
             "id": "hosting.core.viewerDetailLabels",
             "file": "config/viewerDetailLabels.jsonc"
         }

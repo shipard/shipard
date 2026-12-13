@@ -9,6 +9,10 @@ use Shipard\Core\Document\ValidationError;
 use Shipard\Core\Document\ValidationResult;
 use Shipard\Core\Security\DsSecretCipher;
 use Shipard\Core\Utils\IdGenerator;
+use Shipard\Module\Hosting\Core\AddressKeys\AddressKeyRegistry;
+use Shipard\Module\Hosting\Core\AddressKeys\AddressKeyShape;
+use Shipard\Module\Hosting\Core\AddressKeys\DataSourcesKeyOwner;
+use Shipard\Module\Hosting\Core\AddressKeys\ReservedNames;
 
 /**
  * Document třída pro `hosting_core_data_sources`.
@@ -30,6 +34,16 @@ use Shipard\Core\Utils\IdGenerator;
  *    `oidc_client_secret` a z `web_id` + settingu `hosting.baseDomain`
  *    odvodí `url_app` + `oidc_redirect_uri`. Validace vyžaduje web_id,
  *    server, install_module a owner (aktivní uživatel hostingu — U1).
+ *
+ * 3. Adresní klíče (#191 D29, docs/hosting.md §5.3c): řádek drží `ds_id`
+ *    a vyplněný `web_id` v registru `hosting_core_address_keys` jako
+ *    vlastník `dataSources`. Obsazenost hlídá validace přes registr
+ *    (hezká chyba `DUPLICATE` / `RESERVED` na poli), zápis dělá
+ *    `afterPersist()` v transakci uložení (`replace`; koš = `release`),
+ *    unikátní index registru je poslední autorita (`KeyTakenException`
+ *    → domainError). Obnova z koše s obsazeným klíčem skončí chybou
+ *    `_form` `key_taken`. Přechody stavů proto jdou přes dokument
+ *    (`stateTransitionsRunDocumentHooks`).
  */
 class HostingDataSourceDocument extends Document
 {
@@ -40,35 +54,37 @@ class HostingDataSourceDocument extends Document
      */
     public const WEB_ID_PATTERN = '/^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/';
 
-    /** Rezervované hodnoty web_id — kolidují s infrastrukturními subdoménami. */
-    public const RESERVED_WEB_IDS = [
-        'www', 'mail', 'smtp', 'imap', 'api', 'portal', 'admin', 'home',
-        'ns', 'dev', 'test', 'app', 'auth', 'oidc',
-    ];
+    /**
+     * Rezervované hodnoty web_id — od #191 D29 je zdroj pravdy
+     * {@see ReservedNames::WEB_IDS} (registr adresních klíčů); konstanta
+     * zůstává pro čtenáře zvenčí.
+     */
+    public const RESERVED_WEB_IDS = ReservedNames::WEB_IDS;
 
     private ?DsSecretCipher $cipher = null;
+    private ?AddressKeyRegistry $addressKeys = null;
 
     public static function normalizeWebId(string $webId): string
     {
-        return mb_strtolower(trim($webId));
+        return AddressKeyShape::normalize($webId);
     }
 
     /**
-     * Formát + blocklist web_id — jediné místo s pravidly, sdílené validací
-     * dokumentu a portálovým endpointem check-web-id. Očekává normalizovanou
-     * hodnotu (normalizeWebId).
+     * Formát + rezervace web_id bez databáze — sdílené validací dokumentu
+     * a portálovým endpointem check-web-id; pravidla drží
+     * {@see AddressKeyShape::checkWebId()}. Očekává normalizovanou hodnotu.
      *
      * @return null|'format'|'reserved'
      */
     public static function checkWebIdRules(string $webId): ?string
     {
-        if (preg_match(self::WEB_ID_PATTERN, $webId) !== 1) {
-            return 'format';
-        }
-        if (in_array($webId, self::RESERVED_WEB_IDS, true)) {
-            return 'reserved';
-        }
-        return null;
+        return AddressKeyShape::checkWebId($webId);
+    }
+
+    /** Registr nad spojením dokumentu (stejná transakce); test ho podstrčí. */
+    public function setAddressKeyRegistry(AddressKeyRegistry $registry): void
+    {
+        $this->addressKeys = $registry;
     }
 
     public function setSecretCipher(DsSecretCipher $cipher): void
@@ -81,8 +97,9 @@ class HostingDataSourceDocument extends Document
         $result = new ValidationResult();
 
         $isNew = empty($data['id']);
+        $original = !$isNew ? $this->originalKeysRow((int) $data['id']) : null;
 
-        // web_id (D3): normalizace + formát/blocklist/duplicita — na rozdíl
+        // web_id (D3): normalizace + formát/blocklist/obsazenost — na rozdíl
         // od request bloku níže běží i pro adminské editace, ale jen u nového
         // řádku nebo při ZMĚNĚ hodnoty. Editace se zachovaným web_id projde
         // vždy, i kdyby hodnota dnešním pravidlům nevyhovovala (historické
@@ -91,42 +108,53 @@ class HostingDataSourceDocument extends Document
             $data['web_id'] = self::normalizeWebId($data['web_id']);
             $webId = $data['web_id'];
 
-            $changed = $isNew;
-            if (!$isNew && $this->db !== null) {
-                $original = $this->db->fetchSingle(
-                    'SELECT web_id FROM hosting_core_data_sources WHERE id = %i',
-                    (int) $data['id'],
-                );
-                $changed = (string) $original !== $webId;
-            }
+            $changed = $isNew || ($original !== null && (string) ($original['web_id'] ?? '') !== $webId);
 
             if ($webId !== '' && $changed) {
                 $ruleError = self::checkWebIdRules($webId);
                 if ($ruleError === 'format') {
                     $result->addError(
                         'web_id',
-                        'Web ID musí mít 3–50 znaků: malá písmena a–z, číslice a pomlčka; nesmí začínat ani končit pomlčkou.',
+                        'Web ID musí mít 3–50 znaků: malá písmena a–z, číslice a pomlčka; nesmí začínat ani končit pomlčkou ani být jen z číslic.',
                         'INVALID',
                     );
                 } elseif ($ruleError === 'reserved') {
                     $result->addError('web_id', 'Tento identifikátor je rezervovaný.', 'RESERVED');
-                } elseif ($this->db !== null) {
-                    // Hezká hláška; unikátní index unq_web_id zůstává poslední
-                    // autoritou (race mezi SELECTem a INSERTem).
-                    $taken = $isNew
-                        ? $this->db->fetchSingle(
-                            'SELECT id FROM hosting_core_data_sources WHERE web_id = %s',
-                            $webId,
-                        )
-                        : $this->db->fetchSingle(
-                            'SELECT id FROM hosting_core_data_sources WHERE web_id = %s AND id != %i',
-                            $webId,
-                            (int) $data['id'],
-                        );
-                    if ($taken !== null && $taken !== false) {
-                        $result->addError('web_id', 'Tento identifikátor je už obsazený.', 'DUPLICATE');
+                } else {
+                    // Hezká hláška z registru (#191 D29); unikátní index
+                    // registru zůstává poslední autoritou (souběh).
+                    $collision = $this->addressKeys()?->collisions(
+                        DataSourcesKeyOwner::ID,
+                        $isNew ? 0 : (int) $data['id'],
+                        [$webId],
+                    )[0] ?? null;
+                    if ($collision !== null) {
+                        $collision->isReserved()
+                            ? $result->addError('web_id', 'Tento identifikátor je rezervovaný.', 'RESERVED')
+                            : $result->addError('web_id', 'Tento identifikátor je už obsazený.', 'DUPLICATE');
                     }
                 }
+            }
+        }
+
+        // Obnova z koše (#191 D29): klíče řádku se v koši uvolnily a jiný
+        // záznam je mohl obsadit — obnova je získává znovu, nebo skončí.
+        if ($original !== null
+            && (int) ($original['docState'] ?? 0) === 90
+            && array_key_exists('docState', $data)
+            && (int) $data['docState'] !== 90
+        ) {
+            $keys = DataSourcesKeyOwner::keysOf([
+                'ds_id' => $data['ds_id'] ?? $original['ds_id'] ?? null,
+                'web_id' => $data['web_id'] ?? $original['web_id'] ?? null,
+            ]);
+            $collisions = $this->addressKeys()?->collisions(DataSourcesKeyOwner::ID, (int) $data['id'], array_column($keys, 'key')) ?? [];
+            if ($collisions !== []) {
+                $result->addError(
+                    ValidationError::FIELD_FORM,
+                    'Záznam nejde obnovit: identifikátor „' . $collisions[0]->key . '“ mezitím obsadil jiný záznam.',
+                    'key_taken',
+                );
             }
         }
 
@@ -177,6 +205,8 @@ class HostingDataSourceDocument extends Document
 
     public function beforeSave(array &$data, ?array $originalData = null): void
     {
+        $this->trackStateChange($data, $originalData);
+
         $now = date('Y-m-d H:i:s');
         $isNew = empty($data['id']);
 
@@ -214,6 +244,38 @@ class HostingDataSourceDocument extends Document
     }
 
     /**
+     * Adresní klíče řádku v registru (#191 D29) — v transakci uložení.
+     * Čte uložený řádek (uložení z formuláře nese jen část sloupců): koš
+     * klíče uvolní, jinak je srovná se stavem řádku. Obsazený klíč, který
+     * validace nezachytila, je `KeyTakenException` → domainError.
+     */
+    public function afterPersist(array $data): void
+    {
+        $registry = $this->addressKeys();
+        if ($registry === null || empty($data['id'])) {
+            return;
+        }
+        $id = (int) $data['id'];
+        $row = $this->originalKeysRow($id);
+        if ($row === null) {
+            return;
+        }
+        if ((int) ($row['docState'] ?? 0) === 90) {
+            $registry->release(DataSourcesKeyOwner::ID, $id);
+            return;
+        }
+        $registry->replace(DataSourcesKeyOwner::ID, $id, DataSourcesKeyOwner::keysOf($row));
+    }
+
+    /** Tvrdé smazání řádku uvolní jeho klíče. */
+    public function afterDelete(array $data): void
+    {
+        if (!empty($data['id'])) {
+            $this->addressKeys()?->release(DataSourcesKeyOwner::ID, (int) $data['id']);
+        }
+    }
+
+    /**
      * Doplní generovaná pole nového požadavku (D3) — respektuje předvyplněné
      * hodnoty, generuje jen prázdné.
      */
@@ -245,6 +307,7 @@ class HostingDataSourceDocument extends Document
         }
     }
 
+    /** Volné `ds_id`: mimo tabulku DS (unq_ds_id) i mimo registr klíčů (#191 D29). */
     private function generateUniqueDsId(): string
     {
         do {
@@ -253,9 +316,40 @@ class HostingDataSourceDocument extends Document
                 'SELECT id FROM hosting_core_data_sources WHERE ds_id = %s',
                 $id,
             );
-        } while ($existing !== null && $existing !== false);
+            $taken = ($existing !== null && $existing !== false)
+                || ($this->addressKeys()?->collisions(DataSourcesKeyOwner::ID, 0, [$id]) ?? []) !== [];
+        } while ($taken);
 
         return $id;
+    }
+
+    private function addressKeys(): ?AddressKeyRegistry
+    {
+        if ($this->addressKeys === null && $this->db !== null) {
+            $this->addressKeys = AddressKeyRegistry::forDibi($this->db);
+        }
+        return $this->addressKeys;
+    }
+
+    /**
+     * Uložený řádek pro práci s klíči — `ds_id`, `web_id`, `docState`.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function originalKeysRow(int $id): ?array
+    {
+        if ($this->db === null) {
+            return null;
+        }
+        $rows = $this->db->fetchAll(
+            'SELECT ds_id, web_id, docState FROM hosting_core_data_sources WHERE id = %i',
+            $id,
+        );
+        $row = $rows[0] ?? null;
+        if ($row === null) {
+            return null;
+        }
+        return $row instanceof \Dibi\Row ? $row->toArray() : (array) $row;
     }
 
     /**

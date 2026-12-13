@@ -8,11 +8,33 @@ use PHPUnit\Framework\TestCase;
 use Shipard\Core\Document\ValidationError;
 use Shipard\Core\Security\DsSecretCipher;
 use Shipard\Core\Utils\IdGenerator;
+use Shipard\Module\Hosting\Core\AddressKeys\AddressKeyRegistry;
 use Shipard\Module\Hosting\Core\HostingDataSourceDocument;
+use Shipard\Tests\Fixtures\Module\Hosting\InMemoryAddressKeyDb;
+
+/** Registr, který prvního kandidáta ds_id hlásí jako obsazený aliasem cizí evidence. */
+class FirstCandidateTakenAddressKeyDb extends InMemoryAddressKeyDb
+{
+    /** @var list<string> */
+    public array $asked = [];
+
+    public function fetchAll(mixed ...$args): array
+    {
+        if (str_contains((string) $args[0], '`key` IN %in AND NOT')) {
+            $key = ((array) $args[1])[0];
+            $this->asked[] = $key;
+            return count($this->asked) === 1
+                ? [['key' => $key, 'kind' => 'alias', 'owner' => 'legacyDataSources', 'owner_id' => 1]]
+                : [];
+        }
+        return parent::fetchAll(...$args);
+    }
+}
 
 class HostingDataSourceDocumentTest extends TestCase
 {
     private DsSecretCipher $cipher;
+    private InMemoryAddressKeyDb $registryDb;
 
     protected function setUp(): void
     {
@@ -21,8 +43,9 @@ class HostingDataSourceDocumentTest extends TestCase
 
     /**
      * @param array<string, mixed> $settings dekódované hodnoty core_system_settings
-     * @param list<string> $takenWebIds obsazené web_id v evidenci
+     * @param list<string> $takenWebIds web_id obsazené v registru jiným zdrojem dat
      * @param array<int, string> $originalWebIds web_id existujících řádků dle id
+     * @param array<int, int> $originalStates docState existujících řádků dle id (chybí = 40)
      */
     private function createDocument(
         array $settings = ['hosting.baseDomain' => 'shpd.dev'],
@@ -30,10 +53,11 @@ class HostingDataSourceDocumentTest extends TestCase
         array $existingDsIds = [],
         array $takenWebIds = [],
         array $originalWebIds = [],
+        array $originalStates = [],
     ): HostingDataSourceDocument {
         $db = $this->createMock(\Dibi\Connection::class);
         $db->method('fetchSingle')->willReturnCallback(
-            function (mixed ...$args) use ($settings, $activeUserIds, $existingDsIds, $takenWebIds, $originalWebIds): mixed {
+            function (mixed ...$args) use ($settings, $activeUserIds, $existingDsIds): mixed {
                 $sql = (string) $args[0];
                 if (str_contains($sql, 'core_system_settings')) {
                     $key = (string) $args[1];
@@ -42,22 +66,41 @@ class HostingDataSourceDocumentTest extends TestCase
                 if (str_contains($sql, 'core_system_users')) {
                     return in_array((int) $args[1], $activeUserIds, true) ? (int) $args[1] : null;
                 }
-                if (str_contains($sql, 'SELECT web_id FROM hosting_core_data_sources')) {
-                    return $originalWebIds[(int) $args[1]] ?? null;
-                }
-                if (str_contains($sql, 'WHERE web_id')) {
-                    return in_array((string) $args[1], $takenWebIds, true) ? 1 : null;
-                }
                 if (str_contains($sql, 'hosting_core_data_sources')) {
                     return in_array((string) $args[1], $existingDsIds, true) ? 1 : null;
                 }
                 return null;
             },
         );
+        // Uložený řádek pro validaci změny a obnovy z koše.
+        $db->method('fetchAll')->willReturnCallback(
+            function (mixed ...$args) use ($originalWebIds, $originalStates): array {
+                if (!str_contains((string) $args[0], 'SELECT ds_id, web_id, docState')) {
+                    return [];
+                }
+                $id = (int) $args[1];
+                if (!array_key_exists($id, $originalWebIds) && !array_key_exists($id, $originalStates)) {
+                    return [];
+                }
+                return [[
+                    'ds_id' => 'orig-' . $id . '-xxxx-xxxx',
+                    'web_id' => $originalWebIds[$id] ?? null,
+                    'docState' => $originalStates[$id] ?? 40,
+                ]];
+            },
+        );
 
         $doc = new HostingDataSourceDocument();
         $doc->setDb($db);
         $doc->setSecretCipher($this->cipher);
+
+        // Registr adresních klíčů (#191 D29) nad in-memory databází —
+        // obsazené web_id drží zdroj dat 99.
+        $this->registryDb = InMemoryAddressKeyDb::create();
+        foreach ($takenWebIds as $webId) {
+            $this->registryDb->addKey('dataSources', 99, 'webId', $webId);
+        }
+        $doc->setAddressKeyRegistry(new AddressKeyRegistry($this->registryDb));
         return $doc;
     }
 
@@ -345,6 +388,7 @@ class HostingDataSourceDocumentTest extends TestCase
             'pomlčka na konci' => ['nova-'],
             'diakritika'       => ['firmička'],
             'tečka'            => ['nova.firma'],
+            'jen číslice'      => ['12345'],
         ];
     }
 
@@ -442,6 +486,126 @@ class HostingDataSourceDocumentTest extends TestCase
         $this->assertNull(HostingDataSourceDocument::checkWebIdRules('nova-firma'));
         $this->assertSame('format', HostingDataSourceDocument::checkWebIdRules('ab'));
         $this->assertSame('format', HostingDataSourceDocument::checkWebIdRules('nova_firma'));
+        $this->assertSame('format', HostingDataSourceDocument::checkWebIdRules('12345'));
         $this->assertSame('reserved', HostingDataSourceDocument::checkWebIdRules('www'));
+        $this->assertSame('reserved', HostingDataSourceDocument::checkWebIdRules('hq'));
+        $this->assertSame('reserved', HostingDataSourceDocument::checkWebIdRules('old-firma'));
+    }
+
+    // -------------------------------------------------------------------------
+    // registr adresních klíčů (#191 D29)
+    // -------------------------------------------------------------------------
+
+    public function testWebIdReservedInRegistryFailsAsReserved(): void
+    {
+        $doc = $this->createDocument();
+        $this->registryDb->addKey('reserved', 0, 'reserved', 'doplnek');
+        $data = $this->requestData(['web_id' => 'doplnek']);
+
+        $result = $doc->validate($data);
+        $this->assertFalse($result->isValid());
+        $this->assertSame('RESERVED', $result->getErrors()[0]->code);
+    }
+
+    public function testWebIdHeldByAnotherOwnerFailsAsDuplicate(): void
+    {
+        $doc = $this->createDocument();
+        $this->registryDb->addKey('legacyDataSources', 3, 'alias', 'stary-alias');
+        $data = $this->requestData(['web_id' => 'stary-alias']);
+
+        $result = $doc->validate($data);
+        $this->assertSame('DUPLICATE', $result->getErrors()[0]->code);
+    }
+
+    public function testOwnKeysAreNotACollisionOnEdit(): void
+    {
+        $doc = $this->createDocument(originalWebIds: [5 => 'stara-firma']);
+        $this->registryDb->addKey('dataSources', 5, 'webId', 'nova');
+        $data = ['id' => 5, 'name' => 'Edit', 'web_id' => 'nova'];
+
+        $this->assertTrue($doc->validate($data)->isValid());
+    }
+
+    public function testRestoreFromTrashWithTakenKeyFailsOnForm(): void
+    {
+        $doc = $this->createDocument(takenWebIds: ['firma'], originalWebIds: [5 => 'firma'], originalStates: [5 => 90]);
+        $data = ['id' => 5, 'ds_id' => 'orig-5-xxxx-xxxx', 'web_id' => 'firma', 'docState' => 40];
+
+        $result = $doc->validate($data);
+        $this->assertFalse($result->isValid());
+        $this->assertSame(ValidationError::FIELD_FORM, $result->getErrors()[0]->column);
+        $this->assertSame('key_taken', $result->getErrors()[0]->code);
+        $this->assertStringContainsString('firma', $result->getErrors()[0]->message);
+    }
+
+    public function testRestoreFromTrashWithFreeKeysPasses(): void
+    {
+        $doc = $this->createDocument(originalWebIds: [5 => 'firma'], originalStates: [5 => 90]);
+        $data = ['id' => 5, 'ds_id' => 'orig-5-xxxx-xxxx', 'web_id' => 'firma', 'docState' => 40];
+
+        $this->assertTrue($doc->validate($data)->isValid());
+    }
+
+    public function testTrashToTrashDoesNotCheckKeys(): void
+    {
+        $doc = $this->createDocument(takenWebIds: ['firma'], originalWebIds: [5 => 'firma'], originalStates: [5 => 90]);
+        $data = ['id' => 5, 'name' => 'Edit v koši', 'web_id' => 'firma', 'docState' => 90];
+
+        $this->assertTrue($doc->validate($data)->isValid());
+    }
+
+    public function testAfterPersistRegistersKeysOfTheSavedRow(): void
+    {
+        $doc = $this->createDocument(originalWebIds: [5 => 'firma']);
+
+        $doc->afterPersist(['id' => 5, 'name' => 'jen část sloupců']);
+
+        $this->assertSame([
+            ['key' => 'firma', 'kind' => 'webId', 'owner' => 'dataSources', 'owner_id' => 5],
+            ['key' => 'orig-5-xxxx-xxxx', 'kind' => 'dsId', 'owner' => 'dataSources', 'owner_id' => 5],
+        ], $this->registryDb->keyRows());
+
+        // Opakované uložení beze změny nic nepřidá; změna web_id starý klíč pustí.
+        $doc->afterPersist(['id' => 5]);
+        $this->assertCount(2, $this->registryDb->keys);
+    }
+
+    public function testAfterPersistReleasesKeysOfATrashedRow(): void
+    {
+        $doc = $this->createDocument(originalWebIds: [5 => 'firma'], originalStates: [5 => 90]);
+        $this->registryDb->addKey('dataSources', 5, 'webId', 'firma');
+        $this->registryDb->addKey('dataSources', 5, 'dsId', 'orig-5-xxxx-xxxx');
+        $this->registryDb->addKey('dataSources', 6, 'dsId', 'jiny-6-xxxx-xxxx');
+
+        $doc->afterPersist(['id' => 5, 'docState' => 90]);
+
+        $this->assertSame(['jiny-6-xxxx-xxxx'], array_column($this->registryDb->keyRows(), 'key'));
+    }
+
+    public function testAfterDeleteReleasesKeys(): void
+    {
+        $doc = $this->createDocument();
+        $this->registryDb->addKey('dataSources', 5, 'webId', 'firma');
+
+        $doc->afterDelete(['id' => 5]);
+
+        $this->assertSame([], $this->registryDb->keyRows());
+    }
+
+    public function testGeneratedDsIdAvoidsKeysInTheRegistry(): void
+    {
+        $doc = $this->createDocument();
+        // První dotaz do registru hlásí kandidáta jako obsazený (alias cizí
+        // evidence), druhý ho pustí — generátor vezme až druhé id.
+        $registryDb = (new \ReflectionClass(FirstCandidateTakenAddressKeyDb::class))->newInstanceWithoutConstructor();
+        $doc->setAddressKeyRegistry(new AddressKeyRegistry($registryDb));
+
+        $data = $this->requestData();
+        $doc->beforeSave($data);
+
+        $this->assertCount(2, $registryDb->asked);
+        $this->assertSame($registryDb->asked[1], $data['ds_id']);
+        $this->assertNotSame($registryDb->asked[0], $data['ds_id']);
+        $this->assertMatchesRegularExpression(IdGenerator::ID_PATTERN, $data['ds_id']);
     }
 }
