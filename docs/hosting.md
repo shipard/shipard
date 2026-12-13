@@ -55,6 +55,13 @@ vynechává fakturaci, helpdesk a HW evidenci.
 > denní počty příjmu a odmítnutí, pět upozornění `hosting.core.router_*`,
 > taby Stav a Příjem v detailu routeru a Pošta v detailu DS
 > (task `hosting-mail-router-report`, §5.3a).
+> **Registr adresních klíčů a Staré zdroje dat** (2026-12-13, #191
+> D22–D31): tabulka `hosting_core_address_keys` + `AddressKeyRegistry`,
+> body rozšíření `hostingAddressKeyOwners` / `hostingMailLookupSources`,
+> `ds-upgrade` umí uvolnit unikátní index, doplněk `hosting.legacy`
+> (import, poštovní klíče, lookup s `target: legacy`), příkazy
+> `hosting-address-keys`, `hosting-legacy-import`,
+> `hosting-legacy-mail-keys` (task `hosting-legacy-data-sources`, §5.3c).
 
 ---
 
@@ -374,9 +381,12 @@ Význam a pravidla:
 
 - **Klíč DS** (`key`) je klíč z `lookup.json`, tedy `ds_id` nebo web-id
   (lookup nese oba). Hosting ho překládá na řádek
-  `hosting_core_data_sources` přes `ds_id` i `web_id` bez ohledu na stav.
-  Dva klíče téhož DS v jednom dni se sečtou. Neznámý klíč hosting
-  přeskočí a vrátí jejich počet.
+  `hosting_core_data_sources` přes **registr adresních klíčů** (§5.3c,
+  #191 D29): klíč vlastníka `dataSources` → řádek DS; řádek v koši klíče
+  nedrží, takže jeho klíč je pro report neznámý (do 2026-12-13 se
+  překládal bez ohledu na stav). Klíč jiného vlastníka (starý zdroj dat)
+  je známý, ale do denních počtů DS nejde. Dva klíče téhož DS v jednom
+  dni se sečtou. Neznámý klíč hosting přeskočí a vrátí jejich počet.
 - **Počty po DS**: `accepted` = příjemci, které policy přijala (verdikt
   `ok`, podle času verdiktu). `delivered` a `deadLetter` = zprávy přijaté
   ten den podle jejich **současného** stavu. Dead letter, který se později
@@ -456,7 +466,7 @@ hostingů zůstávají, `ds-upgrade` je nemaže — servisní výmaz je položka
 roadmapy M5. Potvrzení provisioningu od staršího agenta s polem
 `analyzer_token` hosting přijme a pole ignoruje.
 
-### 5.3c Staré zdroje dat a registr adresních klíčů (#191 D22–D31) — návrh
+### 5.3c Staré zdroje dat a registr adresních klíčů (#191 D22–D31) — hotovo (2026-12-13)
 
 Hosting eviduje i zdroje dat, které běží ve starém systému (dnes starý
 Shipard), aby jejich poštu mohl doručovat mail-router (§5.3,
@@ -467,8 +477,13 @@ a portál se jí nedotýkají. Doplněk se zapíná jen na hostingovém zdroji d
 (`shpd-ds ds-module enable hosting.legacy`) a po dokončení převodů se
 vypne. Jádro dodává dvě obecná místa: **registr adresních klíčů** (D29)
 a **zdroje záznamů lookupu** (D30). Task:
-`tasks/hosting-legacy-data-sources.md`. Druhá strana v repu `shipard-old`
-(`modules/wkf/core/tasks/02-mail-router-key-hashes.md`).
+`tasks/hosting-legacy-data-sources.md` (hotovo 2026-12-13; odchylky od
+návrhu na konci kapitoly). Druhá strana v repu `shipard-old`
+(`modules/wkf/core/tasks/02-mail-router-key-hashes.md`) zatím není —
+hashe se na servery starého Shipardu zapisují ručně a potvrzení se skládá
+ručně podle formátu níže. Kód: `modules/hosting/core/src/AddressKeys/`,
+`modules/hosting/core/src/MailRouter/MailLookupSource(s).php`,
+`modules/hosting/legacy/` (`README.md` tam je mapa tříd).
 
 #### Registr adresních klíčů (D29, `hosting.core`)
 
@@ -505,9 +520,11 @@ dělá jen registr.
   Historické hodnoty projdou jako dnes.
 - **Vlastníci** se deklarují polem `hostingAddressKeyOwners` v
   `module.jsonc` (`{id, class}` → cfgItem
-  `hosting.core.addressKeyOwners`). Třída vlastníka vrací klíče, které
-  mají být obsazené (pro kontrolu a obnovu). `hosting.core` registruje
-  `dataSources` a `reserved`, doplněk `legacyDataSources`.
+  `hosting.core.addressKeyOwners`, `docs/modules.md` kap. 5). Třída
+  vlastníka (`AddressKeyOwner`) vrací klíče, které mají být obsazené
+  (pro kontrolu a obnovu). `hosting.core` registruje `dataSources`
+  a `reserved`, doplněk `legacyDataSources`. Pravidla deklarací hlídá
+  `AddressKeyOwnerRules` nad stromem modulů.
 - **Kontrola:** registr je odvozený z tabulek vlastníků, proto
   `shpd-ds hosting-address-keys check [--json]` (exit 1 při rozdílu)
   a `rebuild [--dry-run]` (doplní chybějící, smaže osiřelé; kolize
@@ -520,8 +537,10 @@ dělá jen registr.
 `lookup()` skládá záznamy vlastních DS jako dnes (beze změny, ETag
 dnešních lookupů se nemění) a přidá záznamy zdrojů z pole
 `hostingMailLookupSources` v `module.jsonc` (`{id, class}` → cfgItem
-`hosting.core.mailLookupSources`). Zdroj vrací mapu klíč → záznam
-(`api_url`, `api_token`, `target`). Pravidla:
+`hosting.core.mailLookupSources`, registr `MailLookupSources::fromConfig()`).
+Zdroj (`MailLookupSource::entries(DataSourceConnection, DsSecretCipher,
+?ConfigRuntime)`) vrací mapu klíč → záznam (`api_url`, `api_token`,
+`target`); konfiguraci dostává kvůli vlastním číselníkům. Pravidla:
 
 - Kolize s klíčem vlastního DS nebo jiného zdroje by znamenala rozbitý
   registr: záznam zdroje se vynechá, zaloguje a vlastní DS mají přednost.
@@ -655,6 +674,73 @@ nasazený klíč. Každý jeho adresní klíč dostane záznam
 `{api_url: url_app, api_token: <klíč>, target: "legacy"}`. Lookup se
 posílá všem routerům (router je jeden a `target` umí). Nedešifrovatelný
 klíč jednoho řádku = řádek se vynechá a zaloguje, ne výjimka zdroje.
+
+#### Odchylky od návrhu (implementace 2026-12-13)
+
+- **Report routeru** (§5.3a): klíče DS v koši jsou nově **neznámé** —
+  registr je uvolní. Do té doby `resolveKeys()` hledal v tabulce DS bez
+  ohledu na stav.
+- **Portálové `check-web-id`**: důvod `reserved` dává i registr (jméno
+  rezervované doplňkem), `taken` každá jiná kolize; tvar dál bez databáze
+  (`AddressKeyShape::checkWebId()`). Nápověda formuláře říká i „ani být
+  jen z číslic“.
+- **Přechody stavů přes dokument**: `hosting_core_data_sources`
+  i `hosting_legacy_data_sources` mají `stateTransitionsRunDocumentHooks:
+  true` — koš a obnova z koše jdou přes `validate()` + `afterPersist()`,
+  jinak by registr přechod neviděl. `HostingDataSourceDocument::beforeSave()`
+  proto volá `trackStateChange()`.
+- **`unq_web_id`** uvolňuje `ds-upgrade` obecnou operací `relax_index`
+  (definice `index`, v databázi unikátní index téhož jména →
+  `ALTER TABLE … DROP INDEX, ADD INDEX`; `docs/table-definitions.md` §7,
+  §10). Opačný směr `ds-upgrade` nedělá.
+- **Zdroj lookupu dostává `ConfigRuntime`** (třetí parametr `entries()`)
+  — doplněk čte cfgItem `hosting.legacy.systems`.
+- **Registr a klíče z číslic**: `gid` starého Shipardu je jako klíč pole
+  PHP `int`; registr ho před zápisem vrací na řetězec
+  (`AddressKeyRegistry::replace()`).
+- **Import**: `webId`, který už párovaný řádek drží v `web_id`, zůstává
+  `web_id` i když dnešní pravidla nesplní (jako historická hodnota ve
+  validaci dokumentu); `source_id` existujícího řádku se nepřepisuje —
+  páruje se bez ohledu na velikost písmen jako unikátní index. Nový řádek
+  vzniká v Konceptu, aliasy shodné se `source_id` / `web_id` se vynechají.
+- **Poštovní klíče**: `export` je vždy za jeden systém — při více
+  systémech s poštou je `--system` povinný; `createdAt` v UTC. `confirm`
+  rozlišuje `confirmed` / `alreadyConfirmed` / `mismatched` / `unknown`
+  (řádek v koši je pro potvrzení neznámý) a opisuje `notHere`;
+  potvrzení klíč nemění. `status` počítá jen řádky systémů s poštou mimo
+  archiv a koš; archiv není blokující.
+- **Hodnota klíče** nejde do výpisu žádného příkazu, do detailu ani do
+  seznamu (viewer vybírá sloupce výslovně, `mail_token` jen jako
+  `IS NOT NULL`).
+- **Nezměněné tajemství se nešifruje znovu**: přechod stavu přes dokument
+  nese celý uložený řádek včetně šifrovaných sloupců; `mail_token`
+  (a u tabulky DS i `oidc_client_secret`) shodný s uloženou hodnotou
+  zůstává, jak je — bez druhého šifrování a bez vynulování
+  `mail_key_deployed_at`. Našlo to ověření na vývojovém hostingu: každý
+  přechod stavu přidal vrstvu šifrování a klíč byl „nenasazený“.
+
+#### Ověření na vývojovém serveru (2026-12-13)
+
+Kroky 1–8 z `tasks/hosting-legacy-data-sources.md` prošly na hostingu
+`gn5c-m…` (třída `free`) se smyšleným importním souborem a s testovacím
+zdrojem dat starého Shipardu `cy90-…`: `ds-upgrade` uvolnil `unq_web_id`
+a naplnil registr, `check` = 0 rozdílů; import hlásil kolizi s `web_id`
+existujícího DS, `http://`, neplatný e-mail a dvouznakové `webId` jako
+alias, po opravě založil Koncepty a druhý běh byl beze změny; `generate`
+→ `export` → hash ručně do `config/mailRouter.json` zdroje `cy90-…`
+(task 02 v `shipard-old` není) → `confirm` (nesouhlasný hash a neznámé
+`sourceId` z cizího potvrzení vypsané, opakované potvrzení
+`alreadyConfirmed`) → `status` exit 1 jen kvůli Konceptům; lookup
+hostingu nese oba klíče `cy90-…` s `target: "legacy"` a záznamy DS beze
+změny, testovací router doručil zkušební zprávu do `cy90-…` (HTTP 201,
+`→ legacy`) a report ji počítá jako známý klíč (neznámý zůstal jen
+historický klíč bez vlastníka); koš uvolnil klíče z registru i lookupu,
+obnova z koše s klíčem obsazeným jiným řádkem skončila `key_taken`
+a po uvolnění prošla; `ds-module disable` → lookup bez `legacy`, `check`
+15 osiřelých, `rebuild` je smazal, `enable` + `rebuild` je vrátil.
+Testovací router má lookup ručně spravovaný (sync proti hostingu by mu
+vzal zdroj dat pro zkoušky doručení) — záznamy `legacy` do něj přešly
+ručně z odpovědi hostingu.
 
 ### 5.4 OIDC OP (D2, D12)
 

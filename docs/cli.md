@@ -3459,6 +3459,90 @@ jede dál na stale lookup).
 | `--router <ndx>` | **povinné** — id řádku routeru (`hosting_core_mail_routers.id`) |
 | `--generate` / `--revoke` | právě jedna z opcí |
 
+#### `hosting-address-keys`
+
+Modul: `hosting.core`
+
+```bash
+sudo shpd-ds hosting-address-keys check [--json]
+sudo shpd-ds hosting-address-keys rebuild [--dry-run]
+```
+
+Registr adresních klíčů (`hosting_core_address_keys`, #191 D29,
+`docs/hosting.md` §5.3c) je odvozený z tabulek vlastníků (`ds_id`
+a `web_id` zdrojů dat mimo koš, rezervovaná jména, klíče doplňků přes
+`hostingAddressKeyOwners`). `check` porovná registr s tím, co vlastníci
+hlásí: chybějící, osiřelé (i celý vlastník vypnutého doplňku), jiný
+vlastník, jiný druh; exit 1 při rozdílu. `rebuild` chybějící doplní
+a osiřelé smaže; dva vlastníci, kteří chtějí týž klíč, jsou konflikt —
+vypíše se a nic se nezapíše. Běžný důvod: vypnutý nebo znovu zapnutý
+doplněk `hosting.legacy`.
+
+| Opce | Význam |
+|------|--------|
+| `--json` | `check`: výsledek jako JSON (`clean`, `missing`, `orphaned`, `wrongOwner`, `wrongKind`, `conflicts`) |
+| `--dry-run` | `rebuild`: jen vypíše, co by změnil |
+
+#### `hosting-legacy-import`
+
+Modul: `hosting.legacy` (doplněk)
+
+```bash
+sudo shpd-ds hosting-legacy-import export.json --dry-run
+sudo shpd-ds hosting-legacy-import export.json [--json]
+```
+
+Import starých zdrojů dat (#191 D22, `docs/hosting.md` §5.3c → Import)
+ze souboru formátu `shpd.hosting.dataSourcesImport.v1`. Celý soubor se
+ověří dřív, než se cokoli zapíše (tvar, systém z cfgItem
+`hosting.legacy.systems`, duplicitní `sourceId`, kolize adresních klíčů
+v souboru i s registrem, adresa `https://`, e-mail); jakákoli chyba =
+nic se nezapíše, výpis nese cestu (`dataSources.12.url`) a exit 1.
+Nový řádek vzniká v Konceptu, existující (podle `system` + `sourceId`)
+se aktualizuje a stav si nechá, řádek v koši se přeskočí, řádky systému
+mimo soubor se jen vypíší. `webId` mimo pravidla jde mezi aliasy
+s varováním. Výpis nese jen `sourceId`, sloupce a nálezy — jména
+a e-maily správců ne. Soubor nese jména a e-maily, patří jen do
+hostingu s reálnými daty; na zdroji dat `free` jen smyšlený.
+
+| Opce | Význam |
+|------|--------|
+| `--dry-run` | ověření a plán bez zápisu |
+| `--json` | výsledek jako JSON (`ok`, `counts`, `created`, `updated`, `trashSkipped`, `missing`, `warnings`, `errors`) |
+
+#### `hosting-legacy-mail-keys`
+
+Modul: `hosting.legacy` (doplněk)
+
+```bash
+sudo shpd-ds hosting-legacy-mail-keys generate [--system=oldShipard]
+sudo shpd-ds hosting-legacy-mail-keys export --output=/opt/shipard/data-sources/<id>/tmp/mail-key-hashes.json [--system=…] [--all]
+sudo shpd-ds hosting-legacy-mail-keys confirm receipt-srv1.json receipt-srv2.json
+sudo shpd-ds hosting-legacy-mail-keys status [--json]
+```
+
+Poštovní klíče starých zdrojů dat (#191 D23, D25, `docs/hosting.md`
+§5.3c → Poštovní klíče), jen pro systémy s `mail` v cfgItem
+`hosting.legacy.systems`. `generate` vyrobí řádkům V pořádku bez klíče
+klíč `shpd_mr_` + 64 hex a uloží ho šifrovaně — klíč se nikam
+nevypisuje. `export` zapíše hashe (`sha256:<hex>`, formát
+`shpd.hosting.mailKeyHashes.v1`) klíčů, které ještě nejsou nasazené
+(`--all` všech), do souboru s právy 0600 (v adresáři zdroje dat
+s jeho vlastníkem); při více systémech s poštou je `--system` povinný.
+`confirm` přečte potvrzení serverů (`shpd.hosting.mailKeyReceipt.v1`)
+a řádkům se shodným hashem nastaví `mail_key_deployed_at`; nesouhlasný
+hash a neznámé `sourceId` vypíše. `status` vypíše, čí poštu by router
+odmítl (Koncept, bez klíče, klíč nenasazený) — exit 1, když takový řádek
+existuje; pouští se **před** přidáním domény starého systému na router
+(`docs/operations/mail-router.md` § 8).
+
+| Opce | Význam |
+|------|--------|
+| `--system <id>` | `generate` / `export`: jen tento systém |
+| `--output <soubor>` | `export`: **povinné** — cílový soubor hashů |
+| `--all` | `export`: i už nasazené klíče |
+| `--json` | `status`: výsledek jako JSON (`counts`, `blocking`) |
+
 #### `hosting-ai-gw-init`
 
 Modul: `hosting.core`

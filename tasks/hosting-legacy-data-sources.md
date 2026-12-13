@@ -1,6 +1,6 @@
 # Hosting — registr adresních klíčů a doplněk Staré zdroje dat (#191 D22–D31)
 
-**Stav:** naplánováno — #191 D28–D31 (nahrazují D19–D21, upravují D24 a odkládají D26) a D22, D23, D25, D27; kontrakt `docs/hosting.md` §5.3c; druhá strana `shipard-old` `modules/wkf/core/tasks/02-mail-router-key-hashes.md`
+**Stav:** hotovo — 2026-12-13; #191 D28–D31 (nahrazují D19–D21, upravují D24 a odkládají D26) a D22, D23, D25, D27; kontrakt, odchylky od návrhu a záznam ověření 1–8 na vývojovém hostingu `docs/hosting.md` §5.3c; druhá strana `shipard-old` `modules/wkf/core/tasks/02-mail-router-key-hashes.md` zatím není — hashe a potvrzení ručně
 
 > Zadání pro jednu session Claude Code. Design: #191 D5, D16, D22–D31,
 > krok 4 z #208 D29. Kontrakt `docs/hosting.md` **§5.3c** a odstavec
@@ -317,6 +317,9 @@ kvůli doplňku nemění.
 
 - Testy U11–U25 zelené, celá sada projde, `php -l`, frontend build
   a `npm test` (pokud se frontend měnil).
-- Ověření 1–8 prošlo, odchylky zapsané v §5.3c.
+- Ověření 1–8 prošlo, odchylky zapsané v §5.3c. *(2026-12-13: prošlo;
+  krok 5 ručně, protože task 02 v `shipard-old` není; ověření našlo
+  dvojí šifrování tajemství při přechodu stavu — opraveno v obou
+  dokumentech, §5.3c.)*
 - `**Stav:**` aktualizovaný a `python3 scripts/tasks-index.py` ve
   stejném commitu.

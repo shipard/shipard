@@ -169,3 +169,61 @@ curl -sS -o /dev/null -w '%{http_code}\n' -X POST \
 - `404` — DS nemá aktivní modul `hosting.core`.
 - `413` — tělo nad 256 KB.
 - `405` — jiná metoda než `POST`.
+
+## 8. Doména starého systému (doplněk `hosting.legacy`, #191 D25)
+
+Pošta pro zdroje dat starého Shipardu jde přes stejný router
+(`target: "legacy"` v lookupu, `docs/hosting.md` §5.3c). Než se doména
+starého systému přidá na router, musí mít každý její živý zdroj dat
+v hostingu řádek V pořádku s **nasazeným** poštovním klíčem — jinak
+router jeho poštu odmítne jako neznámý zdroj dat. Postup na hostingu:
+
+1. Zapnout doplněk a naimportovat zdroje dat (smyšlený soubor jen na
+   zdroji dat `free`):
+
+   ```bash
+   cd /opt/shipard/data-sources/<hosting-id>
+   sudo shpd-ds ds-module enable hosting.legacy
+   sudo shpd-ds hosting-legacy-import export.json --dry-run
+   sudo shpd-ds hosting-legacy-import export.json
+   ```
+
+   Řádky vznikají v Konceptu; po kontrole v Nastavení → Hosting → Staré
+   zdroje dat je přepnout do V pořádku.
+
+2. Vyrobit klíče a vyvézt hashe:
+
+   ```bash
+   sudo shpd-ds hosting-legacy-mail-keys generate
+   sudo shpd-ds hosting-legacy-mail-keys export --output=tmp/mail-key-hashes.json
+   ```
+
+   Soubor nese jen hashe (`sha256:<hex>`), ne klíče. Na každý server
+   starého systému ho dopravit a zapsat hashe do `config/mailRouter.json`
+   zdrojů dat (druhá strana: task 02 v repu `shipard-old`; dokud není,
+   ručně). Server vrátí potvrzení `shpd.hosting.mailKeyReceipt.v1`.
+
+3. Potvrdit nasazení a zkontrolovat, že nic neblokuje:
+
+   ```bash
+   sudo shpd-ds hosting-legacy-mail-keys confirm receipt-srv1.json receipt-srv2.json
+   sudo shpd-ds hosting-legacy-mail-keys status      # exit 0 = router nic neodmítne
+   ```
+
+   `status` vypíše řádky v Konceptu, bez klíče a s nenasazeným klíčem —
+   každý je zdroj dat, jehož pošta skončí odmítnutá. Teprve s exit 0
+   dál.
+
+4. Doménu přidat na router (`config.yaml` → `domains`, `sudo shpd-mail
+   postfix apply`), pak MX. Lookup si router stáhne do 2 minut —
+   záznamy starých zdrojů dat mají `target: "legacy"`, záznamy DS jsou
+   beze změny.
+
+5. Sledovat report routeru: neznámé klíče (`unknownKeys`, upozornění na
+   odmítnutou poštu) ukážou zdroj dat, který v hostingu chybí nebo nemá
+   klíč. Klíče starých zdrojů dat report nepočítá do denních počtů DS
+   (přijde s dalším taskem).
+
+Vypnutí doplňku (`ds-module disable hosting.legacy`) staré zdroje dat
+z lookupu odebere; jejich klíče v registru uklidí
+`sudo shpd-ds hosting-address-keys rebuild`.
