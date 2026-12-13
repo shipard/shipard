@@ -596,6 +596,31 @@ class DsUpgradeCommandTest extends TestCase
         $this->assertStringContainsString('[OK]', $tester->getDisplay());
     }
 
+    public function testUpgradeRelaxesUniqueIndexToPlainIndex(): void
+    {
+        // Definice fixture má `idx_label` jako obyčejný index; DB ho drží
+        // jako unikátní → jeden ALTER, který unikátnost uvolní.
+        $this->dsConnection->method('getTableColumns')->willReturn([
+            'id'    => 'int(11)',
+            'label' => 'varchar(100)',
+        ]);
+        $this->dsConnection->method('getTableIndexes')->willReturn(['idx_label']);
+        $this->dsConnection->method('getTableUniqueIndexes')->willReturn(['idx_label']);
+        $executed = [];
+        $this->dsConnection->method('executeSQL')->willReturnCallback(static function (string $sql) use (&$executed): void {
+            $executed[] = $sql;
+        });
+
+        $tester = $this->createCommandTester();
+        $exitCode = $tester->execute([]);
+
+        $this->assertSame(Command::SUCCESS, $exitCode);
+        $this->assertStringContainsString('relaxed index: idx_label', $tester->getDisplay());
+        $relax = array_values(array_filter($executed, static fn (string $sql): bool => str_contains($sql, 'DROP INDEX')));
+        $this->assertCount(1, $relax);
+        $this->assertStringContainsString('DROP INDEX `idx_label`, ADD INDEX `idx_label`', $relax[0]);
+    }
+
     public function testUpgradeCreatesWritableDirsWithSpecMode(): void
     {
         $this->dsConnection->method('getTableColumns')->willReturn([

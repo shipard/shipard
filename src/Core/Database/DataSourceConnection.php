@@ -95,6 +95,34 @@ class DataSourceConnection
         return $indexes;
     }
 
+    /**
+     * Jména unikátních indexů tabulky (bez PRIMARY). `ds-upgrade` z nich
+     * pozná index, který definice uvolnila na obyčejný
+     * (`SchemaComparator` → `relax_index`).
+     *
+     * @return string[]
+     */
+    public function getTableUniqueIndexes(string $table): array
+    {
+        if (!$this->tableExists($table)) {
+            return [];
+        }
+
+        $result = $this->connection->query('SHOW INDEX FROM `' . $table . '`');
+        $indexes = [];
+        foreach ($result->fetchAll() as $row) {
+            $keyName = (string) $row['Key_name'];
+            if ($keyName === 'PRIMARY' || (int) $row['Non_unique'] !== 0) {
+                continue;
+            }
+            if (!in_array($keyName, $indexes, true)) {
+                $indexes[] = $keyName;
+            }
+        }
+
+        return $indexes;
+    }
+
     public function executeSQL(string $sql): void
     {
         $this->connection->query($sql);

@@ -352,7 +352,8 @@ class DsUpgradeCommand extends Command
             $existingColumns = $dsConnection->getTableColumns($tableName);
             $existingIndexes = $dsConnection->getTableIndexes($tableName);
             $existingNullability = $dsConnection->getTableColumnsNullability($tableName);
-            $ops = SchemaComparator::compare($tableDef, $existingColumns, $existingIndexes, $existingNullability);
+            $existingUniqueIndexes = $dsConnection->getTableUniqueIndexes($tableName);
+            $ops = SchemaComparator::compare($tableDef, $existingColumns, $existingIndexes, $existingNullability, $existingUniqueIndexes);
 
             if (empty($ops)) {
                 $output->writeln('  [OK]     ' . $tableName, OutputInterface::VERBOSITY_VERBOSE);
@@ -403,6 +404,10 @@ class DsUpgradeCommand extends Command
                         $sql = SqlGenerator::generateCreateIndex($tableName, $op['index']);
                         $dsConnection->executeSQL($sql);
                         $changes[] = 'added index: ' . $op['index']->id;
+                    } elseif ($op['op'] === 'relax_index') {
+                        $sql = SqlGenerator::generateRelaxIndex($tableName, $op['index']);
+                        $dsConnection->executeSQL($sql);
+                        $changes[] = 'relaxed index: ' . $op['index']->id;
                     }
                 }
                 $output->writeln('  [ALTER]  ' . $tableName . ' — ' . implode(', ', $changes));

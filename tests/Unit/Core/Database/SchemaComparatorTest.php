@@ -282,6 +282,72 @@ class SchemaComparatorTest extends TestCase
         $this->assertCount(0, $ops);
     }
 
+    private function makeIndexedTable(string $indexType): TableDefinition
+    {
+        return TableDefinition::fromArray([
+            'tableId' => 1,
+            'name' => 'Test',
+            'columns' => [
+                ['id' => 'id', 'name' => 'ID', 'type' => 'int', 'primaryKey' => true],
+                ['id' => 'code', 'name' => 'Code', 'type' => 'varchar', 'length' => 20],
+            ],
+            'indexes' => [
+                ['id' => 'unq_code', 'type' => $indexType, 'columns' => [['column' => 'code']]],
+            ],
+        ]);
+    }
+
+    public function testUniqueIndexRelaxedToPlainIndex(): void
+    {
+        $def = $this->makeIndexedTable('index');
+        $ops = SchemaComparator::compare(
+            $def,
+            ['id' => 'int(11)', 'code' => 'varchar(20)'],
+            ['unq_code'],
+            [],
+            ['unq_code'],
+        );
+
+        $this->assertCount(1, $ops);
+        $this->assertSame('relax_index', $ops[0]['op']);
+        $this->assertSame('unq_code', $ops[0]['index']->id);
+    }
+
+    public function testUniqueIndexKeptUniqueIsNoChange(): void
+    {
+        $def = $this->makeIndexedTable('unique');
+        $ops = SchemaComparator::compare(
+            $def,
+            ['id' => 'int(11)', 'code' => 'varchar(20)'],
+            ['unq_code'],
+            [],
+            ['unq_code'],
+        );
+        $this->assertCount(0, $ops);
+    }
+
+    public function testPlainIndexIsNeverTightenedToUnique(): void
+    {
+        // Definice chce unique, DB má obyčejný index — duplicitní data by
+        // ALTER shodila, proto se nic nedělá.
+        $def = $this->makeIndexedTable('unique');
+        $ops = SchemaComparator::compare(
+            $def,
+            ['id' => 'int(11)', 'code' => 'varchar(20)'],
+            ['unq_code'],
+            [],
+            [],
+        );
+        $this->assertCount(0, $ops);
+    }
+
+    public function testUniquenessIgnoredWhenNotProvided(): void
+    {
+        $def = $this->makeIndexedTable('index');
+        $ops = SchemaComparator::compare($def, ['id' => 'int(11)', 'code' => 'varchar(20)'], ['unq_code']);
+        $this->assertCount(0, $ops);
+    }
+
     public function testExcessiveDbColumnsIgnored(): void
     {
         $def = $this->makeTable();

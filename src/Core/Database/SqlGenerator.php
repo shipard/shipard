@@ -97,11 +97,27 @@ class SqlGenerator
             default    => '',
         };
 
-        $cols = implode(', ', array_map(
+        return "CREATE {$keyword}INDEX `{$index->id}` ON `{$table}` (" . self::indexColumns($index) . ')';
+    }
+
+    /**
+     * Unikátní index → obyčejný index téhož jména (`relax_index`). Jeden
+     * `ALTER TABLE`, aby tabulka ani na okamžik nezůstala bez indexu.
+     */
+    public static function generateRelaxIndex(string $table, IndexDefinition $index): string
+    {
+        if ($index->type !== 'index') {
+            throw new \InvalidArgumentException("Index '{$index->id}': only a plain index can relax a unique one");
+        }
+
+        return "ALTER TABLE `{$table}` DROP INDEX `{$index->id}`, ADD INDEX `{$index->id}` (" . self::indexColumns($index) . ')';
+    }
+
+    private static function indexColumns(IndexDefinition $index): string
+    {
+        return implode(', ', array_map(
             fn(array $c) => '`' . $c['column'] . '` ' . $c['order'],
             $index->columns,
         ));
-
-        return "CREATE {$keyword}INDEX `{$index->id}` ON `{$table}` ({$cols})";
     }
 }
