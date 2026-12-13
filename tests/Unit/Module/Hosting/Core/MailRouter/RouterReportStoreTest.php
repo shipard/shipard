@@ -117,6 +117,33 @@ class RouterReportStoreTest extends TestCase
         $this->assertContains($archived, array_column($this->db->dayRows(), 'data_source'));
     }
 
+    /** Koš klíče v registru uvolní (#191 D29) — řádek reportu je od té chvíle neznámý. */
+    public function testTrashedDataSourceKeysAreUnknown(): void
+    {
+        $this->db->addDataSource(['ds_id' => 'zzzz-yyyy-xxxx-wwww', 'docState' => 90]);
+        $payload = RouterReportPayload::valid();
+        $payload['dataSources'][] = ['day' => '2026-12-11', 'key' => 'zzzz-yyyy-xxxx-wwww', 'accepted' => 1, 'delivered' => 1, 'deadLetter' => 0];
+
+        $saved = $this->save($payload);
+
+        $this->assertSame(1, $saved->unknownKeys);
+        $this->assertCount(1, $this->db->dayRows());
+    }
+
+    /** Klíč jiného vlastníka (doplněk cizí evidence) je známý — bez řádku a bez započtení. */
+    public function testForeignOwnerKeyIsKnownButNotCounted(): void
+    {
+        $this->db->foreignKeys['stary-alias'] = 'legacyDataSources';
+        $payload = RouterReportPayload::valid();
+        $payload['dataSources'][] = ['day' => '2026-12-11', 'key' => 'stary-alias', 'accepted' => 5, 'delivered' => 5, 'deadLetter' => 0];
+
+        $saved = $this->save($payload);
+
+        $this->assertSame(0, $saved->unknownKeys);
+        $this->assertSame(1, $saved->dataSources);
+        $this->assertSame([12], array_column($this->db->dayRows(), 'accepted'));
+    }
+
     public function testUnknownKeysAreSkippedAndCounted(): void
     {
         $payload = RouterReportPayload::valid();

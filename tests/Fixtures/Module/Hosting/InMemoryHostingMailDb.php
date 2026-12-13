@@ -24,6 +24,8 @@ class InMemoryHostingMailDb extends DataSourceConnection
     public array $days = [];
     /** @var array<int, array> hosting_core_mail_router_refusals */
     public array $refusals = [];
+    /** Klíče jiných vlastníků v registru adresních klíčů: klíč → vlastník. */
+    public array $foreignKeys = [];
     /** Insert do této tabulky hodí výjimku (test rollbacku). */
     public ?string $failInsertInto = null;
     public int $commits = 0;
@@ -149,13 +151,25 @@ class InMemoryHostingMailDb extends DataSourceConnection
             return array_values($byDay);
         }
 
-        // report: překlad klíčů DS — WHERE ds_id IN %in OR web_id IN %in
-        if (str_contains($sql, 'hosting_core_data_sources') && str_contains($sql, 'ds_id IN %in OR web_id IN %in')) {
+        // report: překlad klíčů přes registr adresních klíčů (#191 D29) —
+        // klíče zdrojů dat mimo koš odvozené z řádků, cizí klíče z $foreignKeys.
+        if (str_contains($sql, 'hosting_core_address_keys') && str_contains($sql, '`key` IN %in')) {
             $keys = (array) $args[1];
             $out = [];
-            foreach ($this->dataSources as $row) {
-                if (in_array($row['ds_id'] ?? null, $keys, true) || in_array($row['web_id'] ?? null, $keys, true)) {
-                    $out[] = $row;
+            foreach ($this->dataSources as $id => $row) {
+                if ((int) ($row['docState'] ?? 40) === 90) {
+                    continue;
+                }
+                foreach (['ds_id' => 'dsId', 'web_id' => 'webId'] as $column => $kind) {
+                    $value = (string) ($row[$column] ?? '');
+                    if ($value !== '' && in_array($value, $keys, true)) {
+                        $out[] = ['key' => $value, 'kind' => $kind, 'owner' => 'dataSources', 'owner_id' => $id];
+                    }
+                }
+            }
+            foreach ($this->foreignKeys as $key => $owner) {
+                if (in_array($key, $keys, true)) {
+                    $out[] = ['key' => $key, 'kind' => 'alias', 'owner' => $owner, 'owner_id' => 1];
                 }
             }
             return $out;

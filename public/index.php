@@ -392,7 +392,7 @@ function dispatch(
 		'devices' => dispatchDevices($route, $request, $auth, $db, $tables, $resolved, $configRuntime),
 		'printJobs' => dispatchPrintJobs($route, $request, $auth, $tables, $db, $modulePathResolver, $resolved, resolveLanguage($request, $resolved->config), $configRuntime),
 		'hostingServer' => dispatchHostingServer($route, $request, $db, $tables, $resolved),
-		'hostingMail' => dispatchHostingMail($route, $request, $db, $tables, $resolved),
+		'hostingMail' => dispatchHostingMail($route, $request, $db, $tables, $resolved, $configRuntime),
 		'hostingAiGateway' => dispatchHostingAiGateway($route, $request, $db, $tables, $resolved),
 		'mcp'     => dispatchMcp($request, $auth, $resolved->connection, $tables, $configRuntime, $resolved, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), resolveLanguage($request, $resolved->config), $alertCheckRegistry, $modulePathResolver),
 		'openapi' => (new OpenApiController())->spec($auth, $openApiPublic, $tables, $baseUrl),
@@ -875,10 +875,15 @@ function dispatchHostingMail(
 	\Shipard\Core\Database\DataSourceConnection $db,
 	array $tables,
 	\Shipard\Api\ResolvedDataSource $resolved,
+	?\Shipard\Core\Config\ConfigRuntime $configRuntime,
 ): Response {
 	// Endpoint je exempt (auth klíčem routeru dělá kontroler); config kvůli
-	// DsSecretCipher — api_token se dešifruje až do lookup odpovědi.
-	$ctrl = new \Shipard\Api\Controller\HostingMailController($resolved->config);
+	// DsSecretCipher — api_token se dešifruje až do lookup odpovědi. Zdroje
+	// záznamů lookupu z aktivních modulů (#191 D30).
+	$ctrl = new \Shipard\Api\Controller\HostingMailController(
+		$resolved->config,
+		sources: \Shipard\Module\Hosting\Core\MailRouter\MailLookupSources::fromConfig($configRuntime),
+	);
 	return match ($route->action) {
 		'lookup' => $ctrl->lookup($request, $db, $tables),
 		'report' => $ctrl->report($request, $db, $tables),

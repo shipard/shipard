@@ -11,6 +11,7 @@ use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Security\DsSecretCipher;
+use Shipard\Module\Hosting\Core\MailRouter\MailLookupSources;
 use Shipard\Module\Hosting\Core\MailRouter\RouterReport;
 use Shipard\Module\Hosting\Core\MailRouter\RouterReportFindings;
 use Shipard\Module\Hosting\Core\MailRouter\RouterReportStore;
@@ -22,7 +23,13 @@ use Shipard\Module\Hosting\Core\MailRouter\RouterReportStore;
  *
  * Endpointy (exempt v AuthMiddleware — auth si dělá kontroler):
  *   GET  /_hosting/mail/lookup   celý lookup ve formátu lookup.json
- *        ({hosts, data_sources}); ETag/If-None-Match → 304 bez body
+ *        ({hosts, data_sources}); ETag/If-None-Match → 304 bez body.
+ *        Záznamy vlastních zdrojů dat skládá kontroler (bez `target` =
+ *        `shpd`), další přidávají zdroje záznamů z bodu rozšíření
+ *        `hostingMailLookupSources` (#191 D30, docs/hosting.md §5.3c):
+ *        klíč, který už lookup má, se vynechá a zaloguje (bez tokenu),
+ *        výjimka zdroje = 503 `LOOKUP_SOURCE_FAILED` — router si nechá
+ *        poslední lookup, než aby ztratil doručování
  *   POST /_hosting/mail/report   stav routeru a denní počty příjmu
  *        (#208 D9–D14, docs/hosting.md §5.3a)
  *
@@ -45,6 +52,7 @@ class HostingMailController
     public function __construct(
         private readonly DataSourceConfig $config,
         private readonly ?DsSecretCipher $cipher = null,
+        private readonly ?MailLookupSources $sources = null,
     ) {}
 
     /**
@@ -115,6 +123,29 @@ class HostingMailController
             $webId = trim((string) ($row['web_id'] ?? ''));
             if ($webId !== '') {
                 $dataSources[$webId] = $entry;
+            }
+        }
+
+        // Zdroje záznamů z doplňků (#191 D30). Pořadí podle id zdroje —
+        // deterministické, stabilní ETag.
+        foreach (($this->sources ?? MailLookupSources::none())->all() as $source) {
+            try {
+                $entries = $source->entries($db, $cipher);
+            } catch (\Throwable $e) {
+                ErrorLogger::logException($e, 'hosting mail lookup: zdroj záznamů selhal — lookup se nevydá (' . $source->id() . ')');
+                return Response::error('LOOKUP_SOURCE_FAILED', 'Lookup source failed: ' . $source->id(), 503);
+            }
+            foreach ($entries as $key => $entry) {
+                $key = (string) $key;
+                if (isset($dataSources[$key])) {
+                    // Klíč není tajemství; api_token do logu nikdy.
+                    ErrorLogger::warn('hosting mail lookup: klíč zdroje záznamů koliduje s existujícím — vynechán', [
+                        'source' => $source->id(),
+                        'key' => $key,
+                    ]);
+                    continue;
+                }
+                $dataSources[$key] = $entry;
             }
         }
         ksort($dataSources, SORT_STRING);

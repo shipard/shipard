@@ -10,7 +10,11 @@ use Shipard\Api\Request;
 use Shipard\Api\Response;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\TableDefinition;
+use Shipard\Core\Module\ModuleClassLoader;
+use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Security\DsSecretCipher;
+use Shipard\Module\Hosting\Core\MailRouter\MailLookupSources;
+use Shipard\Module\Test\HostingKeys\FixtureLookupSource;
 use Shipard\Tests\Fixtures\Module\Hosting\InMemoryHostingMailDb;
 use Shipard\Tests\Fixtures\Module\Hosting\RouterReportPayload;
 
@@ -24,6 +28,11 @@ class HostingMailControllerTest extends TestCase
 
     protected function setUp(): void
     {
+        // Fixture modul test.hostingKeys (zdroj záznamů lookupu, #191 D30).
+        ModuleClassLoader::register(new ModulePathResolver([
+            dirname(__DIR__, 4) . '/modules',
+            dirname(__DIR__, 3) . '/Fixtures/modules',
+        ]));
         $this->cipher = DsSecretCipher::fromKey(str_repeat('k', 32));
         $this->db = InMemoryHostingMailDb::create();
         $this->db->addRouter([
@@ -36,6 +45,11 @@ class HostingMailControllerTest extends TestCase
             $this->createMock(DataSourceConfig::class),
             cipher: $this->cipher,
         );
+    }
+
+    protected function tearDown(): void
+    {
+        ModuleClassLoader::register(new ModulePathResolver([dirname(__DIR__, 4) . '/modules']));
     }
 
     /** @return array<string, TableDefinition> */
@@ -209,6 +223,101 @@ class HostingMailControllerTest extends TestCase
         $this->assertSame(200, $this->getStatus($resp));
         // Prázdná mapa musí být {} (object), ne [] — mail_router parsuje dict.
         $this->assertInstanceOf(\stdClass::class, $resp->getPayload()['data_sources']);
+    }
+
+    // -------------------------------------------------------------------------
+    // Zdroje záznamů lookupu (#191 D30)
+    // -------------------------------------------------------------------------
+
+    private function withSource(): HostingMailController
+    {
+        FixtureLookupSource::$entries = [];
+        FixtureLookupSource::$fail = false;
+        return new HostingMailController(
+            $this->createMock(DataSourceConfig::class),
+            cipher: $this->cipher,
+            sources: MailLookupSources::of([new FixtureLookupSource()]),
+        );
+    }
+
+    private function addOwnDataSource(): void
+    {
+        $this->db->addDataSource([
+            'ds_id' => 'a3f2-b8c1-d4e7-f9a0',
+            'web_id' => 'firma-jedna',
+            'url_app' => 'https://firma-jedna.shpd.dev',
+            'mail_token' => $this->cipher->encrypt('shpd_ak_' . str_repeat('1', 32)),
+        ]);
+    }
+
+    public function testSourceEntriesAreAddedWithTargetAndOwnEntriesStayUnchanged(): void
+    {
+        $this->addOwnDataSource();
+        $before = $this->ctrl->lookup($this->req(), $this->db, $this->tables());
+
+        $ctrl = $this->withSource();
+        FixtureLookupSource::$entries = [
+            'stary-alias' => ['api_url' => 'https://old.example.com/x', 'api_token' => 'shpd_mr_' . str_repeat('a', 64), 'target' => 'legacy'],
+            '12345678901234' => ['api_url' => 'https://old.example.com/x', 'api_token' => 'shpd_mr_' . str_repeat('a', 64), 'target' => 'legacy'],
+        ];
+        $resp = $ctrl->lookup($this->req(), $this->db, $this->tables());
+
+        $this->assertSame(200, $this->getStatus($resp));
+        $dataSources = $this->dataSourcesOf($resp);
+        // Číselný klíč (gid starého systému) je v PHP poli int; v JSON je to řetězec.
+        $this->assertSame(['12345678901234', 'a3f2-b8c1-d4e7-f9a0', 'firma-jedna', 'stary-alias'], array_map('strval', array_keys($dataSources)));
+        $this->assertStringContainsString('"12345678901234":{', (string) json_encode($resp->getPayload(), JSON_UNESCAPED_SLASHES));
+        $this->assertSame('legacy', $dataSources['stary-alias']['target']);
+        // Záznamy vlastních zdrojů dat nenesou target (chybí = shpd) a jsou beze změny.
+        $this->assertSame($this->dataSourcesOf($before)['a3f2-b8c1-d4e7-f9a0'], $dataSources['a3f2-b8c1-d4e7-f9a0']);
+        $this->assertArrayNotHasKey('target', $dataSources['firma-jedna']);
+        $this->assertNotSame($before->getHeaders()['ETag'], $resp->getHeaders()['ETag']);
+    }
+
+    public function testWithoutSourcesLookupAndEtagAreUnchanged(): void
+    {
+        $this->addOwnDataSource();
+        $plain = $this->ctrl->lookup($this->req(), $this->db, $this->tables());
+        $empty = (new HostingMailController(
+            $this->createMock(DataSourceConfig::class),
+            cipher: $this->cipher,
+            sources: MailLookupSources::none(),
+        ))->lookup($this->req(), $this->db, $this->tables());
+        $noEntries = $this->withSource()->lookup($this->req(), $this->db, $this->tables());
+
+        $this->assertSame($plain->getHeaders()['ETag'], $empty->getHeaders()['ETag']);
+        $this->assertSame($plain->getHeaders()['ETag'], $noEntries->getHeaders()['ETag']);
+    }
+
+    public function testSourceKeyCollidingWithOwnEntryIsSkipped(): void
+    {
+        $this->addOwnDataSource();
+        $ctrl = $this->withSource();
+        FixtureLookupSource::$entries = [
+            'firma-jedna' => ['api_url' => 'https://old.example.com/x', 'api_token' => 'shpd_mr_' . str_repeat('b', 64), 'target' => 'legacy'],
+            'jina' => ['api_url' => 'https://old.example.com/y', 'api_token' => 'shpd_mr_' . str_repeat('c', 64), 'target' => 'legacy'],
+        ];
+
+        $dataSources = $this->dataSourcesOf($ctrl->lookup($this->req(), $this->db, $this->tables()));
+
+        $this->assertSame(['a3f2-b8c1-d4e7-f9a0', 'firma-jedna', 'jina'], array_keys($dataSources));
+        $this->assertSame('https://firma-jedna.shpd.dev', $dataSources['firma-jedna']['api_url']);
+        $this->assertArrayNotHasKey('target', $dataSources['firma-jedna']);
+    }
+
+    public function testFailingSourceReturns503WithoutLookup(): void
+    {
+        $this->addOwnDataSource();
+        $ctrl = $this->withSource();
+        FixtureLookupSource::$fail = true;
+
+        $resp = $ctrl->lookup($this->req(), $this->db, $this->tables());
+
+        $this->assertSame(503, $this->getStatus($resp));
+        $payload = $resp->getPayload();
+        $this->assertSame('LOOKUP_SOURCE_FAILED', $payload['error']['code']);
+        $this->assertArrayNotHasKey('data_sources', $payload);
+        $this->assertStringNotContainsString('shpd_ak_', json_encode($payload));
     }
 
     // -------------------------------------------------------------------------
