@@ -268,6 +268,25 @@ class HostingDataSourceDocumentTest extends TestCase
         );
     }
 
+    public function testUnchangedEncryptedSecretsAreNotEncryptedAgain(): void
+    {
+        // Přechod stavu přes dokument (`stateTransitionsRunDocumentHooks`) nese
+        // celý uložený řádek: šifrovaný token i secret zůstávají, jak jsou.
+        $doc = $this->createDocument();
+        $token = $this->cipher->encrypt('shpd_ak_' . str_repeat('c', 32));
+        $secret = $this->cipher->encrypt('client-secret');
+        $stored = ['id' => 5, 'docState' => 40, 'lifecycle' => 'active', 'ds_id' => 'aaaa-bbbb-cccc-dddd',
+            'mail_token' => $token, 'oidc_client_secret' => $secret];
+        $data = $stored;
+        $data['docState'] = 70;
+
+        $doc->beforeSave($data, $stored);
+
+        $this->assertSame($token, $data['mail_token']);
+        $this->assertSame($secret, $data['oidc_client_secret']);
+        $this->assertSame('shpd_ak_' . str_repeat('c', 32), $this->cipher->decrypt((string) $data['mail_token']));
+    }
+
     public function testEmptyMailTokenSubmitIsRemoved(): void
     {
         $doc = $this->createDocument();

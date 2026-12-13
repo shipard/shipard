@@ -219,6 +219,19 @@ class LegacyDataSourceDocumentTest extends TestCase
         $this->assertArrayNotHasKey('created', $data);
     }
 
+    public function testBeforeSaveKeepsUnchangedEncryptedKeyAndDeployment(): void
+    {
+        $doc = $this->document();
+        $stored = $this->cipher->encrypt('shpd_mr_' . str_repeat('b', 64));
+        // Přechod stavu z formuláře nese celý uložený řádek včetně šifrovaného klíče.
+        $data = ['id' => 5, 'docState' => 90, 'mail_token' => $stored, 'mail_key_deployed_at' => '2026-12-01 10:00:00'];
+
+        $doc->beforeSave($data, ['id' => 5, 'docState' => 40, 'mail_token' => $stored, 'mail_key_deployed_at' => '2026-12-01 10:00:00']);
+
+        $this->assertSame($stored, $data['mail_token']);
+        $this->assertSame('2026-12-01 10:00:00', $data['mail_key_deployed_at']);
+    }
+
     public function testBeforeSaveDropsEmptyKeyKeepsAbsentAndStampsNewRow(): void
     {
         $doc = $this->document();

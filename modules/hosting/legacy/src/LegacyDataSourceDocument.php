@@ -200,6 +200,10 @@ class LegacyDataSourceDocument extends Document
             $value = $data['mail_token'];
             if ($value === null || $value === '') {
                 unset($data['mail_token']);
+            } elseif ($originalData !== null && ($originalData['mail_token'] ?? null) === $value) {
+                // Přechod stavu nese celý uložený řádek: nezměněný šifrovaný
+                // klíč zůstává, jak je — bez druhého šifrování a bez ztráty
+                // potvrzení nasazení.
             } else {
                 $data['mail_token'] = $this->secretCipher()->encrypt((string) $value);
                 // Nový klíč = starý systém ho ještě nezná (D25).

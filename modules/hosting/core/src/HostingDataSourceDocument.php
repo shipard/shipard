@@ -231,6 +231,10 @@ class HostingDataSourceDocument extends Document
                 $value = $data[$secretColumn];
                 if ($value === null || $value === '') {
                     unset($data[$secretColumn]);
+                } elseif ($originalData !== null && ($originalData[$secretColumn] ?? null) === $value) {
+                    // Přechod stavu přes dokument (`stateTransitionsRunDocumentHooks`)
+                    // nese celý uložený řádek: nezměněná šifrovaná hodnota se
+                    // nešifruje znovu.
                 } else {
                     $data[$secretColumn] = $this->secretCipher()->encrypt((string) $value);
                 }
