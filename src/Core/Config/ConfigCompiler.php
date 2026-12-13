@@ -63,6 +63,20 @@ class ConfigCompiler
     public const IMPORT_TRANSPORTS_ITEM = 'core.imports.transports';
 
     /**
+     * cfgItem složený z `hostingAddressKeyOwners` aktivních modulů —
+     * vlastníci adresních klíčů hostingu (#191 D29): klíč = id vlastníka,
+     * hodnota třída. Čte ho modul `hosting.core`; jádro třídy nezná.
+     */
+    public const HOSTING_ADDRESS_KEY_OWNERS_ITEM = 'hosting.core.addressKeyOwners';
+
+    /**
+     * cfgItem složený z `hostingMailLookupSources` aktivních modulů — zdroje
+     * záznamů lookupu mail-routeru (#191 D30): klíč = id zdroje, hodnota
+     * třída. Čte ho modul `hosting.core`; jádro třídy nezná.
+     */
+    public const HOSTING_MAIL_LOOKUP_SOURCES_ITEM = 'hosting.core.mailLookupSources';
+
+    /**
      * cfgItem složený z `importPlanSteps` aktivních modulů — kroky, které
      * moduly přidávají do plánu převodu dat (#185 D125): seznam kroků
      * v pořadí modulů, každý s `module` = id modulu, ze kterého přišel.
@@ -343,6 +357,12 @@ class ConfigCompiler
         }
         $rawItems[self::IMPORT_TRANSPORTS_ITEM] = $importTransports;
 
+        // Vlastníci adresních klíčů a zdroje záznamů lookupu hostingu
+        // (#191 D29, D30) → jeden cfgItem každý; id smí deklarovat jen jeden
+        // modul.
+        self::composeIdClassItem($modules, 'hostingAddressKeyOwners', self::HOSTING_ADDRESS_KEY_OWNERS_ITEM, 'Hosting address key owner', $rawItems);
+        self::composeIdClassItem($modules, 'hostingMailLookupSources', self::HOSTING_MAIL_LOOKUP_SOURCES_ITEM, 'Hosting mail lookup source', $rawItems);
+
         // Kroky plánu převodu (`importPlanSteps` v module.jsonc) aktivních
         // modulů → jeden cfgItem (#185 D125): seznam v pořadí modulů, krok
         // nese `module` kvůli hláškám. Jazykové varianty názvů zůstávají —
@@ -603,6 +623,34 @@ class ConfigCompiler
                 json_encode($output, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE),
             );
         }
+    }
+
+    /**
+     * Složí registrace `{id, class}` z vlastnosti modulů do jednoho cfgItem
+     * (klíč = id, hodnota `['class' => …]`). Id deklarované dvěma moduly
+     * i cfgItem téhož id z `config[]` je chyba kompilace.
+     *
+     * @param ModuleDefinition[]   $modules
+     * @param array<string, mixed> $rawItems
+     */
+    private static function composeIdClassItem(array $modules, string $property, string $itemId, string $label, array &$rawItems): void
+    {
+        $entries = [];
+        foreach ($modules as $module) {
+            foreach ($module->{$property} as $entry) {
+                $entryId = (string) $entry['id'];
+                if (isset($entries[$entryId])) {
+                    throw new \RuntimeException(
+                        "{$label} '{$entryId}' is declared by more than one module (again in '{$module->id}')",
+                    );
+                }
+                $entries[$entryId] = ['class' => $entry['class']];
+            }
+        }
+        if (isset($rawItems[$itemId])) {
+            throw new \RuntimeException("cfgItem '{$itemId}' is reserved for {$property}");
+        }
+        $rawItems[$itemId] = $entries;
     }
 
     /**

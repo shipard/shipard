@@ -129,6 +129,10 @@ class ModuleDefinition
         public readonly array $provisioners = [],
         /** @var list<array{class: class-string, order: int}> kontroly před vypnutím modulu (#178 D10) */
         public readonly array $disableChecks = [],
+        /** @var list<array{id: string, class: class-string}> vlastníci adresních klíčů hostingu (#191 D29) */
+        public readonly array $hostingAddressKeyOwners = [],
+        /** @var list<array{id: string, class: class-string}> zdroje záznamů lookupu mail-routeru (#191 D30) */
+        public readonly array $hostingMailLookupSources = [],
         /** @var array<string, string> jazyk → název z `name:<jazyk>` (#178 U13); čte {@see self::localizedName()} */
         public readonly array $names = [],
         /** @var array<string, string> jazyk → popis z `description:<jazyk>`; čte {@see self::localizedDescription()} */
@@ -769,6 +773,14 @@ class ModuleDefinition
             $importTransports = array_values($importTransports);
         }
 
+        // hostingAddressKeyOwners / hostingMailLookupSources — vlastníci
+        // adresních klíčů a zdroje záznamů lookupu mail-routeru (#191 D29,
+        // D30): {id, class}. ConfigCompiler je složí do cfgItem
+        // hosting.core.addressKeyOwners / hosting.core.mailLookupSources;
+        // rozhraní tříd a registry instancí patří modulu hosting.core.
+        $hostingAddressKeyOwners = self::parseIdClassList($data, 'hostingAddressKeyOwners');
+        $hostingMailLookupSources = self::parseIdClassList($data, 'hostingMailLookupSources');
+
         // importPlanSteps — kroky plánu převodu dat, které modul přidává
         // (#185 D125). Jádro hlídá jen obálku: seznam objektů, `id`
         // identifikátor, `areas` pole. Význam polí kroku a jeho oblastí zná
@@ -1232,6 +1244,8 @@ class ModuleDefinition
             accountingRuleConditions: $accountingRuleConditions,
             importConnectors: $importConnectors,
             importTransports: $importTransports,
+            hostingAddressKeyOwners: $hostingAddressKeyOwners,
+            hostingMailLookupSources: $hostingMailLookupSources,
             importPlanSteps: $importPlanSteps,
             importRecordFormats: $importRecordFormats,
             aiFunctions: $aiFunctions,
@@ -1572,6 +1586,44 @@ class ModuleDefinition
      * @return list<array{class: class-string, order: int}>
      * @throws \InvalidArgumentException
      */
+    /**
+     * Seznam registrací `{id, class}` (vlastníci adresních klíčů, zdroje
+     * záznamů lookupu): `id` je identifikátor `[a-z][a-zA-Z0-9]*`, `class`
+     * neprázdný řetězec, duplicitní id v modulu je chyba. Ostatní klíče
+     * položky se zahazují.
+     *
+     * @param array<string, mixed> $data
+     * @return list<array{id: string, class: string}>
+     */
+    private static function parseIdClassList(array $data, string $key): array
+    {
+        if (!array_key_exists($key, $data)) {
+            return [];
+        }
+        if (!is_array($data[$key]) || !array_is_list($data[$key])) {
+            throw new \InvalidArgumentException("Module '{$data['id']}': {$key} must be a JSON array");
+        }
+        $entries = [];
+        foreach ($data[$key] as $idx => $entry) {
+            if (!is_array($entry)) {
+                throw new \InvalidArgumentException("Module '{$data['id']}': {$key}[{$idx}] must be an object");
+            }
+            $entryId = $entry['id'] ?? null;
+            if (!is_string($entryId) || !preg_match('/^[a-z][a-zA-Z0-9]*$/', $entryId)) {
+                throw new \InvalidArgumentException("Module '{$data['id']}': {$key}[{$idx}].id must be an identifier");
+            }
+            if (!isset($entry['class']) || !is_string($entry['class']) || $entry['class'] === '') {
+                throw new \InvalidArgumentException("Module '{$data['id']}': {$key}[{$idx}] requires 'class'");
+            }
+            if (isset($entries[$entryId])) {
+                throw new \InvalidArgumentException("Module '{$data['id']}': {$key} has duplicate id '{$entryId}'");
+            }
+            $entries[$entryId] = ['id' => $entryId, 'class' => $entry['class']];
+        }
+
+        return array_values($entries);
+    }
+
     private static function parseClassList(array $data, string $key, int $defaultOrder): array
     {
         if (!array_key_exists($key, $data)) {

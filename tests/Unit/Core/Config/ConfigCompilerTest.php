@@ -612,6 +612,99 @@ class ConfigCompilerTest extends TestCase
         );
     }
 
+    // ── hostingAddressKeyOwners / hostingMailLookupSources (#191 D29, D30) ──
+
+    /** @return list<array{string, string, string}> pole, cfgItem, popisek v chybě */
+    private static function hostingExtensionPoints(): array
+    {
+        return [
+            ['hostingAddressKeyOwners', ConfigCompiler::HOSTING_ADDRESS_KEY_OWNERS_ITEM, 'Hosting address key owner'],
+            ['hostingMailLookupSources', ConfigCompiler::HOSTING_MAIL_LOOKUP_SOURCES_ITEM, 'Hosting mail lookup source'],
+        ];
+    }
+
+    public function testHostingExtensionPointsOfAllModulesCompileIntoOneCfgItem(): void
+    {
+        foreach (self::hostingExtensionPoints() as [$field, $itemId]) {
+            $this->stubModuleDir('hosting.core');
+            $this->stubModuleDir('hosting.legacy');
+            ConfigCompiler::compile(
+                [
+                    ModuleDefinition::fromArray(['id' => 'hosting.core', 'name' => 'Hosting', $field => [
+                        ['id' => 'dataSources', 'class' => 'Foo\\DataSources'],
+                    ]]),
+                    ModuleDefinition::fromArray(['id' => 'hosting.legacy', 'name' => 'Legacy', $field => [
+                        ['id' => 'legacyDataSources', 'class' => 'Foo\\Legacy'],
+                    ]]),
+                ],
+                new ModulePathResolver([$this->tmpDir . '/modules']),
+                ['cs', 'en'],
+                $this->tmpDir . '/output',
+            );
+
+            $expected = ['dataSources' => ['class' => 'Foo\\DataSources'], 'legacyDataSources' => ['class' => 'Foo\\Legacy']];
+            $this->assertSame($expected, $this->compiledItems('cs')[$itemId], $field);
+            $this->assertSame($expected, $this->compiledItems('en')[$itemId], $field);
+        }
+    }
+
+    public function testNoHostingExtensionPointsCompileToEmptyItems(): void
+    {
+        $this->stubModuleDir('core.system');
+        ConfigCompiler::compile(
+            [ModuleDefinition::fromArray(['id' => 'core.system', 'name' => 'System'])],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['en'],
+            $this->tmpDir . '/output',
+        );
+        foreach (self::hostingExtensionPoints() as [$field, $itemId]) {
+            $this->assertSame([], $this->compiledItems('en')[$itemId], $field);
+        }
+    }
+
+    public function testDuplicateHostingExtensionPointAcrossModulesIsAnError(): void
+    {
+        foreach (self::hostingExtensionPoints() as [$field, $itemId, $label]) {
+            $this->stubModuleDir('hosting.core');
+            $this->stubModuleDir('hosting.legacy');
+            try {
+                ConfigCompiler::compile(
+                    [
+                        ModuleDefinition::fromArray(['id' => 'hosting.core', 'name' => 'Hosting', $field => [['id' => 'dataSources', 'class' => 'A']]]),
+                        ModuleDefinition::fromArray(['id' => 'hosting.legacy', 'name' => 'Legacy', $field => [['id' => 'dataSources', 'class' => 'B']]]),
+                    ],
+                    new ModulePathResolver([$this->tmpDir . '/modules']),
+                    ['en'],
+                    $this->tmpDir . '/output',
+                );
+                $this->fail($field);
+            } catch (\RuntimeException $e) {
+                $this->assertSame("{$label} 'dataSources' is declared by more than one module (again in 'hosting.legacy')", $e->getMessage());
+            }
+        }
+    }
+
+    public function testHostingExtensionPointCfgItemsAreReserved(): void
+    {
+        foreach (self::hostingExtensionPoints() as [$field, $itemId]) {
+            $modulePath = $this->tmpDir . '/modules/hosting/core';
+            $this->writeConfigFile($modulePath, 'config/reserved.jsonc', ['x' => ['class' => 'X']]);
+            try {
+                ConfigCompiler::compile(
+                    [$this->makeModule('hosting.core', [
+                        ['id' => $itemId, 'file' => 'config/reserved.jsonc'],
+                    ])],
+                    new ModulePathResolver([$this->tmpDir . '/modules']),
+                    ['en'],
+                    $this->tmpDir . '/output',
+                );
+                $this->fail($field);
+            } catch (\RuntimeException $e) {
+                $this->assertSame("cfgItem '{$itemId}' is reserved for {$field}", $e->getMessage());
+            }
+        }
+    }
+
     // ── periodicInvoicingSources (#175 D3) ──────────────────────────────────
 
     public function testInvoicingSourcesOfAllModulesCompileIntoOneCfgItem(): void
