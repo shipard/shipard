@@ -42,11 +42,20 @@ use Shipard\Core\Logging\ErrorLogger;
  * pozvánky, plaintext se neukládá). Start token jen ověří; callback místo
  * mapování identity volá InviteIdentityLinker, který token spálí atomicky
  * se zápisem identity. Úspěch pokračuje jako běžné přihlášení.
+ *
+ * Připojení je vázané na prohlížeč (#44 D15): `link-start` nastaví cookie
+ * `shpd_oidc_link` s náhodnou hodnotou, transakce nese jen její otisk
+ * (`browser_binding`) a callback připojení bez shodné cookie končí
+ * `oidc_link_browser_mismatch` dřív, než se zavolá poskytovatel — authorize
+ * URL otevřená v jiném prohlížeči tak cizí účet nepřipojí. Cookie není
+ * přihlašovací údaj a běžné přihlášení ji nenastavuje ani nečte.
  */
 class OidcController
 {
 	private const int TRANSACTION_TTL_SECONDS = 600;
 	private const int HANDOFF_TTL_SECONDS = 60;
+	/** Cookie vazby připojení pozvánkou na prohlížeč — jediná cookie API. */
+	private const string LINK_COOKIE = 'shpd_oidc_link';
 
 	public function __construct(
 		private readonly DataSourceConfig $config,
@@ -73,7 +82,7 @@ class OidcController
 		}
 
 		try {
-			$url = $this->openTransaction($request, $db, $provider, $returnTo, null);
+			$url = $this->openTransaction($request, $db, $provider, $returnTo, null, null);
 		} catch (OidcException $e) {
 			ErrorLogger::warn('OIDC start failed', ['provider' => $provider->id, 'error' => $e->getMessage()]);
 			return $this->redirectError($request, $e->errorCode);
@@ -87,9 +96,18 @@ class OidcController
 	 * spálí ho až callback spolu se zápisem identity. Odpověď je `{url}`
 	 * a SPA na ni naviguje sama: token tak nejde v URL na poskytovatele ani
 	 * do logu webového serveru.
+	 *
+	 * Odpověď nastaví cookie vazby na prohlížeč (D15); do transakce jde jen
+	 * její otisk. Tělo se bere jen jako `application/json` — formulář z cizí
+	 * stránky takový požadavek bez preflightu neodešle, takže cookie
+	 * a transakci s cizím tokenem nejde oběti podstrčit.
 	 */
 	public function linkStart(Request $request, DataSourceConnection $db): Response
 	{
+		if (!self::isJsonRequest($request)) {
+			return Response::error('UNSUPPORTED_MEDIA_TYPE', 'Content-Type must be application/json', 415);
+		}
+
 		$body = $request->getBody() ?? [];
 		$providerId = is_string($body['provider'] ?? null) ? $body['provider'] : '';
 		$token = is_string($body['token'] ?? null) ? $body['token'] : '';
@@ -109,19 +127,24 @@ class OidcController
 			return Response::error('INVALID_TOKEN', 'Invalid or expired token', 400);
 		}
 
+		$binding = $this->urlSafeToken(32);
 		try {
-			$url = $this->openTransaction($request, $db, $provider, '', $found['id']);
+			$url = $this->openTransaction($request, $db, $provider, '', $found['id'], hash('sha256', $binding));
 		} catch (OidcException $e) {
 			ErrorLogger::warn('OIDC link start failed', ['provider' => $provider->id, 'error' => $e->getMessage()]);
 			return Response::error('OIDC_PROVIDER_ERROR', 'Identity provider is not available', 502);
 		}
 
-		return Response::success(['url' => $url]);
+		return Response::success(['url' => $url])->withHeader(
+			'Set-Cookie',
+			$this->linkCookie($request, $binding, self::TRANSACTION_TTL_SECONDS),
+		);
 	}
 
 	/**
 	 * Společná část startu: založí transakci flow a vrátí authorize URL
-	 * poskytovatele. `$linkTokenId` = záměr připojit účet pozvánkou.
+	 * poskytovatele. `$linkTokenId` = záměr připojit účet pozvánkou,
+	 * `$browserBinding` = otisk cookie, se kterou se musí vrátit callback.
 	 *
 	 * @throws OidcException discovery poskytovatele selhalo
 	 */
@@ -131,6 +154,7 @@ class OidcController
 		OidcProviderConfig $provider,
 		string $returnTo,
 		?int $linkTokenId,
+		?string $browserBinding,
 	): string {
 		// Oportunistický úklid — expirované transakce nikdo jiný nemaže.
 		$db->execute(
@@ -143,7 +167,7 @@ class OidcController
 		$codeVerifier = $this->urlSafeToken(48);
 		$codeChallenge = $this->base64url(hash('sha256', $codeVerifier, true));
 
-		$db->insertRow('core_system_auth_transactions', [
+		$row = [
 			'state'         => $state,
 			'provider'      => $provider->id,
 			'pkce_verifier' => $codeVerifier,
@@ -152,7 +176,13 @@ class OidcController
 			'link_token_id' => $linkTokenId,
 			'created'       => date('Y-m-d H:i:s'),
 			'expires'       => date('Y-m-d H:i:s', time() + self::TRANSACTION_TTL_SECONDS),
-		]);
+		];
+		// Jen u připojení — běžné přihlášení tak funguje i ve zdroji dat,
+		// který sloupec ještě nemá (kód nasazený před `ds-upgrade`).
+		if ($browserBinding !== null) {
+			$row['browser_binding'] = $browserBinding;
+		}
+		$db->insertRow('core_system_auth_transactions', $row);
 
 		// github: bez PKCE a nonce (OAuth apps je nepodporují) — transakce
 		// je nese dál (vygenerované, nepoužité), CSRF drží single-use state.
@@ -168,6 +198,18 @@ class OidcController
 	}
 
 	public function callback(Request $request, DataSourceConnection $db): Response
+	{
+		$linkFlow = false;
+		$response = $this->completeCallback($request, $db, $linkFlow);
+
+		// Návrat připojení pozvánkou cookie vazby vždy smaže — úspěch i chyba.
+		return $linkFlow
+			? $response->withHeader('Set-Cookie', $this->linkCookie($request, '', 0))
+			: $response;
+	}
+
+	/** @param bool $linkFlow výstup: transakce nese záměr připojení pozvánkou */
+	private function completeCallback(Request $request, DataSourceConnection $db, bool &$linkFlow): Response
 	{
 		$query = $request->getQueryParams();
 
@@ -185,11 +227,21 @@ class OidcController
 			'SELECT * FROM core_system_auth_transactions WHERE state = %s',
 			$state,
 		);
+		$linkTokenId = $txn['link_token_id'] ?? null;
+		$linkFlow = $linkTokenId !== null;
 		// handoff_code už vyplněný = state replay po úspěšném callbacku.
 		if ($txn === null
 			|| strtotime((string) $txn['expires']) < time()
 			|| $txn['handoff_code'] !== null) {
 			return $this->redirectError($request, 'oidc_invalid_state');
+		}
+
+		// Připojení pozvánkou musí doběhnout v prohlížeči, který ho začal
+		// (D15). Kontrola běží před voláním poskytovatele i před linkerem:
+		// token pozvánky se nespálí a transakce doexpiruje sama.
+		if ($linkFlow && !$this->browserMatches($request, $txn)) {
+			ErrorLogger::warn('OIDC link callback: browser binding mismatch', ['provider' => (string) $txn['provider']]);
+			return $this->redirectError($request, 'oidc_link_browser_mismatch');
 		}
 
 		$provider = $this->config->getAuthPolicy()->getProvider((string) $txn['provider']);
@@ -212,7 +264,6 @@ class OidcController
 			}
 			// Transakce se záměrem připojení (#44 D9): identita se nemapuje,
 			// připojí se k pozvanému uživateli spolu se spálením tokenu.
-			$linkTokenId = $txn['link_token_id'] ?? null;
 			$userId = $linkTokenId !== null
 				? $this->inviteLinker->link((int) $linkTokenId, $identity, $provider, $db)
 				: $this->mapper->resolve($identity, $provider, $db);
@@ -323,6 +374,54 @@ class OidcController
 	private function callbackUri(Request $request): string
 	{
 		return $this->baseUrl($request) . '/api/v1/_auth/oidc/callback';
+	}
+
+	/**
+	 * Cesta callbacku, jak ji vidí prohlížeč (při adresování cestou včetně
+	 * `/{ds-id}`) — `Path` cookie vazby. Odvozená z {@see callbackUri()},
+	 * aby cookie a redirect URI měly jeden zdroj.
+	 */
+	private function callbackPath(Request $request): string
+	{
+		return (string) parse_url($this->callbackUri($request), PHP_URL_PATH);
+	}
+
+	/**
+	 * Hlavička `Set-Cookie` cookie vazby: jen pro cestu callbacku (jiné
+	 * požadavky ji nedostanou), nečitelná pro skripty, `SameSite=Lax` ji
+	 * pošle i při návratu od poskytovatele (navigace nejvyšší úrovně GET).
+	 * Prázdná hodnota s `$maxAge` 0 cookie maže.
+	 */
+	private function linkCookie(Request $request, string $value, int $maxAge): string
+	{
+		return self::LINK_COOKIE . '=' . $value
+			. '; Path=' . $this->callbackPath($request)
+			. '; Max-Age=' . $maxAge
+			. '; HttpOnly; SameSite=Lax'
+			. ($request->getScheme() === 'https' ? '; Secure' : '');
+	}
+
+	/**
+	 * Vrátil se callback do prohlížeče, který připojení začal? Transakce
+	 * bez otisku (vznikla starším kódem) ani požadavek bez cookie neprojdou.
+	 *
+	 * @param array<string, mixed> $txn
+	 */
+	private function browserMatches(Request $request, array $txn): bool
+	{
+		$binding = $txn['browser_binding'] ?? null;
+		$cookie = $request->getCookie(self::LINK_COOKIE);
+
+		return is_string($binding) && $binding !== ''
+			&& $cookie !== null && $cookie !== ''
+			&& hash_equals($binding, hash('sha256', $cookie));
+	}
+
+	private static function isJsonRequest(Request $request): bool
+	{
+		$type = strtolower(trim(explode(';', (string) $request->getHeader('content-type'))[0]));
+
+		return $type === 'application/json';
 	}
 
 	private function appUrl(Request $request): string

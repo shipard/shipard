@@ -164,7 +164,7 @@ http://{ip-adresa}/{ds-id}/api/v1/{tabulka}
 | `GET` | `/api/v1/_auth/oidc/start?provider=x` | Start OIDC flow — 302 na authorize URL providera — **veřejné** |
 | `GET` | `/api/v1/_auth/oidc/callback` | Návrat od IdP — 302 na `/app/?login=oidc&code={handoff}` — **veřejné** |
 | `POST` | `/api/v1/_auth/oidc/exchange` | Výměna handoff kódu za token (envelope jako login) — **veřejné** |
-| `POST` | `/api/v1/_auth/oidc/link-start` | Start připojení účtu poskytovatele pozvánkou — `{token, provider}` → `{url}` (authorize URL, naviguje na ni aplikace); neznámý poskytovatel 404, neplatná pozvánka 400 `INVALID_TOKEN`, nedostupný poskytovatel 502 `OIDC_PROVIDER_ERROR` — **veřejné** ([auth.md](auth.md)) |
+| `POST` | `/api/v1/_auth/oidc/link-start` | Start připojení účtu poskytovatele pozvánkou — `{token, provider}` → `{url}` (authorize URL, naviguje na ni aplikace); odpověď nastaví cookie `shpd_oidc_link` (vazba připojení na prohlížeč, jediná cookie API); tělo jen `application/json`, jinak 415 `UNSUPPORTED_MEDIA_TYPE`; neznámý poskytovatel 404, neplatná pozvánka 400 `INVALID_TOKEN`, nedostupný poskytovatel 502 `OIDC_PROVIDER_ERROR` — **veřejné** ([auth.md](auth.md)) |
 | `POST` | `/api/v1/_auth/password/forgot` | Zapomenuté heslo — `{identifier}` (login/e-mail), vždy 200 — **veřejné** |
 | `POST` | `/api/v1/_auth/password/reset` | Nastavení hesla tokenem z mailu (reset i pozvánka) — **veřejné** |
 | `POST` | `/api/v1/_auth/password/change` | Změna hesla — `{currentPassword, newPassword}` (session) |

@@ -125,6 +125,31 @@ class Request
 		return $this->headers[$key] ?? null;
 	}
 
+	/**
+	 * Hodnota cookie z hlavičky `Cookie` — jméno se porovnává přesně, při
+	 * více výskytech platí první, uvozovky kolem hodnoty se odeberou.
+	 * Čte se z hlavičky požadavku, ne z `$_COOKIE` (testovatelné).
+	 */
+	public function getCookie(string $name): ?string
+	{
+		$header = $this->getHeader('cookie');
+		if ($header === null || $name === '') {
+			return null;
+		}
+		foreach (explode(';', $header) as $pair) {
+			$parts = explode('=', $pair, 2);
+			if (count($parts) !== 2 || trim($parts[0]) !== $name) {
+				continue;
+			}
+			$value = trim($parts[1]);
+			if (strlen($value) >= 2 && $value[0] === '"' && $value[-1] === '"') {
+				$value = substr($value, 1, -1);
+			}
+			return $value;
+		}
+		return null;
+	}
+
 	public function getHost(): string
 	{
 		return $this->host;

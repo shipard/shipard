@@ -119,6 +119,11 @@ administrátora zdroje dat.
 - **„Pozvánka už neplatí.“** Mezi kliknutím na poskytovatele a návratem
   z něj někdo pozvánku použil jinak, nahradil ji novou, nebo uživatele
   deaktivoval. Pošli novou.
+- **„Připojení účtu je potřeba dokončit ve stejném prohlížeči…“** Účet
+  poskytovatele jde připojit jen v prohlížeči, ve kterém pozvaný odkaz
+  z pozvánky otevřel — přihlášení u poskytovatele nejde dokončit jinde ani
+  z adresy, kterou mu někdo poslal. Pozvánka platí dál: stačí ji otevřít
+  znovu z e-mailu a účet zvolit ještě jednou, celé v jednom prohlížeči.
 - **Zapomenuté heslo** si uživatel nastaví sám odkazem **Zapomenuté heslo?**
   na přihlašovací obrazovce — i ten, kdo se dosud přihlašoval jen účtem
   poskytovatele a heslo neměl. Účet poskytovatele se takhle připojit nedá,

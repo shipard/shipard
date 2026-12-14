@@ -172,6 +172,7 @@ export default {
   'login.error.oidc_login_conflict': 'Účet s tímto přihlašovacím jménem už existuje. Kontaktujte správce.',
   'login.error.oidc_identity_taken': 'Tento účet je už připojený k jinému uživateli tohoto zdroje dat. Pozvánka platí dál — otevřete ji znovu a zvolte jiný způsob přihlášení, nebo požádejte správce.',
   'login.error.oidc_invite_invalid': 'Pozvánka už neplatí. Požádejte správce o novou.',
+  'login.error.oidc_link_browser_mismatch': 'Připojení účtu je potřeba dokončit ve stejném prohlížeči, ve kterém jste otevřeli odkaz z pozvánky. Otevřete odkaz z pozvánky znovu a zvolte účet ještě jednou.',
   'login.error.oidc_provider_error': 'Komunikace s poskytovatelem identity selhala. Zkuste to prosím znovu.',
   'login.notice.password_set': 'Heslo je nastavené, přihlaste se.',
   'login.forgot.link': 'Zapomenuté heslo?',

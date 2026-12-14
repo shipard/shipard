@@ -100,7 +100,8 @@ K adrese v `<img src>`, `<a href>`, `<iframe src>` ani `window.open`
 prohlížeč hlavičku `Authorization` nepřipojí. Soubory z API (přílohy, tisky,
 exporty reportů, avatar) se proto stahují přes `fetch` s hlavičkou
 (`getBlob()` v `api/client.js`) a zobrazují z object URL — bez cookies a bez
-podepsaných adres. Adresa API smí do takového atributu jen u výjimek
+podepsaných adres (jediná cookie API je vazba připojení pozvánkou na
+prohlížeč, přihlašovací není — viz Pozvánka s volbou způsobu přihlášení). Adresa API smí do takového atributu jen u výjimek
 (branding, start OIDC); hlídá to `frontend/tests/Unit/apiUrlUsage.test.mjs`.
 Viz `docs/frontend.md` → Soubory z API.
 
@@ -373,11 +374,13 @@ Prohlížeč                          Server                         IdP
     │──────────────────────────────►│  token pozvánky platí?      │
     │                               │  (find — nespaluje)         │
     │      200 {url}                │  INSERT transakce           │
-    │◄──────────────────────────────│  + link_token_id            │
+    │      Set-Cookie shpd_oidc_link│  + link_token_id            │
+    │◄──────────────────────────────│  + browser_binding (otisk)  │
     │  navigace na authorize URL ─────────────────────────────────►
     │                 … přihlášení u IdP …                         │
-    │  GET /_auth/oidc/callback?code=…&state=…                    │
-    │──────────────────────────────►│  validace jako u přihlášení │
+    │  GET /_auth/oidc/callback?code=…&state=…  (Cookie)          │
+    │──────────────────────────────►│  otisk cookie = transakce?  │
+    │                               │  validace jako u přihlášení │
     │                               │  InviteIdentityLinker.link()│
     │                               │   ├ consumeById(token)      │
     │                               │   ├ UserIdentities.link()   │
@@ -392,7 +395,34 @@ Prohlížeč                          Server                         IdP
   `NOT_FOUND`; neplatný, použitý, prošlý nebo jiný než pozvánkový token
   i neaktivní nebo systémový uživatel 400 `INVALID_TOKEN`; nedostupný
   poskytovatel 502 `OIDC_PROVIDER_ERROR`. Sdílí limit požadavků třídy
-  login (10 za minutu na IP).
+  login (10 za minutu na IP). Tělo bere jen jako `application/json`,
+  jinak 415 `UNSUPPORTED_MEDIA_TYPE` — formulář z cizí stránky takový
+  požadavek bez preflightu neodešle, takže oběti nejde podstrčit cookie
+  a transakci s cizím tokenem.
+- **Připojení je vázané na prohlížeč** (#44 D15). `link-start` vygeneruje
+  náhodnou hodnotu (32 B), pošle ji v cookie `shpd_oidc_link` (`HttpOnly`,
+  `SameSite=Lax`, `Secure` přes https, `Max-Age` = životnost transakce,
+  `Path` = cesta callbacku včetně `/{ds-id}` při adresování cestou —
+  jiný požadavek ji nedostane) a do transakce uloží jen její SHA-256
+  (`browser_binding`). Callback transakce s `link_token_id` porovná otisk
+  cookie z požadavku (`Request::getCookie()`) s transakcí; chybí-li
+  transakci otisk, požadavku cookie, nebo se neshodují, končí
+  `oidc_link_browser_mismatch` — **dřív, než se zavolá poskytovatel
+  a `InviteIdentityLinker`**, takže se token nespálí, identita nevznikne
+  a pozvánka platí dál. Odpověď callbacku připojení cookie vždy smaže
+  (úspěch i chyba). Proč: transakce sama k prohlížeči vázaná není. Bez
+  vazby by správce kteréhokoli zdroje dat pozval vlastního uživatele,
+  zavolal `link-start` a authorize URL poslal oběti — ta přihlášená na
+  hostingu projde tichým SSO (`docs/hosting.md` §5.4) bez jediné otázky
+  a její Shipard účet by se připojil k útočníkovu uživateli. U běžného
+  přihlášení je totéž neškodné (oběť se přihlásí sama sebou), proto
+  `start` cookie nenastavuje a callback bez `link_token_id` ji nečte ani
+  nemaže. Dvě připojení rozběhnutá v jednom prohlížeči: druhý
+  `link-start` cookie přepíše a první skončí neshodou.
+- **Cookie vazby je jediná cookie API a není přihlašovací údaj** —
+  relace dál žije jen v `localStorage` a v hlavičce `Authorization`;
+  cookie sama nic neotevře, jen dovolí dokončit připojení, které tento
+  prohlížeč začal.
 - **Transakce nese id tokenu** (`link_token_id`), ne jeho text — v URL
   ani v databázi plaintext pozvánky není.
 - **Callback s `link_token_id` nejde přes `IdentityMapper`**: e-mail
@@ -431,6 +461,7 @@ Redirect `/app/?login_error={kod}`, frontend překládá přes
 | `oidc_login_conflict` | JIT: login (= e-mail) už existuje |
 | `oidc_identity_taken` | Připojení pozvánkou: účet poskytovatele už patří jinému uživateli — pozvánka platí dál |
 | `oidc_invite_invalid` | Připojení pozvánkou: pozvánka mezitím použitá, prošlá nebo nahrazená novou, nebo pozvaný uživatel už není aktivní |
+| `oidc_link_browser_mismatch` | Připojení pozvánkou: callback se vrátil do jiného prohlížeče, než který pozvánku otevřel (chybí cookie vazby, neshoduje se, nebo transakce otisk nemá) — pozvánka platí dál (#44 D15) |
 
 ### Shipard ID jako provider (hosting OP)
 
@@ -479,7 +510,9 @@ i `jitProvision` fungují dle politiky DS.
 - Stránka pozvánky (`SetPasswordScreen.svelte` v režimu pozvánky, viz
   Frontend (0b)): tlačítko poskytovatele volá `startInviteLink(token,
   providerId)` z `api/auth.js` (`POST …/link-start`) a naviguje na vrácenou
-  adresu. Návrat je stejný jako u přihlášení (`?login=oidc&code=` nebo
+  adresu. Cookie vazby na prohlížeč z odpovědi uloží prohlížeč sám
+  (`fetch` na stejný origin, výchozí `credentials`), frontend s ní
+  nepracuje. Návrat je stejný jako u přihlášení (`?login=oidc&code=` nebo
   `?login_error=`).
 
 ## Admin model — is_admin a ochrana systémových tabulek (Fáze 0a)
@@ -753,12 +786,12 @@ curl -si "http://127.0.0.1/{ds-id}/api/v1/_auth/oidc/start?provider=keycloak-dev
 | `src/Core/Auth/UserIdentities.php`, `LinkResult.php` | Jediný zápis identit: připojení, odpojení, evidence událostí, pojistka posledního správce |
 | `src/Core/Auth/InviteIdentityLinker.php` | Připojení účtu tokenem pozvánky v callbacku (token + identita v jedné transakci) |
 | `src/Core/Auth/OidcException.php`, `OidcIdentity.php` | Doménová chyba s kódem, DTO identity |
-| `src/Api/Controller/OidcController.php` | Endpointy start/callback/exchange/link-start |
+| `src/Api/Controller/OidcController.php` | Endpointy start/callback/exchange/link-start, cookie vazby připojení na prohlížeč |
 | `src/Command/DataSource/AuthEmergencyLoginCommand.php` | Break-glass CLI |
 | `src/Command/DataSource/UserIdentityListCommand.php`, `UserIdentityUnlinkCommand.php` | CLI `user-identity-list` / `user-identity-unlink` |
 | `modules/core/system/tables/core_system_user_identities.jsonc` | Mapovací tabulka (421), `systemManaged` |
 | `modules/core/system/tables/core_system_user_identity_events.jsonc` | Evidence připojení a odpojení (498) |
-| `modules/core/system/tables/core_system_auth_transactions.jsonc` | OIDC transakce (422), `link_token_id` u připojení pozvánkou |
+| `modules/core/system/tables/core_system_auth_transactions.jsonc` | OIDC transakce (422), `link_token_id` a otisk cookie `browser_binding` u připojení pozvánkou |
 | `frontend/src/api/authActions.js` | Parser odkazu z e-mailu a `tokenScreenContent()` stránky pozvánky |
 | `frontend/src/api/oidc.js`, `api/auth.js` | Pure helpery, `exchangeOidc`, `oidcStartUrl` |
 | `frontend/src/stores/loginNotice.svelte.js` | Chybový kód pro login obrazovku |

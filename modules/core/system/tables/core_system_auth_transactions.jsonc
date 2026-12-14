@@ -78,6 +78,19 @@
             "nullable": true
         },
         {
+            // Vazba připojení pozvánkou na prohlížeč (#44 D15): SHA-256 hex
+            // náhodné hodnoty cookie `shpd_oidc_link`, kterou nastavil
+            // `link-start`. Hodnota cookie se neukládá. NULL u běžného
+            // přihlášení; transakci připojení bez otisku callback odmítne.
+            "id": "browser_binding",
+            "name": "Browser binding",
+            "name:cs": "Vazba na prohlížeč",
+            "name:en": "Browser binding",
+            "type": "varchar",
+            "length": 64,
+            "nullable": true
+        },
+        {
             "id": "created",
             "name": "Created",
             "name:cs": "Vytvořeno",
