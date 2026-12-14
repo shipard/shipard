@@ -781,6 +781,315 @@ class HostingSyncRunnerTest extends TestCase
         $this->assertSame([], $this->statsHttpCalls($runner));
     }
 
+    // -------------------------------------------------------------------------
+    // Snímky identit (#44 D12)
+    // -------------------------------------------------------------------------
+
+    private const SNAPSHOT_JSON = '{"issuer":"' . self::ISSUER . '","users":[{"sub":"7","role":"admin"}]}';
+
+    /** @param array<string, mixed> $data */
+    private function hostingResponse(array $data): array
+    {
+        return [
+            'statusCode' => 200,
+            'body' => (string) json_encode(['success' => true, 'data' => ['ok' => true] + $data]),
+            'error' => null,
+        ];
+    }
+
+    private function markerPath(string $dsId): string
+    {
+        return $this->dataSourcesDir . '/' . $dsId . '/tmp/hosting-identities.changed';
+    }
+
+    private function touchMarker(string $dsId, ?int $mtime = null): void
+    {
+        @mkdir(dirname($this->markerPath($dsId)), 0700, true);
+        touch($this->markerPath($dsId), $mtime ?? time());
+    }
+
+    /** @return list<array{argv: list<string>, cwd: ?string}> */
+    private function identitiesProcessCalls(StubHostingSyncRunner $runner): array
+    {
+        return array_values(array_filter(
+            $runner->processCalls,
+            static fn(array $c): bool => $c['argv'][1] === 'hosting-identities',
+        ));
+    }
+
+    /** @return list<array{method: string, url: string, body: ?array}> */
+    private function usersHttpCalls(StubHostingSyncRunner $runner): array
+    {
+        return array_values(array_filter(
+            $runner->httpCalls,
+            static fn(array $c): bool => str_contains($c['url'], '/ds-users'),
+        ));
+    }
+
+    public function testUsersStepSkippedWhenHostingDoesNotKnowIt(): void
+    {
+        // Starší hosting: reconcile nenese users_wanted → žádný sběr ani
+        // POST (endpoint by vrátil 404), i když značka i --users jsou.
+        $this->touchMarker(self::EXISTING_DS);
+        $runner = $this->makeRunner();
+
+        $this->assertTrue($runner->run(forceUsers: true));
+
+        $this->assertSame([], $this->identitiesProcessCalls($runner));
+        $this->assertSame([], $this->usersHttpCalls($runner));
+        $this->assertFileExists($this->markerPath(self::EXISTING_DS));
+    }
+
+    public function testUsersWantedSendsSnapshotsOfAllDataSources(): void
+    {
+        $this->createDs('cccc-cccc-cccc-cccc', 'Bez Shipard účtu', ['core.system']);
+        $runner = $this->makeRunner();
+        $runner->httpResponses['reconcile'] = $this->hostingResponse(['users_wanted' => true]);
+        $runner->onProcess = static function (array $argv, ?string $cwd): array {
+            // stderr (varování) se do stdout neplete; poslední řádek je snímek.
+            return str_contains((string) $cwd, self::EXISTING_DS)
+                ? ['exitCode' => 0, 'output' => "WARN něco\n" . self::SNAPSHOT_JSON, 'stdout' => self::SNAPSHOT_JSON . "\n"]
+                : ['exitCode' => 0, 'output' => '', 'stdout' => '{"issuer":null,"users":[]}' . "\n"];
+        };
+
+        $this->assertTrue($runner->run());
+
+        $calls = $this->identitiesProcessCalls($runner);
+        $this->assertCount(2, $calls);
+        $this->assertSame(['/fake/bin/shpd-ds', 'hosting-identities', '--json'], $calls[0]['argv']);
+        $this->assertSame($this->dataSourcesDir . '/' . self::EXISTING_DS, $calls[0]['cwd']);
+
+        $push = $this->usersHttpCalls($runner);
+        $this->assertCount(1, $push);
+        $this->assertSame('POST', $push[0]['method']);
+        $this->assertSame(
+            ['dataSources' => [
+                ['ds_id' => self::EXISTING_DS, 'issuer' => self::ISSUER, 'users' => [['sub' => '7', 'role' => 'admin']]],
+                ['ds_id' => 'cccc-cccc-cccc-cccc', 'issuer' => null, 'users' => []],
+            ]],
+            $push[0]['body'],
+        );
+    }
+
+    public function testWithoutUsersWantedOnlyMarkedDataSourcesAreSent(): void
+    {
+        $this->createDs('cccc-cccc-cccc-cccc', 'Beze změny', ['core.system']);
+        $this->touchMarker(self::EXISTING_DS);
+        $runner = $this->makeRunner();
+        $runner->httpResponses['reconcile'] = $this->hostingResponse(['users_wanted' => false]);
+        $runner->httpResponses['ds-users'] = $this->hostingResponse(['mirror' => true, 'dryRun' => false, 'accepted' => 1]);
+        $runner->onProcess = static fn(): array => ['exitCode' => 0, 'output' => self::SNAPSHOT_JSON];
+
+        $this->assertTrue($runner->run());
+
+        $calls = $this->identitiesProcessCalls($runner);
+        $this->assertCount(1, $calls);
+        $this->assertSame($this->dataSourcesDir . '/' . self::EXISTING_DS, $calls[0]['cwd']);
+        $this->assertSame([self::EXISTING_DS], array_column($this->usersHttpCalls($runner)[0]['body']['dataSources'], 'ds_id'));
+        // Odesláno → značka mizí.
+        $this->assertFileDoesNotExist($this->markerPath(self::EXISTING_DS));
+    }
+
+    public function testNoMarkerAndNoRequestMeansNoWork(): void
+    {
+        $runner = $this->makeRunner();
+        $runner->httpResponses['reconcile'] = $this->hostingResponse(['users_wanted' => false]);
+
+        $this->assertTrue($runner->run());
+
+        $this->assertSame([], $this->identitiesProcessCalls($runner));
+        $this->assertSame([], $this->usersHttpCalls($runner));
+    }
+
+    public function testForceUsersSendsAllWithoutRequest(): void
+    {
+        $runner = $this->makeRunner();
+        $runner->httpResponses['reconcile'] = $this->hostingResponse(['users_wanted' => false]);
+        $runner->onProcess = static fn(): array => ['exitCode' => 0, 'output' => self::SNAPSHOT_JSON];
+
+        $this->assertTrue($runner->run(forceUsers: true));
+
+        $this->assertCount(1, $this->identitiesProcessCalls($runner));
+        $this->assertCount(1, $this->usersHttpCalls($runner));
+    }
+
+    public function testFailedCollectionIsNeverSentAsEmptySnapshot(): void
+    {
+        $this->createDs('cccc-cccc-cccc-cccc', 'Zdravý DS', ['core.system']);
+        $this->createDs('dddd-dddd-dddd-dddd', 'Rozbitý výstup', ['core.system']);
+        foreach ([self::EXISTING_DS, 'cccc-cccc-cccc-cccc', 'dddd-dddd-dddd-dddd'] as $dsId) {
+            $this->touchMarker($dsId);
+        }
+        $runner = $this->makeRunner();
+        $runner->httpResponses['reconcile'] = $this->hostingResponse(['users_wanted' => true]);
+        $runner->onProcess = static function (array $argv, ?string $cwd): array {
+            if (str_contains((string) $cwd, self::EXISTING_DS)) {
+                return ['exitCode' => 1, 'output' => 'Invalid auth policy', 'stdout' => ''];
+            }
+            if (str_contains((string) $cwd, 'dddd')) {
+                return ['exitCode' => 0, 'output' => 'not json', 'stdout' => '{"issuer":"x"}'];
+            }
+            return ['exitCode' => 0, 'output' => self::SNAPSHOT_JSON];
+        };
+
+        $this->assertTrue($runner->run());
+
+        $this->assertSame(
+            ['cccc-cccc-cccc-cccc'],
+            array_column($this->usersHttpCalls($runner)[0]['body']['dataSources'], 'ds_id'),
+        );
+        // Neodeslané zdroje dat si značku drží do příštího běhu.
+        $this->assertFileExists($this->markerPath(self::EXISTING_DS));
+        $this->assertFileExists($this->markerPath('dddd-dddd-dddd-dddd'));
+        $this->assertFileDoesNotExist($this->markerPath('cccc-cccc-cccc-cccc'));
+    }
+
+    public function testNothingCollectedSkipsPost(): void
+    {
+        $runner = $this->makeRunner();
+        $runner->httpResponses['reconcile'] = $this->hostingResponse(['users_wanted' => true]);
+        $runner->onProcess = static fn(): array => ['exitCode' => 1, 'output' => 'boom'];
+
+        $this->assertTrue($runner->run());
+
+        $this->assertSame([], $this->usersHttpCalls($runner));
+    }
+
+    public function testFailedPostKeepsTheMarkerAndFailsTheRun(): void
+    {
+        $this->touchMarker(self::EXISTING_DS);
+        $runner = $this->makeRunner();
+        $runner->httpResponses['reconcile'] = $this->hostingResponse(['users_wanted' => false]);
+        $runner->httpResponses['ds-users'] = ['statusCode' => 500, 'body' => '', 'error' => null];
+        $runner->onProcess = static fn(): array => ['exitCode' => 0, 'output' => self::SNAPSHOT_JSON];
+
+        $this->assertFalse($runner->run());
+
+        $this->assertFileExists($this->markerPath(self::EXISTING_DS));
+    }
+
+    public function testMarkerMovedDuringTheRunSurvives(): void
+    {
+        // Identita se změnila mezi sběrem snímku a odpovědí hostingu —
+        // snímek ji nemusí nést, značka proto zůstává pro příští běh.
+        $this->touchMarker(self::EXISTING_DS, time() - 600);
+        $runner = $this->makeRunner();
+        $runner->httpResponses['reconcile'] = $this->hostingResponse(['users_wanted' => false]);
+        $marker = $this->markerPath(self::EXISTING_DS);
+        $runner->onProcess = static function () use ($marker): array {
+            touch($marker, time());
+            return ['exitCode' => 0, 'output' => self::SNAPSHOT_JSON];
+        };
+
+        $this->assertTrue($runner->run());
+
+        $this->assertCount(1, $this->usersHttpCalls($runner));
+        $this->assertFileExists($marker);
+    }
+
+    public function testMirrorTurnedOffOnHostingStillClearsTheMarker(): void
+    {
+        // Hosting snímek jen vyhodnotil; po zapnutí zrcadlení si řekne
+        // o snímky všech zdrojů dat, značka se proto nedrží.
+        $this->touchMarker(self::EXISTING_DS);
+        $lines = [];
+        $runner = new StubHostingSyncRunner(
+            new HostingConfig('http://127.0.0.1/gggg-gggg-gggg-gggg', 1, 'shpd_hk_' . str_repeat('a', 43)),
+            $this->dataSourcesDir,
+            '/fake/bin/shpd-server',
+            '/fake/bin/shpd-ds',
+            static function (string $message) use (&$lines): void {
+                $lines[] = $message;
+            },
+        );
+        $runner->httpResponses['reconcile'] = $this->hostingResponse(['users_wanted' => false]);
+        $runner->httpResponses['ds-users'] = $this->hostingResponse([
+            'mirror' => false, 'dryRun' => true, 'accepted' => 1, 'removed' => 2,
+            'plan' => [['ds_id' => self::EXISTING_DS, 'user' => 4, 'change' => 'remove']],
+        ]);
+        $runner->onProcess = static fn(): array => ['exitCode' => 0, 'output' => self::SNAPSHOT_JSON];
+
+        $this->assertTrue($runner->run());
+
+        $this->assertFileDoesNotExist($this->markerPath(self::EXISTING_DS));
+        $this->assertStringContainsString('mirror turned off', implode("\n", $lines));
+        $this->assertArrayNotHasKey('dryRun', $this->usersHttpCalls($runner)[0]['body']);
+    }
+
+    public function testDryRunSendsAllSnapshotsAsDryRunAndPrintsThePlan(): void
+    {
+        $this->touchMarker(self::EXISTING_DS);
+        $lines = [];
+        $runner = new StubHostingSyncRunner(
+            new HostingConfig('http://127.0.0.1/gggg-gggg-gggg-gggg', 1, 'shpd_hk_' . str_repeat('a', 43)),
+            $this->dataSourcesDir,
+            '/fake/bin/shpd-server',
+            '/fake/bin/shpd-ds',
+            static function (string $message) use (&$lines): void {
+                $lines[] = $message;
+            },
+        );
+        $runner->httpResponses['reconcile'] = $this->hostingResponse(['users_wanted' => false]);
+        $runner->httpResponses['ds-users'] = $this->hostingResponse([
+            'mirror' => true, 'dryRun' => true, 'accepted' => 1, 'added' => 1, 'removed' => 1,
+            'plan' => [
+                ['ds_id' => self::EXISTING_DS, 'user' => 7, 'change' => 'add'],
+                ['ds_id' => self::EXISTING_DS, 'user' => 4, 'change' => 'remove'],
+            ],
+        ]);
+        $runner->onProcess = static fn(): array => ['exitCode' => 0, 'output' => self::SNAPSHOT_JSON];
+
+        $this->assertTrue($runner->run(dryRun: true));
+
+        $push = $this->usersHttpCalls($runner);
+        $this->assertCount(1, $push);
+        $this->assertTrue($push[0]['body']['dryRun']);
+        // Nanečisto se nic nemění — ani značka, ani fronta.
+        $this->assertFileExists($this->markerPath(self::EXISTING_DS));
+        $this->assertSame(['hosting-identities'], array_unique(array_map(
+            static fn(array $c): string => $c['argv'][1],
+            $runner->processCalls,
+        )));
+        $log = implode("\n", $lines);
+        $this->assertStringContainsString('[dry-run] ' . self::EXISTING_DS . ' user 7: add', $log);
+        $this->assertStringContainsString('[dry-run] ' . self::EXISTING_DS . ' user 4: remove', $log);
+    }
+
+    public function testSnapshotsGoInBatches(): void
+    {
+        for ($i = 0; $i < 60; $i++) {
+            $this->createDs(sprintf('zz%02d-zzzz-zzzz-zzzz', $i), 'DS ' . $i, ['core.system']);
+        }
+        $runner = $this->makeRunner();
+        $runner->httpResponses['reconcile'] = $this->hostingResponse(['users_wanted' => true]);
+        $runner->onProcess = static fn(): array => ['exitCode' => 0, 'output' => self::SNAPSHOT_JSON];
+
+        $this->assertTrue($runner->run());
+
+        $push = $this->usersHttpCalls($runner);
+        $this->assertSame([50, 11], array_map(static fn(array $c): int => count($c['body']['dataSources']), $push));
+    }
+
+    public function testRealProcessKeepsWholeStdoutApartFromStderr(): void
+    {
+        // Snímek většího zdroje dat se do konce výstupu (4 kB) nevejde
+        // a varování na stderr se do něj nesmí zaplést.
+        $runner = new HostingSyncRunner(
+            new HostingConfig('http://127.0.0.1/gggg-gggg-gggg-gggg', 1, 'shpd_hk_' . str_repeat('a', 43)),
+            $this->dataSourcesDir,
+            '/fake/bin/shpd-server',
+            '/fake/bin/shpd-ds',
+        );
+        $method = new \ReflectionMethod($runner, 'runProcess');
+        $script = 'fwrite(STDERR, "varování\n"); echo str_repeat("x", 20000), "\n";';
+
+        $result = $method->invoke($runner, [PHP_BINARY, '-r', $script], null);
+
+        $this->assertSame(0, $result['exitCode']);
+        $this->assertSame(str_repeat('x', 20000) . "\n", $result['stdout']);
+        $this->assertLessThanOrEqual(4096, strlen($result['output']));
+    }
+
     private function rmdirRecursive(string $dir): void
     {
         if (!is_dir($dir)) {
