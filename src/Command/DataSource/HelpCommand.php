@@ -82,7 +82,7 @@ class HelpCommand extends Command
         $output->writeln('  <info>user-create</info>             Create a new user in the data source');
         $output->writeln('  <info>user-set-admin</info>          Grant or revoke administrator rights for a user');
         $output->writeln('  <info>user-identity-list</info>      List provider accounts (identities) linked to users');
-        $output->writeln('  <info>user-identity-unlink</info>    Unlink a provider account from a user (signs the user out everywhere)');
+        $output->writeln('  <info>user-identity-unlink</info>    Unlink a provider account from a user — by identity id, or by --issuer and --subject (signs the user out everywhere)');
         $output->writeln('  <info>auth-emergency-login</info>    Break-glass: create a session token for a user directly in the DB (bypasses auth policy)');
         $output->writeln('');
         $output->writeln('<comment>API keys:</comment>');

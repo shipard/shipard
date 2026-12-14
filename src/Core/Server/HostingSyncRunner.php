@@ -247,7 +247,9 @@ class HostingSyncRunner
         if ($snapshots === [] && $leaveResults === []) {
             return true;
         }
-        $this->logLine(sprintf('Users: sending %d identity snapshot(s)%s…', count($snapshots), $dryRun ? ' [dry-run]' : ''));
+        if ($snapshots !== []) {
+            $this->logLine(sprintf('Users: sending %d identity snapshot(s)%s…', count($snapshots), $dryRun ? ' [dry-run]' : ''));
+        }
 
         $ok = true;
         $totals = ['accepted' => 0, 'added' => 0, 'updated' => 0, 'removed' => 0];
@@ -363,7 +365,13 @@ class HostingSyncRunner
                 ));
                 continue;
             }
-            $this->logLine(sprintf('  %s user %s: %s', $dsId, $sub, $outcome['status']));
+            $this->logLine(sprintf(
+                '  %s user %s: %s%s',
+                $dsId,
+                $sub,
+                $outcome['status'],
+                isset($outcome['reason']) ? ' (' . $outcome['reason'] . ')' : '',
+            ));
             $results[] = ['ds_id' => $dsId, 'sub' => $sub] + $outcome;
         }
 

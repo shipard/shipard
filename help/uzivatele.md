@@ -1,7 +1,7 @@
 ---
 title: Uživatelé a pozvánky
 summary: Jak administrátor přidá uživatele, pošle mu pozvánku a jak si pozvaný zvolí, čím se bude přihlašovat — heslem, nebo účtem poskytovatele.
-keywords: [uživatelé, uživatele, nový uživatel, přidat uživatele, založit uživatele, pozvánka, pozvánku, pozvat kolegu, poslat pozvánku, přihlášení, přihlašování, heslo, nastavit heslo, zapomenuté heslo, přihlášení přes Google, přihlášení účtem, poskytovatel přihlášení, připojit účet, odpojit účet, odpojení účtu, čím se uživatel přihlašuje, způsoby přihlášení, účet není připojený, účet už patří jinému uživateli, pozvánka už neplatí, odkaz vypršel, administrátor, deaktivovat uživatele, přístup do aplikace]
+keywords: [uživatelé, uživatele, nový uživatel, přidat uživatele, založit uživatele, pozvánka, pozvánku, pozvat kolegu, poslat pozvánku, přihlášení, přihlašování, heslo, nastavit heslo, zapomenuté heslo, přihlášení přes Google, přihlášení účtem, poskytovatel přihlášení, připojit účet, odpojit účet, odpojení účtu, odpojit můj účet, Shipard účet, portál hostingu, moje zdroje dat, zdroj dat není na portálu, čím se uživatel přihlašuje, způsoby přihlášení, účet není připojený, účet už patří jinému uživateli, pozvánka už neplatí, odkaz vypršel, administrátor, deaktivovat uživatele, přístup do aplikace]
 related: [co-dnes-nejde.md, zaciname.md, o-zdroji-dat.md, slovnicek.md]
 ---
 
@@ -80,6 +80,26 @@ kde byl přihlášený heslem. Znovu se přihlásí heslem, pokud ho má, nebo
 jiným připojeným účtem. Odpojený účet jde připojit zpátky (jemu nebo
 někomu jinému) novou pozvánkou.
 
+### Shipard účet a portál hostingu
+
+Běží-li zdroj dat na hostingu Shipardu, je mezi poskytovateli přihlášení
+i účet hostingu — Shipard účet. Připojuje se pozvánkou jako každý jiný
+účet poskytovatele. Kdo ho má připojený, tomu se zdroj dat během několika
+minut objeví na portálu hostingu v přehledu **Moje zdroje dat** a tlačítkem
+**Vstoupit** se do něj dostane bez dalšího přihlašování. Když mu
+administrátor účet odpojí, zdroj dat z přehledu zase zmizí.
+
+Uživatel si Shipard účet může od zdroje dat odpojit i sám:
+
+1. Na portálu v přehledu **Moje zdroje dat** klikni u zdroje dat na
+   **Odpojit můj účet**.
+2. Potvrď tlačítkem **Odpojit**.
+
+Zdroj dat se v přehledu označí „Odpojuje se…“ a během několika minut
+zmizí. Do zdroje dat se pak Shipard účtem nepřihlásíš; heslo a ostatní
+připojené účty zůstávají. Vrátit to jde jen novou pozvánkou od
+administrátora zdroje dat.
+
 ## Na co narazíš
 
 - **Pozvánka platí 7 dní a jde použít jednou.** Nová pozvánka tu předchozí
@@ -109,6 +129,17 @@ někomu jinému) novou pozvánkou.
   aktivní administrátor přišel o jediný způsob přihlášení, účet odpojit
   nejde. Nejdřív mu nastav heslo (pozvánkou), nebo udělej administrátorem
   dalšího uživatele.
+- **„Jste posledním správcem zdroje dat“ na portálu.** Odpojení Shipard
+  účtu by nechalo zdroj dat bez administrátora, který se umí přihlásit.
+  Ve zdroji dat nejdřív udělej administrátorem dalšího uživatele, nebo si
+  nastav heslo (odkazem **Zapomenuté heslo?** na jeho přihlašovací
+  obrazovce), a odpojení zkus znovu.
+- **Zdroj dat v přehledu Moje zdroje dat chybí.** Přehled ukazuje zdroje
+  dat, kde máš Shipard účet připojený, a ty, které jsi sám založil. Po
+  připojení účtu to trvá pár minut. Když se neobjeví ani potom, hosting
+  přehled podle připojených účtů ještě neřídí — obrať se na jeho správce.
+- **Ručně se zdroj dat do přehledu přidat nedá.** Ani správce hostingu ho
+  tam nezapíše; cesta je pozvánka ve zdroji dat a připojení Shipard účtu.
 - **Heslo uživateli odebrat nejde.** Odpojit jde jen účet poskytovatele.
   Komu má přístup skončit úplně, tomu zruš zaškrtnutí **Aktivní**.
 - **Historii připojení a odpojení v aplikaci neuvidíš.** Eviduje se, ale

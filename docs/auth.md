@@ -59,7 +59,7 @@ ořezává.
 | `openapi.spec` | `/_openapi.json` | jen při `api.openApiPublic` zdroje dat |
 | `devices.self`, `devices.peripherals`, `devices.printerProfiles` | `/_devices/self`, `/_devices/self/peripherals`, `/_devices/printer-profiles` | podepsaná volání zařízení — ověřuje `DevicesController` podpisem výzvy (`docs/native-bridge.md` §7.2) |
 | `hostingOidc.discovery`, `jwks`, `authorize`, `token` | `/_hosting/oidc/*` | protokolové endpointy OIDC OP; `approve` výjimkou **není** (session uživatele) |
-| `hostingServer.reconcile`, `queue`, `confirm`, `stats` | `/_hosting/server/*` | klíč serveru `shpd_hk_` ověřuje `HostingServerController` |
+| `hostingServer.reconcile`, `queue`, `confirm`, `stats`, `dsUsers` | `/_hosting/server/*` | klíč serveru `shpd_hk_` ověřuje `HostingServerController` (`dsUsers` = snímky identit zdrojů dat, #44 D12) |
 | `hostingMail.lookup` | `/_hosting/mail/lookup` | klíč routeru `shpd_hk_` ověřuje `HostingMailController` |
 | `hostingMail.report` | `/_hosting/mail/report` | klíč routeru `shpd_hk_` ověřuje `HostingMailController` (#208 D9) |
 | `hostingAiGateway.messages` | `/_hosting/ai-gw/*` | token gateway `shpd_gw_` ověřuje `HostingAiGatewayController` |
@@ -324,6 +324,19 @@ připojit nebo odpojit, volá službu; vlastní `INSERT` / `DELETE` nad
   `auth-emergency-login`.
 - `touchLogin()`, `find()`, `findByAccount()`, `listForUser()`,
   `listWithLogins()` — čtení a čas posledního přihlášení.
+- `snapshotForIssuer(issuer)` — snímek pro hosting (#44 D12): subject
+  a příznak správce aktivních ne-systémových uživatelů s účtem daného
+  issueru; jméno, login ani e-mail ven nejdou. Vypisuje ho
+  `shpd-ds hosting-identities --json`.
+- **Značka změny pro hosting**: úspěšné `link()` i `unlink()` založí
+  nebo posune `tmp/hosting-identities.changed` v adresáři zdroje dat
+  (`Core\Server\HostingIdentitiesMarker`, vlastník zdroje dat). Agent
+  hostingu podle ní pošle čerstvý snímek hned a značku smaže; nehostovaný
+  zdroj dat soubor jen drží. Selhání zápisu značky připojení ani odpojení
+  nezastaví (jen log) — hosting si snímek do ~10 minut vyžádá sám. Změna
+  `is_admin` a `is_active` uživatele značku nezakládá. Spojení bez
+  adresáře zdroje dat (testy) značku nepíše. Viz `docs/hosting.md` §5.2
+  krok 4.
 
 **Evidence** `core_system_user_identity_events` (tableId 498,
 `systemManaged`, v `keepOnReset`): řádek za každé připojení a odpojení —
@@ -340,7 +353,7 @@ u příkazu) a `created`. Služba řádky jen přidává.
 | `jit` | `IdentityMapper` — uživatel založený při prvním přihlášení |
 | `cli` | `user-create --identity-*`, `user-identity-unlink` |
 | `admin` | akce Odpojit účet v detailu uživatele |
-| `portal` | vyhrazeno pro portál hostingu |
+| `portal` | uživatel si účet odpojil na portálu hostingu — agent `hosting-sync` volá `user-identity-unlink --via=portal` (#44 D14, `docs/hosting.md` §6.3) |
 
 Hodnoty drží konstanty `UserIdentities::VIA_*` (cfgItem
 `core.system.identityEventVia`). Evidenci aplikace zatím neukazuje —

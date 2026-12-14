@@ -730,9 +730,10 @@ jiný DS = chyba.
 ### `hosting-sync`
 
 ```bash
-shpd-server hosting-sync              # jeden běh: reconcile + fronta + confirm + stats
-shpd-server hosting-sync --dry-run    # vypíše frontu bez akcí (queue?peek=1)
+shpd-server hosting-sync              # jeden běh: reconcile + fronta + confirm + stats + identity
+shpd-server hosting-sync --dry-run    # fronta bez akcí (queue?peek=1) a plán vazeb portálu
 shpd-server hosting-sync --stats      # vynutí stats krok i bez stats_wanted
+shpd-server hosting-sync --users      # pošle snímky identit všech zdrojů dat
 ```
 
 Pull agent hostingu (D3, `docs/hosting.md` §5.2). Vyžaduje sekci
@@ -761,14 +762,30 @@ Jeden běh:
    nebo běh dostal `--stats`: `shpd-ds hosting-stats --json` per
    lokální DS → jedním POST `…/stats` (selhání jednoho DS = skip
    + log, prázdný sběr se neposílá).
+4. **Identity** (#44 D12–D14) — jen proti hostingu, který v reconcile
+   vrací klíč `users_wanted`. Nejdřív odpojení, o která uživatelé
+   požádali na portálu (`leave` v reconcile → `shpd-ds
+   user-identity-unlink --issuer --subject --via=portal --yes --json`
+   v adresáři zdroje dat), potom snímky `shpd-ds hosting-identities
+   --json` ze zdrojů dat se značkou změny
+   (`tmp/hosting-identities.changed`) — ze všech při `users_wanted:
+   true` nebo s `--users` — a POST `…/ds-users` po 50 zdrojích dat
+   i s výsledky odpojení. Hosting podle snímků přepíše vazby portálu;
+   s vypnutým přepínačem `hosting.dsUsers.mirror` vrátí jen plán. Selhaný
+   sběr = zdroj dat se neposílá; značka se maže až po úspěšném odeslání.
 
 HTTPS povinné (`http` jen pro localhost dev); `--dry-run` frontu
-nepřeklápí, payload neobsahuje client_secret a stats krok neběží.
+nepřeklápí, payload neobsahuje client_secret, stats krok neběží,
+odpojení se neprovádějí a snímky všech zdrojů dat jdou s `dryRun` —
+hosting nic nezapíše a agent vypíše plán vazeb (`add` / `role` /
+`remove` po zdrojích dat). Pusť ho před zapnutím přepínače
+`hosting.dsUsers.mirror` na hostingu (`docs/hosting.md` §6.3).
 
 | Opce | Význam |
 |------|--------|
-| `--dry-run` | Vypíše frontu požadavků bez jakýchkoli akcí. |
+| `--dry-run` | Vypíše frontu požadavků a plán vazeb portálu bez jakýchkoli akcí. |
 | `--stats` | Vynutí stats krok i bez `stats_wanted` z reconcile. |
+| `--users` | Pošle snímky identit všech zdrojů dat i bez `users_wanted` a značky změny. |
 
 ### `ds-state-check`
 
@@ -2895,6 +2912,7 @@ přihlásil. Id z prvního sloupce bere `user-identity-unlink`. Jen čte.
 ```bash
 sudo shpd-ds user-identity-unlink 12
 sudo shpd-ds user-identity-unlink 12 --yes
+sudo shpd-ds user-identity-unlink --issuer=https://id.example.com/oidc --subject=42 --yes --json
 ```
 
 Odpojí účet poskytovatele od uživatele (#44 D10, D11) — totéž co akce
@@ -2905,7 +2923,10 @@ poskytovatel, issuer, subject, e-mail, data), a zeptá se.
 
 | Argument / opce | Význam |
 |-----------------|--------|
-| `<id>` | **povinné** — id identity z `user-identity-list` |
+| `<id>` | id identity z `user-identity-list` — nebo místo něj `--issuer` a `--subject` |
+| `--issuer <url>`, `--subject <sub>` | účet určený issuerem a subjectem (oboje, bez `<id>`; shoda přesná) — tak odpojuje agent hostingu |
+| `--via <cesta>` | cesta do evidence událostí: `cli` (výchozí) nebo `portal` (odpojení z portálu hostingu) |
+| `--json` | strojový výsledek na stdout, vyžaduje `--yes`: `{"status": "ok"}`, `{"status": "notLinked"}` (účet připojený není — exit 0) nebo `{"status": "refused", "reason": "lastAdmin"}` (exit 1) |
 | `--yes`, `-y` | neptat se; bez terminálu a bez `--yes` se nic nezmění |
 
 Pojistka: poslednímu **aktivnímu** adminovi bez hesla nejde odpojit jeho
@@ -3698,6 +3719,30 @@ selhanou AI analýzou mimo Archiv/Koš. Chybějící tabulky modulu →
 S `--json` je stdout jediný JSON objekt — strojové rozhraní pro
 stats krok agenta `hosting-sync`; hosting snapshoty upsertuje do
 `hosting_core_ds_stats` a portál z nich kreslí badge „k řešení".
+
+| Opce | Význam |
+|------|--------|
+| `--json` | Stdout = jediný JSON objekt (chyby jdou na stderr). |
+
+#### `hosting-identities`
+
+```bash
+shpd-ds hosting-identities           # lidsky čitelný výpis
+shpd-ds hosting-identities --json    # {"issuer": "…"|null, "users": [{"sub": "42", "role": "admin"}]}
+```
+
+Snímek identit hostingu ve zdroji dat (#44 D12) — kdo se sem přihlásí
+účtem poskytovatele `shipard-id`: `issuer` z politiky přihlášení zdroje
+dat (`null` = zdroj dat poskytovatele nemá) a za každého **aktivního
+ne-systémového** uživatele s účtem tohoto issueru jeho `sub` a role
+(`admin` podle `is_admin`, jinak `member`). Jméno, login ani e-mail
+výstup nenese. Jen čte; běží na **každém** zdroji dat, ne na hostingu.
+
+S `--json` je stdout jediný JSON objekt — strojové rozhraní kroku
+identit agenta `hosting-sync`; hosting podle snímku přepíše vazby
+portálu (`docs/hosting.md` §5.2 krok 4). Neplatná politika přihlášení =
+chyba bez výstupu, agent zdroj dat vynechá (prázdný snímek by vazby
+smazal).
 
 | Opce | Význam |
 |------|--------|

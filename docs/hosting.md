@@ -36,6 +36,13 @@ vynechává fakturaci, helpdesk a HW evidenci.
 > hosting-stats`, stats krok agenta řízený `stats_wanted` z reconcile,
 > tabulka ds_stats (snapshot upsert), badge „k řešení" na portálu
 > (task `hosting-06-stats`).
+> **Vazby portálu podle identit** (2026-12-14, #44 D12–D14): vazby
+> `hosting_core_ds_users` zrcadlí identity hostingu ve zdrojích dat —
+> `shpd-ds hosting-identities`, krok agenta řízený `users_wanted`
+> a značkou změny, `POST /_hosting/server/ds-users`, odpojení účtu
+> z portálu přes agenta; přepínač `hosting.dsUsers.mirror` (výchozí
+> vypnuto = jen plán). §5.2 krok 4, §6.3
+> (task `hosting-ds-users-mirror`).
 > **Portál v app shellu** (2026-08-13): revize D10 — jednotný AppShell pro
 > všechny přihlášené, portál = panel `hostingPortal` v hlavní navigaci,
 > ne-admin dostává serverem ořezanou navigaci (odvozené `adminOnly`),
@@ -172,7 +179,7 @@ funkční jen když je na DS aktivní `hosting.core`. Auth režimy:
 | Prefix | Auth |
 |---|---|
 | `/_hosting/oidc/*` (discovery, jwks, authorize, token) | exempt v `AuthMiddleware` (vzor `/_auth/oidc/*`); authorize vyžaduje session uživatele na hostingu (redirect na login portálu) |
-| `/_hosting/portal/*` (my-datasources, my-summary) | session uživatele hostingu; server vrací **jen řádky daného uživatele** (D10) |
+| `/_hosting/portal/*` (my-datasources, create-meta, check-web-id, create-datasource, leave-datasource) | session uživatele hostingu; server vrací a mění **jen řádky daného uživatele** (D10) |
 | `/_hosting/server/*` | `shpd_hk_` klíč serveru (vlastní prefix; prefix + SHA-256 hash na `hosting_core_servers`, validuje `HostingServerController` sám — `core_system_api_keys` jsou vázané na uživatele a `AuthContext` identitu klíče nenese) |
 | `/_hosting/mail/lookup`, `/_hosting/mail/report` | `shpd_hk_` klíč routeru (stejné schéma jako klíče serverů; prefix + SHA-256 hash na `hosting_core_mail_routers`, sdílená validace `HostingApiKeyAuthenticator`) |
 | `/_hosting/ai-gw/*` | gateway token (vlastní tabulka, ne `core_system_api_keys` — jiná audience) |
@@ -188,9 +195,9 @@ výhradně přes `/_hosting/portal/*`.
 | Tabulka | Obsah |
 |---|---|
 | `hosting_core_servers` | DS servery: název, FQDN, stav, příznaky „smí zakládat DS", hash API klíče serveru, last_seen, verze (shpd, OS) z rekonciliace |
-| `hosting_core_data_sources` | Evidence DS: ds_id (`xxxx-xxxx-…`), název, web-id slug, server (FK), doména/URL aplikace, install modul, lifecycle stav (požadavek → zakládá se → aktivní → …), mail token (`encrypted_text`, D4), časy. Adresní klíče `ds_id` a `web_id` drží registr (§5.3c, #191 D29) |
+| `hosting_core_data_sources` | Evidence DS: ds_id (`xxxx-xxxx-…`), název, web-id slug, server (FK), doména/URL aplikace, install modul, lifecycle stav (požadavek → zakládá se → aktivní → …), mail token (`encrypted_text`, D4), časy; `users_synced_at` = poslední přijatý snímek identit (§5.2 krok 4). Adresní klíče `ds_id` a `web_id` drží registr (§5.3c, #191 D29) |
 | `hosting_core_address_keys` | Registr adresních klíčů — každý obsazený klíč (`ds_id`, `web_id`, rezervovaná jména, klíče starých zdrojů dat) s druhem a vlastníkem, unikátní index; jediný zápis služba registru (§5.3c, #191 D29) |
-| `hosting_core_ds_users` | Vazba uživatel (FK `core_system_users` hostingu) ↔ DS + role (admin/člen). Zdroj pro portálový seznam „moje DS" |
+| `hosting_core_ds_users` | Vazba uživatel (FK `core_system_users` hostingu) ↔ DS + role (admin/člen). Zdroj pro portálový seznam „moje DS". **Zrcadlo identit hostingu ve zdroji dat** (#44 D12): `systemManaged`, jediný zápis služba `DsUserMirror`, ruční úprava není (§6.3). `leave_requested_at` + `leave_error` = požadavek na odpojení z portálu a jeho odmítnutí (D14) |
 | `hosting_core_mail_routers` | Mail-routery: název, obsluhované domény, hash API klíče, last_seen; snímek posledního reportu `last_report` + `last_report_at` (§5.3a) |
 | `hosting_core_mail_router_days` | Denní počty příjmu router × DS × den (UTC): přijato, doručeno, dead letter. Bez docStates, 90 dní, bez osobních údajů (§5.3a) |
 | `hosting_core_mail_router_refusals` | Denní počty odmítnutí router × den × verdikt × důvod, bez DS (§5.3a, #208 D11) |
@@ -230,7 +237,8 @@ postup připojení serveru: `docs/cli.md` → Workflow scénář 8.
 ### 5.2 `shpd-server hosting-sync` (D3)
 
 Jeden běh (cron slot `two-minutes`; `--dry-run` = náhled fronty přes
-`queue?peek=1` — nepřeklápí stavy a neposílá client_secret):
+`queue?peek=1` — nepřeklápí stavy a neposílá client_secret — a plán
+vazeb z kroku 4, nic se nezapíše):
 
 1. **Rekonciliace** — `POST /_hosting/server/reconcile`, body
    `{version, dataSources: [{ds_id, name, modules}]}`. Hosting
@@ -261,7 +269,9 @@ Jeden běh (cron slot `two-minutes`; `--dry-run` = náhled fronty přes
    --identity-provider shipard-id --identity-issuer … --identity-subject
    {sub}` → `POST /_hosting/server/confirm` `{request_id, ds_id,
    status: "ok"|"failed", error?}`. Confirm `ok` → `lifecycle = active`
-   + vazba vlastníka v `hosting_core_ds_users` (role `admin`, U1);
+   + vazba vlastníka v `hosting_core_ds_users` (role `admin`, U1 —
+   `DsUserMirror::ensureOwnerLink()`; identitu vlastníka agent právě
+   předpropojil, takže vazba odpovídá i prvnímu snímku);
    `failed` → `lifecycle = failed` + `provision_error`, retry = admin
    přepne zpět na `request`. Za user-create následují: krok f.
    `mail-router-setup --json` (D4, jen s aktivním `core.mail`; token →
@@ -281,6 +291,50 @@ Jeden běh (cron slot `two-minutes`; `--dry-run` = náhled fronty přes
    `hosting_core_ds_stats` (`collected_at = now`; cizí/neznámé ds_id
    skip + warning), response `{ok, accepted}`. Prázdný sběr se
    neposílá. Bez osobních dat — jen čísla.
+4. **Snímky identit a odpojení** (#44 D12–D14) — vazby portálu jsou
+   zrcadlo identit hostingu ve zdrojích dat. Krok běží jen proti
+   hostingu, jehož reconcile response nese klíč `users_wanted` (starší
+   hosting a hosting před `ds-upgrade` ho neposílá — krok se vynechá).
+   - **Odpojení z portálu** (D14): reconcile response nese
+     `leave: [{ds_id, issuer, sub}]` — požadavky uživatelů portálu na
+     zdroje dat tohoto serveru. Agent pro každý lokální zdroj dat pustí
+     `shpd-ds user-identity-unlink --issuer=… --subject=… --via=portal
+     --yes --json` a čte výsledek `{status: "ok"|"notLinked"|"refused",
+     reason?}`. Požadavek s neplatným tvarem a zdroj dat, který na
+     serveru není, přeskočí (log); příkaz bez čitelného výsledku se
+     nehlásí a zkusí se v dalším běhu.
+   - **Snímek**: `shpd-ds hosting-identities --json` →
+     `{"issuer": <issuer provideru zdroje dat>|null, "users": [{"sub",
+     "role": "admin"|"member"}]}` — aktivní ne-systémoví uživatelé
+     s identitou tohoto issueru, nic dalšího (žádné jméno ani e-mail).
+     Sbírá se ze zdrojů dat se **značkou změny**
+     (`tmp/hosting-identities.changed`, zakládá `UserIdentities` při
+     připojení a odpojení účtu — `HostingIdentitiesMarker`) a ze všech,
+     když reconcile vrátí `users_wanted: true` (některý aktivní zdroj dat
+     serveru nemá snímek mladší ~10 min — tak se propíše i změna role)
+     nebo běh dostal `--users`. Selhaný sběr = zdroj dat se neposílá
+     (prázdný snímek by vazby smazal).
+   - **Odeslání**: `POST /_hosting/server/ds-users` po dávkách 50
+     `{dataSources: [{ds_id, issuer, users}], leaveResults?: [{ds_id,
+     sub, status, reason?}], dryRun?}`; výsledky odpojení jdou s první
+     dávkou, i když není co zrcadlit. Response `{ok, mirror, dryRun,
+     accepted, added, updated, removed, left, refused, plan?}`. Značka
+     se maže až po úspěšném odeslání a jen když se mezitím nezměnila.
+   - **Hosting** (`DsUserMirror::apply()`): vazby zdroje dat **nahradí**
+     snímkem — přidá, změní roli, smaže; požadavek na odpojení
+     a odmítnutí na vazbě nechává. Snímek s jiným issuerem, než je
+     `hosting.oidc.issuer`, vazby nemění (zdroj dat se přihlašuje jinde),
+     `issuer: null` smaže všechny; `sub` musí být id existujícího
+     ne-systémového uživatele hostingu; cizí a neznámé `ds_id`
+     a neaktivní zdroj dat = skip + warning. `leaveResults` platí jen
+     pro vazbu s čekajícím požadavkem: `ok` a `notLinked` ji smažou,
+     `refused` požadavek vynuluje a zapíše `leave_error` (`lastAdmin`,
+     jinak `refused`).
+   - **Přepínač** `hosting.dsUsers.mirror` (Nastavení → Hosting,
+     výchozí vypnuto): bez něj hosting každý snímek zpracuje jako
+     `dryRun` — vrátí `mirror: false` a `plan: [{ds_id, user, change:
+     "add"|"role"|"remove"}]`, nic nezapíše a `users_wanted` je vždy
+     `false`. Výsledky odpojení se zpracují i při vypnutém přepínači.
 
 ### 5.3 Mail lookup (D4) — hotovo (Fáze 3)
 
@@ -888,7 +942,9 @@ Přehled „Moje zdroje dat" je **panel hlavní navigace** (`hostingPortal`
 v `panels[]` modulu, `navSection: "_top"`, `navOrder: 10`) — první
 root-level leaf na hosting DS, vidí ho i admin. Zobrazuje **jen DS
 uživatele** z `hosting_core_ds_users` (název, vstupní tlačítko, agregát
-z `hosting_core_ds_stats`); data výhradně z `/_hosting/portal/*`.
+z `hosting_core_ds_stats`); data výhradně z `/_hosting/portal/*`. Vazby
+plní agent podle identit ve zdrojích dat a uživatel si svou může
+z portálu odpojit (§6.3).
 
 - **Ne-admin (portálový uživatel)**: navigace je serverem **ořezaná na
   to, co mu server dovolí** — model odvozeného `adminOnly`:
@@ -957,6 +1013,9 @@ provisioning pipeline Fáze 2 (payload i confirm beze změny).
 - **Limity**: max 1 otevřený požadavek (request/creating) na uživatele;
   strop vlastněných DS = setting `hosting.selfService.maxOwned`
   (text field na settings page Hosting; prázdné = 5, 0 = bez limitu).
+  Počítají se aktivní zdroje dat, kde je uživatel **vlastník**
+  (`owner`), ne vazby — odpojení účtu ani členství v cizím zdroji dat
+  limit nemění (#44 D13).
 - **Pending karty**: `my-datasources` vrací i vlastní řádky
   request/creating/failed (`state: creating|failed`, bez stats, bez
   vstupu); frontend při existenci creating karty polluje po ~15 s,
@@ -978,6 +1037,47 @@ shpd-server domain-add --host shpd.dev --ds <hosting-ds-id>
 `*.shpd.dev`. DNS + TLS na úrovni nginx/proxy jako dnes. **Doména = issuer**
 (D12) — volit s rozmyslem, pozdější změna zneplatňuje `(issuer, sub)`
 identity na všech DS.
+
+### 6.3 Vazby podle identit zdrojů dat a odpojení (#44 D12–D14)
+
+**Zdroj pravdy o tom, kdo se do zdroje dat přihlásí Shipard účtem, je
+zdroj dat** — jeho identity (`core_system_user_identities`, jediný zápis
+`UserIdentities`, `docs/auth.md`). Vazba na portálu je jejich zrcadlo:
+karta se objeví, když si uživatel ve zdroji dat připojí účet hostingu
+(pozvánkou), a zmizí, když mu ho správce zdroje dat odpojí.
+
+- **Vazby plní jen agent** (§5.2 krok 4) přes `DsUserMirror`
+  (`modules/hosting/core/src/DsUsers/`). Tabulka je `systemManaged`,
+  formulář nemá (`DsUserLinkDocument` uložení odmítne kódem
+  `system_managed`) a viewer **Uživatelé zdrojů dat** je jen ke čtení.
+  Jediná výjimka je vazba vlastníka při `confirm` nově založeného
+  zdroje dat. Staré zdroje dat (§5.3c, #191 D26) vazby nemají.
+- **Role** na vazbě = `is_admin` uživatele ve zdroji dat v době snímku;
+  změna role se propíše do ~10 minut (kadence `users_wanted`).
+- **Odpojit můj účet** (D14): akce na kartě aktivního zdroje dat →
+  potvrzení → `POST /_hosting/portal/leave-datasource {id}` zapíše na
+  vlastní živou vazbu `leave_requested_at` (cizí, neaktivní a neznámý
+  zdroj dat = 404; opakovaná žádost čas nemění a smaže předchozí
+  odmítnutí). `my-datasources` pak u položky vrací `leaving: true` —
+  karta je ztlumená se štítkem „Odpojuje se…“ a bez vstupu, portál se
+  po ~15 s dotazuje znovu. Agent identitu ve zdroji dat odpojí cestou
+  `portal` (evidence událostí identit, uživatel je ve zdroji dat všude
+  odhlášen) a vazba zmizí. Pojistka posledního správce zdroje dat
+  (`docs/auth.md` D11) odpojení odmítne: požadavek se vynuluje, položka
+  nese `leave_error: "lastAdmin"` a karta ukáže, co udělat (předat
+  správu, nebo si nastavit heslo). Odpojený účet vrátí jen nová
+  pozvánka od správce zdroje dat.
+- **Zapnutí na existujícím hostingu**: `ds-upgrade` hosting DS (nové
+  sloupce; do té doby reconcile krok agentovi nenabízí a portál odpojení
+  neukazuje — `DsUserMirror::schemaReady()`), na serverech nový kód,
+  `shpd-server hosting-sync --dry-run` vypíše plán. Vazba v plánu jako
+  `remove` patří uživateli, který ve zdroji dat připojený účet nemá —
+  buď mu ho správce připojí pozvánkou, nebo vazba zmizí. Teprve pak
+  zapnout **Zrcadlit identity zdrojů dat** v Nastavení → Hosting.
+- **Důvěra** se nemění: server věří svému hostingu (klíč `shpd_hk_`
+  a https), hosting přijímá snímky jen pro zdroje dat tohoto serveru.
+  Požadavek na odpojení nese jen `ds_id`, issuer a `sub` — agent z nich
+  skládá argumenty příkazu, ne shell, a tvar hlídá před spuštěním.
 
 ## 7. Bezpečnostní poznámky
 

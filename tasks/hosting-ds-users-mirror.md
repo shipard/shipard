@@ -1,6 +1,6 @@
 # Vazby portálu hostingu podle identit zdrojů dat
 
-**Stav:** naplánováno — #44 D12–D14; navazuje na `users-invite-identity.md`
+**Stav:** hotovo — 2026-12-14, #44 D12–D14; navazuje na `users-invite-identity.md`; odchylky a ověření na konci
 
 > Task pro Claude Code (4 commity + dokumentace). Issue #44, rozhodnutí D5 (komentář
 > 2026-12-10) a D12–D14 (komentář 2026-12-14). **Předpoklad:** hotový task
@@ -235,13 +235,66 @@ Commit: `feat(hosting): odpojení zdroje dat z portálu (#44)`
 
 ## Hotovo když
 
-- [ ] `hosting-identities`, značka změny, odpojení podle subjectu
-- [ ] `POST /_hosting/server/ds-users`, `DsUserMirror`, `users_wanted`, `systemManaged`, bez `DsUsersForm`
-- [ ] agent posílá snímky (kadence + značka, `--users`, `--dry-run` s plánem)
-- [ ] odpojení z portálu přes agenta, hláška posledního správce
-- [ ] `max_owned` podle vlastníka
-- [ ] `docs/hosting.md`, `docs/auth.md`, `docs/cli.md`, `CLAUDE.md`, nápověda, stav tasku, `tasks-index.py`
-- [ ] cílené testy, pak `vendor/bin/phpunit`, `npm test`, `npm run check:i18n`, `npm run build`
+- [x] `hosting-identities`, značka změny, odpojení podle subjectu
+- [x] `POST /_hosting/server/ds-users`, `DsUserMirror`, `users_wanted`, `systemManaged`, bez `DsUsersForm`
+- [x] agent posílá snímky (kadence + značka, `--users`, `--dry-run` s plánem)
+- [x] odpojení z portálu přes agenta, hláška posledního správce
+- [x] `max_owned` podle vlastníka
+- [x] `docs/hosting.md`, `docs/auth.md`, `docs/cli.md`, `CLAUDE.md`, nápověda, stav tasku, `tasks-index.py`
+- [x] cílené testy, pak `vendor/bin/phpunit`, `npm test`, `npm run check:i18n`, `npm run build`
+
+## Implementace (2026-12-14) — odchylky od zadání
+
+- **Přepínač `hosting.dsUsers.mirror`** (Nastavení → Hosting, výchozí
+  vypnuto): bez něj hosting každý snímek zpracuje jako `dryRun` — vrátí
+  plán, nic nezapíše a `users_wanted` je `false`. Nasazení kódu tak samo
+  žádnou vazbu nesmaže; zapíná se až po kontrole plánu z
+  `hosting-sync --dry-run`. Výsledky odpojení se zpracují i při vypnutém
+  přepínači.
+- **Hosting mezi nasazením a `ds-upgrade`** (`DsUserMirror::schemaReady()`):
+  bez nových sloupců reconcile neposílá `users_wanted` ani `leave`,
+  `ds-users` a `leave-datasource` vracejí 404 a `my-datasources` sloupce
+  odpojení nečte. Agent krok identit pouští jen proti hostingu, který
+  klíč `users_wanted` vrací — starší hosting pozná stejně.
+- **Formulář vazeb** nahradila třída dokumentu `DsUserLinkDocument`
+  (uložení odmítne kódem `system_managed`) — bez ní by tabulka dostala
+  automatický formulář. `systemManaged` samo zavírá jen generické CRUD.
+- **Agent čte celý stdout příkazu** zvlášť od stderr (do 4 MiB) — snímek
+  většího zdroje dat by se do dosavadního konce výstupu nevešel.
+- **Čerstvost snímku** se počítá jen nad aktivními zdroji dat, které
+  server v reconcile ohlásil; `users_synced_at` se zapíše i u snímku
+  s jiným issuerem (jinak by ho hosting chtěl každý běh znovu).
+- **Odpojení**: `leaveResults` mění jen vazbu s čekajícím požadavkem;
+  požadavek na zdroj dat, který na serveru není, zůstává a agent ho
+  loguje; po odpojení jde čerstvý snímek zdroje dat v tomtéž běhu
+  (značka změny). Dávka `ds-users` nese nejvýš 50 zdrojů dat.
+- **Odmítnutí odpojení** zůstává na kartě, dokud uživatel nepožádá znovu
+  (žádost ho smaže). Jiný důvod než poslední správce se ukládá jako
+  `refused` a karta ukáže obecnou větu.
+- **Důvěra** beze změny: agent issuer z požadavku na odpojení neověřuje
+  proti poskytovateli zdroje dat — hlídá jen tvar (`ds_id`, URL issueru,
+  číselný `sub`) a skládá argumenty příkazu bez shellu.
+
+## Ověřeno na vývojovém serveru (2026-12-14)
+
+Hosting `gn5c` a zdroj dat `vlm9` (oba `free`); agent v procesu nad
+vlastním adresářem zdrojů dat (server nemá sekci `hosting`
+v `server.json`), požadavky portálu přes controller v procesu.
+
+1. Přepínač vypnutý: snímek se značkou → hosting vrátil plán (1 `add`),
+   nic nezapsal, značka smazaná.
+2. Přepínač zapnutý: vazba druhého uživatele vznikla s rolí člen;
+   `user-set-admin` + `hosting-sync --users` → role správce.
+3. `user-identity-unlink <id>` ve zdroji dat → značka → vazba zmizela.
+4. Odpojit z portálu (jeden ze dvou správců) → identita ve zdroji dat
+   pryč s událostí `portal`, vazba smazaná; cizí a neznámý zdroj dat 404.
+5. Poslední správce bez hesla → `refused` / `lastAdmin`, vazba zůstala
+   s chybou a `my-datasources` ji vrací.
+
+Karta portálu (akce, potvrzení, „Odpojuje se…“, hláška posledního
+správce) v headless prohlížeči na šířce 1280 a 390 px s podvrženým API.
+Přihlášený průchod portálem v prohlížeči a běh agenta z cronu se sekcí
+`hosting` v `server.json` zbývá na člověku.
 
 ## Mimo rozsah
 
