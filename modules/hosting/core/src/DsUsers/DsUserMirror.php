@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Hosting\Core\DsUsers;
 
 use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Core\Database\TableDefinition;
 use Shipard\Core\Hosting\HostingUrls;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Settings\SettingsStore;
@@ -42,6 +43,15 @@ final class DsUserMirror
 
     private const array ROLES = [self::ROLE_ADMIN, self::ROLE_MEMBER];
 
+    /** Výsledky odpojení ve zdroji dat, jak je hlásí agent (D14). */
+    public const string LEAVE_OK = 'ok';
+    public const string LEAVE_NOT_LINKED = 'notLinked';
+    public const string LEAVE_REFUSED = 'refused';
+
+    /** Důvod odmítnutí, který portál umí říct slovy. */
+    public const string LEAVE_ERROR_LAST_ADMIN = 'lastAdmin';
+    private const string LEAVE_ERROR_OTHER = 'refused';
+
     /** Ne-archivní stavy modelu core.system.docStatesArchive. */
     private const array ACTIVE_DOC_STATES = [10, 40, 80];
     private const int DOC_STATE_OK = 40;
@@ -54,6 +64,30 @@ final class DsUserMirror
         ?SettingsStore $settings = null,
     ) {
         $this->settings = $settings ?? new SettingsStore($db);
+    }
+
+    /**
+     * Má hosting schéma, na kterém zrcadlení stojí? Mezi nasazením kódu
+     * a `ds-upgrade` sloupce chybí — endpointy se do té doby tváří, že
+     * snímky ani odpojení neumí, místo chyby databáze.
+     *
+     * @param array<string, \Shipard\Core\Database\TableDefinition> $tables
+     */
+    public static function schemaReady(array $tables): bool
+    {
+        return self::hasColumn($tables[self::TABLE] ?? null, 'leave_requested_at')
+            && self::hasColumn($tables[self::DATA_SOURCES] ?? null, 'users_synced_at');
+    }
+
+    private static function hasColumn(?TableDefinition $table, string $columnId): bool
+    {
+        foreach ($table?->columns ?? [] as $column) {
+            if ($column->id === $columnId) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Zrcadlení je zapnuté — snímky mění vazby. */
@@ -187,6 +221,138 @@ final class DsUserMirror
         );
 
         return $stale > 0;
+    }
+
+    // -------------------------------------------------------------------------
+    // Odpojení z portálu (D14)
+    // -------------------------------------------------------------------------
+
+    /**
+     * Uživatel portálu žádá o odpojení svého účtu od zdroje dat. Jen vlastní
+     * živá vazba na aktivní zdroj dat; požadavek provede agent ve zdroji dat
+     * ({@see leaveRequests()}, {@see applyLeaveResults()}). Opakovaná žádost
+     * čas původní nemění, jen smaže předchozí odmítnutí.
+     *
+     * @return bool false = taková vazba není
+     */
+    public function requestLeave(int $userId, int $dataSourceRowId): bool
+    {
+        $link = $this->db->fetchRow(
+            'SELECT du.id, du.leave_requested_at FROM ' . self::TABLE . ' AS du'
+            . ' JOIN ' . self::DATA_SOURCES . ' AS ds ON ds.id = du.data_source'
+            . ' WHERE du.user = %i AND du.data_source = %i AND ds.lifecycle = %s'
+            . ' AND du.docState IN %in AND ds.docState IN %in',
+            $userId,
+            $dataSourceRowId,
+            'active',
+            self::ACTIVE_DOC_STATES,
+            self::ACTIVE_DOC_STATES,
+        );
+        if ($link === null) {
+            return false;
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $this->db->updateWhere(self::TABLE, [
+            'leave_requested_at' => $link['leave_requested_at'] ?? $now,
+            'leave_error'        => null,
+            'modified'           => $now,
+        ], 'id = %i', (int) $link['id']);
+
+        return true;
+    }
+
+    /**
+     * Požadavky na odpojení pro agenta serveru: který účet (`issuer`, `sub`)
+     * má ve kterém zdroji dat odpojit. Bez nastaveného issueru nic — agent
+     * by neměl podle čeho účet najít.
+     *
+     * @return list<array{ds_id: string, issuer: string, sub: string}>
+     */
+    public function leaveRequests(int $serverId): array
+    {
+        $issuer = $this->issuer();
+        if ($issuer === '') {
+            return [];
+        }
+
+        $requests = [];
+        foreach ($this->db->fetchAll(
+            'SELECT ds.ds_id, du.user FROM ' . self::TABLE . ' AS du'
+            . ' JOIN ' . self::DATA_SOURCES . ' AS ds ON ds.id = du.data_source'
+            . ' WHERE ds.server = %i AND ds.lifecycle = %s AND du.leave_requested_at IS NOT NULL'
+            . ' ORDER BY du.leave_requested_at ASC, du.id ASC',
+            $serverId,
+            'active',
+        ) as $row) {
+            $requests[] = [
+                'ds_id'  => (string) $row['ds_id'],
+                'issuer' => $issuer,
+                'sub'    => (string) (int) $row['user'],
+            ];
+        }
+
+        return $requests;
+    }
+
+    /**
+     * Výsledky odpojení od agenta: `ok` a `notLinked` vazbu smažou (účet ve
+     * zdroji dat připojený není), `refused` požadavek vynuluje a zapíše
+     * důvod — uživatel ho uvidí na kartě. Jen vazby s čekajícím požadavkem
+     * na zdroji dat serveru; cokoli jiného se přeskočí.
+     *
+     * @param list<mixed> $results položky `{ds_id, sub, status, reason?}`
+     * @return array{left: int, refused: int}
+     */
+    public function applyLeaveResults(int $serverId, array $results): array
+    {
+        $left = 0;
+        $refused = 0;
+
+        foreach ($results as $result) {
+            $dsId = is_array($result) && is_string($result['ds_id'] ?? null) ? $result['ds_id'] : '';
+            $sub = is_array($result) && is_string($result['sub'] ?? null) ? $result['sub'] : '';
+            $status = is_array($result) ? ($result['status'] ?? null) : null;
+            $context = ['server' => $serverId, 'dsId' => $dsId];
+            if ($dsId === '' || preg_match('/^[1-9][0-9]{0,9}\z/', $sub) !== 1
+                || !in_array($status, [self::LEAVE_OK, self::LEAVE_NOT_LINKED, self::LEAVE_REFUSED], true)) {
+                ErrorLogger::warn('hosting ds-users: výsledek odpojení nemá platný tvar — přeskočen', $context);
+                continue;
+            }
+
+            $ds = $this->db->fetchRow(
+                'SELECT * FROM ' . self::DATA_SOURCES . ' WHERE ds_id = %s AND server = %i',
+                $dsId,
+                $serverId,
+            );
+            $link = $ds === null ? null : $this->db->fetchRow(
+                'SELECT * FROM ' . self::TABLE . ' WHERE user = %i AND data_source = %i',
+                (int) $sub,
+                (int) $ds['id'],
+            );
+            if ($link === null || ($link['leave_requested_at'] ?? null) === null) {
+                ErrorLogger::warn('hosting ds-users: výsledek odpojení bez čekajícího požadavku — přeskočen', $context);
+                continue;
+            }
+
+            if ($status === self::LEAVE_REFUSED) {
+                $reason = is_array($result) ? ($result['reason'] ?? null) : null;
+                $this->db->updateWhere(self::TABLE, [
+                    'leave_requested_at' => null,
+                    'leave_error'        => $reason === self::LEAVE_ERROR_LAST_ADMIN
+                        ? self::LEAVE_ERROR_LAST_ADMIN
+                        : self::LEAVE_ERROR_OTHER,
+                    'modified'           => date('Y-m-d H:i:s'),
+                ], 'id = %i', (int) $link['id']);
+                $refused++;
+                continue;
+            }
+
+            $this->db->deleteWhere(self::TABLE, 'id = %i', (int) $link['id']);
+            $left++;
+        }
+
+        return ['left' => $left, 'refused' => $refused];
     }
 
     /**

@@ -5,14 +5,17 @@
   // uživatele); hosting tabulky jsou pro ne-adminy zavřené (D9).
   // Self-service zakládání DS (tasks/hosting-08-self-service-ds.md):
   // tlačítko + wizard dle create-meta, pending karty s pollingem.
+  // Odpojení účtu od zdroje dat (#44 D14): požadavek na hostingu, provede
+  // ho agent — karta se do té doby kreslí ztlumeně bez vstupu.
   import { onMount, onDestroy } from 'svelte';
-  import { fetchMyDatasources, fetchCreateMeta } from '../../api/portal.js';
+  import { fetchMyDatasources, fetchCreateMeta, leaveDatasource } from '../../api/portal.js';
   import { t } from '../../i18n/index.js';
   import Icon from '../ui/Icon.svelte';
   import Button from '../ui/Button.svelte';
   import PageHeader from '../ui/PageHeader.svelte';
   import Notice from '../ui/Notice.svelte';
   import Badge from '../ui/Badge.svelte';
+  import ConfirmDialog from '../ui/ConfirmDialog.svelte';
   import NewDatasourceModal from './NewDatasourceModal.svelte';
   import { iconAdd, iconDatabase, iconOpenExternal, iconSpinner, iconSuccess, iconWarning, resolveIcon } from '../../icons.js';
 
@@ -31,7 +34,8 @@
   const STATS_FRESH_MS = 60 * 60 * 1000;
 
   // Polling pending karet (D5) — refetch po ~15 s, dokud existuje karta
-  // „Připravuje se…"; po dokončení se limity změnily → refetch i create-meta.
+  // „Připravuje se…" nebo „Odpojuje se…"; po dokončení založení se limity
+  // změnily → refetch i create-meta.
   const POLL_MS = 15 * 1000;
   let pollTimer = null;
 
@@ -76,12 +80,16 @@
     return (list ?? []).some((ds) => ds.state === 'creating');
   }
 
+  function hasLeaving(list) {
+    return (list ?? []).some((ds) => ds.leaving === true);
+  }
+
   function schedulePoll() {
     if (pollTimer !== null) {
       clearTimeout(pollTimer);
       pollTimer = null;
     }
-    if (!hasCreating(items)) return;
+    if (!hasCreating(items) && !hasLeaving(items)) return;
     pollTimer = setTimeout(() => void refresh(), POLL_MS);
   }
 
@@ -125,6 +133,31 @@
     schedulePoll();
     // Otevřený požadavek změnil limity (D6) — tlačítko hned zešedne.
     void loadCreateMeta();
+  }
+
+  // ── Odpojení účtu od zdroje dat (#44 D14) ────────────────────────────────
+
+  let leaveTarget = $state(null);   // karta, na kterou se ptá potvrzení
+  let leaveBusy = $state(false);
+
+  function leaveErrorText(code) {
+    return code === 'lastAdmin' ? t('portal.leave.errorLastAdmin') : t('portal.leave.errorRefused');
+  }
+
+  async function confirmLeave() {
+    const target = leaveTarget;
+    if (!target) return;
+    leaveBusy = true;
+    const res = await leaveDatasource(target.id);
+    leaveBusy = false;
+    leaveTarget = null;
+    if (!res?.success) {
+      showToast(t('portal.leave.failed'));
+      return;
+    }
+    items = (items ?? []).map((ds) => (ds.id === target.id ? { ...ds, leaving: true, leave_error: null } : ds));
+    showToast(t('portal.leave.toast'));
+    schedulePoll();
   }
 
   // ── Toast (lokální — app nemá toast infra, vzor Dashboard.svelte) ─────────
@@ -193,7 +226,11 @@
     <div class="portal__grid">
       {#each items as ds (ds.id)}
         {@const stats = freshStats(ds)}
-        <div class="portal__card" class:portal__card--pending={ds.state === 'creating' || ds.state === 'failed'}>
+        <div
+          class="portal__card"
+          class:portal__card--pending={ds.state === 'creating' || ds.state === 'failed' || ds.leaving}
+          data-testid="portal-card"
+        >
           <div class="portal__card-icon">
             <Icon icon={iconDatabase} size="lg" />
           </div>
@@ -219,6 +256,13 @@
                 </span>
                 <span class="portal__failed-hint">{t('portal.state.failedHint')}</span>
               </div>
+            {:else if ds.leaving}
+              <div class="portal__card-stats">
+                <span class="portal__creating" data-testid="portal-leaving">
+                  <span class="portal__spinner"><Icon icon={iconSpinner} size="sm" /></span>
+                  {t('portal.state.leaving')}
+                </span>
+              </div>
             {:else if stats}
               <div class="portal__card-stats" title={statsTitle(stats)}>
                 {#if statsTotal(stats) > 0}
@@ -231,17 +275,32 @@
                 {/if}
               </div>
             {/if}
+            {#if ds.leave_error && !ds.leaving}
+              <div class="portal__leave-error" data-testid="portal-leave-error">
+                <Icon icon={iconWarning} size="sm" />
+                <span>{leaveErrorText(ds.leave_error)}</span>
+              </div>
+            {/if}
           </div>
-          {#if ds.state !== 'creating' && ds.state !== 'failed'}
-            <a
-              class="portal__enter"
-              href={ds.url_app}
-              target="_blank"
-              rel="noopener"
-            >
-              {t('portal.enter')}
-              <Icon icon={iconOpenExternal} size="sm" />
-            </a>
+          {#if ds.state !== 'creating' && ds.state !== 'failed' && !ds.leaving}
+            <div class="portal__card-actions">
+              <Button
+                label={t('portal.leave.action')}
+                variant="ghost"
+                size="sm"
+                testid="portal-leave"
+                onclick={() => (leaveTarget = ds)}
+              />
+              <a
+                class="portal__enter"
+                href={ds.url_app}
+                target="_blank"
+                rel="noopener"
+              >
+                {t('portal.enter')}
+                <Icon icon={iconOpenExternal} size="sm" />
+              </a>
+            </div>
           {/if}
         </div>
       {/each}
@@ -254,6 +313,18 @@
   meta={createMeta}
   onClose={() => (modalOpen = false)}
   onCreated={handleCreated}
+/>
+
+<ConfirmDialog
+  open={leaveTarget !== null}
+  title={t('portal.leave.title')}
+  message={t('portal.leave.message', { name: leaveTarget?.name ?? '' })}
+  confirmLabel={t('portal.leave.confirm')}
+  variant="danger"
+  busy={leaveBusy}
+  onConfirm={confirmLeave}
+  onCancel={() => (leaveTarget = null)}
+  testid="portal-leave-confirm"
 />
 
 {#if toast.visible}
@@ -303,6 +374,7 @@
 
   .portal__card {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--shpd-space-md);
     padding: var(--shpd-space-md) var(--shpd-space-lg);
@@ -323,7 +395,26 @@
 
   .portal__card-body {
     flex: 1;
-    min-width: 0;
+    min-width: 12rem;
+  }
+
+  /* Akce karty vpravo; na úzké obrazovce se zalomí pod název. */
+  .portal__card-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--shpd-space-sm);
+    flex-shrink: 0;
+    margin-left: auto;
+  }
+
+  /* Zdroj dat odpojení odmítl — ikona a věta na pozadí karty. */
+  .portal__leave-error {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--shpd-space-xs);
+    margin-top: var(--shpd-space-xs);
+    font-size: var(--shpd-font-size-sm);
+    color: var(--shpd-color-danger-text);
   }
 
   .portal__card-name {

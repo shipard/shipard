@@ -102,8 +102,141 @@ class HostingPortalControllerTest extends TestCase
                 'role'    => 'admin',
                 'stats'   => null,
                 'state'   => 'active',
+                'leaving' => false,
+                'leave_error' => null,
             ],
         ], $payload['data']['items']);
+    }
+
+    // --- Odpojení z portálu (#44 D14) ---
+
+    public function testItemsCarryLeaveStateAndRefusal(): void
+    {
+        $db = $this->mockDb(linkedRows: [
+            ['id' => '7', 'ds_id' => 'abcd-efgh-ijkl-mnop', 'name' => 'Alfa', 'url_app' => 'https://alfa.example.com',
+                'role' => 'member', 'leave_requested_at' => '2026-12-14 09:00:00', 'leave_error' => null],
+            ['id' => '8', 'ds_id' => 'bbbb-efgh-ijkl-mnop', 'name' => 'Beta', 'url_app' => 'https://beta.example.com',
+                'role' => 'admin', 'leave_requested_at' => null, 'leave_error' => 'lastAdmin'],
+        ]);
+
+        $items = $this->controller->myDatasources($this->userAuth(42), $db, $this->hostingTables())->getPayload()['data']['items'];
+
+        $this->assertTrue($items[0]['leaving']);
+        $this->assertNull($items[0]['leave_error']);
+        $this->assertFalse($items[1]['leaving']);
+        $this->assertSame('lastAdmin', $items[1]['leave_error']);
+    }
+
+    public function testHostingBeforeUpgradeListsWithoutLeaveColumns(): void
+    {
+        // Sloupce odpojení ještě v databázi nejsou — dotaz je nesmí jmenovat.
+        $captured = '';
+        $db = $this->createMock(DataSourceConnection::class);
+        $db->method('fetchAll')->willReturnCallback(function (string $sql) use (&$captured): array {
+            if (str_contains($sql, 'hosting_core_ds_users')) {
+                $captured = $sql;
+                return [['id' => '7', 'ds_id' => 'abcd-efgh-ijkl-mnop', 'name' => 'Alfa', 'url_app' => '', 'role' => 'admin']];
+            }
+            return [];
+        });
+        $tables = [
+            'hosting_core_data_sources' => $this->makeTable('hosting_core_data_sources', withMirror: false),
+            'hosting_core_ds_users'     => $this->makeTable('hosting_core_ds_users', withMirror: false),
+        ];
+
+        $items = $this->controller->myDatasources($this->userAuth(42), $db, $tables)->getPayload()['data']['items'];
+
+        $this->assertStringNotContainsString('leave_', $captured);
+        $this->assertFalse($items[0]['leaving']);
+
+        $leave = $this->controller->leaveDatasource($this->makeRequest('POST', body: ['id' => 7]), $this->userAuth(42), $db, $tables);
+        $this->assertSame(404, self::responseStatus($leave));
+    }
+
+    public function testLeaveRequiresSession(): void
+    {
+        $db = $this->createMock(DataSourceConnection::class);
+        $db->expects($this->never())->method('updateWhere');
+
+        $response = $this->controller->leaveDatasource(
+            $this->makeRequest('POST', body: ['id' => 7]), AuthContext::anonymous(), $db, $this->hostingTables(),
+        );
+
+        $this->assertSame(401, self::responseStatus($response));
+    }
+
+    public function testLeaveRequiresId(): void
+    {
+        $db = $this->createMock(DataSourceConnection::class);
+        $db->expects($this->never())->method('updateWhere');
+
+        foreach ([[], ['id' => '7'], ['id' => 0], ['id' => -3]] as $body) {
+            $response = $this->controller->leaveDatasource(
+                $this->makeRequest('POST', body: $body), $this->userAuth(42), $db, $this->hostingTables(),
+            );
+            $this->assertSame(422, self::responseStatus($response));
+        }
+    }
+
+    public function testLeaveMarksOnlyTheUsersOwnLink(): void
+    {
+        $query = null;
+        $update = null;
+        $db = $this->createMock(DataSourceConnection::class);
+        $db->method('fetchRow')->willReturnCallback(function (string $sql, ...$args) use (&$query): ?array {
+            $query = ['sql' => $sql, 'args' => $args];
+            return ['id' => 31, 'leave_requested_at' => null];
+        });
+        $db->expects($this->once())->method('updateWhere')->willReturnCallback(
+            function (string $table, array $data, string $where, ...$params) use (&$update): void {
+                $update = [$table, $data, $where, $params];
+            },
+        );
+
+        $response = $this->controller->leaveDatasource(
+            $this->makeRequest('POST', body: ['id' => 7]), $this->userAuth(42), $db, $this->hostingTables(),
+        );
+
+        $this->assertSame(200, self::responseStatus($response));
+        // Vazba se hledá podle přihlášeného uživatele, ne podle těla požadavku.
+        $this->assertStringContainsString('du.user = %i AND du.data_source = %i', $query['sql']);
+        $this->assertSame([42, 7, 'active', [10, 40, 80], [10, 40, 80]], $query['args']);
+        $this->assertSame('hosting_core_ds_users', $update[0]);
+        $this->assertNotNull($update[1]['leave_requested_at']);
+        $this->assertNull($update[1]['leave_error']);
+        $this->assertSame([31], $update[3]);
+    }
+
+    public function testLeaveOfForeignOrInactiveDataSourceIs404(): void
+    {
+        $db = $this->createMock(DataSourceConnection::class);
+        $db->method('fetchRow')->willReturn(null);
+        $db->expects($this->never())->method('updateWhere');
+
+        $response = $this->controller->leaveDatasource(
+            $this->makeRequest('POST', body: ['id' => 7]), $this->userAuth(42), $db, $this->hostingTables(),
+        );
+
+        $this->assertSame(404, self::responseStatus($response));
+        $this->assertSame('NOT_FOUND', $response->getPayload()['error']['code']);
+    }
+
+    public function testRepeatedLeaveKeepsTheOriginalTime(): void
+    {
+        $update = null;
+        $db = $this->createMock(DataSourceConnection::class);
+        $db->method('fetchRow')->willReturn(['id' => 31, 'leave_requested_at' => '2026-12-14 09:00:00']);
+        $db->method('updateWhere')->willReturnCallback(
+            function (string $table, array $data) use (&$update): void {
+                $update = $data;
+            },
+        );
+
+        $this->controller->leaveDatasource(
+            $this->makeRequest('POST', body: ['id' => 7]), $this->userAuth(42), $db, $this->hostingTables(),
+        );
+
+        $this->assertSame('2026-12-14 09:00:00', $update['leave_requested_at']);
     }
 
     public function testStatsSnapshotIsPassedThrough(): void
@@ -657,16 +790,23 @@ class HostingPortalControllerTest extends TestCase
         return $tables;
     }
 
-    private function makeTable(string $name): TableDefinition
+    private function makeTable(string $name, bool $withMirror = true): TableDefinition
     {
+        $columns = [
+            ['id' => 'id', 'name' => 'ID', 'type' => 'int', 'autoIncrement' => true, 'primaryKey' => true],
+            ['id' => 'name', 'name' => 'Name', 'type' => 'varchar', 'length' => 100],
+        ];
+        // Sloupce zrcadlení identit a odpojení (#44) — bez nich je hosting
+        // „před ds-upgrade“.
+        if ($withMirror) {
+            $columns[] = ['id' => 'users_synced_at', 'name' => 'Users synced at', 'type' => 'datetime', 'nullable' => true];
+            $columns[] = ['id' => 'leave_requested_at', 'name' => 'Leave requested at', 'type' => 'datetime', 'nullable' => true];
+        }
         return TableDefinition::fromArray([
             'tableId'   => 1,
             'name'      => $name,
             'adminOnly' => true,
-            'columns'   => [
-                ['id' => 'id', 'name' => 'ID', 'type' => 'int', 'autoIncrement' => true, 'primaryKey' => true],
-                ['id' => 'name', 'name' => 'Name', 'type' => 'varchar', 'length' => 100],
-            ],
+            'columns'   => $columns,
         ]);
     }
 }

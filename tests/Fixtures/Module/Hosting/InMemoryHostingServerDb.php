@@ -147,10 +147,23 @@ class InMemoryHostingServerDb extends DataSourceConnection
             }
         }
         if (str_contains($sql, 'hosting_core_ds_users')) {
+            // requestLeave: vlastní živá vazba na aktivní zdroj dat (JOIN).
+            $joined = str_contains($sql, 'JOIN');
             foreach ($this->dsUsers as $row) {
-                if ((int) $row['user'] === (int) $args[1] && (int) $row['data_source'] === (int) $args[2]) {
-                    return $row;
+                if ((int) $row['user'] !== (int) $args[1] || (int) $row['data_source'] !== (int) $args[2]) {
+                    continue;
                 }
+                if ($joined) {
+                    $ds = $this->dataSources[(int) $row['data_source']] ?? null;
+                    if ($ds === null
+                        || $ds['lifecycle'] !== $args[3]
+                        || !in_array((int) $row['docState'], (array) $args[4], true)
+                        || !in_array((int) $ds['docState'], (array) $args[5], true)
+                    ) {
+                        continue;
+                    }
+                }
+                return $row;
             }
             return null;
         }
@@ -248,6 +261,23 @@ class InMemoryHostingServerDb extends DataSourceConnection
     public function fetchAll(mixed ...$args): array
     {
         $sql = (string) $args[0];
+
+        // DsUserMirror::leaveRequests: vazby serveru s požadavkem na odpojení.
+        if (str_contains($sql, 'leave_requested_at IS NOT NULL')) {
+            $out = [];
+            foreach ($this->dsUsers as $row) {
+                $ds = $this->dataSources[(int) $row['data_source']] ?? null;
+                if ($ds !== null
+                    && (int) ($ds['server'] ?? 0) === (int) $args[1]
+                    && $ds['lifecycle'] === $args[2]
+                    && $row['leave_requested_at'] !== null
+                ) {
+                    $out[] = ['ds_id' => $ds['ds_id'], 'user' => $row['user'], '_at' => $row['leave_requested_at'], '_id' => $row['id']];
+                }
+            }
+            usort($out, static fn (array $a, array $b): int => [$a['_at'], $a['_id']] <=> [$b['_at'], $b['_id']]);
+            return array_map(static fn (array $r): array => ['ds_id' => $r['ds_id'], 'user' => $r['user']], $out);
+        }
 
         if (str_contains($sql, 'hosting_core_data_sources')) {
             // queue: WHERE server = %i AND lifecycle IN %in AND docState IN %in

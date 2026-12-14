@@ -736,6 +736,7 @@ function dispatchHostingPortal(
 		'createMeta'    => $ctrl->createMeta($auth, $db, $tables, $installModules, $configRuntime, resolveLanguage($request, $resolved->config)),
 		'checkWebId'    => $ctrl->checkWebId($request, $auth, $db, $tables),
 		'createDatasource' => $ctrl->createDatasource($request, $auth, $db, $tables, $installModules, $configRuntime, $resolved->config, $documentRegistry),
+		'leaveDatasource' => $ctrl->leaveDatasource($request, $auth, $db, $tables),
 		default         => Response::error('INTERNAL_ERROR', "Unknown hostingPortal action: {$route->action}", 500),
 	};
 }

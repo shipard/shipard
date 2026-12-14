@@ -1128,6 +1128,16 @@ export default {
   'portal.state.creating': 'Being prepared…',
   'portal.state.failed': 'Creation failed',
   'portal.state.failedHint': 'Contact your administrator.',
+  // Unlinking the account from a data source (#44 D14)
+  'portal.state.leaving': 'Unlinking…',
+  'portal.leave.action': 'Unlink my account',
+  'portal.leave.title': 'Unlink my account',
+  'portal.leave.message': 'You will no longer sign in to the data source “{name}” with your Shipard account. Only a new invitation from the data source administrator can bring it back.',
+  'portal.leave.confirm': 'Unlink',
+  'portal.leave.toast': 'Unlinking requested — your account will be unlinked within a few minutes.',
+  'portal.leave.failed': 'The unlink request could not be submitted. Please try again.',
+  'portal.leave.errorLastAdmin': 'You are the last administrator of the data source — hand the administration over to another user, or set a password.',
+  'portal.leave.errorRefused': 'The data source refused to unlink the account. Contact its administrator.',
 
   // OIDC OP approval (D10) — ?op_auth= session bridge screen
   'opAuth.redirecting': 'Redirecting…',

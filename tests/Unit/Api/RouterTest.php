@@ -1073,6 +1073,15 @@ class RouterTest extends TestCase
 		$this->assertRoute($result, 'hostingServer', 'confirm');
 	}
 
+	public function testHostingPortalLeaveDatasourcePost(): void
+	{
+		$result = $this->router->resolve('/api/v1/_hosting/portal/leave-datasource', 'POST');
+		$this->assertInstanceOf(Route::class, $result);
+		$this->assertRoute($result, 'hostingPortal', 'leaveDatasource');
+
+		$this->assertInstanceOf(Response::class, $this->router->resolve('/api/v1/_hosting/portal/leave-datasource', 'GET'));
+	}
+
 	public function testHostingServerDsUsersPost(): void
 	{
 		$result = $this->router->resolve('/api/v1/_hosting/server/ds-users', 'POST');

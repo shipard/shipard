@@ -124,17 +124,20 @@ class HostingServerController
             ]);
         }
 
-        return Response::success([
-            'ok' => true,
-            'stats_wanted' => $this->statsWanted($db, (int) $server['id'], $tables),
-            // Klíč v odpovědi zároveň říká agentovi, že hosting snímky
-            // identit umí (#44 D12) — starší hosting ho neposílá.
-            'users_wanted' => (new DsUserMirror($db))->usersWanted(
-                (int) $server['id'],
-                $reportedIds,
-                self::STATS_FRESH_MINUTES,
-            ),
-        ]);
+        $data = ['ok' => true, 'stats_wanted' => $this->statsWanted($db, (int) $server['id'], $tables)];
+
+        // Klíč `users_wanted` zároveň říká agentovi, že hosting snímky
+        // identit umí (#44 D12) — starší hosting (i hosting před ds-upgrade)
+        // ho neposílá a agent krok vynechá.
+        if (DsUserMirror::schemaReady($tables)) {
+            $mirror = new DsUserMirror($db);
+            $data['users_wanted'] = $mirror->usersWanted((int) $server['id'], $reportedIds, self::STATS_FRESH_MINUTES);
+            // Požadavky na odpojení z portálu (D14) — agent je provede ve
+            // zdrojích dat a výsledky pošle s ds-users.
+            $data['leave'] = $mirror->leaveRequests((int) $server['id']);
+        }
+
+        return Response::success($data);
     }
 
     /**
@@ -407,7 +410,8 @@ class HostingServerController
      * POST /_hosting/server/ds-users
      *
      * Body: {dryRun?: bool,
-     *        dataSources: [{ds_id, issuer: string|null, users: [{sub, role}]}]}
+     *        dataSources: [{ds_id, issuer: string|null, users: [{sub, role}]}],
+     *        leaveResults?: [{ds_id, sub, status: ok|notLinked|refused, reason?}]}
      *
      * Snímky identit zdrojů dat (#44 D12): kdo se do zdroje dat přihlašuje
      * Shipard účtem a s jakou rolí. Snímek vazby zdroje dat na portálu
@@ -415,9 +419,14 @@ class HostingServerController
      * a vrátí plán; stejně se zachová i ostrý snímek, dokud správce
      * zrcadlení nezapne (`mirror: false` v odpovědi, D13).
      *
+     * `leaveResults` jsou výsledky požadavků na odpojení z portálu (D14),
+     * které agent ve zdrojích dat provedl — zpracují se před snímky
+     * a nezávisle na vypínači zrcadlení (účet už odpojený je); s `dryRun`
+     * v těle se nečtou.
+     *
      * Odpověď: {ok, mirror, dryRun, accepted, added, updated, removed,
-     * plan?: [{ds_id, user, change: add|role|remove}]} — `plan` jen
-     * u `dryRun`; `user` je id uživatele hostingu.
+     * left, refused, plan?: [{ds_id, user, change: add|role|remove}]} —
+     * `plan` jen u `dryRun`; `user` je id uživatele hostingu.
      *
      * @param array<string, \Shipard\Core\Database\TableDefinition> $tables
      */
@@ -437,9 +446,20 @@ class HostingServerController
             return Response::error('VALIDATION_ERROR', 'dataSources array is required', 422);
         }
 
+        if (!DsUserMirror::schemaReady($tables)) {
+            // Hosting před ds-upgrade — reconcile krok agentovi nenabízí.
+            return Response::error('NOT_FOUND', 'Not found', 404);
+        }
+
         $mirror = new DsUserMirror($db);
         $enabled = $mirror->isEnabled();
-        $dryRun = (bool) ($body['dryRun'] ?? false) || !$enabled;
+        $requestedDryRun = (bool) ($body['dryRun'] ?? false);
+        $dryRun = $requestedDryRun || !$enabled;
+
+        $leave = ['left' => 0, 'refused' => 0];
+        if (!$requestedDryRun && is_array($body['leaveResults'] ?? null)) {
+            $leave = $mirror->applyLeaveResults((int) $server['id'], array_values($body['leaveResults']));
+        }
 
         $result = $mirror->apply((int) $server['id'], array_values($body['dataSources']), $dryRun);
 
@@ -451,6 +471,8 @@ class HostingServerController
             'added' => $result->added(),
             'updated' => $result->updated(),
             'removed' => $result->removed(),
+            'left' => $leave['left'],
+            'refused' => $leave['refused'],
         ];
         if ($result->dryRun) {
             $data['plan'] = $result->plan;

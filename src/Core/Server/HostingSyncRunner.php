@@ -39,6 +39,11 @@ use Shipard\Core\Version;
  *      maže až po úspěšném odeslání, a jen když se mezitím nezměnila.
  *      Hosting bez klíče users_wanted v odpovědi snímky neumí — krok
  *      neběží. Dry-run krok provede s `dryRun: true` a vypíše plán.
+ *      Před snímky agent provede požadavky na odpojení z portálu (D14,
+ *      `leave` v reconcile response): `user-identity-unlink --issuer
+ *      --subject --via=portal --yes --json` ve zdroji dat, výsledky jdou
+ *      jako `leaveResults` v tomtéž POST. Odpojení posune značku změny,
+ *      takže zdroj dat pošle čerstvý snímek hned.
  *
  * Idempotence: existující adresář DS = ds-create se přeskočí, ostatní
  * kroky jsou idempotentní samy (ds-upgrade, domain-add no-op na stejný
@@ -170,8 +175,10 @@ class HostingSyncRunner
         }
 
         // 4. Snímky identit (#44 D12) — vazby portálu podle identit
-        // hostingu ve zdrojích dat.
-        if (!$this->pushUsers($inventory, $reconcile, false, $forceUsers)) {
+        // hostingu ve zdrojích dat. Nejdřív odpojení, o která uživatelé
+        // požádali na portálu (D14): snímek pak už nese stav po nich.
+        $leaveResults = $this->processLeaveRequests($inventory, $reconcile);
+        if (!$this->pushUsers($inventory, $reconcile, false, $forceUsers, $leaveResults)) {
             $allOk = false;
         }
 
@@ -191,8 +198,10 @@ class HostingSyncRunner
      *
      * @param list<array{ds_id: string, name: string, modules: list<string>}> $inventory
      * @param array<string, mixed> $reconcile data odpovědi reconcile
+     * @param list<array<string, string>> $leaveResults výsledky odpojení
+     *   z {@see processLeaveRequests()} — jdou s první dávkou, i bez snímků
      */
-    private function pushUsers(array $inventory, array $reconcile, bool $dryRun, bool $all): bool
+    private function pushUsers(array $inventory, array $reconcile, bool $dryRun, bool $all, array $leaveResults = []): bool
     {
         // Starší hosting endpoint nemá (404) — pozná se podle odpovědi.
         if (!array_key_exists('users_wanted', $reconcile)) {
@@ -235,7 +244,7 @@ class HostingSyncRunner
             $markers[$dsId] = [$marker, $seenAt];
         }
 
-        if ($snapshots === []) {
+        if ($snapshots === [] && $leaveResults === []) {
             return true;
         }
         $this->logLine(sprintf('Users: sending %d identity snapshot(s)%s…', count($snapshots), $dryRun ? ' [dry-run]' : ''));
@@ -243,10 +252,15 @@ class HostingSyncRunner
         $ok = true;
         $totals = ['accepted' => 0, 'added' => 0, 'updated' => 0, 'removed' => 0];
         $planOnly = $dryRun;
-        foreach (array_chunk($snapshots, self::USERS_BATCH_SIZE) as $batch) {
+        // Výsledky odpojení musí odejít, i když není co zrcadlit.
+        $batches = $snapshots === [] ? [[]] : array_chunk($snapshots, self::USERS_BATCH_SIZE);
+        foreach ($batches as $index => $batch) {
             $body = ['dataSources' => $batch];
             if ($dryRun) {
                 $body['dryRun'] = true;
+            }
+            if ($index === 0 && $leaveResults !== []) {
+                $body['leaveResults'] = $leaveResults;
             }
             $response = $this->callHosting('POST', 'ds-users', $body);
             if ($response === null) {
@@ -271,6 +285,10 @@ class HostingSyncRunner
             }
         }
 
+        if ($leaveResults !== [] && $snapshots === []) {
+            $this->logLine('Users: leave results reported.');
+            return $ok;
+        }
         $this->logLine(sprintf(
             'Users: hosting accepted %d snapshot(s) — %d added, %d updated, %d removed%s.',
             $totals['accepted'],
@@ -287,13 +305,94 @@ class HostingSyncRunner
     }
 
     /**
-     * Snímek z posledního neprázdného řádku stdout: `{"issuer": string|null,
-     * "users": [{"sub", "role"}]}`. Cokoli jiného = žádný snímek (DS se
-     * nepošle) — tvar položek hlídá hosting.
+     * Požadavky na odpojení z portálu (#44 D14): pro každou položku `leave`
+     * z reconcile response `user-identity-unlink --issuer --subject
+     * --via=portal --yes --json` v adresáři zdroje dat. Vrací výsledky pro
+     * hosting (`ok`, `notLinked`, `refused` + důvod).
      *
-     * @return array{issuer: ?string, users: list<mixed>}|null
+     * Položka neplatného tvaru, zdroj dat, který na serveru není, a běh bez
+     * čitelného výsledku se přeskočí — požadavek na hostingu čeká dál
+     * a příští běh ho zkusí znovu (odpojení je idempotentní: podruhé
+     * `notLinked`).
+     *
+     * @param list<array{ds_id: string, name: string, modules: list<string>}> $inventory
+     * @param array<string, mixed> $reconcile data odpovědi reconcile
+     * @return list<array<string, string>>
      */
-    private function parseIdentitiesOutput(string $stdout): ?array
+    private function processLeaveRequests(array $inventory, array $reconcile): array
+    {
+        $requests = is_array($reconcile['leave'] ?? null) ? $reconcile['leave'] : [];
+        if ($requests === []) {
+            return [];
+        }
+        $local = array_fill_keys(array_column($inventory, 'ds_id'), true);
+        $this->logLine(sprintf('Leave: %d request(s) from the portal', count($requests)));
+
+        $results = [];
+        foreach ($requests as $request) {
+            $dsId = is_array($request) && is_string($request['ds_id'] ?? null) ? $request['ds_id'] : '';
+            $issuer = is_array($request) && is_string($request['issuer'] ?? null) ? $request['issuer'] : '';
+            $sub = is_array($request) && is_string($request['sub'] ?? null) ? $request['sub'] : '';
+            // Hodnoty jdou do cesty a argv — validovat dřív, než se čehokoli dotknou.
+            if (!preg_match(IdGenerator::ID_PATTERN, $dsId)
+                || $issuer === '' || !OidcProviderConfig::isAllowedIssuerUrl($issuer)
+                || preg_match('/^[1-9][0-9]{0,9}\z/', $sub) !== 1
+            ) {
+                $this->logLine('<error>  invalid leave request in reconcile response — skipped</error>');
+                continue;
+            }
+            if (!isset($local[$dsId])) {
+                $this->logLine(sprintf('<error>  %s: leave requested for a data source missing on this server — skipped</error>', $dsId));
+                continue;
+            }
+
+            $result = $this->runProcess([
+                $this->shpdDsPath, 'user-identity-unlink',
+                '--issuer=' . $issuer,
+                '--subject=' . $sub,
+                '--via=portal',
+                '--yes',
+                '--json',
+            ], $this->dataSourcesDir . '/' . $dsId);
+            $outcome = $this->parseUnlinkOutput((string) ($result['stdout'] ?? $result['output']));
+            if ($outcome === null) {
+                $this->logLine(sprintf(
+                    '<error>  %s: user-identity-unlink gave no result (exit %d) — will retry</error>',
+                    $dsId,
+                    $result['exitCode'],
+                ));
+                continue;
+            }
+            $this->logLine(sprintf('  %s user %s: %s', $dsId, $sub, $outcome['status']));
+            $results[] = ['ds_id' => $dsId, 'sub' => $sub] + $outcome;
+        }
+
+        return $results;
+    }
+
+    /**
+     * Výsledek `user-identity-unlink --json` z posledního neprázdného řádku
+     * stdout: `{"status": "ok"|"notLinked"|"refused", "reason"?: "…"}`.
+     *
+     * @return array{status: string, reason?: string}|null
+     */
+    private function parseUnlinkOutput(string $stdout): ?array
+    {
+        $decoded = $this->lastJsonLine($stdout);
+        $status = $decoded['status'] ?? null;
+        if (!in_array($status, ['ok', 'notLinked', 'refused'], true)) {
+            return null;
+        }
+        $outcome = ['status' => $status];
+        if ($status === 'refused' && is_string($decoded['reason'] ?? null)) {
+            $outcome['reason'] = $decoded['reason'];
+        }
+
+        return $outcome;
+    }
+
+    /** @return array<mixed>|null JSON objekt z posledního neprázdného řádku */
+    private function lastJsonLine(string $stdout): ?array
     {
         $lines = array_values(array_filter(
             array_map('trim', explode("\n", $stdout)),
@@ -303,7 +402,21 @@ class HostingSyncRunner
             return null;
         }
         $decoded = json_decode($lines[count($lines) - 1], true);
-        if (!is_array($decoded)
+
+        return is_array($decoded) ? $decoded : null;
+    }
+
+    /**
+     * Snímek z posledního neprázdného řádku stdout: `{"issuer": string|null,
+     * "users": [{"sub", "role"}]}`. Cokoli jiného = žádný snímek (DS se
+     * nepošle) — tvar položek hlídá hosting.
+     *
+     * @return array{issuer: ?string, users: list<mixed>}|null
+     */
+    private function parseIdentitiesOutput(string $stdout): ?array
+    {
+        $decoded = $this->lastJsonLine($stdout);
+        if ($decoded === null
             || !array_key_exists('issuer', $decoded)
             || ($decoded['issuer'] !== null && !is_string($decoded['issuer']))
             || !is_array($decoded['users'] ?? null)

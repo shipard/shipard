@@ -301,6 +301,14 @@ class Router
 			return new Route('hostingPortal', 'createDatasource');
 		}
 
+		// Odpojení účtu od zdroje dat z portálu (#44 D14).
+		if ($subpath === '/_hosting/portal/leave-datasource') {
+			if ($method !== 'POST') {
+				return Response::error('METHOD_NOT_ALLOWED', 'Method not allowed', 405);
+			}
+			return new Route('hostingPortal', 'leaveDatasource');
+		}
+
 		// OIDC Provider hostingu (D2) — gating (modul + issuer setting) dělá
 		// kontroler; discovery cesta odpovídá RP skládání
 		// rtrim(issuer,'/') + '/.well-known/openid-configuration'.

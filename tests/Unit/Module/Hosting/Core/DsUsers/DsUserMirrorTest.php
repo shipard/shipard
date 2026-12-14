@@ -341,4 +341,78 @@ class DsUserMirrorTest extends TestCase
 
         $this->assertFalse((new DsUserMirror($this->db))->usersWanted($this->serverId, [self::DS], 10));
     }
+
+    // --- Odpojení z portálu (D14) ---
+
+    public function testRequestLeaveMarksTheLinkAndClearsTheRefusal(): void
+    {
+        $linkId = $this->db->addDsUser(['user' => $this->adam, 'data_source' => $this->dsRow, 'leave_error' => 'lastAdmin']);
+
+        $this->assertTrue($this->mirror->requestLeave($this->adam, $this->dsRow));
+
+        $this->assertNotNull($this->db->dsUsers[$linkId]['leave_requested_at']);
+        $this->assertNull($this->db->dsUsers[$linkId]['leave_error']);
+    }
+
+    public function testRequestLeaveNeedsOwnLiveLinkOnActiveDataSource(): void
+    {
+        $this->db->addDsUser(['user' => $this->adam, 'data_source' => $this->dsRow]);
+        $this->assertFalse($this->mirror->requestLeave($this->eva, $this->dsRow), 'cizí vazba');
+
+        $this->db->dataSources[$this->dsRow]['lifecycle'] = 'suspended';
+        $this->assertFalse($this->mirror->requestLeave($this->adam, $this->dsRow), 'neaktivní zdroj dat');
+
+        foreach ($this->db->dsUsers as $row) {
+            $this->assertNull($row['leave_requested_at']);
+        }
+    }
+
+    public function testLeaveRequestsNeedTheIssuerOfTheHosting(): void
+    {
+        $this->db->addDsUser(['user' => $this->adam, 'data_source' => $this->dsRow, 'leave_requested_at' => '2026-12-14 09:00:00']);
+        $this->assertSame(
+            [['ds_id' => self::DS, 'issuer' => self::ISSUER, 'sub' => (string) $this->adam]],
+            $this->mirror->leaveRequests($this->serverId),
+        );
+
+        $this->db->setSetting('hosting.oidc.issuer', '');
+        $this->assertSame([], (new DsUserMirror($this->db))->leaveRequests($this->serverId));
+    }
+
+    public function testUnknownRefusalReasonIsStoredAsRefused(): void
+    {
+        $linkId = $this->db->addDsUser(['user' => $this->adam, 'data_source' => $this->dsRow, 'leave_requested_at' => '2026-12-14 09:00:00']);
+
+        $result = $this->mirror->applyLeaveResults($this->serverId, [
+            ['ds_id' => self::DS, 'sub' => (string) $this->adam, 'status' => 'refused', 'reason' => '<b>cokoli</b>'],
+        ]);
+
+        $this->assertSame(['left' => 0, 'refused' => 1], $result);
+        $this->assertSame('refused', $this->db->dsUsers[$linkId]['leave_error']);
+        $this->assertNull($this->db->dsUsers[$linkId]['leave_requested_at']);
+    }
+
+    public function testSchemaReadyNeedsBothColumns(): void
+    {
+        $table = static fn (array $columns): \Shipard\Core\Database\TableDefinition => \Shipard\Core\Database\TableDefinition::fromArray([
+            'tableId' => 1, 'name' => 't', 'columns' => [
+                ['id' => 'id', 'name' => 'ID', 'type' => 'int', 'autoIncrement' => true, 'primaryKey' => true],
+                ...array_map(
+                    static fn (string $id): array => ['id' => $id, 'name' => $id, 'type' => 'datetime', 'nullable' => true],
+                    $columns,
+                ),
+            ],
+        ]);
+
+        $this->assertTrue(DsUserMirror::schemaReady([
+            DsUserMirror::TABLE => $table(['leave_requested_at']),
+            DsUserMirror::DATA_SOURCES => $table(['users_synced_at']),
+        ]));
+        $this->assertFalse(DsUserMirror::schemaReady([
+            DsUserMirror::TABLE => $table(['role_x']),
+            DsUserMirror::DATA_SOURCES => $table(['users_synced_at']),
+        ]));
+        $this->assertFalse(DsUserMirror::schemaReady([DsUserMirror::TABLE => $table(['leave_requested_at'])]));
+        $this->assertFalse(DsUserMirror::schemaReady([]));
+    }
 }

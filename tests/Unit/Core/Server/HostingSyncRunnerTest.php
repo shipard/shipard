@@ -1070,6 +1070,125 @@ class HostingSyncRunnerTest extends TestCase
         $this->assertSame([50, 11], array_map(static fn(array $c): int => count($c['body']['dataSources']), $push));
     }
 
+    // -------------------------------------------------------------------------
+    // Odpojení z portálu (#44 D14)
+    // -------------------------------------------------------------------------
+
+    /** @return list<array{argv: list<string>, cwd: ?string}> */
+    private function unlinkProcessCalls(StubHostingSyncRunner $runner): array
+    {
+        return array_values(array_filter(
+            $runner->processCalls,
+            static fn(array $c): bool => $c['argv'][1] === 'user-identity-unlink',
+        ));
+    }
+
+    public function testLeaveRequestsAreUnlinkedAndReported(): void
+    {
+        $this->createDs('cccc-cccc-cccc-cccc', 'Druhý', ['core.system']);
+        $runner = $this->makeRunner();
+        $runner->httpResponses['reconcile'] = $this->hostingResponse(['users_wanted' => false, 'leave' => [
+            ['ds_id' => self::EXISTING_DS, 'issuer' => self::ISSUER, 'sub' => '12'],
+            ['ds_id' => 'cccc-cccc-cccc-cccc', 'issuer' => self::ISSUER, 'sub' => '7'],
+        ]]);
+        $marker = $this->markerPath(self::EXISTING_DS);
+        $runner->onProcess = function (array $argv, ?string $cwd) use ($marker): array {
+            if ($argv[1] === 'hosting-identities') {
+                return ['exitCode' => 0, 'output' => '{"issuer":"' . self::ISSUER . '","users":[]}'];
+            }
+            if (str_contains((string) $cwd, self::EXISTING_DS)) {
+                // Odpojení ve zdroji dat posune značku změny (UserIdentities).
+                @mkdir(dirname($marker), 0700, true);
+                touch($marker);
+                return ['exitCode' => 0, 'output' => "Identity unlinked\n{\"status\":\"ok\"}", 'stdout' => "{\"status\":\"ok\"}\n"];
+            }
+            return ['exitCode' => 1, 'output' => '', 'stdout' => '{"status":"refused","reason":"lastAdmin"}' . "\n"];
+        };
+
+        $this->assertTrue($runner->run());
+
+        $unlinks = $this->unlinkProcessCalls($runner);
+        $this->assertCount(2, $unlinks);
+        $this->assertSame([
+            '/fake/bin/shpd-ds', 'user-identity-unlink',
+            '--issuer=' . self::ISSUER, '--subject=12', '--via=portal', '--yes', '--json',
+        ], $unlinks[0]['argv']);
+        $this->assertSame($this->dataSourcesDir . '/' . self::EXISTING_DS, $unlinks[0]['cwd']);
+
+        $push = $this->usersHttpCalls($runner);
+        $this->assertCount(1, $push);
+        $this->assertSame([
+            ['ds_id' => self::EXISTING_DS, 'sub' => '12', 'status' => 'ok'],
+            ['ds_id' => 'cccc-cccc-cccc-cccc', 'sub' => '7', 'status' => 'refused', 'reason' => 'lastAdmin'],
+        ], $push[0]['body']['leaveResults']);
+        // Zdroj dat s odpojeným účtem poslal čerstvý snímek v tomtéž běhu.
+        $this->assertSame([self::EXISTING_DS], array_column($push[0]['body']['dataSources'], 'ds_id'));
+    }
+
+    public function testLeaveResultsGoOutEvenWithoutSnapshots(): void
+    {
+        $runner = $this->makeRunner();
+        $runner->httpResponses['reconcile'] = $this->hostingResponse(['users_wanted' => false, 'leave' => [
+            ['ds_id' => self::EXISTING_DS, 'issuer' => self::ISSUER, 'sub' => '12'],
+        ]]);
+        $runner->onProcess = static fn(): array => ['exitCode' => 0, 'output' => '{"status":"notLinked"}'];
+
+        $this->assertTrue($runner->run());
+
+        $push = $this->usersHttpCalls($runner);
+        $this->assertCount(1, $push);
+        $this->assertSame(
+            ['dataSources' => [], 'leaveResults' => [['ds_id' => self::EXISTING_DS, 'sub' => '12', 'status' => 'notLinked']]],
+            $push[0]['body'],
+        );
+    }
+
+    public function testLeaveWithoutReadableResultIsRetriedNextRun(): void
+    {
+        $runner = $this->makeRunner();
+        $runner->httpResponses['reconcile'] = $this->hostingResponse(['users_wanted' => false, 'leave' => [
+            ['ds_id' => self::EXISTING_DS, 'issuer' => self::ISSUER, 'sub' => '12'],
+        ]]);
+        $runner->onProcess = static fn(): array => ['exitCode' => 1, 'output' => 'Failed to connect to database'];
+
+        $this->assertTrue($runner->run());
+
+        $this->assertCount(1, $this->unlinkProcessCalls($runner));
+        $this->assertSame([], $this->usersHttpCalls($runner));
+    }
+
+    public function testInvalidOrForeignLeaveRequestsNeverReachAProcess(): void
+    {
+        $runner = $this->makeRunner();
+        $runner->httpResponses['reconcile'] = $this->hostingResponse(['users_wanted' => false, 'leave' => [
+            ['ds_id' => '../../etc', 'issuer' => self::ISSUER, 'sub' => '12'],
+            ['ds_id' => 'eeee-eeee-eeee-eeee', 'issuer' => self::ISSUER, 'sub' => '12'],   // na serveru není
+            ['ds_id' => self::EXISTING_DS, 'issuer' => '--yes', 'sub' => '12'],
+            ['ds_id' => self::EXISTING_DS, 'issuer' => self::ISSUER, 'sub' => '12; rm'],
+            ['ds_id' => self::EXISTING_DS, 'issuer' => self::ISSUER, 'sub' => 12],
+            'nesmysl',
+        ]]);
+
+        $this->assertTrue($runner->run());
+
+        $this->assertSame([], $runner->processCalls);
+        $this->assertSame([], $this->usersHttpCalls($runner));
+    }
+
+    public function testDryRunLeavesLeaveRequestsAlone(): void
+    {
+        $runner = $this->makeRunner();
+        $runner->httpResponses['reconcile'] = $this->hostingResponse(['users_wanted' => false, 'leave' => [
+            ['ds_id' => self::EXISTING_DS, 'issuer' => self::ISSUER, 'sub' => '12'],
+        ]]);
+        $runner->onProcess = static fn(): array => ['exitCode' => 0, 'output' => self::SNAPSHOT_JSON];
+
+        $this->assertTrue($runner->run(dryRun: true));
+
+        $this->assertSame([], $this->unlinkProcessCalls($runner));
+        $this->assertArrayNotHasKey('leaveResults', $this->usersHttpCalls($runner)[0]['body']);
+    }
+
     public function testRealProcessKeepsWholeStdoutApartFromStderr(): void
     {
         // Snímek většího zdroje dat se do konce výstupu (4 kB) nevejde

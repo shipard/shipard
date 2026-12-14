@@ -1141,6 +1141,16 @@ export default {
   'portal.state.creating': 'Připravuje se…',
   'portal.state.failed': 'Založení se nepodařilo',
   'portal.state.failedHint': 'Kontaktujte správce.',
+  // Odpojení účtu od zdroje dat (#44 D14)
+  'portal.state.leaving': 'Odpojuje se…',
+  'portal.leave.action': 'Odpojit můj účet',
+  'portal.leave.title': 'Odpojit můj účet',
+  'portal.leave.message': 'Do zdroje dat „{name}“ se přestanete přihlašovat Shipard účtem. Vrátit to jde jen novou pozvánkou od správce zdroje dat.',
+  'portal.leave.confirm': 'Odpojit',
+  'portal.leave.toast': 'Odpojení je zadáno — účet se odpojí během několika minut.',
+  'portal.leave.failed': 'Odpojení se nepodařilo zadat. Zkuste to znovu.',
+  'portal.leave.errorLastAdmin': 'Jste posledním správcem zdroje dat — předejte správu jinému uživateli, nebo si nastavte heslo.',
+  'portal.leave.errorRefused': 'Zdroj dat odpojení odmítl. Obraťte se na jeho správce.',
 
   // OIDC OP schválení (D10) — obrazovka ?op_auth= session bridge
   'opAuth.redirecting': 'Přesměrování…',
