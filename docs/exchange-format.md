@@ -347,7 +347,8 @@ Top-level struktura:
                                   //   dokladu ve zdrojovém systému; s `kind`
                                   //   klíč idempotence pokynu (viz „Idempotence
                                   //   pokynu“ níže, #166 D46)
-    "extractedAt": "2026-05-14T10:30:00Z",
+    "extractedAt": "2026-05-14T10:30:00+02:00",  // okamžik; pravidlo pro
+                                  //   `date-time` viz § 12 „Čas ve formátu“
     "confidence": 0.92,           // jen pro aiExtraction (overall_confidence)
     "message": 12345,             // int|null — FK na core_mail_incoming_messages.
                                   //   Injektuje ho SERVER při apply návrhu
@@ -2373,10 +2374,36 @@ nevzniká duplicita. Pokyn (`DocumentApplier`) vazbu nezapisuje ani nečte
 | `source_kind` | `enumString(40) nullable` | `aiExtraction` / `isdoc` / `manual` / `api` (skript nebo jiný systém přes REST) / `workOrder` (periodická fakturace) / `correctiveDoc` (opravný doklad z akce Vystavit opravný doklad, #92 D6) / `import.oldShipard` (import ze starého Shipardu) / `import.flexibee` / … (řízeno cfgItem `docs.core.sourceKinds`) |
 | `source_ref` | `varchar(60) nullable`, index `idx_source` (`source_kind`, `source_ref`) — s `source_kind` kontrakt původu záznamu (`docs/table-definitions.md` → Původ záznamu, #185 D70) | Identifikátor dokladu ve zdrojovém systému (`source.ref`, #166 D46). S `source_kind` klíč **idempotence pokynu**: opakovaný pokyn se stejnou dvojicí vrátí existující živý doklad. Index není unikátní — doklad v koši nový pokyn neblokuje; shodu rozhoduje applier přesně (collation sloupce dává jen kandidáty). |
 | `source_message` | `int nullable` ref `core_mail_incoming_messages`, index `idx_source_message` | Zdrojová zpráva došlé pošty; plní server-side injection `source.message` při apply návrhu. |
-| `source_extracted_at` | `datetime nullable` | Časový bod extrakce / importu. |
+| `source_extracted_at` | `datetime nullable` | Časový bod extrakce / importu — místní čas zdroje dat (viz „Čas ve formátu“ níže). |
 
 Reverse lookup z dokladu → původ. Pro doklady ručně pořízené přes UI je
 `source_kind = NULL` (nebo `'manual'`, podle preference; default NULL).
+
+### Čas ve formátu — pole `date-time` (#179 D6)
+
+V databázi je místní čas zóny zdroje dat bez posunu (`docs/time-zone.md`).
+Pole `date-time` výměnných formátů (`source.extractedAt` dokladu,
+`source.fetchedAt` osoby a položky, `created` importu Odeslané pošty) nesou
+**okamžik** a jejich převod dělá jediná třída `Core\Time\LocalDateTime`:
+
+| Směr | Pravidlo |
+|------|----------|
+| vstup s posunem (`2026-07-01T08:00:00Z`, `…+02:00`) | převede se do zóny zdroje dat a uloží jako místní čas (`2026-07-01 10:00:00` v `Europe/Prague`) |
+| vstup bez posunu (`2026-07-01T10:00:00`) | místní čas zdroje dat, uloží se, jak přišel |
+| výstup (`DocumentExporter`, razítko analýzy pošty a čtečky ISDOC) | ISO 8601 **s posunem zóny zdroje dat pro ten okamžik** — `2026-07-01T10:00:00+02:00`, v zimě `+01:00` |
+
+Hodnota, která není ISO 8601 nebo je to neexistující datum, se u
+`extractedAt` neuloží (tvar hlídá schéma) a u `created` Odeslané pošty je
+chyba `invalid_datetime`.
+
+Mimo formát posun **není**: REST, UI a MCP posílají hodnotu z databáze bez
+posunu a sekce datových sad mimo doklady (`mail/`, `setup/`, `registry/`)
+píšou místní čas bez posunu (`ValueNormalizer::dateTime()`) — sada je
+přenosná mezi zdroji dat a časy v ní se při seedu neposouvají. Datum
+(`date`) posun nemá nikdy.
+
+Známá mez: hodina, která při přechodu na zimní čas nastane dvakrát, se
+z hodnoty bez posunu čte jako zimní čas.
 
 ## 13. Verzování
 

@@ -6,6 +6,7 @@ namespace Shipard\Module\Core\Mail\Preprocess\Action;
 
 use Shipard\Core\Render\RenderClient;
 use Shipard\Core\Render\RenderProfile;
+use Shipard\Core\Time\LocalDateTime;
 use Shipard\Module\Core\Attachments\AttachmentService;
 use Shipard\Module\Core\Mail\Preprocess\ActionResult;
 use Shipard\Module\Core\Mail\Preprocess\Http\HttpFetcher;
@@ -335,7 +336,7 @@ final class FetchLinkedDocumentAction implements PreprocessAction
         $extra = [
             'sourceUrl' => $sourceUrl,
             'finalUrl' => (string) $fetched['finalUrl'],
-            'fetchedAt' => date('c'),
+            'fetchedAt' => LocalDateTime::nowIso(),
         ];
         if ($fetched['rendered'] ?? false) {
             $extra['rendered'] = true;

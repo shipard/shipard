@@ -220,7 +220,7 @@ odesláním mají obě hodnoty NULL.
 | `source` | ano | objekt `{kind, ref}` ve tvaru výměnného formátu dokladů (jiný typ `source_invalid`, pole `source`) |
 | `source.kind` | ano | druh zdroje, `import.<druh zdroje>` (`import.oldShipard`); neprázdný (`source_kind_missing`), nejvýš 40 znaků ASCII bez mezer (`source_kind_invalid`) |
 | `source.ref` | ano | klíč zprávy ve zdroji (ndx); neprázdný (`source_ref_missing`), nejvýš 60 znaků (`source_ref_too_long`) |
-| `created` | ano | ISO 8601 (`required` / `invalid_datetime`); bez zóny = zóna serveru, se zónou se do ní převede |
+| `created` | ano | ISO 8601 (`required` / `invalid_datetime`); bez posunu = místní čas zdroje dat, s posunem (`Z`, `+02:00`) se do zóny zdroje dat převede — `Core\Time\LocalDateTime` (#179 D6, `docs/exchange-format.md` § 12 → Čas ve formátu). Neexistující datum (`2024-02-30`) je `invalid_datetime` |
 | `email_from` | ano | platná adresa (`required` / `invalid_email`) |
 | `email_from_name` | ne | ořez na 200 |
 | `email_to` | ne | seznam adres (nebo text s čárkami); každá platná (`invalid_email`), bez duplicit, uloží se ve tvaru `AddressList`, celkem max 2000 (`too_long`); jiný typ `invalid` |

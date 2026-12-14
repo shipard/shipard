@@ -11,6 +11,7 @@ use Shipard\Core\Database\NestedTransaction;
 use Shipard\Core\Database\RecordLineage;
 use Shipard\Core\Database\TableDefinition;
 use Shipard\Core\Mail\AddressList;
+use Shipard\Core\Time\LocalDateTime;
 use Shipard\Module\Core\Attachments\AttachmentService;
 
 /**
@@ -255,8 +256,8 @@ class SentMessageImportService
     }
 
     /**
-     * ISO 8601 → datetime databáze. Bez časové zóny platí zóna serveru;
-     * se zónou se čas do zóny serveru převede.
+     * ISO 8601 → datetime databáze (#179 D6): bez posunu je to místní čas
+     * zdroje dat, s posunem se čas do zóny zdroje dat převede.
      */
     private function created(mixed $raw): string
     {
@@ -264,15 +265,11 @@ class SentMessageImportService
         if ($raw === '') {
             throw $this->error('created', 'required', 'created is required');
         }
-        if (preg_match('/^\d{4}-\d{2}-\d{2}/', $raw) !== 1) {
-            throw $this->error('created', 'invalid_datetime', 'created must be an ISO 8601 datetime');
-        }
         try {
-            $time = new \DateTimeImmutable($raw);
-        } catch (\Exception) {
+            return LocalDateTime::fromInput($raw);
+        } catch (\InvalidArgumentException) {
             throw $this->error('created', 'invalid_datetime', 'created must be an ISO 8601 datetime');
         }
-        return $time->setTimezone(new \DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s');
     }
 
     /**

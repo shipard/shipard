@@ -9,6 +9,7 @@ use Shipard\Core\Accounting\JournalDimension;
 use Shipard\Core\Accounting\JournalDimensionSet;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Database\TableDefinition;
+use Shipard\Core\Time\LocalDateTime;
 use Shipard\Module\Core\Exchange\Dataset\ExportedRecord;
 use Shipard\Module\Core\Exchange\Dataset\RecordExporter;
 use Shipard\Module\Core\Exchange\Dataset\ValueNormalizer as V;
@@ -380,7 +381,9 @@ final class DocumentExporter implements RecordExporter
                 // sady nad zdrojem dat, kde doklad s touž dvojicí žije, vrátí
                 // ten existující — opakovaný seed bez resetu doklady nezdvojí.
                 'ref'         => V::str($h['source_ref'] ?? null),
-                'extractedAt' => V::dateTime($h['source_extracted_at'] ?? null),
+                // Okamžik s posunem zóny zdroje dat (#179 D6) — ne V::dateTime(),
+                // to je místní čas bez posunu pro sekce datových sad.
+                'extractedAt' => LocalDateTime::toIso($h['source_extracted_at'] ?? null),
             ]) ?: null,
             'docType'       => $docType,
             'docNumber'     => V::str($h['partner_doc_number'] ?? null),

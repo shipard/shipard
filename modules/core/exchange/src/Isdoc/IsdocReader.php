@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Core\Exchange\Isdoc;
 
+use Shipard\Core\Time\LocalDateTime;
 use Shipard\Module\Core\Exchange\Document\VatPlaceDerivation;
 
 /**
@@ -148,7 +149,7 @@ final class IsdocReader
 
             'source' => [
                 'kind'        => 'isdoc',
-                'extractedAt' => date(DATE_ATOM),
+                'extractedAt' => LocalDateTime::nowIso(),
                 'confidence'  => 1.0,
                 // Audit + budoucí dedup podle UUID (zatím se nekontroluje).
                 'raw' => [
