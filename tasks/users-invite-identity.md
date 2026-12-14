@@ -1,6 +1,6 @@
 # Pozvánka s volbou způsobu přihlášení a připojení účtu
 
-**Stav:** částečně — kroky 1 (služba identit, evidence událostí, CLI), 2 (připojení účtu pozvánkou na serveru, e-mail pozvánky) a 3 (stránka pozvánky, nápověda) hotové 2026-12-14; zbývají kroky 4–5 a průchod se skutečným poskytovatelem v prohlížeči (#44 D8–D11; task jádra, hosting D12–D14 v samostatném tasku)
+**Stav:** částečně — kroky 1 (služba identit, evidence událostí, CLI), 2 (připojení účtu pozvánkou na serveru, e-mail pozvánky), 3 (stránka pozvánky, nápověda) a 4 (způsoby přihlášení a Odpojit účet v detailu uživatele) hotové 2026-12-14; zbývá krok 5 (`docs/auth.md`, `docs/cli.md`, `CLAUDE.md`) a průchod se skutečným poskytovatelem v prohlížeči (#44 D8–D11; task jádra, hosting D12–D14 v samostatném tasku)
 
 > Task pro Claude Code (5 commitů). Issue #44, rozhodnutí D1–D7 (komentář
 > 2026-12-10) a D8–D14 (komentář 2026-12-14). Tento task je **obecná věc
@@ -267,6 +267,23 @@ Commit: `feat(frontend): stránka pozvánky s volbou způsobu přihlášení (#4
 
 Commit: `feat(core): způsoby přihlášení a odpojení účtu v detailu uživatele (#44)`
 
+**Doplnění při implementaci (2026-12-14):**
+
+- Název poskytovatele z politiky čte `SignInProviders::label()` — jedno
+  místo pro detail i nabídku dialogu. Politika, kterou nejde přečíst
+  (poskytovatel bez tajemství), přehled neshodí: účet se pojmenuje jako
+  poskytovatel mimo politiku.
+- Nabídka dialogu: `<název poskytovatele> — <e-mail při připojení>`, bez
+  e-mailu identifikátor účtu u poskytovatele (dva účty téhož
+  poskytovatele musí jít rozeznat). První účet je předvybraný — povinný
+  výběr nemá prázdnou volbu.
+- `execute()` ověřuje, že identita patří uživateli z detailu; cizí
+  i mezitím odpojená = „Tento účet už k uživateli připojený není.“
+- Text potvrzení pozvánky ve frontendu o hesle nemluvil („Pozvánka byla
+  odeslána.“) — změnil se jen komentář u obsluhy akce.
+- Nápověda: odpojení účtu, pojistka posledního administrátora a dvě meze
+  (heslo odebrat nejde, historii připojení aplikace neukazuje).
+
 ## 5. Dokumentace a nápověda
 
 - `docs/auth.md`: pozvánka s volbou způsobu (nový tok vedle OIDC flow,
@@ -323,7 +340,7 @@ dokumentaci přidat ke kódu po krocích — nápověda nejpozději s krokem 3).
 - [x] `UserIdentities` jediný zápis identit, evidence událostí, CLI list / unlink
 - [x] link-start + callback s připojením, token spálený jen s identitou
 - [x] e-mail a stránka pozvánky s volbou způsobu, nové chybové hlášky
-- [ ] detail uživatele: způsoby přihlášení, akce Odpojit s pojistkou
+- [x] detail uživatele: způsoby přihlášení, akce Odpojit s pojistkou
 - [ ] `docs/auth.md`, `docs/cli.md`, `CLAUDE.md`, nápověda, stav tasku, `tasks-index.py`
 - [ ] cílené testy, pak `vendor/bin/phpunit`, `npm test`, `npm run check:i18n`, `npm run build`
 

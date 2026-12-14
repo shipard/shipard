@@ -210,6 +210,16 @@
             "class": "Shipard\\Module\\Core\\System\\UsersViewer"
         }
     ],
+    // Odpojit účet poskytovatele přihlášení v detailu uživatele (#44 D11).
+    "recordActions": [
+        {
+            "id": "unlinkIdentity",
+            "table": "core_system_users",
+            "class": "Shipard\\Module\\Core\\System\\Actions\\UnlinkIdentityAction",
+            "admin": true,
+            "order": 100
+        }
+    ],
     "settingsItems": [
         { "panel": "dsSetup", "section": "app", "order": 5 },
         { "page": "appSettings", "section": "app", "order": 10 },

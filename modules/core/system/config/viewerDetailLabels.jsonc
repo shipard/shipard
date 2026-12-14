@@ -69,13 +69,47 @@
         "tomorrow": { "name": "tomorrow", "name:cs": "zítra", "name:en": "tomorrow" },
 
         // UsersViewer — texty jen pro Uživatele (nejsou sdílené): štítek účtu
-        // bez hesla v řádku seznamu, skupina Účet a lokální heslo v Přehledu
-        // (jen příznak nastaveno / nenastaveno), akce detailu Poslat pozvánku.
+        // bez hesla v řádku seznamu, skupina Účet, skupina Přihlášení (heslo
+        // jen jako příznak nastaveno / nenastaveno a připojené účty
+        // poskytovatelů, #44 D4), akce detailu Poslat pozvánku.
         "noPassword": { "name": "no password", "name:cs": "bez hesla", "name:en": "no password" },
         "groupAccount": { "name": "Account", "name:cs": "Účet", "name:en": "Account" },
-        "localPassword": { "name": "Local password", "name:cs": "Lokální heslo", "name:en": "Local password" },
+        "groupSignIn": { "name": "Sign-in", "name:cs": "Přihlášení", "name:en": "Sign-in" },
+        "signInPassword": { "name": "Password", "name:cs": "Heslo", "name:en": "Password" },
         "valueSet": { "name": "set", "name:cs": "nastaveno", "name:en": "set" },
         "valueNotSet": { "name": "not set", "name:cs": "nenastaveno", "name:en": "not set" },
-        "sendInvitation": { "name": "Send invitation", "name:cs": "Poslat pozvánku", "name:en": "Send invitation" }
+        "identityLinked": { "name": "linked {date}", "name:cs": "připojeno {date}", "name:en": "linked {date}" },
+        "identityLastLogin": { "name": "last sign-in {date}", "name:cs": "poslední přihlášení {date}", "name:en": "last sign-in {date}" },
+        "identityNeverUsed": { "name": "no sign-in yet", "name:cs": "zatím bez přihlášení", "name:en": "no sign-in yet" },
+        // Účet poskytovatele, který v politice přihlášení zdroje dat už není.
+        "identityProviderUnknown": {
+            "name": "{provider} (not in sign-in settings)",
+            "name:cs": "{provider} (není v nastavení přihlášení)",
+            "name:en": "{provider} (not in sign-in settings)"
+        },
+        "sendInvitation": { "name": "Send invitation", "name:cs": "Poslat pozvánku", "name:en": "Send invitation" },
+
+        // Akce záznamu Odpojit účet (`Actions\UnlinkIdentityAction`, #44 D11).
+        "unlink.label": { "name": "Unlink account", "name:cs": "Odpojit účet", "name:en": "Unlink account" },
+        "unlink.title": { "name": "Unlink a provider account", "name:cs": "Odpojit účet poskytovatele", "name:en": "Unlink a provider account" },
+        "unlink.identity": { "name": "Account", "name:cs": "Účet", "name:en": "Account" },
+        "unlink.submit": { "name": "Unlink", "name:cs": "Odpojit", "name:en": "Unlink" },
+        "unlink.option": { "name": "{provider} — {account}", "name:cs": "{provider} — {account}", "name:en": "{provider} — {account}" },
+        "unlink.notice": {
+            "name": "The user will no longer be able to sign in with this account and will be signed out everywhere. The account can be linked again with a new invitation.",
+            "name:cs": "Uživatel se tímto účtem už nepřihlásí a bude všude odhlášen. Účet jde znovu připojit novou pozvánkou.",
+            "name:en": "The user will no longer be able to sign in with this account and will be signed out everywhere. The account can be linked again with a new invitation."
+        },
+        "unlink.done": { "name": "The account has been unlinked.", "name:cs": "Účet je odpojený.", "name:en": "The account has been unlinked." },
+        "unlink.gone": {
+            "name": "This account is no longer linked to the user.",
+            "name:cs": "Tento účet už k uživateli připojený není.",
+            "name:en": "This account is no longer linked to the user."
+        },
+        "unlink.lastAdmin": {
+            "name": "This is the only way the last active administrator can sign in. Set a password for them or make another user an administrator first.",
+            "name:cs": "Je to jediný způsob přihlášení posledního aktivního administrátora. Nejdřív mu nastav heslo, nebo udělej administrátorem dalšího uživatele.",
+            "name:en": "This is the only way the last active administrator can sign in. Set a password for them or make another user an administrator first."
+        }
     }
 }

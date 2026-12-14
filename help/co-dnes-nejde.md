@@ -680,9 +680,11 @@ o ISDOC dodavatele požádat.
   (například firemním) se jde do zdroje dat přihlásit, nastavuje správce
   serveru. Uživatele a pozvánky si administrátor spravuje sám — viz
   [Uživatelé a pozvánky](uzivatele.md).
-- **Připojený účet poskytovatele v aplikaci neuvidíš ani neodpojíš.**
-  Detail uživatele ukazuje jen to, jestli má heslo; odpojení zatím umí jen
-  správce serveru.
+- **Historii připojení a odpojení účtů v aplikaci neuvidíš.** Detail
+  uživatele ukazuje, čím se přihlašuje teď; kdy a kdo který účet připojil
+  nebo odpojil, přečte jen správce serveru.
+- **Heslo uživateli neodebereš.** Odpojit jde jen účet poskytovatele;
+  přístup ukončíš zrušením zaškrtnutí **Aktivní**.
 - **Uživatelé nemají role.** Je jen běžný uživatel a **Administrátor**.
 - **Kurzovní lístky jen od ČNB.** Denní kurzy devizového trhu a měsíční
   kurzy ostatních měn ČNB se stahují samy (denní každý pracovní den

@@ -1097,8 +1097,9 @@
       }
       return;
     }
-    // Poslat pozvánku uživateli (UsersViewer, admin) — mail s linkem na
-    // nastavení hesla. Opakované volání přepošle (starý token zaniká).
+    // Poslat pozvánku uživateli (UsersViewer, admin) — mail s odkazem na
+    // stránku pozvánky, kde si pozvaný zvolí způsob přihlášení (#44 D8).
+    // Opakované volání přepošle (starý token zaniká).
     if (actionId === 'invite') {
       const result = await inviteUser(recordId);
       if (result?.success) alert(t('viewer.detail.inviteSent'));

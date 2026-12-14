@@ -1,7 +1,7 @@
 ---
 title: Uživatelé a pozvánky
 summary: Jak administrátor přidá uživatele, pošle mu pozvánku a jak si pozvaný zvolí, čím se bude přihlašovat — heslem, nebo účtem poskytovatele.
-keywords: [uživatelé, uživatele, nový uživatel, přidat uživatele, založit uživatele, pozvánka, pozvánku, pozvat kolegu, poslat pozvánku, přihlášení, přihlašování, heslo, nastavit heslo, zapomenuté heslo, přihlášení přes Google, přihlášení účtem, poskytovatel přihlášení, připojit účet, účet není připojený, účet už patří jinému uživateli, pozvánka už neplatí, odkaz vypršel, administrátor, deaktivovat uživatele, přístup do aplikace]
+keywords: [uživatelé, uživatele, nový uživatel, přidat uživatele, založit uživatele, pozvánka, pozvánku, pozvat kolegu, poslat pozvánku, přihlášení, přihlašování, heslo, nastavit heslo, zapomenuté heslo, přihlášení přes Google, přihlášení účtem, poskytovatel přihlášení, připojit účet, odpojit účet, odpojení účtu, čím se uživatel přihlašuje, způsoby přihlášení, účet není připojený, účet už patří jinému uživateli, pozvánka už neplatí, odkaz vypršel, administrátor, deaktivovat uživatele, přístup do aplikace]
 related: [co-dnes-nejde.md, zaciname.md, o-zdroji-dat.md, slovnicek.md]
 ---
 
@@ -19,6 +19,8 @@ firemním účtem), pokud ho zdroj dat povoluje.
 - Někdo se chce přihlašovat účtem poskytovatele místo hesla, nebo naopak.
 - Při přihlášení účtem poskytovatele se objevila hláška, že účet není
   připojený nebo že už patří jinému uživateli.
+- Chceš vidět, čím se uživatel přihlašuje, nebo mu účet poskytovatele
+  odpojit.
 
 ## Postup
 
@@ -57,6 +59,27 @@ Které způsoby stránka nabídne, záleží na nastavení zdroje dat: bez
 povoleného poskytovatele je na ní jen heslo, se zakázaným přihlášením
 heslem jen tlačítka poskytovatelů.
 
+### Čím se uživatel přihlašuje a odpojení účtu (administrátor)
+
+V detailu uživatele je v **Přehledu** skupina **Přihlášení**:
+
+- **Heslo** — nastaveno, nebo nenastaveno. Samotné heslo nevidí nikdo.
+- za každý připojený účet poskytovatele řádek s jeho názvem, e-mailem
+  účtu, datem připojení a posledním přihlášením. U poskytovatele, kterého
+  zdroj dat mezitím přestal povolovat, je poznámka „není v nastavení
+  přihlášení“ — účet zůstává připojený, jen se jím teď přihlásit nejde.
+
+Účet poskytovatele odpojíš takhle:
+
+1. V detailu uživatele klikni na **Odpojit účet**. Tlačítko je jen
+   u uživatele, který nějaký účet připojený má.
+2. V dialogu vyber **Účet** a potvrď tlačítkem **Odpojit**.
+
+Uživatel se tím účtem už nepřihlásí a aplikace ho všude odhlásí — i tam,
+kde byl přihlášený heslem. Znovu se přihlásí heslem, pokud ho má, nebo
+jiným připojeným účtem. Odpojený účet jde připojit zpátky (jemu nebo
+někomu jinému) novou pozvánkou.
+
 ## Na co narazíš
 
 - **Pozvánka platí 7 dní a jde použít jednou.** Nová pozvánka tu předchozí
@@ -68,8 +91,8 @@ heslem jen tlačítka poskytovatelů.
 - **„Tento účet je už připojený k jinému uživateli tohoto zdroje dat.“**
   Jeden účet u poskytovatele může patřit jen jednomu uživateli. Pozvánka
   platí dál: pozvaný ji otevře znovu z e-mailu a zvolí heslo nebo jiný
-  účet. Když má účet opravdu patřit jemu, musí ho nejdřív někdo odpojit
-  od toho druhého uživatele — viz poslední bod.
+  účet. Když má účet opravdu patřit jemu, nejdřív ho v detailu toho
+  druhého uživatele odpoj tlačítkem **Odpojit účet**.
 - **„Tento účet není k tomuto zdroji dat připojený.“** Člověk se na
   přihlašovací obrazovce přihlásil účtem poskytovatele, který ke svému
   uživateli připojený nemá. Pošli mu pozvánku a ať v ní zvolí tento účet.
@@ -82,9 +105,14 @@ heslem jen tlačítka poskytovatelů.
   na to je pozvánka.
 - **Poskytovatele přihlášení v aplikaci nenastavíš.** Které účty zdroj dat
   povoluje, nastavuje správce serveru.
-- **Připojený účet zatím v aplikaci neuvidíš ani neodpojíš.** Detail
-  uživatele ukazuje jen to, jestli má heslo; odpojit účet poskytovatele umí
-  jen správce serveru.
+- **Odpojení odmítne u posledního administrátora.** Když by poslední
+  aktivní administrátor přišel o jediný způsob přihlášení, účet odpojit
+  nejde. Nejdřív mu nastav heslo (pozvánkou), nebo udělej administrátorem
+  dalšího uživatele.
+- **Heslo uživateli odebrat nejde.** Odpojit jde jen účet poskytovatele.
+  Komu má přístup skončit úplně, tomu zruš zaškrtnutí **Aktivní**.
+- **Historii připojení a odpojení v aplikaci neuvidíš.** Eviduje se, ale
+  přečte ji jen správce serveru.
 - **Práva jsou jen dvě:** běžný uživatel a **Administrátor**. Podrobnější
   role zatím nejsou.
 
