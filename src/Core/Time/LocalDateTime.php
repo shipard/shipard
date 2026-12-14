@@ -89,6 +89,19 @@ final class LocalDateTime
         return new \DateTimeImmutable('now', self::zone())->format(\DATE_ATOM);
     }
 
+    /**
+     * Okamžik v zóně zdroje dat — z něj se čtou hodnoty do databáze
+     * (`format('Y-m-d')`, `format('Y-m-d H:i:s')`). Bez okamžiku teď.
+     *
+     * Pro kód, který bere čas parametrem (výchozí hodnoty dokladu, čas
+     * přechodu stavu), aby ho test mohl postavit na pevný okamžik: okamžik
+     * smí přijít v jakékoli zóně, místní čas zdroje dat z něj udělá až tady.
+     */
+    public static function at(?\DateTimeInterface $instant = null): \DateTimeImmutable
+    {
+        return \DateTimeImmutable::createFromInterface($instant ?? new \DateTimeImmutable())->setTimezone(self::zone());
+    }
+
     private static function zone(): \DateTimeZone
     {
         return new \DateTimeZone(date_default_timezone_get());

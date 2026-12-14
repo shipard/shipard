@@ -7,6 +7,7 @@ namespace Shipard\Module\Docs\Core\Defaults;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Settings\SettingsStore;
+use Shipard\Core\Time\LocalDateTime;
 use Shipard\Module\Docs\Core\DefaultBankAccountResolver;
 use Shipard\Module\Docs\Core\DocKinds;
 use Shipard\Module\Docs\Core\DocTypes;
@@ -46,10 +47,23 @@ final class DocHeadDefaults
     /** @var array<string, array{id: int, code: string, name: string, currency: string}|null> */
     private array $cashDeskCache = [];
 
+    /**
+     * @param \DateTimeInterface|null $now okamžik, ke kterému se počítá
+     *        „dnes“ (datum vystavení, platnost registrace) — null = systémový
+     *        čas. Parametr, ne globální hodiny (#179): dnešek je datum
+     *        v zóně zdroje dat, ať okamžik přijde v jakékoli zóně.
+     */
     public function __construct(
         private readonly ?DataSourceConnection $db,
         private readonly ?ConfigRuntime $config,
+        private readonly ?\DateTimeInterface $now = null,
     ) {
+    }
+
+    /** Dnešek v zóně zdroje dat (`Y-m-d`). */
+    public function today(): string
+    {
+        return LocalDateTime::at($this->now)->format('Y-m-d');
     }
 
     /**
@@ -81,7 +95,7 @@ final class DocHeadDefaults
             $filled[] = 'vat_mode';
         }
         if ($issueDate && !array_key_exists('issue_date', $head)) {
-            $head['issue_date'] = date('Y-m-d');
+            $head['issue_date'] = $this->today();
             $filled[] = 'issue_date';
         }
         // vat_mode = 0 je platná hodnota, proto (int) a ne empty().
@@ -270,7 +284,7 @@ final class DocHeadDefaults
     {
         return VatRateDates::dateString($head['vat_duzp'] ?? null)
             ?? VatRateDates::dateString($head['issue_date'] ?? null)
-            ?? date('Y-m-d');
+            ?? $this->today();
     }
 
     /** Výchozí vlastní bankovní účet zdroje dat ({@see DefaultBankAccountResolver}); null bez něj. */

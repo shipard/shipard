@@ -1159,12 +1159,14 @@ abstract class DocDocument extends Document
         // Nový záznam i změna stavu: NOW. Stejný stav: zachovej původní
         // hodnotu (sloupec je `system: true`, klient ji neposílá); fallback
         // NOW pro řádek před backfillem (defenzivně).
+        // Místní čas zdroje dat (#179 D1) — čte ho mimo jiné evidence tržeb
+        // jako čas tržby.
         if ($originalData === null || $this->stateTransition !== null) {
-            $data['doc_state_changed_at'] = date('Y-m-d H:i:s');
+            $data['doc_state_changed_at'] = $this->currentTime()->format('Y-m-d H:i:s');
             return;
         }
         $data['doc_state_changed_at'] = $originalData['doc_state_changed_at']
-            ?? date('Y-m-d H:i:s');
+            ?? $this->currentTime()->format('Y-m-d H:i:s');
     }
 
     public function afterPersist(array $data): void

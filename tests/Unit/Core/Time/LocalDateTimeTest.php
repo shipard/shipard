@@ -121,6 +121,31 @@ class LocalDateTimeTest extends TestCase
         $this->assertSame('2026-03-29T03:30:00+02:00', LocalDateTime::toIso('2026-03-29 02:30:00'));
     }
 
+    /** Okamžik v jakékoli zóně → místní čas zdroje dat; tentýž okamžik. */
+    public function testAtGivesTheMomentInTheZoneOfTheDataSource(): void
+    {
+        $instant = new \DateTimeImmutable('2026-12-31T23:30:00Z');
+
+        $local = LocalDateTime::at($instant);
+        $this->assertSame('2027-01-01 00:30:00', $local->format('Y-m-d H:i:s'));
+        $this->assertSame('Europe/Prague', $local->getTimezone()->getName());
+        $this->assertEquals($instant, $local);
+
+        $this->assertSame('2026-07-02 00:15:00', LocalDateTime::at(new \DateTime('2026-07-01 18:15:00', new \DateTimeZone('America/New_York')))->format('Y-m-d H:i:s'));
+
+        date_default_timezone_set('UTC');
+        $this->assertSame('2026-12-31 23:30:00', LocalDateTime::at($instant)->format('Y-m-d H:i:s'));
+    }
+
+    public function testAtWithoutAMomentIsNow(): void
+    {
+        $before = time();
+        $now = LocalDateTime::at();
+        $this->assertGreaterThanOrEqual($before, $now->getTimestamp());
+        $this->assertLessThanOrEqual(time(), $now->getTimestamp());
+        $this->assertSame('Europe/Prague', $now->getTimezone()->getName());
+    }
+
     public function testNowIsoHasTheOffsetOfTheZone(): void
     {
         $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+0[12]:00$/', LocalDateTime::nowIso());

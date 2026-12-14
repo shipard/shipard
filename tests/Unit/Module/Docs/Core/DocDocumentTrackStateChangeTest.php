@@ -130,6 +130,30 @@ class DocDocumentTrackStateChangeTest extends TestCase
         $this->assertNull($doc->getStateTransition());
     }
 
+    /** #179 D1: čas změny stavu je místní čas zdroje dat — 31. 12. 23:30 UTC je v Praze už Nový rok. */
+    public function testTimestampIsTheLocalTimeOfTheDataSourceZone(): void
+    {
+        $doc = new TestableDocsHeadsDocument();
+        $doc->setNow(new \DateTimeImmutable('2026-12-31T23:30:00Z'));
+
+        date_default_timezone_set('Europe/Prague');
+        try {
+            $data = ['docState' => 10];
+            $doc->trackStateChangePub($data, null);
+            $this->assertSame('2027-01-01 00:30:00', $data['doc_state_changed_at']);
+
+            $data = ['docState' => 40];
+            $doc->trackStateChangePub($data, ['docState' => 10, 'doc_state_changed_at' => '2026-12-30 08:00:00']);
+            $this->assertSame('2027-01-01 00:30:00', $data['doc_state_changed_at']);
+        } finally {
+            date_default_timezone_set('UTC');
+        }
+
+        $data = ['docState' => 10];
+        $doc->trackStateChangePub($data, null);
+        $this->assertSame('2026-12-31 23:30:00', $data['doc_state_changed_at'], 'v UTC ještě starý rok');
+    }
+
     public function testInsertOutsideKonceptHasTransitionFromZero(): void
     {
         // Import: doklad vzniká rovnou ve 40 — old = 0, ať se zaúčtuje.
