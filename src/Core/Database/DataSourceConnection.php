@@ -11,6 +11,9 @@ class DataSourceConnection
 {
     private Connection $connection;
 
+    /** Adresář zdroje dat, je-li spojení postavené z jeho konfigurace. */
+    private ?string $dataSourceDir = null;
+
     /**
      * Dibi Connection varianta obalí EXISTUJÍCÍ spojení místo otevírání
      * nového — pro kód, který dostává jen dibi (Document hooky) a volá
@@ -18,6 +21,9 @@ class DataSourceConnection
      */
     public function __construct(DataSourceConfig|Connection $source)
     {
+        if ($source instanceof DataSourceConfig) {
+            $this->dataSourceDir = $source->getDataSourceDir();
+        }
         $this->connection = $source instanceof Connection ? $source : new Connection([
             'driver'   => 'mysqli',
             'host'     => 'localhost',
@@ -31,6 +37,17 @@ class DataSourceConnection
     public function getDibiConnection(): Connection
     {
         return $this->connection;
+    }
+
+    /**
+     * Adresář zdroje dat, ke kterému spojení patří — `null` u spojení
+     * obaleného kolem existujícího Dibi (to svůj zdroj dat nezná). Čte ho
+     * služba, která vedle databáze zapisuje i soubor zdroje dat
+     * ({@see \Shipard\Core\Auth\UserIdentities} — značka změny identit).
+     */
+    public function getDataSourceDir(): ?string
+    {
+        return $this->dataSourceDir;
     }
 
     public function disconnect(): void

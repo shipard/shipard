@@ -72,6 +72,7 @@ final class DsApplicationFactory
         $app->add(new \Shipard\Command\DataSource\DsSecretsHealthCommand());
         $app->add(new \Shipard\Command\DataSource\DsSecretsRotateCommand());
         $app->add(new \Shipard\Command\DataSource\HostingStatsCommand());
+        $app->add(new \Shipard\Command\DataSource\HostingIdentitiesCommand());
         $help->setModuleGroups(self::addModuleCommands($app, $activeModules, $modules ?? new DataSourceModules()));
         $app->setDefaultCommand('help');
         return $app;

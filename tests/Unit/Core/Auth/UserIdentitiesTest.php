@@ -8,6 +8,8 @@ use Shipard\Core\Auth\LastAdminLoginException;
 use Shipard\Core\Auth\LinkResult;
 use Shipard\Core\Auth\UserIdentities;
 use Shipard\Core\Auth\UserIdentityNotFoundException;
+use Shipard\Core\Logging\ErrorLogger;
+use Shipard\Core\Server\HostingIdentitiesMarker;
 use Shipard\Tests\Fixtures\Core\Auth\InMemoryAuthDb;
 
 /**
@@ -20,9 +22,17 @@ class UserIdentitiesTest extends TestCase
 
 	private InMemoryAuthDb $db;
 	private UserIdentities $identities;
+	/** @var list<string> */
+	private array $tempDirs = [];
+	private string $errorLog = '';
 
 	protected function setUp(): void
 	{
+		// Varování o značce nesmí psát do skutečného logu.
+		$log = sys_get_temp_dir() . '/shpd_identities_test_' . uniqid() . '.log';
+		$this->tempDirs[] = $log;
+		ErrorLogger::setLogPath($log);
+		$this->errorLog = (string) ini_set('error_log', $log);
 		$this->db = InMemoryAuthDb::create();
 		$this->identities = new UserIdentities($this->db);
 	}
@@ -288,5 +298,114 @@ class UserIdentitiesTest extends TestCase
 		$data = \Shipard\Core\Utils\JsoncParser::parse((string) file_get_contents($path));
 
 		return array_map('strval', array_keys($data));
+	}
+
+	// --- snapshotForIssuer ---
+
+	public function testSnapshotCarriesOnlyActiveNonSystemUsersOfTheIssuer(): void
+	{
+		$admin = $this->user(['login' => 'admin', 'is_admin' => 1]);
+		$member = $this->user(['login' => 'eva']);
+		$inactive = $this->user(['login' => 'byvaly', 'is_active' => 0]);
+		$system = $this->user(['login' => 'robot', 'is_system' => 1]);
+		$elsewhere = $this->user(['login' => 'jinde']);
+
+		$this->db->addIdentity(['user_id' => $admin, 'issuer' => self::ISSUER, 'subject' => '7']);
+		$this->db->addIdentity(['user_id' => $member, 'issuer' => self::ISSUER, 'subject' => '12']);
+		$this->db->addIdentity(['user_id' => $inactive, 'issuer' => self::ISSUER, 'subject' => '13']);
+		$this->db->addIdentity(['user_id' => $system, 'issuer' => self::ISSUER, 'subject' => '14']);
+		$this->db->addIdentity(['user_id' => $elsewhere, 'issuer' => 'https://github.com', 'subject' => '15']);
+
+		$this->assertSame(
+			[
+				['subject' => '7', 'isAdmin' => true],
+				['subject' => '12', 'isAdmin' => false],
+			],
+			$this->identities->snapshotForIssuer(self::ISSUER),
+		);
+	}
+
+	public function testSnapshotMatchesTheIssuerExactly(): void
+	{
+		$userId = $this->user();
+		$this->db->addIdentity(['user_id' => $userId, 'issuer' => strtoupper(self::ISSUER), 'subject' => '7']);
+
+		$this->assertSame([], $this->identities->snapshotForIssuer(self::ISSUER));
+	}
+
+	// --- značka změny pro hosting ---
+
+	public function testLinkAndUnlinkTouchTheHostingMarker(): void
+	{
+		$dir = $this->dataSourceDir();
+		$marker = new HostingIdentitiesMarker($dir);
+		$identities = new UserIdentities($this->db, marker: $marker);
+		$userId = $this->user();
+
+		$this->assertFalse($marker->exists());
+
+		$result = $identities->link($userId, 'shipard-id', self::ISSUER, 'sub-1', null, UserIdentities::VIA_INVITE, $userId);
+		$this->assertTrue($marker->exists(), 'připojení značku založí');
+		$this->assertSame('', (string) file_get_contents($marker->path()));
+		$this->assertSame(0600, fileperms($marker->path()) & 0777);
+		$this->assertSame(0700, fileperms(dirname($marker->path())) & 0777);
+
+		unlink($marker->path());
+		$identities->unlink($result->identityId, UserIdentities::VIA_ADMIN, null);
+		$this->assertTrue($marker->exists(), 'odpojení značku založí');
+	}
+
+	public function testLinkThatWritesNothingLeavesTheMarkerAlone(): void
+	{
+		$marker = new HostingIdentitiesMarker($this->dataSourceDir());
+		$identities = new UserIdentities($this->db, marker: $marker);
+		$userId = $this->user();
+		$this->db->addIdentity(['user_id' => $userId, 'issuer' => self::ISSUER, 'subject' => 'sub-1']);
+
+		$result = $identities->link($userId, 'shipard-id', self::ISSUER, 'sub-1', null, UserIdentities::VIA_INVITE, $userId);
+
+		$this->assertTrue($result->isAlreadyLinked());
+		$this->assertFalse($marker->exists());
+	}
+
+	public function testMarkerFailureNeverBreaksLinkOrUnlink(): void
+	{
+		// Adresář zdroje dat neexistuje — značku nejde založit.
+		$marker = new HostingIdentitiesMarker(sys_get_temp_dir() . '/shpd_missing_' . uniqid() . '/ds');
+		$identities = new UserIdentities($this->db, marker: $marker);
+		$userId = $this->user();
+
+		$result = $identities->link($userId, 'shipard-id', self::ISSUER, 'sub-1', null, UserIdentities::VIA_INVITE, $userId);
+		$this->assertTrue($result->isLinked());
+
+		$identities->unlink($result->identityId, UserIdentities::VIA_ADMIN, null);
+		$this->assertSame([], $this->db->identities);
+		$this->assertFalse($marker->exists());
+	}
+
+	public function testConnectionWithoutDataSourceDirWritesNoMarker(): void
+	{
+		// InMemoryAuthDb svůj zdroj dat nezná — služba značku přeskočí.
+		$this->assertNull($this->db->getDataSourceDir());
+		$this->assertTrue($this->link($this->user())->isLinked());
+	}
+
+	private function dataSourceDir(): string
+	{
+		$dir = sys_get_temp_dir() . '/shpd_identities_marker_' . uniqid();
+		mkdir($dir . '/config', 0755, true);
+		file_put_contents($dir . '/config/main.json', '{}');
+		$this->tempDirs[] = $dir;
+
+		return $dir;
+	}
+
+	protected function tearDown(): void
+	{
+		foreach ($this->tempDirs as $dir) {
+			exec('rm -rf ' . escapeshellarg($dir));
+		}
+		ErrorLogger::resetForTesting();
+		ini_set('error_log', $this->errorLog);
 	}
 }

@@ -14,6 +14,7 @@ use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
+use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Question\ConfirmationQuestion;
 
@@ -23,9 +24,26 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
  * v detailu uživatele: identita zmizí, událost jde do evidence cestou `cli`
  * a uživatel je všude odhlášen. Pojistka posledního správce platí i tady —
  * break-glass zůstává `auth-emergency-login`.
+ *
+ * Místo id jde účet určit dvojicí `--issuer=<…> --subject=<…>` — tak ho zná
+ * hosting, který id identity ve zdroji dat nevidí (#44 D14). `--via=portal`
+ * zapíše do evidence, že o odpojení požádal uživatel na portálu hostingu.
+ *
+ * S `--json` (vyžaduje `--yes`) je stdout jediný řádek s objektem
+ * `{"status": "ok"}`, `{"status": "notLinked"}` (účet připojený není — pro
+ * volajícího úspěch), nebo `{"status": "refused", "reason": "lastAdmin"}`;
+ * ostatní výpis jde na stderr. Strojové rozhraní pro agenta `hosting-sync`.
  */
 class UserIdentityUnlinkCommand extends Command
 {
+    public const string STATUS_OK = 'ok';
+    public const string STATUS_NOT_LINKED = 'notLinked';
+    public const string STATUS_REFUSED = 'refused';
+    public const string REASON_LAST_ADMIN = 'lastAdmin';
+
+    /** Cesty, kterými smí odpojovat příkazová řádka. */
+    private const array VIA = [UserIdentities::VIA_CLI, UserIdentities::VIA_PORTAL];
+
     public function __construct(
         private readonly ?DataSourceConfig $dsConfig = null,
         private readonly ?DataSourceConnection $dsConnection = null,
@@ -37,7 +55,11 @@ class UserIdentityUnlinkCommand extends Command
     {
         $this->setName('user-identity-unlink')
              ->setDescription('Unlink a provider account (identity) from a user — signs the user out everywhere')
-             ->addArgument('id', InputArgument::REQUIRED, 'Identity ID (see user-identity-list)')
+             ->addArgument('id', InputArgument::OPTIONAL, 'Identity ID (see user-identity-list)')
+             ->addOption('issuer', null, InputOption::VALUE_REQUIRED, 'Select the account by issuer (with --subject) instead of the identity ID')
+             ->addOption('subject', null, InputOption::VALUE_REQUIRED, 'Select the account by subject (with --issuer) instead of the identity ID')
+             ->addOption('via', null, InputOption::VALUE_REQUIRED, 'How the unlink was requested, for the event log: cli or portal', UserIdentities::VIA_CLI)
+             ->addOption('json', null, InputOption::VALUE_NONE, 'Print a single JSON object {"status", "reason"?} to stdout (requires --yes)')
              ->addOption('yes', 'y', InputOption::VALUE_NONE, 'Do not ask for confirmation');
     }
 
@@ -48,29 +70,73 @@ class UserIdentityUnlinkCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        $json = (bool) $input->getOption('json');
+        $err = $output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output;
+        $human = $json ? $err : $output;
+
         $dsDir = $this->getDataSourceDir();
 
         if ($this->dsConfig === null && !file_exists($dsDir . '/config/main.json')) {
-            $output->writeln('<error>Error: Not a Shipard data source directory</error>');
+            $human->writeln('<error>Error: Not a Shipard data source directory</error>');
             return Command::FAILURE;
         }
 
-        $rawId = (string) $input->getArgument('id');
-        if (preg_match('/^[1-9][0-9]*\z/', $rawId) !== 1) {
-            $output->writeln('<error>Error: Identity ID must be a positive number — see shpd-ds user-identity-list</error>');
+        $via = (string) $input->getOption('via');
+        if (!in_array($via, self::VIA, true)) {
+            $human->writeln('<error>Error: --via must be one of: ' . implode(', ', self::VIA) . '</error>');
             return Command::FAILURE;
         }
-        $identityId = (int) $rawId;
+        if ($json && !(bool) $input->getOption('yes')) {
+            $human->writeln('<error>Error: --json requires --yes</error>');
+            return Command::FAILURE;
+        }
+
+        $rawId = $input->getArgument('id');
+        $issuer = $input->getOption('issuer');
+        $subject = $input->getOption('subject');
+        $byAccount = $issuer !== null || $subject !== null;
+
+        if ($byAccount && $rawId !== null) {
+            $human->writeln('<error>Error: Use either the identity ID or --issuer with --subject, not both</error>');
+            return Command::FAILURE;
+        }
+        if ($byAccount && (!is_string($issuer) || $issuer === '' || !is_string($subject) || $subject === '')) {
+            $human->writeln('<error>Error: --issuer and --subject must be given together</error>');
+            return Command::FAILURE;
+        }
+        if (!$byAccount && $rawId === null) {
+            $human->writeln('<error>Error: Identity ID or --issuer with --subject is required — see shpd-ds user-identity-list</error>');
+            return Command::FAILURE;
+        }
+        if (!$byAccount && preg_match('/^[1-9][0-9]*\z/', (string) $rawId) !== 1) {
+            $human->writeln('<error>Error: Identity ID must be a positive number — see shpd-ds user-identity-list</error>');
+            return Command::FAILURE;
+        }
 
         $dsConfig = $this->dsConfig ?? new DataSourceConfig($dsDir);
         $db = $this->dsConnection ?? new DataSourceConnection($dsConfig);
         $identities = new UserIdentities($db);
 
-        $identity = $identities->find($identityId);
-        if ($identity === null) {
-            $output->writeln("<error>Error: Identity {$identityId} not found — see shpd-ds user-identity-list</error>");
-            return Command::FAILURE;
+        if ($byAccount) {
+            $identity = $identities->findByAccount($issuer, $subject);
+            // Collation sloupců dává jen kandidáty — účet musí sedět přesně.
+            if ($identity !== null
+                && ((string) $identity['issuer'] !== $issuer || (string) $identity['subject'] !== $subject)) {
+                $identity = null;
+            }
+            if ($identity === null) {
+                // Účet připojený není — cíl volajícího je splněný.
+                $human->writeln('This account is not linked to any user. No changes made.');
+                return $this->finish($output, $json, self::STATUS_NOT_LINKED);
+            }
+        } else {
+            $identity = $identities->find((int) $rawId);
+            if ($identity === null) {
+                $human->writeln("<error>Error: Identity {$rawId} not found — see shpd-ds user-identity-list</error>");
+                return Command::FAILURE;
+            }
         }
+        $identityId = (int) $identity['id'];
 
         $user = $db->fetchRow(
             'SELECT login FROM core_system_users WHERE id = %i',
@@ -78,16 +144,16 @@ class UserIdentityUnlinkCommand extends Command
         );
         $login = $user !== null ? (string) $user['login'] : '(user ' . (int) $identity['user_id'] . ')';
 
-        $output->writeln('About to unlink identity:');
-        $output->writeln('  User:           ' . $login);
-        $output->writeln('  Provider:       ' . $identity['provider']);
-        $output->writeln('  Issuer:         ' . $identity['issuer']);
-        $output->writeln('  Subject:        ' . $identity['subject']);
-        $output->writeln('  E-mail at link: ' . ($identity['email_at_link'] ?? '(none)'));
-        $output->writeln('  Linked:         ' . (UserIdentityListCommand::dateTime($identity['created'] ?? null) ?? '(unknown)'));
-        $output->writeln('  Last login:     ' . (UserIdentityListCommand::dateTime($identity['last_login'] ?? null) ?? '(never)'));
-        $output->writeln('');
-        $output->writeln('The user will be signed out everywhere and can no longer sign in with this account.');
+        $human->writeln('About to unlink identity:');
+        $human->writeln('  User:           ' . $login);
+        $human->writeln('  Provider:       ' . $identity['provider']);
+        $human->writeln('  Issuer:         ' . $identity['issuer']);
+        $human->writeln('  Subject:        ' . $identity['subject']);
+        $human->writeln('  E-mail at link: ' . ($identity['email_at_link'] ?? '(none)'));
+        $human->writeln('  Linked:         ' . (UserIdentityListCommand::dateTime($identity['created'] ?? null) ?? '(unknown)'));
+        $human->writeln('  Last login:     ' . (UserIdentityListCommand::dateTime($identity['last_login'] ?? null) ?? '(never)'));
+        $human->writeln('');
+        $human->writeln('The user will be signed out everywhere and can no longer sign in with this account.');
 
         if (!(bool) $input->getOption('yes')) {
             // Neinteraktivně bez --yes se nic nemění — dotaz vrátí výchozí „ne“.
@@ -101,21 +167,36 @@ class UserIdentityUnlinkCommand extends Command
 
         try {
             // Odpojení z příkazové řádky nemá uživatele (`actor_user_id` NULL).
-            $identities->unlink($identityId, UserIdentities::VIA_CLI, null);
+            $identities->unlink($identityId, $via, null);
         } catch (LastAdminLoginException) {
-            $output->writeln(
+            $human->writeln(
                 "<error>Error: Cannot unlink — '{$login}' is the last active admin of this data source "
                 . 'and this account is their only way to sign in. Set a password or link another account first '
                 . '(break-glass: shpd-ds auth-emergency-login).</error>',
             );
+            $this->finish($output, $json, self::STATUS_REFUSED, self::REASON_LAST_ADMIN);
             return Command::FAILURE;
         } catch (UserIdentityNotFoundException) {
             // Souběh: identitu mezitím odpojil někdo jiný — výsledek je stejný.
-            $output->writeln("Identity {$identityId} is already unlinked. No changes made.");
-            return Command::SUCCESS;
+            $human->writeln("Identity {$identityId} is already unlinked. No changes made.");
+            return $this->finish($output, $json, self::STATUS_NOT_LINKED);
         }
 
-        $output->writeln("<info>Identity {$identityId} unlinked from user '{$login}'.</info>");
+        $human->writeln("<info>Identity {$identityId} unlinked from user '{$login}'.</info>");
+        return $this->finish($output, $json, self::STATUS_OK);
+    }
+
+    /** S `--json` vypíše výsledek na stdout; vrací úspěch. */
+    private function finish(OutputInterface $output, bool $json, string $status, ?string $reason = null): int
+    {
+        if ($json) {
+            $result = ['status' => $status];
+            if ($reason !== null) {
+                $result['reason'] = $reason;
+            }
+            $output->writeln((string) json_encode($result));
+        }
+
         return Command::SUCCESS;
     }
 }

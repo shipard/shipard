@@ -202,6 +202,24 @@ class InMemoryAuthDb extends DataSourceConnection
 	{
 		$sql = (string) $args[0];
 
+		if (str_contains($sql, 'FROM core_system_user_identities') && str_contains($sql, 'u.is_system = 0')) {
+			// UserIdentities::snapshotForIssuer() — identity issueru u aktivních
+			// ne-systémových uživatelů. Issuer se porovnává bez ohledu na
+			// velikost písmen jako collation sloupce; přesnou shodu dělá služba.
+			$result = [];
+			foreach ($this->identities as $row) {
+				$user = $this->users[(int) $row['user_id']] ?? null;
+				if ($user === null || !($user['is_active'] ?? 0) || ($user['is_system'] ?? 0)) {
+					continue;
+				}
+				if (mb_strtolower((string) $row['issuer']) !== mb_strtolower((string) $args[1])) {
+					continue;
+				}
+				$result[] = ['issuer' => $row['issuer'], 'subject' => $row['subject'], 'is_admin' => $user['is_admin'] ?? 0];
+			}
+			return $result;
+		}
+
 		if (str_contains($sql, 'FROM core_system_user_identities')) {
 			// UserIdentities::listForUser() (user_id = %i) a listWithLogins()
 			// (JOIN na uživatele, volitelně u.login = %s).

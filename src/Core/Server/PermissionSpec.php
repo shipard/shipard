@@ -96,7 +96,9 @@ final class PermissionSpec
             ['path' => $dsDir . '/secrets/secrets.key',       'type' => 'file', 'owner' => 'user', 'group' => 'user', 'mode' => 0600, 'optional' => true],
             // Privátní dočasné soubory zdroje dat — krátce žijící tajemství
             // (dešifrovaný klíč předávaný knihovně, která čte jen ze souboru).
-            // Zakládá ho až první zapisovatel; nic v něm nemá přežít požadavek.
+            // Zakládá ho až první zapisovatel; tajemství v něm nemá přežít
+            // požadavek. Trvale tu žije jen prázdná značka změny identit pro
+            // agenta hostingu (`hosting-identities.changed`, #44 D12).
             ['path' => $dsDir . '/tmp',                       'type' => 'dir',  'owner' => 'user', 'group' => 'user', 'mode' => 0700, 'optional' => true, 'recurse' => true, 'contentsMaxMode' => 0600],
             ['path' => $dsDir . '/att',                       'type' => 'dir',  'owner' => 'user', 'group' => 'user', 'mode' => $dirMode, 'optional' => true, 'recurse' => true],
             // Surová vrstva importu (#185 D19): přílohy zdroje převodu a seznamy

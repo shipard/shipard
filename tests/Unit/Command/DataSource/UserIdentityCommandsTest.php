@@ -188,4 +188,125 @@ class UserIdentityCommandsTest extends TestCase
         $this->assertArrayHasKey($adminIdentity, $this->db->identities);
         $this->assertSame([], $this->db->identityEvents);
     }
+
+    // --- user-identity-unlink podle issueru a subjectu (#44 D14) ---
+
+    /** @return array<string, mixed> */
+    private function unlinkJson(array $input, int $expectedExit = Command::SUCCESS): array
+    {
+        $tester = $this->unlinkTester();
+        $exitCode = $tester->execute($input + ['--json' => true, '--yes' => true], ['capture_stderr_separately' => true]);
+
+        $this->assertSame($expectedExit, $exitCode);
+        $display = trim($tester->getDisplay());
+        $this->assertStringNotContainsString("\n", $display, 'stdout je jediný řádek');
+
+        return json_decode($display, true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    public function testUnlinkByAccountViaPortal(): void
+    {
+        $result = $this->unlinkJson(['--issuer' => 'https://github.com', '--subject' => '4242', '--via' => 'portal']);
+
+        $this->assertSame(['status' => 'ok'], $result);
+        $this->assertArrayNotHasKey($this->evaIdentity, $this->db->identities);
+
+        $event = array_values($this->db->identityEvents)[0];
+        $this->assertSame('unlinked', $event['event']);
+        $this->assertSame('portal', $event['via']);
+        $this->assertNull($event['actor_user_id']);
+    }
+
+    public function testUnlinkByAccountDefaultsToCli(): void
+    {
+        $this->unlinkJson(['--issuer' => 'https://github.com', '--subject' => '4242']);
+
+        $this->assertSame('cli', array_values($this->db->identityEvents)[0]['via']);
+    }
+
+    public function testUnlinkOfUnknownAccountIsNotLinked(): void
+    {
+        $result = $this->unlinkJson(['--issuer' => self::ISSUER, '--subject' => '999', '--via' => 'portal']);
+
+        $this->assertSame(['status' => 'notLinked'], $result);
+        $this->assertCount(2, $this->db->identities);
+        $this->assertSame([], $this->db->identityEvents);
+    }
+
+    public function testUnlinkByAccountMatchesExactly(): void
+    {
+        // Collation sloupce najde i jinou velikost písmen — účet to není.
+        $result = $this->unlinkJson(['--issuer' => 'https://GitHub.com', '--subject' => '4242']);
+
+        $this->assertSame(['status' => 'notLinked'], $result);
+        $this->assertArrayHasKey($this->evaIdentity, $this->db->identities);
+    }
+
+    public function testUnlinkByAccountRefusedForTheLastAdmin(): void
+    {
+        $result = $this->unlinkJson(
+            ['--issuer' => self::ISSUER, '--subject' => '7', '--via' => 'portal'],
+            Command::FAILURE,
+        );
+
+        $this->assertSame(['status' => 'refused', 'reason' => 'lastAdmin'], $result);
+        $this->assertCount(2, $this->db->identities);
+        $this->assertSame([], $this->db->identityEvents);
+    }
+
+    public function testUnlinkByIdAsJson(): void
+    {
+        $this->assertSame(['status' => 'ok'], $this->unlinkJson(['id' => (string) $this->evaIdentity]));
+    }
+
+    public function testUnlinkRejectsUnknownVia(): void
+    {
+        $tester = $this->unlinkTester();
+
+        $exitCode = $tester->execute(['id' => (string) $this->evaIdentity, '--via' => 'admin', '--yes' => true]);
+
+        $this->assertSame(Command::FAILURE, $exitCode);
+        $this->assertStringContainsString('--via must be one of: cli, portal', $tester->getDisplay());
+        $this->assertArrayHasKey($this->evaIdentity, $this->db->identities);
+    }
+
+    public function testUnlinkRejectsIdTogetherWithAccount(): void
+    {
+        $tester = $this->unlinkTester();
+
+        $exitCode = $tester->execute([
+            'id' => (string) $this->evaIdentity, '--issuer' => 'https://github.com', '--subject' => '4242', '--yes' => true,
+        ]);
+
+        $this->assertSame(Command::FAILURE, $exitCode);
+        $this->assertStringContainsString('not both', $tester->getDisplay());
+        $this->assertArrayHasKey($this->evaIdentity, $this->db->identities);
+    }
+
+    public function testUnlinkRejectsIssuerWithoutSubject(): void
+    {
+        $tester = $this->unlinkTester();
+
+        $this->assertSame(Command::FAILURE, $tester->execute(['--issuer' => 'https://github.com', '--yes' => true]));
+        $this->assertStringContainsString('must be given together', $tester->getDisplay());
+    }
+
+    public function testUnlinkWithoutAnySelectorFails(): void
+    {
+        $tester = $this->unlinkTester();
+
+        $this->assertSame(Command::FAILURE, $tester->execute(['--yes' => true]));
+        $this->assertStringContainsString('is required', $tester->getDisplay());
+    }
+
+    public function testJsonRequiresYes(): void
+    {
+        $tester = $this->unlinkTester();
+
+        $exitCode = $tester->execute(['id' => (string) $this->evaIdentity, '--json' => true], ['interactive' => false]);
+
+        $this->assertSame(Command::FAILURE, $exitCode);
+        $this->assertStringContainsString('--json requires --yes', $tester->getDisplay());
+        $this->assertArrayHasKey($this->evaIdentity, $this->db->identities);
+    }
 }

@@ -7,6 +7,8 @@ namespace Shipard\Core\Auth;
 use Dibi\UniqueConstraintViolationException;
 use Shipard\Api\SessionService;
 use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Core\Logging\ErrorLogger;
+use Shipard\Core\Server\HostingIdentitiesMarker;
 
 /**
  * Připojené účty poskytovatelů u uživatelů zdroje dat (#44 D10, D11) —
@@ -16,6 +18,12 @@ use Shipard\Core\Database\DataSourceConnection;
  * Každé připojení a odpojení zapíše řádek evidence: kdo, jakou cestou
  * a jaký účet. Odpojená identita se z tabulky identit maže — zůstává jen
  * v evidenci.
+ *
+ * Po připojení i odpojení založí značku změny pro agenta hostingu
+ * ({@see HostingIdentitiesMarker}, #44 D12) — vazby na portálu se tak
+ * srovnají s dalším během agenta, ne až s pravidelným snímkem. Značka je
+ * jen urychlení: její selhání je varování v logu, nikdy chyba připojení.
+ * Změna `is_active` / `is_admin` uživatele značku nezakládá.
  */
 final class UserIdentities
 {
@@ -36,9 +44,15 @@ final class UserIdentities
     public const string EVENT_LINKED = 'linked';
     public const string EVENT_UNLINKED = 'unlinked';
 
+    /**
+     * @param HostingIdentitiesMarker|null $marker šev pro testy; výchozí je
+     *   značka zdroje dat, ke kterému spojení patří (spojení bez adresáře
+     *   zdroje dat značku nezakládá)
+     */
     public function __construct(
         private readonly DataSourceConnection $db,
         private readonly SessionService $sessions = new SessionService(),
+        private readonly ?HostingIdentitiesMarker $marker = null,
     ) {}
 
     /**
@@ -90,6 +104,9 @@ final class UserIdentities
         }
 
         $this->logEvent(self::EVENT_LINKED, $userId, $via, $provider, $issuer, $subject, $email, $actorUserId, $now);
+        // Transakci drží volající — značka tak může vzniknout o okamžik dřív,
+        // než je identita potvrzená. Mine-li ji agent, srovná to pravidelný snímek.
+        $this->markChanged();
 
         return new LinkResult(LinkResult::LINKED, $identityId, $userId);
     }
@@ -135,6 +152,8 @@ final class UserIdentities
             );
             $this->sessions->invalidateAllForUser($userId, $this->db);
         });
+
+        $this->markChanged();
     }
 
     /** Zapíše k identitě čas posledního přihlášení (teď). */
@@ -198,6 +217,36 @@ final class UserIdentities
     }
 
     /**
+     * Snímek pro hosting (#44 D12): účty poskytovatele s daným issuerem
+     * u aktivních ne-systémových uživatelů, v pořadí připojení. Nese jen
+     * subject a příznak správce — login, jméno ani e-mail ven nejdou.
+     *
+     * Issuer se porovnává **přesně** (collation sloupce dává jen kandidáty).
+     *
+     * @return list<array{subject: string, isAdmin: bool}>
+     */
+    public function snapshotForIssuer(string $issuer): array
+    {
+        $rows = $this->db->fetchAll(
+            'SELECT i.issuer, i.subject, u.is_admin FROM core_system_user_identities i'
+            . ' JOIN core_system_users u ON u.id = i.user_id'
+            . ' WHERE i.issuer = %s AND u.is_active = 1 AND u.is_system = 0'
+            . ' ORDER BY i.created ASC, i.id ASC',
+            $issuer,
+        );
+
+        $snapshot = [];
+        foreach ($rows as $row) {
+            if ((string) $row['issuer'] !== $issuer) {
+                continue;
+            }
+            $snapshot[] = ['subject' => (string) $row['subject'], 'isAdmin' => (bool) $row['is_admin']];
+        }
+
+        return $snapshot;
+    }
+
+    /**
      * Pojistka D11: uživatel je aktivní správce, je posledním aktivním
      * správcem zdroje dat (stejný dotaz jako `user-set-admin`) a po odpojení
      * této identity by mu nezůstalo heslo ani jiná identita.
@@ -227,6 +276,23 @@ final class UserIdentities
         );
 
         return (int) ($others['cnt'] ?? 0) === 0;
+    }
+
+    /** Značka změny pro agenta hostingu — selhání jen do logu. */
+    private function markChanged(): void
+    {
+        $marker = $this->marker ?? HostingIdentitiesMarker::forConnection($this->db);
+        if ($marker === null) {
+            return;
+        }
+        try {
+            $marker->touch();
+        } catch (\Throwable $e) {
+            ErrorLogger::warn('user identities: značku změny pro hosting se nepodařilo zapsat', [
+                'path'  => $marker->path(),
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     private function logEvent(

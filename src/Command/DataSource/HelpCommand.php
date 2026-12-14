@@ -97,6 +97,7 @@ class HelpCommand extends Command
         $output->writeln('');
         $output->writeln('<comment>Hosting:</comment>');
         $output->writeln('  <info>hosting-stats</info>           Collect pending-work counts (alerts, mail) for the hosting stats push');
+        $output->writeln('  <info>hosting-identities</info>      Snapshot of hosting accounts linked to users (issuer, subject, role)');
         $output->writeln('');
         $output->writeln('<comment>Reports and prints:</comment>');
         $output->writeln('  <info>report-run</info>              Spustí report a vypíše ReportResult jako JSON na stdout; --param id=hodnota = parametr reportu; --format=xlsx|csv [--output=<soubor>] = export');
