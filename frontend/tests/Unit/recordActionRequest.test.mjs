@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  applyActionResult, clientErrors, dialogFields, errorText, initialValues, isInvalid, localDate, localDateTime,
+  applyActionResult, clientErrors, dialogFields, errorText, initialValues, isInvalid,
   requestBody, requestValues, responseErrors, resultLevel,
 } from '../../src/components/viewer/recordActionRequest.js';
 
@@ -30,12 +30,6 @@ class FakeFormData {
 
 const translate = (code) => `<${code}>`;
 
-test('localDate / localDateTime: místní čas s nulami, bez sekund', () => {
-  assert.equal(localDate(NOW), '2026-03-05');
-  assert.equal(localDateTime(NOW), '2026-03-05T09:07');
-  assert.equal(localDateTime(new Date(2026, 11, 31, 23, 59)), '2026-12-31T23:59');
-});
-
 test('dialogFields: pole dialogu, akce bez dialogu žádná', () => {
   assert.deepEqual(dialogFields({ dialog: { fields: FIELDS } }), FIELDS);
   assert.deepEqual(dialogFields({ dialog: null }), []);
@@ -54,6 +48,21 @@ test('initialValues: výchozí hodnoty, "now" = teď, soubor a hláška bez hodn
     notify: true,
     mode: 'test',
   });
+});
+
+// #179 D7: "now" je teď v zóně zdroje dat — server hodnotu bez posunu čte
+// jako místní čas zdroje dat. Silvestr 23:30 UTC je v Praze už Nový rok.
+test('initialValues: "now" v zóně zdroje dat, ne prohlížeče', () => {
+  const fields = [
+    { id: 'validFrom', type: 'date', default: 'now' },
+    { id: 'paidAt', type: 'datetime', default: 'now' },
+  ];
+  const now = new Date('2026-12-31T23:30:00Z');
+
+  assert.deepEqual(initialValues(fields, now, 'Europe/Prague'), { validFrom: '2027-01-01', paidAt: '2027-01-01T00:30' });
+  assert.deepEqual(initialValues(fields, now, 'America/New_York'), { validFrom: '2026-12-31', paidAt: '2026-12-31T18:30' });
+  // Bez zóny (starší server) zóna prohlížeče.
+  assert.deepEqual(initialValues(fields, NOW), { validFrom: '2026-03-05', paidAt: '2026-03-05T09:07' });
 });
 
 test('initialValues: bez výchozích hodnot prázdné; pevné datum zůstává', () => {

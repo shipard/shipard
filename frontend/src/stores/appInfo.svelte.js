@@ -42,6 +42,7 @@ let info = $state({
   theme: null,       // { mode, custom } | null — DS default vzhledu
   shell: null,       // { shell, params } | null — DS default shellu
   auth: null,        // { local, providers: [{id, label}] } | null — pro login obrazovku
+  timeZone: null,    // jméno IANA zóny zdroje dat (#179 D7) — výchozí „dnes“ a „teď“ (utils/dsClock.js)
 });
 
 async function load() {
@@ -56,6 +57,7 @@ async function load() {
         theme: response.data.theme ?? null,
         shell: response.data.shell ?? null,
         auth: response.data.auth ?? null,
+        timeZone: response.data.timeZone ?? null,
       };
       // DS defaulty → theme/shell store (efektivní hodnoty pro
       // follow-uživatele).
@@ -98,6 +100,7 @@ export const appInfoStore = {
   get theme()       { return info.theme; },
   get shell()       { return info.shell; },
   get auth()        { return info.auth; },
+  get timeZone()    { return info.timeZone; },
   get unavailable() { return unavailable; },
   get mailSafetyMode() { return mailSafetyMode; },
   load,

@@ -95,6 +95,19 @@ class AppControllerTest extends TestCase
         $this->assertSame('read_only', $data['dsState']);
     }
 
+    /** Zóna zdroje dat pro výchozí „dnes“ a „teď“ v SPA (#179 D7) — zóna, kterou požadavek dostal. */
+    public function testInfoCarriesTheTimeZoneOfTheDataSource(): void
+    {
+        $this->assertSame('UTC', $this->makeController()->info()->getPayload()['data']['timeZone'], 'testy běží v UTC');
+
+        date_default_timezone_set('Europe/Prague');
+        try {
+            $this->assertSame('Europe/Prague', $this->makeController()->info()->getPayload()['data']['timeZone']);
+        } finally {
+            \Shipard\Core\Time\DataSourceTimeZone::server();
+        }
+    }
+
     public function testInfoCronEnabledDefaultsToTrue(): void
     {
         $data = $this->makeController()->info()->getPayload()['data'];

@@ -25,6 +25,7 @@
   import Notice from '../ui/Notice.svelte';
   import { t } from '../../i18n/index.js';
   import { runRecordAction } from '../../api/recordActions.js';
+  import { appInfoStore } from '../../stores/appInfo.svelte.js';
   import {
     clientErrors, dialogFields, errorText, initialValues, isInvalid, requestBody, responseErrors,
   } from './recordActionRequest.js';
@@ -63,7 +64,7 @@
   $effect(() => {
     if (open && action) {
       reset();
-      values = initialValues(dialogFields(action));
+      values = initialValues(dialogFields(action), new Date(), appInfoStore.timeZone);
     } else {
       reset();
     }

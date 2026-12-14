@@ -13,7 +13,7 @@
 
 import { get, getBlob } from './client.js';
 import { fileNameFromContentDisposition, saveBlob } from '../utils/download.js';
-import { fitPeriodToGranularities, reportQueryEntries } from '../utils/reportParams.js';
+import { reportQueryEntries } from '../utils/reportParams.js';
 
 // Deep-link parser je čistá funkce v utils — re-export drží import v main.js.
 export { parseReportDeepLink } from '../utils/reportParams.js';
@@ -66,60 +66,9 @@ function reportQuery(params) {
   return new URLSearchParams(reportQueryEntries(params));
 }
 
-/**
- * Výchozí období = poslední celý měsíc existujícího fiskálního roku.
- * Fiskální roky v1 jsou zarovnané na kalendář (name = kalendářní rok) —
- * bez mapy fiskální↔kalendářní měsíc bereme pořadí měsíce v roce jako
- * kalendářní měsíc; u ne-kalendářního roku degraduje na poslední měsíc.
- *
- * Report bez měsíční granularity dostane nejmenší deklarované období,
- * do kterého ten měsíc patří (čtvrtletí → pololetí → rok).
- *
- * @param {Array<{name: string, months: number}>} fiscalYears (řazené dle name)
- * @param {Date} [now]
- * @param {string[]|null} [granularities] granularity deklarace reportu
- * @returns {{fiscalYear: string, monthFrom: number, monthTo: number}|null} null bez fiskálních roků
- */
-export function defaultPeriod(fiscalYears, now = new Date(), granularities = null) {
-  if (!Array.isArray(fiscalYears) || fiscalYears.length === 0) return null;
-  const currentYear = now.getFullYear();
-  const candidates = fiscalYears.filter((y) => Number(y.name) <= currentYear);
-  const year = (candidates.length > 0 ? candidates : fiscalYears).at(-1);
-  const month = Number(year.name) === currentYear
-    ? Math.min(Math.max(now.getMonth(), 1), year.months) // getMonth() 0-based → minulý měsíc
-    : year.months;
-  return fitPeriodToGranularities(
-    { fiscalYear: String(year.name), monthFrom: month, monthTo: month },
-    year.months,
-    granularities,
-  );
-}
-
-/**
- * Výchozí instance tvrzení = poslední uzavřená (dateEnd < dnes) instance
- * typu reportu první registrace, která nějakou má; bez uzavřené poslední
- * existující. Null, když žádná registrace instanci daného typu nemá.
- *
- * @param {Array<{id: number, name: string,
- *   periods: Array<{id: number, type: string, name: string, dateBegin: string, dateEnd: string}>}>} registrations
- * @param {string} reportType 'return' | 'cs' | 'rs'
- * @param {Date} [now]
- * @returns {{period: number}|null}
- */
-export function defaultVatPeriod(registrations, reportType, now = new Date()) {
-  if (!Array.isArray(registrations) || registrations.length === 0) return null;
-  const today = now.toISOString().slice(0, 10);
-  for (const registration of registrations) {
-    const periods = (registration.periods ?? [])
-      .filter((p) => p.type === reportType)
-      .sort((a, b) => a.dateBegin.localeCompare(b.dateBegin));
-    if (periods.length === 0) continue;
-    const closed = periods.filter((p) => p.dateEnd < today);
-    const period = (closed.length > 0 ? closed : periods).at(-1);
-    return { period: period.id };
-  }
-  return null;
-}
+// Výchozí období a výchozí instance tvrzení jsou čisté funkce bez klienta
+// API — žijí v utils/reportPeriodDefaults.js, aby šly testovat bez prohlížeče.
+export { defaultPeriod, defaultVatPeriod } from '../utils/reportPeriodDefaults.js';
 
 /**
  * Existuje instance daného id a typu v katalogu? (validace deep-linku)

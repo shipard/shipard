@@ -101,6 +101,11 @@ class AppController
             'cronEnabled' => $cronEnabled,
             // Kopie reálných dat na vývojovém serveru (#126 D12): true → pruh.
             'realCopy'    => $realCopy,
+            // Časová zóna zdroje dat (#179 D7) — jméno IANA. V databázi je
+            // místní čas této zóny a hodnoty jdou klientovi bez posunu; SPA
+            // podle ní počítá výchozí „dnes“ a „teď“ (utils/dsClock.js).
+            // Zónu požadavku nastavil DataSourceTimeZone po určení zdroje dat.
+            'timeZone'    => date_default_timezone_get(),
             // Pojistka odchozí pošty (#95 D7) — jen režim, SPA podle něj
             // upozorní, že pošta nejde skutečným příjemcům. Adresy
             // přesměrování ani povolené domény sem nepatří.
