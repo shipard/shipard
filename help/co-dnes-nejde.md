@@ -676,6 +676,14 @@ o ISDOC dodavatele požádat.
 - **Převod dat ze starého Shipardu neděláš sám.** Import existuje, ale
   spouštíme ho my a s tebou pak porovnáme kontrolní součty.
 - **Uživatele a přístupy zakládáme ručně.** Viz [TESTERS.md](../TESTERS.md).
+- **Poskytovatele přihlášení nenastavíš v aplikaci.** Kterým účtem
+  (například firemním) se jde do zdroje dat přihlásit, nastavuje správce
+  serveru. Uživatele a pozvánky si administrátor spravuje sám — viz
+  [Uživatelé a pozvánky](uzivatele.md).
+- **Připojený účet poskytovatele v aplikaci neuvidíš ani neodpojíš.**
+  Detail uživatele ukazuje jen to, jestli má heslo; odpojení zatím umí jen
+  správce serveru.
+- **Uživatelé nemají role.** Je jen běžný uživatel a **Administrátor**.
 - **Kurzovní lístky jen od ČNB.** Denní kurzy devizového trhu a měsíční
   kurzy ostatních měn ČNB se stahují samy (denní každý pracovní den
   odpoledne po vyhlášení, měsíční na začátku měsíce) a najdeš je

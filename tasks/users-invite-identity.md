@@ -1,6 +1,6 @@
 # Pozvánka s volbou způsobu přihlášení a připojení účtu
 
-**Stav:** částečně — kroky 1 (služba identit, evidence událostí, CLI) a 2 (připojení účtu pozvánkou na serveru, e-mail pozvánky) hotové 2026-12-14; zbývají kroky 3–5 (#44 D8–D11; task jádra, hosting D12–D14 v samostatném tasku)
+**Stav:** částečně — kroky 1 (služba identit, evidence událostí, CLI), 2 (připojení účtu pozvánkou na serveru, e-mail pozvánky) a 3 (stránka pozvánky, nápověda) hotové 2026-12-14; zbývají kroky 4–5 a průchod se skutečným poskytovatelem v prohlížeči (#44 D8–D11; task jádra, hosting D12–D14 v samostatném tasku)
 
 > Task pro Claude Code (5 commitů). Issue #44, rozhodnutí D1–D7 (komentář
 > 2026-12-10) a D8–D14 (komentář 2026-12-14). Tento task je **obecná věc
@@ -228,6 +228,22 @@ Commit: `feat(auth): připojení účtu poskytovatele pozvánkou (#44)`
 
 Commit: `feat(frontend): stránka pozvánky s volbou způsobu přihlášení (#44)`
 
+**Doplnění při implementaci (2026-12-14):**
+
+- Rozšířená `SetPasswordScreen.svelte`, ne nová obrazovka — formulář
+  hesla, neplatný odkaz i návrat na přihlášení jsou společné. Co ukázat,
+  říká čistá `tokenScreenContent(kind, auth)` v `api/authActions.js`.
+- Úvodní věta má tři znění: výběr ze dvou a víc způsobů („stačí jeden“),
+  jen heslo, jen poskytovatel. Pozvánka do zdroje dat bez jediného
+  způsobu ukáže hlášku místo prázdné stránky.
+- Nedostupný poskytovatel (502) má vlastní text `error.OIDC_PROVIDER_ERROR`.
+- Nápověda `help/uzivatele.md` vznikla tady (zadání: nejpozději
+  s krokem 3); popisuje stav po tomto kroku — přehled připojených účtů
+  a odpojení doplní krok 4.
+- **Známá mez:** odkaz z e-mailu otevřený v prohlížeči, kde je přihlášený
+  jiný uživatel, se neuplatní — aplikace ukáže rozpracovanou relaci
+  (platilo už pro nastavení hesla). Řešení je mimo tento task.
+
 ## 4. Přehled a odpojení v detailu uživatele (D4, D11)
 
 - `UsersViewer::detailTabs()`: místo řádku „Lokální heslo“ skupina
@@ -306,7 +322,7 @@ dokumentaci přidat ke kódu po krocích — nápověda nejpozději s krokem 3).
 
 - [x] `UserIdentities` jediný zápis identit, evidence událostí, CLI list / unlink
 - [x] link-start + callback s připojením, token spálený jen s identitou
-- [ ] e-mail a stránka pozvánky s volbou způsobu, nové chybové hlášky
+- [x] e-mail a stránka pozvánky s volbou způsobu, nové chybové hlášky
 - [ ] detail uživatele: způsoby přihlášení, akce Odpojit s pojistkou
 - [ ] `docs/auth.md`, `docs/cli.md`, `CLAUDE.md`, nápověda, stav tasku, `tasks-index.py`
 - [ ] cílené testy, pak `vendor/bin/phpunit`, `npm test`, `npm run check:i18n`, `npm run build`

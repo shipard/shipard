@@ -157,11 +157,11 @@ export default {
   'login.providerHint': 'or sign in with',
   'login.error.oidc_denied': 'Sign-in was denied at the identity provider.',
   'login.error.oidc_invalid_state': 'The sign-in attempt expired or was interrupted. Please try again.',
-  'login.error.oidc_no_account': 'No account is linked to this identity. Contact your administrator.',
+  'login.error.oidc_no_account': 'This account is not linked to this data source. Ask your administrator for an invitation.',
   'login.error.oidc_email_ambiguous': 'The e-mail matches multiple accounts — an administrator must link them.',
   'login.error.oidc_account_inactive': 'The linked account is inactive.',
   'login.error.oidc_login_conflict': 'An account with this login already exists. Contact your administrator.',
-  'login.error.oidc_identity_taken': 'This account is already linked to another user. The invitation is still valid — open it again and choose another way to sign in.',
+  'login.error.oidc_identity_taken': 'This account is already linked to another user of this data source. The invitation is still valid — open it again and choose another way to sign in, or ask your administrator.',
   'login.error.oidc_invite_invalid': 'The invitation is no longer valid. Ask your administrator for a new one.',
   'login.error.oidc_provider_error': 'Communication with the identity provider failed. Please try again.',
   'login.notice.password_set': 'Password set — you can sign in now.',
@@ -184,6 +184,15 @@ export default {
   'setPassword.backToLogin': 'Back to sign in',
   'setPassword.submit': 'Set password',
   'setPassword.submitting': 'Saving…',
+
+  // ── Invitation (e-mail link — choosing how to sign in) ──────────────────
+  'invite.heading': 'Invitation to {name}',
+  'invite.headingNoName': 'Invitation',
+  'invite.intro.choice': 'Choose how you will sign in. One way is enough — another can be added later with a new invitation.',
+  'invite.intro.password': 'Choose a password to sign in with.',
+  'invite.intro.provider': 'Sign in with the account you will use for this application. That links it to you.',
+  'invite.provider.starting': 'Redirecting…',
+  'invite.noMethod': 'This data source has no way to sign in set up. Contact your administrator.',
 
   // ── Viewer (tabs, search, status, reanalyze dialog) ─────────────────────
   'viewer.tab.active': 'Active',
@@ -385,6 +394,7 @@ export default {
   // ── Server error codes (mapped via i18n/errors.js translateError()) ─────
   'error.DS_READ_ONLY': 'Data source is read-only, changes cannot be saved',
   'error.DS_UNAVAILABLE': 'Data source is temporarily unavailable',
+  'error.OIDC_PROVIDER_ERROR': 'The sign-in provider is not available right now. Try again in a moment.',
   'error.VALIDATION_ERROR': 'Validation failed',
   'error.NOT_FOUND': 'Record not found',
   'error.RECORD_NOT_FOUND': 'Record not found',

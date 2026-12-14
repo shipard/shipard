@@ -138,6 +138,7 @@ Doplňkem jsou i [Budovy](#budovy) výše.
 | Agenda | Co s ní uděláš | Návod |
 |---|---|---|
 | **Upozornění** | Nesrovnalosti, které našly automatické kontroly — chyba účtování, doklad dlouho v opravě, blížící se expirace dokumentu ze Spisovny. Na Dashboardu se objevují jako karty v sekci **Upozornění** | — |
+| **Uživatelé** | Kdo se smí do zdroje dat přihlásit. Není v levém menu: najdeš je v **Nastavení aplikace → Ostatní → Uživatelé**, jen administrátor. Nového uživatele **Přidáš**, tlačítkem **Poslat pozvánku** mu pošleš e-mail a na stránce pozvánky si sám zvolí, čím se bude přihlašovat — heslem, nebo účtem poskytovatele přihlášení, který zdroj dat povoluje. Práva jsou jen běžný uživatel a **Administrátor**; **připojený účet poskytovatele zatím v aplikaci neuvidíš ani neodpojíš** | [Uživatelé a pozvánky](uzivatele.md) |
 | **Zařízení** | Počítače a tablety s nativní aplikací Shipardu, jejich tiskárny účtenek, čtečky a pokladna — obdoba pracoviště. Není v levém menu: najdeš je v **Nastavení aplikace → Zařízení**. Zařízení se registruje přímo na sobě v panelu **Toto zařízení**, administrátor mu pak přiřadí tiskárně roli **Účtenky** a ztracené zařízení **Zneplatní**. **Nativní aplikace zatím není vydaná**, do té doby zůstane seznam prázdný | [Zařízení a jejich registrace](zarizeni.md) |
 
 ---
