@@ -96,11 +96,11 @@ final class SupplierCodeLearning
         $sql = $overwrite
             ? 'INSERT INTO [economy_items_supplier_codes]
                    ([person], [item], [supplier_code], [supplier_name], [created])
-                   VALUES (%i, %i, %s, %sN, NOW())
+                   VALUES (%i, %i, %s, %sN, %s)
                    ON DUPLICATE KEY UPDATE [item] = VALUES([item]), [supplier_name] = VALUES([supplier_name])'
             : 'INSERT IGNORE INTO [economy_items_supplier_codes]
                    ([person], [item], [supplier_code], [supplier_name], [created])
-                   VALUES (%i, %i, %s, %sN, NOW())';
-        ($this->executeSql)($sql, $supplierId, $itemId, $supplierCode, $supplierName);
+                   VALUES (%i, %i, %s, %sN, %s)';
+        ($this->executeSql)($sql, $supplierId, $itemId, $supplierCode, $supplierName, date('Y-m-d H:i:s'));
     }
 }

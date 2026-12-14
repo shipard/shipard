@@ -257,7 +257,8 @@ class AuthMiddleware
 	protected function updateApiKeyLastUsed(int $id, DataSourceConnection $db): void
 	{
 		$db->execute(
-			'UPDATE core_system_api_keys SET last_used_at = NOW() WHERE id = %i',
+			'UPDATE core_system_api_keys SET last_used_at = %s WHERE id = %i',
+			date('Y-m-d H:i:s'),
 			$id,
 		);
 	}

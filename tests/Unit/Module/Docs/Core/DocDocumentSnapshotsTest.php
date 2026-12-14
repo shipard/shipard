@@ -239,11 +239,14 @@ class DocDocumentSnapshotsTest extends TestCase
 
         // Sídlo napřed, bez něj první adresa; mimo koš a platná k dnešku.
         $this->assertCount(1, $queries);
-        [$sql, $personId, $headquarters] = $queries[0];
+        // Dnešek jde parametrem z PHP, ne SQL funkcí času (#179 D4).
+        [$sql, $personId, $validFrom, $validTo, $headquarters] = $queries[0];
         $this->assertSame(50, $personId);
+        $this->assertSame(date('Y-m-d'), $validFrom);
+        $this->assertSame($validFrom, $validTo);
         $this->assertSame(1, $headquarters, 'address_type sídla');
         $this->assertStringContainsString('[docState] <> 90', $sql);
-        $this->assertStringContainsString('[valid_to] >= CURDATE()', $sql);
+        $this->assertStringContainsString('[valid_to] >= %s', $sql);
         $this->assertStringContainsString('ORDER BY ([address_type] = %i) DESC, [order_pos], [id]', $sql);
     }
 

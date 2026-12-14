@@ -64,7 +64,8 @@ final class RegistrySearchTool implements McpTool
 	{
 		$limit  = max(1, min(self::MAX_LIMIT, (int) ($arguments['limit'] ?? self::DEFAULT_LIMIT)));
 		$offset = max(0, (int) ($arguments['offset'] ?? 0));
-		$today  = (string) $ctx->db->fetchSingle('SELECT CURDATE()');
+		// Dnešek z PHP — v zóně zdroje dat, ne SQL funkcí času (#179 D4).
+		$today  = date('Y-m-d');
 
 		// Whitelistovaný WHERE builder: každý filtr přidá fragment + parametry.
 		$where  = [];

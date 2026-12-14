@@ -69,6 +69,8 @@ final class DocumentsSearchTool implements McpTool
 	{
 		$limit  = max(1, min(self::MAX_LIMIT, (int) ($arguments['limit'] ?? self::DEFAULT_LIMIT)));
 		$offset = max(0, (int) ($arguments['offset'] ?? 0));
+		// Dnešek z PHP — v zóně zdroje dat, ne SQL funkcí času (#179 D4).
+		$today  = date('Y-m-d');
 
 		// Whitelistovaný WHERE builder: každý filtr přidá fragment + parametry.
 		$where  = [];
@@ -98,7 +100,8 @@ final class DocumentsSearchTool implements McpTool
 			$params[] = (string) $arguments['accounting_date_to'];
 		}
 		if (!empty($arguments['overdue'])) {
-			$where[] = '`h`.`due_date` < CURDATE() AND `h`.`docState` NOT IN (30, 90)';
+			$where[]  = '`h`.`due_date` < %s AND `h`.`docState` NOT IN (30, 90)';
+			$params[] = $today;
 		}
 		if (!empty($arguments['query'])) {
 			[$searchSql, $searchParams] = SearchCondition::anyContains(
@@ -130,7 +133,6 @@ final class DocumentsSearchTool implements McpTool
 		}
 
 		$stateCfg = DocStateConfig::fromCfgItem($ctx->config?->cfgItem('docs.core.docStates'));
-		$today    = (string) $ctx->db->fetchSingle('SELECT CURDATE()');
 
 		$overdueCount = 0;
 		$items = array_map(function (array $r) use ($stateCfg, $today, &$overdueCount): array {

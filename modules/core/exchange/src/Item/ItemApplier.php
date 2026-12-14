@@ -640,8 +640,8 @@ class ItemApplier
         $this->executeSql(
             'INSERT IGNORE INTO [economy_items_supplier_codes]
              ([person], [item], [supplier_code], [supplier_name], [created])
-             VALUES (%i, %i, %s, %sN, NOW())',
-            $personId, $itemId, $supplierCode, $supplierName,
+             VALUES (%i, %i, %s, %sN, %s)',
+            $personId, $itemId, $supplierCode, $supplierName, date('Y-m-d H:i:s'),
         );
     }
 

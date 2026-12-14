@@ -425,7 +425,10 @@ class DsUpgradeCommand extends Command
         // Idempotent: after first run no NULL rows remain, second run is no-op.
         // Without it, StaleInRepairCheck would silently ignore those rows forever.
         if ($this->isModuleActive($resolvedModules, 'docs.core')) {
-            $dsConnection->executeSQL('UPDATE docs_core_heads SET doc_state_changed_at = NOW() WHERE doc_state_changed_at IS NULL');
+            $dsConnection->execute(
+                'UPDATE docs_core_heads SET doc_state_changed_at = %s WHERE doc_state_changed_at IS NULL',
+                date('Y-m-d H:i:s'),
+            );
 
             // #63: mód 2 (matematicky na 0,01) sloučen do 0 (na haléře) — byly
             // totožné, viz RoundingModes. Idempotentní: po prvním běhu žádný

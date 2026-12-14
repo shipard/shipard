@@ -118,20 +118,24 @@ class ContentTagRuleCaptureHandler extends AbstractDocumentEventHandler
             $this->executeSql(
                 'INSERT INTO [core_exchange_tag_rules]
                  ([company_id], [tag], [origin], [confirmed], [hit_count], [created])
-                 VALUES (%s, %s, %s, 1, 0, NOW())',
+                 VALUES (%s, %s, %s, 1, 0, %s)',
                 $companyId,
                 $tag,
                 'learned',
+                date('Y-m-d H:i:s'),
             );
             return;
         }
 
         if ((string) $existing['tag'] === $tag) {
             // Shoda — pravidlo potvrzeno dalším dokladem, jen statistiky.
+            $now = date('Y-m-d H:i:s');
             $this->executeSql(
                 'UPDATE [core_exchange_tag_rules]
-                 SET [hit_count] = [hit_count] + 1, [last_hit_at] = NOW(), [modified] = NOW()
+                 SET [hit_count] = [hit_count] + 1, [last_hit_at] = %s, [modified] = %s
                  WHERE [id] = %i',
+                $now,
+                $now,
                 (int) $existing['id'],
             );
             return;
