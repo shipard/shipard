@@ -1,0 +1,21 @@
+{
+    // =========================================================================
+    // core.system.identityEventVia — cesta, kterou se účet poskytovatele
+    // připojil nebo odpojil (#44 D10), sloupec
+    // `core_system_user_identity_events.via`. Hodnoty drží
+    // `Core\Auth\UserIdentities`.
+    //
+    //   - invite   — člověk se přihlásil účtem z odkazu pozvánky
+    //   - autoLink — přihlášení ověřeným e-mailem (provider s autoLinkEmail)
+    //   - jit      — účet založený při prvním přihlášení (jitProvision)
+    //   - cli      — příkaz na serveru (user-create, user-identity-unlink)
+    //   - admin    — správce v detailu uživatele
+    //   - portal   — portál hostingu
+    // =========================================================================
+    "invite":   { "name": "Invitation", "name:cs": "Pozvánka", "name:en": "Invitation" },
+    "autoLink": { "name": "Verified e-mail", "name:cs": "Ověřený e-mail", "name:en": "Verified e-mail" },
+    "jit":      { "name": "First sign-in", "name:cs": "První přihlášení", "name:en": "First sign-in" },
+    "cli":      { "name": "Server command", "name:cs": "Příkaz na serveru", "name:en": "Server command" },
+    "admin":    { "name": "Administrator", "name:cs": "Správce", "name:en": "Administrator" },
+    "portal":   { "name": "Hosting portal", "name:cs": "Portál hostingu", "name:en": "Hosting portal" }
+}

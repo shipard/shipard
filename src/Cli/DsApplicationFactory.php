@@ -53,6 +53,8 @@ final class DsApplicationFactory
         $app->add(new \Shipard\Command\DataSource\DsModuleCommand());
         $app->add(new \Shipard\Command\DataSource\UserCreateCommand());
         $app->add(new \Shipard\Command\DataSource\UserSetAdminCommand());
+        $app->add(new \Shipard\Command\DataSource\UserIdentityListCommand());
+        $app->add(new \Shipard\Command\DataSource\UserIdentityUnlinkCommand());
         $app->add(new \Shipard\Command\DataSource\AuthEmergencyLoginCommand());
         $app->add(new \Shipard\Command\DataSource\ApiKeyCreateCommand());
         $app->add(new \Shipard\Command\DataSource\ApiKeyListCommand());

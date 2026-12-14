@@ -1,6 +1,6 @@
 # Pozvánka s volbou způsobu přihlášení a připojení účtu
 
-**Stav:** naplánováno — #44 D8–D11 (task jádra; hosting D12–D14 v samostatném tasku)
+**Stav:** částečně — krok 1 (služba identit, evidence událostí, CLI) hotový 2026-12-14; zbývají kroky 2–5 (#44 D8–D11; task jádra, hosting D12–D14 v samostatném tasku)
 
 > Task pro Claude Code (5 commitů). Issue #44, rozhodnutí D1–D7 (komentář
 > 2026-12-10) a D8–D14 (komentář 2026-12-14). Tento task je **obecná věc
@@ -124,6 +124,20 @@ nezapisuje do `core_system_user_identities` (INSERT / UPDATE / DELETE,
   (break-glass zůstává `auth-emergency-login`).
 
 Commit: `feat(auth): služba identit uživatelů a evidence připojení (#44)`
+
+**Odchylky při implementaci (2026-12-14):**
+
+- Do tabulky identit zapisoval i `IdentityMapper` při každém přihlášení
+  (`last_login`) — služba má proto i `touchLogin()`. `link()` poslední
+  přihlášení nezapisuje; kdo účet připojil přihlášením, volá `touchLogin()`.
+- Tabulka identit byla otevřená generickému CRUD (položka Nastavení bez
+  `systemManaged`). Identity i evidence mají `systemManaged` a všechny
+  sloupce `system`; hlídá to `UserIdentitiesWriteTest` spolu se zdroji.
+- `DataSourceConnection::transactional()` — transakce služby nad spojením
+  (uvnitř `NestedTransaction`), aby ji náhrada spojení v testech uměla
+  provést sama; krok 2 ji použije pro spálení tokenu se zápisem identity.
+- Souběh v `IdentityMapper` (účet mezitím připojený jinému uživateli)
+  končí `oidc_invalid_state` místo chyby databáze.
 
 ## 2. Připojení účtu pozvánkou — server (D8, D9)
 
@@ -273,7 +287,7 @@ dokumentaci přidat ke kódu po krocích — nápověda nejpozději s krokem 3).
 
 ## Hotovo když
 
-- [ ] `UserIdentities` jediný zápis identit, evidence událostí, CLI list / unlink
+- [x] `UserIdentities` jediný zápis identit, evidence událostí, CLI list / unlink
 - [ ] link-start + callback s připojením, token spálený jen s identitou
 - [ ] e-mail a stránka pozvánky s volbou způsobu, nové chybové hlášky
 - [ ] detail uživatele: způsoby přihlášení, akce Odpojit s pojistkou

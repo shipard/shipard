@@ -4,6 +4,15 @@
     "name:cs": "Identity uživatelů",
     "name:en": "User identities",
 
+    // Připojené účty poskytovatelů (OIDC identity). Jediný zápis je
+    // `Core\Auth\UserIdentities` (#44 D10; hlídá `UserIdentitiesWriteTest`)
+    // — každé připojení a odpojení jde do evidence
+    // `core_system_user_identity_events`. Proto `systemManaged` (generické
+    // CRUD řádek nezaloží ani nesmaže) a všechny sloupce `system` (generické
+    // CRUD ani formulář je nepřepíšou).
+
+    "systemManaged": true,
+
     "columns": [
         {
             "id": "id",
@@ -18,7 +27,8 @@
             "name:cs": "Uživatel",
             "name:en": "User",
             "type": "int",
-            "nullable": false
+            "nullable": false,
+            "system": true
         },
         {
             "id": "provider",
@@ -27,21 +37,24 @@
             "name:en": "Provider",
             "type": "varchar",
             "length": 50,
-            "nullable": false
+            "nullable": false,
+            "system": true
         },
         {
             "id": "issuer",
             "name": "Issuer",
             "type": "varchar",
             "length": 255,
-            "nullable": false
+            "nullable": false,
+            "system": true
         },
         {
             "id": "subject",
             "name": "Subject",
             "type": "varchar",
             "length": 255,
-            "nullable": false
+            "nullable": false,
+            "system": true
         },
         {
             "id": "email_at_link",
@@ -50,7 +63,8 @@
             "name:en": "E-mail at link time",
             "type": "varchar",
             "length": 200,
-            "nullable": true
+            "nullable": true,
+            "system": true
         },
         {
             "id": "created",
@@ -58,7 +72,8 @@
             "name:cs": "Vytvořeno",
             "name:en": "Created",
             "type": "datetime",
-            "nullable": false
+            "nullable": false,
+            "system": true
         },
         {
             "id": "last_login",
@@ -66,7 +81,8 @@
             "name:cs": "Poslední přihlášení",
             "name:en": "Last login",
             "type": "datetime",
-            "nullable": true
+            "nullable": true,
+            "system": true
         }
     ],
 

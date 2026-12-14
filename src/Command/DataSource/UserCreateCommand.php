@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Shipard\Command\DataSource;
 
+use Shipard\Core\Auth\UserIdentities;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Symfony\Component\Console\Command\Command;
@@ -162,9 +163,10 @@ class UserCreateCommand extends Command
     }
 
     /**
-     * Předpropojení identity (U2): zajistí řádek core_system_user_identities
-     * (issuer, subject) → user. Existující vazba na téhož uživatele = no-op
-     * (idempotence agenta), na jiného uživatele = chyba.
+     * Předpropojení identity (U2): zajistí vazbu (issuer, subject) → user
+     * přes {@see UserIdentities} (cesta `cli` v evidenci). Existující vazba
+     * na téhož uživatele = no-op (idempotence agenta), na jiného uživatele
+     * = chyba.
      */
     private function ensureIdentity(
         DataSourceConnection $dsConnection,
@@ -177,33 +179,27 @@ class UserCreateCommand extends Command
     ): bool {
         $issuer = rtrim($issuer, '/');
 
-        $existing = $dsConnection->fetchRow(
-            'SELECT id, user_id FROM core_system_user_identities WHERE issuer = %s AND subject = %s',
+        $result = (new UserIdentities($dsConnection))->link(
+            $userId,
+            $provider,
             $issuer,
             $subject,
+            $email,
+            UserIdentities::VIA_CLI,
+            null,
         );
 
-        if ($existing !== null) {
-            if ((int) $existing['user_id'] !== $userId) {
-                $output->writeln(
-                    "<error>Error: identity ({$issuer}, {$subject}) is already linked to user ID "
-                    . "{$existing['user_id']} — refusing to relink.</error>",
-                );
-                return false;
-            }
+        if ($result->isTakenByOther()) {
+            $output->writeln(
+                "<error>Error: identity ({$issuer}, {$subject}) is already linked to user ID "
+                . "{$result->userId} — refusing to relink.</error>",
+            );
+            return false;
+        }
+        if ($result->isAlreadyLinked()) {
             $output->writeln('Identity already linked — nothing to do.');
             return true;
         }
-
-        $dsConnection->insertRow('core_system_user_identities', [
-            'user_id'       => $userId,
-            'provider'      => $provider,
-            'issuer'        => $issuer,
-            'subject'       => $subject,
-            'email_at_link' => $email,
-            'created'       => date('Y-m-d H:i:s'),
-            'last_login'    => null,
-        ]);
 
         $output->writeln('Identity linked:');
         $output->writeln("  Issuer:  {$issuer}");

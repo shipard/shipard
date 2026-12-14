@@ -159,6 +159,21 @@ class DataSourceConnection
         $this->connection->rollback();
     }
 
+    /**
+     * Provede práci v transakci, která smí běžet i uvnitř cizí transakce
+     * ({@see NestedTransaction}): výjimka vrátí jen tuto práci a letí dál.
+     * Služby nad `DataSourceConnection` ji volají místo přímého přístupu
+     * k Dibi spojení — náhrada spojení v testech ji umí provést sama.
+     *
+     * @template T
+     * @param callable(): T $work
+     * @return T
+     */
+    public function transactional(callable $work): mixed
+    {
+        return NestedTransaction::run($this->connection, $work);
+    }
+
     /** Fetch one row as associative array, or null if not found. */
     public function fetchRow(mixed ...$args): ?array
     {

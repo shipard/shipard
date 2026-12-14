@@ -7,9 +7,12 @@ use Shipard\Core\Database\DataSourceConnection;
 
 /**
  * In-memory náhrada DataSourceConnection pro auth/OIDC testy. Interpretuje
- * jen SQL, které IdentityMapper / OidcController / SessionService skutečně
- * posílají (match podle podřetězců). Instancuje se přes
- * ReflectionClass::newInstanceWithoutConstructor().
+ * jen SQL, které IdentityMapper / UserIdentities / OidcController /
+ * SessionService skutečně posílají (match podle podřetězců). Instancuje se
+ * přes ReflectionClass::newInstanceWithoutConstructor().
+ *
+ * `transactional()` provede práci nad snímkem dat — výjimka vrátí stav
+ * před voláním, jako rollback skutečné transakce.
  */
 class InMemoryAuthDb extends DataSourceConnection
 {
@@ -17,6 +20,8 @@ class InMemoryAuthDb extends DataSourceConnection
 	public array $users = [];
 	/** @var array<int, array> */
 	public array $identities = [];
+	/** @var array<int, array> evidence připojení a odpojení identit */
+	public array $identityEvents = [];
 	/** @var array<int, array> */
 	public array $transactions = [];
 	/** @var array<int, array> */
@@ -42,7 +47,27 @@ class InMemoryAuthDb extends DataSourceConnection
 
 	public function addIdentity(array $row): int
 	{
-		return $this->insert($this->identities, $row);
+		// Nullable sloupce vrací reálná DB vždy — doplnit jako NULL.
+		return $this->insert($this->identities, $row + [
+			'provider' => 'test', 'email_at_link' => null, 'created' => '2026-01-01 00:00:00', 'last_login' => null,
+		]);
+	}
+
+	public function transactional(callable $work): mixed
+	{
+		$snapshot = [
+			$this->users, $this->identities, $this->identityEvents,
+			$this->transactions, $this->sessions, $this->authTokens,
+		];
+		try {
+			return $work();
+		} catch (\Throwable $e) {
+			[
+				$this->users, $this->identities, $this->identityEvents,
+				$this->transactions, $this->sessions, $this->authTokens,
+			] = $snapshot;
+			throw $e;
+		}
 	}
 
 	public function addTransaction(array $row): int
@@ -60,6 +85,7 @@ class InMemoryAuthDb extends DataSourceConnection
 		return match ($table) {
 			'core_system_users'             => $this->insert($this->users, $data),
 			'core_system_user_identities'   => $this->insert($this->identities, $data),
+			'core_system_user_identity_events' => $this->insert($this->identityEvents, $data),
 			// Nullable sloupce vrací reálná DB vždy — doplnit jako NULL.
 			'core_system_auth_transactions' => $this->insert(
 				$this->transactions,
@@ -76,6 +102,19 @@ class InMemoryAuthDb extends DataSourceConnection
 		$sql = (string) $args[0];
 
 		if (str_contains($sql, 'core_system_user_identities')) {
+			if (str_contains($sql, 'COUNT(*)')) {
+				// UserIdentities — ostatní identity uživatele: user_id = %i AND id != %i
+				$count = 0;
+				foreach ($this->identities as $row) {
+					if ((int) $row['user_id'] === (int) $args[1] && (int) $row['id'] !== (int) $args[2]) {
+						$count++;
+					}
+				}
+				return ['cnt' => $count];
+			}
+			if (str_contains($sql, 'WHERE id =')) {
+				return $this->identities[(int) $args[1]] ?? null;
+			}
 			// WHERE issuer = %s AND subject = %s
 			foreach ($this->identities as $row) {
 				if ($row['issuer'] === $args[1] && $row['subject'] === $args[2]) {
@@ -85,8 +124,23 @@ class InMemoryAuthDb extends DataSourceConnection
 			return null;
 		}
 		if (str_contains($sql, 'core_system_users')) {
+			if (str_contains($sql, 'COUNT(*)')) {
+				// Aktivní správci: is_admin = 1 AND is_active = 1
+				$count = 0;
+				foreach ($this->users as $row) {
+					if (!empty($row['is_admin']) && !empty($row['is_active'])) {
+						$count++;
+					}
+				}
+				return ['cnt' => $count];
+			}
 			if (str_contains($sql, 'WHERE id =')) {
-				return $this->users[(int) $args[1]] ?? null;
+				$row = $this->users[(int) $args[1]] ?? null;
+				if ($row !== null && str_contains($sql, 'has_password')) {
+					$row += ['is_admin' => 0, 'is_active' => 0];
+					$row['has_password'] = ($row['password_hash'] ?? null) !== null ? 1 : 0;
+				}
+				return $row;
 			}
 			if (str_contains($sql, 'WHERE login =')) {
 				foreach ($this->users as $row) {
@@ -143,6 +197,26 @@ class InMemoryAuthDb extends DataSourceConnection
 	{
 		$sql = (string) $args[0];
 
+		if (str_contains($sql, 'FROM core_system_user_identities')) {
+			// UserIdentities::listForUser() (user_id = %i) a listWithLogins()
+			// (JOIN na uživatele, volitelně u.login = %s).
+			$withLogins = str_contains($sql, 'JOIN core_system_users');
+			$result = [];
+			foreach ($this->identities as $row) {
+				$login = $this->users[(int) $row['user_id']]['login'] ?? null;
+				if ($withLogins) {
+					if (str_contains($sql, 'u.login =') && $login !== $args[1]) {
+						continue;
+					}
+					$row['login'] = $login;
+				} elseif ((int) $row['user_id'] !== (int) $args[1]) {
+					continue;
+				}
+				$result[] = $row;
+			}
+			return $result;
+		}
+
 		if (str_contains($sql, 'core_system_users') && str_contains($sql, 'email =')) {
 			$result = [];
 			foreach ($this->users as $row) {
@@ -186,6 +260,11 @@ class InMemoryAuthDb extends DataSourceConnection
 
 		if (str_contains($sql, 'UPDATE core_system_user_identities SET last_login')) {
 			$this->identities[(int) $args[2]]['last_login'] = $args[1];
+			return;
+		}
+		if (str_contains($sql, 'DELETE FROM core_system_user_identities WHERE id =')) {
+			$this->affectedRows = isset($this->identities[(int) $args[1]]) ? 1 : 0;
+			unset($this->identities[(int) $args[1]]);
 			return;
 		}
 		if (str_contains($sql, 'UPDATE core_system_auth_transactions SET handoff_code')) {

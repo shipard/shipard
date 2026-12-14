@@ -1,0 +1,135 @@
+{
+    "tableId": 498,
+    "name": "User identity events",
+    "name:cs": "Události identit uživatelů",
+    "name:en": "User identity events",
+
+    // Evidence připojení a odpojení účtů poskytovatelů (#44 D10) — kdo, kdy,
+    // jakou cestou a jaký účet. Append-only: řádek se nemění ani nemaže,
+    // odpojená identita z `core_system_user_identities` mizí a zůstává jen
+    // tady.
+    //
+    // Bez Document třídy — jediný zápis je `Core\Auth\UserIdentities`
+    // (hlídá `UserIdentitiesWriteTest`). Osobní údaj je jen e-mail účtu,
+    // stejně jako `email_at_link` u identity.
+    //
+    // V `keepOnReset` vedle identit: historie přístupů přežívá `ds-reset`
+    // stejně jako uživatelé.
+
+    "hideFromNavigation": true,
+    "adminOnly": true,
+    "systemManaged": true,
+
+    "columns": [
+        {
+            "id": "id",
+            "name": "ID",
+            "type": "int",
+            "autoIncrement": true,
+            "primaryKey": true
+        },
+        {
+            "id": "user_id",
+            "name": "User",
+            "name:cs": "Uživatel",
+            "name:en": "User",
+            "type": "int",
+            "nullable": false,
+            "system": true
+        },
+        {
+            // linked | unlinked
+            "id": "event",
+            "name": "Event",
+            "name:cs": "Událost",
+            "name:en": "Event",
+            "type": "enumString",
+            "length": 10,
+            "cfgItem": "core.system.identityEvents",
+            "nullable": false,
+            "system": true
+        },
+        {
+            // Cesta, kterou k události došlo: invite | autoLink | jit | cli |
+            // admin | portal.
+            "id": "via",
+            "name": "Via",
+            "name:cs": "Cesta",
+            "name:en": "Via",
+            "type": "enumString",
+            "length": 12,
+            "cfgItem": "core.system.identityEventVia",
+            "nullable": false,
+            "system": true
+        },
+        {
+            // Id provideru z politiky přihlášení v době události.
+            "id": "provider",
+            "name": "Provider",
+            "name:cs": "Poskytovatel",
+            "name:en": "Provider",
+            "type": "varchar",
+            "length": 50,
+            "nullable": false,
+            "system": true
+        },
+        {
+            "id": "issuer",
+            "name": "Issuer",
+            "type": "varchar",
+            "length": 255,
+            "nullable": false,
+            "system": true
+        },
+        {
+            "id": "subject",
+            "name": "Subject",
+            "type": "varchar",
+            "length": 255,
+            "nullable": false,
+            "system": true
+        },
+        {
+            // E-mail účtu při připojení; u odpojení `email_at_link` identity.
+            "id": "email",
+            "name": "Account e-mail",
+            "name:cs": "E-mail účtu",
+            "name:en": "Account e-mail",
+            "type": "varchar",
+            "length": 200,
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Kdo akci provedl: správce u `admin`, sám uživatel u `invite` /
+            // `autoLink` / `jit`, NULL u `cli`.
+            "id": "actor_user_id",
+            "name": "Actor",
+            "name:cs": "Provedl",
+            "name:en": "Actor",
+            "type": "int",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Místní čas zdroje dat.
+            "id": "created",
+            "name": "Created",
+            "name:cs": "Vytvořeno",
+            "name:en": "Created",
+            "type": "datetime",
+            "nullable": false,
+            "system": true
+        }
+    ],
+
+    "indexes": [
+        {
+            "id": "idx_user_id",
+            "type": "index",
+            "columns": [
+                {"column": "user_id"}
+            ]
+        }
+    ]
+}
