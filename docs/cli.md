@@ -2872,6 +2872,48 @@ sekce Systém v Nastavení zmizí všem.
 Pojistka: `--revoke` odmítne odebrat práva poslednímu **aktivnímu** adminovi
 DS (ochrana proti zamčení). Neaktivnímu adminovi lze práva odebrat vždy.
 
+#### `user-identity-list`
+
+```bash
+shpd-ds user-identity-list
+shpd-ds user-identity-list --login=jan
+shpd-ds user-identity-list --json
+```
+
+Vypíše účty poskytovatelů přihlášení připojené k uživatelům zdroje dat
+(#44 D10): id identity, přihlašovací jméno, poskytovatel, issuer, subject,
+e-mail při připojení, kdy byl účet připojen a kdy se jím uživatel naposled
+přihlásil. Id z prvního sloupce bere `user-identity-unlink`. Jen čte.
+
+| Opce | Význam |
+|------|--------|
+| `--login <login>` | jen identity uživatele s tímto přihlašovacím jménem; neznámé jméno = chyba |
+| `--json` | výstup jako JSON (`id`, `userId`, `login`, `provider`, `issuer`, `subject`, `emailAtLink`, `linkedAt`, `lastLoginAt`) |
+
+#### `user-identity-unlink`
+
+```bash
+sudo shpd-ds user-identity-unlink 12
+sudo shpd-ds user-identity-unlink 12 --yes
+```
+
+Odpojí účet poskytovatele od uživatele (#44 D10, D11) — totéž co akce
+**Odpojit účet** v detailu uživatele, stejnou službou (`UserIdentities`):
+identita zmizí, do evidence se zapíše událost s cestou `cli` a uživatel je
+**všude odhlášen**. Příkaz nejdřív vypíše, co odpojuje (uživatel,
+poskytovatel, issuer, subject, e-mail, data), a zeptá se.
+
+| Argument / opce | Význam |
+|-----------------|--------|
+| `<id>` | **povinné** — id identity z `user-identity-list` |
+| `--yes`, `-y` | neptat se; bez terminálu a bez `--yes` se nic nezmění |
+
+Pojistka: poslednímu **aktivnímu** adminovi bez hesla nejde odpojit jeho
+poslední účet — nejdřív mu nastav heslo (pozvánkou) nebo připoj jiný účet.
+Zamčený zdroj dat otevře `auth-emergency-login`. Odpojený účet jde znovu
+připojit novou pozvánkou. Viz `docs/auth.md` → Identity uživatelů
+a evidence připojení.
+
 ### API keys
 
 Generické příkazy pro správu API klíčů libovolného uživatele. Pro

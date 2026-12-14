@@ -1,6 +1,6 @@
 # Pozvánka s volbou způsobu přihlášení a připojení účtu
 
-**Stav:** částečně — kroky 1 (služba identit, evidence událostí, CLI), 2 (připojení účtu pozvánkou na serveru, e-mail pozvánky), 3 (stránka pozvánky, nápověda) a 4 (způsoby přihlášení a Odpojit účet v detailu uživatele) hotové 2026-12-14; zbývá krok 5 (`docs/auth.md`, `docs/cli.md`, `CLAUDE.md`) a průchod se skutečným poskytovatelem v prohlížeči (#44 D8–D11; task jádra, hosting D12–D14 v samostatném tasku)
+**Stav:** hotovo — kód, testy, nápověda a dokumentace 2026-12-14 (5 commitů); zbývá ruční průchod se skutečným poskytovatelem přihlášení v prohlížeči (pozvánka → účet poskytovatele → přihlášení → Odpojit účet); server je ověřený nad databází s náhradním poskytovatelem, stránka pozvánky v prohlížeči s podvrženými odpověďmi (#44 D8–D11; task jádra, hosting D12–D14 v samostatném tasku)
 
 > Task pro Claude Code (5 commitů). Issue #44, rozhodnutí D1–D7 (komentář
 > 2026-12-10) a D8–D14 (komentář 2026-12-14). Tento task je **obecná věc
@@ -341,8 +341,8 @@ dokumentaci přidat ke kódu po krocích — nápověda nejpozději s krokem 3).
 - [x] link-start + callback s připojením, token spálený jen s identitou
 - [x] e-mail a stránka pozvánky s volbou způsobu, nové chybové hlášky
 - [x] detail uživatele: způsoby přihlášení, akce Odpojit s pojistkou
-- [ ] `docs/auth.md`, `docs/cli.md`, `CLAUDE.md`, nápověda, stav tasku, `tasks-index.py`
-- [ ] cílené testy, pak `vendor/bin/phpunit`, `npm test`, `npm run check:i18n`, `npm run build`
+- [x] `docs/auth.md`, `docs/cli.md`, `CLAUDE.md`, nápověda, stav tasku, `tasks-index.py`
+- [x] cílené testy, pak `vendor/bin/phpunit`, `npm test`, `npm run check:i18n`, `npm run build`
 
 ## Mimo rozsah
 
