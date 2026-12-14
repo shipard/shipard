@@ -766,7 +766,8 @@ Jeden běh:
    vrací klíč `users_wanted`. Nejdřív odpojení, o která uživatelé
    požádali na portálu (`leave` v reconcile → `shpd-ds
    user-identity-unlink --issuer --subject --via=portal --yes --json`
-   v adresáři zdroje dat), potom snímky `shpd-ds hosting-identities
+   v adresáři zdroje dat; zdroj dat tak odpojí jen účet hostingu, jiný
+   odmítne — `notHostingAccount`), potom snímky `shpd-ds hosting-identities
    --json` ze zdrojů dat se značkou změny
    (`tmp/hosting-identities.changed`) — ze všech při `users_wanted:
    true` nebo s `--users` — a POST `…/ds-users` po 50 zdrojích dat
@@ -2925,14 +2926,23 @@ poskytovatel, issuer, subject, e-mail, data), a zeptá se.
 |-----------------|--------|
 | `<id>` | id identity z `user-identity-list` — nebo místo něj `--issuer` a `--subject` |
 | `--issuer <url>`, `--subject <sub>` | účet určený issuerem a subjectem (oboje, bez `<id>`; shoda přesná) — tak odpojuje agent hostingu |
-| `--via <cesta>` | cesta do evidence událostí: `cli` (výchozí) nebo `portal` (odpojení z portálu hostingu) |
-| `--json` | strojový výsledek na stdout, vyžaduje `--yes`: `{"status": "ok"}`, `{"status": "notLinked"}` (účet připojený není — exit 0) nebo `{"status": "refused", "reason": "lastAdmin"}` (exit 1) |
+| `--via <cesta>` | cesta do evidence událostí: `cli` (výchozí) nebo `portal` (odpojení z portálu hostingu — jen účet hostingu, viz níže) |
+| `--json` | strojový výsledek na stdout, vyžaduje `--yes`: `{"status": "ok"}`, `{"status": "notLinked"}` (účet připojený není — exit 0) nebo `{"status": "refused", "reason": "lastAdmin" \| "notHostingAccount"}` (exit 1) |
 | `--yes`, `-y` | neptat se; bez terminálu a bez `--yes` se nic nezmění |
 
 Pojistka: poslednímu **aktivnímu** adminovi bez hesla nejde odpojit jeho
 poslední účet — nejdřív mu nastav heslo (pozvánkou) nebo připoj jiný účet.
 Zamčený zdroj dat otevře `auth-emergency-login`. Odpojený účet jde znovu
-připojit novou pozvánkou. Viz `docs/auth.md` → Identity uživatelů
+připojit novou pozvánkou.
+
+**Z portálu jen účet hostingu** (#44 D16): s `--via=portal` příkaz
+odpojí jen účet, jehož issuer je přesně issuer provideru `shipard-id`
+z politiky `auth` zdroje dat. Jiný issuer a zdroj dat bez tohoto provideru
+končí `refused` / `notHostingAccount` a nic se nemění — u výběru
+`--issuer` / `--subject` ještě před hledáním identity, takže odpověď
+neprozradí, jaké účty ve zdroji dat jsou. Rozbitá sekce `auth` je chyba
+bez výsledku (agent hostingu požadavek zkusí znovu). `--via=cli` odpojí
+cokoli — tu má v ruce správce zdroje dat. Viz `docs/auth.md` → Identity uživatelů
 a evidence připojení.
 
 ### API keys

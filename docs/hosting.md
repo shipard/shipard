@@ -302,7 +302,15 @@ vazeb z kroku 4, nic se nezapíše):
      --yes --json` a čte výsledek `{status: "ok"|"notLinked"|"refused",
      reason?}`. Požadavek s neplatným tvarem a zdroj dat, který na
      serveru není, přeskočí (log); příkaz bez čitelného výsledku se
-     nehlásí a zkusí se v dalším běhu.
+     nehlásí a zkusí se v dalším běhu. **Cestou `portal` zdroj dat
+     odpojí jen účet hostingu** (D16): issuer z požadavku musí být
+     přesně issuer provideru `shipard-id`
+     (`AuthPolicy::HOSTING_PROVIDER_ID`) z jeho politiky `auth`. Jiný
+     issuer i zdroj dat bez tohoto provideru = `refused` s důvodem
+     `notHostingAccount`, nic se neodpojí — hosting tak ve zdroji dat
+     nedosáhne na účet jiného poskytovatele (Entra, GitHub). Kontrola
+     běží ve zdroji dat před hledáním identity; agent dál hlídá jen
+     tvar hodnot.
    - **Snímek**: `shpd-ds hosting-identities --json` →
      `{"issuer": <issuer provideru zdroje dat>|null, "users": [{"sub",
      "role": "admin"|"member"}]}` — aktivní ne-systémoví uživatelé
@@ -329,7 +337,8 @@ vazeb z kroku 4, nic se nezapíše):
      a neaktivní zdroj dat = skip + warning. `leaveResults` platí jen
      pro vazbu s čekajícím požadavkem: `ok` a `notLinked` ji smažou,
      `refused` požadavek vynuluje a zapíše `leave_error` (`lastAdmin`,
-     jinak `refused`).
+     jinak `refused` — i pro `notHostingAccount`, karta ukáže obecnou
+     větu).
    - **Přepínač** `hosting.dsUsers.mirror` (Nastavení → Hosting,
      výchozí vypnuto): bez něj hosting každý snímek zpracuje jako
      `dryRun` — vrátí `mirror: false` a `plan: [{ds_id, user, change:
@@ -1078,6 +1087,9 @@ karta se objeví, když si uživatel ve zdroji dat připojí účet hostingu
   a https), hosting přijímá snímky jen pro zdroje dat tohoto serveru.
   Požadavek na odpojení nese jen `ds_id`, issuer a `sub` — agent z nich
   skládá argumenty příkazu, ne shell, a tvar hlídá před spuštěním.
+  Důvěra ale končí u účtu hostingu: komu issuer patří, ověřuje zdroj
+  dat sám proti své politice a cizí účet cestou `portal` neodpojí
+  (`notHostingAccount`, #44 D16).
 
 ## 7. Bezpečnostní poznámky
 

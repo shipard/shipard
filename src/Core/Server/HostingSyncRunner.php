@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Shipard\Core\Server;
 
+use Shipard\Core\Auth\AuthPolicy;
 use Shipard\Core\Auth\OidcProviderConfig;
 use Shipard\Core\Config\DataSourceSecrets;
 use Shipard\Core\Config\ServerConfig;
@@ -55,8 +56,6 @@ use Shipard\Core\Version;
  */
 class HostingSyncRunner
 {
-    public const PROVIDER_ID = 'shipard-id';
-
     private const HTTP_TIMEOUT_SECONDS = 10;
     private const HTTP_CONNECT_TIMEOUT_SECONDS = 5;
     private const STEP_TIMEOUT_SECONDS = 600;
@@ -639,7 +638,7 @@ class HostingSyncRunner
         // d. auth.providers — OP hostingu (U2: autoLinkEmail false, identita
         //    se předpropojuje krokem e); clientSecret jde zvlášť do secrets/.
         $error = $this->patchAuthProvider($dsDir, [
-            'id' => self::PROVIDER_ID,
+            'id' => AuthPolicy::HOSTING_PROVIDER_ID,
             'label' => (string) ($oidc['label'] ?? 'Shipard'),
             'issuer' => $issuer,
             'clientId' => (string) ($oidc['client_id'] ?? $dsId),
@@ -657,7 +656,7 @@ class HostingSyncRunner
             '--name', $ownerName,
             '--admin',
             '--if-not-exists',
-            '--identity-provider', self::PROVIDER_ID,
+            '--identity-provider', AuthPolicy::HOSTING_PROVIDER_ID,
             '--identity-issuer', $issuer,
             '--identity-subject', $ownerSub,
         ], $dsDir);
@@ -851,7 +850,7 @@ class HostingSyncRunner
         } catch (\RuntimeException $e) {
             return 'auth.providers: ' . $e->getMessage();
         }
-        $this->logLine('  auth.providers merged (' . self::PROVIDER_ID . '), client secret in secrets/' . $secretName . '.');
+        $this->logLine('  auth.providers merged (' . AuthPolicy::HOSTING_PROVIDER_ID . '), client secret in secrets/' . $secretName . '.');
         return null;
     }
 

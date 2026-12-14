@@ -7,6 +7,7 @@ namespace Shipard\Tests\Unit\Command\DataSource;
 use PHPUnit\Framework\TestCase;
 use Shipard\Command\DataSource\UserIdentityListCommand;
 use Shipard\Command\DataSource\UserIdentityUnlinkCommand;
+use Shipard\Core\Auth\AuthPolicy;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Tests\Fixtures\Core\Auth\InMemoryAuthDb;
 use Symfony\Component\Console\Application;
@@ -60,9 +61,22 @@ class UserIdentityCommandsTest extends TestCase
         return $this->tester(new UserIdentityListCommand($this->createMock(DataSourceConfig::class), $this->db));
     }
 
-    private function unlinkTester(): CommandTester
+    /** @return list<array<string, mixed>> politika se Shipard účtem hostingu a GitHubem */
+    private static function providers(): array
     {
-        return $this->tester(new UserIdentityUnlinkCommand($this->createMock(DataSourceConfig::class), $this->db));
+        return [
+            ['id' => 'shipard-id', 'label' => 'Shipard', 'issuer' => self::ISSUER, 'clientId' => 'aaaa-aaaa-aaaa-aaaa', 'clientSecret' => 'x'],
+            ['id' => 'github', 'label' => 'GitHub', 'kind' => 'github', 'clientId' => 'gh', 'clientSecret' => 'x'],
+        ];
+    }
+
+    /** @param list<array<string, mixed>>|null $providers `auth.providers` zdroje dat (null = hosting a GitHub) */
+    private function unlinkTester(?array $providers = null): CommandTester
+    {
+        $config = $this->createMock(DataSourceConfig::class);
+        $config->method('getAuthPolicy')->willReturn(AuthPolicy::fromArray(['providers' => $providers ?? self::providers()]));
+
+        return $this->tester(new UserIdentityUnlinkCommand($config, $this->db));
     }
 
     // --- user-identity-list ---
@@ -192,9 +206,9 @@ class UserIdentityCommandsTest extends TestCase
     // --- user-identity-unlink podle issueru a subjectu (#44 D14) ---
 
     /** @return array<string, mixed> */
-    private function unlinkJson(array $input, int $expectedExit = Command::SUCCESS): array
+    private function unlinkJson(array $input, int $expectedExit = Command::SUCCESS, ?CommandTester $tester = null): array
     {
-        $tester = $this->unlinkTester();
+        $tester ??= $this->unlinkTester();
         $exitCode = $tester->execute($input + ['--json' => true, '--yes' => true], ['capture_stderr_separately' => true]);
 
         $this->assertSame($expectedExit, $exitCode);
@@ -206,10 +220,13 @@ class UserIdentityCommandsTest extends TestCase
 
     public function testUnlinkByAccountViaPortal(): void
     {
-        $result = $this->unlinkJson(['--issuer' => 'https://github.com', '--subject' => '4242', '--via' => 'portal']);
+        $hostingIdentity = $this->evaHostingIdentity();
+
+        $result = $this->unlinkJson(['--issuer' => self::ISSUER, '--subject' => '12', '--via' => 'portal']);
 
         $this->assertSame(['status' => 'ok'], $result);
-        $this->assertArrayNotHasKey($this->evaIdentity, $this->db->identities);
+        $this->assertArrayNotHasKey($hostingIdentity, $this->db->identities);
+        $this->assertArrayHasKey($this->evaIdentity, $this->db->identities, 'účet jiného poskytovatele zůstal');
 
         $event = array_values($this->db->identityEvents)[0];
         $this->assertSame('unlinked', $event['event']);
@@ -308,5 +325,106 @@ class UserIdentityCommandsTest extends TestCase
         $this->assertSame(Command::FAILURE, $exitCode);
         $this->assertStringContainsString('--json requires --yes', $tester->getDisplay());
         $this->assertArrayHasKey($this->evaIdentity, $this->db->identities);
+    }
+
+    // --- z portálu jen účet hostingu (#44 D16) ---
+
+    /** Eva má vedle GitHubu i Shipard účet hostingu. */
+    private function evaHostingIdentity(): int
+    {
+        return $this->db->addIdentity([
+            'user_id' => $this->eva, 'provider' => 'shipard-id', 'issuer' => self::ISSUER, 'subject' => '12',
+        ]);
+    }
+
+    private function assertNothingUnlinked(int $identities = 2): void
+    {
+        $this->assertCount($identities, $this->db->identities);
+        $this->assertSame([], $this->db->identityEvents);
+    }
+
+    public static function foreignAccounts(): array
+    {
+        return [
+            'účet jiného poskytovatele'      => ['https://github.com', '4242'],
+            'issuer, který zdroj dat nezná'  => ['https://jiny.example.com/oidc', '7'],
+            'jiná velikost písmen issueru'   => ['https://PORTAL.example.com/api/v1/_hosting/oidc', '7'],
+            'issuer s lomítkem na konci'     => [self::ISSUER . '/', '7'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('foreignAccounts')]
+    public function testPortalRefusesEverythingButTheHostingAccount(string $issuer, string $subject): void
+    {
+        $this->db->addSession(['user_id' => $this->eva, 'token' => 'shpd_st_eva']);
+
+        $result = $this->unlinkJson(['--issuer' => $issuer, '--subject' => $subject, '--via' => 'portal'], Command::FAILURE);
+
+        // I pro účet, který ve zdroji dat není — odpověď neprozradí, co tu je.
+        $this->assertSame(['status' => 'refused', 'reason' => 'notHostingAccount'], $result);
+        $this->assertNothingUnlinked();
+        $this->assertCount(1, $this->db->sessions, 'nikdo nebyl odhlášen');
+    }
+
+    public function testPortalIsRefusedInDataSourceWithoutTheHostingProvider(): void
+    {
+        $githubOnly = [self::providers()[1]];
+
+        $result = $this->unlinkJson(
+            ['--issuer' => self::ISSUER, '--subject' => '7', '--via' => 'portal'],
+            Command::FAILURE,
+            $this->unlinkTester($githubOnly),
+        );
+        $this->assertSame(['status' => 'refused', 'reason' => 'notHostingAccount'], $result);
+
+        $result = $this->unlinkJson(
+            ['--issuer' => 'https://github.com', '--subject' => '4242', '--via' => 'portal'],
+            Command::FAILURE,
+            $this->unlinkTester([]),
+        );
+        $this->assertSame(['status' => 'refused', 'reason' => 'notHostingAccount'], $result);
+        $this->assertNothingUnlinked();
+    }
+
+    public function testPortalWithIdentityIdFollowsTheSameRule(): void
+    {
+        $hostingIdentity = $this->evaHostingIdentity();
+
+        $refused = $this->unlinkJson(['id' => (string) $this->evaIdentity, '--via' => 'portal'], Command::FAILURE);
+        $this->assertSame(['status' => 'refused', 'reason' => 'notHostingAccount'], $refused);
+        $this->assertNothingUnlinked(3);
+
+        $this->assertSame(['status' => 'ok'], $this->unlinkJson(['id' => (string) $hostingIdentity, '--via' => 'portal']));
+        $this->assertArrayNotHasKey($hostingIdentity, $this->db->identities);
+    }
+
+    public function testCliUnlinksAnyAccountEvenWithoutTheHostingProvider(): void
+    {
+        $result = $this->unlinkJson(
+            ['--issuer' => 'https://github.com', '--subject' => '4242', '--via' => 'cli'],
+            Command::SUCCESS,
+            $this->unlinkTester([]),
+        );
+
+        $this->assertSame(['status' => 'ok'], $result);
+        $this->assertArrayNotHasKey($this->evaIdentity, $this->db->identities);
+    }
+
+    public function testPortalWithBrokenAuthPolicyGivesNoResult(): void
+    {
+        $config = $this->createMock(DataSourceConfig::class);
+        $config->method('getAuthPolicy')->willThrowException(new \RuntimeException("'providers' must be an array"));
+        $tester = $this->tester(new UserIdentityUnlinkCommand($config, $this->db));
+
+        $exitCode = $tester->execute(
+            ['--issuer' => self::ISSUER, '--subject' => '7', '--via' => 'portal', '--json' => true, '--yes' => true],
+            ['capture_stderr_separately' => true],
+        );
+
+        // Bez řádku s výsledkem — agent hostingu požadavek zkusí znovu.
+        $this->assertSame(Command::FAILURE, $exitCode);
+        $this->assertSame('', trim($tester->getDisplay()));
+        $this->assertStringContainsString('Invalid auth policy', $tester->getErrorOutput());
+        $this->assertNothingUnlinked();
     }
 }

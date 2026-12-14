@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Shipard\Command\DataSource;
 
+use Shipard\Core\Auth\AuthPolicy;
 use Shipard\Core\Auth\UserIdentities;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
-use Shipard\Core\Server\HostingSyncRunner;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -19,7 +19,7 @@ use Symfony\Component\Console\Output\OutputInterface;
  * Shipard účtem a s jakou rolí. Jen čte.
  *
  * Provider hostingu je položka `auth.providers` s id
- * {@see HostingSyncRunner::PROVIDER_ID}; snímek nese jeho issuer a účty
+ * {@see AuthPolicy::HOSTING_PROVIDER_ID}; snímek nese jeho issuer a účty
  * aktivních ne-systémových uživatelů s tímto issuerem. Role je `admin`
  * u správce zdroje dat, jinak `member`. **Nic dalšího ven nejde** — login,
  * jméno ani e-mail uživatele zdroje dat hosting nedostane (D1).
@@ -69,7 +69,7 @@ class HostingIdentitiesCommand extends Command
         $dsConfig = $this->dsConfig ?? new DataSourceConfig($dsDir);
 
         try {
-            $provider = $dsConfig->getAuthPolicy()->getProvider(HostingSyncRunner::PROVIDER_ID);
+            $provider = $dsConfig->getAuthPolicy()->getHostingProvider();
         } catch (\RuntimeException $e) {
             // Rozbitá sekce auth není „zdroj dat bez Shipard účtu“ — snímek
             // by smazal vazby na portálu. Raději žádný výstup.
@@ -99,7 +99,7 @@ class HostingIdentitiesCommand extends Command
         }
 
         if ($issuer === null) {
-            $output->writeln('No hosting provider (' . HostingSyncRunner::PROVIDER_ID . ') in the auth policy.');
+            $output->writeln('No hosting provider (' . AuthPolicy::HOSTING_PROVIDER_ID . ') in the auth policy.');
             return Command::SUCCESS;
         }
 

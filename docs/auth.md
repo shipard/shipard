@@ -354,7 +354,7 @@ u příkazu) a `created`. Služba řádky jen přidává.
 | `jit` | `IdentityMapper` — uživatel založený při prvním přihlášení |
 | `cli` | `user-create --identity-*`, `user-identity-unlink` |
 | `admin` | akce Odpojit účet v detailu uživatele |
-| `portal` | uživatel si účet odpojil na portálu hostingu — agent `hosting-sync` volá `user-identity-unlink --via=portal` (#44 D14, `docs/hosting.md` §6.3) |
+| `portal` | uživatel si účet odpojil na portálu hostingu — agent `hosting-sync` volá `user-identity-unlink --via=portal` (#44 D14, `docs/hosting.md` §6.3); touto cestou jde odpojit jen účet s issuerem provideru `shipard-id` (`AuthPolicy::getHostingProvider()`), jiný končí `refused` / `notHostingAccount` (D16) |
 
 Hodnoty drží konstanty `UserIdentities::VIA_*` (cfgItem
 `core.system.identityEventVia`). Evidenci aplikace zatím neukazuje —

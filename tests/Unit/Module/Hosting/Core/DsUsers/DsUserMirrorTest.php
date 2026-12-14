@@ -392,6 +392,22 @@ class DsUserMirrorTest extends TestCase
         $this->assertNull($this->db->dsUsers[$linkId]['leave_requested_at']);
     }
 
+    public function testRefusalOfANonHostingAccountIsStoredAsRefused(): void
+    {
+        // Zdroj dat odmítl odpojit účet, který není účtem hostingu (#44 D16)
+        // — portál ukáže obecnou větu, vazba zůstává a požadavek mizí.
+        $linkId = $this->db->addDsUser(['user' => $this->adam, 'data_source' => $this->dsRow, 'leave_requested_at' => '2026-12-14 09:00:00']);
+
+        $result = $this->mirror->applyLeaveResults($this->serverId, [
+            ['ds_id' => self::DS, 'sub' => (string) $this->adam, 'status' => 'refused', 'reason' => 'notHostingAccount'],
+        ]);
+
+        $this->assertSame(['left' => 0, 'refused' => 1], $result);
+        $this->assertArrayHasKey($linkId, $this->db->dsUsers);
+        $this->assertSame('refused', $this->db->dsUsers[$linkId]['leave_error']);
+        $this->assertNull($this->db->dsUsers[$linkId]['leave_requested_at']);
+    }
+
     public function testSchemaReadyNeedsBothColumns(): void
     {
         $table = static fn (array $columns): \Shipard\Core\Database\TableDefinition => \Shipard\Core\Database\TableDefinition::fromArray([

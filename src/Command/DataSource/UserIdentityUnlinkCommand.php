@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Shipard\Command\DataSource;
 
+use Shipard\Core\Auth\AuthPolicy;
 use Shipard\Core\Auth\LastAdminLoginException;
 use Shipard\Core\Auth\UserIdentities;
 use Shipard\Core\Auth\UserIdentityNotFoundException;
@@ -29,10 +30,19 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
  * hosting, který id identity ve zdroji dat nevidí (#44 D14). `--via=portal`
  * zapíše do evidence, že o odpojení požádal uživatel na portálu hostingu.
  *
+ * Cestou `portal` jde odpojit **jen účet hostingu** (#44 D16): issuer musí
+ * být přesně issuer provideru {@see AuthPolicy::HOSTING_PROVIDER_ID}
+ * z politiky zdroje dat. Zdroj dat bez tohoto provideru i jiný issuer =
+ * odmítnutí `notHostingAccount` — hosting tak ve zdroji dat neodpojí účet
+ * jiného poskytovatele. U výběru issuerem a subjectem běží kontrola před
+ * hledáním identity (odpověď neprozradí, co ve zdroji dat je). Cesta `cli`
+ * odpojuje cokoli — tu má v ruce správce zdroje dat.
+ *
  * S `--json` (vyžaduje `--yes`) je stdout jediný řádek s objektem
  * `{"status": "ok"}`, `{"status": "notLinked"}` (účet připojený není — pro
- * volajícího úspěch), nebo `{"status": "refused", "reason": "lastAdmin"}`;
- * ostatní výpis jde na stderr. Strojové rozhraní pro agenta `hosting-sync`.
+ * volajícího úspěch), nebo `{"status": "refused", "reason": "lastAdmin" |
+ * "notHostingAccount"}`; ostatní výpis jde na stderr. Strojové rozhraní pro
+ * agenta `hosting-sync`.
  */
 class UserIdentityUnlinkCommand extends Command
 {
@@ -40,6 +50,7 @@ class UserIdentityUnlinkCommand extends Command
     public const string STATUS_NOT_LINKED = 'notLinked';
     public const string STATUS_REFUSED = 'refused';
     public const string REASON_LAST_ADMIN = 'lastAdmin';
+    public const string REASON_NOT_HOSTING_ACCOUNT = 'notHostingAccount';
 
     /** Cesty, kterými smí odpojovat příkazová řádka. */
     private const array VIA = [UserIdentities::VIA_CLI, UserIdentities::VIA_PORTAL];
@@ -114,6 +125,23 @@ class UserIdentityUnlinkCommand extends Command
         }
 
         $dsConfig = $this->dsConfig ?? new DataSourceConfig($dsDir);
+
+        // Z portálu jen účet hostingu (D16) — dřív, než se sáhne do databáze.
+        $hostingIssuer = null;
+        if ($via === UserIdentities::VIA_PORTAL) {
+            try {
+                $hostingIssuer = $dsConfig->getAuthPolicy()->getHostingProvider()?->issuer;
+            } catch (\RuntimeException $e) {
+                // Rozbitá sekce auth není odpověď na požadavek — bez výsledku
+                // ho agent zkusí znovu, až bude politika v pořádku.
+                $human->writeln('<error>Error: Invalid auth policy: ' . $e->getMessage() . '</error>');
+                return Command::FAILURE;
+            }
+            if ($hostingIssuer === null || ($byAccount && $issuer !== $hostingIssuer)) {
+                return $this->refuseNotHostingAccount($output, $human, $json);
+            }
+        }
+
         $db = $this->dsConnection ?? new DataSourceConnection($dsConfig);
         $identities = new UserIdentities($db);
 
@@ -134,6 +162,9 @@ class UserIdentityUnlinkCommand extends Command
             if ($identity === null) {
                 $human->writeln("<error>Error: Identity {$rawId} not found — see shpd-ds user-identity-list</error>");
                 return Command::FAILURE;
+            }
+            if ($hostingIssuer !== null && (string) $identity['issuer'] !== $hostingIssuer) {
+                return $this->refuseNotHostingAccount($output, $human, $json);
             }
         }
         $identityId = (int) $identity['id'];
@@ -184,6 +215,18 @@ class UserIdentityUnlinkCommand extends Command
 
         $human->writeln("<info>Identity {$identityId} unlinked from user '{$login}'.</info>");
         return $this->finish($output, $json, self::STATUS_OK);
+    }
+
+    /** Odmítnutí cesty `portal` pro účet, který není účtem hostingu (D16). */
+    private function refuseNotHostingAccount(OutputInterface $output, OutputInterface $human, bool $json): int
+    {
+        $human->writeln(
+            '<error>Error: Refused — the portal may unlink only the hosting account (provider '
+            . AuthPolicy::HOSTING_PROVIDER_ID . ' of this data source). No changes made.</error>',
+        );
+        $this->finish($output, $json, self::STATUS_REFUSED, self::REASON_NOT_HOSTING_ACCOUNT);
+
+        return Command::FAILURE;
     }
 
     /** S `--json` vypíše výsledek na stdout; vrací úspěch. */

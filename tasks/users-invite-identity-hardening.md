@@ -1,6 +1,6 @@
 # Připojení účtu pozvánkou vázané na prohlížeč a odpojení z portálu jen pro účet hostingu
 
-**Stav:** částečně — #44 D15 (vazba připojení na prohlížeč) hotové 2026-12-14, ověřeno v prohlížeči proti mock poskytovateli; zbývá D16 (odpojení z portálu jen pro účet hostingu)
+**Stav:** hotovo — 2026-12-14 (#44 D15, D16; 2 commity); D15 ověřeno v prohlížeči proti mock poskytovateli, D16 příkazem na zdroji dat `4l3j-z`
 
 > Task pro Claude Code (2 commity). Issue #44, nálezy z ověření
 > 2026-12-14. Navazuje na hotové tasky `tasks/users-invite-identity.md`
@@ -127,9 +127,9 @@ Commit: `fix(auth): odpojení z portálu jen pro účet hostingu (#44 D16)`
 ## Hotovo když
 
 - [x] `link-start` nastaví cookie, transakce nese otisk, callback připojení bez shody odmítne a cookie smaže
-- [ ] `--via=portal` jen pro issuer provideru `shipard-id`
-- [ ] texty, `docs/auth.md`, `docs/hosting.md`, `docs/cli.md`, stav tasku, `tasks-index.py`
-- [ ] cílené testy, pak `vendor/bin/phpunit`, `npm test`, `npm run check:i18n`, `npm run build`
+- [x] `--via=portal` jen pro issuer provideru `shipard-id`
+- [x] texty, `docs/auth.md`, `docs/hosting.md`, `docs/cli.md`, stav tasku, `tasks-index.py`
+- [x] cílené testy, pak `vendor/bin/phpunit`, `npm test`, `npm run check:i18n`, `npm run build`
 
 ## Mimo rozsah
 
@@ -137,3 +137,27 @@ Commit: `fix(auth): odpojení z portálu jen pro účet hostingu (#44 D16)`
   dopad (oběť se přihlásí vlastním účtem).
 - Obrazovka souhlasu na OP hostingu pro připojení (`prompt=consent`) —
   D15 problém řeší na straně zdroje dat bez změny OP.
+
+## Odchylky od zadání
+
+- **`link-start` bere jen `application/json`** (415 `UNSUPPORTED_MEDIA_TYPE`)
+  — nad rámec D15. Formulář z cizí stránky (`enctype=text/plain`) umí
+  poslat platný JSON jako navigaci nejvyšší úrovně; odpověď by oběti
+  nastavila cookie a založila transakci s útočníkovým tokenem. Dokončit
+  to útočník neumí (authorize URL z odpovědi nepřečte), podmínka cestu
+  zavírá úplně.
+- **Kontrola cookie běží před voláním poskytovatele**, ne jen před
+  `InviteIdentityLinker` — při neshodě neproběhne ani výměna kódu.
+  Transakce se nemaže, doexpiruje.
+- **Cookie maže callback jen u transakce s `link_token_id`** (všechny
+  větve od jejího načtení). Větve před tím (`oidc_denied`, neznámý state)
+  transakci neznají; cookie tam doběhne přes `Max-Age` a další
+  `link-start` ji přepíše.
+- **`--via=portal` s `<id>` identity** se řídí stejným pravidlem: bez
+  provideru odmítnutí hned, jinak se porovná issuer nalezené identity.
+- **Konstanta provideru** je `AuthPolicy::HOSTING_PROVIDER_ID`
+  s `AuthPolicy::getHostingProvider()`; `HostingSyncRunner::PROVIDER_ID`
+  zanikla.
+- **Rozbitá sekce `auth`** při `--via=portal` je chyba bez řádku
+  s výsledkem — agent požadavek zkusí v dalším běhu.
+- `help/uzivatele.md` má k nové hlášce řádek v „Na co narazíš“.

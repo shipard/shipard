@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Tests\Unit\Core\Server;
 
 use PHPUnit\Framework\TestCase;
+use Shipard\Core\Auth\AuthPolicy;
 use Shipard\Core\Server\FileOwnership;
 use Shipard\Core\Server\HostingConfig;
 use Shipard\Core\Server\HostingSyncRunner;
@@ -184,7 +185,7 @@ class HostingSyncRunnerTest extends TestCase
         $this->assertContains('--if-not-exists', $userCreate['argv']);
         $this->assertContains('--identity-subject', $userCreate['argv']);
         $this->assertContains('7', $userCreate['argv']);
-        $this->assertContains(HostingSyncRunner::PROVIDER_ID, $userCreate['argv']);
+        $this->assertContains(AuthPolicy::HOSTING_PROVIDER_ID, $userCreate['argv']);
         $this->assertContains('--json', $mailSetup['argv']);
         $this->assertNotContains('--force', $mailSetup['argv']);
         $this->assertSame($this->dataSourcesDir . '/' . self::NEW_DS, $mailSetup['cwd']);
@@ -1140,6 +1141,27 @@ class HostingSyncRunnerTest extends TestCase
         $this->assertSame(
             ['dataSources' => [], 'leaveResults' => [['ds_id' => self::EXISTING_DS, 'sub' => '12', 'status' => 'notLinked']]],
             $push[0]['body'],
+        );
+    }
+
+    public function testRefusalOfANonHostingAccountIsReportedWithItsReason(): void
+    {
+        $runner = $this->makeRunner();
+        $runner->httpResponses['reconcile'] = $this->hostingResponse(['users_wanted' => false, 'leave' => [
+            ['ds_id' => self::EXISTING_DS, 'issuer' => 'https://github.com', 'sub' => '12'],
+        ]]);
+        // Zdroj dat cizí účet neodpojí (#44 D16) — exit 1, výsledek na stdout.
+        $runner->onProcess = static fn(): array => [
+            'exitCode' => 1, 'output' => '', 'stdout' => '{"status":"refused","reason":"notHostingAccount"}' . "\n",
+        ];
+
+        $this->assertTrue($runner->run());
+
+        $push = $this->usersHttpCalls($runner);
+        $this->assertCount(1, $push);
+        $this->assertSame(
+            [['ds_id' => self::EXISTING_DS, 'sub' => '12', 'status' => 'refused', 'reason' => 'notHostingAccount']],
+            $push[0]['body']['leaveResults'],
         );
     }
 
