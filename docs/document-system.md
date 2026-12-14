@@ -844,7 +844,7 @@ a prázdný text.
 | `doc_currency` | typ vázaný na pokladnu: měna pokladny (z `cash_desk`, jinak z řady); jinak `economy.homeCurrency` |
 | `payment_method` | typ vázaný na pokladnu Hotově, jinak Převodem |
 | `vat_mode` | typ bez DPH (`docTypes[].vat: false`) a zdroj bez agendy DPH (`economy.vatAgenda === false`) 0, jinak 1 |
-| `issue_date` | dnes (import ho nedoplňuje) |
+| `issue_date` | dnes **v zóně zdroje dat** (import ho nedoplňuje); okamžik jde třetím parametrem konstruktoru, výchozí systémový čas — `docs/time-zone.md` § 4 |
 | `vat_registration` | první aktivní podle země a id, platná k datu dokladu (DUZP → datum vystavení → dnes; import bez ohledu na platnost); jen s DPH |
 | `bank_account` | `DefaultBankAccountResolver`; jen typ, který účet nese (`docTypes[].own_bank_account`) |
 | `doc_kind` | `DocKinds::defaultFor()` (#197 D7): opravný doklad druh původního dokladu, jinak výchozí druh řady (`doc_kind_mode` `fixed` / `choose`; `none` nic). Bez druhu se klíč **nepřidává** — doklad zůstane bez druhu a výčet doplněných polí ho nenese. Pokyn si řadu, do které doklad půjde, zjistí předem (`PayloadContext::instructionNumberSeries()`), formulář druh přenastaví při změně řady (`docs/docs-mvp.md` § 5.9) |

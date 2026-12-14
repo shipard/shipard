@@ -101,6 +101,15 @@ Fail-closed je záměr: poškozený stavový soubor nesmí tiše otevřít DS,
 který měl být zavřený. `ds-state` (show) poškozený soubor ohlásí a poradí
 opravu (`set <state>` soubor přepíše).
 
+**Stejně se chová nepoužitelná časová zóna** (#179 D2): neplatný klíč
+`timeZone` v `config/main.json`, nebo chybějící klíč u země bez výchozí
+zóny, zavře zdroj dat jako `suspended` — API odpoví 503 `DS_UNAVAILABLE`
+(`DataSourceResolver::applyTimeZone()`) a `shpd-ds` odmítne příkazy kromě
+`ds-timezone`. Do `state.json` se nic nezapisuje a `ds-state` to neukáže;
+hlásí to `shpd-server doctor` (sekce *Data source time zones*) a `ds-list`
+(`invalid`), opraví `shpd-ds ds-timezone set <zóna>`. Špatná zóna by tiše
+posunula každý zapsaný čas — viz [time-zone.md](time-zone.md) § 2.
+
 ### Zápis (`DataSourceState::save`)
 
 Atomicky tmp + rename (vzor `DomainsFile`), každý krok kontrolovaný,

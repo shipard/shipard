@@ -413,12 +413,17 @@ Fáze 3 k tomu přidala:
 
 Z fáze 2:
 
-- **Časová zóna serveru.** Čas přechodu dokladu (`doc_state_changed_at`),
-  a tedy i čas tržby, se ukládá v zóně PHP (`date()`); aplikace zónu
-  nenastavuje. Převod do zóny místa tržby je správný, dokud mají PHP-FPM
-  a CLI (cron) stejnou zónu — na vývojovém serveru UTC u obou. Rozdílná
-  zóna by posunula čas tržeb založených záchrannou sítí a rozhodila
-  upozornění; `doctor` to nehlídá.
+- **Časová zóna serveru = zóna zdroje dat** (#179, `docs/time-zone.md`).
+  Čas přechodu dokladu (`doc_state_changed_at`), a tedy i čas tržby, je
+  místní čas zdroje dat: PHP-FPM i `shpd-ds` (cron) si zónu zdroje dat
+  nastavují samy, `php.ini` nerozhoduje a neplatnou zónu hlásí `doctor`.
+  Kde tento dokument říká „zóna serveru“ (`date_default_timezone_get()`),
+  jde o zónu zdroje dat; doplněk kvůli tomu nic nepřevádí — agenda i detail
+  dokladu ukazují uložený čas beze změny a do zóny místa tržby (`timeZone`
+  typu) se převádí jen čas ve zprávě. Dokud jsou obě zóny stejné
+  (`Europe/Prague`), je převod identita. Prodejku vystavenou 1. 1. v 0:30
+  hlídá `SalesFromDocumentsTest`. Časy zapsané před zavedením zóny vznikly
+  v UTC a nepřevádějí se.
 - **Odmítnutí tržby službou naostro.** Stav `failed` a text chyby jsou
   ověřené jen na připravených výsledcích enginu — playground při ověření
   žádnou z našich zpráv neodmítl.

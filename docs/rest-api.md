@@ -191,7 +191,7 @@ http://{ip-adresa}/{ds-id}/api/v1/{tabulka}
 | `POST` | `/api/v1/_exchange/content-tags/materialize` | Založení účetní položky pro obsahový štítek (auth) |
 | `GET` | `/api/v1/_exchange/content-tags/overview` | Stav mapování taxonomie štítků + reverzní návrhy (auth) |
 | `POST` | `/api/v1/_exchange/content-tags/tag-items` | Hromadné otagování položek obsahovými štítky (auth) |
-| `GET` | `/api/v1/_app/info` | Název/zkrácený název/ikona/logo aplikace — **veřejné** |
+| `GET` | `/api/v1/_app/info` | Název/zkrácený název/ikona/logo aplikace, časová zóna zdroje dat (`timeZone`) — **veřejné** |
 | `GET` | `/api/v1/_app/manifest` | Web app manifest pro PWA instalaci (`application/manifest+json`) — **veřejné** |
 | `GET` | `/api/v1/_app/branding/{slot}` | Binární obsah branding slotu — **veřejné**, immutable cache |
 | `POST` | `/api/v1/_app/branding/{slot}` | Upload obrázku slotu (multipart, pole `file`) — auth |
@@ -229,7 +229,9 @@ požadavku, `actions` jen navigační druhy (`open_viewer`, `open_panel`,
 `open_report`, `open_page`), `progress` je `{done, total}` nebo `null`; klidný stav =
 `{"items": []}`. Řazení dělá klient. Veřejné `/_app/info` nese hodnoty
 `dsState`, `cronEnabled`, `realCopy` a `mailSafety.mode` dál beze změny
-(přihlašovací a stavová obrazovka). Kontrakt položky
+(přihlašovací a stavová obrazovka) a `timeZone` — jméno IANA časové zóny
+zdroje dat, podle které klient počítá výchozí „dnes“ a „teď“ (#179 D7,
+[time-zone.md](time-zone.md) § 6). Kontrakt položky
 [docs/modules.md](modules.md) → Pole `statusItems`.
 
 **`GET /_ui/pages/{globalPageId}`** — stránka modulu skládaná serverem

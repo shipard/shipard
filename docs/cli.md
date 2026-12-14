@@ -191,6 +191,15 @@ Read-only health check. Vypíše:
   fixed` (jedna chyba za zdroj dat — platí výchozí hodnoty s vypnutým
   PINem), jinak `All auth policies valid ✓`. Zdroj dat s nepoužitelným
   `main.json` tu chybí, hlásí ho *Data source DB connections*
+- **Data source time zones** — časová zóna zdrojů dat
+  ([time-zone.md](time-zone.md), #179 D8): řádek `<id>: <zóna> (config |
+  country)` za každý zdroj dat (odkud zóna je — `main.json`, nebo výchozí
+  zóna země) a `✗ <id>: <důvod> — the API answers 503 and shpd-ds refuses
+  commands; fix with: shpd-ds ds-timezone set <zone>` u neplatného
+  `timeZone` v `main.json` a u zdroje dat bez klíče, jehož země výchozí
+  zónu nemá (počítá se jako chyba — zdroj dat je fail-closed zavřený);
+  bez chyb souhrn `All time zones valid ✓`. Zdroj dat s nepoužitelným
+  `main.json` tu chybí, hlásí ho *Data source DB connections*
 - **Outbound mail** — řádek `Mail safety` s režimem pojistky odchozí pošty
   ([mail/outbound.md](mail/outbound.md) § Pojistka): cíl přesměrování
   a zdroj režimu (`configured` / `default`); `✗` chybná sekce `mail.safety`
@@ -225,11 +234,12 @@ sudo shpd-server fix-permissions
 shpd-server doctor    # ověř že vše zelené
 ```
 
-### `ds-create --name <název> --language <cs|en> --country <cc> [--module <id>] [--ds-id <id>] [--no-cron] [--real-copy] [--conversion] [--purpose <text>]`
+### `ds-create --name <název> --language <cs|en> --country <cc> [--time-zone <zóna>] [--module <id>] [--ds-id <id>] [--no-cron] [--real-copy] [--conversion] [--purpose <text>]`
 
 ```bash
 sudo shpd-server ds-create --name "Moje firma s.r.o." --language cs --country cz
 sudo shpd-server ds-create --name "Moje firma s.r.o." --language cs --country cz --module=install.base
+sudo shpd-server ds-create --name "Acme Inc." --language en --country us --time-zone America/Chicago   # země bez výchozí zóny
 sudo shpd-server ds-create --name "Moje firma s.r.o." --language cs --country cz --ds-id ab12-cd34-ef56-gh78   # provisioning agent
 sudo shpd-server ds-create --name "Import" --language cs --country cz --real-copy --no-cron --purpose="Ověřování importu"   # cíl importu: kopie reálných dat, cron vypnutý
 sudo shpd-server ds-create --name "Převod" --language cs --country cz --conversion --real-copy --no-cron --purpose="Převod dat"   # cíl převodu dat: režim převodu
@@ -246,7 +256,8 @@ Vytvoří nový datový zdroj:
 - vygeneruje `secrets/secrets.key` pro per-DS šifrování `encrypted_text` sloupců
 - zapíše `config/main.json` (práva 0600) se zvoleným install modulem,
   jazykem (`defaultLanguage`), zemí (`country`) — vrstva A dle
-  `docs/ds-setup.md` §5.1 — a **třídou dat** (`dataClass`, `origin`,
+  `docs/ds-setup.md` §5.1 —, **časovou zónou** (`timeZone`, #179 D2,
+  [time-zone.md](time-zone.md)) a **třídou dat** (`dataClass`, `origin`,
   `dataClassChanged`, volitelně `purpose`; #126 D6–D7): na serveru v režimu
   `development` `free` (ukázková / testovací data), s `--real-copy` nebo
   v produkci `realCopy`. Přehled tříd dává `ds-list`, změna `shpd-ds ds-class`.
@@ -259,6 +270,7 @@ aby se založilo schéma a načetla výchozí konfigurace modulů.
 | `--name <název>` | **povinné** — lidsky čitelný název DS |
 | `--language <cs\|en>` | **povinné** — výchozí jazyk DS, ISO 639-1. Zapíše se do `main.json` → `defaultLanguage`. |
 | `--country <cc>` | **povinné** — země subjektu, ISO 3166-1 alpha-2 lower-case (např. `cz`, `sk`). Validuje se jen tvar (`^[a-z]{2}$`) — sémantika proti `world.base.countries` patří volajícím (formulář hostingu, dev dashboard), cfgItem v okamžiku `ds-create` ještě není zkompilovaný. |
+| `--time-zone <zóna>` | volitelné — časová zóna zdroje dat, jméno IANA (`Europe/Prague`, `UTC`); zapíše se do `main.json` → `timeZone`. Bez volby výchozí zóna země z dat zemí `world.base`; u země bez výchozí zóny (`us`, `ca`, `au`, `br`, `ru`, …) je volba **povinná**. Neplatná nebo chybějící zóna = exit 1 ještě **před** založením databáze. Změna později: `shpd-ds ds-timezone`. |
 | `--module <id>` | volitelné (default: `install.base`) — install modul k aktivaci. Musí odpovídat adresáři `modules/install/<suffix>/`, jehož `module.jsonc` má id `install.<suffix>`. Seznam dostupných modulů: `ls modules/install/`. |
 | `--ds-id <id>` | volitelné — explicitní ID místo generovaného (formát `xxxx-xxxx-xxxx-xxxx`, a-z0-9). Používá agent `hosting-sync` (ID generuje hosting). Existující adresář = chyba. |
 | `--no-cron` | volitelné — hned po zápisu `main.json` zapíše `config/state.json` s `"cron": false` (`changedBy: ds-create`), takže DS nikdy neběží se zapnutým cronem ([ds-state.md](ds-state.md) §8). Pro cíl importu (#115 D14). Selhání zápisu je chyba příkazu s radou `shpd-ds ds-state cron --off`; souhrn hlásí `Cron: off`. Bez volby se `state.json` nezakládá. |
@@ -816,7 +828,7 @@ kombinaci voleb.
 ### `ds-list [--json]`
 
 ```bash
-shpd-server ds-list              # tabulka: ID | Name | Class | Purpose | Origin | Country | Modules | Cron | State [| Server AI] | Conversion
+shpd-server ds-list              # tabulka: ID | Name | Class | Purpose | Origin | Country | Time zone | Modules | Cron | State [| Server AI] | Conversion
 shpd-server ds-list --json       # stabilní kontrakt pro skripty a Clauda
 ```
 
@@ -832,7 +844,10 @@ admin spojení kvůli `rawDatabases` (níže). Řazení podle ID (jako `ds-cron`
 **Tabulka:** `Class` = `free` | `realCopy` | `realCopy*` (třída v `main.json`
 chybí — platí realCopy) | `realCopy!` (neplatná hodnota — platí realCopy);
 legenda pod tabulkou. `Purpose` zkrácený na 40 znaků (plná hodnota
-v `--json`). `Cron` `on` / `off` (poškozený `state.json` → `?`), `State`
+v `--json`). `Time zone` = zóna zdroje dat a odkud je (#179 D8,
+[time-zone.md](time-zone.md)): `Europe/Prague (config)` z `timeZone`
+v `main.json`, `Europe/Prague (country)` výchozí zóna země, `invalid` =
+zónu nejde určit (API odpovídá 503, oprava `shpd-ds ds-timezone set`). `Cron` `on` / `off` (poškozený `state.json` → `?`), `State`
 efektivní stav nebo `corrupted`. Sloupec `Server AI` jen na serveru v režimu
 `development`: `on` = zdroj je `free` a server má klíč (`dev-ai-key`).
 Poslední sloupec `Conversion` má `on` u zdroje dat v **režimu převodu**
@@ -853,13 +868,18 @@ sudo. Souhrn: `N data source(s): X free, Y realCopy (Z without explicit class)`.
       "dataClass": "free", "dataClassExplicit": true, "dataClassInvalid": false,
       "purpose": "…", "origin": "dataset-seed cz-vat-payer", "dataClassChanged": "2026-10-16T12:00:00Z",
       "dataset": { "name": "cz-vat-payer", "hash": "427e83…", "seededAt": "2026-10-16T12:00:00Z" },
-      "country": "cz", "defaultLanguage": "cs", "modules": ["install.base"], "databaseName": "…",
+      "country": "cz", "timeZone": "Europe/Prague", "timeZoneSource": "country",
+      "defaultLanguage": "cs", "modules": ["install.base"], "databaseName": "…",
       "state": "active", "cron": true, "conversion": false, "serverAi": true, "readable": true,
       "rawDatabases": 0
     }
   ]
 }
 ```
+
+`timeZone` + `timeZoneSource` (`config` | `country`) = časová zóna zdroje
+dat a její původ; obojí `null`, když zónu určit nejde (neplatné jméno,
+země bez výchozí zóny) nebo je `main.json` nečitelný.
 
 `rawDatabases` = počet surových databází zdroje dat (`<db>__raw_<n>`,
 [raw-layer.md](raw-layer.md), #185 D18), spočítaný **podle vzoru názvu**
@@ -1057,6 +1077,12 @@ k tomu je `test-round`.
 > **Pozor:** `shpd-ds` se musí spouštět z **adresáře datového zdroje**, který
 > obsahuje `config/main.json`. Většina příkazů jinak skončí chybou.
 > Typicky `cd /opt/shipard/data-sources/<id>` a poté `sudo shpd-ds <command>`.
+
+`shpd-ds` běží v **časové zóně zdroje dat** (`timeZone` v `main.json`, jinak
+výchozí zóna země — [time-zone.md](time-zone.md)): `date()` v příkazech je
+místní čas zdroje dat. Zdroj dat s neplatnou zónou odmítne každý příkaz
+kromě [`ds-timezone`](#ds-timezone), `version` a `help` — chyba poradí
+opravu. `shpd-server` běží v UTC.
 
 ### Základ
 
@@ -1430,6 +1456,34 @@ jen `dataset-seed`, #103 F6b D59). Přehled přes všechny zdroje:
 
 Exit 1: není adresář zdroje dat nebo nečitelný `main.json`, neznámá akce
 nebo třída, neplatný účel, přechod na `free` bez terminálu, chyba zápisu.
+
+#### `ds-timezone`
+
+```bash
+cd /opt/shipard/data-sources/<id>
+shpd-ds ds-timezone                              # show (výchozí akce)
+sudo shpd-ds ds-timezone set Europe/Prague       # zapíše zónu; změna se ptá
+sudo shpd-ds ds-timezone set Europe/Prague --yes # bez dotazu (skriptování)
+```
+
+Časová zóna zdroje dat — `timeZone` v `config/main.json` (#179 D2,
+[time-zone.md](time-zone.md)). V databázi je místní čas této zóny a příkaz
+**uložené časy nepřevádí**: po změně zóny se tytéž hodnoty čtou v nové zóně.
+
+- **`show`** — zóna, původ (`config/main.json` / výchozí zóna země) a místní
+  čas zdroje dat s posunem. U nepoužitelné zóny důvod a rada k opravě,
+  exit 1.
+- **`set <zóna>`** — jméno IANA (`Europe/Prague`, `UTC`); neznámé jméno
+  končí chybou a nic nezapíše. Zápis zóny, která už platí jako výchozí zóna
+  země, se **neptá** (nic se neposune — jen přestane záviset na datech
+  zemí). **Změna zóny se ptá**; bez terminálu (`-n`, přesměrovaný stdin)
+  končí chybou, pokud nedostane `--yes`. Stejná zóna jako v `main.json` je
+  `unchanged` a soubor se nepřepíše.
+
+Příkaz funguje i ve zdroji dat s neplatnou zónou — je to jediná cesta, jak
+ho opravit bez ruční úpravy `main.json` (ostatní příkazy `shpd-ds` takový
+zdroj dat odmítnou, API odpovídá 503). Zónu všech zdrojů dat ukazuje
+`shpd-server ds-list`, neplatnou hlásí `shpd-server doctor`.
 
 #### `ds-conversion`
 

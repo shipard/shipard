@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 566 tasků: **naplánováno** 4 · **částečně** 34 · **zrušeno** 1 · **hotovo** 527.
+Celkem 567 tasků: **naplánováno** 4 · **částečně** 34 · **zrušeno** 1 · **hotovo** 528.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -98,6 +98,7 @@ Nasazení, oprávnění, správa datových zdrojů, dev workflow, logování,
 | `ds-data-class.md` | Třída dat zdroje dat (`free` / `realCopy`, účel, původ) v `main.json`, `shpd-ds ds-class`, `shpd-server ds-list`, serverové AI podle třídy, třída v dotazu `ds-reset` a pruh „Kopie reálných dat“ (#126 D6–D12) |
 | `ds-secrets-split.md` | Tajemství zdroje dat z `main.json` do `secrets/` (heslo k databázi, relay pošty, OIDC `clientSecret`), přechodné čtení, migrace v `ds-upgrade`, `shpd-ds ds-secret`, sekce `doctor` (#126 B1, D1–D4) |
 | `ds-secrets-transition-end.md` | Konec přechodného čtení tajemství z `main.json` (hodnota se ignoruje, `doctor` chyba), migrátor podle `id` a hodnoty, fixtury, uvolnění pravidla pro AI — `main.json` číst smí, `secrets/` nikdy (#126 B2, D4–D5) |
+| `ds-timezone.md` | Časová zóna zdroje dat: klíč `timeZone` v `main.json` s výchozí zónou země, uplatnění v API a `shpd-ds` (procesy mimo zdroj dat v UTC), `ds-timezone`, SQL bez funkcí času, výměnný formát s posunem, dnešek ve frontendu (#179 D1–D9) |
 | `dev-https.md` | HTTPS na vývojovém serveru, fáze 1: adresování cestou podle režimu serveru (i `localhost` a jména), adresa ze schématu požadavku, tři vstupy (`http`/`https` na IP, `https` na jméno), `shpd-server dev-https` s certifikátem pro IP, nginx šablony a TLS bez HSTS, `doctor` hlídá certifikáty, přepínač Adresa v dashboardu (#183 D1–D6, U1) |
 | `dev-https-ipv6.md` | HTTPS na vývojovém serveru: IPv6 jen na vyžádání (`devAccess.ipv6`), certifikát pro IP bez IPv6 adres, `doctor` hlásí Shipard na globální IPv6 adrese — dashboard je bez přihlášení (#183 D8) |
 | `unified-logging.md` | Produkční `ErrorLogger` (JSON řádky, úrovně, deploy guide, migrace `error_log()`) |
