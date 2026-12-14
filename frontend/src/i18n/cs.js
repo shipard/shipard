@@ -170,6 +170,8 @@ export default {
   'login.error.oidc_email_ambiguous': 'E-mail odpovídá více účtům — propojení musí provést správce.',
   'login.error.oidc_account_inactive': 'Propojený účet je deaktivovaný.',
   'login.error.oidc_login_conflict': 'Účet s tímto přihlašovacím jménem už existuje. Kontaktujte správce.',
+  'login.error.oidc_identity_taken': 'Tento účet je už připojený k jinému uživateli. Pozvánka platí dál — otevřete ji znovu a zvolte jiný způsob přihlášení.',
+  'login.error.oidc_invite_invalid': 'Pozvánka už neplatí. Požádejte správce o novou.',
   'login.error.oidc_provider_error': 'Komunikace s poskytovatelem identity selhala. Zkuste to prosím znovu.',
   'login.notice.password_set': 'Heslo je nastavené, přihlaste se.',
   'login.forgot.link': 'Zapomenuté heslo?',

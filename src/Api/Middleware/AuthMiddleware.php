@@ -27,8 +27,10 @@ class AuthMiddleware
 	 * @var array<string, list<string>> controller → akce
 	 */
 	private const array EXEMPT = [
-		// Přihlášení teprve vzniká.
-		'auth' => ['login', 'oidcStart', 'oidcCallback', 'oidcExchange'],
+		// Přihlášení teprve vzniká. `oidcLinkStart` = start připojení účtu
+		// pozvánkou (#44 D9): pozvaný session nemá, oprávněním je token
+		// pozvánky v těle, který ověřuje OidcController.
+		'auth' => ['login', 'oidcStart', 'oidcCallback', 'oidcExchange', 'oidcLinkStart'],
 		// Forgot/reset flow běží z definice bez přihlášení (D20).
 		'password' => ['forgot', 'reset'],
 		// OIDC OP hostingu (D2): protokolové endpointy jsou z definice bez

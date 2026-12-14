@@ -36,7 +36,7 @@
   <!-- Jednotný shell pro všechny přihlášené (revize D10, task hosting-07):
        ne-admin dostává serverem ořezanou navigaci, portál je panel. -->
   <AppShell />
-{:else if authAction.kind === 'set-password'}
+{:else if authAction.kind === 'set-password' || authAction.kind === 'invite'}
   <SetPasswordScreen />
 {:else}
   <LoginScreen onSuccess={handleLoginSuccess} />

@@ -338,9 +338,16 @@ class RouterTest extends TestCase
 		$this->assertRoute($result, 'auth', 'oidcExchange');
 	}
 
+	public function testOidcLinkStart(): void
+	{
+		$result = $this->router->resolve('/api/v1/_auth/oidc/link-start', 'POST');
+		$this->assertInstanceOf(Route::class, $result);
+		$this->assertRoute($result, 'auth', 'oidcLinkStart');
+	}
+
 	public function testMethodNotAllowedOnOidcRoutes(): void
 	{
-		foreach ([['/_auth/oidc/start', 'POST'], ['/_auth/oidc/callback', 'POST'], ['/_auth/oidc/exchange', 'GET']] as [$path, $method]) {
+		foreach ([['/_auth/oidc/start', 'POST'], ['/_auth/oidc/callback', 'POST'], ['/_auth/oidc/exchange', 'GET'], ['/_auth/oidc/link-start', 'GET']] as [$path, $method]) {
 			$result = $this->router->resolve('/api/v1' . $path, $method);
 			$this->assertInstanceOf(Response::class, $result);
 			$this->assertSame('METHOD_NOT_ALLOWED', $result->getPayload()['error']['code']);

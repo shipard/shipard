@@ -8,10 +8,13 @@ use Shipard\Api\RequestBaseUrl;
 use Shipard\Api\Response;
 use Shipard\Api\SessionService;
 use Shipard\Core\Auth\GithubOauthClient;
+use Shipard\Core\Auth\AuthTokenService;
 use Shipard\Core\Auth\IdentityMapper;
+use Shipard\Core\Auth\InviteIdentityLinker;
 use Shipard\Core\Auth\OidcClient;
 use Shipard\Core\Auth\OidcDiscovery;
 use Shipard\Core\Auth\OidcException;
+use Shipard\Core\Auth\OidcProviderConfig;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Logging\ErrorLogger;
@@ -26,11 +29,19 @@ use Shipard\Core\Logging\ErrorLogger;
  *                                      302 na /app/?login=oidc&code={handoff}
  *                                      (+ return_to suffix, např. &op_auth=…)
  *   POST /_auth/oidc/exchange          {code} → login envelope (token nikdy v URL)
+ *   POST /_auth/oidc/link-start        {token, provider} → {url}: start flow se
+ *                                      záměrem připojit účet k pozvanému
+ *                                      uživateli (#44 D9)
  *
  * Chybové větve callbacku končí 302 na /app/?login_error={kod} — kódy viz
  * OidcException. Transakce flow žijí v core_system_auth_transactions:
  * start → callback (naplní handoff_code + session_token, expires +60 s)
  * → exchange (smaže řádek; kód je single-use).
+ *
+ * Připojení pozvánkou: transakce nese `link_token_id` (id řádku tokenu
+ * pozvánky, plaintext se neukládá). Start token jen ověří; callback místo
+ * mapování identity volá InviteIdentityLinker, který token spálí atomicky
+ * se zápisem identity. Úspěch pokračuje jako běžné přihlášení.
  */
 class OidcController
 {
@@ -44,6 +55,7 @@ class OidcController
 		private readonly IdentityMapper $mapper = new IdentityMapper(),
 		private readonly ?OidcClient $client = null,
 		private readonly ?GithubOauthClient $github = null,
+		private readonly InviteIdentityLinker $inviteLinker = new InviteIdentityLinker(),
 	) {}
 
 	public function start(Request $request, DataSourceConnection $db): Response
@@ -54,6 +66,72 @@ class OidcController
 			return Response::error('NOT_FOUND', 'Unknown OIDC provider', 404);
 		}
 
+		$returnTo = (string) ($request->getQueryParams()['return'] ?? '');
+		if ($returnTo !== '' && !self::isValidReturnTo($returnTo)) {
+			ErrorLogger::warn('OIDC start: invalid return param ignored', ['provider' => $provider->id]);
+			$returnTo = '';
+		}
+
+		try {
+			$url = $this->openTransaction($request, $db, $provider, $returnTo, null);
+		} catch (OidcException $e) {
+			ErrorLogger::warn('OIDC start failed', ['provider' => $provider->id, 'error' => $e->getMessage()]);
+			return $this->redirectError($request, $e->errorCode);
+		}
+
+		return Response::redirect($url);
+	}
+
+	/**
+	 * Start připojení účtu pozvánkou (#44 D9). Token pozvánky se jen ověří —
+	 * spálí ho až callback spolu se zápisem identity. Odpověď je `{url}`
+	 * a SPA na ni naviguje sama: token tak nejde v URL na poskytovatele ani
+	 * do logu webového serveru.
+	 */
+	public function linkStart(Request $request, DataSourceConnection $db): Response
+	{
+		$body = $request->getBody() ?? [];
+		$providerId = is_string($body['provider'] ?? null) ? $body['provider'] : '';
+		$token = is_string($body['token'] ?? null) ? $body['token'] : '';
+
+		$provider = $this->config->getAuthPolicy()->getProvider($providerId);
+		if ($provider === null) {
+			return Response::error('NOT_FOUND', 'Unknown OIDC provider', 404);
+		}
+
+		// Jen pozvánka — token resetu hesla účet připojit nesmí.
+		$found = $token === '' ? null : (new AuthTokenService($db))->find($token, [AuthTokenService::PURPOSE_INVITE]);
+		$user = $found === null ? null : $db->fetchRow(
+			'SELECT * FROM core_system_users WHERE id = %i',
+			$found['userId'],
+		);
+		if ($found === null || $user === null || !$user['is_active'] || (bool) ($user['is_system'] ?? false)) {
+			return Response::error('INVALID_TOKEN', 'Invalid or expired token', 400);
+		}
+
+		try {
+			$url = $this->openTransaction($request, $db, $provider, '', $found['id']);
+		} catch (OidcException $e) {
+			ErrorLogger::warn('OIDC link start failed', ['provider' => $provider->id, 'error' => $e->getMessage()]);
+			return Response::error('OIDC_PROVIDER_ERROR', 'Identity provider is not available', 502);
+		}
+
+		return Response::success(['url' => $url]);
+	}
+
+	/**
+	 * Společná část startu: založí transakci flow a vrátí authorize URL
+	 * poskytovatele. `$linkTokenId` = záměr připojit účet pozvánkou.
+	 *
+	 * @throws OidcException discovery poskytovatele selhalo
+	 */
+	private function openTransaction(
+		Request $request,
+		DataSourceConnection $db,
+		OidcProviderConfig $provider,
+		string $returnTo,
+		?int $linkTokenId,
+	): string {
 		// Oportunistický úklid — expirované transakce nikdo jiný nemaže.
 		$db->execute(
 			'DELETE FROM core_system_auth_transactions WHERE expires < %s',
@@ -65,40 +143,28 @@ class OidcController
 		$codeVerifier = $this->urlSafeToken(48);
 		$codeChallenge = $this->base64url(hash('sha256', $codeVerifier, true));
 
-		$returnTo = (string) ($request->getQueryParams()['return'] ?? '');
-		if ($returnTo !== '' && !self::isValidReturnTo($returnTo)) {
-			ErrorLogger::warn('OIDC start: invalid return param ignored', ['provider' => $provider->id]);
-			$returnTo = '';
-		}
-
 		$db->insertRow('core_system_auth_transactions', [
 			'state'         => $state,
 			'provider'      => $provider->id,
 			'pkce_verifier' => $codeVerifier,
 			'nonce'         => $nonce,
 			'return_to'     => $returnTo !== '' ? $returnTo : null,
+			'link_token_id' => $linkTokenId,
 			'created'       => date('Y-m-d H:i:s'),
 			'expires'       => date('Y-m-d H:i:s', time() + self::TRANSACTION_TTL_SECONDS),
 		]);
 
-		try {
-			// github: bez PKCE a nonce (OAuth apps je nepodporují) — transakce
-			// je nese dál (vygenerované, nepoužité), CSRF drží single-use state.
-			$url = $provider->kind === 'github'
-				? $this->githubClient()->buildAuthorizeUrl($provider, $state, $this->callbackUri($request))
-				: $this->oidcClient()->buildAuthorizeUrl(
-					$provider,
-					$state,
-					$nonce,
-					$codeChallenge,
-					$this->callbackUri($request),
-				);
-		} catch (OidcException $e) {
-			ErrorLogger::warn('OIDC start failed', ['provider' => $provider->id, 'error' => $e->getMessage()]);
-			return $this->redirectError($request, $e->errorCode);
-		}
-
-		return Response::redirect($url);
+		// github: bez PKCE a nonce (OAuth apps je nepodporují) — transakce
+		// je nese dál (vygenerované, nepoužité), CSRF drží single-use state.
+		return $provider->kind === 'github'
+			? $this->githubClient()->buildAuthorizeUrl($provider, $state, $this->callbackUri($request))
+			: $this->oidcClient()->buildAuthorizeUrl(
+				$provider,
+				$state,
+				$nonce,
+				$codeChallenge,
+				$this->callbackUri($request),
+			);
 	}
 
 	public function callback(Request $request, DataSourceConnection $db): Response
@@ -144,7 +210,12 @@ class OidcController
 				);
 				$identity = $client->validateIdToken($provider, (string) $tokens['id_token'], (string) $txn['nonce']);
 			}
-			$userId = $this->mapper->resolve($identity, $provider, $db);
+			// Transakce se záměrem připojení (#44 D9): identita se nemapuje,
+			// připojí se k pozvanému uživateli spolu se spálením tokenu.
+			$linkTokenId = $txn['link_token_id'] ?? null;
+			$userId = $linkTokenId !== null
+				? $this->inviteLinker->link((int) $linkTokenId, $identity, $provider, $db)
+				: $this->mapper->resolve($identity, $provider, $db);
 		} catch (OidcException $e) {
 			ErrorLogger::warn('OIDC callback failed', ['provider' => $provider->id, 'code' => $e->errorCode, 'error' => $e->getMessage()]);
 			return $this->redirectError($request, $e->errorCode);

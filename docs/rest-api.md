@@ -164,6 +164,7 @@ http://{ip-adresa}/{ds-id}/api/v1/{tabulka}
 | `GET` | `/api/v1/_auth/oidc/start?provider=x` | Start OIDC flow — 302 na authorize URL providera — **veřejné** |
 | `GET` | `/api/v1/_auth/oidc/callback` | Návrat od IdP — 302 na `/app/?login=oidc&code={handoff}` — **veřejné** |
 | `POST` | `/api/v1/_auth/oidc/exchange` | Výměna handoff kódu za token (envelope jako login) — **veřejné** |
+| `POST` | `/api/v1/_auth/oidc/link-start` | Start připojení účtu poskytovatele pozvánkou — `{token, provider}` → `{url}` (authorize URL, naviguje na ni aplikace); neznámý poskytovatel 404, neplatná pozvánka 400 `INVALID_TOKEN`, nedostupný poskytovatel 502 `OIDC_PROVIDER_ERROR` — **veřejné** ([auth.md](auth.md)) |
 | `POST` | `/api/v1/_auth/password/forgot` | Zapomenuté heslo — `{identifier}` (login/e-mail), vždy 200 — **veřejné** |
 | `POST` | `/api/v1/_auth/password/reset` | Nastavení hesla tokenem z mailu (reset i pozvánka) — **veřejné** |
 | `POST` | `/api/v1/_auth/password/change` | Změna hesla — `{currentPassword, newPassword}` (session) |
@@ -550,9 +551,9 @@ hromadně otaguje položky (merge s existujícími štítky, zápis přes
 úplný výčet s důvody je v [docs/auth.md](auth.md) → Přihlášení v API je
 fail-closed. Všechno ostatní vrací bez přihlášení 401.
 
-**Veřejné `/_auth/oidc` endpointy:** všechny tři OIDC routy jsou výjimky
+**Veřejné `/_auth/oidc` endpointy:** všechny čtyři OIDC routy jsou výjimky
 z autentizace (`AuthMiddleware::isExempt()`) — celý flow běží před vznikem
-tokenu. `start` a `exchange` sdílí login-class rate limit (10/min/IP);
+tokenu. `start`, `exchange` a `link-start` sdílí login-class rate limit (10/min/IP);
 `callback` je chráněný single-use state. Session token se do SPA nikdy
 nepředává v URL — jen jednorázový handoff kód s TTL 60 s, který
 `POST /exchange` vymění za standardní login envelope. Detaily:

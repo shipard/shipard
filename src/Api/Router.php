@@ -634,6 +634,14 @@ class Router
 			return new Route('auth', 'oidcExchange');
 		}
 
+		// Start připojení účtu pozvánkou (#44 D9) — {token, provider} → {url}.
+		if ($subpath === '/_auth/oidc/link-start') {
+			if ($method !== 'POST') {
+				return Response::error('METHOD_NOT_ALLOWED', 'Method not allowed', 405);
+			}
+			return new Route('auth', 'oidcLinkStart');
+		}
+
 		if ($subpath === '/_auth/password/forgot') {
 			if ($method !== 'POST') {
 				return Response::error('METHOD_NOT_ALLOWED', 'Method not allowed', 405);

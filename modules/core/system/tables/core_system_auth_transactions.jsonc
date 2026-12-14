@@ -66,6 +66,18 @@
             "nullable": true
         },
         {
+            // Připojení účtu pozvánkou (#44 D9): id řádku
+            // `core_system_auth_tokens`, který callback spálí spolu se
+            // zápisem identity. NULL = běžné přihlášení. Plaintext tokenu
+            // se neukládá nikam.
+            "id": "link_token_id",
+            "name": "Invitation token",
+            "name:cs": "Token pozvánky",
+            "name:en": "Invitation token",
+            "type": "int",
+            "nullable": true
+        },
+        {
             "id": "created",
             "name": "Created",
             "name:cs": "Vytvořeno",

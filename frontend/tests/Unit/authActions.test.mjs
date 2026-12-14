@@ -9,9 +9,17 @@ test('parses set-password action with token', () => {
   );
 });
 
+test('parses invite action with token', () => {
+  assert.deepEqual(
+    parseAuthAction('?auth_action=invite&token=shpd_pt_abc-123_XY'),
+    { kind: 'invite', token: 'shpd_pt_abc-123_XY' },
+  );
+});
+
 test('returns null without token', () => {
   assert.equal(parseAuthAction('?auth_action=set-password'), null);
   assert.equal(parseAuthAction('?auth_action=set-password&token='), null);
+  assert.equal(parseAuthAction('?auth_action=invite'), null);
 });
 
 test('returns null for unknown action', () => {

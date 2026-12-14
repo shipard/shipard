@@ -89,7 +89,7 @@ class InMemoryAuthDb extends DataSourceConnection
 			// Nullable sloupce vrací reálná DB vždy — doplnit jako NULL.
 			'core_system_auth_transactions' => $this->insert(
 				$this->transactions,
-				$data + ['handoff_code' => null, 'session_token' => null, 'return_to' => null],
+				$data + ['handoff_code' => null, 'session_token' => null, 'return_to' => null, 'link_token_id' => null],
 			),
 			'core_system_sessions'          => $this->insert($this->sessions, $data),
 			'core_system_auth_tokens'       => $this->insert($this->authTokens, $data),
@@ -169,10 +169,15 @@ class InMemoryAuthDb extends DataSourceConnection
 						&& in_array($row['purpose'], (array) $args[2], true)
 						&& $row['used_at'] === null
 						&& $row['expires'] > $this->toDateString($args[3])) {
-						return ['user_id' => $row['user_id']];
+						return ['id' => $row['id'], 'user_id' => $row['user_id']];
 					}
 				}
 				return null;
+			}
+			if (str_contains($sql, 'WHERE id =')) {
+				// AuthTokenService::consumeById() — lookup po spálení.
+				$row = $this->authTokens[(int) $args[1]] ?? null;
+				return $row === null ? null : ['user_id' => $row['user_id']];
 			}
 			foreach ($this->authTokens as $row) {
 				if ($row['token_hash'] === $args[1]) {
@@ -317,10 +322,12 @@ class InMemoryAuthDb extends DataSourceConnection
 			return;
 		}
 		if (str_contains($sql, 'UPDATE core_system_auth_tokens SET used_at')) {
-			// AuthTokenService::consume() — atomický single-use UPDATE.
+			// AuthTokenService::consume() / consumeById() — atomický
+			// single-use UPDATE, klíčem je hash tokenu nebo id řádku.
+			$byId = str_contains($sql, 'WHERE id =');
 			$this->affectedRows = 0;
 			foreach ($this->authTokens as $id => $row) {
-				if ($row['token_hash'] === $args[2]
+				if (($byId ? (int) $row['id'] === (int) $args[2] : $row['token_hash'] === $args[2])
 					&& in_array($row['purpose'], (array) $args[3], true)
 					&& $row['used_at'] === null
 					&& $row['expires'] > $this->toDateString($args[4])) {

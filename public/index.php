@@ -1755,6 +1755,7 @@ function dispatchAuth(
 			'oidcStart'    => $oidc->start($request, $db),
 			'oidcCallback' => $oidc->callback($request, $db),
 			'oidcExchange' => $oidc->exchange($request, $db),
+			'oidcLinkStart' => $oidc->linkStart($request, $db),
 			default        => Response::error('INTERNAL_ERROR', "Unknown auth action: {$action}", 500),
 		};
 	}

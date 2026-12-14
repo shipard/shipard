@@ -1,6 +1,6 @@
 # Pozvánka s volbou způsobu přihlášení a připojení účtu
 
-**Stav:** částečně — krok 1 (služba identit, evidence událostí, CLI) hotový 2026-12-14; zbývají kroky 2–5 (#44 D8–D11; task jádra, hosting D12–D14 v samostatném tasku)
+**Stav:** částečně — kroky 1 (služba identit, evidence událostí, CLI) a 2 (připojení účtu pozvánkou na serveru, e-mail pozvánky) hotové 2026-12-14; zbývají kroky 3–5 (#44 D8–D11; task jádra, hosting D12–D14 v samostatném tasku)
 
 > Task pro Claude Code (5 commitů). Issue #44, rozhodnutí D1–D7 (komentář
 > 2026-12-10) a D8–D14 (komentář 2026-12-14). Tento task je **obecná věc
@@ -187,6 +187,23 @@ Odkaz s `auth_action=invite`. Šablona resetu beze změny.
 
 Commit: `feat(auth): připojení účtu poskytovatele pozvánkou (#44)`
 
+**Doplnění při implementaci (2026-12-14):**
+
+- `link-start` při nedostupném poskytovateli (discovery) vrací 502
+  `OIDC_PROVIDER_ERROR`; token zůstává platný.
+- `InviteIdentityLinker` po spálení tokenu znovu ověří, že pozvaný
+  uživatel je aktivní a ne-systémový — mezi startem a návratem od
+  poskytovatele ho správce mohl deaktivovat. Jinak `oidc_invite_invalid`
+  a vše se vrátí.
+- Úspěšné připojení zapíše i poslední přihlášení (`touchLogin`), také
+  u účtu, který už připojený byl.
+- Frontend v tomto kroku jen rozpozná akci `invite` a otevře dosavadní
+  obrazovku nastavení hesla (odkaz z e-mailu tak funguje mezi commity)
+  a zná texty obou nových chyb; stránka s volbou způsobu je krok 3.
+- Tabulky výjimek a chybových kódů v `docs/auth.md` a řádek
+  v `docs/rest-api.md` jsou součástí tohoto kroku (pravidlo o výjimkách
+  přihlášení); souvislý popis zůstává na krok 5.
+
 ## 3. Stránka pozvánky — frontend (D8, D9)
 
 - `auth_action=invite` otevře stránku pozvánky (rozšířit
@@ -288,7 +305,7 @@ dokumentaci přidat ke kódu po krocích — nápověda nejpozději s krokem 3).
 ## Hotovo když
 
 - [x] `UserIdentities` jediný zápis identit, evidence událostí, CLI list / unlink
-- [ ] link-start + callback s připojením, token spálený jen s identitou
+- [x] link-start + callback s připojením, token spálený jen s identitou
 - [ ] e-mail a stránka pozvánky s volbou způsobu, nové chybové hlášky
 - [ ] detail uživatele: způsoby přihlášení, akce Odpojit s pojistkou
 - [ ] `docs/auth.md`, `docs/cli.md`, `CLAUDE.md`, nápověda, stav tasku, `tasks-index.py`

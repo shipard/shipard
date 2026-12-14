@@ -47,7 +47,8 @@ ořezává.
 
 | Routy | Cesta | Proč jdou bez přihlášení |
 |---|---|---|
-| `auth.login`, `auth.oidcStart`, `auth.oidcCallback`, `auth.oidcExchange` | `/_auth/login`, `/_auth/oidc/*` | přihlášení teprve vzniká |
+| `auth.login`, `auth.oidcStart`, `auth.oidcCallback`, `auth.oidcExchange` | `/_auth/login`, `/_auth/oidc/start`, `/callback`, `/exchange` | přihlášení teprve vzniká |
+| `auth.oidcLinkStart` | `POST /_auth/oidc/link-start` | start připojení účtu pozvánkou (#44 D9) — pozvaný session nemá; oprávněním je token pozvánky v těle, ověřuje ho `OidcController` |
 | `password.forgot`, `password.reset` | `/_auth/password/forgot`, `/reset` | zapomenuté heslo a pozvánka — uživatel session nemá |
 | `app.info`, `app.manifest`, `app.brandingGet` | `/_app/info`, `/_app/manifest`, `GET /_app/branding/{slot}` | přihlašovací obrazovka, favicon a manifest PWA; nesmí nést nic citlivého |
 | `openapi.spec` | `/_openapi.json` | jen při `api.openApiPublic` zdroje dat |
@@ -304,6 +305,8 @@ Redirect `/app/?login_error={kod}`, frontend překládá přes
 | `oidc_email_ambiguous` | E-mail odpovídá více účtům |
 | `oidc_account_inactive` | Propojený uživatel je deaktivovaný |
 | `oidc_login_conflict` | JIT: login (= e-mail) už existuje |
+| `oidc_identity_taken` | Připojení pozvánkou: účet poskytovatele už patří jinému uživateli — pozvánka platí dál |
+| `oidc_invite_invalid` | Připojení pozvánkou: pozvánka mezitím použitá, prošlá nebo nahrazená novou, nebo pozvaný uživatel už není aktivní |
 
 ### Shipard ID jako provider (hosting OP)
 
@@ -427,7 +430,11 @@ první řádek `Subject:` v `.txt`, fallback jazyka na `en`). Placeholders
 `{full_name} {login} {ds_name} {link} {ttl}`; jazyk dle
 `DataSourceConfig::getDefaultLanguage()`, `ds_name` = setting `app.name`
 ?? install name. Link: `{scheme}://{host}{devPrefix}/app/?auth_action=
-set-password&token=…` (dev prefix jako u OIDC redirectů).
+set-password&token=…` (dev prefix jako u OIDC redirectů); pozvánka má
+vlastní akci `auth_action=invite` — stránka s volbou způsobu přihlášení
+(#44 D8). Text pozvánky proto neříká „nastavte si heslo“ a poskytovatele
+nevyjmenovává. Starší odkaz `set-password` s tokenem pozvánky dál nastaví
+heslo.
 
 ### Pozvánka (invite)
 

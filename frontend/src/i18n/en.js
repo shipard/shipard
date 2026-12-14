@@ -161,6 +161,8 @@ export default {
   'login.error.oidc_email_ambiguous': 'The e-mail matches multiple accounts — an administrator must link them.',
   'login.error.oidc_account_inactive': 'The linked account is inactive.',
   'login.error.oidc_login_conflict': 'An account with this login already exists. Contact your administrator.',
+  'login.error.oidc_identity_taken': 'This account is already linked to another user. The invitation is still valid — open it again and choose another way to sign in.',
+  'login.error.oidc_invite_invalid': 'The invitation is no longer valid. Ask your administrator for a new one.',
   'login.error.oidc_provider_error': 'Communication with the identity provider failed. Please try again.',
   'login.notice.password_set': 'Password set — you can sign in now.',
   'login.forgot.link': 'Forgot password?',

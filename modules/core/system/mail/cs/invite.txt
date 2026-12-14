@@ -2,10 +2,13 @@ Subject: Pozvánka do aplikace {ds_name}
 
 Dobrý den, {full_name},
 
-byl vám vytvořen účet „{login}" v aplikaci {ds_name}. Pro první přihlášení
-si nastavte heslo na této adrese:
+byl vám vytvořen účet „{login}" v aplikaci {ds_name}. Pozvánku otevřete
+na této adrese:
 
 {link}
+
+Na stránce si zvolíte, jak se budete přihlašovat — heslem, nebo účtem,
+který správce aplikace povolil.
 
 Odkaz platí {ttl} a lze ho použít jen jednou. Pokud vypršel, požádejte
 správce o novou pozvánku.

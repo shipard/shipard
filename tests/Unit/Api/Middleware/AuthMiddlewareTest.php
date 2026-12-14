@@ -242,6 +242,7 @@ class AuthMiddlewareTest extends TestCase
 			'auth.login',
 			'auth.oidcCallback',
 			'auth.oidcExchange',
+			'auth.oidcLinkStart',
 			'auth.oidcStart',
 			'devices.peripherals',
 			'devices.printerProfiles',

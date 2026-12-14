@@ -15,6 +15,8 @@ namespace Shipard\Core\Auth;
  *   oidc_email_ambiguous   e-mail v DS není unikátní — auto-link zakázán
  *   oidc_account_inactive  propojený uživatel je deaktivovaný
  *   oidc_login_conflict    JIT: login (= e-mail) už existuje
+ *   oidc_identity_taken    připojení pozvánkou: účet už patří jinému uživateli
+ *   oidc_invite_invalid    připojení pozvánkou: pozvánka už neplatí
  */
 class OidcException extends \RuntimeException
 {

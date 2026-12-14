@@ -2,10 +2,13 @@ Subject: Invitation to {ds_name}
 
 Hello {full_name},
 
-an account "{login}" has been created for you in {ds_name}. To sign in for
-the first time, set your password here:
+an account "{login}" has been created for you in {ds_name}. Open your
+invitation here:
 
 {link}
+
+On that page you choose how you will sign in — with a password, or with
+an account your administrator has allowed.
 
 The link is valid for {ttl} and can be used only once. If it has expired,
 ask your administrator for a new invitation.
