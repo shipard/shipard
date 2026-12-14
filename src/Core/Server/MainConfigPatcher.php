@@ -127,6 +127,20 @@ final class MainConfigPatcher
     }
 
     /**
+     * Časová zóna zdroje dat (`timeZone`, #179 D2). Jméno ověřuje volající
+     * ({@see \Shipard\Core\Time\DataSourceTimeZone::isValid()}) — tady jen
+     * zápis klíče.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
+     */
+    public static function withTimeZone(array $config, string $timeZone): array
+    {
+        $config['timeZone'] = $timeZone;
+        return $config;
+    }
+
+    /**
      * Která sada ve zdroji dat je (`dataset`, #103 F6b D59): `null` klíč
      * odebere, jinak zapíše přesně `{name, hash, seededAt}` — hash obsahu
      * sady počítá `EvalRunStore::datasetHash()` (stejně jako v souboru

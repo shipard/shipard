@@ -17,6 +17,8 @@ use Shipard\Core\Security\DsSecretCipher;
 use Shipard\Core\Security\SecretsFileWriter;
 use Shipard\Core\Server\MainConfigPatcher;
 use Shipard\Core\Server\PermissionSpec;
+use Shipard\Core\Time\CountryTimeZones;
+use Shipard\Core\Time\DataSourceTimeZone;
 use Shipard\Core\Utils\IdGenerator;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -48,6 +50,12 @@ class DsCreateCommand extends Command
                  null,
                  InputOption::VALUE_REQUIRED,
                  'Country of the legal entity, ISO 3166-1 alpha-2 (e.g. cz, sk)',
+             )
+             ->addOption(
+                 'time-zone',
+                 null,
+                 InputOption::VALUE_REQUIRED,
+                 'Time zone of the data source, IANA name (e.g. Europe/Prague) — default: the time zone of the country; required for a country without a default time zone',
              )
              ->addOption(
                  'module',
@@ -215,6 +223,24 @@ class DsCreateCommand extends Command
             return Command::FAILURE;
         }
 
+        // Časová zóna (#179 D2): volba, jinak výchozí zóna země; země bez
+        // výchozí zóny volbu vyžaduje. Před jakoukoli mutací — klíč se do
+        // main.json zapíše vždy, zdroj dat tak na datech zemí dál nezávisí.
+        $timeZone = (string) ($input->getOption('time-zone') ?? '');
+        if ($timeZone === '') {
+            $timeZone = (string) (CountryTimeZones::zoneOf($country, $resolver) ?? '');
+            if ($timeZone === '') {
+                $output->writeln('<error>Option --time-zone is required: country ' . $country . ' has no default time zone</error>');
+                $output->writeln('<comment>Pass an IANA name, e.g. --time-zone=Europe/Prague</comment>');
+                return Command::FAILURE;
+            }
+        }
+        if (!DataSourceTimeZone::isValid($timeZone)) {
+            $output->writeln('<error>Invalid --time-zone: ' . $timeZone . '</error>');
+            $output->writeln('<comment>Must be an IANA time zone name (e.g. Europe/Prague, UTC)</comment>');
+            return Command::FAILURE;
+        }
+
         // Explicit ID from the hosting agent (D3), otherwise generate one.
         $dataSourcesDir = $this->getDataSourcesDir();
         $dsIdOption = $input->getOption('ds-id');
@@ -286,6 +312,7 @@ class DsCreateCommand extends Command
             'modules'         => [$moduleId],
             'defaultLanguage' => $language,
             'country'         => $country,
+            'timeZone'        => $timeZone,
             'database_name'   => $dbName,
             'database_user'   => $dbUser,
             'created'         => date('c'),
@@ -351,6 +378,7 @@ class DsCreateCommand extends Command
         $output->writeln("  Module:        <comment>{$moduleId}</comment>");
         $output->writeln("  Language:      <comment>{$language}</comment>");
         $output->writeln("  Country:       <comment>{$country}</comment>");
+        $output->writeln("  Time zone:     <comment>{$timeZone}</comment>");
         $output->writeln("  Database:      <comment>{$dbName}</comment>");
         $output->writeln("  DB User:       <comment>{$dbUser}</comment>");
         $output->writeln("  Directory:     <comment>{$dataSourceDir}</comment>");

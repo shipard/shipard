@@ -49,6 +49,9 @@ use Shipard\Core\Module\ModuleClassLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Viewer\ViewerRegistry;
 
+// Proces běží v UTC, dokud není znám zdroj dat (#179 D3) — php.ini nerozhoduje.
+\Shipard\Core\Time\DataSourceTimeZone::server();
+
 $request        = Request::fromGlobals();
 
 // Set request context immediately so even early errors carry it
@@ -103,6 +106,10 @@ try {
 
 	// DS is now known — propagate to logger
 	ErrorLogger::setDsId($resolved->config->getId());
+
+	// Časová zóna zdroje dat (#179 D3) — od teď date() i DateTime vracejí
+	// místní čas zdroje dat. Neurčitelná zóna = 503 (fail-closed).
+	DataSourceResolver::applyTimeZone($resolved->config, $modulePathResolver);
 
 	// ── 4. Load table definitions (localized) ─────────────────────────────────
 	$language = resolveLanguage($request, $resolved->config);

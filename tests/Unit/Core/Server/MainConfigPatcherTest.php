@@ -234,4 +234,16 @@ class MainConfigPatcherTest extends TestCase
             'dvakrát'          => [['install.base', 'facility.core', 'install.base']],
         ];
     }
+
+    public function testWithTimeZoneAddsOrReplacesTheKeyAndKeepsTheRest(): void
+    {
+        $config = ['id' => 'abcd-efgh-ijkl-mnop', 'country' => 'cz', 'modules' => ['install.base']];
+
+        $added = MainConfigPatcher::withTimeZone($config, 'Europe/Prague');
+        $this->assertSame($config + ['timeZone' => 'Europe/Prague'], $added);
+
+        $replaced = MainConfigPatcher::withTimeZone($added, 'Europe/Bratislava');
+        $this->assertSame('Europe/Bratislava', $replaced['timeZone']);
+        $this->assertSame(array_keys($added), array_keys($replaced), 'pozice klíče se nemění');
+    }
 }

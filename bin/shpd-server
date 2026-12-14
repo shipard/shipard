@@ -10,6 +10,10 @@ use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Module\ModuleClassLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Server\DataSourceModules;
+use Shipard\Core\Time\DataSourceTimeZone;
+
+// Proces mimo zdroj dat běží výslovně v UTC (#179 D3) — php.ini nerozhoduje.
+DataSourceTimeZone::server();
 
 try {
     $sc = new ServerConfig();

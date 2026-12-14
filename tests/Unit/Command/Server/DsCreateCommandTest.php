@@ -70,6 +70,21 @@ class DsCreateCommandTest extends TestCase
             (string) json_encode(['id' => 'install.base', 'name' => 'Base']),
         );
 
+        // Data zemí s výchozí zónou (#179 D2): `us` ji nemá.
+        mkdir($this->modulesDir . '/world/base/config', 0755, true);
+        file_put_contents(
+            $this->modulesDir . '/world/base/module.jsonc',
+            (string) json_encode(['id' => 'world.base', 'name' => 'World']),
+        );
+        file_put_contents($this->modulesDir . '/world/base/config/countries.jsonc', <<<'JSONC'
+            {
+                // Země s jedinou zónou
+                "cz": { "name": "Czechia", "timeZone": "Europe/Prague", },
+                "sk": { "name": "Slovakia", "timeZone": "Europe/Bratislava", },
+                "us": { "name": "United States", },
+            }
+            JSONC);
+
         $this->serverConfig = $this->createMock(ServerConfig::class);
         $this->serverConfig->method('load');
 
@@ -578,5 +593,57 @@ class DsCreateCommandTest extends TestCase
             is_dir($path) ? $this->rmdirRecursive($path) : unlink($path);
         }
         rmdir($dir);
+    }
+
+    // ── časová zóna (#179 D2) ────────────────────────────────────────────────
+
+    public function testDsCreateWritesTheDefaultTimeZoneOfTheCountry(): void
+    {
+        $this->serverConfig->method('getMode')->willReturn('development');
+
+        $this->assertSame(0, $this->createCommandTester()->execute(['--name' => 'Dev', '--language' => 'en', '--country' => 'sk']));
+        $this->assertSame('Europe/Bratislava', $this->createdMainJson()['timeZone']);
+    }
+
+    public function testDsCreateTimeZoneOptionWins(): void
+    {
+        $this->serverConfig->method('getMode')->willReturn('development');
+
+        $this->assertSame(0, $this->createCommandTester()->execute(self::BASE_ARGS + ['--time-zone' => 'Europe/London']));
+        $this->assertSame('Europe/London', $this->createdMainJson()['timeZone']);
+    }
+
+    public function testDsCreateRequiresTheTimeZoneForACountryWithoutADefault(): void
+    {
+        $this->serverConfig->method('getMode')->willReturn('development');
+        $this->databaseManager->expects($this->never())->method('createDatabase');
+        $tester = $this->createCommandTester();
+
+        $this->assertSame(1, $tester->execute(['--name' => 'Dev', '--language' => 'en', '--country' => 'us']));
+        $this->assertStringContainsString('Option --time-zone is required: country us has no default time zone', $tester->getDisplay());
+        $this->assertSame([], glob($this->tempDir . '/*'), 'nic se nezaložilo');
+    }
+
+    public function testDsCreateForACountryWithoutADefaultTakesTheOption(): void
+    {
+        $this->serverConfig->method('getMode')->willReturn('development');
+        $tester = $this->createCommandTester();
+
+        $this->assertSame(0, $tester->execute(
+            ['--name' => 'Dev', '--language' => 'en', '--country' => 'us', '--time-zone' => 'America/Chicago'],
+        ));
+        $this->assertSame('America/Chicago', $this->createdMainJson()['timeZone']);
+        $this->assertMatchesRegularExpression('/Time zone:\s+America\/Chicago/', $tester->getDisplay());
+    }
+
+    public function testDsCreateRejectsAnInvalidTimeZoneBeforeCreatingAnything(): void
+    {
+        $this->serverConfig->method('getMode')->willReturn('development');
+        $this->databaseManager->expects($this->never())->method('createDatabase');
+        $tester = $this->createCommandTester();
+
+        $this->assertSame(1, $tester->execute(self::BASE_ARGS + ['--time-zone' => 'CEST']));
+        $this->assertStringContainsString('Invalid --time-zone: CEST', $tester->getDisplay());
+        $this->assertSame([], glob($this->tempDir . '/*'));
     }
 }

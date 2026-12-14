@@ -9,6 +9,7 @@ use Shipard\Core\Config\DataClass;
 use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Database\DatabaseManager;
 use Shipard\Core\Database\RawDatabaseNames;
+use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Server\DataSourceInfo;
 use Shipard\Core\Server\DataSourceInventory;
 use Shipard\Core\Utils\IdGenerator;
@@ -51,6 +52,19 @@ class DsListCommand extends Command
         return '/opt/shipard/data-sources';
     }
 
+    /** Moduly kvůli výchozí zóně země (#179 D8); bez server.json jen hlavní kořen. */
+    protected function getModulePathResolver(): ModulePathResolver
+    {
+        $main = dirname(__DIR__, 3) . '/modules';
+        try {
+            $cfg = new ServerConfig();
+            $cfg->load();
+            return ModulePathResolver::fromServerConfig($cfg, $main);
+        } catch (\Throwable) {
+            return new ModulePathResolver([$main]);
+        }
+    }
+
     /** Server mode; 'development' when server.json is missing (production always has it). */
     protected function getServerMode(): string
     {
@@ -88,7 +102,7 @@ class DsListCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $infos = (new DataSourceInventory($this->getDataSourcesDir()))->scan();
+        $infos = (new DataSourceInventory($this->getDataSourcesDir(), $this->getModulePathResolver()))->scan();
         $mode = $this->getServerMode();
         $development = $mode === ServerAiConnection::MODE_DEVELOPMENT;
         $serverAi = $development && $this->serverOffersAi();
@@ -114,7 +128,7 @@ class DsListCommand extends Command
             return Command::SUCCESS;
         }
 
-        $headers = ['ID', 'Name', 'Class', 'Purpose', 'Origin', 'Country', 'Modules', 'Cron', 'State'];
+        $headers = ['ID', 'Name', 'Class', 'Purpose', 'Origin', 'Country', 'Time zone', 'Modules', 'Cron', 'State'];
         if ($development) {
             $headers[] = 'Server AI';
         }
@@ -143,6 +157,7 @@ class DsListCommand extends Command
                 $info->readable ? $this->shorten($info->purpose) : '?',
                 $info->readable ? ($info->origin ?? '') : '?',
                 $info->readable ? ($info->country ?? '') : '?',
+                $this->timeZoneLabel($info),
                 $info->readable ? implode(', ', $info->modules) : '?',
                 $info->state === 'corrupted' ? '?' : ($info->cronEnabled ? 'on' : '<comment>off</comment>'),
                 $info->state,
@@ -156,6 +171,7 @@ class DsListCommand extends Command
         $table->render();
 
         $output->writeln('  Class: free | realCopy | realCopy* = not set in main.json (counts as realCopy) | realCopy! = invalid value (counts as realCopy)');
+        $output->writeln('  Time zone: (config) = main.json timeZone | (country) = default time zone of the country | invalid = cannot be determined — the API answers 503, fix with shpd-ds ds-timezone set <zone>');
         $output->writeln('  Conversion: on = target of a data conversion (main.json conversion) — ds-upgrade creates no reference data and the data source can be reset, also from the application');
         if ($unreadable > 0) {
             $output->writeln('  ? = config/main.json not readable — run as the data sources owner or with sudo');
@@ -183,6 +199,17 @@ class DsListCommand extends Command
             return $info->dataClass->value . '*';
         }
         return $info->dataClass->value;
+    }
+
+    private function timeZoneLabel(DataSourceInfo $info): string
+    {
+        if (!$info->readable) {
+            return '?';
+        }
+        if ($info->timeZone === null) {
+            return '<error>invalid</error>';
+        }
+        return $info->timeZone . ' (' . $info->timeZoneSource . ')';
     }
 
     private function shorten(?string $purpose): string

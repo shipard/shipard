@@ -32,10 +32,14 @@ final class DsApplicationFactory
      *     z aktuálního adresáře (pro testy; `[]` = jen jádro)
      * @param DataSourceModules|null $modules zdroj definic modulů (testy,
      *     `bin/shpd-ds` předává resolver, který už má)
+     * @param string|null $timeZoneError zónu zdroje dat nejde určit (#179) —
+     *     aplikace pak odmítne všechny příkazy kromě cesty k nápravě; zónu
+     *     procesu nastavuje `bin/shpd-ds`, továrna na ni nesahá
      */
-    public static function create(?array $activeModules = null, ?DataSourceModules $modules = null): Application
+    public static function create(?array $activeModules = null, ?DataSourceModules $modules = null, ?string $timeZoneError = null): Application
     {
         $app = new ShipardApplication('Shipard Data Source Tool', Version::VERSION);
+        $app->setTimeZoneError($timeZoneError);
         $app->add(new \Shipard\Command\DataSource\VersionCommand());
         $help = new \Shipard\Command\DataSource\HelpCommand();
         $app->add($help);
@@ -45,6 +49,7 @@ final class DsApplicationFactory
         $app->add(new \Shipard\Command\DataSource\DsStateCommand());
         $app->add(new \Shipard\Command\DataSource\DsClassCommand());
         $app->add(new \Shipard\Command\DataSource\DsConversionCommand());
+        $app->add(new \Shipard\Command\DataSource\DsTimezoneCommand());
         $app->add(new \Shipard\Command\DataSource\DsModuleCommand());
         $app->add(new \Shipard\Command\DataSource\UserCreateCommand());
         $app->add(new \Shipard\Command\DataSource\UserSetAdminCommand());

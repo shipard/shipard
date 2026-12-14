@@ -40,6 +40,7 @@ Každý záznam obsahuje:
 - `continent` — kontinent (`europe`, `asia`, `africa`, `north_america`, `south_america`, `oceania`)
 - `currency` — výchozí měna (klíč do `currencies.jsonc`)
 - `languages` — úřední jazyky (pole klíčů do `languages.jsonc`)
+- `timeZone` — výchozí časová zóna země (jméno IANA, `Europe/Prague`) — výchozí zóna zdroje dat bez klíče `timeZone` v `main.json` (#179 D2, `docs/time-zone.md`). Mají ho země s jedinou zónou a evropské země s víc zónami (hlavní zóna: `de`, `es`, `pt`, `cy`, `ua`); země bez pole výchozí zónu nemá a `ds-create` u ní vyžaduje `--time-zone`
 
 ### currencies.jsonc
 
