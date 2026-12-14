@@ -255,6 +255,7 @@ class AuthMiddlewareTest extends TestCase
 			'hostingOidc.jwks',
 			'hostingOidc.token',
 			'hostingServer.confirm',
+			'hostingServer.dsUsers',
 			'hostingServer.queue',
 			'hostingServer.reconcile',
 			'hostingServer.stats',

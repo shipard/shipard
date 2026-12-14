@@ -6,6 +6,11 @@
 
     "adminOnly": true,
 
+    // Vazby jsou odvozená data (#44 D5, D12, D13): zrcadlí identity hostingu
+    // ve zdrojích dat a plní je jen agent přes DsUserMirror. Generické CRUD
+    // je nezaloží ani nesmaže, cestu formuláře zavírá DsUserLinkDocument.
+    "systemManaged": true,
+
     "displayPattern": "{id}",
 
     "docStates": {
@@ -79,6 +84,33 @@
             "name:en": "Last entered",
             "type": "datetime",
             "nullable": true,
+            "group": "link"
+        },
+
+        // --- odpojení z portálu (#44 D14) ---
+
+        {
+            // Uživatel na portálu požádal o odpojení účtu; agent ho ve
+            // zdroji dat provede a vazba zmizí. Odmítnutí požadavek vynuluje.
+            "id": "leave_requested_at",
+            "name": "Leave requested at",
+            "name:cs": "Požadavek na odpojení",
+            "name:en": "Leave requested at",
+            "type": "datetime",
+            "nullable": true,
+            "system": true,
+            "group": "link"
+        },
+        {
+            // Důvod, proč zdroj dat odpojení odmítl (`lastAdmin`).
+            "id": "leave_error",
+            "name": "Leave error",
+            "name:cs": "Odpojení odmítnuto",
+            "name:en": "Leave error",
+            "type": "varchar",
+            "length": 40,
+            "nullable": true,
+            "system": true,
             "group": "link"
         },
 

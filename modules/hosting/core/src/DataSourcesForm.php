@@ -136,7 +136,7 @@ class DataSourcesForm extends TableForm
 
     /**
      * Vlastník DS (U1) — záměrně select s přednačtenými options (vzor
-     * DsUsersForm), ne lookup: LookupController nemá TableAccessGuard
+     * formulář uživatele), ne lookup: LookupController nemá TableAccessGuard
      * a lookup na core_system_users by vystavil seznam uživatelů
      * ne-admin portálovým účtům.
      *

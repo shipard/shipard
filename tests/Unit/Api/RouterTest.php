@@ -1073,6 +1073,15 @@ class RouterTest extends TestCase
 		$this->assertRoute($result, 'hostingServer', 'confirm');
 	}
 
+	public function testHostingServerDsUsersPost(): void
+	{
+		$result = $this->router->resolve('/api/v1/_hosting/server/ds-users', 'POST');
+		$this->assertInstanceOf(Route::class, $result);
+		$this->assertRoute($result, 'hostingServer', 'dsUsers');
+
+		$this->assertInstanceOf(Response::class, $this->router->resolve('/api/v1/_hosting/server/ds-users', 'GET'));
+	}
+
 	public function testHostingServerQueuePostNotAllowed(): void
 	{
 		$result = $this->router->resolve('/api/v1/_hosting/server/queue', 'POST');

@@ -368,14 +368,14 @@ class HostingPortalController
 
         $maxOwned = $this->maxOwned($db);
         if ($maxOwned !== null) {
+            // Limit je na **vlastněné** zdroje dat (#44): vazby na portálu
+            // zrcadlí identity, takže nesou i cizí zdroje dat, kam je člověk
+            // jen pozvaný — ty se do stropu nepočítají.
             $activeOwned = (int) $db->fetchSingle(
-                'SELECT COUNT(*) FROM `hosting_core_ds_users` AS du'
-                . ' JOIN `hosting_core_data_sources` AS ds ON ds.`id` = du.`data_source`'
-                . ' WHERE du.`user` = %i AND ds.`lifecycle` = %s'
-                . ' AND du.`docState` IN %in AND ds.`docState` IN %in',
+                'SELECT COUNT(*) FROM `hosting_core_data_sources`'
+                . ' WHERE `owner` = %i AND `lifecycle` = %s AND `docState` IN %in',
                 $userId,
                 'active',
-                self::ACTIVE_DOC_STATES,
                 self::ACTIVE_DOC_STATES,
             );
             if ($activeOwned + $openRequests >= $maxOwned) {

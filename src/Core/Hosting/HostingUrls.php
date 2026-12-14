@@ -17,6 +17,16 @@ final class HostingUrls
     }
 
     /**
+     * Issuer hostingu, jak ho nesou zdroje dat (#44 D12): hodnota settingu
+     * `hosting.oidc.issuer` bez koncového lomítka. Tak ho fronta posílá do
+     * `auth.providers` a tak ho snímek identit vrací — porovnává se přesně.
+     */
+    public static function issuerFromSetting(mixed $setting): string
+    {
+        return is_string($setting) ? rtrim($setting, '/') : '';
+    }
+
+    /**
      * Base URL AI gateway (D5) z issueru — stejný host, cesta
      * /_hosting/oidc → /_hosting/ai-gw. Klienti k ní appendují /v1/messages.
      */

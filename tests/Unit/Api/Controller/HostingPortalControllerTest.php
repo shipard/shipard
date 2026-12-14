@@ -582,8 +582,13 @@ class HostingPortalControllerTest extends TestCase
                 if (str_contains($sql, 'hosting_core_servers')) {
                     return $defaultServerId;
                 }
-                if (str_contains($sql, 'hosting_core_ds_users')) {
+                // Strop vlastněných zdrojů dat (#44): počítá se podle
+                // vlastníka, ne podle vazeb na portálu.
+                if (str_contains($sql, '`owner` = %i AND `lifecycle` = %s')) {
                     return $activeOwned;
+                }
+                if (str_contains($sql, 'hosting_core_ds_users')) {
+                    throw new \LogicException('max_owned se nepočítá z vazeb portálu');
                 }
                 if (str_contains($sql, '`web_id` = %s')) {
                     return in_array((string) $args[0], $takenWebIds, true) ? 1 : null;

@@ -197,6 +197,19 @@
             "nullable": true,
             "group": "status"
         },
+        {
+            // Čas posledního přijatého snímku identit (#44 D12) — zapisuje
+            // jen DsUserMirror, i když snímek vazby nezměnil. Řídí kadenci
+            // snímků (`users_wanted` v odpovědi reconcile).
+            "id": "users_synced_at",
+            "name": "Users synced at",
+            "name:cs": "Vazby srovnány",
+            "name:en": "Users synced at",
+            "type": "datetime",
+            "nullable": true,
+            "system": true,
+            "group": "status"
+        },
 
         // --- audit ---
 

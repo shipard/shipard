@@ -891,6 +891,7 @@ class Router
 			'queue'     => ['GET', 'queue'],
 			'confirm'   => ['POST', 'confirm'],
 			'stats'     => ['POST', 'stats'],
+			'ds-users'  => ['POST', 'dsUsers'],
 		];
 		if (!isset($actions[$rest])) {
 			return Response::error('NOT_FOUND', 'Not found', 404);

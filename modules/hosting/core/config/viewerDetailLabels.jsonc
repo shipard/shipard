@@ -66,6 +66,8 @@
         // ── DsUsersViewer (Uživatelé zdrojů dat) ────────────────────────
         // Detail: nadpis skupiny vlastností vazby uživatel ↔ zdroj dat.
         "groupLink": { "name": "Link", "name:cs": "Vazba", "name:en": "Link" },
+        // Detail: důvod, proč zdroj dat odpojení z portálu odmítl (#44 D14).
+        "leaveErrorLastAdmin": { "name": "last admin of the data source", "name:cs": "poslední správce zdroje dat", "name:en": "last admin of the data source" },
 
         // ── MailRoutersViewer (Mail-routery) ────────────────────────────
         // Řádek seznamu: stav API klíče.

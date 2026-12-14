@@ -31,6 +31,15 @@ class InMemoryHostingServerDb extends DataSourceConnection
     public array $settings = [];
     private int $nextId = 1;
 
+    private const array DS_USER_DEFAULTS = [
+        'role' => 'member',
+        'last_entered' => null,
+        'leave_requested_at' => null,
+        'leave_error' => null,
+        'docState' => 40,
+        'docStateMain' => 3,
+    ];
+
     public static function create(): self
     {
         $ref = new \ReflectionClass(self::class);
@@ -65,6 +74,7 @@ class InMemoryHostingServerDb extends DataSourceConnection
             'owner' => null,
             'web_id' => null,
             'install_module' => null,
+            'users_synced_at' => null,
             // Zrcadlí sloupcové defaulty po ALTER (ds-setup Task 02).
             'language' => 'cs',
             'country' => 'cz',
@@ -78,7 +88,13 @@ class InMemoryHostingServerDb extends DataSourceConnection
 
     public function addUser(array $row): int
     {
-        return $this->insert($this->users, $row + ['is_active' => 1, 'email' => null]);
+        return $this->insert($this->users, $row + ['is_active' => 1, 'is_system' => 0, 'email' => null]);
+    }
+
+    /** Vazba uživatel ↔ zdroj dat se sloupcovými defaulty tabulky. */
+    public function addDsUser(array $row): int
+    {
+        return $this->insert($this->dsUsers, $row + self::DS_USER_DEFAULTS);
     }
 
     public function addAiToken(array $row): int
@@ -106,7 +122,7 @@ class InMemoryHostingServerDb extends DataSourceConnection
     public function insertRow(string $table, array $data): int
     {
         return match ($table) {
-            'hosting_core_ds_users' => $this->insert($this->dsUsers, $data),
+            'hosting_core_ds_users' => $this->insert($this->dsUsers, $data + self::DS_USER_DEFAULTS),
             'hosting_core_ai_tokens' => $this->insert($this->aiTokens, $data),
             'hosting_core_ds_stats' => $this->insert($this->dsStats, $data),
             default => throw new \LogicException("InMemoryHostingServerDb: unexpected insert into {$table}"),
@@ -210,6 +226,22 @@ class InMemoryHostingServerDb extends DataSourceConnection
             return $min;
         }
 
+        // users_wanted: COUNT(*) aktivních DS serveru z nahlášené inventury
+        // bez čerstvého snímku identit (#44 D12).
+        if (str_contains($sql, 'users_synced_at')) {
+            $count = 0;
+            foreach ($this->dataSources as $row) {
+                if ((int) ($row['server'] ?? 0) === (int) $args[1]
+                    && $row['lifecycle'] === $args[2]
+                    && in_array((string) $row['ds_id'], (array) $args[3], true)
+                    && ($row['users_synced_at'] === null || (string) $row['users_synced_at'] < (string) $args[4])
+                ) {
+                    $count++;
+                }
+            }
+            return $count;
+        }
+
         throw new \LogicException("InMemoryHostingServerDb: unexpected fetchSingle: {$sql}");
     }
 
@@ -243,6 +275,28 @@ class InMemoryHostingServerDb extends DataSourceConnection
             }
         }
 
+        // DsUserMirror: vazby zdroje dat podle id.
+        if (str_contains($sql, 'hosting_core_ds_users') && str_contains($sql, 'data_source =')) {
+            $out = [];
+            foreach ($this->dsUsers as $row) {
+                if ((int) $row['data_source'] === (int) $args[1]) {
+                    $out[] = $row;
+                }
+            }
+            return $out;
+        }
+        // DsUserMirror: uživatelé hostingu ze snímku (ne systémoví).
+        if (str_contains($sql, 'core_system_users') && str_contains($sql, 'id IN')) {
+            $out = [];
+            foreach ((array) $args[1] as $id) {
+                $row = $this->users[(int) $id] ?? null;
+                if ($row !== null && (int) ($row['is_system'] ?? 0) === 0) {
+                    $out[] = ['id' => (int) $id];
+                }
+            }
+            return $out;
+        }
+
         throw new \LogicException("InMemoryHostingServerDb: unexpected fetchAll: {$sql}");
     }
 
@@ -267,7 +321,27 @@ class InMemoryHostingServerDb extends DataSourceConnection
             }
             return;
         }
+        if ($table === 'hosting_core_ds_users') {
+            if (isset($this->dsUsers[$id])) {
+                $this->dsUsers[$id] = array_merge($this->dsUsers[$id], $data);
+            }
+            return;
+        }
         throw new \LogicException("InMemoryHostingServerDb: unexpected update of {$table}");
+    }
+
+    public function deleteWhere(string $table, string $where, mixed ...$whereParams): void
+    {
+        if ($table !== 'hosting_core_ds_users' || $where !== 'id = %i') {
+            throw new \LogicException("InMemoryHostingServerDb: unexpected delete from {$table}");
+        }
+        unset($this->dsUsers[(int) $whereParams[0]]);
+    }
+
+    /** Bez skutečného spojení — práce proběhne rovnou. */
+    public function transactional(callable $work): mixed
+    {
+        return $work();
     }
 
     private function insert(array &$storage, array $data): int

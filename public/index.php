@@ -786,6 +786,7 @@ function dispatchHostingServer(
 		'queue'     => $ctrl->queue($request, $db, $tables),
 		'confirm'   => $ctrl->confirm($request, $db, $tables),
 		'stats'     => $ctrl->stats($request, $db, $tables),
+		'dsUsers'   => $ctrl->dsUsers($request, $db, $tables),
 		default     => Response::error('INTERNAL_ERROR', "Unknown hostingServer action: {$route->action}", 500),
 	};
 }

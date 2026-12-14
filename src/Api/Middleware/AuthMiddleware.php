@@ -40,7 +40,7 @@ class AuthMiddleware
 		// Provisioning API pro DS servery (D3): klíče shpd_hk_ jsou vázané
 		// na řádek serveru, ne uživatele — validuje je HostingServerController
 		// sám (AuthContext ne-uživatelské principály nenese).
-		'hostingServer' => ['reconcile', 'queue', 'confirm', 'stats'],
+		'hostingServer' => ['reconcile', 'queue', 'confirm', 'stats', 'dsUsers'],
 		// Lookup a report mail-routerů (D4, #208 D9): klíče shpd_hk_ vázané
 		// na řádek routeru validuje HostingMailController sám (stejný princip).
 		'hostingMail' => ['lookup', 'report'],

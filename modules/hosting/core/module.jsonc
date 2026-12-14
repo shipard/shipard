@@ -56,6 +56,11 @@
         {
             "table": "hosting_core_ai_tokens",
             "class": "Shipard\\Module\\Hosting\\Core\\HostingAiTokenDocument"
+        },
+        {
+            // Vazby plní jen agent (#44 D13) — dokument odmítá ruční zápis.
+            "table": "hosting_core_ds_users",
+            "class": "Shipard\\Module\\Hosting\\Core\\DsUsers\\DsUserLinkDocument"
         }
     ],
 
@@ -111,6 +116,18 @@
                     "hint:cs": "Kolik zdrojů dat smí jeden uživatel portálu vlastnit (self-service). Prázdné = 5, 0 = bez limitu.",
                     "hint:en": "Max data sources owned by one portal user (self-service). Empty = 5, 0 = no limit.",
                     "maxLength": 10
+                },
+                {
+                    // #44 D12, D13: vypnuté = hosting snímky identit jen
+                    // vyhodnotí (plán v běhu agenta), vazby nemění.
+                    "id": "hosting.dsUsers.mirror",
+                    "type": "checkbox",
+                    "name": "Portal links follow data source identities",
+                    "name:cs": "Vazby portálu podle identit zdrojů dat",
+                    "name:en": "Portal links follow data source identities",
+                    "hint": "When on, the agent's identity snapshots replace the portal links of each data source — a link without a linked Shipard account is removed. Turn on after reviewing the plan printed by hosting-sync --dry-run.",
+                    "hint:cs": "Zapnuté: snímky identit od agenta nahrazují vazby zdroje dat na portálu — vazba bez připojeného Shipard účtu zmizí. Zapněte až po kontrole plánu, který vypíše hosting-sync --dry-run.",
+                    "hint:en": "When on, the agent's identity snapshots replace the portal links of each data source — a link without a linked Shipard account is removed. Turn on after reviewing the plan printed by hosting-sync --dry-run."
                 }
             ]
         }
@@ -282,10 +299,6 @@
         {
             "table": "hosting_core_data_sources",
             "class": "Shipard\\Module\\Hosting\\Core\\DataSourcesForm"
-        },
-        {
-            "table": "hosting_core_ds_users",
-            "class": "Shipard\\Module\\Hosting\\Core\\DsUsersForm"
         },
         {
             "table": "hosting_core_mail_routers",

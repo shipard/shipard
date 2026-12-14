@@ -682,8 +682,161 @@ class HostingServerControllerTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
+    // ds-users — snímky identit (#44 D12, D13)
+    // -------------------------------------------------------------------------
+
+    public function testDsUsersRequiresServerKey(): void
+    {
+        $resp = $this->controller->dsUsers(
+            $this->req('POST', 'ds-users', body: ['dataSources' => []], token: false),
+            $this->db,
+            $this->tables(),
+        );
+
+        $this->assertSame(401, $this->getStatus($resp));
+    }
+
+    public function testDsUsersWithoutHostingModuleIs404(): void
+    {
+        $resp = $this->controller->dsUsers($this->req('POST', 'ds-users', body: ['dataSources' => []]), $this->db, []);
+
+        $this->assertSame(404, $this->getStatus($resp));
+    }
+
+    public function testDsUsersRequiresDataSourcesArray(): void
+    {
+        $resp = $this->controller->dsUsers(
+            $this->req('POST', 'ds-users', body: ['dryRun' => true]),
+            $this->db,
+            $this->tables(),
+        );
+
+        $this->assertSame(422, $this->getStatus($resp));
+        $this->assertSame('VALIDATION_ERROR', $resp->getPayload()['error']['code']);
+    }
+
+    public function testDsUsersReplacesLinksWhenTheMirrorIsOn(): void
+    {
+        $this->db->setSetting('hosting.dsUsers.mirror', true);
+        $dsRow = $this->db->addDataSource(['ds_id' => 'aaaa-aaaa-aaaa-aaaa', 'name' => 'Firma', 'server' => $this->serverId]);
+        $guest = $this->db->addUser(['login' => 'host']);
+        $this->db->addDsUser(['user' => $guest, 'data_source' => $dsRow, 'role' => 'member']);
+
+        $resp = $this->dsUsers([[
+            'ds_id' => 'aaaa-aaaa-aaaa-aaaa',
+            'issuer' => self::ISSUER,
+            'users' => [['sub' => (string) $this->ownerId, 'role' => 'admin']],
+        ]]);
+
+        $this->assertSame(200, $this->getStatus($resp));
+        $this->assertSame(
+            ['ok' => true, 'mirror' => true, 'dryRun' => false, 'accepted' => 1, 'added' => 1, 'updated' => 0, 'removed' => 1],
+            $resp->getPayload()['data'],
+        );
+        $this->assertSame([$this->ownerId], array_values(array_map(
+            static fn (array $row): int => (int) $row['user'],
+            $this->db->dsUsers,
+        )));
+    }
+
+    public function testDsUsersDryRunReturnsPlanAndWritesNothing(): void
+    {
+        $this->db->setSetting('hosting.dsUsers.mirror', true);
+        $dsRow = $this->db->addDataSource(['ds_id' => 'aaaa-aaaa-aaaa-aaaa', 'name' => 'Firma', 'server' => $this->serverId]);
+        $guest = $this->db->addUser(['login' => 'host']);
+        $this->db->addDsUser(['user' => $guest, 'data_source' => $dsRow, 'role' => 'member']);
+
+        $resp = $this->dsUsers([['ds_id' => 'aaaa-aaaa-aaaa-aaaa', 'issuer' => null, 'users' => []]], dryRun: true);
+
+        $data = $resp->getPayload()['data'];
+        $this->assertTrue($data['dryRun']);
+        $this->assertSame(1, $data['removed']);
+        $this->assertSame([['ds_id' => 'aaaa-aaaa-aaaa-aaaa', 'user' => $guest, 'change' => 'remove']], $data['plan']);
+        $this->assertCount(1, $this->db->dsUsers);
+        $this->assertNull($this->db->dataSources[$dsRow]['users_synced_at']);
+    }
+
+    public function testDsUsersWithTheMirrorOffOnlyPlans(): void
+    {
+        // Výchozí stav: první ostrý snímek by smazal vazby bez identity —
+        // dokud správce zrcadlení nezapne, hosting jen řekne, co by udělal.
+        $dsRow = $this->db->addDataSource(['ds_id' => 'aaaa-aaaa-aaaa-aaaa', 'name' => 'Firma', 'server' => $this->serverId]);
+        $guest = $this->db->addUser(['login' => 'host']);
+        $this->db->addDsUser(['user' => $guest, 'data_source' => $dsRow, 'role' => 'member']);
+
+        $resp = $this->dsUsers([['ds_id' => 'aaaa-aaaa-aaaa-aaaa', 'issuer' => null, 'users' => []]]);
+
+        $data = $resp->getPayload()['data'];
+        $this->assertFalse($data['mirror']);
+        $this->assertTrue($data['dryRun']);
+        $this->assertSame(1, $data['removed']);
+        $this->assertArrayHasKey('plan', $data);
+        $this->assertCount(1, $this->db->dsUsers);
+    }
+
+    public function testDsUsersIgnoresDataSourceOfAnotherServer(): void
+    {
+        $this->db->setSetting('hosting.dsUsers.mirror', true);
+        $dsRow = $this->db->addDataSource(['ds_id' => 'aaaa-aaaa-aaaa-aaaa', 'name' => 'Cizí', 'server' => $this->otherServerId]);
+        $this->db->addDsUser(['user' => $this->ownerId, 'data_source' => $dsRow, 'role' => 'admin']);
+
+        $resp = $this->dsUsers([['ds_id' => 'aaaa-aaaa-aaaa-aaaa', 'issuer' => null, 'users' => []]]);
+
+        $this->assertSame(0, $resp->getPayload()['data']['accepted']);
+        $this->assertCount(1, $this->db->dsUsers);
+    }
+
+    public function testReconcileAlwaysCarriesUsersWanted(): void
+    {
+        // Klíč v odpovědi říká agentovi, že hosting snímky umí — i vypnutý.
+        $data = $this->reconcile()->getPayload()['data'];
+
+        $this->assertArrayHasKey('users_wanted', $data);
+        $this->assertFalse($data['users_wanted']);
+    }
+
+    public function testReconcileWantsUsersForReportedDataSourceWithoutSnapshot(): void
+    {
+        $this->db->setSetting('hosting.dsUsers.mirror', true);
+        $dsRow = $this->db->addDataSource(['ds_id' => 'aaaa-aaaa-aaaa-aaaa', 'name' => 'Firma', 'server' => $this->serverId]);
+        $request = fn (): Response => $this->controller->reconcile(
+            $this->req('POST', 'reconcile', body: ['version' => '0.1.0', 'dataSources' => [['ds_id' => 'aaaa-aaaa-aaaa-aaaa']]]),
+            $this->db,
+            $this->tables(),
+        );
+
+        $this->assertTrue($request()->getPayload()['data']['users_wanted']);
+
+        $this->db->dataSources[$dsRow]['users_synced_at'] = date('Y-m-d H:i:s');
+        $this->assertFalse($request()->getPayload()['data']['users_wanted']);
+    }
+
+    public function testReconcileDoesNotWantUsersWhileTheMirrorIsOff(): void
+    {
+        $this->db->addDataSource(['ds_id' => 'aaaa-aaaa-aaaa-aaaa', 'name' => 'Firma', 'server' => $this->serverId]);
+
+        $resp = $this->controller->reconcile(
+            $this->req('POST', 'reconcile', body: ['version' => '0.1.0', 'dataSources' => [['ds_id' => 'aaaa-aaaa-aaaa-aaaa']]]),
+            $this->db,
+            $this->tables(),
+        );
+
+        $this->assertFalse($resp->getPayload()['data']['users_wanted']);
+    }
+
+    // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    /** @param list<mixed> $dataSources */
+    private function dsUsers(array $dataSources, bool $dryRun = false): Response
+    {
+        $body = ['dataSources' => $dataSources];
+        if ($dryRun) {
+            $body['dryRun'] = true;
+        }
+        return $this->controller->dsUsers($this->req('POST', 'ds-users', body: $body), $this->db, $this->tables());
+    }
 
     /** @param list<mixed> $items */
     private function stats(array $items): Response
