@@ -2092,6 +2092,13 @@ Zápis tvoří jedno místo v backendu a jedno ve frontendu:
   `utils/formatDateCore.js` (jazyk parametrem, bez `Intl`, testy). Jádro
   sdílí i vývojářský dashboard se svým jazykem.
 
+**Časová zóna** (#179, [time-zone.md](time-zone.md)): hodnoty ze serveru
+jsou místní čas zdroje dat bez posunu a obrazovka je ukazuje, jak přišly —
+žádný převod do zóny prohlížeče. Výchozí „dnes“ a „teď“ (výchozí období,
+předvyplněné pole data) se **nepočítá** z `new Date()`, ale funkcemi
+`utils/dsClock.js` v zóně zdroje dat ([frontend.md](frontend.md) → Dnešek
+a teď v zóně zdroje dat).
+
 Pravidla:
 
 - **Prázdná hodnota** → backend `null` (vlastnost se v detailu vynechá),

@@ -130,9 +130,7 @@ class AiTokensViewer extends TableViewer
                 'value' => ($this->formatDateTime($record['last_used']) ?? ''),
             ];
         }
-        if (!empty($record['note'])) {
-            $items[] = ['label' => $this->columnLabel('note', 'Note'), 'value' => (string) $record['note']];
-        }
+        // Poznámka je titulek hlavičky (detailHeader) — Přehled ji neopakuje (#140 D26).
         $items[] = ['label' => $this->text('tokenCreated', 'Created'), 'value' => ($this->formatDateTime($record['created']) ?? '')];
 
         return [[

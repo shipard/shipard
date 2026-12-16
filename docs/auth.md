@@ -16,6 +16,11 @@ Session mechanika (`shpd_st_`, 24 h TTL, refresh s rotací, logout,
 session vznikne. Mintování a invalidaci session drží `SessionService`
 (`src/Api/SessionService.php`), který nově plní i `ip_address`.
 
+Čím se uživatel přihlašuje (heslo, účty poskytovatelů), si volí sám na
+stránce **pozvánky** (#44 D8) — viz Pozvánka s volbou způsobu přihlášení.
+Vazby uživatele na účty poskytovatelů zapisuje jen služba `UserIdentities`
+(viz Identity uživatelů a evidence připojení).
+
 ## Přihlášení v API je fail-closed
 
 Požadavek **bez hlavičky `Authorization`** (nebo s prázdným Bearer) projde
@@ -47,14 +52,16 @@ ořezává.
 
 | Routy | Cesta | Proč jdou bez přihlášení |
 |---|---|---|
-| `auth.login`, `auth.oidcStart`, `auth.oidcCallback`, `auth.oidcExchange` | `/_auth/login`, `/_auth/oidc/*` | přihlášení teprve vzniká |
+| `auth.login`, `auth.oidcStart`, `auth.oidcCallback`, `auth.oidcExchange` | `/_auth/login`, `/_auth/oidc/start`, `/callback`, `/exchange` | přihlášení teprve vzniká |
+| `auth.oidcLinkStart` | `POST /_auth/oidc/link-start` | start připojení účtu pozvánkou (#44 D9) — pozvaný session nemá; oprávněním je token pozvánky v těle, ověřuje ho `OidcController` |
 | `password.forgot`, `password.reset` | `/_auth/password/forgot`, `/reset` | zapomenuté heslo a pozvánka — uživatel session nemá |
 | `app.info`, `app.manifest`, `app.brandingGet` | `/_app/info`, `/_app/manifest`, `GET /_app/branding/{slot}` | přihlašovací obrazovka, favicon a manifest PWA; nesmí nést nic citlivého |
 | `openapi.spec` | `/_openapi.json` | jen při `api.openApiPublic` zdroje dat |
 | `devices.self`, `devices.peripherals`, `devices.printerProfiles` | `/_devices/self`, `/_devices/self/peripherals`, `/_devices/printer-profiles` | podepsaná volání zařízení — ověřuje `DevicesController` podpisem výzvy (`docs/native-bridge.md` §7.2) |
 | `hostingOidc.discovery`, `jwks`, `authorize`, `token` | `/_hosting/oidc/*` | protokolové endpointy OIDC OP; `approve` výjimkou **není** (session uživatele) |
-| `hostingServer.reconcile`, `queue`, `confirm`, `stats` | `/_hosting/server/*` | klíč serveru `shpd_hk_` ověřuje `HostingServerController` |
+| `hostingServer.reconcile`, `queue`, `confirm`, `stats`, `dsUsers` | `/_hosting/server/*` | klíč serveru `shpd_hk_` ověřuje `HostingServerController` (`dsUsers` = snímky identit zdrojů dat, #44 D12) |
 | `hostingMail.lookup` | `/_hosting/mail/lookup` | klíč routeru `shpd_hk_` ověřuje `HostingMailController` |
+| `hostingMail.report` | `/_hosting/mail/report` | klíč routeru `shpd_hk_` ověřuje `HostingMailController` (#208 D9) |
 | `hostingAiGateway.messages` | `/_hosting/ai-gw/*` | token gateway `shpd_gw_` ověřuje `HostingAiGatewayController` |
 
 **Nepovinné přihlášení** má jediná routa: `devices.challenge`
@@ -93,7 +100,8 @@ K adrese v `<img src>`, `<a href>`, `<iframe src>` ani `window.open`
 prohlížeč hlavičku `Authorization` nepřipojí. Soubory z API (přílohy, tisky,
 exporty reportů, avatar) se proto stahují přes `fetch` s hlavičkou
 (`getBlob()` v `api/client.js`) a zobrazují z object URL — bez cookies a bez
-podepsaných adres. Adresa API smí do takového atributu jen u výjimek
+podepsaných adres (jediná cookie API je vazba připojení pozvánkou na
+prohlížeč, přihlašovací není — viz Pozvánka s volbou způsobu přihlášení). Adresa API smí do takového atributu jen u výjimek
 (branding, start OIDC); hlídá to `frontend/tests/Unit/apiUrlUsage.test.mjs`.
 Viz `docs/frontend.md` → Soubory z API.
 
@@ -289,6 +297,154 @@ je stabilní. E-mail u IdP se může měnit, `(issuer, sub)` lookup funguje dál
 JIT uživatelé mají `password_hash NULL` — lokální login vrací 401 se stejnou
 hláškou jako špatné heslo (žádný leak existence účtu).
 
+`IdentityMapper` identitu jen hledá a rozhoduje; **zapisuje ji služba**
+`UserIdentities` (další oddíl) — propojení e-mailem cestou `autoLink`,
+založení uživatele cestou `jit`.
+
+### Identity uživatelů a evidence připojení (`UserIdentities`, #44 D10, D11)
+
+`Shipard\Core\Auth\UserIdentities` je **jediné místo, které identity
+zapisuje** — tabulka je `systemManaged`, generické CRUD ani formulář do ní
+nepíšou (`UserIdentitiesWriteTest`). Nový kód, který má účet poskytovatele
+připojit nebo odpojit, volá službu; vlastní `INSERT` / `DELETE` nad
+`core_system_user_identities` do kódu nepatří.
+
+- `link(userId, provider, issuer, subject, emailAtLink, via, actorUserId)`
+  → `LinkResult`: `linked` (nová identita), `alreadyLinked` (účet už patří
+  témuž uživateli — nic se nezapíše) nebo `takenByOther` (patří jinému —
+  nic se nezapíše, rozhodnutí je na volajícím). Souběžné připojení téhož
+  účtu rozhodne unikátní klíč `(issuer, subject)`.
+- `unlink(identityId, via, actorUserId)` — v jedné transakci smaže
+  identitu, zapíše událost a **zneplatní všechny relace uživatele**
+  (i ty vzniklé heslem). `UserIdentityNotFoundException`, když identita
+  neexistuje nebo ji mezitím odpojil jiný požadavek.
+- **Pojistka posledního správce** (D11): `unlink()` hodí
+  `LastAdminLoginException`, když je uživatel jediný aktivní administrátor
+  zdroje dat, nemá heslo a odpojovaná identita je jeho poslední. Platí pro
+  každého volajícího — akci v detailu i příkaz; cesta ven je
+  `auth-emergency-login`.
+- `touchLogin()`, `find()`, `findByAccount()`, `listForUser()`,
+  `listWithLogins()` — čtení a čas posledního přihlášení.
+- `snapshotForIssuer(issuer)` — snímek pro hosting (#44 D12): subject
+  a příznak správce aktivních ne-systémových uživatelů s účtem daného
+  issueru; jméno, login ani e-mail ven nejdou. Vypisuje ho
+  `shpd-ds hosting-identities --json`.
+- **Značka změny pro hosting**: úspěšné `link()` i `unlink()` založí
+  nebo posune `tmp/hosting-identities.changed` v adresáři zdroje dat
+  (`Core\Server\HostingIdentitiesMarker`, vlastník zdroje dat). Agent
+  hostingu podle ní pošle čerstvý snímek hned a značku smaže; nehostovaný
+  zdroj dat soubor jen drží. Selhání zápisu značky připojení ani odpojení
+  nezastaví (jen log) — hosting si snímek do ~10 minut vyžádá sám. Změna
+  `is_admin` a `is_active` uživatele značku nezakládá. Spojení bez
+  adresáře zdroje dat (testy) značku nepíše. Viz `docs/hosting.md` §5.2
+  krok 4.
+
+**Evidence** `core_system_user_identity_events` (tableId 498,
+`systemManaged`, v `keepOnReset`): řádek za každé připojení a odpojení —
+`event` (`linked` / `unlinked`, cfgItem `core.system.identityEvents`),
+`via`, kopie `provider` / `issuer` / `subject` / `email` (identita po
+odpojení zmizí, evidence ji pamatuje), `actor_user_id` (kdo to udělal:
+u přihlášení a pozvánky uživatel sám, u akce v detailu správce, `NULL`
+u příkazu) a `created`. Služba řádky jen přidává.
+
+| `via` | Kdo zapisuje |
+|-------|--------------|
+| `invite` | `InviteIdentityLinker` — pozvaný se přihlásil účtem z pozvánky |
+| `autoLink` | `IdentityMapper` — ověřený e-mail u poskytovatele s `autoLinkEmail` |
+| `jit` | `IdentityMapper` — uživatel založený při prvním přihlášení |
+| `cli` | `user-create --identity-*`, `user-identity-unlink` |
+| `admin` | akce Odpojit účet v detailu uživatele |
+| `portal` | uživatel si účet odpojil na portálu hostingu — agent `hosting-sync` volá `user-identity-unlink --via=portal` (#44 D14, `docs/hosting.md` §6.3); touto cestou jde odpojit jen účet s issuerem provideru `shipard-id` (`AuthPolicy::getHostingProvider()`), jiný končí `refused` / `notHostingAccount` (D16) |
+
+Hodnoty drží konstanty `UserIdentities::VIA_*` (cfgItem
+`core.system.identityEventVia`). Evidenci aplikace zatím neukazuje —
+čte se dotazem nad tabulkou.
+
+### Pozvánka s volbou způsobu přihlášení (#44 D8, D9)
+
+Odkaz pozvánky (`auth_action=invite`, viz Pozvánka níže) otevře stránku,
+kde si pozvaný zvolí heslo, nebo účet poskytovatele z politiky zdroje dat.
+Heslo jde dosavadní cestou (`POST /_auth/password/reset`). Účet
+poskytovatele připojuje běžný OIDC flow, do kterého je vložen token
+pozvánky:
+
+```
+Prohlížeč                          Server                         IdP
+    │  POST /_auth/oidc/link-start {token, provider}              │
+    │──────────────────────────────►│  token pozvánky platí?      │
+    │                               │  (find — nespaluje)         │
+    │      200 {url}                │  INSERT transakce           │
+    │      Set-Cookie shpd_oidc_link│  + link_token_id            │
+    │◄──────────────────────────────│  + browser_binding (otisk)  │
+    │  navigace na authorize URL ─────────────────────────────────►
+    │                 … přihlášení u IdP …                         │
+    │  GET /_auth/oidc/callback?code=…&state=…  (Cookie)          │
+    │──────────────────────────────►│  otisk cookie = transakce?  │
+    │                               │  validace jako u přihlášení │
+    │                               │  InviteIdentityLinker.link()│
+    │                               │   ├ consumeById(token)      │
+    │                               │   ├ UserIdentities.link()   │
+    │                               │   └ touchLogin()            │
+    │            302                │  createSession()            │
+    │◄──────────────────────────────│                             │
+    │  /app/?login=oidc&code={handoff}  → exchange jako u přihlášení
+```
+
+- **`link-start`** je výjimka z přihlášení (pozvaný session nemá) —
+  oprávněním je token pozvánky v těle. Neznámý poskytovatel 404
+  `NOT_FOUND`; neplatný, použitý, prošlý nebo jiný než pozvánkový token
+  i neaktivní nebo systémový uživatel 400 `INVALID_TOKEN`; nedostupný
+  poskytovatel 502 `OIDC_PROVIDER_ERROR`. Sdílí limit požadavků třídy
+  login (10 za minutu na IP). Tělo bere jen jako `application/json`,
+  jinak 415 `UNSUPPORTED_MEDIA_TYPE` — formulář z cizí stránky takový
+  požadavek bez preflightu neodešle, takže oběti nejde podstrčit cookie
+  a transakci s cizím tokenem.
+- **Připojení je vázané na prohlížeč** (#44 D15). `link-start` vygeneruje
+  náhodnou hodnotu (32 B), pošle ji v cookie `shpd_oidc_link` (`HttpOnly`,
+  `SameSite=Lax`, `Secure` přes https, `Max-Age` = životnost transakce,
+  `Path` = cesta callbacku včetně `/{ds-id}` při adresování cestou —
+  jiný požadavek ji nedostane) a do transakce uloží jen její SHA-256
+  (`browser_binding`). Callback transakce s `link_token_id` porovná otisk
+  cookie z požadavku (`Request::getCookie()`) s transakcí; chybí-li
+  transakci otisk, požadavku cookie, nebo se neshodují, končí
+  `oidc_link_browser_mismatch` — **dřív, než se zavolá poskytovatel
+  a `InviteIdentityLinker`**, takže se token nespálí, identita nevznikne
+  a pozvánka platí dál. Odpověď callbacku připojení cookie vždy smaže
+  (úspěch i chyba). Proč: transakce sama k prohlížeči vázaná není. Bez
+  vazby by správce kteréhokoli zdroje dat pozval vlastního uživatele,
+  zavolal `link-start` a authorize URL poslal oběti — ta přihlášená na
+  hostingu projde tichým SSO (`docs/hosting.md` §5.4) bez jediné otázky
+  a její Shipard účet by se připojil k útočníkovu uživateli. U běžného
+  přihlášení je totéž neškodné (oběť se přihlásí sama sebou), proto
+  `start` cookie nenastavuje a callback bez `link_token_id` ji nečte ani
+  nemaže. Dvě připojení rozběhnutá v jednom prohlížeči: druhý
+  `link-start` cookie přepíše a první skončí neshodou.
+- **Cookie vazby je jediná cookie API a není přihlašovací údaj** —
+  relace dál žije jen v `localStorage` a v hlavičce `Authorization`;
+  cookie sama nic neotevře, jen dovolí dokončit připojení, které tento
+  prohlížeč začal.
+- **Transakce nese id tokenu** (`link_token_id`), ne jeho text — v URL
+  ani v databázi plaintext pozvánky není.
+- **Callback s `link_token_id` nejde přes `IdentityMapper`**: e-mail
+  u poskytovatele se s e-mailem uživatele neporovnává, `autoLinkEmail`
+  ani `jitProvision` se neuplatní. Komu účet patří, říká pozvánka.
+- **Token se spálí až s úspěšným připojením.** `InviteIdentityLinker`
+  běží v jedné transakci: spálení tokenu (`consumeById`, rozhodují
+  affected rows) → kontrola, že je uživatel dál aktivní a není systémový
+  → `UserIdentities::link(…, via: invite)`. Účet jiného uživatele
+  (`takenByOther`) = `oidc_identity_taken` a **rollback** — pozvánka
+  platí dál a pozvaný zvolí jiný způsob. Token mezitím použitý, prošlý
+  nebo nahrazený = `oidc_invite_invalid`.
+- Účet, který už témuž uživateli patří, projde (pozvánka se spálí,
+  uživatel je přihlášen, nová událost nevzniká).
+- Po připojení je pozvaný rovnou přihlášen — handoff a `exchange` jsou
+  stejné jako u přihlášení.
+
+Stačí jeden způsob; další se doplní novou pozvánkou. Odpojit účet
+poskytovatele jde v detailu uživatele (akce záznamu
+`core.system.unlinkIdentity`, jen administrátor) nebo příkazem
+`user-identity-unlink` — obojí přes `UserIdentities::unlink()`.
+
 ### Chybové kódy
 
 Redirect `/app/?login_error={kod}`, frontend překládá přes
@@ -303,6 +459,9 @@ Redirect `/app/?login_error={kod}`, frontend překládá přes
 | `oidc_email_ambiguous` | E-mail odpovídá více účtům |
 | `oidc_account_inactive` | Propojený uživatel je deaktivovaný |
 | `oidc_login_conflict` | JIT: login (= e-mail) už existuje |
+| `oidc_identity_taken` | Připojení pozvánkou: účet poskytovatele už patří jinému uživateli — pozvánka platí dál |
+| `oidc_invite_invalid` | Připojení pozvánkou: pozvánka mezitím použitá, prošlá nebo nahrazená novou, nebo pozvaný uživatel už není aktivní |
+| `oidc_link_browser_mismatch` | Připojení pozvánkou: callback se vrátil do jiného prohlížeče, než který pozvánku otevřel (chybí cookie vazby, neshoduje se, nebo transakce otisk nemá) — pozvánka platí dál (#44 D15) |
 
 ### Shipard ID jako provider (hosting OP)
 
@@ -348,6 +507,13 @@ i `jitProvision` fungují dle politiky DS.
   (`login.providerHint`) jen když je vidět obojí.
 - Pure helpery `parseOidcRedirect` / `buildOidcStartUrl` v `api/oidc.js`
   (bez závislosti na window — testovatelné v node:test).
+- Stránka pozvánky (`SetPasswordScreen.svelte` v režimu pozvánky, viz
+  Frontend (0b)): tlačítko poskytovatele volá `startInviteLink(token,
+  providerId)` z `api/auth.js` (`POST …/link-start`) a naviguje na vrácenou
+  adresu. Cookie vazby na prohlížeč z odpovědi uloží prohlížeč sám
+  (`fetch` na stejný origin, výchozí `credentials`), frontend s ní
+  nepracuje. Návrat je stejný jako u přihlášení (`?login=oidc&code=` nebo
+  `?login_error=`).
 
 ## Admin model — is_admin a ochrana systémových tabulek (Fáze 0a)
 
@@ -395,6 +561,10 @@ plaintext `shpd_pt_` + 32 B base64url jde jednorázově do mailu.
 - `consume(token, purposes)` — atomický `UPDATE … SET used_at` rozhodnutý
   přes affected rows: single-use i při souběhu. Miss větev uklízí tokeny
   expirované >30 dní — žádný cron není potřeba.
+- `find(token, purposes)` — jako `validate()`, vrací i id tokenu
+  (`{id, userId}`); `consumeById(tokenId, purposes)` — spálení podle id
+  se stejnou atomickou kontrolou, bez úklidu. Obojí pro připojení účtu
+  pozvánkou (#44 D9): transakce OIDC si pamatuje id tokenu, ne jeho text.
 
 Pozvánka je technicky reset s delším TTL a jinou šablonou — obě purposes
 konzumuje stejná landing page (`/_auth/password/reset` bere obě).
@@ -426,7 +596,11 @@ první řádek `Subject:` v `.txt`, fallback jazyka na `en`). Placeholders
 `{full_name} {login} {ds_name} {link} {ttl}`; jazyk dle
 `DataSourceConfig::getDefaultLanguage()`, `ds_name` = setting `app.name`
 ?? install name. Link: `{scheme}://{host}{devPrefix}/app/?auth_action=
-set-password&token=…` (dev prefix jako u OIDC redirectů).
+set-password&token=…` (dev prefix jako u OIDC redirectů); pozvánka má
+vlastní akci `auth_action=invite` — stránka s volbou způsobu přihlášení
+(#44 D8). Text pozvánky proto neříká „nastavte si heslo“ a poskytovatele
+nevyjmenovává. Starší odkaz `set-password` s tokenem pozvánky dál nastaví
+heslo.
 
 ### Pozvánka (invite)
 
@@ -441,6 +615,18 @@ přepošle — starý token zaniká v `issue()`. Chybějící `mail.defaultFrom`
 přizná). V UI: detail uživatele v Nastavení (UsersViewer, akce „Poslat
 pozvánku“). Doporučený onboarding: `user-create` **bez** `--password`
 (NULL hash = bez lokálního loginu) → pozvánka.
+
+Odkaz v e-mailu vede na stránku pozvánky (`auth_action=invite`), kde si
+pozvaný zvolí heslo, nebo účet poskytovatele — viz Pozvánka s volbou
+způsobu přihlášení (#44 D8). Zdroj dat s vypnutým přihlášením heslem
+(`auth.local: false`) tak pozvánkou přijme uživatele, který heslo nikdy
+mít nebude.
+
+Detail uživatele ukazuje ve skupině **Přihlášení** heslo jako příznak
+a připojené účty poskytovatelů (název z politiky přes
+`SignInProviders::label()`, e-mail při připojení, datum připojení,
+poslední přihlášení); akce **Odpojit účet** je akce záznamu modulu
+(`Actions\UnlinkIdentityAction`, #44 D4, D11).
 
 ### Uživatel ↔ Osoba a importovaní uživatelé (#93 D6–D8)
 
@@ -498,11 +684,19 @@ POST   /_auth/sessions/revoke-others   session — odhlásí ostatní zařízen�
 
 ### Frontend (0b)
 
-- `main.js` boot: `?auth_action=set-password&token=` (parser
-  `api/authActions.js`, pure) → in-memory `authAction` store +
-  `history.replaceState` → `SetPasswordScreen` (App.svelte větev pro
-  nepřihlášené). Úspěch → flash `loginNotice` (typ `success`) na
-  LoginScreen.
+- `main.js` boot: `?auth_action=set-password&token=` nebo
+  `?auth_action=invite&token=` (parser `api/authActions.js`, pure) →
+  in-memory `authAction` store + `history.replaceState` →
+  `SetPasswordScreen` (App.svelte větev pro nepřihlášené). Úspěch → flash
+  `loginNotice` (typ `success`) na LoginScreen.
+- **Stránka pozvánky** je táž obrazovka v režimu `invite` (#44 D8): co
+  ukáže, říká čistá `tokenScreenContent(kind, auth)` v
+  `api/authActions.js` z politiky v `appInfoStore.auth` — formulář hesla
+  jen při `local`, tlačítko za každého poskytovatele, oddělovač jen když
+  je vidět obojí, hláška místo prázdné stránky u zdroje dat bez jediného
+  způsobu. Odkaz na reset hesla (`set-password`) ukazuje vždy jen heslo.
+- **Známá mez:** odkaz otevřený v prohlížeči s přihlášenou relací se
+  neuplatní — `App.svelte` ukáže aplikaci, ne stránku tokenu.
 - LoginScreen: odkaz „Zapomenuté heslo?“ (jen při `auth.local`) → inline
   forgot form; odpověď je vždy „Pokud účet existuje…“.
 - Nastavení účtu → **panel Zabezpečení** (`accountSecurity`): změna hesla
@@ -578,19 +772,26 @@ curl -si "http://127.0.0.1/{ds-id}/api/v1/_auth/oidc/start?provider=keycloak-dev
 | `src/Api/Middleware/AuthMiddleware.php` | Ověření tokenu, fail-closed bez přihlášení, seznam výjimek (`EXEMPT`, `OPTIONAL`) |
 | `tests/Unit/Api/Middleware/AuthMiddlewareTest.php` | Výčet výjimek jako výslovné očekávání, chráněné cesty všech skupin Routeru |
 | `src/Api/SessionService.php` | Mintování/invalidace `shpd_st_` sessions (login, OIDC, break-glass) + hromadné invalidace (reset/change) |
-| `src/Core/Auth/AuthTokenService.php` | Jednorázové tokeny pozvánka/reset (hash v DB, single-use) |
+| `src/Core/Auth/AuthTokenService.php` | Jednorázové tokeny pozvánka/reset (hash v DB, single-use; `find` / `consumeById` pro připojení účtu pozvánkou) |
 | `src/Core/Auth/PasswordPolicy.php` | Politika hesel (≥12 znaků, ≠ login) |
 | `src/Api/Controller/PasswordController.php` | Forgot/reset/change, invite, sessions endpointy |
 | `src/Core/Mail/MailTemplate.php` | Minimální renderer mailových šablon (strtr) |
-| `modules/core/system/src/UsersViewer.php` | Settings viewer uživatelů + akce invite |
+| `modules/core/system/src/UsersViewer.php` | Settings viewer uživatelů: způsoby přihlášení v Přehledu + akce invite |
+| `modules/core/system/src/Actions/UnlinkIdentityAction.php` | Akce záznamu Odpojit účet (`recordActions`, jen administrátor) |
+| `modules/core/system/src/SignInProviders.php` | Název poskytovatele z politiky pro detail a dialog |
 | `src/Core/Auth/AuthPolicy.php`, `OidcProviderConfig.php` | Politika + validace konfigurace |
 | `src/Core/Auth/OidcDiscovery.php` | Discovery + JWKS file cache, throttlovaný refresh |
 | `src/Core/Auth/OidcClient.php` | Authorize URL, code exchange, validace id_tokenu |
-| `src/Core/Auth/IdentityMapper.php` | `(issuer, sub)` → user_id, auto-link, JIT |
+| `src/Core/Auth/IdentityMapper.php` | `(issuer, sub)` → user_id, auto-link, JIT (zápis přes `UserIdentities`) |
+| `src/Core/Auth/UserIdentities.php`, `LinkResult.php` | Jediný zápis identit: připojení, odpojení, evidence událostí, pojistka posledního správce |
+| `src/Core/Auth/InviteIdentityLinker.php` | Připojení účtu tokenem pozvánky v callbacku (token + identita v jedné transakci) |
 | `src/Core/Auth/OidcException.php`, `OidcIdentity.php` | Doménová chyba s kódem, DTO identity |
-| `src/Api/Controller/OidcController.php` | Endpointy start/callback/exchange |
+| `src/Api/Controller/OidcController.php` | Endpointy start/callback/exchange/link-start, cookie vazby připojení na prohlížeč |
 | `src/Command/DataSource/AuthEmergencyLoginCommand.php` | Break-glass CLI |
-| `modules/core/system/tables/core_system_user_identities.jsonc` | Mapovací tabulka (421) |
-| `modules/core/system/tables/core_system_auth_transactions.jsonc` | OIDC transakce (422) |
+| `src/Command/DataSource/UserIdentityListCommand.php`, `UserIdentityUnlinkCommand.php` | CLI `user-identity-list` / `user-identity-unlink` |
+| `modules/core/system/tables/core_system_user_identities.jsonc` | Mapovací tabulka (421), `systemManaged` |
+| `modules/core/system/tables/core_system_user_identity_events.jsonc` | Evidence připojení a odpojení (498) |
+| `modules/core/system/tables/core_system_auth_transactions.jsonc` | OIDC transakce (422), `link_token_id` a otisk cookie `browser_binding` u připojení pozvánkou |
+| `frontend/src/api/authActions.js` | Parser odkazu z e-mailu a `tokenScreenContent()` stránky pozvánky |
 | `frontend/src/api/oidc.js`, `api/auth.js` | Pure helpery, `exchangeOidc`, `oidcStartUrl` |
 | `frontend/src/stores/loginNotice.svelte.js` | Chybový kód pro login obrazovku |

@@ -885,6 +885,46 @@ class ModuleDefinitionTest extends TestCase
         }
     }
 
+    // ── hostingAddressKeyOwners / hostingMailLookupSources (#191 D29, D30) ──
+
+    public function testHostingExtensionPointsParsed(): void
+    {
+        foreach (['hostingAddressKeyOwners', 'hostingMailLookupSources'] as $field) {
+            $def = ModuleDefinition::fromArray([
+                'id'   => 'hosting.legacy',
+                'name' => 'Legacy',
+                $field => [
+                    ['id' => 'legacyDataSources', 'class' => 'Foo\\Legacy', 'extra' => 'ignored'],
+                ],
+            ]);
+
+            $this->assertSame([['id' => 'legacyDataSources', 'class' => 'Foo\\Legacy']], $def->{$field}, $field);
+            $this->assertSame([], ModuleDefinition::fromArray(['id' => 'base.persons', 'name' => 'Persons'])->{$field}, $field);
+        }
+    }
+
+    public function testHostingExtensionPointsValidation(): void
+    {
+        foreach (['hostingAddressKeyOwners', 'hostingMailLookupSources'] as $field) {
+            foreach ([
+                ['not a list', 'must be a JSON array'],
+                [['x'], 'must be an object'],
+                [[['class' => 'Foo\\Bar']], '.id must be an identifier'],
+                [[['id' => 'legacy.ds', 'class' => 'Foo\\Bar']], '.id must be an identifier'],
+                [[['id' => 'ok']], "requires 'class'"],
+                [[['id' => 'ok', 'class' => 'Foo\\Bar'], ['id' => 'ok', 'class' => 'Foo\\Baz']], "duplicate id 'ok'"],
+            ] as [$entries, $message]) {
+                try {
+                    ModuleDefinition::fromArray(['id' => 'hosting.legacy', 'name' => 'Legacy', $field => $entries]);
+                    $this->fail("{$field}: {$message}");
+                } catch (\InvalidArgumentException $e) {
+                    $this->assertStringContainsString($field, $e->getMessage());
+                    $this->assertStringContainsString($message, $e->getMessage());
+                }
+            }
+        }
+    }
+
     // ── accountingRuleConditions (#197 U10) ─────────────────────────────────
 
     public function testAccountingRuleConditionsParsed(): void

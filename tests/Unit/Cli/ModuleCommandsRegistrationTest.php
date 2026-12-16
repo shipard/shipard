@@ -238,4 +238,50 @@ class ModuleCommandsRegistrationTest extends TestCase
 
         $this->assertTrue($app->has('server-init'));
     }
+
+    // ── neurčitelná časová zóna zdroje dat (#179 D2, D3) ─────────────────────
+
+    public function testUndeterminableTimeZoneRefusesCommandsWithAnExplanation(): void
+    {
+        $app = DsApplicationFactory::create(['test.commands'], $this->modules(), "timeZone 'Nowhere/City' in config/main.json is not a valid IANA time zone name");
+
+        foreach (['fixture-echo', 'ds-upgrade', 'ds-state'] as $command) {
+            [$exit, $display] = $this->run_($app, $command);
+            $this->assertSame(1, $exit, $command);
+            $this->assertStringContainsString("The time zone of the data source cannot be determined: timeZone 'Nowhere/City'", $display, $command);
+            $this->assertStringContainsString('shpd-ds ds-timezone set', $display, $command);
+            $this->assertStringNotContainsString('fixture-echo ran', $display);
+        }
+    }
+
+    public function testUndeterminableTimeZoneKeepsTheWayOut(): void
+    {
+        $app = DsApplicationFactory::create([], $this->modules(), 'broken');
+
+        // `version` a `help` mimo adresář zdroje dat končí vlastní chybou
+        // (version přes exit()) — u nich stačí, že jsou ve výčtu.
+        [$exit, $display] = $this->run_($app, 'list');
+        $this->assertSame(0, $exit);
+        $this->assertStringNotContainsString('cannot be determined', $display);
+        $this->assertTrue($app->has('ds-timezone'));
+        foreach (['ds-timezone', 'version', 'help', 'list'] as $command) {
+            $this->assertContains($command, \Shipard\Cli\ShipardApplication::TIME_ZONE_EXEMPT);
+        }
+
+        // Cesta k nápravě běží: mimo zdroj dat skončí vlastní chybou, ne odmítnutím zóny.
+        chdir($this->tmpDir);
+        [$exit, $display] = $this->run_($app, 'ds-timezone');
+        $this->assertSame(1, $exit);
+        $this->assertStringContainsString('Not a Shipard data source directory', $display);
+        $this->assertStringNotContainsString('cannot be determined', $display);
+    }
+
+    public function testKnownTimeZoneRunsCommands(): void
+    {
+        $app = DsApplicationFactory::create(['test.commands'], $this->modules(), null);
+
+        [$exit, $display] = $this->run_($app, 'fixture-echo');
+        $this->assertSame(0, $exit);
+        $this->assertStringContainsString('fixture-echo ran', $display);
+    }
 }

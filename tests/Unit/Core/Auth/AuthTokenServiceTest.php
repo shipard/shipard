@@ -69,6 +69,51 @@ class AuthTokenServiceTest extends TestCase
 		$this->assertNull($this->service->validate($token, $purposes));
 	}
 
+	public function testFindReturnsTokenIdWithoutBurning(): void
+	{
+		$token = $this->service->issue(7, AuthTokenService::PURPOSE_INVITE, 3600);
+		$purposes = [AuthTokenService::PURPOSE_INVITE];
+
+		$found = $this->service->find($token, $purposes);
+
+		$this->assertSame(7, $found['userId']);
+		$this->assertSame(array_key_first($this->db->authTokens), $found['id']);
+		$this->assertSame($found, $this->service->find($token, $purposes));
+		$this->assertNull($this->service->find($token, [AuthTokenService::PURPOSE_PASSWORD_RESET]));
+		$this->assertNull($this->service->find('shpd_pt_bogus', $purposes));
+	}
+
+	public function testConsumeByIdIsSingleUse(): void
+	{
+		$token = $this->service->issue(7, AuthTokenService::PURPOSE_INVITE, 3600);
+		$purposes = [AuthTokenService::PURPOSE_INVITE];
+		$id = $this->service->find($token, $purposes)['id'];
+
+		$this->assertSame(7, $this->service->consumeById($id, $purposes));
+		$this->assertNull($this->service->consumeById($id, $purposes));
+		$this->assertNull($this->service->consume($token, $purposes));
+		$this->assertNull($this->service->find($token, $purposes));
+	}
+
+	public function testConsumeByIdRejectsOtherPurposeExpiredAndReplacedToken(): void
+	{
+		$invite = [AuthTokenService::PURPOSE_INVITE];
+
+		$reset = $this->service->issue(7, AuthTokenService::PURPOSE_PASSWORD_RESET, 3600);
+		$resetId = $this->service->find($reset, [AuthTokenService::PURPOSE_PASSWORD_RESET])['id'];
+		$this->assertNull($this->service->consumeById($resetId, $invite));
+
+		$this->service->issue(8, AuthTokenService::PURPOSE_INVITE, -10);
+		$expiredId = array_key_last($this->db->authTokens);
+		$this->assertNull($this->service->consumeById($expiredId, $invite));
+
+		// Nová pozvánka starý token smaže — jeho id už nic nespálí.
+		$old = $this->service->issue(9, AuthTokenService::PURPOSE_INVITE, 3600);
+		$oldId = $this->service->find($old, $invite)['id'];
+		$this->service->issue(9, AuthTokenService::PURPOSE_INVITE, 3600);
+		$this->assertNull($this->service->consumeById($oldId, $invite));
+	}
+
 	public function testExpiredTokenIsRejected(): void
 	{
 		$token = $this->service->issue(7, AuthTokenService::PURPOSE_PASSWORD_RESET, -60);

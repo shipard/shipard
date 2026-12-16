@@ -11,7 +11,13 @@ Sloupec `analyzer_token` (task hosting-10, token pro externí AI analyzer)
 z definice zmizel s registrem analyzerů (#85 D22); v databázích starších
 hostingů zůstává osiřelý, `ds-upgrade` sloupce nemaže.
 
-`tableId = 431`. Stavový model: `core.system.docStatesArchive`.
+`tableId = 431`. Stavový model: `core.system.docStatesArchive`;
+přechody stavů jdou přes dokument (`stateTransitionsRunDocumentHooks`),
+protože koš uvolňuje adresní klíče řádku v registru
+[hosting_core_address_keys](hosting_core_address_keys.md) a obnova z koše
+je znovu získává (#191 D29). Řádek registruje `ds_id` (`dsId`) a vyplněný
+`web_id` (`webId`) jako vlastník `dataSources`; zapisuje je
+`HostingDataSourceDocument::afterPersist()`.
 **`adminOnly = true`** (D9) — portáloví uživatelé se k datům dostanou
 výhradně přes `/_hosting/portal/*` (D10).
 
@@ -23,7 +29,7 @@ výhradně přes `/_hosting/portal/*` (D10).
 |---|---|---|
 | `ds_id` | varchar(19), NOT NULL, UNIQUE | ID zdroje dat ve formátu `xxxx-xxxx-xxxx-xxxx` |
 | `name` | varchar(200), NOT NULL | Lidský název DS (zobrazuje se na portálu) |
-| `web_id` | varchar(50), UNIQUE | Slug pro mail adresy a hezké URL. NULL = nepřidělen. Fáze 3: vyplněný `web_id` = alias klíče v lookup odpovědi pro mail-routery. |
+| `web_id` | varchar(50) | Slug pro mail adresy a hezké URL. NULL = nepřidělen. Fáze 3: vyplněný `web_id` = alias klíče v lookup odpovědi pro mail-routery. Jedinečnost drží registr adresních klíčů (#191 D29, [hosting_core_address_keys](hosting_core_address_keys.md)), ne index. |
 
 ### Umístění (placement)
 
@@ -65,7 +71,7 @@ Klient OIDC OP (D2) je aktivní, jen když jsou vyplněné **oba** sloupce —
 | Index | Typ | Sloupce |
 |---|---|---|
 | `unq_ds_id` | unique | `ds_id` |
-| `unq_web_id` | unique | `web_id` (MariaDB unikátní index povoluje víc NULL — nullable unique funguje) |
+| `unq_web_id` | index | `web_id` — dřív unikátní; od #191 D29 jedinečnost drží registr adresních klíčů (koš klíč uvolní), `ds-upgrade` index uvolní na obyčejný |
 | `idx_lifecycle` | index | `lifecycle` |
 
 ## Návaznosti

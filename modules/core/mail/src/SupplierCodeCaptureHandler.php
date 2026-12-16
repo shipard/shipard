@@ -96,11 +96,12 @@ class SupplierCodeCaptureHandler extends AbstractDocumentEventHandler
             $this->executeSql(
                 'INSERT IGNORE INTO [economy_items_supplier_codes]
                  ([person], [item], [supplier_code], [supplier_name], [created])
-                 VALUES (%i, %i, %s, %sN, NOW())',
+                 VALUES (%i, %i, %s, %sN, %s)',
                 $partnerId,
                 (int) $final['item'],
                 $supplierCode,
                 $supplierName !== '' ? $supplierName : null,
+                date('Y-m-d H:i:s'),
             );
         }
     }

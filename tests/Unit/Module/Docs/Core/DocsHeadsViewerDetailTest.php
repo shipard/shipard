@@ -14,6 +14,7 @@ use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModuleUiExtensions;
 use Shipard\Core\Utils\JsoncParser;
 use Shipard\Module\Docs\Core\DocsHeadsViewer;
+use Shipard\Tests\Fixtures\Core\Viewer\ViewerTexts;
 
 /**
  * Detail dokladu jako "textová faktura" (content type `document`):
@@ -212,7 +213,7 @@ class DocsHeadsViewerDetailTest extends TestCase
 
         $viewer = new DocsHeadsViewer($db, 'docs_core_heads');
         $viewer->setConfig($config);
-        $viewer->setTables(['docs_core_heads' => self::headsTable()]);
+        $viewer->setTables(ViewerTexts::tables(['core_attachments_files']) + ['docs_core_heads' => self::headsTable()]);
         $viewer->setUiExtensions(self::docsCoreExtensions());
         return $viewer;
     }

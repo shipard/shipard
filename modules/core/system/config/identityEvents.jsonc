@@ -1,0 +1,9 @@
+{
+    // =========================================================================
+    // core.system.identityEvents — druh události v evidenci identit uživatelů
+    // (#44 D10), sloupec `core_system_user_identity_events.event`. Hodnoty
+    // drží `Core\Auth\UserIdentities`.
+    // =========================================================================
+    "linked":   { "name": "Linked", "name:cs": "Připojeno", "name:en": "Linked" },
+    "unlinked": { "name": "Unlinked", "name:cs": "Odpojeno", "name:en": "Unlinked" }
+}

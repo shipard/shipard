@@ -14,6 +14,8 @@ use Shipard\Core\Database\DataSourceConnection;
  */
 final class RecordAttachments
 {
+    public const string TABLE = 'core_attachments_files';
+
     public function __construct(private readonly DataSourceConnection $db)
     {
     }

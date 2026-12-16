@@ -57,6 +57,24 @@ class MailTemplateTest extends TestCase
 		}
 	}
 
+	public function testInviteDoesNotPresumeAPassword(): void
+	{
+		// Pozvánka nabízí volbu způsobu přihlášení (#44 D8) — text nesmí
+		// tvrdit, že se nastavuje heslo, a poskytovatele nevyjmenovává.
+		$cs = $this->template->render('invite', 'cs', $this->vars());
+		$en = $this->template->render('invite', 'en', $this->vars());
+
+		foreach (['text', 'html'] as $part) {
+			$this->assertStringNotContainsString('nastavte heslo', mb_strtolower($cs[$part]));
+			$this->assertStringNotContainsString('Nastavit heslo', $cs[$part]);
+			$this->assertStringContainsString('heslem, nebo účtem', $cs[$part]);
+			$this->assertStringNotContainsString('set your password', strtolower($en[$part]));
+			$this->assertStringContainsString('with a password, or with', $en[$part]);
+			$this->assertStringContainsString('token=tok123', $cs[$part]);
+			$this->assertStringContainsString('7 dní', $this->template->render('invite', 'cs', ['ttl' => '7 dní'] + $this->vars())[$part]);
+		}
+	}
+
 	public function testUnknownLanguageFallsBackToEnglish(): void
 	{
 		$rendered = $this->template->render('invite', 'de', $this->vars());

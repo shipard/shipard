@@ -333,7 +333,8 @@ class DocumentExporterTest extends TestCase
         $this->assertSame('Konzultace červen', $c['docText']);
         $this->assertSame('customer', $c['selfParty']);
         $this->assertArrayNotHasKey('customer', $c);
-        $this->assertSame(['kind' => 'aiExtraction', 'extractedAt' => '2026-06-01T08:00:00'], $c['source']);
+        // Okamžik s posunem zóny zdroje dat (#179 D6) — testy běží v UTC.
+        $this->assertSame(['kind' => 'aiExtraction', 'extractedAt' => '2026-06-01T08:00:00+00:00'], $c['source']);
 
         $supplier = $c['supplier'];
         $this->assertSame('@F00005', $supplier['ref'], 'strana = objekt s referencí přirozeným klíčem a daty (#166 D34)');
@@ -1033,5 +1034,33 @@ class DocumentExporterTest extends TestCase
 
         $schema = (new SchemaValidator(SchemaLoader::default()))->validate($c, 'shpd.docs.document', '1');
         $this->assertSame([], $schema, 'export s daty sazby odpovídá schématu');
+    }
+
+    /** `source.extractedAt` nese posun zóny zdroje dat pro ten okamžik (#179 D6). */
+    public function testExtractedAtCarriesTheOffsetOfTheDataSourceZone(): void
+    {
+        date_default_timezone_set('Europe/Prague');
+        try {
+            $cases = [
+                '2026-06-01 08:00:00' => '2026-06-01T08:00:00+02:00',
+                '2026-01-15 08:00:00' => '2026-01-15T08:00:00+01:00',
+            ];
+            foreach ($cases as $stored => $exported) {
+                $head = $this->headRow();
+                // Databázová vrstva vrací objekt s časem stěny.
+                $head['source_extracted_at'] = new \DateTimeImmutable($stored, new \DateTimeZone('UTC'));
+                $db = $this->db(
+                    rows: [$this->itemRowRow()],
+                    recap: [['id' => 1, 'doc_head' => 100, 'vat_code' => 'highEU', 'vat_pct' => '21.00', 'base' => '1500.00',
+                             'tax' => '315.00', 'total' => '1815.00', 'is_reverse_pair' => 0, 'order_pos' => 0]],
+                );
+
+                $source = (new DocumentExporter($db))->exportDocument($head)->data['source'];
+
+                $this->assertSame($exported, $source['extractedAt'], $stored);
+            }
+        } finally {
+            \Shipard\Core\Time\DataSourceTimeZone::server();
+        }
     }
 }

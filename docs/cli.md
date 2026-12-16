@@ -191,6 +191,15 @@ Read-only health check. Vypíše:
   fixed` (jedna chyba za zdroj dat — platí výchozí hodnoty s vypnutým
   PINem), jinak `All auth policies valid ✓`. Zdroj dat s nepoužitelným
   `main.json` tu chybí, hlásí ho *Data source DB connections*
+- **Data source time zones** — časová zóna zdrojů dat
+  ([time-zone.md](time-zone.md), #179 D8): řádek `<id>: <zóna> (config |
+  country)` za každý zdroj dat (odkud zóna je — `main.json`, nebo výchozí
+  zóna země) a `✗ <id>: <důvod> — the API answers 503 and shpd-ds refuses
+  commands; fix with: shpd-ds ds-timezone set <zone>` u neplatného
+  `timeZone` v `main.json` a u zdroje dat bez klíče, jehož země výchozí
+  zónu nemá (počítá se jako chyba — zdroj dat je fail-closed zavřený);
+  bez chyb souhrn `All time zones valid ✓`. Zdroj dat s nepoužitelným
+  `main.json` tu chybí, hlásí ho *Data source DB connections*
 - **Outbound mail** — řádek `Mail safety` s režimem pojistky odchozí pošty
   ([mail/outbound.md](mail/outbound.md) § Pojistka): cíl přesměrování
   a zdroj režimu (`configured` / `default`); `✗` chybná sekce `mail.safety`
@@ -225,11 +234,12 @@ sudo shpd-server fix-permissions
 shpd-server doctor    # ověř že vše zelené
 ```
 
-### `ds-create --name <název> --language <cs|en> --country <cc> [--module <id>] [--ds-id <id>] [--no-cron] [--real-copy] [--conversion] [--purpose <text>]`
+### `ds-create --name <název> --language <cs|en> --country <cc> [--time-zone <zóna>] [--module <id>] [--ds-id <id>] [--no-cron] [--real-copy] [--conversion] [--purpose <text>]`
 
 ```bash
 sudo shpd-server ds-create --name "Moje firma s.r.o." --language cs --country cz
 sudo shpd-server ds-create --name "Moje firma s.r.o." --language cs --country cz --module=install.base
+sudo shpd-server ds-create --name "Acme Inc." --language en --country us --time-zone America/Chicago   # země bez výchozí zóny
 sudo shpd-server ds-create --name "Moje firma s.r.o." --language cs --country cz --ds-id ab12-cd34-ef56-gh78   # provisioning agent
 sudo shpd-server ds-create --name "Import" --language cs --country cz --real-copy --no-cron --purpose="Ověřování importu"   # cíl importu: kopie reálných dat, cron vypnutý
 sudo shpd-server ds-create --name "Převod" --language cs --country cz --conversion --real-copy --no-cron --purpose="Převod dat"   # cíl převodu dat: režim převodu
@@ -246,7 +256,8 @@ Vytvoří nový datový zdroj:
 - vygeneruje `secrets/secrets.key` pro per-DS šifrování `encrypted_text` sloupců
 - zapíše `config/main.json` (práva 0600) se zvoleným install modulem,
   jazykem (`defaultLanguage`), zemí (`country`) — vrstva A dle
-  `docs/ds-setup.md` §5.1 — a **třídou dat** (`dataClass`, `origin`,
+  `docs/ds-setup.md` §5.1 —, **časovou zónou** (`timeZone`, #179 D2,
+  [time-zone.md](time-zone.md)) a **třídou dat** (`dataClass`, `origin`,
   `dataClassChanged`, volitelně `purpose`; #126 D6–D7): na serveru v režimu
   `development` `free` (ukázková / testovací data), s `--real-copy` nebo
   v produkci `realCopy`. Přehled tříd dává `ds-list`, změna `shpd-ds ds-class`.
@@ -259,6 +270,7 @@ aby se založilo schéma a načetla výchozí konfigurace modulů.
 | `--name <název>` | **povinné** — lidsky čitelný název DS |
 | `--language <cs\|en>` | **povinné** — výchozí jazyk DS, ISO 639-1. Zapíše se do `main.json` → `defaultLanguage`. |
 | `--country <cc>` | **povinné** — země subjektu, ISO 3166-1 alpha-2 lower-case (např. `cz`, `sk`). Validuje se jen tvar (`^[a-z]{2}$`) — sémantika proti `world.base.countries` patří volajícím (formulář hostingu, dev dashboard), cfgItem v okamžiku `ds-create` ještě není zkompilovaný. |
+| `--time-zone <zóna>` | volitelné — časová zóna zdroje dat, jméno IANA (`Europe/Prague`, `UTC`); zapíše se do `main.json` → `timeZone`. Bez volby výchozí zóna země z dat zemí `world.base`; u země bez výchozí zóny (`us`, `ca`, `au`, `br`, `ru`, …) je volba **povinná**. Neplatná nebo chybějící zóna = exit 1 ještě **před** založením databáze. Změna později: `shpd-ds ds-timezone`. |
 | `--module <id>` | volitelné (default: `install.base`) — install modul k aktivaci. Musí odpovídat adresáři `modules/install/<suffix>/`, jehož `module.jsonc` má id `install.<suffix>`. Seznam dostupných modulů: `ls modules/install/`. |
 | `--ds-id <id>` | volitelné — explicitní ID místo generovaného (formát `xxxx-xxxx-xxxx-xxxx`, a-z0-9). Používá agent `hosting-sync` (ID generuje hosting). Existující adresář = chyba. |
 | `--no-cron` | volitelné — hned po zápisu `main.json` zapíše `config/state.json` s `"cron": false` (`changedBy: ds-create`), takže DS nikdy neběží se zapnutým cronem ([ds-state.md](ds-state.md) §8). Pro cíl importu (#115 D14). Selhání zápisu je chyba příkazu s radou `shpd-ds ds-state cron --off`; souhrn hlásí `Cron: off`. Bez volby se `state.json` nezakládá. |
@@ -718,9 +730,10 @@ jiný DS = chyba.
 ### `hosting-sync`
 
 ```bash
-shpd-server hosting-sync              # jeden běh: reconcile + fronta + confirm + stats
-shpd-server hosting-sync --dry-run    # vypíše frontu bez akcí (queue?peek=1)
+shpd-server hosting-sync              # jeden běh: reconcile + fronta + confirm + stats + identity
+shpd-server hosting-sync --dry-run    # fronta bez akcí (queue?peek=1) a plán vazeb portálu
 shpd-server hosting-sync --stats      # vynutí stats krok i bez stats_wanted
+shpd-server hosting-sync --users      # pošle snímky identit všech zdrojů dat
 ```
 
 Pull agent hostingu (D3, `docs/hosting.md` §5.2). Vyžaduje sekci
@@ -749,14 +762,31 @@ Jeden běh:
    nebo běh dostal `--stats`: `shpd-ds hosting-stats --json` per
    lokální DS → jedním POST `…/stats` (selhání jednoho DS = skip
    + log, prázdný sběr se neposílá).
+4. **Identity** (#44 D12–D14) — jen proti hostingu, který v reconcile
+   vrací klíč `users_wanted`. Nejdřív odpojení, o která uživatelé
+   požádali na portálu (`leave` v reconcile → `shpd-ds
+   user-identity-unlink --issuer --subject --via=portal --yes --json`
+   v adresáři zdroje dat; zdroj dat tak odpojí jen účet hostingu, jiný
+   odmítne — `notHostingAccount`), potom snímky `shpd-ds hosting-identities
+   --json` ze zdrojů dat se značkou změny
+   (`tmp/hosting-identities.changed`) — ze všech při `users_wanted:
+   true` nebo s `--users` — a POST `…/ds-users` po 50 zdrojích dat
+   i s výsledky odpojení. Hosting podle snímků přepíše vazby portálu;
+   s vypnutým přepínačem `hosting.dsUsers.mirror` vrátí jen plán. Selhaný
+   sběr = zdroj dat se neposílá; značka se maže až po úspěšném odeslání.
 
 HTTPS povinné (`http` jen pro localhost dev); `--dry-run` frontu
-nepřeklápí, payload neobsahuje client_secret a stats krok neběží.
+nepřeklápí, payload neobsahuje client_secret, stats krok neběží,
+odpojení se neprovádějí a snímky všech zdrojů dat jdou s `dryRun` —
+hosting nic nezapíše a agent vypíše plán vazeb (`add` / `role` /
+`remove` po zdrojích dat). Pusť ho před zapnutím přepínače
+`hosting.dsUsers.mirror` na hostingu (`docs/hosting.md` §6.3).
 
 | Opce | Význam |
 |------|--------|
-| `--dry-run` | Vypíše frontu požadavků bez jakýchkoli akcí. |
+| `--dry-run` | Vypíše frontu požadavků a plán vazeb portálu bez jakýchkoli akcí. |
 | `--stats` | Vynutí stats krok i bez `stats_wanted` z reconcile. |
+| `--users` | Pošle snímky identit všech zdrojů dat i bez `users_wanted` a značky změny. |
 
 ### `ds-state-check`
 
@@ -816,7 +846,7 @@ kombinaci voleb.
 ### `ds-list [--json]`
 
 ```bash
-shpd-server ds-list              # tabulka: ID | Name | Class | Purpose | Origin | Country | Modules | Cron | State [| Server AI] | Conversion
+shpd-server ds-list              # tabulka: ID | Name | Class | Purpose | Origin | Country | Time zone | Modules | Cron | State [| Server AI] | Conversion
 shpd-server ds-list --json       # stabilní kontrakt pro skripty a Clauda
 ```
 
@@ -832,7 +862,10 @@ admin spojení kvůli `rawDatabases` (níže). Řazení podle ID (jako `ds-cron`
 **Tabulka:** `Class` = `free` | `realCopy` | `realCopy*` (třída v `main.json`
 chybí — platí realCopy) | `realCopy!` (neplatná hodnota — platí realCopy);
 legenda pod tabulkou. `Purpose` zkrácený na 40 znaků (plná hodnota
-v `--json`). `Cron` `on` / `off` (poškozený `state.json` → `?`), `State`
+v `--json`). `Time zone` = zóna zdroje dat a odkud je (#179 D8,
+[time-zone.md](time-zone.md)): `Europe/Prague (config)` z `timeZone`
+v `main.json`, `Europe/Prague (country)` výchozí zóna země, `invalid` =
+zónu nejde určit (API odpovídá 503, oprava `shpd-ds ds-timezone set`). `Cron` `on` / `off` (poškozený `state.json` → `?`), `State`
 efektivní stav nebo `corrupted`. Sloupec `Server AI` jen na serveru v režimu
 `development`: `on` = zdroj je `free` a server má klíč (`dev-ai-key`).
 Poslední sloupec `Conversion` má `on` u zdroje dat v **režimu převodu**
@@ -853,13 +886,18 @@ sudo. Souhrn: `N data source(s): X free, Y realCopy (Z without explicit class)`.
       "dataClass": "free", "dataClassExplicit": true, "dataClassInvalid": false,
       "purpose": "…", "origin": "dataset-seed cz-vat-payer", "dataClassChanged": "2026-10-16T12:00:00Z",
       "dataset": { "name": "cz-vat-payer", "hash": "427e83…", "seededAt": "2026-10-16T12:00:00Z" },
-      "country": "cz", "defaultLanguage": "cs", "modules": ["install.base"], "databaseName": "…",
+      "country": "cz", "timeZone": "Europe/Prague", "timeZoneSource": "country",
+      "defaultLanguage": "cs", "modules": ["install.base"], "databaseName": "…",
       "state": "active", "cron": true, "conversion": false, "serverAi": true, "readable": true,
       "rawDatabases": 0
     }
   ]
 }
 ```
+
+`timeZone` + `timeZoneSource` (`config` | `country`) = časová zóna zdroje
+dat a její původ; obojí `null`, když zónu určit nejde (neplatné jméno,
+země bez výchozí zóny) nebo je `main.json` nečitelný.
 
 `rawDatabases` = počet surových databází zdroje dat (`<db>__raw_<n>`,
 [raw-layer.md](raw-layer.md), #185 D18), spočítaný **podle vzoru názvu**
@@ -1057,6 +1095,12 @@ k tomu je `test-round`.
 > **Pozor:** `shpd-ds` se musí spouštět z **adresáře datového zdroje**, který
 > obsahuje `config/main.json`. Většina příkazů jinak skončí chybou.
 > Typicky `cd /opt/shipard/data-sources/<id>` a poté `sudo shpd-ds <command>`.
+
+`shpd-ds` běží v **časové zóně zdroje dat** (`timeZone` v `main.json`, jinak
+výchozí zóna země — [time-zone.md](time-zone.md)): `date()` v příkazech je
+místní čas zdroje dat. Zdroj dat s neplatnou zónou odmítne každý příkaz
+kromě [`ds-timezone`](#ds-timezone), `version` a `help` — chyba poradí
+opravu. `shpd-server` běží v UTC.
 
 ### Základ
 
@@ -1430,6 +1474,34 @@ jen `dataset-seed`, #103 F6b D59). Přehled přes všechny zdroje:
 
 Exit 1: není adresář zdroje dat nebo nečitelný `main.json`, neznámá akce
 nebo třída, neplatný účel, přechod na `free` bez terminálu, chyba zápisu.
+
+#### `ds-timezone`
+
+```bash
+cd /opt/shipard/data-sources/<id>
+shpd-ds ds-timezone                              # show (výchozí akce)
+sudo shpd-ds ds-timezone set Europe/Prague       # zapíše zónu; změna se ptá
+sudo shpd-ds ds-timezone set Europe/Prague --yes # bez dotazu (skriptování)
+```
+
+Časová zóna zdroje dat — `timeZone` v `config/main.json` (#179 D2,
+[time-zone.md](time-zone.md)). V databázi je místní čas této zóny a příkaz
+**uložené časy nepřevádí**: po změně zóny se tytéž hodnoty čtou v nové zóně.
+
+- **`show`** — zóna, původ (`config/main.json` / výchozí zóna země) a místní
+  čas zdroje dat s posunem. U nepoužitelné zóny důvod a rada k opravě,
+  exit 1.
+- **`set <zóna>`** — jméno IANA (`Europe/Prague`, `UTC`); neznámé jméno
+  končí chybou a nic nezapíše. Zápis zóny, která už platí jako výchozí zóna
+  země, se **neptá** (nic se neposune — jen přestane záviset na datech
+  zemí). **Změna zóny se ptá**; bez terminálu (`-n`, přesměrovaný stdin)
+  končí chybou, pokud nedostane `--yes`. Stejná zóna jako v `main.json` je
+  `unchanged` a soubor se nepřepíše.
+
+Příkaz funguje i ve zdroji dat s neplatnou zónou — je to jediná cesta, jak
+ho opravit bez ruční úpravy `main.json` (ostatní příkazy `shpd-ds` takový
+zdroj dat odmítnou, API odpovídá 503). Zónu všech zdrojů dat ukazuje
+`shpd-server ds-list`, neplatnou hlásí `shpd-server doctor`.
 
 #### `ds-conversion`
 
@@ -2818,6 +2890,61 @@ sekce Systém v Nastavení zmizí všem.
 Pojistka: `--revoke` odmítne odebrat práva poslednímu **aktivnímu** adminovi
 DS (ochrana proti zamčení). Neaktivnímu adminovi lze práva odebrat vždy.
 
+#### `user-identity-list`
+
+```bash
+shpd-ds user-identity-list
+shpd-ds user-identity-list --login=jan
+shpd-ds user-identity-list --json
+```
+
+Vypíše účty poskytovatelů přihlášení připojené k uživatelům zdroje dat
+(#44 D10): id identity, přihlašovací jméno, poskytovatel, issuer, subject,
+e-mail při připojení, kdy byl účet připojen a kdy se jím uživatel naposled
+přihlásil. Id z prvního sloupce bere `user-identity-unlink`. Jen čte.
+
+| Opce | Význam |
+|------|--------|
+| `--login <login>` | jen identity uživatele s tímto přihlašovacím jménem; neznámé jméno = chyba |
+| `--json` | výstup jako JSON (`id`, `userId`, `login`, `provider`, `issuer`, `subject`, `emailAtLink`, `linkedAt`, `lastLoginAt`) |
+
+#### `user-identity-unlink`
+
+```bash
+sudo shpd-ds user-identity-unlink 12
+sudo shpd-ds user-identity-unlink 12 --yes
+sudo shpd-ds user-identity-unlink --issuer=https://id.example.com/oidc --subject=42 --yes --json
+```
+
+Odpojí účet poskytovatele od uživatele (#44 D10, D11) — totéž co akce
+**Odpojit účet** v detailu uživatele, stejnou službou (`UserIdentities`):
+identita zmizí, do evidence se zapíše událost s cestou `cli` a uživatel je
+**všude odhlášen**. Příkaz nejdřív vypíše, co odpojuje (uživatel,
+poskytovatel, issuer, subject, e-mail, data), a zeptá se.
+
+| Argument / opce | Význam |
+|-----------------|--------|
+| `<id>` | id identity z `user-identity-list` — nebo místo něj `--issuer` a `--subject` |
+| `--issuer <url>`, `--subject <sub>` | účet určený issuerem a subjectem (oboje, bez `<id>`; shoda přesná) — tak odpojuje agent hostingu |
+| `--via <cesta>` | cesta do evidence událostí: `cli` (výchozí) nebo `portal` (odpojení z portálu hostingu — jen účet hostingu, viz níže) |
+| `--json` | strojový výsledek na stdout, vyžaduje `--yes`: `{"status": "ok"}`, `{"status": "notLinked"}` (účet připojený není — exit 0) nebo `{"status": "refused", "reason": "lastAdmin" \| "notHostingAccount"}` (exit 1) |
+| `--yes`, `-y` | neptat se; bez terminálu a bez `--yes` se nic nezmění |
+
+Pojistka: poslednímu **aktivnímu** adminovi bez hesla nejde odpojit jeho
+poslední účet — nejdřív mu nastav heslo (pozvánkou) nebo připoj jiný účet.
+Zamčený zdroj dat otevře `auth-emergency-login`. Odpojený účet jde znovu
+připojit novou pozvánkou.
+
+**Z portálu jen účet hostingu** (#44 D16): s `--via=portal` příkaz
+odpojí jen účet, jehož issuer je přesně issuer provideru `shipard-id`
+z politiky `auth` zdroje dat. Jiný issuer a zdroj dat bez tohoto provideru
+končí `refused` / `notHostingAccount` a nic se nemění — u výběru
+`--issuer` / `--subject` ještě před hledáním identity, takže odpověď
+neprozradí, jaké účty ve zdroji dat jsou. Rozbitá sekce `auth` je chyba
+bez výsledku (agent hostingu požadavek zkusí znovu). `--via=cli` odpojí
+cokoli — tu má v ruce správce zdroje dat. Viz `docs/auth.md` → Identity uživatelů
+a evidence připojení.
+
 ### API keys
 
 Generické příkazy pro správu API klíčů libovolného uživatele. Pro
@@ -3459,6 +3586,90 @@ jede dál na stale lookup).
 | `--router <ndx>` | **povinné** — id řádku routeru (`hosting_core_mail_routers.id`) |
 | `--generate` / `--revoke` | právě jedna z opcí |
 
+#### `hosting-address-keys`
+
+Modul: `hosting.core`
+
+```bash
+sudo shpd-ds hosting-address-keys check [--json]
+sudo shpd-ds hosting-address-keys rebuild [--dry-run]
+```
+
+Registr adresních klíčů (`hosting_core_address_keys`, #191 D29,
+`docs/hosting.md` §5.3c) je odvozený z tabulek vlastníků (`ds_id`
+a `web_id` zdrojů dat mimo koš, rezervovaná jména, klíče doplňků přes
+`hostingAddressKeyOwners`). `check` porovná registr s tím, co vlastníci
+hlásí: chybějící, osiřelé (i celý vlastník vypnutého doplňku), jiný
+vlastník, jiný druh; exit 1 při rozdílu. `rebuild` chybějící doplní
+a osiřelé smaže; dva vlastníci, kteří chtějí týž klíč, jsou konflikt —
+vypíše se a nic se nezapíše. Běžný důvod: vypnutý nebo znovu zapnutý
+doplněk `hosting.legacy`.
+
+| Opce | Význam |
+|------|--------|
+| `--json` | `check`: výsledek jako JSON (`clean`, `missing`, `orphaned`, `wrongOwner`, `wrongKind`, `conflicts`) |
+| `--dry-run` | `rebuild`: jen vypíše, co by změnil |
+
+#### `hosting-legacy-import`
+
+Modul: `hosting.legacy` (doplněk)
+
+```bash
+sudo shpd-ds hosting-legacy-import export.json --dry-run
+sudo shpd-ds hosting-legacy-import export.json [--json]
+```
+
+Import starých zdrojů dat (#191 D22, `docs/hosting.md` §5.3c → Import)
+ze souboru formátu `shpd.hosting.dataSourcesImport.v1`. Celý soubor se
+ověří dřív, než se cokoli zapíše (tvar, systém z cfgItem
+`hosting.legacy.systems`, duplicitní `sourceId`, kolize adresních klíčů
+v souboru i s registrem, adresa `https://`, e-mail); jakákoli chyba =
+nic se nezapíše, výpis nese cestu (`dataSources.12.url`) a exit 1.
+Nový řádek vzniká v Konceptu, existující (podle `system` + `sourceId`)
+se aktualizuje a stav si nechá, řádek v koši se přeskočí, řádky systému
+mimo soubor se jen vypíší. `webId` mimo pravidla jde mezi aliasy
+s varováním. Výpis nese jen `sourceId`, sloupce a nálezy — jména
+a e-maily správců ne. Soubor nese jména a e-maily, patří jen do
+hostingu s reálnými daty; na zdroji dat `free` jen smyšlený.
+
+| Opce | Význam |
+|------|--------|
+| `--dry-run` | ověření a plán bez zápisu |
+| `--json` | výsledek jako JSON (`ok`, `counts`, `created`, `updated`, `trashSkipped`, `missing`, `warnings`, `errors`) |
+
+#### `hosting-legacy-mail-keys`
+
+Modul: `hosting.legacy` (doplněk)
+
+```bash
+sudo shpd-ds hosting-legacy-mail-keys generate [--system=oldShipard]
+sudo shpd-ds hosting-legacy-mail-keys export --output=/opt/shipard/data-sources/<id>/tmp/mail-key-hashes.json [--system=…] [--all]
+sudo shpd-ds hosting-legacy-mail-keys confirm receipt-srv1.json receipt-srv2.json
+sudo shpd-ds hosting-legacy-mail-keys status [--json]
+```
+
+Poštovní klíče starých zdrojů dat (#191 D23, D25, `docs/hosting.md`
+§5.3c → Poštovní klíče), jen pro systémy s `mail` v cfgItem
+`hosting.legacy.systems`. `generate` vyrobí řádkům V pořádku bez klíče
+klíč `shpd_mr_` + 64 hex a uloží ho šifrovaně — klíč se nikam
+nevypisuje. `export` zapíše hashe (`sha256:<hex>`, formát
+`shpd.hosting.mailKeyHashes.v1`) klíčů, které ještě nejsou nasazené
+(`--all` všech), do souboru s právy 0600 (v adresáři zdroje dat
+s jeho vlastníkem); při více systémech s poštou je `--system` povinný.
+`confirm` přečte potvrzení serverů (`shpd.hosting.mailKeyReceipt.v1`)
+a řádkům se shodným hashem nastaví `mail_key_deployed_at`; nesouhlasný
+hash a neznámé `sourceId` vypíše. `status` vypíše, čí poštu by router
+odmítl (Koncept, bez klíče, klíč nenasazený) — exit 1, když takový řádek
+existuje; pouští se **před** přidáním domény starého systému na router
+(`docs/operations/mail-router.md` § 8).
+
+| Opce | Význam |
+|------|--------|
+| `--system <id>` | `generate` / `export`: jen tento systém |
+| `--output <soubor>` | `export`: **povinné** — cílový soubor hashů |
+| `--all` | `export`: i už nasazené klíče |
+| `--json` | `status`: výsledek jako JSON (`counts`, `blocking`) |
+
 #### `hosting-ai-gw-init`
 
 Modul: `hosting.core`
@@ -3518,6 +3729,30 @@ selhanou AI analýzou mimo Archiv/Koš. Chybějící tabulky modulu →
 S `--json` je stdout jediný JSON objekt — strojové rozhraní pro
 stats krok agenta `hosting-sync`; hosting snapshoty upsertuje do
 `hosting_core_ds_stats` a portál z nich kreslí badge „k řešení".
+
+| Opce | Význam |
+|------|--------|
+| `--json` | Stdout = jediný JSON objekt (chyby jdou na stderr). |
+
+#### `hosting-identities`
+
+```bash
+shpd-ds hosting-identities           # lidsky čitelný výpis
+shpd-ds hosting-identities --json    # {"issuer": "…"|null, "users": [{"sub": "42", "role": "admin"}]}
+```
+
+Snímek identit hostingu ve zdroji dat (#44 D12) — kdo se sem přihlásí
+účtem poskytovatele `shipard-id`: `issuer` z politiky přihlášení zdroje
+dat (`null` = zdroj dat poskytovatele nemá) a za každého **aktivního
+ne-systémového** uživatele s účtem tohoto issueru jeho `sub` a role
+(`admin` podle `is_admin`, jinak `member`). Jméno, login ani e-mail
+výstup nenese. Jen čte; běží na **každém** zdroji dat, ne na hostingu.
+
+S `--json` je stdout jediný JSON objekt — strojové rozhraní kroku
+identit agenta `hosting-sync`; hosting podle snímku přepíše vazby
+portálu (`docs/hosting.md` §5.2 krok 4). Neplatná politika přihlášení =
+chyba bez výstupu, agent zdroj dat vynechá (prázdný snímek by vazby
+smazal).
 
 | Opce | Význam |
 |------|--------|

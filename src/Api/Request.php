@@ -14,6 +14,7 @@ class Request
 		private string $host,
 		private ?string $clientIp,
 		private string $scheme = 'http',
+		private int $rawBodyLength = 0,
 	) {}
 
 	public static function fromGlobals(): self
@@ -59,7 +60,7 @@ class Request
 		$host = $server['HTTP_HOST'] ?? $server['SERVER_NAME'] ?? '';
 		$clientIp = $server['REMOTE_ADDR'] ?? null;
 
-		return new self($method, $path, $queryParams, $body, $headers, $host, $clientIp, self::schemeFrom($server));
+		return new self($method, $path, $queryParams, $body, $headers, $host, $clientIp, self::schemeFrom($server), strlen($rawBody));
 	}
 
 	/**
@@ -109,10 +110,44 @@ class Request
 		return $this->body;
 	}
 
+	/**
+	 * Délka surového těla v bajtech — i bez `Content-Length` (chunked
+	 * přenos); endpointy s limitem těla berou větší z obou hodnot.
+	 */
+	public function getRawBodyLength(): int
+	{
+		return $this->rawBodyLength;
+	}
+
 	public function getHeader(string $name): ?string
 	{
 		$key = strtolower($name);
 		return $this->headers[$key] ?? null;
+	}
+
+	/**
+	 * Hodnota cookie z hlavičky `Cookie` — jméno se porovnává přesně, při
+	 * více výskytech platí první, uvozovky kolem hodnoty se odeberou.
+	 * Čte se z hlavičky požadavku, ne z `$_COOKIE` (testovatelné).
+	 */
+	public function getCookie(string $name): ?string
+	{
+		$header = $this->getHeader('cookie');
+		if ($header === null || $name === '') {
+			return null;
+		}
+		foreach (explode(';', $header) as $pair) {
+			$parts = explode('=', $pair, 2);
+			if (count($parts) !== 2 || trim($parts[0]) !== $name) {
+				continue;
+			}
+			$value = trim($parts[1]);
+			if (strlen($value) >= 2 && $value[0] === '"' && $value[-1] === '"') {
+				$value = substr($value, 1, -1);
+			}
+			return $value;
+		}
+		return null;
 	}
 
 	public function getHost(): string

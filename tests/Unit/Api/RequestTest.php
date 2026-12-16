@@ -134,4 +134,30 @@ class RequestTest extends TestCase
 		$req = $this->make(server: ['HTTP_HOST' => 'demo.shipard.cz', 'SERVER_NAME' => 'other.cz']);
 		$this->assertSame('demo.shipard.cz', $req->getHost());
 	}
+
+	public function testGetCookieReadsTheNamedValueFromTheHeader(): void
+	{
+		$req = $this->make(server: ['HTTP_COOKIE' => 'a=1; shpd_oidc_link=AbC-_9; b="v uvozovkách"; c=x=y']);
+
+		$this->assertSame('AbC-_9', $req->getCookie('shpd_oidc_link'));
+		$this->assertSame('1', $req->getCookie('a'));
+		$this->assertSame('v uvozovkách', $req->getCookie('b'));
+		$this->assertSame('x=y', $req->getCookie('c'), 'dělí se jen prvním rovnítkem');
+	}
+
+	public function testGetCookieMatchesTheNameExactlyAndTakesTheFirst(): void
+	{
+		$req = $this->make(server: ['HTTP_COOKIE' => 'xshpd_oidc_link=ne; shpd_oidc_link2=ne; SHPD_OIDC_LINK=ne; k=prvni; k=druha; prazdna=']);
+
+		$this->assertNull($req->getCookie('shpd_oidc_link'));
+		$this->assertSame('prvni', $req->getCookie('k'));
+		$this->assertSame('', $req->getCookie('prazdna'));
+	}
+
+	public function testGetCookieWithoutHeaderReturnsNull(): void
+	{
+		$this->assertNull($this->make()->getCookie('shpd_oidc_link'));
+		$this->assertNull($this->make(server: ['HTTP_COOKIE' => 'bez-rovnitka'])->getCookie('bez-rovnitka'));
+		$this->assertNull($this->make(server: ['HTTP_COOKIE' => 'a=1'])->getCookie(''));
+	}
 }

@@ -28,6 +28,8 @@
   import { t } from '../../i18n/index.js';
   import { translateError } from '../../i18n/errors.js';
   import { navigationStore } from '../../stores/navigation.svelte.js';
+  import { appInfoStore } from '../../stores/appInfo.svelte.js';
+  import { todayIn } from '../../utils/dsClock.js';
   import {
     fetchReportCatalog, runReport, downloadReport, defaultPeriod, defaultVatPeriod, hasVatPeriod,
   } from '../../api/reports.js';
@@ -120,9 +122,11 @@
       thousands = saved.thousands;
       return;
     }
+    // Dnešek v zóně zdroje dat, ne prohlížeče (#179 D7).
+    const today = todayIn(appInfoStore.timeZone);
     const period = periodSource === 'vatPeriod'
-      ? defaultVatPeriod(catalog.vatRegistrations, vatReportType)
-      : defaultPeriod(catalog.fiscalYears, new Date(), reportDef?.periodGranularities);
+      ? defaultVatPeriod(catalog.vatRegistrations, vatReportType, today)
+      : defaultPeriod(catalog.fiscalYears, today, reportDef?.periodGranularities);
     // Jen parametry deklarace — server by neznámý parametr odmítl.
     const base = saved?.params
       ?? (period ? { ...period, ...defaultReportParams(reportDef?.params) } : null);

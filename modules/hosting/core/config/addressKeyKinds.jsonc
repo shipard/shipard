@@ -1,0 +1,12 @@
+{
+    // hosting.core.addressKeyKinds
+    //
+    // Druhy adresních klíčů pro `enumString` sloupec
+    // `hosting_core_address_keys.kind` (#191 D29, docs/hosting.md §5.3c).
+
+    "dsId":     {"name": "Data source ID", "name:cs": "ID zdroje dat",     "name:en": "Data source ID"},
+    "webId":    {"name": "Web ID",         "name:cs": "Web ID",            "name:en": "Web ID"},
+    "sourceId": {"name": "Source ID",      "name:cs": "ID ve zdroji",      "name:en": "Source ID"},
+    "alias":    {"name": "Alias",          "name:cs": "Alias",             "name:en": "Alias"},
+    "reserved": {"name": "Reserved name",  "name:cs": "Rezervované jméno", "name:en": "Reserved name"}
+}

@@ -1,0 +1,63 @@
+{
+    // hosting.core.texts
+    //
+    // Texty hostingu mimo viewery a formuláře — zatím nálezy upozornění na
+    // stav mail-routeru (#208 D12, U21). Čte `Texts::t()` ze sekce `texts`.
+    // Holé `name` je anglická varianta a shoduje se s fallbackem v PHP znak
+    // po znaku (hlídá HostingTextsTest). Parametry `{param}` se nahrazují
+    // prostě, bez skloňování.
+    "texts": {
+        // --- router_silent ---
+        "alert.silent.title": { "name": "Mail router {name} is not reporting", "name:cs": "Mail-router {name} neposílá report", "name:en": "Mail router {name} is not reporting" },
+        "alert.silent.message": {
+            "name": "The last report arrived {time}, {minutes} min ago. Check the report timer on the router.",
+            "name:cs": "Poslední report přišel {time}, před {minutes} min. Zkontrolujte časovač reportu na routeru.",
+            "name:en": "The last report arrived {time}, {minutes} min ago. Check the report timer on the router."
+        },
+        "alert.silent.messageNever": {
+            "name": "The router has not sent any report since it was added ({time}).",
+            "name:cs": "Router od založení ({time}) neposlal žádný report.",
+            "name:en": "The router has not sent any report since it was added ({time})."
+        },
+
+        // --- router_dead_letter ---
+        "alert.deadLetter.title": { "name": "Mail router {name} has undeliverable mail", "name:cs": "Mail-router {name} má nedoručitelnou poštu", "name:en": "Mail router {name} has undeliverable mail" },
+        "alert.deadLetter.message": {
+            "name": "Messages in dead letter: {count}. Review them on the router and retry or discard them.",
+            "name:cs": "Zpráv v dead letter: {count}. Prohlédněte je na routeru a pošlete znovu, nebo zahoďte.",
+            "name:en": "Messages in dead letter: {count}. Review them on the router and retry or discard them."
+        },
+
+        // --- router_queue_stuck ---
+        "alert.queueStuck.title": { "name": "Mail queue on {name} is stuck", "name:cs": "Fronta pošty na {name} stojí", "name:en": "Mail queue on {name} is stuck" },
+        "alert.queueStuck.message": {
+            "name": "The oldest pending message has been waiting {minutes} min, pending messages: {pending}. Check the worker on the router.",
+            "name:cs": "Nejstarší zpráva čeká {minutes} min, čekajících zpráv: {pending}. Zkontrolujte worker na routeru.",
+            "name:en": "The oldest pending message has been waiting {minutes} min, pending messages: {pending}. Check the worker on the router."
+        },
+
+        // --- router_service_down ---
+        "alert.serviceDown.title": { "name": "Service {service} on {name} is not running", "name:cs": "Služba {service} na {name} neběží", "name:en": "Service {service} on {name} is not running" },
+        "alert.serviceDown.message": {
+            "name": "State reported by the router: {state}.",
+            "name:cs": "Stav podle routeru: {state}.",
+            "name:en": "State reported by the router: {state}."
+        },
+
+        // --- router_lookup_stale ---
+        "alert.lookupStale.title": { "name": "Lookup on {name} is out of date", "name:cs": "Lookup na {name} je zastaralý", "name:en": "Lookup on {name} is out of date" },
+        "alert.lookupStale.message": {
+            "name": "The last successful lookup sync was {time}. New data sources do not receive mail until it syncs.",
+            "name:cs": "Poslední úspěšná synchronizace lookupu proběhla {time}. Nové zdroje dat do té doby nepřijímají poštu.",
+            "name:en": "The last successful lookup sync was {time}. New data sources do not receive mail until it syncs."
+        },
+        "alert.lookupStale.messageNever": {
+            "name": "The lookup has never synced successfully. New data sources do not receive mail until it syncs.",
+            "name:cs": "Lookup se ještě nikdy úspěšně nesynchronizoval. Nové zdroje dat do té doby nepřijímají poštu.",
+            "name:en": "The lookup has never synced successfully. New data sources do not receive mail until it syncs."
+        },
+
+        // Akce nálezu — detail routeru.
+        "alert.openRouter": { "name": "Open router", "name:cs": "Otevřít router", "name:en": "Open router" }
+    }
+}

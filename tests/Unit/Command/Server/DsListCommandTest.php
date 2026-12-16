@@ -6,6 +6,7 @@ namespace Shipard\Tests\Unit\Command\Server;
 
 use PHPUnit\Framework\TestCase;
 use Shipard\Command\Server\DsListCommand;
+use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Logging\ErrorLogger;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -27,6 +28,12 @@ class TestableDsListCommand extends DsListCommand
     protected function getServerMode(): string
     {
         return $this->serverMode;
+    }
+
+    /** Data zemí z repozitáře — nikdy server.json stroje. */
+    protected function getModulePathResolver(): ModulePathResolver
+    {
+        return new ModulePathResolver([dirname(__DIR__, 4) . '/modules']);
     }
 
     protected function serverOffersAi(): bool
@@ -111,18 +118,18 @@ class DsListCommandTest extends TestCase
         $this->assertSame(0, $tester->execute([]));
         $display = $tester->getDisplay();
 
-        $this->assertMatchesRegularExpression('/ID\s*\|\s*Name\s*\|\s*Class\s*\|\s*Purpose\s*\|\s*Origin\s*\|\s*Country\s*\|\s*Modules\s*\|\s*Cron\s*\|\s*State\s*\|\s*Server AI/', $display);
+        $this->assertMatchesRegularExpression('/ID\s*\|\s*Name\s*\|\s*Class\s*\|\s*Purpose\s*\|\s*Origin\s*\|\s*Country\s*\|\s*Time zone\s*\|\s*Modules\s*\|\s*Cron\s*\|\s*State\s*\|\s*Server AI/', $display);
         // Explicitní free, účel zkrácený na 40 znaků (U7), serverové AI on.
         $this->assertMatchesRegularExpression(
-            '/aaaa-aaaa-aaaa-aaaa\s*\|\s*Alpha\s*\|\s*free\s*\|\s*Testovací sada plátce DPH pro evaluaci…\s*\|\s*dataset-seed cz-vat-payer\s*\|\s*cz\s*\|\s*install\.base\s*\|\s*on\s*\|\s*active\s*\|\s*on/',
+            '/aaaa-aaaa-aaaa-aaaa\s*\|\s*Alpha\s*\|\s*free\s*\|\s*Testovací sada plátce DPH pro evaluaci…\s*\|\s*dataset-seed cz-vat-payer\s*\|\s*cz\s*\|\s*Europe\/Prague \(country\)\s*\|\s*install\.base\s*\|\s*on\s*\|\s*active\s*\|\s*on/',
             $display,
         );
         // Bez třídy = realCopy*, cron off, serverové AI off.
-        $this->assertMatchesRegularExpression('/bbbb-bbbb-bbbb-bbbb\s*\|\s*Bravo\s*\|\s*realCopy\*\s*\|\s*\|\s*\|\s*cz\s*\|\s*install\.base\s*\|\s*off\s*\|\s*active\s*\|\s*off/', $display);
+        $this->assertMatchesRegularExpression('/bbbb-bbbb-bbbb-bbbb\s*\|\s*Bravo\s*\|\s*realCopy\*\s*\|\s*\|\s*\|\s*cz\s*\|\s*Europe\/Prague \(country\)\s*\|\s*install\.base\s*\|\s*off\s*\|\s*active\s*\|\s*off/', $display);
         // Neplatná hodnota = realCopy!, maintenance = suspended.
         $this->assertMatchesRegularExpression('/cccc-cccc-cccc-cccc\s*\|\s*Charlie\s*\|\s*realCopy!\s*\|\s*Import\s*\|.*\|\s*on\s*\|\s*suspended\s*\|\s*off/', $display);
         // Nečitelný main.json = otazníky, stav dál ze state.json.
-        $this->assertMatchesRegularExpression('/dddd-dddd-dddd-dddd\s*\|\s*\?\s*\|\s*\?\s*\|\s*\?\s*\|\s*\?\s*\|\s*\?\s*\|\s*\?\s*\|\s*on\s*\|\s*active\s*\|\s*off/', $display);
+        $this->assertMatchesRegularExpression('/dddd-dddd-dddd-dddd\s*\|\s*\?\s*\|\s*\?\s*\|\s*\?\s*\|\s*\?\s*\|\s*\?\s*\|\s*\?\s*\|\s*\?\s*\|\s*on\s*\|\s*active\s*\|\s*off/', $display);
         $this->assertStringNotContainsString('lost+found', $display);
 
         $this->assertStringContainsString('realCopy* = not set in main.json', $display);
@@ -230,7 +237,7 @@ class DsListCommandTest extends TestCase
         $alpha = $data['dataSources'][0];
         $this->assertSame(
             ['id', 'name', 'created', 'dataClass', 'dataClassExplicit', 'dataClassInvalid', 'purpose', 'origin',
-             'dataClassChanged', 'dataset', 'country', 'defaultLanguage', 'modules', 'databaseName', 'state', 'cron', 'conversion', 'serverAi', 'readable',
+             'dataClassChanged', 'dataset', 'country', 'timeZone', 'timeZoneSource', 'defaultLanguage', 'modules', 'databaseName', 'state', 'cron', 'conversion', 'serverAi', 'readable',
              'rawDatabases'],
             array_keys($alpha),
         );
@@ -277,5 +284,36 @@ class DsListCommandTest extends TestCase
         $tester = $this->makeTester();
         $this->assertSame(0, $tester->execute(['--json' => true]));
         $this->assertSame([], json_decode($tester->getDisplay(), true)['dataSources']);
+    }
+
+    // ── časová zóna (#179 D8) ────────────────────────────────────────────────
+
+    public function testTimeZoneAndItsSourceInTheTableAndJson(): void
+    {
+        $base = ['modules' => ['install.base'], 'dataClass' => 'free'];
+        $this->createDs('aaaa-aaaa-aaaa-aaaa', ['id' => 'aaaa-aaaa-aaaa-aaaa', 'name' => 'Alpha', 'country' => 'sk'] + $base);
+        $this->createDs('bbbb-bbbb-bbbb-bbbb', ['id' => 'bbbb-bbbb-bbbb-bbbb', 'name' => 'Bravo', 'country' => 'cz', 'timeZone' => 'Europe/London'] + $base);
+        $this->createDs('cccc-cccc-cccc-cccc', ['id' => 'cccc-cccc-cccc-cccc', 'name' => 'Charlie', 'country' => 'cz', 'timeZone' => 'Nowhere/City'] + $base);
+        $this->createDs('dddd-dddd-dddd-dddd', ['id' => 'dddd-dddd-dddd-dddd', 'name' => 'Delta', 'country' => 'us'] + $base);
+
+        $tester = $this->makeTester();
+        $this->assertSame(0, $tester->execute([]));
+        $display = $tester->getDisplay();
+        $this->assertMatchesRegularExpression('/aaaa-aaaa-aaaa-aaaa.*\|\s*sk\s*\|\s*Europe\/Bratislava \(country\)\s*\|/', $display);
+        $this->assertMatchesRegularExpression('/bbbb-bbbb-bbbb-bbbb.*\|\s*cz\s*\|\s*Europe\/London \(config\)\s*\|/', $display);
+        $this->assertMatchesRegularExpression('/cccc-cccc-cccc-cccc.*\|\s*cz\s*\|\s*invalid\s*\|/', $display);
+        $this->assertMatchesRegularExpression('/dddd-dddd-dddd-dddd.*\|\s*us\s*\|\s*invalid\s*\|/', $display);
+        $this->assertStringContainsString('Time zone: (config) = main.json timeZone', $display);
+
+        $tester = $this->makeTester();
+        $this->assertSame(0, $tester->execute(['--json' => true]));
+        $sources = array_column(json_decode($tester->getDisplay(), true)['dataSources'], null, 'id');
+        $zones = array_map(static fn (array $s): array => [$s['timeZone'], $s['timeZoneSource']], $sources);
+        $this->assertSame([
+            'aaaa-aaaa-aaaa-aaaa' => ['Europe/Bratislava', 'country'],
+            'bbbb-bbbb-bbbb-bbbb' => ['Europe/London', 'config'],
+            'cccc-cccc-cccc-cccc' => [null, null],
+            'dddd-dddd-dddd-dddd' => [null, null],
+        ], $zones);
     }
 }

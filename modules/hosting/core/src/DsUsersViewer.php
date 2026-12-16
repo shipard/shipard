@@ -11,7 +11,9 @@ use Shipard\Core\Viewer\TableViewer;
 
 /**
  * Hosting — vazby uživatel ↔ zdroj dat (hosting_core_ds_users). Settings
- * viewer, tabulka je adminOnly (D9). Labely uživatelů a DS se dotahují
+ * viewer, tabulka je adminOnly (D9). **Jen ke čtení** (#44 D13): vazby
+ * zrcadlí identity hostingu ve zdrojích dat a plní je agent
+ * (`DsUsers\DsUserMirror`) — viewer nenabízí Přidat ani Otevřít. Labely uživatelů a DS se dotahují
  * druhými dotazy — buildViewGroupFilter/buildSearchCondition neumí aliasy,
  * JOIN by způsobil ambiguitu `docState`.
  */
@@ -24,6 +26,12 @@ class DsUsersViewer extends TableViewer
 
     /** @var array<int, string> */
     private array $dsNames = [];
+
+    /** Vazby se ručně nezakládají ani neupravují (#44 D13). */
+    public function getToolbarActions(?array $selectedRow): array
+    {
+        return [];
+    }
 
     public function selectRows(?string $search, array $filters, int $pageNumber): array
     {
@@ -155,6 +163,7 @@ class DsUsersViewer extends TableViewer
         );
     }
 
+    /** Zdroj dat je v podtitulku hlavičky — Přehled ho neopakuje (#140 D26). */
     protected function detailTabs(array $record): array
     {
         $items = [
@@ -163,11 +172,18 @@ class DsUsersViewer extends TableViewer
                 'value' => (string) ($record['user_name'] ?? '')
                     . (!empty($record['user_login']) ? ' (' . $record['user_login'] . ')' : ''),
             ],
-            ['label' => $this->columnLabel('data_source', 'Data source'), 'value' => (string) ($record['ds_name'] ?? '')],
             ['label' => $this->columnLabel('role', 'Role'), 'value' => $this->resolveRoleLabel((string) ($record['role'] ?? 'member'))],
         ];
         if (!empty($record['last_entered'])) {
             $items[] = ['label' => $this->columnLabel('last_entered', 'Last entered'), 'value' => $this->formatDateTime($record['last_entered']) ?? ''];
+        }
+        // Odpojení z portálu (#44 D14) — jen když o něj uživatel požádal
+        // nebo ho zdroj dat odmítl.
+        if (!empty($record['leave_requested_at'])) {
+            $items[] = ['label' => $this->columnLabel('leave_requested_at', 'Leave requested at'), 'value' => $this->formatDateTime($record['leave_requested_at']) ?? ''];
+        }
+        if (!empty($record['leave_error'])) {
+            $items[] = ['label' => $this->columnLabel('leave_error', 'Leave error'), 'value' => $this->leaveErrorText((string) $record['leave_error'])];
         }
 
         return [[
@@ -228,6 +244,15 @@ class DsUsersViewer extends TableViewer
         }
         $cfg = DocStateConfig::fromCfgItem($this->config->cfgItem($this->docStatesCfgItem));
         return $cfg->getState($docState)['stateStyle'] ?? 'concept';
+    }
+
+    /** Důvod odmítnutého odpojení slovy; neznámý kód se vypíše, jak je. */
+    private function leaveErrorText(string $code): string
+    {
+        return match ($code) {
+            'lastAdmin' => $this->detailText('hosting.core.viewerDetailLabels', 'leaveErrorLastAdmin', 'last admin of the data source'),
+            default => $code,
+        };
     }
 
     private function resolveRoleLabel(string $key): string

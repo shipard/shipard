@@ -7,6 +7,7 @@ namespace Shipard\Core\Document;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Settings\SettingsStore;
+use Shipard\Core\Time\LocalDateTime;
 
 abstract class Document
 {
@@ -37,9 +38,27 @@ abstract class Document
      */
     protected bool $externalTransaction = false;
 
+    /**
+     * Okamžik, který dokument zapisuje jako „teď“ (#179) — null = systémový
+     * čas. Parametr, ne globální hodiny: nastavuje ho gateway
+     * ({@see TableGateway::setNow()}) a test jím staví uložení na pevný okamžik.
+     */
+    private ?\DateTimeInterface $fixedNow = null;
+
     public function setDb(\Dibi\Connection $db): void
     {
         $this->db = $db;
+    }
+
+    public function setNow(?\DateTimeInterface $now): void
+    {
+        $this->fixedNow = $now;
+    }
+
+    /** „Teď“ dokumentu v zóně zdroje dat — hodnoty do databáze se čtou z něj. */
+    protected function currentTime(): \DateTimeImmutable
+    {
+        return LocalDateTime::at($this->fixedNow);
     }
 
     public function setExternalTransaction(bool $external): void

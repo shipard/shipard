@@ -14,6 +14,9 @@ use Shipard\Core\Document\DocumentRegistry;
 use Shipard\Core\Document\TableGateway;
 use Shipard\Core\Module\InstallModuleRegistry;
 use Shipard\Core\Settings\SettingsStore;
+use Shipard\Module\Hosting\Core\DsUsers\DsUserMirror;
+use Shipard\Module\Hosting\Core\AddressKeys\AddressKeyRegistry;
+use Shipard\Module\Hosting\Core\AddressKeys\DataSourcesKeyOwner;
 use Shipard\Module\Hosting\Core\HostingDataSourceDocument;
 
 /**
@@ -55,6 +58,11 @@ class HostingPortalController
         // dál bez nich (stats: null).
         $hasStats = isset($tables['hosting_core_ds_stats']);
         $select = 'SELECT ds.`id`, ds.`ds_id`, ds.`name`, ds.`url_app`, du.`role`';
+        // Odpojení z portálu (#44 D14) — sloupce přišly až s ds-upgrade.
+        $hasLeave = DsUserMirror::schemaReady($tables);
+        if ($hasLeave) {
+            $select .= ', du.`leave_requested_at`, du.`leave_error`';
+        }
         $statsJoin = '';
         if ($hasStats) {
             $select .= ', st.`alerts_count`, st.`mail_count`, st.`collected_at`';
@@ -125,10 +133,49 @@ class HostingPortalController
                 'role'    => (string) $row['role'],
                 'stats'   => $stats,
                 'state'   => 'active',
+                // Uživatel požádal o odpojení a agent ho ještě neprovedl;
+                // `leave_error` = zdroj dat odpojení odmítl (`lastAdmin`).
+                'leaving' => $hasLeave && ($row['leave_requested_at'] ?? null) !== null,
+                'leave_error' => $hasLeave && ($row['leave_error'] ?? null) !== null
+                    ? (string) $row['leave_error']
+                    : null,
             ];
         }
 
         return Response::success(['items' => $items]);
+    }
+
+    /**
+     * POST /_hosting/portal/leave-datasource (#44 D14)
+     *
+     * Body: {id} — id zdroje dat z `my-datasources`. Uživatel žádá
+     * o odpojení svého Shipard účtu od zdroje dat: jen vlastní vazba na
+     * aktivní zdroj dat, jinak 404. Požadavek provede agent ve zdroji dat;
+     * do té doby karta nese `leaving: true`. Odmítne-li zdroj dat (poslední
+     * správce), požadavek zmizí a karta ponese `leave_error`.
+     *
+     * @param array<string, \Shipard\Core\Database\TableDefinition> $tables
+     */
+    public function leaveDatasource(Request $request, AuthContext $auth, DataSourceConnection $db, array $tables): Response
+    {
+        $guard = $this->portalGuard($auth, $tables);
+        if ($guard !== null) {
+            return $guard;
+        }
+        if (!DsUserMirror::schemaReady($tables)) {
+            return Response::error('NOT_FOUND', 'Not found', 404);
+        }
+
+        $id = ($request->getBody() ?? [])['id'] ?? null;
+        if (!is_int($id) || $id <= 0) {
+            return Response::error('VALIDATION_ERROR', 'id is required', 422);
+        }
+
+        if (!(new DsUserMirror($db))->requestLeave((int) $auth->userId, $id)) {
+            return Response::error('NOT_FOUND', 'Data source not found', 404);
+        }
+
+        return Response::success(['ok' => true]);
     }
 
     /**
@@ -184,17 +231,16 @@ class HostingPortalController
             return Response::success(['available' => false, 'reason' => $ruleError]);
         }
 
-        // Pokrývá i hodnoty obsazené pending požadavky — unq_web_id je
-        // globální přes všechny lifecycle stavy.
-        $taken = $db->fetchSingle(
-            'SELECT `id` FROM `hosting_core_data_sources` WHERE `web_id` = %s',
-            $value,
-        );
-        $isTaken = $taken !== null && $taken !== false;
-
+        // Obsazenost říká registr adresních klíčů (#191 D29): zdroje dat
+        // v každém lifecycle stavu mimo koš, cizí evidence i rezervovaná
+        // jména založená provisionerem nebo doplňkem.
+        $collision = (new AddressKeyRegistry($db))->collisions(DataSourcesKeyOwner::ID, 0, [$value])[0] ?? null;
+        if ($collision === null) {
+            return Response::success(['available' => true, 'reason' => null]);
+        }
         return Response::success([
-            'available' => !$isTaken,
-            'reason'    => $isTaken ? 'taken' : null,
+            'available' => false,
+            'reason'    => $collision->isReserved() ? 'reserved' : 'taken',
         ]);
     }
 
@@ -367,14 +413,14 @@ class HostingPortalController
 
         $maxOwned = $this->maxOwned($db);
         if ($maxOwned !== null) {
+            // Limit je na **vlastněné** zdroje dat (#44): vazby na portálu
+            // zrcadlí identity, takže nesou i cizí zdroje dat, kam je člověk
+            // jen pozvaný — ty se do stropu nepočítají.
             $activeOwned = (int) $db->fetchSingle(
-                'SELECT COUNT(*) FROM `hosting_core_ds_users` AS du'
-                . ' JOIN `hosting_core_data_sources` AS ds ON ds.`id` = du.`data_source`'
-                . ' WHERE du.`user` = %i AND ds.`lifecycle` = %s'
-                . ' AND du.`docState` IN %in AND ds.`docState` IN %in',
+                'SELECT COUNT(*) FROM `hosting_core_data_sources`'
+                . ' WHERE `owner` = %i AND `lifecycle` = %s AND `docState` IN %in',
                 $userId,
                 'active',
-                self::ACTIVE_DOC_STATES,
                 self::ACTIVE_DOC_STATES,
             );
             if ($activeOwned + $openRequests >= $maxOwned) {
@@ -428,6 +474,8 @@ class HostingPortalController
             'role'    => 'owner',
             'stats'   => null,
             'state'   => ((string) ($row['lifecycle'] ?? '')) === 'failed' ? 'failed' : 'creating',
+            'leaving' => false,
+            'leave_error' => null,
         ];
     }
 

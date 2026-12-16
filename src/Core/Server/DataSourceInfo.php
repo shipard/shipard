@@ -46,6 +46,12 @@ final readonly class DataSourceInfo
         public ?array $dataset = null,
         /** Režim převodu (`conversion: true`, #185 D65) — zdroj dat jde resetovat i na produkci. */
         public bool $conversion = false,
+        /** Časová zóna zdroje dat (#179 D8); null = neurčena (inventář bez dat zemí) nebo ji nejde určit. */
+        public ?string $timeZone = null,
+        /** `config` (klíč v main.json) | `country` (výchozí zóna země); null se zónou. */
+        public ?string $timeZoneSource = null,
+        /** Proč zónu nejde určit; null = v pořádku nebo neurčována. */
+        public ?string $timeZoneError = null,
     ) {}
 
     /**
@@ -96,6 +102,8 @@ final readonly class DataSourceInfo
             'dataClassChanged'  => $this->dataClassChanged,
             'dataset'           => $this->dataset,
             'country'           => $this->country,
+            'timeZone'          => $this->timeZone,
+            'timeZoneSource'    => $this->timeZoneSource,
             'defaultLanguage'   => $this->defaultLanguage,
             'modules'           => $this->modules,
             'databaseName'      => $this->databaseName,

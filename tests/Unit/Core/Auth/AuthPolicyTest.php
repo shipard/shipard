@@ -192,6 +192,19 @@ class AuthPolicyTest extends TestCase
 		$this->assertSame('http://localhost:8080/realms/shipard-dev', $policy->providers[0]->issuer);
 	}
 
+	public function testHostingProviderIsTheOneWithTheReservedId(): void
+	{
+		$other = ['id' => 'entra', 'label' => 'Entra', 'issuer' => 'https://login.example.com/v2', 'clientId' => 'c', 'clientSecret' => 's'];
+		$hosting = ['id' => 'shipard-id', 'label' => 'Shipard', 'issuer' => 'https://portal.example.com/api/v1/_hosting/oidc/', 'clientId' => 'c', 'clientSecret' => 's'];
+
+		$this->assertNull(AuthPolicy::fromArray(['providers' => [$other]])->getHostingProvider());
+		$this->assertSame(
+			'https://portal.example.com/api/v1/_hosting/oidc',
+			AuthPolicy::fromArray(['providers' => [$other, $hosting]])->getHostingProvider()?->issuer,
+		);
+		$this->assertSame('shipard-id', AuthPolicy::HOSTING_PROVIDER_ID);
+	}
+
 	public function testMissingClientIdIsRejected(): void
 	{
 		$this->expectException(\RuntimeException::class);

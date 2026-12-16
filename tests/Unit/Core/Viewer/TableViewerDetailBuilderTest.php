@@ -13,6 +13,7 @@ use Shipard\Core\Viewer\Detail\DetailHeader;
 use Shipard\Core\Viewer\TableViewer;
 use Shipard\Core\Viewer\ViewerDefinition;
 use Shipard\Tests\Fixtures\Core\Config\ConfigRuntimeFactory;
+use Shipard\Tests\Fixtures\Core\Viewer\ViewerTexts;
 use Shipard\Tests\Unit\Core\Module\UiExtensionFixtures;
 
 /**
@@ -173,7 +174,7 @@ class TableViewerDetailBuilderTest extends TestCase
     public function testDefaultHeaderComesFromDisplayPatternWithoutIcon(): void
     {
         $viewer = $this->viewer();
-        $viewer->setTables(['test_table' => $this->table()]);
+        $viewer->setTables(ViewerTexts::tables(['core_attachments_files']) + ['test_table' => $this->table()]);
 
         $detail = $viewer->renderDetail(7);
 
@@ -185,7 +186,7 @@ class TableViewerDetailBuilderTest extends TestCase
     public function testDeclaredHeaderWinsOverDisplayPatternAndCarriesIcon(): void
     {
         $viewer = $this->viewer();
-        $viewer->setTables(['test_table' => $this->table()]);
+        $viewer->setTables(ViewerTexts::tables(['core_attachments_files']) + ['test_table' => $this->table()]);
         $viewer->setDefinition($this->definition(['title' => '{name}', 'subtitle' => '{code}']));
 
         $detail = $viewer->renderDetail(7);
@@ -206,7 +207,7 @@ class TableViewerDetailBuilderTest extends TestCase
     public function testDeclaredTitleWithoutValueFallsBackToDisplayPatternThenToId(): void
     {
         $viewer = $this->viewer(['name' => ''] + self::RECORD);
-        $viewer->setTables(['test_table' => $this->table()]);
+        $viewer->setTables(ViewerTexts::tables(['core_attachments_files']) + ['test_table' => $this->table()]);
         $viewer->setDefinition($this->definition(['title' => '{name}']));
 
         $this->assertSame('A1', $viewer->renderDetail(7)['title'], 'deklarace bez hodnoty → displayPattern');
@@ -220,7 +221,7 @@ class TableViewerDetailBuilderTest extends TestCase
     public function testSubtitleRepeatingTitleIsDropped(): void
     {
         $viewer = $this->viewer(['name' => ''] + self::RECORD);
-        $viewer->setTables(['test_table' => $this->table(displayPattern: '{code}')]);
+        $viewer->setTables(ViewerTexts::tables(['core_attachments_files']) + ['test_table' => $this->table(displayPattern: '{code}')]);
         $viewer->setDefinition($this->definition(['title' => '{name}', 'subtitle' => '{code}']));
 
         $detail = $viewer->renderDetail(7);
@@ -232,7 +233,7 @@ class TableViewerDetailBuilderTest extends TestCase
     public function testHeaderFallsBackToIdWithoutAnyPattern(): void
     {
         $viewer = $this->viewer();
-        $viewer->setTables(['test_table' => $this->table(displayPattern: null)]);
+        $viewer->setTables(ViewerTexts::tables(['core_attachments_files']) + ['test_table' => $this->table(displayPattern: null)]);
 
         $this->assertSame('#7', $viewer->renderDetail(7)['title']);
         $this->assertSame('#7', $this->viewer()->renderDetail(7)['title'], 'bez definic tabulek');
@@ -265,7 +266,7 @@ class TableViewerDetailBuilderTest extends TestCase
     public function testStateBadgeComesFromTableDocStates(): void
     {
         $viewer = $this->viewer();
-        $viewer->setTables(['test_table' => $this->table()]);
+        $viewer->setTables(ViewerTexts::tables(['core_attachments_files']) + ['test_table' => $this->table()]);
 
         $this->assertSame([['label' => 'Koncept', 'style' => 'concept']], $viewer->renderDetail(7)['badges']);
     }
@@ -273,7 +274,7 @@ class TableViewerDetailBuilderTest extends TestCase
     public function testStateBadgeIsHiddenByDetailBadgeFlag(): void
     {
         $viewer = $this->viewer(['docState' => 40] + self::RECORD);
-        $viewer->setTables(['test_table' => $this->table()]);
+        $viewer->setTables(ViewerTexts::tables(['core_attachments_files']) + ['test_table' => $this->table()]);
 
         $this->assertSame([], $viewer->renderDetail(7)['badges'], 'V pořádku bez štítku (D20)');
     }
@@ -289,18 +290,18 @@ class TableViewerDetailBuilderTest extends TestCase
     public function testTableWithoutStatesOrConfigHasNoStateBadge(): void
     {
         $viewer = $this->viewer();
-        $viewer->setTables(['test_table' => $this->table(withStates: false)]);
+        $viewer->setTables(ViewerTexts::tables(['core_attachments_files']) + ['test_table' => $this->table(withStates: false)]);
         $this->assertSame([], $viewer->renderDetail(7)['badges'], 'tabulka bez stavů');
 
         $viewer = $this->viewer(withConfig: false);
-        $viewer->setTables(['test_table' => $this->table()]);
+        $viewer->setTables(ViewerTexts::tables(['core_attachments_files']) + ['test_table' => $this->table()]);
         $this->assertSame([], $viewer->renderDetail(7)['badges'], 'bez konfigurace');
     }
 
     public function testStateBadgeComesFirstThenViewerBadges(): void
     {
         $viewer = $this->viewer();
-        $viewer->setTables(['test_table' => $this->table()]);
+        $viewer->setTables(ViewerTexts::tables(['core_attachments_files']) + ['test_table' => $this->table()]);
         $viewer->badges = [['label' => 'Chyba účtování', 'style' => 'error']];
 
         $this->assertSame(
@@ -356,7 +357,7 @@ class TableViewerDetailBuilderTest extends TestCase
     public function testOverviewPlacementPutsRecordAttachmentsIntoDetailWithoutTab(): void
     {
         $viewer = $this->viewer(files: [self::FILE]);
-        $viewer->setTables(['test_table' => $this->table()]);
+        $viewer->setTables(ViewerTexts::tables(['core_attachments_files']) + ['test_table' => $this->table()]);
 
         $detail = $viewer->renderDetail(7);
 
@@ -368,10 +369,22 @@ class TableViewerDetailBuilderTest extends TestCase
         $this->assertSame([], $detail['tabs']);
     }
 
-    public function testTabPlacementAddsAttachmentsTabAtTheEnd(): void
+    /** Zdroj dat bez modulu příloh (hosting) tabulku nemá — detail se na ni neptá. */
+    public function testDataSourceWithoutAttachmentsTableSkipsRecordAttachments(): void
     {
         $viewer = $this->viewer(files: [self::FILE]);
         $viewer->setTables(['test_table' => $this->table()]);
+
+        $detail = $viewer->renderDetail(7);
+
+        $this->assertSame([], $this->queries);
+        $this->assertArrayNotHasKey('attachments', $detail);
+    }
+
+    public function testTabPlacementAddsAttachmentsTabAtTheEnd(): void
+    {
+        $viewer = $this->viewer(files: [self::FILE]);
+        $viewer->setTables(ViewerTexts::tables(['core_attachments_files']) + ['test_table' => $this->table()]);
         $viewer->setDefinition($this->definition(attachments: 'tab'));
         $viewer->tabs = [['id' => 'overview', 'label' => 'Přehled', 'content' => ['type' => 'properties', 'groups' => []]]];
 
@@ -385,7 +398,7 @@ class TableViewerDetailBuilderTest extends TestCase
     public function testContentPlacementLoadsNothing(): void
     {
         $viewer = $this->viewer(files: [self::FILE]);
-        $viewer->setTables(['test_table' => $this->table()]);
+        $viewer->setTables(ViewerTexts::tables(['core_attachments_files']) + ['test_table' => $this->table()]);
         $viewer->setDefinition($this->definition(attachments: 'content'));
         $viewer->setUiExtensions($this->attachmentProviders());
 
@@ -400,7 +413,7 @@ class TableViewerDetailBuilderTest extends TestCase
         // Skládání skupin hlídá RecordAttachmentSectionTest; tady jen to, že
         // builder službu volá s rozšířeními vieweru (#202 U7).
         $viewer = $this->viewer(files: [self::FILE]);
-        $viewer->setTables(['test_table' => $this->table()]);
+        $viewer->setTables(ViewerTexts::tables(['core_attachments_files']) + ['test_table' => $this->table()]);
         $viewer->setLanguage('cs');
         $viewer->setUiExtensions($this->attachmentProviders());
 
@@ -414,7 +427,7 @@ class TableViewerDetailBuilderTest extends TestCase
     public function testNoAttachmentsMeansNoKeyAndNoTab(): void
     {
         $viewer = $this->viewer();
-        $viewer->setTables(['test_table' => $this->table()]);
+        $viewer->setTables(ViewerTexts::tables(['core_attachments_files']) + ['test_table' => $this->table()]);
         $viewer->setDefinition($this->definition(attachments: 'tab'));
 
         $detail = $viewer->renderDetail(7);
@@ -429,7 +442,7 @@ class TableViewerDetailBuilderTest extends TestCase
             ['send_with_record' => 1] + self::FILE,
             ['id' => 102, 'name' => null, 'file_name' => 'b.pdf'] + self::FILE,
         ]);
-        $viewer->setTables(['test_table' => $this->table()]);
+        $viewer->setTables(ViewerTexts::tables(['core_attachments_files']) + ['test_table' => $this->table()]);
 
         $attachments = $viewer->renderDetail(7)['attachments']['groups'][0]['attachments'];
 

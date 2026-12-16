@@ -217,6 +217,23 @@ class SqlGeneratorTest extends TestCase
         $this->assertStringStartsWith('CREATE INDEX', $sql);
     }
 
+    public function testRelaxIndexIsOneAlterStatement(): void
+    {
+        $index = $this->makeIndex(['id' => 'unq_web_id', 'type' => 'index', 'columns' => [['column' => 'web_id']]]);
+        $sql = SqlGenerator::generateRelaxIndex('hosting_core_data_sources', $index);
+        $this->assertSame(
+            'ALTER TABLE `hosting_core_data_sources` DROP INDEX `unq_web_id`, ADD INDEX `unq_web_id` (`web_id` ASC)',
+            $sql,
+        );
+    }
+
+    public function testRelaxIndexRefusesUniqueDefinition(): void
+    {
+        $index = $this->makeIndex(['id' => 'unq_code', 'type' => 'unique', 'columns' => [['column' => 'code']]]);
+        $this->expectException(\InvalidArgumentException::class);
+        SqlGenerator::generateRelaxIndex('t', $index);
+    }
+
     public function testAddColumn(): void
     {
         $col = $this->makeCol(['id' => 'note', 'type' => 'text', 'nullable' => true]);

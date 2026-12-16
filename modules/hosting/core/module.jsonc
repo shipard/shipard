@@ -22,7 +22,8 @@
         "Shipard\\Module\\Hosting\\Core\\Command\\HostingServerKeyCommand",
         "Shipard\\Module\\Hosting\\Core\\Command\\HostingRouterKeyCommand",
         "Shipard\\Module\\Hosting\\Core\\Command\\HostingAiGwInitCommand",
-        "Shipard\\Module\\Hosting\\Core\\Command\\HostingAiTokenCommand"
+        "Shipard\\Module\\Hosting\\Core\\Command\\HostingAiTokenCommand",
+        "Shipard\\Module\\Hosting\\Core\\Command\\HostingAddressKeysCommand"
     ],
 
     "tables": [
@@ -33,7 +34,10 @@
         "hosting_core_mail_routers",
         "hosting_core_ai_tokens",
         "hosting_core_ai_usage",
-        "hosting_core_ds_stats"
+        "hosting_core_ds_stats",
+        "hosting_core_mail_router_days",
+        "hosting_core_mail_router_refusals",
+        "hosting_core_address_keys"
     ],
 
     "documentClasses": [
@@ -52,12 +56,18 @@
         {
             "table": "hosting_core_ai_tokens",
             "class": "Shipard\\Module\\Hosting\\Core\\HostingAiTokenDocument"
+        },
+        {
+            // Vazby plní jen agent (#44 D13) — dokument odmítá ruční zápis.
+            "table": "hosting_core_ds_users",
+            "class": "Shipard\\Module\\Hosting\\Core\\DsUsers\\DsUserLinkDocument"
         }
     ],
 
     "settingsItems": [
         { "viewer": "hosting.core.servers",     "section": "other", "subsection": "other.hosting", "order": 10 },
         { "viewer": "hosting.core.dataSources", "section": "other", "subsection": "other.hosting", "order": 20 },
+        { "viewer": "hosting.core.addressKeys", "section": "other", "subsection": "other.hosting", "order": 23 },
         { "viewer": "hosting.core.mailRouters", "section": "other", "subsection": "other.hosting", "order": 25 },
         { "viewer": "hosting.core.dsUsers",     "section": "other", "subsection": "other.hosting", "order": 30 },
         { "page": "hostingOidc",                "section": "other", "subsection": "other.hosting", "order": 40 },
@@ -106,6 +116,18 @@
                     "hint:cs": "Kolik zdrojů dat smí jeden uživatel portálu vlastnit (self-service). Prázdné = 5, 0 = bez limitu.",
                     "hint:en": "Max data sources owned by one portal user (self-service). Empty = 5, 0 = no limit.",
                     "maxLength": 10
+                },
+                {
+                    // #44 D12, D13: vypnuté = hosting snímky identit jen
+                    // vyhodnotí (plán v běhu agenta), vazby nemění.
+                    "id": "hosting.dsUsers.mirror",
+                    "type": "checkbox",
+                    "name": "Portal links follow data source identities",
+                    "name:cs": "Vazby portálu podle identit zdrojů dat",
+                    "name:en": "Portal links follow data source identities",
+                    "hint": "When on, the agent's identity snapshots replace the portal links of each data source — a link without a linked Shipard account is removed. Turn on after reviewing the plan printed by hosting-sync --dry-run.",
+                    "hint:cs": "Zapnuté: snímky identit od agenta nahrazují vazby zdroje dat na portálu — vazba bez připojeného Shipard účtu zmizí. Zapněte až po kontrole plánu, který vypíše hosting-sync --dry-run.",
+                    "hint:en": "When on, the agent's identity snapshots replace the portal links of each data source — a link without a linked Shipard account is removed. Turn on after reviewing the plan printed by hosting-sync --dry-run."
                 }
             ]
         }
@@ -144,6 +166,17 @@
             "icon": "database",
             "table": "hosting_core_data_sources",
             "class": "Shipard\\Module\\Hosting\\Core\\DataSourcesViewer"
+        },
+        {
+            // Registr adresních klíčů (#191 D29) — jen ke čtení.
+            "id": "hosting.core.addressKeys",
+            "name": "Address keys",
+            "name:cs": "Adresní klíče",
+            "name:en": "Address keys",
+            "icon": "hash",
+            "table": "hosting_core_address_keys",
+            "class": "Shipard\\Module\\Hosting\\Core\\AddressKeysViewer",
+            "adminOnly": true
         },
         {
             "id": "hosting.core.dsUsers",
@@ -186,6 +219,78 @@
         }
     ],
 
+    // Upozornění na stav mail-routeru z jeho reportu (#208 D12, U21,
+    // docs/hosting.md §5.3a). Běží tam, kde je aktivní core.alerts
+    // (install.hosting) — hosting.core na něm nezávisí. Bez navSection:
+    // viewer routerů je v Nastavení, ne v hlavní navigaci.
+    "alertChecks": [
+        {
+            "id": "hosting.core.router_silent",
+            "name": "Mail router not reporting",
+            "name:cs": "Mail-router neposílá report",
+            "name:en": "Mail router not reporting",
+            "description": "The last report of a mail router is older than 15 minutes; a router without a report counts from when it was added.",
+            "description:cs": "Poslední report mail-routeru je starší než 15 minut; router bez reportu se počítá od založení.",
+            "description:en": "The last report of a mail router is older than 15 minutes; a router without a report counts from when it was added.",
+            "class": "Shipard\\Module\\Hosting\\Core\\Alerts\\RouterSilentCheck",
+            "severity": "error",
+            "interval": "5m",
+            "tags": ["hosting", "mail"]
+        },
+        {
+            "id": "hosting.core.router_dead_letter",
+            "name": "Mail router dead letter",
+            "name:cs": "Nedoručitelná pošta na mail-routeru",
+            "name:en": "Mail router dead letter",
+            "description": "The last report of a mail router shows messages in dead letter.",
+            "description:cs": "Poslední report mail-routeru hlásí zprávy v dead letter.",
+            "description:en": "The last report of a mail router shows messages in dead letter.",
+            "class": "Shipard\\Module\\Hosting\\Core\\Alerts\\RouterDeadLetterCheck",
+            "severity": "error",
+            "interval": "5m",
+            "tags": ["hosting", "mail"]
+        },
+        {
+            "id": "hosting.core.router_queue_stuck",
+            "name": "Mail router queue stuck",
+            "name:cs": "Fronta mail-routeru stojí",
+            "name:en": "Mail router queue stuck",
+            "description": "The oldest pending message of a mail router has been waiting longer than 30 minutes.",
+            "description:cs": "Nejstarší čekající zpráva mail-routeru čeká déle než 30 minut.",
+            "description:en": "The oldest pending message of a mail router has been waiting longer than 30 minutes.",
+            "class": "Shipard\\Module\\Hosting\\Core\\Alerts\\RouterQueueStuckCheck",
+            "severity": "warning",
+            "interval": "5m",
+            "tags": ["hosting", "mail"]
+        },
+        {
+            "id": "hosting.core.router_service_down",
+            "name": "Mail router service down",
+            "name:cs": "Služba mail-routeru neběží",
+            "name:en": "Mail router service down",
+            "description": "A service in the last report of a mail router is not active; one finding per service.",
+            "description:cs": "Služba v posledním reportu mail-routeru není aktivní; nález na každou službu.",
+            "description:en": "A service in the last report of a mail router is not active; one finding per service.",
+            "class": "Shipard\\Module\\Hosting\\Core\\Alerts\\RouterServiceDownCheck",
+            "severity": "error",
+            "interval": "5m",
+            "tags": ["hosting", "mail"]
+        },
+        {
+            "id": "hosting.core.router_lookup_stale",
+            "name": "Mail router lookup out of date",
+            "name:cs": "Lookup mail-routeru je zastaralý",
+            "name:en": "Mail router lookup out of date",
+            "description": "A mail router has lookup sync configured and its last successful sync is older than 1 hour or missing.",
+            "description:cs": "Mail-router má nastavenou synchronizaci lookupu a poslední úspěšná je starší než hodina nebo chybí.",
+            "description:en": "A mail router has lookup sync configured and its last successful sync is older than 1 hour or missing.",
+            "class": "Shipard\\Module\\Hosting\\Core\\Alerts\\RouterLookupStaleCheck",
+            "severity": "warning",
+            "interval": "5m",
+            "tags": ["hosting", "mail"]
+        }
+    ],
+
     "forms": [
         {
             "table": "hosting_core_servers",
@@ -194,10 +299,6 @@
         {
             "table": "hosting_core_data_sources",
             "class": "Shipard\\Module\\Hosting\\Core\\DataSourcesForm"
-        },
-        {
-            "table": "hosting_core_ds_users",
-            "class": "Shipard\\Module\\Hosting\\Core\\DsUsersForm"
         },
         {
             "table": "hosting_core_mail_routers",
@@ -209,17 +310,44 @@
         }
     ],
 
+    // Registr adresních klíčů (#191 D29, docs/hosting.md §5.3c): provisioner
+    // převezme klíče existujících zdrojů dat a rezervovaná jména; vlastníci
+    // jádra `dataSources` a `reserved` (doplněk přidá svého).
+    "provisioners": [
+        { "class": "Shipard\\Module\\Hosting\\Core\\AddressKeys\\AddressKeysProvisioner" }
+    ],
+
+    "hostingAddressKeyOwners": [
+        { "id": "dataSources", "class": "Shipard\\Module\\Hosting\\Core\\AddressKeys\\DataSourcesKeyOwner" },
+        { "id": "reserved",    "class": "Shipard\\Module\\Hosting\\Core\\AddressKeys\\ReservedKeyOwner" }
+    ],
+
     "config": [
         {
             "id": "hosting.core.dsLifecycle",
             "file": "config/dsLifecycle.jsonc"
         },
         {
+            // Druhy adresních klíčů registru (#191 D29).
+            "id": "hosting.core.addressKeyKinds",
+            "file": "config/addressKeyKinds.jsonc"
+        },
+        {
             "id": "hosting.core.dsUserRoles",
             "file": "config/dsUserRoles.jsonc"
         },
         {
-            // Texty viewerů hostingu (#133 D66) — zatím jen Spotřeba AI.
+            // Verdikty odmítnutí v reportu mail-routeru (#208 D11).
+            "id": "hosting.core.routerVerdicts",
+            "file": "config/routerVerdicts.jsonc"
+        },
+        {
+            // Texty mimo viewery a formuláře — nálezy upozornění (#208 U21).
+            "id": "hosting.core.texts",
+            "file": "config/texts.jsonc"
+        },
+        {
+            // Texty viewerů hostingu (#133 D66).
             "id": "hosting.core.viewerDetailLabels",
             "file": "config/viewerDetailLabels.jsonc"
         }

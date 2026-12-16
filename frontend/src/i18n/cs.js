@@ -166,10 +166,13 @@ export default {
   'login.providerHint': 'nebo se přihlaste přes',
   'login.error.oidc_denied': 'Přihlášení bylo odmítnuto u poskytovatele identity.',
   'login.error.oidc_invalid_state': 'Přihlášení vypršelo nebo bylo přerušeno. Zkuste to prosím znovu.',
-  'login.error.oidc_no_account': 'K této identitě neexistuje žádný účet. Kontaktujte správce.',
+  'login.error.oidc_no_account': 'Tento účet není k tomuto zdroji dat připojený. Požádejte správce o pozvánku.',
   'login.error.oidc_email_ambiguous': 'E-mail odpovídá více účtům — propojení musí provést správce.',
   'login.error.oidc_account_inactive': 'Propojený účet je deaktivovaný.',
   'login.error.oidc_login_conflict': 'Účet s tímto přihlašovacím jménem už existuje. Kontaktujte správce.',
+  'login.error.oidc_identity_taken': 'Tento účet je už připojený k jinému uživateli tohoto zdroje dat. Pozvánka platí dál — otevřete ji znovu a zvolte jiný způsob přihlášení, nebo požádejte správce.',
+  'login.error.oidc_invite_invalid': 'Pozvánka už neplatí. Požádejte správce o novou.',
+  'login.error.oidc_link_browser_mismatch': 'Připojení účtu je potřeba dokončit ve stejném prohlížeči, ve kterém jste otevřeli odkaz z pozvánky. Otevřete odkaz z pozvánky znovu a zvolte účet ještě jednou.',
   'login.error.oidc_provider_error': 'Komunikace s poskytovatelem identity selhala. Zkuste to prosím znovu.',
   'login.notice.password_set': 'Heslo je nastavené, přihlaste se.',
   'login.forgot.link': 'Zapomenuté heslo?',
@@ -191,6 +194,15 @@ export default {
   'setPassword.backToLogin': 'Zpět na přihlášení',
   'setPassword.submit': 'Nastavit heslo',
   'setPassword.submitting': 'Ukládání…',
+
+  // ── Pozvánka (odkaz z e-mailu — volba způsobu přihlášení) ───────────────
+  'invite.heading': 'Pozvánka do {name}',
+  'invite.headingNoName': 'Pozvánka',
+  'invite.intro.choice': 'Zvolte si, jak se budete přihlašovat. Stačí jeden způsob — další jde doplnit později novou pozvánkou.',
+  'invite.intro.password': 'Zvolte si heslo, kterým se budete přihlašovat.',
+  'invite.intro.provider': 'Přihlaste se účtem, kterým se budete do aplikace přihlašovat. Tím se k vám připojí.',
+  'invite.provider.starting': 'Přesměrování…',
+  'invite.noMethod': 'Tento zdroj dat nemá nastavený žádný způsob přihlášení. Obraťte se na správce.',
 
   // ── Viewer (záložky, hledání, status, reanalyze dialog) ─────────────────
   'viewer.tab.active': 'Aktivní',
@@ -395,6 +407,7 @@ export default {
   // user-visible code starts showing up in the UI.
   'error.DS_READ_ONLY': 'Zdroj dat je jen pro čtení, změny nelze ukládat',
   'error.DS_UNAVAILABLE': 'Zdroj dat je dočasně nedostupný',
+  'error.OIDC_PROVIDER_ERROR': 'Poskytovatel přihlášení teď není dostupný. Zkuste to za chvíli znovu.',
   'error.VALIDATION_ERROR': 'Validace selhala',
   'error.NOT_FOUND': 'Záznam nenalezen',
   'error.RECORD_NOT_FOUND': 'Záznam nenalezen',
@@ -1112,7 +1125,7 @@ export default {
   'portal.create.name': 'Název',
   'portal.create.webId': 'Webová adresa',
   'portal.create.webIdPlaceholder': 'moje-firma',
-  'portal.create.webIdHint': '3–50 znaků: malá písmena a–z, číslice a pomlčka; nesmí začínat ani končit pomlčkou.',
+  'portal.create.webIdHint': '3–50 znaků: malá písmena a–z, číslice a pomlčka; nesmí začínat ani končit pomlčkou ani být jen z číslic.',
   'portal.create.webIdChecking': 'Kontroluji dostupnost…',
   'portal.create.webIdAvailable': 'Adresa je volná.',
   'portal.create.webIdFormat': 'Adresa nevyhovuje formátu.',
@@ -1129,6 +1142,16 @@ export default {
   'portal.state.creating': 'Připravuje se…',
   'portal.state.failed': 'Založení se nepodařilo',
   'portal.state.failedHint': 'Kontaktujte správce.',
+  // Odpojení účtu od zdroje dat (#44 D14)
+  'portal.state.leaving': 'Odpojuje se…',
+  'portal.leave.action': 'Odpojit můj účet',
+  'portal.leave.title': 'Odpojit můj účet',
+  'portal.leave.message': 'Do zdroje dat „{name}“ se přestanete přihlašovat Shipard účtem. Vrátit to jde jen novou pozvánkou od správce zdroje dat.',
+  'portal.leave.confirm': 'Odpojit',
+  'portal.leave.toast': 'Odpojení je zadáno — účet se odpojí během několika minut.',
+  'portal.leave.failed': 'Odpojení se nepodařilo zadat. Zkuste to znovu.',
+  'portal.leave.errorLastAdmin': 'Jste posledním správcem zdroje dat — předejte správu jinému uživateli, nebo si nastavte heslo.',
+  'portal.leave.errorRefused': 'Zdroj dat odpojení odmítl. Obraťte se na jeho správce.',
 
   // OIDC OP schválení (D10) — obrazovka ?op_auth= session bridge
   'opAuth.redirecting': 'Přesměrování…',

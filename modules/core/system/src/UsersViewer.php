@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Core\System;
 
+use Shipard\Core\Auth\UserIdentities;
 use Shipard\Core\Viewer\Detail\DetailHeader;
 use Shipard\Core\Viewer\TableViewer;
 
@@ -11,8 +12,12 @@ use Shipard\Core\Viewer\TableViewer;
  * Uživatelé (core_system_users) — settings viewer, admin only (systémovou
  * tabulku hlídá TableAccessGuard). `password_hash` je sensitive: nikdy se
  * nečte hodnota, jen indikátor `IS NOT NULL`. Detail akce `invite` →
- * `POST /_users/{id}/invite` pošle pozvánkový mail (nastavení hesla);
- * funguje i opakovaně — starý token se zneplatní.
+ * `POST /_users/{id}/invite` pošle pozvánkový mail (volba způsobu
+ * přihlášení, #44 D8); funguje i opakovaně — starý token se zneplatní.
+ *
+ * Přehled ukazuje **způsoby přihlášení** uživatele (#44 D4): heslo jako
+ * příznak a připojené účty poskytovatelů ze služby `UserIdentities`.
+ * Odpojit účet je akce záznamu modulu (`Actions\UnlinkIdentityAction`).
  */
 class UsersViewer extends TableViewer
 {
@@ -123,12 +128,6 @@ class UsersViewer extends TableViewer
         $account = [
             ['label' => $this->columnLabel('is_active', 'Active'), 'value' => $this->yesNoText(!empty($record['is_active']))],
             ['label' => $this->columnLabel('is_admin', 'Administrator'), 'value' => $this->yesNoText(!empty($record['is_admin']))],
-            [
-                'label' => $this->text('localPassword', 'Local password'),
-                'value' => !empty($record['has_password'])
-                    ? $this->text('valueSet', 'set')
-                    : $this->text('valueNotSet', 'not set'),
-            ],
         ];
 
         return [[
@@ -139,9 +138,56 @@ class UsersViewer extends TableViewer
                 'groups' => [
                     ['title' => $this->sharedText('groupIdentity', 'Identity'), 'items' => $identity],
                     ['title' => $this->text('groupAccount', 'Account'), 'items' => $account],
+                    ['title' => $this->text('groupSignIn', 'Sign-in'), 'items' => $this->signInItems($record)],
                 ],
             ],
         ]];
+    }
+
+    /**
+     * Způsoby přihlášení uživatele: heslo (jen příznak) a za každý
+     * připojený účet poskytovatele položka s jeho názvem z politiky
+     * přihlášení. Poskytovatel, který v politice už není, se pozná podle id
+     * a poznámky — účet zůstává připojený, jen se jím teď přihlásit nejde.
+     *
+     * @return list<array{label: string, value: string}>
+     */
+    private function signInItems(array $record): array
+    {
+        $items = [[
+            'label' => $this->text('signInPassword', 'Password'),
+            'value' => !empty($record['has_password'])
+                ? $this->text('valueSet', 'set')
+                : $this->text('valueNotSet', 'not set'),
+        ]];
+
+        foreach ((new UserIdentities($this->db))->listForUser((int) ($record['id'] ?? 0)) as $identity) {
+            $providerId = (string) ($identity['provider'] ?? '');
+            $label = SignInProviders::label($this->dsConfig, $providerId);
+
+            $parts = [];
+            $email = trim((string) ($identity['email_at_link'] ?? ''));
+            if ($email !== '') {
+                $parts[] = $email;
+            }
+            $linked = $this->formatDate($identity['created'] ?? null);
+            if ($linked !== null) {
+                $parts[] = $this->text('identityLinked', 'linked {date}', ['date' => $linked]);
+            }
+            $lastLogin = $this->formatDateTime($identity['last_login'] ?? null);
+            $parts[] = $lastLogin !== null
+                ? $this->text('identityLastLogin', 'last sign-in {date}', ['date' => $lastLogin])
+                : $this->text('identityNeverUsed', 'no sign-in yet');
+
+            $items[] = [
+                'label' => $label ?? ($this->dsConfig === null
+                    ? $providerId
+                    : $this->text('identityProviderUnknown', '{provider} (not in sign-in settings)', ['provider' => $providerId])),
+                'value' => implode(' · ', $parts),
+            ];
+        }
+
+        return $items;
     }
 
     /**

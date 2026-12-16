@@ -15,17 +15,17 @@ use Shipard\Core\Database\DataSourceConnection;
  *   3. jinak oidc_no_account.
  *
  * Selhání = OidcException s kódem pro redirect na login obrazovku.
+ *
+ * Identity čte a zapisuje jen přes {@see UserIdentities} (#44 D10) —
+ * auto-link jde do evidence cestou `autoLink`, JIT cestou `jit`.
  */
 class IdentityMapper
 {
 	/** @return int user_id */
 	public function resolve(OidcIdentity $identity, OidcProviderConfig $provider, DataSourceConnection $db): int
 	{
-		$existing = $db->fetchRow(
-			'SELECT * FROM core_system_user_identities WHERE issuer = %s AND subject = %s',
-			$identity->issuer,
-			$identity->subject,
-		);
+		$identities = new UserIdentities($db);
+		$existing = $identities->findByAccount($identity->issuer, $identity->subject);
 
 		if ($existing !== null) {
 			$user = $db->fetchRow(
@@ -35,11 +35,7 @@ class IdentityMapper
 			if ($user === null || !$user['is_active']) {
 				throw new OidcException('oidc_account_inactive', 'Linked user account is inactive');
 			}
-			$db->execute(
-				'UPDATE core_system_user_identities SET last_login = %s WHERE id = %i',
-				date('Y-m-d H:i:s'),
-				(int) $existing['id'],
-			);
+			$identities->touchLogin((int) $existing['id']);
 			return (int) $user['id'];
 		}
 
@@ -59,7 +55,7 @@ class IdentityMapper
 
 		if (count($matches) === 1) {
 			$userId = (int) $matches[0]['id'];
-			$this->linkIdentity($userId, $identity, $provider, $db);
+			$this->linkIdentity($identities, $userId, $identity, $provider, UserIdentities::VIA_AUTO_LINK);
 			return $userId;
 		}
 
@@ -84,24 +80,34 @@ class IdentityMapper
 			'email'         => $identity->email,
 			'is_active'     => 1,
 		]);
-		$this->linkIdentity($userId, $identity, $provider, $db);
+		$this->linkIdentity($identities, $userId, $identity, $provider, UserIdentities::VIA_JIT);
 		return $userId;
 	}
 
+	/**
+	 * Připojí účet k uživateli, který se jím právě přihlásil — akci provedl
+	 * on sám. Účet, který mezitím souběžný požadavek připojil jinému
+	 * uživateli, se nepřepisuje: přihlášení se zopakuje a najde ho krok 1.
+	 */
 	private function linkIdentity(
+		UserIdentities $identities,
 		int $userId,
 		OidcIdentity $identity,
 		OidcProviderConfig $provider,
-		DataSourceConnection $db,
+		string $via,
 	): void {
-		$db->insertRow('core_system_user_identities', [
-			'user_id'       => $userId,
-			'provider'      => $provider->id,
-			'issuer'        => $identity->issuer,
-			'subject'       => $identity->subject,
-			'email_at_link' => $identity->email,
-			'created'       => date('Y-m-d H:i:s'),
-			'last_login'    => date('Y-m-d H:i:s'),
-		]);
+		$result = $identities->link(
+			$userId,
+			$provider->id,
+			$identity->issuer,
+			$identity->subject,
+			$identity->email,
+			$via,
+			$userId,
+		);
+		if ($result->isTakenByOther()) {
+			throw new OidcException('oidc_invalid_state', 'Identity was linked to another user concurrently');
+		}
+		$identities->touchLogin($result->identityId);
 	}
 }

@@ -371,7 +371,6 @@ class McpControllerTest extends TestCase
 			$capturedParams = $params;
 			return [];
 		});
-		$db->method('fetchSingle')->willReturn('2026-06-06');
 
 		$this->callTool($db, 'documents_search', ['partner' => 42, 'state' => 'done']);
 
@@ -395,10 +394,9 @@ class McpControllerTest extends TestCase
 				['id' => 2, 'doc_type' => 'invno', 'doc_number' => 'FV2', 'partner' => 5, 'partner_name' => 'ACME', 'accounting_date' => '2026-01-02', 'due_date' => '2026-05-01', 'total_amount' => '200', 'doc_currency' => 'CZK', 'docState' => 30],
 			];
 		});
-		$db->method('fetchSingle')->willReturn('2026-06-06');
 
 		$result = $this->callTool($db, 'documents_search', ['overdue' => true]);
-		$this->assertStringContainsString('`h`.`due_date` < CURDATE() AND `h`.`docState` NOT IN (30, 90)', $capturedSql);
+		$this->assertStringContainsString('`h`.`due_date` < %s AND `h`.`docState` NOT IN (30, 90)', $capturedSql);
 
 		$items = $result['structuredContent']['items'];
 		// po splatnosti: doklad 1 (state 40) ano, doklad 2 (storno 30) ne
@@ -420,7 +418,6 @@ class McpControllerTest extends TestCase
 			$capturedSql = $sql;
 			return $rows;
 		});
-		$db->method('fetchSingle')->willReturn('2026-06-06');
 
 		$result = $this->callTool($db, 'documents_search', ['query' => 'FV']);
 		$this->assertStringContainsString(
@@ -488,7 +485,6 @@ class McpControllerTest extends TestCase
 			$capturedParams = $params;
 			return [];
 		});
-		$db->method('fetchSingle')->willReturn('2026-06-06');
 
 		$result = $this->callTool($db, 'registry_search', ['doc_kind' => 'contract']);
 
@@ -509,7 +505,6 @@ class McpControllerTest extends TestCase
 			$capturedParams = $params;
 			return [];
 		});
-		$db->method('fetchSingle')->willReturn('2026-06-06');
 
 		$this->callTool($db, 'registry_search', ['query' => 'výpověď', 'state' => 'active']);
 
@@ -530,7 +525,6 @@ class McpControllerTest extends TestCase
 			}
 			return []; // binder lookup nic nenajde
 		});
-		$db->method('fetchSingle')->willReturn('2026-06-06');
 
 		$result = $this->callTool($db, 'registry_search', ['binder_name' => 'Neexistující šanon']);
 
@@ -546,8 +540,11 @@ class McpControllerTest extends TestCase
 	{
 		$capturedSql = '';
 		$capturedParams = [];
+		// Dnešek bere nástroj z PHP (#179 D4) — platnost druhého dokumentu
+		// proto končí za deset dní, ne k pevnému datu.
+		$soon = (new \DateTimeImmutable(date('Y-m-d')))->modify('+10 days')->format('Y-m-d');
 		$db = $this->createMock(DataSourceConnection::class);
-		$db->method('fetchAll')->willReturnCallback(static function (string $sql, ...$params) use (&$capturedSql, &$capturedParams): array {
+		$db->method('fetchAll')->willReturnCallback(static function (string $sql, ...$params) use (&$capturedSql, &$capturedParams, $soon): array {
 			if (str_starts_with($sql, 'SELECT `id` FROM `base_registry_binders`')) {
 				return [['id' => 3], ['id' => 4]];
 			}
@@ -555,17 +552,18 @@ class McpControllerTest extends TestCase
 			$capturedParams = $params;
 			return [
 				['id' => 1, 'title' => 'Nájemní smlouva', 'doc_kind' => 'contract', 'ref_number' => 'S-1', 'partner' => 5, 'partner_name' => 'ACME', 'valid_from' => '2025-01-01', 'valid_to' => '2026-05-01', 'ai_summary' => str_repeat('x', 250), 'docState' => 40, 'binder_name' => 'Smlouvy'],
-				['id' => 2, 'title' => 'Pojistka auta', 'doc_kind' => 'insurance', 'ref_number' => null, 'partner' => null, 'partner_name' => null, 'valid_from' => null, 'valid_to' => '2026-07-01', 'ai_summary' => null, 'docState' => 40, 'binder_name' => 'Smlouvy'],
+				['id' => 2, 'title' => 'Pojistka auta', 'doc_kind' => 'insurance', 'ref_number' => null, 'partner' => null, 'partner_name' => null, 'valid_from' => null, 'valid_to' => $soon, 'ai_summary' => null, 'docState' => 40, 'binder_name' => 'Smlouvy'],
 			];
 		});
-		$db->method('fetchSingle')->willReturn('2026-06-06');
 
 		$result = $this->callTool($db, 'registry_search', ['binder_name' => 'Smlouvy', 'expiring_within_days' => 30]);
 
 		$this->assertStringContainsString('`d`.`binder` IN %in', $capturedSql);
 		$this->assertStringContainsString('`d`.`valid_to` IS NOT NULL AND `d`.`valid_to` <= %s', $capturedSql);
-		// [horizont dnes+30, binder ids, limit+1, offset]
-		$this->assertSame(['2026-07-06', [3, 4], 21, 0], $capturedParams);
+		// [horizont dnes+30, binder ids, limit+1, offset] — dnešek z PHP,
+		// ne SQL funkcí času (#179 D4)
+		$horizon = (new \DateTimeImmutable(date('Y-m-d')))->modify('+30 days')->format('Y-m-d');
+		$this->assertSame([$horizon, [3, 4], 21, 0], $capturedParams);
 
 		$items = $result['structuredContent']['items'];
 		$this->assertSame(['type' => 'registry_document', 'id' => 1], $items[0]['ref']);
@@ -588,7 +586,6 @@ class McpControllerTest extends TestCase
 			$capturedParams = $params;
 			return [];
 		});
-		$db->method('fetchSingle')->willReturn('2026-06-06');
 
 		$this->callTool($db, 'registry_search', ['limit' => 500]);
 

@@ -248,6 +248,35 @@ class TableGatewayTest extends TestCase
         $this->assertSame(0, $gw->rollbackCount);
     }
 
+    /** #179: okamžik gatewaye dostane dokument a čte z něj místní čas zdroje dat. */
+    public function testSaveDocumentPassesItsMomentToTheDocument(): void
+    {
+        $document = new class extends DefaultDocument {
+            public function beforeSave(array &$data, ?array $originalData = null): void
+            {
+                $data['stamped_at'] = $this->currentTime()->format('Y-m-d H:i:s');
+            }
+        };
+        $gw = $this->makeGateway('persons', $document);
+        $gw->setNow(new \DateTimeImmutable('2026-12-31T23:30:00Z'));
+
+        date_default_timezone_set('Europe/Prague');
+        try {
+            $this->assertTrue($gw->saveDocument(['name' => 'Alice'])->isSuccess());
+        } finally {
+            date_default_timezone_set('UTC');
+        }
+        $this->assertSame('2027-01-01 00:30:00', $gw->insertCalls[0]['data']['stamped_at']);
+
+        // Bez okamžiku systémový čas.
+        $gw->setNow(null);
+        $before = time();
+        $gw->saveDocument(['name' => 'Bob']);
+        $stamp = strtotime($gw->insertCalls[1]['data']['stamped_at']);
+        $this->assertGreaterThanOrEqual($before, $stamp);
+        $this->assertLessThanOrEqual(time(), $stamp);
+    }
+
     // --- saveDocument — update -----------------------------------------------
 
     public function testSaveDocumentUpdateExistingRecord(): void

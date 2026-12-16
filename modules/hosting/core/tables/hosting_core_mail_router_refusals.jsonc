@@ -1,0 +1,84 @@
+{
+    "tableId": 495,
+    "name": "Hosting mail router daily refusals",
+    "name:cs": "Hosting — denní odmítnutí mail-routerů",
+    "name:en": "Hosting mail router daily refusals",
+
+    "adminOnly": true,
+    "hideFromNavigation": true,
+
+    "displayPattern": "{day}",
+
+    // Denní počty odmítnutí router × den UTC × verdikt × důvod z reportu
+    // mail-routeru (#208 D11, docs/hosting.md §5.3a). Mimo zdroje dat — u
+    // `unknown_data_source` je klíč cizí řetězec z adresy. Řádky píše
+    // výhradně RouterReportStore; neznámý důvod se ukládá, jak přišel.
+
+    "columns": [
+        {
+            "id": "id",
+            "name": "ID",
+            "type": "int",
+            "autoIncrement": true,
+            "primaryKey": true
+        },
+        {
+            "id": "router",
+            "name": "Mail router",
+            "name:cs": "Mail-router",
+            "name:en": "Mail router",
+            "type": "int",
+            "nullable": false,
+            "reference": "hosting_core_mail_routers"
+        },
+        {
+            "id": "day",
+            "name": "Day",
+            "name:cs": "Den",
+            "name:en": "Day",
+            "type": "date",
+            "nullable": false
+        },
+        {
+            "id": "verdict",
+            "name": "Verdict",
+            "name:cs": "Verdikt",
+            "name:en": "Verdict",
+            "type": "enumString",
+            "length": 8,
+            "nullable": false,
+            "cfgItem": "hosting.core.routerVerdicts"
+        },
+        {
+            "id": "reason",
+            "name": "Reason",
+            "name:cs": "Důvod",
+            "name:en": "Reason",
+            "type": "varchar",
+            "length": 40,
+            "nullable": false
+        },
+        {
+            "id": "count",
+            "name": "Count",
+            "name:cs": "Počet",
+            "name:en": "Count",
+            "type": "int",
+            "nullable": false,
+            "default": 0
+        }
+    ],
+
+    "indexes": [
+        {
+            "id": "unq_router_day_verdict_reason",
+            "type": "unique",
+            "columns": [
+                {"column": "router"},
+                {"column": "day"},
+                {"column": "verdict"},
+                {"column": "reason"}
+            ]
+        }
+    ]
+}

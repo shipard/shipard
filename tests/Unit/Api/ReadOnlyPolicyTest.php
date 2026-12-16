@@ -22,6 +22,8 @@ class ReadOnlyPolicyTest extends TestCase
 			// auth / password — vše
 			['auth', 'login', $allow], ['auth', 'refresh', $allow], ['auth', 'logout', $allow],
 			['auth', 'oidcStart', $allow], ['auth', 'oidcCallback', $allow], ['auth', 'oidcExchange', $allow],
+			// Připojení účtu pozvánkou je přihlášení — jako JIT smí zapsat identitu.
+			['auth', 'oidcLinkStart', $allow],
 			['password', 'change', $allow], ['password', 'forgot', $allow], ['password', 'reset', $allow],
 			['password', 'invite', $allow], ['password', 'sessions', $allow],
 			['password', 'sessionDelete', $allow], ['password', 'sessionsRevokeOthers', $allow],

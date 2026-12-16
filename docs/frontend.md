@@ -2734,6 +2734,33 @@ přímo — mapování `field` na lokalizovaný název sloupce z
   `TableDefinition.column.name` (která je už lokalizovaná) by byla
   natural follow-up; mimo scope Fáze 1C.
 
+### Dnešek a teď v zóně zdroje dat
+
+Datum a čas ze serveru jsou místní čas zdroje dat bez posunu a zobrazují se
+bez převodu (`utils/formatDate.js`). Co počítá prohlížeč sám — **výchozí
+„dnes“ a „teď“** —, počítá v zóně zdroje dat, ne ve své (#179 D7,
+[time-zone.md](time-zone.md) § 6): uživatel v jiné zóně by jinak po půlnoci
+místního času zdroje dat předvyplnil včerejšek.
+
+- `GET /_app/info` nese `timeZone` (jméno IANA), store ho drží jako
+  `appInfoStore.timeZone`.
+- `utils/dsClock.js` — čisté funkce `todayIn(zone, now = new Date())` →
+  `YYYY-MM-DD` a `nowLocalIn(zone, now)` → `YYYY-MM-DDTHH:MM` (hodnoty
+  `<input type="date">` / `datetime-local`). Bez zóny a s neznámou zónou
+  platí zóna prohlížeče. Je to výpočet, ne zobrazení — proto smí
+  `Intl.DateTimeFormat` (výjimka v `dateFormatUsage.test.mjs`).
+- Kdo je používá: výchozí období reportu a výchozí instance tvrzení DPH
+  (`utils/reportPeriodDefaults.js` — `defaultPeriod(fiscalYears, today, …)`,
+  `defaultVatPeriod(registrations, typ, today)`, dnešek dává
+  `ReportsPage.svelte`) a výchozí hodnota `"now"` polí dialogu akce záznamu
+  (`recordActionRequest.js` `initialValues(fields, now, zone)`).
+- **Nové místo s výchozím dnešním datem nebo časem volá `todayIn()` /
+  `nowLocalIn()`** s `appInfoStore.timeZone`, ne `new Date().toISOString()`
+  (den v UTC) ani `getFullYear()` / `getMonth()` (den prohlížeče).
+- `new Date()` zůstává tam, kde jde o rozdíl okamžiků (stáří záznamu,
+  dočasná id), o datum sběru ze serveru, o nativní most a ve vývojářském
+  dashboardu, který běží mimo zdroj dat.
+
 ---
 
 ## 13. PWA — instalovatelná aplikace

@@ -338,9 +338,16 @@ class RouterTest extends TestCase
 		$this->assertRoute($result, 'auth', 'oidcExchange');
 	}
 
+	public function testOidcLinkStart(): void
+	{
+		$result = $this->router->resolve('/api/v1/_auth/oidc/link-start', 'POST');
+		$this->assertInstanceOf(Route::class, $result);
+		$this->assertRoute($result, 'auth', 'oidcLinkStart');
+	}
+
 	public function testMethodNotAllowedOnOidcRoutes(): void
 	{
-		foreach ([['/_auth/oidc/start', 'POST'], ['/_auth/oidc/callback', 'POST'], ['/_auth/oidc/exchange', 'GET']] as [$path, $method]) {
+		foreach ([['/_auth/oidc/start', 'POST'], ['/_auth/oidc/callback', 'POST'], ['/_auth/oidc/exchange', 'GET'], ['/_auth/oidc/link-start', 'GET']] as [$path, $method]) {
 			$result = $this->router->resolve('/api/v1' . $path, $method);
 			$this->assertInstanceOf(Response::class, $result);
 			$this->assertSame('METHOD_NOT_ALLOWED', $result->getPayload()['error']['code']);
@@ -1066,6 +1073,24 @@ class RouterTest extends TestCase
 		$this->assertRoute($result, 'hostingServer', 'confirm');
 	}
 
+	public function testHostingPortalLeaveDatasourcePost(): void
+	{
+		$result = $this->router->resolve('/api/v1/_hosting/portal/leave-datasource', 'POST');
+		$this->assertInstanceOf(Route::class, $result);
+		$this->assertRoute($result, 'hostingPortal', 'leaveDatasource');
+
+		$this->assertInstanceOf(Response::class, $this->router->resolve('/api/v1/_hosting/portal/leave-datasource', 'GET'));
+	}
+
+	public function testHostingServerDsUsersPost(): void
+	{
+		$result = $this->router->resolve('/api/v1/_hosting/server/ds-users', 'POST');
+		$this->assertInstanceOf(Route::class, $result);
+		$this->assertRoute($result, 'hostingServer', 'dsUsers');
+
+		$this->assertInstanceOf(Response::class, $this->router->resolve('/api/v1/_hosting/server/ds-users', 'GET'));
+	}
+
 	public function testHostingServerQueuePostNotAllowed(): void
 	{
 		$result = $this->router->resolve('/api/v1/_hosting/server/queue', 'POST');
@@ -1092,6 +1117,20 @@ class RouterTest extends TestCase
 	public function testHostingMailLookupPostNotAllowed(): void
 	{
 		$result = $this->router->resolve('/api/v1/_hosting/mail/lookup', 'POST');
+		$this->assertInstanceOf(Response::class, $result);
+		$this->assertSame('METHOD_NOT_ALLOWED', $result->getPayload()['error']['code']);
+	}
+
+	public function testHostingMailReportPost(): void
+	{
+		$result = $this->router->resolve('/api/v1/_hosting/mail/report', 'POST');
+		$this->assertInstanceOf(Route::class, $result);
+		$this->assertRoute($result, 'hostingMail', 'report');
+	}
+
+	public function testHostingMailReportGetNotAllowed(): void
+	{
+		$result = $this->router->resolve('/api/v1/_hosting/mail/report', 'GET');
 		$this->assertInstanceOf(Response::class, $result);
 		$this->assertSame('METHOD_NOT_ALLOWED', $result->getPayload()['error']['code']);
 	}

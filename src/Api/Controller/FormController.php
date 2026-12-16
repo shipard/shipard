@@ -35,6 +35,7 @@ use Shipard\Core\StructuredFields\StructuredFieldResolver;
 use Shipard\Core\StructuredFields\StructuredFieldValues;
 use Shipard\Core\StructuredFields\StructuredSchema;
 use Shipard\Core\Viewer\Detail\RecordAttachmentSection;
+use Shipard\Core\Viewer\Detail\RecordAttachments;
 
 class FormController
 {
@@ -74,6 +75,7 @@ class FormController
         $section = new RecordAttachmentSection(
             $formRegistry->uiExtensions(),
             new ModuleExtensionContext($table, $db, $config, $formRegistry->getDsConfig(), $language, $def),
+            isset($tables[RecordAttachments::TABLE]),
         );
 
         return Response::success(['groups' => $section->forRecord($id)]);

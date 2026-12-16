@@ -10,6 +10,8 @@ class SchemaComparator
      * @param array<string, string> $existingColumns     col_name → SQL type string (e.g. 'varchar(100)', 'int(11)')
      * @param string[]              $existingIndexes      list of existing index names
      * @param array<string, bool>   $existingNullability  col_name → nullable; empty = nullability se neporovnává
+     * @param string[]              $existingUniqueIndexes jména indexů, které jsou v DB unikátní;
+     *                                                     prázdné = unikátnost se neporovnává
      * @return array[]  list of operation arrays
      */
     public static function compare(
@@ -17,6 +19,7 @@ class SchemaComparator
         array $existingColumns,
         array $existingIndexes,
         array $existingNullability = [],
+        array $existingUniqueIndexes = [],
     ): array {
         if (empty($existingColumns)) {
             return [['op' => 'create_table', 'definition' => $definition]];
@@ -43,6 +46,13 @@ class SchemaComparator
         foreach ($definition->indexes as $index) {
             if (!in_array($index->id, $existingIndexes, true)) {
                 $ops[] = ['op' => 'create_index', 'index' => $index];
+                continue;
+            }
+            // Uvolnění unikátnosti (definice říká `index`, DB má unikátní
+            // index téhož jména) je bezpečné — uložená data se nemění.
+            // Opačný směr nikdy: duplicitní hodnoty by ALTER shodily.
+            if ($index->type === 'index' && in_array($index->id, $existingUniqueIndexes, true)) {
+                $ops[] = ['op' => 'relax_index', 'index' => $index];
             }
         }
 

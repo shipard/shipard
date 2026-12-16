@@ -11,6 +11,7 @@ use Shipard\Core\Config\RenderConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Mail\MailRelayConfig;
 use Shipard\Core\Mail\MailSafetyConfig;
+use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Process\SystemPath;
 use Shipard\Core\Render\RenderClient;
 use Shipard\Core\Server\CronProvisioner;
@@ -18,6 +19,8 @@ use Shipard\Core\Server\DomainsFile;
 use Shipard\Core\Server\HealthChecker;
 use Shipard\Core\Server\DataSourceStateScanner;
 use Shipard\Core\Server\PermissionSpec;
+use Shipard\Core\Time\DataSourceTimeZone;
+use Shipard\Core\Time\TimeZoneException;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -176,6 +179,10 @@ class DoctorCommand extends Command
         $authErrors = $this->checkDataSourceAuthPolicy($spec, $output);
 
         $output->writeln('');
+        $output->writeln('<info>Data source time zones</info>');
+        $timeZoneErrors = $this->checkDataSourceTimeZones($spec, $output);
+
+        $output->writeln('');
         $output->writeln('<info>Outbound mail</info>');
         $mailErrors = $this->checkMailSafety($config, $output)
                     + $this->checkMailOutbound($spec, $config, $output);
@@ -185,7 +192,7 @@ class DoctorCommand extends Command
 
         $totalIssues = count($issues) + $dsErrors + $fpmErrors + $nginxErrors + $extErrors + $toolErrors
                      + $mailErrors + $cronErrors + $renderErrors + $stateErrors + $secretErrors + $authErrors
-                     + $devHttpsErrors
+                     + $devHttpsErrors + $timeZoneErrors
                      + ($poolUser !== $shipardUser ? 1 : 0);
         if ($totalIssues === 0) {
             $output->writeln('<info>✓ All checks passed.</info>');
@@ -355,6 +362,60 @@ class DoctorCommand extends Command
 
         if ($errors === 0) {
             $output->writeln('  All auth policies valid ✓');
+        }
+        return $errors;
+    }
+
+    /** Moduly kvůli výchozí zóně země (#179 D8); další kořeny ze server.json, který doctor kontroluje. */
+    protected function getModulePathResolver(): ModulePathResolver
+    {
+        $main = dirname(__DIR__, 3) . '/modules';
+        try {
+            $cfg = new \Shipard\Core\Config\ServerConfig($this->serverConfigPath);
+            $cfg->load();
+            return ModulePathResolver::fromServerConfig($cfg, $main);
+        } catch (\Throwable) {
+            return new ModulePathResolver([$main]);
+        }
+    }
+
+    /**
+     * Časová zóna každého zdroje dat a odkud je (#179 D8). Zóna, kterou nejde
+     * určit (neplatné jméno v `main.json`, chybějící klíč u země bez výchozí
+     * zóny), je chyba: API takového zdroje dat vrací 503 a `shpd-ds` odmítá
+     * příkazy. Zdroj dat s nepoužitelným `main.json` se tu přeskakuje.
+     *
+     * @return int number of errors
+     */
+    protected function checkDataSourceTimeZones(PermissionSpec $spec, OutputInterface $output): int
+    {
+        $dsList = $spec->discoverDataSources();
+        if (count($dsList) === 0) {
+            $output->writeln('  (no data sources)');
+            return 0;
+        }
+
+        $modules = $this->getModulePathResolver();
+        $errors = 0;
+        foreach ($dsList as $dsDir) {
+            $id = basename($dsDir);
+            try {
+                $config = new DataSourceConfig($dsDir);
+            } catch (\Throwable) {
+                // Nepoužitelný main.json hlásí už Data source DB connections.
+                continue;
+            }
+            try {
+                $zone = DataSourceTimeZone::resolve($config, $modules);
+                $output->writeln("  {$id}: {$zone->zone} ({$zone->source})");
+            } catch (TimeZoneException $e) {
+                $output->writeln("  ✗ {$id}: {$e->getMessage()} — the API answers 503 and shpd-ds refuses commands; fix with: shpd-ds ds-timezone set <zone>");
+                $errors++;
+            }
+        }
+
+        if ($errors === 0) {
+            $output->writeln('  All time zones valid ✓');
         }
         return $errors;
     }

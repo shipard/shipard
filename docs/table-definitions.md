@@ -680,6 +680,10 @@ Doporučená konvence:
 - Primární klíč se nedefinuje v sekci `indexes` — je definován přímo u sloupce pomocí `"primaryKey": true`
 - Kompozitní indexy (přes více sloupců) jsou plně podporovány
 - Pořadí sloupců v kompozitním indexu je důležité pro výkon
+- Změna `unique` → `index` u existujícího jména je bezpečná a `ds-upgrade`
+  ji provede (§ 10); opačný směr se neprovádí nikdy — duplicitní hodnoty by
+  `ALTER` shodily. Chce-li tabulka index zpřísnit, dostane nový index s jiným
+  jménem a data se nejdřív vyčistí.
 
 ---
 
@@ -963,6 +967,7 @@ Při porovnání definice s existující tabulkou `ds-upgrade` provádí pouze b
 | `ALTER TABLE ADD COLUMN` | Sloupec neexistuje v tabulce |
 | `ALTER TABLE MODIFY COLUMN` | Bezpečná změna typu (viz níže) |
 | `CREATE INDEX` | Index neexistuje |
+| `ALTER TABLE DROP INDEX, ADD INDEX` | Definice říká `index`, DB má unikátní index téhož jména — uvolnění unikátnosti jedním příkazem (`SchemaComparator` → `relax_index`, unikátnost čte `DataSourceConnection::getTableUniqueIndexes()`; #191 D29) |
 
 ### Bezpečné změny typu sloupce
 
@@ -985,6 +990,7 @@ Jakékoliv jiné změny typu se ignorují — neprovádí se automaticky.
 | Zúžení typu (varchar kratší) | Ignoruje se |
 | Změna typu (varchar → int) | Ignoruje se |
 | Přebytečný index v DB | Ignoruje se |
+| Zpřísnění indexu (`index` → `unique`) | Ignoruje se — duplicitní data by `ALTER` shodila |
 
 Přejmenování a mazání sloupců proto `ds-upgrade` sám neudělá. Jedinou
 výjimkou je jednorázový krok `LineageSchemaCleanup` před srovnáním schématu

@@ -121,9 +121,13 @@ class ContentTagRuleCaptureHandlerTest extends TestCase
         $handler->onStateChanged('docs_core_heads', ['id' => 555], 10, 40);
 
         $this->assertCount(1, $handler->sqlCalls);
-        [$sql, $ruleId] = $handler->sqlCalls[0];
+        // Čas jde parametrem z PHP, ne SQL funkcí času (#179 D4).
+        [$sql, $lastHitAt, $modified, $ruleId] = $handler->sqlCalls[0];
         $this->assertStringContainsString('UPDATE [core_exchange_tag_rules]', $sql);
         $this->assertStringContainsString('[hit_count] = [hit_count] + 1', $sql);
+        $this->assertStringContainsString('[last_hit_at] = %s, [modified] = %s', $sql);
+        $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $lastHitAt);
+        $this->assertSame($lastHitAt, $modified);
         $this->assertSame(7, $ruleId);
     }
 

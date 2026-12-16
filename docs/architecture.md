@@ -75,7 +75,7 @@ HTTP request
 |-------|------|
 | `CorsMiddleware` | OPTIONS → 204 s CORS hlavičkami. `applyTo(Response)` přidá hlavičky k libovolné odpovědi. Povolená doména: `https://*.shipard.cz`. |
 | `AuthMiddleware` | Ověřuje Bearer token. API klíče (`shpd_ak_`): SHA-256 lookup v DB, kontrola expirace, is_active, IP allowlist, update last_used_at. Session tokeny (`shpd_st_`): kontrola expirace. Vrací `AuthContext`. **Fail-closed:** požadavek bez hlavičky `Authorization` nebo s prázdným Bearer končí 401 u každé routy kromě vyjmenovaných — výjimky (`EXEMPT`: login, OIDC routy, zapomenuté heslo, veřejné `/_app` GET, podepsaná volání zařízení, protokolové endpointy hostingu, OpenAPI při `openApiPublic`) dostanou anonymní kontext bez čtení hlavičky, `devices.challenge` má přihlášení nepovinné (`OPTIONAL`). Nová routa je bez přihlášení zavřená. Viz `docs/auth.md` → Přihlášení v API je fail-closed. |
-| `RateLimitMiddleware` | Okno 60 s. Limity: 1000 (api_key), 300 (session), 10 (login-class per IP: login, oidcStart, oidcExchange), 60 (anon). Ukládá do `core_system_rate_limits`. Nastavuje `X-RateLimit-Limit/Remaining/Reset`. |
+| `RateLimitMiddleware` | Okno 60 s. Limity: 1000 (api_key), 300 (session), 10 (login-class per IP: login, oidcStart, oidcExchange, oidcLinkStart), 60 (anon). Ukládá do `core_system_rate_limits`. Nastavuje `X-RateLimit-Limit/Remaining/Reset`. |
 
 ### Kontrolery
 

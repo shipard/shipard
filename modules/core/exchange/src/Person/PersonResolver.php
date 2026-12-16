@@ -213,6 +213,12 @@ class PersonResolver
         return $ids;
     }
 
+    /** Dnešek z PHP — v zóně zdroje dat, ne SQL funkcí času (#179 D4). */
+    private static function today(): string
+    {
+        return date('Y-m-d');
+    }
+
     /**
      * @param list<int> $addrTypes  Address types present in the payload.
      * @param list<int> $matchedIds Address ids matched by AddressResolver.
@@ -226,10 +232,11 @@ class PersonResolver
              WHERE [person] = %i
                AND [address_type] IN %in
                AND [docState] IN (%i, %i, %i)
-               AND ([valid_to] IS NULL OR [valid_to] >= CURDATE())',
+               AND ([valid_to] IS NULL OR [valid_to] >= %s)',
             $personId,
             $addrTypes,
             self::ACTIVE_STATES[0], self::ACTIVE_STATES[1], self::ACTIVE_STATES[2],
+            self::today(),
         );
         return $this->subtractMatched($rows, $matchedIds);
     }
@@ -245,9 +252,10 @@ class PersonResolver
              FROM [base_persons_bank_accounts]
              WHERE [person] = %i
                AND [docState] IN (%i, %i, %i)
-               AND ([valid_to] IS NULL OR [valid_to] >= CURDATE())',
+               AND ([valid_to] IS NULL OR [valid_to] >= %s)',
             $personId,
             self::ACTIVE_STATES[0], self::ACTIVE_STATES[1], self::ACTIVE_STATES[2],
+            self::today(),
         );
         return $this->subtractMatched($rows, $matchedIds);
     }
@@ -263,9 +271,10 @@ class PersonResolver
              FROM [base_persons_contacts]
              WHERE [person] = %i
                AND [docState] IN (%i, %i, %i)
-               AND ([valid_to] IS NULL OR [valid_to] >= CURDATE())',
+               AND ([valid_to] IS NULL OR [valid_to] >= %s)',
             $personId,
             self::ACTIVE_STATES[0], self::ACTIVE_STATES[1], self::ACTIVE_STATES[2],
+            self::today(),
         );
         return $this->subtractMatched($rows, $matchedIds);
     }

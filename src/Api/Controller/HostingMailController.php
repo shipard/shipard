@@ -11,15 +11,27 @@ use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Security\DsSecretCipher;
+use Shipard\Module\Hosting\Core\MailRouter\MailLookupSources;
+use Shipard\Module\Hosting\Core\MailRouter\RouterReport;
+use Shipard\Module\Hosting\Core\MailRouter\RouterReportFindings;
+use Shipard\Module\Hosting\Core\MailRouter\RouterReportStore;
 
 /**
  * Lookup API pro mail-routery (D4) — protistrana procesu `lookup-sync`
  * v repu `mail_router`. Router si periodicky stahuje lookup a atomicky
  * přepisuje lokální `lookup.json`; hosting nikdy nevolá router.
  *
- * Endpoint (exempt v AuthMiddleware — auth si dělá kontroler):
- *   GET /_hosting/mail/lookup   celý lookup ve formátu lookup.json
- *       ({hosts, data_sources}); ETag/If-None-Match → 304 bez body
+ * Endpointy (exempt v AuthMiddleware — auth si dělá kontroler):
+ *   GET  /_hosting/mail/lookup   celý lookup ve formátu lookup.json
+ *        ({hosts, data_sources}); ETag/If-None-Match → 304 bez body.
+ *        Záznamy vlastních zdrojů dat skládá kontroler (bez `target` =
+ *        `shpd`), další přidávají zdroje záznamů z bodu rozšíření
+ *        `hostingMailLookupSources` (#191 D30, docs/hosting.md §5.3c):
+ *        klíč, který už lookup má, se vynechá a zaloguje (bez tokenu),
+ *        výjimka zdroje = 503 `LOOKUP_SOURCE_FAILED` — router si nechá
+ *        poslední lookup, než aby ztratil doručování
+ *   POST /_hosting/mail/report   stav routeru a denní počty příjmu
+ *        (#208 D9–D14, docs/hosting.md §5.3a)
  *
  * Autentizace: `Authorization: Bearer shpd_hk_…` klíčem routeru
  * (hosting_core_mail_routers) přes sdílený HostingApiKeyAuthenticator.
@@ -29,13 +41,18 @@ use Shipard\Core\Security\DsSecretCipher;
  * dešifrovaný do api_token) — druhé místo po queue payloadu, kde
  * secret opouští hosting.
  *
- * Spec: tasks/hosting-04-mail-router.md, docs/hosting.md §5.3.
+ * Spec: tasks/hosting-04-mail-router.md, docs/hosting.md §5.3;
+ * report tasks/hosting-mail-router-report.md, §5.3a.
  */
 class HostingMailController
 {
+    /** Největší tělo reportu (§5.3a). */
+    public const int REPORT_MAX_BYTES = 262144;
+
     public function __construct(
         private readonly DataSourceConfig $config,
         private readonly ?DsSecretCipher $cipher = null,
+        private readonly ?MailLookupSources $sources = null,
     ) {}
 
     /**
@@ -108,6 +125,30 @@ class HostingMailController
                 $dataSources[$webId] = $entry;
             }
         }
+
+        // Zdroje záznamů z doplňků (#191 D30). Pořadí podle id zdroje —
+        // deterministické, stabilní ETag.
+        $sources = $this->sources ?? MailLookupSources::none();
+        foreach ($sources->all() as $source) {
+            try {
+                $entries = $source->entries($db, $cipher, $sources->config());
+            } catch (\Throwable $e) {
+                ErrorLogger::logException($e, 'hosting mail lookup: zdroj záznamů selhal — lookup se nevydá (' . $source->id() . ')');
+                return Response::error('LOOKUP_SOURCE_FAILED', 'Lookup source failed: ' . $source->id(), 503);
+            }
+            foreach ($entries as $key => $entry) {
+                $key = (string) $key;
+                if (isset($dataSources[$key])) {
+                    // Klíč není tajemství; api_token do logu nikdy.
+                    ErrorLogger::warn('hosting mail lookup: klíč zdroje záznamů koliduje s existujícím — vynechán', [
+                        'source' => $source->id(),
+                        'key' => $key,
+                    ]);
+                    continue;
+                }
+                $dataSources[$key] = $entry;
+            }
+        }
         ksort($dataSources, SORT_STRING);
 
         // Body je PŘESNĚ formát lookup.json (žádný success envelope) —
@@ -127,6 +168,60 @@ class HostingMailController
         }
 
         return Response::raw($payload)->withHeader('ETag', $etag);
+    }
+
+    /**
+     * POST /_hosting/mail/report — tenký kontroler (#208 U16): velikost →
+     * auth → `RouterReport` (tvar a validace) → `RouterReportStore` (zápis
+     * v jedné transakci) → odpověď. Při chybě se nezapíše nic.
+     *
+     * Response: {"ok": true, "accepted": {"dataSources": N, "refusals": N},
+     *            "unknownKeys": N}
+     *
+     * @param array<string, \Shipard\Core\Database\TableDefinition> $tables
+     */
+    public function report(Request $request, DataSourceConnection $db, array $tables, ?\DateTimeImmutable $now = null): Response
+    {
+        if (!isset($tables[RouterReportStore::ROUTERS])
+            || !isset($tables[RouterReportStore::DAYS])
+            || !isset($tables[RouterReportStore::REFUSALS])
+            || !isset($tables['hosting_core_data_sources'])
+        ) {
+            return Response::error('NOT_FOUND', 'Not found', 404);
+        }
+
+        // Content-Length i skutečná délka — chunked tělo hlavičku nemá.
+        $size = max((int) ($request->getHeader('content-length') ?? '0'), $request->getRawBodyLength());
+        if ($size > self::REPORT_MAX_BYTES) {
+            return Response::error('PAYLOAD_TOO_LARGE', 'Request body too large', 413);
+        }
+
+        $authenticator = new HostingApiKeyAuthenticator(
+            RouterReportStore::ROUTERS,
+            errorMessage: 'Router key required',
+            invalidMessage: 'Invalid router key',
+        );
+        $router = $authenticator->authenticate($request, $db);
+        if ($router instanceof Response) {
+            return $router;
+        }
+
+        $body = $request->getBody();
+        if ($body === null || ($body !== [] && array_is_list($body))) {
+            return Response::error('VALIDATION_ERROR', 'Report body must be a JSON object', 422, [
+                ['path' => '', 'code' => 'type', 'message' => 'Report body must be a JSON object'],
+            ]);
+        }
+
+        $report = RouterReport::fromArray($body);
+        if ($report instanceof RouterReportFindings) {
+            return $report->formatUnsupported
+                ? Response::error('REPORT_FORMAT_UNSUPPORTED', 'Unsupported report format', 422, $report->findings)
+                : Response::error('VALIDATION_ERROR', 'Invalid report', 422, $report->findings);
+        }
+
+        $saved = (new RouterReportStore($db))->save((int) $router['id'], $report, $now ?? new \DateTimeImmutable());
+        return Response::success($saved->toResponse());
     }
 
     /**

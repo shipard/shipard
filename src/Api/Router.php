@@ -301,6 +301,14 @@ class Router
 			return new Route('hostingPortal', 'createDatasource');
 		}
 
+		// Odpojení účtu od zdroje dat z portálu (#44 D14).
+		if ($subpath === '/_hosting/portal/leave-datasource') {
+			if ($method !== 'POST') {
+				return Response::error('METHOD_NOT_ALLOWED', 'Method not allowed', 405);
+			}
+			return new Route('hostingPortal', 'leaveDatasource');
+		}
+
 		// OIDC Provider hostingu (D2) — gating (modul + issuer setting) dělá
 		// kontroler; discovery cesta odpovídá RP skládání
 		// rtrim(issuer,'/') + '/.well-known/openid-configuration'.
@@ -334,6 +342,13 @@ class Router
 				return Response::error('METHOD_NOT_ALLOWED', 'Method not allowed', 405);
 			}
 			return new Route('hostingMail', 'lookup');
+		}
+		// Report mail-routeru (#208 D9) — auth stejně jako lookup.
+		if ($subpath === '/_hosting/mail/report') {
+			if ($method !== 'POST') {
+				return Response::error('METHOD_NOT_ALLOWED', 'Method not allowed', 405);
+			}
+			return new Route('hostingMail', 'report');
 		}
 
 		if (str_starts_with($subpath, '/_registry/')) {
@@ -627,6 +642,14 @@ class Router
 			return new Route('auth', 'oidcExchange');
 		}
 
+		// Start připojení účtu pozvánkou (#44 D9) — {token, provider} → {url}.
+		if ($subpath === '/_auth/oidc/link-start') {
+			if ($method !== 'POST') {
+				return Response::error('METHOD_NOT_ALLOWED', 'Method not allowed', 405);
+			}
+			return new Route('auth', 'oidcLinkStart');
+		}
+
 		if ($subpath === '/_auth/password/forgot') {
 			if ($method !== 'POST') {
 				return Response::error('METHOD_NOT_ALLOWED', 'Method not allowed', 405);
@@ -876,6 +899,7 @@ class Router
 			'queue'     => ['GET', 'queue'],
 			'confirm'   => ['POST', 'confirm'],
 			'stats'     => ['POST', 'stats'],
+			'ds-users'  => ['POST', 'dsUsers'],
 		];
 		if (!isset($actions[$rest])) {
 			return Response::error('NOT_FOUND', 'Not found', 404);

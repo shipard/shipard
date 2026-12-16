@@ -96,6 +96,9 @@ CATALOG_EXTRA_AGENDAS = {
     # Zařízení — registrovaná zařízení nativní aplikace v Nastavení
     # aplikace (core.devices, #177), v levém menu nejsou.
     "Zařízení",
+    # Uživatelé — viewer v Nastavení aplikace → Ostatní (core.system, #44),
+    # v levém menu není.
+    "Uživatelé",
     # Doplňky — panel v Nastavení aplikace → Aplikace (core.system, #178),
     # v levém menu není.
     "Doplňky",

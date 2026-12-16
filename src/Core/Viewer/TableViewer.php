@@ -23,6 +23,7 @@ use Shipard\Core\StructuredFields\StructuredFieldResolver;
 use Shipard\Core\Viewer\Detail\DetailExtensions;
 use Shipard\Core\Viewer\Detail\DetailHeader;
 use Shipard\Core\Viewer\Detail\RecordAttachmentSection;
+use Shipard\Core\Viewer\Detail\RecordAttachments;
 
 abstract class TableViewer
 {
@@ -793,7 +794,8 @@ abstract class TableViewer
      * `RecordAttachmentSection` (#202 U7): skupiny poskytovatelů
      * `attachmentGroups` z modulů (přílohy zdrojové pošty dokladu), pak
      * vlastní přílohy záznamu podle `tableId` definice tabulky (bez definic
-     * tabulek se nenačítají). Tutéž službu volá panel náhledu ve formuláři,
+     * tabulek ani ve zdroji dat bez tabulky příloh, např. hosting bez
+     * `core.attachments`, se nenačítají). Tutéž službu volá panel náhledu ve formuláři,
      * takže detail i formulář ukazují stejné přílohy. Prázdné skupiny se
      * nevracejí.
      *
@@ -805,6 +807,7 @@ abstract class TableViewer
         return (new RecordAttachmentSection(
             $this->uiExtensions ?? ModuleUiExtensions::none(),
             $this->extensionContext(),
+            isset($this->tables[RecordAttachments::TABLE]),
         ))->forRecord((int) ($record['id'] ?? 0));
     }
 

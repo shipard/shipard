@@ -119,6 +119,27 @@ export async function resetPassword(token, password) {
 }
 
 /**
+ * Start připojení účtu poskytovatele pozvánkou (#44 D9). Server token jen
+ * ověří a vrátí `{url}` — adresu poskytovatele, na kterou aplikace naviguje
+ * (`window.location`). Token pozvánky tak nejde v URL.
+ * @param {string} token token pozvánky z e-mailu
+ * @param {string} providerId
+ * @returns {Promise<object>} API envelope {success, data: {url}, error?}
+ */
+export async function startInviteLink(token, providerId) {
+  const response = await fetch(`${API_BASE_URL}/_auth/oidc/link-start`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept-Language': 'cs',
+    },
+    body: JSON.stringify({ token, provider: providerId }),
+  });
+
+  return response.json();
+}
+
+/**
  * Invalidate the current token (logout).
  * @returns {Promise<object>} API envelope {success, data, error?}
  */

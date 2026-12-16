@@ -350,7 +350,20 @@ class UserCreateCommandTest extends TestCase
         $this->assertSame('https://portal.example.com/api/v1/_hosting/oidc', $identity['issuer']);
         $this->assertSame('7', $identity['subject']);
         $this->assertSame('owner@example.com', $identity['email_at_link']);
+        $this->assertNull($identity['last_login']);
         $this->assertStringContainsString('Identity linked', $tester->getDisplay());
+
+        // Evidence (#44 D10): cesta cli, bez uživatele, který akci provedl.
+        $this->assertCount(1, $inserts['core_system_user_identity_events']);
+        $event = $inserts['core_system_user_identity_events'][0];
+        $this->assertSame('linked', $event['event']);
+        $this->assertSame('cli', $event['via']);
+        $this->assertSame(42, $event['user_id']);
+        $this->assertNull($event['actor_user_id']);
+        $this->assertSame('shipard-id', $event['provider']);
+        $this->assertSame('https://portal.example.com/api/v1/_hosting/oidc', $event['issuer']);
+        $this->assertSame('7', $event['subject']);
+        $this->assertSame('owner@example.com', $event['email']);
     }
 
     public function testExistingUserWithIfNotExistsGetsIdentityLinked(): void

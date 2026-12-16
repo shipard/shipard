@@ -198,6 +198,40 @@ class DocHeadDefaultsTest extends TestCase
         $this->assertSame('czk', $head['doc_currency']);
     }
 
+    /**
+     * #179 D1: „dnes“ je datum v zóně zdroje dat. Okamžik 31. 12. 23:30 UTC
+     * je v Praze 1. 1. 0:30 — nový doklad má datum vystavení už z nového roku.
+     */
+    public function testIssueDateIsTodayInTheZoneOfTheDataSource(): void
+    {
+        $defaults = new DocHeadDefaults(null, $this->realConfig(), new \DateTimeImmutable('2026-12-31T23:30:00Z'));
+
+        date_default_timezone_set('Europe/Prague');
+        try {
+            $head = ['doc_type' => 'invno'];
+            $defaults->apply($head);
+            $this->assertSame('2027-01-01', $head['issue_date']);
+            $this->assertSame('2027-01-01', $defaults->today());
+            $this->assertSame('2027-01-01', $defaults->registrationDate([]), 'bez dat dokladu dnešek');
+            $this->assertSame('2026-06-30', $defaults->registrationDate(['issue_date' => '2026-06-30']));
+        } finally {
+            date_default_timezone_set('UTC');
+        }
+
+        $head = ['doc_type' => 'invno'];
+        $defaults->apply($head);
+        $this->assertSame('2026-12-31', $head['issue_date'], 'v UTC ještě Silvestr');
+    }
+
+    /** Bez okamžiku systémový čas. */
+    public function testIssueDateDefaultsToTheSystemClock(): void
+    {
+        $head = ['doc_type' => 'invno'];
+        (new DocHeadDefaults(null, $this->realConfig()))->apply($head);
+
+        $this->assertContains($head['issue_date'], [date('Y-m-d'), date('Y-m-d', time() - 5)]);
+    }
+
     // ── Druh dokladu (#197 D7, U2, U4) ──────────────────────────────────────
 
     public function testFixedSeriesGivesItsKind(): void

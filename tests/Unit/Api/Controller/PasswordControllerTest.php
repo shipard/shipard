@@ -449,7 +449,15 @@ class PasswordControllerTest extends TestCase
 		$this->assertCount(1, $this->outbox->sent);
 		$this->assertSame('novy@example.com', $this->outbox->sent[0]->to);
 
-		// Pozvánka je technicky reset — konzumuje ji stejný endpoint.
+		// Odkaz pozvánky otevírá stránku s volbou způsobu přihlášení
+		// (#44 D8) — vlastní akce, ne nastavení hesla.
+		$this->assertStringContainsString(
+			'http://127.0.0.1/' . self::DS_ID . '/app/?auth_action=invite&token=',
+			(string) $this->outbox->sent[0]->bodyText,
+		);
+		$this->assertStringNotContainsString('auth_action=set-password', (string) $this->outbox->sent[0]->bodyText);
+
+		// Heslo pozvánkou nastavuje dál stejný endpoint jako reset.
 		$token = $this->tokenFromLastMail();
 		$reset = $this->controller->reset(
 			$this->req('POST', '/_auth/password/reset', ['token' => $token, 'password' => 'PrvniHeslo12345']),

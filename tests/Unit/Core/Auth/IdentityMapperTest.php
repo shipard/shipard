@@ -72,6 +72,7 @@ class IdentityMapperTest extends TestCase
 
 		$this->assertSame($userId, $resolved);
 		$this->assertNotNull($this->db->identities[$identityId]['last_login']);
+		$this->assertSame([], $this->db->identityEvents, 'přihlášení připojeným účtem není událost evidence');
 	}
 
 	public function testExistingIdentityWithInactiveUserThrows(): void
@@ -110,6 +111,17 @@ class IdentityMapperTest extends TestCase
 		$this->assertSame($userId, $link['user_id']);
 		$this->assertSame('user-42', $link['subject']);
 		$this->assertSame('jan@example.com', $link['email_at_link']);
+		$this->assertNotNull($link['last_login'], 'připojení přihlášením zapíše i poslední přihlášení');
+
+		// Evidence (#44 D10): cesta autoLink, akci provedl sám uživatel.
+		$this->assertCount(1, $this->db->identityEvents);
+		$event = array_values($this->db->identityEvents)[0];
+		$this->assertSame('linked', $event['event']);
+		$this->assertSame('autoLink', $event['via']);
+		$this->assertSame('test', $event['provider']);
+		$this->assertSame($userId, $event['user_id']);
+		$this->assertSame($userId, $event['actor_user_id']);
+		$this->assertSame('jan@example.com', $event['email']);
 	}
 
 	public function testAmbiguousEmailThrows(): void
@@ -176,6 +188,14 @@ class IdentityMapperTest extends TestCase
 		$this->assertSame('Jan Novák', $user['full_name']);
 		$this->assertSame(1, $user['is_active']);
 		$this->assertCount(1, $this->db->identities);
+
+		// Evidence (#44 D10): cesta jit, akci provedl nově založený uživatel.
+		$this->assertCount(1, $this->db->identityEvents);
+		$event = array_values($this->db->identityEvents)[0];
+		$this->assertSame('linked', $event['event']);
+		$this->assertSame('jit', $event['via']);
+		$this->assertSame($resolved, $event['user_id']);
+		$this->assertSame($resolved, $event['actor_user_id']);
 	}
 
 	public function testJitWithoutNameClaimFallsBackToEmail(): void

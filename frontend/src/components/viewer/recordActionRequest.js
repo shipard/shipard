@@ -9,6 +9,8 @@
  * `{id, type, text}` bez hodnoty.
  */
 
+import { nowLocalIn, todayIn } from '../../utils/dsClock.js';
+
 /** Výchozí hodnota `date` / `datetime`: okamžik otevření dialogu. */
 export const NOW = 'now';
 
@@ -24,18 +26,6 @@ export const FIELD_ERROR_CODES = [
   'invalid_date', 'not_in_options', 'file_too_large', 'file_upload_failed',
 ];
 
-const pad = (n) => String(n).padStart(2, '0');
-
-/** Místní datum `YYYY-MM-DD` (hodnota `<input type="date">`). */
-export function localDate(date) {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
-/** Místní datum a čas `YYYY-MM-DDTHH:MM` (hodnota `<input type="datetime-local">`). */
-export function localDateTime(date) {
-  return `${localDate(date)}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
 /** Pole dialogu akce; akce bez dialogu žádná nemá. */
 export function dialogFields(action) {
   return Array.isArray(action?.dialog?.fields) ? action.dialog.fields : [];
@@ -48,13 +38,15 @@ function hasValue(field) {
 
 /**
  * Hodnoty polí při otevření dialogu: výchozí hodnota z deklarace, `"now"`
- * u data a času = teď (místní čas prohlížeče), jinak prázdné. Soubor
- * a `notice` tu nejsou.
+ * u data a času = teď **v zóně zdroje dat** (#179 D7 — server hodnotu bez
+ * posunu čte jako místní čas zdroje dat; bez zóny zóna prohlížeče), jinak
+ * prázdné. Soubor a `notice` tu nejsou.
  * @param {Array} fields
  * @param {Date} [now]
+ * @param {string|null} [zone] zóna zdroje dat (`appInfoStore.timeZone`)
  * @returns {Record<string, any>}
  */
-export function initialValues(fields, now = new Date()) {
+export function initialValues(fields, now = new Date(), zone = null) {
   const values = {};
   for (const field of fields) {
     if (!hasValue(field)) continue;
@@ -70,10 +62,10 @@ export function initialValues(fields, now = new Date()) {
         values[field.id] = def ?? null;
         break;
       case 'date':
-        values[field.id] = def === NOW ? localDate(now) : (def ?? '');
+        values[field.id] = def === NOW ? todayIn(zone, now) : (def ?? '');
         break;
       case 'datetime':
-        values[field.id] = def === NOW ? localDateTime(now) : (def ?? '');
+        values[field.id] = def === NOW ? nowLocalIn(zone, now) : (def ?? '');
         break;
       case 'password':
         values[field.id] = '';

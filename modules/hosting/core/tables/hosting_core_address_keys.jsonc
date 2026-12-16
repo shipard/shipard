@@ -1,0 +1,99 @@
+{
+    "tableId": 496,
+    "name": "Hosting address keys",
+    "name:cs": "Hosting — adresní klíče",
+    "name:en": "Hosting address keys",
+
+    // Registr adresních klíčů (#191 D29, docs/hosting.md §5.3c): každý
+    // obsazený řetězec, podle kterého se hledá zdroj dat v adrese pošty
+    // a v subdoméně — `ds_id` a `web_id` vlastních zdrojů dat, klíče
+    // cizích evidencí (doplňky přes `hostingAddressKeyOwners`) a rezervovaná jména.
+    // Jediný zápis je `AddressKeys\AddressKeyRegistry`, volaný dokumentem
+    // vlastníka v transakci uložení; koš klíče uvolní, archiv drží.
+    // Bez Document třídy a bez formuláře — viewer je jen ke čtení.
+    //
+    // `key` má collation `ascii_bin`: klíč je normalizovaný (malá písmena,
+    // `[a-z0-9-]`) a porovnává se přesně; unikátní index je poslední
+    // autorita za validací dokumentů.
+
+    "adminOnly": true,
+    "systemManaged": true,
+
+    "displayPattern": "{key}",
+
+    "columns": [
+        {
+            "id": "id",
+            "name": "ID",
+            "type": "int",
+            "autoIncrement": true,
+            "primaryKey": true
+        },
+        {
+            "id": "key",
+            "name": "Key",
+            "name:cs": "Klíč",
+            "name:en": "Key",
+            "type": "varchar",
+            "length": 60,
+            "collation": "ascii_bin",
+            "nullable": false
+        },
+        {
+            "id": "kind",
+            "name": "Kind",
+            "name:cs": "Druh",
+            "name:en": "Kind",
+            "type": "enumString",
+            "length": 10,
+            "cfgItem": "hosting.core.addressKeyKinds",
+            "nullable": false
+        },
+        {
+            "id": "owner",
+            "name": "Owner",
+            "name:cs": "Vlastník",
+            "name:en": "Owner",
+            "type": "enumString",
+            "length": 40,
+            "cfgItem": "hosting.core.addressKeyOwners",
+            "nullable": false
+        },
+        {
+            "id": "owner_id",
+            "name": "Owner row ID",
+            "name:cs": "ID řádku vlastníka",
+            "name:en": "Owner row ID",
+            "type": "int",
+            "nullable": false,
+            "default": 0
+        },
+        {
+            "id": "created",
+            "name": "Created",
+            "name:cs": "Vytvořeno",
+            "name:en": "Created",
+            "type": "datetime",
+            "nullable": false,
+            "system": true
+        }
+    ],
+
+    "indexes": [
+        {
+            "id": "unq_key",
+            "type": "unique",
+            "columns": [
+                {"column": "key"}
+            ]
+        },
+        {
+            "id": "idx_owner",
+            "type": "index",
+            "columns": [
+                {"column": "owner"},
+                {"column": "owner_id"}
+            ]
+        }
+    ]
+}

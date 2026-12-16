@@ -57,14 +57,18 @@ final class PersonSnapshotBuilder
      */
     public function defaultAddressId(int $personId): ?int
     {
+        // Dnešek z PHP — v zóně zdroje dat, ne SQL funkcí času (#179 D4).
+        $today = date('Y-m-d');
         $id = $this->db->fetchSingle(
             'SELECT [id] FROM [base_persons_addresses]
              WHERE [person] = %i AND [docState] <> 90
-               AND ([valid_from] IS NULL OR [valid_from] <= CURDATE())
-               AND ([valid_to] IS NULL OR [valid_to] >= CURDATE())
+               AND ([valid_from] IS NULL OR [valid_from] <= %s)
+               AND ([valid_to] IS NULL OR [valid_to] >= %s)
              ORDER BY ([address_type] = %i) DESC, [order_pos], [id]
              LIMIT 1',
             $personId,
+            $today,
+            $today,
             self::ADDRESS_TYPE_HEADQUARTERS,
         );
         return is_numeric($id) ? (int) $id : null;

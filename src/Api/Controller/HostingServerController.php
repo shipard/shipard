@@ -15,6 +15,7 @@ use Shipard\Core\Hosting\HostingUrls;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Security\DsSecretCipher;
 use Shipard\Core\Settings\SettingsStore;
+use Shipard\Module\Hosting\Core\DsUsers\DsUserMirror;
 
 /**
  * Provisioning API pro DS servery (D3) — protistrana agenta
@@ -33,6 +34,9 @@ use Shipard\Core\Settings\SettingsStore;
  *   POST /_hosting/server/stats      push agregátů per DS (D7) → upsert
  *        hosting_core_ds_stats; kadenci řídí stats_wanted v reconcile
  *        response (nejstarší snapshot serveru starší než ~10 min)
+ *   POST /_hosting/server/ds-users   snímky identit zdrojů dat (#44 D12)
+ *        → vazby portálu přes DsUserMirror; kadenci řídí users_wanted
+ *        v reconcile response, se značkou změny posílá agent hned
  *
  * Autentizace: `Authorization: Bearer shpd_hk_…` — prefix lookup na
  * hosting_core_servers + hash_equals nad sha256 celého tokenu (vzor
@@ -120,7 +124,20 @@ class HostingServerController
             ]);
         }
 
-        return Response::success(['ok' => true, 'stats_wanted' => $this->statsWanted($db, (int) $server['id'], $tables)]);
+        $data = ['ok' => true, 'stats_wanted' => $this->statsWanted($db, (int) $server['id'], $tables)];
+
+        // Klíč `users_wanted` zároveň říká agentovi, že hosting snímky
+        // identit umí (#44 D12) — starší hosting (i hosting před ds-upgrade)
+        // ho neposílá a agent krok vynechá.
+        if (DsUserMirror::schemaReady($tables)) {
+            $mirror = new DsUserMirror($db);
+            $data['users_wanted'] = $mirror->usersWanted((int) $server['id'], $reportedIds, self::STATS_FRESH_MINUTES);
+            // Požadavky na odpojení z portálu (D14) — agent je provede ve
+            // zdrojích dat a výsledky pošle s ds-users.
+            $data['leave'] = $mirror->leaveRequests((int) $server['id']);
+        }
+
+        return Response::success($data);
     }
 
     /**
@@ -147,7 +164,7 @@ class HostingServerController
         }
 
         $settings = new SettingsStore($db);
-        $issuer = rtrim((string) ($settings->get('hosting.oidc.issuer') ?? ''), '/');
+        $issuer = HostingUrls::issuerFromSetting($settings->get('hosting.oidc.issuer'));
         if ($issuer === '') {
             // Misconfigurace hostingu, ne chyba požadavků — bez issueru nelze
             // sestavit auth.providers, fronta se neservíruje.
@@ -280,24 +297,11 @@ class HostingServerController
                     (int) $row['id'],
                 );
             }
-            // U1: DS se vlastníkovi ihned ukáže na portálu. Idempotentně —
-            // unikát (user, data_source) + explicitní check.
+            // U1: DS se vlastníkovi ihned ukáže na portálu — jediná vazba,
+            // která nevzniká snímkem identit (#44 D5, D13). Idempotentně.
             $owner = $row['owner'] !== null ? (int) $row['owner'] : null;
             if ($owner !== null) {
-                $existing = $db->fetchRow(
-                    'SELECT id FROM hosting_core_ds_users WHERE user = %i AND data_source = %i',
-                    $owner,
-                    (int) $row['id'],
-                );
-                if ($existing === null) {
-                    $db->insertRow('hosting_core_ds_users', [
-                        'user' => $owner,
-                        'data_source' => (int) $row['id'],
-                        'role' => 'admin',
-                        'created' => $now,
-                        'modified' => $now,
-                    ]);
-                }
+                (new DsUserMirror($db))->ensureOwnerLink((int) $row['id'], $owner);
             } else {
                 ErrorLogger::warn('hosting confirm ok: požadavek nemá vlastníka — vazba ds_users se nezaloží', [
                     'requestId' => (int) $row['id'],
@@ -400,6 +404,81 @@ class HostingServerController
         }
 
         return Response::success(['ok' => true, 'accepted' => $accepted]);
+    }
+
+    /**
+     * POST /_hosting/server/ds-users
+     *
+     * Body: {dryRun?: bool,
+     *        dataSources: [{ds_id, issuer: string|null, users: [{sub, role}]}],
+     *        leaveResults?: [{ds_id, sub, status: ok|notLinked|refused, reason?}]}
+     *
+     * Snímky identit zdrojů dat (#44 D12): kdo se do zdroje dat přihlašuje
+     * Shipard účtem a s jakou rolí. Snímek vazby zdroje dat na portálu
+     * nahradí — pravidla drží {@see DsUserMirror}. `dryRun` nic nezapíše
+     * a vrátí plán; stejně se zachová i ostrý snímek, dokud správce
+     * zrcadlení nezapne (`mirror: false` v odpovědi, D13).
+     *
+     * `leaveResults` jsou výsledky požadavků na odpojení z portálu (D14),
+     * které agent ve zdrojích dat provedl — zpracují se před snímky
+     * a nezávisle na vypínači zrcadlení (účet už odpojený je); s `dryRun`
+     * v těle se nečtou.
+     *
+     * Odpověď: {ok, mirror, dryRun, accepted, added, updated, removed,
+     * left, refused, plan?: [{ds_id, user, change: add|role|remove}]} —
+     * `plan` jen u `dryRun`; `user` je id uživatele hostingu.
+     *
+     * @param array<string, \Shipard\Core\Database\TableDefinition> $tables
+     */
+    public function dsUsers(Request $request, DataSourceConnection $db, array $tables): Response
+    {
+        $gate = $this->gate($tables);
+        if ($gate !== null) {
+            return $gate;
+        }
+        $server = $this->authenticate($request, $db);
+        if ($server instanceof Response) {
+            return $server;
+        }
+
+        $body = $request->getBody() ?? [];
+        if (!is_array($body['dataSources'] ?? null)) {
+            return Response::error('VALIDATION_ERROR', 'dataSources array is required', 422);
+        }
+
+        if (!DsUserMirror::schemaReady($tables)) {
+            // Hosting před ds-upgrade — reconcile krok agentovi nenabízí.
+            return Response::error('NOT_FOUND', 'Not found', 404);
+        }
+
+        $mirror = new DsUserMirror($db);
+        $enabled = $mirror->isEnabled();
+        $requestedDryRun = (bool) ($body['dryRun'] ?? false);
+        $dryRun = $requestedDryRun || !$enabled;
+
+        $leave = ['left' => 0, 'refused' => 0];
+        if (!$requestedDryRun && is_array($body['leaveResults'] ?? null)) {
+            $leave = $mirror->applyLeaveResults((int) $server['id'], array_values($body['leaveResults']));
+        }
+
+        $result = $mirror->apply((int) $server['id'], array_values($body['dataSources']), $dryRun);
+
+        $data = [
+            'ok' => true,
+            'mirror' => $enabled,
+            'dryRun' => $result->dryRun,
+            'accepted' => $result->accepted,
+            'added' => $result->added(),
+            'updated' => $result->updated(),
+            'removed' => $result->removed(),
+            'left' => $leave['left'],
+            'refused' => $leave['refused'],
+        ];
+        if ($result->dryRun) {
+            $data['plan'] = $result->plan;
+        }
+
+        return Response::success($data);
     }
 
     // -------------------------------------------------------------------------

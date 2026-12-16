@@ -8,6 +8,7 @@ use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Logging\ErrorLogger;
+use Shipard\Core\Time\LocalDateTime;
 use Shipard\Module\Core\Exchange\Document\DocumentApplier;
 use Shipard\Module\Core\Exchange\Enrich\RowEnrichmentPipeline;
 use Shipard\Module\Core\Exchange\Schema\SchemaLoader;
@@ -456,7 +457,7 @@ class AnalysisResultWriter
             PrimaryTypes::targetFor($this->configRuntime, $docType) !== PrimaryTypes::TARGET_REGISTRY
             && is_array($extractedJson['source'] ?? null)
         ) {
-            $extractedJson['source']['extractedAt'] = date(DATE_ATOM);
+            $extractedJson['source']['extractedAt'] = LocalDateTime::nowIso();
         }
 
         // If no SchemaValidator was wired (e.g. unit tests), skip validation

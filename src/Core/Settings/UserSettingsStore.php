@@ -98,14 +98,18 @@ class UserSettingsStore implements KeyValueStore
         }
 
         $json = json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        // Čas z PHP — v zóně zdroje dat, ne SQL funkcí času (#179 D4).
+        $now = date('Y-m-d H:i:s');
 
         $this->db->execute(
-            'INSERT INTO `' . self::TABLE . '` (`user_id`, `key`, `value`, `modified`) VALUES (%i, %s, %s, NOW())'
-            . ' ON DUPLICATE KEY UPDATE `value` = %s, `modified` = NOW()',
+            'INSERT INTO `' . self::TABLE . '` (`user_id`, `key`, `value`, `modified`) VALUES (%i, %s, %s, %s)'
+            . ' ON DUPLICATE KEY UPDATE `value` = %s, `modified` = %s',
             $this->userId,
             $key,
             $json,
+            $now,
             $json,
+            $now,
         );
 
         $this->cache[$key] = $value;

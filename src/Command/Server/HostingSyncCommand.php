@@ -33,8 +33,9 @@ class HostingSyncCommand extends Command
     {
         $this->setName('hosting-sync')
              ->setDescription('Sync with the hosting: reconcile local data sources and provision queued requests')
-             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'List the provisioning queue without any action')
-             ->addOption('stats', null, InputOption::VALUE_NONE, 'Force the stats push step even when the hosting does not ask for it');
+             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'List the provisioning queue and the planned changes of portal links without any action')
+             ->addOption('stats', null, InputOption::VALUE_NONE, 'Force the stats push step even when the hosting does not ask for it')
+             ->addOption('users', null, InputOption::VALUE_NONE, 'Send identity snapshots of all data sources even when the hosting does not ask for them');
     }
 
     protected function getDataSourcesDir(): string
@@ -86,6 +87,7 @@ class HostingSyncCommand extends Command
         $ok = $runner->run(
             (bool) $input->getOption('dry-run'),
             forceStats: (bool) $input->getOption('stats'),
+            forceUsers: (bool) $input->getOption('users'),
         );
         return $ok ? Command::SUCCESS : Command::FAILURE;
     }

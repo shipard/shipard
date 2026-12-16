@@ -7,6 +7,9 @@ namespace Shipard\Core\Server;
 use Shipard\Core\Config\DataClass;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Config\DataSourceState;
+use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Core\Time\DataSourceTimeZone;
+use Shipard\Core\Time\TimeZoneException;
 
 /**
  * Sdílený čtenář seznamu zdrojů dat na stroji (#126 D10): adresáře
@@ -24,8 +27,14 @@ use Shipard\Core\Config\DataSourceState;
  */
 final class DataSourceInventory
 {
+    /**
+     * @param ModulePathResolver|null $modules s resolverem modulů inventář určí
+     *     i časovou zónu zdroje dat a odkud je (#179 D8, `ds-list`); bez něj
+     *     zůstávají pole zóny prázdná — ostatní volající ji nepotřebují
+     */
     public function __construct(
         private readonly string $dataSourcesDir,
+        private readonly ?ModulePathResolver $modules = null,
     ) {}
 
     /** @return list<DataSourceInfo> seřazené podle ID (název adresáře); jen adresáře s config/main.json */
@@ -91,6 +100,16 @@ final class DataSourceInventory
             : [];
         $ai = $config['ai'] ?? null;
 
+        $timeZone = null;
+        $timeZoneError = null;
+        if ($this->modules !== null) {
+            try {
+                $timeZone = DataSourceTimeZone::resolveMainConfig($config, $this->modules);
+            } catch (TimeZoneException $e) {
+                $timeZoneError = $e->getMessage();
+            }
+        }
+
         return new DataSourceInfo(
             id: $id,
             name: self::text($config, 'name') ?? '?',
@@ -111,6 +130,9 @@ final class DataSourceInventory
             readable: true,
             dataset: DataSourceConfig::datasetFrom($config),
             conversion: ($config['conversion'] ?? null) === true,
+            timeZone: $timeZone?->zone,
+            timeZoneSource: $timeZone?->source,
+            timeZoneError: $timeZoneError,
         );
     }
 

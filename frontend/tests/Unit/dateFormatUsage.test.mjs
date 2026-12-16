@@ -17,6 +17,9 @@ const PATTERNS = ['toLocaleDateString', 'toLocaleTimeString', 'toLocaleString', 
 
 /** Soubor → vzor → důvod, proč tam smí být. */
 const ALLOWED = {
+  'utils/dsClock.js': {
+    'Intl.DateTimeFormat': 'výpočet dnešku a teď v zóně zdroje dat (`formatToParts`), ne zobrazení (#179 D7)',
+  },
   'components/settings/DsSetup.svelte': {
     'Intl.DateTimeFormat': 'názvy měsíců do výběru (`month: long`), ne datum',
   },

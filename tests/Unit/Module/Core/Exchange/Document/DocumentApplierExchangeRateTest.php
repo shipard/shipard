@@ -246,4 +246,31 @@ class DocumentApplierExchangeRateTest extends TestCase
         $this->assertSame('2026-10-20', $this->saved['accounting_date']);
         $this->assertSame([['eur', '2026-10-20']], array_unique($resolver->lookups, SORT_REGULAR));
     }
+
+    // ── čas extrakce v zóně zdroje dat (#179 D6) ─────────────────────────────
+
+    public function testExtractedAtWithOffsetIsStoredInDataSourceTime(): void
+    {
+        date_default_timezone_set('Europe/Prague');
+        try {
+            $cases = [
+                '2026-07-01T08:00:00Z'      => '2026-07-01 10:00:00',
+                '2026-01-15T08:00:00+00:00' => '2026-01-15 09:00:00',
+                '2026-07-01T10:00:00+02:00' => '2026-07-01 10:00:00',
+                // Bez posunu = místní čas zdroje dat.
+                '2026-07-01T10:00:00'       => '2026-07-01 10:00:00',
+            ];
+            foreach ($cases as $extractedAt => $stored) {
+                $payload = self::payload(['currency' => 'CZK']);
+                $payload['source']['extractedAt'] = $extractedAt;
+
+                $result = $this->applier(null)->apply(self::asInstruction($payload));
+
+                $this->assertTrue($result->success, self::describe($result));
+                $this->assertSame($stored, $this->saved['source_extracted_at'] ?? null, $extractedAt);
+            }
+        } finally {
+            \Shipard\Core\Time\DataSourceTimeZone::server();
+        }
+    }
 }

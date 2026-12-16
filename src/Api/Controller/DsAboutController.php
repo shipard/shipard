@@ -116,12 +116,16 @@ final class DsAboutController
         $taxpayerKind = null;
         if ($this->hasTable(self::TABLE_VAT_REGISTRATIONS)) {
             // valid_from je NOT NULL, valid_to může být NULL (registrace bez konce).
+            // Dnešek z PHP — v zóně zdroje dat, ne SQL funkcí času (#179 D4).
+            $today = date('Y-m-d');
             $row = $this->db->fetchRow(
                 'SELECT taxpayer_kind FROM ' . self::TABLE_VAT_REGISTRATIONS
-                    . ' WHERE docState IN %in AND valid_from <= CURDATE()'
-                    . ' AND (valid_to IS NULL OR valid_to >= CURDATE())'
+                    . ' WHERE docState IN %in AND valid_from <= %s'
+                    . ' AND (valid_to IS NULL OR valid_to >= %s)'
                     . ' ORDER BY valid_from DESC, id DESC LIMIT 1',
                 self::ACTIVE_DOC_STATES,
+                $today,
+                $today,
             );
             if ($row !== null) {
                 $vatPayer     = true;

@@ -31,6 +31,7 @@ class DataSourceConfig
         'id', 'name', 'created', 'modules', 'country', 'defaultLanguage',
         'skipProvisioning', 'conversion', 'enableReset', 'auth', 'mail', 'ai',
         'dataClass', 'purpose', 'origin', 'dataClassChanged', 'dataset',
+        'timeZone',
     ];
 
     private array $data = [];
@@ -171,6 +172,30 @@ class DataSourceConfig
     public function getCountry(): string
     {
         return $this->hasCountry() ? $this->data['country'] : 'cz';
+    }
+
+    /**
+     * Časová zóna zdroje dat (`timeZone`, jméno IANA; #179 D2) — jen hodnota
+     * klíče, null = klíč chybí nebo není řetězec. Platnost a výchozí zónu
+     * země řeší {@see \Shipard\Core\Time\DataSourceTimeZone::resolve()},
+     * jediné místo, které zónu určuje.
+     */
+    public function getTimeZone(): ?string
+    {
+        $zone = $this->data['timeZone'] ?? null;
+        return is_string($zone) ? $zone : null;
+    }
+
+    /** Klíč `timeZone` je v main.json (i s neplatnou hodnotou). */
+    public function hasTimeZone(): bool
+    {
+        return array_key_exists('timeZone', $this->data);
+    }
+
+    /** Surová hodnota `timeZone` — pro hlášení neplatné hodnoty; null = klíč chybí. */
+    public function getTimeZoneRaw(): mixed
+    {
+        return $this->data['timeZone'] ?? null;
     }
 
     /** False for data sources created before the `country` key existed. */

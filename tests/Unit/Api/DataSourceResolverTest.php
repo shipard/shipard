@@ -511,4 +511,61 @@ class DataSourceResolverTest extends TestCase
 		$this->assertSame('/api/v1/users', $result->normalizedPath);
 		$this->assertSame(1, $resolver->connectionCalls);
 	}
+
+	// ── časová zóna zdroje dat (#179 D2, D3) ────────────────────────────────
+
+	private function configWith(array $extra): DataSourceConfig
+	{
+		$dsDir = $this->tempDir . '/abcd-efgh-ijkl-mnop';
+		@mkdir($dsDir . '/config', 0755, true);
+		file_put_contents($dsDir . '/config/main.json', json_encode([
+			'id' => 'abcd-efgh-ijkl-mnop', 'name' => 'Test', 'database_name' => 'abcd_efgh_ijkl_mnop',
+			'database_user' => 'shpd_abcdefgh', 'created' => '2026-03-12T10:00:00+01:00',
+		] + $extra));
+		return new DataSourceConfig($dsDir);
+	}
+
+	private static function repoModules(): \Shipard\Core\Module\ModulePathResolver
+	{
+		return new \Shipard\Core\Module\ModulePathResolver([dirname(__DIR__, 3) . '/modules']);
+	}
+
+	public function testApplyTimeZoneSetsTheZoneOfTheDataSource(): void
+	{
+		try {
+			DataSourceResolver::applyTimeZone($this->configWith(['country' => 'cz']), self::repoModules());
+			$this->assertSame('Europe/Prague', date_default_timezone_get());
+
+			DataSourceResolver::applyTimeZone($this->configWith(['timeZone' => 'Europe/London']), self::repoModules());
+			$this->assertSame('Europe/London', date_default_timezone_get());
+		} finally {
+			\Shipard\Core\Time\DataSourceTimeZone::server();
+		}
+	}
+
+	/** Zóna, kterou nejde určit, zavře zdroj dat jako nečitelný state.json: 503, chyba v logu. */
+	public function testUndeterminableTimeZoneClosesTheDataSource(): void
+	{
+		$log = $this->tempDir . '/shipard.log';
+		\Shipard\Core\Logging\ErrorLogger::resetForTesting();
+		\Shipard\Core\Logging\ErrorLogger::setLogPath($log);
+		try {
+			foreach ([['timeZone' => 'Nowhere/City'], ['country' => 'us']] as $extra) {
+				try {
+					DataSourceResolver::applyTimeZone($this->configWith($extra), self::repoModules());
+					$this->fail('zdroj dat bez určitelné zóny prošel');
+				} catch (DataSourceUnavailableException $e) {
+					$this->assertSame('abcd-efgh-ijkl-mnop', $e->dsId);
+					$this->assertSame('suspended', $e->effectiveState);
+				}
+				$this->assertSame('UTC', date_default_timezone_get(), 'zóna procesu se nemění');
+			}
+			$logged = (string) file_get_contents($log);
+			$this->assertStringContainsString('data source time zone unusable', $logged);
+			$this->assertStringContainsString('Nowhere/City', $logged);
+			$this->assertStringContainsString('has no default time zone', $logged);
+		} finally {
+			\Shipard\Core\Logging\ErrorLogger::resetForTesting();
+		}
+	}
 }

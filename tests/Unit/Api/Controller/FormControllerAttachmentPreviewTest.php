@@ -15,6 +15,7 @@ use Shipard\Core\Module\ModuleDefinition;
 use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModuleUiExtensions;
 use Shipard\Core\Utils\JsoncParser;
+use Shipard\Tests\Fixtures\Core\Viewer\ViewerTexts;
 use Shipard\Tests\Unit\Core\Module\UiExtensionFixtures;
 
 /**
@@ -73,6 +74,18 @@ final class FormControllerAttachmentPreviewTest extends TestCase
         ])]);
     }
 
+    /**
+     * Definice tabulky příloh — bez ní zdroj dat přílohy nemá (hosting)
+     * a vlastní přílohy záznamu se nenačítají.
+     *
+     * @param array<string, TableDefinition> $tables
+     * @return array<string, TableDefinition>
+     */
+    private static function withAttachments(array $tables): array
+    {
+        return ViewerTexts::tables(['core_attachments_files']) + $tables;
+    }
+
     private function admin(): AuthContext
     {
         return new AuthContext(true, 1, 'session', null, true);
@@ -91,7 +104,7 @@ final class FormControllerAttachmentPreviewTest extends TestCase
     public function testExistingRecordGetsProviderGroupsThenOwnAttachments(): void
     {
         $response = (new FormController())->attachmentPreview(
-            self::UI_TABLE, 7, $this->uiTables(), $this->db(files: [self::FILE, ['id' => 102] + self::FILE]),
+            self::UI_TABLE, 7, self::withAttachments($this->uiTables()), $this->db(files: [self::FILE, ['id' => 102] + self::FILE]),
             $this->registry($this->providers(['FixtureAttachmentGroups'])), null, 'cs', $this->admin(),
         );
 
@@ -109,7 +122,7 @@ final class FormControllerAttachmentPreviewTest extends TestCase
     public function testRecordWithoutAttachmentsGetsEmptyGroups(): void
     {
         $response = (new FormController())->attachmentPreview(
-            self::UI_TABLE, 7, $this->uiTables(), $this->db(), $this->registry(), null, 'en', $this->admin(),
+            self::UI_TABLE, 7, self::withAttachments($this->uiTables()), $this->db(), $this->registry(), null, 'en', $this->admin(),
         );
 
         $this->assertSame(200, self::httpStatusOf($response));
@@ -119,7 +132,7 @@ final class FormControllerAttachmentPreviewTest extends TestCase
     public function testFailingProviderDoesNotBreakThePreview(): void
     {
         $response = (new FormController())->attachmentPreview(
-            self::UI_TABLE, 7, $this->uiTables(), $this->db(files: [self::FILE]),
+            self::UI_TABLE, 7, self::withAttachments($this->uiTables()), $this->db(files: [self::FILE]),
             $this->registry($this->providers(['ThrowingAttachmentGroups'])), null, 'en', $this->admin(),
         );
 
@@ -127,10 +140,21 @@ final class FormControllerAttachmentPreviewTest extends TestCase
         $this->assertSame(['record'], array_column($response->getPayload()['data']['groups'], 'kind'));
     }
 
+    public function testDataSourceWithoutAttachmentsTableGetsOnlyProviderGroups(): void
+    {
+        $response = (new FormController())->attachmentPreview(
+            self::UI_TABLE, 7, $this->uiTables(), $this->db(files: [self::FILE]),
+            $this->registry($this->providers(['FixtureAttachmentGroups'])), null, 'cs', $this->admin(),
+        );
+
+        $this->assertSame(200, self::httpStatusOf($response));
+        $this->assertSame(['mail'], array_column($response->getPayload()['data']['groups'], 'kind'));
+    }
+
     public function testMissingRecordIs404(): void
     {
         $response = (new FormController())->attachmentPreview(
-            self::UI_TABLE, 7, $this->uiTables(), $this->db(record: null, files: [self::FILE]),
+            self::UI_TABLE, 7, self::withAttachments($this->uiTables()), $this->db(record: null, files: [self::FILE]),
             $this->registry($this->providers(['FixtureAttachmentGroups'])), null, 'en', $this->admin(),
         );
 
@@ -141,7 +165,7 @@ final class FormControllerAttachmentPreviewTest extends TestCase
     public function testUnknownTableIs404(): void
     {
         $response = (new FormController())->attachmentPreview(
-            'no_such_table', 7, $this->uiTables(), $this->db(), $this->registry(), null, 'en', $this->admin(),
+            'no_such_table', 7, self::withAttachments($this->uiTables()), $this->db(), $this->registry(), null, 'en', $this->admin(),
         );
 
         $this->assertSame(404, self::httpStatusOf($response));
@@ -191,7 +215,7 @@ final class FormControllerAttachmentPreviewTest extends TestCase
         });
 
         $response = (new FormController())->attachmentPreview(
-            'docs_core_heads', 7, $tables, $db, $this->registry($extensions), null, 'cs', $this->admin(),
+            'docs_core_heads', 7, self::withAttachments($tables), $db, $this->registry($extensions), null, 'cs', $this->admin(),
         );
 
         $this->assertSame(200, self::httpStatusOf($response));

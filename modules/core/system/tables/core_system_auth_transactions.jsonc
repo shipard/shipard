@@ -66,6 +66,31 @@
             "nullable": true
         },
         {
+            // Připojení účtu pozvánkou (#44 D9): id řádku
+            // `core_system_auth_tokens`, který callback spálí spolu se
+            // zápisem identity. NULL = běžné přihlášení. Plaintext tokenu
+            // se neukládá nikam.
+            "id": "link_token_id",
+            "name": "Invitation token",
+            "name:cs": "Token pozvánky",
+            "name:en": "Invitation token",
+            "type": "int",
+            "nullable": true
+        },
+        {
+            // Vazba připojení pozvánkou na prohlížeč (#44 D15): SHA-256 hex
+            // náhodné hodnoty cookie `shpd_oidc_link`, kterou nastavil
+            // `link-start`. Hodnota cookie se neukládá. NULL u běžného
+            // přihlášení; transakci připojení bez otisku callback odmítne.
+            "id": "browser_binding",
+            "name": "Browser binding",
+            "name:cs": "Vazba na prohlížeč",
+            "name:en": "Browser binding",
+            "type": "varchar",
+            "length": 64,
+            "nullable": true
+        },
+        {
             "id": "created",
             "name": "Created",
             "name:cs": "Vytvořeno",

@@ -75,11 +75,14 @@ class HelpCommand extends Command
         $output->writeln('  <info>ds-state</info>                Show or change the data source state (config/state.json): show | set <state> [--delete-after] | maintenance --on [--reason] | --off | cron --on | --off');
         $output->writeln('  <info>ds-class</info>                Show or change the data class (config/main.json dataClass free | realCopy): show | set free|realCopy [--purpose=<text>] — set free only in an interactive terminal');
         $output->writeln('  <info>ds-conversion</info>           Show or change the conversion mode (config/main.json conversion — the target of a data conversion: ds-upgrade creates no reference data, the data source can be reset also from the application): show | on [--yes] | off');
+        $output->writeln('  <info>ds-timezone</info>             Show or change the time zone (config/main.json timeZone — stored times are local times of this zone and are not converted on a change): show | set <IANA zone> [--yes]');
         $output->writeln('  <info>ds-module</info>               List modules of the data source and enable or disable add-ons (config/main.json modules, then ds-upgrade): list [--json] | enable <id> | disable <id> [--no-upgrade] [--force] | finish <id>');
         $output->writeln('');
         $output->writeln('<comment>Users:</comment>');
         $output->writeln('  <info>user-create</info>             Create a new user in the data source');
         $output->writeln('  <info>user-set-admin</info>          Grant or revoke administrator rights for a user');
+        $output->writeln('  <info>user-identity-list</info>      List provider accounts (identities) linked to users');
+        $output->writeln('  <info>user-identity-unlink</info>    Unlink a provider account from a user — by identity id, or by --issuer and --subject (signs the user out everywhere)');
         $output->writeln('  <info>auth-emergency-login</info>    Break-glass: create a session token for a user directly in the DB (bypasses auth policy)');
         $output->writeln('');
         $output->writeln('<comment>API keys:</comment>');
@@ -94,6 +97,7 @@ class HelpCommand extends Command
         $output->writeln('');
         $output->writeln('<comment>Hosting:</comment>');
         $output->writeln('  <info>hosting-stats</info>           Collect pending-work counts (alerts, mail) for the hosting stats push');
+        $output->writeln('  <info>hosting-identities</info>      Snapshot of hosting accounts linked to users (issuer, subject, role)');
         $output->writeln('');
         $output->writeln('<comment>Reports and prints:</comment>');
         $output->writeln('  <info>report-run</info>              Spustí report a vypíše ReportResult jako JSON na stdout; --param id=hodnota = parametr reportu; --format=xlsx|csv [--output=<soubor>] = export');
@@ -125,6 +129,7 @@ class HelpCommand extends Command
         $output->writeln('  shpd-ds ds-state cron --off');
         $output->writeln('  shpd-ds ds-class set free --purpose="Ruční zkoušení UI"');
         $output->writeln('  shpd-ds ds-conversion on');
+        $output->writeln('  shpd-ds ds-timezone set Europe/Prague');
         $output->writeln('  shpd-ds ds-module list');
         $output->writeln('  shpd-ds ds-module enable facility.core');
         $output->writeln('  shpd-ds user-create --login=admin --password=...');

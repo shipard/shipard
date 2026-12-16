@@ -65,8 +65,21 @@ final class AuthTokenService
      */
     public function validate(string $token, array $purposes): ?int
     {
+        return $this->find($token, $purposes)['userId'] ?? null;
+    }
+
+    /**
+     * Neburning kontrola jako {@see validate()}, vrací i id řádku tokenu.
+     * Kdo token spálí až později a jinde (připojení účtu pozvánkou — OIDC
+     * transakce, #44 D9), si pamatuje id, ne plaintext.
+     *
+     * @param string[] $purposes
+     * @return array{id: int, userId: int}|null
+     */
+    public function find(string $token, array $purposes): ?array
+    {
         $row = $this->db->fetchRow(
-            'SELECT user_id FROM core_system_auth_tokens
+            'SELECT id, user_id FROM core_system_auth_tokens
              WHERE token_hash = %s AND purpose IN %in
                AND used_at IS NULL AND expires > %dt',
             hash('sha256', $token),
@@ -74,7 +87,7 @@ final class AuthTokenService
             new \DateTimeImmutable(),
         );
 
-        return $row === null ? null : (int) $row['user_id'];
+        return $row === null ? null : ['id' => (int) $row['id'], 'userId' => (int) $row['user_id']];
     }
 
     /**
@@ -106,6 +119,39 @@ final class AuthTokenService
         $row = $this->db->fetchRow(
             'SELECT user_id FROM core_system_auth_tokens WHERE token_hash = %s',
             $tokenHash,
+        );
+
+        return $row === null ? null : (int) $row['user_id'];
+    }
+
+    /**
+     * Atomicky spálí token podle id řádku a vrátí user_id — stejné pravidlo
+     * jako {@see consume()} (rozhodují affected rows jediného UPDATE), jen
+     * bez plaintextu. Token mezitím použitý, prošlý nebo nahrazený novou
+     * pozvánkou (řádek smazán) = null. Neuklízí — volá se uvnitř transakce
+     * volajícího, která se smí vrátit.
+     *
+     * @param string[] $purposes
+     */
+    public function consumeById(int $tokenId, array $purposes): ?int
+    {
+        $this->db->execute(
+            'UPDATE core_system_auth_tokens SET used_at = %dt
+             WHERE id = %i AND purpose IN %in
+               AND used_at IS NULL AND expires > %dt',
+            new \DateTimeImmutable(),
+            $tokenId,
+            $purposes,
+            new \DateTimeImmutable(),
+        );
+
+        if ($this->db->getAffectedRows() !== 1) {
+            return null;
+        }
+
+        $row = $this->db->fetchRow(
+            'SELECT user_id FROM core_system_auth_tokens WHERE id = %i',
+            $tokenId,
         );
 
         return $row === null ? null : (int) $row['user_id'];

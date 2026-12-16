@@ -36,6 +36,13 @@ vynechává fakturaci, helpdesk a HW evidenci.
 > hosting-stats`, stats krok agenta řízený `stats_wanted` z reconcile,
 > tabulka ds_stats (snapshot upsert), badge „k řešení" na portálu
 > (task `hosting-06-stats`).
+> **Vazby portálu podle identit** (2026-12-14, #44 D12–D14): vazby
+> `hosting_core_ds_users` zrcadlí identity hostingu ve zdrojích dat —
+> `shpd-ds hosting-identities`, krok agenta řízený `users_wanted`
+> a značkou změny, `POST /_hosting/server/ds-users`, odpojení účtu
+> z portálu přes agenta; přepínač `hosting.dsUsers.mirror` (výchozí
+> vypnuto = jen plán). §5.2 krok 4, §6.3
+> (task `hosting-ds-users-mirror`).
 > **Portál v app shellu** (2026-08-13): revize D10 — jednotný AppShell pro
 > všechny přihlášené, portál = panel `hostingPortal` v hlavní navigaci,
 > ne-admin dostává serverem ořezanou navigaci (odvozené `adminOnly`),
@@ -51,6 +58,17 @@ vynechává fakturaci, helpdesk a HW evidenci.
 > install moduly, web_id validace + blocklist, portálové endpointy
 > create-meta/check-web-id/create-datasource, pending karty s pollingem
 > (task `hosting-08-self-service-ds`, sekce 6.1).
+> **Report mail-routeru** (2026-12-11): endpoint `/_hosting/mail/report`,
+> denní počty příjmu a odmítnutí, pět upozornění `hosting.core.router_*`,
+> taby Stav a Příjem v detailu routeru a Pošta v detailu DS
+> (task `hosting-mail-router-report`, §5.3a).
+> **Registr adresních klíčů a Staré zdroje dat** (2026-12-13, #191
+> D22–D31): tabulka `hosting_core_address_keys` + `AddressKeyRegistry`,
+> body rozšíření `hostingAddressKeyOwners` / `hostingMailLookupSources`,
+> `ds-upgrade` umí uvolnit unikátní index, doplněk `hosting.legacy`
+> (import, poštovní klíče, lookup s `target: legacy`), příkazy
+> `hosting-address-keys`, `hosting-legacy-import`,
+> `hosting-legacy-mail-keys` (task `hosting-legacy-data-sources`, §5.3c).
 
 ---
 
@@ -130,7 +148,7 @@ v cílovém DS.
                        │  OIDC OP   /_hosting/oidc/*  (D2)        │
                        │  Portál API /_hosting/portal/* (D10)     │
                        │  Server API /_hosting/server/* (D3, D7)  │
-                       │  Mail API  /_hosting/mail/lookup (D4)    │
+                       │  Mail API  /_hosting/mail/lookup|report  │
                        │  AI gateway /_hosting/ai-gw/v1/messages  │
                        └───▲──────────▲──────────▲────────────────┘
                            │          │          │
@@ -161,9 +179,9 @@ funkční jen když je na DS aktivní `hosting.core`. Auth režimy:
 | Prefix | Auth |
 |---|---|
 | `/_hosting/oidc/*` (discovery, jwks, authorize, token) | exempt v `AuthMiddleware` (vzor `/_auth/oidc/*`); authorize vyžaduje session uživatele na hostingu (redirect na login portálu) |
-| `/_hosting/portal/*` (my-datasources, my-summary) | session uživatele hostingu; server vrací **jen řádky daného uživatele** (D10) |
+| `/_hosting/portal/*` (my-datasources, create-meta, check-web-id, create-datasource, leave-datasource) | session uživatele hostingu; server vrací a mění **jen řádky daného uživatele** (D10) |
 | `/_hosting/server/*` | `shpd_hk_` klíč serveru (vlastní prefix; prefix + SHA-256 hash na `hosting_core_servers`, validuje `HostingServerController` sám — `core_system_api_keys` jsou vázané na uživatele a `AuthContext` identitu klíče nenese) |
-| `/_hosting/mail/lookup` | `shpd_hk_` klíč routeru (stejné schéma jako klíče serverů; prefix + SHA-256 hash na `hosting_core_mail_routers`, sdílená validace `HostingApiKeyAuthenticator`) |
+| `/_hosting/mail/lookup`, `/_hosting/mail/report` | `shpd_hk_` klíč routeru (stejné schéma jako klíče serverů; prefix + SHA-256 hash na `hosting_core_mail_routers`, sdílená validace `HostingApiKeyAuthenticator`) |
 | `/_hosting/ai-gw/*` | gateway token (vlastní tabulka, ne `core_system_api_keys` — jiná audience) |
 
 ## 4. Datový model (náčrt — tableId přidělí `next-table-id` v PRD)
@@ -177,9 +195,12 @@ výhradně přes `/_hosting/portal/*`.
 | Tabulka | Obsah |
 |---|---|
 | `hosting_core_servers` | DS servery: název, FQDN, stav, příznaky „smí zakládat DS", hash API klíče serveru, last_seen, verze (shpd, OS) z rekonciliace |
-| `hosting_core_data_sources` | Evidence DS: ds_id (`xxxx-xxxx-…`), název, web-id slug, server (FK), doména/URL aplikace, install modul, lifecycle stav (požadavek → zakládá se → aktivní → …), mail token (`encrypted_text`, D4), časy |
-| `hosting_core_ds_users` | Vazba uživatel (FK `core_system_users` hostingu) ↔ DS + role (admin/člen). Zdroj pro portálový seznam „moje DS" |
-| `hosting_core_mail_routers` | Mail-routery: název, obsluhované domény, hash API klíče, last_seen |
+| `hosting_core_data_sources` | Evidence DS: ds_id (`xxxx-xxxx-…`), název, web-id slug, server (FK), doména/URL aplikace, install modul, lifecycle stav (požadavek → zakládá se → aktivní → …), mail token (`encrypted_text`, D4), časy; `users_synced_at` = poslední přijatý snímek identit (§5.2 krok 4). Adresní klíče `ds_id` a `web_id` drží registr (§5.3c, #191 D29) |
+| `hosting_core_address_keys` | Registr adresních klíčů — každý obsazený klíč (`ds_id`, `web_id`, rezervovaná jména, klíče starých zdrojů dat) s druhem a vlastníkem, unikátní index; jediný zápis služba registru (§5.3c, #191 D29) |
+| `hosting_core_ds_users` | Vazba uživatel (FK `core_system_users` hostingu) ↔ DS + role (admin/člen). Zdroj pro portálový seznam „moje DS". **Zrcadlo identit hostingu ve zdroji dat** (#44 D12): `systemManaged`, jediný zápis služba `DsUserMirror`, ruční úprava není (§6.3). `leave_requested_at` + `leave_error` = požadavek na odpojení z portálu a jeho odmítnutí (D14) |
+| `hosting_core_mail_routers` | Mail-routery: název, obsluhované domény, hash API klíče, last_seen; snímek posledního reportu `last_report` + `last_report_at` (§5.3a) |
+| `hosting_core_mail_router_days` | Denní počty příjmu router × DS × den (UTC): přijato, doručeno, dead letter. Bez docStates, 90 dní, bez osobních údajů (§5.3a) |
+| `hosting_core_mail_router_refusals` | Denní počty odmítnutí router × den × verdikt × důvod, bez DS (§5.3a, #208 D11) |
 | `hosting_core_ds_stats` | Push agregáty per DS (D7): `alerts_count` + `mail_count` (NULL = modul na DS neaktivní), `collected_at`. Snapshot — jeden řádek per DS (unique `data_source`, upsert, bez historie). Malé, bez osobních dat |
 | `hosting_core_ai_tokens` | Gateway tokeny: DS (FK), hash tokenu, aktivní, expirace |
 | `hosting_core_ai_usage` | Metering: DS, model, input/output tokeny, timestamp, (rezerva: cache-read tokeny). Schéma připravené na limity v2 |
@@ -216,7 +237,8 @@ postup připojení serveru: `docs/cli.md` → Workflow scénář 8.
 ### 5.2 `shpd-server hosting-sync` (D3)
 
 Jeden běh (cron slot `two-minutes`; `--dry-run` = náhled fronty přes
-`queue?peek=1` — nepřeklápí stavy a neposílá client_secret):
+`queue?peek=1` — nepřeklápí stavy a neposílá client_secret — a plán
+vazeb z kroku 4, nic se nezapíše):
 
 1. **Rekonciliace** — `POST /_hosting/server/reconcile`, body
    `{version, dataSources: [{ds_id, name, modules}]}`. Hosting
@@ -247,7 +269,9 @@ Jeden běh (cron slot `two-minutes`; `--dry-run` = náhled fronty přes
    --identity-provider shipard-id --identity-issuer … --identity-subject
    {sub}` → `POST /_hosting/server/confirm` `{request_id, ds_id,
    status: "ok"|"failed", error?}`. Confirm `ok` → `lifecycle = active`
-   + vazba vlastníka v `hosting_core_ds_users` (role `admin`, U1);
+   + vazba vlastníka v `hosting_core_ds_users` (role `admin`, U1 —
+   `DsUserMirror::ensureOwnerLink()`; identitu vlastníka agent právě
+   předpropojil, takže vazba odpovídá i prvnímu snímku);
    `failed` → `lifecycle = failed` + `provision_error`, retry = admin
    přepne zpět na `request`. Za user-create následují: krok f.
    `mail-router-setup --json` (D4, jen s aktivním `core.mail`; token →
@@ -267,6 +291,59 @@ Jeden běh (cron slot `two-minutes`; `--dry-run` = náhled fronty přes
    `hosting_core_ds_stats` (`collected_at = now`; cizí/neznámé ds_id
    skip + warning), response `{ok, accepted}`. Prázdný sběr se
    neposílá. Bez osobních dat — jen čísla.
+4. **Snímky identit a odpojení** (#44 D12–D14) — vazby portálu jsou
+   zrcadlo identit hostingu ve zdrojích dat. Krok běží jen proti
+   hostingu, jehož reconcile response nese klíč `users_wanted` (starší
+   hosting a hosting před `ds-upgrade` ho neposílá — krok se vynechá).
+   - **Odpojení z portálu** (D14): reconcile response nese
+     `leave: [{ds_id, issuer, sub}]` — požadavky uživatelů portálu na
+     zdroje dat tohoto serveru. Agent pro každý lokální zdroj dat pustí
+     `shpd-ds user-identity-unlink --issuer=… --subject=… --via=portal
+     --yes --json` a čte výsledek `{status: "ok"|"notLinked"|"refused",
+     reason?}`. Požadavek s neplatným tvarem a zdroj dat, který na
+     serveru není, přeskočí (log); příkaz bez čitelného výsledku se
+     nehlásí a zkusí se v dalším běhu. **Cestou `portal` zdroj dat
+     odpojí jen účet hostingu** (D16): issuer z požadavku musí být
+     přesně issuer provideru `shipard-id`
+     (`AuthPolicy::HOSTING_PROVIDER_ID`) z jeho politiky `auth`. Jiný
+     issuer i zdroj dat bez tohoto provideru = `refused` s důvodem
+     `notHostingAccount`, nic se neodpojí — hosting tak ve zdroji dat
+     nedosáhne na účet jiného poskytovatele (Entra, GitHub). Kontrola
+     běží ve zdroji dat před hledáním identity; agent dál hlídá jen
+     tvar hodnot.
+   - **Snímek**: `shpd-ds hosting-identities --json` →
+     `{"issuer": <issuer provideru zdroje dat>|null, "users": [{"sub",
+     "role": "admin"|"member"}]}` — aktivní ne-systémoví uživatelé
+     s identitou tohoto issueru, nic dalšího (žádné jméno ani e-mail).
+     Sbírá se ze zdrojů dat se **značkou změny**
+     (`tmp/hosting-identities.changed`, zakládá `UserIdentities` při
+     připojení a odpojení účtu — `HostingIdentitiesMarker`) a ze všech,
+     když reconcile vrátí `users_wanted: true` (některý aktivní zdroj dat
+     serveru nemá snímek mladší ~10 min — tak se propíše i změna role)
+     nebo běh dostal `--users`. Selhaný sběr = zdroj dat se neposílá
+     (prázdný snímek by vazby smazal).
+   - **Odeslání**: `POST /_hosting/server/ds-users` po dávkách 50
+     `{dataSources: [{ds_id, issuer, users}], leaveResults?: [{ds_id,
+     sub, status, reason?}], dryRun?}`; výsledky odpojení jdou s první
+     dávkou, i když není co zrcadlit. Response `{ok, mirror, dryRun,
+     accepted, added, updated, removed, left, refused, plan?}`. Značka
+     se maže až po úspěšném odeslání a jen když se mezitím nezměnila.
+   - **Hosting** (`DsUserMirror::apply()`): vazby zdroje dat **nahradí**
+     snímkem — přidá, změní roli, smaže; požadavek na odpojení
+     a odmítnutí na vazbě nechává. Snímek s jiným issuerem, než je
+     `hosting.oidc.issuer`, vazby nemění (zdroj dat se přihlašuje jinde),
+     `issuer: null` smaže všechny; `sub` musí být id existujícího
+     ne-systémového uživatele hostingu; cizí a neznámé `ds_id`
+     a neaktivní zdroj dat = skip + warning. `leaveResults` platí jen
+     pro vazbu s čekajícím požadavkem: `ok` a `notLinked` ji smažou,
+     `refused` požadavek vynuluje a zapíše `leave_error` (`lastAdmin`,
+     jinak `refused` — i pro `notHostingAccount`, karta ukáže obecnou
+     větu).
+   - **Přepínač** `hosting.dsUsers.mirror` (Nastavení → Hosting,
+     výchozí vypnuto): bez něj hosting každý snímek zpracuje jako
+     `dryRun` — vrátí `mirror: false` a `plan: [{ds_id, user, change:
+     "add"|"role"|"remove"}]`, nic nezapíše a `users_wanted` je vždy
+     `false`. Výsledky odpojení se zpracují i při vypnutém přepínači.
 
 ### 5.3 Mail lookup (D4) — hotovo (Fáze 3)
 
@@ -276,6 +353,17 @@ envelope): `hosts` = domény z řádku routeru, `data_sources` = aktivní DS
 (`lifecycle = active`, živý docState) s vyplněným `mail_token`
 (dešifrovaný do `api_token`; ds_id i web-id slug → `api_url` z `url_app`).
 ETag = sha256 kanonizovaného obsahu, `If-None-Match` shoda → 304 bez body.
+
+**Druh cíle doručení (#208 D26).** Záznam v `data_sources` smí nést
+`target`: `"shpd"` (Nový Shipard, `POST <api_url>/api/v1/_mail/incoming`,
+`docs/mail/api-contract.md`) nebo `"legacy"` (starý Shipard, surové `.eml`
+na `POST <api_url>/papi/mailRouter`, kontrakt v repu `shipard-old`
+`modules/wkf/core/docs/mail-router.md`). Chybějící pole = `"shpd"`, takže
+dosavadní lookupy platí beze změny. `api_url` je u `legacy` adresa zdroje
+dat starého systému a `api_token` jeho poštovní klíč. Jiná hodnota `target`
+je chyba celého lookupu (router ho nenačte a jede na posledním platném).
+Záznamy `legacy` dodává doplněk `hosting.legacy` jako zdroj záznamů
+lookupu (§5.3c, #191 D28, D30) a posílají se všem routerům (#191 D24).
 
 Token mintuje agent v kroku f. provisioningu (`mail-router-setup --json`,
 jen s aktivním `core.mail`; retry po pádu rotuje s `--force`) a hlásí ho
@@ -289,6 +377,147 @@ systemd timer à 2 min): validace před zápisem → atomický zápis (temp +
 rename) → existující mtime-watch reload. Hosting down ⇒ jede se na stale
 lookup, pošta se neztrácí.
 
+### 5.3a Report mail-routeru (#208 D9–D14) — hotovo
+
+Router hostingu hlásí svůj stav a denní počty příjmu. Hosting z nich
+hlídá provoz upozorněními a ukazuje je adminovi. Směr zůstává **push od
+klienta**, hosting router nikdy nevolá. Tasky:
+`tasks/hosting-mail-router-report.md` (hosting, hotovo 2026-12-11) a v repu
+`mail-router` `tasks/hosting-report.md` (klient, hotovo 2026-12-11, verze
+routeru 0.3.0).
+
+Kód hostingu: `modules/hosting/core/src/MailRouter/` — `RouterReport`
+(validace a normalizace payloadu, nálezy s cestou), `RouterReportStore`
+(jediný zápis), `RouterSnapshot` (jediné čtení `last_report`),
+`RouterIntakeReader` (počty pro viewery); endpoint
+`HostingMailController::report()`, upozornění `src/Alerts/Router*Check`.
+
+**Kdo a kdy.** Oneshot `shipard-mail-router-report` s timerem à 5 min
+posílá report klíčem routeru `shpd_hk_`. Je to tentýž klíč jako pro
+lookup a ověřuje ho `HostingApiKeyAuthenticator` nad
+`hosting_core_mail_routers`.
+
+```
+POST /_hosting/mail/report
+Authorization: Bearer shpd_hk_…
+Content-Type: application/json
+```
+
+```jsonc
+{
+    "format": "shpd.mailRouter.report.v1",
+    "generatedAt": "2026-12-11T12:00:03Z",      // čas routeru, jen informativně
+    "router": {
+        "version": "0.3.0",                       // mail_router.__version__
+        "revision": "5efde15",                    // commit instalace, null = neznámý
+        "schemaVersion": 3                         // user_version databází routeru
+    },
+    // stav jednotek podle `systemctl is-active`; seznam je otevřený — hosting
+    // hlídá každé jméno, nové služby přidává router bez změny hostingu (#208 D20)
+    "services": {
+        "policy": "active", "receiver": "active", "worker": "active",
+        "lookup-sync.timer": "active", "prune.timer": "active"
+    },
+    "queue": {
+        "pending": 0, "inFlight": 0, "inFlightStale": 0, "deadLetter": 0,
+        "oldestPendingAge": null                   // sekundy, null = nic nečeká
+    },
+    "lookup": {
+        "valid": true, "hosts": 1, "dataSources": 4,
+        "syncConfigured": true,
+        "lastSyncOkAt": "2026-12-11T11:58:40Z",   // poslední 200 nebo 304, null = nikdy
+        "changedAt": "2026-12-10T08:12:00Z"       // mtime lookup.json
+    },
+    // dny UTC včetně dneška; hosting v tomto okně řádky routeru nahrazuje celé
+    "window": { "from": "2026-12-05", "to": "2026-12-11" },
+    "dataSources": [
+        { "day": "2026-12-11", "key": "abcd-efgh-ijkl-mnop",
+          "accepted": 12, "delivered": 12, "deadLetter": 0 }
+    ],
+    "refusals": [
+        { "day": "2026-12-11", "verdict": "reject", "reason": "unknown_domain", "count": 31 }
+    ]
+}
+```
+
+Význam a pravidla:
+
+- **Klíč DS** (`key`) je klíč z `lookup.json`, tedy `ds_id` nebo web-id
+  (lookup nese oba). Hosting ho překládá na řádek
+  `hosting_core_data_sources` přes **registr adresních klíčů** (§5.3c,
+  #191 D29): klíč vlastníka `dataSources` → řádek DS; řádek v koši klíče
+  nedrží, takže jeho klíč je pro report neznámý (do 2026-12-13 se
+  překládal bez ohledu na stav). Klíč jiného vlastníka (starý zdroj dat)
+  je známý, ale do denních počtů DS nejde. Dva klíče téhož DS v jednom
+  dni se sečtou. Neznámý klíč hosting přeskočí a vrátí jejich počet.
+- **Počty po DS**: `accepted` = příjemci, které policy přijala (verdikt
+  `ok`, podle času verdiktu). `delivered` a `deadLetter` = zprávy přijaté
+  ten den podle jejich **současného** stavu. Dead letter, který se později
+  doručí, se proto přesune do `delivered`. Řádek s nulami se nemusí
+  posílat.
+- **Odmítnutí** (D11) jsou jen počty po dnech, verdiktu (`reject`,
+  `defer`) a důvodu (`unknown_domain`, `malformed`, `unknown_data_source`,
+  `empty_recipient`, `error`). Jdou mimo DS, protože u
+  `unknown_data_source` je klíč cizí řetězec z adresy. Neznámý důvod
+  hosting uloží, jak přišel (nejvýš 40 znaků).
+- **Žádné osobní údaje**: report nenese adresy, Message-ID, předměty ani
+  klíč cizího DS.
+- **Okno** má nejvýš 14 dní, `from` ≤ `to` a všechny dny v řádcích leží
+  v něm. Router posílá 7 dní.
+
+**Co hosting udělá** (jedna transakce):
+
+1. Ověří klíč (401) a payload. Neznámý `format` → 422
+   `REPORT_FORMAT_UNSUPPORTED`. Neplatný payload → 422 `VALIDATION_ERROR`
+   s cestami nálezů v `details`. Tělo nad 256 KB → 413
+   `PAYLOAD_TOO_LARGE` (rozhoduje větší z `Content-Length` a skutečné
+   délky těla). Při chybě se z reportu nezapíše nic, ani
+   `last_report_at`. `last_seen` routeru zapíše už ověření klíče (sdílený
+   `HostingApiKeyAuthenticator`), takže říká „router se ozval“, ne „report
+   prošel“.
+2. Na řádek routeru zapíše `last_report_at` = **čas hostingu** (ne
+   `generatedAt`, kvůli rozjetým hodinám) a `last_report` = `generatedAt`,
+   `router`, `services`, `queue` a `lookup` z reportu.
+3. Smaže řádky routeru v `hosting_core_mail_router_days`
+   a `hosting_core_mail_router_refusals` pro dny okna a vloží nové.
+   Opakovaný report je tak idempotentní a den, který z reportu zmizel, má
+   nuly.
+4. Smaže řádky routeru starší než 90 dní (D10).
+
+Odpověď je v běžné obálce API (`Response::success`, na rozdíl od lookupu):
+`{"success": true, "data": {"ok": true, "accepted": {"dataSources": N,
+"refusals": N}, "unknownKeys": N}}`. Klient čte `data`.
+
+**Upozornění hostingu** (D12, `alertChecks` modulu `hosting.core`,
+interval 5 min, jen živé routery; bez `navSection` — viewer routerů je
+v Nastavení, ne v hlavní navigaci, nálezy jsou na dashboardu v sekci
+upozornění; akce nálezu otevře detail routeru na tabu Stav):
+
+| Id | Nález | Závažnost |
+|---|---|---|
+| `hosting.core.router_silent` | `last_report_at` je starší než 15 min. Bez reportu se počítá od založení řádku. | error |
+| `hosting.core.router_dead_letter` | `queue.deadLetter` > 0 | error |
+| `hosting.core.router_queue_stuck` | `queue.oldestPendingAge` > 30 min | warning |
+| `hosting.core.router_service_down` | služba ze `services` není `active` (nález na službu) | error |
+| `hosting.core.router_lookup_stale` | `lookup.syncConfigured` a `lookup.lastSyncOkAt` je starší než 1 h nebo chybí | warning |
+
+Poslední čtyři hodnotí snímek z posledního reportu. To, že je snímek
+starý, hlásí `router_silent`. Snímek čte jen jedna třída (hodnotový
+objekt nad `last_report`), nikdy přímo pole JSON.
+
+Systém upozornění zná závažnosti `info`, `warning` a `error`; „danger“
+z původního návrhu je `error`.
+
+**Kde je to vidět** (D13, jen admin hostingu): řádek routeru nese štítek
+stáří reportu (zelený do 15 min, jinak oranžový), detail routeru má taby
+**Stav** (stav z posledního reportu: report, router, fronta, lookup,
+služby) a **Příjem** (příjem za 7 dní po DS a odmítnutí) a detail DS tab
+**Pošta** (počty za 7 dní ze všech routerů). Vlastník DS na portálu zatím
+nevidí nic. Dny jsou dny UTC.
+
+**Záloha** (D14): e-mailová upozornění routeru zůstávají. Platí pro
+případ, kdy nejde report nebo hosting.
+
 ### 5.3b AI analyzer lookup — zrušeno (#85 D22)
 
 Endpoint `GET /_hosting/ai-analyzer/lookup`, CLI `hosting-analyzer-key`,
@@ -299,6 +528,282 @@ volání modelu AI gateway (§5.5). Osiřelá tabulka a sloupec v databázích
 hostingů zůstávají, `ds-upgrade` je nemaže — servisní výmaz je položka
 roadmapy M5. Potvrzení provisioningu od staršího agenta s polem
 `analyzer_token` hosting přijme a pole ignoruje.
+
+### 5.3c Staré zdroje dat a registr adresních klíčů (#191 D22–D31) — hotovo (2026-12-13)
+
+Hosting eviduje i zdroje dat, které běží ve starém systému (dnes starý
+Shipard), aby jejich poštu mohl doručovat mail-router (§5.3,
+`target: "legacy"`). Evidence je **samostatný doplněk `hosting.legacy`**
+(D28): vlastní tabulka, vlastní dokument, vlastní příkazy. Jádro hostingu
+o ní neví. Tabulka DS, OIDC, provisioning, rekonciliace, statistiky, AI
+a portál se jí nedotýkají. Doplněk se zapíná jen na hostingovém zdroji dat
+(`shpd-ds ds-module enable hosting.legacy`) a po dokončení převodů se
+vypne. Jádro dodává dvě obecná místa: **registr adresních klíčů** (D29)
+a **zdroje záznamů lookupu** (D30). Task:
+`tasks/hosting-legacy-data-sources.md` (hotovo 2026-12-13; odchylky od
+návrhu na konci kapitoly). Druhá strana v repu `shipard-old`
+(`modules/wkf/core/tasks/02-mail-router-key-hashes.md`) zatím není —
+hashe se na servery starého Shipardu zapisují ručně a potvrzení se skládá
+ručně podle formátu níže. Kód: `modules/hosting/core/src/AddressKeys/`,
+`modules/hosting/core/src/MailRouter/MailLookupSource(s).php`,
+`modules/hosting/legacy/` (`README.md` tam je mapa tříd).
+
+#### Registr adresních klíčů (D29, `hosting.core`)
+
+Tabulka `hosting_core_address_keys` drží každý obsazený adresní klíč:
+řetězec, podle kterého se hledá zdroj dat v adrese pošty a v subdoméně.
+
+- `key` — normalizovaný klíč (malá písmena, `[a-z0-9-]`, nejvýš 60
+  znaků), **unikátní index**, porovnání binární (`ascii_bin`).
+- `kind` — `dsId`, `webId`, `sourceId`, `alias`, `reserved`.
+- `owner` — id vlastníka z registru vlastníků (níže), `owner_id` — id
+  řádku vlastníka (u `reserved` 0).
+- `created`.
+
+**Jediný zápis** je služba registru (`claim` / `release` / `replace`
+klíčů jednoho řádku vlastníka). Volá ji dokument vlastníka v transakci
+uložení. Validace dokumentu ohlásí obsazený klíč hezkou chybou na poli
+(`DUPLICATE`), unikátní index je poslední autorita. Kontrolu volného
+klíče (formulář, portálové `check-web-id`, import) a generátor `ds_id`
+dělá jen registr.
+
+- **Uvolnění:** přesun řádku vlastníka do koše klíče uvolní. Obnova
+  z koše je znovu získává; obsazený klíč = obnova skončí chybou, žádný
+  tichý úspěch. Archiv klíče drží.
+- **Tabulka DS** registruje `ds_id` a `web_id` (vlastník `dataSources`).
+  Unikátnost `web_id` drží registr: index `unq_web_id` v tabulce DS
+  přestane být unikátní, jinak by koš klíč neuvolnil. `unq_ds_id`
+  zůstává.
+- **Rezervovaná jména** jsou řádky registru s `kind = reserved`
+  (vlastník `reserved`): dnešní `RESERVED_WEB_IDS` a navíc `hq` a `old`
+  (#191 D9, D14). Zakládá je provisioner modulu, doplněk smí přidat svá.
+- **Pravidla tvaru** zůstávají v kódu u registru: formát `web_id`
+  (`WEB_ID_PATTERN`), `web_id` nesmí být jen z číslic, předpony `new-`
+  a `old-` jsou rezervované. Platí jen pro nový klíč nebo při změně.
+  Historické hodnoty projdou jako dnes.
+- **Vlastníci** se deklarují polem `hostingAddressKeyOwners` v
+  `module.jsonc` (`{id, class}` → cfgItem
+  `hosting.core.addressKeyOwners`, `docs/modules.md` kap. 5). Třída
+  vlastníka (`AddressKeyOwner`) vrací klíče, které mají být obsazené
+  (pro kontrolu a obnovu). `hosting.core` registruje `dataSources`
+  a `reserved`, doplněk `legacyDataSources`. Pravidla deklarací hlídá
+  `AddressKeyOwnerRules` nad stromem modulů.
+- **Kontrola:** registr je odvozený z tabulek vlastníků, proto
+  `shpd-ds hosting-address-keys check [--json]` (exit 1 při rozdílu)
+  a `rebuild [--dry-run]` (doplní chybějící, smaže osiřelé; kolize
+  dvou vlastníků jen vypíše a nic nezapíše).
+- Hostnames v doméně (budoucí nástroje DNS) jsou možný další druh, teď
+  ne.
+
+#### Zdroje záznamů lookupu (D30, `hosting.core`)
+
+`lookup()` skládá záznamy vlastních DS jako dnes (beze změny, ETag
+dnešních lookupů se nemění) a přidá záznamy zdrojů z pole
+`hostingMailLookupSources` v `module.jsonc` (`{id, class}` → cfgItem
+`hosting.core.mailLookupSources`, registr `MailLookupSources::fromConfig()`).
+Zdroj (`MailLookupSource::entries(DataSourceConnection, DsSecretCipher,
+?ConfigRuntime)`) vrací mapu klíč → záznam (`api_url`, `api_token`,
+`target`); konfiguraci dostává kvůli vlastním číselníkům. Pravidla:
+
+- Kolize s klíčem vlastního DS nebo jiného zdroje by znamenala rozbitý
+  registr: záznam zdroje se vynechá, zaloguje a vlastní DS mají přednost.
+- **Výjimka zdroje = chyba celého lookupu** (503). Router jede dál na
+  posledním platném lookupu. Lookup bez záznamů zdroje by router vzal
+  vážně a poštu jeho zdrojů dat odmítl jako neznámou.
+- Report routeru (§5.3a) překládá klíče přes registr. Klíč vlastníka
+  `dataSources` → řádek denních počtů jako dnes. Klíč jiného vlastníka se
+  nepočítá jako neznámý (`unknownKeys`) a zatím se nikam nezapisuje.
+  Počty po starých zdrojích dat jsou věc doplňku a přijdou později.
+
+#### Doplněk `hosting.legacy` (D28, D22, D23, D25, D27, D31)
+
+Tabulka `hosting_legacy_data_sources`, stavy `core.system.docStatesArchive`.
+**Živý je jen stav V pořádku.** Koncept je výsledek importu, který se
+teprve čistí; není v lookupu a jde upravit i smazat.
+
+- `system` — klíč cfgItem doplňku `hosting.legacy.systems`. Položka
+  nese `name` a `mail` (`legacy`, nebo chybí = systém bez pošty). Klíče
+  jsou totožné s id konektorů převodníku (#191 D16).
+
+  ```jsonc
+  "oldShipard": {"name": "Old Shipard", "name:cs": "Starý Shipard", "mail": "legacy"}
+  ```
+
+- `source_id` — ID zdroje dat ve starém systému, `[A-Za-z0-9-]{1,40}`
+  (tvar ID v kódu zdroje převodu, `docs/raw-layer.md` kap. 2). Unikátní
+  dvojice (`system`, `source_id`). U starého Shipardu `gid`.
+- `name`, `url_app` (`https://…`), `web_id` (nepovinné, pravidla
+  registru), `aliases` (další klíče, oddělené čárkou; u starého
+  Shipardu `dsId2` a údaje, které nesplní pravidla `web_id`).
+- `source_server` — jméno zdrojového serveru, jak ho zná ssh config
+  Nového Shipardu (`remote` přenosu `sshGateway`). Jen evidence,
+  párování z něj sestaví až #191 D8.
+- `admin_email`, `admin_name` — technický správce ve starém systému.
+  V betě jen evidence (D31).
+- `mail_token` (`encrypted_text`) a `mail_key_deployed_at` — poštovní
+  klíč a čas potvrzení, že starý systém zná hash aktuálního klíče.
+  Nový klíč čas vynuluje.
+
+**Adresní klíče řádku** (vlastník `legacyDataSources`): `source_id`
+(`sourceId`), `web_id` (`webId`), aliasy (`alias`), všechny malými
+písmeny. Registr je drží od uložení řádku (i v Konceptu, aby import
+odhalil kolize hned), koš je uvolní.
+
+Vazba na nový zdroj dat přijde s #191 D8. Portál, karta starého zdroje
+dat a akce Pozvat správce v betě nejsou (D31).
+
+#### Import (D22)
+
+`shpd-ds hosting-legacy-import <soubor> [--dry-run] [--json]`.
+
+```jsonc
+{
+    "format": "shpd.hosting.dataSourcesImport.v1",
+    "system": "oldShipard",                  // klíč hosting.legacy.systems
+    "exportedAt": "2026-12-12T20:00:00Z",
+    "dataSources": [
+        {
+            "sourceId": "12345678901234",
+            "name": "Example s.r.o.",
+            "webId": "example",               // nepovinné, null = bez web id
+            "aliases": ["example-old"],       // nepovinné
+            "url": "https://example.shipard.app",
+            "server": "srv3",                 // nepovinné → source_server
+            "admin": {"email": "admin@example.com", "name": "Jana Example"}  // nepovinné
+        }
+    ]
+}
+```
+
+- Celý soubor se ověří dřív, než se cokoli zapíše. Jakákoli chyba (tvar,
+  neznámý systém, duplicitní `sourceId`, kolize klíčů v souboru nebo
+  s registrem, neplatná adresa nebo e-mail) = nic se nezapíše a výpis
+  nese cestu (`dataSources.12.url`). Zápis v jedné transakci.
+- `webId`, který nesplní pravidla `web_id`, se uloží mezi aliasy
+  a výpis to ohlásí varováním. Aliasy se normalizují na malá písmena
+  a odstraní se duplicity.
+- Páruje se podle (`system`, `sourceId`). Nový řádek vznikne v Konceptu.
+  Existující se aktualizuje (název, adresa, server, `web_id`, aliasy,
+  správce) a stav si nechá. Řádek v koši se přeskočí a vypíše.
+- Řádky systému, které v souboru nejsou, se jen vypíší.
+- Soubor nenese tajemství. Nese jména a e-maily správců, proto patří jen
+  do hostingu, který smí reálná data (ne do zdroje dat `free`).
+
+#### Poštovní klíče (D23, D25)
+
+`shpd-ds hosting-legacy-mail-keys <akce>`, jen pro systémy s `mail`:
+
+- `generate [--system=<id>]` — řádkům ve stavu V pořádku bez klíče vyrobí
+  klíč `shpd_mr_` + 64 hex znaků (`random_bytes(32)`) a uloží ho šifrovaně
+  do `mail_token`. Klíč nikam nevypisuje.
+- `export --output=<soubor> [--all]` — soubor hashů klíčů, které ještě
+  nejsou nasazené (s `--all` všech). Jeden soubor pro všechny servery
+  starého systému. Práva `0600`.
+- `confirm <potvrzení>…` — nahraje potvrzení ze serverů a nastaví
+  `mail_key_deployed_at` řádkům, u kterých hash sedí s aktuálním klíčem.
+  Nesouhlasný hash nebo neznámé `sourceId` vypíše.
+- `status [--json]` — počty po stavech a seznam řádků, jejichž poštu by
+  router po přidání domény odmítl: Koncept, bez klíče, klíč nenasazený
+  (D25). Exit 1, když takový řádek existuje.
+
+Hash: `sha256:` + hex SHA-256 celého klíče (shodně se starým Shipardem,
+`config/mailRouter.json`).
+
+```jsonc
+// hosting → servery starého systému
+{
+    "format": "shpd.hosting.mailKeyHashes.v1",
+    "system": "oldShipard",
+    "createdAt": "2026-12-12T20:00:00Z",
+    "keys": [{"sourceId": "12345678901234", "keyHash": "sha256:<hex>"}]
+}
+
+// server starého systému → hosting
+{
+    "format": "shpd.hosting.mailKeyReceipt.v1",
+    "system": "oldShipard",
+    "server": "srv3",
+    "createdAt": "2026-12-12T20:10:00Z",
+    "deployed": [{"sourceId": "12345678901234", "keyHash": "sha256:<hex>", "result": "written"}],  // written | unchanged
+    "notHere": 158                           // položky, jejichž zdroj dat na serveru není
+}
+```
+
+#### Lookup (D24, D30)
+
+Doplněk je zdroj záznamů lookupu `legacyDataSources`. Řádek systému
+s `mail: legacy` do lookupu jde, když je ve stavu V pořádku a má
+nasazený klíč. Každý jeho adresní klíč dostane záznam
+`{api_url: url_app, api_token: <klíč>, target: "legacy"}`. Lookup se
+posílá všem routerům (router je jeden a `target` umí). Nedešifrovatelný
+klíč jednoho řádku = řádek se vynechá a zaloguje, ne výjimka zdroje.
+
+#### Odchylky od návrhu (implementace 2026-12-13)
+
+- **Report routeru** (§5.3a): klíče DS v koši jsou nově **neznámé** —
+  registr je uvolní. Do té doby `resolveKeys()` hledal v tabulce DS bez
+  ohledu na stav.
+- **Portálové `check-web-id`**: důvod `reserved` dává i registr (jméno
+  rezervované doplňkem), `taken` každá jiná kolize; tvar dál bez databáze
+  (`AddressKeyShape::checkWebId()`). Nápověda formuláře říká i „ani být
+  jen z číslic“.
+- **Přechody stavů přes dokument**: `hosting_core_data_sources`
+  i `hosting_legacy_data_sources` mají `stateTransitionsRunDocumentHooks:
+  true` — koš a obnova z koše jdou přes `validate()` + `afterPersist()`,
+  jinak by registr přechod neviděl. `HostingDataSourceDocument::beforeSave()`
+  proto volá `trackStateChange()`.
+- **`unq_web_id`** uvolňuje `ds-upgrade` obecnou operací `relax_index`
+  (definice `index`, v databázi unikátní index téhož jména →
+  `ALTER TABLE … DROP INDEX, ADD INDEX`; `docs/table-definitions.md` §7,
+  §10). Opačný směr `ds-upgrade` nedělá.
+- **Zdroj lookupu dostává `ConfigRuntime`** (třetí parametr `entries()`)
+  — doplněk čte cfgItem `hosting.legacy.systems`.
+- **Registr a klíče z číslic**: `gid` starého Shipardu je jako klíč pole
+  PHP `int`; registr ho před zápisem vrací na řetězec
+  (`AddressKeyRegistry::replace()`).
+- **Import**: `webId`, který už párovaný řádek drží v `web_id`, zůstává
+  `web_id` i když dnešní pravidla nesplní (jako historická hodnota ve
+  validaci dokumentu); `source_id` existujícího řádku se nepřepisuje —
+  páruje se bez ohledu na velikost písmen jako unikátní index. Nový řádek
+  vzniká v Konceptu, aliasy shodné se `source_id` / `web_id` se vynechají.
+- **Poštovní klíče**: `export` je vždy za jeden systém — při více
+  systémech s poštou je `--system` povinný; `createdAt` v UTC. `confirm`
+  rozlišuje `confirmed` / `alreadyConfirmed` / `mismatched` / `unknown`
+  (řádek v koši je pro potvrzení neznámý) a opisuje `notHere`;
+  potvrzení klíč nemění. `status` počítá jen řádky systémů s poštou mimo
+  archiv a koš; archiv není blokující.
+- **Hodnota klíče** nejde do výpisu žádného příkazu, do detailu ani do
+  seznamu (viewer vybírá sloupce výslovně, `mail_token` jen jako
+  `IS NOT NULL`).
+- **Nezměněné tajemství se nešifruje znovu**: přechod stavu přes dokument
+  nese celý uložený řádek včetně šifrovaných sloupců; `mail_token`
+  (a u tabulky DS i `oidc_client_secret`) shodný s uloženou hodnotou
+  zůstává, jak je — bez druhého šifrování a bez vynulování
+  `mail_key_deployed_at`. Našlo to ověření na vývojovém hostingu: každý
+  přechod stavu přidal vrstvu šifrování a klíč byl „nenasazený“.
+
+#### Ověření na vývojovém serveru (2026-12-13)
+
+Kroky 1–8 z `tasks/hosting-legacy-data-sources.md` prošly na hostingu
+`gn5c-m…` (třída `free`) se smyšleným importním souborem a s testovacím
+zdrojem dat starého Shipardu `cy90-…`: `ds-upgrade` uvolnil `unq_web_id`
+a naplnil registr, `check` = 0 rozdílů; import hlásil kolizi s `web_id`
+existujícího DS, `http://`, neplatný e-mail a dvouznakové `webId` jako
+alias, po opravě založil Koncepty a druhý běh byl beze změny; `generate`
+→ `export` → hash ručně do `config/mailRouter.json` zdroje `cy90-…`
+(task 02 v `shipard-old` není) → `confirm` (nesouhlasný hash a neznámé
+`sourceId` z cizího potvrzení vypsané, opakované potvrzení
+`alreadyConfirmed`) → `status` exit 1 jen kvůli Konceptům; lookup
+hostingu nese oba klíče `cy90-…` s `target: "legacy"` a záznamy DS beze
+změny, testovací router doručil zkušební zprávu do `cy90-…` (HTTP 201,
+`→ legacy`) a report ji počítá jako známý klíč (neznámý zůstal jen
+historický klíč bez vlastníka); koš uvolnil klíče z registru i lookupu,
+obnova z koše s klíčem obsazeným jiným řádkem skončila `key_taken`
+a po uvolnění prošla; `ds-module disable` → lookup bez `legacy`, `check`
+15 osiřelých, `rebuild` je smazal, `enable` + `rebuild` je vrátil.
+Testovací router má lookup ručně spravovaný (sync proti hostingu by mu
+vzal zdroj dat pro zkoušky doručení) — záznamy `legacy` do něj přešly
+ručně z odpovědi hostingu.
 
 ### 5.4 OIDC OP (D2, D12)
 
@@ -446,7 +951,9 @@ Přehled „Moje zdroje dat" je **panel hlavní navigace** (`hostingPortal`
 v `panels[]` modulu, `navSection: "_top"`, `navOrder: 10`) — první
 root-level leaf na hosting DS, vidí ho i admin. Zobrazuje **jen DS
 uživatele** z `hosting_core_ds_users` (název, vstupní tlačítko, agregát
-z `hosting_core_ds_stats`); data výhradně z `/_hosting/portal/*`.
+z `hosting_core_ds_stats`); data výhradně z `/_hosting/portal/*`. Vazby
+plní agent podle identit ve zdrojích dat a uživatel si svou může
+z portálu odpojit (§6.3).
 
 - **Ne-admin (portálový uživatel)**: navigace je serverem **ořezaná na
   to, co mu server dovolí** — model odvozeného `adminOnly`:
@@ -515,6 +1022,9 @@ provisioning pipeline Fáze 2 (payload i confirm beze změny).
 - **Limity**: max 1 otevřený požadavek (request/creating) na uživatele;
   strop vlastněných DS = setting `hosting.selfService.maxOwned`
   (text field na settings page Hosting; prázdné = 5, 0 = bez limitu).
+  Počítají se aktivní zdroje dat, kde je uživatel **vlastník**
+  (`owner`), ne vazby — odpojení účtu ani členství v cizím zdroji dat
+  limit nemění (#44 D13).
 - **Pending karty**: `my-datasources` vrací i vlastní řádky
   request/creating/failed (`state: creating|failed`, bez stats, bez
   vstupu); frontend při existenci creating karty polluje po ~15 s,
@@ -536,6 +1046,50 @@ shpd-server domain-add --host shpd.dev --ds <hosting-ds-id>
 `*.shpd.dev`. DNS + TLS na úrovni nginx/proxy jako dnes. **Doména = issuer**
 (D12) — volit s rozmyslem, pozdější změna zneplatňuje `(issuer, sub)`
 identity na všech DS.
+
+### 6.3 Vazby podle identit zdrojů dat a odpojení (#44 D12–D14)
+
+**Zdroj pravdy o tom, kdo se do zdroje dat přihlásí Shipard účtem, je
+zdroj dat** — jeho identity (`core_system_user_identities`, jediný zápis
+`UserIdentities`, `docs/auth.md`). Vazba na portálu je jejich zrcadlo:
+karta se objeví, když si uživatel ve zdroji dat připojí účet hostingu
+(pozvánkou), a zmizí, když mu ho správce zdroje dat odpojí.
+
+- **Vazby plní jen agent** (§5.2 krok 4) přes `DsUserMirror`
+  (`modules/hosting/core/src/DsUsers/`). Tabulka je `systemManaged`,
+  formulář nemá (`DsUserLinkDocument` uložení odmítne kódem
+  `system_managed`) a viewer **Uživatelé zdrojů dat** je jen ke čtení.
+  Jediná výjimka je vazba vlastníka při `confirm` nově založeného
+  zdroje dat. Staré zdroje dat (§5.3c, #191 D26) vazby nemají.
+- **Role** na vazbě = `is_admin` uživatele ve zdroji dat v době snímku;
+  změna role se propíše do ~10 minut (kadence `users_wanted`).
+- **Odpojit můj účet** (D14): akce na kartě aktivního zdroje dat →
+  potvrzení → `POST /_hosting/portal/leave-datasource {id}` zapíše na
+  vlastní živou vazbu `leave_requested_at` (cizí, neaktivní a neznámý
+  zdroj dat = 404; opakovaná žádost čas nemění a smaže předchozí
+  odmítnutí). `my-datasources` pak u položky vrací `leaving: true` —
+  karta je ztlumená se štítkem „Odpojuje se…“ a bez vstupu, portál se
+  po ~15 s dotazuje znovu. Agent identitu ve zdroji dat odpojí cestou
+  `portal` (evidence událostí identit, uživatel je ve zdroji dat všude
+  odhlášen) a vazba zmizí. Pojistka posledního správce zdroje dat
+  (`docs/auth.md` D11) odpojení odmítne: požadavek se vynuluje, položka
+  nese `leave_error: "lastAdmin"` a karta ukáže, co udělat (předat
+  správu, nebo si nastavit heslo). Odpojený účet vrátí jen nová
+  pozvánka od správce zdroje dat.
+- **Zapnutí na existujícím hostingu**: `ds-upgrade` hosting DS (nové
+  sloupce; do té doby reconcile krok agentovi nenabízí a portál odpojení
+  neukazuje — `DsUserMirror::schemaReady()`), na serverech nový kód,
+  `shpd-server hosting-sync --dry-run` vypíše plán. Vazba v plánu jako
+  `remove` patří uživateli, který ve zdroji dat připojený účet nemá —
+  buď mu ho správce připojí pozvánkou, nebo vazba zmizí. Teprve pak
+  zapnout **Zrcadlit identity zdrojů dat** v Nastavení → Hosting.
+- **Důvěra** se nemění: server věří svému hostingu (klíč `shpd_hk_`
+  a https), hosting přijímá snímky jen pro zdroje dat tohoto serveru.
+  Požadavek na odpojení nese jen `ds_id`, issuer a `sub` — agent z nich
+  skládá argumenty příkazu, ne shell, a tvar hlídá před spuštěním.
+  Důvěra ale končí u účtu hostingu: komu issuer patří, ověřuje zdroj
+  dat sám proti své politice a cizí účet cestou `portal` neodpojí
+  (`notHostingAccount`, #44 D16).
 
 ## 7. Bezpečnostní poznámky
 

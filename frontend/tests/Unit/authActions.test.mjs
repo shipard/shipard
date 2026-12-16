@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseAuthAction } from '../../src/api/authActions.js';
+import { parseAuthAction, tokenScreenContent } from '../../src/api/authActions.js';
 
 test('parses set-password action with token', () => {
   assert.deepEqual(
@@ -9,9 +9,17 @@ test('parses set-password action with token', () => {
   );
 });
 
+test('parses invite action with token', () => {
+  assert.deepEqual(
+    parseAuthAction('?auth_action=invite&token=shpd_pt_abc-123_XY'),
+    { kind: 'invite', token: 'shpd_pt_abc-123_XY' },
+  );
+});
+
 test('returns null without token', () => {
   assert.equal(parseAuthAction('?auth_action=set-password'), null);
   assert.equal(parseAuthAction('?auth_action=set-password&token='), null);
+  assert.equal(parseAuthAction('?auth_action=invite'), null);
 });
 
 test('returns null for unknown action', () => {
@@ -28,4 +36,72 @@ test('ignores OIDC params when auth action present (boot checks auth action firs
     parseAuthAction('?auth_action=set-password&token=tok&login=oidc&code=abc'),
     { kind: 'set-password', token: 'tok' },
   );
+});
+
+// --- obsah obrazovky odkazu z e-mailu (#44 D8) ---
+
+const google = { id: 'google', label: 'Google' };
+const github = { id: 'github', label: 'GitHub' };
+
+test('password reset shows only the password form, whatever the policy', () => {
+  const expected = { invite: false, password: true, providers: [], choice: false, empty: false };
+  assert.deepEqual(tokenScreenContent('set-password', { local: false, providers: [google] }), expected);
+  assert.deepEqual(tokenScreenContent('set-password', null), expected);
+});
+
+test('invitation offers password and every provider of the policy', () => {
+  assert.deepEqual(tokenScreenContent('invite', { local: true, providers: [google, github] }), {
+    invite: true,
+    password: true,
+    providers: [google, github],
+    choice: true,
+    empty: false,
+  });
+});
+
+test('invitation without local sign-in offers providers only', () => {
+  const one = tokenScreenContent('invite', { local: false, providers: [google] });
+  assert.equal(one.password, false);
+  assert.deepEqual(one.providers, [google]);
+  assert.equal(one.choice, false);
+
+  const two = tokenScreenContent('invite', { local: false, providers: [google, github] });
+  assert.equal(two.choice, true);
+});
+
+test('invitation with password only is not a choice', () => {
+  assert.deepEqual(tokenScreenContent('invite', { local: true, providers: [] }), {
+    invite: true,
+    password: true,
+    providers: [],
+    choice: false,
+    empty: false,
+  });
+});
+
+test('invitation before the policy loads falls back to the password form', () => {
+  for (const auth of [null, undefined, {}]) {
+    const content = tokenScreenContent('invite', auth);
+    assert.equal(content.password, true);
+    assert.deepEqual(content.providers, []);
+    assert.equal(content.empty, false);
+  }
+});
+
+test('invitation with no way to sign in is reported as empty', () => {
+  const content = tokenScreenContent('invite', { local: false, providers: [] });
+  assert.equal(content.empty, true);
+  assert.equal(content.password, false);
+});
+
+test('provider without id is skipped and missing label falls back to id', () => {
+  const content = tokenScreenContent('invite', {
+    local: false,
+    providers: [{ label: 'Bez id' }, { id: '' }, null, { id: 'corp' }],
+  });
+  assert.deepEqual(content.providers, [{ id: 'corp', label: 'corp' }]);
+});
+
+test('providers that is not a list is treated as none', () => {
+  assert.deepEqual(tokenScreenContent('invite', { local: true, providers: 'google' }).providers, []);
 });

@@ -9,6 +9,10 @@ use Shipard\Api\Exception\UnknownHostException;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Config\DataSourceState;
 use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Core\Logging\ErrorLogger;
+use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Core\Time\DataSourceTimeZone;
+use Shipard\Core\Time\TimeZoneException;
 use Shipard\Core\Utils\IdGenerator;
 
 /**
@@ -38,6 +42,28 @@ class DataSourceResolver
 			}
 		}
 		return $this->resolveByHost($host, $path);
+	}
+
+	/**
+	 * Uplatní časovou zónu zdroje dat na požadavek (#179 D2, D3). Zónu, kterou
+	 * nejde určit (neplatné jméno v `main.json`, země bez výchozí zóny), bere
+	 * stejně jako nečitelný `state.json`: chyba do logu a zdroj dat zavřený
+	 * (fail-closed) — index.php z výjimky udělá 503 `DS_UNAVAILABLE`.
+	 * Požadavek s časem v UTC by do databáze zapsal jiný den.
+	 *
+	 * @throws DataSourceUnavailableException
+	 */
+	public static function applyTimeZone(DataSourceConfig $config, ModulePathResolver $modules): void
+	{
+		try {
+			DataSourceTimeZone::apply($config, $modules);
+		} catch (TimeZoneException $e) {
+			ErrorLogger::error('data source time zone unusable — treating as suspended (fail-closed)', [
+				'reason' => $e->reason,
+				'error'  => $e->getMessage(),
+			]);
+			throw new DataSourceUnavailableException($config->getId(), DataSourceState::SUSPENDED);
+		}
 	}
 
 	/** První segment cesty, má-li tvar ID zdroje dat; jinak null. */

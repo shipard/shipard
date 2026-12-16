@@ -5,8 +5,11 @@ import { get, post } from './client.js';
  * Server vrací výhradně řádky přihlášeného uživatele s lifecycle active.
  * `stats` (D7) = poslední push agregát z DS serveru, null bez snapshotu;
  * uvnitř alerts/mail null = modul na DS není aktivní.
+ * `leaving` = uživatel požádal o odpojení účtu a agent ho ještě neprovedl;
+ * `leave_error` = zdroj dat odpojení odmítl (`lastAdmin`) (#44 D14).
  * @returns {Promise<Array<{id: number, ds_id: string, name: string, url_app: string, role: string,
- *   stats: {alerts: number|null, mail: number|null, collected_at: string}|null}>|null>}
+ *   stats: {alerts: number|null, mail: number|null, collected_at: string}|null,
+ *   leaving: boolean, leave_error: string|null}>|null>}
  *   null při selhání (síť / neaktivní modul)
  */
 export async function fetchMyDatasources() {
@@ -40,4 +43,14 @@ export async function checkWebId(value) {
  */
 export async function createDatasource(payload) {
   return await post('/_hosting/portal/create-datasource', payload);
+}
+
+/**
+ * Požadavek na odpojení vlastního Shipard účtu od zdroje dat (#44 D14).
+ * Odpojení provede agent ve zdroji dat — karta do té doby nese `leaving`.
+ * @param {number} id id zdroje dat z my-datasources
+ * @returns {Promise<{success: boolean, error?: {code: string, message: string}}|null>}
+ */
+export async function leaveDatasource(id) {
+  return await post('/_hosting/portal/leave-datasource', { id });
 }

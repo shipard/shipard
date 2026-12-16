@@ -23,13 +23,16 @@ use Shipard\Core\Module\ModuleUiExtensions;
  * (`ModuleUiExtensions::call()`). Zbytek se ukáže.
  *
  * Tabulku a její definici nese kontext; bez definice tabulky (`tableDef`)
- * se vlastní přílohy nenačítají — není podle čeho.
+ * se vlastní přílohy nenačítají — není podle čeho. Stejně tak ve zdroji
+ * dat bez tabulky příloh (`$recordAttachments` = false, např. hosting bez
+ * `core.attachments`) — volající to ví z definic tabulek.
  */
 final class RecordAttachmentSection
 {
     public function __construct(
         private readonly ModuleUiExtensions $extensions,
         private readonly ModuleExtensionContext $context,
+        private readonly bool $recordAttachments = true,
     ) {
     }
 
@@ -63,7 +66,7 @@ final class RecordAttachmentSection
         }
 
         $tableId = $this->context->tableDef?->tableId;
-        if ($tableId !== null) {
+        if ($tableId !== null && $this->recordAttachments) {
             $attachments = (new RecordAttachments($this->context->db))->forRecord($tableId, $recordId);
             if ($excluded !== []) {
                 $attachments = array_values(array_filter(

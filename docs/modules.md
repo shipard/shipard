@@ -455,6 +455,8 @@ ID modulu přímo odpovídá cestě v souborovém systému:
 | `importPlanSteps` | object[] | Ne | Ne | Kroky, které modul přidává do plánu převodu dat (#185 D125): krok ve tvaru kroků plánu doplňku `imports.core` (`id`, `order`, `name`, `requires`, `areas`). Jádro kontroluje jen obálku; `ConfigCompiler` je skládá do cfgItem `core.imports.planSteps` (seznam, každý krok s polem `module`), pravidla plánu patří doplňku (viz níže) |
 | `importRecordFormats` | object[] | Ne | Ne | Formáty oblastí záznamů převodu dat (#185 D126): `{id, class}`, `id` = id výměnného formátu (`shpd.<oblast>.<název>.v<N>`), třída implementuje `RecordFormat` z `core.exchange`. `ConfigCompiler` je skládá do cfgItem `core.imports.recordFormats`; instance staví registr doplňku `imports.core` (viz níže) |
 | `importTransports` | object[] | Ne | Ne | Druhy přenosu snímku cizího systému do surové vrstvy (#185 D50): `{id, class}`, `id` = druh přenosu, třída implementuje `ImportTransport` doplňku `imports.core`. `ConfigCompiler` je skládá do cfgItem `core.imports.transports`; instance staví `ImportTransports::fromConfig` (viz níže) |
+| `hostingAddressKeyOwners` | object[] | Ne | Ne | Vlastníci adresních klíčů hostingu (#191 D29): `{id, class}`, třída implementuje `AddressKeyOwner` modulu `hosting.core`. `ConfigCompiler` je skládá do cfgItem `hosting.core.addressKeyOwners`; instance staví `AddressKeyOwners::fromConfig` (viz níže) |
+| `hostingMailLookupSources` | object[] | Ne | Ne | Zdroje záznamů lookupu mail-routeru (#191 D30): `{id, class}`, třída implementuje `MailLookupSource` modulu `hosting.core`. `ConfigCompiler` je skládá do cfgItem `hosting.core.mailLookupSources`; instance staví `MailLookupSources::fromConfig` (viz níže) |
 | `overviewBlocks` | object[] | Ne | Ne | Bloky Přehledu firmy (#120): `id`, `section`, `class` povinné, `order` volitelné (default 1000). `ConfigCompiler` je skládá do cfgItem `core.overview.blocks` (seřazeno `[order, id]`); instance staví `OverviewBlockRegistry::fromConfig` (viz níže, `docs/overview.md`) |
 | `statusItems` | object[] | Ne | Ne | Poskytovatelé položek stavového řádku (#128 D6): `id`, `class` povinné, `order` volitelné (default 1000). `ConfigCompiler` je skládá do cfgItem `core.status.providers` (seřazeno `[order, id]`); instance staví `StatusItemRegistry::fromConfig` (viz níže) |
 | `aiFunctions` | object[] | Ne | Ano (`name`, `description`) | AI funkce modulu (#85 D36): `id` (`oblast.nazev`), `name`, `tier` (`fast` / `balanced` / `strong`), `defaults.maxTokens` povinné; `defaults.temperature`, `requires` (`tools`, `pdf`), `description` volitelné. `ConfigCompiler` je skládá do cfgItem `core.ai.functions`; čte `AiFunctionRegistry`, volání skládá `AiFunctionResolver` (viz níže, `docs/ai.md` §5.3) |
@@ -1348,6 +1350,47 @@ Skutečný formát modulu: `shpd.buildings.contract.v1` doplňku Budovy
 (`Import\ContractRecordFormat`, `modules/facility/buildings/README.md`
 → Import smluv a krok převodu).
 
+### Pole `hostingAddressKeyOwners` a `hostingMailLookupSources`
+
+Dva body rozšíření hostingu (#191 D29, D30, `docs/hosting.md` §5.3c),
+oba `{id, class}` s identifikátorem `[a-z][a-zA-Z0-9]*`; duplicitní id
+v modulu je chyba při načtení, id deklarované ve dvou modulech i cfgItem
+téhož id z `config[]` je chyba kompilace. Jádro třídy nezná — rozhraní
+i registry instancí patří modulu `hosting.core`.
+
+```jsonc
+"dependencies": ["hosting.core"],
+"hostingAddressKeyOwners": [
+    {"id": "legacyDataSources", "class": "Shipard\\Module\\Hosting\\Legacy\\LegacyKeyOwner"}
+],
+"hostingMailLookupSources": [
+    {"id": "legacyDataSources", "class": "Shipard\\Module\\Hosting\\Legacy\\LegacyMailLookupSource"}
+]
+```
+
+- **`hostingAddressKeyOwners`** → cfgItem `hosting.core.addressKeyOwners`
+  (klíč = id vlastníka, hodnota `class`). Vlastník je evidence, jejíž
+  řádky drží adresní klíče (`ds_id`, `web_id`, aliasy) v registru
+  `hosting_core_address_keys`; třída implementuje
+  `Shipard\Module\Hosting\Core\AddressKeys\AddressKeyOwner` a vrací klíče,
+  které mají být obsazené (`expectedKeys()` — pro `shpd-ds
+  hosting-address-keys check | rebuild`). Zápis do registru dělá dokument
+  vlastníka přes `AddressKeyRegistry`, ne vlastník. `hosting.core`
+  registruje `dataSources` a `reserved`, doplněk `hosting.legacy`
+  `legacyDataSources`. Id vlastníka je zároveň hodnota sloupce `owner`
+  registru (`enumString` nad tímto cfgItem).
+- **`hostingMailLookupSources`** → cfgItem `hosting.core.mailLookupSources`
+  (klíč = id zdroje, hodnota `class`). Zdroj dodává do lookupu mail-routeru
+  (`GET /_hosting/mail/lookup`) záznamy klíč → `{api_url, api_token,
+  target}`; třída implementuje
+  `Shipard\Module\Hosting\Core\MailRouter\MailLookupSource`. Zdroje se
+  skládají za vlastní zdroje dat v pořadí id, kolize klíče se vynechá
+  a zaloguje, výjimka zdroje = 503 celého lookupu.
+
+Pravidla deklarací (třída existuje, implementuje rozhraní, jde vytvořit
+bez argumentů, hlásí deklarované id) hlídá `AddressKeyOwnerRules` nad
+stromem modulů (`AddressKeyOwnerRulesTest`).
+
 ### Pole `overviewBlocks`
 
 Bloky obrazovky **Přehled firmy** (#120, `docs/overview.md`): modul dodá
@@ -2164,7 +2207,7 @@ Při odebrání modulu z `modules`:
 
 ### Doplňky
 
-**Doplněk** je modul, který není součástí `install.base` a ve zdroji dat se zapíná — správa budovy, správa počítačové sítě (#170). První doplněk v repozitáři je `facility.buildings` (Budovy, #174 — [README](../modules/facility/buildings/README.md)). Většina firem ho nepoužije, ale je obecný a veřejný, takže patří do hlavního repozitáře.
+**Doplněk** je modul, který není součástí `install.base` a ve zdroji dat se zapíná — správa budovy, správa počítačové sítě (#170). První doplněk v repozitáři je `facility.buildings` (Budovy, #174 — [README](../modules/facility/buildings/README.md)). Většina firem ho nepoužije, ale je obecný a veřejný, takže patří do hlavního repozitáře. Druhý je `hosting.legacy` (Staré zdroje dat hostingu, #191 — [README](../modules/hosting/legacy/README.md)): doplněk dedikovaného zdroje dat, který se po dokončení převodů vypne; napojuje se na `hosting.core` jen přes body rozšíření `hostingAddressKeyOwners` a `hostingMailLookupSources` (kapitola 5).
 
 **Umístění.** Doplněk leží v `modules/{skupina}/{modul}/` jako každý jiný modul, ve skupině podle své domény. Žádný podadresář `addons/` ani druhý kořen: ID je trvalé (tabulky, namespace, klíče konfigurace), zařazení ne — doplněk přejde do jádra a naopak změnou jednoho pole. Doplněk je vždy **jeden modul**.
 
@@ -2204,7 +2247,7 @@ Příkaz zapíše `modules` v `config/main.json` a ve stejném procesu spustí `
 - **Nedokončeno** — selže-li upgrade, `main.json` zůstává změněný a změna je `incomplete` s koncem výpisu (D6). Stránka nabídne **Dokončit** = `ds-module finish <id>` (upgrade pod zámkem, změna `upgrade`). Úspěšný `ds-upgrade` — jakkoli spuštěný, i při nasazení — nedokončené změny uzavře (`completed_later`, U3).
 - **Kontroly před vypnutím** — pole `disableChecks` (kapitola 5): blok vypnutí v aplikaci nepustí, varování uživatel potvrdí (D10).
 
-**Jádro o doplňku neví.** Doplněk se napojuje jen přes body rozšíření — `extensions`, `documentEventHandlers`, `overviewBlocks`, `statusItems`, `periodicInvoicingSources`, `periodicInvoicingContributors`, `importConnectors`, `importTransports`, `importPlanSteps`, `importRecordFormats`, položky do existujících sekcí přes `navSection`, vlastní sekce přes `navSections` / `settingsSections`, vlastní příkazy CLI přes `commands` / `serverCommands`, vlastní úlohy cronu přes `cronJobs`, vlastní sekci `server.json` přes `serverConfig`, taby a štítky detailu cizí tabulky přes `detailExtensions`, záložku jejího formuláře přes `formTabs`, štítky řádku jejího seznamu přes `rowDecorators`, akce jejího záznamu přes `recordActions` (#172), skupiny příloh jejího záznamu přes `attachmentGroups` (#202), výchozí data přes `provisioners` (#174 D28) a další pole z kapitoly 5. Příkaz i úlohu doplňku tak vidí jen zdroj dat, který ho má zapnutý — factory CLI ani dispatcher cronu se kvůli doplňku nemění. Stejně tak `ServerConfig`: nastavení doplňku na úrovni serveru čte třída doplňku ze své sekce, jádro pro ni getter nemá. Chybějící bod rozšíření je **změna jádra s vlastní issue**, řešená obecně, ne na míru jednomu doplňku. Formulář jádra proto sloupce doplňku nejmenuje; do formuláře a detailu cizí tabulky se doplněk napojuje celou vlastní záložkou — `formTabs` a `detailExtensions` (kapitola 5 → Pole `detailExtensions`, `formTabs` a `rowDecorators`, #172 D16–D19). Viewer ani formulář jádra se kvůli doplňku nemění a poskytovatel doplňku, který spadne, cizí detail, formulář ani seznam nerozbije.
+**Jádro o doplňku neví.** Doplněk se napojuje jen přes body rozšíření — `extensions`, `documentEventHandlers`, `overviewBlocks`, `statusItems`, `periodicInvoicingSources`, `periodicInvoicingContributors`, `importConnectors`, `importTransports`, `importPlanSteps`, `importRecordFormats`, `hostingAddressKeyOwners`, `hostingMailLookupSources` (#191), položky do existujících sekcí přes `navSection`, vlastní sekce přes `navSections` / `settingsSections`, vlastní příkazy CLI přes `commands` / `serverCommands`, vlastní úlohy cronu přes `cronJobs`, vlastní sekci `server.json` přes `serverConfig`, taby a štítky detailu cizí tabulky přes `detailExtensions`, záložku jejího formuláře přes `formTabs`, štítky řádku jejího seznamu přes `rowDecorators`, akce jejího záznamu přes `recordActions` (#172), skupiny příloh jejího záznamu přes `attachmentGroups` (#202), výchozí data přes `provisioners` (#174 D28) a další pole z kapitoly 5. Příkaz i úlohu doplňku tak vidí jen zdroj dat, který ho má zapnutý — factory CLI ani dispatcher cronu se kvůli doplňku nemění. Stejně tak `ServerConfig`: nastavení doplňku na úrovni serveru čte třída doplňku ze své sekce, jádro pro ni getter nemá. Chybějící bod rozšíření je **změna jádra s vlastní issue**, řešená obecně, ne na míru jednomu doplňku. Formulář jádra proto sloupce doplňku nejmenuje; do formuláře a detailu cizí tabulky se doplněk napojuje celou vlastní záložkou — `formTabs` a `detailExtensions` (kapitola 5 → Pole `detailExtensions`, `formTabs` a `rowDecorators`, #172 D16–D19). Viewer ani formulář jádra se kvůli doplňku nemění a poskytovatel doplňku, který spadne, cizí detail, formulář ani seznam nerozbije.
 
 **Dokumentace doplňku** žije u modulu: `README.md` podle [documentation.md](documentation.md) a specifikace v `modules/{skupina}/{modul}/docs/` (vzor `modules/core/mail/docs/`) — do kořenového `docs/` patří jen obecná pravidla. Uživatelská dokumentace zůstává v `help/`, zadání v `tasks/`. Stránka nápovědy, která popisuje jen funkci doplňku, nese hlavičku `modules: [<id doplňku>]` (`scripts/help-index.py --check` hlídá, že modul existuje): asistent ji najde ve všech zdrojích dat a tam, kde doplněk zapnutý není, ji označí poznámkou, kdo a kde ho zapne — neskrývá ji, protože návod na zapnutí je právě na ní (#178 D13, [help-authoring.md](help-authoring.md) §3 a §7). Přehled všech modulů po druzích je v generovaném rozcestníku [`modules/README.md`](../modules/README.md) (`php scripts/modules-index.php`, `--check` běží v pre-commit hooku).
 

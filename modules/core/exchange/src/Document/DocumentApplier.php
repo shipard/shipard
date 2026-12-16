@@ -2312,15 +2312,19 @@ class DocumentApplier
         return self::PAYMENT_METHOD_MAP[$method] ?? null;
     }
 
+    /**
+     * `source.extractedAt` → místní čas zdroje dat (#179 D6): posun ve vstupu
+     * se převede do zóny zdroje dat, hodnota bez posunu je místní. Tvar hlídá
+     * schéma; co přesto nejde přečíst, se neuloží.
+     */
     private function mapExtractedAt(mixed $value): ?string
     {
         if (!is_string($value) || $value === '') {
             return null;
         }
         try {
-            $dt = new \DateTimeImmutable($value);
-            return $dt->format('Y-m-d H:i:s');
-        } catch (\Throwable) {
+            return \Shipard\Core\Time\LocalDateTime::fromInput($value);
+        } catch (\InvalidArgumentException) {
             return null;
         }
     }

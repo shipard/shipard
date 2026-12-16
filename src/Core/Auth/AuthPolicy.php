@@ -15,6 +15,13 @@ namespace Shipard\Core\Auth;
  */
 final readonly class AuthPolicy
 {
+	/**
+	 * Id provideru hostingu („Shipard účet“) v politice zdroje dat — pod ním
+	 * ho do `auth.providers` zapisuje agent `hosting-sync` a podle něj se
+	 * pozná účet hostingu (snímek identit, odpojení z portálu, #44 D16).
+	 */
+	public const string HOSTING_PROVIDER_ID = 'shipard-id';
+
 	public PinPolicy $pin;
 
 	/** @param OidcProviderConfig[] $providers */
@@ -63,5 +70,11 @@ final readonly class AuthPolicy
 			}
 		}
 		return null;
+	}
+
+	/** Provider hostingu, nebo null — zdroj dat Shipard účet nepoužívá. */
+	public function getHostingProvider(): ?OidcProviderConfig
+	{
+		return $this->getProvider(self::HOSTING_PROVIDER_ID);
 	}
 }

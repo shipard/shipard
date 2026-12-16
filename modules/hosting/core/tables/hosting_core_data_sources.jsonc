@@ -6,6 +6,11 @@
 
     "adminOnly": true,
 
+    // Přechody stavů jdou přes dokument (#191 D29): koš uvolní adresní
+    // klíče řádku, obnova z koše je znovu získává — obsazený klíč obnovu
+    // zastaví.
+    "stateTransitionsRunDocumentHooks": true,
+
     "displayPattern": "{name}",
 
     "docStates": {
@@ -192,6 +197,19 @@
             "nullable": true,
             "group": "status"
         },
+        {
+            // Čas posledního přijatého snímku identit (#44 D12) — zapisuje
+            // jen DsUserMirror, i když snímek vazby nezměnil. Řídí kadenci
+            // snímků (`users_wanted` v odpovědi reconcile).
+            "id": "users_synced_at",
+            "name": "Users synced at",
+            "name:cs": "Vazby srovnány",
+            "name:en": "Users synced at",
+            "type": "datetime",
+            "nullable": true,
+            "system": true,
+            "group": "status"
+        },
 
         // --- audit ---
 
@@ -283,11 +301,12 @@
                 {"column": "ds_id"}
             ]
         },
-        // MariaDB unikátní index povoluje víc NULL hodnot — nullable unique
-        // na web_id tedy funguje bez partial indexu.
+        // Jedinečnost web_id drží registr adresních klíčů (#191 D29,
+        // hosting_core_address_keys): koš klíč uvolní, což by unikátní
+        // index tady neuměl. Dřív unikátní — `ds-upgrade` ho uvolní.
         {
             "id": "unq_web_id",
-            "type": "unique",
+            "type": "index",
             "columns": [
                 {"column": "web_id"}
             ]

@@ -49,6 +49,9 @@ use Shipard\Core\Module\ModuleClassLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Viewer\ViewerRegistry;
 
+// Proces běží v UTC, dokud není znám zdroj dat (#179 D3) — php.ini nerozhoduje.
+\Shipard\Core\Time\DataSourceTimeZone::server();
+
 $request        = Request::fromGlobals();
 
 // Set request context immediately so even early errors carry it
@@ -103,6 +106,10 @@ try {
 
 	// DS is now known — propagate to logger
 	ErrorLogger::setDsId($resolved->config->getId());
+
+	// Časová zóna zdroje dat (#179 D3) — od teď date() i DateTime vracejí
+	// místní čas zdroje dat. Neurčitelná zóna = 503 (fail-closed).
+	DataSourceResolver::applyTimeZone($resolved->config, $modulePathResolver);
 
 	// ── 4. Load table definitions (localized) ─────────────────────────────────
 	$language = resolveLanguage($request, $resolved->config);
@@ -392,7 +399,7 @@ function dispatch(
 		'devices' => dispatchDevices($route, $request, $auth, $db, $tables, $resolved, $configRuntime),
 		'printJobs' => dispatchPrintJobs($route, $request, $auth, $tables, $db, $modulePathResolver, $resolved, resolveLanguage($request, $resolved->config), $configRuntime),
 		'hostingServer' => dispatchHostingServer($route, $request, $db, $tables, $resolved),
-		'hostingMail' => dispatchHostingMail($route, $request, $db, $tables, $resolved),
+		'hostingMail' => dispatchHostingMail($route, $request, $db, $tables, $resolved, $configRuntime),
 		'hostingAiGateway' => dispatchHostingAiGateway($route, $request, $db, $tables, $resolved),
 		'mcp'     => dispatchMcp($request, $auth, $resolved->connection, $tables, $configRuntime, $resolved, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), resolveLanguage($request, $resolved->config), $alertCheckRegistry, $modulePathResolver),
 		'openapi' => (new OpenApiController())->spec($auth, $openApiPublic, $tables, $baseUrl),
@@ -729,6 +736,7 @@ function dispatchHostingPortal(
 		'createMeta'    => $ctrl->createMeta($auth, $db, $tables, $installModules, $configRuntime, resolveLanguage($request, $resolved->config)),
 		'checkWebId'    => $ctrl->checkWebId($request, $auth, $db, $tables),
 		'createDatasource' => $ctrl->createDatasource($request, $auth, $db, $tables, $installModules, $configRuntime, $resolved->config, $documentRegistry),
+		'leaveDatasource' => $ctrl->leaveDatasource($request, $auth, $db, $tables),
 		default         => Response::error('INTERNAL_ERROR', "Unknown hostingPortal action: {$route->action}", 500),
 	};
 }
@@ -779,6 +787,7 @@ function dispatchHostingServer(
 		'queue'     => $ctrl->queue($request, $db, $tables),
 		'confirm'   => $ctrl->confirm($request, $db, $tables),
 		'stats'     => $ctrl->stats($request, $db, $tables),
+		'dsUsers'   => $ctrl->dsUsers($request, $db, $tables),
 		default     => Response::error('INTERNAL_ERROR', "Unknown hostingServer action: {$route->action}", 500),
 	};
 }
@@ -875,12 +884,18 @@ function dispatchHostingMail(
 	\Shipard\Core\Database\DataSourceConnection $db,
 	array $tables,
 	\Shipard\Api\ResolvedDataSource $resolved,
+	?\Shipard\Core\Config\ConfigRuntime $configRuntime,
 ): Response {
 	// Endpoint je exempt (auth klíčem routeru dělá kontroler); config kvůli
-	// DsSecretCipher — api_token se dešifruje až do lookup odpovědi.
-	$ctrl = new \Shipard\Api\Controller\HostingMailController($resolved->config);
+	// DsSecretCipher — api_token se dešifruje až do lookup odpovědi. Zdroje
+	// záznamů lookupu z aktivních modulů (#191 D30).
+	$ctrl = new \Shipard\Api\Controller\HostingMailController(
+		$resolved->config,
+		sources: \Shipard\Module\Hosting\Core\MailRouter\MailLookupSources::fromConfig($configRuntime),
+	);
 	return match ($route->action) {
 		'lookup' => $ctrl->lookup($request, $db, $tables),
+		'report' => $ctrl->report($request, $db, $tables),
 		default  => Response::error('INTERNAL_ERROR', "Unknown hostingMail action: {$route->action}", 500),
 	};
 }
@@ -1742,6 +1757,7 @@ function dispatchAuth(
 			'oidcStart'    => $oidc->start($request, $db),
 			'oidcCallback' => $oidc->callback($request, $db),
 			'oidcExchange' => $oidc->exchange($request, $db),
+			'oidcLinkStart' => $oidc->linkStart($request, $db),
 			default        => Response::error('INTERNAL_ERROR', "Unknown auth action: {$action}", 500),
 		};
 	}

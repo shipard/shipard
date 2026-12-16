@@ -27,8 +27,10 @@ class AuthMiddleware
 	 * @var array<string, list<string>> controller → akce
 	 */
 	private const array EXEMPT = [
-		// Přihlášení teprve vzniká.
-		'auth' => ['login', 'oidcStart', 'oidcCallback', 'oidcExchange'],
+		// Přihlášení teprve vzniká. `oidcLinkStart` = start připojení účtu
+		// pozvánkou (#44 D9): pozvaný session nemá, oprávněním je token
+		// pozvánky v těle, který ověřuje OidcController.
+		'auth' => ['login', 'oidcStart', 'oidcCallback', 'oidcExchange', 'oidcLinkStart'],
 		// Forgot/reset flow běží z definice bez přihlášení (D20).
 		'password' => ['forgot', 'reset'],
 		// OIDC OP hostingu (D2): protokolové endpointy jsou z definice bez
@@ -38,10 +40,10 @@ class AuthMiddleware
 		// Provisioning API pro DS servery (D3): klíče shpd_hk_ jsou vázané
 		// na řádek serveru, ne uživatele — validuje je HostingServerController
 		// sám (AuthContext ne-uživatelské principály nenese).
-		'hostingServer' => ['reconcile', 'queue', 'confirm', 'stats'],
-		// Lookup pro mail-routery (D4): klíče shpd_hk_ vázané na řádek
-		// routeru validuje HostingMailController sám (stejný princip).
-		'hostingMail' => ['lookup'],
+		'hostingServer' => ['reconcile', 'queue', 'confirm', 'stats', 'dsUsers'],
+		// Lookup a report mail-routerů (D4, #208 D9): klíče shpd_hk_ vázané
+		// na řádek routeru validuje HostingMailController sám (stejný princip).
+		'hostingMail' => ['lookup', 'report'],
 		// AI gateway (D5): gateway tokeny shpd_gw_ validuje
 		// HostingAiGatewayController sám; bez výjimky by klient posílající
 		// Authorization header dostal Shipard 401 ještě před controllerem.
@@ -257,7 +259,8 @@ class AuthMiddleware
 	protected function updateApiKeyLastUsed(int $id, DataSourceConnection $db): void
 	{
 		$db->execute(
-			'UPDATE core_system_api_keys SET last_used_at = NOW() WHERE id = %i',
+			'UPDATE core_system_api_keys SET last_used_at = %s WHERE id = %i',
+			date('Y-m-d H:i:s'),
 			$id,
 		);
 	}

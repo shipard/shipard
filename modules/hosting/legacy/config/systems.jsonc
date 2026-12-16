@@ -1,0 +1,13 @@
+{
+    // hosting.legacy.systems (#191 D27; docs/hosting.md §5.3c)
+    //
+    // Systém, ve kterém starý zdroj dat běží — klíč sloupce
+    // `hosting_legacy_data_sources.system`. Klíče jsou totožné s id konektorů
+    // převodníku (#191 D16). `mail` říká, kam router doručuje poštu zdrojů
+    // dat systému (`target` lookupu, §5.3): `legacy`, nebo chybí = systém
+    // bez pošty přes router.
+    //
+    // Čte jen `Shipard\Module\Hosting\Legacy\LegacySystems`.
+
+    "oldShipard": {"name": "Old Shipard", "name:cs": "Starý Shipard", "name:en": "Old Shipard", "mail": "legacy"}
+}

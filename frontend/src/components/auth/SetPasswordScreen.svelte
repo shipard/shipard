@@ -1,8 +1,13 @@
 <script>
-  // Nastavení hesla z mailového linku (pozvánka i reset — jedna landing
-  // page). Token drží in-memory authAction store (main.js ho vytáhl z URL
-  // před mountem), úspěch vrací na LoginScreen s flash hláškou.
-  import { resetPassword } from '../../api/auth.js';
+  // Obrazovka odkazu z e-mailu — reset hesla (`set-password`) a pozvánka
+  // (`invite`, #44 D8). Reset je jen formulář hesla. Pozvánka nabízí způsoby
+  // přihlášení podle politiky zdroje dat: formulář hesla a tlačítko za
+  // každého poskytovatele; co z toho ukázat, říká čistá funkce
+  // tokenScreenContent(). Token drží in-memory authAction store (main.js ho
+  // vytáhl z URL před mountem). Heslo vrací na LoginScreen s flash hláškou;
+  // poskytovatel odvede prohlížeč pryč a návrat už je běžné přihlášení.
+  import { resetPassword, startInviteLink } from '../../api/auth.js';
+  import { tokenScreenContent } from '../../api/authActions.js';
   import { authAction } from '../../stores/authAction.svelte.js';
   import { loginNotice } from '../../stores/loginNotice.svelte.js';
   import { appInfoStore } from '../../stores/appInfo.svelte.js';
@@ -21,6 +26,18 @@
   // INVALID_TOKEN je terminální — formulář nahradí hláška s návratem na login.
   let tokenInvalid = $state(false);
 
+  // Poskytovatel, u kterého právě běží start připojení. Po úspěchu se
+  // nenuluje — prohlížeč odchází a tlačítka mají zůstat zablokovaná.
+  let linkingProvider = $state(null);
+
+  const content = $derived(tokenScreenContent(authAction.kind, appInfoStore.auth));
+  const busy = $derived(loading || linkingProvider !== null);
+  const intro = $derived.by(() => {
+    if (!content.invite) return t('setPassword.intro');
+    if (content.choice) return t('invite.intro.choice');
+    return content.password ? t('invite.intro.password') : t('invite.intro.provider');
+  });
+
   let passwordInput = $state(null);
 
   $effect(() => {
@@ -28,7 +45,7 @@
   });
 
   async function handleSubmit() {
-    if (loading) return;
+    if (busy) return;
 
     errorMessage = '';
     if (password.length < MIN_LENGTH) {
@@ -57,6 +74,33 @@
     errorMessage = response?.error ? translateError(response.error) : t('common.unknownError');
   }
 
+  async function startProvider(providerId) {
+    if (busy) return;
+
+    errorMessage = '';
+    linkingProvider = providerId;
+
+    let response = null;
+    try {
+      response = await startInviteLink(authAction.token, providerId);
+    } catch {
+      // Síťová chyba — obecná hláška níž.
+    }
+
+    const url = response?.success ? response.data?.url : null;
+    if (typeof url === 'string' && url !== '') {
+      window.location.href = url;
+      return;
+    }
+
+    linkingProvider = null;
+    if (response?.error?.code === 'INVALID_TOKEN') {
+      tokenInvalid = true;
+      return;
+    }
+    errorMessage = response?.error ? translateError(response.error) : t('common.unknownError');
+  }
+
   function backToLogin() {
     loginNotice.clear();
     authAction.clear();
@@ -77,16 +121,30 @@
       alt=""
     />
   {/if}
-  <h1 class="shpd-login__heading">{appInfoStore.name ?? t('login.heading')}</h1>
+  <h1 class="shpd-login__heading" data-testid="token-screen-heading">
+    {#if content.invite}
+      {appInfoStore.name ? t('invite.heading', { name: appInfoStore.name }) : t('invite.headingNoName')}
+    {:else}
+      {appInfoStore.name ?? t('login.heading')}
+    {/if}
+  </h1>
 
   {#if tokenInvalid}
     <div class="shpd-login__notice"><Notice tone="danger">{t('setPassword.invalidToken')}</Notice></div>
     <button class="shpd-login__button" type="button" onclick={backToLogin}>
       {t('setPassword.backToLogin')}
     </button>
+  {:else if content.empty}
+    <!-- Pozvánka do zdroje dat bez jediného způsobu přihlášení — chyba
+         nastavení, kterou pozvaný sám nevyřeší. -->
+    <div class="shpd-login__notice"><Notice tone="danger">{t('invite.noMethod')}</Notice></div>
+    <button class="shpd-login__button" type="button" onclick={backToLogin}>
+      {t('setPassword.backToLogin')}
+    </button>
   {:else}
-    <p class="shpd-login__intro">{t('setPassword.intro')}</p>
+    <p class="shpd-login__intro">{intro}</p>
 
+    {#if content.password}
     <div class="shpd-login__field">
       <label class="shpd-login__label" for="set-password">{t('setPassword.password')}</label>
       <input
@@ -95,7 +153,7 @@
         class="shpd-login__input"
         type="password"
         autocomplete="new-password"
-        disabled={loading}
+        disabled={busy}
         bind:value={password}
         onkeydown={handleKeydown}
       />
@@ -108,26 +166,47 @@
         class="shpd-login__input"
         type="password"
         autocomplete="new-password"
-        disabled={loading}
+        disabled={busy}
         bind:value={confirm}
         onkeydown={handleKeydown}
       />
     </div>
 
     <p class="shpd-login__hint">{t('setPassword.policyHint', { min: MIN_LENGTH })}</p>
-
-    {#if errorMessage}
-      <div class="shpd-login__notice"><Notice tone="danger">{errorMessage}</Notice></div>
     {/if}
 
+    {#if errorMessage}
+      <div class="shpd-login__notice"><Notice tone="danger" data-testid="token-screen-error">{errorMessage}</Notice></div>
+    {/if}
+
+    {#if content.password}
     <button
       class="shpd-login__button"
       type="button"
-      disabled={loading}
+      disabled={busy}
       onclick={handleSubmit}
     >
       {loading ? t('setPassword.submitting') : t('setPassword.submit')}
     </button>
+    {/if}
+
+    {#if content.providers.length > 0}
+      <!-- Oddělovač jen když je vidět i formulář hesla (jako LoginScreen) -->
+      {#if content.password}
+        <div class="shpd-login__divider">{t('login.providerHint')}</div>
+      {/if}
+      {#each content.providers as provider (provider.id)}
+        <button
+          class="shpd-login__provider"
+          type="button"
+          data-testid="invite-provider-{provider.id}"
+          disabled={busy}
+          onclick={() => startProvider(provider.id)}
+        >
+          {linkingProvider === provider.id ? t('invite.provider.starting') : provider.label}
+        </button>
+      {/each}
+    {/if}
   {/if}
 </CenteredScreen>
 
@@ -222,6 +301,46 @@
   }
 
   .shpd-login__button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .shpd-login__divider {
+    display: flex;
+    align-items: center;
+    gap: var(--shpd-space-sm);
+    margin: var(--shpd-space-lg) 0 var(--shpd-space-md);
+    font-size: var(--shpd-font-size-sm);
+    color: var(--shpd-color-text-secondary);
+  }
+
+  .shpd-login__divider::before,
+  .shpd-login__divider::after {
+    content: '';
+    flex: 1;
+    border-top: 1px solid var(--shpd-color-border);
+  }
+
+  .shpd-login__provider {
+    display: block;
+    width: 100%;
+    margin-top: var(--shpd-space-sm);
+    padding: var(--shpd-space-sm) var(--shpd-space-md);
+    font-size: var(--shpd-font-size-base);
+    font-weight: 500;
+    color: var(--shpd-color-text);
+    background-color: var(--shpd-color-bg);
+    border: 1px solid var(--shpd-color-border);
+    border-radius: var(--shpd-radius-md);
+    transition: border-color 0.15s, background-color 0.15s;
+  }
+
+  .shpd-login__provider:hover:not(:disabled) {
+    background-color: var(--shpd-color-bg-secondary);
+    border-color: var(--shpd-color-border-focus);
+  }
+
+  .shpd-login__provider:disabled {
     opacity: 0.6;
     cursor: not-allowed;
   }

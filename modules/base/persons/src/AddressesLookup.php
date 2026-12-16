@@ -29,14 +29,16 @@ class AddressesLookup extends TableLookup
         if ($personId <= 0) {
             return [];
         }
+        // Dnešek z PHP — v zóně zdroje dat, ne SQL funkcí času (#179 D4).
+        $today = date('Y-m-d');
         $rows = $this->db->fetchAll(
             'SELECT `id`, `display_line` FROM `base_persons_addresses`'
             . ' WHERE `person` = %i'
-            . ' AND (`valid_from` IS NULL OR `valid_from` <= CURDATE())'
-            . ' AND (`valid_to`   IS NULL OR `valid_to`   >= CURDATE())'
+            . ' AND (`valid_from` IS NULL OR `valid_from` <= %s)'
+            . ' AND (`valid_to`   IS NULL OR `valid_to`   >= %s)'
             . ' ORDER BY `order_pos` ASC, `id` ASC'
             . ' LIMIT %i',
-            $personId, $limit,
+            $personId, $today, $today, $limit,
         );
         return array_map(fn(array $r) => self::buildItem($r), $rows);
     }

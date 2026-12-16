@@ -137,6 +137,18 @@ class RateLimitMiddlewareTest extends TestCase
 		$this->assertSame('10', $mw->getHeaders()['X-RateLimit-Limit']);
 	}
 
+	public function testInviteLinkStartUsesLoginLimit(): void
+	{
+		// Start připojení účtu pozvánkou (#44 D9) přijímá token pozvánky
+		// bez přihlášení — hádání tokenů brzdí limit přihlášení.
+		$mw   = new TestableRateLimitMiddleware();
+		$auth = AuthContext::anonymous();
+		$req  = $this->req('POST', '/api/v1/_auth/oidc/link-start', '127.0.0.1');
+		$mw->handle($req, $auth, $this->route('auth', 'oidcLinkStart'), $this->db);
+
+		$this->assertSame('10', $mw->getHeaders()['X-RateLimit-Limit']);
+	}
+
 	// ── Over limit ────────────────────────────────────────────────────────────
 
 	public function testRequestOverLimitReturns429(): void

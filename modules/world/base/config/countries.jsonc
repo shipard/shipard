@@ -18,6 +18,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["ca"],
+        "timeZone": "Europe/Andorra",
     },
     "ae": {
         "alpha3": "are",
@@ -33,6 +34,7 @@
         "continent": "asia",
         "currency": "aed",
         "languages": ["ar"],
+        "timeZone": "Asia/Dubai",
     },
     "af": {
         "alpha3": "afg",
@@ -48,6 +50,7 @@
         "continent": "asia",
         "currency": "afn",
         "languages": ["ps", "fa"],
+        "timeZone": "Asia/Kabul",
     },
     "ag": {
         "alpha3": "atg",
@@ -63,6 +66,7 @@
         "continent": "north_america",
         "currency": "xcd",
         "languages": ["en"],
+        "timeZone": "America/Antigua",
     },
     "al": {
         "alpha3": "alb",
@@ -78,6 +82,7 @@
         "continent": "europe",
         "currency": "all",
         "languages": ["sq"],
+        "timeZone": "Europe/Tirane",
     },
     "am": {
         "alpha3": "arm",
@@ -93,6 +98,7 @@
         "continent": "asia",
         "currency": "amd",
         "languages": ["hy"],
+        "timeZone": "Asia/Yerevan",
     },
     "ao": {
         "alpha3": "ago",
@@ -108,6 +114,7 @@
         "continent": "africa",
         "currency": "aoa",
         "languages": ["pt"],
+        "timeZone": "Africa/Luanda",
     },
     "ar": {
         "alpha3": "arg",
@@ -138,6 +145,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["de"],
+        "timeZone": "Europe/Vienna",
     },
     "au": {
         "alpha3": "aus",
@@ -168,6 +176,7 @@
         "continent": "asia",
         "currency": "azn",
         "languages": ["az"],
+        "timeZone": "Asia/Baku",
     },
     "ba": {
         "alpha3": "bih",
@@ -183,6 +192,7 @@
         "continent": "europe",
         "currency": "bam",
         "languages": ["bs", "hr", "sr"],
+        "timeZone": "Europe/Sarajevo",
     },
     "bb": {
         "alpha3": "brb",
@@ -198,6 +208,7 @@
         "continent": "north_america",
         "currency": "bbd",
         "languages": ["en"],
+        "timeZone": "America/Barbados",
     },
     "bd": {
         "alpha3": "bgd",
@@ -213,6 +224,7 @@
         "continent": "asia",
         "currency": "bdt",
         "languages": ["bn"],
+        "timeZone": "Asia/Dhaka",
     },
     "be": {
         "alpha3": "bel",
@@ -228,6 +240,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["nl", "fr", "de"],
+        "timeZone": "Europe/Brussels",
     },
     "bf": {
         "alpha3": "bfa",
@@ -243,6 +256,7 @@
         "continent": "africa",
         "currency": "xof",
         "languages": ["fr"],
+        "timeZone": "Africa/Ouagadougou",
     },
     "bg": {
         "alpha3": "bgr",
@@ -258,6 +272,7 @@
         "continent": "europe",
         "currency": "bgn",
         "languages": ["bg"],
+        "timeZone": "Europe/Sofia",
     },
     "bh": {
         "alpha3": "bhr",
@@ -273,6 +288,7 @@
         "continent": "asia",
         "currency": "bhd",
         "languages": ["ar"],
+        "timeZone": "Asia/Bahrain",
     },
     "bi": {
         "alpha3": "bdi",
@@ -288,6 +304,7 @@
         "continent": "africa",
         "currency": "bif",
         "languages": ["rn", "fr"],
+        "timeZone": "Africa/Bujumbura",
     },
     "bj": {
         "alpha3": "ben",
@@ -303,6 +320,7 @@
         "continent": "africa",
         "currency": "xof",
         "languages": ["fr"],
+        "timeZone": "Africa/Porto-Novo",
     },
     "bn": {
         "alpha3": "brn",
@@ -318,6 +336,7 @@
         "continent": "asia",
         "currency": "bnd",
         "languages": ["ms"],
+        "timeZone": "Asia/Brunei",
     },
     "bo": {
         "alpha3": "bol",
@@ -333,6 +352,7 @@
         "continent": "south_america",
         "currency": "bob",
         "languages": ["es", "qu", "ay"],
+        "timeZone": "America/La_Paz",
     },
     "br": {
         "alpha3": "bra",
@@ -363,6 +383,7 @@
         "continent": "north_america",
         "currency": "bsd",
         "languages": ["en"],
+        "timeZone": "America/Nassau",
     },
     "bt": {
         "alpha3": "btn",
@@ -378,6 +399,7 @@
         "continent": "asia",
         "currency": "btn",
         "languages": ["dz"],
+        "timeZone": "Asia/Thimphu",
     },
     "bw": {
         "alpha3": "bwa",
@@ -393,6 +415,7 @@
         "continent": "africa",
         "currency": "bwp",
         "languages": ["en", "tn"],
+        "timeZone": "Africa/Gaborone",
     },
     "by": {
         "alpha3": "blr",
@@ -408,6 +431,7 @@
         "continent": "europe",
         "currency": "byn",
         "languages": ["be", "ru"],
+        "timeZone": "Europe/Minsk",
     },
     "bz": {
         "alpha3": "blz",
@@ -423,6 +447,7 @@
         "continent": "north_america",
         "currency": "bzd",
         "languages": ["en", "es"],
+        "timeZone": "America/Belize",
     },
     "ca": {
         "alpha3": "can",
@@ -468,6 +493,7 @@
         "continent": "africa",
         "currency": "xaf",
         "languages": ["sg", "fr"],
+        "timeZone": "Africa/Bangui",
     },
     "cg": {
         "alpha3": "cog",
@@ -483,6 +509,7 @@
         "continent": "africa",
         "currency": "xaf",
         "languages": ["fr", "ln"],
+        "timeZone": "Africa/Brazzaville",
     },
     "ch": {
         "alpha3": "che",
@@ -498,6 +525,7 @@
         "continent": "europe",
         "currency": "chf",
         "languages": ["de", "fr", "it", "rm"],
+        "timeZone": "Europe/Zurich",
     },
     "ci": {
         "alpha3": "civ",
@@ -513,6 +541,7 @@
         "continent": "africa",
         "currency": "xof",
         "languages": ["fr"],
+        "timeZone": "Africa/Abidjan",
     },
     "cl": {
         "alpha3": "chl",
@@ -543,6 +572,7 @@
         "continent": "africa",
         "currency": "xaf",
         "languages": ["en", "fr"],
+        "timeZone": "Africa/Douala",
     },
     "cn": {
         "alpha3": "chn",
@@ -573,6 +603,7 @@
         "continent": "south_america",
         "currency": "cop",
         "languages": ["es"],
+        "timeZone": "America/Bogota",
     },
     "cr": {
         "alpha3": "cri",
@@ -588,6 +619,7 @@
         "continent": "north_america",
         "currency": "crc",
         "languages": ["es"],
+        "timeZone": "America/Costa_Rica",
     },
     "cu": {
         "alpha3": "cub",
@@ -603,6 +635,7 @@
         "continent": "north_america",
         "currency": "cup",
         "languages": ["es"],
+        "timeZone": "America/Havana",
     },
     "cv": {
         "alpha3": "cpv",
@@ -618,6 +651,7 @@
         "continent": "africa",
         "currency": "cve",
         "languages": ["pt"],
+        "timeZone": "Atlantic/Cape_Verde",
     },
     "cy": {
         "alpha3": "cyp",
@@ -633,6 +667,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["el", "tr"],
+        "timeZone": "Asia/Nicosia",
     },
     "cz": {
         "alpha3": "cze",
@@ -648,6 +683,7 @@
         "continent": "europe",
         "currency": "czk",
         "languages": ["cs"],
+        "timeZone": "Europe/Prague",
     },
     "de": {
         "alpha3": "deu",
@@ -663,6 +699,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["de"],
+        "timeZone": "Europe/Berlin",
     },
     "dj": {
         "alpha3": "dji",
@@ -678,6 +715,7 @@
         "continent": "africa",
         "currency": "djf",
         "languages": ["fr", "ar"],
+        "timeZone": "Africa/Djibouti",
     },
     "dk": {
         "alpha3": "dnk",
@@ -693,6 +731,7 @@
         "continent": "europe",
         "currency": "dkk",
         "languages": ["da"],
+        "timeZone": "Europe/Copenhagen",
     },
     "dm": {
         "alpha3": "dma",
@@ -708,6 +747,7 @@
         "continent": "north_america",
         "currency": "xcd",
         "languages": ["en"],
+        "timeZone": "America/Dominica",
     },
     "do": {
         "alpha3": "dom",
@@ -723,6 +763,7 @@
         "continent": "north_america",
         "currency": "dop",
         "languages": ["es"],
+        "timeZone": "America/Santo_Domingo",
     },
     "dz": {
         "alpha3": "dza",
@@ -738,6 +779,7 @@
         "continent": "africa",
         "currency": "dzd",
         "languages": ["ar"],
+        "timeZone": "Africa/Algiers",
     },
     "ec": {
         "alpha3": "ecu",
@@ -768,6 +810,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["et"],
+        "timeZone": "Europe/Tallinn",
     },
     "eg": {
         "alpha3": "egy",
@@ -783,6 +826,7 @@
         "continent": "africa",
         "currency": "egp",
         "languages": ["ar"],
+        "timeZone": "Africa/Cairo",
     },
     "er": {
         "alpha3": "eri",
@@ -798,6 +842,7 @@
         "continent": "africa",
         "currency": "ern",
         "languages": ["ti", "ar", "en"],
+        "timeZone": "Africa/Asmara",
     },
     "es": {
         "alpha3": "esp",
@@ -813,6 +858,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["es"],
+        "timeZone": "Europe/Madrid",
     },
     "et": {
         "alpha3": "eth",
@@ -828,6 +874,7 @@
         "continent": "africa",
         "currency": "etb",
         "languages": ["am"],
+        "timeZone": "Africa/Addis_Ababa",
     },
     "fi": {
         "alpha3": "fin",
@@ -843,6 +890,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["fi", "sv"],
+        "timeZone": "Europe/Helsinki",
     },
     "fj": {
         "alpha3": "fji",
@@ -858,6 +906,7 @@
         "continent": "oceania",
         "currency": "fjd",
         "languages": ["en", "fj", "hi"],
+        "timeZone": "Pacific/Fiji",
     },
     "fm": {
         "alpha3": "fsm",
@@ -888,6 +937,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["fr"],
+        "timeZone": "Europe/Paris",
     },
     "ga": {
         "alpha3": "gab",
@@ -903,6 +953,7 @@
         "continent": "africa",
         "currency": "xaf",
         "languages": ["fr"],
+        "timeZone": "Africa/Libreville",
     },
     "gb": {
         "alpha3": "gbr",
@@ -918,6 +969,7 @@
         "continent": "europe",
         "currency": "gbp",
         "languages": ["en"],
+        "timeZone": "Europe/London",
     },
     "gd": {
         "alpha3": "grd",
@@ -933,6 +985,7 @@
         "continent": "north_america",
         "currency": "xcd",
         "languages": ["en"],
+        "timeZone": "America/Grenada",
     },
     "ge": {
         "alpha3": "geo",
@@ -948,6 +1001,7 @@
         "continent": "asia",
         "currency": "gel",
         "languages": ["ka"],
+        "timeZone": "Asia/Tbilisi",
     },
     "gh": {
         "alpha3": "gha",
@@ -963,6 +1017,7 @@
         "continent": "africa",
         "currency": "ghs",
         "languages": ["en"],
+        "timeZone": "Africa/Accra",
     },
     "gm": {
         "alpha3": "gmb",
@@ -978,6 +1033,7 @@
         "continent": "africa",
         "currency": "gmd",
         "languages": ["en"],
+        "timeZone": "Africa/Banjul",
     },
     "gn": {
         "alpha3": "gin",
@@ -993,6 +1049,7 @@
         "continent": "africa",
         "currency": "gnf",
         "languages": ["fr"],
+        "timeZone": "Africa/Conakry",
     },
     "gq": {
         "alpha3": "gnq",
@@ -1008,6 +1065,7 @@
         "continent": "africa",
         "currency": "xaf",
         "languages": ["es", "fr", "pt"],
+        "timeZone": "Africa/Malabo",
     },
     "gr": {
         "alpha3": "grc",
@@ -1023,6 +1081,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["el"],
+        "timeZone": "Europe/Athens",
     },
     "gt": {
         "alpha3": "gtm",
@@ -1038,6 +1097,7 @@
         "continent": "north_america",
         "currency": "gtq",
         "languages": ["es"],
+        "timeZone": "America/Guatemala",
     },
     "gw": {
         "alpha3": "gnb",
@@ -1053,6 +1113,7 @@
         "continent": "africa",
         "currency": "xof",
         "languages": ["pt"],
+        "timeZone": "Africa/Bissau",
     },
     "gy": {
         "alpha3": "guy",
@@ -1068,6 +1129,7 @@
         "continent": "south_america",
         "currency": "gyd",
         "languages": ["en"],
+        "timeZone": "America/Guyana",
     },
     "hn": {
         "alpha3": "hnd",
@@ -1083,6 +1145,7 @@
         "continent": "north_america",
         "currency": "hnl",
         "languages": ["es"],
+        "timeZone": "America/Tegucigalpa",
     },
     "hr": {
         "alpha3": "hrv",
@@ -1098,6 +1161,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["hr"],
+        "timeZone": "Europe/Zagreb",
     },
     "ht": {
         "alpha3": "hti",
@@ -1113,6 +1177,7 @@
         "continent": "north_america",
         "currency": "htg",
         "languages": ["ht", "fr"],
+        "timeZone": "America/Port-au-Prince",
     },
     "hu": {
         "alpha3": "hun",
@@ -1128,6 +1193,7 @@
         "continent": "europe",
         "currency": "huf",
         "languages": ["hu"],
+        "timeZone": "Europe/Budapest",
     },
     "id": {
         "alpha3": "idn",
@@ -1158,6 +1224,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["ga", "en"],
+        "timeZone": "Europe/Dublin",
     },
     "il": {
         "alpha3": "isr",
@@ -1173,6 +1240,7 @@
         "continent": "asia",
         "currency": "ils",
         "languages": ["he", "ar"],
+        "timeZone": "Asia/Jerusalem",
     },
     "in": {
         "alpha3": "ind",
@@ -1188,6 +1256,7 @@
         "continent": "asia",
         "currency": "inr",
         "languages": ["hi", "en"],
+        "timeZone": "Asia/Kolkata",
     },
     "iq": {
         "alpha3": "irq",
@@ -1203,6 +1272,7 @@
         "continent": "asia",
         "currency": "iqd",
         "languages": ["ar", "ku"],
+        "timeZone": "Asia/Baghdad",
     },
     "ir": {
         "alpha3": "irn",
@@ -1218,6 +1288,7 @@
         "continent": "asia",
         "currency": "irr",
         "languages": ["fa"],
+        "timeZone": "Asia/Tehran",
     },
     "is": {
         "alpha3": "isl",
@@ -1233,6 +1304,7 @@
         "continent": "europe",
         "currency": "isk",
         "languages": ["is"],
+        "timeZone": "Atlantic/Reykjavik",
     },
     "it": {
         "alpha3": "ita",
@@ -1248,6 +1320,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["it"],
+        "timeZone": "Europe/Rome",
     },
     "jm": {
         "alpha3": "jam",
@@ -1263,6 +1336,7 @@
         "continent": "north_america",
         "currency": "jmd",
         "languages": ["en"],
+        "timeZone": "America/Jamaica",
     },
     "jo": {
         "alpha3": "jor",
@@ -1278,6 +1352,7 @@
         "continent": "asia",
         "currency": "jod",
         "languages": ["ar"],
+        "timeZone": "Asia/Amman",
     },
     "jp": {
         "alpha3": "jpn",
@@ -1293,6 +1368,7 @@
         "continent": "asia",
         "currency": "jpy",
         "languages": ["ja"],
+        "timeZone": "Asia/Tokyo",
     },
     "ke": {
         "alpha3": "ken",
@@ -1308,6 +1384,7 @@
         "continent": "africa",
         "currency": "kes",
         "languages": ["en", "sw"],
+        "timeZone": "Africa/Nairobi",
     },
     "kg": {
         "alpha3": "kgz",
@@ -1323,6 +1400,7 @@
         "continent": "asia",
         "currency": "kgs",
         "languages": ["ky", "ru"],
+        "timeZone": "Asia/Bishkek",
     },
     "kh": {
         "alpha3": "khm",
@@ -1338,6 +1416,7 @@
         "continent": "asia",
         "currency": "khr",
         "languages": ["km"],
+        "timeZone": "Asia/Phnom_Penh",
     },
     "ki": {
         "alpha3": "kir",
@@ -1368,6 +1447,7 @@
         "continent": "africa",
         "currency": "kmf",
         "languages": ["ar", "fr"],
+        "timeZone": "Indian/Comoro",
     },
     "kn": {
         "alpha3": "kna",
@@ -1383,6 +1463,7 @@
         "continent": "north_america",
         "currency": "xcd",
         "languages": ["en"],
+        "timeZone": "America/St_Kitts",
     },
     "kp": {
         "alpha3": "prk",
@@ -1398,6 +1479,7 @@
         "continent": "asia",
         "currency": "kpw",
         "languages": ["ko"],
+        "timeZone": "Asia/Pyongyang",
     },
     "kr": {
         "alpha3": "kor",
@@ -1413,6 +1495,7 @@
         "continent": "asia",
         "currency": "krw",
         "languages": ["ko"],
+        "timeZone": "Asia/Seoul",
     },
     "kw": {
         "alpha3": "kwt",
@@ -1428,6 +1511,7 @@
         "continent": "asia",
         "currency": "kwd",
         "languages": ["ar"],
+        "timeZone": "Asia/Kuwait",
     },
     "kz": {
         "alpha3": "kaz",
@@ -1458,6 +1542,7 @@
         "continent": "asia",
         "currency": "lak",
         "languages": ["lo"],
+        "timeZone": "Asia/Vientiane",
     },
     "lb": {
         "alpha3": "lbn",
@@ -1473,6 +1558,7 @@
         "continent": "asia",
         "currency": "lbp",
         "languages": ["ar", "fr"],
+        "timeZone": "Asia/Beirut",
     },
     "lc": {
         "alpha3": "lca",
@@ -1488,6 +1574,7 @@
         "continent": "north_america",
         "currency": "xcd",
         "languages": ["en"],
+        "timeZone": "America/St_Lucia",
     },
     "li": {
         "alpha3": "lie",
@@ -1503,6 +1590,7 @@
         "continent": "europe",
         "currency": "chf",
         "languages": ["de"],
+        "timeZone": "Europe/Vaduz",
     },
     "lk": {
         "alpha3": "lka",
@@ -1518,6 +1606,7 @@
         "continent": "asia",
         "currency": "lkr",
         "languages": ["si", "ta"],
+        "timeZone": "Asia/Colombo",
     },
     "lr": {
         "alpha3": "lbr",
@@ -1533,6 +1622,7 @@
         "continent": "africa",
         "currency": "lrd",
         "languages": ["en"],
+        "timeZone": "Africa/Monrovia",
     },
     "ls": {
         "alpha3": "lso",
@@ -1548,6 +1638,7 @@
         "continent": "africa",
         "currency": "lsl",
         "languages": ["st", "en"],
+        "timeZone": "Africa/Maseru",
     },
     "lt": {
         "alpha3": "ltu",
@@ -1563,6 +1654,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["lt"],
+        "timeZone": "Europe/Vilnius",
     },
     "lu": {
         "alpha3": "lux",
@@ -1578,6 +1670,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["lb", "fr", "de"],
+        "timeZone": "Europe/Luxembourg",
     },
     "lv": {
         "alpha3": "lva",
@@ -1593,6 +1686,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["lv"],
+        "timeZone": "Europe/Riga",
     },
     "ly": {
         "alpha3": "lby",
@@ -1608,6 +1702,7 @@
         "continent": "africa",
         "currency": "lyd",
         "languages": ["ar"],
+        "timeZone": "Africa/Tripoli",
     },
     "ma": {
         "alpha3": "mar",
@@ -1623,6 +1718,7 @@
         "continent": "africa",
         "currency": "mad",
         "languages": ["ar"],
+        "timeZone": "Africa/Casablanca",
     },
     "mc": {
         "alpha3": "mco",
@@ -1638,6 +1734,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["fr"],
+        "timeZone": "Europe/Monaco",
     },
     "md": {
         "alpha3": "mda",
@@ -1653,6 +1750,7 @@
         "continent": "europe",
         "currency": "mdl",
         "languages": ["ro"],
+        "timeZone": "Europe/Chisinau",
     },
     "me": {
         "alpha3": "mne",
@@ -1668,6 +1766,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["sr"],
+        "timeZone": "Europe/Podgorica",
     },
     "mg": {
         "alpha3": "mdg",
@@ -1683,6 +1782,7 @@
         "continent": "africa",
         "currency": "mga",
         "languages": ["mg", "fr"],
+        "timeZone": "Indian/Antananarivo",
     },
     "mh": {
         "alpha3": "mhl",
@@ -1713,6 +1813,7 @@
         "continent": "europe",
         "currency": "mkd",
         "languages": ["mk"],
+        "timeZone": "Europe/Skopje",
     },
     "ml": {
         "alpha3": "mli",
@@ -1728,6 +1829,7 @@
         "continent": "africa",
         "currency": "xof",
         "languages": ["fr", "bm"],
+        "timeZone": "Africa/Bamako",
     },
     "mm": {
         "alpha3": "mmr",
@@ -1743,6 +1845,7 @@
         "continent": "asia",
         "currency": "mmk",
         "languages": ["my"],
+        "timeZone": "Asia/Yangon",
     },
     "mn": {
         "alpha3": "mng",
@@ -1773,6 +1876,7 @@
         "continent": "africa",
         "currency": "mru",
         "languages": ["ar"],
+        "timeZone": "Africa/Nouakchott",
     },
     "mt": {
         "alpha3": "mlt",
@@ -1788,6 +1892,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["mt", "en"],
+        "timeZone": "Europe/Malta",
     },
     "mu": {
         "alpha3": "mus",
@@ -1803,6 +1908,7 @@
         "continent": "africa",
         "currency": "mur",
         "languages": ["en", "fr"],
+        "timeZone": "Indian/Mauritius",
     },
     "mv": {
         "alpha3": "mdv",
@@ -1818,6 +1924,7 @@
         "continent": "asia",
         "currency": "mvr",
         "languages": ["dv"],
+        "timeZone": "Indian/Maldives",
     },
     "mw": {
         "alpha3": "mwi",
@@ -1833,6 +1940,7 @@
         "continent": "africa",
         "currency": "mwk",
         "languages": ["en", "ny"],
+        "timeZone": "Africa/Blantyre",
     },
     "mx": {
         "alpha3": "mex",
@@ -1878,6 +1986,7 @@
         "continent": "africa",
         "currency": "mzn",
         "languages": ["pt"],
+        "timeZone": "Africa/Maputo",
     },
     "na": {
         "alpha3": "nam",
@@ -1893,6 +2002,7 @@
         "continent": "africa",
         "currency": "nad",
         "languages": ["en"],
+        "timeZone": "Africa/Windhoek",
     },
     "ne": {
         "alpha3": "ner",
@@ -1908,6 +2018,7 @@
         "continent": "africa",
         "currency": "xof",
         "languages": ["fr"],
+        "timeZone": "Africa/Niamey",
     },
     "ng": {
         "alpha3": "nga",
@@ -1923,6 +2034,7 @@
         "continent": "africa",
         "currency": "ngn",
         "languages": ["en"],
+        "timeZone": "Africa/Lagos",
     },
     "ni": {
         "alpha3": "nic",
@@ -1938,6 +2050,7 @@
         "continent": "north_america",
         "currency": "nio",
         "languages": ["es"],
+        "timeZone": "America/Managua",
     },
     "nl": {
         "alpha3": "nld",
@@ -1953,6 +2066,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["nl"],
+        "timeZone": "Europe/Amsterdam",
     },
     "no": {
         "alpha3": "nor",
@@ -1968,6 +2082,7 @@
         "continent": "europe",
         "currency": "nok",
         "languages": ["no", "nb", "nn"],
+        "timeZone": "Europe/Oslo",
     },
     "np": {
         "alpha3": "npl",
@@ -1983,6 +2098,7 @@
         "continent": "asia",
         "currency": "npr",
         "languages": ["ne"],
+        "timeZone": "Asia/Kathmandu",
     },
     "nr": {
         "alpha3": "nru",
@@ -1998,6 +2114,7 @@
         "continent": "oceania",
         "currency": "aud",
         "languages": ["na", "en"],
+        "timeZone": "Pacific/Nauru",
     },
     "nz": {
         "alpha3": "nzl",
@@ -2028,6 +2145,7 @@
         "continent": "asia",
         "currency": "omr",
         "languages": ["ar"],
+        "timeZone": "Asia/Muscat",
     },
     "pa": {
         "alpha3": "pan",
@@ -2043,6 +2161,7 @@
         "continent": "north_america",
         "currency": "pab",
         "languages": ["es"],
+        "timeZone": "America/Panama",
     },
     "pe": {
         "alpha3": "per",
@@ -2058,6 +2177,7 @@
         "continent": "south_america",
         "currency": "pen",
         "languages": ["es", "qu"],
+        "timeZone": "America/Lima",
     },
     "pg": {
         "alpha3": "png",
@@ -2088,6 +2208,7 @@
         "continent": "asia",
         "currency": "php",
         "languages": ["tl", "en"],
+        "timeZone": "Asia/Manila",
     },
     "pk": {
         "alpha3": "pak",
@@ -2103,6 +2224,7 @@
         "continent": "asia",
         "currency": "pkr",
         "languages": ["ur", "en"],
+        "timeZone": "Asia/Karachi",
     },
     "pl": {
         "alpha3": "pol",
@@ -2118,6 +2240,7 @@
         "continent": "europe",
         "currency": "pln",
         "languages": ["pl"],
+        "timeZone": "Europe/Warsaw",
     },
     "pt": {
         "alpha3": "prt",
@@ -2133,6 +2256,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["pt"],
+        "timeZone": "Europe/Lisbon",
     },
     "pw": {
         "alpha3": "plw",
@@ -2148,6 +2272,7 @@
         "continent": "oceania",
         "currency": "usd",
         "languages": ["en"],
+        "timeZone": "Pacific/Palau",
     },
     "py": {
         "alpha3": "pry",
@@ -2163,6 +2288,7 @@
         "continent": "south_america",
         "currency": "pyg",
         "languages": ["es", "gn"],
+        "timeZone": "America/Asuncion",
     },
     "qa": {
         "alpha3": "qat",
@@ -2178,6 +2304,7 @@
         "continent": "asia",
         "currency": "qar",
         "languages": ["ar"],
+        "timeZone": "Asia/Qatar",
     },
     "ro": {
         "alpha3": "rou",
@@ -2193,6 +2320,7 @@
         "continent": "europe",
         "currency": "ron",
         "languages": ["ro"],
+        "timeZone": "Europe/Bucharest",
     },
     "rs": {
         "alpha3": "srb",
@@ -2208,6 +2336,7 @@
         "continent": "europe",
         "currency": "rsd",
         "languages": ["sr"],
+        "timeZone": "Europe/Belgrade",
     },
     "ru": {
         "alpha3": "rus",
@@ -2238,6 +2367,7 @@
         "continent": "africa",
         "currency": "rwf",
         "languages": ["rw", "en", "fr"],
+        "timeZone": "Africa/Kigali",
     },
     "sa": {
         "alpha3": "sau",
@@ -2253,6 +2383,7 @@
         "continent": "asia",
         "currency": "sar",
         "languages": ["ar"],
+        "timeZone": "Asia/Riyadh",
     },
     "sb": {
         "alpha3": "slb",
@@ -2268,6 +2399,7 @@
         "continent": "oceania",
         "currency": "sbd",
         "languages": ["en"],
+        "timeZone": "Pacific/Guadalcanal",
     },
     "sc": {
         "alpha3": "syc",
@@ -2283,6 +2415,7 @@
         "continent": "africa",
         "currency": "scr",
         "languages": ["en", "fr"],
+        "timeZone": "Indian/Mahe",
     },
     "sd": {
         "alpha3": "sdn",
@@ -2298,6 +2431,7 @@
         "continent": "africa",
         "currency": "sdg",
         "languages": ["ar", "en"],
+        "timeZone": "Africa/Khartoum",
     },
     "se": {
         "alpha3": "swe",
@@ -2313,6 +2447,7 @@
         "continent": "europe",
         "currency": "sek",
         "languages": ["sv"],
+        "timeZone": "Europe/Stockholm",
     },
     "sg": {
         "alpha3": "sgp",
@@ -2328,6 +2463,7 @@
         "continent": "asia",
         "currency": "sgd",
         "languages": ["en", "ms", "zh", "ta"],
+        "timeZone": "Asia/Singapore",
     },
     "si": {
         "alpha3": "svn",
@@ -2343,6 +2479,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["sl"],
+        "timeZone": "Europe/Ljubljana",
     },
     "sk": {
         "alpha3": "svk",
@@ -2358,6 +2495,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["sk"],
+        "timeZone": "Europe/Bratislava",
     },
     "sl": {
         "alpha3": "sle",
@@ -2373,6 +2511,7 @@
         "continent": "africa",
         "currency": "sle",
         "languages": ["en"],
+        "timeZone": "Africa/Freetown",
     },
     "sm": {
         "alpha3": "smr",
@@ -2388,6 +2527,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["it"],
+        "timeZone": "Europe/San_Marino",
     },
     "sn": {
         "alpha3": "sen",
@@ -2403,6 +2543,7 @@
         "continent": "africa",
         "currency": "xof",
         "languages": ["fr", "wo"],
+        "timeZone": "Africa/Dakar",
     },
     "so": {
         "alpha3": "som",
@@ -2418,6 +2559,7 @@
         "continent": "africa",
         "currency": "sos",
         "languages": ["so", "ar"],
+        "timeZone": "Africa/Mogadishu",
     },
     "sr": {
         "alpha3": "sur",
@@ -2433,6 +2575,7 @@
         "continent": "south_america",
         "currency": "srd",
         "languages": ["nl"],
+        "timeZone": "America/Paramaribo",
     },
     "ss": {
         "alpha3": "ssd",
@@ -2448,6 +2591,7 @@
         "continent": "africa",
         "currency": "ssp",
         "languages": ["en"],
+        "timeZone": "Africa/Juba",
     },
     "st": {
         "alpha3": "stp",
@@ -2463,6 +2607,7 @@
         "continent": "africa",
         "currency": "stn",
         "languages": ["pt"],
+        "timeZone": "Africa/Sao_Tome",
     },
     "sv": {
         "alpha3": "slv",
@@ -2478,6 +2623,7 @@
         "continent": "north_america",
         "currency": "usd",
         "languages": ["es"],
+        "timeZone": "America/El_Salvador",
     },
     "sy": {
         "alpha3": "syr",
@@ -2493,6 +2639,7 @@
         "continent": "asia",
         "currency": "syp",
         "languages": ["ar"],
+        "timeZone": "Asia/Damascus",
     },
     "sz": {
         "alpha3": "swz",
@@ -2508,6 +2655,7 @@
         "continent": "africa",
         "currency": "szl",
         "languages": ["en", "ss"],
+        "timeZone": "Africa/Mbabane",
     },
     "td": {
         "alpha3": "tcd",
@@ -2523,6 +2671,7 @@
         "continent": "africa",
         "currency": "xaf",
         "languages": ["fr", "ar"],
+        "timeZone": "Africa/Ndjamena",
     },
     "tg": {
         "alpha3": "tgo",
@@ -2538,6 +2687,7 @@
         "continent": "africa",
         "currency": "xof",
         "languages": ["fr"],
+        "timeZone": "Africa/Lome",
     },
     "th": {
         "alpha3": "tha",
@@ -2553,6 +2703,7 @@
         "continent": "asia",
         "currency": "thb",
         "languages": ["th"],
+        "timeZone": "Asia/Bangkok",
     },
     "tj": {
         "alpha3": "tjk",
@@ -2568,6 +2719,7 @@
         "continent": "asia",
         "currency": "tjs",
         "languages": ["tg"],
+        "timeZone": "Asia/Dushanbe",
     },
     "tl": {
         "alpha3": "tls",
@@ -2583,6 +2735,7 @@
         "continent": "asia",
         "currency": "usd",
         "languages": ["pt"],
+        "timeZone": "Asia/Dili",
     },
     "tm": {
         "alpha3": "tkm",
@@ -2598,6 +2751,7 @@
         "continent": "asia",
         "currency": "tmt",
         "languages": ["tk"],
+        "timeZone": "Asia/Ashgabat",
     },
     "tn": {
         "alpha3": "tun",
@@ -2613,6 +2767,7 @@
         "continent": "africa",
         "currency": "tnd",
         "languages": ["ar"],
+        "timeZone": "Africa/Tunis",
     },
     "to": {
         "alpha3": "ton",
@@ -2628,6 +2783,7 @@
         "continent": "oceania",
         "currency": "top",
         "languages": ["to", "en"],
+        "timeZone": "Pacific/Tongatapu",
     },
     "tr": {
         "alpha3": "tur",
@@ -2643,6 +2799,7 @@
         "continent": "asia",
         "currency": "try",
         "languages": ["tr"],
+        "timeZone": "Europe/Istanbul",
     },
     "tt": {
         "alpha3": "tto",
@@ -2658,6 +2815,7 @@
         "continent": "north_america",
         "currency": "ttd",
         "languages": ["en"],
+        "timeZone": "America/Port_of_Spain",
     },
     "tv": {
         "alpha3": "tuv",
@@ -2673,6 +2831,7 @@
         "continent": "oceania",
         "currency": "aud",
         "languages": ["en"],
+        "timeZone": "Pacific/Funafuti",
     },
     "tw": {
         "alpha3": "twn",
@@ -2688,6 +2847,7 @@
         "continent": "asia",
         "currency": "twd",
         "languages": ["zh"],
+        "timeZone": "Asia/Taipei",
     },
     "tz": {
         "alpha3": "tza",
@@ -2703,6 +2863,7 @@
         "continent": "africa",
         "currency": "tzs",
         "languages": ["sw", "en"],
+        "timeZone": "Africa/Dar_es_Salaam",
     },
     "ua": {
         "alpha3": "ukr",
@@ -2718,6 +2879,7 @@
         "continent": "europe",
         "currency": "uah",
         "languages": ["uk"],
+        "timeZone": "Europe/Kyiv",
     },
     "ug": {
         "alpha3": "uga",
@@ -2733,6 +2895,7 @@
         "continent": "africa",
         "currency": "ugx",
         "languages": ["en", "sw"],
+        "timeZone": "Africa/Kampala",
     },
     "us": {
         "alpha3": "usa",
@@ -2763,6 +2926,7 @@
         "continent": "south_america",
         "currency": "uyu",
         "languages": ["es"],
+        "timeZone": "America/Montevideo",
     },
     "uz": {
         "alpha3": "uzb",
@@ -2793,6 +2957,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["it", "la"],
+        "timeZone": "Europe/Vatican",
     },
     "vc": {
         "alpha3": "vct",
@@ -2808,6 +2973,7 @@
         "continent": "north_america",
         "currency": "xcd",
         "languages": ["en"],
+        "timeZone": "America/St_Vincent",
     },
     "ve": {
         "alpha3": "ven",
@@ -2823,6 +2989,7 @@
         "continent": "south_america",
         "currency": "ves",
         "languages": ["es"],
+        "timeZone": "America/Caracas",
     },
     "vn": {
         "alpha3": "vnm",
@@ -2838,6 +3005,7 @@
         "continent": "asia",
         "currency": "vnd",
         "languages": ["vi"],
+        "timeZone": "Asia/Ho_Chi_Minh",
     },
     "vu": {
         "alpha3": "vut",
@@ -2853,6 +3021,7 @@
         "continent": "oceania",
         "currency": "vuv",
         "languages": ["bi", "en", "fr"],
+        "timeZone": "Pacific/Efate",
     },
     "ws": {
         "alpha3": "wsm",
@@ -2868,6 +3037,7 @@
         "continent": "oceania",
         "currency": "wst",
         "languages": ["sm", "en"],
+        "timeZone": "Pacific/Apia",
     },
     "xk": {
         "alpha3": "xkx",
@@ -2883,6 +3053,7 @@
         "continent": "europe",
         "currency": "eur",
         "languages": ["sq", "sr"],
+        "timeZone": "Europe/Belgrade",
     },
     "ye": {
         "alpha3": "yem",
@@ -2898,6 +3069,7 @@
         "continent": "asia",
         "currency": "yer",
         "languages": ["ar"],
+        "timeZone": "Asia/Aden",
     },
     "za": {
         "alpha3": "zaf",
@@ -2913,6 +3085,7 @@
         "continent": "africa",
         "currency": "zar",
         "languages": ["af", "en", "zu", "xh"],
+        "timeZone": "Africa/Johannesburg",
     },
     "zm": {
         "alpha3": "zmb",
@@ -2928,6 +3101,7 @@
         "continent": "africa",
         "currency": "zmw",
         "languages": ["en"],
+        "timeZone": "Africa/Lusaka",
     },
     "zw": {
         "alpha3": "zwe",
@@ -2943,5 +3117,6 @@
         "continent": "africa",
         "currency": "zwl",
         "languages": ["en", "sn", "nd"],
+        "timeZone": "Africa/Harare",
     },
 }

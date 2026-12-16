@@ -41,6 +41,9 @@ class TableGateway
     /** Lazy — viz hasCreatedByColumn(). */
     private ?bool $hasCreatedBy = null;
 
+    /** Viz setNow(). */
+    private ?\DateTimeInterface $now = null;
+
     /**
      * Schémata strukturovaných sloupců rozhodnutá v tomto save (sloupec =>
      * schéma). Krok před `beforeSave` je naplní, serializace po hooku z nich
@@ -71,6 +74,17 @@ class TableGateway
     ) {}
 
     /**
+     * Okamžik, který dokumenty této gatewaye zapisují jako „teď“ (čas změny
+     * stavu dokladu) — null = systémový čas. Parametr pro test nad pevným
+     * okamžikem (#179), ne globální hodiny; hodnotu v zóně zdroje dat z něj
+     * dělá {@see Document::currentTime()}.
+     */
+    public function setNow(?\DateTimeInterface $now): void
+    {
+        $this->now = $now;
+    }
+
+    /**
      * Instance dokumentu pro `$data` (třída podle `typeColumn` registrace)
      * s injektovanými službami — stejná, jakou dostane uložení. Veřejná pro
      * výpočty bez uložení (`DocDocument::computeAmounts()` v náhledu návrhu,
@@ -87,6 +101,7 @@ class TableGateway
     private function injectDocServices(Document $doc): void
     {
         $doc->setDb($this->db);
+        $doc->setNow($this->now);
         $doc->setExternalTransaction($this->transactionsExternal());
         if ($this->config !== null) {
             $doc->setConfig($this->config);

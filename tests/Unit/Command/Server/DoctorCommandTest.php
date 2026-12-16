@@ -899,7 +899,7 @@ class DoctorCommandTest extends TestCase
     {
         $start = strpos($display, 'Data source auth policy');
         $this->assertNotFalse($start, 'sekce Data source auth policy chybí');
-        $end = strpos($display, 'Outbound mail', $start);
+        $end = strpos($display, 'Data source time zones', $start);
         return substr($display, $start, $end === false ? null : $end - $start);
     }
 
@@ -1955,5 +1955,75 @@ class DoctorCommandTest extends TestCase
 
         $section = substr($tester->getDisplay(), (int) strpos($tester->getDisplay(), 'Outbound mail'));
         $this->assertStringContainsString('Mail safety: drop — nothing is sent', $section);
+    }
+
+    // ── časová zóna zdrojů dat (#179 D8) ────────────────────────────────────
+
+    private function timeZoneSection(string $display): string
+    {
+        $start = strpos($display, 'Data source time zones');
+        $this->assertNotFalse($start, 'sekce Data source time zones chybí');
+        $end = strpos($display, 'Outbound mail', $start);
+        return substr($display, $start, $end === false ? null : $end - $start);
+    }
+
+    public function testTimeZonesAreListedWithTheirSource(): void
+    {
+        $spec = $this->makeSpec();
+        $command = $this->commandWithStubs($spec);
+        $this->createDataSourceFixture($spec, 'test-0001-test-0001', extra: ['country' => 'sk']);
+        $this->createDataSourceFixture($spec, 'test-0002-test-0002', extra: ['country' => 'us', 'timeZone' => 'America/Chicago']);
+
+        $tester = new CommandTester($command);
+        $tester->execute([]);
+        $section = $this->timeZoneSection($tester->getDisplay());
+
+        $this->assertStringContainsString('test-0001-test-0001: Europe/Bratislava (country)', $section);
+        $this->assertStringContainsString('test-0002-test-0002: America/Chicago (config)', $section);
+        $this->assertStringContainsString('All time zones valid', $section);
+    }
+
+    public function testUndeterminableTimeZoneIsAnErrorPerDataSource(): void
+    {
+        $spec = $this->makeSpec();
+        $command = $this->commandWithStubs($spec);
+        $this->createDataSourceFixture($spec, 'test-0001-test-0001', extra: ['timeZone' => 'Nowhere/City']);
+        $this->createDataSourceFixture($spec, 'test-0002-test-0002', extra: ['country' => 'us']);
+        $this->createDataSourceFixture($spec, 'test-0001-test-0002');
+
+        $tester = new CommandTester($command);
+        $exit = $tester->execute([]);
+        $display = $tester->getDisplay();
+        $section = $this->timeZoneSection($display);
+
+        $this->assertStringContainsString("✗ test-0001-test-0001: timeZone 'Nowhere/City' in config/main.json is not a valid IANA time zone name", $section);
+        $this->assertStringContainsString("✗ test-0002-test-0002: config/main.json has no timeZone and country 'us' has no default time zone", $section);
+        $this->assertStringContainsString('fix with: shpd-ds ds-timezone set <zone>', $section);
+        $this->assertStringContainsString('test-0001-test-0002: Europe/Prague (country)', $section);
+        $this->assertStringNotContainsString('All time zones valid', $section);
+        $this->assertSame(1, $exit);
+
+        // Do součtu nálezů se počítá každý zdroj dat bez zóny.
+        $this->createDataSourceFixture($spec, 'test-0002-test-0001', extra: ['timeZone' => 'CEST']);
+        $again = new CommandTester($command);
+        $again->execute([]);
+        $issues = static fn (string $d): int => preg_match('/Issues found: (\d+)/', $d, $m) === 1 ? (int) $m[1] : -1;
+        $this->assertGreaterThan($issues($display), $issues($again->getDisplay()));
+    }
+
+    public function testUnusableMainJsonIsSkippedInTheTimeZoneSection(): void
+    {
+        $spec = $this->makeSpec();
+        $command = $this->commandWithStubs($spec);
+        $dsDir = $spec->getDataSourcesDir() . '/test-0001-test-0001';
+        mkdir($dsDir . '/config', 0750, true);
+        file_put_contents($dsDir . '/config/main.json', '{not json');
+
+        $tester = new CommandTester($command);
+        $tester->execute([]);
+        $section = $this->timeZoneSection($tester->getDisplay());
+
+        $this->assertStringNotContainsString('test-0001-test-0001', $section);
+        $this->assertStringContainsString('All time zones valid', $section);
     }
 }

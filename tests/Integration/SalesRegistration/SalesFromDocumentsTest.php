@@ -15,6 +15,9 @@ use Shipard\Core\Document\TableGateway;
 use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Module\ModuleResolver;
+use Shipard\Core\Time\DataSourceTimeZone;
+use Shipard\Core\Time\LocalDateTime;
+use Shipard\Module\Docs\Core\Defaults\DocHeadDefaults;
 use Shipard\Module\Economy\SalesRegistration\Engine\SalesMessage;
 use Shipard\Module\Economy\SalesRegistration\Evaluation\DocFactsLoader;
 use Shipard\Module\Economy\SalesRegistration\Evaluation\DocSaleEvaluator;
@@ -272,6 +275,89 @@ class SalesFromDocumentsTest extends IntegrationTestCase
         $this->assertLessThan(0.0, (float) $sales[2]['amount']);
         $this->assertSame($head['doc_number'] . '-3', (string) $sales[2]['serial_number']);
         $this->assertEqualsWithDelta(0.0, array_sum(array_map(static fn(array $sale): float => (float) $sale['amount'], $sales)), 0.001);
+    }
+
+    /**
+     * #179 D1, D9: prodejka vystavená 1. 1. v 0:30 místního času patří do
+     * nového roku. Okamžik je 31. 12. 23:30 UTC — proces, který by zůstal
+     * v UTC, by doklad vystavil na Silvestra a tržbu evidoval časem starého
+     * roku. Zóna procesu je zóna zdroje dat (jako v API a `shpd-ds`), okamžik
+     * jde parametrem: výchozím hodnotám hlavičky a gatewayi.
+     */
+    public function testReceiptHalfAnHourAfterMidnightOnNewYearsDayBelongsToTheNewYear(): void
+    {
+        $resolver = new ModulePathResolver([dirname(__DIR__, 3) . '/modules']);
+        if (DataSourceTimeZone::resolve($this->dsConfig, $resolver)->zone !== 'Europe/Prague') {
+            $this->markTestSkipped('Zdroj dat není v zóně Europe/Prague');
+        }
+        $registration = $this->db->fetchRow(
+            'SELECT id FROM economy_sales_registration_registrations WHERE docState = 40 AND type = %s'
+            . ' AND (valid_from IS NULL OR valid_from <= %s) AND (valid_to IS NULL OR valid_to >= %s)',
+            'cz.eet2',
+            '2027-01-01',
+            '2027-01-01',
+        );
+        $fiscalYear = $this->db->fetchRow('SELECT id FROM economy_codebooks_fiscal_years WHERE name = %s AND docState = 40', '2027');
+        if ($registration === null || $fiscalYear === null) {
+            $this->markTestSkipped('Zdroj dat nemá fiskální rok 2027 nebo registraci cz.eet2 platnou 1. 1. 2027');
+        }
+
+        $instant = new \DateTimeImmutable('2026-12-31T23:30:00Z');
+        $this->assertSame('UTC', date_default_timezone_get(), 'testy běží v UTC — zónu zdroje dat nastavuje až test');
+        DataSourceTimeZone::apply($this->dsConfig, $resolver);
+        try {
+            // Výchozí hodnoty nového dokladu jako ve formuláři a v pokynu.
+            $head = ['doc_type' => 'cashreg', 'number_series' => $this->seriesId];
+            $filled = (new DocHeadDefaults($this->db, $this->configRuntime, $instant))->apply($head);
+            $this->assertContains('issue_date', $filled);
+            $this->assertSame('2027-01-01', $head['issue_date']);
+
+            $this->gateway->setNow($instant);
+            $result = $this->gateway->saveDocument($head + [
+                'accounting_date' => $head['issue_date'],
+                'doc_text'     => 'IT evidence tržeb — přelom roku',
+                'docState'     => 10,
+                'docStateMain' => 1,
+                'rows'         => [
+                    ['row_kind' => 1, 'operation' => 'sale.goods', 'description' => 'Zboží', 'quantity' => 1,
+                     'unit_price' => 100.0, 'vat_code' => 'cz-120', 'vat_pct' => 21.0],
+                ],
+            ]);
+            $this->assertTrue($result->isSuccess(), 'Založení prodejky selhalo: ' . $this->failure($result));
+            $this->headId = (int) $result->getData()['id'];
+            $this->transitionTo(40);
+
+            $head = $this->head();
+            $this->assertSame('2027-01-01', substr(self::stamp($head['issue_date']), 0, 10));
+            $this->assertSame('2027-01-01 00:30:00', self::stamp($head['doc_state_changed_at']), 'čas přechodu je místní čas zdroje dat');
+            $this->assertSame(0, (int) $head['payment_method'], 'prodejka je hotově');
+
+            // Tržba vznikla (registrace platná k místnímu času tržby) a agenda nese místní čas.
+            $sales = $this->sales();
+            $this->assertCount(1, $sales);
+            $this->assertSame((int) $registration['id'], (int) $sales[0]['registration']);
+            $this->assertSame('2027-01-01 00:30:00', self::stamp($sales[0]['sold_at']));
+            $this->assertEqualsWithDelta((float) $head['total_amount_dom'], (float) $sales[0]['amount'], 0.001);
+
+            // Zpráva pro správce daně nese tentýž okamžik s posunem zóny místa tržby.
+            $dibi = $this->db->getDibiConnection();
+            $dibi->query(
+                'UPDATE %n SET [next_attempt] = %s, [attempt_count] = 0, [claimed_at] = NULL WHERE [id] = %i',
+                self::SALES,
+                '2027-01-01 00:30:00',
+                (int) $sales[0]['id'],
+            );
+            $sender = new ScriptedSender();
+            $sender->script = [ScriptedSender::confirmed('pok-it-ny', 'playground', true)];
+            $queue = new SaleQueue(new SaleStore($dibi), $sender, $this->configRuntime);
+            $queue->attempt((int) $sales[0]['id'], LocalDateTime::at($instant));
+            $this->assertCount(1, $sender->messages);
+            $this->assertSame('2027-01-01T00:30:00+01:00', $sender->messages[0]->soldAt->format(\DATE_ATOM));
+            $this->assertEquals($instant, $sender->messages[0]->soldAt, 'tentýž okamžik jako 31. 12. 23:30 UTC');
+        } finally {
+            $this->gateway->setNow(null);
+            DataSourceTimeZone::server();
+        }
     }
 
     /** U7: handler a záchranná síť ve stejnou chvíli nevytvoří dvě tržby. */

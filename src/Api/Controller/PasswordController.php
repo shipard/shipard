@@ -267,7 +267,7 @@ class PasswordController
 			'full_name' => (string) $user['full_name'],
 			'login'     => (string) $user['login'],
 			'ds_name'   => $this->dsName($db),
-			'link'      => $this->setPasswordUrl($request, $token),
+			'link'      => $this->tokenUrl($request, $isInvite ? 'invite' : 'set-password', $token),
 			'ttl'       => $this->ttlLabel($isInvite, $lang),
 		]);
 
@@ -303,11 +303,15 @@ class PasswordController
 		);
 	}
 
-	/** Absolutní link na set-password obrazovku — schéma z požadavku, prefix `/{ds-id}` při adresování cestou. */
-	private function setPasswordUrl(Request $request, string $token): string
+	/**
+	 * Absolutní odkaz z e-mailu — schéma z požadavku, prefix `/{ds-id}` při
+	 * adresování cestou. Akce `invite` otevře stránku pozvánky s volbou
+	 * způsobu přihlášení (#44 D8), `set-password` nastavení hesla.
+	 */
+	private function tokenUrl(Request $request, string $action, string $token): string
 	{
 		return RequestBaseUrl::of($request, $this->config->getId(), $this->pathAddressed)
-			. '/app/?auth_action=set-password&token=' . rawurlencode($token);
+			. '/app/?auth_action=' . $action . '&token=' . rawurlencode($token);
 	}
 
 	private function dsName(DataSourceConnection $db): string
