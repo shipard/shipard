@@ -32,7 +32,9 @@ class AuthMiddleware
 		// pozvánky v těle, který ověřuje OidcController.
 		'auth' => ['login', 'oidcStart', 'oidcCallback', 'oidcExchange', 'oidcLinkStart'],
 		// Forgot/reset flow běží z definice bez přihlášení (D20).
-		'password' => ['forgot', 'reset'],
+		// `tokenInfo` = komu odkaz z e-mailu patří (#44 D18): oprávněním je
+		// token v těle, ověřuje ho PasswordController.
+		'password' => ['forgot', 'reset', 'tokenInfo'],
 		// OIDC OP hostingu (D2): protokolové endpointy jsou z definice bez
 		// tokenu; approve záměrně NE — vyžaduje Bearer session (session
 		// bridge D10).

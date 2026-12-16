@@ -1782,6 +1782,7 @@ function dispatchPassword(
 	return match ($route->action) {
 		'forgot'               => $ctrl->forgot($request, $db),
 		'reset'                => $ctrl->reset($request, $db),
+		'tokenInfo'            => $ctrl->tokenInfo($request, $db),
 		'change'               => $ctrl->change($request, $auth, $db),
 		'invite'               => $ctrl->invite($request, $auth, $db, (int) $route->id),
 		'sessions'             => $ctrl->sessions($request, $auth, $db),

@@ -174,6 +174,14 @@ export default {
   'login.forgot.sent': 'If the account exists, we have sent an e-mail with a link to set a password.',
   'login.forgot.backToLogin': 'Back to sign in',
 
+  // ── E-mail link (checked when opened, #44 D18, D19) ─────────────────────
+  'tokenScreen.loading': 'Checking the link…',
+  'tokenScreen.retry': 'Try again',
+  'tokenScreen.forInvite': 'Invitation for {name} ({login})',
+  'tokenScreen.forPassword': 'Setting a password for {name} ({login})',
+  'tokenScreen.otherUser': 'You are signed in to this browser as {name}. Finishing will sign you out.',
+  'tokenScreen.toApp': 'Go to the application',
+
   // ── Set password (e-mail link — invitation / password reset) ────────────
   'setPassword.intro': 'Choose a new password to sign in with.',
   'setPassword.password': 'New password',

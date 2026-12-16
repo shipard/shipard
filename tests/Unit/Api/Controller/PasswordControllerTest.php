@@ -3,11 +3,13 @@ declare(strict_types=1);
 
 namespace Shipard\Tests\Unit\Api\Controller;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Shipard\Api\AuthContext;
 use Shipard\Api\Controller\PasswordController;
 use Shipard\Api\Request;
 use Shipard\Api\Response;
+use Shipard\Core\Auth\AuthTokenService;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Mail\MailOutboxService;
@@ -323,6 +325,85 @@ class PasswordControllerTest extends TestCase
 
 		$this->assertSame(400, $this->getStatus($response));
 		$this->assertSame('PASSWORD_POLICY', $this->getErrorCode($response));
+	}
+
+	// --- token-info (#44 D18) ---
+
+	private function tokenInfo(mixed $token): Response
+	{
+		return $this->controller->tokenInfo($this->req('POST', '/_auth/token-info', ['token' => $token]), $this->db);
+	}
+
+	private function assertInvalidToken(Response $response): void
+	{
+		$this->assertSame(400, $this->getStatus($response));
+		$this->assertSame('INVALID_TOKEN', $this->getErrorCode($response));
+	}
+
+	/** @return array<string, array{string, string}> */
+	public static function linkPurposes(): array
+	{
+		return [
+			'pozvánka'    => [AuthTokenService::PURPOSE_INVITE, 'invite'],
+			'reset hesla' => [AuthTokenService::PURPOSE_PASSWORD_RESET, 'setPassword'],
+		];
+	}
+
+	#[DataProvider('linkPurposes')]
+	public function testTokenInfoTellsWhomTheLinkBelongsToAndKeepsTheToken(string $purpose, string $kind): void
+	{
+		$token = (new AuthTokenService($this->db))->issue($this->addUser(), $purpose, 3600);
+
+		$response = $this->tokenInfo($token);
+
+		$this->assertSame(200, $this->getStatus($response));
+		// Přesný tvar: e-mail ani id uživatele odpověď nenese.
+		$this->assertSame([
+			'kind'       => $kind,
+			'user'       => ['fullName' => 'Jan Novák', 'login' => 'jan'],
+			'dataSource' => ['name' => 'Test DS'],
+		], $response->getPayload()['data']);
+
+		// Opakovaný dotaz i samotné nastavení hesla pořád projdou.
+		$this->assertSame(200, $this->getStatus($this->tokenInfo($token)));
+		$this->assertSame(200, $this->getStatus($this->controller->reset(
+			$this->req('POST', '/_auth/password/reset', ['token' => $token, 'password' => 'NoveHeslo12345']),
+			$this->db,
+		)));
+		$this->assertInvalidToken($this->tokenInfo($token));
+	}
+
+	public function testTokenInfoRejectsMissingUnknownExpiredAndReplacedToken(): void
+	{
+		$tokens = new AuthTokenService($this->db);
+		$userId = $this->addUser();
+		$expired = $tokens->issue($userId, AuthTokenService::PURPOSE_PASSWORD_RESET, -10);
+		$replaced = $tokens->issue($userId, AuthTokenService::PURPOSE_INVITE, 3600);
+		$current = $tokens->issue($userId, AuthTokenService::PURPOSE_INVITE, 3600);
+
+		foreach ([null, '', ['x'], 'shpd_pt_bogus', $expired, $replaced] as $token) {
+			$this->assertInvalidToken($this->tokenInfo($token));
+		}
+		$this->assertSame(200, $this->getStatus($this->tokenInfo($current)));
+	}
+
+	/** @return array<string, array{array<string, int>}> */
+	public static function closedUsers(): array
+	{
+		return ['neaktivní' => [['is_active' => 0]], 'systémový' => [['is_system' => 1]]];
+	}
+
+	/** @param array<string, int> $row */
+	#[DataProvider('closedUsers')]
+	public function testLinkOfClosedUserIsInvalidForTheInfoAndTheReset(array $row): void
+	{
+		$token = (new AuthTokenService($this->db))->issue($this->addUser($row), AuthTokenService::PURPOSE_INVITE, 3600);
+
+		$this->assertInvalidToken($this->tokenInfo($token));
+		$this->assertInvalidToken($this->controller->reset(
+			$this->req('POST', '/_auth/password/reset', ['token' => $token, 'password' => 'NoveHeslo12345']),
+			$this->db,
+		));
 	}
 
 	// --- change ---

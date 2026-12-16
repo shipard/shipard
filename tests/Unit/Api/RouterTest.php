@@ -345,6 +345,18 @@ class RouterTest extends TestCase
 		$this->assertRoute($result, 'auth', 'oidcLinkStart');
 	}
 
+	public function testTokenInfo(): void
+	{
+		$result = $this->router->resolve('/api/v1/_auth/token-info', 'POST');
+		$this->assertInstanceOf(Route::class, $result);
+		$this->assertRoute($result, 'password', 'tokenInfo');
+
+		// Token patří do těla — GET s tokenem v URL neexistuje.
+		$get = $this->router->resolve('/api/v1/_auth/token-info', 'GET');
+		$this->assertInstanceOf(Response::class, $get);
+		$this->assertSame('METHOD_NOT_ALLOWED', $get->getPayload()['error']['code']);
+	}
+
 	public function testMethodNotAllowedOnOidcRoutes(): void
 	{
 		foreach ([['/_auth/oidc/start', 'POST'], ['/_auth/oidc/callback', 'POST'], ['/_auth/oidc/exchange', 'GET'], ['/_auth/oidc/link-start', 'GET']] as [$path, $method]) {

@@ -26,6 +26,39 @@ export function parseAuthAction(search) {
 }
 
 /**
+ * Kterou obrazovku ukáže aplikace. Obrazovka odkazu z e-mailu má přednost
+ * před relací v prohlížeči (#44 D19) — pozvánka otevřená tam, kde je
+ * přihlášený jiný uživatel, by se jinak bez hlášky ztratila v jeho aplikaci.
+ *
+ * @param {{unavailable?: boolean, opAuth?: boolean, tokenKind?: string | null, authenticated?: boolean}} state
+ * @returns {'status' | 'opAuth' | 'token' | 'app' | 'login'}
+ */
+export function startScreen({ unavailable = false, opAuth = false, tokenKind = null, authenticated = false }) {
+  if (unavailable) return 'status';
+  if (opAuth) return authenticated ? 'opAuth' : 'login';
+  if (KINDS.includes(tokenKind)) return 'token';
+  return authenticated ? 'app' : 'login';
+}
+
+/**
+ * Vztah relace v prohlížeči k uživateli, kterému stránka patří (#44 D19):
+ * `other` = dokončení jeho relaci ukončí a stránka to předem napíše,
+ * `same` = pozvaný si přidává druhý způsob (bez poznámky), `none` = nikdo
+ * přihlášený není.
+ *
+ * @param {{login?: string, full_name?: string} | null | undefined} sessionUser přihlášený uživatel, nebo null
+ * @param {string | null | undefined} login přihlašovací jméno z odpovědi serveru
+ * @returns {{relation: 'none' | 'same' | 'other', name: string}}
+ */
+export function browserSession(sessionUser, login) {
+  if (!sessionUser) return { relation: 'none', name: '' };
+  return {
+    relation: sessionUser.login === login ? 'same' : 'other',
+    name: sessionUser.full_name || sessionUser.login || '',
+  };
+}
+
+/**
  * Co ukáže obrazovka odkazu z e-mailu (#44 D8). Reset hesla je vždy jen
  * formulář hesla. Pozvánka nabízí způsoby přihlášení podle politiky zdroje
  * dat z `/_app/info`: heslo jen při `auth.local`, tlačítko za každého

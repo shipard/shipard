@@ -149,6 +149,16 @@ class RateLimitMiddlewareTest extends TestCase
 		$this->assertSame('10', $mw->getHeaders()['X-RateLimit-Limit']);
 	}
 
+	public function testTokenInfoUsesLoginLimit(): void
+	{
+		// Ověření odkazu z e-mailu (#44 D18) je taky místo, kde jde hádat tokeny.
+		$mw  = new TestableRateLimitMiddleware();
+		$req = $this->req('POST', '/api/v1/_auth/token-info', '127.0.0.1');
+		$mw->handle($req, AuthContext::anonymous(), $this->route('password', 'tokenInfo'), $this->db);
+
+		$this->assertSame('10', $mw->getHeaders()['X-RateLimit-Limit']);
+	}
+
 	// ── Over limit ────────────────────────────────────────────────────────────
 
 	public function testRequestOverLimitReturns429(): void

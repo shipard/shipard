@@ -12,7 +12,7 @@
   // při logoutu záměrně NEZAVÍRÁ, celý chrome zmizí sám, jakmile
   // clearAuth přepne aplikaci
   // na LoginScreen (viz docs/frontend.md §9 Dropdown / popover komponenty).
-  import { logout } from '../../api/auth.js';
+  import { signOut } from '../../stores/signOut.js';
   import { authStore } from '../../stores/auth.svelte.js';
   import { navigationStore } from '../../stores/navigation.svelte.js';
   import { layoutStore } from '../../stores/layout.svelte.js';
@@ -155,13 +155,8 @@
 
   async function handleLogoutFromMenu() {
     // Záměrně nezavíráme menu předem — celý chrome zmizí sám,
-    // jakmile clearAuth přepne aplikaci na LoginScreen.
-    try {
-      await logout();
-    } catch (err) {
-      console.warn('Logout API call failed (continuing):', err);
-    }
-    authStore.clearAuth();
+    // jakmile signOut přepne aplikaci na LoginScreen.
+    await signOut();
   }
 
   // Zavři menu při kliknutí mimo něj (dočasná vrstva, #160 D122).

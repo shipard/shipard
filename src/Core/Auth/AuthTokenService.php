@@ -71,15 +71,16 @@ final class AuthTokenService
     /**
      * Neburning kontrola jako {@see validate()}, vrací i id řádku tokenu.
      * Kdo token spálí až později a jinde (připojení účtu pozvánkou — OIDC
-     * transakce, #44 D9), si pamatuje id, ne plaintext.
+     * transakce, #44 D9), si pamatuje id, ne plaintext. Účel tokenu říká,
+     * jakou stránku odkaz otevře (`token-info`, #44 D18).
      *
      * @param string[] $purposes
-     * @return array{id: int, userId: int}|null
+     * @return array{id: int, userId: int, purpose: string}|null
      */
     public function find(string $token, array $purposes): ?array
     {
         $row = $this->db->fetchRow(
-            'SELECT id, user_id FROM core_system_auth_tokens
+            'SELECT id, user_id, purpose FROM core_system_auth_tokens
              WHERE token_hash = %s AND purpose IN %in
                AND used_at IS NULL AND expires > %dt',
             hash('sha256', $token),
@@ -87,7 +88,11 @@ final class AuthTokenService
             new \DateTimeImmutable(),
         );
 
-        return $row === null ? null : ['id' => (int) $row['id'], 'userId' => (int) $row['user_id']];
+        return $row === null ? null : [
+            'id'      => (int) $row['id'],
+            'userId'  => (int) $row['user_id'],
+            'purpose' => (string) $row['purpose'],
+        ];
     }
 
     /**

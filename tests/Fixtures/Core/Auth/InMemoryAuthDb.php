@@ -172,7 +172,7 @@ class InMemoryAuthDb extends DataSourceConnection
 						&& in_array($row['purpose'], (array) $args[2], true)
 						&& $row['used_at'] === null
 						&& $row['expires'] > $this->toDateString($args[3])) {
-						return ['id' => $row['id'], 'user_id' => $row['user_id']];
+						return ['id' => $row['id'], 'user_id' => $row['user_id'], 'purpose' => $row['purpose']];
 					}
 				}
 				return null;

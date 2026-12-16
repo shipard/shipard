@@ -7,6 +7,7 @@
   import { t } from '../../i18n/index.js';
   import Notice from '../ui/Notice.svelte';
   import CenteredScreen from '../ui/CenteredScreen.svelte';
+  import './authScreen.css';
   import { translateError } from '../../i18n/errors.js';
 
   // Schválení OIDC OP transakce (session bridge D10): mountuje se jen
@@ -50,58 +51,3 @@
     <p class="shpd-login__status">{t('opAuth.redirecting')}</p>
   {/if}
 </CenteredScreen>
-
-<style>
-  /* Obal a kartu dává CenteredScreen. Pravidla obsahu mají stejné třídy
-     jako LoginScreen (Svelte styly jsou scoped per komponenta). */
-  .shpd-login__logo {
-    display: block;
-    max-height: 3rem;
-    max-width: 12.5rem;
-    margin: 0 auto var(--shpd-space-md);
-  }
-
-  .shpd-login__heading {
-    margin-bottom: var(--shpd-space-lg);
-    font-size: var(--shpd-font-size-xl);
-    font-weight: 700;
-    color: var(--shpd-color-text);
-    text-align: center;
-  }
-
-  .shpd-login__intro {
-    margin-bottom: var(--shpd-space-md);
-    font-size: var(--shpd-font-size-sm);
-    color: var(--shpd-color-text-secondary);
-  }
-
-  .shpd-login__status {
-    font-size: var(--shpd-font-size-base);
-    color: var(--shpd-color-text-secondary);
-    text-align: center;
-  }
-
-  /* Hláška přihlášení (#137 D40): sdílená Notice, obal dává jen mezeru. */
-  .shpd-login__notice {
-    margin-bottom: var(--shpd-space-md);
-  }
-
-  .shpd-login__button {
-    display: block;
-    width: 100%;
-    margin-top: var(--shpd-space-lg);
-    padding: var(--shpd-space-sm) var(--shpd-space-md);
-    font-size: var(--shpd-font-size-base);
-    font-weight: 600;
-    color: var(--shpd-color-text-on-fill);
-    background-color: var(--shpd-color-primary);
-    border: none;
-    border-radius: var(--shpd-radius-md);
-    cursor: pointer;
-    transition: background-color 0.15s;
-  }
-
-  .shpd-login__button:hover {
-    background-color: var(--shpd-color-primary-hover);
-  }
-</style>

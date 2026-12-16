@@ -9,6 +9,7 @@
   import { translateError } from '../../i18n/errors.js';
   import Notice from '../ui/Notice.svelte';
   import CenteredScreen from '../ui/CenteredScreen.svelte';
+  import './authScreen.css';
 
   let { onSuccess } = $props();
 
@@ -253,70 +254,6 @@
 </CenteredScreen>
 
 <style>
-  .shpd-login__logo {
-    display: block;
-    max-height: 3rem;
-    max-width: 12.5rem;
-    margin: 0 auto var(--shpd-space-md);
-  }
-
-  .shpd-login__heading {
-    margin-bottom: var(--shpd-space-lg);
-    font-size: var(--shpd-font-size-xl);
-    font-weight: 700;
-    color: var(--shpd-color-text);
-    text-align: center;
-  }
-
-  .shpd-login__field {
-    margin-bottom: var(--shpd-space-md);
-  }
-
-  .shpd-login__label {
-    display: block;
-    margin-bottom: var(--shpd-space-xs);
-    font-size: var(--shpd-font-size-sm);
-    font-weight: 500;
-    color: var(--shpd-color-text-secondary);
-  }
-
-  /* Pole přihlašovací karty je záměrně větší než běžné pole (vlastní
-     měřítko obrazovky); rámeček má od ovládacího prvku (#156 D109). */
-  .shpd-login__input {
-    display: block;
-    width: 100%;
-    padding: var(--shpd-space-sm) var(--shpd-space-md);
-    font-size: var(--shpd-font-size-base);
-    color: var(--shpd-color-text);
-    background-color: var(--shpd-color-bg);
-    border: 1px solid var(--shpd-color-border-control);
-    border-radius: var(--shpd-radius-md);
-    outline: none;
-    transition: border-color 0.15s;
-  }
-
-  .shpd-login__input:focus {
-    border-color: var(--shpd-color-border-focus);
-    box-shadow: 0 0 0 3px var(--shpd-color-focus-ring);
-  }
-
-  .shpd-login__input:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-    border-color: var(--shpd-color-border);
-  }
-
-  /* Hláška přihlášení (#137 D40): sdílená Notice, obal dává jen mezeru. */
-  .shpd-login__notice {
-    margin-bottom: var(--shpd-space-md);
-  }
-
-  .shpd-login__intro {
-    margin-bottom: var(--shpd-space-md);
-    font-size: var(--shpd-font-size-sm);
-    color: var(--shpd-color-text-secondary);
-  }
-
   .shpd-login__link {
     display: block;
     margin: var(--shpd-space-md) auto 0;
@@ -330,63 +267,6 @@
 
   .shpd-login__link:hover {
     color: var(--shpd-color-text);
-  }
-
-  .shpd-login__button {
-    display: block;
-    width: 100%;
-    margin-top: var(--shpd-space-lg);
-    padding: var(--shpd-space-sm) var(--shpd-space-md);
-    font-size: var(--shpd-font-size-base);
-    font-weight: 500;
-    color: var(--shpd-color-text-on-fill);
-    background-color: var(--shpd-color-primary);
-    border-radius: var(--shpd-radius-md);
-    transition: background-color 0.15s;
-  }
-
-  .shpd-login__button:hover:not(:disabled) {
-    background-color: var(--shpd-color-primary-hover);
-  }
-
-  .shpd-login__button:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-
-  .shpd-login__divider {
-    display: flex;
-    align-items: center;
-    gap: var(--shpd-space-sm);
-    margin: var(--shpd-space-lg) 0 var(--shpd-space-md);
-    font-size: var(--shpd-font-size-sm);
-    color: var(--shpd-color-text-secondary);
-  }
-
-  .shpd-login__divider::before,
-  .shpd-login__divider::after {
-    content: '';
-    flex: 1;
-    border-top: 1px solid var(--shpd-color-border);
-  }
-
-  .shpd-login__provider {
-    display: block;
-    width: 100%;
-    margin-top: var(--shpd-space-sm);
-    padding: var(--shpd-space-sm) var(--shpd-space-md);
-    font-size: var(--shpd-font-size-base);
-    font-weight: 500;
-    color: var(--shpd-color-text);
-    background-color: var(--shpd-color-bg);
-    border: 1px solid var(--shpd-color-border);
-    border-radius: var(--shpd-radius-md);
-    transition: border-color 0.15s, background-color 0.15s;
-  }
-
-  .shpd-login__provider:hover {
-    background-color: var(--shpd-color-bg-secondary);
-    border-color: var(--shpd-color-border-focus);
   }
 
   .shpd-login__footer {

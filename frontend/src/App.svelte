@@ -2,6 +2,7 @@
   import { authStore } from './stores/auth.svelte.js';
   import { authAction } from './stores/authAction.svelte.js';
   import { opAuth } from './stores/opAuth.svelte.js';
+  import { startScreen } from './api/authActions.js';
   import { accountPrefs } from './stores/accountPrefs.svelte.js';
   import { avatarStore } from './stores/avatar.svelte.js';
   import LoginScreen from './components/auth/LoginScreen.svelte';
@@ -12,6 +13,22 @@
   import { appInfoStore } from './stores/appInfo.svelte.js';
   import { nativeStore } from './stores/native.svelte.js';
 
+  const screen = $derived(startScreen({
+    unavailable: appInfoStore.unavailable,
+    opAuth: Boolean(opAuth.txn),
+    tokenKind: authAction.kind,
+    authenticated: authStore.isAuthenticated,
+  }));
+
+  // Odchod z obrazovky odkazu z e-mailu: na přihlášení, nebo do aplikace,
+  // když v prohlížeči relace je. Její preference start nenačítal (main.js).
+  function handleTokenScreenLeave() {
+    authAction.clear();
+    if (authStore.isAuthenticated) {
+      handleLoginSuccess();
+    }
+  }
+
   // Po úspěšném loginu načti per-user preference (vzhled, jazyk) ze serveru.
   function handleLoginSuccess() {
     accountPrefs.load();
@@ -19,25 +36,22 @@
   }
 </script>
 
-{#if appInfoStore.unavailable}
+{#if screen === 'status'}
   <!-- Zavřený DS (suspended / maintenance / pending_deletion, #56): boot
        GET /_app/info vrátil 503 — stavová obrazovka místo čehokoli. -->
   <StatusScreen />
-{:else if opAuth.txn}
+{:else if screen === 'opAuth'}
   <!-- Pending OIDC OP schválení (D10) — větev PŘED rozhodováním
        portál/shell, funguje pro adminy i ne-adminy. Bez session nejdřív
        LoginScreen; po loginu se authStore přepne a approve proběhne. -->
-  {#if authStore.isAuthenticated}
-    <OpAuthScreen />
-  {:else}
-    <LoginScreen onSuccess={handleLoginSuccess} />
-  {/if}
-{:else if authStore.isAuthenticated}
+  <OpAuthScreen />
+{:else if screen === 'token'}
+  <!-- Odkaz z e-mailu má přednost před relací v prohlížeči (#44 D19). -->
+  <SetPasswordScreen onLeave={handleTokenScreenLeave} />
+{:else if screen === 'app'}
   <!-- Jednotný shell pro všechny přihlášené (revize D10, task hosting-07):
        ne-admin dostává serverem ořezanou navigaci, portál je panel. -->
   <AppShell />
-{:else if authAction.kind === 'set-password' || authAction.kind === 'invite'}
-  <SetPasswordScreen />
 {:else}
   <LoginScreen onSuccess={handleLoginSuccess} />
 {/if}

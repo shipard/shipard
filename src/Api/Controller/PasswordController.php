@@ -18,13 +18,14 @@ use Shipard\Core\Mail\MailOutboxService;
 use Shipard\Core\Mail\MailServiceFactory;
 use Shipard\Core\Mail\MailTemplate;
 use Shipard\Core\Mail\OutboundMessage;
-use Shipard\Core\Settings\SettingsStore;
+use Shipard\Core\Settings\DataSourceName;
 
 /**
  * Samoobsluha lokálních účtů (auth Fáze 0b, D19–D21):
  *
  *   POST   /_auth/password/forgot        public — {identifier}, vždy 200
  *   POST   /_auth/password/reset         public — {token, password}
+ *   POST   /_auth/token-info             public — {token}, komu odkaz patří
  *   POST   /_auth/password/change        session — {currentPassword, newPassword}
  *   POST   /_users/{id}/invite           admin — pošle pozvánkový mail
  *   GET    /_auth/sessions               session — vlastní relace
@@ -34,9 +35,16 @@ use Shipard\Core\Settings\SettingsStore;
  * Forgot je anti-enumerační: odpověď (i časově — mail jde přes outbox) se
  * neliší pro existující a neexistující účet. Pozvánka je technicky reset
  * s delším TTL a jinou šablonou; obě konzumuje /password/reset.
+ *
+ * Stránka odkazu z e-mailu se na token ptá hned při otevření (`token-info`,
+ * #44 D18): platný token ukáže, pro koho je, neplatný rovnou hlášku. Token
+ * se tím nespotřebuje.
  */
 class PasswordController
 {
+	/** Účely tokenů, které otevírá odkaz z e-mailu. */
+	private const array LINK_PURPOSES = [AuthTokenService::PURPOSE_PASSWORD_RESET, AuthTokenService::PURPOSE_INVITE];
+
 	public function __construct(
 		private readonly DataSourceConfig $config,
 		private readonly bool $pathAddressed,
@@ -61,29 +69,23 @@ class PasswordController
 	public function reset(Request $request, DataSourceConnection $db): Response
 	{
 		$body = $request->getBody() ?? [];
-		$token = (string) ($body['token'] ?? '');
+		$token = is_string($body['token'] ?? null) ? $body['token'] : '';
 		$password = (string) ($body['password'] ?? '');
-		$purposes = [AuthTokenService::PURPOSE_PASSWORD_RESET, AuthTokenService::PURPOSE_INVITE];
-
-		$tokenService = $this->tokenService($db);
 
 		// Neburning validace — chyba politiky nesmí spálit token, uživatel
 		// jen opraví heslo a odešle znovu.
-		$userId = $token === '' ? null : $tokenService->validate($token, $purposes);
-		$user = $userId === null ? null : $db->fetchRow(
-			'SELECT * FROM core_system_users WHERE id = %i',
-			$userId,
-		);
-		if ($user === null || !$user['is_active']) {
+		$found = $this->findByToken($token, $db);
+		if ($found === null) {
 			return Response::error('INVALID_TOKEN', 'Invalid or expired token', 400);
 		}
+		$user = $found['user'];
 
 		if (!PasswordPolicy::isValid($password, (string) $user['login'])) {
 			return Response::error('PASSWORD_POLICY', 'Password does not meet the policy', 400);
 		}
 
 		// Souběh dvou resetů rozhodne atomický consume — druhý dostane 400.
-		if ($tokenService->consume($token, $purposes) === null) {
+		if ($this->tokenService($db)->consume($token, self::LINK_PURPOSES) === null) {
 			return Response::error('INVALID_TOKEN', 'Invalid or expired token', 400);
 		}
 
@@ -91,6 +93,30 @@ class PasswordController
 		$this->sessions->invalidateAllForUser((int) $user['id'], $db);
 
 		return Response::success(['status' => 'ok']);
+	}
+
+	/**
+	 * Komu patří odkaz z e-mailu (#44 D18) — stránka se ptá při otevření,
+	 * token se nespotřebuje. `kind` říká účel tokenu, ne odkaz: starší
+	 * pozvánka s odkazem `set-password` je pořád pozvánka. E-mail ani id
+	 * uživatele odpověď nenese.
+	 */
+	public function tokenInfo(Request $request, DataSourceConnection $db): Response
+	{
+		$token = ($request->getBody() ?? [])['token'] ?? null;
+		$found = $this->findByToken(is_string($token) ? $token : '', $db);
+		if ($found === null) {
+			return Response::error('INVALID_TOKEN', 'Invalid or expired token', 400);
+		}
+
+		return Response::success([
+			'kind'       => $found['purpose'] === AuthTokenService::PURPOSE_INVITE ? 'invite' : 'setPassword',
+			'user'       => [
+				'fullName' => (string) $found['user']['full_name'],
+				'login'    => (string) $found['user']['login'],
+			],
+			'dataSource' => ['name' => DataSourceName::of($this->config, $db)],
+		]);
 	}
 
 	public function change(Request $request, AuthContext $auth, DataSourceConnection $db): Response
@@ -220,6 +246,27 @@ class PasswordController
 	// -------------------------------------------------------------------------
 
 	/**
+	 * Platný token odkazu z e-mailu a jeho uživatel — jedno pravidlo pro
+	 * `token-info` i `reset`. Neaktivní a systémový uživatel = jako neplatný
+	 * token. Token se nespotřebuje.
+	 *
+	 * @return array{purpose: string, user: array<string, mixed>}|null
+	 */
+	private function findByToken(string $token, DataSourceConnection $db): ?array
+	{
+		$found = $token === '' ? null : $this->tokenService($db)->find($token, self::LINK_PURPOSES);
+		$user = $found === null ? null : $db->fetchRow(
+			'SELECT * FROM core_system_users WHERE id = %i',
+			$found['userId'],
+		);
+		if ($found === null || $user === null || !$user['is_active'] || (bool) ($user['is_system'] ?? false)) {
+			return null;
+		}
+
+		return ['purpose' => $found['purpose'], 'user' => $user];
+	}
+
+	/**
 	 * Účty pro forgot: přesná shoda loginu, jinak všechny účty s daným
 	 * e-mailem. Neaktivní, systémové a bez e-mailu se tiše přeskočí.
 	 *
@@ -266,7 +313,7 @@ class PasswordController
 		$rendered = $this->mailTemplate()->render($isInvite ? 'invite' : 'reset', $lang, [
 			'full_name' => (string) $user['full_name'],
 			'login'     => (string) $user['login'],
-			'ds_name'   => $this->dsName($db),
+			'ds_name'   => DataSourceName::of($this->config, $db),
 			'link'      => $this->tokenUrl($request, $isInvite ? 'invite' : 'set-password', $token),
 			'ttl'       => $this->ttlLabel($isInvite, $lang),
 		]);
@@ -312,13 +359,6 @@ class PasswordController
 	{
 		return RequestBaseUrl::of($request, $this->config->getId(), $this->pathAddressed)
 			. '/app/?auth_action=' . $action . '&token=' . rawurlencode($token);
-	}
-
-	private function dsName(DataSourceConnection $db): string
-	{
-		$appName = (new SettingsStore($db))->get('app.name');
-
-		return is_string($appName) && $appName !== '' ? $appName : $this->config->getName();
 	}
 
 	private function ttlLabel(bool $isInvite, string $lang): string

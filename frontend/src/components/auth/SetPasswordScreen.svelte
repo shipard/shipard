@@ -3,12 +3,19 @@
   // (`invite`, #44 D8). Reset je jen formulář hesla. Pozvánka nabízí způsoby
   // přihlášení podle politiky zdroje dat: formulář hesla a tlačítko za
   // každého poskytovatele; co z toho ukázat, říká čistá funkce
-  // tokenScreenContent(). Token drží in-memory authAction store (main.js ho
+  // tokenScreenContent(). Komu odkaz patří a jestli ještě platí, zjistí
+  // obrazovka hned při otevření (`token-info`, D18) — neplatný odkaz ukáže
+  // rovnou hlášku. O podobě rozhoduje účel tokenu ze serveru, ne odkaz.
+  // Má přednost před relací v prohlížeči (D19): jiného přihlášeného
+  // uživatele dokončení odhlásí a obrazovka to předem napíše. Token drží in-memory authAction store (main.js ho
   // vytáhl z URL před mountem). Heslo vrací na LoginScreen s flash hláškou;
   // poskytovatel odvede prohlížeč pryč a návrat už je běžné přihlášení.
-  import { resetPassword, startInviteLink } from '../../api/auth.js';
-  import { tokenScreenContent } from '../../api/authActions.js';
+  import { onMount } from 'svelte';
+  import { fetchTokenInfo, resetPassword, startInviteLink } from '../../api/auth.js';
+  import { browserSession, tokenScreenContent } from '../../api/authActions.js';
   import { authAction } from '../../stores/authAction.svelte.js';
+  import { authStore } from '../../stores/auth.svelte.js';
+  import { signOut } from '../../stores/signOut.js';
   import { loginNotice } from '../../stores/loginNotice.svelte.js';
   import { appInfoStore } from '../../stores/appInfo.svelte.js';
   import { brandingUrl } from '../../api/app.js';
@@ -16,8 +23,17 @@
   import { translateError } from '../../i18n/errors.js';
   import Notice from '../ui/Notice.svelte';
   import CenteredScreen from '../ui/CenteredScreen.svelte';
+  import './authScreen.css';
+
+  // `onLeave` — obrazovka končí (hotovo, neplatný odkaz); kam dál, ví App.
+  let { onLeave } = $props();
 
   const MIN_LENGTH = 12;
+
+  // Odpověď `token-info`: null = ještě se ověřuje.
+  let info = $state(null);
+  // Ověření se nepovedlo dokončit (síť, limit požadavků) — jde zopakovat.
+  let infoError = $state('');
 
   let password = $state('');
   let confirm = $state('');
@@ -30,7 +46,14 @@
   // nenuluje — prohlížeč odchází a tlačítka mají zůstat zablokovaná.
   let linkingProvider = $state(null);
 
-  const content = $derived(tokenScreenContent(authAction.kind, appInfoStore.auth));
+  const kind = $derived(
+    info === null ? authAction.kind : (info.kind === 'invite' ? 'invite' : 'set-password'),
+  );
+  const content = $derived(tokenScreenContent(kind, appInfoStore.auth));
+  const person = $derived(info === null ? null : { name: info.user.fullName, login: info.user.login });
+  const session = $derived(
+    browserSession(authStore.isAuthenticated ? authStore.user : null, info?.user.login),
+  );
   const busy = $derived(loading || linkingProvider !== null);
   const intro = $derived.by(() => {
     if (!content.invite) return t('setPassword.intro');
@@ -43,6 +66,26 @@
   $effect(() => {
     passwordInput?.focus();
   });
+
+  async function loadInfo() {
+    infoError = '';
+    let response = null;
+    try {
+      response = await fetchTokenInfo(authAction.token);
+    } catch {
+      // Síťová chyba — obecná hláška níž.
+    }
+
+    if (response?.success) {
+      info = response.data;
+    } else if (response?.error?.code === 'INVALID_TOKEN') {
+      tokenInvalid = true;
+    } else {
+      infoError = translateError(response?.error ?? { code: 'NETWORK_ERROR' });
+    }
+  }
+
+  onMount(loadInfo);
 
   async function handleSubmit() {
     if (busy) return;
@@ -58,14 +101,26 @@
     }
 
     loading = true;
-    const response = await resetPassword(authAction.token, password);
-    loading = false;
+    let response = null;
+    try {
+      response = await resetPassword(authAction.token, password);
+    } catch {
+      response = { error: { code: 'NETWORK_ERROR' } };
+    }
 
     if (response?.success) {
+      // Relaci jiného uživatele ukončíme my; relace pozvaného zrušil server
+      // spolu s nastavením hesla, zbývá zahodit neplatný token v prohlížeči.
+      if (session.relation === 'other') {
+        await signOut();
+      } else if (session.relation === 'same') {
+        authStore.clearAuth();
+      }
       loginNotice.set('password_set', 'success');
-      authAction.clear();
+      onLeave?.();
       return;
     }
+    loading = false;
 
     if (response?.error?.code === 'INVALID_TOKEN') {
       tokenInvalid = true;
@@ -101,9 +156,9 @@
     errorMessage = response?.error ? translateError(response.error) : t('common.unknownError');
   }
 
-  function backToLogin() {
+  function leave() {
     loginNotice.clear();
-    authAction.clear();
+    onLeave?.();
   }
 
   function handleKeydown(event) {
@@ -130,18 +185,35 @@
   </h1>
 
   {#if tokenInvalid}
-    <div class="shpd-login__notice"><Notice tone="danger">{t('setPassword.invalidToken')}</Notice></div>
-    <button class="shpd-login__button" type="button" onclick={backToLogin}>
-      {t('setPassword.backToLogin')}
+    <div class="shpd-login__notice">
+      <Notice tone="danger" data-testid="token-screen-invalid">{t('setPassword.invalidToken')}</Notice>
+    </div>
+    <button class="shpd-login__button" type="button" onclick={leave}>
+      {authStore.isAuthenticated ? t('tokenScreen.toApp') : t('setPassword.backToLogin')}
     </button>
+  {:else if infoError}
+    <div class="shpd-login__notice"><Notice tone="danger" data-testid="token-screen-error">{infoError}</Notice></div>
+    <button class="shpd-login__button" type="button" onclick={loadInfo}>
+      {t('tokenScreen.retry')}
+    </button>
+  {:else if info === null}
+    <p class="shpd-login__status">{t('tokenScreen.loading')}</p>
   {:else if content.empty}
     <!-- Pozvánka do zdroje dat bez jediného způsobu přihlášení — chyba
          nastavení, kterou pozvaný sám nevyřeší. -->
     <div class="shpd-login__notice"><Notice tone="danger">{t('invite.noMethod')}</Notice></div>
-    <button class="shpd-login__button" type="button" onclick={backToLogin}>
-      {t('setPassword.backToLogin')}
+    <button class="shpd-login__button" type="button" onclick={leave}>
+      {authStore.isAuthenticated ? t('tokenScreen.toApp') : t('setPassword.backToLogin')}
     </button>
   {:else}
+    <p class="shpd-login__person" data-testid="token-screen-person">
+      {content.invite ? t('tokenScreen.forInvite', person) : t('tokenScreen.forPassword', person)}
+    </p>
+    {#if session.relation === 'other'}
+      <div class="shpd-login__notice">
+        <Notice tone="info" data-testid="token-screen-other-user">{t('tokenScreen.otherUser', { name: session.name })}</Notice>
+      </div>
+    {/if}
     <p class="shpd-login__intro">{intro}</p>
 
     {#if content.password}
@@ -209,139 +281,3 @@
     {/if}
   {/if}
 </CenteredScreen>
-
-<style>
-  /* Obal a kartu dává CenteredScreen. Pravidla obsahu mají stejné třídy
-     jako LoginScreen (Svelte styly jsou scoped per komponenta). */
-  .shpd-login__logo {
-    display: block;
-    max-height: 3rem;
-    max-width: 12.5rem;
-    margin: 0 auto var(--shpd-space-md);
-  }
-
-  .shpd-login__heading {
-    margin-bottom: var(--shpd-space-lg);
-    font-size: var(--shpd-font-size-xl);
-    font-weight: 700;
-    color: var(--shpd-color-text);
-    text-align: center;
-  }
-
-  .shpd-login__intro {
-    margin-bottom: var(--shpd-space-md);
-    font-size: var(--shpd-font-size-sm);
-    color: var(--shpd-color-text-secondary);
-  }
-
-  .shpd-login__field {
-    margin-bottom: var(--shpd-space-md);
-  }
-
-  .shpd-login__label {
-    display: block;
-    margin-bottom: var(--shpd-space-xs);
-    font-size: var(--shpd-font-size-sm);
-    font-weight: 500;
-    color: var(--shpd-color-text-secondary);
-  }
-
-  /* Pole přihlašovací karty je záměrně větší než běžné pole (vlastní
-     měřítko obrazovky); rámeček má od ovládacího prvku (#156 D109). */
-  .shpd-login__input {
-    display: block;
-    width: 100%;
-    padding: var(--shpd-space-sm) var(--shpd-space-md);
-    font-size: var(--shpd-font-size-base);
-    color: var(--shpd-color-text);
-    background-color: var(--shpd-color-bg);
-    border: 1px solid var(--shpd-color-border-control);
-    border-radius: var(--shpd-radius-md);
-    outline: none;
-    transition: border-color 0.15s;
-  }
-
-  .shpd-login__input:focus {
-    border-color: var(--shpd-color-border-focus);
-    box-shadow: 0 0 0 3px var(--shpd-color-focus-ring);
-  }
-
-  .shpd-login__input:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-    border-color: var(--shpd-color-border);
-  }
-
-  .shpd-login__hint {
-    margin-bottom: var(--shpd-space-md);
-    font-size: var(--shpd-font-size-sm);
-    color: var(--shpd-color-text-secondary);
-  }
-
-  /* Hláška přihlášení (#137 D40): sdílená Notice, obal dává jen mezeru. */
-  .shpd-login__notice {
-    margin-bottom: var(--shpd-space-md);
-  }
-
-  .shpd-login__button {
-    display: block;
-    width: 100%;
-    margin-top: var(--shpd-space-lg);
-    padding: var(--shpd-space-sm) var(--shpd-space-md);
-    font-size: var(--shpd-font-size-base);
-    font-weight: 500;
-    color: var(--shpd-color-text-on-fill);
-    background-color: var(--shpd-color-primary);
-    border-radius: var(--shpd-radius-md);
-    transition: background-color 0.15s;
-  }
-
-  .shpd-login__button:hover:not(:disabled) {
-    background-color: var(--shpd-color-primary-hover);
-  }
-
-  .shpd-login__button:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-
-  .shpd-login__divider {
-    display: flex;
-    align-items: center;
-    gap: var(--shpd-space-sm);
-    margin: var(--shpd-space-lg) 0 var(--shpd-space-md);
-    font-size: var(--shpd-font-size-sm);
-    color: var(--shpd-color-text-secondary);
-  }
-
-  .shpd-login__divider::before,
-  .shpd-login__divider::after {
-    content: '';
-    flex: 1;
-    border-top: 1px solid var(--shpd-color-border);
-  }
-
-  .shpd-login__provider {
-    display: block;
-    width: 100%;
-    margin-top: var(--shpd-space-sm);
-    padding: var(--shpd-space-sm) var(--shpd-space-md);
-    font-size: var(--shpd-font-size-base);
-    font-weight: 500;
-    color: var(--shpd-color-text);
-    background-color: var(--shpd-color-bg);
-    border: 1px solid var(--shpd-color-border);
-    border-radius: var(--shpd-radius-md);
-    transition: border-color 0.15s, background-color 0.15s;
-  }
-
-  .shpd-login__provider:hover:not(:disabled) {
-    background-color: var(--shpd-color-bg-secondary);
-    border-color: var(--shpd-color-border-focus);
-  }
-
-  .shpd-login__provider:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-</style>

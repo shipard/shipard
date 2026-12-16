@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseAuthAction, tokenScreenContent } from '../../src/api/authActions.js';
+import { browserSession, parseAuthAction, startScreen, tokenScreenContent } from '../../src/api/authActions.js';
 
 test('parses set-password action with token', () => {
   assert.deepEqual(
@@ -104,4 +104,33 @@ test('provider without id is skipped and missing label falls back to id', () => 
 
 test('providers that is not a list is treated as none', () => {
   assert.deepEqual(tokenScreenContent('invite', { local: true, providers: 'google' }).providers, []);
+});
+
+// --- výběr obrazovky a relace v prohlížeči (#44 D19) ---
+
+test('e-mail link has priority over the session in the browser', () => {
+  for (const tokenKind of ['invite', 'set-password']) {
+    assert.equal(startScreen({ tokenKind, authenticated: true }), 'token');
+    assert.equal(startScreen({ tokenKind, authenticated: false }), 'token');
+  }
+});
+
+test('without an e-mail link the session decides', () => {
+  assert.equal(startScreen({ authenticated: true }), 'app');
+  assert.equal(startScreen({ authenticated: false }), 'login');
+  assert.equal(startScreen({ tokenKind: 'frobnicate', authenticated: true }), 'app');
+});
+
+test('closed data source and pending OP approval keep their place', () => {
+  assert.equal(startScreen({ unavailable: true, tokenKind: 'invite', authenticated: true }), 'status');
+  assert.equal(startScreen({ opAuth: true, authenticated: true }), 'opAuth');
+  assert.equal(startScreen({ opAuth: true, authenticated: false }), 'login');
+});
+
+test('browserSession tells another signed-in user from the invited one', () => {
+  const user = { login: 'jan', full_name: 'Jan Novák' };
+  assert.deepEqual(browserSession(user, 'eva'), { relation: 'other', name: 'Jan Novák' });
+  assert.deepEqual(browserSession(user, 'jan'), { relation: 'same', name: 'Jan Novák' });
+  assert.deepEqual(browserSession(null, 'eva'), { relation: 'none', name: '' });
+  assert.deepEqual(browserSession({ login: 'jan' }, 'eva'), { relation: 'other', name: 'jan' });
 });

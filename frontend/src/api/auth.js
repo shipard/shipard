@@ -51,6 +51,25 @@ export async function refresh() {
 }
 
 /**
+ * Komu patří odkaz z e-mailu (#44 D18) — stránka se ptá při otevření, token
+ * se tím nespotřebuje. Neplatný odkaz = chyba INVALID_TOKEN.
+ * @param {string} token
+ * @returns {Promise<object>} API envelope {success, data: {kind, user: {fullName, login}, dataSource: {name}}, error?}
+ */
+export async function fetchTokenInfo(token) {
+  const response = await fetch(`${API_BASE_URL}/_auth/token-info`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept-Language': 'cs',
+    },
+    body: JSON.stringify({ token }),
+  });
+
+  return response.json();
+}
+
+/**
  * URL OIDC start endpointu pro daného providera — plná navigace prohlížeče
  * (window.location.href), ne fetch; server odpoví 302 na IdP.
  * @param {string} providerId
@@ -140,7 +159,7 @@ export async function startInviteLink(token, providerId) {
 }
 
 /**
- * Invalidate the current token (logout).
+ * Invalidate the current token (logout). Úspěch je 204 bez těla.
  * @returns {Promise<object>} API envelope {success, data, error?}
  */
 export async function logout() {
@@ -155,5 +174,5 @@ export async function logout() {
     },
   });
 
-  return response.json();
+  return response.status === 204 ? { success: true, data: null } : response.json();
 }

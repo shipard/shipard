@@ -183,6 +183,14 @@ export default {
   'login.forgot.sent': 'Pokud účet existuje, poslali jsme e-mail s odkazem na nastavení hesla.',
   'login.forgot.backToLogin': 'Zpět na přihlášení',
 
+  // ── Odkaz z e-mailu (ověření při otevření, #44 D18, D19) ────────────────
+  'tokenScreen.loading': 'Ověřování odkazu…',
+  'tokenScreen.retry': 'Zkusit znovu',
+  'tokenScreen.forInvite': 'Pozvánka pro {name} ({login})',
+  'tokenScreen.forPassword': 'Nastavení hesla pro {name} ({login})',
+  'tokenScreen.otherUser': 'V tomto prohlížeči jste přihlášeni jako {name}. Dokončením se odhlásíte.',
+  'tokenScreen.toApp': 'Do aplikace',
+
   // ── Set password (mailový link — pozvánka / reset hesla) ────────────────
   'setPassword.intro': 'Zvolte si nové heslo pro přihlášení.',
   'setPassword.password': 'Nové heslo',

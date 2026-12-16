@@ -664,6 +664,14 @@ class Router
 			return new Route('password', 'reset');
 		}
 
+		// Komu patří odkaz z e-mailu (#44 D18) — {token}, nespotřebuje ho.
+		if ($subpath === '/_auth/token-info') {
+			if ($method !== 'POST') {
+				return Response::error('METHOD_NOT_ALLOWED', 'Method not allowed', 405);
+			}
+			return new Route('password', 'tokenInfo');
+		}
+
 		if ($subpath === '/_auth/password/change') {
 			if ($method !== 'POST') {
 				return Response::error('METHOD_NOT_ALLOWED', 'Method not allowed', 405);

@@ -261,6 +261,7 @@ class AuthMiddlewareTest extends TestCase
 			'hostingServer.stats',
 			'password.forgot',
 			'password.reset',
+			'password.tokenInfo',
 		];
 
 		$this->assertSame($expected, self::sorted(AuthMiddleware::exemptRoutes()));

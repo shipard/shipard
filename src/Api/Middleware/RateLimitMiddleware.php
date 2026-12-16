@@ -145,14 +145,14 @@ class RateLimitMiddleware
 	private function resolveKey(Request $request, AuthContext $auth, Route $route): array
 	{
 		// Login-class endpointy (lokální login, OIDC start/exchange a start
-		// připojení pozvánkou, forgot/reset hesla, OP authorize/approve/
-		// token): limit per IP.
+		// připojení pozvánkou, forgot/reset hesla a ověření odkazu z e-mailu,
+		// OP authorize/approve/token): limit per IP.
 		// oidcCallback zůstává v defaultu — chrání ho single-use state.
 		// OP discovery/jwks zůstávají v defaultu — RP je cachuje.
 		if (($route->controller === 'auth'
 				&& in_array($route->action, ['login', 'oidcStart', 'oidcExchange', 'oidcLinkStart'], true))
 			|| ($route->controller === 'password'
-				&& in_array($route->action, ['forgot', 'reset'], true))
+				&& in_array($route->action, ['forgot', 'reset', 'tokenInfo'], true))
 			|| ($route->controller === 'hostingOidc'
 				&& in_array($route->action, ['authorize', 'approve', 'token'], true))) {
 			$ip   = $request->getClientIp() ?? 'unknown';

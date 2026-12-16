@@ -9,6 +9,8 @@ import { authStore } from './stores/auth.svelte.js'
 import { accountPrefs } from './stores/accountPrefs.svelte.js'
 import { avatarStore } from './stores/avatar.svelte.js'
 import { loginNotice } from './stores/loginNotice.svelte.js'
+import { noticeStore } from './stores/notice.svelte.js'
+import { t } from './i18n/index.js'
 import { authAction } from './stores/authAction.svelte.js'
 import { opAuth } from './stores/opAuth.svelte.js'
 import { navigationStore } from './stores/navigation.svelte.js'
@@ -48,6 +50,17 @@ async function installNativeMock() {
   }
 }
 
+// Chyba návratu od poskytovatele: bez relace ji ukáže přihlašovací
+// obrazovka, s platnou relací se ta nevykreslí — zpráva jde globálním
+// oznámením nad aplikací (#44 D19).
+function showSignInError(code) {
+  if (authStore.isAuthenticated) {
+    noticeStore.show(t(`login.error.${code}`), { level: 'warning', timeoutMs: 12000 })
+  } else {
+    loginNotice.set(code)
+  }
+}
+
 async function boot() {
   // Most nativní aplikace (docs/native-bridge.md): simulace musí být na
   // místě před prvním `info`; store se plní na pozadí, start na něm nečeká.
@@ -68,7 +81,7 @@ async function boot() {
   }
 
   // OIDC návrat: ?login=oidc&code=… vyměnit za session PŘED mountem
-  // (žádný flash login obrazovky), ?login_error=… předat login obrazovce.
+  // (žádný flash login obrazovky), ?login_error=… ukázat člověku.
   // URL se čistí hned — handoff kód je jednorázový a nesmí přežít reload.
   const oidcRedirect = parseOidcRedirect(search)
   if (!startupAction && oidcRedirect) {
@@ -87,13 +100,13 @@ async function boot() {
             opAuth.set(opTxn)
           }
         } else {
-          loginNotice.set('oidc_invalid_state')
+          showSignInError('oidc_invalid_state')
         }
       } catch {
-        loginNotice.set('oidc_provider_error')
+        showSignInError('oidc_provider_error')
       }
     } else {
-      loginNotice.set(oidcRedirect.error)
+      showSignInError(oidcRedirect.error)
     }
   }
 
@@ -118,8 +131,10 @@ async function boot() {
 
   // Per-user preference (vzhled, jazyk) — jen když už jsme přihlášení
   // (reload s platným tokenem nebo čerstvý OIDC handoff). Fresh lokální
-  // login je obsloužen v App.svelte onSuccess.
-  if (authStore.isAuthenticated) {
+  // login je obsloužen v App.svelte onSuccess. Obrazovka odkazu z e-mailu
+  // preference relace nenačítá: jiný jazyk na serveru by stránku načetl
+  // znovu a token, který je jen v paměti, by se ztratil (#44 D19).
+  if (authStore.isAuthenticated && !startupAction) {
     accountPrefs.load()
     avatarStore.load()
   }
