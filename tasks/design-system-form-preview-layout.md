@@ -1,6 +1,6 @@
 # Design system — formulář s přílohou: velký modal, náhled přes celou výšku, řádky dokladu
 
-**Stav:** hotovo — 2026-12-16 (9 commitů, #209 D171–D175, D177–D179, U1–U6); implementace 2026-12-11 ručně ověřena ve Firefoxu 2026-12-16, doplnění po ní (velikost obsahových modalů jen podle okna, probliknutí PDF v dialogu řádku) proklikáno automaticky v Chromiu — ruční ověření doplnění ve Firefoxu zbývá
+**Stav:** hotovo — 2026-12-16 (9 commitů, #209 D171–D175, D177–D179, U1–U6); implementace i doplnění ručně ověřené ve Firefoxu 2026-12-16 (výsledky níže), #209 uzavřené
 
 ## Kontext / Cíl
 
@@ -684,6 +684,14 @@ it-servis; zápisy na server zablokované nebo podvržené):
 detailu **s PDF** z dashboardu (kartu s takovou akcí se v sadě nepodařilo
 otevřít — rozvržení detailu se neměnilo), skutečné první uložení nového
 dokladu s přílohou a Přidat a pokračovat v dialogu řádku.
+
+**Ruční ověření doplnění (Firefox, 2026-12-16):** nový doklad má od
+otevření stejný modal jako uložený, Uložit velikost nemění a po prvním
+uložení s PDF se jen objeví náhled; ‹ › a Přidat a pokračovat v dialogu
+řádku bez probliknutí PDF; dashboard → Otevřít doklad: stejná velikost,
+PDF vpravo. Regrese `AttachmentFile`: ruční přepínání záložek dvou PDF,
+přechod na jiný doklad v seznamu, obnova náhledu a dlaždic v tabu
+Přílohy, přechod v review („Projít frontu“) — vždy správný soubor.
 
 ## Pasti
 
