@@ -1,6 +1,6 @@
 # Design system — formulář s přílohou: velký modal, náhled přes celou výšku, řádky dokladu
 
-**Stav:** hotovo — 2026-12-11 (6 commitů, #209 D171–D175, D177, U1–U6), proklikáno automaticky v Chromiu na volném zdroji dat (výsledek níže); ruční proklik ve Firefoxu a s vykresleným PDF zbývá
+**Stav:** částečně — implementace 2026-12-11, ručně ověřeno ve Firefoxu 2026-12-16; zbývá doplnění: velikost obsahových modalů jen podle okna (D178, D179) a probliknutí PDF v dialogu řádku při ‹ ›
 
 ## Kontext / Cíl
 
@@ -491,6 +491,139 @@ Automaticky **neověřeno** (zbývá ruční proklik): Firefox, skutečné
 vykreslení PDF (headless Chromium vložené PDF nezobrazí), uložení řádku
 a Přidat a pokračovat v dialogu řádku s náhledem, ‹ › mezi řádky
 s náhledem, přesun řádku proti serveru ve dvou linkách.
+
+## Doplnění po ručním ověření (2026-12-16)
+
+**Ruční proklik (Firefox, notebook a 32″ monitor, 2026-12-16):**
+
+- přijatá faktura s PDF: velký modal, náhled přes celou výšku, × v liště
+  náhledu, Skrýt / Zobrazit náhled — v pořádku;
+- řádky: dvě linky, ▲ ▼ proti serveru, dvojklik, se skrytým náhledem jedna
+  linka — v pořádku, vzhled zatím takto;
+- dialog řádku: náhled dokladu, ‹ ›, uložení řádku, Přidat a pokračovat,
+  společné Skrýt náhled a Zobrazit náhled nad poli řádku, úprava partnera
+  přes lookup bez PDF dokladu — v pořádku;
+- velký monitor, doklad bez PDF, formulář osoby, úzké okno, tmavý vzhled —
+  v pořádku.
+
+Dvě zjištění:
+
+1. **Velikost modalu skáče.** Uložený záznam se otevře v běžné velikosti
+   a po načtení definice se zvětší (probliknutí). Nový doklad je malý
+   a zvětší se po prvním uložení. Příčina: velikost podle D171 závisí na
+   definici formuláře a existenci záznamu (U3).
+2. **PDF v dialogu řádku problikává** při listování ‹ ›, jako by se
+   náhled pokaždé načetl znovu.
+
+### Rozhodnutí (potvrzená 2026-12-16, komentář v #209)
+
+- ✓ **D178 Velikost editačního formuláře jen podle okna** (mění D171, U3).
+  Každý `FormDialog` (nový i uložený záznam, dialog řádku, formulář
+  z lookupu) je velký — `min(100vw − 3rem, 120rem)` × `min(100dvh − 3rem,
+  80rem)` — když je okno aspoň `70rem + 3rem` (`fitsWideModal`). Pod tím
+  dnešní `clamp(75rem, 80vw, 106.25rem)` × `clamp(45rem, 88vh,
+  68.75rem)` (D177 platí). Velikost nezávisí na definici, záznamu ani
+  přílohách, takže se po otevření ani po prvním uložení nemění; po prvním
+  uložení dokladu se jen přidá sloupec náhledu. Malé formuláře (číselníky,
+  položky nastavení) jsou velké taky.
+- ✓ **D179 Modal detailu stejným pravidlem.** `ViewerDetailModal` má
+  stejnou velikost jako formulář (pravidlo §10 „obsahové modaly mají
+  jednotnou velikost“ zůstává). Rozvržení detailu beze změny — detail
+  měří svou šířku a rozdělí se sám (#202 D162).
+- Rozdělení formuláře se dál řídí šířkou karty (U3) a sloupec náhledu se
+  kreslí jen se zdrojem a přílohou k zobrazení (U4, U5) — beze změny.
+
+### A. Velikost obsahových modalů (D178, D179)
+
+- Jedno místo pro velikost obsahového modalu, ať se formulář a detail
+  nerozejdou: např. `components/ui/contentModalSize.js` s čistou funkcí
+  `contentModalSize(viewportWidthPx, rootFontSizePx)` → `{width, height,
+  maxHeight}` (velký přes `fitsWideModal(…, DETAIL_SPLIT_MIN, '3rem', …)`
+  a stropy `FORM_PREVIEW_MAX_*`, jinak dnešní `clamp()` a `maxHeight`
+  `undefined`). Konstanty stropů jsou v `stores/layout.svelte.js` (store
+  s runami nejde načíst v unit testu) — funkci je předat parametrem, nebo
+  hodnoty držet ve funkci a `check-css-units.py` upravit, ať hlídá to
+  místo. Test velikosti na hraně okna (`1167` / `1168` px při písmu 16 px,
+  větší písmo prohlížeče).
+- `FormDialog`: `big` jen z okna; `eligible` z velikosti pryč. Pokud
+  `eligible` po změně nic nepotřebuje, odstranit ho i z `onPreviewChange`
+  ve `FormEditor` (a z typu `PreviewInfo`). Komentář bloku *Velký modal
+  a náhled přílohy* přepsat (proč jen okno, D178).
+- `ViewerDetailModal`: `<svelte:window bind:innerWidth>` + táž funkce;
+  komentář „Rozměry shodné s FormDialog“ ponechat a doplnit odkaz na D179.
+- Žádná jiná změna `Modal` ani rozdělení.
+
+### B. Probliknutí PDF v dialogu řádku
+
+Nejdřív zjistit příčinu, pak opravit — nehádat:
+
+- V prohlížeči (Firefox i Chromium) otevřít řádek přijaté faktury s PDF
+  a listovat ‹ ›. Sledovat síť (nový `GET …/attachment-preview/…`? nové
+  stažení souboru přílohy?) a DOM (vzniká znovu `.shpd-modal__side`,
+  `aside.shpd-att-preview` nebo `<iframe>` — `MutationObserver` nebo
+  devtools; mění se `src` iframe?).
+- Podezřelí, ve kterých hledat:
+  - `split` na okamžik `false` → `Modal` sloupec `side` odebere a znovu
+    vytvoří (iframe se načte znovu). Např. `previewKey` na chvíli `null`
+    (`wide` z `cardWidth`, `source`) → `attachmentGroups = []`;
+  - nové objekty příloh při každém přepočtu (`previewModel()` vrací
+    `{...attachment, group}`) → `selected` je nový objekt a
+    `AttachmentFile` / `AttachmentPreview` si soubor stáhne znovu (nové
+    object URL);
+  - efekt `onPreviewChange` ve `FormEditor` běží při každém novém objektu
+    `source` (`formPreviewSource()` vrací nový objekt při změně
+    `currentId`) a hostitel dostane nový `previewInfo`.
+- Cíl: listování ‹ › v dialogu řádku se náhledu nedotkne — žádný nový
+  dotaz na přílohy, žádné nové stažení souboru, tentýž `<iframe>` se
+  stejným `src`, vybraná záložka přílohy (u dokladu se dvěma PDF) zůstane.
+  Totéž po uložení řádku (rodič se přenačte a pošle nový objekt
+  `previewSource` se stejným záznamem).
+- Je-li příčina v čisté funkci (identita zdroje, stabilní klíč), přidat
+  test. Příčinu a opravu zapsat do *Výsledek doplnění* níže.
+
+### C. Dokumentace a nápověda
+
+- `docs/design-system.md` §10 (šířka obsahových modalů: velké podle okna,
+  pod `73rem` dnešní `clamp()`, D178, D179), §12 *Formulář s náhledem
+  přílohy* (velikost už nezávisí na zdroji náhledu; nový doklad je velký
+  hned).
+- `docs/edit-forms.md` kap. 9 *Velikost modalu*, kap. 29; `docs/frontend.md`
+  (odstavec o velkém modalu); `CLAUDE.md`, pokud velikost zmiňuje.
+- `help/faktury-prijate/dokonceni-dokladu.md`: věta „U nového dokladu se
+  náhled objeví až po prvním uložení — tehdy se formulář i zvětší.“ →
+  bez zvětšení (náhled se po uložení jen objeví vedle polí).
+- `**Stav:**` tohoto tasku, `python3 scripts/tasks-index.py`.
+
+### Commity doplnění
+
+7. `fix(frontend): velikost obsahových modalů jen podle okna (#209, D178, D179)` — A
+8. `fix(frontend): PDF v dialogu řádku neproblikává při listování (#209)` — B
+9. `docs: velikost obsahových modalů podle okna (#209, D178, D179)` — C, `**Stav:**`, `tasks-index.py`
+
+### Ověření doplnění
+
+```bash
+cd frontend && npm test && npm run build
+python3 scripts/check-css-units.py && python3 scripts/check-css-tokens.py
+```
+
+V prohlížeči (Firefox i Chromium):
+
+- okno 1440 px: uložený doklad, osoba, položka číselníku — modal se otevře
+  rovnou velký, bez probliknutí menší velikosti;
+- **Nový doklad**: velký hned; po prvním uložení s PDF se jen objeví sloupec
+  náhledu, velikost se nezmění;
+- dashboard → Otevřít doklad (modal detailu): stejná velikost jako
+  formulář, s PDF rozdělený jako dosud;
+- dialog řádku: ‹ › přes několik řádků — PDF neproblikne, v síti žádný nový
+  dotaz ani stažení; u dokladu se dvěma PDF vybraná záložka zůstává;
+  po uložení řádku taky bez probliknutí;
+- okno 1167 a 1100 px: dnešní velikost formuláře i detailu; telefon
+  beze změny.
+
+### Výsledek doplnění
+
+(doplní implementace)
 
 ## Pasti
 
