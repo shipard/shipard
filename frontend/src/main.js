@@ -82,7 +82,9 @@ async function boot() {
 
   // OIDC návrat: ?login=oidc&code=… vyměnit za session PŘED mountem
   // (žádný flash login obrazovky), ?login_error=… ukázat člověku.
-  // URL se čistí hned — handoff kód je jednorázový a nesmí přežít reload.
+  // Připojení účtu pozvánkou se vrací s ?link_confirm=… (čeká na potvrzení)
+  // nebo ?invite_error=… — obojí má vlastní obrazovku (LinkConfirmScreen).
+  // URL se čistí hned — kódy jsou jednorázové a nesmí přežít reload.
   const oidcRedirect = parseOidcRedirect(search)
   if (!startupAction && oidcRedirect) {
     history.replaceState(null, '', window.location.pathname)
@@ -105,6 +107,10 @@ async function boot() {
       } catch {
         showSignInError('oidc_provider_error')
       }
+    } else if (oidcRedirect.kind === 'linkConfirm') {
+      authAction.set({ kind: 'link-confirm', code: oidcRedirect.code })
+    } else if (oidcRedirect.kind === 'inviteError') {
+      authAction.set({ kind: 'invite-error', code: oidcRedirect.error })
     } else {
       showSignInError(oidcRedirect.error)
     }
@@ -132,9 +138,10 @@ async function boot() {
   // Per-user preference (vzhled, jazyk) — jen když už jsme přihlášení
   // (reload s platným tokenem nebo čerstvý OIDC handoff). Fresh lokální
   // login je obsloužen v App.svelte onSuccess. Obrazovka odkazu z e-mailu
-  // preference relace nenačítá: jiný jazyk na serveru by stránku načetl
-  // znovu a token, který je jen v paměti, by se ztratil (#44 D19).
-  if (authStore.isAuthenticated && !startupAction) {
+  // a potvrzení připojení účtu preference relace nenačítají: jiný jazyk na
+  // serveru by stránku načetl znovu a token nebo kód, který je jen v paměti,
+  // by se ztratil (#44 D19). Načtou se při vstupu do aplikace (App.svelte).
+  if (authStore.isAuthenticated && authAction.kind === null) {
     accountPrefs.load()
     avatarStore.load()
   }

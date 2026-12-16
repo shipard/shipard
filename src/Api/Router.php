@@ -650,6 +650,20 @@ class Router
 			return new Route('auth', 'oidcLinkStart');
 		}
 
+		// Potvrzení připojení účtu pozvánkou (#44 D17) — {code}. Pod cestou
+		// callbacku, protože jen tam prohlížeč pošle cookie vazby (D15).
+		$linkActions = [
+			'/_auth/oidc/callback/pending' => 'oidcLinkPending',
+			'/_auth/oidc/callback/confirm' => 'oidcLinkConfirm',
+			'/_auth/oidc/callback/cancel'  => 'oidcLinkCancel',
+		];
+		if (isset($linkActions[$subpath])) {
+			if ($method !== 'POST') {
+				return Response::error('METHOD_NOT_ALLOWED', 'Method not allowed', 405);
+			}
+			return new Route('auth', $linkActions[$subpath]);
+		}
+
 		if ($subpath === '/_auth/password/forgot') {
 			if ($method !== 'POST') {
 				return Response::error('METHOD_NOT_ALLOWED', 'Method not allowed', 405);

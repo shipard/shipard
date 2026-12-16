@@ -25,9 +25,12 @@ export function buildOidcStartUrl(apiBaseUrl, providerId, returnTo = null) {
  * Rozpozná OIDC návrat v query stringu SPA:
  *   ?login=oidc&code=…   → { kind: 'handoff', code }
  *   ?login_error=…       → { kind: 'error', error }
+ *   ?link_confirm=…      → { kind: 'linkConfirm', code } — připojení účtu
+ *                          pozvánkou čeká na potvrzení (#44 D17)
+ *   ?invite_error=…      → { kind: 'inviteError', error } — připojení selhalo
  *   jinak                → null
  * @param {string} search window.location.search (včetně '?')
- * @returns {{kind: 'handoff', code: string} | {kind: 'error', error: string} | null}
+ * @returns {{kind: 'handoff' | 'linkConfirm', code: string} | {kind: 'error' | 'inviteError', error: string} | null}
  */
 export function parseOidcRedirect(search) {
   const params = new URLSearchParams(search);
@@ -42,6 +45,16 @@ export function parseOidcRedirect(search) {
   const error = params.get('login_error');
   if (error) {
     return { kind: 'error', error };
+  }
+
+  const confirmCode = params.get('link_confirm');
+  if (confirmCode) {
+    return { kind: 'linkConfirm', code: confirmCode };
+  }
+
+  const inviteError = params.get('invite_error');
+  if (inviteError) {
+    return { kind: 'inviteError', error: inviteError };
   }
 
   return null;

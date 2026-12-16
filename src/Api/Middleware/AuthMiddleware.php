@@ -29,8 +29,13 @@ class AuthMiddleware
 	private const array EXEMPT = [
 		// Přihlášení teprve vzniká. `oidcLinkStart` = start připojení účtu
 		// pozvánkou (#44 D9): pozvaný session nemá, oprávněním je token
-		// pozvánky v těle, který ověřuje OidcController.
-		'auth' => ['login', 'oidcStart', 'oidcCallback', 'oidcExchange', 'oidcLinkStart'],
+		// pozvánky v těle, který ověřuje OidcController. `oidcLinkPending`,
+		// `oidcLinkConfirm` a `oidcLinkCancel` = potvrzení připojení (D17):
+		// oprávněním je jednorázový kód v těle a cookie vazby na prohlížeč.
+		'auth' => [
+			'login', 'oidcStart', 'oidcCallback', 'oidcExchange', 'oidcLinkStart',
+			'oidcLinkPending', 'oidcLinkConfirm', 'oidcLinkCancel',
+		],
 		// Forgot/reset flow běží z definice bez přihlášení (D20).
 		// `tokenInfo` = komu odkaz z e-mailu patří (#44 D18): oprávněním je
 		// token v těle, ověřuje ho PasswordController.

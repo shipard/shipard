@@ -7,6 +7,9 @@
 
 const KINDS = ['set-password', 'invite'];
 
+// Návrat připojení účtu pozvánkou (#44 D17) — stav potvrzení a stav chyby.
+const LINK_KINDS = ['link-confirm', 'invite-error'];
+
 /**
  * @param {string} search window.location.search (včetně '?')
  * @returns {{kind: 'set-password' | 'invite', token: string} | null}
@@ -26,17 +29,18 @@ export function parseAuthAction(search) {
 }
 
 /**
- * Kterou obrazovku ukáže aplikace. Obrazovka odkazu z e-mailu má přednost
- * před relací v prohlížeči (#44 D19) — pozvánka otevřená tam, kde je
+ * Kterou obrazovku ukáže aplikace. Obrazovka odkazu z e-mailu i potvrzení
+ * připojení účtu mají přednost před relací v prohlížeči (#44 D19) — pozvánka otevřená tam, kde je
  * přihlášený jiný uživatel, by se jinak bez hlášky ztratila v jeho aplikaci.
  *
  * @param {{unavailable?: boolean, opAuth?: boolean, tokenKind?: string | null, authenticated?: boolean}} state
- * @returns {'status' | 'opAuth' | 'token' | 'app' | 'login'}
+ * @returns {'status' | 'opAuth' | 'token' | 'link' | 'app' | 'login'}
  */
 export function startScreen({ unavailable = false, opAuth = false, tokenKind = null, authenticated = false }) {
   if (unavailable) return 'status';
   if (opAuth) return authenticated ? 'opAuth' : 'login';
   if (KINDS.includes(tokenKind)) return 'token';
+  if (LINK_KINDS.includes(tokenKind)) return 'link';
   return authenticated ? 'app' : 'login';
 }
 
@@ -55,6 +59,27 @@ export function browserSession(sessionUser, login) {
   return {
     relation: sessionUser.login === login ? 'same' : 'other',
     name: sessionUser.full_name || sessionUser.login || '',
+  };
+}
+
+// Chyby připojení účtu pozvánkou s vlastním textem (`invite.error.<kód>`).
+const INVITE_ERRORS = [
+  'oidc_denied', 'oidc_invalid_state', 'oidc_identity_taken',
+  'oidc_invite_invalid', 'oidc_link_browser_mismatch', 'oidc_provider_error',
+];
+
+/**
+ * Text chyby připojení účtu pozvánkou a jestli radit otevřít pozvánku
+ * znovu — u neplatné pozvánky by to nepomohlo, tu musí poslat správce.
+ * Kód jde z adresy, neznámý proto dostane obecný text.
+ *
+ * @param {string} code kód z `?invite_error=` nebo z endpointů potvrzení
+ * @returns {{textKey: string, reopen: boolean}}
+ */
+export function inviteErrorView(code) {
+  return {
+    textKey: `invite.error.${INVITE_ERRORS.includes(code) ? code : 'generic'}`,
+    reopen: code !== 'oidc_invite_invalid',
   };
 }
 

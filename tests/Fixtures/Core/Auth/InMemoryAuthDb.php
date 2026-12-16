@@ -92,6 +92,7 @@ class InMemoryAuthDb extends DataSourceConnection
 				$data + [
 					'handoff_code' => null, 'session_token' => null, 'return_to' => null,
 					'link_token_id' => null, 'browser_binding' => null,
+					'pending_identity' => null, 'confirm_code' => null,
 				],
 			),
 			'core_system_sessions'          => $this->insert($this->sessions, $data),
@@ -155,7 +156,11 @@ class InMemoryAuthDb extends DataSourceConnection
 			}
 		}
 		if (str_contains($sql, 'core_system_auth_transactions')) {
-			$column = str_contains($sql, 'handoff_code') ? 'handoff_code' : 'state';
+			$column = match (true) {
+				str_contains($sql, 'WHERE handoff_code') => 'handoff_code',
+				str_contains($sql, 'WHERE confirm_code') => 'confirm_code',
+				default                                  => 'state',
+			};
 			foreach ($this->transactions as $row) {
 				if (($row[$column] ?? null) === $args[1]) {
 					return $row;
@@ -166,6 +171,15 @@ class InMemoryAuthDb extends DataSourceConnection
 		if (str_contains($sql, 'core_system_auth_tokens')) {
 			// AuthTokenService::validate() — hash + purpose IN + nepoužitý +
 			// neexpirovaný; post-consume lookup je jen WHERE token_hash.
+			if (str_contains($sql, 'used_at IS NULL') && str_contains($sql, 'WHERE id =')) {
+				// AuthTokenService::findById()
+				$row = $this->authTokens[(int) $args[1]] ?? null;
+				return $row !== null
+					&& in_array($row['purpose'], (array) $args[2], true)
+					&& $row['used_at'] === null
+					&& $row['expires'] > $this->toDateString($args[3])
+						? ['user_id' => $row['user_id']] : null;
+			}
 			if (str_contains($sql, 'used_at IS NULL')) {
 				foreach ($this->authTokens as $row) {
 					if ($row['token_hash'] === $args[1]
@@ -300,7 +314,15 @@ class InMemoryAuthDb extends DataSourceConnection
 			$this->transactions[$id]['expires'] = $args[3];
 			return;
 		}
+		if (str_contains($sql, 'UPDATE core_system_auth_transactions SET pending_identity')) {
+			$id = (int) $args[4];
+			$this->transactions[$id]['pending_identity'] = $args[1];
+			$this->transactions[$id]['confirm_code'] = $args[2];
+			$this->transactions[$id]['expires'] = $args[3];
+			return;
+		}
 		if (str_contains($sql, 'DELETE FROM core_system_auth_transactions WHERE id =')) {
+			$this->affectedRows = isset($this->transactions[(int) $args[1]]) ? 1 : 0;
 			unset($this->transactions[(int) $args[1]]);
 			return;
 		}

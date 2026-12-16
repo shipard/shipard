@@ -7,9 +7,10 @@
   // obrazovka hned při otevření (`token-info`, D18) — neplatný odkaz ukáže
   // rovnou hlášku. O podobě rozhoduje účel tokenu ze serveru, ne odkaz.
   // Má přednost před relací v prohlížeči (D19): jiného přihlášeného
-  // uživatele dokončení odhlásí a obrazovka to předem napíše. Token drží in-memory authAction store (main.js ho
-  // vytáhl z URL před mountem). Heslo vrací na LoginScreen s flash hláškou;
-  // poskytovatel odvede prohlížeč pryč a návrat už je běžné přihlášení.
+  // uživatele dokončení odhlásí a obrazovka to předem napíše. Token drží
+  // in-memory authAction store (main.js ho vytáhl z URL před mountem).
+  // Heslo vrací na LoginScreen s flash hláškou; poskytovatel odvede
+  // prohlížeč pryč a vrátí ho na potvrzení připojení (LinkConfirmScreen).
   import { onMount } from 'svelte';
   import { fetchTokenInfo, resetPassword, startInviteLink } from '../../api/auth.js';
   import { browserSession, tokenScreenContent } from '../../api/authActions.js';
@@ -18,12 +19,10 @@
   import { signOut } from '../../stores/signOut.js';
   import { loginNotice } from '../../stores/loginNotice.svelte.js';
   import { appInfoStore } from '../../stores/appInfo.svelte.js';
-  import { brandingUrl } from '../../api/app.js';
   import { t } from '../../i18n/index.js';
   import { translateError } from '../../i18n/errors.js';
   import Notice from '../ui/Notice.svelte';
-  import CenteredScreen from '../ui/CenteredScreen.svelte';
-  import './authScreen.css';
+  import AuthScreen from './AuthScreen.svelte';
 
   // `onLeave` — obrazovka končí (hotovo, neplatný odkaz); kam dál, ví App.
   let { onLeave } = $props();
@@ -54,6 +53,10 @@
   const session = $derived(
     browserSession(authStore.isAuthenticated ? authStore.user : null, info?.user.login),
   );
+  const heading = $derived.by(() => {
+    if (!content.invite) return null;
+    return appInfoStore.name ? t('invite.heading', { name: appInfoStore.name }) : t('invite.headingNoName');
+  });
   const busy = $derived(loading || linkingProvider !== null);
   const intro = $derived.by(() => {
     if (!content.invite) return t('setPassword.intro');
@@ -168,22 +171,7 @@
   }
 </script>
 
-<CenteredScreen>
-  {#if appInfoStore.companyLogo}
-    <img
-      class="shpd-login__logo"
-      src={brandingUrl('companyLogo', appInfoStore.companyLogo.hash)}
-      alt=""
-    />
-  {/if}
-  <h1 class="shpd-login__heading" data-testid="token-screen-heading">
-    {#if content.invite}
-      {appInfoStore.name ? t('invite.heading', { name: appInfoStore.name }) : t('invite.headingNoName')}
-    {:else}
-      {appInfoStore.name ?? t('login.heading')}
-    {/if}
-  </h1>
-
+<AuthScreen {heading}>
   {#if tokenInvalid}
     <div class="shpd-login__notice">
       <Notice tone="danger" data-testid="token-screen-invalid">{t('setPassword.invalidToken')}</Notice>
@@ -280,4 +268,4 @@
       {/each}
     {/if}
   {/if}
-</CenteredScreen>
+</AuthScreen>

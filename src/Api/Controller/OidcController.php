@@ -14,10 +14,12 @@ use Shipard\Core\Auth\InviteIdentityLinker;
 use Shipard\Core\Auth\OidcClient;
 use Shipard\Core\Auth\OidcDiscovery;
 use Shipard\Core\Auth\OidcException;
+use Shipard\Core\Auth\OidcIdentity;
 use Shipard\Core\Auth\OidcProviderConfig;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Logging\ErrorLogger;
+use Shipard\Core\Settings\DataSourceName;
 
 /**
  * OIDC relying party endpointy (D1, D11, D13):
@@ -32,22 +34,30 @@ use Shipard\Core\Logging\ErrorLogger;
  *   POST /_auth/oidc/link-start        {token, provider} → {url}: start flow se
  *                                      záměrem připojit účet k pozvanému
  *                                      uživateli (#44 D9)
+ *   POST /_auth/oidc/callback/pending  {code} → co se potvrzením připojí (D17)
+ *   POST /_auth/oidc/callback/confirm  {code} → připojí účet, login envelope
+ *   POST /_auth/oidc/callback/cancel   {code} → zahodí čekající připojení
  *
- * Chybové větve callbacku končí 302 na /app/?login_error={kod} — kódy viz
- * OidcException. Transakce flow žijí v core_system_auth_transactions:
+ * Chybové větve callbacku končí 302 na /app/?login_error={kod}, u připojení
+ * pozvánkou na /app/?invite_error={kod} — kódy viz OidcException. Transakce flow žijí v core_system_auth_transactions:
  * start → callback (naplní handoff_code + session_token, expires +60 s)
  * → exchange (smaže řádek; kód je single-use).
  *
  * Připojení pozvánkou: transakce nese `link_token_id` (id řádku tokenu
- * pozvánky, plaintext se neukládá). Start token jen ověří; callback místo
- * mapování identity volá InviteIdentityLinker, který token spálí atomicky
- * se zápisem identity. Úspěch pokračuje jako běžné přihlášení.
+ * pozvánky, plaintext se neukládá). Start token jen ověří a **callback účet
+ * nepřipojí** (#44 D17): u poskytovatele mohl být v prohlížeči přihlášený
+ * někdo jiný a tiché SSO by jeho účet připojilo bez jediné otázky. Callback
+ * uloží ověřenou identitu do transakce (`pending_identity`) s jednorázovým
+ * kódem (`confirm_code`, 10 minut) a pošle prohlížeč na obrazovku potvrzení.
+ * Připojí až `confirm` — InviteIdentityLinker spálí token atomicky se
+ * zápisem identity a odpověď rovnou přihlásí.
  *
  * Připojení je vázané na prohlížeč (#44 D15): `link-start` nastaví cookie
  * `shpd_oidc_link` s náhodnou hodnotou, transakce nese jen její otisk
  * (`browser_binding`) a callback připojení bez shodné cookie končí
  * `oidc_link_browser_mismatch` dřív, než se zavolá poskytovatel — authorize
- * URL otevřená v jiném prohlížeči tak cizí účet nepřipojí. Cookie není
+ * URL otevřená v jiném prohlížeči tak cizí účet nepřipojí. Tutéž cookie chtějí
+ * i endpointy potvrzení; leží pod cestou callbacku, aby ji dostaly. Cookie není
  * přihlašovací údaj a běžné přihlášení ji nenastavuje ani nečte.
  */
 class OidcController
@@ -93,7 +103,7 @@ class OidcController
 
 	/**
 	 * Start připojení účtu pozvánkou (#44 D9). Token pozvánky se jen ověří —
-	 * spálí ho až callback spolu se zápisem identity. Odpověď je `{url}`
+	 * spálí ho až potvrzení připojení spolu se zápisem identity. Odpověď je `{url}`
 	 * a SPA na ni naviguje sama: token tak nejde v URL na poskytovatele ani
 	 * do logu webového serveru.
 	 *
@@ -144,7 +154,8 @@ class OidcController
 	/**
 	 * Společná část startu: založí transakci flow a vrátí authorize URL
 	 * poskytovatele. `$linkTokenId` = záměr připojit účet pozvánkou,
-	 * `$browserBinding` = otisk cookie, se kterou se musí vrátit callback.
+	 * `$browserBinding` = otisk cookie, se kterou se musí vrátit callback
+	 * i potvrzení.
 	 *
 	 * @throws OidcException discovery poskytovatele selhalo
 	 */
@@ -199,76 +210,31 @@ class OidcController
 
 	public function callback(Request $request, DataSourceConnection $db): Response
 	{
-		$linkFlow = false;
-		$response = $this->completeCallback($request, $db, $linkFlow);
-
-		// Návrat připojení pozvánkou cookie vazby vždy smaže — úspěch i chyba.
-		return $linkFlow
-			? $response->withHeader('Set-Cookie', $this->linkCookie($request, '', 0))
-			: $response;
-	}
-
-	/** @param bool $linkFlow výstup: transakce nese záměr připojení pozvánkou */
-	private function completeCallback(Request $request, DataSourceConnection $db, bool &$linkFlow): Response
-	{
-		$query = $request->getQueryParams();
-
-		if (isset($query['error'])) {
-			return $this->redirectError($request, 'oidc_denied');
-		}
-
-		$state = (string) ($query['state'] ?? '');
-		$code = (string) ($query['code'] ?? '');
-		if ($state === '' || $code === '') {
-			return $this->redirectError($request, 'oidc_invalid_state');
-		}
-
-		$txn = $db->fetchRow(
+		$state = (string) ($request->getQueryParams()['state'] ?? '');
+		$txn = $state === '' ? null : $db->fetchRow(
 			'SELECT * FROM core_system_auth_transactions WHERE state = %s',
 			$state,
 		);
-		$linkTokenId = $txn['link_token_id'] ?? null;
-		$linkFlow = $linkTokenId !== null;
-		// handoff_code už vyplněný = state replay po úspěšném callbacku.
-		if ($txn === null
-			|| strtotime((string) $txn['expires']) < time()
-			|| $txn['handoff_code'] !== null) {
-			return $this->redirectError($request, 'oidc_invalid_state');
-		}
 
-		// Připojení pozvánkou musí doběhnout v prohlížeči, který ho začal
-		// (D15). Kontrola běží před voláním poskytovatele i před linkerem:
-		// token pozvánky se nespálí a transakce doexpiruje sama.
-		if ($linkFlow && !$this->browserMatches($request, $txn)) {
-			ErrorLogger::warn('OIDC link callback: browser binding mismatch', ['provider' => (string) $txn['provider']]);
-			return $this->redirectError($request, 'oidc_link_browser_mismatch');
-		}
+		return ($txn['link_token_id'] ?? null) !== null
+			? $this->linkCallback($request, $db, $txn)
+			: $this->signInCallback($request, $db, $txn);
+	}
 
-		$provider = $this->config->getAuthPolicy()->getProvider((string) $txn['provider']);
-		if ($provider === null) {
-			return $this->redirectError($request, 'oidc_provider_error');
-		}
-
+	/**
+	 * Návrat běžného přihlášení.
+	 *
+	 * @param array<string, mixed>|null $txn
+	 */
+	private function signInCallback(Request $request, DataSourceConnection $db, ?array $txn): Response
+	{
 		try {
-			if ($provider->kind === 'github') {
-				$identity = $this->githubClient()->fetchIdentity($provider, $code, $this->callbackUri($request));
-			} else {
-				$client = $this->oidcClient();
-				$tokens = $client->exchangeCode(
-					$provider,
-					$code,
-					(string) $txn['pkce_verifier'],
-					$this->callbackUri($request),
-				);
-				$identity = $client->validateIdToken($provider, (string) $tokens['id_token'], (string) $txn['nonce']);
-			}
-			// Transakce se záměrem připojení (#44 D9): identita se nemapuje,
-			// připojí se k pozvanému uživateli spolu se spálením tokenu.
-			$userId = $linkTokenId !== null
-				? $this->inviteLinker->link((int) $linkTokenId, $identity, $provider, $db)
-				: $this->mapper->resolve($identity, $provider, $db);
+			$txn = self::openedTransaction($request, $txn);
+			$provider = $this->transactionProvider($txn);
+			$identity = $this->fetchIdentity($request, $provider, $txn);
+			$userId = $this->mapper->resolve($identity, $provider, $db);
 		} catch (OidcException $e) {
-			ErrorLogger::warn('OIDC callback failed', ['provider' => $provider->id, 'code' => $e->errorCode, 'error' => $e->getMessage()]);
+			self::logCallbackFailure($e, $txn);
 			return $this->redirectError($request, $e->errorCode);
 		}
 
@@ -292,6 +258,249 @@ class OidcController
 		}
 
 		return Response::redirect($redirect);
+	}
+
+	/**
+	 * Návrat připojení pozvánkou (#44 D17): účet se **nepřipojí**, jen se
+	 * uloží do transakce a prohlížeč jde na obrazovku potvrzení. Token
+	 * pozvánky zůstává nespálený. Chyba cookie vazby smaže, úspěch ji
+	 * prodlouží na lhůtu potvrzení — endpointy potvrzení ji potřebují.
+	 *
+	 * @param array<string, mixed> $txn
+	 */
+	private function linkCallback(Request $request, DataSourceConnection $db, array $txn): Response
+	{
+		try {
+			$txn = self::openedTransaction($request, $txn);
+			// Připojení musí doběhnout v prohlížeči, který ho začal (D15).
+			// Kontrola běží před voláním poskytovatele.
+			$this->assertSameBrowser($request, $txn);
+			$identity = $this->fetchIdentity($request, $this->transactionProvider($txn), $txn);
+			// Co by stejně neprošlo, se člověka neptá.
+			$this->inviteLinker->check((int) $txn['link_token_id'], $identity, $db);
+		} catch (OidcException $e) {
+			self::logCallbackFailure($e, $txn);
+			return Response::redirect($this->appUrl($request) . '?invite_error=' . rawurlencode($e->errorCode))
+				->withHeader('Set-Cookie', $this->linkCookie($request, '', 0));
+		}
+
+		$confirmCode = $this->urlSafeToken(32);
+		$db->execute(
+			'UPDATE core_system_auth_transactions SET pending_identity = %s, confirm_code = %s, expires = %s WHERE id = %i',
+			json_encode($identity->toArray(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+			$confirmCode,
+			date('Y-m-d H:i:s', time() + self::TRANSACTION_TTL_SECONDS),
+			(int) $txn['id'],
+		);
+
+		return Response::redirect($this->appUrl($request) . '?link_confirm=' . rawurlencode($confirmCode))
+			->withHeader('Set-Cookie', $this->linkCookie(
+				$request,
+				(string) $request->getCookie(self::LINK_COOKIE),
+				self::TRANSACTION_TTL_SECONDS,
+			));
+	}
+
+	/**
+	 * Co se potvrzením připojí: účet poskytovatele, pozvaný uživatel
+	 * a zdroj dat. `emailMismatch` = účet nemá e-mail, nebo jiný než pozvaný
+	 * — připojit ho smí (D2), obrazovka jen varuje. Nic nezapíše.
+	 */
+	public function linkPending(Request $request, DataSourceConnection $db): Response
+	{
+		return $this->withPendingLink($request, $db, function (array $txn, OidcIdentity $identity) use ($db): Response {
+			$provider = $this->transactionProvider($txn);
+			$user = $this->inviteLinker->check((int) $txn['link_token_id'], $identity, $db);
+
+			$accountEmail = trim((string) $identity->email);
+			$userEmail = trim((string) ($user['email'] ?? ''));
+
+			return Response::success([
+				'account'       => [
+					'provider' => $provider->label,
+					'name'     => $identity->name,
+					'email'    => $accountEmail !== '' ? $accountEmail : null,
+				],
+				'user'          => [
+					'fullName' => (string) $user['full_name'],
+					'login'    => (string) $user['login'],
+					'email'    => $userEmail !== '' ? $userEmail : null,
+				],
+				'dataSource'    => ['name' => DataSourceName::of($this->config, $db)],
+				'emailMismatch' => $accountEmail === '' || mb_strtolower($accountEmail) !== mb_strtolower($userEmail),
+			]);
+		});
+	}
+
+	/**
+	 * Potvrzené připojení: identita, spálení tokenu a relace. Odpověď je
+	 * rovnou login envelope — kód pro předání (`handoff`) netřeba, volání
+	 * jde z aplikace a token relace se v adrese neobjeví.
+	 */
+	public function linkConfirm(Request $request, DataSourceConnection $db): Response
+	{
+		return $this->withPendingLink($request, $db, function (array $txn, OidcIdentity $identity) use ($request, $db): Response {
+			// Kód je jednorázový: transakci smaže jen jedno z volání, a to
+			// i tehdy, když připojení neprojde — pozvánka platí dál.
+			if (!$this->deleteTransaction((int) $txn['id'], $db)) {
+				throw new OidcException('oidc_invalid_state', 'Pending link is already confirmed or cancelled');
+			}
+			$clearCookie = $this->linkCookie($request, '', 0);
+
+			try {
+				$userId = $this->inviteLinker->link(
+					(int) $txn['link_token_id'],
+					$identity,
+					$this->transactionProvider($txn),
+					$db,
+				);
+			} catch (OidcException $e) {
+				return self::linkError($e, $txn)->withHeader('Set-Cookie', $clearCookie);
+			}
+
+			[$sessionToken] = $this->sessions->createSession($userId, $db, $request->getClientIp());
+			$envelope = $this->loginEnvelope($sessionToken, $db);
+
+			return ($envelope === null
+				? Response::error('INTERNAL_ERROR', 'Session was not created', 500)
+				: Response::success($envelope)
+			)->withHeader('Set-Cookie', $clearCookie);
+		});
+	}
+
+	/** Zrušené připojení: transakce zmizí, pozvánka platí dál a do evidence identit se nic nepíše. */
+	public function linkCancel(Request $request, DataSourceConnection $db): Response
+	{
+		return $this->withPendingLink($request, $db, function (array $txn) use ($request, $db): Response {
+			$this->deleteTransaction((int) $txn['id'], $db);
+
+			return Response::success(['cancelled' => true])
+				->withHeader('Set-Cookie', $this->linkCookie($request, '', 0));
+		});
+	}
+
+	/**
+	 * Společná brána endpointů potvrzení: jen JSON (jako `link-start`), kód
+	 * čekající transakce v lhůtě a cookie prohlížeče, který připojení začal.
+	 * Chyba z `$action` i z brány je chyba API s kódem OIDC.
+	 *
+	 * @param callable(array<string, mixed>, OidcIdentity): Response $action
+	 */
+	private function withPendingLink(Request $request, DataSourceConnection $db, callable $action): Response
+	{
+		if (!self::isJsonRequest($request)) {
+			return Response::error('UNSUPPORTED_MEDIA_TYPE', 'Content-Type must be application/json', 415);
+		}
+
+		$code = ($request->getBody() ?? [])['code'] ?? null;
+		$txn = is_string($code) && $code !== '' ? $db->fetchRow(
+			'SELECT * FROM core_system_auth_transactions WHERE confirm_code = %s',
+			$code,
+		) : null;
+
+		try {
+			$pending = $txn === null ? null : json_decode((string) $txn['pending_identity'], true);
+			if ($txn === null || !is_array($pending) || strtotime((string) $txn['expires']) < time()) {
+				throw new OidcException('oidc_invalid_state', 'No pending link for this code');
+			}
+			$this->assertSameBrowser($request, $txn);
+
+			return $action($txn, OidcIdentity::fromArray($pending));
+		} catch (OidcException $e) {
+			return self::linkError($e, $txn);
+		}
+	}
+
+	/** @param array<string, mixed>|null $txn */
+	private static function linkError(OidcException $e, ?array $txn): Response
+	{
+		ErrorLogger::warn('OIDC link confirmation failed', [
+			'provider' => $txn['provider'] ?? null, 'code' => $e->errorCode, 'error' => $e->getMessage(),
+		]);
+
+		return Response::error($e->errorCode, $e->getMessage(), match ($e->errorCode) {
+			'oidc_link_browser_mismatch' => 403,
+			'oidc_identity_taken'        => 409,
+			default                      => 400,
+		});
+	}
+
+	/** Smaže transakci; false = mezitím ji smazal někdo jiný (souběžné potvrzení). */
+	private function deleteTransaction(int $id, DataSourceConnection $db): bool
+	{
+		$db->execute('DELETE FROM core_system_auth_transactions WHERE id = %i', $id);
+
+		return $db->getAffectedRows() === 1;
+	}
+
+	/**
+	 * Transakce, do které se smí vrátit poskytovatel: odpověď bez chyby,
+	 * v lhůtě a poprvé. Vyplněný `handoff_code` nebo `confirm_code` = state
+	 * replay po úspěšném callbacku.
+	 *
+	 * @param array<string, mixed>|null $txn
+	 * @return array<string, mixed>
+	 * @throws OidcException
+	 */
+	private static function openedTransaction(Request $request, ?array $txn): array
+	{
+		$query = $request->getQueryParams();
+		if (isset($query['error'])) {
+			throw new OidcException('oidc_denied', 'Provider returned an error');
+		}
+		if ($txn === null
+			|| (string) ($query['code'] ?? '') === ''
+			|| strtotime((string) $txn['expires']) < time()
+			|| $txn['handoff_code'] !== null
+			|| ($txn['confirm_code'] ?? null) !== null) {
+			throw new OidcException('oidc_invalid_state', 'Unknown, expired or used transaction');
+		}
+
+		return $txn;
+	}
+
+	/**
+	 * @param array<string, mixed> $txn
+	 * @throws OidcException poskytovatel mezitím zmizel z konfigurace
+	 */
+	private function transactionProvider(array $txn): OidcProviderConfig
+	{
+		return $this->config->getAuthPolicy()->getProvider((string) $txn['provider'])
+			?? throw new OidcException('oidc_provider_error', 'Provider is not configured any more');
+	}
+
+	/**
+	 * Výměna kódu u poskytovatele za ověřenou identitu.
+	 *
+	 * @param array<string, mixed> $txn
+	 * @throws OidcException
+	 */
+	private function fetchIdentity(Request $request, OidcProviderConfig $provider, array $txn): OidcIdentity
+	{
+		$code = (string) $request->getQueryParams()['code'];
+		if ($provider->kind === 'github') {
+			return $this->githubClient()->fetchIdentity($provider, $code, $this->callbackUri($request));
+		}
+
+		$client = $this->oidcClient();
+		$tokens = $client->exchangeCode($provider, $code, (string) $txn['pkce_verifier'], $this->callbackUri($request));
+
+		return $client->validateIdToken($provider, (string) $tokens['id_token'], (string) $txn['nonce']);
+	}
+
+	/**
+	 * Odmítnutí u poskytovatele a propadlá transakce jsou běžný provoz,
+	 * do logu jdou jen skutečné chyby.
+	 *
+	 * @param array<string, mixed>|null $txn
+	 */
+	private static function logCallbackFailure(OidcException $e, ?array $txn): void
+	{
+		if (!in_array($e->errorCode, ['oidc_denied', 'oidc_invalid_state'], true)) {
+			ErrorLogger::warn('OIDC callback failed', [
+				'provider' => $txn['provider'] ?? null, 'code' => $e->errorCode, 'error' => $e->getMessage(),
+			]);
+		}
 	}
 
 	public function exchange(Request $request, DataSourceConnection $db): Response
@@ -319,25 +528,31 @@ class OidcController
 			return Response::error('UNAUTHORIZED', 'Invalid handoff code', 401);
 		}
 
-		$session = $db->fetchRow(
-			'SELECT * FROM core_system_sessions WHERE token = %s',
-			(string) $txn['session_token'],
-		);
-		if ($session === null) {
-			return Response::error('UNAUTHORIZED', 'Invalid handoff code', 401);
-		}
+		$envelope = $this->loginEnvelope((string) $txn['session_token'], $db);
 
-		$user = $db->fetchRow(
+		return $envelope === null
+			? Response::error('UNAUTHORIZED', 'Invalid handoff code', 401)
+			: Response::success($envelope);
+	}
+
+	/**
+	 * Stejný envelope jako /_auth/login — frontend volá authStore.setAuth().
+	 *
+	 * @return array<string, mixed>|null null = relace nebo uživatel neexistuje
+	 */
+	private function loginEnvelope(string $sessionToken, DataSourceConnection $db): ?array
+	{
+		$session = $db->fetchRow('SELECT * FROM core_system_sessions WHERE token = %s', $sessionToken);
+		$user = $session === null ? null : $db->fetchRow(
 			'SELECT * FROM core_system_users WHERE id = %i',
 			(int) $session['user_id'],
 		);
-		if ($user === null) {
-			return Response::error('UNAUTHORIZED', 'Invalid handoff code', 401);
+		if ($session === null || $user === null) {
+			return null;
 		}
 
-		// Stejný envelope jako /_auth/login — frontend volá authStore.setAuth().
-		return Response::success([
-			'token'      => (string) $txn['session_token'],
+		return [
+			'token'      => $sessionToken,
 			'expires_at' => date('c', strtotime((string) $session['expires'])),
 			'user'       => [
 				'id'           => (int) $user['id'],
@@ -346,7 +561,7 @@ class OidcController
 				'is_admin'     => (bool) ($user['is_admin'] ?? false),
 				'has_password' => ($user['password_hash'] ?? null) !== null,
 			],
-		]);
+		];
 	}
 
 	// -------------------------------------------------------------------------
@@ -402,19 +617,22 @@ class OidcController
 	}
 
 	/**
-	 * Vrátil se callback do prohlížeče, který připojení začal? Transakce
-	 * bez otisku (vznikla starším kódem) ani požadavek bez cookie neprojdou.
+	 * Běží požadavek v prohlížeči, který připojení začal? Transakce bez
+	 * otisku (vznikla starším kódem) ani požadavek bez cookie neprojdou.
 	 *
 	 * @param array<string, mixed> $txn
+	 * @throws OidcException `oidc_link_browser_mismatch`
 	 */
-	private function browserMatches(Request $request, array $txn): bool
+	private function assertSameBrowser(Request $request, array $txn): void
 	{
 		$binding = $txn['browser_binding'] ?? null;
 		$cookie = $request->getCookie(self::LINK_COOKIE);
 
-		return is_string($binding) && $binding !== ''
-			&& $cookie !== null && $cookie !== ''
-			&& hash_equals($binding, hash('sha256', $cookie));
+		if (!is_string($binding) || $binding === ''
+			|| $cookie === null || $cookie === ''
+			|| !hash_equals($binding, hash('sha256', $cookie))) {
+			throw new OidcException('oidc_link_browser_mismatch', 'Browser binding mismatch');
+		}
 	}
 
 	private static function isJsonRequest(Request $request): bool

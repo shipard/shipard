@@ -159,6 +159,51 @@ export async function startInviteLink(token, providerId) {
 }
 
 /**
+ * Endpointy potvrzení připojení účtu pozvánkou (#44 D17) — `{code}` z návratu
+ * `?link_confirm=`. Leží pod cestou callbacku, protože jen tam prohlížeč
+ * pošle cookie, která připojení váže na prohlížeč.
+ */
+async function postLinkStep(step, code) {
+  const response = await fetch(`${API_BASE_URL}/_auth/oidc/callback/${step}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept-Language': 'cs',
+    },
+    body: JSON.stringify({ code }),
+  });
+
+  return response.json();
+}
+
+/**
+ * Co se potvrzením připojí.
+ * @param {string} code
+ * @returns {Promise<object>} API envelope {success, data: {account: {provider, name, email}, user: {fullName, login, email}, dataSource: {name}, emailMismatch}, error?}
+ */
+export function fetchPendingLink(code) {
+  return postLinkStep('pending', code);
+}
+
+/**
+ * Připojí účet a přihlásí pozvaného. Kód se tím spotřebuje.
+ * @param {string} code
+ * @returns {Promise<object>} stejný envelope jako login — pro authStore.setAuth()
+ */
+export function confirmInviteLink(code) {
+  return postLinkStep('confirm', code);
+}
+
+/**
+ * Zahodí čekající připojení, pozvánka platí dál.
+ * @param {string} code
+ * @returns {Promise<object>} API envelope
+ */
+export function cancelInviteLink(code) {
+  return postLinkStep('cancel', code);
+}
+
+/**
  * Invalidate the current token (logout). Úspěch je 204 bez těla.
  * @returns {Promise<object>} API envelope {success, data, error?}
  */

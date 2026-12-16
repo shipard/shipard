@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { browserSession, parseAuthAction, startScreen, tokenScreenContent } from '../../src/api/authActions.js';
+import { browserSession, inviteErrorView, parseAuthAction, startScreen, tokenScreenContent } from '../../src/api/authActions.js';
 
 test('parses set-password action with token', () => {
   assert.deepEqual(
@@ -133,4 +133,21 @@ test('browserSession tells another signed-in user from the invited one', () => {
   assert.deepEqual(browserSession(user, 'jan'), { relation: 'same', name: 'Jan Novák' });
   assert.deepEqual(browserSession(null, 'eva'), { relation: 'none', name: '' });
   assert.deepEqual(browserSession({ login: 'jan' }, 'eva'), { relation: 'other', name: 'jan' });
+});
+
+test('confirmation of a linked account and its errors have priority over the session too', () => {
+  for (const tokenKind of ['link-confirm', 'invite-error']) {
+    assert.equal(startScreen({ tokenKind, authenticated: true }), 'link');
+    assert.equal(startScreen({ tokenKind, authenticated: false }), 'link');
+    assert.equal(startScreen({ unavailable: true, tokenKind }), 'status');
+  }
+});
+
+test('inviteErrorView: own text for known codes, generic for the rest', () => {
+  assert.deepEqual(inviteErrorView('oidc_identity_taken'), { textKey: 'invite.error.oidc_identity_taken', reopen: true });
+  assert.deepEqual(inviteErrorView('oidc_no_such_code'), { textKey: 'invite.error.generic', reopen: true });
+});
+
+test('inviteErrorView does not advise opening an invalid invitation again', () => {
+  assert.deepEqual(inviteErrorView('oidc_invite_invalid'), { textKey: 'invite.error.oidc_invite_invalid', reopen: false });
 });

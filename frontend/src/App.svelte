@@ -7,6 +7,7 @@
   import { avatarStore } from './stores/avatar.svelte.js';
   import LoginScreen from './components/auth/LoginScreen.svelte';
   import SetPasswordScreen from './components/auth/SetPasswordScreen.svelte';
+  import LinkConfirmScreen from './components/auth/LinkConfirmScreen.svelte';
   import OpAuthScreen from './components/auth/OpAuthScreen.svelte';
   import AppShell from './components/layout/AppShell.svelte';
   import StatusScreen from './components/ui/StatusScreen.svelte';
@@ -20,7 +21,8 @@
     authenticated: authStore.isAuthenticated,
   }));
 
-  // Odchod z obrazovky odkazu z e-mailu: na přihlášení, nebo do aplikace,
+  // Odchod z obrazovky odkazu z e-mailu a z potvrzení připojení účtu: na
+  // přihlášení, nebo do aplikace,
   // když v prohlížeči relace je. Její preference start nenačítal (main.js).
   function handleTokenScreenLeave() {
     authAction.clear();
@@ -48,6 +50,9 @@
 {:else if screen === 'token'}
   <!-- Odkaz z e-mailu má přednost před relací v prohlížeči (#44 D19). -->
   <SetPasswordScreen onLeave={handleTokenScreenLeave} />
+{:else if screen === 'link'}
+  <!-- Potvrzení připojení účtu pozvánkou a jeho chyby (#44 D17). -->
+  <LinkConfirmScreen onLeave={handleTokenScreenLeave} />
 {:else if screen === 'app'}
   <!-- Jednotný shell pro všechny přihlášené (revize D10, task hosting-07):
        ne-admin dostává serverem ořezanou navigaci, portál je panel. -->

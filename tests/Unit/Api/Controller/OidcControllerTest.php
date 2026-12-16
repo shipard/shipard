@@ -664,6 +664,66 @@ class OidcControllerTest extends TestCase
 		return $this->linkReturn($this->linkCookie($start));
 	}
 
+	/**
+	 * Volání endpointu potvrzení (`linkPending` / `linkConfirm` / `linkCancel`)
+	 * s kódem první transakce; `$cookie` null = prohlížeč bez cookie.
+	 *
+	 * @param array<string, string> $server
+	 */
+	private function linkStep(string $action, ?string $cookie, mixed $code = '', array $server = ['CONTENT_TYPE' => 'application/json']): Response
+	{
+		if ($code === '') {
+			$code = (array_values($this->db->transactions)[0] ?? [])['confirm_code'] ?? null;
+		}
+
+		return $this->controller->{$action}(
+			$this->req(
+				'POST',
+				'/_auth/oidc/callback/' . strtolower(substr($action, 4)),
+				[],
+				['code' => $code],
+				$server + ($cookie === null ? [] : ['HTTP_COOKIE' => 'shpd_oidc_link=' . $cookie]),
+			),
+			$this->db,
+		);
+	}
+
+	/**
+	 * Připojení dotažené až na obrazovku potvrzení.
+	 *
+	 * @return array{cookie: string, code: string}
+	 */
+	private function pendingLink(string $token, OidcIdentity $identity): array
+	{
+		$response = $this->linkCallback($token, $identity);
+		$this->assertStringContainsString('/app/?link_confirm=', $response->getHeaders()['Location']);
+
+		return [
+			'cookie' => $this->linkCookie($response),
+			'code'   => array_values($this->db->transactions)[0]['confirm_code'],
+		];
+	}
+
+	private function identityOf(string $subject = 'sub-9', ?string $email = null, ?string $name = null): OidcIdentity
+	{
+		return new OidcIdentity('https://idp.example.com/realm', $subject, $email, false, $name);
+	}
+
+	private function assertErrorCode(int $status, string $code, Response $response): void
+	{
+		$this->assertSame($status, $this->getStatus($response));
+		$this->assertSame($code, $response->getPayload()['error']['code']);
+	}
+
+	/** Nic se nepřipojilo: žádná identita, událost ani relace a pozvánka platí dál. */
+	private function assertNothingLinked(int $identities = 0): void
+	{
+		$this->assertCount($identities, $this->db->identities);
+		$this->assertCount(0, $this->db->identityEvents);
+		$this->assertCount(0, $this->db->sessions);
+		$this->assertNull($this->tokenRow()['used_at']);
+	}
+
 	private function tokenRow(): array
 	{
 		return array_values($this->db->authTokens)[0];
@@ -786,20 +846,74 @@ class OidcControllerTest extends TestCase
 		$this->assertNull($this->tokenRow()['used_at']);
 	}
 
-	public function testLinkCallbackLinksIdentityBurnsTokenAndSignsIn(): void
+	public function testLinkCallbackOnlyStoresThePendingAccount(): void
 	{
-		$userId = $this->invitedUser();
-		$token = $this->inviteToken($userId);
+		$token = $this->inviteToken($this->invitedUser());
 
-		// E-mail u poskytovatele je jiný než v pozvánce a neověřený —
-		// shoda se nevyžaduje (D3), souhlasem je token pozvánky.
-		$response = $this->linkCallback(
-			$token,
-			new OidcIdentity('https://idp.example.com/realm', 'sub-9', 'jiny@example.org', false, 'Jiný'),
+		$response = $this->linkCallback($token, $this->identityOf('sub-9', 'jiny@example.org', 'Jiný Člověk'));
+
+		// D17: účet přihlášený v prohlížeči nemusí být účet pozvaného —
+		// bez potvrzení se nic nepřipojí.
+		$this->assertSame(302, $this->getStatus($response));
+		$this->assertNothingLinked();
+
+		$txn = array_values($this->db->transactions)[0];
+		$this->assertSame([
+			'issuer' => 'https://idp.example.com/realm', 'subject' => 'sub-9',
+			'email' => 'jiny@example.org', 'emailVerified' => false, 'name' => 'Jiný Člověk',
+		], json_decode($txn['pending_identity'], true), 'jen ověřená identita, žádné tokeny poskytovatele');
+		$this->assertMatchesRegularExpression('/^[A-Za-z0-9_-]{43}$/', $txn['confirm_code']);
+		$this->assertStringEndsWith('/app/?link_confirm=' . $txn['confirm_code'], $response->getHeaders()['Location']);
+		$this->assertNull($txn['handoff_code']);
+		$this->assertNull($txn['session_token']);
+		$this->assertEqualsWithDelta(time() + 600, strtotime($txn['expires']), 5, 'lhůta běží od callbacku');
+	}
+
+	public function testRepeatedLinkCallbackOfPendingLinkIsRefused(): void
+	{
+		$pending = $this->pendingLink($this->inviteToken($this->invitedUser()), $this->identityOf());
+
+		$replay = $this->linkReturn($pending['cookie']);
+
+		$this->assertStringContainsString('invite_error=oidc_invalid_state', $replay->getHeaders()['Location']);
+		$this->assertCount(1, $this->client->exchangeCalls);
+		$this->assertSame($pending['code'], array_values($this->db->transactions)[0]['confirm_code']);
+	}
+
+	public function testDeniedLinkCallbackGoesToTheInvitationScreen(): void
+	{
+		$cookie = $this->linkCookie($this->linkStart([
+			'token' => $this->inviteToken($this->invitedUser()), 'provider' => 'test',
+		]));
+		$state = array_values($this->db->transactions)[0]['state'];
+
+		$response = $this->controller->callback(
+			$this->req('GET', '/_auth/oidc/callback', ['error' => 'access_denied', 'state' => $state], [], [
+				'HTTP_COOKIE' => 'shpd_oidc_link=' . $cookie,
+			]),
+			$this->db,
 		);
 
-		$this->assertSame(302, $this->getStatus($response));
-		$this->assertStringContainsString('/app/?login=oidc&code=', $response->getHeaders()['Location']);
+		$this->assertStringEndsWith('/app/?invite_error=oidc_denied', $response->getHeaders()['Location']);
+		$this->assertStringStartsWith('shpd_oidc_link=;', $response->getHeaders()['Set-Cookie']);
+		$this->assertNothingLinked();
+	}
+
+	public function testConfirmLinksIdentityBurnsTokenAndSignsIn(): void
+	{
+		$userId = $this->invitedUser();
+		// E-mail u poskytovatele je jiný než v pozvánce a neověřený —
+		// shoda se nevyžaduje (D2), souhlasem je potvrzení s tokenem.
+		$pending = $this->pendingLink($this->inviteToken($userId), $this->identityOf('sub-9', 'jiny@example.org', 'Jiný'));
+
+		$response = $this->linkStep('linkConfirm', $pending['cookie']);
+
+		$this->assertSame(200, $this->getStatus($response));
+		$data = $response->getPayload()['data'];
+		$this->assertSame(
+			['id' => $userId, 'login' => 'novy', 'full_name' => 'Nový', 'is_admin' => false, 'has_password' => false],
+			$data['user'],
+		);
 
 		$this->assertCount(1, $this->db->identities);
 		$identity = array_values($this->db->identities)[0];
@@ -817,40 +931,179 @@ class OidcControllerTest extends TestCase
 
 		$this->assertNotNull($this->tokenRow()['used_at']);
 		$this->assertCount(1, $this->db->sessions);
-		$this->assertSame($userId, array_values($this->db->sessions)[0]['user_id']);
+		$session = array_values($this->db->sessions)[0];
+		$this->assertSame($userId, $session['user_id']);
+		$this->assertSame($session['token'], $data['token']);
+
+		// Kód je spálený i s transakcí.
+		$this->assertCount(0, $this->db->transactions);
+		$this->assertErrorCode(400, 'oidc_invalid_state', $this->linkStep('linkConfirm', $pending['cookie'], $pending['code']));
+		$this->assertCount(1, $this->db->sessions);
 	}
 
-	public function testLinkCallbackDoesNotUseIdentityMapping(): void
+	public function testConfirmDoesNotUseIdentityMapping(): void
 	{
 		// Jiný uživatel má stejný e-mail a provider povoluje auto-link —
 		// běžné přihlášení by identitu připojilo jemu. Pozvánka rozhoduje.
-		$other = $this->db->addUser(['login' => 'jan', 'email' => 'jan@example.com', 'is_active' => 1, 'is_system' => 0]);
+		$this->db->addUser(['login' => 'jan', 'email' => 'jan@example.com', 'is_active' => 1, 'is_system' => 0]);
 		$userId = $this->invitedUser();
-
-		$this->linkCallback(
+		$pending = $this->pendingLink(
 			$this->inviteToken($userId),
 			new OidcIdentity('https://idp.example.com/realm', 'sub-9', 'jan@example.com', true, 'Jan'),
 		);
 
-		$identity = array_values($this->db->identities)[0];
-		$this->assertSame($userId, $identity['user_id']);
-		$this->assertNotSame($other, $identity['user_id']);
+		$this->linkStep('linkConfirm', $pending['cookie']);
+
+		$this->assertSame($userId, array_values($this->db->identities)[0]['user_id']);
 	}
 
-	public function testLinkCallbackAlreadyLinkedToSameUserSucceeds(): void
+	public function testConfirmOfAccountAlreadyLinkedToTheSameUserSucceeds(): void
 	{
 		$userId = $this->invitedUser();
 		$this->db->addIdentity(['user_id' => $userId, 'issuer' => 'https://idp.example.com/realm', 'subject' => 'sub-9']);
+		$pending = $this->pendingLink($this->inviteToken($userId), $this->identityOf());
 
-		$response = $this->linkCallback(
-			$this->inviteToken($userId),
-			new OidcIdentity('https://idp.example.com/realm', 'sub-9', 'novy@example.com', true, 'Nový'),
-		);
+		$response = $this->linkStep('linkConfirm', $pending['cookie']);
 
-		$this->assertStringContainsString('/app/?login=oidc&code=', $response->getHeaders()['Location']);
+		$this->assertSame(200, $this->getStatus($response));
 		$this->assertCount(1, $this->db->identities);
 		$this->assertCount(0, $this->db->identityEvents);
 		$this->assertNotNull($this->tokenRow()['used_at']);
+	}
+
+	/** @return array<string, array{?string, bool}> */
+	public static function accountEmails(): array
+	{
+		return [
+			'shodný'                => ['novy@example.com', false],
+			'jiná velikost a mezery' => [' Novy@Example.COM ', false],
+			'jiný'                  => ['jiny@example.org', true],
+			'chybí'                 => [null, true],
+			'prázdný'               => ['', true],
+		];
+	}
+
+	#[DataProvider('accountEmails')]
+	public function testPendingTellsWhatWillBeLinkedAndComparesTheEmails(?string $email, bool $mismatch): void
+	{
+		$pending = $this->pendingLink($this->inviteToken($this->invitedUser()), $this->identityOf('sub-9', $email, 'Jméno U Poskytovatele'));
+
+		$response = $this->linkStep('linkPending', $pending['cookie']);
+
+		$this->assertSame(200, $this->getStatus($response));
+		$this->assertSame([
+			'account'       => [
+				'provider' => $this->providerLabel(),
+				'name'     => 'Jméno U Poskytovatele',
+				'email'    => trim((string) $email) !== '' ? trim((string) $email) : null,
+			],
+			'user'          => ['fullName' => 'Nový', 'login' => 'novy', 'email' => 'novy@example.com'],
+			'dataSource'    => ['name' => (new DataSourceConfig($this->dsDir))->getName()],
+			'emailMismatch' => $mismatch,
+		], $response->getPayload()['data']);
+		$this->assertNothingLinked();
+		$this->assertArrayNotHasKey('Set-Cookie', $response->getHeaders());
+	}
+
+	private function providerLabel(): string
+	{
+		return (string) (new DataSourceConfig($this->dsDir))->getAuthPolicy()->getProvider('test')?->label;
+	}
+
+	public function testCancelDropsThePendingLinkAndKeepsTheInvitation(): void
+	{
+		$userId = $this->invitedUser();
+		$token = $this->inviteToken($userId);
+		$pending = $this->pendingLink($token, $this->identityOf());
+
+		$response = $this->linkStep('linkCancel', $pending['cookie']);
+
+		$this->assertSame(200, $this->getStatus($response));
+		$this->assertCount(0, $this->db->transactions);
+		$this->assertNothingLinked();
+		$this->assertErrorCode(400, 'oidc_invalid_state', $this->linkStep('linkConfirm', $pending['cookie'], $pending['code']));
+
+		// Tutéž pozvánku jde použít znovu.
+		$again = $this->pendingLink($token, $this->identityOf('sub-10'));
+		$this->assertSame(200, $this->getStatus($this->linkStep('linkConfirm', $again['cookie'])));
+		$this->assertSame('sub-10', array_values($this->db->identities)[0]['subject']);
+	}
+
+	/** @return array<string, array{string}> */
+	public static function confirmationSteps(): array
+	{
+		return ['pending' => ['linkPending'], 'confirm' => ['linkConfirm'], 'cancel' => ['linkCancel']];
+	}
+
+	#[DataProvider('confirmationSteps')]
+	public function testConfirmationBelongsToTheBrowserThatStartedTheLink(string $action): void
+	{
+		$pending = $this->pendingLink($this->inviteToken($this->invitedUser()), $this->identityOf());
+
+		foreach ([null, '', str_repeat('A', 43)] as $cookie) {
+			$this->assertErrorCode(403, 'oidc_link_browser_mismatch', $this->linkStep($action, $cookie));
+		}
+		$this->assertNothingLinked();
+
+		// V původním prohlížeči jde potvrdit dál.
+		$this->assertSame(200, $this->getStatus($this->linkStep('linkConfirm', $pending['cookie'])));
+	}
+
+	#[DataProvider('confirmationSteps')]
+	public function testConfirmationRefusesUnknownCodeExpiredLinkAndForeignForm(string $action): void
+	{
+		$pending = $this->pendingLink($this->inviteToken($this->invitedUser()), $this->identityOf());
+
+		foreach ([null, ['x'], 'bogus'] as $code) {
+			$this->assertErrorCode(400, 'oidc_invalid_state', $this->linkStep($action, $pending['cookie'], $code));
+		}
+		$this->assertErrorCode(415, 'UNSUPPORTED_MEDIA_TYPE', $this->linkStep($action, $pending['cookie'], '', ['CONTENT_TYPE' => 'text/plain']));
+
+		$this->db->transactions[array_key_first($this->db->transactions)]['expires'] = date('Y-m-d H:i:s', time() - 1);
+		$this->assertErrorCode(400, 'oidc_invalid_state', $this->linkStep($action, $pending['cookie']));
+		$this->assertNothingLinked();
+	}
+
+	#[DataProvider('confirmationSteps')]
+	public function testTransactionWithoutPendingAccountCannotBeConfirmed(string $action): void
+	{
+		// Rozběhnuté připojení před návratem od poskytovatele kód nemá.
+		$cookie = $this->linkCookie($this->linkStart([
+			'token' => $this->inviteToken($this->invitedUser()), 'provider' => 'test',
+		]));
+
+		$this->assertErrorCode(400, 'oidc_invalid_state', $this->linkStep($action, $cookie, null));
+		$this->assertNothingLinked();
+	}
+
+	public function testAccountLinkedToAnotherUserBeforeConfirmationIsRefused(): void
+	{
+		$userId = $this->invitedUser();
+		$token = $this->inviteToken($userId);
+		$pending = $this->pendingLink($token, $this->identityOf());
+
+		$other = $this->db->addUser(['login' => 'jan', 'email' => 'jan@example.com', 'is_active' => 1, 'is_system' => 0]);
+		$this->db->addIdentity(['user_id' => $other, 'issuer' => 'https://idp.example.com/realm', 'subject' => 'sub-9']);
+
+		$this->assertErrorCode(409, 'oidc_identity_taken', $this->linkStep('linkPending', $pending['cookie']));
+		$response = $this->linkStep('linkConfirm', $pending['cookie']);
+
+		$this->assertErrorCode(409, 'oidc_identity_taken', $response);
+		$this->assertStringStartsWith('shpd_oidc_link=;', $response->getHeaders()['Set-Cookie']);
+		$this->assertNothingLinked(1);
+		$this->assertSame($userId, (new AuthTokenService($this->db))->validate($token, [AuthTokenService::PURPOSE_INVITE]));
+	}
+
+	public function testInvitationUsedBeforeConfirmationIsRefused(): void
+	{
+		$token = $this->inviteToken($this->invitedUser());
+		$pending = $this->pendingLink($token, $this->identityOf());
+
+		(new AuthTokenService($this->db))->consume($token, [AuthTokenService::PURPOSE_INVITE]);
+
+		$this->assertErrorCode(400, 'oidc_invite_invalid', $this->linkStep('linkConfirm', $pending['cookie']));
+		$this->assertCount(0, $this->db->identities);
+		$this->assertCount(0, $this->db->sessions);
 	}
 
 	public function testLinkCallbackIdentityOfAnotherUserKeepsTokenValid(): void
@@ -865,7 +1118,8 @@ class OidcControllerTest extends TestCase
 			new OidcIdentity('https://idp.example.com/realm', 'sub-9', 'jan@example.com', true, 'Jan'),
 		);
 
-		$this->assertStringContainsString('login_error=oidc_identity_taken', $response->getHeaders()['Location']);
+		$this->assertStringContainsString('invite_error=oidc_identity_taken', $response->getHeaders()['Location']);
+		$this->assertNull(array_values($this->db->transactions)[0]['pending_identity'], 'nic se neuložilo');
 		$this->assertCount(0, $this->db->sessions);
 		$this->assertCount(0, $this->db->identityEvents);
 		$this->assertSame($other, array_values($this->db->identities)[0]['user_id']);
@@ -890,7 +1144,7 @@ class OidcControllerTest extends TestCase
 
 		$response = $this->linkReturn($cookie);
 
-		$this->assertStringContainsString('login_error=oidc_invite_invalid', $response->getHeaders()['Location']);
+		$this->assertStringContainsString('invite_error=oidc_invite_invalid', $response->getHeaders()['Location']);
 		$this->assertCount(0, $this->db->identities);
 		$this->assertCount(0, $this->db->sessions);
 	}
@@ -906,7 +1160,7 @@ class OidcControllerTest extends TestCase
 
 		$response = $this->linkReturn($cookie);
 
-		$this->assertStringContainsString('login_error=oidc_invite_invalid', $response->getHeaders()['Location']);
+		$this->assertStringContainsString('invite_error=oidc_invite_invalid', $response->getHeaders()['Location']);
 		$this->assertCount(0, $this->db->identities);
 		$this->assertCount(0, $this->db->sessions);
 		$this->assertNull($this->tokenRow()['used_at']);
@@ -921,7 +1175,7 @@ class OidcControllerTest extends TestCase
 
 		$response = $this->linkReturn($cookie);
 
-		$this->assertStringContainsString('login_error=oidc_provider_error', $response->getHeaders()['Location']);
+		$this->assertStringContainsString('invite_error=oidc_provider_error', $response->getHeaders()['Location']);
 		$this->assertNull($this->tokenRow()['used_at']);
 		$this->assertCount(0, $this->db->identities);
 	}
@@ -937,7 +1191,8 @@ class OidcControllerTest extends TestCase
 
 		$response = $this->linkReturn($this->linkCookie($start), 'gh-code');
 
-		$this->assertStringContainsString('/app/?login=oidc&code=', $response->getHeaders()['Location']);
+		$this->assertStringContainsString('/app/?link_confirm=', $response->getHeaders()['Location']);
+		$this->assertSame(200, $this->getStatus($this->linkStep('linkConfirm', $this->linkCookie($response))));
 		$identity = array_values($this->db->identities)[0];
 		$this->assertSame($userId, $identity['user_id']);
 		$this->assertSame('github', $identity['provider']);
@@ -1043,7 +1298,7 @@ class OidcControllerTest extends TestCase
 		$response = $this->linkReturn($cookie);
 
 		$this->assertSame(302, $this->getStatus($response));
-		$this->assertStringContainsString('login_error=oidc_link_browser_mismatch', $response->getHeaders()['Location']);
+		$this->assertStringContainsString('invite_error=oidc_link_browser_mismatch', $response->getHeaders()['Location']);
 		$this->assertSame([], $this->client->exchangeCalls, 'poskytovatel se nevolá');
 		$this->assertCount(0, $this->db->identities);
 		$this->assertCount(0, $this->db->identityEvents);
@@ -1058,31 +1313,37 @@ class OidcControllerTest extends TestCase
 		$this->assertSame($userId, (new AuthTokenService($this->db))->validate($token, [AuthTokenService::PURPOSE_INVITE]));
 		if (!$dropBinding) {
 			$retry = $this->linkReturn($own);
-			$this->assertStringContainsString('/app/?login=oidc&code=', $retry->getHeaders()['Location']);
+			$this->assertStringContainsString('/app/?link_confirm=', $retry->getHeaders()['Location']);
+			$this->linkStep('linkConfirm', $own);
 			$this->assertSame($userId, array_values($this->db->identities)[0]['user_id']);
 		}
 	}
 
-	public function testLinkCallbackClearsTheCookieOnSuccessAndOnError(): void
+	public function testCookieLivesUntilTheConfirmationAndErrorsClearIt(): void
 	{
 		$clear = 'shpd_oidc_link=; Path=' . self::CALLBACK_PATH . '; Max-Age=0; HttpOnly; SameSite=Lax';
+		$this->client->identity = $this->identityOf();
+		$own = $this->linkCookie($this->linkStart([
+			'token' => $this->inviteToken($this->invitedUser()), 'provider' => 'test',
+		]));
 
-		$success = $this->linkCallback(
-			$this->inviteToken($this->invitedUser()),
-			new OidcIdentity('https://idp.example.com/realm', 'sub-9', null, false, null),
+		// Callback tutéž hodnotu prodlouží na celou lhůtu potvrzení.
+		$this->assertSame(
+			'shpd_oidc_link=' . $own . '; Path=' . self::CALLBACK_PATH . '; Max-Age=600; HttpOnly; SameSite=Lax',
+			$this->linkReturn($own)->getHeaders()['Set-Cookie'],
 		);
-		$this->assertStringContainsString('login=oidc', $success->getHeaders()['Location']);
-		$this->assertSame($clear, $success->getHeaders()['Set-Cookie']);
+		$this->assertSame($clear, $this->linkStep('linkConfirm', $own)->getHeaders()['Set-Cookie']);
 
 		// Druhá pozvánka, účet už patří prvnímu uživateli.
-		$this->db->transactions = [];
-		$other = $this->db->addUser(['login' => 'dalsi', 'email' => 'dalsi@example.com', 'is_active' => 1, 'is_system' => 0]);
-		$error = $this->linkCallback(
-			$this->inviteToken($other),
-			new OidcIdentity('https://idp.example.com/realm', 'sub-9', null, false, null),
-		);
-		$this->assertStringContainsString('login_error=oidc_identity_taken', $error->getHeaders()['Location']);
+		$other = $this->db->addUser(['login' => 'dalsi', 'email' => 'dalsi@example.com', 'is_active' => 1, 'is_system' => 0, 'full_name' => 'Další']);
+		$token = $this->inviteToken($other);
+		$error = $this->linkCallback($token, $this->identityOf());
+		$this->assertStringContainsString('invite_error=oidc_identity_taken', $error->getHeaders()['Location']);
 		$this->assertSame($clear, $error->getHeaders()['Set-Cookie']);
+
+		$this->db->transactions = [];
+		$pending = $this->pendingLink($token, $this->identityOf('sub-10'));
+		$this->assertSame($clear, $this->linkStep('linkCancel', $pending['cookie'])->getHeaders()['Set-Cookie']);
 	}
 
 	public function testPlainSignInNeitherSetsNorReadsTheCookie(): void

@@ -4,12 +4,10 @@
   import { opAuth } from '../../stores/opAuth.svelte.js';
   import { appInfoStore } from '../../stores/appInfo.svelte.js';
   import { loginNotice } from '../../stores/loginNotice.svelte.js';
-  import { brandingUrl } from '../../api/app.js';
   import { language, t } from '../../i18n/index.js';
   import { translateError } from '../../i18n/errors.js';
   import Notice from '../ui/Notice.svelte';
-  import CenteredScreen from '../ui/CenteredScreen.svelte';
-  import './authScreen.css';
+  import AuthScreen from './AuthScreen.svelte';
 
   let { onSuccess } = $props();
 
@@ -121,15 +119,7 @@
   }
 </script>
 
-<CenteredScreen>
-  {#if appInfoStore.companyLogo}
-    <img
-      class="shpd-login__logo"
-      src={brandingUrl('companyLogo', appInfoStore.companyLogo.hash)}
-      alt=""
-    />
-  {/if}
-  <h1 class="shpd-login__heading">{appInfoStore.name ?? t('login.heading')}</h1>
+<AuthScreen>
 
   {#if forgotMode}
     {#if forgotSent}
@@ -251,7 +241,7 @@
       {/each}
     </select>
   </div>
-</CenteredScreen>
+</AuthScreen>
 
 <style>
   .shpd-login__link {

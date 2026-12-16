@@ -345,6 +345,19 @@ class RouterTest extends TestCase
 		$this->assertRoute($result, 'auth', 'oidcLinkStart');
 	}
 
+	public function testOidcLinkConfirmation(): void
+	{
+		foreach (['pending' => 'oidcLinkPending', 'confirm' => 'oidcLinkConfirm', 'cancel' => 'oidcLinkCancel'] as $path => $action) {
+			$result = $this->router->resolve('/api/v1/_auth/oidc/callback/' . $path, 'POST');
+			$this->assertInstanceOf(Route::class, $result);
+			$this->assertRoute($result, 'auth', $action);
+
+			$get = $this->router->resolve('/api/v1/_auth/oidc/callback/' . $path, 'GET');
+			$this->assertInstanceOf(Response::class, $get);
+			$this->assertSame('METHOD_NOT_ALLOWED', $get->getPayload()['error']['code']);
+		}
+	}
+
 	public function testTokenInfo(): void
 	{
 		$result = $this->router->resolve('/api/v1/_auth/token-info', 'POST');

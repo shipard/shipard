@@ -60,6 +60,16 @@ test('parseOidcRedirect prefers handoff over error', () => {
   );
 });
 
+test('parseOidcRedirect detects the pending link and its errors', () => {
+  assert.deepEqual(parseOidcRedirect('?link_confirm=k1'), { kind: 'linkConfirm', code: 'k1' });
+  assert.deepEqual(
+    parseOidcRedirect('?invite_error=oidc_identity_taken'),
+    { kind: 'inviteError', error: 'oidc_identity_taken' },
+  );
+  assert.equal(parseOidcRedirect('?link_confirm='), null);
+  assert.equal(parseOidcRedirect('?invite_error='), null);
+});
+
 test('parseOpAuth extracts transaction token', () => {
   assert.equal(parseOpAuth('?op_auth=abc-123_XYZ'), 'abc-123_XYZ');
   assert.equal(parseOpAuth('?foo=bar&op_auth=t1'), 't1');

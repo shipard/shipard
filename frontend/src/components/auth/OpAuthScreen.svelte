@@ -1,13 +1,10 @@
 <script>
   import { onMount } from 'svelte';
   import { opAuth } from '../../stores/opAuth.svelte.js';
-  import { appInfoStore } from '../../stores/appInfo.svelte.js';
   import { approveOpAuth } from '../../api/oidcOp.js';
-  import { brandingUrl } from '../../api/app.js';
   import { t } from '../../i18n/index.js';
   import Notice from '../ui/Notice.svelte';
-  import CenteredScreen from '../ui/CenteredScreen.svelte';
-  import './authScreen.css';
+  import AuthScreen from './AuthScreen.svelte';
   import { translateError } from '../../i18n/errors.js';
 
   // Schválení OIDC OP transakce (session bridge D10): mountuje se jen
@@ -31,15 +28,7 @@
   }
 </script>
 
-<CenteredScreen>
-  {#if appInfoStore.companyLogo}
-    <img
-      class="shpd-login__logo"
-      src={brandingUrl('companyLogo', appInfoStore.companyLogo.hash)}
-      alt=""
-    />
-  {/if}
-  <h1 class="shpd-login__heading">{appInfoStore.name ?? t('login.heading')}</h1>
+<AuthScreen>
 
   {#if errorMessage}
     <div class="shpd-login__notice"><Notice tone="danger">{t('opAuth.error')}</Notice></div>
@@ -50,4 +39,4 @@
   {:else}
     <p class="shpd-login__status">{t('opAuth.redirecting')}</p>
   {/if}
-</CenteredScreen>
+</AuthScreen>

@@ -83,6 +83,21 @@ class AuthTokenServiceTest extends TestCase
 		$this->assertNull($this->service->find('shpd_pt_bogus', $purposes));
 	}
 
+	public function testFindByIdKeepsTheTokenAndFollowsTheSameRules(): void
+	{
+		$invite = [AuthTokenService::PURPOSE_INVITE];
+		$token = $this->service->issue(7, AuthTokenService::PURPOSE_INVITE, 3600);
+		$id = $this->service->find($token, $invite)['id'];
+
+		$this->assertSame(7, $this->service->findById($id, $invite));
+		$this->assertSame(7, $this->service->findById($id, $invite), 'nespálí');
+		$this->assertNull($this->service->findById($id, [AuthTokenService::PURPOSE_PASSWORD_RESET]));
+		$this->assertNull($this->service->findById($id + 100, $invite));
+
+		$this->service->consume($token, $invite);
+		$this->assertNull($this->service->findById($id, $invite), 'použitý');
+	}
+
 	public function testConsumeByIdIsSingleUse(): void
 	{
 		$token = $this->service->issue(7, AuthTokenService::PURPOSE_INVITE, 3600);

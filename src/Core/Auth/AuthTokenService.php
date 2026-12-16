@@ -96,6 +96,27 @@ final class AuthTokenService
     }
 
     /**
+     * Platný token podle id řádku — neburning protějšek {@see consumeById()}
+     * pro toho, kdo si pamatuje jen id (čekající připojení účtu, #44 D17).
+     *
+     * @param string[] $purposes
+     * @return int|null user_id, null = použitý, prošlý nebo nahrazený token
+     */
+    public function findById(int $tokenId, array $purposes): ?int
+    {
+        $row = $this->db->fetchRow(
+            'SELECT user_id FROM core_system_auth_tokens
+             WHERE id = %i AND purpose IN %in
+               AND used_at IS NULL AND expires > %dt',
+            $tokenId,
+            $purposes,
+            new \DateTimeImmutable(),
+        );
+
+        return $row === null ? null : (int) $row['user_id'];
+    }
+
+    /**
      * Atomicky označí token jako použitý a vrátí user_id. Single-use i při
      * souběhu — rozhoduje affected rows jediného UPDATE, druhé volání dostane
      * null. Miss větev uklidí dávno expirované tokeny (žádné CLI není třeba).

@@ -91,6 +91,28 @@
             "nullable": true
         },
         {
+            // Připojení pozvánkou čeká na potvrzení (#44 D17): ověřený účet
+            // poskytovatele `{issuer, subject, email, emailVerified, name}`,
+            // jak ho uložil callback. Tokeny poskytovatele se neukládají.
+            "id": "pending_identity",
+            "name": "Pending identity",
+            "name:cs": "Čekající účet",
+            "name:en": "Pending identity",
+            "type": "json",
+            "nullable": true
+        },
+        {
+            // Jednorázový kód obrazovky potvrzení (`?link_confirm=`).
+            // Vyplněný = účet čeká na potvrzení, `expires` je jeho lhůta.
+            "id": "confirm_code",
+            "name": "Confirmation code",
+            "name:cs": "Kód potvrzení",
+            "name:en": "Confirmation code",
+            "type": "varchar",
+            "length": 64,
+            "nullable": true
+        },
+        {
             "id": "created",
             "name": "Created",
             "name:cs": "Vytvořeno",
@@ -121,6 +143,13 @@
             "type": "index",
             "columns": [
                 {"column": "handoff_code"}
+            ]
+        },
+        {
+            "id": "idx_confirm_code",
+            "type": "index",
+            "columns": [
+                {"column": "confirm_code"}
             ]
         },
         {
