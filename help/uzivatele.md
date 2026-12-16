@@ -1,7 +1,7 @@
 ---
 title: Uživatelé a pozvánky
 summary: Jak administrátor přidá uživatele, pošle mu pozvánku a jak si pozvaný zvolí, čím se bude přihlašovat — heslem, nebo účtem poskytovatele.
-keywords: [uživatelé, uživatele, nový uživatel, přidat uživatele, založit uživatele, pozvánka, pozvánku, pozvat kolegu, poslat pozvánku, přihlášení, přihlašování, heslo, nastavit heslo, zapomenuté heslo, přihlášení přes Google, přihlášení účtem, poskytovatel přihlášení, připojit účet, odpojit účet, odpojení účtu, odpojit můj účet, Shipard účet, portál hostingu, moje zdroje dat, zdroj dat není na portálu, čím se uživatel přihlašuje, způsoby přihlášení, účet není připojený, účet už patří jinému uživateli, pozvánka už neplatí, odkaz vypršel, administrátor, deaktivovat uživatele, přístup do aplikace]
+keywords: [uživatelé, uživatele, nový uživatel, přidat uživatele, založit uživatele, pozvánka, pozvánku, pozvat kolegu, poslat pozvánku, přihlášení, přihlašování, heslo, nastavit heslo, zapomenuté heslo, přihlášení přes Google, přihlášení účtem, poskytovatel přihlášení, připojit účet, odpojit účet, odpojení účtu, odpojit můj účet, Shipard účet, portál hostingu, moje zdroje dat, zdroj dat není na portálu, čím se uživatel přihlašuje, způsoby přihlášení, účet není připojený, účet už patří jinému uživateli, potvrzení připojení účtu, jiný e-mail účtu, připojit cizí účet, pozvánka v cizím prohlížeči, pozvánka už neplatí, odkaz vypršel, administrátor, deaktivovat uživatele, přístup do aplikace]
 related: [co-dnes-nejde.md, zaciname.md, o-zdroji-dat.md, slovnicek.md]
 ---
 
@@ -41,14 +41,19 @@ Heslo uživateli nenastavuješ ty — zvolí si ho sám z pozvánky.
 
 1. Otevře e-mail s předmětem „Pozvánka do aplikace …“ a klikne na
    **Otevřít pozvánku**.
-2. Na stránce **Pozvánka do …** si zvolí jeden způsob přihlášení:
+2. Otevře se stránka **Pozvánka do …**. Pod nadpisem je napsané, pro koho
+   pozvánka je — celé jméno a přihlašovací jméno. Pozvaný si zvolí jeden
+   způsob přihlášení:
    - **heslem** — vyplní **Nové heslo** a **Potvrzení hesla** (aspoň
      12 znaků) a klikne na **Nastavit heslo**. Pak se přihlásí svým
      přihlašovacím jménem a tímto heslem;
    - **účtem poskytovatele** — pod textem „nebo se přihlaste přes“ klikne
-     na tlačítko se jménem poskytovatele a přihlásí se u něj. Tím se účet
-     k uživateli připojí a rovnou je přihlášený. E-mail u poskytovatele
-     nemusí být stejný jako ten, na který pozvánka přišla.
+     na tlačítko se jménem poskytovatele a přihlásí se u něj. Po návratu
+     stránka **Připojit účet** ukáže, který účet (jméno a e-mail) se připojí
+     ke kterému uživateli. Když to sedí, klikne na **Připojit** a rovnou je
+     přihlášený. Bez potvrzení se nic nepřipojí; po **Zrušit** pozvánka
+     platí dál. E-mail u poskytovatele nemusí být stejný jako ten, na který
+     pozvánka přišla — stránka na to jen upozorní.
 3. Příště se přihlašuje zvoleným způsobem na běžné přihlašovací obrazovce.
 
 Stačí jeden způsob. Kdo chce časem i druhý (k heslu přidat účet
@@ -107,17 +112,32 @@ administrátora zdroje dat.
 - **Tlačítko Poslat pozvánku v detailu není.** Uživatel nemá e-mail, není
   **Aktivní**, nebo je to **Systémový uživatel**.
 - **„Odkaz je neplatný nebo vypršel.“** Pozvánka je použitá, starší než
-  7 dní, nebo ji nahradila novější. Pomůže nová pozvánka.
+  7 dní, nebo ji nahradila novější. Stránka to napíše hned po otevření.
+  Pomůže nová pozvánka.
+- **„E-mail účtu se liší od e-mailu, na který přišla pozvánka.“** Varování
+  na stránce **Připojit účet**. Poskytovatel mohl bez ptaní použít účet,
+  který je v prohlížeči právě přihlášený — třeba účet kolegy na sdíleném
+  počítači. Když to není účet pozvaného, klikni na **Zrušit**, odhlas se
+  u poskytovatele (nebo použij anonymní okno) a otevři pozvánku znovu. Když
+  jeho je a má jen jiný e-mail, potvrď **Připojit**. Podobné varování je
+  u účtu, který e-mail nemá.
+- **Na potvrzení připojení je 10 minut.** Kdo to nestihne nebo stránku
+  načte znovu, otevře pozvánku z e-mailu ještě jednou. Platí dál.
+- **„V tomto prohlížeči jste přihlášeni jako …“** Pozvánka patří někomu
+  jinému, než kdo je v prohlížeči přihlášený. Dokončením pozvánky se
+  dosavadní uživatel odhlásí. Administrátor, který chce pozvánku jen
+  vyzkoušet, ať ji otevře v anonymním okně.
 - **„Tento účet je už připojený k jinému uživateli tohoto zdroje dat.“**
-  Jeden účet u poskytovatele může patřit jen jednomu uživateli. Pozvánka
+  Jeden účet u poskytovatele může patřit jen jednomu uživateli. Nic se
+  nepřipojilo a v prohlížeči zůstává přihlášený, kdo byl. Pozvánka
   platí dál: pozvaný ji otevře znovu z e-mailu a zvolí heslo nebo jiný
   účet. Když má účet opravdu patřit jemu, nejdřív ho v detailu toho
   druhého uživatele odpoj tlačítkem **Odpojit účet**.
 - **„Tento účet není k tomuto zdroji dat připojený.“** Člověk se na
   přihlašovací obrazovce přihlásil účtem poskytovatele, který ke svému
   uživateli připojený nemá. Pošli mu pozvánku a ať v ní zvolí tento účet.
-- **„Pozvánka už neplatí.“** Mezi kliknutím na poskytovatele a návratem
-  z něj někdo pozvánku použil jinak, nahradil ji novou, nebo uživatele
+- **„Pozvánka už neplatí.“** Mezi kliknutím na poskytovatele a připojením
+  účtu někdo pozvánku použil jinak, nahradil ji novou, nebo uživatele
   deaktivoval. Pošli novou.
 - **„Připojení účtu je potřeba dokončit ve stejném prohlížeči…“** Účet
   poskytovatele jde připojit jen v prohlížeči, ve kterém pozvaný odkaz

@@ -1,6 +1,6 @@
 # Pozvánka: koho zve, potvrzení připojení účtu a přednost před přihlášením v prohlížeči
 
-**Stav:** naplánováno — task napsán 2026-12-16 (#44 D17–D19)
+**Stav:** hotovo — 2026-12-16 (#44 D17–D19; 3 commity); všechny scénáře ověřené v prohlížeči proti mock poskytovateli, proti skutečnému hostingu s tichým SSO zatím ne
 
 > Task pro Claude Code (3 commity). Issue #44, nálezy z ručního ověření
 > na testovacím hostingu 2026-12-16. Navazuje na hotové tasky
@@ -247,11 +247,11 @@ Na dev zdroji dat `free` s poskytovatelem (mock jako u D15):
 
 ## Hotovo když
 
-- [ ] `token-info` a stránka pozvánky i nastavení hesla ukazují pozvaného a neplatný odkaz poznají při otevření
-- [ ] obrazovky s tokenem a potvrzení mají přednost před relací, jiný přihlášený uživatel se po dokončení odhlásí, chyby z callbacku se neztrácejí
-- [ ] callback pozvánky nepřipojuje, potvrzení s varováním o e-mailu, Zrušit, `invite_error`
-- [ ] `docs/auth.md`, nápověda, stav tasku, `tasks-index.py`, `help-index.py`
-- [ ] cílené testy, pak `vendor/bin/phpunit`, `npm test`, `npm run check:i18n`, `npm run build`
+- [x] `token-info` a stránka pozvánky i nastavení hesla ukazují pozvaného a neplatný odkaz poznají při otevření
+- [x] obrazovky s tokenem a potvrzení mají přednost před relací, jiný přihlášený uživatel se po dokončení odhlásí, chyby z callbacku se neztrácejí
+- [x] callback pozvánky nepřipojuje, potvrzení s varováním o e-mailu, Zrušit, `invite_error`
+- [x] `docs/auth.md`, nápověda, stav tasku, `tasks-index.py`, `help-index.py`
+- [x] cílené testy, pak `vendor/bin/phpunit`, `npm test`, `npm run check:i18n`, `npm run build`
 
 ## Mimo rozsah
 
@@ -260,3 +260,37 @@ Na dev zdroji dat `free` s poskytovatelem (mock jako u D15):
   poskytovatele bez změny OP.
 - Vynucení shody e-mailu (D2 zůstává).
 - Žádost uživatele o připojení tlačítkem (D3, další fáze).
+
+## Reprodukce (bod 3 problému)
+
+Na kódu před úpravou, zdroj dat `060z-b`, mock poskytovatel:
+
+- **Hlavní příčina je pořadí větví v `App.svelte`.** S relací U1
+  v `localStorage` otevřel odkaz pozvánky U2 rovnou aplikaci U1 — stránka
+  pozvánky se nevykreslila, token zůstal nepoužitý. K volbě účtu ani
+  k callbacku se člověk nedostal.
+- **`?login_error=` s platnou relací** se ztratilo také: adresa se
+  vyčistila a zůstala aplikace U1 bez hlášky.
+- Bez relace U1 fungovala hláška `oidc_identity_taken` správně.
+
+## Odchylky od zadání
+
+- **Cookie vazby se po úspěšném callbacku nejen nemaže, ale prodlouží.**
+  Platí 10 minut od `link-start`, potvrzení 10 minut od callbacku — bez
+  nového `Max-Age` by vypršela dřív než lhůta potvrzení.
+- **`?error=` od poskytovatele** dohledá transakci podle `state`, aby
+  odmítnuté přihlášení skončilo na obrazovce pozvánky, ne na přihlašovací.
+- **`confirm` vrací rovnou tělo jako `exchange`** a transakci maže před
+  `link()`. Když připojení neprojde, kód je spálený a pozvánka platí dál.
+- **Chybové kódy endpointů potvrzení** jsou kódy `oidc_*`, aby měl callback
+  i API stejné texty (`invite.error.*`). Z `login.error.*` tři kódy
+  připojení zmizely. U `oidc_invite_invalid` se neradí otevřít pozvánku
+  znovu — pomůže jen nová.
+- **Preference relace (jazyk) se u obrazovek pozvánky při startu nečtou** —
+  jiný jazyk na serveru stránku načte znovu a token v paměti by zmizel.
+- **`password/reset` nově odmítne i systémového uživatele** — sdílí
+  pravidlo s `token-info`.
+- **Tentýž uživatel po nastavení hesla** skončí na přihlašovací obrazovce:
+  server mu relace ruší vždy, frontend jen zahodí neplatný token.
+- Společný rám přihlašovacích obrazovek `AuthScreen.svelte` a styly
+  `authScreen.css` místo čtvrté kopie.

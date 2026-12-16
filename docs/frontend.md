@@ -108,6 +108,9 @@ frontend/
 │   │   │   ├── Sidebar.svelte          # Sidebar — kompozice chrome primitiv
 │   │   │   └── ContentArea.svelte      # Hlavní oblast — renderuje aktivní položku
 │   │   ├── auth/
+│   │   │   ├── AuthScreen.svelte       # Rám přihlašovacích obrazovek (karta, logo, nadpis)
+│   │   │   ├── LinkConfirmScreen.svelte # Potvrzení připojení účtu pozvánkou
+│   │   │   ├── SetPasswordScreen.svelte # Odkaz z e-mailu (pozvánka, nastavení hesla)
 │   │   │   └── LoginScreen.svelte      # Přihlašovací obrazovka
 │   │   ├── browser/
 │   │   │   └── TableBrowser.svelte     # Generický prohlížeč tabulek

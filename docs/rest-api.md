@@ -162,9 +162,13 @@ http://{ip-adresa}/{ds-id}/api/v1/{tabulka}
 | `POST` | `/api/v1/_auth/refresh` | Obnovení tokenu |
 | `DELETE` | `/api/v1/_auth/logout` | Odhlášení (invalidace tokenu) |
 | `GET` | `/api/v1/_auth/oidc/start?provider=x` | Start OIDC flow — 302 na authorize URL providera — **veřejné** |
-| `GET` | `/api/v1/_auth/oidc/callback` | Návrat od IdP — 302 na `/app/?login=oidc&code={handoff}` — **veřejné** |
+| `GET` | `/api/v1/_auth/oidc/callback` | Návrat od IdP — 302 na `/app/?login=oidc&code={handoff}`, u připojení pozvánkou `?link_confirm={kód}` nebo `?invite_error={kód}` — **veřejné** |
 | `POST` | `/api/v1/_auth/oidc/exchange` | Výměna handoff kódu za token (envelope jako login) — **veřejné** |
 | `POST` | `/api/v1/_auth/oidc/link-start` | Start připojení účtu poskytovatele pozvánkou — `{token, provider}` → `{url}` (authorize URL, naviguje na ni aplikace); odpověď nastaví cookie `shpd_oidc_link` (vazba připojení na prohlížeč, jediná cookie API); tělo jen `application/json`, jinak 415 `UNSUPPORTED_MEDIA_TYPE`; neznámý poskytovatel 404, neplatná pozvánka 400 `INVALID_TOKEN`, nedostupný poskytovatel 502 `OIDC_PROVIDER_ERROR` — **veřejné** ([auth.md](auth.md)) |
+| `POST` | `/api/v1/_auth/oidc/callback/pending` | Čekající připojení účtu pozvánkou — `{code}` z `?link_confirm=` → `{account, user, dataSource, emailMismatch}`; jen `application/json` a jen v prohlížeči s cookie vazby (403 `oidc_link_browser_mismatch`), neznámý nebo prošlý kód 400 `oidc_invalid_state` — **veřejné** ([auth.md](auth.md)) |
+| `POST` | `/api/v1/_auth/oidc/callback/confirm` | Potvrzení připojení — `{code}` → připojí účet a vrátí envelope jako login; navíc 409 `oidc_identity_taken`, 400 `oidc_invite_invalid` — **veřejné** |
+| `POST` | `/api/v1/_auth/oidc/callback/cancel` | Zrušení čekajícího připojení — `{code}`, pozvánka platí dál — **veřejné** |
+| `POST` | `/api/v1/_auth/token-info` | Komu patří odkaz z e-mailu — `{token}` → `{kind, user: {fullName, login}, dataSource: {name}}`, token nespotřebuje; neplatný 400 `INVALID_TOKEN` — **veřejné** |
 | `POST` | `/api/v1/_auth/password/forgot` | Zapomenuté heslo — `{identifier}` (login/e-mail), vždy 200 — **veřejné** |
 | `POST` | `/api/v1/_auth/password/reset` | Nastavení hesla tokenem z mailu (reset i pozvánka) — **veřejné** |
 | `POST` | `/api/v1/_auth/password/change` | Změna hesla — `{currentPassword, newPassword}` (session) |
@@ -551,15 +555,16 @@ hromadně otaguje položky (merge s existujícími štítky, zápis přes
 úplný výčet s důvody je v [docs/auth.md](auth.md) → Přihlášení v API je
 fail-closed. Všechno ostatní vrací bez přihlášení 401.
 
-**Veřejné `/_auth/oidc` endpointy:** všechny čtyři OIDC routy jsou výjimky
+**Veřejné `/_auth/oidc` endpointy:** všechny OIDC routy jsou výjimky
 z autentizace (`AuthMiddleware::isExempt()`) — celý flow běží před vznikem
-tokenu. `start`, `exchange` a `link-start` sdílí login-class rate limit (10/min/IP);
-`callback` je chráněný single-use state. Session token se do SPA nikdy
+tokenu. `start`, `exchange`, `link-start` a potvrzení připojení
+(`callback/pending`, `/confirm`, `/cancel`) sdílí login-class rate limit
+(10/min/IP); `callback` je chráněný single-use state. Session token se do SPA nikdy
 nepředává v URL — jen jednorázový handoff kód s TTL 60 s, který
 `POST /exchange` vymění za standardní login envelope. Detaily:
 [docs/auth.md](auth.md).
 
-**Veřejné `/_auth/password` endpointy:** `forgot` a `reset` jsou exempt
+**Veřejné `/_auth/password` endpointy:** `forgot`, `reset` a `/_auth/token-info` jsou exempt
 (`AuthMiddleware::isExempt()`) a sdílí login-class rate limit (10/min/IP).
 Forgot je anti-enumerační — odpověď se neliší pro existující a neexistující
 účet (mail jde přes outbox, ne inline SMTP). Chybové kódy: `PASSWORD_POLICY`,
