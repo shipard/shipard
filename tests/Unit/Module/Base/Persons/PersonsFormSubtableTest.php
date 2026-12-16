@@ -80,6 +80,8 @@ class PersonsFormSubtableTest extends TestCase
         ], $result['rows'][0]['cells']);
         $this->assertSame('done', $result['rows'][0]['stateStyle']);
         $this->assertNull($result['order_column']);
+        // sub-tabulka osoby řádek na dvě linky neskládá (#209 D174)
+        $this->assertNull($result['title_column'] ?? null);
     }
 
     public function testContactSendPurposesRenderAsBadgesInConfigOrder(): void

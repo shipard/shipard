@@ -965,7 +965,7 @@ abstract class DocsHeadsFormBase extends TableForm
      *
      * @param list<array<string, mixed>> $rows
      * @param array<string, mixed> $parentData
-     * @return array{columns: list<array<string, mixed>>, rows: list<array<string, mixed>>, order_column: ?string}
+     * @return array{columns: list<array<string, mixed>>, rows: list<array<string, mixed>>, order_column: ?string, title_column: string}
      */
     protected function renderItemRows(array $rows, array $parentData): array
     {
@@ -1052,7 +1052,7 @@ abstract class DocsHeadsFormBase extends TableForm
             $out[] = ['id' => (int) ($row['id'] ?? 0), 'cells' => $cells];
         }
 
-        return ['columns' => $columns, 'rows' => $out, 'order_column' => null];
+        return ['columns' => $columns, 'rows' => $out, 'order_column' => null, 'title_column' => 'description'];
     }
 
     /**
@@ -1065,7 +1065,7 @@ abstract class DocsHeadsFormBase extends TableForm
      * Textový řádek jako v položkové sadě.
      *
      * @param list<array<string, mixed>> $rows
-     * @return array{columns: list<array<string, mixed>>, rows: list<array<string, mixed>>, order_column: ?string}
+     * @return array{columns: list<array<string, mixed>>, rows: list<array<string, mixed>>, order_column: ?string, title_column: string}
      */
     protected function renderContationRows(array $rows): array
     {
@@ -1132,7 +1132,7 @@ abstract class DocsHeadsFormBase extends TableForm
             $out[] = ['id' => (int) ($row['id'] ?? 0), 'cells' => $cells];
         }
 
-        return ['columns' => $columns, 'rows' => $out, 'order_column' => null];
+        return ['columns' => $columns, 'rows' => $out, 'order_column' => null, 'title_column' => 'description'];
     }
 
     /**

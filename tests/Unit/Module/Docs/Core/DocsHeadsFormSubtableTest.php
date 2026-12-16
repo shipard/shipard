@@ -117,6 +117,8 @@ class DocsHeadsFormSubtableTest extends TestCase
         $this->assertSame('Celkem s DPH', $cols['vat_total']['label']);
         $this->assertArrayNotHasKey('align', $cols['unit']);
         $this->assertNull($result['order_column']);
+        // popis je název řádku — úzká sub-tabulka ho dá na vlastní linku (#209 D174)
+        $this->assertSame('description', $result['title_column']);
 
         $this->assertCount(1, $result['rows']);
         $this->assertSame(101, $result['rows'][0]['id']);
@@ -306,6 +308,8 @@ class DocsHeadsFormSubtableTest extends TestCase
         $this->assertSame('19,09', $cells['tax']);
         $this->assertSame('110,00', $cells['total']);
         $this->assertSame(5, $result['rows'][0]['id']);
+        // rekapitulace nemá název řádku — zůstává na jedné lince (#209 D174)
+        $this->assertNull($result['title_column'] ?? null);
     }
 
     public function testDeclaredRecapSubtableAddsDomesticColumnsForForeignCurrency(): void

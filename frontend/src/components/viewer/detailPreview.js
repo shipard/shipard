@@ -92,18 +92,42 @@ export function previewState(isWide, model, hidden) {
 }
 
 /**
- * Má si formulář načíst skupiny příloh pro panel náhledu (#202 U8, U10)?
- * Jen když to definice formuláře dovoluje (`attachment_preview`), záznam
- * už existuje a formulář je dost široký — úzký formulář se na přílohy
- * neptá, panel by stejně nekreslil.
+ * Zdroj náhledu přílohy formuláře (#209 D175, U5) — záznam, jehož přílohy
+ * se ukazují vedle polí; `null` = formulář náhled nemá. Velikost modalu na
+ * zdroji nezávisí (D178 — řídí ji jen okno); zdroj říká, čí přílohy se
+ * načtou a jestli se modal smí rozdělit.
+ *  - zděděný zdroj (dialog řádku ze sub-tabulky: záznam rodiče) má přednost
+ *    a platí bez ohledu na definici formuláře řádku i u nového řádku;
+ *  - jinak vlastní záznam, když to definice dovoluje (`attachment_preview`)
+ *    a záznam už existuje.
  *
  * @param {object|null} formDef  definice formuláře ze serveru
+ * @param {string|null} table    tabulka formuláře
  * @param {number|null} recordId id záznamu, `null` = nový
+ * @param {{table: string, id: number}|null} [inherited] zdroj od rodiče
+ * @returns {{table: string, id: number}|null}
+ */
+export function formPreviewSource(formDef, table, recordId, inherited = null) {
+  if (inherited?.table && inherited.id != null) {
+    return { table: inherited.table, id: inherited.id };
+  }
+  if (formDef?.attachment_preview === true && recordId != null && table) {
+    return { table, id: recordId };
+  }
+  return null;
+}
+
+/**
+ * Má si formulář načíst skupiny příloh pro náhled (#202 U8, U10)? Jen
+ * formulář se zdrojem náhledu, který je dost široký — úzký formulář se na
+ * přílohy neptá, náhled by se stejně nekreslil.
+ *
+ * @param {{table: string, id: number}|null} source  `formPreviewSource()`
  * @param {boolean} isWide
  * @returns {boolean}
  */
-export function wantsFormPreview(formDef, recordId, isWide) {
-  return formDef?.attachment_preview === true && recordId != null && isWide === true;
+export function wantsFormPreview(source, isWide) {
+  return source != null && isWide === true;
 }
 
 /** Má detail přílohu, kterou jde ukázat vedle údajů? */

@@ -12,6 +12,8 @@
   import Notice from '../ui/Notice.svelte';
   import ViewerDetail from './ViewerDetail.svelte';
   import { contentHasAttachments } from './detailContent.js';
+  import { contentModalSize } from '../ui/contentModalSize.js';
+  import { CONTENT_MODAL_LIMITS } from '../../stores/layout.svelte.js';
   import { get } from '../../api/client.js';
   import { t } from '../../i18n/index.js';
   import { translateError } from '../../i18n/errors.js';
@@ -27,6 +29,17 @@
   let loading = $state(false);
   let error = $state(null);
   let detail = $state(null);
+
+  // Velikost jen podle okna, stejným pravidlem jako editační formulář
+  // (#209 D179). Šířka okna hned při vzniku komponenty — s nulou by se
+  // modal na první snímek otevřel v běžné velikosti. Písmo kořene se čte
+  // při každém přepočtu, prahy jsou v rem.
+  let innerWidth = $state(typeof window === 'undefined' ? 0 : window.innerWidth);
+  const size = $derived(contentModalSize(
+    innerWidth,
+    parseFloat(getComputedStyle(document.documentElement).fontSize),
+    CONTENT_MODAL_LIMITS,
+  ));
 
   // Guard proti out-of-order odpovědím při přepnutí recordId bez zavření —
   // get() nemá AbortSignal, stale odpověď se zahazuje porovnáním tokenu.
@@ -79,14 +92,20 @@
   }
 </script>
 
+<svelte:window bind:innerWidth />
+
 <!-- Rozměry shodné s FormDialog — obsahové modaly mají v aplikaci
-     jednotnou velikost (řešeno opakovaně, nezmenšovat). -->
+     jednotnou velikost (řešeno opakovaně, nezmenšovat). Oba ji berou
+     z `contentModalSize()`: velký modal podle šířky okna (#209 D179).
+     Rozvržení detailu se nemění — detail měří svou šířku a s přílohou
+     k zobrazení se rozdělí sám (#202 D162). -->
 <Modal
   title={t('viewer.detailModal.title')}
   {open}
   {onClose}
-  width="clamp(75rem, 80vw, 106.25rem)"
-  height="clamp(45rem, 88vh, 68.75rem)"
+  width={size.width}
+  height={size.height}
+  maxHeight={size.maxHeight}
   flush
 >
   {#if error}

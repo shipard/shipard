@@ -385,16 +385,21 @@ abstract class TableForm
      * plní controller z deklarace tabu (`subtableTab(..., orderColumn:)`),
      * hodnota z rendereru se nepoužívá.
      *
+     * Nepovinné `title_column` (#209 D174) = id sloupce s názvem řádku:
+     * úzká sub-tabulka ho vypíše na vlastní linku nad ostatními sloupci.
+     * Výchozí renderer ho nemá (`null` = řádek vždy na jedné lince);
+     * id, které mezi sloupci není, controller zahodí.
+     *
      * @param list<array<string, mixed>> $rows Řádky dětské tabulky bez sensitive
      *     sloupců, seřazené serverem podle `sort` tabu.
      * @param array<string, mixed> $parentData Data rodičovského záznamu.
-     * @return array{columns: list<array<string, mixed>>, rows: list<array<string, mixed>>, order_column: ?string}
+     * @return array{columns: list<array<string, mixed>>, rows: list<array<string, mixed>>, order_column: ?string, title_column?: ?string}
      */
     public function renderSubtable(FormTab $tab, array $rows, array $parentData): array
     {
         $childDef = $this->tables[(string) ($tab->subtable['table'] ?? '')] ?? null;
         if ($childDef === null) {
-            return ['columns' => [], 'rows' => [], 'order_column' => null];
+            return ['columns' => [], 'rows' => [], 'order_column' => null, 'title_column' => null];
         }
 
         $colDefs = $this->defaultSubtableColumnDefs($childDef, (string) ($tab->subtable['foreignKey'] ?? ''));
@@ -424,7 +429,7 @@ abstract class TableForm
             $out[] = $entry;
         }
 
-        return ['columns' => array_values($columns), 'rows' => $out, 'order_column' => null];
+        return ['columns' => array_values($columns), 'rows' => $out, 'order_column' => null, 'title_column' => null];
     }
 
     /**

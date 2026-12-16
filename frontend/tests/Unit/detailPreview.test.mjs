@@ -5,6 +5,7 @@ import {
   previewGroups,
   previewModel,
   previewState,
+  formPreviewSource,
   wantsFormPreview,
   canSplit,
   withoutAttachmentGrids,
@@ -188,16 +189,41 @@ test('previewState: chybějící model ani šířka nejsou chyba', () => {
   assert.deepEqual(previewState(undefined, { items: [pdf(1)] }, false), { split: false, offer: false });
 });
 
-test('wantsFormPreview: definice s náhledem, existující záznam a široký formulář', () => {
+test('formPreviewSource: vlastní záznam jen s povoleným náhledem a existujícím záznamem', () => {
   const def = { attachment_preview: true };
-  assert.equal(wantsFormPreview(def, 7, true), true);
-  assert.equal(wantsFormPreview(def, 7, false), false, 'úzký formulář se na přílohy neptá');
-  assert.equal(wantsFormPreview(def, null, true), false, 'nový záznam přílohy na serveru nemá');
-  assert.equal(wantsFormPreview(def, undefined, true), false);
+  assert.deepEqual(formPreviewSource(def, 'docs_core_heads', 7), { table: 'docs_core_heads', id: 7 });
+  assert.equal(formPreviewSource(def, 'docs_core_heads', null), null, 'nový záznam přílohy na serveru nemá');
+  assert.equal(formPreviewSource(def, 'docs_core_heads', undefined), null);
+  assert.equal(formPreviewSource({}, 'docs_core_heads', 7), null);
+  assert.equal(formPreviewSource({ attachment_preview: false }, 'docs_core_heads', 7), null);
+  assert.equal(formPreviewSource(null, 'docs_core_heads', 7), null, 'definice ještě není načtená');
 });
 
-test('wantsFormPreview: formulář bez klíče náhled nemá', () => {
-  assert.equal(wantsFormPreview({}, 7, true), false);
-  assert.equal(wantsFormPreview({ attachment_preview: false }, 7, true), false);
-  assert.equal(wantsFormPreview(null, 7, true), false, 'definice ještě není načtená');
+test('formPreviewSource: zděděný zdroj má přednost a nezávisí na definici ani na záznamu', () => {
+  const parent = { table: 'docs_core_heads', id: 7 };
+  // Dialog řádku: definice řádku náhled nemá, nový řádek nemá id.
+  assert.deepEqual(formPreviewSource({}, 'docs_core_rows', null, parent), parent);
+  assert.deepEqual(formPreviewSource(null, 'docs_core_rows', 31, parent), parent, 'zdroj je znám před načtením definice');
+  // Řádek řádku dědí zdroj dokladu, ne svůj záznam.
+  assert.deepEqual(formPreviewSource({ attachment_preview: true }, 'docs_core_rows', 31, parent), parent);
+  assert.notEqual(formPreviewSource({}, 'docs_core_rows', 31, parent), parent, 'vrací kopii');
+});
+
+test('formPreviewSource: neúplný zděděný zdroj se nepočítá', () => {
+  const def = { attachment_preview: true };
+  assert.equal(formPreviewSource({}, 'docs_core_rows', 31, { table: 'docs_core_heads', id: null }), null);
+  assert.equal(formPreviewSource({}, 'docs_core_rows', 31, { table: '', id: 7 }), null);
+  assert.deepEqual(formPreviewSource(def, 'base_persons', 5, null), { table: 'base_persons', id: 5 });
+});
+
+test('wantsFormPreview: zdroj náhledu a široký formulář', () => {
+  const source = { table: 'docs_core_heads', id: 7 };
+  assert.equal(wantsFormPreview(source, true), true);
+  assert.equal(wantsFormPreview(source, false), false, 'úzký formulář se na přílohy neptá');
+  assert.equal(wantsFormPreview(source, undefined), false);
+});
+
+test('wantsFormPreview: formulář bez zdroje náhled nemá', () => {
+  assert.equal(wantsFormPreview(null, true), false);
+  assert.equal(wantsFormPreview(undefined, true), false);
 });

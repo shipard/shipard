@@ -89,6 +89,7 @@ class AccountingDocsFormSubtableTest extends TestCase
         $this->assertSame('right', $cols['total_price']['align']);
         $this->assertTrue($cols['description']['grow']);
         $this->assertNull($result['order_column']);
+        $this->assertSame('description', $result['title_column']);
 
         $this->assertStringContainsString('FROM `economy_accounting_accounts` WHERE `id` IN %in', $sql);
 

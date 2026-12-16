@@ -99,7 +99,7 @@ kvůli doplňku nemění.
   vymyšlené názvy). Skutečný export starého hostingu nese jména firem
   a e-maily — do zdroje dat `free` nepatří a do repa vůbec ne.
 - Jediný skutečný zdroj dat starého Shipardu pro E2E je testovací
-  `cy90-9od0-6is9-70j1` (fiktivní data, viz `CLAUDE.local.md` routeru).
+  `cy90-9` (fiktivní data, celé ID viz `CLAUDE.local.md` routeru).
   Ostatní zdroje dat na stroji starého Shipardu jsou kopie zákaznických
   dat — nic do nich neposílej a neměň.
 - Poštovní klíč nesmí do logu, výjimky, odpovědi API, výpisu příkazu ani

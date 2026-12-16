@@ -1,6 +1,8 @@
-// Úzký viewer se seznamem (#133 D58) a široký detail s náhledem přílohy
-// (#202 D162) — čisté funkce pro měření šířky ve Viewer.svelte
-// a ViewerDetail.svelte. Prahy (`VIEWER_SPLIT_MIN`, `DETAIL_SPLIT_MIN` ve
+// Úzký viewer se seznamem (#133 D58), široký detail s náhledem přílohy
+// (#202 D162) a velký obsahový modal (#209 D171, D178) — čisté funkce
+// pro měření šířky ve Viewer.svelte, ViewerDetail.svelte, FormDialog.svelte
+// a components/ui/contentModalSize.js.
+// Prahy (`VIEWER_SPLIT_MIN`, `DETAIL_SPLIT_MIN` ve
 // stores/layout.svelte.js) jsou v rem kvůli většímu písmu prohlížeče; na px
 // se přepočítávají vždy z aktuální velikosti písma kořene, nikdy
 // z konstanty 16.
@@ -58,4 +60,26 @@ export function isWideDetail(widthPx, minWidth, rootFontSizePx) {
     return false;
   }
   return widthPx >= min;
+}
+
+/**
+ * Vejde se do okna modal aspoň `minWidth` široký s okrajem `margin` kolem
+ * (#209 D171, U3)? Podle toho je obsahový modal — formulář i detail
+ * záznamu — velký (D178, D179; `contentModalSize()`): rozhoduje šířka OKNA,
+ * protože šířka obsahu závisí na velikosti modalu. Okno přesně na hraně se
+ * vejde. Nespočitatelný práh, okraj nebo šířka → false (běžná velikost).
+ *
+ * @param {number} viewportWidthPx  vnitřní šířka okna v px
+ * @param {string} minWidth         nejmenší šířka karty v rem (DETAIL_SPLIT_MIN)
+ * @param {string} margin           okraj kolem karty v rem — obě strany dohromady
+ * @param {number} rootFontSizePx   computed font-size kořene v px
+ * @returns {boolean}
+ */
+export function fitsWideModal(viewportWidthPx, minWidth, margin, rootFontSizePx) {
+  const min = remToPx(minWidth, rootFontSizePx);
+  const edge = remToPx(margin, rootFontSizePx);
+  if (!Number.isFinite(min) || !Number.isFinite(edge) || !Number.isFinite(viewportWidthPx)) {
+    return false;
+  }
+  return viewportWidthPx - edge >= min;
 }

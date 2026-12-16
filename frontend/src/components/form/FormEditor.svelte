@@ -3,8 +3,7 @@
   import { get, post, put } from '../../api/client.js';
   import FormTab from './FormTab.svelte';
   import AttachmentPanel from './AttachmentPanel.svelte';
-  import AttachmentPreviewColumn from '../viewer/AttachmentPreviewColumn.svelte';
-  import { previewModel, previewState, wantsFormPreview } from '../viewer/detailPreview.js';
+  import { previewModel, previewState, formPreviewSource, wantsFormPreview } from '../viewer/detailPreview.js';
   import ViewToggle from '../ui/ViewToggle.svelte';
   import FormStateBar from './FormStateBar.svelte';
   import DocumentLockBanner from '../ui/DocumentLockBanner.svelte';
@@ -18,8 +17,6 @@
   import { uploadPending } from '../../utils/pendingAttachments.js';
   import { noticeStore } from '../../stores/notice.svelte.js';
   import { attachmentViewStore } from '../../stores/attachmentView.svelte.js';
-  import { DETAIL_SPLIT_MIN } from '../../stores/layout.svelte.js';
-  import { isWideDetail } from '../../utils/viewerSplit.js';
 
   let {
     table,
@@ -35,10 +32,20 @@
     /** Nový sub-záznam: FormStateBar ukáže Přidat + Přidat a pokračovat.
      *  Volá se po uložení a resetu formuláře na další nový záznam. */
     onSaveAndContinue,
+    /** Hostitel je dost široký na náhled přílohy vedle polí (#209 U3).
+     *  Měří hostitel (FormDialog — šířku karty modalu), ne formulář:
+     *  formulář je v rozděleném modalu jen levý sloupec. */
+    wide = false,
+    /** Zděděný zdroj náhledu `{table, id}` (#209 D175, U5): dialog řádku
+     *  ukazuje přílohy záznamu, ze kterého byl otevřen. */
+    previewSource = null,
+    /** Stav náhledu pro hostitele: `{split, preview}` — náhled se má
+     *  kreslit a co do něj patří. Sloupec náhledu kreslí hostitel (U1);
+     *  velikost modalu na formuláři nezávisí (D178). */
+    onPreviewChange,
   } = $props();
 
-  // Kořenový element — fokus prvního pole po Přidat a pokračovat a měření
-  // šířky pro panel náhledu přílohy.
+  // Kořenový element — fokus prvního pole po Přidat a pokračovat.
   let rootEl = $state(null);
 
   let formDef = $state(null);
@@ -176,39 +183,24 @@
     return true;
   }
 
-  // ── Náhled přílohy vedle polí (#202 D165, D166) ────────────────────────────
+  // ── Náhled přílohy vedle polí (#202 D165, #209 D171–D175) ──────────────────
   //
-  // Formulář měří SVOU šířku stejně jako detail záznamu (ViewerDetail,
-  // D162): od DETAIL_SPLIT_MIN se rozdělí — vlevo taby a pole, vpravo náhled
-  // přílohy, který je vidět na všech tabech a s poli neroluje; patička se
-  // stavy zůstává přes celou šířku. Práh je tentýž jako v detailu (U10):
-  // modal formuláře má aspoň 75rem, takže se rozdělí i na notebooku. První
-  // měření běží synchronně v efektu, šířka 0 (prvek bez rozměru) se
-  // ignoruje a práh se z rem přepočítává podle písma kořene. Rozdělení mění
-  // jen vnitřek kořene, jeho šířku ne — na hraně nic nekmitá.
-  let isWide = $state(false);
+  // Náhled je pravý sloupec přes celou výšku modalu (D172) — formulář je
+  // v rozděleném modalu jen levý sloupec, takže sloupec náhledu nekreslí
+  // a svou šířku neměří: měřit sebe by rozdělení samo zrušilo (formulář se
+  // rozdělením zúží pod práh, U3). Šířku hlásí hostitel propem `wide`
+  // a formulář mu zpět hlásí stav náhledu (`onPreviewChange`). Tady zůstává
+  // logika: zdroj náhledu, načtení skupin příloh, jejich obnova a volba
+  // Skrýt / Zobrazit náhled.
 
-  $effect(() => {
-    const el = rootEl;
-    if (el == null || typeof ResizeObserver === 'undefined') {
-      isWide = false;
-      return;
-    }
-    const measure = () => {
-      const width = el.getBoundingClientRect().width;
-      if (width <= 0) return;
-      const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
-      isWide = isWideDetail(width, DETAIL_SPLIT_MIN, rootFontSize);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  });
+  // Zdroj náhledu — záznam, jehož přílohy se ukazují: zděděný od rodiče
+  // (dialog řádku, U5), jinak vlastní existující záznam formuláře s
+  // povoleným náhledem. Tentýž zdroj dostávají dialogy řádků sub-tabulek.
+  let source = $derived(formPreviewSource(formDef, table, currentId, previewSource));
 
-  // Skupiny příloh záznamu ze serveru (U8) — tytéž jako v detailu, včetně
-  // příloh zdrojové zprávy u dokladu z pošty. Formulář se ptá, jen když je
-  // dost široký, definice náhled dovoluje a záznam existuje.
+  // Skupiny příloh zdroje ze serveru (#202 U8) — tytéž jako v detailu,
+  // včetně příloh zdrojové zprávy u dokladu z pošty. Formulář se ptá, jen
+  // když zdroj má a hostitel je dost široký.
   let attachmentGroups = $state([]);
   // Pořadí dotazů: odpověď staršího dotazu (jiný záznam, mezitím obnova)
   // se zahodí.
@@ -226,37 +218,47 @@
     if (request === previewRequest) attachmentGroups = groups;
   }
 
-  // Klíč záznamu, pro který se má náhled načíst; `null` = nenačítat.
-  // Derivace nad primitivem: přepočet formuláře mění `formDef` celý, ale
-  // dotaz na přílohy se kvůli tomu neopakuje.
-  let previewKey = $derived(wantsFormPreview(formDef, currentId, isWide) ? `${table}:${currentId}` : null);
+  // Klíč zdroje, pro který se má náhled načíst; `null` = nenačítat.
+  // Derivace nad primitivem: přepočet formuláře mění `formDef` (a s ním
+  // objekt zdroje) celý, ale dotaz na přílohy se kvůli tomu neopakuje.
+  // Dialog řádku má při listování ‹ › zdroj pořád stejný — náhled drží.
+  let previewKey = $derived(wantsFormPreview(source, wide) ? `${source.table}:${source.id}` : null);
 
   $effect(() => {
     const key = previewKey;
     untrack(() => {
-      // Jiný záznam (šipky v dialogu), nový záznam nebo zúžení: staré
-      // skupiny pryč hned — žádné PDF cizího záznamu, ani na okamžik.
+      // Jiný zdroj, nový záznam nebo zúžení: staré skupiny pryč hned —
+      // žádné PDF cizího záznamu, ani na okamžik.
       previewRequest++;
       attachmentGroups = [];
-      if (key !== null) loadAttachmentGroups(table, currentId);
+      if (key !== null) loadAttachmentGroups(source.table, source.id);
     });
   });
 
   // Tab Přílohy nahlásil změnu (nahrání, smazání, přejmenování): skupiny
   // se obnoví potichu — dosavadní náhled zůstává, dokud nepřijdou nové.
   function handleAttachmentsChanged() {
-    if (previewKey !== null) loadAttachmentGroups(table, currentId);
+    if (previewKey !== null) loadAttachmentGroups(source.table, source.id);
   }
 
   let preview = $derived(previewModel(attachmentGroups));
   // Skrytý náhled (U12) = formulář jako bez rozdělení. Volba je vlastní
-  // formuláři, oddělená od detailu záznamu (U14). „Zobrazit náhled“ je pak
-  // v liště tabu Přílohy, u formuláře bez něj (Odeslaná pošta) nad obsahem
-  // (U13).
-  let previewMode = $derived(previewState(isWide, preview, attachmentViewStore.formPreviewHidden));
+  // formuláři, oddělená od detailu záznamu (U14), a společná s dialogy
+  // řádků (#209 U5). „Zobrazit náhled“ je pak v liště tabu Přílohy,
+  // u formuláře bez něj (Odeslaná pošta, dialog řádku) nad obsahem (U13).
+  let previewMode = $derived(previewState(wide, preview, attachmentViewStore.formPreviewHidden));
   let split = $derived(previewMode.split);
   let offerPreview = $derived(previewMode.offer);
   let hasAttachmentsTab = $derived((formDef?.tabs ?? []).some((tab) => tab.type === 'attachments'));
+
+  // Stav náhledu pro hostitele: má se modal rozdělit a co je ve sloupci.
+  // Velikost modalu na formuláři nezávisí (D178 — jen okno), proto hostitel
+  // nedostává nic o zdroji náhledu: efekt čte jen `split` a `preview`
+  // a při listování řádky ‹ › (nový objekt zdroje, tentýž záznam) ani při
+  // přepočtu formuláře se nespouští.
+  $effect(() => {
+    onPreviewChange?.({ split, preview });
+  });
 
   // ── Load ────────────────────────────────────────────────────────────────────
 
@@ -798,10 +800,9 @@
 
 <div class="shpd-form-editor" bind:this={rootEl}>
 
-  <!-- Tělo formuláře (#202 D165): hlavní sloupec s taby a poli, v širokém
-       formuláři s přílohou vedle něj sloupec náhledu. Bez rozdělení je
-       hlavní sloupec jediný a rozložení je stejné jako dřív. -->
-  <div class="shpd-form-editor__body" class:shpd-form-editor__body--split={split}>
+  <!-- Tělo formuláře: taby a pole. Sloupec náhledu přílohy kreslí hostitel
+       vedle celého formuláře (#209 D172), tady není. -->
+  <div class="shpd-form-editor__body">
     <div class="shpd-form-editor__main">
 
       <!-- Tab bar -->
@@ -873,9 +874,9 @@
         </div>
       {/if}
 
-      <!-- Skrytý náhled u formuláře bez tabu Přílohy (Odeslaná pošta): cesta
-           zpět k náhledu nad obsahem (#202 U13); formulář s tabem Přílohy ji
-           má v jeho liště (U12). -->
+      <!-- Skrytý náhled u formuláře bez tabu Přílohy (Odeslaná pošta, dialog
+           řádku): cesta zpět k náhledu nad obsahem (#202 U13); formulář
+           s tabem Přílohy ji má v jeho liště (U12). -->
       {#if offerPreview && !hasAttachmentsTab}
         <div class="shpd-form-editor__preview-offer">
           <ViewToggle
@@ -926,6 +927,7 @@
                   onResolveChange={handleResolveChange}
                   parentId={currentId}
                   parentTable={table}
+                  previewSource={source}
                   onSubtableChanged={handleSubtableChanged}
                 />
               {/if}
@@ -935,22 +937,9 @@
       </div>
 
     </div>
-
-    {#if split}
-      <!-- Sloupec náhledu (#202 D165, U11): tatáž komponenta jako v detailu.
-           Kreslí se jen v rozděleném formuláři — schovaný přes CSS by soubor
-           stejně stáhl. Kód zdrojové zprávy je tu jen text: odkaz by odešel
-           z rozepsaného formuláře. -->
-      <AttachmentPreviewColumn
-        {preview}
-        linkable={false}
-        testid="form-preview"
-        onHide={() => attachmentViewStore.toggleFormPreview()}
-      />
-    {/if}
   </div>
 
-  <!-- Bottom toolbar — přes celou šířku, pod poli i náhledem. -->
+  <!-- Bottom toolbar — patička formuláře pod poli. -->
   {#if formDef}
     <FormStateBar
       docStates={formDef.doc_states ?? null}
@@ -979,10 +968,10 @@
     background: var(--shpd-color-bg);
   }
 
-  /* Tělo nad patičkou (#202 D165). Řetěz výšky: kořen má `overflow:
-     hidden`, pod ním jen flex — tělo bere zbytek výšky a `min-height: 0`
-     pouští rolování až do obsahu tabu. Bez rozdělení je hlavní sloupec
-     jediný a rozložení je stejné jako dřív. */
+  /* Tělo nad patičkou. Řetěz výšky: kořen má `overflow: hidden`, pod ním
+     jen flex — tělo bere zbytek výšky a `min-height: 0` pouští rolování až
+     do obsahu tabu. Sloupec náhledu přílohy je mimo formulář (sloupec
+     modalu, #209 D172). */
   .shpd-form-editor__body {
     flex: 1;
     min-height: 0;
@@ -990,17 +979,8 @@
     flex-direction: column;
   }
 
-  /* Rozdělený formulář (D166, U10): pole aspoň 36rem, náhled aspoň 30rem
-     (stránka A4) — dohromady se vejdou pod práh 70rem; nad minimy se dělí
-     60 : 40, pole dostávají víc. */
-  .shpd-form-editor__body--split {
-    display: grid;
-    grid-template-columns: minmax(36rem, 3fr) minmax(30rem, 2fr);
-    grid-template-rows: minmax(0, 1fr);
-  }
-
   /* `min-width: 0` — sub-tabulky a široké sekce by sloupec jinak roztáhly
-     přes náhled. */
+     přes okraj. */
   .shpd-form-editor__main {
     flex: 1;
     display: flex;

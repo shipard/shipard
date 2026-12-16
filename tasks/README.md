@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 571 tasků: **naplánováno** 4 · **částečně** 34 · **zrušeno** 1 · **hotovo** 532.
+Celkem 572 tasků: **naplánováno** 4 · **částečně** 34 · **zrušeno** 1 · **hotovo** 533.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -248,6 +248,7 @@ v [`docs/design-system.md`](../docs/design-system.md).
 | `design-system-iframe-layers.md` | Klepnutí do vloženého dokumentu (PDF, text e-mailu, náhled tisku) zavře otevřenou dočasnou vrstvu; dočasnost vrstvy výslovně v zásobníku (#160, D124) |
 | `design-system-detail-preview.md` | Široký detail s náhledem přílohy vedle údajů: rozdělení od šířky detailu `70rem` (měření v JS, `DETAIL_SPLIT_MIN`), náhled na všech tabech, pořadí příloh z pošty první, Skrýt / Zobrazit náhled, sdílený `AttachmentPreview` s review, nadpis v bloku `attachment-grid` (Došlá a Odeslaná pošta) (#202, D162–D164, D167, D168, D170) |
 | `design-system-form-preview.md` | Editační formulář s náhledem přílohy vedle polí: bod rozšíření `attachmentGroups` a služba `RecordAttachmentSection` pro detail i formulář (přílohy došlé pošty u dokladu), endpoint `attachment-preview`, panel nad všemi taby 60 : 40, Spisovna a pošta místo prvku `attachmentsView` (#202, D165, D166) |
+| `design-system-form-preview-layout.md` | Formulář s přílohou přes celou výšku: velký modal skoro přes celé okno, sloupec náhledu přes celou výšku s křížkem v liště (`Modal` `side`), sloupce 1 : 1, rozdělení podle šířky karty, náhled dokladu v dialogu řádku, řádky dokladu s popisem nad čísly pod `64rem` (`title_column`) (#209, D171–D175, D177) |
 
 ## Mobilní (responzivní) UI
 

@@ -46,8 +46,15 @@
     return () => observer.disconnect();
   });
 
+  // Stažení se řídí HODNOTOU id, ne signálem propu (#209): `id` čte rodičův
+  // výraz (`selected.id`) a efekt by se bez derivace spustil pokaždé, když
+  // rodič dostane nový objekt téže přílohy (obnovený seznam příloh, nový
+  // stav hostitele) — soubor by se stáhl znovu a `<iframe>` s PDF probliklo.
+  // Derivace nad primitivem se při stejné hodnotě dál nešíří.
+  const stableId = $derived(id);
+
   $effect(() => {
-    const fileId = id;
+    const fileId = stableId;
     if (!near) return;
 
     let current = true;
