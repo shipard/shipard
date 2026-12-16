@@ -1,6 +1,7 @@
 // Úzký viewer se seznamem (#133 D58), široký detail s náhledem přílohy
-// (#202 D162) a velký modal formuláře s náhledem (#209 D171) — čisté funkce
-// pro měření šířky ve Viewer.svelte, ViewerDetail.svelte a FormDialog.svelte.
+// (#202 D162) a velký obsahový modal (#209 D171, D178) — čisté funkce
+// pro měření šířky ve Viewer.svelte, ViewerDetail.svelte, FormDialog.svelte
+// a components/ui/contentModalSize.js.
 // Prahy (`VIEWER_SPLIT_MIN`, `DETAIL_SPLIT_MIN` ve
 // stores/layout.svelte.js) jsou v rem kvůli většímu písmu prohlížeče; na px
 // se přepočítávají vždy z aktuální velikosti písma kořene, nikdy
@@ -63,10 +64,10 @@ export function isWideDetail(widthPx, minWidth, rootFontSizePx) {
 
 /**
  * Vejde se do okna modal aspoň `minWidth` široký s okrajem `margin` kolem
- * (#209 D171, U3)? Podle toho dostane formulář s náhledem přílohy velký
- * modal: rozhoduje šířka OKNA, protože šířka formuláře teď závisí na
- * velikosti modalu. Okno přesně na hraně se vejde. Nespočitatelný práh,
- * okraj nebo šířka → false (modal jako bez náhledu).
+ * (#209 D171, U3)? Podle toho je obsahový modal — formulář i detail
+ * záznamu — velký (D178, D179; `contentModalSize()`): rozhoduje šířka OKNA,
+ * protože šířka obsahu závisí na velikosti modalu. Okno přesně na hraně se
+ * vejde. Nespočitatelný práh, okraj nebo šířka → false (běžná velikost).
  *
  * @param {number} viewportWidthPx  vnitřní šířka okna v px
  * @param {string} minWidth         nejmenší šířka karty v rem (DETAIL_SPLIT_MIN)

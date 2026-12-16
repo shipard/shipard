@@ -39,9 +39,9 @@
     /** Zděděný zdroj náhledu `{table, id}` (#209 D175, U5): dialog řádku
      *  ukazuje přílohy záznamu, ze kterého byl otevřen. */
     previewSource = null,
-    /** Stav náhledu pro hostitele: `{eligible, split, preview}` — formulář
-     *  má zdroj náhledu (velký modal, D171), náhled se má kreslit a co do
-     *  něj patří. Sloupec náhledu kreslí hostitel (U1). */
+    /** Stav náhledu pro hostitele: `{split, preview}` — náhled se má
+     *  kreslit a co do něj patří. Sloupec náhledu kreslí hostitel (U1);
+     *  velikost modalu na formuláři nezávisí (D178). */
     onPreviewChange,
   } = $props();
 
@@ -251,11 +251,13 @@
   let offerPreview = $derived(previewMode.offer);
   let hasAttachmentsTab = $derived((formDef?.tabs ?? []).some((tab) => tab.type === 'attachments'));
 
-  // Stav náhledu pro hostitele. `eligible` se u formuláře záznamu zná po
-  // načtení definice a pak se s přílohami nemění (D171: velikost modalu
-  // určuje definice a existence záznamu, ne to, jestli je co ukázat).
+  // Stav náhledu pro hostitele: má se modal rozdělit a co je ve sloupci.
+  // Velikost modalu na formuláři nezávisí (D178 — jen okno), proto hostitel
+  // nedostává nic o zdroji náhledu: efekt čte jen `split` a `preview`
+  // a při listování řádky ‹ › (nový objekt zdroje, tentýž záznam) ani při
+  // přepočtu formuláře se nespouští.
   $effect(() => {
-    onPreviewChange?.({ eligible: source != null, split, preview });
+    onPreviewChange?.({ split, preview });
   });
 
   // ── Load ────────────────────────────────────────────────────────────────────

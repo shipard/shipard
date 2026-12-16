@@ -10,12 +10,9 @@
   import { resolveIcon, iconChevronLeft, iconChevronRight } from '../../icons.js';
   import { t } from '../../i18n/index.js';
   import { attachmentViewStore } from '../../stores/attachmentView.svelte.js';
-  import {
-    DETAIL_SPLIT_MIN,
-    FORM_PREVIEW_MAX_WIDTH,
-    FORM_PREVIEW_MAX_HEIGHT,
-  } from '../../stores/layout.svelte.js';
-  import { isWideDetail, fitsWideModal } from '../../utils/viewerSplit.js';
+  import { DETAIL_SPLIT_MIN, CONTENT_MODAL_LIMITS } from '../../stores/layout.svelte.js';
+  import { isWideDetail } from '../../utils/viewerSplit.js';
+  import { contentModalSize } from '../ui/contentModalSize.js';
 
   type HeaderInfoItem = { label: string; value: string };
   type HeaderInfo = {
@@ -37,7 +34,6 @@
   type PreviewSource = { table: string; id: number };
   /** Stav náhledu hlášený formulářem (FormEditor `onPreviewChange`). */
   type PreviewInfo = {
-    eligible: boolean;
     split: boolean;
     preview: { items: unknown[]; others: unknown[] };
   };
@@ -110,35 +106,34 @@
     }
   });
 
-  // ── Velký modal a náhled přílohy přes celou výšku (#209 D171–D173) ─────────
+  // ── Velký modal a náhled přílohy přes celou výšku (#209 D172, D173, D178) ──
   //
   // Velikost modalu a rozdělení jsou dvě otázky a žádná nezávisí na
   // rozdělení samém (U3) — jinak by se rozložení na hraně samo rušilo:
-  //  - VELKÝ MODAL: formulář má zdroj náhledu (definice + existující
-  //    záznam, nebo zdroj zděděný od rodiče) a OKNO je dost široké na kartu
-  //    o šířce prahu s okrajem. Rozhoduje okno, protože šířka formuláře
-  //    závisí na velikosti modalu. Formulář záznamu zná zdroj až po načtení
-  //    definice — „Načítání…“ je v běžné velikosti a modal se zvětší jednou,
-  //    s obsahem; dialog řádku zná zdroj předem a je velký hned.
+  //  - VELIKOST řídí JEN OKNO (D178): každý formulář — nový i uložený
+  //    záznam, dialog řádku, formulář z lookupu, i malý číselník — je velký,
+  //    když je okno dost široké na kartu o šířce prahu s okrajem. Nezávisí
+  //    na definici, záznamu ani přílohách: dřív (D171) se modal zvětšil až
+  //    po načtení definice a nový doklad po prvním uložení, a to bliklo.
+  //    Teď je velikost známá před prvním vykreslením a už se nemění; po
+  //    prvním uložení dokladu s přílohou se jen přidá sloupec náhledu.
+  //    Stejným pravidlem se řídí modal detailu (`contentModalSize()`, D179).
   //  - ROZDĚLENÍ: měřená šířka KARTY modalu je aspoň práh. Neměří se
   //    formulář — ten je po rozdělení jen levý sloupec a pod práh by spadl
   //    vždy. Vnořený dialog (o hloubku užší) se proto těsně nad prahem
-  //    nerozdělí a zůstane bez náhledu; nic nepřeteče.
+  //    nerozdělí a zůstane bez náhledu; nic nepřeteče. Sloupec se kreslí
+  //    jen se zdrojem náhledu a přílohou k zobrazení (U4, U5) — to hlásí
+  //    formulář.
   // Pod prahem (telefon, úzké okno) není velký modal ani náhled (D177).
 
-  const NO_PREVIEW: PreviewInfo = { eligible: false, split: false, preview: { items: [], others: [] } };
+  const NO_PREVIEW: PreviewInfo = { split: false, preview: { items: [], others: [] } };
   let previewInfo = $state<PreviewInfo>(NO_PREVIEW);
 
-  let innerWidth = $state(0);
+  // Šířka okna hned při vzniku komponenty — s nulou by se modal na první
+  // snímek otevřel v běžné velikosti.
+  let innerWidth = $state(typeof window === 'undefined' ? 0 : window.innerWidth);
   let cardWidth = $state<number | undefined>(undefined);
 
-  // Okraj kolem velkého modalu: `--shpd-space-lg` z každé strany — tolik
-  // nechává i `max-width` karty v Modal. V rem pro výpočet prahu okna.
-  const BIG_EDGE = 'var(--shpd-space-lg) * 2';
-  const BIG_EDGE_REM = '3rem';
-  const BIG_WIDTH = `min(100vw - ${BIG_EDGE}, ${FORM_PREVIEW_MAX_WIDTH})`;
-  const BIG_HEIGHT = `min(100dvh - ${BIG_EDGE}, ${FORM_PREVIEW_MAX_HEIGHT})`;
-  const BIG_MAX_HEIGHT = `100dvh - ${BIG_EDGE}`;
   // Sloupce 1 : 1 nad minimy polí a stránky A4 (D173); minima se vejdou
   // pod práh rozdělení.
   const SIDE_COLUMNS = 'minmax(36rem, 1fr) minmax(30rem, 1fr)';
@@ -148,10 +143,7 @@
     return parseFloat(getComputedStyle(document.documentElement).fontSize);
   }
 
-  const eligible = $derived(previewSource != null || previewInfo.eligible);
-  const big = $derived(
-    eligible && fitsWideModal(innerWidth, DETAIL_SPLIT_MIN, BIG_EDGE_REM, rootFontSize()),
-  );
+  const size = $derived(contentModalSize(innerWidth, rootFontSize(), CONTENT_MODAL_LIMITS));
   const wide = $derived(isWideDetail(cardWidth ?? NaN, DETAIL_SPLIT_MIN, rootFontSize()));
 
   function handlePreviewChange(info: PreviewInfo) {
@@ -372,9 +364,9 @@
     title={headerTitle}
     open={true}
     onClose={handleClose}
-    width={big ? BIG_WIDTH : 'clamp(75rem, 80vw, 106.25rem)'}
-    height={big ? BIG_HEIGHT : 'clamp(45rem, 88vh, 68.75rem)'}
-    maxHeight={big ? BIG_MAX_HEIGHT : undefined}
+    width={size.width}
+    height={size.height}
+    maxHeight={size.maxHeight}
     side={previewInfo.split ? previewSide : undefined}
     sideColumns={SIDE_COLUMNS}
     bind:cardWidth

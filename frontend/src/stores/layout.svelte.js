@@ -30,13 +30,25 @@ export const VIEWER_SPLIT_MIN = '55rem';
 // CSS dotaz neumí. Hodnotu hlídá check-css-units.py.
 export const DETAIL_SPLIT_MIN = '70rem';
 
-// Stropy velkého modalu formuláře s náhledem přílohy (#209 D171, U2):
-// modal je `min(100vw − 3rem, 120rem)` × `min(100dvh − 3rem, 80rem)` —
-// skoro přes celé okno, na velkém monitoru nejvýš tolik. Okraj kolem
+// Stropy velkého obsahového modalu (#209 D171, U2; D178, D179): editační
+// formulář i detail záznamu v modalu jsou v okně aspoň `73rem` širokém
+// `min(100vw − 3rem, 120rem)` × `min(100dvh − 3rem, 80rem)` — skoro přes
+// celé okno, na velkém monitoru nejvýš tolik. Okraj kolem
 // (`--shpd-space-lg` z každé strany) odpovídá `max-width` karty modalu.
-// Velikost skládá FormDialog.svelte; hodnoty hlídá check-css-units.py.
+// Jména nesou původ (formulář s náhledem přílohy, D171); od D178 platí pro
+// každý obsahový modal. Hodnoty hlídá check-css-units.py.
 export const FORM_PREVIEW_MAX_WIDTH = '120rem';
 export const FORM_PREVIEW_MAX_HEIGHT = '80rem';
+
+// Meze obsahového modalu pro `contentModalSize()`
+// (components/ui/contentModalSize.js): nejmenší šířka karty, od které je
+// modal velký, a jeho stropy. Jedno místo pro FormDialog i
+// ViewerDetailModal.
+export const CONTENT_MODAL_LIMITS = Object.freeze({
+  minWidth: DETAIL_SPLIT_MIN,
+  maxWidth: FORM_PREVIEW_MAX_WIDTH,
+  maxHeight: FORM_PREVIEW_MAX_HEIGHT,
+});
 
 // Šířka sub-tabulky formuláře, pod kterou se řádek s názvem (`title_column`
 // z odpovědi serveru — řádky dokladu) kreslí na dvou linkách: název nad

@@ -92,10 +92,10 @@ export function previewState(isWide, model, hidden) {
 }
 
 /**
- * Zdroj náhledu přílohy formuláře (#209 D171, D175, U5) — záznam, jehož
- * přílohy se ukazují vedle polí; `null` = formulář náhled nemá. Formulář se
- * zdrojem je „způsobilý“ a dostává velký modal, i když záznam zrovna žádnou
- * přílohu k zobrazení nemá.
+ * Zdroj náhledu přílohy formuláře (#209 D175, U5) — záznam, jehož přílohy
+ * se ukazují vedle polí; `null` = formulář náhled nemá. Velikost modalu na
+ * zdroji nezávisí (D178 — řídí ji jen okno); zdroj říká, čí přílohy se
+ * načtou a jestli se modal smí rozdělit.
  *  - zděděný zdroj (dialog řádku ze sub-tabulky: záznam rodiče) má přednost
  *    a platí bez ohledu na definici formuláře řádku i u nového řádku;
  *  - jinak vlastní záznam, když to definice dovoluje (`attachment_preview`)
