@@ -127,7 +127,11 @@
   // Pod prahem (telefon, úzké okno) není velký modal ani náhled (D177).
 
   const NO_PREVIEW: PreviewInfo = { split: false, preview: { items: [], others: [] } };
-  let previewInfo = $state<PreviewInfo>(NO_PREVIEW);
+  // `$state.raw`: stav náhledu je hotový objekt od formuláře a nemění se po
+  // částech. Hluboká reaktivita by přílohy při každém hlášení zabalila do
+  // nových proxy objektů — sloupec náhledu by dostal „jiné“ přílohy, i když
+  // jde o tytéž (#209, probliknutí PDF).
+  let previewInfo = $state.raw<PreviewInfo>(NO_PREVIEW);
 
   // Šířka okna hned při vzniku komponenty — s nulou by se modal na první
   // snímek otevřel v běžné velikosti.
