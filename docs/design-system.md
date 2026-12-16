@@ -1447,7 +1447,7 @@ používají `@container`, ne `@media`.
 | `36rem` (576 px) | `@container` | složené řádky dokladu (`DocRows`, pojmenovaný kontejner `doc-rows`, #139 D45) |
 | `55rem` (880 px) | JS, šířka vieweru (`VIEWER_SPLIT_MIN`) | viewer se seznamem: užší viewer má seznam přes celou šířku a detail v draweru (D58) |
 | `64rem` (1024 px) | JS, šířka sub-tabulky formuláře (`SUBTABLE_STACK_BELOW`) | řádky dokladu ve formuláři: užší sub-tabulka má popis nad čísly (#209 D174, §12 *Řádky dokladu ve formuláři*) |
-| `70rem` (1120 px) | JS, šířka detailu a karty modalu formuláře (`DETAIL_SPLIT_MIN`) | detail záznamu i editační formulář: širší detail / modal formuláře s přílohou, kterou jde zobrazit, má náhled přílohy vedle údajů / polí (#202 D162, D165, #209 D172, §12 *Široký detail s náhledem přílohy* a *Formulář s náhledem přílohy*); týž práh nad šířkou **okna** bez okrajů rozhoduje, jestli je modal formuláře velký (D171) |
+| `70rem` (1120 px) | JS, šířka detailu a karty modalu formuláře (`DETAIL_SPLIT_MIN`) | detail záznamu i editační formulář: širší detail / modal formuláře s přílohou, kterou jde zobrazit, má náhled přílohy vedle údajů / polí (#202 D162, D165, #209 D172, §12 *Široký detail s náhledem přílohy* a *Formulář s náhledem přílohy*); týž práh nad šířkou **okna** bez okrajů rozhoduje, jestli je obsahový modal — formulář i detail záznamu v modalu — velký (D171, D178, D179) |
 
 Px v závorce platí při výchozím písmu prohlížeče 16 px.
 
@@ -1567,11 +1567,12 @@ modalu**, ne formulář (#209 D172): náhled je sloupec modalu a formulář
 v rozděleném modalu zabírá jen levou polovinu — kdyby se měřil sám, při
 rozdělení by spadl pod práh a rozdělení by se samo rušilo. `FormDialog`
 čte šířku karty z `Modal` (`bind:cardWidth`), rozdělení ji nemění.
-O **velikosti** modalu rozhoduje šířka okna (`fitsWideModal()` — okno bez
-okrajů `3rem` aspoň `70rem`): ani jedna z obou veličin na rozdělení
-nezávisí, takže na hraně nic nekmitá. Modal formuláře s náhledem je skoro
-přes celé okno, takže se rozdělí i na notebooku — §12 *Formulář s náhledem
-přílohy*.
+O **velikosti** modalu rozhoduje jen šířka okna (`contentModalSize()` nad
+`fitsWideModal()` — okno bez okrajů `3rem` aspoň `70rem`, D178): ani jedna
+z obou veličin na rozdělení nezávisí, takže na hraně nic nekmitá, a velikost
+nezávisí ani na formuláři, takže se po otevření nemění. Modal formuláře je
+skoro přes celé okno, takže se s přílohou rozdělí i na notebooku — §10
+*Šířka modalu*, §12 *Formulář s náhledem přílohy*.
 
 **Řádky dokladu ve formuláři se skládají podle šířky sub-tabulky** (#209
 D174): pod `64rem` má řádek popis nad čísly. Práh je JS konstanta
@@ -1901,15 +1902,27 @@ kotvená ke spodku okna proto píše `bottom: var(--shpd-statusbar-offset)`,
 nebo ho přičte v `calc()` — ne `bottom: 0`.
 
 - **Šířka modalu a popoveru je prop v rem**: `<Modal width="30rem">`,
-  `<Popover width="25rem">`, výchozí `Modal` `40rem`. Obsahové modaly
-  (`FormDialog`, `ViewerDetailModal`) mají jednotně
-  `clamp(75rem, 80vw, 106.25rem)` × `clamp(45rem, 88vh, 68.75rem)`.
-  **Formulář s náhledem přílohy** (#209 D171) je větší:
-  `min(100vw − 3rem, 120rem)` × `min(100dvh − 3rem, 80rem)` — skoro přes
-  celé okno, na velkém monitoru nejvýš `120rem` × `80rem` (stropy
-  `FORM_PREVIEW_MAX_WIDTH` / `FORM_PREVIEW_MAX_HEIGHT` ve
-  `stores/layout.svelte.js`; okraj `3rem` = `--shpd-space-lg` z každé
-  strany). Kdy je modal velký, je v §12 *Formulář s náhledem přílohy*.
+  `<Popover width="25rem">`, výchozí `Modal` `40rem`. **Obsahové modaly**
+  (`FormDialog`, `ViewerDetailModal`) mají jednotnou velikost a řídí ji
+  **jen šířka okna** (#209 D178, D179):
+  - okno aspoň `73rem` (1168 px; karta `DETAIL_SPLIT_MIN` `70rem` + okraj
+    `3rem`): **velký modal** `min(100vw − 3rem, 120rem)` ×
+    `min(100dvh − 3rem, 80rem)` — skoro přes celé okno, na velkém monitoru
+    nejvýš `120rem` × `80rem` (stropy `FORM_PREVIEW_MAX_WIDTH` /
+    `FORM_PREVIEW_MAX_HEIGHT` ve `stores/layout.svelte.js`; okraj `3rem` =
+    `--shpd-space-lg` z každé strany);
+  - užší okno: `clamp(75rem, 80vw, 106.25rem)` ×
+    `clamp(45rem, 88vh, 68.75rem)` (D177); telefon přes celou obrazovku.
+
+  Velikost **nezávisí na obsahu** — na definici formuláře, na tom, jestli
+  záznam existuje, ani na přílohách: nový i uložený záznam, dialog řádku,
+  formulář z lookupu, malý číselník i detail z dashboardu jsou stejně
+  velké a po otevření ani po prvním uložení se velikost nemění. (Původní
+  D171 dělalo velký jen formulář se zdrojem náhledu; modal se pak po
+  načtení definice zvětšil a bliklo to.) Rozměr skládá jediná čistá funkce
+  `contentModalSize()` (`components/ui/contentModalSize.js`) z mezí
+  `CONTENT_MODAL_LIMITS` — obsahový modal ji volá, vlastní rozměr si
+  nepíše.
 - Hodnota shodná s tokenem mezery se tokenem píše jen tam, kde **jde
   o mezeru**; šířka prvku `1.5rem` zůstává literál, ne `--shpd-space-lg`.
 - Uvnitř `min()`, `max()`, `clamp()`, `calc()` a `flex` totéž:
@@ -1986,9 +1999,9 @@ jednotky za dosazením do `matchMedia`; `VIEWER_SPLIT_MIN` tamtéž (práh
 úzkého vieweru, D58) musí být řetězec `55rem` a `DETAIL_SPLIT_MIN` (práh
 širokého detailu s náhledem přílohy, #202 D162) řetězec `70rem`. Stejně
 hodnoty formuláře s náhledem přílohy (#209): `SUBTABLE_STACK_BELOW` (řádky
-dokladu s popisem nad čísly, D174) `64rem` a stropy velkého modalu
-`FORM_PREVIEW_MAX_WIDTH` `120rem` a `FORM_PREVIEW_MAX_HEIGHT` `80rem`
-(D171). Povolené hodnoty jsou konstanty nahoře ve skriptu; značka `px-ok`
+dokladu s popisem nad čísly, D174) `64rem` a stropy velkého obsahového
+modalu `FORM_PREVIEW_MAX_WIDTH` `120rem` a `FORM_PREVIEW_MAX_HEIGHT` `80rem`
+(D171, D178). Povolené hodnoty jsou konstanty nahoře ve skriptu; značka `px-ok`
 tu neplatí — jiná hodnota je nové rozhodnutí v #133, u širokého detailu
 v #202, u formuláře s náhledem v #209 (§8 Responzivita).
 
@@ -2490,12 +2503,13 @@ Mimo rozsah: tabulkové seznamy (D169).
 
 Editační formulář má náhled přílohy **vedle polí** stejně jako široký
 detail vedle údajů (#202 D165, D166) — fakturu jde doplnit s PDF před
-očima. Od #209 je formulář s přílohou **velký modal** a náhled jeho
-**pravý sloupec přes celou výšku** (D171–D173): PDF má co nejvíc místa
-a nezabírá mu ho hlavička ani patička formuláře. Sloupec kreslí tatáž
-`AttachmentPreviewColumn.svelte`, rozhodují čisté funkce
+očima. Od #209 je formulář **velký modal** (jako každý obsahový modal,
+D178) a náhled jeho **pravý sloupec přes celou výšku** (D172, D173): PDF má
+co nejvíc místa a nezabírá mu ho hlavička ani patička formuláře. Sloupec
+kreslí tatáž `AttachmentPreviewColumn.svelte`, rozhodují čisté funkce
 (`formPreviewSource()`, `previewModel()`, `previewState()` ve
-`viewer/detailPreview.js`, `fitsWideModal()` v `utils/viewerSplit.js`).
+`viewer/detailPreview.js`, `contentModalSize()` v
+`components/ui/contentModalSize.js`).
 Volbu Skrýt náhled má formulář vlastní (U14).
 
 ```text
@@ -2511,18 +2525,14 @@ Volbu Skrýt náhled má formulář vlastní (U14).
 - **Zdroj náhledu** (`formPreviewSource()`): záznam, jehož přílohy formulář
   ukazuje — `{table, id}`. Má ho formulář s náhledem (další odrážka), který
   edituje **existující záznam**; dialog řádku ho dědí od rodiče (níže).
-- **Velký modal** (D171): formulář se zdrojem náhledu má
-  `min(100vw − 3rem, 120rem)` × `min(100dvh − 3rem, 80rem)` — i když záznam
-  přílohu k zobrazení nemá nebo je náhled skrytý (velikost se nesmí měnit
-  podle toho, co se stihlo načíst). Podmínka je šířka **okna**: okno bez
-  okrajů `3rem` aspoň `DETAIL_SPLIT_MIN` (`70rem`, tj. okno od `73rem` —
-  1168 px). Užší okno a telefon mají modal jako dřív
+- **Velký modal** (D178, mění D171): velikost formuláře řídí **jen šířka
+  okna** — `min(100vw − 3rem, 120rem)` × `min(100dvh − 3rem, 80rem)`
+  v okně od `73rem` (1168 px), pravidlo v §10 *Šířka modalu*. Na zdroji
+  náhledu, definici ani přílohách **nezávisí**: nový doklad je velký hned
+  a po prvním uložení s přílohou se jen **přidá sloupec náhledu**, velikost
+  se nezmění. Užší okno a telefon mají modal jako dřív
   (`clamp(75rem, 80vw, 106.25rem)`, na telefonu přes celou obrazovku) a bez
-  náhledu. Formulář bez zdroje náhledu — nový záznam, Majetek, Úkoly — má
-  velikost jako dřív; modal nového dokladu se proto **zvětší po prvním
-  uložení**. Rozsah (každý formulář s tabem Přílohy, i bez PDF) je
-  rozhodnutí z #209; kdyby velké formuláře bez náhledu vadily, omezí se na
-  doklady.
+  náhledu (D177).
 - **Rozvržení** (D172): náhled je sloupec **modalu**, ne formuláře —
   snippet `side` komponenty `Modal` (§8 *Modální dialogy*). Vlevo hlavička
   formuláře, taby, živý pruh součtů, pruh zámku, hlášky, obsah tabu
@@ -2530,8 +2540,8 @@ Volbu Skrýt náhled má formulář vlastní (U14).
   lišta sloupce a náhled. **Zavírací × je v liště náhledu** (vpravo za
   Skrýt náhled) — zůstává v pravém horním rohu karty; bez sloupce je
   v hlavičce jako u každého modalu. `FormEditor` o sloupci neví: hlásí
-  hostiteli stav náhledu (`onPreviewChange` — má zdroj, dělí se, model
-  příloh) a `FormDialog` sloupec nakreslí.
+  hostiteli stav náhledu (`onPreviewChange` — dělí se, model příloh)
+  a `FormDialog` sloupec nakreslí.
 - **Sloupce** (D173): `minmax(36rem, 1fr) minmax(30rem, 1fr)` — nad minimy
   **1 : 1**. Okno 1440 px: pole i náhled po 696 px; 1920 px: po 936 px;
   od 2560 px strop `120rem`, po 960 px.
@@ -2553,10 +2563,16 @@ Volbu Skrýt náhled má formulář vlastní (U14).
   s náhledem má **vlastní sloupec náhledu se stejnými přílohami** — řádky
   se opisují z PDF a dialog by ho jinak zakryl. Rodič předá svůj zdroj
   náhledu (`previewSource`: `FormEditor` → `FormTab` → `FormSubTable` →
-  `FormDialog`), dialog řádku je velký hned od otevření a skupiny bere
-  z endpointu rodiče; zdroj se dědí i hlouběji. **Pole (lookup) zdroj
-  nepředávají** — úprava partnera otevírá formulář jiného záznamu a PDF
-  dokladu do něj nepatří. Šipky ‹ › mezi řádky náhled drží.
+  `FormDialog`) a dialog řádku bere skupiny z endpointu rodiče; zdroj se
+  dědí i hlouběji. **Pole (lookup) zdroj nepředávají** — úprava partnera
+  otevírá formulář jiného záznamu a PDF dokladu do něj nepatří.
+- **Náhled se při práci nenačítá znovu.** Listování ‹ › mezi řádky, uložení
+  řádku, přepočet formuláře ani tichá obnova seznamu příloh se souboru
+  nedotknou: tentýž `<iframe>` se stejným `src`, žádné nové stažení,
+  vybraná záložka přílohy zůstává. `AttachmentFile` stahuje podle
+  **hodnoty** id přílohy (derivace nad primitivem), ne podle toho, že rodič
+  dostal nový objekt téže přílohy — jinak PDF při každém kroku problikne
+  (#209).
 - **Nadpis bez odkazu** (U11): kód zdrojové zprávy je ve formuláři jen
   text (`AttachmentGroupTitle` s `linkable={false}`) — nic v panelu nesmí
   odejít z rozepsaného formuláře. Stažení a otevření souboru zůstává.
@@ -2837,6 +2853,7 @@ stejné roli meta; kontakty netiskne.
 | `frontend/src/components/ui/KebabMenu.svelte` | Kebab (§8 Akce na telefonu, #155 D114) — tlačítko ⋮ a bublina s akcemi, `items`, `placement`, `variant` `control` / `plain`; jediná implementace pro stavovou lištu formuláře, horní lištu na telefonu a patičku náhledu dokladu |
 | `frontend/src/components/ui/MenuItems.svelte` | Položky nabídky v bublině — `items`, `onPick`; sdílí je `KebabMenu` a `SplitButton`, bublinu a její zavření drží volající |
 | `frontend/src/components/ui/SplitButton.svelte` | Dělené tlačítko (§8 Dělené tlačítko, #199 D20) — hlavní akce a šipka s nabídkou variant téže akce; `label`, `onclick`, `items`, `variant` `secondary` / `primary`, `placement`, bez položek obyčejný `Button` |
+| `frontend/src/components/ui/contentModalSize.js` | Velikost obsahového modalu jen podle šířky okna (§10 *Šířka modalu*, #209 D178, D179): `contentModalSize(šířka okna, písmo kořene, meze)` → `{big, width, height, maxHeight}`; volá ji `FormDialog` i `ViewerDetailModal` s `CONTENT_MODAL_LIMITS` ze `stores/layout.svelte.js` |
 | `frontend/src/components/ui/Modal.svelte` | Modální dialog (§8 Modální dialogy) — stack, fullscreen na telefonu, patička; na telefonu skrývá zavírací tlačítko `dismiss` a patičku, ve které nic jiného není (#155 D116); snippet `side` = sloupec přes celou výšku karty se zavíracím × ve své liště, `maxHeight`, `bind:cardWidth` (#209 D172) |
 | `frontend/src/components/ui/SectionHeading.svelte` | Nadpis sekce detailu (§12, D28) — heading bez linky, `level` 2–4, snippet `aside`; `role` title, `icon` tématu a `spacing` pro nadpis karty (§8 Karty, D36, D38) |
 | `frontend/src/components/ui/Card.svelte` | Karta v obsahu (§8 Karty, D33) — rámeček, odsazení md / `spacious` lg, nadpis `SectionHeading` + `aside`, `titleRole` a `icon` podle místa karty (D36, D38), tóny `warning` / `danger` / `info`, `as`, bez stínu a okraje |

@@ -724,16 +724,23 @@ na jednom místě, ostatní na něj odkazují):
   `false`, Odeslaná pošta `true`), skupiny bere z
   `GET /_ui/form/{table}/attachment-preview/{id}` (tatáž
   `RecordAttachmentSection`) a kreslí sdílený
-  `viewer/AttachmentPreviewColumn.svelte`. Formulář se zdrojem náhledu
-  (existující záznam, nebo dialog řádku — rodič mu zdroj předá propem
-  `previewSource`, lookup ne) má **velký modal** (`min(100vw − 3rem,
-  120rem)` × `min(100dvh − 3rem, 80rem)`, i bez PDF) a náhled je **sloupec
-  modalu přes celou výšku** (`Modal` snippet `side`, × v liště náhledu,
-  sloupce 1 : 1): o velikosti rozhoduje šířka okna (`fitsWideModal()`),
-  o rozdělení šířka karty modalu (`bind:cardWidth`) — **`FormEditor` svou
-  šířku neměří** a sloupec nekreslí, hostiteli jen hlásí `onPreviewChange`;
+  `viewer/AttachmentPreviewColumn.svelte`. **Obsahové modaly** (formulář
+  `FormDialog` i detail `ViewerDetailModal`) mají velikost **jen podle
+  šířky okna** (#209 D178, D179): od `73rem` velký modal `min(100vw − 3rem,
+  120rem)` × `min(100dvh − 3rem, 80rem)`, jinak dosavadní `clamp()` —
+  rozměr dává jediná čistá funkce `ui/contentModalSize.js`, nezávisí na
+  definici, záznamu ani přílohách a po otevření se nemění (vlastní rozměr
+  si obsahový modal nepíše). Formulář se zdrojem náhledu (existující
+  záznam, nebo dialog řádku — rodič mu zdroj předá propem `previewSource`,
+  lookup ne) má s přílohou k zobrazení náhled jako **sloupec modalu přes
+  celou výšku** (`Modal` snippet `side`, × v liště náhledu, sloupce 1 : 1):
+  o rozdělení rozhoduje šířka karty modalu (`bind:cardWidth`) —
+  **`FormEditor` svou šířku neměří** a sloupec nekreslí, hostiteli jen
+  hlásí `onPreviewChange` (jen při změně rozdělení nebo příloh);
   `Modal` hlavičku, tělo a patičku do obalu nedává (podmíněný obal by
-  rozepsaný formulář vytvořil znovu). Komponenta formuláře
+  rozepsaný formulář vytvořil znovu). Náhled se při listování řádky ‹ ›
+  ani po uložení řádku nenačítá znovu — `AttachmentFile` stahuje podle
+  hodnoty id, ne podle nového objektu téže přílohy. Komponenta formuláře
   `attachmentsView` zanikla — náhled příloh se do definice formuláře
   nepíše. Viz
   `docs/frontend.md` → Formát detail panelu, `docs/design-system.md` §12,

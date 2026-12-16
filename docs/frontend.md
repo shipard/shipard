@@ -622,25 +622,33 @@ jsou pod prahem. Co se v rozděleném detailu kreslí, je v
 [`design-system.md`](design-system.md) §12 *Široký detail s náhledem
 přílohy*; hodnotu konstanty hlídá tentýž skript.
 
-**Formulář s náhledem přílohy** (#202 D165, D166; #209 D171–D175): formulář
+**Velikost obsahových modalů** (#209 D178, D179): editační formulář
+(`FormDialog.svelte`) i detail záznamu v modalu (`ViewerDetailModal.svelte`)
+berou rozměr z jediné čisté funkce `contentModalSize()`
+(`components/ui/contentModalSize.js`) — rozhoduje **jen šířka okna**
+(`innerWidth` čtená hned při vzniku komponenty): okno bez okrajů `3rem`
+aspoň `DETAIL_SPLIT_MIN` dává velký modal `min(100vw − 3rem, 120rem)` ×
+`min(100dvh − 3rem, 80rem)`, užší okno dosavadní `clamp()`. Meze jsou
+`CONTENT_MODAL_LIMITS` v `layout.svelte.js` (stropy
+`FORM_PREVIEW_MAX_WIDTH` / `FORM_PREVIEW_MAX_HEIGHT`). Na definici
+formuláře, záznamu ani přílohách velikost nezávisí, takže se po otevření
+nemění.
+
+**Formulář s náhledem přílohy** (#202 D165, D166; #209 D172–D175): formulář
 se **zdrojem náhledu** — existující záznam, jehož definice nese
-`attachment_preview`, nebo dialog řádku takového formuláře — má velký modal
-a náhled přílohy jako pravý sloupec modalu přes celou výšku. Dvě měření,
+`attachment_preview`, nebo dialog řádku takového formuláře — má s přílohou
+k zobrazení náhled jako pravý sloupec modalu přes celou výšku. Dvě měření,
 ani jedno nezávisí na rozdělení:
 
-- **velikost modalu** řídí šířka okna — `FormDialog.svelte` čte
-  `innerWidth` a čistá `fitsWideModal()` z `utils/viewerSplit.js` řekne,
-  jestli se velký modal vejde (okno bez okrajů `3rem` aspoň
-  `DETAIL_SPLIT_MIN`); rozměr `min(100vw − 3rem, 120rem)` ×
-  `min(100dvh − 3rem, 80rem)`, stropy `FORM_PREVIEW_MAX_WIDTH` /
-  `FORM_PREVIEW_MAX_HEIGHT` v `layout.svelte.js`;
+- **velikost modalu** řídí šířka okna (odstavec výše);
 - **rozdělení** řídí šířka karty modalu (`Modal` → `bind:cardWidth`,
   `isWideDetail()` s týmž prahem) — `FormEditor.svelte` svou šířku neměří,
   v rozděleném modalu je jen levý sloupec.
 
 `FormEditor` si se zdrojem náhledu a širokou kartou načte skupiny příloh
 (`GET /_ui/form/{table}/attachment-preview/{id}` — tabulka a id ze zdroje)
-a hostiteli hlásí `onPreviewChange({eligible, split, preview})`; sloupec
+a hostiteli hlásí `onPreviewChange({split, preview})` — jen při změně
+rozdělení nebo příloh, ne při listování řádky nad týmž zdrojem; sloupec
 kreslí `FormDialog` jako snippet `side` komponenty `Modal` sdílenou
 `viewer/AttachmentPreviewColumn.svelte` — tentýž sloupec jako široký detail,
 jen s `linkable={false}` (kód zdrojové zprávy bez odkazu) a se zavíracím ×
@@ -653,7 +661,10 @@ nabízí „Zobrazit náhled“ (`onShowPreview`). Volba Skrýt náhled je vlast
 formuláři (`attachmentViewStore.formPreviewHidden`, U14) — sloupec ji
 hostiteli hlásí propem `onHide`, detail má svou. Přepínače zobrazení příloh
 (Miniatury / Velké náhledy, Skrýt / Zobrazit náhled) kreslí
-`ui/ViewToggle.svelte`. Kontrakt v [`edit-forms.md`](edit-forms.md) kap. 29,
+`ui/ViewToggle.svelte`. Soubor přílohy stahuje `ui/AttachmentFile.svelte`
+podle **hodnoty** id (derivace nad primitivem) — nový objekt téže přílohy
+od rodiče stažení nespustí, takže PDF při listování řádky ani po uložení
+řádku neproblikne (#209). Kontrakt v [`edit-forms.md`](edit-forms.md) kap. 29,
 vzhled v [`design-system.md`](design-system.md) §12 *Formulář s náhledem
 přílohy*.
 

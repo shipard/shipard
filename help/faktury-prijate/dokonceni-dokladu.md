@@ -150,9 +150,9 @@ platí pro všechny doklady v tomhle prohlížeči — a zpět ho vrátíš tla�
 vedle údajů neukáže a přílohy zůstávají na konci **Přehledu**. Stejně se
 chová detail zprávy v **Došlé poště**.
 
-**PDF máš před očima i při úpravě.** Když fakturu otevřeš ve formuláři
-(tlačítko **Otevřít**), zabere formulář skoro celé okno: vlevo jsou pole,
-vpravo přes celou výšku originál — i PDF ze zprávy, ze které doklad vznikl.
+**PDF máš před očima i při úpravě.** Formulář zabírá skoro celé okno.
+Když v něm otevřeš fakturu (tlačítko **Otevřít**), jsou vlevo pole
+a vpravo přes celou výšku originál — i PDF ze zprávy, ze které doklad vznikl.
 Náhled zůstává vidět na všech záložkách formuláře (**Řádky**,
 **Rekapitulace DPH**…) a křížek pro zavření formuláře najdeš v pravém horním
 rohu nad ním. Stačí na to i notebook; v úzkém okně a na telefonu se náhled
@@ -162,13 +162,13 @@ projeví hned. **Skrýt náhled** ve formuláři platí jen pro formuláře — 
 dokladu má svou volbu, takže náhled schovaný při prohlížení ti při úpravě
 zůstane a naopak. Zpět ho ve formuláři vrátíš tlačítkem **Zobrazit náhled**
 na záložce **Přílohy**.
-U nového dokladu se náhled objeví až po prvním uložení — tehdy se formulář
-i zvětší.
+U nového dokladu se náhled objeví až po prvním uložení — přibude vedle
+polí, velikost formuláře se nezmění.
 
 **Fakturu vidíš i při úpravě řádku.** Když na záložce **Řádky** otevřeš
 řádek dokladu, má jeho okno vpravo tentýž náhled, takže množství a ceny
 opisuješ přímo z PDF. Šipkami nahoře přejdeš na další řádek a náhled
-zůstane. Skrytí náhledu je společné s formulářem dokladu; zpět ho v okně
+zůstane, kde byl — stejná stránka, stejné přiblížení. Skrytí náhledu je společné s formulářem dokladu; zpět ho v okně
 řádku vrátíš tlačítkem **Zobrazit náhled** nad poli.
 
 **Vedle náhledu mají řádky popis nad čísly.** Na záložce **Řádky** je pak

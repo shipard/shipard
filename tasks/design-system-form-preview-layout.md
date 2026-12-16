@@ -1,6 +1,6 @@
 # Design system — formulář s přílohou: velký modal, náhled přes celou výšku, řádky dokladu
 
-**Stav:** částečně — implementace 2026-12-11, ručně ověřeno ve Firefoxu 2026-12-16; zbývá doplnění: velikost obsahových modalů jen podle okna (D178, D179) a probliknutí PDF v dialogu řádku při ‹ ›
+**Stav:** hotovo — 2026-12-16 (9 commitů, #209 D171–D175, D177–D179, U1–U6); implementace 2026-12-11 ručně ověřena ve Firefoxu 2026-12-16, doplnění po ní (velikost obsahových modalů jen podle okna, probliknutí PDF v dialogu řádku) proklikáno automaticky v Chromiu — ruční ověření doplnění ve Firefoxu zbývá
 
 ## Kontext / Cíl
 
@@ -623,7 +623,67 @@ V prohlížeči (Firefox i Chromium):
 
 ### Výsledek doplnění
 
-(doplní implementace)
+Implementováno 2026-12-16, tři commity podle seznamu výše.
+
+**A. Velikost.** Nová čistá funkce `contentModalSize(šířka okna, písmo
+kořene, meze)` v `components/ui/contentModalSize.js`; meze předává volající
+jako `CONTENT_MODAL_LIMITS` ze `stores/layout.svelte.js` (práh
+`DETAIL_SPLIT_MIN` a stropy `FORM_PREVIEW_MAX_*` tak zůstaly ve storu, kde
+je hlídá `check-css-units.py` — skript se změnil jen v textech). Volá ji
+`FormDialog` i `ViewerDetailModal`; oba čtou šířku okna hned při vzniku
+komponenty, ne až z první události. `eligible` zaniklo ve `FormDialog`,
+v `onPreviewChange` i v typu `PreviewInfo`. Test `contentModalSize.test.mjs`
+(hrana 1167 / 1168 px, písmo 20 px → hrana 1460 px, nespočitatelný vstup).
+
+**B. Probliknutí PDF — příčina.** Měřeno v Chromiu (`MutationObserver`
+a síť): při každém ‹ › v dialogu řádku se **dvakrát znovu stáhl soubor
+přílohy** a `<iframe>` vznikl nový s jiným `src` (object URL). Dotaz na
+`attachment-preview` se neopakoval a sloupec `.shpd-modal__side` ani
+`aside.shpd-att-preview` nezanikly — první podezřelý (`split` na okamžik
+`false`) to tedy nebyl. Řetěz byl:
+
+1. `FormEditor` hlásil hostiteli stav náhledu efektem, který četl i objekt
+   zdroje (`eligible: source != null`); jiný řádek = nový objekt zdroje
+   téhož dokladu → nové hlášení (třetí podezřelý), po načtení řádku ještě
+   jednou;
+2. `FormDialog` držel hlášení v hlubokém `$state`, takže přílohy dostaly
+   při každém hlášení nové proxy objekty;
+3. `AttachmentFile` spouštěl stažení efektem nad propem `id` — prop čte
+   výraz rodiče (`selected.id`) a efekt se spustil, i když hodnota id
+   zůstala stejná.
+
+**Oprava.** Rozhodující je bod 3: `AttachmentFile` čte id přes derivaci nad
+primitivem (`$derived(id)`), stejná hodnota se dál nešíří a soubor se znovu
+nestahuje. Ověřeno samostatně — s touto jedinou změnou a původním
+`FormDialog` probliknutí zmizelo. K tomu `FormDialog` drží stav náhledu
+v `$state.raw` (bod 2) a hlášení při změně zdroje odpadlo se zánikem
+`eligible` v části A (bod 1). Příčina je v reaktivitě komponent, ne
+v čisté funkci — unit test k ní není, hlídá ji komentář v `AttachmentFile`
+a dokumentace.
+
+**Automatický proklik** (Playwright, Chromium, volný zdroj dat se sadou
+it-servis; zápisy na server zablokované nebo podvržené):
+
+- okno 1440 × 800, rozměr karty vzorkovaný po snímcích od vzniku: uložený
+  doklad s PDF, doklad bez přílohy, **nový doklad**, osoba, účet rozvrhu —
+  jediná hodnota 1392 × 752 od prvního snímku; dialog řádku 1332 × 692;
+- hrany: 1920 → 1872 × 1032, 2560 → 1920 × 1252, 1168 → 1120 × 752 (velký,
+  s náhledem), 1167 a 1100 → běžná velikost bez náhledu; písmo 20 px: okno
+  1440 běžná velikost, 1460 velký; telefon 390 px přes celou obrazovku;
+- modal detailu z dashboardu (Otevřít e-mail): 1440 → 1392 × 752, 1920 →
+  1872 široký, 1167 a 1100 → běžná velikost;
+- dialog řádku, ‹ › čtyřikrát vpřed a dvakrát zpět: tentýž `<iframe>` se
+  stejným `src` v řádku i v dokladu, žádný požadavek na síti; při otevření
+  jeden dotaz na přílohy a jedno stažení souboru za dialog;
+- doklad se dvěma PDF (druhá příloha podvržená v odpovědi): vybraná druhá
+  záložka i `<iframe>` při listování zůstávají;
+- uložení řádku (podvržená odpověď uložení): doklad se přenačte, jeho
+  `<iframe>` zůstává, žádný dotaz na přílohy ani stažení.
+
+**Automaticky neověřeno:** Firefox (Playwright tu má jen Chromium), modal
+detailu **s PDF** z dashboardu (kartu s takovou akcí se v sadě nepodařilo
+otevřít — rozvržení detailu se neměnilo), skutečné první uložení nového
+dokladu s přílohou a Přidat a pokračovat v dialogu řádku.
 
 ## Pasti
 
