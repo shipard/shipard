@@ -12,12 +12,13 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * Orchestrace nasazení nové verze: git pull → composer → frontend build →
+ * Orchestrace nasazení nové verze: git pull (hlavní repozitář a pak
+ * repozitáře dalších kořenů modulů, #201 D7) → composer → frontend build →
  * ds-upgrade-all → (ve vývoji dev-https) → doctor. Tenký orchestrátor — každý krok běží jako
  * subproces (passthru), protože příkaz aktualizuje kód, ze kterého sám
  * běží: od `git pull` dál se v tomto procesu nesmí lazy-loadovat žádné
  * další třídy (nová verze na disku ≠ stará verze v paměti). Vše potřebné
- * (composer path, shipard user) se resolví před pullem.
+ * (composer path, shipard user, kořeny modulů) se resolví před pullem.
  */
 class UpgradeCommand extends Command
 {
@@ -30,7 +31,7 @@ class UpgradeCommand extends Command
     protected function configure(): void
     {
         $this->setName('upgrade')
-             ->setDescription('Deploy a new version: git pull, composer, frontend build, ds-upgrade-all, doctor')
+             ->setDescription('Deploy a new version: git pull (also extra module repositories), composer, frontend build, ds-upgrade-all, doctor')
              ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Show incoming commits and the step plan without changing anything')
              ->addOption('full', null, InputOption::VALUE_NONE, 'Force the composer and frontend steps even without relevant changes')
              ->addOption('skip-ds-upgrade', null, InputOption::VALUE_NONE, 'Skip the ds-upgrade-all step');
@@ -54,6 +55,35 @@ class UpgradeCommand extends Command
         } catch (\Throwable) {
             return 'development';
         }
+    }
+
+    protected function getServerConfigPath(): string
+    {
+        return '/etc/shipard/server.json';
+    }
+
+    /**
+     * Další kořeny modulů (`extraModulesPath`). Bez server.json žádné;
+     * nečitelný nebo neplatný server.json je výjimka — tiše vynechaný
+     * privátní repozitář by zůstal na staré verzi pod novým jádrem.
+     *
+     * @return list<string>
+     */
+    protected function getExtraModuleRoots(): array
+    {
+        $cfg = $this->serverConfig;
+        if ($cfg === null) {
+            $path = $this->getServerConfigPath();
+            if (!file_exists($path)) {
+                return [];
+            }
+            if (!is_readable($path)) {
+                throw new \RuntimeException("Config file is not readable: {$path}");
+            }
+            $cfg = new ServerConfig($path);
+            $cfg->load();
+        }
+        return $cfg->getExtraModulesPath();
     }
 
     protected function getEuid(): int
@@ -137,6 +167,162 @@ class UpgradeCommand extends Command
         ];
     }
 
+    /**
+     * Repozitáře dalších kořenů k aktualizaci — čistá funkce kvůli testům.
+     * Kořeny ve stejném repozitáři = jeden repozitář, kořen uvnitř hlavního
+     * checkoutu aktualizuje pull hlavního repozitáře. Pořadí kořenů zůstává.
+     *
+     * @param array<string, ?string> $topLevels kořen → repozitář; null = není git checkout
+     * @return array{repositories: list<string>, skipped: list<string>}
+     */
+    public function groupRepositories(string $mainRoot, array $topLevels): array
+    {
+        $repositories = [];
+        $skipped = [];
+        foreach ($topLevels as $moduleRoot => $topLevel) {
+            if ($topLevel === null) {
+                $skipped[] = (string) $moduleRoot;
+            } elseif ($topLevel !== $mainRoot && !in_array($topLevel, $repositories, true)) {
+                $repositories[] = $topLevel;
+            }
+        }
+        return ['repositories' => $repositories, 'skipped' => $skipped];
+    }
+
+    /**
+     * Je co nasazovat — stačí příchozí commit v kterémkoli repozitáři.
+     *
+     * @param list<int> $incomingCounts
+     */
+    public function hasWork(array $incomingCounts, bool $full): bool
+    {
+        return $full || array_sum($incomingCounts) > 0;
+    }
+
+    /**
+     * Leží adresář v git checkoutu? Hledá `.git` směrem nahoru — exit code
+     * gitu neodliší „není repozitář“ od „dubious ownership“ (obojí 128)
+     * a nedostupný checkout se přeskočit nesmí.
+     */
+    private function isInGitCheckout(string $dir): bool
+    {
+        $dir = realpath($dir) ?: $dir;
+        while (true) {
+            if (file_exists($dir . '/.git')) {
+                return true;
+            }
+            $parent = dirname($dir);
+            if ($parent === $dir) {
+                return false;
+            }
+            $dir = $parent;
+        }
+    }
+
+    /**
+     * Repozitáře dalších kořenů modulů; null = chyba (už vypsaná).
+     *
+     * @param list<string> $moduleRoots
+     * @return array{repositories: list<string>, skipped: list<string>}|null
+     */
+    private function resolveRepositories(OutputInterface $output, string $mainRoot, array $moduleRoots, ?string $sudoUser): ?array
+    {
+        $topLevels = [];
+        foreach ($moduleRoots as $moduleRoot) {
+            if (!is_dir($moduleRoot)) {
+                $output->writeln('<error>Module root does not exist or is not a directory: ' . $moduleRoot . '</error>');
+                return null;
+            }
+            if (!$this->isInGitCheckout($moduleRoot)) {
+                $topLevels[$moduleRoot] = null;
+                continue;
+            }
+            $res = $this->git('rev-parse --show-toplevel', $moduleRoot, $sudoUser);
+            $topLevel = trim($res['lines'][0] ?? '');
+            if ($res['exitCode'] !== 0 || !str_starts_with($topLevel, '/')) {
+                $output->writeln('<error>Could not determine the git repository of module root ' . $moduleRoot . ':</error>');
+                $this->writeLines($output, $res['lines'], 10);
+                return null;
+            }
+            $topLevels[$moduleRoot] = $topLevel;
+        }
+        return $this->groupRepositories(realpath($mainRoot) ?: $mainRoot, $topLevels);
+    }
+
+    /**
+     * Kontrola jednoho repozitáře před pullem: čistý strom, větev, fetch,
+     * protějšek větve na origin, fast-forward. Nic nenasazuje.
+     *
+     * @param string $label prázdný = hlavní repozitář, jinak cesta do hlášek
+     * @return array{path: string, label: string, branch: string, oldHash: string, incoming: int}|null null = chyba (už vypsaná)
+     */
+    private function preflight(OutputInterface $output, string $path, string $label, ?string $sudoUser): ?array
+    {
+        $prefix = $label === '' ? '' : $label . ': ';
+
+        $status = $this->git('status --porcelain', $path, $sudoUser);
+        if ($status['exitCode'] !== 0) {
+            $output->writeln('<error>' . $prefix . 'git status failed:</error>');
+            $this->writeLines($output, $status['lines'], 10);
+            return null;
+        }
+        if (!empty($status['lines'])) {
+            $output->writeln('<error>' . $prefix . 'Working tree is not clean — commit, stash or discard local changes first:</error>');
+            $this->writeLines($output, $status['lines'], 10);
+            return null;
+        }
+
+        $branchRes = $this->git('rev-parse --abbrev-ref HEAD', $path, $sudoUser);
+        $branch = trim($branchRes['lines'][0] ?? '');
+        if ($branchRes['exitCode'] !== 0 || $branch === '') {
+            $output->writeln('<error>' . $prefix . 'Could not determine the current branch.</error>');
+            return null;
+        }
+        if ($branch === 'HEAD') {
+            $output->writeln('<error>' . $prefix . 'Detached HEAD — check out a branch first.</error>');
+            return null;
+        }
+
+        $oldHash = $this->shortHash($path, $sudoUser);
+
+        $output->writeln($label === '' ? 'Fetching origin...' : 'Fetching origin of ' . $label . '...');
+        $fetch = $this->git('fetch', $path, $sudoUser);
+        if ($fetch['exitCode'] !== 0) {
+            $output->writeln('<error>' . $prefix . 'git fetch failed:</error>');
+            $this->writeLines($output, $fetch['lines'], 10);
+            return null;
+        }
+
+        $countRes = $this->git('rev-list --count ' . escapeshellarg('HEAD..origin/' . $branch), $path, $sudoUser);
+        if ($countRes['exitCode'] !== 0) {
+            $output->writeln('<error>' . $prefix . 'Could not compare with origin/' . $branch . ' — does the branch exist on origin?</error>');
+            $this->writeLines($output, $countRes['lines'], 10);
+            return null;
+        }
+        $incoming = (int) trim($countRes['lines'][0] ?? '0');
+
+        if ($incoming > 0) {
+            $ancestor = $this->git('merge-base --is-ancestor HEAD ' . escapeshellarg('origin/' . $branch), $path, $sudoUser);
+            if ($ancestor['exitCode'] !== 0) {
+                $output->writeln('<error>' . $prefix . 'Local commits diverge from origin/' . $branch . ' — git pull --ff-only would fail.</error>');
+                return null;
+            }
+        }
+
+        return ['path' => $path, 'label' => $label, 'branch' => $branch, 'oldHash' => $oldHash, 'incoming' => $incoming];
+    }
+
+    private function shortHash(string $path, ?string $sudoUser): string
+    {
+        return trim($this->git('rev-parse --short HEAD', $path, $sudoUser)['lines'][0] ?? '');
+    }
+
+    /** @param array{label: string} $repo */
+    private function pullStepName(array $repo): string
+    {
+        return trim('git pull ' . $repo['label']);
+    }
+
     /** @return array{lines: string[], exitCode: int} */
     private function git(string $args, string $root, ?string $sudoUser): array
     {
@@ -183,67 +369,65 @@ class UpgradeCommand extends Command
             return Command::FAILURE;
         }
 
-        // --- Git pre-flight (D3) ---
-        $status = $this->git('status --porcelain', $root, $sudoUser);
-        if ($status['exitCode'] !== 0) {
-            $output->writeln('<error>git status failed:</error>');
-            $this->writeLines($output, $status['lines'], 10);
+        // --- Repozitáře dalších kořenů modulů (#201 D7) ---
+        try {
+            $moduleRoots = $this->getExtraModuleRoots();
+        } catch (\Throwable $e) {
+            $output->writeln('<error>Could not read the extra module roots: ' . $e->getMessage() . '</error>');
             return Command::FAILURE;
         }
-        if (!empty($status['lines'])) {
-            $output->writeln('<error>Working tree is not clean — commit, stash or discard local changes first:</error>');
-            $this->writeLines($output, $status['lines'], 10);
+        $extra = $this->resolveRepositories($output, $root, $moduleRoots, $sudoUser);
+        if ($extra === null) {
             return Command::FAILURE;
         }
-
-        $branchRes = $this->git('rev-parse --abbrev-ref HEAD', $root, $sudoUser);
-        $branch = trim($branchRes['lines'][0] ?? '');
-        if ($branchRes['exitCode'] !== 0 || $branch === '') {
-            $output->writeln('<error>Could not determine the current branch.</error>');
-            return Command::FAILURE;
-        }
-        if ($branch === 'HEAD') {
-            $output->writeln('<error>Detached HEAD — check out a branch first.</error>');
-            return Command::FAILURE;
+        foreach ($extra['skipped'] as $moduleRoot) {
+            $output->writeln('[skip] module root ' . $moduleRoot . ' (not a git checkout — update it manually)');
         }
 
-        $oldHash = trim($this->git('rev-parse --short HEAD', $root, $sudoUser)['lines'][0] ?? '');
-
-        $output->writeln('Fetching origin...');
-        $fetch = $this->git('fetch', $root, $sudoUser);
-        if ($fetch['exitCode'] !== 0) {
-            $output->writeln('<error>git fetch failed:</error>');
-            $this->writeLines($output, $fetch['lines'], 10);
-            return Command::FAILURE;
+        // --- Git pre-flight (D3) — všechny repozitáře dřív než jakýkoli pull ---
+        $repos = [];
+        foreach (['' => $root] + array_combine($extra['repositories'], $extra['repositories']) as $label => $path) {
+            $repo = $this->preflight($output, $path, (string) $label, $sudoUser);
+            if ($repo === null) {
+                return Command::FAILURE;
+            }
+            $repos[] = $repo;
         }
-
-        $countRes = $this->git('rev-list --count HEAD..origin/' . $branch, $root, $sudoUser);
-        $incoming = (int) trim($countRes['lines'][0] ?? '0');
 
         $full = (bool) $input->getOption('full');
-        if ($incoming === 0 && !$full) {
+        if (!$this->hasWork(array_column($repos, 'incoming'), $full)) {
             $output->writeln('<info>Already up to date.</info>');
             return Command::SUCCESS;
         }
 
-        if ($incoming > 0) {
+        foreach ($repos as $repo) {
+            if ($repo['incoming'] === 0) {
+                continue;
+            }
             $output->writeln('');
-            $output->writeln(sprintf('<info>Incoming commits (%d):</info>', $incoming));
-            $log = $this->git('log --oneline -20 HEAD..origin/' . $branch, $root, $sudoUser);
+            $output->writeln($repo['label'] === ''
+                ? sprintf('<info>Incoming commits (%d):</info>', $repo['incoming'])
+                : sprintf('<info>Incoming commits in %s (%d):</info>', $repo['label'], $repo['incoming']));
+            $log = $this->git('log --oneline -20 ' . escapeshellarg('HEAD..origin/' . $repo['branch']), $repo['path'], $sudoUser);
             $this->writeLines($output, $log['lines'], 20);
-            if ($incoming > 20) {
-                $output->writeln(sprintf('  ... and %d more', $incoming - 20));
+            if ($repo['incoming'] > 20) {
+                $output->writeln(sprintf('  ... and %d more', $repo['incoming'] - 20));
             }
         }
 
         // --- Plán kroků (D4) ---
-        $diff = $this->git('diff --name-only HEAD origin/' . $branch, $root, $sudoUser);
+        // Jen ze změn hlavního repozitáře — privátní modul je backend-only.
+        $diff = $this->git('diff --name-only HEAD ' . escapeshellarg('origin/' . $repos[0]['branch']), $root, $sudoUser);
         $skipDsUpgrade = (bool) $input->getOption('skip-ds-upgrade');
         $plan = $this->computePlan($diff['lines'], $full, $skipDsUpgrade);
 
         $output->writeln('');
         $output->writeln('<info>Plan:</info>');
-        $output->writeln('  [run]  git pull --ff-only');
+        foreach ($repos as $repo) {
+            $output->writeln(rtrim($repo['incoming'] > 0
+                ? '  [run]  git pull --ff-only ' . $repo['label']
+                : '  [skip] ' . $this->pullStepName($repo) . ' (no incoming commits)'));
+        }
         $output->writeln($plan['composer']
             ? '  [run]  composer install' . ($full ? ' (--full)' : ' (composer.json/lock changed)')
             : '  [skip] composer install (no composer.json/lock changes)');
@@ -306,9 +490,18 @@ class UpgradeCommand extends Command
         };
 
         $shpdServer = escapeshellarg($root . '/bin/shpd-server');
-        $steps = [
-            ['git pull', $this->wrapUser('cd ' . escapeshellarg($root) . ' && git pull --ff-only', $sudoUser)],
-        ];
+        $steps = [];
+        $pullSteps = [];
+        foreach ($repos as $repo) {
+            if ($repo['incoming'] === 0) {
+                continue;
+            }
+            $pullSteps[] = $this->pullStepName($repo);
+            $steps[] = [$this->pullStepName($repo), $this->wrapUser(
+                'cd ' . escapeshellarg($repo['path']) . ' && git pull --ff-only',
+                $sudoUser,
+            )];
+        }
         if ($plan['composer']) {
             $steps[] = ['composer install', $this->wrapUser(
                 'cd ' . escapeshellarg($root) . ' && ' . escapeshellarg($composerPath) . ' install --no-dev --optimize-autoloader',
@@ -353,7 +546,9 @@ class UpgradeCommand extends Command
             if ($exitCode !== 0) {
                 $output->writeln('');
                 $output->writeln(sprintf('<error>Step "%s" failed (exit code %d) — upgrade aborted.</error>', $name, $exitCode));
-                if (in_array($name, $reloadSteps, true)) {
+                if (in_array($name, $pullSteps, true)) {
+                    $this->writePullFailure($output, $repos, $executed, $sudoUser, $euid);
+                } elseif (in_array($name, $reloadSteps, true)) {
                     $output->writeln('<error>Code is deployed — only the service config/reload is broken.</error>');
                     $output->writeln('Fix the config, then reload manually:');
                     $output->writeln('  ' . $nginxReloadCmd);
@@ -366,7 +561,10 @@ class UpgradeCommand extends Command
             $executed[] = $name;
         }
 
-        $newHash = trim($this->git('rev-parse --short HEAD', $root, $sudoUser)['lines'][0] ?? '');
+        $newHashes = [];
+        foreach ($repos as $i => $repo) {
+            $newHashes[$i] = $this->shortHash($repo['path'], $sudoUser);
+        }
 
         // Poslední krok před doctorem. Selhání upgrade nepřeruší (U22) —
         // kód je nasazený, rozbitý je nejvýš https vstup; doctor proběhne.
@@ -391,7 +589,15 @@ class UpgradeCommand extends Command
         // --- Summary (D11) — verze z gitu, konstanta v paměti je po pullu stará ---
         $output->writeln('');
         $output->writeln('==========================================');
-        $output->writeln(sprintf('Upgraded %s → %s (%d commits)', $oldHash, $newHash, $incoming));
+        foreach ($repos as $i => $repo) {
+            $output->writeln(sprintf(
+                'Upgraded %s%s → %s (%d commits)',
+                $repo['label'] === '' ? '' : $repo['label'] . ': ',
+                $repo['oldHash'],
+                $newHashes[$i],
+                $repo['incoming'],
+            ));
+        }
         $output->writeln('Steps: ' . implode(', ', $executed));
         if (!$plan['composer']) {
             $output->writeln('Skipped: composer install (no changes)');
@@ -435,6 +641,33 @@ class UpgradeCommand extends Command
         }
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * Selhal pull: co je nasazené, co ne, a jak pokračovat. Po nasazeném
+     * pullu jen `--full` — další běh by změny hlavního repozitáře už neviděl
+     * a přeskočil by composer i frontend.
+     *
+     * @param list<array{path: string, label: string, branch: string, oldHash: string, incoming: int}> $repos
+     * @param list<string> $executed
+     */
+    private function writePullFailure(OutputInterface $output, array $repos, array $executed, ?string $sudoUser, int $euid): void
+    {
+        $deployed = false;
+        $output->writeln('Repositories:');
+        foreach ($repos as $repo) {
+            if ($repo['incoming'] === 0) {
+                $output->writeln(sprintf('  [unchanged]    %s (%s)', $repo['path'], $repo['oldHash']));
+            } elseif (in_array($this->pullStepName($repo), $executed, true)) {
+                $deployed = true;
+                $output->writeln(sprintf('  [deployed]     %s (%s → %s)', $repo['path'], $repo['oldHash'], $this->shortHash($repo['path'], $sudoUser)));
+            } else {
+                $output->writeln(sprintf('  [not deployed] %s (still %s, %d incoming commits)', $repo['path'], $repo['oldHash'], $repo['incoming']));
+            }
+        }
+        $output->writeln('The remaining steps, including ds-upgrade-all, did not run.');
+        $output->writeln('Fix the failed repository, then run:');
+        $output->writeln('  ' . ($euid === 0 ? 'sudo ' : '') . 'shpd-server upgrade' . ($deployed ? ' --full' : ''));
     }
 
     /** @param string[] $lines */
