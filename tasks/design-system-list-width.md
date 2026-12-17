@@ -1,6 +1,6 @@
 # Design system — nastavitelná šířka seznamu vieweru
 
-**Stav:** částečně — kód, testy a dokumentace hotové 2026-12-17 (#212 D180–D186, 3 commity; odchylky viz Odchylky), scénáře ověřené v Chromiu (Playwright); zbývá ruční ověření 1–9 ve Firefoxu a Chromu
+**Stav:** hotovo — 2026-12-17 (#212 D180–D186, U1–U7, 3 commity; odchylky viz Odchylky), ručně ověřeno ve Firefoxu a Chromu 2026-12-17 (body 1–9), #212 uzavřené
 
 ## Kontext / Cíl
 
@@ -252,7 +252,7 @@ Ručně (Firefox, Chrome), sidebar shell, zdroj dat `free`:
 - [x] Testy z kroku 1, `npm test`, `check:i18n`, `build`,
       `check-css-units.py` zelené
 - [x] Dokumentace a pravidlo Nastavitelné panely (krok 3)
-- [ ] Ruční ověření 1–9
+- [x] Ruční ověření 1–9
 
 ## Ověřeno strojově
 
@@ -282,6 +282,23 @@ písmo 16 px, 53 kontrol:
 Neověřeno strojově: Firefox, strom (demo sada ho nemá), classic a wild
 shell, skutečné PDF v `<iframe>` (headless Chromium vložené PDF neumí),
 dotyk na tabletu, sbalení sidebaru.
+
+## Ověřeno ručně (2026-12-17)
+
+Firefox a Chrome, body 1–9 z Ověření — vše v pořádku:
+
+1. tažení, meze, zvýraznění a kurzor v obou prohlížečích;
+2. šířka po obnovení stránky, stejná v jiném vieweru, jiný zdroj dat
+   výchozí;
+3. dvojklik vrátí výchozí šířku;
+4. klávesnice (← →, Shift, Home, End, fokus, Esc během tažení) v obou
+   prohlížečích;
+5. tažení přes PDF náhled se nezasekává, náhled při přechodu přes `70rem`
+   mizí a objevuje se bez nového stažení souboru, v obou prohlížečích;
+6. zužování okna — seznam se zmenšuje, pak drawer, po rozšíření zpět;
+7. bez táhla: strom (Místa), tabulka (Účetní deník), telefon;
+8. classic a wild shell stejně, přepnutí rozložení drží šířku;
+9. sbalení sidebaru — seznam drží šířku, rozšíří se detail.
 
 ## Odchylky
 
