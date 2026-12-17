@@ -1,6 +1,6 @@
 # Design system — nastavitelná šířka seznamu vieweru
 
-**Stav:** naplánováno — #212 D180–D186, U1–U7 schválená 2026-12-17, čeká na implementaci
+**Stav:** částečně — kód, testy a dokumentace hotové 2026-12-17 (#212 D180–D186, 3 commity; odchylky viz Odchylky), scénáře ověřené v Chromiu (Playwright); zbývá ruční ověření 1–9 ve Firefoxu a Chromu
 
 ## Kontext / Cíl
 
@@ -241,18 +241,82 @@ Ručně (Firefox, Chrome), sidebar shell, zdroj dat `free`:
 
 ## Hotovo když
 
-- [ ] Šířku seznamu jde měnit táhlem, dvojklikem i klávesnicí (D185, U6)
-- [ ] Šířka se pamatuje pro zařízení a zdroj dat, jedna pro všechny
+- [x] Šířku seznamu jde měnit táhlem, dvojklikem i klávesnicí (D185, U6)
+- [x] Šířka se pamatuje pro zařízení a zdroj dat, jedna pro všechny
       viewery, výchozí bez klíče (D180, D181, U3, U4)
-- [ ] Bez změny šířky je chování pixelově jako dnes včetně prahu `55rem`
+- [x] Bez změny šířky je chování pixelově jako dnes včetně prahu `55rem`
       (U1)
-- [ ] Ořez a práh draweru podle U1, uložená šířka se ořezem nepřepisuje
-- [ ] `PanelResizer`, `panelWidth.js`, `storedPanelWidth.js` jako sdílený
+- [x] Ořez a práh draweru podle U1, uložená šířka se ořezem nepřepisuje
+- [x] `PanelResizer`, `panelWidth.js`, `storedPanelWidth.js` jako sdílený
       prvek (D186, U7)
-- [ ] Testy z kroku 1, `npm test`, `check:i18n`, `build`,
+- [x] Testy z kroku 1, `npm test`, `check:i18n`, `build`,
       `check-css-units.py` zelené
-- [ ] Dokumentace a pravidlo Nastavitelné panely (krok 3)
+- [x] Dokumentace a pravidlo Nastavitelné panely (krok 3)
 - [ ] Ruční ověření 1–9
+
+## Ověřeno strojově
+
+Chromium (Playwright), sidebar shell, volný zdroj dat s demo sadou,
+písmo 16 px, 53 kontrol:
+
+- výchozí `25rem` bez klíče; táhlo `0.5rem` vycentrované na hraně, kurzor
+  `col-resize`, `touch-action: none`, zvýraznění barvou primary při
+  najetí, ARIA `separator` s hodnotami v rem;
+- tažení: živá šířka, během tažení se nic neukládá, po puštění klíč
+  s hodnotou v rem; klik bez pohybu nic neuloží; meze `20rem` a polovina
+  vieweru; Esc vrátí šířku před tažením a puštění po něm nic nezmění;
+- třída `shpd-panel-resizing` jen po dobu tažení (`<iframe>` bez
+  `pointer-events`, text se neoznačuje, kurzor všude);
+- obnovení stránky šířku drží, jiný viewer má stejnou; dvojklik vrátí
+  `25rem` a klíč smaže;
+- klávesnice: ← → (se Shiftem), Home, End, viditelný fokus;
+- uložená `40rem`: viewer `100rem` a `80rem` → `40rem`, `70rem` →
+  `35rem`, `58rem` → `28rem`, `55rem` → `25rem`, `54rem` → drawer, zpět
+  na `100rem` → `40rem`, klíč beze změny; uložená `20rem`: viewer `52rem`
+  vedle sebe, `49rem` drawer;
+- tabulka (deník) a telefon (390 px): táhlo není, seznam přes celou
+  šířku bez inline šířky;
+- doklad s přílohou: přechod detailu přes `70rem` tažením (3×)
+  i klávesnicí náhled vypne a zapne, soubor se stáhne jen jednou.
+
+Neověřeno strojově: Firefox, strom (demo sada ho nemá), classic a wild
+shell, skutečné PDF v `<iframe>` (headless Chromium vložené PDF neumí),
+dotyk na tabletu, sbalení sidebaru.
+
+## Odchylky
+
+- **`isNarrowViewer()` zůstává.** Používá ho `FormSubTable.svelte`
+  s prahem `SUBTABLE_STACK_BELOW`; je to obecné porovnání šířky s prahem.
+  `Viewer.svelte` ho nevolá a logika prahu vieweru je jen
+  v `panelLayout()`.
+- **`panelLayout()` vrací navíc `max`** — strop U1 pro táhlo (mez tažení,
+  klávesa End, `aria-valuemax`).
+- **`PanelResizer` má `onCancel()` a nemá `defaultWidth`.** Tažení, které
+  skončí bez volby (Esc, klik bez pohybu, přerušení), musí rodiči říct, ať
+  zahodí živou šířku — `onCommit` by ji uložil. Výchozí šířku táhlo
+  nepotřebuje: zná ji rodič a dvojklik hlásí `onCommit(null)`.
+- **Esc během tažení jde přes zásobník vrstev** (nový druh `drag`,
+  nedočasná vrstva), ne vlastním posluchačem — klávesu Esc smí číst jen
+  `utils/layerStack.js` (`escapeUsage.test.mjs`, #160 D121). Tažení tím
+  žádnou vrstvu nezavírá.
+- **ID zdroje dat jde do `storedPanelWidth.js` parametrem.**
+  `api/config.js` čte adresu stránky a v unit testu načíst nejde; klíč
+  skládá `panelWidthKey()`, zdroj dat dodá store.
+- **Inline šířka jen se seznamem a detailem vedle sebe.** Na telefonu
+  a s detailem v draweru šířku řídí CSS (`width: 100%`, `--full`) a inline
+  hodnota by ho přebila.
+- **Náhled přílohy při tažení (past) — vyřešeno cache posledního
+  souboru.** `AttachmentFile` hlídá jen stejné `id` u živé instance;
+  přechod detailu přes `70rem` ale sloupec náhledu odpojí a každé
+  připojení soubor stahovalo znovu (i před #212 při změně šířky okna).
+  `utils/attachmentObjects.js` proto drží naposledy stažený plný soubor
+  (jeden blob podle id; jiná příloha ho nahradí, odhlášení zahodí).
+- **Testy jsou ve `frontend/tests/Unit/`**, ne v `tests/Unit/`.
+- **Současně je vykreslený jen jeden viewer** (`ContentArea`), taby wild
+  shellu se přepínají — bod 8 ověření znamená „po přepnutí tabu stejná
+  šířka“. Store z U4 je přesto `$state`.
+- **`help/` beze změny** — stránka o práci se seznamem a detailem
+  neexistuje a nová se nezakládá.
 
 ## Pasti
 

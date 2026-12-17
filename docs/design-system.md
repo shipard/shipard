@@ -682,6 +682,96 @@ v pod-sekci *Dropdown / popover komponenty*.
   `height: 100%` uvnitř flex sloupce s dalším prvkem (lišta, hlavička
   panelu) dá víc než 100 % — patří tam `flex: 1; min-height: 0`
   (`ChatThread` v `ChatView`, `ChatPanel` i `SectionAssistant`).
+- **Šířku seznamu si každý nastaví sám** (#212 D180–D185): výchozí je
+  `25rem` a mění se jen tažením svislé hrany mezi seznamem a detailem
+  (žádná automatika podle okna, D182). Šířka je **jedna pro všechny
+  viewery** (D181) a pamatuje se pro dané zařízení a zdroj dat — ne na
+  serveru a ne zvlášť pro uživatele (D180). Nejméně `20rem`, nejvýš tolik,
+  aby detailu zůstalo `30rem`, a nejvýš polovina vieweru (D183). Táhlo má
+  jen seznam vedle detailu: tabulka a strom (detail v draweru, seznam přes
+  celou šířku), úzký viewer a telefon ho nemají. Táhlo, ukládání a ořez
+  jsou sdílený prvek — *Nastavitelné panely* níže; režimy vieweru podle
+  šířky v *Responzivita*.
+
+### Nastavitelné panely
+
+Rozhodnutí D186 z #212 (upřesnění U1, U3, U5–U7 v
+`tasks/design-system-list-width.md`). Panel, jehož šířku si uživatel mění
+tažením hrany — dnes **seznam vieweru**, později sidebar. Táhlo, výpočet
+šířky a ukládání jsou jedna implementace; nový panel dostane jen vlastní
+klíč a meze.
+
+**Kdy panel smí mít táhlo:** trvalý panel vedle obsahu, u kterého na
+velikosti monitoru záleží (seznam vedle detailu, navigace). Ne drawer,
+modal, bublina ani sloupec, jehož šířku určuje obsah. Táhlo je jen tam,
+kde je panel i jeho soused vidět vedle sebe — ne na telefonu.
+
+**Vzhled** (U5):
+
+- Žádná ikona ani úchyt. Hrana zůstává 1px čára panelu; táhlo je
+  neviditelná plocha široká `0.5rem`, vycentrovaná na čáře.
+- Při najetí, tažení a fokusu se čára zvýrazní na 2 px barvou
+  `--shpd-color-primary`, kurzor `col-resize`. Fokus z klávesnice má navíc
+  obrys `--shpd-color-border-focus` (dovnitř plochy — obal panelů mívá
+  `overflow: hidden`).
+- Nápověda (`title`) říká, co hrana umí: „Šířka seznamu — táhněte myší,
+  dvojklik vrátí výchozí“.
+- **Šířka panelu nemá `transition`** — tažení by se za ukazatelem
+  opožďovalo.
+
+**Ovládání** (U6):
+
+- **Tažení** myší, perem i dotykem (pointer události se
+  `setPointerCapture`, `touch-action: none`). Šířka se mění živě, nejvýš
+  jednou za snímek, a **uloží se až po puštění**. Puštění bez pohybu nic
+  neukládá.
+- **Esc během tažení** vrátí šířku před tažením a nic neuloží. Tažení je
+  po svou dobu nedočasná vrstva zásobníku (druh `drag`, *Zavírání vrstev*
+  níže) — Esc nezavře nic pod ním a tažení samo žádnou vrstvu nezavírá.
+- **Dvojklik** vrátí výchozí šířku.
+- **Klávesnice** (Tab na táhlo): ← / → o `1rem`, se Shiftem o `5rem`,
+  Home = nejmenší, End = největší šířka. Uloží se hned.
+- **Přístupnost:** `role="separator"`, `aria-orientation="vertical"`,
+  `aria-valuenow` / `-valuemin` / `-valuemax` v rem (celá čísla),
+  `aria-label`, `aria-controls` na panel, `tabindex="0"`.
+- **Vložené dokumenty** (PDF v detailu) jsou jiný dokument a ukazatel by
+  nad nimi tažení zastavil. Po dobu tažení drží táhlo na `<html>` třídu
+  `shpd-panel-resizing` a `styles/base.css` podle ní vypne `<iframe>`
+  klepnutí, zakáže označování textu a nastaví kurzor všude.
+
+**Ukládání** (U3): `localStorage`, klíč panelu na dev serveru s příponou
+`:{id zdroje dat}` (seznam vieweru `shpd_viewer_list_width`). Hodnota je
+šířka **v rem** jako číslo na dvě desetinná místa — při větším písmu
+prohlížeče roste panel s textem (§10 *Pevné rozměry*). **Výchozí šířka =
+žádný klíč**: dvojklik klíč smaže, takže změna výchozí šířky platí pro
+každého, kdo šířku neměnil. Neplatná hodnota (nečíslo, ≤ 0) je jako žádný
+klíč, hodnota pod minimem se zvedne na minimum, nad stropem se při čtení
+neořezává. Nedostupné úložiště = šířka platí jen pro sezení.
+
+**Ořez podle místa** (U1) — kreslená šířka se počítá ze **šířky
+kontejneru** (tělo vieweru) a uložené šířky, všechno v rem:
+
+| | |
+|---|---|
+| strop | `min(kontejner − nejužší soused, kontejner / 2)` |
+| podlaha při ořezu | `min(uložená, výchozí)` |
+| kreslená šířka | `max(podlaha, min(uložená, strop))` |
+| soused se nevejde | kontejner užší než `podlaha + nejužší soused` |
+
+Zúžením okna se široký panel zmenšuje nejvýš na výchozí šířku; kdo si sám
+nastavil užší, má podlahu svou šířku. **Ořez není volba uživatele** —
+uložená šířka se jím nikdy nepřepisuje a po rozšíření okna se vrátí
+(D184). **Měří se kontejner, ne panel ani soused:** jejich šířka závisí
+na výsledku a měření by dalo zpětnou vazbu.
+
+**Sdílený prvek** (U7):
+
+| Soubor | Role |
+|---|---|
+| `components/ui/PanelResizer.svelte` | jen táhlo a ovládání — propy `width`, `min`, `max` (rem jako čísla), `label`, `title`, `controls`; `onInput(width)` živě při tažení, `onCommit(width \| null)` volba uživatele (`null` = výchozí), `onCancel()` tažení bez volby. Šířku drží, měří a ukládá rodič. V rodiči je samostatný prvek **mezi** panely (nulová šířka ve flexu), ne potomek panelu — ten mívá `overflow: hidden`. Strana panelu je zatím jen vlevo od táhla |
+| `utils/panelWidth.js` | čisté funkce: `panelLayout(uložená, kontejner, meze)` → `{ width, narrow, max }`, krok klávesnice, tažení, převody px ↔ rem |
+| `utils/storedPanelWidth.js` | čtení a zápis šířky pod klíčem s validací výše |
+| `stores/viewerListWidth.svelte.js` | uložená šířka seznamu vieweru jako `$state` a jeho meze |
 
 ### Karty
 
@@ -1259,7 +1349,7 @@ druhu (`panel` je dočasný panel vzhledu i nedočasný detail v draweru):
 | nabídka `LookupInput`, `MultiLookupInput` a `MultiselectInput` | detail v draweru `ViewerDetailDrawer` |
 | uživatelské menu `UserMenu` | boční chat `ChatPanel` |
 | panel vzhledu `ThemePanel` (na telefonu je to `Modal`) | drawer sidebaru na telefonu (zavírá ho klik na překryv) |
-| paleta příkazů `CommandPalette` | |
+| paleta příkazů `CommandPalette` | tažení hrany panelu `PanelResizer` (druh `drag`, #212 — Esc tažení zruší; *Nastavitelné panely* výše) |
 
 - **Esc zavře jednu vrstvu — tu naposledy otevřenou** (D121). Další stisk
   zavře vrstvu pod ní. Esc v otevřené nabídce lookupu zavře nabídku,
@@ -1445,7 +1535,7 @@ používají `@container`, ne `@media`.
 | `68.75rem` (1100 px) | `@media` ve `frontend/src/dev/` | shell vývojářského dashboardu (split dvou sloupců) |
 | `30rem` (480 px) | `@container` | úzký obsah: sloupce pod sebe, popisky nad pole a skupina `inline` pod sebe (Popisky a pole výše, #157 D117, D119), strany dokladu pod sebe, patička dialogu zalomená, obsah vpravo volitelného řádku pod popis (`option-row`, #149 D81) |
 | `36rem` (576 px) | `@container` | složené řádky dokladu (`DocRows`, pojmenovaný kontejner `doc-rows`, #139 D45) |
-| `55rem` (880 px) | JS, šířka vieweru (`VIEWER_SPLIT_MIN`) | viewer se seznamem: užší viewer má seznam přes celou šířku a detail v draweru (D58) |
+| `25rem` / `20rem` / `30rem` | JS, šířka vieweru (`VIEWER_LIST_WIDTH`, `VIEWER_LIST_MIN_WIDTH`, `VIEWER_DETAIL_MIN_WIDTH`) | viewer se seznamem: výchozí a nejmenší šířka seznamu a nejužší detail vedle něj (#212 D182, D183; D58). Viewer užší než `min(seznam, 25rem) + 30rem` — bez nastavené šířky `55rem` (880 px) — má seznam přes celou šířku a detail v draweru |
 | `64rem` (1024 px) | JS, šířka sub-tabulky formuláře (`SUBTABLE_STACK_BELOW`) | řádky dokladu ve formuláři: užší sub-tabulka má popis nad čísly (#209 D174, §12 *Řádky dokladu ve formuláři*) |
 | `70rem` (1120 px) | JS, šířka detailu a karty modalu formuláře (`DETAIL_SPLIT_MIN`) | detail záznamu i editační formulář: širší detail / modal formuláře s přílohou, kterou jde zobrazit, má náhled přílohy vedle údajů / polí (#202 D162, D165, #209 D172, §12 *Široký detail s náhledem přílohy* a *Formulář s náhledem přílohy*); týž práh nad šířkou **okna** bez okrajů rozhoduje, jestli je obsahový modal — formulář i detail záznamu v modalu — velký (D171, D178, D179) |
 
@@ -1499,9 +1589,10 @@ písmo se **nenastavuje** i kvůli tomu.
 (`scripts/check-css-units.py`, §10) odmítne `@media` s rysem šířky mimo
 hodnotu shellu, `@container` mimo prahy výše i JS konstantu, která
 s CSS neladí nebo má jinou hodnotu než rozhodnutí (`MOBILE_BREAKPOINT`,
-`VIEWER_SPLIT_MIN`, `DETAIL_SPLIT_MIN`, `SUBTABLE_STACK_BELOW`,
-`FORM_PREVIEW_MAX_WIDTH`, `FORM_PREVIEW_MAX_HEIGHT`); značka `px-ok` na
-breakpointy neplatí.
+`VIEWER_LIST_WIDTH`, `VIEWER_LIST_MIN_WIDTH`, `VIEWER_DETAIL_MIN_WIDTH`,
+`DETAIL_SPLIT_MIN`, `SUBTABLE_STACK_BELOW`, `FORM_PREVIEW_MAX_WIDTH`,
+`FORM_PREVIEW_MAX_HEIGHT`); značka `px-ok` na breakpointy neplatí.
+Hodnoty seznamu vieweru jsou rozhodnutí z #212.
 
 **Při větším písmu prohlížeče roste i shell a panely** (D46, #138 task 4).
 Layout tokeny, šířka seznamu vieweru, drawer, modaly a popovery jsou v rem
@@ -1513,8 +1604,9 @@ vedle seznamu by tak v okně těsně nad hranicí shellu zbylo ještě méně
 místa než dřív (okno 1024 px, písmo 20 px, sidebar shell: 199 px) — řeší
 to úzký viewer níže (D58).
 
-**Viewer se seznamem má tři režimy** (D58, #138 task 5). Těsně nad
-hranicí shellu zabere navigace a seznam (`25rem`) skoro celou šířku —
+**Viewer se seznamem má tři režimy** (D58, #138 task 5; šířka seznamu
+#212). Těsně nad hranicí shellu zabere navigace a seznam (výchozí `25rem`)
+skoro celou šířku —
 v sidebar shellu při okně 800 px by detailu zbylo asi 140 px, při 1024 px
 asi 364 px. Viewer s layoutem `list` proto přepíná podle **své šířky, ne
 okna** (obsah reaguje na svůj kontejner, D43):
@@ -1522,16 +1614,28 @@ okna** (obsah reaguje na svůj kontejner, D43):
 | Režim | Kdy | Seznam a detail |
 |---|---|---|
 | mobil | okno pod `48rem` (D42) | přepínání seznam / detail přes celou šířku, akce v top baru |
-| úzký viewer | okno nad `48rem`, viewer užší než `55rem` | seznam přes celou šířku, detail v draweru (`ViewerDetailDrawer`) jako u tabulkových seznamů — akce detailu v hlavičce draweru, horní lišta v kontextu seznamu |
-| široký viewer | viewer `55rem` a širší | seznam `25rem` a detail vedle sebe |
+| úzký viewer | okno nad `48rem`, viewer užší než `min(seznam, 25rem) + 30rem` — výchozí `55rem` | seznam přes celou šířku, detail v draweru (`ViewerDetailDrawer`) jako u tabulkových seznamů — akce detailu v hlavičce draweru, horní lišta v kontextu seznamu |
+| široký viewer | viewer na prahu a širší | seznam v nastavené šířce (výchozí `25rem`, v užším vieweru oříznutý) a detail vedle sebe, mezi nimi táhlo šířky |
 
-Práh `55rem` = seznam `25rem` + nejužší rozumný detail `30rem` (práh
-úzkého obsahu D43); viewer široký přesně `55rem` úzký není. Je to JS
-konstanta `VIEWER_SPLIT_MIN` ve `stores/layout.svelte.js`, ne media
+Práh = seznam + nejužší rozumný detail `30rem` (práh úzkého obsahu D43);
+viewer široký přesně na prahu úzký není. **Seznam se do prahu počítá
+nejvýš výchozí šířkou** (#212 D184, U1): kdo šířku nezměnil, má práh
+`55rem` jako před #212; kdo má seznam `20rem`, přijde drawer až pod
+`50rem`; kdo má seznam `40rem`, má ho celý od vieweru `80rem`, mezi
+`55rem` a `80rem` se seznam zužuje (detailu zůstává `30rem`, seznam
+nejvýš polovina vieweru) a pod `55rem` je drawer. Širší seznam vypne
+náhled přílohy v detailu dřív (práh `70rem` níže) — to je volba
+uživatele, strop šířky se kvůli tomu neomezuje. Pravidlo je obecné —
+*Nastavitelné panely* výše.
+
+Samostatná konstanta prahu není. Ve `stores/layout.svelte.js` jsou tři
+meze (`VIEWER_LIST_WIDTH` `25rem`, `VIEWER_LIST_MIN_WIDTH` `20rem`,
+`VIEWER_DETAIL_MIN_WIDTH` `30rem`) a práh i kreslenou šířku z nich počítá
+čistá funkce `panelLayout()` (`utils/panelWidth.js`); není to media
 query: `Viewer.svelte` měří `.shpd-viewer__body` přes `ResizeObserver`
-a práh přepočítává z rem podle aktuálního písma kořene při každém měření
-(`utils/viewerSplit.js`). Drawer je `position: fixed` a šířku vieweru
-nemění, takže na hraně nic nekmitá. Tatáž změřená šířka je horní mezí
+a šířku přepočítává na rem podle aktuálního písma kořene při každém
+měření. Drawer je `position: fixed` a šířku vieweru nemění, takže na
+hraně nic nekmitá. Tatáž změřená šířka je horní mezí
 šířky draweru (`max-width: min(90vw, var(--shpd-viewer-width, 90vw))`,
 vlastnost nastavuje `Viewer.svelte` na kořeni draweru): drawer `35rem`
 nikdy nepřesáhne přes navigaci vlevo od vieweru — v sidebar shellu při
@@ -1577,7 +1681,7 @@ skoro přes celé okno, takže se s přílohou rozdělí i na notebooku — §10
 **Řádky dokladu ve formuláři se skládají podle šířky sub-tabulky** (#209
 D174): pod `64rem` má řádek popis nad čísly. Práh je JS konstanta
 `SUBTABLE_STACK_BELOW`, `FormSubTable.svelte` měří svůj kořen stejně jako
-detail (`isNarrowViewer()`). **Proč JS a ne `@container`:** dvě linky mají
+detail (`isNarrowViewer()` — obecné porovnání šířky s prahem). **Proč JS a ne `@container`:** dvě linky mají
 jinou stavbu tabulky (záznam je vlastní `<tbody>` se dvěma řádky, buňky
 s `colspan`), ne jen jiné styly — §12 *Řádky dokladu ve formuláři*.
 
@@ -1995,15 +2099,20 @@ jen hodnotu shellu — `48rem` v aplikaci, `68.75rem` ve `frontend/src/dev/`;
 rysy bez šířky (`hover`, `pointer`, `prefers-*`, `print`) projdou.
 `@container` smí mít jen `30rem` a `36rem`. `MOBILE_BREAKPOINT`
 v `stores/layout.svelte.js` musí být řetězec rovný hodnotě shellu, bez
-jednotky za dosazením do `matchMedia`; `VIEWER_SPLIT_MIN` tamtéž (práh
-úzkého vieweru, D58) musí být řetězec `55rem` a `DETAIL_SPLIT_MIN` (práh
-širokého detailu s náhledem přílohy, #202 D162) řetězec `70rem`. Stejně
+jednotky za dosazením do `matchMedia`; tři meze seznamu vieweru tamtéž
+(#212 U2) musí být řetězce `VIEWER_LIST_WIDTH` `25rem` (výchozí šířka,
+D182), `VIEWER_LIST_MIN_WIDTH` `20rem` (nejmenší šířka, D183)
+a `VIEWER_DETAIL_MIN_WIDTH` `30rem` (nejužší detail vedle seznamu, D58) —
+práh úzkého vieweru se z nich počítá, vlastní konstantu nemá —
+a `DETAIL_SPLIT_MIN` (práh širokého detailu s náhledem přílohy, #202
+D162) řetězec `70rem`. Stejně
 hodnoty formuláře s náhledem přílohy (#209): `SUBTABLE_STACK_BELOW` (řádky
 dokladu s popisem nad čísly, D174) `64rem` a stropy velkého obsahového
 modalu `FORM_PREVIEW_MAX_WIDTH` `120rem` a `FORM_PREVIEW_MAX_HEIGHT` `80rem`
 (D171, D178). Povolené hodnoty jsou konstanty nahoře ve skriptu; značka `px-ok`
-tu neplatí — jiná hodnota je nové rozhodnutí v #133, u širokého detailu
-v #202, u formuláře s náhledem v #209 (§8 Responzivita).
+tu neplatí — jiná hodnota je nové rozhodnutí v #133, u seznamu vieweru
+v #212, u širokého detailu v #202, u formuláře s náhledem v #209 (§8
+Responzivita).
 
 ---
 
@@ -2893,6 +3002,10 @@ stejné roli meta; kontakty netiskne.
 | `frontend/src/components/form/subtableStack.js` | Čisté funkce řádku sub-tabulky na dvou linkách (§12 *Řádky dokladu ve formuláři*, #209 D174): `stackColumns` (první sloupec, název, ostatní — nebo `null` = jedna linka), `cellHasText`, `hasBottomLine` (textový řádek má jen horní linku) |
 | `frontend/src/components/viewer/AttachmentPreviewColumn.svelte` | Sloupec náhledu přílohy (#202 D163–D165): nadpis skupiny vybrané přílohy se Skrýt náhled (prop `onHide` — volbu drží hostitel, U14), `AttachmentPreview` přes zbytek výšky, dlaždice ostatních souborů; sdílí ho široký detail (`ViewerDetail`) a editační formulář (`FormDialog` jako sloupec modalu, `linkable={false}`; prop `headEnd` = zavírací × modalu za Skrýt náhled, #209 D172) |
 | `frontend/src/utils/storedFlag.js` | Příznak volby v `localStorage` (`readStoredFlag()`, `writeStoredFlag()`; nedostupné úložiště nepadá) — skrytý náhled přílohy v detailu a ve formuláři pod dvěma klíči (#202 U14) |
+| `frontend/src/components/ui/PanelResizer.svelte` | Táhlo nastavitelného panelu (§8 *Nastavitelné panely*, #212 D185, D186) — neviditelná plocha na hraně panelu, tažení, dvojklik, klávesnice, ARIA `separator`; šířku drží rodič |
+| `frontend/src/utils/panelWidth.js` | Čisté funkce nastavitelného panelu: `panelLayout()` (kreslená šířka, úzký kontejner, strop — #212 U1), krok klávesnice, tažení, převody px ↔ rem |
+| `frontend/src/utils/storedPanelWidth.js` | Uložená šířka panelu v `localStorage` — klíč s příponou zdroje dat, validace, výchozí šířka = žádný klíč (#212 U3) |
+| `frontend/src/stores/viewerListWidth.svelte.js` | Šířka seznamu vieweru — jedna pro všechny viewery, `$state` nad `storedPanelWidth` (#212 D180, D181) |
 | `frontend/src/components/ui/ViewToggle.svelte` | Tichý přepínač zobrazení — malé tlačítko s rámečkem (Miniatury / Velké náhledy, Skrýt / Zobrazit náhled) v sekci příloh, sloupci náhledu a liště tabu Přílohy |
 | `frontend/src/components/viewer/AttachmentGroupTitle.svelte` | Nadpis skupiny příloh — kód zdrojové zprávy jako odkaz a datum, nebo „Přílohy“; sdílí ho sekce příloh `DetailAttachments` a sloupec náhledu `AttachmentPreviewColumn`; ve formuláři (`linkable={false}`) je kód zprávy jen text |
 | `frontend/src/components/ui/AttachmentPreview.svelte` | Náhled příloh, které jdou zobrazit (PDF, obrázek), se záložkami — `attachments` (`{id, name, mime_type}`), bindable `selectedId`; sdílí ho review modal a sloupec náhledu širokého detailu (#202 D164) |

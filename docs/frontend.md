@@ -140,6 +140,8 @@ frontend/
 │   │   ├── attachmentTypes.js          # opensInTab() — co se smí otevřít v nové záložce z blob: adresy
 │   │   ├── markdown/                   # Jádro editoru Markdownu (#192) — schema.js, convert.js (Markdown ↔ dokument), commands.js, plugins.js, spanGrid.js, editor.js, render.js, entitiesShim.js
 │   │   ├── layerStack.js               # Zásobník vrstev — openLayer(), jediný posluchač Esc (#160 D121), dočasnost vrstvy a příznak data-transient-layer (D124)
+│   │   ├── panelWidth.js               # Čisté funkce nastavitelného panelu — panelLayout() (šířka, úzký kontejner, strop), krok klávesnice, tažení (#212)
+│   │   ├── storedPanelWidth.js         # Uložená šířka panelu v localStorage — klíč s příponou zdroje dat, validace (#212 U3)
 │   │   ├── navTree.js                  # Čisté helpery nad navigačním stromem (flattenLeaves, findLeafById, findRootSectionId)
 │   │   └── shell.js                    # resolveShell + normalizace hodnot shellu (KNOWN_SHELLS)
 │   └── styles/
@@ -602,17 +604,34 @@ rozhodnutí v #133. Obsah (formuláře, nastavení, dialogy) se neřídí oknem,
 ale šířkou svého kontejneru (`@container`, práh `30rem`) —
 [`design-system.md`](design-system.md) §8 *Responzivita*.
 
-**Úzký viewer se seznamem** (#133 D58): vedle `MOBILE_BREAKPOINT` nese
-`layout.svelte.js` konstantu `VIEWER_SPLIT_MIN = '55rem'` — nejmenší šířku
-vieweru, při které je detail ještě vedle seznamu. `Viewer.svelte` měří
-šířku `.shpd-viewer__body` (`ResizeObserver`, jen na desktopu; první
-měření synchronně v efektu, aby se detail panel nemihl) a čistá funkce
-`isNarrowViewer()` z `utils/viewerSplit.js` ji porovná s prahem
-přepočteným z rem podle aktuálního písma kořene. Užší viewer = derived
-`detailInDrawer`: seznam přes celou šířku, detail ve `ViewerDetailDrawer`,
-akce detailu v hlavičce draweru. `effectiveLayout` se nemění (žádný
-refetch) a mobilní přepínání seznam / detail zůstává. Hodnotu konstanty
-hlídá tentýž skript.
+**Úzký viewer se seznamem a šířka seznamu** (#133 D58, #212): vedle
+`MOBILE_BREAKPOINT` nese `layout.svelte.js` tři meze seznamu —
+`VIEWER_LIST_WIDTH = '25rem'` (výchozí šířka), `VIEWER_LIST_MIN_WIDTH =
+'20rem'` a `VIEWER_DETAIL_MIN_WIDTH = '30rem'` (nejužší detail vedle
+seznamu). Samostatná konstanta prahu není: `Viewer.svelte` měří šířku
+`.shpd-viewer__body` (`ResizeObserver`, jen na desktopu; první měření
+synchronně v efektu, aby se detail panel nemihl), převede ji na rem podle
+aktuálního písma kořene a čistá funkce `panelLayout(uložená, tělo, meze)`
+z `utils/panelWidth.js` vrátí kreslenou šířku seznamu, úzký viewer
+a strop šířky. Viewer užší než `min(seznam, 25rem) + 30rem` (bez
+nastavené šířky `55rem`) = derived `detailInDrawer`: seznam přes celou
+šířku, detail ve `ViewerDetailDrawer`, akce detailu v hlavičce draweru.
+`effectiveLayout` se nemění (žádný refetch) a mobilní přepínání seznam /
+detail zůstává. Hodnoty konstant hlídá tentýž skript.
+
+Šířku seznamu nastavuje uživatel táhlem `ui/PanelResizer.svelte` mezi
+seznamem a detailem (tažení, dvojklik = výchozí, klávesnice). Uloženou
+šířku drží `stores/viewerListWidth.svelte.js` (`$state`, jedna pro
+všechny viewery; `localStorage` přes `utils/storedPanelWidth.js`, klíč
+`shpd_viewer_list_width` s příponou zdroje dat, hodnota v rem, výchozí
+šířka = žádný klíč). `Viewer.svelte` kreslí šířku inline stylem **jen se
+seznamem a detailem vedle sebe** (`listBesideDetail` — na telefonu
+a s detailem v draweru šířku řídí CSS a inline hodnota by ho přebila);
+při tažení kreslí živou šířku z `onInput` a do storu zapíše až
+`onCommit`. Ořez podle šířky okna se nikdy neukládá. Práh i strop se
+počítají ze šířky **těla** vieweru — seznam ani detail se neměří.
+Pravidla v [`design-system.md`](design-system.md) §8 *Nastavitelné
+panely*.
 
 **Široký detail s náhledem přílohy** (#202 D162): třetí konstanta
 `DETAIL_SPLIT_MIN = '70rem'` — nejmenší šířka detailu záznamu, při které
@@ -675,7 +694,8 @@ přílohy*.
 `SUBTABLE_STACK_BELOW = '64rem'` — šířka sub-tabulky formuláře, pod kterou
 se řádek s názvem (`title_column` z odpovědi sub-tabulky) kreslí na dvou
 linkách. `FormSubTable.svelte` měří svůj kořen stejným vzorem
-(`isNarrowViewer()`), rozdělení sloupců dávají čisté funkce
+(`isNarrowViewer()` z `utils/viewerSplit.js` — obecné porovnání šířky
+s prahem), rozdělení sloupců dávají čisté funkce
 `components/form/subtableStack.js`. Kontrakt v
 [`edit-forms.md`](edit-forms.md) kap. 15, vzhled v
 [`design-system.md`](design-system.md) §12 *Řádky dokladu ve formuláři*;
@@ -1148,8 +1168,9 @@ viewer navíc implementuje `getGridColumns()` + `renderGridRow()` (volitelně
 `getDefaultLayout()`, `renderGridFooter()`, `getGridOptions()`). Meta pak vrací
 `layouts`/`defaultLayout`/`grid`, endpoint `rows` přijímá `layout=grid`.
 Na mobilu (≤ 48rem) grid degraduje na list — `renderRow()` zůstává povinný.
-Stejný drawer používá i list layout, když je viewer užší než `55rem`
-(#133 D58, výše *Úzký viewer se seznamem*).
+Stejný drawer používá i list layout, když je viewer užší než seznam
++ nejužší detail — bez nastavené šířky seznamu `55rem` (#133 D58, #212,
+výše *Úzký viewer se seznamem a šířka seznamu*).
 Buňky používají stejný span formát jako list vč. badge varianty
 (`{text, badge: style}` → pilulka, sdílená `SpanBadge.svelte` +
 `viewerSpans.js`; `badge: success` = tečka + text, #153 D99).
@@ -1976,7 +1997,12 @@ Pravidla object URL drží `utils/attachmentObjects.js`:
   zahodí při odhlášení (`authStore.clearAuth()`) — další přihlášený ve
   stejné záložce nesmí dostat cizí náhled podle čísla přílohy.
 - **Plný soubor** drží URL jen po dobu zobrazení; uvolňuje ho ten, kdo si ho
-  vyžádal (`AttachmentFile`).
+  vyžádal (`AttachmentFile`). Naposledy stažený soubor (jeden blob podle
+  id) zůstává v paměti a `loadAttachmentUrl()` nad ním vydá nové URL bez
+  stahování (#212): náhled přílohy v detailu se připojuje a odpojuje
+  podle šířky detailu — při tažení hrany seznamu, kroku klávesnicí
+  i změně okna — a každé připojení by soubor stáhlo znovu. Jiná příloha
+  ho nahradí, odhlášení zahodí.
 - **Nová záložka**: okno se otevírá synchronně v kliknutí (po `await` by ho
   prohlížeč zablokoval jako vyskakovací), adresa se nastaví po načtení
   blobu a URL se uvolní se zpožděním. Kde okno otevřít nejde (aplikace na

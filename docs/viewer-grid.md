@@ -300,7 +300,8 @@ zprava** (~560 px):
   Drawer je fixní u pravého okraje okna stejně jako viewer, takže širší
   drawer by překryl navigaci vlevo (sidebar shell, okno 800 px).
 - **Drawer slouží i list layoutu v úzkém vieweru** (#133 D58): viewer se
-  seznamem užší než `55rem` (seznam + nejužší rozumný detail) roztáhne
+  seznamem užší než seznam + nejužší rozumný detail (bez nastavené šířky
+  seznamu `55rem`, #212) roztáhne
   seznam karet přes celou šířku a detail otevře v tomtéž draweru — stejné
   chování (non-modální, klik na jiný záznam přepíná detail, ✕ / Esc ruší
   výběr, akce detailu v hlavičce). Layout zůstává `list`: tvar řádků
