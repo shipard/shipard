@@ -397,8 +397,9 @@ sudo shpd-server upgrade --full          # vynutí composer + frontend build
 sudo shpd-server upgrade --skip-ds-upgrade
 ```
 
-Orchestruje nasazení nové verze: `git pull --ff-only` → `composer install
---no-dev --optimize-autoloader` (jen při změně `composer.json`/`composer.lock`)
+Orchestruje nasazení nové verze: `git pull --ff-only` hlavního repozitáře
+a pak repozitářů dalších kořenů modulů (`extraModulesPath`, #201 D7)
+→ `composer install --no-dev --optimize-autoloader` (jen při změně `composer.json`/`composer.lock`)
 → frontend build (jen při změně pod `frontend/`) → `ds-upgrade-all` →
 `cron-install` (vždy, jen pod rootem — idempotentní regenerace
 `/etc/cron.d/shipard`; na stroji mimo produkci, kde cron soubor ještě
@@ -414,16 +415,30 @@ Každý krok běží jako subproces — příkaz aktualizuje kód, ze kterého s
 takže orchestrátor od pullu dál nenačítá žádné nové třídy; `ds-upgrade-all`
 i `doctor` už běží z nové verze.
 
-Pre-flight: vyžaduje čistý worktree a branch (ne detached HEAD); po fetchi
-vypíše příchozí commity. Bez příchozích commitů (a bez `--full`) skončí
-`Already up to date.` Selhání kroku běh zastaví (žádný automatický rollback);
+**Další kořeny modulů:** repozitář kořene je `git rev-parse --show-toplevel`,
+kořeny ve stejném repozitáři = jeden pull, kořen uvnitř hlavního checkoutu
+vlastní pull nemá. Kořen, který není git checkout, se jen vypíše (`[skip]`).
+Checkout, který git odmítne („dubious ownership“), neexistující kořen
+a neplatný `server.json` upgrade zastaví. Kroky composer, frontend a reload
+se počítají jen ze změn hlavního repozitáře, `ds-upgrade-all` běží při změně
+v kterémkoli.
+
+Pre-flight běží nad **všemi** repozitáři dřív než první pull: vyžaduje čistý
+worktree, branch (ne detached HEAD) s protějškem na `origin` a žádné rozešlé
+lokální commity; po fetchi vypíše příchozí commity po repozitářích. Pullne
+se jen repozitář, do kterého něco přichází. Bez příchozích commitů ve všech
+repozitářích (a bez `--full`) skončí `Already up to date.` Selhání pullu
+vypíše, který repozitář je nasazený a který ne, a poradí další příkaz — po
+částečném nasazení `upgrade --full`, jinak by další běh přeskočil composer
+a frontend. Selhání kroku běh zastaví (žádný automatický rollback);
 selhání doctoru vrátí FAILURE, ale kód zůstává nasazený. Selhání reload
 kroku (typicky `nginx -t` nad rozbitým site configem) taky — kód je
 nasazený, rozbitý je jen config služby; příkaz vypíše ruční reload příkazy.
 Selhání kroku `dev-https` běh **nepřeruší** (typicky jen chybí certifikát
 pro jméno): `doctor` proběhne, souhrn se vypíše a upgrade skončí FAILURE
 s radou `sudo shpd-server dev-https` (#183 U22).
-Summary: `Upgraded <old> → <new> (<N> commits)`.
+Summary: `Upgraded <old> → <new> (<N> commits)`, pro každý další repozitář
+řádek `Upgraded <cesta>: <old> → <new> (<N> commits)`.
 
 Uživatelé: pod rootem běží kroky přes `sudo -u shipard -H`, doctor přímo.
 Přímo pod shipard userem běží kroky bez sudo a doctor se přeskočí

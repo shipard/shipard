@@ -2391,7 +2391,9 @@ Praktický důsledek: externí modul může definovat tabulky, viewer pro CRUD, 
 4. Povolit modul zdroji dat: `sudo shpd-server module-policy allow <id> <ds>` (10.10) — bez povolení modul zdroj dat nevidí a zapnutí skončí kódem `notAllowed`
 5. Aktivovat modul v konkrétním DS: `shpd-ds ds-module enable <id>` v adresáři DS — zapíše ID do `modules` v `config/main.json` a spustí `ds-upgrade` (kapitola 9 → Doplňky)
 
-Update modulu = `git pull` (nebo nahrání nové verze) v externím adresáři + `ds-upgrade` na všech DS, kde je modul aktivní.
+Přístup k privátnímu repozitáři (deploy klíč, alias v `~/.ssh/config`, vlastník checkoutu) popisuje [operations/production.md](operations/production.md) kapitola 8 → Privátní moduly a omezené doplňky.
+
+**Aktualizace modulu** = běžný `sudo shpd-server upgrade` (#201 D7, [cli.md](cli.md) → `upgrade`): stáhne hlavní repozitář i repozitáře všech dalších kořenů a teprve potom pustí `ds-upgrade-all`. Kořen, který není git checkout, `upgrade` jen vypíše — novou verzi do něj nahraj ručně **před** spuštěním `upgrade`; když v žádném repozitáři nic nepřichází, pusť po nahrání `sudo shpd-server ds-upgrade-all`.
 
 ### 10.8 Detekce kolizí a chybové stavy
 

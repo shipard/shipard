@@ -1,6 +1,6 @@
 # `shpd-server upgrade` aktualizuje i další kořeny modulů (#201 D7–D8)
 
-**Stav:** naplánováno — rozhodnutí #201 D7–D8 potvrzená 2026-12-17
+**Stav:** hotovo — 2026-12-17 (#201 D7–D8); na serveru s privátním kořenem zbývá ověřit `upgrade --dry-run`
 
 > Task pro Claude Code (2 commity). Design: issue #201. Druhá polovina
 > #201; první je `tasks/module-policy.md` (politika serveru). Tasky na sobě
@@ -61,6 +61,19 @@ provede ve špatném pořadí.
   v `docs/operations/production.md`; konkrétní repozitáře a klíče patří
   do privátního provozního repozitáře, ne sem.
 
+### Zpřesnění při implementaci (2026-12-17)
+
+- **U1** — `[skip]` jen pro kořen bez `.git` v žádném nadřazeném adresáři;
+  selhání `rev-parse` v checkoutu („dubious ownership“) a neexistující kořen
+  = konec beze změny (git obojí hlásí stejným exit code 128).
+- **U2** — preflight navíc, i u hlavního repozitáře: větev bez protějšku na
+  `origin` (dřív tiše „Already up to date“) a rozešlé lokální commity.
+- **U3** — po selhání pullu za už nasazeným repozitářem příkaz radí
+  `upgrade --full`; bez něj by další běh přeskočil composer a frontend.
+- **U4** — nečitelný nebo neplatný `server.json` upgrade zastaví, chybějící
+  soubor = žádné další kořeny.
+- Pullne se jen repozitář, do kterého něco přichází (i s `--full`).
+
 ## Co je potřeba udělat
 
 ### Commit 1 — další kořeny v `upgrade`
@@ -103,9 +116,9 @@ provede ve špatném pořadí.
 
 - [ ] `upgrade --dry-run` na serveru s privátním kořenem vypíše příchozí
       commity obou repozitářů a plán.
-- [ ] `upgrade` se změnou jen v privátním repozitáři ho pullne a pustí
+- [x] `upgrade` se změnou jen v privátním repozitáři ho pullne a pustí
       `ds-upgrade-all`.
-- [ ] Nečistý nebo nedostupný privátní checkout zastaví upgrade dřív, než
+- [x] Nečistý nebo nedostupný privátní checkout zastaví upgrade dřív, než
       se cokoli změní.
-- [ ] `vendor/bin/phpunit --filter 'UpgradeCommand|HelpDrift'`, pak celá
+- [x] `vendor/bin/phpunit --filter 'UpgradeCommand|HelpDrift'`, pak celá
       sada.
