@@ -20,7 +20,7 @@ class ServerConfig
     public const array CORE_KEYS = [
         'host', 'port', 'admin_user', 'admin_password', 'mode',
         'domainsFile', 'dataSources', 'logFile', 'logLevel', 'extraModulesPath',
-        'mail', 'render', 'devAi', 'hosting', 'devAccess',
+        'mail', 'render', 'devAi', 'hosting', 'devAccess', 'modulePolicy',
     ];
 
     private array $data = [];
@@ -217,6 +217,17 @@ class ServerConfig
     public function getDevAccess(): mixed
     {
         return $this->data['devAccess'] ?? null;
+    }
+
+    /**
+     * Politika modulů serveru (#201 D2) — surová volitelná sekce
+     * `modulePolicy`; null = sekce chybí. Vykládá ji jen
+     * {@see \Shipard\Core\Module\ModulePolicy}: neplatná sekce znamená
+     * „nic povoleno“ a nález v `doctor`, ne výjimku při načtení.
+     */
+    public function getModulePolicy(): mixed
+    {
+        return $this->data['modulePolicy'] ?? null;
     }
 
     /**

@@ -17,10 +17,12 @@ use Shipard\Core\Module\ModulePathResolver;
 class ModuleKindRulesTest extends TestCase
 {
     /** @param list<string> $dependencies */
-    private function module(string $id, array $dependencies = [], bool $addon = false): ModuleDefinition
+    private function module(string $id, array $dependencies = [], bool $addon = false, bool $restricted = false): ModuleDefinition
     {
         return ModuleDefinition::fromArray(
-            ['id' => $id, 'name' => $id, 'dependencies' => $dependencies] + ($addon ? ['kind' => 'addon'] : []),
+            ['id' => $id, 'name' => $id, 'dependencies' => $dependencies]
+            + ($addon ? ['kind' => 'addon'] : [])
+            + ($restricted ? ['restricted' => true] : []),
         );
     }
 
@@ -137,6 +139,44 @@ class ModuleKindRulesTest extends TestCase
             $this->module('install.base', ['core.a', 'core.missing']),
             $this->module('core.a', ['core.b']),
             $this->module('core.b', ['core.a']),
+        ]));
+    }
+
+    // ── restricted (#201 D1, D5) ────────────────────────────────────────────
+
+    public function testOnlyAnAddonMayBeRestricted(): void
+    {
+        $violations = ModuleKindRules::violations([
+            $this->module('install.base', ['core.system']),
+            $this->module('core.system', [], restricted: true),
+            $this->module('install.other', [], restricted: true),
+            $this->module('facility.core', [], addon: true, restricted: true),
+        ]);
+
+        $this->assertCount(2, $violations);
+        $this->assertStringContainsString("Module 'core.system' is restricted but is not an add-on", $violations[0]);
+        $this->assertStringContainsString("Module 'install.other' is restricted but is not an add-on", $violations[1]);
+    }
+
+    public function testUnrestrictedAddonMustNotBringARestrictedOne(): void
+    {
+        $violations = ModuleKindRules::violations([
+            $this->module('facility.suite', ['facility.rooms'], addon: true),
+            $this->module('facility.rooms', ['facility.core'], addon: true),
+            $this->module('facility.core', [], addon: true, restricted: true),
+        ]);
+
+        $this->assertCount(2, $violations);
+        $this->assertStringContainsString("Add-on 'facility.rooms' depends on restricted add-on 'facility.core'", $violations[0]);
+        $this->assertStringContainsString("Add-on 'facility.suite' depends on restricted add-on 'facility.core'", $violations[1]);
+    }
+
+    public function testRestrictedAddonAndInstallModuleMayBringARestrictedOne(): void
+    {
+        $this->assertSame([], ModuleKindRules::violations([
+            $this->module('install.facility', ['facility.core']),
+            $this->module('facility.rooms', ['facility.core'], addon: true, restricted: true),
+            $this->module('facility.core', [], addon: true, restricted: true),
         ]));
     }
 

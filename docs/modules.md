@@ -2226,7 +2226,10 @@ Při odebrání modulu z `modules`:
 
 - modul jádra nezávisí, ani tranzitivně, na doplňku;
 - `install.base` nezávisí, ani tranzitivně, na doplňku — jiný instalační modul smí (dedikovaný zdroj dat doplněk přinese rovnou);
-- každý modul je dosažitelný z některého instalačního modulu, nebo je doplněk, nebo závislost doplňku.
+- každý modul je dosažitelný z některého instalačního modulu, nebo je doplněk, nebo závislost doplňku;
+- příznak `restricted` má jen doplněk a doplněk bez něj nezávisí, ani tranzitivně, na doplňku s ním.
+
+**Doplněk s omezením** (`"restricted": true`, #201 D1). Doplněk, který nemá mít na serveru k dispozici každý zdroj dat, dostane v `module.jsonc` vedle `"kind": "addon"` příznak `restricted` (boolean, výchozí `false`). Podléhá pak politice modulů serveru stejně jako modul z dalšího kořene: bez povolení správce serveru ho zdroj dat nevidí ani nezapne (kapitola 10.10). Dnes ho má `hosting.legacy` — jeho zapnutí přináší `hosting.core` s tabulkami a endpointy portálu hostingu.
 
 **Zapnutí a vypnutí** — `shpd-ds ds-module` v adresáři zdroje dat ([cli.md](cli.md)):
 
@@ -2385,7 +2388,8 @@ Praktický důsledek: externí modul může definovat tabulky, viewer pro CRUD, 
 1. Naklonovat / zkopírovat externí modul na server, např. do `/opt/shipard/extra/acme-customer/modules/`
 2. Přidat cestu do `server.json` pole `extraModulesPath`
 3. Restartovat aplikaci (nebo počkat na další request — PHP nemá perzistentní stav)
-4. Aktivovat modul v konkrétním DS: `shpd-ds ds-module enable <id>` v adresáři DS — zapíše ID do `modules` v `config/main.json` a spustí `ds-upgrade` (kapitola 9 → Doplňky)
+4. Povolit modul zdroji dat: `sudo shpd-server module-policy allow <id> <ds>` (10.10) — bez povolení modul zdroj dat nevidí a zapnutí skončí kódem `notAllowed`
+5. Aktivovat modul v konkrétním DS: `shpd-ds ds-module enable <id>` v adresáři DS — zapíše ID do `modules` v `config/main.json` a spustí `ds-upgrade` (kapitola 9 → Doplňky)
 
 Update modulu = `git pull` (nebo nahrání nové verze) v externím adresáři + `ds-upgrade` na všech DS, kde je modul aktivní.
 
@@ -2409,6 +2413,40 @@ Pro úplnost — tyto věci jsou mimo scope aktuální implementace a budou ře�
 - **Sandbox / izolace PHP kódu** — PHP třídy z externích modulů běží ve stejném procesu se stejnými oprávněními
 - **Frontend komponenty** — viz 10.6
 - **Per-modul oprávnění** — kdo smí co v jakém modulu se zatím neřeší
+
+### 10.10 Politika modulů serveru
+
+Na serveru s cizími zdroji dat nesmí privátní modul zapnout kdokoli. Které moduly smí který zdroj dat zapnout, říká **politika serveru** (#201 D1–D6) — sekce `modulePolicy` v `server.json`:
+
+```json
+{
+    "modulePolicy": {
+        "allow": {
+            "custacme.reporting": ["a3f2-b8c1-d4e7-f9a0"],
+            "extbillingpro.invoices": ["*"]
+        }
+    }
+}
+```
+
+**Co politice podléhá** (D1): modul z dalšího kořene a doplněk hlavního repozitáře s příznakem `restricted` (kapitola 9). Takový modul je ve výchozím stavu **nedostupný**. Ostatní moduly hlavního repozitáře se politikou neřídí. Rozhoduje o tom jen `ModulePolicy::governs()`; instalační modul nepodléhá nikdy.
+
+**Tvar sekce** (D2): klíč je ID modulu, hodnota seznam celých ID zdrojů dat, nebo `["*"]` = všechny zdroje dat serveru. `*` se s ID nekombinuje. Chybějící sekce = nic povoleno. **Neplatná sekce** (jiný tvar, neznámý klíč, neplatné ID) = také nic povoleno, ani její platná část — a chyba v `doctor`. Start aplikace ani `ds-upgrade` kvůli ní neselžou: `ServerConfig::getModulePolicy()` vrací surovou hodnotu a vykládá ji až `ModulePolicy`.
+
+**Správa** (D3) jen příkazem, ne ruční úpravou ([cli.md](cli.md) → `module-policy`):
+
+```bash
+shpd-server module-policy list [--json]
+sudo shpd-server module-policy allow custacme.reporting a3f2-b8c1-d4e7-f9a0
+sudo shpd-server module-policy allow extbillingpro.invoices '*'
+sudo shpd-server module-policy revoke custacme.reporting a3f2-b8c1-d4e7-f9a0
+```
+
+**Uplatnění** (D4): jen `DataSourceAddons`. Nepovolený modul `ds-module list` ani stránka Doplňky nenabízí a zapnutí odmítne kódem `notAllowed`; konzole má stejné pravidlo jako aplikace a `--force` pro ně není. Vypnutí politika neomezuje.
+
+**Jen přímé moduly** (D5): posuzuje se modul uvedený v `modules` v `main.json`. Povolení modulu kryje i moduly, které přinese jako závislosti — privátní konektor tak nepotřebuje povolení zvlášť pro modul, na kterém stojí. Instalační modul volí správce serveru v `ds-create`, proto se nekontroluje.
+
+**Odebrání povolení modul nevypne** (D6): zdroj dat ho dál používá a vidí ho, aby ho šel vypnout (`ds-module disable`). Nesoulad hlásí `doctor` i `module-policy list`: varování za modul zapnutý bez povolení a za povolení modulu, který v žádném kořeni není; chyba za neplatnou sekci.
 
 ---
 

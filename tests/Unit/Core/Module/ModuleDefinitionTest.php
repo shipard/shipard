@@ -1782,6 +1782,24 @@ class ModuleDefinitionTest extends TestCase
         ModuleDefinition::fromArray(['id' => 'install.facility', 'name' => 'Facility', 'kind' => 'addon']);
     }
 
+    // ── restricted: politika modulů serveru (#201 D1) ───────────────────────
+
+    public function testRestrictedDefaultsToFalse(): void
+    {
+        $base = ['id' => 'facility.core', 'name' => 'Facility', 'kind' => 'addon'];
+
+        $this->assertFalse(ModuleDefinition::fromArray($base)->restricted);
+        $this->assertFalse(ModuleDefinition::fromArray($base + ['restricted' => false])->restricted);
+        $this->assertTrue(ModuleDefinition::fromArray($base + ['restricted' => true])->restricted);
+    }
+
+    public function testRestrictedOfAnotherTypeThrows(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage("Module 'facility.core': restricted must be true or false");
+        ModuleDefinition::fromArray(['id' => 'facility.core', 'name' => 'Facility', 'kind' => 'addon', 'restricted' => 'yes']);
+    }
+
     // ── navSections / settingsSections: vlastní sekce modulu (#170 D13) ─────
 
     public function testSectionsDefaultToEmpty(): void

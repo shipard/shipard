@@ -3,7 +3,8 @@
     // dat, které běží ve starém systému (dnes starý Shipard), aby jejich
     // poštu mohl doručovat mail-router (`target: "legacy"`). Doplněk
     // hostingu: zapíná se jen na hostingovém zdroji dat
-    // (`shpd-ds ds-module enable hosting.legacy`) a po dokončení převodů se
+    // (`shpd-server module-policy allow hosting.legacy <ds>`, pak
+    // `shpd-ds ds-module enable hosting.legacy`) a po dokončení převodů se
     // vypne. Jádro hostingu o něm neví — napojuje se přes registr adresních
     // klíčů (`hostingAddressKeyOwners`) a zdroje záznamů lookupu
     // (`hostingMailLookupSources`).
@@ -16,6 +17,9 @@
     "description:en": "Data sources running in a legacy system (old Shipard): import, mail keys for the mail router, lookup entries with target legacy",
 
     "kind": "addon",
+    // Podléhá politice modulů serveru (#201 D1): přináší `hosting.core`, takže
+    // ho smí zapnout jen zdroj dat, kterému ho správce serveru povolí.
+    "restricted": true,
 
     "dependencies": ["hosting.core"],
 
