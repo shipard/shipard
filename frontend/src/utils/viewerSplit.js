@@ -1,8 +1,11 @@
-// Úzký viewer se seznamem (#133 D58), široký detail s náhledem přílohy
-// (#202 D162) a velký obsahový modal (#209 D171, D178) — čisté funkce
-// pro měření šířky ve Viewer.svelte, ViewerDetail.svelte, FormDialog.svelte
-// a components/ui/contentModalSize.js.
-// Prahy (`VIEWER_SPLIT_MIN`, `DETAIL_SPLIT_MIN` ve
+// Porovnání změřené šířky s prahem: úzká sub-tabulka formuláře (#209
+// D174), široký detail s náhledem přílohy (#202 D162) a velký obsahový
+// modal (#209 D171, D178) — čisté funkce pro měření šířky ve
+// FormSubTable.svelte, ViewerDetail.svelte, FormDialog.svelte
+// a components/ui/contentModalSize.js. Práh úzkého vieweru se seznamem
+// (#133 D58) tu není — závisí na nastavené šířce seznamu a počítá ho
+// `panelLayout()` v utils/panelWidth.js (#212).
+// Prahy (`DETAIL_SPLIT_MIN`, `SUBTABLE_STACK_BELOW` ve
 // stores/layout.svelte.js) jsou v rem kvůli většímu písmu prohlížeče; na px
 // se přepočítávají vždy z aktuální velikosti písma kořene, nikdy
 // z konstanty 16.
@@ -26,12 +29,13 @@ export function remToPx(value, rootFontSizePx) {
 }
 
 /**
- * Je viewer užší než seznam + nejužší rozumný detail? Šířka rovná prahu
- * úzká není. Nespočitatelný práh nebo šířka → false (seznam a detail vedle
- * sebe jako před D58).
+ * Je prvek užší než práh? Šířka rovná prahu úzká není. Nespočitatelný práh
+ * nebo šířka → false (rozvržení jako bez prahu). Dnes sub-tabulka formuláře
+ * (`SUBTABLE_STACK_BELOW`); jméno nese původ — úzký viewer (#133 D58),
+ * jehož práh od #212 počítá `panelLayout()`.
  *
- * @param {number} widthPx          šířka těla vieweru v px
- * @param {string} minWidth         práh v rem (VIEWER_SPLIT_MIN)
+ * @param {number} widthPx          změřená šířka prvku v px
+ * @param {string} minWidth         práh v rem
  * @param {number} rootFontSizePx   computed font-size kořene v px
  * @returns {boolean}
  */

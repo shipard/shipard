@@ -18,21 +18,22 @@ test('remToPx: jiná jednotka, nečíslo a neplatné písmo → NaN', () => {
   assert.ok(Number.isNaN(remToPx('55rem', NaN)));
 });
 
+// Obecné porovnání šířky s prahem (sub-tabulka formuláře). Práh úzkého
+// vieweru počítá panelLayout() — panelWidth.test.mjs (#212).
 test('isNarrowViewer: hrana prahu — rovná se prahu není úzký', () => {
   assert.equal(isNarrowViewer(879.5, '55rem', 16), true);
   assert.equal(isNarrowViewer(880, '55rem', 16), false);
   assert.equal(isNarrowViewer(880.5, '55rem', 16), false);
 });
 
-test('isNarrowViewer: sidebar shell při písmu 16 px', () => {
-  // okno − sidebar 260 px
+test('isNarrowViewer: šířky pod a nad prahem při písmu 16 px', () => {
   assert.equal(isNarrowViewer(1280 - 260, '55rem', 16), false);
   assert.equal(isNarrowViewer(1024 - 260, '55rem', 16), true);
   assert.equal(isNarrowViewer(800 - 260, '55rem', 16), true);
 });
 
 test('isNarrowViewer: větší písmo posouvá práh', () => {
-  // okno 1280, písmo 20 px: sidebar 325 px, práh 1100 px
+  // písmo 20 px: práh 55rem je 1100 px
   assert.equal(isNarrowViewer(1280 - 325, '55rem', 20), true);
   assert.equal(isNarrowViewer(1280 - 325, '55rem', 16), false);
 });

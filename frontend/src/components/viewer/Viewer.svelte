@@ -38,7 +38,12 @@
   import { t } from '../../i18n/index.js';
   import { translateError } from '../../i18n/errors.js';
   import { navigationStore } from '../../stores/navigation.svelte.js';
-  import { layoutStore, VIEWER_SPLIT_MIN } from '../../stores/layout.svelte.js';
+  import {
+    layoutStore,
+    VIEWER_LIST_WIDTH,
+    VIEWER_LIST_MIN_WIDTH,
+    VIEWER_DETAIL_MIN_WIDTH,
+  } from '../../stores/layout.svelte.js';
   import { getViewerLayout, setViewerLayout } from '../../utils/viewerLayout.js';
   import { availableLayouts, effectiveLayoutOf, nextLayout } from '../../utils/viewerLayoutPick.js';
   import { getExpanded, setExpanded } from '../../utils/viewerTreeState.js';
@@ -51,7 +56,7 @@
     toggleExpanded,
     withExpanded,
   } from '../../utils/viewerTree.js';
-  import { isNarrowViewer } from '../../utils/viewerSplit.js';
+  import { panelLayout, panelLimits, pxToRem } from '../../utils/panelWidth.js';
   import { supportedFilters, initialFilterValues } from '../../utils/viewerFilters.js';
   import { iconTable, iconList, iconTree, iconExpandAll, iconCollapseAll } from '../../icons.js';
   import { formatAmount } from '../../utils/formatNumber.js';
@@ -129,11 +134,17 @@
   let isTree = $derived(effectiveLayout === 'tree');
 
   // --- Úzký viewer (#133 D58) ---
-  // Viewer se seznamem měří SVOU šířku (ne okno): pod VIEWER_SPLIT_MIN
-  // (seznam + nejužší rozumný detail) se seznam roztáhne přes celou šířku
-  // a detail se otevře v draweru jako u gridu. Mění se jen umístění
-  // detailu — effectiveLayout (tvar řádků, dotaz) zůstává, žádný refetch.
-  // Měří ResizeObserver $effect níže; na mobilu se neměří.
+  // Viewer se seznamem měří SVOU šířku (ne okno): užší než seznam
+  // + nejužší rozumný detail roztáhne seznam přes celou šířku a detail
+  // otevře v draweru jako u gridu. Mění se jen umístění detailu —
+  // effectiveLayout (tvar řádků, dotaz) zůstává, žádný refetch.
+  // Měří ResizeObserver $effect níže; na mobilu se neměří. Práh počítá
+  // panelLayout() z mezí seznamu (#212 U1, U2).
+  const LIST_LIMITS = panelLimits({
+    defaultWidth: VIEWER_LIST_WIDTH,
+    min: VIEWER_LIST_MIN_WIDTH,
+    restMin: VIEWER_DETAIL_MIN_WIDTH,
+  });
   let bodyEl = $state(null);
   let isNarrow = $state(false);
   // Změřená šířka těla vieweru v px (0 = neměřeno / mobil). Horní mez
@@ -1356,7 +1367,7 @@
       if (width <= 0) return;
       bodyWidth = width;
       const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
-      isNarrow = isNarrowViewer(width, VIEWER_SPLIT_MIN, rootFontSize);
+      isNarrow = panelLayout(null, pxToRem(width, rootFontSize), LIST_LIMITS).narrow;
     };
     measure();
     const observer = new ResizeObserver(measure);

@@ -14,13 +14,18 @@
 
 const MOBILE_BREAKPOINT = '48rem'; // breakpoint shellu (#133 D42), hlídá check-css-units.py
 
-// Nejmenší šířka vieweru se seznamem, při které je detail ještě vedle
-// seznamu (#133 D58): `25rem` seznam + `30rem` nejužší rozumný detail
-// (práh úzkého obsahu D43). Užší viewer roztáhne seznam přes celou šířku
-// a detail otevře v draweru. Řídí se šířkou vieweru, ne okna — měří ji
-// Viewer.svelte (utils/viewerSplit.js), není to media query. Hodnotu hlídá
-// check-css-units.py.
-export const VIEWER_SPLIT_MIN = '55rem';
+// Šířka seznamu vieweru (#212). Seznam má výchozí šířku `25rem` (D182)
+// a každý si ji mění tažením hrany mezi seznamem a detailem — nejméně na
+// `20rem` (D183), nejvýš tak, aby detailu zůstalo `30rem` (nejužší rozumný
+// detail, práh úzkého obsahu D43; #133 D58), a nejvýš na polovinu vieweru.
+// Viewer užší než seznam + nejužší detail roztáhne seznam přes celou šířku
+// a detail otevře v draweru: bez uložené šířky je ten práh `55rem` jako
+// před #212, samostatná konstanta pro něj není — počítá ho `panelLayout()`
+// (utils/panelWidth.js) ze šířky těla vieweru, kterou měří Viewer.svelte,
+// není to media query. Hodnoty hlídá check-css-units.py.
+export const VIEWER_LIST_WIDTH = '25rem';
+export const VIEWER_LIST_MIN_WIDTH = '20rem';
+export const VIEWER_DETAIL_MIN_WIDTH = '30rem';
 
 // Nejmenší šířka detailu záznamu, při které se vedle údajů vejde náhled
 // přílohy (#202 D162): údaje aspoň `36rem` (řádky dokladu zůstávají

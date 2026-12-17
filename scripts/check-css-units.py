@@ -47,11 +47,13 @@ shellu — `48rem` v aplikaci, `68.75rem` ve vývojářském dashboardu
 `print`) projdou. `@container` smí mít jen prahy `30rem` a `36rem`
 (pojmenovaný kontejner před závorkou je v pořádku). JS konstanta
 `MOBILE_BREAKPOINT` v `stores/layout.svelte.js` musí být řetězec rovný
-hodnotě shellu, bez další jednotky za dosazením. Tamtéž `VIEWER_SPLIT_MIN`
-(#133 D58) — nejmenší šířka vieweru se seznamem, při které je detail ještě
-vedle seznamu; měří ji JavaScript nad šířkou vieweru, není to media query,
-ale hodnota je stejně rozhodnutí: musí být řetězec `55rem`. Stejně
-`DETAIL_SPLIT_MIN` (#202 D162) — nejmenší šířka detailu záznamu, při které
+hodnotě shellu, bez další jednotky za dosazením. Tamtéž tři meze seznamu
+vieweru (#212 U2): `VIEWER_LIST_WIDTH` `25rem` (výchozí šířka seznamu,
+D182), `VIEWER_LIST_MIN_WIDTH` `20rem` (nejmenší šířka, D183)
+a `VIEWER_DETAIL_MIN_WIDTH` `30rem` (nejužší detail vedle seznamu, #133
+D58). Práh úzkého vieweru z nich počítá JavaScript nad šířkou vieweru
+(`panelLayout()`), není to media query ani samostatná konstanta, ale
+hodnoty jsou stejně rozhodnutí. Stejně `DETAIL_SPLIT_MIN` (#202 D162) — nejmenší šířka detailu záznamu, při které
 se vedle údajů kreslí náhled přílohy; měří ji JavaScript nad šířkou detailu
 a musí být řetězec `70rem`. Tamtéž tři hodnoty formuláře s náhledem přílohy
 (#209): `SUBTABLE_STACK_BELOW` (D174) — šířka sub-tabulky, pod kterou má
@@ -90,9 +92,15 @@ SKIP_DIRS = {"node_modules"}
 SHELL_BREAKPOINT = "48rem"  # D42: shell aplikace, totéž MOBILE_BREAKPOINT v JS
 DEV_SHELL_BREAKPOINT = "68.75rem"  # D42: vývojářský dashboard (frontend/src/dev/)
 CONTAINER_THRESHOLDS = ("30rem", "36rem")  # D43: úzký obsah, složené řádky dokladu
-# D58: úzký viewer se seznamem — pod touto šířkou vieweru (25rem seznam +
-# 30rem nejužší detail) jde detail do draweru; totéž VIEWER_SPLIT_MIN v JS.
-VIEWER_SPLIT_MIN = "55rem"
+# #212 U2: meze seznamu vieweru — výchozí šířka (D182), nejmenší šířka
+# (D183) a nejužší detail vedle seznamu (#133 D58). Viewer užší než seznam
+# + nejužší detail má detail v draweru; práh z nich počítá panelLayout()
+# v utils/panelWidth.js (bez nastavené šířky 55rem), samostatná konstanta
+# pro něj není. Totéž VIEWER_LIST_WIDTH / VIEWER_LIST_MIN_WIDTH /
+# VIEWER_DETAIL_MIN_WIDTH v JS.
+VIEWER_LIST_WIDTH = "25rem"
+VIEWER_LIST_MIN_WIDTH = "20rem"
+VIEWER_DETAIL_MIN_WIDTH = "30rem"
 # #202 D162: široký detail s náhledem přílohy — od této šířky detailu (údaje
 # aspoň 36rem, náhled A4 zhruba 30rem) se detail rozdělí; totéž
 # DETAIL_SPLIT_MIN v JS.
@@ -153,7 +161,9 @@ LENGTH_RE = re.compile(
 # čísla issue v #133).
 LAYOUT_STORE_CONSTANTS = (
     ("MOBILE_BREAKPOINT", SHELL_BREAKPOINT, "D42"),
-    ("VIEWER_SPLIT_MIN", VIEWER_SPLIT_MIN, "D58"),
+    ("VIEWER_LIST_WIDTH", VIEWER_LIST_WIDTH, "#212 D182"),
+    ("VIEWER_LIST_MIN_WIDTH", VIEWER_LIST_MIN_WIDTH, "#212 D183"),
+    ("VIEWER_DETAIL_MIN_WIDTH", VIEWER_DETAIL_MIN_WIDTH, "D58"),
     ("DETAIL_SPLIT_MIN", DETAIL_SPLIT_MIN, "#202 D162"),
     ("SUBTABLE_STACK_BELOW", SUBTABLE_STACK_BELOW, "#209 D174"),
     ("FORM_PREVIEW_MAX_WIDTH", FORM_PREVIEW_MAX_WIDTH, "#209 D171"),
@@ -375,8 +385,8 @@ def check_breakpoints(path: Path, text: str) -> list[tuple[int, str]]:
 
 
 def check_layout_store(text: str | None = None) -> list[str]:
-    """Hlášky k JS konstantám layout storu: breakpoint shellu (D42), práh
-    úzkého vieweru (D58), práh širokého detailu (#202 D162), práh řádků
+    """Hlášky k JS konstantám layout storu: breakpoint shellu (D42), meze
+    seznamu vieweru (#212 D182, D183, D58), práh širokého detailu (#202 D162), práh řádků
     na dvou linkách (#209 D174) a stropy velkého obsahového modalu
     (#209 D171, D178) musí být řetězce rovné konstantám nahoře."""
     rel = LAYOUT_STORE.relative_to(REPO_ROOT)
@@ -429,20 +439,24 @@ def main() -> int:
             file=sys.stderr,
         )
     if breakpoint_problems:
-        print("Breakpointy mimo rozhodnutí #133 (D42, D43, D47, D58), #202 (D162) a #209 (D171, D174):\n", file=sys.stderr)
+        print("Breakpointy mimo rozhodnutí #133 (D42, D43, D47, D58), #202 (D162), #209 (D171, D174) a #212 (D182, D183):\n", file=sys.stderr)
         print("\n".join(breakpoint_problems), file=sys.stderr)
         print(
             f"\n@media s rysem šířky jen pro shell: {SHELL_BREAKPOINT} v aplikaci,"
             f" {DEV_SHELL_BREAKPOINT} ve frontend/src/{DEV_DIR}/; @container jen prahy"
             f" {' / '.join(CONTAINER_THRESHOLDS)}; MOBILE_BREAKPOINT v"
             f" {LAYOUT_STORE.relative_to(FRONTEND_SRC)} musí být řetězec '{SHELL_BREAKPOINT}',"
-            f" VIEWER_SPLIT_MIN tamtéž '{VIEWER_SPLIT_MIN}' (práh úzkého vieweru, D58)"
+            f" VIEWER_LIST_WIDTH tamtéž '{VIEWER_LIST_WIDTH}' (výchozí šířka seznamu vieweru,"
+            f" #212 D182), VIEWER_LIST_MIN_WIDTH '{VIEWER_LIST_MIN_WIDTH}' (nejmenší šířka seznamu,"
+            f" #212 D183), VIEWER_DETAIL_MIN_WIDTH '{VIEWER_DETAIL_MIN_WIDTH}' (nejužší detail vedle"
+            " seznamu, D58)"
             f" a DETAIL_SPLIT_MIN '{DETAIL_SPLIT_MIN}' (práh širokého detailu s náhledem"
             f" přílohy, #202 D162), SUBTABLE_STACK_BELOW '{SUBTABLE_STACK_BELOW}' (řádky dokladu"
             f" s popisem nad čísly, #209 D174) a FORM_PREVIEW_MAX_WIDTH '{FORM_PREVIEW_MAX_WIDTH}'"
             f" / FORM_PREVIEW_MAX_HEIGHT '{FORM_PREVIEW_MAX_HEIGHT}' (velký obsahový modal,"
             " #209 D171, D178)."
-            " Jiná hodnota = nové rozhodnutí v #133, u širokého detailu v #202,"
+            " Jiná hodnota = nové rozhodnutí v #133, u seznamu vieweru v #212,"
+            " u širokého detailu v #202,"
             " u formuláře s náhledem v #209"
             " (docs/design-system.md → Responzivita); značka px-ok tu neplatí.",
             file=sys.stderr,
