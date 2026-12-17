@@ -242,6 +242,8 @@ export default {
   'viewer.layout.showGrid': 'Zobrazit jako tabulku',
   'viewer.layout.showList': 'Zobrazit jako seznam',
   'viewer.layout.showTree': 'Zobrazit jako strom',
+  'viewer.listWidth.label': 'Šířka seznamu',
+  'viewer.listWidth.title': 'Šířka seznamu — táhněte myší, dvojklik vrátí výchozí',
   'viewer.tree.expandAll': 'Rozbalit vše',
   'viewer.tree.collapseAll': 'Sbalit vše',
   'viewer.tree.expand': 'Rozbalit',

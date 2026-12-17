@@ -71,6 +71,27 @@ html[data-transient-layer] iframe {
 }
 
 /* ============================================================
+ * Tažení hrany nastavitelného panelu (#212 D185)
+ *
+ * Po dobu tažení drží táhlo (`ui/PanelResizer.svelte`) na `<html>` třídu
+ * `shpd-panel-resizing`: vložené dokumenty (PDF v detailu) jsou jiný
+ * dokument a ukazatel by nad nimi tažení zastavil, text pod ukazatelem se
+ * nemá označovat a kurzor má být všude stejný. Třída není dočasná vrstva
+ * — tažení žádnou otevřenou vrstvu nezavírá (docs/design-system.md §8
+ * Nastavitelné panely).
+ * ============================================================ */
+html.shpd-panel-resizing,
+html.shpd-panel-resizing * {
+  cursor: col-resize !important;
+  -webkit-user-select: none !important;
+  user-select: none !important;
+}
+
+html.shpd-panel-resizing iframe {
+  pointer-events: none;
+}
+
+/* ============================================================
  * Doc-state utility classes (globální)
  *
  * Nastavují CSS proměnnou `--shpd-row-bar` (barva levého stavového

@@ -233,6 +233,8 @@ export default {
   'viewer.layout.showGrid': 'Show as table',
   'viewer.layout.showList': 'Show as list',
   'viewer.layout.showTree': 'Show as tree',
+  'viewer.listWidth.label': 'List width',
+  'viewer.listWidth.title': 'List width — drag to resize, double-click to reset',
   'viewer.tree.expandAll': 'Expand all',
   'viewer.tree.collapseAll': 'Collapse all',
   'viewer.tree.expand': 'Expand',

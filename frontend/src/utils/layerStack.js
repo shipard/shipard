@@ -23,11 +23,12 @@
 // Modul nic neimportuje — přes `ui/Popover` ho sdílí i vývojářský dashboard.
 
 /**
- * @typedef {'modal' | 'popover' | 'menu' | 'panel' | 'palette' | 'drawer'} LayerKind
+ * @typedef {'modal' | 'popover' | 'menu' | 'panel' | 'palette' | 'drawer' | 'drag'} LayerKind
  *   modal = `ui/Modal`; popover = `ui/Popover`; menu = nabídka pole
  *   a uživatelské menu; panel = postranní panel (detail v draweru, boční
  *   chat, panel vzhledu); palette = paleta příkazů; drawer = drawer
- *   sidebaru na telefonu.
+ *   sidebaru na telefonu; drag = tažení hrany nastavitelného panelu
+ *   (`ui/PanelResizer`, #212) — Esc tažení zruší.
  * @typedef {{ kind: LayerKind, transient: boolean, onEscape: () => void }} Layer
  * @typedef {{ remove: () => void, isTop: () => boolean, depth: number }} LayerHandle
  */

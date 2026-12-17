@@ -8,7 +8,9 @@
 //  - náhledy žijí v cache s horní mezí (`utils/objectUrlCache.js`) a po
 //    odhlášení se zahodí;
 //  - plný soubor (PDF v iframe, obrázek v plné velikosti) drží object URL
-//    jen po dobu zobrazení — uvolní ho ten, kdo si ho vyžádal;
+//    jen po dobu zobrazení — uvolní ho ten, kdo si ho vyžádal; naposledy
+//    stažený soubor zůstává v paměti, aby ho opakované zobrazení téže
+//    přílohy nestahovalo znovu;
 //  - stažení a otevření v nové záložce si URL uvolní samy se zpožděním.
 
 import { fetchThumbnail, fetchAttachment } from '../api/attachments.js';
@@ -49,22 +51,39 @@ export function loadThumbnail(id, width) {
   return thumbnails.get(thumbnailKey(id, width));
 }
 
-/** Zahodí náhledy — volá se při odhlášení. */
+// Naposledy stažený plný soubor (#212): náhled přílohy v detailu se
+// připojuje a odpojuje podle šířky detailu (práh `DETAIL_SPLIT_MIN`) —
+// při tažení hrany seznamu, kroku klávesnicí i změně okna i několikrát po
+// sobě — a každé připojení by soubor stáhlo znovu. Drží se jediný soubor:
+// jiná příloha ho nahradí, odhlášení zahodí. Přílohu určuje id, její obsah
+// se nemění. { id, blob } | null
+let lastFile = null;
+
+/** Zahodí náhledy a naposledy stažený soubor — volá se při odhlášení. */
 export function clearAttachmentObjects() {
   thumbnails.clear();
+  lastFile = null;
 }
 
 /**
  * Object URL původního souboru přílohy pro zobrazení v `<iframe>` / `<img>`.
  * Volající ho musí uvolnit (`URL.revokeObjectURL`), až soubor přestane
- * zobrazovat.
+ * zobrazovat. Naposledy stažený soubor se nestahuje znovu — nové URL
+ * vznikne nad týmž blobem.
  *
  * @param {number} id
  * @returns {Promise<string|null>} `null` = soubor se nepodařilo načíst
  */
 export async function loadAttachmentUrl(id) {
+  if (lastFile !== null && lastFile.id === id) {
+    return URL.createObjectURL(lastFile.blob);
+  }
   const res = await fetchAttachment(id);
-  return res?.success ? URL.createObjectURL(res.blob) : null;
+  if (!res?.success) {
+    return null;
+  }
+  lastFile = { id, blob: res.blob };
+  return URL.createObjectURL(res.blob);
 }
 
 function reportFailure(res) {

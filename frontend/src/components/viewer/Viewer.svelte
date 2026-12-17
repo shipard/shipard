@@ -35,15 +35,12 @@
   import Modal from '../ui/Modal.svelte';
   import ConfirmDialog from '../ui/ConfirmDialog.svelte';
   import Button from '../ui/Button.svelte';
+  import PanelResizer from '../ui/PanelResizer.svelte';
   import { t } from '../../i18n/index.js';
   import { translateError } from '../../i18n/errors.js';
   import { navigationStore } from '../../stores/navigation.svelte.js';
-  import {
-    layoutStore,
-    VIEWER_LIST_WIDTH,
-    VIEWER_LIST_MIN_WIDTH,
-    VIEWER_DETAIL_MIN_WIDTH,
-  } from '../../stores/layout.svelte.js';
+  import { layoutStore } from '../../stores/layout.svelte.js';
+  import { viewerListWidthStore } from '../../stores/viewerListWidth.svelte.js';
   import { getViewerLayout, setViewerLayout } from '../../utils/viewerLayout.js';
   import { availableLayouts, effectiveLayoutOf, nextLayout } from '../../utils/viewerLayoutPick.js';
   import { getExpanded, setExpanded } from '../../utils/viewerTreeState.js';
@@ -56,13 +53,17 @@
     toggleExpanded,
     withExpanded,
   } from '../../utils/viewerTree.js';
-  import { panelLayout, panelLimits, pxToRem } from '../../utils/panelWidth.js';
+  import { panelLayout, pxToRem } from '../../utils/panelWidth.js';
   import { supportedFilters, initialFilterValues } from '../../utils/viewerFilters.js';
   import { iconTable, iconList, iconTree, iconExpandAll, iconCollapseAll } from '../../icons.js';
   import { formatAmount } from '../../utils/formatNumber.js';
   import { untrack } from 'svelte';
 
   let { tab } = $props();
+
+  // id panelu seznamu pro `aria-controls` táhla šířky.
+  const uid = $props.id();
+  const listPanelId = `${uid}-list`;
 
   // --- Meta state ---
   let meta = $state(null);
@@ -138,23 +139,41 @@
   // + nejužší rozumný detail roztáhne seznam přes celou šířku a detail
   // otevře v draweru jako u gridu. Mění se jen umístění detailu —
   // effectiveLayout (tvar řádků, dotaz) zůstává, žádný refetch.
-  // Měří ResizeObserver $effect níže; na mobilu se neměří. Práh počítá
-  // panelLayout() z mezí seznamu (#212 U1, U2).
-  const LIST_LIMITS = panelLimits({
-    defaultWidth: VIEWER_LIST_WIDTH,
-    min: VIEWER_LIST_MIN_WIDTH,
-    restMin: VIEWER_DETAIL_MIN_WIDTH,
-  });
+  // Měří ResizeObserver $effect níže; na mobilu se neměří.
   let bodyEl = $state(null);
-  let isNarrow = $state(false);
   // Změřená šířka těla vieweru v px (0 = neměřeno / mobil). Horní mez
   // šířky draweru — drawer nesmí přesáhnout přes navigaci vlevo od
   // vieweru; platí pro list i grid.
   let bodyWidth = $state(0);
+  // Táž šířka v rem podle písma kořene v okamžiku měření (0 = neměřeno).
+  let bodyWidthRem = $state(0);
+
+  // --- Šířka seznamu (#212 D180–D185, U1) ---
+  // Uloženou šířku drží store (jedna pro všechny viewery); kreslenou šířku
+  // a úzký viewer z ní a ze šířky TĚLA vieweru počítá panelLayout().
+  // Seznam ani detail se neměří — šířka seznamu by si měnila vlastní práh.
+  // Ořez podle okna se nikam neukládá.
+  let listLayout = $derived(
+    panelLayout(viewerListWidthStore.stored, bodyWidthRem, viewerListWidthStore.limits)
+  );
+  let isNarrow = $derived(listLayout.narrow);
+  // Živá šířka při tažení hrany (rem) — kreslí se místo spočítané, dokud
+  // tažení neskončí; úzký viewer se dál řídí uloženou šířkou.
+  let liveListWidth = $state(null);
+  let listWidth = $derived(liveListWidth ?? listLayout.width);
   // Kde žije detail: drawer (grid, strom, úzký viewer) × panel vedle
   // seznamu. Na mobilu nikdy drawer — tam platí přepínání seznam / detail
   // (D42).
   let detailInDrawer = $derived(!layoutStore.isMobile && (isGrid || isTree || isNarrow));
+  // Seznam a detail vedle sebe: jen tady má seznam nastavitelnou šířku
+  // a táhlo. Na telefonu a s detailem v draweru šířku řídí CSS (seznam
+  // přes celou šířku) — inline šířka by ho přebila.
+  let listBesideDetail = $derived(!detailInDrawer && !layoutStore.isMobile);
+
+  function handleListWidthCommit(width) {
+    viewerListWidthStore.set(width);
+    liveListWidth = null;
+  }
 
   // Součtový footer gridu — přichází jen s page 0, append ho nemění (D7).
   let footer = $state(null);
@@ -1347,19 +1366,19 @@
   // nemihne. (Alternativa „detail do prvního měření nevykreslovat“ by
   // přidala třetí stav a v širokém vieweru by problikla opačně.)
   //
-  // Práh se přepočítává z rem při KAŽDÉM měření — písmo prohlížeče se může
-  // změnit; s ním se mění i šířka sidebaru v rem, takže observer vystřelí.
-  // Šířka 0 (element bez rozměru) se ignoruje, zůstává poslední stav.
-  // Čte jen isMobile a bodyEl; na mobilu se neměří (detailInDrawer je tam
-  // false bez ohledu na isNarrow).
+  // Šířka se přepočítává na rem při KAŽDÉM měření — písmo prohlížeče se
+  // může změnit; s ním se mění i šířka sidebaru v rem, takže observer
+  // vystřelí. Šířka 0 (element bez rozměru) se ignoruje, zůstává poslední
+  // stav. Čte jen isMobile a bodyEl; na mobilu se neměří (bez změřené
+  // šířky viewer úzký není a detailInDrawer je tam false tak jako tak).
   //
   // Měří se bez ohledu na layout — změřená šířka (bodyWidth) je i horní
   // mez šířky draweru, a ten má grid vždy.
   $effect(() => {
     const el = bodyEl;
     if (layoutStore.isMobile || el == null || typeof ResizeObserver === 'undefined') {
-      isNarrow = false;
       bodyWidth = 0;
+      bodyWidthRem = 0;
       return;
     }
     const measure = () => {
@@ -1367,7 +1386,8 @@
       if (width <= 0) return;
       bodyWidth = width;
       const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
-      isNarrow = panelLayout(null, pxToRem(width, rootFontSize), LIST_LIMITS).narrow;
+      const widthRem = pxToRem(width, rootFontSize);
+      bodyWidthRem = Number.isFinite(widthRem) ? widthRem : 0;
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -1484,8 +1504,14 @@
   >
     <!-- Left panel: tabs + search + row list.
          S detailem v draweru (grid, úzký viewer — D58) panel zabírá celou
-         šířku, taby/search/filtry zůstávají stejné. -->
-    <div class="shpd-viewer__list-panel" class:shpd-viewer__list-panel--full={detailInDrawer}>
+         šířku, taby/search/filtry zůstávají stejné. Vedle detailu má šířku
+         nastavenou uživatelem (#212), jinak ji řídí CSS. -->
+    <div
+      class="shpd-viewer__list-panel"
+      class:shpd-viewer__list-panel--full={detailInDrawer}
+      id={listPanelId}
+      style:width={listBesideDetail ? `${listWidth}rem` : null}
+    >
 
       <!-- Doc state tab bar (only shown when viewer supports viewGroups) -->
       {#if hasViewGroups && viewTabs().length > 0}
@@ -1659,6 +1685,22 @@
     <!-- Right panel: detail. V gridu a v úzkém vieweru (D58) se
          nerenderuje — detail žije v non-modálním draweru
          (ViewerDetailDrawer); prázdný stav „Vyberte záznam“ tam není. -->
+    {#if listBesideDetail}
+      <!-- Táhlo šířky seznamu (#212 D185): samostatný prvek mezi panely,
+           ne potomek seznamu — ten má `overflow: hidden`. Není na telefonu
+           ani s detailem v draweru (tabulka, strom, úzký viewer). -->
+      <PanelResizer
+        width={listWidth}
+        min={viewerListWidthStore.limits.min}
+        max={listLayout.max}
+        label={t('viewer.listWidth.label')}
+        title={t('viewer.listWidth.title')}
+        controls={listPanelId}
+        onInput={(width) => { liveListWidth = width; }}
+        onCommit={handleListWidthCommit}
+        onCancel={() => { liveListWidth = null; }}
+      />
+    {/if}
     {#if !detailInDrawer}
       <div class="shpd-viewer__detail-panel" data-testid="viewer-detail">
         {#if selectedRowId != null}
@@ -1830,9 +1872,10 @@
     }
   }
 
-  /* Left panel */
+  /* Left panel. Šířku vedle detailu nastavuje inline styl (výchozí
+     `VIEWER_LIST_WIDTH`, jinak volba uživatele — #212); bez přechodu,
+     tažení hrany by se za ukazatelem opožďovalo. */
   .shpd-viewer__list-panel {
-    width: 25rem;
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
