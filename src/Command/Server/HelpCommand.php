@@ -79,6 +79,7 @@ class HelpCommand extends Command
         $output->writeln('  <info>ds-state-check</info>  Warn about data sources stuck in maintenance > 7 days or with unusable state.json (daily cron job)');
         $output->writeln('  <info>ds-cron</info>         List data sources with their periodic-jobs switch, or switch it on/off (--all or IDs)');
         $output->writeln('  <info>ds-list</info>         List data sources: data class, purpose, origin, country, modules, cron, state, server AI (--json)');
+        $output->writeln('  <info>module-policy</info>   Which data sources may enable modules from extra roots and restricted add-ons (list | allow | revoke)');
         $output->writeln('  <info>dev-ai-key</info>      Store or check the server AI key for development data sources (--set-key | --status)');
         $output->writeln('  <info>dev-update-check</info> Check how far this development checkout is behind stable on GitHub (--json)');
         $output->writeln('  <info>dev-update</info>      Update this development checkout: fetch, fast-forward, dev-update.sh, ds-upgrade-all, cron check');
@@ -114,6 +115,9 @@ class HelpCommand extends Command
         $output->writeln('                                           nginx -t + reload (--check: exit 1 when a run would change something, silent)');
         $output->writeln('  ds-cron [--on|--off] [--all | <id>…]     Overview, or switch periodic jobs per data source');
         $output->writeln('  ds-list [--json]                         Data sources with data class (free | realCopy), purpose, origin, cron, state');
+        $output->writeln('  module-policy [list] [--json]            Allowed modules per data source, and modules enabled without permission');
+        $output->writeln('  module-policy allow|revoke <module> <ds-id>… | \'*\'');
+        $output->writeln('                                           Change the permission in server.json (requires sudo)');
         $output->writeln('  dev-ai-key --set-key | --status          Server AI key (/etc/shipard/secrets/dev-ai-<platform>.key, development only)');
         $output->writeln('  dev-update-check [--json]                Fetch stable from GitHub (anonymous HTTPS) and report behind / ahead,');
         $output->writeln('                                           commits and update safeguards; exit 1 only when the check fails (development only)');

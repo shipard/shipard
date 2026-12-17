@@ -843,6 +843,43 @@ kombinaci voleb.
 > Na vývojářském stroji s kopiemi reálných dat spouštěj `--all` vědomě —
 > zapisuje do všech DS.
 
+### `module-policy [list] [--json]` / `allow` / `revoke`
+
+```bash
+shpd-server module-policy                                           # co je povolené a co nesedí
+shpd-server module-policy list --json
+sudo shpd-server module-policy allow custacme.reporting ab12-cd34-ef56-gh78 …
+sudo shpd-server module-policy allow custacme.reporting '*'         # všem zdrojům dat serveru
+sudo shpd-server module-policy revoke custacme.reporting ab12-cd34-ef56-gh78 …
+sudo shpd-server module-policy revoke custacme.reporting '*'        # zrušit všechna povolení modulu
+```
+
+Politika modulů serveru (#201, [modules.md](modules.md) 10.10): který zdroj
+dat smí zapnout modul z dalšího kořene nebo omezený doplněk (`restricted`).
+Jediný zápis sekce `modulePolicy` v `/etc/shipard/server.json`. Hvězdičku
+piš v uvozovkách, jinak ji shell rozvine.
+
+**`list`** (i bez akce) vypíše povolení po modulech, problémy neplatné
+sekce, povolení pro modul, který v žádném kořeni není, a zdroje dat s modulem
+zapnutým bez povolení — stejné nálezy jako `doctor`. Nepotřebuje roota.
+`--json`: `{allow, problems[], unknownModules[], enabledWithoutPermission[]
+{dataSource, module}, modulesError}`. Exit 1 při neplatné sekci nebo když
+moduly nejdou načíst; varování exit nemění.
+
+**`allow`** odmítne modul, který v žádném kořeni není, a modul, který
+politice nepodléhá. Zdroj dat, který na serveru není, jen ohlásí — povolení
+jde uložit předem. Modul povolený všem zůstává povolený všem.
+
+**`revoke`** funguje i pro modul, který v kořenech už není. Odebrání
+posledního zdroje dat odebere modul ze sekce. Z povolení `*` jeden zdroj dat
+vyjmout nejde. **Modul nevypne** — příkaz vypíše zdroje dat, kde zůstal
+zapnutý; vypíná se `shpd-ds ds-module disable`.
+
+Zápis (`ServerConfigFile`) mění jen sekci `modulePolicy`, ostatní klíče,
+vlastníka a práva souboru zachová (soubor přeformátuje) a nahradí ho
+atomicky; při chybě zůstává původní. Nad neplatnou sekcí `allow` ani
+`revoke` nic nezapíše — nejdřív ji oprav.
+
 ### `ds-list [--json]`
 
 ```bash
