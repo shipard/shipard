@@ -191,6 +191,14 @@ Read-only health check. Vypíše:
   fixed` (jedna chyba za zdroj dat — platí výchozí hodnoty s vypnutým
   PINem), jinak `All auth policies valid ✓`. Zdroj dat s nepoužitelným
   `main.json` tu chybí, hlásí ho *Data source DB connections*
+- **Module policy** — politika modulů serveru (#201 D6,
+  [modules.md](modules.md) 10.10): `✗` neplatná sekce `modulePolicy` (nic
+  není povoleno — počítá se jako chyba, další nálezy se vynechají)
+  a moduly, které nejdou načíst; `⚠` povolení pro modul, který v žádném
+  kořeni není, a zdroj dat s modulem zapnutým bez povolení, obojí
+  s příkazem `module-policy`. Varování exit code nemění. Porovnává se jen
+  s přímými moduly z `main.json`; modul, který nikdo nemá povolený ani
+  zapnutý, se nehlásí
 - **Data source time zones** — časová zóna zdrojů dat
   ([time-zone.md](time-zone.md), #179 D8): řádek `<id>: <zóna> (config |
   country)` za každý zdroj dat (odkud zóna je — `main.json`, nebo výchozí

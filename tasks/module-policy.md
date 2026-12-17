@@ -1,6 +1,6 @@
 # Politika modulů serveru — kdo smí zapnout privátní modul (#201 D1–D6)
 
-**Stav:** naplánováno — rozhodnutí #201 D1–D6 potvrzená 2026-12-17
+**Stav:** hotovo — 2026-12-17 (#201 D1–D6); na serverech zbývá povolit už zapnuté moduly (`doctor` je vypíše)
 
 > Task pro Claude Code (4 commity). Design: issue #201. Navazuje na #170
 > (doplňky a privátní moduly) a #178 D12 (politika serveru odložená
@@ -32,8 +32,8 @@ s tabulkami a endpointy portálu hostingu.
 - **Modul z dalšího kořene:** `ModulePathResolver::isInMainRoot()`;
   příznak `extraRoot` v `snapshot()`.
 - **Konfigurace serveru:** `src/Core/Config/ServerConfig.php` — klíče jádra
-  `CORE_KEYS`, getter na sekci jádra. `server.json` má práva 0600 a patří
-  uživateli Shipardu (čte ho PHP-FPM i `ds-module` spuštěný z aplikace).
+  `CORE_KEYS`, getter na sekci jádra. `server.json` patří rootovi a skupině
+  Shipardu s právy 0640 (čte ho PHP-FPM i `ds-module` spuštěný z aplikace).
   Zapisovač `server.json` dnes neexistuje — soubor se edituje ručně.
 - **ID zdroje dat:** `DataSourceConfig::getId()`.
 - **Přímé moduly zdroje dat** = `modules` v `config/main.json`
@@ -163,15 +163,32 @@ s tabulkami a endpointy portálu hostingu.
 
 ## Hotovo když
 
-- [ ] Na serveru bez sekce `modulePolicy` nenabízí `ds-module list` ani
+- [x] Na serveru bez sekce `modulePolicy` nenabízí `ds-module list` ani
       stránka Doplňky žádný modul z dalšího kořene ani `hosting.legacy`
       a `ds-module enable` je odmítne kódem `notAllowed`.
-- [ ] Po `shpd-server module-policy allow <modul> <ds>` ho ten zdroj dat
+- [x] Po `shpd-server module-policy allow <modul> <ds>` ho ten zdroj dat
       vidí a zapne, jiný ne; s `*` všechny.
-- [ ] `revoke` modul nevypne; `doctor` hlásí varování se zdrojem dat
+- [x] `revoke` modul nevypne; `doctor` hlásí varování se zdrojem dat
       a modulem; `module-policy list` totéž.
-- [ ] Neplatná sekce = nic povoleno + chyba v `doctor`, aplikace běží.
-- [ ] `module-policy` zachová ostatní klíče, vlastníka a práva
+- [x] Neplatná sekce = nic povoleno + chyba v `doctor`, aplikace běží.
+- [x] `module-policy` zachová ostatní klíče, vlastníka a práva
       `server.json`.
-- [ ] `vendor/bin/phpunit --filter 'ModulePolicy|DataSourceAddons|DsModuleCommand|ServerConfigFile|ModuleKindRules|HelpDrift|Doctor'`,
+- [x] `vendor/bin/phpunit --filter 'ModulePolicy|DataSourceAddons|DsModuleCommand|ServerConfigFile|ModuleKindRules|HelpDrift|Doctor'`,
       pak celá sada; `cd frontend && npm run check:i18n && npm test`.
+
+## Odchylky a doplnění proti zadání
+
+- `server.json` nepatří uživateli Shipardu s právy 0600, ale `root` a skupině
+  Shipardu s právy 0640 (`docs/operations/permissions.md`). `allow`
+  a `revoke` proto běží jen pod rootem, `list` i bez něj. Agent hostingu pod
+  uživatelem Shipardu by soubor zapsat nemohl — výhled z D3 s tím musí počítat.
+- `ModuleKindRules` hlídá navíc, že doplněk bez `restricted` nezávisí na
+  doplňku s ním: povolení se kontroluje jen u přímých modulů (D5), takže by
+  ho závislostí přinesl kdokoli. Instalační modul smí.
+- `allow` a `revoke` nad neplatnou sekcí nic nezapíšou — politika z ní je
+  prázdná a zápis by zahodil, co v ní správce má.
+- Když moduly nejdou načíst (chybějící další kořen), `doctor` i `list` to
+  ohlásí jednou chybou a porovnání vynechají.
+- Známá mez: nedokončený doplněk (`incomplete`), kterému správce mezitím
+  odebral povolení, ze stránky Doplňky zmizí i s tlačítkem Dokončit; změnu
+  uzavře další `ds-upgrade`.

@@ -259,6 +259,32 @@ samostatné kroky (stejný sled, jaký v dev provádí dashboard).
 
 Datový zdroj je pak dostupný na `https://<tvoje-doména>/<id>/app/`.
 
+### Privátní moduly a omezené doplňky
+
+Modul z dalšího kořene (`extraModulesPath`) a doplněk s příznakem
+`restricted` nesmí zapnout každý zdroj dat — musí ho mít povolený politikou
+serveru (#201, [`modules.md`](../modules.md) 10.10). Bez povolení ho
+správce zdroje dat na stránce Doplňky nevidí a zapnutí skončí chybou:
+
+```bash
+# Povolit modul jednomu zdroji dat (zapisuje do /etc/shipard/server.json — jako root)
+sudo shpd-server module-policy allow custacme.reporting <id>
+
+# Co je povolené a co nesedí (modul zapnutý bez povolení, povolení navíc)
+sudo -u shipard shpd-server module-policy
+```
+
+Teprve potom modul ve zdroji dat zapni (`shpd-ds ds-module enable
+custacme.reporting`, doplněk i v Nastavení → Aplikace → Doplňky). Na
+**hostingovém zdroji dat**, který má obsluhovat i zdroje dat starého
+systému, povol `hosting.legacy` — jen jemu, nikdy `'*'`: doplněk přináší
+portál hostingu. Odebrání povolení (`module-policy revoke`) modul nevypne;
+`doctor` ho pak hlásí varováním.
+
+> Server, který privátní moduly nebo `hosting.legacy` používal před
+> zavedením politiky: zapnuté moduly běží dál, `doctor` je ale hlásí jako
+> zapnuté bez povolení. Povol je příkazem, který k nálezu vypíše.
+
 > **Testovací DS na produkci (`enableReset`):** `shpd-ds ds-reset` na
 > produkčním serveru tvrdě odmítá. Zdroj dat určený k opakovaným importním
 > testům označ `"enableReset": true` v jeho `config/main.json` — jen pro něj

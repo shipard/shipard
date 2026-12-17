@@ -2412,7 +2412,7 @@ Pro úplnost — tyto věci jsou mimo scope aktuální implementace a budou ře�
 - **Distribuce přes composer** — externí moduly nejsou composer balíky, instalují se ručně (případně jako git submoduly do separátního privátního repozitáře)
 - **Sandbox / izolace PHP kódu** — PHP třídy z externích modulů běží ve stejném procesu se stejnými oprávněními
 - **Frontend komponenty** — viz 10.6
-- **Per-modul oprávnění** — kdo smí co v jakém modulu se zatím neřeší
+- **Oprávnění uvnitř modulu** — kdo smí co v jakém modulu se zatím neřeší. Které moduly smí který zdroj dat *zapnout*, říká politika serveru (10.10)
 
 ### 10.10 Politika modulů serveru
 

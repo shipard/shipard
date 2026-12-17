@@ -12,9 +12,13 @@ Modul je **doplněk** (`"kind": "addon"`, `docs/modules.md` §9): není součás
 `install.hosting`, jádro hostingu ho nejmenuje a napojuje se jen přes dva
 body rozšíření `hosting.core` — vlastník adresních klíčů
 (`hostingAddressKeyOwners`) a zdroj záznamů lookupu
-(`hostingMailLookupSources`). Zapíná ho správce serveru:
+(`hostingMailLookupSources`). Je to doplněk s omezením (`"restricted": true`,
+`docs/modules.md` 10.10): přináší `hosting.core`, takže ho smí zapnout jen
+zdroj dat, kterému ho povolí politika modulů serveru. Povolí a zapne ho
+správce serveru:
 
 ```bash
+sudo shpd-server module-policy allow hosting.legacy <id hostingového zdroje dat>
 shpd-ds ds-module enable hosting.legacy
 ```
 

@@ -178,10 +178,12 @@ starého systému přidá na router, musí mít každý její živý zdroj dat
 v hostingu řádek V pořádku s **nasazeným** poštovním klíčem — jinak
 router jeho poštu odmítne jako neznámý zdroj dat. Postup na hostingu:
 
-1. Zapnout doplněk a naimportovat zdroje dat (smyšlený soubor jen na
-   zdroji dat `free`):
+1. Povolit doplněk hostingovému zdroji dat (politika modulů serveru, #201
+   — bez povolení ho zapnout nejde), zapnout ho a naimportovat zdroje dat
+   (smyšlený soubor jen na zdroji dat `free`):
 
    ```bash
+   sudo shpd-server module-policy allow hosting.legacy <hosting-id>
    cd /opt/shipard/data-sources/<hosting-id>
    sudo shpd-ds ds-module enable hosting.legacy
    sudo shpd-ds hosting-legacy-import export.json --dry-run
