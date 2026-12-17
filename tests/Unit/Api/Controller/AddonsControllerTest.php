@@ -18,6 +18,7 @@ use Shipard\Core\Module\ModuleClassLoader;
 use Shipard\Core\Module\ModuleDisableCheckContext;
 use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Core\Module\ModulePolicy;
 use Shipard\Core\Server\DataSourceUpgradeLock;
 use Shipard\Tests\Fixtures\Core\Module\InMemoryModuleChangesDb;
 
@@ -108,6 +109,7 @@ class AddonsControllerTest extends TestCase
         ?string $nameCs = null,
         ?string $descriptionCs = null,
         array $checks = [],
+        bool $restricted = false,
     ): void {
         [$group, $module] = explode('.', $id);
         $dir = $this->root . '/' . $group . '/' . $module;
@@ -117,6 +119,7 @@ class AddonsControllerTest extends TestCase
             + ($nameCs === null ? [] : ['name:cs' => $nameCs])
             + ($descriptionCs === null ? [] : ['description:cs' => $descriptionCs])
             + ($addon ? ['kind' => 'addon'] : [])
+            + ($restricted ? ['restricted' => true] : [])
             + ($checks === [] ? [] : ['disableChecks' => array_map(
                 static fn (string $class): array => ['class' => 'Shipard\\Module\\Test\\DisableChecks\\' . $class],
                 $checks,
@@ -124,13 +127,24 @@ class AddonsControllerTest extends TestCase
         ));
     }
 
+    private const string DS_ID = 'abcd-efgh-ijkl-mnop';
+
+    /** @var array<string, list<string>> politika modulů serveru (#201) */
+    private array $allow = [];
+
     private function controller(string $language = 'cs'): AddonsController
     {
         return new AddonsController(
             addonsFactory: function (): DataSourceAddons {
                 $this->addonsLoaded++;
                 $resolver = new ModulePathResolver([$this->root]);
-                return new DataSourceAddons(ModuleLoader::loadAllModules($resolver), $this->direct, $resolver);
+                return new DataSourceAddons(
+                    ModuleLoader::loadAllModules($resolver),
+                    $this->direct,
+                    $resolver,
+                    ModulePolicy::fromArray(['allow' => $this->allow]),
+                    self::DS_ID,
+                );
             },
             changeLog: $this->log,
             lock: $this->lock,
@@ -435,6 +449,27 @@ class AddonsControllerTest extends TestCase
 
         $this->assertSame([], $this->spawned);
         $this->assertSame([], $this->db->rows());
+    }
+
+    /** #201 D4, D6: omezený doplněk vidí a zapne jen zdroj dat s povolením. */
+    public function testRestrictedAddonNeedsThePermissionOfTheServerPolicy(): void
+    {
+        $this->module('facility.limited', ['core.system'], addon: true, restricted: true);
+
+        $this->assertArrayNotHasKey('facility.limited', $this->addons());
+        $refused = self::error($this->controller()->enable(self::admin(), 'facility.limited'), 422, 'ADDON_RULES');
+        $this->assertSame('notAllowed', $refused['details'][0]['code']);
+        $this->assertSame([], $this->spawned);
+
+        // Zapnutý bez povolení zůstává vidět a jde vypnout.
+        $this->direct = ['install.base', 'facility.limited'];
+        $this->assertSame('enabled', $this->addons()['facility.limited']['state']);
+        $this->assertSame(['disable'], $this->addons()['facility.limited']['actions']);
+
+        $this->direct = ['install.base'];
+        $this->allow = ['facility.limited' => [self::DS_ID]];
+        $this->assertSame(['enable'], $this->addons()['facility.limited']['actions']);
+        $this->assertSame(202, $this->controller()->enable(self::admin(), 'facility.limited')->getStatus());
     }
 
     public function testSecondRequestWhileAChangeIsStartingGets409(): void

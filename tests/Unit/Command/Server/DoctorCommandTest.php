@@ -899,7 +899,7 @@ class DoctorCommandTest extends TestCase
     {
         $start = strpos($display, 'Data source auth policy');
         $this->assertNotFalse($start, 'sekce Data source auth policy chybí');
-        $end = strpos($display, 'Data source time zones', $start);
+        $end = strpos($display, 'Module policy', $start);
         return substr($display, $start, $end === false ? null : $end - $start);
     }
 
@@ -2025,5 +2025,75 @@ class DoctorCommandTest extends TestCase
 
         $this->assertStringNotContainsString('test-0001-test-0001', $section);
         $this->assertStringContainsString('All time zones valid', $section);
+    }
+
+    // ── politika modulů serveru (#201 D6) ───────────────────────────────────
+
+    private TestableDoctorCommand $policyCommand;
+
+    /** @return array{string, int} sekce Module policy a počet nálezů celkem */
+    private function modulePolicySection(mixed $policy, ?string $extraRoot = null): array
+    {
+        $extra = $this->tempRoot . '/extra';
+        if (!is_dir($extra)) {
+            $spec = $this->makeSpec();
+            $this->policyCommand = $this->commandWithStubs($spec);
+            mkdir($extra . '/custacme/reporting', 0750, true);
+            file_put_contents($extra . '/custacme/reporting/module.jsonc', '{"id": "custacme.reporting", "name": "Acme"}');
+            foreach (['aaaa-aaaa-aaaa-aaaa' => ['install.base', 'custacme.reporting'], 'bbbb-bbbb-bbbb-bbbb' => ['install.base', 'hosting.legacy']] as $id => $modules) {
+                $this->createDataSourceFixture($spec, $id, extra: ['id' => $id, 'modules' => $modules]);
+            }
+        }
+        file_put_contents($this->tempConfigPath, json_encode([
+            'host' => 'h', 'port' => 3306, 'admin_user' => 'u', 'admin_password' => 'p', 'mode' => 'development',
+            'extraModulesPath' => [$extraRoot ?? $extra],
+        ] + ($policy === null ? [] : ['modulePolicy' => $policy])));
+
+        $tester = new CommandTester($this->policyCommand);
+        $tester->execute([]);
+        $display = $tester->getDisplay();
+        $start = strpos($display, 'Module policy');
+        $this->assertNotFalse($start, 'sekce Module policy chybí');
+        $section = substr($display, $start, (int) strpos($display, 'Data source time zones', $start) - $start);
+        return [$section, preg_match('/Issues found: (\d+)/', $display, $m) === 1 ? (int) $m[1] : 0];
+    }
+
+    public function testModulePolicyWarnsWithoutChangingTheNumberOfIssues(): void
+    {
+        [$ok, $baseline] = $this->modulePolicySection(['allow' => [
+            'custacme.reporting' => ['aaaa-aaaa-aaaa-aaaa'],
+            'hosting.legacy' => ['bbbb-bbbb-bbbb-bbbb'],
+        ]]);
+        $this->assertStringContainsString('2 module(s) allowed, data sources match the policy ✓', $ok);
+
+        [$section, $issues] = $this->modulePolicySection(['allow' => ['custacme.gone' => ['*'], 'custacme.reporting' => ['bbbb-bbbb-bbbb-bbbb']]]);
+        $this->assertStringContainsString('⚠ custacme.gone: allowed, but no module root contains it', $section);
+        $this->assertStringContainsString('⚠ aaaa-aaaa-aaaa-aaaa: module custacme.reporting is enabled without permission', $section);
+        $this->assertStringContainsString('⚠ bbbb-bbbb-bbbb-bbbb: module hosting.legacy is enabled without permission', $section);
+        $this->assertStringNotContainsString('✗', $section);
+        $this->assertSame($baseline, $issues);
+
+        [$missing] = $this->modulePolicySection(null);
+        $this->assertSame(2, substr_count($missing, 'is enabled without permission'));
+    }
+
+    public function testInvalidModulePolicyIsAnError(): void
+    {
+        [, $baseline] = $this->modulePolicySection(['allow' => []]);
+        [$section, $issues] = $this->modulePolicySection(['allow' => ['custacme.reporting' => 'all']]);
+
+        $this->assertStringContainsString('✗ modulePolicy.allow.custacme.reporting', $section);
+        $this->assertStringContainsString('no module is allowed', $section);
+        $this->assertStringNotContainsString('without permission', $section);
+        $this->assertSame($baseline + 1, $issues);
+    }
+
+    /** Bez dalších kořenů by každé povolení vypadalo zbytečně — jedna chyba a konec. */
+    public function testUnusableModuleRootSkipsTheComparison(): void
+    {
+        [$section] = $this->modulePolicySection(['allow' => ['custacme.reporting' => ['*']]], $this->tempRoot . '/nowhere');
+
+        $this->assertStringContainsString('✗ modules cannot be loaded, the policy was not checked', $section);
+        $this->assertStringNotContainsString('⚠', $section);
     }
 }

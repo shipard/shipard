@@ -18,6 +18,8 @@ final class AddonRuleException extends \RuntimeException
     public const string INSTALL_MODULE = 'installModule';
     /** Modul jádra z hlavního kořene — přichází s instalačním modulem. */
     public const string CORE_MODULE = 'coreModule';
+    /** Modul podléhá politice modulů serveru a tento zdroj dat ho povolený nemá (#201 D4). */
+    public const string NOT_ALLOWED = 'notAllowed';
     /** Modul už aktivní je (přímo, nebo jako závislost — {@see $direct}). */
     public const string ALREADY_ACTIVE = 'alreadyActive';
     /** Seznam s modulem neprojde resolverem — hlášky v {@see $messages}. */

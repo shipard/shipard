@@ -2226,7 +2226,10 @@ Při odebrání modulu z `modules`:
 
 - modul jádra nezávisí, ani tranzitivně, na doplňku;
 - `install.base` nezávisí, ani tranzitivně, na doplňku — jiný instalační modul smí (dedikovaný zdroj dat doplněk přinese rovnou);
-- každý modul je dosažitelný z některého instalačního modulu, nebo je doplněk, nebo závislost doplňku.
+- každý modul je dosažitelný z některého instalačního modulu, nebo je doplněk, nebo závislost doplňku;
+- příznak `restricted` má jen doplněk a doplněk bez něj nezávisí, ani tranzitivně, na doplňku s ním.
+
+**Doplněk s omezením** (`"restricted": true`, #201 D1). Doplněk, který nemá mít na serveru k dispozici každý zdroj dat, dostane v `module.jsonc` vedle `"kind": "addon"` příznak `restricted` (boolean, výchozí `false`). Podléhá pak politice modulů serveru stejně jako modul z dalšího kořene: bez povolení správce serveru ho zdroj dat nevidí ani nezapne (kapitola 10.10). Dnes ho má `hosting.legacy` — jeho zapnutí přináší `hosting.core` s tabulkami a endpointy portálu hostingu.
 
 **Zapnutí a vypnutí** — `shpd-ds ds-module` v adresáři zdroje dat ([cli.md](cli.md)):
 
@@ -2240,7 +2243,7 @@ Příkaz zapíše `modules` v `config/main.json` a ve stejném procesu spustí `
 
 **Stránka Doplňky** (#178): administrátor zdroje dat zapíná a vypíná doplňky v **Nastavení → Aplikace → Doplňky** (panel `addons` modulu `core.system`, `adminOnly`). Stránka nic nepočítá sama a změnu neprovádí — jde stejnou cestou jako konzole:
 
-- **Pravidla na jednom místě** — `Core\Module\DataSourceAddons` (`snapshot()`, `planEnable()`, `planDisable()` → `AddonPlan`, nebo `AddonRuleException` s kódem pravidla). Volá ji `ds-module` i `AddonsController`; o tom, co jde zapnout a vypnout, nerozhoduje nikdo jiný (D3, D12 — budoucí politika serveru patří sem).
+- **Pravidla na jednom místě** — `Core\Module\DataSourceAddons` (`snapshot()`, `planEnable()`, `planDisable()` → `AddonPlan`, nebo `AddonRuleException` s kódem pravidla). Volá ji `ds-module` i `AddonsController`; o tom, co jde zapnout a vypnout, nerozhoduje nikdo jiný (D3, D12). Uplatňuje i politiku modulů serveru (#201, kapitola 10.10): nepovolený modul se nenabízí a zapnutí odmítne kódem `notAllowed`.
 - **Změna na pozadí** — request změnu ověří, založí řádek evidence a spustí odpojený `shpd-ds ds-module <akce> <id> --change=<id>` (`AddonChangeSpawner`); `ds-upgrade` uvnitř requestu neběží. Odpojený proces spuštěný z requestu dostane pevný systémový `PATH` (`Core\Process\SystemPath::DEFAULT`, stejný jako cron) — PHP-FPM requestu `PATH` nepředává; z konzole se `PATH` dědí (`DetachedProcess`, #185 D64). Ve zdroji dat běží nejvýš jedna změna, druhý požadavek dostane 409 (D4). API: [rest-api.md](rest-api.md) → Doplňky.
 - **Zámek zdroje dat** — `Core\Server\DataSourceUpgradeLock`, soubor `/opt/shipard/run/ds-upgrade-<id>.lock` (`flock`, znovu vstupitelný v procesu, otevíraný close-on-exec). Drží ho `ds-upgrade` po celý běh (čeká na něj nejvýš 10 minut) a `ds-module enable|disable|finish` od kontroly pravidel po konec upgradu; request stránky jen na založení změny a spawn. Dispatcher cronu zdroj dat s drženým zámkem v tiku přeskočí (D5, U2).
 - **Evidence změn** — tabulka `core_system_module_changes` (kapitola 12), jediný zápis `Core\Module\ModuleChangeLog`. Zapisuje každá změna, ze stránky (`source: app`, uživatel) i z konzole (`cli`, uživatel systému). Stavy `running` → `done` / `failed` / `incomplete`; **Přerušeno** se neukládá, odvozuje se při čtení (řádek `running`, zámek nikdo nedrží a od založení uběhlo víc než 30 s — po zápisu `main.json` je změna Nedokončená, před ním neúspěšná).
@@ -2385,9 +2388,12 @@ Praktický důsledek: externí modul může definovat tabulky, viewer pro CRUD, 
 1. Naklonovat / zkopírovat externí modul na server, např. do `/opt/shipard/extra/acme-customer/modules/`
 2. Přidat cestu do `server.json` pole `extraModulesPath`
 3. Restartovat aplikaci (nebo počkat na další request — PHP nemá perzistentní stav)
-4. Aktivovat modul v konkrétním DS: `shpd-ds ds-module enable <id>` v adresáři DS — zapíše ID do `modules` v `config/main.json` a spustí `ds-upgrade` (kapitola 9 → Doplňky)
+4. Povolit modul zdroji dat: `sudo shpd-server module-policy allow <id> <ds>` (10.10) — bez povolení modul zdroj dat nevidí a zapnutí skončí kódem `notAllowed`
+5. Aktivovat modul v konkrétním DS: `shpd-ds ds-module enable <id>` v adresáři DS — zapíše ID do `modules` v `config/main.json` a spustí `ds-upgrade` (kapitola 9 → Doplňky)
 
-Update modulu = `git pull` (nebo nahrání nové verze) v externím adresáři + `ds-upgrade` na všech DS, kde je modul aktivní.
+Přístup k privátnímu repozitáři (deploy klíč, alias v `~/.ssh/config`, vlastník checkoutu) popisuje [operations/production.md](operations/production.md) kapitola 8 → Privátní moduly a omezené doplňky.
+
+**Aktualizace modulu** = běžný `sudo shpd-server upgrade` (#201 D7, [cli.md](cli.md) → `upgrade`): stáhne hlavní repozitář i repozitáře všech dalších kořenů a teprve potom pustí `ds-upgrade-all`. Kořen, který není git checkout, `upgrade` jen vypíše — novou verzi do něj nahraj ručně **před** spuštěním `upgrade`; když v žádném repozitáři nic nepřichází, pusť po nahrání `sudo shpd-server ds-upgrade-all`.
 
 ### 10.8 Detekce kolizí a chybové stavy
 
@@ -2408,7 +2414,41 @@ Pro úplnost — tyto věci jsou mimo scope aktuální implementace a budou ře�
 - **Distribuce přes composer** — externí moduly nejsou composer balíky, instalují se ručně (případně jako git submoduly do separátního privátního repozitáře)
 - **Sandbox / izolace PHP kódu** — PHP třídy z externích modulů běží ve stejném procesu se stejnými oprávněními
 - **Frontend komponenty** — viz 10.6
-- **Per-modul oprávnění** — kdo smí co v jakém modulu se zatím neřeší
+- **Oprávnění uvnitř modulu** — kdo smí co v jakém modulu se zatím neřeší. Které moduly smí který zdroj dat *zapnout*, říká politika serveru (10.10)
+
+### 10.10 Politika modulů serveru
+
+Na serveru s cizími zdroji dat nesmí privátní modul zapnout kdokoli. Které moduly smí který zdroj dat zapnout, říká **politika serveru** (#201 D1–D6) — sekce `modulePolicy` v `server.json`:
+
+```json
+{
+    "modulePolicy": {
+        "allow": {
+            "custacme.reporting": ["a3f2-b8c1-d4e7-f9a0"],
+            "extbillingpro.invoices": ["*"]
+        }
+    }
+}
+```
+
+**Co politice podléhá** (D1): modul z dalšího kořene a doplněk hlavního repozitáře s příznakem `restricted` (kapitola 9). Takový modul je ve výchozím stavu **nedostupný**. Ostatní moduly hlavního repozitáře se politikou neřídí. Rozhoduje o tom jen `ModulePolicy::governs()`; instalační modul nepodléhá nikdy.
+
+**Tvar sekce** (D2): klíč je ID modulu, hodnota seznam celých ID zdrojů dat, nebo `["*"]` = všechny zdroje dat serveru. `*` se s ID nekombinuje. Chybějící sekce = nic povoleno. **Neplatná sekce** (jiný tvar, neznámý klíč, neplatné ID) = také nic povoleno, ani její platná část — a chyba v `doctor`. Start aplikace ani `ds-upgrade` kvůli ní neselžou: `ServerConfig::getModulePolicy()` vrací surovou hodnotu a vykládá ji až `ModulePolicy`.
+
+**Správa** (D3) jen příkazem, ne ruční úpravou ([cli.md](cli.md) → `module-policy`):
+
+```bash
+shpd-server module-policy list [--json]
+sudo shpd-server module-policy allow custacme.reporting a3f2-b8c1-d4e7-f9a0
+sudo shpd-server module-policy allow extbillingpro.invoices '*'
+sudo shpd-server module-policy revoke custacme.reporting a3f2-b8c1-d4e7-f9a0
+```
+
+**Uplatnění** (D4): jen `DataSourceAddons`. Nepovolený modul `ds-module list` ani stránka Doplňky nenabízí a zapnutí odmítne kódem `notAllowed`; konzole má stejné pravidlo jako aplikace a `--force` pro ně není. Vypnutí politika neomezuje.
+
+**Jen přímé moduly** (D5): posuzuje se modul uvedený v `modules` v `main.json`. Povolení modulu kryje i moduly, které přinese jako závislosti — privátní konektor tak nepotřebuje povolení zvlášť pro modul, na kterém stojí. Instalační modul volí správce serveru v `ds-create`, proto se nekontroluje.
+
+**Odebrání povolení modul nevypne** (D6): zdroj dat ho dál používá a vidí ho, aby ho šel vypnout (`ds-module disable`). Nesoulad hlásí `doctor` i `module-policy list`: varování za modul zapnutý bez povolení a za povolení modulu, který v žádném kořeni není; chyba za neplatnou sekci.
 
 ---
 

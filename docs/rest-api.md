@@ -318,7 +318,9 @@ Doplňky). Jen **přihlášený administrátor**: bez přihlášení `401
 UNAUTHORIZED`, ostatní (i API klíč) `403 FORBIDDEN`. `{id}` je ID modulu
 (`facility.buildings`).
 
-- **`GET /_ui/addons`** → `{addons[], change, history[], busy, available}`:
+- **`GET /_ui/addons`** → `{addons[], change, history[], busy, available}`
+  (vypnutý doplněk, který zdroj dat podle politiky modulů serveru zapnout
+  nesmí, v `addons[]` není — [modules.md](modules.md) 10.10):
   - `addons[]`: `id`, `name`, `description` (jazyk požadavku), `state`
     (`disabled` / `enabled` / `dependency` / `running` / `incomplete`),
     `requiredBy[] {id, name}`, `help[] {title, url}` (stránky nápovědy
@@ -350,7 +352,7 @@ UNAUTHORIZED`, ostatní (i API klíč) `403 FORBIDDEN`. `{id}` je ID modulu
 |---|---|---|
 | 404 | `ADDON_NOT_FOUND` | modul neexistuje nebo není doplněk |
 | 409 | `ADDON_CHANGE_RUNNING` | běží jiná změna (i čerstvě založená druhým požadavkem), nebo zámek drží upgrade |
-| 422 | `ADDON_RULES` | pravidlo služby: `details[0] {code, module, messages[], requiredBy[]}`, `code` = `alreadyActive` / `wouldNotResolve` / `notEnabled` / `notDirect` / `requiredBy` / … |
+| 422 | `ADDON_RULES` | pravidlo služby: `details[0] {code, module, messages[], requiredBy[]}`, `code` = `notAllowed` (politika modulů serveru, #201) / `alreadyActive` / `wouldNotResolve` / `notEnabled` / `notDirect` / `requiredBy` / … |
 | 409 | `ADDON_DISABLE_BLOCKED` | blokující nález kontroly — `details {findings[], fingerprint}`; v aplikaci přebít nejde |
 | 409 | `ADDON_DISABLE_UNCONFIRMED` | varování nepotvrzená, nebo se od dialogu změnila — `details {findings[], fingerprint}` |
 | 409 | `ADDON_NOT_INCOMPLETE` | `finish` u doplňku bez nedokončené změny |

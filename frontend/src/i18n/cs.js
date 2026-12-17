@@ -1034,6 +1034,7 @@ export default {
   'addons.rule.notFound': 'Doplněk na tomto serveru není',
   'addons.rule.installModule': 'Tento modul určuje zdroj dat a zapnout ani vypnout nejde',
   'addons.rule.coreModule': 'Modul je součást základu aplikace a samostatně se nezapíná',
+  'addons.rule.notAllowed': 'Doplněk není pro tento zdroj dat povolený. O povolení požádej správce serveru.',
   'addons.rule.alreadyActive': 'Doplněk už je zapnutý',
   'addons.rule.wouldNotResolve': 'Doplněk nejde zapnout — chybí modul, který potřebuje. Předej to správci serveru.',
   'addons.rule.notEnabled': 'Doplněk není zapnutý',

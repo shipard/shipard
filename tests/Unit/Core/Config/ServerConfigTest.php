@@ -134,6 +134,21 @@ class ServerConfigTest extends TestCase
         $this->assertSame('broken', $config->getDevAccess(), 'chybný typ neshodí načtení — hlásí ho DevAccess');
     }
 
+    public function testGetModulePolicyReturnsTheRawSection(): void
+    {
+        // #201 D2 — výklad dělá jen ModulePolicy; neplatná sekce neshodí načtení.
+        $config = new ServerConfig($this->createConfig($this->baseConfig()));
+        $config->load();
+        $this->assertNull($config->getModulePolicy());
+
+        $section = ['allow' => ['custacme.reporting' => ['*']]];
+        foreach ([$section, 'broken', ['allow' => 1]] as $raw) {
+            $config = new ServerConfig($this->createConfig($this->baseConfig() + ['modulePolicy' => $raw]));
+            $config->load();
+            $this->assertSame($raw, $config->getModulePolicy());
+        }
+    }
+
     public function testGetDevAiDefaultsToAnthropicAndReadsTheSection(): void
     {
         // tasks/testing-phase4.md D40

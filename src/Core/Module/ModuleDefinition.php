@@ -137,6 +137,8 @@ class ModuleDefinition
         public readonly array $names = [],
         /** @var array<string, string> jazyk → popis z `description:<jazyk>`; čte {@see self::localizedDescription()} */
         public readonly array $descriptions = [],
+        /** Doplněk, který smí zdroj dat zapnout jen s povolením politiky serveru (#201 D1); čte {@see ModulePolicy::governs()}. */
+        public readonly bool $restricted = false,
     ) {}
 
     /**
@@ -187,6 +189,15 @@ class ModuleDefinition
                 );
             }
             $kind = ModuleKind::Addon;
+        }
+
+        // restricted — doplněk podléhá politice modulů serveru (#201 D1).
+        // Že ho smí mít jen doplněk, hlídá ModuleKindRules nad stromem.
+        $restricted = $data['restricted'] ?? false;
+        if (!is_bool($restricted)) {
+            throw new \InvalidArgumentException(
+                "Module '{$data['id']}': restricted must be true or false",
+            );
         }
 
         // navSections / settingsSections — vlastní sekce modulu v hlavním
@@ -1268,6 +1279,7 @@ class ModuleDefinition
             disableChecks: $disableChecks,
             names: self::parseLanguageVariants($data, 'name'),
             descriptions: self::parseLanguageVariants($data, 'description'),
+            restricted: $restricted,
         );
     }
 

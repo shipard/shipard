@@ -191,6 +191,14 @@ Read-only health check. Vypíše:
   fixed` (jedna chyba za zdroj dat — platí výchozí hodnoty s vypnutým
   PINem), jinak `All auth policies valid ✓`. Zdroj dat s nepoužitelným
   `main.json` tu chybí, hlásí ho *Data source DB connections*
+- **Module policy** — politika modulů serveru (#201 D6,
+  [modules.md](modules.md) 10.10): `✗` neplatná sekce `modulePolicy` (nic
+  není povoleno — počítá se jako chyba, další nálezy se vynechají)
+  a moduly, které nejdou načíst; `⚠` povolení pro modul, který v žádném
+  kořeni není, a zdroj dat s modulem zapnutým bez povolení, obojí
+  s příkazem `module-policy`. Varování exit code nemění. Porovnává se jen
+  s přímými moduly z `main.json`; modul, který nikdo nemá povolený ani
+  zapnutý, se nehlásí
 - **Data source time zones** — časová zóna zdrojů dat
   ([time-zone.md](time-zone.md), #179 D8): řádek `<id>: <zóna> (config |
   country)` za každý zdroj dat (odkud zóna je — `main.json`, nebo výchozí
@@ -389,8 +397,9 @@ sudo shpd-server upgrade --full          # vynutí composer + frontend build
 sudo shpd-server upgrade --skip-ds-upgrade
 ```
 
-Orchestruje nasazení nové verze: `git pull --ff-only` → `composer install
---no-dev --optimize-autoloader` (jen při změně `composer.json`/`composer.lock`)
+Orchestruje nasazení nové verze: `git pull --ff-only` hlavního repozitáře
+a pak repozitářů dalších kořenů modulů (`extraModulesPath`, #201 D7)
+→ `composer install --no-dev --optimize-autoloader` (jen při změně `composer.json`/`composer.lock`)
 → frontend build (jen při změně pod `frontend/`) → `ds-upgrade-all` →
 `cron-install` (vždy, jen pod rootem — idempotentní regenerace
 `/etc/cron.d/shipard`; na stroji mimo produkci, kde cron soubor ještě
@@ -406,16 +415,30 @@ Každý krok běží jako subproces — příkaz aktualizuje kód, ze kterého s
 takže orchestrátor od pullu dál nenačítá žádné nové třídy; `ds-upgrade-all`
 i `doctor` už běží z nové verze.
 
-Pre-flight: vyžaduje čistý worktree a branch (ne detached HEAD); po fetchi
-vypíše příchozí commity. Bez příchozích commitů (a bez `--full`) skončí
-`Already up to date.` Selhání kroku běh zastaví (žádný automatický rollback);
+**Další kořeny modulů:** repozitář kořene je `git rev-parse --show-toplevel`,
+kořeny ve stejném repozitáři = jeden pull, kořen uvnitř hlavního checkoutu
+vlastní pull nemá. Kořen, který není git checkout, se jen vypíše (`[skip]`).
+Checkout, který git odmítne („dubious ownership“), neexistující kořen
+a neplatný `server.json` upgrade zastaví. Kroky composer, frontend a reload
+se počítají jen ze změn hlavního repozitáře, `ds-upgrade-all` běží při změně
+v kterémkoli.
+
+Pre-flight běží nad **všemi** repozitáři dřív než první pull: vyžaduje čistý
+worktree, branch (ne detached HEAD) s protějškem na `origin` a žádné rozešlé
+lokální commity; po fetchi vypíše příchozí commity po repozitářích. Pullne
+se jen repozitář, do kterého něco přichází. Bez příchozích commitů ve všech
+repozitářích (a bez `--full`) skončí `Already up to date.` Selhání pullu
+vypíše, který repozitář je nasazený a který ne, a poradí další příkaz — po
+částečném nasazení `upgrade --full`, jinak by další běh přeskočil composer
+a frontend. Selhání kroku běh zastaví (žádný automatický rollback);
 selhání doctoru vrátí FAILURE, ale kód zůstává nasazený. Selhání reload
 kroku (typicky `nginx -t` nad rozbitým site configem) taky — kód je
 nasazený, rozbitý je jen config služby; příkaz vypíše ruční reload příkazy.
 Selhání kroku `dev-https` běh **nepřeruší** (typicky jen chybí certifikát
 pro jméno): `doctor` proběhne, souhrn se vypíše a upgrade skončí FAILURE
 s radou `sudo shpd-server dev-https` (#183 U22).
-Summary: `Upgraded <old> → <new> (<N> commits)`.
+Summary: `Upgraded <old> → <new> (<N> commits)`, pro každý další repozitář
+řádek `Upgraded <cesta>: <old> → <new> (<N> commits)`.
 
 Uživatelé: pod rootem běží kroky přes `sudo -u shipard -H`, doctor přímo.
 Přímo pod shipard userem běží kroky bez sudo a doctor se přeskočí
@@ -842,6 +865,43 @@ kombinaci voleb.
 
 > Na vývojářském stroji s kopiemi reálných dat spouštěj `--all` vědomě —
 > zapisuje do všech DS.
+
+### `module-policy [list] [--json]` / `allow` / `revoke`
+
+```bash
+shpd-server module-policy                                           # co je povolené a co nesedí
+shpd-server module-policy list --json
+sudo shpd-server module-policy allow custacme.reporting ab12-cd34-ef56-gh78 …
+sudo shpd-server module-policy allow custacme.reporting '*'         # všem zdrojům dat serveru
+sudo shpd-server module-policy revoke custacme.reporting ab12-cd34-ef56-gh78 …
+sudo shpd-server module-policy revoke custacme.reporting '*'        # zrušit všechna povolení modulu
+```
+
+Politika modulů serveru (#201, [modules.md](modules.md) 10.10): který zdroj
+dat smí zapnout modul z dalšího kořene nebo omezený doplněk (`restricted`).
+Jediný zápis sekce `modulePolicy` v `/etc/shipard/server.json`. Hvězdičku
+piš v uvozovkách, jinak ji shell rozvine.
+
+**`list`** (i bez akce) vypíše povolení po modulech, problémy neplatné
+sekce, povolení pro modul, který v žádném kořeni není, a zdroje dat s modulem
+zapnutým bez povolení — stejné nálezy jako `doctor`. Nepotřebuje roota.
+`--json`: `{allow, problems[], unknownModules[], enabledWithoutPermission[]
+{dataSource, module}, modulesError}`. Exit 1 při neplatné sekci nebo když
+moduly nejdou načíst; varování exit nemění.
+
+**`allow`** odmítne modul, který v žádném kořeni není, a modul, který
+politice nepodléhá. Zdroj dat, který na serveru není, jen ohlásí — povolení
+jde uložit předem. Modul povolený všem zůstává povolený všem.
+
+**`revoke`** funguje i pro modul, který v kořenech už není. Odebrání
+posledního zdroje dat odebere modul ze sekce. Z povolení `*` jeden zdroj dat
+vyjmout nejde. **Modul nevypne** — příkaz vypíše zdroje dat, kde zůstal
+zapnutý; vypíná se `shpd-ds ds-module disable`.
+
+Zápis (`ServerConfigFile`) mění jen sekci `modulePolicy`, ostatní klíče,
+vlastníka a práva souboru zachová (soubor přeformátuje) a nahradí ho
+atomicky; při chybě zůstává původní. Nad neplatnou sekcí `allow` ani
+`revoke` nic nezapíše — nejdřív ji oprav.
 
 ### `ds-list [--json]`
 
@@ -1568,12 +1628,18 @@ příkaz ke kódům pravidel jen skládá anglické věty.
   / `extra root`, dostupné neaktivní doplňky a dostupné neaktivní moduly
   z dalších kořenů (`extraModulesPath`). Neaktivní jádro ani instalační
   moduly se nenabízejí — zapnout nejdou; doplněk z dalšího kořene je jen
-  mezi doplňky. `--json` vrací `{direct, active[], availableAddons[],
+  mezi doplňky. Modul z dalšího kořene a omezený doplněk (`restricted`),
+  který zdroj dat nemá povolený politikou serveru (#201,
+  [modules.md](modules.md) 10.10), se nenabízí. `--json` vrací `{direct, active[], availableAddons[],
   availableExtraModules[], errors[]}` (`errors` = hlášky resolveru —
   neznámý modul v `main.json`, cyklus).
 - **`enable <id>`** — modul musí existovat v některém kořeni a být
   **doplněk nebo modul z dalšího kořene**; jádro a `install.*` příkaz
-  odmítne (jádro přichází s instalačním modulem). Už aktivní modul — přímo
+  odmítne (jádro přichází s instalačním modulem). Modul z dalšího kořene
+  a omezený doplněk navíc musí zdroji dat povolit **politika serveru**
+  (`shpd-server module-policy allow`, #201 D4) — jinak exit 1 (`not allowed
+  for this data source by the server module policy`), i když už zapnutý je;
+  `--force` pro to není. Povolení kryje i závislosti modulu. Už aktivní modul — přímo
   i přes závislost — dá `unchanged`, exit 0, `main.json` beze změny. Před
   zápisem musí nový seznam projít resolverem: chybějící závislost nebo
   cyklus je chyba a nic se nezapíše. Chybou jsou jen hlášky, které přidáním
@@ -1583,7 +1649,8 @@ příkaz ke kódům pravidel jen skládá anglické věty.
 - **`disable <id> [--force]`** — jen modul uvedený **přímo** v `modules`
   a mimo `install.*`. Modul aktivní jen jako závislost, modul, který by po
   odebrání zůstal aktivní (příkaz vypíše, které moduly ho potřebují),
-  instalační modul i modul, který zapnutý není, končí chybou. **Tabulky
+  instalační modul i modul, který zapnutý není, končí chybou. Politika
+  serveru vypnutí neomezuje. **Tabulky
   modulu v databázi zůstávají** ([modules.md](modules.md) §9).
   Před zápisem běží **kontroly před vypnutím** (#178 D10, pole
   `disableChecks`, [modules.md](modules.md) kap. 5) všech modulů, které

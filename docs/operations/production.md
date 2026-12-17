@@ -259,6 +259,82 @@ samostatné kroky (stejný sled, jaký v dev provádí dashboard).
 
 Datový zdroj je pak dostupný na `https://<tvoje-doména>/<id>/app/`.
 
+### Privátní moduly a omezené doplňky
+
+**Instalace privátního modulu.** Repozitář modulu se klonuje vedle hlavního
+checkoutu, typicky do `/opt/shipard/extra/<repo>`. Checkout musí patřit
+uživateli Shipardu — pod ním `upgrade` stahuje a cizí vlastník skončí chybou
+gitu „dubious ownership“.
+
+1. Vyrob uživateli Shipardu deploy klíč, pro každý repozitář vlastní —
+   GitHub nedovolí jeden deploy klíč na víc repozitářů:
+
+   ```bash
+   sudo -u shipard -H sh -c 'mkdir -p -m 700 ~/.ssh && ssh-keygen -t ed25519 -N "" -f ~/.ssh/deploy_acme'
+   sudo -u shipard -H sh -c 'cat ~/.ssh/deploy_acme.pub'
+   ```
+
+   Veřejnou část přidej v repozitáři na GitHubu (Settings → Deploy keys)
+   **bez práva zápisu**.
+
+2. Do `~/.ssh/config` uživatele Shipardu přidej alias hostitele, který klíč
+   vybere:
+
+   ```
+   Host github-acme
+       HostName github.com
+       User git
+       IdentityFile ~/.ssh/deploy_acme
+       IdentitiesOnly yes
+   ```
+
+3. Naklonuj repozitář přes alias. Při prvním spojení ověř a potvrď otisk
+   serveru, pozdější `upgrade` se pak už na nic neptá:
+
+   ```bash
+   sudo install -d -o shipard -g shipard /opt/shipard/extra
+   sudo -u shipard -H git clone git@github-acme:<organizace>/<repo>.git /opt/shipard/extra/<repo>
+   ```
+
+4. Přidej kořen modulů do `extraModulesPath` v `/etc/shipard/server.json`
+   ([`modules.md`](../modules.md) 10.1), například
+   `"/opt/shipard/extra/<repo>/modules"`.
+
+5. Ověř, že `upgrade` repozitář vidí — náhled vypíše `Fetching origin of
+   /opt/shipard/extra/<repo>...`:
+
+   ```bash
+   sudo shpd-server upgrade --dry-run
+   ```
+
+Privátní modul pak aktualizuje běžný `shpd-server upgrade` (kapitola 11).
+Seznam konkrétních repozitářů a klíčů patří do privátního provozního
+repozitáře, ne sem.
+
+**Povolení zdrojům dat.** Modul z dalšího kořene (`extraModulesPath`)
+a doplněk s příznakem `restricted` nesmí zapnout každý zdroj dat — musí ho
+mít povolený politikou serveru (#201, [`modules.md`](../modules.md) 10.10). Bez povolení ho
+správce zdroje dat na stránce Doplňky nevidí a zapnutí skončí chybou:
+
+```bash
+# Povolit modul jednomu zdroji dat (zapisuje do /etc/shipard/server.json — jako root)
+sudo shpd-server module-policy allow custacme.reporting <id>
+
+# Co je povolené a co nesedí (modul zapnutý bez povolení, povolení navíc)
+sudo -u shipard shpd-server module-policy
+```
+
+Teprve potom modul ve zdroji dat zapni (`shpd-ds ds-module enable
+custacme.reporting`, doplněk i v Nastavení → Aplikace → Doplňky). Na
+**hostingovém zdroji dat**, který má obsluhovat i zdroje dat starého
+systému, povol `hosting.legacy` — jen jemu, nikdy `'*'`: doplněk přináší
+portál hostingu. Odebrání povolení (`module-policy revoke`) modul nevypne;
+`doctor` ho pak hlásí varováním.
+
+> Server, který privátní moduly nebo `hosting.legacy` používal před
+> zavedením politiky: zapnuté moduly běží dál, `doctor` je ale hlásí jako
+> zapnuté bez povolení. Povol je příkazem, který k nálezu vypíše.
+
 > **Testovací DS na produkci (`enableReset`):** `shpd-ds ds-reset` na
 > produkčním serveru tvrdě odmítá. Zdroj dat určený k opakovaným importním
 > testům označ `"enableReset": true` v jeho `config/main.json` — jen pro něj
@@ -403,7 +479,13 @@ sudo shpd-server upgrade             # reálný běh
 
 Příkaz provede (kroky přes `sudo -u shipard -H`, doctor přímo jako root):
 
-1. `git fetch` + pre-flight — čistý worktree povinný, `git pull --ff-only`
+1. `git fetch` + pre-flight a potom `git pull --ff-only` — hlavní repozitář
+   a po něm repozitáře dalších kořenů modulů (`extraModulesPath`, viz §8).
+   Pre-flight **všech** repozitářů proběhne dřív, než se cokoli stáhne:
+   čistý worktree, větev (ne detached HEAD) s protějškem na `origin`, žádné
+   rozešlé lokální commity. Stačí jeden nevyhovující nebo nedostupný
+   repozitář a nezmění se nic. Kořen mimo git příkaz jen vypíše (`[skip]`)
+   — ten aktualizuj ručně **před** spuštěním `upgrade`.
 2. `composer install --no-dev --optimize-autoloader` — jen když se změnil
    `composer.json`/`composer.lock` (nebo `--full`)
 3. frontend build (`npm ci && npm run build`) — jen při změně pod `frontend/`
@@ -421,9 +503,17 @@ Příkaz provede (kroky přes `sudo -u shipard -H`, doctor přímo jako root):
    vypíše ruční `sudo` příkazy.
 8. `shpd-server doctor`
 
-Bez příchozích commitů skončí `Already up to date.`. Selhání kroku běh
+Composer, frontend a reload služeb se řídí jen změnami hlavního repozitáře;
+`ds-upgrade-all` běží, když přichází commit do kteréhokoli. Bez příchozích
+commitů ve všech repozitářích skončí `Already up to date.`. Selhání kroku běh
 zastaví (žádný automatický rollback) — dokonči ruční kroky níže. Selhání
 doctoru vrátí FAILURE, ale kód už je nasazený.
+
+**Selhal `git pull`** (typicky práva v privátním checkoutu): příkaz vypíše,
+který repozitář je nasazený a který ne, a `ds-upgrade-all` nepustí. Oprav
+příčinu a spusť příkaz, který výpis poradí. Když už je nějaký repozitář
+nasazený, je to `sudo shpd-server upgrade --full` — běh bez `--full` by změny
+hlavního repozitáře už neviděl a přeskočil by composer i frontend.
 
 `composer.lock` je verzovaný — server instaluje přesně verze z repozitáře.
 Na serveru proto nikdy nespouštěj `composer update`: změnil by lock,
@@ -441,6 +531,8 @@ sudo -u shipard composer install --no-dev --optimize-autoloader
 ```bash
 cd /opt/shipard/shpd
 sudo -u shipard git pull
+# totéž v každém repozitáři z extraModulesPath, ještě před ds-upgrade-all
+sudo -u shipard -H git -C /opt/shipard/extra/<repo> pull --ff-only
 sudo -u shipard composer install --no-dev --optimize-autoloader
 (cd frontend && sudo -u shipard npm ci && sudo -u shipard npm run build)
 sudo -u shipard shpd-server ds-upgrade-all

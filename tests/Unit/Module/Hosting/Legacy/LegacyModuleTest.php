@@ -41,6 +41,7 @@ class LegacyModuleTest extends TestCase
 
         $this->assertSame('hosting.legacy', $module->id);
         $this->assertSame(ModuleKind::Addon, $module->kind);
+        $this->assertTrue($module->restricted, 'podléhá politice modulů serveru (#201 D1)');
         $this->assertSame(['hosting.core'], $module->dependencies);
         $this->assertSame(['hosting_legacy_data_sources'], $module->tables);
 

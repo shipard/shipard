@@ -1,7 +1,7 @@
 ---
 title: Doplňky — zapnutí a vypnutí
 summary: Kde administrátor zapne nebo vypne doplněk (Budovy, Evidence tržeb), co se po zapnutí a vypnutí stane s daty a sekcemi, proč vypnutí někdy nejde a co dělat, když změna skončí jako Nedokončeno.
-keywords: [doplňky, doplněk, zapnout doplněk, zapnutí doplňku, vypnout doplněk, vypnutí doplňku, jak zapnu budovy, jak zapnu evidenci tržeb, zapnout EET, stránka Doplňky, nastavení doplňků, doplněk nejde vypnout, doplněk nejde zapnout, nedokončeno, dokončit změnu, probíhá, zapnuto jako závislost, potřebuje ho, historie změn doplňků, kdo zapnul doplněk, sekce doplňku zmizela, sekce v menu není, přijdu o data když vypnu doplněk, data po vypnutí doplňku, položku Doplňky nevidím, moduly, zapnutí modulu]
+keywords: [doplňky, doplněk, zapnout doplněk, zapnutí doplňku, vypnout doplněk, vypnutí doplňku, jak zapnu budovy, jak zapnu evidenci tržeb, zapnout EET, stránka Doplňky, nastavení doplňků, doplněk nejde vypnout, doplněk nejde zapnout, nedokončeno, dokončit změnu, probíhá, zapnuto jako závislost, potřebuje ho, historie změn doplňků, kdo zapnul doplněk, sekce doplňku zmizela, sekce v menu není, přijdu o data když vypnu doplněk, doplněk na stránce chybí, doplněk není povolený, povolení doplňku, data po vypnutí doplňku, položku Doplňky nevidím, moduly, zapnutí modulu]
 related: [co-shipard-umi.md, budovy/smlouvy.md, evidence-trzeb/registrace-a-certifikat.md, co-dnes-nejde.md]
 ---
 
@@ -99,7 +99,11 @@ Zkus to znovu.
 k nahlédnutí.
 
 **Na stránce je doplněk, o kterém jsem neslyšel.** Seznam ukazuje všechny
-doplňky, které server nabízí — i ty, které tvoje firma nepoužije.
+doplňky, které server tvé firmě nabízí — i ty, které nepoužiješ.
+
+**Doplněk, který hledám, na stránce není.** Některé doplňky jsou jen pro
+vybrané firmy a povoluje je správce serveru. Požádej ho o povolení — doplněk
+se pak na stránce objeví a zapneš ho jako každý jiný.
 
 ## Souvisí
 

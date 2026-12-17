@@ -537,7 +537,8 @@ Shipard), aby jejich poštu mohl doručovat mail-router (§5.3,
 (D28): vlastní tabulka, vlastní dokument, vlastní příkazy. Jádro hostingu
 o ní neví. Tabulka DS, OIDC, provisioning, rekonciliace, statistiky, AI
 a portál se jí nedotýkají. Doplněk se zapíná jen na hostingovém zdroji dat
-(`shpd-ds ds-module enable hosting.legacy`) a po dokončení převodů se
+(`shpd-server module-policy allow hosting.legacy <ds>`, pak `shpd-ds
+ds-module enable hosting.legacy`) a po dokončení převodů se
 vypne. Jádro dodává dvě obecná místa: **registr adresních klíčů** (D29)
 a **zdroje záznamů lookupu** (D30). Task:
 `tasks/hosting-legacy-data-sources.md` (hotovo 2026-12-13; odchylky od

@@ -11,7 +11,10 @@ use Shipard\Core\Config\RenderConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Mail\MailRelayConfig;
 use Shipard\Core\Mail\MailSafetyConfig;
+use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Core\Module\ModulePolicy;
+use Shipard\Core\Module\ModulePolicyFindings;
 use Shipard\Core\Process\SystemPath;
 use Shipard\Core\Render\RenderClient;
 use Shipard\Core\Server\CronProvisioner;
@@ -179,6 +182,10 @@ class DoctorCommand extends Command
         $authErrors = $this->checkDataSourceAuthPolicy($spec, $output);
 
         $output->writeln('');
+        $output->writeln('<info>Module policy</info>');
+        $policyErrors = $this->checkModulePolicy($spec, $config, $output);
+
+        $output->writeln('');
         $output->writeln('<info>Data source time zones</info>');
         $timeZoneErrors = $this->checkDataSourceTimeZones($spec, $output);
 
@@ -192,7 +199,7 @@ class DoctorCommand extends Command
 
         $totalIssues = count($issues) + $dsErrors + $fpmErrors + $nginxErrors + $extErrors + $toolErrors
                      + $mailErrors + $cronErrors + $renderErrors + $stateErrors + $secretErrors + $authErrors
-                     + $devHttpsErrors + $timeZoneErrors
+                     + $devHttpsErrors + $timeZoneErrors + $policyErrors
                      + ($poolUser !== $shipardUser ? 1 : 0);
         if ($totalIssues === 0) {
             $output->writeln('<info>✓ All checks passed.</info>');
@@ -369,14 +376,71 @@ class DoctorCommand extends Command
     /** Moduly kvůli výchozí zóně země (#179 D8); další kořeny ze server.json, který doctor kontroluje. */
     protected function getModulePathResolver(): ModulePathResolver
     {
-        $main = dirname(__DIR__, 3) . '/modules';
         try {
-            $cfg = new \Shipard\Core\Config\ServerConfig($this->serverConfigPath);
-            $cfg->load();
-            return ModulePathResolver::fromServerConfig($cfg, $main);
+            return $this->loadModulePathResolver();
         } catch (\Throwable) {
-            return new ModulePathResolver([$main]);
+            return new ModulePathResolver([self::mainModulesPath()]);
         }
+    }
+
+    /** @throws \Throwable server.json je neúplný, další kořen neexistuje, kolize ID modulů */
+    private function loadModulePathResolver(): ModulePathResolver
+    {
+        $cfg = new \Shipard\Core\Config\ServerConfig($this->serverConfigPath);
+        $cfg->load();
+        return ModulePathResolver::fromServerConfig($cfg, self::mainModulesPath());
+    }
+
+    private static function mainModulesPath(): string
+    {
+        return dirname(__DIR__, 3) . '/modules';
+    }
+
+    /**
+     * Politika modulů serveru (#201 D6): neplatná sekce `modulePolicy` je
+     * chyba (nic není povoleno), povolení pro modul mimo kořeny a modul
+     * zapnutý bez povolení jen varování. Když moduly nejdou načíst, je to
+     * jedna chyba a porovnání se vynechá — nad samotným hlavním stromem by
+     * každé povolení privátního modulu vypadalo jako zbytečné.
+     *
+     * @param array<string, mixed> $config obsah server.json
+     * @return int number of errors
+     */
+    protected function checkModulePolicy(PermissionSpec $spec, array $config, OutputInterface $output): int
+    {
+        $policy = ModulePolicy::fromArray($config['modulePolicy'] ?? null);
+        foreach ($policy->problems() as $problem) {
+            $output->writeln("  ✗ {$problem}");
+        }
+        if ($policy->problems() !== []) {
+            $output->writeln("  The section is invalid, so no module is allowed — fix it in {$this->serverConfigPath}");
+            return count($policy->problems());
+        }
+
+        try {
+            $resolver = $this->loadModulePathResolver();
+            $definitions = ModuleLoader::loadAllModules($resolver);
+        } catch (\Throwable $e) {
+            $output->writeln("  ✗ modules cannot be loaded, the policy was not checked: {$e->getMessage()}");
+            return 1;
+        }
+
+        $findings = ModulePolicyFindings::compute(
+            $policy,
+            $definitions,
+            $resolver,
+            ModulePolicyFindings::directModules($spec->discoverDataSources()),
+        );
+        foreach ($findings->unknownModules as $moduleId) {
+            $output->writeln("  ⚠ {$moduleId}: allowed, but no module root contains it — sudo shpd-server module-policy revoke {$moduleId} '*'");
+        }
+        foreach ($findings->enabledWithoutPermission as $finding) {
+            $output->writeln("  ⚠ {$finding['dataSource']}: module {$finding['module']} is enabled without permission — sudo shpd-server module-policy allow {$finding['module']} {$finding['dataSource']}, or disable it there");
+        }
+        if ($findings->unknownModules === [] && $findings->enabledWithoutPermission === []) {
+            $output->writeln(sprintf('  %d module(s) allowed, data sources match the policy ✓', count($policy->allowed())));
+        }
+        return 0;
     }
 
     /**

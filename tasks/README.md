@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 573 tasků: **naplánováno** 4 · **částečně** 34 · **zrušeno** 1 · **hotovo** 534.
+Celkem 575 tasků: **naplánováno** 4 · **částečně** 34 · **zrušeno** 1 · **hotovo** 536.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -78,6 +78,7 @@ Nasazení, oprávnění, správa datových zdrojů, dev workflow, logování,
 | `server-setup-doctor-improvements.md` | `doctor`: nginx/FPM kontroly + fix install skriptu |
 | `install-for-developers.md` | `DEVELOPERS.md` + `scripts/install-packages.sh` |
 | `dev-install-fixes.md` | Instalace na čistém Ubuntu 24.04 / 26.04 — opravy `install-packages.sh` a `DEVELOPERS.md` (#96 D5, D9) |
+| `upgrade-extra-roots.md` | `shpd-server upgrade` aktualizuje i repozitáře dalších kořenů modulů před `ds-upgrade-all`, deploy klíče privátních repozitářů v `docs/operations/production.md` (#201 D7–D8) |
 | `dev-install-home-traverse.md` | Průchod nginx ke checkoutu v domovském adresáři (`HOME_MODE 0750`) — install skript, `doctor`, `fix-permissions` (#96 D11) |
 | `dev-small-fixes.md` | Drobnosti z ověření lokální instalace — administrátor z dev dashboardu, adresáře DS s právy podle kontraktu (`PermissionSpec::ensureDsDir`), `composer.lock` (#96 D13, D14) |
 | `dev-install-followups.md` | Práva logu podle kontraktu (`ErrorLogger`: adresář `0750`, `shipard.log` `0640`) a Ubuntu 26.04 jako doporučená verze pro nové instalace (#96 D15, D16) |
@@ -133,6 +134,7 @@ alokace `tableId` napříč rooty.
 | `buildings-contracts-import.md` | — | Doplněk Budovy — výchozí místo druhu smlouvy (nová smlouva bez míst ho dostane), původ záznamu a přirozený klíč druhu, výměnný formát `shpd.buildings.contract.v1` s aplikátorem (Koncept → místa a řádky → cílový stav, bez šablony řádků, přepisy jen odlišné od druhu), formát záznamů a krok Smlouvy v plánu převodu z `importPlanSteps` (#185 D128–D130) |
 | `help-inactive-modules.md` | — | Nápověda a moduly zdroje dat: hlavička `modules:` na stránkách nápovědy s kontrolou, lokalizované názvy modulů v `ModuleDefinition`, asistent označí stránky nezapnutých doplňků poznámkou místo skrytí (#178 D13, nahrazuje #170 D7 v části o asistentovi) |
 | `addons-settings-page.md` | — | Stránka Doplňky v Nastavení: zapnutí a vypnutí doplňku administrátorem na pozadí přes `ds-module`, pravidla ve službě, zámek upgradu zdroje dat, evidence změn, kontroly před vypnutím `disableChecks`, `ds-module finish` (#178 D1–D12) |
+| `module-policy.md` | — | Politika modulů serveru: allowlist `modulePolicy` v `server.json` pro moduly z dalších kořenů a doplňky s `restricted`, `shpd-server module-policy`, pravidlo `notAllowed` v `DataSourceAddons`, nálezy v `doctor` (#201 D1–D6) |
 
 ## Frontend — shell, navigace, viewery
 
@@ -249,7 +251,6 @@ v [`docs/design-system.md`](../docs/design-system.md).
 | `design-system-detail-preview.md` | Široký detail s náhledem přílohy vedle údajů: rozdělení od šířky detailu `70rem` (měření v JS, `DETAIL_SPLIT_MIN`), náhled na všech tabech, pořadí příloh z pošty první, Skrýt / Zobrazit náhled, sdílený `AttachmentPreview` s review, nadpis v bloku `attachment-grid` (Došlá a Odeslaná pošta) (#202, D162–D164, D167, D168, D170) |
 | `design-system-form-preview.md` | Editační formulář s náhledem přílohy vedle polí: bod rozšíření `attachmentGroups` a služba `RecordAttachmentSection` pro detail i formulář (přílohy došlé pošty u dokladu), endpoint `attachment-preview`, panel nad všemi taby 60 : 40, Spisovna a pošta místo prvku `attachmentsView` (#202, D165, D166) |
 | `design-system-form-preview-layout.md` | Formulář s přílohou přes celou výšku: velký modal skoro přes celé okno, sloupec náhledu přes celou výšku s křížkem v liště (`Modal` `side`), sloupce 1 : 1, rozdělení podle šířky karty, náhled dokladu v dialogu řádku, řádky dokladu s popisem nad čísly pod `64rem` (`title_column`) (#209, D171–D175, D177) |
-| `design-system-list-width.md` | Nastavitelná šířka seznamu vieweru: táhlo na hraně seznamu a detailu (myš, dotyk, klávesnice, dvojklik = výchozí), jedna šířka pro zařízení a zdroj dat v localStorage, ořez v užším vieweru a práh draweru ze šířky seznamu, sdílený `PanelResizer` pro pozdější sidebar (#212, D180–D186) |
 
 ## Mobilní (responzivní) UI
 

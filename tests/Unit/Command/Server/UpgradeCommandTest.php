@@ -18,6 +18,8 @@ class TestableUpgradeCommand extends UpgradeCommand
     public array $stepLog = [];
     /** @var array<string, int> substring → exit code */
     public array $stepExitCodes = [];
+    /** @var list<string> další kořeny modulů — nikdy ze server.json stroje */
+    public array $extraRoots = [];
 
     public function __construct(
         private readonly string $repoRoot,
@@ -37,6 +39,11 @@ class TestableUpgradeCommand extends UpgradeCommand
     protected function getServerMode(): string
     {
         return $this->serverMode;
+    }
+
+    protected function getExtraModuleRoots(): array
+    {
+        return $this->extraRoots;
     }
 
     protected function getEuid(): int
@@ -82,6 +89,26 @@ class TestableUpgradeCommand extends UpgradeCommand
     }
 }
 
+/** Skutečné čtení kořenů modulů, jen s vlastní cestou k server.json. */
+class UpgradeCommandWithServerConfig extends UpgradeCommand
+{
+    public function __construct(private readonly string $path)
+    {
+        parent::__construct();
+    }
+
+    protected function getServerConfigPath(): string
+    {
+        return $this->path;
+    }
+
+    /** @return list<string> */
+    public function roots(): array
+    {
+        return $this->getExtraModuleRoots();
+    }
+}
+
 class UpgradeCommandTest extends TestCase
 {
     private string $repoRoot;
@@ -94,8 +121,14 @@ class UpgradeCommandTest extends TestCase
 
     protected function tearDown(): void
     {
-        @rmdir($this->repoRoot . '/.git');
-        @rmdir($this->repoRoot);
+        $items = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($this->repoRoot, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST,
+        );
+        foreach ($items as $item) {
+            $item->isDir() ? rmdir($item->getPathname()) : unlink($item->getPathname());
+        }
+        rmdir($this->repoRoot);
     }
 
     /**
@@ -523,5 +556,292 @@ class UpgradeCommandTest extends TestCase
         $this->assertStringContainsString('[run]  nginx reload (docs/nginx/ changed)', $display);
         $this->assertStringContainsString('[skip] php-fpm reload (no docs/php/ changes)', $display);
         $this->assertSame([], $cmd->stepLog);
+    }
+
+    // --- další kořeny modulů (#201 D7) ---
+
+    /** Adresář privátního checkoutu s kořenem modules/; vrací cestu repozitáře. */
+    private function privateRepo(string $name): string
+    {
+        $path = $this->repoRoot . '/extra/' . $name;
+        mkdir($path . '/.git', 0755, true);
+        mkdir($path . '/modules', 0755, true);
+        return $path;
+    }
+
+    /**
+     * Odpovědi gitu pro privátní repozitář — patří před obecnou mapu.
+     *
+     * @return array<string, array{lines: string[], exitCode: int}>
+     */
+    private function privateCaptureMap(string $path, int $incoming): array
+    {
+        $git = "git -C '{$path}' ";
+        return [
+            "git -C '{$path}/modules' rev-parse --show-toplevel" => ['lines' => [$path], 'exitCode' => 0],
+            $git . 'status' => ['lines' => [], 'exitCode' => 0],
+            $git . 'rev-parse --short' => ['lines' => ['fff0000'], 'exitCode' => 0],
+            $git . 'rev-list' => ['lines' => [(string) $incoming], 'exitCode' => 0],
+            $git . 'log' => ['lines' => ['3333333 private change'], 'exitCode' => 0],
+        ];
+    }
+
+    public function testGroupRepositoriesMergesRootsAndKeepsOrder(): void
+    {
+        $cmd = new TestableUpgradeCommand($this->repoRoot);
+        $this->assertSame(
+            ['repositories' => ['/x/b', '/x/a'], 'skipped' => ['/x/plain']],
+            $cmd->groupRepositories('/x/main', [
+                '/x/b/modules' => '/x/b',
+                '/x/plain' => null,
+                '/x/a/modules' => '/x/a',
+                '/x/b/other' => '/x/b',
+                '/x/main/extra' => '/x/main',
+            ]),
+        );
+    }
+
+    public function testHasWork(): void
+    {
+        $cmd = new TestableUpgradeCommand($this->repoRoot);
+        $this->assertFalse($cmd->hasWork([0, 0], false));
+        $this->assertTrue($cmd->hasWork([0, 2], false));
+        $this->assertTrue($cmd->hasWork([3, 0], false));
+        $this->assertTrue($cmd->hasWork([0, 0], true));
+    }
+
+    public function testRootOutsideGitIsSkippedAndUpgradeContinues(): void
+    {
+        $plain = sys_get_temp_dir() . '/shpd-upgrade-plain-' . uniqid();
+        mkdir($plain);
+        try {
+            $cmd = new TestableUpgradeCommand($this->repoRoot);
+            $cmd->extraRoots = [$plain];
+            $cmd->captureMap = $this->happyCaptureMap();
+            $tester = new CommandTester($cmd);
+
+            $this->assertSame(0, $tester->execute([]));
+            $this->assertStringContainsString("[skip] module root {$plain} (not a git checkout", $tester->getDisplay());
+            $this->assertCount(2, $cmd->stepLog); // pull, ds-upgrade-all
+            foreach (array_merge($cmd->captureLog, $cmd->stepLog) as $shellCmd) {
+                $this->assertStringNotContainsString($plain, $shellCmd);
+            }
+        } finally {
+            rmdir($plain);
+        }
+    }
+
+    public function testTwoRootsInOneRepositoryArePulledOnce(): void
+    {
+        $repo = $this->privateRepo('acme');
+        mkdir($repo . '/more');
+        $cmd = new TestableUpgradeCommand($this->repoRoot);
+        $cmd->extraRoots = [$repo . '/modules', $repo . '/more'];
+        $cmd->captureMap = ["git -C '{$repo}/more' rev-parse --show-toplevel" => ['lines' => [$repo], 'exitCode' => 0]]
+            + $this->privateCaptureMap($repo, 2) + $this->happyCaptureMap();
+        $tester = new CommandTester($cmd);
+
+        $this->assertSame(0, $tester->execute([]));
+        $this->assertSame([
+            "cd '{$this->repoRoot}' && git pull --ff-only",
+            "cd '{$repo}' && git pull --ff-only",
+            "'{$this->repoRoot}/bin/shpd-server' ds-upgrade-all",
+        ], $cmd->stepLog);
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('Upgraded abc1234 → abc1234 (3 commits)', $display);
+        $this->assertStringContainsString("Upgraded {$repo}: fff0000 → fff0000 (2 commits)", $display);
+    }
+
+    public function testRootInsideMainCheckoutNeedsNoPullOfItsOwn(): void
+    {
+        mkdir($this->repoRoot . '/inner');
+        $cmd = new TestableUpgradeCommand($this->repoRoot);
+        $cmd->extraRoots = [$this->repoRoot . '/inner'];
+        $cmd->captureMap = ['--show-toplevel' => ['lines' => [realpath($this->repoRoot)], 'exitCode' => 0]] + $this->happyCaptureMap();
+        $tester = new CommandTester($cmd);
+
+        $this->assertSame(0, $tester->execute([]));
+        $this->assertCount(2, $cmd->stepLog); // pull, ds-upgrade-all
+    }
+
+    /** @return array<string, array{string, array{lines: string[], exitCode: int}, string}> */
+    public static function privatePreflightFailures(): array
+    {
+        return [
+            'dirty' => ['status', ['lines' => [' M modules/x.php'], 'exitCode' => 0], 'Working tree is not clean'],
+            'detached' => ['rev-parse --abbrev-ref', ['lines' => ['HEAD'], 'exitCode' => 0], 'Detached HEAD'],
+            'fetch' => ['fetch', ['lines' => ['Permission denied (publickey).'], 'exitCode' => 128], 'git fetch failed'],
+            'no origin branch' => ['rev-list', ['lines' => ['fatal: ambiguous argument'], 'exitCode' => 128], 'Could not compare with origin/stable'],
+            'diverged' => ['merge-base', ['lines' => [], 'exitCode' => 1], 'Local commits diverge from origin/stable'],
+        ];
+    }
+
+    /** @param array{lines: string[], exitCode: int} $result */
+    #[\PHPUnit\Framework\Attributes\DataProvider('privatePreflightFailures')]
+    public function testPrivatePreflightFailureStopsBeforeAnyPull(string $gitCommand, array $result, string $message): void
+    {
+        $repo = $this->privateRepo('acme');
+        $cmd = new TestableUpgradeCommand($this->repoRoot);
+        $cmd->extraRoots = [$repo . '/modules'];
+        $cmd->captureMap = ["git -C '{$repo}' {$gitCommand}" => $result]
+            + $this->privateCaptureMap($repo, 2) + $this->happyCaptureMap();
+        $tester = new CommandTester($cmd);
+
+        $this->assertSame(1, $tester->execute([]));
+        $this->assertStringContainsString("{$repo}: {$message}", $tester->getDisplay());
+        $this->assertSame([], $cmd->stepLog);
+    }
+
+    public function testCheckoutThatGitRefusesIsAnErrorNotASkip(): void
+    {
+        $repo = $this->privateRepo('acme');
+        $cmd = new TestableUpgradeCommand($this->repoRoot);
+        $cmd->extraRoots = [$repo . '/modules'];
+        $cmd->captureMap = ['--show-toplevel' => ['lines' => ['fatal: detected dubious ownership in repository'], 'exitCode' => 128]]
+            + $this->happyCaptureMap();
+        $tester = new CommandTester($cmd);
+
+        $this->assertSame(1, $tester->execute([]));
+        $this->assertStringContainsString('dubious ownership', $tester->getDisplay());
+        $this->assertStringNotContainsString('[skip]', $tester->getDisplay());
+        $this->assertSame([], $cmd->stepLog);
+    }
+
+    public function testMissingModuleRootAborts(): void
+    {
+        $cmd = new TestableUpgradeCommand($this->repoRoot);
+        $cmd->extraRoots = [$this->repoRoot . '/nope'];
+        $cmd->captureMap = $this->happyCaptureMap();
+        $tester = new CommandTester($cmd);
+
+        $this->assertSame(1, $tester->execute([]));
+        $this->assertStringContainsString('Module root does not exist', $tester->getDisplay());
+        $this->assertSame([], $cmd->stepLog);
+    }
+
+    public function testPrivateChangeOnlyPullsItAndRunsDsUpgradeAll(): void
+    {
+        $repo = $this->privateRepo('acme');
+        $cmd = new TestableUpgradeCommand($this->repoRoot);
+        $cmd->extraRoots = [$repo . '/modules'];
+        $cmd->captureMap = $this->privateCaptureMap($repo, 1) + $this->happyCaptureMap([], 0);
+        $tester = new CommandTester($cmd);
+
+        $this->assertSame(0, $tester->execute([]));
+        $this->assertSame([
+            "cd '{$repo}' && git pull --ff-only",
+            "'{$this->repoRoot}/bin/shpd-server' ds-upgrade-all",
+        ], $cmd->stepLog);
+        // Plán kroků se počítá jen z diffu hlavního repozitáře.
+        foreach ($cmd->captureLog as $shellCmd) {
+            $this->assertStringNotContainsString("git -C '{$repo}' diff", $shellCmd);
+        }
+    }
+
+    public function testPrivatePullFailureStopsBeforeDsUpgradeAllAndReportsState(): void
+    {
+        $repo = $this->privateRepo('acme');
+        $last = $this->privateRepo('billing');
+        $cmd = new TestableUpgradeCommand($this->repoRoot);
+        $cmd->extraRoots = [$repo . '/modules', $last . '/modules'];
+        $cmd->captureMap = $this->privateCaptureMap($repo, 2) + $this->privateCaptureMap($last, 1) + $this->happyCaptureMap(['composer.lock']);
+        $cmd->stepExitCodes = ["cd '{$repo}'" => 1];
+        $tester = new CommandTester($cmd);
+
+        $this->assertSame(1, $tester->execute([]));
+        $this->assertCount(2, $cmd->stepLog); // pull hlavního, pull acme
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString("Step \"git pull {$repo}\" failed", $display);
+        $this->assertStringContainsString("[deployed]     {$this->repoRoot} (abc1234 → abc1234)", $display);
+        $this->assertStringContainsString("[not deployed] {$repo} (still fff0000, 2 incoming commits)", $display);
+        $this->assertStringContainsString("[not deployed] {$last} (still fff0000, 1 incoming commits)", $display);
+        $this->assertStringContainsString('including ds-upgrade-all, did not run', $display);
+        // Bez --full by další běh přeskočil composer i frontend hlavního repozitáře.
+        $this->assertStringContainsString('shpd-server upgrade --full', $display);
+    }
+
+    public function testMainPullFailureNeedsNoFullRerun(): void
+    {
+        $cmd = new TestableUpgradeCommand($this->repoRoot);
+        $cmd->captureMap = $this->happyCaptureMap();
+        $cmd->stepExitCodes = ['git pull' => 1];
+        $tester = new CommandTester($cmd);
+
+        $this->assertSame(1, $tester->execute([]));
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString("[not deployed] {$this->repoRoot}", $display);
+        $this->assertStringNotContainsString('--full', $display);
+    }
+
+    public function testUpToDateOnlyWithoutChangesEverywhere(): void
+    {
+        $repo = $this->privateRepo('acme');
+        $cmd = new TestableUpgradeCommand($this->repoRoot);
+        $cmd->extraRoots = [$repo . '/modules'];
+        $cmd->captureMap = $this->privateCaptureMap($repo, 0) + $this->happyCaptureMap([], 0);
+        $tester = new CommandTester($cmd);
+
+        $this->assertSame(0, $tester->execute([]));
+        $this->assertStringContainsString('Already up to date.', $tester->getDisplay());
+        $this->assertSame([], $cmd->stepLog);
+    }
+
+    public function testDryRunListsIncomingCommitsPerRepository(): void
+    {
+        $repo = $this->privateRepo('acme');
+        $cmd = new TestableUpgradeCommand($this->repoRoot);
+        $cmd->extraRoots = [$repo . '/modules'];
+        $cmd->captureMap = $this->privateCaptureMap($repo, 1) + $this->happyCaptureMap();
+        $tester = new CommandTester($cmd);
+
+        $this->assertSame(0, $tester->execute(['--dry-run' => true]));
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('Incoming commits (3):', $display);
+        $this->assertStringContainsString("Incoming commits in {$repo} (1):", $display);
+        $this->assertStringContainsString('3333333 private change', $display);
+        $this->assertStringContainsString("[run]  git pull --ff-only\n", $display);
+        $this->assertStringContainsString("[run]  git pull --ff-only {$repo}\n", $display);
+        $this->assertSame([], $cmd->stepLog);
+    }
+
+    public function testRootPullsPrivateRepositoryAsShipardUser(): void
+    {
+        $repo = $this->privateRepo('acme');
+        $cmd = new TestableUpgradeCommand($this->repoRoot, 'production', euid: 0, currentUser: 'root', shipardUser: 'shipard');
+        $cmd->extraRoots = [$repo . '/modules'];
+        $cmd->captureMap = $this->privateCaptureMap($repo, 1) + $this->happyCaptureMap([], 0);
+        $tester = new CommandTester($cmd);
+
+        $this->assertSame(0, $tester->execute([]));
+        $this->assertStringStartsWith("sudo -u 'shipard' -H sh -c", $cmd->stepLog[0]);
+        $this->assertStringContainsString($repo, $cmd->stepLog[0]);
+        foreach ($cmd->captureLog as $shellCmd) {
+            $this->assertStringStartsWith("sudo -u 'shipard' -H git", $shellCmd);
+        }
+    }
+
+    // --- čtení kořenů ze server.json ---
+
+    public function testExtraRootsWithoutServerConfigAreEmpty(): void
+    {
+        $this->assertSame([], (new UpgradeCommandWithServerConfig($this->repoRoot . '/server.json'))->roots());
+    }
+
+    public function testExtraRootsComeFromServerConfig(): void
+    {
+        $path = $this->repoRoot . '/server.json';
+        file_put_contents($path, json_encode([
+            'host' => 'h', 'port' => 3306, 'admin_user' => 'u', 'admin_password' => 'p', 'mode' => 'production',
+            'extraModulesPath' => ['/x/a/modules', '/x/b/modules'],
+        ]));
+        $this->assertSame(['/x/a/modules', '/x/b/modules'], (new UpgradeCommandWithServerConfig($path))->roots());
+    }
+
+    public function testInvalidServerConfigIsNotTreatedAsNoRoots(): void
+    {
+        $path = $this->repoRoot . '/server.json';
+        file_put_contents($path, '{broken');
+        $this->expectException(\RuntimeException::class);
+        (new UpgradeCommandWithServerConfig($path))->roots();
     }
 }

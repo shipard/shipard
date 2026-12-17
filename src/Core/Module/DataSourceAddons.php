@@ -10,11 +10,15 @@ use Shipard\Core\Config\DataSourceConfig;
  * Moduly zdroje dat a pravidla zapnutí a vypnutí doplňku — **jediné místo**
  * těchto pravidel (#178 D3). Volá ho `shpd-ds ds-module` i stránka Doplňky
  * v Nastavení; o tom, zda doplněk zapnout nebo vypnout jde, nerozhoduje
- * nikdo jiný (D12 — politika serveru se později přidá sem).
+ * nikdo jiný (D12).
  *
  * Pravidla (#170 D5, U2):
  *  - zapnout jde jen doplněk (`kind: addon`) nebo modul z dalšího kořene;
  *    jádro přichází s instalačním modulem a ten se nemění;
+ *  - modul, který podléhá politice serveru ({@see ModulePolicy}, #201),
+ *    jen s jejím povolením — jinak se ani nenabízí. Posuzuje se jen
+ *    zapínaný modul, ne jeho závislosti (D5). Zapnutý modul, který povolení
+ *    nemá, zůstává vidět a vypnout jde (D6);
  *  - nový seznam musí projít resolverem — chybou jsou jen hlášky, které
  *    přidáním modulu **přibyly**; co resolver hlásí už nad současným
  *    seznamem, je varování;
@@ -38,11 +42,15 @@ final class DataSourceAddons
     /**
      * @param iterable<ModuleDefinition> $definitions všechny dostupné moduly (všechny kořeny)
      * @param iterable<mixed> $direct                 `modules` z `config/main.json`
+     * @param ModulePolicy $policy                    politika modulů serveru
+     * @param string $dsId                            ID zdroje dat, pro který politika platí
      */
     public function __construct(
         iterable $definitions,
         iterable $direct,
         private readonly ModulePathResolver $resolver,
+        private readonly ModulePolicy $policy,
+        private readonly string $dsId,
     ) {
         $byId = [];
         foreach ($definitions as $definition) {
@@ -63,12 +71,15 @@ final class DataSourceAddons
      * @throws \RuntimeException nečitelný `main.json`
      * @throws \Throwable        definice modulů nejdou načíst
      */
-    public static function forDataSource(string $dsDir, ModulePathResolver $resolver): self
+    public static function forDataSource(string $dsDir, ModulePathResolver $resolver, ModulePolicy $policy): self
     {
+        $config = new DataSourceConfig($dsDir);
         return new self(
             ModuleLoader::loadAllModules($resolver),
-            (new DataSourceConfig($dsDir))->getModules(),
+            $config->getModules(),
             $resolver,
+            $policy,
+            $config->getId(),
         );
     }
 
@@ -86,8 +97,9 @@ final class DataSourceAddons
     /**
      * Přehled modulů zdroje dat: klíče `direct`, `active`, `availableAddons`,
      * `availableExtraModules` a `errors` jsou kontrakt `ds-module list --json`
-     * (docs/cli.md); `addons` je navíc pro stránku Doplňky — všechny doplňky
-     * ze všech kořenů se stavem.
+     * (docs/cli.md); `addons` je navíc pro stránku Doplňky — doplňky ze všech
+     * kořenů se stavem. Neaktivní modul, který zdroj dat podle politiky
+     * serveru zapnout nesmí, v dostupných ani v `addons` není (#201 D4).
      *
      * @return array{
      *     direct: list<string>,
@@ -126,6 +138,9 @@ final class DataSourceAddons
         $addons = [];
         foreach ($definitions as $id => $module) {
             $extraRoot = !$this->resolver->isInMainRoot($id);
+            if (!isset($active[$id]) && !$this->permitted($module)) {
+                continue;
+            }
 
             if ($module->kind === ModuleKind::Addon) {
                 $isActive = isset($active[$id]);
@@ -166,7 +181,7 @@ final class DataSourceAddons
      * Smí se modul zapnout a jak bude seznam vypadat.
      *
      * @throws AddonRuleException `notFound`, `installModule`, `coreModule`,
-     *     `alreadyActive`, `wouldNotResolve`
+     *     `notAllowed`, `alreadyActive`, `wouldNotResolve`
      */
     public function planEnable(string $id): AddonPlan
     {
@@ -179,6 +194,9 @@ final class DataSourceAddons
         }
         if ($module->kind === ModuleKind::Core && $this->resolver->isInMainRoot($id)) {
             throw new AddonRuleException(AddonRuleException::CORE_MODULE, $id);
+        }
+        if (!$this->permitted($module)) {
+            throw new AddonRuleException(AddonRuleException::NOT_ALLOWED, $id);
         }
 
         $currentErrors = [];
@@ -252,6 +270,12 @@ final class DataSourceAddons
         }
 
         return new AddonPlan(AddonPlan::DISABLE, $id, $remaining, deactivated: $deactivated);
+    }
+
+    /** Smí zdroj dat modul podle politiky serveru zapnout (#201 D4)? */
+    private function permitted(ModuleDefinition $module): bool
+    {
+        return $this->policy->permits($module, $this->resolver->isInMainRoot($module->id), $this->dsId);
     }
 
     /**

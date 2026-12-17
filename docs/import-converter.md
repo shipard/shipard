@@ -94,8 +94,9 @@ Konektor je třída s rozhraním
   `core.imports.connectors`. Id je neutrální schválně: jádro doplněk
   nejmenuje. Instance staví `ImportConnectors::fromConfig()`.
 - Konektor typicky leží v **privátním modulu** (`extraModulesPath`) a ve
-  zdroji dat musí být zapnutý (`shpd-ds ds-module enable <id>`) —
-  kompilátor čte jen aktivní moduly.
+  zdroji dat musí být povolený politikou serveru (`shpd-server module-policy
+  allow <id> <ds>`, [modules.md](modules.md) 10.10) a zapnutý (`shpd-ds
+  ds-module enable <id>`) — kompilátor čte jen aktivní moduly.
 - Zdroj převodu, jehož druh konektor nemá, to ukáže v seznamu i v detailu
   a mapy u něj obnovit nejdou (`ConnectorMissing`).
 

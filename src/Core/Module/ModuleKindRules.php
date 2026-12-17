@@ -15,6 +15,11 @@ namespace Shipard\Core\Module;
  *  3. Každý modul je dosažitelný z některého instalačního modulu, nebo je
  *     doplněk, nebo závislost doplňku. Co nesplní nic z toho, nejde ve
  *     zdroji dat zapnout jinak než ruční úpravou `main.json`.
+ *  4. `restricted` (politika modulů serveru, #201 D1) smí mít jen doplněk.
+ *  5. Doplněk bez `restricted` nezávisí, ani tranzitivně, na doplňku
+ *     s `restricted` — povolení se kontroluje jen u přímých modulů zdroje dat
+ *     (#201 D5), závislostí by ho tak přinesl kdokoli. Instalační modul smí:
+ *     volí ho správce serveru.
  *
  * Závislost na modulu, který mezi definicemi není, se tu neposuzuje — hlásí
  * ji {@see ModuleResolver}. Cyklus výpočet nezastaví.
@@ -53,6 +58,24 @@ final class ModuleKindRules
             } elseif ($id === self::BASE_INSTALL_MODULE) {
                 $violations[] = "Install module '{$id}' depends on add-on " . self::quoted($addons)
                     . ' — an add-on is enabled per data source, not shipped with the base installation';
+            }
+        }
+
+        foreach ($byId as $id => $definition) {
+            if ($definition->restricted && $definition->kind !== ModuleKind::Addon) {
+                $violations[] = "Module '{$id}' is restricted but is not an add-on"
+                    . ' — only an add-on can be restricted by the server module policy';
+            }
+            if ($definition->restricted || $definition->kind !== ModuleKind::Addon) {
+                continue;
+            }
+            $restricted = array_values(array_filter(
+                self::closure($id, $byId),
+                static fn (string $dependencyId): bool => $byId[$dependencyId]->restricted,
+            ));
+            if ($restricted !== []) {
+                $violations[] = "Add-on '{$id}' depends on restricted add-on " . self::quoted($restricted)
+                    . ' — it would bypass the server module policy; make it restricted too';
             }
         }
 
