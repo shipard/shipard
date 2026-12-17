@@ -1568,12 +1568,18 @@ příkaz ke kódům pravidel jen skládá anglické věty.
   / `extra root`, dostupné neaktivní doplňky a dostupné neaktivní moduly
   z dalších kořenů (`extraModulesPath`). Neaktivní jádro ani instalační
   moduly se nenabízejí — zapnout nejdou; doplněk z dalšího kořene je jen
-  mezi doplňky. `--json` vrací `{direct, active[], availableAddons[],
+  mezi doplňky. Modul z dalšího kořene a omezený doplněk (`restricted`),
+  který zdroj dat nemá povolený politikou serveru (#201,
+  [modules.md](modules.md) 10.10), se nenabízí. `--json` vrací `{direct, active[], availableAddons[],
   availableExtraModules[], errors[]}` (`errors` = hlášky resolveru —
   neznámý modul v `main.json`, cyklus).
 - **`enable <id>`** — modul musí existovat v některém kořeni a být
   **doplněk nebo modul z dalšího kořene**; jádro a `install.*` příkaz
-  odmítne (jádro přichází s instalačním modulem). Už aktivní modul — přímo
+  odmítne (jádro přichází s instalačním modulem). Modul z dalšího kořene
+  a omezený doplněk navíc musí zdroji dat povolit **politika serveru**
+  (`shpd-server module-policy allow`, #201 D4) — jinak exit 1 (`not allowed
+  for this data source by the server module policy`), i když už zapnutý je;
+  `--force` pro to není. Povolení kryje i závislosti modulu. Už aktivní modul — přímo
   i přes závislost — dá `unchanged`, exit 0, `main.json` beze změny. Před
   zápisem musí nový seznam projít resolverem: chybějící závislost nebo
   cyklus je chyba a nic se nezapíše. Chybou jsou jen hlášky, které přidáním
@@ -1583,7 +1589,8 @@ příkaz ke kódům pravidel jen skládá anglické věty.
 - **`disable <id> [--force]`** — jen modul uvedený **přímo** v `modules`
   a mimo `install.*`. Modul aktivní jen jako závislost, modul, který by po
   odebrání zůstal aktivní (příkaz vypíše, které moduly ho potřebují),
-  instalační modul i modul, který zapnutý není, končí chybou. **Tabulky
+  instalační modul i modul, který zapnutý není, končí chybou. Politika
+  serveru vypnutí neomezuje. **Tabulky
   modulu v databázi zůstávají** ([modules.md](modules.md) §9).
   Před zápisem běží **kontroly před vypnutím** (#178 D10, pole
   `disableChecks`, [modules.md](modules.md) kap. 5) všech modulů, které

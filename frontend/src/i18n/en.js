@@ -1019,6 +1019,7 @@ export default {
   'addons.rule.notFound': 'The add-on is not on this server',
   'addons.rule.installModule': 'This module defines the data source and cannot be enabled or disabled',
   'addons.rule.coreModule': 'The module is part of the application core and is not enabled separately',
+  'addons.rule.notAllowed': 'The add-on is not allowed for this data source. Ask the server administrator to allow it.',
   'addons.rule.alreadyActive': 'The add-on is already enabled',
   'addons.rule.wouldNotResolve': 'The add-on cannot be enabled — a module it needs is missing. Pass this to the server administrator.',
   'addons.rule.notEnabled': 'The add-on is not enabled',

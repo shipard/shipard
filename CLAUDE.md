@@ -387,7 +387,13 @@ smí názvy nést — tam jsou potřeba k práci.
   konzole. **Pravidla jsou na jednom místě** — `Core\Module\DataSourceAddons`
   (`snapshot` / `planEnable` / `planDisable` → `AddonPlan` nebo
   `AddonRuleException` s kódem); stránka, API ani příkaz si dostupnost
-  nepočítají samy (budoucí politika serveru patří do služby). Request změnu
+  nepočítají samy. Tamtéž se uplatňuje **politika modulů serveru** (#201,
+  `docs/modules.md` 10.10): modul z dalšího kořene a doplněk s `"restricted":
+  true` smí zdroj dat zapnout, jen když mu ho povolí sekce `modulePolicy`
+  v `server.json` (výklad jen `Core\Module\ModulePolicy`, co politice podléhá
+  říká jen `governs()`; neplatná nebo chybějící sekce = nic povoleno) —
+  nepovolený se nenabízí a zapnutí skončí kódem `notAllowed`, vypnutí
+  politika neomezuje. Request změnu
   ověří, založí řádek evidence a spustí odpojený `shpd-ds ds-module <akce>
   <id> --change=<id>` (`AddonChangeSpawner`) — `ds-upgrade` uvnitř requestu
   nikdy. **Zámek zdroje dat** `Core\Server\DataSourceUpgradeLock`

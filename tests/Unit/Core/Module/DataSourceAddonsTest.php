@@ -12,6 +12,7 @@ use Shipard\Core\Module\DataSourceAddons;
 use Shipard\Core\Module\ModuleDefinition;
 use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Core\Module\ModulePolicy;
 
 /**
  * Pravidla zapnutí a vypnutí doplňku na jednom místě (#178 D3) — tatáž,
@@ -20,6 +21,9 @@ use Shipard\Core\Module\ModulePathResolver;
  */
 class DataSourceAddonsTest extends TestCase
 {
+    private const string DS_ID = 'abcd-efgh-ijkl-mnop';
+    private const string OTHER_DS_ID = 'zzzz-zzzz-zzzz-zzzz';
+
     private string $tmpDir;
     private string $mainRoot;
     private string $extraRoot;
@@ -68,22 +72,33 @@ class DataSourceAddonsTest extends TestCase
     }
 
     /** @param list<string> $dependencies */
-    private function makeModule(string $root, string $id, array $dependencies = [], bool $addon = false, ?string $name = null): void
+    private function makeModule(string $root, string $id, array $dependencies = [], bool $addon = false, ?string $name = null, bool $restricted = false): void
     {
         [$group, $module] = explode('.', $id);
         $dir = $root . '/' . $group . '/' . $module;
         mkdir($dir, 0755, true);
         file_put_contents($dir . '/module.jsonc', json_encode(
             ['id' => $id, 'name' => $name ?? $id, 'description' => "About {$id}", 'dependencies' => $dependencies]
-            + ($addon ? ['kind' => 'addon'] : []),
+            + ($addon ? ['kind' => 'addon'] : [])
+            + ($restricted ? ['restricted' => true] : []),
         ));
     }
 
-    /** @param list<mixed> $direct */
-    private function addons(array $direct = ['install.base']): DataSourceAddons
+    /**
+     * @param list<mixed> $direct
+     * @param array<string, list<string>>|null $allow politika serveru; `null` =
+     *     moduly z dalšího kořene povolené všem (testy ostatních pravidel)
+     */
+    private function addons(array $direct = ['install.base'], ?array $allow = null): DataSourceAddons
     {
         $resolver = new ModulePathResolver([$this->mainRoot, $this->extraRoot]);
-        return new DataSourceAddons(ModuleLoader::loadAllModules($resolver), $direct, $resolver);
+        return new DataSourceAddons(
+            ModuleLoader::loadAllModules($resolver),
+            $direct,
+            $resolver,
+            ModulePolicy::fromArray(['allow' => $allow ?? ['custacme.reporting' => ['*'], 'custacme.addon' => ['*']]]),
+            self::DS_ID,
+        );
     }
 
     private function rule(callable $call): AddonRuleException
@@ -344,7 +359,7 @@ class DataSourceAddonsTest extends TestCase
         $dsDir = $this->tmpDir . '/ds';
         mkdir($dsDir . '/config', 0755, true);
         file_put_contents($dsDir . '/config/main.json', json_encode([
-            'id' => 'abcd-efgh-ijkl-mnop',
+            'id' => self::DS_ID,
             'name' => 'Test DS',
             'database_name' => 'abcd_efgh_ijkl_mnop',
             'database_user' => 'shpd_abcdefgh',
@@ -352,10 +367,113 @@ class DataSourceAddonsTest extends TestCase
             'modules' => ['install.base', 'facility.rooms'],
         ]));
 
-        $addons = DataSourceAddons::forDataSource($dsDir, new ModulePathResolver([$this->mainRoot, $this->extraRoot]));
+        $resolver = new ModulePathResolver([$this->mainRoot, $this->extraRoot]);
+        $policy = ModulePolicy::fromArray(['allow' => ['custacme.reporting' => [self::DS_ID], 'custacme.addon' => [self::OTHER_DS_ID]]]);
+        $addons = DataSourceAddons::forDataSource($dsDir, $resolver, $policy);
 
         $this->assertSame(['install.base', 'facility.rooms'], $addons->direct());
         $this->assertSame('Rooms', $addons->definition('facility.rooms')?->name);
         $this->assertNull($addons->definition('nope.nothing'));
+        // Politika platí pro ID z main.json.
+        $this->assertSame(['install.base', 'facility.rooms', 'custacme.reporting'], $addons->planEnable('custacme.reporting')->modules);
+        $this->assertSame(AddonRuleException::NOT_ALLOWED, $this->rule(static fn () => $addons->planEnable('custacme.addon'))->rule);
+    }
+
+    // ── politika modulů serveru (#201) ──────────────────────────────────────
+
+    /**
+     * @param array<string, mixed> $snapshot
+     * @return array{list<string>, list<string>, list<string>} dostupné doplňky, dostupné moduly, doplňky stránky
+     */
+    private static function offered(array $snapshot): array
+    {
+        $governed = ['custacme.addon', 'custacme.reporting', 'facility.limited'];
+        return array_map(
+            static fn (string $key): array => array_values(array_intersect(array_column($snapshot[$key], 'id'), $governed)),
+            ['availableAddons', 'availableExtraModules', 'addons'],
+        );
+    }
+
+    public function testModuleNotAllowedByThePolicyIsNotOffered(): void
+    {
+        $this->makeModule($this->mainRoot, 'facility.limited', ['core.system'], addon: true, restricted: true);
+
+        $this->assertSame([[], [], []], self::offered($this->addons(allow: [])->snapshot()));
+        $this->assertSame([[], [], []], self::offered($this->addons(allow: [
+            'custacme.addon' => [self::OTHER_DS_ID],
+            'custacme.reporting' => [self::OTHER_DS_ID],
+            'facility.limited' => [self::OTHER_DS_ID],
+        ])->snapshot()), 'povolení jiného zdroje dat nestačí');
+
+        $snapshot = $this->addons(allow: [])->snapshot();
+        $this->assertContains('facility.core', array_column($snapshot['addons'], 'id'), 'běžný doplněk se politikou neřídí');
+        $this->assertContains('facility.core', array_column($snapshot['availableAddons'], 'id'));
+    }
+
+    public function testAllowedModuleIsOffered(): void
+    {
+        $this->makeModule($this->mainRoot, 'facility.limited', ['core.system'], addon: true, restricted: true);
+
+        $this->assertSame(
+            [['custacme.addon', 'facility.limited'], ['custacme.reporting'], ['custacme.addon', 'facility.limited']],
+            self::offered($this->addons(allow: [
+                'custacme.addon' => [self::DS_ID],
+                'custacme.reporting' => [self::OTHER_DS_ID, self::DS_ID],
+                'facility.limited' => ['*'],
+            ])->snapshot()),
+        );
+    }
+
+    public function testEnableOfAModuleNotAllowedIsRefused(): void
+    {
+        $this->makeModule($this->mainRoot, 'facility.limited', ['core.system'], addon: true, restricted: true);
+        $addons = $this->addons(allow: ['custacme.addon' => [self::OTHER_DS_ID]]);
+
+        foreach (['custacme.addon', 'custacme.reporting', 'facility.limited'] as $id) {
+            $e = $this->rule(static fn () => $addons->planEnable($id));
+            $this->assertSame(AddonRuleException::NOT_ALLOWED, $e->rule, $id);
+            $this->assertSame($id, $e->moduleId);
+        }
+        // Dřívější pravidla mají přednost — instalační modul politice nepodléhá.
+        $this->assertSame(AddonRuleException::INSTALL_MODULE, $this->rule(static fn () => $addons->planEnable('install.acme'))->rule);
+        $this->assertSame(AddonRuleException::CORE_MODULE, $this->rule(static fn () => $addons->planEnable('core.mail'))->rule);
+        $this->assertSame(['install.base', 'facility.core'], $addons->planEnable('facility.core')->modules);
+    }
+
+    public function testEnableOfAnAllowedModulePasses(): void
+    {
+        foreach ([[self::DS_ID], ['*']] as $dataSources) {
+            $addons = $this->addons(allow: ['custacme.addon' => $dataSources]);
+            $this->assertSame(['install.base', 'custacme.addon'], $addons->planEnable('custacme.addon')->modules);
+        }
+    }
+
+    /** D6: odebrání povolení modul nevypne — zůstává vidět a vypnout jde. */
+    public function testEnabledModuleWithoutPermissionStaysVisibleAndCanBeDisabled(): void
+    {
+        $addons = $this->addons(['install.base', 'custacme.addon'], allow: []);
+        $snapshot = $addons->snapshot();
+
+        $byId = array_column($snapshot['addons'], null, 'id');
+        $this->assertSame(DataSourceAddons::STATE_ENABLED, $byId['custacme.addon']['state']);
+        $this->assertContains('custacme.addon', array_column($snapshot['active'], 'id'));
+        $this->assertSame(['install.base'], $addons->planDisable('custacme.addon')->modules);
+        $this->assertSame(
+            AddonRuleException::NOT_ALLOWED,
+            $this->rule(static fn () => $addons->planEnable('custacme.addon'))->rule,
+            'pravidlo se vyhodnotí dřív než „už je aktivní“',
+        );
+    }
+
+    /** D5: povolení modulu kryje i moduly, které přinese jako závislosti. */
+    public function testDependenciesOfAnAllowedModuleAreNotChecked(): void
+    {
+        $this->makeModule($this->extraRoot, 'custacme.suite', ['custacme.reporting', 'custacme.addon'], addon: true);
+        $addons = $this->addons(allow: ['custacme.suite' => [self::DS_ID]]);
+
+        $this->assertSame(['install.base', 'custacme.suite'], $addons->planEnable('custacme.suite')->modules);
+
+        $active = array_column($this->addons(['install.base', 'custacme.suite'], allow: ['custacme.suite' => [self::DS_ID]])->snapshot()['addons'], null, 'id');
+        $this->assertSame(DataSourceAddons::STATE_DEPENDENCY, $active['custacme.addon']['state']);
     }
 }

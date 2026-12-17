@@ -381,7 +381,7 @@ function dispatch(
 		'sentMessages' => dispatchSentMessages($route, $auth, $tables, $db, $resolved, $configRuntime, $serverConfig),
 		'setup' => dispatchSetup($route, $request, $auth, $db, $alertCheckRegistry, $configRuntime, $modulePathResolver, resolveLanguage($request, $resolved->config), $tables, $resolved->config, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), $documentEventDispatcher),
 		'dsAbout' => dispatchDsAbout($route, $auth, $db, $configRuntime, $resolved->config, resolveLanguage($request, $resolved->config), $tables),
-		'addons' => dispatchAddons($route, $request, $auth, $db, $configRuntime, $resolved->config, $modulePathResolver, resolveLanguage($request, $resolved->config)),
+		'addons' => dispatchAddons($route, $request, $auth, $db, $configRuntime, $resolved->config, $modulePathResolver, $serverConfig, resolveLanguage($request, $resolved->config)),
 		'overview' => dispatchOverview($route, $auth, $db, $configRuntime, $resolved->config, $modulePathResolver, resolveLanguage($request, $resolved->config), $tables),
 		'statusItems' => dispatchStatusItems($route, $auth, $db, $configRuntime, $resolved->config, $serverConfig, resolveLanguage($request, $resolved->config), $tables, $resolved->state->getEffectiveState(), $resolved->state->isCronEnabled()),
 		'accbal'  => dispatchAccbal($route, $request, $db, $configRuntime, $journalEventDispatcher, $openItemLookup, $journalContributors),
@@ -1205,6 +1205,7 @@ function dispatchAddons(
 	?\Shipard\Core\Config\ConfigRuntime $configRuntime,
 	\Shipard\Core\Config\DataSourceConfig $dsConfig,
 	ModulePathResolver $modulePathResolver,
+	?ServerConfig $serverConfig,
 	string $language,
 ): Response {
 	$dsDir = $dsConfig->getDataSourceDir();
@@ -1212,7 +1213,13 @@ function dispatchAddons(
 	$helpLinks = null;
 	$ctrl = new \Shipard\Api\Controller\AddonsController(
 		addonsFactory: static fn (): \Shipard\Core\Module\DataSourceAddons
-			=> \Shipard\Core\Module\DataSourceAddons::forDataSource($dsDir, $modulePathResolver),
+			=> \Shipard\Core\Module\DataSourceAddons::forDataSource(
+				$dsDir,
+				$modulePathResolver,
+				$serverConfig !== null
+					? \Shipard\Core\Module\ModulePolicy::fromServerConfig($serverConfig)
+					: \Shipard\Core\Module\ModulePolicy::none(),
+			),
 		changeLog: new \Shipard\Core\Module\ModuleChangeLog($db),
 		lock: \Shipard\Core\Server\DataSourceUpgradeLock::forDataSource($dsDir),
 		checkContextFactory: static fn (): \Shipard\Core\Module\ModuleDisableCheckContext

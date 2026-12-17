@@ -14,6 +14,7 @@ use Shipard\Core\Module\ModuleChangeLog;
 use Shipard\Core\Module\ModuleClassLoader;
 use Shipard\Core\Module\ModuleDisableCheckContext;
 use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Core\Module\ModulePolicy;
 use Shipard\Core\Server\DataSourceUpgradeLock;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -43,6 +44,19 @@ class TestableDsModuleCommand extends DsModuleCommand
     protected function getModulePathResolver(): ModulePathResolver
     {
         return new ModulePathResolver($this->roots);
+    }
+
+    /**
+     * Politika modulů serveru — nikdy ze server.json stroje. Výchozí: moduly
+     * z dalšího kořene povolené všem (testy ostatních pravidel).
+     *
+     * @var array<string, list<string>>
+     */
+    public array $allow = ['custacme.reporting' => ['*'], 'custacme.addon' => ['*']];
+
+    protected function getModulePolicy(): ModulePolicy
+    {
+        return ModulePolicy::fromArray(['allow' => $this->allow]);
     }
 
     /** Zámek zdroje dat v dočasném adresáři, ne v adresáři běhu serveru. */
@@ -300,7 +314,56 @@ class DsModuleCommandTest extends TestCase
         $this->assertSame([], $data['errors']);
     }
 
+    /** #201 D4: nepovolený modul se nenabízí; tvar `--json` zůstává. */
+    public function testListOffersOnlyModulesAllowedByThePolicy(): void
+    {
+        $this->writeMainJson();
+        $tester = $this->makeTester();
+        $this->command->allow = ['custacme.reporting' => ['zzzz-zzzz-zzzz-zzzz']];
+
+        $tester->execute(['--json' => true]);
+        $data = json_decode($tester->getDisplay(), true);
+
+        $this->assertSame(['direct', 'active', 'availableAddons', 'availableExtraModules', 'errors'], array_keys($data));
+        $this->assertSame(['facility.broken', 'facility.core', 'facility.rooms'], array_column($data['availableAddons'], 'id'));
+        $this->assertSame([], $data['availableExtraModules']);
+
+        $this->command->allow = ['custacme.reporting' => ['abcd-efgh-ijkl-mnop']];
+        $tester->execute(['--json' => true]);
+        $data = json_decode($tester->getDisplay(), true);
+        $this->assertSame(['custacme.reporting'], array_column($data['availableExtraModules'], 'id'));
+    }
+
     // ── enable ──────────────────────────────────────────────────────────────
+
+    /** #201 D4: konzole má stejné pravidlo jako aplikace, `--force` ho neobejde. */
+    public function testEnableOfAModuleNotAllowedIsRefused(): void
+    {
+        $before = $this->writeMainJson();
+        $tester = $this->makeTester();
+        $this->command->allow = [];
+
+        foreach ([[], ['--force' => true]] as $options) {
+            $exit = $tester->execute(['action' => 'enable', 'id' => 'custacme.reporting'] + $options);
+            $this->assertSame(Command::FAILURE, $exit);
+            $this->assertStringContainsString('not allowed for this data source by the server module policy', $tester->getDisplay());
+            $this->assertStringContainsString('ask the server administrator', $tester->getDisplay());
+        }
+        $this->assertSame($before, $this->rawMainJson());
+        $this->assertSame(0, $this->command->upgradeCalls);
+    }
+
+    /** #201 D6: modul bez povolení jde vypnout, dál ale ne zapnout. */
+    public function testDisableIsNotLimitedByThePolicy(): void
+    {
+        $this->writeMainJson(['install.base', 'custacme.reporting']);
+        $tester = $this->makeTester();
+        $this->command->allow = [];
+
+        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'disable', 'id' => 'custacme.reporting']));
+        $this->assertSame(['install.base'], $this->mainJson()['modules']);
+        $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'enable', 'id' => 'custacme.reporting']));
+    }
 
     public function testEnableAddonAppendsItAndRunsUpgrade(): void
     {

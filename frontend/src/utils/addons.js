@@ -133,7 +133,7 @@ export function disableDialog(check) {
 export function ruleMessage(error) {
   const detail = Array.isArray(error?.details) ? error.details[0] : null;
   const known = [
-    'notFound', 'installModule', 'coreModule', 'alreadyActive',
+    'notFound', 'installModule', 'coreModule', 'notAllowed', 'alreadyActive',
     'wouldNotResolve', 'notEnabled', 'notDirect', 'requiredBy',
   ];
   const code = known.includes(detail?.code) ? detail.code : 'unknown';

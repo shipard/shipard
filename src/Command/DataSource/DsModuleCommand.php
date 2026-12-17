@@ -20,6 +20,7 @@ use Shipard\Core\Module\ModuleDisableChecks;
 use Shipard\Core\Module\ModuleDisableFinding;
 use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Core\Module\ModulePolicy;
 use Shipard\Core\Server\DataSourceUpgradeLock;
 use Shipard\Core\Server\MainConfigFile;
 use Shipard\Core\Server\MainConfigPatcher;
@@ -42,7 +43,9 @@ use Symfony\Component\Console\Output\OutputInterface;
  *
  * `enable` přijme jen doplněk (`kind: addon`) nebo modul z dalšího kořene
  * (`extraModulesPath`) — jádro přichází s instalačním modulem a ten se
- * nemění (U2). `disable` jen modul uvedený přímo v `modules`, mimo
+ * nemění (U2). Modul z dalšího kořene a omezený doplněk navíc musí zdroji
+ * dat povolit politika serveru (`shpd-server module-policy`, #201) — konzole
+ * ji neobejde, žádný `--force` pro ni není. `disable` jen modul uvedený přímo v `modules`, mimo
  * `install.*`, který žádný jiný aktivní modul nepotřebuje. Tabulky vypnutého
  * modulu v databázi zůstávají (docs/modules.md §9).
  *
@@ -107,6 +110,21 @@ class DsModuleCommand extends Command
             return new ModulePathResolver([$mainModulesPath]);
         }
         return ModulePathResolver::fromServerConfig($cfg, $mainModulesPath);
+    }
+
+    /**
+     * Politika modulů serveru (#201); bez čitelného server.json nic povoleno
+     * — modul z dalšího kořene pak stejně není vidět. Šev pro testy.
+     */
+    protected function getModulePolicy(): ModulePolicy
+    {
+        try {
+            $cfg = new ServerConfig();
+            $cfg->load();
+        } catch (\Throwable) {
+            return ModulePolicy::none();
+        }
+        return ModulePolicy::fromServerConfig($cfg);
     }
 
     /** Zámek zdroje dat — šev pro testy (adresář běhu mimo `/opt/shipard/run`). */
@@ -203,7 +221,7 @@ class DsModuleCommand extends Command
 
         $action = (string) $input->getArgument('action');
         if ($action === 'list') {
-            return $this->runList(new DataSourceAddons($definitions, $config->getModules(), $resolver), $input, $output);
+            return $this->runList(new DataSourceAddons($definitions, $config->getModules(), $resolver, $this->getModulePolicy(), $config->getId()), $input, $output);
         }
         if (!in_array($action, ['enable', 'disable', 'finish'], true)) {
             return $this->fail($output, "Unknown action '{$action}'. Use: list [--json] | enable <id> | disable <id> [--no-upgrade]");
@@ -279,7 +297,7 @@ class DsModuleCommand extends Command
                 }
             }
 
-            $addons = new DataSourceAddons($definitions, $config->getModules(), $resolver);
+            $addons = new DataSourceAddons($definitions, $config->getModules(), $resolver, $this->getModulePolicy(), $config->getId());
 
             return match ($action) {
                 'enable' => $this->runEnable($id, $addons, $dsDir, $noUpgrade, $output),
@@ -595,6 +613,7 @@ class DsModuleCommand extends Command
                 ? "'{$id}' is an install module — it defines the data source and cannot be enabled as an add-on."
                 : "'{$id}' is an install module — it defines the data source and cannot be disabled.",
             AddonRuleException::CORE_MODULE => "'{$id}' is a core module — core modules come with the install module and are not enabled separately. Only add-ons (kind: addon) and modules from extra roots can be enabled.",
+            AddonRuleException::NOT_ALLOWED => "Module '{$id}' is not allowed for this data source by the server module policy — ask the server administrator (shpd-server module-policy allow).",
             AddonRuleException::NOT_DIRECT => sprintf(
                 "Module '%s' is not enabled directly — it is active as a dependency of %s and cannot be disabled.",
                 $id,

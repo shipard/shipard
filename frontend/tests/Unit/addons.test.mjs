@@ -146,6 +146,7 @@ test('ruleMessage: klíč podle kódu pravidla a kdo doplněk potřebuje', () =>
     { key: 'addons.rule.requiredBy', params: { modules: 'Místnosti, c.d' } },
   );
   assert.deepEqual(ruleMessage({ details: [{ code: 'alreadyActive' }] }), { key: 'addons.rule.alreadyActive', params: { modules: '' } });
+  assert.equal(ruleMessage({ details: [{ code: 'notAllowed' }] }).key, 'addons.rule.notAllowed');
   assert.equal(ruleMessage({ details: [{ code: 'somethingNew' }] }).key, 'addons.rule.unknown');
   assert.equal(ruleMessage({ details: { findings: [] } }).key, 'addons.rule.unknown');
   assert.equal(ruleMessage(null).key, 'addons.rule.unknown');
