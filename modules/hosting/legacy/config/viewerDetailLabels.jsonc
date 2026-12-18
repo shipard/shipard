@@ -1,7 +1,8 @@
 {
     // hosting.legacy.viewerDetailLabels
     //
-    // Texty vieweru Staré zdroje dat (`Ui\LegacyDataSourcesViewer`) — jen
+    // Texty vieweru Staré zdroje dat (`Ui\LegacyDataSourcesViewer`) a akce
+    // Zahájit převod (`Conversion\ConversionTexts`) — jen
     // sekce `texts` (čte `TableViewer::detailText()`); tab Přehled je
     // sdílený v core.system.viewerDetailLabels. Holé `name` je anglická
     // varianta a shoduje se s fallbackem v PHP.
@@ -27,6 +28,78 @@
         "conversionLifecycle": { "name": "Provisioning", "name:cs": "Založení", "name:en": "Provisioning" },
         "conversionError": { "name": "Provisioning error", "name:cs": "Chyba založení", "name:en": "Provisioning error" },
         "openConversionTarget": { "name": "Open the new data source", "name:cs": "Otevřít nový zdroj dat", "name:en": "Open the new data source" },
+        // Akce Zahájit převod (#191 D35) — `Conversion\StartConversionAction`
+        // přes `ConversionTexts`: popisek, dialog, hlášky.
+        "start.label": { "name": "Start conversion", "name:cs": "Zahájit převod", "name:en": "Start conversion" },
+        "start.title": { "name": "Start conversion of the data source", "name:cs": "Zahájit převod zdroje dat", "name:en": "Start conversion of the data source" },
+        "start.about": {
+            "name": "Creates a request for a new data source in conversion mode and links it to this one. The server creates the data source on the next hosting-sync run. Steps on the source server (the server key, registering the data source, allowing the export) and the module policy of the new server stay manual — see docs/hosting.md §5.3d.",
+            "name:cs": "Založí požadavek na nový zdroj dat v režimu převodu a spojí ho s tímto zdrojem dat. Zdroj dat založí server při dalším běhu hosting-sync. Kroky na zdrojovém serveru (klíč serveru, registrace zdroje dat, povolení exportu) a politika modulů nového serveru zůstávají ruční — viz docs/hosting.md §5.3d.",
+            "name:en": "Creates a request for a new data source in conversion mode and links it to this one. The server creates the data source on the next hosting-sync run. Steps on the source server (the server key, registering the data source, allowing the export) and the module policy of the new server stay manual — see docs/hosting.md §5.3d."
+        },
+        "start.name": { "name": "Name", "name:cs": "Název", "name:en": "Name" },
+        "start.webId": { "name": "Web ID", "name:cs": "Web ID", "name:en": "Web ID" },
+        "start.webIdHint": {
+            "name": "Address of the new data source; the prefix new- marks a data source under conversion.",
+            "name:cs": "Adresa nového zdroje dat; předpona new- značí zdroj dat v převodu.",
+            "name:en": "Address of the new data source; the prefix new- marks a data source under conversion."
+        },
+        "start.server": { "name": "Server", "name:cs": "Server", "name:en": "Server" },
+        "start.owner": { "name": "Owner", "name:cs": "Vlastník", "name:en": "Owner" },
+        "start.ownerHint": {
+            "name": "Hosting user who becomes the administrator of the new data source.",
+            "name:cs": "Uživatel hostingu, který bude správcem nového zdroje dat.",
+            "name:en": "Hosting user who becomes the administrator of the new data source."
+        },
+        "start.installModule": { "name": "Install module", "name:cs": "Install modul", "name:en": "Install module" },
+        "start.language": { "name": "Language", "name:cs": "Jazyk", "name:en": "Language" },
+        "start.country": { "name": "Country", "name:cs": "Země", "name:en": "Country" },
+        "start.sourceServer": { "name": "Source server", "name:cs": "Zdrojový server", "name:en": "Source server" },
+        "start.sourceServerHint": {
+            "name": "Name of the source server as the ssh config of the new server knows it (letters, digits, dot, dash, underscore).",
+            "name:cs": "Jméno zdrojového serveru, jak ho zná ssh config nového serveru (písmena, číslice, tečka, pomlčka, podtržítko).",
+            "name:en": "Name of the source server as the ssh config of the new server knows it (letters, digits, dot, dash, underscore)."
+        },
+        "start.sourceServerInvalid": {
+            "name": "The source server name may contain letters, digits, dot, dash and underscore, at most 63 characters.",
+            "name:cs": "Jméno zdrojového serveru smí obsahovat písmena, číslice, tečku, pomlčku a podtržítko, nejvýš 63 znaků.",
+            "name:en": "The source server name may contain letters, digits, dot, dash and underscore, at most 63 characters."
+        },
+        "start.noServer": {
+            "name": "There is no server that provisions data sources — register one in Servers first.",
+            "name:cs": "Žádný server nezakládá zdroje dat — nejdřív ho zaregistrujte v Serverech.",
+            "name:en": "There is no server that provisions data sources — register one in Servers first."
+        },
+        "start.noOwner": {
+            "name": "There is no active hosting user who could own the new data source.",
+            "name:cs": "Hosting nemá aktivního uživatele, který by nový zdroj dat vlastnil.",
+            "name:en": "There is no active hosting user who could own the new data source."
+        },
+        "start.noInstallModule": {
+            "name": "No install module is available on this server.",
+            "name:cs": "Na tomto serveru není žádný install modul.",
+            "name:en": "No install module is available on this server."
+        },
+        "start.noCodebooks": {
+            "name": "The language and country codebooks are not available — run ds-upgrade.",
+            "name:cs": "Číselníky jazyků a zemí nejsou dostupné — spusťte ds-upgrade.",
+            "name:en": "The language and country codebooks are not available — run ds-upgrade."
+        },
+        "start.unavailable": {
+            "name": "The conversion cannot be started for this data source.",
+            "name:cs": "Převod tohoto zdroje dat zahájit nejde.",
+            "name:en": "The conversion cannot be started for this data source."
+        },
+        "start.failed": {
+            "name": "The conversion could not be started.",
+            "name:cs": "Převod se nepodařilo zahájit.",
+            "name:en": "The conversion could not be started."
+        },
+        "start.done": {
+            "name": "The request for the new data source has been created; the server picks it up on the next hosting-sync run.",
+            "name:cs": "Požadavek na nový zdroj dat založen, server ho převezme při dalším běhu hosting-sync.",
+            "name:en": "The request for the new data source has been created; the server picks it up on the next hosting-sync run."
+        },
         // Filtr seznamu podle systému.
         "filterSystem": { "name": "System", "name:cs": "Systém", "name:en": "System" }
     }
