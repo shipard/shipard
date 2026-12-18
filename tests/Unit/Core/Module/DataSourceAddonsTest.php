@@ -6,6 +6,7 @@ namespace Shipard\Tests\Unit\Core\Module;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Shipard\Core\Module\AddonChannel;
 use Shipard\Core\Module\AddonPlan;
 use Shipard\Core\Module\AddonRuleException;
 use Shipard\Core\Module\DataSourceAddons;
@@ -72,7 +73,7 @@ class DataSourceAddonsTest extends TestCase
     }
 
     /** @param list<string> $dependencies */
-    private function makeModule(string $root, string $id, array $dependencies = [], bool $addon = false, ?string $name = null, bool $restricted = false): void
+    private function makeModule(string $root, string $id, array $dependencies = [], bool $addon = false, ?string $name = null, bool $restricted = false, ?string $offer = null): void
     {
         [$group, $module] = explode('.', $id);
         $dir = $root . '/' . $group . '/' . $module;
@@ -80,7 +81,8 @@ class DataSourceAddonsTest extends TestCase
         file_put_contents($dir . '/module.jsonc', json_encode(
             ['id' => $id, 'name' => $name ?? $id, 'description' => "About {$id}", 'dependencies' => $dependencies]
             + ($addon ? ['kind' => 'addon'] : [])
-            + ($restricted ? ['restricted' => true] : []),
+            + ($restricted ? ['restricted' => true] : [])
+            + ($offer === null ? [] : ['offer' => $offer]),
         ));
     }
 
@@ -115,7 +117,7 @@ class DataSourceAddonsTest extends TestCase
 
     public function testSnapshotListsDirectActiveAndAvailableModules(): void
     {
-        $snapshot = $this->addons(['install.base', 'facility.rooms'])->snapshot();
+        $snapshot = $this->addons(['install.base', 'facility.rooms'])->snapshot(AddonChannel::Console);
 
         $this->assertSame(['install.base', 'facility.rooms'], $snapshot['direct']);
         $this->assertSame(
@@ -137,11 +139,11 @@ class DataSourceAddonsTest extends TestCase
             array_column($snapshot['availableAddons'], 'id'),
         );
         $this->assertSame(
-            ['id' => 'custacme.addon', 'name' => 'Acme add-on', 'description' => 'About custacme.addon', 'extraRoot' => true],
+            ['id' => 'custacme.addon', 'name' => 'Acme add-on', 'description' => 'About custacme.addon', 'offer' => 'enable', 'extraRoot' => true],
             $snapshot['availableAddons'][0],
         );
         $this->assertSame(
-            [['id' => 'custacme.reporting', 'name' => 'Acme reporting', 'description' => 'About custacme.reporting']],
+            [['id' => 'custacme.reporting', 'name' => 'Acme reporting', 'description' => 'About custacme.reporting', 'offer' => 'enable']],
             $snapshot['availableExtraModules'],
         );
         $this->assertSame([], $snapshot['errors']);
@@ -149,7 +151,7 @@ class DataSourceAddonsTest extends TestCase
 
     public function testSnapshotAddonsCarryStateAndDependents(): void
     {
-        $snapshot = $this->addons(['install.base', 'facility.rooms', 'custacme.addon'])->snapshot();
+        $snapshot = $this->addons(['install.base', 'facility.rooms', 'custacme.addon'])->snapshot(AddonChannel::Console);
         $addons = array_column($snapshot['addons'], null, 'id');
 
         // Všechny doplňky ze všech kořenů, i zapnuté; jádro ne.
@@ -172,7 +174,7 @@ class DataSourceAddonsTest extends TestCase
 
     public function testSnapshotReportsResolverErrorsAndIgnoresRepeatedOrInvalidDirectIds(): void
     {
-        $snapshot = $this->addons(['install.base', 'gone.module', 'install.base', 42])->snapshot();
+        $snapshot = $this->addons(['install.base', 'gone.module', 'install.base', 42])->snapshot(AddonChannel::Console);
 
         $this->assertSame(['install.base', 'gone.module'], $snapshot['direct']);
         $this->assertSame(["Warning: module 'gone.module' not found, skipping"], $snapshot['errors']);
@@ -182,7 +184,7 @@ class DataSourceAddonsTest extends TestCase
 
     public function testEnableAddonAppendsIt(): void
     {
-        $plan = $this->addons()->planEnable('facility.rooms');
+        $plan = $this->addons()->planEnable('facility.rooms', AddonChannel::Console);
 
         $this->assertSame(AddonPlan::ENABLE, $plan->action);
         $this->assertSame('facility.rooms', $plan->moduleId);
@@ -195,13 +197,13 @@ class DataSourceAddonsTest extends TestCase
     {
         $this->assertSame(
             ['install.base', 'custacme.reporting'],
-            $this->addons()->planEnable('custacme.reporting')->modules,
+            $this->addons()->planEnable('custacme.reporting', AddonChannel::Console)->modules,
         );
     }
 
     public function testEnableUnknownModule(): void
     {
-        $e = $this->rule(fn () => $this->addons()->planEnable('nope.nothing'));
+        $e = $this->rule(fn () => $this->addons()->planEnable('nope.nothing', AddonChannel::Console));
         $this->assertSame(AddonRuleException::NOT_FOUND, $e->rule);
         $this->assertSame('nope.nothing', $e->moduleId);
     }
@@ -217,7 +219,7 @@ class DataSourceAddonsTest extends TestCase
     {
         $this->assertSame(
             AddonRuleException::INSTALL_MODULE,
-            $this->rule(fn () => $this->addons(['core.system'])->planEnable($id))->rule,
+            $this->rule(fn () => $this->addons(['core.system'])->planEnable($id, AddonChannel::Console))->rule,
         );
     }
 
@@ -225,12 +227,12 @@ class DataSourceAddonsTest extends TestCase
     {
         $this->assertSame(
             AddonRuleException::CORE_MODULE,
-            $this->rule(fn () => $this->addons()->planEnable('core.mail'))->rule,
+            $this->rule(fn () => $this->addons()->planEnable('core.mail', AddonChannel::Console))->rule,
         );
         // Aktivní modul jádra je odmítnutý, ne „už aktivní“.
         $this->assertSame(
             AddonRuleException::CORE_MODULE,
-            $this->rule(fn () => $this->addons()->planEnable('core.system'))->rule,
+            $this->rule(fn () => $this->addons()->planEnable('core.system', AddonChannel::Console))->rule,
         );
     }
 
@@ -238,25 +240,25 @@ class DataSourceAddonsTest extends TestCase
     {
         $addons = $this->addons(['install.base', 'facility.rooms']);
 
-        $direct = $this->rule(fn () => $addons->planEnable('facility.rooms'));
+        $direct = $this->rule(fn () => $addons->planEnable('facility.rooms', AddonChannel::Console));
         $this->assertSame(AddonRuleException::ALREADY_ACTIVE, $direct->rule);
         $this->assertTrue($direct->direct);
 
-        $dependency = $this->rule(fn () => $addons->planEnable('facility.core'));
+        $dependency = $this->rule(fn () => $addons->planEnable('facility.core', AddonChannel::Console));
         $this->assertSame(AddonRuleException::ALREADY_ACTIVE, $dependency->rule);
         $this->assertFalse($dependency->direct);
     }
 
     public function testEnableWithMissingDependencyWouldNotResolve(): void
     {
-        $e = $this->rule(fn () => $this->addons()->planEnable('facility.broken'));
+        $e = $this->rule(fn () => $this->addons()->planEnable('facility.broken', AddonChannel::Console));
         $this->assertSame(AddonRuleException::WOULD_NOT_RESOLVE, $e->rule);
         $this->assertSame(["Warning: module 'nope.missing' not found, skipping"], $e->messages);
     }
 
     public function testEnableWithDependencyCycleWouldNotResolve(): void
     {
-        $e = $this->rule(fn () => $this->addons()->planEnable('facility.cycleA'));
+        $e = $this->rule(fn () => $this->addons()->planEnable('facility.cycleA', AddonChannel::Console));
         $this->assertSame(AddonRuleException::WOULD_NOT_RESOLVE, $e->rule);
         $this->assertCount(1, $e->messages);
         $this->assertStringContainsString('circular dependency', $e->messages[0]);
@@ -265,7 +267,7 @@ class DataSourceAddonsTest extends TestCase
     public function testEnableTreatsEarlierResolverErrorsAsWarnings(): void
     {
         // `gone.module` v main.json chybí už dnes — zapnutí doplňku nebrání.
-        $plan = $this->addons(['install.base', 'gone.module'])->planEnable('facility.rooms');
+        $plan = $this->addons(['install.base', 'gone.module'])->planEnable('facility.rooms', AddonChannel::Console);
 
         $this->assertSame(['install.base', 'gone.module', 'facility.rooms'], $plan->modules);
         $this->assertSame(["Warning: module 'gone.module' not found, skipping"], $plan->warnings);
@@ -273,7 +275,7 @@ class DataSourceAddonsTest extends TestCase
 
     public function testEnableWithNewMissingDependencyFailsDespiteEarlierErrors(): void
     {
-        $e = $this->rule(fn () => $this->addons(['install.base', 'gone.module'])->planEnable('facility.broken'));
+        $e = $this->rule(fn () => $this->addons(['install.base', 'gone.module'])->planEnable('facility.broken', AddonChannel::Console));
         $this->assertSame(AddonRuleException::WOULD_NOT_RESOLVE, $e->rule);
         $this->assertSame(["Warning: module 'nope.missing' not found, skipping"], $e->messages);
     }
@@ -282,7 +284,7 @@ class DataSourceAddonsTest extends TestCase
     {
         // Stejná hláška podruhé je nová chyba: `nope.missing` chybí už dnes
         // a nový modul na něm závisí.
-        $e = $this->rule(fn () => $this->addons(['install.base', 'nope.missing'])->planEnable('facility.broken'));
+        $e = $this->rule(fn () => $this->addons(['install.base', 'nope.missing'])->planEnable('facility.broken', AddonChannel::Console));
         $this->assertSame(AddonRuleException::WOULD_NOT_RESOLVE, $e->rule);
         $this->assertSame(["Warning: module 'nope.missing' not found, skipping"], $e->messages);
     }
@@ -291,7 +293,7 @@ class DataSourceAddonsTest extends TestCase
 
     public function testDisableDirectModuleListsWhatStopsBeingActive(): void
     {
-        $plan = $this->addons(['install.base', 'facility.rooms'])->planDisable('facility.rooms');
+        $plan = $this->addons(['install.base', 'facility.rooms'])->planDisable('facility.rooms', AddonChannel::Console);
 
         $this->assertSame(AddonPlan::DISABLE, $plan->action);
         $this->assertSame(['install.base'], $plan->modules);
@@ -305,7 +307,7 @@ class DataSourceAddonsTest extends TestCase
 
     public function testDisableKeepsDependencyNeededElsewhere(): void
     {
-        $plan = $this->addons(['install.base', 'facility.rooms', 'facility.meters'])->planDisable('facility.meters');
+        $plan = $this->addons(['install.base', 'facility.rooms', 'facility.meters'])->planDisable('facility.meters', AddonChannel::Console);
 
         $this->assertSame(['install.base', 'facility.rooms'], $plan->modules);
         $this->assertSame(
@@ -318,7 +320,7 @@ class DataSourceAddonsTest extends TestCase
     {
         $this->assertSame(
             AddonRuleException::INSTALL_MODULE,
-            $this->rule(fn () => $this->addons()->planDisable('install.base'))->rule,
+            $this->rule(fn () => $this->addons()->planDisable('install.base', AddonChannel::Console))->rule,
         );
     }
 
@@ -326,13 +328,13 @@ class DataSourceAddonsTest extends TestCase
     {
         $this->assertSame(
             AddonRuleException::NOT_ENABLED,
-            $this->rule(fn () => $this->addons()->planDisable('facility.rooms'))->rule,
+            $this->rule(fn () => $this->addons()->planDisable('facility.rooms', AddonChannel::Console))->rule,
         );
     }
 
     public function testDisableTransitivelyActiveModuleIsRefused(): void
     {
-        $e = $this->rule(fn () => $this->addons(['install.base', 'facility.rooms'])->planDisable('facility.core'));
+        $e = $this->rule(fn () => $this->addons(['install.base', 'facility.rooms'])->planDisable('facility.core', AddonChannel::Console));
         $this->assertSame(AddonRuleException::NOT_DIRECT, $e->rule);
         $this->assertSame(['facility.rooms'], $e->requiredBy);
     }
@@ -340,7 +342,7 @@ class DataSourceAddonsTest extends TestCase
     public function testDisableModuleStillRequiredByAnotherDirectModuleIsRefused(): void
     {
         $e = $this->rule(
-            fn () => $this->addons(['install.base', 'facility.core', 'facility.rooms', 'facility.meters'])->planDisable('facility.core'),
+            fn () => $this->addons(['install.base', 'facility.core', 'facility.rooms', 'facility.meters'])->planDisable('facility.core', AddonChannel::Console),
         );
         $this->assertSame(AddonRuleException::REQUIRED_BY, $e->rule);
         $this->assertSame(['facility.meters', 'facility.rooms'], $e->requiredBy);
@@ -348,7 +350,7 @@ class DataSourceAddonsTest extends TestCase
 
     public function testDisableDirectModuleWhoseDefinitionIsGone(): void
     {
-        $plan = $this->addons(['install.base', 'gone.module'])->planDisable('gone.module');
+        $plan = $this->addons(['install.base', 'gone.module'])->planDisable('gone.module', AddonChannel::Console);
 
         $this->assertSame(['install.base'], $plan->modules);
         $this->assertSame([], $plan->deactivated);
@@ -375,8 +377,8 @@ class DataSourceAddonsTest extends TestCase
         $this->assertSame('Rooms', $addons->definition('facility.rooms')?->name);
         $this->assertNull($addons->definition('nope.nothing'));
         // Politika platí pro ID z main.json.
-        $this->assertSame(['install.base', 'facility.rooms', 'custacme.reporting'], $addons->planEnable('custacme.reporting')->modules);
-        $this->assertSame(AddonRuleException::NOT_ALLOWED, $this->rule(static fn () => $addons->planEnable('custacme.addon'))->rule);
+        $this->assertSame(['install.base', 'facility.rooms', 'custacme.reporting'], $addons->planEnable('custacme.reporting', AddonChannel::Console)->modules);
+        $this->assertSame(AddonRuleException::NOT_ALLOWED, $this->rule(static fn () => $addons->planEnable('custacme.addon', AddonChannel::Console))->rule);
     }
 
     // ── politika modulů serveru (#201) ──────────────────────────────────────
@@ -398,14 +400,14 @@ class DataSourceAddonsTest extends TestCase
     {
         $this->makeModule($this->mainRoot, 'facility.limited', ['core.system'], addon: true, restricted: true);
 
-        $this->assertSame([[], [], []], self::offered($this->addons(allow: [])->snapshot()));
+        $this->assertSame([[], [], []], self::offered($this->addons(allow: [])->snapshot(AddonChannel::Console)));
         $this->assertSame([[], [], []], self::offered($this->addons(allow: [
             'custacme.addon' => [self::OTHER_DS_ID],
             'custacme.reporting' => [self::OTHER_DS_ID],
             'facility.limited' => [self::OTHER_DS_ID],
-        ])->snapshot()), 'povolení jiného zdroje dat nestačí');
+        ])->snapshot(AddonChannel::Console)), 'povolení jiného zdroje dat nestačí');
 
-        $snapshot = $this->addons(allow: [])->snapshot();
+        $snapshot = $this->addons(allow: [])->snapshot(AddonChannel::Console);
         $this->assertContains('facility.core', array_column($snapshot['addons'], 'id'), 'běžný doplněk se politikou neřídí');
         $this->assertContains('facility.core', array_column($snapshot['availableAddons'], 'id'));
     }
@@ -420,7 +422,7 @@ class DataSourceAddonsTest extends TestCase
                 'custacme.addon' => [self::DS_ID],
                 'custacme.reporting' => [self::OTHER_DS_ID, self::DS_ID],
                 'facility.limited' => ['*'],
-            ])->snapshot()),
+            ])->snapshot(AddonChannel::Console)),
         );
     }
 
@@ -430,21 +432,21 @@ class DataSourceAddonsTest extends TestCase
         $addons = $this->addons(allow: ['custacme.addon' => [self::OTHER_DS_ID]]);
 
         foreach (['custacme.addon', 'custacme.reporting', 'facility.limited'] as $id) {
-            $e = $this->rule(static fn () => $addons->planEnable($id));
+            $e = $this->rule(static fn () => $addons->planEnable($id, AddonChannel::Console));
             $this->assertSame(AddonRuleException::NOT_ALLOWED, $e->rule, $id);
             $this->assertSame($id, $e->moduleId);
         }
         // Dřívější pravidla mají přednost — instalační modul politice nepodléhá.
-        $this->assertSame(AddonRuleException::INSTALL_MODULE, $this->rule(static fn () => $addons->planEnable('install.acme'))->rule);
-        $this->assertSame(AddonRuleException::CORE_MODULE, $this->rule(static fn () => $addons->planEnable('core.mail'))->rule);
-        $this->assertSame(['install.base', 'facility.core'], $addons->planEnable('facility.core')->modules);
+        $this->assertSame(AddonRuleException::INSTALL_MODULE, $this->rule(static fn () => $addons->planEnable('install.acme', AddonChannel::Console))->rule);
+        $this->assertSame(AddonRuleException::CORE_MODULE, $this->rule(static fn () => $addons->planEnable('core.mail', AddonChannel::Console))->rule);
+        $this->assertSame(['install.base', 'facility.core'], $addons->planEnable('facility.core', AddonChannel::Console)->modules);
     }
 
     public function testEnableOfAnAllowedModulePasses(): void
     {
         foreach ([[self::DS_ID], ['*']] as $dataSources) {
             $addons = $this->addons(allow: ['custacme.addon' => $dataSources]);
-            $this->assertSame(['install.base', 'custacme.addon'], $addons->planEnable('custacme.addon')->modules);
+            $this->assertSame(['install.base', 'custacme.addon'], $addons->planEnable('custacme.addon', AddonChannel::Console)->modules);
         }
     }
 
@@ -452,15 +454,15 @@ class DataSourceAddonsTest extends TestCase
     public function testEnabledModuleWithoutPermissionStaysVisibleAndCanBeDisabled(): void
     {
         $addons = $this->addons(['install.base', 'custacme.addon'], allow: []);
-        $snapshot = $addons->snapshot();
+        $snapshot = $addons->snapshot(AddonChannel::Console);
 
         $byId = array_column($snapshot['addons'], null, 'id');
         $this->assertSame(DataSourceAddons::STATE_ENABLED, $byId['custacme.addon']['state']);
         $this->assertContains('custacme.addon', array_column($snapshot['active'], 'id'));
-        $this->assertSame(['install.base'], $addons->planDisable('custacme.addon')->modules);
+        $this->assertSame(['install.base'], $addons->planDisable('custacme.addon', AddonChannel::Console)->modules);
         $this->assertSame(
             AddonRuleException::NOT_ALLOWED,
-            $this->rule(static fn () => $addons->planEnable('custacme.addon'))->rule,
+            $this->rule(static fn () => $addons->planEnable('custacme.addon', AddonChannel::Console))->rule,
             'pravidlo se vyhodnotí dřív než „už je aktivní“',
         );
     }
@@ -471,9 +473,9 @@ class DataSourceAddonsTest extends TestCase
         $this->makeModule($this->extraRoot, 'custacme.suite', ['custacme.reporting', 'custacme.addon'], addon: true);
         $addons = $this->addons(allow: ['custacme.suite' => [self::DS_ID]]);
 
-        $this->assertSame(['install.base', 'custacme.suite'], $addons->planEnable('custacme.suite')->modules);
+        $this->assertSame(['install.base', 'custacme.suite'], $addons->planEnable('custacme.suite', AddonChannel::Console)->modules);
 
-        $active = array_column($this->addons(['install.base', 'custacme.suite'], allow: ['custacme.suite' => [self::DS_ID]])->snapshot()['addons'], null, 'id');
+        $active = array_column($this->addons(['install.base', 'custacme.suite'], allow: ['custacme.suite' => [self::DS_ID]])->snapshot(AddonChannel::Console)['addons'], null, 'id');
         $this->assertSame(DataSourceAddons::STATE_DEPENDENCY, $active['custacme.addon']['state']);
     }
 
@@ -494,7 +496,7 @@ class DataSourceAddonsTest extends TestCase
     public function testAddonWithoutItsPrerequisiteIsNotOffered(): void
     {
         $this->makePrerequisiteModules();
-        $snapshot = $this->addons()->snapshot();
+        $snapshot = $this->addons()->snapshot(AddonChannel::Console);
 
         foreach (['sales.register', 'sales.suite'] as $id) {
             $this->assertNotContains($id, array_column($snapshot['availableAddons'], 'id'), $id);
@@ -507,13 +509,13 @@ class DataSourceAddonsTest extends TestCase
     {
         $this->makePrerequisiteModules();
 
-        $e = $this->rule(fn () => $this->addons()->planEnable('sales.register'));
+        $e = $this->rule(fn () => $this->addons()->planEnable('sales.register', AddonChannel::Console));
         $this->assertSame(AddonRuleException::MISSING_PREREQUISITE, $e->rule);
         $this->assertSame('sales.register', $e->moduleId);
         $this->assertSame(['docs.core'], $e->prerequisites, 'jen modul, na kterém doplněk závisí přímo — ne docs.ledger pod ním');
 
         // Přes doplněk závislý na doplňku: hranice je jádro pod vnitřním doplňkem.
-        $e = $this->rule(fn () => $this->addons()->planEnable('sales.suite'));
+        $e = $this->rule(fn () => $this->addons()->planEnable('sales.suite', AddonChannel::Console));
         $this->assertSame(AddonRuleException::MISSING_PREREQUISITE, $e->rule);
         $this->assertSame(['docs.core'], $e->prerequisites);
     }
@@ -523,7 +525,7 @@ class DataSourceAddonsTest extends TestCase
         $this->makePrerequisiteModules();
         $this->makeModule($this->mainRoot, 'sales.mailing', ['sales.register', 'core.mail'], addon: true);
 
-        $e = $this->rule(fn () => $this->addons()->planEnable('sales.mailing'));
+        $e = $this->rule(fn () => $this->addons()->planEnable('sales.mailing', AddonChannel::Console));
         $this->assertSame(['core.mail', 'docs.core'], $e->prerequisites);
     }
 
@@ -533,9 +535,9 @@ class DataSourceAddonsTest extends TestCase
         $this->makeModule($this->mainRoot, 'install.docs', ['core.system', 'docs.core']);
         $addons = $this->addons(['install.docs']);
 
-        $this->assertContains('sales.register', array_column($addons->snapshot()['availableAddons'], 'id'));
-        $this->assertSame(['install.docs', 'sales.register'], $addons->planEnable('sales.register')->modules);
-        $this->assertSame(['install.docs', 'sales.suite'], $addons->planEnable('sales.suite')->modules, 'doplněk smí přinést jiný doplněk');
+        $this->assertContains('sales.register', array_column($addons->snapshot(AddonChannel::Console)['availableAddons'], 'id'));
+        $this->assertSame(['install.docs', 'sales.register'], $addons->planEnable('sales.register', AddonChannel::Console)->modules);
+        $this->assertSame(['install.docs', 'sales.suite'], $addons->planEnable('sales.suite', AddonChannel::Console)->modules, 'doplněk smí přinést jiný doplněk');
     }
 
     public function testModuleFromAnExtraRootMayBringModulesFromExtraRoots(): void
@@ -546,14 +548,14 @@ class DataSourceAddonsTest extends TestCase
         $this->makeModule($this->extraRoot, 'custacme.docs', ['custacme.base', 'docs.core']);
         $addons = $this->addons(allow: ['custacme.top' => ['*'], 'custacme.docs' => ['*']]);
 
-        $this->assertSame(['install.base', 'custacme.top'], $addons->planEnable('custacme.top')->modules);
-        $this->assertContains('custacme.top', array_column($addons->snapshot()['availableExtraModules'], 'id'));
+        $this->assertSame(['install.base', 'custacme.top'], $addons->planEnable('custacme.top', AddonChannel::Console)->modules);
+        $this->assertContains('custacme.top', array_column($addons->snapshot(AddonChannel::Console)['availableExtraModules'], 'id'));
 
         // Jádro hlavního repozitáře nepřinese ani modul z dalšího kořene.
-        $e = $this->rule(static fn () => $addons->planEnable('custacme.docs'));
+        $e = $this->rule(static fn () => $addons->planEnable('custacme.docs', AddonChannel::Console));
         $this->assertSame(AddonRuleException::MISSING_PREREQUISITE, $e->rule);
         $this->assertSame(['docs.core'], $e->prerequisites);
-        $this->assertNotContains('custacme.docs', array_column($addons->snapshot()['availableExtraModules'], 'id'));
+        $this->assertNotContains('custacme.docs', array_column($addons->snapshot(AddonChannel::Console)['availableExtraModules'], 'id'));
     }
 
     /** D3: zapnutý doplněk s nesplněným předpokladem zůstává vidět a jde vypnout. */
@@ -562,10 +564,10 @@ class DataSourceAddonsTest extends TestCase
         $this->makePrerequisiteModules();
         $addons = $this->addons(['install.base', 'sales.register']);
 
-        $byId = array_column($addons->snapshot()['addons'], null, 'id');
+        $byId = array_column($addons->snapshot(AddonChannel::Console)['addons'], null, 'id');
         $this->assertSame(DataSourceAddons::STATE_ENABLED, $byId['sales.register']['state']);
 
-        $plan = $addons->planDisable('sales.register');
+        $plan = $addons->planDisable('sales.register', AddonChannel::Console);
         $this->assertSame(['install.base'], $plan->modules);
         $this->assertSame(
             ['docs.ledger', 'docs.core', 'sales.register'],
@@ -582,19 +584,134 @@ class DataSourceAddonsTest extends TestCase
 
         $this->assertSame(
             AddonRuleException::NOT_ALLOWED,
-            $this->rule(fn () => $this->addons(allow: [])->planEnable('sales.limited'))->rule,
+            $this->rule(fn () => $this->addons(allow: [])->planEnable('sales.limited', AddonChannel::Console))->rule,
         );
         $this->assertSame(
             AddonRuleException::MISSING_PREREQUISITE,
-            $this->rule(fn () => $this->addons(allow: ['sales.limited' => ['*']])->planEnable('sales.limited'))->rule,
+            $this->rule(fn () => $this->addons(allow: ['sales.limited' => ['*']])->planEnable('sales.limited', AddonChannel::Console))->rule,
         );
         $this->assertSame(
             AddonRuleException::WOULD_NOT_RESOLVE,
-            $this->rule(fn () => $this->addons()->planEnable('sales.broken'))->rule,
+            $this->rule(fn () => $this->addons()->planEnable('sales.broken', AddonChannel::Console))->rule,
         );
         $this->assertSame(
             AddonRuleException::ALREADY_ACTIVE,
-            $this->rule(fn () => $this->addons(['install.base', 'sales.register'])->planEnable('sales.register'))->rule,
+            $this->rule(fn () => $this->addons(['install.base', 'sales.register'])->planEnable('sales.register', AddonChannel::Console))->rule,
+        );
+    }
+
+    // ── pole `offer` a kanál volajícího (#216 D4, D5) ───────────────────────
+
+    /** Doplněk a modul z dalšího kořene, které spravuje jen konzole. */
+    private function makeManagedModules(): void
+    {
+        $this->makeModule($this->mainRoot, 'facility.managed', ['core.system'], addon: true, name: 'Managed', offer: 'none');
+        $this->makeModule($this->mainRoot, 'facility.wrapper', ['facility.managed'], addon: true);
+        $this->makeModule($this->extraRoot, 'custacme.managed', ['core.system'], offer: 'none');
+    }
+
+    public function testDisabledModuleWithOfferNoneIsOfferedOnlyToTheConsole(): void
+    {
+        $this->makeManagedModules();
+        $addons = $this->addons(allow: ['custacme.managed' => ['*']]);
+
+        $console = $addons->snapshot(AddonChannel::Console);
+        $byId = array_column($console['availableAddons'], null, 'id');
+        $this->assertSame('none', $byId['facility.managed']['offer']);
+        $this->assertSame('enable', $byId['facility.core']['offer']);
+        $this->assertSame(
+            [['id' => 'custacme.managed', 'name' => 'custacme.managed', 'description' => 'About custacme.managed', 'offer' => 'none']],
+            $console['availableExtraModules'],
+        );
+        $this->assertTrue(array_column($console['addons'], null, 'id')['facility.managed']['managed']);
+
+        $app = $addons->snapshot(AddonChannel::App);
+        $this->assertNotContains('facility.managed', array_column($app['availableAddons'], 'id'));
+        $this->assertNotContains('facility.managed', array_column($app['addons'], 'id'));
+        $this->assertSame([], $app['availableExtraModules']);
+        $this->assertContains('facility.core', array_column($app['addons'], 'id'), 'ostatní doplňky se nabízejí dál');
+        $this->assertFalse(array_column($app['addons'], null, 'id')['facility.core']['managed']);
+    }
+
+    public function testEnabledModuleWithOfferNoneIsShownToTheApplicationAsManaged(): void
+    {
+        $this->makeManagedModules();
+
+        $row = array_column($this->addons(['install.base', 'facility.managed'])->snapshot(AddonChannel::App)['addons'], null, 'id')['facility.managed'];
+        $this->assertSame(DataSourceAddons::STATE_ENABLED, $row['state']);
+        $this->assertTrue($row['managed']);
+
+        // Přitažený jako závislost je vidět také — posuzuje se jen měněný modul.
+        $row = array_column($this->addons(['install.base', 'facility.wrapper'])->snapshot(AddonChannel::App)['addons'], null, 'id')['facility.managed'];
+        $this->assertSame(DataSourceAddons::STATE_DEPENDENCY, $row['state']);
+        $this->assertTrue($row['managed']);
+    }
+
+    public function testTheApplicationCannotChangeAModuleWithOfferNone(): void
+    {
+        $this->makeManagedModules();
+        $disabled = $this->addons();
+        $enabled = $this->addons(['install.base', 'facility.managed']);
+
+        foreach ([
+            'enable' => static fn () => $disabled->planEnable('facility.managed', AddonChannel::App),
+            'enable zapnutého' => static fn () => $enabled->planEnable('facility.managed', AddonChannel::App),
+            'disable' => static fn () => $enabled->planDisable('facility.managed', AddonChannel::App),
+            'disable vypnutého' => static fn () => $disabled->planDisable('facility.managed', AddonChannel::App),
+            'finish' => static fn () => $enabled->planFinish('facility.managed', AddonChannel::App),
+        ] as $label => $call) {
+            $e = $this->rule($call);
+            $this->assertSame(AddonRuleException::NOT_OFFERED, $e->rule, $label);
+            $this->assertSame('facility.managed', $e->moduleId, $label);
+        }
+    }
+
+    public function testTheConsoleChangesAModuleWithOfferNoneAsAnyOther(): void
+    {
+        $this->makeManagedModules();
+        $enabled = $this->addons(['install.base', 'facility.managed']);
+
+        $this->assertSame(['install.base', 'facility.managed'], $this->addons()->planEnable('facility.managed', AddonChannel::Console)->modules);
+        $this->assertSame(['install.base'], $enabled->planDisable('facility.managed', AddonChannel::Console)->modules);
+
+        $plan = $enabled->planFinish('facility.managed', AddonChannel::Console);
+        $this->assertSame(AddonPlan::FINISH, $plan->action);
+        $this->assertSame(['install.base', 'facility.managed'], $plan->modules, 'dokončení seznam modulů nemění');
+    }
+
+    public function testFinishHasNoOtherRule(): void
+    {
+        $addons = $this->addons(['install.base', 'gone.module']);
+
+        foreach ([AddonChannel::App, AddonChannel::Console] as $channel) {
+            $this->assertSame(AddonPlan::FINISH, $addons->planFinish('facility.rooms', $channel)->action);
+            $this->assertSame(AddonPlan::FINISH, $addons->planFinish('gone.module', $channel)->action, 'modul, jehož definice zmizela');
+        }
+    }
+
+    public function testNotOfferedComesRightAfterNotFound(): void
+    {
+        $this->makeModule($this->mainRoot, 'facility.sealed', ['core.mail'], addon: true, restricted: true, offer: 'none');
+        $addons = $this->addons(allow: []);
+
+        $this->assertSame(AddonRuleException::NOT_FOUND, $this->rule(static fn () => $addons->planEnable('nope.nothing', AddonChannel::App))->rule);
+        $this->assertSame(AddonRuleException::NOT_OFFERED, $this->rule(static fn () => $addons->planEnable('facility.sealed', AddonChannel::App))->rule);
+        // Konzoli pole neomezuje — rozhodují ostatní pravidla v dosavadním pořadí.
+        $this->assertSame(AddonRuleException::NOT_ALLOWED, $this->rule(static fn () => $addons->planEnable('facility.sealed', AddonChannel::Console))->rule);
+        $this->assertSame(
+            AddonRuleException::MISSING_PREREQUISITE,
+            $this->rule(fn () => $this->addons(allow: ['facility.sealed' => ['*']])->planEnable('facility.sealed', AddonChannel::Console))->rule,
+        );
+    }
+
+    /** Jako politika (#201 D5): posuzuje se jen zapínaný modul, ne co přinese. */
+    public function testTheApplicationMayEnableAnAddonThatBringsAModuleWithOfferNone(): void
+    {
+        $this->makeManagedModules();
+
+        $this->assertSame(
+            ['install.base', 'facility.wrapper'],
+            $this->addons()->planEnable('facility.wrapper', AddonChannel::App)->modules,
         );
     }
 }

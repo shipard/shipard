@@ -7,6 +7,9 @@
   // sama obnovuje a po doběhnutí oznámí výsledek a obnoví navigaci — sekce
   // doplňku se objeví nebo zmizí bez obnovení stránky (D7, U9).
   //
+  // Doplněk s `managed` spravuje správce serveru z konzole (#216 D5): stránka
+  // ho ukáže s větou místo tlačítek.
+  //
   // Co jde s doplňkem dělat, říká server (`addon.actions`, D12); stav,
   // tlačítka, obsah dialogu a texty výsledků počítají čisté funkce
   // v `utils/addons.js`.
@@ -36,6 +39,7 @@
   import {
     stateBadge,
     addonButtons,
+    managedNote,
     needsPolling,
     finishedChange,
     changeToast,
@@ -277,6 +281,7 @@
         {#each data.addons as addon (addon.id)}
           {@const badge = stateBadge(addon.state)}
           {@const buttons = addonButtons(addon)}
+          {@const managed = managedNote(addon)}
           <Card as="li" title={addon.name} headingLevel={2} data-testid="addon-{addon.id}">
             {#snippet aside()}
               <Badge style={badge.style} label={t(badge.labelKey)} data-testid="addon-state" />
@@ -284,6 +289,10 @@
 
             {#if addon.description}
               <p class="shpd-addons__description">{addon.description}</p>
+            {/if}
+
+            {#if managed}
+              <p class="shpd-addons__note" data-testid="addon-managed">{t(managed)}</p>
             {/if}
 
             {#if addon.state === 'dependency' && addon.requiredBy.length > 0}

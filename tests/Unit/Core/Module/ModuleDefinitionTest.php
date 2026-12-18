@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Tests\Unit\Core\Module;
 
 use PHPUnit\Framework\TestCase;
+use Shipard\Core\Module\AddonOffer;
 use Shipard\Core\Module\ModuleDefinition;
 use Shipard\Core\Module\ModuleKind;
 
@@ -1798,6 +1799,49 @@ class ModuleDefinitionTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage("Module 'facility.core': restricted must be true or false");
         ModuleDefinition::fromArray(['id' => 'facility.core', 'name' => 'Facility', 'kind' => 'addon', 'restricted' => 'yes']);
+    }
+
+    // ── offer: způsob nabídky (#216 D4, D7) ──────────────────────────────────
+
+    public function testOfferDefaultsToEnable(): void
+    {
+        $base = ['id' => 'facility.core', 'name' => 'Facility', 'kind' => 'addon'];
+
+        $this->assertSame(AddonOffer::Enable, ModuleDefinition::fromArray($base)->offer);
+        $this->assertSame(AddonOffer::Enable, ModuleDefinition::fromArray($base + ['offer' => 'enable'])->offer);
+        $this->assertSame(AddonOffer::None, ModuleDefinition::fromArray($base + ['offer' => 'none'])->offer);
+        // Modul bez druhu může ležet v dalším kořeni — kde pole smí být,
+        // hlídá ModuleKindRules nad hlavním stromem.
+        $this->assertSame(AddonOffer::None, ModuleDefinition::fromArray(['id' => 'custacme.reporting', 'name' => 'Reporting', 'offer' => 'none'])->offer);
+    }
+
+    /** D7: hodnota je rezervovaná pro doplněk na žádost. */
+    public function testOfferRequestIsReserved(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage("Module 'facility.core': offer \"request\" is not supported yet (#216 D7)");
+        ModuleDefinition::fromArray(['id' => 'facility.core', 'name' => 'Facility', 'kind' => 'addon', 'offer' => 'request']);
+    }
+
+    /** @return array<string, array{mixed}> */
+    public static function invalidOffers(): array
+    {
+        return ['jiný text' => ['always'], 'velká písmena' => ['None'], 'boolean' => [false], 'null' => [null], 'číslo' => [0]];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidOffers')]
+    public function testOtherOfferValueOrTypeThrows(mixed $offer): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage("Module 'facility.core': offer must be \"enable\" or \"none\"");
+        ModuleDefinition::fromArray(['id' => 'facility.core', 'name' => 'Facility', 'kind' => 'addon', 'offer' => $offer]);
+    }
+
+    public function testOfferOnInstallModuleThrows(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('an install module must not declare offer');
+        ModuleDefinition::fromArray(['id' => 'install.facility', 'name' => 'Facility', 'offer' => 'none']);
     }
 
     // ── navSections / settingsSections: vlastní sekce modulu (#170 D13) ─────

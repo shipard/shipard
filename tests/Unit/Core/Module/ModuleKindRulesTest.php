@@ -17,12 +17,13 @@ use Shipard\Core\Module\ModulePathResolver;
 class ModuleKindRulesTest extends TestCase
 {
     /** @param list<string> $dependencies */
-    private function module(string $id, array $dependencies = [], bool $addon = false, bool $restricted = false): ModuleDefinition
+    private function module(string $id, array $dependencies = [], bool $addon = false, bool $restricted = false, ?string $offer = null): ModuleDefinition
     {
         return ModuleDefinition::fromArray(
             ['id' => $id, 'name' => $id, 'dependencies' => $dependencies]
             + ($addon ? ['kind' => 'addon'] : [])
-            + ($restricted ? ['restricted' => true] : []),
+            + ($restricted ? ['restricted' => true] : [])
+            + ($offer === null ? [] : ['offer' => $offer]),
         );
     }
 
@@ -178,6 +179,21 @@ class ModuleKindRulesTest extends TestCase
             $this->module('facility.rooms', ['facility.core'], addon: true, restricted: true),
             $this->module('facility.core', [], addon: true, restricted: true),
         ]));
+    }
+
+    // ── offer (#216 D4) ─────────────────────────────────────────────────────
+
+    public function testOnlyAnAddonMayDeclareAnotherOffer(): void
+    {
+        $violations = ModuleKindRules::violations([
+            $this->module('install.base', ['core.system', 'core.mail']),
+            $this->module('core.system', [], offer: 'none'),
+            $this->module('core.mail', [], offer: 'enable'),
+            $this->module('facility.core', [], addon: true, offer: 'none'),
+        ]);
+
+        $this->assertCount(1, $violations);
+        $this->assertStringContainsString("Module 'core.system' declares offer \"none\" but is not an add-on", $violations[0]);
     }
 
     public function testRealModuleTreeHasNoViolations(): void

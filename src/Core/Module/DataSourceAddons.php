@@ -27,6 +27,11 @@ use Shipard\Core\Config\DataSourceConfig;
  *    být ve zdroji dat aktivní už předtím — přichází s instalačním modulem
  *    (**předpoklad**, #216 D1). Bez splněného předpokladu se modul nenabízí
  *    a zapnout nejde (D2); zapnutý zůstává vidět a vypnout jde (D3);
+ *  - modul s `offer: none` ({@see AddonOffer}, #216 D5) spravuje jen konzole:
+ *    v kanálu aplikace ({@see AddonChannel::App}) se vypnutý nenabízí
+ *    a zapnout, vypnout ani dokončit ho nejde (`notOffered`); zapnutý je
+ *    vidět jako spravovaný. Posuzuje se jen měněný modul, ne jeho
+ *    závislosti. Kanál konzole pole neomezuje;
  *  - vypnout jde jen modul uvedený přímo v `modules`, mimo `install.*`,
  *    který žádný jiný aktivní modul nepotřebuje.
  *
@@ -113,18 +118,20 @@ final class DataSourceAddons
      * (docs/cli.md); `addons` je navíc pro stránku Doplňky — doplňky ze všech
      * kořenů se stavem. Neaktivní modul, který zdroj dat podle politiky
      * serveru zapnout nesmí (#201 D4) nebo kterému chybí předpoklad
-     * (#216 D2), v dostupných ani v `addons` není.
+     * (#216 D2), v dostupných ani v `addons` není; v kanálu aplikace ani
+     * neaktivní modul s `offer: none` (#216 D5). `managed` = modul spravuje
+     * správce serveru z konzole (`offer: none`).
      *
      * @return array{
      *     direct: list<string>,
      *     active: list<array{id: string, name: string, kind: string, direct: bool, extraRoot: bool}>,
-     *     availableAddons: list<array{id: string, name: string, description: ?string, extraRoot: bool}>,
-     *     availableExtraModules: list<array{id: string, name: string, description: ?string}>,
+     *     availableAddons: list<array{id: string, name: string, description: ?string, offer: string, extraRoot: bool}>,
+     *     availableExtraModules: list<array{id: string, name: string, description: ?string, offer: string}>,
      *     errors: list<string>,
-     *     addons: list<array{id: string, definition: ModuleDefinition, state: string, requiredBy: list<string>, extraRoot: bool}>,
+     *     addons: list<array{id: string, definition: ModuleDefinition, state: string, requiredBy: list<string>, extraRoot: bool, managed: bool}>,
      * }
      */
-    public function snapshot(): array
+    public function snapshot(AddonChannel $channel): array
     {
         [$active, $errors] = $this->current();
 
@@ -154,6 +161,9 @@ final class DataSourceAddons
             if (!isset($active[$id]) && !$this->permitted($module)) {
                 continue;
             }
+            if (!isset($active[$id]) && !self::offered($module, $channel)) {
+                continue;
+            }
             // Předpoklad se počítá jen modulu, který by se jinak nabídl.
             if (
                 !isset($active[$id])
@@ -175,13 +185,19 @@ final class DataSourceAddons
                         : ($isDirect ? self::STATE_ENABLED : self::STATE_DEPENDENCY),
                     'requiredBy' => $isActive ? self::dependentsOf($id, $active) : [],
                     'extraRoot' => $extraRoot,
+                    'managed' => $module->offer === AddonOffer::None,
                 ];
             }
 
             if (isset($active[$id]) || $module->kind === ModuleKind::Install) {
                 continue;
             }
-            $row = ['id' => $id, 'name' => $module->name, 'description' => $module->description];
+            $row = [
+                'id' => $id,
+                'name' => $module->name,
+                'description' => $module->description,
+                'offer' => $module->offer->value,
+            ];
             if ($module->kind === ModuleKind::Addon) {
                 $availableAddons[] = $row + ['extraRoot' => $extraRoot];
             } elseif ($extraRoot) {
@@ -202,16 +218,17 @@ final class DataSourceAddons
     /**
      * Smí se modul zapnout a jak bude seznam vypadat.
      *
-     * @throws AddonRuleException `notFound`, `installModule`, `coreModule`,
-     *     `notAllowed`, `alreadyActive`, `wouldNotResolve`,
+     * @throws AddonRuleException `notFound`, `notOffered`, `installModule`,
+     *     `coreModule`, `notAllowed`, `alreadyActive`, `wouldNotResolve`,
      *     `missingPrerequisite`
      */
-    public function planEnable(string $id): AddonPlan
+    public function planEnable(string $id, AddonChannel $channel): AddonPlan
     {
         $module = $this->definitions[$id] ?? null;
         if ($module === null) {
             throw new AddonRuleException(AddonRuleException::NOT_FOUND, $id);
         }
+        $this->guardOffered($id, $channel);
         if ($module->kind === ModuleKind::Install) {
             throw new AddonRuleException(AddonRuleException::INSTALL_MODULE, $id);
         }
@@ -256,11 +273,12 @@ final class DataSourceAddons
      * Smí se modul vypnout, jak bude seznam vypadat a které moduly tím
      * přestanou být aktivní (pro kontroly před vypnutím, #178 D10).
      *
-     * @throws AddonRuleException `installModule`, `notEnabled`, `notDirect`,
-     *     `requiredBy`
+     * @throws AddonRuleException `notOffered`, `installModule`, `notEnabled`,
+     *     `notDirect`, `requiredBy`
      */
-    public function planDisable(string $id): AddonPlan
+    public function planDisable(string $id, AddonChannel $channel): AddonPlan
     {
+        $this->guardOffered($id, $channel);
         if (str_starts_with($id, 'install.')) {
             throw new AddonRuleException(AddonRuleException::INSTALL_MODULE, $id);
         }
@@ -297,6 +315,35 @@ final class DataSourceAddons
         }
 
         return new AddonPlan(AddonPlan::DISABLE, $id, $remaining, deactivated: $deactivated);
+    }
+
+    /**
+     * Smí se dokončit nedokončená změna modulu (`ds-module finish`, tlačítko
+     * Dokončit). Dokončení pravidla nemá — hlídá se jen kanál: změnu modulu
+     * s `offer: none` dokončí konzole nebo další `ds-upgrade` (#216 D5).
+     * Modul, jehož definice zmizela, dokončit jde.
+     *
+     * @throws AddonRuleException `notOffered`
+     */
+    public function planFinish(string $id, AddonChannel $channel): AddonPlan
+    {
+        $this->guardOffered($id, $channel);
+        return new AddonPlan(AddonPlan::FINISH, $id, $this->direct);
+    }
+
+    /** @throws AddonRuleException `notOffered` — modul z aplikace měnit nejde (#216 D5) */
+    private function guardOffered(string $id, AddonChannel $channel): void
+    {
+        $module = $this->definitions[$id] ?? null;
+        if ($module !== null && !self::offered($module, $channel)) {
+            throw new AddonRuleException(AddonRuleException::NOT_OFFERED, $id);
+        }
+    }
+
+    /** Smí kanál modul měnit a nabízet (#216 D5)? Konzole vždy. */
+    private static function offered(ModuleDefinition $module, AddonChannel $channel): bool
+    {
+        return $channel === AddonChannel::Console || $module->offer !== AddonOffer::None;
     }
 
     /** Smí zdroj dat modul podle politiky serveru zapnout (#201 D4)? */

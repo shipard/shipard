@@ -7,6 +7,7 @@ namespace Shipard\Api\Controller;
 use Shipard\Api\AuthContext;
 use Shipard\Api\Response;
 use Shipard\Core\Logging\ErrorLogger;
+use Shipard\Core\Module\AddonChannel;
 use Shipard\Core\Module\AddonPlan;
 use Shipard\Core\Module\AddonRuleException;
 use Shipard\Core\Module\DataSourceAddons;
@@ -38,6 +39,11 @@ use Shipard\Core\Server\DataSourceUpgradeLock;
  * `shpd-ds ds-module … --change=<id>` (D4); `ds-upgrade` uvnitř requestu
  * neběží. Ve zdroji dat běží nejvýš jedna změna: druhý požadavek, i během
  * upgradu z nasazení, dostane 409.
+ *
+ * Služby se ptá vždy kanálem aplikace ({@see AddonChannel::App}, #216 D5):
+ * vypnutý doplněk s `offer: none` v seznamu není, zapnutý je v něm jako
+ * spravovaný správcem serveru (`managed`) bez akcí a všechny změnové
+ * endpointy i `disable-check` ho odmítnou 422 `notOffered`.
  *
  * Změnové akce nejsou v `ReadOnlyPolicy` — zdroj dat ve stavu `read_only`
  * je odmítne 403 (D9), čtení projde.
@@ -82,7 +88,7 @@ final class AddonsController
         $history = $available ? $this->changeLog->recent(self::HISTORY_LIMIT) : [];
         $busy = $lockHeld || $running !== null;
 
-        $snapshot = $addons->snapshot()['addons'];
+        $snapshot = $addons->snapshot(AddonChannel::App)['addons'];
         $lastChanges = [];
         foreach ($snapshot as $addon) {
             $lastChanges[$addon['id']] = $available ? $this->changeLog->lastOf($addon['id']) : null;
@@ -111,9 +117,15 @@ final class AddonsController
                 $state = 'incomplete';
                 $actions = ['finish'];
             } elseif ($state === DataSourceAddons::STATE_DISABLED) {
-                $actions = $this->allowed(static fn () => $addons->planEnable($id)) ? ['enable'] : [];
+                $actions = $this->allowed(static fn () => $addons->planEnable($id, AddonChannel::App)) ? ['enable'] : [];
             } elseif ($state === DataSourceAddons::STATE_ENABLED) {
-                $actions = $this->allowed(static fn () => $addons->planDisable($id)) ? ['disable'] : [];
+                $actions = $this->allowed(static fn () => $addons->planDisable($id, AddonChannel::App)) ? ['disable'] : [];
+            }
+            if ($addon['managed']) {
+                // Spravuje správce serveru (#216 D5): žádná akce, ani
+                // Dokončit — nedokončenou změnu dokončí konzole nebo další
+                // `ds-upgrade`.
+                $actions = [];
             }
 
             $row = [
@@ -121,6 +133,7 @@ final class AddonsController
                 'name' => $definition->localizedName($this->language),
                 'description' => $definition->localizedDescription($this->language),
                 'state' => $state,
+                'managed' => $addon['managed'],
                 'requiredBy' => $this->moduleRefs($addon['requiredBy']),
                 'help' => ($this->helpLinks)($id),
                 // Bez evidence změn nejde změnu založit, během jiné změny nebo
@@ -154,7 +167,7 @@ final class AddonsController
         }
 
         try {
-            $plan = $this->addons()->planDisable($id);
+            $plan = $this->addons()->planDisable($id, AddonChannel::App);
         } catch (AddonRuleException $e) {
             return $this->ruleError($e);
         }
@@ -178,7 +191,7 @@ final class AddonsController
         }
 
         try {
-            $this->addons()->planEnable($id);
+            $this->addons()->planEnable($id, AddonChannel::App);
         } catch (AddonRuleException $e) {
             return $this->ruleError($e);
         }
@@ -197,7 +210,7 @@ final class AddonsController
         }
 
         try {
-            $plan = $this->addons()->planDisable($id);
+            $plan = $this->addons()->planDisable($id, AddonChannel::App);
         } catch (AddonRuleException $e) {
             return $this->ruleError($e);
         }
@@ -232,6 +245,12 @@ final class AddonsController
         }
         if (($notFound = $this->notAnAddon($id)) !== null) {
             return $notFound;
+        }
+
+        try {
+            $this->addons()->planFinish($id, AddonChannel::App);
+        } catch (AddonRuleException $e) {
+            return $this->ruleError($e);
         }
         if (!$this->changeLog->available()) {
             return self::historyUnavailable();

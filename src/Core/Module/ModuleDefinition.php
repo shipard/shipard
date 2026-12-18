@@ -139,6 +139,8 @@ class ModuleDefinition
         public readonly array $descriptions = [],
         /** Doplněk, který smí zdroj dat zapnout jen s povolením politiky serveru (#201 D1); čte {@see ModulePolicy::governs()}. */
         public readonly bool $restricted = false,
+        /** Jak se modul nabízí správci zdroje dat (#216 D4); uplatňuje {@see DataSourceAddons} podle kanálu. */
+        public readonly AddonOffer $offer = AddonOffer::Enable,
     ) {}
 
     /**
@@ -198,6 +200,31 @@ class ModuleDefinition
             throw new \InvalidArgumentException(
                 "Module '{$data['id']}': restricted must be true or false",
             );
+        }
+
+        // offer — jak se modul nabízí správci zdroje dat (#216 D4, D5):
+        // "enable" (výchozí) | "none" = jen konzole. "request" je rezervované
+        // pro doplněk na žádost (D7). Instalační modul se nenabízí vůbec
+        // a pole mít nesmí; že ho v hlavním repozitáři smí mít jen doplněk,
+        // hlídá ModuleKindRules nad stromem.
+        $offer = AddonOffer::Enable;
+        if (array_key_exists('offer', $data)) {
+            if ($isInstall) {
+                throw new \InvalidArgumentException(
+                    "Module '{$data['id']}': an install module must not declare offer",
+                );
+            }
+            if ($data['offer'] === 'request') {
+                throw new \InvalidArgumentException(
+                    "Module '{$data['id']}': offer \"request\" is not supported yet (#216 D7)",
+                );
+            }
+            $offer = is_string($data['offer']) ? AddonOffer::tryFrom($data['offer']) : null;
+            if ($offer === null) {
+                throw new \InvalidArgumentException(
+                    "Module '{$data['id']}': offer must be \"enable\" or \"none\"",
+                );
+            }
         }
 
         // navSections / settingsSections — vlastní sekce modulu v hlavním
@@ -1280,6 +1307,7 @@ class ModuleDefinition
             names: self::parseLanguageVariants($data, 'name'),
             descriptions: self::parseLanguageVariants($data, 'description'),
             restricted: $restricted,
+            offer: $offer,
         );
     }
 

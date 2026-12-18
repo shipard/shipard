@@ -110,6 +110,7 @@ class AddonsControllerTest extends TestCase
         ?string $descriptionCs = null,
         array $checks = [],
         bool $restricted = false,
+        ?string $offer = null,
     ): void {
         [$group, $module] = explode('.', $id);
         $dir = $this->root . '/' . $group . '/' . $module;
@@ -120,6 +121,7 @@ class AddonsControllerTest extends TestCase
             + ($descriptionCs === null ? [] : ['description:cs' => $descriptionCs])
             + ($addon ? ['kind' => 'addon'] : [])
             + ($restricted ? ['restricted' => true] : [])
+            + ($offer === null ? [] : ['offer' => $offer])
             + ($checks === [] ? [] : ['disableChecks' => array_map(
                 static fn (string $class): array => ['class' => 'Shipard\\Module\\Test\\DisableChecks\\' . $class],
                 $checks,
@@ -685,5 +687,63 @@ class AddonsControllerTest extends TestCase
         $this->direct = ['install.base', 'sales.register'];
         $this->assertSame('enabled', $this->addons()['sales.register']['state']);
         $this->assertSame(['disable'], $this->addons()['sales.register']['actions']);
+    }
+
+    // ── pole `offer`: doplněk spravovaný správcem serveru (#216 D5) ─────────
+
+    public function testDisabledAddonWithOfferNoneIsNotListedAndCannotBeEnabled(): void
+    {
+        $this->module('facility.managed', ['core.system'], addon: true, offer: 'none');
+
+        $addons = $this->addons();
+        $this->assertArrayNotHasKey('facility.managed', $addons);
+        $this->assertFalse($addons['facility.core']['managed']);
+
+        $refused = self::error($this->controller()->enable(self::admin(), 'facility.managed'), 422, 'ADDON_RULES');
+        $this->assertSame('notOffered', $refused['details'][0]['code']);
+        $this->assertSame([], $this->spawned);
+        $this->assertSame([], $this->db->rows());
+    }
+
+    public function testEnabledAddonWithOfferNoneIsManagedWithoutActions(): void
+    {
+        $this->module('facility.managed', ['core.system'], addon: true, offer: 'none');
+        $this->direct = ['install.base', 'facility.managed'];
+
+        $managed = $this->addons()['facility.managed'];
+        $this->assertSame('enabled', $managed['state']);
+        $this->assertTrue($managed['managed']);
+        $this->assertSame([], $managed['actions']);
+
+        foreach ([
+            'disable' => fn (): Response => $this->controller()->disable(self::admin(), 'facility.managed', null),
+            'disable-check' => fn (): Response => $this->controller()->disableCheck(self::admin(), 'facility.managed'),
+            'finish' => fn (): Response => $this->controller()->finish(self::admin(), 'facility.managed'),
+            'enable' => fn (): Response => $this->controller()->enable(self::admin(), 'facility.managed'),
+        ] as $label => $call) {
+            $refused = self::error($call(), 422, 'ADDON_RULES');
+            $this->assertSame('notOffered', $refused['details'][0]['code'], $label);
+        }
+        $this->assertSame([], $this->spawned);
+        $this->assertSame([], $this->db->rows());
+    }
+
+    /** Nedokončenou změnu dokončí konzole nebo další `ds-upgrade`, ne stránka. */
+    public function testIncompleteChangeOfAManagedAddonOffersNoFinish(): void
+    {
+        $this->module('facility.managed', ['core.system'], addon: true, offer: 'none');
+        $this->direct = ['install.base', 'facility.managed'];
+        $change = $this->log->start('facility.managed', ModuleChange::ACTION_ENABLE, ModuleChange::SOURCE_CLI, osUser: 'root');
+        $this->log->markConfigWritten($change->id);
+        $this->log->close($change->id, ModuleChange::STATE_INCOMPLETE, 'ds-upgrade failed', "boom\n");
+
+        $managed = $this->addons()['facility.managed'];
+        $this->assertSame('incomplete', $managed['state']);
+        $this->assertTrue($managed['managed']);
+        $this->assertSame([], $managed['actions']);
+
+        $refused = self::error($this->controller()->finish(self::admin(), 'facility.managed'), 422, 'ADDON_RULES');
+        $this->assertSame('notOffered', $refused['details'][0]['code']);
+        $this->assertSame([], $this->spawned);
     }
 }

@@ -185,7 +185,7 @@ class DsModuleCommandTest extends TestCase
      * @param list<string> $checks kontroly před vypnutím — fixturové třídy
      *     z `tests/Fixtures/modules/test/disableChecks`
      */
-    private function makeModule(string $root, string $id, array $dependencies = [], bool $addon = false, ?string $name = null, array $checks = []): void
+    private function makeModule(string $root, string $id, array $dependencies = [], bool $addon = false, ?string $name = null, array $checks = [], ?string $offer = null): void
     {
         [$group, $module] = explode('.', $id);
         $dir = $root . '/' . $group . '/' . $module;
@@ -193,6 +193,7 @@ class DsModuleCommandTest extends TestCase
         file_put_contents($dir . '/module.jsonc', json_encode(
             ['id' => $id, 'name' => $name ?? $id, 'dependencies' => $dependencies]
             + ($addon ? ['kind' => 'addon'] : [])
+            + ($offer === null ? [] : ['offer' => $offer])
             + ($checks === [] ? [] : ['disableChecks' => array_map(
                 static fn (string $class): array => ['class' => 'Shipard\\Module\\Test\\DisableChecks\\' . $class],
                 $checks,
@@ -1271,5 +1272,99 @@ class DsModuleCommandTest extends TestCase
 
         $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'disable', 'id' => 'sales.register']));
         $this->assertSame(['install.hosting'], $this->mainJson()['modules']);
+    }
+
+    // ── pole `offer`: jen konzole (#216 D5) ─────────────────────────────────
+
+    private function makeManagedModule(): void
+    {
+        $this->makeModule($this->mainRoot, 'facility.managed', ['core.system'], addon: true, name: 'Managed add-on', offer: 'none');
+    }
+
+    public function testListMarksModulesWithOfferNone(): void
+    {
+        $this->makeManagedModule();
+        $this->writeMainJson();
+        $tester = $this->makeTester();
+
+        $tester->execute([]);
+        $this->assertMatchesRegularExpression(
+            '/^  facility\.managed\s+Managed add-on \(managed by the server operator, not offered in the application\)$/m',
+            $tester->getDisplay(),
+        );
+        $this->assertMatchesRegularExpression('/^  facility\.core\s+Facility management$/m', $tester->getDisplay());
+
+        $tester->execute(['--json' => true]);
+        $data = json_decode($tester->getDisplay(), true);
+        $this->assertSame(['direct', 'active', 'availableAddons', 'availableExtraModules', 'errors'], array_keys($data));
+        $offers = array_column($data['availableAddons'], 'offer', 'id');
+        $this->assertSame('none', $offers['facility.managed']);
+        $this->assertSame('enable', $offers['facility.core']);
+        $this->assertSame(['enable'], array_column($data['availableExtraModules'], 'offer'));
+
+        // Zapnutý nese poznámku mezi aktivními.
+        $this->writeMainJson(['install.base', 'facility.managed']);
+        $tester = $this->makeTester();
+        $tester->execute([]);
+        $this->assertMatchesRegularExpression(
+            '/^  facility\.managed\s+addon\s+direct, managed by the server operator, not offered in the application$/m',
+            $tester->getDisplay(),
+        );
+    }
+
+    public function testConsoleEnablesDisablesAndFinishesAModuleWithOfferNone(): void
+    {
+        $this->makeManagedModule();
+        $this->writeMainJson();
+
+        $this->assertSame(Command::SUCCESS, $this->makeTester()->execute(['action' => 'enable', 'id' => 'facility.managed']));
+        $this->assertSame(['install.base', 'facility.managed'], $this->mainJson()['modules']);
+
+        $this->assertSame(Command::SUCCESS, $this->makeTester()->execute(['action' => 'disable', 'id' => 'facility.managed']));
+        $this->assertSame(['install.base'], $this->mainJson()['modules']);
+
+        $tester = $this->makeTester();
+        $this->command->upgradeResult = Command::FAILURE;
+        $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'enable', 'id' => 'facility.managed']));
+        $this->assertSame(Command::SUCCESS, $this->makeTester()->execute(['action' => 'finish', 'id' => 'facility.managed']));
+        $this->assertSame(ModuleChange::STATE_DONE, $this->lastChange()['state']);
+    }
+
+    /** Změna převzatá ze stránky Doplňky (`--change`) jde kanálem aplikace. */
+    public function testChangeTakenOverFromTheApplicationIsRefusedForAModuleWithOfferNone(): void
+    {
+        $this->makeManagedModule();
+        $log = new ModuleChangeLog($this->changesDb);
+
+        // enable
+        $before = $this->writeMainJson();
+        $created = $log->start('facility.managed', ModuleChange::ACTION_ENABLE, ModuleChange::SOURCE_APP, user: 7);
+        $tester = $this->makeTester();
+        $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'enable', 'id' => 'facility.managed', '--change' => (string) $created->id]));
+        $this->assertStringContainsString("Module 'facility.managed' is managed by the server operator — it cannot be changed from the application.", $tester->getDisplay());
+        $this->assertSame($before, $this->rawMainJson());
+        $this->assertSame(0, $this->command->upgradeCalls);
+        $this->assertSame(ModuleChange::STATE_FAILED, $this->changesDb->row($created->id)['state']);
+
+        // disable
+        $before = $this->writeMainJson(['install.base', 'facility.managed']);
+        $created = $log->start('facility.managed', ModuleChange::ACTION_DISABLE, ModuleChange::SOURCE_APP, user: 7);
+        $tester = $this->makeTester();
+        $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'disable', 'id' => 'facility.managed', '--change' => (string) $created->id]));
+        $this->assertStringContainsString('managed by the server operator', $tester->getDisplay());
+        $this->assertSame($before, $this->rawMainJson());
+        $this->assertSame(ModuleChange::STATE_FAILED, $this->changesDb->row($created->id)['state']);
+
+        // finish — nedokončenou změnu nechala konzole
+        $this->writeMainJson();
+        $tester = $this->makeTester();
+        $this->command->upgradeResult = Command::FAILURE;
+        $tester->execute(['action' => 'enable', 'id' => 'facility.managed']);
+        $created = $log->start('facility.managed', ModuleChange::ACTION_UPGRADE, ModuleChange::SOURCE_APP, user: 7);
+        $tester = $this->makeTester();
+        $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'finish', 'id' => 'facility.managed', '--change' => (string) $created->id]));
+        $this->assertStringContainsString('managed by the server operator', $tester->getDisplay());
+        $this->assertSame(0, $this->command->upgradeCalls);
+        $this->assertSame(ModuleChange::STATE_FAILED, $this->changesDb->row($created->id)['state']);
     }
 }

@@ -20,6 +20,10 @@ namespace Shipard\Core\Module;
  *     s `restricted` — povolení se kontroluje jen u přímých modulů zdroje dat
  *     (#201 D5), závislostí by ho tak přinesl kdokoli. Instalační modul smí:
  *     volí ho správce serveru.
+ *  6. `offer` jiné než výchozí (#216 D4) smí v hlavním repozitáři mít jen
+ *     doplněk — jádro se ve zdroji dat nezapíná, takže není co nabízet.
+ *     Modul z dalšího kořene ho mít smí; nad dalšími kořeny se tahle
+ *     pravidla nepouštějí.
  *
  * Závislost na modulu, který mezi definicemi není, se tu neposuzuje — hlásí
  * ji {@see ModuleResolver}. Cyklus výpočet nezastaví.
@@ -65,6 +69,10 @@ final class ModuleKindRules
             if ($definition->restricted && $definition->kind !== ModuleKind::Addon) {
                 $violations[] = "Module '{$id}' is restricted but is not an add-on"
                     . ' — only an add-on can be restricted by the server module policy';
+            }
+            if ($definition->offer !== AddonOffer::Enable && $definition->kind !== ModuleKind::Addon) {
+                $violations[] = "Module '{$id}' declares offer \"{$definition->offer->value}\" but is not an add-on"
+                    . ' — only an add-on is offered to a data source';
             }
             if ($definition->restricted || $definition->kind !== ModuleKind::Addon) {
                 continue;

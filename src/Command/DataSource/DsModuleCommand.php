@@ -10,6 +10,8 @@ use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Logging\ErrorLogger;
+use Shipard\Core\Module\AddonChannel;
+use Shipard\Core\Module\AddonOffer;
 use Shipard\Core\Module\AddonPlan;
 use Shipard\Core\Module\AddonRuleException;
 use Shipard\Core\Module\DataSourceAddons;
@@ -48,7 +50,10 @@ use Symfony\Component\Console\Output\OutputInterface;
  * ji neobejde, žádný `--force` pro ni není. Doplněk do zdroje dat nepřináší
  * jádro: moduly hlavního repozitáře, na kterých závisí a které doplňky
  * nejsou, musí být aktivní už předtím (#216 D1, D2) — ani pro to `--force`
- * není. `disable` jen modul uvedený přímo v `modules`, mimo
+ * není. Modul s `"offer": "none"` (#216 D5) spravuje jen konzole: příkaz
+ * spuštěný stránkou Doplňky (`--change`) ho odmítne, z konzole se zapíná,
+ * vypíná i dokončuje jako každý jiný a `list` ho vypíše s poznámkou.
+ * `disable` jen modul uvedený přímo v `modules`, mimo
  * `install.*`, který žádný jiný aktivní modul nepotřebuje. Tabulky vypnutého
  * modulu v databázi zůstávají (docs/modules.md §9).
  *
@@ -60,7 +65,8 @@ use Symfony\Component\Console\Output\OutputInterface;
  *
  * Pravidla (co jde zapnout a vypnout) nejsou tady, ale ve službě
  * {@see DataSourceAddons} — volá ji i stránka Doplňky (#178 D3); příkaz jen
- * skládá anglické věty ke kódům pravidel. `enable` a `disable` drží
+ * skládá anglické věty ke kódům pravidel a říká službě, kdo se ptá
+ * ({@see AddonChannel}: s `--change` aplikace, jinak konzole). `enable` a `disable` drží
  * {@see DataSourceUpgradeLock} od kontroly pravidel po konec upgradu (D5).
  *
  * **Kontroly před vypnutím** (#178 D10): `disable` pustí kontroly, které
@@ -301,11 +307,14 @@ class DsModuleCommand extends Command
             }
 
             $addons = new DataSourceAddons($definitions, $config->getModules(), $resolver, $this->getModulePolicy(), $config->getId());
+            // Změnu převzatou z aplikace zadal správce zdroje dat na stránce
+            // Doplňky — platí pro ni pravidla aplikace (#216 D5).
+            $channel = $takeOverId !== null ? AddonChannel::App : AddonChannel::Console;
 
             return match ($action) {
-                'enable' => $this->runEnable($id, $addons, $dsDir, $noUpgrade, $output),
-                'disable' => $this->runDisable($id, $addons, $config, $dsDir, $noUpgrade, $force, $output),
-                default => $this->runFinish($id, $output),
+                'enable' => $this->runEnable($id, $addons, $channel, $dsDir, $noUpgrade, $output),
+                'disable' => $this->runDisable($id, $addons, $channel, $config, $dsDir, $noUpgrade, $force, $output),
+                default => $this->runFinish($id, $addons, $channel, $output),
             };
         } catch (\Throwable $e) {
             // Nečekaná chyba nesmí nechat změnu viset jako běžící.
@@ -406,7 +415,7 @@ class DsModuleCommand extends Command
 
     private function runList(DataSourceAddons $service, InputInterface $input, OutputInterface $output): int
     {
-        $snapshot = $service->snapshot();
+        $snapshot = $service->snapshot(AddonChannel::Console);
         $direct = $snapshot['direct'];
         $activeRows = $snapshot['active'];
         $addons = $snapshot['availableAddons'];
@@ -439,7 +448,11 @@ class DsModuleCommand extends Command
         $output->writeln('');
         $output->writeln(sprintf('<comment>Active modules (%d):</comment>', count($activeRows)));
         foreach ($activeRows as $row) {
-            $notes = array_filter([$row['direct'] ? 'direct' : null, $row['extraRoot'] ? 'extra root' : null]);
+            $notes = array_filter([
+                $row['direct'] ? 'direct' : null,
+                $row['extraRoot'] ? 'extra root' : null,
+                $service->definition($row['id'])?->offer === AddonOffer::None ? self::MANAGED_NOTE : null,
+            ]);
             $output->writeln(rtrim(sprintf('  %-28s %-8s %s', $row['id'], $row['kind'], implode(', ', $notes))));
         }
 
@@ -459,7 +472,10 @@ class DsModuleCommand extends Command
         return Command::SUCCESS;
     }
 
-    /** @param list<array{id: string, name: string}> $rows */
+    /** Poznámka textového `list` u modulu s `offer: none` (#216 D5). */
+    private const string MANAGED_NOTE = 'managed by the server operator, not offered in the application';
+
+    /** @param list<array{id: string, name: string, offer: string}> $rows */
     private function writeAvailable(OutputInterface $output, array $rows): void
     {
         if ($rows === []) {
@@ -467,19 +483,25 @@ class DsModuleCommand extends Command
             return;
         }
         foreach ($rows as $row) {
-            $output->writeln(sprintf('  <info>%-28s</info> %s', $row['id'], $row['name']));
+            $output->writeln(sprintf(
+                '  <info>%-28s</info> %s%s',
+                $row['id'],
+                $row['name'],
+                $row['offer'] === AddonOffer::None->value ? ' (' . self::MANAGED_NOTE . ')' : '',
+            ));
         }
     }
 
     private function runEnable(
         string $id,
         DataSourceAddons $addons,
+        AddonChannel $channel,
         string $dsDir,
         bool $noUpgrade,
         OutputInterface $output,
     ): int {
         try {
-            $plan = $addons->planEnable($id);
+            $plan = $addons->planEnable($id, $channel);
         } catch (AddonRuleException $e) {
             if ($e->rule === AddonRuleException::ALREADY_ACTIVE) {
                 $output->writeln(sprintf(
@@ -527,6 +549,7 @@ class DsModuleCommand extends Command
     private function runDisable(
         string $id,
         DataSourceAddons $addons,
+        AddonChannel $channel,
         DataSourceConfig $config,
         string $dsDir,
         bool $noUpgrade,
@@ -534,7 +557,7 @@ class DsModuleCommand extends Command
         OutputInterface $output,
     ): int {
         try {
-            $plan = $addons->planDisable($id);
+            $plan = $addons->planDisable($id, $channel);
         } catch (AddonRuleException $e) {
             return $this->refuse($output, self::ruleMessage(AddonPlan::DISABLE, $e));
         }
@@ -612,6 +635,7 @@ class DsModuleCommand extends Command
         $id = $e->moduleId;
         return match ($e->rule) {
             AddonRuleException::NOT_FOUND => "Module '{$id}' not found in any module root.",
+            AddonRuleException::NOT_OFFERED => "Module '{$id}' is managed by the server operator — it cannot be changed from the application. Use the console: shpd-ds ds-module.",
             AddonRuleException::INSTALL_MODULE => $action === AddonPlan::ENABLE
                 ? "'{$id}' is an install module — it defines the data source and cannot be enabled as an add-on."
                 : "'{$id}' is an install module — it defines the data source and cannot be disabled.",
@@ -660,13 +684,21 @@ class DsModuleCommand extends Command
      * `finish <id>` (#178 U3): dokončí nedokončenou změnu modulu — pustí
      * `ds-upgrade` pod zámkem a zapíše ho jako změnu `upgrade`. Jen když
      * poslední změna modulu je nedokončená; starou změnu uzavře úspěšný
-     * upgrade sám ({@see ModuleChangeLog::closeIncomplete()}).
+     * upgrade sám ({@see ModuleChangeLog::closeIncomplete()}). Pravidla
+     * dokončení nemá, jen kanál: změnu modulu s `offer: none` stránka
+     * Doplňky nedokončí (#216 D5).
      */
-    private function runFinish(string $id, OutputInterface $output): int
+    private function runFinish(string $id, DataSourceAddons $addons, AddonChannel $channel, OutputInterface $output): int
     {
         $log = $this->changeLog;
         if ($log === null) {
             return $this->fail($output, 'The change history is unavailable.');
+        }
+
+        try {
+            $addons->planFinish($id, $channel);
+        } catch (AddonRuleException $e) {
+            return $this->refuse($output, self::ruleMessage(AddonPlan::FINISH, $e));
         }
 
         // Zámek držíme my — běžící řádek jiné změny je buď přerušený, nebo

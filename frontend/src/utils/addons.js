@@ -33,6 +33,15 @@ export function addonButtons(addon) {
     .map((id) => ACTION_BUTTONS[id]);
 }
 
+/**
+ * Doplněk spravuje správce serveru (`managed`, pole `offer: none` modulu,
+ * #216 D5): klíč věty pod popisem, jinak null. Tlačítka takový doplněk nemá —
+ * server mu posílá prázdné `actions`.
+ */
+export function managedNote(addon) {
+  return addon?.managed === true ? 'addons.managed' : null;
+}
+
 /** Běží změna nebo upgrade — stránka se má sama obnovovat. */
 export function needsPolling(data) {
   return data?.busy === true;
@@ -134,7 +143,7 @@ export function disableDialog(check) {
 export function ruleMessage(error) {
   const detail = Array.isArray(error?.details) ? error.details[0] : null;
   const known = [
-    'notFound', 'installModule', 'coreModule', 'notAllowed', 'alreadyActive',
+    'notFound', 'notOffered', 'installModule', 'coreModule', 'notAllowed', 'alreadyActive',
     'wouldNotResolve', 'missingPrerequisite', 'notEnabled', 'notDirect', 'requiredBy',
   ];
   const code = known.includes(detail?.code) ? detail.code : 'unknown';

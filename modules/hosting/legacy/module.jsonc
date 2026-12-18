@@ -17,9 +17,13 @@
     "description:en": "Data sources running in a legacy system (old Shipard): import, mail keys for the mail router, lookup entries with target legacy",
 
     "kind": "addon",
-    // Podléhá politice modulů serveru (#201 D1): přináší `hosting.core`, takže
-    // ho smí zapnout jen zdroj dat, kterému ho správce serveru povolí.
+    // Podléhá politice modulů serveru (#201 D1): patří jen hostingovému
+    // zdroji dat, takže ho smí zapnout jen zdroj dat, kterému ho správce
+    // serveru povolí. `hosting.core` nepřináší — zdroj dat ho musí mít
+    // (#216 D1).
     "restricted": true,
+    // Jen konzole (#216 D5, D6): zapíná a vypíná ho správce serveru.
+    "offer": "none",
 
     "dependencies": ["hosting.core"],
 

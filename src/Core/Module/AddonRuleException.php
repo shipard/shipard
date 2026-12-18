@@ -14,6 +14,11 @@ final class AddonRuleException extends \RuntimeException
 {
     /** Modul v žádném kořeni není. */
     public const string NOT_FOUND = 'notFound';
+    /**
+     * Modul s `offer: none` ({@see AddonOffer}) spravuje správce serveru
+     * z konzole — z aplikace ho zapnout, vypnout ani dokončit nejde (#216 D5).
+     */
+    public const string NOT_OFFERED = 'notOffered';
     /** Instalační modul — určuje zdroj dat, nezapíná se ani nevypíná. */
     public const string INSTALL_MODULE = 'installModule';
     /** Modul jádra z hlavního kořene — přichází s instalačním modulem. */

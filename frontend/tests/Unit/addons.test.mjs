@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   stateBadge,
   addonButtons,
+  managedNote,
   needsPolling,
   finishedChange,
   changeToast,
@@ -37,6 +38,16 @@ test('addonButtons: tlačítka jen z akcí serveru, ne ze stavu', () => {
     ['disable', 'secondary'],
   ]);
   assert.equal(addonButtons({ actions: ['finish'] })[0].labelKey, 'addons.action.finish');
+});
+
+test('managedNote: věta jen u doplňku spravovaného správcem serveru', () => {
+  assert.equal(managedNote({ state: 'enabled', managed: true, actions: [] }), 'addons.managed');
+  assert.equal(managedNote({ state: 'incomplete', managed: true }), 'addons.managed');
+  assert.equal(managedNote({ state: 'enabled', managed: false }), null);
+  // Starší odpověď bez pole a cokoli jiného než `true` větu nemá.
+  assert.equal(managedNote({ state: 'enabled' }), null);
+  assert.equal(managedNote({ managed: 'yes' }), null);
+  assert.equal(managedNote(null), null);
 });
 
 test('needsPolling: jen když běží změna nebo upgrade', () => {
@@ -155,6 +166,7 @@ test('ruleMessage: klíč podle kódu pravidla a kdo doplněk potřebuje', () =>
     { key: 'addons.rule.missingPrerequisite', params: { modules: '', prerequisites: 'Doklady, base.places' } },
   );
   assert.equal(ruleMessage({ details: [{ code: 'notAllowed' }] }).key, 'addons.rule.notAllowed');
+  assert.equal(ruleMessage({ details: [{ code: 'notOffered' }] }).key, 'addons.rule.notOffered');
   assert.equal(ruleMessage({ details: [{ code: 'somethingNew' }] }).key, 'addons.rule.unknown');
   assert.equal(ruleMessage({ details: { findings: [] } }).key, 'addons.rule.unknown');
   assert.equal(ruleMessage(null).key, 'addons.rule.unknown');

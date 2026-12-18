@@ -20,6 +20,10 @@
     // Doplněk (#170): mimo install.base, zapíná se ve zdroji dat
     // (`shpd-ds ds-module enable imports.core`).
     "kind": "addon",
+    // Jen konzole (#216 D5, D6): převod zahajuje agent hostingu nebo správce
+    // serveru, správci zdroje dat se doplněk na stránce Doplňky nenabízí —
+    // zapnutý ho tam vidí jako spravovaný správcem serveru.
+    "offer": "none",
 
     // `core.exchange` kvůli `ReferenceResolver` — cíl položky mapy je
     // reference přirozeným klíčem. `economy.codebooks` kvůli fiskálním
