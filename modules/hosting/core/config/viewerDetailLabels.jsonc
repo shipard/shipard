@@ -56,6 +56,13 @@
         // ── DataSourcesViewer (Zdroje dat) ──────────────────────────────
         // Detail: skupina vlastností s adresou, serverem a vlastníkem.
         "groupPlacement": { "name": "Placement", "name:cs": "Umístění", "name:en": "Placement" },
+        // Detail: skupina Převod u řádku se sekcí `conversion` (#191 D36).
+        "groupConversion": { "name": "Conversion", "name:cs": "Převod", "name:en": "Conversion" },
+        "conversionSource": { "name": "Import source", "name:cs": "Zdroj převodu", "name:en": "Import source" },
+        "conversionTransport": { "name": "Transport", "name:cs": "Přenos", "name:en": "Transport" },
+        "conversionSettings": { "name": "Transport settings", "name:cs": "Nastavení přenosu", "name:en": "Transport settings" },
+        "conversionModules": { "name": "Modules to enable", "name:cs": "Zapínané moduly", "name:en": "Modules to enable" },
+        "conversionInvalid": { "name": "Invalid section", "name:cs": "Neplatná sekce", "name:en": "Invalid section" },
 
         // ── AddressKeysViewer (Adresní klíče, #191 D29) ─────────────────
         // Řádek i detail: vlastník klíče s id jeho řádku (rezervovaná jména

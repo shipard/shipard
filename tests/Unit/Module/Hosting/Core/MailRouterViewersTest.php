@@ -220,4 +220,26 @@ class MailRouterViewersTest extends TestCase
 
         $this->assertSame('empty', $tabs['mail']['content']['type']);
     }
+
+    public function testDataSourceOverviewShowsTheConversionSection(): void
+    {
+        // Sekce převodu požadavku (#191 D36) — skupina Převod v Přehledu.
+        $viewer = $this->viewer(DataSourcesViewer::class, 'hosting_core_data_sources');
+        $record = $this->db->dataSources[$this->ds] + ['url_app' => '', 'lifecycle' => 'request'];
+
+        $plain = $this->tabs($viewer, $record)['overview']['content']['groups'];
+        $this->assertNotContains('Převod', array_column($plain, 'title'));
+
+        $record['conversion'] = '{"source":"testSystem-123456","transport":"sshGateway",'
+            . '"settings":{"remote":"old-1"},"modules":["imports.testSystem"]}';
+        $groups = $this->tabs($viewer, $record)['overview']['content']['groups'];
+        $group = $groups[array_search('Převod', array_column($groups, 'title'), true)];
+
+        $this->assertSame([
+            ['label' => 'Zdroj převodu', 'value' => 'testSystem-123456'],
+            ['label' => 'Přenos', 'value' => 'sshGateway'],
+            ['label' => 'Nastavení přenosu', 'value' => 'remote = old-1'],
+            ['label' => 'Zapínané moduly', 'value' => 'imports.testSystem'],
+        ], $group['items']);
+    }
 }
