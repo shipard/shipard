@@ -14,6 +14,16 @@
     //   transport        druh přenosu snímku ze zdrojového serveru
     //   remoteSetting    klíč nastavení přenosu, do kterého jde jméno
     //                    zdrojového serveru (sloupec `source_server`)
+    //   gateway          (nepovinné, #191 D41) údaje brány zdrojového
+    //                    systému — z nich detail starého zdroje dat skládá
+    //                    příkazy propojení; bez sekce je systém nemá:
+    //                      user      účet brány na zdrojovém serveru
+    //                      port      port SSH zdrojového serveru
+    //                      script    absolutní cesta ke skriptu brány
+    //                      register  příkaz registrace zdroje dat v bráně,
+    //                                `{sourceId}` = ID zdroje dat v systému
+    //                    Hodnoty jdou do příkazů pro shell: bez mezer
+    //                    (kromě oddělení slov `register`) a uvozovek.
     // Druh zdroje převodu je klíč systému.
     //
     // Čte jen `Shipard\Module\Hosting\Legacy\LegacySystems`.
@@ -21,6 +31,15 @@
     "oldShipard": {
         "name": "Old Shipard", "name:cs": "Starý Shipard", "name:en": "Old Shipard",
         "mail": "legacy",
-        "conversion": {"connectorModule": "imports.oldShipard", "transport": "sshGateway", "remoteSetting": "remote"}
+        "conversion": {
+            "connectorModule": "imports.oldShipard", "transport": "sshGateway", "remoteSetting": "remote",
+            // Brána starého Shipardu: `tools/raw-export/README.md` v jeho repu.
+            "gateway": {
+                "user": "shpd",
+                "port": 22,
+                "script": "/usr/lib/shipard/tools/raw-export/shpd-raw-export.py",
+                "register": "/usr/lib/shipard/tools/raw-export/oldshipard-register.py register {sourceId}"
+            }
+        }
     }
 }

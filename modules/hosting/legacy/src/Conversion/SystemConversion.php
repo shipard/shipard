@@ -11,7 +11,11 @@ use Shipard\Core\Server\ConversionRequest;
  * D35, D36): čím se zdroje dat systému převádějí.
  *
  *   {"connectorModule": "<id modulu konektoru>", "transport": "<druh přenosu>",
- *    "remoteSetting": "<klíč nastavení přenosu se jménem zdrojového serveru>"}
+ *    "remoteSetting": "<klíč nastavení přenosu se jménem zdrojového serveru>",
+ *    "gateway": {…}}
+ *
+ * Nepovinná `gateway` ({@see SystemGateway}, #191 D41) nese údaje brány
+ * zdrojového systému pro příkazy propojení; systém bez ní příkazy nemá.
  *
  * Druh zdroje převodu je klíč systému (D16 — klíče systémů jsou id
  * konektorů). Požadavek na nový zdroj dat nese ze sekce jen modul konektoru:
@@ -19,12 +23,13 @@ use Shipard\Core\Server\ConversionRequest;
  */
 final readonly class SystemConversion
 {
-    private const array KEYS = ['connectorModule', 'transport', 'remoteSetting'];
+    private const array KEYS = ['connectorModule', 'transport', 'remoteSetting', 'gateway'];
 
     private function __construct(
         public string $connectorModule,
         public string $transport,
         public string $remoteSetting,
+        public ?SystemGateway $gateway = null,
     ) {
     }
 
@@ -60,7 +65,8 @@ final readonly class SystemConversion
         if (!is_string($setting) || preg_match(ConversionRequest::SETTING_KEY_PATTERN, $setting) !== 1) {
             throw $fail('remoteSetting must be a setting key');
         }
-        return new self($module, $transport, $setting);
+        $gateway = array_key_exists('gateway', $data) ? SystemGateway::fromArray($system, $data['gateway']) : null;
+        return new self($module, $transport, $setting, $gateway);
     }
 
     /**

@@ -43,6 +43,17 @@ class LegacySystemsTest extends TestCase
         $this->assertSame([$conversion->connectorModule], $request['modules']);
         // Sekce požadavku projde tvarem, který hlídá jádro.
         $this->assertSame($request, ConversionRequest::fromArray($request)->toArray());
+
+        // Brána starého Shipardu (#191 D41) — cesty podle README brány v jeho repu.
+        $gateway = $conversion->gateway;
+        $this->assertNotNull($gateway);
+        $this->assertSame('shpd', $gateway->user);
+        $this->assertSame(22, $gateway->port);
+        $this->assertSame('/usr/lib/shipard/tools/raw-export/shpd-raw-export.py', $gateway->script);
+        $this->assertSame(
+            '/usr/lib/shipard/tools/raw-export/oldshipard-register.py register 12345678901234',
+            $gateway->registerFor('12345678901234'),
+        );
     }
 
     public function testWithoutConfigNothingExists(): void
