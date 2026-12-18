@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 577 tasků: **naplánováno** 4 · **částečně** 34 · **zrušeno** 1 · **hotovo** 538.
+Celkem 578 tasků: **naplánováno** 4 · **částečně** 34 · **zrušeno** 1 · **hotovo** 539.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -113,6 +113,7 @@ Nasazení, oprávnění, správa datových zdrojů, dev workflow, logování,
 | `hosting-legacy-data-sources.md` | Doplněk hostingu `hosting.legacy` (staré zdroje dat, import, poštovní klíče, lookup s cílem `legacy`) a registr adresních klíčů `hosting_core_address_keys` se zdroji záznamů lookupu (#191 D22–D31) |
 | `conversion-outbound-safety.md` | Pojistka pošty na zdroji dat (`mail.safety` v `main.json` jen zpřísňuje, `ds-mail-safety`), režim převodu = `drop` pošty i evidence tržeb, předpony `new-` / `old-` ve `web_id` jen pro portál (#191 D32–D34) |
 | `hosting-conversion-start.md` | Akce Zahájit převod na starém zdroji dat: sekce `conversion` požadavku v jádře hostingu, agent zakládá zdroj dat v režimu převodu bez cronu se zapnutými moduly a spárovaným zdrojem převodu, fronta jen pro agenta s `capabilities=conversion`, vazba starý ↔ nový (#191 D35–D40) |
+| `hosting-conversion-connect.md` | Příkazy pro propojení se starým serverem v detailu starého zdroje dat (tři bloky s tlačítkem Kopírovat, příkaz pro jeden server vypíše příkaz pro druhý, údaje brány v číselníku systémů), blok `code` s `copy`, štítek Převod dat v režimu převodu před prvním snímkem (#191 D41, #185 D42) |
 | `users-invite-identity-hardening.md` | Připojení účtu pozvánkou vázané na prohlížeč (cookie s otiskem v OIDC transakci, `oidc_link_browser_mismatch`) a odpojení z portálu jen pro účet hostingu (`notHostingAccount`) — nálezy z ověření (#44 D15, D16) |
 | `users-invite-confirm.md` | Pozvánka ukáže pozvaného a neplatný odkaz pozná při otevření (`token-info`), připojení účtu pozvánkou potvrzuje uživatel s varováním o jiném e-mailu, obrazovky pozvánky mají přednost před relací v prohlížeči (#44 D17–D19) |
 

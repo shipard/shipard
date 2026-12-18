@@ -93,8 +93,8 @@ class StartConversionAction implements RecordAction
             'start.about',
             'Creates a request for a new data source in conversion mode and links it to this one. The server creates'
             . ' the data source on the next hosting-sync run. Steps on the source server (the server key, registering'
-            . ' the data source, allowing the export) and the module policy of the new server stay manual — see'
-            . ' docs/hosting.md §5.3d.',
+            . ' the data source, allowing the export) and the module policy of the new server stay manual — the'
+            . ' commands for both servers are then on the Connection tab of this detail (docs/hosting.md §5.3d).',
         ))];
 
         $servers = $this->serverOptions($context);

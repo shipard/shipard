@@ -2679,7 +2679,7 @@ vlastnost řádku, ne druhu dat (D71). Doplněk ji dodává bodem rozšíření 
 | skupina, tón, pořadí | `dataSource`, `info`, `order` 30 (za stavy jádra) |
 | ikona | `cloud-download` (stejná jako sekce Import dat) |
 | štítek | Převod dat / Data conversion |
-| text v bublině | probíhá převod z jiného systému (kód zdroje, u více zdrojů jejich počet); data zdroje dat se při převodu přestavují a ruční změny v nich se ztratí. **V režimu převodu** navíc: správce může převod přestavět z rozhodnutí, nebo začít od začátku — data zdroje dat se tím smažou (`conversion.text.rebuild`, #196 D146) |
+| text v bublině | probíhá převod z jiného systému (kód zdroje, u více zdrojů jejich počet); data zdroje dat se při převodu přestavují a ruční změny v nich se ztratí. **V režimu převodu** navíc: správce může převod přestavět z rozhodnutí, nebo začít od začátku — data zdroje dat se tím smažou (`conversion.text.rebuild`, #196 D146). **V režimu převodu před prvním snímkem** jiný text: zdroj dat je v režimu převodu a čeká na první snímek původního systému; data se při převodu přestavují (`conversion.text.waiting`) |
 | akce | jen správce: **Otevřít Převod dat** — `open_page` na stránku `imports.core.conversion`, u jednoho i více zdrojů (D95) |
 
 - **Převod probíhá**, když má zdroj dat aspoň jeden **otevřený zdroj
@@ -2689,6 +2689,18 @@ vlastnost řádku, ne druhu dat (D71). Doplněk ji dodává bodem rozšíření 
   — po `raw-drop` nebo po nepovedeném prvním načtení — položku nedrží:
   evidence zůstává a zdroj odemknout ani zavřít nejde, takže by položka
   svítila natrvalo.
+- **Režim převodu před prvním snímkem** (upřesnění D42, 2026-12-18,
+  `tasks/hosting-conversion-connect.md`): zdroj dat v režimu převodu
+  (`DataSourceConfig::isConversion()`) má položku i bez zdroje s aktivním
+  snímkem — zdroj dat založený pro převod (hosting, `ds-create
+  --conversion`) má uživatele dřív než první snímek a ti mají vědět, že
+  data nejsou trvalá. Stejné `id`, ikona, tón i akce správce, text
+  `conversion.text.waiting`. Výjimka: **skončený převod** — zdroj dat má
+  zdroje převodu a všechny jsou zamčené (`RawRegistry::conversionEnded()`,
+  druhý dotaz jen v této větvi) — položku nemá jako dosud; „čeká na první
+  snímek“ by tam nebyla pravda. Otevřený zdroj po `raw-drop` tu položku
+  drží, dokud režim převodu trvá — končí ji `ds-conversion off`. Mimo režim
+  převodu se nic nemění.
 - Položku vidí **každý přihlášený** — testují i uživatelé, kteří nejsou
   správci. Akci dostane jen správce, sekce Import dat je jen jeho.
 - Je to **stav**, ne věc k vyřízení: počty položek map k rozhodnutí do ní
@@ -3057,7 +3069,8 @@ třída nemaže — to je věc úlohy.
   chybějící rodič, staré účty „+N“), pravidla deklarace `preview`
   (`Areas/ConversionPlanTest`), položka
   stavového řádku (`Status/ConversionStatusProviderTest` — bez tabulek,
-  jeden a více zdrojů, akce `open_page` jen správci), plán oblasti `settings` ve všech
+  jeden a více zdrojů, akce `open_page` jen správci, režim převodu před
+  prvním snímkem a skončený převod), plán oblasti `settings` ve všech
   situacích obou způsobů (`Areas/SettingsDiffTest`) a pravidla návrhů
   konektoru (`Connector/SettingsSourceRulesTest`), pravidla návrhů způsobu
   oblasti (`Connector/AreaModeSourceRulesTest`), sdílený zápis parametrů

@@ -859,14 +859,17 @@ Testovací router má lookup ručně spravovaný (sync proti hostingu by mu
 vzal zdroj dat pro zkoušky doručení) — záznamy `legacy` do něj přešly
 ručně z odpovědi hostingu.
 
-### 5.3d Zahájit převod starého zdroje dat (#191 D35–D40) — hotovo (2026-12-18)
+### 5.3d Zahájit převod starého zdroje dat (#191 D35–D41) — hotovo (2026-12-18)
 
 Převod starého zdroje dat začíná na hostingu jednou akcí: správce hostingu
 u starého zdroje dat (§5.3c) zvolí **Zahájit převod**, hosting založí
 požadavek na nový zdroj dat a server ho při dalším běhu `hosting-sync`
 založí **v režimu převodu**, se zapnutým konektorem a spárovaným zdrojem
-převodu (§5.2 → Požadavek s převodem). Task:
-`tasks/hosting-conversion-start.md`. Kód: `src/Core/Server/ConversionRequest.php`,
+převodu (§5.2 → Požadavek s převodem). Příkazy, kterými se pak propojí
+servery a povolí zdroj na bráně starého serveru, ukáže detail starého
+zdroje dat hotové (Příkazy pro propojení níže). Tasky:
+`tasks/hosting-conversion-start.md`, `tasks/hosting-conversion-connect.md`.
+Kód: `src/Core/Server/ConversionRequest.php`,
 `HostingServerController::queue()`, `HostingSyncRunner::prepareConversion()`,
 `modules/hosting/legacy/src/Conversion/`.
 
@@ -879,9 +882,26 @@ převést jde, sekci `conversion`:
 "oldShipard": {
     "name": "Old Shipard",
     "mail": "legacy",
-    "conversion": { "connectorModule": "imports.oldShipard", "transport": "sshGateway", "remoteSetting": "remote" }
+    "conversion": {
+        "connectorModule": "imports.oldShipard", "transport": "sshGateway", "remoteSetting": "remote",
+        "gateway": {
+            "user": "shpd",
+            "port": 22,
+            "script": "/usr/lib/shipard/tools/raw-export/shpd-raw-export.py",
+            "register": "/usr/lib/shipard/tools/raw-export/oldshipard-register.py register {sourceId}"
+        }
+    }
 }
 ```
+
+Nepovinná sekce `gateway` (D41) nese **údaje brány zdrojového systému** —
+uživatele a port SSH, cestu ke skriptu brány a šablonu příkazu, který zdroj
+dat na bráně zaregistruje. Co je specifické pro starý Shipard, je tak
+v číselníku, ne v PHP. Čte ji `Conversion\SystemGateway` a hlídá tvar:
+`user` jméno unixového uživatele, `port` 1–65535, `script` absolutní cesta
+z bezpečných znaků, `register` slova oddělená jednou mezerou, první je
+absolutní cesta a právě jedno slovo je `{sourceId}`. Systém bez `gateway`
+příkazy pro propojení nemá.
 
 Čte ji jen `LegacySystems::conversionOf()` → `Conversion\SystemConversion`
 (neplatná sekce je výjimka s klíčem systému — chyba konfigurace, ne tiché
@@ -955,40 +975,80 @@ Převod s obsahem sekce `conversion`.
 
 Hosting nezasahuje do zdrojového serveru ani do politiky modulů nového
 serveru. Bez těchto kroků zdroj dat vznikne, ale snímek nenačte (nebo
-požadavek skončí `failed` na politice modulů):
-
-**Jednou za dvojici serverů** (nový server ↔ zdrojový server;
-`docs/raw-layer.md` kap. 13.4):
+požadavek skončí `failed` na politice modulů). **Příkazy pro propojení
+serverů a pro bránu skládá detail starého zdroje dat** (další oddíl) —
+ručně zbývá jen politika modulů nového serveru:
 
 ```bash
-# nový server: veřejný klíč serveru (první běh ho vyrobí)
-sudo shpd-ds raw-ssh-key
-
-# zdrojový server (starý Shipard, pod rootem): klíč nového serveru
-python3 /usr/lib/shipard/tools/raw-export/shpd-raw-export.py key add <klient> < klient.pub
-
 # nový server: konektor smí zapnout každý zdroj dat (nebo místo '*' ID zdrojů dat)
 sudo shpd-server module-policy allow imports.oldShipard '*'
 ```
 
-Na novém serveru patří do `/etc/shipard/ssh/config` alias `Host <jméno>`,
-kde `<jméno>` je **přesně hodnota Zdrojový server** z dialogu (sloupec
-`source_server`), a do `/etc/shipard/ssh/known_hosts` klíč hostitele po
-porovnání otisku. Spojení ověří `shpd-ds raw-remote-check <jméno>`.
+Skončil-li požadavek `failed` dřív, než byl konektor povolený, stačí po
+`module-policy allow` přepnout požadavek zpět na `request` — agent pokus
+dokončí nad existujícím adresářem.
 
-**Za každý převáděný zdroj dat** na zdrojovém serveru (pod rootem;
-`shipard-old: tools/raw-export/README.md`):
+#### Příkazy pro propojení (D41)
 
-```bash
-python3 /usr/lib/shipard/tools/raw-export/oldshipard-register.py register <dsId>
-python3 /usr/lib/shipard/tools/raw-export/shpd-raw-export.py allow oldShipard-<dsId> <klient>
+Detail starého zdroje dat s **otevřeným převodem** a systémem se sekcí
+`gateway` má tab **Propojení**: tři bloky příkazů, každý s tlačítkem
+**Kopírovat** (blok obsahu `code` s `copy: true`, `docs/frontend.md`).
+Správce je jen pustí — nic neskládá z dokumentace a klíč hostitele
+neověřuje přes `ssh-keyscan`.
+
+| Blok | Kde se pouští | Co dělá |
+|---|---|---|
+| **Propojení serverů** — jednou za dvojici serverů | nový server | vyrobí klíč serveru, když chybí (`raw-ssh-key`), doplní alias zdrojového serveru do `/etc/shipard/ssh/config` a **vypíše příkaz pro starý server** |
+| ↳ vypsaný příkaz | starý server | zapíše klíč nového serveru do brány (`key add <klient>`) a **vypíše příkaz pro nový server** s klíčem hostitele starého serveru |
+| ↳ vypsaný příkaz | nový server | zapíše klíč hostitele do `/etc/shipard/ssh/known_hosts` |
+| **Starý Shipard** — za každý převáděný zdroj dat | starý server | `register` ze šablony brány, `allow <kód zdroje> <klient>`, `check` |
+| **Nový Shipard** | nový server, až zdroj dat existuje | `raw-remote-check <alias>` a `raw-fetch <kód zdroje> --dry-run` — nic nestahuje |
+
+Klíč hostitele starého serveru tak přijde **přes přihlášení správce** na
+starý server (čte se tam z `/etc/ssh/ssh_host_ed25519_key.pub`), ne ze
+sítě — otisk není třeba porovnávat ručně. Veřejný klíč nového serveru jde
+opačným směrem stejně. Všechny bloky jsou opakovatelné: alias, klíč v bráně
+i řádek `known_hosts` se zapíšou jen jednou.
+
+Skládá je jediná čistá třída `Conversion\ConnectionCommands::compose()`
+z údajů, které hosting má:
+
+| Hodnota | Odkud | Tvar |
+|---|---|---|
+| jméno klienta v bráně | `fqdn` serveru nového zdroje dat, malými písmeny | `CLIENT_RE` brány (`[a-z0-9][a-z0-9.-]{0,62}`) |
+| ID nového zdroje dat | `ds_id` řádku evidence | `IdGenerator::ID_PATTERN` |
+| alias zdrojového serveru | `source_server` starého zdroje dat | `StartConversionAction::SOURCE_SERVER_PATTERN` |
+| ID ve zdrojovém systému | `source_id` | `ConversionRequest::ID_PATTERN` |
+| kód zdroje převodu | sekce `conversion.source` požadavku | `<druh>-<source_id>` |
+| uživatel, port, skript, registrace | `gateway` číselníku systémů | viz výše |
+
+**Do příkazu jde jen hodnota, která projde svým tvarem.** Hodnota mimo
+tvar (`ConnectionCommands::$invalid`) nebo server bez adresy = tab ukáže
+hlášku s tím, co opravit (typicky Zdrojový server u starého zdroje dat),
+a žádný blok. V příkazech ani v detailu není nic tajného — veřejný klíč
+nového serveru a klíč hostitele si příkazy čtou na místě, soukromý klíč
+ani heslo se nikde nevypisují. Shodu cest s SSH identitou doplňku importu
+(`/etc/shipard/ssh/`) a vzoru klienta s bránou drží testy
+(`ConnectionCommandsTest`) — doplněk hostingu na doplňku importu nezávisí.
+
+Blok aliasu v `config`:
+
+```
+Host <source_server>
+    HostName <source_server>
+    User <gateway.user>
+    Port <gateway.port>
+    HostKeyAlias <source_server>
 ```
 
-Pak v novém zdroji dat **Zkontrolovat spojení** na stránce Převod dat,
-nebo `shpd-ds raw-fetch oldShipard-<dsId> --dry-run`. Skončil-li požadavek
-`failed` dřív, než byl konektor povolený, stačí po `module-policy allow`
-přepnout požadavek zpět na `request` — agent pokus dokončí nad
-existujícím adresářem.
+Řádek `known_hosts` je `<source_server> <typ> <klíč>`. `HostKeyAlias` drží
+hledání klíče hostitele na jménu aliasu, ať je `HostName` nebo port jaký
+chce — správce smí `HostName` v `config` ručně změnit (jiné jméno nebo IP
+adresa) a řádek `known_hosts` platí dál. Vlastníka a práva obou souborů
+srovná příkaz sám (`chown --reference=/etc/shipard/ssh`, `chmod 600`).
+
+Po propojení v novém zdroji dat **Zkontrolovat spojení** na stránce Převod
+dat (totéž co třetí blok) a **Načíst nový snímek**.
 
 #### Starší agent (D37)
 
@@ -1010,6 +1070,18 @@ Po upgradu serveru správce přepne požadavek zpět na `request`.
   `hosting.core` závisí, takže tabulka je vždy.
 - `raw-source set` se neměnil — opakování se stejnými hodnotami už
   procházelo, přibyl jen test.
+- **`HostKeyAlias` v bloku aliasu** (D41 ho nejmenovalo): řádek
+  `known_hosts` ze zadání platí i bez něj, dokud je `HostName` shodný
+  s aliasem — OpenSSH při jiném portu zkusí i jméno bez portu (ověřeno
+  dočasným `sshd` na vysokém portu). Jakmile správce `HostName` změní,
+  hledal by se klíč pod novým jménem; `HostKeyAlias` to drží na aliasu.
+- **Vlastník souborů přes `chown --reference`**, ne `fix-permissions`
+  (D41): ten se bez `--force` ptá a prochází celý server; příkaz srovná
+  jen dva soubory, které sám zapsal.
+- **Štítek Převod dat mizí po zamčení zdroje převodu i v režimu převodu**
+  (upřesnění #185 D42 říkalo jen „režim převodu bez snímku“): text „čeká
+  na první snímek“ by u skončeného převodu nebyl pravda
+  (`docs/import-converter.md` § 7).
 
 #### Ověření na vývojovém serveru (2026-12-18)
 

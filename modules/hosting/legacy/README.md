@@ -77,10 +77,22 @@ v registru po vypnutí uklidí `shpd-ds hosting-address-keys rebuild`
   předvyplněný z řádku, v jedné transakci požadavek na nový zdroj dat
   cestou `HostingDataSourceDocument` a vazba na starém zdroji dat. Texty
   přes `Conversion\ConversionTexts` z katalogu vieweru.
+- `Conversion\SystemGateway` — sekce `conversion.gateway` systému: údaje
+  brány zdrojového systému (uživatel a port SSH, skript brány, šablona
+  registrace zdroje dat s `{sourceId}`). Co je specifické pro starý
+  Shipard, je v číselníku systémů, ne v PHP.
+- `Conversion\ConnectionCommands` — jediné místo, které skládá **příkazy
+  pro propojení se starým serverem** (#191 D41): tři bloky (propojení
+  serverů, starý server, nový server), opakovatelné, jen z hodnot, které
+  projdou svým tvarem — jinak seznam `invalid` a žádný příkaz. Nic tajného
+  v nich není. Cesty SSH identity a vzor klienta brány drží shodné
+  s doplňkem importu a s bránou `ConnectionCommandsTest` (včetně `bash -n`
+  a běhu v dočasném adresáři).
 - `Conversion\OpenConversion` — jediné místo pravidla „otevřený převod“
   (vazba `conversion_ds` na nový zdroj dat, který není v koši); čte ho
   akce, seznam (štítek „převádí se“) i detail (skupina Převod, akce
-  Otevřít nový zdroj dat).
+  Otevřít nový zdroj dat, tab **Propojení** s příkazy a tlačítkem
+  Kopírovat — `Ui\LegacyDataSourcesViewer`).
 
 ## Pravidla
 
