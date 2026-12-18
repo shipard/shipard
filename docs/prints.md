@@ -905,9 +905,10 @@ shpd-ds print-send <printId> <recordId> [--to=<adresa>]… [--cc=<adresa>]…
 Odešle záznam e-mailem (§9): vytvoří zprávu v Odeslané poště a zařadí ji do
 fronty (odešle ji worker `mail-outbox-run`). `--dry-run` vypíše návrh jako
 JSON a nic nevytvoří. Bez `--to` jde zpráva na adresy z kontaktů partnera;
-kopii ostrých dat chrání pojistka odchozí pošty na úrovni serveru
+kopii ostrých dat chrání pojistka odchozí pošty
 (`mail.safety`, [mail/outbound.md](mail/outbound.md) § Pojistka). `--to` je
-povinné jen na neprodukčním serveru, kde je pojistka vypnutá.
+povinné jen na neprodukčním serveru, kde je výsledná pojistka zdroje dat
+vypnutá.
 
 Viz [cli.md](cli.md).
 

@@ -280,9 +280,10 @@ sledování doručení a přečtení, HTML tělo, ruční import z UI.
 
 ## Bezpečnost testování
 
-Skutečné příjemce chrání pojistka odchozí pošty na úrovni serveru
+Skutečné příjemce chrání pojistka odchozí pošty
 ([outbound.md](outbound.md) § Pojistka, #95): dev server bez `mail.safety`
-neposílá nic, testovací server přesměrovává na týmovou adresu. Zprávy
+neposílá nic, testovací server přesměrovává na týmovou adresu; zdroj dat
+si ji smí zpřísnit sám a v režimu převodu neposílá nic (#191 D32, D33). Zprávy
 z kopie ostrých dat tak jde odesílat a logiku příjemců zkoušet — na
 zprávě zůstávají původní adresy a štítek říká, kam (ne)odešla.
 

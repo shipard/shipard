@@ -141,7 +141,7 @@ class PrintSendCommand extends Command
         }
 
         $output->writeln("Sent message #{$result->sentMessageId}: outbox #{$result->outboxId}, transport '{$result->transportState}'");
-        // Fronta zprávu odešle až po příkazu — kam (ne)půjde, říká režim serveru.
+        // Fronta zprávu odešle až po příkazu — kam (ne)půjde, říká výsledná pojistka.
         if ($safety->isActive()) {
             $output->writeln('Mail safety: ' . match ($safety->mode) {
                 MailSafetyConfig::MODE_REDIRECT  => "redirect — the message goes to {$safety->redirectTo}, not to its recipients",
@@ -166,14 +166,28 @@ class PrintSendCommand extends Command
         return !$safety->isActive() && $this->serverConfig()->getMode() !== 'production';
     }
 
-    /** Pojistka serveru; bez čitelného server.json nic nepustí (fail-closed). */
+    /**
+     * Výsledná pojistka zdroje dat (#191 D32); bez čitelného server.json nic
+     * nepustí (fail-closed). Mimo adresář zdroje dat jen pojistka serveru —
+     * příkaz pak stejně skončí chybou.
+     */
     private function mailSafety(): MailSafetyConfig
     {
         try {
-            return $this->serverConfig()->getMailSafety();
+            $server = $this->serverConfig()->getMailSafety();
         } catch (\Throwable $e) {
             return MailSafetyConfig::failClosed('server.json cannot be read: ' . $e->getMessage());
         }
+
+        $dsConfig = $this->dsConfig;
+        if ($dsConfig === null) {
+            try {
+                $dsConfig = new DataSourceConfig($this->getDataSourceDir());
+            } catch (\Throwable) {
+                return $server;
+            }
+        }
+        return MailSafetyConfig::forDataSource($server, $dsConfig);
     }
 
     private function serverConfig(): ServerConfig

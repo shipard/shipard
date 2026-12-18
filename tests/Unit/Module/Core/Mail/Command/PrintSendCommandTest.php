@@ -46,10 +46,10 @@ class PrintSendCommandTest extends TestCase
         return $server;
     }
 
-    private function tester(RecordSendService $service, ?ServerConfig $server = null): CommandTester
+    private function tester(RecordSendService $service, ?ServerConfig $server = null, ?DataSourceConfig $ds = null): CommandTester
     {
         return new CommandTester(new TestablePrintSendCommand(
-            $this->createMock(DataSourceConfig::class),
+            $ds ?? $this->createMock(DataSourceConfig::class),
             $service,
             $server ?? $this->server(),
         ));
@@ -170,6 +170,20 @@ class PrintSendCommandTest extends TestCase
 
             $this->assertStringContainsString($line, $tester->getDisplay());
         }
+    }
+
+    /** Převodní zdroj dat na produkci bez pojistky: platí `drop` režimu převodu (#191 D33). */
+    public function testConversionDataSourceIsHeldOnAnOffServer(): void
+    {
+        $service = $this->createMock(RecordSendService::class);
+        $service->method('send')->willReturn(new SendResult(701, 31, 'queued'));
+        $ds = $this->createStub(DataSourceConfig::class);
+        $ds->method('isConversion')->willReturn(true);
+
+        $tester = $this->tester($service, $this->server('production', null), $ds);
+        $tester->execute(['printId' => 'docs.invoicesOut.invoice', 'recordId' => '55']);
+
+        $this->assertStringContainsString('Mail safety: drop — the message will not be sent', $tester->getDisplay());
     }
 
     public function testOutputIsSilentAboutSafetyWhenItIsOff(): void

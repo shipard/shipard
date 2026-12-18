@@ -4,7 +4,9 @@
   // skutečným příjemcům neodejde — důsledek se ukazuje tam, kde se projeví
   // (#128 D4). Stav sám je položka stavového řádku (`core.mailSafety`,
   // text ze serveru); věty tu zůstávají kvůli tomuto dialogu. Režim čte
-  // z `appInfoStore` (veřejné `/_app/info`). Hláška je sdílená `Notice` (D40).
+  // z `appInfoStore` (veřejné `/_app/info`) — je to výsledná pojistka zdroje
+  // dat (server, sekce zdroje dat nebo režim převodu, #191 D32), proto věty
+  // neříkají „na tomto serveru“. Hláška je sdílená `Notice` (D40).
   import { appInfoStore } from '../../stores/appInfo.svelte.js';
   import { t } from '../../i18n/index.js';
   import Notice from './Notice.svelte';

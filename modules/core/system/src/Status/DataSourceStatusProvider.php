@@ -6,6 +6,7 @@ namespace Shipard\Module\Core\System\Status;
 
 use Shipard\Core\Config\DataClass;
 use Shipard\Core\Config\DataSourceState;
+use Shipard\Core\Feed\FeedTexts;
 use Shipard\Core\Mail\MailSafetyConfig;
 use Shipard\Core\Status\StatusContext;
 use Shipard\Core\Status\StatusItem;
@@ -41,12 +42,10 @@ final class DataSourceStatusProvider implements StatusItemProvider
             );
         }
 
-        $mailSafetyText = match (MailSafetyConfig::forServer($context->serverConfig)->mode) {
-            MailSafetyConfig::MODE_REDIRECT  => $texts->t('mailSafety.text.redirect', 'Mail on this server is redirected — nothing reaches the real recipients.'),
-            MailSafetyConfig::MODE_ALLOWLIST => $texts->t('mailSafety.text.allowlist', 'Mail on this server is limited to allowed addresses — nothing reaches other recipients.'),
-            MailSafetyConfig::MODE_DROP      => $texts->t('mailSafety.text.drop', 'Mail on this server is held — nothing reaches the real recipients.'),
-            default                          => null,
-        };
+        $mailSafetyText = $this->mailSafetyText(
+            MailSafetyConfig::forDataSource(MailSafetyConfig::forServer($context->serverConfig), $context->dsConfig),
+            $texts,
+        );
         if ($mailSafetyText !== null) {
             $items[] = new StatusItem(
                 'core.mailSafety',
@@ -84,5 +83,31 @@ final class DataSourceStatusProvider implements StatusItemProvider
         }
 
         return $items;
+    }
+
+    /**
+     * Věta v bublině štítku „Pojistka pošty“ podle výsledné pojistky zdroje
+     * dat (#191 D32, D33): pojistka serveru mluví o serveru, pojistka ze
+     * zdroje dat o zdroji dat a režim převodu má vlastní větu.
+     */
+    private function mailSafetyText(MailSafetyConfig $safety, FeedTexts $texts): ?string
+    {
+        if ($safety->source === MailSafetyConfig::SOURCE_CONVERSION) {
+            return $texts->t('mailSafety.text.conversion', 'The data source is in the conversion mode — mail is held, nothing reaches the real recipients.');
+        }
+        if ($safety->scope === MailSafetyConfig::SCOPE_DATA_SOURCE) {
+            return match ($safety->mode) {
+                MailSafetyConfig::MODE_REDIRECT  => $texts->t('mailSafety.text.dataSource.redirect', 'Mail of this data source is redirected — nothing reaches the real recipients.'),
+                MailSafetyConfig::MODE_ALLOWLIST => $texts->t('mailSafety.text.dataSource.allowlist', 'Mail of this data source is limited to allowed addresses — nothing reaches other recipients.'),
+                MailSafetyConfig::MODE_DROP      => $texts->t('mailSafety.text.dataSource.drop', 'Mail of this data source is held — nothing reaches the real recipients.'),
+                default                          => null,
+            };
+        }
+        return match ($safety->mode) {
+            MailSafetyConfig::MODE_REDIRECT  => $texts->t('mailSafety.text.redirect', 'Mail on this server is redirected — nothing reaches the real recipients.'),
+            MailSafetyConfig::MODE_ALLOWLIST => $texts->t('mailSafety.text.allowlist', 'Mail on this server is limited to allowed addresses — nothing reaches other recipients.'),
+            MailSafetyConfig::MODE_DROP      => $texts->t('mailSafety.text.drop', 'Mail on this server is held — nothing reaches the real recipients.'),
+            default                          => null,
+        };
     }
 }

@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace Shipard\Core\Mail;
 
+use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Config\ServerConfig;
 
 /**
  * Pojistka odchozí pošty (#95) — klíč `mail.safety` v
  * `/etc/shipard/server.json`, vedle `mail.relay`. Na dev a testovacích
  * serverech brání tomu, aby pošta z kopie ostrých dat došla skutečným
- * příjemcům. Nastavuje se jen na úrovni serveru (D1) — zdroj dat ji
- * přepsat nemůže.
+ * příjemcům.
+ *
+ * Zdroj dat smí pojistku serveru jen **zpřísnit** (#191 D32, D33): stejnou
+ * sekcí `mail.safety` v `config/main.json`, nebo režimem převodu, který bez
+ * sekce znamená `drop`. Co pro zdroj dat platí, říká jen
+ * {@see forDataSource()} — pojistka nikdy nepovolí víc, než povolí server,
+ * takže kopie zdroje dat si volnější pojistku nepřinese.
  *
  * Režimy: `off` (pošta odchází beze změny), `redirect` (všechno na
  * `redirectTo`), `allowlist` (povolené adresy projdou, ostatní na
@@ -36,10 +42,23 @@ final readonly class MailSafetyConfig
     public const SOURCE_DEFAULT = 'default';
     /** Sekce je chybná nebo `server.json` nejde načíst — `drop`. */
     public const SOURCE_INVALID = 'invalid';
+    /** Zdroj dat v režimu převodu bez vlastní sekce — `drop` (#191 D33). */
+    public const SOURCE_CONVERSION = 'conversion';
+
+    /** Pojistka je ze `server.json`. */
+    public const SCOPE_SERVER = 'server';
+    /** Pojistka je ze zdroje dat — jeho sekce, nebo režim převodu. */
+    public const SCOPE_DATA_SOURCE = 'dataSource';
+
+    /** Sekci zdroje dat přebíjí pojistka serveru. */
+    public const UNUSED_OVERRIDDEN = 'overridden';
+    /** Sekce zdroje dat říká `off` — zdroj dat pojistku vypnout nesmí. */
+    public const UNUSED_OFF = 'off';
 
     /**
      * @param list<string> $allow Povolené adresy a domény (`@doména`), malými písmeny.
      * @param ?string $problem Co je na konfiguraci špatně (jen `source: invalid`).
+     * @param string $scope Odkud pojistka je — `server`, nebo `dataSource`.
      */
     private function __construct(
         public string $mode,
@@ -47,6 +66,7 @@ final readonly class MailSafetyConfig
         public array $allow = [],
         public string $source = self::SOURCE_CONFIGURED,
         public ?string $problem = null,
+        public string $scope = self::SCOPE_SERVER,
     ) {
     }
 
@@ -59,7 +79,12 @@ final readonly class MailSafetyConfig
     /** Konfiguraci nejde použít — nic neodejde. */
     public static function failClosed(string $problem): self
     {
-        return new self(self::MODE_DROP, source: self::SOURCE_INVALID, problem: $problem);
+        return self::invalid($problem, self::SCOPE_SERVER);
+    }
+
+    private static function invalid(string $problem, string $scope): self
+    {
+        return new self(self::MODE_DROP, source: self::SOURCE_INVALID, problem: $problem, scope: $scope);
     }
 
     /**
@@ -97,19 +122,92 @@ final readonly class MailSafetyConfig
                 ? new self(self::MODE_OFF, source: self::SOURCE_DEFAULT)
                 : new self(self::MODE_DROP, source: self::SOURCE_DEFAULT);
         }
+        return self::parseSection($section, self::SCOPE_SERVER);
+    }
+
+    /**
+     * Sekce `mail.safety` zdroje dat (#191 D32) — týmž parserem jako sekce
+     * serveru; `null` = zdroj dat sekci nemá. Chybná sekce je `drop` se
+     * `source: invalid`. Co z ní pro zdroj dat platí, říká až
+     * {@see forDataSource()}.
+     *
+     * @param mixed $mail Klíč `mail` z `main.json`.
+     */
+    public static function dataSourceSection(mixed $mail): ?self
+    {
+        if ($mail === null) {
+            return null;
+        }
+        if (!is_array($mail)) {
+            return self::invalid("'mail' must be an object", self::SCOPE_DATA_SOURCE);
+        }
+        $section = $mail['safety'] ?? null;
+
+        return $section === null ? null : self::parseSection($section, self::SCOPE_DATA_SOURCE);
+    }
+
+    /**
+     * Výsledná pojistka zdroje dat (#191 D32, D33) — jediné místo, které ji
+     * počítá:
+     *
+     *  1. pojistka serveru není `off` → platí server (i `invalid`); sekce
+     *     zdroje dat se ignoruje;
+     *  2. server `off` a zdroj dat má sekci → platí sekce (chybná = `drop`);
+     *  3. server `off`, sekce chybí a zdroj dat je v režimu převodu → `drop`
+     *     se `source: conversion`;
+     *  4. jinak `off` ze serveru.
+     *
+     * Sekce zdroje dat s režimem `off` se bere jako chybějící: zdroj dat
+     * pojistku vypnout nesmí a ručně zapsané `off` by jinak zrušilo `drop`
+     * režimu převodu.
+     */
+    public static function forDataSource(self $server, DataSourceConfig $dsConfig): self
+    {
+        if ($server->mode !== self::MODE_OFF) {
+            return $server;
+        }
+        $section = $dsConfig->getMailSafetySection();
+        if ($section !== null && $section->mode !== self::MODE_OFF) {
+            return $section;
+        }
+        if ($dsConfig->isConversion()) {
+            return new self(self::MODE_DROP, source: self::SOURCE_CONVERSION, scope: self::SCOPE_DATA_SOURCE);
+        }
+        return $server;
+    }
+
+    /**
+     * Proč se sekce zdroje dat nepoužije — pro `doctor` a `ds-mail-safety`;
+     * `null` = sekce chybí, nebo platí.
+     *
+     * @return null|self::UNUSED_*
+     */
+    public static function unusedSectionReason(self $server, ?self $section): ?string
+    {
+        return match (true) {
+            $section === null                => null,
+            $server->mode !== self::MODE_OFF => self::UNUSED_OVERRIDDEN,
+            $section->mode === self::MODE_OFF => self::UNUSED_OFF,
+            default                          => null,
+        };
+    }
+
+    /** Jedna sekce `mail.safety` — stejná pravidla pro server i zdroj dat. */
+    private static function parseSection(mixed $section, string $scope): self
+    {
         if (!is_array($section)) {
-            return self::failClosed("'mail.safety' must be an object");
+            return self::invalid("'mail.safety' must be an object", $scope);
         }
 
         $mode = $section['mode'] ?? null;
         if (!is_string($mode) || !in_array($mode, self::MODES, true)) {
-            return self::failClosed("'mail.safety.mode' must be one of: " . implode(', ', self::MODES));
+            return self::invalid("'mail.safety.mode' must be one of: " . implode(', ', self::MODES), $scope);
         }
 
         $redirectTo = $section['redirectTo'] ?? null;
         if ($redirectTo !== null) {
             if (!is_string($redirectTo) || !AddressList::isValid(trim($redirectTo))) {
-                return self::failClosed("'mail.safety.redirectTo' is not a valid e-mail address");
+                return self::invalid("'mail.safety.redirectTo' is not a valid e-mail address", $scope);
             }
             $redirectTo = trim($redirectTo);
         }
@@ -117,33 +215,48 @@ final readonly class MailSafetyConfig
         $allow = [];
         $rawAllow = $section['allow'] ?? [];
         if (!is_array($rawAllow) || !array_is_list($rawAllow)) {
-            return self::failClosed("'mail.safety.allow' must be a list of addresses and @domains");
+            return self::invalid("'mail.safety.allow' must be a list of addresses and @domains", $scope);
         }
         foreach ($rawAllow as $entry) {
             $normalized = is_string($entry) ? mb_strtolower(trim($entry)) : '';
             if (!self::isAllowEntry($normalized)) {
-                return self::failClosed(sprintf(
+                return self::invalid(sprintf(
                     "'mail.safety.allow' entry '%s' is neither an e-mail address nor an @domain",
                     is_scalar($entry) ? (string) $entry : gettype($entry),
-                ));
+                ), $scope);
             }
             $allow[] = $normalized;
         }
 
         if ($mode === self::MODE_REDIRECT && $redirectTo === null) {
-            return self::failClosed("'mail.safety.redirectTo' is required for mode 'redirect'");
+            return self::invalid("'mail.safety.redirectTo' is required for mode 'redirect'", $scope);
         }
         if ($mode === self::MODE_ALLOWLIST && $allow === []) {
-            return self::failClosed("'mail.safety.allow' is required for mode 'allowlist'");
+            return self::invalid("'mail.safety.allow' is required for mode 'allowlist'", $scope);
         }
 
-        return new self($mode, $redirectTo, array_values(array_unique($allow)));
+        return new self($mode, $redirectTo, array_values(array_unique($allow)), scope: $scope);
     }
 
     /** Pojistka do odchozí pošty zasahuje. */
     public function isActive(): bool
     {
         return $this->mode !== self::MODE_OFF;
+    }
+
+    /** Režim a kam pošta jde, jedním řádkem — pro `doctor` a `ds-mail-safety`. */
+    public function summary(): string
+    {
+        return match ($this->mode) {
+            self::MODE_REDIRECT  => "redirect → {$this->redirectTo}",
+            self::MODE_ALLOWLIST => sprintf(
+                'allowlist (%d allowed), others → %s',
+                count($this->allow),
+                $this->redirectTo ?? 'dropped',
+            ),
+            self::MODE_DROP      => 'drop — nothing is sent',
+            default              => 'off',
+        };
     }
 
     /** Adresa je mezi povolenými — přesně, nebo doménou; bez ohledu na velikost písmen. */

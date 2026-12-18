@@ -78,6 +78,30 @@ final class DataSourceStatusProviderTest extends TestCase
         $this->assertSame($text, $items[0]->text);
     }
 
+    /** Režim převodu na serveru bez pojistky má vlastní větu (#191 D33). */
+    public function testConversionModeHasItsOwnSentence(): void
+    {
+        $items = $this->collect(mode: 'production', safety: 'off', conversion: true);
+
+        $this->assertSame(['core.mailSafety'], self::ids($items));
+        $this->assertSame('The data source is in the conversion mode — mail is held, nothing reaches the real recipients.', $items[0]->text);
+    }
+
+    public function testDataSourceSectionSpeaksAboutTheDataSource(): void
+    {
+        $items = $this->collect(mode: 'production', safety: 'off', dsSafety: ['mode' => 'redirect', 'redirectTo' => 'catch@test.example']);
+
+        $this->assertSame(['core.mailSafety'], self::ids($items));
+        $this->assertSame('Mail of this data source is redirected — nothing reaches the real recipients.', $items[0]->text);
+    }
+
+    public function testServerSafetyKeepsTheServerSentenceInTheConversionMode(): void
+    {
+        $items = $this->collect(mode: 'development', safety: 'drop', conversion: true);
+
+        $this->assertSame('Mail on this server is held — nothing reaches the real recipients.', $items[0]->text);
+    }
+
     public function testReadOnlyAndCronAreIndependent(): void
     {
         $this->assertSame(['core.readOnly'], self::ids($this->collect(dsState: DataSourceState::READ_ONLY)));
@@ -106,6 +130,8 @@ final class DataSourceStatusProviderTest extends TestCase
         string $dsState = DataSourceState::ACTIVE,
         bool $cronEnabled = true,
         mixed $config = null,
+        bool $conversion = false,
+        ?array $dsSafety = null,
     ): array {
         $serverData = ['mode' => $mode, 'mail' => ['safety' => ['mode' => $safety]
             + ($safety === 'redirect' ? ['redirectTo' => 'catch@test.example'] : [])
@@ -119,6 +145,10 @@ final class DataSourceStatusProviderTest extends TestCase
 
         $ds = $this->createStub(DataSourceConfig::class);
         $ds->method('isFree')->willReturn($free);
+        $ds->method('isConversion')->willReturn($conversion);
+        $ds->method('getMailSafetySection')->willReturn(
+            MailSafetyConfig::dataSourceSection($dsSafety !== null ? ['safety' => $dsSafety] : null),
+        );
 
         return (new DataSourceStatusProvider())->collect(new StatusContext(
             $this->createStub(DataSourceConnection::class),

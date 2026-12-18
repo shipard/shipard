@@ -1983,7 +1983,11 @@ function dispatchApp(
 ): Response {
 	$ctrl = new \Shipard\Api\Controller\AppController(
 		$db, $config, $tables,
-		\Shipard\Core\Mail\MailSafetyConfig::forServer($serverConfig),
+		// Výsledná pojistka zdroje dat — server a zpřísnění ze zdroje dat (#191 D32).
+		\Shipard\Core\Mail\MailSafetyConfig::forDataSource(
+			\Shipard\Core\Mail\MailSafetyConfig::forServer($serverConfig),
+			$config,
+		),
 	);
 	// Stav „Kopie reálných dat“ (#126 D12): jen na serveru v režimu
 	// development (ServerConfig, ne $pathAddressed — ten je adresování cestou)

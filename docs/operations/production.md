@@ -443,9 +443,13 @@ Předpoklady, aby to fungovalo:
   ```
 
 - **Pojistka odchozí pošty (`mail.safety`):** klíč v `server.json` vedle
-  `mail.relay`, jen na úrovni serveru. Rozhoduje, jestli pošta dojde
-  skutečným příjemcům — režimy a přesné chování viz
-  [`../mail/outbound.md`](../mail/outbound.md) § Pojistka.
+  `mail.relay`. Rozhoduje, jestli pošta dojde skutečným příjemcům —
+  režimy a přesné chování viz
+  [`../mail/outbound.md`](../mail/outbound.md) § Pojistka. Zdroj dat ji
+  smí jen zpřísnit: vlastní sekcí (`shpd-ds ds-mail-safety set …`), a
+  zdroj dat v režimu převodu bez sekce neposílá nic (#191 D32, D33) —
+  na produkčním serveru tak převáděný zdroj dat poštu ven nepustí, dokud
+  mu ji správce výslovně nenastaví (`redirect` / `allowlist`).
 
   | Server | Nastavení |
   |--------|-----------|

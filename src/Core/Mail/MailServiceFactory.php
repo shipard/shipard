@@ -17,7 +17,8 @@ use Shipard\Module\Core\Mail\Sent\SentMessageStore;
  * (mail-outbox-run, mail-send-test) a HTTP volající (auth Fáze 0b).
  * Tady se také mergí relay konfigurace: DS override ?? server default
  * (config třídy se navzájem nevidí, záměrně). Pojistka odchozí pošty
- * (`mail.safety`, #95) je jen ze serveru — zdroj dat ji přepsat nemůže.
+ * (`mail.safety`, #95) je výsledná pojistka zdroje dat — server a nad ním
+ * jen zpřísnění ze zdroje dat (`MailSafetyConfig::forDataSource()`, #191 D32).
  */
 final class MailServiceFactory
 {
@@ -41,9 +42,12 @@ final class MailServiceFactory
         }
 
         $relay  = $dsConfig->getMailRelay() ?? self::serverRelay($serverConfig);
-        $safety = $serverConfig !== null
-            ? $serverConfig->getMailSafety()
-            : MailSafetyConfig::failClosed('server.json cannot be read: ' . $loadError);
+        $safety = MailSafetyConfig::forDataSource(
+            $serverConfig !== null
+                ? $serverConfig->getMailSafety()
+                : MailSafetyConfig::failClosed('server.json cannot be read: ' . $loadError),
+            $dsConfig,
+        );
 
         $service = new MailOutboxService(
             $db,

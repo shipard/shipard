@@ -6,6 +6,7 @@ namespace Shipard\Tests\Unit\Core\Mail;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Mail\MailSafetyConfig;
 
@@ -215,5 +216,134 @@ class MailSafetyConfigTest extends TestCase
         // Doména se porovnává celá, ne jako přípona.
         $this->assertFalse($config->allows('kdokoli@sub.example.com'));
         $this->assertFalse($config->allows('kdokoli@notexample.com'));
+    }
+
+    // ── výsledná pojistka zdroje dat (#191 D32, D33) ─────────────────
+
+    /** @param mixed $mail Klíč `mail` z `main.json` zdroje dat. */
+    private function dataSource(mixed $mail = null, bool $conversion = false): DataSourceConfig
+    {
+        $ds = $this->createStub(DataSourceConfig::class);
+        $ds->method('getMailSafetySection')->willReturn(MailSafetyConfig::dataSourceSection($mail));
+        $ds->method('isConversion')->willReturn($conversion);
+        return $ds;
+    }
+
+    public function testServerSafetyWinsOverTheDataSource(): void
+    {
+        $server = $this->config(['mode' => 'redirect', 'redirectTo' => 'testy@example.com']);
+        $ds = $this->dataSource(['safety' => ['mode' => 'allowlist', 'allow' => ['@partner.example']]], conversion: true);
+
+        $this->assertSame($server, MailSafetyConfig::forDataSource($server, $ds));
+    }
+
+    public function testInvalidServerSafetyWinsToo(): void
+    {
+        $server = MailSafetyConfig::failClosed('server.json cannot be read');
+
+        $result = MailSafetyConfig::forDataSource($server, $this->dataSource(['safety' => ['mode' => 'redirect', 'redirectTo' => 'a@b.example']]));
+
+        $this->assertSame($server, $result);
+        $this->assertSame(MailSafetyConfig::SCOPE_SERVER, $result->scope);
+    }
+
+    public function testDataSourceSectionAppliesWhenTheServerIsOff(): void
+    {
+        $result = MailSafetyConfig::forDataSource(
+            $this->config(null, 'production'),
+            $this->dataSource(['relay' => ['host' => 'smtp.example.com'], 'safety' => ['mode' => 'redirect', 'redirectTo' => 'Testy@Example.com']]),
+        );
+
+        $this->assertSame(MailSafetyConfig::MODE_REDIRECT, $result->mode);
+        $this->assertSame('Testy@Example.com', $result->redirectTo);
+        $this->assertSame(MailSafetyConfig::SOURCE_CONFIGURED, $result->source);
+        $this->assertSame(MailSafetyConfig::SCOPE_DATA_SOURCE, $result->scope);
+    }
+
+    /** @return iterable<string, array{mixed}> */
+    public static function invalidDataSourceMail(): iterable
+    {
+        yield 'mail is not an object'   => ['safety'];
+        yield 'safety is not an object' => [['safety' => 'drop']];
+        yield 'unknown mode'            => [['safety' => ['mode' => 'loose']]];
+        yield 'redirect without target' => [['safety' => ['mode' => 'redirect']]];
+        yield 'allowlist without allow' => [['safety' => ['mode' => 'allowlist']]];
+    }
+
+    #[DataProvider('invalidDataSourceMail')]
+    public function testInvalidDataSourceSectionDrops(mixed $mail): void
+    {
+        $result = MailSafetyConfig::forDataSource($this->config(null, 'production'), $this->dataSource($mail));
+
+        $this->assertSame(MailSafetyConfig::MODE_DROP, $result->mode);
+        $this->assertSame(MailSafetyConfig::SOURCE_INVALID, $result->source);
+        $this->assertSame(MailSafetyConfig::SCOPE_DATA_SOURCE, $result->scope);
+        $this->assertNotNull($result->problem);
+    }
+
+    public function testConversionModeWithoutSectionDrops(): void
+    {
+        $result = MailSafetyConfig::forDataSource($this->config(null, 'production'), $this->dataSource(conversion: true));
+
+        $this->assertSame(MailSafetyConfig::MODE_DROP, $result->mode);
+        $this->assertSame(MailSafetyConfig::SOURCE_CONVERSION, $result->source);
+        $this->assertSame(MailSafetyConfig::SCOPE_DATA_SOURCE, $result->scope);
+        $this->assertTrue($result->isActive());
+    }
+
+    public function testConversionModeKeepsItsOwnSection(): void
+    {
+        $result = MailSafetyConfig::forDataSource(
+            $this->config(['mode' => 'off'], 'production'),
+            $this->dataSource(['safety' => ['mode' => 'redirect', 'redirectTo' => 'testy@example.com']], conversion: true),
+        );
+
+        $this->assertSame(MailSafetyConfig::MODE_REDIRECT, $result->mode);
+        $this->assertSame(MailSafetyConfig::SOURCE_CONFIGURED, $result->source);
+    }
+
+    public function testWithoutSectionAndConversionTheServerOffApplies(): void
+    {
+        $server = $this->config(null, 'production');
+
+        $result = MailSafetyConfig::forDataSource($server, $this->dataSource(['relay' => ['host' => 'smtp.example.com']]));
+
+        $this->assertSame($server, $result);
+        $this->assertFalse($result->isActive());
+    }
+
+    public function testCopiedOffSectionAllowsNothing(): void
+    {
+        $copied = ['safety' => ['mode' => 'off']];
+
+        // Server s pojistkou: kopie zdroje dat si volnější pojistku nepřinese.
+        foreach ([$this->config(null, 'development'), $this->config(['mode' => 'redirect', 'redirectTo' => 'testy@example.com'])] as $server) {
+            $this->assertSame($server, MailSafetyConfig::forDataSource($server, $this->dataSource($copied)));
+        }
+        // Režim převodu: ručně zapsané `off` jeho `drop` nezruší.
+        $result = MailSafetyConfig::forDataSource($this->config(null, 'production'), $this->dataSource($copied, conversion: true));
+        $this->assertSame(MailSafetyConfig::MODE_DROP, $result->mode);
+        $this->assertSame(MailSafetyConfig::SOURCE_CONVERSION, $result->source);
+    }
+
+    public function testUnusedSectionReason(): void
+    {
+        $off = $this->config(null, 'production');
+        $drop = $this->config(null, 'development');
+        $section = MailSafetyConfig::dataSourceSection(['safety' => ['mode' => 'drop']]);
+        $offSection = MailSafetyConfig::dataSourceSection(['safety' => ['mode' => 'off']]);
+
+        $this->assertNull(MailSafetyConfig::unusedSectionReason($off, null));
+        $this->assertNull(MailSafetyConfig::unusedSectionReason($drop, null));
+        $this->assertNull(MailSafetyConfig::unusedSectionReason($off, $section));
+        $this->assertSame(MailSafetyConfig::UNUSED_OVERRIDDEN, MailSafetyConfig::unusedSectionReason($drop, $section));
+        $this->assertSame(MailSafetyConfig::UNUSED_OVERRIDDEN, MailSafetyConfig::unusedSectionReason($drop, $offSection));
+        $this->assertSame(MailSafetyConfig::UNUSED_OFF, MailSafetyConfig::unusedSectionReason($off, $offSection));
+    }
+
+    public function testDataSourceSectionIsNullWithoutSafety(): void
+    {
+        $this->assertNull(MailSafetyConfig::dataSourceSection(null));
+        $this->assertNull(MailSafetyConfig::dataSourceSection(['relay' => ['host' => 'smtp.example.com']]));
     }
 }

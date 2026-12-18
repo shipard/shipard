@@ -76,13 +76,19 @@ odkud jde obnovit.
 
 **U zprávy je štítek „Zachyceno — neodesláno“ nebo „Přesměrováno na …“.**
 Pracuješ na testovacím nebo vývojovém serveru: pošta tam nejde skutečným
-příjemcům, aby se při zkoušení nic neposlalo zákazníkům. Zpráva má stav
+příjemcům, aby se při zkoušení nic neposlalo zákazníkům. Stejně se chová
+zdroj dat, do kterého se právě převádějí data z jiného systému (ve
+stavovém řádku je položka **Převod dat**) — dokud převod neskončí, pošta
+z něj neodchází, pokud ji správce pro tento zdroj dat výslovně nenastavil.
+Zpráva má stav
 **Odesláno**, ale buď neodešla vůbec, nebo odešla jen na adresu ze štítku
 (štítek **Příjemci omezeni pojistkou** znamená, že odešla jen části
 příjemců). Upozorňuje na to i štítek **Pojistka pošty** ve stavovém řádku
-u spodního okraje okna — po kliknutí řekne, co se s poštou na serveru děje
+u spodního okraje okna — po kliknutí řekne, co se s poštou děje a proč
 (na telefonu je místo řádku ikona s tečkou v horní liště) — a žlutá hláška
 v okně **Odeslat e-mailem**. V ostrém provozu se štítek ani hláška neobjeví.
+Zpráva zachycená během převodu se po jeho skončení sama neodešle — pošli
+ji znovu akcí **Odeslat znovu**.
 
 ## Souvisí
 

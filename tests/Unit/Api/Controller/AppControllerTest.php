@@ -139,6 +139,20 @@ class AppControllerTest extends TestCase
         $this->assertStringNotContainsString('firma.example', (string) json_encode($payload));
     }
 
+    /** Převodní zdroj dat na serveru bez pojistky hlásí `drop` (#191 D33) — skládá `dispatchApp`. */
+    public function testInfoReportsDropForAConversionDataSourceOnAnOffServer(): void
+    {
+        $db = $this->createMock(DataSourceConnection::class);
+        $db->method('fetchAll')->willReturn([]);
+        $ds = $this->createStub(DataSourceConfig::class);
+        $ds->method('isConversion')->willReturn(true);
+        $safety = MailSafetyConfig::forDataSource(MailSafetyConfig::fromServerData(['mode' => 'production']), $ds);
+
+        $payload = (new AppController($db, new DataSourceConfig($this->dsDir), [], $safety))->info()->getPayload();
+
+        $this->assertSame(['mode' => 'drop'], $payload['data']['mailSafety']);
+    }
+
     public function testInfoMailSafetyIsNullWithoutServerConfiguration(): void
     {
         $this->assertNull($this->makeController()->info()->getPayload()['data']['mailSafety']);
