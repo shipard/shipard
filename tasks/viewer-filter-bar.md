@@ -1,6 +1,6 @@
 # Viewer — lišta přes seznam i detail a filtry seznamů
 
-**Stav:** částečně — kód, testy a dokumentace hotové 2026-12-18 (7 commitů, celá sada 17 153 testů, `npm test` 828); proklik v Chromiu na ukázkovém zdroji dat prošel kromě upozornění periodické fakturace, stromu s daty a wild shellu (podrobně Hotovo když); zbývá ruční ověření na dev serveru (Firefox, telefon) a `ds-upgrade` zdrojů dat (text „Období“ je nově ve sdíleném katalogu — bez upgradu má filtr období v deníku a saldokontu anglický popisek)
+**Stav:** částečně — kód, testy a dokumentace hotové 2026-12-18 (8 commitů vč. oprav po prokliku); ručně ověřeno ve Firefoxu a na telefonu 2026-12-18 (body 1–15, wild shell, strom Míst, Zdroj z upozornění, Došlá pošta); zbývá proklik oprav po prokliku (dimenze deníku pod „+ Filtr“, Neurčeno nakonec)
 
 ## Kontext / Cíl
 
@@ -418,7 +418,7 @@ Ručně (Firefox, Chrome; telefon), zdroj dat `free` s demo sadou:
 - [x] Testy z kroků 1–5, `npm test`, `check:i18n`, `build`, kontroly CSS
       zelené
 - [x] Dokumentace (krok 6)
-- [ ] Ruční ověření 1–15 — v Chromiu (Playwright, ukázkový zdroj dat)
+- [x] Ruční ověření 1–15 (Firefox a telefon 2026-12-18, výsledek níže) — předtím v Chromiu (Playwright, ukázkový zdroj dat)
       prošly body 1–7, 9, 11–13 a 15, u bodu 10 jen otevření a lišta
       (Upozornění a Kurzovní lístky jsou v sadě prázdné — shodu seznamu
       hlídají testy) a lišta stromu bez dat; zbývá Firefox, skutečný
@@ -461,6 +461,21 @@ Odchylky od zadání a vědomé změny chování:
 - **Nápověda:** vznikla stránka `help/seznamy.md`; `help/co-dnes-nejde.md`
   říká, že filtry Majetek, Zakázka a Zdroj jdou nastavit jen odkazem a že
   se filtry nepamatují.
+
+## Ověřeno ručně (2026-12-18)
+
+Firefox a telefon, ukázkový zdroj dat a zdroje dat `free` se stromem Míst
+a periodickou fakturací:
+
+- body 1, 2, 4–15 v pořádku — mimo jiné stav u tabulky bankovních
+  transakcí, úzká lišta, wild shell se dvěma taby, strom Míst (stav,
+  Rozbalit / Sbalit, hledání rozbalí strom, přepnutí na seznam), Zdroj
+  z upozornění periodické fakturace (bez upozornění filtr není), akce
+  Došlé pošty v detailu i na telefonu, tmavý vzhled;
+- bod 3 (Osoby): Z registru i Otevřít vidět vždy; u Typu osoby přání dát
+  „Neurčeno“ nakonec (vzniká jen importem) — opraveno;
+- dimenze deníku majetek a zakázka vrácené pod „+ Filtr“ (viz Jak to
+  dopadlo) — opraveno.
 
 ## Pasti
 
