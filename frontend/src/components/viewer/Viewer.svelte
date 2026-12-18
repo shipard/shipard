@@ -474,17 +474,51 @@
     fetchRowsExplicit(tab.viewerId, activeSearch, activeViewGroup, activeBottomTab, next, 0, effectiveLayout, activeSort);
   }
 
-  function handleSearchInput(value) {
+  // `value` = text pole, `query` = text pro hledání bez klíčových slov
+  // filtrů (#214 U5) — nedokončené `typ:f` se nehledá a nic nezahodí:
+  // dotaz jde jen tehdy, když se hledaný text opravdu změnil.
+  function handleSearchInput(value, query = value) {
     searchText = value;
     clearTimeout(searchTimer);
+    if (query === activeSearch) return;
     searchTimer = setTimeout(() => {
-      activeSearch = value;
+      activeSearch = query;
       treeTempExpanded = null;
       selectedRowId = null;
       detail = null;
       pageNumber = 0;
-      fetchRowsExplicit(tab.viewerId, value, activeViewGroup, activeBottomTab, activeFilters, 0, effectiveLayout, activeSort);
+      fetchRowsExplicit(tab.viewerId, query, activeViewGroup, activeBottomTab, activeFilters, 0, effectiveLayout, activeSort);
     }, 300);
+  }
+
+  // Klíčová slova použitá v poli hledání (#214 D206): hodnoty filtrů,
+  // skupina stavů a zbylý text pro hledání — všechno jedním dotazem.
+  // Výběr řádku zahodí jen změna stavu nebo hledaného textu, jako jindy.
+  function handleSearchKeywords({ filters: changes = [], viewGroup = null, raw = '', query = '' }) {
+    clearTimeout(searchTimer);
+    searchText = raw;
+    let next = activeFilters;
+    let labels = knownFilterLabels;
+    for (const change of changes) {
+      next = changedValues(viewerFilters, next, change.id, change.value);
+      if (change.label != null && next[change.id] != null) {
+        labels = { ...labels, [change.id]: { value: next[change.id], label: change.label } };
+      }
+    }
+    const nextViewGroup = viewGroup !== null && barViewGroups.some(g => g.id === viewGroup)
+      ? viewGroup
+      : activeViewGroup;
+    if (nextViewGroup !== activeViewGroup || query !== activeSearch) {
+      selectedRowId = null;
+      detail = null;
+    }
+    knownFilterLabels = labels;
+    activeFilters = next;
+    activeViewGroup = nextViewGroup;
+    activeSearch = query;
+    treeTempExpanded = null;
+    pageNumber = 0;
+    fetchRowsExplicit(tab.viewerId, query, nextViewGroup, activeBottomTab, next, 0, effectiveLayout, activeSort);
   }
 
   function handleSearchClear() {
@@ -1522,6 +1556,7 @@
     search={searchText}
     onSearchInput={handleSearchInput}
     onSearchClear={handleSearchClear}
+    onSearchKeywords={handleSearchKeywords}
     layoutToggle={hasLayoutToggle ? {
       icon: LAYOUT_ICONS[layoutToggleTarget] ?? iconList,
       label: t(LAYOUT_LABEL_KEYS[layoutToggleTarget] ?? 'viewer.layout.showList'),

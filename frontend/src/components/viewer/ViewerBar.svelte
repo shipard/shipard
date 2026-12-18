@@ -40,6 +40,7 @@
   import ViewerViewGroupMenu from './ViewerViewGroupMenu.svelte';
   import ViewerFilterButton from './ViewerFilterButton.svelte';
   import ViewerFilterField from './ViewerFilterField.svelte';
+  import ViewerSearchField from './ViewerSearchField.svelte';
   import { t } from '../../i18n/index.js';
   import {
     iconAdd, iconDelete, iconRefresh, iconFilter, iconExpandAll, iconCollapseAll, resolveIcon,
@@ -65,8 +66,12 @@
     onAction,
     /** Text v poli hledání (okamžitý, ne použitý). */
     search = '',
+    /** `onSearchInput(text, query)` — text pole a text pro hledání bez
+     *  klíčových slov; `onSearchKeywords({filters, viewGroup, raw, query})`
+     *  — klíčová slova použitá v poli (#214). */
     onSearchInput,
     onSearchClear,
+    onSearchKeywords,
     /** Přepínač layoutu {icon, label} | null. */
     layoutToggle = null,
     onLayoutToggle,
@@ -193,25 +198,20 @@
 {/snippet}
 
 {#snippet searchField(measure)}
+  <!-- Pole hledání s klíčovými slovy filtrů (#214). Úzká lišta a telefon:
+       nabídku pod polem kotví lišta — je přes celou její šířku. -->
   <div class="shpd-viewer-bar__search">
-    <input
-      class="shpd-viewer-bar__search-input"
-      data-testid={measure ? undefined : 'viewer-search'}
-      type="text"
+    <ViewerSearchField
       value={search}
-      placeholder={t('viewer.search.placeholder')}
-      aria-label={t('viewer.search.placeholder')}
-      oninput={(e) => onSearchInput?.(e.currentTarget.value)}
-      autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off"
+      {filters}
+      {values}
+      {viewGroups}
+      onInput={onSearchInput}
+      onClear={onSearchClear}
+      onKeywords={onSearchKeywords}
+      {measure}
+      wide={!measure && (phone || compact)}
     />
-    {#if search}
-      <button
-        type="button"
-        class="shpd-viewer-bar__search-clear"
-        onclick={() => onSearchClear?.()}
-        aria-label={t('viewer.search.clear')}
-      >×</button>
-    {/if}
   </div>
 {/snippet}
 
@@ -484,6 +484,11 @@
     width: 16rem;
   }
 
+  /* Kotva nabídky klíčových slov pod polem hledání (#214). */
+  .shpd-viewer-bar--compact {
+    position: relative;
+  }
+
   /* Kompaktní lišta: hledání bere zbylé místo a smí se zúžit dřív, než by
      se lišta zalomila. */
   .shpd-viewer-bar--compact .shpd-viewer-bar__search {
@@ -500,6 +505,8 @@
   }
 
   .shpd-viewer-bar__phone-row {
+    /* Kotva nabídky klíčových slov pod polem hledání (#214). */
+    position: relative;
     display: flex;
     align-items: center;
     gap: var(--shpd-space-sm);
@@ -603,56 +610,10 @@
     flex-shrink: 0;
   }
 
+  /* Místo pole hledání v liště; pole samo je `ViewerSearchField`. */
   .shpd-viewer-bar__search {
-    position: relative;
     flex: 0 1 16rem;
     min-width: 10rem;
-  }
-
-  /* Výška, písmo a rámeček ovládacího prvku z tokenů (#156 D106–D109). */
-  .shpd-viewer-bar__search-input {
-    width: 100%;
-    box-sizing: border-box;
-    height: var(--shpd-control-height);
-    padding: 0 var(--shpd-space-sm);
-    padding-right: 1.75rem;
-    font-family: inherit;
-    font-size: var(--shpd-font-size-field);
-    border: 1px solid var(--shpd-color-border-control);
-    border-radius: var(--shpd-radius-md);
-    background-color: var(--shpd-color-bg);
-    color: var(--shpd-color-text);
-    outline: none;
-    transition: border-color 0.15s, box-shadow 0.15s;
-  }
-
-  .shpd-viewer-bar__search-input:focus {
-    border-color: var(--shpd-color-border-focus);
-    box-shadow: 0 0 0 2px var(--shpd-color-focus-ring);
-  }
-
-  .shpd-viewer-bar__search-clear {
-    position: absolute;
-    right: 0.25rem;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 1.25rem;
-    height: 1.25rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    border: none;
-    background: none;
-    font-size: var(--shpd-font-size-base);
-    color: var(--shpd-color-text-secondary);
-    cursor: pointer;
-    border-radius: var(--shpd-radius-sm);
-  }
-
-  .shpd-viewer-bar__search-clear:hover {
-    color: var(--shpd-color-text);
-    background-color: var(--shpd-color-bg-hover);
   }
 
   /* „+ Filtr“ — přerušovaný rámeček odliší přidání filtru od filtru. */
