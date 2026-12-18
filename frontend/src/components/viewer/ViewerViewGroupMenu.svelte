@@ -13,6 +13,8 @@
     /** [{id, label}] */
     groups = [],
     value = null,
+    /** Neviditelná kopie pro měření šířky lišty — bez `data-testid`. */
+    measure = false,
     onChange,
   } = $props();
 
@@ -41,7 +43,7 @@
   aria-haspopup="menu"
   aria-expanded={open}
   aria-label={t('viewer.viewGroup.label', { group: current?.label ?? '' })}
-  data-testid="viewer-view-group"
+  data-testid={measure ? undefined : 'viewer-view-group'}
   onclick={() => { open = !open; }}
 >
   <span class="shpd-view-group__value">{current?.label ?? ''}</span>

@@ -15,6 +15,9 @@
     value = null,
     /** Řádek „Vše“ nad mřížkou — onSelect(null). */
     allowAll = false,
+    /** Úzké místo (panel filtrů, telefon): řádek roku se zalamuje místo
+     *  vodorovného posuvu — měsíce, čtvrtletí a rok pod sebou. */
+    wrap = false,
     onSelect,
   } = $props();
 
@@ -39,7 +42,7 @@
   }
 </script>
 
-<div class="shpd-period__grid">
+<div class="shpd-period__grid" class:shpd-period__grid--wrap={wrap}>
   {#if allowAll}
     <div class="shpd-period__row">
       <button
@@ -55,7 +58,7 @@
     <div class="shpd-period__row">
       <span class="shpd-period__year">{year.name}</span>
       {#if showMonths}
-        <span class="shpd-period__cells">
+        <span class="shpd-period__cells shpd-period__cells--months">
           {#each range(Math.min(12, year.months)) as m}
             <button
               type="button"
@@ -117,6 +120,36 @@
     display: flex;
     align-items: center;
     gap: var(--shpd-space-xs);
+  }
+
+  /* Zalamovaná mřížka (panel filtrů, telefon): měsíce ve dvou řadách po
+     šesti vedle roku, čtvrtletí / pololetí / rok na další řadě pod nimi. */
+  .shpd-period__grid--wrap {
+    gap: var(--shpd-space-sm);
+  }
+
+  .shpd-period__grid--wrap .shpd-period__row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    row-gap: 0.125rem;
+  }
+
+  .shpd-period__grid--wrap .shpd-period__year {
+    padding-top: 0.125rem;
+  }
+
+  .shpd-period__grid--wrap .shpd-period__cells--months {
+    display: grid;
+    grid-template-columns: repeat(6, 2.5em);
+    justify-content: start;
+    flex: 0 0 calc(100% - 3.2em - var(--shpd-space-xs));
+  }
+
+  /* První skupina pod měsíci začíná pod nimi, ne pod rokem. */
+  .shpd-period__grid--wrap .shpd-period__cells--months + .shpd-period__cells--divided {
+    margin-left: calc(3.2em + var(--shpd-space-xs));
+    padding-left: 0;
+    border-left: none;
   }
 
   .shpd-period__year {

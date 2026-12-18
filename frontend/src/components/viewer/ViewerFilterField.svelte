@@ -37,6 +37,9 @@
     /** Popisek aktuální hodnoty (lookup ho ukáže ve svém poli). */
     valueLabel = '',
     hideLabel = false,
+    /** Pole v úzkém sloupci (panel filtrů, „+ Filtr“) — mřížka období se
+     *  zalamuje místo vodorovného posuvu. */
+    inline = false,
     autofocus = false,
     onChange,
     onCommit,
@@ -166,6 +169,7 @@
       granularities={filter.granularities ?? []}
       value={parsePeriodValue(value, filter.fiscalYears)}
       allowAll
+      wrap={inline}
       onSelect={handlePeriodSelect}
     />
   {/if}

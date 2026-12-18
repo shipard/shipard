@@ -14,6 +14,8 @@ import {
   changedValues,
   defaultValues,
   differsFromDefaults,
+  panelFilters,
+  activeHiddenFilters,
 } from '../../src/utils/viewerFilters.js';
 
 const defs = [
@@ -282,4 +284,15 @@ test('empty pending period from a link overrides the default year', () => {
 
   assert.deepEqual(initialFilterValues(journal, { fiscal_year: '', dim_asset: '#68' }), { dim_asset: '#68' });
   assert.deepEqual(initialFilterValues(journal, { fiscal_year: 5, account: '211' }), { fiscal_year: '5', account: '211' });
+});
+
+// --- Panel filtrů (úzká lišta, telefon — #213 U10) ---
+
+test('panel offers all filters but hidden ones, period first', () => {
+  assert.deepEqual(panelFilters(barDefs).map(f => f.id), ['fiscal_year', 'kind', 'partner', 'vs']);
+});
+
+test('panel shows active hidden filters as tags', () => {
+  assert.deepEqual(activeHiddenFilters(barDefs, {}), []);
+  assert.deepEqual(activeHiddenFilters(barDefs, { source_kind: 'periodic', vs: '1' }).map(f => f.id), ['source_kind']);
 });

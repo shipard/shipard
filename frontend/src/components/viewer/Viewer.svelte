@@ -1509,8 +1509,9 @@
   />
 
   <!-- Lišta vieweru přes seznam i detail (#213 D187): stav, akce seznamu,
-       hledání, přepínače a filtry. Na telefonu jsou akce v horním pruhu
-       (publikované přes layout store), lišta je nenese. -->
+       hledání, přepínače a filtry; úzká se sbalí do tlačítka Filtr. Na
+       telefonu jsou akce v horním pruhu (publikované přes layout store)
+       a lišta je řádek hledání s tlačítkem Filtr (panel zdola). -->
   <ViewerBar
     viewerId={tab.viewerId}
     viewGroups={barViewGroups}
@@ -1535,6 +1536,7 @@
     serverLabels={serverFilterLabels}
     onFilterChange={handleFilterChange}
     onFiltersReset={handleFiltersReset}
+    phone={layoutStore.isMobile}
   />
 
   <div

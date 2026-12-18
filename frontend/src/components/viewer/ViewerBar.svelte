@@ -13,11 +13,30 @@
    * (U5). Rozdělení, popisky hodnot a výchozí hodnoty počítají čisté funkce
    * `utils/viewerFilters.js`; stav drží `Viewer.svelte`.
    *
+   * Tři režimy (#213 D199, D200, U10, U11):
+   *
+   *   - **plná** — vše výše v jedné řadě;
+   *   - **kompaktní**, když se plná nevejde: akce · hledání · přepínače ·
+   *     jedno tlačítko **Filtr** s počtem aktivních filtrů → bublina
+   *     s panelem filtrů (`ViewerFilterPanel`, stav je v něm). Přirozená
+   *     šířka plné lišty se měří z neviditelné kopie (`inert`, bez testid),
+   *     dostupná z obalu — samotná lišta se neměří, její šířka závisí na
+   *     režimu; přepnutí zpět má pásmo `2rem` (`utils/viewerBarLayout.js`);
+   *   - **telefon** (`phone`): řádek hledání + čtvercové tlačítko Filtr
+   *     s odznakem, pod ním štítky aktivních filtrů s ×; panel filtrů
+   *     vyjede zdola (`BottomSheet`) a zavírá ho „Hotovo“. Akce nese horní
+   *     pruh aplikace.
+   *
    * Lišta nemá `overflow: hidden` — bubliny se kreslí do těla stránky, ale
    * fokusový rámeček tlačítek ořezaný být nesmí.
    */
+  import { untrack } from 'svelte';
   import Button from '../ui/Button.svelte';
   import Popover from '../ui/Popover.svelte';
+  import BottomSheet from '../ui/BottomSheet.svelte';
+  import Icon from '../ui/Icon.svelte';
+  import ViewerFilterPanel from './ViewerFilterPanel.svelte';
+  import ViewerFilterChip from './ViewerFilterChip.svelte';
   import ViewerViewGroupMenu from './ViewerViewGroupMenu.svelte';
   import ViewerFilterButton from './ViewerFilterButton.svelte';
   import ViewerFilterField from './ViewerFilterField.svelte';
@@ -25,7 +44,14 @@
   import {
     iconAdd, iconDelete, iconRefresh, iconFilter, iconExpandAll, iconCollapseAll, resolveIcon,
   } from '../../icons.js';
-  import { splitFilters, filterValueLabel, differsFromDefaults } from '../../utils/viewerFilters.js';
+  import {
+    splitFilters,
+    filterValueLabel,
+    differsFromDefaults,
+    activeFilters,
+    panelFilters,
+  } from '../../utils/viewerFilters.js';
+  import { nextCompact, COMPACT_HYSTERESIS_REM } from '../../utils/viewerBarLayout.js';
 
   let {
     /** Id vieweru — jen pro upozornění ve vývoji. */
@@ -56,6 +82,8 @@
     serverLabels = {},
     onFilterChange,
     onFiltersReset,
+    /** Telefon: řádek hledání s tlačítkem Filtr a panel zdola. */
+    phone = false,
   } = $props();
 
   /** Ikony běžných akcí; akce s vlastní `icon` (jméno ze serveru) má přednost. */
@@ -103,13 +131,49 @@
     moreOpen = false;
     onFiltersReset?.();
   }
+
+  // --- Úzká lišta a telefon: jedno tlačítko Filtr s panelem ---
+
+  const active = $derived(activeFilters(filters, values));
+  // Panel má co nabídnout: stav, filtry, nebo aspoň aktivní skrytý filtr.
+  const hasPanel = $derived(
+    viewGroups.length > 0 || panelFilters(filters).length > 0 || active.length > 0,
+  );
+
+  let panelOpen = $state(false);
+  let panelAnchor = $state(null);
+
+  // Měření bez zpětné vazby: obal lišty (dostupná šířka) a neviditelná
+  // plná kopie (přirozená šířka). Kopie reaguje i na delší popisek hodnoty.
+  let hostEl = $state(null);
+  let measureEl = $state(null);
+  let compact = $state(false);
+
+  $effect(() => {
+    if (phone || !hostEl || !measureEl || typeof ResizeObserver === 'undefined') return;
+    const host = hostEl;
+    const copy = measureEl;
+    const measure = () => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      compact = nextCompact(untrack(() => compact), host.clientWidth, copy.offsetWidth, COMPACT_HYSTERESIS_REM * rem);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(host);
+    observer.observe(copy);
+    measure();
+    return () => observer.disconnect();
+  });
+
+  // Změna režimu zavře bubliny, jejichž kotva z lišty zmizela.
+  $effect(() => {
+    void compact;
+    void phone;
+    moreOpen = false;
+    panelOpen = false;
+  });
 </script>
 
-<div class="shpd-viewer-bar" data-testid="viewer-bar">
-  {#if viewGroups.length > 0}
-    <ViewerViewGroupMenu groups={viewGroups} value={activeViewGroup} onChange={onViewGroupChange} />
-  {/if}
-
+{#snippet actionButtons(measure)}
   {#if actions.length > 0}
     <div class="shpd-viewer-bar__actions">
       {#each actions as action (action.id)}
@@ -119,18 +183,20 @@
           variant={action.variant ?? 'secondary'}
           size={action.size ?? 'md'}
           disabled={action.disabled === true}
-          testid={`viewer-action:${action.id}`}
+          testid={measure ? undefined : `viewer-action:${action.id}`}
           onclick={() => onAction?.(action.id)}
         />
       {/each}
     </div>
     <span class="shpd-viewer-bar__separator" aria-hidden="true"></span>
   {/if}
+{/snippet}
 
+{#snippet searchField(measure)}
   <div class="shpd-viewer-bar__search">
     <input
       class="shpd-viewer-bar__search-input"
-      data-testid="viewer-search"
+      data-testid={measure ? undefined : 'viewer-search'}
       type="text"
       value={search}
       placeholder={t('viewer.search.placeholder')}
@@ -147,7 +213,9 @@
       >×</button>
     {/if}
   </div>
+{/snippet}
 
+{#snippet toggles(measure)}
   {#if layoutToggle}
     <!-- Ikona ukazuje CÍLOVÝ layout (další v pořadí meta.layouts). -->
     <Button
@@ -155,7 +223,7 @@
       variant="ghost"
       icon={layoutToggle.icon}
       label={layoutToggle.label}
-      testid="viewer-layout-toggle"
+      testid={measure ? undefined : 'viewer-layout-toggle'}
       onclick={() => onLayoutToggle?.()}
     />
   {/if}
@@ -166,7 +234,7 @@
       variant="ghost"
       icon={iconExpandAll}
       label={t('viewer.tree.expandAll')}
-      testid="viewer-tree-expand-all"
+      testid={measure ? undefined : 'viewer-tree-expand-all'}
       onclick={() => onTreeExpandAll?.()}
     />
     <Button
@@ -174,10 +242,22 @@
       variant="ghost"
       icon={iconCollapseAll}
       label={t('viewer.tree.collapseAll')}
-      testid="viewer-tree-collapse-all"
+      testid={measure ? undefined : 'viewer-tree-collapse-all'}
       onclick={() => onTreeCollapseAll?.()}
     />
   {/if}
+{/snippet}
+
+<!-- Plná lišta. `measure` = neviditelná kopie pro měření: stejné prvky,
+     bez testid, bez kotvy a bez bubliny „+ Filtr“. -->
+{#snippet fullBar(measure)}
+  {#if viewGroups.length > 0}
+    <ViewerViewGroupMenu groups={viewGroups} value={activeViewGroup} {measure} onChange={onViewGroupChange} />
+  {/if}
+
+  {@render actionButtons(measure)}
+  {@render searchField(measure)}
+  {@render toggles(measure)}
 
   {#each barButtons as f (f.id)}
     <ViewerFilterButton
@@ -185,53 +265,184 @@
       value={values[f.id] ?? ''}
       {values}
       valueLabel={labelOf(f)}
+      {measure}
       onChange={(value, label) => onFilterChange?.(f.id, value, label)}
     />
   {/each}
 
   {#if split.more.length > 0}
-    <button
-      type="button"
-      class="shpd-viewer-bar__more"
-      bind:this={moreAnchor}
-      aria-haspopup="dialog"
-      aria-expanded={moreOpen}
-      data-testid="viewer-filter-more"
-      onclick={() => { moreOpen = !moreOpen; }}
-    >
-      <span aria-hidden="true">+</span>
-      <span>{t('viewer.filters.more')}</span>
-    </button>
+    {#if measure}
+      <span class="shpd-viewer-bar__more">
+        <span aria-hidden="true">+</span>
+        <span>{t('viewer.filters.more')}</span>
+      </span>
+    {:else}
+      <button
+        type="button"
+        class="shpd-viewer-bar__more"
+        bind:this={moreAnchor}
+        aria-haspopup="dialog"
+        aria-expanded={moreOpen}
+        data-testid="viewer-filter-more"
+        onclick={() => { moreOpen = !moreOpen; }}
+      >
+        <span aria-hidden="true">+</span>
+        <span>{t('viewer.filters.more')}</span>
+      </button>
+    {/if}
+  {/if}
+{/snippet}
 
-    <Popover
-      open={moreOpen}
-      anchor={moreAnchor}
-      placement="bottom"
-      width="25rem"
-      testid="viewer-filter-more-popover"
-      onClose={() => { moreOpen = false; }}
-    >
-      <div class="shpd-viewer-bar__more-fields">
-        {#each split.more as f (f.id)}
-          <ViewerFilterField
-            filter={f}
-            value={values[f.id] ?? ''}
-            {values}
-            valueLabel={labelOf(f)}
-            onChange={(value, label) => onFilterChange?.(f.id, value, label)}
+{#snippet filterPanel()}
+  <ViewerFilterPanel
+    {viewGroups}
+    {activeViewGroup}
+    {onViewGroupChange}
+    {filters}
+    {values}
+    {knownLabels}
+    {serverLabels}
+    {onFilterChange}
+    {onFiltersReset}
+  />
+{/snippet}
+
+{#if phone}
+  <div class="shpd-viewer-bar shpd-viewer-bar--phone" data-testid="viewer-bar" data-bar-mode="phone">
+    <div class="shpd-viewer-bar__phone-row">
+      {@render searchField(false)}
+      {@render toggles(false)}
+      {#if hasPanel}
+        <button
+          type="button"
+          class="shpd-viewer-bar__filter shpd-viewer-bar__filter--square"
+          class:shpd-viewer-bar__filter--active={active.length > 0}
+          aria-haspopup="dialog"
+          aria-expanded={panelOpen}
+          aria-label={t('viewer.filters.buttonLabel', { count: active.length })}
+          data-testid="viewer-filter-toggle"
+          onclick={() => { panelOpen = true; }}
+        >
+          <Icon icon={iconFilter} />
+          {#if active.length > 0}
+            <span class="shpd-viewer-bar__count shpd-viewer-bar__count--badge" aria-hidden="true">{active.length}</span>
+          {/if}
+        </button>
+      {/if}
+    </div>
+
+    {#if active.length > 0}
+      <div class="shpd-viewer-bar__chips">
+        {#each active as f (f.id)}
+          <ViewerFilterChip
+            label={f.label}
+            value={labelOf(f)}
+            filterId={f.id}
+            onRemove={() => onFilterChange?.(f.id, '')}
           />
         {/each}
       </div>
-      {#if resettable}
-        <div class="shpd-viewer-bar__more-footer">
-          <button type="button" class="shpd-viewer-bar__reset" data-testid="viewer-filter-reset" onclick={resetFilters}>
-            {t('viewer.filters.clearAll')}
+    {/if}
+  </div>
+
+  <BottomSheet
+    open={panelOpen}
+    title={t('viewer.filters.more')}
+    testid="viewer-filter-sheet"
+    onClose={() => { panelOpen = false; }}
+  >
+    {@render filterPanel()}
+    {#snippet footer()}
+      <Button
+        label={t('viewer.filters.done')}
+        variant="primary"
+        testid="viewer-filter-done"
+        onclick={() => { panelOpen = false; }}
+      />
+    {/snippet}
+  </BottomSheet>
+{:else}
+  <div class="shpd-viewer-bar-host" bind:this={hostEl}>
+    <!-- Neviditelná plná lišta — jen pro měření přirozené šířky (U10). -->
+    <div class="shpd-viewer-bar shpd-viewer-bar--measure" bind:this={measureEl} aria-hidden="true" inert>
+      {@render fullBar(true)}
+    </div>
+
+    <div
+      class="shpd-viewer-bar"
+      class:shpd-viewer-bar--compact={compact}
+      data-testid="viewer-bar"
+      data-bar-mode={compact ? 'compact' : 'full'}
+    >
+      {#if compact}
+        {@render actionButtons(false)}
+        {@render searchField(false)}
+        {@render toggles(false)}
+        {#if hasPanel}
+          <button
+            type="button"
+            class="shpd-viewer-bar__filter"
+            class:shpd-viewer-bar__filter--active={active.length > 0}
+            bind:this={panelAnchor}
+            aria-haspopup="dialog"
+            aria-expanded={panelOpen}
+            aria-label={t('viewer.filters.buttonLabel', { count: active.length })}
+            data-testid="viewer-filter-toggle"
+            onclick={() => { panelOpen = !panelOpen; }}
+          >
+            <Icon icon={iconFilter} />
+            <span>{t('viewer.filters.more')}</span>
+            {#if active.length > 0}
+              <span class="shpd-viewer-bar__count" aria-hidden="true">{active.length}</span>
+            {/if}
           </button>
-        </div>
+        {/if}
+      {:else}
+        {@render fullBar(false)}
       {/if}
-    </Popover>
-  {/if}
-</div>
+    </div>
+  </div>
+
+  <Popover
+    open={moreOpen && !compact}
+    anchor={moreAnchor}
+    placement="bottom"
+    width="25rem"
+    testid="viewer-filter-more-popover"
+    onClose={() => { moreOpen = false; }}
+  >
+    <div class="shpd-viewer-bar__more-fields">
+      {#each split.more as f (f.id)}
+        <ViewerFilterField
+          filter={f}
+          value={values[f.id] ?? ''}
+          {values}
+          valueLabel={labelOf(f)}
+          inline
+          onChange={(value, label) => onFilterChange?.(f.id, value, label)}
+        />
+      {/each}
+    </div>
+    {#if resettable}
+      <div class="shpd-viewer-bar__more-footer">
+        <button type="button" class="shpd-viewer-bar__reset" data-testid="viewer-filter-reset" onclick={resetFilters}>
+          {t('viewer.filters.clearAll')}
+        </button>
+      </div>
+    {/if}
+  </Popover>
+
+  <Popover
+    open={panelOpen && compact}
+    anchor={panelAnchor}
+    placement="bottom"
+    width="25rem"
+    testid="viewer-filter-panel-popover"
+    onClose={() => { panelOpen = false; }}
+  >
+    {@render filterPanel()}
+  </Popover>
+{/if}
 
 <style>
   /* Jedna řada ovládacích prvků; když se nevejde, zalomí se (úzký viewer
@@ -245,6 +456,135 @@
     border-bottom: 1px solid var(--shpd-color-border);
     background-color: var(--shpd-color-bg);
     flex-shrink: 0;
+  }
+
+  /* Obal: dostupná šířka pro měření a kotva neviditelné kopie. */
+  .shpd-viewer-bar-host {
+    position: relative;
+    flex-shrink: 0;
+    min-width: 0;
+  }
+
+  /* Neviditelná plná lišta v jedné řadě — její šířka je přirozená šířka
+     plné lišty. Mimo tok, bez zásahu myši; `inert` ji vyjme i z fokusu. */
+  .shpd-viewer-bar--measure {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: max-content;
+    flex-wrap: nowrap;
+    visibility: hidden;
+    pointer-events: none;
+    border-bottom-color: transparent;
+  }
+
+  /* V kopii má hledání svou základní šířku — v liště se smí zúžit. */
+  .shpd-viewer-bar--measure .shpd-viewer-bar__search {
+    flex: none;
+    width: 16rem;
+  }
+
+  /* Kompaktní lišta: hledání bere zbylé místo a smí se zúžit dřív, než by
+     se lišta zalomila. */
+  .shpd-viewer-bar--compact .shpd-viewer-bar__search {
+    flex: 1 1 10rem;
+    min-width: 8rem;
+    max-width: 24rem;
+  }
+
+  /* Telefon: řádek hledání s tlačítkem Filtr, pod ním štítky filtrů. */
+  .shpd-viewer-bar--phone {
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: nowrap;
+  }
+
+  .shpd-viewer-bar__phone-row {
+    display: flex;
+    align-items: center;
+    gap: var(--shpd-space-sm);
+    min-width: 0;
+  }
+
+  .shpd-viewer-bar__phone-row .shpd-viewer-bar__search {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .shpd-viewer-bar__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--shpd-space-xs);
+    min-width: 0;
+  }
+
+  /* Tlačítko Filtr (úzká lišta, telefon) — ovládací prvek lišty jako
+     tlačítko filtru; s aktivním filtrem podbarvené. */
+  .shpd-viewer-bar__filter {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--shpd-space-xs);
+    box-sizing: border-box;
+    height: var(--shpd-control-height);
+    padding: 0 var(--shpd-space-sm);
+    background-color: var(--shpd-color-bg);
+    border: 1px solid var(--shpd-color-border-control);
+    border-radius: var(--shpd-radius-md);
+    color: var(--shpd-color-text);
+    font-size: var(--shpd-font-size-control);
+    font-family: var(--shpd-font-family);
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .shpd-viewer-bar__filter:hover {
+    background-color: var(--shpd-color-bg-hover);
+  }
+
+  .shpd-viewer-bar__filter:focus-visible {
+    outline: none;
+    border-color: var(--shpd-color-border-focus);
+    box-shadow: 0 0 0 2px var(--shpd-color-focus-ring);
+  }
+
+  .shpd-viewer-bar__filter--active {
+    background-color: var(--shpd-color-primary-soft);
+  }
+
+  .shpd-viewer-bar__filter--active:hover {
+    background-color: var(--shpd-color-primary-soft-2);
+  }
+
+  .shpd-viewer-bar__filter--square {
+    width: var(--shpd-control-height);
+    padding: 0;
+  }
+
+  /* Počet aktivních filtrů. */
+  .shpd-viewer-bar__count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.25rem;
+    height: 1.25rem;
+    padding: 0 var(--shpd-space-xs);
+    box-sizing: border-box;
+    border-radius: var(--shpd-radius-full);
+    background-color: var(--shpd-color-primary);
+    color: var(--shpd-color-text-on-fill);
+    font-size: var(--shpd-font-size-xs);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Odznak v rohu čtvercového tlačítka. */
+  .shpd-viewer-bar__count--badge {
+    position: absolute;
+    top: -0.375rem;
+    right: -0.375rem;
   }
 
   .shpd-viewer-bar__actions {

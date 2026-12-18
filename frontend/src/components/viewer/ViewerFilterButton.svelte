@@ -30,6 +30,8 @@
     values = {},
     /** Popisek aktivní hodnoty (`filterValueLabel`). */
     valueLabel = '',
+    /** Neviditelná kopie pro měření šířky lišty — bez `data-testid`. */
+    measure = false,
     onChange,
   } = $props();
 
@@ -74,7 +76,7 @@
     class="shpd-filter-btn"
     class:shpd-filter-btn--active={active}
     aria-pressed={active}
-    data-testid="viewer-filter"
+    data-testid={measure ? undefined : 'viewer-filter'}
     data-filter-id={filter.id}
     onclick={() => onChange?.(active ? '' : '1')}
   >
@@ -90,7 +92,7 @@
     aria-haspopup="dialog"
     aria-expanded={open}
     title={active ? `${filter.label}: ${valueLabel}` : undefined}
-    data-testid="viewer-filter"
+    data-testid={measure ? undefined : 'viewer-filter'}
     data-filter-id={filter.id}
     onclick={() => { open = !open; }}
   >

@@ -78,6 +78,21 @@ export function splitFilters(filterDefs, values) {
   };
 }
 
+/**
+ * Filtry panelu filtrů (úzká lišta, telefon — #213 U10): všechny kromě
+ * skrytých, období první, ostatní v pořadí definice.
+ */
+export function panelFilters(filterDefs) {
+  const defs = supportedFilters(filterDefs).filter(f => placementOf(f) !== PLACEMENT_HIDDEN);
+  return [...defs.filter(f => f.type === 'period'), ...defs.filter(f => f.type !== 'period')];
+}
+
+/** Aktivní skryté filtry (z prokliku) — panel je ukáže jako štítky s ×. */
+export function activeHiddenFilters(filterDefs, values) {
+  return supportedFilters(filterDefs)
+    .filter(f => placementOf(f) === PLACEMENT_HIDDEN && isActiveValue(values?.[f.id]));
+}
+
 /** Filtry s hodnotou — i skryté a i výchozí (rok v deníku je aktivní filtr). */
 export function activeFilters(filterDefs, values) {
   return supportedFilters(filterDefs).filter(f => isActiveValue(values?.[f.id]));
