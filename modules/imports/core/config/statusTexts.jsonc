@@ -21,6 +21,13 @@
         "text:cs": "V tomto zdroji dat probíhá převod z jiných systémů (zdrojů: {count}). Data zdroje dat se při převodu přestavují — ruční změny v nich se ztratí.",
         "text:en": "Data is being converted into this data source from other systems (sources: {count}). The data of the data source is rebuilt during the conversion — manual changes to it are lost."
     },
+    // Režim převodu před prvním snímkem (upřesnění D42, #191 D41) — zdroj dat
+    // je založený pro převod, zdroj převodu ale ještě nemá aktivní snímek.
+    "conversion.text.waiting": {
+        "text": "This data source is in conversion mode and is waiting for the first snapshot of the source system. The data of the data source is rebuilt during the conversion — manual changes to it are lost.",
+        "text:cs": "Tento zdroj dat je v režimu převodu a čeká na první snímek původního systému. Data zdroje dat se při převodu přestavují — ruční změny v nich se ztratí.",
+        "text:en": "This data source is in conversion mode and is waiting for the first snapshot of the source system. The data of the data source is rebuilt during the conversion — manual changes to it are lost."
+    },
     // Dovětek v režimu převodu (#185 D72, #196 D146) — převod jde přestavět
     // z rozhodnutí, nebo začít od začátku; neslibuje, že nastavení zůstane (D71).
     "conversion.text.rebuild": {
