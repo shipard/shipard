@@ -168,8 +168,10 @@ final class LegacyImportTest extends TestCase
     {
         $plan = $this->import()->plan(self::file([
             self::item(['webId' => '12345', 'aliases' => []]),
-            self::item(['sourceId' => '2', 'webId' => 'Old-Firma', 'aliases' => [], 'url' => 'https://b.example.com']),
+            self::item(['sourceId' => '2', 'webId' => 'AB', 'aliases' => [], 'url' => 'https://b.example.com']),
             self::item(['sourceId' => '3', 'webId' => 'not_valid!', 'aliases' => [], 'url' => 'https://c.example.com']),
+            // Předpony `new-` / `old-` hlídá jen samoobsluha portálu (#191 D9, D18).
+            self::item(['sourceId' => '4', 'webId' => 'Old-Firma', 'aliases' => [], 'url' => 'https://d.example.com']),
         ]));
 
         $this->assertSame(
@@ -179,7 +181,9 @@ final class LegacyImportTest extends TestCase
         $this->assertSame(['dataSources.2.webId:invalid'], self::codes($plan->errors));
         $this->assertNull($plan->items[0]->values['web_id']);
         $this->assertSame('12345', $plan->items[0]->values['aliases']);
-        $this->assertSame('old-firma', $plan->items[1]->values['aliases']);
+        $this->assertSame('ab', $plan->items[1]->values['aliases']);
+        $this->assertSame('old-firma', $plan->items[2]->values['web_id'], 'položka s chybou v plánu není');
+        $this->assertNull($plan->items[2]->values['aliases']);
     }
 
     public function testExistingRowsAreUpdatedUnchangedOrSkipped(): void

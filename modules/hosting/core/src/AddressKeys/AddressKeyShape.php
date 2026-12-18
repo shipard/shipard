@@ -12,8 +12,11 @@ namespace Shipard\Module\Hosting\Core\AddressKeys;
  *  - společné: normalizovaný klíč je `[a-z0-9-]`, 1–60 znaků
  *    ({@see self::MAX_LENGTH} = délka sloupce `key`);
  *  - `webId`: {@see self::WEB_ID_PATTERN} (3–50 znaků, bez pomlčky na
- *    kraji), ne jen z číslic (`format`); rezervované jsou předpony `new-`
- *    a `old-` a jména {@see ReservedNames::WEB_IDS} (`reserved`);
+ *    kraji), ne jen z číslic (`format`); rezervovaná jsou jména
+ *    {@see ReservedNames::WEB_IDS} (`reserved`). Předpony `new-` a `old-`
+ *    jsou rezervované **jen pro samoobsluhu portálu**
+ *    ({@see self::checkSelfServiceWebId()}) — správce hostingu jimi zakládá
+ *    adresy převodu (#191 D9, D18);
  *  - `sourceId`, `alias`: `[a-z0-9-]{1,40}`;
  *  - `dsId`: tvar `xxxx-xxxx-xxxx-xxxx`;
  *  - `reserved`: jen společné pravidlo (rezervovaná jména smí být kratší
@@ -27,7 +30,10 @@ final class AddressKeyShape
     public const string KEY_PATTERN = '/^[a-z0-9-]{1,60}$/';
     public const int MAX_LENGTH = 60;
 
-    /** Předpony web_id vyhrazené pro budoucí přesměrování (#191 D14). */
+    /**
+     * Předpony web_id vyhrazené pro adresy převodu (#191 D9, D14) — smí je
+     * použít jen správce hostingu, samoobsluha portálu ne.
+     */
     public const array RESERVED_PREFIXES = ['new-', 'old-'];
 
     public const string KIND_DS_ID = 'dsId';
@@ -77,8 +83,9 @@ final class AddressKeyShape
     }
 
     /**
-     * Formát a rezervace `web_id` — sdílené s portálovým `check-web-id`,
-     * které pracuje bez databáze.
+     * Pravidla `web_id` pro každého — rezervovaná jména, tvar, ne jen
+     * číslice. Bere je dokument tabulky zdrojů dat (formulář administrace,
+     * import, hosting-sync); bez databáze.
      *
      * @return null|'format'|'reserved'
      */
@@ -91,6 +98,22 @@ final class AddressKeyShape
         }
         if (preg_match(self::WEB_ID_PATTERN, $key) !== 1 || ctype_digit($key)) {
             return 'format';
+        }
+        return null;
+    }
+
+    /**
+     * Pravidla `web_id` pro samoobsluhu portálu (`check-web-id`,
+     * `create-datasource`): pravidla pro každého a navíc rezervované
+     * předpony {@see self::RESERVED_PREFIXES}.
+     *
+     * @return null|'format'|'reserved'
+     */
+    public static function checkSelfServiceWebId(string $key): ?string
+    {
+        $error = self::checkWebId($key);
+        if ($error !== null) {
+            return $error;
         }
         foreach (self::RESERVED_PREFIXES as $prefix) {
             if (str_starts_with($key, $prefix)) {

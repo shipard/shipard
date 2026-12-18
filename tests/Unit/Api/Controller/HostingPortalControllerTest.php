@@ -504,6 +504,7 @@ class HostingPortalControllerTest extends TestCase
             ['hq', false, 'reserved'],
             ['12345', false, 'format'],
             ['new-firma', false, 'reserved'],
+            ['old-firma', false, 'reserved'],
             ['rezervovane-doplnkem', false, 'reserved'],
             ['obsazene', false, 'taken'],
             ['volne-jmeno', true, null],
@@ -559,6 +560,32 @@ class HostingPortalControllerTest extends TestCase
         $this->assertSame('creating', $item['state']);
         $this->assertSame('owner', $item['role']);
         $this->assertNull($item['stats']);
+    }
+
+    /** Předpony `new-` a `old-` jsou jen pro správce hostingu — samoobsluha je odmítne (#191 D9, D18). */
+    public function testCreateDatasourceRejectsAConversionPrefix(): void
+    {
+        foreach (['new-example', ' Old-Example '] as $webId) {
+            $gateway = FakePortalGateway::create(DocumentResult::ok(['id' => 55]));
+
+            $response = $this->testableController($gateway)->createDatasource(
+                $this->makeRequest('POST', body: ['name' => 'Nová firma', 'web_id' => $webId, 'language' => 'cs', 'country' => 'cz']),
+                $this->userAuth(42),
+                $this->mockDb(defaultServerId: 3),
+                $this->hostingTables(),
+                $this->installRegistry(),
+                null,
+                null,
+                new DocumentRegistry(),
+            );
+
+            $this->assertSame(422, self::responseStatus($response), $webId);
+            $error = $response->getPayload()['error'];
+            $this->assertSame('VALIDATION_ERROR', $error['code']);
+            $this->assertSame('web_id', $error['details'][0]['field']);
+            $this->assertSame('RESERVED', $error['details'][0]['code']);
+            $this->assertSame([], $gateway->saved, 'požadavek se nezaloží');
+        }
     }
 
     public function testCreateDatasourceRejectsModuleOutsideOffer(): void

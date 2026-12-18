@@ -226,7 +226,8 @@ class HostingPortalController
             (string) ($request->getQueryParams()['value'] ?? ''),
         );
 
-        $ruleError = HostingDataSourceDocument::checkWebIdRules($value);
+        // Samoobsluha: i předpony vyhrazené správci hostingu (#191 D9).
+        $ruleError = HostingDataSourceDocument::checkSelfServiceWebIdRules($value);
         if ($ruleError !== null) {
             return Response::success(['available' => false, 'reason' => $ruleError]);
         }
@@ -300,6 +301,18 @@ class HostingPortalController
         $serverId = $this->findDefaultServer($db);
         if ($serverId === null) {
             return Response::error('NO_SERVER', 'No default provisioning server', 409);
+        }
+
+        // Předpony `new-` a `old-` smí použít jen správce hostingu (#191 D9,
+        // D18) — dokument je pustí, samoobsluhu zastaví portál. Ostatní
+        // pravidla tvaru hlásí validace dokumentu.
+        $webId = HostingDataSourceDocument::normalizeWebId((string) ($body['web_id'] ?? ''));
+        if (HostingDataSourceDocument::checkWebIdRules($webId) === null
+            && HostingDataSourceDocument::checkSelfServiceWebIdRules($webId) === 'reserved'
+        ) {
+            return Response::error('VALIDATION_ERROR', 'Validation failed', 422, [
+                ['field' => 'web_id', 'code' => 'RESERVED', 'message' => 'Tento identifikátor je rezervovaný.'],
+            ]);
         }
 
         $gateway = $this->buildGateway($tables, $db, $documentRegistry, $config, $dsConfig);

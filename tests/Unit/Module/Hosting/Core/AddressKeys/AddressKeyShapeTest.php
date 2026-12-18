@@ -30,8 +30,9 @@ class AddressKeyShapeTest extends TestCase
         yield 'web id reserved name' => ['webId', 'www', 'reserved'];
         yield 'web id reserved hq' => ['webId', 'hq', 'reserved'];
         yield 'web id reserved old' => ['webId', 'old', 'reserved'];
-        yield 'web id reserved prefix new-' => ['webId', 'new-firma', 'reserved'];
-        yield 'web id reserved prefix old-' => ['webId', 'old-firma', 'reserved'];
+        // Předpony převodu hlídá jen samoobsluha portálu (#191 D9, D18).
+        yield 'web id prefix new- is for the admin' => ['webId', 'new-firma', null];
+        yield 'web id prefix old- is for the admin' => ['webId', 'old-firma', null];
         yield 'web id newer is not a prefix' => ['webId', 'newer', null];
         yield 'reserved kind skips reservation check' => ['reserved', 'www', null];
         yield 'reserved kind may be short' => ['reserved', 'hq', null];
@@ -51,6 +52,26 @@ class AddressKeyShapeTest extends TestCase
     public function testCheck(string $kind, string $key, ?string $expected): void
     {
         $this->assertSame($expected, AddressKeyShape::check($kind, $key));
+    }
+
+    /** @return iterable<string, array{string, ?string, ?string}> klíč, pravidla pro každého, samoobsluha */
+    public static function webIds(): iterable
+    {
+        yield 'ok' => ['nova-firma', null, null];
+        yield 'prefix new-' => ['new-example', null, 'reserved'];
+        yield 'prefix old-' => ['old-example', null, 'reserved'];
+        yield 'newer is not a prefix' => ['newer', null, null];
+        yield 'reserved name' => ['www', 'reserved', 'reserved'];
+        yield 'reserved name old' => ['old', 'reserved', 'reserved'];
+        yield 'format wins over the prefix' => ['new-', 'format', 'format'];
+        yield 'digits only' => ['12345', 'format', 'format'];
+    }
+
+    #[DataProvider('webIds')]
+    public function testSelfServiceAddsTheReservedPrefixes(string $key, ?string $everyone, ?string $selfService): void
+    {
+        $this->assertSame($everyone, AddressKeyShape::checkWebId($key));
+        $this->assertSame($selfService, AddressKeyShape::checkSelfServiceWebId($key));
     }
 
     public function testUnknownKindIsAnError(): void

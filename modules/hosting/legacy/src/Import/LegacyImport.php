@@ -298,6 +298,8 @@ final class LegacyImport
             }
         }
         $currentWebId = $row !== null ? AddressKeyShape::normalize((string) ($row['web_id'] ?? '')) : '';
+        // Pravidla pro každého — předpony `new-` / `old-` hlídá jen samoobsluha
+        // portálu, evidenci starých zdrojů dat spravuje správce hostingu.
         if ($webId !== null && $webId !== $currentWebId && AddressKeyShape::checkWebId($webId) !== null) {
             if (LegacyKeys::invalidAliases([$webId]) !== []) {
                 $errors[] = new ImportFinding("{$path}.webId", 'invalid', "webId \"{$webId}\" is neither a valid web id nor a valid alias.");

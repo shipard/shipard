@@ -70,15 +70,29 @@ class HostingDataSourceDocument extends Document
     }
 
     /**
-     * Formát + rezervace web_id bez databáze — sdílené validací dokumentu
-     * a portálovým endpointem check-web-id; pravidla drží
-     * {@see AddressKeyShape::checkWebId()}. Očekává normalizovanou hodnotu.
+     * Formát + rezervace web_id bez databáze — pravidla pro každého, bere je
+     * validace dokumentu (formulář administrace, import, hosting-sync);
+     * drží je {@see AddressKeyShape::checkWebId()}. Očekává normalizovanou
+     * hodnotu.
      *
      * @return null|'format'|'reserved'
      */
     public static function checkWebIdRules(string $webId): ?string
     {
         return AddressKeyShape::checkWebId($webId);
+    }
+
+    /**
+     * Pravidla web_id pro samoobsluhu portálu (`check-web-id`,
+     * `create-datasource`) — navíc rezervované předpony `new-` a `old-`,
+     * které smí použít jen správce hostingu (#191 D9, D18);
+     * {@see AddressKeyShape::checkSelfServiceWebId()}.
+     *
+     * @return null|'format'|'reserved'
+     */
+    public static function checkSelfServiceWebIdRules(string $webId): ?string
+    {
+        return AddressKeyShape::checkSelfServiceWebId($webId);
     }
 
     /** Registr nad spojením dokumentu (stejná transakce); test ho podstrčí. */

@@ -579,9 +579,17 @@ dělá jen registr.
   (vlastník `reserved`): dnešní `RESERVED_WEB_IDS` a navíc `hq` a `old`
   (#191 D9, D14). Zakládá je provisioner modulu, doplněk smí přidat svá.
 - **Pravidla tvaru** zůstávají v kódu u registru: formát `web_id`
-  (`WEB_ID_PATTERN`), `web_id` nesmí být jen z číslic, předpony `new-`
-  a `old-` jsou rezervované. Platí jen pro nový klíč nebo při změně.
-  Historické hodnoty projdou jako dnes.
+  (`WEB_ID_PATTERN`) a `web_id` nesmí být jen z číslic
+  (`AddressKeyShape::checkWebId()` — pravidla pro každého). Předpony
+  `new-` a `old-` jsou rezervované **jen pro samoobsluhu portálu**
+  (`AddressKeyShape::checkSelfServiceWebId()`, `check-web-id`
+  a `create-datasource`, důvod `reserved`): správce hostingu jimi
+  v administraci zakládá adresy převodu — převodní zdroj dat
+  `new-<web id>` a po přepnutí starý `old-<web id>` (#191 D9, D18,
+  `tasks/conversion-outbound-safety.md` U7). Dokument tabulky zdrojů dat
+  (formulář administrace, import, hosting-sync) je proto pustí. Pravidla
+  platí jen pro nový klíč nebo při změně. Historické hodnoty projdou jako
+  dnes.
 - **Vlastníci** se deklarují polem `hostingAddressKeyOwners` v
   `module.jsonc` (`{id, class}` → cfgItem
   `hosting.core.addressKeyOwners`, `docs/modules.md` kap. 5). Třída
@@ -1012,7 +1020,12 @@ provisioning pipeline Fáze 2 (payload i confirm beze změny).
   hodnot (`www`, `mail`, `api`, …) — vše v `HostingDataSourceDocument`
   (platí i pro adminský formulář; kontroly běží jen při novém řádku nebo
   změně hodnoty, editace se zachovaným web_id projde). Sdílená pravidla
-  `checkWebIdRules()` používá i živá kontrola.
+  `checkWebIdRules()` používá i živá kontrola. **Jen samoobsluha** má
+  navíc rezervované předpony `new-` a `old-`
+  (`checkSelfServiceWebIdRules()`): `check-web-id` vrací důvod `reserved`
+  a `create-datasource` 422 s chybou pole `web_id` / `RESERVED` dřív, než
+  požadavek vznikne. Adminský formulář je pustí — správce jimi zakládá
+  adresy převodu (§5.3c).
 - **Portálové endpointy** (guard = modul aktivní + session): `GET
   /_hosting/portal/create-meta` (canCreate + reason
   `no_server|open_request|max_owned`, nabídka modulů/jazyků/zemí), `GET

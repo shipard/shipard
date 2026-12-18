@@ -508,7 +508,32 @@ class HostingDataSourceDocumentTest extends TestCase
         $this->assertSame('format', HostingDataSourceDocument::checkWebIdRules('12345'));
         $this->assertSame('reserved', HostingDataSourceDocument::checkWebIdRules('www'));
         $this->assertSame('reserved', HostingDataSourceDocument::checkWebIdRules('hq'));
-        $this->assertSame('reserved', HostingDataSourceDocument::checkWebIdRules('old-firma'));
+        // Předpony převodu dokument pustí — hlídá je jen samoobsluha portálu.
+        $this->assertNull(HostingDataSourceDocument::checkWebIdRules('old-firma'));
+        $this->assertNull(HostingDataSourceDocument::checkWebIdRules('new-firma'));
+    }
+
+    public function testSelfServiceWebIdRulesReserveTheConversionPrefixes(): void
+    {
+        $this->assertNull(HostingDataSourceDocument::checkSelfServiceWebIdRules('nova-firma'));
+        $this->assertSame('reserved', HostingDataSourceDocument::checkSelfServiceWebIdRules('new-firma'));
+        $this->assertSame('reserved', HostingDataSourceDocument::checkSelfServiceWebIdRules('old-firma'));
+        $this->assertSame('reserved', HostingDataSourceDocument::checkSelfServiceWebIdRules('www'));
+        $this->assertSame('format', HostingDataSourceDocument::checkSelfServiceWebIdRules('ab'));
+    }
+
+    /** Správce hostingu zakládá převodní zdroj dat s adresou `new-<web id>` (#191 D9, D18). */
+    public function testAdminMaySaveAWebIdWithAConversionPrefix(): void
+    {
+        $doc = $this->createDocument();
+        $data = $this->requestData(['web_id' => 'new-example']);
+
+        $this->assertTrue($doc->validate($data)->isValid());
+        $this->assertSame('new-example', $data['web_id']);
+
+        $change = $this->createDocument(originalWebIds: [5 => 'example']);
+        $edit = ['id' => 5, 'name' => 'Edit', 'web_id' => 'old-example'];
+        $this->assertTrue($change->validate($edit)->isValid());
     }
 
     // -------------------------------------------------------------------------
