@@ -24,6 +24,9 @@
     // Holé `name` je anglická varianta a shoduje se s fallbackem v PHP.
     "texts": {
         // Ano / Ne u logických hodnot v detailu — `TableViewer::yesNoText()`.
+        // Filtr a sloupec období (fiskální rok, čtvrtletí, měsíc) — doklady,
+        // deník, saldokonto.
+        "period": { "name": "Period", "name:cs": "Období", "name:en": "Period" },
         "yes": { "name": "Yes", "name:cs": "Ano", "name:en": "Yes" },
         "no": { "name": "No", "name:cs": "Ne", "name:en": "No" },
         // Platnost v řádku seznamu a v podtitulku: „od 1. 1. 2026“, „do 31. 12. 2026“.

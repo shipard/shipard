@@ -6,6 +6,7 @@ namespace Shipard\Module\Base\Persons;
 use Shipard\Core\Document\DocStateConfig;
 use Shipard\Core\Viewer\Detail\DetailHeader;
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Core\Viewer\ViewerFilter;
 use Shipard\Module\Base\Persons\Send\SendPurposes;
 use Shipard\Module\Base\Persons\Values\PersonContext;
 use Shipard\Module\World\Validations\ValueRules;
@@ -15,6 +16,11 @@ class PersonsViewer extends TableViewer
 	protected ?string $docStatesCfgItem = 'core.system.docStatesArchive';
 
 	private const LABELS_CFG_ITEM = 'base.persons.viewerDetailLabels';
+
+	/** Id filtru typu osoby (`person_type`, cfgItem base.persons.personTypes). */
+	public const FILTER_PERSON_TYPE = 'person_type';
+
+	private const PERSON_TYPES_CFG_ITEM = 'base.persons.personTypes';
 
 	public function selectRows(?string $search, array $filters, int $pageNumber): array
 	{
@@ -28,9 +34,12 @@ class PersonsViewer extends TableViewer
 		// viewGroup filter drives which doc-state tab is active.
 		// Default: 'active' — show Koncept, V opravě and V pořádku.
 		$viewGroup = 'active';
+		$personType = null;
 		foreach ($filters as $filter) {
 			if ($filter['id'] === 'viewGroup') {
 				$viewGroup = (string) $filter['value'];
+			} elseif ($filter['id'] === self::FILTER_PERSON_TYPE) {
+				$personType = $this->personTypeOf($filter['value'] ?? null);
 			}
 		}
 
@@ -40,6 +49,11 @@ class PersonsViewer extends TableViewer
 				$conditions[] = $vgSql;
 				$params       = array_merge($params, $vgParams);
 			}
+		}
+
+		if ($personType !== null) {
+			$conditions[] = '`person_type` = %i';
+			$params[]     = $personType;
 		}
 
 		// Fulltext search across key columns
@@ -71,6 +85,60 @@ class PersonsViewer extends TableViewer
 		$sql .= ' LIMIT ' . $offset . ', ' . $limit;
 
 		return $this->db->fetchAll($sql, ...$params);
+	}
+
+	/**
+	 * Filtr typu osoby (#213 U13) — vlastní tlačítko lišty s volbami
+	 * z cfgItem `base.persons.personTypes`; bez konfigurace filtr chybí.
+	 *
+	 * @return list<array<string, mixed>>
+	 */
+	public function getFilters(): array
+	{
+		$options = [];
+		foreach ($this->personTypes() as $value => $label) {
+			$options[] = ['value' => (string) $value, 'label' => $label];
+		}
+		if ($options === []) {
+			return [];
+		}
+
+		return [[
+			'id'        => self::FILTER_PERSON_TYPE,
+			'label'     => $this->columnLabel('person_type', 'Person type'),
+			'type'      => 'select',
+			'placement' => ViewerFilter::PLACEMENT_BAR,
+			'options'   => $options,
+		]];
+	}
+
+	/** @return array<int, string> typ osoby → název, v pořadí konfigurace */
+	private function personTypes(): array
+	{
+		$types = $this->config?->cfgItem(self::PERSON_TYPES_CFG_ITEM);
+		if (!is_array($types)) {
+			return [];
+		}
+		$out = [];
+		foreach ($types as $value => $entry) {
+			if (is_array($entry) && preg_match('/^\d+$/', (string) $value) === 1) {
+				$out[(int) $value] = (string) ($entry['name'] ?? $value);
+			}
+		}
+		return $out;
+	}
+
+	/** Typ osoby z hodnoty filtru; hodnota mimo konfiguraci = bez filtru. */
+	private function personTypeOf(mixed $value): ?int
+	{
+		if (!is_string($value) && !is_int($value)) {
+			return null;
+		}
+		$text = trim((string) $value);
+		if (preg_match('/^\d+$/', $text) !== 1 || !array_key_exists((int) $text, $this->personTypes())) {
+			return null;
+		}
+		return (int) $text;
 	}
 
 	public function renderRow(array $rowData): array

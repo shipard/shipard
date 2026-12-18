@@ -444,7 +444,7 @@ class JournalViewer extends TableViewer
         return [
             $this->fiscalPeriodFilter(
                 self::FILTER_PERIOD,
-                $this->text('period', 'Period'),
+                $this->sharedText('period', 'Period'),
                 self::PERIOD_GRANULARITIES,
                 true,
             ),

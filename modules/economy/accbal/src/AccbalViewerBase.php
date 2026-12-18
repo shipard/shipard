@@ -90,7 +90,7 @@ abstract class AccbalViewerBase extends TableViewer
      */
     protected function periodFilter(): array
     {
-        return $this->fiscalPeriodFilter('fiscal_year', $this->text('period', 'Period'), ['year'], true);
+        return $this->fiscalPeriodFilter('fiscal_year', $this->sharedText('period', 'Period'), ['year'], true);
     }
 
     /**

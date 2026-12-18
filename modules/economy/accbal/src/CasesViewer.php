@@ -142,7 +142,7 @@ class CasesViewer extends AccbalViewerBase
     public function getGridColumns(): ?array
     {
         return [
-            ['id' => 'fiscal_year', 'label' => $this->text('period', 'Period'), 'width' => 80],
+            ['id' => 'fiscal_year', 'label' => $this->sharedText('period', 'Period'), 'width' => 80],
             ['id' => 'payment_reference', 'label' => $this->sharedText('paymentReferenceShort', 'Reference'), 'width' => 110],
             ['id' => 'specific_symbol', 'label' => $this->text('specificSymbolShort', 'Spec. symbol'), 'width' => 90],
             ['id' => 'currency', 'label' => $this->columnLabel('currency', 'Currency'), 'width' => 60],

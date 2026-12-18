@@ -11,7 +11,9 @@ use Shipard\Core\Accounting\RuleDescription;
 use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Document\DocStateConfig;
 use Shipard\Core\Viewer\Detail\DetailHeader;
+use Shipard\Core\Viewer\PeriodSelection;
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Core\Viewer\UsesFiscalPeriods;
 use Shipard\Core\Viewer\ViewerFilter;
 
 /**
@@ -23,6 +25,8 @@ use Shipard\Core\Viewer\ViewerFilter;
  */
 class DocsHeadsViewer extends TableViewer
 {
+    use UsesFiscalPeriods;
+
     protected ?string $docStatesCfgItem = 'docs.core.docStates';
 
     /**
@@ -48,6 +52,17 @@ class DocsHeadsViewer extends TableViewer
     /** Id filtru zdroje dokladu (`docs_core_heads.source_kind`, cfgItem docs.core.sourceKinds). */
     public const FILTER_SOURCE_KIND = 'source_kind';
 
+    /** Id filtru období — fiskální rok a měsíc hlavičky (podle účetního data). */
+    public const FILTER_PERIOD = 'fiscal_year';
+
+    /** Id filtru partnera — id osoby na hlavičce dokladu. */
+    public const FILTER_PARTNER = 'partner';
+
+    /** Období dokladů jde vybrat po měsících, čtvrtletích a celých rocích. */
+    private const PERIOD_GRANULARITIES = ['month', 'quarter', 'year'];
+
+    private const PERSONS_TABLE = 'base_persons_persons';
+
     /** Plochý katalog popisků prohlížečů dokladů (filtry, texty řádku seznamu). */
     private const LABELS_CFG_ITEM = 'docs.core.viewerLabels';
 
@@ -70,6 +85,8 @@ class DocsHeadsViewer extends TableViewer
         $docTypeFilter = $this->scopedDocType;
         $numberSeriesFilter = null;
         $sourceKindFilter = null;
+        $period = null;
+        $partnerFilter = null;
         foreach ($filters as $filter) {
             $id = $filter['id'] ?? null;
             if ($id === 'viewGroup') {
@@ -84,6 +101,11 @@ class DocsHeadsViewer extends TableViewer
                 // Zdroj dokladu (docs.core.sourceKinds) — upozornění „koncepty
                 // z periodické fakturace ke kontrole“ otevírá viewer s tímto filtrem.
                 $sourceKindFilter = (string) $filter['value'];
+            } elseif ($id === self::FILTER_PERIOD) {
+                // Neplatná hodnota (cizí rok, nesmyslný interval) = Vše.
+                $period = $this->parsePeriod($filter['value'] ?? null, self::PERIOD_GRANULARITIES);
+            } elseif ($id === self::FILTER_PARTNER) {
+                $partnerFilter = self::recordId($filter['value'] ?? null);
             }
         }
 
@@ -110,6 +132,19 @@ class DocsHeadsViewer extends TableViewer
             $params[] = $sourceKindFilter;
         }
 
+        if ($period instanceof PeriodSelection) {
+            // Celý rok podle roku hlavičky (i doklady otevíracího a uzávěrkového
+            // období), interval podle běžných měsíců.
+            [$periodSql, $periodParams] = $period->condition('h.`fiscal_year`', 'h.`fiscal_month`');
+            $conditions[] = $periodSql;
+            $params = array_merge($params, $periodParams);
+        }
+
+        if ($partnerFilter !== null) {
+            $conditions[] = 'h.`partner` = %i';
+            $params[] = $partnerFilter;
+        }
+
         if ($search !== null && $search !== '') {
             [$searchSql, $searchParams] = SearchCondition::anyContains([
                 'h.`doc_number`', 'h.`doc_text`', 'p.`full_name`',
@@ -131,31 +166,88 @@ class DocsHeadsViewer extends TableViewer
     }
 
     /**
-     * Filtr pravého panelu: zdroj dokladu (`source_kind`) — AI extrakce,
-     * ISDOC, ruční pořízení, periodická fakturace, importy. Nabídka
-     * z cfgItem `docs.core.sourceKinds`; bez konfigurace bez filtru.
+     * Filtry dokladů (#213 U13) — platí pro všechny dokladové viewery:
      *
-     * @return list<array{id: string, label: string, type: string, options: list<array{value: string, label: string}>}>
+     *  - **Období** (`fiscal_year`, typ `period`): fiskální rok, čtvrtletí
+     *    nebo měsíc hlavičky; výchozí Vše;
+     *  - **Partner** (`partner`, typ `lookup` nad osobami): hodnota je id
+     *    osoby, jméno pro tlačítko dává {@see filterValueLabels()};
+     *  - **Zdroj** (`source_kind`, skrytý — jen z prokliku): AI extrakce,
+     *    ISDOC, ruční pořízení, periodická fakturace, importy; nabídka
+     *    z cfgItem `docs.core.sourceKinds`, bez konfigurace filtr chybí.
+     *
+     * @return list<array<string, mixed>>
      */
     public function getFilters(): array
     {
+        $filters = [
+            $this->fiscalPeriodFilter(
+                self::FILTER_PERIOD,
+                $this->sharedText('period', 'Period'),
+                self::PERIOD_GRANULARITIES,
+            ),
+            [
+                'id'        => self::FILTER_PARTNER,
+                'label'     => $this->columnLabel('partner', 'Partner'),
+                'type'      => 'lookup',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
+                'lookup'    => ['table' => self::PERSONS_TABLE, 'filter' => null],
+            ],
+        ];
+
         $kinds = $this->config?->cfgItem('docs.core.sourceKinds');
-        if (!is_array($kinds) || $kinds === []) {
-            return [];
+        if (is_array($kinds) && $kinds !== []) {
+            $options = [];
+            foreach ($kinds as $key => $entry) {
+                if (is_array($entry)) {
+                    $options[] = ['value' => (string) $key, 'label' => (string) ($entry['name'] ?? $key)];
+                }
+            }
+            $filters[] = [
+                'id'        => self::FILTER_SOURCE_KIND,
+                'label'     => $this->labelText(self::LABELS_CFG_ITEM, 'filter.sourceKind', 'Source'),
+                'type'      => 'select',
+                'placement' => ViewerFilter::PLACEMENT_HIDDEN,
+                'options'   => $options,
+            ];
         }
-        $options = [];
-        foreach ($kinds as $key => $entry) {
-            if (is_array($entry)) {
-                $options[] = ['value' => (string) $key, 'label' => (string) ($entry['name'] ?? $key)];
+
+        return $filters;
+    }
+
+    /**
+     * Popisek hodnoty filtru partnera — jméno osoby (hodnota je její id);
+     * ostatní filtry nechává na základu.
+     */
+    public function filterValueLabels(array $active): array
+    {
+        $labels = parent::filterValueLabels($active);
+
+        $partnerId = self::recordId($active[self::FILTER_PARTNER] ?? null);
+        if ($partnerId !== null) {
+            $person = $this->db->fetchRow(
+                'SELECT `full_name` FROM `' . self::PERSONS_TABLE . '` WHERE `id` = %i',
+                $partnerId,
+            );
+            $name = trim((string) ($person['full_name'] ?? ''));
+            if ($name !== '') {
+                $labels[self::FILTER_PARTNER] = $name;
             }
         }
-        return [[
-            'id'        => self::FILTER_SOURCE_KIND,
-            'label'     => $this->labelText(self::LABELS_CFG_ITEM, 'filter.sourceKind', 'Source'),
-            'type'      => 'select',
-            'placement' => ViewerFilter::PLACEMENT_HIDDEN,
-            'options'   => $options,
-        ]];
+
+        return $labels;
+    }
+
+    /** Id záznamu z hodnoty filtru; cokoli jiného než kladné celé číslo = null. */
+    private static function recordId(mixed $value): ?int
+    {
+        if (is_int($value)) {
+            return $value > 0 ? $value : null;
+        }
+        if (!is_string($value) || preg_match('/^[1-9]\d{0,9}$/', trim($value)) !== 1) {
+            return null;
+        }
+        return (int) trim($value);
     }
 
     /**

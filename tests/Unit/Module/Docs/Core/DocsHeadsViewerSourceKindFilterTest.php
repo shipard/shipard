@@ -25,16 +25,19 @@ class DocsHeadsViewerSourceKindFilterTest extends TestCase
         $viewer = new DocsHeadsViewer($this->createMock(DataSourceConnection::class), 'docs_core_heads');
         $viewer->setConfig($config);
 
-        $filters = $viewer->getFilters();
-        $this->assertSame([DocsHeadsViewer::FILTER_SOURCE_KIND], array_column($filters, 'id'));
-        $this->assertSame('Zdroj', $filters[0]['label']);
-        $this->assertSame('select', $filters[0]['type']);
+        $filters = array_column($viewer->getFilters(), null, 'id');
+        $this->assertArrayHasKey(DocsHeadsViewer::FILTER_SOURCE_KIND, $filters);
+        $source = $filters[DocsHeadsViewer::FILTER_SOURCE_KIND];
+        $this->assertSame('Zdroj', $source['label']);
+        $this->assertSame('select', $source['type']);
         $this->assertSame(
             [['value' => 'manual', 'label' => 'Ručně pořízeno'], ['value' => 'workOrder', 'label' => 'Periodická fakturace']],
-            $filters[0]['options'],
+            $source['options'],
         );
 
-        $this->assertSame([], (new DocsHeadsViewer($this->createMock(DataSourceConnection::class), 'docs_core_heads'))->getFilters());
+        // Bez konfigurace zdrojů filtr Zdroj chybí; Období a Partner zůstávají.
+        $bare = new DocsHeadsViewer($this->createMock(DataSourceConnection::class), 'docs_core_heads');
+        $this->assertNotContains(DocsHeadsViewer::FILTER_SOURCE_KIND, array_column($bare->getFilters(), 'id'));
     }
 
     public function testSelectRowsAppliesSourceKindCondition(): void

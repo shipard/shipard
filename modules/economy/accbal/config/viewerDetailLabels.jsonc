@@ -27,7 +27,6 @@
 
         // AccbalViewerBase — filtr období (CasesViewer, LedgerViewer) a sloupec
         // období v tabulce případů.
-        "period": { "name": "Period", "name:cs": "Období", "name:en": "Period" },
 
         // AccbalViewerBase — typ otevřenosti případu: řádek seznamu, položka Stav
         // v detailu, volby filtru Typ.
