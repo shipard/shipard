@@ -402,6 +402,12 @@ druhu není štítek **Převzato převodem**. Období vyfakturovaná v původní
 systému se nepřenášejí — pole **Fakturovat od** u převedené smlouvy musí
 být první období, které původní systém ještě nevyfakturoval.
 
+**Poštu ani tržby ze zdroje dat v převodu z aplikace nepovolíš.** Dokud
+převod neskončí, zdroj dat neposílá poštu ani tržby do evidence tržeb.
+Poštu může přesměrovat nebo omezit na vybrané adresy jen správce serveru;
+evidenci tržeb během převodu zapnout nejde vůbec. Tržby zahozené během
+převodu se po jeho skončení neodešlou a poslat je dodatečně nejde.
+
 **Převedený doklad převod neopraví ani nesmaže.** Když se doklad po
 převodu změní v původním systému nebo změnou rozhodnutí v mapě, dostane
 v agendě **Doklady převodu** stav **Změněno ve zdroji**, doklad, který

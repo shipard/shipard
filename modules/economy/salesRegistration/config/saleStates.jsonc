@@ -6,7 +6,7 @@
     //
     //   pending ──claim──▶ sending ──▶ confirmed  (potvrzeno, povinnost splněna)
     //      ▲                  │   ├──▶ verified   (ověřovací režim; konečný)
-    //      │                  │   ├──▶ dropped    (pojistka serveru; konečný)
+    //      │                  │   ├──▶ dropped    (pojistka; konečný)     
     //      │                  │   └──▶ failed     (odmítnuto / neplatná zpráva)
     //      └── backoff ───────┘                      └─ Odeslat znovu → pending
     //

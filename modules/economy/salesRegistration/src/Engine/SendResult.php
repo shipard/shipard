@@ -34,7 +34,7 @@ final readonly class SendResult
     public const string PROBLEM_MESSAGE = 'message';
     /** Zprávu nešlo předat enginu (dočasný soubor klíče, chyba enginu) — nic se nepovažuje za odeslané. */
     public const string PROBLEM_INTERNAL = 'internal';
-    /** Pojistka serveru — důvod je v `errorText` (kód `MessageRoute::DROP_*`). */
+    /** Pojistka serveru nebo režim převodu — důvod je v `errorText` (kód `MessageRoute::DROP_*`). */
     public const string PROBLEM_SAFETY = 'safety';
 
     /**

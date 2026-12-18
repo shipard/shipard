@@ -51,7 +51,7 @@
         "envProduction": { "name": "production", "name:cs": "produkce", "name:en": "production" },
         "envPlayground": { "name": "playground", "name:cs": "playground", "name:en": "playground" },
         // Problém, kvůli kterému zpráva vůbec neodešla (SendResult::PROBLEM_*).
-        "problemSafety": { "name": "stopped by the server safety switch", "name:cs": "zastaveno pojistkou serveru", "name:en": "stopped by the server safety switch" },
+        "problemSafety": { "name": "stopped by the safety switch", "name:cs": "zastaveno pojistkou", "name:en": "stopped by the safety switch" },
         "problemNoCertificate": { "name": "the registration has no certificate", "name:cs": "registrace nemá certifikát", "name:en": "the registration has no certificate" },
         "problemKey": { "name": "the private key cannot be used", "name:cs": "soukromý klíč nejde použít", "name:en": "the private key cannot be used" },
         "problemNoTestIdentity": { "name": "the test identity is missing", "name:cs": "chybí testovací identita", "name:en": "the test identity is missing" },

@@ -66,7 +66,7 @@ class ResendSaleAction implements RecordAction
         return match ($attempt->state) {
             SaleState::CONFIRMED => RecordActionResult::success($t->t('resend.confirmed', 'The sale was confirmed.')),
             SaleState::VERIFIED  => RecordActionResult::success($t->t('resend.verified', 'The sale was verified — the registration is in verification mode, nothing was registered.')),
-            SaleState::DROPPED   => RecordActionResult::warning($t->t('resend.dropped', 'The message was stopped by the safety switch of this server — nothing was sent.')),
+            SaleState::DROPPED   => RecordActionResult::warning($t->t('resend.dropped', 'The message was stopped by the safety switch — nothing was sent.')),
             SaleState::FAILED    => RecordActionResult::warning($t->t(
                 'resend.failed',
                 'The service rejected the sale: {error}',

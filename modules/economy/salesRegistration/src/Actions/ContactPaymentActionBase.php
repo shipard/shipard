@@ -88,7 +88,7 @@ abstract class ContactPaymentActionBase implements RecordAction
             )),
             SaleState::DROPPED => RecordActionResult::warning($t->t(
                 'contactPayment.resultDropped',
-                'Sale {number} for {amount} was created, but the message was stopped by the safety switch of this server — nothing was sent.',
+                'Sale {number} for {amount} was created, but the message was stopped by the safety switch — nothing was sent.',
                 $params,
             )),
             SaleState::FAILED => RecordActionResult::warning($t->t(

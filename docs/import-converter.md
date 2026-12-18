@@ -2819,6 +2819,17 @@ v **režimu převodu** — příznak `conversion` v `config/main.json`
 - Nastavení zdroje dat provisionery nespouští; parametry vrstvy C se jen
   uloží.
 - Zdroj dat jde resetovat i na produkčním serveru.
+- **Zdroj dat v režimu převodu neposílá nic ven** (#191 D32–D34,
+  `tasks/conversion-outbound-safety.md`): odchozí pošta se zachytává
+  (`drop`), dokud zdroj dat nedostane vlastní sekci `mail.safety`
+  (`shpd-ds ds-mail-safety set redirect | allowlist …` — třeba kvůli
+  pozvánkám uživatelům převodu; [mail/outbound.md](mail/outbound.md)
+  § Pojistka zdroje dat), a evidence tržeb neodešle žádnou zprávu — tržba
+  převedeného dokladu skončí jako Zahozeno
+  (`modules/economy/salesRegistration/docs/sales-registration.md` kap. 5).
+  Převedené doklady, pozvánky ani tisky tak z rozpracovaného převodu
+  neodejdou zákazníkům ani správci daně. Obojí platí i na produkčním
+  serveru, kde je pojistka serveru vypnutá, a končí s `ds-conversion off`.
 
 Režim říká jádro (`DataSourceConfig::isConversion()`, `provisioningMode()`),
 doplněk ho jen čte. `skipProvisioning` zůstává pro import 1:1 runnerem

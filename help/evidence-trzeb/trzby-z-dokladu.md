@@ -69,7 +69,7 @@ dokladů štítek **EET**. Víc v [Kontaktní platba](kontaktni-platba.md).
 | **Odesílá se** | Právě se posílá |
 | **Potvrzeno** | Správce daně tržbu přijal; v detailu je **Kód potvrzení** |
 | **Ověřeno** | Registrace je v režimu **Ověřovací** — zpráva prošla, ale nic se nezaevidovalo |
-| **Zahozeno** | Server má zapnutou pojistku a nic neposílá (zkušební nebo vývojový server) |
+| **Zahozeno** | Nic se neposlalo: server má zapnutou pojistku (zkušební nebo vývojový server), nebo se do zdroje dat právě převádějí data z jiného systému. Tržba se už neposílá |
 | **Selhalo** | Správce daně tržbu odmítl. Sama se už neposílá |
 
 Štítek **test** u tržby znamená potvrzení ze zkušebního prostředí —
@@ -137,7 +137,11 @@ označení pokladny. Změň **Kód řady**, nebo jednotku z řady odeber.
 
 **Tržba je „Zahozeno“.** Pracuješ na zkušebním nebo vývojovém serveru,
 kde pojistka nedovolí nic poslat. Tak to má být — na ostrém serveru se
-tržby posílají.
+tržby posílají. Stejně končí tržby ve zdroji dat, do kterého se právě
+převádějí data z jiného systému (ve stavovém řádku je položka **Převod
+dat**): dokud převod neskončí, správci daně neodejde nic. Zahozená tržba
+se neposílá ani později a akce **Odeslat znovu** u ní není — tržby
+převzatých dokladů byly zaevidované v původním systému.
 
 **Doklad vystavený před začátkem registrace tržbu nedostane** — ani když
 ho později opravíš nebo stornuješ. Totéž platí pro doklady převzaté

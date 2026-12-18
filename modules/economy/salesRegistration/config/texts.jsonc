@@ -76,7 +76,7 @@
             "name:en": "The certificate belongs to another taxpayer ({certificate}) than this registration ({registration})."
                 },
 
-        // --- Kam zprávy jdou (pojistka serveru × režim registrace, #171 D9) ---
+        // --- Kam zprávy jdou (režim převodu, pojistka serveru × režim registrace, #171 D9, #191 D34) ---
         "route.droppedTitle": { "name": "Messages are not sent", "name:cs": "Zprávy se neodesílají", "name:en": "Messages are not sent" },
         "route.dropDefault": {
             "name": "Server safety switch: this server is not marked as production and has no salesRegistration section in server.json — nothing is sent.",
@@ -92,6 +92,11 @@
             "name": "Server safety switch is set to drop — nothing is sent.",
             "name:cs": "Pojistka serveru je v režimu drop — nic se neodešle.",
             "name:en": "Server safety switch is set to drop — nothing is sent."
+        },
+        "route.dropConversion": {
+            "name": "The data source is in the conversion mode — nothing is sent.",
+            "name:cs": "Zdroj dat je v režimu převodu — nic se neodešle.",
+            "name:en": "The data source is in the conversion mode — nothing is sent."
         },
         "route.dropUnknownMode": {
             "name": "The registration has an unknown mode — nothing is sent.",
@@ -184,7 +189,7 @@
         "resend.queued": { "name": "The sale was returned to the queue; another process is sending it right now.", "name:cs": "Tržba se vrátila do fronty; právě ji posílá jiný proces.", "name:en": "The sale was returned to the queue; another process is sending it right now." },
         "resend.confirmed": { "name": "The sale was confirmed.", "name:cs": "Tržba byla potvrzena.", "name:en": "The sale was confirmed." },
         "resend.verified": { "name": "The sale was verified — the registration is in verification mode, nothing was registered.", "name:cs": "Tržba byla ověřena — registrace je v ověřovacím režimu, nic se nezaevidovalo.", "name:en": "The sale was verified — the registration is in verification mode, nothing was registered." },
-        "resend.dropped": { "name": "The message was stopped by the safety switch of this server — nothing was sent.", "name:cs": "Zprávu zastavila pojistka tohoto serveru — nic se neodeslalo.", "name:en": "The message was stopped by the safety switch of this server — nothing was sent." },
+        "resend.dropped": { "name": "The message was stopped by the safety switch — nothing was sent.", "name:cs": "Zprávu zastavila pojistka — nic se neodeslalo.", "name:en": "The message was stopped by the safety switch — nothing was sent." },
         "resend.failed": { "name": "The service rejected the sale: {error}", "name:cs": "Služba tržbu odmítla: {error}", "name:en": "The service rejected the sale: {error}" },
         "resend.retry": { "name": "The sale could not be sent now; the next attempt is scheduled for {next}. See the Attempts tab for the reason.", "name:cs": "Tržbu teď odeslat nešlo; další pokus je naplánovaný na {next}. Důvod je v záložce Pokusy.", "name:en": "The sale could not be sent now; the next attempt is scheduled for {next}. See the Attempts tab for the reason." },
 
@@ -222,7 +227,7 @@
         "contactPayment.resultQueued": { "name": "Sale {number} for {amount} was created and waits in the queue; it is sent automatically.", "name:cs": "Tržba {number} na {amount} vznikla a čeká ve frontě; odešle se sama.", "name:en": "Sale {number} for {amount} was created and waits in the queue; it is sent automatically." },
         "contactPayment.resultConfirmed": { "name": "Sale {number} for {amount} was registered and confirmed.", "name:cs": "Tržba {number} na {amount} byla zaevidována a potvrzena.", "name:en": "Sale {number} for {amount} was registered and confirmed." },
         "contactPayment.resultVerified": { "name": "Sale {number} for {amount} was verified — the registration is in verification mode, nothing was registered.", "name:cs": "Tržba {number} na {amount} byla ověřena — registrace je v ověřovacím režimu, nic se nezaevidovalo.", "name:en": "Sale {number} for {amount} was verified — the registration is in verification mode, nothing was registered." },
-        "contactPayment.resultDropped": { "name": "Sale {number} for {amount} was created, but the message was stopped by the safety switch of this server — nothing was sent.", "name:cs": "Tržba {number} na {amount} vznikla, ale zprávu zastavila pojistka tohoto serveru — nic se neodeslalo.", "name:en": "Sale {number} for {amount} was created, but the message was stopped by the safety switch of this server — nothing was sent." },
+        "contactPayment.resultDropped": { "name": "Sale {number} for {amount} was created, but the message was stopped by the safety switch — nothing was sent.", "name:cs": "Tržba {number} na {amount} vznikla, ale zprávu zastavila pojistka — nic se neodeslalo.", "name:en": "Sale {number} for {amount} was created, but the message was stopped by the safety switch — nothing was sent." },
         "contactPayment.resultFailed": { "name": "Sale {number} for {amount} was created, but the service rejected it: {error}", "name:cs": "Tržba {number} na {amount} vznikla, ale služba ji odmítla: {error}", "name:en": "Sale {number} for {amount} was created, but the service rejected it: {error}" },
         "contactPayment.resultRetry": { "name": "Sale {number} for {amount} was created, but it could not be sent now; the next attempt is scheduled for {next}.", "name:cs": "Tržba {number} na {amount} vznikla, ale teď ji odeslat nešlo; další pokus je naplánovaný na {next}.", "name:en": "Sale {number} for {amount} was created, but it could not be sent now; the next attempt is scheduled for {next}." },
         "contactPaymentCancel.label": { "name": "Cancel contact payment", "name:cs": "Zrušit kontaktní platbu", "name:en": "Cancel contact payment" },

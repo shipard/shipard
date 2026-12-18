@@ -239,6 +239,22 @@ class SalesRegistrationSenderTest extends TestCase
         $this->assertStringContainsString('"status":"dropped"', (string) file_get_contents($this->logFile));
     }
 
+    /** Zdroj dat v režimu převodu neposílá nic ani s vypnutou pojistkou serveru (#191 D34). */
+    public function testConversionModeSendsNothingEvenWithSafetyOff(): void
+    {
+        $this->switchConversionOn();
+        $engine = $this->recordingEngine();
+
+        $result = $this->sender('off', $engine)->send($this->registration('production'), $this->message());
+
+        $this->assertSame(SendStatus::Dropped, $result->status);
+        $this->assertFalse($result->sent);
+        $this->assertSame(SendResult::PROBLEM_SAFETY, $result->problem);
+        $this->assertSame(\Shipard\Module\Economy\SalesRegistration\Safety\MessageRoute::DROP_CONVERSION, $result->errorText);
+        $this->assertSame([], $engine->calls, 'engine se nevolá, síť se nepoužije');
+        $this->assertDirectoryDoesNotExist($this->dataSourceDir . '/' . KeyFiles::DIRECTORY, 'klíč se ani nedešifruje do souboru');
+    }
+
     public function testRegistrationWithoutCertificateIsNotSentToProduction(): void
     {
         $engine = $this->recordingEngine();

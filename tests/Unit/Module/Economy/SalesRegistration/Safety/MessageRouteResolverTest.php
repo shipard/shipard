@@ -12,7 +12,8 @@ use Shipard\Module\Economy\SalesRegistration\Safety\SalesRegistrationServerConfi
 
 /**
  * Tabulka „kam zpráva jde“ (#171 D9, D10, tasks/sales-registration-phase1.md
- * krok 4) — pojistka serveru × režim registrace × ověření žádané zprávou.
+ * krok 4) — pojistka serveru × režim registrace × ověření žádané zprávou;
+ * a režim převodu, který nepošle nic (#191 D34).
  */
 class MessageRouteResolverTest extends TestCase
 {
@@ -53,6 +54,7 @@ class MessageRouteResolverTest extends TestCase
     ): void {
         $route = MessageRouteResolver::resolve(
             SalesRegistrationServerConfig::ofMode($safetyMode),
+            false,
             $registrationMode,
             $verificationRequested,
         );
@@ -72,24 +74,56 @@ class MessageRouteResolverTest extends TestCase
 
     public function testDropCarriesTheReason(): void
     {
-        $configured = MessageRouteResolver::resolve(SalesRegistrationServerConfig::ofMode('drop'), 'production');
+        $configured = MessageRouteResolver::resolve(SalesRegistrationServerConfig::ofMode('drop'), false, 'production');
         $this->assertSame(MessageRoute::DROP_CONFIGURED, $configured->dropReason);
         $this->assertNull($configured->problem);
 
-        $invalid = MessageRouteResolver::resolve(SalesRegistrationServerConfig::failClosed("'mode' is wrong"), 'production');
+        $invalid = MessageRouteResolver::resolve(SalesRegistrationServerConfig::failClosed("'mode' is wrong"), false, 'production');
         $this->assertSame(MessageRoute::DROP_INVALID, $invalid->dropReason);
         $this->assertSame("'mode' is wrong", $invalid->problem);
 
-        $this->assertNull(MessageRouteResolver::resolve(SalesRegistrationServerConfig::ofMode('off'), 'production')->dropReason);
+        $this->assertNull(MessageRouteResolver::resolve(SalesRegistrationServerConfig::ofMode('off'), false, 'production')->dropReason);
     }
 
     public function testUnknownRegistrationModeIsNeverSent(): void
     {
         foreach (['off', 'playground'] as $safety) {
-            $route = MessageRouteResolver::resolve(SalesRegistrationServerConfig::ofMode($safety), 'live');
+            $route = MessageRouteResolver::resolve(SalesRegistrationServerConfig::ofMode($safety), false, 'live');
 
             $this->assertTrue($route->dropped, $safety);
             $this->assertSame(MessageRoute::DROP_UNKNOWN_MODE, $route->dropReason);
         }
+    }
+
+    /** Režim převodu = `drop` bez ohledu na pojistku serveru a režim registrace (#191 D34). */
+    #[DataProvider('routes')]
+    public function testConversionModeNeverSends(
+        string $safetyMode,
+        string $registrationMode,
+        bool $verificationRequested,
+    ): void {
+        $route = MessageRouteResolver::resolve(
+            SalesRegistrationServerConfig::ofMode($safetyMode),
+            true,
+            $registrationMode,
+            $verificationRequested,
+        );
+
+        $this->assertTrue($route->dropped);
+        $this->assertSame(MessageRoute::DROP_CONVERSION, $route->dropReason);
+        $this->assertNull($route->environment);
+        $this->assertNull($route->identity);
+        $this->assertFalse($route->verification);
+        $this->assertFalse($route->usesTestIdentity());
+    }
+
+    public function testConversionModeWinsOverAnInvalidServerSectionAndUnknownMode(): void
+    {
+        $invalid = MessageRouteResolver::resolve(SalesRegistrationServerConfig::failClosed("'mode' is wrong"), true, 'production');
+        $this->assertSame(MessageRoute::DROP_CONVERSION, $invalid->dropReason);
+        $this->assertNull($invalid->problem);
+
+        $unknown = MessageRouteResolver::resolve(SalesRegistrationServerConfig::ofMode('off'), true, 'live');
+        $this->assertSame(MessageRoute::DROP_CONVERSION, $unknown->dropReason);
     }
 }

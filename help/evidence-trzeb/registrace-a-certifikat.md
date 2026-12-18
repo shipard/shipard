@@ -92,6 +92,9 @@ Režim změníš ve formuláři registrace (u registrace **V pořádku** přes
 napsané, kam zprávy registrace skutečně jdou. Na zkušebním nebo vývojovém
 serveru je zapnutá pojistka, aby kopie tvých dat nemohla poslat tržbu
 správci daně. Nastavuje ji správce serveru; z aplikace ji změnit nejde.
+Totéž uvidíš ve zdroji dat, do kterého se právě převádějí data z jiného
+systému — hláška říká „Zdroj dat je v režimu převodu — nic se neodešle.“
+a **Ověřit spojení** nic nepošle. Skončí to s převodem.
 
 **Heslo k souboru certifikátu nesouhlasí.** Jde o heslo, které jsi zadal
 při stažení certifikátu z portálu CA EET, ne o heslo do Shipardu.
