@@ -32,6 +32,9 @@ export default {
   'common.error': 'Nastala chyba',
   'common.unknownError': 'neznámá chyba',
   'common.empty': 'Žádné záznamy',
+  // Blok obsahu `code` s tlačítkem Kopírovat (#191 D41).
+  'content.copy': 'Kopírovat',
+  'content.copied': 'Zkopírováno',
   'common.clear': 'Vymazat',
 
   // ── Lookup pole (combobox) ──────────────────────────────────────────────

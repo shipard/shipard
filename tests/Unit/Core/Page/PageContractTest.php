@@ -208,6 +208,10 @@ final class PageContractTest extends TestCase
                 ]])),
                 "cards[0].content uses type 'untrusted-html'",
             ],
+            'code block with a copy flag that is not a boolean' => [
+                $card(body: new PageCardBody(content: ['type' => 'composite', 'blocks' => [['type' => 'code', 'text' => 'ls', 'copy' => 'yes']]])),
+                'cards[0].content: code.copy must be a boolean',
+            ],
 
             'item that is not an item' => [$card(body: new PageCardBody(items: [['id' => 'i', 'title' => 'Item']])), 'cards[0].items[0] must be a PageItem'],
             'empty item id' => [$item(id: ''), 'cards[0].items[0].id must be a non-empty string'],

@@ -214,6 +214,18 @@ class FormElementTest extends TestCase
         new FormElement(type: 'content', blocks: [['text' => 'bez typu']]);
     }
 
+    /** Blok `code`: `copy` je boolean (#191 D41) — jiná hodnota je porušení kontraktu. */
+    public function testContentRejectsCodeBlockOutsideItsShape(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('content.blocks[1]: code.copy must be a boolean');
+
+        new FormElement(type: 'content', blocks: [
+            ['type' => 'code', 'text' => 'ls', 'copy' => true],
+            ['type' => 'code', 'text' => 'ls', 'copy' => 'yes'],
+        ]);
+    }
+
     /** Blok vázaný na viewer do formuláře nesmí ani vnořený v `composite`. */
     public function testContentRejectsViewerBlockInsideComposite(): void
     {

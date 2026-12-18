@@ -229,6 +229,10 @@ final class FormElement
                     implode(', ', DetailContent::SHARED_TYPES),
                 ));
             }
+            $problems = DetailContent::blockProblems($block);
+            if ($problems !== []) {
+                throw new \InvalidArgumentException(sprintf('content.blocks[%d]: %s', $i, $problems[0]));
+            }
         }
     }
 

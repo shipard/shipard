@@ -23,6 +23,9 @@ export default {
   'common.error': 'An error occurred',
   'common.unknownError': 'unknown error',
   'common.empty': 'No records',
+  // Blok obsahu `code` s tlačítkem Kopírovat (#191 D41).
+  'content.copy': 'Copy',
+  'content.copied': 'Copied',
   'common.clear': 'Clear',
 
   // ── Lookup field (combobox) ─────────────────────────────────────────────
