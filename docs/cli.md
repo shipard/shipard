@@ -212,7 +212,14 @@ Read-only health check. Vypíše:
   ([mail/outbound.md](mail/outbound.md) § Pojistka): cíl přesměrování
   a zdroj režimu (`configured` / `default`); `✗` chybná sekce `mail.safety`
   (nic neodejde — počítá se jako chyba), `⚠` vypnutá pojistka na
-  neprodukčním serveru. Pak per DS relay / odesílatelé a stav fronty
+  neprodukčním serveru. Pod ním pojistky zdrojů dat (#191 D32, D33):
+  `✗ <id>: mail.safety in main.json is invalid — …` (chyba, i když sekci
+  pojistka serveru právě překrývá), `⚠ … is ignored — the server safety is
+  not off` a `⚠ … says 'off' and is ignored` (sekce, která se nepoužije),
+  `· <id>: mail safety of the data source: <režim>` (platná a použitá)
+  a na produkčním serveru `· <id>: mail held by the conversion mode (drop)`
+  u zdroje dat v režimu převodu bez sekce. Pak per DS relay / odesílatelé
+  a stav fronty
 
 Žádné side-effecty. Exit code `0` (vše OK) nebo `1` (alespoň jeden issue).
 Bez sudo (jen čte).
@@ -1591,11 +1598,62 @@ od začátku** z aplikace.
 - **`off`** — klíč odebere a nic dalšího nespouští. Další `ds-upgrade`
   doplní výchozí data Shipardu — provisionery jsou idempotentní a doplní
   jen to, co chybí. Zůstal-li v `main.json` `skipProvisioning`, provisioning
-  je dál vypnutý a výpis to řekne.
+  je dál vypnutý a výpis to řekne. **S režimem končí i výchozí zachycení
+  odchozí pošty a zpráv evidence tržeb** (#191 D33, D34) — výpis to řekne
+  a u zdroje dat s vlastní sekcí `mail.safety` připomene, že ta platí dál
+  ([`ds-mail-safety`](#ds-mail-safety)). Tržby, které režim převodu
+  zachytil, zůstávají zachycené — samy se neodešlou.
+
+Zdroj dat v režimu převodu **neposílá nic ven**: odchozí pošta se
+zachytává (`drop`), dokud zdroj dat nemá vlastní sekci `mail.safety`,
+a evidence tržeb neodešle žádnou zprávu
+([mail/outbound.md](mail/outbound.md) § Pojistka zdroje dat,
+[import-converter.md](import-converter.md) § 8).
 
 Režim, který už platí (nebo neplatí), je `unchanged` a soubor se nepřepíše.
 Režim ukazuje i `shpd-server ds-list` (sloupec `Conversion`, klíč
 `conversion` v `--json`) a na produkci `shpd-server doctor`.
+
+#### `ds-mail-safety`
+
+```bash
+cd /opt/shipard/data-sources/<id>
+shpd-ds ds-mail-safety                                              # show (výchozí akce)
+shpd-ds ds-mail-safety show --json
+sudo shpd-ds ds-mail-safety set redirect --redirect-to=testy@example.com
+sudo shpd-ds ds-mail-safety set allowlist --allow=@example.com --allow=jan@example.org [--redirect-to=…]
+sudo shpd-ds ds-mail-safety set drop
+sudo shpd-ds ds-mail-safety unset
+```
+
+Pojistka odchozí pošty zdroje dat — sekce `mail.safety` v
+`config/main.json` (#191 D32, D33,
+[`tasks/conversion-outbound-safety.md`](../tasks/conversion-outbound-safety.md);
+pravidla v [mail/outbound.md](mail/outbound.md) § Pojistka zdroje dat).
+Zdroj dat smí pojistku serveru **jen zpřísnit**: sekce se použije, jen
+když je pojistka serveru `off`. Příkaz je jediné místo, které sekci
+zapisuje (`MainConfigFile::patch()`, `mail.relay` nechává být).
+
+- **`show`** — čtyři řádky: pojistka serveru (`Server: …` s původem
+  `configured` / `default` / `invalid`), sekce zdroje dat
+  (`Data source: …`, nebo `no mail.safety section`), režim převodu
+  (`Conversion mode: on | off`) a výsledná pojistka s původem
+  (`Effective: … — from the server | from the mail.safety section of the
+  data source | from the conversion mode of the data source`). Sekce, která
+  se nepoužije, dostane řádek `[WARN]` s důvodem: pojistka serveru není
+  `off`, nebo sekce říká `off`. `--json` vrací klíče `server`,
+  `dataSource`, `conversion`, `effective` a `unused`.
+- **`set <režim>`** — `redirect` (vyžaduje `--redirect-to`), `allowlist`
+  (vyžaduje aspoň jedno `--allow`, `--redirect-to` volitelné) nebo `drop`.
+  Sekce se ověří stejnými pravidly jako na serveru; neplatná se nezapíše
+  (exit 1, `nothing was written`). **`off` nejde nastavit** — zdroj dat
+  pojistku nevypíná; kdo chce výchozí chování, sekci odebere (`unset`).
+  Po zápisu vypíše výslednou pojistku a varování, když se sekce nepoužije.
+- **`unset`** — sekci odebere. Zdroj dat v režimu převodu se tím vrací
+  k výchozímu zachycení (`drop`) a výpis to řekne.
+
+`unset` u zdroje dat bez sekce je `unchanged` a soubor se nepřepíše.
+Pojistky zdrojů dat ukazuje i `shpd-server doctor` (sekce Outbound mail).
 
 #### `ds-module`
 
@@ -1949,7 +2007,9 @@ fronty tržby, které zůstaly viset v odesílání déle než 10 minut (pád
 procesu), a pošle splatné tržby (`pending`, termín dalšího pokusu ≤ teď)
 od nejstaršího termínu. Po výpadku služby zbylé tržby téže registrace
 v běhu přeskočí. Kam zpráva jde, rozhoduje pojistka serveru
-(`salesRegistration.safety.mode` v `server.json`) a režim registrace.
+(`salesRegistration.safety.mode` v `server.json`) a režim registrace;
+zdroj dat v režimu převodu neposílá nic — tržba skončí jako Zahozeno
+(#191 D34).
 
 ```bash
 shpd-ds sales-registration-run             # nejvýš 20 tržeb
@@ -2308,14 +2368,16 @@ s deklarovaným účelem (`sendPurpose`).
 | `--language <kód>` | Jazyk zprávy i PDF; výchozí podle partnera |
 
 **Kdy je `--to` povinné:** zdroj dat neví, jestli nese ostrá data, nebo
-jejich kopii. Chrání ho pojistka odchozí pošty na úrovni serveru
+jejich kopii. Chrání ho pojistka odchozí pošty
 (`mail.safety`, [mail/outbound.md](mail/outbound.md) § Pojistka): se
 zapnutou pojistkou zpráva skutečným příjemcům nedojde, na produkčním
 serveru jim dojít má. `--to` proto příkaz vyžaduje jen tam, kde by pošta
-z kopie dat odešla nechtěně — na neprodukčním serveru s pojistkou `off`.
+z kopie dat odešla nechtěně — na neprodukčním serveru, kde je výsledná
+pojistka zdroje dat `off` (pojistka serveru vypnutá a zdroj dat bez
+vlastní sekce a mimo režim převodu).
 
-Výstup: `Sent message #<id>: outbox #<id>, transport '<stav>'`; na
-serveru se zapnutou pojistkou i řádek `Mail safety: <režim> — …`, který
+Výstup: `Sent message #<id>: outbox #<id>, transport '<stav>'`; se
+zapnutou pojistkou i řádek `Mail safety: <režim> — …`, který
 říká, kam zpráva (ne)půjde, až ji fronta odešle. Měkká hlášení tisku na
 stderr. Exit `INVALID` (2): neznámý tisk, nečíselné
 `recordId`, neplatný jazyk, chybějící `--to`. Exit `FAILURE` (1): tisk

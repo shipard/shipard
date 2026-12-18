@@ -192,6 +192,7 @@ class DoctorCommand extends Command
         $output->writeln('');
         $output->writeln('<info>Outbound mail</info>');
         $mailErrors = $this->checkMailSafety($config, $output)
+                    + $this->checkDataSourceMailSafety($spec, $config, $output)
                     + $this->checkMailOutbound($spec, $config, $output);
 
         $output->writeln('');
@@ -557,16 +558,7 @@ class DoctorCommand extends Command
             return 1;
         }
 
-        $detail = match ($safety->mode) {
-            MailSafetyConfig::MODE_REDIRECT  => "redirect → {$safety->redirectTo}",
-            MailSafetyConfig::MODE_ALLOWLIST => sprintf(
-                'allowlist (%d allowed), others → %s',
-                count($safety->allow),
-                $safety->redirectTo ?? 'dropped',
-            ),
-            MailSafetyConfig::MODE_DROP      => 'drop — nothing is sent',
-            default                          => 'off',
-        };
+        $detail = $safety->summary();
         $source = $safety->source === MailSafetyConfig::SOURCE_DEFAULT
             ? 'default, no mail.safety in server.json'
             : 'configured';
@@ -578,6 +570,57 @@ class DoctorCommand extends Command
 
         $output->writeln("  ✓ Mail safety: {$detail} ({$source})");
         return 0;
+    }
+
+    /**
+     * Pojistka pošty zdrojů dat (#191 D32, D33) — jen odchylky, zdroj dat bez
+     * sekce mimo režim převodu řádek nemá: chybná sekce `mail.safety`
+     * v `main.json` je chyba (i když ji pojistka serveru přebíjí), sekce,
+     * která se nepoužije (server není `off`, nebo říká `off`), varování
+     * a zdroj dat v režimu převodu na produkčním serveru informační řádek.
+     * Čte jen konfiguraci, databázi ne.
+     *
+     * @param array $serverConfig dekódovaný server.json
+     * @return int number of errors
+     */
+    protected function checkDataSourceMailSafety(PermissionSpec $spec, array $serverConfig, OutputInterface $output): int
+    {
+        $server = MailSafetyConfig::fromServerData($serverConfig);
+        $production = ($serverConfig['mode'] ?? null) === 'production';
+
+        $errors = 0;
+        foreach ($spec->discoverDataSources() as $dsDir) {
+            $id = basename($dsDir);
+            try {
+                $cfg = new DataSourceConfig($dsDir);
+            } catch (\Throwable) {
+                // Nepoužitelný main.json hlásí už Data source DB connections.
+                continue;
+            }
+
+            $section = $cfg->getMailSafetySection();
+            if ($section !== null && $section->source === MailSafetyConfig::SOURCE_INVALID) {
+                $output->writeln("  ✗ {$id}: mail.safety in main.json is invalid — {$section->problem}");
+                $output->writeln('    <comment>→ Fix it with shpd-ds ds-mail-safety set, or remove it with shpd-ds ds-mail-safety unset</comment>');
+                $errors++;
+                continue;
+            }
+
+            $unused = MailSafetyConfig::unusedSectionReason($server, $section);
+            if ($unused === MailSafetyConfig::UNUSED_OVERRIDDEN) {
+                $output->writeln("  ⚠ {$id}: mail.safety in main.json is ignored — the server safety is not off and a data source can only tighten it");
+            } elseif ($unused === MailSafetyConfig::UNUSED_OFF) {
+                $output->writeln("  ⚠ {$id}: mail.safety in main.json says 'off' and is ignored — a data source cannot switch the safety off (shpd-ds ds-mail-safety unset)");
+            } elseif ($section !== null) {
+                $output->writeln("  · {$id}: mail safety of the data source: {$section->summary()}");
+            }
+
+            $effective = MailSafetyConfig::forDataSource($server, $cfg);
+            if ($production && $effective->source === MailSafetyConfig::SOURCE_CONVERSION) {
+                $output->writeln("  · {$id}: mail held by the conversion mode (drop) — shpd-ds ds-conversion off ends it");
+            }
+        }
+        return $errors;
     }
 
     /**
