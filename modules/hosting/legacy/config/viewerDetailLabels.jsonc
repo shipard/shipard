@@ -18,6 +18,15 @@
         "groupAdmin": { "name": "Administrator in the legacy system", "name:cs": "Správce ve starém systému", "name:en": "Administrator in the legacy system" },
         "groupMailKey": { "name": "Mail key", "name:cs": "Poštovní klíč", "name:en": "Mail key" },
         "mailKeyState": { "name": "State", "name:cs": "Stav", "name:en": "State" },
+        // Otevřený převod (#191 D38): štítek řádku, skupina Převod v detailu
+        // a akce, která otevře nový zdroj dat v evidenci hostingu.
+        "converting": { "name": "converting", "name:cs": "převádí se", "name:en": "converting" },
+        "groupConversion": { "name": "Conversion", "name:cs": "Převod", "name:en": "Conversion" },
+        "conversionDsId": { "name": "Data source ID", "name:cs": "ID zdroje dat", "name:en": "Data source ID" },
+        "conversionWebId": { "name": "Web ID of the new data source", "name:cs": "Web ID nového zdroje dat", "name:en": "Web ID of the new data source" },
+        "conversionLifecycle": { "name": "Provisioning", "name:cs": "Založení", "name:en": "Provisioning" },
+        "conversionError": { "name": "Provisioning error", "name:cs": "Chyba založení", "name:en": "Provisioning error" },
+        "openConversionTarget": { "name": "Open the new data source", "name:cs": "Otevřít nový zdroj dat", "name:en": "Open the new data source" },
         // Filtr seznamu podle systému.
         "filterSystem": { "name": "System", "name:cs": "Systém", "name:en": "System" }
     }

@@ -6,6 +6,7 @@ namespace Shipard\Module\Hosting\Legacy\Ui;
 
 use Shipard\Core\Document\DocStateConfig;
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Module\Hosting\Legacy\Conversion\OpenConversion;
 use Shipard\Module\Hosting\Legacy\LegacyKeys;
 use Shipard\Module\Hosting\Legacy\LegacySystems;
 
@@ -16,6 +17,10 @@ use Shipard\Module\Hosting\Legacy\LegacySystems;
  * nasazený) odvozený z přítomnosti klíče a času potvrzení — **hodnotu
  * klíče nikdy** (ani seznam, ani detail). Texty z katalogu
  * `hosting.legacy.viewerDetailLabels`.
+ *
+ * Otevřený převod (#191 D38, {@see OpenConversion}): řádek má štítek
+ * „Převádí se“ (jeden dotaz na stránku) a detail skupinu Převod s novým
+ * zdrojem dat, stavem jeho založení a akcí, která ho otevře.
  */
 class LegacyDataSourcesViewer extends TableViewer
 {
@@ -23,10 +28,17 @@ class LegacyDataSourcesViewer extends TableViewer
 
     private const string LABELS_CFG_ITEM = 'hosting.legacy.viewerDetailLabels';
 
+    /** Stavy založení nového zdroje dat — číselník jádra hostingu. */
+    private const string LIFECYCLE_CFG_ITEM = 'hosting.core.dsLifecycle';
+
+    /** @var array<int, array<string, mixed>> nové zdroje dat otevřených převodů stránky podle id */
+    private array $openTargets = [];
+
     public function selectRows(?string $search, array $filters, int $pageNumber): array
     {
         $sql = 'SELECT `id`, `system`, `source_id`, `name`, `web_id`, `aliases`, `url_app`,'
-            . ' (`mail_token` IS NOT NULL) AS `has_key`, `mail_key_deployed_at`, `docState`, `docStateMain`'
+            . ' (`mail_token` IS NOT NULL) AS `has_key`, `mail_key_deployed_at`, `conversion_ds`,'
+            . ' `docState`, `docStateMain`'
             . ' FROM `' . $this->table . '`';
 
         $conditions = [];
@@ -70,7 +82,9 @@ class LegacyDataSourcesViewer extends TableViewer
         [$offset, $limit] = $this->buildPaginationLimit($pageNumber);
         $sql .= ' LIMIT ' . $offset . ', ' . $limit;
 
-        return $this->db->fetchAll($sql, ...$params);
+        $rows = $this->db->fetchAll($sql, ...$params);
+        $this->openTargets = OpenConversion::targets($this->db, array_column($rows, 'conversion_ds'));
+        return $rows;
     }
 
     public function renderRow(array $rowData): array
@@ -85,6 +99,9 @@ class LegacyDataSourcesViewer extends TableViewer
             $t2[] = ['text' => (string) $rowData['web_id'], 'class' => 'muted'];
         }
         $t2[] = $this->keyBadge($rowData);
+        if (isset($this->openTargets[(int) ($rowData['conversion_ds'] ?? 0)])) {
+            $t2[] = ['text' => $this->text('converting', 'converting'), 'class' => 'info'];
+        }
         $stateTag = $this->rowStateTag($docState);
         if ($stateTag !== null) {
             $t2[] = $stateTag;
@@ -104,7 +121,7 @@ class LegacyDataSourcesViewer extends TableViewer
         return $this->db->fetchRow(
             'SELECT `id`, `system`, `source_id`, `name`, `web_id`, `aliases`, `url_app`, `source_server`,'
             . ' `admin_email`, `admin_name`, (`mail_token` IS NOT NULL) AS `has_key`, `mail_key_deployed_at`,'
-            . ' `created`, `modified`, `docState`, `docStateMain`'
+            . ' `conversion_ds`, `conversion_started_at`, `created`, `modified`, `docState`, `docStateMain`'
             . ' FROM `' . $this->table . '` WHERE `id` = %i',
             $recordId,
         );
@@ -157,12 +174,76 @@ class LegacyDataSourcesViewer extends TableViewer
             $groups[] = ['title' => $this->text('groupAdmin', 'Administrator in the legacy system'), 'items' => $admin];
         }
         $groups[] = ['title' => $this->text('groupMailKey', 'Mail key'), 'items' => $mailKey];
+        $conversion = $this->conversionItems($record);
+        if ($conversion !== []) {
+            $groups[] = ['title' => $this->text('groupConversion', 'Conversion'), 'items' => $conversion];
+        }
 
         return [[
             'id'      => 'overview',
             'label'   => $this->defaultOverviewLabel(),
             'content' => ['type' => 'properties', 'groups' => $groups],
         ]];
+    }
+
+    /**
+     * Otevřený převod: akce, která otevře nový zdroj dat v evidenci hostingu.
+     */
+    protected function detailActions(array $record): array
+    {
+        $target = OpenConversion::of($this->db, $record);
+        if ($target === null) {
+            return [];
+        }
+        return [[
+            'id'      => 'hosting.legacy.openConversionTarget',
+            'label'   => $this->text('openConversionTarget', 'Open the new data source'),
+            'kind'    => 'open_detail',
+            'variant' => 'secondary',
+            'target'  => ['viewerId' => OpenConversion::TARGET_VIEWER, 'recordId' => (int) $target['id']],
+        ]];
+    }
+
+    /**
+     * Položky skupiny Převod — jen u řádku s otevřeným převodem.
+     *
+     * @param array<string, mixed> $record
+     * @return list<array{label: string, value: string}>
+     */
+    private function conversionItems(array $record): array
+    {
+        $target = OpenConversion::of($this->db, $record);
+        if ($target === null) {
+            return [];
+        }
+        $items = [
+            ['label' => $this->columnLabel('conversion_ds', 'New data source'), 'value' => (string) ($target['name'] ?? '')],
+            ['label' => $this->text('conversionDsId', 'Data source ID'), 'value' => (string) ($target['ds_id'] ?? '')],
+        ];
+        if (!empty($target['web_id'])) {
+            $items[] = ['label' => $this->text('conversionWebId', 'Web ID of the new data source'), 'value' => (string) $target['web_id']];
+        }
+        $items[] = [
+            'label' => $this->text('conversionLifecycle', 'Provisioning'),
+            'value' => $this->lifecycleLabel((string) ($target['lifecycle'] ?? '')),
+        ];
+        if (!empty($target['provision_error'])) {
+            $items[] = ['label' => $this->text('conversionError', 'Provisioning error'), 'value' => (string) $target['provision_error']];
+        }
+        if (!empty($record['conversion_started_at'])) {
+            $items[] = [
+                'label' => $this->columnLabel('conversion_started_at', 'Conversion started'),
+                'value' => $this->formatDateTime($record['conversion_started_at']) ?? '',
+            ];
+        }
+        return $items;
+    }
+
+    private function lifecycleLabel(string $lifecycle): string
+    {
+        $cfg = $this->config?->cfgItem(self::LIFECYCLE_CFG_ITEM);
+        $name = is_array($cfg) ? ($cfg[$lifecycle]['name'] ?? null) : null;
+        return is_string($name) && $name !== '' ? $name : $lifecycle;
     }
 
     public function getFilters(): array

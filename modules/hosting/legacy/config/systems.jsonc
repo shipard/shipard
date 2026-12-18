@@ -7,7 +7,20 @@
     // dat systému (`target` lookupu, §5.3): `legacy`, nebo chybí = systém
     // bez pošty přes router.
     //
+    // `conversion` (nepovinné, #191 D35, D36; §5.3d) říká, čím se zdroje dat
+    // systému převádějí — bez sekce akce Zahájit převod u systému není:
+    //   connectorModule  modul konektoru, který nový zdroj dat zapne
+    //                    (moduly, na kterých závisí, se zapnou s ním)
+    //   transport        druh přenosu snímku ze zdrojového serveru
+    //   remoteSetting    klíč nastavení přenosu, do kterého jde jméno
+    //                    zdrojového serveru (sloupec `source_server`)
+    // Druh zdroje převodu je klíč systému.
+    //
     // Čte jen `Shipard\Module\Hosting\Legacy\LegacySystems`.
 
-    "oldShipard": {"name": "Old Shipard", "name:cs": "Starý Shipard", "name:en": "Old Shipard", "mail": "legacy"}
+    "oldShipard": {
+        "name": "Old Shipard", "name:cs": "Starý Shipard", "name:en": "Old Shipard",
+        "mail": "legacy",
+        "conversion": {"connectorModule": "imports.oldShipard", "transport": "sshGateway", "remoteSetting": "remote"}
+    }
 }

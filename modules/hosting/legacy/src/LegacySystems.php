@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace Shipard\Module\Hosting\Legacy;
 
 use Shipard\Core\Config\ConfigRuntime;
+use Shipard\Module\Hosting\Legacy\Conversion\SystemConversion;
 
 /**
  * Jediné čtení cfgItem `hosting.legacy.systems` (#191 D27, docs/hosting.md
- * §5.3c): systémy, ve kterých staré zdroje dat běží. Položka nese `name`
- * a `mail` (`legacy`, nebo chybí = systém bez pošty přes router). Kód se
+ * §5.3c): systémy, ve kterých staré zdroje dat běží. Položka nese `name`,
+ * `mail` (`legacy`, nebo chybí = systém bez pošty přes router) a nepovinnou
+ * sekci `conversion` (čím se zdroje dat systému převádějí, #191 D35 —
+ * {@see SystemConversion}). Kód se
  * na klíč systému neptá (`=== 'oldShipard'`), jen na vlastnosti odsud.
  * Bez zkompilované konfigurace žádný systém neexistuje (fail-closed).
  */
@@ -65,6 +68,18 @@ final class LegacySystems
     {
         $mail = $this->systems[$system]['mail'] ?? null;
         return $mail === self::MAIL_LEGACY ? $mail : null;
+    }
+
+    /**
+     * Čím se zdroje dat systému převádějí; null = systém převod nemá, nebo
+     * ho konfigurace nezná.
+     *
+     * @throws \UnexpectedValueException sekce `conversion` mimo tvar
+     */
+    public function conversionOf(string $system): ?SystemConversion
+    {
+        $section = $this->systems[$system]['conversion'] ?? null;
+        return $section === null ? null : SystemConversion::fromArray($system, $section);
     }
 
     /**

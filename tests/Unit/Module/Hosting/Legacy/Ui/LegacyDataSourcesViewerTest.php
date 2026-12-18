@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Shipard\Tests\Unit\Module\Hosting\Legacy\Ui;
 
 use PHPUnit\Framework\TestCase;
+use Shipard\Core\Database\TableDefinition;
+use Shipard\Core\I18n\ConfigLocalizer;
+use Shipard\Core\Utils\JsoncParser;
 use Shipard\Module\Hosting\Legacy\LegacySystems;
 use Shipard\Module\Hosting\Legacy\Ui\LegacyDataSourcesViewer;
 use Shipard\Tests\Fixtures\Module\Hosting\InMemoryLegacyDb;
@@ -30,6 +33,7 @@ class LegacyDataSourcesViewerTest extends TestCase
         $viewer->setConfig($this->hostingConfig($language, [
             LegacySystems::CFG_ITEM => self::repoJsonc('modules/hosting/legacy/config/systems.jsonc', $language),
             'hosting.legacy.viewerDetailLabels' => self::repoJsonc('modules/hosting/legacy/config/viewerDetailLabels.jsonc', $language),
+            'hosting.core.dsLifecycle' => self::repoJsonc('modules/hosting/core/config/dsLifecycle.jsonc', $language),
         ]));
         $viewer->setLanguage($language);
         return $viewer;
@@ -75,6 +79,87 @@ class LegacyDataSourcesViewerTest extends TestCase
         $this->assertSame(['Identifikace', 'Umístění', 'Správce ve starém systému', 'Poštovní klíč'], array_column($groups, 'title'));
         $this->assertSame(['Starý Shipard', '111', 'firma', 'firma-old, 777'], array_column($groups[0]['items'], 'value'));
         $this->assertSame(['poštovní klíč nasazený', '13.12.2026 10:00'], array_column($groups[3]['items'], 'value'));
+    }
+
+    // --- otevřený převod (#191 D38) ---
+
+    /** @return array{int, int} id starého zdroje dat a id nového řádku hostingu */
+    private function converting(array $target = []): array
+    {
+        $targetId = $this->db->addDataSource($target + [
+            'ds_id' => 'bbbb-bbbb-bbbb-bbbb', 'name' => 'Example (new)', 'web_id' => 'new-firma',
+            'lifecycle' => 'request', 'provision_error' => null,
+        ]);
+        $id = $this->db->addLegacy([
+            'source_id' => '111', 'name' => 'Example', 'web_id' => 'firma',
+            'conversion_ds' => $targetId, 'conversion_started_at' => '2026-12-18 09:30:00',
+        ]);
+        return [$id, $targetId];
+    }
+
+    public function testRowWithAnOpenConversionHasTheBadge(): void
+    {
+        [$id] = $this->converting();
+        $plain = $this->db->addLegacy(['source_id' => '222', 'name' => 'Other']);
+        // Vazba na řádek v koši převod neotevírá.
+        $trashed = $this->db->addDataSource(['ds_id' => 'cccc-cccc-cccc-cccc', 'name' => 'Gone', 'docState' => 90]);
+        $stale = $this->db->addLegacy(['source_id' => '333', 'name' => 'Stale', 'conversion_ds' => $trashed]);
+
+        $viewer = $this->viewer();
+        $rows = [];
+        foreach ($viewer->selectRows(null, [], 1) as $row) {
+            $rows[(int) $row['id']] = array_column($viewer->renderRow($row)['t2'], 'text');
+        }
+
+        $this->assertContains('převádí se', $rows[$id]);
+        $this->assertNotContains('převádí se', $rows[$plain]);
+        $this->assertNotContains('převádí se', $rows[$stale]);
+    }
+
+    public function testDetailOfAnOpenConversionShowsTheNewDataSource(): void
+    {
+        [$id, $targetId] = $this->converting(['lifecycle' => 'failed', 'provision_error' => 'ds-module enable failed (exit 1)']);
+
+        // Popisky sloupců jdou z lokalizované definice tabulky.
+        $viewer = $this->viewer();
+        $viewer->setTables(['hosting_legacy_data_sources' => TableDefinition::fromArray(ConfigLocalizer::localize(
+            JsoncParser::parseFile(dirname(__DIR__, 6) . '/modules/hosting/legacy/tables/hosting_legacy_data_sources.jsonc'),
+            'cs',
+        ) + ['name' => 'hosting_legacy_data_sources'])]);
+        $detail = $viewer->renderDetail($id);
+
+        $groups = $detail['tabs'][0]['content']['groups'];
+        $group = $groups[array_search('Převod', array_column($groups, 'title'), true)];
+        $this->assertSame([
+            ['label' => 'Nový zdroj dat', 'value' => 'Example (new)'],
+            ['label' => 'ID zdroje dat', 'value' => 'bbbb-bbbb-bbbb-bbbb'],
+            ['label' => 'Web ID nového zdroje dat', 'value' => 'new-firma'],
+            ['label' => 'Založení', 'value' => 'Selhalo'],
+            ['label' => 'Chyba založení', 'value' => 'ds-module enable failed (exit 1)'],
+            ['label' => 'Převod zahájen', 'value' => '18.12.2026 09:30'],
+        ], $group['items']);
+
+        $actions = array_values(array_filter(
+            $detail['actions'] ?? [],
+            static fn (array $a): bool => ($a['kind'] ?? '') === 'open_detail',
+        ));
+        $this->assertCount(1, $actions);
+        $this->assertSame('Otevřít nový zdroj dat', $actions[0]['label']);
+        $this->assertSame(['viewerId' => 'hosting.core.dataSources', 'recordId' => $targetId], $actions[0]['target']);
+    }
+
+    public function testDetailAfterTheNewRowIsTrashedHasNoConversion(): void
+    {
+        [$id, $targetId] = $this->converting();
+        $this->db->dataSources[$targetId]['docState'] = 90;
+
+        $detail = $this->viewer()->renderDetail($id);
+
+        $this->assertNotContains('Převod', array_column($detail['tabs'][0]['content']['groups'], 'title'));
+        $this->assertSame([], array_values(array_filter(
+            $detail['actions'] ?? [],
+            static fn (array $a): bool => ($a['kind'] ?? '') === 'open_detail',
+        )));
     }
 
     public function testFiltersOfferSystems(): void

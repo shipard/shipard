@@ -24,6 +24,7 @@
         { "id": "placement", "name": "Placement", "name:cs": "Umístění", "name:en": "Placement" },
         { "id": "admin", "name": "Administrator", "name:cs": "Správce", "name:en": "Administrator" },
         { "id": "mail", "name": "Mail", "name:cs": "Pošta", "name:en": "Mail" },
+        { "id": "conversion", "name": "Conversion", "name:cs": "Převod", "name:en": "Conversion" },
         { "id": "status", "name": "Status", "name:cs": "Stav", "name:en": "Status" }
     ],
 
@@ -166,6 +167,33 @@
             "nullable": true,
             "system": true,
             "group": "mail"
+        },
+
+        // --- převod (#191 D38) — vazba na nový zdroj dat; zapisuje jen akce
+        // Zahájit převod, formulář sloupce neukazuje ---
+
+        {
+            // Řádek zdrojů dat hostingu, do kterého se zdroj dat převádí.
+            // Otevřený převod = řádek mimo koš (Conversion\OpenConversion).
+            "id": "conversion_ds",
+            "name": "New data source",
+            "name:cs": "Nový zdroj dat",
+            "name:en": "New data source",
+            "type": "int",
+            "reference": "hosting_core_data_sources",
+            "nullable": true,
+            "system": true,
+            "group": "conversion"
+        },
+        {
+            "id": "conversion_started_at",
+            "name": "Conversion started",
+            "name:cs": "Převod zahájen",
+            "name:en": "Conversion started",
+            "type": "datetime",
+            "nullable": true,
+            "system": true,
+            "group": "conversion"
         },
 
         // --- stav ---

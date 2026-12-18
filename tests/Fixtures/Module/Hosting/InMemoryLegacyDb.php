@@ -43,6 +43,8 @@ class InMemoryLegacyDb extends InMemoryAddressKeyDb
             'admin_name' => null,
             'mail_token' => null,
             'mail_key_deployed_at' => null,
+            'conversion_ds' => null,
+            'conversion_started_at' => null,
             'created' => '2026-12-13 10:00:00',
             'modified' => '2026-12-13 10:00:00',
             'docState' => 40,
@@ -62,6 +64,14 @@ class InMemoryLegacyDb extends InMemoryAddressKeyDb
     public function fetchAll(mixed ...$args): array
     {
         $sql = (string) $args[0];
+        // Nové zdroje dat otevřených převodů (OpenConversion, #191 D38).
+        if (str_contains($sql, 'FROM `hosting_core_data_sources` WHERE `id` IN %in AND `docState` <> %i')) {
+            $ids = array_map('intval', (array) $args[1]);
+            return array_values(array_filter(
+                $this->dataSources,
+                static fn (array $r): bool => in_array((int) $r['id'], $ids, true) && (int) $r['docState'] !== (int) $args[2],
+            ));
+        }
         if (!str_contains($sql, self::TABLE)) {
             return parent::fetchAll(...$args);
         }
