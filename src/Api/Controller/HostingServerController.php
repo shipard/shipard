@@ -14,6 +14,8 @@ use Shipard\Core\Hosting\AiGwToken;
 use Shipard\Core\Hosting\HostingUrls;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Security\DsSecretCipher;
+use Shipard\Core\Server\ConversionRequest;
+use Shipard\Core\Server\ConversionRequestException;
 use Shipard\Core\Settings\SettingsStore;
 use Shipard\Module\Hosting\Core\DsUsers\DsUserMirror;
 
@@ -27,7 +29,9 @@ use Shipard\Module\Hosting\Core\DsUsers\DsUserMirror;
  *        last_version, diff evidence vs. realita jen do logu (F2)
  *   GET  /_hosting/server/queue      fronta požadavků (lifecycle request/
  *        creating) pro tento server; servírování překlopí request →
- *        creating + claimed_at
+ *        creating + claimed_at. Požadavek se sekcí `conversion` (#191
+ *        D36, D37) dostane jen agent, který hlásí `?capabilities=conversion`
+ *        — jinému se nepředá a skončí failed
  *   POST /_hosting/server/confirm    výsledek provisioningu: ok →
  *        lifecycle active + vazba owner v hosting_core_ds_users (U1);
  *        failed → lifecycle failed + provision_error
@@ -57,6 +61,12 @@ class HostingServerController
 
     /** Snapshot starší než tolik minut → reconcile chce nový stats push (D7). */
     private const STATS_FRESH_MINUTES = 10;
+
+    /**
+     * Požadavek s převodem pro agenta, který převod neumí (#191 D37): starší
+     * agent by zdroj dat založil ve standardním režimu, proto ho nedostane.
+     */
+    private const NO_CONVERSION_AGENT = 'Server agent does not support conversion requests — upgrade Shipard on the server and switch the request back to request.';
 
     public function __construct(
         private readonly DataSourceConfig $config,
@@ -146,6 +156,10 @@ class HostingServerController
      * ?peek=1 (dry-run agenta): frontu nepřeklápí na creating, nesplnitelné
      * požadavky neoznačuje failed a payload neobsahuje client_secret.
      *
+     * ?capabilities=<a>,<b> — co agent umí. Požadavek se sekcí `conversion`
+     * dostane jen agent se schopností `conversion` (#191 D37); bez ní se
+     * požadavek nepřevezme a skončí `failed` (v peek se jen vynechá).
+     *
      * @param array<string, \Shipard\Core\Database\TableDefinition> $tables
      */
     public function queue(Request $request, DataSourceConnection $db, array $tables): Response
@@ -190,12 +204,19 @@ class HostingServerController
         );
 
         $peek = (string) ($request->getQueryParams()['peek'] ?? '') === '1';
+        $converts = in_array(ConversionRequest::CAPABILITY, self::capabilities($request), true);
 
         $now = date('Y-m-d H:i:s');
         $requests = [];
         foreach ($rows as $row) {
+            if (self::hasConversion($row) && !$converts) {
+                if (!$peek) {
+                    $this->failRequest($db, $row, self::NO_CONVERSION_AGENT);
+                }
+                continue;
+            }
             if ($peek) {
-                $requests[] = [
+                $item = [
                     'request_id' => (int) $row['id'],
                     'ds_id' => (string) $row['ds_id'],
                     'name' => (string) $row['name'],
@@ -205,6 +226,15 @@ class HostingServerController
                     'country' => (string) ($row['country'] ?? ''),
                     'lifecycle' => (string) $row['lifecycle'],
                 ];
+                if (self::hasConversion($row)) {
+                    try {
+                        $item['conversion'] = ConversionRequest::fromStored($row['conversion'])->toArray();
+                    } catch (ConversionRequestException) {
+                        // Ostrý běh by požadavek označil failed — peek ho vynechá.
+                        continue;
+                    }
+                }
+                $requests[] = $item;
                 continue;
             }
             $item = $this->buildQueueItem($db, $row, $issuer, $label);
@@ -552,10 +582,52 @@ class HostingServerController
     }
 
     /**
+     * Schopnosti agenta z `?capabilities=` — seznam oddělený čárkou.
+     *
+     * @return list<string>
+     */
+    private static function capabilities(Request $request): array
+    {
+        $raw = $request->getQueryParams()['capabilities'] ?? '';
+        if (!is_string($raw) || $raw === '') {
+            return [];
+        }
+        return array_values(array_filter(array_map('trim', explode(',', $raw)), static fn (string $c): bool => $c !== ''));
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function hasConversion(array $row): bool
+    {
+        $value = $row['conversion'] ?? null;
+        return $value !== null && $value !== '';
+    }
+
+    /**
+     * Požadavek, který nejde servírovat → lifecycle failed + provision_error
+     * (retry: admin opraví a přepne na request).
+     *
+     * @param array<string, mixed> $row
+     */
+    private function failRequest(DataSourceConnection $db, array $row, string $error): void
+    {
+        ErrorLogger::warn('hosting queue: požadavek nelze servírovat', [
+            'requestId' => (int) $row['id'],
+            'dsId' => (string) $row['ds_id'],
+            'error' => $error,
+        ]);
+        $db->updateWhere(
+            'hosting_core_data_sources',
+            ['lifecycle' => 'failed', 'provision_error' => $error, 'modified' => date('Y-m-d H:i:s')],
+            'id = %i',
+            (int) $row['id'],
+        );
+    }
+
+    /**
      * Payload jednoho požadavku fronty; nesplnitelný požadavek (chybějící
-     * vlastník, secret nejde dešifrovat, chybí url_app) → rovnou lifecycle
-     * failed + provision_error a null (retry: admin opraví a přepne na
-     * request).
+     * vlastník, secret nejde dešifrovat, chybí url_app, neplatná sekce
+     * `conversion`) → rovnou lifecycle failed + provision_error a null
+     * (retry: admin opraví a přepne na request).
      *
      * @param array<string, mixed> $row
      * @return array<string, mixed>|null
@@ -563,19 +635,20 @@ class HostingServerController
     private function buildQueueItem(DataSourceConnection $db, array $row, string $issuer, string $label): ?array
     {
         $fail = function (string $error) use ($db, $row): null {
-            ErrorLogger::warn('hosting queue: požadavek nelze servírovat', [
-                'requestId' => (int) $row['id'],
-                'dsId' => (string) $row['ds_id'],
-                'error' => $error,
-            ]);
-            $db->updateWhere(
-                'hosting_core_data_sources',
-                ['lifecycle' => 'failed', 'provision_error' => $error, 'modified' => date('Y-m-d H:i:s')],
-                'id = %i',
-                (int) $row['id'],
-            );
+            $this->failRequest($db, $row, $error);
             return null;
         };
+
+        // Sekce převodu (#191 D36): jádro ji nevykládá, jen ověří tvar
+        // a předá agentovi.
+        $conversion = null;
+        if (self::hasConversion($row)) {
+            try {
+                $conversion = ConversionRequest::fromStored($row['conversion']);
+            } catch (ConversionRequestException $e) {
+                return $fail('Conversion section is not valid: ' . $e->getMessage());
+            }
+        }
 
         $owner = $row['owner'] !== null ? $db->fetchRow(
             'SELECT id, login, full_name, email FROM core_system_users WHERE id = %i AND is_active = 1',
@@ -629,6 +702,10 @@ class HostingServerController
                 'label' => $label,
             ],
         ];
+
+        if ($conversion !== null) {
+            $item['conversion'] = $conversion->toArray();
+        }
 
         // AI gateway (D5): sekce jen když je gateway zřízená (org klíč
         // existuje). Selhání AI sekce provisioning neblokuje — DS vznikne
