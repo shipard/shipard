@@ -1,6 +1,6 @@
 # Viewer — klíčová slova v hledání
 
-**Stav:** hotovo — 2026-12-18 (#214 D202–D209, U1–U12, 3 commity; odchylky viz Jak to dopadlo), ověřeno testy a v prohlížeči nad demo sadou, čeká na ruční ověření 1–9 (Firefox, telefon)
+**Stav:** hotovo — 2026-12-18 (#214 D202–D209, U1–U12, 3 commity; odchylky viz Jak to dopadlo), ručně ověřeno ve Firefoxu a na telefonu 2026-12-18 (body 1–9 a neplatné hodnoty), #214 uzavřené
 
 ## Kontext / Cíl
 
@@ -272,7 +272,7 @@ Ručně (Firefox, telefon), zdroj dat `free` s demo sadou:
 - [x] Testy z kroků 1–2, `npm test`, `check:i18n`, `build`, kontroly CSS
       zelené
 - [x] Dokumentace a nápověda (krok 3, U12)
-- [ ] Ruční ověření 1–9
+- [x] Ruční ověření 1–9 (Firefox a telefon 2026-12-18, výsledek níže)
 
 ## Pasti
 
@@ -303,7 +303,8 @@ Automaticky ověřeno: PHPUnit (celá sada), `npm test` (52 testů
 `viewerKeywords.test.mjs`), `check:i18n`, `build`, kontroly CSS
 a scénář v prohlížeči nad demo sadou (Chromium, uživatel `e2e`: plná
 a úzká lišta, šířka telefonu, tmavý vzhled, čeština i angličtina).
-Ruční ověření 1–9 ve Firefoxu a na telefonu zbývá.
+Ruční ověření 1–9 ve Firefoxu a na telefonu proběhlo 2026-12-18 —
+oddíl Ověřeno ručně.
 
 **Odchylky a upřesnění proti zadání:**
 
@@ -339,3 +340,21 @@ Ruční ověření 1–9 ve Firefoxu a na telefonu zbývá.
 **Po nasazení:** česká slova klíčů jsou v kompilované konfiguraci —
 zdroj dat je dostane až po `ds-upgrade`; do té doby fungují anglické
 klíče.
+
+## Ověřeno ručně (2026-12-18)
+
+Firefox a telefon, ukázkový zdroj dat — body 1–9 v pořádku:
+
+- období, partner (nabídka osob, víc shod, nesmysl s vysvětlením a Enter
+  nic nepoužije), `servis typ:firma` v Osobách, během psaní `typ:f` se
+  seznam nefiltruje ani nehledá;
+- `je:archiv`, `je:vse`, datové skupiny Saldokonta; deník včetně
+  anglických klíčů, majetku a zakázky;
+- nápovědný řádek po kliknutí do prázdného pole (deník dva příklady —
+  text a výběr osoby příklad nemají, deník nemá stavy; Zakázky tři), při
+  psaní klíče na konci nabídky, při obyčejném textu ne; Esc zavře; viewer
+  bez filtrů nabídku nemá;
+- klávesnice, úzké okno a telefon (štítek filtru jde zrušit), tmavý
+  vzhled;
+- neplatné hodnoty (`typ:xyz`, `obdobi:2026/13`, pololetí u dokladů):
+  slovo zůstane, vysvětlení, Enter nic nedělá.
