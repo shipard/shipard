@@ -44,9 +44,6 @@ class JournalViewer extends TableViewer
 
     private const PERIOD_GRANULARITIES = ['month', 'quarter', 'year'];
 
-    /** Dimenze, které jde v liště hledat textem; ostatní jen z prokliku. */
-    private const SEARCHABLE_DIMENSIONS = ['costCenter'];
-
     protected ?string $docStatesCfgItem = null;
 
     private ?JournalDimensionSet $dimensions = null;
@@ -563,9 +560,7 @@ class JournalViewer extends TableViewer
                 'id'        => 'dim_' . $dimension->id,
                 'label'     => $dimension->name,
                 'type'      => 'text',
-                'placement' => in_array($dimension->id, self::SEARCHABLE_DIMENSIONS, true)
-                    ? ViewerFilter::PLACEMENT_MORE
-                    : ViewerFilter::PLACEMENT_HIDDEN,
+                'placement' => ViewerFilter::PLACEMENT_MORE,
             ];
         }
         return $filters;

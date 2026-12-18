@@ -29,11 +29,12 @@ class PersonsViewerTypeFilterTest extends TestCase
         $this->assertSame(ViewerFilter::PLACEMENT_BAR, $filters[0]['placement']);
         $this->assertSame(
             [
-                ['value' => '0', 'label' => 'Neurčeno'],
                 ['value' => '1', 'label' => 'Fyzická osoba'],
                 ['value' => '2', 'label' => 'Firma'],
+                ['value' => '0', 'label' => 'Neurčeno'],
             ],
             $filters[0]['options'],
+            'Neurčeno až na konci (#213, proklik)',
         );
         $this->assertArrayNotHasKey('default', $filters[0]);
     }

@@ -537,7 +537,7 @@ class JournalViewerTest extends TestCase
         $viewer = $this->makeViewer();
 
         $filters = array_column($viewer->getFilters(), null, 'id');
-        $this->assertSame('hidden', $filters['dim_asset']['placement'], 'majetek jen z prokliku (#213 U14)');
+        $this->assertSame('more', $filters['dim_asset']['placement'], 'majetek pod „+ Filtr“ (#213, proklik)');
         $this->assertSame('Majetek', $filters['dim_asset']['label']);
 
         $viewer->selectRows(null, [['id' => 'dim_asset', 'value' => 'soustruh']], 0);
@@ -570,8 +570,8 @@ class JournalViewerTest extends TestCase
         $this->assertSame(['#68a', '#68a'], $this->queries[array_key_last($this->queries)]['params']);
     }
 
-    /** Středisko se hledá textem pod „+ Filtr“, ostatní dimenze jsou skryté. */
-    public function testCostCenterIsTheOnlySearchableDimension(): void
+    /** Všechny dimenze se hledají textem pod „+ Filtr“ (#213, proklik). */
+    public function testDimensionsAreSearchableUnderMoreFilters(): void
     {
         $this->dimensions = [
             'costCenter' => [
@@ -586,7 +586,7 @@ class JournalViewerTest extends TestCase
         $filters = array_column($this->makeViewer()->getFilters(), null, 'id');
 
         $this->assertSame('more', ViewerFilter::placementOf($filters['dim_costCenter']));
-        $this->assertSame('hidden', ViewerFilter::placementOf($filters['dim_workOrder']));
+        $this->assertSame('more', ViewerFilter::placementOf($filters['dim_workOrder']));
         $this->assertSame(
             3,
             count(array_filter($filters, static fn (array $f): bool => ViewerFilter::placementOf($f) === 'bar')),

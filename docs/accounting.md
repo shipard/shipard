@@ -1642,9 +1642,10 @@ new/edit/delete (`getToolbarActions()` prázdné), bez docState tabů
   měsíc; výchozí letošní fiskální rok; celý rok filtruje `fiscal_year`
   včetně otevíracího a uzávěrkového období, interval `fiscal_month`),
   účet (prefix match) a partner (contains na jméno) s vlastním tlačítkem;
-  pod „+ Filtr“ variabilní symbol, středisko (contains na popisek)
-  a Jen chyby. Dimenze majetek a zakázka jsou skryté filtry — nastaví je
-  jen proklik z karty (hodnota `#id`) a tlačítko pak nese název záznamu.
+  pod „+ Filtr“ variabilní symbol, dimenze — středisko, majetek, zakázka
+  (contains na popisek) — a Jen chyby. Proklik z karty majetku nebo
+  zakázky posílá hodnotu `#id` (přesná shoda) a tlačítko pak nese název
+  záznamu.
   **Fulltext**: text, doc_number, account_number.
 - **Detail**: properties (Zápis s větou pravidla účtování, když ho řádek
   nese / Částky vč. obou měn / Doklad) + akce

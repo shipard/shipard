@@ -90,14 +90,25 @@ class PersonsViewer extends TableViewer
 	/**
 	 * Filtr typu osoby (#213 U13) — vlastní tlačítko lišty s volbami
 	 * z cfgItem `base.persons.personTypes`; bez konfigurace filtr chybí.
+	 * „Neurčeno“ je až na konci — ručně ho založit nejde, přijde jen
+	 * importem (proklik #213).
 	 *
 	 * @return list<array<string, mixed>>
 	 */
 	public function getFilters(): array
 	{
 		$options = [];
+		$undefined = null;
 		foreach ($this->personTypes() as $value => $label) {
-			$options[] = ['value' => (string) $value, 'label' => $label];
+			$option = ['value' => (string) $value, 'label' => $label];
+			if ($value === PersonType::Undefined->value) {
+				$undefined = $option;
+				continue;
+			}
+			$options[] = $option;
+		}
+		if ($undefined !== null) {
+			$options[] = $undefined;
 		}
 		if ($options === []) {
 			return [];

@@ -434,9 +434,10 @@ Odchylky od zadání a vědomé změny chování:
 
 - **Účty saldokonta nemají Období** — tabulka nemá sloupec roku (U3 a U14
   opravené výše).
-- **Dimenze deníku majetek a zakázka jsou skryté filtry** (U14): ruční
-  hledání deníku podle majetku a zakázky z lišty zmizelo, zůstává proklik
-  z karty; středisko se hledá textem pod „+ Filtr“.
+- **Dimenze deníku majetek a zakázka** byly podle U14 skryté filtry —
+  omyl tasku, dřív to byla běžná textová pole. Po prokliku 2026-12-18
+  vrácené pod „+ Filtr“ jako středisko (proklik z karty dál s hodnotou
+  `#id` a názvem v tlačítku).
 - **Prodejky evidence tržeb** nemají sloupce roku a měsíce — viewer si
   z výběru období dohledá rozsah dat sám.
 - `PeriodFilter::condition()` je metoda `PeriodSelection`, kterou vrací

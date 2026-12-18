@@ -713,11 +713,9 @@ o ISDOC dodavatele požádat.
   jako sešit pro Excel nebo jako CSV a vytiskneš z tabulkového procesoru —
   viz [Export reportu do Excelu nebo CSV](uctarna/export-reportu.md).
   **Seznamy** (faktury, osoby, účetní deník…) do souboru stáhnout nejde.
-- **Některé filtry seznamů nastavíš jen odkazem, ne ručně.** V účetním
-  deníku to je **Majetek** a **Zakázka** (deník karty nebo zakázky otevře
-  tlačítko **Otevřít v deníku** v jejich detailu), ve fakturách **Zdroj**
-  (otevře ho karta na Dashboardu). Takový filtr v liště vidíš a zrušíš,
-  jinou hodnotu mu ale nevybereš. Filtry se také **nepamatují** — po
+- **Filtr Zdroj ve fakturách nastavíš jen odkazem, ne ručně** — otevře
+  ho karta na Dashboardu. V liště ho vidíš a zrušíš, jinou hodnotu mu ale
+  nevybereš. Filtry se také **nepamatují** — po
   návratu do agendy je seznam zase ve výchozím stavu. Viz
   [Práce se seznamy](seznamy.md).
 - **PDF se na telefonu v náhledu nezobrazí celé.** Na Androidu zůstane
