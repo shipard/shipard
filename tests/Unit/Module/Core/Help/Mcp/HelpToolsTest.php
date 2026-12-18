@@ -98,7 +98,7 @@ class HelpToolsTest extends TestCase
 
         $item = $this->item($env, self::ADDON_PAGE);
         $this->assertSame(
-            [['id' => self::ADDON, 'name' => 'Evidence tržeb', 'kind' => 'addon']],
+            [['id' => self::ADDON, 'name' => 'Evidence tržeb', 'kind' => 'addon', 'managed' => false]],
             $item['inactiveModules'],
         );
         $this->assertStringStartsWith('Doplněk **Evidence tržeb** v tomto zdroji dat zapnutý není', $item['text']);

@@ -96,7 +96,7 @@ class HelpModuleScopeTest extends TestCase
         $this->assertSame([], $scope->inactiveModules($this->page([])));
         $this->assertSame([], $scope->inactiveModules($this->page(['shop.eshop'])));
         $this->assertSame(
-            [['id' => 'hosting.portal', 'name' => 'Portál', 'kind' => 'core']],
+            [['id' => 'hosting.portal', 'name' => 'Portál', 'kind' => 'core', 'managed' => false]],
             $scope->inactiveModules($this->page(['shop.eshop', 'hosting.portal'])),
         );
     }
@@ -118,10 +118,30 @@ class HelpModuleScopeTest extends TestCase
         );
         $this->assertSame(
             [
-                ['id' => 'shop.eshop', 'name' => 'Internetový obchod', 'kind' => 'addon'],
-                ['id' => 'hosting.portal', 'name' => 'Portál', 'kind' => 'core'],
+                ['id' => 'shop.eshop', 'name' => 'Internetový obchod', 'kind' => 'addon', 'managed' => false],
+                ['id' => 'hosting.portal', 'name' => 'Portál', 'kind' => 'core', 'managed' => false],
             ],
             $item['inactiveModules'],
+        );
+    }
+
+    public function testAddonManagedByTheServerOperatorIsNotSentToTheAddonsPage(): void
+    {
+        $definitions = [...$this->definitions(), ModuleDefinition::fromArray([
+            'id' => 'imports.raw', 'name' => 'Imports', 'name:cs' => 'Importy',
+            'kind' => 'addon', 'offer' => 'none', 'dependencies' => ['core.system'],
+        ])];
+        $scope = HelpModuleScope::fromModules(['core.system', 'install.x'], $definitions);
+        $inactive = $scope->inactiveModules($this->page(['imports.raw']));
+
+        $this->assertSame(
+            [['id' => 'imports.raw', 'name' => 'Importy', 'kind' => 'addon', 'managed' => true]],
+            $inactive,
+        );
+        $this->assertSame(
+            'Doplněk **Importy** v tomto zdroji dat zapnutý není — zapíná ho správce serveru, '
+            . 'na stránce Doplňky se nenabízí.',
+            HelpModuleScope::note($inactive),
         );
     }
 
@@ -130,7 +150,7 @@ class HelpModuleScopeTest extends TestCase
         $scope = HelpModuleScope::fromModules(['core.system'], $this->definitions());
 
         $this->assertSame(
-            [['id' => 'gone.module', 'name' => 'gone.module', 'kind' => null]],
+            [['id' => 'gone.module', 'name' => 'gone.module', 'kind' => null, 'managed' => false]],
             $scope->inactiveModules($this->page(['gone.module'])),
         );
         $this->assertSame(
@@ -158,7 +178,7 @@ class HelpModuleScopeTest extends TestCase
         $this->assertNotNull($scope);
         $this->assertSame([], $scope->inactiveModules($this->page(['core.system'])));
         $this->assertSame(
-            [['id' => 'shop.eshop', 'name' => 'Internetový obchod', 'kind' => 'addon']],
+            [['id' => 'shop.eshop', 'name' => 'Internetový obchod', 'kind' => 'addon', 'managed' => false]],
             $scope->inactiveModules($this->page(['shop.eshop'])),
         );
     }

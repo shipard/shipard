@@ -120,7 +120,7 @@ pod hlavičku a používá ho nástroj, jehož výstupem je sám text
 (`help_get_page`); bez něj by do textového kanálu nedošel.
 
 Položka nástrojů nápovědy nese navíc **`inactiveModules`**
-(`[{id, name, kind}]`), když stránka patří modulu, který ve zdroji dat
+(`[{id, name, kind, managed}]`), když stránka patří modulu, který ve zdroji dat
 aktivní není; tatáž informace je i jako poznámka na začátku `text`, takže
 dojde oběma kanály (#178 D13, `docs/help-authoring.md` §7). Bez
 neaktivního modulu klíč v položce není.

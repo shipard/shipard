@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Core\Help;
 
+use Shipard\Core\Module\AddonOffer;
 use Shipard\Core\Module\ModuleDefinition;
 use Shipard\Core\Module\ModuleKind;
 use Shipard\Core\Server\DataSourceModules;
@@ -65,9 +66,10 @@ final class HelpModuleScope
 	/**
 	 * Moduly z hlavičky stránky, které ve zdroji dat aktivní nejsou.
 	 * Modul, který server vůbec nezná, se počítá jako neaktivní — nese
-	 * jen své id a `kind` null.
+	 * jen své id a `kind` null. `managed` = doplněk, který se v aplikaci
+	 * nenabízí (`"offer": "none"`, #216 D5) — zapíná ho správce serveru.
 	 *
-	 * @return list<array{id: string, name: string, kind: ?string}>
+	 * @return list<array{id: string, name: string, kind: ?string, managed: bool}>
 	 */
 	public function inactiveModules(HelpPage $page): array
 	{
@@ -81,6 +83,7 @@ final class HelpModuleScope
 				'id'   => $id,
 				'name' => $definition?->localizedName(self::LANGUAGE) ?? $id,
 				'kind' => $definition?->kind->value,
+				'managed' => $definition?->offer === AddonOffer::None,
 			];
 		}
 		return $inactive;
@@ -109,18 +112,24 @@ final class HelpModuleScope
 
 	/**
 	 * Poznámka pro model: jeden řádek na modul. U doplňku i s tím, kdo
-	 * a kde ho zapíná; u modulu jiného druhu jen konstatování — ten se ve
-	 * zdroji dat zapnout nedá (U10).
+	 * a kde ho zapíná — administrátor na stránce Doplňky, nebo správce
+	 * serveru u doplňku, který se v aplikaci nenabízí (#216 D5); u modulu
+	 * jiného druhu jen konstatování — ten se ve zdroji dat zapnout nedá (U10).
 	 *
-	 * @param list<array{id: string, name: string, kind: ?string}> $inactive
+	 * @param list<array{id: string, name: string, kind: ?string, managed?: bool}> $inactive
 	 */
 	public static function note(array $inactive): string
 	{
 		$lines = [];
 		foreach ($inactive as $module) {
-			$lines[] = $module['kind'] === ModuleKind::Addon->value
-				? "Doplněk **{$module['name']}** v tomto zdroji dat zapnutý není — zapíná ho administrátor v Nastavení aplikace → Aplikace → Doplňky."
-				: "Modul **{$module['name']}** v tomto zdroji dat není.";
+			$lines[] = match (true) {
+				$module['kind'] !== ModuleKind::Addon->value
+					=> "Modul **{$module['name']}** v tomto zdroji dat není.",
+				$module['managed'] ?? false
+					=> "Doplněk **{$module['name']}** v tomto zdroji dat zapnutý není — zapíná ho správce serveru, na stránce Doplňky se nenabízí.",
+				default
+					=> "Doplněk **{$module['name']}** v tomto zdroji dat zapnutý není — zapíná ho administrátor v Nastavení aplikace → Aplikace → Doplňky.",
+			};
 		}
 		return implode("\n", $lines);
 	}

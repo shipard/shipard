@@ -198,10 +198,12 @@ pobízí u dotazů typu „jak se dělá X“.
 stránku s hlavičkou `modules:` asistent najde ve **všech** zdrojích dat.
 Když některý z uvedených modulů ve zdroji dat aktivní není, nese položka
 výsledku `help_search` i `help_get_page` seznam `inactiveModules`
-(`id`, `name`, `kind`) a její `text` začíná poznámkou — u doplňku „Doplněk
-**X** v tomto zdroji dat zapnutý není — zapíná ho administrátor v Nastavení
-aplikace → Aplikace → Doplňky.“, u modulu jiného druhu jen „Modul **X**
-v tomto zdroji dat není.“. Popis obou nástrojů modelu říká, ať takovou
+(`id`, `name`, `kind`, `managed`) a její `text` začíná poznámkou — u doplňku
+„Doplněk **X** v tomto zdroji dat zapnutý není — zapíná ho administrátor
+v Nastavení aplikace → Aplikace → Doplňky.“, u doplňku, který se v aplikaci
+nenabízí (`"offer": "none"`, `managed: true`, #216 D5) „… zapíná ho správce
+serveru, na stránce Doplňky se nenabízí.“, u modulu jiného druhu jen „Modul
+**X** v tomto zdroji dat není.“. Popis obou nástrojů modelu říká, ať takovou
 funkci nepopisuje jako dostupnou a na dotaz, jak ji získat, řekne, kdo
 a kde doplněk zapne. Skóre ani pořadí výsledků se nemění.
 
