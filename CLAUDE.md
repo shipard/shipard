@@ -710,6 +710,36 @@ na jednom místě, ostatní na něj odkazují):
   `TableViewerRowStateTagTest`. Viz `docs/design-system.md` §4 Stav v řádku
   seznamu.
 
+### Viewery — lišta a filtry
+
+- Nad seznamem i detailem je **jedna lišta** `viewer/ViewerBar.svelte`
+  (#213 D187–D201): stav · akce · hledání · přepínače · tlačítka filtrů ·
+  „+ Filtr“; stejná pro seznam, tabulku i strom. Stav (skupiny stavů) je
+  tlačítko s nabídkou, ne záložky. Úzká lišta (měřená, ne breakpoint)
+  schová filtry pod jedno tlačítko, telefon má panel zdola
+  `ui/BottomSheet`.
+- **Akce lišty jsou akce seznamu**: `getToolbarActions()` vrací totéž
+  s vybraným řádkem i bez něj (`create` + `edit` vždy; Otevřít bez výběru
+  zneaktivní frontend). Akce nad jedním záznamem patří do
+  `detailActions()`, ne do lišty.
+- **Filtr** = položka `getFilters()` s `type` (`select` / `text` /
+  `checkbox` / `lookup` / `period`; `enum` zanikl) a `placement`
+  (`ViewerFilter`: `bar` = vlastní tlačítko, **nejvýš tři**; `more` =
+  pod „+ Filtr“, výchozí; `hidden` = jen z prokliku). „Vše“ je zrušení
+  filtru, ne volba v `options`. Popisek filtru z katalogu /
+  `columnLabel()` / `sharedText()`, ne literál. Hlídá
+  `ViewerFilterPlacementTest`.
+- **Období** je jeden typ filtru sdílený s reporty: definici dává
+  `UsesFiscalPeriods::fiscalPeriodFilter()`, hodnotu čte `parsePeriod()`
+  → `PeriodSelection` a podmínku `PeriodSelection::condition(sloupec
+  roku, sloupec měsíce)` — žádný vlastní select roků a měsíců ani vlastní
+  rozklad hodnoty. Neplatná hodnota = Vše, nikdy výjimka.
+- **Hodnota, kterou frontend neumí pojmenovat** (id záznamu u `lookup`
+  a u skrytého filtru z prokliku): viewer přepíše
+  `filterValueLabels()` — odpověď `rows` ji posílá jako `filterLabels`.
+- Viz `docs/frontend.md` → Lišta vieweru / Filtry vieweru,
+  `docs/design-system.md` §8 → Lišta vieweru a filtry.
+
 ### Viewery bez tabulky
 
 - Deklarace `viewers[]` bez `table` (`ViewerDefinition::$table === null`;

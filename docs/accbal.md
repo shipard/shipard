@@ -398,11 +398,11 @@ normalizace (#69 D19).
   partner)`, sedí i přes hranici stránek); sloupce období, VS, SS, měna,
   předpisy, úhrady, zůstatek, zůstatek HC, splatnost, dní po splatnosti,
   počet pohybů, saldokonto; footer Σ předpisy / úhrady / zůstatek v HC.
-  Filtry: **období** (první; select roků nejnovější první, výchozí
-  aktuální fiskální rok = rok obsahující dnešek, jinak nejnovější —
-  `Core\Viewer\FiscalYearFilter` přes `AccbalViewerBase::periodFilter()`;
+  Filtry: **období** (první; filtr typu `period` jen s celými roky,
+  výchozí aktuální fiskální rok = rok obsahující dnešek, jinak nejnovější —
+  `Core\Viewer\PeriodFilter` přes `AccbalViewerBase::periodFilter()`, #213;
   případ je na období vázaný (D11), bez filtru by tentýž klíč stál v deseti
-  letech pod sebou; „— vše —" ukáže všechna období, sloupec Období pak
+  letech pod sebou; „Vše“ ukáže všechna období, sloupec Období pak
   rozlišuje), partner, VS, **typ** (dluh / přeplatek / úhrada bez
   předpisu / uzavřeno — úhrady bez předpisu jsou na reimportovaném DS
   tisíce, musí být samostatně filtrovatelné), **měna** (select měn
@@ -1315,8 +1315,9 @@ partner resolution při ingestaci.
     T2, 2026-09-14, `tasks/viewer-filter-defaults-fiscal-year.md`):
     výchozí hodnoty řeší framework (`default` v definici filtru,
     `frontend.md`), ne další obrácené checkboxy; aktuální rok = rok
-    obsahující dnešek, jinak nejnovější (`FiscalYearFilter`, jediný
-    helper sdílený s deníkem). „Pohyby případu" posílají období případu
+    obsahující dnešek, jinak nejnovější (původně `FiscalYearFilter`, od
+    #213 `PeriodFilter` — jediné místo sdílené s deníkem). „Pohyby
+    případu" posílají období případu
     (`pendingFilters` > `default`) — mění bod 28: pohyby klíče přes roky
     nejsou výchozí pohled, jsou dostupné uvolněním filtru (§3.4).
 32. **Identita pohybu = zdroj + platební identita řádku** (#69 D13,

@@ -89,8 +89,8 @@ jsou v čerstvém zdroji dat připravené; jinak si je založ v
 a technického zhodnocení, vidíš ji na záložkách odpisů jako *Vstupní cena*.
 
 **Záložky dole seznam filtrují podle druhu**, záložka **Cizí** ukáže jen
-cizí majetek. V panelu filtrů zúžíš seznam podle **Typu** a **Účetní
-skupiny**; hledání jde přes inventární číslo, název i zkrácený název.
+cizí majetek. Filtry v liště nad seznamem ho zúží podle **Typu**
+a **Účetní skupiny**; hledání jde přes inventární číslo, název i zkrácený název.
 
 **Smazat** kartu jde jen do **Koše**, inventární číslo přitom zůstává
 obsazené — smazaná karta ho drží, aby se číslo nikdy nepoužilo dvakrát.

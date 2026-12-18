@@ -45,8 +45,10 @@ nich není.
    rozdělené na náklady, výnosy a ostatní účty, pod nimi jednotlivé zápisy
    s odkazem na doklad. Tlačítko **Otevřít v deníku** otevře účetní deník
    s filtrem na tuto zakázku přes všechny roky.
-2. V **Účetním deníku** napiš do filtru **Zakázka** číslo nebo část
-   názvu. Sloupec **Zakázka** je u každého zápisu.
+2. V **Účetním deníku** je sloupec **Zakázka** u každého zápisu. Filtr
+   na zakázku v něm ručně nenastavíš — deník jedné zakázky otevřeš
+   tlačítkem **Otevřít v deníku** z jejího detailu (bod 1); v liště pak
+   vidíš tlačítko **Zakázka** s jejím názvem a zrušíš ho jako jiný filtr.
 3. Na záložce **Zaúčtování** v detailu dokladu a na vytištěné
    [Kontaci](../uctarna/tisk-kontace.md) je sloupec **Zakázka**, když ji
    některý zápis nese.
@@ -63,7 +65,7 @@ přímo ji; náklady podzakázek najdeš v jejich detailu.
 má jen zakázky V pořádku a V opravě. Na starých dokladech zůstává.
 
 **Bankovní výpis zakázku nenese** a přehledy po zakázkách zatím nejsou —
-dnes jen Deník na zakázce a filtr v účetním deníku. Viz
+dnes jen Deník na zakázce a jeho otevření v účetním deníku. Viz
 [Co Shipard dnes neumí](../co-dnes-nejde.md).
 
 ## Souvisí

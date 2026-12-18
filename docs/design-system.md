@@ -663,6 +663,10 @@ v pod-sekci *Dropdown / popover komponenty*.
 
 ### Viewer (seznam + detail)
 
+- **Jedna lišta přes celou šířku vieweru** (#213 D187, D198) leží nad
+  seznamem i detailem a je stejná u seznamu, tabulky i stromu: stav, akce,
+  hledání, přepínače a filtry. Sloupec seznamu pod ní nese už jen řádky
+  a spodní záložky. Pravidla v *Lišta vieweru a filtry* níže.
 - Vybraný řádek má sytější modré pozadí (`var(--shpd-color-bg-selected)`);
   stavový **6px proužek vlevo** zůstává podle `docState`, výběr ho nemění
 - Detail má volitelnou hlavičku (title + subtitle + badges) — vykreslí se
@@ -692,6 +696,69 @@ v pod-sekci *Dropdown / popover komponenty*.
   celou šířku), úzký viewer a telefon ho nemají. Táhlo, ukládání a ořez
   jsou sdílený prvek — *Nastavitelné panely* níže; režimy vieweru podle
   šířky v *Responzivita*.
+
+### Lišta vieweru a filtry
+
+Rozhodnutí D187–D201 z #213. Lišta je jedna řada, nezalamuje se a čte se
+zleva: **stav · akce · hledání · přepínače · filtry · „+ Filtr“**.
+
+- **Stav je tlačítko s nabídkou** (D188) — skupiny stavů (Aktivní, Archiv,
+  Koš, Vše) nejsou záložky nad seznamem; tlačítko ukazuje vybranou skupinu
+  a nabídka označí aktivní položku (`ViewerViewGroupMenu`, položky
+  `menuitemradio` přes `MenuItems` s `selected`). Viewer bez skupin stavů
+  tlačítko nemá.
+- **Akce lišty jsou akce seznamu** (D196, D197) a výběrem řádku se
+  nemění — tlačítka pod kurzorem neposkakují. **Otevřít** je na svém místě
+  vždy; bez vybraného řádku a u záznamu, který otevřít nejde (zámek), je
+  neaktivní. Co se týká jednoho záznamu (Zařadit do Spisovny, Znovu
+  analyzovat, Přeúčtovat), patří do akcí detailu, ne do lišty.
+- **Hledání** je jediné pružné pole lišty; **přepínače** za ním jsou
+  přepínač layoutu a ve stromu Rozbalit vše / Sbalit vše.
+- **Filtr je tlačítko** (D190, U4), ne pole: popisek a ▾. Aktivní filtr
+  nese hodnotu tučně („Období: **2026 / 2Q**“) a podklad `primary-soft`.
+  Klik otevře bublinu s polem podle typu — nabídka, text (použije se po
+  krátké prodlevě, Enter hned), hledání záznamu, mřížka období; aktivní
+  filtr v ní má **Zrušit filtr**. Filtr ano / ne je přepínací tlačítko bez bubliny
+  (`aria-pressed`).
+- **Umístění filtru** (D191, U1) říká viewer: `bar` = vlastní tlačítko,
+  **nejvýš tři**; `more` (výchozí) = pod „+ Filtr“; `hidden` = v nabídce
+  není a nastaví ho jen proklik odjinud. Období je vždy první. Vlastní
+  tlačítko dostane filtr, který uživatel mění při běžné práci (období,
+  partner, typ); co se nastaví jednou za čas, patří pod „+ Filtr“.
+- **Aktivní filtr je vždy vidět** (U5): filtr z „+ Filtr“ i skrytý filtr
+  z prokliku se po nastavení ukáže jako další tlačítko za filtry `bar`
+  a zmizí, když se zruší. Uživatel tak vždy vidí, proč seznam neukazuje
+  všechno.
+- **„+ Filtr“** otevře bublinu `25rem` s poli filtrů `more`. **Zrušit
+  všechny filtry** se nabízí, jen když se hodnoty liší od výchozích —
+  vrací výchozí hodnoty, ne prázdné (deník zpět na letošní rok).
+- **Období** (D192) je mřížka sdílená s reporty (`reports/PeriodGrid`):
+  rok, čtvrtletí, měsíc podle toho, co viewer povolí, a **Vše**. Bublina
+  s mřížkou má šířku podle obsahu (`Popover width="content"`).
+
+**Úzká lišta** (D199, U10). Když se plná lišta do vieweru nevejde,
+přepne se na kompaktní: akce · hledání · přepínače · jedno tlačítko
+**Filtr** s počtem aktivních filtrů. To otevře bublinu `25rem` s panelem
+filtrů (`ViewerFilterPanel`): stav (segmentový přepínač do čtyř skupin,
+jinak výběr), pole všech filtrů mimo skryté, aktivní skryté filtry jako
+štítky s × a Zrušit všechny filtry. Rozhoduje **změřená šířka, ne
+breakpoint** — lišta každého vieweru je jinak dlouhá: přirozenou šířku
+plné lišty dává její neviditelná kopie (`inert`, `aria-hidden`), dostupnou
+šířku obal; zpět na plnou se přepne až s rezervou `2rem`, aby lišta na
+hraně neblikala (`utils/viewerBarLayout.js`).
+
+**Telefon** (D200, U11; `layoutStore.isMobile`). Akce nese horní pruh
+aplikace (*Akce na telefonu* níže), lišta je řádek hledání a čtvercové
+tlačítko filtrů s odznakem počtu. Aktivní filtry jsou pod ním jako štítky
+s × (`ViewerFilterChip`). Tlačítko vysune zdola panel `ui/BottomSheet`
+s týmž obsahem jako úzká lišta a tlačítkem **Hotovo**; filtry se uplatňují
+hned, Hotovo panel jen zavře.
+
+`BottomSheet` je obecný prvek: karta přes celou šířku u spodní hrany,
+nejvýš `85dvh`, s úchytem, titulkem a volitelnou patičkou; zamyká posun
+stránky pod sebou, zavírá ho Esc a klepnutí na ztmavené pozadí a fokus
+vrací na prvek, který ho otevřel. Patří jen na telefon — na širší
+obrazovce je to bublina nebo modal.
 
 ### Nastavitelné panely
 
@@ -1349,6 +1416,7 @@ druhu (`panel` je dočasný panel vzhledu i nedočasný detail v draweru):
 | nabídka `LookupInput`, `MultiLookupInput` a `MultiselectInput` | detail v draweru `ViewerDetailDrawer` |
 | uživatelské menu `UserMenu` | boční chat `ChatPanel` |
 | panel vzhledu `ThemePanel` (na telefonu je to `Modal`) | drawer sidebaru na telefonu (zavírá ho klik na překryv) |
+| bubliny lišty vieweru — nabídka stavu, pole filtru, „+ Filtr“, panel úzké lišty | panel zdola `BottomSheet` (druh `modal`; zavírá ho klepnutí na pozadí) — filtry vieweru na telefonu |
 | paleta příkazů `CommandPalette` | tažení hrany panelu `PanelResizer` (druh `drag`, #212 — Esc tažení zruší; *Nastavitelné panely* výše) |
 
 - **Esc zavře jednu vrstvu — tu naposledy otevřenou** (D121). Další stisk
@@ -1614,7 +1682,7 @@ okna** (obsah reaguje na svůj kontejner, D43):
 | Režim | Kdy | Seznam a detail |
 |---|---|---|
 | mobil | okno pod `48rem` (D42) | přepínání seznam / detail přes celou šířku, akce v top baru |
-| úzký viewer | okno nad `48rem`, viewer užší než `min(seznam, 25rem) + 30rem` — výchozí `55rem` | seznam přes celou šířku, detail v draweru (`ViewerDetailDrawer`) jako u tabulkových seznamů — akce detailu v hlavičce draweru, horní lišta v kontextu seznamu |
+| úzký viewer | okno nad `48rem`, viewer užší než `min(seznam, 25rem) + 30rem` — výchozí `55rem` | seznam přes celou šířku, detail v draweru (`ViewerDetailDrawer`) jako u tabulkových seznamů — v hlavičce draweru Otevřít a akce záznamu, lišta vieweru zůstává nad seznamem |
 | široký viewer | viewer na prahu a širší | seznam v nastavené šířce (výchozí `25rem`, v užším vieweru oříznutý) a detail vedle sebe, mezi nimi táhlo šířky |
 
 Práh = seznam + nejužší rozumný detail `30rem` (práh úzkého obsahu D43);
@@ -2997,6 +3065,14 @@ stejné roli meta; kontakty netiskne.
 | `frontend/src/components/ui/StatusItemDetails.svelte` | Obsah bubliny stavového řádku — štítek, text, průběh, navigační akce; sdílí ho štítek, „+N“ i seznam na telefonu |
 | `frontend/src/utils/statusItems.js` | Čisté funkce stavového řádku — sloučení položek serveru a klienta, řazení, nejhorší tón, rozdíl pro ohlášení, `pickLayout` / `splitOverflow` |
 | `frontend/src/components/viewer/ViewerRow.svelte` | Řádek seznamu se stavovým pruhem |
+| `frontend/src/components/viewer/ViewerBar.svelte` | Lišta vieweru (§8 *Lišta vieweru a filtry*, #213) — stav, akce, hledání, přepínače, tlačítka filtrů a „+ Filtr“; režimy plná / kompaktní / telefon (`data-bar-mode`), měření přes neviditelnou kopii |
+| `frontend/src/components/viewer/ViewerFilterButton.svelte`, `ViewerFilterField.svelte` | Tlačítko filtru s bublinou (#213 U4) a jedno pole filtru podle typu — sdílí ho bublina tlačítka, „+ Filtr“ i panel filtrů |
+| `frontend/src/components/viewer/ViewerFilterPanel.svelte`, `ViewerFilterChip.svelte` | Panel filtrů úzké lišty a telefonu (stav, pole, skryté filtry, Zrušit všechny filtry) a štítek aktivního filtru s × (#213 U10, U11) |
+| `frontend/src/components/viewer/ViewerViewGroupMenu.svelte` | Stav v liště vieweru — tlačítko s nabídkou skupin stavů (#213 D188) |
+| `frontend/src/components/ui/BottomSheet.svelte` | Panel zdola na telefonu (§8 *Lišta vieweru a filtry*, #213 D200) — `open`, `title`, `onClose`, snippet `footer`; zámek posunu stránky, návrat fokusu, vrstva zásobníku |
+| `frontend/src/components/reports/PeriodGrid.svelte` | Mřížka výběru období sdílená reporty a filtrem vieweru (#213 D192) — roky × měsíce / čtvrtletí / pololetí / rok, `allowAll` = „Vše“, `wrap` = měsíce po šesti do úzkého panelu |
+| `frontend/src/utils/viewerFilters.js` | Čisté funkce filtrů vieweru: podporované typy, rozdělení `bar` / `more` / navíc (`splitFilters`), popisek hodnoty (`filterValueLabel`), výchozí hodnoty, zrušení potomků závislého filtru, převod hodnoty období |
+| `frontend/src/utils/viewerBarLayout.js`, `viewerToolbar.js`, `periodLabel.js` | Přepnutí úzké lišty s pásmem `2rem` (`nextCompact`); akce lišty a akce záznamu (`listToolbarActions`, `recordToolbarActions`); text období pro tlačítko (`formatPeriodLabel`) |
 | `frontend/src/components/viewer/ViewerDetail.svelte` | Detail s hlavičkou (`DetailHeader`), taby, štítky (`Badge`); obecné typy obsahu kreslí sdílená `ContentBlock` (§12), bloky vázané na viewer (návrh, přílohy, doklad) jí dodává snippetem; HTML jen `untrusted-html` v sandboxu (D30); měří svou šířku a od `70rem` kreslí náhled přílohy vedle údajů (§12 Široký detail s náhledem přílohy, #202) |
 | `frontend/src/components/viewer/detailPreview.js` | Čisté funkce náhledu přílohy v širokém detailu a ve formuláři (#202 U2, D170): `isPreviewable`, `previewGroups` (zdroj náhledu), `previewModel` (pořadí, náhled × ostatní soubory), `previewState` (rozdělit × nabídnout „Zobrazit náhled“), `formPreviewSource` (čí přílohy formulář ukazuje — vlastní záznam, nebo zděděný zdroj dialogu řádku, #209 D175), `wantsFormPreview` (má se formulář ptát na přílohy), `canSplit`, `withoutAttachmentGrids` |
 | `frontend/src/components/form/subtableStack.js` | Čisté funkce řádku sub-tabulky na dvou linkách (§12 *Řádky dokladu ve formuláři*, #209 D174): `stackColumns` (první sloupec, název, ostatní — nebo `null` = jedna linka), `cellHasText`, `hasBottomLine` (textový řádek má jen horní linku) |

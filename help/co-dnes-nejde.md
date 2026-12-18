@@ -262,7 +262,7 @@ termín nepošlou e-mail ani upozornění — řešitel se musí podívat do Úk
 vidí všechny úkoly a může kterýkoli upravit, přeřadit i uzavřít.
 
 **Rozepsaný komentář se neukládá** a Shipard se na něj zeptá jen při
-kliknutí na jiný úkol a při zavření detailu — přepnutí záložky, filtr,
+kliknutí na jiný úkol a při zavření detailu — přepnutí stavu, filtr,
 hledání a odchod do jiné agendy ho zahodí bez dotazu. Hledání nečte text
 komentářů. Viz [Úkoly](ukoly/ukoly.md).
 
@@ -713,6 +713,13 @@ o ISDOC dodavatele požádat.
   jako sešit pro Excel nebo jako CSV a vytiskneš z tabulkového procesoru —
   viz [Export reportu do Excelu nebo CSV](uctarna/export-reportu.md).
   **Seznamy** (faktury, osoby, účetní deník…) do souboru stáhnout nejde.
+- **Některé filtry seznamů nastavíš jen odkazem, ne ručně.** V účetním
+  deníku to je **Majetek** a **Zakázka** (deník karty nebo zakázky otevře
+  tlačítko **Otevřít v deníku** v jejich detailu), ve fakturách **Zdroj**
+  (otevře ho karta na Dashboardu). Takový filtr v liště vidíš a zrušíš,
+  jinou hodnotu mu ale nevybereš. Filtry se také **nepamatují** — po
+  návratu do agendy je seznam zase ve výchozím stavu. Viz
+  [Práce se seznamy](seznamy.md).
 - **PDF se na telefonu v náhledu nezobrazí celé.** Na Androidu zůstane
   plocha náhledu prázdná, na iPhonu uvidíš jen první stránku. Týká se
   tabu **PDF** při kontrole dokladu z pošty, velkých náhledů příloh

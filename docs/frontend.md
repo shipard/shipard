@@ -115,10 +115,12 @@ frontend/
 │   │   ├── browser/
 │   │   │   └── TableBrowser.svelte     # Generický prohlížeč tabulek
 │   │   ├── viewer/
-│   │   │   ├── Viewer.svelte           # Viewer shell (tab bar, search, infinite scroll, detail)
+│   │   │   ├── Viewer.svelte           # Viewer shell (stav lišty, infinite scroll, detail)
+│   │   │   ├── ViewerBar.svelte        # Lišta přes seznam i detail: stav, akce, hledání, filtry (#213)
 │   │   │   ├── ViewerRow.svelte        # Jeden řádek seznamu (t1/t2/t3, stateStyle)
 │   │   │   ├── ViewerDetail.svelte     # Detail panel: hlavička + taby s content bloky
-│   │   │   └── ViewerToolbar.svelte    # Toolbar akcí (Přidat, Otevřít, …)
+│   │   │   ├── ViewerFilterButton.svelte # Tlačítko filtru s bublinou; ViewerFilterField = pole podle typu
+│   │   │   └── ViewerFilterPanel.svelte  # Panel filtrů úzké lišty a telefonu
 │   │   ├── actions/
 │   │   │   ├── ActionHost.svelte       # Sdílený spouštěč akcí ze serveru — detail záznamu i stránka modulu (#194, viz Sdílený spouštěč akcí)
 │   │   │   └── actionDispatch.js       # Čisté: kterou cestou akce půjde, klíč běžící akce, výklad chyby
@@ -615,7 +617,9 @@ aktuálního písma kořene a čistá funkce `panelLayout(uložená, tělo, meze
 z `utils/panelWidth.js` vrátí kreslenou šířku seznamu, úzký viewer
 a strop šířky. Viewer užší než `min(seznam, 25rem) + 30rem` (bez
 nastavené šířky `55rem`) = derived `detailInDrawer`: seznam přes celou
-šířku, detail ve `ViewerDetailDrawer`, akce detailu v hlavičce draweru.
+šířku, detail ve `ViewerDetailDrawer`; hlavička draweru nese Otevřít
+a akce záznamu, které lišta vieweru nemá (`recordToolbarActions()`),
+lišta zůstává nad seznamem.
 `effectiveLayout` se nemění (žádný refetch) a mobilní přepínání seznam /
 detail zůstává. Hodnoty konstant hlídá tentýž skript.
 
@@ -1212,10 +1216,13 @@ Bez vybraného záznamu se zobrazí seznam přes celou šířku; po kliknutí
 na řádek se seznam skryje (CSS přes třídy `shpd-viewer__body--mobile`
 a `shpd-viewer__body--detail`) a detail zabere celou šířku.
 
-Akce se přesouvají do `MobileTopBar` (přes screen surface kanál
+Lišta vieweru je na telefonu jen řádek hledání s tlačítkem filtrů
+a štítky aktivních filtrů (*Lišta vieweru* níže, režim `phone`). Akce se
+přesouvají do `MobileTopBar` (přes screen surface kanál
 v `layout.svelte.js`):
 
-- Seznam: hamburger + titul + akce seznamu jako ikony (Přidat, …).
+- Seznam: hamburger + titul + akce seznamu jako ikony (Přidat, …) — bez
+  Otevřít, záznam se otevírá klepnutím na řádek.
 - Detail: ← zpět (vlevo, místo hamburgeru) + titul záznamu + hlavní
   akce jako ikona + kebab (⋮) se zbytkem akcí (sdílený `ui/KebabMenu`,
   podoba `plain`).
@@ -1224,18 +1231,17 @@ Viewer publikuje akce reaktivně přes `layoutStore.setScreenSurface(...)` podle
 `selectedRowId`; akce nesou navázaný `onClick`, takže MobileTopBar
 o vieweru nic neví — jen volá `action.onClick()`. Seznam mapuje
 `meta.toolbar`, detail `detailToolbar` (= `result.data.toolbar`); obojí
-přes `handleToolbarAction`, stejně jako desktopový `ViewerToolbar`.
+přes `handleToolbarAction`, stejně jako lišta vieweru na desktopu.
 Hlavní akce v detailu = heuristika „první v `detailToolbar`". Snooze/
 dismiss/recheck a `kind` akce nejsou v `detailToolbar` — žijí v
 `detail.actions` uvnitř `ViewerDetail` (na mobilu plná šířka detailu),
 takže do top baru nepatří. Při unmountu / přepnutí na desktop viewer
-volá `clearScreenSurface()`. Na desktopu zůstává `ViewerToolbar` ve vieweru
-beze změny.
+volá `clearScreenSurface()`. Na desktopu akce nese lišta vieweru.
 
 ### Architektura
 
 ```
-Viewer.svelte          (frontend — tab bar, search, infinite scroll, detail panel)
+Viewer.svelte          (frontend — lišta, infinite scroll, detail panel)
   ↕ REST API
 ViewerController       (PHP — meta, rows, detail)
   ↕
@@ -1259,9 +1265,10 @@ Parametry pro `rows`:
 - `filter[bottomTab]=<id>` — aktivní spodní záložka (id z `meta.bottomTabs`;
   význam zná jen viewer — číselná řada, šanon…, viz níže)
 - `filter[<id>]=<hodnota>` — custom filtry vieweru (definice z `meta.filters`,
-  UI z `ViewerFilters.svelte` — viz níže). `ViewerController::rows` parsuje
-  `filter[...]` generericky a předává do `selectRows()` jako
-  `[{id, value}, …]`
+  tlačítka v liště — viz *Filtry vieweru* níže). `ViewerController::rows`
+  parsuje `filter[...]` genericky a předává do `selectRows()` jako
+  `[{id, value}, …]`. Odpověď stránky 0 nese `filterLabels` — popisky
+  hodnot aktivních filtrů pro tlačítka lišty
 - `layout=grid` — grid render řádků (`renderGridRow()`, tvar `cells`);
   bez parametru list. Na page 0 odpověď obsahuje i `footer`, pokud viewer
   implementuje `renderGridFooter()`. Viz `docs/viewer-grid.md` §3
@@ -1273,18 +1280,20 @@ Parametry pro `rows`:
   a `sort` se nečtou, `hasMore` je vždy `false`. Víc vybraných uzlů než
   strop → `tooMany: true` a žádné řádky. Viz `docs/viewer-tree.md` §3
 
-### Tab bar (doc state taby)
+### Stav (skupiny stavů)
 
-Pokud viewer vrací neprázdné `viewGroups` v meta odpovědi, `Viewer.svelte` zobrazí tab bar:
+Pokud viewer vrací neprázdné `viewGroups` v meta odpovědi, lišta má jako
+první prvek tlačítko stavu s nabídkou (`ViewerViewGroupMenu`, #213 D188;
+v úzké liště a na telefonu je stav v panelu filtrů):
 
-| Tab | Filtr | Popis |
+| Skupina | Filtr | Popis |
 |-----|-------|-------|
 | **Aktivní** | `filter[viewGroup]=active` | Koncepty, V opravě, V pořádku |
 | **Archív** | `filter[viewGroup]=archive` | Archivované záznamy |
 | **Koš** | `filter[viewGroup]=trash` | Smazané záznamy |
 | **Vše** | bez filtru | Všechny záznamy |
 
-Přepnutí tabu resetuje stránku a výběr záznamu. Výchozí tab: Aktivní.
+Přepnutí stavu resetuje stránku a výběr záznamu. Výchozí: Aktivní.
 
 ### Spodní lišta — záložky vieweru
 
@@ -1307,70 +1316,159 @@ Konzumenti:
 | `DocsHeadsViewer` per-type (`ReceivedInvoicesViewer`, `IssuedInvoicesViewer`, …) | číselné řady `$scopedDocType` ve stavu V pořádku (`docState = 40`), abecedně; cross-type viewery bez záložek | `{number_series: id}` |
 | `RegistryDocumentsViewer` (Spisovna) | Vše (`all`) / živé šanony (id) / Nezařazené (`unfiled`) | u šanonu `{binder: id}` |
 
-`Viewer.svelte` lištu vykreslí na dně list-panelu (ortogonální k horním
-viewGroup tabům — viewGroup filtruje `docState`), když je záložek víc než
+`Viewer.svelte` lištu vykreslí na dně list-panelu (ortogonální ke stavu
+v horní liště — viewGroup filtruje `docState`), když je záložek víc než
 jedna; při jedné se filtr aplikuje, ale lišta se neukazuje. Výchozí
 záložka = `default` (musí být v seznamu), jinak první. Přepnutí vieweru
 stav resetuje. Počty záznamů na záložkách a persistence aktivní záložky
 nejsou (`tasks/viewer-bottom-tabs.md`).
 
-### Filtry vieweru (`ViewerFilters.svelte`)
+### Lišta vieweru (`ViewerBar.svelte`)
+
+Nad seznamem i detailem leží jedna lišta přes celou šířku vieweru (#213
+D187–D201), stejná pro seznam, tabulku i strom: **stav · akce · hledání ·
+přepínače · tlačítka filtrů · „+ Filtr“**. Sloupec seznamu pod ní nese jen
+řádky a spodní záložky. Vzhled a pravidla jsou v
+[`design-system.md`](design-system.md) §8 *Lišta vieweru a filtry*; tady
+je kontrakt.
+
+Stav drží `Viewer.svelte` (aktivní skupina stavů, text hledání, hodnoty
+filtrů, popisky hodnot) a lištu jen kreslí `ViewerBar` — dostává
+`viewGroups`, `actions`, `searchText`, `filters`, `values`, popisky
+a zpětná volání. Co se dá spočítat bez komponenty, je v čistých funkcích
+`utils/viewerFilters.js`, `utils/viewerToolbar.js`
+a `utils/viewerBarLayout.js` (testy v `frontend/tests/Unit/`).
+
+**Akce lišty jsou akce seznamu.** `meta.toolbar` =
+`TableViewer::getToolbarActions()` a výběrem řádku se nemění: metoda
+vrací `create` a `edit` vždy, bez ohledu na parametr vybraného řádku.
+Frontend dává akci Otevřít (`edit`) `disabled`, dokud není vybraný řádek,
+jehož detail `edit` ve svém `toolbar` nese (zamčený záznam ho nemá) —
+`listToolbarActions()`. Akce, která se týká jednoho záznamu, patří do
+`detailActions()` (*Akce detailu* níže), ne do lišty. Hlavička draweru
+úzkého vieweru nese z `toolbar` detailu jen Otevřít a to, co lišta nemá
+(`recordToolbarActions()`).
+
+**Tři režimy** (`data-bar-mode` na `[data-testid=viewer-bar]`):
+
+| Režim | Kdy | Co je vidět |
+|---|---|---|
+| `full` | plná lišta se vejde | vše v jedné řadě |
+| `compact` | plná lišta je širší než viewer | akce · hledání · přepínače · tlačítko **Filtr** s počtem → bublina s panelem filtrů (stav je v něm) |
+| `phone` | `layoutStore.isMobile` | řádek hledání + tlačítko filtrů s odznakem, štítky aktivních filtrů, panel zdola `ui/BottomSheet` s tlačítkem Hotovo; akce nese horní pruh |
+
+Mezi `full` a `compact` rozhoduje měření, ne breakpoint: lišta kreslí
+neviditelnou kopii plné podoby (`inert`, `aria-hidden`, bez `data-testid`)
+a `ResizeObserver` porovnává její šířku s obalem — `nextCompact()` vrací
+na plnou až s rezervou `2rem`.
+
+Testovací značky: `viewer-bar`, `viewer-view-group` (+ položky
+`viewer-view-group:<id>`), `viewer-action:<id>`, `viewer-search`,
+`viewer-filter` s `data-filter-id`, `viewer-filter-popover`,
+`viewer-filter-clear`, `viewer-filter-more` (+ `-popover`),
+`viewer-filter-reset`, `viewer-filter-toggle`, `viewer-filter-panel`,
+`viewer-filter-chip`, `viewer-filter-sheet`, `viewer-filter-done`.
+
+### Filtry vieweru
 
 Viewer deklaruje filtry v PHP přes `TableViewer::getFilters()`; meta
-endpoint je vrací jako `filters` a `Viewer.svelte` z nich (pokud je aspoň
-jeden podporovaného typu) vykreslí filtr bar pod searchem. Hodnoty se
-posílají jako `filter[id]=value`; prázdná hodnota filtr ruší. Změna
-filtru resetuje stránkování; přepnutí vieweru filtry vrací na výchozí
-hodnoty (viz `default` níže).
-
-Podporované typy:
+endpoint je vrací jako `filters`. Hodnoty se posílají jako
+`filter[id]=value`, prázdná hodnota filtr ruší. Změna filtru resetuje
+stránkování; přepnutí vieweru filtry vrací na výchozí hodnoty.
 
 ```php
 public function getFilters(): array
 {
     return [
-        ['id' => 'fiscal_year', 'label' => 'Fiskální rok', 'type' => 'select',
-         'options' => [['value' => 3, 'label' => '2026']],
-         'default' => '3'],                         // výchozí hodnota (string)
-        ['id' => 'fiscal_month', 'label' => 'Měsíc', 'type' => 'select',
-         'parentFilter' => 'fiscal_year',          // závislý select
-         'options' => [['value' => 15, 'label' => '5/2026', 'parent' => 3]]],
-        ['id' => 'account', 'label' => 'Účet', 'type' => 'text'],      // debounce 300 ms
-        ['id' => 'only_errors', 'label' => 'Jen chyby', 'type' => 'checkbox'], // '1' / nic
+        // Období — vždy první; definici skládá trait UsesFiscalPeriods.
+        $this->fiscalPeriodFilter('fiscal_year', $this->sharedText('period', 'Period'),
+            ['month', 'quarter', 'year']),
+        ['id' => 'partner', 'label' => 'Partner', 'type' => 'lookup',
+         'placement' => ViewerFilter::PLACEMENT_BAR,
+         'lookup' => ['table' => 'base_persons_persons', 'filter' => null]],
+        ['id' => 'person_type', 'label' => 'Typ osoby', 'type' => 'select',
+         'placement' => ViewerFilter::PLACEMENT_BAR,
+         'options' => [['value' => '2', 'label' => 'Firma']]],
+        ['id' => 'account', 'label' => 'Účet', 'type' => 'text'],        // pod „+ Filtr“
+        ['id' => 'only_errors', 'label' => 'Jen chyby', 'type' => 'checkbox'],
+        ['id' => 'source_kind', 'label' => 'Zdroj', 'type' => 'select',
+         'placement' => ViewerFilter::PLACEMENT_HIDDEN, 'options' => […]],
     ];
 }
 ```
 
-- **select** — `<select>` s prázdnou option „— vše —". Závislý select:
-  `parentFilter` odkazuje na id jiného filtru, options se omezí na ty
-  s `option.parent === hodnota rodiče`; bez zvoleného rodiče je select
-  disabled a změna rodiče hodnotu potomka zruší.
-- **text** — debounced input; sémantiku (prefix/contains) určuje backend
-  v `selectRows()`.
-- **checkbox** — posílá `'1'`, odškrtnutí filtr odstraní.
+Klíče definice — konstanty a pravidla drží `Core\Viewer\ViewerFilter`:
 
-Jiné typy (historický `enum` v `AlertsViewer`) se přeskakují — bar se
-nezobrazí, dokud viewer nedeklaruje aspoň jeden podporovaný typ. Labely
-jdou z backendu (lokalizace přes `$this->language` / cfgItems), frontend
-překládá jen prázdnou option (`viewer.filters.all`).
+| Klíč | Význam |
+|---|---|
+| `id` | jméno v `filter[id]`; význam zná jen `selectRows()` vieweru |
+| `label` | popisek tlačítka, lokalizovaný serverem (katalog modulu, `columnLabel()`, `sharedText()` — ne literál) |
+| `type` | `select`, `text`, `checkbox`, `lookup`, `period` |
+| `placement` | `bar` = vlastní tlačítko lišty, **nejvýš tři na viewer**; `more` (výchozí) = pod „+ Filtr“; `hidden` = v nabídce není, nastaví ho jen proklik (`open_viewer` s `filters`) |
+| `options` | `[{value, label, parent?}]` u `select` |
+| `default` | výchozí hodnota (string; `'1'` u `checkbox`) |
+| `parentFilter` | závislý `select` — `options` se omezí na `parent === hodnota rodiče`, bez rodiče je neaktivní a změna rodiče ho ruší |
+| `lookup` | u typu `lookup`: `{table, filter}` jako u pole formuláře |
+| `fiscalYears`, `granularities` | u typu `period` (níže) |
 
-**Výchozí hodnota — `default`.** Definice může nést `'default' =>
-<hodnota>` (string pro `select` / `text`, `'1'` pro `checkbox`). Backend
-nic dalšího nedělá, hodnota jde klientovi v `meta.filters`;
-`utils/viewerFilters.js` (`initialFilterValues()`) z ní při otevření
-vieweru sestaví `activeFilters` a první fetch jde už s ní. Precedence:
-**`pendingFilters` z akce `open_viewer` > `default`** (`{...defaults,
-...pending}`) — volající, který chce jinou hodnotu, ji posílá explicitně;
-pending s prázdnou hodnotou default ruší. Default závislého selectu platí
-jen když má rodič hodnotu. Uživatel výchozí hodnotu mění a ruší jako
-každou jinou („— vše —" klíč maže); přepnutí vieweru ji obnoví. Jediný
-helper pro „aktuální fiskální rok" je `Core\Viewer\FiscalYearFilter`
-(rok obsahující dnešek, jinak nejnovější) — používá ho deník
-i saldokonto.
+Typy:
 
-První uživatel: `JournalViewer` (`economy.accounting.journal`) — fiskální
-rok (výchozí aktuální rok přes `FiscalYearFilter`) / měsíc (závislý
-select), prefix účtu, partner, jen chyby.
+- **select** — nabídka voleb; „vše“ je zrušení filtru, ne volba (žádná
+  položka `all` v `options`).
+- **text** — pole v bublině; použije se po krátké prodlevě psaní, Enter
+  hned. Sémantiku (prefix / contains) určuje `selectRows()`.
+- **checkbox** — přepínací tlačítko, posílá `'1'`.
+- **lookup** — hledání záznamu velké tabulky týmž `LookupInput` a týmž
+  endpointem `GET /_ui/lookup/{table}/search` jako pole formuláře (tabulka
+  musí mít registrovaný `TableLookup`). Hodnota je **id záznamu**.
+- **period** — výběr období sdílený s reporty (`reports/PeriodGrid`).
+  Definice nese `fiscalYears` (`[{id, name, months}]`, nejnovější první)
+  a `granularities` (podmnožina `month`, `quarter`, `halfYear`, `year`).
+  Hodnota: `""` = Vše, `"<id roku>"` = celý rok, `"<id roku>:<od>-<do>"` =
+  interval běžných měsíců roku (pořadí 1…n). Definici skládá
+  `UsesFiscalPeriods::fiscalPeriodFilter(id, label, granularities,
+  výchozí letošní rok)`, hodnotu čte `parsePeriod()` → `?PeriodSelection`
+  (neplatná hodnota, cizí rok i nepovolená granularita = `null` = Vše,
+  nikdy výjimka) a podmínku dává `PeriodSelection::condition(sloupec
+  roku, sloupec měsíce)`: celý rok `rok = id` (včetně otevíracího
+  a uzávěrkového období), interval `měsíc IN (id měsíců)`. Viewer bez
+  sloupců roku a měsíce si z výběru odvodí rozsah dat sám (Prodejky
+  evidence tržeb).
+
+Historický typ `enum` zanikl (#213 U14) — filtr neznámého typu frontend
+nekreslí a `ViewerFilterPlacementTest` hlídá nad všemi deklarovanými
+viewery platný typ, platné umístění a nejvýš tři filtry `bar`.
+
+**Popisek hodnoty — `filterLabels`.** Tlačítko aktivního filtru ukazuje
+hodnotu slovy. Frontend ji umí sám u období, u volby z `options` a u
+záznamu, který uživatel právě vybral; ostatní (lookup po znovunačtení,
+skrytý filtr z prokliku nesoucí id) dodává server: odpověď `rows` nese na
+stránce 0 `filterLabels` (`{id filtru: text}`, jen aktivní filtry, bez
+`viewGroup` a `bottomTab`) z `TableViewer::filterValueLabels(array
+$active)`. Základ vrací label z `options`; viewer ji přepíše pro hodnoty,
+které jsou id (`DocsHeadsViewer` jméno partnera, `JournalViewer` název
+majetku a zakázky). Filtr bez popisku ukáže syrovou hodnotu. Pořadí
+v `filterValueLabel()`: výběr uživatele → období → `options` →
+`filterLabels` → hodnota.
+
+**Výchozí hodnota — `default`.** Backend ji jen pošle v `meta.filters`;
+`initialFilterValues()` z ní při otevření vieweru sestaví hodnoty a první
+dotaz jde už s ní. Precedence: **`pendingFilters` z akce `open_viewer` >
+`default`** (`{...defaults, ...pending}`) — volající, který chce jinou
+hodnotu, ji posílá výslovně a prázdnou hodnotou default ruší. Default
+závislého selectu platí, jen když má rodič hodnotu. „Zrušit všechny
+filtry“ vrací výchozí hodnoty (`defaultValues()`), ne prázdné, a nabízí
+se, jen když se od nich hodnoty liší (`differsFromDefaults()`). Letošní
+fiskální rok jako výchozí období (rok obsahující dnešek, jinak
+nejnovější) dává `fiscalPeriodFilter(…, true)` — deník a saldokonto;
+doklady mají výchozí Vše.
+
+Kdo filtry má: deník (`JournalViewer` — období, účet a partner v liště,
+variabilní symbol, středisko a jen chyby pod „+ Filtr“; majetek a zakázka
+skryté z prokliku), saldokonto, všechny
+dokladové viewery (`DocsHeadsViewer` — Období, Partner, skrytý Zdroj),
+Osoby (Typ osoby), Prodejky evidence tržeb, Upozornění a další — úplný
+výčet prochází `ViewerFilterPlacementTest`.
 
 ### Formát řádku (`renderRow()`)
 
@@ -1561,7 +1659,7 @@ opuštěný záznam se zahodí. Nepovinná prop `onDirtyChange(dirty)` (přes
 v obsahu detailu: `Viewer.svelte` se pak při kliku nebo dvojkliku na jiný
 řádek a při zavření draweru zeptá (`ConfirmDialog` Zahodit / Zůstat, texty
 `form.unsaved*`) a obnovu detailu po akci záznamu nebo po uložení formuláře
-téhož záznamu udělá potichu. Přepnutí záložky stavů, filtr, hledání
+téhož záznamu udělá potichu. Přepnutí stavu, filtr, hledání
 a navigace jinam se nehlídají — rozepsaný text se při nich ztratí.
 
 ### Přílohy záznamu (`detail.attachments`)
@@ -1615,7 +1713,10 @@ kreslí ho i editační formulář (Layout → Formulář s náhledem přílohy)
 ### Akce detailu (`detail.actions`)
 
 `renderDetail()` může vedle `tabs` vrátit i `actions` — řádek per-record
-tlačítek nad taby (vzor `AlertsViewer::buildDetailActions`):
+tlačítek nad taby (vzor `AlertsViewer::buildDetailActions`). **Sem patří
+každá akce nad jedním záznamem** — lišta vieweru nese jen akce seznamu
+a výběrem řádku se nemění (#213 D196; Zařadit do Spisovny a Znovu
+analyzovat u Došlé pošty jsou proto tady, ne v liště):
 
 ```json
 {"id": "reaccount", "label": "Přeúčtovat", "kind": "button", "variant": "secondary",
@@ -1893,7 +1994,7 @@ Viz také `docs/doc-states.md` — sekce Viewer systém.
 | `base.persons` | `base.persons` | `PersonsViewer` | Archivační docStates, fulltext search přes full_name/company_id/email/person_id |
 | `core.mail.incoming` | `core.mail` | `IncomingMessagesViewer` | Vlastní docStates (`core.mail.docStatesIncoming`), JOIN na schránku, relativní formátování received_at, 4 detail taby (Obsah / Analýzy / Návrh / Originál), přílohy kreslí Obsah (`detailAttachments: "content"`) |
 | `tasks.core` | `tasks.core` | `TasksViewer` | Úkoly s časovou osou (#199): záložky Otevřené / Uzavřené s popisky ze serveru, filtry Řešitel (Já / Nepřiřazeno / uživatel) a Vytvořené mnou, hledání i podle čísla (`14`, `#14`), řádek s avatarem řešitele, číslem, počtem komentářů a termínem; detail = tab Úkol s obsahem `task-timeline` a tab Přílohy (`detailAttachments: "tab"`), akce záznamu Přeřadit |
-| `economy.accounting.journal` | `economy.accounting` | `JournalViewer` | Read-only (prázdný toolbar, bez docStates, bez formu), custom filtry přes `getFilters()` vč. závislého selectu a výchozího aktuálního roku (`default`), detail akce `open_viewer` na zdrojový doklad; filtr dimenze `dim_{id}` hledá text v popisku, hodnota `#123` = přesně záznam s tímto id (odkaz „Otevřít v deníku“ z karty majetku) |
+| `economy.accounting.journal` | `economy.accounting` | `JournalViewer` | Read-only (prázdný toolbar, bez docStates, bez formu), custom filtry přes `getFilters()` vč. období (`period`, výchozí letošní rok), detail akce `open_viewer` na zdrojový doklad; filtr dimenze `dim_{id}`: středisko hledá text v popisku (pod „+ Filtr“), majetek a zakázka jsou skryté a nastaví je jen proklik hodnotou `#123` = přesně záznam s tímto id (odkaz „Otevřít v deníku“ z karty majetku; tlačítko filtru pak nese název záznamu z `filterLabels`) |
 
 Nové viewery přidávají moduly přes `module.jsonc.viewers[]` — jakmile je viewer registrován, automaticky se objeví v navigaci (ikona z `iconMap`, fallback `iconTable`).
 
@@ -2688,7 +2789,8 @@ a posílá v API odpovědi v aktuálním jazyce (`Accept-Language` header):
 
 - toolbar tlačítka ve vieweru (`Add` / `Přidat`, `Open` / `Otevřít`) —
   `TableViewer::getToolbarActions()` čte z cfgItem
-  `core.system.viewerDefaults.toolbarActions`. Module-specific override
+  `core.system.viewerDefaults.toolbarActions` (obě vrací vždy, výběr řádku
+  je nemění — #213 D196). Module-specific override
   (např. mail `New message` / `Nová zpráva`) v `core.mail.viewerDefaults`.
 - záložky editačních formulářů (`Contact` / `Kontakt`, `General` / `Obecné`)
   — `JsoncFormLoader` aplikuje `ConfigLocalizer::localize()` na `:cs`/`:en`

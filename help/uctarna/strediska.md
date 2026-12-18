@@ -49,8 +49,9 @@ na nich není.
 
 **Zápisy střediska**
 
-1. V **Účetním deníku** napiš do filtru **Středisko** kód nebo část názvu.
-   Sloupec **Středisko** je u každého zápisu.
+1. V **Účetním deníku** klikni v liště na **+ Filtr** a do pole
+   **Středisko** napiš kód nebo část názvu. Sloupec **Středisko** je
+   u každého zápisu.
 2. Na záložce **Zaúčtování** v detailu dokladu a na vytištěné
    [Kontaci](tisk-kontace.md) je sloupec **Středisko**, když ho některý
    zápis nese.

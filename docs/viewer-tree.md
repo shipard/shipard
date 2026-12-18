@@ -12,7 +12,7 @@ s podzakázkami apod.
 ## 1. Princip
 
 Stejně jako grid je strom **layout jednoho vieweru, ne jiná třída**.
-Filtry, hledání, záložky stavů, toolbar, formuláře a detail jsou sdílené;
+Filtry, hledání, stav, akce (celá lišta vieweru, #213), formuláře a detail jsou sdílené;
 strom přidává jen vlastní výběr řádků a jejich render.
 
 | Sdílené (beze změny) | Jen strom |
@@ -214,11 +214,11 @@ Paměť: klíč `shpd_viewer_tree_open:<DS>`, hodnota mapa `{viewerId: [id, …]
 |---|---|---|
 | nic uloženo | kořeny s dětmi — vidět je druhá úroveň | až první změnou |
 | uloženo | uložená sada | ano, každou změnou |
-| **dočasný pohled** — hledání, vlastní filtr (jiný než výchozí), jiná záložka stavů než výchozí | všechno; klikání na chevrony žije jen v dočasné kopii | ne |
+| **dočasný pohled** — hledání, vlastní filtr (jiný než výchozí), jiný stav než výchozí | všechno; klikání na chevrony žije jen v dočasné kopii | ne |
 
 Po opuštění dočasného pohledu platí zase uložené rozbalení. Rozbalit vše
-/ Sbalit vše (dvě ikony vedle hledání, jen ve stromu) v dočasném pohledu
-mění jen dočasnou kopii.
+/ Sbalit vše (dvě ikony v liště vieweru za hledáním, jen ve stromu)
+v dočasném pohledu mění jen dočasnou kopii.
 
 Rozbalení navíc otevírají dvě věci a obě ukládají:
 

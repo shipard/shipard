@@ -86,9 +86,10 @@ zakázka. Úprava jde přes **V opravě**:
   konci období** poslední den. Datum vystavení i DUZP je tento den,
   splatnost = plus dny z předpisu, na faktuře je **Období**, text
   s obdobím, VS, zakázka a středisko.
-- Koncepty najdeš ve **Faktury vydané** (filtr **Zdroj** = **Periodická
-  fakturace**) a na Dashboardu jako jednu kartu *N konceptů z periodické
-  fakturace ke kontrole*. Zkontroluj je a dej **V pořádku** — pak je
+- Koncepty najdeš na Dashboardu jako jednu kartu *N konceptů z periodické
+  fakturace ke kontrole* — otevře **Faktury vydané** vyfiltrované na
+  **Zdroj: Periodická fakturace**. Ručně se filtr **Zdroj** ve fakturách
+  nastavit nedá. Zkontroluj je a dej **V pořádku** — pak je
   pošli jako každou jinou fakturu.
 - Zakázka **V opravě** se přeskočí; po návratu do **V pořádku** běh
   dožene všechna splatná období. Období začínající po **Ukončení** se

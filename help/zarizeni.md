@@ -77,8 +77,8 @@ dopadlo — **Odesláno**, **Chyba** s kódem chyby, nebo **Neověřeno**.
 
 ## Na co narazíš
 
-- **Zneplatnění nejde vrátit.** Zneplatněné zařízení zůstane v seznamu na
-  záložce archivu; chceš-li s ním dál pracovat, zaregistruj ho znovu —
+- **Zneplatnění nejde vrátit.** Zneplatněné zařízení zůstane v seznamu
+  ve stavu **Archív**; chceš-li s ním dál pracovat, zaregistruj ho znovu —
   vznikne nový záznam a tiskárnu a pokladnu mu nastavíš znovu.
 - **V prohlížeči zařízení nezaregistruješ.** Panel **Toto zařízení** ti
   řekne, že registrovat jde jen z nativní aplikace.

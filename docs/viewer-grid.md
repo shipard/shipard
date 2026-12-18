@@ -208,8 +208,10 @@ Platí pro **oba layouty** — normalizace spanů se vytahuje z
 
 ### 4.1 `Viewer.svelte` — orchestrace
 
-Zůstává orchestrátorem; taby viewGroups, search, `ViewerFilters`,
-číselné řady, infinite scroll, formuláře, mobile top bar se **nemění**.
+Zůstává orchestrátorem; lišta vieweru (stav, akce, hledání, filtry —
+`ViewerBar.svelte`, #213, `docs/frontend.md` → Lišta vieweru), číselné
+řady, infinite scroll, formuláře a mobile top bar jsou pro všechny layouty
+stejné.
 Přibývá:
 
 - `activeLayout` state — inicializace po fetchMeta:
@@ -356,8 +358,8 @@ protected function buildSortedOrderBy(array $columnMap, string $default, string 
 
 ### 7.2 Toggle layoutů (D10)
 
-- Ikona vedle searche, viditelná, když jsou na daném zařízení aspoň dva
-  layouty. Přepínač je **cyklus přes `meta.layouts`**: další layout
+- Ikona v liště vieweru za hledáním, viditelná, když jsou na daném
+  zařízení aspoň dva layouty. Přepínač je **cyklus přes `meta.layouts`**: další layout
   v pořadí, po posledním zase první (`utils/viewerLayoutPick.js` —
   `nextLayout()`); ikona a popisek ukazují cíl (`list` → seznam, `grid` →
   tabulka, `tree` → strom). Viewer se dvěma layouty tak přepíná tam

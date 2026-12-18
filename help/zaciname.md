@@ -2,7 +2,7 @@
 title: Začínáme
 summary: Co dělat po prvním přihlášení — dokončit nastavení, dostat do Shipardu první fakturu a zorientovat se v levém panelu.
 keywords: [začínáme, začínám, první přihlášení, první spuštění, první kroky, co mám dělat, kde začít, nový zdroj dat, orientace v aplikaci, dashboard]
-related: [prvni-nastaveni.md, posta/prijem-posty.md, posta/kontrola-vytezeni.md, faktury-prijate/dokonceni-dokladu.md, faktury-vydane/vystaveni-faktury.md, co-shipard-umi.md]
+related: [prvni-nastaveni.md, posta/prijem-posty.md, posta/kontrola-vytezeni.md, faktury-prijate/dokonceni-dokladu.md, faktury-vydane/vystaveni-faktury.md, co-shipard-umi.md, seznamy.md]
 ---
 
 # Začínáme
@@ -54,6 +54,10 @@ Orientace v levém panelu:
 | **Účtárna** | Účetní deník, saldokonta, bankovní transakce |
 | **Základní** | Osoby (dodavatelé a odběratelé), položky, Spisovna |
 
+Každá agenda je seznam s lištou nahoře: vlevo stav (**Aktivní**, **Archív**,
+**Koš**), tlačítka, hledání a filtry — u dokladů třeba **Období**
+a **Partner**. Podrobně [Práce se seznamy](seznamy.md).
+
 ## Na co narazíš
 
 - **Shipard je v alfě.** Hlavní věci fungují, ale narazíš na chyby
@@ -69,6 +73,7 @@ Orientace v levém panelu:
 - [První nastavení zdroje dat](prvni-nastaveni.md) — karta Dokončit
   nastavení krok za krokem
 - [Co Shipard umí](co-shipard-umi.md) — přehled agend v aplikaci
+- [Práce se seznamy](seznamy.md) — stav, hledání, filtry a období
 - [Příjem pošty](posta/prijem-posty.md) — jak dostat fakturu do Shipardu
 - [Kontrola vytěženého dokladu](posta/kontrola-vytezeni.md) — porovnání
   návrhu s originálem

@@ -64,8 +64,10 @@ odpisy, přerušení a počáteční stav se neúčtují.
   převzatá ze starého systému má stav **Zaúčtováno ve starém systému**:
   takové události Shipard znovu neúčtuje, nepočítá je jako nezaúčtované
   a zaúčtování začíná prvním obdobím po nich.
-- V **Účtárna → Účetní deník** je sloupec a filtr **Majetek** — obraty
-  účtu jdou rozpadnout po kartách.
+- V **Účtárna → Účetní deník** je sloupec **Majetek** — obraty účtu jdou
+  rozpadnout po kartách. Deník jen jedné karty otevřeš z jejího detailu
+  tlačítkem **Otevřít v deníku**; ručně se filtr na kartu v deníku
+  nastavit nedá.
 
 **Zrušení zaúčtování období**
 

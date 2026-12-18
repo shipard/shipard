@@ -82,10 +82,11 @@ toho, kdo ji udělal. Oprava názvu nebo popisu se nezapisuje.
 
 **Hledání a filtry**
 
-- Záložky **Otevřené**, **Uzavřené** a **Vše**. Otevřené úkoly jsou
+- Stav **Otevřené**, **Uzavřené** a **Vše** přepneš prvním tlačítkem
+  lišty nad seznamem. Otevřené úkoly jsou
   seřazené podle termínu — nejbližší nahoře, úkoly bez termínu na konci.
 - Filtr **Řešitel**: **Já**, **Nepřiřazeno**, nebo konkrétní uživatel.
-- Zaškrtávátko **Vytvořené mnou** nechá jen úkoly, které jsi založil.
+- Tlačítko **Vytvořené mnou** nechá jen úkoly, které jsi založil.
 - Do pole **Hledat…** napiš část názvu nebo popisu, nebo číslo úkolu
   (`14` i `#14`).
 

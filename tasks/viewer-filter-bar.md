@@ -1,6 +1,6 @@
 # Viewer — lišta přes seznam i detail a filtry seznamů
 
-**Stav:** naplánováno — design #213 D187–D201 a upřesnění U1–U14 schválené 2026-12-18, čeká na implementaci
+**Stav:** částečně — kód, testy a dokumentace hotové 2026-12-18 (7 commitů, celá sada 17 153 testů, `npm test` 828); proklik v Chromiu na ukázkovém zdroji dat prošel kromě upozornění periodické fakturace, stromu s daty a wild shellu (podrobně Hotovo když); zbývá ruční ověření na dev serveru (Firefox, telefon) a `ds-upgrade` zdrojů dat (text „Období“ je nově ve sdíleném katalogu — bez upgradu má filtr období v deníku a saldokontu anglický popisek)
 
 ## Kontext / Cíl
 
@@ -135,11 +135,12 @@ Na úzkém vieweru a telefonu se filtry schovají do jednoho tlačítka.
   |---|---|---|
   | doklady (všechny dokladové viewery) | měsíc, čtvrtletí, rok | Vše |
   | Účetní deník (nahradí `fiscal_year` + `fiscal_month`) | měsíc, čtvrtletí, rok | aktuální rok (jako dnes) |
-  | saldokonto — Případy, Pohyby, Účty saldokonta | rok | aktuální rok (jako dnes) |
+  | saldokonto — Případy, Pohyby | rok | aktuální rok (jako dnes) |
   | Prodejky (nahradí select `period` po měsících, id `period`) | měsíc, čtvrtletí, rok | Vše |
 
   Výchozí aktuální rok zůstává tam, kde je dnes — D192 „výchozí Vše“ platí
-  pro nově zaváděné období.
+  pro nově zaváděné období. **Účty saldokonta Období nemají** (oprava
+  2026-12-18): tabulka nemá sloupec roku, viewer filtruje jen Saldokonto.
 - **U4 Tlačítko filtru.** Sdílená komponenta `ViewerFilterButton`: výška
   a rámeček ovládacího prvku (vzor spouštěče `PeriodPicker`, #156).
   - neaktivní: popisek + ▾ („Partner ▾“), popisek barvou textu;
@@ -236,7 +237,7 @@ Na úzkém vieweru a telefonu se filtry schovají do jednoho tlačítka.
   | Bankovní transakce | Jen chyby zaúčtování | — | — | |
   | Saldokonto — Případy | Období, Partner, Po splatnosti | Var. symbol, Druh, Měna, Splatné do (dní), Včetně uzavřených | — | |
   | Saldokonto — Pohyby | Období, Partner, Jen otevřené | Var. symbol, Spec. symbol | — | |
-  | Účty saldokonta | Období, Saldokonto | — | — | |
+  | Účty saldokonta | Saldokonto | — | — | bez Období — tabulka nemá sloupec roku (oprava 2026-12-18) |
   | Pravidla účtování | Syntetika, Účet | — | — | |
   | Majetek | Typ, Účetní skupina | — | — | |
   | Zakázky | Druh, Typ | — | — | |
@@ -401,23 +402,64 @@ Ručně (Firefox, Chrome; telefon), zdroj dat `free` s demo sadou:
 
 ## Hotovo když
 
-- [ ] Lišta přes seznam i detail ve všech viewerech včetně tabulky a stromu
+- [x] Lišta přes seznam i detail ve všech viewerech včetně tabulky a stromu
       (D187, D198, U9)
-- [ ] Stav v rozbalovacím tlačítku (D188, U7)
-- [ ] Akce lišty nezávislé na výběru, Otevřít neaktivní bez výběru,
+- [x] Stav v rozbalovacím tlačítku (D188, U7)
+- [x] Akce lišty nezávislé na výběru, Otevřít neaktivní bez výběru,
       Z registru vždy, akce pošty v detailu (D196, D197, U8)
-- [ ] Filtry jako tlačítka s umístěním a limitem, „+ Filtr“, aktivní filtr
+- [x] Filtry jako tlačítka s umístěním a limitem, „+ Filtr“, aktivní filtr
       vždy vidět (D190, D191, U1, U4–U6)
-- [ ] Období z reportů s „Vše“ v dokladech, deníku, saldokontu a prodejkách
+- [x] Období z reportů s „Vše“ v dokladech, deníku, saldokontu a prodejkách
       (D192, U2, U3)
-- [ ] Zdroj skrytý a funkční z prokliku (D194, U12)
-- [ ] `enum` převedený, chování viewerů beze změny (U14)
-- [ ] Úzká lišta a telefon (D199, D200, U10, U11)
-- [ ] Nové filtry doklady a Osoby (D201, U13)
-- [ ] Testy z kroků 1–5, `npm test`, `check:i18n`, `build`, kontroly CSS
+- [x] Zdroj skrytý a funkční z prokliku (D194, U12)
+- [x] `enum` převedený, chování viewerů beze změny (U14)
+- [x] Úzká lišta a telefon (D199, D200, U10, U11)
+- [x] Nové filtry doklady a Osoby (D201, U13)
+- [x] Testy z kroků 1–5, `npm test`, `check:i18n`, `build`, kontroly CSS
       zelené
-- [ ] Dokumentace (krok 6)
-- [ ] Ruční ověření 1–15
+- [x] Dokumentace (krok 6)
+- [ ] Ruční ověření 1–15 — v Chromiu (Playwright, ukázkový zdroj dat)
+      prošly body 1–7, 9, 11–13 a 15, u bodu 10 jen otevření a lišta
+      (Upozornění a Kurzovní lístky jsou v sadě prázdné — shodu seznamu
+      hlídají testy) a lišta stromu bez dat; zbývá Firefox, skutečný
+      telefon (šířka 390 px ověřená jen v Chromiu), wild shell se dvěma
+      taby, strom Míst s daty (14) a upozornění periodické fakturace (8)
+
+## Jak to dopadlo (2026-12-18)
+
+Commity na `stable`: kroky 1–6 podle seznamu výše a mezi kroky 5 a 6
+oprava umístění filtru Typ u zakázek a smluv (U14), kterou krok 1 minul.
+
+Odchylky od zadání a vědomé změny chování:
+
+- **Účty saldokonta nemají Období** — tabulka nemá sloupec roku (U3 a U14
+  opravené výše).
+- **Dimenze deníku majetek a zakázka jsou skryté filtry** (U14): ruční
+  hledání deníku podle majetku a zakázky z lišty zmizelo, zůstává proklik
+  z karty; středisko se hledá textem pod „+ Filtr“.
+- **Prodejky evidence tržeb** nemají sloupce roku a měsíce — viewer si
+  z výběru období dohledá rozsah dat sám.
+- `PeriodFilter::condition()` je metoda `PeriodSelection`, kterou vrací
+  `parse()`; výběr období je rozdělený na mřížku `PeriodGrid` a spouštěč
+  `PeriodPicker` (bublina v bublině by zavřela rodiče).
+- `Popover` má novou šířku `content` — používá ji i výběr období reportů
+  (mřížka se do `22,5rem` nevešla).
+- **Upozornění:** požadavek bez filtru stavu vrací vše; výchozí
+  „otevřená“ je výchozí hodnota filtru. Filtry dříve typu `enum` frontend
+  nekreslil — teď jsou vidět.
+- **Hlavička draweru** úzkého vieweru nese jen Otevřít a akce, které
+  lišta seznamu nemá (ne Přidat a další akce seznamu podruhé).
+- **„Zrušit všechny filtry“** vrací výchozí hodnoty a nabízí se, jen když
+  se od nich hodnoty liší. Stav má v panelu filtrů nad čtyři skupiny
+  podobu výběru místo segmentů.
+- **Telefon:** v řádku hledání zůstává i přepínač layoutu a Rozbalit /
+  Sbalit stromu; `BottomSheet` je vrstva druhu `modal`.
+- **Text „Období“** je jednou ve sdíleném katalogu `core.system`
+  (`sharedText('period')`) — klíče `period` v katalozích účetnictví
+  a saldokonta zanikly, zdroje dat potřebují `ds-upgrade`.
+- **Nápověda:** vznikla stránka `help/seznamy.md`; `help/co-dnes-nejde.md`
+  říká, že filtry Majetek, Zakázka a Zdroj jdou nastavit jen odkazem a že
+  se filtry nepamatují.
 
 ## Pasti
 

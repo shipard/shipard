@@ -1637,10 +1637,14 @@ new/edit/delete (`getToolbarActions()` prázdné), bez docState tabů
   řádku navíc částka v měně dokladu s kódem. Chybové řádky: červený
   proužek (`stateStyle: error`) + ⚠. Řazení `accounting_date` desc,
   `id` desc.
-- **Filtry** (generický filtr bar `ViewerFilters.svelte`, viz
-  `docs/frontend.md` §7): fiskální rok, fiskální měsíc (závislý select
-  přes `parentFilter`), účet (prefix match), partner (contains na
-  jméno), dimenze deníku (§6, contains na popisek), Jen chyby.
+- **Filtry** (tlačítka v liště vieweru, #213 — `docs/frontend.md`
+  → Filtry vieweru): **období** (typ `period` — rok, čtvrtletí nebo
+  měsíc; výchozí letošní fiskální rok; celý rok filtruje `fiscal_year`
+  včetně otevíracího a uzávěrkového období, interval `fiscal_month`),
+  účet (prefix match) a partner (contains na jméno) s vlastním tlačítkem;
+  pod „+ Filtr“ variabilní symbol, středisko (contains na popisek)
+  a Jen chyby. Dimenze majetek a zakázka jsou skryté filtry — nastaví je
+  jen proklik z karty (hodnota `#id`) a tlačítko pak nese název záznamu.
   **Fulltext**: text, doc_number, account_number.
 - **Detail**: properties (Zápis s větou pravidla účtování, když ho řádek
   nese / Částky vč. obou měn / Doklad) + akce
@@ -1740,9 +1744,9 @@ Drobnosti zjištěné implementací:
 
 - tab Zaúčtování v detailu dokladu (podmíněný, composite; guard přes
   extension sloupec v `SELECT h.*`) + banner chyb + akce Přeúčtovat
-- `JournalViewer` s filtry; vznikly obecné frontend patterny: generický
-  filtr bar `ViewerFilters.svelte` (`TableViewer::getFilters()` →
-  `filter[id]=value`) a rozšíření `table` content typu o
+- `JournalViewer` s filtry; vznikly obecné frontend patterny: filtry
+  vieweru (`TableViewer::getFilters()` → `filter[id]=value`; od #213
+  tlačítka v liště vieweru místo řádku polí) a rozšíření `table` content typu o
   `columns[].align` / `row._class` — viz `docs/frontend.md` §7
 - task: `tasks/accounting-phase3.md` (vč. zapsaných rozhodnutí a dluhu
   `viewerDetailExtensions`)

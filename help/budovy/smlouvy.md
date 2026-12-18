@@ -156,14 +156,15 @@ smlouva se nefakturuje.
 - **Zrušit** — smlouva se neuskutečnila. Prázdné **Ukončení** se doplní
   stejně.
 
-Ukončené a zrušené smlouvy najdeš v seznamu na záložce archivu. Vrátit je
+Ukončené a zrušené smlouvy najdeš v seznamu, když stav v liště přepneš
+na **Archív**. Vrátit je
 jde tlačítkem **Opravit**.
 
 **Hledání a filtry**
 
 - Hledání prochází číslo, název, nájemce i názvy míst — smlouvu najdeš
   i podle čísla kanceláře.
-- V pravém panelu jsou filtry **Druh** a **Typ smlouvy**.
+- V liště nad seznamem jsou filtry **Druh** a **Typ smlouvy**.
 - Detail smlouvy ukazuje pod přehledem tabulku **Místa** se sloupcem
   **Umístění** (areál, budova, křídlo); kliknutím na místo otevřeš jeho
   detail.
