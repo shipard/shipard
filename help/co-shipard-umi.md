@@ -106,7 +106,7 @@ Sekce je vidět, jen když je zapnutý doplněk **Budovy** — zapíná ho admin
 
 Sekce je vidět, jen když je zapnutý doplněk **Importy — surová vrstva a převodník**, a jen administrátorovi — zapíná se v **Nastavení aplikace → Aplikace → Doplňky** (viz [Doplňky](doplnky.md)). Převádí data z jiného systému po krocích: zatím **účetní rozvrh, číselníky** (účty, bankovní účty, střediska) **a osoby** s adresami a bankovními účty — doklady ani počáteční stavy ještě ne (viz [Co Shipard dnes neumí](co-dnes-nejde.md)).
 
-Dokud převod probíhá, je ve stavovém řádku dole štítek **Převod dat** — vidí ho každý přihlášený uživatel. Po kliknutí vysvětlí, že data zdroje dat se při převodu přestavují a ruční změny v nich se ztratí. Administrátor má u štítku tlačítko **Otevřít Převod dat**. Štítek zmizí, až správce serveru zdroj převodu zamkne.
+Dokud převod probíhá, je ve stavovém řádku dole štítek **Převod dat** — vidí ho každý přihlášený uživatel. Po kliknutí vysvětlí, že data zdroje dat se při převodu přestavují a ruční změny v nich se ztratí. Ve zdroji dat v režimu převodu je štítek vidět už před načtením prvního snímku — říká, že zdroj dat na první snímek čeká. Administrátor má u štítku tlačítko **Otevřít Převod dat**. Štítek zmizí, až správce serveru zdroj převodu zamkne.
 
 | Agenda | Co s ní uděláš | Návod |
 |---|---|---|

@@ -127,6 +127,34 @@ final class MainConfigPatcher
     }
 
     /**
+     * Pojistka odchozí pošty zdroje dat (`mail.safety`, #191 D32): `null`
+     * sekci odebere, jinak ji zapíše, jak přišla — ověřuje ji volající
+     * (`MailSafetyConfig::dataSourceSection()`). Mění jen klíč `safety`;
+     * `mail.relay` a ostatní klíče sekce `mail` zůstávají, prázdná sekce
+     * `mail` se v `main.json` nedrží.
+     *
+     * @param array<string, mixed> $config
+     * @param ?array<string, mixed> $section
+     * @return array<string, mixed>
+     */
+    public static function withMailSafety(array $config, ?array $section): array
+    {
+        $mail = is_array($config['mail'] ?? null) ? $config['mail'] : [];
+        if ($section === null) {
+            unset($mail['safety']);
+        } else {
+            $mail['safety'] = $section;
+        }
+
+        if ($mail === []) {
+            unset($config['mail']);
+        } else {
+            $config['mail'] = $mail;
+        }
+        return $config;
+    }
+
+    /**
      * Časová zóna zdroje dat (`timeZone`, #179 D2). Jméno ověřuje volající
      * ({@see \Shipard\Core\Time\DataSourceTimeZone::isValid()}) — tady jen
      * zápis klíče.

@@ -7,6 +7,7 @@ namespace Shipard\Core\Config;
 use Shipard\Core\Auth\AuthPolicy;
 use Shipard\Core\Auth\PinPolicy;
 use Shipard\Core\Mail\MailRelayConfig;
+use Shipard\Core\Mail\MailSafetyConfig;
 
 /**
  * `config/main.json` zdroje dat. Tajemství (heslo k databázi, heslo relay
@@ -320,6 +321,17 @@ class DataSourceConfig
             $this->mailRelayParsed = true;
         }
         return $this->mailRelay;
+    }
+
+    /**
+     * Sekce `mail.safety` zdroje dat (#191 D32) — `null` = chybí. Nikdy
+     * nevyhazuje: chybná sekce je `drop` se `source: invalid`. Co pro zdroj
+     * dat skutečně platí, říká až `MailSafetyConfig::forDataSource()` —
+     * sekce smí pojistku serveru jen zpřísnit.
+     */
+    public function getMailSafetySection(): ?MailSafetyConfig
+    {
+        return MailSafetyConfig::dataSourceSection($this->data['mail'] ?? null);
     }
 
     /**

@@ -41,6 +41,14 @@ trait TempDataSource
         return new DataSourceConfig($this->dataSourceDir ?? $this->createDataSourceDir());
     }
 
+    /** Přepne dočasný zdroj dat do režimu převodu (`conversion` v `main.json`, #191 D34). */
+    protected function switchConversionOn(): void
+    {
+        $file = ($this->dataSourceDir ?? $this->createDataSourceDir()) . '/config/main.json';
+        $config = json_decode((string) file_get_contents($file), true);
+        file_put_contents($file, json_encode(['conversion' => true] + $config));
+    }
+
     protected function removeDataSourceDir(): void
     {
         DsSecretCipher::resetCache();

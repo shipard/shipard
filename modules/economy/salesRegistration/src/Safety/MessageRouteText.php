@@ -36,6 +36,10 @@ final class MessageRouteText
                         'Server safety switch: the salesRegistration section in server.json is invalid ({problem}) — nothing is sent.',
                         ['problem' => (string) $route->problem],
                     ),
+                    MessageRoute::DROP_CONVERSION => $t->t(
+                        'route.dropConversion',
+                        'The data source is in the conversion mode — nothing is sent.',
+                    ),
                     MessageRoute::DROP_UNKNOWN_MODE => $t->t(
                         'route.dropUnknownMode',
                         'The registration has an unknown mode — nothing is sent.',

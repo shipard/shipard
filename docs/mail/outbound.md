@@ -18,7 +18,7 @@ MailOutboxService ──── enqueue / enqueueAndSend ───▶ core_mail_o
     ▼                                                   ▼
 MailComposer                                     core_mail_outbox_log
     ▼                                                (řádek per pokus)
-MailSafetyGuard — pojistka serveru: beze změny / jiná obálka / nic
+MailSafetyGuard — výsledná pojistka zdroje dat: beze změny / jiná obálka / nic
     ▼
 TransportResolver ──▶ SMTP
     ├─ hit v core_mail_senders → custom SMTP (heslo přes DsSecretCipher)
@@ -28,7 +28,7 @@ TransportResolver ──▶ SMTP
 Třídy žijí v `src/Core/Mail/` (`Shipard\Core\Mail`), wiring dělá
 `MailServiceFactory::create($dsConfig, $db)` — jediné místo, kde se mergí
 relay konfigurace (DS override ?? server default) a kde služba dostane
-pojistku serveru (`MailSafetyConfig`).
+výslednou pojistku zdroje dat (`MailSafetyConfig::forDataSource()`).
 
 - **Kdo posílá** rozhoduje volající: explicitní `from` v `OutboundMessage`,
   jinak DS default ze settings klíče **`mail.defaultFrom`** (Nastavení →
@@ -143,10 +143,12 @@ Jediná cesta zápisu je dedikovaný endpoint.
 
 Dev a testovací servery pracují s kopiemi ostrých dat — se skutečnými
 adresami partnerů. Pojistka (#95) zajistí, že pošta z takového serveru
-skutečným příjemcům nedojde. Nastavuje se **jen na úrovni serveru**
-(`/etc/shipard/server.json`, vedle `mail.relay`). Zdroj dat ji přepsat
+skutečným příjemcům nedojde. Nastavuje se na serveru
+(`/etc/shipard/server.json`, vedle `mail.relay`) a **zdroj dat ji smí jen
+zpřísnit** — vlastní sekcí `mail.safety` v `main.json` nebo režimem
+převodu (§ Pojistka zdroje dat níže, #191 D32, D33). Povolit ji zdroj dat
 nemůže: kopie ostrého zdroje si může přinést vlastní relay i odesílatele
-s vlastním SMTP, pojistku ne.
+s vlastním SMTP, pojistku serveru ne.
 
 ```json
 {
@@ -193,6 +195,63 @@ Chybu načtení relay `MailServiceFactory` polyká; pro pojistku to neplatí.
 Důsledek pro vývoj: dev server bez `mail.safety` neposílá nic, ani
 pozvánky a reset hesla. Kdo je potřebuje, nastaví `redirect`, nebo
 `allowlist` s vlastní doménou.
+
+### Pojistka zdroje dat (#191 D32, D33)
+
+Na produkčním serveru má pojistka serveru být `off` — ostrým zdrojům dat
+má pošta chodit. Zdroj dat, který na témže serveru nese převáděná nebo
+zkušební data, si proto pojistku zapíná sám: stejná sekce `mail.safety`
+(stejné režimy a pravidla jako na serveru) v jeho `config/main.json`.
+
+**Výsledná pojistka zdroje dat** se počítá na jednom místě —
+`MailSafetyConfig::forDataSource($server, $dsConfig)` — a první pravidlo,
+které platí, rozhoduje:
+
+| # | Podmínka | Výsledná pojistka | `scope` / `source` |
+|---|----------|-------------------|--------------------|
+| 1 | pojistka serveru není `off` (i výchozí nebo neplatná = `drop`) | pojistka serveru | `server` |
+| 2 | zdroj dat má sekci `mail.safety` s režimem jiným než `off` | sekce zdroje dat; neplatná = `drop` s `source: invalid` | `dataSource` |
+| 3 | zdroj dat je v režimu převodu (`conversion` v `main.json`) | `drop` | `dataSource` / `conversion` |
+| 4 | jinak | `off` (pojistka serveru) | `server` |
+
+Důsledky:
+
+- **Zdroj dat nikdy nic nepovolí.** Je-li pojistka serveru zapnutá, sekce
+  zdroje dat se nečte vůbec — kopie ostrého zdroje se sekcí `off` nebo
+  s vlastním cílem přesměrování na vývojovém serveru dál nic neposílá.
+- **`mode: off` v sekci zdroje dat se bere jako chybějící sekce**: platí
+  pravidlo 3 nebo 4. Zdroj dat v režimu převodu tak `off` nevypne —
+  cesta, jak z převáděného zdroje dat poštu pustit, je `redirect` nebo
+  `allowlist` (pozvánky uživatelům převodu), ne `off`.
+- **Neplatná sekce zdroje dat je `drop`** (fail-closed jako na serveru),
+  pokud na ni dojde řada (pravidlo 2).
+- **Režim převodu bez sekce = `drop`** (D33): zdroj dat, do kterého se
+  převádějí data cizího systému, nepošle ven nic, dokud to správce
+  výslovně nenastaví. `ds-conversion off` výchozí zachycení ukončí;
+  vlastní sekce zdroje dat platí dál.
+
+Sekci čte `DataSourceConfig::getMailSafetySection()` (`null` = sekce
+chybí) a **zapisuje ji jen `shpd-ds ds-mail-safety`**
+([cli.md](../cli.md#ds-mail-safety)): `show` vypíše pojistku serveru,
+sekci zdroje dat, režim převodu a výslednou pojistku s jejím původem,
+`set <režim>` sekci po ověření zapíše (`off` odmítne), `unset` ji odebere.
+Ruční úprava `main.json` potřeba není.
+
+Všichni, kdo pojistku čtou pro zdroj dat, berou výslednou:
+`MailServiceFactory` (odesílání), `/_app/info`, položka stavového řádku
+a `print-send`.
+
+**Zkoušení na vývojovém serveru.** Vývojový server má pojistku serveru
+zapnutou (bez sekce v `server.json` je to `drop`), takže platí pravidlo 1
+a sekce zdroje dat ani režim převodu se tam neprojeví: `ds-mail-safety
+set` sekci zapíše a hned varuje, že se nepoužije, `mail-send-test` skončí
+zachycený pojistkou serveru. Pravidla 2 a 3 jde na takovém serveru ověřit
+jen skriptem v procesu s vlastním souborem místo `server.json`
+(`new ServerConfig($soubor)` s `mail.safety.mode: off`) — skutečný
+`/etc/shipard/server.json` se kvůli zkoušce nemění. Takto bylo ověřeno
+(2026-12-18): sekce `redirect` zdroje dat přepíše obálku na cílovou adresu
+s prefixem `[TEST]`, zdroj dat v režimu převodu bez sekce skončí ve frontě
+jako `sent` se `safety_action = dropped` a transportem `safety:drop`.
 
 ### Kde se uplatní
 
@@ -242,18 +301,30 @@ zprávy udělat selhanou (další pokus by ji poslal znovu).
 - **`shpd-server doctor`** — v sekci Outbound mail řádek `Mail safety`:
   režim, cíl přesměrování a odkud se režim vzal (`configured` /
   `default`). Chybná sekce je chyba (`✗ … (invalid) — <problém>`), vypnutá
-  pojistka na neprodukčním serveru varování.
-- **`GET /_app/info`** → `mailSafety: {mode}`. Endpoint je veřejný, proto
-  jen režim — žádné adresy ani domény.
+  pojistka na neprodukčním serveru varování. Pod ním řádky zdrojů dat
+  s vlastní sekcí: neplatná sekce je chyba (i když ji pojistka serveru
+  právě překrývá), sekce, která se nepoužije (pojistka serveru není
+  `off`, nebo sekce říká `off`), varování, platná a použitá sekce řádek
+  `·` s režimem. Na produkčním serveru navíc řádek za každý zdroj dat,
+  kterému poštu drží režim převodu.
+- **`shpd-ds ds-mail-safety`** — pojistka serveru, sekce zdroje dat,
+  režim převodu, výsledná pojistka a její původ (`--json` pro skripty).
+- **`GET /_app/info`** → `mailSafety: {mode}` = režim **výsledné**
+  pojistky zdroje dat. Endpoint je veřejný, proto jen režim — žádné
+  adresy ani domény a žádný původ.
 - **UI** — stav je štítek **Pojistka pošty** ve stavovém řádku na každé
   obrazovce (#128 D4: položka `core.mailSafety` z `GET /_ui/status-items`,
-  `DataSourceStatusProvider`); věta „Pošta je na tomto serveru
-  přesměrovaná / zachycená / omezená na povolené adresy“ je v jeho
-  bublině. Důsledek se ukazuje tam, kde se projeví: v dialogu Odeslat
-  hláška `MailSafetyNotice` (režim čte z `appInfoStore`). Pruh nad agendou
-  Odeslaná pošta a nad stránkami Nastavení → Pošta zanikl.
+  `DataSourceStatusProvider`); věta v jeho bublině říká i původ: „Pošta
+  je na tomto serveru přesměrovaná / zachycená / omezená na povolené
+  adresy“ u pojistky serveru, „Pošta tohoto zdroje dat je …“ u sekce
+  zdroje dat a „Zdroj dat je v režimu převodu — pošta se zachytává, nic
+  neodejde skutečným příjemcům.“ u režimu převodu. Důsledek se ukazuje
+  tam, kde se projeví: v dialogu Odeslat hláška `MailSafetyNotice` (režim
+  čte z `appInfoStore`; věty původ neříkají — „Pošta je přesměrovaná /
+  zachycená / omezená na povolené adresy“). Pruh nad agendou Odeslaná
+  pošta a nad stránkami Nastavení → Pošta zanikl.
 - **CLI** — `mail-send-test` vypíše řádek `Safety:`, `print-send` řádek
-  `Mail safety:`.
+  `Mail safety:` (výsledná pojistka zdroje dat).
 
 ## Stavový automat outboxu
 
@@ -297,8 +368,8 @@ chybě.
   - `failed_24h` — terminálně selhané zprávy s pokusem za posledních 24 h,
   - `stuck_pending` — zprávy due přes 30 minut (worker neběží nebo leží
     transport; měří se od `next_attempt`, backoff není false positive).
-- **`shpd-server doctor`** — sekce Outbound mail: režim pojistky serveru
-  a per DS relay/senders nakonfigurovány, failed za 24 h, hloubka fronty,
+- **`shpd-server doctor`** — sekce Outbound mail: režim pojistky serveru,
+  pojistky zdrojů dat a per DS relay/senders nakonfigurovány, failed za 24 h, hloubka fronty,
   overdue pending (> 30 min = error).
 
 ## Runbook

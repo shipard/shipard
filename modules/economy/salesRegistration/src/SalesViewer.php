@@ -455,7 +455,7 @@ class SalesViewer extends TableViewer
     {
         return match ($problem) {
             ''               => '',
-            'safety'         => $this->text('problemSafety', 'stopped by the server safety switch'),
+            'safety'         => $this->text('problemSafety', 'stopped by the safety switch'),
             'noCertificate'  => $this->text('problemNoCertificate', 'the registration has no certificate'),
             'key'            => $this->text('problemKey', 'the private key cannot be used'),
             'noTestIdentity' => $this->text('problemNoTestIdentity', 'the test identity is missing'),

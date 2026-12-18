@@ -175,7 +175,12 @@ class VerifyConnectionAction implements RecordAction
     /** @param array<string, mixed> $record */
     private function route(array $record, RecordActionContext $context): MessageRoute
     {
-        return MessageRouteResolver::resolve($this->safety($context), (string) ($record['mode'] ?? ''), true);
+        return MessageRouteResolver::resolve(
+            $this->safety($context),
+            $context->dsConfig?->isConversion() ?? false,
+            (string) ($record['mode'] ?? ''),
+            true,
+        );
     }
 
     /** @param array<string, mixed> $record */

@@ -94,6 +94,19 @@ class RawSourceCommandTest extends RawLayerTestCase
         $this->assertSame('testSystem', $source['source_kind']);
         $this->assertNull($this->registry->activeSnapshot((int) $source['id']));
 
+        // Totéž párování znovu projde a nic nezmění — agent hostingu krok
+        // po pádu opakuje (#191 D37).
+        [$exit, $display] = $this->runSource([
+            'action' => 'set', 'code' => $code->code(),
+            '--transport' => TestTransport::TYPE, '--setting' => ['remote=old'],
+        ]);
+        $this->assertSame(0, $exit, $display);
+        $this->assertStringNotContainsString('was registered', $display);
+        $this->assertSame(
+            [$code->code() => ['transport' => TestTransport::TYPE, 'remote' => 'old']],
+            $this->sandboxMain()['importSources'],
+        );
+
         // Druhé nastavení párování přepíše a zdroj znovu nezakládá.
         [$exit, $display] = $this->runSource([
             'action' => 'set', 'code' => $code->code(),

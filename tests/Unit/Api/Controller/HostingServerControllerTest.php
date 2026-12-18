@@ -289,6 +289,116 @@ class HostingServerControllerTest extends TestCase
         $this->assertNull($this->db->dataSources[$reqId]['claimed_at']);
     }
 
+    // --- sekce conversion a schopnosti agenta (#191 D36, D37) ---
+
+    private const CONVERSION = '{"source":"testSystem-123456","transport":"sshGateway",'
+        . '"settings":{"remote":"old-1"},"modules":["imports.testSystem"]}';
+
+    private function queue(array $query = []): Response
+    {
+        return $this->controller->queue(
+            Request::fromArray('GET', '/api/v1/_hosting/server/queue', $query, '', [
+                'HTTP_HOST' => '127.0.0.1',
+                'HTTP_AUTHORIZATION' => 'Bearer ' . $this->token,
+            ]),
+            $this->db,
+            $this->tables(),
+        );
+    }
+
+    public function testQueueGivesTheConversionSectionToAnAgentThatDeclaresIt(): void
+    {
+        $reqId = $this->addRequest(['server' => $this->serverId, 'conversion' => self::CONVERSION]);
+
+        $requests = $this->queue(['capabilities' => 'future, conversion'])->getPayload()['data']['requests'];
+
+        $this->assertCount(1, $requests);
+        $this->assertSame([
+            'source' => 'testSystem-123456',
+            'transport' => 'sshGateway',
+            'settings' => ['remote' => 'old-1'],
+            'modules' => ['imports.testSystem'],
+        ], $requests[0]['conversion']);
+        $this->assertSame('creating', $this->db->dataSources[$reqId]['lifecycle']);
+    }
+
+    public function testQueueFailsAConversionRequestForAnAgentWithoutTheCapability(): void
+    {
+        $reqId = $this->addRequest(['server' => $this->serverId, 'conversion' => self::CONVERSION]);
+        $plainId = $this->addRequest(['server' => $this->serverId, 'ds_id' => 'dddd-dddd-dddd-dddd']);
+
+        $requests = $this->queue()->getPayload()['data']['requests'];
+
+        // Starší agent dostane jen běžný požadavek; převod se nepřevezme.
+        $this->assertSame([$plainId], array_column($requests, 'request_id'));
+        $this->assertArrayNotHasKey('conversion', $requests[0]);
+        $this->assertSame('failed', $this->db->dataSources[$reqId]['lifecycle']);
+        $this->assertNull($this->db->dataSources[$reqId]['claimed_at']);
+        $this->assertStringContainsString(
+            'does not support conversion requests',
+            (string) $this->db->dataSources[$reqId]['provision_error'],
+        );
+    }
+
+    public function testQueueFailsAClaimedConversionRequestToo(): void
+    {
+        // Požadavek převzatý novým agentem a nedokončený — starší agent ho
+        // při opakování nedostane.
+        $reqId = $this->addRequest(['server' => $this->serverId, 'lifecycle' => 'creating', 'conversion' => self::CONVERSION]);
+
+        $this->assertSame([], $this->queue(['capabilities' => 'other'])->getPayload()['data']['requests']);
+        $this->assertSame('failed', $this->db->dataSources[$reqId]['lifecycle']);
+    }
+
+    public function testQueuePeekWithoutTheCapabilityOmitsTheRequestAndWritesNothing(): void
+    {
+        $reqId = $this->addRequest(['server' => $this->serverId, 'conversion' => self::CONVERSION]);
+
+        $this->assertSame([], $this->queue(['peek' => '1'])->getPayload()['data']['requests']);
+        $this->assertSame('request', $this->db->dataSources[$reqId]['lifecycle']);
+        $this->assertNull($this->db->dataSources[$reqId]['provision_error'] ?? null);
+    }
+
+    public function testQueuePeekWithTheCapabilityShowsTheSection(): void
+    {
+        $reqId = $this->addRequest(['server' => $this->serverId, 'conversion' => self::CONVERSION]);
+
+        $requests = $this->queue(['peek' => '1', 'capabilities' => 'conversion'])->getPayload()['data']['requests'];
+
+        $this->assertCount(1, $requests);
+        $this->assertSame('testSystem-123456', $requests[0]['conversion']['source']);
+        $this->assertArrayNotHasKey('oidc', $requests[0]);
+        $this->assertSame('request', $this->db->dataSources[$reqId]['lifecycle']);
+    }
+
+    public function testQueueFailsARequestWithAnInvalidStoredSection(): void
+    {
+        $reqId = $this->addRequest(['server' => $this->serverId, 'conversion' => '{"source":"x"}']);
+
+        $this->assertSame([], $this->queue(['capabilities' => 'conversion'])->getPayload()['data']['requests']);
+        $this->assertSame('failed', $this->db->dataSources[$reqId]['lifecycle']);
+        $this->assertStringContainsString('conversion.source', (string) $this->db->dataSources[$reqId]['provision_error']);
+
+        // Peek neplatnou sekci jen vynechá.
+        $peekId = $this->addRequest(['server' => $this->serverId, 'ds_id' => 'eeee-eeee-eeee-eeee', 'conversion' => '{"source":"x"}']);
+        $this->assertSame([], $this->queue(['peek' => '1', 'capabilities' => 'conversion'])->getPayload()['data']['requests']);
+        $this->assertSame('request', $this->db->dataSources[$peekId]['lifecycle']);
+    }
+
+    public function testRequestWithoutTheSectionIsTheSameForBothAgents(): void
+    {
+        $this->addRequest(['server' => $this->serverId]);
+        $old = $this->queue(['peek' => '1'])->getPayload()['data']['requests'];
+        $new = $this->queue(['peek' => '1', 'capabilities' => 'conversion'])->getPayload()['data']['requests'];
+
+        $this->assertSame($old, $new);
+        $this->assertArrayNotHasKey('conversion', $new[0]);
+
+        $served = $this->queue()->getPayload()['data']['requests'];
+        $this->assertCount(1, $served);
+        $this->assertArrayNotHasKey('conversion', $served[0]);
+    }
+
     public function testQueueEmptyWithoutCanProvision(): void
     {
         $this->db->servers[$this->serverId]['can_provision'] = 0;

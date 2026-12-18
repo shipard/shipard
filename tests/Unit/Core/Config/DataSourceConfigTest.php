@@ -249,6 +249,34 @@ class DataSourceConfigTest extends TestCase
         $this->assertTrue($config->allowsReset());
     }
 
+    // ── Sekce mail.safety zdroje dat (#191 D32) ────────────────────────────
+
+    public function testMailSafetySectionIsNullWhenMissing(): void
+    {
+        $this->assertNull($this->configWith([])->getMailSafetySection());
+        $this->assertNull($this->configWith(['mail' => ['relay' => ['host' => 'smtp.example.com']]])->getMailSafetySection());
+    }
+
+    public function testMailSafetySectionIsParsedLikeTheServerOne(): void
+    {
+        $section = $this->configWith(['mail' => ['safety' => ['mode' => 'allowlist', 'allow' => ['@Example.com']]]])
+            ->getMailSafetySection();
+
+        $this->assertNotNull($section);
+        $this->assertSame(\Shipard\Core\Mail\MailSafetyConfig::MODE_ALLOWLIST, $section->mode);
+        $this->assertSame(['@example.com'], $section->allow);
+        $this->assertSame(\Shipard\Core\Mail\MailSafetyConfig::SCOPE_DATA_SOURCE, $section->scope);
+    }
+
+    public function testInvalidMailSafetySectionNeverThrows(): void
+    {
+        $section = $this->configWith(['mail' => ['safety' => ['mode' => 'redirect']]])->getMailSafetySection();
+
+        $this->assertNotNull($section);
+        $this->assertSame(\Shipard\Core\Mail\MailSafetyConfig::MODE_DROP, $section->mode);
+        $this->assertSame(\Shipard\Core\Mail\MailSafetyConfig::SOURCE_INVALID, $section->source);
+    }
+
     // ── Režim převodu a režim provisioningu (#185 D65, D72) ────────────────
 
     /** @param array<string, mixed> $extra */

@@ -17,7 +17,8 @@ use Shipard\Tests\Fixtures\Core\Config\ConfigRuntimeFactory;
 /**
  * Položka stavového řádku „Převod dat“ (#185 D36, D42): bez tabulek a bez
  * probíhajícího převodu nic, jinak jedna položka pro všechny přihlášené
- * s akcí do přehledu převodu jen pro správce. Které zdroje převod vedou
+ * s akcí do přehledu převodu jen pro správce; v režimu převodu je položka
+ * už před prvním snímkem (upřesnění D42). Které zdroje převod vedou
  * (otevřený s aktivním snímkem, ne zamčený), hlídá integrační
  * `ConversionStatusItemTest` nad skutečnou evidencí.
  */
@@ -38,6 +39,72 @@ final class ConversionStatusProviderTest extends TestCase
     {
         $this->assertSame([], $this->collect($this->db([])));
         $this->assertSame([], $this->collect($this->db([]), isAdmin: true));
+    }
+
+    public function testConversionModeBeforeTheFirstSnapshotShowsTheWaitingItem(): void
+    {
+        // Bez zdroje převodu i s otevřeným zdrojem bez snímku: zdroj dat čeká na první snímek.
+        foreach ([[], ['open'], ['locked', 'open']] as $states) {
+            $items = $this->collect($this->waitingDb($states), conversion: true);
+
+            $this->assertCount(1, $items);
+            $item = $items[0];
+            $this->assertSame(
+                ['imports.core.conversion', 'dataSource', 'info', 'cloud-download', 'Data conversion'],
+                [$item->id, $item->group, $item->tone, $item->icon, $item->label],
+            );
+            $this->assertSame(
+                'This data source is in conversion mode and is waiting for the first snapshot of the source system.'
+                . ' The data of the data source is rebuilt during the conversion — manual changes to it are lost.',
+                $item->text,
+            );
+            $this->assertSame([], $item->actions);
+        }
+    }
+
+    public function testWaitingItemGivesTheAdministratorThePageAction(): void
+    {
+        $item = $this->collect($this->waitingDb([]), userId: 1, isAdmin: true, conversion: true)[0];
+
+        $this->assertSame([$this->pageAction()], $item->actions);
+        $this->assertNull(StatusItemCollector::actionProblem($item->actions[0]));
+    }
+
+    public function testWaitingTextComesFromTheCatalog(): void
+    {
+        $config = ConfigRuntimeFactory::fromItems([ConversionStatusProvider::TEXTS_ITEM => [
+            'conversion.text.waiting' => ['text' => 'Zdroj dat čeká na první snímek.'],
+        ]]);
+
+        $item = $this->collect($this->waitingDb(['open']), config: $config, conversion: true)[0];
+
+        $this->assertSame('Zdroj dat čeká na první snímek.', $item->text);
+    }
+
+    public function testEndedConversionShowsNothingEvenInConversionMode(): void
+    {
+        // Zdroje převodu jsou a všechny zamčené — převod skončil, položka mizí jako dosud.
+        $this->assertSame([], $this->collect($this->waitingDb(['locked']), conversion: true));
+        $this->assertSame([], $this->collect($this->waitingDb(['locked']), isAdmin: true, conversion: true));
+    }
+
+    public function testOutsideConversionModeTheSourceStatesAreNotQueried(): void
+    {
+        $db = $this->createMock(DataSourceConnection::class);
+        $db->expects($this->once())->method('fetchAll')->willReturn([]);
+
+        $this->assertSame([], $this->collect($db));
+    }
+
+    public function testWithASnapshotTheConversionModeItemIsUnchanged(): void
+    {
+        $db = $this->createMock(DataSourceConnection::class);
+        $db->expects($this->once())->method('fetchAll')->willReturn([['id' => 7, 'code' => 'testSystem-a1']]);
+
+        $item = $this->collect($db, conversion: true)[0];
+
+        $this->assertStringContainsString('(source testSystem-a1)', $item->text);
+        $this->assertStringNotContainsString('waiting for the first snapshot', $item->text);
     }
 
     public function testTheSourcesComeFromOneQuery(): void
@@ -163,6 +230,23 @@ final class ConversionStatusProviderTest extends TestCase
             'kind' => 'open_page',
             'target' => ['pageId' => 'imports.core.conversion'],
         ];
+    }
+
+    /**
+     * Zdroj dat bez zdroje s aktivním snímkem: první dotaz (zdroje
+     * s probíhajícím převodem) nic nevrátí, druhý dá stavy zdrojů převodu.
+     *
+     * @param list<string> $states
+     */
+    private function waitingDb(array $states): DataSourceConnection
+    {
+        $db = $this->createStub(DataSourceConnection::class);
+        $db->method('fetchAll')->willReturnCallback(
+            static fn (mixed ...$args): array => str_contains((string) $args[0], 'SELECT DISTINCT [state]')
+                ? array_map(static fn (string $state): array => ['state' => $state], $states)
+                : [],
+        );
+        return $db;
     }
 
     /** @param list<array<string, mixed>> $sources řádky, které vrátí dotaz na zdroje s probíhajícím převodem */

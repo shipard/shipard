@@ -165,6 +165,10 @@ final class PageContract
                 "{$where} uses type '{$unshared[0]}' (allowed: " . implode(', ', DetailContent::SHARED_TYPES) . ')',
             );
         }
+        $problems = DetailContent::blockProblems($content);
+        if ($problems !== []) {
+            throw new \UnexpectedValueException("{$where}: {$problems[0]}");
+        }
     }
 
     /** @param array<mixed> $badges */

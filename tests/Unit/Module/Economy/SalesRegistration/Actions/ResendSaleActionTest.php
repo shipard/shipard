@@ -119,7 +119,7 @@ class ResendSaleActionTest extends TestCase
     {
         foreach ([
             [ScriptedSender::verified(), 'success', 'ověřovacím režimu'],
-            [ScriptedSender::dropped(), 'warning', 'pojistka tohoto serveru'],
+            [ScriptedSender::dropped(), 'warning', 'pojistka'],
             [ScriptedSender::rejectedByService(5, 'Neplatná data'), 'warning', 'Služba tržbu odmítla: Neplatná data'],
             [ScriptedSender::retryLater(), 'warning', 'další pokus je naplánovaný'],
             [ScriptedSender::ourProblem(SendResult::PROBLEM_NO_CERTIFICATE), 'warning', 'Důvod je v záložce Pokusy'],

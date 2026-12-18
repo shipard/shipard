@@ -246,4 +246,37 @@ class MainConfigPatcherTest extends TestCase
         $this->assertSame('Europe/Bratislava', $replaced['timeZone']);
         $this->assertSame(array_keys($added), array_keys($replaced), 'pozice klíče se nemění');
     }
+
+    // ── mail.safety zdroje dat (#191 D32) ───────────────────────────────────
+
+    public function testWithMailSafetyKeepsTheRelay(): void
+    {
+        $relay = ['host' => 'smtp.example.com', 'port' => 587, 'username' => 'u'];
+        $config = ['id' => 'abcd', 'mail' => ['relay' => $relay]];
+
+        $set = MainConfigPatcher::withMailSafety($config, ['mode' => 'redirect', 'redirectTo' => 'testy@example.com']);
+        $this->assertSame($relay, $set['mail']['relay']);
+        $this->assertSame(['mode' => 'redirect', 'redirectTo' => 'testy@example.com'], $set['mail']['safety']);
+
+        $this->assertSame($config, MainConfigPatcher::withMailSafety($set, null));
+    }
+
+    public function testWithMailSafetyCreatesAndRemovesTheMailSection(): void
+    {
+        $set = MainConfigPatcher::withMailSafety(['id' => 'abcd'], ['mode' => 'drop']);
+        $this->assertSame(['id' => 'abcd', 'mail' => ['safety' => ['mode' => 'drop']]], $set);
+
+        // Prázdná sekce `mail` se v main.json nedrží.
+        $this->assertSame(['id' => 'abcd'], MainConfigPatcher::withMailSafety($set, null));
+        $this->assertSame(['id' => 'abcd'], MainConfigPatcher::withMailSafety(['id' => 'abcd'], null));
+    }
+
+    public function testWithMailSafetyReplacesAMailKeyThatIsNotAnObject(): void
+    {
+        $this->assertSame(
+            ['mail' => ['safety' => ['mode' => 'drop']]],
+            MainConfigPatcher::withMailSafety(['mail' => 'broken'], ['mode' => 'drop']),
+        );
+        $this->assertSame([], MainConfigPatcher::withMailSafety(['mail' => 'broken'], null));
+    }
 }

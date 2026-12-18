@@ -57,6 +57,12 @@ Klient OIDC OP (D2) je aktivní, jen když jsou vyplněné **oba** sloupce —
 |---|---|---|
 | `mail_token` | encrypted_text, **sensitive** | `shpd_ak_` token DS pro `/_mail/incoming`. Mintuje agent (`mail-router-setup --json`) a hlásí ho confirmem; šifruje `HostingDataSourceDocument::beforeSave`. Dešifrovaný odchází jen endpointem `GET /_hosting/mail/lookup` (klíč mail-routeru, https). Ruční backfill: admin form (opt-in sensitive pole). |
 
+### Převod (conversion)
+
+| Sloupec | Typ | Popis |
+|---|---|---|
+| `conversion` | json, **system** | Sekce převodu požadavku (#191 D36, `docs/hosting.md` §5.3d): `{source, transport, settings, modules}` — zdroj dat vzniká v režimu převodu, se zapnutými moduly a spárovaným zdrojem převodu. Tvar drží jen `Core\Server\ConversionRequest`; dokument hodnotu ověří (`conversion_invalid`), pustí ji jen u nového požadavku (`conversion_requires_request`) a u uloženého řádku ji nemění (`conversion_immutable`). Ukládá se kanonický JSON. NULL = běžný požadavek. Do formuláře administrace nepatří — zapisuje ji akce, která požadavek zakládá. Agent ji dostane v položce fronty, jen když při stahování nahlásí `capabilities=conversion`. |
+
 ### Stav (status)
 
 | Sloupec | Typ | Popis |

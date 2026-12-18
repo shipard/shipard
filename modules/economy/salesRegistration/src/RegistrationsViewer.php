@@ -157,14 +157,14 @@ class RegistrationsViewer extends TableViewer
     }
 
     /**
-     * Hláška „kam zprávy jdou“ podle pojistky serveru a režimu registrace.
+     * Hláška „kam zprávy jdou“ podle režimu převodu, pojistky serveru a režimu registrace.
      *
      * @param array<string, mixed> $record
      * @return array<string, mixed>
      */
     private function routeNotice(array $record, ?SalesRegistrationType $type): array
     {
-        $route = MessageRouteResolver::resolve($this->safety(), (string) ($record['mode'] ?? ''));
+        $route = MessageRouteResolver::resolve($this->safety(), $this->conversion(), (string) ($record['mode'] ?? ''));
 
         return ['type' => 'notice'] + MessageRouteText::describe($route, $type, Texts::of($this->config));
     }
@@ -173,6 +173,12 @@ class RegistrationsViewer extends TableViewer
     protected function safety(): SalesRegistrationServerConfig
     {
         return SalesRegistrationServerConfig::forServer();
+    }
+
+    /** Zdroj dat je v režimu převodu — zprávy se neposílají (#191 D34). */
+    protected function conversion(): bool
+    {
+        return $this->dsConfig?->isConversion() ?? false;
     }
 
     /**

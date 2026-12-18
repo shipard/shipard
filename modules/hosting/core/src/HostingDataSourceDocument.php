@@ -8,6 +8,8 @@ use Shipard\Core\Document\Document;
 use Shipard\Core\Document\ValidationError;
 use Shipard\Core\Document\ValidationResult;
 use Shipard\Core\Security\DsSecretCipher;
+use Shipard\Core\Server\ConversionRequest;
+use Shipard\Core\Server\ConversionRequestException;
 use Shipard\Core\Utils\IdGenerator;
 use Shipard\Module\Hosting\Core\AddressKeys\AddressKeyRegistry;
 use Shipard\Module\Hosting\Core\AddressKeys\AddressKeyShape;
@@ -44,6 +46,12 @@ use Shipard\Module\Hosting\Core\AddressKeys\ReservedNames;
  *    → domainError). Obnova z koše s obsazeným klíčem skončí chybou
  *    `_form` `key_taken`. Přechody stavů proto jdou přes dokument
  *    (`stateTransitionsRunDocumentHooks`).
+ *
+ * 4. Sekce `conversion` (#191 D36, docs/hosting.md §5.3d): tvar ověřuje
+ *    {@see ConversionRequest} (`conversion_invalid` s cestou nálezu), nést
+ *    ji smí jen nový požadavek (`conversion_requires_request`) a u uloženého
+ *    řádku se nemění (`conversion_immutable`). Ukládá se kanonický JSON.
+ *    Jádro hostingu sekci nevykládá — jen ji předá agentovi ve frontě.
  */
 class HostingDataSourceDocument extends Document
 {
@@ -70,15 +78,29 @@ class HostingDataSourceDocument extends Document
     }
 
     /**
-     * Formát + rezervace web_id bez databáze — sdílené validací dokumentu
-     * a portálovým endpointem check-web-id; pravidla drží
-     * {@see AddressKeyShape::checkWebId()}. Očekává normalizovanou hodnotu.
+     * Formát + rezervace web_id bez databáze — pravidla pro každého, bere je
+     * validace dokumentu (formulář administrace, import, hosting-sync);
+     * drží je {@see AddressKeyShape::checkWebId()}. Očekává normalizovanou
+     * hodnotu.
      *
      * @return null|'format'|'reserved'
      */
     public static function checkWebIdRules(string $webId): ?string
     {
         return AddressKeyShape::checkWebId($webId);
+    }
+
+    /**
+     * Pravidla web_id pro samoobsluhu portálu (`check-web-id`,
+     * `create-datasource`) — navíc rezervované předpony `new-` a `old-`,
+     * které smí použít jen správce hostingu (#191 D9, D18);
+     * {@see AddressKeyShape::checkSelfServiceWebId()}.
+     *
+     * @return null|'format'|'reserved'
+     */
+    public static function checkSelfServiceWebIdRules(string $webId): ?string
+    {
+        return AddressKeyShape::checkSelfServiceWebId($webId);
     }
 
     /** Registr nad spojením dokumentu (stejná transakce); test ho podstrčí. */
@@ -158,6 +180,10 @@ class HostingDataSourceDocument extends Document
             }
         }
 
+        if (array_key_exists('conversion', $data)) {
+            $this->validateConversion($data, $isNew, $original, $result);
+        }
+
         if (!$isNew || (string) ($data['lifecycle'] ?? '') !== 'request') {
             return $result;
         }
@@ -203,6 +229,71 @@ class HostingDataSourceDocument extends Document
         return $result;
     }
 
+    /**
+     * Sekce `conversion` (#191 D36): platný tvar, jen u nového požadavku,
+     * u uloženého řádku beze změny. Platnou hodnotu nahradí kanonickým JSON.
+     *
+     * @param array<string, mixed> $data
+     * @param array<string, mixed>|null $original uložený řádek (klíče a `conversion`)
+     */
+    private function validateConversion(array &$data, bool $isNew, ?array $original, ValidationResult $result): void
+    {
+        $value = $data['conversion'];
+        if ($value === '' || $value === []) {
+            $value = null;
+        }
+
+        $request = null;
+        if ($value !== null) {
+            try {
+                $request = ConversionRequest::fromStored($value);
+            } catch (ConversionRequestException $e) {
+                $result->addError(
+                    ValidationError::FIELD_FORM,
+                    'Sekce převodu požadavku není platná: ' . $e->getMessage() . '.',
+                    'conversion_invalid',
+                );
+                return;
+            }
+        }
+
+        if ($isNew) {
+            if ($request !== null && (string) ($data['lifecycle'] ?? '') !== 'request') {
+                $result->addError(
+                    ValidationError::FIELD_FORM,
+                    'Sekci převodu smí nést jen nový požadavek na zdroj dat.',
+                    'conversion_requires_request',
+                );
+                return;
+            }
+        } else {
+            $stored = null;
+            $storedRaw = $original['conversion'] ?? null;
+            if ($storedRaw !== null && $storedRaw !== '') {
+                try {
+                    $stored = ConversionRequest::fromStored($storedRaw);
+                } catch (ConversionRequestException) {
+                    // Uložená hodnota mimo tvar: beze změny projde jen tatáž.
+                    if ($storedRaw === $value) {
+                        return;
+                    }
+                }
+            }
+            $same = $request === null ? $stored === null && ($storedRaw === null || $storedRaw === '')
+                : ($stored !== null && $request->equals($stored));
+            if (!$same) {
+                $result->addError(
+                    ValidationError::FIELD_FORM,
+                    'Sekce převodu se u existujícího zdroje dat nemění.',
+                    'conversion_immutable',
+                );
+                return;
+            }
+        }
+
+        $data['conversion'] = $request?->toJson();
+    }
+
     public function beforeSave(array &$data, ?array $originalData = null): void
     {
         $this->trackStateChange($data, $originalData);
@@ -224,6 +315,14 @@ class HostingDataSourceDocument extends Document
         $dsIdEmpty = (string) ($data['ds_id'] ?? ($originalData['ds_id'] ?? '')) === '';
         if ($wantsRequest && ($isNew || $dsIdEmpty)) {
             $this->prepareRequest($data);
+        }
+
+        // Sekce převodu jde do sloupce jako kanonický JSON (validate ji už
+        // převedl; pole sem dojde jen z přímého volání hooků mimo gateway).
+        if (array_key_exists('conversion', $data) && is_array($data['conversion'])) {
+            $data['conversion'] = $data['conversion'] === []
+                ? null
+                : ConversionRequest::fromArray($data['conversion'])->toJson();
         }
 
         foreach (['oidc_client_secret', 'mail_token'] as $secretColumn) {
@@ -336,7 +435,8 @@ class HostingDataSourceDocument extends Document
     }
 
     /**
-     * Uložený řádek pro práci s klíči — `ds_id`, `web_id`, `docState`.
+     * Uložený řádek pro práci s klíči a sekcí převodu — `ds_id`, `web_id`,
+     * `docState`, `conversion`.
      *
      * @return array<string, mixed>|null
      */
@@ -346,7 +446,7 @@ class HostingDataSourceDocument extends Document
             return null;
         }
         $rows = $this->db->fetchAll(
-            'SELECT ds_id, web_id, docState FROM hosting_core_data_sources WHERE id = %i',
+            'SELECT ds_id, web_id, docState, conversion FROM hosting_core_data_sources WHERE id = %i',
             $id,
         );
         $row = $rows[0] ?? null;

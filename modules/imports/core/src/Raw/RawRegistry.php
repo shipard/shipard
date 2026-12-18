@@ -184,6 +184,21 @@ final class RawRegistry
         );
     }
 
+    /**
+     * Převod skončil: zdroj dat má zdroje převodu a žádný není otevřený
+     * (všechny jsou zamčené). Zdroj dat bez zdroje převodu převod teprve
+     * čeká — položka stavového řádku se na to ptá jen v režimu převodu
+     * bez zdroje s aktivním snímkem (#185 D42).
+     */
+    public function conversionEnded(): bool
+    {
+        $states = array_column(
+            $this->db->fetchAll('SELECT DISTINCT [state] FROM [' . self::SOURCES . ']'),
+            'state',
+        );
+        return $states !== [] && !in_array(SourceState::Open->value, $states, true);
+    }
+
     // ── Snímky ─────────────────────────────────────────────────────────────
 
     /** Založí snímek ve stavu `loading` a vrátí jeho id. */

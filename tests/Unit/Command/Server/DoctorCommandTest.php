@@ -149,6 +149,11 @@ class TestableDoctorCommand extends DoctorCommand
     {
         return $this->checkMailSafety($config, $output);
     }
+
+    public function checkDataSourceMailSafetyPublic(PermissionSpec $spec, array $config, OutputInterface $output): int
+    {
+        return $this->checkDataSourceMailSafety($spec, $config, $output);
+    }
 }
 
 class DoctorCommandTest extends TestCase
@@ -1955,6 +1960,94 @@ class DoctorCommandTest extends TestCase
 
         $section = substr($tester->getDisplay(), (int) strpos($tester->getDisplay(), 'Outbound mail'));
         $this->assertStringContainsString('Mail safety: drop — nothing is sent', $section);
+    }
+
+    // ── Pojistka pošty zdrojů dat (#191 D32, D33) ────────────────────
+
+    /**
+     * @param array<string, mixed> $serverConfig
+     * @param array<string, array<string, mixed>> $dataSources id → klíče main.json navíc
+     * @return array{int, string}
+     */
+    private function dataSourceMailSafetyCheck(array $serverConfig, array $dataSources): array
+    {
+        $spec = $this->makeSpec();
+        foreach ($dataSources as $id => $extra) {
+            $this->createDataSourceFixture($spec, $id, extra: $extra);
+        }
+        $command = new TestableDoctorCommand($this->tempConfigPath, $spec);
+        $output  = new \Symfony\Component\Console\Output\BufferedOutput();
+        $errors  = $command->checkDataSourceMailSafetyPublic($spec, $serverConfig, $output);
+
+        return [$errors, $output->fetch()];
+    }
+
+    public function testDataSourceWithoutSectionOutsideConversionHasNoLine(): void
+    {
+        [$errors, $out] = $this->dataSourceMailSafetyCheck(['mode' => 'production'], [
+            'test-0001-test-0001' => ['mail' => ['relay' => ['host' => 'smtp.example.com']]],
+        ]);
+
+        $this->assertSame(0, $errors);
+        $this->assertSame('', $out);
+    }
+
+    public function testInvalidDataSourceMailSafetyIsAnErrorEvenWhenTheServerOverridesIt(): void
+    {
+        foreach (['production', 'development'] as $mode) {
+            [$errors, $out] = $this->dataSourceMailSafetyCheck(['mode' => $mode], [
+                'test-0001-test-0001' => ['mail' => ['safety' => ['mode' => 'redirect']]],
+            ]);
+
+            $this->assertSame(1, $errors, $mode);
+            $this->assertStringContainsString("✗ test-0001-test-0001: mail.safety in main.json is invalid — 'mail.safety.redirectTo' is required", $out, $mode);
+            $this->tearDown();
+            $this->setUp();
+        }
+    }
+
+    public function testIgnoredDataSourceMailSafetyIsAWarning(): void
+    {
+        [$errors, $out] = $this->dataSourceMailSafetyCheck(['mode' => 'development'], [
+            'test-0001-test-0001' => ['mail' => ['safety' => ['mode' => 'drop']]],
+        ]);
+
+        $this->assertSame(0, $errors);
+        $this->assertStringContainsString('⚠ test-0001-test-0001: mail.safety in main.json is ignored', $out);
+    }
+
+    public function testOffInADataSourceSectionIsAWarning(): void
+    {
+        [$errors, $out] = $this->dataSourceMailSafetyCheck(['mode' => 'production'], [
+            'test-0001-test-0001' => ['mail' => ['safety' => ['mode' => 'off']]],
+        ]);
+
+        $this->assertSame(0, $errors);
+        $this->assertStringContainsString("⚠ test-0001-test-0001: mail.safety in main.json says 'off' and is ignored", $out);
+    }
+
+    public function testConversionDataSourceOnProductionHasAnInfoLine(): void
+    {
+        [$errors, $out] = $this->dataSourceMailSafetyCheck(['mode' => 'production'], [
+            'test-0001-test-0001' => ['conversion' => true],
+            'test-0002-test-0002' => ['conversion' => true, 'mail' => ['safety' => ['mode' => 'redirect', 'redirectTo' => 'testy@example.com']]],
+        ]);
+
+        $this->assertSame(0, $errors);
+        $this->assertStringContainsString('· test-0001-test-0001: mail held by the conversion mode (drop)', $out);
+        // Vlastní sekce má přednost před výchozím `drop` režimu převodu.
+        $this->assertStringContainsString('· test-0002-test-0002: mail safety of the data source: redirect → testy@example.com', $out);
+        $this->assertStringNotContainsString('test-0002-test-0002: mail held', $out);
+    }
+
+    public function testConversionDataSourceOnADevelopmentServerHasNoLine(): void
+    {
+        [$errors, $out] = $this->dataSourceMailSafetyCheck(['mode' => 'development'], [
+            'test-0001-test-0001' => ['conversion' => true],
+        ]);
+
+        $this->assertSame(0, $errors);
+        $this->assertSame('', $out);
     }
 
     // ── časová zóna zdrojů dat (#179 D8) ────────────────────────────────────

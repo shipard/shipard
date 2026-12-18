@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Shipard\Module\Hosting\Core;
 
 use Shipard\Core\Document\DocStateConfig;
+use Shipard\Core\Server\ConversionRequest;
+use Shipard\Core\Server\ConversionRequestException;
 use Shipard\Core\Viewer\TableViewer;
 use Shipard\Module\Hosting\Core\MailRouter\RouterIntakeReader;
 use Shipard\Module\Hosting\Core\MailRouter\RouterReportStore;
@@ -18,6 +20,9 @@ use Shipard\Module\Hosting\Core\MailRouter\RouterReportStore;
  *
  * Tab Pošta (#208 U22): příjem zdroje dat za 7 dní ze všech mail-routerů
  * (součet), čte `RouterIntakeReader`.
+ *
+ * Řádek se sekcí `conversion` (#191 D36) má v Přehledu skupinu Převod —
+ * kód zdroje, přenos, nastavení a moduly, jak je požadavek nese.
  */
 class DataSourcesViewer extends TableViewer
 {
@@ -182,19 +187,25 @@ class DataSourcesViewer extends TableViewer
             ];
         }
 
+        $groups = [
+            ['title' => $this->sharedText('groupIdentity', 'Identity'), 'items' => $identity],
+            [
+                'title' => $this->detailText(self::LABELS_CFG_ITEM, 'groupPlacement', 'Placement'),
+                'items' => $placement,
+            ],
+        ];
+        $conversion = $this->conversionItems($record['conversion'] ?? null);
+        if ($conversion !== []) {
+            $groups[] = [
+                'title' => $this->detailText(self::LABELS_CFG_ITEM, 'groupConversion', 'Conversion'),
+                'items' => $conversion,
+            ];
+        }
+
         $tabs = [[
             'id'      => 'overview',
             'label'   => $this->defaultOverviewLabel(),
-            'content' => [
-                'type'   => 'properties',
-                'groups' => [
-                    ['title' => $this->sharedText('groupIdentity', 'Identity'), 'items' => $identity],
-                    [
-                        'title' => $this->detailText(self::LABELS_CFG_ITEM, 'groupPlacement', 'Placement'),
-                        'items' => $placement,
-                    ],
-                ],
-            ],
+            'content' => ['type' => 'properties', 'groups' => $groups],
         ]];
         if (isset($this->tables[RouterReportStore::DAYS])) {
             $tabs[] = [
@@ -204,6 +215,47 @@ class DataSourcesViewer extends TableViewer
             ];
         }
         return $tabs;
+    }
+
+    /**
+     * Položky skupiny Převod ze sekce `conversion` řádku (#191 D36); řádek
+     * bez sekce nemá žádné. Hodnotu mimo tvar ukáže, jak je uložená.
+     *
+     * @return list<array{label: string, value: string}>
+     */
+    private function conversionItems(mixed $stored): array
+    {
+        if ($stored === null || $stored === '') {
+            return [];
+        }
+        try {
+            $request = ConversionRequest::fromStored($stored);
+        } catch (ConversionRequestException) {
+            return [[
+                'label' => $this->detailText(self::LABELS_CFG_ITEM, 'conversionInvalid', 'Invalid section'),
+                'value' => is_string($stored) ? $stored : (string) json_encode($stored),
+            ]];
+        }
+
+        $items = [
+            ['label' => $this->detailText(self::LABELS_CFG_ITEM, 'conversionSource', 'Import source'), 'value' => $request->source],
+            ['label' => $this->detailText(self::LABELS_CFG_ITEM, 'conversionTransport', 'Transport'), 'value' => $request->transport],
+        ];
+        if ($request->settings !== []) {
+            $settings = [];
+            foreach ($request->settings as $name => $value) {
+                $settings[] = $name . ' = ' . $value;
+            }
+            $items[] = [
+                'label' => $this->detailText(self::LABELS_CFG_ITEM, 'conversionSettings', 'Transport settings'),
+                'value' => implode(', ', $settings),
+            ];
+        }
+        $items[] = [
+            'label' => $this->detailText(self::LABELS_CFG_ITEM, 'conversionModules', 'Modules to enable'),
+            'value' => implode(', ', $request->modules),
+        ];
+        return $items;
     }
 
     /** Čas „teď“ pro okno 7 dní (přepisuje test). */

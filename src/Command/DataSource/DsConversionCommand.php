@@ -7,6 +7,7 @@ namespace Shipard\Command\DataSource;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Config\ProvisioningMode;
 use Shipard\Core\Config\ServerConfig;
+use Shipard\Core\Mail\MailSafetyConfig;
 use Shipard\Core\Server\MainConfigFile;
 use Shipard\Core\Server\MainConfigPatcher;
 use Symfony\Component\Console\Command\Command;
@@ -31,7 +32,9 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
  * projde jen s `--yes`.
  *
  * `off` jen odebere klíč: výchozí data Shipardu doplní až další `ds-upgrade`
- * (provisionery jsou idempotentní a doplní jen to, co chybí).
+ * (provisionery jsou idempotentní a doplní jen to, co chybí). S režimem
+ * končí i jeho výchozí `drop` odchozí pošty a evidence tržeb (#191 D33,
+ * D34); vlastní `mail.safety` zdroje dat zůstává a příkaz ho vypíše.
  */
 class DsConversionCommand extends Command
 {
@@ -170,6 +173,16 @@ class DsConversionCommand extends Command
         }
 
         $output->writeln('Conversion mode switched <info>off</info>. Nothing else was run.');
+        // S režimem převodu končí i jeho pojistky ven (#191 D33, D34).
+        $output->writeln('  The default hold (drop) of outbound mail and of sales registration messages ends with the conversion mode.');
+        $ownSafety = (new DataSourceConfig($dsDir))->getMailSafetySection();
+        if ($ownSafety !== null) {
+            $output->writeln(sprintf(
+                '  The data source keeps its own mail safety: <comment>%s</comment>%s (shpd-ds ds-mail-safety).',
+                $ownSafety->summary(),
+                $ownSafety->source === MailSafetyConfig::SOURCE_INVALID ? ' (invalid)' : '',
+            ));
+        }
         if ($config->hasSkipProvisioningFlag()) {
             $output->writeln('<comment>  main.json still has skipProvisioning — ds-upgrade keeps provisioning off (1:1 import).</comment>');
         } else {

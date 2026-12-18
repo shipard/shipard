@@ -330,6 +330,11 @@ class ViewerDetailContractTest extends IntegrationTestCase
                         "viewer {$def->id}, tab {$tabId}: neznámý typ obsahu '{$type}'",
                     );
                 }
+                $this->assertSame(
+                    [],
+                    DetailContent::blockProblems($tab['content']),
+                    "viewer {$def->id}, tab {$tabId}: tvar bloku obsahu",
+                );
             }
             $checked++;
         }

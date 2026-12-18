@@ -27,13 +27,30 @@
   import TableScroll from '../ui/TableScroll.svelte';
   import MarkdownView from '../ui/MarkdownView.svelte';
   import Button from '../ui/Button.svelte';
-  import { resolveIcon } from '../../icons.js';
+  import { resolveIcon, iconCopy, iconConfirm } from '../../icons.js';
   import { t } from '../../i18n/index.js';
   import { contentActionButtons } from './contentActions.js';
+  import { canCopyCode, copyCode } from './codeCopy.js';
 
   let { block = null, onAction = null, isBusy = null, other = undefined } = $props();
 
   const actionButtons = $derived(contentActionButtons(block, typeof onAction === 'function'));
+
+  // Blok `code` s `copy: true` (#191 D41): tlačítko vloží do schránky přesně
+  // `text` bloku. Bez `navigator.clipboard` (nezabezpečený kontext) se
+  // neukáže; potvrzení je krátce na tlačítku.
+  const copyable = $derived(canCopyCode(block, globalThis.navigator?.clipboard));
+  let copied = $state(false);
+  let copiedTimer = null;
+
+  async function copy() {
+    if (!(await copyCode(block, globalThis.navigator.clipboard))) {
+      return;
+    }
+    copied = true;
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => (copied = false), 2000);
+  }
 </script>
 
 {#if block?.type === 'properties'}
@@ -128,8 +145,21 @@
   <ContentTree {block} />
 
 {:else if block?.type === 'code'}
-  <!-- Strojový výpis (JSON kontextu upozornění) — neproporcionální
-       písmo, dlouhý řádek roluje v bloku. -->
+  <!-- Strojový výpis (JSON kontextu upozornění, příkazy pro terminál) —
+       neproporcionální písmo, dlouhý řádek roluje v bloku. S `copy` má
+       nad sebou tlačítko Kopírovat (#191 D41). -->
+  {#if copyable}
+    <div class="shpd-content__code-bar">
+      <Button
+        label={copied ? t('content.copied') : t('content.copy')}
+        icon={copied ? iconConfirm : iconCopy}
+        variant="secondary"
+        size="sm"
+        testid="content-code-copy"
+        onclick={copy}
+      />
+    </div>
+  {/if}
   <pre class="shpd-content__code">{block.text}</pre>
 
 {:else if block?.type === 'heading'}
@@ -291,6 +321,13 @@
     line-height: 1.5;
     color: var(--shpd-color-text-secondary);
     white-space: pre-wrap;
+  }
+
+  /* Tlačítko Kopírovat nad výpisem, u pravého okraje. */
+  .shpd-content__code-bar {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: var(--shpd-space-xs);
   }
 
   .shpd-content__code {

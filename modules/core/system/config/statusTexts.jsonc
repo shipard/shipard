@@ -36,6 +36,26 @@
         "text:cs": "Pošta je na tomto serveru zachycená — nic neodejde skutečným příjemcům.",
         "text:en": "Mail on this server is held — nothing reaches the real recipients."
     },
+    "mailSafety.text.dataSource.redirect": {
+        "text": "Mail of this data source is redirected — nothing reaches the real recipients.",
+        "text:cs": "Pošta tohoto zdroje dat je přesměrovaná — nic neodejde skutečným příjemcům.",
+        "text:en": "Mail of this data source is redirected — nothing reaches the real recipients."
+    },
+    "mailSafety.text.dataSource.allowlist": {
+        "text": "Mail of this data source is limited to allowed addresses — nothing reaches other recipients.",
+        "text:cs": "Pošta tohoto zdroje dat je omezená na povolené adresy — ostatním příjemcům nic neodejde.",
+        "text:en": "Mail of this data source is limited to allowed addresses — nothing reaches other recipients."
+    },
+    "mailSafety.text.dataSource.drop": {
+        "text": "Mail of this data source is held — nothing reaches the real recipients.",
+        "text:cs": "Pošta tohoto zdroje dat je zachycená — nic neodejde skutečným příjemcům.",
+        "text:en": "Mail of this data source is held — nothing reaches the real recipients."
+    },
+    "mailSafety.text.conversion": {
+        "text": "The data source is in the conversion mode — mail is held, nothing reaches the real recipients.",
+        "text:cs": "Zdroj dat je v režimu převodu — pošta se zachytává, nic neodejde skutečným příjemcům.",
+        "text:en": "The data source is in the conversion mode — mail is held, nothing reaches the real recipients."
+    },
 
     "readOnly.label": {
         "text": "Read-only",

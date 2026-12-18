@@ -226,6 +226,29 @@ class VerifyConnectionActionTest extends TestCase
         $this->assertSame('Pojistka serveru je v režimu drop — nic se neodešle.', $result->message);
     }
 
+    /** V režimu převodu akce řekne důvod `DROP_CONVERSION` slovy (#191 D34). */
+    public function testDroppedByTheConversionModeSaysWhy(): void
+    {
+        $this->switchConversionOn();
+        $dropped = SendResult::notSent(SendStatus::Dropped, SendResult::PROBLEM_SAFETY, MessageRoute::DROP_CONVERSION);
+
+        $result = $this->execute($this->action($dropped, 'off'));
+
+        $this->assertSame(RecordActionResult::WARNING, $result->level);
+        $this->assertSame('Zdroj dat je v režimu převodu — nic se neodešle.', $result->message);
+    }
+
+    /** Bez certifikátu se akce v režimu převodu nenabízí — pod testovací identitou by nic nešlo. */
+    public function testIsNotOfferedWithoutACertificateInTheConversionMode(): void
+    {
+        $record = $this->record(['cert_pem' => '', 'cert_key' => '']);
+        $action = $this->action(safetyMode: 'playground');
+
+        $this->assertTrue($action->available(RegistrationDocument::TABLE, $record, $this->context()));
+        $this->switchConversionOn();
+        $this->assertFalse($action->available(RegistrationDocument::TABLE, $record, $this->context()));
+    }
+
     public function testNeedsADefaultUnitThatBelongsToTheRegistration(): void
     {
         $action = $this->action(unitId: null);

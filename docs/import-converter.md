@@ -2679,7 +2679,7 @@ vlastnost řádku, ne druhu dat (D71). Doplněk ji dodává bodem rozšíření 
 | skupina, tón, pořadí | `dataSource`, `info`, `order` 30 (za stavy jádra) |
 | ikona | `cloud-download` (stejná jako sekce Import dat) |
 | štítek | Převod dat / Data conversion |
-| text v bublině | probíhá převod z jiného systému (kód zdroje, u více zdrojů jejich počet); data zdroje dat se při převodu přestavují a ruční změny v nich se ztratí. **V režimu převodu** navíc: správce může převod přestavět z rozhodnutí, nebo začít od začátku — data zdroje dat se tím smažou (`conversion.text.rebuild`, #196 D146) |
+| text v bublině | probíhá převod z jiného systému (kód zdroje, u více zdrojů jejich počet); data zdroje dat se při převodu přestavují a ruční změny v nich se ztratí. **V režimu převodu** navíc: správce může převod přestavět z rozhodnutí, nebo začít od začátku — data zdroje dat se tím smažou (`conversion.text.rebuild`, #196 D146). **V režimu převodu před prvním snímkem** jiný text: zdroj dat je v režimu převodu a čeká na první snímek původního systému; data se při převodu přestavují (`conversion.text.waiting`) |
 | akce | jen správce: **Otevřít Převod dat** — `open_page` na stránku `imports.core.conversion`, u jednoho i více zdrojů (D95) |
 
 - **Převod probíhá**, když má zdroj dat aspoň jeden **otevřený zdroj
@@ -2689,6 +2689,18 @@ vlastnost řádku, ne druhu dat (D71). Doplněk ji dodává bodem rozšíření 
   — po `raw-drop` nebo po nepovedeném prvním načtení — položku nedrží:
   evidence zůstává a zdroj odemknout ani zavřít nejde, takže by položka
   svítila natrvalo.
+- **Režim převodu před prvním snímkem** (upřesnění D42, 2026-12-18,
+  `tasks/hosting-conversion-connect.md`): zdroj dat v režimu převodu
+  (`DataSourceConfig::isConversion()`) má položku i bez zdroje s aktivním
+  snímkem — zdroj dat založený pro převod (hosting, `ds-create
+  --conversion`) má uživatele dřív než první snímek a ti mají vědět, že
+  data nejsou trvalá. Stejné `id`, ikona, tón i akce správce, text
+  `conversion.text.waiting`. Výjimka: **skončený převod** — zdroj dat má
+  zdroje převodu a všechny jsou zamčené (`RawRegistry::conversionEnded()`,
+  druhý dotaz jen v této větvi) — položku nemá jako dosud; „čeká na první
+  snímek“ by tam nebyla pravda. Otevřený zdroj po `raw-drop` tu položku
+  drží, dokud režim převodu trvá — končí ji `ds-conversion off`. Mimo režim
+  převodu se nic nemění.
 - Položku vidí **každý přihlášený** — testují i uživatelé, kteří nejsou
   správci. Akci dostane jen správce, sekce Import dat je jen jeho.
 - Je to **stav**, ne věc k vyřízení: počty položek map k rozhodnutí do ní
@@ -2819,6 +2831,17 @@ v **režimu převodu** — příznak `conversion` v `config/main.json`
 - Nastavení zdroje dat provisionery nespouští; parametry vrstvy C se jen
   uloží.
 - Zdroj dat jde resetovat i na produkčním serveru.
+- **Zdroj dat v režimu převodu neposílá nic ven** (#191 D32–D34,
+  `tasks/conversion-outbound-safety.md`): odchozí pošta se zachytává
+  (`drop`), dokud zdroj dat nedostane vlastní sekci `mail.safety`
+  (`shpd-ds ds-mail-safety set redirect | allowlist …` — třeba kvůli
+  pozvánkám uživatelům převodu; [mail/outbound.md](mail/outbound.md)
+  § Pojistka zdroje dat), a evidence tržeb neodešle žádnou zprávu — tržba
+  převedeného dokladu skončí jako Zahozeno
+  (`modules/economy/salesRegistration/docs/sales-registration.md` kap. 5).
+  Převedené doklady, pozvánky ani tisky tak z rozpracovaného převodu
+  neodejdou zákazníkům ani správci daně. Obojí platí i na produkčním
+  serveru, kde je pojistka serveru vypnutá, a končí s `ds-conversion off`.
 
 Režim říká jádro (`DataSourceConfig::isConversion()`, `provisioningMode()`),
 doplněk ho jen čte. `skipProvisioning` zůstává pro import 1:1 runnerem
@@ -3046,7 +3069,8 @@ třída nemaže — to je věc úlohy.
   chybějící rodič, staré účty „+N“), pravidla deklarace `preview`
   (`Areas/ConversionPlanTest`), položka
   stavového řádku (`Status/ConversionStatusProviderTest` — bez tabulek,
-  jeden a více zdrojů, akce `open_page` jen správci), plán oblasti `settings` ve všech
+  jeden a více zdrojů, akce `open_page` jen správci, režim převodu před
+  prvním snímkem a skončený převod), plán oblasti `settings` ve všech
   situacích obou způsobů (`Areas/SettingsDiffTest`) a pravidla návrhů
   konektoru (`Connector/SettingsSourceRulesTest`), pravidla návrhů způsobu
   oblasti (`Connector/AreaModeSourceRulesTest`), sdílený zápis parametrů

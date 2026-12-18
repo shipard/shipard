@@ -292,6 +292,192 @@ class HostingSyncRunnerTest extends TestCase
         $this->assertCount(2, $runner->httpCalls); // jen reconcile + queue, žádný confirm
     }
 
+    // -------------------------------------------------------------------------
+    // Zdroj dat pro převod — sekce conversion (#191 D36, D37)
+    // -------------------------------------------------------------------------
+
+    /** @return array<string, mixed> */
+    private static function conversionSection(): array
+    {
+        return [
+            'source' => 'testSystem-123456',
+            'transport' => 'sshGateway',
+            'settings' => ['remote' => 'old-1', 'zone' => 'eu west'],
+            'modules' => ['imports.testSystem', 'imports.extra'],
+        ];
+    }
+
+    public function testQueueIsFetchedWithTheConversionCapability(): void
+    {
+        $runner = $this->makeRunner();
+        $this->assertTrue($runner->run());
+        $this->assertStringEndsWith('/queue?capabilities=conversion', $runner->httpCalls[1]['url']);
+
+        $dry = $this->makeRunner();
+        $this->assertTrue($dry->run(dryRun: true));
+        $this->assertStringEndsWith('/queue?peek=1&capabilities=conversion', $dry->httpCalls[1]['url']);
+    }
+
+    public function testConversionRequestCreatesTheDataSourceForConversion(): void
+    {
+        $runner = $this->makeRunner();
+        $runner->httpResponses['queue'] = $this->queueResponse([
+            $this->queueItem(['conversion' => self::conversionSection()]),
+        ]);
+        $runner->onModuleCheck = static fn(): bool => false;
+        $runner->onProcess = function (array $argv): array {
+            if ($argv[1] === 'ds-create') {
+                $this->createDs(self::NEW_DS, 'Nová firma', ['install.base']);
+            }
+            return ['exitCode' => 0, 'output' => ''];
+        };
+
+        $this->assertTrue($runner->run());
+
+        $dsDir = $this->dataSourcesDir . '/' . self::NEW_DS;
+        $calls = array_map(
+            static fn(array $c): string => implode(' ', array_slice($c['argv'], 1)),
+            $runner->processCalls,
+        );
+        $this->assertSame([
+            'ds-create --ds-id ' . self::NEW_DS . ' --name Nová firma --module install.base'
+                . ' --language cs --country cz --conversion --no-cron',
+            'ds-conversion on --yes',
+            'ds-upgrade',
+            'ds-module enable imports.testSystem',
+            'ds-module enable imports.extra',
+            'raw-source set testSystem-123456 --transport=sshGateway --setting=remote=old-1 --setting=zone=eu west',
+            'domain-add --host nova.shpd.dev --ds ' . self::NEW_DS,
+        ], array_slice($calls, 0, 7));
+        $this->assertSame('user-create', $runner->processCalls[7]['argv'][1]);
+        $this->assertCount(8, $runner->processCalls);
+
+        // Příkazy zdroje dat běží v jeho adresáři, hodnota nastavení je
+        // jeden argument (žádný shell).
+        foreach ([1, 2, 3, 4, 5] as $index) {
+            $this->assertSame('/fake/bin/shpd-ds', $runner->processCalls[$index]['argv'][0]);
+            $this->assertSame($dsDir, $runner->processCalls[$index]['cwd']);
+        }
+        $this->assertContains('--setting=zone=eu west', $runner->processCalls[5]['argv']);
+        $this->assertSame('ok', $runner->httpCalls[2]['body']['status']);
+    }
+
+    public function testConversionRequestOverAnExistingDirectoryStillTurnsConversionOn(): void
+    {
+        // Pád agenta mezi kroky, nebo adresář založený někým jiným: ds-create
+        // se přeskočí, režim převodu se zapne před ds-upgrade.
+        $this->createDs(self::NEW_DS, 'Nová firma', ['install.base']);
+        $runner = $this->makeRunner();
+        $runner->httpResponses['queue'] = $this->queueResponse([
+            $this->queueItem(['conversion' => self::conversionSection()]),
+        ]);
+        $runner->onModuleCheck = static fn(): bool => false;
+
+        $this->assertTrue($runner->run());
+
+        $labels = array_map(
+            static fn(array $c): string => implode(' ', array_slice($c['argv'], 1, 2)),
+            $runner->processCalls,
+        );
+        $this->assertSame([
+            'ds-conversion on',
+            'ds-upgrade',
+            'ds-module enable',
+            'ds-module enable',
+            'raw-source set',
+            'domain-add --host',
+            'user-create --login',
+        ], $labels);
+    }
+
+    public function testModuleRefusedByTheServerPolicyFailsTheRequestWithTheMessage(): void
+    {
+        $this->createDs(self::NEW_DS, 'Nová firma', ['install.base']);
+        $runner = $this->makeRunner();
+        $runner->httpResponses['queue'] = $this->queueResponse([
+            $this->queueItem(['conversion' => self::conversionSection()]),
+        ]);
+        $policy = "Module 'imports.testSystem' is not allowed for this data source by the server module policy"
+            . ' — ask the server administrator (shpd-server module-policy allow).';
+        $runner->onProcess = static function (array $argv) use ($policy): array {
+            return $argv[1] === 'ds-module'
+                ? ['exitCode' => 1, 'output' => $policy]
+                : ['exitCode' => 0, 'output' => ''];
+        };
+
+        $this->assertFalse($runner->run());
+
+        // Druhý modul, párování ani doména už neběží.
+        $labels = array_map(static fn(array $c): string => $c['argv'][1], $runner->processCalls);
+        $this->assertSame(['ds-conversion', 'ds-upgrade', 'ds-module'], $labels);
+        $confirm = $runner->httpCalls[2]['body'];
+        $this->assertSame('failed', $confirm['status']);
+        $this->assertStringContainsString('ds-module enable imports.testSystem failed (exit 1)', $confirm['error']);
+        $this->assertStringContainsString($policy, $confirm['error']);
+    }
+
+    public function testPairingFailureFailsTheRequest(): void
+    {
+        $this->createDs(self::NEW_DS, 'Nová firma', ['install.base']);
+        $runner = $this->makeRunner();
+        $runner->httpResponses['queue'] = $this->queueResponse([
+            $this->queueItem(['conversion' => self::conversionSection()]),
+        ]);
+        $runner->onProcess = static function (array $argv): array {
+            return $argv[1] === 'raw-source'
+                ? ['exitCode' => 1, 'output' => "Transport 'sshGateway' is not offered by the connector."]
+                : ['exitCode' => 0, 'output' => ''];
+        };
+
+        $this->assertFalse($runner->run());
+
+        $confirm = $runner->httpCalls[2]['body'];
+        $this->assertSame('failed', $confirm['status']);
+        $this->assertStringContainsString('raw-source set failed', $confirm['error']);
+        $this->assertNotContains('domain-add', array_map(static fn(array $c): string => $c['argv'][1], $runner->processCalls));
+    }
+
+    public function testInvalidConversionSectionFailsBeforeAnyProcess(): void
+    {
+        $section = self::conversionSection();
+        $section['modules'] = ['--force'];
+        $runner = $this->makeRunner();
+        $runner->httpResponses['queue'] = $this->queueResponse([
+            $this->queueItem(['conversion' => $section]),
+        ]);
+
+        $this->assertFalse($runner->run());
+
+        $this->assertSame([], $runner->processCalls);
+        $this->assertDirectoryDoesNotExist($this->dataSourcesDir . '/' . self::NEW_DS);
+        $confirm = $runner->httpCalls[2]['body'];
+        $this->assertSame('failed', $confirm['status']);
+        $this->assertStringContainsString('conversion.modules.0', $confirm['error']);
+    }
+
+    public function testDryRunNamesTheImportSource(): void
+    {
+        $lines = [];
+        $runner = new StubHostingSyncRunner(
+            new HostingConfig('http://127.0.0.1/gggg-gggg-gggg-gggg', 1, 'shpd_hk_' . str_repeat('a', 43)),
+            $this->dataSourcesDir,
+            '/fake/bin/shpd-server',
+            '/fake/bin/shpd-ds',
+            static function (string $message) use (&$lines): void {
+                $lines[] = $message;
+            },
+        );
+        $runner->httpResponses['queue'] = $this->queueResponse([[
+            'request_id' => 12, 'ds_id' => self::NEW_DS, 'name' => 'Nová firma',
+            'install_module' => 'install.base', 'conversion' => self::conversionSection(),
+        ]]);
+
+        $this->assertTrue($runner->run(dryRun: true));
+
+        $this->assertSame([], $runner->processCalls);
+        $this->assertStringContainsString('(install.base, conversion of testSystem-123456)', implode("\n", $lines));
+    }
+
     public function testReconcileFailureAbortsRun(): void
     {
         $runner = $this->makeRunner();

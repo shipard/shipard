@@ -922,6 +922,15 @@ zdrojového serveru:
 porovnání otisku. Soubory z kroků 3 a 4 mají patřit shipard-userovi
 (`fix-permissions` je srovná). `known_hosts` se neplní automaticky.
 
+**Převod zahájený z hostingu** kroky 1–5 neskládá ručně: detail starého
+zdroje dat na hostingu má tab **Propojení** s hotovými příkazy
+(`docs/hosting.md` §5.3d → Příkazy pro propojení, #191 D41). Klíč hostitele
+v nich přijde přes přihlášení správce na zdrojový server, ne přes
+`ssh-keyscan`, a blok aliasu nese navíc `HostKeyAlias <alias>` — klíč
+hostitele se pak v `known_hosts` hledá pod jménem aliasu, i když `HostName`
+nebo port míří jinam. Doplněk importu ty příkazy neskládá ani o nich neví;
+cesty SSH identity drží shodné test doplňku hostingu.
+
 **Volání `ssh`** je vždy argv, bez shellu (`Transport\Ssh\SshCommand`):
 
 ```

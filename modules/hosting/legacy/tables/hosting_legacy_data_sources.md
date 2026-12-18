@@ -18,10 +18,12 @@ uvolňuje adresní klíče řádku a obnova z koše je znovu získává.
 | `web_id` | varchar(50), nullable | Web id podle pravidel registru adresních klíčů; NULL = bez web id |
 | `aliases` | varchar(250), nullable | Další adresní klíče oddělené čárkou, malými písmeny (u starého Shipardu `dsId2` a údaje, které nesplní pravidla `web_id`) |
 | `url_app` | varchar(200) | Adresa aplikace (`https://…`) — `api_url` v lookupu |
-| `source_server` | varchar(100), nullable | Jméno zdrojového serveru podle ssh configu Nového Shipardu; jen evidence |
+| `source_server` | varchar(100), nullable | Jméno zdrojového serveru podle ssh configu Nového Shipardu; akce Zahájit převod ho předá jako nastavení přenosu snímku (§5.3d) a změněnou hodnotu z dialogu sem zapíše |
 | `admin_email`, `admin_name` | varchar(200), nullable | Technický správce ve starém systému; v betě jen evidence (D31) |
 | `mail_token` | encrypted_text, sensitive | Poštovní klíč `shpd_mr_` + 64 hex; šifruje `LegacyDataSourceDocument` |
 | `mail_key_deployed_at` | datetime, nullable, system | Čas potvrzení, že starý systém zná hash aktuálního klíče; nový klíč ho vynuluje, nastavuje jen `hosting-legacy-mail-keys confirm` |
+| `conversion_ds` | int → hosting_core_data_sources, nullable, system | Nový zdroj dat, do kterého se starý převádí (#191 D38). **Otevřený převod** = odkazovaný řádek není v koši — říká to jen `Conversion\OpenConversion`. Zapisuje jen akce Zahájit převod; nový převod po koši nového řádku vazbu přepíše. Formulář sloupec neukazuje |
+| `conversion_started_at` | datetime, nullable, system | Čas, kdy akce Zahájit převod vazbu zapsala |
 | `created`, `modified` | datetime | Razítka |
 | `docState`, `docStateMain` | smallint | Stav |
 

@@ -461,6 +461,29 @@ class MailOutboxServiceTest extends TestCase
         );
     }
 
+    /** Převodní zdroj dat na serveru bez pojistky poštu zachytí (#191 D33). */
+    public function testConversionDataSourceOnAnOffServerHoldsTheMessage(): void
+    {
+        $captured = $this->primeSafetyAttempt();
+        $this->resolver->expects($this->never())->method('resolve');
+
+        $ds = $this->createStub(\Shipard\Core\Config\DataSourceConfig::class);
+        $ds->method('isConversion')->willReturn(true);
+        $safety = MailSafetyConfig::forDataSource(
+            MailSafetyConfig::fromServerData(['mode' => 'production']),
+            $ds,
+        );
+
+        $this->assertTrue($this->serviceWith($safety)->attemptSend(5, $this->now()));
+
+        $this->assertSame('safety:drop', $captured['log'][0]['transport']);
+        $this->assertSame('sent', $captured['updates'][0]['state']);
+        $this->assertSame(
+            ['safety_action' => 'dropped', 'safety_target' => null],
+            $captured['updates'][1],
+        );
+    }
+
     public function testAllowlistWithNobodyLeftIsLoggedUnderItsOwnMode(): void
     {
         $captured = $this->primeSafetyAttempt();

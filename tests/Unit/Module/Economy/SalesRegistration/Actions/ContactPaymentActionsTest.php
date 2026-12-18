@@ -244,7 +244,7 @@ class ContactPaymentActionsTest extends TestCase
     {
         $cases = [
             [ContactPaymentOutcome::written($this->created(), $this->attempt(SaleState::VERIFIED, ScriptedSender::verified())), 'success', 'ověřovacím režimu'],
-            [ContactPaymentOutcome::written($this->created(), $this->attempt(SaleState::DROPPED, ScriptedSender::dropped())), 'warning', 'pojistka tohoto serveru'],
+            [ContactPaymentOutcome::written($this->created(), $this->attempt(SaleState::DROPPED, ScriptedSender::dropped())), 'warning', 'pojistka'],
             [ContactPaymentOutcome::written($this->created(), $this->attempt(SaleState::FAILED, ScriptedSender::rejectedByService(5, 'Neplatná data'))), 'warning', 'služba ji odmítla: Neplatná data'],
             [ContactPaymentOutcome::written($this->created(), $this->attempt(SaleState::PENDING, ScriptedSender::retryLater(), '2027-02-12 08:01:00')), 'warning', 'další pokus je naplánovaný na 2027-02-12 08:01:00'],
             [ContactPaymentOutcome::written($this->created()), 'info', 'čeká ve frontě'],

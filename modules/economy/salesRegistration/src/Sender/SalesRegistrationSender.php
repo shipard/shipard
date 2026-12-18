@@ -67,7 +67,12 @@ class SalesRegistrationSender
     /** @param array<string, mixed> $registration */
     private function dispatch(array $registration, SalesMessage $message): SendResult
     {
-        $route = MessageRouteResolver::resolve($this->safety, (string) ($registration['mode'] ?? ''), $message->verification);
+        $route = MessageRouteResolver::resolve(
+            $this->safety,
+            $this->dsConfig->isConversion(),
+            (string) ($registration['mode'] ?? ''),
+            $message->verification,
+        );
         if ($route->dropped) {
             return SendResult::notSent(SendStatus::Dropped, SendResult::PROBLEM_SAFETY, $route->dropReason);
         }

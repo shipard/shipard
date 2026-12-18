@@ -61,6 +61,29 @@ final class DetailContent
     }
 
     /**
+     * Co na tvaru bloků obsahu (včetně vnořených `composite.blocks`)
+     * neodpovídá kontraktu — prázdný seznam = v pořádku. Dnes hlídá blok
+     * `code` ({@see CodeContent::problems()}: `copy` je boolean); tvary
+     * `tree` a `actions` hlídají jejich pomocníci při skládání.
+     *
+     * @param array<mixed> $content
+     * @return list<string>
+     */
+    public static function blockProblems(array $content): array
+    {
+        $type = $content['type'] ?? null;
+        $problems = $type === CodeContent::TYPE ? CodeContent::problems($content) : [];
+        if ($type === 'composite') {
+            foreach ($content['blocks'] ?? [] as $block) {
+                if (is_array($block)) {
+                    $problems = [...$problems, ...self::blockProblems($block)];
+                }
+            }
+        }
+        return $problems;
+    }
+
+    /**
      * Typy bloků obsahu (včetně vnořených), které nejsou sdílené — prázdný
      * seznam = obsah smí nést rozšíření detailu, formulář i stránka modulu.
      *

@@ -8,7 +8,9 @@ use Shipard\Module\Economy\SalesRegistration\RegistrationDocument;
 use Shipard\Module\Economy\SalesRegistration\SalesRegistrationType;
 
 /**
- * Jediné místo, které rozhoduje, kam zpráva jde (#171 D9, D10):
+ * Jediné místo, které rozhoduje, kam zpráva jde (#171 D9, D10). Zdroj dat
+ * v režimu převodu neposílá nic (#191 D34) — důvod `conversion`, bez ohledu
+ * na pojistku serveru a režim registrace. Mimo režim převodu:
  *
  * | Pojistka     | Režim registrace | Prostředí  | Identita              | Ověření       |
  * |--------------|------------------|------------|-----------------------|---------------|
@@ -24,11 +26,20 @@ use Shipard\Module\Economy\SalesRegistration\SalesRegistrationType;
  */
 final class MessageRouteResolver
 {
+    /**
+     * @param bool $conversion `DataSourceConfig::isConversion()` zdroje dat,
+     *        ze kterého zpráva jde. Povinný a před režimem registrace, aby
+     *        ho žádný volající nemohl vynechat ani zaměnit s ověřením.
+     */
     public static function resolve(
         SalesRegistrationServerConfig $safety,
+        bool $conversion,
         string $registrationMode,
         bool $verificationRequested = false,
     ): MessageRoute {
+        if ($conversion) {
+            return MessageRoute::drop(MessageRoute::DROP_CONVERSION);
+        }
         if ($safety->isDrop()) {
             return MessageRoute::drop(match ($safety->source) {
                 SalesRegistrationServerConfig::SOURCE_DEFAULT => MessageRoute::DROP_DEFAULT,

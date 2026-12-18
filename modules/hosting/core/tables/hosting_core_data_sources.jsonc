@@ -49,6 +49,12 @@
             "name": "Mail",
             "name:cs": "Pošta",
             "name:en": "Mail"
+        },
+        {
+            "id": "conversion",
+            "name": "Conversion",
+            "name:cs": "Převod",
+            "name:en": "Conversion"
         }
     ],
 
@@ -269,6 +275,23 @@
             "nullable": true,
             "sensitive": true,
             "group": "mail"
+        },
+
+        // --- převod (#191 D36) — sekce `conversion` požadavku: zdroj dat
+        // vzniká v režimu převodu se zapnutými moduly a spárovaným zdrojem
+        // převodu. Tvar drží jen `Core\Server\ConversionRequest`, hodnotu
+        // ověřuje HostingDataSourceDocument (jen nový požadavek, pak se
+        // nemění); do formuláře administrace nepatří ---
+
+        {
+            "id": "conversion",
+            "name": "Conversion",
+            "name:cs": "Převod",
+            "name:en": "Conversion",
+            "type": "json",
+            "nullable": true,
+            "system": true,
+            "group": "conversion"
         },
 
         // --- doc state (systémové) ---

@@ -45,6 +45,17 @@
         { "id": "legacyDataSources", "class": "Shipard\\Module\\Hosting\\Legacy\\LegacyMailLookupSource" }
     ],
 
+    // Zahájit převod (#191 D35, docs/hosting.md §5.3d): požadavek na nový
+    // zdroj dat v režimu převodu a vazba starý ↔ nový.
+    "recordActions": [
+        {
+            "id": "startConversion",
+            "table": "hosting_legacy_data_sources",
+            "class": "Shipard\\Module\\Hosting\\Legacy\\Conversion\\StartConversionAction",
+            "admin": true
+        }
+    ],
+
     "commands": [
         "Shipard\\Module\\Hosting\\Legacy\\Command\\HostingLegacyImportCommand",
         "Shipard\\Module\\Hosting\\Legacy\\Command\\HostingLegacyMailKeysCommand"

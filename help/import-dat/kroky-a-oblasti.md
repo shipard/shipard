@@ -802,6 +802,15 @@ jako **Hotovo** a zároveň převedená.
 
 ## Na co narazíš
 
+**Ze zdroje dat v převodu nic neodchází.** Dokud převod neskončí, zdroj
+dat neposílá poštu — pozvánky uživatelům, faktury e-mailem ani obnovu
+hesla — a evidence tržeb neposílá tržby. Zprávy najdeš v **Odeslané
+poště** se štítkem **Zachyceno — neodesláno**, tržby mají stav
+**Zahozeno**; ve stavovém řádku je štítek **Pojistka pošty**. Chrání to
+zákazníky a správce daně před zprávami z rozpracovaného převodu.
+Potřebuješ-li během převodu posílat pozvánky, požádej správce serveru, ať
+poštu tohoto zdroje dat přesměruje nebo omezí na vybrané adresy.
+
 **Převést jde opakovat.** Když změníš rozhodnutí v mapě nebo načteš nový
 snímek, tlačítko se změní na **Převést znovu**. Záznam, který převod
 založil, se podle zdroje aktualizuje; když ho rozhodnutí už nechce

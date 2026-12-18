@@ -196,6 +196,22 @@ class RegistrationsViewerTest extends TestCase
         return $detail['tabs'][0]['content']['blocks'][0];
     }
 
+    /** V režimu převodu detail říká důvod slovy, i s vypnutou pojistkou serveru (#191 D34). */
+    public function testOverviewSaysTheConversionModeSendsNothing(): void
+    {
+        $calls = [];
+        $viewer = $this->viewer($calls, ['mode' => 'production'] + self::RECORD, [], 'off');
+        $ds = $this->createStub(\Shipard\Core\Config\DataSourceConfig::class);
+        $ds->method('isConversion')->willReturn(true);
+        $viewer->setDsConfig($ds);
+
+        $notice = $viewer->renderDetail(7)['tabs'][0]['content']['blocks'][0];
+
+        $this->assertSame('warning', $notice['tone']);
+        $this->assertSame('Zprávy se neodesílají', $notice['title']);
+        $this->assertSame('Zdroj dat je v režimu převodu — nic se neodešle.', $notice['text']);
+    }
+
     public function testOverviewSaysWhereMessagesReallyGo(): void
     {
         $dropped = $this->routeNotice('drop', 'production');

@@ -188,14 +188,24 @@ nečitelný `server.json` je taky `drop`. Pojistka je věc serveru, zdroj dat ji
 nepřepíše. Smysl: kopie ostrých dat na dev nebo testovacím serveru nesmí
 poslat tržbu správci daně pod certifikátem zákazníka.
 
+**Zdroj dat v režimu převodu neposílá nic** (#191 D34,
+`tasks/conversion-outbound-safety.md`): příznak `conversion` v `main.json`
+(`DataSourceConfig::isConversion()`) má před pojistkou serveru i režimem
+registrace přednost a trasa je `drop` s důvodem `conversion` — i na
+produkčním serveru s pojistkou `off` a registrací v produkčním režimu.
+Převáděné doklady (a doklady, na kterých se převod zkouší) tak správci
+daně neodejdou. Vlastní nastavení zdroj dat nemá — na rozdíl od pojistky
+odchozí pošty není, co by šlo bezpečně povolit dřív, než převod skončí.
+
 `doctor` ani `/_app/info` režim pojistky zatím neukazují — pro sekce modulů
 tam není bod rozšíření (#171 D13, mimo fázi 1). Režim je vidět v detailu
 každé registrace.
 
 ### 5.2 Kam zpráva jde
 
-Jedna funkce, `MessageRouteResolver::resolve(pojistka, režim registrace,
-zpráva žádá ověření)`:
+Jedna funkce, `MessageRouteResolver::resolve(pojistka, režim převodu
+zdroje dat, režim registrace, zpráva žádá ověření)`. Zdroj dat v režimu
+převodu je vždy „nic se neodešle“; mimo něj:
 
 | Pojistka | Režim registrace | Prostředí | Identita | Ověřovací mód |
 |----------|------------------|-----------|----------|---------------|
@@ -208,7 +218,22 @@ zpráva žádá ověření)`:
 Ověřovací mód má jedno pravidlo: zpráva ho žádá (Ověřit spojení), nebo je
 registrace v ověřovacím režimu. Registrace s neznámým režimem se neposílá
 (`dropped`). Výsledek `MessageRoute` nese u `dropped` důvod (`configured` /
-`default` / `invalid` / `unknownMode`) a popis problému konfigurace.
+`default` / `invalid` / `unknownMode` / `conversion`) a popis problému
+konfigurace.
+
+**Zahozená tržba je konečná.** Tržba, kterou zastavila pojistka nebo režim
+převodu, končí stavem Zahozeno a fronta se k ní nevrací; akce **Odeslat
+znovu** se nabízí jen u tržby ve stavu Selhalo a Čeká na odeslání
+(`SaleState::RESENDABLE`), u zahozené ne. Po `ds-conversion off` proto
+tržby zachycené za převodu zůstávají Zahozeno — neodešlou se samy a z
+aplikace je poslat nejde. Je to záměr: tržby převzatých dokladů byly
+zaevidované v původním systému. Akce **Ověřit spojení** v režimu převodu
+nic neodešle a řekne důvod („Zdroj dat je v režimu převodu — nic se
+neodešle.“); stejnou větu má hláška nad Přehledem registrace. U registrace
+**bez certifikátu** se akce v režimu převodu vůbec nenabízí — bez
+certifikátu ji detail ukazuje, jen když zpráva půjde pod testovací
+identitou, a to v režimu převodu neplatí (stejně jako při pojistce
+`drop`); důvod pak říká jen hláška nad Přehledem.
 
 `MessageRouteText::describe()` říká trasu slovy — hláška nad Přehledem
 v detailu registrace (blok `notice`, u `drop` tón `warning`) a později

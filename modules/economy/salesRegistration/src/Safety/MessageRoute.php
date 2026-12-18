@@ -24,6 +24,8 @@ final readonly class MessageRoute
     public const string DROP_INVALID = 'invalid';
     /** Registrace má režim, který doplněk nezná. */
     public const string DROP_UNKNOWN_MODE = 'unknownMode';
+    /** Zdroj dat je v režimu převodu (#191 D34) — bez ohledu na pojistku serveru. */
+    public const string DROP_CONVERSION = 'conversion';
 
     private function __construct(
         public bool $dropped,

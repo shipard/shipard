@@ -99,6 +99,10 @@ final class DetailExtensions
                     "{$where}.content uses type '{$unshared[0]}' (allowed: " . implode(', ', DetailContent::SHARED_TYPES) . ')',
                 );
             }
+            $problems = DetailContent::blockProblems($content);
+            if ($problems !== []) {
+                throw new \UnexpectedValueException("{$where}.content: {$problems[0]}");
+            }
 
             $checked[] = ['id' => $extension->moduleId . '.' . $id, 'label' => $label, 'content' => $content];
         }

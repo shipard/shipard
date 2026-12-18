@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 576 tasků: **naplánováno** 4 · **částečně** 34 · **zrušeno** 1 · **hotovo** 537.
+Celkem 579 tasků: **naplánováno** 4 · **částečně** 34 · **zrušeno** 1 · **hotovo** 540.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -110,6 +110,10 @@ Nasazení, oprávnění, správa datových zdrojů, dev workflow, logování,
 | `auth-fail-closed.md` | Přihlášení v API fail-closed: bez hlavičky jen výjimky z `isExempt()`, `devices.challenge` mezi výjimkami, přílohy ve frontendu přes `fetch` a object URL, testy proti návratu (bezpečnostní oprava, D1–D5) |
 | `users-invite-identity.md` | Pozvánka s volbou způsobu přihlášení (heslo nebo účet poskytovatele), připojení identity v OIDC callbacku se spálením tokenu, služba `UserIdentities` a evidence událostí identit, způsoby přihlášení a Odpojit v detailu uživatele, CLI `user-identity-list` / `-unlink` (#44 D8–D11) |
 | `hosting-ds-users-mirror.md` | Vazby portálu hostingu podle snímku identit zdrojů dat: `shpd-ds hosting-identities`, `POST /_hosting/server/ds-users` a `DsUserMirror`, agent se značkou změny a `users_wanted`, přepínač `hosting.dsUsers.mirror`, vazby `systemManaged` bez ručního formuláře, odpojení z portálu přes agenta, limit vlastněných zdrojů dat podle vlastníka (#44 D12–D14) |
+| `hosting-legacy-data-sources.md` | Doplněk hostingu `hosting.legacy` (staré zdroje dat, import, poštovní klíče, lookup s cílem `legacy`) a registr adresních klíčů `hosting_core_address_keys` se zdroji záznamů lookupu (#191 D22–D31) |
+| `conversion-outbound-safety.md` | Pojistka pošty na zdroji dat (`mail.safety` v `main.json` jen zpřísňuje, `ds-mail-safety`), režim převodu = `drop` pošty i evidence tržeb, předpony `new-` / `old-` ve `web_id` jen pro portál (#191 D32–D34) |
+| `hosting-conversion-start.md` | Akce Zahájit převod na starém zdroji dat: sekce `conversion` požadavku v jádře hostingu, agent zakládá zdroj dat v režimu převodu bez cronu se zapnutými moduly a spárovaným zdrojem převodu, fronta jen pro agenta s `capabilities=conversion`, vazba starý ↔ nový (#191 D35–D40) |
+| `hosting-conversion-connect.md` | Příkazy pro propojení se starým serverem v detailu starého zdroje dat (tři bloky s tlačítkem Kopírovat, příkaz pro jeden server vypíše příkaz pro druhý, údaje brány v číselníku systémů), blok `code` s `copy`, štítek Převod dat v režimu převodu před prvním snímkem (#191 D41, #185 D42) |
 | `users-invite-identity-hardening.md` | Připojení účtu pozvánkou vázané na prohlížeč (cookie s otiskem v OIDC transakci, `oidc_link_browser_mismatch`) a odpojení z portálu jen pro účet hostingu (`notHostingAccount`) — nálezy z ověření (#44 D15, D16) |
 | `users-invite-confirm.md` | Pozvánka ukáže pozvaného a neplatný odkaz pozná při otevření (`token-info`), připojení účtu pozvánkou potvrzuje uživatel s varováním o jiném e-mailu, obrazovky pozvánky mají přednost před relací v prohlížeči (#44 D17–D19) |
 
@@ -251,7 +255,6 @@ v [`docs/design-system.md`](../docs/design-system.md).
 | `design-system-detail-preview.md` | Široký detail s náhledem přílohy vedle údajů: rozdělení od šířky detailu `70rem` (měření v JS, `DETAIL_SPLIT_MIN`), náhled na všech tabech, pořadí příloh z pošty první, Skrýt / Zobrazit náhled, sdílený `AttachmentPreview` s review, nadpis v bloku `attachment-grid` (Došlá a Odeslaná pošta) (#202, D162–D164, D167, D168, D170) |
 | `design-system-form-preview.md` | Editační formulář s náhledem přílohy vedle polí: bod rozšíření `attachmentGroups` a služba `RecordAttachmentSection` pro detail i formulář (přílohy došlé pošty u dokladu), endpoint `attachment-preview`, panel nad všemi taby 60 : 40, Spisovna a pošta místo prvku `attachmentsView` (#202, D165, D166) |
 | `design-system-form-preview-layout.md` | Formulář s přílohou přes celou výšku: velký modal skoro přes celé okno, sloupec náhledu přes celou výšku s křížkem v liště (`Modal` `side`), sloupce 1 : 1, rozdělení podle šířky karty, náhled dokladu v dialogu řádku, řádky dokladu s popisem nad čísly pod `64rem` (`title_column`) (#209, D171–D175, D177) |
-| `viewer-filter-bar.md` | Lišta vieweru přes seznam i detail: stav v rozbalovacím tlačítku, akce seznamu nezávislé na výběru řádku, filtry jako tlačítka s umístěním (`placement`) a „+ Filtr“, období z reportů (typ `period`), úzká lišta a panel filtrů na telefonu, nové filtry doklady a Osoby (#213, D187–D201) |
 
 ## Mobilní (responzivní) UI
 

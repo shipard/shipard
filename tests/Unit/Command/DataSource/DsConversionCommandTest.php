@@ -235,6 +235,29 @@ class DsConversionCommandTest extends TestCase
         $this->assertSame('Cíl převodu', $config['purpose']);
     }
 
+    /** S režimem převodu končí výchozí `drop` pošty i evidence tržeb (#191 D33, D34). */
+    public function testOffSaysTheDefaultHoldEnds(): void
+    {
+        $this->writeMainJson(['conversion' => true]);
+        $tester = $this->makeTester('production', terminal: false);
+
+        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'off'], ['interactive' => false]));
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('The default hold (drop) of outbound mail and of sales registration messages ends with the conversion mode.', $display);
+        $this->assertStringNotContainsString('keeps its own mail safety', $display);
+    }
+
+    public function testOffPrintsTheOwnMailSafetyThatStays(): void
+    {
+        $safety = ['mode' => 'redirect', 'redirectTo' => 'testy@example.com'];
+        $this->writeMainJson(['conversion' => true, 'mail' => ['safety' => $safety]]);
+        $tester = $this->makeTester('production', terminal: false);
+
+        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'off'], ['interactive' => false]));
+        $this->assertStringContainsString('The data source keeps its own mail safety: redirect → testy@example.com', $tester->getDisplay());
+        $this->assertSame($safety, $this->mainJson()['mail']['safety']);
+    }
+
     public function testOffWithSkipProvisioningSaysProvisioningStaysOff(): void
     {
         $this->writeMainJson(['conversion' => true, 'skipProvisioning' => true]);

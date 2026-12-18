@@ -7,6 +7,7 @@ namespace Shipard\Tests\Unit\Module\Hosting\Core;
 use PHPUnit\Framework\TestCase;
 use Shipard\Core\Document\ValidationError;
 use Shipard\Core\Security\DsSecretCipher;
+use Shipard\Core\Server\ConversionRequest;
 use Shipard\Core\Utils\IdGenerator;
 use Shipard\Module\Hosting\Core\AddressKeys\AddressKeyRegistry;
 use Shipard\Module\Hosting\Core\HostingDataSourceDocument;
@@ -46,6 +47,7 @@ class HostingDataSourceDocumentTest extends TestCase
      * @param list<string> $takenWebIds web_id obsazené v registru jiným zdrojem dat
      * @param array<int, string> $originalWebIds web_id existujících řádků dle id
      * @param array<int, int> $originalStates docState existujících řádků dle id (chybí = 40)
+     * @param array<int, string|null> $originalConversions uložená sekce převodu dle id
      */
     private function createDocument(
         array $settings = ['hosting.baseDomain' => 'shpd.dev'],
@@ -54,6 +56,7 @@ class HostingDataSourceDocumentTest extends TestCase
         array $takenWebIds = [],
         array $originalWebIds = [],
         array $originalStates = [],
+        array $originalConversions = [],
     ): HostingDataSourceDocument {
         $db = $this->createMock(\Dibi\Connection::class);
         $db->method('fetchSingle')->willReturnCallback(
@@ -74,18 +77,21 @@ class HostingDataSourceDocumentTest extends TestCase
         );
         // Uložený řádek pro validaci změny a obnovy z koše.
         $db->method('fetchAll')->willReturnCallback(
-            function (mixed ...$args) use ($originalWebIds, $originalStates): array {
+            function (mixed ...$args) use ($originalWebIds, $originalStates, $originalConversions): array {
                 if (!str_contains((string) $args[0], 'SELECT ds_id, web_id, docState')) {
                     return [];
                 }
                 $id = (int) $args[1];
-                if (!array_key_exists($id, $originalWebIds) && !array_key_exists($id, $originalStates)) {
+                if (!array_key_exists($id, $originalWebIds) && !array_key_exists($id, $originalStates)
+                    && !array_key_exists($id, $originalConversions)
+                ) {
                     return [];
                 }
                 return [[
                     'ds_id' => 'orig-' . $id . '-xxxx-xxxx',
                     'web_id' => $originalWebIds[$id] ?? null,
                     'docState' => $originalStates[$id] ?? 40,
+                    'conversion' => $originalConversions[$id] ?? null,
                 ]];
             },
         );
@@ -508,7 +514,32 @@ class HostingDataSourceDocumentTest extends TestCase
         $this->assertSame('format', HostingDataSourceDocument::checkWebIdRules('12345'));
         $this->assertSame('reserved', HostingDataSourceDocument::checkWebIdRules('www'));
         $this->assertSame('reserved', HostingDataSourceDocument::checkWebIdRules('hq'));
-        $this->assertSame('reserved', HostingDataSourceDocument::checkWebIdRules('old-firma'));
+        // Předpony převodu dokument pustí — hlídá je jen samoobsluha portálu.
+        $this->assertNull(HostingDataSourceDocument::checkWebIdRules('old-firma'));
+        $this->assertNull(HostingDataSourceDocument::checkWebIdRules('new-firma'));
+    }
+
+    public function testSelfServiceWebIdRulesReserveTheConversionPrefixes(): void
+    {
+        $this->assertNull(HostingDataSourceDocument::checkSelfServiceWebIdRules('nova-firma'));
+        $this->assertSame('reserved', HostingDataSourceDocument::checkSelfServiceWebIdRules('new-firma'));
+        $this->assertSame('reserved', HostingDataSourceDocument::checkSelfServiceWebIdRules('old-firma'));
+        $this->assertSame('reserved', HostingDataSourceDocument::checkSelfServiceWebIdRules('www'));
+        $this->assertSame('format', HostingDataSourceDocument::checkSelfServiceWebIdRules('ab'));
+    }
+
+    /** Správce hostingu zakládá převodní zdroj dat s adresou `new-<web id>` (#191 D9, D18). */
+    public function testAdminMaySaveAWebIdWithAConversionPrefix(): void
+    {
+        $doc = $this->createDocument();
+        $data = $this->requestData(['web_id' => 'new-example']);
+
+        $this->assertTrue($doc->validate($data)->isValid());
+        $this->assertSame('new-example', $data['web_id']);
+
+        $change = $this->createDocument(originalWebIds: [5 => 'example']);
+        $edit = ['id' => 5, 'name' => 'Edit', 'web_id' => 'old-example'];
+        $this->assertTrue($change->validate($edit)->isValid());
     }
 
     // -------------------------------------------------------------------------
@@ -626,5 +657,128 @@ class HostingDataSourceDocumentTest extends TestCase
         $this->assertSame($registryDb->asked[1], $data['ds_id']);
         $this->assertNotSame($registryDb->asked[0], $data['ds_id']);
         $this->assertMatchesRegularExpression(IdGenerator::ID_PATTERN, $data['ds_id']);
+    }
+
+    // -------------------------------------------------------------------------
+    // validate — sekce conversion (#191 D36)
+    // -------------------------------------------------------------------------
+
+    /** @return array<string, mixed> */
+    private static function conversion(string $remote = 'old-1'): array
+    {
+        return [
+            'source' => 'testSystem-123456',
+            'transport' => 'sshGateway',
+            'settings' => ['remote' => $remote],
+            'modules' => ['imports.testSystem'],
+        ];
+    }
+
+    private static function conversionJson(string $remote = 'old-1'): string
+    {
+        return ConversionRequest::fromArray(self::conversion($remote))->toJson();
+    }
+
+    public function testNewRequestCarriesTheCanonicalConversionSection(): void
+    {
+        $doc = $this->createDocument();
+        $section = self::conversion();
+        // Jiné pořadí klíčů — ukládá se kanonický tvar.
+        $data = $this->requestData(['conversion' => array_reverse($section, true)]);
+
+        $this->assertTrue($doc->validate($data)->isValid());
+        $this->assertSame(self::conversionJson(), $data['conversion']);
+
+        $doc->beforeSave($data);
+        $this->assertSame(self::conversionJson(), $data['conversion']);
+    }
+
+    public function testInvalidConversionSectionFailsOnFormWithThePath(): void
+    {
+        $doc = $this->createDocument();
+        $section = self::conversion();
+        $section['settings'] = ['remote' => "old\n1"];
+        $data = $this->requestData(['conversion' => $section]);
+
+        $errors = $doc->validate($data)->getErrors();
+
+        $this->assertCount(1, $errors);
+        $this->assertSame(ValidationError::FIELD_FORM, $errors[0]->column);
+        $this->assertSame('conversion_invalid', $errors[0]->code);
+        $this->assertStringContainsString('conversion.settings.remote', $errors[0]->message);
+    }
+
+    public function testConversionSectionNeedsANewRequest(): void
+    {
+        $doc = $this->createDocument();
+        $data = $this->requestData(['lifecycle' => 'active', 'ds_id' => 'aaaa-bbbb-cccc-dddd', 'conversion' => self::conversion()]);
+
+        $errors = $doc->validate($data)->getErrors();
+
+        $this->assertSame(['conversion_requires_request'], array_map(static fn ($e) => $e->code, $errors));
+    }
+
+    public function testEmptyConversionOnANewRowIsStoredAsNull(): void
+    {
+        $doc = $this->createDocument();
+        $data = $this->requestData(['conversion' => '']);
+
+        $this->assertTrue($doc->validate($data)->isValid());
+        $this->assertNull($data['conversion']);
+    }
+
+    public function testStoredConversionSectionCannotChange(): void
+    {
+        $doc = $this->createDocument(originalConversions: [5 => self::conversionJson()]);
+
+        $changed = ['id' => 5, 'conversion' => self::conversion('old-2')];
+        $this->assertSame(
+            ['conversion_immutable'],
+            array_map(static fn ($e) => $e->code, $doc->validate($changed)->getErrors()),
+        );
+
+        $removed = ['id' => 5, 'conversion' => null];
+        $this->assertSame(
+            ['conversion_immutable'],
+            array_map(static fn ($e) => $e->code, $doc->validate($removed)->getErrors()),
+        );
+    }
+
+    public function testExistingRowWithoutConversionCannotGetOne(): void
+    {
+        $doc = $this->createDocument(originalConversions: [5 => null]);
+        $data = ['id' => 5, 'lifecycle' => 'request', 'conversion' => self::conversion()];
+
+        $this->assertSame(
+            ['conversion_immutable'],
+            array_map(static fn ($e) => $e->code, $doc->validate($data)->getErrors()),
+        );
+    }
+
+    public function testUnchangedStoredConversionPasses(): void
+    {
+        // Přechod stavu přes dokument nese celý uložený řádek — sekci jako
+        // uložený JSON text; retry po chybě přepíná lifecycle zpět na request.
+        $doc = $this->createDocument(originalConversions: [5 => self::conversionJson(), 6 => null]);
+
+        $withSection = ['id' => 5, 'lifecycle' => 'request', 'conversion' => self::conversionJson()];
+        $this->assertTrue($doc->validate($withSection)->isValid());
+        $this->assertSame(self::conversionJson(), $withSection['conversion']);
+
+        $asArray = ['id' => 5, 'conversion' => self::conversion()];
+        $this->assertTrue($doc->validate($asArray)->isValid());
+
+        $without = ['id' => 6, 'conversion' => null];
+        $this->assertTrue($doc->validate($without)->isValid());
+        $this->assertNull($without['conversion']);
+    }
+
+    public function testUpdateWithoutTheConversionKeyIsNotChecked(): void
+    {
+        $doc = $this->createDocument(originalConversions: [5 => self::conversionJson()]);
+        $data = ['id' => 5, 'name' => 'Edit'];
+
+        $this->assertTrue($doc->validate($data)->isValid());
+        $this->assertArrayNotHasKey('conversion', $data);
     }
 }

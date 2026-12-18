@@ -105,8 +105,13 @@ class LegacyDataSourceDocumentTest extends TestCase
         $digits = self::newRow(['web_id' => '12345']);
         $this->assertSame(['web_id:INVALID'], self::codes($doc->validate($digits)));
 
-        $prefixed = self::newRow(['web_id' => 'new-firma']);
-        $this->assertSame(['web_id:RESERVED'], self::codes($doc->validate($prefixed)));
+        $reserved = self::newRow(['web_id' => 'www']);
+        $this->assertSame(['web_id:RESERVED'], self::codes($doc->validate($reserved)));
+
+        // Předpony převodu hlídá jen samoobsluha portálu — evidenci spravuje
+        // správce hostingu (#191 D9, D18).
+        $prefixed = self::newRow(['web_id' => 'old-firma']);
+        $this->assertTrue($doc->validate($prefixed)->isValid());
 
         $empty = self::newRow(['web_id' => '  ']);
         $this->assertTrue($doc->validate($empty)->isValid());
