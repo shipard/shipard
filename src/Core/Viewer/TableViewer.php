@@ -854,13 +854,19 @@ abstract class TableViewer
     }
 
     /**
-     * Toolbar actions. Changes based on whether a row is selected.
+     * Akce lišty vieweru — **akce seznamu** (#213 D196, D197): Přidat,
+     * Otevřít a další akce, které se netýkají jednoho záznamu. Seznam se
+     * výběrem řádku nemění; Otevřít bez vybraného řádku kreslí frontend
+     * neaktivní. Akce jednoho záznamu patří do {@see detailActions()}.
      *
-     * Labels come from `core.system.viewerDefaults.toolbarActions.<id>.name`,
-     * already localized by ConfigLocalizer at compile time. English fallbacks
-     * apply when the cfgItem is missing (e.g. config not yet compiled).
+     * Popisky a varianty jdou z cfgItem `core.system.viewerDefaults`
+     * (lokalizuje ConfigLocalizer při kompilaci); bez něj anglicky.
      *
-     * @param array|null $selectedRow null if no row selected
+     * Metodu volá i odpověď detailu se záznamem (`toolbar` detailu —
+     * hlavička draweru a horní pruh telefonu); viewer podle záznamu smí
+     * akci jen vynechat, zámek záznamu odebírá `edit` controller.
+     *
+     * @param array|null $selectedRow záznam detailu, `null` pro lištu seznamu
      * @return array [{id: string, label: string, icon?: string, variant?: string}]
      */
     public function getToolbarActions(?array $selectedRow): array
@@ -868,22 +874,33 @@ abstract class TableViewer
         $defs = ($this->config?->cfgItem('core.system.viewerDefaults') ?? [])['toolbarActions'] ?? [];
 
         $createDef = $defs['create'] ?? ['name' => 'Add', 'variant' => 'primary'];
-        $actions = [[
-            'id'      => 'create',
-            'label'   => $createDef['name'] ?? 'Add',
-            'variant' => $createDef['variant'] ?? 'primary',
-        ]];
 
-        if ($selectedRow !== null) {
-            $editDef = $defs['edit'] ?? ['name' => 'Open', 'variant' => 'secondary'];
-            $actions[] = [
-                'id'      => 'edit',
-                'label'   => $editDef['name'] ?? 'Open',
-                'variant' => $editDef['variant'] ?? 'secondary',
-            ];
-        }
+        return [
+            [
+                'id'      => 'create',
+                'label'   => $createDef['name'] ?? 'Add',
+                'variant' => $createDef['variant'] ?? 'primary',
+            ],
+            $this->openToolbarAction(),
+        ];
+    }
 
-        return $actions;
+    /**
+     * Akce Otevřít (`edit`) pro viewery, které si lištu skládají samy
+     * (bez Přidat) — jeden zdroj popisku a varianty.
+     *
+     * @return array{id: string, label: string, variant: string}
+     */
+    protected function openToolbarAction(): array
+    {
+        $defs = ($this->config?->cfgItem('core.system.viewerDefaults') ?? [])['toolbarActions'] ?? [];
+        $editDef = $defs['edit'] ?? ['name' => 'Open', 'variant' => 'secondary'];
+
+        return [
+            'id'      => 'edit',
+            'label'   => $editDef['name'] ?? 'Open',
+            'variant' => $editDef['variant'] ?? 'secondary',
+        ];
     }
 
     /**

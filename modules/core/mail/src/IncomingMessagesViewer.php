@@ -216,33 +216,44 @@ class IncomingMessagesViewer extends TableViewer
 
     public function getToolbarActions(?array $selectedRow): array
     {
-        // Start from the base — gives localized create/edit. Then we override
-        // create's label with the mail-specific "New message" / "Nová zpráva"
-        // and append reanalyze when the message is in an analyzable state.
+        // Základ dává Přidat a Otevřít; Přidat tu nese popisek pošty
+        // („Nová zpráva“). Akce jedné zprávy (Zařadit do Spisovny, Znovu
+        // analyzovat) jsou akce detailu — detailActions() (#213 D197).
         $actions = parent::getToolbarActions($selectedRow);
 
-        $mailDefs = ($this->config?->cfgItem('core.mail.viewerDefaults') ?? [])['toolbarActions'] ?? [];
+        $mailDefs = $this->mailToolbarDefs();
 
         if (isset($mailDefs['create']) && isset($actions[0]) && $actions[0]['id'] === 'create') {
             $actions[0]['label']   = $mailDefs['create']['name']    ?? $actions[0]['label'];
             $actions[0]['variant'] = $mailDefs['create']['variant'] ?? $actions[0]['variant'];
         }
 
-        if ($selectedRow === null) {
-            return $actions;
-        }
+        return $actions;
+    }
+
+    /**
+     * Akce zprávy v detailu (#213 D197 — dřív v horní liště po výběru
+     * řádku): Zařadit do Spisovny a Znovu analyzovat. Obsluhu má
+     * `Viewer.svelte` (`handleDetailAction`).
+     */
+    protected function detailActions(array $record): array
+    {
+        $mailDefs = $this->mailToolbarDefs();
+        $docState = (int) ($record['docState'] ?? 0);
+        $actions = [];
 
         // "Zařadit do Spisovny" — ruční dispozice zprávy do base.registry,
-        // viditelná mimo Koš (docState != 90). Obsluha ve Viewer.svelte
-        // (POST /_registry/from-message/{ndx} → FormDialog nad novým Konceptem).
-        if ((int) ($selectedRow['docState'] ?? 0) !== 90) {
+        // viditelná mimo Koš (docState != 90): POST /_registry/from-message/{ndx}
+        // → FormDialog nad novým Konceptem.
+        if ($docState !== 90) {
             $fileDef = $mailDefs['fileToRegistry'] ?? ['name' => 'File to registry', 'variant' => 'secondary'];
             $actions[] = [
                 'id'      => 'fileToRegistry',
                 'label'   => $fileDef['name'] ?? 'File to registry',
+                'kind'    => 'button',
                 'variant' => $fileDef['variant'] ?? 'secondary',
                 'meta'    => [
-                    'messageNdx' => (int) $selectedRow['id'],
+                    'messageNdx' => (int) $record['id'],
                 ],
             ];
         }
@@ -250,8 +261,7 @@ class IncomingMessagesViewer extends TableViewer
         // "Znovu analyzovat" je viditelné jen když analysis_state ∈ {30, 70}
         // (Analyzováno / Analýza selhala) a zpráva není v Archivu/Koši —
         // zrcadlí validaci AnalysisController::reanalyze.
-        $analysisState = (int) ($selectedRow['analysis_state'] ?? 0);
-        $docState = (int) ($selectedRow['docState'] ?? 0);
+        $analysisState = (int) ($record['analysis_state'] ?? 0);
         if (($analysisState !== 30 && $analysisState !== 70) || $docState === 80 || $docState === 90) {
             return $actions;
         }
@@ -276,14 +286,21 @@ class IncomingMessagesViewer extends TableViewer
         $actions[] = [
             'id'      => 'reanalyze',
             'label'   => $reanalyzeDef['name']    ?? 'Reanalyze',
+            'kind'    => 'button',
             'variant' => $reanalyzeDef['variant'] ?? 'secondary',
             'meta' => [
-                'messageNdx' => (int) $selectedRow['id'],
+                'messageNdx' => (int) $record['id'],
                 'profiles' => $profileOptions,
             ],
         ];
 
         return $actions;
+    }
+
+    /** @return array<string, array<string, mixed>> popisky a varianty akcí pošty */
+    private function mailToolbarDefs(): array
+    {
+        return ($this->config?->cfgItem('core.mail.viewerDefaults') ?? [])['toolbarActions'] ?? [];
     }
 
     // -------------------------------------------------------------------------

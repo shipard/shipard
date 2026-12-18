@@ -183,14 +183,9 @@ class PersonsViewer extends TableViewer
 
 	public function getToolbarActions(?array $selectedRow): array
 	{
-		// Base gives localized create/edit; append the registry-import action
-		// only on the unselected (list) toolbar — picking it on a selected row
-		// would be confusing UX.
+		// Základ dává Přidat a Otevřít; Z registru je akce seznamu — v liště
+		// je vždy, výběr řádku ji neschovává (#213 D197).
 		$actions = parent::getToolbarActions($selectedRow);
-
-		if ($selectedRow !== null) {
-			return $actions;
-		}
 
 		$personDefs = ($this->config?->cfgItem('base.persons.viewerDefaults') ?? [])['toolbarActions'] ?? [];
 		$def = $personDefs['import_from_registry'] ?? ['name' => 'From registry', 'variant' => 'secondary'];

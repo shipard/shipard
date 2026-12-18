@@ -36,6 +36,7 @@
       icon={getActionIcon(action)}
       variant={action.variant ?? 'secondary'}
       size={action.size ?? 'md'}
+      disabled={action.disabled === true}
       onclick={() => onAction?.(action.id)}
     />
   {/each}

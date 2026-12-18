@@ -460,17 +460,9 @@ class BankTransactionsViewer extends TableViewer
     public function getToolbarActions(?array $selectedRow): array
     {
         // Bez „nový" — transakce vzniká importem/migrací. Edit (operation /
-        // partner / message a stavové přechody) přes Open na vybraném řádku.
-        if ($selectedRow === null) {
-            return [];
-        }
-        $defs = ($this->config?->cfgItem('core.system.viewerDefaults') ?? [])['toolbarActions'] ?? [];
-        $editDef = $defs['edit'] ?? ['name' => 'Open', 'variant' => 'secondary'];
-        return [[
-            'id'      => 'edit',
-            'label'   => $editDef['name'] ?? 'Open',
-            'variant' => $editDef['variant'] ?? 'secondary',
-        ]];
+        // partner / message a stavové přechody) přes Otevřít; lišta se
+        // výběrem řádku nemění (#213 D196).
+        return [$this->openToolbarAction()];
     }
 
     public function getFilters(): array

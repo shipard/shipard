@@ -57,19 +57,13 @@ abstract class ImportsViewerBase extends TableViewer
     /** @var array<int, string>|null id mapy → proč její položky jdou jen číst */
     private ?array $readOnlyMaps = null;
 
-    /** Jen Otevřít — řádky zakládá načtení snímku a obnova map. */
+    /**
+     * Jen Otevřít — řádky zakládá načtení snímku a obnova map. Lišta se
+     * výběrem řádku nemění (#213 D196).
+     */
     public function getToolbarActions(?array $selectedRow): array
     {
-        if ($selectedRow === null) {
-            return [];
-        }
-        $defs = ($this->config?->cfgItem('core.system.viewerDefaults') ?? [])['toolbarActions'] ?? [];
-        $edit = $defs['edit'] ?? ['name' => 'Open', 'variant' => 'secondary'];
-        return [[
-            'id'      => 'edit',
-            'label'   => $edit['name'] ?? 'Open',
-            'variant' => $edit['variant'] ?? 'secondary',
-        ]];
+        return [$this->openToolbarAction()];
     }
 
     /** Konektory zdroje dat (přepsatelné v testech). */

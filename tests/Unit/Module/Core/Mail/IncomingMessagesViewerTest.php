@@ -591,4 +591,66 @@ final class IncomingMessagesViewerTest extends TestCase
         $this->assertArrayHasKey('preprocessWarning', $content);
         $this->assertNull($content['preprocessWarning'], 'selhaný ISDOC je jen v Obsahu');
     }
+
+    // ── Akce: lišta = akce seznamu, akce zprávy v detailu (#213 D196, D197) ──
+
+    /** @return list<array<string, mixed>> akce detailu zprávy */
+    private function detailActions(array $record, array $profiles = []): array
+    {
+        $db = $this->createMock(DataSourceConnection::class);
+        $db->method('fetchAll')->willReturn($profiles);
+        $viewer = new IncomingMessagesViewer($db, 'core_mail_incoming_messages');
+
+        return (new \ReflectionMethod($viewer, 'detailActions'))->invoke($viewer, $record);
+    }
+
+    public function testToolbarCarriesOnlyListActions(): void
+    {
+        $viewer = $this->viewer();
+
+        $list = $viewer->getToolbarActions(null);
+        $this->assertSame(['create', 'edit'], array_column($list, 'id'));
+        $this->assertSame($list, $viewer->getToolbarActions($this->row()), 'výběr zprávy lištu nemění');
+    }
+
+    public function testAnalyzedMessageOffersFilingAndReanalysisInDetail(): void
+    {
+        $actions = $this->detailActions($this->row(['id' => 7, 'analysis_state' => 30]), [
+            ['id' => 3, 'profile_id' => 'czech_general', 'name' => 'Obecný'],
+        ]);
+
+        $this->assertSame(['fileToRegistry', 'reanalyze'], array_column($actions, 'id'));
+        $this->assertSame(['File to registry', 'Reanalyze'], array_column($actions, 'label'));
+        $this->assertSame(['button', 'button'], array_column($actions, 'kind'));
+        $this->assertSame(['messageNdx' => 7], $actions[0]['meta']);
+        $this->assertSame(
+            ['messageNdx' => 7, 'profiles' => [['ndx' => 3, 'profile_id' => 'czech_general', 'name' => 'Obecný']]],
+            $actions[1]['meta'],
+        );
+    }
+
+    /** Znovu analyzovat jen po analýze (30) nebo jejím selhání (70) — jako validace reanalýzy. */
+    public function testReanalysisFollowsTheAnalysisState(): void
+    {
+        $this->assertSame(['fileToRegistry', 'reanalyze'], array_column($this->detailActions($this->row(['analysis_state' => 70])), 'id'));
+        foreach ([0, 10, 20] as $state) {
+            $this->assertSame(
+                ['fileToRegistry'],
+                array_column($this->detailActions($this->row(['analysis_state' => $state])), 'id'),
+                'stav analýzy ' . $state,
+            );
+        }
+    }
+
+    public function testArchivedMessageCanBeFiledButNotReanalysed(): void
+    {
+        $actions = $this->detailActions($this->row(['docState' => 80, 'analysis_state' => 30]));
+
+        $this->assertSame(['fileToRegistry'], array_column($actions, 'id'));
+    }
+
+    public function testTrashedMessageHasNoActions(): void
+    {
+        $this->assertSame([], $this->detailActions($this->row(['docState' => 90, 'analysis_state' => 30])));
+    }
 }

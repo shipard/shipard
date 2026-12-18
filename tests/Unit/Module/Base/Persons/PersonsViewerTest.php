@@ -27,20 +27,16 @@ class PersonsViewerTest extends TestCase
         $this->assertSame('cloud-download', $registryAction['icon'] ?? null);
     }
 
-    public function testToolbarOnSelectedRowDoesNotIncludeImportFromRegistry(): void
+    /** Lišta nese akce seznamu a výběrem řádku se nemění (#213 D196, D197). */
+    public function testToolbarIsTheSameWithAndWithoutSelectedRow(): void
     {
         $db = $this->createMock(DataSourceConnection::class);
         $viewer = new PersonsViewer($db, 'base_persons_persons');
 
-        $actions = $viewer->getToolbarActions(['id' => 42, 'full_name' => 'Acme']);
+        $list = $viewer->getToolbarActions(null);
+        $selected = $viewer->getToolbarActions(['id' => 42, 'full_name' => 'Acme']);
 
-        $ids = array_column($actions, 'id');
-        $this->assertContains('create', $ids);
-        $this->assertContains('edit', $ids);
-        $this->assertNotContains(
-            'import_from_registry',
-            $ids,
-            'registry import is a list-level action — hide it when a row is focused',
-        );
+        $this->assertSame(['create', 'edit', 'import_from_registry'], array_column($list, 'id'));
+        $this->assertSame($list, $selected, 'registry import is a list-level action — a selected row must not hide it');
     }
 }

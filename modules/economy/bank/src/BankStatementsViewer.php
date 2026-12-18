@@ -151,23 +151,16 @@ class BankStatementsViewer extends TableViewer
 
     public function getToolbarActions(?array $selectedRow): array
     {
-        // Bez „nový" — výpis vzniká importem. Akce Importovat výpis (vždy)
-        // + Open na vybraném řádku (edit + přílohy).
-        $actions = [[
-            'id'      => 'import_statement',
-            'label'   => $this->text('actionImportStatement', 'Import statement'),
-            'variant' => 'primary',
-        ]];
-        if ($selectedRow !== null) {
-            $defs = ($this->config?->cfgItem('core.system.viewerDefaults') ?? [])['toolbarActions'] ?? [];
-            $editDef = $defs['edit'] ?? ['name' => 'Open', 'variant' => 'secondary'];
-            $actions[] = [
-                'id'      => 'edit',
-                'label'   => $editDef['name'] ?? 'Open',
-                'variant' => $editDef['variant'] ?? 'secondary',
-            ];
-        }
-        return $actions;
+        // Bez „nový" — výpis vzniká importem. Akce Importovat výpis
+        // a Otevřít (edit + přílohy); lišta se výběrem řádku nemění (#213 D196).
+        return [
+            [
+                'id'      => 'import_statement',
+                'label'   => $this->text('actionImportStatement', 'Import statement'),
+                'variant' => 'primary',
+            ],
+            $this->openToolbarAction(),
+        ];
     }
 
     /**

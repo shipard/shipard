@@ -179,7 +179,8 @@ class SentMessagesViewerTest extends TestCase
     {
         $viewer = $this->viewer();
 
-        $this->assertSame([], $viewer->getToolbarActions(null));
+        // Lišta se výběrem řádku nemění (#213 D196) — Otevřít je v ní vždy.
+        $this->assertSame(['edit'], array_column($viewer->getToolbarActions(null), 'id'));
         $this->assertSame(['edit'], array_column($viewer->getToolbarActions($this->record()), 'id'));
     }
 

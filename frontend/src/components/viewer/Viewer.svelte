@@ -55,6 +55,7 @@
   } from '../../utils/viewerTree.js';
   import { panelLayout, pxToRem } from '../../utils/panelWidth.js';
   import { offeredFilters, initialFilterValues } from '../../utils/viewerFilters.js';
+  import { listToolbarActions, recordToolbarActions } from '../../utils/viewerToolbar.js';
   import { iconTable, iconList, iconTree, iconExpandAll, iconCollapseAll } from '../../icons.js';
   import { formatAmount } from '../../utils/formatNumber.js';
   import { untrack } from 'svelte';
@@ -277,12 +278,16 @@
   let searchInputEl = $state(null);
 
   // --- Derived ---
-  // S detailem v draweru (grid, úzký viewer — D58) zůstává horní toolbar
-  // v list kontextu (meta.toolbar) — detail akce žijí v hlavičce draweru
-  // (docs/viewer-grid.md §4.1, §6).
-  let toolbarActions = $derived(
-    !detailInDrawer && selectedRowId != null ? detailToolbar : (meta?.toolbar ?? [])
+  // Akce lišty jsou akce seznamu (#213 D196, D197): pevný `meta.toolbar`,
+  // výběr řádku je nemění. Otevřít je aktivní jen s vybraným řádkem,
+  // jehož detail akci `edit` nese — zamčený záznam ji nemá.
+  let canOpenSelected = $derived(
+    selectedRowId != null && (detailToolbar ?? []).some(a => a.id === 'edit')
   );
+  let toolbarActions = $derived(listToolbarActions(meta?.toolbar, canOpenSelected));
+  // Hlavička draweru nese akce záznamu — akce seznamu má lišta nad ním,
+  // dvakrát vedle sebe být nemají.
+  let drawerActions = $derived(recordToolbarActions(detailToolbar, meta?.toolbar));
 
   // --- Data fetching ---
 
@@ -706,16 +711,6 @@
       formOpen = true;
     } else if (actionId === 'import_from_registry') {
       registryWizardOpen = true;
-    } else if (actionId === 'reanalyze' && selectedRowId != null) {
-      // Najdi action a vytáhni z meta.profiles seznam profilů. Hledá se
-      // v detailToolbar, ne v toolbarActions — s detailem v draweru nese
-      // horní lišta akce seznamu a akce přichází z hlavičky draweru.
-      const action = (detailToolbar ?? []).find(a => a.id === 'reanalyze');
-      reanalyzeProfiles = action?.meta?.profiles ?? [];
-      reanalyzeProfileNdx = '';
-      reanalyzeDialogOpen = true;
-    } else if (actionId === 'fileToRegistry' && selectedRowId != null) {
-      handleFileToRegistry();
     } else if (actionId === 'import_statement') {
       importFileInput?.click();
     } else if (actionId === 'depreciation_run') {
@@ -725,7 +720,7 @@
     }
   }
 
-  // --- Zařazení zprávy do Spisovny (toolbar akce fileToRegistry) ---
+  // --- Zařazení zprávy do Spisovny (akce detailu fileToRegistry) ---
   let fileToRegistryInProgress = $state(false);
 
   async function handleFileToRegistry() {
@@ -922,6 +917,18 @@
       const result = await unsnoozeAlert(recordId);
       if (result?.success) refreshAfterAction();
       else alert(translateError(result?.error));
+      return;
+    }
+    // Došlá pošta — akce zprávy (#213 D197: z horní lišty do detailu).
+    // Znovu analyzovat otevře dialog s profily z `action.meta.profiles`.
+    if (actionId === 'reanalyze') {
+      reanalyzeProfiles = action?.meta?.profiles ?? [];
+      reanalyzeProfileNdx = '';
+      reanalyzeDialogOpen = true;
+      return;
+    }
+    if (actionId === 'fileToRegistry') {
+      handleFileToRegistry();
       return;
     }
     if (actionId === 'recheck') {
@@ -1406,9 +1413,9 @@
   // Mapování handlerů: jak list akce (meta.toolbar), tak detail akce
   // (detailToolbar = result.data.toolbar) jdou přes `handleToolbarAction`,
   // přesně jako desktop ViewerToolbar (onAction={handleToolbarAction}).
-  // Snooze/dismiss/recheck a kind akce NEJSOU v detailToolbaru — žijí v
-  // `detail.actions` uvnitř ViewerDetail (na mobilu plná šířka detailu),
-  // takže se do top baru vůbec nedostanou a zůstávají beze změny.
+  // Akce záznamu (snooze, tisk, Znovu analyzovat, kind akce…) NEJSOU
+  // v detailToolbaru — žijí v `detail.actions` uvnitř ViewerDetail (na
+  // mobilu plná šířka detailu), takže se do top baru vůbec nedostanou.
   $effect(() => {
     if (!layoutStore.isMobile) {
       layoutStore.clearScreenSurface();
@@ -1416,8 +1423,9 @@
     }
 
     if (selectedRowId == null) {
-      // Seznam — akce z meta.toolbar (Přidat, Přidat z registru, …).
-      const actions = (meta?.toolbar ?? []).map(a => ({
+      // Seznam — akce z meta.toolbar (Přidat, Přidat z registru, …) bez
+      // Otevřít: na telefonu se záznam otevírá klepnutím na řádek (#213 U8).
+      const actions = (meta?.toolbar ?? []).filter(a => a.id !== 'edit').map(a => ({
         id: a.id,
         label: a.label,
         icon: a.icon,
@@ -1730,7 +1738,7 @@
   <ViewerDetailDrawer
     {detail}
     loading={detailLoading}
-    actions={detailToolbar}
+    actions={drawerActions}
     viewerWidth={bodyWidth}
     onToolbarAction={handleToolbarAction}
     onAction={handleDetailAction}

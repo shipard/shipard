@@ -153,20 +153,12 @@ class TagRulesViewer extends TableViewer
 
     /**
      * Bez „Přidat" — pravidla vznikají učením (D28: žádné ruční zakládání
-     * v v1); vybraný řádek jde otevřít do formu (změna štítku).
+     * v v1); vybraný řádek jde otevřít do formu (změna štítku). Lišta se
+     * výběrem řádku nemění (#213 D196).
      */
     public function getToolbarActions(?array $selectedRow): array
     {
-        if ($selectedRow === null) {
-            return [];
-        }
-        $defs = ($this->config?->cfgItem('core.system.viewerDefaults') ?? [])['toolbarActions'] ?? [];
-        $editDef = $defs['edit'] ?? ['name' => 'Open', 'variant' => 'secondary'];
-        return [[
-            'id'      => 'edit',
-            'label'   => $editDef['name'] ?? 'Open',
-            'variant' => $editDef['variant'] ?? 'secondary',
-        ]];
+        return [$this->openToolbarAction()];
     }
 
     private function cfgLabel(string $cfgItemId, string $key): string
