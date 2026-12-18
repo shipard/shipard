@@ -2,10 +2,14 @@
     // hosting.legacy.viewerDetailLabels
     //
     // Texty vieweru Staré zdroje dat (`Ui\LegacyDataSourcesViewer`) a akce
-    // Zahájit převod (`Conversion\ConversionTexts`) — jen
-    // sekce `texts` (čte `TableViewer::detailText()`); tab Přehled je
-    // sdílený v core.system.viewerDetailLabels. Holé `name` je anglická
-    // varianta a shoduje se s fallbackem v PHP.
+    // Zahájit převod (`Conversion\ConversionTexts`) — sekce `texts` (čte
+    // `TableViewer::detailText()`) a `tabs` (tab Propojení, #191 D41); tab
+    // Přehled je sdílený v core.system.viewerDetailLabels. Holé `name` je
+    // anglická varianta a shoduje se s fallbackem v PHP.
+
+    "tabs": {
+        "connection": { "name": "Connection", "name:cs": "Propojení", "name:en": "Connection" }
+    },
 
     "texts": {
         // Řádek seznamu i detail: stav poštovního klíče. Hodnota klíče se
@@ -28,6 +32,50 @@
         "conversionLifecycle": { "name": "Provisioning", "name:cs": "Založení", "name:en": "Provisioning" },
         "conversionError": { "name": "Provisioning error", "name:cs": "Chyba založení", "name:en": "Provisioning error" },
         "openConversionTarget": { "name": "Open the new data source", "name:cs": "Otevřít nový zdroj dat", "name:en": "Open the new data source" },
+        // Tab Propojení (#191 D41): příkazy z `Conversion\ConnectionCommands`
+        // ve třech blocích s tlačítkem Kopírovat, nebo hláška s tím, co
+        // opravit. `{server}` je adresa serveru, na kterém se blok pouští.
+        "connect.servers.title": { "name": "Connecting the servers — once per pair of servers", "name:cs": "Propojení serverů — jednou za dvojici serverů", "name:en": "Connecting the servers — once per pair of servers" },
+        "connect.servers.hint": {
+            "name": "Run on the new server ({server}). The output is a command for the old server — copy it and run it there. Its output is a command to run back on the new server.",
+            "name:cs": "Pusť na novém serveru ({server}). Výstupem je příkaz pro starý server — zkopíruj ho a pusť tam. Jeho výstupem je příkaz, který pustíš zpět na novém serveru.",
+            "name:en": "Run on the new server ({server}). The output is a command for the old server — copy it and run it there. Its output is a command to run back on the new server."
+        },
+        "connect.source.title": { "name": "Old Shipard", "name:cs": "Starý Shipard", "name:en": "Old Shipard" },
+        "connect.source.hint": {
+            "name": "Run on the old server ({server}): registers the data source at the gateway and allows its export to the new server.",
+            "name:cs": "Pusť na starém serveru ({server}): zaregistruje zdroj dat v bráně a povolí jeho export novému serveru.",
+            "name:en": "Run on the old server ({server}): registers the data source at the gateway and allows its export to the new server."
+        },
+        "connect.target.title": { "name": "New Shipard", "name:cs": "Nový Shipard", "name:en": "New Shipard" },
+        "connect.target.hint": {
+            "name": "Run on the new server ({server}) once the new data source exists: checks the connection and the pairing without downloading anything.",
+            "name:cs": "Pusť na novém serveru ({server}), až bude nový zdroj dat založený: ověří spojení a párování a nic nestahuje.",
+            "name:en": "Run on the new server ({server}) once the new data source exists: checks the connection and the pairing without downloading anything."
+        },
+        "connect.blocked": { "name": "The connection commands cannot be composed", "name:cs": "Příkazy pro propojení nejde složit", "name:en": "The connection commands cannot be composed" },
+        "connect.noServer": {
+            "name": "The server of the new data source has no address (FQDN) — fill it in on the server in hosting.",
+            "name:cs": "Server nového zdroje dat nemá adresu (FQDN) — doplň ji u serveru v hostingu.",
+            "name:en": "The server of the new data source has no address (FQDN) — fill it in on the server in hosting."
+        },
+        "connect.invalid.serverFqdn": {
+            "name": "The address (FQDN) of the server of the new data source is not a valid host name — fix it on the server in hosting.",
+            "name:cs": "Adresa (FQDN) serveru nového zdroje dat není platné jméno hostitele — oprav ji u serveru v hostingu.",
+            "name:en": "The address (FQDN) of the server of the new data source is not a valid host name — fix it on the server in hosting."
+        },
+        "connect.invalid.dsId": { "name": "The new data source has no valid ID.", "name:cs": "Nový zdroj dat nemá platné ID.", "name:en": "The new data source has no valid ID." },
+        "connect.invalid.sourceServer": {
+            "name": "Source server is missing or is not a valid host name — fix it on this legacy data source.",
+            "name:cs": "Zdrojový server chybí nebo není platné jméno hostitele — oprav ho u tohoto starého zdroje dat.",
+            "name:en": "Source server is missing or is not a valid host name — fix it on this legacy data source."
+        },
+        "connect.invalid.sourceId": { "name": "The ID in the source system cannot be used in a command.", "name:cs": "ID ve zdrojovém systému nejde použít v příkazu.", "name:en": "The ID in the source system cannot be used in a command." },
+        "connect.invalid.sourceCode": {
+            "name": "The request of the new data source does not carry the conversion source of this data source.",
+            "name:cs": "Požadavek nového zdroje dat nenese zdroj převodu tohoto zdroje dat.",
+            "name:en": "The request of the new data source does not carry the conversion source of this data source."
+        },
         // Akce Zahájit převod (#191 D35) — `Conversion\StartConversionAction`
         // přes `ConversionTexts`: popisek, dialog, hlášky.
         "start.label": { "name": "Start conversion", "name:cs": "Zahájit převod", "name:en": "Start conversion" },

@@ -12,8 +12,6 @@ namespace Shipard\Tests\Fixtures\Module\Hosting;
  */
 class InMemoryConversionDb extends InMemoryLegacyDb
 {
-    /** @var list<array<string, mixed>> hosting_core_servers */
-    public array $servers = [];
     /** @var list<array<string, mixed>> core_system_users */
     public array $users = [];
 

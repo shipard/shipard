@@ -17,6 +17,8 @@ class InMemoryLegacyDb extends InMemoryAddressKeyDb
     /** @var array<int, array<string, mixed>> řádky hosting_legacy_data_sources podle id */
     public array $legacy = [];
     private int $nextLegacyId = 1;
+    /** @var list<array<string, mixed>> hosting_core_servers */
+    public array $servers = [];
 
     public static function create(): static
     {
@@ -55,6 +57,15 @@ class InMemoryLegacyDb extends InMemoryAddressKeyDb
 
     public function fetchRow(mixed ...$args): ?array
     {
+        // Adresa serveru nového zdroje dat (tab Propojení, #191 D41).
+        if (str_contains((string) $args[0], 'SELECT `fqdn` FROM `hosting_core_servers` WHERE `id` = %i')) {
+            foreach ($this->servers as $server) {
+                if ((int) $server['id'] === (int) $args[1]) {
+                    return ['fqdn' => $server['fqdn'] ?? ''];
+                }
+            }
+            return null;
+        }
         if (!str_contains((string) $args[0], self::TABLE)) {
             return parent::fetchRow(...$args);
         }

@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace Shipard\Module\Hosting\Legacy\Ui;
 
 use Shipard\Core\Document\DocStateConfig;
+use Shipard\Core\Server\ConversionRequest;
+use Shipard\Core\Server\ConversionRequestException;
+use Shipard\Core\Viewer\Detail\CodeContent;
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Module\Hosting\Legacy\Conversion\ConnectionCommands;
 use Shipard\Module\Hosting\Legacy\Conversion\OpenConversion;
 use Shipard\Module\Hosting\Legacy\LegacyKeys;
 use Shipard\Module\Hosting\Legacy\LegacySystems;
@@ -20,7 +24,12 @@ use Shipard\Module\Hosting\Legacy\LegacySystems;
  *
  * Otevřený převod (#191 D38, {@see OpenConversion}): řádek má štítek
  * „Převádí se“ (jeden dotaz na stránku) a detail skupinu Převod s novým
- * zdrojem dat, stavem jeho založení a akcí, která ho otevře.
+ * zdrojem dat, stavem jeho založení a akcí, která ho otevře. U systému
+ * s údaji brány (`conversion.gateway` číselníku systémů) má detail navíc
+ * tab **Propojení** (#191 D41): tři bloky příkazů z {@see ConnectionCommands}
+ * s tlačítkem Kopírovat — propojení serverů, starý server, nový server.
+ * Hodnota mimo tvar nebo server bez adresy = hláška místo bloků. V příkazech
+ * ani v detailu není nic tajného.
  */
 class LegacyDataSourcesViewer extends TableViewer
 {
@@ -30,6 +39,21 @@ class LegacyDataSourcesViewer extends TableViewer
 
     /** Stavy založení nového zdroje dat — číselník jádra hostingu. */
     private const string LIFECYCLE_CFG_ITEM = 'hosting.core.dsLifecycle';
+
+    /** Servery hostingu — adresa nového serveru pro příkazy propojení. */
+    private const string SERVERS_TABLE = 'hosting_core_servers';
+
+    /**
+     * Hodnota mimo tvar → klíč textu, který říká, co opravit
+     * ({@see ConnectionCommands::$invalid}).
+     */
+    private const array INVALID_TEXTS = [
+        ConnectionCommands::VALUE_SERVER_FQDN   => ['connect.invalid.serverFqdn', 'The address (FQDN) of the server of the new data source is not a valid host name — fix it on the server in hosting.'],
+        ConnectionCommands::VALUE_DS_ID         => ['connect.invalid.dsId', 'The new data source has no valid ID.'],
+        ConnectionCommands::VALUE_SOURCE_SERVER => ['connect.invalid.sourceServer', 'Source server is missing or is not a valid host name — fix it on this legacy data source.'],
+        ConnectionCommands::VALUE_SOURCE_ID     => ['connect.invalid.sourceId', 'The ID in the source system cannot be used in a command.'],
+        ConnectionCommands::VALUE_SOURCE_CODE   => ['connect.invalid.sourceCode', 'The request of the new data source does not carry the conversion source of this data source.'],
+    ];
 
     /** @var array<int, array<string, mixed>> nové zdroje dat otevřených převodů stránky podle id */
     private array $openTargets = [];
@@ -179,11 +203,127 @@ class LegacyDataSourcesViewer extends TableViewer
             $groups[] = ['title' => $this->text('groupConversion', 'Conversion'), 'items' => $conversion];
         }
 
-        return [[
+        $tabs = [[
             'id'      => 'overview',
             'label'   => $this->defaultOverviewLabel(),
             'content' => ['type' => 'properties', 'groups' => $groups],
         ]];
+        $connection = $this->connectionContent($record);
+        if ($connection !== null) {
+            $tabs[] = [
+                'id'      => 'connection',
+                'label'   => $this->detailTabLabel(self::LABELS_CFG_ITEM, 'connection', 'Connection'),
+                'content' => $connection,
+            ];
+        }
+        return $tabs;
+    }
+
+    /**
+     * Obsah tabu Propojení (#191 D41) — jen s otevřeným převodem a systémem
+     * s údaji brány, jinak null. Tři příkazy k okopírování, nebo hláška
+     * s tím, co opravit (hodnota mimo tvar se do příkazu nedostane).
+     *
+     * @param array<string, mixed> $record
+     * @return array<string, mixed>|null
+     */
+    private function connectionContent(array $record): ?array
+    {
+        $target = OpenConversion::of($this->db, $record);
+        if ($target === null) {
+            return null;
+        }
+        $gateway = $this->systems()->conversionOf((string) ($record['system'] ?? ''))?->gateway;
+        if ($gateway === null) {
+            return null;
+        }
+
+        $fqdn = $this->serverFqdn((int) ($target['server'] ?? 0));
+        if ($fqdn === '') {
+            return $this->connectionNotice([
+                $this->text('connect.noServer', 'The server of the new data source has no address (FQDN) — fill it in on the server in hosting.'),
+            ]);
+        }
+
+        $commands = ConnectionCommands::compose(
+            $gateway,
+            $fqdn,
+            (string) ($target['ds_id'] ?? ''),
+            (string) ($record['source_server'] ?? ''),
+            (string) ($record['source_id'] ?? ''),
+            $this->sourceCode($target),
+        );
+        if (!$commands->isComplete()) {
+            $problems = [];
+            foreach ($commands->invalid as $value) {
+                [$key, $fallback] = self::INVALID_TEXTS[$value];
+                $problems[] = $this->text($key, $fallback);
+            }
+            return $this->connectionNotice($problems);
+        }
+
+        return ['type' => 'composite', 'blocks' => [
+            ['type' => 'heading', 'text' => $this->text('connect.servers.title', 'Connecting the servers — once per pair of servers')],
+            ['type' => 'hint', 'text' => $this->text(
+                'connect.servers.hint',
+                'Run on the new server ({server}). The output is a command for the old server — copy it and run it there. Its output is a command to run back on the new server.',
+                ['server' => strtolower($fqdn)],
+            )],
+            CodeContent::block((string) $commands->servers, true),
+            ['type' => 'heading', 'text' => $this->text('connect.source.title', 'Old Shipard')],
+            ['type' => 'hint', 'text' => $this->text(
+                'connect.source.hint',
+                'Run on the old server ({server}): registers the data source at the gateway and allows its export to the new server.',
+                ['server' => (string) $record['source_server']],
+            )],
+            CodeContent::block((string) $commands->source, true),
+            ['type' => 'heading', 'text' => $this->text('connect.target.title', 'New Shipard')],
+            ['type' => 'hint', 'text' => $this->text(
+                'connect.target.hint',
+                'Run on the new server ({server}) once the new data source exists: checks the connection and the pairing without downloading anything.',
+                ['server' => strtolower($fqdn)],
+            )],
+            CodeContent::block((string) $commands->target, true),
+        ]];
+    }
+
+    /**
+     * @param list<string> $problems
+     * @return array<string, mixed>
+     */
+    private function connectionNotice(array $problems): array
+    {
+        return [
+            'type'  => 'notice',
+            'tone'  => 'warning',
+            'title' => $this->text('connect.blocked', 'The connection commands cannot be composed'),
+            'items' => $problems,
+        ];
+    }
+
+    /** Adresa serveru nového zdroje dat; prázdná = server nemá adresu nebo neexistuje. */
+    private function serverFqdn(int $serverId): string
+    {
+        if ($serverId <= 0) {
+            return '';
+        }
+        $row = $this->db->fetchRow('SELECT `fqdn` FROM `' . self::SERVERS_TABLE . '` WHERE `id` = %i', $serverId);
+        return trim((string) ($row['fqdn'] ?? ''));
+    }
+
+    /**
+     * Kód zdroje převodu ze sekce `conversion` požadavku nového zdroje dat;
+     * prázdný = sekce chybí nebo je mimo tvar (příkazy pak hlásí `sourceCode`).
+     *
+     * @param array<string, mixed> $target
+     */
+    private function sourceCode(array $target): string
+    {
+        try {
+            return ConversionRequest::fromStored($target['conversion'] ?? null)->source;
+        } catch (ConversionRequestException) {
+            return '';
+        }
     }
 
     /**

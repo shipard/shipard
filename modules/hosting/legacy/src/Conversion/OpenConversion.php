@@ -30,7 +30,8 @@ final class OpenConversion
     /**
      * Nové zdroje dat otevřených převodů jedním dotazem: id řádku hostingu
      * → řádek (`id`, `ds_id`, `name`, `web_id`, `lifecycle`,
-     * `provision_error`). Řádky v koši a neexistující ve výsledku nejsou.
+     * `provision_error`, `server`, `conversion`). Řádky v koši
+     * a neexistující ve výsledku nejsou.
      *
      * @param iterable<mixed> $targetIds hodnoty sloupce `conversion_ds`
      * @return array<int, array<string, mixed>>
@@ -47,7 +48,7 @@ final class OpenConversion
             return [];
         }
         $rows = $db->fetchAll(
-            'SELECT `id`, `ds_id`, `name`, `web_id`, `lifecycle`, `provision_error`'
+            'SELECT `id`, `ds_id`, `name`, `web_id`, `lifecycle`, `provision_error`, `server`, `conversion`'
             . ' FROM `' . self::TARGET_TABLE . '` WHERE `id` IN %in AND `docState` <> %i',
             array_keys($ids),
             self::TRASH,
