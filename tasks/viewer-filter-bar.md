@@ -1,6 +1,6 @@
 # Viewer — lišta přes seznam i detail a filtry seznamů
 
-**Stav:** částečně — kód, testy a dokumentace hotové 2026-12-18 (8 commitů vč. oprav po prokliku); ručně ověřeno ve Firefoxu a na telefonu 2026-12-18 (body 1–15, wild shell, strom Míst, Zdroj z upozornění, Došlá pošta); zbývá proklik oprav po prokliku (dimenze deníku pod „+ Filtr“, Neurčeno nakonec)
+**Stav:** hotovo — 2026-12-18 (#213 D187–D201, U1–U14, 8 commitů vč. oprav po prokliku; odchylky viz Jak to dopadlo), ručně ověřeno ve Firefoxu a na telefonu 2026-12-18 včetně oprav, #213 uzavřené
 
 ## Kontext / Cíl
 
@@ -475,7 +475,9 @@ a periodickou fakturací:
 - bod 3 (Osoby): Z registru i Otevřít vidět vždy; u Typu osoby přání dát
   „Neurčeno“ nakonec (vzniká jen importem) — opraveno;
 - dimenze deníku majetek a zakázka vrácené pod „+ Filtr“ (viz Jak to
-  dopadlo) — opraveno.
+  dopadlo) — opraveno;
+- obě opravy proklikané 2026-12-18: Majetek a Zakázka pod „+ Filtr“
+  v deníku fungují, Typ osoby má pořadí Fyzická osoba, Firma, Neurčeno.
 
 ## Pasti
 
