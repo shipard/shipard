@@ -164,6 +164,8 @@ class BuildingsViewersTest extends TestCase
         $this->assertSame(['Druh', 'Typ smlouvy'], array_column($filters, 'label'));
         $this->assertSame([['value' => 1, 'label' => 'Kancelář'], ['value' => 3, 'label' => 'Parkování']], $filters[0]['options']);
         $this->assertCount(7, $filters[1]['options']);
+        // Oba filtry mají v liště vlastní tlačítko (#213 U14).
+        $this->assertSame(['bar', 'bar'], array_column($filters, 'placement'));
     }
 
     public function testSelectRowsAppliesKindTypeAndSearchesHeadTenantAndPlaceNames(): void

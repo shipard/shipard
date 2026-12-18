@@ -128,6 +128,8 @@ class WorkOrdersViewerTest extends TestCase
         $this->assertSame('Druh', $filters[0]['label']);
         $this->assertSame([['value' => 11, 'label' => 'Projekty']], $filters[0]['options']);
         $this->assertSame(['project', 'periodic'], array_column($filters[1]['options'], 'value'));
+        // Oba filtry mají v liště vlastní tlačítko (#213 U14).
+        $this->assertSame(['bar', 'bar'], array_column($filters, 'placement'));
     }
 
     public function testRowAndDetail(): void

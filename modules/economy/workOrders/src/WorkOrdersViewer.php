@@ -126,10 +126,11 @@ class WorkOrdersViewer extends WorkOrdersViewerBase
                 'options'   => $kinds,
             ],
             [
-                'id'      => 'type',
-                'label'   => $this->text('label.type', 'Type'),
-                'type'    => 'select',
-                'options' => $this->types()->options(),
+                'id'        => 'type',
+                'label'     => $this->text('label.type', 'Type'),
+                'type'      => 'select',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
+                'options'   => $this->types()->options(),
             ],
         ];
     }

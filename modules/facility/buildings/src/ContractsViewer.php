@@ -141,10 +141,11 @@ class ContractsViewer extends BuildingsViewerBase
                 'options'   => $kinds,
             ],
             [
-                'id'      => 'type',
-                'label'   => $this->columnLabel('type', 'Contract type'),
-                'type'    => 'select',
-                'options' => $this->types()->options(),
+                'id'        => 'type',
+                'label'     => $this->columnLabel('type', 'Contract type'),
+                'type'      => 'select',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
+                'options'   => $this->types()->options(),
             ],
         ];
     }
