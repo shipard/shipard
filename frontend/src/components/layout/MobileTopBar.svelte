@@ -61,7 +61,7 @@
     }
   }
 
-  // Mapování běžných action IDs na ikony — paralela k ViewerToolbar,
+  // Mapování běžných action IDs na ikony — paralela k liště vieweru (ViewerBar),
   // aby akce bez explicitní ikony (edit, create, …) měly v top baru
   // smysluplnou ikonu místo textového fallbacku.
   const defaultActionIcons = {

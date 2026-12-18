@@ -5,8 +5,11 @@
   // volající.
   //
   // Props:
-  //   items   [{key, label, danger?, disabled?, testid?, run}] — neaktivní
-  //           položka zůstává vidět; skrytí je věc volajícího
+  //   items   [{key, label, danger?, disabled?, selected?, testid?, run}] —
+  //           neaktivní položka zůstává vidět; skrytí je věc volajícího.
+  //           `selected` (true / false) dělá z nabídky výběr jedné hodnoty
+  //           (stav vieweru, volba filtru): položka je `menuitemradio`
+  //           a vybraná je podbarvená
   //   onPick  (item) => void — klik na položku. Volající má bublinu nejdřív
   //           zavřít a teprve pak spustit `item.run()` (docs/frontend.md →
   //           Past: zavírání menu z handleru položky).
@@ -17,9 +20,11 @@
   {#each items as item (item.key)}
     <button
       type="button"
-      role="menuitem"
+      role={item.selected === undefined ? 'menuitem' : 'menuitemradio'}
+      aria-checked={item.selected === undefined ? undefined : item.selected === true}
       class="shpd-menu-items__item"
       class:shpd-menu-items__item--danger={item.danger}
+      class:shpd-menu-items__item--selected={item.selected === true}
       disabled={item.disabled}
       data-testid={item.testid}
       onclick={() => onPick?.(item)}
@@ -56,6 +61,12 @@
   .shpd-menu-items__item:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+  }
+
+  /* Vybraná volba — podbarvení jako aktivní tlačítko filtru. */
+  .shpd-menu-items__item--selected {
+    background-color: var(--shpd-color-primary-soft);
+    font-weight: 600;
   }
 
   /* Destruktivní akce červeně — závažnost je vidět i bez velkého tlačítka. */

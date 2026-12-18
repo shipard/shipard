@@ -19,8 +19,7 @@
   import ViewerTree from './ViewerTree.svelte';
   import ViewerDetail from './ViewerDetail.svelte';
   import ViewerDetailDrawer from './ViewerDetailDrawer.svelte';
-  import ViewerToolbar from './ViewerToolbar.svelte';
-  import ViewerFilters from './ViewerFilters.svelte';
+  import ViewerBar from './ViewerBar.svelte';
   import SetPasswordPrompt from './SetPasswordPrompt.svelte';
   import ActionHost from '../actions/ActionHost.svelte';
   import { noticeStore } from '../../stores/notice.svelte.js';
@@ -54,9 +53,9 @@
     withExpanded,
   } from '../../utils/viewerTree.js';
   import { panelLayout, pxToRem } from '../../utils/panelWidth.js';
-  import { offeredFilters, initialFilterValues } from '../../utils/viewerFilters.js';
+  import { supportedFilters, initialFilterValues, changedValues, defaultValues } from '../../utils/viewerFilters.js';
   import { listToolbarActions, recordToolbarActions } from '../../utils/viewerToolbar.js';
-  import { iconTable, iconList, iconTree, iconExpandAll, iconCollapseAll } from '../../icons.js';
+  import { iconTable, iconList, iconTree } from '../../icons.js';
   import { formatAmount } from '../../utils/formatNumber.js';
   import { untrack } from 'svelte';
 
@@ -103,10 +102,12 @@
   });
 
   // Fixní viewGroup ze sidebar položky (tab.fixedViewGroup, např. saldokonto
-  // Pohledávky) chip lištu skrývá — skupina je daná napevno, není co přepínat.
+  // Pohledávky) tlačítko stavu skrývá — skupina je daná napevno, není co přepínat.
   let hasViewGroups = $derived(
     (tab.fixedViewGroup ?? null) == null && (meta?.viewGroups ?? []).length > 0
   );
+  // Skupiny pro tlačítko stavu v liště (#213 U7); prázdné = bez tlačítka.
+  let barViewGroups = $derived(hasViewGroups ? viewTabs() : []);
 
   // --- Bottom tabs ---
   // Lišta se ukáže jen když je víc než 1 záložka; při jedné se filter stejně
@@ -207,15 +208,23 @@
 
   // Active search term used for API calls (updated after debounce)
   let activeSearch = $state('');
+  // Text v poli hledání — okamžitý; do dotazu jde až `activeSearch`.
+  let searchText = $state('');
 
   // --- Custom filters (meta.filters) ---
   // Plain objekt id → string hodnota; prázdná hodnota = filtr neaktivní
-  // (klíč se maže). Definice renderuje ViewerFilters; neznámé typy a filtry
-  // `hidden` (jen z prokliku) se odfiltrují — bar se ukáže jen když zbude
-  // něco k zobrazení. Výchozí hodnoty (`default` v definici) a precedence
-  // pending filtrů z open_viewer řeší utils/viewerFilters.js.
+  // (klíč se maže). Definice kreslí lišta vieweru (ViewerBar) — tlačítka,
+  // „+ Filtr“ a aktivní skryté filtry z prokliku; neznámé typy se
+  // odfiltrují. Rozdělení do lišty, výchozí hodnoty (`default` v definici)
+  // a precedence pending filtrů z open_viewer řeší utils/viewerFilters.js.
+  // Filtry se nepamatují (D193) — žádný localStorage.
   let activeFilters = $state({});
-  let viewerFilters = $derived(offeredFilters(meta?.filters));
+  let viewerFilters = $derived(supportedFilters(meta?.filters));
+  // Popisky aktivních hodnot pro tlačítka filtrů (#213 U6): `filterLabels`
+  // z odpovědi `rows` (lookup, skrytý filtr z prokliku) a popisky, které
+  // frontend zná z výběru (id → {value, label}) — ty mají přednost.
+  let serverFilterLabels = $state({});
+  let knownFilterLabels = $state({});
 
   // --- Strom: rozbalení (#169 D22, docs/viewer-tree.md) ---
   // treeExpanded = uložená sada rozbalených uzlů (null = nic uloženo →
@@ -275,7 +284,6 @@
 
   // --- Refs ---
   let listEl = $state(null);
-  let searchInputEl = $state(null);
 
   // --- Derived ---
   // Akce lišty jsou akce seznamu (#213 D196, D197): pevný `meta.toolbar`,
@@ -347,7 +355,7 @@
     if (bottomTab != null) {
       path += `&filter[bottomTab]=${encodeURIComponent(bottomTab)}`;
     }
-    // Custom filtry (ViewerFilters) — backend je parsuje generericky
+    // Filtry vieweru (lišta, ViewerBar) — backend je parsuje genericky
     // jako filter[id]=value (ViewerController::rows).
     for (const [id, value] of Object.entries(filterValues ?? {})) {
       if (value === '' || value == null) continue;
@@ -365,6 +373,8 @@
         footer = result.data.footer ?? null;
         // Strop stromu (D25) — jen odpověď layoutu tree klíč nese.
         treeTooMany = result.data.tooMany === true;
+        // Popisky aktivních filtrů přicházejí jen s první stránkou.
+        serverFilterLabels = result.data.filterLabels ?? {};
       }
       hasMore = result.data.hasMore;
     }
@@ -442,28 +452,30 @@
     fetchRowsExplicit(tab.viewerId, activeSearch, activeViewGroup, tabId, activeFilters, 0, effectiveLayout, activeSort);
   }
 
-  function handleFilterChange(filterId, value) {
-    const next = { ...activeFilters };
-    if (value === '' || value == null) {
-      delete next[filterId];
-    } else {
-      next[filterId] = value;
+  // `label` = popisek hodnoty, který pole filtru zná z výběru (lookup).
+  function handleFilterChange(filterId, value, label = null) {
+    const next = changedValues(viewerFilters, activeFilters, filterId, value);
+    if (label != null && next[filterId] != null) {
+      knownFilterLabels = { ...knownFilterLabels, [filterId]: { value: next[filterId], label } };
     }
-    // Změna rodiče závislého selectu (fiscal_year → fiscal_month) ruší
-    // hodnotu potomka — jinak by zůstal aktivní filtr na měsíc cizího roku.
-    for (const f of viewerFilters) {
-      if (f.parentFilter === filterId) {
-        delete next[f.id];
-      }
-    }
+    applyFilters(next);
+  }
+
+  // „Zrušit všechny filtry“ — zpět na výchozí hodnoty z definic (deník
+  // a saldokonto na aktuální rok), filtry z prokliku zmizí.
+  function handleFiltersReset() {
+    applyFilters(defaultValues(viewerFilters));
+  }
+
+  function applyFilters(next) {
     activeFilters = next;
     treeTempExpanded = null;
     pageNumber = 0;
     fetchRowsExplicit(tab.viewerId, activeSearch, activeViewGroup, activeBottomTab, next, 0, effectiveLayout, activeSort);
   }
 
-  function handleSearchInput(e) {
-    const value = e.target.value;
+  function handleSearchInput(value) {
+    searchText = value;
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
       activeSearch = value;
@@ -476,9 +488,7 @@
   }
 
   function handleSearchClear() {
-    if (searchInputEl) {
-      searchInputEl.value = '';
-    }
+    searchText = '';
     clearTimeout(searchTimer);
     activeSearch = '';
     treeTempExpanded = null;
@@ -1235,11 +1245,15 @@
     detail = null;
     detailToolbar = [];
     activeSearch = '';
-    // Pre-meta placeholder — bez meta se tab lišta nerenderuje; skutečný
+    searchText = '';
+    clearTimeout(searchTimer);
+    // Pre-meta placeholder — bez meta se tlačítko stavu nekreslí; skutečný
     // default (meta.defaultViewGroup) se nastaví po fetchMeta() níže.
     activeViewGroup = 'active';
     activeBottomTab = null;
     activeFilters = {};
+    serverFilterLabels = {};
+    knownFilterLabels = {};
     pageNumber = 0;
     hasMore = false;
     activeLayout = 'list';
@@ -1251,10 +1265,6 @@
     // Sentinel: init nového vieweru běží — layout-change $effect nesmí
     // střílet, dokud fetchMeta().then nenastaví prevLayout.
     prevLayout = null;
-
-    if (searchInputEl) {
-      searchInputEl.value = '';
-    }
 
     // Vyzvedneme pending record (z dashboard widget klikání) — pokud existuje,
     // po načtení řádků nastavíme selectedRowId a fetchneme detail. Konzumace
@@ -1403,7 +1413,7 @@
   });
 
   // Publikování akcí do MobileTopBaru (jen mobil). Na desktopu se akce
-  // renderují ve ViewerToolbar (beze změny), takže top bar nečteme.
+  // renderují v liště vieweru (ViewerBar), takže top bar nečteme.
   //
   // Reaktivně čte isMobile, selectedRowId, meta, detail, detailToolbar, tab —
   // přepočítá se při výběru řádku i při přepnutí mobil/desktop (žádoucí).
@@ -1412,7 +1422,7 @@
   //
   // Mapování handlerů: jak list akce (meta.toolbar), tak detail akce
   // (detailToolbar = result.data.toolbar) jdou přes `handleToolbarAction`,
-  // přesně jako desktop ViewerToolbar (onAction={handleToolbarAction}).
+  // přesně jako lišta vieweru na desktopu (onAction={handleToolbarAction}).
   // Akce záznamu (snooze, tisk, Znovu analyzovat, kind akce…) NEJSOU
   // v detailToolbaru — žijí v `detail.actions` uvnitř ViewerDetail (na
   // mobilu plná šířka detailu), takže se do top baru vůbec nedostanou.
@@ -1498,11 +1508,34 @@
     style="display: none"
   />
 
-  {#if !layoutStore.isMobile}
-    <!-- Na mobilu jsou akce v top baru (publikované přes layout store),
-         takže ViewerToolbar se nerenderuje. Desktop beze změny. -->
-    <ViewerToolbar actions={toolbarActions} onAction={handleToolbarAction} />
-  {/if}
+  <!-- Lišta vieweru přes seznam i detail (#213 D187): stav, akce seznamu,
+       hledání, přepínače a filtry. Na telefonu jsou akce v horním pruhu
+       (publikované přes layout store), lišta je nenese. -->
+  <ViewerBar
+    viewerId={tab.viewerId}
+    viewGroups={barViewGroups}
+    {activeViewGroup}
+    onViewGroupChange={handleTabClick}
+    actions={layoutStore.isMobile ? [] : toolbarActions}
+    onAction={handleToolbarAction}
+    search={searchText}
+    onSearchInput={handleSearchInput}
+    onSearchClear={handleSearchClear}
+    layoutToggle={hasLayoutToggle ? {
+      icon: LAYOUT_ICONS[layoutToggleTarget] ?? iconList,
+      label: t(LAYOUT_LABEL_KEYS[layoutToggleTarget] ?? 'viewer.layout.showList'),
+    } : null}
+    onLayoutToggle={handleLayoutToggle}
+    tree={isTree}
+    onTreeExpandAll={handleTreeExpandAll}
+    onTreeCollapseAll={handleTreeCollapseAll}
+    filters={viewerFilters}
+    values={activeFilters}
+    knownLabels={knownFilterLabels}
+    serverLabels={serverFilterLabels}
+    onFilterChange={handleFilterChange}
+    onFiltersReset={handleFiltersReset}
+  />
 
   <div
     class="shpd-viewer__body"
@@ -1510,89 +1543,16 @@
     class:shpd-viewer__body--detail={layoutStore.isMobile && selectedRowId != null}
     bind:this={bodyEl}
   >
-    <!-- Left panel: tabs + search + row list.
-         S detailem v draweru (grid, úzký viewer — D58) panel zabírá celou
-         šířku, taby/search/filtry zůstávají stejné. Vedle detailu má šířku
-         nastavenou uživatelem (#212), jinak ji řídí CSS. -->
+    <!-- Left panel: řádky seznamu (stav, hledání a filtry nese lišta
+         vieweru nad tělem). S detailem v draweru (grid, úzký viewer — D58)
+         panel zabírá celou šířku. Vedle detailu má šířku nastavenou
+         uživatelem (#212), jinak ji řídí CSS. -->
     <div
       class="shpd-viewer__list-panel"
       class:shpd-viewer__list-panel--full={detailInDrawer}
       id={listPanelId}
       style:width={listBesideDetail ? `${listWidth}rem` : null}
     >
-
-      <!-- Doc state tab bar (only shown when viewer supports viewGroups) -->
-      {#if hasViewGroups && viewTabs().length > 0}
-        <div class="shpd-viewer__tabs">
-          {#each viewTabs() as vt (vt.id)}
-            <button
-              class="shpd-viewer__tab"
-              class:shpd-viewer__tab--active={activeViewGroup === vt.id}
-              onclick={() => handleTabClick(vt.id)}
-              type="button"
-            >
-              {vt.label}
-            </button>
-          {/each}
-        </div>
-      {/if}
-
-      <!-- Search (+ toggle layoutu, když viewer umí list i grid — D10) -->
-      <div class="shpd-viewer__search">
-        <div class="shpd-viewer__search-box">
-          <input
-            class="shpd-viewer__search-input"
-            data-testid="viewer-search"
-            type="text"
-            placeholder={t('viewer.search.placeholder')}
-            oninput={handleSearchInput}
-            bind:this={searchInputEl}
-            autocorrect="off" autocapitalize="off" spellcheck="false"
-          />
-          {#if activeSearch}
-            <button class="shpd-viewer__search-clear" onclick={handleSearchClear} aria-label={t('viewer.search.clear')}>×</button>
-          {/if}
-        </div>
-        {#if isTree}
-          <!-- Rozbalit vše / Sbalit vše (D9) — jen ve stromu, i na telefonu. -->
-          <Button
-            iconOnly
-            variant="ghost"
-            icon={iconExpandAll}
-            label={t('viewer.tree.expandAll')}
-            testid="viewer-tree-expand-all"
-            onclick={handleTreeExpandAll}
-          />
-          <Button
-            iconOnly
-            variant="ghost"
-            icon={iconCollapseAll}
-            label={t('viewer.tree.collapseAll')}
-            testid="viewer-tree-collapse-all"
-            onclick={handleTreeCollapseAll}
-          />
-        {/if}
-        {#if hasLayoutToggle}
-          <!-- Ikona ukazuje CÍLOVÝ layout (další v pořadí meta.layouts). -->
-          <Button
-            iconOnly
-            variant="ghost"
-            icon={LAYOUT_ICONS[layoutToggleTarget] ?? iconList}
-            label={t(LAYOUT_LABEL_KEYS[layoutToggleTarget] ?? 'viewer.layout.showList')}
-            testid="viewer-layout-toggle"
-            onclick={handleLayoutToggle}
-          />
-        {/if}
-      </div>
-
-      <!-- Custom filtry vieweru (meta.filters) — viz ViewerFilters.svelte -->
-      {#if viewerFilters.length > 0}
-        <ViewerFilters
-          filters={viewerFilters}
-          values={activeFilters}
-          onChange={handleFilterChange}
-        />
-      {/if}
 
       <!-- Row list / grid -->
       {#if isGrid}
@@ -1897,105 +1857,6 @@
     width: auto;
     flex: 1;
     border-right: none;
-  }
-
-  /* View group tabs. Datové skupiny (saldokonta, ~9 chipů) se do 400px
-     panelu nevejdou — horizontální scroll bez zalomení se skrytým
-     scrollbarem, vzor FeedFilter na dashboardu. */
-  .shpd-viewer__tabs {
-    display: flex;
-    border-bottom: 1px solid var(--shpd-color-border);
-    background-color: var(--shpd-color-bg);
-    flex-shrink: 0;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-  }
-
-  .shpd-viewer__tab {
-    padding: var(--shpd-space-xs) var(--shpd-space-md);
-    border: none;
-    border-bottom: 2px solid transparent;
-    background: none;
-    font-family: inherit;
-    font-size: var(--shpd-font-size-sm);
-    color: var(--shpd-color-text-secondary);
-    cursor: pointer;
-    white-space: nowrap;
-    flex-shrink: 0;
-    transition: color 0.12s, border-color 0.12s;
-  }
-
-  .shpd-viewer__tab:hover {
-    color: var(--shpd-color-text);
-  }
-
-  .shpd-viewer__tab--active {
-    color: var(--shpd-color-primary-text);
-    border-bottom-color: var(--shpd-color-primary);
-    font-weight: 600;
-  }
-
-  /* Search — flex řádek: input box (flex 1) + volitelný layout toggle. */
-  .shpd-viewer__search {
-    display: flex;
-    align-items: center;
-    gap: var(--shpd-space-sm);
-    padding: var(--shpd-space-sm) var(--shpd-space-md);
-    border-bottom: 1px solid var(--shpd-color-border);
-    flex-shrink: 0;
-  }
-
-  .shpd-viewer__search-box {
-    position: relative;
-    flex: 1;
-    min-width: 0;
-  }
-
-  /* Výška, písmo a rámeček ovládacího prvku z tokenů (#156 D106–D109). */
-  .shpd-viewer__search-input {
-    width: 100%;
-    box-sizing: border-box;
-    height: var(--shpd-control-height);
-    padding: 0 var(--shpd-space-sm);
-    padding-right: 1.75rem;
-    font-family: inherit;
-    font-size: var(--shpd-font-size-field);
-    border: 1px solid var(--shpd-color-border-control);
-    border-radius: var(--shpd-radius-sm);
-    background-color: var(--shpd-color-bg);
-    color: var(--shpd-color-text);
-    outline: none;
-    transition: border-color 0.15s, box-shadow 0.15s;
-  }
-
-  .shpd-viewer__search-input:focus {
-    border-color: var(--shpd-color-border-focus);
-    box-shadow: 0 0 0 2px var(--shpd-color-focus-ring);
-  }
-
-  .shpd-viewer__search-clear {
-    position: absolute;
-    right: 4px;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 1.25rem;
-    height: 1.25rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    border: none;
-    background: none;
-    font-size: var(--shpd-font-size-base);
-    color: var(--shpd-color-text-secondary);
-    cursor: pointer;
-    border-radius: var(--shpd-radius-sm);
-  }
-
-  .shpd-viewer__search-clear:hover {
-    color: var(--shpd-color-text);
-    background-color: var(--shpd-color-bg-hover);
   }
 
   .shpd-viewer__rows {

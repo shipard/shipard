@@ -7,9 +7,12 @@
   //   open       boolean
   //   anchor     HTMLElement | null — element to position relative to
   //   placement  'bottom' | 'top' | 'right' | 'left' (default 'bottom')
-  //   width      pevná šířka panelu (`25rem`) | 'auto' | null; panel není
-  //              nikdy širší než okno bez okrajů — na úzkém displeji se
-  //              zúží, i když má pevnou šířku
+  //   width      pevná šířka panelu (`25rem`) | 'auto' | 'content' | null;
+  //              `auto` a null drží výchozí strop šířky, `content` bere
+  //              šířku obsahu bez stropu (mřížka období — rok má dvanáct
+  //              měsíců, čtvrtletí a rok v jedné řadě). Panel není nikdy
+  //              širší než okno bez okrajů — na úzkém displeji se zúží,
+  //              i když má pevnou šířku
   //   onClose    () => void  — fires on Escape or outside click
   //   testid     volitelný `data-testid` kořene panelu (vzor Button / Modal)
   //   flush      panel bez vnitřního odsazení — pro nabídku položek
@@ -51,8 +54,11 @@
   // reposition() by ho neměl kam posunout. `auto` a null nechávají strop
   // na výchozím pravidle třídy.
   let maxWidth = $derived(
-    width && width !== 'auto' ? `min(${width}, calc(100vw - 1rem))` : null,
+    width === 'content'
+      ? 'calc(100vw - 1rem)'
+      : width && width !== 'auto' ? `min(${width}, calc(100vw - 1rem))` : null,
   );
+  let panelWidth = $derived(width === 'content' ? 'max-content' : width);
 
   // Spočítá pozici (a případně max-height) panelu vůči kotvě a viewportu.
   //
@@ -186,7 +192,7 @@
     bind:this={panelEl}
     style:top="{position.top}px"
     style:left="{position.left}px"
-    style:width={width}
+    style:width={panelWidth}
     style:max-width={maxWidth}
     role="dialog"
     data-testid={testid}

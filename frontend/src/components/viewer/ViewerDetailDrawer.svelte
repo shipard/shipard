@@ -19,7 +19,7 @@
      *  0 / null = neznámá. Horní mez šířky draweru — viz max-width níže. */
     viewerWidth = 0,
     /** Akce hlavičky (detailToolbar) — kontrakt handleToolbarAction(id),
-     *  stejně jako desktop ViewerToolbar / mobile top bar. */
+     *  stejně jako lišta vieweru (ViewerBar) / mobile top bar. */
     onToolbarAction,
     /** Akce uvnitř ViewerDetail (detail.actions) — kontrakt
      *  handleDetailAction(id, action, value). */
