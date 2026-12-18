@@ -13,9 +13,10 @@ převodu čte. Nový snímek načteš tlačítkem na stránce **Převod dat** ne
 v detailu zdroje převodu — bez příkazové řádky. Načtení běží na pozadí, takže můžeš mezitím
 pracovat dál.
 
-Sekce **Import dat** je **doplněk** a vidí ji jen administrátor. Zapíná se
-v **Nastavení aplikace → Aplikace → Doplňky** (viz
-[Doplňky — zapnutí a vypnutí](../doplnky.md)).
+Sekce **Import dat** je **doplněk** a vidí ji jen administrátor. Zapíná ho
+správce serveru při zahájení převodu — na stránce **Nastavení aplikace →
+Aplikace → Doplňky** je pak vidět jako spravovaný správcem serveru, bez
+tlačítek (viz [Doplňky — zapnutí a vypnutí](../doplnky.md)).
 
 ## Kdy to potřebuješ
 

@@ -2227,9 +2227,26 @@ Při odebrání modulu z `modules`:
 - modul jádra nezávisí, ani tranzitivně, na doplňku;
 - `install.base` nezávisí, ani tranzitivně, na doplňku — jiný instalační modul smí (dedikovaný zdroj dat doplněk přinese rovnou);
 - každý modul je dosažitelný z některého instalačního modulu, nebo je doplněk, nebo závislost doplňku;
-- příznak `restricted` má jen doplněk a doplněk bez něj nezávisí, ani tranzitivně, na doplňku s ním.
+- příznak `restricted` má jen doplněk a doplněk bez něj nezávisí, ani tranzitivně, na doplňku s ním;
+- pole `offer` s jinou než výchozí hodnotou má jen doplněk.
 
-**Doplněk s omezením** (`"restricted": true`, #201 D1). Doplněk, který nemá mít na serveru k dispozici každý zdroj dat, dostane v `module.jsonc` vedle `"kind": "addon"` příznak `restricted` (boolean, výchozí `false`). Podléhá pak politice modulů serveru stejně jako modul z dalšího kořene: bez povolení správce serveru ho zdroj dat nevidí ani nezapne (kapitola 10.10). Dnes ho má `hosting.legacy` — jeho zapnutí přináší `hosting.core` s tabulkami a endpointy portálu hostingu.
+**Doplněk s omezením** (`"restricted": true`, #201 D1). Doplněk, který nemá mít na serveru k dispozici každý zdroj dat, dostane v `module.jsonc` vedle `"kind": "addon"` příznak `restricted` (boolean, výchozí `false`). Podléhá pak politice modulů serveru stejně jako modul z dalšího kořene: bez povolení správce serveru ho zdroj dat nevidí ani nezapne (kapitola 10.10). Dnes ho má `hosting.legacy` — patří jen hostingovému zdroji dat a který to je, říká správce serveru.
+
+**Předpoklady** (#216 D1–D3). Doplněk nepřinese jádro, které zdroj dat nemá. Zapnutím modulu se smí nově aktivovat jen **on sám, doplňky a moduly z dalších kořenů**; modul hlavního repozitáře, který doplněk není, musí být ve zdroji dat aktivní už předtím — přichází s instalačním modulem. Nové pole k tomu není, předpoklad se odvozuje ze závislostí: `nově aktivní = resolve(přímé + modul) − resolve(přímé)`.
+
+- Doplněk bez splněného předpokladu se **nenabízí** (stránka Doplňky, `ds-module list`) a zapnutí končí kódem `missingPrerequisite`. Výjimka nese **hranici**, ne celý uzávěr — moduly jádra, na kterých přímo závisí zapínaný modul nebo modul, který by s ním přibyl: Evidence tržeb na zdroji dat hostingu → jen `docs.core`, ne všechno, co má pod sebou. Konzole má stejné pravidlo a `--force` pro ně není.
+- Proto se zdroji dat hostingu (`install.hosting`) nenabízí Evidence tržeb, Budovy ani `imports.core` a běžnému zdroji dat (`install.base`) `hosting.legacy` — ten potřebuje `hosting.core`.
+- **Zapnutý** doplněk s nesplněným předpokladem (zapnutý před zavedením pravidla) zůstává vidět a jde vypnout (D3, jako #201 D6); plán vypnutí uvede v `deactivated` i jádro, které si přitáhl.
+
+**Pole `offer`** (#216 D4–D7) říká, komu se doplněk nabízí:
+
+| Hodnota | Význam |
+|---|---|
+| `"enable"` (výchozí) | zapíná a vypíná ho administrátor zdroje dat na stránce Doplňky i správce serveru z konzole |
+| `"none"` | **jen konzole** — stránka Doplňky ho vypnutý neukáže, zapnutý ukáže bez tlačítek s větou, že ho spravuje správce serveru |
+| `"request"` | rezervováno pro doplněk na žádost (#216 D7); loader hodnotu **odmítne** — modul s ní se nenačte |
+
+Pole smí mít doplněk a modul z dalšího kořene; instalační modul s ním je chyba načtení, jádro s ním porušuje `ModuleKindRules`. Hodnotu drží `ModuleDefinition::$offer` (`AddonOffer`). O tom, kdo se ptá, rozhoduje **kanál volajícího** `AddonChannel`: `App` = stránka Doplňky a proces, který spustila (`ds-module … --change=<id>`), `Console` = `ds-module` z příkazové řádky — tedy i agent hostingu, který moduly převodu zapíná bez `--change` ([hosting.md](hosting.md) §5.3d). Kanál `App` doplněk s `offer: "none"` odmítne kódem `notOffered` při zapnutí, vypnutí, kontrole před vypnutím i dokončení; nedokončenou změnu takového doplňku dokončí konzole nebo další `ds-upgrade`. Posuzuje se jen modul, o který se žádá — doplněk s `offer: "none"` smí přibýt jako závislost doplňku zapínaného z aplikace (jako politika, #201 D5). Dnes ho mají `imports.core` (převod zahajuje agent hostingu nebo správce serveru) a `hosting.legacy`.
 
 **Zapnutí a vypnutí** — `shpd-ds ds-module` v adresáři zdroje dat ([cli.md](cli.md)):
 
@@ -2243,7 +2260,7 @@ Příkaz zapíše `modules` v `config/main.json` a ve stejném procesu spustí `
 
 **Stránka Doplňky** (#178): administrátor zdroje dat zapíná a vypíná doplňky v **Nastavení → Aplikace → Doplňky** (panel `addons` modulu `core.system`, `adminOnly`). Stránka nic nepočítá sama a změnu neprovádí — jde stejnou cestou jako konzole:
 
-- **Pravidla na jednom místě** — `Core\Module\DataSourceAddons` (`snapshot()`, `planEnable()`, `planDisable()` → `AddonPlan`, nebo `AddonRuleException` s kódem pravidla). Volá ji `ds-module` i `AddonsController`; o tom, co jde zapnout a vypnout, nerozhoduje nikdo jiný (D3, D12). Uplatňuje i politiku modulů serveru (#201, kapitola 10.10): nepovolený modul se nenabízí a zapnutí odmítne kódem `notAllowed`.
+- **Pravidla na jednom místě** — `Core\Module\DataSourceAddons` (`snapshot()`, `planEnable()`, `planDisable()`, `planFinish()` → `AddonPlan`, nebo `AddonRuleException` s kódem pravidla). Volá ji `ds-module` i `AddonsController`, každý se svým kanálem (`AddonChannel`); o tom, co jde zapnout a vypnout, nerozhoduje nikdo jiný (D3, D12). Uplatňuje i politiku modulů serveru (#201, kapitola 10.10) — nepovolený modul se nenabízí a zapnutí odmítne kódem `notAllowed` —, předpoklady doplňku (`missingPrerequisite`) a pole `offer` (`notOffered`, #216). Pořadí kontrol zapnutí: `notFound` → `notOffered` (jen kanál `App`) → `installModule` → `coreModule` → `notAllowed` → `alreadyActive` → `wouldNotResolve` → `missingPrerequisite`.
 - **Změna na pozadí** — request změnu ověří, založí řádek evidence a spustí odpojený `shpd-ds ds-module <akce> <id> --change=<id>` (`AddonChangeSpawner`); `ds-upgrade` uvnitř requestu neběží. Odpojený proces spuštěný z requestu dostane pevný systémový `PATH` (`Core\Process\SystemPath::DEFAULT`, stejný jako cron) — PHP-FPM requestu `PATH` nepředává; z konzole se `PATH` dědí (`DetachedProcess`, #185 D64). Ve zdroji dat běží nejvýš jedna změna, druhý požadavek dostane 409 (D4). API: [rest-api.md](rest-api.md) → Doplňky.
 - **Zámek zdroje dat** — `Core\Server\DataSourceUpgradeLock`, soubor `/opt/shipard/run/ds-upgrade-<id>.lock` (`flock`, znovu vstupitelný v procesu, otevíraný close-on-exec). Drží ho `ds-upgrade` po celý běh (čeká na něj nejvýš 10 minut) a `ds-module enable|disable|finish` od kontroly pravidel po konec upgradu; request stránky jen na založení změny a spawn. Dispatcher cronu zdroj dat s drženým zámkem v tiku přeskočí (D5, U2).
 - **Evidence změn** — tabulka `core_system_module_changes` (kapitola 12), jediný zápis `Core\Module\ModuleChangeLog`. Zapisuje každá změna, ze stránky (`source: app`, uživatel) i z konzole (`cli`, uživatel systému). Stavy `running` → `done` / `failed` / `incomplete`; **Přerušeno** se neukládá, odvozuje se při čtení (řádek `running`, zámek nikdo nedrží a od založení uběhlo víc než 30 s — po zápisu `main.json` je změna Nedokončená, před ním neúspěšná).

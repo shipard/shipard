@@ -77,7 +77,10 @@
 - **převodní můstek účtů** (D43) — report nad surovou vrstvou a mapami:
   obraty starých účtů seskupené podle nového účtu.
 
-Zapíná ho správce serveru z konzole:
+Zapíná ho správce serveru z konzole (nebo agent hostingu při zahájení
+převodu) — doplněk má `"offer": "none"` (#216 D5, `docs/modules.md` §9 →
+Pole `offer`), takže ho stránka Doplňky vypnutý nenabízí a zapnutý ukazuje
+jako spravovaný správcem serveru, bez tlačítek:
 
 ```bash
 shpd-ds ds-module enable imports.core

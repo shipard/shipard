@@ -313,21 +313,26 @@ Tlačítko **Vystavit opravný doklad** v detailu faktury (`DocsHeadsViewer`)
 volá tento endpoint a koncept otevře ve formuláři.
 
 **`/_ui/addons…`** — doplňky zdroje dat, stránka Doplňky v Nastavení
-(#178 D1–D12; `AddonsController`, [modules.md](modules.md) §9 → Stránka
-Doplňky). Jen **přihlášený administrátor**: bez přihlášení `401
+(#178 D1–D12, #216; `AddonsController`, [modules.md](modules.md) §9 →
+Stránka Doplňky). Pravidla se ptá kanálem aplikace (`AddonChannel::App`). Jen **přihlášený administrátor**: bez přihlášení `401
 UNAUTHORIZED`, ostatní (i API klíč) `403 FORBIDDEN`. `{id}` je ID modulu
 (`facility.buildings`).
 
-- **`GET /_ui/addons`** → `{addons[], change, history[], busy, available}`
-  (vypnutý doplněk, který zdroj dat podle politiky modulů serveru zapnout
-  nesmí, v `addons[]` není — [modules.md](modules.md) 10.10):
+- **`GET /_ui/addons`** → `{addons[], change, history[], busy, available}`.
+  **Vypnutý** doplněk v `addons[]` není, když ho zdroj dat zapnout nesmí
+  podle politiky modulů serveru ([modules.md](modules.md) 10.10), když mu
+  chybí předpoklad — modul jádra, který zdroj dat nemá (#216 D2) —, nebo
+  když se v aplikaci nenabízí (`"offer": "none"`, #216 D5). Zapnutý je
+  v seznamu vždy:
   - `addons[]`: `id`, `name`, `description` (jazyk požadavku), `state`
     (`disabled` / `enabled` / `dependency` / `running` / `incomplete`),
     `requiredBy[] {id, name}`, `help[] {title, url}` (stránky nápovědy
     s doplňkem v hlavičce `modules:`, GitHub větev `stable`), **`actions[]`**
     (`enable` / `disable` / `finish` — co s doplňkem teď jde; počítá služba
-    pravidel, klient dostupnost ze stavu neodvozuje, D12), `lastChange`;
-    u `incomplete` navíc `message` a `outputTail`;
+    pravidel, klient dostupnost ze stavu neodvozuje, D12), **`managed`**
+    (`true` = doplněk s `"offer": "none"`, spravuje ho správce serveru
+    z konzole — `actions` jsou vždy prázdné, i u nedokončené změny),
+    `lastChange`; u `incomplete` navíc `message` a `outputTail`;
   - `change`: běžící změna, nebo `null`; `history[]`: posledních 10 změn
     všech modulů. Změna: `id`, `module`, `moduleName`, `action` (`enable` /
     `disable` / `upgrade`), `source` (`app` / `cli`), `userName`, `osUser`,
@@ -352,7 +357,7 @@ UNAUTHORIZED`, ostatní (i API klíč) `403 FORBIDDEN`. `{id}` je ID modulu
 |---|---|---|
 | 404 | `ADDON_NOT_FOUND` | modul neexistuje nebo není doplněk |
 | 409 | `ADDON_CHANGE_RUNNING` | běží jiná změna (i čerstvě založená druhým požadavkem), nebo zámek drží upgrade |
-| 422 | `ADDON_RULES` | pravidlo služby: `details[0] {code, module, messages[], requiredBy[]}`, `code` = `notAllowed` (politika modulů serveru, #201) / `alreadyActive` / `wouldNotResolve` / `notEnabled` / `notDirect` / `requiredBy` / … |
+| 422 | `ADDON_RULES` | pravidlo služby: `details[0] {code, module, messages[], requiredBy[], prerequisites[]}`, `code` = `notAllowed` (politika modulů serveru, #201) / `missingPrerequisite` (doplněk potřebuje moduly jádra, které zdroj dat nemá — `prerequisites[] {id, name}`, #216 D2) / `notOffered` (doplněk s `"offer": "none"`; vrací ho `enable`, `disable`, `disable-check` i `finish`, #216 D5) / `alreadyActive` / `wouldNotResolve` / `notEnabled` / `notDirect` / `requiredBy` / … |
 | 409 | `ADDON_DISABLE_BLOCKED` | blokující nález kontroly — `details {findings[], fingerprint}`; v aplikaci přebít nejde |
 | 409 | `ADDON_DISABLE_UNCONFIRMED` | varování nepotvrzená, nebo se od dialogu změnila — `details {findings[], fingerprint}` |
 | 409 | `ADDON_NOT_INCOMPLETE` | `finish` u doplňku bez nedokončené změny |

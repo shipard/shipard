@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 580 tasků: **naplánováno** 4 · **částečně** 34 · **zrušeno** 1 · **hotovo** 541.
+Celkem 581 tasků: **naplánováno** 4 · **částečně** 34 · **zrušeno** 1 · **hotovo** 542.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -139,6 +139,7 @@ alokace `tableId` napříč rooty.
 | `help-inactive-modules.md` | — | Nápověda a moduly zdroje dat: hlavička `modules:` na stránkách nápovědy s kontrolou, lokalizované názvy modulů v `ModuleDefinition`, asistent označí stránky nezapnutých doplňků poznámkou místo skrytí (#178 D13, nahrazuje #170 D7 v části o asistentovi) |
 | `addons-settings-page.md` | — | Stránka Doplňky v Nastavení: zapnutí a vypnutí doplňku administrátorem na pozadí přes `ds-module`, pravidla ve službě, zámek upgradu zdroje dat, evidence změn, kontroly před vypnutím `disableChecks`, `ds-module finish` (#178 D1–D12) |
 | `module-policy.md` | — | Politika modulů serveru: allowlist `modulePolicy` v `server.json` pro moduly z dalších kořenů a doplňky s `restricted`, `shpd-server module-policy`, pravidlo `notAllowed` v `DataSourceAddons`, nálezy v `doctor` (#201 D1–D6) |
+| `addons-offer.md` | — | Doplňky — předpoklad zapnutí odvozený ze závislostí (doplněk nepřitáhne modul jádra, `missingPrerequisite`) a pole `offer` (`none` = jen konzole, v aplikaci spravovaný správcem serveru, `notOffered`; `request` rezervované) (#216 D1–D7) |
 
 ## Frontend — shell, navigace, viewery
 

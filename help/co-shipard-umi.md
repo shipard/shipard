@@ -104,7 +104,7 @@ Sekce je vidět, jen když je zapnutý doplněk **Budovy** — zapíná ho admin
 
 ## Import dat
 
-Sekce je vidět, jen když je zapnutý doplněk **Importy — surová vrstva a převodník**, a jen administrátorovi — zapíná se v **Nastavení aplikace → Aplikace → Doplňky** (viz [Doplňky](doplnky.md)). Převádí data z jiného systému po krocích: zatím **účetní rozvrh, číselníky** (účty, bankovní účty, střediska) **a osoby** s adresami a bankovními účty — doklady ani počáteční stavy ještě ne (viz [Co Shipard dnes neumí](co-dnes-nejde.md)).
+Sekce je vidět, jen když je zapnutý doplněk **Importy — surová vrstva a převodník**, a jen administrátorovi. Doplněk zapíná správce serveru při zahájení převodu; na stránce **Nastavení aplikace → Aplikace → Doplňky** je pak vidět jako spravovaný správcem serveru, bez tlačítek (viz [Doplňky](doplnky.md)). Převádí data z jiného systému po krocích: zatím **účetní rozvrh, číselníky** (účty, bankovní účty, střediska) **a osoby** s adresami a bankovními účty — doklady ani počáteční stavy ještě ne (viz [Co Shipard dnes neumí](co-dnes-nejde.md)).
 
 Dokud převod probíhá, je ve stavovém řádku dole štítek **Převod dat** — vidí ho každý přihlášený uživatel. Po kliknutí vysvětlí, že data zdroje dat se při převodu přestavují a ruční změny v nich se ztratí. Ve zdroji dat v režimu převodu je štítek vidět už před načtením prvního snímku — říká, že zdroj dat na první snímek čeká. Administrátor má u štítku tlačítko **Otevřít Převod dat**. Štítek zmizí, až správce serveru zdroj převodu zamkne.
 
@@ -124,11 +124,13 @@ Dokud převod probíhá, je ve stavovém řádku dole štítek **Převod dat** �
 
 Agendy, které většina firem nepoužije. Nejsou zapnuté samy — zapíná
 a vypíná je administrátor v **Nastavení aplikace → Aplikace → Doplňky**.
-Doplňkem jsou i [Budovy](#budovy) výše.
+Stránka nabízí jen doplňky, které tvůj Shipard může použít — doplněk,
+který potřebuje agendu, kterou nemáš, na ní není. Některé doplňky (Import
+dat) zapíná jen správce serveru. Doplňkem jsou i [Budovy](#budovy) výše.
 
 | Agenda | Co s ní uděláš | Návod |
 |---|---|---|
-| **Doplňky** | Stránka v **Nastavení aplikace → Aplikace**, jen pro administrátora: seznam doplňků se stavem (**Vypnuto**, **Zapnuto**, **Zapnuto jako závislost**, **Probíhá…**, **Nedokončeno**), odkazy na jejich nápovědu a **Historie změn**. **Zapnout** přidá sekce a akce doplňku, **Vypnout** je skryje — data zůstávají; před vypnutím Shipard zkontroluje, co by zůstalo viset, a buď vypnutí nepustí, nebo na to upozorní. Změna běží na pozadí a menu se po ní obnoví samo. Nepovedenou změnu jde **Dokončit** | [Doplňky — zapnutí a vypnutí](doplnky.md) |
+| **Doplňky** | Stránka v **Nastavení aplikace → Aplikace**, jen pro administrátora: seznam doplňků se stavem (**Vypnuto**, **Zapnuto**, **Zapnuto jako závislost**, **Probíhá…**, **Nedokončeno**), odkazy na jejich nápovědu a **Historie změn**. **Zapnout** přidá sekce a akce doplňku, **Vypnout** je skryje — data zůstávají; doplněk s větou **Spravuje správce serveru** tlačítka nemá; před vypnutím Shipard zkontroluje, co by zůstalo viset, a buď vypnutí nepustí, nebo na to upozorní. Změna běží na pozadí a menu se po ní obnoví samo. Nepovedenou změnu jde **Dokončit** | [Doplňky — zapnutí a vypnutí](doplnky.md) |
 | **Evidence tržeb** | Evidence tržeb (EET 2.0, povinná od 1. 1. 2027): prodejka, pokladní doklad a faktura placená hotově nebo kartou se po potvrzení samy odešlou správci daně jako tržba, storno a oprava pošlou rozdíl; nepotvrzené tržby se posílají znovu a upozorní na ně Dashboard. Fakturu vystavenou převodem, kterou zákazník zaplatil na místě (QR kód, karta), zaeviduješ akcí **Kontaktní platba**; tržbu a její stav vidíš přímo na dokladu (záložka **Evidence tržeb**, štítek **EET** v seznamu). Po zapnutí doplňku je v sekci **Prodej → Evidence tržeb**, registrace, evidenční jednotky a pokladní certifikát v **Nastavení aplikace → Evidence tržeb** | [Evidence tržeb — tržby z dokladů](evidence-trzeb/trzby-z-dokladu.md), [Evidence tržeb — kontaktní platba](evidence-trzeb/kontaktni-platba.md), [Evidence tržeb — registrace a certifikát](evidence-trzeb/registrace-a-certifikat.md) |
 
 ---

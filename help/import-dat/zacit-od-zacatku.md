@@ -18,9 +18,10 @@ data smaže také, ale rozhodnutí nechá a cíl z nich postaví znovu. Snímky
 a přílohy zůstávají, nic se znovu nestahuje. Převod pak začne **Úvodním
 nastavením**.
 
-Sekce **Import dat** je **doplněk** a vidí ji jen administrátor. Zapíná se
-v **Nastavení aplikace → Aplikace → Doplňky** (viz
-[Doplňky — zapnutí a vypnutí](../doplnky.md)).
+Sekce **Import dat** je **doplněk** a vidí ji jen administrátor. Zapíná ho
+správce serveru při zahájení převodu — na stránce **Nastavení aplikace →
+Aplikace → Doplňky** je pak vidět jako spravovaný správcem serveru, bez
+tlačítek (viz [Doplňky — zapnutí a vypnutí](../doplnky.md)).
 
 ## Kdy to potřebuješ
 

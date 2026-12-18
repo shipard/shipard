@@ -417,7 +417,19 @@ smí názvy nést — tam jsou potřeba k práci.
   v `server.json` (výklad jen `Core\Module\ModulePolicy`, co politice podléhá
   říká jen `governs()`; neplatná nebo chybějící sekce = nic povoleno) —
   nepovolený se nenabízí a zapnutí skončí kódem `notAllowed`, vypnutí
-  politika neomezuje. Request změnu
+  politika neomezuje. **Doplněk nepřinese jádro** (#216 D1–D3,
+  `tasks/addons-offer.md`): zapnutím smí přibýt jen modul sám, doplňky
+  a moduly z dalších kořenů — doplněk, kterému ve zdroji dat chybí modul
+  jádra, se nenabízí a zapnutí končí `missingPrerequisite` (hranice
+  v `prerequisites`, i z konzole, bez `--force`); zapnutý zůstává vidět
+  a jde vypnout. **Pole `offer`** v `module.jsonc` (`AddonOffer`: `"enable"`
+  výchozí | `"none"`; `"request"` rezervované, loader ho odmítne — D7) a
+  **kanál volajícího** `AddonChannel`, povinný parametr všech čtyř metod
+  služby (`planFinish` je čtvrtá): `App` = stránka Doplňky a `ds-module
+  --change`, `Console` = `ds-module` z konzole i agent hostingu. Doplněk
+  s `offer: "none"` (dnes `imports.core`, `hosting.legacy`) spravuje jen
+  konzole — aplikace ho vypnutý neukáže, zapnutý ukáže jako `managed` bez
+  akcí a každou změnu odmítne kódem `notOffered`. Request změnu
   ověří, založí řádek evidence a spustí odpojený `shpd-ds ds-module <akce>
   <id> --change=<id>` (`AddonChangeSpawner`) — `ds-upgrade` uvnitř requestu
   nikdy. **Zámek zdroje dat** `Core\Server\DataSourceUpgradeLock`

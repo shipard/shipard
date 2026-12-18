@@ -13,9 +13,10 @@ Převodní můstek je report, nad kterým zkontroluješ a schválíš **mapu
 zvoleném období seskupené podle **nového** účtu, na který je mapa posílá.
 Najdeš ho v sekci **Import dat → Reporty → Převodní můstek účtů**.
 
-Sekce **Import dat** je **doplněk** a vidí ji jen administrátor. Zapíná se
-v **Nastavení aplikace → Aplikace → Doplňky** (viz
-[Doplňky — zapnutí a vypnutí](../doplnky.md)).
+Sekce **Import dat** je **doplněk** a vidí ji jen administrátor. Zapíná ho
+správce serveru při zahájení převodu — na stránce **Nastavení aplikace →
+Aplikace → Doplňky** je pak vidět jako spravovaný správcem serveru, bez
+tlačítek (viz [Doplňky — zapnutí a vypnutí](../doplnky.md)).
 
 ## Kdy to potřebuješ
 

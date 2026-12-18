@@ -344,9 +344,6 @@ budovu.
 jsi je přidal; jiné pořadí uděláš odebráním a novým přidáním. Nové místo
 z formuláře smlouvy nezaložíš — založ ho v číselníku míst.
 
-**Doplněk si nezapneš sám.** Budovy zapíná správce systému na serveru;
-v **Nastavení aplikace** pro to přepínač není.
-
 **Smlouvy ze starého Shipardu se nepřevádějí.**
 
 ---
@@ -679,6 +676,10 @@ o ISDOC dodavatele požádat.
 - **Zálohu a obnovu svého datového zdroje si sám neuděláš.** Data
   zálohujeme my; obnova ze zálohy se dnes řeší přes podporu.
 - **Datový zdroj se nedá smazat z rozhraní.** Napiš na podporu.
+- **O doplněk, který zapíná jen správce serveru, z aplikace nepožádáš.**
+  Stránka **Doplňky** ho vypnutý neukáže a žádost z ní poslat nejde —
+  napiš správci serveru. Zapnutý doplněk s větou **Spravuje správce
+  serveru** tam ani nevypneš. Viz [Doplňky — zapnutí a vypnutí](doplnky.md).
 - **Převod dat ze starého Shipardu neděláš sám.** Import existuje, ale
   spouštíme ho my a s tebou pak porovnáme kontrolní součty.
 - **Uživatele a přístupy zakládáme ručně.** Viz [TESTERS.md](../TESTERS.md).

@@ -989,8 +989,13 @@ Panel `addons` v Nastavení → Aplikace (`components/settings/AddonsPanel.svelt
   a Dokončit potvrzuje `ConfirmDialog`.
 - **Nedokončeno** — `Notice` danger s rozbalitelným koncem výpisu
   (`<details>`), akce Dokončit. Pod seznamem tabulka Historie změn.
+- **Doplněk spravovaný správcem serveru** (`addon.managed`, #216 D5) —
+  řádek nemá tlačítka (`actions` jsou prázdné) a pod popisem nese větu
+  `addons.managed`; o tom, jestli se vypíše, rozhoduje `managedNote()`.
+  Vypnutý takový doplněk server v seznamu neposílá.
 - Texty `addons.*`, chybové kódy `error.ADDON_*`; pravidlo služby (422
-  `ADDON_RULES`) se překládá podle `details[0].code` (`addons.rule.*`).
+  `ADDON_RULES`) se překládá podle `details[0].code` (`addons.rule.*`) —
+  `missingPrerequisite` vypisuje jména modulů z `details[0].prerequisites`.
 
 ### Command palette
 

@@ -1685,7 +1685,13 @@ v Nastavení — ta spouští tento příkaz na pozadí.
 
 **Pravidla** (co jde zapnout a vypnout) nejsou v příkazu, ale ve službě
 `Core\Module\DataSourceAddons`, kterou volá i stránka Doplňky (#178 D3);
-příkaz ke kódům pravidel jen skládá anglické věty.
+příkaz ke kódům pravidel jen skládá anglické věty. Službě říká, **kdo se
+ptá** (#216 D5): s `--change=<id>` — proces spuštěný stránkou Doplňky — je
+to aplikace, jinak konzole. Liší se jen doplněk s `"offer": "none"`
+([modules.md](modules.md) §9 → Pole `offer`): konzole ho zapne, vypne
+i dokončí, proces spuštěný stránkou ho odmítne (`is managed by the server
+operator — it cannot be changed from the application`) a změnu uzavře jako
+neúspěšnou.
 
 - **`list`** — přímé moduly z `main.json`, aktivní moduly celkem (rozvinuté
   o závislosti) s druhem (`core` / `addon` / `install`) a značkou `direct`
@@ -1694,9 +1700,15 @@ příkaz ke kódům pravidel jen skládá anglické věty.
   moduly se nenabízejí — zapnout nejdou; doplněk z dalšího kořene je jen
   mezi doplňky. Modul z dalšího kořene a omezený doplněk (`restricted`),
   který zdroj dat nemá povolený politikou serveru (#201,
-  [modules.md](modules.md) 10.10), se nenabízí. `--json` vrací `{direct, active[], availableAddons[],
+  [modules.md](modules.md) 10.10), se nenabízí. Nenabízí se ani modul,
+  kterému ve zdroji dat **chybí předpoklad** — modul jádra, který by musel
+  přinést (#216 D2; zdroji dat hostingu tak chybí Evidence tržeb, Budovy
+  i `imports.core`). Modul s `"offer": "none"` v seznamu je — dostupný
+  i aktivní — s poznámkou `managed by the server operator, not offered in
+  the application`. `--json` vrací `{direct, active[], availableAddons[],
   availableExtraModules[], errors[]}` (`errors` = hlášky resolveru —
-  neznámý modul v `main.json`, cyklus).
+  neznámý modul v `main.json`, cyklus); položky obou seznamů dostupných
+  nesou `offer` (`enable` / `none`).
 - **`enable <id>`** — modul musí existovat v některém kořeni a být
   **doplněk nebo modul z dalšího kořene**; jádro a `install.*` příkaz
   odmítne (jádro přichází s instalačním modulem). Modul z dalšího kořene
@@ -1709,12 +1721,19 @@ příkaz ke kódům pravidel jen skládá anglické věty.
   cyklus je chyba a nic se nezapíše. Chybou jsou jen hlášky, které přidáním
   modulu **přibyly** — co resolver hlásí už nad současným seznamem (přímo
   uvedený modul, který v žádném kořeni není), vypíše příkaz jako `[WARN]`
-  a pokračuje. Nový modul jde na konec seznamu, pořadí ostatních zůstává.
+  a pokračuje. Nakonec **předpoklady** (#216 D1, D2): zapnutím smí přibýt
+  jen modul sám, doplňky a moduly z dalších kořenů — jádro, které zdroj dat
+  nemá, doplněk nepřinese. Jinak exit 1 a nic se nezapíše (`requires
+  modules that this data source does not have: docs.core — add-ons cannot
+  bring core modules in`; věta jmenuje moduly, na kterých doplněk přímo
+  stojí, ne vše pod nimi); `--force` pro to není. Nový modul jde na konec
+  seznamu, pořadí ostatních zůstává.
 - **`disable <id> [--force]`** — jen modul uvedený **přímo** v `modules`
   a mimo `install.*`. Modul aktivní jen jako závislost, modul, který by po
   odebrání zůstal aktivní (příkaz vypíše, které moduly ho potřebují),
   instalační modul i modul, který zapnutý není, končí chybou. Politika
-  serveru vypnutí neomezuje. **Tabulky
+  serveru ani nesplněný předpoklad vypnutí neomezují — doplněk zapnutý dřív,
+  než pravidlo předpokladů vzniklo, vypnout jde. **Tabulky
   modulu v databázi zůstávají** ([modules.md](modules.md) §9).
   Před zápisem běží **kontroly před vypnutím** (#178 D10, pole
   `disableChecks`, [modules.md](modules.md) kap. 5) všech modulů, které
