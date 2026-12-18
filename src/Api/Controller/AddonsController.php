@@ -351,6 +351,7 @@ final class AddonsController
             'module' => $e->moduleId,
             'messages' => $e->messages,
             'requiredBy' => $this->moduleRefs($e->requiredBy),
+            'prerequisites' => $this->moduleRefs($e->prerequisites),
         ]]);
     }
 

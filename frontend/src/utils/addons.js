@@ -128,18 +128,21 @@ export function disableDialog(check) {
 
 /**
  * Chyba pravidel (422 `ADDON_RULES`) → klíč textu podle kódu pravidla
- * a parametry (`modules` = kdo doplněk potřebuje).
+ * a parametry (`modules` = kdo doplněk potřebuje, `prerequisites` = moduly,
+ * které doplněk potřebuje a zdroj dat je nemá).
  */
 export function ruleMessage(error) {
   const detail = Array.isArray(error?.details) ? error.details[0] : null;
   const known = [
     'notFound', 'installModule', 'coreModule', 'notAllowed', 'alreadyActive',
-    'wouldNotResolve', 'notEnabled', 'notDirect', 'requiredBy',
+    'wouldNotResolve', 'missingPrerequisite', 'notEnabled', 'notDirect', 'requiredBy',
   ];
   const code = known.includes(detail?.code) ? detail.code : 'unknown';
-  const requiredBy = Array.isArray(detail?.requiredBy) ? detail.requiredBy : [];
+  const names = (modules) => (Array.isArray(modules) ? modules : [])
+    .map((module) => module.name ?? module.id)
+    .join(', ');
   return {
     key: 'addons.rule.' + code,
-    params: { modules: requiredBy.map((module) => module.name ?? module.id).join(', ') },
+    params: { modules: names(detail?.requiredBy), prerequisites: names(detail?.prerequisites) },
   };
 }

@@ -664,4 +664,26 @@ class AddonsControllerTest extends TestCase
         $this->assertSame([], $this->spawned);
         $this->assertCount(1, $this->db->rows());
     }
+
+    // ── předpoklad doplňku (#216 D1–D3) ─────────────────────────────────────
+
+    public function testAddonWithoutItsPrerequisiteIsNotListedAndCannotBeEnabled(): void
+    {
+        $this->module('docs.core', ['core.system', 'docs.ledger'], name: 'Documents', nameCs: 'Doklady');
+        $this->module('docs.ledger', ['core.system']);
+        $this->module('sales.register', ['core.system', 'docs.core'], addon: true);
+
+        $this->assertArrayNotHasKey('sales.register', $this->addons());
+
+        $refused = self::error($this->controller()->enable(self::admin(), 'sales.register'), 422, 'ADDON_RULES');
+        $this->assertSame('missingPrerequisite', $refused['details'][0]['code']);
+        $this->assertSame([['id' => 'docs.core', 'name' => 'Doklady']], $refused['details'][0]['prerequisites']);
+        $this->assertSame([], $this->spawned);
+        $this->assertSame([], $this->db->rows());
+
+        // D3: zapnutý zůstává vidět a jde vypnout.
+        $this->direct = ['install.base', 'sales.register'];
+        $this->assertSame('enabled', $this->addons()['sales.register']['state']);
+        $this->assertSame(['disable'], $this->addons()['sales.register']['actions']);
+    }
 }

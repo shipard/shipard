@@ -1051,6 +1051,7 @@ export default {
   'addons.rule.notAllowed': 'The add-on is not allowed for this data source. Ask the server administrator to allow it.',
   'addons.rule.alreadyActive': 'The add-on is already enabled',
   'addons.rule.wouldNotResolve': 'The add-on cannot be enabled — a module it needs is missing. Pass this to the server administrator.',
+  'addons.rule.missingPrerequisite': 'The add-on needs modules this data source does not have: {prerequisites}. It cannot be enabled here.',
   'addons.rule.notEnabled': 'The add-on is not enabled',
   'addons.rule.notDirect': 'The add-on is enabled only as a dependency — required by: {modules}',
   'addons.rule.requiredBy': 'The add-on cannot be disabled — required by: {modules}',

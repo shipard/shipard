@@ -22,6 +22,11 @@ use Shipard\Core\Config\DataSourceConfig;
  *  - nový seznam musí projít resolverem — chybou jsou jen hlášky, které
  *    přidáním modulu **přibyly**; co resolver hlásí už nad současným
  *    seznamem, je varování;
+ *  - zapnutím smí nově přibýt jen zapínaný modul, doplňky a moduly
+ *    z dalších kořenů. Modul hlavního repozitáře, který doplněk není, musí
+ *    být ve zdroji dat aktivní už předtím — přichází s instalačním modulem
+ *    (**předpoklad**, #216 D1). Bez splněného předpokladu se modul nenabízí
+ *    a zapnout nejde (D2); zapnutý zůstává vidět a vypnout jde (D3);
  *  - vypnout jde jen modul uvedený přímo v `modules`, mimo `install.*`,
  *    který žádný jiný aktivní modul nepotřebuje.
  *
@@ -38,6 +43,14 @@ final class DataSourceAddons
 
     /** @var list<string> */
     private readonly array $direct;
+
+    /**
+     * Aktivní moduly a hlášky resolveru nad současným seznamem — počítají se
+     * jednou, přehled i pravidla se na ně ptají opakovaně.
+     *
+     * @var array{0: array<string, ModuleDefinition>, 1: list<string>}|null
+     */
+    private ?array $current = null;
 
     /**
      * @param iterable<ModuleDefinition> $definitions všechny dostupné moduly (všechny kořeny)
@@ -99,7 +112,8 @@ final class DataSourceAddons
      * `availableExtraModules` a `errors` jsou kontrakt `ds-module list --json`
      * (docs/cli.md); `addons` je navíc pro stránku Doplňky — doplňky ze všech
      * kořenů se stavem. Neaktivní modul, který zdroj dat podle politiky
-     * serveru zapnout nesmí, v dostupných ani v `addons` není (#201 D4).
+     * serveru zapnout nesmí (#201 D4) nebo kterému chybí předpoklad
+     * (#216 D2), v dostupných ani v `addons` není.
      *
      * @return array{
      *     direct: list<string>,
@@ -112,8 +126,7 @@ final class DataSourceAddons
      */
     public function snapshot(): array
     {
-        $errors = [];
-        $active = $this->resolve($this->direct, $errors);
+        [$active, $errors] = $this->current();
 
         $activeRows = [];
         foreach ($active as $module) {
@@ -139,6 +152,15 @@ final class DataSourceAddons
         foreach ($definitions as $id => $module) {
             $extraRoot = !$this->resolver->isInMainRoot($id);
             if (!isset($active[$id]) && !$this->permitted($module)) {
+                continue;
+            }
+            // Předpoklad se počítá jen modulu, který by se jinak nabídl.
+            if (
+                !isset($active[$id])
+                && $module->kind !== ModuleKind::Install
+                && ($module->kind === ModuleKind::Addon || $extraRoot)
+                && $this->missingPrerequisites($id) !== []
+            ) {
                 continue;
             }
 
@@ -181,7 +203,8 @@ final class DataSourceAddons
      * Smí se modul zapnout a jak bude seznam vypadat.
      *
      * @throws AddonRuleException `notFound`, `installModule`, `coreModule`,
-     *     `notAllowed`, `alreadyActive`, `wouldNotResolve`
+     *     `notAllowed`, `alreadyActive`, `wouldNotResolve`,
+     *     `missingPrerequisite`
      */
     public function planEnable(string $id): AddonPlan
     {
@@ -199,8 +222,7 @@ final class DataSourceAddons
             throw new AddonRuleException(AddonRuleException::NOT_ALLOWED, $id);
         }
 
-        $currentErrors = [];
-        $active = $this->resolve($this->direct, $currentErrors);
+        [$active, $currentErrors] = $this->current();
         if (isset($active[$id])) {
             throw new AddonRuleException(
                 AddonRuleException::ALREADY_ACTIVE,
@@ -221,6 +243,12 @@ final class DataSourceAddons
             throw new AddonRuleException(AddonRuleException::WOULD_NOT_RESOLVE, $id, messages: $added);
         }
 
+        // Doplněk jádro do zdroje dat nepřináší (#216 D1, D2).
+        $prerequisites = $this->missingPrerequisites($id);
+        if ($prerequisites !== []) {
+            throw new AddonRuleException(AddonRuleException::MISSING_PREREQUISITE, $id, prerequisites: $prerequisites);
+        }
+
         return new AddonPlan(AddonPlan::ENABLE, $id, $modules, warnings: $currentErrors);
     }
 
@@ -237,8 +265,7 @@ final class DataSourceAddons
             throw new AddonRuleException(AddonRuleException::INSTALL_MODULE, $id);
         }
 
-        $errors = [];
-        $active = $this->resolve($this->direct, $errors);
+        [$active] = $this->current();
 
         if (!in_array($id, $this->direct, true)) {
             if (isset($active[$id])) {
@@ -276,6 +303,62 @@ final class DataSourceAddons
     private function permitted(ModuleDefinition $module): bool
     {
         return $this->policy->permits($module, $this->resolver->isInMainRoot($module->id), $this->dsId);
+    }
+
+    /**
+     * Chybějící předpoklady modulu (#216 D1, D2): moduly, které by jeho
+     * zapnutím nově přibyly, přibýt nesmějí a **přímo** na nich závisí modul,
+     * který přibýt smí — hranice, ne celý uzávěr (Evidence tržeb na hostingu
+     * → jen `docs.core`, ne jedenáct modulů pod ním).
+     *
+     * Přibýt smí zapínaný modul, doplněk a modul z dalšího kořene; modul
+     * hlavního repozitáře, který doplněk není, musí být aktivní už předtím.
+     *
+     * @return list<string> seřazená ID, prázdné = předpoklady splněné
+     */
+    private function missingPrerequisites(string $id): array
+    {
+        [$active] = $this->current();
+        $errors = [];
+        $added = array_diff_key($this->resolve([...$this->direct, $id], $errors), $active);
+
+        $missing = [];
+        foreach ($added as $module) {
+            if (!$this->mayBeAdded($module, $id)) {
+                continue;
+            }
+            foreach ($module->dependencies as $dependencyId) {
+                if (isset($added[$dependencyId]) && !$this->mayBeAdded($added[$dependencyId], $id)) {
+                    $missing[$dependencyId] = true;
+                }
+            }
+        }
+
+        $ids = array_keys($missing);
+        sort($ids, SORT_STRING);
+        return $ids;
+    }
+
+    /** Smí modul zapnutím modulu `$enabledId` nově přibýt mezi aktivní (#216 D1)? */
+    private function mayBeAdded(ModuleDefinition $module, string $enabledId): bool
+    {
+        return $module->id === $enabledId
+            || $module->kind === ModuleKind::Addon
+            || !$this->resolver->isInMainRoot($module->id);
+    }
+
+    /**
+     * Aktivní moduly a hlášky resolveru nad současným seznamem.
+     *
+     * @return array{0: array<string, ModuleDefinition>, 1: list<string>}
+     */
+    private function current(): array
+    {
+        if ($this->current === null) {
+            $errors = [];
+            $this->current = [$this->resolve($this->direct, $errors), $errors];
+        }
+        return $this->current;
     }
 
     /**

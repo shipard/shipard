@@ -24,6 +24,11 @@ final class AddonRuleException extends \RuntimeException
     public const string ALREADY_ACTIVE = 'alreadyActive';
     /** Seznam s modulem neprojde resolverem — hlášky v {@see $messages}. */
     public const string WOULD_NOT_RESOLVE = 'wouldNotResolve';
+    /**
+     * Zapnutím by přibyly moduly jádra, které zdroj dat nemá — doplněk je
+     * přinést nesmí (#216 D1, D2). Chybějící moduly v {@see $prerequisites}.
+     */
+    public const string MISSING_PREREQUISITE = 'missingPrerequisite';
     /** Modul ve zdroji dat zapnutý není. */
     public const string NOT_ENABLED = 'notEnabled';
     /** Modul je aktivní jen jako závislost modulů v {@see $requiredBy}. */
@@ -34,6 +39,8 @@ final class AddonRuleException extends \RuntimeException
     /**
      * @param list<string> $messages   hlášky resolveru, které přidáním modulu přibyly
      * @param list<string> $requiredBy ID aktivních modulů, které modul přímo potřebují
+     * @param list<string> $prerequisites ID modulů jádra, které zdroj dat nemá a na kterých
+     *     přímo závisí zapínaný modul nebo modul, který by s ním přibyl
      */
     public function __construct(
         public readonly string $rule,
@@ -41,6 +48,7 @@ final class AddonRuleException extends \RuntimeException
         public readonly array $messages = [],
         public readonly array $requiredBy = [],
         public readonly bool $direct = false,
+        public readonly array $prerequisites = [],
     ) {
         parent::__construct("Module '{$moduleId}': rule '{$rule}'");
     }

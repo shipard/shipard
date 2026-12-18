@@ -143,9 +143,17 @@ test('disableDialog: blok brání potvrzení, varování ne', () => {
 test('ruleMessage: klíč podle kódu pravidla a kdo doplněk potřebuje', () => {
   assert.deepEqual(
     ruleMessage({ code: 'ADDON_RULES', details: [{ code: 'requiredBy', requiredBy: [{ id: 'a.b', name: 'Místnosti' }, { id: 'c.d' }] }] }),
-    { key: 'addons.rule.requiredBy', params: { modules: 'Místnosti, c.d' } },
+    { key: 'addons.rule.requiredBy', params: { modules: 'Místnosti, c.d', prerequisites: '' } },
   );
-  assert.deepEqual(ruleMessage({ details: [{ code: 'alreadyActive' }] }), { key: 'addons.rule.alreadyActive', params: { modules: '' } });
+  assert.deepEqual(
+    ruleMessage({ details: [{ code: 'alreadyActive' }] }),
+    { key: 'addons.rule.alreadyActive', params: { modules: '', prerequisites: '' } },
+  );
+  // #216 D2: doplněk potřebuje moduly, které zdroj dat nemá.
+  assert.deepEqual(
+    ruleMessage({ details: [{ code: 'missingPrerequisite', prerequisites: [{ id: 'docs.core', name: 'Doklady' }, { id: 'base.places' }] }] }),
+    { key: 'addons.rule.missingPrerequisite', params: { modules: '', prerequisites: 'Doklady, base.places' } },
+  );
   assert.equal(ruleMessage({ details: [{ code: 'notAllowed' }] }).key, 'addons.rule.notAllowed');
   assert.equal(ruleMessage({ details: [{ code: 'somethingNew' }] }).key, 'addons.rule.unknown');
   assert.equal(ruleMessage({ details: { findings: [] } }).key, 'addons.rule.unknown');

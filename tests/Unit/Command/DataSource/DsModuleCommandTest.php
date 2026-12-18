@@ -1213,4 +1213,63 @@ class DsModuleCommandTest extends TestCase
         $this->assertSame(Command::FAILURE, $tester->execute([]));
         $this->assertStringContainsString("Module definitions cannot be loaded: Invalid module group name 'cust_acme'", $tester->getDisplay());
     }
+
+    // ── předpoklad doplňku (#216 D1–D3) ─────────────────────────────────────
+
+    /** Doplněk nad jádrem, které instalační moduly fixtury nenesou. */
+    private function makePrerequisiteModules(): void
+    {
+        $this->makeModule($this->mainRoot, 'docs.core', ['core.system', 'docs.ledger']);
+        $this->makeModule($this->mainRoot, 'docs.ledger', ['core.system']);
+        $this->makeModule($this->mainRoot, 'sales.register', ['core.system', 'docs.core'], addon: true, name: 'Sales registration');
+    }
+
+    public function testListDoesNotOfferAnAddonWithoutItsPrerequisite(): void
+    {
+        $this->makePrerequisiteModules();
+        $this->writeMainJson(['install.hosting']);
+        $tester = $this->makeTester();
+
+        $tester->execute([]);
+        $this->assertStringNotContainsString('sales.register', $tester->getDisplay());
+        $this->assertStringContainsString('facility.core', $tester->getDisplay());
+
+        $tester->execute(['--json' => true]);
+        $data = json_decode($tester->getDisplay(), true);
+        $this->assertSame(['direct', 'active', 'availableAddons', 'availableExtraModules', 'errors'], array_keys($data));
+        $this->assertNotContains('sales.register', array_column($data['availableAddons'], 'id'));
+    }
+
+    /** D2: konzole má stejné pravidlo jako aplikace, `--force` ho neobejde. */
+    public function testEnableWithoutThePrerequisiteIsRefused(): void
+    {
+        $this->makePrerequisiteModules();
+        $before = $this->writeMainJson(['install.hosting']);
+        $tester = $this->makeTester();
+
+        foreach ([[], ['--force' => true]] as $options) {
+            $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'enable', 'id' => 'sales.register'] + $options));
+            $this->assertStringContainsString(
+                "Module 'sales.register' requires modules that this data source does not have: docs.core — add-ons cannot bring core modules in.",
+                $tester->getDisplay(),
+            );
+        }
+        $this->assertSame($before, $this->rawMainJson());
+        $this->assertSame(0, $this->command->upgradeCalls);
+        $this->assertSame([], $this->changesDb->rows(), 'odmítnutá změna z konzole se nezakládá');
+    }
+
+    /** D3: zapnutý doplněk s nesplněným předpokladem jde vypnout. */
+    public function testEnabledAddonWithoutItsPrerequisiteCanBeDisabled(): void
+    {
+        $this->makePrerequisiteModules();
+        $this->writeMainJson(['install.hosting', 'sales.register']);
+        $tester = $this->makeTester();
+
+        $tester->execute([]);
+        $this->assertMatchesRegularExpression('/^  sales\.register\s+addon\s+direct$/m', $tester->getDisplay());
+
+        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'disable', 'id' => 'sales.register']));
+        $this->assertSame(['install.hosting'], $this->mainJson()['modules']);
+    }
 }

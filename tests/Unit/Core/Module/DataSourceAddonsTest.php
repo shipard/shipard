@@ -476,4 +476,125 @@ class DataSourceAddonsTest extends TestCase
         $active = array_column($this->addons(['install.base', 'custacme.suite'], allow: ['custacme.suite' => [self::DS_ID]])->snapshot()['addons'], null, 'id');
         $this->assertSame(DataSourceAddons::STATE_DEPENDENCY, $active['custacme.addon']['state']);
     }
+
+    // ── předpoklad doplňku (#216 D1–D3) ─────────────────────────────────────
+
+    /**
+     * Jádro, které `install.base` fixtury nenese (`docs.core` → `docs.ledger`),
+     * a doplňky nad ním: přímo a přes jiný doplněk.
+     */
+    private function makePrerequisiteModules(): void
+    {
+        $this->makeModule($this->mainRoot, 'docs.core', ['core.system', 'docs.ledger']);
+        $this->makeModule($this->mainRoot, 'docs.ledger', ['core.system']);
+        $this->makeModule($this->mainRoot, 'sales.register', ['core.system', 'docs.core'], addon: true);
+        $this->makeModule($this->mainRoot, 'sales.suite', ['sales.register'], addon: true);
+    }
+
+    public function testAddonWithoutItsPrerequisiteIsNotOffered(): void
+    {
+        $this->makePrerequisiteModules();
+        $snapshot = $this->addons()->snapshot();
+
+        foreach (['sales.register', 'sales.suite'] as $id) {
+            $this->assertNotContains($id, array_column($snapshot['availableAddons'], 'id'), $id);
+            $this->assertNotContains($id, array_column($snapshot['addons'], 'id'), $id);
+        }
+        $this->assertContains('facility.core', array_column($snapshot['availableAddons'], 'id'), 'doplněk se splněným předpokladem se nabízí dál');
+    }
+
+    public function testEnableWithoutThePrerequisiteNamesTheBoundaryNotTheClosure(): void
+    {
+        $this->makePrerequisiteModules();
+
+        $e = $this->rule(fn () => $this->addons()->planEnable('sales.register'));
+        $this->assertSame(AddonRuleException::MISSING_PREREQUISITE, $e->rule);
+        $this->assertSame('sales.register', $e->moduleId);
+        $this->assertSame(['docs.core'], $e->prerequisites, 'jen modul, na kterém doplněk závisí přímo — ne docs.ledger pod ním');
+
+        // Přes doplněk závislý na doplňku: hranice je jádro pod vnitřním doplňkem.
+        $e = $this->rule(fn () => $this->addons()->planEnable('sales.suite'));
+        $this->assertSame(AddonRuleException::MISSING_PREREQUISITE, $e->rule);
+        $this->assertSame(['docs.core'], $e->prerequisites);
+    }
+
+    public function testPrerequisitesAreSortedAndCoverEveryAddedAddon(): void
+    {
+        $this->makePrerequisiteModules();
+        $this->makeModule($this->mainRoot, 'sales.mailing', ['sales.register', 'core.mail'], addon: true);
+
+        $e = $this->rule(fn () => $this->addons()->planEnable('sales.mailing'));
+        $this->assertSame(['core.mail', 'docs.core'], $e->prerequisites);
+    }
+
+    public function testAddonIsOfferedOnceItsPrerequisiteIsActive(): void
+    {
+        $this->makePrerequisiteModules();
+        $this->makeModule($this->mainRoot, 'install.docs', ['core.system', 'docs.core']);
+        $addons = $this->addons(['install.docs']);
+
+        $this->assertContains('sales.register', array_column($addons->snapshot()['availableAddons'], 'id'));
+        $this->assertSame(['install.docs', 'sales.register'], $addons->planEnable('sales.register')->modules);
+        $this->assertSame(['install.docs', 'sales.suite'], $addons->planEnable('sales.suite')->modules, 'doplněk smí přinést jiný doplněk');
+    }
+
+    public function testModuleFromAnExtraRootMayBringModulesFromExtraRoots(): void
+    {
+        $this->makePrerequisiteModules();
+        $this->makeModule($this->extraRoot, 'custacme.base', ['core.system']);
+        $this->makeModule($this->extraRoot, 'custacme.top', ['custacme.base']);
+        $this->makeModule($this->extraRoot, 'custacme.docs', ['custacme.base', 'docs.core']);
+        $addons = $this->addons(allow: ['custacme.top' => ['*'], 'custacme.docs' => ['*']]);
+
+        $this->assertSame(['install.base', 'custacme.top'], $addons->planEnable('custacme.top')->modules);
+        $this->assertContains('custacme.top', array_column($addons->snapshot()['availableExtraModules'], 'id'));
+
+        // Jádro hlavního repozitáře nepřinese ani modul z dalšího kořene.
+        $e = $this->rule(static fn () => $addons->planEnable('custacme.docs'));
+        $this->assertSame(AddonRuleException::MISSING_PREREQUISITE, $e->rule);
+        $this->assertSame(['docs.core'], $e->prerequisites);
+        $this->assertNotContains('custacme.docs', array_column($addons->snapshot()['availableExtraModules'], 'id'));
+    }
+
+    /** D3: zapnutý doplněk s nesplněným předpokladem zůstává vidět a jde vypnout. */
+    public function testEnabledAddonWithoutItsPrerequisiteStaysVisibleAndCanBeDisabled(): void
+    {
+        $this->makePrerequisiteModules();
+        $addons = $this->addons(['install.base', 'sales.register']);
+
+        $byId = array_column($addons->snapshot()['addons'], null, 'id');
+        $this->assertSame(DataSourceAddons::STATE_ENABLED, $byId['sales.register']['state']);
+
+        $plan = $addons->planDisable('sales.register');
+        $this->assertSame(['install.base'], $plan->modules);
+        $this->assertSame(
+            ['docs.ledger', 'docs.core', 'sales.register'],
+            array_map(static fn (ModuleDefinition $m): string => $m->id, $plan->deactivated),
+            'vypnutí vypne i jádro, které si doplněk přitáhl',
+        );
+    }
+
+    public function testEarlierRulesComeBeforeTheMissingPrerequisite(): void
+    {
+        $this->makePrerequisiteModules();
+        $this->makeModule($this->mainRoot, 'sales.limited', ['docs.core'], addon: true, restricted: true);
+        $this->makeModule($this->mainRoot, 'sales.broken', ['docs.core', 'nope.missing'], addon: true);
+
+        $this->assertSame(
+            AddonRuleException::NOT_ALLOWED,
+            $this->rule(fn () => $this->addons(allow: [])->planEnable('sales.limited'))->rule,
+        );
+        $this->assertSame(
+            AddonRuleException::MISSING_PREREQUISITE,
+            $this->rule(fn () => $this->addons(allow: ['sales.limited' => ['*']])->planEnable('sales.limited'))->rule,
+        );
+        $this->assertSame(
+            AddonRuleException::WOULD_NOT_RESOLVE,
+            $this->rule(fn () => $this->addons()->planEnable('sales.broken'))->rule,
+        );
+        $this->assertSame(
+            AddonRuleException::ALREADY_ACTIVE,
+            $this->rule(fn () => $this->addons(['install.base', 'sales.register'])->planEnable('sales.register'))->rule,
+        );
+    }
 }

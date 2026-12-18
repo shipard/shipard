@@ -1064,6 +1064,7 @@ export default {
   'addons.rule.notAllowed': 'Doplněk není pro tento zdroj dat povolený. O povolení požádej správce serveru.',
   'addons.rule.alreadyActive': 'Doplněk už je zapnutý',
   'addons.rule.wouldNotResolve': 'Doplněk nejde zapnout — chybí modul, který potřebuje. Předej to správci serveru.',
+  'addons.rule.missingPrerequisite': 'Doplněk potřebuje moduly, které tento zdroj dat nemá: {prerequisites}. Zapnout ho tu nejde.',
   'addons.rule.notEnabled': 'Doplněk není zapnutý',
   'addons.rule.notDirect': 'Doplněk je zapnutý jen jako závislost — potřebuje ho: {modules}',
   'addons.rule.requiredBy': 'Doplněk vypnout nejde — potřebuje ho: {modules}',

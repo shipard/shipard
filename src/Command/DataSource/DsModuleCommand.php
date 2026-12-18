@@ -45,7 +45,10 @@ use Symfony\Component\Console\Output\OutputInterface;
  * (`extraModulesPath`) — jádro přichází s instalačním modulem a ten se
  * nemění (U2). Modul z dalšího kořene a omezený doplněk navíc musí zdroji
  * dat povolit politika serveru (`shpd-server module-policy`, #201) — konzole
- * ji neobejde, žádný `--force` pro ni není. `disable` jen modul uvedený přímo v `modules`, mimo
+ * ji neobejde, žádný `--force` pro ni není. Doplněk do zdroje dat nepřináší
+ * jádro: moduly hlavního repozitáře, na kterých závisí a které doplňky
+ * nejsou, musí být aktivní už předtím (#216 D1, D2) — ani pro to `--force`
+ * není. `disable` jen modul uvedený přímo v `modules`, mimo
  * `install.*`, který žádný jiný aktivní modul nepotřebuje. Tabulky vypnutého
  * modulu v databázi zůstávají (docs/modules.md §9).
  *
@@ -614,6 +617,11 @@ class DsModuleCommand extends Command
                 : "'{$id}' is an install module — it defines the data source and cannot be disabled.",
             AddonRuleException::CORE_MODULE => "'{$id}' is a core module — core modules come with the install module and are not enabled separately. Only add-ons (kind: addon) and modules from extra roots can be enabled.",
             AddonRuleException::NOT_ALLOWED => "Module '{$id}' is not allowed for this data source by the server module policy — ask the server administrator (shpd-server module-policy allow).",
+            AddonRuleException::MISSING_PREREQUISITE => sprintf(
+                "Module '%s' requires modules that this data source does not have: %s — add-ons cannot bring core modules in.",
+                $id,
+                implode(', ', $e->prerequisites),
+            ),
             AddonRuleException::NOT_DIRECT => sprintf(
                 "Module '%s' is not enabled directly — it is active as a dependency of %s and cannot be disabled.",
                 $id,
