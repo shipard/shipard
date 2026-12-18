@@ -1,12 +1,14 @@
 # Modul: Staré zdroje dat (hosting.legacy)
 
 Doplněk hostingu pro **zdroje dat starého Shipardu** (#191 D22–D31,
-`docs/hosting.md` §5.3c): evidence, do které se importují zdroje dat
+D35–D40, `docs/hosting.md` §5.3c, §5.3d): evidence, do které se importují zdroje dat
 starého systému, jejich adresní klíče (ID ve zdrojovém systému, `web_id`,
 aliasy) v registru adresních klíčů hostingu a poštovní klíče, se kterými
 mail-router doručuje poštu starému systému (`target: "legacy"`). Až budou
 všechny zdroje dat převedené, doplněk se vypne a hosting o starém systému
-přestane vědět.
+přestane vědět. Převod starého zdroje dat tu začíná akcí **Zahájit
+převod** — hosting založí požadavek na nový zdroj dat v režimu převodu
+a starý zdroj dat nese vazbu na něj.
 
 Modul je **doplněk** (`"kind": "addon"`, `docs/modules.md` §9): není součástí
 `install.hosting`, jádro hostingu ho nejmenuje a napojuje se jen přes dva
@@ -41,8 +43,9 @@ v registru po vypnutí uklidí `shpd-ds hosting-address-keys rebuild`
 ## Co kde je
 
 - `LegacySystems` — jediné čtení cfgItem `hosting.legacy.systems` (systém
-  má `name` a `mail: legacy`, nebo poštu nemá). Kód se na klíč systému
-  neptá.
+  má `name` a `mail: legacy`, nebo poštu nemá; nepovinná sekce
+  `conversion` říká, čím se systém převádí — `conversionOf()`). Kód se na
+  klíč systému neptá.
 - `LegacyKeys` — jediné místo, které ví, z čeho se skládají adresní klíče
   řádku (`source_id` → `sourceId`, `web_id` → `webId`, aliasy → `alias`).
 - `LegacyDataSourceDocument` — pravidla řádku: systém a `source_id`
@@ -65,9 +68,29 @@ v registru po vypnutí uklidí `shpd-ds hosting-address-keys rebuild`
 - `Ui\LegacyDataSourcesViewer`, `Ui\LegacyDataSourcesForm` — Nastavení →
   Hosting → Staré zdroje dat (jen administrátor); hodnotu poštovního klíče
   neukazují.
+- `Conversion\SystemConversion` — sekce `conversion` systému (modul
+  konektoru, druh přenosu, klíč nastavení se jménem zdrojového serveru);
+  `requestFor()` z řádku složí sekci `conversion` požadavku na nový zdroj
+  dat. Druh zdroje převodu je klíč systému.
+- `Conversion\StartConversionAction` — akce záznamu **Zahájit převod**
+  (`recordActions`, jen správce; `docs/hosting.md` §5.3d): dialog
+  předvyplněný z řádku, v jedné transakci požadavek na nový zdroj dat
+  cestou `HostingDataSourceDocument` a vazba na starém zdroji dat. Texty
+  přes `Conversion\ConversionTexts` z katalogu vieweru.
+- `Conversion\OpenConversion` — jediné místo pravidla „otevřený převod“
+  (vazba `conversion_ds` na nový zdroj dat, který není v koši); čte ho
+  akce, seznam (štítek „převádí se“) i detail (skupina Převod, akce
+  Otevřít nový zdroj dat).
 
 ## Pravidla
 
+- Doplněk nejmenuje doplněk importu: sekce `conversion` nese jen modul
+  konektoru, jádro převodu přijde jeho závislostí. Tvar sekce požadavku
+  zná jen `Core\Server\ConversionRequest`.
+- Vazbu `conversion_ds` a čas `conversion_started_at` zapisuje jen akce
+  Zahájit převod; formulář je neukazuje.
+- Akce nic nezakládá na serveru a nesahá na zdrojový server — ruční kroky
+  jsou v `docs/hosting.md` §5.3d.
 - Poštovní klíč nejde do logu, výjimky, odpovědi API, výpisu příkazu ani do
   detailu záznamu — jen hash do souboru pro servery starého systému.
 - Import nikdy nevypisuje jména a e-maily správců, jen `sourceId` a nálezy.

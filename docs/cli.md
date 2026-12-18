@@ -787,6 +787,12 @@ Jeden běh:
    a `main.json` se nezmění) → `user-create`
    vlastníka (`--admin --if-not-exists` + předpropojená identita) →
    POST confirm `ok`/`failed` (chyba jednoho požadavku nezastaví další).
+   Požadavek se sekcí `conversion` (#191 D37, `docs/hosting.md` §5.2,
+   §5.3d): `ds-create` navíc `--conversion --no-cron`, vždy
+   `ds-conversion on --yes`, po `ds-upgrade` `ds-module enable <modul>`
+   pro moduly sekce a `raw-source set <kód> --transport=… --setting=…`.
+   Fronta se čte s `?capabilities=conversion`; modul nepovolený politikou
+   modulů serveru = požadavek `failed`.
 3. **Stats push** (D7) — jen když reconcile response vrátí
    `stats_wanted: true` (nejstarší snapshot serveru starší ~10 min)
    nebo běh dostal `--stats`: `shpd-ds hosting-stats --json` per

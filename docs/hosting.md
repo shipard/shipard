@@ -69,6 +69,12 @@ vynechává fakturaci, helpdesk a HW evidenci.
 > (import, poštovní klíče, lookup s `target: legacy`), příkazy
 > `hosting-address-keys`, `hosting-legacy-import`,
 > `hosting-legacy-mail-keys` (task `hosting-legacy-data-sources`, §5.3c).
+> **Zahájit převod starého zdroje dat hotové** (2026-12-18, #191 D35–D40):
+> sekce `conversion` požadavku na zdroj dat (`Core\Server\ConversionRequest`),
+> fronta ji vydá jen agentovi s `capabilities=conversion`, agent zakládá
+> zdroj dat v režimu převodu se zapnutým konektorem a spárovaným zdrojem
+> převodu, akce **Zahájit převod** a vazba starý ↔ nový v doplňku
+> `hosting.legacy` (task `hosting-conversion-start`, §5.2, §5.3d).
 
 ---
 
@@ -244,9 +250,12 @@ vazeb z kroku 4, nic se nezapíše):
    `{version, dataSources: [{ds_id, name, modules}]}`. Hosting
    aktualizuje `last_seen` + `last_version`, rozdíly evidence ↔ realita
    jen loguje (F2).
-2. **Provisioning** — `GET /_hosting/server/queue` → požadavky serveru
+2. **Provisioning** — `GET /_hosting/server/queue?capabilities=conversion`
+   → požadavky serveru
    (`lifecycle` request/creating; servírování = překlopení na `creating`
-   + `claimed_at`; `can_provision = false` → prázdná fronta). Payload
+   + `claimed_at`; `can_provision = false` → prázdná fronta). Parametr
+   `capabilities` (seznam oddělený čárkou) říká, co agent umí — dnes jen
+   `conversion` (#191 D37, níže **Požadavek s převodem**). Payload
    per item: `{request_id, ds_id, name, install_module, web_id,
    language, country, host, owner: {email, name, sub},
    oidc: {issuer, client_id, client_secret, label}}` — `language`
@@ -279,6 +288,42 @@ vazeb z kroku 4, nic se nezapíše):
    sekcí payloadu a aktivním `core.ai`). Krok h. (token externího AI
    analyzeru, D13) zanikl (#85 D22); `analyzer_token` od staršího agenta
    hosting tiše ignoruje.
+
+   **Požadavek s převodem** (#191 D36, D37) nese navíc sekci
+   `conversion: {source, transport, settings, modules}` — kód zdroje
+   převodu (`<druh>-<id ve zdroji>`), druh přenosu, jeho nastavení
+   (nejvýš 10 skalárních hodnot do 200 znaků) a moduly, které se mají ve
+   zdroji dat zapnout (nejvýš 5). Tvar a meze jsou na jednom místě —
+   `Core\Server\ConversionRequest` (chyba nese cestu); čte ho dokument
+   požadavku, fronta i agent. Sekce jde zapsat jen novému řádku
+   `lifecycle = request` a po uložení se nemění
+   (`HostingDataSourceDocument`: `conversion_invalid`,
+   `conversion_requires_request`, `conversion_immutable`).
+   - **Fronta** vydá požadavek se sekcí jen agentovi, který poslal
+     `capabilities=conversion`. Agentovi bez ní ho nevydá a rovnou ho
+     uzavře jako `failed` s `provision_error` „Server agent does not
+     support conversion requests — upgrade Shipard on the server and
+     switch the request back to request.“ — starší agent by jinak založil
+     běžný zdroj dat s výchozími daty a zapnutým cronem. `peek=1` nic
+     nezapisuje, požadavek jen vynechá; položka náhledu sekci nese.
+     Uložená sekce, kterou `ConversionRequest` nepřečte, = `failed`.
+   - **Agent** s platnou sekcí (neplatná = `failed`, žádný proces):
+     `ds-create` dostane navíc `--conversion --no-cron`; krok **a2**
+     `shpd-ds ds-conversion on --yes` běží vždy (idempotentní — pokryje
+     adresář, který už existoval z nedokončeného pokusu); po `ds-upgrade`
+     krok **b2** `shpd-ds ds-module enable <modul>` pro každý modul sekce
+     (už zapnutý = v pořádku) a krok **b3** `shpd-ds raw-source set
+     <source> --transport=<transport> --setting=<klíč>=<hodnota>…`
+     (opakování se stejnými hodnotami projde). Pak pokračují běžné kroky
+     (`domain-add`, OIDC, `user-create`, pošta, AI). Modul nepovolený
+     politikou modulů serveru (`docs/modules.md` 10.10) = `failed` se
+     zprávou `ds-module enable` — po `module-policy allow` správce přepne
+     požadavek zpět na `request` a agent pokus dokončí nad existujícím
+     adresářem. Požadavek bez sekce jde beze změny.
+   - Zdroj dat tak vznikne **v režimu převodu, bez výchozích dat, bez
+     periodických úloh a bez odchozí pošty** (`docs/mail/outbound.md`
+     § Pojistka zdroje dat) a správce v něm najde stránku Převod dat se
+     spárovaným zdrojem. Kdo požadavek se sekcí zakládá, je §5.3d.
 3. **Stats push** (D7) — jen když reconcile response nese
    `stats_wanted: true` (hosting ho vrací, když je nejstarší snapshot
    jeho aktivních DS starší než ~10 min nebo žádný nemá; kadenci tedy
@@ -813,6 +858,184 @@ a po uvolnění prošla; `ds-module disable` → lookup bez `legacy`, `check`
 Testovací router má lookup ručně spravovaný (sync proti hostingu by mu
 vzal zdroj dat pro zkoušky doručení) — záznamy `legacy` do něj přešly
 ručně z odpovědi hostingu.
+
+### 5.3d Zahájit převod starého zdroje dat (#191 D35–D40) — hotovo (2026-12-18)
+
+Převod starého zdroje dat začíná na hostingu jednou akcí: správce hostingu
+u starého zdroje dat (§5.3c) zvolí **Zahájit převod**, hosting založí
+požadavek na nový zdroj dat a server ho při dalším běhu `hosting-sync`
+založí **v režimu převodu**, se zapnutým konektorem a spárovaným zdrojem
+převodu (§5.2 → Požadavek s převodem). Task:
+`tasks/hosting-conversion-start.md`. Kód: `src/Core/Server/ConversionRequest.php`,
+`HostingServerController::queue()`, `HostingSyncRunner::prepareConversion()`,
+`modules/hosting/legacy/src/Conversion/`.
+
+#### Čím se systém převádí (D35, D36)
+
+Číselník systémů doplňku (`hosting.legacy.systems`) nese u systému, který
+převést jde, sekci `conversion`:
+
+```jsonc
+"oldShipard": {
+    "name": "Old Shipard",
+    "mail": "legacy",
+    "conversion": { "connectorModule": "imports.oldShipard", "transport": "sshGateway", "remoteSetting": "remote" }
+}
+```
+
+Čte ji jen `LegacySystems::conversionOf()` → `Conversion\SystemConversion`
+(neplatná sekce je výjimka s klíčem systému — chyba konfigurace, ne tiché
+„převést nejde“). **Druh zdroje převodu je klíč systému** — kód zdroje je
+`<klíč systému>-<source_id>` a klíč systému proto musí mít tvar druhu
+zdroje. `SystemConversion::requestFor()` z řádku složí sekci požadavku:
+
+```json
+{
+  "source": "oldShipard-<source_id>",
+  "transport": "sshGateway",
+  "settings": { "remote": "<zdrojový server>" },
+  "modules": ["imports.oldShipard"]
+}
+```
+
+`modules` jmenuje **jen modul konektoru**; jádro převodu si `ds-module
+enable` přibere přes jeho závislosti. Doplněk hostingu tak doplněk importu
+nejmenuje (jádro a doplňky se navzájem nejmenují, `docs/modules.md` §9).
+
+#### Akce Zahájit převod (D35)
+
+Akce záznamu `hosting.legacy.startConversion` (`recordActions`, jen
+správce; `Conversion\StartConversionAction`) je dostupná u řádku
+**V pořádku**, jehož systém má sekci `conversion` a který **nemá otevřený
+převod** (níže). Dialog je předvyplněný z řádku:
+
+| Pole | Výchozí hodnota |
+|---|---|
+| Název | název starého zdroje dat |
+| Web ID | `new-<web_id>`, bez `web_id` `new-<source_id>` malými písmeny (předpona převodu, §5.3c) |
+| Server | server s `provision_default`; nabídka = živé servery s `can_provision` |
+| Vlastník | uživatel hostingu se stejným e-mailem jako správce starého zdroje dat (bez ohledu na velikost písmen); žádná nebo víc shod = bez výchozí hodnoty |
+| Install modul | jediný install modul serveru, jinak bez výchozí hodnoty |
+| Jazyk, Země | `cs`, `cz` |
+| Zdrojový server | `source_server` řádku — jméno, pod kterým zdrojový server zná `ssh config` nového serveru |
+
+Bez serveru s provisioningem, aktivního uživatele nebo install modulu
+dialog místo polí řekne, co chybí. Provedení v **jedné transakci**:
+
+1. řádek se zamkne a dostupnost se ověří znovu (souběžné druhé provedení
+   skončí chybou a nic nezaloží),
+2. cestou dokumentu (`HostingDataSourceDocument`) vznikne řádek evidence
+   `lifecycle = request` s poli dialogu a sekcí `conversion` — platí pro
+   něj vše jako pro požadavek z admin formuláře (generované `ds_id`,
+   adresa, klient OIDC, registr adresních klíčů),
+3. cestou dokumentu starého zdroje dat se zapíše vazba `conversion_ds`,
+   čas `conversion_started_at` a změněný `source_server`.
+
+Chyby dokumentu nového zdroje dat se vracejí jako chyby polí dialogu
+(obsazené nebo neplatné Web ID u pole Web ID, neaktivní vlastník u pole
+Vlastník, ostatní nad formulářem); chyba kteréhokoli zápisu vrátí oba.
+Tvar zdrojového serveru hlídá akce sama (`SOURCE_SERVER_PATTERN` = tvar
+aliasu přenosu `sshGateway`, shodu drží test) — hodnota jde do argv agenta.
+Akce nic nezakládá na serveru: zdroj dat vznikne až během `hosting-sync`.
+
+#### Vazba starý ↔ nový a otevřený převod (D38)
+
+Starý zdroj dat nese `conversion_ds` (id řádku `hosting_core_data_sources`)
+a `conversion_started_at` — systémové sloupce, zapisuje je jen akce.
+**Otevřený převod** = vazba na nový zdroj dat, který není v koši
+(`Conversion\OpenConversion`, jediné místo pravidla). Dokud trvá, akce
+není dostupná; koš nového řádku převod zavírá a akci vrací — nové
+zahájení vazbu přepíše. Seznam starých zdrojů dat ukazuje štítek
+**převádí se**, detail skupinu **Převod** (název, ID a Web ID nového
+zdroje dat, stav založení, chyba založení, čas zahájení) a akci
+**Otevřít nový zdroj dat**. Detail nového zdroje dat ukazuje skupinu
+Převod s obsahem sekce `conversion`.
+
+#### Ruční kroky (D39)
+
+Hosting nezasahuje do zdrojového serveru ani do politiky modulů nového
+serveru. Bez těchto kroků zdroj dat vznikne, ale snímek nenačte (nebo
+požadavek skončí `failed` na politice modulů):
+
+**Jednou za dvojici serverů** (nový server ↔ zdrojový server;
+`docs/raw-layer.md` kap. 13.4):
+
+```bash
+# nový server: veřejný klíč serveru (první běh ho vyrobí)
+sudo shpd-ds raw-ssh-key
+
+# zdrojový server (starý Shipard, pod rootem): klíč nového serveru
+python3 /usr/lib/shipard/tools/raw-export/shpd-raw-export.py key add <klient> < klient.pub
+
+# nový server: konektor smí zapnout každý zdroj dat (nebo místo '*' ID zdrojů dat)
+sudo shpd-server module-policy allow imports.oldShipard '*'
+```
+
+Na novém serveru patří do `/etc/shipard/ssh/config` alias `Host <jméno>`,
+kde `<jméno>` je **přesně hodnota Zdrojový server** z dialogu (sloupec
+`source_server`), a do `/etc/shipard/ssh/known_hosts` klíč hostitele po
+porovnání otisku. Spojení ověří `shpd-ds raw-remote-check <jméno>`.
+
+**Za každý převáděný zdroj dat** na zdrojovém serveru (pod rootem;
+`shipard-old: tools/raw-export/README.md`):
+
+```bash
+python3 /usr/lib/shipard/tools/raw-export/oldshipard-register.py register <dsId>
+python3 /usr/lib/shipard/tools/raw-export/shpd-raw-export.py allow oldShipard-<dsId> <klient>
+```
+
+Pak v novém zdroji dat **Zkontrolovat spojení** na stránce Převod dat,
+nebo `shpd-ds raw-fetch oldShipard-<dsId> --dry-run`. Skončil-li požadavek
+`failed` dřív, než byl konektor povolený, stačí po `module-policy allow`
+přepnout požadavek zpět na `request` — agent pokus dokončí nad
+existujícím adresářem.
+
+#### Starší agent (D37)
+
+Server se Shipardem před touto změnou neposílá `capabilities` a sekci
+`conversion` nezná — založil by běžný zdroj dat. Fronta mu proto požadavek
+s převodem nevydá a uzavře ho jako `failed` s větou o upgradu (§5.2).
+Po upgradu serveru správce přepne požadavek zpět na `request`.
+
+#### Odchylky od zadání
+
+- **`modules` jen modul konektoru** (D36 jmenovalo i jádro převodu):
+  strážní test stromu nedovolí, aby jádro nebo jiný doplněk jmenoval
+  doplněk importu; `ds-module enable` jádro převodu přibere závislostí.
+- **Výsledek akce je jen zpráva** — akce záznamu neumí po provedení
+  otevřít jiný záznam; nový zdroj dat otevírá akce detailu **Otevřít nový
+  zdroj dat**.
+- **Dostupnost akce nekontroluje, že zdroj dat má tabulku požadavků** —
+  při vykreslení detailu kontext akce definice tabulek nenese; doplněk na
+  `hosting.core` závisí, takže tabulka je vždy.
+- `raw-source set` se neměnil — opakování se stejnými hodnotami už
+  procházelo, přibyl jen test.
+
+#### Ověření na vývojovém serveru (2026-12-18)
+
+Hosting `gn5c-m…` (třída `free`), testovací zdroj dat starého Shipardu
+`cy90-…`; vývojový server není na hostingu registrovaný, agent proto běžel
+pomocným skriptem nad `HostingSyncRunner` s vlastním adresářem zdrojů dat.
+
+- `ds-upgrade` přidal sloupce; akce je dostupná u `cy90-…` a u smyšlených
+  řádků v Konceptu ne.
+- Dialog: název, Web ID `new-<web_id>`, výchozí server, Jazyk a Země
+  předvyplněné; Vlastník bez výchozí hodnoty (správce řádku není uživatel
+  hostingu), Install modul bez výchozí hodnoty (server nabízí dva).
+- Neplatné Web ID a neexistující vlastník = chyby u obou polí, nic se
+  nezaložilo. Platné provedení založilo požadavek se sekcí `conversion`
+  a vazbu; akce pak dostupná nebyla.
+- Agent nanečisto požadavek ukázal („conversion of …“), ostrý běh
+  založil zdroj dat v režimu převodu s vypnutým cronem (`ds-list --json`:
+  `conversion: true`, `cron: false`, třída `free`) a skončil na kroku
+  `ds-module enable` — konektor není na vývojovém serveru povolený
+  politikou modulů. Požadavek je `failed` se zprávou o politice a detail
+  starého zdroje dat ji ukazuje. **Povolení politikou a dokončení pokusu
+  zůstává na člověku**; párování zdroje převodu a `raw-fetch --dry-run`
+  proto ověřené naživo nejsou (pořadí a argumenty kroků kryjí testy
+  agenta, opakování `raw-source set` integrační test).
+- Koš nového řádku akci vrátil, obnova z koše ji zase skryla.
+- Starší agent: jen test fronty bez `capabilities`.
 
 ### 5.4 OIDC OP (D2, D12)
 
