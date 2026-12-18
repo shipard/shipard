@@ -27,6 +27,13 @@ use Shipard\Core\Version;
  *      s aktivním core.mail; token jde do confirm body jako mail_token)
  *      → ai-backend-set-key --base-url (D5, jen s `ai` sekcí payloadu
  *      a aktivním core.ai) → confirm ok/failed.
+ *      Požadavek se sekcí `conversion` (#191 D36, D37, §5.3d) zakládá
+ *      zdroj dat pro převod: ds-create navíc s --conversion --no-cron →
+ *      `ds-conversion on --yes` (vždy, i nad existujícím adresářem) →
+ *      ds-upgrade → `ds-module enable` per modul sekce → `raw-source set`
+ *      (párování zdroje převodu) → dál jako běžný požadavek. Frontu agent
+ *      stahuje s `capabilities=conversion` — bez toho mu hosting takový
+ *      požadavek nevydá.
  *   3. Stats push (D7) — jen když reconcile response nese
  *      stats_wanted=true (nebo ruční --stats): `hosting-stats --json`
  *      per lokální DS, nasbírané počty jedním POST …/stats. Selhání
@@ -113,7 +120,10 @@ class HostingSyncRunner
 
         // 2. Queue — dry-run přes peek=1: hosting frontu nepřeklápí na
         // creating a payload neobsahuje client_secret.
-        $queueAction = $dryRun ? 'queue?peek=1' : 'queue';
+        // capabilities: co agent umí — požadavek s převodem hosting vydá
+        // jen agentovi, který to o sobě řekne (#191 D37).
+        $capabilities = 'capabilities=' . ConversionRequest::CAPABILITY;
+        $queueAction = $dryRun ? 'queue?peek=1&' . $capabilities : 'queue?' . $capabilities;
         $queue = $this->callHosting('GET', $queueAction, null);
         if ($queue === null) {
             return false;
@@ -123,12 +133,16 @@ class HostingSyncRunner
 
         if ($dryRun) {
             foreach ($requests as $item) {
+                $conversion = is_array($item) && is_array($item['conversion'] ?? null)
+                    ? ', conversion of ' . (string) ($item['conversion']['source'] ?? '?')
+                    : '';
                 $this->logLine(sprintf(
-                    '  [dry-run] #%d %s "%s" (%s)',
+                    '  [dry-run] #%d %s "%s" (%s%s)',
                     (int) ($item['request_id'] ?? 0),
                     (string) ($item['ds_id'] ?? '?'),
                     (string) ($item['name'] ?? ''),
                     (string) ($item['install_module'] ?? ''),
+                    $conversion,
                 ));
             }
             // Snímky identit nanečisto: hosting nic nezapíše a vrátí plán.
@@ -595,23 +609,36 @@ class HostingSyncRunner
             return 'Queue payload is missing oidc issuer/client_secret';
         }
 
+        // Sekce převodu (#191 D36): hodnoty jdou do argv — tvar se ověřuje
+        // tady, ne až u kroku, který je použije.
+        $conversion = null;
+        if (array_key_exists('conversion', $item) && $item['conversion'] !== null) {
+            try {
+                $conversion = ConversionRequest::fromArray($item['conversion']);
+            } catch (ConversionRequestException $e) {
+                return 'Invalid conversion section in queue payload: ' . $e->getMessage();
+            }
+        }
+
         $dsDir = $this->dataSourcesDir . '/' . $dsId;
 
         // a. Založení DS — existující adresář = krok přeskočit (idempotence,
-        //    dokončování po pádu agenta).
+        //    dokončování po pádu agenta). Zdroj dat pro převod vzniká rovnou
+        //    v režimu převodu a bez periodických úloh.
         if (!is_dir($dsDir)) {
-            $error = $this->runStep(
-                'ds-create',
-                [
-                    $this->shpdServerPath, 'ds-create',
-                    '--ds-id', $dsId,
-                    '--name', $name,
-                    '--module', $module,
-                    '--language', $language,
-                    '--country', $country,
-                ],
-                null,
-            );
+            $argv = [
+                $this->shpdServerPath, 'ds-create',
+                '--ds-id', $dsId,
+                '--name', $name,
+                '--module', $module,
+                '--language', $language,
+                '--country', $country,
+            ];
+            if ($conversion !== null) {
+                $argv[] = '--conversion';
+                $argv[] = '--no-cron';
+            }
+            $error = $this->runStep('ds-create', $argv, null);
             if ($error !== null) {
                 return $error;
             }
@@ -619,10 +646,31 @@ class HostingSyncRunner
             $this->logLine('  ds-create skipped — directory exists.');
         }
 
+        // a2. Režim převodu vždy (idempotentní) — po pádu mezi kroky, nebo
+        //     když adresář založil někdo jiný, musí platit dřív, než poběží
+        //     ds-upgrade. Cron se při opakování nepřepíná.
+        if ($conversion !== null) {
+            $error = $this->runStep(
+                'ds-conversion',
+                [$this->shpdDsPath, 'ds-conversion', 'on', '--yes'],
+                $dsDir,
+            );
+            if ($error !== null) {
+                return $error;
+            }
+        }
+
         // b. Schéma + compiled config.
         $error = $this->runStep('ds-upgrade', [$this->shpdDsPath, 'ds-upgrade'], $dsDir);
         if ($error !== null) {
             return $error;
+        }
+
+        if ($conversion !== null) {
+            $error = $this->prepareConversion($dsDir, $conversion);
+            if ($error !== null) {
+                return $error;
+            }
         }
 
         // c. Doména (idempotentní: stejný host → stejný DS = no-op).
@@ -674,6 +722,37 @@ class HostingSyncRunner
         //    core.ai. (Krok h., token pro externí AI analyzer, zanikl
         //    s registrem analyzerů — #85 D22.)
         return $this->setupAiBackend($dsDir, $item);
+    }
+
+    /**
+     * Kroky b2. a b3. zdroje dat pro převod (#191 D37): zapnutí modulů sekce
+     * v jejím pořadí (už zapnutý modul = úspěch; odmítnutí politikou serveru
+     * skončí chybou s výstupem příkazu) a párování zdroje převodu. Oba kroky
+     * jdou opakovat — stejné párování se jen zapíše znovu.
+     *
+     * @return string|null chybová zpráva, null = úspěch
+     */
+    private function prepareConversion(string $dsDir, ConversionRequest $conversion): ?string
+    {
+        foreach ($conversion->modules as $moduleId) {
+            $error = $this->runStep(
+                'ds-module enable ' . $moduleId,
+                [$this->shpdDsPath, 'ds-module', 'enable', $moduleId],
+                $dsDir,
+            );
+            if ($error !== null) {
+                return $error;
+            }
+        }
+
+        $argv = [
+            $this->shpdDsPath, 'raw-source', 'set', $conversion->source,
+            '--transport=' . $conversion->transport,
+        ];
+        foreach ($conversion->settings as $name => $value) {
+            $argv[] = '--setting=' . $name . '=' . $value;
+        }
+        return $this->runStep('raw-source set', $argv, $dsDir);
     }
 
     /**
