@@ -713,7 +713,8 @@ zleva: **stav · akce · hledání · přepínače · filtry · „+ Filtr“**.
   neaktivní. Co se týká jednoho záznamu (Zařadit do Spisovny, Znovu
   analyzovat, Přeúčtovat), patří do akcí detailu, ne do lišty.
 - **Hledání** je jediné pružné pole lišty; **přepínače** za ním jsou
-  přepínač layoutu a ve stromu Rozbalit vše / Sbalit vše.
+  přepínač layoutu a ve stromu Rozbalit vše / Sbalit vše. Do pole jde
+  psát i filtr slovem — *Klíčová slova v hledání* níže.
 - **Filtr je tlačítko** (D190, U4), ne pole: popisek a ▾. Aktivní filtr
   nese hodnotu tučně („Období: **2026 / 2Q**“) a podklad `primary-soft`.
   Klik otevře bublinu s polem podle typu — nabídka, text (použije se po
@@ -759,6 +760,61 @@ nejvýš `85dvh`, s úchytem, titulkem a volitelnou patičkou; zamyká posun
 stránky pod sebou, zavírá ho Esc a klepnutí na ztmavené pozadí a fokus
 vrací na prvek, který ho otevřel. Patří jen na telefon — na širší
 obrazovce je to bublina nebo modal.
+
+### Klíčová slova v hledání
+
+Rozhodnutí D202–D209 z #214 (upřesnění U1–U12 v
+`tasks/viewer-search-keywords.md`). Kdo radši píše, než kliká, nastaví
+filtr v poli hledání: `typ:firma`, `obdobi:2026/4q`, `partner:alfa`,
+`je:po-splatnosti`, `je:archiv`. Kontrakt a funkce jsou ve
+[`frontend.md`](frontend.md) → *Klíčová slova v hledání*.
+
+- **Tlačítko je pravda, text je zkratka** (D202). Dopsané slovo z pole
+  zmizí a rozsvítí se tlačítko filtru s hodnotou; tlačítko se do textu
+  zpátky nepřepisuje. V poli tak zůstává jen to, co se hledá, a stav
+  filtrů je vidět na jednom místě — v liště.
+- **Filtr s tlačítkem má klíč** (D203). Každý filtr, který jde nastavit
+  ručně (`bar`, `more`), má klíčové slovo; skrytý filtr ho nemá. Klíče
+  jsou krátká slova bez diakritiky v jazyce rozhraní, anglický klíč
+  platí vždy (`obdobi` i `period`).
+- **`je:` je pro všechno, co je ano / ne nebo stav** (D204):
+  zaškrtávací filtry (`je:po-splatnosti`, `je:chyby`) i skupiny stavů
+  (`je:archiv`, `je:kos`, `je:vse`). Anglicky `is:`.
+- **Slovo se použije, až je dopsané** (D205): mezerou, Enterem, výběrem
+  v nabídce nebo opuštěním pole. Pauza v psaní nic nenastaví a rozepsané
+  slovo se ani nehledá — seznam při psaní `typ:f` nebliká.
+- **Hodnota se píše volně** (D206): stačí začátek názvu, bez diakritiky
+  a bez velikosti písmen, mezera jako pomlčka nebo v uvozovkách. Přesná
+  shoda vyhrává nad delšími názvy.
+- **Neplatná hodnota nic nerozbije** (D207). Slovo zůstane v poli a nad
+  nabídkou je věta, proč nejde použít — „Typ osoby: nic neodpovídá
+  „xyz““, „Partner: víc shod — vyberte“, „… nejdřív vyberte …“. Nic se
+  nenastaví ani nehledá, dokud ho uživatel neopraví nebo nesmaže.
+  Rozepsaná hodnota chybou není — věta přijde až po pokusu slovo použít.
+- **Neznámý klíč je obyčejný text** — `nazev:abc` se hledá, jak je
+  napsané. Pole nikdy neodmítne text jen proto, že obsahuje dvojtečku.
+
+**Nabídka pod polem** (D208) napovídá to, co je právě na řadě: při psaní
+slova klíče (nejvýš šest), za dvojtečkou hodnoty (nejvýš osm; u období
+roky a jejich části, u partnera nalezené osoby). Řádek nabídky nese vlevo
+to, co se doplní do pole, vpravo tlumeně popisek filtru nebo hodnoty.
+Šipky vybírají, Enter a klik doplní; Esc nabídku zavře a pole nechá být.
+Bez vybraného řádku Enter nic nedoplňuje — hledané slovo se nesmí samo
+změnit v klíč.
+
+**Nápovědný řádek** — „Filtry jde psát i sem:“ a tři příklady platné pro
+tento seznam, písmem `code`, oddělené tečkou — je poslední řádek nabídky
+a samotný se ukáže po kliknutí nebo tabulátoru do prázdného pole. Jen
+u seznamu, který má filtr s klíčem; seznam jen s tlačítkem stavu `je:`
+umí, ale nápovědu neukazuje. Focus nastavený aplikací (po otevření
+seznamu, #215) řádek neotevírá — nápověda nesmí vyskakovat sama.
+
+**Vzhled.** Nabídka je plovoucí karta jako nabídka pole formuláře
+(`--shpd-color-bg`, rámeček, stín, `--shpd-radius-md`), široká nejméně
+jako pole a nejvýš `22rem` vysoká. V úzké liště a na telefonu je přes
+celou šířku lišty a nejvýš půl obrazovky (`50dvh`), aby pod ní zůstal
+vidět seznam. Vysvětlení neplatné hodnoty je první řádek nabídky,
+nápovědný řádek poslední; oba jsou mimo volby (`aria-live="polite"`).
 
 ### Nastavitelné panely
 
@@ -3066,6 +3122,8 @@ stejné roli meta; kontakty netiskne.
 | `frontend/src/utils/statusItems.js` | Čisté funkce stavového řádku — sloučení položek serveru a klienta, řazení, nejhorší tón, rozdíl pro ohlášení, `pickLayout` / `splitOverflow` |
 | `frontend/src/components/viewer/ViewerRow.svelte` | Řádek seznamu se stavovým pruhem |
 | `frontend/src/components/viewer/ViewerBar.svelte` | Lišta vieweru (§8 *Lišta vieweru a filtry*, #213) — stav, akce, hledání, přepínače, tlačítka filtrů a „+ Filtr“; režimy plná / kompaktní / telefon (`data-bar-mode`), měření přes neviditelnou kopii |
+| `frontend/src/components/viewer/ViewerSearchField.svelte` | Pole hledání vieweru s klíčovými slovy filtrů (§8 *Klíčová slova v hledání*, #214) — kombinované pole s nabídkou klíčů a hodnot, vysvětlení neplatné hodnoty, nápovědný řádek; `wide` = nabídka přes celou lištu (úzká lišta, telefon), `measure` = statické pole měřicí kopie, `focusSilently()` = focus bez nápovědy |
+| `frontend/src/utils/viewerKeywords.js` | Čisté funkce klíčových slov v hledání: rozklad textu (`parseSearch`), index klíčů (`keywordIndex`), převod hodnoty na filtr nebo stav (`resolveKeyword`, `resolveLookup`), řádky nabídky (`suggestions`), příklady nápovědy (`hintExamples`) |
 | `frontend/src/components/viewer/ViewerFilterButton.svelte`, `ViewerFilterField.svelte` | Tlačítko filtru s bublinou (#213 U4) a jedno pole filtru podle typu — sdílí ho bublina tlačítka, „+ Filtr“ i panel filtrů |
 | `frontend/src/components/viewer/ViewerFilterPanel.svelte`, `ViewerFilterChip.svelte` | Panel filtrů úzké lišty a telefonu (stav, pole, skryté filtry, Zrušit všechny filtry) a štítek aktivního filtru s × (#213 U10, U11) |
 | `frontend/src/components/viewer/ViewerViewGroupMenu.svelte` | Stav v liště vieweru — tlačítko s nabídkou skupin stavů (#213 D188) |

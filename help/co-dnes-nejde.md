@@ -721,7 +721,7 @@ o ISDOC dodavatele požádat.
   **Seznamy** (faktury, osoby, účetní deník…) do souboru stáhnout nejde.
 - **Filtr Zdroj ve fakturách nastavíš jen odkazem, ne ručně** — otevře
   ho karta na Dashboardu. V liště ho vidíš a zrušíš, jinou hodnotu mu ale
-  nevybereš. Filtry se také **nepamatují** — po
+  nevybereš — tlačítkem ani slovem napsaným do hledání. Filtry se také **nepamatují** — po
   návratu do agendy je seznam zase ve výchozím stavu. Viz
   [Práce se seznamy](seznamy.md).
 - **PDF se na telefonu v náhledu nezobrazí celé.** Na Androidu zůstane

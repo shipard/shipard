@@ -1336,8 +1336,10 @@ Stav drží `Viewer.svelte` (aktivní skupina stavů, text hledání, hodnoty
 filtrů, popisky hodnot) a lištu jen kreslí `ViewerBar` — dostává
 `viewGroups`, `actions`, `searchText`, `filters`, `values`, popisky
 a zpětná volání. Co se dá spočítat bez komponenty, je v čistých funkcích
-`utils/viewerFilters.js`, `utils/viewerToolbar.js`
-a `utils/viewerBarLayout.js` (testy v `frontend/tests/Unit/`).
+`utils/viewerFilters.js`, `utils/viewerToolbar.js`,
+`utils/viewerBarLayout.js` a `utils/viewerKeywords.js` (testy v
+`frontend/tests/Unit/`). Pole hledání je `ViewerSearchField` — umí
+i filtry psané slovem, *Klíčová slova v hledání* níže.
 
 **Akce lišty jsou akce seznamu.** `meta.toolbar` =
 `TableViewer::getToolbarActions()` a výběrem řádku se nemění: metoda
@@ -1363,7 +1365,8 @@ a `ResizeObserver` porovnává její šířku s obalem — `nextCompact()` vrac�
 na plnou až s rezervou `2rem`.
 
 Testovací značky: `viewer-bar`, `viewer-view-group` (+ položky
-`viewer-view-group:<id>`), `viewer-action:<id>`, `viewer-search`,
+`viewer-view-group:<id>`), `viewer-action:<id>`, `viewer-search`
+(+ `-menu`, `-option`, `-note`, `-hint`),
 `viewer-filter` s `data-filter-id`, `viewer-filter-popover`,
 `viewer-filter-clear`, `viewer-filter-more` (+ `-popover`),
 `viewer-filter-reset`, `viewer-filter-toggle`, `viewer-filter-panel`,
@@ -1384,13 +1387,17 @@ public function getFilters(): array
         $this->fiscalPeriodFilter('fiscal_year', $this->sharedText('period', 'Period'),
             ['month', 'quarter', 'year']),
         ['id' => 'partner', 'label' => 'Partner', 'type' => 'lookup',
+         'keyword' => 'partner',
          'placement' => ViewerFilter::PLACEMENT_BAR,
          'lookup' => ['table' => 'base_persons_persons', 'filter' => null]],
         ['id' => 'person_type', 'label' => 'Typ osoby', 'type' => 'select',
+         'keyword' => 'type',
          'placement' => ViewerFilter::PLACEMENT_BAR,
          'options' => [['value' => '2', 'label' => 'Firma']]],
-        ['id' => 'account', 'label' => 'Účet', 'type' => 'text'],        // pod „+ Filtr“
-        ['id' => 'only_errors', 'label' => 'Jen chyby', 'type' => 'checkbox'],
+        ['id' => 'account', 'label' => 'Účet', 'type' => 'text',         // pod „+ Filtr“
+         'keyword' => 'account'],
+        ['id' => 'only_errors', 'label' => 'Jen chyby', 'type' => 'checkbox',
+         'keyword' => 'errors'],
         ['id' => 'source_kind', 'label' => 'Zdroj', 'type' => 'select',
          'placement' => ViewerFilter::PLACEMENT_HIDDEN, 'options' => […]],
     ];
@@ -1405,6 +1412,7 @@ Klíče definice — konstanty a pravidla drží `Core\Viewer\ViewerFilter`:
 | `label` | popisek tlačítka, lokalizovaný serverem (katalog modulu, `columnLabel()`, `sharedText()` — ne literál) |
 | `type` | `select`, `text`, `checkbox`, `lookup`, `period` |
 | `placement` | `bar` = vlastní tlačítko lišty, **nejvýš tři na viewer**; `more` (výchozí) = pod „+ Filtr“; `hidden` = v nabídce není, nastaví ho jen proklik (`open_viewer` s `filters`) |
+| `keyword` | anglický klíč filtru pro hledání (`type`, `due-within`; malá písmena, číslice a pomlčky). **Povinný u každého filtru mimo `hidden`.** Do `meta.filters` jde jako `keywords` — viz *Klíčová slova v hledání* níže |
 | `options` | `[{value, label, parent?}]` u `select` |
 | `default` | výchozí hodnota (string; `'1'` u `checkbox`) |
 | `parentFilter` | závislý `select` — `options` se omezí na `parent === hodnota rodiče`, bez rodiče je neaktivní a změna rodiče ho ruší |
@@ -1437,7 +1445,8 @@ Typy:
 
 Historický typ `enum` zanikl (#213 U14) — filtr neznámého typu frontend
 nekreslí a `ViewerFilterPlacementTest` hlídá nad všemi deklarovanými
-viewery platný typ, platné umístění a nejvýš tři filtry `bar`.
+viewery platný typ, platné umístění, nejvýš tři filtry `bar` a klíč
+`keyword` u každého filtru mimo skryté.
 
 **Popisek hodnoty — `filterLabels`.** Tlačítko aktivního filtru ukazuje
 hodnotu slovy. Frontend ji umí sám u období, u volby z `options` a u
@@ -1469,6 +1478,102 @@ skryté z prokliku), saldokonto, všechny
 dokladové viewery (`DocsHeadsViewer` — Období, Partner, skrytý Zdroj),
 Osoby (Typ osoby), Prodejky evidence tržeb, Upozornění a další — úplný
 výčet prochází `ViewerFilterPlacementTest`.
+
+### Klíčová slova v hledání
+
+Filtr jde nastavit i napsáním do pole hledání (#214 D202–D209):
+`typ:firma`, `obdobi:2026/4q`, `partner:alfa`, `je:po-splatnosti`,
+`je:archiv`. Slovo se známým klíčem nastaví filtr nebo stav, **z pole
+zmizí** a rozsvítí se tlačítko filtru — jednosměrně, tlačítko se do textu
+zpátky nepřepisuje. Zbytek textu se hledá jako dřív. Rozklad a převod
+hodnot dělá **frontend** nad `meta.filters`; server jen dodá klíče
+a hledání (`search`) se nemění. Vzhled a chování pro uživatele jsou
+v [`design-system.md`](design-system.md) §8 *Klíčová slova v hledání*.
+
+**Server — klíče.** Viewer uvede u filtru `keyword` = anglický klíč.
+`ViewerController::meta()` definice rozbalí přes
+`ViewerFilter::withKeywords()`: filtr dostane `keywords` =
+`[slovo v jazyce požadavku, anglický klíč]` (bez duplicit) a `keyword`
+z odpovědi zmizí; filtr `hidden` klíče nedostane. Slovo jazyka je
+v katalogu cfgItem — plochý tvar `{"<anglický klíč>": {"name": "<anglický
+klíč>", "name:cs": "<české slovo>"}}`, vždy bez diakritiky:
+
+- `core.system.filterKeywords` — běžná slova a slova modulů jádra;
+- `<id modulu>.filterKeywords` — slova, která dávají smysl jen v jednom
+  modulu (doplněk, hosting). Hledá se v katalogu modulu, který viewer
+  **deklaruje**, pak v `core.system`.
+
+Bez zkompilovaného katalogu (zdroj dat před `ds-upgrade`) platí jen
+anglický klíč. Pravidla hlídá `ViewerFilterPlacementTest` nad všemi
+viewery (`ViewerFilter::keywordProblems()`): tvar klíče
+(`KEYWORD_PATTERN`), jedinečnost ve vieweru, vyhrazené `je` / `is`, klíč
+zaškrtávacího filtru nesmí být slovo skupiny stavů (`STATE_KEYWORDS`)
+a každý klíč má položku v katalogu. Filtr období má klíč `period` sám
+(`PeriodFilter::KEYWORD`), dimenze deníku mapou
+`JournalViewer::DIMENSION_KEYWORDS`.
+
+**Zápis.** `klíč:hodnota` bez mezery; hodnota s mezerou v uvozovkách
+(`partner:"alfa beta"`). Porovnává se bez velikosti písmen a diakritiky
+a vše mimo písmena a číslice je jako pomlčka (`fold()`). Slovo
+s neznámým klíčem je obyčejný text.
+
+| Cíl | Zápis | Hodnota |
+|---|---|---|
+| `select` | `typ:firma` | začátek názvu volby, přesná shoda vyhrává; víc shod = nejednoznačné; `vse` / `all` filtr zruší, pokud tak nezačíná volba; závislý výběr bez rodiče je neplatný |
+| `period` | `obdobi:2026`, `2026/4q`, `2026/1p`, `2026/10`, `vse` | rok podle názvu z `fiscalYears`, část roku jen v povolených `granularities` a jen měsíce, které rok má |
+| `text` | `ucet:311` | text, jak je |
+| `lookup` | `partner:alfa` | dohledá se přes `GET /_ui/lookup/{table}/search`: jedna shoda = nastavit s popiskem, víc = vybrat z nabídky, žádná = neplatné |
+| `checkbox` | `je:chyby` | klíč filtru je **hodnota** vyhrazeného klíče `je` / `is` |
+| skupina stavů | `je:archiv` | `aktivni` / `archiv` / `kos` / `vse` (`active` / `archived` / `trash` / `all`); datová skupina slovem z popisku (`je:pohledavky`) |
+
+Když totéž slovo za `je:` patří dvěma cílům, rozhoduje pořadí
+zaškrtávací filtr → skupina stavů → datová skupina (datové skupiny jsou
+řádky z databáze, test na serveru je nevidí); ve vývoji to pole hlásí do
+konzole. Viewer s pevnou skupinou ze sidebaru slova stavu nemá.
+
+**Frontend.** Čisté funkce `utils/viewerKeywords.js` (testy
+`tests/Unit/viewerKeywords.test.mjs`), bez i18n — slova jazyka dostávají
+parametrem `words`:
+
+| Funkce | Co dělá |
+|---|---|
+| `keywordIndex(filters, viewGroups, words)` | mapa klíč → cíl, hodnoty `je:`, kolize; `empty` = viewer bez klíčových slov, `hasFilterKeys` = má filtr s klíčem |
+| `parseSearch(text, cursor, index)` | slova s pozicemi, `query` = text pro hledání **bez** slov se známým klíčem (i nedokončených), `current` = slovo pod kurzorem |
+| `resolveKeyword(token, index, ctx)` | `ok` (filtr s hodnotou a popiskem, nebo skupina stavů) · `lookup` · `incomplete` · `invalid` (`noMatch`, `parentFirst`) · `ambiguous` · `text` |
+| `resolveLookup(filter, term, items)` | výsledek dohledání záznamu podle počtu shod |
+| `suggestions(token, index, ctx)` | řádky nabídky — nejvýš 6 klíčů, 8 hodnot — a vysvětlení |
+| `hintExamples(filters, viewGroups, words)` | tři platné příklady pro nápovědný řádek |
+| `withoutTokens()`, `replaceToken()` | text pole po použití slova a po výběru v nabídce |
+
+Pole kreslí `viewer/ViewerSearchField.svelte` (v liště místo holého
+`<input>`, ve všech třech režimech i v měřicí kopii): kombinované pole
+(`role="combobox"` + `listbox`) s nabídkou jako dočasnou vrstvou
+zásobníku. Pravidla, která drží:
+
+- **Slovo se použije** mezerou nebo Enterem za úplným slovem, výběrem
+  v nabídce a opuštěním pole — **nikdy pauzou v psaní**. Enter bez
+  vybrané volby jen použije úplná slova, hledané slovo v klíč nezmění.
+- **Nedokončené slovo se nehledá.** `onInput(text, query)` dává vieweru
+  text pole a text pro hledání; `Viewer.svelte` posílá dotaz jen při
+  změně `query`, takže psaní `typ:f` seznam nepřekresluje a nezahodí
+  vybraný řádek.
+- **Jedno použití = jeden dotaz.** `onKeywords({filters, viewGroup, raw,
+  query})` → `handleSearchKeywords()` složí hodnoty přes
+  `changedValues()`, doplní popisky hodnot, případně přepne skupinu
+  stavů a pošle jediný dotaz — i pro vložený text s více slovy.
+- **Neplatná a nejednoznačná hodnota zůstává v poli** s vysvětlením nad
+  nabídkou; nic se nenastaví a nehledá. Vysvětlení přijde až po pokusu
+  slovo použít, ne u rozepsané hodnoty.
+- **Dohledání záznamu** (`lookup`) použije jen odpověď na právě ten text,
+  který v poli je; mezera napsaná před odpovědí na ni počká.
+- **Nápovědný řádek** se třemi příklady se ukáže po kliknutí nebo
+  tabulátoru do prázdného pole a pod nabídkou — jen u vieweru s filtrem
+  s klíčem. Focus z kódu ho otevřít nesmí: pro něj má komponenta
+  `focusSilently()` (#215).
+
+Testovací značky: `viewer-search` (pole), `viewer-search-menu`,
+`viewer-search-option`, `viewer-search-note` (vysvětlení),
+`viewer-search-hint` (nápovědný řádek).
 
 ### Formát řádku (`renderRow()`)
 

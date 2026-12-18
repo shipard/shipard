@@ -1,6 +1,6 @@
 # Viewer — klíčová slova v hledání
 
-**Stav:** naplánováno — design #214 D202–D209 a upřesnění U1–U12 schválené 2026-12-18 (U3 mění stav na `je:`), čeká na implementaci
+**Stav:** hotovo — 2026-12-18 (#214 D202–D209, U1–U12, 3 commity; odchylky viz Jak to dopadlo), ověřeno testy a v prohlížeči nad demo sadou, čeká na ruční ověření 1–9 (Firefox, telefon)
 
 ## Kontext / Cíl
 
@@ -263,15 +263,15 @@ Ručně (Firefox, telefon), zdroj dat `free` s demo sadou:
 
 ## Hotovo když
 
-- [ ] Klíče v definicích filtrů s překladem a aliasem, katalog, kontrola
+- [x] Klíče v definicích filtrů s překladem a aliasem, katalog, kontrola
       jedinečnosti (U1, U2, U11)
-- [ ] Klíčová slova nastavují filtry a stav, zbytek se hledá; nedokončená
+- [x] Klíčová slova nastavují filtry a stav, zbytek se hledá; nedokončená
       slova se nehledají (D202, D204–D206, U3–U6)
-- [ ] Nabídka klíčů a hodnot a nápovědný řádek (D207, D208, U7, U8)
-- [ ] Plná, kompaktní lišta i telefon (D209, U9)
-- [ ] Testy z kroků 1–2, `npm test`, `check:i18n`, `build`, kontroly CSS
+- [x] Nabídka klíčů a hodnot a nápovědný řádek (D207, D208, U7, U8)
+- [x] Plná, kompaktní lišta i telefon (D209, U9)
+- [x] Testy z kroků 1–2, `npm test`, `check:i18n`, `build`, kontroly CSS
       zelené
-- [ ] Dokumentace a nápověda (krok 3, U12)
+- [x] Dokumentace a nápověda (krok 3, U12)
 - [ ] Ruční ověření 1–9
 
 ## Pasti
@@ -295,3 +295,47 @@ Ručně (Firefox, telefon), zdroj dat `free` s demo sadou:
   ze stejného vieweru.
 - **Lokalizace klíčů** je v katalogu na serveru — po přidání katalogu
   zdroje dat potřebují `ds-upgrade` (jinak jen anglické klíče).
+
+## Jak to dopadlo
+
+Implementováno 2026-12-18 ve třech commitech podle oddílu Commity.
+Automaticky ověřeno: PHPUnit (celá sada), `npm test` (52 testů
+`viewerKeywords.test.mjs`), `check:i18n`, `build`, kontroly CSS
+a scénář v prohlížeči nad demo sadou (Chromium, uživatel `e2e`: plná
+a úzká lišta, šířka telefonu, tmavý vzhled, čeština i angličtina).
+Ruční ověření 1–9 ve Firefoxu a na telefonu zbývá.
+
+**Odchylky a upřesnění proti zadání:**
+
+- **Nápovědný řádek a napovídání klíčů jen s filtrem s klíčem.** Viewer,
+  který má jen tlačítko stavu, umí `je:archiv` / `je:kos` / `je:vse`
+  a po napsání `je:` nabídne hodnoty, ale po kliknutí do prázdného pole
+  nic neukazuje (rozhodnuto 2026-12-18).
+- **Řádek U11 „Prodejky“** je viewer Evidence tržeb
+  (`economy.salesRegistration.sales`); doklad typu prodejka má klíče
+  řádku „doklady“.
+- **Kolize slova za `je:`** řeší pořadí zaškrtávací filtr → skupina
+  stavů → datová skupina. Datové skupiny jsou řádky z databáze, test na
+  serveru je nevidí — hlídá jen slova stavu; frontend kolizi ve vývoji
+  hlásí do konzole.
+- **`vse` / `all` ruší i filtr výběru** (`typ:vse`), pokud tak nezačíná
+  některá volba — stejné slovo jako u období.
+- **Hodnota za `je:` se bere začátkem slova** jako u výběru (přesná
+  shoda vyhrává, víc shod = vybrat z nabídky).
+- **Znaky mimo písmena a číslice jsou při porovnání jako pomlčka** —
+  datová skupina „Zál. faktury vyd.“ je `je:zal-faktury-vyd`.
+- **Vysvětlení neplatné hodnoty až po pokusu slovo použít** (mezera,
+  Enter, opuštění pole) — rozepsané `obdobi:2026/` chybu nehlásí.
+- **Dimenze deníku** dostávají klíč mapou id dimenze → klíč
+  (`JournalViewer::DIMENSION_KEYWORDS`); dimenze mimo mapu klíč nemá
+  a pravidlo „filtr s tlačítkem má klíč“ ji v testu nevidí (vzniká
+  z konfigurace zdroje dat).
+- **Focus z kódu (#215):** komponenta pole má `focusSilently()`, lišta
+  ji zatím dál nevystavuje — zapojení patří do #215.
+- **Katalogy modulů:** slova, která používá jen doplněk nebo hosting,
+  jsou v `<modul>.filterKeywords` (`imports.core`, `hosting.core`,
+  `hosting.legacy`, `economy.salesRegistration`), ne v `core.system`.
+
+**Po nasazení:** česká slova klíčů jsou v kompilované konfiguraci —
+zdroj dat je dostane až po `ds-upgrade`; do té doby fungují anglické
+klíče.

@@ -752,6 +752,20 @@ na jednom místě, ostatní na něj odkazují):
   filtru, ne volba v `options`. Popisek filtru z katalogu /
   `columnLabel()` / `sharedText()`, ne literál. Hlídá
   `ViewerFilterPlacementTest`.
+- **Filtr s tlačítkem má klíč pro hledání** (#214 D202–D209): každý
+  filtr mimo `hidden` nese `keyword` = anglický klíč (malá písmena,
+  číslice, pomlčky; `je` / `is` jsou vyhrazené, klíč zaškrtávacího filtru
+  nesmí být slovo skupiny stavů). Slovo v jazyce rozhraní je v katalogu
+  `core.system.filterKeywords`, slovo jen jednoho modulu (doplněk,
+  hosting) v `<modul>.filterKeywords` — vždy bez diakritiky; nový klíč
+  = položka katalogu + `ds-upgrade`. Do `meta.filters` jde `keywords`
+  jen přes `ViewerFilter::withKeywords()` v `ViewerController::meta()`,
+  viewer nic nevolá. Uživatel pak filtr napíše do hledání (`typ:firma`,
+  `obdobi:2026/4q`, `je:po-splatnosti`, `je:archiv`): slovo z pole zmizí
+  a rozsvítí tlačítko — jednosměrně. Rozklad a převod hodnot dělá
+  frontend (`utils/viewerKeywords.js`, pole `ViewerSearchField.svelte`),
+  hledání na serveru se nemění. Hlídá `ViewerFilterPlacementTest`
+  a `ViewerFilterKeywordsTest`.
 - **Období** je jeden typ filtru sdílený s reporty: definici dává
   `UsesFiscalPeriods::fiscalPeriodFilter()`, hodnotu čte `parsePeriod()`
   → `PeriodSelection` a podmínku `PeriodSelection::condition(sloupec
@@ -760,8 +774,9 @@ na jednom místě, ostatní na něj odkazují):
 - **Hodnota, kterou frontend neumí pojmenovat** (id záznamu u `lookup`
   a u skrytého filtru z prokliku): viewer přepíše
   `filterValueLabels()` — odpověď `rows` ji posílá jako `filterLabels`.
-- Viz `docs/frontend.md` → Lišta vieweru / Filtry vieweru,
-  `docs/design-system.md` §8 → Lišta vieweru a filtry.
+- Viz `docs/frontend.md` → Lišta vieweru / Filtry vieweru / Klíčová
+  slova v hledání, `docs/design-system.md` §8 → Lišta vieweru a filtry
+  / Klíčová slova v hledání.
 
 ### Viewery bez tabulky
 
