@@ -190,6 +190,7 @@ class DocsHeadsViewer extends TableViewer
                 'id'        => self::FILTER_PARTNER,
                 'label'     => $this->columnLabel('partner', 'Partner'),
                 'type'      => 'lookup',
+                'keyword'   => 'partner',
                 'placement' => ViewerFilter::PLACEMENT_BAR,
                 'lookup'    => ['table' => self::PERSONS_TABLE, 'filter' => null],
             ],

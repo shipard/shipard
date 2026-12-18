@@ -7,6 +7,7 @@ use PHPUnit\Framework\TestCase;
 use Shipard\Api\AuthContext;
 use Shipard\Api\Controller\ViewerController;
 use Shipard\Api\Request;
+use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Viewer\TableViewer;
 use Shipard\Core\Viewer\ViewerDefinition;
@@ -34,12 +35,12 @@ class FilterLabelsStubViewer extends TableViewer
 	public function getFilters(): array
 	{
 		return [
-			['id' => 'kind', 'label' => 'Kind', 'type' => 'select', 'placement' => 'bar', 'options' => [
+			['id' => 'kind', 'keyword' => 'kind', 'label' => 'Kind', 'type' => 'select', 'placement' => 'bar', 'options' => [
 				['value' => 7, 'label' => 'Seven'],
 				['value' => 8, 'label' => 'Eight'],
 			]],
 			['id' => 'asset', 'label' => 'Asset', 'type' => 'text', 'placement' => 'hidden'],
-			['id' => 'note', 'label' => 'Note', 'type' => 'text'],
+			['id' => 'note', 'keyword' => 'note', 'label' => 'Note', 'type' => 'text'],
 		];
 	}
 
@@ -136,5 +137,52 @@ class ViewerControllerFilterLabelsTest extends TestCase
 
 		$this->assertArrayNotHasKey('filterLabels', $data);
 		$this->assertNull(FilterLabelsStubViewer::$lastActive);
+	}
+
+	/**
+	 * `meta` rozbalí klíč filtru na klíčová slova pole hledání (#214 U1):
+	 * slovo jazyka z katalogu modulu vieweru, jinak ze sdíleného katalogu,
+	 * a anglický klíč jako alias. Skrytý filtr klíč nemá.
+	 */
+	public function testMetaCarriesFilterKeywords(): void
+	{
+		$config = $this->createMock(ConfigRuntime::class);
+		$config->method('cfgItem')->willReturnCallback(static fn(string $id): mixed => match ($id) {
+			'test.filterKeywords' => ['note' => ['name' => 'poznamka']],
+			'core.system.filterKeywords' => ['kind' => ['name' => 'druh'], 'note' => ['name' => 'text']],
+			default => null,
+		});
+
+		$response = $this->ctrl->meta(
+			'test.filters',
+			new AuthContext(true, 2, 'session', 'shpd_st_x'),
+			$this->registry,
+			[],
+			$this->db,
+			$config,
+			'cs',
+		);
+		$filters = array_column($response->getPayload()['data']['filters'], null, 'id');
+
+		$this->assertSame(['druh', 'kind'], $filters['kind']['keywords']);
+		$this->assertSame(['poznamka', 'note'], $filters['note']['keywords'], 'katalog modulu má přednost');
+		$this->assertArrayNotHasKey('keywords', $filters['asset'], 'skrytý filtr');
+		foreach ($filters as $filter) {
+			$this->assertArrayNotHasKey('keyword', $filter);
+		}
+	}
+
+	public function testMetaWithoutCompiledCatalogKeepsEnglishKeywords(): void
+	{
+		$response = $this->ctrl->meta(
+			'test.filters',
+			new AuthContext(true, 2, 'session', 'shpd_st_x'),
+			$this->registry,
+			[],
+			$this->db,
+		);
+		$filters = array_column($response->getPayload()['data']['filters'], null, 'id');
+
+		$this->assertSame(['kind'], $filters['kind']['keywords']);
 	}
 }

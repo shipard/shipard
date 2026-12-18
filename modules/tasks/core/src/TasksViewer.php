@@ -52,6 +52,7 @@ class TasksViewer extends TableViewer
                 'id'        => 'assignee',
                 'label'     => $this->columnLabel('assignee', 'Assignee'),
                 'type'      => 'select',
+                'keyword'   => 'assignee',
                 'placement' => ViewerFilter::PLACEMENT_BAR,
                 'options'   => $assignees,
             ],
@@ -59,6 +60,7 @@ class TasksViewer extends TableViewer
                 'id'        => 'createdByMe',
                 'label'     => $this->text('filterCreatedByMe', 'Created by me'),
                 'type'      => 'checkbox',
+                'keyword'   => 'mine',
                 'placement' => ViewerFilter::PLACEMENT_BAR,
             ],
         ];

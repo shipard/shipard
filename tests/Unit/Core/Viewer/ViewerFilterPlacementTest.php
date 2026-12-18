@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\SchemaLoader;
+use Shipard\Core\I18n\ConfigLocalizer;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Utils\JsoncParser;
 use Shipard\Core\Viewer\PeriodFilter;
@@ -31,6 +32,9 @@ class ViewerFilterPlacementTest extends TestCase
     /** @var array<string, array<string, mixed>> id vieweru → deklarace */
     private static array $viewers = [];
 
+    /** @var array<string, string> id vieweru → id modulu, který ho deklaruje */
+    private static array $viewerModules = [];
+
     /** @var array<string, \Shipard\Core\Database\TableDefinition> */
     private static array $tables = [];
 
@@ -42,6 +46,7 @@ class ViewerFilterPlacementTest extends TestCase
             $moduleIds[] = $module['id'];
             foreach ($module['viewers'] ?? [] as $viewer) {
                 self::$viewers[$viewer['id']] = $viewer;
+                self::$viewerModules[$viewer['id']] = $module['id'];
             }
         }
         ksort(self::$viewers);
@@ -139,6 +144,81 @@ class ViewerFilterPlacementTest extends TestCase
         }
 
         $this->assertGreaterThanOrEqual(15, $withFilters, 'test musí vidět filtry většiny viewerů');
+    }
+
+    /**
+     * Klíče pro pole hledání (#214 U1, U11): filtr, který jde nastavit
+     * ručně, má klíč (pravidlo „filtr s tlačítkem má klíč“), klíč má položku
+     * v katalogu modulu vieweru nebo ve sdíleném a v jednom vieweru se
+     * klíč ani alias neopakuje a nekoliduje s `je` / `is` ani se slovem
+     * skupiny stavů — česky i anglicky.
+     */
+    public function testFiltersHaveUniqueKeywordsFromTheCatalog(): void
+    {
+        $catalogs = ViewerFilterKeywordsTest::catalogs();
+        $withKeywords = 0;
+
+        foreach ($this->filtersByViewer() as $viewerId => $filters) {
+            if ($filters === []) {
+                continue;
+            }
+            $moduleCatalog = $catalogs[ViewerFilter::moduleKeywordsCatalog(self::$viewerModules[$viewerId])] ?? [];
+            $coreCatalog = $catalogs[ViewerFilter::KEYWORDS_CATALOG];
+
+            foreach ($filters as $filter) {
+                $where = "viewer {$viewerId}, filtr {$filter['id']}";
+                if (ViewerFilter::placementOf($filter) === ViewerFilter::PLACEMENT_HIDDEN) {
+                    continue;
+                }
+                $this->assertArrayHasKey('keyword', $filter, "{$where}: filtr, který jde nastavit ručně, má klíč pro pole hledání");
+                $this->assertTrue(
+                    isset($moduleCatalog[$filter['keyword']]) || isset($coreCatalog[$filter['keyword']]),
+                    "{$where}: klíč '{$filter['keyword']}' chybí v katalogu klíčů",
+                );
+                $withKeywords++;
+            }
+
+            foreach (['cs', 'en'] as $language) {
+                $expanded = ViewerFilter::withKeywords(
+                    $filters,
+                    ConfigLocalizer::localize($moduleCatalog, $language),
+                    ConfigLocalizer::localize($coreCatalog, $language),
+                );
+                $this->assertSame([], ViewerFilter::keywordProblems($expanded), "viewer {$viewerId} ({$language}): kolize klíčů");
+            }
+        }
+
+        $this->assertGreaterThanOrEqual(20, $withKeywords, 'test musí vidět klíče většiny filtrů');
+    }
+
+    /**
+     * Statická pojistka pro filtry, které vznikají až z dat (prázdná
+     * nabídka = filtr se nevrátí): v těle `getFilters()` má každá definice
+     * filtru `keyword`, nebo je skrytá. Období nese klíč samo
+     * (`PeriodFilter::KEYWORD`).
+     */
+    public function testViewerSourcesGiveEveryFilterAKeyword(): void
+    {
+        $checked = 0;
+        foreach (self::$viewers as $id => $def) {
+            $method = new \ReflectionMethod($def['class'], 'getFilters');
+            if ($method->getDeclaringClass()->getName() === TableViewer::class) {
+                continue;
+            }
+            $lines = file((string) $method->getFileName()) ?: [];
+            $body = implode('', array_slice($lines, $method->getStartLine() - 1, $method->getEndLine() - $method->getStartLine() + 1));
+            $checked++;
+
+            $definitions = preg_match_all("/'type'\\s*=>\\s*'(?:select|text|checkbox|lookup)'/", $body);
+            $keywords = preg_match_all("/'keyword'\\s*=>/", $body);
+            $hidden = substr_count($body, 'ViewerFilter::PLACEMENT_HIDDEN');
+            $this->assertSame(
+                $definitions,
+                $keywords + $hidden,
+                "viewer {$id}: každý filtr v getFilters() má `keyword`, nebo je skrytý (#214 U11)",
+            );
+        }
+        $this->assertGreaterThanOrEqual(20, $checked);
     }
 
     /**

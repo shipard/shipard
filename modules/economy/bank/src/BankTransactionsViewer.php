@@ -471,6 +471,7 @@ class BankTransactionsViewer extends TableViewer
             'id'        => 'only_errors',
             'label'     => $this->text('filterPostingErrorsOnly', 'Posting errors only'),
             'type'      => 'checkbox',
+            'keyword'   => 'errors',
             'placement' => ViewerFilter::PLACEMENT_BAR,
         ]];
     }

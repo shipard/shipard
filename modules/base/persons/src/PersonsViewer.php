@@ -118,6 +118,7 @@ class PersonsViewer extends TableViewer
 			'id'        => self::FILTER_PERSON_TYPE,
 			'label'     => $this->columnLabel('person_type', 'Person type'),
 			'type'      => 'select',
+			'keyword'   => 'type',
 			'placement' => ViewerFilter::PLACEMENT_BAR,
 			'options'   => $options,
 		]];

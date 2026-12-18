@@ -1,0 +1,55 @@
+{
+    // core.system.filterKeywords
+    //
+    // Klíčová slova filtrů vieweru pro pole hledání (#214 D203, U1):
+    // `obdobi:2026`, `typ:firma`, `je:po-splatnosti`. Viewer u filtru uvede
+    // `keyword` = anglický klíč (klíč položky tady); kompilace konfigurace
+    // dá do `name` slovo jazyka rozhraní a meta vieweru pak nese
+    // `keywords: [<slovo jazyka>, <anglický klíč>]`
+    // (`Core\Viewer\ViewerFilter::withKeywords()`).
+    //
+    // Holé `name` = klíč položky (anglický klíč je zdroj pravdy), `name:cs`
+    // malými písmeny bez diakritiky, slova spojená pomlčkou. Položka bez
+    // `name:cs` má v češtině stejné slovo jako anglicky. Slovo, které
+    // používá jen jeden doplněk, patří do jeho katalogu
+    // `<modul>.filterKeywords` (hledá se dřív než tento).
+    //
+    // Klíč zaškrtávacího filtru je hodnota slova `je` / `is`
+    // (`je:po-splatnosti`); `je` a `is` samy klíčem být nesmí.
+
+    "period":       { "name": "period",       "name:cs": "obdobi" },
+    "partner":      { "name": "partner" },
+    "type":         { "name": "type",         "name:cs": "typ" },
+    "kind":         { "name": "kind",         "name:cs": "druh" },
+    "state":        { "name": "state",        "name:cs": "stav" },
+    "group":        { "name": "group",        "name:cs": "skupina" },
+    "year":         { "name": "year",         "name:cs": "rok" },
+    "source":       { "name": "source",       "name:cs": "zdroj" },
+
+    // Účetnictví a saldokonto
+    "account":      { "name": "account",      "name:cs": "ucet" },
+    "synthetic":    { "name": "synthetic",    "name:cs": "syntetika" },
+    "vs":           { "name": "vs" },
+    "ss":           { "name": "ss" },
+    "center":       { "name": "center",       "name:cs": "stredisko" },
+    "asset":        { "name": "asset",        "name:cs": "majetek" },
+    "order":        { "name": "order",        "name:cs": "zakazka" },
+    "currency":     { "name": "currency",     "name:cs": "mena" },
+    "due-within":   { "name": "due-within",   "name:cs": "splatne" },
+    "balance":      { "name": "balance",      "name:cs": "saldokonto" },
+
+    // DPH
+    "report":       { "name": "report",       "name:cs": "priznani" },
+    "registration": { "name": "registration", "name:cs": "registrace" },
+
+    // Úkoly, tisk
+    "assignee":     { "name": "assignee",     "name:cs": "resitel" },
+    "device":       { "name": "device",       "name:cs": "zarizeni" },
+
+    // Zaškrtávací filtry — hodnoty slova `je` / `is`
+    "errors":       { "name": "errors",       "name:cs": "chyby" },
+    "overdue":      { "name": "overdue",      "name:cs": "po-splatnosti" },
+    "closed":       { "name": "closed",       "name:cs": "uzavrene" },
+    "open":         { "name": "open",         "name:cs": "otevrene" },
+    "mine":         { "name": "mine",         "name:cs": "moje" }
+}

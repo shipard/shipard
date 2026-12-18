@@ -164,6 +164,7 @@ class BalanceAccountsViewer extends TableViewer
                 'id'        => 'balance',
                 'label'     => $this->columnLabel('balance', 'Balance'),
                 'type'      => 'select',
+                'keyword'   => 'balance',
                 'placement' => ViewerFilter::PLACEMENT_BAR,
                 'options'   => $options,
             ],

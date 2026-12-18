@@ -29,6 +29,9 @@ final class PeriodFilter
 {
     public const TYPE = 'period';
 
+    /** Klíč filtru období v poli hledání (`obdobi:2026/4q`, #214 U11). */
+    public const KEYWORD = 'period';
+
     /** Granularity, které mřížka období umí (shodné s reporty). */
     public const GRANULARITIES = ['month', 'quarter', 'halfYear', 'year'];
 
@@ -55,6 +58,7 @@ final class PeriodFilter
             'label'         => $label,
             'type'          => self::TYPE,
             'placement'     => $placement,
+            'keyword'       => self::KEYWORD,
             'fiscalYears'   => $years,
             'granularities' => array_values(array_intersect(self::GRANULARITIES, $granularities)),
         ];

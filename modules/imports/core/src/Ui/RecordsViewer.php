@@ -137,10 +137,10 @@ class RecordsViewer extends ImportsViewerBase
             }
         }
         return [
-            ['id' => 'area', 'label' => $this->columnLabel('area', 'Area'), 'type' => 'select', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => array_values($areas)],
-            ['id' => 'state', 'label' => $this->columnLabel('state', 'State'), 'type' => 'select', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => $this->enumOptions(self::STATES)],
-            ['id' => 'group', 'label' => $this->columnLabel('record_group', 'Group'), 'type' => 'select', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => array_values($groups)],
-            ['id' => 'finding', 'label' => $this->text('record.withFinding', 'With a finding'), 'type' => 'select', 'options' => $this->yesNoOptions()],
+            ['id' => 'area', 'label' => $this->columnLabel('area', 'Area'), 'type' => 'select', 'keyword' => 'area', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => array_values($areas)],
+            ['id' => 'state', 'label' => $this->columnLabel('state', 'State'), 'type' => 'select', 'keyword' => 'state', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => $this->enumOptions(self::STATES)],
+            ['id' => 'group', 'label' => $this->columnLabel('record_group', 'Group'), 'type' => 'select', 'keyword' => 'group', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => array_values($groups)],
+            ['id' => 'finding', 'label' => $this->text('record.withFinding', 'With a finding'), 'type' => 'select', 'keyword' => 'finding', 'options' => $this->yesNoOptions()],
         ];
     }
 

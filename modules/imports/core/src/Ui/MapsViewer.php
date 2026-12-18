@@ -86,6 +86,7 @@ class MapsViewer extends ImportsViewerBase
             'id'        => 'source',
             'label'     => $this->columnLabel('source', 'Import source'),
             'type'      => 'select',
+            'keyword'   => 'source',
             'placement' => ViewerFilter::PLACEMENT_BAR,
             'options'   => array_map(
                 static fn (array $row): array => ['value' => (int) $row['id'], 'label' => trim((string) ($row['name'] ?? '')) ?: (string) $row['code']],

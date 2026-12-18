@@ -71,7 +71,13 @@ class ViewerController
 			'id'                 => $def->id,
 			'name'               => $def->name,
 			'table'              => $def->table,
-			'filters'            => $viewer->getFilters(),
+			// Klíče filtrů pro pole hledání (#214 U1): `keyword` → `keywords`
+			// z katalogu modulu vieweru, pak ze sdíleného.
+			'filters'            => ViewerFilter::withKeywords(
+				$viewer->getFilters(),
+				$config?->cfgItem(ViewerFilter::moduleKeywordsCatalog($def->moduleId)),
+				$config?->cfgItem(ViewerFilter::KEYWORDS_CATALOG),
+			),
 			'toolbar'            => $viewer->getToolbarActions(null),
 			'viewGroups'         => $viewer->getViewGroups(),
 			'defaultViewGroup'   => $viewer->getDefaultViewGroup(),

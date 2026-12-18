@@ -218,6 +218,11 @@
 
     "config": [
         {
+            // Klíčová slova filtrů vieweru pro pole hledání (#214 U1).
+            "id": "economy.salesRegistration.filterKeywords",
+            "file": "config/filterKeywords.jsonc"
+        },
+        {
             // Typ evidence → třída engine (#171 D17). Klíč = id typu z modulu
             // země; země je první část id (`cz.eet2` → world.cz).
             "id": "economy.salesRegistration.engines",

@@ -157,6 +157,7 @@ class AccountingRulesViewer extends TableViewer
                 'id'        => self::FILTER_SYNTHETIC,
                 'label'     => $this->columnLabel('synthetic', 'Synthetic account'),
                 'type'      => 'select',
+                'keyword'   => 'synthetic',
                 'placement' => ViewerFilter::PLACEMENT_BAR,
                 'options'   => array_values($synthetics),
             ];
@@ -166,6 +167,7 @@ class AccountingRulesViewer extends TableViewer
                 'id'        => self::FILTER_ACCOUNT,
                 'label'     => $this->columnLabel('account', 'Account'),
                 'type'      => 'select',
+                'keyword'   => 'account',
                 'placement' => ViewerFilter::PLACEMENT_BAR,
                 'options'   => $accounts,
             ];

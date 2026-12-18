@@ -73,7 +73,7 @@ class LegacyModuleTest extends TestCase
         $this->assertTrue($raw['viewers'][0]['adminOnly']);
         $this->assertSame('other.hosting', $raw['settingsItems'][0]['subsection']);
         $this->assertCount(2, $raw['commands']);
-        $this->assertSame(['hosting.legacy.systems', 'hosting.legacy.viewerDetailLabels'], array_column($raw['config'], 'id'));
+        $this->assertSame(['hosting.legacy.filterKeywords', 'hosting.legacy.systems', 'hosting.legacy.viewerDetailLabels'], array_column($raw['config'], 'id'));
     }
 
     public function testTableIdsAreUniqueAcrossAllModules(): void

@@ -181,6 +181,7 @@ class ExchangeRateListsViewer extends TableViewer
             'id'        => 'list_type',
             'label'     => $this->columnLabel('list_type', 'List type'),
             'type'      => 'select',
+            'keyword'   => 'type',
             'placement' => ViewerFilter::PLACEMENT_BAR,
             'options'   => $options,
         ]];

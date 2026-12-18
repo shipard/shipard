@@ -156,6 +156,7 @@ class DeductionCoefficientsViewer extends TableViewer
                 'id'        => 'vat_registration',
                 'label'     => $this->columnLabel('vat_registration', 'VAT registration'),
                 'type'      => 'select',
+                'keyword'   => 'registration',
                 'placement' => ViewerFilter::PLACEMENT_BAR,
                 'options'   => $regOptions,
             ];
@@ -173,6 +174,7 @@ class DeductionCoefficientsViewer extends TableViewer
                 'id'        => 'year',
                 'label'     => $this->text('year', 'Year'),
                 'type'      => 'select',
+                'keyword'   => 'year',
                 'placement' => ViewerFilter::PLACEMENT_BAR,
                 'options'   => $yearOptions,
             ];

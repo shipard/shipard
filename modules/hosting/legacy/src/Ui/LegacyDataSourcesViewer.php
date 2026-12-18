@@ -393,6 +393,7 @@ class LegacyDataSourcesViewer extends TableViewer
             'id'        => 'system',
             'label'     => $this->text('filterSystem', 'System'),
             'type'      => 'select',
+            'keyword'   => 'system',
             'placement' => ViewerFilter::PLACEMENT_BAR,
             'options'   => $this->systems()->options(),
         ]];

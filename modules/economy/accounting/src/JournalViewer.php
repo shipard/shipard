@@ -44,6 +44,16 @@ class JournalViewer extends TableViewer
 
     private const PERIOD_GRANULARITIES = ['month', 'quarter', 'year'];
 
+    /**
+     * Klíče filtrů dimenzí pro pole hledání (#214 U11): id dimenze →
+     * anglický klíč z katalogu `core.system.filterKeywords`.
+     */
+    private const DIMENSION_KEYWORDS = [
+        'costCenter' => 'center',
+        'asset'      => 'asset',
+        'workOrder'  => 'order',
+    ];
+
     protected ?string $docStatesCfgItem = null;
 
     private ?JournalDimensionSet $dimensions = null;
@@ -449,24 +459,28 @@ class JournalViewer extends TableViewer
                 'id'        => 'account',
                 'label'     => $this->columnLabel('account', 'Account'),
                 'type'      => 'text',
+                'keyword'   => 'account',
                 'placement' => ViewerFilter::PLACEMENT_BAR,
             ],
             [
                 'id'        => 'partner',
                 'label'     => $this->columnLabel('partner', 'Partner'),
                 'type'      => 'text',
+                'keyword'   => 'partner',
                 'placement' => ViewerFilter::PLACEMENT_BAR,
             ],
             [
                 'id'    => 'payment_reference',
                 'label' => $this->columnLabel('payment_reference', 'Payment reference'),
                 'type'  => 'text',
+                'keyword' => 'vs',
             ],
             ...$this->dimensionFilters(),
             [
                 'id'    => 'only_errors',
                 'label' => $this->text('filterErrorsOnly', 'Errors only'),
                 'type'  => 'checkbox',
+                'keyword' => 'errors',
             ],
         ];
     }
@@ -556,12 +570,18 @@ class JournalViewer extends TableViewer
     {
         $filters = [];
         foreach ($this->dimensions() as $dimension) {
-            $filters[] = [
+            $filter = [
                 'id'        => 'dim_' . $dimension->id,
                 'label'     => $dimension->name,
                 'type'      => 'text',
                 'placement' => ViewerFilter::PLACEMENT_MORE,
             ];
+            // Klíč pro pole hledání (#214 U11) jen u dimenzí, které ho mají
+            // v katalogu klíčů — nová dimenze ho dostane zápisem sem.
+            if (isset(self::DIMENSION_KEYWORDS[$dimension->id])) {
+                $filter['keyword'] = self::DIMENSION_KEYWORDS[$dimension->id];
+            }
+            $filters[] = $filter;
         }
         return $filters;
     }

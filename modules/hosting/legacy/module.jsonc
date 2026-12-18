@@ -89,6 +89,11 @@
 
     "config": [
         {
+            // Klíčová slova filtrů vieweru pro pole hledání (#214 U1).
+            "id": "hosting.legacy.filterKeywords",
+            "file": "config/filterKeywords.jsonc"
+        },
+        {
             // Systémy, ve kterých staré zdroje dat běží (D27) — klíče shodné
             // s id konektorů převodníku (#191 D16).
             "id": "hosting.legacy.systems",

@@ -90,6 +90,7 @@ class DocKindsViewer extends TableViewer
             'id'        => self::FILTER_DOC_TYPE,
             'label'     => $this->columnLabel('doc_type', 'Document type'),
             'type'      => 'select',
+            'keyword'   => 'type',
             'placement' => ViewerFilter::PLACEMENT_BAR,
             'options'   => $options,
         ]];

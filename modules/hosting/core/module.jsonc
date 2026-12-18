@@ -324,6 +324,11 @@
 
     "config": [
         {
+            // Klíčová slova filtrů vieweru pro pole hledání (#214 U1).
+            "id": "hosting.core.filterKeywords",
+            "file": "config/filterKeywords.jsonc"
+        },
+        {
             "id": "hosting.core.dsLifecycle",
             "file": "config/dsLifecycle.jsonc"
         },

@@ -1,0 +1,9 @@
+{
+    // hosting.legacy.filterKeywords
+    //
+    // Klíčová slova filtrů vieweru pro pole hledání (#214 U1) — slova, která
+    // používají jen viewery tohoto modulu. Tvar a pravidla jako sdílený
+    // katalog `core.system.filterKeywords`; tento se hledá dřív.
+
+    "system": { "name": "system" }
+}

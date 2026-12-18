@@ -433,10 +433,10 @@ class LedgerViewer extends AccbalViewerBase
     {
         return [
             $this->periodFilter(),
-            ['id' => 'partner', 'label' => $this->columnLabel('partner', 'Partner'), 'type' => 'text', 'placement' => ViewerFilter::PLACEMENT_BAR],
-            ['id' => 'payment_reference', 'label' => $this->columnLabel('payment_reference', 'Payment reference'), 'type' => 'text'],
-            ['id' => 'specific_symbol', 'label' => $this->columnLabel('specific_symbol', 'Specific symbol'), 'type' => 'text'],
-            ['id' => 'only_open', 'label' => $this->text('openCasesOnly', 'Open cases only'), 'type' => 'checkbox', 'placement' => ViewerFilter::PLACEMENT_BAR],
+            ['id' => 'partner', 'label' => $this->columnLabel('partner', 'Partner'), 'type' => 'text', 'keyword' => 'partner', 'placement' => ViewerFilter::PLACEMENT_BAR],
+            ['id' => 'payment_reference', 'label' => $this->columnLabel('payment_reference', 'Payment reference'), 'type' => 'text', 'keyword' => 'vs'],
+            ['id' => 'specific_symbol', 'label' => $this->columnLabel('specific_symbol', 'Specific symbol'), 'type' => 'text', 'keyword' => 'ss'],
+            ['id' => 'only_open', 'label' => $this->text('openCasesOnly', 'Open cases only'), 'type' => 'checkbox', 'keyword' => 'open', 'placement' => ViewerFilter::PLACEMENT_BAR],
         ];
     }
 }

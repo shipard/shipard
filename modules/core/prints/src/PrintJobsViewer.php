@@ -124,6 +124,7 @@ class PrintJobsViewer extends TableViewer
                 'id'        => 'state',
                 'label'     => $this->columnLabel('state', 'State'),
                 'type'      => 'select',
+                'keyword'   => 'state',
                 'placement' => ViewerFilter::PLACEMENT_BAR,
                 'options'   => self::options($this->states()),
             ],
@@ -131,6 +132,7 @@ class PrintJobsViewer extends TableViewer
                 'id'        => 'kind',
                 'label'     => $this->columnLabel('kind', 'Kind'),
                 'type'      => 'select',
+                'keyword'   => 'kind',
                 'placement' => ViewerFilter::PLACEMENT_BAR,
                 'options'   => self::options($this->kinds()),
             ],
@@ -142,6 +144,7 @@ class PrintJobsViewer extends TableViewer
                 'id'        => 'device',
                 'label'     => $this->text('jobFilterDevice', 'Device'),
                 'type'      => 'select',
+                'keyword'   => 'device',
                 'placement' => ViewerFilter::PLACEMENT_BAR,
                 'options'   => array_map(
                     static fn (array $row): array => ['value' => (int) $row['id'], 'label' => (string) $row['name']],

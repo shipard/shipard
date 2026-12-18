@@ -1,0 +1,16 @@
+{
+    // imports.core.filterKeywords
+    //
+    // Klíčová slova filtrů vieweru pro pole hledání (#214 U1) — slova, která
+    // používají jen viewery tohoto modulu. Tvar a pravidla jako sdílený
+    // katalog `core.system.filterKeywords`; tento se hledá dřív.
+
+    "map":            { "name": "map", "name:cs": "mapa" },
+    "action":         { "name": "action", "name:cs": "akce" },
+    "area":           { "name": "area", "name:cs": "oblast" },
+    "finding":        { "name": "finding", "name:cs": "nalez" },
+    "pending":        { "name": "pending", "name:cs": "ceka" },
+    "missing-target": { "name": "missing-target", "name:cs": "chybi-cil" },
+    "used":           { "name": "used", "name:cs": "pouzito" },
+    "present":        { "name": "present", "name:cs": "pritomno" }
+}

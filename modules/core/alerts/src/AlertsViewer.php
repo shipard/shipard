@@ -345,6 +345,7 @@ class AlertsViewer extends TableViewer
             'id'        => 'alert_state',
             'label'     => $this->columnLabel('alert_state', 'State'),
             'type'      => 'select',
+            'keyword'   => 'state',
             'placement' => ViewerFilter::PLACEMENT_BAR,
             'default'   => 'open',
             'options'   => [

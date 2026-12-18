@@ -97,8 +97,8 @@ class AddressKeysViewer extends TableViewer
             $owners[] = ['value' => $id, 'label' => $id];
         }
         return [
-            ['id' => 'kind', 'label' => $this->columnLabel('kind', 'Kind'), 'type' => 'select', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => $kinds],
-            ['id' => 'owner', 'label' => $this->columnLabel('owner', 'Owner'), 'type' => 'select', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => $owners],
+            ['id' => 'kind', 'label' => $this->columnLabel('kind', 'Kind'), 'type' => 'select', 'keyword' => 'kind', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => $kinds],
+            ['id' => 'owner', 'label' => $this->columnLabel('owner', 'Owner'), 'type' => 'select', 'keyword' => 'owner', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => $owners],
         ];
     }
 

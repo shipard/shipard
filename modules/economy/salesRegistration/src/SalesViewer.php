@@ -171,6 +171,7 @@ class SalesViewer extends TableViewer
             'id'        => 'state',
             'label'     => $this->columnLabel('state', 'State'),
             'type'      => 'select',
+            'keyword'   => 'state',
             'placement' => ViewerFilter::PLACEMENT_BAR,
             'options'   => $stateOptions,
         ];
@@ -183,6 +184,7 @@ class SalesViewer extends TableViewer
                 'id'      => 'registration',
                 'label'   => $this->columnLabel('registration', 'Registration'),
                 'type'    => 'select',
+                'keyword' => 'registration',
                 'options' => array_map(
                     static fn(array $row): array => ['value' => (int) $row['id'], 'label' => (string) $row['name']],
                     $registrations,
@@ -198,6 +200,7 @@ class SalesViewer extends TableViewer
                 'id'      => 'unit',
                 'label'   => $this->columnLabel('unit', 'Registration unit'),
                 'type'    => 'select',
+                'keyword' => 'unit',
                 'options' => array_map(
                     static fn(array $row): array => [
                         'value' => (int) $row['id'],

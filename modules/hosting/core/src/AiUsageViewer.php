@@ -267,6 +267,7 @@ class AiUsageViewer extends TableViewer
                 'id'        => 'data_source',
                 'label'     => $this->columnLabel('data_source', 'Data source'),
                 'type'      => 'select',
+                'keyword'   => 'source',
                 'placement' => ViewerFilter::PLACEMENT_BAR,
                 'options'   => $dsOptions,
             ],
@@ -274,6 +275,7 @@ class AiUsageViewer extends TableViewer
                 'id'        => 'only_errors',
                 'label'     => $this->text('filterErrorsOnly', 'Errors only'),
                 'type'      => 'checkbox',
+                'keyword'   => 'errors',
                 'placement' => ViewerFilter::PLACEMENT_BAR,
             ],
         ];

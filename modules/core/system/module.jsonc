@@ -274,6 +274,11 @@
             "file": "config/viewerDetailLabels.jsonc"
         },
         {
+            // Klíčová slova filtrů vieweru pro pole hledání (#214 D203, U1).
+            "id": "core.system.filterKeywords",
+            "file": "config/filterKeywords.jsonc"
+        },
+        {
             "id": "core.system.reportExportLabels",
             "file": "config/reportExportLabels.jsonc"
         },

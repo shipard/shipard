@@ -325,6 +325,7 @@ class FilingsViewer extends TableViewer
                 'id'        => 'report_type',
                 'label'     => $this->columnLabel('report_type', 'Report type'),
                 'type'      => 'select',
+                'keyword'   => 'report',
                 'placement' => ViewerFilter::PLACEMENT_BAR,
                 'options'   => $typeOptions,
             ],
@@ -332,6 +333,7 @@ class FilingsViewer extends TableViewer
                 'id'        => 'filing_kind',
                 'label'     => $this->columnLabel('filing_kind', 'Filing kind'),
                 'type'      => 'select',
+                'keyword'   => 'kind',
                 'placement' => ViewerFilter::PLACEMENT_BAR,
                 'options'   => $kindOptions,
             ],
@@ -351,6 +353,7 @@ class FilingsViewer extends TableViewer
                 'id'        => 'year',
                 'label'     => $this->text('year', 'Year'),
                 'type'      => 'select',
+                'keyword'   => 'year',
                 'placement' => ViewerFilter::PLACEMENT_BAR,
                 'options'   => $yearOptions,
             ];

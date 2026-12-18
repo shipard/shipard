@@ -387,12 +387,13 @@ class CasesViewer extends AccbalViewerBase
     {
         return [
             $this->periodFilter(),
-            ['id' => 'partner', 'label' => $this->columnLabel('partner', 'Partner'), 'type' => 'text', 'placement' => ViewerFilter::PLACEMENT_BAR],
-            ['id' => 'payment_reference', 'label' => $this->columnLabel('payment_reference', 'Payment reference'), 'type' => 'text'],
+            ['id' => 'partner', 'label' => $this->columnLabel('partner', 'Partner'), 'type' => 'text', 'keyword' => 'partner', 'placement' => ViewerFilter::PLACEMENT_BAR],
+            ['id' => 'payment_reference', 'label' => $this->columnLabel('payment_reference', 'Payment reference'), 'type' => 'text', 'keyword' => 'vs'],
             [
                 'id'      => 'kind',
                 'label'   => $this->text('caseKind', 'Type'),
                 'type'    => 'select',
+                'keyword' => 'kind',
                 'options' => [
                     ['value' => CaseQuery::KIND_DEBT, 'label' => $this->kindLabel(CaseQuery::KIND_DEBT)],
                     ['value' => CaseQuery::KIND_OVERPAYMENT, 'label' => $this->kindLabel(CaseQuery::KIND_OVERPAYMENT)],
@@ -400,10 +401,10 @@ class CasesViewer extends AccbalViewerBase
                     ['value' => CaseQuery::KIND_CLOSED, 'label' => $this->kindLabel(CaseQuery::KIND_CLOSED)],
                 ],
             ],
-            ['id' => CaseTotals::FILTER_CURRENCY, 'label' => $this->columnLabel('currency', 'Currency'), 'type' => 'select', 'options' => $this->currencyOptions()],
-            ['id' => 'overdue', 'label' => $this->text('overdue', 'Overdue'), 'type' => 'checkbox', 'placement' => ViewerFilter::PLACEMENT_BAR],
-            ['id' => CaseTotals::FILTER_DUE_WITHIN, 'label' => $this->text('dueWithinDays', 'Due within (days)'), 'type' => 'text'],
-            ['id' => 'include_closed', 'label' => $this->text('includingClosed', 'Including closed'), 'type' => 'checkbox'],
+            ['id' => CaseTotals::FILTER_CURRENCY, 'label' => $this->columnLabel('currency', 'Currency'), 'type' => 'select', 'keyword' => 'currency', 'options' => $this->currencyOptions()],
+            ['id' => 'overdue', 'label' => $this->text('overdue', 'Overdue'), 'type' => 'checkbox', 'keyword' => 'overdue', 'placement' => ViewerFilter::PLACEMENT_BAR],
+            ['id' => CaseTotals::FILTER_DUE_WITHIN, 'label' => $this->text('dueWithinDays', 'Due within (days)'), 'type' => 'text', 'keyword' => 'due-within'],
+            ['id' => 'include_closed', 'label' => $this->text('includingClosed', 'Including closed'), 'type' => 'checkbox', 'keyword' => 'closed'],
         ];
     }
 
