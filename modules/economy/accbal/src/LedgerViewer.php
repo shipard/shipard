@@ -6,6 +6,7 @@ namespace Shipard\Module\Economy\Accbal;
 
 use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Viewer\Detail\DetailHeader;
+use Shipard\Core\Viewer\ViewerFilter;
 
 /**
  * Viewer saldo pohybů (economy_accbal_ledger).
@@ -432,10 +433,10 @@ class LedgerViewer extends AccbalViewerBase
     {
         return [
             $this->periodFilter(),
-            ['id' => 'partner', 'label' => $this->columnLabel('partner', 'Partner'), 'type' => 'text'],
+            ['id' => 'partner', 'label' => $this->columnLabel('partner', 'Partner'), 'type' => 'text', 'placement' => ViewerFilter::PLACEMENT_BAR],
             ['id' => 'payment_reference', 'label' => $this->columnLabel('payment_reference', 'Payment reference'), 'type' => 'text'],
             ['id' => 'specific_symbol', 'label' => $this->columnLabel('specific_symbol', 'Specific symbol'), 'type' => 'text'],
-            ['id' => 'only_open', 'label' => $this->text('openCasesOnly', 'Open cases only'), 'type' => 'checkbox'],
+            ['id' => 'only_open', 'label' => $this->text('openCasesOnly', 'Open cases only'), 'type' => 'checkbox', 'placement' => ViewerFilter::PLACEMENT_BAR],
         ];
     }
 }

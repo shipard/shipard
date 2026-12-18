@@ -6,6 +6,7 @@ namespace Shipard\Module\Economy\Vat;
 
 use Shipard\Core\Document\DocStateConfig;
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Core\Viewer\ViewerFilter;
 
 /**
  * Viewer koeficientů odpočtu DPH (`economy_vat_deduction_coefficients`,
@@ -147,16 +148,16 @@ class DeductionCoefficientsViewer extends TableViewer
 
         $registrations = $this->registrationNames();
         if (count($registrations) > 1) {
-            $regOptions = [['value' => '0', 'label' => $this->sharedText('all', 'All')]];
+            $regOptions = [];
             foreach ($registrations as $id => $name) {
                 $regOptions[] = ['value' => (string) $id, 'label' => $name];
             }
             $filters[] = [
-                'id'      => 'vat_registration',
-                'label'   => $this->columnLabel('vat_registration', 'VAT registration'),
-                'type'    => 'enum',
-                'default' => '0',
-                'options' => $regOptions,
+                'id'        => 'vat_registration',
+                'label'     => $this->columnLabel('vat_registration', 'VAT registration'),
+                'type'      => 'select',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
+                'options'   => $regOptions,
             ];
         }
 
@@ -164,16 +165,16 @@ class DeductionCoefficientsViewer extends TableViewer
             'SELECT DISTINCT `year` AS y FROM `' . $this->table . '` WHERE `docState` != 90 ORDER BY y DESC',
         );
         if ($years !== []) {
-            $yearOptions = [['value' => '0', 'label' => $this->sharedText('all', 'All')]];
+            $yearOptions = [];
             foreach ($years as $row) {
                 $yearOptions[] = ['value' => (string) $row['y'], 'label' => (string) $row['y']];
             }
             $filters[] = [
-                'id'      => 'year',
-                'label'   => $this->text('year', 'Year'),
-                'type'    => 'enum',
-                'default' => '0',
-                'options' => $yearOptions,
+                'id'        => 'year',
+                'label'     => $this->text('year', 'Year'),
+                'type'      => 'select',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
+                'options'   => $yearOptions,
             ];
         }
 

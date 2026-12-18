@@ -887,13 +887,44 @@ abstract class TableViewer
     }
 
     /**
-     * Filter definitions for the right panel.
+     * Definice filtrů seznamu (lišta vieweru, #213). Kontrakt jedné
+     * definice — typy, umístění (`placement`) a limit tlačítek — drží
+     * {@see ViewerFilter}; popis v `docs/frontend.md` § Filtry vieweru.
      *
-     * @return array [{id: string, label: string, type: string, options?: array}]
+     * @return list<array<string, mixed>> [{id, label, type, placement?, options?, default?, …}]
      */
     public function getFilters(): array
     {
         return [];
+    }
+
+    /**
+     * Popisky hodnot aktivních filtrů pro tlačítka lišty (#213 U6) —
+     * odpověď `rows` je posílá jako `filterLabels`. Výchozí chování: label
+     * z `options` definice. Viewer přepisuje u filtrů, jejichž hodnotu
+     * frontend přeložit neumí (`lookup`, skrytý filtr z prokliku bez
+     * `options`); filtr bez popisku ve výsledku chybí a frontend ukáže
+     * syrovou hodnotu.
+     *
+     * @param array<string, string> $active id filtru → neprázdná hodnota
+     * @return array<string, string> id filtru → text
+     */
+    public function filterValueLabels(array $active): array
+    {
+        $labels = [];
+        foreach ($this->getFilters() as $filter) {
+            $id = $filter['id'] ?? null;
+            if (!is_string($id) || !isset($active[$id])) {
+                continue;
+            }
+            foreach ($filter['options'] ?? [] as $option) {
+                if ((string) ($option['value'] ?? '') === $active[$id]) {
+                    $labels[$id] = (string) ($option['label'] ?? $active[$id]);
+                    break;
+                }
+            }
+        }
+        return $labels;
     }
 
     /**

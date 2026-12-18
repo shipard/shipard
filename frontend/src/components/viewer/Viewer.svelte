@@ -54,7 +54,7 @@
     withExpanded,
   } from '../../utils/viewerTree.js';
   import { panelLayout, pxToRem } from '../../utils/panelWidth.js';
-  import { supportedFilters, initialFilterValues } from '../../utils/viewerFilters.js';
+  import { offeredFilters, initialFilterValues } from '../../utils/viewerFilters.js';
   import { iconTable, iconList, iconTree, iconExpandAll, iconCollapseAll } from '../../icons.js';
   import { formatAmount } from '../../utils/formatNumber.js';
   import { untrack } from 'svelte';
@@ -209,12 +209,12 @@
 
   // --- Custom filters (meta.filters) ---
   // Plain objekt id → string hodnota; prázdná hodnota = filtr neaktivní
-  // (klíč se maže). Definice renderuje ViewerFilters; typy, které neumí
-  // (historický 'enum'), se odfiltrují — bar se ukáže jen když zbude něco
-  // k zobrazení. Výchozí hodnoty (`default` v definici) a precedence
+  // (klíč se maže). Definice renderuje ViewerFilters; neznámé typy a filtry
+  // `hidden` (jen z prokliku) se odfiltrují — bar se ukáže jen když zbude
+  // něco k zobrazení. Výchozí hodnoty (`default` v definici) a precedence
   // pending filtrů z open_viewer řeší utils/viewerFilters.js.
   let activeFilters = $state({});
-  let viewerFilters = $derived(supportedFilters(meta?.filters));
+  let viewerFilters = $derived(offeredFilters(meta?.filters));
 
   // --- Strom: rozbalení (#169 D22, docs/viewer-tree.md) ---
   // treeExpanded = uložená sada rozbalených uzlů (null = nic uloženo →

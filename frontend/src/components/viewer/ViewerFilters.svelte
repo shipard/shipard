@@ -9,13 +9,16 @@
    *              bez zvoleného rodiče je select disabled.
    *   - text     {id, label} — debounced input (prefix/contains řeší backend)
    *   - checkbox {id, label} — hodnota '1' / odstraněno
+   *   - period   {id, label, fiscalYears, granularities} — výběr období
+   *              sdílený s reporty; převod hodnoty v utils/viewerFilters.js
    *
-   * Jiné typy (např. historický 'enum' v AlertsViewer) se přeskakují —
-   * rodič (Viewer.svelte) bar renderuje jen když má aspoň jeden
-   * podporovaný filtr. Hodnoty drží rodič (plain objekt id → string);
+   * Rodič (Viewer.svelte) posílá jen filtry z nabídky (bez `hidden`)
+   * a bar renderuje jen když má aspoň jeden. Hodnoty drží rodič (plain objekt id → string);
    * onChange(id, value) — prázdná hodnota filtr ruší.
    */
   import { t } from '../../i18n/index.js';
+  import PeriodPicker from '../reports/PeriodPicker.svelte';
+  import { parsePeriodValue, formatPeriodValue } from '../../utils/viewerFilters.js';
 
   let { filters = [], values = {}, onChange } = $props();
 
@@ -64,6 +67,17 @@
           autocorrect="off" autocapitalize="off" spellcheck="false"
         />
       </label>
+    {:else if f.type === 'period'}
+      <div class="shpd-viewer-filters__item shpd-viewer-filters__item--period">
+        <PeriodPicker
+          fiscalYears={[...f.fiscalYears].reverse()}
+          granularities={f.granularities ?? []}
+          value={parsePeriodValue(values[f.id], f.fiscalYears)}
+          label={f.label}
+          allowAll
+          onChange={(period) => onChange?.(f.id, formatPeriodValue(period, f.fiscalYears))}
+        />
+      </div>
     {:else if f.type === 'checkbox'}
       <label class="shpd-viewer-filters__item shpd-viewer-filters__item--checkbox">
         <input

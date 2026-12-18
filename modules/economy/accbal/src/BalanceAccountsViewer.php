@@ -6,6 +6,7 @@ namespace Shipard\Module\Economy\Accbal;
 
 use Shipard\Core\Document\DocStateConfig;
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Core\Viewer\ViewerFilter;
 
 /**
  * Viewer účtů saldokont (economy_accbal_balance_accounts) — řádek per účet
@@ -160,10 +161,11 @@ class BalanceAccountsViewer extends TableViewer
 
         return [
             [
-                'id'      => 'balance',
-                'label'   => $this->columnLabel('balance', 'Balance'),
-                'type'    => 'select',
-                'options' => $options,
+                'id'        => 'balance',
+                'label'     => $this->columnLabel('balance', 'Balance'),
+                'type'      => 'select',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
+                'options'   => $options,
             ],
         ];
     }

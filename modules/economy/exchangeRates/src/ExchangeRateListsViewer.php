@@ -7,6 +7,7 @@ namespace Shipard\Module\Economy\ExchangeRates;
 use Shipard\Core\Form\SubtableCellFormatter;
 use Shipard\Core\Viewer\Detail\DetailHeader;
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Core\Viewer\ViewerFilter;
 
 /**
  * Nastavení → Účetnictví → Kurzovní lístky (#121 §9): jen ke čtení — bez
@@ -172,16 +173,16 @@ class ExchangeRateListsViewer extends TableViewer
         if ($types === []) {
             return [];
         }
-        $options = [['value' => '0', 'label' => $this->sharedText('all', 'All')]];
+        $options = [];
         foreach ($types as $type) {
             $options[] = ['value' => $type->id, 'label' => $type->name];
         }
         return [[
-            'id'      => 'list_type',
-            'label'   => $this->columnLabel('list_type', 'List type'),
-            'type'    => 'enum',
-            'default' => '0',
-            'options' => $options,
+            'id'        => 'list_type',
+            'label'     => $this->columnLabel('list_type', 'List type'),
+            'type'      => 'select',
+            'placement' => ViewerFilter::PLACEMENT_BAR,
+            'options'   => $options,
         ]];
     }
 

@@ -6,6 +6,7 @@ namespace Shipard\Module\Core\Alerts;
 
 use Shipard\Core\Alerts\AlertReconciler;
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Core\Viewer\ViewerFilter;
 
 /**
  * Viewer pro `core_alerts_alerts`. Žádný tab bar (alerty nepoužívají
@@ -65,7 +66,9 @@ class AlertsViewer extends TableViewer
         $conditions = [];
         $params     = [];
 
-        $alertStateFilter = 'open';
+        // Bez hodnoty = všechna upozornění; výchozí „otevřená“ je výchozí
+        // hodnota filtru (`default`), kterou posílá frontend.
+        $alertStateFilter = 'all';
         foreach ($filters as $f) {
             if (($f['id'] ?? null) === 'alert_state' && is_string($f['value'] ?? null) && $f['value'] !== '') {
                 $alertStateFilter = (string) $f['value'];
@@ -339,17 +342,17 @@ class AlertsViewer extends TableViewer
     public function getFilters(): array
     {
         return [[
-            'id'      => 'alert_state',
-            'label'   => $this->columnLabel('alert_state', 'State'),
-            'type'    => 'enum',
-            'default' => 'open',
-            'options' => [
+            'id'        => 'alert_state',
+            'label'     => $this->columnLabel('alert_state', 'State'),
+            'type'      => 'select',
+            'placement' => ViewerFilter::PLACEMENT_BAR,
+            'default'   => 'open',
+            'options'   => [
                 ['value' => 'open',      'label' => $this->text('open', 'Open')],
                 ['value' => 'active',    'label' => $this->stateLabel(AlertReconciler::STATE_ACTIVE)],
                 ['value' => 'snoozed',   'label' => $this->stateLabel(AlertReconciler::STATE_SNOOZED)],
                 ['value' => 'resolved',  'label' => $this->stateLabel(AlertReconciler::STATE_RESOLVED)],
                 ['value' => 'dismissed', 'label' => $this->stateLabel(AlertReconciler::STATE_DISMISSED)],
-                ['value' => 'all',       'label' => $this->sharedText('all', 'All')],
             ],
         ]];
     }

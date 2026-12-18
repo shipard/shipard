@@ -85,9 +85,11 @@ class ExchangeRateListsViewerTest extends TestCase
         $filters = $this->viewer($calls)->getFilters();
 
         $this->assertSame('list_type', $filters[0]['id']);
-        $this->assertSame('enum', $filters[0]['type']);
-        $this->assertSame(['0', 'cz.cnb.daily', 'cz.cnb.other'], array_column($filters[0]['options'], 'value'));
-        $this->assertSame('ČNB — kurzy ostatních měn', $filters[0]['options'][2]['label']);
+        $this->assertSame('select', $filters[0]['type']);
+        $this->assertSame('bar', $filters[0]['placement']);
+        $this->assertArrayNotHasKey('default', $filters[0], 'výchozí je Vše — prázdná hodnota');
+        $this->assertSame(['cz.cnb.daily', 'cz.cnb.other'], array_column($filters[0]['options'], 'value'), 'bez volby Vše');
+        $this->assertSame('ČNB — kurzy ostatních měn', $filters[0]['options'][1]['label']);
 
         $this->assertSame([], $this->viewer($calls, withConfig: false)->getFilters(), 'bez typů bez filtru');
     }

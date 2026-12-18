@@ -9,6 +9,7 @@ use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Document\DocStateConfig;
 use Shipard\Core\Viewer\Detail\DetailHeader;
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Core\Viewer\ViewerFilter;
 
 /**
  * Viewer bankovních transakcí (economy_bank_transactions).
@@ -475,9 +476,10 @@ class BankTransactionsViewer extends TableViewer
     public function getFilters(): array
     {
         return [[
-            'id'    => 'only_errors',
-            'label' => $this->text('filterPostingErrorsOnly', 'Posting errors only'),
-            'type'  => 'checkbox',
+            'id'        => 'only_errors',
+            'label'     => $this->text('filterPostingErrorsOnly', 'Posting errors only'),
+            'type'      => 'checkbox',
+            'placement' => ViewerFilter::PLACEMENT_BAR,
         ]];
     }
 

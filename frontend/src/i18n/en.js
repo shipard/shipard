@@ -1174,6 +1174,7 @@ export default {
   // ── Reports ─────────────────────────────────────────────────────
   'reports.period.label': 'Period',
   'reports.period.yearColumn': 'year',
+  'reports.period.all': 'All',
   'reports.period.locked': 'Period is locked',
   'reports.period.draft': 'Draft — created on demand while saving a document',
   'reports.period.noInstances': 'The registration has no period of this report type',

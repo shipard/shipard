@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Module\Economy\Accbal\LedgerViewer;
 use Shipard\Tests\Fixtures\Core\Viewer\ViewerTexts;
+use Shipard\Core\Viewer\ViewerFilter;
 use Shipard\Tests\Fixtures\Reports\FakeFiscalPeriodProvider;
 
 /**
@@ -85,9 +86,15 @@ class LedgerViewerTest extends TestCase
         $filters = $viewer->getFilters();
 
         $this->assertSame(['fiscal_year', 'partner', 'payment_reference', 'specific_symbol', 'only_open'], array_column($filters, 'id'));
-        $this->assertSame('select', $filters[0]['type']);
-        $this->assertSame([2, 1], array_column($filters[0]['options'], 'value'));
+        $this->assertSame('period', $filters[0]['type']);
+        $this->assertSame([2, 1], array_column($filters[0]['fiscalYears'], 'id'));
+        $this->assertSame(['year'], $filters[0]['granularities']);
         $this->assertSame('1', $filters[0]['default']);
+        $this->assertSame(
+            ['bar', 'bar', 'more', 'more', 'bar'],
+            array_map(ViewerFilter::placementOf(...), $filters),
+            'lišta: Období, Partner, Jen otevřené (#213 U14)',
+        );
     }
 
     public function testFiscalYearFilterSharedByFooter(): void

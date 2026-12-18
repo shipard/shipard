@@ -7,7 +7,10 @@ namespace Shipard\Tests\Unit\Module\Economy\SalesRegistration;
 use PHPUnit\Framework\TestCase;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\TableDefinition;
+use Shipard\Core\Viewer\PeriodSelection;
+use Shipard\Core\Viewer\ViewerFilter;
 use Shipard\Module\Economy\SalesRegistration\SalesViewer;
+use Shipard\Tests\Fixtures\Reports\FakeFiscalPeriodProvider;
 
 /**
  * Agenda Evidence tržeb (#171 D25, U12): řádek seznamu, filtry, detail
@@ -51,8 +54,10 @@ class SalesViewerTest extends TestCase
             public array $attempts = [];
             /** @var array<string, list<array<string, mixed>>> úryvek SQL → řádky */
             public array $options = [];
-            /** @var array<int, array{0: string, 1: string}> */
+            /** @var array<string, array{0: string, 1: string}> hodnota filtru → rozsah dat */
             public array $periods = [];
+            /** Skutečný dotaz na rozsah dat místo mapy `$periods`. */
+            public bool $realPeriodRange = false;
             public ?string $attemptsSql = null;
 
             protected function loadAttempts(int $saleId): array
@@ -70,11 +75,18 @@ class SalesViewerTest extends TestCase
                 return [];
             }
 
-            protected function periodRange(int $fiscalMonthId): ?array
+            protected function periodRange(PeriodSelection $selection): ?array
             {
-                return $this->periods[$fiscalMonthId] ?? null;
+                if ($this->realPeriodRange) {
+                    return parent::periodRange($selection);
+                }
+                $key = $selection->fiscalYearId
+                    . ($selection->isWholeYear() ? '' : ':' . $selection->monthFrom . '-' . $selection->monthTo);
+                return $this->periods[$key] ?? null;
             }
         };
+        // Fiskální rok 2027 (id 7): běžné měsíce 701…712, otevírací 700.
+        $viewer->setFiscalPeriodProvider(new FakeFiscalPeriodProvider([['id' => 7, 'name' => '2027']]));
         $viewer->attempts = $attempts;
         $viewer->setConfig($this->salesRegistrationConfig($language === 'cs' ? [] : [
             'economy.salesRegistration.saleStates' => self::repoJsonc('modules/economy/salesRegistration/config/saleStates.jsonc', 'en'),
@@ -137,13 +149,13 @@ class SalesViewerTest extends TestCase
     {
         $calls = [];
         $viewer = $this->viewer($calls);
-        $viewer->periods = [5 => ['2027-02-01 00:00:00', '2027-03-01 00:00:00']];
+        $viewer->periods = ['7:2-2' => ['2027-02-01 00:00:00', '2027-03-01 00:00:00']];
 
         $viewer->selectRows('POK26', [
             ['id' => 'state', 'value' => 'open'],
             ['id' => 'registration', 'value' => '1'],
             ['id' => 'unit', 'value' => '2'],
-            ['id' => 'period', 'value' => '5'],
+            ['id' => 'period', 'value' => '7:2-2'],
             ['id' => 'period', 'value' => ''],
         ], 0);
 
@@ -164,6 +176,50 @@ class SalesViewerTest extends TestCase
         $this->assertSame('failed', $calls[0][1]);
     }
 
+    /** Období: celý rok i interval měsíců; neplatná hodnota a nenabízená granularita se ignorují. */
+    public function testPeriodFilterTakesAYearOrAnIntervalAndIgnoresTheRest(): void
+    {
+        $calls = [];
+        $viewer = $this->viewer($calls);
+        $viewer->periods = [
+            '7'     => ['2027-01-01 00:00:00', '2028-01-01 00:00:00'],
+            '7:4-6' => ['2027-04-01 00:00:00', '2027-07-01 00:00:00'],
+            '7:1-6' => ['2027-01-01 00:00:00', '2027-07-01 00:00:00'],
+        ];
+
+        $viewer->selectRows(null, [['id' => 'period', 'value' => '7']], 0);
+        $this->assertSame(['2027-01-01 00:00:00', '2028-01-01 00:00:00'], array_slice($calls[0], 1), 'celý rok');
+
+        $calls = [];
+        $viewer->selectRows(null, [['id' => 'period', 'value' => '7:4-6']], 0);
+        $this->assertSame(['2027-04-01 00:00:00', '2027-07-01 00:00:00'], array_slice($calls[0], 1), 'čtvrtletí');
+
+        foreach (['nesmysl', '99', '7:6-4', '7:1-6'] as $ignored) {
+            $calls = [];
+            $viewer->selectRows(null, [['id' => 'period', 'value' => $ignored]], 0);
+            $this->assertStringNotContainsString('sold_at` >=', (string) $calls[0][0], $ignored);
+        }
+    }
+
+    /** Rozsah dat: rok podle sloupce roku, interval podle id běžných měsíců; konec je den po posledním dni. */
+    public function testPeriodRangeComesFromFiscalMonths(): void
+    {
+        $calls = [];
+        $viewer = $this->viewer($calls, ['date_begin' => '2027-04-01', 'date_end' => '2027-06-30']);
+        $viewer->realPeriodRange = true;
+
+        $viewer->selectRows(null, [['id' => 'period', 'value' => '7:4-6']], 0);
+
+        $this->assertStringContainsString('WHERE `id` IN %in', (string) $calls[0][0]);
+        $this->assertSame([704, 705, 706], $calls[0][1]);
+        $this->assertSame(['2027-04-01 00:00:00', '2027-07-01 00:00:00'], array_slice($calls[1], 1));
+
+        $calls = [];
+        $viewer->selectRows(null, [['id' => 'period', 'value' => '7']], 0);
+        $this->assertStringContainsString('WHERE `fiscal_year` = %i', (string) $calls[0][0]);
+        $this->assertSame(7, $calls[0][1]);
+    }
+
     public function testFiltersOfferStatesAndOnlyUsefulChoices(): void
     {
         $calls = [];
@@ -171,12 +227,11 @@ class SalesViewerTest extends TestCase
         $viewer->options = [
             'economy_sales_registration_registrations' => [['id' => 1, 'name' => 'Playground EET']],
             'economy_sales_registration_units'         => [['id' => 2, 'unit_id' => '181', 'name' => 'Prodejna'], ['id' => 3, 'unit_id' => '182', 'name' => null]],
-            'economy_codebooks_fiscal_months'          => [['id' => 5, 'calendar_year' => 2027, 'calendar_month' => 2]],
         ];
 
         $filters = array_column($viewer->getFilters(), null, 'id');
 
-        $this->assertSame(['state', 'unit', 'period'], array_keys($filters), 'jediná registrace filtr nedostane');
+        $this->assertSame(['period', 'state', 'unit'], array_keys($filters), 'jediná registrace filtr nedostane');
         $this->assertSame(
             ['open' => 'Nevyřízené', 'pending' => 'Čeká na odeslání', 'sending' => 'Odesílá se', 'confirmed' => 'Potvrzeno', 'verified' => 'Ověřeno', 'dropped' => 'Zahozeno', 'failed' => 'Selhalo'],
             array_column($filters['state']['options'], 'label', 'value'),
@@ -184,7 +239,24 @@ class SalesViewerTest extends TestCase
         $this->assertSame('Stav', $filters['state']['label']);
         $this->assertSame([2 => '181 Prodejna', 3 => '182'], array_column($filters['unit']['options'], 'label', 'value'));
         $this->assertSame('Období', $filters['period']['label']);
-        $this->assertSame([5 => '2/2027'], array_column($filters['period']['options'], 'label', 'value'));
+        $this->assertSame('period', $filters['period']['type']);
+        $this->assertSame([['id' => 7, 'name' => '2027', 'months' => 12]], $filters['period']['fiscalYears']);
+        $this->assertSame(['month', 'quarter', 'year'], $filters['period']['granularities']);
+        $this->assertArrayNotHasKey('default', $filters['period'], 'výchozí je Vše');
+        $this->assertSame(
+            ['period' => 'bar', 'state' => 'bar', 'unit' => 'more'],
+            array_map(ViewerFilter::placementOf(...), $filters),
+        );
+    }
+
+    /** Zdroj dat bez fiskálních roků filtr období nenabízí. */
+    public function testPeriodFilterIsLeftOutWithoutFiscalYears(): void
+    {
+        $calls = [];
+        $viewer = $this->viewer($calls);
+        $viewer->setFiscalPeriodProvider(new FakeFiscalPeriodProvider());
+
+        $this->assertSame(['state'], array_column($viewer->getFilters(), 'id'));
     }
 
     public function testThereIsNoAddOrOpenAction(): void

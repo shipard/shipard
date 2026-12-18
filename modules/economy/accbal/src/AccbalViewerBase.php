@@ -83,10 +83,14 @@ abstract class AccbalViewerBase extends TableViewer
         return $groups !== [] ? $groups[0]['id'] : 'all';
     }
 
-    /** Filtr období (první filtr obou pohledů): select roků, výchozí aktuální rok. */
+    /**
+     * Filtr období (první filtr obou pohledů): typ `period` jen po celých
+     * fiskálních rocích, výchozí aktuální rok. Hodnota je id roku — dotazy
+     * pohledů ji čtou jako číslo.
+     */
     protected function periodFilter(): array
     {
-        return $this->fiscalYearFilter($this->text('period', 'Period'));
+        return $this->fiscalPeriodFilter('fiscal_year', $this->text('period', 'Period'), ['year'], true);
     }
 
     /**

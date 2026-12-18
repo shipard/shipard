@@ -23,6 +23,7 @@ use Shipard\Core\Prints\PrintRegistry;
 use Shipard\Core\Viewer\RowDecorations;
 use Shipard\Core\Viewer\TableViewer;
 use Shipard\Core\Viewer\TreeRowsBuilder;
+use Shipard\Core\Viewer\ViewerFilter;
 use Shipard\Core\Viewer\ViewerRegistry;
 use Shipard\Module\Core\Mail\Sent\SentMessageStore;
 use Shipard\Module\Core\Mail\Sent\SentMessageTransportInfo;
@@ -166,12 +167,20 @@ class ViewerController
 			)
 			: null;
 
+		// Popisky hodnot aktivních filtrů pro tlačítka lišty (#213 U6) — jen
+		// s první stránkou, další stránky filtry nemění.
+		$filterLabels = $page === 0 || $treeOptions !== null ? self::filterLabels($viewer, $filters) : [];
+
 		// Strom jde vlastní cestou: celý v jedné odpovědi, bez stránkování
 		// a řazení (parametry `page` a `sort` se nečtou).
 		if ($treeOptions !== null) {
-			return Response::success(self::treeRows(
+			$tree = self::treeRows(
 				$viewer, $treeOptions, $search, $filters, $def->icon, $registry->uiExtensions(), $decorators,
-			));
+			);
+			if ($filterLabels !== []) {
+				$tree['filterLabels'] = $filterLabels;
+			}
+			return Response::success($tree);
 		}
 
 		$rawRows  = $viewer->selectRows($search, $filters, $page);
@@ -211,6 +220,10 @@ class ViewerController
 			'hasMore' => $hasMore,
 		];
 
+		if ($filterLabels !== []) {
+			$result['filterLabels'] = $filterLabels;
+		}
+
 		// Součtový footer jen na první stránce — frontend si ho drží
 		// z page 0, další stránky klíč neposílají (D7).
 		if ($layout === 'grid' && $page === 0) {
@@ -221,6 +234,41 @@ class ViewerController
 		}
 
 		return Response::success($result);
+	}
+
+	/**
+	 * Popisky hodnot aktivních filtrů (`TableViewer::filterValueLabels()`):
+	 * jen neprázdné skalární hodnoty, bez stavu seznamu (`viewGroup`,
+	 * `bottomTab`).
+	 *
+	 * @param list<array{id: mixed, value: mixed}> $filters
+	 * @return array<string, string>
+	 */
+	private static function filterLabels(TableViewer $viewer, array $filters): array
+	{
+		$active = [];
+		foreach ($filters as $filter) {
+			$id = $filter['id'];
+			$value = $filter['value'];
+			if (!is_string($id) || in_array($id, ViewerFilter::RESERVED_IDS, true)) {
+				continue;
+			}
+			if (!is_scalar($value) || (string) $value === '') {
+				continue;
+			}
+			$active[$id] = (string) $value;
+		}
+		if ($active === []) {
+			return [];
+		}
+
+		$labels = [];
+		foreach ($viewer->filterValueLabels($active) as $id => $label) {
+			if (isset($active[$id]) && is_string($label) && $label !== '') {
+				$labels[$id] = $label;
+			}
+		}
+		return $labels;
 	}
 
 	/**

@@ -50,7 +50,7 @@
         // JournalViewer — akce detailu (odkaz na zdrojový doklad řádku).
         "actionOpenDocument": { "name": "Open document", "name:cs": "Otevřít doklad", "name:en": "Open document" },
         // JournalViewer — filtry seznamu.
-        "month": { "name": "Month", "name:cs": "Měsíc", "name:en": "Month" },
+        "period": { "name": "Period", "name:cs": "Období", "name:en": "Period" },
         "filterErrorsOnly": { "name": "Errors only", "name:cs": "Jen chyby", "name:en": "Errors only" },
 
         // Pravidla účtování (#197 U15, U16) — AccountingRulesViewer: spodní taby

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Economy\Accbal;
 
 use Shipard\Core\Viewer\Detail\DetailHeader;
+use Shipard\Core\Viewer\ViewerFilter;
 
 /**
  * Viewer saldokonta **po případech** (#69 D1, T2) — výchozí vstup do
@@ -386,7 +387,7 @@ class CasesViewer extends AccbalViewerBase
     {
         return [
             $this->periodFilter(),
-            ['id' => 'partner', 'label' => $this->columnLabel('partner', 'Partner'), 'type' => 'text'],
+            ['id' => 'partner', 'label' => $this->columnLabel('partner', 'Partner'), 'type' => 'text', 'placement' => ViewerFilter::PLACEMENT_BAR],
             ['id' => 'payment_reference', 'label' => $this->columnLabel('payment_reference', 'Payment reference'), 'type' => 'text'],
             [
                 'id'      => 'kind',
@@ -400,7 +401,7 @@ class CasesViewer extends AccbalViewerBase
                 ],
             ],
             ['id' => CaseTotals::FILTER_CURRENCY, 'label' => $this->columnLabel('currency', 'Currency'), 'type' => 'select', 'options' => $this->currencyOptions()],
-            ['id' => 'overdue', 'label' => $this->text('overdue', 'Overdue'), 'type' => 'checkbox'],
+            ['id' => 'overdue', 'label' => $this->text('overdue', 'Overdue'), 'type' => 'checkbox', 'placement' => ViewerFilter::PLACEMENT_BAR],
             ['id' => CaseTotals::FILTER_DUE_WITHIN, 'label' => $this->text('dueWithinDays', 'Due within (days)'), 'type' => 'text'],
             ['id' => 'include_closed', 'label' => $this->text('includingClosed', 'Including closed'), 'type' => 'checkbox'],
         ];

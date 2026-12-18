@@ -17,9 +17,6 @@ namespace Shipard\Core\Reports;
  */
 final class ReportParamValidator
 {
-    private const PERIOD_TYPE_REGULAR = 1;
-    private const PERIOD_TYPE_CLOSING = 2;
-
     public function __construct(
         private readonly FiscalPeriodProvider $periods,
         private readonly ?ReportPeriodProvider $vatPeriods = null,
@@ -121,10 +118,7 @@ final class ReportParamValidator
         $months = $this->periods->monthsOfYear($year['id']);
         // Běžné měsíce v pořadí date_begin = pozice 1..N; otevírací období
         // (a cokoli před prvním běžným měsícem intervalu) spadá do "before".
-        $regular = array_values(array_filter(
-            $months,
-            static fn (array $m): bool => $m['periodType'] === self::PERIOD_TYPE_REGULAR,
-        ));
+        $regular = FiscalMonthInterval::regular($months);
         $count = count($regular);
         if ($count === 0) {
             throw new \InvalidArgumentException("Fiscal year '{$yearName}' has no regular fiscal months");
@@ -138,24 +132,8 @@ final class ReportParamValidator
 
         $this->checkGranularity($definition, $from, $to, $count);
 
-        $firstInRangeId = $regular[$from - 1]['id'];
-        $idsBefore = [];
-        foreach ($months as $month) {
-            if ($month['id'] === $firstInRangeId) {
-                break;
-            }
-            // Uzavírací období roku se řadí na konec dle date_begin; defenzivně
-            // ho z "before" vylučujeme i kdyby datované bylo jinak.
-            if ($month['periodType'] === self::PERIOD_TYPE_CLOSING) {
-                continue;
-            }
-            $idsBefore[] = $month['id'];
-        }
-
-        $idsInRange = [];
-        for ($i = $from - 1; $i <= $to - 1; $i++) {
-            $idsInRange[] = $regular[$i]['id'];
-        }
+        $idsBefore  = FiscalMonthInterval::idsBefore($months, $regular, $from);
+        $idsInRange = FiscalMonthInterval::ids($regular, $from, $to) ?? [];
 
         return new FiscalRange(
             fiscalYearId: $year['id'],
@@ -189,20 +167,7 @@ final class ReportParamValidator
      */
     private function checkGranularity(ReportDefinition $definition, int $from, int $to, int $count): void
     {
-        $length  = $to - $from + 1;
-        $matched = [];
-        if ($length === 1) {
-            $matched[] = 'month';
-        }
-        if ($length === 3 && ($from - 1) % 3 === 0) {
-            $matched[] = 'quarter';
-        }
-        if ($length === 6 && ($from - 1) % 6 === 0) {
-            $matched[] = 'halfYear';
-        }
-        if ($from === 1 && $to === $count) {
-            $matched[] = 'year';
-        }
+        $matched = FiscalMonthInterval::granularities($from, $to, $count);
 
         if (array_intersect($matched, $definition->periodGranularities) === []) {
             throw new \InvalidArgumentException(

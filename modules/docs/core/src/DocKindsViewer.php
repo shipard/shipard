@@ -6,6 +6,7 @@ namespace Shipard\Module\Docs\Core;
 
 use Shipard\Core\Document\DocStateConfig;
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Core\Viewer\ViewerFilter;
 
 /**
  * Číselník druhů dokladů (#197 D7) — Nastavení → Účetnictví. Filtr pravého
@@ -86,10 +87,11 @@ class DocKindsViewer extends TableViewer
             }
         }
         return [[
-            'id'      => self::FILTER_DOC_TYPE,
-            'label'   => $this->columnLabel('doc_type', 'Document type'),
-            'type'    => 'select',
-            'options' => $options,
+            'id'        => self::FILTER_DOC_TYPE,
+            'label'     => $this->columnLabel('doc_type', 'Document type'),
+            'type'      => 'select',
+            'placement' => ViewerFilter::PLACEMENT_BAR,
+            'options'   => $options,
         ]];
     }
 

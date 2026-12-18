@@ -6,6 +6,7 @@ namespace Shipard\Module\Imports\Core\Ui;
 
 use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Viewer\Detail\DetailHeader;
+use Shipard\Core\Viewer\ViewerFilter;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
 use Shipard\Module\Imports\Core\Areas\UnresolvedReference;
 use Shipard\Module\Imports\Core\Areas\ValueReferences;
@@ -251,11 +252,11 @@ class MapEntriesViewer extends ImportsViewerBase
             ];
         }
         return [
-            ['id' => 'map', 'label' => $this->columnLabel('map', 'Map'), 'type' => 'select', 'options' => $maps],
+            ['id' => 'map', 'label' => $this->columnLabel('map', 'Map'), 'type' => 'select', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => $maps],
             ['id' => 'pending', 'label' => $this->text('filter.pending', 'To decide'), 'type' => 'select', 'options' => $this->yesNoOptions()],
             ['id' => 'targetMissing', 'label' => $this->text('filter.targetMissing', 'Target missing'), 'type' => 'select', 'options' => $this->yesNoOptions()],
-            ['id' => 'state', 'label' => $this->columnLabel('state', 'State'), 'type' => 'select', 'options' => $this->enumOptions(self::STATES)],
-            ['id' => 'action', 'label' => $this->columnLabel('action', 'Action'), 'type' => 'select', 'options' => $this->enumOptions(self::ACTIONS)],
+            ['id' => 'state', 'label' => $this->columnLabel('state', 'State'), 'type' => 'select', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => $this->enumOptions(self::STATES)],
+            ['id' => 'action', 'label' => $this->columnLabel('action', 'Action'), 'type' => 'select', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => $this->enumOptions(self::ACTIONS)],
             ['id' => 'used_in_period', 'label' => $this->columnLabel('used_in_period', 'Used in the period'), 'type' => 'select', 'options' => $this->yesNoOptions()],
             ['id' => 'present', 'label' => $this->columnLabel('present', 'In the snapshot'), 'type' => 'select', 'options' => $this->yesNoOptions()],
         ];

@@ -6,6 +6,7 @@ namespace Shipard\Module\Hosting\Legacy\Ui;
 
 use Shipard\Core\Document\DocStateConfig;
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Core\Viewer\ViewerFilter;
 use Shipard\Module\Hosting\Legacy\LegacyKeys;
 use Shipard\Module\Hosting\Legacy\LegacySystems;
 
@@ -168,10 +169,11 @@ class LegacyDataSourcesViewer extends TableViewer
     public function getFilters(): array
     {
         return [[
-            'id'      => 'system',
-            'label'   => $this->text('filterSystem', 'System'),
-            'type'    => 'select',
-            'options' => $this->systems()->options(),
+            'id'        => 'system',
+            'label'     => $this->text('filterSystem', 'System'),
+            'type'      => 'select',
+            'placement' => ViewerFilter::PLACEMENT_BAR,
+            'options'   => $this->systems()->options(),
         ]];
     }
 

@@ -24,9 +24,10 @@ interface FiscalPeriodProvider
 
     /**
      * Fiskální roky s počtem běžných měsíců (`period_type` 1) — data pro
-     * picker období v katalogu reportů. Řazené dle `name`.
+     * picker období v katalogu reportů a mřížku filtru období viewerů
+     * ({@see \Shipard\Core\Viewer\PeriodFilter}). Řazené dle `name`.
      *
-     * @return list<array{name: string, months: int}>
+     * @return list<array{id: int, name: string, months: int}>
      */
     public function regularYears(): array;
 
@@ -42,8 +43,8 @@ interface FiscalPeriodProvider
 
     /**
      * Všechny nesmazané fiskální roky, nejnovější první (`date_begin DESC`)
-     * — options filtru období ve viewerech a fallback „aktuální rok"
-     * ({@see \Shipard\Core\Viewer\FiscalYearFilter}).
+     * — pořadí roků filtru období ve viewerech a fallback „aktuální rok"
+     * ({@see \Shipard\Core\Viewer\PeriodFilter}).
      *
      * @return list<array{id: int, name: string}>
      */

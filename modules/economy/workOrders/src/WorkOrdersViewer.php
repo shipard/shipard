@@ -6,6 +6,7 @@ namespace Shipard\Module\Economy\WorkOrders;
 
 use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Document\DocStateConfig;
+use Shipard\Core\Viewer\ViewerFilter;
 use Shipard\Module\Economy\PeriodicInvoicing\PeriodRepository;
 use Shipard\Module\Economy\PeriodicInvoicing\Source\PeriodicInvoicingSource;
 use Shipard\Module\Economy\PeriodicInvoicing\Viewer\InvoicingDetailTab;
@@ -118,10 +119,11 @@ class WorkOrdersViewer extends WorkOrdersViewerBase
         }
         return [
             [
-                'id'      => 'kind',
-                'label'   => $this->text('label.kind', 'Kind'),
-                'type'    => 'select',
-                'options' => $kinds,
+                'id'        => 'kind',
+                'label'     => $this->text('label.kind', 'Kind'),
+                'type'      => 'select',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
+                'options'   => $kinds,
             ],
             [
                 'id'      => 'type',

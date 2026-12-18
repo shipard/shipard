@@ -8,6 +8,7 @@ use Shipard\Core\Config\ConfigCompiler;
 use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Viewer\Detail\DetailHeader;
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Core\Viewer\ViewerFilter;
 
 /**
  * Přehled Tiskové úlohy (Nastavení → Zařízení, #177 U42): co se kde
@@ -120,26 +121,29 @@ class PrintJobsViewer extends TableViewer
     {
         $filters = [
             [
-                'id'      => 'state',
-                'label'   => $this->columnLabel('state', 'State'),
-                'type'    => 'select',
-                'options' => self::options($this->states()),
+                'id'        => 'state',
+                'label'     => $this->columnLabel('state', 'State'),
+                'type'      => 'select',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
+                'options'   => self::options($this->states()),
             ],
             [
-                'id'      => 'kind',
-                'label'   => $this->columnLabel('kind', 'Kind'),
-                'type'    => 'select',
-                'options' => self::options($this->kinds()),
+                'id'        => 'kind',
+                'label'     => $this->columnLabel('kind', 'Kind'),
+                'type'      => 'select',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
+                'options'   => self::options($this->kinds()),
             ],
         ];
 
         $devices = $this->deviceRows();
         if (count($devices) > 1) {
             $filters[] = [
-                'id'      => 'device',
-                'label'   => $this->text('jobFilterDevice', 'Device'),
-                'type'    => 'select',
-                'options' => array_map(
+                'id'        => 'device',
+                'label'     => $this->text('jobFilterDevice', 'Device'),
+                'type'      => 'select',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
+                'options'   => array_map(
                     static fn (array $row): array => ['value' => (int) $row['id'], 'label' => (string) $row['name']],
                     $devices,
                 ),

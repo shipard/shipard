@@ -9,6 +9,7 @@ use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Module\Economy\Accbal\CaseQuery;
 use Shipard\Module\Economy\Accbal\CasesViewer;
 use Shipard\Tests\Fixtures\Core\Viewer\ViewerTexts;
+use Shipard\Core\Viewer\ViewerFilter;
 use Shipard\Tests\Fixtures\Reports\FakeFiscalPeriodProvider;
 
 /**
@@ -215,10 +216,32 @@ class CasesViewerTest extends TestCase
         $period = $viewer->getFilters()[0];
 
         $this->assertSame('fiscal_year', $period['id'], 'období je první filtr');
-        $this->assertSame('select', $period['type']);
+        $this->assertSame('period', $period['type']);
         $this->assertSame('Období', $period['label']);
-        $this->assertSame([2, 1], array_column($period['options'], 'value'), 'nejnovější první');
+        $this->assertSame([2, 1], array_column($period['fiscalYears'], 'id'), 'nejnovější první');
+        $this->assertSame(['year'], $period['granularities'], 'saldokonto jen po celých rocích');
         $this->assertSame('1', $period['default'], 'výchozí = rok obsahující dnešek');
+    }
+
+    /** Lišta: Období, Partner, Po splatnosti; ostatní pod „+ Filtr“ (#213 U14). */
+    public function testFilterPlacement(): void
+    {
+        $viewer = $this->makeViewer();
+        $viewer->setFiscalPeriodProvider(new FakeFiscalPeriodProvider([['id' => 1, 'name' => '2026']]));
+
+        $placement = [];
+        foreach ($viewer->getFilters() as $filter) {
+            $placement[$filter['id']] = ViewerFilter::placementOf($filter);
+        }
+
+        $this->assertSame(
+            ['fiscal_year', 'partner', 'overdue'],
+            array_keys($placement, 'bar', true),
+        );
+        $this->assertSame(
+            ['payment_reference', 'kind', 'currency', 'dueWithin', 'include_closed'],
+            array_keys($placement, 'more', true),
+        );
     }
 
     public function testFiscalYearFilterIsKeyLevelConditionSharedByFooter(): void

@@ -157,7 +157,8 @@ class CasesViewerTest extends IntegrationTestCase
 
         $this->assertSame('fiscal_year', $period['id']);
         $this->assertSame((string) $current['id'], $period['default']);
-        $this->assertContains((int) $current['id'], array_column($period['options'], 'value'));
+        $this->assertSame('period', $period['type']);
+        $this->assertContains((int) $current['id'], array_column($period['fiscalYears'], 'id'));
     }
 
     public function testFooterMatchesLedgerSumsForSameFilter(): void

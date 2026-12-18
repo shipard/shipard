@@ -40,7 +40,7 @@ final class DbFiscalPeriodProvider implements FiscalPeriodProvider
     public function regularYears(): array
     {
         $rows = $this->db->fetchAll(
-            'SELECT [y].[name] AS [name], COUNT([m].[id]) AS [months]'
+            'SELECT [y].[id] AS [id], [y].[name] AS [name], COUNT([m].[id]) AS [months]'
             . ' FROM [economy_codebooks_fiscal_years] [y]'
             . ' JOIN [economy_codebooks_fiscal_months] [m] ON [m].[fiscal_year] = [y].[id]'
             . ' WHERE [y].[docState] != %i AND [m].[period_type] = %i'
@@ -49,7 +49,7 @@ final class DbFiscalPeriodProvider implements FiscalPeriodProvider
         );
         $out = [];
         foreach ($rows as $row) {
-            $out[] = ['name' => (string) $row['name'], 'months' => (int) $row['months']];
+            $out[] = ['id' => (int) $row['id'], 'name' => (string) $row['name'], 'months' => (int) $row['months']];
         }
         return $out;
     }

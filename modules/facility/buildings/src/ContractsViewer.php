@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Facility\Buildings;
 
 use Shipard\Core\Database\SearchCondition;
+use Shipard\Core\Viewer\ViewerFilter;
 use Shipard\Module\Base\Places\PlaceDocument;
 use Shipard\Module\Base\Places\PlaceTree;
 use Shipard\Module\Economy\PeriodicInvoicing\PeriodRepository;
@@ -133,10 +134,11 @@ class ContractsViewer extends BuildingsViewerBase
         }
         return [
             [
-                'id'      => 'kind',
-                'label'   => $this->columnLabel('kind', 'Kind'),
-                'type'    => 'select',
-                'options' => $kinds,
+                'id'        => 'kind',
+                'label'     => $this->columnLabel('kind', 'Kind'),
+                'type'      => 'select',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
+                'options'   => $kinds,
             ],
             [
                 'id'      => 'type',

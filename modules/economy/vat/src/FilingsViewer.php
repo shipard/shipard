@@ -7,6 +7,7 @@ namespace Shipard\Module\Economy\Vat;
 use Shipard\Core\Document\DocStateConfig;
 use Shipard\Core\Form\EnumOptionsHelper;
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Core\Viewer\ViewerFilter;
 use Shipard\Module\Economy\Vat\Import\FilingImportService;
 
 /**
@@ -310,31 +311,29 @@ class FilingsViewer extends TableViewer
 
     public function getFilters(): array
     {
-        $all = $this->sharedText('all', 'All');
-
-        $typeOptions = [['value' => 'all', 'label' => $all]];
+        $typeOptions = [];
         foreach ($this->typeLabels() as $key => $label) {
             $typeOptions[] = ['value' => $key, 'label' => $label];
         }
-        $kindOptions = [['value' => 'all', 'label' => $all]];
+        $kindOptions = [];
         foreach ($this->kindLabels() as $key => $label) {
             $kindOptions[] = ['value' => $key, 'label' => $label];
         }
 
         $filters = [
             [
-                'id'      => 'report_type',
-                'label'   => $this->columnLabel('report_type', 'Report type'),
-                'type'    => 'enum',
-                'default' => 'all',
-                'options' => $typeOptions,
+                'id'        => 'report_type',
+                'label'     => $this->columnLabel('report_type', 'Report type'),
+                'type'      => 'select',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
+                'options'   => $typeOptions,
             ],
             [
-                'id'      => 'filing_kind',
-                'label'   => $this->columnLabel('filing_kind', 'Filing kind'),
-                'type'    => 'enum',
-                'default' => 'all',
-                'options' => $kindOptions,
+                'id'        => 'filing_kind',
+                'label'     => $this->columnLabel('filing_kind', 'Filing kind'),
+                'type'      => 'select',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
+                'options'   => $kindOptions,
             ],
         ];
 
@@ -344,16 +343,16 @@ class FilingsViewer extends TableViewer
             FilingDocument::DOC_STATE_CANCELLED,
         );
         if ($years !== []) {
-            $yearOptions = [['value' => '0', 'label' => $all]];
+            $yearOptions = [];
             foreach ($years as $row) {
                 $yearOptions[] = ['value' => (string) $row['y'], 'label' => (string) $row['y']];
             }
             $filters[] = [
-                'id'      => 'year',
-                'label'   => $this->text('year', 'Year'),
-                'type'    => 'enum',
-                'default' => '0',
-                'options' => $yearOptions,
+                'id'        => 'year',
+                'label'     => $this->text('year', 'Year'),
+                'type'      => 'select',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
+                'options'   => $yearOptions,
             ];
         }
 

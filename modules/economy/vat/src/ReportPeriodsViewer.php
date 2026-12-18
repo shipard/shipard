@@ -9,6 +9,7 @@ use Shipard\Core\Form\EnumOptionsHelper;
 use Shipard\Core\Form\SubtableCellFormatter;
 use Shipard\Core\Settings\SettingsStore;
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Core\Viewer\ViewerFilter;
 
 /**
  * Viewer instancí daňových tvrzení (`economy_vat_report_periods`). Filtry:
@@ -411,31 +412,31 @@ class ReportPeriodsViewer extends TableViewer
 
     public function getFilters(): array
     {
-        $typeOptions = [['value' => 'all', 'label' => $this->sharedText('all', 'All')]];
+        $typeOptions = [];
         foreach ($this->resolveTypeLabels() as $key => $label) {
             $typeOptions[] = ['value' => $key, 'label' => $label];
         }
 
         $filters = [[
-            'id'      => 'report_type',
-            'label'   => $this->columnLabel('report_type', 'Report type'),
-            'type'    => 'enum',
-            'default' => 'all',
-            'options' => $typeOptions,
+            'id'        => 'report_type',
+            'label'     => $this->columnLabel('report_type', 'Report type'),
+            'type'      => 'select',
+            'placement' => ViewerFilter::PLACEMENT_BAR,
+            'options'   => $typeOptions,
         ]];
 
         $registrations = $this->registrationNames();
         if (count($registrations) > 1) {
-            $regOptions = [['value' => '0', 'label' => $this->sharedText('all', 'All')]];
+            $regOptions = [];
             foreach ($registrations as $id => $name) {
                 $regOptions[] = ['value' => (string) $id, 'label' => $name];
             }
             $filters[] = [
-                'id'      => 'vat_registration',
-                'label'   => $this->columnLabel('vat_registration', 'VAT registration'),
-                'type'    => 'enum',
-                'default' => '0',
-                'options' => $regOptions,
+                'id'        => 'vat_registration',
+                'label'     => $this->columnLabel('vat_registration', 'VAT registration'),
+                'type'      => 'select',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
+                'options'   => $regOptions,
             ];
         }
 
@@ -444,16 +445,16 @@ class ReportPeriodsViewer extends TableViewer
             . ' WHERE `docState` != 90 ORDER BY y DESC',
         );
         if ($years !== []) {
-            $yearOptions = [['value' => '0', 'label' => $this->sharedText('all', 'All')]];
+            $yearOptions = [];
             foreach ($years as $row) {
                 $yearOptions[] = ['value' => (string) $row['y'], 'label' => (string) $row['y']];
             }
             $filters[] = [
-                'id'      => 'year',
-                'label'   => $this->text('year', 'Year'),
-                'type'    => 'enum',
-                'default' => '0',
-                'options' => $yearOptions,
+                'id'        => 'year',
+                'label'     => $this->text('year', 'Year'),
+                'type'      => 'select',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
+                'options'   => $yearOptions,
             ];
         }
 

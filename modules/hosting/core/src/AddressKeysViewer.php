@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Hosting\Core;
 
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Core\Viewer\ViewerFilter;
 use Shipard\Module\Hosting\Core\AddressKeys\AddressKeyOwners;
 use Shipard\Module\Hosting\Core\AddressKeys\ReservedNames;
 
@@ -96,8 +97,8 @@ class AddressKeysViewer extends TableViewer
             $owners[] = ['value' => $id, 'label' => $id];
         }
         return [
-            ['id' => 'kind', 'label' => $this->columnLabel('kind', 'Kind'), 'type' => 'select', 'options' => $kinds],
-            ['id' => 'owner', 'label' => $this->columnLabel('owner', 'Owner'), 'type' => 'select', 'options' => $owners],
+            ['id' => 'kind', 'label' => $this->columnLabel('kind', 'Kind'), 'type' => 'select', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => $kinds],
+            ['id' => 'owner', 'label' => $this->columnLabel('owner', 'Owner'), 'type' => 'select', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => $owners],
         ];
     }
 

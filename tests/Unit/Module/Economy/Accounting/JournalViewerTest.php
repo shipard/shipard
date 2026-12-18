@@ -11,6 +11,7 @@ use Shipard\Core\I18n\ConfigLocalizer;
 use Shipard\Core\Utils\JsoncParser;
 use Shipard\Module\Economy\Accounting\JournalViewer;
 use Shipard\Tests\Fixtures\Core\Viewer\ViewerTexts;
+use Shipard\Core\Viewer\ViewerFilter;
 use Shipard\Tests\Fixtures\Reports\FakeFiscalPeriodProvider;
 
 /**
@@ -65,6 +66,11 @@ class JournalViewerTest extends TestCase
         $viewer->setConfig($config);
         $viewer->setTables(ViewerTexts::tables(['economy_accounting_journal']));
         $viewer->setLanguage('cs');
+        // Fiskální roky pro filtr období: 2027 (id 4) a 2026 (id 3), každý
+        // s otevíracím obdobím a dvanácti běžnými měsíci (id roku × 100 + pořadí).
+        $viewer->setFiscalPeriodProvider(new FakeFiscalPeriodProvider(
+            [['id' => 4, 'name' => '2027'], ['id' => 3, 'name' => '2026']],
+        ));
         return $viewer;
     }
 
@@ -81,20 +87,55 @@ class JournalViewerTest extends TestCase
         $this->assertStringContainsString('LIMIT 0, 51', $sql, 'pageSize + 1 kvůli hasMore');
     }
 
-    public function testFiscalPeriodAndErrorFilters(): void
+    /** Celý rok: hodnota je holé id roku a podmínka je na sloupec roku — stejně jako dřívější filtr roku. */
+    public function testWholeYearPeriodAndErrorFilters(): void
     {
         $viewer = $this->makeViewer();
         $viewer->selectRows(null, [
             ['id' => 'fiscal_year', 'value' => '3'],
-            ['id' => 'fiscal_month', 'value' => '15'],
             ['id' => 'only_errors', 'value' => '1'],
         ], 0);
 
         ['sql' => $sql, 'params' => $params] = $this->queries[0];
-        $this->assertStringContainsString('j.`fiscal_year` = %i', $sql);
-        $this->assertStringContainsString('j.`fiscal_month` = %i', $sql);
-        $this->assertStringContainsString('j.`is_error` = 1', $sql);
-        $this->assertSame([3, 15], $params);
+        $this->assertStringContainsString('WHERE j.`fiscal_year` = %i AND j.`is_error` = 1', $sql);
+        $this->assertStringNotContainsString('fiscal_month', $this->extractWhere($sql), 'celý rok včetně otevíracího období');
+        $this->assertSame([3], $params);
+    }
+
+    /** Interval měsíců: podmínka na sloupec měsíce, jen běžné měsíce intervalu. */
+    public function testPeriodIntervalFiltersByRegularMonths(): void
+    {
+        $viewer = $this->makeViewer();
+
+        $viewer->selectRows(null, [['id' => 'fiscal_year', 'value' => '3:5-5']], 0);
+        ['sql' => $sql, 'params' => $params] = $this->queries[0];
+        $this->assertStringContainsString('WHERE j.`fiscal_month` IN %in', $sql);
+        $this->assertStringNotContainsString('j.`fiscal_year` = %i', $sql);
+        $this->assertSame([[305]], $params, 'měsíc = dřívější filtr měsíce');
+
+        $viewer->selectRows(null, [['id' => 'fiscal_year', 'value' => '3:1-3']], 0);
+        $this->assertSame([[301, 302, 303]], $this->queries[1]['params'], 'čtvrtletí bez otevíracího období');
+    }
+
+    /** Neplatné období (nesmysl, cizí rok, obrácený interval, pololetí mimo nabídku) se ignoruje. */
+    public function testInvalidPeriodIsIgnored(): void
+    {
+        $viewer = $this->makeViewer();
+
+        foreach (['abc', '99', '3:6-4', '3:1-13', '3:1-6', '3:2-4'] as $value) {
+            $this->queries = [];
+            $viewer->selectRows(null, [['id' => 'fiscal_year', 'value' => $value]], 0);
+            $this->assertStringNotContainsString('WHERE', $this->queries[0]['sql'], $value);
+        }
+    }
+
+    /** Dřívější filtr měsíce zanikl — hodnota z otevřené starší stránky nic nefiltruje. */
+    public function testRetiredMonthFilterIsIgnored(): void
+    {
+        $viewer = $this->makeViewer();
+        $viewer->selectRows(null, [['id' => 'fiscal_month', 'value' => '15']], 0);
+
+        $this->assertStringNotContainsString('WHERE', $this->queries[0]['sql']);
     }
 
     public function testAccountFilterIsPrefixMatchPartnerIsContains(): void
@@ -418,12 +459,9 @@ class JournalViewerTest extends TestCase
 
     // ── getFilters / read-only ──────────────────────────────────────────────
 
-    public function testGetFiltersBuildsPeriodOptionsWithParentLinkAndCurrentYearDefault(): void
+    public function testGetFiltersOfferPeriodWithCurrentYearDefault(): void
     {
-        // Roky jdou z provideru (fake), měsíce z mockovaného fetchAll.
-        $viewer = $this->makeViewer([
-            ['id' => 15, 'fiscal_year' => 3, 'calendar_year' => 2026, 'calendar_month' => 5],
-        ]);
+        $viewer = $this->makeViewer();
         $today = (new \DateTimeImmutable('today'))->format('Y-m-d');
         $viewer->setFiscalPeriodProvider(new FakeFiscalPeriodProvider(
             [['id' => 4, 'name' => '2027'], ['id' => 3, 'name' => '2026']],
@@ -432,16 +470,26 @@ class JournalViewerTest extends TestCase
         $filters = $viewer->getFilters();
 
         $this->assertSame(
-            ['fiscal_year', 'fiscal_month', 'account', 'partner', 'payment_reference', 'only_errors'],
+            ['fiscal_year', 'account', 'partner', 'payment_reference', 'only_errors'],
             array_column($filters, 'id'),
+            'období nahradilo rok a měsíc',
         );
-        $this->assertSame(['select', 'select', 'text', 'text', 'text', 'checkbox'], array_column($filters, 'type'));
+        $this->assertSame(['period', 'text', 'text', 'text', 'checkbox'], array_column($filters, 'type'));
+        $this->assertSame(
+            ['bar', 'bar', 'bar', 'more', 'more'],
+            array_map(ViewerFilter::placementOf(...), $filters),
+        );
 
-        $this->assertSame([['value' => 4, 'label' => '2027'], ['value' => 3, 'label' => '2026']], $filters[0]['options']);
-        $this->assertSame('3', $filters[0]['default'], 'deník se otevře s aktuálním rokem');
-        $this->assertSame('fiscal_year', $filters[1]['parentFilter']);
-        $this->assertArrayNotHasKey('default', $filters[1], 'měsíc bez výchozí hodnoty');
-        $this->assertSame([['value' => 15, 'label' => '5/2026', 'parent' => 3]], $filters[1]['options']);
+        $period = $filters[0];
+        $this->assertSame('Období', $period['label']);
+        $this->assertSame(
+            [['id' => 4, 'name' => '2027', 'months' => 12], ['id' => 3, 'name' => '2026', 'months' => 12]],
+            $period['fiscalYears'],
+            'nejnovější první',
+        );
+        $this->assertSame(['month', 'quarter', 'year'], $period['granularities']);
+        $this->assertSame('3', $period['default'], 'deník se otevře s aktuálním rokem');
+        $this->assertSame([], $this->queries, 'nabídka období jde z provideru, ne dotazem vieweru');
     }
 
     public function testViewerIsReadOnly(): void
@@ -488,7 +536,9 @@ class JournalViewerTest extends TestCase
         $this->withAssetDimension();
         $viewer = $this->makeViewer();
 
-        $this->assertContains('dim_asset', array_column($viewer->getFilters(), 'id'));
+        $filters = array_column($viewer->getFilters(), null, 'id');
+        $this->assertSame('hidden', $filters['dim_asset']['placement'], 'majetek jen z prokliku (#213 U14)');
+        $this->assertSame('Majetek', $filters['dim_asset']['label']);
 
         $viewer->selectRows(null, [['id' => 'dim_asset', 'value' => 'soustruh']], 0);
         $query = $this->queries[array_key_last($this->queries)];
@@ -518,6 +568,51 @@ class JournalViewerTest extends TestCase
         // `#` s textem zůstává textovým hledáním.
         $viewer->selectRows(null, [['id' => 'dim_asset', 'value' => '#68a']], 0);
         $this->assertSame(['#68a', '#68a'], $this->queries[array_key_last($this->queries)]['params']);
+    }
+
+    /** Středisko se hledá textem pod „+ Filtr“, ostatní dimenze jsou skryté. */
+    public function testCostCenterIsTheOnlySearchableDimension(): void
+    {
+        $this->dimensions = [
+            'costCenter' => [
+                'id' => 'costCenter', 'rowColumn' => 'cost_center', 'headColumn' => 'cost_center', 'journalColumn' => 'cost_center',
+                'table' => 'economy_codebooks_cost_centers', 'name' => 'Středisko', 'displayPattern' => '{code} — {name}',
+            ],
+            'workOrder' => [
+                'id' => 'workOrder', 'rowColumn' => 'work_order', 'headColumn' => 'work_order', 'journalColumn' => 'work_order',
+                'table' => 'economy_work_orders_work_orders', 'name' => 'Zakázka', 'displayPattern' => '{number}',
+            ],
+        ];
+        $filters = array_column($this->makeViewer()->getFilters(), null, 'id');
+
+        $this->assertSame('more', ViewerFilter::placementOf($filters['dim_costCenter']));
+        $this->assertSame('hidden', ViewerFilter::placementOf($filters['dim_workOrder']));
+        $this->assertSame(
+            3,
+            count(array_filter($filters, static fn (array $f): bool => ViewerFilter::placementOf($f) === 'bar')),
+            'dimenze tlačítko v liště nepřidávají',
+        );
+    }
+
+    /** Skrytý filtr z prokliku (`#id`) dostane v liště název záznamu, text zůstává syrový. */
+    public function testDimensionFilterFromLinkIsLabelledWithRecordName(): void
+    {
+        $this->withAssetDimension();
+        $viewer = $this->makeViewer([], ['asset_number' => 'MA0007', 'name' => 'Soustruh']);
+
+        $labels = $viewer->filterValueLabels(['dim_asset' => '#68', 'partner' => 'Tech']);
+
+        $this->assertSame(['dim_asset' => 'MA0007 — Soustruh'], $labels);
+        ['sql' => $sql, 'params' => $params] = $this->queries[0];
+        $this->assertSame('SELECT `asset_number`, `name` FROM `economy_assets_assets` WHERE `id` = %i', $sql);
+        $this->assertSame([68], $params);
+
+        $this->queries = [];
+        $this->assertSame([], $viewer->filterValueLabels(['dim_asset' => 'soustruh']), 'text popisek nepotřebuje');
+        $this->assertSame([], $this->queries);
+
+        $missing = $this->makeViewer();
+        $this->assertSame([], $missing->filterValueLabels(['dim_asset' => '#68']), 'smazaný záznam = syrová hodnota');
     }
 
     public function testWithoutDimensionsViewerIsUnchanged(): void

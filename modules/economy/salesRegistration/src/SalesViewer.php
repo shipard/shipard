@@ -6,7 +6,10 @@ namespace Shipard\Module\Economy\SalesRegistration;
 
 use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Viewer\Detail\DetailHeader;
+use Shipard\Core\Viewer\PeriodSelection;
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Core\Viewer\UsesFiscalPeriods;
+use Shipard\Core\Viewer\ViewerFilter;
 use Shipard\Module\Economy\SalesRegistration\Engine\SendResult;
 use Shipard\Module\Economy\SalesRegistration\Evaluation\Money;
 use Shipard\Module\Economy\SalesRegistration\Queue\SaleQueue;
@@ -18,7 +21,9 @@ use Shipard\Module\Economy\SalesRegistration\Queue\SaleStore;
  * z dokladů a stav jejich odeslání správci daně.
  *
  * Seznam: pořadové číslo, částka, čas tržby, jednotka, stav a kód potvrzení;
- * filtry stav, registrace, jednotka a období. Detail: data tržby, odeslání
+ * filtry období, stav, registrace a jednotka. Období je filtr typu `period`
+ * (rok, čtvrtletí, měsíc) — tržba sloupce fiskálního roku a měsíce nemá,
+ * filtruje se čas tržby rozsahem dat zvoleného období. Detail: data tržby, odeslání
  * a záložka Pokusy (jedna datová zpráva = jeden řádek). Celá XML zpráv
  * v detailu nejsou — zůstávají v tabulce pokusů pro dohledání.
  *
@@ -28,6 +33,8 @@ use Shipard\Module\Economy\SalesRegistration\Queue\SaleStore;
  */
 class SalesViewer extends TableViewer
 {
+    use UsesFiscalPeriods;
+
     protected ?string $docStatesCfgItem = null;
 
     public const string LABELS_CFG_ITEM = 'economy.salesRegistration.viewerDetailLabels';
@@ -39,6 +46,10 @@ class SalesViewer extends TableViewer
 
     /** Hodnota filtru stavu: všechno, co ještě není vyřízené. */
     public const string FILTER_OPEN = 'open';
+
+    /** Id filtru období a granularity, které nabízí. */
+    public const string FILTER_PERIOD = 'period';
+    private const array PERIOD_GRANULARITIES = ['month', 'quarter', 'year'];
 
     /** Kolik znaků kódu potvrzení ukázat v řádku seznamu. */
     private const int CODE_TAIL = 8;
@@ -72,8 +83,9 @@ class SalesViewer extends TableViewer
             } elseif ($id === 'unit') {
                 $conditions[] = 's.`unit` = %i';
                 $params[] = (int) $value;
-            } elseif ($id === 'period') {
-                $period = $this->periodRange((int) $value);
+            } elseif ($id === self::FILTER_PERIOD) {
+                $selection = $this->parsePeriod($value, self::PERIOD_GRANULARITIES);
+                $period = $selection !== null ? $this->periodRange($selection) : null;
                 if ($period !== null) {
                     $conditions[] = 's.`sold_at` >= %s AND s.`sold_at` < %s';
                     $params[] = $period[0];
@@ -143,13 +155,24 @@ class SalesViewer extends TableViewer
             $stateOptions[] = ['value' => (string) $id, 'label' => (string) ($def['name'] ?? $id)];
         }
 
-        $filters = [
-            [
-                'id'      => 'state',
-                'label'   => $this->columnLabel('state', 'State'),
-                'type'    => 'select',
-                'options' => $stateOptions,
-            ],
+        $filters = [];
+
+        // Období jen když je z čeho vybírat (zdroj dat bez fiskálních roků).
+        $period = $this->fiscalPeriodFilter(
+            self::FILTER_PERIOD,
+            $this->text('saleFilterPeriod', 'Period'),
+            self::PERIOD_GRANULARITIES,
+        );
+        if ($period['fiscalYears'] !== []) {
+            $filters[] = $period;
+        }
+
+        $filters[] = [
+            'id'        => 'state',
+            'label'     => $this->columnLabel('state', 'State'),
+            'type'      => 'select',
+            'placement' => ViewerFilter::PLACEMENT_BAR,
+            'options'   => $stateOptions,
         ];
 
         $registrations = $this->optionRows(
@@ -181,24 +204,6 @@ class SalesViewer extends TableViewer
                         'label' => trim($row['unit_id'] . ' ' . ($row['name'] ?? '')),
                     ],
                     $units,
-                ),
-            ];
-        }
-
-        $months = $this->optionRows(
-            'SELECT `id`, `calendar_year`, `calendar_month` FROM `economy_codebooks_fiscal_months` ORDER BY `date_begin` DESC',
-        );
-        if ($months !== []) {
-            $filters[] = [
-                'id'      => 'period',
-                'label'   => $this->text('saleFilterPeriod', 'Period'),
-                'type'    => 'select',
-                'options' => array_map(
-                    static fn(array $row): array => [
-                        'value' => (int) $row['id'],
-                        'label' => $row['calendar_month'] . '/' . $row['calendar_year'],
-                    ],
-                    $months,
                 ),
             ];
         }
@@ -382,23 +387,35 @@ class SalesViewer extends TableViewer
     }
 
     /**
-     * Rozsah kalendářního měsíce fiskálního období pro filtr času tržby
-     * (přepsatelné v testech).
+     * Rozsah dat zvoleného období pro filtr času tržby: celý fiskální rok,
+     * nebo interval jeho běžných měsíců (přepsatelné v testech).
      *
      * @return array{0: string, 1: string}|null [od včetně, do vyjma]
      */
-    protected function periodRange(int $fiscalMonthId): ?array
+    protected function periodRange(PeriodSelection $selection): ?array
     {
-        $month = $this->db->fetchRow(
-            'SELECT `date_begin`, `date_end` FROM `economy_codebooks_fiscal_months` WHERE `id` = %i',
-            $fiscalMonthId,
-        );
-        if ($month === null) {
+        $range = $selection->monthIds === null
+            ? $this->db->fetchRow(
+                'SELECT MIN(`date_begin`) AS `date_begin`, MAX(`date_end`) AS `date_end`'
+                . ' FROM `economy_codebooks_fiscal_months` WHERE `fiscal_year` = %i',
+                $selection->fiscalYearId,
+            )
+            : $this->db->fetchRow(
+                'SELECT MIN(`date_begin`) AS `date_begin`, MAX(`date_end`) AS `date_end`'
+                . ' FROM `economy_codebooks_fiscal_months` WHERE `id` IN %in',
+                $selection->monthIds,
+            );
+        if ($range === null || empty($range['date_begin']) || empty($range['date_end'])) {
             return null;
         }
-        $begin = substr((string) $month['date_begin'], 0, 10);
-        $end = (new \DateTimeImmutable(substr((string) $month['date_end'], 0, 10)))->modify('+1 day')->format('Y-m-d');
+        $begin = self::dateOf($range['date_begin']);
+        $end = (new \DateTimeImmutable(self::dateOf($range['date_end'])))->modify('+1 day')->format('Y-m-d');
         return [$begin . ' 00:00:00', $end . ' 00:00:00'];
+    }
+
+    private static function dateOf(mixed $value): string
+    {
+        return $value instanceof \DateTimeInterface ? $value->format('Y-m-d') : substr((string) $value, 0, 10);
     }
 
     /** @return array<string, array<string, mixed>> */

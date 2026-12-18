@@ -7,6 +7,7 @@ namespace Shipard\Module\Imports\Core\Ui;
 use Shipard\Core\Database\RecordPattern;
 use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Viewer\Detail\DetailHeader;
+use Shipard\Core\Viewer\ViewerFilter;
 use Shipard\Module\Imports\Core\Areas\Records\RecordState;
 use Shipard\Module\Imports\Core\Areas\Records\RecordStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
@@ -136,10 +137,10 @@ class RecordsViewer extends ImportsViewerBase
             }
         }
         return [
-            ['id' => 'state', 'label' => $this->columnLabel('state', 'State'), 'type' => 'select', 'options' => $this->enumOptions(self::STATES)],
-            ['id' => 'group', 'label' => $this->columnLabel('record_group', 'Group'), 'type' => 'select', 'options' => array_values($groups)],
+            ['id' => 'area', 'label' => $this->columnLabel('area', 'Area'), 'type' => 'select', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => array_values($areas)],
+            ['id' => 'state', 'label' => $this->columnLabel('state', 'State'), 'type' => 'select', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => $this->enumOptions(self::STATES)],
+            ['id' => 'group', 'label' => $this->columnLabel('record_group', 'Group'), 'type' => 'select', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => array_values($groups)],
             ['id' => 'finding', 'label' => $this->text('record.withFinding', 'With a finding'), 'type' => 'select', 'options' => $this->yesNoOptions()],
-            ['id' => 'area', 'label' => $this->columnLabel('area', 'Area'), 'type' => 'select', 'options' => array_values($areas)],
         ];
     }
 

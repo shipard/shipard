@@ -11,6 +11,7 @@ use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Viewer\Detail\DetailHeader;
 use Shipard\Core\Viewer\TableViewer;
 use Shipard\Core\Viewer\UsesFiscalPeriods;
+use Shipard\Core\Viewer\ViewerFilter;
 
 /**
  * Viewer účetního deníku (economy_accounting_journal).
@@ -19,21 +20,32 @@ use Shipard\Core\Viewer\UsesFiscalPeriods;
  * žádné docState taby ($docStatesCfgItem = null, vzor AlertsViewer).
  * Detail řádku odkazuje na zdrojový doklad přes akci `open_viewer`.
  *
- * Filtry (fiskální rok/měsíc, prefix účtu, partner, jen chyby) renderuje
- * generický ViewerFilters.svelte z definic v getFilters(); rok má výchozí
- * hodnotu = aktuální fiskální rok (FiscalYearFilter přes UsesFiscalPeriods,
- * stejný helper jako saldokonto), měsíc zůstává bez výchozí hodnoty.
+ * Filtry (období, prefix účtu, partner, jen chyby) kreslí lišta vieweru
+ * z definic v getFilters(). Období je filtr typu `period` s id
+ * `fiscal_year` (PeriodFilter přes UsesFiscalPeriods, stejně jako
+ * saldokonto): rok, čtvrtletí nebo měsíc, výchozí aktuální fiskální rok.
  *
  * Dimenze deníku (`JournalDimensionSet`, docs/accounting.md „Dimenze
  * deníku“): každá aktivní dimenze přidá sloupec gridu, řádek detailu
- * a textový filtr `dim_{id}`; popisek hodnoty se skládá z `displayPattern`
- * cílové tabulky (LEFT JOIN s aliasem `d_{id}`).
+ * a filtr `dim_{id}`; popisek hodnoty se skládá z `displayPattern`
+ * cílové tabulky (LEFT JOIN s aliasem `d_{id}`). Středisko se filtruje
+ * textem pod „+ Filtr“, ostatní dimenze jen prokliky (`#id` z karty
+ * majetku a zakázky) — skrytý filtr, jehož hodnotu pojmenuje
+ * filterValueLabels().
  */
 class JournalViewer extends TableViewer
 {
     use UsesFiscalPeriods;
 
     private const LABELS_CFG_ITEM = 'economy.accounting.viewerDetailLabels';
+
+    /** Id filtru období — shodné s dřívějším filtrem roku kvůli proklikům. */
+    private const FILTER_PERIOD = 'fiscal_year';
+
+    private const PERIOD_GRANULARITIES = ['month', 'quarter', 'year'];
+
+    /** Dimenze, které jde v liště hledat textem; ostatní jen z prokliku. */
+    private const SEARCHABLE_DIMENSIONS = ['costCenter'];
 
     protected ?string $docStatesCfgItem = null;
 
@@ -89,12 +101,15 @@ class JournalViewer extends TableViewer
             if ($value === null || $value === '') {
                 continue;
             }
-            if ($id === 'fiscal_year') {
-                $conditions[] = 'j.`fiscal_year` = %i';
-                $params[] = (int) $value;
-            } elseif ($id === 'fiscal_month') {
-                $conditions[] = 'j.`fiscal_month` = %i';
-                $params[] = (int) $value;
+            if ($id === self::FILTER_PERIOD) {
+                // Celý rok včetně otevíracího období, interval jen běžné
+                // měsíce; neplatná hodnota se ignoruje.
+                $period = $this->parsePeriod($value, self::PERIOD_GRANULARITIES);
+                if ($period !== null) {
+                    [$periodSql, $periodParams] = $period->condition('j.`fiscal_year`', 'j.`fiscal_month`');
+                    $conditions[] = $periodSql;
+                    $params = array_merge($params, $periodParams);
+                }
             } elseif ($id === 'account') {
                 // Prefix match — „504" najde celou účtovou skupinu.
                 $conditions[] = 'j.`account_number` LIKE %s';
@@ -420,43 +435,30 @@ class JournalViewer extends TableViewer
     }
 
     /**
-     * Filtry seznamu. Roky přes FiscalYearFilter (nejnovější první, výchozí
-     * aktuální rok); měsíce z economy_codebooks jako závislý select
-     * (parentFilter + option.parent), frontend je nabídne až po volbě roku.
+     * Filtry seznamu. Období jako jeden filtr typu `period` (rok, čtvrtletí,
+     * měsíc; výchozí aktuální fiskální rok) — hodnota celého roku je holé
+     * id roku, takže prokliky s `fiscal_year: <id>` fungují beze změny.
      */
     public function getFilters(): array
     {
-        $monthOptions = [];
-        $months = $this->db->fetchAll(
-            'SELECT `id`, `fiscal_year`, `calendar_year`, `calendar_month`'
-            . ' FROM `economy_codebooks_fiscal_months` ORDER BY `date_begin` DESC',
-        );
-        foreach ($months as $m) {
-            $monthOptions[] = [
-                'value'  => (int) $m['id'],
-                'label'  => $m['calendar_month'] . '/' . $m['calendar_year'],
-                'parent' => (int) $m['fiscal_year'],
-            ];
-        }
-
         return [
-            $this->fiscalYearFilter($this->columnLabel('fiscal_year', 'Fiscal year')),
+            $this->fiscalPeriodFilter(
+                self::FILTER_PERIOD,
+                $this->text('period', 'Period'),
+                self::PERIOD_GRANULARITIES,
+                true,
+            ),
             [
-                'id'           => 'fiscal_month',
-                'label'        => $this->text('month', 'Month'),
-                'type'         => 'select',
-                'parentFilter' => 'fiscal_year',
-                'options'      => $monthOptions,
+                'id'        => 'account',
+                'label'     => $this->columnLabel('account', 'Account'),
+                'type'      => 'text',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
             ],
             [
-                'id'    => 'account',
-                'label' => $this->columnLabel('account', 'Account'),
-                'type'  => 'text',
-            ],
-            [
-                'id'    => 'partner',
-                'label' => $this->columnLabel('partner', 'Partner'),
-                'type'  => 'text',
+                'id'        => 'partner',
+                'label'     => $this->columnLabel('partner', 'Partner'),
+                'type'      => 'text',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
             ],
             [
                 'id'    => 'payment_reference',
@@ -470,6 +472,32 @@ class JournalViewer extends TableViewer
                 'type'  => 'checkbox',
             ],
         ];
+    }
+
+    /**
+     * Popisek hodnoty skrytého filtru dimenze z prokliku (`#id` → název
+     * majetku, číslo zakázky); ostatní filtry nechává na základu.
+     */
+    public function filterValueLabels(array $active): array
+    {
+        $labels = parent::filterValueLabels($active);
+
+        foreach ($this->dimensions() as $dimension) {
+            $value = $active['dim_' . $dimension->id] ?? null;
+            if ($value === null || preg_match('/^#(\d+)$/', trim($value), $m) !== 1) {
+                continue;
+            }
+            $record = $this->db->fetchRow(
+                'SELECT `' . implode('`, `', $dimension->labelColumns()) . '` FROM `' . $dimension->table . '` WHERE `id` = %i',
+                (int) $m[1],
+            );
+            $label = $record !== null ? $dimension->label($record) : null;
+            if ($label !== null && $label !== '') {
+                $labels['dim_' . $dimension->id] = $label;
+            }
+        }
+
+        return $labels;
     }
 
     // ── Dimenze deníku ──────────────────────────────────────────────────────
@@ -521,12 +549,24 @@ class JournalViewer extends TableViewer
         return $dimension->label($record, $prefix);
     }
 
-    /** @return list<array<string, mixed>> textový filtr per dimenze */
+    /**
+     * Filtr per dimenze: středisko textem pod „+ Filtr“, ostatní dimenze
+     * skryté — nastavuje je jen proklik z karty záznamu (#213 U14).
+     *
+     * @return list<array<string, mixed>>
+     */
     private function dimensionFilters(): array
     {
         $filters = [];
         foreach ($this->dimensions() as $dimension) {
-            $filters[] = ['id' => 'dim_' . $dimension->id, 'label' => $dimension->name, 'type' => 'text'];
+            $filters[] = [
+                'id'        => 'dim_' . $dimension->id,
+                'label'     => $dimension->name,
+                'type'      => 'text',
+                'placement' => in_array($dimension->id, self::SEARCHABLE_DIMENSIONS, true)
+                    ? ViewerFilter::PLACEMENT_MORE
+                    : ViewerFilter::PLACEMENT_HIDDEN,
+            ];
         }
         return $filters;
     }

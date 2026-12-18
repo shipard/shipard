@@ -6,6 +6,7 @@ namespace Shipard\Module\Hosting\Core;
 
 use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Core\Viewer\ViewerFilter;
 
 /**
  * Hosting — spotřeba AI (hosting_core_ai_usage). Append-only log průchodů
@@ -263,15 +264,17 @@ class AiUsageViewer extends TableViewer
 
         return [
             [
-                'id'      => 'data_source',
-                'label'   => $this->columnLabel('data_source', 'Data source'),
-                'type'    => 'select',
-                'options' => $dsOptions,
+                'id'        => 'data_source',
+                'label'     => $this->columnLabel('data_source', 'Data source'),
+                'type'      => 'select',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
+                'options'   => $dsOptions,
             ],
             [
-                'id'    => 'only_errors',
-                'label' => $this->text('filterErrorsOnly', 'Errors only'),
-                'type'  => 'checkbox',
+                'id'        => 'only_errors',
+                'label'     => $this->text('filterErrorsOnly', 'Errors only'),
+                'type'      => 'checkbox',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
             ],
         ];
     }

@@ -1187,6 +1187,7 @@ export default {
   // ── Reporty ─────────────────────────────────────────────────────
   'reports.period.label': 'Období',
   'reports.period.yearColumn': 'rok',
+  'reports.period.all': 'Vše',
   'reports.period.locked': 'Období je uzamčeno',
   'reports.period.draft': 'Koncept — instance vznikla automaticky při uložení dokladu',
   'reports.period.noInstances': 'Registrace nemá žádnou instanci tohoto tvrzení',

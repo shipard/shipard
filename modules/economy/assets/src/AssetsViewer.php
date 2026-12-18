@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Economy\Assets;
 
 use Shipard\Core\Database\SearchCondition;
+use Shipard\Core\Viewer\ViewerFilter;
 use Shipard\Module\Economy\Assets\Checks\JournalMismatchCheck;
 use Shipard\Module\Economy\Assets\Depreciation\AssetEvent;
 use Shipard\Module\Economy\Assets\Depreciation\DepreciationSettings;
@@ -143,16 +144,18 @@ class AssetsViewer extends AssetsViewerBase
     {
         return [
             [
-                'id'      => 'asset_type',
-                'label'   => $this->text('label.type', 'Type'),
-                'type'    => 'select',
-                'options' => $this->codebookOptions('economy_assets_types', '`name`'),
+                'id'        => 'asset_type',
+                'label'     => $this->text('label.type', 'Type'),
+                'type'      => 'select',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
+                'options'   => $this->codebookOptions('economy_assets_types', '`name`'),
             ],
             [
-                'id'      => 'accounting_group',
-                'label'   => $this->text('label.accountingGroup', 'Accounting group'),
-                'type'    => 'select',
-                'options' => $this->codebookOptions('economy_assets_accounting_groups', "CONCAT(`code`, ' — ', `name`)"),
+                'id'        => 'accounting_group',
+                'label'     => $this->text('label.accountingGroup', 'Accounting group'),
+                'type'      => 'select',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
+                'options'   => $this->codebookOptions('economy_assets_accounting_groups', "CONCAT(`code`, ' — ', `name`)"),
             ],
         ];
     }

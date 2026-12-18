@@ -12,6 +12,7 @@ use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Document\DocStateConfig;
 use Shipard\Core\Viewer\Detail\DetailHeader;
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Core\Viewer\ViewerFilter;
 
 /**
  * Generic viewer for all documents in docs_core_heads (Phase 3).
@@ -149,10 +150,11 @@ class DocsHeadsViewer extends TableViewer
             }
         }
         return [[
-            'id'      => self::FILTER_SOURCE_KIND,
-            'label'   => $this->labelText(self::LABELS_CFG_ITEM, 'filter.sourceKind', 'Source'),
-            'type'    => 'select',
-            'options' => $options,
+            'id'        => self::FILTER_SOURCE_KIND,
+            'label'     => $this->labelText(self::LABELS_CFG_ITEM, 'filter.sourceKind', 'Source'),
+            'type'      => 'select',
+            'placement' => ViewerFilter::PLACEMENT_HIDDEN,
+            'options'   => $options,
         ]];
     }
 

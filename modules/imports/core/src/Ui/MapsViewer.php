@@ -6,6 +6,7 @@ namespace Shipard\Module\Imports\Core\Ui;
 
 use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Viewer\Detail\DetailHeader;
+use Shipard\Core\Viewer\ViewerFilter;
 use Shipard\Module\Imports\Core\Maps\EntryState;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
@@ -82,10 +83,11 @@ class MapsViewer extends ImportsViewerBase
             return [];
         }
         return [[
-            'id'      => 'source',
-            'label'   => $this->columnLabel('source', 'Import source'),
-            'type'    => 'select',
-            'options' => array_map(
+            'id'        => 'source',
+            'label'     => $this->columnLabel('source', 'Import source'),
+            'type'      => 'select',
+            'placement' => ViewerFilter::PLACEMENT_BAR,
+            'options'   => array_map(
                 static fn (array $row): array => ['value' => (int) $row['id'], 'label' => trim((string) ($row['name'] ?? '')) ?: (string) $row['code']],
                 $sources,
             ),

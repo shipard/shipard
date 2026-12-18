@@ -9,6 +9,7 @@ use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Document\DocStateConfig;
 use Shipard\Core\Viewer\Detail\DetailHeader;
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Core\Viewer\ViewerFilter;
 use Shipard\Module\Core\System\ActiveUsersOptions;
 use Shipard\Module\Tasks\Core\Timeline\TaskTimelineBuilder;
 
@@ -48,15 +49,17 @@ class TasksViewer extends TableViewer
 
         return [
             [
-                'id'      => 'assignee',
-                'label'   => $this->columnLabel('assignee', 'Assignee'),
-                'type'    => 'select',
-                'options' => $assignees,
+                'id'        => 'assignee',
+                'label'     => $this->columnLabel('assignee', 'Assignee'),
+                'type'      => 'select',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
+                'options'   => $assignees,
             ],
             [
-                'id'    => 'createdByMe',
-                'label' => $this->text('filterCreatedByMe', 'Created by me'),
-                'type'  => 'checkbox',
+                'id'        => 'createdByMe',
+                'label'     => $this->text('filterCreatedByMe', 'Created by me'),
+                'type'      => 'checkbox',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
             ],
         ];
     }

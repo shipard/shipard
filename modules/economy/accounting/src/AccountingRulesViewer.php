@@ -8,6 +8,7 @@ use Shipard\Core\Accounting\RuleDescription;
 use Shipard\Core\Document\DocStateConfig;
 use Shipard\Core\Viewer\Detail\DetailHeader;
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Core\Viewer\ViewerFilter;
 use Shipard\Module\Economy\Accounting\Reaccount\ReaccountLock;
 use Shipard\Module\Economy\Accounting\Reaccount\RuleReaccountLog;
 
@@ -153,18 +154,20 @@ class AccountingRulesViewer extends TableViewer
         $filters = [];
         if ($synthetics !== []) {
             $filters[] = [
-                'id'      => self::FILTER_SYNTHETIC,
-                'label'   => $this->columnLabel('synthetic', 'Synthetic account'),
-                'type'    => 'select',
-                'options' => array_values($synthetics),
+                'id'        => self::FILTER_SYNTHETIC,
+                'label'     => $this->columnLabel('synthetic', 'Synthetic account'),
+                'type'      => 'select',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
+                'options'   => array_values($synthetics),
             ];
         }
         if ($accounts !== []) {
             $filters[] = [
-                'id'      => self::FILTER_ACCOUNT,
-                'label'   => $this->columnLabel('account', 'Account'),
-                'type'    => 'select',
-                'options' => $accounts,
+                'id'        => self::FILTER_ACCOUNT,
+                'label'     => $this->columnLabel('account', 'Account'),
+                'type'      => 'select',
+                'placement' => ViewerFilter::PLACEMENT_BAR,
+                'options'   => $accounts,
             ];
         }
         return $filters;
