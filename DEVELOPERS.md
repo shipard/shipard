@@ -115,6 +115,9 @@ ochotný výsledek zkontrolovat.
    [na Linux serveru](docs/dev/linux-install.md).
 2. [První kroky a každodenní práce](docs/dev/dev-daily.md) — vývojářský
    dashboard, první zdroj dat, co dělat po `git pull`.
+3. [Testovací miniaplikace Hodiny](docs/dev/mini-app-demo.md) — rozhraní
+   mimo hlavní aplikaci na adrese `/app/clock/`, když chceš vidět nebo
+   ladit miniaplikace.
 
 ### Chci něco opravit nebo přidat
 

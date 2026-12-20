@@ -59,7 +59,7 @@ final class MiniAppRegistryTest extends TestCase
         $registry = self::registry([
             'clock' => [
                 'name' => 'Hodiny', 'icon' => 'clock', 'component' => 'clock', 'api' => self::DEMO_API,
-                'adminOnly' => true, 'navSection' => 'system', 'navOrder' => 5, 'module' => 'dev.miniAppDemo',
+                'adminOnly' => true, 'navSection' => 'system', 'navOrder' => 5, 'module' => 'test.clock',
             ],
             'till' => ['name' => 'Kasa', 'component' => 'till'],
         ]);
@@ -69,7 +69,7 @@ final class MiniAppRegistryTest extends TestCase
                 id: 'clock',
                 name: 'Hodiny',
                 component: 'clock',
-                module: 'dev.miniAppDemo',
+                module: 'test.clock',
                 icon: 'clock',
                 api: self::DEMO_API,
                 adminOnly: true,

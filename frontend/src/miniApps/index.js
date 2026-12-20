@@ -10,7 +10,9 @@
 //
 // Nová miniaplikace = adresář `miniApps/<klíč>/` + řádek tady
 // (docs/mini-apps.md → Jak přidat miniaplikaci).
-export const miniAppComponents = {};
+export const miniAppComponents = {
+  clock: () => import('./clock/Clock.svelte'),
+};
 
 /**
  * Načte komponentu miniaplikace podle klíče z deklarace.

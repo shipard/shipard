@@ -187,6 +187,12 @@ miniaplikací jsou další chunky, každá zvlášť (registr
 importů — hlídá ho `tests/Unit/miniAppImports.test.mjs`; viz Miniaplikace
 níže.
 
+`api/client.js` bere `t` a `language` **přímo ze storu jazyka**, ne přes
+`i18n/index.js`: store volá API, takže s klientem tvoří kruh, a kdyby kruh
+vedl i přes `i18n/index.js`, Rollup by u každého `t` importovaného z jiného
+chunku hlásil reexport přes kruhovou závislost mezi chunky. Ostatní kód
+importuje `t` z `i18n/index.js` jako dřív.
+
 ### Vývojářský dashboard (`/_dev/`)
 
 Druhý vstup Vite (`dev.html`, `vite.dev.config.js`, #103 D57): samostatná
@@ -3084,6 +3090,11 @@ místního času zdroje dat předvyplnil včerejšek.
   `<input type="date">` / `datetime-local`). Bez zóny a s neznámou zónou
   platí zóna prohlížeče. Je to výpočet, ne zobrazení — proto smí
   `Intl.DateTimeFormat` (výjimka v `dateFormatUsage.test.mjs`).
+  Pro hodiny, které tikají (#184 U7): `nowSecondsIn(zone, now)` →
+  `HH:MM:SS`, `clockDrift(serverMs, sentMs, receivedMs)` → rozdíl hodin
+  prohlížeče proti serveru s nejistotou (okamžik serveru patří středu
+  dotazu) a `describeDrift()` → `inSync` / `ahead` / `behind` / `unknown`
+  s celými vteřinami.
 - Kdo je používá: výchozí období reportu a výchozí instance tvrzení DPH
   (`utils/reportPeriodDefaults.js` — `defaultPeriod(fiscalYears, today, …)`,
   `defaultVatPeriod(registrations, typ, today)`, dnešek dává

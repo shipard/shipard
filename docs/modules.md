@@ -2271,6 +2271,8 @@ Při odebrání modulu z `modules`:
 
 **Doplněk** je modul, který není součástí `install.base` a ve zdroji dat se zapíná — správa budovy, správa počítačové sítě (#170). První doplněk v repozitáři je `facility.buildings` (Budovy, #174 — [README](../modules/facility/buildings/README.md)). Většina firem ho nepoužije, ale je obecný a veřejný, takže patří do hlavního repozitáře. Druhý je `hosting.legacy` (Staré zdroje dat hostingu, #191 — [README](../modules/hosting/legacy/README.md)): doplněk dedikovaného zdroje dat, který se po dokončení převodů vypne; napojuje se na `hosting.core` jen přes body rozšíření `hostingAddressKeyOwners` a `hostingMailLookupSources` (kapitola 5).
 
+**Skupina `dev`** drží vývojářské doplňky — moduly, které slouží jen k ladění a na produkční server nepatří. Jsou omezené (`"restricted": true`) a jen pro konzoli (`"offer": "none"`), takže je zdroj dat zapne jen s povolením politiky modulů serveru (10.10) a stránka Doplňky je nenabízí nikdy. První je `dev.miniAppDemo` s miniaplikací Hodiny, na které se zkouší vrstva miniaplikací ([dev/mini-app-demo.md](dev/mini-app-demo.md)).
+
 **Umístění.** Doplněk leží v `modules/{skupina}/{modul}/` jako každý jiný modul, ve skupině podle své domény. Žádný podadresář `addons/` ani druhý kořen: ID je trvalé (tabulky, namespace, klíče konfigurace), zařazení ne — doplněk přejde do jádra a naopak změnou jednoho pole. Doplněk je vždy **jeden modul**.
 
 **Deklarace.** Od jádra se doplněk liší jen polem v `module.jsonc`:

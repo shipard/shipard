@@ -43,7 +43,9 @@
   let app = $state(null);
   let Component = $state(null);
 
-  const api = miniAppApi(miniAppId);
+  // Adresa se za běhu nemění, id tedy taky ne — `$derived` jen kvůli
+  // pravidlu Svelte o čtení propu mimo reaktivní kontext.
+  let api = $derived(miniAppApi(miniAppId));
 
   async function load() {
     status = 'loading';

@@ -1,5 +1,10 @@
 import { API_BASE_URL } from './config.js';
-import { language, t } from '../i18n/index.js';
+// Přímo ze storu, ne přes `i18n/index.js`: store jazyka volá API (ukládá
+// volbu jazyka), takže s tímto souborem tvoří kruh. Kdyby kruh vedl i přes
+// `i18n/index.js`, Rollup by u každého `t` importovaného z jiného chunku
+// (obal hlavní aplikace, hostitel miniaplikací — #184 U9) hlásil
+// reexport přes kruhovou závislost mezi chunky.
+import { language, t } from '../stores/language.svelte.js';
 import { noticeStore } from '../stores/notice.svelte.js';
 
 const TOKEN_KEY = 'shpd_token';

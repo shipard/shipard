@@ -89,7 +89,8 @@ src/
 │   └── Utils/                  # JsoncParser, IdGenerator
 modules/{skupina}/{modul}/src/  # Document třídy modulů (PersonDocument, IssuedInvoiceDocument...)
                                 # src/Command/ = CLI příkazy modulu
-                                # Skupiny: core, base, economy, docs, tasks, world, install
+                                # Skupiny: core, base, economy, docs, tasks, world, install;
+                                # `dev` = vývojářské doplňky — jen s povolením politiky serveru
 ```
 
 Závislosti tečou shora dolů: Command → Document → Module/Config/Database → I18n/Utils.
@@ -425,7 +426,10 @@ smí názvy nést — tam jsou potřeba k práci.
   na ně ani na miniaplikace; graf importů hlídá
   `tests/Unit/miniAppImports.test.mjs` v `npm test`. Položku navigace
   `miniApp` otevírá v novém okně jen `navigationStore.navigate()`. Fixtura
-  `tests/Fixtures/modules/test/miniApps`. Viz `docs/mini-apps.md`,
+  `tests/Fixtures/modules/test/miniApps`; na živém serveru se vrstva zkouší
+  miniaplikací Hodiny (`/app/clock/`) z vývojářského doplňku
+  `dev.miniAppDemo` (omezený, jen konzole — `docs/dev/mini-app-demo.md`),
+  testy jádra na něm nestojí. Viz `docs/mini-apps.md`,
   `docs/modules.md` kap. 5 → Pole `miniApps`, `docs/rest-api.md`,
   `docs/frontend.md` → Miniaplikace
 - **Výchozí data modulu** (#174 D28): seedové záznamy, bez kterých modul

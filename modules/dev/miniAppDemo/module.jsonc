@@ -1,0 +1,41 @@
+{
+    // Testovací miniaplikace (#184 U7, docs/mini-apps.md): vývojářský doplněk
+    // s miniaplikací Hodiny, na které se ladí obecná vrstva miniaplikací —
+    // adresa /app/clock/, hostitel, přihlášení, vlastní endpointy, zdroj dat
+    // jen ke čtení a most nativní aplikace. Nic neukládá a nemá tabulky.
+    //
+    // Skupina `dev` = vývojářské doplňky: na serveru bez povolení je nikdo
+    // nevidí. Ve vývoji
+    //   sudo shpd-server module-policy allow dev.miniAppDemo <id zdroje dat>
+    //   shpd-ds ds-module enable dev.miniAppDemo
+    // Návod: docs/dev/mini-app-demo.md.
+    "id": "dev.miniAppDemo",
+    "name": "Mini app demo",
+    "name:cs": "Testovací miniaplikace",
+    "name:en": "Mini app demo",
+    "description": "Developer add-on: the Clock mini app for trying out the mini app layer — address, host, sign-in, own endpoints and the native bridge",
+    "description:cs": "Vývojářský doplněk: miniaplikace Hodiny pro ladění vrstvy miniaplikací — adresa, hostitel, přihlášení, vlastní endpointy a most nativní aplikace",
+    "description:en": "Developer add-on: the Clock mini app for trying out the mini app layer — address, host, sign-in, own endpoints and the native bridge",
+
+    "kind": "addon",
+    // Podléhá politice modulů serveru (#201 D1): zapnout ho smí jen zdroj
+    // dat, kterému ho správce serveru povolí.
+    "restricted": true,
+    // Jen konzole (#216 D5, D6): stránka Doplňky ho nenabízí nikdy.
+    "offer": "none",
+
+    "dependencies": ["core.system"],
+
+    "miniApps": [
+        {
+            // Id je v adrese (/app/clock/) a jedinečné napříč moduly.
+            "id": "clock",
+            "name": "Clock", "name:cs": "Hodiny", "name:en": "Clock",
+            "icon": "clock",
+            // Klíč v registru frontendu: frontend/src/miniApps/index.js.
+            "component": "clock",
+            "api": "Shipard\\Module\\Dev\\MiniAppDemo\\ClockApi",
+            "navSection": "system", "navOrder": 900
+        }
+    ]
+}

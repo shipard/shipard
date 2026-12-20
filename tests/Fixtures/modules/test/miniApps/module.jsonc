@@ -2,7 +2,7 @@
 // endpointy (čtení, zápis, chyba vstupu, výjimka, výsledek mimo kontrakt),
 // táž jen pro správce, miniaplikace bez navigace a bez třídy, miniaplikace
 // s chybějící třídou a s výčtem operací mimo kontrakt. Testy jádra nesmí
-// záviset na vývojářském doplňku `dev.miniAppDemo`.
+// záviset na vývojářském doplňku s miniaplikací Hodiny.
 {
     "id": "test.miniApps",
     "name": "Test mini apps",

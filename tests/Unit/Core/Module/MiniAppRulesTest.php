@@ -92,10 +92,10 @@ final class MiniAppRulesTest extends TestCase
     public function testSameIdInTwoModulesIsAViolation(): void
     {
         $this->assertSame(
-            ["Module 'test.other': miniApps[0] id 'clock' is already declared by module 'dev.miniAppDemo'"],
+            ["Module 'test.other': miniApps[0] id 'clock' is already declared by module 'test.clock'"],
             MiniAppRules::violations([
                 self::module('test.other', [self::app('clock')]),
-                self::module('dev.miniAppDemo', [self::app('clock')]),
+                self::module('test.clock', [self::app('clock')]),
             ]),
         );
     }

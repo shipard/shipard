@@ -257,6 +257,8 @@ smí načíst jen registr dynamickým importem. Podrobnosti frontendu:
 4. **Texty** komponenty do `frontend/src/i18n/cs.js` a `en.js`
    (`npm run check:i18n`), texty ze serveru z katalogu modulu
    (`$ctx->texts()`).
+   Vzor celé cesty je miniaplikace Hodiny vývojářského doplňku
+   ([dev/mini-app-demo.md](dev/mini-app-demo.md)).
 5. **Ověření:** `php scripts/modules-index.php` po změně `module.jsonc`,
    `MiniAppRulesTest` (pravidla nad stromem), `npm test` (graf importů),
    `npm run build`, pak `ds-upgrade` ve zdroji dat se zapnutým modulem.
