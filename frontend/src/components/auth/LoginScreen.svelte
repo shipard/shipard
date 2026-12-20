@@ -1,5 +1,5 @@
 <script>
-  import { login, oidcStartUrl, forgotPassword } from '../../api/auth.js';
+  import { login, oidcStartUrl, exchangeOidc, forgotPassword } from '../../api/auth.js';
   import { authStore } from '../../stores/auth.svelte.js';
   import { opAuth } from '../../stores/opAuth.svelte.js';
   import { appInfoStore } from '../../stores/appInfo.svelte.js';
@@ -8,8 +8,9 @@
   import { translateError } from '../../i18n/errors.js';
   import Notice from '../ui/Notice.svelte';
   import AuthScreen from './AuthScreen.svelte';
-  import { currentMiniAppId } from '../../miniApps/route.js';
+  import { currentMiniAppId, signInReturnUrl } from '../../miniApps/route.js';
   import { miniAppReturnTo } from '../../utils/miniAppRoute.js';
+  import { startProviderSignIn } from '../../native/externalAuth.js';
 
   let { onSuccess } = $props();
 
@@ -41,7 +42,12 @@
     loginInput?.focus();
   });
 
-  function startOidc(providerId) {
+  // Přihlášení v systémovém přihlašovacím okně nativní aplikace právě běží
+  // (#177 U83) — tlačítka poskytovatelů do jeho konce čekají.
+  let externalSignIn = $state(false);
+
+  async function startOidc(providerId) {
+    if (externalSignIn) return;
     loginNotice.clear();
     // Rozjednaná OP transakce (?op_auth=…) by plnou navigaci na IdP
     // nepřežila — server ji vrátí v handoff redirectu (return_to). Stejně
@@ -49,7 +55,38 @@
     // poskytovatel vrací na /app/ a start adresu přepíše zpět. Transakce
     // OP má přednost, obojí najednou se neposílá.
     const returnTo = opAuth.txn ? `?op_auth=${opAuth.txn}` : miniAppReturnTo(currentMiniAppId());
-    window.location.href = oidcStartUrl(providerId, returnTo);
+
+    // V prohlížeči a pro Shipard ID navigace stránky jako vždy. V nativní
+    // aplikaci s capability `auth.external` jde každý jiný poskytovatel
+    // mostem (#177 U79): poskytovatelé vložené WebView odmítají a navigace
+    // mimo povolené originy by skončila v Safari.
+    externalSignIn = true;
+    errorMessage = '';
+    successMessage = '';
+    const result = await startProviderSignIn({
+      providerId,
+      startUrl: (challenge) => oidcStartUrl(providerId, returnTo, challenge),
+      origin: window.location.origin,
+      navigate: (url) => { window.location.href = url; },
+      exchange: exchangeOidc,
+    });
+
+    if (result.status === 'signedIn') {
+      // Dál stejnou cestou jako po návratu od poskytovatele v prohlížeči:
+      // relace je uložená a start aplikace na cílové adrese převezme
+      // rozjednanou transakci OP nebo miniaplikaci.
+      authStore.setAuth(result.response);
+      window.location.replace(signInReturnUrl(result));
+      return;
+    }
+
+    externalSignIn = false;
+    if (result.status === 'error') {
+      errorMessage = t(`login.error.${result.error}`);
+    } else if (result.status === 'failed') {
+      errorMessage = t('login.failed');
+    }
+    // 'cancelled' (uživatel okno zavřel) nic neukáže; 'navigated' = stránka odchází.
   }
 
   async function handleSubmit() {
@@ -223,6 +260,7 @@
       <button
         class="shpd-login__provider"
         type="button"
+        disabled={externalSignIn}
         onclick={() => startOidc(provider.id)}
       >
         {provider.label}

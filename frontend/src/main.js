@@ -14,14 +14,13 @@ import { t } from './i18n/index.js'
 import { authAction } from './stores/authAction.svelte.js'
 import { opAuth } from './stores/opAuth.svelte.js'
 import { navigationStore } from './stores/navigation.svelte.js'
-import { parseOidcRedirect, parseOpAuth } from './api/oidc.js'
+import { parseOidcRedirect, parseOpAuth, parseSignInReturn } from './api/oidc.js'
 import { parseAuthAction } from './api/authActions.js'
 import { parseReportDeepLink } from './api/reports.js'
 import { exchangeOidc } from './api/auth.js'
 import { nativeStore } from './stores/native.svelte.js'
 import { NATIVE_MOCK_FLAG, isNativeAvailable } from './native/bridge.js'
 import { API_BASE_URL } from './api/config.js'
-import { miniAppIdFromReturn } from './utils/miniAppRoute.js'
 import { miniAppUrl, syncDocumentLinks } from './miniApps/route.js'
 
 // Odkazy dokumentu (manifest, ikona) nese index.html relativně k /app/ —
@@ -102,19 +101,18 @@ async function boot() {
           // Kombinovaný příchod ?login=oidc&code=…&op_auth=… (return_to
           // kontinuita): session + rozjednaná OP transakce → App zobrazí
           // rovnou OpAuthScreen. Při neúspěšném exchange se opAuth
-          // nenastavuje — txn na hostingu doexpiruje sama.
-          const opTxn = parseOpAuth(search)
+          // nenastavuje — txn na hostingu doexpiruje sama. Návratové
+          // parametry čte stejná funkce jako přihlášení v nativní aplikaci
+          // z `callbackUrl` mostu (#177 U83).
+          const { opAuthTxn: opTxn, miniAppId } = parseSignInReturn(search)
           if (opTxn) {
             opAuth.set(opTxn)
-          } else {
+          } else if (miniAppId) {
             // Přihlášení začalo v miniaplikaci (return_to `?app=<id>`, #184
             // U2): poskytovatel vrací na /app/, adresa se přepíše zpět na
             // miniaplikaci ještě před mountem — App pak zvolí hostitele.
-            const miniAppId = miniAppIdFromReturn(search)
-            if (miniAppId) {
-              history.replaceState(null, '', miniAppUrl(miniAppId))
-              syncDocumentLinks()
-            }
+            history.replaceState(null, '', miniAppUrl(miniAppId))
+            syncDocumentLinks()
           }
         } else {
           showSignInError('oidc_invalid_state')

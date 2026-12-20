@@ -27,6 +27,7 @@
   import { decodeEscPos, defaultColumnsSmall } from '../../../native/escpos/decode.js';
   import { buildTestReceipt } from '../../../native/escpos/testReceipt.js';
   import { MOCK_HOSTING_LIST_KEY, loadHostingList } from '../../../native/mock/state.js';
+  import { parseCallbackUrl } from '../../../native/externalAuth.js';
   import { runContractChecks, testHostingItems } from '../../bridge/checks.js';
 
   const EVENT_LIMIT = 50;
@@ -60,6 +61,12 @@
   let hostingList = $state(readHostingList());
   let sendingList = $state(false);
   let listResult = $state(null); // {kind, text}
+
+  // Ruční zkouška rozboru `callbackUrl` metody `auth.external` (#177 U83).
+  // Simulace metodu nenabízí — celý průběh jde ověřit jen v aplikaci.
+  let callbackInput = $state('');
+  const callbackText = $derived(callbackInput.trim());
+  const callbackParsed = $derived(callbackText === '' ? null : parseCallbackUrl(callbackText));
 
   const infoFindings = $derived(info ? validateInfo(info) : []);
   const capabilities = $derived(Array.isArray(info?.capabilities) ? info.capabilities : []);
@@ -341,6 +348,31 @@
   {/if}
 </div>
 
+<div class="dev-card" data-testid="bridge-auth-external">
+  <h2 class="dev-card__title">{t('bridge.authExternal.title')}</h2>
+  <p>{t('bridge.authExternal.help')}</p>
+  <div class="dev-field">
+    <label for="bridge-callback-url">{t('bridge.authExternal.callbackUrl')}</label>
+    <input id="bridge-callback-url" type="text" bind:value={callbackInput} placeholder="shipard://auth?login=oidc&code=…" autocorrect="off" autocapitalize="off" spellcheck="false" data-testid="bridge-callback-url" />
+  </div>
+  {#if callbackText !== ''}
+    {#if callbackParsed === null}
+      <div class="dev-alert dev-alert--danger" data-testid="bridge-callback-result"><span class="dev-alert__text">{t('bridge.authExternal.invalid')}</span></div>
+    {:else if callbackParsed.kind === 'error'}
+      <div class="dev-alert dev-alert--warning" data-testid="bridge-callback-result"><span class="dev-alert__text">{t('bridge.authExternal.error', { error: callbackParsed.error })}</span></div>
+    {:else}
+      <dl class="dev-kv bridge-callback-result" data-testid="bridge-callback-result">
+        <dt>{t('bridge.authExternal.code')}</dt>
+        <dd><code>{callbackParsed.code}</code></dd>
+        <dt>{t('bridge.authExternal.opAuth')}</dt>
+        <dd><code>{callbackParsed.opAuthTxn ?? '—'}</code></dd>
+        <dt>{t('bridge.authExternal.miniApp')}</dt>
+        <dd><code>{callbackParsed.miniAppId ?? '—'}</code></dd>
+      </dl>
+    {/if}
+  {/if}
+</div>
+
 <div class="dev-card" data-testid="bridge-escpos">
   <h2 class="dev-card__title">{t('bridge.escpos.title')}</h2>
   <p>{t('bridge.escpos.help')}</p>
@@ -549,6 +581,7 @@
 <style>
   .bridge-intro { margin-bottom: var(--shpd-space-md); }
   .bridge-hosting-meta { margin-bottom: var(--shpd-space-md); }
+  .bridge-callback-result { margin-top: var(--shpd-space-md); }
 
   .bridge-caps {
     display: flex;

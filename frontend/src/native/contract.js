@@ -47,6 +47,9 @@ export const NATIVE_RESERVED_SHORTCUTS = [
   '+', '=', '-', '0', // zvětšení
 ];
 
+/** Schéma návratové adresy `auth.external` (§3.9) — ve verzi 1 jediné. */
+export const AUTH_EXTERNAL_CALLBACK_SCHEME = 'shipard';
+
 /** Kolik položek smí nést seznam `hosting.dataSources` (§3.10, #177 U60). */
 export const HOSTING_MAX_DATA_SOURCES = 1000;
 

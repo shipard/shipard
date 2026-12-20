@@ -75,26 +75,30 @@ export async function fetchTokenInfo(token) {
  * (window.location.href), ne fetch; server odpoví 302 na IdP.
  * @param {string} providerId
  * @param {string|null} [returnTo] query-suffix pro návrat po loginu ('?op_auth=…')
+ * @param {string|null} [nativeChallenge] výzva přihlášení v nativní aplikaci (#177 U80)
  * @returns {string}
  */
-export function oidcStartUrl(providerId, returnTo = null) {
-  return buildOidcStartUrl(API_BASE_URL, providerId, returnTo);
+export function oidcStartUrl(providerId, returnTo = null, nativeChallenge = null) {
+  return buildOidcStartUrl(API_BASE_URL, providerId, returnTo, nativeChallenge);
 }
 
 /**
  * Vymění jednorázový handoff kód z OIDC callbacku za session token.
- * Vrací stejný envelope jako login ({token, expires_at, user}).
+ * Vrací stejný envelope jako login ({token, expires_at, user}). Kód
+ * z přihlášení v nativní aplikaci server vymění jen s `verifier`, ke
+ * kterému dostal na startu výzvu (#177 U82).
  * @param {string} code
+ * @param {string|null} [verifier]
  * @returns {Promise<object>} API envelope {success, data, error?}
  */
-export async function exchangeOidc(code) {
+export async function exchangeOidc(code, verifier = null) {
   const response = await fetch(`${API_BASE_URL}/_auth/oidc/exchange`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'Accept-Language': 'cs',
     },
-    body: JSON.stringify({ code }),
+    body: JSON.stringify(verifier ? { code, verifier } : { code }),
   });
 
   return response.json();

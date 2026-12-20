@@ -1,6 +1,6 @@
 # Nativní aplikace — task 7a: přihlášení přes externího poskytovatele v aplikaci, server a web (#177)
 
-**Stav:** naplánováno — upřesnění U79–U83 schválená 2026-12-20
+**Stav:** hotovo — 2026-12-20 (kontrakt, server a webová strana); celý průběh v aplikaci ověří task 7b v `shipard-app`
 
 > Task pro Claude Code (3 commity). Design: issue #177, kontrakt §3.9
 > `auth.external` (tvar volání je pevný od verze 1, průběh na serveru
@@ -137,13 +137,41 @@ průběh na serveru: callback dnes vždy přesměruje na `/app/?login=oidc&code=
 
 ## Hotovo když
 
-- [ ] Kontrakt §3.9 popisuje celý průběh a §9 vazbu verifierem.
-- [ ] PHP a JS testy prošly, `ds-upgrade` přidá sloupec.
-- [ ] V běžném prohlížeči se přihlášení přes Google, GitHub i Shipard ID
+- [x] Kontrakt §3.9 popisuje celý průběh a §9 vazbu verifierem.
+- [x] PHP a JS testy prošly, `ds-upgrade` přidá sloupec.
+- [x] V běžném prohlížeči se přihlášení přes Google, GitHub i Shipard ID
       chová přesně jako dřív.
 - [ ] V aplikaci (po 7b) jde přihlásit přes Google na hostingu, i když
-      začalo přihlášením do zdroje dat přes Shipard ID (`op_auth`).
+      začalo přihlášením do zdroje dat přes Shipard ID (`op_auth`) —
+      čeká na task 7b.
 
 ## Odchylky od zadání
 
-(vyplní implementace)
+- **Návrat do miniaplikace** jde po výměně kódu rovnou na adresu
+  miniaplikace (`/app/<id>/`), ne na `<app>/?app=<id>`: start aplikace
+  parametr `app` čte jen spolu s handoff kódem, samotný by ho minul.
+  Návrat s `op_auth` jde podle zadání na `<app>/?op_auth=<txn>`. Cíl skládá
+  čistá `signInReturnPath()`.
+- **Selhání už na startu** (poskytovatel neodpovídá, neznámý poskytovatel)
+  se při platném parametru `native` vrací také na `shipard://auth?login_error=…`.
+  Zadání mluví jen o callbacku; návrat na `/app/` by nechal systémové okno
+  stát na přihlašovací obrazovce. Start s neplatným `native` se chová jako
+  bez něj.
+- **Tvar verifieru**: server přijme 43–128 znaků base64url (rozsah
+  RFC 7636), webová strana posílá vždy 43. Výzva má přesně 43 znaků.
+- **Společný rozbor návratových parametrů** je `parseSignInReturn()`
+  v `api/oidc.js` (ne v `main.js`) — čistá funkce, kterou volá `main.js`
+  i `native/externalAuth.js`; samostatný příchod `?op_auth=` v `main.js`
+  dál čte `parseOpAuth()`.
+- **Schéma návratové adresy** je na webu konstanta
+  `AUTH_EXTERNAL_CALLBACK_SCHEME` v `native/contract.js`; rozbor bere
+  schéma bez ohledu na velikost písmen a dovolí lomítko před dotazem.
+- **Co se neověřilo naživo**: úspěšná cesta přes skutečného poskytovatele
+  se systémovým oknem (bez aplikace to nejde). Server je ověřený přes HTTP
+  na ukázkovém zdroji dat pro start s výzvou, chybový callback, neznámý
+  `state` a odmítnutou výměnu; úspěšná výměna s verifierem jen unit testy.
+  Přihlašovací obrazovka je ověřená v headless prohlížeči s maketou mostu
+  (navigace bez mostu a pro Shipard ID, volání mostu s výzvou, výměna
+  s verifierem, přechod na `?op_auth=`, zavřené okno, chyba). Přihlášení
+  přes skutečný Google a GitHub v prohlížeči se neprocházelo — adresa
+  startu bez mostu je znak po znaku stejná jako dřív.

@@ -2,7 +2,7 @@
 // funkcí `utils/miniAppRoute.js` nad adresou stránky a prefixem zdroje dat.
 // Patří do hlavního chunku: čte ji start aplikace, přihlášení i navigace.
 import { DS_PREFIX } from '../api/config.js';
-import { appPath, documentLinks, miniAppIdFromPath, miniAppPath } from '../utils/miniAppRoute.js';
+import { appPath, documentLinks, miniAppIdFromPath, miniAppPath, signInReturnPath } from '../utils/miniAppRoute.js';
 
 /**
  * Id miniaplikace, na jejíž adrese dokument právě je, nebo `null` = hlavní
@@ -21,6 +21,11 @@ export function miniAppUrl(miniAppId) {
 /** Adresa hlavní aplikace v tomto zdroji dat. */
 export function mainAppUrl() {
   return appPath(DS_PREFIX);
+}
+
+/** Kam po přihlášení v nativní aplikaci — viz `signInReturnPath()`. */
+export function signInReturnUrl(target) {
+  return signInReturnPath(DS_PREFIX, target);
 }
 
 /**

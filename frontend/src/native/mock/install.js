@@ -16,8 +16,10 @@
  * stavu `error` vrací `PRINTER_ERROR` s `details.paperOut`; události
  * `shipard:scan` a `shipard:peripheral` z ovládání; `hosting.dataSources`
  * přijme seznam z jakékoli stránky a poslední si uloží (#177 U65).
- * `device.enroll`, `session.lock`, `session.take` a `auth.external` vrací
- * `NOT_SUPPORTED` (tasky 6 a 7).
+ * `device.enroll`, `session.lock` a `session.take` vrací `NOT_SUPPORTED`
+ * (task 6). `auth.external` také a capability simulace nehlásí (#177 U83):
+ * okno prohlížeče se na `shipard://` nevrátí — přihlášení přes poskytovatele
+ * jde v simulaci navigací jako v prohlížeči.
  */
 import {
   METHODS,
@@ -37,7 +39,7 @@ const JOB_MEMORY = 100;
 /** Kolik posledních úloh drží pro náhled. */
 const PREVIEW_LIMIT = 20;
 
-/** Metody dalších tasků (6 a 7) — simulace je zná, ale nenabízí. */
+/** Metody, které simulace zná, ale nenabízí (task 6; `auth.external` jen v aplikaci). */
 const NOT_IMPLEMENTED = ['device.enroll', 'session.lock', 'session.take', 'auth.external'];
 
 const METHOD_CAPABILITY = {

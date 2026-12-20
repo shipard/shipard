@@ -590,8 +590,23 @@ i `jitProvision` fungují dle politiky DS.
   `oidcStartUrl(id, returnTo)` (plná navigace, ne fetch); `returnTo`
   = `?op_auth={txn}` při pending OP transakci. Oddělovač
   (`login.providerHint`) jen když je vidět obojí.
-- Pure helpery `parseOidcRedirect` / `buildOidcStartUrl` v `api/oidc.js`
-  (bez závislosti na window — testovatelné v node:test).
+- **V nativní aplikaci** (#177 U79, U83) jde tlačítko poskytovatele přes
+  `startProviderSignIn()` z `native/externalAuth.js`: bez mostu, bez
+  capability `auth.external` a pro Shipard ID naviguje jako výše; jinak
+  vytvoří verifier, zavolá `auth.external` s adresou startu a výzvou
+  `native`, z `callbackUrl` přečte kód (`parseCallbackUrl()`) a vymění ho
+  `exchangeOidc(code, verifier)`. Po úspěchu `authStore.setAuth()` a
+  `location.replace()` na `signInReturnUrl()` — hlavní aplikace, hlavní
+  aplikace s `?op_auth=…` (start ji přečte jako příchod od OP), nebo adresa
+  miniaplikace. Tlačítka poskytovatelů jsou po dobu volání neaktivní;
+  zavřené okno (`CANCELLED`) nic neukáže, `login_error` ukáže text
+  `login.error.<kód>`, chyba mostu a adresa mimo kontrakt `login.failed`.
+  Viz `docs/frontend.md` kap. 13.5.
+- Pure helpery `parseOidcRedirect` / `buildOidcStartUrl` /
+  `parseSignInReturn` v `api/oidc.js` (bez závislosti na window —
+  testovatelné v node:test). Návratové parametry (`op_auth`, `app`) čte
+  `parseSignInReturn()` jednou pro adresu stránky (`main.js`) i pro
+  `callbackUrl` mostu.
 - Stránka pozvánky (`SetPasswordScreen.svelte` v režimu pozvánky, viz
   Frontend (0b)): tlačítko poskytovatele volá `startInviteLink(token,
   providerId)` z `api/auth.js` (`POST …/link-start`) a naviguje na vrácenou

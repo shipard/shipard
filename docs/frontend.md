@@ -60,6 +60,7 @@ frontend/
 │   ├── native/                         # Most nativní aplikace (kap. 13.5) — čisté JS bez t() a api/client.js
 │   │   ├── bridge.js                   # Obálka window.shipardNative: nativeCall, nativeInfo, onNativeEvent
 │   │   ├── hostingList.js              # Seznam zdrojů dat z hostingu pro aplikaci: publishHostingList, clearHostingList
+│   │   ├── externalAuth.js             # Přihlášení přes poskytovatele mostem auth.external: verifier, parseCallbackUrl, startProviderSignIn
 │   │   ├── scanRouter.js               # Odběr čteček — zásobník odběratelů události shipard:scan
 │   │   ├── contract.js                 # Seznamy kontraktu a validátory (validateInfo, validatePeripheral, validateError)
 │   │   ├── bytes.js                    # base64 a UUID bez crypto.randomUUID
@@ -3281,6 +3282,48 @@ tomu nemění, portál posílá, co dostal z `my-datasources`.
   sama, jinak by aplikace odmítla celý seznam.
 - Místní úprava seznamu v portálu (odpojení, nový požadavek) se neposílá —
   pošle ji nejbližší načtení ze serveru.
+
+### Přihlášení přes poskytovatele (`native/externalAuth.js`)
+
+Poskytovatelé identity přihlášení ve vloženém WebView odmítají a navigace
+na cizí origin by v aplikaci skončila v Safari. Přihlášení přes
+poskytovatele proto v aplikaci otevírá metoda mostu `auth.external`
+v systémovém přihlašovacím okně (kontrakt §3.9, #177 U79–U83; server
+`docs/auth.md` → Přihlášení v nativní aplikaci).
+
+| Funkce | Co dělá |
+|---|---|
+| `usesExternalAuth(providerId)` | jde poskytovatel mostem? Most na stránce, capability `auth.external` a poskytovatel není Shipard ID (`HOSTING_PROVIDER_ID`); selhání `info` = ne |
+| `createVerifier()` / `challengeOf(verifier)` | 32 náhodných bajtů v base64url (43 znaků) a jejich výzva PKCE S256 přes WebCrypto |
+| `parseCallbackUrl(callbackUrl)` | rozbor návratové adresy: `{kind: 'handoff', code, opAuthTxn, miniAppId}`, `{kind: 'error', error}`, nebo `null` — cizí schéma, jiná cesta než `shipard://auth`, chybějící kód i parametry pozvánky |
+| `signInExternally({startUrl, exchange})` | výzva → `auth.external` → rozbor → výměna kódu s verifierem; **nikdy nezamítne** |
+| `startProviderSignIn({providerId, startUrl, origin, navigate, exchange})` | vstup pro přihlašovací obrazovku: bez mostu naviguje (`navigated`), jinak výsledek `signInExternally` |
+
+- Výsledek je `status`: `navigated`, `signedIn` (s odpovědí výměny
+  a návratovými parametry), `cancelled` (uživatel okno zavřel — nic se
+  neukazuje), `error` (kód chyby přihlášení pro `login.error.<kód>`)
+  a `failed` (chyba mostu nebo adresa mimo kontrakt — obecná hláška).
+- **Shipard ID přes most nejde**: vede na portál hostingu, který je
+  v aplikaci povolený origin, a navigace ve WebView sdílí jeho relaci.
+  Poskytovatelé na portálu (Google při přihlášení do zdroje dat přes
+  Shipard ID) mostem jdou — návrat pak nese `op_auth`.
+- Adresa pro most je **absolutní na originu stránky** (`origin` + adresa
+  startu); verifier v ní není, jen jeho výzva. Verifier žije jen v paměti
+  stránky po dobu volání.
+- Návratovou adresu čtou stejné funkce jako adresu stránky v prohlížeči
+  (`parseOidcRedirect`, `parseSignInReturn` z `api/oidc.js`). Kam po
+  přihlášení, říká čistá `signInReturnPath()` v `utils/miniAppRoute.js`
+  (`signInReturnUrl()` v `miniApps/route.js`): hlavní aplikace s
+  `?op_auth=<txn>`, adresa miniaplikace, nebo hlavní aplikace.
+- Modul nezná `api/config.js` ani `t()` — adresu startu, výměnu kódu
+  a navigaci dostává od `LoginScreen.svelte`. Rozbor adresy používá
+  i stránka Most.
+- **Simulace metodu nenabízí** a capability nehlásí: okno prohlížeče se na
+  `shipard://` nevrátí, přihlášení v ní jde navigací jako v prohlížeči.
+  Stránka Most má kartu, kde jde rozbor `callbackUrl` vyzkoušet ručně;
+  celý průběh ověří až aplikace (task 7b v `shipard-app`).
+- Připojení účtu z pozvánky (`link-start`) přes most nejde — pozvánka se
+  otevírá v prohlížeči.
 
 ### Vyhrazené klávesové zkratky
 

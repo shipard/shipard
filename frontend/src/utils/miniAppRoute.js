@@ -73,6 +73,22 @@ export function miniAppPath(dsPrefix, miniAppId) {
 }
 
 /**
+ * Kam po přihlášení v nativní aplikaci (#177 U83): tam, kam by se
+ * v prohlížeči vrátil poskytovatel. Rozjednaná transakce OP hostingu jde na
+ * hlavní aplikaci s `?op_auth=…` (start ji přečte jako příchod od OP),
+ * miniaplikace rovnou na svou adresu, jinak hlavní aplikace.
+ *
+ * @param {string} dsPrefix
+ * @param {{opAuthTxn?: string|null, miniAppId?: string|null}} [target]  z `parseSignInReturn()`
+ */
+export function signInReturnPath(dsPrefix, { opAuthTxn = null, miniAppId = null } = {}) {
+  if (opAuthTxn) {
+    return `${appPath(dsPrefix)}?op_auth=${encodeURIComponent(opAuthTxn)}`;
+  }
+  return isMiniAppId(miniAppId) ? miniAppPath(dsPrefix, miniAppId) : appPath(dsPrefix);
+}
+
+/**
  * Odkazy dokumentu, které `index.html` nese relativně k `/app/` (#184 U8):
  * dokument žije i hlouběji, proto se při startu přepisují na absolutní.
  * Manifest hlavní aplikace miniaplikace nemá (`null` = odkaz odebrat) —

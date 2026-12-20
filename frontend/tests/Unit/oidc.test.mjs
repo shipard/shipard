@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildOidcStartUrl, parseOidcRedirect, parseOpAuth } from '../../src/api/oidc.js';
+import { buildOidcStartUrl, parseOidcRedirect, parseOpAuth, parseSignInReturn } from '../../src/api/oidc.js';
 
 test('buildOidcStartUrl composes start URL with encoded provider', () => {
   assert.equal(
@@ -85,4 +85,27 @@ test('combined return_to arrival yields both handoff and op_auth', () => {
   const search = '?login=oidc&code=H&op_auth=T';
   assert.deepEqual(parseOidcRedirect(search), { kind: 'handoff', code: 'H' });
   assert.equal(parseOpAuth(search), 'T');
+});
+
+test('buildOidcStartUrl appends the native challenge after returnTo', () => {
+  const challenge = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
+  assert.equal(
+    buildOidcStartUrl('/api/v1', 'google', null, challenge),
+    `/api/v1/_auth/oidc/start?provider=google&native=${challenge}`,
+  );
+  assert.equal(
+    buildOidcStartUrl('/api/v1', 'google', '?op_auth=txn-1', challenge),
+    `/api/v1/_auth/oidc/start?provider=google&return=%3Fop_auth%3Dtxn-1&native=${challenge}`,
+  );
+  // Bez výzvy je adresa stejná jako dřív.
+  assert.equal(buildOidcStartUrl('/api/v1', 'google', null, null), '/api/v1/_auth/oidc/start?provider=google');
+});
+
+test('parseSignInReturn reads the OP transaction or the mini app', () => {
+  assert.deepEqual(parseSignInReturn('?login=oidc&code=abc'), { opAuthTxn: null, miniAppId: null });
+  assert.deepEqual(parseSignInReturn('?login=oidc&code=abc&op_auth=txn-1'), { opAuthTxn: 'txn-1', miniAppId: null });
+  assert.deepEqual(parseSignInReturn('?login=oidc&code=abc&app=clock'), { opAuthTxn: null, miniAppId: 'clock' });
+  // Transakce OP má přednost; neplatné id miniaplikace se nečte.
+  assert.deepEqual(parseSignInReturn('?op_auth=txn-1&app=clock'), { opAuthTxn: 'txn-1', miniAppId: null });
+  assert.deepEqual(parseSignInReturn('?app=assets'), { opAuthTxn: null, miniAppId: null });
 });

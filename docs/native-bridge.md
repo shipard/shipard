@@ -1068,7 +1068,7 @@ Neznámý příkaz dá značku `unknown` s hex bajty a dekódování pokračuje.
 | Tiskové úlohy, směrování podle role, tisk z UI | 4b — `tasks/native-print-jobs.md` | hotovo — `POST /_print-jobs`, `GET /_print-jobs/{jobId}`, `POST …/result`, akce Tisk na účtenkovou tiskárnu, Zkušební tisk a Otevřít šuplík, přehled Tiskové úlohy ([prints.md](prints.md) kap. 14) |
 | Aplikace pro macOS, iPadOS a iOS (`shipard_app:apple/`) | 5 | rozpracováno — 5a `shipard_app:tasks/apple-phase1.md` hotovo (okno s WebView, most s `info`, identita v Secure Enclave, `device.register`, `device.sync`; ověřeno na Macu, iPadu a iPhonu 2026-11-29); 5b síťové tiskárny a 5c Bluetooth a čtečky neimplementováno |
 | Profily, zařazení, PIN, zamčení | 6 | neimplementováno |
-| `auth.external` — přihlášení přes systémový prohlížeč | 7 | 7a `tasks/native-auth-external.md` — kontrakt, server a webová strana: rozpracováno; 7b `shipard_app:tasks/apple-auth-external.md` — aplikace pro Apple: neimplementováno, začíná po 7a |
+| `auth.external` — přihlášení přes systémový prohlížeč | 7 | 7a `tasks/native-auth-external.md` — kontrakt, server a webová strana: hotovo (`src/Core/Auth/NativeHandoff.php`, `frontend/src/native/externalAuth.js`, `docs/auth.md`, `docs/frontend.md` kap. 13.5); 7b `shipard_app:tasks/apple-auth-external.md` — aplikace pro Apple: neimplementováno |
 | Vydávání (App Store, notarizace, aktualizace) | 8 | neimplementováno |
 | Seznam zdrojů dat v aplikaci (#177 D50–D58) | 9 | 9a `tasks/native-data-sources-list.md` hotovo — kontrakt (`hosting.dataSources`, povolené originy, vyhrazené zkratky) a webová strana: portál předává seznam, odhlášení ho maže, simulace a stránka Most ([frontend.md](frontend.md) → Nativní most); 9b `shipard_app:tasks/apple-data-sources.md` — aplikace pro Apple: neimplementováno, začíná po 9a |
 
@@ -1089,6 +1089,7 @@ Neznámý příkaz dá značku `unknown` s hex bajty a dekódování pokračuje.
 | 1 | 2026-12-20 | Seznam zdrojů dat v aplikaci (#177 D50–D58, U59–U65): nová metoda `hosting.dataSources` a capability `hosting` (§2.5, §3.10) — přidání metody a capability verzi nemění (§2.4). Povolené originy se skládají ze seznamu aplikace a jsou jen `https`, ruční `http` adresy zanikly (§2.1, mění D37); zdroj dat mimo hosting je ve verzi 1 (§1); navigace mezi zdroji dat v témže okně (§2.1) — chování aplikace, verze beze změny. Nový §2.7 Vyhrazené klávesové zkratky. Před implementací klienta. |
 | 1 | 2026-12-20 | Webová strana seznamu zdrojů dat hotová (task 9a): `frontend/src/native/hostingList.js`, portál a odhlášení, simulace s capability `hosting` a karta na stránce Most (§9a). Kontrakt beze změny. |
 | 1 | 2026-12-20 | `auth.external` — průběh na serveru a ve webové aplikaci (§3.9, #177 U79–U84): parametr `native` startu (výzva PKCE S256), návrat na `shipard://auth?login=oidc&code=…` nebo `?login_error=…`, výměna kódu s `verifier`, přes most jdou všichni poskytovatelé kromě Shipard ID; `url` jen na originu volající stránky (zpřísnění — dosud povolený origin). Tři řádky v §9. Tvar volání metody se nemění, před implementací klienta, verze beze změny. |
+| 1 | 2026-12-20 | Server a webová strana `auth.external` hotové (task 7a): `NativeHandoff` a sloupec `native_challenge` transakce, `frontend/src/native/externalAuth.js` a přihlašovací obrazovka, karta rozboru `callbackUrl` na stránce Most (§9a). Kontrakt beze změny. |
 
 ---
 

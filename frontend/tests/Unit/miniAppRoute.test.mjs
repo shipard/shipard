@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   appPath, documentLinks, isMiniAppId, miniAppIdFromPath, miniAppIdFromReturn,
-  miniAppPath, miniAppReturnTo,
+  miniAppPath, miniAppReturnTo, signInReturnPath,
 } from '../../src/utils/miniAppRoute.js';
 
 const DS = 'abcd-ef01-gh23-ij45';
@@ -116,4 +116,18 @@ test('miniaplikace manifest hlavní aplikace nemá', () => {
     appleTouchIcon: `/${DS}/app/icons/apple-touch-icon.png`,
     manifest: null,
   });
+});
+
+test('po přihlášení v nativní aplikaci se jde tam, kam by vrátil poskytovatel', () => {
+  // Bez návratových parametrů hlavní aplikace.
+  assert.equal(signInReturnPath('', {}), '/app/');
+  assert.equal(signInReturnPath(`/${DS}`), `/${DS}/app/`);
+  // Rozjednaná transakce OP hostingu: start ji přečte z adresy hlavní aplikace.
+  assert.equal(signInReturnPath('', { opAuthTxn: 'txn-1', miniAppId: null }), '/app/?op_auth=txn-1');
+  assert.equal(signInReturnPath(`/${DS}`, { opAuthTxn: 'txn-1' }), `/${DS}/app/?op_auth=txn-1`);
+  // Miniaplikace rovnou na svou adresu; neplatné id vede do hlavní aplikace.
+  assert.equal(signInReturnPath(`/${DS}`, { opAuthTxn: null, miniAppId: 'clock' }), `/${DS}/app/clock/`);
+  assert.equal(signInReturnPath('', { miniAppId: 'assets' }), '/app/');
+  // Transakce OP má přednost.
+  assert.equal(signInReturnPath('', { opAuthTxn: 'txn-1', miniAppId: 'clock' }), '/app/?op_auth=txn-1');
 });
