@@ -1,6 +1,6 @@
 # Miniaplikace — obecná vrstva a testovací miniaplikace Hodiny (#184 D1–D6, U1–U9)
 
-**Stav:** hotovo — 2026-12-20 (5 commitů, #184 U1–U9); proklikáno v headless prohlížeči na volném zdroji dat bez doplňku a s podvrženými odpověďmi operací Hodin; zbývá člověk: `sudo shpd-server module-policy allow dev.miniAppDemo <id>` + zapnutí doplňku a proklik naostro (i zdroj dat jen ke čtení, skutečné OIDC), nativní aplikace neověřena
+**Stav:** hotovo — 2026-12-20 (6 commitů, #184 U1–U9); proklikáno v headless prohlížeči naostro na volném zdroji dat se zapnutým doplňkem (i zdroj dat jen ke čtení) a bez něj; neověřeno: návrat z OIDC proti skutečnému poskytovateli (jen s podvrženou výměnou kódu) a nativní aplikace (jen simulace mostu)
 
 > Task pro Claude Code (4 commity). Design: issue #184 (D1–D15 schválená
 > 2026-11-28). Tento task staví obecnou vrstvu miniaplikací a odladí ji na
@@ -224,29 +224,26 @@ hodinách v časové zóně zdroje dat.
 
 ## Hotovo když
 
-- [ ] Ve vývoji na volném zdroji dat po povolení a zapnutí doplňku je
+- [x] Ve vývoji na volném zdroji dat po povolení a zapnutí doplňku je
       v hlavní navigaci (sekce `system`) položka Hodiny, klik otevře
       nové okno `/<ID>/app/clock/` s hodinami v zóně zdroje dat.
-      *(Ověřeno jen s položkou navigace a operacemi podvrženými
-      v prohlížeči — povolení politiky serveru chce `sudo`.)*
+      *(Naostro: položka z `/_ui/navigation`, operace `now` a `echo`,
+      422 nad 4 kB, 405 a 404 operací, odhlášení z miniaplikace.)*
 - [x] Přímé otevření adresy bez přihlášení ukáže přihlášení; po přihlášení
       heslem i přes OIDC uživatel zůstane v miniaplikaci. *(Heslem naostro;
       návrat z OIDC s podvrženou výměnou kódu, ne proti poskytovateli.)*
 - [x] Při otevření miniaplikace se nestáhne chunk s `AppShell`
       (Network v prohlížeči) a hlavní aplikace nestáhne chunk Hodin.
-- [ ] Na zdroji dat jen ke čtení „Zkusit zápis“ ukáže `DS_READ_ONLY`,
+- [x] Na zdroji dat jen ke čtení „Zkusit zápis“ ukáže `DS_READ_ONLY`,
       hodiny jdou dál; stavový řádek ukazuje štítek „Jen ke čtení“.
-      *(Odpověď 403 podvržená v prohlížeči — hláška a oznámení ano; štítek
-      stavového řádku a skutečný `read_only` čekají na zapnutý doplněk.
-      Že zápis ve zdroji dat jen ke čtení skončí 403 dřív, než se třída
-      vytvoří, drží `ReadOnlyPolicyTest` a `MiniAppsControllerTest`.)*
+      *(Naostro po `ds-state set read_only`; operace čtení `now` jde dál.)*
 - [x] `/<ID>/app/neexistuje/` ukáže hlášku s odkazem do Shipardu.
 - [x] Zdroj dat bez doplňku: položka v navigaci není, adresa hlásí
       nedostupnou miniaplikaci, `GET /_ui/mini-apps` je prázdný.
 - [x] Stránka Doplňky doplněk nenabízí; na serveru bez povolení ho
-      `ds-module list` neukazuje. *(Deklarace `restricted` + `offer: none`
-      testem `MiniAppDemoModuleTest`; pravidla nabídky drží testy
-      `DataSourceAddons`.)*
+      `ds-module list` neukazuje. *(`ds-module list` před povolením
+      a po něm naostro; stránka Doplňky jen přes deklaraci `offer: none`
+      v `MiniAppDemoModuleTest` a testy `DataSourceAddons`.)*
 - [ ] V nativní aplikaci (ruční adresa vývojového serveru) miniaplikace
       ukáže platformu z mostu. *(Jen simulace mostu — „simulace“.)*
 - [x] Testy a kontroly výše prošly, dokumentace odpovídá kódu.
