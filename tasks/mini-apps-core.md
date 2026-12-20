@@ -1,6 +1,6 @@
 # Miniaplikace — obecná vrstva a testovací miniaplikace Hodiny (#184 D1–D6, U1–U9)
 
-**Stav:** naplánováno — upřesnění U1–U9 schválená 2026-12-20 (#184), neimplementováno
+**Stav:** hotovo — 2026-12-20 (5 commitů, #184 U1–U9); proklikáno v headless prohlížeči na volném zdroji dat bez doplňku a s podvrženými odpověďmi operací Hodin; zbývá člověk: `sudo shpd-server module-policy allow dev.miniAppDemo <id>` + zapnutí doplňku a proklik naostro (i zdroj dat jen ke čtení, skutečné OIDC), nativní aplikace neověřena
 
 > Task pro Claude Code (4 commity). Design: issue #184 (D1–D15 schválená
 > 2026-11-28). Tento task staví obecnou vrstvu miniaplikací a odladí ji na
@@ -227,20 +227,52 @@ hodinách v časové zóně zdroje dat.
 - [ ] Ve vývoji na volném zdroji dat po povolení a zapnutí doplňku je
       v hlavní navigaci (sekce `system`) položka Hodiny, klik otevře
       nové okno `/<ID>/app/clock/` s hodinami v zóně zdroje dat.
-- [ ] Přímé otevření adresy bez přihlášení ukáže přihlášení; po přihlášení
-      heslem i přes OIDC uživatel zůstane v miniaplikaci.
-- [ ] Při otevření miniaplikace se nestáhne chunk s `AppShell`
+      *(Ověřeno jen s položkou navigace a operacemi podvrženými
+      v prohlížeči — povolení politiky serveru chce `sudo`.)*
+- [x] Přímé otevření adresy bez přihlášení ukáže přihlášení; po přihlášení
+      heslem i přes OIDC uživatel zůstane v miniaplikaci. *(Heslem naostro;
+      návrat z OIDC s podvrženou výměnou kódu, ne proti poskytovateli.)*
+- [x] Při otevření miniaplikace se nestáhne chunk s `AppShell`
       (Network v prohlížeči) a hlavní aplikace nestáhne chunk Hodin.
 - [ ] Na zdroji dat jen ke čtení „Zkusit zápis“ ukáže `DS_READ_ONLY`,
       hodiny jdou dál; stavový řádek ukazuje štítek „Jen ke čtení“.
-- [ ] `/<ID>/app/neexistuje/` ukáže hlášku s odkazem do Shipardu.
-- [ ] Zdroj dat bez doplňku: položka v navigaci není, adresa hlásí
+      *(Odpověď 403 podvržená v prohlížeči — hláška a oznámení ano; štítek
+      stavového řádku a skutečný `read_only` čekají na zapnutý doplněk.
+      Že zápis ve zdroji dat jen ke čtení skončí 403 dřív, než se třída
+      vytvoří, drží `ReadOnlyPolicyTest` a `MiniAppsControllerTest`.)*
+- [x] `/<ID>/app/neexistuje/` ukáže hlášku s odkazem do Shipardu.
+- [x] Zdroj dat bez doplňku: položka v navigaci není, adresa hlásí
       nedostupnou miniaplikaci, `GET /_ui/mini-apps` je prázdný.
-- [ ] Stránka Doplňky doplněk nenabízí; na serveru bez povolení ho
-      `ds-module list` neukazuje.
+- [x] Stránka Doplňky doplněk nenabízí; na serveru bez povolení ho
+      `ds-module list` neukazuje. *(Deklarace `restricted` + `offer: none`
+      testem `MiniAppDemoModuleTest`; pravidla nabídky drží testy
+      `DataSourceAddons`.)*
 - [ ] V nativní aplikaci (ruční adresa vývojového serveru) miniaplikace
-      ukáže platformu z mostu.
-- [ ] Testy a kontroly výše prošly, dokumentace odpovídá kódu.
+      ukáže platformu z mostu. *(Jen simulace mostu — „simulace“.)*
+- [x] Testy a kontroly výše prošly, dokumentace odpovídá kódu.
+
+## Poznámky k implementaci
+
+- **Přednačítání chunků.** Graf statických importů nestačí: oba dynamické
+  importy v `App.svelte` sloučil minifikátor do jednoho výrazu a Vite jim
+  dal společný seznam přednačítání — miniaplikace stahovala i `AppShell`.
+  Importy jsou v šabloně každý ve své větvi a hotový build čte
+  `frontend/scripts/check-chunks.mjs` na konci `npm run build:app`
+  (nad rámec zadání; test grafu importů zůstává).
+- **`api/client.js` bere `t` přímo ze storu jazyka.** Kruh klient ↔ store
+  jazyka vedl přes `i18n/index.js` a po rozdělení buildu dával varování
+  Rollupu u každého `t` importovaného z jiného chunku (138×).
+- **Položku navigace zpracovává `navigationStore.navigate()`**, ne
+  `Sidebar` — volají ho všechny tři shelly i paleta. Položka `miniApp` se
+  nestává výchozí položkou po přihlášení ani záložkou shellu wild.
+- **Router dává čtení a zápisu operace různé akce** (`read` / `write`),
+  protože `ReadOnlyPolicy` rozhoduje podle akce, ne podle metody.
+- **Manifest** se při startu absolutizuje spolu s `apple-touch-icon`
+  (adresa s neplatným id je hlavní aplikace v hlubší cestě).
+- **Operace `now`** vrací vedle místního času a zóny i `epochMs` — rozdíl
+  hodin prohlížeče jde spočítat jen z okamžiku nezávislého na zóně.
+- Testy jádra doplněk nejmenují (`MiniAppDemoModuleTest`); syntetické
+  moduly v nich nesou id `test.*`.
 
 ## Známé meze
 
