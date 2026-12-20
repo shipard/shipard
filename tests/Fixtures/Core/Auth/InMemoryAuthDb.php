@@ -93,6 +93,7 @@ class InMemoryAuthDb extends DataSourceConnection
 					'handoff_code' => null, 'session_token' => null, 'return_to' => null,
 					'link_token_id' => null, 'browser_binding' => null,
 					'pending_identity' => null, 'confirm_code' => null,
+					'native_challenge' => null,
 				],
 			),
 			'core_system_sessions'          => $this->insert($this->sessions, $data),

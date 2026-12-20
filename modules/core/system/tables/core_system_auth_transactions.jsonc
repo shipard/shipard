@@ -113,6 +113,19 @@
             "nullable": true
         },
         {
+            // Přihlášení v nativní aplikaci (#177 U80): výzva PKCE S256
+            // z parametru `native` startu. Vyplněná = callback vrací na
+            // `shipard://auth` a kód se vymění jen s verifierem, jehož
+            // otisk se výzvě rovná. Verifier se neukládá. NULL = prohlížeč.
+            "id": "native_challenge",
+            "name": "Native app challenge",
+            "name:cs": "Výzva nativní aplikace",
+            "name:en": "Native app challenge",
+            "type": "varchar",
+            "length": 64,
+            "nullable": true
+        },
+        {
             "id": "created",
             "name": "Created",
             "name:cs": "Vytvořeno",

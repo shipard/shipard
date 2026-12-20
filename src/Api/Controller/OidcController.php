@@ -11,6 +11,7 @@ use Shipard\Core\Auth\GithubOauthClient;
 use Shipard\Core\Auth\AuthTokenService;
 use Shipard\Core\Auth\IdentityMapper;
 use Shipard\Core\Auth\InviteIdentityLinker;
+use Shipard\Core\Auth\NativeHandoff;
 use Shipard\Core\Auth\OidcClient;
 use Shipard\Core\Auth\OidcDiscovery;
 use Shipard\Core\Auth\OidcException;
@@ -26,11 +27,14 @@ use Shipard\Core\Settings\DataSourceName;
  *
  *   GET  /_auth/oidc/start?provider=x  302 na authorize URL providera;
  *                                      volitelné `return=` (validovaný
- *                                      query-suffix) se uloží do transakce
+ *                                      query-suffix) se uloží do transakce;
+ *                                      volitelné `native=` (výzva PKCE) =
+ *                                      přihlášení v nativní aplikaci
  *   GET  /_auth/oidc/callback          návrat od IdP → session + handoff kód,
  *                                      302 na /app/?login=oidc&code={handoff}
  *                                      (+ return_to suffix, např. &op_auth=…)
- *   POST /_auth/oidc/exchange          {code} → login envelope (token nikdy v URL)
+ *   POST /_auth/oidc/exchange          {code} → login envelope (token nikdy v URL);
+ *                                      u přihlášení v aplikaci {code, verifier}
  *   POST /_auth/oidc/link-start        {token, provider} → {url}: start flow se
  *                                      záměrem připojit účet k pozvanému
  *                                      uživateli (#44 D9)
@@ -42,6 +46,14 @@ use Shipard\Core\Settings\DataSourceName;
  * pozvánkou na /app/?invite_error={kod} — kódy viz OidcException. Transakce flow žijí v core_system_auth_transactions:
  * start → callback (naplní handoff_code + session_token, expires +60 s)
  * → exchange (smaže řádek; kód je single-use).
+ *
+ * Přihlášení v nativní aplikaci (#177 U80–U82, docs/native-bridge.md §3.9):
+ * start s parametrem `native` uloží do transakce výzvu (`native_challenge`).
+ * Callback takové transakce nevrací na adresu aplikace, ale na pevné
+ * `shipard://auth?login=oidc&code=…` (chyby `?login_error=…`), které zachytí
+ * systémové přihlašovací okno, a `exchange` kód vymění jen s verifierem,
+ * jehož otisk se výzvě rovná. Tvar výzvy, ověření i adresy drží
+ * {@see NativeHandoff}. Redirect URI k poskytovateli se nemění.
  *
  * Připojení pozvánkou: transakce nese `link_token_id` (id řádku tokenu
  * pozvánky, plaintext se neukládá). Start token jen ověří a **callback účet
@@ -91,11 +103,19 @@ class OidcController
 			$returnTo = '';
 		}
 
+		// Přihlášení v nativní aplikaci (#177 U80): výzva PKCE. Jiný tvar se
+		// ignoruje jako neplatný `return` — přihlášení pak končí v prohlížeči.
+		$native = $request->getQueryParams()['native'] ?? null;
+		$nativeChallenge = is_string($native) && NativeHandoff::isValidChallenge($native) ? $native : null;
+		if ($native !== null && $nativeChallenge === null) {
+			ErrorLogger::warn('OIDC start: invalid native param ignored', ['provider' => $provider->id]);
+		}
+
 		try {
-			$url = $this->openTransaction($request, $db, $provider, $returnTo, null, null);
+			$url = $this->openTransaction($request, $db, $provider, $returnTo, null, null, $nativeChallenge);
 		} catch (OidcException $e) {
 			ErrorLogger::warn('OIDC start failed', ['provider' => $provider->id, 'error' => $e->getMessage()]);
-			return $this->redirectError($request, $e->errorCode);
+			return $this->redirectError($request, $e->errorCode, $nativeChallenge !== null);
 		}
 
 		return Response::redirect($url);
@@ -155,7 +175,7 @@ class OidcController
 	 * Společná část startu: založí transakci flow a vrátí authorize URL
 	 * poskytovatele. `$linkTokenId` = záměr připojit účet pozvánkou,
 	 * `$browserBinding` = otisk cookie, se kterou se musí vrátit callback
-	 * i potvrzení.
+	 * i potvrzení, `$nativeChallenge` = přihlášení v nativní aplikaci.
 	 *
 	 * @throws OidcException discovery poskytovatele selhalo
 	 */
@@ -166,6 +186,7 @@ class OidcController
 		string $returnTo,
 		?int $linkTokenId,
 		?string $browserBinding,
+		?string $nativeChallenge = null,
 	): string {
 		// Oportunistický úklid — expirované transakce nikdo jiný nemaže.
 		$db->execute(
@@ -192,6 +213,10 @@ class OidcController
 		// který sloupec ještě nemá (kód nasazený před `ds-upgrade`).
 		if ($browserBinding !== null) {
 			$row['browser_binding'] = $browserBinding;
+		}
+		// Totéž u přihlášení v nativní aplikaci a sloupce `native_challenge`.
+		if ($nativeChallenge !== null) {
+			$row['native_challenge'] = $nativeChallenge;
 		}
 		$db->insertRow('core_system_auth_transactions', $row);
 
@@ -222,7 +247,9 @@ class OidcController
 	}
 
 	/**
-	 * Návrat běžného přihlášení.
+	 * Návrat běžného přihlášení. Transakce s výzvou nativní aplikace vrací
+	 * úspěch i chybu na `shipard://auth` (#177 U81); na adresu aplikace jde
+	 * jen chyba, kdy transakce neexistuje.
 	 *
 	 * @param array<string, mixed>|null $txn
 	 */
@@ -235,7 +262,7 @@ class OidcController
 			$userId = $this->mapper->resolve($identity, $provider, $db);
 		} catch (OidcException $e) {
 			self::logCallbackFailure($e, $txn);
-			return $this->redirectError($request, $e->errorCode);
+			return $this->redirectError($request, $e->errorCode, self::isNative($txn));
 		}
 
 		[$sessionToken] = $this->sessions->createSession($userId, $db, $request->getClientIp());
@@ -249,11 +276,19 @@ class OidcController
 			(int) $txn['id'],
 		);
 
-		$redirect = $this->appUrl($request) . '?login=oidc&code=' . rawurlencode($handoffCode);
 		// Defense in depth: hodnota z DB se validuje znovu — mohla vzniknout
 		// starším kódem nebo přímým zápisem.
 		$returnTo = (string) ($txn['return_to'] ?? '');
-		if ($returnTo !== '' && self::isValidReturnTo($returnTo)) {
+		if ($returnTo !== '' && !self::isValidReturnTo($returnTo)) {
+			$returnTo = '';
+		}
+
+		if (self::isNative($txn)) {
+			return Response::redirect(NativeHandoff::successUrl($handoffCode, $returnTo));
+		}
+
+		$redirect = $this->appUrl($request) . '?login=oidc&code=' . rawurlencode($handoffCode);
+		if ($returnTo !== '') {
 			$redirect .= '&' . substr($returnTo, 1);
 		}
 
@@ -528,6 +563,15 @@ class OidcController
 			return Response::error('UNAUTHORIZED', 'Invalid handoff code', 401);
 		}
 
+		// Přihlášení v nativní aplikaci (#177 U82): kód vymění jen ten, kdo
+		// zná verifier k výzvě ze startu. Stejná odpověď jako u neplatného
+		// kódu a transakce je už smazaná — druhý pokus není. U běžné
+		// transakce se `verifier` nečte.
+		if (self::isNative($txn)
+			&& !NativeHandoff::matches((string) $txn['native_challenge'], $request->getBody()['verifier'] ?? null)) {
+			return Response::error('UNAUTHORIZED', 'Invalid handoff code', 401);
+		}
+
 		$envelope = $this->loginEnvelope((string) $txn['session_token'], $db);
 
 		return $envelope === null
@@ -660,9 +704,25 @@ class OidcController
 			&& preg_match('/^\?[A-Za-z0-9_\-]+=[A-Za-z0-9_\-]+(&[A-Za-z0-9_\-]+=[A-Za-z0-9_\-]+)*$/', $v) === 1;
 	}
 
-	private function redirectError(Request $request, string $errorCode): Response
+	/** `$native` = přihlášení v nativní aplikaci, chyba jde na `shipard://auth`. */
+	private function redirectError(Request $request, string $errorCode, bool $native = false): Response
 	{
-		return Response::redirect($this->appUrl($request) . '?login_error=' . rawurlencode($errorCode));
+		return Response::redirect($native
+			? NativeHandoff::errorUrl($errorCode)
+			: $this->appUrl($request) . '?login_error=' . rawurlencode($errorCode));
+	}
+
+	/**
+	 * Začalo přihlášení v nativní aplikaci? Transakce ze zdroje dat, který
+	 * sloupec ještě nemá, je běžná.
+	 *
+	 * @param array<string, mixed>|null $txn
+	 */
+	private static function isNative(?array $txn): bool
+	{
+		$challenge = $txn['native_challenge'] ?? null;
+
+		return is_string($challenge) && $challenge !== '';
 	}
 
 	private function urlSafeToken(int $bytes): string

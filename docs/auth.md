@@ -212,7 +212,9 @@ Klíčové vlastnosti:
 - Transakce flow žijí v `core_system_auth_transactions` (tableId 422);
   expirované řádky uklízí oportunistický DELETE při každém `start`.
 - Chybové větve callbacku = 302 na `/app/?login_error={kod}`, u připojení
-  účtu pozvánkou `?invite_error={kod}`; kódy viz níže.
+  účtu pozvánkou `?invite_error={kod}`; kódy viz níže. Přihlášení
+  v nativní aplikaci se vrací na `shipard://auth` (viz Přihlášení
+  v nativní aplikaci).
 - Redirect URI se odvozuje z requestu: dev mód
   `http://{host}/{ds-id}/api/v1/_auth/oidc/callback`, produkce
   `https://{host}/api/v1/_auth/oidc/callback`.
@@ -237,6 +239,37 @@ k handoff redirectu: `/app/?login=oidc&code={handoff}&klic=hodnota`.
   store → App zobrazí OpAuthScreen → approve → návrat do klientského DS.
 - Budoucí použití ať validační pravidlo rozšiřuje vědomě
   (`OidcController::isValidReturnTo`).
+
+### Přihlášení v nativní aplikaci (`native`, #177 U80–U82)
+
+V nativní aplikaci přihlášení přes poskytovatele neběží ve WebView, ale
+v systémovém přihlašovacím okně (metoda mostu `auth.external`,
+[native-bridge.md](native-bridge.md) §3.9). Okno se nevrací na adresu
+webové aplikace, ale na adresu se schématem `shipard`, kterou aplikace
+zachytí a předá stránce. Server pro to má tři odchylky od běžného flow;
+tvar výzvy, ověření i návratové adresy drží `Core\Auth\NativeHandoff`:
+
+- **Start:** nepovinný parametr `native` = výzva PKCE S256 —
+  base64url(SHA-256(`verifier`)) bez zarovnání, přesně 43 znaků. Uloží se
+  do transakce (sloupec `native_challenge`, varchar 64, nullable). Jiný
+  tvar se ignoruje s varováním v logu, stejně jako neplatný `return` —
+  přihlášení pak končí jako v prohlížeči. Redirect URI k poskytovateli se
+  nemění; tahle výzva s PKCE vůči poskytovateli nesouvisí.
+- **Callback** transakce s výzvou přesměruje na
+  `shipard://auth?login=oidc&code={handoff}` a připojí `return_to` jako
+  jinde; chyby jdou na `shipard://auth?login_error={kód}`, i selhání
+  discovery už na startu. Schéma je pevné, nikdy z požadavku. Na `/app/`
+  zůstává jen chyba, kdy transakce neexistuje (neznámý `state`).
+- **Exchange** transakce s výzvou chce v těle `verifier`, jehož otisk se
+  výzvě rovná (`hash_equals`). Chybějící nebo neshodný = 401 se stejnou
+  zprávou jako neplatný kód; transakce je v tu chvíli už smazaná, druhý
+  pokus není. Handoff kód zachycený jinou aplikací nebo stránkou tak bez
+  verifieru nikdo nevymění. U běžné transakce se `verifier` nečte.
+
+Kdo `native` posílá, říká webová aplikace: každý poskytovatel kromě
+Shipard ID, a jen když most nabízí `auth.external` (viz Frontend).
+Připojení účtu pozvánkou (`link-start`) parametr nezná — je vázané na
+prohlížeč, ve kterém se pozvánka otevřela.
 
 ### GitHub jako provider (`kind: "github"`)
 
@@ -863,12 +896,13 @@ curl -si "http://127.0.0.1/{ds-id}/api/v1/_auth/oidc/start?provider=keycloak-dev
 | `src/Core/Auth/UserIdentities.php`, `LinkResult.php` | Jediný zápis identit: připojení, odpojení, evidence událostí, pojistka posledního správce |
 | `src/Core/Auth/InviteIdentityLinker.php` | Připojení účtu tokenem pozvánky: `check()` v callbacku, `link()` při potvrzení (token + identita v jedné transakci) |
 | `src/Core/Auth/OidcException.php`, `OidcIdentity.php` | Doménová chyba s kódem, DTO identity |
+| `src/Core/Auth/NativeHandoff.php` | Přihlášení v nativní aplikaci: tvar výzvy, ověření verifieru, adresy `shipard://auth` |
 | `src/Api/Controller/OidcController.php` | Endpointy start/callback/exchange/link-start a potvrzení připojení, cookie vazby na prohlížeč |
 | `src/Command/DataSource/AuthEmergencyLoginCommand.php` | Break-glass CLI |
 | `src/Command/DataSource/UserIdentityListCommand.php`, `UserIdentityUnlinkCommand.php` | CLI `user-identity-list` / `user-identity-unlink` |
 | `modules/core/system/tables/core_system_user_identities.jsonc` | Mapovací tabulka (421), `systemManaged` |
 | `modules/core/system/tables/core_system_user_identity_events.jsonc` | Evidence připojení a odpojení (498) |
-| `modules/core/system/tables/core_system_auth_transactions.jsonc` | OIDC transakce (422), u připojení pozvánkou `link_token_id`, otisk cookie `browser_binding`, čekající účet `pending_identity` a kód `confirm_code` |
+| `modules/core/system/tables/core_system_auth_transactions.jsonc` | OIDC transakce (422), u připojení pozvánkou `link_token_id`, otisk cookie `browser_binding`, čekající účet `pending_identity` a kód `confirm_code`, u přihlášení v nativní aplikaci výzva `native_challenge` |
 | `frontend/src/api/authActions.js` | Parser odkazu z e-mailu a čisté funkce obrazovek: `startScreen`, `browserSession`, `tokenScreenContent`, `inviteErrorView` |
 | `frontend/src/components/auth/SetPasswordScreen.svelte`, `LinkConfirmScreen.svelte` | Stránka odkazu z e-mailu; potvrzení připojení účtu a jeho chyby |
 | `frontend/src/stores/signOut.js` | Odhlášení na serveru i v prohlížeči |

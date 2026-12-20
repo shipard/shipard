@@ -601,6 +601,329 @@ class OidcControllerTest extends TestCase
 		$this->assertSame(401, $this->getStatus($response));
 	}
 
+	// --- přihlášení v nativní aplikaci (#177 U80–U82) ---
+
+	/** Vektor z RFC 7636, příloha B. */
+	private const NATIVE_VERIFIER = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
+	private const NATIVE_CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
+
+	/** @param array<string, mixed> $query další parametry startu */
+	private function nativeTransaction(string $provider = 'test', array $query = []): array
+	{
+		$this->controller->start(
+			$this->req('GET', '/_auth/oidc/start', ['provider' => $provider, 'native' => self::NATIVE_CHALLENGE] + $query),
+			$this->db,
+		);
+
+		return array_values($this->db->transactions)[0];
+	}
+
+	private function knownUser(string $issuer = 'https://idp.example.com/realm', string $subject = 'user-42'): int
+	{
+		$userId = $this->db->addUser(['login' => 'jan', 'email' => 'jan@example.com', 'is_active' => 1, 'full_name' => 'Jan Novák']);
+		$this->db->addIdentity(['user_id' => $userId, 'issuer' => $issuer, 'subject' => $subject]);
+		$identity = new OidcIdentity($issuer, $subject, 'jan@example.com', true, 'Jan Novák');
+		$this->client->identity = $identity;
+		$this->github->identity = $identity;
+
+		return $userId;
+	}
+
+	/** Dokončené přihlášení v aplikaci → handoff kód z návratové adresy. */
+	private function nativeHandoff(string $provider = 'test'): string
+	{
+		$txn = $this->nativeTransaction($provider);
+		$response = $this->controller->callback(
+			$this->req('GET', '/_auth/oidc/callback', ['state' => $txn['state'], 'code' => 'authcode-1']),
+			$this->db,
+		);
+		parse_str((string) parse_url($response->getHeaders()['Location'], PHP_URL_QUERY), $params);
+
+		return (string) $params['code'];
+	}
+
+	/** @param array<string, mixed> $body */
+	private function exchange(array $body): Response
+	{
+		return $this->controller->exchange($this->req('POST', '/_auth/oidc/exchange', [], $body), $this->db);
+	}
+
+	public function testStartStoresTheNativeChallenge(): void
+	{
+		$txn = $this->nativeTransaction();
+
+		$this->assertSame(self::NATIVE_CHALLENGE, $txn['native_challenge']);
+	}
+
+	public function testNativeStartKeepsTheProviderRedirectUri(): void
+	{
+		$plain = $this->controller->start($this->req('GET', '/_auth/oidc/start', ['provider' => 'test']), $this->db);
+		$native = $this->controller->start(
+			$this->req('GET', '/_auth/oidc/start', ['provider' => 'test', 'native' => self::NATIVE_CHALLENGE]),
+			$this->db,
+		);
+
+		parse_str((string) parse_url($plain->getHeaders()['Location'], PHP_URL_QUERY), $plainParams);
+		parse_str((string) parse_url($native->getHeaders()['Location'], PHP_URL_QUERY), $nativeParams);
+		$this->assertSame($plainParams['redirect_uri'], $nativeParams['redirect_uri']);
+		// Výzva aplikace není PKCE výzva pro poskytovatele.
+		$this->assertNotSame(self::NATIVE_CHALLENGE, $nativeParams['code_challenge']);
+	}
+
+	public static function invalidNativeChallenges(): array
+	{
+		return [
+			'prázdná'            => [''],
+			'krátká'             => [substr(self::NATIVE_CHALLENGE, 1)],
+			'dlouhá'             => [self::NATIVE_CHALLENGE . 'A'],
+			'se zarovnáním'      => [substr(self::NATIVE_CHALLENGE, 0, 42) . '='],
+			'běžné base64'       => [substr(self::NATIVE_CHALLENGE, 0, 42) . '+'],
+			'konec řádku'        => [substr(self::NATIVE_CHALLENGE, 0, 42) . "\n"],
+			'pole místo textu'   => [[self::NATIVE_CHALLENGE]],
+		];
+	}
+
+	#[DataProvider('invalidNativeChallenges')]
+	public function testStartIgnoresInvalidNativeChallenge(mixed $native): void
+	{
+		$response = $this->controller->start(
+			$this->req('GET', '/_auth/oidc/start', ['provider' => 'test', 'native' => $native]),
+			$this->db,
+		);
+
+		// Start projde jako běžné přihlášení v prohlížeči.
+		$this->assertSame(302, $this->getStatus($response));
+		$this->assertNull(array_values($this->db->transactions)[0]['native_challenge']);
+	}
+
+	public function testPlainStartCarriesNoNativeChallenge(): void
+	{
+		$this->assertNull($this->startedTransaction()['native_challenge']);
+	}
+
+	public function testNativeStartFailureReturnsToTheAppScheme(): void
+	{
+		$this->client->failAuthorize = new OidcException('oidc_provider_error', 'discovery failed');
+
+		$native = $this->controller->start(
+			$this->req('GET', '/_auth/oidc/start', ['provider' => 'test', 'native' => self::NATIVE_CHALLENGE]),
+			$this->db,
+		);
+		$plain = $this->controller->start($this->req('GET', '/_auth/oidc/start', ['provider' => 'test']), $this->db);
+
+		$this->assertSame('shipard://auth?login_error=oidc_provider_error', $native->getHeaders()['Location']);
+		$this->assertSame(
+			'http://127.0.0.1/' . self::DS_ID . '/app/?login_error=oidc_provider_error',
+			$plain->getHeaders()['Location'],
+		);
+	}
+
+	public function testNativeCallbackReturnsToTheAppSchemeWithReturnTo(): void
+	{
+		$userId = $this->knownUser();
+		$txn = $this->nativeTransaction(query: ['return' => '?op_auth=txn-1']);
+
+		$response = $this->controller->callback(
+			$this->req('GET', '/_auth/oidc/callback', ['state' => $txn['state'], 'code' => 'authcode-1']),
+			$this->db,
+		);
+
+		$updated = $this->db->transactions[$txn['id']];
+		$this->assertSame(302, $this->getStatus($response));
+		$this->assertSame(
+			'shipard://auth?login=oidc&code=' . $updated['handoff_code'] . '&op_auth=txn-1',
+			$response->getHeaders()['Location'],
+		);
+		$this->assertSame($userId, array_values($this->db->sessions)[0]['user_id']);
+	}
+
+	public function testNativeCallbackWithoutReturnToCarriesOnlyTheCode(): void
+	{
+		$this->knownUser();
+		$handoff = $this->nativeHandoff();
+
+		$this->assertSame($handoff, array_values($this->db->transactions)[0]['handoff_code']);
+	}
+
+	public function testNativeCallbackDropsInvalidStoredReturnTo(): void
+	{
+		$this->knownUser();
+		$txn = $this->nativeTransaction();
+		$this->db->transactions[$txn['id']]['return_to'] = '?redirect=x&url=https://evil';
+
+		$response = $this->controller->callback(
+			$this->req('GET', '/_auth/oidc/callback', ['state' => $txn['state'], 'code' => 'authcode-1']),
+			$this->db,
+		);
+
+		$this->assertSame(
+			'shipard://auth?login=oidc&code=' . $this->db->transactions[$txn['id']]['handoff_code'],
+			$response->getHeaders()['Location'],
+		);
+	}
+
+	public function testNativeCallbackErrorsReturnToTheAppScheme(): void
+	{
+		// Odmítnutí u poskytovatele.
+		$txn = $this->nativeTransaction();
+		$denied = $this->controller->callback(
+			$this->req('GET', '/_auth/oidc/callback', ['state' => $txn['state'], 'error' => 'access_denied']),
+			$this->db,
+		);
+		$this->assertSame('shipard://auth?login_error=oidc_denied', $denied->getHeaders()['Location']);
+
+		// Účet, který ve zdroji dat nikdo nemá.
+		$this->client->identity = new OidcIdentity('https://idp.example.com/realm', 'user-42', null, false, null);
+		$noAccount = $this->controller->callback(
+			$this->req('GET', '/_auth/oidc/callback', ['state' => $txn['state'], 'code' => 'authcode-1']),
+			$this->db,
+		);
+		$this->assertSame('shipard://auth?login_error=oidc_no_account', $noAccount->getHeaders()['Location']);
+
+		// Selhání poskytovatele.
+		$this->client->failWith = new OidcException('oidc_provider_error', 'exchange failed');
+		$failed = $this->controller->callback(
+			$this->req('GET', '/_auth/oidc/callback', ['state' => $txn['state'], 'code' => 'authcode-1']),
+			$this->db,
+		);
+		$this->assertSame('shipard://auth?login_error=oidc_provider_error', $failed->getHeaders()['Location']);
+
+		// Propadlá transakce.
+		$this->db->transactions[$txn['id']]['expires'] = date('Y-m-d H:i:s', time() - 10);
+		$expired = $this->controller->callback(
+			$this->req('GET', '/_auth/oidc/callback', ['state' => $txn['state'], 'code' => 'authcode-1']),
+			$this->db,
+		);
+		$this->assertSame('shipard://auth?login_error=oidc_invalid_state', $expired->getHeaders()['Location']);
+
+		$this->assertCount(0, $this->db->sessions);
+	}
+
+	public function testNativeCallbackReplayReturnsToTheAppScheme(): void
+	{
+		$this->knownUser();
+		$txn = $this->nativeTransaction();
+		$req = $this->req('GET', '/_auth/oidc/callback', ['state' => $txn['state'], 'code' => 'authcode-1']);
+
+		$this->controller->callback($req, $this->db);
+		$second = $this->controller->callback($req, $this->db);
+
+		$this->assertSame('shipard://auth?login_error=oidc_invalid_state', $second->getHeaders()['Location']);
+	}
+
+	public function testUnknownStateStaysOnTheWebAppEvenWithNativeTransactionsAround(): void
+	{
+		$this->nativeTransaction();
+
+		$response = $this->controller->callback(
+			$this->req('GET', '/_auth/oidc/callback', ['state' => 'bogus', 'code' => 'x']),
+			$this->db,
+		);
+
+		$this->assertSame(
+			'http://127.0.0.1/' . self::DS_ID . '/app/?login_error=oidc_invalid_state',
+			$response->getHeaders()['Location'],
+		);
+	}
+
+	public function testNativeExchangeWithTheVerifierReturnsLoginEnvelope(): void
+	{
+		$this->knownUser();
+		$handoff = $this->nativeHandoff();
+
+		$response = $this->exchange(['code' => $handoff, 'verifier' => self::NATIVE_VERIFIER]);
+		$payload = $response->getPayload();
+
+		$this->assertTrue($payload['success']);
+		$this->assertStringStartsWith('shpd_st_', $payload['data']['token']);
+		$this->assertSame('jan', $payload['data']['user']['login']);
+		$this->assertCount(0, $this->db->transactions);
+	}
+
+	public static function wrongVerifiers(): array
+	{
+		return [
+			'chybí'                => [[]],
+			'prázdný'              => [['verifier' => '']],
+			'jiný'                 => [['verifier' => str_repeat('a', 43)]],
+			'výzva místo verifieru' => [['verifier' => self::NATIVE_CHALLENGE]],
+			'verifier s koncem řádku' => [['verifier' => self::NATIVE_VERIFIER . "\n"]],
+			'pole'                 => [['verifier' => [self::NATIVE_VERIFIER]]],
+			'číslo'                => [['verifier' => 42]],
+		];
+	}
+
+	/** @param array<string, mixed> $extra */
+	#[DataProvider('wrongVerifiers')]
+	public function testNativeExchangeWithoutMatchingVerifierIsAnInvalidCode(array $extra): void
+	{
+		$this->knownUser();
+		$handoff = $this->nativeHandoff();
+
+		$response = $this->exchange(['code' => $handoff] + $extra);
+
+		$this->assertSame(401, $this->getStatus($response));
+		// Stejná odpověď jako u neznámého kódu — nic neprozrazuje.
+		$this->assertSame(
+			$this->exchange(['code' => 'bogus'])->getPayload(),
+			$response->getPayload(),
+		);
+		$this->assertCount(0, $this->db->transactions);
+	}
+
+	public function testNativeExchangeHasNoSecondAttempt(): void
+	{
+		$this->knownUser();
+		$handoff = $this->nativeHandoff();
+
+		$this->exchange(['code' => $handoff]);
+		$second = $this->exchange(['code' => $handoff, 'verifier' => self::NATIVE_VERIFIER]);
+
+		$this->assertSame(401, $this->getStatus($second));
+	}
+
+	public function testPlainExchangeIgnoresAnExtraVerifier(): void
+	{
+		$handoff = $this->completedHandoff();
+
+		$response = $this->exchange(['code' => $handoff, 'verifier' => 'whatever']);
+
+		$this->assertTrue($response->getPayload()['success']);
+		$this->assertSame('jan', $response->getPayload()['data']['user']['login']);
+	}
+
+	public function testNativeSignInWithGithubProvider(): void
+	{
+		$userId = $this->knownUser('https://github.com', '123456');
+		$txn = $this->nativeTransaction('github');
+
+		$response = $this->controller->callback(
+			$this->req('GET', '/_auth/oidc/callback', ['state' => $txn['state'], 'code' => 'gh-code']),
+			$this->db,
+		);
+		$location = $response->getHeaders()['Location'];
+		$this->assertStringStartsWith('shipard://auth?login=oidc&code=', $location);
+		parse_str((string) parse_url($location, PHP_URL_QUERY), $params);
+
+		$this->assertSame(401, $this->getStatus($this->exchange(['code' => $params['code']])));
+
+		// Nové přihlášení — kód z prvního pokusu propadl.
+		$this->db->transactions = [];
+		$handoff = $this->nativeHandoff('github');
+		$payload = $this->exchange(['code' => $handoff, 'verifier' => self::NATIVE_VERIFIER])->getPayload();
+		$this->assertTrue($payload['success']);
+		$this->assertSame($userId, $payload['data']['user']['id']);
+
+		$this->github->failWith = new OidcException('oidc_provider_error', 'token exchange failed');
+		$this->db->transactions = [];
+		$failedTxn = $this->nativeTransaction('github');
+		$failed = $this->controller->callback(
+			$this->req('GET', '/_auth/oidc/callback', ['state' => $failedTxn['state'], 'code' => 'gh-code']),
+			$this->db,
+		);
+		$this->assertSame('shipard://auth?login_error=oidc_provider_error', $failed->getHeaders()['Location']);
+	}
+
 	// --- připojení účtu pozvánkou (#44 D9) ---
 
 	private function invitedUser(array $row = []): int
