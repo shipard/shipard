@@ -67,3 +67,12 @@ export function findSectionLabel(tree, sectionId) {
   const node = tree.find((n) => !n?.type && n?.id === sectionId);
   return node?.label ?? sectionId;
 }
+
+/**
+ * Položka, která se neotevírá v obsahu aplikace, ale v novém okně
+ * (miniaplikace, #184 U5). Nemůže být aktivní položkou navigace — výchozí
+ * položka po přihlášení ani zapamatovaná záložka ji proto přeskakují.
+ */
+export function opensWindow(node) {
+  return node?.type === 'miniApp';
+}

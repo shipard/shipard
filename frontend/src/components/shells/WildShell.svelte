@@ -19,7 +19,7 @@
   import { navigationStore } from '../../stores/navigation.svelte.js';
   import { wildShellStore } from '../../stores/wildShell.svelte.js';
   import { resolveLanding } from '../../utils/wildLanding.js';
-  import { findLeafById, flattenLeaves } from '../../utils/navTree.js';
+  import { findLeafById, flattenLeaves, opensWindow } from '../../utils/navTree.js';
   import { iconChat } from '../../icons.js';
   import { t } from '../../i18n/index.js';
 
@@ -116,12 +116,16 @@
       filter: item.filter,
       fixedViewGroup: item.fixedViewGroup,
       icon: item.icon,
+      miniAppId: item.miniAppId,
     });
   }
 
   // Klik na leaf záložku (i z dropdownu skupiny) — zapiš + naviguj (R6).
+  // Miniaplikace otevírá nové okno — záložkou sekce se nestává (#184 U5).
   function handleTabNavigate(leaf) {
-    wildShellStore.recordTab(wildShellStore.browsingSection, leaf.id);
+    if (!opensWindow(leaf)) {
+      wildShellStore.recordTab(wildShellStore.browsingSection, leaf.id);
+    }
     navigateLeaf(leaf);
   }
 
@@ -152,9 +156,11 @@
         wildShellStore.recordTab(sectionId, 'ai');
         return;
       }
+      // Položka, která otevírá okno (miniaplikace), přistáním sekce není.
+      const landing = (candidates) => candidates.find((n) => !opensWindow(n)) ?? null;
       leaf = sectionId === null
-        ? nodes.find((n) => n.type === 'dashboard') ?? nodes[0] ?? null
-        : flattenLeaves(nodes)[0] ?? null;
+        ? nodes.find((n) => n.type === 'dashboard') ?? landing(nodes)
+        : landing(flattenLeaves(nodes));
     }
     if (!leaf) return; // prázdná sekce — server ji nevrací, defenzivně
     wildShellStore.recordTab(sectionId, leaf.id);

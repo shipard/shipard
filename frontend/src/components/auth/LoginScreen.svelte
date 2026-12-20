@@ -8,6 +8,8 @@
   import { translateError } from '../../i18n/errors.js';
   import Notice from '../ui/Notice.svelte';
   import AuthScreen from './AuthScreen.svelte';
+  import { currentMiniAppId } from '../../miniApps/route.js';
+  import { miniAppReturnTo } from '../../utils/miniAppRoute.js';
 
   let { onSuccess } = $props();
 
@@ -42,8 +44,11 @@
   function startOidc(providerId) {
     loginNotice.clear();
     // Rozjednaná OP transakce (?op_auth=…) by plnou navigaci na IdP
-    // nepřežila — server ji vrátí v handoff redirectu (return_to).
-    const returnTo = opAuth.txn ? `?op_auth=${opAuth.txn}` : null;
+    // nepřežila — server ji vrátí v handoff redirectu (return_to). Stejně
+    // se vrací id miniaplikace, ze které přihlášení začalo (#184 U2) —
+    // poskytovatel vrací na /app/ a start adresu přepíše zpět. Transakce
+    // OP má přednost, obojí najednou se neposílá.
+    const returnTo = opAuth.txn ? `?op_auth=${opAuth.txn}` : miniAppReturnTo(currentMiniAppId());
     window.location.href = oidcStartUrl(providerId, returnTo);
   }
 

@@ -72,12 +72,13 @@
     </script>
     <!--
       PWA (tasks/pwa-v1.md, #52): manifest-only, bez service workeru.
-      Relativní href záměrně: dokument žije vždy přesně na /app/ (prod)
-      resp. /{ds-id}/app/ (dev) — SPA bez URL routingu — takže
-      ../api/v1/… míří na správné API a icons/… na public/app/icons/
-      v obou režimech. Kdyby někdy přibyl URL routing s hlubšími cestami,
-      je potřeba <base> nebo absolutizace. Vite tyto href nechává být
-      (neresolvují se na soubor v frontend/).
+      Relativní href platí jen pro dokument přesně na /app/ (prod) resp.
+      /{ds-id}/app/ (dev): ../api/v1/… míří na API a icons/… na
+      public/app/icons/. Dokument ale žije i hlouběji — miniaplikace jsou
+      na /app/<id>/ (#184) — proto oba odkazy start aplikace přepisuje na
+      absolutní a v miniaplikaci odkaz na manifest hlavní aplikace odebírá
+      (syncDocumentLinks() v src/miniApps/route.js). Vite tyto href nechává
+      být (neresolvují se na soubor v frontend/).
       theme-color je statická Shipard primary (--shpd-color-primary);
       přebarvování podle DS vzhledu je mimo scope a nesahá do theme
       bootstrapu výše.

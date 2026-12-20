@@ -13,6 +13,7 @@
   //   iconOnly   jen ikona (úzký řádek) — název nese `aria-label`
   //   placement  strana bubliny (výchozí 'top': řádek je dole)
   //   inert      měřicí kopie: bez bubliny, mimo Tab a bez `data-testid`
+  //   actions    nabízet v bublině navigační akce položky (výchozí ano)
   import Badge from './Badge.svelte';
   import Icon from './Icon.svelte';
   import Popover from './Popover.svelte';
@@ -20,7 +21,7 @@
   import { iconInfo, resolveIcon } from '../../icons.js';
   import { progressText } from '../../utils/statusItems.js';
 
-  let { item, iconOnly = false, placement = 'top', inert = false } = $props();
+  let { item, iconOnly = false, placement = 'top', inert = false, actions = true } = $props();
 
   let open = $state(false);
   let anchor = $state(null);
@@ -62,7 +63,7 @@
 
 {#if open && !inert}
   <Popover open={true} {anchor} {placement} onClose={close} testid="status-popover-{item.id}">
-    <StatusItemDetails items={[item]} onAction={close} />
+    <StatusItemDetails items={[item]} {actions} onAction={close} />
   </Popover>
 {/if}
 

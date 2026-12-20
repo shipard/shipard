@@ -21,6 +21,12 @@ import { exchangeOidc } from './api/auth.js'
 import { nativeStore } from './stores/native.svelte.js'
 import { NATIVE_MOCK_FLAG, isNativeAvailable } from './native/bridge.js'
 import { API_BASE_URL } from './api/config.js'
+import { miniAppIdFromReturn } from './utils/miniAppRoute.js'
+import { miniAppUrl, syncDocumentLinks } from './miniApps/route.js'
+
+// Odkazy dokumentu (manifest, ikona) nese index.html relativně k /app/ —
+// dokument ale žije i na adrese miniaplikace /app/<id>/ (#184 U8).
+syncDocumentLinks()
 
 // Inicializace mobilní detekce (matchMedia listener). Jednou na začátku.
 layoutStore.initLayout()
@@ -100,6 +106,15 @@ async function boot() {
           const opTxn = parseOpAuth(search)
           if (opTxn) {
             opAuth.set(opTxn)
+          } else {
+            // Přihlášení začalo v miniaplikaci (return_to `?app=<id>`, #184
+            // U2): poskytovatel vrací na /app/, adresa se přepíše zpět na
+            // miniaplikaci ještě před mountem — App pak zvolí hostitele.
+            const miniAppId = miniAppIdFromReturn(search)
+            if (miniAppId) {
+              history.replaceState(null, '', miniAppUrl(miniAppId))
+              syncDocumentLinks()
+            }
           }
         } else {
           showSignInError('oidc_invalid_state')

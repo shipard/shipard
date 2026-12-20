@@ -9,10 +9,32 @@
   import SetPasswordScreen from './components/auth/SetPasswordScreen.svelte';
   import LinkConfirmScreen from './components/auth/LinkConfirmScreen.svelte';
   import OpAuthScreen from './components/auth/OpAuthScreen.svelte';
-  import AppShell from './components/layout/AppShell.svelte';
   import StatusScreen from './components/ui/StatusScreen.svelte';
+  import CenteredScreen from './components/ui/CenteredScreen.svelte';
+  import Notice from './components/ui/Notice.svelte';
+  import Button from './components/ui/Button.svelte';
+  import { currentMiniAppId } from './miniApps/route.js';
+  import { t } from './i18n/index.js';
   import { appInfoStore } from './stores/appInfo.svelte.js';
   import { nativeStore } from './stores/native.svelte.js';
+
+  // Dokument na adrese `/app/<id>/` je miniaplikace (#184): přihlášený
+  // uživatel dostane místo hlavní aplikace jejího hostitele. Adresa se za
+  // běhu nemění (start ji po návratu z přihlášení přepisuje před mountem).
+  const miniAppId = currentMiniAppId();
+
+  // Rozdělení buildu (#184 U9): obal hlavní aplikace i hostitel
+  // miniaplikací jsou samostatné chunky — miniaplikace hlavní aplikaci
+  // nestahuje a naopak. Přihlášení a stavová obrazovka zůstávají společné.
+  function loadShell() {
+    return miniAppId
+      ? import('./components/miniApps/MiniAppHost.svelte')
+      : import('./components/layout/AppShell.svelte');
+  }
+
+  function reload() {
+    window.location.reload();
+  }
 
   const screen = $derived(startScreen({
     unavailable: appInfoStore.unavailable,
@@ -55,8 +77,26 @@
   <LinkConfirmScreen onLeave={handleTokenScreenLeave} />
 {:else if screen === 'app'}
   <!-- Jednotný shell pro všechny přihlášené (revize D10, task hosting-07):
-       ne-admin dostává serverem ořezanou navigaci, portál je panel. -->
-  <AppShell />
+       ne-admin dostává serverem ořezanou navigaci, portál je panel.
+       Na adrese miniaplikace je místo něj hostitel miniaplikací. Chunk,
+       který se nestáhl (výpadek sítě, nová verze na serveru), končí
+       hláškou s obnovením stránky. -->
+  {#await loadShell() then shell}
+    {#if miniAppId}
+      <shell.default {miniAppId} />
+    {:else}
+      <shell.default />
+    {/if}
+  {:catch}
+    <CenteredScreen testid="app-load-failed">
+      <div class="shpd-app-load-failed">
+        <Notice tone="danger" title={t('app.loadFailed.title')}>
+          {t('app.loadFailed.text')}
+        </Notice>
+        <Button label={t('app.loadFailed.reload')} variant="primary" onclick={reload} />
+      </div>
+    </CenteredScreen>
+  {/await}
 {:else}
   <LoginScreen onSuccess={handleLoginSuccess} />
 {/if}
@@ -69,3 +109,12 @@
     <panel.default />
   {/await}
 {/if}
+
+<style>
+  .shpd-app-load-failed {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--shpd-space-md);
+  }
+</style>

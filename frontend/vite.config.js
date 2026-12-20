@@ -30,10 +30,20 @@ export default defineConfig({
   build: {
     outDir: '../public/app',
     emptyOutDir: true,
-    // SPA za loginem, jeden vstup: code-splitting per obrazovka záměrně
-    // neděláme, líně se načítá jen editor Markdownu (#192). Hlavní chunk
-    // aplikace limit varování dávno přerostl (~860 kB, 255 kB gzip) —
-    // varování při sestavení je známé, limit se kvůli němu nezvedá.
+    // SPA za loginem, jeden vstup. Code-splitting per obrazovka hlavní
+    // aplikace záměrně neděláme; dělí se jen to, co se s hlavní aplikací
+    // nenačítá vždy (dynamické importy, chunky nechává na Rollupu):
+    //   - obal hlavní aplikace `AppShell` × hostitel miniaplikací
+    //     `MiniAppHost` — `App.svelte` načte jeden z nich podle adresy
+    //     dokumentu (#184 U9); vstupní chunk nese jen to, co mají společné
+    //     (přihlášení, API klient, i18n, vzhled, most, stavový řádek);
+    //   - komponenty miniaplikací z registru `src/miniApps/index.js`,
+    //     každá zvlášť;
+    //   - editor Markdownu (#192).
+    // Že miniaplikace nic z hlavní aplikace staticky neimportuje, hlídá
+    // `tests/Unit/miniAppImports.test.mjs`. Chunk hlavní aplikace limit
+    // varování dávno přerostl (~860 kB, 255 kB gzip) — varování při
+    // sestavení je známé, limit se kvůli němu nezvedá.
     chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {

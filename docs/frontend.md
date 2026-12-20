@@ -176,6 +176,17 @@ chunk parseru (`convert`); `index` ani `vendor` ProseMirror obsahovat
 nesmí. Nový balíček, který editor potřebuje, patří do vzoru — jinak skončí
 ve `vendor`.
 
+**Hlavní aplikace × miniaplikace** (#184 U9). Vstupní chunk `index` nese
+jen to, co je společné — přihlášení, API klient, i18n, vzhled, most
+a stores. Obal hlavní aplikace (`AppShell` se vším, co z něj vede) a hostitel
+miniaplikací (`MiniAppHost`) jsou samostatné chunky: `App.svelte` načte
+dynamickým importem jeden z nich podle adresy dokumentu. Komponenty
+miniaplikací jsou další chunky, každá zvlášť (registr
+`src/miniApps/index.js`). Co sdílí hostitel s hlavní aplikací (stavový
+řádek), vyčlení Rollup do společného chunku. Drží to jen graf statických
+importů — hlídá ho `tests/Unit/miniAppImports.test.mjs`; viz Miniaplikace
+níže.
+
 ### Vývojářský dashboard (`/_dev/`)
 
 Druhý vstup Vite (`dev.html`, `vite.dev.config.js`, #103 D57): samostatná
@@ -874,6 +885,17 @@ mezi položky `_top`) položku `{"id": "page:<globální id>", "label": "…",
 mezi viewery podle `navOrder`; stránku `adminOnly` ne-správce nedostane.
 Viz Stránka modulu níže.
 
+**Miniaplikace** (#184 U5): modul s polem `miniApps` a `navSection` přidá
+položku `{"id": "miniApp:<id>", "label": "…", "type": "miniApp",
+"miniAppId": "<id>", "icon": "…"}`. Neotevírá se v obsahu, ale **v novém
+okně** na adrese miniaplikace — zpracuje ji `navigationStore.navigate()`
+(jediné místo, kudy jde klik ve všech shellech i výběr v paletě): zavolá
+`openMiniApp()` a aktivní položku, nedávné položky ani čekající nápovědy
+nemění. Položka, která otevírá okno (`opensWindow()` v `utils/navTree.js`),
+proto není výchozí položkou po přihlášení (`ensureDefaultActiveItem`) ani
+záložkou či přistáním sekce v shellu wild; shelly jí při normalizaci
+položky předávají `miniAppId`. Viz Miniaplikace níže.
+
 ### Sidebar — badge stavů sekcí
 
 Signalizace „v této sekci na tebe něco čeká" (UI shells Fáze 3, issue #45)
@@ -948,20 +970,92 @@ patří: `docs/design-system.md` §8 → Hlášky a pruhy.
   `role="status"` pro ohlášení — ta žije i bez řádku a na telefonu),
   `ui/StatusChip.svelte` (štítek = tlačítko s bublinou; sdílený i pro
   miniaplikace), `ui/StatusItemDetails.svelte` (obsah bubliny — sdílí ho
-  štítek, „+N“ i seznam na telefonu). Akce bubliny provádí
+  štítek, „+N“ i seznam na telefonu). Všechny tři mají prop `actions`
+  (výchozí `true`): hostitel miniaplikací ho vypíná a položky jsou v něm
+  jen k přečtení — cíle akcí jsou obrazovky hlavní aplikace. Akce bubliny
+  provádí
   `utils/navActions.js` → `runNavAction()` — navigační druhy
   (`open_viewer`, `open_panel`, `open_report`, `open_page`) jako holá
   volání `navigationStore`; překlad akce na volání je čistá `navCall()`
   (`utils/navActionCall.js`), sdílená se spouštěčem akcí.
 - **Fixní vrstvy:** `AppShell` nastaví na `<html>` vlastnost
   `--shpd-statusbar-offset` (výška řádku, jen když ho kreslí; výchozí
-  hodnota tokenu je nula). `ChatPanel` a `ViewerDetailDrawer` podle ní
+  hodnota tokenu je nula) — `applyStatusBarOffset()` z
+  `utils/statusBarOffset.js`, stejně ji nastavuje hostitel miniaplikací. `ChatPanel` a `ViewerDetailDrawer` podle ní
   končí nad řádkem, `GlobalToast`, lokální toasty Dashboardu a portálu
   a panel simulace mostu stojí o ni výš.
 - **`data-testid`:** `status-bar` (atribut `data-mode` = režim rozložení),
   `status-item-<id>`, `status-popover-<id>`, `status-more`,
   `status-more-popover`, `status-detail-<id>`, `status-live`, na telefonu
   `status-indicator` a `status-indicator-popover`.
+
+### Miniaplikace
+
+Rozhraní na celou obrazovku mimo hlavní aplikaci (#184,
+`tasks/mini-apps-core.md`; pojem, deklarace a endpointy
+[mini-apps.md](mini-apps.md)). Dokument na adrese `/app/<id>/` (ve vývoji
+`/<ID zdroje dat>/app/<id>/`) je táž SPA — nginx vrací `index.html` pro
+každou cestu pod `/app/` — a o tom, co nakreslí, rozhoduje adresa.
+
+- **Adresa:** čisté funkce `utils/miniAppRoute.js` (`miniAppIdFromPath`,
+  `miniAppIdFromReturn`, `miniAppReturnTo`, `miniAppPath`, `appPath`,
+  `documentLinks`; testy `tests/Unit/miniAppRoute.test.mjs`) a tenká
+  obálka nad adresou stránky `miniApps/route.js` (`currentMiniAppId()`,
+  `miniAppUrl()`, `mainAppUrl()`, `openMiniApp()`, `openMainApp()`,
+  `syncDocumentLinks()`). Miniaplikace je jen přesně `/app/<id>` s platným
+  id; neplatné a rezervované id (`assets`, `icons`) i hlubší cesta vedou do
+  hlavní aplikace. Tvar id musí odpovídat `MiniAppDeclaration` na serveru.
+- **Volba obrazovky:** `App.svelte` volí obrazovku jako dřív
+  (`startScreen()`); stavová obrazovka, přihlášení a obrazovky odkazů
+  z e-mailu jsou společné. Pro `screen === 'app'` načte dynamickým importem
+  `MiniAppHost` (je-li v adrese miniaplikace), nebo `AppShell`. Chunk, který
+  se nestáhl, končí hláškou s tlačítkem Načíst znovu
+  (`data-testid="app-load-failed"`).
+- **Přihlášení:** heslem uživatel v miniaplikaci zůstane sám (adresa se
+  nemění). Přes poskytovatele posílá `LoginScreen` `returnTo` `?app=<id>`;
+  poskytovatel vrací na `/app/` a `main.js` po úspěšné výměně kódu přepíše
+  adresu na miniaplikaci (`history.replaceState`) ještě před mountem.
+  Transakce OP (`?op_auth`) má přednost a `app` se s ní neposílá. Chyba
+  přihlášení přes poskytovatele se vrací na `/app/` (známá mez).
+- **Odkazy dokumentu** (U8): `index.html` nese manifest a `apple-touch-icon`
+  relativně k `/app/`; `syncDocumentLinks()` je při startu přepíše na
+  absolutní a v miniaplikaci odkaz na manifest hlavní aplikace odebere —
+  „Nainstalovat“ by z ní nainstalovalo hlavní aplikaci.
+- **Hostitel `components/miniApps/MiniAppHost.svelte`** (U6): lišta
+  v barvách chrome (ikona a název miniaplikace; přepínač miniaplikací, jen
+  když jich uživatel má víc — přepnutí je přechod na adresu; uživatel
+  s nabídkou Otevřít Shipard a Odhlásit), obsah, pod ním `StatusBar`
+  s `actions={false}` (i na telefonu) a nad vším `GlobalToast`. Startuje
+  `statusItemsStore` a nastavuje posun fixních vrstev jako `AppShell`.
+  Titulek okna je název miniaplikace. Odhlášení (`signOut()`) odhlásí
+  i hlavní aplikaci v tomtéž prohlížeči — relaci sdílejí. Vzhled a jazyk
+  jdou z preferencí uživatele jako v aplikaci (načítá je start a přihlášení).
+- **Seznam a komponenta:** hostitel načte `GET /_ui/mini-apps`
+  (`api/miniApps.js` → `list()`), najde miniaplikaci z adresy a její
+  komponentu vezme z registru **`miniApps/index.js`** (`klíč component →
+  () => import(…)`, `loadMiniAppComponent()`). Miniaplikace, kterou seznam
+  nemá (neznámá, vypnutý modul, jen pro správce), nebo jejíž komponentu
+  build nezná, dostane hlášku s tlačítkem Otevřít Shipard; chyba načtení
+  hlášku s Načíst znovu. Odpověď 401 uživatele vrátí na přihlášení.
+- **Komponenta miniaplikace** dostává props `app` (`{id, name, icon,
+  component}`) a `api` (`{read(operace, parametry), write(operace,
+  tělo)}` — `miniAppApi(id)`, vlastní endpointy miniaplikace). Výjimku při
+  vykreslení zachytí `<svelte:boundary>` hostitele (hláška místo prázdné
+  obrazovky). Operace zápisu ve zdroji dat jen ke čtení vrací 403
+  `DS_READ_ONLY` — toast i štítek stavového řádku přijdou z `api/client.js`
+  jako v aplikaci.
+- **Hranice chunků** (U9): hostitel ani nic v `miniApps/` staticky
+  neimportuje `AppShell`, `Sidebar`, `ContentArea` ani `components/shells/`,
+  vstup aplikace staticky nedosáhne na hlavní aplikaci, hostitele ani
+  komponentu miniaplikace a komponenty miniaplikací načítá jen registr
+  dynamickým importem — `tests/Unit/miniAppImports.test.mjs` prochází graf
+  importů a při porušení vypíše cestu.
+- **`data-testid`:** `mini-app-host` (atributy `data-mini-app` = id
+  a `data-status` = `loading` / `ready` / `unknown` / `failed`),
+  `mini-app-title`, `mini-app-switcher`, `mini-app-switcher-menu`,
+  `mini-app-switch-<id>`, `mini-app-user`, `mini-app-user-menu`,
+  `mini-app-open-shipard`, `mini-app-logout`, `mini-app-unknown`,
+  `mini-app-go-shipard`, `mini-app-failed`, `mini-app-crashed`.
 
 ### Stránka Doplňky
 

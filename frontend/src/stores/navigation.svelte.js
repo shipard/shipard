@@ -10,7 +10,8 @@
 // znovu při následujících tab switchích na stejný viewer.
 
 import { get } from '../api/client.js';
-import { findLeafById, findRootSectionId } from '../utils/navTree.js';
+import { findLeafById, findRootSectionId, opensWindow } from '../utils/navTree.js';
+import { openMiniApp } from '../miniApps/route.js';
 import { recordRecent } from '../utils/recents.js';
 import { authStore } from './auth.svelte.js';
 
@@ -66,6 +67,13 @@ const DASHBOARD_ITEM = Object.freeze({
 });
 
 function navigate(item) {
+  // Miniaplikace (#184 U5) se otevírá v novém okně na vlastní adrese —
+  // aktivní položka, čekající nápovědy ani nedávné položky se nemění.
+  // Jediné místo: tudy jde klik ve všech shellech i výběr v paletě.
+  if (opensWindow(item)) {
+    openMiniApp(item.miniAppId);
+    return;
+  }
   const normalized = {
     id: item.id,
     label: item.label,
@@ -369,7 +377,7 @@ async function refreshAfterModulesChange() {
 /**
  * Nastav výchozí activeItem v app módu — voláno po loadu navigace, pokud
  * zatím není nic vybraného. Výchozí = první root-level leaf stromu (uzel
- * s `type`; sekce bez `type` se přeskočí) — na hosting DS portál, jinde
+ * s `type`; sekce bez `type` a miniaplikace se přeskočí) — na hosting DS portál, jinde
  * Dashboard (D6). Fallback při prázdném/chybějícím stromu: Dashboard.
  * Settings/account mód tím neovlivňujeme.
  */
@@ -377,7 +385,9 @@ function ensureDefaultActiveItem(navTree = null) {
   if (mode !== 'app' || appActiveItem !== null) {
     return;
   }
-  const leaf = Array.isArray(navTree) ? navTree.find((n) => n?.type) : null;
+  // Položka, která otevírá okno (miniaplikace), výchozí být nesmí — okno
+  // by se otevíralo samo po každém přihlášení.
+  const leaf = Array.isArray(navTree) ? navTree.find((n) => n?.type && !opensWindow(n)) : null;
   if (!leaf) {
     appActiveItem = { ...DASHBOARD_ITEM };
     return;

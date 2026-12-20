@@ -20,6 +20,7 @@
   import { sectionBadgesStore } from '../../stores/sectionBadges.svelte.js';
   import { shellStore } from '../../stores/shell.svelte.js';
   import { statusItemsStore } from '../../stores/statusItems.svelte.js';
+  import { applyStatusBarOffset } from '../../utils/statusBarOffset.js';
 
   // Resolver shellu (R2): alternativní shell jen na desktopu v app módu —
   // mobil (D5) i settings/account módy (D6) jedou vždy v sidebar-style
@@ -89,17 +90,13 @@
   // Řádek je jen na desktopu a jen s položkami (D5, D8). Fixní vrstvy
   // u spodního okraje (chat, toast, šuplík detailu) stojí nad ním: jeho
   // aktuální výšku čtou z `--shpd-statusbar-offset` na <html> — výchozí
-  // hodnota tokenu je nula. Výraz je stejný jako výška řádku v StatusBar.
+  // hodnota tokenu je nula (`utils/statusBarOffset.js`, sdílené s hostitelem
+  // miniaplikací).
   const statusBarVisible = $derived(!layoutStore.isMobile && statusItemsStore.items.length > 0);
 
   $effect(() => {
     if (!statusBarVisible) return;
-    const root = document.documentElement;
-    root.style.setProperty(
-      '--shpd-statusbar-offset',
-      'calc(var(--shpd-statusbar-height) + env(safe-area-inset-bottom))',
-    );
-    return () => root.style.removeProperty('--shpd-statusbar-offset');
+    return applyStatusBarOffset();
   });
 </script>
 

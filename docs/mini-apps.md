@@ -8,7 +8,7 @@ o žádné konkrétní miniaplikaci neví.
 
 Design: issue #184 (D1–D15), upřesnění U1–U9 v `tasks/mini-apps-core.md`.
 Tento dokument popisuje obecnou vrstvu. PWA miniaplikací, vazba na záznam
-zařízení a displeje jsou navazující práce (§ 6).
+zařízení a displeje jsou navazující práce (§ 10).
 
 ## 1. Pojem a hranice
 
@@ -178,7 +178,90 @@ Fixtura pro testy jádra: `tests/Fixtures/modules/test/miniApps`
 mimo kontrakt; miniaplikace jen pro správce, bez navigace, s chybějící
 třídou). Testy jádra na vývojářském doplňku s Hodinami nezávisí.
 
-## 6. Co zatím není
+## 6. Hostitel
+
+Dokument na adrese miniaplikace je táž SPA jako hlavní aplikace; pro
+přihlášeného uživatele ale `App.svelte` místo obalu hlavní aplikace načte
+**hostitele miniaplikací** (`components/miniApps/MiniAppHost.svelte`):
+
+- lišta s ikonou a názvem miniaplikace, **přepínač miniaplikací** (jen když
+  jich uživatel má víc) a uživatel s nabídkou **Otevřít Shipard** (nové
+  okno na `/app/`) a **Odhlásit**;
+- obsah = komponenta miniaplikace na celou zbylou plochu;
+- pod obsahem **stavový řádek**, nad vším globální oznámení.
+
+Vzhled a jazyk jdou z preferencí uživatele jako v aplikaci. Položky
+stavového řádku jsou v miniaplikaci **jen k přečtení** — jejich navigační
+akce vedou na obrazovky hlavní aplikace, proto se nenabízejí.
+
+Miniaplikace, kterou uživatel nemá (neznámé id, vypnutý modul, jen pro
+správce), dostane hlášku s tlačítkem do Shipardu. Adresa s id, které nemá
+platný tvar, je adresa hlavní aplikace.
+
+**Odhlášení z miniaplikace odhlásí i hlavní aplikaci** v tomtéž prohlížeči:
+relaci sdílí celý origin. Je to záměr (D2).
+
+## 7. Přihlášení
+
+Přímé otevření adresy bez přihlášení ukáže běžnou přihlašovací obrazovku.
+
+- **Heslem** — adresa se nemění, po přihlášení je uživatel v miniaplikaci.
+- **Přes poskytovatele (OIDC)** — přihlášení posílá `return_to`
+  `?app=<id>`; poskytovatel vrací na `/app/?login=oidc&code=…&app=<id>`
+  a start aplikace po úspěšné výměně kódu přepíše adresu zpět na
+  miniaplikaci. Server kvůli tomu změnu nepotřeboval.
+
+Známá mez: **chyba** přihlášení přes poskytovatele se vrací na `/app/` —
+návrat bez transakce miniaplikaci nezná. Uživatel se přihlásí znovu
+a miniaplikaci otevře z navigace.
+
+Manifest hlavní aplikace miniaplikace nemá (start odkaz odebere) —
+„Nainstalovat“ by z ní nainstalovalo hlavní aplikaci. Vlastní manifest
+přinese `tasks/mini-apps-pwa.md`.
+
+## 8. Rozdělení buildu
+
+Miniaplikace nestahuje hlavní aplikaci a hlavní aplikace nestahuje
+miniaplikace:
+
+- **vstupní chunk** — jen společné: přihlášení, API klient, i18n, vzhled,
+  most nativní aplikace, stores;
+- **`AppShell`** — obal hlavní aplikace se vším, co z něj vede;
+- **`MiniAppHost`** — hostitel miniaplikací;
+- **jedna komponenta miniaplikace = jeden chunk**, načtený z registru
+  `frontend/src/miniApps/index.js`, až když ji někdo otevře.
+
+Hranici drží jen graf statických importů, a tu hlídá test
+`frontend/tests/Unit/miniAppImports.test.mjs` (`npm test`): hostitel ani
+miniaplikace nesmí staticky dosáhnout na `AppShell`, `Sidebar`,
+`ContentArea` ani `components/shells/`, vstup aplikace nesmí staticky
+dosáhnout na nic z toho ani na miniaplikace a komponentu miniaplikace
+smí načíst jen registr dynamickým importem. Podrobnosti frontendu:
+[frontend.md](frontend.md) → Miniaplikace.
+
+## 9. Jak přidat miniaplikaci
+
+1. **Deklarace** v `module.jsonc` modulu (§ 3). Id zvol s vědomím, že je
+   v adrese a musí být jedinečné napříč všemi moduly.
+2. **Třída endpointů** (§ 4) v `src/` modulu, když miniaplikace potřebuje
+   data: `operations()` + `run()`. Co zapisuje, je `POST`. Čas ber z
+   `$ctx->now`, chybu vstupu hlas `MiniAppInputException`, chybu databáze
+   nechytej.
+3. **Komponenta** `frontend/src/miniApps/<klíč>/<Název>.svelte` a řádek
+   v registru `frontend/src/miniApps/index.js`:
+   `<klíč>: () => import('./<klíč>/<Název>.svelte')`. Klíč = `component`
+   z deklarace a jméno adresáře. Komponenta dostává `app` a `api`
+   (`api.read(operace, parametry)`, `api.write(operace, tělo)`) a ze
+   serveru volá jen své operace. Z hlavní aplikace neimportuje nic —
+   sdílené prvky z `components/ui/`, `utils/` a `stores/` ano.
+4. **Texty** komponenty do `frontend/src/i18n/cs.js` a `en.js`
+   (`npm run check:i18n`), texty ze serveru z katalogu modulu
+   (`$ctx->texts()`).
+5. **Ověření:** `php scripts/modules-index.php` po změně `module.jsonc`,
+   `MiniAppRulesTest` (pravidla nad stromem), `npm test` (graf importů),
+   `npm run build`, pak `ds-upgrade` ve zdroji dat se zapnutým modulem.
+
+## 10. Co zatím není
 
 - **PWA miniaplikace** (D7) — vlastní manifest a instalace:
   `tasks/mini-apps-pwa.md`.

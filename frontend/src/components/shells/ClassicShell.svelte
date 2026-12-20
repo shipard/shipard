@@ -47,6 +47,7 @@
       filter: item.filter,
       fixedViewGroup: item.fixedViewGroup,
       icon: item.icon,
+      miniAppId: item.miniAppId,
     });
   }
 </script>

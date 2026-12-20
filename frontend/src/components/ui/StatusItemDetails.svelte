@@ -8,15 +8,19 @@
   // Props:
   //   items     položky ze `statusItemsStore.items`
   //   onAction  () => void — zavolá se po provedení akce (zavření bubliny)
+  //   actions   nabízet navigační akce (výchozí ano). Miniaplikace je
+  //             vypíná: položky jsou v ní jen k přečtení, cíle akcí jsou
+  //             obrazovky hlavní aplikace (#184 U6)
   import Button from './Button.svelte';
   import Icon from './Icon.svelte';
   import { iconInfo, resolveIcon } from '../../icons.js';
   import { t } from '../../i18n/index.js';
   import { NAV_ACTION_KINDS, runNavAction } from '../../utils/navActions.js';
 
-  let { items = [], onAction = () => {} } = $props();
+  let { items = [], onAction = () => {}, actions = true } = $props();
 
   function actionsOf(item) {
+    if (!actions) return [];
     return (item.actions ?? []).filter((action) => NAV_ACTION_KINDS.includes(action.kind));
   }
 

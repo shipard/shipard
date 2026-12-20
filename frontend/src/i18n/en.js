@@ -37,6 +37,23 @@ export default {
   'multilookup.placeholder': 'Search…',
   'multilookup.remove': 'Remove {name}',
 
+  // ── Miniaplikace ────────────────────────────────────────────────────────
+  // Mini apps (#184) — the host at /app/<id>/.
+  'miniApps.title': 'Mini app',
+  'miniApps.switch': 'Switch mini app',
+  'miniApps.userMenu': 'User',
+  'miniApps.openShipard': 'Open Shipard',
+  'miniApps.reload': 'Reload',
+  'miniApps.unknown.title': 'Mini app is not available',
+  'miniApps.unknown.text': 'The mini app "{id}" does not exist in this data source, or you do not have access to it.',
+  'miniApps.failed.title': 'The mini app could not be loaded',
+  'miniApps.failed.text': 'Check your connection and try again.',
+  'miniApps.crashed.title': 'The mini app ran into an error',
+  'miniApps.crashed.text': 'Reload the page. If the error persists, let your administrator know.',
+  'app.loadFailed.title': 'The application could not be loaded',
+  'app.loadFailed.text': 'Check your connection and reload the page.',
+  'app.loadFailed.reload': 'Reload',
+
   // ── Sidebar ─────────────────────────────────────────────────────────────
   'sidebar.language': 'Language',
   'sidebar.language.cs': 'Čeština',

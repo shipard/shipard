@@ -14,8 +14,11 @@
   // s každým obnovením.
   //
   // Props:
-  //   bar  kreslit řádek (AppShell ho na telefonu vypíná — tam je
-  //        indikátor v `MobileTopBar`, D8)
+  //   bar      kreslit řádek (AppShell ho na telefonu vypíná — tam je
+  //            indikátor v `MobileTopBar`, D8)
+  //   actions  nabízet v bublinách navigační akce položek (výchozí ano);
+  //            hostitel miniaplikací je vypíná — cíle akcí jsou obrazovky
+  //            hlavní aplikace (#184 U6)
   import Popover from '../ui/Popover.svelte';
   import StatusChip from '../ui/StatusChip.svelte';
   import StatusItemDetails from '../ui/StatusItemDetails.svelte';
@@ -24,7 +27,7 @@
   import { pickLayout, splitOverflow, zoneOf } from '../../utils/statusItems.js';
   import { untrack } from 'svelte';
 
-  let { bar = true } = $props();
+  let { bar = true, actions = true } = $props();
 
   let items = $derived(statusItemsStore.items);
   let announcement = $derived(statusItemsStore.announcement);
@@ -95,7 +98,7 @@
     <div class="shpd-statusbar__row" bind:this={rowEl}>
       <div class="shpd-statusbar__zone shpd-statusbar__zone--left">
         {#each zones.left as item (item.id)}
-          <StatusChip {item} {iconOnly} />
+          <StatusChip {item} {iconOnly} {actions} />
         {/each}
         {#if split.hidden.length > 0}
           <button
@@ -110,7 +113,7 @@
           >+{split.hidden.length}</button>
           {#if moreOpen}
             <Popover open={true} anchor={moreAnchor} placement="top" onClose={() => (moreOpen = false)} testid="status-more-popover">
-              <StatusItemDetails items={split.hidden} onAction={() => (moreOpen = false)} />
+              <StatusItemDetails items={split.hidden} {actions} onAction={() => (moreOpen = false)} />
             </Popover>
           {/if}
         {/if}
@@ -118,14 +121,14 @@
       {#if zones.center.length > 0}
         <div class="shpd-statusbar__zone shpd-statusbar__zone--center">
           {#each zones.center as item (item.id)}
-            <StatusChip {item} {iconOnly} />
+            <StatusChip {item} {iconOnly} {actions} />
           {/each}
         </div>
       {/if}
       {#if zones.right.length > 0}
         <div class="shpd-statusbar__zone shpd-statusbar__zone--right">
           {#each zones.right as item (item.id)}
-            <StatusChip {item} {iconOnly} />
+            <StatusChip {item} {iconOnly} {actions} />
           {/each}
         </div>
       {/if}

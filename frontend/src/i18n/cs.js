@@ -46,6 +46,23 @@ export default {
   'multilookup.placeholder': 'Hledat…',
   'multilookup.remove': 'Odebrat {name}',
 
+  // ── Miniaplikace ────────────────────────────────────────────────────────
+  // Miniaplikace (#184) — hostitel na adrese /app/<id>/.
+  'miniApps.title': 'Miniaplikace',
+  'miniApps.switch': 'Přepnout miniaplikaci',
+  'miniApps.userMenu': 'Uživatel',
+  'miniApps.openShipard': 'Otevřít Shipard',
+  'miniApps.reload': 'Načíst znovu',
+  'miniApps.unknown.title': 'Miniaplikace není dostupná',
+  'miniApps.unknown.text': 'Miniaplikace „{id}“ v tomto zdroji dat není, nebo k ní nemáte přístup.',
+  'miniApps.failed.title': 'Miniaplikaci se nepodařilo načíst',
+  'miniApps.failed.text': 'Zkontrolujte připojení a zkuste to znovu.',
+  'miniApps.crashed.title': 'V miniaplikaci nastala chyba',
+  'miniApps.crashed.text': 'Načtěte stránku znovu. Když chyba trvá, dejte vědět správci.',
+  'app.loadFailed.title': 'Aplikaci se nepodařilo načíst',
+  'app.loadFailed.text': 'Zkontrolujte připojení a načtěte stránku znovu.',
+  'app.loadFailed.reload': 'Načíst znovu',
+
   // ── Sidebar ─────────────────────────────────────────────────────────────
   'sidebar.language': 'Jazyk',
   'sidebar.language.cs': 'Čeština',

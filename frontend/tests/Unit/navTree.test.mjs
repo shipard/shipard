@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { flattenLeaves, findLeafById, findRootSectionId, findSectionLabel } from '../../src/utils/navTree.js';
+import { flattenLeaves, findLeafById, findRootSectionId, findSectionLabel, opensWindow } from '../../src/utils/navTree.js';
 
 // Vzorek stromu ve tvaru /_ui/navigation: root mixuje leafy (`type`)
 // a sekce (bez `type`, s `children`), sekce mohou mít pod-skupiny.
@@ -114,4 +114,11 @@ test('findSectionLabel: neznámá sekce → syrové id; null id / ne-pole → de
   assert.equal(findSectionLabel(tree, 'purchase'), 'purchase');
   assert.equal(findSectionLabel(tree, null), null);
   assert.equal(findSectionLabel(null, 'sales'), 'sales');
+});
+
+test('miniaplikace se otevírá v novém okně, ostatní položky v obsahu', () => {
+  assert.equal(opensWindow({ id: 'miniApp:clock', type: 'miniApp', miniAppId: 'clock' }), true);
+  for (const node of [{ type: 'viewer' }, { type: 'contentPage' }, { type: 'panel' }, { children: [] }, null, undefined]) {
+    assert.equal(opensWindow(node), false);
+  }
 });
