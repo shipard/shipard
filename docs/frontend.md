@@ -159,7 +159,7 @@ frontend/
 cd frontend
 npm install
 npm run build            # → ../public/app/ (aplikace) a ../public/_dev/ (vývojářský dashboard)
-npm run build:app        # jen aplikace; `build:dashboard` jen dashboard
+npm run build:app        # jen aplikace + kontrola rozdělení chunků; `build:dashboard` jen dashboard
 npm test                 # čisté funkce (tests/Unit/**/*.test.mjs)
 ```
 
@@ -183,8 +183,17 @@ miniaplikací (`MiniAppHost`) jsou samostatné chunky: `App.svelte` načte
 dynamickým importem jeden z nich podle adresy dokumentu. Komponenty
 miniaplikací jsou další chunky, každá zvlášť (registr
 `src/miniApps/index.js`). Co sdílí hostitel s hlavní aplikací (stavový
-řádek), vyčlení Rollup do společného chunku. Drží to jen graf statických
-importů — hlídá ho `tests/Unit/miniAppImports.test.mjs`; viz Miniaplikace
+řádek), vyčlení Rollup do společného chunku. Drží to graf statických
+importů — hlídá ho `tests/Unit/miniAppImports.test.mjs` — a **seznamy
+přednačítání** v hotovém buildu: Vite dává každému dynamickému importu
+seznam chunků, které prohlížeč stáhne s ním, a skládá ho až po minifikaci.
+Dva dynamické importy v jednom výrazu (ternár, i ten, který z `if` /
+`return` udělá až minifikátor) dostanou jeden společný seznam, a miniaplikace
+by tak přednačetla celý chunk hlavní aplikace. `App.svelte` má proto oba
+importy v šabloně, každý ve své větvi `{#if}`, a výsledek čte
+`scripts/check-chunks.mjs` na konci `npm run build:app` (chyba = build
+selže): s hostitelem ani s komponentou miniaplikace se nesmí stahovat
+`AppShell`, s hlavní aplikací hostitel ani miniaplikace. Viz Miniaplikace
 níže.
 
 `api/client.js` bere `t` a `language` **přímo ze storu jazyka**, ne přes
@@ -1055,7 +1064,9 @@ každou cestu pod `/app/` — a o tom, co nakreslí, rozhoduje adresa.
   vstup aplikace staticky nedosáhne na hlavní aplikaci, hostitele ani
   komponentu miniaplikace a komponenty miniaplikací načítá jen registr
   dynamickým importem — `tests/Unit/miniAppImports.test.mjs` prochází graf
-  importů a při porušení vypíše cestu.
+  importů a při porušení vypíše cestu. Co prohlížeč skutečně stáhne
+  (i přednačítání), hlídá nad hotovým buildem `scripts/check-chunks.mjs`
+  (Build a nasazení → Hlavní aplikace × miniaplikace).
 - **`data-testid`:** `mini-app-host` (atributy `data-mini-app` = id
   a `data-status` = `loading` / `ready` / `unknown` / `failed`),
   `mini-app-title`, `mini-app-switcher`, `mini-app-switcher-menu`,

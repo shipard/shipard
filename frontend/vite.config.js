@@ -41,7 +41,8 @@ export default defineConfig({
     //     každá zvlášť;
     //   - editor Markdownu (#192).
     // Že miniaplikace nic z hlavní aplikace staticky neimportuje, hlídá
-    // `tests/Unit/miniAppImports.test.mjs`. Chunk hlavní aplikace limit
+    // `tests/Unit/miniAppImports.test.mjs`; že ji hotový build ani
+    // nepřednačítá, `scripts/check-chunks.mjs` na konci `build:app`. Chunk hlavní aplikace limit
     // varování dávno přerostl (~860 kB, 255 kB gzip) — varování při
     // sestavení je známé, limit se kvůli němu nezvedá.
     chunkSizeWarningLimit: 600,

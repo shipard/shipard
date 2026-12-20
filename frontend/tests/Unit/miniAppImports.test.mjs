@@ -13,6 +13,10 @@
 //     mimo ně samé — do buildu vstupují jen dynamickým importem z registru.
 //
 // Dynamický `import()` hranu grafu netvoří: právě on dělá hranici chunku.
+//
+// Že hotový build miniaplikaci hlavní aplikaci ani **nepřednačítá** (seznamy
+// přednačítání skládá Vite až po minifikaci), hlídá `scripts/check-chunks.mjs`
+// po `npm run build`.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

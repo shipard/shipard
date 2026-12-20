@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
-    "build": "vite build && vite build -c vite.dev.config.js",
-    "build:app": "vite build",
+    "build": "npm run build:app && npm run build:dashboard",
+    "build:app": "vite build && node scripts/check-chunks.mjs",
     "build:dashboard": "vite build -c vite.dev.config.js",
     "dev:dashboard": "vite -c vite.dev.config.js --host",
     "preview": "vite preview",

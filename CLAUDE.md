@@ -424,7 +424,10 @@ smí názvy nést — tam jsou potřeba k práci.
   miniaplikace neimportují nic z hlavní aplikace** (`AppShell`, `Sidebar`,
   `ContentArea`, `components/shells/`) a vstup aplikace staticky nedosáhne
   na ně ani na miniaplikace; graf importů hlídá
-  `tests/Unit/miniAppImports.test.mjs` v `npm test`. Položku navigace
+  `tests/Unit/miniAppImports.test.mjs` v `npm test`, hotový build (i
+  přednačítání — dva dynamické importy v jednom výrazu sdílejí seznam,
+  proto je má `App.svelte` v šabloně každý ve své větvi)
+  `scripts/check-chunks.mjs` na konci `npm run build:app`. Položku navigace
   `miniApp` otevírá v novém okně jen `navigationStore.navigate()`. Fixtura
   `tests/Fixtures/modules/test/miniApps`; na živém serveru se vrstva zkouší
   miniaplikací Hodiny (`/app/clock/`) z vývojářského doplňku

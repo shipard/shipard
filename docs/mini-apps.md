@@ -231,13 +231,22 @@ miniaplikace:
 - **jedna komponenta miniaplikace = jeden chunk**, načtený z registru
   `frontend/src/miniApps/index.js`, až když ji někdo otevře.
 
-Hranici drží jen graf statických importů, a tu hlídá test
-`frontend/tests/Unit/miniAppImports.test.mjs` (`npm test`): hostitel ani
-miniaplikace nesmí staticky dosáhnout na `AppShell`, `Sidebar`,
-`ContentArea` ani `components/shells/`, vstup aplikace nesmí staticky
-dosáhnout na nic z toho ani na miniaplikace a komponentu miniaplikace
-smí načíst jen registr dynamickým importem. Podrobnosti frontendu:
-[frontend.md](frontend.md) → Miniaplikace.
+Hranici drží dvě věci a každou hlídá jiná kontrola:
+
+- **graf statických importů** — test
+  `frontend/tests/Unit/miniAppImports.test.mjs` (`npm test`): hostitel ani
+  miniaplikace nesmí staticky dosáhnout na `AppShell`, `Sidebar`,
+  `ContentArea` ani `components/shells/`, vstup aplikace nesmí staticky
+  dosáhnout na nic z toho ani na miniaplikace a komponentu miniaplikace
+  smí načíst jen registr dynamickým importem;
+- **přednačítání v hotovém buildu** — `frontend/scripts/check-chunks.mjs`
+  na konci `npm run build:app`: se vstupem miniaplikace se nesmí stahovat
+  chunk `AppShell` (ani jako přednačtení k dynamickému importu) a s hlavní
+  aplikací hostitel ani komponenta miniaplikace. Graf importů na to
+  nestačí — dva dynamické importy sloučené do jednoho výrazu sdílejí seznam
+  přednačítání, proto je má `App.svelte` v šabloně každý ve své větvi.
+
+Podrobnosti frontendu: [frontend.md](frontend.md) → Miniaplikace.
 
 ## 9. Jak přidat miniaplikaci
 
@@ -261,7 +270,8 @@ smí načíst jen registr dynamickým importem. Podrobnosti frontendu:
    ([dev/mini-app-demo.md](dev/mini-app-demo.md)).
 5. **Ověření:** `php scripts/modules-index.php` po změně `module.jsonc`,
    `MiniAppRulesTest` (pravidla nad stromem), `npm test` (graf importů),
-   `npm run build`, pak `ds-upgrade` ve zdroji dat se zapnutým modulem.
+   `npm run build` (na konci kontrola chunků), pak `ds-upgrade` ve zdroji
+   dat se zapnutým modulem.
 
 ## 10. Co zatím není
 
