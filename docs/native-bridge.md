@@ -440,25 +440,69 @@ vloženém WebView odmítají.
 Parametry:
 
 ```json
-{ "url": "https://firma.example.com/api/v1/_auth/oidc/start?provider=entra", "callbackScheme": "shipard" }
+{
+  "url": "https://firma.example.com/api/v1/_auth/oidc/start?provider=google&native=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+  "callbackScheme": "shipard"
+}
 ```
 
 Výsledek:
 
 ```json
-{ "callbackUrl": "shipard://auth?code=Zk3vT8qLm1" }
+{ "callbackUrl": "shipard://auth?login=oidc&code=Zk3vT8qLm1" }
 ```
 
 | Pole | Popis |
 |---|---|
-| `url` | adresa, která se otevře; `https` na povoleném originu (§2.1) |
+| `url` | adresa, která se otevře; `https` **na originu volající stránky** (#177 U84) — jiný origin aplikace odmítne `INVALID_PARAMS`, i kdyby byl mezi povolenými (§2.1) |
 | `callbackScheme` | schéma návratové adresy; ve verzi 1 vždy `shipard` |
-| `callbackUrl` | adresa, na kterou se prohlížeč vrátil, se vším, co k ní server připojil |
+| `callbackUrl` | adresa, na kterou se systémové okno vrátilo, se vším, co k ní server připojil |
 
-Chyby: `CANCELLED`, `INVALID_PARAMS`.
+Chyby: `CANCELLED` (uživatel okno zavřel), `INVALID_PARAMS`.
 
-Tvar volání je pevný. Průběh na serveru — návratové schéma, `return_to`
-a předání handoff kódu ([auth.md](auth.md) → OIDC flow) — doplní task 7.
+Tvar volání je pevný od první verze. Průběh na serveru a ve webové
+aplikaci (#177 U79–U83, [auth.md](auth.md) → OIDC flow):
+
+**Kdo jde přes `auth.external`** (U79). Webová aplikace s capability
+`auth.external` pošle mostem každého poskytovatele z `auth.providers`
+**kromě Shipard ID** (`shipard-id`). Shipard ID vede na portál hostingu,
+který je v aplikaci povolený origin, a zůstává navigací ve WebView —
+sdílí tak relaci hostingu (#177 D57). Bez capability se nic nemění:
+tlačítko poskytovatele naviguje hlavní rámec jako v prohlížeči.
+
+**Průběh:**
+
+1. Webová aplikace vytvoří `verifier` (32 náhodných bajtů, base64url bez
+   zarovnání) a **výzvu** = base64url(SHA-256(`verifier`)) — PKCE S256,
+   přesně 43 znaků. `verifier` zůstává v paměti stránky.
+2. Zavolá `auth.external` s `url` = `GET /_auth/oidc/start` s parametry
+   `provider`, `native` = výzva a nepovinným `return` (návrat po
+   přihlášení — `?op_auth=…`, `?app=…`).
+3. Server výzvu uloží do transakce přihlášení a přesměruje na
+   poskytovatele. Redirect URI k poskytovateli se nemění — jeho
+   konfigurace o aplikaci neví. `native` jiného tvaru server ignoruje
+   a přihlášení pak končí jako v prohlížeči, mimo aplikaci.
+4. Po přihlášení server místo adresy aplikace přesměruje na
+   `shipard://auth?login=oidc&code={handoff}` a připojí návratové
+   parametry (`&op_auth=…`). Chyba jde na
+   `shipard://auth?login_error={kód}` (kódy v [auth.md](auth.md) →
+   Chybové kódy). Schéma je pevné, nikdy z požadavku. Na adresu webové
+   aplikace jde jen chyba, kdy transakce neexistuje (neznámý `state`).
+5. Systémové okno se zavře a most vrátí `callbackUrl`. Webová aplikace
+   z ní přečte `code` a vymění ho: `POST /_auth/oidc/exchange` s tělem
+   `{code, verifier}`. Server kód vymění jen s `verifier`, jehož otisk se
+   rovná uložené výzvě; bez něj nebo s jiným vrací 401 jako u neplatného
+   kódu a kód tím propadá.
+6. Odpověď je stejná jako u přihlášení heslem; webová aplikace relaci
+   uloží a pokračuje jako po návratu od poskytovatele v prohlížeči.
+
+`callbackUrl` s `login_error` ukáže webová aplikace stejnou hláškou jako
+`?login_error=` v prohlížeči. `CANCELLED` neukáže nic — přihlašovací
+obrazovka zůstává. Ostatní chyby mostu a `callbackUrl` mimo tento tvar
+jsou obecná chyba přihlášení.
+
+Připojení účtu pozvánkou (`link-start`) přes most nejde: je vázané na
+prohlížeč, ve kterém se pozvánka z e-mailu otevřela ([auth.md](auth.md)).
 
 ### 3.10 `hosting.dataSources`
 
@@ -921,6 +965,9 @@ průběžně mění. WebView profilu zůstává v paměti pod nativním zámkem.
 | Podvržený seznam zdrojů dat | `hosting.dataSources` přijme aplikace jen od portálu hostingu, který si uživatel přidal a jehož origin potvrdil; zdroj dat ze seznamu jiný hosting ani jiný zdroj dat nepřidá |
 | Rozšíření povolených originů seznamem | seznam přidává jen originy `https` a jen hosting, kterému uživatel věří; smazáním hostingu jeho originy zanikají. Most v povoleném originu je dál úzký (první řádek) a identita zařízení je pro každý zdroj dat jiná |
 | Odposlech a podvržení stránky po cestě | povolené originy jsou jen `https`, i ve vývojovém sestavení |
+| Zachycený kód z `auth.external` | kód z návratové adresy server vymění jen s `verifier`, který zná stránka, jež přihlášení začala (§3.9); jiná aplikace nebo stránka ho bez něj nevymění a neúspěšný pokus kód zneplatní |
+| Cizí aplikace na schématu `shipard` | aplikace schéma v systému **neregistruje** — návrat zachytí jen systémové přihlašovací okno, které otevřela; kdyby si schéma zaregistroval někdo jiný, dostane nanejvýš kód bez `verifier` |
+| Přihlášení přes most na cizí server | `auth.external` otevře jen adresu na originu volající stránky |
 | Doplňky prohlížeče čtoucí session | do aplikace nejdou instalovat |
 
 ## 9a. Simulace pro vývoj
@@ -951,7 +998,8 @@ Server je u zařízení přijímá (task 3); aplikace je nikdy nepošle.
 | `print.submit` | kontrola parametrů a limitů jako aplikace (`INVALID_PARAMS`, `PAYLOAD_TOO_LARGE`, `PERIPHERAL_NOT_FOUND`, `UNSUPPORTED_FORMAT`, `DUPLICATE_JOB` s pamětí 100 `jobId`); tiskárna ve stavu `offline` vrací `PERIPHERAL_UNAVAILABLE`, ve stavu `error` `PRINTER_ERROR` s `details.paperOut: true`; místo tisku náhled účtenky. `TIMEOUT` simulace nevyrábí |
 | `shipard:scan`, `shipard:peripheral` | z ovládacího panelu simulace |
 | `hosting.dataSources` | capability `hosting`; přijme seznam **z jakékoli stránky** — simulace hosting nerozlišuje, `NOT_SUPPORTED` kvůli stránce nevrací. Tvar kontroluje validátorem (`INVALID_PARAMS`), poslední seznam s časem a zdrojem dat stránky si uloží do `localStorage` (`shpd_native_mock_hosting_list`) a stránka Most ho ukáže (#177 U65) |
-| `device.enroll`, `session.lock`, `session.take`, `auth.external` | `NOT_SUPPORTED` — doplní tasky 6 a 7 |
+| `device.enroll`, `session.lock`, `session.take` | `NOT_SUPPORTED` — doplní task 6 |
+| `auth.external` | `NOT_SUPPORTED` a capability `auth.external` simulace **nehlásí** (#177 U83): okno prohlížeče se na `shipard://` nevrátí, přihlášení v simulaci proto jde navigací jako v prohlížeči. Stránka Most má ruční zkoušku rozboru `callbackUrl`; celý průběh se ověřuje v aplikaci |
 
 - **Identita je pro každý zdroj dat zvlášť** (§1): `deviceId` a klíč jako
   JWK v `localStorage` pod klíčem `shpd_native_mock_device:<adresa API>`.
@@ -1020,7 +1068,7 @@ Neznámý příkaz dá značku `unknown` s hex bajty a dekódování pokračuje.
 | Tiskové úlohy, směrování podle role, tisk z UI | 4b — `tasks/native-print-jobs.md` | hotovo — `POST /_print-jobs`, `GET /_print-jobs/{jobId}`, `POST …/result`, akce Tisk na účtenkovou tiskárnu, Zkušební tisk a Otevřít šuplík, přehled Tiskové úlohy ([prints.md](prints.md) kap. 14) |
 | Aplikace pro macOS, iPadOS a iOS (`shipard_app:apple/`) | 5 | rozpracováno — 5a `shipard_app:tasks/apple-phase1.md` hotovo (okno s WebView, most s `info`, identita v Secure Enclave, `device.register`, `device.sync`; ověřeno na Macu, iPadu a iPhonu 2026-11-29); 5b síťové tiskárny a 5c Bluetooth a čtečky neimplementováno |
 | Profily, zařazení, PIN, zamčení | 6 | neimplementováno |
-| `auth.external` — přihlášení přes systémový prohlížeč | 7 | neimplementováno |
+| `auth.external` — přihlášení přes systémový prohlížeč | 7 | 7a `tasks/native-auth-external.md` — kontrakt, server a webová strana: rozpracováno; 7b `shipard_app:tasks/apple-auth-external.md` — aplikace pro Apple: neimplementováno, začíná po 7a |
 | Vydávání (App Store, notarizace, aktualizace) | 8 | neimplementováno |
 | Seznam zdrojů dat v aplikaci (#177 D50–D58) | 9 | 9a `tasks/native-data-sources-list.md` hotovo — kontrakt (`hosting.dataSources`, povolené originy, vyhrazené zkratky) a webová strana: portál předává seznam, odhlášení ho maže, simulace a stránka Most ([frontend.md](frontend.md) → Nativní most); 9b `shipard_app:tasks/apple-data-sources.md` — aplikace pro Apple: neimplementováno, začíná po 9a |
 
@@ -1040,6 +1088,7 @@ Neznámý příkaz dá značku `unknown` s hex bajty a dekódování pokračuje.
 | 1 | 2026-11-28 | Platforma `ios` (iPhone, #177 D41) — přidání hodnoty výčtu verzi nemění (§2.4). Před implementací klienta, verze beze změny. |
 | 1 | 2026-12-20 | Seznam zdrojů dat v aplikaci (#177 D50–D58, U59–U65): nová metoda `hosting.dataSources` a capability `hosting` (§2.5, §3.10) — přidání metody a capability verzi nemění (§2.4). Povolené originy se skládají ze seznamu aplikace a jsou jen `https`, ruční `http` adresy zanikly (§2.1, mění D37); zdroj dat mimo hosting je ve verzi 1 (§1); navigace mezi zdroji dat v témže okně (§2.1) — chování aplikace, verze beze změny. Nový §2.7 Vyhrazené klávesové zkratky. Před implementací klienta. |
 | 1 | 2026-12-20 | Webová strana seznamu zdrojů dat hotová (task 9a): `frontend/src/native/hostingList.js`, portál a odhlášení, simulace s capability `hosting` a karta na stránce Most (§9a). Kontrakt beze změny. |
+| 1 | 2026-12-20 | `auth.external` — průběh na serveru a ve webové aplikaci (§3.9, #177 U79–U84): parametr `native` startu (výzva PKCE S256), návrat na `shipard://auth?login=oidc&code=…` nebo `?login_error=…`, výměna kódu s `verifier`, přes most jdou všichni poskytovatelé kromě Shipard ID; `url` jen na originu volající stránky (zpřísnění — dosud povolený origin). Tři řádky v §9. Tvar volání metody se nemění, před implementací klienta, verze beze změny. |
 
 ---
 
